@@ -1,5 +1,5 @@
 ---
-source_sha256: 7df3204076c802181b9937edee56bbb0655b7145003c69ce8a1579683baf4531
+source_sha256: 07c4211d94ffc8240633c38b85c0c52773240f5fc1c0752fc8dfac7cba4ba0dc
 ---
 # Authentification
 
@@ -55,7 +55,7 @@ class ArticlesController < ApplicationController
 
 <!-- list: points -->
 - `SessionsController` (`resource :session`)&nbsp;: `GET /session/new`, `POST /session`, `DELETE /session`. Les tentatives de connexion sont limitées à dix par adresse cliente toutes les trois minutes, comptées dans le cache, de sorte que tous les processus comptent ensemble&nbsp;; derrière un proxy, configurez les [proxys de confiance](requests.md#rate-limiting-and-the-client-address).
-- Un mauvais mot de passe, une adresse inconnue et un compte verrouillé reçoivent le même message après la même vérification de mot de passe (contre un condensat factice quand il n’y a pas de compte).
+- Un mauvais mot de passe, une adresse inconnue et un compte verrouillé reçoivent le même message après la même vérification de mot de passe (contre un condensat factice quand il n’y a pas de compte), et aucun ne reçoit de réponse avant que `auth_failure_min_time` (0,5&nbsp;s) se soit écoulé, si bien qu’un compte dont le condensat est plus lent ou plus rapide à vérifier (un condensat venu de Rails, un autre créé avant que le coût soit relevé) ressemble à tous les autres.
 - `resume_session` met fin à une connexion (et supprime sa ligne Session) si le mot de passe a changé depuis, après sa durée de vie, ou après `auth_idle_timeout` sans requête ([Rester connecté](#remember-me-and-session-limits)).
 - Se déconnecter supprime la ligne Session et vide la session du cookie.
 
@@ -159,7 +159,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 Voici les choix que fait le code généré, chacun avec sa raison&nbsp;:
 
 <!-- list: points -->
-- Un mauvais mot de passe pour un compte existant non verrouillé écrit sa ligne une fois (le compte)&nbsp;; une adresse inconnue et un compte verrouillé, non. Cette écriture unique est une différence de durée, acceptée comme dans le lockable de Devise&nbsp;: des écritures équivalentes pour les adresses inconnues ajouteraient de la charge pour un signal que la limite de débit borne déjà. Le formulaire de réinitialisation a la même sorte de différence&nbsp;: une adresse connue met son courriel en file, une ligne de plus.
+- Un mauvais mot de passe pour un compte existant non verrouillé écrit sa ligne une fois (le compte)&nbsp;; une adresse inconnue et un compte verrouillé, non. L’attente jusqu’à `auth_failure_min_time` cache cette écriture, comme elle cache le temps que prend la vérification d’un condensat, tant qu’aucune vérification ne dure plus longtemps que le réglage&nbsp;: réglez-le au-dessus du condensat le plus lent que contient la base (un condensat bcrypt de Rails de coût 13 prend environ 0,7&nbsp;s). Le formulaire de réinitialisation a sa propre différence de durée&nbsp;: une adresse connue met son courriel en file, une ligne de plus.
 - Les courriels d’inscription, de réinitialisation et de confirmation sont limités par adresse cliente seulement, pas par adresse destinataire&nbsp;: quelqu’un peut faire écrire à une adresse à ce rythme. Les connexions sont limitées à dix toutes les trois minutes par adresse cliente, le seuil de verrouillage, si bien qu’un seul client peut garder verrouillé un compte connu. Une limite par adresse (`rate_limit ... by:`) et une fenêtre plus longue sont à ajouter par l’application.
 - L’ancienne adresse n’est pas prévenue d’un changement d’adresse, une nouvelle adresse en attente n’expire jamais (son lien, si, et une réinitialisation du mot de passe la retire), et un compte jamais confirmé n’est jamais supprimé.
 - Le "has already been taken" de la page de compte dit à un utilisateur connecté, qui a donné le mot de passe actuel, qu’une adresse est inscrite (comme Devise), dans la limite de débit de la page.
@@ -170,7 +170,7 @@ Le code généré est construit à partir d’API du framework, utilisables seul
 
 | API | Ce qu’elle fait |
 | --- | --- |
-| `Cybertrain::Password` | condensats PBKDF2-HMAC-SHA256&nbsp;: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25)&nbsp;; `verify?` lit aussi les condensats bcrypt de Rails (D97) |
+| `Cybertrain::Password` | condensats PBKDF2-HMAC-SHA256&nbsp;: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `pad_failure`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25, D100)&nbsp;; `verify?` lit aussi les condensats bcrypt de Rails (D97) |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` donne `"<id>--<expires>--<hmac>"`&nbsp;; `id_from(token)`&nbsp;; `valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | ce que renvoie une méthode de mailer&nbsp;: `deliver_later` (un job) ou `deliver_now` |
 | `Session#restart_lifetime!`, `stamp_lifetime!(seconds, persistent)` | la durée de vie propre d’une connexion et un cookie de session de navigateur |
@@ -180,7 +180,7 @@ Le code généré est construit à partir d’API du framework, utilisables seul
 | `ParameterFilter.filter_path(path)` | un chemin dont les segments en forme de jeton deviennent `[FILTERED]` |
 | `check_box_tag(name, value = "1", checked = false)` | une case à cocher sans champ caché |
 
-Une connexion écrite à la main utilise `Password` comme le fait le `User` généré&nbsp;: `Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` vérifie un mot de passe à la fois par processus (une vérification prend environ 0,2&nbsp;s de CPU) et prend autant de temps pour une adresse inconnue&nbsp;; `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` à la connexion, vérifié par `session_key_matches?` à chaque requête, déconnecte un navigateur une fois le mot de passe changé.
+Une connexion écrite à la main utilise `Password` comme le fait le `User` généré&nbsp;: `Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` vérifie un mot de passe à la fois par processus (une vérification prend environ 0,2&nbsp;s de CPU) et prend autant de temps pour une adresse inconnue, et `Cybertrain::Password.pad_failure(started)` (`started` étant `Cybertrain::Password.clock` au début) fait durer chaque échec au moins `auth_failure_min_time`&nbsp;; `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` à la connexion, vérifié par `session_key_matches?` à chaque requête, déconnecte un navigateur une fois le mot de passe changé.
 
 `verify?` lit aussi les condensats bcrypt (`$2a$`, `$2b$`, `$2y$`) que
 `has_secure_password` a écrits dans Rails&nbsp;: les utilisateurs venus avec
@@ -188,7 +188,9 @@ une base de données Rails ([Reprendre une base de données créée par
 Rails](models.md#taking-over-a-database-rails-created)) se connectent avec
 le mot de passe qu’ils avaient. `needs_rehash?` est vrai pour un tel
 condensat, si bien que l’`authenticate` généré le remplace par un condensat
-PBKDF2 à la première connexion réussie.
+PBKDF2 à la première connexion réussie, en n’écrivant que cette colonne, et
+seulement si la ligne contient encore le condensat vérifié&nbsp;: une
+réinitialisation du mot de passe enregistrée entre-temps est conservée.
 `Cybertrain::Password.rehash_bcrypt = false` dans `config/app.rb` garde les
 condensats bcrypt tels quels, tant que l’application Rails connecte encore
 des utilisateurs sur la même base. bcrypt ne compte que les 72 premiers

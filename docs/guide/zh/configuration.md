@@ -1,5 +1,5 @@
 ---
-source_sha256: 10b0cff3a80b6e424cec763df2291df1a35c30b8320c8da9041fe5711dcf8362
+source_sha256: e9b5ef2075f27783a5a23034680e4c7263769ee063864b9f7c26f3986a786aad
 ---
 # 配置
 
@@ -150,7 +150,7 @@ end
 
 ### 认证设置
 
-`cybertrain generate authentication` 写出的代码读取四个设置（变量见上表）：用于 [锁定](authentication.md#lockout) 的 `auth_lockout_attempts`（10）和 `auth_lockout_period`（3600 秒），用于“保持登录”的 `auth_remember_for`（30 天），以及用于未被使用的登录的 `auth_idle_timeout`（7 天）（[保持登录](authentication.md#remember-me-and-session-limits)）；不勾选的登录持续 `session_absolute_max_age`（两周）。超出范围的值会使启动停止。生成器还声明应用设置 `base_url`，取自 `<APP>_BASE_URL`，邮件中的链接以它开头；在提供应用的每个地方都用 https 设置它（[邮件中的链接](authentication.md#links-in-mails)）。
+`cybertrain generate authentication` 写出的代码读取五个设置（其中四个的变量见上表）：`auth_failure_min_time`（0.5 秒，测试中为 0），即失败的登录所需的最短时间，在 `config/app.rb` 中设置（`c.auth_failure_min_time = 1.0`），使其高于数据库中最慢的密码摘要；用于 [锁定](authentication.md#lockout) 的 `auth_lockout_attempts`（10）和 `auth_lockout_period`（3600 秒），用于“保持登录”的 `auth_remember_for`（30 天），以及用于未被使用的登录的 `auth_idle_timeout`（7 天）（[保持登录](authentication.md#remember-me-and-session-limits)）；不勾选的登录持续 `session_absolute_max_age`（两周）。超出范围的值会使启动停止。生成器还声明应用设置 `base_url`，取自 `<APP>_BASE_URL`，邮件中的链接以它开头；在提供应用的每个地方都用 https 设置它（[邮件中的链接](authentication.md#links-in-mails)）。
 
 ## MySQL
 

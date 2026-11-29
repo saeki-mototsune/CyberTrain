@@ -243,8 +243,61 @@ module Cybertrain
       return current if !parts.nil? && parts[0].to_i == Password.iterations
 
       made = Password.hash(Crypto.random_token)
+      # Timed once, as built: failure_floor never pads a failure to less
+      # than a verification against it takes.
+      started = Password.clock
+      Password.verify?(Crypto.random_token, made)
+      @dummy_seconds = Password.clock - started
       @dummy_digest = made
       made
+    end
+
+    # How long one verification against {dummy_digest} took when it was
+    # built (0.0 before), for failure_floor.
+    @dummy_seconds = 0.0
+
+    # Seconds on the monotonic clock, which a test's travel_to never moves:
+    # what {pad_failure} measures from.
+    # @return [Float]
+    # @api public
+    def self.clock
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    # The shortest time a failed sign-in takes ({pad_failure}): the larger
+    # of `Cybertrain.config.auth_failure_min_time` (0.5 s; 0 in the test
+    # environment) and 1.25 times what a verification against
+    # {dummy_digest} took, so that raising {iterations} raises it too. A
+    # digest that verifies more slowly than this (a bcrypt digest of cost 13
+    # or more, about 0.7 s compiled) needs `auth_failure_min_time` raised
+    # above it (docs/design.md D100).
+    # @return [Float]
+    # @api public
+    def self.failure_floor
+      least = Cybertrain.config.auth_failure_min_time
+      dummy = @dummy_seconds * 1.25
+      dummy > least ? dummy : least
+    end
+
+    # Waits, parked (a green-thread `sleep`, holding neither the
+    # verification lock nor a worker), until {failure_floor} seconds have
+    # passed since `started` ({clock} when the sign-in began); returns at
+    # once when they have. The generated `User.authenticate_by` calls it on
+    # every path that answers nil, so that a missing address, a locked
+    # account and a wrong password take the same time whatever digest the
+    # account holds: a Rails bcrypt digest (0.34 s compiled at cost 12), a
+    # PBKDF2 one with fewer iterations than {iterations}, or none.
+    # @example
+    #   started = Cybertrain::Password.clock
+    #   ok = Cybertrain::Password.verify_serialized(password, digest)
+    #   Cybertrain::Password.pad_failure(started) unless ok
+    # @param started [Float] what {clock} returned
+    # @return [nil]
+    # @api public
+    def self.pad_failure(started)
+      wait = started + Password.failure_floor - Password.clock
+      sleep(wait) if wait > 0.0
+      nil
     end
 
     # The label session_key hashes in front of the digest, so its HMAC

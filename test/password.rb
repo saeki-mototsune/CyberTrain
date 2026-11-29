@@ -223,6 +223,39 @@ test "dummy_digest is made once per process, at the current cost, and matches no
   Cybertrain::Password.iterations = 1000
 end
 
+test "pad_failure waits out failure_floor: auth_failure_min_time, or more than the dummy verification takes" do
+  config = Cybertrain.config
+  config.env = "development"
+  assert_equal 0.5, config.auth_failure_min_time
+  config.env = "test"
+  assert_equal 0.0, config.auth_failure_min_time
+  # With no minimum, the floor is a quarter more than a verification
+  # against the dummy digest took when it was made (3000 iterations here).
+  Cybertrain::Password.iterations = 3000
+  Cybertrain::Password.dummy_digest
+  floor = Cybertrain::Password.failure_floor
+  assert floor > 0.0, floor.to_s
+  assert floor < 0.5, floor.to_s
+  config.auth_failure_min_time = 0.15
+  assert_equal 0.15, config.auth_failure_min_time
+  assert_equal 0.15, Cybertrain::Password.failure_floor
+  started = Cybertrain::Password.clock
+  assert_nil Cybertrain::Password.pad_failure(started)
+  assert Cybertrain::Password.clock - started >= 0.15
+  # A failure that already took longer does not wait.
+  before = Cybertrain::Password.clock
+  Cybertrain::Password.pad_failure(before - 1.0)
+  assert Cybertrain::Password.clock - before < 0.1
+  assert_raises("ArgumentError") { config.auth_failure_min_time = -0.5 }
+  assert_equal 0.15, config.auth_failure_min_time
+  # 0 is a setting, not "unset": it stays 0 in any environment.
+  config.auth_failure_min_time = 0
+  config.env = "development"
+  assert_equal 0.0, config.auth_failure_min_time
+  config.env = "test"
+  Cybertrain::Password.iterations = 1000
+end
+
 test "session_key is an HMAC of the digest under secret_key_base" do
   Cybertrain::Password.iterations = 1000
   secret = "k" * 64
