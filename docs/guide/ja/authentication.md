@@ -1,5 +1,5 @@
 ---
-source_sha256: 7df3204076c802181b9937edee56bbb0655b7145003c69ce8a1579683baf4531
+source_sha256: ddb7a81c9e0c2a6bbc05d92651b2ca9d87887489e79371d6f19ed1daa866d0aa
 ---
 # 認証
 
@@ -182,7 +182,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 手書きのサインインは、生成される `User` と同じように `Password` を使います：`Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` はプロセスごとに 1 つずつパスワードを検証し（1 回の検証に約 0.2 秒の CPU を使います）、未知のアドレスでも同じ時間がかかります。サインイン時の `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` を各リクエストで `session_key_matches?` で確かめれば、パスワードが変わったときにブラウザーをサインアウトさせられます。
 
-`verify?` は Rails の `has_secure_password` が書いた bcrypt ダイジェスト（`$2a$`、`$2b$`、`$2y$`）も読むので、Rails のデータベースごと移ってきたユーザー（[Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created)）は、それまでのパスワードでサインインできます。そのようなダイジェストでは `needs_rehash?` が true になるので、生成される `authenticate` は最初にサインインに成功したときに PBKDF2 のダイジェストに置き換えます。同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` に `Cybertrain::Password.rehash_bcrypt = false` と書くと bcrypt のダイジェストをそのまま残せます。bcrypt が数えるのはパスワードの先頭 72 バイトまでです。Rails のコスト（12）での検証には、コンパイル後で約 0.3 秒かかります（[docs/design.md](../design.md) D97）。
+`verify?` は Rails の `has_secure_password` が書いた bcrypt ダイジェスト（`$2a$`、`$2b$`、`$2y$`）も読むので、Rails のデータベースごと移ってきたユーザー（[Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created)）は、それまでのパスワードでサインインできます。そのようなダイジェストでは `needs_rehash?` が true になるので、生成される `authenticate` は最初にサインインに成功したときに PBKDF2 のダイジェストに置き換えます。同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` に `Cybertrain::Password.rehash_bcrypt = false` と書くと、サインイン時に bcrypt のダイジェストをそのまま残せます。止まるのはそれだけです：新しいアプリケーションでの登録、パスワードの変更、パスワードのリセット（`PasswordsController#update` とアカウントページが代入する `User#password=`）は、それでも PBKDF2 のダイジェストを書き込みます。Rails の `has_secure_password` はそれを読めないので、そのユーザーは Rails のアプリケーションにはサインインできなくなります。bcrypt で書き込む設定はフレームワークにありません。bcrypt が数えるのはパスワードの先頭 72 バイトまでです。Rails のコスト（12）での検証には、コンパイル後で約 0.3 秒かかります（[docs/design.md](../design.md) D97）。
 
 `Token.valid?` は渡された `bound_to` に対してトークンを検証するので、先に `Token.id_from` でレコードを見つけ、そのレコード自身の値に対して検証してください。`User.find_by_password_reset_token` はそうしています。
 
