@@ -230,6 +230,7 @@ module Cybertrain
         #   connection is closed
         # @api public
         def execute(sql, binds = [])
+          raise Error, "connection closed (sql: #{sql})" if @closed
           run_statement(sql, Session.wire_binds(binds), false)
         end
 
@@ -238,6 +239,7 @@ module Cybertrain
         # a value that does not read as one (a zero date) stays text. execute
         # keeps returning the text.
         def execute_models(sql, binds = [])
+          raise Error, "connection closed (sql: #{sql})" if @closed
           run_statement(sql, Session.wire_binds(binds), true)
         end
 
