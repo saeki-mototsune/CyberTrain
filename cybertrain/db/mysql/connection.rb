@@ -102,6 +102,9 @@ module Cybertrain
       end
 
       def run_statement(sql, binds, epoch)
+        # Before the binds are made into the wire list, as the old
+        # Connection checked it: a bind whose to_s raises must not hide it.
+        raise Cybertrain::DB::Error, "connection closed (sql: #{sql})" if @session.closed?
         @session.run_statement(sql, Connection.wire_binds(binds), epoch)
       rescue Cybertrain::DB::MySQL::Error => e
         Connection.raise_as_db(e)

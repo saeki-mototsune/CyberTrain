@@ -77,7 +77,8 @@ loaded.each do |f|
   File.foreach(root + f).with_index(1) do |line, n|
     code = line.sub(/\A\s*#.*/, "").gsub(/"(?:\\.|[^"\\])*"/, '""').sub(/\s#.*/m, "")
     code.scan(/Cybertrain::[A-Za-z:]+/).each do |path|
-      outside_names << "#{f}:#{n}: #{path}" unless path.start_with?("Cybertrain::DB::MySQL")
+      inside = path == "Cybertrain::DB::MySQL" || path.start_with?("Cybertrain::DB::MySQL::")
+      outside_names << "#{f}:#{n}: #{path}" unless inside
     end
   end
 end
