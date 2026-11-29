@@ -1,5 +1,5 @@
 ---
-source_sha256: 62a0bd1d33a7be6c9ed41733a8c5eb80589d86b951d76619bdb2726638f47cfd
+source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
 ---
 # モデルとデータベース
 
@@ -639,7 +639,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 
 そのうえで、Rails のモデルにあったバリデーション、関連付け、スコープを、このページの形で `app/models/*.rb` に書きます。
 
-ユーザーはパスワードをそのまま使えます：`Cybertrain::Password.verify?` は `has_secure_password` が `password_digest` に書いた bcrypt ダイジェストを読み、`cybertrain generate authentication` が書くサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails は新しいダイジェストを読めないので、同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` で `Cybertrain::Password.rehash_bcrypt = false` にしてください（[認証](authentication.md#the-pieces-the-framework-provides)）。
+ユーザーはパスワードをそのまま使えます：`Cybertrain::Password.verify?` は `has_secure_password` が `password_digest` に書いた bcrypt ダイジェストを読み、`cybertrain generate authentication` が書くサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails は新しいダイジェストを読めないので、同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` で `Cybertrain::Password.rehash_bcrypt = false` にしてください。この設定が止めるのはサインイン時の置き換えだけです：新しいアプリケーションでの登録、パスワードの変更、パスワードのリセットは、それでも PBKDF2 のダイジェストを書き込み（生成される `User#password=` は `Cybertrain::Password.hash` を呼びます）、そのユーザーは Rails のアプリケーションにはサインインできなくなります。bcrypt で書き込む設定はフレームワークにありません（[認証](authentication.md#the-pieces-the-framework-provides)）。
 
 ## MySQL
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 62a0bd1d33a7be6c9ed41733a8c5eb80589d86b951d76619bdb2726638f47cfd
+source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
 ---
 # 模型与数据库
 
@@ -639,7 +639,7 @@ Rails 8 应用创建的 SQLite 文件可以直接读取：
 
 然后按本页所示的形式，在 `app/models/*.rb` 中写出 Rails 模型原有的校验、关联和 scope。
 
-用户保留原来的密码：`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写入 `password_digest` 的 bcrypt 摘要，`cybertrain generate authentication` 写出的登录会在用户第一次登录时把它换成 PBKDF2 摘要。Rails 读不了新的摘要，所以在 Rails 应用仍然从同一个数据库让用户登录期间，请在 `config/app.rb` 中设置 `Cybertrain::Password.rehash_bcrypt = false`（[认证](authentication.md#the-pieces-the-framework-provides)）。
+用户保留原来的密码：`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写入 `password_digest` 的 bcrypt 摘要，`cybertrain generate authentication` 写出的登录会在用户第一次登录时把它换成 PBKDF2 摘要。Rails 读不了新的摘要，所以在 Rails 应用仍然从同一个数据库让用户登录期间，请在 `config/app.rb` 中设置 `Cybertrain::Password.rehash_bcrypt = false`。这个设置只停止登录时的替换：在新应用中注册、修改密码或重置密码，仍然会写入 PBKDF2 摘要（生成的 `User#password=` 调用 `Cybertrain::Password.hash`），这样的用户就无法再登录 Rails 应用。框架没有写入 bcrypt 的设置（[认证](authentication.md#the-pieces-the-framework-provides)）。
 
 ## MySQL
 

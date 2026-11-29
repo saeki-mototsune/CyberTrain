@@ -1,5 +1,5 @@
 ---
-source_sha256: 7df3204076c802181b9937edee56bbb0655b7145003c69ce8a1579683baf4531
+source_sha256: ddb7a81c9e0c2a6bbc05d92651b2ca9d87887489e79371d6f19ed1daa866d0aa
 ---
 # Authentification
 
@@ -190,8 +190,14 @@ le mot de passe qu’ils avaient. `needs_rehash?` est vrai pour un tel
 condensat, si bien que l’`authenticate` généré le remplace par un condensat
 PBKDF2 à la première connexion réussie.
 `Cybertrain::Password.rehash_bcrypt = false` dans `config/app.rb` garde les
-condensats bcrypt tels quels, tant que l’application Rails connecte encore
-des utilisateurs sur la même base. bcrypt ne compte que les 72 premiers
+condensats bcrypt tels quels à la connexion, tant que l’application Rails
+connecte encore des utilisateurs sur la même base. Il n’arrête rien
+d’autre&nbsp;: une inscription, un changement ou une réinitialisation de mot
+de passe faits dans la nouvelle application (`User#password=`, qu’affectent
+`PasswordsController#update` et la page du compte) écrivent toujours un
+condensat PBKDF2, que `has_secure_password` de Rails ne lit pas, si bien que
+cet utilisateur ne peut plus se connecter à l’application Rails. Le framework
+n’a aucun réglage qui écrive du bcrypt. bcrypt ne compte que les 72 premiers
 octets d’un mot de passe&nbsp;; une vérification au coût de Rails (12) prend
 environ 0,3&nbsp;s compilée ([docs/design.md](../design.md) D97).
 

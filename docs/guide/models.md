@@ -1155,7 +1155,11 @@ sign-in that `cybertrain generate authentication` writes replaces each with a
 PBKDF2 digest the first time its user signs in. Set
 `Cybertrain::Password.rehash_bcrypt = false` in `config/app.rb` while the
 Rails application still signs users in from the same database, since Rails
-cannot read the new digests
+cannot read the new digests. The setting stops only that rehash at sign-in:
+a sign-up, a password change or a password reset made in the new application
+still writes a PBKDF2 digest (the generated `User#password=` calls
+`Cybertrain::Password.hash`), and that user can no longer sign in to the
+Rails application. The framework has no setting that writes bcrypt
 ([Authentication](authentication.md#the-pieces-the-framework-provides)).
 
 ## MySQL
