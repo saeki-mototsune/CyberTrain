@@ -685,7 +685,9 @@ module I18n
     keys << "activerecord.errors.messages.#{ty}"
     keys << "errors.attributes.#{a}.#{ty}"
     keys << "errors.messages.#{ty}"
-    vars = options.empty? ? @no_vars : I18n.interpolation_vars(options)
+    # A Hash of its own, never @no_vars: the human names and the value are
+    # written into it below.
+    vars = I18n.interpolation_vars(options)
     count = options[:count]
     counted = count.is_a?(Integer)
     n = counted ? count.to_i : 0
