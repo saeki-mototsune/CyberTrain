@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what it did on each build tried, what is asked of
 Spinel, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BA so far; the
-next is BB) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BB so far; the
+next is BC) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -301,6 +301,7 @@ the cell names another build.
 | AX | bug |  | open ("Status by rule", row AX): `JSON.parse` does not count an innermost empty Array or Object against the nesting limit, so 101 nested Arrays with nothing inside parse where CRuby raises JSON::NestingError, and one level deeper with `max_nesting:` too (rechecks/differing/json_parse_nesting.rb). Documents that hold a value raise at the depth and with the class and message CRuby gives. No workaround and no rule: nothing in the framework depends on where the limit falls |  |
 | AY | bug | 124 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12628). rechecks/differing/raising_helper_beside_lambda.rb builds and prints CRuby's line on it ("2026.11.27.7037" in the list of builds). The typed values after the `raise` are gone from `Console.unknown_model` and `unknown_record` (cybertrain/console.rb), and test/console.rb's case "an unknown model or record raises through a rescuing caller" passes compiled without them |
 | BA | bug |  | open ("Status by rule", row BA): `Thread.new` passes the program's file name to `sp_Thread_spawn_fiber_at` as a bare C literal, which that function roots as a String, so a collection inside the thread record's allocation reads the byte in front of the literal (`sp_mark_string`'s `s[-1]`). Seen only under AddressSanitizer (rechecks/2026.11.15.7033/ba_thread_birth_file.rb, with `SPINEL_GC_THRESHOLD_KB=1`); a plain build reads a byte it then ignores. No workaround and no rule: nothing in the framework can avoid it short of not calling `Thread.new` |  |
+| BB | bug | 80 | open: an `offload: true` call that ends before its caller first looks at it leaves its wake byte in the pipe, and the next call on that pipe holds the worker for as long as it runs (spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb). The same on matz/spinel master 150da6dca. A four-line fix tried on the pin; not reported. CyberTrain's SQLite waits depend on it (rule 80) |  |
 | rule 1 | constraint | 1 | settled (1.4: no run-time code); the probes of a computed `send` and of reflection with a non-literal name match on the pin (rechecks/dispatch_shapes.rb) |  |
 | rule 2 | constraint | 2 | settled (1.4); a stored block handed to `instance_exec` still raises when reached on the pin (status 2) |  |
 | rule 3 | bug | 3 | probe matches on the pin (rechecks/dispatch_shapes.rb), workaround kept |  |
@@ -632,6 +633,7 @@ not by design. Costs are in 2; what is by design is in 1.4.
 | AS | `ENV[name]` with a key held in a variable answers the key | Not reduced (spikes/rechecks/differing/env_nonliteral_key.rb, against two framework files) | No |
 | AX | `JSON.parse` lets an empty Array or Object sit one level past the nesting limit, where CRuby raises JSON::NestingError (added 2026-11-21) | spikes/rechecks/differing/json_parse_nesting.rb ("Status by rule", row AX of both tables) | No |
 | BA | A collection inside `Thread.new` reads the byte in front of the C literal holding the program's file name (found under AddressSanitizer on 2026-11-23; harmless in a plain build as far as seen) | 10 lines; spikes/rechecks/2026.11.15.7033/ba_thread_birth_file.rb ("Status by rule", row BA) | No |
+| BB | An `offload: true` call that ends before its caller looks leaves its wake byte in the pipe; the next call on that pipe holds the worker for its whole run (added 2026-11-29) | spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb | No |
 | V | `strftime` with a built pattern returns the pattern | Not reduced | No |
 | W | An ivar String passed to a stored lambda is refused | Not reduced | No |
 | X | Type inference does not converge in examples/blog's generator | Not reduced | No |
@@ -756,6 +758,15 @@ Added on 2026-11-23, below the three in harm, and the cheapest to send:
 4. **BA**: a collection inside `Thread.new` reads the byte in front of
    the C literal holding the program's file name. Seen only under
    AddressSanitizer. 10 lines, and a one-line fix tried on the pin.
+
+Added on 2026-11-29, first of all in what CyberTrain needs:
+
+5. **BB**: an `offload: true` call that ends before its caller first looks
+   at it leaves its wake byte in the pipe, and the next call on that pipe
+   holds the worker for its whole run. CyberTrain's SQLite lock waits are
+   offloaded calls (rule 80), so at one worker this is a 5 s stall and a
+   "database is locked". 50 lines with a test for Spinel's corpus, and a
+   four-line fix tried on the pin.
 
 ### 3. Seen in the framework, not reduced yet
 
@@ -4004,10 +4015,11 @@ runtime's, which is why the C above sleeps again on `EINTR`.)
   second connection inserting: `blocking: true` gave SQLITE_BUSY after
   5.26 s, `offload: true` succeeded after 0.21 s. Through the framework it
   is not yet reliable: with the Ruby wait removed, test/db_busy_wait.rb and
-  a 50-round probe of its shape stalled for 5 s in about one round in ten,
-  each time because the lock holder's `sleep 0.3` came back only when the
-  waiter's offloaded call gave up. Not reduced: an offloaded C `nanosleep`
-  beside a sleeping green thread gave 0/40 in three shapes. `blocking: true` itself still holds
+  a 50-round probe of its shape stalled for 5 s in about one round in ten
+  (2026-11-27, under a load average of about 290), each time because the
+  lock holder's `sleep 0.3` came back only when the waiter's offloaded
+  call gave up. That is BB: an offloaded call's wake byte left in a reused
+  pipe makes a later call hold the worker. `blocking: true` itself still holds
   the worker (the program above still prints `ticks=1`; 94a7a8fb6 keeps
   the option's meaning), and `Socket.getaddrinfo`, Spinel's own, is
   offloaded only by matz/spinel#12712 (not merged), so AB stays open.
@@ -5207,4 +5219,62 @@ alternate signal stack. J's server is killed and never gets there.)
   harm, and worth sending: the reduced program, the fix and its run are
   ready, and an AddressSanitizer job upstream would meet it on any
   threaded program that collects at that point.
+- Not reported upstream yet.
+
+### BB. An offloaded call that ends before its caller looks leaves its wake byte, and the next call on that pipe holds the worker
+
+Found on 2026-11-29 on 2026.11.27.7037, macOS arm64, while removing
+CyberTrain's Ruby lock wait (AB, spikes/NOTES.md rule 80). It is the
+5 s stall that AB's "Today" describes: at `SPINEL_WORKERS=1` a lock
+holder's `sleep` came back only when the waiter's offloaded call gave
+up.
+
+`sp_offload_call` (lib/sp_sched.c) queues the job and then loops while
+`done` is 0: it waits on the job's pipe with `sp_sched_wait_io`, reads
+the byte the offload thread writes just before it sets `done`, and once
+it has read it (`got`) waits the moment out in `sched_yield()`. When the
+offload thread finishes the call, writes the byte and sets `done` before
+the caller's first look at `done` (a fast call, or a caller preempted
+after it queued the job), the loop never runs and the byte stays in the
+pipe, which goes back to the free list. The next call on that pipe finds
+the byte at once, sets `got`, and spins in `sched_yield()` until its own
+call is done: the worker is held for that whole call, and at one worker
+no other green thread runs. Its own byte is left behind as well, so the
+pipe stays that way; the free list is a stack, so a one-caller program
+keeps getting it back.
+
+spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb makes instant
+offloaded calls until a pipe of the process holds a byte (counted with
+`FIONREAD`), then sleeps 0.05 s on a green thread beside a 1 s offloaded
+call. FFI, so there is no CRuby run; the sleep should come back after
+about 50 ms.
+
+- On 2026.11.27.7037: a pipe held a byte after 758, 2,076, 95,407, 958
+  and 19,593 calls, and the sleep came back after 1,013 to 1,095 ms
+  (5 of 5 runs, the first two under a load average of about 5, the rest
+  under about 140).
+- **Fix tried.** The tag's runtime rebuilt with the pipe drained after
+  the loop, before it goes back to the free list (four lines, a comment
+  and `{ char buf[16]; while (read(p[0], buf, sizeof buf) > 0) {} }`):
+  no pipe held a byte after 1,000,000 calls, and the sleep came back
+  after 52 to 60 ms (3 of 3 runs, and 3 of 3 of an earlier form).
+- Through CyberTrain (a holder thread in `DB.transaction(immediate:
+  true)` inserts, sleeps 0.3 s and commits; a second connection inserts;
+  `SPINEL_WORKERS=1`; 60 busy loops beside it, load average about 140),
+  with instant offloaded calls made just before the second insert:
+  "database is locked" after 5.0 s in 5 of 20 rounds on the pin, each
+  time with the holder's `sleep` back only at the waiter's 5 s, and in
+  0 of 20 with the fix. Without those calls, 1 of 200 and 0 of 200 at
+  that load; on 2026-11-27, under a load average of about 290 from other
+  builds, 5 of 50 on the pin.
+- matz/spinel master 150da6dca (2026-11-29) has the same loop. A test
+  for Spinel's corpus, test/ffi_offload_wake_byte.rb (the program above
+  with a 0.5 s call; `0`, `500`, `true`), prints `1`, `500`, `false` on
+  the pin (5 of 5) and the expected lines with the fix (5 of 5).
+- Today: CyberTrain's SQLite calls that wait for a lock are offloaded
+  (rule 80) and depend on this fix; until a pin carries it, the change
+  that removed the Ruby lock wait (saeki-mototsune/CyberTrain#284) stays
+  unmerged. `Socket.getaddrinfo` on an offload thread (matz/spinel#12712)
+  meets the same pipe.
+- Asked of Spinel: drain the pipe before it goes back to the free list.
 - Not reported upstream yet.

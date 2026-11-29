@@ -1508,9 +1508,11 @@ decision, and 77 explicitly retires a workaround.
     `sqlite3_step` (`blocking: true`): an offloaded call costs about 7 us,
     and a statement takes its locks in its first step. At
     `SPINEL_WORKERS=1` test/db_busy_wait.rb passes in most runs, but in about
-    one in five (2026-11-27, 2026.11.27.7037) the holder's `sleep` came back
-    only when the waiter's offloaded call gave up after 5 s: not reduced
-    yet, see docs/spinel-feedback.md AB. `blocking: true` without offload
+    one in five (2026-11-27, 2026.11.27.7037, under heavy load) the holder's
+    `sleep` came back only when the waiter's offloaded call gave up after
+    5 s: an offloaded call's wake byte left in a reused pipe makes a later
+    call hold the worker (docs/spinel-feedback.md BB, reduced and fixed
+    in a tried build on 2026-11-29). So this needs a pin with BB's fix. `blocking: true` without offload
     still holds the worker (matz's 94a7a8fb6 keeps the option's meaning),
     so any other FFI call that can wait long needs `offload: true` too.
     A statement in a transaction SQLite already rolled back on its own

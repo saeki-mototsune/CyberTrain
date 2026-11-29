@@ -20,8 +20,10 @@
 # rule 80, docs/spinel-feedback.md AB). `blocking: true` alone does not
 # do that: the worker's other green threads wait for as long as the call
 # runs, which stalled a one-worker server for 5 s
-# (saeki-mototsune/CyberTrain#134). What offload asks, and why it holds
-# here:
+# (saeki-mototsune/CyberTrain#134). An offloaded call can still hold the
+# worker on 2026.11.27.7037 when its pipe holds a byte an earlier call
+# left (docs/spinel-feedback.md BB), so this needs a pin with that fix.
+# What offload asks, and why it holds here:
 #
 # * the C function may run on a different OS thread at each call. The
 #   SQLite this links is built multi-thread (`sqlite3_threadsafe()` = 2 on
