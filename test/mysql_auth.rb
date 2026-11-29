@@ -6,8 +6,8 @@
 # The handshake packet is one a MySQL 8.0.46 server (script/mysql-dev) sent,
 # captured once. The scramble vectors were computed with CRuby's Digest
 # before the implementation existed.
-require "cybertrain/net/socket"
-require "cybertrain/db/error"
+require "cybertrain/db/mysql/net"
+require "cybertrain/db/mysql/error"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/packet"
 require "cybertrain/db/mysql/url"
@@ -62,7 +62,7 @@ end
 # A peer that answers from a script and records what the client sends:
 # stream_read hands out the scripted bytes, stream_write appends to a
 # separate buffer.
-class ScriptStream < Cybertrain::Net::Stream
+class ScriptStream < Cybertrain::DB::MySQL::Net::Stream
   def initialize(script)
     @script_in = String.new
     @script_in << script
@@ -275,17 +275,17 @@ test "a handshake whose plugin name lacks its NUL still parses" do
   assert_equal "caching_sha2_password", hs.auth_plugin
 end
 
-test "an ERR in place of the handshake is a DB::Error with the server's message" do
+test "an ERR in place of the handshake is a MySQL::Error with the server's message" do
   err = "ff1004" + hex("Too many connections")
-  message = assert_raises("Cybertrain::DB::Error") { Handshake.parse(unhex(err)) }
+  message = assert_raises("Cybertrain::DB::MySQL::Error") { Handshake.parse(unhex(err)) }
   assert_equal "MySQL error 1040: Too many connections", message
 end
 
-test "an old protocol or a cut packet is a DB::Error" do
-  message = assert_raises("Cybertrain::DB::Error") { Handshake.parse(unhex("09" + RECORDED_HEAD.byteslice(2, 40))) }
+test "an old protocol or a cut packet is a MySQL::Error" do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") { Handshake.parse(unhex("09" + RECORDED_HEAD.byteslice(2, 40))) }
   assert_equal "MySQL: handshake protocol 9 is not supported (MySQL 8.0 or newer is needed)", message
-  assert_raises("Cybertrain::DB::Error") { Handshake.parse(unhex(RECORDED_HEAD.byteslice(0, 40))) }
-  assert_raises("Cybertrain::DB::Error") { Handshake.parse("") }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Handshake.parse(unhex(RECORDED_HEAD.byteslice(0, 40))) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Handshake.parse("") }
 end
 
 test "native_password and caching_sha2 match the CRuby Digest vectors" do
@@ -334,7 +334,7 @@ test "caching_sha2_password: full authentication without TLS is refused" do
   server << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   server << frame(2, unhex("0104"))
   stream = ScriptStream.new(server)
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(stream, "mysql://cybertrain:secret@10.0.0.5/cybertrain_test?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: caching_sha2_password full authentication needs TLS (ssl_mode=verify): the server " \
@@ -375,7 +375,7 @@ test "ssl_mode=verify against a server without TLS is refused before any credent
   # Capabilities 0xdffff7ff: the recorded ones less CLIENT_SSL (0x800).
   head = "0a382e302e3436000d000000374278115c157c0b00fff7350200ffdf150000000000000000000074565b260b6a317465195a4b00"
   plain = ScriptStream.new(frame(0, unhex(head + RECORDED_PLUGIN)))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(plain, "mysql://cybertrain:secret@db.internal/cybertrain_test", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "db.internal:3306: the MySQL server does not offer TLS, which ssl_mode=verify needs", message
@@ -398,11 +398,11 @@ test "an auth switch (0xFE) to mysql_native_password is answered with its scramb
   assert_equal "8817c50fa779daef010ee7577825b0847df9842e", hex(sent[1][1])
 end
 
-test "an auth switch to an unknown plugin, or a second switch, is a DB::Error" do
+test "an auth switch to an unknown plugin, or a second switch, is a MySQL::Error" do
   server = String.new
   server << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   server << frame(2, unhex("fe" + hex("sha256_password") + "00" + hex("abcdefghijklmnopqrst") + "00"))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(ScriptStream.new(server), "mysql://u:secret@10.0.0.5/db?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: MySQL asked for the authentication plugin 'sha256_password', which is not supported (mysql_native_password, caching_sha2_password)", message
@@ -410,35 +410,35 @@ test "an auth switch to an unknown plugin, or a second switch, is a DB::Error" d
   twice << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   twice << frame(2, unhex("fe" + NATIVE_PLUGIN + hex("abcdefghijklmnopqrst") + "00"))
   twice << frame(4, unhex("fe" + NATIVE_PLUGIN + hex("abcdefghijklmnopqrst") + "00"))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(ScriptStream.new(twice), "mysql://u:secret@10.0.0.5/db?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: MySQL switched the authentication plugin twice", message
 end
 
-test "an ERR during authentication is a DB::Error with the server's message and no password" do
+test "an ERR during authentication is a MySQL::Error with the server's message and no password" do
   server = String.new
   server << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   server << frame(2, unhex("ff1504233238303030" + hex("Access denied for user 'cybertrain'@'10.0.0.1' (using password: YES)")))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(ScriptStream.new(server), "mysql://cybertrain:secret@10.0.0.5/cybertrain_test?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: MySQL error 1045 (28000): Access denied for user 'cybertrain'@'10.0.0.1' (using password: YES)", message
   assert_equal false, message.include?("secret")
 end
 
-test "an unexpected packet during authentication is a DB::Error" do
+test "an unexpected packet during authentication is a MySQL::Error" do
   server = String.new
   server << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   server << frame(2, unhex("0109"))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(ScriptStream.new(server), "mysql://u:secret@10.0.0.5/db?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: unexpected MySQL packet 0x01 0x09 during authentication", message
 end
 
 test "the TlsUpgrade base refuses" do
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     Cybertrain::DB::MySQL::TlsUpgrade.new.mysql_tls_upgrade(PacketIO.new(ScriptStream.new("")))
   end
   assert_equal "MySQL: no TLS upgrade was given for ssl_mode=verify", message
@@ -449,23 +449,23 @@ test "an ERR with non-ASCII text, before or during authentication, reads as UTF-
   server = String.new
   server << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   server << frame(2, unhex("ff1504233238303030" + hex(accented)))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(ScriptStream.new(server), "mysql://cybertrain:secret@10.0.0.5/cybertrain_test?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: MySQL error 1045 (28000): #{accented}", message
   assert_equal true, message.valid_encoding?
   assert_equal "UTF-8", message.encoding.to_s
-  early = assert_raises("Cybertrain::DB::Error") { Handshake.parse(unhex("ff1004" + hex("Trop de connexions \u00e0 la fois"))) }
+  early = assert_raises("Cybertrain::DB::MySQL::Error") { Handshake.parse(unhex("ff1004" + hex("Trop de connexions \u00e0 la fois"))) }
   assert_equal "MySQL error 1040: Trop de connexions \u00e0 la fois", early
   assert_equal "UTF-8", early.encoding.to_s
 end
 
-test "caching_sha2_password: a fast-path result or a full-authentication request sent twice is a DB::Error" do
+test "caching_sha2_password: a fast-path result or a full-authentication request sent twice is a MySQL::Error" do
   server = String.new
   server << frame(0, unhex(RECORDED_HEAD + RECORDED_PLUGIN))
   server << frame(2, unhex("0103"))
   server << frame(3, unhex("0103"))
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(ScriptStream.new(server), "mysql://cybertrain:secret@10.0.0.5/cybertrain_test?ssl_mode=disabled", FakeTls.new(ScriptStream.new("")))
   end
   assert_equal "10.0.0.5:3306: MySQL sent caching_sha2_password's fast authentication result twice", message
@@ -474,7 +474,7 @@ test "caching_sha2_password: a fast-path result or a full-authentication request
   over_tls << frame(3, unhex("0104"))
   over_tls << frame(5, unhex("0104"))
   secure = ScriptStream.new(over_tls)
-  message = assert_raises("Cybertrain::DB::Error") do
+  message = assert_raises("Cybertrain::DB::MySQL::Error") do
     connect(plain, "mysql://cybertrain:secret@db.internal/cybertrain_test", FakeTls.new(secure))
   end
   assert_equal "db.internal:3306: MySQL asked for caching_sha2_password full authentication twice", message

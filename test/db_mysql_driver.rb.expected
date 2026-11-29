@@ -1,3 +1,6 @@
 ok   a ping that times out after an error inside a transaction closes the connection
 ok   a ping that answers OK after an error inside a transaction keeps the connection
-2 tests, 12 assertions, 0 failures
+ok   each of the driver's errors is raised as cybertrain's class of the same name, with its message
+ok   a URL that does not parse is a DB::Error naming the fault, without the password
+ok   the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, true and false as 1 and 0
+5 tests, 26 assertions, 0 failures

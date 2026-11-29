@@ -38,7 +38,7 @@ module Cybertrain
         # is over its limit). A prepare the server refuses keeps nothing and
         # closes nothing.
         # @return [Integer]
-        # @raise [Cybertrain::DB::Error] what the prepare raised
+        # @raise [Cybertrain::DB::MySQL::Error] what the prepare raised
         def cached_statement_id(sql)
           id = @statement_ids.fetch(sql, -1)
           if id >= 0

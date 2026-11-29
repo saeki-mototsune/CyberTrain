@@ -6,7 +6,7 @@
 # its parameter through a fresh local (rule 62), and bytes are made with
 # `setbyte` on a buffer of the final size or by slicing, never by appending
 # `n.chr` (rule 60 and the Test.binary note in cybertrain/test/client.rb).
-require "cybertrain/db/error"
+require "cybertrain/db/mysql/error"
 
 module Cybertrain
   module DB
@@ -17,7 +17,7 @@ module Cybertrain
         # 0xFD + 3 bytes, 0xFE + 8 bytes (all little-endian). 0xFB is NULL
         # and 0xFF the error marker, so neither is a length.
         def self.lenenc_int(value)
-          raise Cybertrain::DB::Error, "MySQL: cannot encode a negative length (#{value})" if value < 0
+          raise Cybertrain::DB::MySQL::Error, "MySQL: cannot encode a negative length (#{value})" if value < 0
           return Wire.int_le(value, 1) if value < 251
 
           if value <= 0xFFFF
@@ -37,7 +37,7 @@ module Cybertrain
         # @return [Array<Integer>] [value, next_pos]
         def self.read_lenenc_int(text, pos)
           s = text.to_s
-          raise Cybertrain::DB::Error, "MySQL: packet ends before a length" if pos >= s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: packet ends before a length" if pos >= s.bytesize
 
           first = s.getbyte(pos)
           return [first, pos + 1] if first < 251
@@ -49,12 +49,12 @@ module Cybertrain
           elsif first == 0xFE
             # The top byte is checked first: a length past 2**63 - 1 would
             # wrap negative, and no packet carries one.
-            raise Cybertrain::DB::Error, "MySQL: packet ends before a length" if pos + 9 > s.bytesize
-            raise Cybertrain::DB::Error, "MySQL: length out of range" if s.getbyte(pos + 8) > 0x7F
+            raise Cybertrain::DB::MySQL::Error, "MySQL: packet ends before a length" if pos + 9 > s.bytesize
+            raise Cybertrain::DB::MySQL::Error, "MySQL: length out of range" if s.getbyte(pos + 8) > 0x7F
 
             [Wire.read_int_le(s, pos + 1, 8), pos + 9]
           else
-            raise Cybertrain::DB::Error, "MySQL: byte 0x#{first.to_s(16)} is not the start of a length"
+            raise Cybertrain::DB::MySQL::Error, "MySQL: byte 0x#{first.to_s(16)} is not the start of a length"
           end
         end
 
@@ -75,7 +75,7 @@ module Cybertrain
           got = Wire.read_lenenc_int(s, pos)
           start = got[1]
           stop = start + got[0]
-          raise Cybertrain::DB::Error, "MySQL: packet ends inside a string" if stop > s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: packet ends inside a string" if stop > s.bytesize
 
           [s.byteslice(start, got[0]), stop]
         end
@@ -84,7 +84,7 @@ module Cybertrain
         # @return [Array] [String or nil, next_pos]
         def self.read_lenenc_str_or_nil(text, pos)
           s = text.to_s
-          raise Cybertrain::DB::Error, "MySQL: packet ends before a string" if pos >= s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: packet ends before a string" if pos >= s.bytesize
           return [nil, pos + 1] if s.getbyte(pos) == 0xFB
 
           Wire.read_lenenc_str(s, pos)
@@ -132,7 +132,7 @@ module Cybertrain
         # Eight bytes are read as a signed 64-bit value, as MySQL's LONGLONG.
         def self.read_int_le(text, pos, bytes)
           s = text.to_s
-          raise Cybertrain::DB::Error, "MySQL: packet ends inside an integer" if pos < 0 || pos + bytes > s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: packet ends inside an integer" if pos < 0 || pos + bytes > s.bytesize
 
           value = 0
           i = bytes - 1
@@ -151,7 +151,7 @@ module Cybertrain
           stop = pos
           size = s.bytesize
           stop += 1 while stop < size && s.getbyte(stop) != 0
-          raise Cybertrain::DB::Error, "MySQL: string has no terminating NUL" if stop >= size
+          raise Cybertrain::DB::MySQL::Error, "MySQL: string has no terminating NUL" if stop >= size
 
           [s.byteslice(pos, stop - pos), stop + 1]
         end

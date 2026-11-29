@@ -1,6 +1,6 @@
 # What a MySQL command answers, decoded: column definitions, rows in the
 # text protocol (COM_QUERY) and the binary protocol (COM_STMT_EXECUTE), OK
-# packets, and ERR packets mapped to the DB::Error classes. protocol.rb
+# packets, and ERR packets mapped to the MySQL::Error classes. protocol.rb
 # sends the commands and reads the packets; everything here is pure
 # functions over packet payloads.
 #
@@ -9,7 +9,7 @@
 # - TINY, SHORT, LONG, LONGLONG, INT24, YEAR: Integer. A BIGINT UNSIGNED
 #   past 2**63 - 1 has no Integer (Spinel's Integer is 64-bit, NOTES rule
 #   25): the result is read to its end, so the connection stays in step,
-#   and then refused with a DB::Error naming the column.
+#   and then refused with a MySQL::Error naming the column.
 # - FLOAT, DOUBLE, DECIMAL, NEWDECIMAL: Float (docs/design.md D73). A
 #   binary FLOAT is the shortest decimal that is the same single-precision
 #   value, which is what the text protocol sends (1.1, not
@@ -27,7 +27,7 @@
 #
 # Every offset is a byte offset and every scan reads its payload through a
 # fresh `to_s` local (NOTES rules 27, 62).
-require "cybertrain/db/error"
+require "cybertrain/db/mysql/error"
 require "cybertrain/db/mysql/wire"
 
 module Cybertrain
@@ -206,7 +206,7 @@ module Cybertrain
           name = Decode.utf8(got[0])
           pos = Wire.read_lenenc_str(s, got[1])[1]
           pos = Wire.read_lenenc_int(s, pos)[1]
-          raise Cybertrain::DB::Error, "MySQL: a column definition ends early" if pos + 10 > s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: a column definition ends early" if pos + 10 > s.bytesize
 
           charset = Wire.read_int_le(s, pos, 2)
           type = Wire.read_int_le(s, pos + 6, 1)
@@ -236,23 +236,23 @@ module Cybertrain
           s.bytesize > 0 && s.bytesize < 0xFFFFFF && s.getbyte(0) == 0xFE
         end
 
-        # Raises the DB::Error for an ERR packet: 0xFF, code (2), "#",
+        # Raises the MySQL::Error for an ERR packet: 0xFF, code (2), "#",
         # SQLSTATE (5), message. The message is the server's, then the code
         # and state: "Duplicate entry '1' for key 't.PRIMARY' (MySQL 1062,
         # 23000)". A packet without the "#" marker has state HY000.
         def self.raise_server_error(payload)
           s = payload.to_s
-          raise Cybertrain::DB::Error, "MySQL: the server sent a short error packet" if s.bytesize < 3
+          raise Cybertrain::DB::MySQL::Error, "MySQL: the server sent a short error packet" if s.bytesize < 3
 
           code = Decode.error_code(s)
           message = Decode.server_error_text(s)
-          raise Cybertrain::DB::UniqueViolation, message if code == 1062
-          raise Cybertrain::DB::ForeignKeyViolation, message if FOREIGN_KEY_CODES.include?(code)
-          raise Cybertrain::DB::Deadlock, message if code == 1213
-          raise Cybertrain::DB::LockTimeout, message if code == 1205
-          raise Cybertrain::DB::ConnectionLost, message if CONNECTION_LOST_CODES.include?(code)
+          raise Cybertrain::DB::MySQL::UniqueViolation, message if code == 1062
+          raise Cybertrain::DB::MySQL::ForeignKeyViolation, message if FOREIGN_KEY_CODES.include?(code)
+          raise Cybertrain::DB::MySQL::Deadlock, message if code == 1213
+          raise Cybertrain::DB::MySQL::LockTimeout, message if code == 1205
+          raise Cybertrain::DB::MySQL::ConnectionLost, message if CONNECTION_LOST_CODES.include?(code)
 
-          raise Cybertrain::DB::Error, message
+          raise Cybertrain::DB::MySQL::Error, message
         end
 
         # An ERR packet's code (0 for a packet too short to hold one).
@@ -382,10 +382,10 @@ module Cybertrain
         def self.binary_row(payload, columns, overflow)
           s = payload.to_s
           count = columns.size
-          raise Cybertrain::DB::Error, "MySQL: a binary row does not start with 0x00" if s.empty? || s.getbyte(0) != 0
+          raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row does not start with 0x00" if s.empty? || s.getbyte(0) != 0
 
           pos = 1 + (count + 9) / 8
-          raise Cybertrain::DB::Error, "MySQL: a binary row ends inside its NULL bitmap" if pos > s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row ends inside its NULL bitmap" if pos > s.bytesize
 
           row = Decode.new_row
           i = 0
@@ -419,7 +419,7 @@ module Cybertrain
             return pos + 4
           end
           if type == TYPE_LONGLONG
-            raise Cybertrain::DB::Error, "MySQL: a binary row ends inside a BIGINT" if pos + 8 > s.bytesize
+            raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row ends inside a BIGINT" if pos + 8 > s.bytesize
 
             top = s.getbyte(pos + 7)
             if unsigned && top >= 0x80
@@ -432,27 +432,27 @@ module Cybertrain
             return pos + 8
           end
           if type == TYPE_FLOAT
-            raise Cybertrain::DB::Error, "MySQL: a binary row ends inside a FLOAT" if pos + 4 > s.bytesize
+            raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row ends inside a FLOAT" if pos + 4 > s.bytesize
 
             row << Decode.single_float(s.byteslice(pos, 4))
             return pos + 4
           end
           if type == TYPE_DOUBLE
-            raise Cybertrain::DB::Error, "MySQL: a binary row ends inside a DOUBLE" if pos + 8 > s.bytesize
+            raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row ends inside a DOUBLE" if pos + 8 > s.bytesize
 
             row << s.byteslice(pos, 8).unpack1("E")
             return pos + 8
           end
           if type == TYPE_DATE || type == TYPE_DATETIME || type == TYPE_TIMESTAMP
             size = Wire.read_int_le(s, pos, 1)
-            raise Cybertrain::DB::Error, "MySQL: a binary row ends inside a date" if pos + 1 + size > s.bytesize
+            raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row ends inside a date" if pos + 1 + size > s.bytesize
 
             row << Decode.binary_date(s, pos + 1, size, type == TYPE_DATE)
             return pos + 1 + size
           end
           if type == TYPE_TIME
             size = Wire.read_int_le(s, pos, 1)
-            raise Cybertrain::DB::Error, "MySQL: a binary row ends inside a time" if pos + 1 + size > s.bytesize
+            raise Cybertrain::DB::MySQL::Error, "MySQL: a binary row ends inside a time" if pos + 1 + size > s.bytesize
 
             row << Decode.binary_time(s, pos + 1, size, column.column_decimals)
             return pos + 1 + size
