@@ -1,5 +1,5 @@
 ---
-source_sha256: 62a0bd1d33a7be6c9ed41733a8c5eb80589d86b951d76619bdb2726638f47cfd
+source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
 ---
 # Модели и база данных
 
@@ -1179,7 +1179,11 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 них дайджестом PBKDF2, когда его пользователь впервые входит. Пока приложение
 на Rails ещё впускает пользователей из той же базы данных, задайте
 `Cybertrain::Password.rehash_bcrypt = false` в `config/app.rb`: Rails не
-читает новые дайджесты
+читает новые дайджесты. Эта настройка отключает только замену при входе:
+регистрация, смена пароля или сброс пароля в новом приложении всё равно
+записывают дайджест PBKDF2 (сгенерированный `User#password=` вызывает
+`Cybertrain::Password.hash`), и такой пользователь больше не может войти в
+приложение на Rails. Настройки, которая записывала бы bcrypt, во фреймворке нет
 ([Аутентификация](authentication.md#the-pieces-the-framework-provides)).
 
 ## MySQL

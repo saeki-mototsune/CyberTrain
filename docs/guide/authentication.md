@@ -387,8 +387,13 @@ digest, so the generated `authenticate` replaces it with a PBKDF2 one at the
 first successful sign-in, writing only that column, and only if the row
 still holds the digest it checked, so a password reset saved meanwhile is
 kept. `Cybertrain::Password.rehash_bcrypt = false` in
-`config/app.rb` keeps bcrypt digests as they are, for as long as the Rails
-application still signs users in from the same database. bcrypt counts at
+`config/app.rb` keeps bcrypt digests as they are at sign-in, for as long as
+the Rails application still signs users in from the same database. It stops
+nothing else: a sign-up, a password change or a password reset made in the
+new application (`PasswordsController#update` and the account page assign
+the password through `User#password=`) still writes a PBKDF2 digest, which Rails'
+`has_secure_password` cannot read, so that user can no longer sign in to the
+Rails application. The framework has no setting that writes bcrypt. bcrypt counts at
 most 72 bytes of a password; a check at Rails' cost (12) takes about 0.3 s
 compiled ([docs/design.md](../design.md) D97).
 

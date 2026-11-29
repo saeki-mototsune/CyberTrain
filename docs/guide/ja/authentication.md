@@ -1,5 +1,5 @@
 ---
-source_sha256: 07c4211d94ffc8240633c38b85c0c52773240f5fc1c0752fc8dfac7cba4ba0dc
+source_sha256: 2c745f166b9b92ad3d72ba502d9694b6a7c8def20a891f03fc6d79b4c3b79966
 ---
 # 認証
 
@@ -182,7 +182,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 手書きのサインインは、生成される `User` と同じように `Password` を使います：`Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` はプロセスごとに 1 つずつパスワードを検証し（1 回の検証に約 0.2 秒の CPU を使います）、未知のアドレスでも同じ時間がかかります。`Cybertrain::Password.pad_failure(started)`（`started` は最初に取った `Cybertrain::Password.clock`）は、どの失敗にも少なくとも `auth_failure_min_time` かかるようにします。サインイン時の `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` を各リクエストで `session_key_matches?` で確かめれば、パスワードが変わったときにブラウザーをサインアウトさせられます。
 
-`verify?` は Rails の `has_secure_password` が書いた bcrypt ダイジェスト（`$2a$`、`$2b$`、`$2y$`）も読むので、Rails のデータベースごと移ってきたユーザー（[Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created)）は、それまでのパスワードでサインインできます。そのようなダイジェストでは `needs_rehash?` が true になるので、生成される `authenticate` は最初にサインインに成功したときに PBKDF2 のダイジェストに置き換えます。書き込むのはその列だけで、行が検証したダイジェストをまだ持っている場合に限るので、その間に保存されたパスワードリセットは残ります。同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` に `Cybertrain::Password.rehash_bcrypt = false` と書くと bcrypt のダイジェストをそのまま残せます。bcrypt が数えるのはパスワードの先頭 72 バイトまでです。Rails のコスト（12）での検証には、コンパイル後で約 0.3 秒かかります（[docs/design.md](../design.md) D97）。
+`verify?` は Rails の `has_secure_password` が書いた bcrypt ダイジェスト（`$2a$`、`$2b$`、`$2y$`）も読むので、Rails のデータベースごと移ってきたユーザー（[Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created)）は、それまでのパスワードでサインインできます。そのようなダイジェストでは `needs_rehash?` が true になるので、生成される `authenticate` は最初にサインインに成功したときに PBKDF2 のダイジェストに置き換えます。書き込むのはその列だけで、行が検証したダイジェストをまだ持っている場合に限るので、その間に保存されたパスワードリセットは残ります。同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` に `Cybertrain::Password.rehash_bcrypt = false` と書くと、サインイン時に bcrypt のダイジェストをそのまま残せます。止まるのはそれだけです：新しいアプリケーションでの登録、パスワードの変更、パスワードのリセット（`PasswordsController#update` とアカウントページが代入する `User#password=`）は、それでも PBKDF2 のダイジェストを書き込みます。Rails の `has_secure_password` はそれを読めないので、そのユーザーは Rails のアプリケーションにはサインインできなくなります。bcrypt で書き込む設定はフレームワークにありません。bcrypt が数えるのはパスワードの先頭 72 バイトまでです。Rails のコスト（12）での検証には、コンパイル後で約 0.3 秒かかります（[docs/design.md](../design.md) D97）。
 
 `Token.valid?` は渡された `bound_to` に対してトークンを検証するので、先に `Token.id_from` でレコードを見つけ、そのレコード自身の値に対して検証してください。`User.find_by_password_reset_token` はそうしています。
 
