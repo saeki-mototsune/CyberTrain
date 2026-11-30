@@ -62,6 +62,7 @@ module Cybertrain
                                                             max_body_bytes: config.max_body_bytes,
                                                             body_timeout: config.body_timeout.to_f,
                                                             max_connections: config.max_connections,
+                                                            http2: config.http2, max_streams: config.max_streams,
                                                             reuse_port: reuse_port?,
                                                             stream_write_timeout: config.stream_ping_interval,
                                                             listen_fd: listen_fd, logger: Cybertrain.logger)

@@ -7,7 +7,7 @@ ok   CYBERTRAIN_HOST, CYBERTRAIN_SESSION_SAME_SITE and CYBERTRAIN_SESSION_PARTIT
 ok   empty CYBERTRAIN_HOST and CYBERTRAIN_SESSION_SAME_SITE count as unset; only 1 and true turn partitioning on
 ok   csrf_exempt_prefixes_error names an entry that does not start and end with a slash, or is the root
 ok   max_body_bytes_error names a value that is not a positive Integer
-ok   connection_limits_error names a body_timeout or max_connections that is not a positive Integer
+ok   connection_limits_error names a body_timeout, max_connections or max_streams that is not a positive Integer
 ok   upload_limits_error names a setting that is unusable
 ok   session_same_site_error is empty for Lax, Strict and None and names the valid values otherwise
 ok   resolve_secret! creates a private secret and parent directories under a permissive umask
@@ -50,4 +50,6 @@ ok   reuse_port reaches the server outside development
 ok   development warns once and ignores reuse_port
 ok   every request starts at the default locale, also one no controller action answers
 ok   the server listens on the configured host and port
-47 tests, 231 assertions, 0 failures
+ok   http2 reaches the server: a request over HTTP/2 goes through the stack
+ok   http2 = false reaches the server: the HTTP/2 preface is answered 400
+49 tests, 238 assertions, 0 failures

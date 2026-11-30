@@ -500,6 +500,25 @@ module Cybertrain
     # @api public
     attr_accessor :max_connections
 
+    # Whether the server also speaks HTTP/2 over cleartext TCP, `true`: a
+    # connection that opens with the HTTP/2 preface (h2c with prior
+    # knowledge, as an h2c proxy upstream sends) is served as HTTP/2 on the
+    # same port, any other as HTTP/1.1. Browsers, which speak HTTP/2 only
+    # over TLS, still arrive as HTTP/1.1 or through the proxy. `false`
+    # answers the preface 400, as an HTTP/1.1-only server does.
+    # @return [Boolean]
+    # @api public
+    attr_accessor :http2
+
+    # The most streams open at once on one HTTP/2 connection, `100`; one
+    # more is refused (`REFUSED_STREAM`) and the client retries it. Each
+    # may buffer a body of up to {#max_body_bytes}, so one connection can
+    # hold this many bodies: lower it where that is too much memory for one
+    # client. At least 1.
+    # @return [Integer]
+    # @api public
+    attr_accessor :max_streams
+
     # The largest single uploaded file in a `multipart/form-data` body, in
     # bytes, `5242880` (5 MiB); a bigger file part is answered 400. Boot
     # refuses a value over {#max_body_bytes}, which bounds the whole body
@@ -1303,6 +1322,9 @@ module Cybertrain
       # Server.new's body_timeout (as an Integer) and max_connections defaults.
       @body_timeout = 120
       @max_connections = 1024
+      # Server.new's http2 and max_streams defaults.
+      @http2 = true
+      @max_streams = 100
       # The same literals as Multipart and BlobStore start with; Application#boot
       # hands the configured values to both.
       @max_upload_bytes = 5_242_880
