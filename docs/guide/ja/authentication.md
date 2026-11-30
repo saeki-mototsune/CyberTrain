@@ -1,5 +1,5 @@
 ---
-source_sha256: ddb7a81c9e0c2a6bbc05d92651b2ca9d87887489e79371d6f19ed1daa866d0aa
+source_sha256: ac97df2e91f1bf5ed2ca46c4f7db285d3d2ed0eed16beb4b393243e91f02cee1
 ---
 # 認証
 
@@ -55,7 +55,7 @@ class ArticlesController < ApplicationController
 
 <!-- list: points -->
 - `SessionsController`（`resource :session`）：`GET /session/new`、`POST /session`、`DELETE /session`。サインインの試行はクライアントのアドレスごとに 3 分間で 10 回までに制限され、キャッシュで数えるので、すべてのプロセスが合わせて数えます。プロキシの背後では [信頼するプロキシ](requests.md#rate-limiting-and-the-client-address) を設定してください。
-- 間違ったパスワード、未知のアドレス、ロックされたアカウントは、同じパスワード検証（アカウントがなければダミーのダイジェストに対して）の後に同じメッセージを受け取ります。
+- 間違ったパスワード、未知のアドレス、ロックされたアカウントは、同じパスワード検証（アカウントがなければダミーのダイジェストに対して）の後に同じメッセージを受け取り、どれも `auth_failure_min_time`（0.5 秒）が過ぎるまでは応答しません。そのため、ダイジェストの検証が遅いアカウントや速いアカウント（Rails から移ってきたもの、コストを上げる前に作られたもの）も、ほかのアカウントと見分けがつきません。
 - `resume_session` は、その後パスワードが変わったとき、有効期間が過ぎたとき、`auth_idle_timeout` の間リクエストがなかったときに、サインインを終わらせます（Session の行も削除します）（[ログインしたままにする](#remember-me-and-session-limits)）。
 - サインアウトは Session の行を削除し、クッキーのセッションを空にします。
 
@@ -159,7 +159,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 生成されるコードが行う選択と、それぞれの理由です：
 
 <!-- list: points -->
-- 存在するロックされていないアカウントへの間違ったパスワードは、その行を 1 回書き込みます（回数）。未知のアドレスとロックされたアカウントは書き込みません。この 1 回の書き込みは時間差になりますが、Devise の lockable と同じく受け入れています：未知のアドレスにも同じ書き込みをすると、レート制限がすでに抑えている信号のために負荷が増えるからです。パスワードリセットのフォームにも同じ種類の差があります：既知のアドレスはメールをキューに入れるので、1 行多く書きます。
+- 存在するロックされていないアカウントへの間違ったパスワードは、その行を 1 回書き込みます（回数）。未知のアドレスとロックされたアカウントは書き込みません。`auth_failure_min_time` までの待ちは、ダイジェストの検証にかかる時間を隠すのと同じようにこの書き込みも隠しますが、それはどの検証もこの設定より長くかからない間だけです：データベースにある最も遅いダイジェストより大きくしてください（コスト 13 の Rails の bcrypt ダイジェストは約 0.7 秒かかります）。パスワードリセットのフォームには独自の時間差があります：既知のアドレスはメールをキューに入れるので、1 行多く書きます。
 - サインアップ、リセット、確認のメールは、送り先のアドレスごとではなく、クライアントのアドレスごとにだけ制限されます：誰かがその頻度であるアドレスにメールを送らせることができます。サインインはクライアントのアドレスごとに 3 分間で 10 回までで、これはロックアウトのしきい値と同じなので、1 つのクライアントが既知のアカウントをロックし続けられます。アドレスごとの制限（`rate_limit ... by:`）や長い時間枠はアプリケーションが足すものです。
 - アドレスの変更は古いアドレスに通知されず、待っている新しいアドレスは期限切れになりません（リンクは期限切れになり、パスワードリセットはそのアドレスを取り消します）。一度も確認されていないアカウントが削除されることもありません。
 - アカウントページの "has already been taken" は、現在のパスワードを入れたサインイン中のユーザーに、あるアドレスが登録済みであることを教えます（Devise と同じ）。ページのレート制限の範囲内でです。
@@ -170,7 +170,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 | API | 役割 |
 | --- | --- |
-| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 のダイジェスト：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25）。`verify?` は Rails の bcrypt ダイジェストも読みます（D97） |
+| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 のダイジェスト：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）。`verify?` は Rails の bcrypt ダイジェストも読みます（D97） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` は `"<id>--<expires>--<hmac>"` を返す。`id_from(token)`、`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | メーラーのメソッドが返すもの：`deliver_later`（ジョブ）または `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | サインインごとの有効期間と、ブラウザーセッションのクッキー |
@@ -180,9 +180,9 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | `ParameterFilter.filter_path(path)` | トークンの形をした部分を `[FILTERED]` にしたパス |
 | `check_box_tag(name, value = "1", checked = false)` | hidden フィールドのないチェックボックス |
 
-手書きのサインインは、生成される `User` と同じように `Password` を使います：`Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` はプロセスごとに 1 つずつパスワードを検証し（1 回の検証に約 0.2 秒の CPU を使います）、未知のアドレスでも同じ時間がかかります。サインイン時の `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` を各リクエストで `session_key_matches?` で確かめれば、パスワードが変わったときにブラウザーをサインアウトさせられます。
+手書きのサインインは、生成される `User` と同じように `Password` を使います：`Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` はプロセスごとに 1 つずつパスワードを検証し（1 回の検証に約 0.2 秒の CPU を使います）、未知のアドレスでも同じ時間がかかります。`Cybertrain::Password.pad_failure(started)`（`started` は最初に取った `Cybertrain::Password.clock`）は、どの失敗にも少なくとも `auth_failure_min_time` かかるようにします。サインイン時の `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` を各リクエストで `session_key_matches?` で確かめれば、パスワードが変わったときにブラウザーをサインアウトさせられます。
 
-`verify?` は Rails の `has_secure_password` が書いた bcrypt ダイジェスト（`$2a$`、`$2b$`、`$2y$`）も読むので、Rails のデータベースごと移ってきたユーザー（[Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created)）は、それまでのパスワードでサインインできます。そのようなダイジェストでは `needs_rehash?` が true になるので、生成される `authenticate` は最初にサインインに成功したときに PBKDF2 のダイジェストに置き換えます。同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` に `Cybertrain::Password.rehash_bcrypt = false` と書くと、サインイン時に bcrypt のダイジェストをそのまま残せます。止まるのはそれだけです：新しいアプリケーションでの登録、パスワードの変更、パスワードのリセット（`PasswordsController#update` とアカウントページが代入する `User#password=`）は、それでも PBKDF2 のダイジェストを書き込みます。Rails の `has_secure_password` はそれを読めないので、そのユーザーは Rails のアプリケーションにはサインインできなくなります。bcrypt で書き込む設定はフレームワークにありません。bcrypt が数えるのはパスワードの先頭 72 バイトまでです。Rails のコスト（12）での検証には、コンパイル後で約 0.3 秒かかります（[docs/design.md](../design.md) D97）。
+`verify?` は Rails の `has_secure_password` が書いた bcrypt ダイジェスト（`$2a$`、`$2b$`、`$2y$`）も読むので、Rails のデータベースごと移ってきたユーザー（[Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created)）は、それまでのパスワードでサインインできます。そのようなダイジェストでは `needs_rehash?` が true になるので、生成される `authenticate` は最初にサインインに成功したときに PBKDF2 のダイジェストに置き換えます。書き込むのはその列だけで、行が検証したダイジェストをまだ持っている場合に限るので、その間に保存されたパスワードリセットは残ります。同じデータベースで Rails のアプリケーションがまだユーザーをサインインさせている間は、`config/app.rb` に `Cybertrain::Password.rehash_bcrypt = false` と書くと、サインイン時に bcrypt のダイジェストをそのまま残せます。止まるのはそれだけです：新しいアプリケーションでの登録、パスワードの変更、パスワードのリセット（`PasswordsController#update` とアカウントページが代入する `User#password=`）は、それでも PBKDF2 のダイジェストを書き込みます。Rails の `has_secure_password` はそれを読めないので、そのユーザーは Rails のアプリケーションにはサインインできなくなります。bcrypt で書き込む設定はフレームワークにありません。bcrypt が数えるのはパスワードの先頭 72 バイトまでです。Rails のコスト（12）での検証には、コンパイル後で約 0.3 秒かかります（[docs/design.md](../design.md) D97）。
 
 `Token.valid?` は渡された `bound_to` に対してトークンを検証するので、先に `Token.id_from` でレコードを見つけ、そのレコード自身の値に対して検証してください。`User.find_by_password_reset_token` はそうしています。
 

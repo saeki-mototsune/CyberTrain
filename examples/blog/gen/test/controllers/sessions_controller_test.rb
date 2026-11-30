@@ -105,6 +105,26 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/session/new"
   end; nil; end
 
+  # Cybertrain::Password.pad_failure: a wrong password and an unknown
+  # address both take at least auth_failure_min_time (0 under test
+  # unless set), whatever digest the account holds; the right password
+  # is not held back.
+  def test_a_failed_sign_in_takes_at_least_auth_failure_min_time; begin
+    begin
+      Cybertrain.config.auth_failure_min_time = 0.2
+      ["one@example.com", "nobody@example.com"].each do |address|
+        started = Cybertrain::Password.clock
+        assert_nil User.authenticate_by(email_address: address, password: "wrong-password")
+        assert Cybertrain::Password.clock - started >= 0.2, address
+      end
+      started = Cybertrain::Password.clock
+      refute User.authenticate_by(email_address: "one@example.com", password: "password").nil?
+      assert Cybertrain::Password.clock - started < 0.2
+    ensure
+      Cybertrain.config.auth_failure_min_time = 0.0
+    end
+  end; nil; end
+
   # SessionsController's rate_limit: ten attempts per address, then even
   # the right password goes back to the form until the window closes.
   # The counts live in Cybertrain::Cache, in windows aligned to the

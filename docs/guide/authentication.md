@@ -88,7 +88,10 @@ is no `Current` object.
   [trusted proxies](requests.md#rate-limiting-and-the-client-address).
 - A wrong password, an unknown address and a locked account get the same
   message after the same password check (against a dummy digest when
-  there is no account).
+  there is no account), and none of them answers before
+  `auth_failure_min_time` (0.5 s) has passed, so an account whose digest
+  is slower or faster to check (one brought over from Rails, one made
+  before the cost was raised) looks like any other.
 - `resume_session` ends a sign-in (and deletes its Session row) once the
   password changed since, after its lifetime, or after
   `auth_idle_timeout` without a request ([Remember me](#remember-me-and-session-limits)).
@@ -328,11 +331,13 @@ These are choices the generated code makes, each with its reason:
 
 <!-- list: points -->
 - A wrong password for an existing, unlocked account writes its row once
-  (the count); an unknown address and a locked account do not. That one
-  write is a timing difference, accepted as in Devise's lockable: equal
-  writes for unknown addresses would add load for a signal the rate limit
-  already bounds. The password reset form has the same kind of
-  difference: a known address queues its mail, one row more.
+  (the count); an unknown address and a locked account do not. The wait
+  to `auth_failure_min_time` hides that write, as it hides the time a
+  digest takes to check, as long as no check takes longer than the
+  setting: raise it above the slowest digest the database holds (a Rails
+  bcrypt digest of cost 13 takes about 0.7 s). The password reset form
+  has a timing difference of its own: a known address queues its mail,
+  one row more.
 - Sign-up, reset and confirmation mails are limited per client address
   only, not per address mailed: someone can mail an address at that rate.
   Sign-ins are limited to ten every three minutes per client address, the
@@ -352,7 +357,7 @@ The generated code is built from framework API, usable on its own:
 
 | API | What it does |
 | --- | --- |
-| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 digests: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25); `verify?` also reads bcrypt digests from Rails (D97) |
+| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 digests: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `pad_failure`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25, D101); `verify?` also reads bcrypt digests from Rails (D97) |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` gives `"<id>--<expires>--<hmac>"`; `id_from(token)`; `valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | what a mailer method returns: `deliver_later` (a job) or `deliver_now` |
 | `Session#restart_lifetime!`, `stamp_lifetime!(seconds, persistent)` | a sign-in's own lifetime and a browser-session cookie |
@@ -366,7 +371,10 @@ A hand-written sign-in uses `Password` as the generated `User` does:
 `Cybertrain::Password.verify_serialized(password, user.nil? ?
 Cybertrain::Password.dummy_digest : user.password_digest)` checks one
 password at a time per process (a check takes about 0.2 s of CPU) and
-takes as long for an unknown address; `session[:password_key] =
+takes as long for an unknown address, and
+`Cybertrain::Password.pad_failure(started)` (`started` being
+`Cybertrain::Password.clock` at the start) makes every failure take at
+least `auth_failure_min_time`; `session[:password_key] =
 Cybertrain::Password.session_key(user.password_digest)` at sign-in, checked
 with `session_key_matches?` on each request, signs a browser out once the
 password changes.
@@ -376,7 +384,9 @@ password changes.
 ([Taking over a database Rails created](models.md#taking-over-a-database-rails-created))
 sign in with the passwords they had. `needs_rehash?` is true for such a
 digest, so the generated `authenticate` replaces it with a PBKDF2 one at the
-first successful sign-in. `Cybertrain::Password.rehash_bcrypt = false` in
+first successful sign-in, writing only that column, and only if the row
+still holds the digest it checked, so a password reset saved meanwhile is
+kept. `Cybertrain::Password.rehash_bcrypt = false` in
 `config/app.rb` keeps bcrypt digests as they are at sign-in, for as long as
 the Rails application still signs users in from the same database. It stops
 nothing else: a sign-up, a password change or a password reset made in the

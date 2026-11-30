@@ -1,5 +1,5 @@
 ---
-source_sha256: 10b0cff3a80b6e424cec763df2291df1a35c30b8320c8da9041fe5711dcf8362
+source_sha256: e9b5ef2075f27783a5a23034680e4c7263769ee063864b9f7c26f3986a786aad
 ---
 # Конфигурация
 
@@ -280,7 +280,7 @@ end
 
 ### Настройки аутентификации
 
-Код, который пишет `cybertrain generate authentication`, читает четыре настройки (переменные — в таблице выше): `auth_lockout_attempts` (10) и `auth_lockout_period` (3600 с) для [блокировки](authentication.md#lockout), `auth_remember_for` (30 дней) для входа с «оставаться в системе» и `auth_idle_timeout` (7 дней) для неиспользуемого входа ([Оставаться в системе](authentication.md#remember-me-and-session-limits)); вход без флажка длится `session_absolute_max_age` (две недели). Значение вне диапазона останавливает загрузку. Генератор также объявляет настройку приложения `base_url` из `<APP>_BASE_URL`, с которой начинаются ссылки в письмах; задайте её с https везде, где работает приложение ([Ссылки в письмах](authentication.md#links-in-mails)).
+Код, который пишет `cybertrain generate authentication`, читает пять настроек (переменные четырёх из них — в таблице выше): `auth_failure_min_time` (0,5 с, 0 в тестах) — наименьшее время, которое занимает неудачный вход, задаётся в `config/app.rb` (`c.auth_failure_min_time = 1.0`) выше самого медленного дайджеста пароля в базе данных; `auth_lockout_attempts` (10) и `auth_lockout_period` (3600 с) для [блокировки](authentication.md#lockout), `auth_remember_for` (30 дней) для входа с «оставаться в системе» и `auth_idle_timeout` (7 дней) для неиспользуемого входа ([Оставаться в системе](authentication.md#remember-me-and-session-limits)); вход без флажка длится `session_absolute_max_age` (две недели). Значение вне диапазона останавливает загрузку. Генератор также объявляет настройку приложения `base_url` из `<APP>_BASE_URL`, с которой начинаются ссылки в письмах; задайте её с https везде, где работает приложение ([Ссылки в письмах](authentication.md#links-in-mails)).
 
 ## MySQL
 

@@ -125,10 +125,41 @@ test "the User model hashes with Cybertrain::Password and validates in before_va
   assert_includes model, "def password=(plain)"
   assert_includes model, "Cybertrain::Password.hash(text)"
   assert_includes model, "def authenticate(plain)"
-  assert_includes model, "Cybertrain::Password.verify_serialized(plain.to_s, password_digest)"
+  assert_includes model, "Cybertrain::Password.verify_serialized(plain.to_s, digest)"
   # An unknown address still costs one verification, against the dummy digest.
   assert_includes model, "Cybertrain::Password.verify_serialized(password.to_s, Cybertrain::Password.dummy_digest)"
-  assert_includes model, "Cybertrain::Password.needs_rehash?(password_digest)"
+  assert_includes model, "Cybertrain::Password.needs_rehash?(digest)"
+  # The rehash writes password_digest alone, and only over the digest that
+  # was verified: a reset saved meanwhile stays (docs/design.md D101).
+  assert_includes model, indented(<<~RUBY, 2)
+      def authenticate(plain)
+        digest = password_digest
+        return false unless Cybertrain::Password.verify_serialized(plain.to_s, digest)
+        return true unless Cybertrain::Password.needs_rehash?(digest)
+
+        fresh = Cybertrain::Password.hash(plain.to_s)
+        if User.where(id: id, password_digest: digest).update_all(password_digest: fresh) == 1
+          self.password_digest = fresh
+          return true
+        end
+        current = User.find_by(id: id)
+        return false if current.nil?
+
+        self.password_digest = current.password_digest
+        Cybertrain::Password.verify_serialized(plain.to_s, password_digest)
+      end
+  RUBY
+  assert_includes model, indented(<<~RUBY, 2)
+      def save_unless_password_changed(verified)
+        saved = false
+        User.transaction do |c|
+          held = User.where(id: id, password_digest: verified).update_all(password_digest: verified) == 1
+          saved = save if held
+        end
+        saved
+      end
+  RUBY
+  assert model.index("    save\n").nil?
   # The messages come from the dictionary of the current locale.
   assert_includes model, "errors.add(:email_address, I18n.error_message(\"user\", :email_address, :taken)) if taken\n"
   assert_includes model, "errors.add(:password, I18n.error_message(\"user\", :password, :blank))\n"
@@ -144,13 +175,16 @@ test "the User model hashes with Cybertrain::Password and validates in before_va
   # clears the count.
   assert_includes model, indented(<<~RUBY, 2)
       def self.authenticate_by(email_address:, password:)
+        started = Cybertrain::Password.clock
         user = User.find_by(email_address: User.normalize_email_address(email_address))
         if user.nil? || (Cybertrain.config.auth_lockout_attempts > 0 && user.locked?)
           Cybertrain::Password.verify_serialized(password.to_s, Cybertrain::Password.dummy_digest)
+          Cybertrain::Password.pad_failure(started)
           return nil
         end
         unless user.authenticate(password)
           user.count_failed_attempt!
+          Cybertrain::Password.pad_failure(started)
           return nil
         end
         user.clear_failed_attempts!
@@ -1864,10 +1898,17 @@ ACCOUNTS_CONTROLLER = <<~'RUBY'
           @user.password = password
           @user.password_confirmation = fields["password_confirmation"].to_s
         end
-        if @user.save
+        # Saved only if no password reset has replaced verified since
+        # (User#save_unless_password_changed).
+        if @user.save_unless_password_changed(verified)
           restart_sessions if @user.password_digest != digest
           flash[:notice] = t(".updated")
           redirect_to edit_account_path, status: :see_other
+        elsif @user.errors.empty?
+          # The password changed while this request checked it: the
+          # current password given is no longer the one.
+          flash.now[:alert] = t(".wrong_password")
+          render :edit, status: :unprocessable_entity
         else
           # A new hash saved by authenticate stays: this browser's key
           # follows it, or the browser would be signed out next time.
@@ -2026,6 +2067,10 @@ test "account pages: the controller, the view, the route and the nav link in bot
   assert_includes controller, "  rate_limit to: 10, within: 3 * 60, only: [:update, :destroy], with: :rate_limited\n"
   assert_includes controller, "  rate_limit to: 10, within: 3 * 60, only: [:update, :destroy], by: :account_key, name: \"user\", with: :rate_limited\n"
   assert_includes controller, "  def account_key\n    @current_user.id.to_s\n  end\n"
+  # A save over a password reset made meanwhile is refused (D101).
+  assert_includes controller, "      if @user.save_unless_password_changed(verified)\n"
+  assert_includes controller, "      elsif @user.errors.empty?\n"
+  assert controller.index("if @user.save\n").nil?
   # M2: a rehash kept when the save fails moves this browser's key with it.
   assert_includes controller, "      session[:password_key] = Cybertrain::Password.session_key(verified) if verified != digest\n"
   # M3: the sessions and the user go in one transaction, or neither does.

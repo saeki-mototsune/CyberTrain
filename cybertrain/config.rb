@@ -1013,6 +1013,35 @@ module Cybertrain
     # @api public
     attr_accessor :auth_lockout_attempts
 
+    # @param seconds [Float, Integer] the shortest time a failed sign-in
+    #   takes (Cybertrain::Password.failure_floor); 0 leaves only the
+    #   dummy verification's own time
+    # @return [Float]
+    # @raise [ArgumentError] below 0
+    # @api public
+    def auth_failure_min_time=(seconds)
+      value = seconds.to_f
+      raise ArgumentError, "auth_failure_min_time must be 0 or more (got #{value})" if value < 0.0
+
+      @auth_failure_min_time = value
+    end
+
+    # The shortest time, in seconds, a failed sign-in takes
+    # (Cybertrain::Password.pad_failure, which the generated
+    # `User.authenticate_by` calls): `0.5`, above a bcrypt digest of cost 12
+    # (0.34 s compiled), so that an account imported from Rails cannot be
+    # told from a missing one by the time its wrong password takes; `0.0`
+    # in the test environment unless set. Raise it above the slowest digest
+    # the database holds (docs/design.md D101).
+    # @return [Float]
+    # @api public
+    def auth_failure_min_time
+      set = @auth_failure_min_time
+      return set if set >= 0.0
+
+      test? ? 0.0 : 0.5
+    end
+
     # How long a lockout lasts, in seconds, `3600`, from
     # `CYBERTRAIN_AUTH_LOCKOUT_PERIOD`. At least 1.
     # @return [Integer]
@@ -1364,6 +1393,9 @@ module Cybertrain
       @i18n_raise_on_missing = false
       @auth_lockout_attempts = Config.env_int("CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS", 10)
       @auth_lockout_period = Config.env_int("CYBERTRAIN_AUTH_LOCKOUT_PERIOD", 3600)
+      # Below 0 until auth_failure_min_time= sets it: the getter then
+      # follows the environment (0.0 under test, 0.5 elsewhere).
+      @auth_failure_min_time = -1.0
       @auth_remember_for = Config.env_int("CYBERTRAIN_AUTH_REMEMBER_FOR", 2_592_000)
       @auth_idle_timeout = Config.env_int("CYBERTRAIN_AUTH_IDLE_TIMEOUT", 604_800)
     end

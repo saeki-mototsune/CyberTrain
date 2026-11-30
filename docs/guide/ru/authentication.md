@@ -1,5 +1,5 @@
 ---
-source_sha256: ddb7a81c9e0c2a6bbc05d92651b2ca9d87887489e79371d6f19ed1daa866d0aa
+source_sha256: ac97df2e91f1bf5ed2ca46c4f7db285d3d2ed0eed16beb4b393243e91f02cee1
 ---
 # Аутентификация
 
@@ -55,7 +55,7 @@ class ArticlesController < ApplicationController
 
 <!-- list: points -->
 - `SessionsController` (`resource :session`): `GET /session/new`, `POST /session`, `DELETE /session`. Попытки входа ограничены десятью на адрес клиента каждые три минуты и считаются в кэше, так что все процессы считают вместе; за прокси настройте [доверенные прокси](requests.md#rate-limiting-and-the-client-address).
-- Неверный пароль, неизвестный адрес и заблокированная учётная запись получают одно и то же сообщение после одной и той же проверки пароля (по фиктивному дайджесту, если учётной записи нет).
+- Неверный пароль, неизвестный адрес и заблокированная учётная запись получают одно и то же сообщение после одной и той же проверки пароля (по фиктивному дайджесту, если учётной записи нет), и ни один из них не получает ответа, пока не пройдёт `auth_failure_min_time` (0,5 с), так что учётная запись, дайджест которой проверяется медленнее или быстрее (перенесённый из Rails или созданный до повышения стоимости), выглядит как любая другая.
 - `resume_session` завершает вход (и удаляет его строку Session), если пароль с тех пор сменился, по истечении его срока или после `auth_idle_timeout` без запросов ([Оставаться в системе](#remember-me-and-session-limits)).
 - Выход удаляет строку Session и очищает сессию в cookie.
 
@@ -159,7 +159,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 Это выборы, которые делает сгенерированный код, у каждого своя причина:
 
 <!-- list: points -->
-- Неверный пароль для существующей незаблокированной учётной записи один раз записывает её строку (счётчик); неизвестный адрес и заблокированная учётная запись — нет. Эта одна запись даёт разницу во времени, принятую, как в lockable из Devise: такие же записи для неизвестных адресов добавили бы нагрузку ради сигнала, который уже ограничивает лимит частоты. У формы сброса пароля такая же разница: известный адрес ставит письмо в очередь — на одну строку больше.
+- Неверный пароль для существующей незаблокированной учётной записи один раз записывает её строку (счётчик); неизвестный адрес и заблокированная учётная запись — нет. Ожидание до `auth_failure_min_time` скрывает эту запись, как скрывает и время проверки дайджеста, пока ни одна проверка не длится дольше этой настройки: поднимите её выше самого медленного дайджеста в базе данных (дайджест bcrypt из Rails со стоимостью 13 проверяется около 0,7 с). У формы сброса пароля своя разница во времени: известный адрес ставит письмо в очередь — на одну строку больше.
 - Письма регистрации, сброса и подтверждения ограничены только по адресу клиента, а не по адресу получателя: кто-то может слать письма на адрес с этой частотой. Вход ограничен десятью попытками каждые три минуты на адрес клиента — это порог блокировки, — так что один клиент может держать известную учётную запись заблокированной. Ограничение по адресу (`rate_limit ... by:`) и более длинное окно добавляет приложение.
 - Старый адрес не уведомляется о смене адреса, ожидающий новый адрес никогда не истекает (его ссылка истекает, а сброс пароля отзывает его), а никогда не подтверждённая учётная запись никогда не удаляется.
 - "has already been taken" на странице учётной записи сообщает вошедшему пользователю, указавшему текущий пароль, что адрес зарегистрирован (как в Devise), в пределах ограничения частоты этой страницы.
@@ -170,7 +170,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 | API | Что делает |
 | --- | --- |
-| `Cybertrain::Password` | дайджесты PBKDF2-HMAC-SHA256: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25); `verify?` читает и дайджесты bcrypt из Rails (D97) |
+| `Cybertrain::Password` | дайджесты PBKDF2-HMAC-SHA256: `hash`, `verify?`, `verify_serialized`, `dummy_digest`, `pad_failure`, `needs_rehash?`, `rehash_bcrypt`, `session_key`, `session_key_matches?` ([docs/design.md](../design.md) D25, D101); `verify?` читает и дайджесты bcrypt из Rails (D97) |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` даёт `"<id>--<expires>--<hmac>"`; `id_from(token)`; `valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | то, что возвращает метод почтовика: `deliver_later` (задание) или `deliver_now` |
 | `Session#restart_lifetime!`, `stamp_lifetime!(seconds, persistent)` | собственный срок входа и cookie на сеанс браузера |
@@ -180,7 +180,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | `ParameterFilter.filter_path(path)` | путь, в котором сегменты в форме токена записаны как `[FILTERED]` |
 | `check_box_tag(name, value = "1", checked = false)` | флажок без скрытого поля |
 
-Вход, написанный вручную, использует `Password`, как сгенерированный `User`: `Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` проверяет в процессе по одному паролю за раз (проверка занимает около 0,2 с процессорного времени) и для неизвестного адреса длится столько же; `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` при входе, проверяемый через `session_key_matches?` в каждом запросе, завершает сеанс браузера после смены пароля.
+Вход, написанный вручную, использует `Password`, как сгенерированный `User`: `Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` проверяет в процессе по одному паролю за раз (проверка занимает около 0,2 с процессорного времени) и для неизвестного адреса длится столько же, а `Cybertrain::Password.pad_failure(started)` (где `started` — `Cybertrain::Password.clock` в начале) растягивает каждую неудачу как минимум до `auth_failure_min_time`; `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)` при входе, проверяемый через `session_key_matches?` в каждом запросе, завершает сеанс браузера после смены пароля.
 
 `verify?` читает и дайджесты bcrypt (`$2a$`, `$2b$`, `$2y$`), которые
 записал `has_secure_password` в Rails, так что пользователи, пришедшие вместе
@@ -188,7 +188,9 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 Rails](models.md#taking-over-a-database-rails-created)), входят со своими
 прежними паролями. Для такого дайджеста `needs_rehash?` возвращает true, и
 сгенерированный `authenticate` заменяет его дайджестом PBKDF2 при первом
-успешном входе. `Cybertrain::Password.rehash_bcrypt = false` в
+успешном входе, записывая только этот столбец и только если строка всё ещё
+хранит проверенный дайджест, так что сброс пароля, сохранённый тем временем,
+не теряется. `Cybertrain::Password.rehash_bcrypt = false` в
 `config/app.rb` оставляет дайджесты bcrypt как есть при входе, пока
 приложение на Rails ещё впускает пользователей из той же базы данных. Больше
 она ничего не отключает: регистрация, смена пароля или сброс пароля в новом
