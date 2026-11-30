@@ -301,7 +301,7 @@ the cell names another build.
 | AX | bug |  | open ("Status by rule", row AX): `JSON.parse` does not count an innermost empty Array or Object against the nesting limit, so 101 nested Arrays with nothing inside parse where CRuby raises JSON::NestingError, and one level deeper with `max_nesting:` too (rechecks/differing/json_parse_nesting.rb). Documents that hold a value raise at the depth and with the class and message CRuby gives. No workaround and no rule: nothing in the framework depends on where the limit falls |  |
 | AY | bug | 124 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12628). rechecks/differing/raising_helper_beside_lambda.rb builds and prints CRuby's line on it ("2026.11.27.7037" in the list of builds). The typed values after the `raise` are gone from `Console.unknown_model` and `unknown_record` (cybertrain/console.rb), and test/console.rb's case "an unknown model or record raises through a rescuing caller" passes compiled without them |
 | BA | bug |  | open ("Status by rule", row BA): `Thread.new` passes the program's file name to `sp_Thread_spawn_fiber_at` as a bare C literal, which that function roots as a String, so a collection inside the thread record's allocation reads the byte in front of the literal (`sp_mark_string`'s `s[-1]`). Seen only under AddressSanitizer (rechecks/2026.11.15.7033/ba_thread_birth_file.rb, with `SPINEL_GC_THRESHOLD_KB=1`); a plain build reads a byte it then ignores. No workaround and no rule: nothing in the framework can avoid it short of not calling `Thread.new` |  |
-| BB | bug | 80 | open: an `offload: true` call that ends before its caller first looks at it leaves its wake byte in the pipe, and the next call on that pipe holds the worker for as long as it runs (spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb). The same on matz/spinel master 150da6dca. A four-line fix tried on the pin; not reported. CyberTrain's SQLite waits depend on it (rule 80) |  |
+| BB | bug | 80 | open: an `offload: true` call that ends before its caller first looks at it leaves its wake byte in the pipe, and the next call on that pipe holds the worker for as long as it runs (spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb). The same on matz/spinel master 150da6dca. A four-line fix tried on the pin; reported with that fix and the test as matz/spinel#12929 (draft, 2026-11-30). CyberTrain's SQLite waits depend on it (rule 80) |  |
 | rule 1 | constraint | 1 | settled (1.4: no run-time code); the probes of a computed `send` and of reflection with a non-literal name match on the pin (rechecks/dispatch_shapes.rb) |  |
 | rule 2 | constraint | 2 | settled (1.4); a stored block handed to `instance_exec` still raises when reached on the pin (status 2) |  |
 | rule 3 | bug | 3 | probe matches on the pin (rechecks/dispatch_shapes.rb), workaround kept |  |
@@ -633,7 +633,7 @@ not by design. Costs are in 2; what is by design is in 1.4.
 | AS | `ENV[name]` with a key held in a variable answers the key | Not reduced (spikes/rechecks/differing/env_nonliteral_key.rb, against two framework files) | No |
 | AX | `JSON.parse` lets an empty Array or Object sit one level past the nesting limit, where CRuby raises JSON::NestingError (added 2026-11-21) | spikes/rechecks/differing/json_parse_nesting.rb ("Status by rule", row AX of both tables) | No |
 | BA | A collection inside `Thread.new` reads the byte in front of the C literal holding the program's file name (found under AddressSanitizer on 2026-11-23; harmless in a plain build as far as seen) | 10 lines; spikes/rechecks/2026.11.15.7033/ba_thread_birth_file.rb ("Status by rule", row BA) | No |
-| BB | An `offload: true` call that ends before its caller looks leaves its wake byte in the pipe; the next call on that pipe holds the worker for its whole run (added 2026-11-29) | spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb | No |
+| BB | An `offload: true` call that ends before its caller looks leaves its wake byte in the pipe; the next call on that pipe holds the worker for its whole run (added 2026-11-29) | spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb | matz/spinel#12929 (draft, 2026-11-30) |
 | V | `strftime` with a built pattern returns the pattern | Not reduced | No |
 | W | An ivar String passed to a stored lambda is refused | Not reduced | No |
 | X | Type inference does not converge in examples/blog's generator | Not reduced | No |
@@ -5277,4 +5277,6 @@ about 50 ms.
   unmerged. `Socket.getaddrinfo` on an offload thread (matz/spinel#12712)
   meets the same pipe.
 - Asked of Spinel: drain the pipe before it goes back to the free list.
-- Not reported upstream yet.
+- Reported on 2026-11-30 as matz/spinel#12929 (draft until its gate
+  passes): the fix and test/ffi_offload_wake_byte.rb, on master
+  dd11a9d56.
