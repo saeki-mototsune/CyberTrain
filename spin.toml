@@ -7,4 +7,4 @@ version = "0.4.3"
 # The HTTP layer (docs/design.md D91). spin.lock pins the commit the tag names.
 spinel-http = { git = "https://github.com/saeki-mototsune/spinel-http", ref = "v0.3.0" }
 # The MySQL driver (docs/design.md D100). spin.lock pins the commit the tag names.
-spinel-mysql = { git = "https://github.com/saeki-mototsune/spinel-mysql", ref = "v0.1.2" }
+spinel-mysql = { git = "https://github.com/saeki-mototsune/spinel-mysql", ref = "v0.1.3" }
