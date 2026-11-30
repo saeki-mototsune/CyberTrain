@@ -13,6 +13,13 @@
 # and renames it into place, and the one whose rename finds the directory
 # already there uses it.
 #
+# Every git (and spin, which fetches with git) runs without the GIT_*
+# variables that name a repository (GIT_ENV): inside a git hook, git sets
+# GIT_DIR and GIT_INDEX_FILE for the repository being committed to, and a
+# `git init` or `git checkout` in the scratch directory would otherwise act
+# on that repository (re-initialising it bare, writing the package's files
+# into its index).
+#
 # usage: require_relative "spin_package_path"; SpinPackagePath.root("spinel-mysql")
 #        ruby script/spin_package_path.rb NAME   prints the directory
 # (script/spinel_http_path.rb and script/spinel_mysql_path.rb each name one.)
@@ -22,6 +29,14 @@ require "tmpdir"
 
 module SpinPackagePath
   ROOT = File.expand_path("..", __dir__)
+
+  # The environment of every git and spin this runs: the variables that
+  # point git at a repository other than the one in its directory, unset.
+  GIT_ENV = %w[
+    GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_OBJECT_DIRECTORY
+    GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_PREFIX
+    GIT_IMPLICIT_WORK_TREE GIT_SHALLOW_FILE GIT_GRAFT_FILE GIT_NAMESPACE
+  ].to_h { |name| [name, nil] }.freeze
 
   # The directory of package `name`, fetched when needed; aborts with the
   # reason when it cannot be had.
@@ -35,7 +50,7 @@ module SpinPackagePath
   # The `-I` directory of `spin flags` holding NAME.rb; nil without spin,
   # or when `spin flags` fails (then the lock decides).
   def self.from_spin(name)
-    out, status = Open3.capture2e("spin", "flags", chdir: ROOT)
+    out, status = Open3.capture2e(GIT_ENV, "spin", "flags", chdir: ROOT)
     unless status.success?
       warn "spin_package_path: `spin flags` failed, fetching the commit spin.lock pins instead:\n#{out}"
       return nil
@@ -67,13 +82,23 @@ module SpinPackagePath
     sha = entry[/^ref = "([0-9a-f]{40})"/, 1]
     abort "spin_package_path: spin.lock pins no git commit of #{name}" if url.nil? || sha.nil?
 
-    dir = File.join(ROOT, "tmp", "#{name}-#{sha}")
+    fetch(url, sha, File.join(ROOT, "tmp", "#{name}-#{sha}"), name)
+  end
+
+  # Commit `sha` of the repository at `url`, checked out into `dir` unless
+  # it already holds NAME.rb.
+  # @param url [String]
+  # @param sha [String] a full commit id
+  # @param dir [String]
+  # @param name [String]
+  # @return [String] dir
+  def self.fetch(url, sha, dir, name)
     return dir if File.file?(File.join(dir, "#{name}.rb"))
 
     FileUtils.mkdir_p(File.dirname(dir))
     work = Dir.mktmpdir("#{name}-#{sha}.fetch-", File.dirname(dir))
     [%w[init -q], ["fetch", "-q", "--depth", "1", url, sha], %w[checkout -q FETCH_HEAD]].each do |args|
-      out, status = Open3.capture2e("git", *args, chdir: work)
+      out, status = Open3.capture2e(GIT_ENV, "git", *args, chdir: work)
       next if status.success?
 
       FileUtils.rm_rf(work)
