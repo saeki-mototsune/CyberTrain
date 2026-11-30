@@ -75,11 +75,12 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-It prints `locked 2 package(s)`, and `git diff spin.lock` shows the new
+It prints `locked 3 package(s)`, and `git diff spin.lock` shows the new
 `version` and a new `ref` (the tag's commit) under `[lock.cybertrain]`, and
-under `[lock.spinel-http]` the release of the HTTP layer that the framework
-depends on ([The HTTP server](how-it-works.md#the-http-server)) when the
-framework moved to another. Without the `rm`, `spin lock` keeps the commits
+under `[lock.spinel-http]` and `[lock.spinel-mysql]` the releases of the
+HTTP layer ([The HTTP server](how-it-works.md#the-http-server)) and of the
+MySQL driver that the framework depends on, when the framework moved to
+others. Without the `rm`, `spin lock` keeps the commits
 it had locked and the diff is empty. An application with other
 dependencies, or one that depends on a version from the spin index, relocks
 as [Moving an app to a new release](install.md#moving-an-app-to-a-new-release)
@@ -326,6 +327,14 @@ What changes for an application written for 0.4:
   through that name is a `NameError` in the compiled program when read
   from outside the class: add it by reopening `SpinelHttp::Request` (the
   real name) instead.
+- The MySQL driver is a library of its own too, spinel-mysql, which the
+  framework depends on. As with spinel-http, the relock above adds a
+  `[lock.spinel-mysql]` table to `spin.lock`: commit it, or the CI step
+  `spin.lock is current` fails. An application on SQLite gets the table as
+  well (spin locks every dependency of the framework) but never compiles
+  the driver; one on MySQL changes nothing else. An error the database
+  sends is still a `Cybertrain::DB::Error` (or one of its subclasses), with
+  the same message.
 
 ### From 0.4: models and the database
 

@@ -34,8 +34,8 @@ on:
       # The gem the image builds and runs (the Dockerfile's cli-src stage,
       # which is cybertrain.gemspec's spec.files) and the pins: the version
       # and the Spinel release in cybertrain/version.rb, the packages in
-      # spin.toml, and the commit of spinel-http in spin.lock (the
-      # Dockerfile's spinel-http mirror holds that commit).
+      # spin.toml, and the commits of spinel-http and spinel-mysql in
+      # spin.lock (the Dockerfile's mirrors hold those commits).
       - "cybertrain.gemspec"
       - "spin.toml"
       - "spin.lock"

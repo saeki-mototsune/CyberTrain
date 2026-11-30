@@ -34,7 +34,7 @@ end
 
 # The URL with its parameters replaced by `params`.
 def url_with(params)
-  url = Cybertrain::DB::MySQL::Url.parse(URL)
+  url = SpinelMysql::Url.parse(URL)
   "mysql://#{url.url_user}:#{url.url_password}@#{url.url_host}:#{url.port}/#{url.database}?#{params}"
 end
 

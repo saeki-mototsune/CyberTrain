@@ -1,23 +1,22 @@
 # Cybertrain::DB::Connection for MySQL: cybertrain's MySQL adapter over
-# the MySQL driver's session (Cybertrain::DB::MySQL::Session,
-# session.rb), which depends on nothing else in cybertrain (docs/design.md
-# D100, script/check-mysql-driver).
+# a session of spinel-mysql, the MySQL driver cybertrain depends on
+# (SpinelMysql::Session; docs/design.md D100).
 #
 # Its public methods are the SQLite Connection's (cybertrain/db/sqlite/
 # connection.rb), with the same names and return types, so that the pool,
 # DB.transaction and everything above them run unchanged; the SQLite-only
 # ones (journal_mode) are not here. Each one is the session's method of
-# the same name (session.rb says what MySQL does differently: the URL, the
+# the same name (spinel-mysql's session.rb says what MySQL does differently: the URL, the
 # session settings, prepared statements, a session reopened once after it
 # ended in the pool, the transaction rules), with two things added here:
 #
-# - The driver's errors become cybertrain's: a MySQL::UniqueViolation is
+# - The driver's errors become cybertrain's: a SpinelMysql::UniqueViolation is
 #   raised as a DB::UniqueViolation with the same message, and so on for
 #   ForeignKeyViolation, Deadlock, LockTimeout and ConnectionLost, every
-#   other MySQL::Error as a DB::Error (Connection.raise_as_db). A rescue of
+#   other SpinelMysql::Error as a DB::Error (Connection.raise_as_db). A rescue of
 #   Cybertrain::DB::Error catches what the SQLite Connection would raise.
 # - Binds are made into the list the session sends here, once
-#   (Connection.wire_binds): a DB::Blob as the driver's MySQL::Blob, a Time
+#   (Connection.wire_binds): a DB::Blob as the driver's SpinelMysql::Blob, a Time
 #   as Cast.sql_datetime writes it.
 #
 # `create:` is accepted and ignored: creating the database is `db
@@ -25,7 +24,7 @@
 require "cybertrain/cast"
 require "cybertrain/db/blob"
 require "cybertrain/db/error"
-require "cybertrain/db/mysql/session"
+require "spinel-mysql"
 
 module Cybertrain
   module DB
@@ -50,7 +49,7 @@ module Cybertrain
       # @return [String]
       # @api private
       def self.target_label(target)
-        MySQL::Url.parse(target.to_s).to_s
+        SpinelMysql::Url.parse(target.to_s).to_s
       rescue ArgumentError
         "the MySQL database"
       end
@@ -64,7 +63,7 @@ module Cybertrain
       #   reached (refused, unreachable, timed out, TLS failed)
       def initialize(target, create: true)
         @session = open_mysql_session(target.to_s)
-      rescue Cybertrain::DB::MySQL::Error => e
+      rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached: raise_as_db always raises
       end
@@ -72,10 +71,10 @@ module Cybertrain
       # The driver's session for target: #initialize opens it here, so a
       # test can run a Connection over a scripted session
       # (test/db_mysql_driver.rb).
-      # @return [MySQL::Session]
+      # @return [SpinelMysql::Session]
       # @api private
       def open_mysql_session(target)
-        MySQL::Session.new(target)
+        SpinelMysql::Session.new(target)
       end
 
       # Runs one statement with positional `?` binds and returns its rows as
@@ -106,7 +105,7 @@ module Cybertrain
         # Connection checked it: a bind whose to_s raises must not hide it.
         raise Cybertrain::DB::Error, "connection closed (sql: #{sql})" if @session.closed?
         @session.run_statement(sql, Connection.wire_binds(binds), epoch)
-      rescue Cybertrain::DB::MySQL::Error => e
+      rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
       end
@@ -116,7 +115,7 @@ module Cybertrain
       # first statement that fails, as SQLite's exec does.
       def exec_script(sql)
         @session.exec_script(sql)
-      rescue Cybertrain::DB::MySQL::Error => e
+      rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
       end
@@ -198,7 +197,7 @@ module Cybertrain
       # @api public
       def begin!(immediate: false)
         @session.begin!
-      rescue Cybertrain::DB::MySQL::Error => e
+      rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
       end
@@ -214,7 +213,7 @@ module Cybertrain
       # @api public
       def commit!
         @session.commit!
-      rescue Cybertrain::DB::MySQL::Error => e
+      rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
       end
@@ -261,7 +260,7 @@ module Cybertrain
       # (Cast.sql_datetime); anything else, a Date included, as its to_s. As
       # the SQLite Connection binds.
       def self.wire_binds(binds)
-        out = MySQL::Session.no_binds
+        out = SpinelMysql::Session.no_binds
         binds.each do |value|
           case value
           when nil then out << nil
@@ -270,7 +269,7 @@ module Cybertrain
           when Integer then out << value
           when Float then out << value
           when String then out << value
-          when Cybertrain::DB::Blob then out << MySQL::Blob.new(value.blob_bytes)
+          when Cybertrain::DB::Blob then out << SpinelMysql::Blob.new(value.blob_bytes)
           when Time then out << Cast.sql_datetime(value)
           else out << value.to_s
           end
@@ -287,17 +286,17 @@ module Cybertrain
       def self.raise_as_db(e)
         begin
           raise e
-        rescue Cybertrain::DB::MySQL::UniqueViolation => x
+        rescue SpinelMysql::UniqueViolation => x
           raise Cybertrain::DB::UniqueViolation, x.message
-        rescue Cybertrain::DB::MySQL::ForeignKeyViolation => x
+        rescue SpinelMysql::ForeignKeyViolation => x
           raise Cybertrain::DB::ForeignKeyViolation, x.message
-        rescue Cybertrain::DB::MySQL::Deadlock => x
+        rescue SpinelMysql::Deadlock => x
           raise Cybertrain::DB::Deadlock, x.message
-        rescue Cybertrain::DB::MySQL::LockTimeout => x
+        rescue SpinelMysql::LockTimeout => x
           raise Cybertrain::DB::LockTimeout, x.message
-        rescue Cybertrain::DB::MySQL::ConnectionLost => x
+        rescue SpinelMysql::ConnectionLost => x
           raise Cybertrain::DB::ConnectionLost, x.message
-        rescue Cybertrain::DB::MySQL::Error => x
+        rescue SpinelMysql::Error => x
           raise Cybertrain::DB::Error, x.message
         end
         nil

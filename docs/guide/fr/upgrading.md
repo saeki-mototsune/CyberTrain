@@ -1,5 +1,5 @@
 ---
-source_sha256: aa94573d5fa5de921b4a7702820ac9633b05893e95b333b7050af1f3ae74bf0a
+source_sha256: 024daf955d3dcb0cf5262a2ae5e9cde496e94a558d06f1274888a30eab1662cb
 ---
 # Mise à jour
 
@@ -50,7 +50,7 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-La commande affiche `locked 2 package(s)`, et `git diff spin.lock` montre la nouvelle `version` et un nouveau `ref` (le commit du tag) sous `[lock.cybertrain]`, et sous `[lock.spinel-http]` la version de la couche HTTP dont dépend le framework ([Le serveur HTTP](how-it-works.md#the-http-server)), quand le framework en a changé. Sans le `rm`, `spin lock` garde les commits qu’il avait verrouillés et le diff est vide. Une application qui a d’autres dépendances, ou qui dépend d’une version de l’index spin, se reverrouille comme le décrit [Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release).
+La commande affiche `locked 3 package(s)`, et `git diff spin.lock` montre la nouvelle `version` et un nouveau `ref` (le commit du tag) sous `[lock.cybertrain]`, et sous `[lock.spinel-http]` et `[lock.spinel-mysql]` les versions de la couche HTTP ([Le serveur HTTP](how-it-works.md#the-http-server)) et du pilote MySQL dont dépend le framework, quand le framework en a changé. Sans le `rm`, `spin lock` garde les commits qu’il avait verrouillés et le diff est vide. Une application qui a d’autres dépendances, ou qui dépend d’une version de l’index spin, se reverrouille comme le décrit [Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release).
 
 Deux fichiers écrits par `cybertrain new` nomment aussi la version. Changez-les si l’application les a&nbsp;:
 
@@ -169,6 +169,7 @@ Ce qui change pour une application écrite pour 0.4&nbsp;:
 - gen écrit `gen/locales.rb` (vide sans `config/locales/`) et charge `app/mailers/**/*.rb`&nbsp;; `cybertrain new` écrit `config/locales/en.yml`, qu’une application plus ancienne peut ajouter.
 - `allow_unauthenticated_access` est désormais une méthode du framework&nbsp;; celle que le générateur de 0.4 a écrite dans `ApplicationController` fonctionne toujours et l’emporte. Relancer `cybertrain generate authentication` ajoute la réinitialisation du mot de passe, le verrouillage, «&nbsp;rester connecté&nbsp;», la page de compte et les administrateurs, et affiche des diffs pour les fichiers que 0.4 a écrits ([Depuis 0.4&nbsp;: authentification](#from-04-authentication)).
 - La couche HTTP est une bibliothèque à part, spinel-http, dont dépend le framework ([Le serveur HTTP](how-it-works.md#the-http-server)). spin la verrouille aussi pour l’application&nbsp;: après le reverrouillage ci-dessus, `spin.lock` a aussi une table `[lock.spinel-http]`, à committer. Un verrou écrit par une version antérieure n’en a pas&nbsp;; spin trouve quand même spinel-http par le framework et l’application se construit, mais rien ne la fixe, et l’étape de CI `spin.lock is current` qu’écrit `cybertrain new` échoue jusqu’à ce que `cybertrain spin lock` soit lancé et le verrou committé. `Cybertrain::Server`, `Request` et les autres noms de la couche, ainsi que ses chemins `require "cybertrain/http/..."`, restent&nbsp;; le `name` d’une classe, tel qu’une ligne de journal l’affiche, devient `SpinelHttp::Server`. De même pour l’`inspect` d’un fichier envoyé (`#<SpinelHttp::UploadedFile ...>`) et l’`error_class` d’un événement d’erreur (l’`exception.type` de Sentry)&nbsp;: un test ou une alerte qui y compare `"Cybertrain::QueryMalformed"` voit désormais `"SpinelHttp::QueryMalformed"` (la forme chaîne d’`assert_raises` accepte toujours le nom `Cybertrain::`). Le code qui rouvre une classe de la couche pour y ajouter des méthodes peut encore la nommer `Cybertrain::Request`, mais une constante ajoutée par ce nom lève `NameError` dans le programme compilé quand on la lit hors de la classe&nbsp;: ajoutez-la en rouvrant `SpinelHttp::Request` (le vrai nom).
+- Le pilote MySQL est lui aussi une bibliothèque à part, spinel-mysql, dont dépend le framework. Comme pour spinel-http, le reverrouillage ci-dessus ajoute une table `[lock.spinel-mysql]` à `spin.lock`&nbsp;: committez-la, sinon l’étape de CI `spin.lock is current` échoue. Une application sur SQLite reçoit aussi la table (spin verrouille toutes les dépendances du framework) mais ne compile jamais le pilote&nbsp;; une application sur MySQL n’a rien d’autre à changer. Une erreur renvoyée par la base reste une `Cybertrain::DB::Error` (ou l’une de ses sous-classes), avec le même message.
 
 ### Depuis 0.4&nbsp;: modèles et base de données
 

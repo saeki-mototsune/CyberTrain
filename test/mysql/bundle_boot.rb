@@ -95,7 +95,7 @@ end
 
 test "boot refuses a database whose name does not end in _test, before anything connects" do
   bundle_config("test", url_for("cybertrain_tdb"))
-  label = Cybertrain::DB::MySQL::Url.parse(url_for("cybertrain_tdb")).to_s
+  label = SpinelMysql::Url.parse(url_for("cybertrain_tdb")).to_s
   assert_equal "cybertrain test refuses to empty #{label}: not a test database (its name does not end in _test)",
                Cybertrain::Test::Bundle.refusal
 end

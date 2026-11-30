@@ -1,0 +1,102 @@
+# The directory of a spin package cybertrain depends on (spinel-http, the
+# HTTP layer, docs/design.md D91; spinel-mysql, the MySQL driver, D100),
+# for the scripts that read or load its source under CRuby: the root of the
+# checkout spin.lock pins, the directory that holds NAME.rb and NAME/*.rb,
+# so it goes on $LOAD_PATH (`-I`) as it does for `spin build`.
+#
+# With spin on PATH it is the `-I` directory of `spin flags` that holds
+# NAME.rb: spin fetches the locked commit into its cache first when it is
+# missing. Without spin (the Gate workflow runs CRuby alone), or when `spin
+# flags` fails (offline with a cold cache, say), the commit spin.lock pins
+# is fetched with git into tmp/NAME-<sha>/ (ignored by git), once. Two
+# processes may do that at once: each fetches into a directory of its own
+# and renames it into place, and the one whose rename finds the directory
+# already there uses it.
+#
+# usage: require_relative "spin_package_path"; SpinPackagePath.root("spinel-mysql")
+#        ruby script/spin_package_path.rb NAME   prints the directory
+# (script/spinel_http_path.rb and script/spinel_mysql_path.rb each name one.)
+require "open3"
+require "fileutils"
+require "tmpdir"
+
+module SpinPackagePath
+  ROOT = File.expand_path("..", __dir__)
+
+  # The directory of package `name`, fetched when needed; aborts with the
+  # reason when it cannot be had.
+  # @param name [String] the package, e.g. "spinel-mysql"
+  # @return [String]
+  def self.root(name)
+    @roots ||= {}
+    @roots[name] ||= from_spin(name) || from_lock(name)
+  end
+
+  # The `-I` directory of `spin flags` holding NAME.rb; nil without spin,
+  # or when `spin flags` fails (then the lock decides).
+  def self.from_spin(name)
+    out, status = Open3.capture2e("spin", "flags", chdir: ROOT)
+    unless status.success?
+      warn "spin_package_path: `spin flags` failed, fetching the commit spin.lock pins instead:\n#{out}"
+      return nil
+    end
+
+    found = include_dirs(out).find { |d| File.file?(File.join(d, "#{name}.rb")) }
+    abort "spin_package_path: no -I directory of `spin flags` holds #{name}.rb: #{out.strip}" if found.nil?
+
+    found
+  rescue Errno::ENOENT
+    nil
+  end
+
+  # The `-I` directories in `spin flags` output. spin prints the flags on
+  # one line, space-separated and unquoted, so the line is cut only at a
+  # space that starts another flag (` -`): a directory whose name holds a
+  # space survives, one that holds " -" does not.
+  # @param out [String]
+  # @return [Array<String>]
+  def self.include_dirs(out)
+    out.strip.split(/ (?=-)/).filter_map { |flag| flag.delete_prefix("-I ") if flag.start_with?("-I ") }
+  end
+
+  # The commit spin.lock pins, fetched with git into tmp/.
+  def self.from_lock(name)
+    lock = File.read(File.join(ROOT, "spin.lock"))
+    entry = lock[/^\[lock\.#{Regexp.escape(name)}\]\n((?:[^\[\n].*\n?)*)/, 1].to_s
+    url = entry[/^git = "([^"]+)"/, 1]
+    sha = entry[/^ref = "([0-9a-f]{40})"/, 1]
+    abort "spin_package_path: spin.lock pins no git commit of #{name}" if url.nil? || sha.nil?
+
+    dir = File.join(ROOT, "tmp", "#{name}-#{sha}")
+    return dir if File.file?(File.join(dir, "#{name}.rb"))
+
+    FileUtils.mkdir_p(File.dirname(dir))
+    work = Dir.mktmpdir("#{name}-#{sha}.fetch-", File.dirname(dir))
+    [%w[init -q], ["fetch", "-q", "--depth", "1", url, sha], %w[checkout -q FETCH_HEAD]].each do |args|
+      out, status = Open3.capture2e("git", *args, chdir: work)
+      next if status.success?
+
+      FileUtils.rm_rf(work)
+      abort "spin_package_path: git #{args.join(" ")} failed:\n#{out}"
+    end
+    place(work, dir, name)
+  end
+
+  # Renames the finished fetch into place. Another process may have put
+  # its own there first: then that one is used and this one dropped.
+  def self.place(work, dir, name)
+    File.rename(work, dir)
+    dir
+  rescue Errno::EEXIST, Errno::ENOTEMPTY
+    FileUtils.rm_rf(work)
+    return dir if File.file?(File.join(dir, "#{name}.rb"))
+
+    abort "spin_package_path: #{dir} exists but holds no #{name}.rb; remove it and run again"
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  abort "usage: ruby script/spin_package_path.rb NAME" unless ARGV.size == 1
+
+  puts SpinPackagePath.root(ARGV[0])
+end
