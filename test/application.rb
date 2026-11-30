@@ -929,7 +929,7 @@ end
 
 # An Application with its own Config, http2 as given, for the server tests
 # that need one of their own (APP's server is started once, below).
-def h2c_app(http2)
+def h2c_app(http2, router)
   c = Cybertrain::Config.new
   c.log_level = :none
   c.http2 = http2
@@ -992,7 +992,7 @@ def h2c_get(port, path)
 end
 
 test "http2 reaches the server: a request over HTTP/2 goes through the stack" do
-  server = h2c_app(true).server
+  server = h2c_app(true, router).server
   server.start
   got = h2c_get(server.port, "/locale")
   server.stop
@@ -1002,7 +1002,7 @@ test "http2 reaches the server: a request over HTTP/2 goes through the stack" do
 end
 
 test "http2 = false reaches the server: the HTTP/2 preface is answered 400" do
-  server = h2c_app(false).server
+  server = h2c_app(false, router).server
   server.start
   sock = TCPSocket.new("127.0.0.1", server.port)
   sock.write(SpinelHttp::Http2Session::PREFACE)
