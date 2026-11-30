@@ -1,0 +1,6 @@
+require:
+- rubocop-performance
+AllCops:
+  TargetRubyVersion: 3.2
+Layout/LineLength:
+  Max: 120
