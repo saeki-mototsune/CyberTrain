@@ -202,11 +202,13 @@ module Cybertrain
 
           # Step first: a cached statement is re-prepared inside the step
           # after a schema change, and only then do its column count and
-          # names (and any later row) describe the new table. Only this first
-          # step waits for a lock (a statement takes its locks before it
-          # changes or returns anything), so only it is offloaded.
+          # names (and any later row) describe the new table. The steps that
+          # can wait for a lock are offloaded: this first one, and every step
+          # of a statement that writes (an INSERT ... RETURNING commits in
+          # its last step, which in a rollback journal waits for readers).
           in_transaction = SQLite3.sqlite3_get_autocommit(@db) == 0
-          rc = SQLite3.cybertrain_sqlite_step_first(stmt)
+          writes = SQLite3.sqlite3_stmt_readonly(stmt) == 0
+          rc = SQLite3.cybertrain_sqlite_step_waiting(stmt)
           columns = SQLite3.sqlite3_column_count(stmt)
           # The names once per SQL text (and the count must still match),
           # not once per row and column.
@@ -231,7 +233,7 @@ module Cybertrain
           flags = info.datetimes
           while rc == SQLite3::ROW
             rows << read_row(stmt, names, flags, epoch)
-            rc = SQLite3.sqlite3_step(stmt)
+            rc = writes ? SQLite3.cybertrain_sqlite_step_waiting(stmt) : SQLite3.sqlite3_step(stmt)
           end
           if rc != SQLite3::DONE
             note_lost_transaction(in_transaction, sql)
@@ -874,8 +876,11 @@ module Cybertrain
 
           statement = sql.byteslice(offset, next_offset - offset).to_s
           offset = next_offset
-          rc = SQLite3.cybertrain_sqlite_step_first(stmt)
-          rc = SQLite3.sqlite3_step(stmt) while rc == SQLite3::ROW
+          writes = SQLite3.sqlite3_stmt_readonly(stmt) == 0
+          rc = SQLite3.cybertrain_sqlite_step_waiting(stmt)
+          while rc == SQLite3::ROW
+            rc = writes ? SQLite3.cybertrain_sqlite_step_waiting(stmt) : SQLite3.sqlite3_step(stmt)
+          end
           if rc != SQLite3::DONE
             message = error_message(sql)
             @script_errcode = SQLite3.sqlite3_extended_errcode(@db)

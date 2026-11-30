@@ -36,8 +36,11 @@
 # * out-parameters are malloc'd per call (above), never a shared buffer.
 #
 # Each offloaded call costs a hand-off to the pool and back (about 7 us),
-# so a statement's later steps, which only read rows (a statement takes
-# its locks in its first step), go through the plain `sqlite3_step`.
+# so the later steps of a statement that only reads go through the plain
+# `sqlite3_step`: a read takes its lock in its first step. Every step of a
+# statement that writes is offloaded: in autocommit the commit runs in its
+# last step, and in a rollback journal (a file database whose switch to
+# WAL did not take) that commit waits for readers to let go.
 module Cybertrain
   module DB
     module SQLite3
@@ -81,16 +84,17 @@ module Cybertrain
       C
       ffi_func :cybertrain_sqlite_set_busy_handler, [:ptr, :ptr, :long], :int
 
-      # The first sqlite3_step of a statement, offloaded: the step that
-      # takes the statement's locks and may wait in the busy handler. Later
-      # steps use the plain binding of sqlite3_step below.
+      # sqlite3_step, offloaded: for a step that may wait in the busy
+      # handler, which is a statement's first step and every step of one
+      # that writes (sqlite3_stmt_readonly is 0). A read's later steps use
+      # the plain binding of sqlite3_step below.
       ffi_source <<~C
         extern int sqlite3_step(void *);
-        int cybertrain_sqlite_step_first(void *stmt) {
+        int cybertrain_sqlite_step_waiting(void *stmt) {
           return sqlite3_step(stmt);
         }
       C
-      ffi_func :cybertrain_sqlite_step_first, [:ptr], :int, offload: true
+      ffi_func :cybertrain_sqlite_step_waiting, [:ptr], :int, offload: true
 
       # The next statement of a script, prepared from byte offset `offset` of
       # sql: Connection#exec_script runs a script one statement at a time
@@ -267,10 +271,12 @@ module Cybertrain
       # many bytes from the pointer, so a NUL inside does not end them.
       ffi_func :sqlite3_bind_blob, [:ptr, :int, :str, :int, :ptr], :int
       ffi_func :sqlite3_bind_null, [:ptr, :int], :int
-      # Row steps after the first (cybertrain_sqlite_step_first): they read
-      # pages, and wait for no lock. `blocking: true` lets a collection run
-      # meanwhile.
+      # A read's row steps after the first (cybertrain_sqlite_step_waiting):
+      # they read pages, and wait for no lock. `blocking: true` lets a
+      # collection run meanwhile.
       ffi_func :sqlite3_step, [:ptr], :int, blocking: true
+      # 1 when the statement does not write the database.
+      ffi_func :sqlite3_stmt_readonly, [:ptr], :int
       ffi_func :sqlite3_finalize, [:ptr], :int
       ffi_func :sqlite3_reset, [:ptr], :int
       ffi_func :sqlite3_clear_bindings, [:ptr], :int

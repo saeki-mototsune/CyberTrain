@@ -1,20 +1,32 @@
 # docs/spinel-feedback.md BB: an `offload: true` call that ends before its
 # caller first looks leaves its wake byte in the pipe, and the next call on
 # that pipe holds the worker for as long as it runs. FFI, so it does not
-# run under CRuby; with the fix the last line says about 50 ms.
+# run under CRuby; with the fix the last line says about 50 ms, without it
+# about 1,050 ms.
 ENV["SPINEL_WORKERS"] = "1"
 
 module Nap
   ffi_source <<~C
     #include <time.h>
     #include <errno.h>
+    #include <stdatomic.h>
     #include <sys/ioctl.h>
     #include <sys/stat.h>
+    /* when the last bb_nap began, in ms on the monotonic clock (0: none yet) */
+    static _Atomic long long bb_nap_began;
+    static long long bb_now_ms(void) {
+      struct timespec ts;
+      clock_gettime(CLOCK_MONOTONIC, &ts);
+      return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+    }
     int bb_nap(int ms) {
+      atomic_store(&bb_nap_began, bb_now_ms());
       struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
       while (nanosleep(&ts, &ts) == -1 && errno == EINTR) {}
       return 0;
     }
+    int bb_nap_began_ms(void) { return (int)(atomic_load(&bb_nap_began) % 1000000000LL); }
+    int bb_now(void) { return (int)(bb_now_ms() % 1000000000LL); }
     /* how many pipes of this process hold unread bytes */
     int bb_stale_pipes(void) {
       int n = 0;
@@ -29,9 +41,9 @@ module Nap
   C
   ffi_func :bb_nap, [:int], :int, offload: true
   ffi_func :bb_stale_pipes, [], :int
+  ffi_func :bb_nap_began_ms, [], :int
+  ffi_func :bb_now, [], :int
 end
-
-def mono = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
 calls = 0
 while Nap.bb_stale_pipes == 0 && calls < 1_000_000
@@ -40,13 +52,19 @@ while Nap.bb_stale_pipes == 0 && calls < 1_000_000
 end
 puts "instant offloaded calls: #{calls}, pipes left holding a byte: #{Nap.bb_stale_pipes}"
 
-woke = [0.0]
-t0 = mono
+# The sleeper starts its sleep only once the offloaded call has begun (its C
+# side stamps the time), so the two overlap, and the wake is timed from the
+# call's start. With the worker free it wakes about 50 ms in; with the worker
+# held it runs only after the call returns, about 1,050 ms in.
+before = Nap.bb_nap_began_ms
+woke = [0]
 sleeper = Thread.new do
+  while Nap.bb_nap_began_ms == before
+    sleep 0.001
+  end
   sleep 0.05
-  woke[0] = mono - t0
+  woke[0] = Nap.bb_now - Nap.bb_nap_began_ms
 end
-sleep 0.01
 Nap.bb_nap(1000)
 sleeper.join
-puts "sleep 0.05 beside a 1 s offloaded call came back after #{(woke[0] * 1000).round} ms"
+puts "sleep 0.05, begun once the 1 s offloaded call had, came back #{woke[0]} ms after the call began"

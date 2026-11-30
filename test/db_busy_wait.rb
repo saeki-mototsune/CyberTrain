@@ -130,4 +130,46 @@ test "a write gives up with database is locked after the wait limit" do
   DB.disconnect
 end
 
+# In a rollback journal (a file database whose switch to WAL did not take)
+# an autocommit write commits in its last step, which waits for readers to
+# let go of the file. An INSERT ... RETURNING has a step after its first
+# that returns the row; that later step is offloaded too, so the reader's
+# green thread runs and finishes while the writer waits.
+test "a RETURNING write's commit waiting for a reader lets it finish (rollback journal, one worker)" do
+  reset_busy_file
+  writer = DB::Connection.new(BUSY_PATH)
+  writer.exec_script("PRAGMA journal_mode=DELETE")
+  writer.exec_script("CREATE TABLE events (id INTEGER PRIMARY KEY, who TEXT);")
+  assert_equal "delete", writer.journal_mode
+  # The reader is a bare handle: a Connection would switch the file back to
+  # WAL as it opens.
+  scratch = DB::SQLite3.malloc(8)
+  DB::SQLite3.sqlite3_open_v2(BUSY_PATH, scratch, DB::SQLite3::OPEN_READWRITE, nil)
+  reader = DB::SQLite3.read_ptr(scratch)
+  DB::SQLite3.free(scratch)
+  DB::SQLite3.sqlite3_exec(reader, "BEGIN; SELECT count(*) FROM events;", nil, nil, nil)
+  log = []
+  holder = Thread.new do
+    log << "reading"
+    sleep HOLD
+    DB::SQLite3.sqlite3_exec(reader, "COMMIT", nil, nil, nil)
+    log << "done"
+  end
+  wait_for_lock(log)
+
+  started = monotonic
+  rows = writer.execute("INSERT INTO events (who) VALUES (?) RETURNING id", ["writer"])
+  waited = monotonic - started
+  holder.join
+
+  # The commit came once the reader finished: about HOLD seconds, never the
+  # busy handler's 5 s give-up.
+  assert waited < 2.0, "the write took #{waited.round(2)} s"
+  assert_equal 1, rows.size
+  assert_equal ["reading", "done"], log
+  assert_equal ["writer"], writer.execute("SELECT who FROM events").map { |r| r["who"].to_s }
+  writer.close
+  DB::SQLite3.sqlite3_close(reader)
+end
+
 Cybertrain::Test.run!

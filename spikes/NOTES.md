@@ -1501,12 +1501,14 @@ decision, and 77 explicitly retires a workaround.
     `offload: true` (docs/FFI.md: the C function runs on a pool thread
     while the caller waits as for I/O, so its worker runs the other green
     threads): `sqlite3_prepare_v2`, `cybertrain_sqlite_prepare_at`,
-    `sqlite3_exec` and a statement's first step
-    (`cybertrain_sqlite_step_first`); the busy handler sleeps 100 us at a
+    `sqlite3_exec`, a statement's first step and every step of a statement
+    that writes (`cybertrain_sqlite_step_waiting`: in autocommit a write
+    commits in its last step, which waits for readers in a rollback
+    journal); the busy handler sleeps 100 us at a
     time inside the call until `Connection::BUSY_WAIT_LIMIT` (5 s), and
-    the Ruby retry is gone. Later row steps stay on the plain
+    the Ruby retry is gone. A read's later row steps stay on the plain
     `sqlite3_step` (`blocking: true`): an offloaded call costs about 7 us,
-    and a statement takes its locks in its first step. At
+    and a read takes its lock in its first step. At
     `SPINEL_WORKERS=1` test/db_busy_wait.rb passes in most runs, but in about
     one in five (2026-11-27, 2026.11.27.7037, under heavy load) the holder's
     `sleep` came back only when the waiter's offloaded call gave up after
