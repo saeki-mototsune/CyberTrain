@@ -3,7 +3,7 @@
 # COM_STMT_EXECUTE / COM_STMT_CLOSE (the binary protocol), COM_PING and
 # COM_QUIT. Each command starts at sequence 0 and reads the server's whole
 # answer, so the connection is in step for the next one; result.rb decodes
-# the packets and maps ERR packets to the DB::Error classes.
+# the packets and maps ERR packets to the MySQL::Error classes.
 #
 # The client's capabilities (auth.rb) include CLIENT_DEPRECATE_EOF,
 # MULTI_STATEMENTS, MULTI_RESULTS and PS_MULTI_RESULTS: column
@@ -12,9 +12,9 @@
 # status says another result follows. A multi-statement query answers its
 # last result; an ERR part way raises, and the server sends nothing after
 # it.
-require "cybertrain/net/socket"
-require "cybertrain/db/error"
-require "cybertrain/db/blob"
+require "cybertrain/db/mysql/net"
+require "cybertrain/db/mysql/error"
+require "cybertrain/db/mysql/blob"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/packet"
 require "cybertrain/db/mysql/result"
@@ -97,7 +97,7 @@ module Cybertrain
 
         # Runs `sql` with COM_QUERY.
         # @return [Result] the last statement's result
-        # @raise [Cybertrain::DB::Error] the first ERR, mapped (result.rb)
+        # @raise [Cybertrain::DB::MySQL::Error] the first ERR, mapped (result.rb)
         def query(sql)
           start_command(COM_QUERY, sql.to_s)
           result = read_results(false)
@@ -110,10 +110,10 @@ module Cybertrain
         def prepare(sql)
           start_command(COM_STMT_PREPARE, sql.to_s)
           packet = @io.read_packet
-          raise Cybertrain::DB::Error, "MySQL: the server sent an empty packet to COM_STMT_PREPARE" if packet.empty?
+          raise Cybertrain::DB::MySQL::Error, "MySQL: the server sent an empty packet to COM_STMT_PREPARE" if packet.empty?
 
           server_error(packet) if packet.getbyte(0) == 0xFF
-          raise Cybertrain::DB::Error, "MySQL: unexpected answer to COM_STMT_PREPARE" if packet.getbyte(0) != 0 || packet.bytesize < 12
+          raise Cybertrain::DB::MySQL::Error, "MySQL: unexpected answer to COM_STMT_PREPARE" if packet.getbyte(0) != 0 || packet.bytesize < 12
 
           id = Wire.read_int_le(packet, 1, 4)
           columns = Wire.read_int_le(packet, 5, 2)
@@ -132,7 +132,7 @@ module Cybertrain
 
         # How many `?` the prepared statement `id` has.
         def param_count(id)
-          raise Cybertrain::DB::Error, "MySQL: statement #{id} is not prepared on this connection" unless @param_counts.key?(id)
+          raise Cybertrain::DB::MySQL::Error, "MySQL: statement #{id} is not prepared on this connection" unless @param_counts.key?(id)
 
           @param_counts[id]
         end
@@ -141,17 +141,17 @@ module Cybertrain
         # (no cursor), iteration count 1, then for a statement with
         # parameters the NULL bitmap, new-params-bound 1, a type (2 bytes)
         # per parameter and the non-NULL values. Binds: Integer as LONGLONG,
-        # Float as DOUBLE, String as VAR_STRING and DB::Blob as BLOB (their
+        # Float as DOUBLE, String as VAR_STRING and MySQL::Blob as BLOB (their
         # bytes as they are), nil as a NULL bit.
         #
         # `execute_statement`, not `execute`: Connection#execute answers
         # Array<Hash> (NOTES rules 10, 34).
-        # @param binds [Array<Integer, Float, String, DB::Blob, nil>]
+        # @param binds [Array<Integer, Float, String, MySQL::Blob, nil>]
         # @return [Result]
         def execute_statement(id, binds)
           count = param_count(id)
           if binds.size != count
-            raise Cybertrain::DB::Error, "MySQL: statement #{id} takes #{count} parameters, #{binds.size} given"
+            raise Cybertrain::DB::MySQL::Error, "MySQL: statement #{id} takes #{count} parameters, #{binds.size} given"
           end
 
           body = Wire.int_le(id, 4)
@@ -184,18 +184,18 @@ module Cybertrain
               # MySQL takes an infinite or NaN DOUBLE into a DECIMAL column
               # as 0.00 without an error: refused here, before anything is
               # sent, so the exchange never starts and the connection goes on.
-              raise Cybertrain::DB::Error, "MySQL: cannot bind the non-finite Float #{value}" unless value.finite?
+              raise Cybertrain::DB::MySQL::Error, "MySQL: cannot bind the non-finite Float #{value}" unless value.finite?
 
               types << Wire.int_le(BIND_DOUBLE, 1)
               values << Wire.bytes([value].pack("E"))
             when String
               types << Wire.int_le(BIND_VAR_STRING, 1)
               values << Wire.lenenc_str(value)
-            when Cybertrain::DB::Blob
+            when Cybertrain::DB::MySQL::Blob
               types << Wire.int_le(BIND_BLOB, 1)
               values << Wire.lenenc_str(value.blob_bytes)
             else
-              raise Cybertrain::DB::Error, "MySQL: cannot bind a #{value.class.name} (Integer, Float, String, DB::Blob or nil)"
+              raise Cybertrain::DB::MySQL::Error, "MySQL: cannot bind a #{value.class.name} (Integer, Float, String, MySQL::Blob or nil)"
             end
             types << Wire.int_le(0, 1)
             i += 1
@@ -233,7 +233,7 @@ module Cybertrain
 
           @status_flags = Decode.ok_fields(packet)[2]
           true
-        rescue Cybertrain::DB::Error, Cybertrain::Net::Error
+        rescue Cybertrain::DB::MySQL::Error, Cybertrain::DB::MySQL::Net::Error
           false
         end
 
@@ -244,7 +244,7 @@ module Cybertrain
         def quit
           start_command(COM_QUIT, "")
           nil
-        rescue Cybertrain::DB::Error, Cybertrain::Net::Error
+        rescue Cybertrain::DB::MySQL::Error, Cybertrain::DB::MySQL::Net::Error
           nil
         end
 
@@ -258,7 +258,7 @@ module Cybertrain
         # stream is closed after it.
         def start_command(command, body)
           if @pending && command != COM_QUIT
-            raise Cybertrain::DB::ConnectionLost, "#{@io.packet_stream.stream_label}: the MySQL connection is out of step " \
+            raise Cybertrain::DB::MySQL::ConnectionLost, "#{@io.packet_stream.stream_label}: the MySQL connection is out of step " \
                                                   "after an exchange that did not finish; it can only be closed"
           end
 
@@ -278,7 +278,7 @@ module Cybertrain
           result = read_result(binary, overflow) while @more_results
           unless overflow.empty?
             @pending = false
-            raise Cybertrain::DB::Error, "MySQL: column #{overflow} holds a BIGINT UNSIGNED value past 2**63 - 1, which an Integer cannot hold"
+            raise Cybertrain::DB::MySQL::Error, "MySQL: column #{overflow} holds a BIGINT UNSIGNED value past 2**63 - 1, which an Integer cannot hold"
           end
 
           result
@@ -290,7 +290,7 @@ module Cybertrain
         def read_result(binary, overflow)
           @more_results = false
           packet = @io.read_packet
-          raise Cybertrain::DB::Error, "MySQL: the server sent an empty packet" if packet.empty?
+          raise Cybertrain::DB::MySQL::Error, "MySQL: the server sent an empty packet" if packet.empty?
 
           first = packet.getbyte(0)
           if first == 0x00
@@ -300,7 +300,7 @@ module Cybertrain
             return Result.from_ok(ok[0], ok[1])
           end
           server_error(packet) if first == 0xFF
-          raise Cybertrain::DB::Error, "MySQL: the server asked for LOCAL INFILE, which is not supported" if first == 0xFB
+          raise Cybertrain::DB::MySQL::Error, "MySQL: the server asked for LOCAL INFILE, which is not supported" if first == 0xFB
 
           count = Wire.read_lenenc_int(packet, 0)[0]
           columns = Decode.no_columns

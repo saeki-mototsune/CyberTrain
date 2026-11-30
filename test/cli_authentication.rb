@@ -130,7 +130,7 @@ test "the User model hashes with Cybertrain::Password and validates in before_va
   assert_includes model, "Cybertrain::Password.verify_serialized(password.to_s, Cybertrain::Password.dummy_digest)"
   assert_includes model, "Cybertrain::Password.needs_rehash?(digest)"
   # The rehash writes password_digest alone, and only over the digest that
-  # was verified: a reset saved meanwhile stays (docs/design.md D100).
+  # was verified: a reset saved meanwhile stays (docs/design.md D101).
   assert_includes model, indented(<<~RUBY, 2)
       def authenticate(plain)
         digest = password_digest
@@ -2067,7 +2067,7 @@ test "account pages: the controller, the view, the route and the nav link in bot
   assert_includes controller, "  rate_limit to: 10, within: 3 * 60, only: [:update, :destroy], with: :rate_limited\n"
   assert_includes controller, "  rate_limit to: 10, within: 3 * 60, only: [:update, :destroy], by: :account_key, name: \"user\", with: :rate_limited\n"
   assert_includes controller, "  def account_key\n    @current_user.id.to_s\n  end\n"
-  # A save over a password reset made meanwhile is refused (D100).
+  # A save over a password reset made meanwhile is refused (D101).
   assert_includes controller, "      if @user.save_unless_password_changed(verified)\n"
   assert_includes controller, "      elsif @user.errors.empty?\n"
   assert controller.index("if @user.save\n").nil?

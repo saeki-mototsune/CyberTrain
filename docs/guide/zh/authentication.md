@@ -1,5 +1,5 @@
 ---
-source_sha256: 2c745f166b9b92ad3d72ba502d9694b6a7c8def20a891f03fc6d79b4c3b79966
+source_sha256: ac97df2e91f1bf5ed2ca46c4f7db285d3d2ed0eed16beb4b393243e91f02cee1
 ---
 # 认证
 
@@ -170,7 +170,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 | API | 作用 |
 | --- | --- |
-| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 摘要：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D100）；`verify?` 也能读取 Rails 的 bcrypt 摘要（D97） |
+| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 摘要：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）；`verify?` 也能读取 Rails 的 bcrypt 摘要（D97） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` 返回 `"<id>--<expires>--<hmac>"`；`id_from(token)`；`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | 邮件方法返回的对象：`deliver_later`（作业）或 `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | 一次登录自己的有效期，以及浏览器会话 cookie |

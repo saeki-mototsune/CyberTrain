@@ -1,5 +1,5 @@
 ---
-source_sha256: 2c745f166b9b92ad3d72ba502d9694b6a7c8def20a891f03fc6d79b4c3b79966
+source_sha256: ac97df2e91f1bf5ed2ca46c4f7db285d3d2ed0eed16beb4b393243e91f02cee1
 ---
 # 認証
 
@@ -170,7 +170,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 | API | 役割 |
 | --- | --- |
-| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 のダイジェスト：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D100）。`verify?` は Rails の bcrypt ダイジェストも読みます（D97） |
+| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 のダイジェスト：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）。`verify?` は Rails の bcrypt ダイジェストも読みます（D97） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` は `"<id>--<expires>--<hmac>"` を返す。`id_from(token)`、`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | メーラーのメソッドが返すもの：`deliver_later`（ジョブ）または `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | サインインごとの有効期間と、ブラウザーセッションのクッキー |

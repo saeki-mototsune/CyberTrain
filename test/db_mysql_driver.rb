@@ -1,8 +1,11 @@
 # The MySQL Connection over a scripted session: no server, no sockets. A
-# subclass replaces Connection#open_packet_io, the one place a session's
-# stream is opened, with a PacketIO over StallStream, whose answers come one
-# chunk per read and where a chunk can be a stall (Net::TimeoutError, the
-# read_timeout passed) followed by what the server sends once it recovers.
+# subclass of the driver's Session replaces Session#open_packet_io, the one
+# place a session's stream is opened, with a PacketIO over StallStream,
+# whose answers come one chunk per read and where a chunk can be a stall
+# (Net::TimeoutError, the read_timeout passed) followed by what the server
+# sends once it recovers; a subclass of the Connection opens that session
+# (Connection#open_mysql_session), so the adapter's own part, the driver's
+# errors raised as cybertrain's and the binds, runs too.
 # Each answer is framed as MySQL frames it, in the layout of the packets
 # test/mysql_protocol.rb recorded from a MySQL 8.0 server.
 require "cybertrain/db/base"
@@ -77,7 +80,7 @@ def err_packet(code, state, message)
   out
 end
 
-class StallStream < Cybertrain::Net::Stream
+class StallStream < Cybertrain::DB::MySQL::Net::Stream
   def initialize
     @chunks = Array.new(0) { "" }
     @stalls = Array.new(0) { false }
@@ -102,7 +105,7 @@ class StallStream < Cybertrain::Net::Stream
 
     i = @next_chunk
     @next_chunk += 1
-    raise Cybertrain::Net::TimeoutError, "fake:3306: reading timed out after 30s" if @stalls[i]
+    raise Cybertrain::DB::MySQL::Net::TimeoutError, "fake:3306: reading timed out after 30s" if @stalls[i]
 
     @chunks[i]
   end
@@ -140,9 +143,15 @@ module Scripted
   end
 end
 
-class ScriptedConnection < Cybertrain::DB::Connection
+class ScriptedSession < Cybertrain::DB::MySQL::Session
   def open_packet_io(url)
     Cybertrain::DB::MySQL::PacketIO.new(Scripted.stream, 30, 120)
+  end
+end
+
+class ScriptedConnection < Cybertrain::DB::Connection
+  def open_mysql_session(target)
+    ScriptedSession.new(target)
   end
 end
 
@@ -209,6 +218,56 @@ test "a ping that answers OK after an error inside a transaction keeps the conne
   assert_equal false, conn.closed?
   assert_equal :rolled_back, conn.abandon_transaction!
   assert_equal 0, stream.chunks_left
+end
+
+# A statement the server refuses with ERR `code` when it is prepared.
+def refused(code, state, message)
+  session_stream.answer(frame(1, err_packet(code, state, message)))
+  failure(ScriptedConnection.new(URL_TEXT), "UPDATE t SET n = 1")
+end
+
+test "each of the driver's errors is raised as cybertrain's class of the same name, with its message" do
+  assert_equal "Cybertrain::DB::UniqueViolation: Duplicate entry '1' for key 't.PRIMARY' (MySQL 1062, 23000) " \
+               "(sql: UPDATE t SET n = 1)", refused(1062, "23000", "Duplicate entry '1' for key 't.PRIMARY'")
+  assert_equal "Cybertrain::DB::ForeignKeyViolation: Cannot add or update a child row (MySQL 1452, 23000) " \
+               "(sql: UPDATE t SET n = 1)", refused(1452, "23000", "Cannot add or update a child row")
+  assert_equal "Cybertrain::DB::Deadlock: Deadlock found when trying to get lock (MySQL 1213, 40001) " \
+               "(sql: UPDATE t SET n = 1)", refused(1213, "40001", "Deadlock found when trying to get lock")
+  assert_equal "Cybertrain::DB::LockTimeout: Lock wait timeout exceeded (MySQL 1205, HY000) " \
+               "(sql: UPDATE t SET n = 1)", refused(1205, "HY000", "Lock wait timeout exceeded")
+  assert_equal "Cybertrain::DB::ConnectionLost: Server shutdown in progress (MySQL 1053, 08S01) " \
+               "(sql: UPDATE t SET n = 1)", refused(1053, "08S01", "Server shutdown in progress")
+  assert_equal "Cybertrain::DB::Error: Table 'shop.t' doesn't exist (MySQL 1146, 42S02) " \
+               "(sql: UPDATE t SET n = 1)", refused(1146, "42S02", "Table 'shop.t' doesn't exist")
+end
+
+test "a URL that does not parse is a DB::Error naming the fault, without the password" do
+  got = "nothing raised"
+  begin
+    Cybertrain::DB::Connection.new("mysql://app:s3cret-pw@db.internal:99999/shop")
+  rescue Cybertrain::DB::Error => e
+    got = "#{e.class.name}: #{e.message}"
+  end
+  assert got.start_with?("Cybertrain::DB::Error: MySQL URL: "), got
+  assert !got.include?("s3cret-pw"), got
+end
+
+def blob_bytes_of(value)
+  case value
+  when Cybertrain::DB::MySQL::Blob then value.blob_bytes
+  else ""
+  end
+end
+
+test "the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, true and false as 1 and 0" do
+  wire = Cybertrain::DB::Connection.wire_binds([Cybertrain::DB::Blob.new("a\u0000b"), Time.at(86_400, 250_000).utc,
+                                                 true, false, nil, 7, 1.5, "s"])
+  assert_equal "Cybertrain::DB::MySQL::Blob", wire[0].class.name
+  assert_equal "a\u0000b", blob_bytes_of(wire[0])
+  assert_equal "1970-01-02 00:00:00.250000", wire[1].to_s
+  assert_equal [1, 0], [wire[2], wire[3]]
+  assert_nil wire[4]
+  assert_equal [7, 1.5, "s"], [wire[5], wire[6], wire[7]]
 end
 
 Cybertrain::Test.run!

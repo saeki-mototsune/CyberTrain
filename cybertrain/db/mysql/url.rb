@@ -22,7 +22,7 @@
 #
 # Byte scans over a `to_s` local (spikes/NOTES.md rules 27, 62); decoded
 # bytes are written with setbyte into a buffer of the final size (rule 60).
-require "cybertrain/http/ip_address"
+require "cybertrain/db/mysql/ip_address"
 
 module Cybertrain
   module DB

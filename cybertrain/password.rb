@@ -270,7 +270,7 @@ module Cybertrain
     # {dummy_digest} took, so that raising {iterations} raises it too. A
     # digest that verifies more slowly than this (a bcrypt digest of cost 13
     # or more, about 0.7 s compiled) needs `auth_failure_min_time` raised
-    # above it (docs/design.md D100).
+    # above it (docs/design.md D101).
     # @return [Float]
     # @api public
     def self.failure_floor

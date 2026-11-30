@@ -1032,7 +1032,7 @@ module Cybertrain
     # (0.34 s compiled), so that an account imported from Rails cannot be
     # told from a missing one by the time its wrong password takes; `0.0`
     # in the test environment unless set. Raise it above the slowest digest
-    # the database holds (docs/design.md D100).
+    # the database holds (docs/design.md D101).
     # @return [Float]
     # @api public
     def auth_failure_min_time
