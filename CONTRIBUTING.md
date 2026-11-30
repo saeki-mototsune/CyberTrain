@@ -102,7 +102,7 @@ at [.githooks/](.githooks/), after which:
   or the blog's Dockerfile, the repository checks: the version and Spinel-tag pins agree
   (and `script/claude-cloud-setup` builds from
   `Cybertrain::SPINEL_REPOSITORY`), `script/check-reserved-names`,
-  `check-client-faults` and `check-core-closure` pass
+  `check-client-faults`, `check-core-closure` and `check-mysql-driver` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
   `script/ci-changes --self-test` passes, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
@@ -424,6 +424,19 @@ way; the script or workflow step that checks it says so in its comment.
   that loads nothing of cybertrain; spinel-http's `script/check-standalone`
   guards that in its repository. `cybertrain/http/*.rb` holds only the
   files that keep its require paths and `Cybertrain::` names as aliases.
+- **The MySQL driver stands alone.** It is to become spinel-mysql, a
+  library of its own, as the HTTP layer became spinel-http
+  ([docs/design.md](docs/design.md) D100): loading
+  `cybertrain/db/mysql/session` pulls in only the driver's files
+  (`script/check-mysql-driver`'s `DRIVER`: session, wire, packet, url,
+  handshake, auth, protocol, result, the statement cache, its errors, Blob,
+  IpAddress, and its own TCP and TLS, `net.rb` and `tls.rb`), and their
+  code names no constant outside `Cybertrain::DB::MySQL`. The driver
+  raises its own `MySQL::Error` classes; `Cybertrain::DB::Connection`
+  (`cybertrain/db/mysql/connection.rb`) raises them as `DB::Error`'s. A
+  fix to `cybertrain/net/socket.rb` or `tls.rb` is made to the driver's
+  copy too, when the code it changes is there. `test/mysql_standalone.rb`
+  builds the driver with nothing else.
 - **The core does not name an optional subsystem.** No file that
   `cybertrain/core.rb` requires, directly or not, may be a subsystem's file
   or name its classes (`Job`, `Scheduler`, ...) or call a method a

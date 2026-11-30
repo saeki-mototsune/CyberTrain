@@ -8,7 +8,7 @@
 # reserved (10), scramble part 2 (max(13, length - 8), its last byte a
 # NUL), auth plugin name (NUL-terminated; some servers omit the NUL). The
 # scramble is part 1 and the first 12 bytes of part 2: 20 bytes.
-require "cybertrain/db/error"
+require "cybertrain/db/mysql/error"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/result"
 
@@ -31,22 +31,22 @@ module Cybertrain
 
         # @param payload [String] the first packet's payload
         # @return [Handshake]
-        # @raise [Cybertrain::DB::Error] for an ERR packet (the server's
+        # @raise [Cybertrain::DB::MySQL::Error] for an ERR packet (the server's
         #   message), a protocol other than 10, or a cut packet
         def self.parse(payload)
           s = payload.to_s # NOTES rule 62
-          raise Cybertrain::DB::Error, "MySQL: the server sent an empty handshake" if s.empty?
+          raise Cybertrain::DB::MySQL::Error, "MySQL: the server sent an empty handshake" if s.empty?
 
           version = s.getbyte(0)
-          raise Cybertrain::DB::Error, Handshake.error_text(s) if version == 0xFF
-          raise Cybertrain::DB::Error, "MySQL: handshake protocol #{version} is not supported (MySQL 8.0 or newer is needed)" unless version == 10
+          raise Cybertrain::DB::MySQL::Error, Handshake.error_text(s) if version == 0xFF
+          raise Cybertrain::DB::MySQL::Error, "MySQL: handshake protocol #{version} is not supported (MySQL 8.0 or newer is needed)" unless version == 10
 
           got = Wire.null_str(s, 1)
           server_version = got[0]
           pos = got[1]
           connection_id = Wire.read_int_le(s, pos, 4)
           pos += 4
-          raise Cybertrain::DB::Error, "MySQL: handshake ends inside the scramble" if pos + 8 > s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: handshake ends inside the scramble" if pos + 8 > s.bytesize
 
           scramble = String.new
           scramble << s.byteslice(pos, 8)
@@ -61,7 +61,7 @@ module Cybertrain
           pos += 11 # and the reserved bytes
           part2 = auth_length - 8
           part2 = 13 if part2 < 13
-          raise Cybertrain::DB::Error, "MySQL: handshake ends inside the scramble" if pos + part2 > s.bytesize
+          raise Cybertrain::DB::MySQL::Error, "MySQL: handshake ends inside the scramble" if pos + part2 > s.bytesize
 
           scramble << s.byteslice(pos, 12)
           pos += part2

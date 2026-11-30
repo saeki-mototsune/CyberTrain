@@ -257,7 +257,7 @@ module Cybertrain
       # (console_ca_args). Never the password: console_env gives it.
       #
       # --init-command runs the framework's own session settings
-      # (Connection::SESSION_SETTINGS: utf8mb4, time_zone '+00:00', the
+      # (Session::SESSION_SETTINGS: utf8mb4, time_zone '+00:00', the
       # strict sql_mode), so that what is typed there reads and writes as
       # the application does: NOW() into a datetime column is UTC, which the
       # application reads it as, not the server's local time.
@@ -275,7 +275,7 @@ module Cybertrain
       def self.console_args(config)
         url = parsed_url(DB::Adapter.connect_target(config))
         args = ["--protocol=TCP", "--host=#{url.url_host}", "--port=#{url.port}", "--user=#{url.url_user}",
-                "--database=#{url.database}", "--init-command=#{Cybertrain::DB::Connection::SESSION_SETTINGS}"]
+                "--database=#{url.database}", "--init-command=#{Cybertrain::DB::MySQL::Session::SESSION_SETTINGS}"]
         if url.ssl_mode == "disabled"
           args << "--ssl-mode=DISABLED"
         else

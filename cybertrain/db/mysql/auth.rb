@@ -11,16 +11,16 @@
 #   (length-encoded: CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA), the database
 #   (NUL-terminated, only with CLIENT_CONNECT_WITH_DB, which is set only
 #   when the URL names one), the plugin name (NUL-terminated).
-# - Then the server answers: OK (done), ERR (a DB::Error with the server's
+# - Then the server answers: OK (done), ERR (a MySQL::Error with the server's
 #   message), an auth switch (0xFE: answer the named plugin with its new
 #   scramble, once), or caching_sha2_password's more-data packet: 0x01
 #   0x03 is the fast path (an OK follows), 0x01 0x04 asks for the
 #   password itself, which is sent (with a NUL) only over TLS; without TLS
-#   it is a DB::Error, never the RSA key exchange.
+#   it is a MySQL::Error, never the RSA key exchange.
 #
 # No message here holds the password, the scramble or the URL.
 require "digest"
-require "cybertrain/db/error"
+require "cybertrain/db/mysql/error"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/packet"
 require "cybertrain/db/mysql/url"
@@ -36,8 +36,8 @@ module Cybertrain
       #
       # An object and a method rather than a lambda: a subclass that holds
       # what the upgrade needs (the TcpStream, the host name to verify, the
-      # timeouts) and overrides {#mysql_tls_upgrade}, as Net::TlsConnector
-      # is subclassed by the openssl connector. This base is the stub the
+      # timeouts) and overrides {#mysql_tls_upgrade} (TlsSwitch, session.rb).
+      # This base is the stub the
       # call dispatches through (spikes/NOTES.md rules 3 and 34: the same
       # PacketIO return type) and refuses, so a caller that forgets to pass
       # a real one fails before any credential is sent.
@@ -51,7 +51,7 @@ module Cybertrain
         # @param io [PacketIO] the plain connection, the SSL Request sent
         # @return [PacketIO] over TLS
         def mysql_tls_upgrade(io)
-          raise Cybertrain::DB::Error, "MySQL: no TLS upgrade was given for ssl_mode=verify" unless io.nil?
+          raise Cybertrain::DB::MySQL::Error, "MySQL: no TLS upgrade was given for ssl_mode=verify" unless io.nil?
 
           io
         end
@@ -133,12 +133,12 @@ module Cybertrain
         # @param tls_wrap [TlsUpgrade] used only for ssl_mode=verify
         # @return [nil] with ssl_mode=verify the connection goes on over
         #   the PacketIO `tls_wrap` made (see {TlsUpgrade}), else over `io`
-        # @raise [Cybertrain::DB::Error]
+        # @raise [Cybertrain::DB::MySQL::Error]
         def self.handshake(io, url, handshake, tls_wrap)
           label = url.server_label
           server = handshake.capabilities
           if (server & REQUIRED_FLAGS) != REQUIRED_FLAGS
-            raise Cybertrain::DB::Error, "#{label}: the MySQL server lacks protocol 4.1 authentication or CLIENT_DEPRECATE_EOF; MySQL 8.0 or newer is needed"
+            raise Cybertrain::DB::MySQL::Error, "#{label}: the MySQL server lacks protocol 4.1 authentication or CLIENT_DEPRECATE_EOF; MySQL 8.0 or newer is needed"
           end
 
           flags = CLIENT_FLAGS & server
@@ -146,7 +146,7 @@ module Cybertrain
           secure = url.ssl_mode == "verify"
           conn = io
           if secure
-            raise Cybertrain::DB::Error, "#{label}: the MySQL server does not offer TLS, which ssl_mode=verify needs" if (server & CLIENT_SSL) == 0
+            raise Cybertrain::DB::MySQL::Error, "#{label}: the MySQL server does not offer TLS, which ssl_mode=verify needs" if (server & CLIENT_SSL) == 0
 
             flags |= CLIENT_SSL
             io.write_packet(Auth.response_head(flags))
@@ -205,22 +205,22 @@ module Cybertrain
           full_sent = false
           while true
             packet = conn.read_packet
-            raise Cybertrain::DB::Error, "#{label}: the MySQL server sent an empty packet during authentication" if packet.empty?
+            raise Cybertrain::DB::MySQL::Error, "#{label}: the MySQL server sent an empty packet during authentication" if packet.empty?
 
             kind = packet.getbyte(0)
             return nil if kind == 0x00
-            raise Cybertrain::DB::Error, "#{label}: #{Handshake.error_text(packet)}" if kind == 0xFF
+            raise Cybertrain::DB::MySQL::Error, "#{label}: #{Handshake.error_text(packet)}" if kind == 0xFF
 
             if kind == 0xFE
-              raise Cybertrain::DB::Error, "#{label}: MySQL switched the authentication plugin twice" if switched
+              raise Cybertrain::DB::MySQL::Error, "#{label}: MySQL switched the authentication plugin twice" if switched
 
               switched = true
-              raise Cybertrain::DB::Error, "#{label}: MySQL asked for the pre-4.1 password authentication, which is not supported" if packet.bytesize == 1
+              raise Cybertrain::DB::MySQL::Error, "#{label}: MySQL asked for the pre-4.1 password authentication, which is not supported" if packet.bytesize == 1
 
               got = Wire.null_str(packet, 1)
               plugin = got[0]
               unless plugin == NATIVE || plugin == CACHING_SHA2
-                raise Cybertrain::DB::Error, "#{label}: MySQL asked for the authentication plugin '#{plugin}', which is not supported (#{NATIVE}, #{CACHING_SHA2})"
+                raise Cybertrain::DB::MySQL::Error, "#{label}: MySQL asked for the authentication plugin '#{plugin}', which is not supported (#{NATIVE}, #{CACHING_SHA2})"
               end
 
               data = packet.byteslice(got[1], packet.bytesize - got[1])
@@ -228,13 +228,13 @@ module Cybertrain
               conn.write_packet(Auth.scrambled(plugin, url.url_password, data))
             elsif kind == 0x01 && plugin == CACHING_SHA2 && packet.bytesize == 2 && packet.getbyte(1) == 0x03
               # fast authentication succeeded; the OK follows
-              raise Cybertrain::DB::Error, "#{label}: MySQL sent caching_sha2_password's fast authentication result twice" if fast_seen
+              raise Cybertrain::DB::MySQL::Error, "#{label}: MySQL sent caching_sha2_password's fast authentication result twice" if fast_seen
 
               fast_seen = true
             elsif kind == 0x01 && plugin == CACHING_SHA2 && packet.bytesize == 2 && packet.getbyte(1) == 0x04
-              raise Cybertrain::DB::Error, "#{label}: MySQL asked for caching_sha2_password full authentication twice" if full_sent
+              raise Cybertrain::DB::MySQL::Error, "#{label}: MySQL asked for caching_sha2_password full authentication twice" if full_sent
               unless secure
-                raise Cybertrain::DB::Error, "#{label}: caching_sha2_password full authentication needs TLS (ssl_mode=verify): " \
+                raise Cybertrain::DB::MySQL::Error, "#{label}: caching_sha2_password full authentication needs TLS (ssl_mode=verify): " \
                                              "the server holds no cached login for this account yet (its first login since " \
                                              "the server started, or since its password changed or the privileges were flushed)"
               end
@@ -247,7 +247,7 @@ module Cybertrain
             else
               shown = "0x#{(kind + 256).to_s(16).byteslice(1, 2)}"
               shown = "#{shown} 0x#{(packet.getbyte(1) + 256).to_s(16).byteslice(1, 2)}" if packet.bytesize > 1
-              raise Cybertrain::DB::Error, "#{label}: unexpected MySQL packet #{shown} during authentication"
+              raise Cybertrain::DB::MySQL::Error, "#{label}: unexpected MySQL packet #{shown} during authentication"
             end
           end
         end

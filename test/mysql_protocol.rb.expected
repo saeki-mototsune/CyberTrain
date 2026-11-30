@@ -11,7 +11,7 @@ ok   a text row of 9 columns with NULLs
 ok   OK packets give affected_rows and last_insert_id in each length encoding
 ok   a multi-statement query answers its last result
 ok   an ERR in the second statement raises, and the connection carries on
-ok   each recorded ERR maps to its DB::Error class with the server's message, code and state
+ok   each recorded ERR maps to its MySQL::Error class with the server's message, code and state
 ok   the codes MySQL 8 did not send map too
 ok   a lost connection is ConnectionLost
 ok   KILL QUERY interrupts SLEEP, which answers 1

@@ -1,7 +1,7 @@
 # The MySQL commands after authentication: COM_QUERY (text rows, OK
 # packets, multi-statements), COM_STMT_PREPARE / EXECUTE / CLOSE (binary
 # rows, the bind layout), COM_PING and COM_QUIT, each column type's Ruby
-# value, and ERR packets mapped to the DB::Error classes. The real PacketIO
+# value, and ERR packets mapped to the MySQL::Error classes. The real PacketIO
 # reads from a scripted stream; no sockets.
 #
 # How the packets were recorded (2026-11-27, once): script/mysql-dev
@@ -42,9 +42,9 @@
 # sleeping session at shutdown got no ERR) or 1927 in these recordings:
 # those ERR packets are built by hand by err_packet below, in the recorded
 # packets' layout.
-require "cybertrain/net/socket"
-require "cybertrain/db/error"
-require "cybertrain/db/blob"
+require "cybertrain/db/mysql/net"
+require "cybertrain/db/mysql/error"
+require "cybertrain/db/mysql/blob"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/packet"
 require "cybertrain/db/mysql/result"
@@ -96,7 +96,7 @@ def frame(seq, payload)
 end
 
 # A peer that answers from a script and records what the client sends.
-class ScriptStream < Cybertrain::Net::Stream
+class ScriptStream < Cybertrain::DB::MySQL::Net::Stream
   def initialize(script)
     @script_in = String.new
     @script_in << script
@@ -158,7 +158,7 @@ def query_failure(stream, sql)
   got = "nothing raised"
   begin
     proto.query(sql)
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
   got
@@ -168,7 +168,7 @@ def execute_failure(proto, id, binds)
   got = "nothing raised"
   begin
     proto.execute_statement(id, binds)
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
   got
@@ -179,7 +179,7 @@ def prepare_failure(stream, sql)
   got = "nothing raised"
   begin
     proto.prepare(sql)
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
   got
@@ -189,7 +189,7 @@ def param_count_failure(proto, id)
   got = "nothing raised"
   begin
     proto.param_count(id)
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
   got
@@ -746,13 +746,13 @@ test "COM_STMT_EXECUTE lays out the NULL bitmap, the types and each bind's value
   assert_equal 5, id
   assert_equal 5, proto.param_count(id)
   # Typed for every bind value, as Cast.empty_binds is.
-  binds = [nil, 0, 0.0, "", Cybertrain::DB::Blob.new("")]
+  binds = [nil, 0, 0.0, "", Cybertrain::DB::MySQL::Blob.new("")]
   binds.clear
   binds << -5
   binds << 2.5
   binds << unhex("68c3a90078")
   binds << nil
-  binds << Cybertrain::DB::Blob.new(unhex("00ff01"))
+  binds << Cybertrain::DB::MySQL::Blob.new(unhex("00ff01"))
   result = proto.execute_statement(id, binds)
   assert_equal BINDS_PREPARE_REQ + BINDS_EXECUTE_REQ, hex(stream.script_sent)
   sent = stream.script_sent
@@ -776,13 +776,13 @@ test "binds of mixed encodings and high bytes go out byte for byte" do
   stream = stream_of(BINDS_PREPARE_RESP + BINDS_EXECUTE_RESP)
   proto = protocol_for(stream)
   id = proto.prepare("INSERT INTO t_binds (i, f, s, n, b) VALUES (?, ?, ?, ?, ?)")
-  binds = [nil, 0, 0.0, "", Cybertrain::DB::Blob.new("")]
+  binds = [nil, 0, 0.0, "", Cybertrain::DB::MySQL::Blob.new("")]
   binds.clear
   binds << -5
   binds << 1.1
   binds << 200
   binds << "\u00e9" * 200
-  binds << Cybertrain::DB::Blob.new(binary(unhex("ff" * 300)))
+  binds << Cybertrain::DB::MySQL::Blob.new(binary(unhex("ff" * 300)))
   proto.execute_statement(id, binds)
   sent = stream.script_sent
   start = BINDS_PREPARE_REQ.bytesize / 2
@@ -915,52 +915,52 @@ test "an ERR in the second statement raises, and the connection carries on" do
   got = "nothing raised"
   begin
     proto.query("SELECT 1 AS one; SELECT * FROM no_such_table; SELECT 3")
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
-  assert_equal "Cybertrain::DB::Error: Table 'cybertrain_test.no_such_table' doesn't exist (MySQL 1146, 42S02)", got
+  assert_equal "Cybertrain::DB::MySQL::Error: Table 'cybertrain_test.no_such_table' doesn't exist (MySQL 1146, 42S02)", got
   assert_equal true, proto.ping
   assert_equal 0, stream.script_left
-  assert_equal "Cybertrain::DB::UniqueViolation: Duplicate entry '1' for key 't_parent.PRIMARY' (MySQL 1062, 23000)",
+  assert_equal "Cybertrain::DB::MySQL::UniqueViolation: Duplicate entry '1' for key 't_parent.PRIMARY' (MySQL 1062, 23000)",
                query_failure(stream_of(MULTI_DUP_RESP), "SELECT 1 AS one; INSERT INTO t_parent VALUES (1)")
 end
 
-test "each recorded ERR maps to its DB::Error class with the server's message, code and state" do
-  assert_equal "Cybertrain::DB::UniqueViolation: Duplicate entry '1' for key 't_parent.PRIMARY' (MySQL 1062, 23000)",
+test "each recorded ERR maps to its MySQL::Error class with the server's message, code and state" do
+  assert_equal "Cybertrain::DB::MySQL::UniqueViolation: Duplicate entry '1' for key 't_parent.PRIMARY' (MySQL 1062, 23000)",
                query_failure(stream_of(ERR_1062_RESP), "INSERT INTO t_parent VALUES (1)")
-  assert_equal "Cybertrain::DB::ForeignKeyViolation: Cannot add or update a child row: a foreign key constraint fails " \
+  assert_equal "Cybertrain::DB::MySQL::ForeignKeyViolation: Cannot add or update a child row: a foreign key constraint fails " \
                "(`cybertrain_test`.`t_child`, CONSTRAINT `t_child_ibfk_1` FOREIGN KEY (`parent_id`) REFERENCES " \
                "`t_parent` (`id`)) (MySQL 1452, 23000)",
                query_failure(stream_of(ERR_1452_RESP), "INSERT INTO t_child VALUES (2, 99)")
-  assert_equal "Cybertrain::DB::ForeignKeyViolation: Cannot delete or update a parent row: a foreign key constraint " \
+  assert_equal "Cybertrain::DB::MySQL::ForeignKeyViolation: Cannot delete or update a parent row: a foreign key constraint " \
                "fails (`cybertrain_test`.`t_child`, CONSTRAINT `t_child_ibfk_1` FOREIGN KEY (`parent_id`) REFERENCES " \
                "`t_parent` (`id`)) (MySQL 1451, 23000)",
                query_failure(stream_of(ERR_1451_RESP), "DELETE FROM t_parent WHERE id = 1")
-  assert_equal "Cybertrain::DB::Deadlock: Deadlock found when trying to get lock; try restarting transaction (MySQL 1213, 40001)",
+  assert_equal "Cybertrain::DB::MySQL::Deadlock: Deadlock found when trying to get lock; try restarting transaction (MySQL 1213, 40001)",
                query_failure(stream_of(ERR_1213_RESP), "UPDATE t_lock SET v = 2 WHERE id = 1")
-  assert_equal "Cybertrain::DB::LockTimeout: Lock wait timeout exceeded; try restarting transaction (MySQL 1205, HY000)",
+  assert_equal "Cybertrain::DB::MySQL::LockTimeout: Lock wait timeout exceeded; try restarting transaction (MySQL 1205, HY000)",
                query_failure(stream_of(ERR_1205_RESP), "UPDATE t_lock SET v = 2 WHERE id = 1")
-  assert_equal "Cybertrain::DB::Error: Table 'cybertrain_test.no_such_table' doesn't exist (MySQL 1146, 42S02)",
+  assert_equal "Cybertrain::DB::MySQL::Error: Table 'cybertrain_test.no_such_table' doesn't exist (MySQL 1146, 42S02)",
                query_failure(stream_of(ERR_1146_RESP), "SELECT * FROM no_such_table")
   syntax = query_failure(stream_of(ERR_1064_RESP), "SELEC 1")
-  assert_equal true, syntax.start_with?("Cybertrain::DB::Error: You have an error in your SQL syntax")
+  assert_equal true, syntax.start_with?("Cybertrain::DB::MySQL::Error: You have an error in your SQL syntax")
   assert_equal true, syntax.end_with?("near 'SELEC 1' at line 1 (MySQL 1064, 42000)")
   assert_equal false, syntax.include?("sql:")
 end
 
 test "the codes MySQL 8 did not send map too" do
-  assert_equal "Cybertrain::DB::ForeignKeyViolation: Cannot add or update a child row: a foreign key constraint fails (MySQL 1216, 23000)",
+  assert_equal "Cybertrain::DB::MySQL::ForeignKeyViolation: Cannot add or update a child row: a foreign key constraint fails (MySQL 1216, 23000)",
                query_failure(ScriptStream.new(frame(1, err_packet(1216, "23000", "Cannot add or update a child row: a foreign key constraint fails"))), "x")
-  assert_equal "Cybertrain::DB::ForeignKeyViolation: Cannot delete or update a parent row: a foreign key constraint fails (MySQL 1217, 23000)",
+  assert_equal "Cybertrain::DB::MySQL::ForeignKeyViolation: Cannot delete or update a parent row: a foreign key constraint fails (MySQL 1217, 23000)",
                query_failure(ScriptStream.new(frame(1, err_packet(1217, "23000", "Cannot delete or update a parent row: a foreign key constraint fails"))), "x")
-  assert_equal "Cybertrain::DB::ConnectionLost: Server shutdown in progress (MySQL 1053, 08S01)",
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: Server shutdown in progress (MySQL 1053, 08S01)",
                query_failure(ScriptStream.new(frame(1, err_packet(1053, "08S01", "Server shutdown in progress"))), "x")
-  assert_equal "Cybertrain::DB::ConnectionLost: Connection was killed (MySQL 1927, 70100)",
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: Connection was killed (MySQL 1927, 70100)",
                query_failure(ScriptStream.new(frame(1, err_packet(1927, "70100", "Connection was killed"))), "x")
   no_state = unhex("ff")
   no_state << Wire.int_le(1105, 2)
   no_state << binary("Unknown error")
-  assert_equal "Cybertrain::DB::Error: Unknown error (MySQL 1105, HY000)", query_failure(ScriptStream.new(frame(1, no_state)), "x")
+  assert_equal "Cybertrain::DB::MySQL::Error: Unknown error (MySQL 1105, HY000)", query_failure(ScriptStream.new(frame(1, no_state)), "x")
 end
 
 test "a lost connection is ConnectionLost" do
@@ -968,22 +968,22 @@ test "a lost connection is ConnectionLost" do
   # out of sequence, and its message is what is raised; framed as an
   # answer it maps by its code. A frame out of sequence that is not an
   # ERR is the stream out of step.
-  assert_equal "Cybertrain::DB::ConnectionLost: The client was disconnected by the server because of inactivity. See " \
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: The client was disconnected by the server because of inactivity. See " \
                "wait_timeout and interactive_timeout for configuring this behavior. (MySQL 4031, HY000)",
                query_failure(stream_of(ERR_4031_RESP), "SELECT 1")
-  assert_equal "Cybertrain::DB::ConnectionLost: fake:3306: MySQL packet out of sequence (expected 1, got 0)",
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: fake:3306: MySQL packet out of sequence (expected 1, got 0)",
                query_failure(ScriptStream.new(frame(0, unhex("0000000200"))), "SELECT 1")
   payload = unhex(ERR_4031_RESP).byteslice(4, unhex(ERR_4031_RESP).bytesize - 4)
-  assert_equal "Cybertrain::DB::ConnectionLost: The client was disconnected by the server because of inactivity. See " \
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: The client was disconnected by the server because of inactivity. See " \
                "wait_timeout and interactive_timeout for configuring this behavior. (MySQL 4031, HY000)",
                query_failure(ScriptStream.new(frame(1, payload)), "SELECT 1")
   # KILL CONNECTION: the server closed without a word.
   assert_equal "", KILLED_RESP
-  assert_equal "Cybertrain::DB::ConnectionLost: fake:3306: the connection to MySQL was lost while reading",
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: fake:3306: the connection to MySQL was lost while reading",
                query_failure(stream_of(KILLED_RESP), "SELECT SLEEP(20)")
   # A result set cut short.
   cut = TYPES_TEXT_RESP.byteslice(0, 600)
-  assert_equal "Cybertrain::DB::ConnectionLost: fake:3306: the connection to MySQL was lost while reading",
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: fake:3306: the connection to MySQL was lost while reading",
                query_failure(stream_of(cut), "SELECT * FROM t_types ORDER BY id")
 end
 
@@ -995,7 +995,7 @@ end
 
 test "a failed prepare raises the mapped error" do
   message = prepare_failure(stream_of(PREPARE_ERR_RESP), "SELEC 1")
-  assert_equal true, message.start_with?("Cybertrain::DB::Error: You have an error in your SQL syntax")
+  assert_equal true, message.start_with?("Cybertrain::DB::MySQL::Error: You have an error in your SQL syntax")
   assert_equal true, message.end_with?("(MySQL 1064, 42000)")
 end
 
@@ -1004,8 +1004,8 @@ test "execute refuses a wrong bind count and an unknown statement before sending
   proto = protocol_for(stream)
   id = proto.prepare("INSERT INTO t_binds (i, f, s, n, b) VALUES (?, ?, ?, ?, ?)")
   sent = stream.script_sent.bytesize
-  assert_equal "Cybertrain::DB::Error: MySQL: statement 5 takes 5 parameters, 1 given", execute_failure(proto, id, [1])
-  assert_equal "Cybertrain::DB::Error: MySQL: statement 9 is not prepared on this connection", execute_failure(proto, 9, [])
+  assert_equal "Cybertrain::DB::MySQL::Error: MySQL: statement 5 takes 5 parameters, 1 given", execute_failure(proto, id, [1])
+  assert_equal "Cybertrain::DB::MySQL::Error: MySQL: statement 9 is not prepared on this connection", execute_failure(proto, 9, [])
   assert_equal sent, stream.script_sent.bytesize
 end
 
@@ -1017,7 +1017,7 @@ test "close_statement sends COM_STMT_CLOSE and forgets the statement" do
   assert_nil proto.close_statement(id)
   assert_equal CLOSE_REQ, hex(stream.script_sent.byteslice(before, stream.script_sent.bytesize - before))
   assert_equal "", CLOSE_RESP
-  assert_equal "Cybertrain::DB::Error: MySQL: statement 5 is not prepared on this connection", param_count_failure(proto, id)
+  assert_equal "Cybertrain::DB::MySQL::Error: MySQL: statement 5 is not prepared on this connection", param_count_failure(proto, id)
 end
 
 test "ping answers true for OK and false when the connection is gone; quit sends COM_QUIT" do
@@ -1040,15 +1040,15 @@ test "a BIGINT UNSIGNED past 2**63 - 1 is refused once the result is read, in bo
   got = "nothing raised"
   begin
     proto.query("SELECT CAST(18446744073709551615 AS UNSIGNED) AS big")
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
-  assert_equal "Cybertrain::DB::Error: MySQL: column 'big' holds a BIGINT UNSIGNED value past 2**63 - 1, which an Integer cannot hold", got
+  assert_equal "Cybertrain::DB::MySQL::Error: MySQL: column 'big' holds a BIGINT UNSIGNED value past 2**63 - 1, which an Integer cannot hold", got
   assert_equal true, proto.ping
   binary = stream_of(UNSIGNED_PREPARE_RESP + UNSIGNED_EXECUTE_RESP + PING_RESP)
   bproto = protocol_for(binary)
   id = bproto.prepare("SELECT CAST(18446744073709551615 AS UNSIGNED) AS big")
-  assert_equal "Cybertrain::DB::Error: MySQL: column 'big' holds a BIGINT UNSIGNED value past 2**63 - 1, which an Integer cannot hold",
+  assert_equal "Cybertrain::DB::MySQL::Error: MySQL: column 'big' holds a BIGINT UNSIGNED value past 2**63 - 1, which an Integer cannot hold",
                execute_failure(bproto, id, [])
   assert_equal true, bproto.ping
   assert_equal 0, binary.script_left
@@ -1068,7 +1068,7 @@ end
 # A peer whose answers come in chunks, one per read, where a chunk marked
 # as a stall raises Net::TimeoutError instead (the read_timeout passed);
 # the chunks after it are what the server sends once it recovers.
-class StallStream < Cybertrain::Net::Stream
+class StallStream < Cybertrain::DB::MySQL::Net::Stream
   def initialize
     @chunks = Array.new(0) { "" }
     @stalls = Array.new(0) { false }
@@ -1093,7 +1093,7 @@ class StallStream < Cybertrain::Net::Stream
 
     i = @next_chunk
     @next_chunk += 1
-    raise Cybertrain::Net::TimeoutError, "fake:3306: reading timed out after 30s" if @stalls[i]
+    raise Cybertrain::DB::MySQL::Net::TimeoutError, "fake:3306: reading timed out after 30s" if @stalls[i]
 
     @chunks[i]
   end
@@ -1117,7 +1117,7 @@ def stalled_query_failure(proto)
   got = "nothing raised"
   begin
     proto.query("SELECT 1")
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
   got
@@ -1131,7 +1131,7 @@ test "a ping whose answer timed out leaves the exchange pending, and no command 
   proto = protocol_for(stream)
   assert_equal false, proto.ping
   assert_equal true, proto.exchange_pending?
-  assert_equal "Cybertrain::DB::ConnectionLost: fake:3306: the MySQL connection is out of step after an exchange " \
+  assert_equal "Cybertrain::DB::MySQL::ConnectionLost: fake:3306: the MySQL connection is out of step after an exchange " \
                "that did not finish; it can only be closed",
                stalled_query_failure(proto)
   # Nothing was sent after the ping: the late OK is never read as an answer.
@@ -1148,7 +1148,7 @@ def cache_failure(cache, sql)
   got = "nothing raised"
   begin
     cache.cached_statement_id(sql)
-  rescue Cybertrain::DB::Error => e
+  rescue Cybertrain::DB::MySQL::Error => e
     got = "#{e.class.name}: #{e.message}"
   end
   got
@@ -1159,7 +1159,7 @@ test "a prepare the server refuses at a full statement cache closes nothing" do
   cache = Cybertrain::DB::MySQL::StatementCache.new(protocol_for(stream), 1)
   insert = "INSERT INTO t_binds (i, f, s, n, b) VALUES (?, ?, ?, ?, ?)"
   assert_equal 5, cache.cached_statement_id(insert)
-  assert_equal true, cache_failure(cache, "SELEC 1").start_with?("Cybertrain::DB::Error: You have an error in your SQL syntax")
+  assert_equal true, cache_failure(cache, "SELEC 1").start_with?("Cybertrain::DB::MySQL::Error: You have an error in your SQL syntax")
   assert_equal 1, cache.cached_statement_count
   assert_equal false, hex(stream.script_sent).include?(CLOSE_REQ)
   # Still kept: a hit, nothing sent.

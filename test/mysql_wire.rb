@@ -3,8 +3,8 @@
 # 16 MB splitting and its empty terminator, the sequence number, and a stream
 # that ends or skips mid-packet. The fake stream implements the Net::Stream
 # methods PacketIO calls, so the real framing code runs; no sockets.
-require "cybertrain/net/socket"
-require "cybertrain/db/error"
+require "cybertrain/db/mysql/net"
+require "cybertrain/db/mysql/error"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/packet"
 require "cybertrain/test"
@@ -16,7 +16,7 @@ MAX_PACKET = 0xFFFFFF
 # stream_read hands that buffer back, at most `max` bytes a call, "" at the
 # end. One buffer for both directions, so a write followed by a read is the
 # round trip.
-class WireStream < Cybertrain::Net::Stream
+class WireStream < Cybertrain::DB::MySQL::Net::Stream
   def initialize
     @wire_buf = String.new
     @wire_pos = 0
@@ -122,12 +122,12 @@ test "read_lenenc_int reads at an offset and reports the next position" do
 end
 
 test "read_lenenc_int refuses NULL, the error marker and short input" do
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_int("\xFB".b, 0) }
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_int("\xFF".b, 0) }
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_int("\xFC\x01".b, 0) }
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_int("\xFE\x01\x00\x00\x00\x00\x00\x00".b, 0) }
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_int("", 0) }
-  assert_raises("Cybertrain::DB::Error") { Wire.lenenc_int(-1) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_int("\xFB".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_int("\xFF".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_int("\xFC\x01".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_int("\xFE\x01\x00\x00\x00\x00\x00\x00".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_int("", 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.lenenc_int(-1) }
 end
 
 test "lenenc_str round trips, with NUL and 4-byte UTF-8" do
@@ -153,8 +153,8 @@ test "a long lenenc_str uses the 3-byte length" do
 end
 
 test "read_lenenc_str fails when the string is cut short" do
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_str("\x05ab".b, 0) }
-  assert_raises("Cybertrain::DB::Error") { Wire.read_lenenc_str("\xFB".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_str("\x05ab".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_lenenc_str("\xFB".b, 0) }
 end
 
 test "read_lenenc_str_or_nil gives nil for 0xFB and the string otherwise" do
@@ -187,7 +187,7 @@ test "int_le and read_int_le agree for 1 to 8 bytes" do
     assert_equal pair[0], Wire.read_int_le(enc, 0, pair[1])
   end
   assert_equal 0x0201, Wire.read_int_le("xx\x01\x02".b, 2, 2)
-  assert_raises("Cybertrain::DB::Error") { Wire.read_int_le("\x01\x02".b, 1, 2) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.read_int_le("\x01\x02".b, 1, 2) }
 end
 
 test "null_str reads up to the NUL and steps past it" do
@@ -201,7 +201,7 @@ test "null_str reads up to the NUL and steps past it" do
   empty = Wire.null_str("\0".b, 0)
   assert_equal "", empty[0]
   assert_equal 1, empty[1]
-  assert_raises("Cybertrain::DB::Error") { Wire.null_str("abc".b, 0) }
+  assert_raises("Cybertrain::DB::MySQL::Error") { Wire.null_str("abc".b, 0) }
 end
 
 test "a small packet has a 4-byte header and the sequence advances" do
@@ -302,7 +302,7 @@ test "split packets joined past the packet limit are ConnectionLost" do
   Cybertrain::DB::MySQL::PacketIO.new(stream).write_packet(pattern(2 * MAX_PACKET + 5))
   io = Cybertrain::DB::MySQL::PacketIO.new(stream)
   io.use_packet_limit(MAX_PACKET + 1)
-  message = assert_raises("Cybertrain::DB::ConnectionLost") { io.read_packet }
+  message = assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { io.read_packet }
   assert_equal "fake:3306: the MySQL server sent a packet longer than 16777216 bytes", message
   assert_equal 1 << 30, Cybertrain::DB::MySQL::PacketIO::MAX_JOINED
 end
@@ -311,7 +311,7 @@ test "a packet with the wrong sequence number is ConnectionLost" do
   stream = WireStream.new
   stream.wire_load("\x03\x00\x00\x01abc".b)
   io = Cybertrain::DB::MySQL::PacketIO.new(stream)
-  message = assert_raises("Cybertrain::DB::ConnectionLost") { io.read_packet }
+  message = assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { io.read_packet }
   assert_equal "fake:3306: MySQL packet out of sequence (expected 0, got 1)", message
 end
 
@@ -326,29 +326,29 @@ test "a continuation packet out of sequence is ConnectionLost" do
   tail << "hi"
   stream.stream_write(tail, nil)
   io = Cybertrain::DB::MySQL::PacketIO.new(stream)
-  assert_raises("Cybertrain::DB::ConnectionLost") { io.read_packet }
+  assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { io.read_packet }
 end
 
 test "a stream that ends inside a packet is ConnectionLost" do
   stream = WireStream.new
   stream.wire_load("\x05\x00\x00\x00ab".b)
   io = Cybertrain::DB::MySQL::PacketIO.new(stream)
-  assert_raises("Cybertrain::DB::ConnectionLost") { io.read_packet }
+  assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { io.read_packet }
   gone = WireStream.new
   gone.wire_load("\x05\x00".b)
-  assert_raises("Cybertrain::DB::ConnectionLost") { Cybertrain::DB::MySQL::PacketIO.new(gone).read_packet }
+  assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { Cybertrain::DB::MySQL::PacketIO.new(gone).read_packet }
   empty = WireStream.new
-  assert_raises("Cybertrain::DB::ConnectionLost") { Cybertrain::DB::MySQL::PacketIO.new(empty).read_packet }
+  assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { Cybertrain::DB::MySQL::PacketIO.new(empty).read_packet }
 end
 
 test "a failed write is ConnectionLost" do
   io = Cybertrain::DB::MySQL::PacketIO.new(BrokenStream.new)
-  assert_raises("Cybertrain::DB::ConnectionLost") { io.write_packet("x") }
+  assert_raises("Cybertrain::DB::MySQL::ConnectionLost") { io.write_packet("x") }
 end
 
-class BrokenStream < Cybertrain::Net::Stream
+class BrokenStream < Cybertrain::DB::MySQL::Net::Stream
   def stream_write(data, timer)
-    raise Cybertrain::Net::ConnectError, "fake:3306: connection reset while writing"
+    raise Cybertrain::DB::MySQL::Net::ConnectError, "fake:3306: connection reset while writing"
   end
 
   def stream_label

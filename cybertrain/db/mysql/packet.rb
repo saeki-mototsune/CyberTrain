@@ -1,4 +1,4 @@
-# MySQL packet framing over a Cybertrain::Net stream (TCP or TLS): a 3-byte
+# MySQL packet framing over a MySQL::Net stream (TCP or TLS): a 3-byte
 # little-endian payload length, a 1-byte sequence number, the payload. A
 # payload of 0xFFFFFF bytes or more is split, and one that is an exact
 # multiple of 0xFFFFFF ends with an empty packet.
@@ -10,9 +10,9 @@
 # stream is out of step, and Protocol refuses to start another command on
 # it (Protocol#exchange_pending?), so the connection closes it. A stream
 # that ends mid-packet, resets, or frames out of sequence is
-# DB::ConnectionLost.
-require "cybertrain/net/socket"
-require "cybertrain/db/error"
+# MySQL::ConnectionLost.
+require "cybertrain/db/mysql/net"
+require "cybertrain/db/mysql/error"
 require "cybertrain/db/mysql/wire"
 require "cybertrain/db/mysql/result"
 
@@ -31,7 +31,7 @@ module Cybertrain
         # for Nagle's timer).
         JOIN_LIMIT = 16_384
 
-        # @param stream [Cybertrain::Net::Stream]
+        # @param stream [Cybertrain::DB::MySQL::Net::Stream]
         # @param per_wait [Numeric] longest one wait may take, seconds
         # @param deadline [Numeric] longest one frame's read or write may take
         def initialize(stream, per_wait = 30, deadline = 120)
@@ -40,7 +40,7 @@ module Cybertrain
           @write_wait = per_wait
           @deadline = deadline
           @seq = 0
-          @reader = Cybertrain::Net::Reader.new(stream, frame_timer(per_wait))
+          @reader = Cybertrain::DB::MySQL::Net::Reader.new(stream, frame_timer(per_wait))
           # Frames read since #mark_idle, and whether the last loss came
           # before any of them (#lost_unanswered?).
           @frames_read = 0
@@ -64,7 +64,7 @@ module Cybertrain
           nil
         end
 
-        # Whether the last DB::ConnectionLost raised here came before the
+        # Whether the last MySQL::ConnectionLost raised here came before the
         # server answered anything since #mark_idle: the write of the
         # command failed, or the stream ended (or reset) before one byte of
         # an answer arrived, or the first thing read was the server's
@@ -137,7 +137,7 @@ module Cybertrain
             more = read_frame
             out << more
             if out.bytesize > @packet_limit
-              raise Cybertrain::DB::ConnectionLost, "#{@stream.stream_label}: the MySQL server sent a packet longer than #{@packet_limit} bytes"
+              raise Cybertrain::DB::MySQL::ConnectionLost, "#{@stream.stream_label}: the MySQL server sent a packet longer than #{@packet_limit} bytes"
             end
 
             last_size = more.bytesize
@@ -161,7 +161,7 @@ module Cybertrain
         end
 
         def frame_timer(per_wait)
-          Cybertrain::Net::Timer.new(@stream.stream_label, per_wait, @deadline)
+          Cybertrain::DB::MySQL::Net::Timer.new(@stream.stream_label, per_wait, @deadline)
         end
 
         # One packet's payload, its sequence number checked.
@@ -188,10 +188,10 @@ module Cybertrain
             payload = read_bytes(size)
             if payload.getbyte(0) == 0xFF
               @lost_unanswered = @frames_read == 0
-              raise Cybertrain::DB::ConnectionLost, Decode.server_error_text(payload)
+              raise Cybertrain::DB::MySQL::ConnectionLost, Decode.server_error_text(payload)
             end
           end
-          raise Cybertrain::DB::ConnectionLost, "#{@stream.stream_label}: MySQL packet out of sequence (expected #{@seq}, got #{got})"
+          raise Cybertrain::DB::MySQL::ConnectionLost, "#{@stream.stream_label}: MySQL packet out of sequence (expected #{@seq}, got #{got})"
         end
 
         # `count` bytes of the stream. The begin/rescue is here, away from a
@@ -201,9 +201,9 @@ module Cybertrain
         # (not part of a frame header) is one #lost_unanswered? reports.
         def read_bytes(count)
           @reader.read_exact(count)
-        rescue Cybertrain::Net::ProtocolError, Cybertrain::Net::ConnectError
+        rescue Cybertrain::DB::MySQL::Net::ProtocolError, Cybertrain::DB::MySQL::Net::ConnectError
           @lost_unanswered = @frames_read == 0 && @reader.buffered == 0
-          raise Cybertrain::DB::ConnectionLost, "#{@stream.stream_label}: the connection to MySQL was lost while reading"
+          raise Cybertrain::DB::MySQL::ConnectionLost, "#{@stream.stream_label}: the connection to MySQL was lost while reading"
         end
 
         def write_frame(data, pos, size, timer)
@@ -222,10 +222,10 @@ module Cybertrain
 
         def send_bytes(bytes, timer)
           @stream.stream_write(bytes, timer)
-        rescue Cybertrain::Net::ConnectError
+        rescue Cybertrain::DB::MySQL::Net::ConnectError
           # A command not written whole is never run by the server.
           @lost_unanswered = @frames_read == 0
-          raise Cybertrain::DB::ConnectionLost, "#{@stream.stream_label}: the connection to MySQL was lost while writing"
+          raise Cybertrain::DB::MySQL::ConnectionLost, "#{@stream.stream_label}: the connection to MySQL was lost while writing"
         end
       end
     end
