@@ -766,6 +766,7 @@ jobs:
               echo "version = \"$version\""
               echo "git = \"file://$framework\""
               echo "ref = \"$sha\""
+              echo "requested = \"ci-setup-action\""
               echo
               awk '/^\[/ { p = ($0 == "[lock.spinel-http]") } p && NF' "$framework/spin.lock"
               echo
