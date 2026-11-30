@@ -5278,6 +5278,7 @@ about 50 ms.
   meets the same pipe.
 - Asked of Spinel: drain the pipe before it goes back to the free list.
 - Reported on 2026-11-30 as matz/spinel#12929: the same four-line
-  drain, and a test/ffi_offload_wake_byte.rb shorter than the one
-  above (it checks only that the sleeper wakes in time). Its
-  `make -k gate` passed.
+  drain, and a test/ffi_offload_wake_byte.rb that times nothing: the
+  offloaded call waits until a green thread releases it (`1`), or
+  gives up at 5 s when the worker is held (`0`). Its `make -k gate`
+  passed.
