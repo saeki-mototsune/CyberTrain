@@ -33,7 +33,7 @@ end
 
 CLI = Cybertrain::DB::CLI
 SCRATCH = "cybertrain_cli_test"
-PASSWORD = Cybertrain::DB::MySQL::Url.parse(URL).url_password
+PASSWORD = SpinelMysql::Url.parse(URL).url_password
 # The password as the URL holds it: "cybertrain", script/mysql-dev's, is
 # also the start of every database name here.
 PASSWORD_PART = ":#{PASSWORD}@"
@@ -252,7 +252,7 @@ test "dbconsole runs mysql over TCP with the server, the user and the database, 
   config = Cybertrain::Config.new
   config.database_url = "mysql://app:s%40cr%2Ft@db.internal:3307/shop_development"
   args = CLI.console_args(config)
-  init = "--init-command=#{Cybertrain::DB::Connection::SESSION_SETTINGS}"
+  init = "--init-command=#{SpinelMysql::Session::SESSION_SETTINGS}"
   assert_equal ["--protocol=TCP", "--host=db.internal", "--port=3307", "--user=app", "--database=shop_development",
                 init, "--ssl-mode=VERIFY_IDENTITY", "--ssl-ca=/etc/app/ca.pem"], args
   # The session the application has: UTC and the strict sql_mode.

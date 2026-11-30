@@ -424,6 +424,14 @@ way; the script or workflow step that checks it says so in its comment.
   that loads nothing of cybertrain; spinel-http's `script/check-standalone`
   guards that in its repository. `cybertrain/http/*.rb` holds only the
   files that keep its require paths and `Cybertrain::` names as aliases.
+- **The MySQL driver stands alone.** It is spinel-mysql, a library of its
+  own ([docs/design.md](docs/design.md) D100), which loads nothing of
+  cybertrain; spinel-mysql's `script/check-standalone` guards that in its
+  repository. It raises its own `SpinelMysql::Error` classes;
+  `Cybertrain::DB::Connection` (`cybertrain/db/mysql/connection.rb`)
+  raises them as `DB::Error`'s. spinel-mysql has its own copy of the TCP
+  and TLS code it uses, so a fix to `cybertrain/net/socket.rb` or `tls.rb`
+  is made in spinel-mysql too, when the code it changes is there.
 - **The core does not name an optional subsystem.** No file that
   `cybertrain/core.rb` requires, directly or not, may be a subsystem's file
   or name its classes (`Job`, `Scheduler`, ...) or call a method a
@@ -714,7 +722,7 @@ A change reaches cybertrain in two steps:
    lock first:
 
    ```sh
-   rm spin.lock && spin lock      # locked 1 package(s)
+   rm spin.lock && spin lock      # locked 2 package(s)
    git diff spin.lock             # the new commit under [lock.spinel-http]
    ```
 
@@ -741,6 +749,24 @@ Publishing spinel-http on the spin index is done from its repository
 (`spin publish`, run with upstream Spinel), by the maintainer. Once a
 release is there, cybertrain may name it by its exact version instead of
 the git `ref` (D91).
+
+### spinel-mysql
+
+The MySQL driver is
+[spinel-mysql](https://github.com/saeki-mototsune/spinel-mysql)
+(docs/design.md D100), under the module `SpinelMysql`, and it is worked on
+as spinel-http is: a git dependency in `spin.toml` with a tag as its
+`ref`, the commit pinned by `spin.lock`, the same two-step release (tag
+spinel-mysql, then set `ref` on the `spinel-mysql` line and
+`rm spin.lock && spin lock`, which prints `locked 2 package(s)`), and the
+same temporary `path` dependency for working on both. Unlike spinel-http,
+cybertrain keeps no aliases for it: no application names the driver, only
+cybertrain's MySQL adapter does (`cybertrain/db/mysql/connection.rb`,
+`cli.rb`, `test_database.rb`), by its `SpinelMysql::` names. The driver's
+own tests are spinel-mysql's and need no server; this repository keeps
+`test/db_mysql_driver.rb` (the adapter over a scripted session) and the
+integration tests under `test/mysql/`. Scripts that load it under CRuby
+find its checkout with `script/spinel_mysql_path.rb`.
 
 ## Releasing
 

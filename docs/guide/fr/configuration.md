@@ -1,5 +1,5 @@
 ---
-source_sha256: 10b0cff3a80b6e424cec763df2291df1a35c30b8320c8da9041fe5711dcf8362
+source_sha256: e9b5ef2075f27783a5a23034680e4c7263769ee063864b9f7c26f3986a786aad
 ---
 # Configuration
 
@@ -295,7 +295,7 @@ end
 
 ### Réglages de l’authentification
 
-Le code qu’écrit `cybertrain generate authentication` lit quatre réglages (les variables sont dans le tableau ci-dessus)&nbsp;: `auth_lockout_attempts` (10) et `auth_lockout_period` (3600&nbsp;s) pour le [verrouillage](authentication.md#lockout), `auth_remember_for` (30 jours) pour une connexion «&nbsp;rester connecté&nbsp;», et `auth_idle_timeout` (7 jours) pour une connexion inutilisée ([Rester connecté](authentication.md#remember-me-and-session-limits))&nbsp;; une connexion non mémorisée dure `session_absolute_max_age` (deux semaines). Une valeur hors limites arrête le démarrage. Le générateur déclare aussi le réglage d’application `base_url`, issu de `<APP>_BASE_URL`, par lequel commencent les liens des courriels&nbsp;; définissez-le, en https, partout où l’application est servie ([Liens dans les courriels](authentication.md#links-in-mails)).
+Le code qu’écrit `cybertrain generate authentication` lit cinq réglages (les variables de quatre d’entre eux sont dans le tableau ci-dessus)&nbsp;: `auth_failure_min_time` (0,5&nbsp;s, 0 en test), la durée minimale d’une connexion échouée, réglée dans `config/app.rb` (`c.auth_failure_min_time = 1.0`) au-dessus du condensat de mot de passe le plus lent que contient la base&nbsp;; `auth_lockout_attempts` (10) et `auth_lockout_period` (3600&nbsp;s) pour le [verrouillage](authentication.md#lockout), `auth_remember_for` (30 jours) pour une connexion «&nbsp;rester connecté&nbsp;», et `auth_idle_timeout` (7 jours) pour une connexion inutilisée ([Rester connecté](authentication.md#remember-me-and-session-limits))&nbsp;; une connexion non mémorisée dure `session_absolute_max_age` (deux semaines). Une valeur hors limites arrête le démarrage. Le générateur déclare aussi le réglage d’application `base_url`, issu de `<APP>_BASE_URL`, par lequel commencent les liens des courriels&nbsp;; définissez-le, en https, partout où l’application est servie ([Liens dans les courriels](authentication.md#links-in-mails)).
 
 ## MySQL
 

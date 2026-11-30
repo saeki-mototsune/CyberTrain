@@ -35,10 +35,17 @@ class AccountsController < ApplicationController
         @user.password = password
         @user.password_confirmation = fields["password_confirmation"].to_s
       end
-      if @user.save
+      # Saved only if no password reset has replaced verified since
+      # (User#save_unless_password_changed).
+      if @user.save_unless_password_changed(verified)
         restart_sessions if @user.password_digest != digest
         flash[:notice] = t(".updated")
         redirect_to edit_account_path, status: :see_other
+      elsif @user.errors.empty?
+        # The password changed while this request checked it: the
+        # current password given is no longer the one.
+        flash.now[:alert] = t(".wrong_password")
+        render :edit, status: :unprocessable_entity
       else
         # A new hash saved by authenticate stays: this browser's key
         # follows it, or the browser would be signed out next time.

@@ -1,5 +1,5 @@
 ---
-source_sha256: 62e9c689219c4db26ce385321689566020292b1006b3883b3c811e280c7de675
+source_sha256: 37556b59e16e8bcf70ddcb993c342974ed7c2a50f3c22d4b4cd053a11ef48d9a
 ---
 # Installer cybertrain
 
@@ -130,6 +130,12 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   ajoute `app/jobs/NAME_job.rb` et un test, et `require "cybertrain/jobs"` à
   `bin/<app>.rb` et `bin/db.rb`
   ([Tâches de fond](background-and-operations.md#background-work)).
+- `cybertrain generate mailer NAME [action ...] [--force]` ajoute une classe
+  de mailer `app/mailers/NAME_mailer.rb` avec une action par nom, ses vues et
+  un test, le mailer de l’application et les layouts de mailer s’ils
+  manquent, et `require "cybertrain/mailer"` et `require
+  "cybertrain/mailer/later"` à `bin/<app>.rb` et `bin/db.rb`
+  ([Classes de mailer](external-services.md#mailer-classes)).
 - `cybertrain db migrate` génère, applique les migrations en attente, puis
   génère à nouveau (`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db --
   migrate; SPIN_DEBUG=1 spin run gen`)&nbsp;;
@@ -329,8 +335,9 @@ cybertrain spin run gen
 que soit le `ref` désormais écrit dans `spin.toml`&nbsp;: c’est pourquoi le
 verrou est supprimé d’abord. Dans une application qui a d’autres dépendances,
 vous pouvez à la place supprimer de `spin.lock` les seules tables
-`[lock.cybertrain]` et `[lock.spinel-http]` (la couche HTTP dont dépend le
-framework) et garder les autres verrous.
+`[lock.cybertrain]`, `[lock.spinel-http]` et `[lock.spinel-mysql]` (le
+framework, et la couche HTTP et le pilote MySQL dont il dépend) et garder
+les autres verrous.
 
 Une application qui dépend d’[une version de l’index](#an-index-version) n’a
 pas besoin du `rm`, puisque là `spin lock` déplace le verrou&nbsp;:

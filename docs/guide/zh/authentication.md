@@ -1,5 +1,5 @@
 ---
-source_sha256: 0949ea9f7b5309187c8e36797c312be87f337f90198a89473d0af15ffa61a97e
+source_sha256: ac97df2e91f1bf5ed2ca46c4f7db285d3d2ed0eed16beb4b393243e91f02cee1
 ---
 # 认证
 
@@ -55,7 +55,7 @@ class ArticlesController < ApplicationController
 
 <!-- list: points -->
 - `SessionsController`（`resource :session`）：`GET /session/new`、`POST /session`、`DELETE /session`。登录尝试按客户端地址限制为每三分钟十次，在缓存中计数，所以所有进程共同计数；在代理之后，请设置 [可信代理](requests.md#rate-limiting-and-the-client-address)。
-- 错误的密码、未知的地址和已锁定的账户，在同样的密码校验之后（没有账户时针对一个虚拟摘要）得到同样的消息。
+- 错误的密码、未知的地址和已锁定的账户，在同样的密码校验之后（没有账户时针对一个虚拟摘要）得到同样的消息，而且在 `auth_failure_min_time`（0.5 秒）过去之前都不会应答，所以摘要校验更慢或更快的账户（从 Rails 迁移过来的，或在提高成本之前生成的）看起来和其他账户一样。
 - 当密码此后被修改、超过有效期、或在 `auth_idle_timeout` 内没有请求时，`resume_session` 结束这次登录（并删除其 Session 行）（[保持登录](#remember-me-and-session-limits)）。
 - 退出会删除 Session 行并清空 cookie 会话。
 
@@ -159,7 +159,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 以下是生成的代码所做的选择，以及各自的理由：
 
 <!-- list: points -->
-- 对存在且未锁定的账户输入错误的密码，会写一次该行（计数）；未知地址和已锁定的账户不会。这一次写入是一个时间差，和 Devise 的 lockable 一样被接受：为未知地址做同样的写入，会为一个速率限制已经约束的信号增加负载。密码重置表单也有同类的差异：已知地址会把邮件放入队列，多写一行。
+- 对存在且未锁定的账户输入错误的密码，会写一次该行（计数）；未知地址和已锁定的账户不会。等待到 `auth_failure_min_time` 会掩盖这次写入，就像它掩盖校验摘要所花的时间一样，前提是没有哪次校验比这个设置更久：请把它设得高于数据库中最慢的摘要（成本为 13 的 Rails bcrypt 摘要约需 0.7 秒）。密码重置表单有它自己的时间差：已知地址会把邮件放入队列，多写一行。
 - 注册、重置和确认邮件只按客户端地址限制，而不是按收件地址：有人可以按这个频率让某个地址收到邮件。登录按客户端地址限制为每三分钟十次，等于锁定阈值，所以一个客户端可以让一个已知账户一直处于锁定状态。按地址的限制（`rate_limit ... by:`）和更长的时间窗口由应用自行添加。
 - 地址变更不会通知旧地址，等待中的新地址永不过期（其链接会过期，密码重置也会撤回它），从未确认的账户也永远不会被删除。
 - 账户页面的 "has already been taken" 会告诉已登录、并给出了当前密码的用户某个地址已注册（与 Devise 相同），受该页面的速率限制约束。
@@ -170,7 +170,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 
 | API | 作用 |
 | --- | --- |
-| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 摘要：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`needs_rehash?`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25） |
+| `Cybertrain::Password` | PBKDF2-HMAC-SHA256 摘要：`hash`、`verify?`、`verify_serialized`、`dummy_digest`、`pad_failure`、`needs_rehash?`、`rehash_bcrypt`、`session_key`、`session_key_matches?`（[docs/design.md](../design.md) D25、D101）；`verify?` 也能读取 Rails 的 bcrypt 摘要（D97） |
 | `Cybertrain::Token` | `issue(purpose, id, expires_in, bound_to)` 返回 `"<id>--<expires>--<hmac>"`；`id_from(token)`；`valid?(token, purpose, bound_to)` |
 | `Cybertrain::MailMessage` | 邮件方法返回的对象：`deliver_later`（作业）或 `deliver_now` |
 | `Session#restart_lifetime!`、`stamp_lifetime!(seconds, persistent)` | 一次登录自己的有效期，以及浏览器会话 cookie |
@@ -180,7 +180,9 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | `ParameterFilter.filter_path(path)` | 把形似令牌的路径段写成 `[FILTERED]` 的路径 |
 | `check_box_tag(name, value = "1", checked = false)` | 没有隐藏字段的复选框 |
 
-手写的登录像生成的 `User` 那样使用 `Password`：`Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` 在每个进程中一次只校验一个密码（一次校验约占 0.2 秒 CPU），对未知地址也耗时相同；登录时写入 `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)`，并在每个请求中用 `session_key_matches?` 检查，密码改变后浏览器就会退出登录。
+手写的登录像生成的 `User` 那样使用 `Password`：`Cybertrain::Password.verify_serialized(password, user.nil? ? Cybertrain::Password.dummy_digest : user.password_digest)` 在每个进程中一次只校验一个密码（一次校验约占 0.2 秒 CPU），对未知地址也耗时相同，而 `Cybertrain::Password.pad_failure(started)`（`started` 是开始时取的 `Cybertrain::Password.clock`）让每次失败至少耗时 `auth_failure_min_time`；登录时写入 `session[:password_key] = Cybertrain::Password.session_key(user.password_digest)`，并在每个请求中用 `session_key_matches?` 检查，密码改变后浏览器就会退出登录。
+
+`verify?` 也能读取 Rails 的 `has_secure_password` 写下的 bcrypt 摘要（`$2a$`、`$2b$`、`$2y$`），所以随 Rails 数据库一起迁移过来的用户（[接管 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)）可以用原来的密码登录。对这样的摘要，`needs_rehash?` 为 true，所以生成的 `authenticate` 会在第一次成功登录时把它换成 PBKDF2 摘要，只写这一列，而且只在该行仍保存着被校验的那个摘要时才写，所以期间保存的密码重置会被保留。在 Rails 应用仍然从同一个数据库让用户登录期间，在 `config/app.rb` 中写 `Cybertrain::Password.rehash_bcrypt = false`，即可在登录时保留 bcrypt 摘要不变。它只停止这一点：在新应用中注册、修改密码或重置密码（`PasswordsController#update` 和账户页面赋值的 `User#password=`），仍然会写入 PBKDF2 摘要，而 Rails 的 `has_secure_password` 读不了它，所以这样的用户就无法再登录 Rails 应用。框架没有写入 bcrypt 的设置。bcrypt 最多只计算密码的前 72 个字节；按 Rails 的成本（12）校验一次，编译后约需 0.3 秒（[docs/design.md](../design.md) D97）。
 
 `Token.valid?` 针对传入的 `bound_to` 校验令牌，所以要先用 `Token.id_from` 找到记录，再针对该记录自己的值校验，`User.find_by_password_reset_token` 就是这样做的。
 

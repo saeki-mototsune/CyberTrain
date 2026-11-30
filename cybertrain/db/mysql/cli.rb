@@ -1,7 +1,7 @@
 require "cybertrain/db/error"
 require "cybertrain/db/base"
 require "cybertrain/db/cli"
-require "cybertrain/db/mysql/url"
+require "spinel-mysql"
 require "cybertrain/config"
 
 module Cybertrain
@@ -44,9 +44,9 @@ module Cybertrain
       # `text` parsed; its faults as DB::Error (the message names the part
       # at fault, never the password).
       # @param text [String]
-      # @return [Cybertrain::DB::MySQL::Url]
+      # @return [SpinelMysql::Url]
       def self.parsed_url(text)
-        MySQL::Url.parse(text)
+        SpinelMysql::Url.parse(text)
       rescue ArgumentError => e
         raise Error, e.message
       end
@@ -66,7 +66,7 @@ module Cybertrain
         Connection.new(CLI.migration_url(database_url))
       end
 
-      # `text` with read_timeout=MySQL::Url::MAX_TIMEOUT (a day) among its
+      # `text` with read_timeout=SpinelMysql::Url::MAX_TIMEOUT (a day) among its
       # parameters, unless it names a read_timeout itself. The parameters
       # follow the first "?" after the last "@" (a password may hold "?"
       # and "@"), or the authority when the URL has no "@".
@@ -76,7 +76,7 @@ module Cybertrain
         at = text.rindex("@")
         from = at.nil? ? 0 : at + 1
         mark = text.index("?", from)
-        wait = "read_timeout=#{MySQL::Url::MAX_TIMEOUT}"
+        wait = "read_timeout=#{SpinelMysql::Url::MAX_TIMEOUT}"
         return "#{text}?#{wait}" if mark.nil?
 
         query = text[mark + 1, text.size - mark - 1].to_s
@@ -207,13 +207,13 @@ module Cybertrain
       # @return [String]
       def self.server_url(text)
         s = text.to_s
-        at = MySQL::Url.last_at(s)
+        at = SpinelMysql::Url.last_at(s)
         return s if at < 0
 
-        slash = MySQL::Url.find_byte(s, 47, at + 1)
+        slash = SpinelMysql::Url.find_byte(s, 47, at + 1)
         return s if slash < 0
 
-        query = MySQL::Url.find_byte(s, 63, at + 1)
+        query = SpinelMysql::Url.find_byte(s, 63, at + 1)
         return s if query >= 0 && query < slash
 
         stop = query < 0 ? s.bytesize : query
@@ -257,7 +257,7 @@ module Cybertrain
       # (console_ca_args). Never the password: console_env gives it.
       #
       # --init-command runs the framework's own session settings
-      # (Connection::SESSION_SETTINGS: utf8mb4, time_zone '+00:00', the
+      # (Session::SESSION_SETTINGS: utf8mb4, time_zone '+00:00', the
       # strict sql_mode), so that what is typed there reads and writes as
       # the application does: NOW() into a datetime column is UTC, which the
       # application reads it as, not the server's local time.
@@ -275,7 +275,7 @@ module Cybertrain
       def self.console_args(config)
         url = parsed_url(DB::Adapter.connect_target(config))
         args = ["--protocol=TCP", "--host=#{url.url_host}", "--port=#{url.port}", "--user=#{url.url_user}",
-                "--database=#{url.database}", "--init-command=#{Cybertrain::DB::Connection::SESSION_SETTINGS}"]
+                "--database=#{url.database}", "--init-command=#{SpinelMysql::Session::SESSION_SETTINGS}"]
         if url.ssl_mode == "disabled"
           args << "--ssl-mode=DISABLED"
         else

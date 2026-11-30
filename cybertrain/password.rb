@@ -19,10 +19,18 @@
 #
 # `needs_rehash?` tells a login flow to rehash with the current parameters
 # after a successful verify, as Django does.
+#
+# `verify?` also reads the bcrypt digests Rails' `has_secure_password`
+# writes (`$2a$`, `$2b$`, `$2y$`; cybertrain/bcrypt.rb), so the users of a
+# database taken over from Rails can sign in, and `needs_rehash?` is true
+# for them, so the generated `User#authenticate` replaces each with a PBKDF2
+# digest at its first successful sign-in (unless `rehash_bcrypt` is off).
+# New digests are never bcrypt (docs/design.md D15, D97).
 require "digest"
 require "securerandom"
 require "base64"
 require "cybertrain/crypto"
+require "cybertrain/bcrypt"
 require "cybertrain/config"
 
 module Cybertrain
@@ -40,6 +48,8 @@ module Cybertrain
   # server has the budget (600,000 is OWASP's 2023 figure, about a second).
   # In the test environment the default is {TEST_ITERATIONS}, so test
   # suites do not pay that cost per user they create.
+  # {verify?} also accepts a bcrypt digest from Rails' `has_secure_password`
+  # ({Cybertrain::Bcrypt}), and {needs_rehash?} says to replace it.
   # The loop is interruptible Ruby (a safepoint per iteration), so other
   # requests keep being served while a login hashes; a login flow calls
   # {verify_serialized} so that a burst of attempts occupies one worker at
@@ -120,14 +130,17 @@ module Cybertrain
     # Whether the password matches the digest. A malformed digest, an
     # unknown algorithm or an empty password is false, never an exception,
     # so a login form can call it with whatever it was given. The comparison
-    # is constant-time.
+    # is constant-time. A bcrypt digest (`$2a$`, `$2b$`, `$2y$`, as Rails'
+    # `has_secure_password` writes) is verified by {Cybertrain::Bcrypt},
+    # which reads at most 72 bytes of the password, as bcrypt does.
     # @param password [String]
-    # @param digest [String, nil] what {hash} returned, from the database
+    # @param digest [String, nil] what {hash} returned, or a bcrypt digest, from the database
     # @return [Boolean]
     # @api public
     def self.verify?(password, digest)
       plain = password.to_s
       return false if plain.empty? || plain.bytesize > MAX_PASSWORD_BYTES
+      return Bcrypt.verify?(plain, digest) if Bcrypt.digest?(digest)
 
       parts = Password.parse(digest)
       return false if parts.nil?
@@ -140,16 +153,40 @@ module Cybertrain
     end
 
     # Whether a digest was made with fewer iterations than the current
-    # {iterations} (or is not a digest this version understands), so that
-    # a login flow can store a fresh {hash} of the password it just verified.
+    # {iterations} (or is not a digest this version understands, a bcrypt
+    # digest included), so that a login flow can store a fresh {hash} of the
+    # password it just verified. False for a bcrypt digest when
+    # {rehash_bcrypt} is off.
     # @param digest [String, nil]
     # @return [Boolean]
     # @api public
     def self.needs_rehash?(digest)
+      return Password.rehash_bcrypt if Bcrypt.digest?(digest)
+
       parts = Password.parse(digest)
       return true if parts.nil?
 
       parts[0].to_i < Password.iterations
+    end
+
+    @rehash_bcrypt = true
+
+    # Whether {needs_rehash?} is true for a bcrypt digest, so that the
+    # generated `User#authenticate` replaces it with a PBKDF2 one at the
+    # user's first successful sign-in (true by default). Turn it off in
+    # `config/app.rb` while a Rails application still signs users in from
+    # the same database: Rails cannot read a PBKDF2 digest.
+    # @return [Boolean]
+    # @api public
+    def self.rehash_bcrypt
+      @rehash_bcrypt
+    end
+
+    # @param on [Boolean]
+    # @return [Boolean]
+    # @api public
+    def self.rehash_bcrypt=(on)
+      @rehash_bcrypt = on == true
     end
 
     # Serializes {verify_serialized}: one verification at a time per
@@ -206,8 +243,61 @@ module Cybertrain
       return current if !parts.nil? && parts[0].to_i == Password.iterations
 
       made = Password.hash(Crypto.random_token)
+      # Timed once, as built: failure_floor never pads a failure to less
+      # than a verification against it takes.
+      started = Password.clock
+      Password.verify?(Crypto.random_token, made)
+      @dummy_seconds = Password.clock - started
       @dummy_digest = made
       made
+    end
+
+    # How long one verification against {dummy_digest} took when it was
+    # built (0.0 before), for failure_floor.
+    @dummy_seconds = 0.0
+
+    # Seconds on the monotonic clock, which a test's travel_to never moves:
+    # what {pad_failure} measures from.
+    # @return [Float]
+    # @api public
+    def self.clock
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    # The shortest time a failed sign-in takes ({pad_failure}): the larger
+    # of `Cybertrain.config.auth_failure_min_time` (0.5 s; 0 in the test
+    # environment) and 1.25 times what a verification against
+    # {dummy_digest} took, so that raising {iterations} raises it too. A
+    # digest that verifies more slowly than this (a bcrypt digest of cost 13
+    # or more, about 0.7 s compiled) needs `auth_failure_min_time` raised
+    # above it (docs/design.md D101).
+    # @return [Float]
+    # @api public
+    def self.failure_floor
+      least = Cybertrain.config.auth_failure_min_time
+      dummy = @dummy_seconds * 1.25
+      dummy > least ? dummy : least
+    end
+
+    # Waits, parked (a green-thread `sleep`, holding neither the
+    # verification lock nor a worker), until {failure_floor} seconds have
+    # passed since `started` ({clock} when the sign-in began); returns at
+    # once when they have. The generated `User.authenticate_by` calls it on
+    # every path that answers nil, so that a missing address, a locked
+    # account and a wrong password take the same time whatever digest the
+    # account holds: a Rails bcrypt digest (0.34 s compiled at cost 12), a
+    # PBKDF2 one with fewer iterations than {iterations}, or none.
+    # @example
+    #   started = Cybertrain::Password.clock
+    #   ok = Cybertrain::Password.verify_serialized(password, digest)
+    #   Cybertrain::Password.pad_failure(started) unless ok
+    # @param started [Float] what {clock} returned
+    # @return [nil]
+    # @api public
+    def self.pad_failure(started)
+      wait = started + Password.failure_floor - Password.clock
+      sleep(wait) if wait > 0.0
+      nil
     end
 
     # The label session_key hashes in front of the digest, so its HMAC

@@ -1,5 +1,5 @@
 ---
-source_sha256: 10b0cff3a80b6e424cec763df2291df1a35c30b8320c8da9041fe5711dcf8362
+source_sha256: e9b5ef2075f27783a5a23034680e4c7263769ee063864b9f7c26f3986a786aad
 ---
 # 設定
 
@@ -150,7 +150,7 @@ end
 
 ### 認証の設定
 
-`cybertrain generate authentication` が書き出すコードは 4 つの設定を読みます（変数は上の表にあります）：[ロックアウト](authentication.md#lockout) の `auth_lockout_attempts`（10）と `auth_lockout_period`（3600 秒）、「ログインしたままにする」サインインの `auth_remember_for`（30 日）、使われないサインインの `auth_idle_timeout`（7 日）です（[ログインしたままにする](authentication.md#remember-me-and-session-limits)）。チェックなしのサインインは `session_absolute_max_age`（2 週間）続きます。範囲外の値は起動を止めます。ジェネレーターはアプリケーションの設定 `base_url` も宣言します。`<APP>_BASE_URL` から読み、メール中のリンクはここから始まります。アプリケーションを提供するすべての場所で、https で設定してください（[メール中のリンク](authentication.md#links-in-mails)）。
+`cybertrain generate authentication` が書き出すコードは 5 つの設定を読みます（そのうち 4 つの変数は上の表にあります）：失敗したサインインにかかる最短の時間 `auth_failure_min_time`（0.5 秒、テスト中は 0。データベースにある最も遅いパスワードのダイジェストより大きくなるよう `config/app.rb` で設定します：`c.auth_failure_min_time = 1.0`）、[ロックアウト](authentication.md#lockout) の `auth_lockout_attempts`（10）と `auth_lockout_period`（3600 秒）、「ログインしたままにする」サインインの `auth_remember_for`（30 日）、使われないサインインの `auth_idle_timeout`（7 日）です（[ログインしたままにする](authentication.md#remember-me-and-session-limits)）。チェックなしのサインインは `session_absolute_max_age`（2 週間）続きます。範囲外の値は起動を止めます。ジェネレーターはアプリケーションの設定 `base_url` も宣言します。`<APP>_BASE_URL` から読み、メール中のリンクはここから始まります。アプリケーションを提供するすべての場所で、https で設定してください（[メール中のリンク](authentication.md#links-in-mails)）。
 
 ## MySQL
 

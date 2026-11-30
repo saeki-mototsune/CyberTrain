@@ -1,5 +1,5 @@
 ---
-source_sha256: 62e9c689219c4db26ce385321689566020292b1006b3883b3c811e280c7de675
+source_sha256: 37556b59e16e8bcf70ddcb993c342974ed7c2a50f3c22d4b4cd053a11ef48d9a
 ---
 # Установка
 
@@ -125,6 +125,12 @@ cybertrain doctor
   добавляет `app/jobs/NAME_job.rb` и тест, а в `bin/<app>.rb` и `bin/db.rb` —
   `require "cybertrain/jobs"`
   ([Фоновая работа](background-and-operations.md#background-work)).
+- `cybertrain generate mailer NAME [action ...] [--force]` добавляет класс
+  мейлера `app/mailers/NAME_mailer.rb` с одним действием на каждое имя, его
+  представления и тест, базовый мейлер приложения и макеты мейлеров, если их
+  нет, а в `bin/<app>.rb` и `bin/db.rb` — `require "cybertrain/mailer"` и
+  `require "cybertrain/mailer/later"`
+  ([Классы мейлеров](external-services.md#mailer-classes)).
 - `cybertrain db migrate` выполняет генерацию, применяет ожидающие миграции и
   генерирует снова (`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db --
   migrate; SPIN_DEBUG=1 spin run gen`);
@@ -306,8 +312,9 @@ cybertrain spin run gen
 `spin lock` сохраняет коммит, зафиксированный для git-зависимости, каким бы
 ни стал `ref` в `spin.toml`, поэтому сначала удаляется файл блокировки. В
 приложении с другими зависимостями можно вместо этого удалить из `spin.lock`
-только таблицы `[lock.cybertrain]` и `[lock.spinel-http]` (HTTP-слой, от
-которого зависит фреймворк) и сохранить остальные фиксации.
+только таблицы `[lock.cybertrain]`, `[lock.spinel-http]` и
+`[lock.spinel-mysql]` (фреймворк, а также HTTP-слой и драйвер MySQL, от
+которых он зависит) и сохранить остальные фиксации.
 
 Приложению, которое зависит от [версии из индекса](#an-index-version), `rm`
 не нужен, потому что там `spin lock` сам переносит фиксацию:

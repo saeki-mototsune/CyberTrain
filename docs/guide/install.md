@@ -121,6 +121,12 @@ from there, from `cybertrain new` to `cybertrain build`.
   adds `app/jobs/NAME_job.rb` and a test, and `require "cybertrain/jobs"` to
   `bin/<app>.rb` and `bin/db.rb`
   ([Background work](background-and-operations.md#background-work)).
+- `cybertrain generate mailer NAME [action ...] [--force]` adds a mailer
+  class `app/mailers/NAME_mailer.rb` with one action per name, its views
+  and a test, the application mailer and the mailer layouts when they are
+  missing, and `require "cybertrain/mailer"` and `require
+  "cybertrain/mailer/later"` to `bin/<app>.rb` and `bin/db.rb`
+  ([Mailer classes](external-services.md#mailer-classes)).
 - `cybertrain db migrate` generates, applies pending migrations, and
   generates again (`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db --
   migrate; SPIN_DEBUG=1 spin run gen`);
@@ -302,9 +308,10 @@ cybertrain spin run gen
 
 `spin lock` keeps the commit it has locked for a git dependency, whatever
 `ref` has become in `spin.toml`, which is why the lock is removed first. In
-an app with other dependencies you can delete only the `[lock.cybertrain]`
-table and the `[lock.spinel-http]` table (the HTTP layer the framework
-depends on) from `spin.lock` instead, and keep the other pins.
+an app with other dependencies you can delete only the `[lock.cybertrain]`,
+`[lock.spinel-http]` and `[lock.spinel-mysql]` tables (the framework, and
+the HTTP layer and the MySQL driver it depends on) from `spin.lock`
+instead, and keep the other pins.
 
 An app that depends on [an index version](#an-index-version) needs no `rm`,
 since there `spin lock` moves the pin: run `cybertrain spin search

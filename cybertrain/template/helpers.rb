@@ -63,6 +63,13 @@ module Cybertrain
         # only (a collection renders the same partial once per record).
         @partial_files = { "" => { "" => "" } }
         @partial_files.delete("")
+        # template name => its lazy-lookup scope (`t(".title")`), for this
+        # request only: a page asks once per key, in a few templates.
+        @lazy_scopes = { "" => "" }
+        @lazy_scopes.delete("")
+        # The options of a `t` with no keywords: never written to
+        # (I18n.find_translation only reads them).
+        @no_t_options = Helpers.empty_options
         # The components being rendered, innermost last: their view methods
         # answer receiverless names (render_with pushes and pops). Typed
         # empty Array (rule 9).
@@ -291,7 +298,7 @@ module Cybertrain
       # the template's turbo_stream builder renders for `partial:`.
       # @return [SafeString]
       def partial_html(name, locals, interp, env)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name))
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name, FormBuilder.value_text(env["__template_format"])))
         names = Array.new(0) { "" }
         locals.each_key { |key| names << key }
         render_partial_scope(template, locals, names, interp, env)
@@ -756,19 +763,24 @@ module Cybertrain
 
       # "comments/_comment.html.erb" for render "comments/comment" (or
       # "comment" from a comments/ template), remembered like model_key.
-      # Ending in .erb, it is used by Engine#template as is.
-      def partial_file(dir, name)
-        by_name = @partial_files[dir]
+      # Ending in .erb, it is used by Engine#template as is. From a mailer's
+      # text view (`format` "text", Views.render_mailer_view) it is
+      # "_comment.text.erb", with no fallback to the HTML partial (a missing
+      # one is the render's Template::RuntimeError, as any missing partial).
+      def partial_file(dir, name, format = "")
+        key = format == "text" ? "#{dir}\ttext" : dir
+        by_name = @partial_files[key]
         if by_name.nil?
           by_name = { "" => "" }
           by_name.delete("")
-          @partial_files[dir] = by_name
+          @partial_files[key] = by_name
         end
         file = by_name[name]
         return file unless file.nil?
 
         path = Helpers.partial_path(dir, name)
-        file = path.end_with?(".erb") ? path : "#{path}.html.erb"
+        extension = format == "text" ? ".text.erb" : ".html.erb"
+        file = path.end_with?(".erb") ? path : "#{path}#{extension}"
         by_name[name] = file
         file
       end
@@ -916,7 +928,9 @@ module Cybertrain
         record = arg(args, 0, "dom_id")
         prefix = args.size > 1 ? text_arg(args, 1, "dom_id") : ""
         case record
-        when Cybertrain::Model then return Html.dom_id(record, prefix)
+        # The model's key as model_key remembers it for the request, not
+        # underscored again for every record of a list.
+        when Cybertrain::Model then return Html.dom_id_of(Html.dom_key(model_key(record)), record.id, prefix)
         end
         raise ArgumentError, "dom_id expects a record, got #{FormBuilder.value_text(record)}"
       end
@@ -961,7 +975,7 @@ module Cybertrain
           end
           name = text_arg(args, 0, "render")
         end
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name))
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name, FormBuilder.value_text(env["__template_format"])))
         names = []
         locals.each_key { |key| names << key if !(args.empty? && (key == "partial" || key == "locals")) }
         render_partial_scope(template, locals, names, interp, env)
@@ -1057,7 +1071,7 @@ module Cybertrain
       # (index; none when it is -1) unless the partial's strict locals leave
       # it out.
       def render_item(name, as_name, item, index, locals, interp, env)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name))
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name, FormBuilder.value_text(env["__template_format"])))
         counter = "#{as_name}_counter"
         # Cast.empty_hash written out: this runs once per item, and the call
         # measured about 5% slower over a 200-item collection.
@@ -1149,14 +1163,14 @@ module Cybertrain
         helper_arity!("t", args, 1, 1)
         key = text_arg(args, 0, "t")
         if key.start_with?(".")
-          scope = Helpers.lazy_scope(interp.current_template_name)
+          scope = Helpers.remembered_scope(@lazy_scopes, interp.current_template_name)
           if scope.empty?
             msg = "t: the lazy key #{key.inspect} needs a template name"
             raise ArgumentError, msg
           end
           key = "#{scope}#{key}"
         end
-        options = Helpers.symbol_options(kwargs)
+        options = kwargs.empty? ? @no_t_options : Helpers.symbol_options(kwargs)
         html = I18n.html_key?(key)
         options = Helpers.escaped_interpolations(options) if html
         found = I18n.find_translation(key, options)
@@ -1223,6 +1237,18 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # Helpers.lazy_scope of name, remembered in memo (a Helpers' own, for
+      # one request). A class method: an instance method's name would be
+      # one more an application helper may not take.
+      def self.remembered_scope(memo, name)
+        found = memo[name]
+        return found unless found.nil?
+
+        scope = Helpers.lazy_scope(name)
+        memo[name] = scope
+        scope
       end
 
       # The lazy-lookup scope of a template name (Rails' virtual path):
@@ -1303,6 +1329,8 @@ module Cybertrain
         helper_arity!("number_with_delimiter", args, 1, 1)
         helper_keywords!("number_with_delimiter", kwargs, ["delimiter", "separator"], 0)
         return "" if args[0].nil?
+        # Neither setting is read for a number they cannot change.
+        return args[0].to_s if NumberHelper.ungrouped_integer?(args[0])
 
         delimiter = Helpers.number_keyword(kwargs, "delimiter", "")
         separator = Helpers.number_keyword(kwargs, "separator", "")
@@ -1479,7 +1507,7 @@ module Cybertrain
         target = args[0]
         out = +"<turbo-frame"
         case target
-        when Cybertrain::Model then out << FormBuilder.attr_html("id", Html.dom_id(target, ""))
+        when Cybertrain::Model then out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
         else out << FormBuilder.attr_html("id", target)
         end
         kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) }

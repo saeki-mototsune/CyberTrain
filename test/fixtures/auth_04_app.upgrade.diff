@@ -78,7 +78,7 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
      user.validate_email_address_taken
      user.validate_password
    end
-@@ -28,18 +31,71 @@
+@@ -28,18 +31,76 @@
      value.to_s.strip.downcase
    end
  
@@ -119,19 +119,24 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 +  # answer nil whatever the password, as a wrong one does: the sign-in
 +  # form shows them all the wrong-password message. A wrong password
 +  # on an existing, unlocked account also writes its row once
-+  # (count_failed_attempt!), as Devise's lockable does; that one write
-+  # is the timing difference left between it and the other two, and it
-+  # is accepted. The right password clears the count.
++  # (count_failed_attempt!), as Devise's lockable does. Every nil waits
++  # out Cybertrain::Password.pad_failure first, so the three take the
++  # same time whatever digest the account holds (a Rails bcrypt one,
++  # an older PBKDF2 one) and that write is hidden too. The right
++  # password clears the count.
    def self.authenticate_by(email_address:, password:)
++    started = Cybertrain::Password.clock
      user = User.find_by(email_address: User.normalize_email_address(email_address))
 -    if user.nil?
 +    if user.nil? || (Cybertrain.config.auth_lockout_attempts > 0 && user.locked?)
        Cybertrain::Password.verify_serialized(password.to_s, Cybertrain::Password.dummy_digest)
++      Cybertrain::Password.pad_failure(started)
        return nil
      end
 -    user.authenticate(password) ? user : nil
 +    unless user.authenticate(password)
 +      user.count_failed_attempt!
++      Cybertrain::Password.pad_failure(started)
 +      return nil
 +    end
 +    user.clear_failed_attempts!
@@ -154,10 +159,70 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
    # The plain-text password given to `password=` in this request ("" when
    # none was), for the validations; never stored.
    def password
-@@ -81,27 +137,98 @@
-     true
+@@ -66,42 +127,148 @@
    end
  
+   # Whether `plain` is this user's password. A digest hashed with fewer
+-  # iterations than Cybertrain::Password.iterations is rehashed and
+-  # saved on the way, so raising the cost in config/app.rb upgrades
+-  # everyone as they sign in (and, the digest being new, signs their
+-  # other browsers out once). verify_serialized runs one verification
+-  # at a time, so a burst of sign-ins does not hold every worker.
++  # iterations than Cybertrain::Password.iterations (or one Rails wrote)
++  # is rehashed on the way, so raising the cost in config/app.rb
++  # upgrades everyone as they sign in (and, the digest being new, signs
++  # their other browsers out once). verify_serialized runs one
++  # verification at a time, so a burst of sign-ins does not hold every
++  # worker.
++  #
++  # The new hash is written to password_digest alone, and only while
++  # the row still holds the digest just verified: a password reset
++  # saved during the verification (a third of a second for a bcrypt
++  # digest) is not overwritten by a hash of the old password, and
++  # nothing else of the row loaded before it is written back. When the
++  # row has changed, the password is checked against the digest it
++  # holds now, and nothing is written.
+   def authenticate(plain)
+-    return false unless Cybertrain::Password.verify_serialized(plain.to_s, password_digest)
++    digest = password_digest
++    return false unless Cybertrain::Password.verify_serialized(plain.to_s, digest)
++    return true unless Cybertrain::Password.needs_rehash?(digest)
+ 
+-    if Cybertrain::Password.needs_rehash?(password_digest)
+-      self.password_digest = Cybertrain::Password.hash(plain.to_s)
+-      save
++    fresh = Cybertrain::Password.hash(plain.to_s)
++    if User.where(id: id, password_digest: digest).update_all(password_digest: fresh) == 1
++      self.password_digest = fresh
++      return true
+     end
+-    true
++    current = User.find_by(id: id)
++    return false if current.nil?
++
++    self.password_digest = current.password_digest
++    Cybertrain::Password.verify_serialized(plain.to_s, password_digest)
+   end
+ 
++  # save, only while the row still holds `verified` as its
++  # password_digest: the digest authenticate just checked the current
++  # password against (AccountsController#update). save writes every
++  # column, so a password reset saved since this record was loaded
++  # would otherwise be overwritten with the old digest, and the old
++  # password would work again. The check and the save are one write
++  # transaction (the check is an UPDATE, which takes the write lock on
++  # SQLite and the row's lock on MySQL), so a reset waits for it or
++  # comes first. False when invalid (see errors) or when the row has
++  # changed (errors then empty: nothing was saved).
++  def save_unless_password_changed(verified)
++    saved = false
++    User.transaction do |c|
++      held = User.where(id: id, password_digest: verified).update_all(password_digest: verified) == 1
++      saved = save if held
++    end
++    saved
++  end
++
 +  # Whether this user may see the admin pages (the Authentication
 +  # concern's require_admin): `./shop user admin EMAIL` sets it.
 +  def admin? = admin

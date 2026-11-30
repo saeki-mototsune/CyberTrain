@@ -33,7 +33,7 @@ end
 # The URL with its parameters replaced by `params` (and its password by
 # `password` unless that is ""): the server's host, port and database.
 def url_with(params, password = "")
-  url = Cybertrain::DB::MySQL::Url.parse(URL)
+  url = SpinelMysql::Url.parse(URL)
   secret = password.empty? ? url.url_password : password
   "mysql://#{url.url_user}:#{secret}@#{url.url_host}:#{url.port}/#{url.database}?#{params}"
 end
@@ -218,10 +218,10 @@ test "datetime_utc_on_non_utc_server" do
   other = connect
   assert_equal 1_772_368_496_123_456, epoch_us_of(time_value(other.execute_models("SELECT ts FROM ct_times WHERE id = 2")[0]["ts"]))
   other.close
-  assert_equal 1_772_368_496_123_456, DB::Connection.epoch_us("2026-03-01 12:34:56.123456")
-  not_datetime = DB::Connection::NOT_DATETIME
-  assert_equal [0, not_datetime, not_datetime], [DB::Connection.epoch_us("1970-01-01 00:00:00.000000"),
-                             DB::Connection.epoch_us("0000-00-00 00:00:00.000000"), DB::Connection.epoch_us("2026-03-01")]
+  assert_equal 1_772_368_496_123_456, SpinelMysql::Session.epoch_us("2026-03-01 12:34:56.123456")
+  not_datetime = SpinelMysql::Session::NOT_DATETIME
+  assert_equal [0, not_datetime, not_datetime], [SpinelMysql::Session.epoch_us("1970-01-01 00:00:00.000000"),
+                             SpinelMysql::Session.epoch_us("0000-00-00 00:00:00.000000"), SpinelMysql::Session.epoch_us("2026-03-01")]
   conn.close
 end
 

@@ -44,6 +44,8 @@ on:
       - "script/preview-parity"
       - "script/test-cruby"
       - "script/spinel_http_path.rb"
+      - "script/spinel_mysql_path.rb"
+      - "script/spin_package_path.rb"
       - "script/preview-e2e"
       - "script/test-mysql"
   # A draft pull request starts the workflow and runs no job (the `changes`
@@ -72,6 +74,8 @@ on:
       - "script/preview-parity"
       - "script/test-cruby"
       - "script/spinel_http_path.rb"
+      - "script/spinel_mysql_path.rb"
+      - "script/spin_package_path.rb"
       - "script/preview-e2e"
       - "script/test-mysql"
   # For a merge queue on main, which is not turned on (docs/design.md, D34,
@@ -740,9 +744,10 @@ jobs:
       # --skip-spin: there is no Spinel yet, installing it is the action's
       # job. So the git route's spin.lock is written here, in the form `spin
       # lock` writes it (the last step fails when spin's own differs): the
-      # framework's table, then the spinel-http table the framework's own
-      # spin.lock pins, which spin locks for the application too (D91); the
-      # path route has none, as the action's comment says.
+      # framework's table, then the spinel-http and spinel-mysql tables the
+      # framework's own spin.lock pins, which spin locks for the application
+      # too (D91, D100); the path route has none, as the action's comment
+      # says.
       - name: Generate an application at the workspace root
         env:
           ROUTE: ${{ matrix.route }}
@@ -763,6 +768,8 @@ jobs:
               echo "ref = \"$sha\""
               echo
               awk '/^\[/ { p = ($0 == "[lock.spinel-http]") } p && NF' "$framework/spin.lock"
+              echo
+              awk '/^\[/ { p = ($0 == "[lock.spinel-mysql]") } p && NF' "$framework/spin.lock"
             } > app/spin.lock
           else
             ruby -I "$framework" "$framework/exe/cybertrain" new app --path "$framework" --skip-spin

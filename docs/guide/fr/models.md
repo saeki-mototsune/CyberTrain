@@ -1,5 +1,5 @@
 ---
-source_sha256: 5508f9f060e3e3ca9a9ada2b047e0e7d1ad60bec891c513ebee81baba949fe0d
+source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
 ---
 # Modèles et base de données
 
@@ -1170,6 +1170,21 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
 Écrivez ensuite `app/models/*.rb` avec les validations, les associations et
 les scopes qu’avaient les modèles Rails, sous les formes que montre cette
 page.
+
+Les utilisateurs gardent leur mot de passe&nbsp;:
+`Cybertrain::Password.verify?` lit les condensats bcrypt que
+`has_secure_password` a écrits dans `password_digest`, et la connexion
+qu’écrit `cybertrain generate authentication` remplace chacun par un
+condensat PBKDF2 la première fois que son utilisateur se connecte. Tant que
+l’application Rails connecte encore des utilisateurs sur la même base,
+mettez `Cybertrain::Password.rehash_bcrypt = false` dans `config/app.rb`,
+car Rails ne lit pas les nouveaux condensats. Ce réglage n’arrête que ce
+remplacement à la connexion&nbsp;: une inscription, un changement ou une
+réinitialisation de mot de passe faits dans la nouvelle application écrivent
+toujours un condensat PBKDF2 (le `User#password=` généré appelle
+`Cybertrain::Password.hash`), et cet utilisateur ne peut plus se connecter à
+l’application Rails. Le framework n’a aucun réglage qui écrive du bcrypt
+([Authentification](authentication.md#the-pieces-the-framework-provides)).
 
 ## MySQL
 

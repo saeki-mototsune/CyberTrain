@@ -2880,7 +2880,7 @@ ok   insert_before_line inserts at the start of the line
 ok   insert_after_line keeps the rest of the file
 error: ./config/routes.rb not found: run this inside a cybertrain app
 error: usage: cybertrain generate authentication [--invite-only] [--confirmable] [--force]
-error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component` and `generate job` are supported
+error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported
 create spin.toml
 create .gitignore
 create .env.example
@@ -2921,4 +2921,4 @@ create test/fixtures/.keep
 create test/support/.keep
 error: ./app/controllers/application_controller.rb has no `class ApplicationController < Cybertrain::Controller` line
 ok   a tree that is not an app, or whose ApplicationController was rewritten, is refused before anything is written
-59 tests, 1663 assertions, 0 failures
+59 tests, 1669 assertions, 0 failures

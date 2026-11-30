@@ -275,8 +275,11 @@ locale per request are in [Internationalization](i18n.md).
 
 ### Authentication settings
 
-The code `cybertrain generate authentication` writes reads four settings
-(the variables are in the table above): `auth_lockout_attempts` (10) and
+The code `cybertrain generate authentication` writes reads five settings
+(the variables of four are in the table above): `auth_failure_min_time`
+(0.5 s, 0 under test), the shortest time a failed sign-in takes, set in
+`config/app.rb` (`c.auth_failure_min_time = 1.0`) above the slowest
+password digest the database holds; `auth_lockout_attempts` (10) and
 `auth_lockout_period` (3600 s) for [lockout](authentication.md#lockout),
 `auth_remember_for` (30 days) for a "keep me signed in" sign-in, and
 `auth_idle_timeout` (7 days) for an unused one

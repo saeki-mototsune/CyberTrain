@@ -42,7 +42,7 @@ def leave_begin_on_killed_session
 end
 
 test "the pool's log line after a lost ROLLBACK names the server without the password" do
-  password = Cybertrain::DB::MySQL::Url.parse(URL).url_password
+  password = SpinelMysql::Url.parse(URL).url_password
   assert_equal false, password.empty?
   log = StringIO.new
   Cybertrain.logger = Cybertrain::Logger.new(log, :info)
@@ -51,12 +51,12 @@ test "the pool's log line after a lost ROLLBACK names the server without the pas
   Cybertrain.logger = Cybertrain::Logger.new
   line = log.string
   assert_includes line, "could not roll back a transaction left open on a pooled connection; closed it, " \
-                        "the next checkout reopens #{Cybertrain::DB::MySQL::Url.parse(URL)}"
+                        "the next checkout reopens #{SpinelMysql::Url.parse(URL)}"
   # As the URL spells it (the test server's password, "cybertrain", is also
   # a part of its database's name).
   assert_equal false, line.include?(":#{password}@")
   assert_equal false, DB.pool.inspect.include?(":#{password}@")
-  assert_includes DB.pool.inspect, Cybertrain::DB::MySQL::Url.parse(URL).to_s
+  assert_includes DB.pool.inspect, SpinelMysql::Url.parse(URL).to_s
   # The next checkout reopens the slot.
   assert_equal 1, DB.with { |c| c.execute("SELECT 1 AS one") }[0]["one"]
   DB.disconnect

@@ -21,7 +21,7 @@
 # "<who> <url>: <reason>".
 require "cybertrain/cast"
 require "cybertrain/db/error"
-require "cybertrain/db/mysql/url"
+require "spinel-mysql"
 
 module Cybertrain
   module DB
@@ -49,7 +49,7 @@ module Cybertrain
           fault = TestDatabase.url_fault(target)
           return "#{who} the database: #{fault}" unless fault.empty?
 
-          url = MySQL::Url.parse(target)
+          url = SpinelMysql::Url.parse(target)
           label = url.to_s
           return "#{who} #{label}: not a test database (env #{env})" unless env == "test"
           return "#{who} #{label}: not a test database (its name does not end in _test)" unless url.database.end_with?("_test")
@@ -70,7 +70,7 @@ module Cybertrain
 
           rows = conn.execute("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE()")
           if Cybertrain::Cast.int(rows[0]["n"]) > 0
-            label = MySQL::Url.parse(target).to_s
+            label = SpinelMysql::Url.parse(target).to_s
             return "#{who} #{label}: #{NOT_CREATED}"
           end
           TestDatabase.mark(conn)
@@ -108,7 +108,7 @@ module Cybertrain
         # 32/45).
         # @return [String]
         def self.url_fault(target)
-          MySQL::Url.parse(target)
+          SpinelMysql::Url.parse(target)
           ""
         rescue ArgumentError => e
           e.message
