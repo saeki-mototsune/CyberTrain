@@ -83,7 +83,9 @@
 #                test/main_roles*, test/runtime.rb, *.darwin,
 #                .github/actions/**, ci.yml, script/ci-changes,
 #                script/test-cruby, script/test-shard, script/auth-e2e,
-#                script/e2e-legs, script/e2e.d/**
+#                script/e2e-legs, script/e2e.d/**, and the path scripts
+#                script/test-cruby runs through (script/spin_package_path.rb,
+#                script/spinel_http_path.rb, script/spinel_mysql_path.rb)
 #   setup_action .github/actions/setup-cybertrain/**, cybertrain/cli/**,
 #                cybertrain/cli.rb, exe/**, cybertrain/generator/**,
 #                cybertrain/generator.rb, cybertrain/version.rb,
@@ -157,7 +159,8 @@ decide() {
         test/mailer* | test/websocket_* | test/logger_tls* | test/stream_endpoint* | \
         test/main_roles* | test/runtime.rb | *.darwin | .github/actions/* | .github/workflows/ci.yml | \
         script/ci-changes | script/test-cruby | script/test-shard | script/auth-e2e | script/e2e-legs | \
-        script/e2e.d/* | \"*) macos=true ;;
+        script/e2e.d/* | script/spin_package_path.rb | script/spinel_http_path.rb | script/spinel_mysql_path.rb | \
+        \"*) macos=true ;;
     esac
     case "$path" in
       .github/actions/setup-cybertrain/* | cybertrain/cli/* | cybertrain/cli.rb | exe/* | \
@@ -321,6 +324,10 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_macos true script/auth-e2e
   expect_macos true script/e2e-legs
   expect_macos true script/e2e.d/auth_served.sh
+  # The path scripts script/test-cruby runs through (macOS runs it too).
+  expect_macos true script/spin_package_path.rb
+  expect_macos true script/spinel_http_path.rb
+  expect_macos true script/spinel_mysql_path.rb
   expect_macos true '"cybertrain/caf\303\251.rb"'
   expect_macos true cybertrain/router.rb cybertrain/cli/new_app.rb
   expect_macos false cybertrain/router.rb
