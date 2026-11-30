@@ -1,0 +1,3 @@
+ok   the fetch leaves the repository GIT_DIR and GIT_INDEX_FILE name alone
+ok   spin and git run with every repository-naming GIT_* variable unset
+2 tests, 12 assertions, 0 failures
