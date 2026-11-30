@@ -6,6 +6,6 @@ git = "https://github.com/saeki-mototsune/spinel-http"
 ref = "a9d24658a6cea4c2e1803e57708d8861a9f5c647"
 
 [lock.spinel-mysql]
-version = "0.1.0"
+version = "0.1.1"
 git = "https://github.com/saeki-mototsune/spinel-mysql"
-ref = "300ab3c4eefe27fa0422fd6fa427e2d1d2ff55d2"
+ref = "2c02de6ab49dc23c0e3966dd0e4be25788a32094"
