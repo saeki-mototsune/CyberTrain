@@ -1,6 +1,6 @@
 # The HTTP layer's contract
 
-CyberTrain's server is its own HTTP/1.1 implementation
+CyberTrain's server is its own HTTP/1.1 and HTTP/2 implementation
 ([docs/design.md](design.md) D5, D6, D36), so the framework, not a
 third-party library, decides what it speaks. Since D91 it is
 [spinel-http](https://github.com/saeki-mototsune/spinel-http), a library of
@@ -27,7 +27,7 @@ front of the binary ([docs/deploy.md](deploy.md)). The split:
 
 | Concern | Owner | Notes |
 | --- | --- | --- |
-| TLS, certificates, HTTP/2 and HTTP/3 | the proxy | the server speaks cleartext HTTP/1.0 and 1.1 only; `force_ssl` and `X-Forwarded-Proto` are how the application learns the outer scheme (D61) |
+| TLS, certificates, HTTP/2 to browsers, HTTP/3 | the proxy | the server speaks cleartext HTTP/1.0, 1.1 and HTTP/2 with prior knowledge (h2c, below); browsers speak HTTP/2 only over TLS, so they reach it over HTTP/1.1 or through the proxy; `force_ssl` and `X-Forwarded-Proto` are how the application learns the outer scheme (D61) |
 | Request bodies sent with `Transfer-Encoding: chunked` | the proxy | it must buffer and forward with `Content-Length`: nginx does by default (`proxy_request_buffering on`), Caddy only when `reverse_proxy` is given `request_buffers` (the Caddyfile in docs/deploy.md does not set it, so a client that uploads chunked through it gets the 411; browsers and most clients send a length). The server answers a transfer coding with 411 |
 | Slow or hostile clients, connection limits, request rate | the proxy first | the server bounds what it reads (`read_timeout` on every wait for request bytes, a whole head within 30 s of its first byte and a whole body within `body_timeout`, `max_head_bytes`, `max_body_bytes`), the connections open at once (`max_connections`, 1024; the stream endpoint's own `stream_max_connections` within it) and a streaming response's writes (`stream_write_timeout`), and `rate_limit` works per action. It does not bound the write of an ordinary response (a client that stops reading a large one holds its connection until the kernel gives up), and a cap on connections is a cap for all clients, not one: per-client limits and the write are the proxy's to bound |
 | Compression of responses | the proxy | the server never encodes a response; it inflates a gzip **request** body on demand (`request.decoded_body`) |
@@ -43,7 +43,7 @@ has no TLS and no chunked request bodies.
 
 | Case | Behaviour | Test |
 | --- | --- | --- |
-| Versions | `HTTP/1.1` and `HTTP/1.0`; anything else is 400 | spinel-http's test/http_parser.rb ("HTTP/1.0 is accepted", "HTTP/2.0 raises ParseError") |
+| Versions | `HTTP/1.1` and `HTTP/1.0`; anything else in a request line is 400. A connection that opens with the HTTP/2 preface is HTTP/2 (below) | spinel-http's test/http_parser.rb ("HTTP/1.0 is accepted", "HTTP/2.0 raises ParseError") |
 | Request line | three fields, `METHOD target version`, separated by spaces (runs of spaces or tabs are accepted, more leniently than RFC 9112); any other count is 400 and the connection closes. Empty lines before it are skipped (RFC 9112 2.2) | spinel-http's test/http_parser.rb, spinel-http's test/server.rb ("malformed request line gets 400 ...") |
 | Target | origin-form. It is passed on undecoded (`Query` and the `Router` decode); an absolute-form target (`GET http://host/path`) is not rewritten and reaches the handler as the path, so it is a 404 unless routed; `OPTIONS *` likewise | spinel-http's test/server.rb ("an absolute-form target is not rewritten ...") |
 | Method | any token; unknown methods reach the router (404 / 405 are the application's) | test/router.rb |
@@ -56,7 +56,7 @@ has no TLS and no chunked request bodies.
 | `Expect: 100-continue` | no interim `100` is sent; the server waits for the body and answers once it has arrived. If it has not arrived within `read_timeout`, the connection is closed without a response, as for any request whose body stops coming. Clients that wait for the `100` send the body after their own timeout (curl: one second) | spinel-http's test/server.rb ("Expect: 100-continue gets no interim response ...") |
 | `Content-Encoding: gzip` | the body is kept as sent; `request.decoded_body` inflates it under a ceiling, and a corrupt or oversized one is a 400 | spinel-http's test/http_request.rb, spinel-http's test/http_gunzip.rb |
 | Query string, form and JSON bodies, multipart | parsed lazily by `Query` and `Multipart` under count, depth and size limits; past a limit is a 400 (`ClientError`), never a 500 | spinel-http's test/query.rb, test/params_limits.rb, spinel-http's test/multipart.rb, spinel-http's test/server.rb ("parameters past Query's limits get 400 ...") |
-| Trailers, `TE`, `Upgrade: h2c`, CONNECT, pipelined requests after an error | not supported: trailers cannot arrive without chunked; `h2c` is ignored (the request is served as HTTP/1.1); a rejected request closes the connection and what was pipelined behind it is dropped | spinel-http's test/server.rb ("a rejected request ends the connection ...") |
+| Trailers, `TE`, `Upgrade: h2c`, CONNECT, pipelined requests after an error | not supported: trailers cannot arrive without chunked; `Upgrade: h2c` is ignored (the request is served as HTTP/1.1; HTTP/2 is reached with prior knowledge instead); a rejected request closes the connection and what was pipelined behind it is dropped | spinel-http's test/server.rb ("a rejected request ends the connection ...") |
 
 Every refusal is a plain-text response with `Connection: close`, written
 once, after which the socket is closed: 400 (malformed), 408 (a head not
@@ -65,6 +65,16 @@ whole within 30 s of its first byte, or a body not whole within
 connection past `max_connections`, answered before anything is read). A
 client that sends nothing gets nothing: an idle or half-sent request whose
 client goes silent is closed silently at `read_timeout` (15 s).
+
+## HTTP/2
+
+| Case | Behaviour | Test |
+| --- | --- | --- |
+| Reaching it | h2c with prior knowledge (RFC 9113 3.3): a connection whose first bytes are the preface is served as HTTP/2 on the same port, any other as HTTP/1.x. That is what an h2c upstream of a proxy sends (Caddy's `versions h2c`, HAProxy's `proto h2`, Envoy) and `curl --http2-prior-knowledge`. `Config#http2 = false` answers the preface 400, as an HTTP/1.1-only server does | test/application.rb ("http2 reaches the server ...", "http2 = false reaches the server ..."), spinel-http's test/http2.rb |
+| What the application sees | the same Request and Response: `request.http_version` is `"HTTP/2"`, `Host` is taken from `:authority` when absent, several `cookie` fields are one. Response names go out lowercased, `Connection`, `Keep-Alive`, `Transfer-Encoding` and `Upgrade` are dropped, each cookie is its own `set-cookie` | test/application.rb ("http2 reaches the server ..."), spinel-http's test/http2.rb |
+| Limits | `max_head_bytes` bounds each header block, `max_body_bytes` each body, `body_timeout` each stream's body; a stream past `max_streams` (`Config#max_streams`, 100) is refused with `REFUSED_STREAM`. A refusal is answered on its stream (400, 408, 413) and the connection stays. One connection may hold `max_streams` bodies at once: lower it, or `max_body_bytes`, where that is too much memory for one client | spinel-http's test/http2.rb |
+| Streaming and upgrades | a streaming response (`Controller#stream`, Server-Sent Events) is sent as DATA frames and ends its stream, not the connection. There is no 101 over HTTP/2: the WebSocket endpoint is reached over HTTP/1.1 | spinel-http's test/http2.rb |
+| Shutdown | GOAWAY, then the streams in flight are answered, within `drain_timeout` | spinel-http's test/http2.rb |
 
 ## Responses
 

@@ -403,9 +403,9 @@ module Cybertrain
       "max_body_bytes must be an Integer of at least 1 (got #{value.inspect})"
     end
 
-    # The error Application#boot reports when body_timeout or
-    # max_connections is not a positive Integer (a cap of 0 would refuse
-    # every connection); "" when both are.
+    # The error Application#boot reports when body_timeout, max_connections
+    # or max_streams is not a positive Integer (a cap of 0 would refuse
+    # every connection or every HTTP/2 stream); "" when all three are.
     def connection_limits_error
       timeout = @body_timeout
       usable = false
@@ -416,11 +416,19 @@ module Cybertrain
       return "body_timeout must be an Integer of at least 1 (got #{timeout.inspect})" unless usable
 
       cap = @max_connections
+      usable = false
       case cap
       when Integer
-        return "" if cap >= 1
+        usable = cap >= 1
       end
-      "max_connections must be an Integer of at least 1 (got #{cap.inspect})"
+      return "max_connections must be an Integer of at least 1 (got #{cap.inspect})" unless usable
+
+      streams = @max_streams
+      case streams
+      when Integer
+        return "" if streams >= 1
+      end
+      "max_streams must be an Integer of at least 1 (got #{streams.inspect})"
     end
 
     # The error Application#boot reports (and exits 1 on) when the upload

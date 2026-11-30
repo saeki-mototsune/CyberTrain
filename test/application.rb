@@ -105,6 +105,8 @@ test "config defaults in development" do
   assert_equal 10_485_760, c.max_body_bytes
   assert_equal 120, c.body_timeout
   assert_equal 1024, c.max_connections
+  assert c.http2
+  assert_equal 100, c.max_streams
   assert_equal 5_242_880, c.max_upload_bytes
   assert_equal 128, c.max_multipart_parts
   assert_equal "storage/uploads", c.upload_root
@@ -222,7 +224,7 @@ test "max_body_bytes_error names a value that is not a positive Integer" do
   assert_includes c.max_body_bytes_error, "at least 1 (got 0)"
 end
 
-test "connection_limits_error names a body_timeout or max_connections that is not a positive Integer" do
+test "connection_limits_error names a body_timeout, max_connections or max_streams that is not a positive Integer" do
   c = Cybertrain::Config.new
   assert_equal "", c.connection_limits_error
   c.body_timeout = 1
@@ -233,6 +235,9 @@ test "connection_limits_error names a body_timeout or max_connections that is no
   c.body_timeout = 1
   c.max_connections = 0
   assert_equal "max_connections must be an Integer of at least 1 (got 0)", c.connection_limits_error
+  c.max_connections = 1
+  c.max_streams = 0
+  assert_equal "max_streams must be an Integer of at least 1 (got 0)", c.connection_limits_error
 end
 
 test "upload_limits_error names a setting that is unusable" do
@@ -915,6 +920,104 @@ test "the server listens on the configured host and port" do
   server.stop
   assert_includes raw, "HTTP/1.1 200 OK"
   assert_includes raw, "User-agent: *"
+end
+
+# The length field of the frame header at the start of `buf`.
+def h2c_length(buf)
+  (buf.getbyte(0) << 16) | (buf.getbyte(1) << 8) | buf.getbyte(2)
+end
+
+# An Application with its own Config, http2 as given, for the server tests
+# that need one of their own (APP's server is started once, below).
+def h2c_app(http2, router)
+  c = Cybertrain::Config.new
+  c.log_level = :none
+  c.http2 = http2
+  c.secret_key_base = "small-secret"
+  Cybertrain::Application.new(router: router, url_resolver: ->(name, args, options) { "/" }, config: c)
+end
+
+# GET `path` over HTTP/2 with prior knowledge (the preface, an empty
+# SETTINGS, one HEADERS on stream 1) and what stream 1 got: its header
+# fields as "name: value" lines, ":status" first, then a blank line and the
+# body; "" when nothing ended the stream within 5 s. SETTINGS are
+# acknowledged and the rest of stream 0 is skipped.
+def h2c_get(port, path)
+  h2 = SpinelHttp::Http2Session
+  sock = TCPSocket.new("127.0.0.1", port)
+  block = SpinelHttp::HpackEncoder.new.hpack_encode([":method", "GET", ":scheme", "http", ":path", path, ":authority", "localhost"])
+  sock.write(h2::PREFACE + h2.frame(h2::SETTINGS, 0, 0, "") + h2.frame(h2::HEADERS, 5, 1, block))
+  decoder = SpinelHttp::HpackDecoder.new(4096)
+  buf = +""
+  head = +""
+  body = +""
+  done = false
+  until done
+    while buf.bytesize < 9 || buf.bytesize < 9 + h2c_length(buf)
+      if sock.wait_readable(5).nil?
+        sock.close
+        return ""
+      end
+      begin
+        buf << sock.readpartial(65_536)
+      rescue EOFError, Errno::ECONNRESET
+        sock.close
+        return ""
+      end
+    end
+    len = h2c_length(buf)
+    type = buf.getbyte(3)
+    flags = buf.getbyte(4)
+    stream = h2.u31(buf, 5)
+    payload = buf.byteslice(9, len)
+    buf = buf.byteslice(9 + len, buf.bytesize - 9 - len)
+    if stream == 0
+      sock.write(h2.frame(h2::SETTINGS, 1, 0, "")) if type == h2::SETTINGS && (flags & 1) == 0
+      next
+    end
+    if type == h2::HEADERS
+      fields = decoder.hpack_decode(payload, 1_000_000)
+      i = 0
+      while i < fields.size
+        head << fields[i] << ": " << fields[i + 1] << "\n"
+        i += 2
+      end
+    elsif type == h2::DATA
+      body << payload
+    end
+    done = (flags & 1) != 0 || type == h2::RST_STREAM
+  end
+  sock.close
+  "#{head}\n#{body}"
+end
+
+test "http2 reaches the server: a request over HTTP/2 goes through the stack" do
+  server = h2c_app(true, router).server
+  server.start
+  got = h2c_get(server.port, "/locale")
+  server.stop
+  assert got.start_with?(":status: 200\n"), got
+  assert got.end_with?("\n\nen can't be blank"), got
+  refute got.include?("connection: "), got
+end
+
+test "http2 = false reaches the server: the HTTP/2 preface is answered 400" do
+  server = h2c_app(false, router).server
+  server.start
+  sock = TCPSocket.new("127.0.0.1", server.port)
+  sock.write(SpinelHttp::Http2Session::PREFACE)
+  raw = +""
+  while true
+    break if sock.wait_readable(5).nil?
+    begin
+      raw << sock.readpartial(4096)
+    rescue EOFError, Errno::ECONNRESET
+      break
+    end
+  end
+  sock.close
+  server.stop
+  assert_includes raw, "HTTP/1.1 400"
 end
 
 Cybertrain::Test.run!
