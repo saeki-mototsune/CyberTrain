@@ -20,7 +20,8 @@
 #   true   .github/workflows/ci.yml, script/test-shard, script/ci-changes,
 #          script/auth-e2e, script/test-command-e2e, script/generators-e2e,
 #          script/e2e-legs, script/e2e.d/**, script/spinel_http_path.rb
-#          (test/gen_jobs.rb and auth-e2e run it), script/test-mysql (the
+#          (test/gen_jobs.rb and auth-e2e run it), script/spinel_mysql_path.rb
+#          and script/spin_package_path.rb (beside it), script/test-mysql (the
 #          mysql-tests job runs it)
 #   false  what on.paths leaves out: site/**, **.md, script/**, .githooks/**,
 #          .github/workflows/** (in a change that started the workflow
@@ -29,8 +30,9 @@
 #
 # cruby_preview (the framework's tests and the generator under CRuby, no
 # Spinel): true for cybertrain/**, cybertrain.rb, test/**, spin.toml and
-# spin.lock (spinel-http's pin), script/spinel_http_path.rb (which finds
-# it), script/preview-parity, script/test-cruby, .github/workflows/ci.yml,
+# spin.lock (spinel-http's and spinel-mysql's pins),
+# script/spinel_http_path.rb, script/spinel_mysql_path.rb and
+# script/spin_package_path.rb (which find them), script/preview-parity, script/test-cruby, .github/workflows/ci.yml,
 # script/ci-changes and .github/actions/setup-cybertrain/** (whose lock
 # step test/cruby/setup_action_lock.rb runs) (and a quoted path); false for
 # everything else. For the two scripts it is the only job that runs:
@@ -141,7 +143,7 @@ decide() {
   legs=false
   while IFS= read -r path; do
     case "$path" in
-      cybertrain/* | cybertrain.rb | test/* | spin.toml | spin.lock | script/spinel_http_path.rb | script/preview-parity | script/test-cruby | .github/workflows/ci.yml | script/ci-changes | .github/actions/setup-cybertrain/* | \"*) cruby=true ;;
+      cybertrain/* | cybertrain.rb | test/* | spin.toml | spin.lock | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/preview-parity | script/test-cruby | .github/workflows/ci.yml | script/ci-changes | .github/actions/setup-cybertrain/* | \"*) cruby=true ;;
     esac
     case "$path" in
       cybertrain/* | cybertrain.rb | exe/* | examples/blog/* | spin.toml | spin.lock | script/preview-e2e | .github/actions/setup-spinel/* | .github/workflows/ci.yml | script/ci-changes | \"*) e2e=true ;;
@@ -167,7 +169,7 @@ decide() {
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
       .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
-        script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb) legs=true ;;
+        script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb) legs=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/*) ;;
       test/fixtures/auth_04_app/* | test/fixtures/test_app/* | test/fixtures/test_app_extra/* | test/fixtures/test_app.expected/*) legs=true ;;
       test/*) ;;
@@ -180,7 +182,7 @@ decide() {
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
       .github/workflows/ci.yml | script/test-shard | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
-        script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/test-mysql) framework=true ;;
+        script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/*) ;;
       *) framework=true ;;
     esac
@@ -253,6 +255,8 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true spin.toml
   expect true spin.lock
   expect true script/spinel_http_path.rb
+  expect true script/spinel_mysql_path.rb
+  expect true script/spin_package_path.rb
   expect true cybertrain.gemspec
   expect true playground/Dockerfile
   expect true docs/guide/images/a.png
@@ -268,6 +272,8 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_cruby true script/test-cruby
   expect_cruby true spin.lock
   expect_cruby true script/spinel_http_path.rb
+  expect_cruby true script/spinel_mysql_path.rb
+  expect_cruby true script/spin_package_path.rb
   expect_cruby true .github/workflows/ci.yml
   expect_cruby true .github/actions/setup-cybertrain/action.yml
   expect_cruby true '"docs/api/caf\303\251.rb"'

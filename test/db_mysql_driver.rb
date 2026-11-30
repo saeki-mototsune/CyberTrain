@@ -7,13 +7,13 @@
 # (Connection#open_mysql_session), so the adapter's own part, the driver's
 # errors raised as cybertrain's and the binds, runs too.
 # Each answer is framed as MySQL frames it, in the layout of the packets
-# test/mysql_protocol.rb recorded from a MySQL 8.0 server.
+# spinel-mysql's test/protocol.rb recorded from a MySQL 8.0 server.
 require "cybertrain/db/base"
 require "cybertrain/db/mysql"
 require "cybertrain/test"
 
 DB = Cybertrain::DB
-Wire = Cybertrain::DB::MySQL::Wire
+Wire = SpinelMysql::Wire
 
 # Binary-tagged, as a socket's bytes are.
 def unhex(text)
@@ -80,7 +80,7 @@ def err_packet(code, state, message)
   out
 end
 
-class StallStream < Cybertrain::DB::MySQL::Net::Stream
+class StallStream < SpinelMysql::Net::Stream
   def initialize
     @chunks = Array.new(0) { "" }
     @stalls = Array.new(0) { false }
@@ -105,7 +105,7 @@ class StallStream < Cybertrain::DB::MySQL::Net::Stream
 
     i = @next_chunk
     @next_chunk += 1
-    raise Cybertrain::DB::MySQL::Net::TimeoutError, "fake:3306: reading timed out after 30s" if @stalls[i]
+    raise SpinelMysql::Net::TimeoutError, "fake:3306: reading timed out after 30s" if @stalls[i]
 
     @chunks[i]
   end
@@ -143,9 +143,9 @@ module Scripted
   end
 end
 
-class ScriptedSession < Cybertrain::DB::MySQL::Session
+class ScriptedSession < SpinelMysql::Session
   def open_packet_io(url)
-    Cybertrain::DB::MySQL::PacketIO.new(Scripted.stream, 30, 120)
+    SpinelMysql::PacketIO.new(Scripted.stream, 30, 120)
   end
 end
 
@@ -254,7 +254,7 @@ end
 
 def blob_bytes_of(value)
   case value
-  when Cybertrain::DB::MySQL::Blob then value.blob_bytes
+  when SpinelMysql::Blob then value.blob_bytes
   else ""
   end
 end
@@ -262,7 +262,7 @@ end
 test "the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, true and false as 1 and 0" do
   wire = Cybertrain::DB::Connection.wire_binds([Cybertrain::DB::Blob.new("a\u0000b"), Time.at(86_400, 250_000).utc,
                                                  true, false, nil, 7, 1.5, "s"])
-  assert_equal "Cybertrain::DB::MySQL::Blob", wire[0].class.name
+  assert_equal "SpinelMysql::Blob", wire[0].class.name
   assert_equal "a\u0000b", blob_bytes_of(wire[0])
   assert_equal "1970-01-02 00:00:00.250000", wire[1].to_s
   assert_equal [1, 0], [wire[2], wire[3]]

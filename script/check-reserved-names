@@ -410,14 +410,13 @@ NAME_HOMES = {
   # one program with the whole framework (spikes/phase5/durations.rb,
   # class_app/tests.rb) and answered correctly; a boxed receiver dispatches
   # over every definer and falls back to the builtin Time's method.
-  # Net::Timer.now, its copy in the MySQL driver (db/mysql/net.rb, D100)
-  # and Test::Receiver.now answer a monotonic Float,
+  # Net::Timer.now and Test::Receiver.now answer a monotonic Float,
   # Cache.now an Integer, Flash#now a FlashNow, Clock.now a Time (and
   # test/time_now.rb's Time.now answers Clock.now). The CRuby preview's
   # supervisor (cli/dev_server/holding.rb, cli/dev_server/processes.rb:
   # the runner's #now that the Machine reads) answers a monotonic Float
   # too, and runs only under CRuby: Spinel never compiles it.
-  "now" => %w[cybertrain/net/socket.rb cybertrain/db/mysql/net.rb cybertrain/test/receiver.rb cybertrain/cache.rb cybertrain/flash.rb cybertrain/clock.rb
+  "now" => %w[cybertrain/net/socket.rb cybertrain/test/receiver.rb cybertrain/cache.rb cybertrain/flash.rb cybertrain/clock.rb
               cybertrain/test/time_now.rb cybertrain/cli/dev_server/holding.rb cybertrain/cli/dev_server/processes.rb],
   # Schema.current (the Definition, or nil), Time.current (a Time) and
   # Date.current (a Date), the last two in clock.rb.

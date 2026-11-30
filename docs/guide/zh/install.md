@@ -1,5 +1,5 @@
 ---
-source_sha256: cf1537dadb7e4793a3711c9c9304361844186be00b34e509c948a963e106c132
+source_sha256: 37556b59e16e8bcf70ddcb993c342974ed7c2a50f3c22d4b4cd053a11ef48d9a
 ---
 # 安装
 
@@ -128,7 +128,7 @@ cybertrain spin lock
 cybertrain spin run gen
 ```
 
-对于 git 依赖，无论 `spin.toml` 中的 `ref` 变成什么，`spin lock` 都会保留它已锁定的提交，所以要先删除锁文件。如果应用还有其他依赖，可以改为只从 `spin.lock` 中删除 `[lock.cybertrain]` 表和 `[lock.spinel-http]` 表（框架依赖的 HTTP 层），保留其他锁定。
+对于 git 依赖，无论 `spin.toml` 中的 `ref` 变成什么，`spin lock` 都会保留它已锁定的提交，所以要先删除锁文件。如果应用还有其他依赖，可以改为只从 `spin.lock` 中删除 `[lock.cybertrain]`、`[lock.spinel-http]` 和 `[lock.spinel-mysql]` 表（框架，以及它依赖的 HTTP 层和 MySQL 驱动），保留其他锁定。
 
 依赖[索引中的版本](#an-index-version)的应用不需要 `rm`，因为此时 `spin lock` 会移动锁定：先运行 `cybertrain spin search cybertrain` 更新 spin 的索引副本，再把 `spin.toml` 中 `cybertrain =` 一行的版本改为新的发布版本，然后运行 `cybertrain spin lock` 和 `cybertrain spin run gen`。
 

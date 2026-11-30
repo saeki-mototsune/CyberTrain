@@ -49,9 +49,9 @@ end
 
 TEST_URL = url_for("cybertrain_tdb_test")
 OTHER_URL = url_for("cybertrain_tdb")
-TEST_LABEL = DB::MySQL::Url.parse(TEST_URL).to_s
-OTHER_LABEL = DB::MySQL::Url.parse(OTHER_URL).to_s
-PASSWORD_PART = ":#{DB::MySQL::Url.parse(URL).url_password}@"
+TEST_LABEL = SpinelMysql::Url.parse(TEST_URL).to_s
+OTHER_LABEL = SpinelMysql::Url.parse(OTHER_URL).to_s
+PASSWORD_PART = ":#{SpinelMysql::Url.parse(URL).url_password}@"
 OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
 NOT_CREATED = "not a database cybertrain test created (it has tables and no cybertrain_test_marker table); " \
               "empty it yourself or name another database"
