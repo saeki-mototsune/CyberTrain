@@ -14,6 +14,9 @@ module Nap
     #include <sys/stat.h>
     /* when the last bb_nap began, in ms on the monotonic clock (0: none yet) */
     static _Atomic long long bb_nap_began;
+    /* how many bb_nap calls have begun: tells two calls apart even when
+       they begin in the same millisecond */
+    static atomic_int bb_naps;
     static long long bb_now_ms(void) {
       struct timespec ts;
       clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -21,11 +24,13 @@ module Nap
     }
     int bb_nap(int ms) {
       atomic_store(&bb_nap_began, bb_now_ms());
+      atomic_fetch_add(&bb_naps, 1);
       struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
       while (nanosleep(&ts, &ts) == -1 && errno == EINTR) {}
       return 0;
     }
     int bb_nap_began_ms(void) { return (int)(atomic_load(&bb_nap_began) % 1000000000LL); }
+    int bb_naps_begun(void) { return atomic_load(&bb_naps); }
     int bb_now(void) { return (int)(bb_now_ms() % 1000000000LL); }
     /* how many pipes of this process hold unread bytes */
     int bb_stale_pipes(void) {
@@ -42,6 +47,7 @@ module Nap
   ffi_func :bb_nap, [:int], :int, offload: true
   ffi_func :bb_stale_pipes, [], :int
   ffi_func :bb_nap_began_ms, [], :int
+  ffi_func :bb_naps_begun, [], :int
   ffi_func :bb_now, [], :int
 end
 
@@ -53,13 +59,14 @@ end
 puts "instant offloaded calls: #{calls}, pipes left holding a byte: #{Nap.bb_stale_pipes}"
 
 # The sleeper starts its sleep only once the offloaded call has begun (its C
-# side stamps the time), so the two overlap, and the wake is timed from the
-# call's start. With the worker free it wakes about 50 ms in; with the worker
-# held it runs only after the call returns, about 1,050 ms in.
-before = Nap.bb_nap_began_ms
+# side counts the call and stamps its start), so the two overlap, and the
+# wake is timed from the call's start. With the worker free it wakes about
+# 50 ms in; with the worker held it runs only after the call returns, about
+# 1,050 ms in.
+before = Nap.bb_naps_begun
 woke = [0]
 sleeper = Thread.new do
-  while Nap.bb_nap_began_ms == before
+  while Nap.bb_naps_begun == before
     sleep 0.001
   end
   sleep 0.05
