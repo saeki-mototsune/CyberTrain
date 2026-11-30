@@ -998,7 +998,7 @@ test "http2 reaches the server: a request over HTTP/2 goes through the stack" do
   server.stop
   assert got.start_with?(":status: 200\n"), got
   assert got.end_with?("\n\nen can't be blank"), got
-  refute_includes got, "connection: "
+  refute got.include?("connection: "), got
 end
 
 test "http2 = false reaches the server: the HTTP/2 preface is answered 400" do
