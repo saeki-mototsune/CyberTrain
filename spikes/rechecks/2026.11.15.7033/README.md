@@ -25,6 +25,9 @@ Some need more than `spinel prog.rb -o prog`:
   (docs/performance-next.md, "Memory errors") run with
   `SPINEL_GC_THRESHOLD_KB=1`; written on 2026-11-23 on Linux x86_64 and
   run with 2026.11.15.7033 only (docs/spinel-feedback.md BA).
+- `bb_offload_stale_byte.rb`: written on 2026-11-29 on macOS arm64 and
+  run with 2026.11.27.7037 and that tag with BB's fix only
+  (docs/spinel-feedback.md BB); FFI, so no CRuby run.
 
 They are not part of `spin test` or the CI gate. Binaries, generated C and
 logs go outside the package tree (rule 98).
@@ -54,3 +57,4 @@ logs go outside the package tree (rule 98).
 | `r100_float_round.rb` | AF | 100 | AF is closed |
 | `r104_builtin_superclass.rb`, `r104_builtin_variants.rb` | AJ | 104 | AJ is closed |
 | `ba_thread_birth_file.rb` | BA |  | BA is closed |
+| `bb_offload_stale_byte.rb` | BB | 80 | BB is closed |
