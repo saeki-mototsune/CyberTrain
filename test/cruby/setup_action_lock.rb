@@ -35,6 +35,11 @@ test "a git dependency's lock gives the repository and the commit" do
   assert_equal [0, "git=https://github.com/saeki-mototsune/cybertrain\nref=#{SHA}\n", ""], read_lock(lock)
 end
 
+test "the ref a git pin answers (`requested`, written since 2026.11.30.7038) is not the commit" do
+  lock = HEADER + "[lock.cybertrain]\nversion = \"0.4.1\"\ngit = \"https://github.com/saeki-mototsune/cybertrain\"\nref = \"#{SHA}\"\nrequested = \"v0.4.1\"\n"
+  assert_equal [0, "git=https://github.com/saeki-mototsune/cybertrain\nref=#{SHA}\n", ""], read_lock(lock)
+end
+
 test "an index version locks in the same shape and reads the same" do
   # spin.toml: cybertrain = "0.4.1"; `git` is the index entry's `repo`.
   lock = HEADER + "[lock.cybertrain]\nversion = \"0.4.1\"\ngit = \"https://github.com/saeki-mototsune/CyberTrain\"\nref = \"#{SHA}\"\n"
