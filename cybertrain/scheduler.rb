@@ -141,12 +141,17 @@ module Cybertrain
     # @param seconds [Integer] at least 1
     # @param name [String] for the log; unique
     # @return [nil]
-    # @raise [ArgumentError] for seconds below 1, an empty name or one taken
+    # @raise [ArgumentError] for seconds below 1, or a name {Scheduler.name_error}
+    #   refuses
     # @api public
     def self.every(seconds, name, &block)
-      raise ArgumentError, "Scheduler.every #{name.inspect}: seconds must be at least 1" if seconds < 1
-      raise ArgumentError, "Scheduler.every: the name is empty" if name.empty?
-      raise ArgumentError, "Scheduler.every #{name.inspect}: already registered" if task_index(name) >= 0
+      bad_name = name_error("every", name)
+      raise ArgumentError, bad_name unless bad_name.empty?
+
+      if seconds < 1
+        message = "Scheduler.every #{shown_name(name)}: seconds must be at least 1, not #{seconds}"
+        raise ArgumentError, message
+      end
 
       TASKS << Task.new(name, seconds, block, "", TimeZone::UTC, nil, false, "", "{}")
       nil
@@ -179,19 +184,19 @@ module Cybertrain
     # @param args [Hash] the job's payload, as JSON
     # @return [nil]
     # @raise [ArgumentError] for an expression {Cron.parse} refuses, a
-    #   `tz:` given and unknown, an empty name or one taken, or a block and `job:`
-    #   together or neither
+    #   `tz:` given and unknown, a name {Scheduler.name_error} refuses, or a
+    #   block and `job:` together or neither
     # @api public
     def self.cron(expr, name, tz: "", catch_up: false, job: "", args: {}, &block)
-      raise ArgumentError, "Scheduler.cron: the name is empty" if name.empty?
-      raise ArgumentError, "Scheduler.cron #{name.inspect}: already registered" if task_index(name) >= 0
+      bad_name = name_error("cron", name)
+      raise ArgumentError, bad_name unless bad_name.empty?
 
       if block.nil? && job.empty?
-        message = "Scheduler.cron #{name.inspect}: give a block or job:, not neither"
+        message = "Scheduler.cron #{shown_name(name)}: give a block or job:, not neither"
         raise ArgumentError, message
       end
       if !block.nil? && !job.empty?
-        message = "Scheduler.cron #{name.inspect}: give a block or job:, not both"
+        message = "Scheduler.cron #{shown_name(name)}: give a block or job:, not both"
         raise ArgumentError, message
       end
       parsed = schedule_parse(expr, name)
@@ -201,7 +206,7 @@ module Cybertrain
       unless tz.empty?
         zone = TimeZone.find(tz)
         unless zone.found?
-          message = "Scheduler.cron #{name.inspect}: tz #{tz.inspect} is not a known time zone"
+          message = "Scheduler.cron #{shown_name(name)}: tz #{tz.inspect} is not a known time zone"
           raise ArgumentError, message
         end
       end
@@ -210,12 +215,69 @@ module Cybertrain
       nil
     end
 
+    # The longest task name: the timetable's `name` column is
+    # VARCHAR(255) on MySQL, so a longer name would only fail at the first
+    # run's write.
+    MAX_NAME_LENGTH = 255
+
+    # The most characters of a name an error message shows.
+    SHOWN_NAME_LENGTH = 60
+
+    # Why `name` cannot name a task, as the ArgumentError
+    # {Scheduler.every} and {Scheduler.cron} raise at registration
+    # ("Scheduler.<method> ...: ..."); "" for a good name. A name is
+    # non-empty, not only spaces, has no control characters (it goes into
+    # one-line log entries, the `schedule:<name>` log tag and the start
+    # line), is at most {MAX_NAME_LENGTH} characters and is not taken.
+    # @param method [String] "every" or "cron"
+    # @param name [String]
+    # @return [String]
+    # @api private
+    def self.name_error(method, name)
+      return "Scheduler.#{method}: the name is empty" if name.empty?
+
+      shown = shown_name(name)
+      return "Scheduler.#{method} #{shown}: the name has a control character" if control_character?(name)
+      return "Scheduler.#{method} #{shown}: the name is blank" if name.strip.empty?
+      if name.size > MAX_NAME_LENGTH
+        return "Scheduler.#{method} #{shown}: the name is #{name.size} characters, more than #{MAX_NAME_LENGTH}"
+      end
+      return "Scheduler.#{method} #{shown}: already registered" if task_index(name) >= 0
+
+      ""
+    end
+
+    # A name as an error message shows it: quoted with its control
+    # characters escaped (inspect), cut to {SHOWN_NAME_LENGTH} characters
+    # with "..." after the quote when longer.
+    # @param name [String]
+    # @return [String]
+    # @api private
+    def self.shown_name(name)
+      return name.inspect if name.size <= SHOWN_NAME_LENGTH
+
+      "#{name[0, SHOWN_NAME_LENGTH].inspect}..."
+    end
+
+    # Whether `text` has a byte below 0x20 or DEL (0x7f).
+    def self.control_character?(text)
+      n = text.bytesize
+      i = 0
+      while i < n
+        b = text.getbyte(i)
+        return true if b < 0x20 || b == 0x7f
+
+        i += 1
+      end
+      false
+    end
+
     # Cron.parse with the task's name in front of its message (the rescue
     # in a plain method, NOTES rules 32/45; the message in a local, rule 58).
     def self.schedule_parse(expr, name)
       Cron.parse(expr)
     rescue ArgumentError => e
-      message = "Scheduler.cron #{name.inspect}: #{e.message}"
+      message = "Scheduler.cron #{shown_name(name)}: #{e.message}"
       raise ArgumentError, message
     end
 
@@ -231,7 +293,7 @@ module Cybertrain
         task = TASKS[i]
         kind = task.task_job_kind
         if !kind.empty? && Job.handler_index(kind) < 0
-          return "Scheduler.cron #{task.task_name.inspect}: job #{kind.inspect} is not a registered job kind (#{registered_kinds_text})"
+          return "Scheduler.cron #{shown_name(task.task_name)}: job #{kind.inspect} is not a registered job kind (#{registered_kinds_text})"
         end
         i += 1
       end

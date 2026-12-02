@@ -99,6 +99,26 @@ test "every refuses a bad interval, an empty name and a taken one" do
   assert_equal(-1, S.task_index("zero"))
 end
 
+test "every names the rejected value, escaped and cut short, and checks the name first" do
+  assert_equal "Scheduler.every \"zero\": seconds must be at least 1, not -5",
+               assert_raises("ArgumentError") { S.every(-5, "zero") { RUNS << "never" } }
+  assert_equal "Scheduler.every: the name is empty", assert_raises("ArgumentError") { S.every(0, "") { RUNS << "never" } }
+  assert_equal "Scheduler.every \"   \": the name is blank", assert_raises("ArgumentError") { S.every(5, "   ") { RUNS << "never" } }
+  assert_equal "Scheduler.every \"prune\\nERROR forged\": the name has a control character",
+               assert_raises("ArgumentError") { S.every(5, "prune\nERROR forged") { RUNS << "never" } }
+  assert_equal "Scheduler.every \"a\\tb\": the name has a control character",
+               assert_raises("ArgumentError") { S.every(5, "a\tb") { RUNS << "never" } }
+  long = "x" * 256
+  assert_equal "Scheduler.every \"#{"x" * 60}\"...: the name is 256 characters, more than 255",
+               assert_raises("ArgumentError") { S.every(5, long) { RUNS << "never" } }
+  # A name of exactly the limit is accepted (and removed again).
+  S.every(5, "y" * 255) { RUNS << "never" }
+  assert_equal 255, S::TASKS[S.task_index("y" * 255)].task_name.size
+  S::TASKS.pop
+  assert_equal(-1, S.task_index("   "))
+  assert_equal(-1, S.task_index(long))
+end
+
 test "the first tick only schedules; a task runs when due and not before" do
   assert_equal 0, S.run_due(1000)
   assert_equal "", runs_text
