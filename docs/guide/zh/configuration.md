@@ -1,5 +1,5 @@
 ---
-source_sha256: 481c62adfdb70b764a2a432a9b7cdbc262107ddbea1eb3e65516fa33e89b6f95
+source_sha256: 41a3daef88de55b45e09407397edd7fd4b851f1f75ff76aa713fa10f660dd372
 ---
 # 配置
 
@@ -153,6 +153,20 @@ end
 ### 认证设置
 
 `cybertrain generate authentication` 写出的代码读取五个设置（其中四个的变量见上表）：`auth_failure_min_time`（0.5 秒，测试中为 0），即失败的登录所需的最短时间，在 `config/app.rb` 中设置（`c.auth_failure_min_time = 1.0`），使其高于数据库中最慢的密码摘要；用于 [锁定](authentication.md#lockout) 的 `auth_lockout_attempts`（10）和 `auth_lockout_period`（3600 秒），用于“保持登录”的 `auth_remember_for`（30 天），以及用于未被使用的登录的 `auth_idle_timeout`（7 天）（[保持登录](authentication.md#remember-me-and-session-limits)）；不勾选的登录持续 `session_absolute_max_age`（两周）。超出范围的值会使启动停止。生成器还声明应用设置 `base_url`，取自 `<APP>_BASE_URL`，邮件中的链接以它开头；在提供应用的每个地方都用 https 设置它（[邮件中的链接](authentication.md#links-in-mails)）。
+
+### 应用自己的健康检查
+
+内置的[健康检查](background-and-operations.md#operations-backups-vacuum-health-check)（`GET /up`）只看数据库、调度器和 WebSocket 数据订阅。要让它也报告只有应用才知道的事情（它需要的缓存服务器、它读取的上游），把检查加到 `health_checks`：
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.health_checks << -> { MyApp::Health.redis_problem }
+  # c.health_check_timeout = 0.5
+end
+```
+
+检查是一个不带参数、返回 String 的 lambda：健康时返回 `""`，否则返回 `/up` 以状态 503 回答的正文。像上面那样写明调用的接收者。这些检查在内置检查之后按添加顺序运行（数据库不应答时先报告它，检查不会被调用），第一个非空的返回值就是正文。每个检查在自己的线程上运行，最多等待 `health_check_timeout` 秒（0.5；必须大于 0，否则启动停止）：超时后 `/up` 回答 `503 health check timed out`，抛出异常的检查回答 `503 health check raised`。异常的消息既不发送也不记录，一次轮询仍是通常的两行日志；检查返回的文本按原样发送，所以不要包含密码或令牌。阻塞整个 OS worker 的检查（SQLite 调用、没有超时的套接字读取）无法中途打断：请给它内部的调用设超时。不添加检查时，`/up` 的行为与以前完全相同。
 
 ## MySQL
 

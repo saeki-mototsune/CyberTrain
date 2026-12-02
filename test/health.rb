@@ -3,7 +3,8 @@
 # 200 ok with no-store and no cookie, before a public/ file of the same
 # name and before a login before_action; 503 "database unavailable" when
 # the pool is closed or gone; 503 "worker stale" when the running
-# Scheduler's last tick is old; off when health_path is "". Every
+# Scheduler's last tick is old; the application's Config#health_checks
+# (issue #293); off when health_path is "". Every
 # middleware the program requires is exercised (spikes/NOTES.md rule 36).
 #
 # It links SQLite through FFI, so it cannot run under CRuby: its snapshot
@@ -302,6 +303,122 @@ test "boot refuses a health_feed_stale below 1" do
   c = build_config("/up")
   c.health_feed_stale = 0
   assert_includes c.health_error, "health_feed_stale must be at least 1"
+end
+
+# The application's own checks (Config#health_checks, issue #293). What
+# they answer and how often they ran is module state (NOTES rule 64).
+module AppHealth
+  @problem = ""
+  @calls = 0
+
+  def self.problem = @problem
+
+  def self.problem=(text)
+    @problem = text
+  end
+
+  def self.calls = @calls
+
+  def self.check
+    @calls += 1
+    @problem
+  end
+
+  def self.raising
+    @calls += 1
+    raise ArgumentError, "redis://user:secret@cache:6379 refused"
+  end
+
+  def self.slow
+    @calls += 1
+    sleep 1
+    "too late"
+  end
+end
+
+def checked_client(kind, timeout)
+  c = build_config("/up")
+  c.health_check_timeout = timeout
+  c.health_checks << -> { "" }
+  if kind == "raising"
+    c.health_checks << -> { AppHealth.raising }
+  elsif kind == "slow"
+    c.health_checks << -> { AppHealth.slow }
+  else
+    c.health_checks << -> { AppHealth.check }
+  end
+  Cybertrain::Test::Client.new(build_app(c))
+end
+
+test "health_checks: \"\" keeps 200 ok, a String is the 503's body" do
+  client = checked_client("check", 0.5)
+  AppHealth.problem = ""
+  assert_equal "ok", client.get("/up").body
+  AppHealth.problem = "redis unreachable"
+  res = client.get("/up")
+  assert_equal 503, res.status
+  assert_equal "redis unreachable", res.body
+  assert_equal "text/plain; charset=utf-8", res.header("Content-Type").to_s
+  assert_equal "no-store", res.header("Cache-Control").to_s
+  assert_equal 2, AppHealth.calls
+  AppHealth.problem = ""
+  assert_equal 200, client.get("/up").status
+end
+
+test "health_checks run after the built-in checks: a database down answers first" do
+  client = checked_client("check", 0.5)
+  AppHealth.problem = "redis unreachable"
+  before = AppHealth.calls
+  Cybertrain::DB.pool.close_all
+  down = client.get("/up")
+  Cybertrain::DB.connect(":memory:", size: 1)
+  assert_equal "database unavailable", down.body
+  assert_equal before, AppHealth.calls
+  assert_equal "redis unreachable", client.get("/up").body
+  AppHealth.problem = ""
+end
+
+test "a check that raises answers 503 health check raised, without its message" do
+  client = checked_client("raising", 0.5)
+  res = client.get("/up")
+  assert_equal 503, res.status
+  assert_equal "health check raised", res.body
+  refute res.body.include?("secret")
+  assert_equal 200, CLIENT.get("/up").status
+  assert_equal "health check raised", client.get("/up").body
+end
+
+test "a check past health_check_timeout answers 503 health check timed out" do
+  client = checked_client("slow", 0.1)
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  res = client.get("/up")
+  waited = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  assert_equal 503, res.status
+  assert_equal "health check timed out", res.body
+  assert waited < 0.9
+end
+
+test "a poll with checks is still the two request log lines" do
+  client = checked_client("check", 0.5)
+  AppHealth.problem = "redis unreachable"
+  before = LOG.string.size
+  client.get("/up")
+  logged = LOG.string
+  poll = logged[before, logged.size - before].to_s
+  assert_includes poll, "Completed 503 in"
+  assert_equal 2, lines_in(poll)
+  AppHealth.problem = ""
+end
+
+test "health_checks is empty and health_check_timeout 0.5 by default; boot refuses a timeout not above 0" do
+  c = Cybertrain::Config.new
+  assert_equal 0, c.health_checks.size
+  assert_equal 0.5, c.health_check_timeout
+  c.health_check_timeout = 2
+  assert_equal 2.0, c.health_check_timeout
+  c = build_config("/up")
+  c.health_check_timeout = 0
+  assert_includes c.health_error, "health_check_timeout must be more than 0"
 end
 
 # Last: the scheduler thread keeps running until the program exits (it
