@@ -1,5 +1,5 @@
 ---
-source_sha256: 37556b59e16e8bcf70ddcb993c342974ed7c2a50f3c22d4b4cd053a11ef48d9a
+source_sha256: f45a403d10d7ea8f47b559997097de44a95c0cdc3d3894417f62e29a9ab005f0
 ---
 # 安装
 
@@ -143,5 +143,7 @@ or point the cybertrain dependency in spin.toml at A.B.C (ref = "vA.B.C"), then 
 ```
 
 两种做法任选其一。`cybertrain spin ...` 不做这项检查，因此 `cybertrain spin lock` 总能运行。对于索引中的版本，消息给出的是 `cybertrain = "A.B.C"` 和单独的 `cybertrain spin lock`；只有在 `spin.toml` 仍然允许时，spin 才构建锁定的版本，因此 `spin.toml` 指定的版本一旦与锁不同，就会用它来比较；如果某个范围（`"~> X.Y"`）不再允许锁定的版本，则在运行 `cybertrain spin lock` 之前命令会拒绝执行。依赖框架本地检出代码（`path = ...`）的应用不做检查。没有 `spin.lock` 的应用，则与其 `spin.toml` 指定的版本（`"X.Y.Z"` 或 `ref = "vX.Y.Z"`）比较；分支、提交或范围不指定任何版本，因此不做检查。
+
+当命令从框架的检出代码运行时（`ruby -I. exe/cybertrain`），仅凭版本无法说明一切：在两个版本之间，main 保持上一个版本的版本号，而它的模板可能调用该版本尚未有的 API。因此，从 git 检出代码运行的命令还会比较检出代码的提交与 `spin.lock` 锁定的提交；两者不同时，会打印一条同时指出两者的警告，然后继续执行。可以运行警告给出的、锁定版本自己的命令（`ruby -I DIR DIR/exe/cybertrain ...`，DIR 是 `~/.cache/spin/packages/` 或应用的 `vendor/packages/` 下的 `cybertrain-X.Y.Z`），或者在检出代码中检出锁定的提交；若有意使用检出代码，在命令后加上 `--unpinned`（`cybertrain generate scaffold ... --unpinned`），就不会出现警告。gem 不知道提交，从不发出警告。
 
 重新锁定只是升级的一个步骤。完整的流程，以及每个版本对应用的改变，见[升级](upgrading.md)。
