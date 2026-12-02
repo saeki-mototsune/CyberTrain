@@ -63,8 +63,47 @@ module Cybertrain
   class HttpClient
     # The base of every error a request raises. The message names the host
     # and port, never the path or the query.
+    #
+    # {#stage} says where the request was when it failed and {#sent?}
+    # whether any of it may have reached the server (docs/design.md D106):
+    # a `false` is the guarantee that the server never saw the request, so
+    # it can go elsewhere; a `true` means the server may have acted on it.
+    # @example Retry elsewhere only what never left
+    #   rescue Cybertrain::HttpClient::Error => e
+    #     e.sent? ? reconcile(order) : place_elsewhere(order)
     # @api public
     class Error < StandardError
+      # Where the request was when it failed: `:resolve` (looking up the
+      # host name), `:connect` (the address policy and the TCP connect),
+      # `:tls` (the TLS handshake), `:write` (sending the request; a
+      # connection lost part-way through it too) or `:read` (waiting for and
+      # reading the response, and following its redirect).
+      # @return [Symbol]
+      # @api public
+      attr_reader :stage
+
+      # @param message [String]
+      # @param stage [Symbol] see {#stage}; an error raised without one is
+      #   `:read`, the stage that promises nothing
+      # @param sent [Boolean] see {#sent?}
+      def initialize(message = "", stage = :read, sent = true)
+        super(message)
+        @stage = stage
+        @sent = sent
+      end
+
+      # Whether any byte of the request may have been written to the server.
+      # False only for a failure at `:resolve`, `:connect` or `:tls` of the
+      # first request, before a redirect was followed: then nothing of it
+      # was written, and the server cannot have acted on it. True from
+      # `:write` on, a write cut off part-way included, and for every
+      # failure after a redirect was followed (the first request was
+      # answered).
+      # @return [Boolean]
+      # @api public
+      def sent?
+        @sent
+      end
     end
 
     # Connecting, a TLS step, a read or a write took longer than `timeout`,
@@ -109,6 +148,33 @@ module Cybertrain
     # port of the last URL requested.
     # @api public
     class TooManyRedirectsError < Error
+    end
+
+    # How far one request has got: the stage it is in and whether anything
+    # of it has been written. The dialling and the exchange move it on; the
+    # rescue that translates a Net error reads it ({Error#stage},
+    # {Error#sent?}). One per request, its redirects included, so a later
+    # hop keeps `sent` true. Internal.
+    class Progress
+      def initialize
+        @stage = :resolve
+        @sent = false
+      end
+
+      def progress_stage
+        @stage
+      end
+
+      def progress_sent?
+        @sent
+      end
+
+      # Enters `stage`; :write and :read mark the request sent.
+      def progress_at(stage)
+        @stage = stage
+        @sent = true if stage == :write || stage == :read
+        nil
+      end
     end
 
     # A response: the status, the headers (names in lowercase) and the body.
@@ -531,6 +597,7 @@ module Cybertrain
     # gets what is left of it.
     def perform(verb, url, body, content_type, headers, sink)
       ends_at = Net::Timer.now + @deadline
+      progress = Progress.new
       current = url
       hop_verb = verb
       hop_body = body
@@ -542,9 +609,9 @@ module Cybertrain
         budget = hops == 0 ? @deadline : ends_at - Net::Timer.now
         if budget <= 0.0
           message = "#{target.target_label}: the #{Net::Timer.format_seconds(@deadline)} deadline passed while following redirects"
-          raise TimeoutError, message
+          raise TimeoutError.new(message, progress.progress_stage, progress.progress_sent?)
         end
-        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, budget)
+        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, budget, progress)
         return res unless @redirects > 0 && REDIRECT_STATUSES.include?(res.status)
 
         location = HttpClient.location_of(res)
@@ -552,7 +619,7 @@ module Cybertrain
 
         if hops >= @redirects
           message = "#{target.target_label}: redirected again after #{hops} #{hops == 1 ? "redirect" : "redirects"}, the limit"
-          raise TooManyRedirectsError, message
+          raise TooManyRedirectsError.new(message, progress.progress_stage, progress.progress_sent?)
         end
         next_url = HttpClient.next_hop(current, location)
         status = res.status
@@ -569,39 +636,42 @@ module Cybertrain
       Response.new(0, NO_HEADERS, "")
     end
 
-    # One request, its Net errors translated into HttpClient's. The rescue
-    # ladder is here, in a method that takes no block (NOTES rules 32, 45),
-    # and tells the classes apart by rescue clause (rule 47).
-    def perform_once(verb, target, body, content_type, headers, sink, budget)
+    # One request, its Net errors translated into HttpClient's, with the
+    # stage `progress` had reached. The rescue ladder is here, in a method
+    # that takes no block (NOTES rules 32, 45), and tells the classes apart
+    # by rescue clause (rule 47).
+    def perform_once(verb, target, body, content_type, headers, sink, budget, progress)
       head = HttpClient.request_head(verb, target, body, content_type, headers)
       with_body = HttpClient.body_sent?(verb, body)
       begin
-        exchange(target, head, body, with_body, sink, verb == "HEAD", budget)
+        exchange(target, head, body, with_body, sink, verb == "HEAD", budget, progress)
       rescue Net::TimeoutError => e
-        raise TimeoutError, e.message
+        raise TimeoutError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::BlockedError => e
-        raise BlockedAddressError, e.message
+        raise BlockedAddressError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::TlsError => e
-        raise TLSError, e.message
+        raise TLSError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::ConnectError => e
-        raise RefusedError, e.message
+        raise RefusedError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::LimitError => e
-        raise TooLargeError, e.message
+        raise TooLargeError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::ProtocolError => e
-        raise BadResponseError, e.message
+        raise BadResponseError.new(e.message, progress.progress_stage, progress.progress_sent?)
       end
     end
 
     # One connection: `budget` seconds for all of it.
-    def exchange(target, head, body, with_body, sink, head_only, budget)
+    def exchange(target, head, body, with_body, sink, head_only, budget, progress)
       label = target.target_label
       timer = Net::Timer.new(label, @timeout, budget)
-      stream = HttpClient.dial(target, timer, @allow_private)
+      stream = HttpClient.dial(target, timer, @allow_private, progress)
       begin
         wire = String.new
         wire << head
         wire << body if with_body
+        progress.progress_at(:write)
         stream.stream_write(wire, timer)
+        progress.progress_at(:read)
         reader = Net::Reader.new(stream, timer)
         HttpClient.read_response(reader, label, @max_body, sink, head_only, @redirects > 0)
       ensure
@@ -613,13 +683,17 @@ module Cybertrain
     # does (the WebSocket client too): resolves the host once, checks the
     # deadline after the blocking lookup, keeps the addresses
     # `allow_private` permits, dials them in order and wraps TLS when the
-    # target asks for it. Raises the Net errors; the caller translates them.
+    # target asks for it, moving `progress` through :resolve, :connect and
+    # :tls. Raises the Net errors; the caller translates them.
     # @return [Net::Stream]
-    def self.dial(target, timer, allow_private)
+    def self.dial(target, timer, allow_private, progress)
       label = target.target_label
+      progress.progress_at(:resolve)
       endpoint = Net.resolve(target.target_host, target.target_port, label)
       timer.wait_limit("resolving the host name") # the deadline, after the blocking lookup
+      progress.progress_at(:connect)
       tcp = Net::TcpStream.connect_to(HttpClient.allowed_addresses(endpoint, label, allow_private), target.target_port, label, timer)
+      progress.progress_at(:tls) if target.target_tls
       HttpClient.open_stream(tcp, target, timer)
     end
 
@@ -679,7 +753,7 @@ module Cybertrain
       to = HttpClient.redirect_target(resolved, from.target_label)
       if from.target_tls && !to.target_tls
         message = "#{to.target_label}: refusing to follow a redirect from https to http"
-        raise BlockedAddressError, message
+        raise BlockedAddressError.new(message, :read, true)
       end
       resolved
     end
@@ -690,7 +764,7 @@ module Cybertrain
       HttpClient.parse_url(url)
     rescue ArgumentError
       message = "#{label}: redirected to a URL the client does not take"
-      raise BadResponseError, message
+      raise BadResponseError.new(message, :read, true)
     end
 
     def self.same_origin?(a, b)
