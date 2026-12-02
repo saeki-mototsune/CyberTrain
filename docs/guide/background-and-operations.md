@@ -94,7 +94,8 @@ writes a class file and a test for it.
   `Cybertrain::DB::Error`, ...; the list is `Gen::JobScan::FRAMEWORK_ERRORS`,
   and the generator adds the require one outside the core needs), or an
   application class defined in `app/models/`, in
-  `app/jobs/application_job.rb` or above the line in the job's own file.
+  `app/jobs/application_job.rb`, above the line in the job's own file, or
+  in a file `config/app.rb` loads (below).
   Anything else, a class of the test harness included, stops `spin run
   gen`, as in
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`:
@@ -119,6 +120,38 @@ writes a class file and a test for it.
   first, so in a Rails application these two lines go the other way round.
   The discard is logged as
   `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`.
+
+  An error class of `lib/` (an adapter's, say, kept outside `app/` so that
+  plain Ruby can load it too) is named the same way once `config/app.rb`
+  requires its file. `bin/<app>.rb` and the test program load
+  `config/app.rb` before `gen/app.rb`, which loads the jobs, so the
+  generator counts `config/app.rb` and every file its
+  `require_relative "<literal>"` lines reach, one file requiring the next,
+  as loaded before every job:
+
+  ```ruby
+  # config/app.rb
+  require_relative "../lib/counterparties"   # which requires counterparties/fetch_error
+
+  # lib/counterparties/fetch_error.rb
+  module Counterparties
+    class FetchError < StandardError
+    end
+  end
+
+  # app/jobs/pull_trades_job.rb
+  class PullTradesJob < Cybertrain::Job::Base
+    retry_on Counterparties::FetchError, wait: 60, attempts: 3
+
+    def perform(args)
+      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    end
+  end
+  ```
+
+  A class of `lib/` (or of `app/`) that loads only after the job stops
+  `spin run gen` with the file that defines it and the ways to fix it:
+  `PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`.
 - **`ApplicationJob`.** A class `ApplicationJob < Cybertrain::Job::Base` in
   `app/jobs/application_job.rb` is not a job of its own: its `retry_on` and
   `discard_on` lines apply to every job inheriting it, after the job's own,

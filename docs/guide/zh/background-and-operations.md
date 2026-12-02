@@ -1,5 +1,5 @@
 ---
-source_sha256: d37f0953e1f7a41b2a960aaa2240a311887325dec7fafbea17fa5dc4c00120d9
+source_sha256: 64210e858089b4291f337372f1b4354f98a5b523a66990cdbd5f673161c9f177
 ---
 # 后台任务与运维
 
@@ -42,7 +42,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 - **`args`** 是传给 `perform_later` 的 Hash，以 JSON 形式保存，读回时是 `Hash<String, Object>`：用 `Cybertrain::Cast.int(args["user_id"])`、`Cast.str`、`Cast.hash`、`Cast.array` 收窄其中的值。一个作业只接收这一个 Hash；请传递 id，而不是记录（这也是 Rails 的建议）。`perform_later` 对任何不是 Hash 的参数抛出 `ArgumentError`，不带参数时发送 `{}`。
 - **入队。** `perform_later(args)`、`perform_at(time, args)` 和 `perform_in(seconds, args)` 返回该行的 id；该行的种类就是类名（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(args)` 在调用它的线程上运行 `perform`，没有队列、没有重试策略、也没有 rescue，并返回 `nil`：这正是测试需要的形式。
 - **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的，每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes`、哈希火箭写法或行尾注释都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
-- **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb` 或作业自己文件中该行之上定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：在 Spinel 下，一个指定了程序未定义的类的 `rescue` 可能会吞掉所有异常。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
+- **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb`、作业自己文件中该行之上，或在 `config/app.rb` 加载的文件中（见下文）定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：在 Spinel 下，一个指定了程序未定义的类的 `rescue` 可能会吞掉所有异常。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
 
   ```ruby
   class NotifyCommentJob < Cybertrain::Job::Base
@@ -57,6 +57,30 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   ```
 
   各分支按书写顺序尝试，第一个匹配的生效，所以较窄的类写在前面；Rails 先检查最后声明的处理器，所以在 Rails 应用中这两行顺序相反。丢弃会记录为 `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`。
+
+  `lib/` 中的错误类（例如某个适配器的，放在 `app/` 之外，以便普通 Ruby 也能加载）只要 `config/app.rb` require 了它的文件，就可以同样写出。`bin/<app>.rb` 和测试程序会在加载作业的 `gen/app.rb` 之前加载 `config/app.rb`，因此生成器把 `config/app.rb` 以及它的 `require_relative "<字面量>"` 行（一个文件 require 下一个）所能到达的每个文件，都视为在所有作业之前加载：
+
+  ```ruby
+  # config/app.rb
+  require_relative "../lib/counterparties"   # 它再 require counterparties/fetch_error
+
+  # lib/counterparties/fetch_error.rb
+  module Counterparties
+    class FetchError < StandardError
+    end
+  end
+
+  # app/jobs/pull_trades_job.rb
+  class PullTradesJob < Cybertrain::Job::Base
+    retry_on Counterparties::FetchError, wait: 60, attempts: 3
+
+    def perform(args)
+      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    end
+  end
+  ```
+
+  只在作业之后才加载的 `lib/`（或 `app/`）中的类，会让 `spin run gen` 停止，并给出定义它的文件和修正方法：`PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`。
 - **`ApplicationJob`。** `app/jobs/application_job.rb` 中的 `ApplicationJob < Cybertrain::Job::Base` 本身不是一个作业：它的 `retry_on` 和 `discard_on` 行适用于每个继承它的作业，排在作业自己的行之后；它的 `limits_concurrency` 适用于没有声明的作业。任何其他作业类都可以作为父类；这时它本身也是一个作业。
 - **简短形式 `Job.handle`。** 以 String 种类注册的块不需要类，也不需要生成器；它接收 String 类型的负载，并遵循下面的默认策略：
 

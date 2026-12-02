@@ -1,5 +1,5 @@
 ---
-source_sha256: d37f0953e1f7a41b2a960aaa2240a311887325dec7fafbea17fa5dc4c00120d9
+source_sha256: 64210e858089b4291f337372f1b4354f98a5b523a66990cdbd5f673161c9f177
 ---
 # Tâches de fond et exploitation
 
@@ -106,8 +106,9 @@ de classe et un test pour elle.
   `Cybertrain::RecordInvalid`, `Cybertrain::DB::Error`, ...&nbsp;; la liste
   est `Gen::JobScan::FRAMEWORK_ERRORS`, et le générateur ajoute le require
   dont a besoin une classe hors du cœur), ou une classe de l’application
-  définie dans `app/models/`, dans `app/jobs/application_job.rb` ou
-  au-dessus de la ligne dans le fichier du job lui-même. Tout le reste, une
+  définie dans `app/models/`, dans `app/jobs/application_job.rb`,
+  au-dessus de la ligne dans le fichier du job lui-même, ou dans un fichier
+  que `config/app.rb` charge (ci-dessous). Tout le reste, une
   classe du harnais de test comprise, arrête `spin run gen`, comme
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`&nbsp;:
   sous Spinel, un `rescue` qui nomme une classe que le programme ne définit
@@ -133,6 +134,40 @@ de classe et un test pour elle.
   application Rails ces deux lignes vont dans l’autre sens. L’abandon est
   journalisé
   `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`.
+
+  Une classe d’erreur de `lib/` (celle d’un adaptateur, par exemple, gardé
+  hors de `app/` pour que du Ruby ordinaire puisse aussi le charger) se
+  nomme de la même façon dès que `config/app.rb` requiert son fichier.
+  `bin/<app>.rb` et le programme de test chargent `config/app.rb` avant
+  `gen/app.rb`, qui charge les jobs&nbsp;; le générateur compte donc
+  `config/app.rb` et chaque fichier qu’atteignent ses lignes
+  `require_relative "<littéral>"`, un fichier requérant le suivant, comme
+  chargés avant tout job&nbsp;:
+
+  ```ruby
+  # config/app.rb
+  require_relative "../lib/counterparties"   # qui requiert counterparties/fetch_error
+
+  # lib/counterparties/fetch_error.rb
+  module Counterparties
+    class FetchError < StandardError
+    end
+  end
+
+  # app/jobs/pull_trades_job.rb
+  class PullTradesJob < Cybertrain::Job::Base
+    retry_on Counterparties::FetchError, wait: 60, attempts: 3
+
+    def perform(args)
+      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    end
+  end
+  ```
+
+  Une classe de `lib/` (ou de `app/`) qui ne se charge qu’après le job
+  arrête `spin run gen` avec le fichier qui la définit et les façons d’y
+  remédier&nbsp;:
+  `PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`.
 - **`ApplicationJob`.** Une classe `ApplicationJob < Cybertrain::Job::Base`
   dans `app/jobs/application_job.rb` n’est pas un job à part entière&nbsp;:
   ses lignes `retry_on` et `discard_on` s’appliquent à chaque job qui en
