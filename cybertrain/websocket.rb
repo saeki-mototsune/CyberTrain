@@ -466,13 +466,18 @@ module Cybertrain
       ping = ping_interval.to_i
       stale = stale_after.to_i
       raise ArgumentError, "WebSocket.subscribe #{label.inspect}: ping_interval must be at least 1" if ping < 1
-      raise ArgumentError, "WebSocket.subscribe #{label.inspect}: stale_after must be more than ping_interval" if stale <= ping
+      if stale <= ping
+        raise ArgumentError, "WebSocket.subscribe #{label.inspect}: stale_after must be more than ping_interval"
+      end
       raise ArgumentError, "WebSocket.subscribe #{label.inspect}: timeout must be positive" unless timeout.to_f > 0.0
-      raise ArgumentError, "WebSocket.subscribe #{label.inspect}: max_message must be at least 1" if max_message.to_i < 1
+      if max_message.to_i < 1
+        raise ArgumentError, "WebSocket.subscribe #{label.inspect}: max_message must be at least 1"
+      end
 
       # The headers are checked now, not at every connect.
       Client.handshake_head(target, "", headers)
-      sub = Subscription.new(label, url.to_s, target, headers, timeout.to_f, max_message.to_i, ping, stale, allow_private == true)
+      sub = Subscription.new(label, url.to_s, target, headers, timeout.to_f, max_message.to_i, ping, stale,
+                             allow_private == true)
       SUBSCRIPTIONS << sub
       sub
     end
@@ -851,7 +856,8 @@ module Cybertrain
         attempt += 1
         delay = retry_delay(attempt, @random_source.call)
         unless failure.empty?
-          Cybertrain.logger.warn("WebSocket #{sub.sub_name.inspect} disconnected: #{failure} (retry in #{delay.round}s)")
+          Cybertrain.logger.warn("WebSocket #{sub.sub_name.inspect} disconnected: #{failure} " \
+                                 "(retry in #{delay.round}s)")
         end
         feed_wait(sub, delay, generation)
       end

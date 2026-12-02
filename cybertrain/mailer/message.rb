@@ -94,7 +94,9 @@ module Cybertrain
         i = 0
         while i < n
           b = mark.getbyte(i)
-          raise ArgumentError, "the boundary contains a character RFC 2046 does not allow" unless Message.boundary_byte?(b)
+          unless Message.boundary_byte?(b)
+            raise ArgumentError, "the boundary contains a character RFC 2046 does not allow"
+          end
 
           i += 1
         end
@@ -373,7 +375,9 @@ module Cybertrain
           next unless item.start_with?("#{key}=")
 
           rest = item.byteslice(key.bytesize + 1, item.bytesize - key.bytesize - 1).to_s
-          rest = rest.byteslice(1, rest.bytesize - 2).to_s if rest.start_with?("\"") && rest.end_with?("\"") && rest.bytesize >= 2
+          if rest.start_with?("\"") && rest.end_with?("\"") && rest.bytesize >= 2
+            rest = rest.byteslice(1, rest.bytesize - 2).to_s
+          end
           return rest
         end
         ""

@@ -105,7 +105,8 @@ module Cybertrain
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
-        outputs << ["gen/controllers.rb", ControllersEmitter.emit(controllers, jobs_page, controller_concerns, helper_modules)]
+        outputs << ["gen/controllers.rb",
+                    ControllersEmitter.emit(controllers, jobs_page, controller_concerns, helper_modules)]
         infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns)]

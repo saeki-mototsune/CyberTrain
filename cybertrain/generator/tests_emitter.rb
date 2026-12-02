@@ -407,7 +407,9 @@ module Cybertrain
 
           before = at.zero? ? " " : code[at - 1].to_s
           after = code[at + word.length].to_s
-          return at if !SourceText.word_char?(before) && before != "." && before != ":" && (after == " " || after == "(")
+          if !SourceText.word_char?(before) && before != "." && before != ":" && (after == " " || after == "(")
+            return at
+          end
 
           from = at + word.length
         end

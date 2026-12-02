@@ -953,7 +953,9 @@ module Cybertrain
       given += 1 unless json.nil?
       given += 1 unless partial.nil?
       given += 1 unless turbo_stream.nil?
-      raise ArgumentError, "render needs exactly one of template, plain:, html:, json:, partial:, turbo_stream:" if given != 1
+      if given != 1
+        raise ArgumentError, "render needs exactly one of template, plain:, html:, json:, partial:, turbo_stream:"
+      end
 
       @response.status = Controller.status_code(status)
       if !turbo_stream.nil?
@@ -1173,7 +1175,8 @@ module Cybertrain
       r.status = 200
       r.content_type = inline ? content_type : "application/octet-stream"
       r.set_header("Content-Disposition",
-                   UploadedFile.content_disposition(inline ? "inline" : "attachment", UploadedFile.sanitize_filename(filename)))
+                   UploadedFile.content_disposition(inline ? "inline" : "attachment",
+                                                    UploadedFile.sanitize_filename(filename)))
       r.set_header("X-Content-Type-Options", "nosniff")
       r.set_header("Content-Security-Policy", "default-src 'none'; sandbox")
       r.set_header("Cache-Control", "private, max-age=3600")
@@ -1203,7 +1206,8 @@ module Cybertrain
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
     # @return [nil]
     # @api public
-    def send_data(data, filename: "", type: "application/octet-stream", disposition: "attachment", status: DEFAULT_STATUS)
+    def send_data(data, filename: "", type: "application/octet-stream", disposition: "attachment",
+                  status: DEFAULT_STATUS)
       r = @response
       r.status = Controller.status_code(status)
       r.content_type = type

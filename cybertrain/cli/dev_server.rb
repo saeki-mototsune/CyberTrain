@@ -414,7 +414,8 @@ module Cybertrain
         return found unless found.nil?
 
         unless Processes.build_locked?(root)
-          gen_out, _, gen_status = owned_run(child_env, ruby_prefix(load_path) + ["bin/gen.rb"], root, probe_grace, true, NEVER)
+          gen_out, _, gen_status = owned_run(child_env, ruby_prefix(load_path) + ["bin/gen.rb"], root,
+                                             probe_grace, true, NEVER)
           if gen_status.success?
             found, text = ask_address(root, name, load_path)
             return found unless found.nil?

@@ -71,7 +71,8 @@ module Cybertrain
       # Epoch seconds of the last run; 0 for none known.
       attr_accessor :task_last_run
 
-      def initialize(task_name, task_interval, task_block, task_tz_name, task_zone, task_cron, task_catch_up, task_job_kind, task_job_args)
+      def initialize(task_name, task_interval, task_block, task_tz_name, task_zone, task_cron, task_catch_up,
+                     task_job_kind, task_job_args)
         @task_name = task_name
         @task_interval = task_interval
         @task_block = task_block

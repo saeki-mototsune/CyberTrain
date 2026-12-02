@@ -5,7 +5,8 @@
 #
 #   def self.fixtures_hook
 #     -> {
-#       Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS)
+#       Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL,
+#                                                  Gen::TestData::FIXTURE_TIMESTAMPS)
 #       nil
 #     }
 #   end
@@ -213,7 +214,8 @@ module Cybertrain
         real = Database.real_path(file)
         return false if real.empty?
 
-        File.basename(real) == File.basename(TEST_PATH) && File.dirname(real) == Database.real_path(File.dirname(TEST_PATH))
+        File.basename(real) == File.basename(TEST_PATH) &&
+          File.dirname(real) == Database.real_path(File.dirname(TEST_PATH))
       end
 
       # Whether `file` is a SQLite database carrying {TEST_MARKER}: read from

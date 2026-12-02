@@ -62,7 +62,9 @@ module Cybertrain
         model_concerns.each { |f| lines << "concerns/#{f.delete_prefix("app/")}" }
         loose = loose_files(root, "app/models", model_concerns)
         loose.each { |f| lines << "../#{f}" }
-        rb_files(root, "app/models").each { |f| lines << "../#{f}" unless model_concerns.include?(f) || loose.include?(f) }
+        rb_files(root, "app/models").each do |f|
+          lines << "../#{f}" unless model_concerns.include?(f) || loose.include?(f)
+        end
         jobs = rb_files(root, "app/jobs")
         job_base = "app/jobs/application_job"
         lines << "../#{job_base}" if jobs.include?(job_base)
@@ -88,7 +90,9 @@ module Cybertrain
         controllers = rb_files(root, "app/controllers")
         first = "app/controllers/application_controller"
         lines << "../#{first}" if controllers.include?(first)
-        controllers.each { |f| lines << "../#{f}" unless f == first || concerns.include?(f) || loose_controllers.include?(f) }
+        controllers.each do |f|
+          lines << "../#{f}" unless f == first || concerns.include?(f) || loose_controllers.include?(f)
+        end
         # Last: it reopens the application's classes (concerns, plan
         # decision 8).
         lines << "concerns"

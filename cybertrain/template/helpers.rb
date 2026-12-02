@@ -207,7 +207,9 @@ module Cybertrain
           # in its templates and the components they render. Outside a
           # request there is no controller, so the name is undefined.
           controller = @controller
-          return controller.call_helper_method(name, args, kwargs) if !controller.nil? && controller.helper_method?(name)
+          if !controller.nil? && controller.helper_method?(name)
+            return controller.call_helper_method(name, args, kwargs)
+          end
 
           request_bound!(name) if name.end_with?("_url")
           return route(name, args, kwargs) if name.end_with?("_path") || name.end_with?("_url")
@@ -265,7 +267,9 @@ module Cybertrain
           i += 1
         end
         kwargs.each_key do |key|
-          raise ArgumentError, "unknown keyword '#{key}' for '#{name}' (known: #{known.join(", ")})" unless known.include?(key)
+          unless known.include?(key)
+            raise ArgumentError, "unknown keyword '#{key}' for '#{name}' (known: #{known.join(", ")})"
+          end
         end
         nil
       end
@@ -298,7 +302,8 @@ module Cybertrain
       # the template's turbo_stream builder renders for `partial:`.
       # @return [SafeString]
       def partial_html(name, locals, interp, env)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name, FormBuilder.value_text(env["__template_format"])))
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
+                                                                 FormBuilder.value_text(env["__template_format"])))
         names = Array.new(0) { "" }
         locals.each_key { |key| names << key }
         render_partial_scope(template, locals, names, interp, env)
@@ -614,7 +619,11 @@ module Cybertrain
       def label_tag(args, kwargs)
         helper_arity!("label_tag", args, 1, 2)
         name = text_arg(args, 0, "label_tag")
-        text = args.size > 1 && !args[1].nil? ? FormBuilder.html_text(args[1]) : Html.escape(I18n.humanize_attribute(name))
+        text = if args.size > 1 && !args[1].nil?
+                 FormBuilder.html_text(args[1])
+               else
+                 Html.escape(I18n.humanize_attribute(name))
+               end
         SafeString.of("<label for=\"#{Html.escape(FormBuilder.tag_id(name))}\"#{FormBuilder.attrs_html(kwargs, FormBuilder::NO_KEYS, "")}>#{text}</label>")
       end
 
@@ -715,7 +724,9 @@ module Cybertrain
             case child
             when Cybertrain::Model
               parent_key = model_key(parent)
-              return route("#{parent_key}_#{route_key_of(model_key(child))}_path", [parent], options) if child.new_record?
+              if child.new_record?
+                return route("#{parent_key}_#{route_key_of(model_key(child))}_path", [parent], options)
+              end
 
               return route("#{parent_key}_#{model_key(child)}_path", [parent, child], options)
             end
@@ -975,7 +986,8 @@ module Cybertrain
           end
           name = text_arg(args, 0, "render")
         end
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name, FormBuilder.value_text(env["__template_format"])))
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
+                                                                 FormBuilder.value_text(env["__template_format"])))
         names = []
         locals.each_key { |key| names << key if !(args.empty? && (key == "partial" || key == "locals")) }
         render_partial_scope(template, locals, names, interp, env)
@@ -1071,7 +1083,8 @@ module Cybertrain
       # (index; none when it is -1) unless the partial's strict locals leave
       # it out.
       def render_item(name, as_name, item, index, locals, interp, env)
-        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name, FormBuilder.value_text(env["__template_format"])))
+        template = Views.configured_engine.template(partial_file(FormBuilder.value_text(env["__template_dir"]), name,
+                                                                 FormBuilder.value_text(env["__template_format"])))
         counter = "#{as_name}_counter"
         # Cast.empty_hash written out: this runs once per item, and the call
         # measured about 5% slower over a 200-item collection.
@@ -1347,7 +1360,8 @@ module Cybertrain
         separator = Helpers.number_keyword(kwargs, "separator", "precision")
         given = kwargs["strip_insignificant_zeros"]
         strip = given.nil? ? Helpers.number_setting("precision", "strip_insignificant_zeros") == "true" : given == true
-        NumberHelper.number_with_precision(args[0], precision: precision, delimiter: delimiter, separator: separator, strip_insignificant_zeros: strip)
+        NumberHelper.number_with_precision(args[0], precision: precision, delimiter: delimiter, separator: separator,
+                                           strip_insignificant_zeros: strip)
       end
 
       # units: { thousand: "lt" } is a template Hash (String keys); the
@@ -1392,7 +1406,8 @@ module Cybertrain
         format = Helpers.number_setting("percentage", "format")
         delimiter = Helpers.number_setting("percentage", "delimiter")
         separator = Helpers.number_setting("percentage", "separator")
-        NumberHelper.number_to_percentage(args[0], precision: precision, format: format, delimiter: delimiter, separator: separator)
+        NumberHelper.number_to_percentage(args[0], precision: precision, format: format, delimiter: delimiter,
+                                          separator: separator)
       end
 
       def number_to_currency(args, kwargs)
@@ -1405,7 +1420,8 @@ module Cybertrain
         fmt = Helpers.number_keyword(kwargs, "format", "currency")
         delimiter = Helpers.number_setting("currency", "delimiter")
         separator = Helpers.number_setting("currency", "separator")
-        NumberHelper.number_to_currency(args[0], unit: unit, precision: precision, format: fmt, delimiter: delimiter, separator: separator)
+        NumberHelper.number_to_currency(args[0], unit: unit, precision: precision, format: fmt, delimiter: delimiter,
+                                        separator: separator)
       end
 
       # The byte name is number.human.storage_units.units.byte with count:
@@ -1418,7 +1434,9 @@ module Cybertrain
         bytes = NumberHelper.byte_count(args[0])
         names = Array.new(0) { "" }
         names << Helpers.number_text("number.human.storage_units.units.byte", true, bytes)
-        STORAGE_UNIT_KEYS.each { |key| names << Helpers.number_text("number.human.storage_units.units.#{key}", false, 0) }
+        STORAGE_UNIT_KEYS.each do |key|
+          names << Helpers.number_text("number.human.storage_units.units.#{key}", false, 0)
+        end
         precision = Helpers.number_precision(kwargs, "human", 3)
         format = Helpers.number_text("number.human.storage_units.format", false, 0)
         separator = Helpers.number_setting("human", "separator")
@@ -1507,7 +1525,8 @@ module Cybertrain
         target = args[0]
         out = +"<turbo-frame"
         case target
-        when Cybertrain::Model then out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
+        when Cybertrain::Model
+          out << FormBuilder.attr_html("id", Html.dom_id_of(Html.dom_key(model_key(target)), target.id, ""))
         else out << FormBuilder.attr_html("id", target)
         end
         kwargs.each_key { |key| out << FormBuilder.attr_html(key, kwargs[key]) }
@@ -1589,7 +1608,8 @@ module Cybertrain
       # @param pattern [String]
       # @param zone [TimeZone]
       # @return [String]
-      def self.time_tag_strftime(time, pattern, zone = Time.zone) = Strftime.walk(time, pattern, "time_tag format", zone)
+      def self.time_tag_strftime(time, pattern, zone = Time.zone) = Strftime.walk(time, pattern,
+                                                                                  "time_tag format", zone)
 
       # The text of time_tag's value in format, in zone: a format name
       # (nil: the :default one) through I18n.l in the current locale,

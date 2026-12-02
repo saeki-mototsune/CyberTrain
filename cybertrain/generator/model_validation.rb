@@ -249,7 +249,8 @@ module Cybertrain
       # The element a typed empty Array of these is declared with.
       def self.placeholder
         none = Array.new(0) { "" }
-        ValidatedModel.new(Cybertrain::Schema::Table.new(""), "", ModelValidation.no_plans, none, ModelValidation.no_scopes,
+        ValidatedModel.new(Cybertrain::Schema::Table.new(""), "", ModelValidation.no_plans, none,
+                           ModelValidation.no_scopes,
                            none, none, ModelValidation.no_validations, none)
       end
     end
@@ -274,7 +275,8 @@ module Cybertrain
         out = Array.new(0) { ValidatedModel.placeholder }
         ModelNaming.modelled_tables(definition).each do |table|
           model = ModelNaming.model_class_name(table.name)
-          out << validate_table(table, definition, view_methods_for(model, infos), scopes_for(model, infos), infos, places)
+          out << validate_table(table, definition, view_methods_for(model, infos),
+                                scopes_for(model, infos), infos, places)
         end
         out
       end
@@ -632,12 +634,14 @@ module Cybertrain
           next if declared_key?(plans, :belongs_to, table.name, col)
 
           plain = col[0, col.size - 3]
-          name = association_name(table, plain, plain + "_as_" + col, "belongs_to (from #{col})", taken, assoc_names, places)
+          name = association_name(table, plain, plain + "_as_" + col, "belongs_to (from #{col})", taken,
+                                  assoc_names, places)
           assoc_names << name
           notes = Array.new(0) { "" }
           notes << association_note("belongs_to " + col, plain, name) if name != plain
           notes << ModelNaming.shadow_note("belongs_to reader", name) if Ident.shadowing_column?(name)
-          plans << AssociationPlan.new(:belongs_to, name, ModelNaming.model_class_name(fk.to_table), fk.to_table, col, column.null,
+          plans << AssociationPlan.new(:belongs_to, name, ModelNaming.model_class_name(fk.to_table), fk.to_table,
+                                       col, column.null,
                                        column.type == :integer, :none, true, false, "", false, notes)
         end
 
@@ -669,7 +673,8 @@ module Cybertrain
             notes = Array.new(0) { "" }
             notes << association_note("has_many #{other.name}", plain, name) if name != plain
             notes << ModelNaming.shadow_note("has_many reader", name) if Ident.shadowing_column?(name)
-            plans << AssociationPlan.new(:has_many, name, ModelNaming.model_class_name(other.name), other.name, fk.column, false,
+            plans << AssociationPlan.new(:has_many, name, ModelNaming.model_class_name(other.name), other.name,
+                                         fk.column, false,
                                          true, :none, true, false, "", false, notes)
           end
         end
@@ -691,7 +696,8 @@ module Cybertrain
         throughs.each do |t|
           next unless t.name == a.through_name
 
-          raise ModelScan::Error, at + "through: :#{a.through_name} is itself a through association; only one level is " \
+          raise ModelScan::Error,
+            at + "through: :#{a.through_name} is itself a through association; only one level is " \
                                        "supported"
         end
         # Index sentinels, not a nil local (NOTES rule 11).
@@ -711,7 +717,9 @@ module Cybertrain
                                        "over one is not supported"
         end
         middle = table_for_model(definition, via.model)
-        raise ModelScan::Error, at + "through: :#{a.through_name} reads #{via.model}, which is not a model" if middle.nil?
+        if middle.nil?
+          raise ModelScan::Error, at + "through: :#{a.through_name} reads #{via.model}, which is not a model"
+        end
 
         candidates = Array.new(0) { "" }
         if a.source_name != ""
@@ -815,7 +823,8 @@ module Cybertrain
       # (posts.comments_count).
       def self.counter_column(child, fk, parent, infos)
         associations_for(ModelNaming.model_class_name(parent.name), infos).each do |h|
-          next unless h.kind == :has_many && h.through_name == "" && declared_class(h) == ModelNaming.model_class_name(child.name)
+          next unless h.kind == :has_many && h.through_name == "" &&
+            declared_class(h) == ModelNaming.model_class_name(child.name)
           return h.name + "_count" if declared_key(h, parent) == fk
         end
         child.name + "_count"
@@ -832,7 +841,9 @@ module Cybertrain
         at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
         cls = declared_class(a)
         target = table_for_model(definition, cls)
-        raise ModelScan::Error, at + "#{cls} is not a model (no table of db/schema.rb generates it); set class_name:" if target.nil?
+        if target.nil?
+          raise ModelScan::Error, at + "#{cls} is not a model (no table of db/schema.rb generates it); set class_name:"
+        end
 
         fk = declared_key(a, table)
         owner = a.kind == :belongs_to ? table : target
@@ -861,7 +872,8 @@ module Cybertrain
         end
         notes = Array.new(0) { "" }
         notes << ModelNaming.shadow_note("#{a.kind} reader", a.name) if Ident.shadowing_column?(a.name)
-        plan = AssociationPlan.new(a.kind, a.name, cls, target.name, fk, column.null, column.type == :integer, a.dependent,
+        plan = AssociationPlan.new(a.kind, a.name, cls, target.name, fk, column.null,
+                                   column.type == :integer, a.dependent,
                                    a.optional, a.counter_cache, counter, true, notes)
         return plan if a.as_name == ""
 
@@ -977,7 +989,8 @@ module Cybertrain
           next if child.nil?
 
           info.associations.each do |a|
-            next unless a.kind == :belongs_to && a.counter_cache && declared_class(a) == ModelNaming.model_class_name(table.name)
+            next unless a.kind == :belongs_to && a.counter_cache &&
+              declared_class(a) == ModelNaming.model_class_name(table.name)
 
             name = counter_column(child, declared_key(a, child), table, infos)
             out << name unless table.column(name).nil? || out.include?(name)

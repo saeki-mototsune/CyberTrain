@@ -774,7 +774,8 @@ module Cybertrain
 
     # Every column, keyed by its SQL name, `"id"` first, with typed values.
     # @example
-    #   article.attributes  # => {"id" => 1, "title" => "Hello", "body" => "...", "created_at" => 2026-10-05 09:00:00 UTC, ...}
+    #   article.attributes
+    #   # => {"id" => 1, "title" => "Hello", "body" => "...", "created_at" => 2026-10-05 09:00:00 UTC, ...}
     # @return [Hash{String => Object}]
     # @api public
     def attributes

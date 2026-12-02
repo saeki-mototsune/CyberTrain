@@ -203,7 +203,11 @@ module Cybertrain
           members.each_key do |k|
             out << ", " unless first
             first = false
-            piece = ParameterFilter.filter?(k) ? ParameterFilter::FILTERED.inspect : ErrorPage.filtered_json(members[k], depth + 1)
+            piece = if ParameterFilter.filter?(k)
+                      ParameterFilter::FILTERED.inspect
+                    else
+                      ErrorPage.filtered_json(members[k], depth + 1)
+                    end
             out << k.inspect << "=>" << piece
           end
           out << "}"

@@ -80,7 +80,10 @@ module Cybertrain
         out = Array.new(0) { "" }
         return out unless messages_table?
 
-        rows = DB.with { |c| c.execute("SELECT payload FROM cybertrain_messages WHERE stream = ? AND id > ? ORDER BY id", Cast.binds(name, floor)) }
+        rows = DB.with do |c|
+          c.execute("SELECT payload FROM cybertrain_messages WHERE stream = ? AND id > ? ORDER BY id",
+                    Cast.binds(name, floor))
+        end
         rows.each { |r| out << Cast.str(r["payload"]) }
         out
       end

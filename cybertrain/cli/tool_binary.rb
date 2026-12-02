@@ -237,7 +237,8 @@ module Cybertrain
       # A byte of an identifier (a letter, a digit, "_" or a byte of a
       # multibyte character).
       def self.name_byte?(byte)
-        (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || (byte >= 48 && byte <= 57) || byte == 95 || byte >= 128
+        (byte >= 97 && byte <= 122) || (byte >= 65 && byte <= 90) || (byte >= 48 && byte <= 57) ||
+          byte == 95 || byte >= 128
       end
 
       # "require_relative" or "require" when that word starts at i (not
@@ -284,7 +285,8 @@ module Cybertrain
         # `def require`.
         head = i
         head -= 1 while head > start && blank?(text.getbyte(head - 1).to_i)
-        head < i && text[0, head].to_s.end_with?("def") && (head - 3 == start || !name_byte?(text.getbyte(head - 4).to_i))
+        head < i && text[0, head].to_s.end_with?("def") &&
+          (head - 3 == start || !name_byte?(text.getbyte(head - 4).to_i))
       end
 
       # The line from its first word (word, at i) as one string literal

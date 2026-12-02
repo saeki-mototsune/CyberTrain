@@ -318,7 +318,9 @@ module Cybertrain
       # missing only for that instant rather than for the whole copy.
       def self.assemble(root, name)
         binary = "#{root}/build/bin/#{name}"
-        raise InvalidArgument, "build/bin/#{name} is missing: `spin build #{name}` did not produce it" unless File.exist?(binary)
+        unless File.exist?(binary)
+          raise InvalidArgument, "build/bin/#{name} is missing: `spin build #{name}` did not produce it"
+        end
 
         dist = "#{root}/dist"
         Templates.mkdir_p(dist)

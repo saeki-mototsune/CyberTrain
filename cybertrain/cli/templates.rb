@@ -93,7 +93,9 @@ module Cybertrain
           specs = Array.new(0) { "" }
           lines.each { |line| specs << Gen::Dialect.required_spec(line.strip) }
           everything = ""
-          EVERYTHING_REQUIRES.each { |line| everything = line if everything.empty? && specs.include?(Gen::Dialect.required_spec(line)) }
+          EVERYTHING_REQUIRES.each do |line|
+            everything = line if everything.empty? && specs.include?(Gen::Dialect.required_spec(line))
+          end
           unless everything.empty?
             puts "identical #{rel} (#{everything} loads #{features.join(", ")})"
             next

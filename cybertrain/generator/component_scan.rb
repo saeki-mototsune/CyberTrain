@@ -8,11 +8,13 @@ module Cybertrain
   module Gen
     # What the lexical scan found in one app/components file.
     class ComponentInfo
-      attr_reader :file, :class_name, :superclass_name, :ivars, :view_methods, :keywords_required, :keywords_optional, :template
+      attr_reader :file, :class_name, :superclass_name, :ivars, :view_methods, :keywords_required,
+        :keywords_optional, :template
 
       # template: the Views engine name of its .html.erb
       # ("__components/card_component.html.erb").
-      def initialize(file, class_name, superclass_name, ivars, view_methods, keywords_required, keywords_optional, template)
+      def initialize(file, class_name, superclass_name, ivars, view_methods, keywords_required,
+                     keywords_optional, template)
         @file = file
         @class_name = class_name
         @superclass_name = superclass_name

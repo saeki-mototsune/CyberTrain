@@ -34,9 +34,15 @@ module Cybertrain
           type = parts.size > 1 ? parts[1].to_s : "string"
           raise InvalidArgument, "bad attribute '#{arg}': use name[:type]" if parts.size > 2
           raise InvalidArgument, "bad attribute name '#{attr}'" unless Templates.identifier?(attr)
-          raise InvalidArgument, "unknown type '#{type}' for #{attr} (use #{TYPES.join(", ")})" unless TYPES.include?(type)
-          raise InvalidArgument, "'#{attr}' is a name Cybertrain::Component already uses; pick another attribute" if RESERVED.include?(attr)
-          raise InvalidArgument, "'#{attr}' is a Ruby keyword and cannot name an attribute" if Ident.unusable_reason(attr) == "keyword"
+          unless TYPES.include?(type)
+            raise InvalidArgument, "unknown type '#{type}' for #{attr} (use #{TYPES.join(", ")})"
+          end
+          if RESERVED.include?(attr)
+            raise InvalidArgument, "'#{attr}' is a name Cybertrain::Component already uses; pick another attribute"
+          end
+          if Ident.unusable_reason(attr) == "keyword"
+            raise InvalidArgument, "'#{attr}' is a Ruby keyword and cannot name an attribute"
+          end
           raise InvalidArgument, "duplicate attribute '#{attr}'" if names.include?(attr)
 
           names << attr

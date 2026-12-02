@@ -145,8 +145,12 @@ module Cybertrain
 
           assigns = view_assigns
           layout = mailer_layout
-          html = Views.render_mailer_view(html_view, assigns, layout.empty? ? "" : "layouts/#{layout}.html.erb") if has_html
-          text = Views.render_mailer_view(text_view, assigns, layout.empty? ? "" : "layouts/#{layout}.text.erb") if has_text
+          if has_html
+            html = Views.render_mailer_view(html_view, assigns, layout.empty? ? "" : "layouts/#{layout}.html.erb")
+          end
+          if has_text
+            text = Views.render_mailer_view(text_view, assigns, layout.empty? ? "" : "layouts/#{layout}.text.erb")
+          end
         end
         message = MailMessage.new(to: to.to_s, subject: title, body: text, html: html, from: sender,
                                   attachments: @attachments.attachment_list)

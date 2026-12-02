@@ -28,7 +28,9 @@ module Cybertrain
       return "cannot contain '/'" if name.include?("/")
       # Whitespace splits the target in the places that do not quote it, and
       # a newline ends a command line.
-      return "cannot contain whitespace" if name.include?(" ") || name.include?("\t") || name.include?("\n") || name.include?("\r")
+      if name.include?(" ") || name.include?("\t") || name.include?("\n") || name.include?("\r")
+        return "cannot contain whitespace"
+      end
 
       ""
     end

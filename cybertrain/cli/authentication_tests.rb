@@ -683,7 +683,8 @@ module Cybertrain
       # confirmations_controller_test.rb's).
       def self.registrations_controller_test(confirmable = false)
         text = registrations_controller_test_body
-        SourceEdit.splice(text, "@SIGN_UP_TEST@", SourceEdit.margin(confirmable ? sign_up_confirm_test : sign_up_sign_in_test, 2))
+        SourceEdit.splice(text, "@SIGN_UP_TEST@",
+                          SourceEdit.margin(confirmable ? sign_up_confirm_test : sign_up_sign_in_test, 2))
       end
 
       def self.registrations_controller_test_body
@@ -2176,7 +2177,8 @@ module Cybertrain
       # checks of the foreign key the database refuses (accounts_fk_check).
       def self.accounts_controller_test(confirmable = false, adapter = "sqlite")
         text = SourceEdit.splice(accounts_controller_test_body, "@ADDRESS_HELPERS@",
-                                 SourceEdit.margin(confirmable ? accounts_test_confirm_helpers : accounts_test_address_helpers, 2))
+                                 SourceEdit.margin(confirmable ? accounts_test_confirm_helpers :
+                                                                 accounts_test_address_helpers, 2))
         text = SourceEdit.splice(text, "@FK_CHECK@", accounts_fk_check(adapter))
         text = SourceEdit.splice(text, "@NOTES_TABLE@", accounts_notes_table(adapter))
         SourceEdit.splice(text, "@HELPERS@", with_config_helper)
@@ -2714,7 +2716,9 @@ module Cybertrain
       # form (confirmations_race_trigger_mysql).
       def self.confirmations_controller_test(app, invite_only = false, adapter = "sqlite")
         text = confirmations_controller_test_body
-        text = SourceEdit.splice(text, "@FIRST_USER_TEST@", SourceEdit.margin(invite_only ? confirmations_setup_test : confirmations_sign_up_test, 2))
+        text = SourceEdit.splice(text, "@FIRST_USER_TEST@",
+                                 SourceEdit.margin(invite_only ? confirmations_setup_test :
+                                                                 confirmations_sign_up_test, 2))
         text = SourceEdit.splice(text, "@HELPERS@", with_config_helper)
         text = text.gsub(BASE_URL_ENV_MARK, base_url_env(app))
         text = text.gsub("@APP@", app)

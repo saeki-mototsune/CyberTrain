@@ -488,7 +488,9 @@ module Cybertrain
       # Exactly `count` bytes. Raises ProtocolError when the stream ends first.
       def read_exact(count)
         while buffered < count
-          raise ProtocolError, "#{@stream.stream_label}: the connection closed before the body was complete" unless fill_more
+          unless fill_more
+            raise ProtocolError, "#{@stream.stream_label}: the connection closed before the body was complete"
+          end
         end
         out = @rbuf.byteslice(@rpos, count)
         @rpos += count

@@ -238,7 +238,9 @@ module Cybertrain
       return true if text == "1" || text == "true"
       return false if text == "0" || text == "false"
 
-      Cybertrain.logger.warn("#{env}=#{text.inspect} is not a boolean (1/true or 0/false); using the default #{default}")
+      Cybertrain.logger.warn(
+        "#{env}=#{text.inspect} is not a boolean (1/true or 0/false); using the default #{default}"
+      )
       default
     end
 

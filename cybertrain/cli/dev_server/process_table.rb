@@ -20,7 +20,9 @@ module Cybertrain
         stat = proc_stat(pid)
         # After the parenthesised command name: the state, then the parent.
         text = stat.nil? || stat.rindex(")").nil? ? nil : stat[(stat.rindex(")") + 1)..].split[1]
-        text = IO.popen(["ps", "-o", "ppid=", "-p", pid.to_s], in: File::NULL, err: File::NULL, &:read).strip if text.nil?
+        if text.nil?
+          text = IO.popen(["ps", "-o", "ppid=", "-p", pid.to_s], in: File::NULL, err: File::NULL, &:read).strip
+        end
         text.match?(/\A[0-9]+\z/) ? text.to_i : nil
       rescue SystemCallError
         nil

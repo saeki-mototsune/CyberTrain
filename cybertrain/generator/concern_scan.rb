@@ -45,7 +45,8 @@ module Cybertrain
     class ConcernInfo
       attr_reader :concern_file, :concern_name, :concern_line, :included_body, :class_method_lines,
                   :class_method_names, :class_method_line_numbers, :concern_includes, :include_line_numbers,
-                  :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :callback_count, :rescue_count,
+                  :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :callback_count,
+                  :rescue_count,
                   :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs
 
       def initialize(concern_file, concern_name, concern_line)
@@ -282,7 +283,9 @@ module Cybertrain
             one_line = HelperScan.endless?(text) || (line.include?(";") && (HelperScan.strip_comment(line).end_with?(" end") || HelperScan.strip_comment(line).end_with?(";end")))
             i = skip_block(lines, i, indent) unless one_line
             add_ivars(info, lines, start - 1, i)
-            info.concern_defs << def_of(file, start, text, info.concern_def_errors) unless line.start_with?("def self.") || HelperScan.setter?(text) || text.match(HelperScan::DEF_LINE).nil?
+            unless line.start_with?("def self.") || HelperScan.setter?(text) || text.match(HelperScan::DEF_LINE).nil?
+              info.concern_defs << def_of(file, start, text, info.concern_def_errors)
+            end
             next
           end
           ControllerScan.ivar_names(raw).each { |n| info.concern_ivars << n unless info.concern_ivars.include?(n) }
@@ -356,7 +359,9 @@ module Cybertrain
 
           info.count_callback if raw.match?(ControllerScan::CALLBACK_DECLARATION)
           info.count_rescue if raw.match?(ControllerScan::RESCUE_DECLARATION)
-          ControllerScan.callback_names(raw).each { |n| info.concern_callbacks << n unless info.concern_callbacks.include?(n) }
+          ControllerScan.callback_names(raw).each do |n|
+            info.concern_callbacks << n unless info.concern_callbacks.include?(n)
+          end
           ControllerScan.rate_limit_refs_at(file, lines, j).each do |ref|
             info.concern_rate_limit_refs << ref
             n = ref.rate_limit_method

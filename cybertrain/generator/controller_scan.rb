@@ -199,7 +199,8 @@ module Cybertrain
             def_indent = -1
             next
           end
-          if class_indent < 0 && !module_indents.empty? && indent <= module_indents.last && SourceText.closing_end?(stripped)
+          if class_indent < 0 && !module_indents.empty? && indent <= module_indents.last &&
+             SourceText.closing_end?(stripped)
             modules.pop
             module_indents.pop
             next

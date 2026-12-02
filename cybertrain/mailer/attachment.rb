@@ -133,7 +133,8 @@ module Cybertrain
 
       # A-Z a-z 0-9 . _ - +
       def self.cid_byte?(b)
-        (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 46 || b == 95 || b == 45 || b == 43
+        (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 46 ||
+          b == 95 || b == 45 || b == 43
       end
 
       # "type/subtype" of RFC 2045 token characters (no parameters).

@@ -402,7 +402,8 @@ module Cybertrain
         end
         inner = within.dup
         inner << concern.concern_name
-        info = scan_source(concern.concern_file, concern_source(concern, File.read(concern.concern_file)), concerns, inner)
+        info = scan_source(concern.concern_file, concern_source(concern, File.read(concern.concern_file)),
+                           concerns, inner)
         if info.nil?
           msg = "#{concern.concern_file}:#{concern.concern_line}: module #{concern.concern_name} could not be read as a model concern"
           raise Error, msg
@@ -926,7 +927,9 @@ module Cybertrain
           # A through association reads its key and class from the
           # associations it goes through (docs/design.md D93).
           ["dependent", "class_name", "foreign_key", "as"].each do |o|
-            raise Error, what + "#{o}: does not go with through: (the key and class come from source:)" if seen.include?(o)
+            if seen.include?(o)
+              raise Error, what + "#{o}: does not go with through: (the key and class come from source:)"
+            end
           end
         end
         # A polymorphic pair always uses `<name>_type` and `<name>_id`

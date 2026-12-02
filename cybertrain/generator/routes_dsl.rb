@@ -509,15 +509,20 @@ module Cybertrain
           next if !except.nil? && except.include?(action)
 
           case action
-          when :index then add_standard(used, "GET", collection_path, target, "index", collection_name, collection_args, format)
-          when :create then add_standard(used, "POST", collection_path, target, "create", collection_name, collection_args, format)
-          when :new then add_standard(used, "GET", "#{collection_path}/new", target, "new", "new_#{member_name}", collection_args, format)
-          when :edit then add_standard(used, "GET", "#{member_path}/edit", target, "edit", "edit_#{member_name}", member_args, format)
+          when :index then add_standard(used, "GET", collection_path, target, "index", collection_name,
+                                        collection_args, format)
+          when :create then add_standard(used, "POST", collection_path, target, "create", collection_name,
+                                         collection_args, format)
+          when :new then add_standard(used, "GET", "#{collection_path}/new", target, "new", "new_#{member_name}",
+                                      collection_args, format)
+          when :edit then add_standard(used, "GET", "#{member_path}/edit", target, "edit", "edit_#{member_name}",
+                                       member_args, format)
           when :show then add_standard(used, "GET", member_path, target, "show", member_name, member_args, format)
           when :update
             add_standard(used, "PATCH", member_path, target, "update", member_name, member_args, format)
             add_standard(used, "PUT", member_path, target, "update", member_name, member_args, format)
-          when :destroy then add_standard(used, "DELETE", member_path, target, "destroy", member_name, member_args, format)
+          when :destroy then add_standard(used, "DELETE", member_path, target, "destroy", member_name,
+                                          member_args, format)
           end
         end
         nil
@@ -624,7 +629,9 @@ module Cybertrain
       private
 
       def within(mode, block)
-        raise ArgumentError, "#{mode} must be used inside resources" if @mode == "top" || (mode == "collection" && @collection_path.empty?)
+        if @mode == "top" || (mode == "collection" && @collection_path.empty?)
+          raise ArgumentError, "#{mode} must be used inside resources"
+        end
 
         saved = save_scope
         @mode = mode
@@ -662,7 +669,9 @@ module Cybertrain
           return "member"
         end
         if where == "collection"
-          raise ArgumentError, "on: :collection must be used inside resources" if @mode == "top" || @collection_path.empty?
+          if @mode == "top" || @collection_path.empty?
+            raise ArgumentError, "on: :collection must be used inside resources"
+          end
 
           return "collection"
         end
@@ -692,10 +701,12 @@ module Cybertrain
         case route_mode(on)
         when "member"
           args = join_args(@member_args, path_args(segment, last_literal(@member_path)))
-          add_spec(verb, "#{@member_path}/#{segment}", controller, action, custom_name("#{word}_#{@member_name}", as), args, format)
+          add_spec(verb, "#{@member_path}/#{segment}", controller, action,
+                   custom_name("#{word}_#{@member_name}", as), args, format)
         when "collection"
           args = join_args(@collection_args, path_args(segment, last_literal(@collection_path)))
-          add_spec(verb, "#{@collection_path}/#{segment}", controller, action, custom_name("#{word}_#{@collection_name}", as), args, format)
+          add_spec(verb, "#{@collection_path}/#{segment}", controller, action,
+                   custom_name("#{word}_#{@collection_name}", as), args, format)
         else
           pattern = "#{@path_prefix}/#{segment}"
           raise ArgumentError, "#{verb} #{pattern} needs to: \"controller#action\"" if controller == ""

@@ -284,7 +284,9 @@ module Cybertrain
     # 3 for a valid `%XX` escape at byte i of s (before `limit`), else 1.
     def self.escape_width(s, i, limit)
       return 1 unless s.getbyte(i) == 37 && i + 2 < limit
-      return 1 unless ParameterFilter.hex_value(s.getbyte(i + 1)) >= 0 && ParameterFilter.hex_value(s.getbyte(i + 2)) >= 0
+      unless ParameterFilter.hex_value(s.getbyte(i + 1)) >= 0 && ParameterFilter.hex_value(s.getbyte(i + 2)) >= 0
+        return 1
+      end
 
       3
     end
@@ -303,8 +305,10 @@ module Cybertrain
         if b == 43
           bytes << 32
           i += 1
-        elsif b == 37 && i + 2 < stop && ParameterFilter.hex_value(s.getbyte(i + 1)) >= 0 && ParameterFilter.hex_value(s.getbyte(i + 2)) >= 0
-          bytes << ParameterFilter.lower_byte(ParameterFilter.hex_value(s.getbyte(i + 1)) * 16 + ParameterFilter.hex_value(s.getbyte(i + 2)))
+        elsif b == 37 && i + 2 < stop && ParameterFilter.hex_value(s.getbyte(i + 1)) >= 0 &&
+              ParameterFilter.hex_value(s.getbyte(i + 2)) >= 0
+          bytes << ParameterFilter.lower_byte(ParameterFilter.hex_value(s.getbyte(i + 1)) * 16 +
+                                              ParameterFilter.hex_value(s.getbyte(i + 2)))
           i += 3
         else
           bytes << ParameterFilter.lower_byte(b)

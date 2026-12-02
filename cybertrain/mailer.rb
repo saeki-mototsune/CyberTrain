@@ -185,12 +185,16 @@ module Cybertrain
           raise Net::ProtocolError, "#{@session_label}: the server's reply is not SMTP" unless Mailer.reply_line?(line)
 
           this_code = (line.getbyte(0) - 48) * 100 + (line.getbyte(1) - 48) * 10 + (line.getbyte(2) - 48)
-          raise Net::ProtocolError, "#{@session_label}: a multi-line reply changed its code" if code >= 0 && this_code != code
+          if code >= 0 && this_code != code
+            raise Net::ProtocolError, "#{@session_label}: a multi-line reply changed its code"
+          end
 
           code = this_code
           text = n > 4 ? line.byteslice(4, n - 4) : ""
           lines << text
-          raise Net::LimitError, "#{@session_label}: a reply of more than #{MAX_REPLY_LINES} lines" if lines.size > MAX_REPLY_LINES
+          if lines.size > MAX_REPLY_LINES
+            raise Net::LimitError, "#{@session_label}: a reply of more than #{MAX_REPLY_LINES} lines"
+          end
           return SmtpReply.new(code, lines) if n == 3 || line.getbyte(3) == 32
         end
         SmtpReply.new(code, lines)
@@ -303,7 +307,9 @@ module Cybertrain
       # :test connects nowhere, so it needs no host (a given one is still
       # checked).
       unless @mail_delivery_method == :test && @mail_host.empty?
-        raise ArgumentError, "no SMTP host: set CYBERTRAIN_SMTP_HOST (Config#smtp_host) or pass host:" if @mail_host.empty?
+        if @mail_host.empty?
+          raise ArgumentError, "no SMTP host: set CYBERTRAIN_SMTP_HOST (Config#smtp_host) or pass host:"
+        end
         raise ArgumentError, "the SMTP host name is malformed" unless Mailer.host_name?(@mail_host)
       end
       unless @mail_tls == "starttls" || @mail_tls == "tls" || @mail_tls == "none"
@@ -312,7 +318,9 @@ module Cybertrain
       raise ArgumentError, "the EHLO name is malformed" unless Mailer.host_name?(@helo_name)
 
       configured_port = port.to_i
-      raise ArgumentError, "the SMTP port must be from 1 to 65535 (0 for the mode's)" if configured_port < 0 || configured_port > 65_535
+      if configured_port < 0 || configured_port > 65_535
+        raise ArgumentError, "the SMTP port must be from 1 to 65535 (0 for the mode's)"
+      end
 
       @mail_port = configured_port == 0 ? Mailer.default_port(@mail_tls) : configured_port
       raise ArgumentError, "timeout must be positive" unless @mail_timeout > 0.0
@@ -353,7 +361,8 @@ module Cybertrain
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
     def deliver(to:, subject:, body:, html: "", from: "")
-      deliver_message(MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s, from: from.to_s))
+      deliver_message(MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s,
+                                      from: from.to_s))
     end
 
     # Sends a {MailMessage} with the settings in {Config}: what
@@ -699,7 +708,8 @@ module Cybertrain
 
     # RFC 5322 specials other than "@" and ".".
     def self.special_byte?(b)
-      b == 60 || b == 62 || b == 40 || b == 41 || b == 91 || b == 93 || b == 44 || b == 59 || b == 58 || b == 92 || b == 34
+      b == 60 || b == 62 || b == 40 || b == 41 || b == 91 || b == 93 || b == 44 || b == 59 ||
+        b == 58 || b == 92 || b == 34
     end
 
     # "a@x, b@y" into its addresses, each checked; at least one, at most
@@ -745,7 +755,9 @@ module Cybertrain
     # Raises ArgumentError for a subject with CR, LF or NUL (header
     # injection), invalid UTF-8, or more than MAX_SUBJECT_BYTES bytes.
     def self.check_subject(subject)
-      raise ArgumentError, "the subject is longer than #{MAX_SUBJECT_BYTES} bytes" if subject.bytesize > MAX_SUBJECT_BYTES
+      if subject.bytesize > MAX_SUBJECT_BYTES
+        raise ArgumentError, "the subject is longer than #{MAX_SUBJECT_BYTES} bytes"
+      end
 
       i = 0
       n = subject.bytesize

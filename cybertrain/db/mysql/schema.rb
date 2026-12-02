@@ -162,7 +162,8 @@ module Cybertrain
               end
             elsif b == 39
               quoted = true
-            elsif b == 95 && plain.byteslice(i, 9) == "_utf8mb4'" && (i == 0 || !SchemaReader.word_byte?(plain.getbyte(i - 1)))
+            elsif b == 95 && plain.byteslice(i, 9) == "_utf8mb4'" &&
+                  (i == 0 || !SchemaReader.word_byte?(plain.getbyte(i - 1)))
               i += 8
               next
             end

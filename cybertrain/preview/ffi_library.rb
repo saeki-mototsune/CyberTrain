@@ -75,7 +75,9 @@ module Cybertrain
           File.delete(path) if stat
           compile(source, libs, path)
           unsafe = problem(File.stat(path))
-          raise CacheError, "#{path} #{unsafe} right after it was compiled; the CRuby preview does not load it" if unsafe
+          if unsafe
+            raise CacheError, "#{path} #{unsafe} right after it was compiled; the CRuby preview does not load it"
+          end
 
           path
         end

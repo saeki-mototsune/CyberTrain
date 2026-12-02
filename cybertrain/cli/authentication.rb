@@ -357,8 +357,12 @@ module Cybertrain
         routes_path = Scaffold.require_routes!(root)
 
         controller_path = File.join(root, "app/controllers/application_controller.rb")
-        raise InvalidArgument, "#{controller_path} not found: run this inside a cybertrain app" unless File.exist?(controller_path)
-        raise InvalidArgument, "#{controller_path} has no `#{CLASS_LINE}` line" if File.read(controller_path).index(CLASS_LINE).nil?
+        unless File.exist?(controller_path)
+          raise InvalidArgument, "#{controller_path} not found: run this inside a cybertrain app"
+        end
+        if File.read(controller_path).index(CLASS_LINE).nil?
+          raise InvalidArgument, "#{controller_path} has no `#{CLASS_LINE}` line"
+        end
 
         # Both modes require the user command from bin/<app>.rb.
         app = Build.app_name(root)
@@ -367,7 +371,9 @@ module Cybertrain
         bin_path = File.join(root, "bin/#{app}.rb")
         raise InvalidArgument, "#{bin_path} not found: run this inside a cybertrain app" unless File.exist?(bin_path)
         bin_source = File.read(bin_path)
-        raise InvalidArgument, "#{bin_path} has no line starting with `#{MAIN_RUN_LINE}`" if SourceEdit.line_start(bin_source, MAIN_RUN_LINE) < 0
+        if SourceEdit.line_start(bin_source, MAIN_RUN_LINE) < 0
+          raise InvalidArgument, "#{bin_path} has no line starting with `#{MAIN_RUN_LINE}`"
+        end
         conflict = Gen::Dialect.entry_conflict(bin_source, "bin/#{app}.rb")
         raise InvalidArgument, conflict unless conflict.empty?
 
@@ -375,8 +381,12 @@ module Cybertrain
 
         # Both modes declare the base_url setting in config/app.rb.
         config_path = File.join(root, "config/app.rb")
-        raise InvalidArgument, "#{config_path} not found: run this inside a cybertrain app" unless File.exist?(config_path)
-        raise InvalidArgument, "#{config_path} has no `#{CONFIGURE_LINE}` line" if File.read(config_path).index(CONFIGURE_LINE).nil?
+        unless File.exist?(config_path)
+          raise InvalidArgument, "#{config_path} not found: run this inside a cybertrain app"
+        end
+        if File.read(config_path).index(CONFIGURE_LINE).nil?
+          raise InvalidArgument, "#{config_path} has no `#{CONFIGURE_LINE}` line"
+        end
 
         result = GenerateResult.new(Array.new(0) { "" }, Array.new(0) { "" }, Array.new(0) { "" }, Array.new(0) { "" })
         record_migration(result, root, migration_path(root, "users"), users_migration(confirmable))
@@ -396,19 +406,26 @@ module Cybertrain
         unconfirmed_setup = confirmable ? "until this diff is applied, the first user /setup creates is not confirmed and cannot sign in (a password reset confirms it)" : ""
         record_file(result, root, "app/models/user.rb", user_model(app, confirmable, adapter), force)
         record_file(result, root, "app/models/session.rb", session_model, force)
-        record_file(result, root, "app/controllers/concerns/authentication.rb", authentication_concern(app, confirmable), force, unconfirmed_concern)
-        record_file(result, root, "app/controllers/sessions_controller.rb", sessions_controller(confirmable), force, unconfirmed_sign_in)
+        record_file(result, root, "app/controllers/concerns/authentication.rb",
+                    authentication_concern(app, confirmable), force, unconfirmed_concern)
+        record_file(result, root, "app/controllers/sessions_controller.rb", sessions_controller(confirmable), force,
+                    unconfirmed_sign_in)
         if invite_only
-          record_file(result, root, "app/controllers/setup_controller.rb", setup_controller(app, confirmable, adapter), force, unconfirmed_setup)
+          record_file(result, root, "app/controllers/setup_controller.rb", setup_controller(app, confirmable, adapter),
+                      force, unconfirmed_setup)
         else
-          record_file(result, root, "app/controllers/registrations_controller.rb", registrations_controller(confirmable), force, unconfirmed_sign_up)
+          record_file(result, root, "app/controllers/registrations_controller.rb",
+                      registrations_controller(confirmable), force, unconfirmed_sign_up)
         end
         record_file(result, root, "app/controllers/passwords_controller.rb", passwords_controller(confirmable), force)
-        record_file(result, root, "app/controllers/confirmations_controller.rb", confirmations_controller, force) if confirmable
+        if confirmable
+          record_file(result, root, "app/controllers/confirmations_controller.rb", confirmations_controller, force)
+        end
         record_file(result, root, "app/controllers/accounts_controller.rb", accounts_controller(confirmable), force)
         record_file(result, root, "app/mailers/passwords_mailer.rb", passwords_mailer, force)
         record_file(result, root, "app/mailers/confirmations_mailer.rb", confirmations_mailer, force) if confirmable
-        record_file(result, root, "app/commands/user_command.rb", user_command(app, invite_only, confirmable, adapter), force)
+        record_file(result, root, "app/commands/user_command.rb",
+                    user_command(app, invite_only, confirmable, adapter), force)
         record_file(result, root, "app/views/sessions/new.html.erb", sessions_new_view(invite_only, confirmable), force)
         record_file(result, root, "app/views/sessions/_nav.html.erb", nav_partial, force)
         if invite_only
@@ -427,15 +444,22 @@ module Cybertrain
         record_file(result, root, "test/fixtures/users.yml", users_fixture(confirmable), force)
         record_file(result, root, Templates::SESSION_TEST_HELPER, session_test_helper, force)
         record_file(result, root, "test/models/user_test.rb", user_model_test, force)
-        record_file(result, root, "test/controllers/sessions_controller_test.rb", sessions_controller_test(invite_only), force)
+        record_file(result, root, "test/controllers/sessions_controller_test.rb",
+                    sessions_controller_test(invite_only), force)
         if invite_only
           record_file(result, root, "test/integration/first_run_test.rb", first_run_test(app, adapter), force)
         else
-          record_file(result, root, "test/controllers/registrations_controller_test.rb", registrations_controller_test(confirmable), force)
+          record_file(result, root, "test/controllers/registrations_controller_test.rb",
+                      registrations_controller_test(confirmable), force)
         end
-        record_file(result, root, "test/controllers/passwords_controller_test.rb", passwords_controller_test(app), force)
-        record_file(result, root, "test/controllers/accounts_controller_test.rb", accounts_controller_test(confirmable, adapter), force)
-        record_file(result, root, "test/controllers/confirmations_controller_test.rb", confirmations_controller_test(app, invite_only, adapter), force) if confirmable
+        record_file(result, root, "test/controllers/passwords_controller_test.rb",
+                    passwords_controller_test(app), force)
+        record_file(result, root, "test/controllers/accounts_controller_test.rb",
+                    accounts_controller_test(confirmable, adapter), force)
+        if confirmable
+          record_file(result, root, "test/controllers/confirmations_controller_test.rb",
+                      confirmations_controller_test(app, invite_only, adapter), force)
+        end
         record_file(result, root, "test/integration/remember_me_test.rb", remember_me_integration_test, force)
         record_file(result, root, "test/integration/lockout_test.rb", lockout_integration_test, force)
         record_file(result, root, "test/integration/admin_test.rb", admin_integration_test(app), force)
@@ -532,7 +556,9 @@ module Cybertrain
         end
         if confirmable
           CONFIRMABLE_COLUMNS.each do |col|
-            out << "    add_column \"#{col[0]}\", \"#{col[1]}\", #{col[2]}\n" unless column_present?(root, col[0], col[1])
+            unless column_present?(root, col[0], col[1])
+              out << "    add_column \"#{col[0]}\", \"#{col[1]}\", #{col[2]}\n"
+            end
           end
         end
         out
@@ -896,7 +922,9 @@ module Cybertrain
         source = File.read(path)
         confirmations = confirmable ? "#{CONFIRMATIONS_ROUTE_MARK}, " : ""
         if source.index(ROUTE_MARK).nil?
-          File.write(path, SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(routes_block(invite_only, confirmable))))
+          File.write(path,
+                     SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE,
+                                                  SourceEdit.indent(routes_block(invite_only, confirmable))))
           puts "route #{ROUTE_MARK}, #{PASSWORDS_ROUTE_MARK}, #{confirmations}#{ACCOUNT_ROUTE_MARK}, get/post #{invite_only ? "/setup" : "/sign_up"}"
           return true
         end
@@ -1405,10 +1433,12 @@ module Cybertrain
         text = text.sub("@CONFIRMABLE_COLUMN_NAMES@", confirmable ? ", confirmed_at,\n# unconfirmed_email" : "")
         text = SourceEdit.splice(text, "@CONFIRMATION_TOKEN_TTL@", confirmable ? confirmation_token_ttl_lines : "")
         text = SourceEdit.splice(text, "@VALIDATE_UNCONFIRMED_EMAIL@", confirmable ? "    user.validate_unconfirmed_email\n" : "")
-        text = SourceEdit.splice(text, "@FIND_BY_CONFIRMATION_TOKEN@", confirmable ? find_by_confirmation_token_method : "")
+        text = SourceEdit.splice(text, "@FIND_BY_CONFIRMATION_TOKEN@",
+                                 confirmable ? find_by_confirmation_token_method : "")
         text = SourceEdit.splice(text, "@CONFIRMATION_METHODS@", confirmable ? confirmation_methods(adapter) : "")
         text = SourceEdit.splice(text, "@COUNT_UPDATE@", count_update_line(adapter))
-        SourceEdit.splice(text, "@VALIDATE_UNCONFIRMED_EMAIL_METHOD@", confirmable ? validate_unconfirmed_email_method : "")
+        SourceEdit.splice(text, "@VALIDATE_UNCONFIRMED_EMAIL_METHOD@",
+                          confirmable ? validate_unconfirmed_email_method : "")
       end
 
       # --confirmable's pieces of app/models/user.rb (user_model).

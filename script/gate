@@ -15,7 +15,10 @@
 # site/assets/fonts/ are left alone):
 #   * no trailing whitespace, a final newline, LF line endings;
 #   * no merge-conflict markers;
-#   * Ruby files parse (`ruby -c`); YAML files load.
+#   * Ruby files parse (`ruby -c`); YAML files load;
+#   * the framework's and the CLI's Ruby (cybertrain/, cybertrain.rb, exe/)
+#     has no line over 120 characters, heredoc text and a string literal
+#     the limit falls inside excepted.
 # For the repository, when a file the checks read is in the set (every file,
 # without --staged):
 #   * Cybertrain::VERSION equals spin.toml's version, Cybertrain::SPINEL_TAG
@@ -179,6 +182,69 @@ elsif syntax.empty?
   ok("ruby syntax", "#{ruby_files.size} files")
 else
   fail!("ruby syntax", syntax)
+end
+
+# The framework's and the CLI's Ruby keeps its lines to LINE_LIMIT
+# characters (issue #309). Not counted: a heredoc's text (it is what a
+# generator writes into an app, laid out for that file), a line whose
+# character past the limit is inside a string literal or the backslash that
+# continues it (a message or an SQL statement is not split to fit), and the
+# generated locales bundle.
+LINE_LIMIT = 120
+LINE_LIMIT_PATH = %r{\A(cybertrain/.*\.rb|cybertrain\.rb|exe/[^/]+)\z}
+LINE_LIMIT_SKIP = %r{\Acybertrain/locales/bundled\.rb\z}
+
+# Line numbers of +src+ (UTF-8) over LINE_LIMIT that count: Ripper gives the
+# string literals and heredoc bodies, in byte columns.
+def long_lines(src)
+  require "ripper"
+  inside = Hash.new { |h, k| h[k] = [] } # line => [from, to) byte columns inside a literal
+  heredoc = {}
+  open_heredocs = 0
+  depth = 0
+  start = nil
+  Ripper.lex(src).each do |(l, c), ev, tok, _|
+    case ev
+    when :on_heredoc_beg then open_heredocs += 1
+    when :on_heredoc_end then open_heredocs -= 1
+    when :on_tstring_beg, :on_regexp_beg, :on_xstring_literal, :on_backtick,
+         :on_words_beg, :on_qwords_beg, :on_symbols_beg, :on_qsymbols_beg
+      depth += 1
+      start = [l, c] if depth == 1
+    when :on_tstring_end, :on_regexp_end, :on_label_end
+      if depth > 0
+        depth -= 1
+        if depth.zero?
+          (start[0]..l).each do |m|
+            inside[m] << [m == start[0] ? start[1] : 0, m == l ? c + tok.bytesize : Float::INFINITY]
+          end
+        end
+      end
+    when :on_tstring_content
+      (tok.count("\n") + 1).times { |i| heredoc[l + i] = true } if open_heredocs > 0 && depth.zero?
+    end
+  end
+  src.each_line.with_index(1).filter_map do |line, n|
+    body = line.chomp
+    next if body.length <= LINE_LIMIT || heredoc[n]
+    col = body[0, LINE_LIMIT].bytesize
+    # A literal continued by a backslash on the next line ends with that line.
+    n unless inside[n].any? do |from, to|
+      from <= col && (col < to || body.b[to..].to_s.match?(/\A *\\\z/))
+    end
+  end
+end
+
+limited = ruby_files.select { |f, _| f.match?(LINE_LIMIT_PATH) && !f.match?(LINE_LIMIT_SKIP) }
+too_long = limited.flat_map do |f, data|
+  long_lines(data.dup.force_encoding("UTF-8")).map { |n| "#{f}:#{n}" }
+end
+if limited.empty?
+  skip("line length", "no framework or CLI Ruby in the set")
+elsif too_long.empty?
+  ok("lines of #{LINE_LIMIT} characters or fewer", "#{limited.size} files")
+else
+  fail!("lines over #{LINE_LIMIT} characters (break them; see CONTRIBUTING.md)", too_long)
 end
 
 yaml_files = text_files.select { |f, _| YAML_EXT.include?(File.extname(f)) }

@@ -216,7 +216,9 @@ module Cybertrain
 
       text = digest.to_s
       return false unless text.bytesize == DIGEST_SIZE
-      return false unless text.getbyte(0) == 36 && text.getbyte(1) == 50 && text.getbyte(3) == 36 && text.getbyte(6) == 36
+      unless text.getbyte(0) == 36 && text.getbyte(1) == 50 && text.getbyte(3) == 36 && text.getbyte(6) == 36
+        return false
+      end
 
       minor = text.getbyte(2)
       return false unless minor == 97 || minor == 98 || minor == 121

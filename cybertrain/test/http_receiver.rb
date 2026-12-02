@@ -426,7 +426,8 @@ module Cybertrain
           take = n - off
           take = 65_535 if take > 65_535
           last = off + take >= n
-          out << HttpReceiver.rx_bytes([last ? 1 : 0, take & 0xFF, take >> 8, (take ^ 0xFFFF) & 0xFF, (take ^ 0xFFFF) >> 8])
+          out << HttpReceiver.rx_bytes([last ? 1 : 0, take & 0xFF, take >> 8, (take ^ 0xFFFF) & 0xFF,
+                                        (take ^ 0xFFFF) >> 8])
           out << s.byteslice(off, take) if take > 0
           off += take
           break if last
@@ -492,7 +493,9 @@ module Cybertrain
 
           half = total / 2
           out << HttpReceiver.rx_hex(half) << "\r\n" << body.byteslice(0, half) << "\r\n" if half > 0
-          out << HttpReceiver.rx_hex(total - half) << "\r\n" << body.byteslice(half, total - half) << "\r\n" if total - half > 0
+          if total - half > 0
+            out << HttpReceiver.rx_hex(total - half) << "\r\n" << body.byteslice(half, total - half) << "\r\n"
+          end
           out << "0\r\n\r\n"
           return out
         end

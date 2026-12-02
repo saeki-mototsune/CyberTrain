@@ -14,7 +14,9 @@ module Cybertrain
         rows = if kind.empty?
                  DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'queued'") }
                else
-                 DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'queued' AND kind = ?", [kind]) }
+                 DB.with do |c|
+                   c.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'queued' AND kind = ?", [kind])
+                 end
                end
         Cast.int(rows[0]["n"])
       end

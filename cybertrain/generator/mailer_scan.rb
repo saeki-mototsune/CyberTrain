@@ -80,7 +80,8 @@ module Cybertrain
       end
 
       def self.empty_info
-        MailerInfo.new("", "", "", Array.new(0) { empty_action }, Array.new(0) { "" }, "", "", false, Array.new(0) { "" })
+        MailerInfo.new("", "", "", Array.new(0) { empty_action }, Array.new(0) { "" }, "", "", false,
+                       Array.new(0) { "" })
       end
 
       # Every mailer class under dir (app/mailers), in load order.
@@ -151,7 +152,9 @@ module Cybertrain
         spans.each do |p|
           next unless p.defined_name == parent
           return nil if p.defined_file == d.defined_file && p.defined_line < d.defined_line
-          return nil if p.defined_file != d.defined_file && ordered.index(p.defined_file).to_i < ordered.index(d.defined_file).to_i
+          if p.defined_file != d.defined_file && ordered.index(p.defined_file).to_i < ordered.index(d.defined_file).to_i
+            return nil
+          end
 
           message = "#{d.defined_file}:#{d.defined_line}: #{d.defined_super} is defined in #{p.defined_file}, which does not " \
                     "load before this mailer -- define it in app/mailers/application_mailer.rb, above it in this file, " \
@@ -246,7 +249,8 @@ module Cybertrain
             layout_declared = true
           end
         end
-        MailerInfo.new(file, d.defined_name, parent, actions, ivars, from, layout_name, layout_declared, d.defined_scopes)
+        MailerInfo.new(file, d.defined_name, parent, actions, ivars, from, layout_name, layout_declared,
+                       d.defined_scopes)
       end
 
       # A name an action may have: a plain method name (not a setter, an

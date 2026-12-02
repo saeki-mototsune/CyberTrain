@@ -61,7 +61,8 @@ module Cybertrain
           readers[err_reader] = err
         end
         begin
-          pid = Process.spawn(env, *command, chdir: root, in: File::NULL, out: out_writer, err: err_writer, pgroup: true)
+          pid = Process.spawn(env, *command, chdir: root, in: File::NULL, out: out_writer,
+                              err: err_writer, pgroup: true)
         ensure
           [out_writer, err_writer].each { |io| io.close unless io.closed? }
         end

@@ -57,7 +57,8 @@ module Cybertrain
     end
 
     module FixtureScan
-      ERB_REFUSAL = "ERB is not supported in fixtures (there is no eval); set the value in setup or use travel_to".freeze
+      ERB_REFUSAL = "ERB is not supported in fixtures (there is no eval); " \
+                    "set the value in setup or use travel_to".freeze
       NESTED_REFUSAL = "fixtures hold one level of columns under each label".freeze
       TIMESTAMPS = %w[created_at updated_at].freeze
       # Rails' label for a fixture file's shared values: never a row.
@@ -189,7 +190,9 @@ module Cybertrain
           dot = key.index(".")
           if dot.nil?
             # A label with nothing under it: a row of defaults.
-            FixtureScan.refuse_fixture(path, entry.entry_line, NESTED_REFUSAL) if entry.entry_is_list || !entry.entry_null
+            if entry.entry_is_list || !entry.entry_null
+              FixtureScan.refuse_fixture(path, entry.entry_line, NESTED_REFUSAL)
+            end
             rows << FixtureScan.build_row(path, table, info, label, label_line, keys) unless label.empty?
             label = key
             label_line = entry.entry_line
@@ -205,7 +208,8 @@ module Cybertrain
             label_line = mappings.key?(owner) ? mappings[owner] : entry.entry_line
             keys = LocaleYaml.no_locale_entries
           end
-          keys << LocaleEntry.new(column, entry.entry_text, Array.new(0) { "" }, false, path, entry.entry_line, entry.entry_null)
+          keys << LocaleEntry.new(column, entry.entry_text, Array.new(0) { "" }, false, path, entry.entry_line,
+                                  entry.entry_null)
         end
         rows << FixtureScan.build_row(path, table, info, label, label_line, keys) unless label.empty?
         # DEFAULTS is checked like any label but never inserted: Rails
@@ -230,7 +234,8 @@ module Cybertrain
           literal = "NULL"
           if name == "id" && !table.without_id?
             unless k.entry_null
-              positive = FixtureScan.int64_text?(k.entry_text) && !k.entry_text.start_with?("-") && k.entry_text.to_i > 0
+              positive = FixtureScan.int64_text?(k.entry_text) && !k.entry_text.start_with?("-") &&
+                k.entry_text.to_i > 0
               FixtureScan.refuse_type(path, k, table.name, "a positive integer") unless positive
               id = k.entry_text.to_i
               given = true
@@ -314,7 +319,9 @@ module Cybertrain
           FixtureScan.refuse_type(path, key, table_name, "true or false") unless text == "true" || text == "false"
           text == "true" ? "1" : "0"
         when :date
-          FixtureScan.refuse_type(path, key, table_name, "a date such as 2026-11-01") unless FixtureScan.date_text?(text)
+          unless FixtureScan.date_text?(text)
+            FixtureScan.refuse_type(path, key, table_name, "a date such as 2026-11-01")
+          end
           "'#{text}'"
         when :datetime
           stamp = FixtureScan.datetime_text(text)

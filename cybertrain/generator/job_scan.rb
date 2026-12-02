@@ -56,7 +56,8 @@ module Cybertrain
       attr_reader :defined_name, :defined_file, :defined_line, :defined_super, :defined_indent,
                   :defined_one_line, :defined_scopes
 
-      def initialize(defined_name, defined_file, defined_line, defined_super, defined_indent, defined_one_line, defined_scopes)
+      def initialize(defined_name, defined_file, defined_line, defined_super, defined_indent, defined_one_line,
+                     defined_scopes)
         @defined_name = defined_name
         @defined_file = defined_file
         @defined_line = defined_line
@@ -380,7 +381,9 @@ module Cybertrain
         spans.each do |p|
           next unless p.defined_name == parent
           return nil if p.defined_file == d.defined_file && p.defined_line < d.defined_line
-          return nil if p.defined_file != d.defined_file && ordered.index(p.defined_file).to_i < ordered.index(d.defined_file).to_i
+          if p.defined_file != d.defined_file && ordered.index(p.defined_file).to_i < ordered.index(d.defined_file).to_i
+            return nil
+          end
 
           message = "#{d.defined_file}:#{d.defined_line}: #{written} is defined in #{p.defined_file}, which does not load " \
                     "before this job -- define it in app/jobs/application_job.rb, above it in this file, " \

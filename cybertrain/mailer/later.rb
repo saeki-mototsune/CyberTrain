@@ -138,7 +138,8 @@ module Cybertrain
       encoded = Cast.str(args["attachments"])
       begin
         attachments = Mailer.decode_attachments(encoded)
-        message = MailMessage.new(to: to, subject: subject, body: body, html: html, from: from, attachments: attachments)
+        message = MailMessage.new(to: to, subject: subject, body: body, html: html, from: from,
+                                  attachments: attachments)
         message.mark_origin(Cast.str(args["mailer"]), Cast.str(args["action"]))
         mailer = Mailer.new(timeout: timeout)
         mailer.deliver_message(message)

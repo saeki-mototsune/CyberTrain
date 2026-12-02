@@ -177,7 +177,9 @@ module Cybertrain
         rowid = Cybertrain::Cast.int(r["rowid"])
         fkid = Cybertrain::Cast.int(r["fkid"])
         column = ""
-        conn.execute("PRAGMA foreign_key_list(\"#{table}\")").each { |f| column = f["from"].to_s if Cybertrain::Cast.int(f["id"]) == fkid }
+        conn.execute("PRAGMA foreign_key_list(\"#{table}\")").each do |f|
+          column = f["from"].to_s if Cybertrain::Cast.int(f["id"]) == fkid
+        end
         value = ""
         unless column.empty?
           found = conn.execute("SELECT \"#{column}\" AS v FROM \"#{table}\" WHERE rowid = ?", [rowid])
@@ -952,7 +954,8 @@ module Cybertrain
 
       # SQLite only, for migrator_rebuild: the table's CREATE TRIGGER texts.
       def self.rebuild_table_triggers(conn, table_name)
-        rows = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name", [table_name])
+        rows = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name",
+                            [table_name])
         result = Array.new(0) { "" }
         rows.each do |r|
           sql = Cybertrain::Cast.str_or_nil(r["sql"])

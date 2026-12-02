@@ -34,7 +34,9 @@ module Cybertrain
   #   now = Time.current.to_i
   #   today = Cybertrain::TimeZone.epoch_to_civil(tokyo.utc_to_local(now))
   #   run = tokyo.local_to_utc(Cybertrain::TimeZone.civil_to_epoch(today[0], today[1], today[2], 9, 0, 0))
-  #   run = tokyo.local_to_utc(Cybertrain::TimeZone.civil_to_epoch(today[0], today[1], today[2] + 1, 9, 0, 0)) if run <= now
+  #   if run <= now
+  #     run = tokyo.local_to_utc(Cybertrain::TimeZone.civil_to_epoch(today[0], today[1], today[2] + 1, 9, 0, 0))
+  #   end
   # @api public
   class TimeZone
     # Where zone files are looked up when `TZDIR` is unset or empty.
