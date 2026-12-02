@@ -1,5 +1,5 @@
 ---
-source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
+source_sha256: 07223680918b60aa1f20615053af2da5a0b730b34ddad1f84d2c505a3370504a
 ---
 # 模型与数据库
 
@@ -470,6 +470,7 @@ end
 - `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness` 和批量写入都会拒绝它（`ArgumentError`）；`pluck` 返回密文。
 - `to_json` 和 `as_json` 包含解密后的文本，与 Rails 相同；不要把这一列放进页面输出的内容。
 - 存储的空值读作 `""`，所以用 `default: "''"` 添加的 NOT NULL 列在其各行重新保存之前也能读取。
+- fixture 给这一列写入它的文本，加载 fixture 时该行以加密形式存储（见 [Fixtures](testing.md#fixtures)）。
 - 不提供：`deterministic: true`，以及读取 Rails 的 `ActiveRecord::Encryption` 的密文（它的密钥派生和格式不同）。
 
 ### 密钥与轮换
@@ -484,22 +485,18 @@ Account.find_each { |account| account.update_columns(api_key: account.api_key) }
 
 ### 加密已有文本的列
 
-在加上 `encrypts` 之前写入的行存的是明文，读取这样的行会抛出 `Cybertrain::Encryptor::Error`。通过应用命令（`./<app> encrypt_api_keys`）用 SQL 一次性加密它们：
+在加上 `encrypts` 之前写入的行存的是明文，读取这样的行会抛出 `Cybertrain::Encryptor::Error`。用一个迁移一次性加密它们：
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-`NOT LIKE '1:%'` 防止第二次运行再次加密密文；如果明文可能以 `1:` 开头，请去掉它。Rails 加密过的值，先在 Rails 应用中解密，再在这里用同样的方式加密。
+`cybertrain db migrate` 在该版本的事务中重写每个既不是 NULL、也不为空、也还不是密文（以 `1:` 开头）的值，所以再运行一次不会改变任何东西；本身以 `1:` 开头的明文会被当作密文而保持原样。`db rollback` 运行 `decrypt_column :accounts, :api_key`，把文本写回（它也可以写在 `up` 或 `down` 中）。两者都需要 `CYBERTRAIN_ENCRYPTION_KEY`，没有它就在读取任何行之前停止；表还需要一个 `id` 列。在 MySQL 上，版本没有事务，中途失败时已处理的行保持加密，再迁移一次即可完成其余的行。Rails 加密过的值，先在 Rails 应用中解密，再在这里用同样的方式加密。
 
 ## 分页
 

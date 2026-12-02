@@ -2,6 +2,10 @@ require "cybertrain/db/error"
 require "cybertrain/schema"
 require "cybertrain/db/schema_dumper"
 require "cybertrain/migration"
+require "cybertrain/cast"
+# encrypt_column / decrypt_column (docs/design.md D110). The core requires
+# it anyway (the session cookie is encrypted).
+require "cybertrain/encryptor"
 
 module Cybertrain
   module DB
@@ -286,7 +290,7 @@ module Cybertrain
       def statement_count(ops)
         count = 0
         ops.each do |op|
-          if op.kind == :execute || op.kind == :reversible_up
+          if op.kind == :execute || op.kind == :reversible_up || column_encryption?(op)
             count += 1
           elsif op.kind == :reversible_down
             nil
@@ -320,6 +324,9 @@ module Cybertrain
             @statement_at += 1
             @statement_script = script_of_several?(op)
             run_data_statement(op)
+          elsif column_encryption?(op)
+            @statement_at += 1
+            run_column_encryption(op)
           elsif op.kind == :reversible_down
             nil
           elsif op.rebuilds?
@@ -427,6 +434,8 @@ module Cybertrain
           else
             if op.kind == :execute || op.kind == :reversible_up
               run_data_statement(op)
+            elsif column_encryption?(op)
+              run_column_encryption(op)
             elsif op.kind == :reversible_down
               nil
             elsif op.rebuilds?
@@ -440,6 +449,65 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      # An :encrypt_column or :decrypt_column (Migration::Base#encrypt_column,
+      # docs/design.md D110).
+      def column_encryption?(op)
+        op.kind == :encrypt_column || op.kind == :decrypt_column
+      end
+
+      # Rewrites the column's values on this connection (so in the version's
+      # transaction where there is one): encrypting reads the rows whose
+      # value is set, not empty and not already a payload (`"1:"...`),
+      # decrypting those whose value is a payload, and each is written back
+      # by id. The other rows are not read, which makes either direction
+      # safe to run again. Refused before any row is read when
+      # CYBERTRAIN_ENCRYPTION_KEY is not set.
+      def run_column_encryption(op)
+        table = op.table_text
+        column = op.name
+        encrypting = op.kind == :encrypt_column
+        if Cybertrain.config.encryption_key.empty?
+          message = "#{op.kind} #{table}.#{column}: CYBERTRAIN_ENCRYPTION_KEY is not set; set it to the key the " \
+                    "application encrypts with (a new one: `cybertrain secret --hex`)"
+          raise Error, message
+        end
+        quoted_table = Dialect.quote_ident(table)
+        quoted = Dialect.quote_ident(column)
+        prefix = Cybertrain::Encryptor::PAYLOAD_PREFIX
+        which = if encrypting
+                  "#{quoted} IS NOT NULL AND #{quoted} <> '' AND #{quoted} NOT LIKE '#{prefix}%'"
+                else
+                  "#{quoted} LIKE '#{prefix}%'"
+                end
+        rows = @connection.execute("SELECT id, #{quoted} AS value FROM #{quoted_table} WHERE #{which} ORDER BY id")
+        update = "UPDATE #{quoted_table} SET #{quoted} = ? WHERE id = ?"
+        rows.each do |row|
+          id = Cybertrain::Cast.int(row["id"])
+          text = Cybertrain::Cast.str(row["value"])
+          # LIKE is the database's; the prefix is checked here again, as
+          # the payload's own test (Encryptor#decrypt).
+          next if text.start_with?(prefix) == encrypting
+
+          value = encrypting ? Cybertrain::Crypto.encrypt(text) : column_plain_text(op, id, text)
+          binds = Cybertrain::Cast.empty_binds
+          binds << value
+          binds << id
+          @connection.execute(update, binds)
+        end
+        nil
+      end
+
+      # The text of one payload, or DB::Error naming the row when it does
+      # not decrypt. A non-yielding method holding the rescue
+      # (spikes/NOTES.md rules 32/45).
+      def column_plain_text(op, id, payload)
+        Cybertrain::Crypto.decrypt(payload)
+      rescue Cybertrain::Encryptor::Error => e
+        # A local first (spikes/NOTES.md rule 58).
+        message = "#{op.kind} #{op.table_text}.#{op.name}: the value of id #{id} does not decrypt: #{e.message}"
+        raise Error, message
       end
 
       def run_data_statement(op)

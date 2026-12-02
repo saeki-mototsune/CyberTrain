@@ -265,6 +265,12 @@ is not a row, as in Rails.
   Rails application. `author: alice` sets `author_id` to alice's id.
 - Datetimes are UTC. `created_at` and `updated_at` that a row leaves out
   are the clock's time when the row is inserted, before each test.
+- A column the model `encrypts` ([Encrypted columns](models.md#encrypted-columns))
+  is written as its text (`secret: secret-plain`). The row stores it
+  encrypted with `CYBERTRAIN_ENCRYPTION_KEY`, a fresh payload each time the
+  fixtures load, so the record reads the text and the table holds `1:...`.
+  The tests need the key, as boot does: without it the load fails with
+  `Cybertrain::Encryptor::Error`, naming the column and the variable.
 - `articles(:one)` answers `Article.find` of that row; an unknown label
   raises `Cybertrain::Test::FixtureNotFound`. One label per call.
 - A fixture is checked when gen runs, but its error stops only the test

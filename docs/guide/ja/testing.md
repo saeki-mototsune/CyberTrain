@@ -1,5 +1,5 @@
 ---
-source_sha256: bc6663adeff171731ac0c5fc3fc0b4e6fd69efdaec1fda2c06bf4dc0aed1d39f
+source_sha256: 99764a7e5647194aa2113d544c7198f785e54834b5ffa2f9f128a6454b1fd633
 ---
 # アプリをテストする
 
@@ -146,6 +146,7 @@ two:
 
 - `id:` のない行には、ラベルに対する Rails の id が付きます（`ActiveRecord::FixtureSet.identify`）。そのため、ラベルの id は Rails のアプリケーションと同じです。`author: alice` は `author_id` を alice の id にします。
 - 日時は UTC です。行が省いた `created_at` と `updated_at` は、各テストの前にその行を挿入した時点の時計の時刻になります。
+- モデルが `encrypts` するカラム（[暗号化されたカラム](models.md#encrypted-columns)）には、そのテキストを書きます（`secret: secret-plain`）。行はそれを `CYBERTRAIN_ENCRYPTION_KEY` で暗号化して保存し、フィクスチャを読み込むたびに新しい暗号文を作るので、レコードはテキストを読み、テーブルには `1:...` が入ります。起動と同じくテストにも鍵が要ります：鍵がなければ、読み込みはカラムと変数を名指しする `Cybertrain::Encryptor::Error` で失敗します。
 - `articles(:one)` はその行の `Article.find` を返します。未知のラベルは `Cybertrain::Test::FixtureNotFound` を発生させます。1 回の呼び出しで 1 つのラベルです。
 - フィクスチャは gen の実行時に検査されますが、そのエラーで止まるのはテストの実行だけです：`spin run gen` は先に進みます。スキャフォールドはマイグレーションより先にフィクスチャを書くので、`cybertrain db migrate`（先に gen を実行します）も止まりません。そして`cybertrain test` が `test/fixtures/<table>.yml:<行>: ...` を出して 1 で終わります。
 - Rails と同じく、親を指すフィクスチャがあると、その親は削除できません：`comments.yml` に `article: one` があると、スキャフォールドの「should destroy article」は外部キーで失敗します。`has_many :comments, dependent: :destroy` を宣言するか、子のフィクスチャを別の行に向けるか（`article: two`）、何からも参照されていない行を削除してください。

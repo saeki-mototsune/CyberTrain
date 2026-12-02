@@ -1,5 +1,5 @@
 ---
-source_sha256: bc6663adeff171731ac0c5fc3fc0b4e6fd69efdaec1fda2c06bf4dc0aed1d39f
+source_sha256: 99764a7e5647194aa2113d544c7198f785e54834b5ffa2f9f128a6454b1fd633
 ---
 # Tester une application
 
@@ -293,6 +293,14 @@ n’est pas une ligne, comme dans Rails.
 - Les dates-heures sont en UTC. Les `created_at` et `updated_at` qu’une
   ligne omet valent l’heure de l’horloge au moment où la ligne est
   insérée, avant chaque test.
+- Une colonne que le modèle chiffre avec `encrypts`
+  ([Colonnes chiffrées](models.md#encrypted-columns)) s’écrit avec son texte
+  (`secret: secret-plain`). La ligne la stocke chiffrée avec
+  `CYBERTRAIN_ENCRYPTION_KEY`, une nouvelle charge à chaque chargement des
+  fixtures&nbsp;: l’enregistrement lit le texte, et la table contient `1:...`.
+  Les tests ont besoin de la clé, comme le démarrage&nbsp;: sans elle, le
+  chargement échoue avec `Cybertrain::Encryptor::Error`, qui nomme la
+  colonne et la variable.
 - `articles(:one)` renvoie `Article.find` de cette ligne&nbsp;; une étiquette
   inconnue lève `Cybertrain::Test::FixtureNotFound`. Une étiquette par
   appel.

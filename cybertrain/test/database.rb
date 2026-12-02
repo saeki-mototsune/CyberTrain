@@ -5,15 +5,23 @@
 #
 #   def self.fixtures_hook
 #     -> {
-#       Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS)
+#       Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS,
+#                                                           Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, Gen::TestData::FIXTURE_ENCRYPTED, Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)
 #       nil
 #     }
 #   end
 #   Cybertrain::Test.before_each_bundled(Gen::Tests.fixtures_hook)
 #
-# gen/tests.rb registers both in one call, Database.clear_and_load!, one
-# transaction for the clear and the inserts together;
-# clear! and load_fixtures! are the same steps as a transaction each.
+# gen/tests.rb registers both in one call, Database.clear_and_load_fixtures!,
+# one transaction for the clear and the inserts together;
+# clear! and load_fixtures! are the same steps as a transaction each, and
+# clear_and_load! is the one call for fixtures without encrypted columns.
+#
+# A value of a column the model `encrypts` is written in the fixture as
+# text (docs/design.md D110): its INSERT binds a `?` to the payload
+# Crypto.encrypt makes of it with the configured key, made afresh at every
+# load. Without CYBERTRAIN_ENCRYPTION_KEY the load is refused, before the
+# database is touched, naming the columns and the variable.
 #
 # Not Rails' transactional tests: every table's rows are deleted instead
 # (docs/design.md D82 says why: no savepoints, other connections, and the
@@ -43,6 +51,7 @@ require "cybertrain/test"
 require "cybertrain/db/base"
 require "cybertrain/model"
 require "cybertrain/config"
+require "cybertrain/encryptor"
 
 module Cybertrain
   module Test
@@ -121,8 +130,53 @@ module Cybertrain
       def self.clear_and_load!(tables, sql, counts)
         Database.refuse_unless_test_database
         now = Cybertrain::Model.now_string
-        DB.with { |c| Database.reset_on(c, true, tables, sql, counts, now) }
+        none = Array.new(0) { "" }
+        DB.with { |c| Database.reset_on(c, true, tables, sql, counts, now, Array.new(0) { 0 }, none) }
         nil
+      end
+
+      # {clear_and_load!} for fixtures that set a column the model
+      # `encrypts` (what gen/tests.rb calls): before its timestamps, the
+      # statement at i binds encrypted_counts[i] `?`s to the payloads of the
+      # next values of `encrypted`, each encrypted with the configured key
+      # ({Crypto.encrypt}, a fresh nonce at every load).
+      # @param tables [Array<String>] Gen::TestData::TABLES
+      # @param sql [Array<String>] Gen::TestData::FIXTURE_SQL
+      # @param counts [Array<Integer>] Gen::TestData::FIXTURE_TIMESTAMPS
+      # @param encrypted_counts [Array<Integer>] Gen::TestData::FIXTURE_ENCRYPTED_COUNTS
+      # @param encrypted [Array<String>] Gen::TestData::FIXTURE_ENCRYPTED, the texts
+      # @param columns [Array<String>] Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS,
+      #   `"<table>.<column>"` of each text
+      # @return [nil]
+      # @raise [RuntimeError] when the database is not a test database
+      #   (nothing is deleted)
+      # @raise [Cybertrain::Encryptor::Error] when a text is to be
+      #   encrypted and CYBERTRAIN_ENCRYPTION_KEY is not set (nothing is
+      #   deleted)
+      def self.clear_and_load_fixtures!(tables, sql, counts, encrypted_counts, encrypted, columns)
+        Database.refuse_unless_test_database
+        payloads = Database.fixture_payloads(encrypted, columns)
+        now = Cybertrain::Model.now_string
+        DB.with { |c| Database.reset_on(c, true, tables, sql, counts, now, encrypted_counts, payloads) }
+        nil
+      end
+
+      # The payloads of `encrypted`, in order; refused, naming `columns`
+      # (each once) and the variable, when there is a text to encrypt and
+      # no key.
+      def self.fixture_payloads(encrypted, columns)
+        payloads = Array.new(0) { "" }
+        return payloads if encrypted.empty?
+
+        if Cybertrain.config.encryption_key.empty?
+          names = Array.new(0) { "" }
+          columns.each { |name| names << name unless names.include?(name) }
+          message = "fixtures set #{names.join(", ")}, which the model encrypts (`encrypts`), and CYBERTRAIN_ENCRYPTION_KEY " \
+                    "is not set; set it for the tests (64 hex characters: `cybertrain secret --hex`)"
+          raise Cybertrain::Encryptor::Error, message
+        end
+        encrypted.each { |text| payloads << Cybertrain::Crypto.encrypt(text) }
+        payloads
       end
 
       # The `PRAGMA application_id` the bundle writes into every database it
@@ -294,11 +348,11 @@ module Cybertrain
       end
 
       def self.clear_on(c, tables)
-        Database.reset_on(c, true, tables, Array.new(0) { "" }, Array.new(0) { 0 }, "")
+        Database.reset_on(c, true, tables, Array.new(0) { "" }, Array.new(0) { 0 }, "", Array.new(0) { 0 }, Array.new(0) { "" })
       end
 
       def self.load_on(c, sql, counts, now)
-        Database.reset_on(c, false, Array.new(0) { "" }, sql, counts, now)
+        Database.reset_on(c, false, Array.new(0) { "" }, sql, counts, now, Array.new(0) { 0 }, Array.new(0) { "" })
       end
 
       # One transaction, foreign keys off around it: with `clear`, the
@@ -318,7 +372,11 @@ module Cybertrain
       # deletes and the id reset run before the transaction, each statement
       # on its own, and only the inserts are in it: a failing insert or a
       # foreign key violation rolls back the inserts, not the clear.
-      def self.reset_on(c, clear, tables, sql, counts, now)
+      #
+      # The insert at i binds, in order, encrypted_counts[i] of `payloads`
+      # (the next ones; none past the end of encrypted_counts), then
+      # counts[i] times `now`.
+      def self.reset_on(c, clear, tables, sql, counts, now, encrypted_counts, payloads)
         if c.in_transaction?
           message = "Test::Database cannot clear or load fixtures inside an open transaction (DB.transaction or a BEGIN)"
           raise message
@@ -339,8 +397,15 @@ module Cybertrain
           c.begin!
           Database.clear_tables(c, cleared) if clear && clear_inside
           i = 0
+          at = 0
           while i < sql.size
-            binds = Array.new(counts[i]) { now }
+            binds = Array.new(0) { "" }
+            stop = at + (i < encrypted_counts.size ? encrypted_counts[i] : 0)
+            while at < stop
+              binds << payloads[at]
+              at += 1
+            end
+            counts[i].times { binds << now }
             c.execute(sql[i], binds)
             i += 1
           end

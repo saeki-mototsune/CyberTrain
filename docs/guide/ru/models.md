@@ -1,5 +1,5 @@
 ---
-source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
+source_sha256: 07223680918b60aa1f20615053af2da5a0b730b34ddad1f84d2c505a3370504a
 ---
 # Модели и база данных
 
@@ -861,6 +861,8 @@ end
 - Пустое хранимое значение читается как `""`, так что столбец NOT NULL,
   добавленный с `default: "''"`, остаётся читаемым, пока его строки не
   сохранены заново.
+- Фикстура задаёт столбцу его текст, а строка сохраняется зашифрованной,
+  когда фикстуры загружаются (см. [Фикстуры](testing.md#fixtures)).
 - Недоступно: `deterministic: true` и чтение шифротекстов
   `ActiveRecord::Encryption` из Rails (там другие вывод ключа и формат).
 
@@ -888,23 +890,27 @@ Account.find_each { |account| account.update_columns(api_key: account.api_key) }
 
 Строки, записанные до добавления `encrypts`, хранят открытый текст, и чтение
 такой строки выбрасывает `Cybertrain::Encryptor::Error`. Зашифруйте их один
-раз через SQL из команды приложения (`./<app> encrypt_api_keys`):
+раз миграцией:
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-`NOT LIKE '1:%'` не даёт повторному запуску зашифровать шифротекст ещё раз;
-уберите его, если открытые значения могут начинаться с `1:`. Значения,
+`cybertrain db migrate` перезаписывает каждое значение, которое не NULL, не
+пустое и ещё не шифротекст (не начинается с `1:`), в транзакции версии, так
+что повторный запуск ничего не меняет; открытое значение, которое само
+начинается с `1:`, принимается за шифротекст и остаётся как есть.
+`db rollback` выполняет `decrypt_column :accounts, :api_key`, который
+записывает текст обратно (его можно написать и в `up` или `down`). Обоим
+нужен `CYBERTRAIN_ENCRYPTION_KEY`, и без него они останавливаются до чтения
+первой строки; в таблице должен быть столбец `id`. В MySQL, где у версии нет
+транзакции, сбой на полпути оставляет уже обработанные строки
+зашифрованными, а повторная миграция доделывает остальные. Значения,
 зашифрованные Rails, сначала расшифровываются в приложении Rails, а затем
 шифруются здесь тем же способом.
 

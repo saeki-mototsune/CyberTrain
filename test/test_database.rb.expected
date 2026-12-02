@@ -16,4 +16,6 @@ ok   the development or production database is refused by its name in any case, 
 ok   any other file is emptied only when it carries the bundle's mark
 ok   the clear empties the main database's tables, never a TEMP table of the same name
 ok   the clear and the load refuse a connected database that is not a test one
-18 tests, 105 assertions, 0 failures
+ok   a fixture's text for an encrypted column is stored encrypted and reads back as the text
+ok   without CYBERTRAIN_ENCRYPTION_KEY the load is refused, naming the column and the variable
+20 tests, 117 assertions, 0 failures
