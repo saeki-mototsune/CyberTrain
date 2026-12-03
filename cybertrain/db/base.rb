@@ -145,20 +145,40 @@ module Cybertrain
     # it then waits forever, as a nested DB.with does), so open the
     # transaction first and do the work inside it.
     #
+    # `durable: true` makes this transaction's COMMIT sync the WAL to disk
+    # (SQLite's `PRAGMA synchronous = FULL`, set before the BEGIN and put
+    # back when the connection returns to the pool, also when the block
+    # raises). By default (D92, `synchronous = NORMAL`) a commit survives a
+    # crash of the process but a power loss or an OS crash can lose the
+    # commits since the last checkpoint; a durable commit survives those too,
+    # at the cost of one fsync of the WAL per commit (a few tenths of a
+    # millisecond, holding the thread's worker meanwhile). Only the
+    # transaction's connection changes: other connections of the pool, and
+    # other threads, keep NORMAL. Nested in a durable transaction it changes
+    # nothing; nested in one that is not durable it raises
+    # Cybertrain::DB::Error before the block runs (SQLite syncs at the
+    # outermost COMMIT, and cannot change the level inside a transaction),
+    # so put it on the outermost transaction. On MySQL it has no effect: a
+    # COMMIT is flushed according to the server's
+    # `innodb_flush_log_at_trx_commit` (1, every commit, by default).
+    #
     # Returns nil, not the block's value (one generic return type does not
     # type-check under Spinel): assign what the block computes to a local
     # declared before it. Do not `break` or `return` out of the block (see
     # Connection#transaction).
     # @param immediate [Boolean] BEGIN IMMEDIATE instead of BEGIN (SQLite;
     #   ignored on MySQL, above)
+    # @param durable [Boolean] sync this transaction's COMMIT to disk
+    #   (SQLite's `synchronous = FULL` for this transaction; ignored on
+    #   MySQL, above)
     # @yieldparam conn [Cybertrain::DB::Connection] the transaction's connection
     # @return [nil]
     # @raise [Cybertrain::DB::Error] when not connected, when BEGIN or COMMIT
     #   fails (the transaction is rolled back), or as above; and whatever the
     #   block raised, after the rollback
     # @api public
-    def self.transaction(immediate: false, &block)
-      run_transaction(immediate, block)
+    def self.transaction(immediate: false, durable: false, &block)
+      run_transaction(immediate, durable, block)
     end
 
     # DB.transaction's body, taking the block as a plain Proc, the shape of
@@ -171,13 +191,16 @@ module Cybertrain
     # `block.call` without the class of the connection, and every method
     # called on the block's parameter raised NoMethodError (NOTES rule 69).
     # So the checkout, the transaction and the block call all live here.
-    def self.run_transaction(immediate, block)
+    def self.run_transaction(immediate, durable, block)
       current = @pool
       raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
       i = current.held_index
       joined = i >= 0
       conn = joined ? current.connection_at(i) : current.checkout_transaction
       begin
+        # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
+        # The check-in below puts the level back.
+        conn.durable! if durable
         conn.begin!(immediate: immediate)
         begin
           block.call(conn)

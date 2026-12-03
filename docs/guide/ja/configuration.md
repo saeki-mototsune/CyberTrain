@@ -1,5 +1,5 @@
 ---
-source_sha256: 481c62adfdb70b764a2a432a9b7cdbc262107ddbea1eb3e65516fa33e89b6f95
+source_sha256: 402b2f73ea980f74f847b8d7c48a8c6a1feb92c044184c0e55d06c083207d158
 ---
 # 設定
 
@@ -153,6 +153,20 @@ end
 ### 認証の設定
 
 `cybertrain generate authentication` が書き出すコードは 5 つの設定を読みます（そのうち 4 つの変数は上の表にあります）：失敗したサインインにかかる最短の時間 `auth_failure_min_time`（0.5 秒、テスト中は 0。データベースにある最も遅いパスワードのダイジェストより大きくなるよう `config/app.rb` で設定します：`c.auth_failure_min_time = 1.0`）、[ロックアウト](authentication.md#lockout) の `auth_lockout_attempts`（10）と `auth_lockout_period`（3600 秒）、「ログインしたままにする」サインインの `auth_remember_for`（30 日）、使われないサインインの `auth_idle_timeout`（7 日）です（[ログインしたままにする](authentication.md#remember-me-and-session-limits)）。チェックなしのサインインは `session_absolute_max_age`（2 週間）続きます。範囲外の値は起動を止めます。ジェネレーターはアプリケーションの設定 `base_url` も宣言します。`<APP>_BASE_URL` から読み、メール中のリンクはここから始まります。アプリケーションを提供するすべての場所で、https で設定してください（[メール中のリンク](authentication.md#links-in-mails)）。
+
+### アプリケーション独自のヘルスチェック
+
+組み込みの [ヘルスチェック](background-and-operations.md#operations-backups-vacuum-health-check)（`GET /up`）が見るのは、データベース、スケジューラー、WebSocket フィードです。アプリケーションだけが知っていること（必要なキャッシュサーバー、読み取る上流など）も報告させるには、`health_checks` にチェックを足します：
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.health_checks << -> { MyApp::Health.redis_problem }
+  # c.health_check_timeout = 0.5
+end
+```
+
+チェックは引数を取らず String を返すラムダです。健全なら `""`、そうでなければ `/up` がステータス 503 で返す本文です。上の例のように、呼び出しの受け手を明示してください。チェックは組み込みのチェックの後に、足した順に呼ばれ（データベースが答えなければそれが先に報告され、チェックは呼ばれません）、最初の空でない答えが本文になります。それぞれ専用のスレッドで動き、最大 `health_check_timeout` 秒（0.5。0 より大きくなければ起動が止まります）待たれます。それを過ぎると `/up` は `503 health check timed out` を返し、`StandardError` を上げたチェックには `503 health check raised` を返します。例外のメッセージは送られもログに出されもせず、ポーリングは今までどおり 2 行のログです。チェックが返す文字列はそのまま送られるので、パスワードやトークンを含めないでください。OS ワーカー全体を止めるチェック（SQLite の呼び出し、タイムアウトなしのソケットの読み取り）は途中で打ち切れないので、その中の呼び出しにタイムアウトを付けてください。プロセス内で同時に動くチェックは最大 8 個で、それがすべてまだ動いている間、`/up` は新しいチェックを始めずに `503 health check timed out` を返します。チェックを足さなければ、`/up` の挙動は今までと同じです。
 
 ## MySQL
 

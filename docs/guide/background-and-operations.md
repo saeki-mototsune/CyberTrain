@@ -557,6 +557,7 @@ in `text/plain` with `Cache-Control: no-store`:
 | 503 | `database unavailable` | it raised `Cybertrain::DB::Error` (the file is missing or unreadable, the pool is closed) |
 | 503 | `worker stale` | the background `Scheduler` runs and its last tick is older than `health_worker_stale` seconds (300): a task is stuck, or runs far too long |
 | 503 | `feed stale` | a [WebSocket feed](external-services.md#consuming-websocket-feeds), in this process or another, has not reported its status, or has received nothing (not even a pong), for `health_feed_stale` seconds (180); see [Feed health](realtime.md#feed-health) |
+| 503 | the check's text, `health check timed out` or `health check raised` | one of the application's own `health_checks` answered a text, took longer than `health_check_timeout`, or raised; see [Health checks of your own](configuration.md#health-checks-of-your-own) |
 
 A poll is logged like any request (two lines). The path is
 `config.health_path` (`CYBERTRAIN_HEALTH_PATH`, default `/up`; an empty

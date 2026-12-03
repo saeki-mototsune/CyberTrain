@@ -19,38 +19,6 @@ module Cybertrain
     # given (`to: nil` is an expectation). Not for tests to pass.
     UNSET = "\u0000unset"
 
-    # Ruby's own exception classes answer no `superclass` under Spinel in a
-    # program that defines a module, as every program that requires this
-    # file does ("undefined method 'superclass' for module RuntimeError";
-    # spikes/NOTES.md rule 104, spikes/phase5/assert_raises.rb), so above
-    # the first builtin the chain `assert_raises` walks is read from their parents
-    # (checked against CRuby 3.3's `superclass`); every `Errno::` class's
-    # parent is SystemCallError (see {builtin_parent}).
-    BUILTIN_PARENTS = {
-      "Exception" => "", "StandardError" => "Exception", "ScriptError" => "Exception",
-      "NoMemoryError" => "Exception", "SecurityError" => "Exception", "SignalException" => "Exception",
-      "SystemExit" => "Exception", "SystemStackError" => "Exception", "Interrupt" => "SignalException",
-      "LoadError" => "ScriptError", "NotImplementedError" => "ScriptError", "SyntaxError" => "ScriptError",
-      "ArgumentError" => "StandardError", "EncodingError" => "StandardError", "FiberError" => "StandardError",
-      "IOError" => "StandardError", "IndexError" => "StandardError", "LocalJumpError" => "StandardError",
-      "NameError" => "StandardError", "RangeError" => "StandardError", "RegexpError" => "StandardError",
-      "RuntimeError" => "StandardError", "SystemCallError" => "StandardError", "ThreadError" => "StandardError",
-      "TypeError" => "StandardError", "ZeroDivisionError" => "StandardError", "EOFError" => "IOError",
-      "KeyError" => "IndexError", "StopIteration" => "IndexError", "ClosedQueueError" => "StopIteration",
-      "NoMethodError" => "NameError", "FloatDomainError" => "RangeError", "FrozenError" => "RuntimeError",
-      "UncaughtThrowError" => "ArgumentError", "NoMatchingPatternError" => "StandardError",
-      "NoMatchingPatternKeyError" => "NoMatchingPatternError", "Math::DomainError" => "StandardError",
-      "Timeout::Error" => "RuntimeError", "Timeout::ExitException" => "Exception", "SocketError" => "StandardError",
-      "Date::Error" => "ArgumentError", "JSON::JSONError" => "StandardError", "JSON::ParserError" => "JSON::JSONError",
-      "JSON::NestingError" => "JSON::ParserError", "JSON::GeneratorError" => "JSON::JSONError",
-      "Encoding::CompatibilityError" => "EncodingError", "Encoding::UndefinedConversionError" => "EncodingError",
-      "Encoding::InvalidByteSequenceError" => "EncodingError", "Encoding::ConverterNotFoundError" => "EncodingError",
-      "URI::Error" => "StandardError", "URI::InvalidURIError" => "URI::Error",
-      "URI::InvalidComponentError" => "URI::Error", "URI::BadURIError" => "URI::Error",
-      "IO::EAGAINWaitReadable" => "Errno::EAGAIN", "IO::EAGAINWaitWritable" => "Errno::EAGAIN",
-      "IO::TimeoutError" => "IOError", "Regexp::TimeoutError" => "RegexpError"
-    }.freeze
-
     # Fails the current assertion with `text`.
     # @param text [String]
     # @raise [AssertionFailed]
@@ -262,7 +230,8 @@ module Cybertrain
     end
 
     # Whether the raised class `raised` is what `expected` names: a Class
-    # by name along the superclass chain (rules 46, 47), a String as part
+    # by name along the superclass chain (rules 46, 47; above the first
+    # built-in class by {ExceptionLineage.builtin_parent}, rule 104), a String as part
     # of the name (or of the name a class of the HTTP layer has under its
     # Cybertrain alias, {.cybertrain_name}), "" any StandardError
     # (`standard`: the exception is one, Minitest's default). A built-in
@@ -300,9 +269,9 @@ module Cybertrain
       loop do
         return true if name == want
 
-        parent = builtin_parent(name)
+        parent = ExceptionLineage.builtin_parent(name)
         if parent.nil? && !builtin
-          up = superclass_or_nil(k)
+          up = ExceptionLineage.superclass_or_nil(k)
           if up.nil?
             return false unless standard
 
@@ -320,25 +289,6 @@ module Cybertrain
         end
       end
       false
-    end
-
-    # The parent of one of Ruby's own exception classes, by name: the
-    # table's, SystemCallError for every `Errno::` class, else nil.
-    def self.builtin_parent(name)
-      parent = BUILTIN_PARENTS[name]
-      return parent unless parent.nil?
-      return "SystemCallError" if name.start_with?("Errno::")
-
-      nil
-    end
-
-    # A user class's superclass; nil where `superclass` raises, as it does
-    # under Spinel for a class of Ruby's own in a program that defines a
-    # module (a NoMethodError; spikes/NOTES.md rule 104).
-    def self.superclass_or_nil(klass)
-      klass.superclass
-    rescue StandardError
-      nil
     end
 
     # `assert_raises`, given what its block raised: a failed assertion the

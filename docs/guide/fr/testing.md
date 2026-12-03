@@ -1,5 +1,5 @@
 ---
-source_sha256: bc6663adeff171731ac0c5fc3fc0b4e6fd69efdaec1fda2c06bf4dc0aed1d39f
+source_sha256: e9188c2e8ad926f70093b44dd80d29f065a1415fc287026b5f08046971b0fe04
 ---
 # Tester une application
 
@@ -744,6 +744,57 @@ renvoient toutes). Chaque attente est bornée&nbsp;: un récepteur abandonne apr
 et ferme son port, si bien qu’un récepteur ne prend jamais la connexion
 d’un test ultérieur. Un récepteur démarré hors d’un test (en haut d’un
 fichier) n’est pas arrêté pour vous.
+
+Un récepteur peut aussi se conduire mal exprès, pour tester ce que fait le
+code quand l’autre côté ne répond pas. `respond_with(mode:)` prend
+`:silent` (la requête est lue et rien n’est écrit&nbsp;; la connexion reste
+ouverte jusqu’à ce que le client abandonne ou que le test se termine, si
+bien que la lecture du client expire), `:close_after_request` (la
+connexion se ferme sans réponse), `:close_mid_body` (l’en-tête et les
+`after_bytes:` premiers octets du corps, puis la connexion se ferme&nbsp;;
+`after_bytes: 0` coupe juste après l’en-tête) et `:delay` (la réponse
+préparée, avec `delay:` secondes de retard). Dans tous les modes, la
+requête est enregistrée avant que quoi que ce soit soit retenu, si bien
+que `received_count` indique qu’elle est arrivée même quand aucune
+réponse n’est partie&nbsp;:
+
+```ruby test/integration/order_timeout_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+
+class OrderTimeoutTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+  end
+
+  test "an order the exchange never answers times out" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :silent)          # lit la requête, ne répond jamais
+    hook.start
+    client = Cybertrain::HttpClient.new(timeout: 0.2)
+    assert_raises("TimeoutError") { client.post(hook.url("/orders"), "{}") }
+    assert_equal 1, hook.received_count       # elle est arrivée, aucune réponse n’est partie
+  end
+
+  test "a connection closed without an answer is a failure" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_after_request)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.post(hook.url("/orders"), "{}") }
+  end
+
+  test "a body cut halfway is a failure, not a short success" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_mid_body, status: 200, body: "x" * 100, after_bytes: 10)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.get(hook.url("/orders/7")) }
+  end
+end
+```
 
 Un flux WebSocket se teste de la même façon avec
 `Cybertrain::Test::WebSocketReceiver`, un serveur WebSocket scénarisé sur

@@ -305,15 +305,15 @@ What exists today (each read from the code):
   that no checkpoint can finish.
 - **`bench/mixed`** against the production volume, for the ceiling.
 
-What does not exist, and is proposed rather than built here: the framework
-counts neither lock waits nor the time spent in them. The busy handler
-(`cybertrain_sqlite_busy` in cybertrain/db/sqlite_ffi.rb) already knows both
-(SQLite calls it once per retry); two counters in its per-connection slot
-(waits, microseconds waited), read through the pool and
-written to the log once a minute when they moved, would turn "the tail
-grew" into "writers waited 3.1 s in total over 412 waits this minute". It
-is left out of this change because it adds state to the per-statement path
-that needs its own measurement under two workers (NOTES rule 57).
+- **`Cybertrain::DB.busy_stats`** (docs/design.md D108): the lock waits
+  of the process since it started or since `DB.reset_busy_stats`, counted
+  by the busy handler (`cybertrain_sqlite_busy` in
+  cybertrain/db/sqlite_ffi.rb): `busy_waits`, `busy_retries`,
+  `busy_wait_seconds`, `busy_max_wait` and `busy_timeouts` (the waits that
+  ended in `database is locked`). A statement that gets its lock at once
+  adds nothing. Logged once a minute by the application (a scheduled task
+  that writes the difference and resets them), they turn "the tail grew"
+  into "writers waited 3.1 s in total over 412 waits this minute".
 
 ## If a store moves out of the file
 
