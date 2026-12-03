@@ -438,7 +438,10 @@ module Cybertrain
       app = Static.new(app, c.public_root) if c.static_files
       # Before Static and the session: no public/ file shadows it, and it
       # sets no cookie. Inside RequestLogger, so polls are logged as usual.
-      app = HealthCheck.new(app, c.health_path, c.health_worker_stale, c.health_feeds, c.health_feed_stale) unless c.health_path.empty?
+      unless c.health_path.empty?
+        app = HealthCheck.new(app, c.health_path, c.health_worker_stale, c.health_feeds, c.health_feed_stale,
+                              c.health_checks, c.health_check_timeout)
+      end
       # A loaded subsystem's endpoint (Features.wrap_endpoints: with
       # cybertrain/streams, the realtime endpoint Stream::Endpoint unless
       # Config#stream_path is ""), also before the session: its

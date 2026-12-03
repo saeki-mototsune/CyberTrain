@@ -261,6 +261,60 @@ returns. `SSE.event(data, event: "", id: "", retry_ms: 0)` formats one event;
 nothing. The block must not touch the session, flash or headers: they were
 sent with the head.
 
+### Your own SSE endpoint: replay, then follow
+
+The endpoint at `/cybertrain/stream` covers pages. For another consumer (a
+service upstream, an operations screen with its own format), an action can
+serve the table itself: replay what the client missed after its
+`Last-Event-ID`, then keep reading the new rows. `Cybertrain::Stream` has
+the four calls that takes, each returning the same `Stream::Message`
+(`message_id`, `message_stream`, `message_payload`):
+
+```ruby app/controllers/feeds_controller.rb (excerpt)
+def orders
+  last = request.header("last-event-id").to_s
+  cursor = last.empty? ? Cybertrain::Stream.max_id : Cybertrain::Stream.clamp_cursor(last.to_i)
+  gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+  stream do |out|
+    out.write(Cybertrain::SSE.event("reload", event: "gap")) if gap
+    until out.closed?
+      messages = Cybertrain::Stream.messages_after(cursor)
+      messages.each do |m|
+        out.write(Cybertrain::SSE.event(m.message_payload, id: m.message_id.to_s)) if m.message_stream == "orders"
+      end
+      cursor = messages.last.message_id unless messages.empty?
+      break if messages.empty? && out.wait_closed(1)
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- `Stream.messages_after(cursor, limit = 100)` reads every stream after
+  `cursor`, oldest first, so the same call is the replay and the follow:
+  call it again from the last id until it comes back empty, then wait.
+  `Stream.replay(names, cursor)` reads only the named streams, filtered in
+  SQL.
+- `Stream.max_id` is the head, the largest id (0 before the first
+  broadcast). Start there when the client sends no id.
+- `Stream.clamp_cursor(cursor)` brings an id above the head (from another
+  database, a recreated one, or made up) down to the head, so the next
+  broadcast still goes out; any other id is unchanged.
+- `Stream.cursor_gap?(cursor)` is true when rows after `cursor` were
+  already deleted (the client was away longer than `stream_retention`) or
+  the id is above the head. The replay then has a hole, so tell the client
+  to reload, as the `event: gap` above does. It can answer true for an id
+  that was never used just below the oldest row kept, so a reload too many
+  is possible; a missed gap is not. The poller keeps the newest row
+  whatever its age so that the head never goes back.
+
+This is an ordinary action: authenticate the client and choose the streams
+it may read there (the signed stream token belongs to the standard
+endpoint). On MySQL, the caveat about
+transactions under [How a broadcast reaches a
+page](#how-a-broadcast-reaches-a-page) applies to this loop as to the
+poller.
+
 ## Signed stream names
 
 A page may read a stream only with a token that names it. The token is the

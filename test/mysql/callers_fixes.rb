@@ -237,9 +237,14 @@ test "Stream.prune does not wait for a broadcast in an open transaction" do
   DB.with do |c|
     c.execute("INSERT INTO cybertrain_messages (stream, payload, created_at) VALUES ('a', 'old', 100)")
     c.execute("INSERT INTO cybertrain_messages (stream, payload, created_at) VALUES ('a', 'old', 100)")
+    c.execute("INSERT INTO cybertrain_messages (stream, payload, created_at) VALUES ('a', 'old', 100)")
   end
+  # The newest row the prune sees (3, the open 4 is not visible) is kept.
   assert_equal 2, prune_beside_open_broadcast
-  assert_equal "3", message_ids
+  assert_equal "3,4", message_ids
+  # 4 is committed now and the newest: the old 3 goes.
+  assert_equal 1, Stream.prune(1000)
+  assert_equal "4", message_ids
   # Nothing old is left: nothing to delete.
   assert_equal 0, Stream.prune(1000)
 end

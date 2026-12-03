@@ -1,5 +1,5 @@
 ---
-source_sha256: 024daf955d3dcb0cf5262a2ae5e9cde496e94a558d06f1274888a30eab1662cb
+source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
 ---
 # Mise à jour
 
@@ -159,6 +159,7 @@ Ce qui change pour une application écrite pour 0.4&nbsp;:
 - Une lambda `url_resolver` écrite à la main prend trois arguments, `->(name, args, options)`&nbsp;; une application qui passe `Gen::Routes.url_resolver` n’a besoin que de `spin run gen`.
 - `params.permit` renvoie `Hash{String => Object}`&nbsp;: appelez `Cast.str` ou `.to_s` sur une valeur avant de l’utiliser comme String.
 - `rate_limit` compte dans le cache&nbsp;: `store: :memory` garde l’ancien compteur par processus, deux limites dans un même contrôleur ont besoin de leur propre `name:`, une méthode `by:` qui répond nil ou `""` lève une erreur, et une méthode `with:` qui ne rend rien est suivie de la 429.
+- `rescue_from` prend les sous-classes de sa classe, comme une clause `rescue`, et c’est le handler de la classe la plus proche qui l’emporte, quel que soit l’ordre des déclarations. Un `rescue_from StandardError` traite désormais aussi une `Cybertrain::DB::Error`, une exception propre à l’application et une `Params::ParameterMissing` (qui répondait 400 sans handler à elle). Un handler destiné à sa seule classe prend `exact: true` (`rescue_from StandardError, with: :oops, exact: true`).
 - Les helpers numériques lèvent une erreur pour une valeur qui n’est pas un nombre (nil donne `""` dans un template, comme avant), et pour une précision hors de 0 à 100.
 - `include A, B` dans un contrôleur ou un modèle inclut B d’abord, comme Ruby&nbsp;; l’`include` d’un module qui n’est pas un concern est laissé à Ruby.
 - Tous les ETag changent une fois (ils portent désormais le format de la requête et une empreinte du build), une réponse négociée par `Accept` envoie `Vary: Accept`, et le repli html couvre tout `Accept` qui liste `text/html` ou `*/*`. Une requête qui peut se replier sur html (`application/json, text/html`) a son propre ETag, distinct de celui d’une requête pour ce seul format&nbsp;; `text/html;q=0` dans `Accept` ne reçoit pas le repli html (406 quand l’action n’a que du html), même à côté de `*/*`&nbsp;; et `If-None-Match: *` reçoit une 304 d’une réponse validée par `last_modified:` seul.

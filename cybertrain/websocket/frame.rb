@@ -13,8 +13,38 @@ module Cybertrain
   module WebSocket
     # The base of every error a WebSocket client raises. The message names
     # the host and port, never the path or the query.
+    #
+    # {#stage} and {#sent?} are HttpClient::Error's (docs/design.md D106),
+    # for Client.connect (the handshake is the request) and for the sends:
+    # `sent?` false is the guarantee that nothing of the handshake, or of the
+    # frame, was written.
     # @api public
     class Error < StandardError
+      # Where the call was when it failed: `:resolve`, `:connect`, `:tls`
+      # (Client.connect only), `:write` (the handshake request, or the frame
+      # a send writes) or `:read` (the handshake's answer, or a receive). A
+      # send or a receive on a connection that is already closed is
+      # `:connect`: there is no connection to write to.
+      # @return [Symbol]
+      # @api public
+      attr_reader :stage
+
+      # @param message [String]
+      # @param stage [Symbol] see {#stage}; `:read` when not given
+      # @param sent [Boolean] see {#sent?}
+      def initialize(message = "", stage = :read, sent = true)
+        super(message)
+        @stage = stage
+        @sent = sent
+      end
+
+      # Whether any byte of the handshake or of the frame being sent may
+      # have been written: false only at `:resolve`, `:connect` and `:tls`.
+      # @return [Boolean]
+      # @api public
+      def sent?
+        @sent
+      end
     end
 
     # Connecting, a TLS step, the handshake or a write took too long.
@@ -66,8 +96,10 @@ module Cybertrain
       # @param message [String]
       # @param code [Integer]
       # @param reason [String]
-      def initialize(message = "closed", code = 1006, reason = "")
-        super(message)
+      # @param stage [Symbol] {Error#stage}
+      # @param sent [Boolean] {Error#sent?}
+      def initialize(message = "closed", code = 1006, reason = "", stage = :read, sent = true)
+        super(message, stage, sent)
         @close_code = code
         @close_reason = reason
       end

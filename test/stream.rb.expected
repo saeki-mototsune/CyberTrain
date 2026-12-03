@@ -24,8 +24,9 @@ ok   an after above the head is clamped to the table's head, not below it
 ok   a row broadcast between the head and the subscription is replayed, not lost
 ok   a client ahead of a lagging poller is not sent its rows again
 ok   prune deletes the rows older than the cutoff
+ok   messages_after, clamp_cursor and cursor_gap? follow a cursor
 ok   replay returns the backlog of the named streams after an id
 ok   broadcast_replace_to writes the Turbo Stream HTML
 ok   broadcast_replace_to with partial: keeps the partial's markup and escapes its locals
 ok   the other broadcast shortcuts
-30 tests, 110 assertions, 0 failures
+31 tests, 139 assertions, 0 failures

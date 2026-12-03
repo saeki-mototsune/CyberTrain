@@ -78,8 +78,8 @@ network:
   "cybertrain/net/tls"`, an https request raises `HttpClient::TLSError`
   saying so; `cybertrain/http_client` alone never links libssl.
 - **A notification and API client, not a browser:** HTTP/1.1 with
-  `Connection: close`, one connection per request, no keep-alive, redirects
-  only when asked for (below), no proxy, no cookies. Responses may be
+  `Connection: close`, one connection per request unless keep-alive is
+  asked for (below), redirects only when asked for (below), no proxy, no cookies. Responses may be
   `Content-Length`, chunked or read to the close; the headers are capped at
   64 KiB and 100 lines, the body at `max_body` (default 1 MiB), past which
   `HttpClient::TooLargeError`. A response that is not HTTP/1.x, or ends
@@ -89,6 +89,23 @@ network:
   speak TLS) is `HttpClient::TLSError` ("TLS handshake failed") on every
   platform, like a handshake OpenSSL rejects. All of them are
   `HttpClient::Error`s.
+- **Every error says how far the request got**, for a caller that must
+  know whether the server may have acted on it (a payment, an order).
+  `e.stage` is `:resolve` (looking up the name), `:connect` (the address
+  policy and the TCP connect), `:tls` (the handshake), `:write` (sending the
+  request, a connection lost part-way through it included) or `:read`
+  (waiting for and reading the response). `e.sent?` is false only for a
+  failure at `:resolve`, `:connect` or `:tls` before any redirect was
+  followed, and that is a guarantee: no byte of the request was written, so
+  the server never saw it and the request can go elsewhere. True means the
+  server may have received it, whole or in part, and acted on it: ask it
+  before sending again. Once a redirect has been followed every failure is
+  `sent?`, a refused next hop included, and a `TooManyRedirectsError` or a
+  refused `Location` is `:read`. The classes are unchanged, so `rescue
+  HttpClient::TimeoutError` still catches both a connect that timed out
+  (`:connect`, not sent) and a response that never came (`:read`, sent). An
+  error raised by hand without a stage is `:read` and `sent?`, which
+  promises nothing.
 - **Errors never contain the path or the query**, where a webhook URL
   carries its secret: messages name the host and port only. A malformed URL
   or a header with CR/LF is an `ArgumentError` that does not repeat it
@@ -129,6 +146,37 @@ list = client.get("https://api.example.com/v1/items").json_array    # [] when it
   `Proxy-Authorization` headers are not sent to another origin (scheme,
   host or port), as browsers and curl do. A `Location` that is not a
   plain-ASCII http(s) URL is a `BadResponseError`.
+
+### Keep-alive
+
+```ruby
+client = Cybertrain::HttpClient.new(timeout: 1, deadline: 1, keep_alive: true)
+client.post(url, body, content_type: "application/json")   # connects
+client.post(url, body, content_type: "application/json")   # the same connection: no new TCP or TLS handshake
+client.close                                               # closes the kept connections
+```
+
+- **`keep_alive: true`** keeps a connection open after a response and
+  sends the next request to the same origin (scheme, host and port) on it.
+  The default, `false`, is unchanged: one connection per request,
+  `Connection: close`. A connection is kept only after an HTTP/1.1 response
+  without `Connection: close` whose body ended where its `Content-Length` or
+  chunked framing says; a body read to the close, a redirect being
+  followed, and any error close it. `pool_size:` (default 1) is how many
+  idle connections are kept per origin; requests made at the same time from
+  several threads each get one, and the ones given back past `pool_size`
+  are closed.
+- **A connection the server has closed** (its idle timeout) is noticed
+  before the request is written, and a new one is opened, whatever the
+  verb. When it closes after the request was written and before any byte
+  of the response, a GET or HEAD is sent once more on a new connection; a
+  POST, PUT, PATCH or DELETE raises `HttpClient::RefusedError` ("... is not
+  sent again") and is not repeated, since the server may have acted on it.
+  Sending such a request again is the caller's decision.
+- `timeout`, `deadline` (the whole request, a second connection included)
+  and `max_body` mean what they mean without keep-alive. `close` closes the
+  idle connections and leaves the client usable; the process's exit closes
+  any that are left. The design: [docs/design.md](../design.md) D105.
 
 ### Streaming and large responses
 
@@ -328,7 +376,13 @@ stored block (spikes/NOTES.md rule 2).
   `HandshakeError` (not a 101, a wrong `Sec-WebSocket-Accept`, or the
   server answering with an extension or subprotocol). `ProtocolError`
   (the server broke the framing; the client sends 1002) and
-  `TooLargeError` can come at any time.
+  `TooLargeError` can come at any time. Each has `stage` and `sent?` as
+  `HttpClient::Error`s do ([Outbound HTTP](#outbound-http)): for
+  `Client.connect` the handshake is the request (`:write` while sending it,
+  `:read` while waiting for the 101); a `send_text`, `send_binary` or
+  `send_ping` whose write fails is `:write` and `sent?` (part of the frame
+  may have gone), and one on a connection already closed is a `ClosedError`
+  at `:connect`, not sent. What `receive` raises is `:read`.
 - **Health.** `Cybertrain::WebSocket.feed_status("trades")` answers a
   `Status`: `connected?`, `last_message_at` (epoch seconds, 0 before the
   first message), `reconnects`, `restarts` (by the supervisor) and

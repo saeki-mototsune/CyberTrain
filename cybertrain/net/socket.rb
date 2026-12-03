@@ -229,6 +229,15 @@ module Cybertrain
       def stream_label
         ""
       end
+
+      # Whether an idle connection kept for another request (HttpClient's
+      # keep-alive) can carry one: nothing has arrived on it since the last
+      # response, and the peer has not closed or reset it. Never waits. A
+      # stream that answers false has had a byte consumed, or is closed:
+      # the caller closes it and does not use it.
+      def stream_idle?
+        false
+      end
     end
 
     # A connected TCP socket, opened with a bounded, non-blocking connect.
@@ -366,6 +375,16 @@ module Cybertrain
       def stream_close
         @tcp_socket.close unless @tcp_socket.closed?
         nil
+      end
+
+      # A read that does not wait: nothing to read is idle; end of stream,
+      # bytes nobody asked for, or an error is not.
+      def stream_idle?
+        return false if @tcp_socket.closed?
+
+        @tcp_socket.read_nonblock(1, exception: false) == :wait_readable
+      rescue SystemCallError, IOError
+        false
       end
     end
 
