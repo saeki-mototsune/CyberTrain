@@ -78,8 +78,8 @@ network:
   "cybertrain/net/tls"`, an https request raises `HttpClient::TLSError`
   saying so; `cybertrain/http_client` alone never links libssl.
 - **A notification and API client, not a browser:** HTTP/1.1 with
-  `Connection: close`, one connection per request, no keep-alive, redirects
-  only when asked for (below), no proxy, no cookies. Responses may be
+  `Connection: close`, one connection per request unless keep-alive is
+  asked for (below), redirects only when asked for (below), no proxy, no cookies. Responses may be
   `Content-Length`, chunked or read to the close; the headers are capped at
   64 KiB and 100 lines, the body at `max_body` (default 1 MiB), past which
   `HttpClient::TooLargeError`. A response that is not HTTP/1.x, or ends
@@ -146,6 +146,37 @@ list = client.get("https://api.example.com/v1/items").json_array    # [] when it
   `Proxy-Authorization` headers are not sent to another origin (scheme,
   host or port), as browsers and curl do. A `Location` that is not a
   plain-ASCII http(s) URL is a `BadResponseError`.
+
+### Keep-alive
+
+```ruby
+client = Cybertrain::HttpClient.new(timeout: 1, deadline: 1, keep_alive: true)
+client.post(url, body, content_type: "application/json")   # connects
+client.post(url, body, content_type: "application/json")   # the same connection: no new TCP or TLS handshake
+client.close                                               # closes the kept connections
+```
+
+- **`keep_alive: true`** keeps a connection open after a response and
+  sends the next request to the same origin (scheme, host and port) on it.
+  The default, `false`, is unchanged: one connection per request,
+  `Connection: close`. A connection is kept only after an HTTP/1.1 response
+  without `Connection: close` whose body ended where its `Content-Length` or
+  chunked framing says; a body read to the close, a redirect being
+  followed, and any error close it. `pool_size:` (default 1) is how many
+  idle connections are kept per origin; requests made at the same time from
+  several threads each get one, and the ones given back past `pool_size`
+  are closed.
+- **A connection the server has closed** (its idle timeout) is noticed
+  before the request is written, and a new one is opened, whatever the
+  verb. When it closes after the request was written and before any byte
+  of the response, a GET or HEAD is sent once more on a new connection; a
+  POST, PUT, PATCH or DELETE raises `HttpClient::RefusedError` ("... is not
+  sent again") and is not repeated, since the server may have acted on it.
+  Sending such a request again is the caller's decision.
+- `timeout`, `deadline` (the whole request, a second connection included)
+  and `max_body` mean what they mean without keep-alive. `close` closes the
+  idle connections and leaves the client usable; the process's exit closes
+  any that are left. The design: [docs/design.md](../design.md) D105.
 
 ### Streaming and large responses
 

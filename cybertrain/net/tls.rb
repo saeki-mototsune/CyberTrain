@@ -144,6 +144,18 @@ module Cybertrain
         @tcp.stream_close
         nil
       end
+
+      # A read through the record layer that does not wait: records that
+      # carry no data (a TLS 1.3 session ticket) are consumed and answer
+      # :wait_readable, so the connection is idle; application bytes, a
+      # close_notify, end of stream or an error are not.
+      def stream_idle?
+        return false if @tcp.tcp_socket.closed?
+
+        @ssl.read_nonblock(1, exception: false) == :wait_readable
+      rescue OpenSSL::SSL::SSLError, SystemCallError, IOError
+        false
+      end
     end
 
     # The connector that brings TLS: installed as {Net.tls_connector} when

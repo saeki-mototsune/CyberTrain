@@ -1,5 +1,5 @@
 ---
-source_sha256: fe1344f5b5053e4632c54016c34de5859c5d6de80c0d14f36ac9ccbd364597be
+source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -86,7 +86,7 @@ répond plus. `HttpClient` ne bloque jamais un worker sur le réseau&nbsp;:
   "cybertrain/net/tls"`, une requête https lève `HttpClient::TLSError` qui le
   signale&nbsp;; `cybertrain/http_client` seul ne lie jamais libssl.
 - **Un client de notification et d’API, pas un navigateur&nbsp;:** HTTP/1.1
-  avec `Connection: close`, une connexion par requête, ni keep-alive, des
+  avec `Connection: close`, une connexion par requête sauf keep-alive demandé (ci-dessous), des
   redirections seulement sur demande (ci-dessous), ni proxy, ni cookies. Les réponses
   peuvent être en `Content-Length`, en chunked ou lues jusqu’à la fermeture&nbsp;;
   les en-têtes sont plafonnés à 64&nbsp;Kio et 100 lignes, le corps à
@@ -161,6 +161,39 @@ list = client.get("https://api.example.com/v1/items").json_array    # [] quand c
   ne sont pas envoyés à une autre origine (schéma, hôte ou port), comme le
   font les navigateurs et curl. Un `Location` qui n’est pas une URL http(s)
   en ASCII simple est une `BadResponseError`.
+
+### Keep-alive
+
+```ruby
+client = Cybertrain::HttpClient.new(timeout: 1, deadline: 1, keep_alive: true)
+client.post(url, body, content_type: "application/json")   # se connecte
+client.post(url, body, content_type: "application/json")   # la même connexion : ni nouvelle poignée de main TCP ni TLS
+client.close                                               # ferme les connexions gardées
+```
+
+- **`keep_alive: true`** garde une connexion ouverte après une réponse et y
+  envoie la requête suivante vers la même origine (schéma, hôte et
+  port). La valeur par défaut, `false`, ne change pas&nbsp;: une connexion par
+  requête, `Connection: close`. Une connexion n’est gardée qu’après une
+  réponse HTTP/1.1 sans `Connection: close` dont le corps s’est terminé là où
+  le disent son `Content-Length` ou son découpage chunked&nbsp;; un corps lu
+  jusqu’à la fermeture, une redirection suivie et toute erreur la ferment.
+  `pool_size:` (1 par défaut) est le nombre de connexions inactives gardées
+  par origine&nbsp;; des requêtes faites en même temps depuis plusieurs threads
+  en ont chacune une, et celles rendues au-delà de `pool_size` sont fermées.
+- **Une connexion que le serveur a fermée** (son délai d’inactivité) est
+  détectée avant l’écriture de la requête, et une nouvelle est ouverte,
+  quel que soit le verbe. Si elle se ferme après l’écriture de la requête et
+  avant le premier octet de la réponse, un GET ou un HEAD est renvoyé une
+  fois sur une nouvelle connexion&nbsp;; un POST, PUT, PATCH ou DELETE lève
+  `HttpClient::RefusedError` («&nbsp;... is not sent again&nbsp;») et n’est pas
+  répété, car le serveur a pu l’exécuter. Renvoyer une telle requête est la
+  décision de l’appelant.
+- `timeout`, `deadline` (toute la requête, une seconde connexion comprise)
+  et `max_body` gardent le sens qu’ils ont sans keep-alive. `close` ferme les
+  connexions inactives et laisse le client utilisable&nbsp;; la fin du
+  processus ferme celles qui restent. La conception&nbsp;:
+  [docs/design.md](../design.md) D105.
 
 ### Réponses en flux et volumineuses
 

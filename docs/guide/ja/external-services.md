@@ -1,5 +1,5 @@
 ---
-source_sha256: fe1344f5b5053e4632c54016c34de5859c5d6de80c0d14f36ac9ccbd364597be
+source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -37,7 +37,7 @@ res.body                # バイト列。チャンク形式は取り除かれて
 - **TLS** は openssl パッケージのものです：オペレーティングシステムの信頼ストアに対する `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` で別の場所を指せます。パッケージにはカスタムのストアのための `X509::Store` がありません）、ホスト名の検査、SNI、TLS 1.2 以降。https の URL にはホスト名が必要です：IP アドレスは証明書の名前に一致しません。`require
   "cybertrain/net/tls"` がないと、https のリクエストはその旨を伝える `HttpClient::TLSError` を出します。`cybertrain/http_client` だけでは libssl をリンクすることはありません。
 - **ブラウザーではなく、通知と API のためのクライアント：** `Connection:
-  close` 付きの HTTP/1.1 で、リクエストごとに接続は 1 つ、keep-alive なし、リダイレクトは求められたときだけ（下記）、プロキシなし、cookie なしです。レスポンスは `Content-Length`、チャンク形式、または接続が閉じるまでの読み取りのいずれでもかまいません。ヘッダーは 64 KiB かつ 100 行、ボディは `max_body`（デフォルトは 1 MiB）が上限で、それを超えると `HttpClient::TooLargeError` です。HTTP/1.x でない、または途中で終わるレスポンスは `HttpClient::BadResponseError`、拒否された・リセットされた接続や、解決できない名前は `HttpClient::RefusedError` です。TLS ハンドシェイク中にリセットされた・閉じられた接続（TLS を話さないサーバー）は、OpenSSL が拒否したハンドシェイクと同じく、どのプラットフォームでも `HttpClient::TLSError`（「TLS handshake failed」）です。これらはすべて `HttpClient::Error` です。
+  close` 付きの HTTP/1.1 で、keep-alive を求めない限りリクエストごとに接続は 1 つ（下記）、リダイレクトは求められたときだけ（下記）、プロキシなし、cookie なしです。レスポンスは `Content-Length`、チャンク形式、または接続が閉じるまでの読み取りのいずれでもかまいません。ヘッダーは 64 KiB かつ 100 行、ボディは `max_body`（デフォルトは 1 MiB）が上限で、それを超えると `HttpClient::TooLargeError` です。HTTP/1.x でない、または途中で終わるレスポンスは `HttpClient::BadResponseError`、拒否された・リセットされた接続や、解決できない名前は `HttpClient::RefusedError` です。TLS ハンドシェイク中にリセットされた・閉じられた接続（TLS を話さないサーバー）は、OpenSSL が拒否したハンドシェイクと同じく、どのプラットフォームでも `HttpClient::TLSError`（「TLS handshake failed」）です。これらはすべて `HttpClient::Error` です。
 - **エラーは、リクエストがどこまで進んだかを持つ。** 相手がそのリクエストに基づいて動いたかもしれないか（支払い、注文）を知る必要がある呼び出し元のためです。`e.stage` は `:resolve`（名前の解決）、`:connect`（アドレスの検査と TCP の接続）、`:tls`（ハンドシェイク）、`:write`（リクエストの送信。その途中で切れた接続も含む）、`:read`（レスポンスを待って読む）のいずれかです。`e.sent?` が false になるのは、リダイレクトをたどる前の `:resolve`、`:connect`、`:tls` での失敗だけで、これは保証です：リクエストは 1 バイトも書かれていないので、相手には届いておらず、別の宛先に回してかまいません。true は、相手が全部または一部を受け取り、それに基づいて動いたかもしれないという意味です：送り直す前に相手に問い合わせてください。リダイレクトを一度たどった後の失敗は、次のホップが拒否された場合も含めてすべて `sent?` で、`TooManyRedirectsError` や受け付けない `Location` は `:read` です。例外クラスは変わらないので、`rescue HttpClient::TimeoutError` は、タイムアウトした接続（`:connect`、未送信）も、来なかったレスポンス（`:read`、送信済み）も、これまでどおり捕まえます。段階を渡さずに手で raise したエラーは `:read` かつ `sent?` で、何も保証しません。
 - **エラーにパスやクエリが含まれることはない。** Webhook の URL はそこに秘密を持っているからです：メッセージが示すのはホストとポートだけです。形式の壊れた URL や CR/LF を含むヘッダーは `ArgumentError` で、これもその内容を繰り返しません。`Host`、`Connection`、`Content-Length`、`Transfer-Encoding` はクライアントが管理し、`User-Agent` のデフォルトは `cybertrain/<version>` です。
 
@@ -56,6 +56,19 @@ list = client.get("https://api.example.com/v1/items").json_array    # JSON 配�
 
 - **`request(verb, url, body:, content_type:, headers:)`** は GET、POST、PUT、PATCH、DELETE、HEAD を送ります。`get` と `post` はよく使う形として残ります。POST、PUT、PATCH は常に本文を運び、DELETE は空でないときだけ、GET と HEAD は運びません（そこに本文を渡すと `ArgumentError`）。HEAD のレスポンスには本文がありません。`Response#json_hash` と `#json_array` は本文を解釈し、それ以外のものには `{}` や `[]` を返します。
 - **リダイレクト** は求められたときだけたどります。`redirects: 3` は `Location` 付きの `301`、`302`、`303`、`307`、`308` を 3 回までたどり（相対の `Location` は今の URL を基準に解決します）、その次は `HttpClient::TooManyRedirectsError` を出します。デフォルトの `0` では、3xx をそのまま返します。どのホップも最初と同じく確かめられ（公開されていないアドレスは拒否）、https から http へのホップは `BlockedAddressError` になり、`303`（と POST への `301`・`302`）は本文のない GET に変わり、`deadline` はすべてのホップをまとめて数えます。ブラウザや curl と同じく、`Authorization`、`Cookie`、`Proxy-Authorization` ヘッダーは別のオリジン（スキーム、ホスト、ポート）には送りません。プレーンな ASCII の http(s) URL でない `Location` は `BadResponseError` です。
+
+### keep-alive
+
+```ruby
+client = Cybertrain::HttpClient.new(timeout: 1, deadline: 1, keep_alive: true)
+client.post(url, body, content_type: "application/json")   # 接続する
+client.post(url, body, content_type: "application/json")   # 同じ接続：TCP や TLS のハンドシェイクをやり直さない
+client.close                                               # 保っている接続を閉じる
+```
+
+- **`keep_alive: true`** は、レスポンスの後も接続を開いたままにし、同じオリジン（スキーム、ホスト、ポート）への次のリクエストをその接続で送ります。デフォルトの `false` は今までどおりで、リクエストごとに接続は 1 つ、`Connection: close` です。接続を保つのは、`Connection: close` のない HTTP/1.1 のレスポンスで、本文が `Content-Length` かチャンク形式の区切りどおりに終わったときだけです。接続が閉じるまで読んだ本文、たどるリダイレクト、そしてどのエラーも接続を閉じます。`pool_size:`（デフォルトは 1）はオリジンごとに保つ空き接続の数です。いくつかのスレッドから同時に出したリクエストはそれぞれ接続を持ち、返された接続のうち `pool_size` を超えるものは閉じられます。
+- **サーバーが閉じた接続**（サーバー側のアイドルタイムアウト）には、リクエストを書く前に気づき、メソッドにかかわらず新しい接続を開きます。リクエストを書いた後、レスポンスの最初のバイトより前に閉じられた場合、GET と HEAD は新しい接続でもう一度だけ送ります。POST、PUT、PATCH、DELETE は `HttpClient::RefusedError`（「... is not sent again」）になり、繰り返しません。サーバーがすでに処理したかもしれないからです。そうしたリクエストをもう一度送るかは呼び出し側が決めます。
+- `timeout`、`deadline`（2 本目の接続も含めたリクエスト全体）、`max_body` の意味は keep-alive なしのときと同じです。`close` は空き接続を閉じ、クライアントはそのまま使えます。残った接続はプロセスの終了で閉じられます。設計：[docs/design.md](../design.md) D105。
 
 ### ストリーミングと大きなレスポンス
 

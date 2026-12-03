@@ -1,5 +1,5 @@
 ---
-source_sha256: fe1344f5b5053e4632c54016c34de5859c5d6de80c0d14f36ac9ccbd364597be
+source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -37,7 +37,7 @@ res.body                # 原始字节，已去除分块编码
 - **TLS** 来自 openssl 包：根据操作系统的信任存储进行 `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` 可以把它指向别处；该包没有可用于自定义存储的 `X509::Store`）、主机名检查、SNI、TLS 1.2 或更新版本。https URL 需要主机名：IP 地址无法与证书中的名称匹配。没有 `require
   "cybertrain/net/tls"` 时，https 请求会抛出 `HttpClient::TLSError` 并说明这一点；单独的 `cybertrain/http_client` 从不链接 libssl。
 - **是通知和 API 客户端，而不是浏览器**：使用 HTTP/1.1 和 `Connection:
-  close`，每个请求一个连接，没有 keep-alive，只在要求时跟随重定向（见下文），没有代理或 cookie。响应可以是 `Content-Length`、分块编码或一直读到连接关闭；响应头上限为 64 KiB 和 100 行，响应体上限为 `max_body`（默认 1 MiB），超过即为 `HttpClient::TooLargeError`。不是 HTTP/1.x 或提前结束的响应为 `HttpClient::BadResponseError`；被拒绝或被重置的连接，或无法解析的名称，为 `HttpClient::RefusedError`。在 TLS 握手期间被重置或关闭的连接（不支持 TLS 的服务器）在所有平台上都是 `HttpClient::TLSError`（“TLS handshake failed”），与被 OpenSSL 拒绝的握手一样。它们都是 `HttpClient::Error`。
+  close`，除非要求 keep-alive（见下文），每个请求一个连接，只在要求时跟随重定向（见下文），没有代理或 cookie。响应可以是 `Content-Length`、分块编码或一直读到连接关闭；响应头上限为 64 KiB 和 100 行，响应体上限为 `max_body`（默认 1 MiB），超过即为 `HttpClient::TooLargeError`。不是 HTTP/1.x 或提前结束的响应为 `HttpClient::BadResponseError`；被拒绝或被重置的连接，或无法解析的名称，为 `HttpClient::RefusedError`。在 TLS 握手期间被重置或关闭的连接（不支持 TLS 的服务器）在所有平台上都是 `HttpClient::TLSError`（“TLS handshake failed”），与被 OpenSSL 拒绝的握手一样。它们都是 `HttpClient::Error`。
 - **每个错误都说明请求进行到了哪一步**，供需要知道服务器是否可能已据此行动（一笔付款、一张订单）的调用方使用。`e.stage` 是 `:resolve`（解析名称）、`:connect`（地址检查和 TCP 连接）、`:tls`（握手）、`:write`（发送请求，包括发送途中断开的连接）或 `:read`（等待并读取响应）。只有在跟随任何重定向之前于 `:resolve`、`:connect` 或 `:tls` 失败时，`e.sent?` 才为 false，而这是一个保证：请求的任何字节都没有写出，服务器从未见到它，可以把请求转往别处。true 表示服务器可能已经收到了全部或部分请求并据此行动：再次发送前先向它查询。跟随过一次重定向之后，每个失败都是 `sent?`，包括下一跳被拒绝的情况；`TooManyRedirectsError` 或不被接受的 `Location` 为 `:read`。异常类没有变化，所以 `rescue HttpClient::TimeoutError` 仍然同时捕获超时的连接（`:connect`，未发送）和始终没有到来的响应（`:read`，已发送）。手动 raise 而未给出阶段的错误为 `:read` 且 `sent?`，不作任何保证。
 - **错误中从不包含路径或查询字符串**，因为 webhook URL 的机密就在其中：消息只给出主机和端口。格式错误的 URL 或含有 CR/LF 的请求头会引发 `ArgumentError`，其中同样不会重复这些内容。`Host`、`Connection`、`Content-Length` 和 `Transfer-Encoding` 由客户端负责；`User-Agent` 默认为 `cybertrain/<version>`。
 
@@ -56,6 +56,19 @@ list = client.get("https://api.example.com/v1/items").json_array    # 不是 JSO
 
 - **`request(verb, url, body:, content_type:, headers:)`** 发送 GET、POST、PUT、PATCH、DELETE 或 HEAD；`get` 和 `post` 仍然是常用的形式。POST、PUT 和 PATCH 总是携带请求体，DELETE 只在请求体非空时携带，GET 和 HEAD 不携带（给它们请求体会抛出 `ArgumentError`）；HEAD 的响应没有响应体。`Response#json_hash` 和 `#json_array` 解析响应体，对其他内容返回 `{}` 或 `[]`。
 - **重定向**只在要求时才跟随：`redirects: 3` 最多跟随三次带有 `Location` 的 `301`、`302`、`303`、`307` 或 `308`（相对的 `Location` 相对于当前 URL 解析），再下一次会抛出 `HttpClient::TooManyRedirectsError`。默认值 `0` 会原样返回 3xx。每一跳都像第一跳一样检查（拒绝非公网地址），从 https 到 http 的一跳是 `BlockedAddressError`，`303`（以及对 POST 的 `301` 或 `302`）会变成不带请求体的 GET，而 `deadline` 覆盖所有跳的总和。与浏览器和 curl 一样，`Authorization`、`Cookie` 和 `Proxy-Authorization` 头不会发送到另一个源（协议、主机或端口）。不是纯 ASCII 的 http(s) URL 的 `Location` 是 `BadResponseError`。
+
+### keep-alive
+
+```ruby
+client = Cybertrain::HttpClient.new(timeout: 1, deadline: 1, keep_alive: true)
+client.post(url, body, content_type: "application/json")   # 建立连接
+client.post(url, body, content_type: "application/json")   # 同一个连接：不再进行 TCP 或 TLS 握手
+client.close                                               # 关闭保持的连接
+```
+
+- **`keep_alive: true`** 在响应之后保持连接打开，并在该连接上发送发往同一源（协议、主机和端口）的下一个请求。默认的 `false` 不变：每个请求一个连接，`Connection: close`。只有当 HTTP/1.1 响应没有 `Connection: close`，并且响应体在 `Content-Length` 或分块编码所指的位置结束时，连接才会被保持；读到连接关闭为止的响应体、正在跟随的重定向以及任何错误都会关闭连接。`pool_size:`（默认 1）是每个源保持的空闲连接数；多个线程同时发出的请求各自使用一个连接，归还时超过 `pool_size` 的连接会被关闭。
+- **服务器已关闭的连接**（服务器的空闲超时）会在写入请求之前被发现，无论是什么方法都会改为打开一个新连接。如果连接在请求写入之后、响应的第一个字节到达之前关闭，GET 或 HEAD 会在新连接上再发送一次；POST、PUT、PATCH 或 DELETE 会抛出 `HttpClient::RefusedError`（“... is not sent again”），不会重复，因为服务器可能已经处理了它。是否再次发送这样的请求由调用方决定。
+- `timeout`、`deadline`（整个请求，包括第二个连接）和 `max_body` 的含义与不使用 keep-alive 时相同。`close` 关闭空闲连接，客户端仍可继续使用；剩下的连接在进程退出时关闭。设计：[docs/design.md](../design.md) D105。
 
 ### 流式响应与大响应
 
