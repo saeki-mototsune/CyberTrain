@@ -242,7 +242,8 @@ module Gen
     # Steps 1-2 of every test: the database cleared, the fixtures loaded.
     def self.fixtures_hook
       -> {
-        Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS)
+        Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS,
+                                                            Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, Gen::TestData::FIXTURE_ENCRYPTED, Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)
         nil
       }
     end

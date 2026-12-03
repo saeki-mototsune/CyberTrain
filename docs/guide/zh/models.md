@@ -1,5 +1,5 @@
 ---
-source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # 模型与数据库
 
@@ -470,6 +470,7 @@ end
 - `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness` 和批量写入都会拒绝它（`ArgumentError`）；`pluck` 返回密文。
 - `to_json` 和 `as_json` 包含解密后的文本，与 Rails 相同；不要把这一列放进页面输出的内容。
 - 存储的空值读作 `""`，所以用 `default: "''"` 添加的 NOT NULL 列在其各行重新保存之前也能读取。
+- fixture 给这一列写入它的文本，加载 fixture 时该行以加密形式存储（见 [Fixtures](testing.md#fixtures)）。
 - 不提供：`deterministic: true`，以及读取 Rails 的 `ActiveRecord::Encryption` 的密文（它的密钥派生和格式不同）。
 
 ### 密钥与轮换
@@ -484,22 +485,18 @@ Account.find_each { |account| account.update_columns(api_key: account.api_key) }
 
 ### 加密已有文本的列
 
-在加上 `encrypts` 之前写入的行存的是明文，读取这样的行会抛出 `Cybertrain::Encryptor::Error`。通过应用命令（`./<app> encrypt_api_keys`）用 SQL 一次性加密它们：
+在加上 `encrypts` 之前写入的行存的是明文，读取这样的行会抛出 `Cybertrain::Encryptor::Error`。用一个迁移一次性加密它们：
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-`NOT LIKE '1:%'` 防止第二次运行再次加密密文；如果明文可能以 `1:` 开头，请去掉它。Rails 加密过的值，先在 Rails 应用中解密，再在这里用同样的方式加密。
+`cybertrain db migrate` 在该版本的事务中重写每个既不是 NULL、也不为空、也还不是密文（以 `1:` 开头）的值，所以再运行一次不会改变任何东西；本身以 `1:` 开头的明文会被当作密文而保持原样。`db rollback` 运行 `decrypt_column :accounts, :api_key`，把文本写回（它也可以写在 `up` 或 `down` 中）。两者都需要 `CYBERTRAIN_ENCRYPTION_KEY`，没有它就在读取任何行之前停止；表还需要一个 `id` 列。在 MySQL 上，版本没有事务，中途失败时已处理的行保持加密，再迁移一次即可完成其余的行。Rails 加密过的值，先在 Rails 应用中解密，再在这里用同样的方式加密。
 
 ## 分页
 
@@ -542,6 +539,17 @@ end
 ```
 
 在 MySQL 上 `immediate: true` 没有效果：MySQL 没有可在 `BEGIN` 时获取的写锁，所以两种形式都发送 `BEGIN`，两个这样的块不会一个接一个地运行。每个块读取一个不加锁的快照（REPEATABLE READ），所以两个先检查再写入的块可能都通过检查，并且都写入。请让写入本身带上检查（唯一索引；写明旧值的 `UPDATE ... WHERE`，再看一下 `c.changes`），或者用自己的 SQL 锁住块读取的内容：`c.execute("SELECT id FROM accounts WHERE id = ? FOR UPDATE", [id])` 会把该行保持到 `COMMIT`。结果为空时，它锁住该行将要插入的间隙，所以第二个块在那里的插入会等待；两个块同时读取同一个空间隙时，MySQL 会回滚其中一个（`Cybertrain::DB::Deadlock`）。`generate authentication --invite-only` 在 MySQL 上写出的 `SetupController` 就是这样检查第一个用户的。
+
+`durable: true` 让事务的 `COMMIT` 在调用返回之前写到磁盘上。SQLite 以 WAL 模式和 `synchronous = NORMAL` 运行（[工作原理](how-it-works.md#sqlite-via-ffi)）：提交在进程崩溃时不会丢失，但断电或操作系统崩溃可能丢失上一次检查点之后的提交（文件仍保持一致）。对于事后无法找回的写入（一笔付款、账本中的一条记录），`durable: true` 只在这个事务期间把它的连接设为 `synchronous = FULL`，所以它的 `COMMIT` 会把 WAL 同步到磁盘：
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+连接回到池中时恢复为 `NORMAL`，块抛出异常时也是如此，在此期间其他连接和线程保持 `NORMAL`。代价是每次这样的提交对 WAL 做一次 `fsync`：在本地 SSD 上为零点几毫秒，在网络或云磁盘上更多，等待期间该线程的 worker 不运行其他任何东西。只在需要的提交上使用它；不带它的事务没有任何变化。请把它放在最外层的事务上：SQLite 在最外层的 `COMMIT` 时同步，且不能在事务内部更改级别，所以嵌套在非 durable 事务中的 `durable: true` 事务会在其块运行之前抛出 `Cybertrain::DB::Error`（嵌套在 durable 事务中时，它只是加入其中）。在 MySQL 上它没有效果：`COMMIT` 按服务器的 `innodb_flush_log_at_trx_commit` 写出，其默认值（1）每次提交都会同步。
 
 它与 Rails 的 `transaction` 的不同之处，以及应避免的做法：
 

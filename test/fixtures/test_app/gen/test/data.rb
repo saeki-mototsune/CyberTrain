@@ -16,6 +16,9 @@ module Gen
       "INSERT INTO \"users\" (\"id\", \"name\", \"email\", \"created_at\", \"updated_at\") VALUES (663665735, 'Alice', 'alice@example.com', ?, ?)"
     ].freeze
     FIXTURE_TIMESTAMPS = [2, 2, 2].freeze
+    FIXTURE_ENCRYPTED_COUNTS = [0, 0, 0].freeze
+    FIXTURE_ENCRYPTED = Array.new(0) { "" }.freeze
+    FIXTURE_ENCRYPTED_COLUMNS = Array.new(0) { "" }.freeze
     LABELS_articles = ["one", "two"].freeze
     IDS_articles = [980190962, 298486374].freeze
     LABELS_users = ["alice"].freeze

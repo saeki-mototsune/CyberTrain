@@ -116,7 +116,9 @@ end
 test "with the fixtures' file, the bundle requires it and registers the clear and load" do
   src = emitted(app_with_tests, true)
   assert_includes src, "require_relative \"migrations\"\nrequire_relative \"test/data\"\nCybertrain::Test.bundled!\n"
-  assert_includes src, "        Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS)\n"
+  assert_includes src, "        Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS,\n" \
+                       "                                                            Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, Gen::TestData::FIXTURE_ENCRYPTED, " \
+                       "Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)\n"
   assert_includes src, "Gen::Routes.url_resolver)\nCybertrain::Test.before_each_bundled(Gen::Tests.fixtures_hook)\nexit("
 end
 

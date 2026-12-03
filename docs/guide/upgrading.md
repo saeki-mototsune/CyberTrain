@@ -271,6 +271,13 @@ What changes for an application written for 0.4:
   per-process counter, two limits in one controller need their own
   `name:`, a `by:` method answering nil or `""` raises, and a `with:`
   method that renders nothing is followed by the 429.
+- `rescue_from` takes the subclasses of its class, as a `rescue` clause
+  does, and the handler of the nearest class wins, in whatever order they
+  were declared. A `rescue_from StandardError` now also handles a
+  `Cybertrain::DB::Error`, an application's own exception and a
+  `Params::ParameterMissing` (which answered 400 without a handler of its
+  own). A handler meant for its class alone takes `exact: true`
+  (`rescue_from StandardError, with: :oops, exact: true`).
 - The number helpers raise for a value that is not a number (nil renders
   `""` in a template, as before), and for a precision outside 0 to 100.
 - `include A, B` in a controller or model includes B first, as Ruby does; an

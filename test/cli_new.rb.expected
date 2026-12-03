@@ -537,6 +537,12 @@ Usage:
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
       when a test failed, 2 for bad arguments.
+  --unpinned (with generate, db, migration, server, build or test)
+      A command run from a checkout of cybertrain (ruby -I.
+      exe/cybertrain) warns when the application's spin.lock pins the
+      framework at another commit of its release: its templates may
+      call API the pinned commit lacks. --unpinned uses the checkout
+      on purpose, without the warning.
   cybertrain spin ARGS...
       Run spin with the pinned Spinel, from any directory
       (cybertrain spin test; cybertrain spin run gen -- --check).
@@ -669,6 +675,12 @@ Usage:
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
       when a test failed, 2 for bad arguments.
+  --unpinned (with generate, db, migration, server, build or test)
+      A command run from a checkout of cybertrain (ruby -I.
+      exe/cybertrain) warns when the application's spin.lock pins the
+      framework at another commit of its release: its templates may
+      call API the pinned commit lacks. --unpinned uses the checkout
+      on purpose, without the warning.
   cybertrain spin ARGS...
       Run spin with the pinned Spinel, from any directory
       (cybertrain spin test; cybertrain spin run gen -- --check).
@@ -800,6 +812,12 @@ Usage:
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
       when a test failed, 2 for bad arguments.
+  --unpinned (with generate, db, migration, server, build or test)
+      A command run from a checkout of cybertrain (ruby -I.
+      exe/cybertrain) warns when the application's spin.lock pins the
+      framework at another commit of its release: its templates may
+      call API the pinned commit lacks. --unpinned uses the checkout
+      on purpose, without the warning.
   cybertrain spin ARGS...
       Run spin with the pinned Spinel, from any directory
       (cybertrain spin test; cybertrain spin run gen -- --check).

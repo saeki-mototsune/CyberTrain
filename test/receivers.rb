@@ -224,6 +224,104 @@ test "the accept window bounds how long a receiver waits for a connection" do
   hook.stop
 end
 
+# ---- HttpReceiver's modes (docs/design.md D107) ---------------------------
+
+def short_client
+  Cybertrain::HttpClient.new(timeout: 0.2, deadline: 2, allow_private: true)
+end
+
+# What respond_with(mode: :bogus) raises (the rescue in a method: rule 32).
+def bad_mode_kind
+  Cybertrain::Test::HttpReceiver.new.respond_with(mode: :bogus)
+  "none"
+rescue ArgumentError
+  "argument"
+end
+
+test "mode :silent: the request is recorded, the client times out, stop ends the hold" do
+  hook = Cybertrain::Test::HttpReceiver.new
+  hook.respond_with(mode: :silent)
+  hook.start
+  assert_equal "error Cybertrain::HttpClient::TimeoutError", http_kind { short_client.get(hook.url("/orders")) }
+  assert_equal 1, hook.received_count
+  assert_equal "/orders", hook.received_request.http_target
+  hook.stop
+  # A raw client that stays: the receiver keeps the connection open and
+  # silent until stop.
+  held = Cybertrain::Test::HttpReceiver.new
+  held.respond_with(mode: :silent)
+  port = held.start
+  sock = TCPSocket.new("127.0.0.1", port)
+  sock.write("GET /held HTTP/1.1\r\nHost: x\r\n\r\n")
+  refute held.received_request.nil?
+  assert_nil sock.wait_readable(0.3)
+  assert held.serving?
+  started = now
+  held.stop
+  assert now - started < 1.0
+  refute held.serving?
+  assert_equal "", raw_read(sock)
+  sock.close
+end
+
+test "mode :silent ends when the client gives up, and the next request is answered" do
+  hook = Cybertrain::Test::HttpReceiver.new(max: 2)
+  hook.respond_with(mode: :silent)
+  hook.start
+  assert_equal "error Cybertrain::HttpClient::TimeoutError", http_kind { short_client.get(hook.url("/1")) }
+  hook.respond_with(body: "answered")
+  res = private_client.get(hook.url("/2"))
+  got_requests = hook.received_requests
+  hook.stop
+  assert_equal "answered", res.body
+  assert_equal 2, got_requests.size
+end
+
+test "mode :close_after_request: no answer, the client fails, the request is recorded" do
+  hook = Cybertrain::Test::HttpReceiver.new
+  hook.respond_with(mode: :close_after_request)
+  port = hook.start
+  assert_equal "error Cybertrain::HttpClient::BadResponseError", http_kind { private_client.post(hook.url("/orders"), "{}") }
+  assert_equal 1, hook.received_count
+  assert_equal "{}", hook.received_request.http_body
+  hook.stop
+  again = Cybertrain::Test::HttpReceiver.new
+  again.respond_with(mode: :close_after_request)
+  again.start(port: port)
+  assert_equal "", raw_exchange(port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+  assert_equal 1, again.received_count
+  again.stop
+end
+
+test "mode :close_mid_body: a cut body is a failure, never a short success" do
+  hook = Cybertrain::Test::HttpReceiver.new(max: 3)
+  hook.respond_with(mode: :close_mid_body, status: 200, body: "x" * 100, after_bytes: 10)
+  port = hook.start
+  assert_equal "error Cybertrain::HttpClient::BadResponseError", http_kind { private_client.get(hook.url("/a")) }
+  answer = raw_exchange(port, "GET /b HTTP/1.1\r\nHost: x\r\n\r\n")
+  assert answer.start_with?("HTTP/1.1 200 OK\r\n")
+  assert_includes answer, "Content-Length: 100\r\n"
+  assert answer.end_with?("\r\n\r\nxxxxxxxxxx")
+  hook.respond_with(mode: :close_mid_body, body: "hello chunked world", chunked: true, after_bytes: 0)
+  assert_equal "error Cybertrain::HttpClient::BadResponseError", http_kind { private_client.get(hook.url("/c")) }
+  assert_equal 3, hook.received_requests.size
+  hook.stop
+end
+
+test "mode :delay: the answer comes late, the request is recorded at once" do
+  hook = Cybertrain::Test::HttpReceiver.new(max: 2)
+  hook.respond_with(mode: :delay, delay: 0.5, body: "late")
+  hook.start
+  assert_equal "error Cybertrain::HttpClient::TimeoutError", http_kind { short_client.get(hook.url("/1")) }
+  assert_equal 1, hook.received_count
+  started = now
+  res = private_client.get(hook.url("/2"))
+  assert now - started >= 0.45
+  hook.stop
+  assert_equal "late", res.body
+  assert_equal "argument", bad_mode_kind
+end
+
 # ---- SmtpReceiver -----------------------------------------------------------
 
 test "a delivery: the transcript, the envelope and the message bytes" do

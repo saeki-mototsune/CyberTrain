@@ -438,7 +438,11 @@ module Cybertrain
     end
 
     # Deletes the messages created before `before` (epoch seconds); the
-    # poller runs it every minute with {Config#stream_retention}.
+    # poller runs it every minute with {Config#stream_retention}. The
+    # newest row is kept whatever its age (docs/design.md D109): it holds
+    # the table's head, so {Stream.max_id} never goes back and
+    # {Stream.cursor_gap?} can tell a cursor whose rows were pruned from one
+    # that is up to date, even after a quiet minute.
     # @param before [Integer] epoch seconds
     # @return [Integer] how many rows were deleted
     # @api public
@@ -453,8 +457,10 @@ module Cybertrain
         # broadcast in a transaction still open on another connection, up
         # to innodb_lock_wait_timeout, and the poller, which prunes, would
         # deliver nothing meanwhile. Below the bound only a transaction
-        # open since before `before` can still hold a row.
-        rows = c.execute("SELECT MAX(id) AS m FROM cybertrain_messages WHERE created_at < ?", [before])
+        # open since before `before` can still hold a row. The bound stays
+        # below the newest row this read sees, which is kept.
+        rows = c.execute("SELECT MAX(id) AS m FROM cybertrain_messages WHERE created_at < ? " \
+                         "AND id < (SELECT MAX(id) FROM cybertrain_messages)", [before])
         last = rows.empty? ? 0 : Cast.int(rows[0]["m"])
         if last > 0
           c.execute("DELETE FROM cybertrain_messages WHERE id <= ? AND created_at < ?", [last, before])
@@ -464,8 +470,11 @@ module Cybertrain
       count
     end
 
-    # The largest message id, 0 for an empty table.
+    # The stream's head: the largest message id, 0 for a table that has
+    # never had a broadcast. It never goes back ({Stream.prune} keeps the
+    # newest row), so a cursor above it did not come from this database.
     # @return [Integer]
+    # @api public
     def self.max_id
       ensure_installed
       rows = DB.with { |c| c.execute("SELECT MAX(id) AS m FROM cybertrain_messages") }
@@ -474,13 +483,26 @@ module Cybertrain
       Cast.int(rows[0]["m"])
     end
 
-    # The messages after `after_id`, oldest first, at most `limit`.
+    # The messages of every stream after `cursor`, oldest first, at most
+    # `limit`: what the poller reads, and the follow-up read of an SSE
+    # loop an application writes itself (replay from
+    # {Stream.clamp_cursor}, then poll again from the last
+    # {Message#message_id} sent). It reads every stream: filter by
+    # {Message#message_stream}, or use {Stream.replay} for given names.
+    # On MySQL a lower id can become visible after a higher one; see
+    # {Stream.broadcast}.
+    # @example
+    #   cursor = Cybertrain::Stream.clamp_cursor(last_event_id)
+    #   Cybertrain::Stream.messages_after(cursor).each { |m| cursor = m.message_id }
+    # @param cursor [Integer] the last id the reader has
+    # @param limit [Integer]
     # @return [Array<Message>]
-    def self.messages_after(after_id, limit)
+    # @api public
+    def self.messages_after(cursor, limit = 100)
       ensure_installed
       rows = DB.with do |c|
         c.execute("SELECT id, stream, payload FROM cybertrain_messages WHERE id > ? ORDER BY id LIMIT ?",
-                  [after_id, limit])
+                  [cursor, limit])
       end
       out = Array.new(0) { Message.new(0, "", "") }
       i = 0
@@ -490,6 +512,45 @@ module Cybertrain
         i += 1
       end
       out
+    end
+
+    # A client's cursor (`Last-Event-ID`, `?after=`) clamped to
+    # {Stream.max_id}: a cursor above the head (from another database, a
+    # recreated one, or made up) becomes the head, so the next broadcast is
+    # still read after it; one at or below the head, and -1 (no replay),
+    # stay as they are. The standard endpoint clamps the same way.
+    # @param cursor [Integer]
+    # @return [Integer]
+    # @api public
+    def self.clamp_cursor(cursor)
+      Stream.replay_start(cursor, Stream.replay_head(cursor))
+    end
+
+    # True when the reader of `cursor` may have missed messages that are no
+    # longer in the table: rows after it were pruned ({Stream.prune},
+    # {Config#stream_retention}), so a replay from it is not complete, or
+    # the cursor is above {Stream.max_id} and did not come from this
+    # database. The reader should then reload what it shows (an SSE loop
+    # can send an `event: gap` before its replay). False for -1 (no
+    # replay) and for a cursor whose following rows are all still there.
+    #
+    # It compares the cursor with the oldest row kept, so an id that was
+    # never committed just below that row (on MySQL, a rolled-back
+    # broadcast) reads as a gap too: true can be a false alarm, false is
+    # not.
+    # @param cursor [Integer]
+    # @return [Boolean]
+    # @api public
+    def self.cursor_gap?(cursor)
+      return false if cursor < 0
+
+      ensure_installed
+      rows = DB.with { |c| c.execute("SELECT MIN(id) AS lo, MAX(id) AS hi FROM cybertrain_messages") }
+      lo = rows.empty? ? 0 : Cast.int(rows[0]["lo"])
+      hi = rows.empty? ? 0 : Cast.int(rows[0]["hi"])
+      return true if cursor > hi
+
+      hi > 0 && cursor < lo - 1
     end
 
     # Rows one replay query reads: a connection writes each chunk before

@@ -10,7 +10,8 @@ module Cybertrain
   module Migration
     # Raised when rolling back a `change` that recorded an operation with no
     # automatic inverse (anything but create_table, add_column, add_index,
-    # rename_column, rename_table, {Base#reversible} and the
+    # rename_column, rename_table, {Base#reversible}, {Base#encrypt_column},
+    # {Base#decrypt_column} and the
     # change_column_default / change_column_null calls whose previous state
     # is known, including an {Base#execute}); write `down` (and `up` where
     # `change` cannot run forward either) instead.
@@ -41,7 +42,8 @@ module Cybertrain
     # `exec_sql` / `exec_binds` when a default was given), :remove_reference
     # (name: the "<ref>_id" column) and :remove_foreign_key (name: the
     # column, to_table). :rename_table keeps the old name in `table` and the
-    # new one in `new_name`. :reversible_up / :reversible_down carry one
+    # new one in `new_name`. :encrypt_column / :decrypt_column carry the
+    # table and the column (`name`). :reversible_up / :reversible_down carry one
     # statement of a {Base#reversible} block in `exec_sql` / `exec_binds`;
     # the Migrator runs the up ones and skips the down ones, and `inverse`
     # swaps the two kinds.
@@ -222,6 +224,13 @@ module Cybertrain
 
       def self.for_remove_foreign_key(from_table, to_table, column)
         new(:remove_foreign_key, from_table, column, :string, true, nil, 0, to_table, [], false, "")
+      end
+
+      # `kind` :encrypt_column or :decrypt_column ({Base#encrypt_column},
+      # {Base#decrypt_column}): a data step the Migrator runs on its own
+      # connection, in the version's transaction (docs/design.md D110).
+      def self.for_column_encryption(kind, table, column)
+        new(kind, table, column, :text, true, nil, 0, "", [], false, "")
       end
 
       # `kind` :reversible_up or :reversible_down, with the statement of
@@ -539,6 +548,53 @@ module Cybertrain
         nil
       end
 
+      # Encrypts the plain text a column already holds, as a model that
+      # `encrypts` it would store it (cybertrain/encryptor.rb's payload,
+      # under `CYBERTRAIN_ENCRYPTION_KEY`): every row whose value is not
+      # NULL, not empty and does not start with `"1:"` (the payload's
+      # prefix) is rewritten, the others are left as they are, so running
+      # it twice changes nothing the second time. It runs when migrating,
+      # in order with the version's other operations, on the migrator's
+      # connection and in its transaction (on MySQL, where a version has no
+      # transaction, a failure part way leaves the rows done so far
+      # encrypted, and running it again finishes the rest). The table needs
+      # an `id` column. Reversible: rolling back a `change` runs
+      # {#decrypt_column}. A plain value that itself starts with `1:` is
+      # taken for a payload and left alone.
+      # @example
+      #   class EncryptApiKeySecrets < Cybertrain::Migration::Base
+      #     def change
+      #       encrypt_column :api_keys, :secret
+      #     end
+      #   end
+      # @param table [String, Symbol]
+      # @param column [String, Symbol]
+      # @return [nil]
+      # @raise [Cybertrain::DB::Error] when migrating, if
+      #   `CYBERTRAIN_ENCRYPTION_KEY` is not set (before any row is read;
+      #   the version rolls back)
+      # @api public
+      def encrypt_column(table, column)
+        @operations << Operation.for_column_encryption(:encrypt_column, table.to_s, column.to_s)
+        nil
+      end
+
+      # The inverse of {#encrypt_column}: every value that starts with
+      # `"1:"` is decrypted (with `CYBERTRAIN_ENCRYPTION_KEY` or a previous
+      # key) and stored as plain text; the others are left as they are.
+      # Reversible: rolling back a `change` runs {#encrypt_column}.
+      # @param table [String, Symbol]
+      # @param column [String, Symbol]
+      # @return [nil]
+      # @raise [Cybertrain::DB::Error] when migrating, if
+      #   `CYBERTRAIN_ENCRYPTION_KEY` is not set, or a value does not
+      #   decrypt with the configured keys (naming its row's id)
+      # @api public
+      def decrypt_column(table, column)
+        @operations << Operation.for_column_encryption(:decrypt_column, table.to_s, column.to_s)
+        nil
+      end
+
       # Redefines a column: the table is rebuilt with the column declared
       # as given (everything not given is reset, as in Rails), its rows
       # copied over. Not reversible inside `change`: write `up` and `down`.
@@ -741,6 +797,10 @@ module Cybertrain
                   "pass the fourth argument or write down"
           end
           Operation.for_change_column_null(op.table, op.name, !op.null, op.exec_binds)
+        when :encrypt_column
+          Operation.for_column_encryption(:decrypt_column, op.table_text, op.name)
+        when :decrypt_column
+          Operation.for_column_encryption(:encrypt_column, op.table_text, op.name)
         when :reversible_up
           Operation.for_reversible(:reversible_down, op)
         when :reversible_down

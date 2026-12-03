@@ -1,5 +1,5 @@
 ---
-source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # Модели и база данных
 
@@ -861,6 +861,8 @@ end
 - Пустое хранимое значение читается как `""`, так что столбец NOT NULL,
   добавленный с `default: "''"`, остаётся читаемым, пока его строки не
   сохранены заново.
+- Фикстура задаёт столбцу его текст, а строка сохраняется зашифрованной,
+  когда фикстуры загружаются (см. [Фикстуры](testing.md#fixtures)).
 - Недоступно: `deterministic: true` и чтение шифротекстов
   `ActiveRecord::Encryption` из Rails (там другие вывод ключа и формат).
 
@@ -888,23 +890,27 @@ Account.find_each { |account| account.update_columns(api_key: account.api_key) }
 
 Строки, записанные до добавления `encrypts`, хранят открытый текст, и чтение
 такой строки выбрасывает `Cybertrain::Encryptor::Error`. Зашифруйте их один
-раз через SQL из команды приложения (`./<app> encrypt_api_keys`):
+раз миграцией:
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-`NOT LIKE '1:%'` не даёт повторному запуску зашифровать шифротекст ещё раз;
-уберите его, если открытые значения могут начинаться с `1:`. Значения,
+`cybertrain db migrate` перезаписывает каждое значение, которое не NULL, не
+пустое и ещё не шифротекст (не начинается с `1:`), в транзакции версии, так
+что повторный запуск ничего не меняет; открытое значение, которое само
+начинается с `1:`, принимается за шифротекст и остаётся как есть.
+`db rollback` выполняет `decrypt_column :accounts, :api_key`, который
+записывает текст обратно (его можно написать и в `up` или `down`). Обоим
+нужен `CYBERTRAIN_ENCRYPTION_KEY`, и без него они останавливаются до чтения
+первой строки; в таблице должен быть столбец `id`. В MySQL, где у версии нет
+транзакции, сбой на полпути оставляет уже обработанные строки
+зашифрованными, а повторная миграция доделывает остальные. Значения,
 зашифрованные Rails, сначала расшифровываются в приложении Rails, а затем
 шифруются здесь тем же способом.
 
@@ -995,6 +1001,38 @@ end
 откатывает один из них (`Cybertrain::DB::Deadlock`). `SetupController`,
 который `generate authentication --invite-only` пишет для MySQL, так и
 проверяет первого пользователя.
+
+`durable: true` доводит `COMMIT` транзакции до диска до того, как вызов
+вернётся. SQLite работает в режиме WAL с `synchronous = NORMAL`
+([Как это устроено](how-it-works.md#sqlite-via-ffi)): коммит переживает
+падение процесса, но отключение питания или падение ОС может потерять
+коммиты, сделанные после последней контрольной точки (файл остаётся
+согласованным). Для записи, которую потом ничем не восстановить (платёж,
+запись в учётной книге), `durable: true` ставит `synchronous = FULL` на
+соединении транзакции только на время этой транзакции, так что её `COMMIT`
+синхронизирует WAL с диском:
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+Соединение возвращается к `NORMAL`, когда уходит обратно в пул, в том числе
+когда блок бросает исключение, а другие соединения и потоки всё это время
+остаются на `NORMAL`. Цена — один `fsync` WAL на каждый такой коммит:
+несколько десятых миллисекунды на локальном SSD, больше на сетевом или
+облачном диске, и воркер потока, пока ждёт, ничего другого не выполняет.
+Используйте его только для коммитов, которым это нужно; транзакции без него
+не меняются. Ставьте его на самую внешнюю транзакцию: SQLite синхронизирует
+при самом внешнем `COMMIT` и не может менять уровень внутри транзакции,
+поэтому транзакция с `durable: true`, вложенная в транзакцию без него,
+бросает `Cybertrain::DB::Error` до запуска своего блока (вложенная в
+durable-транзакцию, она просто присоединяется к ней). На MySQL он ничего не
+делает: `COMMIT` сбрасывается так, как велит серверный
+`innodb_flush_log_at_trx_commit`, а его значение по умолчанию (1)
+синхронизирует каждый коммит.
 
 Чем она отличается от `transaction` в Rails и чего следует избегать:
 

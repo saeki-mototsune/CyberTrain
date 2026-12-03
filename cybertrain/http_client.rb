@@ -9,9 +9,11 @@
 # seconds and the whole request at most `deadline` seconds.
 #
 # Deliberately small, a notification and API client and not a browser:
-# HTTP/1.1 with `Connection: close` (one connection per request, no
-# keep-alive), redirects only when asked for (`redirects:`; otherwise a 3xx
-# is returned as it is), no proxy, no cookies. A body can be streamed to a
+# HTTP/1.1 with `Connection: close` (one connection per request) unless the
+# client is made with `keep_alive: true`, which keeps idle connections for
+# the next request to the same origin (see {HttpClient#initialize}),
+# redirects only when asked for (`redirects:`; otherwise a 3xx is returned
+# as it is), no proxy, no cookies. A body can be streamed to a
 # block or into a file instead of being held in memory. https needs
 # `require "cybertrain/net/tls"` as well (see that file: it links libssl,
 # which a plain-http program need not). `require "cybertrain"` loads this
@@ -63,8 +65,47 @@ module Cybertrain
   class HttpClient
     # The base of every error a request raises. The message names the host
     # and port, never the path or the query.
+    #
+    # {#stage} says where the request was when it failed and {#sent?}
+    # whether any of it may have reached the server (docs/design.md D106):
+    # a `false` is the guarantee that the server never saw the request, so
+    # it can go elsewhere; a `true` means the server may have acted on it.
+    # @example Retry elsewhere only what never left
+    #   rescue Cybertrain::HttpClient::Error => e
+    #     e.sent? ? reconcile(order) : place_elsewhere(order)
     # @api public
     class Error < StandardError
+      # Where the request was when it failed: `:resolve` (looking up the
+      # host name), `:connect` (the address policy and the TCP connect),
+      # `:tls` (the TLS handshake), `:write` (sending the request; a
+      # connection lost part-way through it too) or `:read` (waiting for and
+      # reading the response, and following its redirect).
+      # @return [Symbol]
+      # @api public
+      attr_reader :stage
+
+      # @param message [String]
+      # @param stage [Symbol] see {#stage}; an error raised without one is
+      #   `:read`, the stage that promises nothing
+      # @param sent [Boolean] see {#sent?}
+      def initialize(message = "", stage = :read, sent = true)
+        super(message)
+        @stage = stage
+        @sent = sent
+      end
+
+      # Whether any byte of the request may have been written to the server.
+      # False only for a failure at `:resolve`, `:connect` or `:tls` of the
+      # first request, before a redirect was followed: then nothing of it
+      # was written, and the server cannot have acted on it. True from
+      # `:write` on, a write cut off part-way included, and for every
+      # failure after a redirect was followed (the first request was
+      # answered).
+      # @return [Boolean]
+      # @api public
+      def sent?
+        @sent
+      end
     end
 
     # Connecting, a TLS step, a read or a write took longer than `timeout`,
@@ -109,6 +150,33 @@ module Cybertrain
     # port of the last URL requested.
     # @api public
     class TooManyRedirectsError < Error
+    end
+
+    # How far one request has got: the stage it is in and whether anything
+    # of it has been written. The dialling and the exchange move it on; the
+    # rescue that translates a Net error reads it ({Error#stage},
+    # {Error#sent?}). One per request, its redirects included, so a later
+    # hop keeps `sent` true. Internal.
+    class Progress
+      def initialize
+        @stage = :resolve
+        @sent = false
+      end
+
+      def progress_stage
+        @stage
+      end
+
+      def progress_sent?
+        @sent
+      end
+
+      # Enters `stage`; :write and :read mark the request sent.
+      def progress_at(stage)
+        @stage = stage
+        @sent = true if stage == :write || stage == :read
+        nil
+      end
     end
 
     # A response: the status, the headers (names in lowercase) and the body.
@@ -301,8 +369,41 @@ module Cybertrain
       end
     end
 
+    # An idle connection a keep-alive client holds for the next request to
+    # the same origin (`pooled_key`, {HttpClient.pool_key}). Internal.
+    class PooledStream
+      attr_reader :pooled_key, :pooled_stream
+
+      def initialize(key, stream)
+        @pooled_key = key
+        @pooled_stream = stream
+      end
+    end
+
+    # What read_response found out about the connection: whether it may
+    # carry another request (an HTTP/1.1 response without `Connection:
+    # close` whose body was read to its framed end). Internal.
+    class ReuseMark
+      attr_reader :reuse_ok
+
+      def initialize
+        @reuse_ok = false
+      end
+
+      def reuse_allow
+        @reuse_ok = true
+        nil
+      end
+    end
+
     # The verbs {#request} sends.
     VERBS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]
+
+    # The verbs a keep-alive client sends again, once, on a new connection
+    # when the kept one it used closed before any byte of the response
+    # came: the safe methods (RFC 9110 section 9.2.1). Any other request
+    # may have reached the peer, and is not repeated.
+    RESEND_VERBS = ["GET", "HEAD"]
 
     # Verbs whose request always carries a body and its Content-Length
     # (empty is a body too). DELETE carries one when it is given.
@@ -379,6 +480,12 @@ module Cybertrain
     # @return [Integer] how many redirects a request follows (0: none)
     # @api public
     attr_reader :redirects
+    # @return [Boolean] whether connections are kept for the next request
+    # @api public
+    attr_reader :keep_alive
+    # @return [Integer] how many idle connections are kept per origin
+    # @api public
+    attr_reader :pool_size
 
     # @param timeout [Numeric] seconds for each wait: connecting, each TLS
     #   step, each read, each write. Default 5.
@@ -392,18 +499,71 @@ module Cybertrain
     #   responses with a Location a request follows; past that it raises
     #   TooManyRedirectsError. Default 0: a 3xx is returned as it is. A
     #   Location that is not a plain-ASCII http(s) URL is a BadResponseError.
+    # @param keep_alive [Boolean] keep a connection open after a response
+    #   and send the next request to the same origin (scheme, host, port) on
+    #   it, without a new connection or TLS handshake. Default false: every
+    #   request has a connection of its own and says `Connection: close`.
+    #   A connection is kept only after an HTTP/1.1 response without
+    #   `Connection: close` whose body was read to the end its framing
+    #   gives (Content-Length, chunked, or none); one read to the end of
+    #   the connection, a redirect whose body is left unread, and any error
+    #   close it. A kept connection the peer has closed meanwhile is noticed
+    #   before sending and replaced by a new one. When it closes after the
+    #   request is sent and before any byte of the response, a GET or HEAD
+    #   is sent once more on a new connection; any other verb raises
+    #   RefusedError and is not sent again (it may have reached the peer).
+    #   `timeout`, `deadline` and `max_body` mean what they mean without
+    #   it. Close the kept connections with {#close}.
+    # @param pool_size [Integer] how many idle connections are kept per
+    #   origin (at least 1). Default 1. Requests made at the same time from
+    #   several threads each have a connection; past this many, the ones
+    #   given back are closed.
     # @api public
     def initialize(timeout: 5, deadline: 15, max_body: 1_048_576, allow_private: Cybertrain.config.http_allow_private,
-                   redirects: 0)
+                   redirects: 0, keep_alive: false, pool_size: 1)
       @timeout = timeout.to_f
       @deadline = deadline.to_f
       @max_body = max_body.to_i
       @allow_private = allow_private == true
       @redirects = redirects.to_i
+      @keep_alive = keep_alive == true
+      @pool_size = pool_size.to_i
+      @idle = Array.new(0) { PooledStream.new("", Net::Stream.new) }
+      @pool_lock = Mutex.new
       raise ArgumentError, "timeout must be positive" unless @timeout > 0.0
       raise ArgumentError, "deadline must be positive" unless @deadline > 0.0
       raise ArgumentError, "max_body must be at least 0" if @max_body < 0
       raise ArgumentError, "redirects must be at least 0" if @redirects < 0
+      raise ArgumentError, "pool_size must be at least 1" if @pool_size < 1
+    end
+
+    # Closes the connections a `keep_alive: true` client keeps idle. The
+    # client stays usable: a later request opens a new connection. A
+    # connection in use by a request at the time is kept when that request
+    # ends, as any other. The process's exit closes whatever is left, so a
+    # client that lives as long as the process need not call this.
+    # @example
+    #   client = Cybertrain::HttpClient.new(keep_alive: true)
+    #   client.post(url, payload) # connects
+    #   client.post(url, payload) # the same connection
+    #   client.close
+    # @return [nil]
+    # @api public
+    def close
+      taken = @pool_lock.synchronize { take_all_idle }
+      i = 0
+      while i < taken.size
+        taken[i].pooled_stream.stream_close
+        i += 1
+      end
+      nil
+    end
+
+    # How many idle connections the client keeps now, to every origin.
+    # @return [Integer]
+    # @api public
+    def idle_count
+      @pool_lock.synchronize { @idle.size }
     end
 
     # GET `url`; with a block, the body is streamed to it (see {#request}).
@@ -531,6 +691,7 @@ module Cybertrain
     # gets what is left of it.
     def perform(verb, url, body, content_type, headers, sink)
       ends_at = Net::Timer.now + @deadline
+      progress = Progress.new
       current = url
       hop_verb = verb
       hop_body = body
@@ -542,9 +703,9 @@ module Cybertrain
         budget = hops == 0 ? @deadline : ends_at - Net::Timer.now
         if budget <= 0.0
           message = "#{target.target_label}: the #{Net::Timer.format_seconds(@deadline)} deadline passed while following redirects"
-          raise TimeoutError, message
+          raise TimeoutError.new(message, progress.progress_stage, progress.progress_sent?)
         end
-        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, budget)
+        res = perform_once(hop_verb, target, hop_body, hop_type, hop_headers, sink, budget, progress)
         return res unless @redirects > 0 && REDIRECT_STATUSES.include?(res.status)
 
         location = HttpClient.location_of(res)
@@ -552,7 +713,7 @@ module Cybertrain
 
         if hops >= @redirects
           message = "#{target.target_label}: redirected again after #{hops} #{hops == 1 ? "redirect" : "redirects"}, the limit"
-          raise TooManyRedirectsError, message
+          raise TooManyRedirectsError.new(message, progress.progress_stage, progress.progress_sent?)
         end
         next_url = HttpClient.next_hop(current, location)
         status = res.status
@@ -569,58 +730,222 @@ module Cybertrain
       Response.new(0, NO_HEADERS, "")
     end
 
-    # One request, its Net errors translated into HttpClient's. The rescue
-    # ladder is here, in a method that takes no block (NOTES rules 32, 45),
-    # and tells the classes apart by rescue clause (rule 47).
-    def perform_once(verb, target, body, content_type, headers, sink, budget)
-      head = HttpClient.request_head(verb, target, body, content_type, headers)
-      with_body = HttpClient.body_sent?(verb, body)
+    # One request, its Net errors translated into HttpClient's, with the
+    # stage `progress` had reached. The rescue ladder is here, in a method
+    # that takes no block (NOTES rules 32, 45), and tells the classes apart
+    # by rescue clause (rule 47).
+    def perform_once(verb, target, body, content_type, headers, sink, budget, progress)
+      head = HttpClient.request_head(verb, target, body, content_type, headers, @keep_alive)
+      wire = String.new
+      wire << head
+      wire << body if HttpClient.body_sent?(verb, body)
       begin
-        exchange(target, head, body, with_body, sink, verb == "HEAD", budget)
+        if @keep_alive
+          kept_exchange(target, wire, sink, verb, budget, progress)
+        else
+          exchange(target, wire, sink, verb == "HEAD", budget, progress)
+        end
       rescue Net::TimeoutError => e
-        raise TimeoutError, e.message
+        raise TimeoutError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::BlockedError => e
-        raise BlockedAddressError, e.message
+        raise BlockedAddressError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::TlsError => e
-        raise TLSError, e.message
+        raise TLSError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::ConnectError => e
-        raise RefusedError, e.message
+        raise RefusedError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::LimitError => e
-        raise TooLargeError, e.message
+        raise TooLargeError.new(e.message, progress.progress_stage, progress.progress_sent?)
       rescue Net::ProtocolError => e
-        raise BadResponseError, e.message
+        raise BadResponseError.new(e.message, progress.progress_stage, progress.progress_sent?)
       end
     end
 
     # One connection: `budget` seconds for all of it.
-    def exchange(target, head, body, with_body, sink, head_only, budget)
+    def exchange(target, wire, sink, head_only, budget, progress)
       label = target.target_label
       timer = Net::Timer.new(label, @timeout, budget)
-      stream = HttpClient.dial(target, timer, @allow_private)
+      stream = HttpClient.dial(target, timer, @allow_private, progress)
       begin
-        wire = String.new
-        wire << head
-        wire << body if with_body
+        progress.progress_at(:write)
         stream.stream_write(wire, timer)
+        progress.progress_at(:read)
         reader = Net::Reader.new(stream, timer)
-        HttpClient.read_response(reader, label, @max_body, sink, head_only, @redirects > 0)
+        HttpClient.read_response(reader, label, @max_body, sink, head_only, @redirects > 0, ReuseMark.new)
       ensure
         stream.stream_close
       end
+    end
+
+    # A keep-alive client's request: on an idle connection to the origin
+    # when one is kept and still open, else on a new one; `budget` seconds
+    # for all of it, a second connection included. A kept connection that
+    # the peer closes before any byte of the response is closed; a GET or
+    # HEAD goes again on a new connection, any other verb raises (rule 47:
+    # the outcome is a Boolean, not a stored exception).
+    def kept_exchange(target, wire, sink, verb, budget, progress)
+      label = target.target_label
+      timer = Net::Timer.new(label, @timeout, budget)
+      key = HttpClient.pool_key(target)
+      kept = take_open_idle(key)
+      unless kept.pooled_key.empty?
+        stream = kept.pooled_stream
+        reader = Net::Reader.new(stream, timer)
+        progress.progress_at(:write)
+        if HttpClient.answered_or_close(stream, wire, reader, timer)
+          progress.progress_at(:read)
+          return finish_kept(key, stream, reader, label, sink, verb)
+        end
+
+        unless RESEND_VERBS.include?(verb)
+          message = "#{label}: the kept-alive connection closed after the request was sent and before a response; " \
+                    "a #{verb} is not sent again (it may have reached the server)"
+          raise Net::ConnectError, message
+        end
+      end
+      # A redial keeps `sent` (Progress): the request may have reached the
+      # server on the kept connection.
+      fresh = HttpClient.dial(target, timer, @allow_private, progress)
+      fresh_reader = Net::Reader.new(fresh, timer)
+      progress.progress_at(:write)
+      HttpClient.send_or_close(fresh, wire, timer)
+      progress.progress_at(:read)
+      finish_kept(key, fresh, fresh_reader, label, sink, verb)
+    end
+
+    # Writes `wire` on a new connection, closing it when the write fails.
+    def self.send_or_close(stream, wire, timer)
+      sent = false
+      begin
+        stream.stream_write(wire, timer)
+        sent = true
+      ensure
+        stream.stream_close unless sent
+      end
+      nil
+    end
+
+    # Reads the response on a keep-alive client's connection and keeps the
+    # connection when read_response allows and nothing more has arrived;
+    # every other exit (an error, an interrupt, a body the sink raised on)
+    # closes it.
+    def finish_kept(key, stream, reader, label, sink, verb)
+      mark = ReuseMark.new
+      done = false
+      begin
+        res = HttpClient.read_response(reader, label, @max_body, sink, verb == "HEAD", @redirects > 0, mark)
+        done = true
+        res
+      ensure
+        if done && mark.reuse_ok && reader.buffered == 0
+          give_back(key, stream)
+        else
+          stream.stream_close
+        end
+      end
+    end
+
+    # answered?, closing `stream` unless it answered: on false and on
+    # whatever answered? raises (a timeout).
+    def self.answered_or_close(stream, wire, reader, timer)
+      got = false
+      begin
+        got = HttpClient.answered?(stream, wire, reader, timer)
+      ensure
+        stream.stream_close unless got
+      end
+      got
+    end
+
+    # Writes the request on a kept connection and waits for the first bytes
+    # of the answer: false when the peer closed or reset the connection
+    # first (it had timed the connection out, or went away), so nothing of
+    # a response came. A timeout is not that, and raises.
+    def self.answered?(stream, wire, reader, timer)
+      stream.stream_write(wire, timer)
+      reader.fill_more
+    rescue Cybertrain::Net::ConnectError, Cybertrain::Net::TlsError # full names: NOTES rule 70
+      false
+    end
+
+    # "https://example.com:443": the origin a kept connection serves.
+    def self.pool_key(target)
+      key = String.new
+      key << (target.target_tls ? "https://" : "http://") << target.target_label
+      key
+    end
+
+    # An idle connection to `key` that is still open (Stream#stream_idle?),
+    # taken out of the pool; the ones found closed are closed and dropped.
+    # A PooledStream with an empty key when there is none.
+    def take_open_idle(key)
+      while true
+        kept = @pool_lock.synchronize { take_idle_locked(key) }
+        return kept if kept.pooled_key.empty?
+        return kept if kept.pooled_stream.stream_idle?
+
+        kept.pooled_stream.stream_close
+      end
+      PooledStream.new("", Net::Stream.new)
+    end
+
+    # The most recently kept connection to `key`, removed from the pool.
+    def take_idle_locked(key)
+      i = @idle.size - 1
+      while i >= 0
+        found = @idle[i]
+        if found.pooled_key == key
+          @idle.delete_at(i)
+          return found
+        end
+        i -= 1
+      end
+      PooledStream.new("", Net::Stream.new)
+    end
+
+    # Every idle connection, removed from the pool.
+    def take_all_idle
+      taken = @idle
+      @idle = Array.new(0) { PooledStream.new("", Net::Stream.new) }
+      taken
+    end
+
+    # Keeps `stream` for the next request to `key`, or closes it when
+    # `pool_size` connections to `key` are kept already.
+    def give_back(key, stream)
+      kept = @pool_lock.synchronize { give_back_locked(key, stream) }
+      stream.stream_close unless kept
+      nil
+    end
+
+    def give_back_locked(key, stream)
+      count = 0
+      i = 0
+      while i < @idle.size
+        count += 1 if @idle[i].pooled_key == key
+        i += 1
+      end
+      return false if count >= @pool_size
+
+      @idle << PooledStream.new(key, stream)
+      true
     end
 
     # Connects to `target` the way every outbound client of the framework
     # does (the WebSocket client too): resolves the host once, checks the
     # deadline after the blocking lookup, keeps the addresses
     # `allow_private` permits, dials them in order and wraps TLS when the
-    # target asks for it. Raises the Net errors; the caller translates them.
+    # target asks for it, moving `progress` through :resolve, :connect and
+    # :tls. Raises the Net errors; the caller translates them.
     # @return [Net::Stream]
-    def self.dial(target, timer, allow_private)
+    def self.dial(target, timer, allow_private, progress)
       label = target.target_label
+      progress.progress_at(:resolve)
       endpoint = Net.resolve(target.target_host, target.target_port, label)
       timer.wait_limit("resolving the host name") # the deadline, after the blocking lookup
-      tcp = Net::TcpStream.connect_to(HttpClient.allowed_addresses(endpoint, label, allow_private),
-                                      target.target_port, label, timer)
+      progress.progress_at(:connect)
+      addresses = HttpClient.allowed_addresses(endpoint, label, allow_private)
+      tcp = Net::TcpStream.connect_to(addresses, target.target_port, label, timer)
+      progress.progress_at(:tls) if target.target_tls
       HttpClient.open_stream(tcp, target, timer)
     end
 
@@ -680,7 +1005,7 @@ module Cybertrain
       to = HttpClient.redirect_target(resolved, from.target_label)
       if from.target_tls && !to.target_tls
         message = "#{to.target_label}: refusing to follow a redirect from https to http"
-        raise BlockedAddressError, message
+        raise BlockedAddressError.new(message, :read, true)
       end
       resolved
     end
@@ -691,7 +1016,7 @@ module Cybertrain
       HttpClient.parse_url(url)
     rescue ArgumentError
       message = "#{label}: redirected to a URL the client does not take"
-      raise BadResponseError, message
+      raise BadResponseError.new(message, :read, true)
     end
 
     def self.same_origin?(a, b)
@@ -846,10 +1171,12 @@ module Cybertrain
       BODY_VERBS.include?(verb) || (verb == "DELETE" && !body.empty?)
     end
 
-    # The request line and headers. Raises ArgumentError for a header name
-    # that is not a token, a value with CR, LF or NUL, or a header the client
-    # sets itself; the messages name the header, never its value.
-    def self.request_head(verb, target, body, content_type, headers)
+    # The request line and headers; `Connection: close` unless `keep_alive`
+    # (an HTTP/1.1 connection persists unless one side says close). Raises
+    # ArgumentError for a header name that is not a token, a value with CR,
+    # LF or NUL, or a header the client sets itself; the messages name the
+    # header, never its value.
+    def self.request_head(verb, target, body, content_type, headers, keep_alive)
       head = String.new
       head << verb << " " << target.request_target << " HTTP/1.1\r\n"
       head << "Host: " << target.host_header << "\r\n"
@@ -876,7 +1203,8 @@ module Cybertrain
         head << "Content-Type: " << content_type << "\r\n" unless content_type.empty?
         head << "Content-Length: " << body.bytesize.to_s << "\r\n"
       end
-      head << "Connection: close\r\n\r\n"
+      head << "Connection: close\r\n" unless keep_alive
+      head << "\r\n"
       head
     end
 
@@ -1067,11 +1395,14 @@ module Cybertrain
     # The final response. `sink` takes the body when it is streaming;
     # `head_only` (a HEAD request) reads no body; `follow` (redirects are
     # on) leaves the body of a redirect with a Location unread: the
-    # connection is closed and the next hop made.
-    def self.read_response(reader, label, max_body, sink, head_only, follow)
+    # connection is closed and the next hop made. `mark` is allowed when
+    # the connection may carry another request: persistent?, and the body
+    # (none for HEAD) read to the end its framing gives.
+    def self.read_response(reader, label, max_body, sink, head_only, follow, mark)
       interim = 0
       while true
-        status = HttpClient.status_code(reader.read_line(MAX_LINE_BYTES), label)
+        line = reader.read_line(MAX_LINE_BYTES)
+        status = HttpClient.status_code(line, label)
         headers = HttpClient.read_headers(reader, label)
         if status >= 100 && status <= 199
           if status == 101
@@ -1083,16 +1414,52 @@ module Cybertrain
 
           next
         end
-        return Response.new(status, headers, "") if head_only
+        persistent = HttpClient.persistent?(line, headers)
+        if head_only
+          mark.reuse_allow if persistent
+          return Response.new(status, headers, "")
+        end
         if follow && REDIRECT_STATUSES.include?(status)
           location = headers["location"]
           return Response.new(status, headers, "") if !location.nil? && !location.empty?
         end
         sink.sink_begin(status)
         body = HttpClient.read_body(reader, headers, status, label, max_body, sink)
+        mark.reuse_allow if persistent && HttpClient.self_delimited?(headers, status)
         return Response.new(status, headers, body)
       end
       Response.new(0, NO_HEADERS, "")
+    end
+
+    # Whether the connection that answered with status line `line` and
+    # `headers` stays open (RFC 9112 section 9.3): an HTTP/1.1 response
+    # without the `close` connection option. HTTP/1.0 is not kept.
+    def self.persistent?(line, headers)
+      s = line.to_s # NOTES rule 62
+      return false unless s.start_with?("HTTP/1.1 ")
+
+      connection = headers["connection"]
+      return true if connection.nil?
+
+      parts = connection.to_s.split(",")
+      i = 0
+      while i < parts.size
+        return false if HttpClient.trim(parts[i]).downcase == "close"
+
+        i += 1
+      end
+      true
+    end
+
+    # Whether a body ends where its framing says, not at the end of the
+    # connection: none (204, 304), chunked, or a Content-Length.
+    def self.self_delimited?(headers, status)
+      return true if status == 204 || status == 304
+
+      coding = headers["transfer-encoding"]
+      return HttpClient.last_coding_chunked?(coding) unless coding.nil?
+
+      !headers["content-length"].nil?
     end
 
     # The status code of an "HTTP/1.x NNN reason" line.

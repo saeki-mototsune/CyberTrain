@@ -315,4 +315,53 @@ test "the clear and the load refuse a connected database that is not a test one"
   assert_equal 2, Post.count
 end
 
+# docs/design.md D110: Post `encrypts :secret_note`. A fixture's text for
+# it is a `?` of the INSERT, bound to a payload made at the load.
+SEALED = "INSERT INTO \"posts\" (\"id\", \"title\", \"secret_note\", \"created_at\", \"updated_at\") VALUES (7, 'sealed', ?, ?, ?)"
+
+def raw_secret_note(id)
+  text = ""
+  DB.with { |c| text = Cybertrain::Cast.str(c.execute("SELECT secret_note FROM posts WHERE id = ?", [id])[0]["secret_note"]) }
+  text
+end
+
+def load_sealed(texts)
+  Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL + [SEALED], Gen::TestData::FIXTURE_TIMESTAMPS + [2],
+                                    Gen::TestData::FIXTURE_ENCRYPTED_COUNTS + [1], texts, ["posts.secret_note"])
+end
+
+test "a fixture's text for an encrypted column is stored encrypted and reads back as the text" do
+  travel_to(Time.utc(2026, 11, 4)) { load_sealed(["the plain text"]) }
+  assert_equal 3, Post.count
+  sealed = Post.find(7)
+  assert_equal "the plain text", sealed.secret_note
+  assert_equal Time.utc(2026, 11, 4), sealed.created_at
+  raw = raw_secret_note(7)
+  assert raw.start_with?("1:")
+  assert_not_includes raw, "plain"
+  assert_equal "the plain text", Cybertrain::Crypto.decrypt(raw)
+  # A fresh nonce at every load, as every save.
+  load_sealed(["the plain text"])
+  assert_not_equal raw, raw_secret_note(7)
+  assert_equal "the plain text", Post.find(7).secret_note
+end
+
+test "without CYBERTRAIN_ENCRYPTION_KEY the load is refused, naming the column and the variable" do
+  Post.create(title: "kept", body: "long enough body")
+  key = CONFIG.encryption_key
+  CONFIG.encryption_key = ""
+  message = assert_raises(Cybertrain::Encryptor::Error) { load_sealed(["the plain text"]) }
+  refused = Post.count
+  # Fixtures that encrypt nothing need no key.
+  Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS,
+                                    Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, Gen::TestData::FIXTURE_ENCRYPTED, Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)
+  after = Post.count
+  CONFIG.encryption_key = key
+  assert_equal "fixtures set posts.secret_note, which the model encrypts (`encrypts`), and CYBERTRAIN_ENCRYPTION_KEY is not set; " \
+               "set it for the tests (64 hex characters: `cybertrain secret --hex`)", message
+  # The refusal came before the clear; the load after it cleared.
+  assert_equal 3, refused
+  assert_equal 2, after
+end
+
 Cybertrain::Test.run!

@@ -1,5 +1,5 @@
 ---
-source_sha256: bc6663adeff171731ac0c5fc3fc0b4e6fd69efdaec1fda2c06bf4dc0aed1d39f
+source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
 ---
 # 测试应用
 
@@ -146,6 +146,7 @@ two:
 
 - 没有 `id:` 的行会得到 Rails 为其标签计算的 id（`ActiveRecord::FixtureSet.identify`），所以一个标签的 id 和在 Rails 应用中相同。`author: alice` 会把 `author_id` 设为 alice 的 id。
 - 日期时间是 UTC。行中省略的 `created_at` 和 `updated_at` 取每个测试之前插入该行时时钟的时间。
+- 模型 `encrypts` 的列（[加密列](models.md#encrypted-columns)）写成它的文本（`secret: secret-plain`）。该行用 `CYBERTRAIN_ENCRYPTION_KEY` 加密后存储，每次加载 fixture 都生成新的密文，所以记录读到的是文本，表中存的是 `1:...`。和启动一样，测试也需要这个密钥：没有它，加载会以 `Cybertrain::Encryptor::Error` 失败，并指出列和变量。
 - `articles(:one)` 返回该行的 `Article.find`；未知的标签会抛出 `Cybertrain::Test::FixtureNotFound`。每次调用一个标签。
 - 夹具在 gen 运行时检查，但它的错误只会让测试运行停止：`spin run gen`（因此还有 `cybertrain db migrate`，脚手架的夹具会先于它出现）会继续，而 `cybertrain test` 输出 `test/fixtures/<table>.yml:<行>: ...` 并以 1 退出。
 - 和 Rails 一样，指向某个父行的夹具会让这个父行无法删除：一旦 `comments.yml` 中有 `article: one`，脚手架的 “should destroy article” 就会因外键而失败。请声明 `has_many :comments, dependent: :destroy`，或让子夹具指向另一行（`article: two`），或删除一个没有被引用的行。
@@ -380,6 +381,46 @@ end
 ```
 
 `HttpReceiver.new` 接受预设的 `status:`、`headers:`、`body:`、`chunked:` 和 `gzip:`（响应体以 gzip 编码发送，并带上 `Content-Encoding: gzip`；`respond_with` 可在请求之间修改它们）；请求以 `ReceivedRequest` 返回（`http_method`、`http_target`、`http_path`、名称为小写的 `http_headers`、`http_header(name)`、已解码 chunked 正文的 `http_body`）。`SmtpReceiver` 扮演 220、EHLO（除非 `eight_bit_mime: false` 否则带 8BITMIME，`auth: true` 时带 AUTH PLAIN）、MAIL、RCPT、DATA 和 QUIT；`reject:` 可以让 `:greeting`、`:ehlo`、`:mail`、`:rcpt`、`:data` 或 `:message` 中的任意一个以给定的回复失败。`ReceivedMessage` 有 `envelope_from`、`envelope_recipients`、`message_data`（已撤销点填充）、`message_header(name)`、`message_body` 和命令的 `transcript`；对 HTML 消息，`message_parts` 会把它解码为 `"subject"`、`"text"` 和 `"html"`。两者都只接受一个连接，除非 `max:` 指定更多（`received_requests` / `received_messages` 返回全部）。每次等待都有上限：接收器在 `accept_window:`（10 秒）内没有连接就放弃，沉默的客户端在 `read_timeout:`（5 秒）后被断开，`stop`（调用两次也安全）结束它的线程并关闭端口，所以接收器永远不会抢走后面测试的连接。在测试之外（文件顶部）启动的接收器不会被自动停止。
+
+接收器也可以故意表现异常，用来测试对方不应答时代码怎么做。`respond_with(mode:)` 接受 `:silent`（读取请求，什么都不写；连接一直保持打开，直到客户端放弃或测试结束，所以客户端的读取会超时）、`:close_after_request`（不应答就关闭连接）、`:close_mid_body`（发送头部和正文的前 `after_bytes:` 个字节，然后关闭连接；`after_bytes: 0` 在头部之后立即切断）和 `:delay`（预设的响应晚 `delay:` 秒发出）。在任何模式下，请求都会在扣下任何东西之前被记录，所以即使没有发出应答，`received_count` 也能说明它已到达：
+
+```ruby test/integration/order_timeout_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+
+class OrderTimeoutTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+  end
+
+  test "an order the exchange never answers times out" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :silent)          # 读取请求，从不应答
+    hook.start
+    client = Cybertrain::HttpClient.new(timeout: 0.2)
+    assert_raises("TimeoutError") { client.post(hook.url("/orders"), "{}") }
+    assert_equal 1, hook.received_count       # 已到达；没有发出应答
+  end
+
+  test "a connection closed without an answer is a failure" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_after_request)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.post(hook.url("/orders"), "{}") }
+  end
+
+  test "a body cut halfway is a failure, not a short success" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_mid_body, status: 200, body: "x" * 100, after_bytes: 10)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.get(hook.url("/orders/7")) }
+  end
+end
+```
 
 订阅也用同样的方式测试，使用 `Cybertrain::Test::WebSocketReceiver`，它是 `127.0.0.1` 上按脚本运行的 WebSocket 服务器：每个连接执行一组 `Cybertrain::Test::WsStep`（`"accept"`、`"send_text"`、`"expect"`、`"silent"`、`"close"`、`"drop"`、`"echo_until_close"` 等），客户端发送的帧去掉掩码后从 `ws_received` 返回。
 

@@ -459,11 +459,15 @@ module Cybertrain
     # @param immediate [Boolean] BEGIN IMMEDIATE instead of BEGIN (SQLite;
     #   ignored on MySQL, where it does not serialize a read-then-write
     #   block: see {Cybertrain::DB.transaction})
+    # @param durable [Boolean] sync this transaction's COMMIT to disk, so
+    #   that it survives a power loss or an OS crash (SQLite's
+    #   `synchronous = FULL` for this transaction only; ignored on MySQL:
+    #   see {Cybertrain::DB.transaction})
     # @yieldparam conn [Cybertrain::DB::Connection]
     # @return [nil]
     # @api public
-    def self.transaction(immediate: false, &block)
-      Cybertrain::DB.transaction(immediate: immediate, &block)
+    def self.transaction(immediate: false, durable: false, &block)
+      Cybertrain::DB.transaction(immediate: immediate, durable: durable, &block)
     end
 
     # --- hooks every generated subclass overrides ---------------------------

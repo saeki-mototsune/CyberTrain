@@ -1,5 +1,5 @@
 ---
-source_sha256: ef5fee540b06d127cd5f0f4d7e72eed9dd0b4a15c0efd9615205d60699999470
+source_sha256: 66da2b06083558b9b0604bdccd741c2e53aaa759026aa9f5cf21aa2ba7f85956
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -281,6 +281,61 @@ main. `SSE.event(data, event: "", id: "", retry_ms: 0)` met en forme un
 écritures suivantes ne font rien. Le bloc ne doit toucher ni à la session, ni
 au flash, ni aux en-têtes&nbsp;: ils sont partis avec l’en-tête de la
 réponse.
+
+### Votre propre point d’accès SSE&nbsp;: rejouer, puis suivre
+
+Le point d’accès `/cybertrain/stream` sert les pages. Pour un autre lecteur
+(un service en amont, un écran d’exploitation avec son propre format), une
+action peut servir la table elle-même&nbsp;: rejouer ce que le client a manqué
+après son `Last-Event-ID`, puis continuer à lire les nouvelles lignes.
+`Cybertrain::Stream` offre les quatre appels qu’il faut, qui renvoient tous
+le même `Stream::Message` (`message_id`, `message_stream`,
+`message_payload`)&nbsp;:
+
+```ruby app/controllers/feeds_controller.rb (extrait)
+def orders
+  last = request.header("last-event-id").to_s
+  cursor = last.empty? ? Cybertrain::Stream.max_id : Cybertrain::Stream.clamp_cursor(last.to_i)
+  gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+  stream do |out|
+    out.write(Cybertrain::SSE.event("reload", event: "gap")) if gap
+    until out.closed?
+      messages = Cybertrain::Stream.messages_after(cursor)
+      messages.each do |m|
+        out.write(Cybertrain::SSE.event(m.message_payload, id: m.message_id.to_s)) if m.message_stream == "orders"
+      end
+      cursor = messages.last.message_id unless messages.empty?
+      break if messages.empty? && out.wait_closed(1)
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- `Stream.messages_after(cursor, limit = 100)` lit tous les flux après
+  `cursor`, du plus ancien au plus récent&nbsp;: le même appel fait donc le
+  rejeu et le suivi. Rappelez-le depuis le dernier id jusqu’à ce qu’il
+  revienne vide, puis attendez. `Stream.replay(names, cursor)` ne lit que
+  les flux nommés, filtrés en SQL.
+- `Stream.max_id` est la tête, le plus grand id (0 avant la première
+  diffusion). Partez de là quand le client n’envoie pas d’id.
+- `Stream.clamp_cursor(cursor)` ramène à la tête un id qui la dépasse (venu
+  d’une autre base, d’une base recréée, ou inventé), pour que la diffusion
+  suivante parte quand même&nbsp;; tout autre id reste tel quel.
+- `Stream.cursor_gap?(cursor)` vaut true quand les lignes après `cursor`
+  ont déjà été supprimées (le client est resté absent plus longtemps que
+  `stream_retention`) ou que l’id dépasse la tête. Le rejeu a alors un
+  trou&nbsp;: demandez au client de recharger, comme le fait l’`event: gap`
+  ci-dessus. Il peut répondre true pour un id jamais utilisé juste sous la
+  plus ancienne ligne gardée&nbsp;: un rechargement de trop est possible, un
+  trou manqué ne l’est pas. Le poller garde la ligne la plus récente quel
+  que soit son âge, pour que la tête ne recule jamais.
+
+C’est une action ordinaire&nbsp;: authentifiez-y le client et choisissez les
+flux qu’il peut lire (le jeton de flux signé appartient au point d’accès
+standard). Sur MySQL, la réserve sur les transactions de [Comment une
+diffusion atteint une page](#how-a-broadcast-reaches-a-page) s’applique à
+cette boucle comme au poller.
 
 ## Noms de flux signés
 

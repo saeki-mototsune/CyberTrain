@@ -343,7 +343,8 @@ module Cybertrain
 
     # The error Application#boot reports when health_path is neither ""
     # nor a path starting with "/", health_worker_stale or
-    # health_feed_stale is below 1, or the health check is on (a path),
+    # health_feed_stale is below 1, health_check_timeout is not above 0,
+    # or the health check is on (a path),
     # health_feeds is on and health_feed_stale is not more than
     # feed_status_interval; "" when all
     # are fine.
@@ -354,6 +355,9 @@ module Cybertrain
       end
       return "health_worker_stale must be at least 1 (got #{@health_worker_stale})" if @health_worker_stale < 1
       return "health_feed_stale must be at least 1 (got #{@health_feed_stale})" if @health_feed_stale < 1
+      unless @health_check_timeout > 0.0
+        return "health_check_timeout must be more than 0 (got #{@health_check_timeout})"
+      end
       # Rows are written every feed_status_interval seconds: a limit no
       # longer than that makes every row stale between two writes. With
       # the health check off (path "") nothing reads the limit.

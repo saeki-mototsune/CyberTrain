@@ -1,5 +1,5 @@
 ---
-source_sha256: 024daf955d3dcb0cf5262a2ae5e9cde496e94a558d06f1274888a30eab1662cb
+source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
 ---
 # アップグレード
 
@@ -159,6 +159,7 @@ cybertrain build
 - 手で書いた `url_resolver` のラムダは三つの引数 `->(name, args, options)` を取ります。`Gen::Routes.url_resolver` を渡しているアプリは `spin run gen` だけで済みます。
 - `params.permit` は `Hash{String => Object}` を返します：値を String として使う前に `Cast.str` か `.to_s` を呼んでください。
 - `rate_limit` はキャッシュで数えます：`store: :memory` で以前のプロセスごとのカウンターになり、一つのコントローラーの二つの制限にはそれぞれの `name:` が要り、nil か `""` を返す `by:` のメソッドは例外を発生させ、何も描画しない `with:` のメソッドの後には 429 が続きます。
+- `rescue_from` は、`rescue` 節と同じくそのクラスのサブクラスも捕まえ、宣言の順にかかわらず、いちばん近いクラスのハンドラーが選ばれます。`rescue_from StandardError` は `Cybertrain::DB::Error`、アプリケーション自身の例外、`Params::ParameterMissing`（自分のハンドラーがなければ 400 で応答していたもの）も処理するようになります。そのクラスだけを対象にするハンドラーには `exact: true` を付けます（`rescue_from StandardError, with: :oops, exact: true`）。
 - 数値のヘルパーは、数でない値と、0 から 100 の範囲外の精度で例外を発生させます（nil はテンプレートでは従来どおり `""` になります）。
 - コントローラーやモデルの `include A, B` は、Ruby と同じく B を先に include します。コンサーンでないモジュールの `include` は Ruby に任されます。
 - すべての ETag が一度変わります（リクエストのフォーマットとビルドのダイジェストを含むようになったため）。`Accept` で決まった応答は `Vary: Accept` を送り、html のフォールバックは `text/html` か `*/*` を挙げるどの `Accept` にも働きます。html にフォールバックしうるリクエスト（`application/json, text/html`）は、そのフォーマットだけを求めるリクエストとは別の ETag を持ちます。`Accept` の `text/html;q=0` には、`*/*` が並んでいても html のフォールバックは働きません（html しかないアクションでは 406）。`If-None-Match: *` は、`last_modified:` だけで検証した応答からも 304 を受け取ります。

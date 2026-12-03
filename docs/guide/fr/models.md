@@ -1,5 +1,5 @@
 ---
-source_sha256: ec5fd75d45d0d1409ad198a7bb3f8aeefea843b2f702a7d0d1a38193bcc20b2c
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # Modèles et base de données
 
@@ -893,6 +893,8 @@ colonne ne peut pas être cherchée&nbsp;:
 - Une valeur stockée vide se lit `""`, si bien qu’une colonne NOT NULL
   ajoutée avec `default: "''"` reste lisible avant que ses lignes soient
   enregistrées à nouveau.
+- Une fixture donne à la colonne son texte, et la ligne est stockée
+  chiffrée au chargement des fixtures (voir [Fixtures](testing.md#fixtures)).
 - Non disponibles&nbsp;: `deterministic: true`, et la lecture des charges de
   l’`ActiveRecord::Encryption` de Rails (sa dérivation de clé et son format
   diffèrent).
@@ -923,26 +925,30 @@ sans elle lève `Cybertrain::Encryptor::Error`.
 ### Chiffrer une colonne qui contient déjà du texte
 
 Les lignes écrites avant l’ajout d’`encrypts` contiennent du texte en clair,
-et en lire une lève `Cybertrain::Encryptor::Error`. Chiffrez-les une fois en
-SQL, depuis une commande de l’application (`./<app> encrypt_api_keys`)&nbsp;:
+et en lire une lève `Cybertrain::Encryptor::Error`. Chiffrez-les une fois
+avec une migration&nbsp;:
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-Le `NOT LIKE '1:%'` empêche un second passage de chiffrer à nouveau une
-charge&nbsp;; retirez-le si des valeurs en clair peuvent commencer par `1:`.
-Les valeurs que Rails a chiffrées sont d’abord déchiffrées dans
-l’application Rails, puis chiffrées ici de la même façon.
+`cybertrain db migrate` réécrit chaque valeur qui n’est ni NULL, ni vide, ni
+déjà une charge (qui commence par `1:`), dans la transaction de la version,
+si bien qu’un second passage ne change rien&nbsp;; une valeur en clair qui
+commence elle-même par `1:` est prise pour une charge et laissée telle
+quelle. `db rollback` exécute `decrypt_column :accounts, :api_key`, qui
+réécrit le texte (on peut aussi l’écrire dans `up` ou `down`). Les deux ont
+besoin de `CYBERTRAIN_ENCRYPTION_KEY` et s’arrêtent sans elle avant de lire
+une ligne, et la table doit avoir une colonne `id`. Sur MySQL, où une
+version n’a pas de transaction, un échec en cours de route laisse chiffrées
+les lignes déjà traitées, et migrer à nouveau termine les autres. Les
+valeurs que Rails a chiffrées sont d’abord déchiffrées dans l’application
+Rails, puis chiffrées ici de la même façon.
 
 ## Pagination
 
@@ -1009,6 +1015,17 @@ end
 ```
 
 Sur MySQL, `immediate: true` n’a aucun effet&nbsp;: MySQL n’a pas de verrou d’écriture à prendre au `BEGIN`, les deux formes envoient donc `BEGIN`, et deux tels blocs ne s’exécutent pas l’un après l’autre. Chaque bloc lit un instantané qui ne prend aucun verrou (REPEATABLE READ)&nbsp;: deux blocs qui vérifient quelque chose puis écrivent peuvent passer tous les deux la vérification, et écrire tous les deux. Faites porter la vérification par l’écriture (un index unique&nbsp;; un `UPDATE ... WHERE` qui nomme l’ancienne valeur, et un coup d’œil à `c.changes`), ou verrouillez ce que lit le bloc avec du SQL à vous&nbsp;: `c.execute("SELECT id FROM accounts WHERE id = ? FOR UPDATE", [id])` garde la ligne jusqu’au `COMMIT`. Sur un résultat vide, il verrouille l’intervalle où la ligne irait, si bien que l’insertion d’un second bloc à cet endroit attend&nbsp;; quand deux blocs lisent le même intervalle vide en même temps, MySQL annule l’un d’eux (`Cybertrain::DB::Deadlock`). Le `SetupController` qu’écrit `generate authentication --invite-only` sur MySQL vérifie ainsi l’existence du premier utilisateur.
+
+`durable: true` fait arriver le `COMMIT` de la transaction sur le disque avant que l’appel ne rende la main. SQLite tourne en mode WAL avec `synchronous = NORMAL` ([Comment ça marche](how-it-works.md#sqlite-via-ffi))&nbsp;: un commit survit à un plantage du processus, mais une coupure de courant ou un plantage du système peut perdre les commits faits depuis le dernier point de contrôle (le fichier reste cohérent). Pour une écriture que rien ne pourrait rattraper ensuite (un paiement, une écriture dans un grand livre), `durable: true` met `synchronous = FULL` sur la connexion de la transaction pour cette transaction seulement, si bien que son `COMMIT` synchronise le WAL sur le disque&nbsp;:
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+La connexion revient à `NORMAL` quand elle retourne au pool, y compris quand le bloc lève une exception, et les autres connexions et threads restent en `NORMAL` pendant ce temps. Le coût est un `fsync` du WAL par commit de ce genre&nbsp;: quelques dixièmes de milliseconde sur un SSD local, davantage sur un disque réseau ou cloud, et le worker du thread n’exécute rien d’autre pendant l’attente. Réservez-le aux commits qui en ont besoin&nbsp;; les transactions sans lui ne changent pas. Mettez-le sur la transaction la plus externe&nbsp;: SQLite synchronise au `COMMIT` le plus externe et ne peut pas changer le niveau à l’intérieur d’une transaction, si bien qu’une transaction `durable: true` imbriquée dans une transaction qui ne l’est pas lève `Cybertrain::DB::Error` avant que son bloc ne s’exécute (imbriquée dans une transaction durable, elle s’y joint simplement). Sur MySQL, il n’a aucun effet&nbsp;: un `COMMIT` est écrit comme le dit le réglage `innodb_flush_log_at_trx_commit` du serveur, dont la valeur par défaut (1) synchronise chaque commit.
 
 En quoi elle diffère du `transaction` de Rails, et ce qu’il faut éviter&nbsp;:
 

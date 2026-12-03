@@ -827,6 +827,8 @@ value store different payloads, so the column cannot be searched:
   column out of what a page renders.
 - An empty stored value reads as `""`, so a NOT NULL column added with
   `default: "''"` stays readable before its rows are saved again.
+- A fixture gives the column its text, and the row is stored encrypted
+  when the fixtures load (see [Fixtures](testing.md#fixtures)).
 - Not available: `deterministic: true`, and reading the payloads of Rails'
   `ActiveRecord::Encryption` (its key derivation and format differ).
 
@@ -853,25 +855,28 @@ raises `Cybertrain::Encryptor::Error`.
 ### Encrypting a column that already holds text
 
 Rows written before `encrypts` was added hold plain text, and reading one
-raises `Cybertrain::Encryptor::Error`. Encrypt them once with SQL, from an
-application command (`./<app> encrypt_api_keys`):
+raises `Cybertrain::Encryptor::Error`. Encrypt them once with a migration:
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-The `NOT LIKE '1:%'` keeps a second run from encrypting a payload again;
-drop it if plain values can start with `1:`. Values that Rails encrypted are
-first decrypted in the Rails application, then encrypted here the same way.
+`cybertrain db migrate` rewrites every value that is not NULL, not empty and
+not already a payload (one that starts with `1:`), in the version's
+transaction, so running it again changes nothing; a plain value that itself
+starts with `1:` is taken for a payload and left as it is. `db rollback`
+runs `decrypt_column :accounts, :api_key`, which writes the text back (it
+can also be written in `up` or `down`). Both need `CYBERTRAIN_ENCRYPTION_KEY`
+and stop before reading a row without it, and the table needs an `id`
+column. On MySQL, where a version has no transaction, a failure part way
+leaves the rows done so far encrypted, and migrating again finishes the
+rest. Values that Rails encrypted are first decrypted in the Rails
+application, then encrypted here the same way.
 
 ## Pagination
 
@@ -955,6 +960,36 @@ read the same empty gap at once, MySQL rolls one of them back
 (`Cybertrain::DB::Deadlock`). The `SetupController` that
 `generate authentication --invite-only` writes on MySQL checks for the
 first user this way.
+
+`durable: true` makes the transaction's `COMMIT` reach the disk before the
+call returns. SQLite runs in WAL mode with `synchronous = NORMAL`
+([How it works](how-it-works.md#sqlite-via-ffi)): a commit survives a crash
+of the process, but a power loss or an OS crash can lose the commits made
+since the last checkpoint (the file stays consistent). For a write that
+nothing could recover afterwards (a payment, an entry in a ledger),
+`durable: true` sets `synchronous = FULL` on the transaction's connection
+for this transaction only, so its `COMMIT` syncs the WAL to disk:
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+The connection goes back to `NORMAL` when it returns to the pool, also when
+the block raises, and other connections and threads keep `NORMAL`
+meanwhile. The cost is one `fsync` of the WAL per such commit: a few tenths
+of a millisecond on a local SSD, more on a network or cloud disk, and the
+thread's worker runs nothing else while it waits. Keep it to the commits
+that need it; transactions without it are unchanged. Put it on the
+outermost transaction: SQLite syncs at the outermost `COMMIT` and cannot
+change the level inside a transaction, so a `durable: true` transaction
+nested in one that is not raises `Cybertrain::DB::Error` before its block
+runs (nested in a durable one, it just joins it). On MySQL it has no
+effect: a `COMMIT` is flushed as the server's
+`innodb_flush_log_at_trx_commit` says, and its default (1) syncs every
+commit.
 
 Where it differs from Rails' `transaction`, and what to avoid:
 

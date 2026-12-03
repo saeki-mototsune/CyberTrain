@@ -135,6 +135,11 @@ module Cybertrain
     # unless it is 0 (SQLite stores 1/0); a String is true when it is "1",
     # "true", "t", "on" (a checkbox) or "yes" in any letter case, and false
     # otherwise ("0", "false", ""); nil and anything else false.
+    #
+    # The letter case is folded on ASCII only (`downcase(:ascii)`): every
+    # TRUE_STRINGS entry is ASCII, so nothing else could match, and CRuby's
+    # full `downcase` raises ArgumentError on bytes that are not valid
+    # UTF-8 (a header or cookie value; issue #310), where this answers false.
     # @param v [Object]
     # @return [Boolean]
     # @api public
@@ -143,7 +148,7 @@ module Cybertrain
       when true then true
       when false then false
       when Integer then v != 0
-      when String then TRUE_STRINGS.include?(v.downcase)
+      when String then TRUE_STRINGS.include?(v.downcase(:ascii))
       else false
       end
     end
@@ -160,16 +165,18 @@ module Cybertrain
       end
     end
 
-    # Time as is; Integer as epoch seconds; a String through {Cast.parse_time}
-    # (ISO 8601 with `T` or a space, a fraction, `Z` or an offset; RFC 2822);
-    # anything else is nil.
+    # Time as is; Integer as epoch seconds, nil outside {EPOCH_MIN} ..
+    # {EPOCH_MAX} (years 0 to 9999, what the storage format holds; compiled,
+    # Time.at of 2**62 answered a garbage `1900-01-00`); a String through
+    # {Cast.parse_time} (ISO 8601 with `T` or a space, a fraction, `Z` or an
+    # offset; RFC 2822); anything else is nil.
     # @param v [Time, Integer, String, nil]
     # @return [Time, nil]
     # @api public
     def self.time_or_nil(v)
       case v
       when Time then v
-      when Integer then Time.at(v).utc
+      when Integer then v < EPOCH_MIN || v > EPOCH_MAX ? nil : Time.at(v).utc
       # v.to_s so parse_time's parameter is a String, not the polymorphic
       # v: its byte reads are then plain C (see Html.escape).
       when String then parse_time(v.to_s)
@@ -365,7 +372,10 @@ module Cybertrain
 
     # Time.utc of the fields, less `offset` seconds (the fields were local
     # to that offset), or nil when a field is out of range (-1 from
-    # {Cast.number_at} included): Time.utc raises on those.
+    # {Cast.number_at} included): Time.utc raises on those. Also nil when
+    # the offset carries the instant out of years 0 to 9999
+    # (`9999-12-31T23:59:59-01:00`): {Cast.sql_datetime} would write a
+    # five-digit or negative year that no reader takes back (issue #310).
     def self.utc_time(year, month, day, hour, minute, second, usec, offset)
       return nil if year < 0 || day < 0 || hour < 0 || minute < 0 || second < 0
       return nil if month < 1 || month > 12
@@ -373,8 +383,17 @@ module Cybertrain
       return nil if hour > 23 || minute > 59 || second > 59
 
       time = Time.utc(year, month, day, hour, minute, second, usec)
-      offset == 0 ? time : (time - offset).utc
+      return time if offset == 0
+
+      shifted = (time - offset).utc
+      y = shifted.year
+      y < 0 || y > 9999 ? nil : shifted
     end
+
+    # The epoch seconds of 0000-01-01T00:00:00Z and 9999-12-31T23:59:59Z:
+    # the instants the storage format (four-digit years) can hold.
+    EPOCH_MIN = -62_167_219_200
+    EPOCH_MAX = 253_402_300_799
 
     # A DATE cell or attribute: a Date as is, `YYYY-MM-DD` text as that
     # Date, and `Date.new(1970, 1, 1)` for anything else, so a NOT NULL

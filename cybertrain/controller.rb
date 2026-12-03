@@ -6,6 +6,7 @@ require "cybertrain/http/client_error"
 require "cybertrain/http/uploaded_file"
 require "cybertrain/logger"
 require "cybertrain/db/error"
+require "cybertrain/exception_lineage"
 require "cybertrain/callback"
 require "cybertrain/feature"
 require "cybertrain/views"
@@ -416,8 +417,21 @@ module Cybertrain
     # `rescue_from NotFound, with: :not_found` or
     # `rescue_from(NotFound) { |c, e| c.head :not_found }`.
     #
-    # Unlike Rails, the class must match exactly (a subclass does not), and
-    # the first handler found wins, looking in this class before its parents.
+    # A handler takes its class and every subclass of it, as a `rescue`
+    # clause does: `rescue_from StandardError` also takes a
+    # {Cybertrain::DB::Error} or an application's own exception. The handler
+    # of the nearest class wins: the exception's own class, then its
+    # parent, and so on up to Exception; among handlers of one class, the
+    # first declared in this class, then in its parents. So
+    #
+    #   rescue_from StandardError, with: :internal_error
+    #   rescue_from Cybertrain::DB::Error, with: :database_error
+    #
+    # sends a {Cybertrain::DB::UniqueViolation} to :database_error in either
+    # order, where Rails, which tries the last declaration first, would
+    # send it to :internal_error in this one. `exact: true` limits a handler
+    # to its class itself, as every handler was in earlier releases.
+    #
     # A `with:` method reads the exception from {#rescued_exception}; keep
     # `with:` on the same line as `rescue_from`. A handler that renders
     # nothing leaves an empty 200.
@@ -435,13 +449,14 @@ module Cybertrain
     #   end
     # @param klass [Class] an exception class
     # @param with [Symbol, nil] a method of this controller, or nil with a block
+    # @param exact [Boolean] take only `klass` itself, not its subclasses
     # @yieldparam controller [Controller]
     # @yieldparam exception [StandardError]
     # @return [nil]
     # @api public
-    def self.rescue_from(klass, with: nil, &block)
+    def self.rescue_from(klass, with: nil, exact: false, &block)
       list = (RESCUES[self.name] ||= [])
-      handler = RescueHandler.new(klass.name, with, block)
+      handler = RescueHandler.new(klass.name, with, block, exact)
       list.insert(Controller.take_insert_index(CONCERN_RESCUE_AT, self.name, list.size), handler)
       nil
     end
@@ -504,30 +519,41 @@ module Cybertrain
     end
 
     # The index in `handlers` (rescues_for's order) of the handler for an
-    # exception of class `class_name`, -1 for none. A handler of that very
-    # class wins over a `rescue_from Cybertrain::DB::Error` that takes it as
-    # a subclass, wherever each was declared, so
-    #
-    #   rescue_from Cybertrain::DB::Error, with: :database_error
-    #   rescue_from Cybertrain::DB::UniqueViolation, with: :duplicate
-    #
-    # sends a UniqueViolation to :duplicate in either order (Rails, which
-    # tries the last declaration first, does so only in this order); the
-    # first of several matches of the same kind wins, as before.
-    def self.rescue_index(handlers, class_name)
-      i = 0
-      while i < handlers.size
-        return i if handlers[i].class_name == class_name
-        i += 1
-      end
-      return -1 unless Cybertrain::DB.error_subclass?(class_name)
+    # exception whose class and ancestors are `names` (nearest first,
+    # {Controller.exception_lineage}), -1 for none. The nearest class
+    # decides before the order of declaration, so a handler of the very
+    # class wins over one of its parent wherever each was declared, and an
+    # `exact:` handler is a candidate for the first name only. Among
+    # handlers of one class the first in `handlers` wins.
+    def self.rescue_index(handlers, names)
+      d = 0
+      while d < names.size
+        name = names[d]
+        i = 0
+        while i < handlers.size
+          h = handlers[i]
+          return i if h.class_name == name && (d == 0 || !h.exact)
 
-      i = 0
-      while i < handlers.size
-        return i if handlers[i].class_name == "Cybertrain::DB::Error"
-        i += 1
+          i += 1
+        end
+        d += 1
       end
       -1
+    end
+
+    # The names {.rescue_index} compares for a `rescue StandardError` that
+    # caught an exception of class `klass`: its chain by name
+    # ({ExceptionLineage.chain_names}, which reads `superclass` and never
+    # `is_a?`: spikes/NOTES.md rules 47, 54 and 104), ending with
+    # StandardError and Exception, which a chain it could not read to the
+    # end lacks (a built-in class outside ExceptionLineage's table).
+    # @param klass [Class]
+    # @return [Array<String>]
+    def self.exception_lineage(klass)
+      names = ExceptionLineage.chain_names(klass)
+      names << "StandardError" unless names.include?("StandardError")
+      names << "Exception" unless names.include?("Exception")
+      names
     end
 
     # Always returns a plain Integer: the result lands in Response#status,
@@ -1399,11 +1425,11 @@ module Cybertrain
       end
     end
 
-    # Re-raises e when no rescue_from handler matches its class name.
+    # Re-raises e when no rescue_from handler takes its class or an
+    # ancestor of it, by name.
     def rescue_with_handler(e)
-      class_name = e.class.name
       handlers = Controller.rescues_for(self.class)
-      index = Controller.rescue_index(handlers, class_name)
+      index = handlers.empty? ? -1 : Controller.rescue_index(handlers, Controller.exception_lineage(e.class))
       if index >= 0
         h = handlers[index]
         @rescued_exception = e

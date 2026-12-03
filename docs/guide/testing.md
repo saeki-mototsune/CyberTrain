@@ -265,6 +265,12 @@ is not a row, as in Rails.
   Rails application. `author: alice` sets `author_id` to alice's id.
 - Datetimes are UTC. `created_at` and `updated_at` that a row leaves out
   are the clock's time when the row is inserted, before each test.
+- A column the model `encrypts` ([Encrypted columns](models.md#encrypted-columns))
+  is written as its text (`secret: secret-plain`). The row stores it
+  encrypted with `CYBERTRAIN_ENCRYPTION_KEY`, a fresh payload each time the
+  fixtures load, so the record reads the text and the table holds `1:...`.
+  The tests need the key, as boot does: without it the load fails with
+  `Cybertrain::Encryptor::Error`, naming the column and the variable.
 - `articles(:one)` answers `Article.find` of that row; an unknown label
   raises `Cybertrain::Test::FixtureNotFound`. One label per call.
 - A fixture is checked when gen runs, but its error stops only the test
@@ -678,6 +684,55 @@ connection and a silent client after `read_timeout:` (5 s), and `stop` (safe
 to call twice) ends its thread and closes its port, so a receiver never
 takes a later test's connection. A receiver started outside a test (at the
 top of a file) is not stopped for you.
+
+A receiver can also misbehave, to test what the code does when the other
+side does not answer. `respond_with(mode:)` takes `:silent` (the request is
+read and nothing is written; the connection stays open until the client
+gives up or the test ends, so the client's read times out),
+`:close_after_request` (the connection closes without an answer),
+`:close_mid_body` (the head and the first `after_bytes:` bytes of the body,
+then the connection closes; `after_bytes: 0` cuts right after the head) and
+`:delay` (the canned response, `delay:` seconds late). In every mode the
+request is recorded before anything is withheld, so `received_count` says
+it arrived even when no answer left:
+
+```ruby test/integration/order_timeout_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+
+class OrderTimeoutTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+  end
+
+  test "an order the exchange never answers times out" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :silent)          # reads the request, never answers
+    hook.start
+    client = Cybertrain::HttpClient.new(timeout: 0.2)
+    assert_raises("TimeoutError") { client.post(hook.url("/orders"), "{}") }
+    assert_equal 1, hook.received_count       # it arrived; no answer left
+  end
+
+  test "a connection closed without an answer is a failure" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_after_request)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.post(hook.url("/orders"), "{}") }
+  end
+
+  test "a body cut halfway is a failure, not a short success" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_mid_body, status: 200, body: "x" * 100, after_bytes: 10)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.get(hook.url("/orders/7")) }
+  end
+end
+```
 
 A feed is tested the same way with `Cybertrain::Test::WebSocketReceiver`, a
 scripted WebSocket server on `127.0.0.1`: each connection plays a list of

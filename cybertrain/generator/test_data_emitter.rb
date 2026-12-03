@@ -5,6 +5,11 @@
 # - FIXTURE_SQL, one `INSERT INTO "<table>" (...) VALUES (...)` per fixture
 #   row (Gen::FixtureScan), and FIXTURE_TIMESTAMPS, how many `?` each
 #   statement binds to the Clock's time (its filled created_at / updated_at);
+# - FIXTURE_ENCRYPTED_COUNTS, how many `?` each statement binds, before
+#   those, to the payload of a value of an `encrypts` column, and
+#   FIXTURE_ENCRYPTED / FIXTURE_ENCRYPTED_COLUMNS, those values' text and
+#   their "<table>.<column>", in statement order (D110: Test::Database
+#   encrypts them with the configured key at load time);
 # - per fixture file, LABELS_<table> and IDS_<table>, parallel;
 # - Gen::TestFixtures.<table>(label), answering `<Model>.find(<label's id>)`
 #   and raising Cybertrain::Test::FixtureNotFound for an unknown label,
@@ -37,12 +42,21 @@ module Cybertrain
         src << "    TABLES = #{TestDataEmitter.string_array(names, "    ")}.freeze\n"
         sql = Array.new(0) { "" }
         counts = Array.new(0) { "" }
+        encrypted_counts = Array.new(0) { "" }
+        encrypted = Array.new(0) { "" }
+        encrypted_columns = Array.new(0) { "" }
         rows.each do |r|
           sql << TestDataEmitter.insert_sql(r, dialect)
           counts << r.row_timestamps.size.to_s
+          encrypted_counts << r.row_encrypted.size.to_s
+          r.row_encrypted.each { |text| encrypted << text }
+          r.row_encrypted_columns.each { |name| encrypted_columns << "#{r.row_table}.#{name}" }
         end
         src << "    FIXTURE_SQL = #{TestDataEmitter.string_array(sql, "    ")}.freeze\n"
         src << "    FIXTURE_TIMESTAMPS = #{TestDataEmitter.integer_array(counts)}.freeze\n"
+        src << "    FIXTURE_ENCRYPTED_COUNTS = #{TestDataEmitter.integer_array(encrypted_counts)}.freeze\n"
+        src << "    FIXTURE_ENCRYPTED = #{TestDataEmitter.string_array(encrypted, "    ")}.freeze\n"
+        src << "    FIXTURE_ENCRYPTED_COLUMNS = #{TestDataEmitter.string_array(encrypted_columns, "    ")}.freeze\n"
         sets = TestDataEmitter.fixture_sets(rows)
         sets.each do |set|
           labels = Array.new(0) { "" }

@@ -152,6 +152,8 @@ module Cybertrain
       # @param argv [Array<String>] the command line, "server" first
       # @return [Integer]
       def self.run(argv)
+        unpinned = argv.include?(FrameworkVersion::UNPINNED_FLAG)
+        argv = CLI.without_flag(argv, FrameworkVersion::UNPINNED_FLAG)
         port_argument = parse(argv)
         root = File.realpath(Dir.pwd)
         name = Build.app_name(root)
@@ -160,6 +162,14 @@ module Cybertrain
         # does not pass through it.
         problem = FrameworkVersion.problem(root, Cybertrain::VERSION)
         raise Failure, problem unless problem == ""
+        unless unpinned
+          warning = FrameworkVersion.drift(root, Cybertrain::VERSION, FrameworkVersion.source_dir,
+                                           FrameworkVersion.source_commit)
+          puts warning unless warning == ""
+        end
+        # The compiled loop (fall_back's CLI.run), if it comes to that, does
+        # not warn a second time.
+        FrameworkVersion.record_source("", "")
         return 1 unless ensure_toolchain
 
         load_path = load_path(spin_flags(root))

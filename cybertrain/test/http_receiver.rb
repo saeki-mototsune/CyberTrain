@@ -58,7 +58,8 @@ module Cybertrain
     # 127.0.0.1, the application calls it, {#received_request} returns what arrived.
     # It accepts `max` connections (1 by default), reads one request from
     # each (Content-Length or chunked body) and answers it with the canned
-    # response and `Connection: close`.
+    # response and `Connection: close`, or misbehaves as `respond_with(mode:)`
+    # says (no answer, a cut answer, a late answer).
     #
     # Cybertrain::HttpClient refuses loopback addresses unless the test sets
     # `allow_private: true` (or `Cybertrain.config.http_allow_private = true`).
@@ -93,6 +94,14 @@ module Cybertrain
       # Seconds between the chunked frames of a `chunks:` body.
       CHUNK_PAUSE = 0.05
 
+      # The `mode:` of {#respond_with}, as the Integer the thread compares
+      # (a Symbol is turned into one of these once, in respond_with).
+      MODE_NORMAL = 0
+      MODE_SILENT = 1
+      MODE_CLOSE_AFTER_REQUEST = 2
+      MODE_CLOSE_MID_BODY = 3
+      MODE_DELAY = 4
+
       # A typed empty Array of Strings for the `chunks:` default (rule 9).
       def self.no_chunks
         Array.new(0) { "" }
@@ -123,6 +132,9 @@ module Cybertrain
         @reply_body = ""
         @reply_chunked = false
         @reply_chunks = HttpReceiver.no_chunks
+        @reply_mode = MODE_NORMAL
+        @reply_delay = 0.0
+        @reply_after_bytes = 0
         @requests = Array.new(0) { ReceivedRequest.new("", "", HttpReceiver.no_headers, "") }
         @lock = Mutex.new
         @body_failed = false
@@ -130,9 +142,30 @@ module Cybertrain
       end
 
       # Changes the canned response for the requests still to come.
+      #
+      # `mode:` makes the receiver misbehave, to test how the client copes.
+      # In every mode the request is read whole and recorded first, so
+      # {#received_request} and {#received_count} show it arrived even when
+      # no answer left:
+      #
+      # - `:normal` (the default): the canned response;
+      # - `:silent`: writes nothing and keeps the connection open until the
+      #   client closes it, {#stop} (the end of the test), or `accept_window`
+      #   seconds pass: the client's read times out;
+      # - `:close_after_request`: closes the connection without a byte;
+      # - `:close_mid_body`: writes the canned response's head and the first
+      #   `after_bytes` bytes of its body (as sent: a `chunked: true` body's
+      #   chunk lines count), then closes; `after_bytes: 0` cuts right after
+      #   the head. Give a `body:` longer than `after_bytes`;
+      # - `:delay`: waits `delay` seconds, then sends the canned response.
       # @example a redirect, then a body served in three chunked frames
       #   hook.respond_with(status: 302, redirect_to: "/next")
       #   hook.respond_with(status: 200, chunks: ["one", "two", "three"])
+      # @example a request that is received and never answered
+      #   hook.respond_with(mode: :silent)
+      #   client = Cybertrain::HttpClient.new(timeout: 0.2, allow_private: true)
+      #   # client.get(hook.url("/orders")) raises HttpClient::TimeoutError
+      #   hook.received_count  # => 1
       # @param status [Integer]
       # @param headers [Hash{String => String}]
       # @param body [String]
@@ -148,10 +181,28 @@ module Cybertrain
       #   stream carries the body in stored (uncompressed) blocks, which any
       #   gzip reader inflates. To test a compressed body, pass gzip bytes
       #   as `body:` with a Content-Encoding header instead.
+      # @param mode [Symbol] `:normal`, `:silent`, `:close_after_request`,
+      #   `:close_mid_body` or `:delay` (above)
+      # @param after_bytes [Integer] `:close_mid_body`: the body bytes sent
+      #   before the connection is closed
+      # @param delay [Numeric] `:delay`: seconds to wait before answering
       # @return [nil]
+      # @raise [ArgumentError] for another `mode:`, or a negative
+      #   `after_bytes:` or `delay:`
       # @api public
       def respond_with(status: 200, headers: HttpReceiver.no_headers, body: "ok", chunked: false,
-                       redirect_to: "", chunks: HttpReceiver.no_chunks, gzip: false)
+                       redirect_to: "", chunks: HttpReceiver.no_chunks, gzip: false,
+                       mode: :normal, after_bytes: 0, delay: 0.0)
+        code = HttpReceiver.rx_mode_code(mode)
+        if code < 0
+          raise ArgumentError, "mode must be :normal, :silent, :close_after_request, :close_mid_body or :delay"
+        end
+        raise ArgumentError, "after_bytes must not be negative" if after_bytes.to_i < 0
+        raise ArgumentError, "delay must not be negative" if delay.to_f < 0.0
+
+        @reply_mode = code
+        @reply_after_bytes = after_bytes.to_i
+        @reply_delay = delay.to_f
         @reply_status = status.to_i
         copy = HttpReceiver.no_headers
         headers.each_key { |k| copy[k.to_s] = headers[k].to_s }
@@ -166,6 +217,18 @@ module Cybertrain
         chunks.each { |c| frames << c.to_s }
         @reply_chunks = frames
         nil
+      end
+
+      # The MODE_ constant for a `mode:` Symbol, -1 for another value.
+      def self.rx_mode_code(mode)
+        case mode
+        when :normal then MODE_NORMAL
+        when :silent then MODE_SILENT
+        when :close_after_request then MODE_CLOSE_AFTER_REQUEST
+        when :close_mid_body then MODE_CLOSE_MID_BODY
+        when :delay then MODE_DELAY
+        else -1
+        end
       end
 
       # "http://127.0.0.1:<port><path>", once started.
@@ -212,7 +275,7 @@ module Cybertrain
       end
 
       # One connection: the head, the body (Content-Length or chunked),
-      # then the canned response. A request that does not frame is dropped
+      # then the canned response, or what `mode:` says. A request that does not frame is dropped
       # without an answer (the client sees the connection close). The base
       # class's constants are spelled with its name (spikes/NOTES.md rule 74).
       def serve_connection(sock)
@@ -238,12 +301,65 @@ module Cybertrain
         head_only = verb == "HEAD"
         response = canned_response(head_only)
         frames = @reply_chunks
+        mode = @reply_mode
+        cut_after = @reply_after_bytes
+        pause = @reply_delay
         @lock.synchronize { @requests << received }
+        return rx_hold(sock) if mode == MODE_SILENT
+        return nil if mode == MODE_CLOSE_AFTER_REQUEST
+        return rx_write_cut(sock, response, cut_after) if mode == MODE_CLOSE_MID_BODY
+        return nil if mode == MODE_DELAY && !rx_pause(pause)
+
         if frames.empty? || head_only
           sock.write(response)
         else
           rx_write_frames(sock, response, frames)
         end
+        nil
+      end
+
+      # `:silent`: keeps the connection open, answering nothing, until the
+      # client closes it, the receiver stops, or `accept_window` seconds
+      # pass (a receiver started outside a test, which nobody stops, still
+      # lets its thread end). What the client sends meanwhile is read and
+      # dropped, in POLL slices, so #stop is noticed within POLL seconds.
+      def rx_hold(sock)
+        started = Receiver.now
+        while !@stopping && Receiver.now - started < @accept_window
+          unless sock.wait_readable(Receiver::POLL).nil?
+            break if rx_read_some(sock).empty?
+          end
+        end
+        nil
+      end
+
+      # What the peer sent, "" once it has closed.
+      def rx_read_some(sock)
+        sock.readpartial(16_384)
+      rescue EOFError
+        ""
+      end
+
+      # `:delay`: waits `seconds` in POLL slices. False when the receiver
+      # stops first (the connection is then closed unanswered).
+      def rx_pause(seconds)
+        ends_at = Receiver.now + seconds
+        while Receiver.now < ends_at
+          return false if @stopping
+
+          sleep(Receiver::POLL)
+        end
+        true
+      end
+
+      # `:close_mid_body`: the response's head and the first `count` bytes
+      # after it; the caller then closes the connection.
+      def rx_write_cut(sock, response, count)
+        head_end = response.byteindex("\r\n\r\n")
+        take = response.bytesize
+        take = head_end + 4 + count unless head_end.nil?
+        take = response.bytesize if take > response.bytesize
+        rx_write_all(sock, response.byteslice(0, take))
         nil
       end
 

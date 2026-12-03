@@ -73,33 +73,41 @@ module Cybertrain
         Client.ws_open(target, key, head, seconds, limit, allow_private == true)
       end
 
-      # The opening handshake, its Net errors translated. The rescue ladder
-      # is in a method that takes no block (NOTES rules 32, 45) and tells the
-      # classes apart by clause (rule 47); full names in the clauses (rule 70).
+      # The opening handshake, its Net errors translated, with the stage
+      # `progress` had reached (HandshakeErrors check_answer raises are
+      # :read). The rescue ladder is in a method that takes no block (NOTES
+      # rules 32, 45) and tells the classes apart by clause (rule 47); full
+      # names in the clauses (rule 70).
       def self.ws_open(target, key, head, timeout, max_message, allow_private)
-        Client.ws_handshake(target, key, head, timeout, max_message, allow_private)
-      rescue Cybertrain::Net::TimeoutError => e
-        raise Cybertrain::WebSocket::TimeoutError, e.message
-      rescue Cybertrain::Net::BlockedError => e
-        raise Cybertrain::WebSocket::BlockedAddressError, e.message
-      rescue Cybertrain::Net::TlsError => e
-        raise Cybertrain::WebSocket::TLSError, e.message
-      rescue Cybertrain::Net::ConnectError => e
-        raise Cybertrain::WebSocket::RefusedError, e.message
-      rescue Cybertrain::Net::LimitError => e
-        raise Cybertrain::WebSocket::HandshakeError, e.message
-      rescue Cybertrain::Net::ProtocolError => e
-        raise Cybertrain::WebSocket::HandshakeError, e.message
+        progress = HttpClient::Progress.new
+        begin
+          Client.ws_handshake(target, key, head, timeout, max_message, allow_private, progress)
+        rescue Cybertrain::Net::TimeoutError => e
+          raise Cybertrain::WebSocket::TimeoutError.new(e.message, progress.progress_stage, progress.progress_sent?)
+        rescue Cybertrain::Net::BlockedError => e
+          raise Cybertrain::WebSocket::BlockedAddressError.new(e.message, progress.progress_stage,
+                                                               progress.progress_sent?)
+        rescue Cybertrain::Net::TlsError => e
+          raise Cybertrain::WebSocket::TLSError.new(e.message, progress.progress_stage, progress.progress_sent?)
+        rescue Cybertrain::Net::ConnectError => e
+          raise Cybertrain::WebSocket::RefusedError.new(e.message, progress.progress_stage, progress.progress_sent?)
+        rescue Cybertrain::Net::LimitError => e
+          raise Cybertrain::WebSocket::HandshakeError.new(e.message, progress.progress_stage, progress.progress_sent?)
+        rescue Cybertrain::Net::ProtocolError => e
+          raise Cybertrain::WebSocket::HandshakeError.new(e.message, progress.progress_stage, progress.progress_sent?)
+        end
       end
 
-      def self.ws_handshake(target, key, head, timeout, max_message, allow_private)
+      def self.ws_handshake(target, key, head, timeout, max_message, allow_private, progress)
         label = target.target_label
         timer = Net::Timer.new(label, timeout, timeout * 3)
-        stream = HttpClient.dial(target, timer, allow_private)
+        stream = HttpClient.dial(target, timer, allow_private, progress)
         reader = Net::Reader.new(stream, timer)
         done = false
         begin
+          progress.progress_at(:write)
           stream.stream_write(head, timer)
+          progress.progress_at(:read)
           Client.check_answer(reader, label, key)
           done = true
         ensure
@@ -287,7 +295,7 @@ module Cybertrain
         return nil if @open
 
         message = "#{@label}: the connection is closed"
-        raise Cybertrain::WebSocket::ClosedError.new(message, @close_code, @close_reason)
+        raise Cybertrain::WebSocket::ClosedError.new(message, @close_code, @close_reason, :connect, false)
       end
 
       def ws_send(opcode, payload)
@@ -302,13 +310,13 @@ module Cybertrain
         nil
       rescue Cybertrain::Net::TimeoutError => e
         ws_drop
-        raise Cybertrain::WebSocket::TimeoutError, e.message
+        raise Cybertrain::WebSocket::TimeoutError.new(e.message, :write, true)
       rescue Cybertrain::Net::TlsError => e
         ws_drop
-        raise Cybertrain::WebSocket::TLSError, e.message
+        raise Cybertrain::WebSocket::TLSError.new(e.message, :write, true)
       rescue Cybertrain::Net::ConnectError => e
         ws_drop
-        raise Cybertrain::WebSocket::ClosedError.new(e.message, 1006, "")
+        raise Cybertrain::WebSocket::ClosedError.new(e.message, 1006, "", :write, true)
       end
 
       # Writes a frame when it can; for close frames, whose failure changes

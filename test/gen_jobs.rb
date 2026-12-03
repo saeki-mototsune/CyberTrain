@@ -246,7 +246,8 @@ test "rule 89: a class defined where it does not load before the job is refused,
   root = app_tree("app/services/errors.rb" => "class ServiceError < StandardError\nend\n",
                   "app/jobs/x_job.rb" => job_source("XJob", "retry_on ServiceError"))
   assert_equal "#{root}/app/jobs/x_job.rb:2: ServiceError is defined in #{root}/app/services/errors.rb, which does not load " \
-               "before this job -- define it in app/models, app/jobs/application_job.rb or this file", refusal(root)
+               "before this job -- define it in app/models, app/jobs/application_job.rb or this file, " \
+               "or require_relative its file from config/app.rb", refusal(root)
   # Another job file, and this file below the macro.
   root = app_tree("app/jobs/a_job.rb" => job_source("AJob") + "class AError < StandardError; end\n",
                   "app/jobs/b_job.rb" => job_source("BJob", "discard_on AError"))
@@ -257,6 +258,51 @@ test "rule 89: a class defined where it does not load before the job is refused,
   root = app_tree("app/jobs/application_job.rb" => "class ApplicationJob < Cybertrain::Job::Base\n  discard_on BaseError\nend\n" \
                                                    "class BaseError < StandardError; end\n")
   assert_includes refusal(root), "application_job.rb:2: BaseError is defined in #{root}/app/jobs/application_job.rb, which does not load"
+end
+
+test "rule 89: a lib/ class config/app.rb reaches through require_relative loads before the jobs" do
+  root = app_tree(
+    "config/app.rb" => "# settings\nrequire_relative \"../lib/counterparties\" # the adapters\n",
+    "lib/counterparties.rb" => "require_relative(\"counterparties/errors.rb\")\n\nmodule Counterparties\nend\n",
+    "lib/counterparties/errors.rb" => "module Counterparties\n  class FetchError < StandardError\n  end\nend\n" \
+                                     "class Counterparties::Gone < Counterparties::FetchError; end\n",
+    "app/jobs/pull_job.rb" => job_source("PullJob", "retry_on Counterparties::FetchError, wait: 60, attempts: 3",
+                                         "discard_on Counterparties::Gone"),
+    "app/jobs/nested/sync_job.rb" => "module Counterparties\n  class SyncJob < Cybertrain::Job::Base\n" \
+                                     "    retry_on FetchError\n\n    def perform(args) = nil\n  end\nend\n"
+  )
+  infos = scan(root)
+  assert_equal ["Counterparties::SyncJob", "PullJob"], infos.map { |i| i.class_name }
+  assert_equal ["Counterparties::FetchError"], infos[0].policies.map { |p| p.exception_class }
+  assert_equal ["Counterparties::FetchError", "Counterparties::Gone"], infos[1].policies.map { |p| p.exception_class }
+  assert_equal [60, 3], [infos[1].policies[0].wait_base, infos[1].policies[0].attempts]
+  # A class config/app.rb defines itself counts too.
+  root = app_tree("config/app.rb" => "class SettingsError < StandardError; end\n",
+                  "app/jobs/x_job.rb" => job_source("XJob", "discard_on SettingsError"))
+  assert_equal ["SettingsError"], scan(root)[0].policies.map { |p| p.exception_class }
+end
+
+test "rule 89: a lib/ class config/app.rb does not reach is refused, naming its file" do
+  # Nothing requires lib/errors.rb: config/app.rb's other lines are not a
+  # require_relative of a literal (a variable, a `require`, one inside a
+  # string), a path outside the app is not followed, a missing file is
+  # skipped.
+  root = app_tree(
+    "config/app.rb" => "name = \"errors\"\nrequire_relative name\nrequire \"lib/errors\"\nputs \"require_relative '../lib/errors'\"\n" \
+                       "require_relative \"../../outside\"\nrequire_relative \"../lib/missing\"\n",
+    "lib/errors.rb" => "class FetchError < StandardError\nend\n",
+    "app/jobs/x_job.rb" => job_source("XJob", "retry_on FetchError")
+  )
+  assert_equal "#{root}/app/jobs/x_job.rb:2: FetchError is defined in #{root}/lib/errors.rb, which does not load before " \
+               "this job -- define it in app/models, app/jobs/application_job.rb or this file, " \
+               "or require_relative its file from config/app.rb", refusal(root)
+  # Without config/app.rb at all, the same.
+  root = app_tree("lib/errors.rb" => "class FetchError < StandardError\nend\n",
+                  "app/jobs/x_job.rb" => job_source("XJob", "retry_on FetchError"))
+  assert_includes refusal(root), "FetchError is defined in #{root}/lib/errors.rb, which does not load before this job"
+  # A file that requires itself is read once.
+  root = app_tree("config/app.rb" => "require_relative \"../lib/a\"\n", "lib/a.rb" => "require_relative \"a\"\n")
+  assert_equal ["#{root}/config/app.rb", "#{root}/lib/a.rb"], Cybertrain::Gen::JobScan.config_files(root)
 end
 
 test "ApplicationJob is not a job; its policies and limit follow its subclasses' own" do

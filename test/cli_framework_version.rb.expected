@@ -68,4 +68,21 @@ usage: cybertrain spin ARGS... (for example: cybertrain spin test)
 cybertrain 0.4.3
 ok   the application commands stop before spin; spin and version do not check
 ok   an application on the command's own release, or on a path, passes the CLI's check
-15 tests, 70 assertions, 0 failures
+ok   the commit spin.lock pins: a git lock's ref, an index lock's while spin.toml allows it
+ok   a checkout at another commit than the pinned one of its release is named, with the ways out
+ok   no warning for the pinned commit, an unknown commit, another release or no pinned commit
+warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.4.3).
+Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
+  ruby -I ./vendor/packages/cybertrain-0.4.3 ./vendor/packages/cybertrain-0.4.3/exe/cybertrain ...    # the pinned commit's command
+or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
+error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported
+warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.4.3).
+Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
+  ruby -I ./vendor/packages/cybertrain-0.4.3 ./vendor/packages/cybertrain-0.4.3/exe/cybertrain ...    # the pinned commit's command
+or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
+usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|normalize)
+-- --unpinned
+error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported
+usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|normalize)
+ok   the application commands warn and go on; --unpinned, after the command, silences them
+19 tests, 92 assertions, 0 failures

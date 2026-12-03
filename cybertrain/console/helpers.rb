@@ -4,6 +4,7 @@ require "cybertrain/db/base"
 require "cybertrain/model"
 require "cybertrain/relation"
 require "cybertrain/template/helpers"
+require "cybertrain/validator"
 require "cybertrain/console/printer"
 
 module Cybertrain
@@ -122,8 +123,7 @@ module Cybertrain
           rel.set_offset(int_arg_at(args, 0, name))
           rel
         when :page
-          per = kwargs["per"]
-          rel.page(int_arg_at(args, 0, name), per: per.nil? ? 50 : Cast.int(per))
+          rel.page(int_arg_at(args, 0, name), per: per_kwarg(kwargs, name))
           rel
         when :first then record_at(rel, rel.first_row)
         when :last then record_at(rel, rel.last_row)
@@ -198,9 +198,7 @@ module Cybertrain
       end
 
       def find_record(rel, args, name)
-        raise ArgumentError, "wrong number of arguments for '#{name}'" if args.empty?
-
-        id = Cast.int(args[0])
+        id = id_arg_at(args, 0, name)
         rec = record_matching(rel, id_hash(id))
         raise Cybertrain::RecordNotFound, "Couldn't find #{Helpers.model_name_of(rel)} with id=#{id}" if rec.nil?
 
@@ -327,6 +325,36 @@ module Cybertrain
         when Integer then return a
         end
         raise ArgumentError, "'#{name}' expects an Integer"
+        0
+      end
+
+      # An id: an Integer, or a String of one ("12", from `params`-like
+      # text). Anything else is refused rather than read as 0 by Cast.int,
+      # which made `find("abc")`, `find(nil)` and `find(:x)` report
+      # "Couldn't find Article with id=0".
+      def id_arg_at(args, i, name)
+        raise ArgumentError, "wrong number of arguments for '#{name}'" if args.size <= i
+
+        a = args[i]
+        case a
+        when Integer then return a
+        when String
+          text = "#{a}"
+          return Cast.int(text) if Validator.integer_text?(text)
+        end
+        raise ArgumentError, "'#{name}' expects an Integer"
+        0
+      end
+
+      # `page(n, per: m)`: m an Integer, 50 when absent. Cast.int read
+      # `per: "x"` as 0, and Relation#page then reported "got 0".
+      def per_kwarg(kwargs, name)
+        per = kwargs["per"]
+        case per
+        when nil then return 50
+        when Integer then return per
+        end
+        raise ArgumentError, "'#{name}' expects an Integer per:"
         0
       end
 
