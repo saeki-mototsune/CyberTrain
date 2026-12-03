@@ -1,0 +1,5 @@
+ok   bool folds case on ASCII only, so invalid UTF-8 is false, not an ArgumentError
+ok   an offset that carries the instant past year 9999 or before year 0 is nil
+ok   the first and last instants of years 0 to 9999 still read, and round-trip
+ok   epoch seconds outside years 0 to 9999 are nil
+4 tests, 21 assertions, 0 failures
