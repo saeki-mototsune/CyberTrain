@@ -140,7 +140,8 @@ module Cybertrain
     # of input, evaluates each and writes its value (Console::Printer) to
     # `output`. A line that does not parse prints its SyntaxError, a line
     # that raises prints `Class: message`; both continue. `_` is the last
-    # value. Production (config.production?) prints a warning first and
+    # value. A line that is not valid UTF-8 prints INVALID_UTF8 and is
+    # skipped. Production (config.production?) prints a warning first and
     # otherwise behaves the same, as `rails console` does.
     # @param input [IO, StringIO] anything with `gets`
     # @param output [IO, StringIO] anything with `write`
@@ -168,15 +169,34 @@ module Cybertrain
           running = false
         else
           lineno += 1
-          text = line.to_s.strip
-          if text == "exit" || text == "quit"
-            running = false
-          elsif !text.empty? && !text.start_with?("#")
-            output.write(evaluate_line(text, lineno, helpers, interp, env))
+          raw = line.to_s
+          if Console.valid_utf8?(raw)
+            text = raw.strip
+            if text == "exit" || text == "quit"
+              running = false
+            elsif !text.empty? && !text.start_with?("#")
+              output.write(evaluate_line(text, lineno, helpers, interp, env))
+            end
+          else
+            output.write("#{INVALID_UTF8}\n")
           end
         end
       end
       0
+    end
+
+    # What a line that is not valid UTF-8 prints; the loop goes on.
+    INVALID_UTF8 = "Error: the line is not valid UTF-8 (ignored)"
+
+    # Whether `text` is valid UTF-8, whatever its encoding tag (CRuby's
+    # STDIN may tag a line binary; under Spinel every String is UTF-8, so
+    # the copy is never made). Checked before anything reads the line:
+    # `strip` raises on an invalid byte sequence on both runtimes (NOTES
+    # rule 52), and outside evaluate_line's rescue that ended the session.
+    def self.valid_utf8?(text)
+      return text.valid_encoding? if text.encoding.to_s == "UTF-8"
+
+      text.dup.force_encoding("UTF-8").valid_encoding?
     end
 
     # The lines printed before the first prompt.
@@ -247,14 +267,16 @@ module Cybertrain
     end
 
     # `Class: message`. The interpreter re-raises what a method raised as a
-    # Template::RuntimeError carrying the line ("console:3: ..."); the
+    # Template::RuntimeError carrying the line (":3: ..."); the
     # helpers kept the original class and message, which is what is shown
     # (`Cybertrain::RecordNotFound: Couldn't find Article with id=9`).
     def self.failure_text(helpers, error, lineno)
       return "#{Console.short_class_name(helpers.failure_class)}: #{helpers.failure_message}" if helpers.failed?
 
       message = error.message
-      prefix = "console:#{lineno}: "
+      # The interpreter names its errors "<template>:<line>: ", and the
+      # console's interpreter renders no template, so its name is empty.
+      prefix = ":#{lineno}: "
       message = message[prefix.size, message.size - prefix.size] if message.start_with?(prefix)
       "#{Console.short_class_name(error.class.name)}: #{message}"
     end
