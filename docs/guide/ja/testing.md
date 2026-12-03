@@ -1,5 +1,5 @@
 ---
-source_sha256: bc6663adeff171731ac0c5fc3fc0b4e6fd69efdaec1fda2c06bf4dc0aed1d39f
+source_sha256: e9188c2e8ad926f70093b44dd80d29f065a1415fc287026b5f08046971b0fe04
 ---
 # アプリをテストする
 
@@ -380,6 +380,46 @@ end
 ```
 
 `HttpReceiver.new` は用意する `status:`、`headers:`、`body:`、`chunked:`、`gzip:`（本文を gzip でエンコードし、`Content-Encoding: gzip` を付けて送ります）を取ります（`respond_with` でリクエストの間に変えられます）。リクエストは `ReceivedRequest` として返ります（`http_method`、`http_target`、`http_path`、小文字の名前の `http_headers`、`http_header(name)`、chunked の本文をデコードした `http_body`）。`SmtpReceiver` は 220、EHLO（`eight_bit_mime: false` でなければ 8BITMIME 付き、`auth: true` で AUTH PLAIN 付き）、MAIL、RCPT、DATA、QUIT を演じます。`reject:` は `:greeting`、`:ehlo`、`:mail`、`:rcpt`、`:data`、`:message` のどれでも、指定した返事で失敗させます。`ReceivedMessage` には `envelope_from`、`envelope_recipients`、`message_data`（ドットスタッフィングを戻したもの）、`message_header(name)`、`message_body`、コマンドの `transcript` があり、HTML のメッセージなら `message_parts` が `"subject"`、`"text"`、`"html"` にデコードします。どちらも `max:` で増やさない限り 1 つの接続を受け付けます（`received_requests` / `received_messages` がすべてを返します）。待ちにはすべて上限があります：受信者は接続がないまま `accept_window:`（10 秒）が過ぎるとあきらめ、黙ったクライアントは `read_timeout:`（5 秒）で切り、`stop`（2 回呼んでも安全）はスレッドを終わらせてポートを閉じるので、受信者があとのテストの接続を取ることはありません。テストの外で（ファイルの先頭で）起動した受信者は、自動では止められません。
+
+受信者はわざと行儀悪くふるまうこともでき、相手が応答しないときにコードがどうするかをテストできます。`respond_with(mode:)` は `:silent`（リクエストを読み、何も書きません。接続はクライアントがあきらめるかテストが終わるまで開いたままなので、クライアントの読み取りはタイムアウトします）、`:close_after_request`（応答なしで接続を閉じます）、`:close_mid_body`（ヘッダーと本文の先頭 `after_bytes:` バイトを送ってから接続を閉じます。`after_bytes: 0` はヘッダーの直後で切ります）、`:delay`（用意した応答を `delay:` 秒遅れて返します）を取ります。どの mode でも、何かを控える前にリクエストを記録するので、応答が出なかったときも `received_count` で届いたことを確かめられます：
+
+```ruby test/integration/order_timeout_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+
+class OrderTimeoutTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+  end
+
+  test "an order the exchange never answers times out" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :silent)          # リクエストを読み、応答しない
+    hook.start
+    client = Cybertrain::HttpClient.new(timeout: 0.2)
+    assert_raises("TimeoutError") { client.post(hook.url("/orders"), "{}") }
+    assert_equal 1, hook.received_count       # 届いたが、応答は出ていない
+  end
+
+  test "a connection closed without an answer is a failure" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_after_request)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.post(hook.url("/orders"), "{}") }
+  end
+
+  test "a body cut halfway is a failure, not a short success" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_mid_body, status: 200, body: "x" * 100, after_bytes: 10)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.get(hook.url("/orders/7")) }
+  end
+end
+```
 
 フィードも同じように、`127.0.0.1` 上の台本どおりに動く WebSocket サーバー `Cybertrain::Test::WebSocketReceiver` でテストします：各接続は `Cybertrain::Test::WsStep` のリスト（`"accept"`、`"send_text"`、`"expect"`、`"silent"`、`"close"`、`"drop"`、`"echo_until_close"` など）を演じ、クライアントが送ったフレームはマスクを外して `ws_received` から返ります。
 

@@ -67,6 +67,10 @@ module Cybertrain
         # Covers transactions opened with SQL too, which @transaction_depth
         # does not see.
         @transaction_lost = false
+        # The `PRAGMA synchronous` level #durable! replaced, which
+        # #restore_synchronous! puts back when the Pool takes the connection
+        # back; -1 while nothing was replaced.
+        @restore_synchronous = -1
         # The busy handler's slot (SQLite3.cybertrain_sqlite_set_busy_handler):
         # its limit, when the current wait started and how far that wait is
         # counted in DB.busy_stats. Freed by #close, after sqlite3_close, the
@@ -373,6 +377,52 @@ module Cybertrain
         end
         commit!
         nil
+      end
+
+      # Makes the next COMMIT on this connection sync the WAL
+      # (`PRAGMA synchronous = FULL`) until the Pool takes the connection back,
+      # where #restore_synchronous! puts the level it found back (NORMAL on a
+      # WAL file, docs/design.md D92). DB.transaction(durable: true) calls it
+      # before its BEGIN. Nothing to do when the level is already FULL or
+      # EXTRA (a rollback journal, an in-memory database, or an enclosing
+      # durable transaction). SQLite refuses to change the level inside a
+      # transaction ("Safety level may not be changed inside a transaction"),
+      # and the commit that matters is the enclosing one's, so a durable level
+      # nested in a transaction that is not durable raises instead of
+      # silently committing without the sync it asked for.
+      # @return [nil]
+      # @raise [Cybertrain::DB::Error] when the connection is closed, or a
+      #   transaction that is not durable is open on it
+      # @api private
+      def durable!
+        raise Error, "connection closed (durable!)" if @closed
+        return nil if @restore_synchronous >= 0
+
+        rows = execute("PRAGMA synchronous")
+        level = rows.empty? ? 0 : Cast.int(rows[0]["synchronous"])
+        return nil if level >= 2
+        if SQLite3.sqlite3_get_autocommit(@db) == 0
+          raise Error, "transaction(durable: true) inside a transaction that is not durable: " \
+                       "SQLite syncs at the outermost COMMIT, so put durable: true on the outermost transaction"
+        end
+        exec_script("PRAGMA synchronous=FULL")
+        @restore_synchronous = level
+        nil
+      end
+
+      # Puts back the `PRAGMA synchronous` level #durable! replaced; the Pool
+      # calls it on every check-in, after any open transaction was rolled
+      # back. Never raises (it runs from the Pool's ensure). Returns false
+      # when SQLite refused, and the connection then keeps FULL (slower, never
+      # less safe); true otherwise, a closed connection included.
+      # @return [Boolean]
+      # @api private
+      def restore_synchronous!
+        level = @restore_synchronous
+        return true if level < 0
+        @restore_synchronous = -1
+        return true if @closed
+        SQLite3.sqlite3_exec(@db, "PRAGMA synchronous=#{level}", nil, nil, nil) == SQLite3::OK
       end
 
       # Opens a transaction, or one more nesting level of the open one, for

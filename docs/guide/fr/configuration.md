@@ -1,5 +1,5 @@
 ---
-source_sha256: 481c62adfdb70b764a2a432a9b7cdbc262107ddbea1eb3e65516fa33e89b6f95
+source_sha256: 402b2f73ea980f74f847b8d7c48a8c6a1feb92c044184c0e55d06c083207d158
 ---
 # Configuration
 
@@ -298,6 +298,43 @@ end
 ### Réglages de l’authentification
 
 Le code qu’écrit `cybertrain generate authentication` lit cinq réglages (les variables de quatre d’entre eux sont dans le tableau ci-dessus)&nbsp;: `auth_failure_min_time` (0,5&nbsp;s, 0 en test), la durée minimale d’une connexion échouée, réglée dans `config/app.rb` (`c.auth_failure_min_time = 1.0`) au-dessus du condensat de mot de passe le plus lent que contient la base&nbsp;; `auth_lockout_attempts` (10) et `auth_lockout_period` (3600&nbsp;s) pour le [verrouillage](authentication.md#lockout), `auth_remember_for` (30 jours) pour une connexion «&nbsp;rester connecté&nbsp;», et `auth_idle_timeout` (7 jours) pour une connexion inutilisée ([Rester connecté](authentication.md#remember-me-and-session-limits))&nbsp;; une connexion non mémorisée dure `session_absolute_max_age` (deux semaines). Une valeur hors limites arrête le démarrage. Le générateur déclare aussi le réglage d’application `base_url`, issu de `<APP>_BASE_URL`, par lequel commencent les liens des courriels&nbsp;; définissez-le, en https, partout où l’application est servie ([Liens dans les courriels](authentication.md#links-in-mails)).
+
+### Vos propres vérifications de santé
+
+La [vérification de santé](background-and-operations.md#operations-backups-vacuum-health-check)
+intégrée (`GET /up`) regarde la base de données, le planificateur et les
+flux WebSocket. Pour qu’elle rende compte aussi de ce que seule
+l’application connaît (un serveur de cache dont elle a besoin, une source
+amont qu’elle lit), ajoutez une vérification à `health_checks` :
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.health_checks << -> { MyApp::Health.redis_problem }
+  # c.health_check_timeout = 0.5
+end
+```
+
+Une vérification est une lambda sans argument qui répond une String :
+`""` si tout va bien, sinon le texte que `/up` renvoie avec le statut 503.
+Nommez le receveur de l’appel, comme ci-dessus. Les vérifications
+s’exécutent après celles qui sont intégrées (une base de données qui ne
+répond pas est signalée d’abord, et les vérifications ne sont pas
+appelées), dans l’ordre où elles ont été ajoutées, et la première réponse
+non vide devient le corps. Chacune s’exécute sur son propre thread et
+n’est attendue que `health_check_timeout` secondes au plus (0.5 ; plus de
+0, sinon le démarrage s’arrête) : au-delà, `/up` répond
+`503 health check timed out`, et une vérification qui lève une
+`StandardError` donne `503 health check raised`. Le message de l’exception n’est ni
+envoyé ni journalisé, et un sondage reste les deux lignes de journal
+habituelles ; le texte que répond une vérification est envoyé tel quel :
+il ne doit contenir ni mot de passe ni jeton. Une vérification qui bloque
+tout le worker du système (un appel SQLite, une lecture de socket sans
+délai) ne peut pas être interrompue : donnez un délai à ses propres
+appels. Au plus 8 vérifications s’exécutent à la fois dans le processus ;
+tant qu’elles tournent toutes, `/up` répond `503 health check timed out`
+sans en lancer une autre. Sans vérification ajoutée, `/up` se comporte exactement comme
+avant.
 
 ## MySQL
 
