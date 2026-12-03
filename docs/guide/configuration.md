@@ -316,11 +316,14 @@ in the order they were added, and the first non-empty answer is the body.
 Each runs on a thread of its own and is waited for at most
 `health_check_timeout` seconds (0.5; more than 0, or the boot stops):
 past that, `/up` answers `503 health check timed out`, and one that raises
-answers `503 health check raised`. The exception's message is neither
+a `StandardError` answers `503 health check raised`. The exception's message is neither
 sent nor logged, and a poll is still the usual two log lines; the text a
 check answers is sent as it is, so it must not hold a password or a token.
 A check that blocks the whole OS worker (an SQLite call, a socket read
-without a timeout) cannot be cut short: give its own calls a timeout. With
+without a timeout) cannot be cut short: give its own calls a timeout. At
+most 8 checks run at once in the process; while that many are still
+running, `/up` answers `503 health check timed out` without starting
+another. With
 no check added, `/up` behaves exactly as before.
 
 ## MySQL

@@ -398,6 +398,32 @@ test "a check past health_check_timeout answers 503 health check timed out" do
   assert waited < 0.9
 end
 
+test "at most MAX_RUNNING_CHECKS checks run at once; a poll past that starts none" do
+  client = checked_client("slow", 0.05)
+  # The slow check of the test before may still be running.
+  sleep 1.1
+  assert_equal 0, Cybertrain::HealthCheck.running_checks
+  limit = Cybertrain::HealthCheck::MAX_RUNNING_CHECKS
+  i = 0
+  while i < limit
+    assert_equal "health check timed out", client.get("/up").body
+    i += 1
+  end
+  assert_equal limit, Cybertrain::HealthCheck.running_checks
+  started = AppHealth.calls
+  full = client.get("/up")
+  assert_equal 503, full.status
+  assert_equal "health check timed out", full.body
+  sleep 1.2
+  # The poll past the limit started no check, and every slot came back.
+  assert_equal started, AppHealth.calls
+  assert_equal 0, Cybertrain::HealthCheck.running_checks
+  client.get("/up")
+  assert_equal started + 1, AppHealth.calls
+  sleep 1.1
+  assert_equal 0, Cybertrain::HealthCheck.running_checks
+end
+
 test "a poll with checks is still the two request log lines" do
   client = checked_client("check", 0.5)
   AppHealth.problem = "redis unreachable"

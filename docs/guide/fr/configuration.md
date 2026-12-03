@@ -1,5 +1,5 @@
 ---
-source_sha256: 41a3daef88de55b45e09407397edd7fd4b851f1f75ff76aa713fa10f660dd372
+source_sha256: 402b2f73ea980f74f847b8d7c48a8c6a1feb92c044184c0e55d06c083207d158
 ---
 # Configuration
 
@@ -324,14 +324,16 @@ appelées), dans l’ordre où elles ont été ajoutées, et la première répon
 non vide devient le corps. Chacune s’exécute sur son propre thread et
 n’est attendue que `health_check_timeout` secondes au plus (0.5 ; plus de
 0, sinon le démarrage s’arrête) : au-delà, `/up` répond
-`503 health check timed out`, et une vérification qui lève une exception
-donne `503 health check raised`. Le message de l’exception n’est ni
+`503 health check timed out`, et une vérification qui lève une
+`StandardError` donne `503 health check raised`. Le message de l’exception n’est ni
 envoyé ni journalisé, et un sondage reste les deux lignes de journal
 habituelles ; le texte que répond une vérification est envoyé tel quel :
 il ne doit contenir ni mot de passe ni jeton. Une vérification qui bloque
 tout le worker du système (un appel SQLite, une lecture de socket sans
 délai) ne peut pas être interrompue : donnez un délai à ses propres
-appels. Sans vérification ajoutée, `/up` se comporte exactement comme
+appels. Au plus 8 vérifications s’exécutent à la fois dans le processus ;
+tant qu’elles tournent toutes, `/up` répond `503 health check timed out`
+sans en lancer une autre. Sans vérification ajoutée, `/up` se comporte exactement comme
 avant.
 
 ## MySQL

@@ -37,12 +37,27 @@ module Cybertrain
   #   503 health check raised   one raised a StandardError (rescued on its
   #                             own thread; the request's thread goes on)
   #
+  # At most MAX_RUNNING_CHECKS checks run at once in the process: a check
+  # past the wait keeps its thread until it returns, so a dependency that
+  # hangs would otherwise leave one more thread behind on every poll. A
+  # poll that finds them all taken answers "health check timed out" without
+  # starting another; each slot is freed when its check returns.
+  #
   # With no check registered nothing of that runs: no thread, no wait.
   #
   # always text/plain with Cache-Control: no-store. It sits inside
   # RequestLogger, so each poll is the normal two log lines and nothing more.
   # Any other method on the path, and every other path, go on down the stack.
   class HealthCheck < Middleware
+    # The most application checks running at once, process-wide.
+    MAX_RUNNING_CHECKS = 8
+
+    # Guards @running_checks, which request threads raise and check
+    # threads lower.
+    LOCK = Mutex.new
+
+    @running_checks = 0
+
     def initialize(app, path, worker_stale, feeds, feed_stale, checks, check_timeout)
       super(app)
       @health_path = path
@@ -96,6 +111,8 @@ module Cybertrain
     # String, so its nil is the timeout. A check past the wait finishes
     # on its own thread and pushes into a queue nobody reads.
     def self.run_check(check, timeout)
+      return "health check timed out" unless claim_slot
+
       answers = Queue.new
       start_check(check, answers)
       answer = answers.pop(timeout: timeout)
@@ -107,7 +124,36 @@ module Cybertrain
     # The thread is spawned in a method of its own, its values reaching it
     # as this method's parameters (NOTES rule 21).
     def self.start_check(check, answers)
-      Thread.new { answers << HealthCheck.call_check(check) }
+      Thread.new { answers << HealthCheck.finish_check(check) }
+    end
+
+    # Takes one of the MAX_RUNNING_CHECKS slots: false when none is free.
+    def self.claim_slot
+      claimed = false
+      LOCK.synchronize do
+        if @running_checks < MAX_RUNNING_CHECKS
+          @running_checks += 1
+          claimed = true
+        end
+      end
+      claimed
+    end
+
+    # The check's answer, its slot freed once it returned (call_check
+    # rescues a StandardError, so only an exception outside that, which
+    # ends the thread anyway, keeps the slot).
+    def self.finish_check(check)
+      answer = call_check(check)
+      LOCK.synchronize { @running_checks -= 1 }
+      answer
+    end
+
+    # How many application checks are running now.
+    # @api private
+    def self.running_checks
+      count = 0
+      LOCK.synchronize { count = @running_checks }
+      count
     end
 
     # The rescue sits in a plain method that is handed the Proc and calls
