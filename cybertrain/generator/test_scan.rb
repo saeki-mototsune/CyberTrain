@@ -1249,25 +1249,10 @@ module Cybertrain
       # pointed at the copy when that file is copied too, and written
       # relative to the copy's directory.
       def self.rebase(path, target, copied)
-        resolved = normalize("#{File.dirname(path)}/#{target}")
+        resolved = SourceText.normalize_path("#{File.dirname(path)}/#{target}")
         file = resolved.end_with?(".rb") ? resolved : "#{resolved}.rb"
         dest = copied.include?(file) ? "gen/#{resolved}" : resolved
         relative_path(File.dirname("gen/#{path}"), dest)
-      end
-
-      # "test/../config/app" -> "config/app".
-      def self.normalize(path)
-        parts = Array.new(0) { "" }
-        path.split("/").each do |part|
-          next if part.empty? || part == "."
-
-          if part == ".." && !parts.empty? && parts.last != ".."
-            parts.pop
-          else
-            parts << part
-          end
-        end
-        parts.join("/")
       end
 
       # `to` written relative to the directory `from` (both under root).

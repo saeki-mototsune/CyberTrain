@@ -15,7 +15,10 @@ require_relative "support/schema_tables"
 # test/fixtures/gen_jobs_models: TouchPostJob over the fixture app's Post
 # model (loaded before it, as gen/app.rb loads app/models before the jobs),
 # whose discard_on names Cybertrain::RecordNotFound. Post encrypts
-# secret_note, so a key is set below.
+# secret_note, so a key is set below. Then test/fixtures/gen_jobs_lib:
+# PullTradesJob, whose retry_on names Counterparties::FetchError, a class
+# of the fixture's lib/ that its config/app.rb requires (loaded first, as
+# bin/<app>.rb loads config/app.rb before gen/app.rb).
 require_relative "fixtures/gen_app/app/jobs/admin/report_job"
 require_relative "fixtures/gen_app/app/jobs/digest_job"
 require_relative "fixtures/gen_app/app/jobs/welcome_job"
@@ -28,9 +31,13 @@ require_relative "fixtures/gen_app/app/models/comment"
 require_relative "fixtures/gen_app/app/models/post"
 require_relative "fixtures/gen_jobs_models/app/jobs/touch_post_job"
 require_relative "fixtures/gen_jobs_models/gen/jobs"
+require_relative "fixtures/gen_jobs_lib/config/app"
+require_relative "fixtures/gen_jobs_lib/app/jobs/pull_trades_job"
+require_relative "fixtures/gen_jobs_lib/gen/jobs"
 
 FIXTURE = "test/fixtures/gen_app"
 MODELS_FIXTURE = "test/fixtures/gen_jobs_models"
+LIB_FIXTURE = "test/fixtures/gen_jobs_lib"
 DB = Cybertrain::DB
 Job = Cybertrain::Job
 
@@ -72,6 +79,12 @@ test "the checked-in gen/jobs.rb of gen_jobs_models matches the emitter (fixture
   source = Cybertrain::Gen::JobsEmitter.emit(Cybertrain::Gen::JobScan.scan_dir(MODELS_FIXTURE + "/app/jobs"))
   Cybertrain::Test.count_assertion
   flunk("fixture stale: gen_jobs_models/gen/jobs.rb") unless File.read(MODELS_FIXTURE + "/gen/jobs.rb") == source
+end
+
+test "the checked-in gen/jobs.rb of gen_jobs_lib matches the emitter (fixture stale otherwise)" do
+  source = Cybertrain::Gen::JobsEmitter.emit(Cybertrain::Gen::JobScan.scan_dir(LIB_FIXTURE + "/app/jobs"))
+  Cybertrain::Test.count_assertion
+  flunk("fixture stale: gen_jobs_lib/gen/jobs.rb") unless File.read(LIB_FIXTURE + "/gen/jobs.rb") == source
 end
 
 test "perform_later enqueues the class kind with the JSON args and perform runs it" do
@@ -172,6 +185,28 @@ test "discard_on Cybertrain::RecordNotFound: a post deleted before the job runs 
   assert_equal "Cybertrain::RecordNotFound: Couldn't find Post with id=#{post.id + 1}",
                Cybertrain::Cast.str(job_value(gone, "last_error"))
   refute Job.work_one(999_999)
+end
+
+test "retry_on a lib/ error class: retried with its wait, then done; failed after its attempts" do
+  fresh_db
+  PULL_LOG.pop until PULL_LOG.empty?
+  Counterparties::FAILURES[0] = 2
+  id = PullTradesJob.perform_at(Time.at(1000), { "name" => "cp1" })
+  assert Job.work_one(1000)
+  assert_equal "queued", job_state(id)
+  assert_equal 1060, job_run_at(id)
+  assert_equal "Counterparties::FetchError: cp1: connection refused", Cybertrain::Cast.str(job_value(id, "last_error"))
+  refute Job.work_one(1059)
+  assert Job.work_one(1060)
+  assert_equal 1120, job_run_at(id)
+  assert Job.work_one(1120)
+  assert_equal "done", job_state(id)
+  assert_equal ["trades of cp1"], PULL_LOG
+  Counterparties::FAILURES[0] = 3
+  failed = PullTradesJob.perform_at(Time.at(2000), { "name" => "cp2" })
+  3.times { |i| assert Job.work_one(2000 + i * 60) }
+  assert_equal "failed", job_state(failed)
+  assert_equal 3, job_attempts(failed)
 end
 
 test "the first declared policy wins" do
