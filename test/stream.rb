@@ -322,12 +322,13 @@ test "a replay that finds nothing leaves the boundary at after" do
   Stream.broadcast("a", "live")
   Stream::Poller.run_once(hub)
   assert_equal ["live"], payloads_of(sub)
-  # after below a pruned range: nothing to replay, live goes on from there
+  # after below a pruned range: the replay has only the newest row, which
+  # prune keeps; live goes on from there
   DB.with { |c| c.execute("UPDATE cybertrain_messages SET created_at = ?", [Time.now.to_i - 120]) }
   Stream.prune(Time.now.to_i - 60)
   late = hub.subscribe(["a"])
-  assert_equal 0, Stream.replay(["a"], 1).size
-  late.skip_through!(1)
+  assert_equal ["live"], Stream.replay(["a"], 1).map { |m| m.message_payload }
+  late.skip_through!(Stream.max_id)
   Stream.broadcast("a", "next")
   Stream::Poller.run_once(hub)
   assert_equal ["next"], payloads_of(late)
@@ -411,6 +412,57 @@ test "prune deletes the rows older than the cutoff" do
   assert_equal 1, Stream.prune(Time.now.to_i - 60)
   assert_equal 1, row_count
   assert_equal "new", last_payload
+  # the newest row is kept whatever its age: it holds the head
+  head = Stream.max_id
+  DB.with { |c| c.execute("UPDATE cybertrain_messages SET created_at = ?", [Time.now.to_i - 120]) }
+  assert_equal 0, Stream.prune(Time.now.to_i - 60)
+  assert_equal 1, row_count
+  assert_equal head, Stream.max_id
+end
+
+# The public cursor API (docs/design.md D109), as a hand-written SSE loop
+# uses it: clamp the client's Last-Event-ID, ask whether rows after it were
+# pruned, then read every stream after the cursor.
+test "messages_after, clamp_cursor and cursor_gap? follow a cursor" do
+  fresh_db
+  assert_equal 0, Stream.max_id
+  assert_equal false, Stream.cursor_gap?(0)
+  assert_equal true, Stream.cursor_gap?(5)
+  assert_equal false, Stream.cursor_gap?(-1)
+  first = Stream.broadcast("a", "1")
+  Stream.broadcast("b", "2")
+  third = Stream.broadcast("a", "3")
+  assert_equal third, Stream.max_id
+  read = Stream.messages_after(first)
+  assert_equal ["2", "3"], read.map { |m| m.message_payload }
+  assert_equal ["b", "a"], read.map { |m| m.message_stream }
+  assert_equal 1, Stream.messages_after(0, 1).size
+  assert_equal 0, Stream.messages_after(third).size
+  # a Last-Event-ID above the head is clamped to it, and flagged
+  assert_equal third, Stream.clamp_cursor(999_999)
+  assert_equal true, Stream.cursor_gap?(999_999)
+  assert_equal first, Stream.clamp_cursor(first)
+  assert_equal(-1, Stream.clamp_cursor(-1))
+  cursor = Stream.clamp_cursor(999_999)
+  assert_equal 0, Stream.messages_after(cursor).size
+  fourth = Stream.broadcast("a", "4")
+  assert_equal [fourth], ids_of(Stream.messages_after(cursor))
+  # nothing pruned: no gap from any cursor up to the head
+  assert_equal false, Stream.cursor_gap?(0)
+  assert_equal false, Stream.cursor_gap?(fourth)
+  # rows 1 and 2 pruned: a cursor before them has a gap, one at 2 has not
+  DB.with { |c| c.execute("UPDATE cybertrain_messages SET created_at = ? WHERE id <= 2", [Time.now.to_i - 120]) }
+  assert_equal 2, Stream.prune(Time.now.to_i - 60)
+  assert_equal true, Stream.cursor_gap?(0)
+  assert_equal true, Stream.cursor_gap?(first)
+  assert_equal false, Stream.cursor_gap?(2)
+  assert_equal ["3", "4"], Stream.messages_after(2).map { |m| m.message_payload }
+  # everything old: the newest row stays, so the gap still shows
+  DB.with { |c| c.execute("UPDATE cybertrain_messages SET created_at = ?", [Time.now.to_i - 120]) }
+  assert_equal 1, Stream.prune(Time.now.to_i - 60)
+  assert_equal true, Stream.cursor_gap?(2)
+  assert_equal false, Stream.cursor_gap?(third)
+  assert_equal fourth, Stream.max_id
 end
 
 test "replay returns the backlog of the named streams after an id" do

@@ -7,6 +7,11 @@ ok   max: several requests, and respond_with between them
 ok   a request that never comes: nil after the bound, and the port is free again
 ok   stop is idempotent, also before start
 ok   the accept window bounds how long a receiver waits for a connection
+ok   mode :silent: the request is recorded, the client times out, stop ends the hold
+ok   mode :silent ends when the client gives up, and the next request is answered
+ok   mode :close_after_request: no answer, the client fails, the request is recorded
+ok   mode :close_mid_body: a cut body is a failure, never a short success
+ok   mode :delay: the answer comes late, the request is recorded at once
 ok   a delivery: the transcript, the envelope and the message bytes
 ok   8BITMIME is offered by default and can be withheld
 ok   a rejected recipient: the mailer raises, the transcript shows how far it got
@@ -17,4 +22,4 @@ ok   a message that never comes: nil after the bound, and stop is idempotent
 ok   receivers a test starts and never stops are still serving at its end
 ok   the runner stopped them after that test
 ok   a receiver the test stops itself is stopped again by the runner without harm
-19 tests, 102 assertions, 0 failures
+24 tests, 130 assertions, 0 failures

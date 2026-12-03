@@ -233,6 +233,24 @@ module Cybertrain
         @session.abandon_transaction!
       end
 
+      # The SQLite Connection's method, here so that DB.transaction(durable:
+      # true) runs on either: a no-op. MySQL's flush at COMMIT
+      # (innodb_flush_log_at_trx_commit, 1 by default: every commit is
+      # written and synced) is a server-wide setting a session cannot change.
+      # @return [nil]
+      # @api private
+      def durable!
+        raise Cybertrain::DB::Error, "connection closed (durable!)" if @session.closed?
+        nil
+      end
+
+      # The SQLite Connection's method (see #durable!): nothing to restore.
+      # @return [Boolean]
+      # @api private
+      def restore_synchronous!
+        true
+      end
+
       # Ends the session (COM_QUIT) and closes the stream. The server drops
       # the session's prepared statements and rolls back what it left open.
       def close

@@ -1,0 +1,4 @@
+ok   under LANG=C and LC_ALL=POSIX the generators read Japanese in routes, a layout and a locale
+ok   run from a checkout at another commit than spin.lock pins, a command warns; --unpinned silences it
+ok   the command outside a git checkout (the gem) knows no commit and does not warn
+3 tests, 19 assertions, 0 failures

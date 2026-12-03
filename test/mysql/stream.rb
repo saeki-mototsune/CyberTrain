@@ -357,12 +357,13 @@ test "a replay that finds nothing leaves the boundary at after" do
   Stream.broadcast("a", "live")
   Stream::Poller.run_once(hub)
   assert_equal ["live"], payloads_of(sub)
-  # after below a pruned range: nothing to replay, live goes on from there
+  # after below a pruned range: the replay has only the newest row, which
+  # prune keeps; live goes on from there
   DB.with { |c| c.execute("UPDATE cybertrain_messages SET created_at = ?", [Time.now.to_i - 120]) }
   Stream.prune(Time.now.to_i - 60)
   late = hub.subscribe(["a"])
-  assert_equal 0, Stream.replay(["a"], 1).size
-  late.skip_through!(1)
+  assert_equal ["live"], Stream.replay(["a"], 1).map { |m| m.message_payload }
+  late.skip_through!(Stream.max_id)
   Stream.broadcast("a", "next")
   Stream::Poller.run_once(hub)
   assert_equal ["next"], payloads_of(late)

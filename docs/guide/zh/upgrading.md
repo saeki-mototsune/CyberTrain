@@ -1,5 +1,5 @@
 ---
-source_sha256: 024daf955d3dcb0cf5262a2ae5e9cde496e94a558d06f1274888a30eab1662cb
+source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
 ---
 # 升级
 
@@ -159,6 +159,7 @@ cybertrain build
 - 手写的 `url_resolver` lambda 接受三个参数 `->(name, args, options)`；传入 `Gen::Routes.url_resolver` 的应用只需运行 `spin run gen`。
 - `params.permit` 返回 `Hash{String => Object}`：把值当作 String 使用之前，先对它调用 `Cast.str` 或 `.to_s`。
 - `rate_limit` 在缓存中计数：`store: :memory` 保留原来的按进程计数，同一控制器中的两个限制需要各自的 `name:`，返回 nil 或 `""` 的 `by:` 方法会抛出异常，什么都不渲染的 `with:` 方法之后仍返回 429。
+- `rescue_from` 与 `rescue` 子句一样也会捕获其类的子类，并且无论声明顺序如何，都由最近的类的处理器生效。`rescue_from StandardError` 现在也会处理 `Cybertrain::DB::Error`、应用自己的异常和 `Params::ParameterMissing`（没有自己的处理器时它以 400 响应）。只针对该类本身的处理器加上 `exact: true`（`rescue_from StandardError, with: :oops, exact: true`）。
 - 数字辅助方法对不是数字的值，以及超出 0 到 100 的精度，会抛出异常（nil 在模板中仍渲染为 `""`）。
 - 控制器或模型中的 `include A, B` 与 Ruby 一样先包含 B；`include` 一个不是 concern 的模块会留给 Ruby。
 - 所有 ETag 变化一次（现在包含请求的格式和构建摘要），由 `Accept` 决定的响应会发送 `Vary: Accept`，html 回退适用于任何列出 `text/html` 或 `*/*` 的 `Accept`。可能回退到 html 的请求（`application/json, text/html`）有自己的 ETag，与只请求该格式的请求不同；`Accept` 中的 `text/html;q=0` 不会得到 html 回退（只有 html 的动作响应 406），旁边有 `*/*` 时也一样；`If-None-Match: *` 对只用 `last_modified:` 验证的响应也会得到 304。

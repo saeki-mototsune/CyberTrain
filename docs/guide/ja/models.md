@@ -1,5 +1,5 @@
 ---
-source_sha256: 07223680918b60aa1f20615053af2da5a0b730b34ddad1f84d2c505a3370504a
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # モデルとデータベース
 
@@ -539,6 +539,17 @@ end
 ```
 
 MySQL では `immediate: true` に効果はありません。MySQL には `BEGIN` で取る書き込みロックがないので、どちらの形も `BEGIN` を送り、そのようなブロック 2 つが順番に実行されることはありません。それぞれのブロックはロックを取らないスナップショット（REPEATABLE READ）を読むので、何かを確かめてから書く 2 つのブロックは、どちらも確認を通り、どちらも書き込めます。書き込みに確認を持たせる（一意インデックス。古い値を指定する `UPDATE ... WHERE` と `c.changes` の確認）か、ブロックが読むものを自分の SQL でロックしてください：`c.execute("SELECT id FROM accounts WHERE id = ? FOR UPDATE", [id])` は `COMMIT` までその行を押さえます。結果が空なら、行が入るはずの隙間をロックするので、2 つ目のブロックのそこへの挿入は待ちます。2 つのブロックが同じ空の隙間を同時に読んだときは、MySQL がどちらかをロールバックします（`Cybertrain::DB::Deadlock`）。`generate authentication --invite-only` が MySQL で書く `SetupController` は、最初のユーザーをこの方法で確かめます。
+
+`durable: true` は、呼び出しが返る前にトランザクションの `COMMIT` をディスクまで届けます。SQLite は WAL と `synchronous = NORMAL` で動きます（[仕組み](how-it-works.md#sqlite-via-ffi)）。コミットはプロセスのクラッシュでは失われませんが、電源断や OS のクラッシュでは最後のチェックポイント以降のコミットが失われることがあります（ファイルの整合性は保たれます）。後から取り戻せない書き込み（支払い、台帳への記入）のために、`durable: true` はこのトランザクションの間だけ、その接続を `synchronous = FULL` にするので、その `COMMIT` は WAL をディスクに同期します：
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+接続はプールに戻るときに `NORMAL` に戻ります。ブロックが例外を投げたときも同じで、その間ほかの接続やスレッドは `NORMAL` のままです。費用はそうしたコミットごとに WAL の `fsync` 1 回です。ローカルの SSD で 1 ミリ秒に満たない程度（0.3 ミリ秒前後）、ネットワークやクラウドのディスクではそれ以上かかり、待つ間スレッドのワーカーはほかに何も実行しません。必要なコミットだけに使ってください。付けないトランザクションは何も変わりません。いちばん外側のトランザクションに付けてください。SQLite はいちばん外側の `COMMIT` で同期し、トランザクションの中では設定を変えられないので、`durable: true` でないトランザクションの中に入れ子にした `durable: true` のトランザクションは、ブロックを実行する前に `Cybertrain::DB::Error` を投げます（`durable: true` のトランザクションの中なら、そのまま合流します）。MySQL では効果はありません。`COMMIT` はサーバーの `innodb_flush_log_at_trx_commit` に従って書き出され、その既定値（1）はコミットごとに同期します。
 
 Rails の `transaction` と異なる点と、避けるべきこと：
 

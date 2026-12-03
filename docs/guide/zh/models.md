@@ -1,5 +1,5 @@
 ---
-source_sha256: 07223680918b60aa1f20615053af2da5a0b730b34ddad1f84d2c505a3370504a
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # 模型与数据库
 
@@ -539,6 +539,17 @@ end
 ```
 
 在 MySQL 上 `immediate: true` 没有效果：MySQL 没有可在 `BEGIN` 时获取的写锁，所以两种形式都发送 `BEGIN`，两个这样的块不会一个接一个地运行。每个块读取一个不加锁的快照（REPEATABLE READ），所以两个先检查再写入的块可能都通过检查，并且都写入。请让写入本身带上检查（唯一索引；写明旧值的 `UPDATE ... WHERE`，再看一下 `c.changes`），或者用自己的 SQL 锁住块读取的内容：`c.execute("SELECT id FROM accounts WHERE id = ? FOR UPDATE", [id])` 会把该行保持到 `COMMIT`。结果为空时，它锁住该行将要插入的间隙，所以第二个块在那里的插入会等待；两个块同时读取同一个空间隙时，MySQL 会回滚其中一个（`Cybertrain::DB::Deadlock`）。`generate authentication --invite-only` 在 MySQL 上写出的 `SetupController` 就是这样检查第一个用户的。
+
+`durable: true` 让事务的 `COMMIT` 在调用返回之前写到磁盘上。SQLite 以 WAL 模式和 `synchronous = NORMAL` 运行（[工作原理](how-it-works.md#sqlite-via-ffi)）：提交在进程崩溃时不会丢失，但断电或操作系统崩溃可能丢失上一次检查点之后的提交（文件仍保持一致）。对于事后无法找回的写入（一笔付款、账本中的一条记录），`durable: true` 只在这个事务期间把它的连接设为 `synchronous = FULL`，所以它的 `COMMIT` 会把 WAL 同步到磁盘：
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+连接回到池中时恢复为 `NORMAL`，块抛出异常时也是如此，在此期间其他连接和线程保持 `NORMAL`。代价是每次这样的提交对 WAL 做一次 `fsync`：在本地 SSD 上为零点几毫秒，在网络或云磁盘上更多，等待期间该线程的 worker 不运行其他任何东西。只在需要的提交上使用它；不带它的事务没有任何变化。请把它放在最外层的事务上：SQLite 在最外层的 `COMMIT` 时同步，且不能在事务内部更改级别，所以嵌套在非 durable 事务中的 `durable: true` 事务会在其块运行之前抛出 `Cybertrain::DB::Error`（嵌套在 durable 事务中时，它只是加入其中）。在 MySQL 上它没有效果：`COMMIT` 按服务器的 `innodb_flush_log_at_trx_commit` 写出，其默认值（1）每次提交都会同步。
 
 它与 Rails 的 `transaction` 的不同之处，以及应避免的做法：
 

@@ -1,0 +1,11 @@
+ok   the defaults keep nothing and say Connection: close
+ok   a second request to the same origin goes on the first connection
+ok   a chunked body and a HEAD keep the connection
+ok   a connection is not kept after Connection: close, HTTP/1.0 or a body read to the end
+ok   one connection is kept per origin
+ok   a kept connection the server has closed is replaced before sending
+ok   a POST whose kept connection closes before the answer is not sent again
+ok   a GET whose kept connection closes before the answer goes once more on a new one
+ok   timeout and max_body mean the same on a kept connection, and close it
+ok   pool_size must be at least 1
+10 tests, 63 assertions, 0 failures

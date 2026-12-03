@@ -1,5 +1,5 @@
 ---
-source_sha256: 37556b59e16e8bcf70ddcb993c342974ed7c2a50f3c22d4b4cd053a11ef48d9a
+source_sha256: f45a403d10d7ea8f47b559997097de44a95c0cdc3d3894417f62e29a9ab005f0
 ---
 # インストール
 
@@ -142,5 +142,7 @@ or point the cybertrain dependency in spin.toml at A.B.C (ref = "vA.B.C"), then 
 ```
 
 どちらか一方を行ってください。`cybertrain spin ...` は確認の対象にならないので、`cybertrain spin lock` はいつでも実行できます。インデックスのバージョンに依存している場合、メッセージは `cybertrain = "A.B.C"` と `cybertrain spin lock` だけを示します。spin が固定されたリリースをビルドするのは `spin.toml` がそれを許している間だけなので、`spin.toml` が指すバージョンがロックと違えば、すぐにそのバージョンが比べられます。範囲（`"~> X.Y"`）が固定されたリリースを許さなくなった場合は、`cybertrain spin lock` を実行するまで拒否されます。フレームワークのチェックアウトに依存するアプリ（`path = ...`）は確認されません。`spin.lock` のないアプリは、`spin.toml` が指すリリース（`"X.Y.Z"` または `ref = "vX.Y.Z"`）と比べられます。ブランチ、コミット、範囲はリリースを指さないので、確認されません。
+
+コマンドをフレームワークのチェックアウトから動かす場合（`ruby -I. exe/cybertrain`）、バージョンだけではすべてがわかりません。2 つのリリースの間、main は直前のリリースのバージョンのままで、そのテンプレートはそのリリースにまだ無い API を呼ぶことがあります。そこで git のチェックアウトから動かしたコマンドは、チェックアウトのコミットと `spin.lock` が固定したコミットも比べ、2 つが違えば両方を名指しする警告を出してから続けます。警告が示す、固定したリリース自身のコマンドを動かすか（`ruby -I DIR DIR/exe/cybertrain ...`。DIR は `~/.cache/spin/packages/`、またはアプリの `vendor/packages/` の下の `cybertrain-X.Y.Z`）、チェックアウトで固定したコミットをチェックアウトしてください。意図してチェックアウトを使うときは、コマンドの後に `--unpinned` を付けると（`cybertrain generate scaffold ... --unpinned`）警告は出ません。gem はコミットを知らないので、警告を出しません。
 
 ロックし直すことは、アップグレードの 1 ステップです。手順の全体と、各リリースがアプリケーションに対して変えることは、[アップグレード](upgrading.md) にあります。

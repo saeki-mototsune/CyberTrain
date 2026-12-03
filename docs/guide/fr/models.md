@@ -1,5 +1,5 @@
 ---
-source_sha256: 07223680918b60aa1f20615053af2da5a0b730b34ddad1f84d2c505a3370504a
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # Modèles et base de données
 
@@ -1015,6 +1015,17 @@ end
 ```
 
 Sur MySQL, `immediate: true` n’a aucun effet&nbsp;: MySQL n’a pas de verrou d’écriture à prendre au `BEGIN`, les deux formes envoient donc `BEGIN`, et deux tels blocs ne s’exécutent pas l’un après l’autre. Chaque bloc lit un instantané qui ne prend aucun verrou (REPEATABLE READ)&nbsp;: deux blocs qui vérifient quelque chose puis écrivent peuvent passer tous les deux la vérification, et écrire tous les deux. Faites porter la vérification par l’écriture (un index unique&nbsp;; un `UPDATE ... WHERE` qui nomme l’ancienne valeur, et un coup d’œil à `c.changes`), ou verrouillez ce que lit le bloc avec du SQL à vous&nbsp;: `c.execute("SELECT id FROM accounts WHERE id = ? FOR UPDATE", [id])` garde la ligne jusqu’au `COMMIT`. Sur un résultat vide, il verrouille l’intervalle où la ligne irait, si bien que l’insertion d’un second bloc à cet endroit attend&nbsp;; quand deux blocs lisent le même intervalle vide en même temps, MySQL annule l’un d’eux (`Cybertrain::DB::Deadlock`). Le `SetupController` qu’écrit `generate authentication --invite-only` sur MySQL vérifie ainsi l’existence du premier utilisateur.
+
+`durable: true` fait arriver le `COMMIT` de la transaction sur le disque avant que l’appel ne rende la main. SQLite tourne en mode WAL avec `synchronous = NORMAL` ([Comment ça marche](how-it-works.md#sqlite-via-ffi))&nbsp;: un commit survit à un plantage du processus, mais une coupure de courant ou un plantage du système peut perdre les commits faits depuis le dernier point de contrôle (le fichier reste cohérent). Pour une écriture que rien ne pourrait rattraper ensuite (un paiement, une écriture dans un grand livre), `durable: true` met `synchronous = FULL` sur la connexion de la transaction pour cette transaction seulement, si bien que son `COMMIT` synchronise le WAL sur le disque&nbsp;:
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+La connexion revient à `NORMAL` quand elle retourne au pool, y compris quand le bloc lève une exception, et les autres connexions et threads restent en `NORMAL` pendant ce temps. Le coût est un `fsync` du WAL par commit de ce genre&nbsp;: quelques dixièmes de milliseconde sur un SSD local, davantage sur un disque réseau ou cloud, et le worker du thread n’exécute rien d’autre pendant l’attente. Réservez-le aux commits qui en ont besoin&nbsp;; les transactions sans lui ne changent pas. Mettez-le sur la transaction la plus externe&nbsp;: SQLite synchronise au `COMMIT` le plus externe et ne peut pas changer le niveau à l’intérieur d’une transaction, si bien qu’une transaction `durable: true` imbriquée dans une transaction qui ne l’est pas lève `Cybertrain::DB::Error` avant que son bloc ne s’exécute (imbriquée dans une transaction durable, elle s’y joint simplement). Sur MySQL, il n’a aucun effet&nbsp;: un `COMMIT` est écrit comme le dit le réglage `innodb_flush_log_at_trx_commit` du serveur, dont la valeur par défaut (1) synchronise chaque commit.
 
 En quoi elle diffère du `transaction` de Rails, et ce qu’il faut éviter&nbsp;:
 

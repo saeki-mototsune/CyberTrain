@@ -961,6 +961,36 @@ read the same empty gap at once, MySQL rolls one of them back
 `generate authentication --invite-only` writes on MySQL checks for the
 first user this way.
 
+`durable: true` makes the transaction's `COMMIT` reach the disk before the
+call returns. SQLite runs in WAL mode with `synchronous = NORMAL`
+([How it works](how-it-works.md#sqlite-via-ffi)): a commit survives a crash
+of the process, but a power loss or an OS crash can lose the commits made
+since the last checkpoint (the file stays consistent). For a write that
+nothing could recover afterwards (a payment, an entry in a ledger),
+`durable: true` sets `synchronous = FULL` on the transaction's connection
+for this transaction only, so its `COMMIT` syncs the WAL to disk:
+
+```ruby
+Payment.transaction(durable: true) do |c|
+  payment.save!
+  c.execute("UPDATE accounts SET balance = balance - ? WHERE id = ?", [payment.amount, payment.account_id])
+end
+```
+
+The connection goes back to `NORMAL` when it returns to the pool, also when
+the block raises, and other connections and threads keep `NORMAL`
+meanwhile. The cost is one `fsync` of the WAL per such commit: a few tenths
+of a millisecond on a local SSD, more on a network or cloud disk, and the
+thread's worker runs nothing else while it waits. Keep it to the commits
+that need it; transactions without it are unchanged. Put it on the
+outermost transaction: SQLite syncs at the outermost `COMMIT` and cannot
+change the level inside a transaction, so a `durable: true` transaction
+nested in one that is not raises `Cybertrain::DB::Error` before its block
+runs (nested in a durable one, it just joins it). On MySQL it has no
+effect: a `COMMIT` is flushed as the server's
+`innodb_flush_log_at_trx_commit` says, and its default (1) syncs every
+commit.
+
 Where it differs from Rails' `transaction`, and what to avoid:
 
 - It returns nil rather than the block's value.

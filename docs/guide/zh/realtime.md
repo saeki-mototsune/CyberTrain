@@ -1,5 +1,5 @@
 ---
-source_sha256: ef5fee540b06d127cd5f0f4d7e72eed9dd0b4a15c0efd9615205d60699999470
+source_sha256: 66da2b06083558b9b0604bdccd741c2e53aaa759026aa9f5cf21aa2ba7f85956
 ---
 # 实时：推送到浏览器的流
 
@@ -158,6 +158,37 @@ end
 ```
 
 `stream(content_type: "text/event-stream", status: :ok)` 以 `Transfer-Encoding: chunked` 响应，并在块返回时关闭连接。`SSE.event(data, event: "", id: "", retry_ms: 0)` 格式化一个事件；客户端离开后 `out.closed?` 变为 true，之后的写入什么也不做。块不能再碰会话、flash 或响应头：它们已经随响应头部一起发出。
+
+### 自己的 SSE 端点：先重放，再跟进
+
+`/cybertrain/stream` 端点面向页面。对其他读取方（上游服务、格式自定的运维界面），动作可以直接提供这张表：先重放客户端在其 `Last-Event-ID` 之后错过的内容，然后持续读取新行。`Cybertrain::Stream` 为此提供四个调用，返回的都是同一个 `Stream::Message`（`message_id`、`message_stream`、`message_payload`）：
+
+```ruby app/controllers/feeds_controller.rb（节选）
+def orders
+  last = request.header("last-event-id").to_s
+  cursor = last.empty? ? Cybertrain::Stream.max_id : Cybertrain::Stream.clamp_cursor(last.to_i)
+  gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+  stream do |out|
+    out.write(Cybertrain::SSE.event("reload", event: "gap")) if gap
+    until out.closed?
+      messages = Cybertrain::Stream.messages_after(cursor)
+      messages.each do |m|
+        out.write(Cybertrain::SSE.event(m.message_payload, id: m.message_id.to_s)) if m.message_stream == "orders"
+      end
+      cursor = messages.last.message_id unless messages.empty?
+      break if messages.empty? && out.wait_closed(1)
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- `Stream.messages_after(cursor, limit = 100)` 按从旧到新的顺序读取 `cursor` 之后所有流的行，因此同一个调用既是重放也是跟进：从最后一个 id 继续调用，直到返回空，然后等待。`Stream.replay(names, cursor)` 只读取指定的流，在 SQL 中过滤。
+- `Stream.max_id` 是头部，即最大的 id（第一次广播之前为 0）。客户端没有发送 id 时从这里开始。
+- `Stream.clamp_cursor(cursor)` 把高于头部的 id（来自另一个数据库、重建的数据库，或伪造的值）降到头部，这样下一次广播仍会发出；其他 id 保持不变。
+- 当 `cursor` 之后的行已被删除（客户端离开的时间超过 `stream_retention`）或 id 高于头部时，`Stream.cursor_gap?(cursor)` 为 true。这时重放有缺口，应让客户端重新加载，如上面的 `event: gap`。如果保留的最旧一行的正下方有从未使用的 id，它也可能返回 true，因此可能多一次重新加载，但不会漏掉缺口。轮询器无论新旧都保留最新的一行，使头部永不后退。
+
+这是一个普通的动作：在这里认证客户端并决定它可以读取哪些流（签名的流令牌属于标准端点）。在 MySQL 上，[广播如何到达页面](#how-a-broadcast-reaches-a-page) 中关于事务的注意事项同样适用于这个循环，正如适用于轮询器。
 
 ## 签名的流名称
 

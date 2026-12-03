@@ -1,5 +1,5 @@
 ---
-source_sha256: 99764a7e5647194aa2113d544c7198f785e54834b5ffa2f9f128a6454b1fd633
+source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
 ---
 # Тестирование приложения
 
@@ -724,6 +724,56 @@ EHLO (с 8BITMIME, если не `eight_bit_mime: false`, и с AUTH PLAIN пр�
 дважды) завершает поток и закрывает порт, так что приёмник никогда не
 заберёт соединение более позднего теста. Приёмник, запущенный вне теста
 (в начале файла), за вас не останавливается.
+
+Приёмник может и нарочно вести себя плохо, чтобы проверить, что делает
+код, когда другая сторона не отвечает. `respond_with(mode:)` принимает
+`:silent` (запрос читается, и ничего не пишется; соединение остаётся
+открытым, пока клиент не сдастся или тест не закончится, так что чтение
+клиента истекает по тайм-ауту), `:close_after_request` (соединение
+закрывается без ответа), `:close_mid_body` (заголовок и первые
+`after_bytes:` байт тела, затем соединение закрывается; `after_bytes: 0`
+обрывает сразу после заголовка) и `:delay` (заготовленный ответ на
+`delay:` секунд позже). В любом режиме запрос записывается прежде, чем
+что-либо утаивается, так что `received_count` показывает, что он пришёл,
+даже когда ответ не ушёл:
+
+```ruby test/integration/order_timeout_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+
+class OrderTimeoutTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+  end
+
+  test "an order the exchange never answers times out" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :silent)          # читает запрос и не отвечает
+    hook.start
+    client = Cybertrain::HttpClient.new(timeout: 0.2)
+    assert_raises("TimeoutError") { client.post(hook.url("/orders"), "{}") }
+    assert_equal 1, hook.received_count       # запрос пришёл, ответ не ушёл
+  end
+
+  test "a connection closed without an answer is a failure" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_after_request)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.post(hook.url("/orders"), "{}") }
+  end
+
+  test "a body cut halfway is a failure, not a short success" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.respond_with(mode: :close_mid_body, status: 200, body: "x" * 100, after_bytes: 10)
+    hook.start
+    assert_raises("BadResponseError") { Cybertrain::HttpClient.new.get(hook.url("/orders/7")) }
+  end
+end
+```
 
 Фид тестируется так же, с `Cybertrain::Test::WebSocketReceiver`,
 WebSocket-сервером на `127.0.0.1`, работающим по сценарию: каждое

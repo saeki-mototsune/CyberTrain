@@ -25,7 +25,9 @@ module Cybertrain
     # only exception classes the program defines before the job: core
     # classes, the framework's own (the mailer's, the HTTP client's, the
     # socket layer's), or a class under app/models, in
-    # app/jobs/application_job.rb, or above the macro in the job's file.
+    # app/jobs/application_job.rb, above the macro in the job's file, or in
+    # a file config/app.rb loads (its `require_relative` lines, followed:
+    # a lib/ error class it requires).
     # @api public
     class Base
       # Declares a retry policy, read by `spin run gen`: when `perform`

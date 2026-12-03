@@ -299,6 +299,106 @@ test "DB.transaction compiles inside DB.with's block, nested in a test block" do
   remove_lock_db
 end
 
+# durable: true (saeki-mototsune/CyberTrain#294): `PRAGMA synchronous` is
+# FULL (2) on the transaction's connection inside the block and back to the
+# pool's NORMAL (1, docs/design.md D92) once the connection is checked in,
+# also when the block raises; another thread's connection keeps NORMAL
+# meanwhile. A one-connection file pool, so the DB.with after the block gets
+# the very connection the transaction ran on.
+def sync_level(conn)
+  Cybertrain::Cast.int(conn.execute("PRAGMA synchronous")[0]["synchronous"])
+end
+
+test "durable: true syncs the commit (synchronous = FULL) and puts NORMAL back, also after a raise" do
+  Dir.mkdir("tmp") unless Dir.exist?("tmp")
+  remove_lock_db
+  DB.connect(LOCK_DB, size: 1)
+  DB.with { |c| c.exec_script(NOTES_SQL) }
+  assert_equal 1, DB.with { |c| sync_level(c) }
+  inside = 0
+  DB.transaction(durable: true) do |c|
+    inside = sync_level(c)
+    add_note(c, "kept")
+  end
+  assert_equal 2, inside
+  assert_equal 1, DB.with { |c| sync_level(c) }
+  assert_equal 1, note_count
+  plain = 0
+  DB.transaction { |c| plain = sync_level(c) }
+  assert_equal 1, plain
+  modeled = 0
+  Note.transaction(durable: true) { |c| modeled = sync_level(c) }
+  assert_equal 2, modeled
+  assert_equal 1, DB.with { |c| sync_level(c) }
+  message = assert_raises("RuntimeError") do
+    DB.transaction(durable: true) do |c|
+      add_note(c, "rolled back")
+      raise "refused"
+    end
+  end
+  assert_equal "refused", message
+  assert_equal 1, DB.with { |c| sync_level(c) }
+  assert_equal 1, note_count
+  DB.disconnect
+  remove_lock_db
+end
+
+test "durable: true changes only the transaction's connection, not another thread's" do
+  Dir.mkdir("tmp") unless Dir.exist?("tmp")
+  remove_lock_db
+  DB.connect(LOCK_DB, size: 2)
+  DB.with { |c| c.exec_script(NOTES_SQL) }
+  levels = Array.new(0) { 0 }
+  DB.transaction(durable: true) do |c|
+    levels << sync_level(c)
+    # Another thread is not part of the transaction: it checks out the
+    # pool's other connection.
+    Thread.new { levels << DB.with { |o| sync_level(o) } }.join
+  end
+  assert_equal [2, 1], levels
+  DB.disconnect
+  remove_lock_db
+end
+
+test "durable: true nested: joins a durable transaction, raises inside one that is not" do
+  Dir.mkdir("tmp") unless Dir.exist?("tmp")
+  remove_lock_db
+  DB.connect(LOCK_DB, size: 1)
+  DB.with { |c| c.exec_script(NOTES_SQL) }
+  nested = 0
+  DB.transaction(durable: true) do |c|
+    add_note(c, "outer")
+    DB.transaction(durable: true) { |n| nested = sync_level(n) }
+  end
+  assert_equal 2, nested
+  assert_equal 1, note_count
+  message = assert_raises("Cybertrain::DB::Error") do
+    DB.transaction do |c|
+      add_note(c, "not durable")
+      DB.transaction(durable: true) { |n| add_note(n, "never runs") }
+    end
+  end
+  assert_includes message, "put durable: true on the outermost transaction"
+  # The raise rolled the outer transaction back.
+  assert_equal 1, note_count
+  assert_equal 1, DB.with { |c| sync_level(c) }
+  DB.disconnect
+  remove_lock_db
+end
+
+test "durable: true on an in-memory database (already FULL) changes nothing" do
+  connect_notes
+  level = 0
+  DB.transaction(durable: true) do |c|
+    add_note(c, "memory")
+    level = sync_level(c)
+  end
+  assert_equal 2, level
+  assert_equal 2, DB.with { |c| sync_level(c) }
+  assert_equal 1, note_count
+  DB.disconnect
+end
+
 class NotesController < Cybertrain::Controller
   rescue_from(RuntimeError) { |c, e| c.render plain: "failed #{e.message}", status: :unprocessable_entity }
 

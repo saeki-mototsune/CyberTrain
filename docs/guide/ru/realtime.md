@@ -1,5 +1,5 @@
 ---
-source_sha256: ef5fee540b06d127cd5f0f4d7e72eed9dd0b4a15c0efd9615205d60699999470
+source_sha256: 66da2b06083558b9b0604bdccd741c2e53aaa759026aa9f5cf21aa2ba7f85956
 ---
 # Реальное время: потоки в браузер
 
@@ -268,6 +268,60 @@ end
 одно событие; `out.closed?` становится true, как только клиент ушёл, и
 последующие записи ничего не делают. Блок не должен трогать сессию, flash
 или заголовки: они ушли вместе с началом ответа.
+
+### Свой SSE-эндпоинт: повтор, затем слежение
+
+Эндпоинт `/cybertrain/stream` рассчитан на страницы. Для другого читателя
+(сервиса выше по цепочке, экрана операторов со своим форматом) действие
+может отдавать таблицу само: повторить то, что клиент пропустил после своего
+`Last-Event-ID`, а затем продолжать читать новые строки. В
+`Cybertrain::Stream` для этого есть четыре вызова, и каждый возвращает тот
+же `Stream::Message` (`message_id`, `message_stream`, `message_payload`):
+
+```ruby app/controllers/feeds_controller.rb (фрагмент)
+def orders
+  last = request.header("last-event-id").to_s
+  cursor = last.empty? ? Cybertrain::Stream.max_id : Cybertrain::Stream.clamp_cursor(last.to_i)
+  gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+  stream do |out|
+    out.write(Cybertrain::SSE.event("reload", event: "gap")) if gap
+    until out.closed?
+      messages = Cybertrain::Stream.messages_after(cursor)
+      messages.each do |m|
+        out.write(Cybertrain::SSE.event(m.message_payload, id: m.message_id.to_s)) if m.message_stream == "orders"
+      end
+      cursor = messages.last.message_id unless messages.empty?
+      break if messages.empty? && out.wait_closed(1)
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- `Stream.messages_after(cursor, limit = 100)` читает все потоки после
+  `cursor`, от старых к новым, поэтому один и тот же вызов служит и
+  повтором, и слежением: вызывайте его снова с последнего id, пока он не
+  вернёт пустой результат, затем ждите. `Stream.replay(names, cursor)`
+  читает только названные потоки, с фильтром в SQL.
+- `Stream.max_id` — голова, наибольший id (0 до первой рассылки).
+  Начинайте с неё, когда клиент не прислал id.
+- `Stream.clamp_cursor(cursor)` опускает id выше головы (из другой базы,
+  из пересозданной или выдуманный) до головы, так что следующая рассылка
+  всё равно уйдёт; любой другой id не меняется.
+- `Stream.cursor_gap?(cursor)` даёт true, когда строки после `cursor` уже
+  удалены (клиента не было дольше `stream_retention`) или id выше головы.
+  Тогда в повторе есть дыра, и клиенту нужно перезагрузиться, о чём
+  говорит `event: gap` выше. Он может ответить true для никогда не
+  использованного id сразу под самой старой оставшейся строкой, так что
+  лишняя перезагрузка возможна, а пропущенная дыра — нет. Поллер сохраняет
+  самую новую строку, каким бы ни был её возраст, чтобы голова никогда не
+  шла назад.
+
+Это обычное действие: здесь аутентифицируйте клиента и решайте, какие
+потоки ему можно читать (подписанный токен потока относится к стандартному
+эндпоинту). На MySQL оговорка о транзакциях из раздела [Как рассылка доходит
+до страницы](#how-a-broadcast-reaches-a-page) относится к этому циклу так
+же, как к поллеру.
 
 ## Подписанные имена потоков
 
