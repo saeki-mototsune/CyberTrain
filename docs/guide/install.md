@@ -346,5 +346,18 @@ checked. An app with no `spin.lock` is checked against the release its
 `spin.toml` names (`"X.Y.Z"` or `ref = "vX.Y.Z"`); a branch, a commit or a
 range names none, so it is not checked.
 
+The version does not tell everything when the command runs from a checkout
+of the framework (`ruby -I. exe/cybertrain`): between two releases, main
+keeps the last release's version, and its templates can call API that
+release does not have yet. So a command run from a git checkout also
+compares the checkout's commit with the one `spin.lock` pins and, when the
+two differ, prints a warning naming both and goes on. Either run the
+pinned release's own command, which the warning prints (`ruby -I DIR
+DIR/exe/cybertrain ...`, DIR being `cybertrain-X.Y.Z` under
+`~/.cache/spin/packages/`, or under `vendor/packages/` in the app), or
+check the pinned commit out in the checkout; pass `--unpinned` after the
+command (`cybertrain generate scaffold ... --unpinned`) to use the checkout
+on purpose, without the warning. The gem knows no commit and never warns.
+
 Relocking is one step of an upgrade. [Upgrading](upgrading.md) has the
 whole procedure, and what each release changes for an application.

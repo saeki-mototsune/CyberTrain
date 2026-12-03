@@ -16,7 +16,9 @@
 # PATH (Toolchain.ensure!), installing it under ~/.cybertrain the first time.
 # Those that build, run or generate for an application first check that its
 # framework is this command's release (FrameworkVersion); `new`, `spin` and
-# the commands that need no application do not.
+# the commands that need no application do not. A command from a checkout
+# also warns when spin.lock pins another commit (FrameworkVersion.drift,
+# silenced by --unpinned).
 require "cybertrain/version"
 require "cybertrain/crypto"
 require "cybertrain/cli/templates"
@@ -148,6 +150,12 @@ module Cybertrain
             named NAME (or its method name, test_...); -n /TEXT/ the tests
             whose name contains TEXT. A filter never recompiles. Exits 1
             when a test failed, 2 for bad arguments.
+        --unpinned (with generate, db, migration, server, build or test)
+            A command run from a checkout of cybertrain (ruby -I.
+            exe/cybertrain) warns when the application's spin.lock pins the
+            framework at another commit of its release: its templates may
+            call API the pinned commit lacks. --unpinned uses the checkout
+            on purpose, without the warning.
         cybertrain spin ARGS...
             Run spin with the pinned Spinel, from any directory
             (cybertrain spin test; cybertrain spin run gen -- --check).
@@ -172,14 +180,21 @@ module Cybertrain
     # Returns the process exit code.
     def self.run(argv)
       command = argv.empty? ? "" : argv[0]
+      # The commands that check the application's framework take
+      # --unpinned anywhere after the command (FrameworkVersion.drift).
+      unpinned = false
+      if APP_COMMANDS.include?(command)
+        unpinned = argv.include?(FrameworkVersion::UNPINNED_FLAG)
+        argv = without_flag(argv, FrameworkVersion::UNPINNED_FLAG)
+      end
       case command
       when "new" then run_new(argv)
-      when "generate", "g" then run_generate(argv)
-      when "migration" then run_in_app { |_name| run_db(["db", "migrate"]) }
-      when "db" then run_in_app { |_name| run_db(argv) }
-      when "server" then run_in_app { |name| run_server(name, argv) }
-      when "build" then run_in_app { |name| build_app(name) }
-      when "test" then run_in_app { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
+      when "generate", "g" then run_generate(argv, unpinned)
+      when "migration" then run_in_app(unpinned) { |_name| run_db(["db", "migrate"]) }
+      when "db" then run_in_app(unpinned) { |_name| run_db(argv) }
+      when "server" then run_in_app(unpinned) { |name| run_server(name, argv) }
+      when "build" then run_in_app(unpinned) { |name| build_app(name) }
+      when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
       when "spin" then run_spin_passthrough(argv)
       when "secret"
         puts secret_text(argv[1, argv.size - 1])
@@ -355,15 +370,19 @@ module Cybertrain
       value
     end
 
+    # The commands that build or generate for the application in the
+    # current directory, and so check its framework (require_framework_version!).
+    APP_COMMANDS = ["generate", "g", "migration", "db", "server", "build", "test"].freeze
+
     # Commands that need the app: its name comes from ./spin.toml, and its
     # framework must be this command's release.
-    def self.run_in_app
+    def self.run_in_app(unpinned = false)
       name = Build.app_name(".")
       if name == ""
         puts "error: no spin.toml with a [package] name here; run this inside a cybertrain application"
         return 1
       end
-      require_framework_version!
+      require_framework_version!(unpinned)
       yield name
     end
 
@@ -372,9 +391,16 @@ module Cybertrain
     # application in the current directory is on another release of the
     # framework than this command. `cybertrain spin ...` never comes here:
     # `cybertrain spin lock` is one of the two ways out the message names.
-    def self.require_framework_version!
+    # A command from a checkout of the same release at another commit than
+    # spin.lock pins warns and goes on, unless unpinned (--unpinned).
+    def self.require_framework_version!(unpinned = false)
       problem = FrameworkVersion.problem(".", Cybertrain::VERSION)
       raise InvalidArgument, problem unless problem == ""
+      return nil if unpinned
+
+      warning = FrameworkVersion.drift(".", Cybertrain::VERSION, FrameworkVersion.source_dir, FrameworkVersion.source_commit)
+      puts warning unless warning == ""
+      nil
     end
 
     # `cybertrain build`: the one dist/ name check, made before the toolchain
@@ -444,9 +470,9 @@ module Cybertrain
       kept
     end
 
-    def self.run_generate(argv)
+    def self.run_generate(argv, unpinned)
       # A generator writes this command's templates into the application.
-      require_framework_version!
+      require_framework_version!(unpinned)
       kind = argv.size > 1 ? argv[1] : ""
       case kind
       when "scaffold"

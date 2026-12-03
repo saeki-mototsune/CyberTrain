@@ -1,5 +1,5 @@
 ---
-source_sha256: d37f0953e1f7a41b2a960aaa2240a311887325dec7fafbea17fa5dc4c00120d9
+source_sha256: 211b9c4f6e5b4f6692f53296beb167e0af235ec13e81657d1569d289240482f1
 ---
 # Tâches de fond et exploitation
 
@@ -106,8 +106,9 @@ de classe et un test pour elle.
   `Cybertrain::RecordInvalid`, `Cybertrain::DB::Error`, ...&nbsp;; la liste
   est `Gen::JobScan::FRAMEWORK_ERRORS`, et le générateur ajoute le require
   dont a besoin une classe hors du cœur), ou une classe de l’application
-  définie dans `app/models/`, dans `app/jobs/application_job.rb` ou
-  au-dessus de la ligne dans le fichier du job lui-même. Tout le reste, une
+  définie dans `app/models/`, dans `app/jobs/application_job.rb`,
+  au-dessus de la ligne dans le fichier du job lui-même, ou dans un fichier
+  que `config/app.rb` charge (ci-dessous). Tout le reste, une
   classe du harnais de test comprise, arrête `spin run gen`, comme
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`&nbsp;:
   sous Spinel, un `rescue` qui nomme une classe que le programme ne définit
@@ -133,6 +134,40 @@ de classe et un test pour elle.
   application Rails ces deux lignes vont dans l’autre sens. L’abandon est
   journalisé
   `job 12 (NotifyCommentJob) discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`.
+
+  Une classe d’erreur de `lib/` (celle d’un adaptateur, par exemple, gardé
+  hors de `app/` pour que du Ruby ordinaire puisse aussi le charger) se
+  nomme de la même façon dès que `config/app.rb` requiert son fichier.
+  `bin/<app>.rb` et le programme de test chargent `config/app.rb` avant
+  `gen/app.rb`, qui charge les jobs&nbsp;; le générateur compte donc
+  `config/app.rb` et chaque fichier qu’atteignent ses lignes
+  `require_relative "<littéral>"`, un fichier requérant le suivant, comme
+  chargés avant tout job&nbsp;:
+
+  ```ruby
+  # config/app.rb
+  require_relative "../lib/counterparties"   # qui requiert counterparties/fetch_error
+
+  # lib/counterparties/fetch_error.rb
+  module Counterparties
+    class FetchError < StandardError
+    end
+  end
+
+  # app/jobs/pull_trades_job.rb
+  class PullTradesJob < Cybertrain::Job::Base
+    retry_on Counterparties::FetchError, wait: 60, attempts: 3
+
+    def perform(args)
+      Counterparties.fetch(Cybertrain::Cast.str(args["name"]))
+    end
+  end
+  ```
+
+  Une classe de `lib/` (ou de `app/`) qui ne se charge qu’après le job
+  arrête `spin run gen` avec le fichier qui la définit et les façons d’y
+  remédier&nbsp;:
+  `PATH:LINE: Counterparties::FetchError is defined in lib/counterparties/fetch_error.rb, which does not load before this job -- define it in app/models, app/jobs/application_job.rb or this file, or require_relative its file from config/app.rb`.
 - **`ApplicationJob`.** Une classe `ApplicationJob < Cybertrain::Job::Base`
   dans `app/jobs/application_job.rb` n’est pas un job à part entière&nbsp;:
   ses lignes `retry_on` et `discard_on` s’appliquent à chaque job qui en
@@ -618,6 +653,7 @@ fichier (un simple `SELECT 1` n’y touche jamais), et répond en `text/plain` a
 | 503 | `database unavailable` | elle a levé `Cybertrain::DB::Error` (le fichier est absent ou illisible, le pool est fermé) |
 | 503 | `worker stale` | le `Scheduler` d’arrière-plan tourne et son dernier tick est plus ancien que `health_worker_stale` secondes (300)&nbsp;: une tâche est bloquée, ou dure bien trop longtemps |
 | 503 | `feed stale` | un [flux WebSocket](external-services.md#consuming-websocket-feeds), dans ce processus ou un autre, n’a pas signalé son état, ou n’a rien reçu (pas même un pong), depuis `health_feed_stale` secondes (180)&nbsp;; voir [Santé des flux](realtime.md#feed-health) |
+| 503 | le texte de la vérification, `health check timed out` ou `health check raised` | une des `health_checks` de l’application a répondu un texte, a pris plus de `health_check_timeout`, ou a levé une exception ; voir [Vos propres vérifications de santé](configuration.md#health-checks-of-your-own) |
 
 Une interrogation est journalisée comme toute requête (deux lignes). Le chemin
 est `config.health_path` (`CYBERTRAIN_HEALTH_PATH`, `/up` par défaut&nbsp;; une

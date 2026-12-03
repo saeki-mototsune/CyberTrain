@@ -21,6 +21,22 @@ module Cybertrain
         files.sort
       end
 
+      # "test/../config/app" -> "config/app": "." parts dropped, each ".."
+      # taking off the part before it (a leading ".." stays).
+      def self.normalize_path(path)
+        parts = Array.new(0) { "" }
+        path.split("/").each do |part|
+          next if part.empty? || part == "."
+
+          if part == ".." && !parts.empty? && parts.last != ".."
+            parts.pop
+          else
+            parts << part
+          end
+        end
+        parts.join("/")
+      end
+
       # Creates dir and any missing parent.
       def self.make_dirs(dir)
         return nil if File.directory?(dir)

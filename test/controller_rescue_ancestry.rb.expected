@@ -1,0 +1,7 @@
+ok   rescue_from StandardError alone takes a DB::Error and its subclass, with rescued_exception
+ok   rescue_from StandardError alone takes Ruby's, spinel-http's and the application's classes
+ok   the handler of the nearest class wins over one declared before it
+ok   a parent's handler of a nearer class wins over the subclass's farther one
+ok   exact: true takes its class and lets a subclass through
+ok   ExceptionLineage names a class's chain up to Exception
+6 tests, 29 assertions, 0 failures

@@ -12,6 +12,8 @@ ok   a macro inside a method is code, not a declaration
 ok   rule 89: a class the program does not define is refused
 ok   rule 89: application classes from app/models, application_job.rb and above the macro are accepted
 ok   rule 89: a class defined where it does not load before the job is refused, naming the file
+ok   rule 89: a lib/ class config/app.rb reaches through require_relative loads before the jobs
+ok   rule 89: a lib/ class config/app.rb does not reach is refused, naming its file
 ok   ApplicationJob is not a job; its policies and limit follow its subclasses' own
 ok   a job class without perform, or redefining a generated class method, is refused
 ok   the manifest requires the mailer, then the job files, application_job first, then gen/jobs, before the controllers
@@ -20,4 +22,4 @@ ok   a job's superclass must load before it; < ApplicationJob needs application_
 ok   framework errors: those require "cybertrain" loads need no require line, the mailer's do
 ok   a framework exception class not named ...Error: retry_on and discard_on Cybertrain::RecordNotFound
 ok   FRAMEWORK_ERRORS names every exception class under cybertrain/, and PRELOADED_FILES are those cybertrain/core.rb loads
-22 tests, 145 assertions, 0 failures
+24 tests, 155 assertions, 0 failures

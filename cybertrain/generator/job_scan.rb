@@ -87,8 +87,12 @@ module Cybertrain
     # class (CORE_ERRORS), a framework one (FRAMEWORK_ERRORS, whose file
     # the core loads or gen/app.rb requires before the jobs), or an
     # application class defined under app/models, in
-    # app/jobs/application_job.rb, or in the job's own file above the
-    # macro. Anything else raises Error.
+    # app/jobs/application_job.rb, in the job's own file above the
+    # macro, or in a file config/app.rb loads (itself and the files its
+    # `require_relative` lines reach, transitively: lib/ errors, which
+    # bin/<app>.rb and the test program load before gen/app.rb).
+    # Anything else raises Error, naming the file when the class is
+    # defined under app/ or lib/ but loads too late.
     module JobScan
       class Error < StandardError
       end
@@ -243,10 +247,14 @@ module Cybertrain
         return infos if jobs.empty?
 
         app = File.dirname(dir)
+        root = File.dirname(app)
         base_file = "#{dir}/application_job.rb"
-        models = SourceText.ruby_files("#{app}/models")
+        early = SourceText.ruby_files("#{app}/models")
+        config_files(root).each { |path| early << path unless early.include?(path) }
+        sources = SourceText.ruby_files(app)
+        (SourceText.ruby_files("#{root}/lib") + early).each { |path| sources << path unless sources.include?(path) }
         defined = Array.new(0) { empty_class }
-        SourceText.ruby_files(app).each do |path|
+        sources.each do |path|
           class_definitions(path, File.read(path)).each { |d| defined << d }
         end
         ordered = Array.new(0) { "" }
@@ -260,7 +268,7 @@ module Cybertrain
           next if parents[i] == ""
 
           lines = File.read(d.defined_file).lines
-          infos << scan_body(d, lines, parents[i], defined, models, base_file)
+          infos << scan_body(d, lines, parents[i], defined, early, base_file)
         end
         infos.each do |info|
           next if info.class_name == "ApplicationJob" || inherits_perform?(info, infos)
@@ -278,6 +286,58 @@ module Cybertrain
 
         ancestors(info, infos).each { |a| return true if a.has_perform }
         false
+      end
+
+      # The files that load before gen/app.rb: config/app.rb (bin/<app>.rb
+      # and the test program require it first) and every file its
+      # `require_relative "<literal>"` lines reach, transitively, as
+      # "<root>/<path>.rb"; files outside root and files that do not exist
+      # are left out. [] without config/app.rb.
+      def self.config_files(root)
+        rels = Array.new(0) { "" }
+        rels << "config/app.rb" if File.file?("#{root}/config/app.rb")
+        i = 0
+        while i < rels.size
+          rel = rels[i]
+          i += 1
+          File.read("#{root}/#{rel}").each_line do |raw|
+            target = required_relative(raw.strip)
+            next if target == ""
+
+            resolved = SourceText.normalize_path("#{File.dirname(rel)}/#{target}")
+            resolved = "#{resolved}.rb" unless resolved.end_with?(".rb")
+            next if resolved.start_with?("../") || rels.include?(resolved) || !File.file?("#{root}/#{resolved}")
+
+            rels << resolved
+          end
+        end
+        rels.map { |rel| "#{root}/#{rel}" }
+      end
+
+      # The target of a `require_relative "<literal>"` line (a comment may
+      # follow), "" for any other line.
+      def self.required_relative(line)
+        key = "require_relative"
+        return "" unless line.start_with?(key)
+
+        rest = line[key.size, line.size - key.size].to_s
+        return "" unless rest.start_with?(" ") || rest.start_with?("(")
+
+        rest = rest.lstrip
+        paren = rest.start_with?("(")
+        rest = rest[1, rest.size - 1].to_s.lstrip if paren
+        size = ModelScan.literal_size(rest)
+        return "" if size < 3 || !ModelScan.quoted_literal?(rest)
+
+        tail = rest[size, rest.size - size].to_s.strip
+        if paren
+          return "" unless tail.start_with?(")")
+
+          tail = tail[1, tail.size - 1].to_s.strip
+        end
+        return "" unless tail == "" || tail.start_with?("#")
+
+        ModelScan.literal_text(rest[0, size].to_s)
       end
 
       # A DefinedClass with nothing in it: a typed placeholder.
@@ -393,7 +453,7 @@ module Cybertrain
       # The body of job class `d` (its file's `lines`): its macros, perform
       # and retries_exhausted, with nested classes, modules and method
       # bodies skipped (a nested job class is a span of its own).
-      def self.scan_body(d, lines, parent, defined, models, base_file)
+      def self.scan_body(d, lines, parent, defined, early, base_file)
         file = d.defined_file
         class_name = d.defined_name
         class_indent = d.defined_indent
@@ -428,7 +488,7 @@ module Cybertrain
           end
           macro = macro_name(line)
           if macro == "retry_on" || macro == "discard_on"
-            policies << policy_on(file, line, lineno, macro, class_name, defined, models, base_file)
+            policies << policy_on(file, line, lineno, macro, class_name, defined, early, base_file)
           elsif macro == "limits_concurrency"
             if concurrency_line > 0
               message = "#{file}:#{lineno}: limits_concurrency is declared twice (first on line #{concurrency_line})"
@@ -508,11 +568,11 @@ module Cybertrain
       end
 
       # One retry_on / discard_on line as a PolicyInfo.
-      def self.policy_on(file, line, lineno, macro, class_name, defined, models, base_file)
+      def self.policy_on(file, line, lineno, macro, class_name, defined, early, base_file)
         names = Array.new(0) { "" }
         values = Array.new(0) { "" }
         klass = macro_options(file, line, lineno, macro, names, values)
-        resolved = resolve_class(file, lineno, klass, class_name, defined, models, base_file)
+        resolved = resolve_class(file, lineno, klass, class_name, defined, early, base_file)
         return PolicyInfo.new("discard", resolved, 0, false, 0) if macro == "discard_on" && names.empty?
         raise Error, shape(file, line, lineno) if macro == "discard_on"
 
@@ -620,7 +680,7 @@ module Cybertrain
       # the innermost namespace out ("Stuck" in NestedJob is
       # NestedJob::Stuck when that is defined), accepting only a class that
       # loads before the job's body (see the module comment).
-      def self.resolve_class(file, lineno, written, class_name, defined, models, base_file)
+      def self.resolve_class(file, lineno, written, class_name, defined, early, base_file)
         name = written.start_with?("::") ? written[2, written.size - 2].to_s : written
         candidates = lexical_candidates(written, "#{class_name}::_")
         candidates.each do |candidate|
@@ -629,14 +689,15 @@ module Cybertrain
           elsewhere = ""
           defined.each do |d|
             next unless d.defined_name == candidate
-            return candidate if loads_before?(d, file, lineno, models, base_file)
+            return candidate if loads_before?(d, file, lineno, early, base_file)
 
             elsewhere = d.defined_file if elsewhere == ""
           end
           next if elsewhere == ""
 
           message = "#{file}:#{lineno}: #{written} is defined in #{elsewhere}, which does not load before this job -- " \
-                    "define it in app/models, app/jobs/application_job.rb or this file"
+                    "define it in app/models, app/jobs/application_job.rb or this file, " \
+                    "or require_relative its file from config/app.rb"
           raise Error, message
         end
         message = "#{file}:#{lineno}: #{written} is not a class this program defines (spikes/NOTES.md rule 89)"
@@ -644,10 +705,11 @@ module Cybertrain
       end
 
       # Whether the class line `d` has run when line `lineno` of `file`
-      # (a job's macro) is evaluated: gen/app.rb loads app/models, then
-      # application_job.rb, then the other jobs.
-      def self.loads_before?(d, file, lineno, models, base_file)
-        return true if models.include?(d.defined_file)
+      # (a job's macro) is evaluated: config/app.rb and what it requires
+      # load first, then gen/app.rb loads app/models, then
+      # application_job.rb, then the other jobs (`early` is the first two).
+      def self.loads_before?(d, file, lineno, early, base_file)
+        return true if early.include?(d.defined_file)
         return d.defined_line < lineno if d.defined_file == file
         return true if d.defined_file == base_file
 
