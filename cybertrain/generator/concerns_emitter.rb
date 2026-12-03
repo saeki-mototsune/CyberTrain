@@ -44,7 +44,8 @@ module Cybertrain
                "# Cybertrain::Model.model_concern_insert_at). Loaded after the\n" \
                "# application's classes.\n"
 
-      def self.emit(controller_infos, concern_infos, model_infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) },
+      def self.emit(controller_infos, concern_infos,
+                    model_infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) },
                     model_concern_infos = ConcernScan.no_concern_infos)
         out = +""
         out << HEADER

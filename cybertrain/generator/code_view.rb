@@ -334,7 +334,11 @@ module Cybertrain
           k += 1
         else
           return 0 unless word_start?(first)
-          return 0 unless dashed || (first >= "A" && first <= "Z" && (after_space?(out) || out.empty? || OPERATORS.include?(last_code(out))))
+          unless dashed ||
+                 (first >= "A" && first <= "Z" &&
+                  (after_space?(out) || out.empty? || OPERATORS.include?(last_code(out))))
+            return 0
+          end
 
           k = j
           while k < cs.size && word_char?(cs[k].to_s)

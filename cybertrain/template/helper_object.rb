@@ -5,9 +5,9 @@ module Cybertrain
     # TurboStreamBuilder: `turbo_stream.replace ...`). The interpreter hands
     # `obj.x` to Helpers#call_object_method, which hands it here for any
     # HelperObject, so the core's helpers never name the subsystem's class
-    # (docs/design.md D85; script/check-core-closure enforces it). A block is rendered by the helpers before the call and
-    # arrives as its output, so the object never holds one (spikes/NOTES.md
-    # rule 88).
+    # (docs/design.md D85; script/check-core-closure enforces it). A block
+    # is rendered by the helpers before the call and arrives as its output,
+    # so the object never holds one (spikes/NOTES.md rule 88).
     #
     # A subclass overrides both methods (the stubs raise, as calling an
     # undefined method on a template object does: NOTES rule 3 wants the

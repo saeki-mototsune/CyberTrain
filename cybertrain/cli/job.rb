@@ -120,7 +120,9 @@ module Cybertrain
           return false if seg.empty? || !(seg[0] >= "A" && seg[0] <= "Z")
 
           seg.each_char do |ch|
-            return false unless (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
+            unless (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
+              return false
+            end
           end
         end
         true

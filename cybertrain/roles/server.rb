@@ -315,7 +315,8 @@ module Cybertrain
           status = Dev::BuildStatus.new(reader)
           indicator = Dev::Indicator.new(Dev::ErrorPage.new(app, nil, status), reader, status, Dev::Supervision.runtime,
                                          Dev::Supervision.generation, config.content_security_policy_nonce_directives)
-          return RequestId.new(HostAuthorization.new(indicator, config.checked_hosts, config.health_path), config.log_tags)
+          return RequestId.new(HostAuthorization.new(indicator, config.checked_hosts, config.health_path),
+                               config.log_tags)
         end
         rebuilder = @rebuilder
         unless rebuilder.nil?

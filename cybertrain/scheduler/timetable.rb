@@ -56,7 +56,9 @@ module Cybertrain
         ensure_installed
         out = { "" => [0, 0] }
         out.delete("")
-        rows = DB.with { |c| c.execute("SELECT name, last_run_at, next_run_at FROM cybertrain_schedules ORDER BY name") }
+        rows = DB.with do |c|
+          c.execute("SELECT name, last_run_at, next_run_at FROM cybertrain_schedules ORDER BY name")
+        end
         rows.each do |row|
           pair = Array.new(0) { 0 }
           pair << Cast.int(row["last_run_at"])

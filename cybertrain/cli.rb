@@ -227,10 +227,14 @@ module Cybertrain
     end
 
     def self.run_new(argv)
-      raise InvalidArgument, "usage: cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--skip-spin]" if argv.size < 2
+      if argv.size < 2
+        raise InvalidArgument, "usage: cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--skip-spin]"
+      end
 
       dir = argv[1]
-      raise InvalidArgument, "'#{File.basename(dir)}' is not a valid app name (lowercase letters, digits and _)" unless Templates.identifier?(File.basename(dir))
+      unless Templates.identifier?(File.basename(dir))
+        raise InvalidArgument, "'#{File.basename(dir)}' is not a valid app name (lowercase letters, digits and _)"
+      end
       raise InvalidArgument, "#{dir} already exists" if File.exist?(dir)
 
       unknown = unknown_new_option(argv)
@@ -353,7 +357,9 @@ module Cybertrain
     # characters are refused rather than encoded: no path, URL or git ref
     # needs one, and spin.toml stays readable.
     def self.toml_string(value)
-      raise InvalidArgument, "control characters are not allowed in --path, --version, --git or --ref" unless value.bytes.all? { |b| b >= 32 && b != 127 }
+      unless value.bytes.all? { |b| b >= 32 && b != 127 }
+        raise InvalidArgument, "control characters are not allowed in --path, --version, --git or --ref"
+      end
 
       "\"#{value.gsub(/[\\"]/) { |c| "\\#{c}" }}\""
     end
@@ -398,7 +404,8 @@ module Cybertrain
       raise InvalidArgument, problem unless problem == ""
       return nil if unpinned
 
-      warning = FrameworkVersion.drift(".", Cybertrain::VERSION, FrameworkVersion.source_dir, FrameworkVersion.source_commit)
+      warning = FrameworkVersion.drift(".", Cybertrain::VERSION, FrameworkVersion.source_dir,
+                                       FrameworkVersion.source_commit)
       puts warning unless warning == ""
       nil
     end
@@ -484,7 +491,9 @@ module Cybertrain
         Scaffold.generate(".", args[0], args[1, args.size - 1], argv.include?("--any"))
       when "attachment"
         args = without_flag(without_flag(argv[2, argv.size - 2], "--any"), "--show-checks-nothing")
-        raise InvalidArgument, "usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]" unless args.size == 2
+        unless args.size == 2
+          raise InvalidArgument, "usage: cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]"
+        end
 
         Attachment.generate(".", args[0], args[1], argv.include?("--any"), argv.include?("--show-checks-nothing"))
         puts Attachment.backup_note(".")
@@ -495,7 +504,9 @@ module Cybertrain
         puts "  cybertrain test        # test/integration/*_attachment_test.rb among the others"
       when "authentication"
         args = without_flag(without_flag(without_flag(argv[2, argv.size - 2], "--invite-only"), "--confirmable"), "--force")
-        raise InvalidArgument, "usage: cybertrain generate authentication [--invite-only] [--confirmable] [--force]" unless args.empty?
+        unless args.empty?
+          raise InvalidArgument, "usage: cybertrain generate authentication [--invite-only] [--confirmable] [--force]"
+        end
 
         invite_only = argv.include?("--invite-only")
         confirmable = argv.include?("--confirmable")

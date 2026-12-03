@@ -94,7 +94,8 @@ module Cybertrain
         loop do
           rows = DB.with do |c|
             c.execute("SELECT id, payload FROM cybertrain_jobs WHERE kind = ? AND state = 'queued' " \
-                      "AND concurrency_key = '' AND id > ? ORDER BY id LIMIT ?", Cast.binds(kind, after, BACKFILL_BATCH))
+                      "AND concurrency_key = '' AND id > ? ORDER BY id LIMIT ?",
+                      Cast.binds(kind, after, BACKFILL_BATCH))
           end
           break if rows.empty?
 
@@ -339,7 +340,9 @@ module Cybertrain
       # {Job.running_count}.
       def self.running_count(kind)
         ensure_installed
-        rows = DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' AND kind = ?", [kind]) }
+        rows = DB.with do |c|
+          c.execute("SELECT COUNT(*) AS n FROM cybertrain_jobs WHERE state = 'running' AND kind = ?", [kind])
+        end
         Cast.int(rows[0]["n"])
       end
 
@@ -499,7 +502,8 @@ module Cybertrain
         # (attempts is counted here; the outcome write and the heartbeat
         # are fenced by it.)
         conn.execute("UPDATE cybertrain_jobs SET state = 'running', attempts = attempts + 1, claimed_by = ?, " \
-                     "heartbeat_at = ?, updated_at = ? WHERE id = ? AND state = 'queued'", Cast.binds(label, now, now, id))
+                     "heartbeat_at = ?, updated_at = ? WHERE id = ? AND state = 'queued'",
+                     Cast.binds(label, now, now, id))
         return no_run(label, now) unless conn.changes == 1
 
         Run.new(id, Cast.str(row["kind"]), Cast.str(row["payload"]), Cast.int(row["attempts"]) + 1, label, now,

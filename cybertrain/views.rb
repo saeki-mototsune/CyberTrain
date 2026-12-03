@@ -62,7 +62,8 @@ module Cybertrain
     # components_root: where `render component:` templates live; "" means
     # the `components` directory beside root (app/components for app/views).
     def self.configure(root, cache: true, max_render_depth: Template::MAX_RENDER_DEPTH, components_root: "")
-      @engine = Template::Engine.new(root, cache: cache, max_render_depth: max_render_depth, components_root: components_root)
+      @engine = Template::Engine.new(root, cache: cache, max_render_depth: max_render_depth,
+                                     components_root: components_root)
       nil
     end
 

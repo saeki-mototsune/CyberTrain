@@ -194,7 +194,9 @@ module Cybertrain
                        redirect_to: "", chunks: HttpReceiver.no_chunks, gzip: false,
                        mode: :normal, after_bytes: 0, delay: 0.0)
         code = HttpReceiver.rx_mode_code(mode)
-        raise ArgumentError, "mode must be :normal, :silent, :close_after_request, :close_mid_body or :delay" if code < 0
+        if code < 0
+          raise ArgumentError, "mode must be :normal, :silent, :close_after_request, :close_mid_body or :delay"
+        end
         raise ArgumentError, "after_bytes must not be negative" if after_bytes.to_i < 0
         raise ArgumentError, "delay must not be negative" if delay.to_f < 0.0
 
@@ -540,7 +542,8 @@ module Cybertrain
           take = n - off
           take = 65_535 if take > 65_535
           last = off + take >= n
-          out << HttpReceiver.rx_bytes([last ? 1 : 0, take & 0xFF, take >> 8, (take ^ 0xFFFF) & 0xFF, (take ^ 0xFFFF) >> 8])
+          out << HttpReceiver.rx_bytes([last ? 1 : 0, take & 0xFF, take >> 8, (take ^ 0xFFFF) & 0xFF,
+                                        (take ^ 0xFFFF) >> 8])
           out << s.byteslice(off, take) if take > 0
           off += take
           break if last
@@ -606,7 +609,9 @@ module Cybertrain
 
           half = total / 2
           out << HttpReceiver.rx_hex(half) << "\r\n" << body.byteslice(0, half) << "\r\n" if half > 0
-          out << HttpReceiver.rx_hex(total - half) << "\r\n" << body.byteslice(half, total - half) << "\r\n" if total - half > 0
+          if total - half > 0
+            out << HttpReceiver.rx_hex(total - half) << "\r\n" << body.byteslice(half, total - half) << "\r\n"
+          end
           out << "0\r\n\r\n"
           return out
         end

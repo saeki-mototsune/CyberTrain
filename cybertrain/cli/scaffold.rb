@@ -34,17 +34,23 @@ module Cybertrain
       def self.parse(arg)
         colons = 0
         arg.each_char { |ch| colons += 1 if ch == ":" }
-        raise InvalidArgument, "bad field '#{arg}': use name:type (modifiers such as :index are not supported)" if colons > 1
+        if colons > 1
+          raise InvalidArgument, "bad field '#{arg}': use name:type (modifiers such as :index are not supported)"
+        end
 
         parts = arg.split(":")
         name = parts[0].to_s
         type = parts.size > 1 ? parts[1].to_s : "string"
         type = "references" if type == "belongs_to"
         raise InvalidArgument, "bad field name '#{name}'" unless Templates.identifier?(name)
-        raise InvalidArgument, "unknown type '#{type}' for #{name} (use #{TYPES.join(", ")})" unless TYPES.include?(type)
+        unless TYPES.include?(type)
+          raise InvalidArgument, "unknown type '#{type}' for #{name} (use #{TYPES.join(", ")})"
+        end
 
         field = Field.new(name, type)
-        raise InvalidArgument, "'#{field.column_name}' is a column every table already has" if RESERVED_COLUMNS.include?(field.column_name)
+        if RESERVED_COLUMNS.include?(field.column_name)
+          raise InvalidArgument, "'#{field.column_name}' is a column every table already has"
+        end
         # Ident.unusable_reason is the one definition of a name the scaffold
         # must not invent; Scaffold.refuse_unusable! turns its answer into the
         # message. A name that only shadows an Object method is accepted, as the
@@ -228,7 +234,8 @@ module Cybertrain
         got = Ident.reader_type(Scaffold.schema_type(field.field_type), true)
         return nil if Ident.type_fits?(want, got)
 
-        raise InvalidArgument, "'#{name}:#{field.field_type}' would give the model a reader #{name} answering #{got}, " \
+        raise InvalidArgument,
+          "'#{name}:#{field.field_type}' would give the model a reader #{name} answering #{got}, " \
                                "but the framework's #{Ident.framework_method(name)} answers #{want}, and one method name " \
                                "answers one type in the program; pick another field name, or make it a string or text field"
       end
@@ -315,7 +322,8 @@ module Cybertrain
         record(created, root, "#{views}/new.html.erb", Templates.new_view(res))
         record(created, root, "#{views}/edit.html.erb", Templates.edit_view(res))
         record(created, root, "#{views}/_form.html.erb", Templates.form_partial(res))
-        record(created, root, "test/controllers/#{res.plural}_controller_test.rb", Templates.controller_test(res, Templates.signs_in_tests?(root)))
+        record(created, root, "test/controllers/#{res.plural}_controller_test.rb",
+               Templates.controller_test(res, Templates.signs_in_tests?(root)))
         add_route(routes_path, res.plural)
         attachments = false
         res.fields.each do |f|
@@ -376,8 +384,12 @@ module Cybertrain
       # Raises InvalidArgument otherwise.
       def self.require_routes!(root)
         routes_path = File.join(root, "config/routes.rb")
-        raise InvalidArgument, "#{routes_path} not found: run this inside a cybertrain app" unless File.exist?(routes_path)
-        raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line" if File.read(routes_path).index(DRAW_LINE).nil?
+        unless File.exist?(routes_path)
+          raise InvalidArgument, "#{routes_path} not found: run this inside a cybertrain app"
+        end
+        if File.read(routes_path).index(DRAW_LINE).nil?
+          raise InvalidArgument, "#{routes_path} has no `#{DRAW_LINE}` line"
+        end
 
         routes_path
       end

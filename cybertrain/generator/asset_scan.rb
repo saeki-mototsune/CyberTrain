@@ -293,7 +293,8 @@ module Cybertrain
           else
             start = i
             stop = start
-            stop += 1 while stop < s.size && s[stop, 1] != ")" && !space?(s[stop, 1].to_s) && s[stop, 1] != "\"" && s[stop, 1] != "'"
+            stop += 1 while stop < s.size && s[stop, 1] != ")" && !space?(s[stop, 1].to_s) &&
+              s[stop, 1] != "\"" && s[stop, 1] != "'"
             close = skip_spaces(s, stop)
           end
           if !stop.nil? && !close.nil? && s[close, 1] == ")"

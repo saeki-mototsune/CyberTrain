@@ -50,14 +50,16 @@ module Cybertrain
       # emit_model without any app/models declarations: the associations
       # come from the schema's foreign keys alone.
       def self.emit(table, definition, view_methods, scopes)
-        emit_model(table, definition, view_methods, scopes, Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) })
+        emit_model(table, definition, view_methods, scopes,
+                   Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) })
       end
 
       # The gen/models file of `table`. `infos` are every scanned model file:
       # this model's declared associations, and the parent's has_many name a
       # counter_cache column is named after, come from them.
       def self.emit_model(table, definition, view_methods, scopes, infos)
-        emit_validated(ModelValidation.validate_table(table, definition, view_methods, scopes, infos, SchemaPlaces.absent))
+        emit_validated(ModelValidation.validate_table(table, definition, view_methods, scopes, infos,
+                                                      SchemaPlaces.absent))
       end
 
       # The gen/models file of a validated model.

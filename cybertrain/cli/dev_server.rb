@@ -163,7 +163,8 @@ module Cybertrain
         problem = FrameworkVersion.problem(root, Cybertrain::VERSION)
         raise Failure, problem unless problem == ""
         unless unpinned
-          warning = FrameworkVersion.drift(root, Cybertrain::VERSION, FrameworkVersion.source_dir, FrameworkVersion.source_commit)
+          warning = FrameworkVersion.drift(root, Cybertrain::VERSION, FrameworkVersion.source_dir,
+                                           FrameworkVersion.source_commit)
           puts warning unless warning == ""
         end
         # The compiled loop (fall_back's CLI.run), if it comes to that, does
@@ -423,7 +424,8 @@ module Cybertrain
         return found unless found.nil?
 
         unless Processes.build_locked?(root)
-          gen_out, _, gen_status = owned_run(child_env, ruby_prefix(load_path) + ["bin/gen.rb"], root, probe_grace, true, NEVER)
+          gen_out, _, gen_status = owned_run(child_env, ruby_prefix(load_path) + ["bin/gen.rb"], root,
+                                             probe_grace, true, NEVER)
           if gen_status.success?
             found, text = ask_address(root, name, load_path)
             return found unless found.nil?

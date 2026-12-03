@@ -637,7 +637,8 @@ module Cybertrain
         return false if brew == ""
 
         compiles?("openssl/ssl.h", "TLS_client_method() != 0 ? 0 : 1",
-                  "-I#{Shell.quote(File.join(brew, "include"))} -L#{Shell.quote(File.join(brew, "lib"))} -lssl -lcrypto")
+                  "-I#{Shell.quote(File.join(brew, "include"))} -L#{Shell.quote(File.join(brew, "lib"))} " \
+                  "-lssl -lcrypto")
       end
 
       # What a Spinel build cannot do without, by name. OpenSSL comes with

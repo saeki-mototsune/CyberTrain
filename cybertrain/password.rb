@@ -119,7 +119,9 @@ module Cybertrain
     def self.hash(password)
       plain = password.to_s
       raise ArgumentError, "password must not be empty" if plain.empty?
-      raise ArgumentError, "password is too long (#{plain.bytesize} bytes, at most #{MAX_PASSWORD_BYTES})" if plain.bytesize > MAX_PASSWORD_BYTES
+      if plain.bytesize > MAX_PASSWORD_BYTES
+        raise ArgumentError, "password is too long (#{plain.bytesize} bytes, at most #{MAX_PASSWORD_BYTES})"
+      end
 
       salt = SecureRandom.random_bytes(SALT_BYTES)
       n = Password.iterations

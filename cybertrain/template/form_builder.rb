@@ -22,7 +22,8 @@
 # share with the builder. Every attribute value and every option text is
 # escaped once: anything but a SafeString through Html.escape; a
 # SafeString as it is in content, and with its `"` escaped in an
-# attribute (attr_text), where HTML safe as content could close the quotes. Selected and disabled values are compared as Strings, so an
+# attribute (attr_text), where HTML safe as content could close the
+# quotes. Selected and disabled values are compared as Strings, so an
 # Integer column selects the option "3".
 require "cybertrain/html"
 require "cybertrain/model"

@@ -324,7 +324,8 @@ module Cybertrain
             no_block(node, "Time", name_str)
           when Array then return array_block_method(recv, name_sym, name_str, args, block, env, node)
           when Hash then return hash_block_method(recv, name_sym, name_str, args, block, env, node)
-          when SafeString, String, Integer, Float, Symbol, Cybertrain::Errors, Cybertrain::Params, Cybertrain::Model, nil, true, false
+          when SafeString, String, Integer, Float, Symbol, Cybertrain::Errors, Cybertrain::Params, Cybertrain::Model,
+            nil, true, false
             call_method(recv, name_sym, name_str, args, kwargs, nil, env, node)
             no_block(node, type_name(recv), name_str)
           end
@@ -347,7 +348,9 @@ module Cybertrain
         when Cybertrain::Errors then errors_method(recv, name_sym, name_str, args, node)
         when Cybertrain::Params then params_method(recv, name_sym, name_str, args, node)
         when Cybertrain::Model
-          return object_method(recv, name_sym, name_str, args, kwargs, block, env, node) if @helpers.model_call?(name_sym)
+          if @helpers.model_call?(name_sym)
+            return object_method(recv, name_sym, name_str, args, kwargs, block, env, node)
+          end
 
           model_method(recv, name_sym, name_str, node)
         when nil
@@ -1006,7 +1009,8 @@ module Cybertrain
         # None of the block methods takes an argument: `sum(0.0) { ... }`
         # would silently drop the 0.0, so it is refused as `sum(10)` is.
         case sym
-        when :map, :collect, :select, :filter, :reject, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by, :min_by, :max_by, :group_by
+        when :map, :collect, :select, :filter, :reject, :find, :detect, :any?, :all?, :none?, :count, :sum, :sort_by,
+          :min_by, :max_by, :group_by
           no_args(args, node, name)
         end
         case sym

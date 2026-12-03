@@ -85,7 +85,8 @@ module Cybertrain
         rescue Cybertrain::Net::TimeoutError => e
           raise Cybertrain::WebSocket::TimeoutError.new(e.message, progress.progress_stage, progress.progress_sent?)
         rescue Cybertrain::Net::BlockedError => e
-          raise Cybertrain::WebSocket::BlockedAddressError.new(e.message, progress.progress_stage, progress.progress_sent?)
+          raise Cybertrain::WebSocket::BlockedAddressError.new(e.message, progress.progress_stage,
+                                                               progress.progress_sent?)
         rescue Cybertrain::Net::TlsError => e
           raise Cybertrain::WebSocket::TLSError.new(e.message, progress.progress_stage, progress.progress_sent?)
         rescue Cybertrain::Net::ConnectError => e

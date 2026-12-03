@@ -370,7 +370,9 @@ module Cybertrain
           elsif (om = param.match(/\A([a-z_]\w*)\s*=(.*)\z/m))
             optional << om[1].to_s
           elsif param.match?(/\A[a-z_]\w*\z/)
-            raise Error, "#{file}:#{line_no}: '#{param}' follows an optional parameter; put required parameters first" unless optional.empty?
+            unless optional.empty?
+              raise Error, "#{file}:#{line_no}: '#{param}' follows an optional parameter; put required parameters first"
+            end
 
             required << param
           else

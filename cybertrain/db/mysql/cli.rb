@@ -225,7 +225,8 @@ module Cybertrain
       # @param name [String]
       # @return [Boolean]
       def self.database_exists?(connection, name)
-        rows = connection.execute("SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?", [name])
+        rows = connection.execute("SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = ?",
+                                  [name])
         !rows.empty?
       end
 

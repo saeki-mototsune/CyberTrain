@@ -137,7 +137,8 @@ module Cybertrain
             j = LocaleYaml.next_content(lines, i)
             next_indent = j < lines.size ? LocaleYaml.indent_of(lines[j], path, j + 1) : -1
             next_text = j < lines.size ? lines[j][next_indent, lines[j].size - next_indent].to_s : ""
-            if j < lines.size && next_indent >= indent && next_text.start_with?("-") && (next_text.size == 1 || next_text[1] == " ")
+            if j < lines.size && next_indent >= indent && next_text.start_with?("-") &&
+               (next_text.size == 1 || next_text[1] == " ")
               items = []
               while j < lines.size && LocaleYaml.indent_of(lines[j], path, j + 1) == next_indent
                 item = lines[j][next_indent, lines[j].size - next_indent].to_s
@@ -162,7 +163,8 @@ module Cybertrain
             end
             j = i
             body = []
-            while j < lines.size && (LocaleYaml.blank_text?(lines[j]) || LocaleYaml.indent_of(lines[j], path, j + 1) > indent)
+            while j < lines.size &&
+                  (LocaleYaml.blank_text?(lines[j]) || LocaleYaml.indent_of(lines[j], path, j + 1) > indent)
               body << lines[j]
               j += 1
             end
@@ -171,7 +173,8 @@ module Cybertrain
           elsif rest.start_with?("[")
             out << LocaleEntry.new(full, "", LocaleYaml.flow_items(rest, path, number), true, path, number)
           else
-            out << LocaleEntry.new(full, LocaleYaml.scalar_text(rest, path, number), [], false, path, number, LocaleYaml.null_word?(rest))
+            out << LocaleEntry.new(full, LocaleYaml.scalar_text(rest, path, number), [], false, path, number,
+                                   LocaleYaml.null_word?(rest))
           end
         end
         out
@@ -243,8 +246,10 @@ module Cybertrain
       end
 
       def self.item_text(text, path, number)
-        nested = text.start_with?("[") || text.start_with?("{") || text.start_with?("|") || text.start_with?(">") || text == "-" || text.start_with?("- ")
-        if nested || !text.start_with?("'") && !text.start_with?("\"") && !text.start_with?(":") && LocaleYaml.key_colon(text) > 0
+        nested = text.start_with?("[") || text.start_with?("{") || text.start_with?("|") || text.start_with?(">") ||
+          text == "-" || text.start_with?("- ")
+        if nested || !text.start_with?("'") && !text.start_with?("\"") && !text.start_with?(":") &&
+           LocaleYaml.key_colon(text) > 0
           message = "#{path}:#{number}: sequences may hold only scalars"
           raise ArgumentError, message
         end

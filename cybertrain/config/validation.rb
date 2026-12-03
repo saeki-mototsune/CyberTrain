@@ -107,7 +107,9 @@ module Cybertrain
       i = 0
       while i < tags.size
         tag = tags[i]
-        return "log_tags may hold :request_id and :remote_ip (got #{tag.inspect})" unless tag == :request_id || tag == :remote_ip
+        unless tag == :request_id || tag == :remote_ip
+          return "log_tags may hold :request_id and :remote_ip (got #{tag.inspect})"
+        end
 
         i += 1
       end
@@ -156,7 +158,9 @@ module Cybertrain
       i = 0
       while i < hosts.size
         name = hosts[i].to_s
-        return "CYBERTRAIN_HOSTS: #{name.inspect} is not a host name (no scheme, path or wildcard)" unless Config.host_name?(name)
+        unless Config.host_name?(name)
+          return "CYBERTRAIN_HOSTS: #{name.inspect} is not a host name (no scheme, path or wildcard)"
+        end
 
         i += 1
       end
@@ -351,7 +355,9 @@ module Cybertrain
       end
       return "health_worker_stale must be at least 1 (got #{@health_worker_stale})" if @health_worker_stale < 1
       return "health_feed_stale must be at least 1 (got #{@health_feed_stale})" if @health_feed_stale < 1
-      return "health_check_timeout must be more than 0 (got #{@health_check_timeout})" unless @health_check_timeout > 0.0
+      unless @health_check_timeout > 0.0
+        return "health_check_timeout must be more than 0 (got #{@health_check_timeout})"
+      end
       # Rows are written every feed_status_interval seconds: a limit no
       # longer than that makes every row stale between two writes. With
       # the health check off (path "") nothing reads the limit.
@@ -371,7 +377,9 @@ module Cybertrain
       unless path.empty? || path.start_with?("/")
         return "stream_path must start with \"/\" (or be \"\" to turn the stream endpoint off), got #{path.inspect}"
       end
-      return "stream_path must differ from health_path (both are #{path.inspect})" if !path.empty? && path == @health_path
+      if !path.empty? && path == @health_path
+        return "stream_path must differ from health_path (both are #{path.inspect})"
+      end
       return "stream_poll_ms must be at least 10 (got #{@stream_poll_ms})" if @stream_poll_ms < 10
       return "stream_retention must be at least 1 (got #{@stream_retention})" if @stream_retention < 1
       return "stream_ping_interval must be at least 1 (got #{@stream_ping_interval})" if @stream_ping_interval < 1
@@ -601,7 +609,8 @@ module Cybertrain
         i = 1
         while i < n - 1
           b = s.getbyte(i)
-          ok = (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x66) || (b >= 0x41 && b <= 0x46) || b == 0x3a || b == 0x2e
+          ok = (b >= 0x30 && b <= 0x39) || (b >= 0x61 && b <= 0x66) || (b >= 0x41 && b <= 0x46) ||
+            b == 0x3a || b == 0x2e
           return false unless ok
 
           i += 1

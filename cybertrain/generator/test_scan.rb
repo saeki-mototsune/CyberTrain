@@ -130,7 +130,8 @@ module Cybertrain
       DEF = "def ".freeze
       NESTED = "is nested in another class or module; define test classes at the top level of the file".freeze
       RETURN_REFUSED = "`return <value>` in a test, setup or teardown method is not supported (each answers nil, " \
-                       "and gen cannot tell a return in a lambda or block from the method's own); use a bare `return`".freeze
+                       "and gen cannot tell a return in a lambda or block from the method's own); " \
+                       "use a bare `return`".freeze
       UNPLACED = "gen could not place this line as a test of the class; write `test \"...\" do` (or `setup do`, `teardown do`) " \
                  "directly in the class body, not inside a condition, loop, string or heredoc".freeze
 
@@ -145,7 +146,9 @@ module Cybertrain
       # and {copies_of}).
       def self.scan_tree(tree)
         files = Array.new(0) { TestFile.new("", :top_level, [], [], [], "") }
-        tree.paths.each_with_index { |path, k| files << scan_source(path, tree.sources[k], tree.views[k], tree.forms, tree.copied) }
+        tree.paths.each_with_index do |path, k|
+          files << scan_source(path, tree.sources[k], tree.views[k], tree.forms, tree.copied)
+        end
         files
       end
 
@@ -293,7 +296,9 @@ module Cybertrain
             if inner[1].empty?
               before = pieces[n - 1].strip
               full = "#{before[7, before.size - 7].to_s.strip}::#{inner[0]}"
-              check_reopened_base(path, codes, view.code_start, i, full, ind) if before.start_with?("module ") && BASES.include?(full)
+              if before.start_with?("module ") && BASES.include?(full)
+                check_reopened_base(path, codes, view.code_start, i, full, ind)
+              end
               next
             end
             next unless forms.include?(inner[1])
@@ -482,7 +487,8 @@ module Cybertrain
         placed = Array.new(0) { 0 }
         each_form_class(path, codes, starts, forms) do |start, last, name|
           head = class_head(codes[start].strip)
-          classes << TestClassInfo.new(name, head[1], start + 1, rewrite_class(lines, codes, starts, out, start, last, name, path, placed))
+          classes << TestClassInfo.new(name, head[1], start + 1,
+                                       rewrite_class(lines, codes, starts, out, start, last, name, path, placed))
         end
         check_placed(path, lines, codes, view.commented, placed)
         classes
@@ -813,7 +819,10 @@ module Cybertrain
         until k.nil?
           before = k.zero? ? "" : code[k - 1].to_s
           after = code[k + 5].to_s
-          return true if !SourceText.word_char?(before) && before != "." && before != ":" && !SourceText.word_char?(after) && after != "?" && after != "!"
+          if !SourceText.word_char?(before) && before != "." && before != ":" && !SourceText.word_char?(after) &&
+             after != "?" && after != "!"
+            return true
+          end
 
           k = code.index("super", k + 5)
         end
@@ -955,7 +964,9 @@ module Cybertrain
           unless s.empty?
             ind = SourceText.indent_of(code)
             level = ind if level < 0
-            refuse_block_jump(s, path, j + 1) if ind == level || (ind > level && jump_word?(s) && !inside_loop?(codes, from, j))
+            if ind == level || (ind > level && jump_word?(s) && !inside_loop?(codes, from, j))
+              refuse_block_jump(s, path, j + 1)
+            end
           end
           j += 1
         end
@@ -1096,7 +1107,8 @@ module Cybertrain
         until k.nil?
           before = k.zero? ? "" : code[k - 1].to_s
           after = code[k + 6].to_s
-          if !SourceText.word_char?(before) && before != "." && before != ":" && !SourceText.word_char?(after) && after != "?" && after != "!"
+          if !SourceText.word_char?(before) && before != "." && before != ":" && !SourceText.word_char?(after) &&
+             after != "?" && after != "!"
             rest = code[k + 6, code.size - k - 6].to_s.strip
             unless value_free?(rest)
               msg = "#{path}:#{number}: #{RETURN_REFUSED}"
@@ -1225,7 +1237,8 @@ module Cybertrain
       # `require "test_helper"` (the bundle requires the helper first); s
       # without a comment.
       def self.helper_require?(s)
-        ["require \"test_helper\"", "require 'test_helper'", "require(\"test_helper\")", "require('test_helper')"].include?(s)
+        ["require \"test_helper\"", "require 'test_helper'", "require(\"test_helper\")",
+         "require('test_helper')"].include?(s)
       end
 
       # `require_relative "<target>"...` (s from the keyword on, no

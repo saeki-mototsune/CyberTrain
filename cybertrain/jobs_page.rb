@@ -121,8 +121,11 @@ module Cybertrain
       Job.ensure_installed
       changed = 0
       DB.with do |c|
-        rows = c.execute("SELECT kind, payload FROM cybertrain_jobs WHERE id = ? AND state IN ('failed', 'discarded')", [id])
-        changed = requeue(c, id, Cast.str(rows[0]["kind"]), Cast.str(rows[0]["payload"]), Clock.now.to_i) unless rows.empty?
+        rows = c.execute("SELECT kind, payload FROM cybertrain_jobs WHERE id = ? AND state IN ('failed', 'discarded')",
+                         [id])
+        unless rows.empty?
+          changed = requeue(c, id, Cast.str(rows[0]["kind"]), Cast.str(rows[0]["payload"]), Clock.now.to_i)
+        end
       end
       changed > 0
     end
@@ -189,7 +192,8 @@ module Cybertrain
       Job.ensure_installed
       count = 0
       DB.with do |c|
-        c.execute("UPDATE cybertrain_jobs SET state = 'discarded', updated_at = ? WHERE state = 'failed'", [Clock.now.to_i])
+        c.execute("UPDATE cybertrain_jobs SET state = 'discarded', updated_at = ? WHERE state = 'failed'",
+                  [Clock.now.to_i])
         count = c.changes
       end
       count
@@ -278,12 +282,17 @@ module Cybertrain
       rows = Array.new(0) { SafeString.of("") }
       i = 0
       while i < STATES.size
-        cells = Html.safe_join([Html.tag("td", {}, jobs_text("states.#{STATES[i]}")), Html.tag("td", {}, counts[i].to_s)])
+        cells = Html.safe_join([Html.tag("td", {}, jobs_text("states.#{STATES[i]}")),
+                                Html.tag("td", {}, counts[i].to_s)])
         rows << Html.tag("tr", {}, cells)
         i += 1
       end
-      head = Html.tag("thead", {}, Html.tag("tr", {}, Html.safe_join([Html.tag("th", {}, jobs_text("columns.state")), Html.tag("th", {}, jobs_text("columns.jobs"))])))
-      Html.tag("table", { "class" => "jobs-counts" }, Html.safe_join([head, Html.tag("tbody", {}, Html.safe_join(rows))]))
+      head = Html.tag("thead", {},
+                      Html.tag("tr", {},
+                               Html.safe_join([Html.tag("th", {}, jobs_text("columns.state")),
+                                               Html.tag("th", {}, jobs_text("columns.jobs"))])))
+      Html.tag("table", { "class" => "jobs-counts" },
+               Html.safe_join([head, Html.tag("tbody", {}, Html.safe_join(rows))]))
     end
 
     def self.queued_line(queued)
@@ -327,7 +336,8 @@ module Cybertrain
         cells << Html.tag("td", {}, Html.safe_join(buttons))
         lines << Html.tag("tr", {}, Html.safe_join(cells))
       end
-      Html.tag("table", { "class" => "jobs-#{state}" }, Html.safe_join([head, Html.tag("tbody", {}, Html.safe_join(lines, "\n"))]))
+      Html.tag("table", { "class" => "jobs-#{state}" },
+               Html.safe_join([head, Html.tag("tbody", {}, Html.safe_join(lines, "\n"))]))
     end
 
     def self.running_list(page, per, now)
@@ -347,7 +357,8 @@ module Cybertrain
         cells << Html.tag("td", {}, age)
         lines << Html.tag("tr", {}, Html.safe_join(cells))
       end
-      Html.tag("table", { "class" => "jobs-running" }, Html.safe_join([head, Html.tag("tbody", {}, Html.safe_join(lines, "\n"))]))
+      Html.tag("table", { "class" => "jobs-running" },
+               Html.safe_join([head, Html.tag("tbody", {}, Html.safe_join(lines, "\n"))]))
     end
 
     def self.header_row(titles)
@@ -362,7 +373,9 @@ module Cybertrain
     def self.pagination(page, per, most, path)
       links = Array.new(0) { SafeString.of("") }
       links << Html.tag("a", { "href" => "#{path}?page=#{page - 1}" }, I18n.t("cybertrain.pager.newer")) if page > 1
-      links << Html.tag("a", { "href" => "#{path}?page=#{page + 1}" }, I18n.t("cybertrain.pager.older")) if page * per < most
+      if page * per < most
+        links << Html.tag("a", { "href" => "#{path}?page=#{page + 1}" }, I18n.t("cybertrain.pager.older"))
+      end
       return SafeString.of("") if links.empty?
 
       Html.tag("nav", { "class" => "pagination" }, Html.safe_join(links, " "))

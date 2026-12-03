@@ -97,7 +97,8 @@ at [.githooks/](.githooks/), after which:
 
 - **pre-commit** runs `script/gate --staged` on the files being committed:
   trailing whitespace, final newlines, LF line endings, merge-conflict
-  markers, Ruby syntax (`ruby -c`), YAML files load; and, when the commit
+  markers, Ruby syntax (`ruby -c`), YAML files load, no line over 120
+  characters in the framework's and the CLI's Ruby (below); and, when the commit
   touches the framework, the CLI, the tests, the scripts or the playground's
   or the blog's Dockerfile, the repository checks: the version and Spinel-tag pins agree
   (and `script/claude-cloud-setup` builds from
@@ -496,7 +497,15 @@ follow up.
 
 There is no formatter or linter for the Ruby code beyond the gate. Follow the surrounding code:
 two-space indentation, comments that explain why rather than what, methods
-and files named for what they hold. Prefer the plain construct Spinel compiles
+and files named for what they hold. Lines of the framework and the CLI
+(`cybertrain/`, `cybertrain.rb`, `exe/`) stay within 120 characters, and the
+gate checks it: break a long call after a comma (continuation aligned with
+the opening bracket), a long condition after `&&` or `||`, and turn a
+statement with a long `if`/`unless` modifier into the block form. The gate
+leaves alone a heredoc's text (what a generator writes keeps the layout of
+the file it writes) and a line whose 121st character is inside a string
+literal (a message or an SQL statement is not split to fit); the tests and
+the scripts are not checked. Prefer the plain construct Spinel compiles
 well over the clever one; when a compiler constraint forces an odd shape, say
 so in a comment at the spot.
 

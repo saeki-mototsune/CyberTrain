@@ -80,7 +80,9 @@ module Cybertrain
         if plan.kind == :has_many
           return "  def #{n}_preload!(records)\n    @#{n}_preloaded = records\n    nil\n  end\n"
         end
-        return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n    nil\n  end\n" if plan.kind == :has_one
+        if plan.kind == :has_one
+          return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n    nil\n  end\n"
+        end
 
         key = ivar_name(plan.foreign_key)
         stored = plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{key})" : key

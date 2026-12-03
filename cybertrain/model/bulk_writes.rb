@@ -387,7 +387,9 @@ module Cybertrain
         keys.each { |name| key_positions << columns.index(name).to_i }
         selected = Array.new(0) { "" }
         returned.each { |name| selected << Cybertrain::DB::Dialect.quote_ident(name) }
-        keys.each_with_index { |name, i| selected << "#{Cybertrain::DB::Dialect.quote_ident(name)} AS cybertrain_k#{i}" }
+        keys.each_with_index do |name, i|
+          selected << "#{Cybertrain::DB::Dialect.quote_ident(name)} AS cybertrain_k#{i}"
+        end
         select_list = selected.join(", ")
 
         k = 0
@@ -421,7 +423,9 @@ module Cybertrain
             # Read before the statement only where a collision leaves the
             # row as it is (and so answers nothing for it).
             before = Model.bulk_index_rows(Array.new(0) { Model.bulk_found_row }, keys.size)
-            before = Model.bulk_key_index(c, quoted_table, select_list, keys, key_positions, binds, columns.size) if skips
+            if skips
+              before = Model.bulk_key_index(c, quoted_table, select_list, keys, key_positions, binds, columns.size)
+            end
             Cybertrain::DB::Dialect.bulk_writes_execute(c, statements[k], binds)
             found = Model.bulk_key_rows(c, quoted_table, select_list, keys, key_positions, binds, columns.size)
             after = Model.bulk_index_rows(found, keys.size)

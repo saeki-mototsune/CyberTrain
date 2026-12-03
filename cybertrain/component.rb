@@ -127,7 +127,9 @@ module Cybertrain
         i += 1
       end
       kwargs.each_key do |key|
-        raise ArgumentError, "unknown keyword '#{key}' for component '#{name}' (known: #{known.join(", ")})" unless known.include?(key)
+        unless known.include?(key)
+          raise ArgumentError, "unknown keyword '#{key}' for component '#{name}' (known: #{known.join(", ")})"
+        end
       end
       nil
     end

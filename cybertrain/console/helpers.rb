@@ -71,7 +71,9 @@ module Cybertrain
       # The 5-argument signature of HelperBase#call_object_method on this
       # branch. The rescue sits in this plain method (NOTES rules 32/45).
       def call_object_method(recv, name_sym, name_str, args, kwargs, block, interp, env)
-        raise Cybertrain::Template::RuntimeError, "#{name_str}: blocks are not supported in the console" unless block.nil?
+        unless block.nil?
+          raise Cybertrain::Template::RuntimeError, "#{name_str}: blocks are not supported in the console"
+        end
 
         begin
           case recv

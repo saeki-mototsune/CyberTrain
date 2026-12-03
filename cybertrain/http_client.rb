@@ -943,7 +943,8 @@ module Cybertrain
       endpoint = Net.resolve(target.target_host, target.target_port, label)
       timer.wait_limit("resolving the host name") # the deadline, after the blocking lookup
       progress.progress_at(:connect)
-      tcp = Net::TcpStream.connect_to(HttpClient.allowed_addresses(endpoint, label, allow_private), target.target_port, label, timer)
+      addresses = HttpClient.allowed_addresses(endpoint, label, allow_private)
+      tcp = Net::TcpStream.connect_to(addresses, target.target_port, label, timer)
       progress.progress_at(:tls) if target.target_tls
       HttpClient.open_stream(tcp, target, timer)
     end
@@ -1404,7 +1405,9 @@ module Cybertrain
         status = HttpClient.status_code(line, label)
         headers = HttpClient.read_headers(reader, label)
         if status >= 100 && status <= 199
-          raise Net::ProtocolError, "#{label}: answered 101 Switching Protocols, which was not asked for" if status == 101
+          if status == 101
+            raise Net::ProtocolError, "#{label}: answered 101 Switching Protocols, which was not asked for"
+          end
 
           interim += 1
           raise Net::ProtocolError, "#{label}: more than #{MAX_INTERIM} interim responses" if interim > MAX_INTERIM
@@ -1496,7 +1499,9 @@ module Cybertrain
 
         total += line.bytesize + 2
         count += 1
-        raise Net::LimitError, "#{label}: the response headers are larger than #{MAX_HEAD_BYTES} bytes" if total > MAX_HEAD_BYTES
+        if total > MAX_HEAD_BYTES
+          raise Net::LimitError, "#{label}: the response headers are larger than #{MAX_HEAD_BYTES} bytes"
+        end
         raise Net::LimitError, "#{label}: more than #{MAX_HEADER_COUNT} response headers" if count > MAX_HEADER_COUNT
 
         first = line.getbyte(0)
@@ -1635,7 +1640,9 @@ module Cybertrain
       length = HttpClient.content_length(length_text, label)
       return HttpClient.stream_exact(reader, length, label, sink) if streaming
 
-      raise Net::LimitError, "#{label}: the response body is #{length} bytes, more than #{max_body}" if length > max_body
+      if length > max_body
+        raise Net::LimitError, "#{label}: the response body is #{length} bytes, more than #{max_body}"
+      end
 
       reader.read_exact(length)
     end
@@ -1681,7 +1688,9 @@ module Cybertrain
       while true
         size = HttpClient.chunk_size(reader.read_line(MAX_LINE_BYTES), label)
         break if size == 0
-        raise Net::LimitError, "#{label}: the response body is more than #{max_body} bytes" if body.bytesize + size > max_body
+        if body.bytesize + size > max_body
+          raise Net::LimitError, "#{label}: the response body is more than #{max_body} bytes"
+        end
 
         body << reader.read_exact(size)
         HttpClient.end_chunk(reader, label)

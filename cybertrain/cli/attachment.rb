@@ -109,11 +109,15 @@ module Cybertrain
 
         model_path = File.join(root, model_file(spec))
         raise InvalidArgument, "#{model_path} not found: generate the model first (cybertrain generate scaffold #{spec.singular} ...)" unless File.exist?(model_path)
-        raise InvalidArgument, "#{model_path} has no `class #{spec.class_name}` line" if line_start(File.read(model_path), "class #{spec.class_name}", "class") < 0
+        if line_start(File.read(model_path), "class #{spec.class_name}", "class") < 0
+          raise InvalidArgument, "#{model_path} has no `class #{spec.class_name}` line"
+        end
 
         controller_path = File.join(root, controller_file(spec))
         raise InvalidArgument, "#{controller_path} not found: generate the controller first (cybertrain generate scaffold #{spec.singular} ...)" unless File.exist?(controller_path)
-        raise InvalidArgument, "#{controller_path} has no `#{controller_line(spec)}` line" if line_start(File.read(controller_path), controller_line(spec), "start") < 0
+        if line_start(File.read(controller_path), controller_line(spec), "start") < 0
+          raise InvalidArgument, "#{controller_path} has no `#{controller_line(spec)}` line"
+        end
 
         # Only the owner's table counts (products may have a cover when posts
         # do), and a column this generator added (the model has its marker)
@@ -289,7 +293,9 @@ module Cybertrain
       def self.check_names!(spec)
         field = spec.field
         raise InvalidArgument, "bad model name '#{spec.singular}'" unless Templates.identifier?(spec.singular)
-        raise InvalidArgument, "bad field name '#{field}' (lowercase letters, digits and _, starting with a letter)" unless Templates.identifier?(field)
+        unless Templates.identifier?(field)
+          raise InvalidArgument, "bad field name '#{field}' (lowercase letters, digits and _, starting with a letter)"
+        end
         if Templates.attachment_action_clash?(field, spec.singular)
           raise InvalidArgument, "'#{field}' would redefine a method of #{spec.plural_class}Controller (the download action is `def #{field}`); pick another field name"
         end
@@ -609,7 +615,8 @@ module Cybertrain
           return false
         end
 
-        File.write(routes_path, SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(line + "\n")))
+        File.write(routes_path,
+                   SourceEdit.insert_after_line(source, Scaffold::DRAW_LINE, SourceEdit.indent(line + "\n")))
         puts "route #{spec.singular}_#{spec.field} (GET /#{spec.plural}/:id/#{spec.field})"
         true
       end
@@ -656,7 +663,9 @@ module Cybertrain
 
         updated = source
         plain = "<%= form_with(model: #{s}) do |f| %>"
-        updated = updated.sub(plain, "<%= form_with(model: #{s}, multipart: true) do |f| %>") unless updated.index(plain).nil?
+        unless updated.index(plain).nil?
+          updated = updated.sub(plain, "<%= form_with(model: #{s}, multipart: true) do |f| %>")
+        end
         actions = line_start(updated, "<div class=\"actions\">", "exact")
         if updated.index("multipart: true").nil? || actions < 0
           puts "skip #{path} (not the scaffold's form): use form_with(model: #{s}, multipart: true) and #{file_input(spec)}"
@@ -1108,7 +1117,8 @@ module Cybertrain
 
         File.read(path).each_line do |raw|
           line = raw.strip
-          next unless line.start_with?("validates :") && (!line.index("presence: true").nil? || !line.index("minimum:").nil?)
+          next unless line.start_with?("validates :") &&
+            (!line.index("presence: true").nil? || !line.index("minimum:").nil?)
 
           name = +""
           line[11, line.size - 11].to_s.each_char do |ch|

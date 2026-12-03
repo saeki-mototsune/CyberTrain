@@ -501,7 +501,8 @@ module Cybertrain
     def self.messages_after(cursor, limit = 100)
       ensure_installed
       rows = DB.with do |c|
-        c.execute("SELECT id, stream, payload FROM cybertrain_messages WHERE id > ? ORDER BY id LIMIT ?", [cursor, limit])
+        c.execute("SELECT id, stream, payload FROM cybertrain_messages WHERE id > ? ORDER BY id LIMIT ?",
+                  [cursor, limit])
       end
       out = Array.new(0) { Message.new(0, "", "") }
       i = 0
@@ -657,7 +658,8 @@ module Cybertrain
     # `<turbo-stream action="replace">` for `target` ({Turbo.replace}) and
     # broadcasts it to `stream` (a name or a record, {Stream.name_for}).
     # @example
-    #   Cybertrain::Stream.broadcast_replace_to(article, target: article, partial: "articles/article", locals: { article: article })
+    #   Cybertrain::Stream.broadcast_replace_to(article, target: article, partial: "articles/article",
+    #                                           locals: { article: article })
     # @return [Integer] the message id
     # @api public
     def self.broadcast_replace_to(stream, target:, html: "", partial: "", locals: {}, component: nil)

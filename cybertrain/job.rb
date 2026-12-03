@@ -78,7 +78,8 @@ module Cybertrain
       attr_reader :handler_kind, :handler_run_block, :handler_concurrency,
                   :handler_concurrency_key, :handler_max_attempts
 
-      def initialize(handler_kind, handler_run_block, handler_concurrency, handler_concurrency_key, handler_max_attempts)
+      def initialize(handler_kind, handler_run_block, handler_concurrency, handler_concurrency_key,
+                     handler_max_attempts)
         @handler_kind = handler_kind
         @handler_run_block = handler_run_block
         @handler_concurrency = handler_concurrency

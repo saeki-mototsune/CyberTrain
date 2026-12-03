@@ -95,7 +95,8 @@ module Cybertrain
         if has_block
           html = content
         elsif has_partial
-          rendered = @helpers.partial_html(FormBuilder.value_text(kwargs["partial"]), locals_of(name, kwargs), @interp, @env)
+          rendered = @helpers.partial_html(FormBuilder.value_text(kwargs["partial"]),
+                                           locals_of(name, kwargs), @interp, @env)
           html = rendered.to_s
         else
           html = FormBuilder.html_text(kwargs["html"])

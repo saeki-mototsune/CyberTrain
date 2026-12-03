@@ -188,7 +188,8 @@ module Cybertrain
       saved_given = c.csrf_given?
       after_this_case(forgery_restore(saved_app, saved_csrf, saved_given)) if in_case?
       c.csrf = true
-      strict = Cybertrain::Application.new(router: saved_app.router, url_resolver: saved_app.url_resolver, config: saved_app.config)
+      strict = Cybertrain::Application.new(router: saved_app.router, url_resolver: saved_app.url_resolver,
+                                           config: saved_app.config)
       self.app = strict
       client.client_app = strict
       _value = yield
@@ -298,7 +299,8 @@ module ActionDispatch
     # @return [Cybertrain::Response]
     # @api public
     def delete(path, params: {}, headers: {})
-      integration_response(@integration_client.delete(integration_target(path), Cybertrain::Test.flatten_params(params), header_names(headers)))
+      integration_response(@integration_client.delete(integration_target(path), Cybertrain::Test.flatten_params(params),
+                                                      header_names(headers)))
     end
 
     # HEAD: the GET route answers and the body is dropped, as the server

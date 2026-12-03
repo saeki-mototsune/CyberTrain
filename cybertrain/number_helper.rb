@@ -34,7 +34,8 @@ module Cybertrain
 
     # 111.2345 -> "111.235"
     # @api public
-    def self.number_with_precision(number, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)
+    def self.number_with_precision(number, precision: 3, delimiter: "", separator: ".",
+                                   strip_insignificant_zeros: false)
       d = NumberHelper.parse_number(number, "number_with_precision")
       NumberHelper.check_precision(precision)
       places = precision

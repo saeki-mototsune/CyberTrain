@@ -293,7 +293,8 @@ module Cybertrain
             raise ArgumentError, message
           end
           "ALTER TABLE #{q(table_name)} MODIFY COLUMN " +
-            column_sql(column.name, column.type, column.null, column.default, column.limit, column.precision, column.scale)
+            column_sql(column.name, column.type, column.null, column.default, column.limit,
+                       column.precision, column.scale)
         end
 
         # The data types whose default MySQL takes only as an expression,

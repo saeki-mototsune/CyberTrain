@@ -5,8 +5,11 @@
 #
 #   def self.fixtures_hook
 #     -> {
-#       Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS,
-#                                                           Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, Gen::TestData::FIXTURE_ENCRYPTED, Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)
+#       Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL,
+#                                                           Gen::TestData::FIXTURE_TIMESTAMPS,
+#                                                           Gen::TestData::FIXTURE_ENCRYPTED_COUNTS,
+#                                                           Gen::TestData::FIXTURE_ENCRYPTED,
+#                                                           Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)
 #       nil
 #     }
 #   end
@@ -267,7 +270,8 @@ module Cybertrain
         real = Database.real_path(file)
         return false if real.empty?
 
-        File.basename(real) == File.basename(TEST_PATH) && File.dirname(real) == Database.real_path(File.dirname(TEST_PATH))
+        File.basename(real) == File.basename(TEST_PATH) &&
+          File.dirname(real) == Database.real_path(File.dirname(TEST_PATH))
       end
 
       # Whether `file` is a SQLite database carrying {TEST_MARKER}: read from
@@ -348,7 +352,8 @@ module Cybertrain
       end
 
       def self.clear_on(c, tables)
-        Database.reset_on(c, true, tables, Array.new(0) { "" }, Array.new(0) { 0 }, "", Array.new(0) { 0 }, Array.new(0) { "" })
+        Database.reset_on(c, true, tables, Array.new(0) { "" }, Array.new(0) { 0 }, "", Array.new(0) { 0 },
+                          Array.new(0) { "" })
       end
 
       def self.load_on(c, sql, counts, now)

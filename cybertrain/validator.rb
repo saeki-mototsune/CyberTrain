@@ -485,7 +485,9 @@ module Cybertrain
       end
       number = Validator.number_of(value)
       limit = @greater_than
-      add_message(record, :greater_than, { count_text: @limit_texts[:greater_than] }) if !limit.nil? && !(number > limit)
+      if !limit.nil? && !(number > limit)
+        add_message(record, :greater_than, { count_text: @limit_texts[:greater_than] })
+      end
       limit = @greater_than_or_equal_to
       if !limit.nil? && !(number >= limit)
         add_message(record, :greater_than_or_equal_to, { count_text: @limit_texts[:greater_than_or_equal_to] })

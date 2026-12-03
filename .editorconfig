@@ -1,5 +1,6 @@
 # What script/gate checks on every commit, for editors that read this file:
-# UTF-8, LF, a final newline, no trailing whitespace, two-space indentation.
+# UTF-8, LF, a final newline, no trailing whitespace, two-space indentation,
+# and 120-character lines in the framework's and the CLI's Ruby.
 root = true
 
 [*]
@@ -9,6 +10,10 @@ insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
+
+# The framework's and the CLI's Ruby: script/gate checks the limit.
+[{cybertrain/**.rb,cybertrain.rb,exe/*}]
+max_line_length = 120
 
 # Test snapshots are program output, compared byte for byte.
 [*.expected]

@@ -33,7 +33,9 @@ module Cybertrain
           # TurboStreams (NAME_HOMES in script/check-reserved-names).
           helper_arity!(name, args, 0, 0)
           helper_no_keywords!(name, kwargs)
-          raise CallSyntaxError, "turbo_stream takes no block (turbo_stream.replace \"id\" do ... end does)" unless block.nil?
+          unless block.nil?
+            raise CallSyntaxError, "turbo_stream takes no block (turbo_stream.replace \"id\" do ... end does)"
+          end
 
           TurboStreamBuilder.new(self, interp, env)
         when "signed_stream_name" then signed_stream_name(args)
