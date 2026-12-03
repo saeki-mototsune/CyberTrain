@@ -66,6 +66,7 @@ test "a write waiting for the lock lets the holder commit (one worker)" do
   wait_for_lock(log)
   assert_equal ["locked"], log
 
+  DB.reset_busy_stats
   started = monotonic
   DB.with { |c| c.execute("INSERT INTO events (who) VALUES (?)", ["waiter"]) }
   waited = monotonic - started
@@ -75,6 +76,15 @@ test "a write waiting for the lock lets the holder commit (one worker)" do
   # never the busy handler's 5 s give-up.
   assert waited < 2.0, "the waiter took #{waited.round(2)} s"
   assert_equal ["locked", "committed"], log
+  # DB.busy_stats saw one wait, retried every 100 us, about as long as the
+  # waiter's own clock saw it (docs/design.md D108).
+  stats = DB.busy_stats
+  assert_equal 1, stats.busy_waits
+  assert stats.busy_retries >= 1, "retries: #{stats.busy_retries}"
+  assert stats.busy_wait_seconds > HOLD / 2, "counted #{stats.busy_wait_seconds} s of a #{HOLD} s hold"
+  assert stats.busy_wait_seconds <= waited, "counted #{stats.busy_wait_seconds} s, waited #{waited} s"
+  assert_equal stats.busy_wait_seconds, stats.busy_max_wait
+  assert_equal 0, stats.busy_timeouts
   rows = DB.with { |c| c.execute("SELECT who FROM events ORDER BY id") }
   assert_equal ["holder", "waiter"], rows.map { |r| r["who"].to_s }
   DB.disconnect
@@ -88,6 +98,7 @@ test "BEGIN IMMEDIATE waiting for the lock lets the holder commit (one worker)" 
   holder = start_holder(log)
   wait_for_lock(log)
 
+  DB.reset_busy_stats
   started = monotonic
   DB.transaction(immediate: true) do |c|
     c.execute("INSERT INTO events (who) VALUES (?)", ["second"])
@@ -96,6 +107,8 @@ test "BEGIN IMMEDIATE waiting for the lock lets the holder commit (one worker)" 
   holder.join
 
   assert waited < 2.0, "the second transaction took #{waited.round(2)} s"
+  # The BEGIN waited; the INSERT and COMMIT inside it did not.
+  assert_equal 1, DB.busy_stats.busy_waits
   rows = DB.with { |c| c.execute("SELECT who FROM events ORDER BY id") }
   assert_equal ["holder", "second"], rows.map { |r| r["who"].to_s }
   DB.disconnect
@@ -112,6 +125,7 @@ test "a write gives up with database is locked after the wait limit" do
   holder = start_holder(log, DB::Connection::BUSY_WAIT_LIMIT + 1.0)
   wait_for_lock(log)
 
+  DB.reset_busy_stats
   started = monotonic
   message = ""
   begin
@@ -125,8 +139,55 @@ test "a write gives up with database is locked after the wait limit" do
   assert_includes message, "database is locked"
   assert waited >= DB::Connection::BUSY_WAIT_LIMIT, "gave up after #{waited.round(2)} s"
   assert_equal ["locked", "committed"], log
+  # The wait that gave up is counted as a wait and as a timeout, with its
+  # whole time.
+  stats = DB.busy_stats
+  assert_equal 1, stats.busy_waits
+  assert_equal 1, stats.busy_timeouts
+  assert stats.busy_wait_seconds >= DB::Connection::BUSY_WAIT_LIMIT - 0.01, "counted #{stats.busy_wait_seconds} s"
+  assert stats.busy_max_wait >= DB::Connection::BUSY_WAIT_LIMIT - 0.01, "longest #{stats.busy_max_wait} s"
   rows = DB.with { |c| c.execute("SELECT who FROM events ORDER BY id") }
   assert_equal ["holder"], rows.map { |r| r["who"].to_s }
+  DB.disconnect
+end
+
+# A statement that gets its lock at once never reaches the busy handler, so
+# it leaves every counter as it was; DB.reset_busy_stats sets them to zero.
+test "statements that do not wait leave the busy counters alone" do
+  reset_busy_file
+  DB.connect(BUSY_PATH, size: 4)
+  DB.with { |c| c.exec_script("CREATE TABLE events (id INTEGER PRIMARY KEY, who TEXT);") }
+  log = []
+  holder = start_holder(log)
+  wait_for_lock(log)
+  DB.reset_busy_stats
+  DB.with { |c| c.execute("INSERT INTO events (who) VALUES (?)", ["waiter"]) }
+  holder.join
+  before = DB.busy_stats
+  assert_equal 1, before.busy_waits
+
+  DB.with do |c|
+    5.times { |i| c.execute("INSERT INTO events (who) VALUES (?)", ["alone #{i}"]) }
+    c.execute("SELECT who FROM events")
+  end
+  DB.transaction(immediate: true) { |c| c.execute("DELETE FROM events WHERE who = ?", ["alone 0"]) }
+  after = DB.busy_stats
+  assert_equal before.busy_waits, after.busy_waits
+  assert_equal before.busy_retries, after.busy_retries
+  assert_equal before.busy_wait_seconds, after.busy_wait_seconds
+  assert_equal before.busy_max_wait, after.busy_max_wait
+  assert_equal 0, after.busy_timeouts
+
+  DB.reset_busy_stats
+  stats = DB.busy_stats
+  assert_equal 0, stats.busy_waits
+  assert_equal 0, stats.busy_retries
+  assert_equal 0.0, stats.busy_wait_seconds
+  assert_equal 0.0, stats.busy_max_wait
+  assert_equal 0, stats.busy_timeouts
+  DB.with { |c| c.execute("INSERT INTO events (who) VALUES (?)", ["after reset"]) }
+  assert_equal 0, DB.busy_stats.busy_waits
+  assert_equal 0, DB.busy_stats.busy_retries
   DB.disconnect
 end
 

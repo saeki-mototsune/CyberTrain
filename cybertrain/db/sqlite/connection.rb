@@ -72,9 +72,10 @@ module Cybertrain
         # back; -1 while nothing was replaced.
         @restore_synchronous = -1
         # The busy handler's slot (SQLite3.cybertrain_sqlite_set_busy_handler):
-        # its limit and when the current wait started. Freed by #close, after
-        # sqlite3_close, the last call that could reach the handler.
-        @busy = SQLite3.malloc(16)
+        # its limit, when the current wait started and how far that wait is
+        # counted in DB.busy_stats. Freed by #close, after sqlite3_close, the
+        # last call that could reach the handler.
+        @busy = SQLite3.malloc(24)
         # SQL text => its prepared statement, kept for the life of the
         # connection: an app runs the same few queries on every request, and
         # preparing one (parsing the SQL against the schema) cost more than
