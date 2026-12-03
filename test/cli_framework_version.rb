@@ -223,4 +223,69 @@ test "an application on the command's own release, or on a path, passes the CLI'
   assert_includes assert_raises("Cybertrain::CLI::InvalidArgument") { Cybertrain::CLI.require_framework_version! }, "cybertrain 999.0.0 (spin.toml)"
 end
 
+# A command run from a checkout (exe/cybertrain records its commit) and an
+# application whose spin.lock pins another commit of the same release
+# (docs/design.md D112).
+OTHER = "fedcba9876543210fedcba9876543210fedcba98".freeze
+
+test "the commit spin.lock pins: a git lock's ref, an index lock's while spin.toml allows it" do
+  app(git_dep("v1.2.3"), git_lock("1.2.3"))
+  assert_equal SHA, FrameworkVersion.locked_ref(".")
+  assert_equal SHA, FrameworkVersion.pinned_commit(".")
+  app("\"~> 1.2\"", git_lock("1.2.3"))
+  assert_equal SHA, FrameworkVersion.pinned_commit(".")
+  # spin selects from the index instead of building the lock.
+  app("\"1.3.0\"", git_lock("1.2.3"))
+  assert_equal "", FrameworkVersion.pinned_commit(".")
+  app("{ path = \"../cybertrain\" }", git_lock("1.2.3"))
+  assert_equal "", FrameworkVersion.pinned_commit(".")
+  app(git_dep("v1.2.3"), path_lock("1.2.3"))
+  assert_equal "", FrameworkVersion.pinned_commit(".")
+  app(git_dep("v1.2.3"), "")
+  assert_equal "", FrameworkVersion.locked_ref(".")
+  assert_equal "", FrameworkVersion.pinned_commit(".")
+end
+
+test "a checkout at another commit than the pinned one of its release is named, with the ways out" do
+  app(git_dep("v1.2.3"), git_lock("1.2.3"))
+  warning = FrameworkVersion.drift(".", "1.2.3", "/src/cybertrain", OTHER)
+  assert_includes warning, "warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654"
+  assert_includes warning, "spin.lock pins the framework at commit 0123456789ab (cybertrain 1.2.3)"
+  assert_includes warning, "framework API the pinned commit does not have"
+  assert_includes warning, "or check out 0123456789ab in /src/cybertrain, or pass --unpinned"
+  # No copy of the pinned release here: the way to find one.
+  assert_includes warning, "the cybertrain-1.2.3 directory `cybertrain spin flags` names"
+  FileTree.make_dirs("vendor/packages/cybertrain-1.2.3/exe")
+  File.write("vendor/packages/cybertrain-1.2.3/exe/cybertrain", "")
+  assert_includes FrameworkVersion.drift(".", "1.2.3", "/src/cybertrain", OTHER),
+                  "  ruby -I ./vendor/packages/cybertrain-1.2.3 ./vendor/packages/cybertrain-1.2.3/exe/cybertrain ...    # the pinned commit's command"
+  FileTree.remove("vendor")
+end
+
+test "no warning for the pinned commit, an unknown commit, another release or no pinned commit" do
+  app(git_dep("v1.2.3"), git_lock("1.2.3"))
+  assert_equal "", FrameworkVersion.drift(".", "1.2.3", "/src/cybertrain", SHA)
+  # The gem, and the command spin builds, know no commit.
+  assert_equal "", FrameworkVersion.drift(".", "1.2.3", "", "")
+  # Another release is problem's refusal, not a warning.
+  assert_equal "", FrameworkVersion.drift(".", "1.3.0", "/src/cybertrain", OTHER)
+  app("{ path = \"../cybertrain\" }", git_lock("1.2.3"))
+  assert_equal "", FrameworkVersion.drift(".", "1.2.3", "/src/cybertrain", OTHER)
+end
+
+test "the application commands warn and go on; --unpinned, after the command, silences them" do
+  app(git_dep("v#{Cybertrain::VERSION}"), git_lock(Cybertrain::VERSION))
+  FileTree.make_dirs("vendor/packages/cybertrain-#{Cybertrain::VERSION}/exe")
+  File.write("vendor/packages/cybertrain-#{Cybertrain::VERSION}/exe/cybertrain", "")
+  FrameworkVersion.record_source("/src/cybertrain", OTHER)
+  # Past the check: the usage of an unknown generator, then of db.
+  assert_equal 1, Cybertrain::CLI.run(["generate", "nothing"])
+  assert_equal 1, Cybertrain::CLI.run(["db"])
+  puts "-- --unpinned"
+  assert_equal 1, Cybertrain::CLI.run(["generate", "nothing", "--unpinned"])
+  assert_equal 1, Cybertrain::CLI.run(["db", "--unpinned"])
+  FrameworkVersion.record_source("", "")
+  FileTree.remove("vendor")
+end
+
 Cybertrain::Test.run!

@@ -2,7 +2,33 @@
 # The `cybertrain` command as installed by `gem install cybertrain`: the CLI
 # sources are plain Ruby that also run under CRuby (bin/cybertrain.rb is the
 # same entry point, compiled by spin).
+
+# An application's sources are UTF-8, whatever the locale says: under
+# LANG=C or LC_ALL=POSIX CRuby reads a file as US-ASCII, and a generator
+# that strips or matches a line of config/routes.rb, a view or a locale
+# holding Japanese raised Encoding::CompatibilityError halfway through its
+# edits (docs/design.md D112). Spinel's strings are bytes and never needed
+# this; the gem and `ruby -I. exe/cybertrain` both start here.
+Encoding.default_external = Encoding::UTF_8
+
 require "cybertrain/cli"
+
+# Run from a checkout of the framework (`ruby -I. exe/cybertrain`, a git
+# clone holding exe/), the command is that checkout's commit, which its
+# version does not name; FrameworkVersion.drift compares it with the commit
+# the application's spin.lock pins. The gem has no .git, and stays "".
+# git runs without the variables that point it at another repository (a
+# git hook sets GIT_DIR for the one being committed to).
+source = File.expand_path("..", __dir__)
+if File.exist?(File.join(source, ".git"))
+  git_env = %w[GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY].to_h { |name| [name, nil] }
+  commit = begin
+    IO.popen(git_env, ["git", "-C", source, "rev-parse", "--verify", "-q", "HEAD"], err: File::NULL, &:read).to_s.strip
+  rescue SystemCallError
+    ""
+  end
+  Cybertrain::CLI::FrameworkVersion.record_source(source, commit) if commit.match?(/\A\h{40}(\h{24})?\z/)
+end
 
 # Ctrl-C reaches the whole process group: the child (`spin run NAME`, a
 # build) stops itself, and CRuby raises Interrupt out of `system` here.

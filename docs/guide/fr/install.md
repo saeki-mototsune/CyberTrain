@@ -1,5 +1,5 @@
 ---
-source_sha256: 37556b59e16e8bcf70ddcb993c342974ed7c2a50f3c22d4b4cd053a11ef48d9a
+source_sha256: f45a403d10d7ea8f47b559997097de44a95c0cdc3d3894417f62e29a9ab005f0
 ---
 # Installer cybertrain
 
@@ -373,6 +373,21 @@ application qui dépend d’une copie locale du framework (`path = ...`) n’est
 pas vérifiée. Une application sans `spin.lock` est comparée à la version que
 nomme son `spin.toml` (`"X.Y.Z"` ou `ref = "vX.Y.Z"`)&nbsp;; une branche, un
 commit ou une plage n’en nomme aucune, elle n’est donc pas vérifiée.
+
+La version ne dit pas tout quand la commande tourne depuis une copie locale
+du framework (`ruby -I. exe/cybertrain`)&nbsp;: entre deux versions, main
+garde le numéro de la dernière version publiée, et ses modèles peuvent
+appeler une API que cette version n’a pas encore. Une commande lancée depuis
+une copie git compare donc aussi le commit de la copie à celui que
+`spin.lock` verrouille et, quand les deux diffèrent, affiche un avertissement
+qui les nomme tous deux, puis continue. Lancez la commande de la version
+verrouillée elle-même, que l’avertissement affiche (`ruby -I DIR
+DIR/exe/cybertrain ...`, DIR étant `cybertrain-X.Y.Z` sous
+`~/.cache/spin/packages/`, ou sous `vendor/packages/` dans l’application),
+ou placez la copie sur le commit verrouillé&nbsp;; ajoutez `--unpinned` après
+la commande (`cybertrain generate scaffold ... --unpinned`) pour utiliser la
+copie volontairement, sans l’avertissement. Le gem ne connaît aucun commit et
+n’avertit jamais.
 
 Reverrouiller n’est qu’une étape d’une mise à jour. [Mise à jour](upgrading.md) décrit
 toute la procédure, et ce que chaque version change pour une application.
