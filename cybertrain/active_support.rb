@@ -74,7 +74,7 @@ module ActiveSupport
     def skip_before_action(name, only: [], except: []) = nil
     def rate_limit(to:, within:, only: [], except: [], by: :client_ip, with: nil, if: nil, unless: nil, name: "",
                    store: :cache, redirect_to: "", alert: "") = nil
-    def rescue_from(klass, with: nil, &block) = nil
+    def rescue_from(klass, with: nil, exact: false, &block) = nil
     def helper_method(*names) = nil
     def layout(name = nil, only: [], except: []) = nil
     def content_security_policy(&block) = nil

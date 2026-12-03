@@ -1,5 +1,6 @@
 ok   every registers tasks in order
 ok   every refuses a bad interval, an empty name and a taken one
+ok   every names the rejected value, escaped and cut short, and checks the name first
 ok   the first tick only schedules; a task runs when due and not before
 ok   a raising task is logged and does not stop the others
 ok   last_tick is the time of the latest tick
@@ -15,4 +16,4 @@ ok   every continues from last_run_at after schedule_all
 ok   a task that never ran takes its current schedule when that is earlier than the stored next run
 ok   a task that sets the locale does not leave it for the next task on the same thread
 ok   start! starts the thread once; stop! asks it to end
-17 tests, 114 assertions, 0 failures
+18 tests, 133 assertions, 0 failures

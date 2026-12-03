@@ -185,6 +185,9 @@ module Cybertrain
       # would block every later `with` for good, and (see `note`) must not
       # replace the exception the block is propagating either: this runs from
       # `with`'s ensure.
+      # A DB.transaction(durable: true) set `PRAGMA synchronous = FULL` on
+      # the connection (Connection#durable!); it is put back here, once the
+      # transaction is over, whichever way the block left.
       # A connection whose ROLLBACK failed (:failed) is still inside the
       # transaction, where the next checkout's plain `execute` would write
       # into it and a later check-in would discard that write under the wrong
@@ -207,6 +210,12 @@ module Cybertrain
               note(:error, "could not roll back a transaction left open on the in-memory or temporary connection; " \
                            "it stays in the pool inside that transaction (closing it would drop the database)")
             end
+          end
+          # After the rollback: SQLite refuses the PRAGMA inside a
+          # transaction. A no-op unless a DB.transaction(durable: true) ran.
+          unless conn.restore_synchronous!
+            note(:warn, "could not put PRAGMA synchronous back after a durable transaction; " \
+                        "the pooled connection keeps synchronous = FULL")
           end
           nil
         ensure
