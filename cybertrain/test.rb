@@ -14,6 +14,7 @@
 # runs them through Test.before_case / Test.run_body / Test.after_case, the
 # top-level form through Test.run_top_level_case.
 require "cybertrain/db/error"
+require "cybertrain/exception_lineage"
 require "cybertrain/clock"
 require "cybertrain/test/time_helpers"
 
