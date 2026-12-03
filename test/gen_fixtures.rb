@@ -262,7 +262,8 @@ test "gen writes gen/test/data.rb and --check reports it stale" do
   bundle = File.read("#{root}/gen/tests.rb")
   assert_includes bundle, "require \"cybertrain/test_help\"\n"
   assert_includes bundle, "require_relative \"test/data\"\n"
-  assert_includes bundle, "Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS)"
+  assert_includes bundle, "Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS,"
+  assert_includes bundle, "Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, Gen::TestData::FIXTURE_ENCRYPTED, Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)\n"
   assert_includes bundle, "Cybertrain::Test.before_each_bundled(Gen::Tests.fixtures_hook)\n"
   # The Runner's sweep of gen/test/ removes only gen's own copies.
   assert_not_includes data, Cybertrain::Gen::TestScan::FOOTER
@@ -282,6 +283,41 @@ test "with test/ and no fixtures, data.rb holds the tables and empty lists" do
   assert_includes data, "TABLES = [\n      \"comments\",\n      \"posts\"\n    ].freeze"
   assert_includes data, "FIXTURE_SQL = Array.new(0) { \"\" }.freeze"
   assert_includes data, "FIXTURE_TIMESTAMPS = Array.new(0) { 0 }.freeze"
+  assert_includes data, "FIXTURE_ENCRYPTED_COUNTS = Array.new(0) { 0 }.freeze"
+  assert_includes data, "FIXTURE_ENCRYPTED = Array.new(0) { \"\" }.freeze"
+  assert_includes data, "FIXTURE_ENCRYPTED_COLUMNS = Array.new(0) { \"\" }.freeze"
+end
+
+# docs/design.md D110: Post `encrypts :secret_note`. The fixture holds the
+# text; its INSERT binds a `?` there, before the timestamps', which
+# Test::Database fills with the payload at load time (test/test_database.rb).
+test "a column the model encrypts is a bound value, its text kept for the load" do
+  files = { "posts.yml" => "one:\n  title: First\n  secret_note: \"it's plain\"\n  body: b\n" \
+                           "two:\n  title: Second\n  secret_note: ~\n" \
+                           "three:\n  secret_note: \"\"\n  title: Third\n" }
+  rows = scan(files)
+  one = row(rows, "one")
+  assert_equal %w[id title secret_note body created_at updated_at], one.row_columns
+  assert_equal [Crc32.fixture_id("one").to_s, "'First'", "?", "'b'", "?", "?"], one.row_values
+  assert_equal ["it's plain"], one.row_encrypted
+  assert_equal ["secret_note"], one.row_encrypted_columns
+  # NULL stays NULL: nothing to encrypt.
+  assert_equal "NULL", row(rows, "two").row_values[2]
+  assert_equal [], row(rows, "two").row_encrypted
+  # An empty text is encrypted, as a save would.
+  assert_equal [""], row(rows, "three").row_encrypted
+  assert_equal "?", row(rows, "three").row_values[1]
+  data = emitted(files)
+  assert_includes data, "FIXTURE_TIMESTAMPS = [2, 2, 2].freeze"
+  assert_includes data, "FIXTURE_ENCRYPTED_COUNTS = [1, 0, 1].freeze"
+  assert_includes data, "FIXTURE_ENCRYPTED = [\n      \"it's plain\",\n      \"\"\n    ].freeze"
+  assert_includes data, "FIXTURE_ENCRYPTED_COLUMNS = [\n      \"posts.secret_note\",\n      \"posts.secret_note\"\n    ].freeze"
+  assert_not_includes data, "'it''s plain'"
+  # The text is still checked as the column's: a NUL byte is refused.
+  assert_equal "test/fixtures/posts.yml:2: a NUL byte is not allowed", refusal("posts.yml" => "one:\n  secret_note: \"a\\u0000b\"\n")
+  # Without `encrypts`, the same column is a literal.
+  plain = scan("comments.yml" => "one:\n  commenter: x\n  body: y\n  extras: '{}'\n  seen_on: 2026-11-01\n")
+  assert_equal [], plain[0].row_encrypted
 end
 
 test "the fixture app's gen/test/data.rb and gen/tests.rb match the emitters (fixture stale otherwise)" do

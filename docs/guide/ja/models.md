@@ -1,5 +1,5 @@
 ---
-source_sha256: 933abe3d53f343d4ecf4abf10b36f66aa802b70dc593444f266211358081baa0
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # モデルとデータベース
 
@@ -470,6 +470,7 @@ end
 - `where`、`where_like`、`where_between`、`update_all`、`increment`、`upsert`、`uniqueness`、一括書き込みはこのカラムを拒みます（`ArgumentError`）。`pluck` は暗号文を返します。
 - `to_json` と `as_json` は、Rails と同じく復号したテキストを含みます。ページに出すものからはこのカラムを外してください。
 - 保存された値が空なら `""` と読まれるので、`default: "''"` で追加した NOT NULL のカラムは、行が保存し直される前でも読めます。
+- フィクスチャはこのカラムにテキストを書き、フィクスチャを読み込むときに行は暗号化して保存されます（[フィクスチャ](testing.md#fixtures)を見てください）。
 - ないもの：`deterministic: true`、Rails の `ActiveRecord::Encryption` の暗号文を読むこと（鍵の導出と形式が違います）。
 
 ### 鍵と入れ替え
@@ -484,22 +485,18 @@ Account.find_each { |account| account.update_columns(api_key: account.api_key) }
 
 ### すでにテキストのあるカラムを暗号化する
 
-`encrypts` を足す前に書かれた行は平文を持っていて、それを読むと `Cybertrain::Encryptor::Error` になります。アプリケーションのコマンド（`./<app> encrypt_api_keys`）から、SQL で一度だけ暗号化してください：
+`encrypts` を足す前に書かれた行は平文を持っていて、それを読むと `Cybertrain::Encryptor::Error` になります。マイグレーションで一度だけ暗号化してください：
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-`NOT LIKE '1:%'` は、二回目の実行で暗号文をもう一度暗号化しないためのものです。平文が `1:` で始まりうるなら外してください。Rails が暗号化した値は、まず Rails のアプリケーションで復号し、それからここで同じように暗号化します。
+`cybertrain db migrate` は、NULL でも空でもなく、すでに暗号文（`1:` で始まるもの）でもない値をすべて、そのバージョンのトランザクションの中で書き直します。そのため、もう一度実行しても何も変わりません。平文そのものが `1:` で始まる値は暗号文とみなされ、そのまま残ります。`db rollback` は `decrypt_column :accounts, :api_key` を実行してテキストを書き戻します（`up` や `down` に書くこともできます）。どちらも `CYBERTRAIN_ENCRYPTION_KEY` が必要で、なければ行を読む前に止まります。また、テーブルには `id` カラムが必要です。バージョンにトランザクションのない MySQL では、途中で失敗するとそこまでの行は暗号化されたまま残り、もう一度マイグレーションすれば残りを済ませます。Rails が暗号化した値は、まず Rails のアプリケーションで復号し、それからここで同じように暗号化します。
 
 ## ページネーション
 

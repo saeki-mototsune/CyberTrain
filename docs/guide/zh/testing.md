@@ -1,5 +1,5 @@
 ---
-source_sha256: e9188c2e8ad926f70093b44dd80d29f065a1415fc287026b5f08046971b0fe04
+source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
 ---
 # 测试应用
 
@@ -146,6 +146,7 @@ two:
 
 - 没有 `id:` 的行会得到 Rails 为其标签计算的 id（`ActiveRecord::FixtureSet.identify`），所以一个标签的 id 和在 Rails 应用中相同。`author: alice` 会把 `author_id` 设为 alice 的 id。
 - 日期时间是 UTC。行中省略的 `created_at` 和 `updated_at` 取每个测试之前插入该行时时钟的时间。
+- 模型 `encrypts` 的列（[加密列](models.md#encrypted-columns)）写成它的文本（`secret: secret-plain`）。该行用 `CYBERTRAIN_ENCRYPTION_KEY` 加密后存储，每次加载 fixture 都生成新的密文，所以记录读到的是文本，表中存的是 `1:...`。和启动一样，测试也需要这个密钥：没有它，加载会以 `Cybertrain::Encryptor::Error` 失败，并指出列和变量。
 - `articles(:one)` 返回该行的 `Article.find`；未知的标签会抛出 `Cybertrain::Test::FixtureNotFound`。每次调用一个标签。
 - 夹具在 gen 运行时检查，但它的错误只会让测试运行停止：`spin run gen`（因此还有 `cybertrain db migrate`，脚手架的夹具会先于它出现）会继续，而 `cybertrain test` 输出 `test/fixtures/<table>.yml:<行>: ...` 并以 1 退出。
 - 和 Rails 一样，指向某个父行的夹具会让这个父行无法删除：一旦 `comments.yml` 中有 `article: one`，脚手架的 “should destroy article” 就会因外键而失败。请声明 `has_many :comments, dependent: :destroy`，或让子夹具指向另一行（`article: two`），或删除一个没有被引用的行。

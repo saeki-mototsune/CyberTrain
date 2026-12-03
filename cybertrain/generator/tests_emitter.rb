@@ -197,7 +197,10 @@ module Cybertrain
           out << "    # Steps 1-2 of every test: the database cleared, the fixtures loaded.\n"
           out << "    def self.fixtures_hook\n"
           out << "      -> {\n"
-          out << "        Cybertrain::Test::Database.clear_and_load!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, Gen::TestData::FIXTURE_TIMESTAMPS)\n"
+          out << "        Cybertrain::Test::Database.clear_and_load_fixtures!(Gen::TestData::TABLES, Gen::TestData::FIXTURE_SQL, " \
+                 "Gen::TestData::FIXTURE_TIMESTAMPS,\n"
+          out << "                                                            Gen::TestData::FIXTURE_ENCRYPTED_COUNTS, " \
+                 "Gen::TestData::FIXTURE_ENCRYPTED, Gen::TestData::FIXTURE_ENCRYPTED_COLUMNS)\n"
           out << "        nil\n"
           out << "      }\n"
           out << "    end\n"

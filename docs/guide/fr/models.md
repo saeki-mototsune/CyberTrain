@@ -1,5 +1,5 @@
 ---
-source_sha256: 933abe3d53f343d4ecf4abf10b36f66aa802b70dc593444f266211358081baa0
+source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
 ---
 # Modèles et base de données
 
@@ -893,6 +893,8 @@ colonne ne peut pas être cherchée&nbsp;:
 - Une valeur stockée vide se lit `""`, si bien qu’une colonne NOT NULL
   ajoutée avec `default: "''"` reste lisible avant que ses lignes soient
   enregistrées à nouveau.
+- Une fixture donne à la colonne son texte, et la ligne est stockée
+  chiffrée au chargement des fixtures (voir [Fixtures](testing.md#fixtures)).
 - Non disponibles&nbsp;: `deterministic: true`, et la lecture des charges de
   l’`ActiveRecord::Encryption` de Rails (sa dérivation de clé et son format
   diffèrent).
@@ -923,26 +925,30 @@ sans elle lève `Cybertrain::Encryptor::Error`.
 ### Chiffrer une colonne qui contient déjà du texte
 
 Les lignes écrites avant l’ajout d’`encrypts` contiennent du texte en clair,
-et en lire une lève `Cybertrain::Encryptor::Error`. Chiffrez-les une fois en
-SQL, depuis une commande de l’application (`./<app> encrypt_api_keys`)&nbsp;:
+et en lire une lève `Cybertrain::Encryptor::Error`. Chiffrez-les une fois
+avec une migration&nbsp;:
 
 ```ruby
-# bin/<app>.rb
-Cybertrain::Main.command("encrypt_api_keys", "encrypt accounts.api_key written before encrypts") do |_argv|
-  Cybertrain::DB.transaction do |c|
-    c.execute("SELECT id, api_key FROM accounts WHERE api_key IS NOT NULL AND api_key NOT LIKE '1:%'").each do |row|
-      payload = Cybertrain::Crypto.encrypt(Cybertrain::Cast.str(row["api_key"]))
-      c.execute("UPDATE accounts SET api_key = ? WHERE id = ?", [payload, Cybertrain::Cast.int(row["id"])])
-    end
+# db/migrate/20261201000000_encrypt_account_api_keys.rb
+class EncryptAccountApiKeys < Cybertrain::Migration::Base
+  def change
+    encrypt_column :accounts, :api_key
   end
-  0
 end
 ```
 
-Le `NOT LIKE '1:%'` empêche un second passage de chiffrer à nouveau une
-charge&nbsp;; retirez-le si des valeurs en clair peuvent commencer par `1:`.
-Les valeurs que Rails a chiffrées sont d’abord déchiffrées dans
-l’application Rails, puis chiffrées ici de la même façon.
+`cybertrain db migrate` réécrit chaque valeur qui n’est ni NULL, ni vide, ni
+déjà une charge (qui commence par `1:`), dans la transaction de la version,
+si bien qu’un second passage ne change rien&nbsp;; une valeur en clair qui
+commence elle-même par `1:` est prise pour une charge et laissée telle
+quelle. `db rollback` exécute `decrypt_column :accounts, :api_key`, qui
+réécrit le texte (on peut aussi l’écrire dans `up` ou `down`). Les deux ont
+besoin de `CYBERTRAIN_ENCRYPTION_KEY` et s’arrêtent sans elle avant de lire
+une ligne, et la table doit avoir une colonne `id`. Sur MySQL, où une
+version n’a pas de transaction, un échec en cours de route laisse chiffrées
+les lignes déjà traitées, et migrer à nouveau termine les autres. Les
+valeurs que Rails a chiffrées sont d’abord déchiffrées dans l’application
+Rails, puis chiffrées ici de la même façon.
 
 ## Pagination
 

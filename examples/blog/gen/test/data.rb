@@ -20,6 +20,9 @@ module Gen
       "INSERT INTO \"users\" (\"id\", \"email_address\", \"password_digest\", \"admin\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (298486374, 'two@example.com', '$pbkdf2-sha256$i=1000$Di4aRryuOtDWZbLp5uVIfg$et5GPodQhaZphHt0ZPOqWLCSZu2oHhGJaLaK0ybh6Ps', 0, 0, ?, ?)"
     ].freeze
     FIXTURE_TIMESTAMPS = [0, 0, 2, 2, 2].freeze
+    FIXTURE_ENCRYPTED_COUNTS = [0, 0, 0, 0, 0].freeze
+    FIXTURE_ENCRYPTED = Array.new(0) { "" }.freeze
+    FIXTURE_ENCRYPTED_COLUMNS = Array.new(0) { "" }.freeze
     LABELS_articles = ["one", "two"].freeze
     IDS_articles = [980190962, 298486374].freeze
     LABELS_comments = ["one"].freeze

@@ -15,7 +15,11 @@
 # booleans true / false as 1 / 0, dates as YYYY-MM-DD and datetimes read
 # as UTC into Cast.sql_datetime's text; `~`, `null` and an empty value are
 # NULL. A table's created_at / updated_at that a row leaves out are bound
-# at insert to the Clock's time (row_timestamps, each a `?`).
+# at insert to the Clock's time (row_timestamps, each a `?`). A column the
+# table's model `encrypts` is written as plain text and stored encrypted:
+# its value is a `?` too, its text kept in row_encrypted, which
+# Test::Database encrypts with the configured key at load time
+# (docs/design.md D110).
 #
 # Refused, as ArgumentError "<path>:<line>: problem": ERB (`<%` anywhere),
 # a file that names no table of db/schema.rb, a key that is neither a
@@ -41,8 +45,12 @@ module Cybertrain
     # filled timestamps). row_id is -1 for a table without an id column.
     # row_refs holds each belongs_to by label as "<parent table>\t<label>\t
     # <line>\t<association>", checked against the parent's file by scan.
+    # row_encrypted holds the text of each value of an `encrypts` column,
+    # in column order, and row_encrypted_columns those columns: each is a
+    # `?` of row_values, all before the timestamps' (D110).
     class FixtureRow
-      attr_reader :row_table, :row_label, :row_id, :row_columns, :row_values, :row_line, :row_timestamps, :row_refs
+      attr_reader :row_table, :row_label, :row_id, :row_columns, :row_values, :row_line, :row_timestamps, :row_refs,
+                  :row_encrypted, :row_encrypted_columns
 
       def initialize(table, label, id, columns, values, line, timestamps, refs)
         @row_table = table
@@ -53,6 +61,16 @@ module Cybertrain
         @row_line = line
         @row_timestamps = timestamps
         @row_refs = refs
+        @row_encrypted = Array.new(0) { "" }
+        @row_encrypted_columns = Array.new(0) { "" }
+      end
+
+      # Sets row_encrypted and row_encrypted_columns after `new`, so the
+      # eight arguments every caller passes stay as they are.
+      def assign_encrypted(values, columns)
+        @row_encrypted = values
+        @row_encrypted_columns = columns
+        nil
       end
     end
 
@@ -222,6 +240,8 @@ module Cybertrain
         columns = Array.new(0) { "" }
         values = Array.new(0) { "" }
         refs = Array.new(0) { "" }
+        encrypted = Array.new(0) { "" }
+        encrypted_columns = Array.new(0) { "" }
         id = 0
         given = false
         keys.each do |k|
@@ -256,6 +276,13 @@ module Cybertrain
             end
           else
             literal = FixtureScan.sql_literal(path, k, table.name, column.type) unless k.entry_null
+            if !k.entry_null && FixtureScan.encrypts_column?(info, name)
+              # Checked as the column's type above; bound at load time to
+              # its payload (Test::Database, D110).
+              literal = "?"
+              encrypted << k.entry_text
+              encrypted_columns << name
+            end
           end
           if columns.include?(target)
             FixtureScan.refuse_fixture(path, k.entry_line, "#{table.name}: #{target} is set twice in #{label.inspect}")
@@ -277,7 +304,9 @@ module Cybertrain
           columns.unshift("id")
           values.unshift(id.to_s)
         end
-        FixtureRow.new(table.name, label, id, columns, values, line, timestamps, refs)
+        row = FixtureRow.new(table.name, label, id, columns, values, line, timestamps, refs)
+        row.assign_encrypted(encrypted, encrypted_columns)
+        row
       end
 
       # Two labels of one file with one id, named at the second's line.
@@ -385,6 +414,13 @@ module Cybertrain
         class_name = ModelNaming.model_class_name(table_name)
         model_infos.each { |info| return info if info.class_name == class_name }
         nil
+      end
+
+      # Whether the table's model declares `encrypts <name>`.
+      def self.encrypts_column?(info, name)
+        return false if info.nil?
+
+        info.encrypted.include?(name)
       end
 
       # The model's `belongs_to <name>`, or nil.

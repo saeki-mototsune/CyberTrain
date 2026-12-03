@@ -16,6 +16,9 @@ module Gen
       "INSERT INTO \"posts\" (\"id\", \"title\", \"created_at\", \"updated_at\") VALUES (42, 'Second post', ?, ?)"
     ].freeze
     FIXTURE_TIMESTAMPS = [2, 1, 2].freeze
+    FIXTURE_ENCRYPTED_COUNTS = [0, 0, 0].freeze
+    FIXTURE_ENCRYPTED = Array.new(0) { "" }.freeze
+    FIXTURE_ENCRYPTED_COLUMNS = Array.new(0) { "" }.freeze
     LABELS_comments = ["greeting"].freeze
     IDS_comments = [115582124].freeze
     LABELS_posts = ["one", "two"].freeze

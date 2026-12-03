@@ -1,0 +1,7 @@
+ok   encrypt_column records an operation that change reverses with decrypt_column
+ok   migrating encrypts the plain values; NULL and empty values stay as they are
+ok   encrypting again changes nothing, and decrypting leaves plain values alone
+ok   rolling back change decrypts, and migrating again encrypts
+ok   without CYBERTRAIN_ENCRYPTION_KEY the version stops before reading a row and rolls back
+ok   a payload that does not decrypt names its row, and the version rolls back
+6 tests, 30 assertions, 0 failures
