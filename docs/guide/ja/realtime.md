@@ -1,5 +1,5 @@
 ---
-source_sha256: ef5fee540b06d127cd5f0f4d7e72eed9dd0b4a15c0efd9615205d60699999470
+source_sha256: 66da2b06083558b9b0604bdccd741c2e53aaa759026aa9f5cf21aa2ba7f85956
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -158,6 +158,37 @@ end
 ```
 
 `stream(content_type: "text/event-stream", status: :ok)` は `Transfer-Encoding: chunked` で応答し、ブロックが戻ると接続を閉じます。`SSE.event(data, event: "", id: "", retry_ms: 0)` はイベントを 1 つ整形します。クライアントが去ると `out.closed?` が true になり、それ以降の書き込みは何もしません。ブロックはセッション、flash、ヘッダーに触れてはいけません：それらはレスポンスの先頭と一緒に送られています。
+
+### 自前の SSE エンドポイント：再送してから追いかける
+
+`/cybertrain/stream` のエンドポイントはページ向けです。それ以外の読み手（上流のサービス、独自の形式の運用画面）には、アクションがテーブルを直接配信できます：クライアントの `Last-Event-ID` より後に取りこぼした分を再送し、そのあとは新しい行を読み続けます。`Cybertrain::Stream` にはそのための 4 つの呼び出しがあり、どれも同じ `Stream::Message`（`message_id`、`message_stream`、`message_payload`）を返します：
+
+```ruby app/controllers/feeds_controller.rb（抜粋）
+def orders
+  last = request.header("last-event-id").to_s
+  cursor = last.empty? ? Cybertrain::Stream.max_id : Cybertrain::Stream.clamp_cursor(last.to_i)
+  gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+  stream do |out|
+    out.write(Cybertrain::SSE.event("reload", event: "gap")) if gap
+    until out.closed?
+      messages = Cybertrain::Stream.messages_after(cursor)
+      messages.each do |m|
+        out.write(Cybertrain::SSE.event(m.message_payload, id: m.message_id.to_s)) if m.message_stream == "orders"
+      end
+      cursor = messages.last.message_id unless messages.empty?
+      break if messages.empty? && out.wait_closed(1)
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- `Stream.messages_after(cursor, limit = 100)` は `cursor` より後のすべてのストリームの行を古い順に読むので、同じ呼び出しが再送にも追いかけにもなります：空が返るまで最後の id から呼び直し、空になったら待ちます。`Stream.replay(names, cursor)` は指定したストリームだけを SQL で絞って読みます。
+- `Stream.max_id` は先頭、つまり最大の id です（最初のブロードキャストの前は 0）。クライアントが id を送ってこないときはここから始めます。
+- `Stream.clamp_cursor(cursor)` は先頭を超える id（別のデータベースのもの、作り直したデータベースのもの、作られた値）を先頭まで下げるので、次のブロードキャストはちゃんと送られます。それ以外の id はそのままです。
+- `Stream.cursor_gap?(cursor)` は、`cursor` より後の行がすでに削除されている（クライアントが `stream_retention` より長く離れていた）か、id が先頭を超えているときに true です。そのとき再送には欠けがあるので、上の `event: gap` のように、クライアントに再読み込みを促してください。残っている最も古い行のすぐ下に使われなかった id があると true を返すことがあるので、余分な再読み込みは起こりえますが、欠けを見逃すことはありません。先頭が戻らないよう、ポーラーは最新の行を古さにかかわらず残します。
+
+これは普通のアクションです：クライアントの認証と、読んでよいストリームの判断はここで行ってください（署名付きストリームトークンは標準のエンドポイントのものです）。MySQL では、[ブロードキャストがページに届くまで](#how-a-broadcast-reaches-a-page) にあるトランザクションの注意が、ポーラーと同じくこのループにも当てはまります。
 
 ## 署名付きストリーム名
 

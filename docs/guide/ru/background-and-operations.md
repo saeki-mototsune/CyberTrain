@@ -1,5 +1,5 @@
 ---
-source_sha256: 64210e858089b4291f337372f1b4354f98a5b523a66990cdbd5f673161c9f177
+source_sha256: 211b9c4f6e5b4f6692f53296beb167e0af235ec13e81657d1569d289240482f1
 ---
 # Фоновая работа и эксплуатация
 
@@ -626,6 +626,7 @@ end
 | 503 | `database unavailable` | он возбудил `Cybertrain::DB::Error` (файл отсутствует или не читается, пул закрыт) |
 | 503 | `worker stale` | фоновый `Scheduler` работает, и его последний такт старше `health_worker_stale` секунд (300): задача зависла или выполняется слишком долго |
 | 503 | `feed stale` | [фид WebSocket](external-services.md#consuming-websocket-feeds) в этом или другом процессе не сообщал своё состояние или ничего не получал (даже pong) в течение `health_feed_stale` секунд (180); см. [Состояние фидов](realtime.md#feed-health) |
+| 503 | текст проверки, `health check timed out` или `health check raised` | одна из собственных `health_checks` приложения ответила текстом, заняла больше `health_check_timeout` или бросила исключение; см. [Собственные проверки здоровья](configuration.md#health-checks-of-your-own) |
 
 Опрос пишется в лог, как любой запрос (две строки). Путь —
 `config.health_path` (`CYBERTRAIN_HEALTH_PATH`, по умолчанию `/up`; пустое

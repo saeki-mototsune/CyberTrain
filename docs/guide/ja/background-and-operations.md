@@ -1,5 +1,5 @@
 ---
-source_sha256: 64210e858089b4291f337372f1b4354f98a5b523a66990cdbd5f673161c9f177
+source_sha256: 211b9c4f6e5b4f6692f53296beb167e0af235ec13e81657d1569d289240482f1
 ---
 # バックグラウンド処理と運用
 
@@ -264,6 +264,7 @@ end
 | 503 | `database unavailable` | `Cybertrain::DB::Error` が出た（ファイルがない、または読めない、プールが閉じている） |
 | 503 | `worker stale` | バックグラウンドの `Scheduler` が動いていて、その最後のティックが `health_worker_stale` 秒（300）より古い：タスクが詰まっているか、あまりにも長く動いている |
 | 503 | `feed stale` | このプロセスかほかのプロセスの [WebSocket フィード](external-services.md#consuming-websocket-feeds)が、`health_feed_stale` 秒（180）のあいだ状態を報告していない、または何も（pong さえ）受け取っていない。[フィードのヘルス](realtime.md#feed-health)を参照 |
+| 503 | チェックの文字列、`health check timed out` または `health check raised` | アプリケーション独自の `health_checks` のどれかが文字列を返した、`health_check_timeout` より長くかかった、または例外を上げた。[アプリケーション独自のヘルスチェック](configuration.md#health-checks-of-your-own) を参照 |
 
 ポーリングは他のリクエストと同じようにログに記録されます（2 行）。パスは `config.health_path`（`CYBERTRAIN_HEALTH_PATH`。デフォルトは `/up`。空の値でチェックが無効になり、そのパスは以前と同じく `public/` とルーターに進みます）です。ロードバランサー、kamal-proxy、デプロイスクリプトがこれをポーリングできます。`cybertrain new` が書き出し、その Kamal の設定が今もポーリングしている `public/up.html` は、プロセスが HTTP に応答することを示すだけです。
 

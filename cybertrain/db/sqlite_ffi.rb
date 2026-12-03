@@ -50,7 +50,7 @@ module Cybertrain
       # until limit_ms have passed since SQLite first asked for this lock;
       # then SQLite returns SQLITE_BUSY ("database is locked"). The call is
       # offloaded, so the sleep holds a pool thread, not the worker. The
-      # per-connection slot (malloc(16), owned by the Connection) holds the
+      # per-connection slot (malloc(24), owned by the Connection) holds the
       # limit and when the current wait started, in nanoseconds on the
       # monotonic clock (milliseconds rounded a 5 s wait down to 4.999 s
       # as Ruby's clock saw it). SQLite's
@@ -59,6 +59,18 @@ module Cybertrain
       # more for a lock held for microseconds. SQLite calls the handler
       # only when waiting can help: a stale WAL snapshot still fails at
       # once.
+      #
+      # The handler also keeps the process's lock-wait counters
+      # (DB.busy_stats, docs/design.md D108), in C statics that every
+      # connection's handler adds to: waits (lock waits begun, count 0),
+      # retries (sleeps that ended in another try), the nanoseconds waited
+      # (from the first call of a wait to the end of its last sleep, added
+      # as it goes), the longest single wait so far and the waits given up
+      # at the limit. The slot's third word holds how far the current wait
+      # has been added. Handlers run on several pool threads at once, so
+      # every update is an __atomic builtin; the five are not read as one
+      # snapshot. A statement that gets its lock at once never calls the
+      # handler, so it adds nothing.
       ffi_source <<~C
         #include <time.h>
         extern int sqlite3_busy_handler(void *db, int (*cb)(void *, int), void *arg);
@@ -67,22 +79,66 @@ module Cybertrain
           clock_gettime(CLOCK_MONOTONIC, &ts);
           return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
         }
+        /* waits, retries, nanoseconds waited, longest wait (ns), timeouts */
+        static long long cybertrain_busy_counts[5];
+        static void cybertrain_busy_add(int which, long long by) {
+          __atomic_add_fetch(&cybertrain_busy_counts[which], by, __ATOMIC_RELAXED);
+        }
+        /* The current wait has lasted until `now`: add what is new since the
+           last note to the total and raise the longest wait if it passed it. */
+        static void cybertrain_busy_note(long long *slot, long long now) {
+          cybertrain_busy_add(2, now - slot[2]);
+          slot[2] = now;
+          long long waited = now - slot[1];
+          long long longest = __atomic_load_n(&cybertrain_busy_counts[3], __ATOMIC_RELAXED);
+          while (waited > longest &&
+                 !__atomic_compare_exchange_n(&cybertrain_busy_counts[3], &longest, waited, 1,
+                                              __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+          }
+        }
         static int cybertrain_sqlite_busy(void *arg, int count) {
           long long *slot = (long long *)arg;
           long long now = cybertrain_now_ns();
-          if (count == 0) slot[1] = now;
-          if (now - slot[1] >= slot[0]) return 0;
+          if (count == 0) {
+            slot[1] = now;
+            slot[2] = now;
+            cybertrain_busy_add(0, 1);
+          }
+          if (now - slot[1] >= slot[0]) {
+            cybertrain_busy_note(slot, now);
+            cybertrain_busy_add(4, 1);
+            return 0;
+          }
           struct timespec ts = { 0, 100000 };
           nanosleep(&ts, NULL);
+          cybertrain_busy_add(1, 1);
+          cybertrain_busy_note(slot, cybertrain_now_ns());
           return 1;
         }
         int cybertrain_sqlite_set_busy_handler(void *db, void *slot, long limit_ms) {
           ((long long *)slot)[0] = (long long)limit_ms * 1000000LL;
           ((long long *)slot)[1] = 0;
+          ((long long *)slot)[2] = 0;
           return sqlite3_busy_handler(db, cybertrain_sqlite_busy, slot);
+        }
+        /* One counter (BUSY_STAT_*); the clear form sets it to 0 and answers
+           what it held. */
+        long cybertrain_sqlite_busy_stat(int which) {
+          return (long)__atomic_load_n(&cybertrain_busy_counts[which], __ATOMIC_RELAXED);
+        }
+        long cybertrain_sqlite_busy_clear(int which) {
+          return (long)__atomic_exchange_n(&cybertrain_busy_counts[which], 0, __ATOMIC_RELAXED);
         }
       C
       ffi_func :cybertrain_sqlite_set_busy_handler, [:ptr, :ptr, :long], :int
+      ffi_func :cybertrain_sqlite_busy_stat, [:int], :long
+      ffi_func :cybertrain_sqlite_busy_clear, [:int], :long
+      # The counters' indexes (cybertrain_busy_counts).
+      ffi_const :BUSY_STAT_WAITS, 0
+      ffi_const :BUSY_STAT_RETRIES, 1
+      ffi_const :BUSY_STAT_WAIT_NS, 2
+      ffi_const :BUSY_STAT_MAX_WAIT_NS, 3
+      ffi_const :BUSY_STAT_TIMEOUTS, 4
 
       # sqlite3_step, offloaded: for a step that may wait in the busy
       # handler, which is a statement's first step and every step of one

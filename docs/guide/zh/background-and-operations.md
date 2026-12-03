@@ -1,5 +1,5 @@
 ---
-source_sha256: 64210e858089b4291f337372f1b4354f98a5b523a66990cdbd5f673161c9f177
+source_sha256: 211b9c4f6e5b4f6692f53296beb167e0af235ec13e81657d1569d289240482f1
 ---
 # 后台任务与运维
 
@@ -264,6 +264,7 @@ end
 | 503 | `database unavailable` | 查询抛出了 `Cybertrain::DB::Error`（文件缺失或不可读，连接池已关闭） |
 | 503 | `worker stale` | 后台 `Scheduler` 在运行，而它的最后一次心跳早于 `health_worker_stale` 秒（300）之前：某个任务卡住了，或者运行时间过长 |
 | 503 | `feed stale` | 本进程或其他进程中的某个 [WebSocket 数据订阅](external-services.md#consuming-websocket-feeds)已有 `health_feed_stale` 秒（180）没有报告状态，或者什么也没有收到（连 pong 也没有）；参见[数据订阅的健康状况](realtime.md#feed-health) |
+| 503 | 检查返回的文本、`health check timed out` 或 `health check raised` | 应用自己的某个 `health_checks` 返回了文本、超过了 `health_check_timeout`，或抛出了异常；见[应用自己的健康检查](configuration.md#health-checks-of-your-own) |
 
 每次轮询都像任何请求一样被记录（两行）。路径为 `config.health_path`（`CYBERTRAIN_HEALTH_PATH`，默认为 `/up`；空值会关闭检查，此时该路径会像以前一样交给 `public/` 和路由器处理）。负载均衡器、kamal-proxy 或部署脚本都可以轮询它；`public/up.html` 由 `cybertrain new` 写出，其 Kamal 配置仍然轮询它，但它只能说明进程能够响应 HTTP。
 

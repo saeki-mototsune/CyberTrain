@@ -1,5 +1,5 @@
 ---
-source_sha256: 64210e858089b4291f337372f1b4354f98a5b523a66990cdbd5f673161c9f177
+source_sha256: 211b9c4f6e5b4f6692f53296beb167e0af235ec13e81657d1569d289240482f1
 ---
 # Tâches de fond et exploitation
 
@@ -653,6 +653,7 @@ fichier (un simple `SELECT 1` n’y touche jamais), et répond en `text/plain` a
 | 503 | `database unavailable` | elle a levé `Cybertrain::DB::Error` (le fichier est absent ou illisible, le pool est fermé) |
 | 503 | `worker stale` | le `Scheduler` d’arrière-plan tourne et son dernier tick est plus ancien que `health_worker_stale` secondes (300)&nbsp;: une tâche est bloquée, ou dure bien trop longtemps |
 | 503 | `feed stale` | un [flux WebSocket](external-services.md#consuming-websocket-feeds), dans ce processus ou un autre, n’a pas signalé son état, ou n’a rien reçu (pas même un pong), depuis `health_feed_stale` secondes (180)&nbsp;; voir [Santé des flux](realtime.md#feed-health) |
+| 503 | le texte de la vérification, `health check timed out` ou `health check raised` | une des `health_checks` de l’application a répondu un texte, a pris plus de `health_check_timeout`, ou a levé une exception ; voir [Vos propres vérifications de santé](configuration.md#health-checks-of-your-own) |
 
 Une interrogation est journalisée comme toute requête (deux lignes). Le chemin
 est `config.health_path` (`CYBERTRAIN_HEALTH_PATH`, `/up` par défaut&nbsp;; une
