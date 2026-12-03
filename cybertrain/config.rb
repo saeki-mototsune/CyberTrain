@@ -958,6 +958,39 @@ module Cybertrain
     # @api public
     attr_accessor :health_feed_stale
 
+    # The application's own health checks, `[]`: lambdas taking no
+    # argument and answering a String, `""` when healthy, else the text of
+    # the `503` the health check answers (only that text is sent, so it
+    # must not hold a credential). Called in order after the built-in
+    # checks (the database first, then the worker and the feeds), each on
+    # a thread of its own and waited for at most {#health_check_timeout}
+    # seconds (`503 health check timed out` past it); one that raises
+    # answers `503 health check raised`. The first non-empty answer is the
+    # body. Name the receiver of each call in the lambda:
+    #
+    #   c.health_checks << -> { MyApp::Health.redis_problem }
+    #
+    # @return [Array<Proc>]
+    # @api public
+    attr_reader :health_checks
+
+    # Seconds the health check waits for each of {#health_checks}, `0.5`
+    # (an Integer is taken as that many seconds). More than 0, or boot
+    # stops. The wait ends the request's part only: a check past it keeps
+    # running on its own thread until it returns, and a check that holds
+    # the OS worker (an SQLite call, a blocking read without a timeout)
+    # holds it for the request too.
+    # @return [Float]
+    # @api public
+    attr_reader :health_check_timeout
+
+    # @param seconds [Float, Integer]
+    # @return [Float]
+    # @api public
+    def health_check_timeout=(seconds)
+      @health_check_timeout = seconds.to_f
+    end
+
     # The path of the realtime endpoint (Stream::Endpoint: Server-Sent
     # Events and WebSocket), `"/cybertrain/stream"`, from
     # `CYBERTRAIN_STREAM_PATH` (an empty value, or `c.stream_path = ""`,
@@ -1401,6 +1434,8 @@ module Cybertrain
       @health_worker_stale = 300
       @health_feeds = Config.default_health_feeds
       @health_feed_stale = Config.env_int("CYBERTRAIN_HEALTH_FEED_STALE", 180)
+      @health_checks = Array.new(0) { -> { "" } }
+      @health_check_timeout = 0.5
       # The realtime endpoint (Stream, Stream::Endpoint); an empty variable
       # turns it off, as for health_path.
       @stream_path = ENV["CYBERTRAIN_STREAM_PATH"] || "/cybertrain/stream"

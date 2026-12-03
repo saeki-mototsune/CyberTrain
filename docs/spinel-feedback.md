@@ -949,7 +949,7 @@ run on master 1c0cc5e35:
 | AG | `privileged_denied?` in `Server#bind_listener` | **Ready to report**: the 9-line program in AG (CRuby `Errno::EADDRINUSE`, compiled `Errno::ECONNREFUSED`). Not reported; not run on master. **Fixed upstream** (2026-11-27): 69fb73d00, matz/spinel#11353, in 2026.11.14.7031 and later (see AG). Nothing to send |
 | AH | none | The 2-line program in AH. A difference in form, not in value: to be mentioned with AF rather than reported alone |
 | AI | gen/locales.rb fills its Hash through methods of at most 50 stores (spikes/NOTES.md rule 101) | **Ready to report** as a compile-time cost, not a defect: spikes/phase4b/locale_hash.rb and its generator make_keys.rb, with the `--timing` figures (see AI). Not reported upstream yet |
-| AJ | `Test::BUILTIN_PARENTS` and the `Errno::` prefix in `assert_raises` (spikes/NOTES.md rule 104) | **Ready to report**: the 6-line program in AJ, the same defect as AE. Not reported; not run on master |
+| AJ | `ExceptionLineage::BUILTIN_PARENTS` and the `Errno::` prefix in `assert_raises` and `rescue_from` (spikes/NOTES.md rule 104) | **Ready to report**: the 6-line program in AJ, the same defect as AE. Not reported; not run on master |
 | AK | the framework's suite kept one program per file (design D34, D83) | A measurement (spikes/phase5/bundle_suite.sh), to be mentioned as a cost, not reported alone. Not reported |
 | AL | none (the cost is paid) | A request to spin, not to Spinel. Not reported |
 | AM | the test runner names a test by its `test` line (spikes/NOTES.md rule 107) | **Ready to report**: spikes/phase5/backtrace.rb. Not reported; not run on master. **By design** (2026-11-27): Spinel's docs/limitations.md documents it, and `-g` is the opt-in; what can be sent is a request to format a `-g` backtrace only when it is read, and the `.cold.N` fix was merged as matz/spinel#12785 on 2026-11-28 (see AM) |
@@ -4487,11 +4487,12 @@ BasicObject`, with json required): `ArgumentError` reached as
 `e.class` when that class is a built-in one. So AJ and AE are one defect,
 and one report.
 
-- Today: `assert_raises(Class)` walks a raised exception's ancestry by
-  name and, at the first built-in class, reads the rest from a table of
-  parents checked against CRuby 3.3 (`Test::BUILTIN_PARENTS`, every
-  `Errno::` class by its prefix); a built-in class outside the table fails
-  the assertion by name.
+- Today: `assert_raises(Class)` and `rescue_from` walk a raised
+  exception's ancestry by name and, at the first built-in class, read the
+  rest from a table of parents checked against CRuby 3.3
+  (`ExceptionLineage::BUILTIN_PARENTS`, every `Errno::` class by its
+  prefix); a built-in class outside the table fails the assertion by
+  name, and its `rescue_from` chain ends at StandardError.
 - Asked of Spinel: answer `superclass` for the built-in exception classes
   as for the program's own.
 - spikes/phase5/assert_raises.rb records the workaround (the parents

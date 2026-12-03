@@ -6,5 +6,9 @@ ok   Model.transaction: a save joins it, and a raise rolls the save back
 ok   begin! / commit! / rollback! without a block, nested ones counting levels
 ok   immediate: true issues BEGIN IMMEDIATE (the write lock is taken before any write)
 ok   DB.transaction compiles inside DB.with's block, nested in a test block
+ok   durable: true syncs the commit (synchronous = FULL) and puts NORMAL back, also after a raise
+ok   durable: true changes only the transaction's connection, not another thread's
+ok   durable: true nested: joins a durable transaction, raises inside one that is not
+ok   durable: true on an in-memory database (already FULL) changes nothing
 ok   a controller action runs DB.with and DB.transaction; a raise in the action rolls back
-9 tests, 32 assertions, 0 failures
+13 tests, 53 assertions, 0 failures

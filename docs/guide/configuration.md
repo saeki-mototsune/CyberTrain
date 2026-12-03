@@ -292,6 +292,40 @@ setting `base_url`, from `<APP>_BASE_URL`, where links in mails start; set
 it, with https, wherever the application is served
 ([Links in mails](authentication.md#links-in-mails)).
 
+### Health checks of your own
+
+The built-in [health check](background-and-operations.md#operations-backups-vacuum-health-check)
+(`GET /up`) looks at the database, the scheduler and the WebSocket feeds.
+To make it report on something only the application knows about (a cache
+server it needs, an upstream it reads), add a check to
+`health_checks`:
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.health_checks << -> { MyApp::Health.redis_problem }
+  # c.health_check_timeout = 0.5
+end
+```
+
+A check is a lambda that takes no argument and answers a String: `""`
+when healthy, or the text `/up` answers with status 503. Name the receiver
+of the call, as above. The checks run after the built-in ones (a database
+that does not answer is reported first, and the checks are not called),
+in the order they were added, and the first non-empty answer is the body.
+Each runs on a thread of its own and is waited for at most
+`health_check_timeout` seconds (0.5; more than 0, or the boot stops):
+past that, `/up` answers `503 health check timed out`, and one that raises
+a `StandardError` answers `503 health check raised`. The exception's message is neither
+sent nor logged, and a poll is still the usual two log lines; the text a
+check answers is sent as it is, so it must not hold a password or a token.
+A check that blocks the whole OS worker (an SQLite call, a socket read
+without a timeout) cannot be cut short: give its own calls a timeout. At
+most 8 checks run at once in the process; while that many are still
+running, `/up` answers `503 health check timed out` without starting
+another. With
+no check added, `/up` behaves exactly as before.
+
 ## MySQL
 
 An application is built for one database: SQLite, the default, or MySQL
