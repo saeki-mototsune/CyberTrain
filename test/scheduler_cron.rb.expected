@@ -22,4 +22,4 @@ ok   config: scheduler_tz is UTC, from CYBERTRAIN_SCHEDULER_TZ, and boot refuses
 ok   config: scheduler_tz defaults to time_zone; CYBERTRAIN_SCHEDULER_TZ and an assignment win
 ok   a cron task without tz: runs in time_zone; a task's tz: still wins
 ok   start! prunes the rows of names no longer registered
-24 tests, 165 assertions, 0 failures
+24 tests, 168 assertions, 0 failures

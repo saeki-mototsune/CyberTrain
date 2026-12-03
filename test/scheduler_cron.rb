@@ -119,6 +119,10 @@ test "cron refuses a bad expression, an unknown zone, an empty or taken name" do
   assert_equal "Scheduler.cron \"#{"z" * 60}\"...: tz \"Mars/Base\" is not a known time zone",
                assert_raises("ArgumentError") { S.cron("0 9 * * *", "z" * 61, tz: "Mars/Base") { RAN << "never" } }
   assert_equal 1, S::TASKS.size
+  # Each refusal is logged with the same message before the raise.
+  assert_logged LOG.string, "ERROR", "Scheduler.cron \"bad minute\": "
+  assert_logged LOG.string, "ERROR", "Scheduler.cron \"mars\": tz \"Mars/Base\" is not a known time zone"
+  assert_logged LOG.string, "ERROR", "Scheduler.cron: the name is empty"
 end
 
 test "the timetable survives a restart and a leader change" do

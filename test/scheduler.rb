@@ -117,6 +117,11 @@ test "every names the rejected value, escaped and cut short, and checks the name
   S::TASKS.pop
   assert_equal(-1, S.task_index("   "))
   assert_equal(-1, S.task_index(long))
+  # Each refusal is logged with the same message before the raise.
+  assert_logged LOG.string, "ERROR", "Scheduler.every \"zero\": seconds must be at least 1, not -5"
+  assert_logged LOG.string, "ERROR", "Scheduler.every: the name is empty"
+  assert_logged LOG.string, "ERROR", "Scheduler.every \"prune\\nERROR forged\": the name has a control character"
+  assert_equal 0, count_of(LOG.string, "\nERROR forged")
 end
 
 test "the first tick only schedules; a task runs when due and not before" do

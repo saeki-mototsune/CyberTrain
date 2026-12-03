@@ -142,14 +142,18 @@ module Cybertrain
     # @param name [String] for the log; unique
     # @return [nil]
     # @raise [ArgumentError] for seconds below 1, or a name {Scheduler.name_error}
-    #   refuses
+    #   refuses; the message is logged as an ERROR line first
     # @api public
     def self.every(seconds, name, &block)
       bad_name = name_error("every", name)
-      raise ArgumentError, bad_name unless bad_name.empty?
+      unless bad_name.empty?
+        Cybertrain.logger.error(bad_name)
+        raise ArgumentError, bad_name
+      end
 
       if seconds < 1
         message = "Scheduler.every #{shown_name(name)}: seconds must be at least 1, not #{seconds}"
+        Cybertrain.logger.error(message)
         raise ArgumentError, message
       end
 
@@ -185,18 +189,24 @@ module Cybertrain
     # @return [nil]
     # @raise [ArgumentError] for an expression {Cron.parse} refuses, a
     #   `tz:` given and unknown, a name {Scheduler.name_error} refuses, or a
-    #   block and `job:` together or neither
+    #   block and `job:` together or neither; the message is logged as an
+    #   ERROR line first
     # @api public
     def self.cron(expr, name, tz: "", catch_up: false, job: "", args: {}, &block)
       bad_name = name_error("cron", name)
-      raise ArgumentError, bad_name unless bad_name.empty?
+      unless bad_name.empty?
+        Cybertrain.logger.error(bad_name)
+        raise ArgumentError, bad_name
+      end
 
       if block.nil? && job.empty?
         message = "Scheduler.cron #{shown_name(name)}: give a block or job:, not neither"
+        Cybertrain.logger.error(message)
         raise ArgumentError, message
       end
       if !block.nil? && !job.empty?
         message = "Scheduler.cron #{shown_name(name)}: give a block or job:, not both"
+        Cybertrain.logger.error(message)
         raise ArgumentError, message
       end
       parsed = schedule_parse(expr, name)
@@ -207,6 +217,7 @@ module Cybertrain
         zone = TimeZone.find(tz)
         unless zone.found?
           message = "Scheduler.cron #{shown_name(name)}: tz #{tz.inspect} is not a known time zone"
+          Cybertrain.logger.error(message)
           raise ArgumentError, message
         end
       end
@@ -278,6 +289,7 @@ module Cybertrain
       Cron.parse(expr)
     rescue ArgumentError => e
       message = "Scheduler.cron #{shown_name(name)}: #{e.message}"
+      Cybertrain.logger.error(message)
       raise ArgumentError, message
     end
 
