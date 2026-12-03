@@ -1,5 +1,5 @@
 ---
-source_sha256: 8066abf447d8825790ac1adde236f582ca0e2b936c010a9e0ad9ae22e7b35d66
+source_sha256: fe1344f5b5053e4632c54016c34de5859c5d6de80c0d14f36ac9ccbd364597be
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -38,6 +38,7 @@ res.body                # 原始字节，已去除分块编码
   "cybertrain/net/tls"` 时，https 请求会抛出 `HttpClient::TLSError` 并说明这一点；单独的 `cybertrain/http_client` 从不链接 libssl。
 - **是通知和 API 客户端，而不是浏览器**：使用 HTTP/1.1 和 `Connection:
   close`，每个请求一个连接，没有 keep-alive，只在要求时跟随重定向（见下文），没有代理或 cookie。响应可以是 `Content-Length`、分块编码或一直读到连接关闭；响应头上限为 64 KiB 和 100 行，响应体上限为 `max_body`（默认 1 MiB），超过即为 `HttpClient::TooLargeError`。不是 HTTP/1.x 或提前结束的响应为 `HttpClient::BadResponseError`；被拒绝或被重置的连接，或无法解析的名称，为 `HttpClient::RefusedError`。在 TLS 握手期间被重置或关闭的连接（不支持 TLS 的服务器）在所有平台上都是 `HttpClient::TLSError`（“TLS handshake failed”），与被 OpenSSL 拒绝的握手一样。它们都是 `HttpClient::Error`。
+- **每个错误都说明请求进行到了哪一步**，供需要知道服务器是否可能已据此行动（一笔付款、一张订单）的调用方使用。`e.stage` 是 `:resolve`（解析名称）、`:connect`（地址检查和 TCP 连接）、`:tls`（握手）、`:write`（发送请求，包括发送途中断开的连接）或 `:read`（等待并读取响应）。只有在跟随任何重定向之前于 `:resolve`、`:connect` 或 `:tls` 失败时，`e.sent?` 才为 false，而这是一个保证：请求的任何字节都没有写出，服务器从未见到它，可以把请求转往别处。true 表示服务器可能已经收到了全部或部分请求并据此行动：再次发送前先向它查询。跟随过一次重定向之后，每个失败都是 `sent?`，包括下一跳被拒绝的情况；`TooManyRedirectsError` 或不被接受的 `Location` 为 `:read`。异常类没有变化，所以 `rescue HttpClient::TimeoutError` 仍然同时捕获超时的连接（`:connect`，未发送）和始终没有到来的响应（`:read`，已发送）。手动 raise 而未给出阶段的错误为 `:read` 且 `sent?`，不作任何保证。
 - **错误中从不包含路径或查询字符串**，因为 webhook URL 的机密就在其中：消息只给出主机和端口。格式错误的 URL 或含有 CR/LF 的请求头会引发 `ArgumentError`，其中同样不会重复这些内容。`Host`、`Connection`、`Content-Length` 和 `Transfer-Encoding` 由客户端负责；`User-Agent` 默认为 `cybertrain/<version>`。
 
 请求在调用它的线程上运行，那是一个绿色线程，与正在处理的请求一样，所以在它等待期间，其他连接仍然照常得到处理。套接字层（`cybertrain/net/socket.rb`：有上限的连接、带缓冲的读取、有上限的写入）与 HTTP 层分开，以便其他协议也能使用它。设计说明：[docs/design.md](../design.md) D24 和 D55。
@@ -139,7 +140,7 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
   | 块抛出了异常 | ERROR | `WebSocket "trades" on_message failed: KeyError: ...`（或 `on_open`） |
 
   路径和查询字符串从不会被记录，也不会放进错误消息：它们往往带有令牌。除第一行外，每一行都在数据流的线程上记录，带有标签 `[feed:trades]`；抛出异常的块、线程的结束以及 `feeds` 进程的放弃也会被[报告](logs-and-errors.md#error-reporting)。
-- **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）和 `TooLargeError` 随时可能出现。
+- **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）和 `TooLargeError` 随时可能出现。每个错误都像 `HttpClient::Error` 一样带有 `stage` 和 `sent?`（[出站 HTTP](#outbound-http)）：对 `Client.connect` 而言，握手就是请求（发送时为 `:write`，等待 101 时为 `:read`）；写入失败的 `send_text`、`send_binary` 或 `send_ping` 为 `:write` 且 `sent?`（帧的一部分可能已经发出），而在已关闭的连接上调用它们是 `:connect` 的 `ClosedError`，未发送。`receive` 抛出的错误为 `:read`。
 - **健康状况。** `Cybertrain::WebSocket.feed_status("trades")` 返回一个 `Status`：`connected?`、`last_message_at`（纪元秒数，收到第一条消息之前为 0）、`reconnects`、`restarts`（由监督线程重启的次数）和 `thread_alive?`，它们是依次读取的，而不是作为一个快照；`connected?` 在连接建立时就变为 true，早于 `on_open` 运行。监督线程还会每隔 `feed_status_interval` 秒（10）把每个数据流的状态写入数据库，本进程或任何其他进程中的 `GET /up` 和 `./<app> feeds status` 会读取它：[数据订阅的健康状况](realtime.md#feed-health)。
 - **让 `on_message` 保持简短。** 线程用 `wait_readable` 或 `sleep` 等待，所以停滞的数据流在等待期间不会占用操作系统工作线程。有两件事会占用：每次连接尝试都用阻塞的 `getaddrinfo` 解析主机名（参见[出站
   HTTP](#outbound-http) 中的“域名解析会阻塞”；在 `SPINEL_WORKERS=1` 时，失效的解析器会让每个请求停顿解析器的超时时间，每个订阅每次尝试一次，而在 URL 中使用 IP 地址可以避免查询），以及 `on_message` 中的 SQLite 调用，直到它返回为止，与定时任务中一样（[后台任务](background-and-operations.md#background-work)）：在 `SPINEL_WORKERS=1` 时，一次耗时的写入会让每个请求停顿。对于繁忙的数据流，请只插入一个小行，或者把消息收集在内存中，再从 `Scheduler.every` 任务中分批写入。

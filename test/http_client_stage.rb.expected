@@ -1,0 +1,17 @@
+ok   a name that does not resolve fails at :resolve, unsent
+ok   a refused connection fails at :connect, unsent
+ok   a blocked address fails at :connect, unsent
+ok   a failed TLS handshake fails at :tls, unsent
+ok   a TLS handshake that gets no answer times out at :tls, unsent
+ok   a server that takes the request and never answers times out at :read, sent
+ok   a server that drops the connection after the request fails at :read, sent
+ok   a body the server never reads times out at :write, sent
+ok   after a redirect was followed, a refused hop is still sent
+ok   too many redirects is :read, sent
+ok   an error raised without a stage is :read, sent; the class names are unchanged
+ok   WebSocket: a refused connection fails at :connect, unsent
+ok   WebSocket: a blocked address fails at :connect, unsent
+ok   WebSocket: a failed TLS handshake fails at :tls, unsent
+ok   WebSocket: a refused upgrade and a silent server fail at :read, sent
+ok   WebSocket: a send on a closed connection is :connect, unsent
+16 tests, 18 assertions, 0 failures
