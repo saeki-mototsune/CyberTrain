@@ -1,5 +1,5 @@
 ---
-source_sha256: 102b52e604c4003817f35b3f2b748257e6c07e449ed98a0744c92241bedeaf80
+source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -99,6 +99,24 @@ répond plus. `HttpClient` ne bloque jamais un worker sur le réseau&nbsp;:
   `HttpClient::TLSError` («&nbsp;TLS handshake failed&nbsp;») sur toutes les
   plateformes, comme une poignée de main qu’OpenSSL rejette. Toutes sont des
   `HttpClient::Error`.
+- **Chaque erreur dit jusqu’où la requête est allée**, pour un appelant qui
+  doit savoir si le serveur a pu y donner suite (un paiement, un ordre).
+  `e.stage` vaut `:resolve` (la résolution du nom), `:connect` (la règle
+  d’adresses et la connexion TCP), `:tls` (la poignée de main), `:write`
+  (l’envoi de la requête, y compris une connexion perdue en cours d’envoi)
+  ou `:read` (l’attente et la lecture de la réponse). `e.sent?` n’est faux
+  que pour un échec à `:resolve`, `:connect` ou `:tls` avant qu’une
+  redirection ait été suivie, et c’est une garantie&nbsp;: aucun octet de la
+  requête n’a été écrit, le serveur ne l’a jamais vue et la requête peut
+  partir ailleurs. Vrai signifie que le serveur a pu la recevoir, en entier
+  ou en partie, et y donner suite&nbsp;: interrogez-le avant de renvoyer.
+  Une fois une redirection suivie, tout échec est `sent?`, un saut suivant
+  refusé compris, et une `TooManyRedirectsError` ou une `Location` refusée
+  est `:read`. Les classes ne changent pas&nbsp;: `rescue
+  HttpClient::TimeoutError` attrape toujours une connexion qui a expiré
+  (`:connect`, non envoyée) comme une réponse qui n’est jamais venue
+  (`:read`, envoyée). Une erreur levée à la main sans étape est `:read` et
+  `sent?`, ce qui ne promet rien.
 - **Les erreurs ne contiennent jamais le chemin ni la requête**, là où une URL
   de webhook porte son secret&nbsp;: les messages ne nomment que l’hôte et le
   port. Une URL mal formée ou un en-tête contenant CR/LF est une
@@ -394,7 +412,13 @@ l’`instance_exec` d’un bloc conservé (spikes/NOTES.md, règle 2).
   `Sec-WebSocket-Accept` erroné, ou un serveur qui répond avec une extension ou
   un sous-protocole). `ProtocolError` (le serveur a enfreint le format des
   trames&nbsp;; le client envoie 1002) et `TooLargeError` peuvent survenir à
-  tout moment.
+  tout moment. Chacune a `stage` et `sent?` comme les `HttpClient::Error`
+  ([HTTP sortant](#outbound-http))&nbsp;: pour `Client.connect`, la poignée de
+  main tient lieu de requête (`:write` pendant son envoi, `:read` pendant
+  l’attente de la 101)&nbsp;; un `send_text`, `send_binary` ou `send_ping`
+  dont l’écriture échoue est `:write` et `sent?` (une partie de la trame a pu
+  partir), et un appel sur une connexion déjà fermée est une `ClosedError` à
+  `:connect`, non envoyée. Ce que lève `receive` est `:read`.
 - **Santé.** `Cybertrain::WebSocket.feed_status("trades")` renvoie un
   `Status`&nbsp;: `connected?`, `last_message_at` (secondes epoch, 0 avant le
   premier message), `reconnects`, `restarts` (par le superviseur) et

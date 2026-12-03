@@ -407,6 +407,48 @@ test "a stored relation keeps its conditions; offset, where_sql, page, save, err
   assert_equal expected, session(lines)
 end
 
+# Malformed input to a console helper is a printed error and the session
+# goes on (issue #311): a line that is not valid UTF-8 (strip raised outside
+# the line's rescue and ended the session), an id or a per: that Cast.int
+# read as 0, and an error the interpreter raises itself (its ":N: " prefix
+# was left in the message).
+test "malformed input prints an error and the session goes on" do
+  lines = +""
+  lines << "Article.count\n"
+  lines << "\xff\n"
+  lines << "\"\xff\" \n"
+  lines << "Article.where(title: \"\xC3\").count\n"
+  lines << "Article.find(\"abc\")\n"
+  lines << "Article.find(nil)\n"
+  lines << "Article.find(:title)\n"
+  lines << "Article.find(\"3\").title\n"
+  lines << "Article.find(\"-1\")\n"
+  lines << "Article.find\n"
+  lines << "Article.page(1, per: \"x\")\n"
+  lines << "Article.page(1, per: 0)\n"
+  lines << "1 / 0\n"
+  lines << "Article.count\n"
+  invalid = "Error: the line is not valid UTF-8 (ignored)\n"
+  expected = +"0|"
+  expected << BANNER
+  expected << ">> 3\n"
+  expected << ">> #{invalid}"
+  expected << ">> #{invalid}"
+  expected << ">> #{invalid}"
+  expected << ">> ArgumentError: 'find' expects an Integer\n"
+  expected << ">> ArgumentError: 'find' expects an Integer\n"
+  expected << ">> ArgumentError: 'find' expects an Integer\n"
+  expected << ">> \"p1\"\n"
+  expected << ">> Cybertrain::RecordNotFound: Couldn't find Article with id=-1\n"
+  expected << ">> ArgumentError: wrong number of arguments for 'find'\n"
+  expected << ">> ArgumentError: 'page' expects an Integer per:\n"
+  expected << ">> ArgumentError: page: per must be from 1 to 1000 (got 0)\n"
+  expected << ">> Error: divided by 0\n"
+  expected << ">> 3\n"
+  expected << ">> \n"
+  assert_equal expected, session(lines)
+end
+
 test "the production banner, and EOF ends with status 0" do
   config = Cybertrain::Config.new
   config.env = "production"

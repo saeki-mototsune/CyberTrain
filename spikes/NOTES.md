@@ -1992,13 +1992,16 @@ decision, and 77 explicitly retires a workaround.
      not bear out. It is rule 54's failing half, extended from a package's
      classes to the core ones. So a walk up an exception's ancestry that
      can start at a built-in class must not call `superclass` on one:
-     `assert_raises(Class)` stops at the first built-in class and reads
-     the rest from a table of parents checked against CRuby, with
-     `Test::BUILTIN_PARENTS` and the `Errno::` prefix
-     (cybertrain/test/assertions.rb), and fails naming a built-in class it
-     does not know rather than ending in that NoMethodError (phase 5a
-     spike, 2026-11-12; spikes/phase5/assert_raises.rb,
-     test/assertions.rb; docs/spinel-feedback.md AJ). `rescue Exception
+     `assert_raises(Class)` and `rescue_from` stop at the first built-in
+     class and read the rest from a table of parents checked against
+     CRuby, with `ExceptionLineage::BUILTIN_PARENTS` and the `Errno::`
+     prefix (cybertrain/exception_lineage.rb). `assert_raises` fails
+     naming a built-in class it does not know rather than ending in that
+     NoMethodError; `rescue_from` ends that class's chain with
+     StandardError and Exception, which is all a `rescue StandardError`
+     knows of it (phase 5a spike, 2026-11-12; spikes/phase5/assert_raises.rb,
+     test/assertions.rb, test/controller_rescue_ancestry.rb;
+     docs/spinel-feedback.md AJ). `rescue Exception
      => e` in a yielding method catches every class probed, ScriptError
      and NotImplementedError included.
      Kept until docs/spinel-feedback.md AJ is closed.

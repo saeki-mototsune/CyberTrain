@@ -27,15 +27,17 @@ module Cybertrain
   end
 
   # One rescue_from declaration. The exception class is kept by name and
-  # matched exactly against e.class.name (a handler for Cybertrain::DB::Error
-  # also takes its subclasses, Cybertrain::DB.error_subclass?).
+  # compared with the names of the raised class and its ancestors
+  # (Controller.rescue_index); `exact` limits it to the raised class's own
+  # name.
   class RescueHandler
-    attr_reader :class_name, :with, :block
+    attr_reader :class_name, :with, :block, :exact
 
-    def initialize(class_name, with, block)
+    def initialize(class_name, with, block, exact)
       @class_name = class_name
       @with = with
       @block = block
+      @exact = exact
     end
   end
 end
