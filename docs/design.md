@@ -1950,6 +1950,14 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Not changed: `Cast.json_text` raises `JSON::GeneratorError` for a String that is not valid UTF-8 or a non-finite Float inside the Hash, both of which an application's own `JSON.parse(request.body)` can produce. That is a 500 at save, through ErrorPages, without a trace; a request body the application parses itself is its to check (section 14's "Invalid input versus absent input" stays open). Issue #311 takes the other half of the report, `console/helpers.rb` and `Template::RuntimeError`.
 - Verification: `test/cast_input.rb` (no database, so it runs under CRuby and compiled): `bool` on invalid UTF-8, the offsets that leave years 0 to 9999 in ISO 8601 and RFC 2822, the first and last instants round-tripping through `sql_datetime`, and epoch seconds at and past both bounds.
 
+### D115. Rails integration: a separate gem, cybertrain-rails, that proxies routes declared in config/routes.rb to the binary (2026-12-04)
+
+- Context: an existing Rails application should be able to hand part of its requests to cybertrain, with the cybertrain code kept in `app/ctrain`, built by a rake task, and the routes written in Rails' `config/routes.rb`.
+- Decision: a gem of its own in `cybertrain-rails/` (not part of `cybertrain.gemspec`, which ships only the CLI). `cybertrain "/path"` (or a block of `get`/`post`/... lines) in `config/routes.rb` draws ordinary Rails routes whose endpoint is a Rack reverse proxy; the proxy forwards the request over loopback HTTP to the cybertrain server and streams the response back. The path is forwarded unchanged, so the cybertrain application's routes use the same paths. Rake tasks `ctrain:build`, `ctrain:server`, `ctrain:migrate` and `ctrain:test` run the CLI or `dist/NAME` in `app/ctrain`. In development the proxy starts `cybertrain server PORT` on the first request that needs it and stops it when Rails exits; in production the binary is a process of its own (`bin/rails ctrain:server`). Zeitwerk is told to ignore `app/ctrain`.
+- Rejected: mounting the application as a Rack app (there is no Rack, section 2) and loading it into the Rails process through FFI (the binary is a program with its own server, threads and `main`, not a library). Both would also put Spinel's runtime and Ruby's in one process.
+- Not built yet: WebSocket through the proxy, sharing the Rails session or user with cybertrain, a mount point (cybertrain has none, so `strip_prefix:` is for APIs, whose links do not matter).
+- Verification: `cybertrain-rails/test` (CRuby, a stand-in upstream and a minimal Rails application); by hand, a scaffolded application in `app/ctrain` answering index, new, create (CSRF token and session cookie through the proxy) and show through Rails, under the development server and the built binary.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.
