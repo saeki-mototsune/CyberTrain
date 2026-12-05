@@ -182,7 +182,7 @@ module Cybertrain
       def normalize_prefix(prefix)
         return nil if prefix.nil? || prefix == false
 
-        text = "/#{prefix.to_s.sub(%r{\A/+}, "").sub(%r{/+\z}, "")}"
+        text = "/#{Routing.trim_slashes(prefix.to_s)}"
         text == "/" ? nil : text
       end
 

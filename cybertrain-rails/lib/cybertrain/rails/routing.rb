@@ -36,7 +36,7 @@ module Cybertrain
 
         raise ArgumentError, "cybertrain needs a path, or a block of routes" if path.nil?
 
-        normalized = path.to_s.sub(%r{/+\z}, "")
+        normalized = Routing.chomp_slashes(path.to_s)
         as = cybertrain_route_name(normalized) if as.nil?
         if normalized.empty?
           match "/", to: proxy, via: via, format: false, as: as, **options
@@ -70,6 +70,21 @@ module Cybertrain
 
       public
 
+      # path without its trailing slashes ("/a//" -> "/a", "///" -> "").
+      # A loop, not /\/+\z/, which backtracks quadratically on many slashes.
+      def self.chomp_slashes(path)
+        text = path.dup
+        text.chop! while text.end_with?("/")
+        text
+      end
+
+      # path without its leading and trailing slashes.
+      def self.trim_slashes(path)
+        text = chomp_slashes(path)
+        text = text[1..] while text.start_with?("/")
+        text
+      end
+
       def self.join_paths(scope_path, path)
         "/#{[scope_path, path].join("/").split("/").reject(&:empty?).join("/")}"
       end
@@ -93,7 +108,7 @@ module Cybertrain
 
         # Everything under path (path itself included).
         def all(path, **options)
-          normalized = path.to_s.sub(%r{/+\z}, "")
+          normalized = Routing.chomp_slashes(path.to_s)
           @mapper.match(normalized.empty? ? "/" : normalized, to: @proxy, via: :all, format: false, **options)
           @mapper.match("#{normalized}/*ctrain_path", to: @proxy, via: :all, format: false)
         end
