@@ -25,6 +25,8 @@
 - Docker と [Kamal](https://kamal-deploy.org) で配る方法は[第 8 部](#第-8-部-kamal-でデプロイする)にあります。
   `cybertrain new` は `Dockerfile` と `config/deploy.yml` も書くので、サーバーに Docker を入れられる
   なら、第 3 部〜第 6 部の代わりにそちらを使えます。
+- AWS Fargate や Google Cloud（Cloud Run、Compute Engine）で動かす方法は
+  [deploy-cloud.md](deploy-cloud.md)（英語）にあります。
 
 ## この文書で使う名前
 

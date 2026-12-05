@@ -77,7 +77,7 @@
   <header class="doc-hero">
     <p class="crumb"><a href="index.html">CyberTrain</a><span aria-hidden="true"> / </span><span>Развёртывание</span></p>
     <h1>Развёртывание в&nbsp;продакшене</h1>
-    <p class="doc-intro">Приложение CyberTrain поставляется как один нативный бинарный файл с каталогом рядом и не требует Ruby для работы. Бинарник говорит на обычном HTTP, поэтому HTTPS перед ним берёт на себя kamal-proxy (с Kamal) или Caddy (на сервере, которым вы управляете сами). Эта страница показывает, как сочетаются части и чем отличаются два способа; все команды есть в руководствах, на которые ссылается каждый шаг.</p>
+    <p class="doc-intro">Приложение CyberTrain поставляется как один нативный бинарный файл с каталогом рядом и не требует Ruby для работы. Бинарник говорит на обычном HTTP, поэтому HTTPS перед ним берёт на себя kamal-proxy (с Kamal) или Caddy (на сервере, которым вы управляете сами). Эта страница показывает, как сочетаются части и чем отличаются два способа; все команды есть в руководствах, на которые ссылается каждый шаг. Тот же образ работает и в AWS Fargate и Google Cloud.</p>
     <dl class="doc-meta">
       <div><dt>Нужно</dt><dd>Linux-сервер с доступом по SSH и домен</dd></div>
       <div><dt>Работает</dt><dd>Один двоичный файл за обратным прокси, рядом SQLite</dd></div>
@@ -96,8 +96,9 @@
       <li><a href="#two-ways"><span class="toc-n">02</span>Два способа развёртывания</a></li>
       <li><a href="#kamal"><span class="toc-n">03</span>Развёртывание через Kamal</a></li>
       <li><a href="#reverse-proxy"><span class="toc-n">04</span>За Caddy, под systemd</a></li>
-      <li><a href="#configure"><span class="toc-n">05</span>Настройка</a></li>
-      <li><a href="#operate"><span class="toc-n">06</span>Повседневная работа</a></li>
+      <li><a href="#cloud"><span class="toc-n">05</span>В AWS Fargate или Google Cloud</a></li>
+      <li><a href="#configure"><span class="toc-n">06</span>Настройка</a></li>
+      <li><a href="#operate"><span class="toc-n">07</span>Повседневная работа</a></li>
       <li class="toc-x"><a href="#where-next"><span class="toc-n">&rarr;</span>Что дальше</a></li>
     </ol>
     </details>
@@ -203,8 +204,41 @@
     <p class="note">Полное руководство, от нового сервера Ubuntu до резервных копий и откатов,&nbsp;&mdash; <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.en.md" rel="noopener"><code>docs/deploy.en.md</code></a> (японский оригинал&nbsp;&mdash; <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.md" rel="noopener"><code>docs/deploy.md</code></a>).</p>
   </section>
 
+  <section class="step" id="cloud" aria-labelledby="h-cloud">
+    <h2 id="h-cloud"><span class="step-num" aria-hidden="true">05</span>В AWS Fargate или Google Cloud</h2>
+    <p class="why"><span class="why-k">Зачем</span><span class="why-t">Fargate и Cloud Run запускают тот же образ, но не сохраняют диск между развёртываниями, и это определяет выбор базы данных.</span></p>
+    <div class="table-scroll" role="region" aria-label="Сравнение Fargate, Cloud Run и виртуальной машины" tabindex="0">
+    <table class="env">
+      <thead><tr><th scope="col"></th><th scope="col">Fargate</th><th scope="col">Cloud Run</th><th scope="col">ВМ и Kamal</th></tr></thead>
+      <tbody>
+        <tr><td data-label="">База данных</td><td data-label="Fargate">MySQL 8.0 в RDS</td><td data-label="Cloud Run">MySQL 8.0 в Cloud SQL, через Cloud SQL Auth Proxy рядом с приложением</td><td data-label="ВМ и Kamal">SQLite на диске ВМ или MySQL</td></tr>
+        <tr><td data-label="">HTTPS</td><td data-label="Fargate">Application Load Balancer с сертификатом из ACM</td><td data-label="Cloud Run">Сам Cloud Run, на <code>*.run.app</code> или на привязанном домене</td><td data-label="ВМ и Kamal">kamal-proxy с сертификатом Let&rsquo;s Encrypt</td></tr>
+        <tr><td data-label="">Секреты</td><td data-label="Fargate">Secrets Manager</td><td data-label="Cloud Run">Secret Manager</td><td data-label="ВМ и Kamal"><code>.kamal/secrets</code></td></tr>
+        <tr><td data-label="">Серверы, которые нужно обновлять</td><td data-label="Fargate">Нет</td><td data-label="Cloud Run">Нет</td><td data-label="ВМ и Kamal">ВМ: EC2, Lightsail или Compute Engine</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul class="points">
+      <li><strong>SQLite нужна ВМ.</strong> Задача или экземпляр начинает с пустого диска, а файл SQLite нельзя класть на сетевую файловую систему (EFS, Filestore, монтирование Cloud Storage): приложение работает с SQLite в режиме WAL, который там не работает. Разворачивайте приложение на SQLite на ВМ через Kamal, как в шаге 03; в Google Cloud это экземпляр Compute Engine.</li>
+      <li><strong>В Fargate или Cloud Run используйте MySQL:</strong> <code>cybertrain new blog --database=mysql</code>, а <code>DATABASE_URL</code> передаётся как секрет. <a href="guide/configuration.html#mysql">MySQL</a>.</li>
+      <li><strong>Запускайте одну копию.</strong> На MySQL задания, потоки, аренды и задачи по расписанию гарантированы только в пределах одного процесса. В Fargate желаемое число задач 1, с <code>minimumHealthyPercent=0</code>, чтобы старая задача останавливалась до запуска новой; в Cloud Run минимум и максимум 1 экземпляр и постоянно выделенный CPU, потому что веб-процесс выполняет и задания.</li>
+      <li><strong>Проверка здоровья — <code>/up</code> на порту 3000,</strong> для целевой группы балансировщика и для startup probe в Cloud Run. Образ выполняет <code>./blog migrate</code> до начала обслуживания.</li>
+      <li><strong>Собирайте на CPU сервера.</strong> Cloud Run запускает образы x86-64; Fargate принимает x86-64 или arm64, как указано в определении задачи.</li>
+    </ul>
+    <p>Развёртывание — это новый образ и одна команда: Fargate получает определение задачи, зарегистрированное с новым тегом, Cloud Run — <code>service.yaml</code> с ним.</p>
+    <figure class="code" data-lang="shell">
+<figcaption><span class="code-path">терминал &mdash; blog/</span><span class="code-lang">shell</span></figcaption>
+<pre tabindex="0" role="region" aria-label="Код: развёртывание в Fargate или Cloud Run"><code><span class="ln cmd">TAG=$(git rev-parse --short HEAD)</span>
+<span class="ln cmd">docker build -t REGISTRY/blog:$TAG .   <span class="c"># на машине с тем же CPU, что у сервера</span></span>
+<span class="ln cmd">docker push REGISTRY/blog:$TAG</span>
+<span class="ln cmd">aws ecs update-service --cluster blog --service blog --task-definition blog</span>
+<span class="ln cmd">gcloud run services replace service.yaml --region=asia-northeast1</span></code></pre>
+</figure>
+    <p class="note">Все шаги, от реестра до резервных копий, с определением задачи и файлом сервиса Cloud Run: <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-cloud.md" rel="noopener"><code>docs/deploy-cloud.md</code></a> (на английском). CI не проверяет их на настоящей учётной записи AWS или Google Cloud.</p>
+  </section>
+
   <section class="step" id="configure" aria-labelledby="h-configure">
-    <h2 id="h-configure"><span class="step-num" aria-hidden="true">05</span>Настройка</h2>
+    <h2 id="h-configure"><span class="step-num" aria-hidden="true">06</span>Настройка</h2>
     <p class="why"><span class="why-k">Зачем</span><span class="why-t">Настройки продакшена берутся из окружения, поэтому один и тот же двоичный файл работает где угодно.</span></p>
     <div class="table-scroll" role="region" aria-label="Переменные окружения продакшена" tabindex="0">
     <table class="env">
@@ -222,7 +256,7 @@
   </section>
 
   <section class="step" id="operate" aria-labelledby="h-operate">
-    <h2 id="h-operate"><span class="step-num" aria-hidden="true">06</span>Повседневная работа</h2>
+    <h2 id="h-operate"><span class="step-num" aria-hidden="true">07</span>Повседневная работа</h2>
     <ul class="points">
       <li><strong>Любое изменение&nbsp;&mdash; это развёртывание.</strong> Представления встраиваются при сборке, поэтому даже изменение только представления требует пересборки и перезапуска. Коммитьте <code>gen/</code> вместе с изменением: скрипт развёртывания останавливается на устаревшем <code>gen/</code>.</li>
       <li><strong>Миграции выполняются до того, как новый код начнёт отвечать:</strong> в скрипте развёртывания или при запуске контейнера. Удаляйте столбец в одном из следующих развёртываний, когда работающий код его уже не читает.</li>
@@ -240,6 +274,7 @@
     <ul class="next-list">
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-kamal.md" rel="noopener"><span class="next-t"><code>docs/deploy-kamal.md</code></span><span class="next-d">Развёртывание через Kamal, шаг за шагом.</span></a></li>
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.en.md" rel="noopener"><span class="next-t"><code>docs/deploy.en.md</code></span><span class="next-d">Сервер Ubuntu с systemd и Caddy, от начала до резервных копий (на японском: <code>docs/deploy.md</code>).</span></a></li>
+      <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-cloud.md" rel="noopener"><span class="next-t"><code>docs/deploy-cloud.md</code></span><span class="next-d">AWS Fargate, Google Cloud Run и Compute Engine, шаг за шагом (на английском).</span></a></li>
       <li><a href="guide/advanced-tutorial.html#ship"><span class="next-t">Сборка для развёртывания</span><span class="next-d">Последний шаг продвинутого учебника: <code>cybertrain build</code> и <code>dist/</code>.</span></a></li>
       <li><a href="guide/upgrading.html"><span class="next-t">Обновление</span><span class="next-d">Перевод развёрнутого приложения на новый релиз CyberTrain.</span></a></li>
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/tree/main/examples/blog#deploying-with-kamal" rel="noopener"><span class="next-t"><code>examples/blog</code></span><span class="next-d">Готовый блог с его конфигурацией Kamal.</span></a></li>
