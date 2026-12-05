@@ -1,11 +1,11 @@
 ---
-source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
+source_sha256: 3bb8ecd871c944d90e987b40d89f87157d13e142ba3bdfc5af9858a0f617aba4
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
 ## 出站 HTTP
 
-调用其他服务器（webhook、Slack 传入 webhook、第三方 API）的应用使用 `Cybertrain::HttpClient`。`require "cybertrain"` 通过 [Sentry 发送器](logs-and-errors.md#error-reporting)加载它和 TLS 层；基于 `cybertrain/core` 的应用请在使用它的地方 require 它，如果有任何 URL 是 https，还要 require TLS 层：
+调用其他服务器（webhook、Slack 传入 webhook、第三方 API）的应用使用 `Cybertrain::HttpClient`。`require "cybertrain"` 通过 [遥测发送器](logs-and-errors.md#error-reporting)加载它和 TLS 层；基于 `cybertrain/core` 的应用请在使用它的地方 require 它，如果有任何 URL 是 https，还要 require TLS 层：
 
 ```ruby
 require "json"

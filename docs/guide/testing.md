@@ -116,7 +116,7 @@ job, scheduler or feed threads: a test runs jobs itself).
 
 The test program requires `cybertrain`, every subsystem, whatever
 `bin/<app>.rb` requires: `perform_enqueued_jobs`, `assert_emails`,
-`assert_broadcasts` and `Test::SentryReceiver` work in an application on
+`assert_broadcasts` and `Test::TelemetryReceiver` work in an application on
 `cybertrain/core`, and code that names a subsystem without its line passes its
 tests and stops at `spin build` ([Subsystems](how-it-works.md#subsystems)).
 
@@ -124,8 +124,8 @@ The program sets up the test environment as Rails' does, unless
 `config/app.rb` sets the same thing itself: forgery protection off, the
 request log silent (the level `:none`, which still writes error lines),
 log lines as text (an exported `CYBERTRAIN_LOG_FORMAT` is not read), no
-error report sent to Sentry (an exported `CYBERTRAIN_SENTRY_DSN` is
-emptied), mail kept in `Mailer.deliveries` (`:test`) and
+error report sent to a collector (an exported `CYBERTRAIN_TELEMETRY_DSN`
+is emptied), mail kept in `Mailer.deliveries` (`:test`) and
 `force_ssl` off (the variables `CYBERTRAIN_MAIL_DELIVERY_METHOD` and
 `CYBERTRAIN_FORCE_SSL` are not read for the tests, even when invalid),
 uploads written to `tmp/test_uploads/`, emptied at every run, and no host
@@ -815,7 +815,7 @@ tags and the message. An application's request log is silent in tests
 a test that performs a failing job captures the logger as above, or the
 line appears among the test lines.
 
-Error reports go to `Cybertrain::Test::SentryReceiver`, a Sentry on
+Error reports go to `Cybertrain::Test::TelemetryReceiver`, a collector on
 `127.0.0.1` that `cybertrain/test_help` loads. `cybertrain test` ignores an
 exported DSN, so a test assigns one and puts it back. The example runs
 examples/blog's `NotifyCommentJob`, which looks its comment up with
@@ -828,40 +828,40 @@ require "test_helper"
 
 class ErrorReportingTest < ActionDispatch::IntegrationTest
   setup do
-    @sentry = Cybertrain::Test::SentryReceiver.new
-    @sentry.start
-    @saved_dsn = Cybertrain.config.sentry_dsn
+    @collector = Cybertrain::Test::TelemetryReceiver.new
+    @collector.start
+    @saved_dsn = Cybertrain.config.telemetry_dsn
     @saved_private = Cybertrain.config.http_allow_private
-    Cybertrain.config.sentry_dsn = @sentry.dsn                # http://public@127.0.0.1:<port>/1
+    Cybertrain.config.telemetry_dsn = @collector.dsn          # http://public@127.0.0.1:<port>/1
     Cybertrain.config.http_allow_private = true               # HttpClient refuses loopback otherwise
   end
 
   teardown do
-    Cybertrain.config.sentry_dsn = @saved_dsn
+    Cybertrain.config.telemetry_dsn = @saved_dsn
     Cybertrain.config.http_allow_private = @saved_private
   end
 
   test "a job whose comment is gone is discarded and reported" do
     NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
     perform_enqueued_jobs                                       # a discard does not fail the test
-    event = @sentry.received_events(1)[0]                      # waits at most 5 s
-    assert_equal "NotifyCommentJob", event.sentry_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.sentry_field("exception.values.0.type")
+    event = @collector.received_events(1)[0]                   # waits at most 5 s
+    assert_equal "NotifyCommentJob", event.envelope_field("transaction")
+    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
   end
 end
 ```
 
-`SentryReceiver.new(status: 200, max: 50, accept_window: 10.0)` answers each
-envelope as Sentry does (another `status:`, such as 429, plays a Sentry that
-refuses); `dsn(project = "1", prefix = "")` is a DSN that sends to it, and
+`TelemetryReceiver.new(status: 200, max: 50, accept_window: 10.0)` answers
+each envelope as a collector does (another `status:`, such as 429, plays a
+collector that refuses); `dsn(project = "1", prefix = "")` is a DSN that sends to it, and
 `received_events(count, wait = 5.0)` answers what arrived. Each is a
-`Cybertrain::Test::SentryEnvelope`: `sentry_path`, `sentry_auth`
-(`X-Sentry-Auth`), `sentry_content_type`, `sentry_body` (the three JSON
-lines), `sentry_field("a.b.0.c")` for a field of the event (`""` when it is
-absent) and `sentry_header_field(name)` for the envelope's header. A key of
+`Cybertrain::Test::TelemetryEnvelope`: `envelope_path`, `envelope_auth`
+(the auth header), `envelope_content_type`, `envelope_body` (the three JSON
+lines), `envelope_field("a.b.0.c")` for a field of the event (`""` when it
+is absent) and `envelope_header_field(name)` for the envelope's header. A key of
 `extra` that holds a dot is read whole, since in an object the longest
 run of the path that is a key is taken first:
-`sentry_field("extra.job.attempt")`. A
+`envelope_field("extra.job.attempt")`. A
 receiver started in a test is stopped after it, like the others.
 
 A subscriber added in a test is dropped before the next test (one

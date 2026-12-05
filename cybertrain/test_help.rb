@@ -1,7 +1,7 @@
 # cybertrain/test_help -- what an application's test/test_helper.rb
 # requires (as Rails' rails/test_help): the harness and its assertions,
 # the request client, the job helpers, the views helper, the receivers'
-# base and the Sentry receiver, the test base classes and the Time.now
+# base and the telemetry receiver (with its deprecated 0.5 names), the test base classes and the Time.now
 # override, and the reset hooks every test runs before its setup (step 3
 # of the order in cybertrain/test.rb).
 #
@@ -17,6 +17,7 @@ require "cybertrain/test/client"
 require "cybertrain/test/jobs"
 require "cybertrain/test/views"
 require "cybertrain/test/receiver"
+require "cybertrain/test/telemetry_receiver"
 require "cybertrain/test/sentry_receiver"
 require "cybertrain/test/test_case"
 require "cybertrain/test/time_now"

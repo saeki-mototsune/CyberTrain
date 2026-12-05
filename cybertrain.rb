@@ -19,6 +19,6 @@ require "cybertrain/mailer/later"
 require "cybertrain/mailer/base"
 require "cybertrain/cache"
 require "cybertrain/rate_limit"
-# The Sentry sender: CYBERTRAIN_SENTRY_DSN sends each error report to
-# Sentry or GlitchTip (it loads HttpClient and TLS).
-require "cybertrain/error_reporter/sentry"
+# The telemetry sender: CYBERTRAIN_TELEMETRY_DSN sends each error report
+# to a collector (it loads spinel-telemetry, HttpClient and TLS).
+require "cybertrain/telemetry"

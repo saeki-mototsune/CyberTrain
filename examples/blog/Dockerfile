@@ -57,7 +57,7 @@ COPY examples/blog/ /src/examples/blog/
 WORKDIR /src/examples/blog
 # The blog's spin.lock, written from the framework's: spin reads only the
 # application's own lock, and the blog has none in the repository, so
-# without one spinel-http and spinel-mysql would be fetched at whatever
+# without one spinel-http, spinel-mysql and spinel-telemetry would be fetched at whatever
 # commit spin.toml's `ref` names today rather than the one the framework's
 # spin.lock pins.
 # The same file `spin lock` writes for the path dependency (CI's
@@ -73,9 +73,12 @@ RUN version="$(sed -n 's/^version = "\(.*\)"$/\1/p' /src/spin.toml | head -n 1)"
       awk '/^\[/ { p = ($0 == "[lock.spinel-http]") } p && NF' /src/spin.lock; \
       echo; \
       awk '/^\[/ { p = ($0 == "[lock.spinel-mysql]") } p && NF' /src/spin.lock; \
+      echo; \
+      awk '/^\[/ { p = ($0 == "[lock.spinel-telemetry]") } p && NF' /src/spin.lock; \
     } > spin.lock && \
     grep -q '^\[lock.spinel-http\]$' spin.lock && \
-    grep -q '^\[lock.spinel-mysql\]$' spin.lock
+    grep -q '^\[lock.spinel-mysql\]$' spin.lock && \
+    grep -q '^\[lock.spinel-telemetry\]$' spin.lock
 RUN ruby -I/src /src/exe/cybertrain build
 
 # ---- runtime: the binary, public/ and the libraries it links ------------

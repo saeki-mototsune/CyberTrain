@@ -1,11 +1,11 @@
 ---
-source_sha256: 95aa532ab50c281cb5b22692324ab27171bb65213f7c46a6ea6c7903d5bb5d88
+source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
 ---
 # Журнал и отчёты об ошибках
 
 Что работающее приложение пишет в журнал (строка, уровень, строки JSON,
 идентификатор запроса и теги) и как исключения его запросов, задач, задач по
-расписанию и фидов попадают к подписчикам приложения и в Sentry. Задачи, роли
+расписанию и фидов попадают к подписчикам приложения и в сборщик ошибок. Задачи, роли
 процессов и проверка работоспособности описаны в руководстве
 [Фоновая работа и эксплуатация](background-and-operations.md).
 
@@ -156,7 +156,7 @@ end
 `Cybertrain.error` собирает исключения, которые завершают запрос, попытку
 задачи, задачу по расписанию или фид, а также те, о которых приложение
 сообщает само, и передаёт каждое подписчикам, которых добавляет приложение,
-и в Sentry (или GlitchTip), когда задан DSN. Он в ядре; отправка в Sentry —
+и в сборщик ошибок, когда задан DSN. Он в ядре; отправитель телеметрии —
 отдельная строка, которую загружает `require "cybertrain"`, а приложение на
 `cybertrain/core` добавляет в `bin/<app>.rb` (не в `bin/db.rb`;
 [Подсистемы](how-it-works.md#subsystems)). `cybertrain new` пишет строки этого
@@ -165,7 +165,7 @@ end
 комментарии `bin/<app>.rb`:
 
 ```ruby
-require "cybertrain/error_reporter/sentry"   # bin/<app>.rb, после require "cybertrain/core"
+require "cybertrain/telemetry"   # bin/<app>.rb, после require "cybertrain/core"
 ```
 
 ```ruby
@@ -316,7 +316,7 @@ ASCII, например `alice@例え.テスト`: в Ruby `\w` совпадае�
 или отбросьте событие.
 
 Фильтры выполняются в потоке репортёра, в порядке добавления, до
-подписчиков и отправителя; следующий фильтр, подписчики и Sentry видят то,
+подписчиков и отправителя; следующий фильтр, подписчики и отправитель видят то,
 что фильтр изменил. Как только один отбрасывает событие, следующие не
 выполняются и никто его не получает (оно не считается среди отбрасываний
 очереди). Фильтр, бросивший исключение, отбрасывает событие, ведь фильтр
@@ -347,27 +347,30 @@ ASCII, например `alice@例え.テスト`: в Ruby `\w` совпадае�
 и зарегистрированная команда, `./<app> jobs` и `./<app> console` перед тем,
 как закрыть базу и завершиться.
 
-**Отправка в Sentry или GlitchTip.** Со строкой в `bin/<app>.rb` установка
-`CYBERTRAIN_SENTRY_DSN` (или `c.sentry_dsn`) в DSN проекта отправляет каждый
-отчёт как событие Sentry:
+**Отправка в сборщик.** Со строкой в `bin/<app>.rb` установка
+`CYBERTRAIN_TELEMETRY_DSN` (или `c.telemetry_dsn`) в DSN проекта сборщика
+отправляет туда каждый отчёт как событие; подойдёт любой сборщик, который
+принимает протокол конвертов (GlitchTip или сервис, совместимый с Sentry).
+Отправитель — библиотека
+[spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry):
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 export CYBERTRAIN_RELEASE=2026.11.14-3f2a9c1    # необязательно: отправляется как release события
 export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # необязательно: отправлять четверть
 ```
 
 - DSN имеет вид `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>`
-  (secret, старая вторая половина Sentry, игнорируется); события уходят на
-  `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`, что
-  принимают и Sentry, и GlitchTip. В нём ключ: храните его в секретах
-  развёртывания, а не в файле под версионным контролем. Нечитаемый DSN
-  останавливает загрузку, называя часть и никогда ключ:
-  `error: sentry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
+  (secret, старая вторая половина DSN, игнорируется); события уходят на
+  `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`. В нём
+  ключ: храните его в секретах развёртывания, а не в файле под версионным
+  контролем. Нечитаемый DSN останавливает загрузку, называя часть и никогда
+  ключ:
+  `error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
 - DSN, заданный в программе, которая не связывает отправитель, останавливает
   загрузку и приводит к отказу зарегистрированной команды, `jobs` и
   `console` до открытия базы (статус выхода 1):
-  `error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`.
+  `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   Ваш собственный класс отправителя (подкласс
   `Cybertrain::ErrorReporter::Sender`) определяет `sender_name`, который
   возвращает непустое имя, иначе он получает тот же отказ.
@@ -382,7 +385,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # необязательно: о
   (разрешение имени блокирует поток доставки, и срок не может его прервать,
   так что зависший резолвер может задержать отправку дольше) и никогда не
   повторяется. Отказ
-  пишется на уровне warn, `error report not sent: Sentry answered 429`, как и
+  пишется на уровне warn, `error report not sent: the collector answered 429`, как и
   сбой соединения, `error report not sent: <Class>: <message>`.
 - Событие несёт класс и сообщение, `where` как transaction, окружение,
   release, идентификатор запроса как тег, метод и путь запроса, контекст как
@@ -397,9 +400,9 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # необязательно: о
 содержат класс, сообщение и `where`. В сборке `--debug` и под CRuby кадры
 прикладываются.
 
-`cybertrain test` ничего не отправляет в Sentry: он опустошает
-экспортированный `CYBERTRAIN_SENTRY_DSN`, если `config/app.rb` его не
-присваивает, а тест вместо этого направляет DSN на `Test::SentryReceiver`
+`cybertrain test` ничего не отправляет в сборщик: он опустошает
+экспортированный `CYBERTRAIN_TELEMETRY_DSN`, если `config/app.rb` его не
+присваивает, а тест вместо этого направляет DSN на `Test::TelemetryReceiver`
 ([Тестирование журнала и отчётов об ошибках](testing.md#testing-logs-and-error-reports)).
 Проект: [docs/design.md](../design.md) D86 и D88.
 

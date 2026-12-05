@@ -309,9 +309,10 @@ cybertrain spin run gen
 `spin lock` keeps the commit it has locked for a git dependency, whatever
 `ref` has become in `spin.toml`, which is why the lock is removed first. In
 an app with other dependencies you can delete only the `[lock.cybertrain]`,
-`[lock.spinel-http]` and `[lock.spinel-mysql]` tables (the framework, and
-the HTTP layer and the MySQL driver it depends on) from `spin.lock`
-instead, and keep the other pins.
+`[lock.spinel-http]`, `[lock.spinel-mysql]` and `[lock.spinel-telemetry]`
+tables (the framework, and the HTTP layer, the MySQL driver and the error
+reports' sender it depends on) from `spin.lock` instead, and keep the other
+pins.
 
 An app that depends on [an index version](#an-index-version) needs no `rm`,
 since there `spin lock` moves the pin: run `cybertrain spin search

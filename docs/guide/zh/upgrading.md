@@ -1,5 +1,5 @@
 ---
-source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
+source_sha256: 8bf321037199933660135a09d36a2983ecb25735e45b4cc35dacc87c74bfb912
 ---
 # 升级
 
@@ -50,7 +50,7 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-它打印 `locked 3 package(s)`，`git diff spin.lock` 显示 `[lock.cybertrain]` 下新的 `version` 和新的 `ref`（标签对应的提交），框架依赖的 HTTP 层（[HTTP 服务器](how-it-works.md#the-http-server)）和 MySQL 驱动换了版本时，还在 `[lock.spinel-http]` 和 `[lock.spinel-mysql]` 下显示它们。不执行 `rm` 的话，`spin lock` 会保留已锁定的提交，差异为空。有其他依赖的应用，或者依赖 spin 索引中某个版本的应用，按[把应用迁移到新版本](install.md#moving-an-app-to-a-new-release)所述重新锁定。
+它打印 `locked 4 package(s)`，`git diff spin.lock` 显示 `[lock.cybertrain]` 下新的 `version` 和新的 `ref`（标签对应的提交），框架依赖的 HTTP 层（[HTTP 服务器](how-it-works.md#the-http-server)）、MySQL 驱动和错误报告的发送器换了版本时，还在 `[lock.spinel-http]`、`[lock.spinel-mysql]` 和 `[lock.spinel-telemetry]` 下显示它们。不执行 `rm` 的话，`spin lock` 会保留已锁定的提交，差异为空。有其他依赖的应用，或者依赖 spin 索引中某个版本的应用，按[把应用迁移到新版本](install.md#moving-an-app-to-a-new-release)所述重新锁定。
 
 `cybertrain new` 写出的文件中还有两个写明了版本。应用里有它们时一并修改：
 
@@ -146,6 +146,27 @@ cybertrain build
 ## 各版本说明
 
 这一节之后的各节，按从新到旧的顺序，记录每个版本在流程之外要求的事情。每一节以它前后两个版本命名，内部按主题划分。版本说明只写在这里：各主题的指南描述框架现在的样子，上面的流程不提任何具体版本。
+
+## 从 0.5 到 0.6
+
+### 从 0.5：错误报告
+
+错误报告的发送器现在是 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) 库，它的名字也改称 telemetry。0.5 的名字在 0.6 中仍然可用，会在之后的版本中移除；请在升级时改掉它们：
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（新变量未设置时读取旧变量） |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `bin/<app>.rb` 中的 `require "cybertrain/error_reporter/sentry"` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `Cybertrain::SentryDsn` | `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
+| 信封的 `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- 在部署的机密（按 `cybertrain new` 现在的写法，即 `config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）和 `.env.example` 中重命名这个变量。在改名之前，旧变量会继续发送。
+- 即使沿用旧名字也会变化的：启动拒绝和日志行写成 `telemetry_dsn must look like ...`、`CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` 和 `error report not sent: the collector answered <status>`，发送器的 `sender_name` 是 `"telemetry"`。匹配旧文本的告警或测试要改为匹配新文本。
+- 每个应用的 `spin.lock` 都会多出一个 `[lock.spinel-telemetry]` 表，由[修改版本](#change-the-version)中的重新锁定写入。
+- 发送的内容不变：同样的信封，发往同样的端点，带同样的头。
 
 ## 从 0.4 到 0.5
 

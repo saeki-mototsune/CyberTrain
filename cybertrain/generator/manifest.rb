@@ -25,7 +25,7 @@ module Cybertrain
     # is required first (the job's class body evaluates the constant, and
     # `require "cybertrain/core"` loads neither the mailer nor the HTTP
     # client; `require "cybertrain"` loads both, the HTTP client through
-    # the Sentry sender, cybertrain/error_reporter/sentry).
+    # the telemetry sender, cybertrain/telemetry).
     # When a model declares `encrypts`, it
     # first sets Config.encryption_required, so boot fails without
     # CYBERTRAIN_ENCRYPTION_KEY (cybertrain/encryptor, and with it openssl,

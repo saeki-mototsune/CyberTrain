@@ -272,7 +272,9 @@ end
 
 # Empties the reporting variables (they would leak into later tests).
 def clear_reporting_env
-  delete_env_after_case(["CYBERTRAIN_SENTRY_DSN", "CYBERTRAIN_ERROR_SAMPLE_RATE", "CYBERTRAIN_RELEASE"])
+  delete_env_after_case(["CYBERTRAIN_TELEMETRY_DSN", "CYBERTRAIN_SENTRY_DSN", "CYBERTRAIN_ERROR_SAMPLE_RATE",
+                         "CYBERTRAIN_RELEASE"])
+  ENV.delete("CYBERTRAIN_TELEMETRY_DSN")
   ENV.delete("CYBERTRAIN_SENTRY_DSN")
   ENV.delete("CYBERTRAIN_ERROR_SAMPLE_RATE")
   ENV.delete("CYBERTRAIN_RELEASE")
@@ -283,7 +285,7 @@ test "the reporting settings' defaults" do
   clear_reporting_env
   defaults = Cybertrain::Config.new
   assert_equal [:request_id], defaults.log_tags
-  assert_equal "", defaults.sentry_dsn
+  assert_equal "", defaults.telemetry_dsn
   assert_equal 1.0, defaults.error_sample_rate
   assert_equal "", defaults.release
   assert_equal "", defaults.reporting_error
@@ -304,50 +306,68 @@ test "log_tags may hold :request_id and :remote_ip" do
   assert_equal "log_tags may hold :request_id and :remote_ip (got :user_agent)", tags.validation_error
 end
 
-test "sentry_dsn from CYBERTRAIN_SENTRY_DSN and its check" do
+test "telemetry_dsn from CYBERTRAIN_TELEMETRY_DSN and its check" do
   clear_reporting_env
-  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://abc@o1.ingest.sentry.io/42"
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://abc@errors.example.com/42"
   good = Cybertrain::Config.new
-  assert_equal "https://abc@o1.ingest.sentry.io/42", good.sentry_dsn
+  assert_equal "https://abc@errors.example.com/42", good.telemetry_dsn
   assert_equal "", good.reporting_error
   # A .env line's newline is not part of it.
-  ENV["CYBERTRAIN_SENTRY_DSN"] = " https://abc@h/1\n"
-  assert_equal "https://abc@h/1", Cybertrain::Config.new.sentry_dsn
-  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://h/1"
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = " https://abc@h/1\n"
+  assert_equal "https://abc@h/1", Cybertrain::Config.new.telemetry_dsn
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://h/1"
   bad = Cybertrain::Config.new
-  why = "sentry_dsn must look like https://<public key>@<host>/<project id>: no public key before the @"
+  why = "telemetry_dsn must look like https://<public key>@<host>/<project id>: no public key before the @"
   assert_equal why, bad.reporting_error
   assert_equal why, bad.validation_error
   # The message never shows the key.
-  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://keepthisquiet@h/x"
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://keepthisquiet@h/x"
   quiet = Cybertrain::Config.new.reporting_error
-  assert_equal "sentry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits", quiet
+  assert_equal "telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits", quiet
   refute quiet.include?("keepthisquiet")
   clear_reporting_env
   assigned = Cybertrain::Config.new
-  assigned.sentry_dsn = "ftp://k@h/1"
-  assert_equal "sentry_dsn must look like https://<public key>@<host>/<project id>: the scheme must be https or http",
+  assigned.telemetry_dsn = "ftp://k@h/1"
+  assert_equal "telemetry_dsn must look like https://<public key>@<host>/<project id>: the scheme must be https or http",
                assigned.validation_error
-  assigned.sentry_dsn = ""
+  assigned.telemetry_dsn = ""
   assert_equal "", assigned.validation_error
 end
 
 test "cybertrain test's default empties an exported DSN, not an assigned one" do
   clear_reporting_env
-  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://k@sentry.example/1"
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://k@collector.example/1"
   exported = Cybertrain::Config.new
-  exported.sentry_dsn_unless_given("")
-  assert_equal "", exported.sentry_dsn
+  exported.telemetry_dsn_unless_given("")
+  assert_equal "", exported.telemetry_dsn
   # Emptied, a DSN boot would refuse does not stop the tests either.
-  ENV["CYBERTRAIN_SENTRY_DSN"] = "not a dsn"
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = "not a dsn"
   refused = Cybertrain::Config.new
   refute refused.reporting_error.empty?
-  refused.sentry_dsn_unless_given("")
+  refused.telemetry_dsn_unless_given("")
   assert_equal "", refused.reporting_error
   assigned = Cybertrain::Config.new
+  assigned.telemetry_dsn = "http://k@127.0.0.1:9000/7"
+  assigned.telemetry_dsn_unless_given("")
+  assert_equal "http://k@127.0.0.1:9000/7", assigned.telemetry_dsn
+  clear_reporting_env
+end
+
+test "the 0.5 names: CYBERTRAIN_SENTRY_DSN when the new one is unset, and sentry_dsn" do
+  clear_reporting_env
+  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://old@h/1"
+  old = Cybertrain::Config.new
+  assert_equal "https://old@h/1", old.telemetry_dsn
+  assert_equal "https://old@h/1", old.sentry_dsn
+  ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://new@h/2"
+  assert_equal "https://new@h/2", Cybertrain::Config.new.telemetry_dsn
+  # An exported name, emptied by cybertrain test's default like the new one.
+  old.telemetry_dsn_unless_given("")
+  assert_equal "", old.sentry_dsn
+  assigned = Cybertrain::Config.new
   assigned.sentry_dsn = "http://k@127.0.0.1:9000/7"
-  assigned.sentry_dsn_unless_given("")
-  assert_equal "http://k@127.0.0.1:9000/7", assigned.sentry_dsn
+  assigned.telemetry_dsn_unless_given("")
+  assert_equal "http://k@127.0.0.1:9000/7", assigned.telemetry_dsn
   clear_reporting_env
 end
 
@@ -403,8 +423,8 @@ test "CYBERTRAIN_ERROR_SAMPLE_RATE is stripped, and a refused one is echoed 20 b
   padded = Cybertrain::Config.new
   assert_equal 0.5, padded.error_sample_rate
   assert_equal "", padded.reporting_error
-  ENV["CYBERTRAIN_ERROR_SAMPLE_RATE"] = "https://abcdef@o1.ingest.sentry.io/42"
-  assert_equal "error_sample_rate must be a number from 0.0 to 1.0 (got \"https://abcdef@o1.in...\")",
+  ENV["CYBERTRAIN_ERROR_SAMPLE_RATE"] = "https://abcdef@o1.errors.example.com/42"
+  assert_equal "error_sample_rate must be a number from 0.0 to 1.0 (got \"https://abcdef@o1.er...\")",
                Cybertrain::Config.new.reporting_error
   ENV["CYBERTRAIN_ERROR_SAMPLE_RATE"] = "12345678901234567890"
   assert_equal "error_sample_rate must be a number from 0.0 to 1.0 (got \"12345678901234567890\")",

@@ -195,7 +195,7 @@ module Cybertrain
     # A registered command, `jobs` and `console` run without
     # Application#boot, so each installs the configured log level and
     # format (Runtime.apply_logging), then the zone (Runtime.apply_zone),
-    # and checks that a Sentry DSN has a sender (Application.sender_problem),
+    # and checks that a telemetry DSN has a sender (Application.sender_problem),
     # before anything else; an unknown level, format or zone, or a DSN no
     # linked sender sends, is refused with boot's line
     # (`error: time_zone "X" is not a known time zone`,

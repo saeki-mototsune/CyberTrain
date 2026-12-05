@@ -261,11 +261,11 @@ module Cybertrain
           # How each line is written: text (the default) or json, one JSON
           # object per line, for a log collector.
           # CYBERTRAIN_LOG_FORMAT=json
-          # Where error reports are sent, a Sentry DSN; empty sends nothing.
-          # It holds a key: set it in the environment (or your deploy's
-          # secrets), never in a file you commit. It needs
-          # require "cybertrain/error_reporter/sentry" in bin/<app>.rb.
-          # CYBERTRAIN_SENTRY_DSN=https://<public key>@<host>/<project id>
+          # Where error reports are sent, a collector's DSN; empty sends
+          # nothing. It holds a key: set it in the environment (or your
+          # deploy's secrets), never in a file you commit. It needs
+          # require "cybertrain/telemetry" in bin/<app>.rb.
+          # CYBERTRAIN_TELEMETRY_DSN=https://<public key>@<host>/<project id>
           # The share of error reports sent, 0.0 to 1.0 (1.0, all of them).
           # CYBERTRAIN_ERROR_SAMPLE_RATE=1.0
           # The release sent with each error report: a version or a commit.
@@ -400,7 +400,7 @@ module Cybertrain
                   [subsystems,
                    "`bin/#{package}.rb` and `bin/db.rb` require `cybertrain/mysql`: the\n" \
                    "whole framework with the MySQL adapter, every subsystem (jobs,\n" \
-                   "streams, feeds, mailer, cache, rate_limit) and the Sentry sender, so\n" \
+                   "streams, feeds, mailer, cache, rate_limit) and the telemetry sender, so\n" \
                    "no feature needs a line of its own. Keep that line first in both\n" \
                    "files: it is how the application is built for MySQL.\n"],
                   ["  # gen/ is current and every view helper has its require line\n",
@@ -612,7 +612,7 @@ module Cybertrain
           - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
           - `require "cybertrain/cache"`: `Cybertrain::Cache`
           - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
-          - `require "cybertrain/error_reporter/sentry"`: Sentry (in `bin/#{package}.rb` only)
+          - `require "cybertrain/telemetry"`: error reports to a collector (in `bin/#{package}.rb` only)
 
           The generators add the lines their code needs.
 
@@ -760,8 +760,8 @@ module Cybertrain
             # c.log_tags = [:request_id]
           end
 
-          # Error reports go to a Sentry DSN (CYBERTRAIN_SENTRY_DSN, with
-          # require "cybertrain/error_reporter/sentry" in bin/<app>.rb) and to
+          # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,
+          # with require "cybertrain/telemetry" in bin/<app>.rb) and to
           # the subscribers added here. A subscriber is a class you write: a
           # subclass of Cybertrain::ErrorSubscriber that defines report(event),
           # which receives each Cybertrain::ErrorEvent on the reporter's own
@@ -907,8 +907,8 @@ module Cybertrain
             # The whole framework with the MySQL adapter: the database is the one
             # DATABASE_URL names (config/app.rb). cybertrain/mysql loads every
             # subsystem (jobs, streams, feeds, mailer, cache, rate_limit) and the
-            # Sentry sender (error reports to Sentry or GlitchTip, once
-            # CYBERTRAIN_SENTRY_DSN is set), so `generate job` and `generate
+            # telemetry sender (error reports to a collector, once
+            # CYBERTRAIN_TELEMETRY_DSN is set), so `generate job` and `generate
             # authentication` add no line here.
             require "cybertrain/mysql"
           RUBY
@@ -921,8 +921,8 @@ module Cybertrain
           # cybertrain/mailer/later), cybertrain/cache, cybertrain/rate_limit;
           # or require "cybertrain" for all of them. `generate job` and
           # `generate authentication` add theirs; `spin run gen` names the
-          # line a view's helper needs. cybertrain/error_reporter/sentry
-          # (error reports to Sentry or GlitchTip) goes here only.
+          # line a view's helper needs. cybertrain/telemetry (error reports
+          # to a collector) goes here only.
           require "cybertrain/core"
         RUBY
       end
@@ -1339,9 +1339,9 @@ module Cybertrain
               # Encrypts the columns a model declares with `encrypts`; boot
               # fails without it once one does. Also list it in .kamal/secrets.
               # - CYBERTRAIN_ENCRYPTION_KEY
-              # Where error reports are sent (a Sentry DSN); also list it in
-              # .kamal/secrets.
-              # - CYBERTRAIN_SENTRY_DSN
+              # Where error reports are sent (a collector's DSN); also list
+              # it in .kamal/secrets.
+              # - CYBERTRAIN_TELEMETRY_DSN
 
           # The SQLite database lives in storage/: keep it on the server across
           # deploys. Back it up from there (docs/deploy.md).
@@ -1403,9 +1403,9 @@ module Cybertrain
           # to env: secret: in config/deploy.yml too.
           # CYBERTRAIN_ENCRYPTION_KEY=$CYBERTRAIN_ENCRYPTION_KEY
 
-          # Where error reports are sent (a Sentry DSN, which holds a key). Add
-          # it to env: secret: in config/deploy.yml too.
-          # CYBERTRAIN_SENTRY_DSN=$CYBERTRAIN_SENTRY_DSN
+          # Where error reports are sent (a collector's DSN, which holds a
+          # key). Add it to env: secret: in config/deploy.yml too.
+          # CYBERTRAIN_TELEMETRY_DSN=$CYBERTRAIN_TELEMETRY_DSN
         TEXT
       end
 

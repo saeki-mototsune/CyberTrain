@@ -215,7 +215,7 @@ text):
 - `require "cybertrain/mailer"` / `"cybertrain/mailer/later"`: mail, `deliver_later`
 - `require "cybertrain/cache"`: `Cybertrain::Cache`
 - `require "cybertrain/rate_limit"`: `rate_limit` in controllers
-- `require "cybertrain/error_reporter/sentry"`: Sentry (in `bin/blog.rb` only)
+- `require "cybertrain/telemetry"`: error reports to a collector (in `bin/blog.rb` only)
 
 The generators add the lines their code needs. The blog also requires
 some of these lines in the files that use them (`require

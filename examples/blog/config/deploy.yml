@@ -91,9 +91,9 @@ env:
     # Encrypts the columns a model declares with `encrypts`; boot
     # fails without it once one does. Also list it in .kamal/secrets.
     # - CYBERTRAIN_ENCRYPTION_KEY
-    # Where error reports are sent (a Sentry DSN); also list it in
-    # .kamal/secrets.
-    # - CYBERTRAIN_SENTRY_DSN
+    # Where error reports are sent (a collector's DSN); also list
+    # it in .kamal/secrets.
+    # - CYBERTRAIN_TELEMETRY_DSN
 
 # The SQLite database lives in storage/: keep it on the server across
 # deploys. Back it up from there (docs/deploy.md).

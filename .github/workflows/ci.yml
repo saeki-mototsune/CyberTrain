@@ -605,7 +605,7 @@ jobs:
   #                downloaded with send_blob's headers. About 10 minutes.
   #   test-command script/test-command-e2e (`cybertrain test`'s filters,
   #                failures and exits on test/fixtures/test_app, two
-  #                compiles: the failing and the sentry test share the
+  #                compiles: the failing and the telemetry test share the
   #                second since 2026-11-24), then the framework as a git
   #                dependency (the step below, this workflow's alone).
   #                About 12 minutes.
@@ -744,9 +744,10 @@ jobs:
       # --skip-spin: there is no Spinel yet, installing it is the action's
       # job. So the git route's spin.lock is written here, in the form `spin
       # lock` writes it (the last step fails when spin's own differs): the
-      # framework's table, then the spinel-http and spinel-mysql tables the
-      # framework's own spin.lock pins, which spin locks for the application
-      # too (D91, D100); the path route has none, as the action's comment
+      # framework's table, then the spinel-http, spinel-mysql and
+      # spinel-telemetry tables the framework's own spin.lock pins, which
+      # spin locks for the application too (D91, D100, D115); the path
+      # route has none, as the action's comment
       # says.
       - name: Generate an application at the workspace root
         env:
@@ -771,6 +772,8 @@ jobs:
               awk '/^\[/ { p = ($0 == "[lock.spinel-http]") } p && NF' "$framework/spin.lock"
               echo
               awk '/^\[/ { p = ($0 == "[lock.spinel-mysql]") } p && NF' "$framework/spin.lock"
+              echo
+              awk '/^\[/ { p = ($0 == "[lock.spinel-telemetry]") } p && NF' "$framework/spin.lock"
             } > app/spin.lock
           else
             ruby -I "$framework" "$framework/exe/cybertrain" new app --path "$framework" --skip-spin

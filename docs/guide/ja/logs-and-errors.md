@@ -1,9 +1,9 @@
 ---
-source_sha256: 95aa532ab50c281cb5b22692324ab27171bb65213f7c46a6ea6c7903d5bb5d88
+source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
 ---
 # ログとエラー報告
 
-動いているアプリケーションがログに書くもの（行の形、レベル、JSON 行、リクエスト ID とタグ）と、リクエスト、ジョブ、定期タスク、フィードの例外がアプリケーションのサブスクライバーと Sentry に届くまでを説明します。ジョブ、プロセスの役割、ヘルスチェックは[バックグラウンド処理と運用](background-and-operations.md)にあります。
+動いているアプリケーションがログに書くもの（行の形、レベル、JSON 行、リクエスト ID とタグ）と、リクエスト、ジョブ、定期タスク、フィードの例外がアプリケーションのサブスクライバーとエラーコレクターに届くまでを説明します。ジョブ、プロセスの役割、ヘルスチェックは[バックグラウンド処理と運用](background-and-operations.md)にあります。
 
 ## ログ
 
@@ -69,10 +69,10 @@ end
 
 ## エラー報告
 
-`Cybertrain.error` は、リクエスト、ジョブの試行、定期タスク、フィードを終わらせた例外と、アプリケーションが自分で報告する例外を集め、アプリケーションが追加したサブスクライバーに渡し、DSN が設定されていれば Sentry（または GlitchTip）にも送ります。これはコアにあります。Sentry への送信はそれだけの 1 行で、`require "cybertrain"` が読み込み、`cybertrain/core` のアプリケーションは `bin/<app>.rb` に足します（`bin/db.rb` には足しません。[サブシステム](how-it-works.md#subsystems)）。`cybertrain new` は、この節の行をコメントにして書きます：`.env.example` の変数、`config/app.rb` のサブスクライバー、`config/deploy.yml` と `.kamal/secrets` の DSN、そして `bin/<app>.rb` のコメントのこの行です：
+`Cybertrain.error` は、リクエスト、ジョブの試行、定期タスク、フィードを終わらせた例外と、アプリケーションが自分で報告する例外を集め、アプリケーションが追加したサブスクライバーに渡し、DSN が設定されていればエラーコレクターにも送ります。これはコアにあります。テレメトリーの送信側はそれだけの 1 行で、`require "cybertrain"` が読み込み、`cybertrain/core` のアプリケーションは `bin/<app>.rb` に足します（`bin/db.rb` には足しません。[サブシステム](how-it-works.md#subsystems)）。`cybertrain new` は、この節の行をコメントにして書きます：`.env.example` の変数、`config/app.rb` のサブスクライバー、`config/deploy.yml` と `.kamal/secrets` の DSN、そして `bin/<app>.rb` のコメントのこの行です：
 
 ```ruby
-require "cybertrain/error_reporter/sentry"   # bin/<app>.rb の require "cybertrain/core" の後
+require "cybertrain/telemetry"   # bin/<app>.rb の require "cybertrain/core" の後
 ```
 
 ```ruby
@@ -153,29 +153,29 @@ Cybertrain.error.add_filter(DropDeclinedCards.new)
 
 `MaskAddresses` のパターンが見逃すアドレスは 2 種類あります。1 つは `alice@例え.テスト` のように ASCII 以外の文字を含むものです。Ruby の `\w` は、Unicode のプロパティを求めない限り ASCII の英字、数字、`_` にしか一致しません。もう 1 つは `"alice smith"@example.com` のように局所部が引用符で囲まれたものです。パターンは `@` の直前に英字、数字、`.`、`+`、`-`、`_` のどれかを必要としますが、閉じる引用符の後にはそれがなく、この中の何にも一致しないので、アドレス全体がメッセージに残ります。想定するアドレスに合うパターンを書くか、イベントを捨ててください。
 
-フィルターはレポーターのスレッドで、追加した順に、サブスクライバーと送信側より前に動きます。次のフィルター、サブスクライバー、Sentry は、フィルターが変えた内容を見ます。1 つがイベントを捨てると、後のフィルターは動かず、誰もそのイベントを受け取りません（キューの破棄としては数えません）。例外を投げたフィルターはイベントを捨て（フィルターは何かが外に出ないようにするためにあるからです）、error レベルで `error filter failed: <Filter class>: <Class>: <message>` とログに出します。これは報告されません。重複除去はフィルターより前に、フィルター前のクラス、メッセージ、`where` で決まります。フィルターが書き換えても、どの報告がまとめられるかは変わらず、フィルターが捨てたイベントもその 1 分の枠を占めます。フレームワーク自身の `ERROR` のログ行はイベントができる前に書かれ、フィルタされません。フィルターだけでは報告はキューに入りません（サブスクライバーか DSN が要ります）。`config/app.rb` で追加したフィルターはすべてのテストで残り、テストで追加したものは次のテストの前に外れます。
+フィルターはレポーターのスレッドで、追加した順に、サブスクライバーと送信側より前に動きます。次のフィルター、サブスクライバー、送信側は、フィルターが変えた内容を見ます。1 つがイベントを捨てると、後のフィルターは動かず、誰もそのイベントを受け取りません（キューの破棄としては数えません）。例外を投げたフィルターはイベントを捨て（フィルターは何かが外に出ないようにするためにあるからです）、error レベルで `error filter failed: <Filter class>: <Class>: <message>` とログに出します。これは報告されません。重複除去はフィルターより前に、フィルター前のクラス、メッセージ、`where` で決まります。フィルターが書き換えても、どの報告がまとめられるかは変わらず、フィルターが捨てたイベントもその 1 分の枠を占めます。フレームワーク自身の `ERROR` のログ行はイベントができる前に書かれ、フィルタされません。フィルターだけでは報告はキューに入りません（サブスクライバーか DSN が要ります）。`config/app.rb` で追加したフィルターはすべてのテストで残り、テストで追加したものは次のテストの前に外れます。
 
 **配送。** 報告は 100 件のキューに入り、1 つのスレッドが届けます。同じクラス、メッセージ、`where`（ジョブの中ではジョブの ID も）の報告は 1 分に 1 回までしかキューに入らないので、訪問者全員に同じメッセージで失敗するページでも報告は 1 分に 1 件です（ID を含むメッセージ、`Couldn't find Article with id=5` なら、メッセージごとに 1 件です）。キューが満杯のときは報告を捨てて数え、`error reports dropped: <n>` を warn レベルで 1 分に 1 回まで出します。サブスクライバーも DSN もない間は、何もキューに入らず、スレッドも起動しません。失敗した配送は `error delivery failed: <Class>: <message>` とログに出し、前のスレッドが終わっていれば次の報告が新しいスレッドを起動します。サーバー、ワーカー、feeds プロセスは止まるとき、サービスを止めた後、キューの報告を最大 2 秒待ちます。残ったものは失われます。開発中の再ビルドも待ちます。登録したコマンド、`./<app> jobs`、`./<app> console` も、データベースを閉じて終了する前に待ちます。
 
-**Sentry または GlitchTip に送る。** `bin/<app>.rb` にその行があれば、`CYBERTRAIN_SENTRY_DSN`（または `c.sentry_dsn`）をプロジェクトの DSN にすると、各報告を Sentry のイベントとして送ります：
+**コレクターに送る。** `bin/<app>.rb` にその行があれば、`CYBERTRAIN_TELEMETRY_DSN`（または `c.telemetry_dsn`）をコレクターのプロジェクトの DSN にすると、各報告をイベントとしてそこに送ります。エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）ならどれでも構いません。送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリです：
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 export CYBERTRAIN_RELEASE=2026.11.14-3f2a9c1    # 任意：イベントの release として送られる
 export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 任意：4 分の 1 を送る
 ```
 
-- DSN は `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>` の形です（secret、Sentry の古い後半部分は無視します）。イベントは `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/` に送られ、Sentry と GlitchTip のどちらも受け付けます。キーを含むので、コミットするファイルではなくデプロイのシークレットに置いてください。読めない DSN では起動が止まり、どの部分かを示しますがキーは示しません：`error: sentry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`。
-- 送信側をリンクしていないプログラムで DSN を設定すると、起動が止まり、登録したコマンド、`jobs`、`console` もデータベースを開く前に拒否されます（終了ステータス 1）：`error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`。自分で作った送信側のクラス（`Cybertrain::ErrorReporter::Sender` のサブクラス）は、空でない名前を返す `sender_name` を定義します。そうしないと同じ拒否に当たります。
+- DSN は `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>` の形です（secret、DSN の古い後半部分は無視します）。イベントは `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/` に送られます。キーを含むので、コミットするファイルではなくデプロイのシークレットに置いてください。読めない DSN では起動が止まり、どの部分かを示しますがキーは示しません：`error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`。
+- 送信側をリンクしていないプログラムで DSN を設定すると、起動が止まり、登録したコマンド、`jobs`、`console` もデータベースを開く前に拒否されます（終了ステータス 1）：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。自分で作った送信側のクラス（`Cybertrain::ErrorReporter::Sender` のサブクラス）は、空でない名前を返す `sender_name` を定義します。そうしないと同じ拒否に当たります。
 - `CYBERTRAIN_ERROR_SAMPLE_RATE`（`c.error_sample_rate`、1.0）は送る報告の割合で、0.0〜1.0 です。サブスクライバーはすべての報告を受け取ります。変数は数字に任意の `.数字` が続く形でなければならず、そうでなければ起動が止まります：`error: error_sample_rate must be a number from 0.0 to 1.0 (got "x")`。
 - `CYBERTRAIN_RELEASE`（`c.release`。デフォルトは空）はバージョンかコミットを示します。検査はしません。
-- 1 回の送信は、ホスト名を解決した後は最大 5 秒待ち（名前解決は配送スレッドを止め、締め切りでは打ち切れないので、止まったリゾルバーは送信をそれ以上待たせることがあります）、再試行はしません。拒否は warn レベルで `error report not sent: Sentry answered 429` とログに出し、接続の失敗も `error report not sent: <Class>: <message>` と出します。
+- 1 回の送信は、ホスト名を解決した後は最大 5 秒待ち（名前解決は配送スレッドを止め、締め切りでは打ち切れないので、止まったリゾルバーは送信をそれ以上待たせることがあります）、再試行はしません。拒否は warn レベルで `error report not sent: the collector answered 429` とログに出し、接続の失敗も `error report not sent: <Class>: <message>` と出します。
 - イベントには、クラスとメッセージ、トランザクションとしての `where`、環境、release、タグとしてのリクエスト ID、リクエストのメソッドとパス、`extra` としてのコンテキスト、そしてバックトレースがあればフレームが入ります。
 - 呼び出しは `Cybertrain::HttpClient` と、そのプライベートアドレスへの防御を通ります（[外向きの HTTP](external-services.md#outbound-http)）。プライベートネットワークや同じマシンの GlitchTip には `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1` が要り、これはアプリケーションのすべての外向きの呼び出しで防御を外します。
 
 **バックトレース。** `cybertrain build` のバイナリは Spinel のリリースビルドで、その例外はバックトレースを持ちません。報告にはクラス、メッセージ、`where` が入ります。`--debug` ビルドと CRuby では、フレームが付きます。
 
-`cybertrain test` は Sentry に何も送りません。`config/app.rb` が代入していない限り、エクスポートされた `CYBERTRAIN_SENTRY_DSN` を空にします。テストは代わりに DSN を `Test::SentryReceiver` に向けます（[ログとエラー報告のテスト](testing.md#testing-logs-and-error-reports)）。設計：[docs/design.md](../design.md) の D86 と D88。
+`cybertrain test` はコレクターに何も送りません。`config/app.rb` が代入していない限り、エクスポートされた `CYBERTRAIN_TELEMETRY_DSN` を空にします。テストは代わりに DSN を `Test::TelemetryReceiver` に向けます（[ログとエラー報告のテスト](testing.md#testing-logs-and-error-reports)）。設計：[docs/design.md](../design.md) の D86 と D88。
 
 ### ログとエラー報告のアップグレード
 

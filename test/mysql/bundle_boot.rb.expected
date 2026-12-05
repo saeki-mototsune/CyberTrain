@@ -1,5 +1,5 @@
 ok   the program is built with the MySQL adapter
-ok   the Sentry sender is linked, as with require "cybertrain"
+ok   the telemetry sender is linked, as with require "cybertrain"
 ok   boot refuses a database whose name does not end in _test, before anything connects
 ok   boot migrates the test database and boots the application on it
 ok   a second boot empties the database and migrates again

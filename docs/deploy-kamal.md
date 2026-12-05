@@ -191,18 +191,19 @@ The `.env.example` that `cybertrain new` writes lists the other variables an
 app reads. One of them is required as soon as a model declares `encrypts`:
 without `CYBERTRAIN_ENCRYPTION_KEY` such an app does not start. Make the key
 with `cybertrain secret --hex`, keep it with the other secret, and pass it
-the way the Sentry DSN below is passed. The generated files have these
+the way the error collector's DSN below is passed. The generated files have these
 lines ready too, commented out: uncomment `- CYBERTRAIN_ENCRYPTION_KEY` under
 `env: secret:` in `config/deploy.yml` and
 `CYBERTRAIN_ENCRYPTION_KEY=$CYBERTRAIN_ENCRYPTION_KEY` in `.kamal/secrets`,
 and export the key in the shell (add the two lines to files from an older
 cybertrain).
 
-To send error reports to Sentry (or GlitchTip), the generated files have
-the lines ready, commented out: uncomment `- CYBERTRAIN_SENTRY_DSN` under
+To send error reports to a collector that takes the envelope protocol
+(GlitchTip, or a Sentry-compatible service), the generated files have
+the lines ready, commented out: uncomment `- CYBERTRAIN_TELEMETRY_DSN` under
 `env: secret:` in `config/deploy.yml` and
-`CYBERTRAIN_SENTRY_DSN=$CYBERTRAIN_SENTRY_DSN` in `.kamal/secrets`, add
-`require "cybertrain/error_reporter/sentry"` to `bin/notes.rb` (a new app
+`CYBERTRAIN_TELEMETRY_DSN=$CYBERTRAIN_TELEMETRY_DSN` in `.kamal/secrets`, add
+`require "cybertrain/telemetry"` to `bin/notes.rb` (a new app
 requires only the core; without the line, a container given the DSN
 refuses to start and says so), and export the DSN in the same shell. The
 commented `CYBERTRAIN_LOG_FORMAT: json` under `env: clear:` writes one JSON
@@ -210,7 +211,7 @@ object per log line, for a log collector; `kamal app logs` shows the lines
 either way.
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42   # the project's DSN, from Sentry
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42   # the project's DSN, from the collector
 ```
 
 ## 8-4. The first deploy

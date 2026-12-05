@@ -1,5 +1,5 @@
 ---
-source_sha256: f45a403d10d7ea8f47b559997097de44a95c0cdc3d3894417f62e29a9ab005f0
+source_sha256: 58eb1b182b4b40d2b9bb83fbd0acf6a3aba8aed6c2aad42fb14eff275f453783
 ---
 # Installer cybertrain
 
@@ -335,9 +335,10 @@ cybertrain spin run gen
 que soit le `ref` désormais écrit dans `spin.toml`&nbsp;: c’est pourquoi le
 verrou est supprimé d’abord. Dans une application qui a d’autres dépendances,
 vous pouvez à la place supprimer de `spin.lock` les seules tables
-`[lock.cybertrain]`, `[lock.spinel-http]` et `[lock.spinel-mysql]` (le
-framework, et la couche HTTP et le pilote MySQL dont il dépend) et garder
-les autres verrous.
+`[lock.cybertrain]`, `[lock.spinel-http]`, `[lock.spinel-mysql]` et
+`[lock.spinel-telemetry]` (le framework, et la couche HTTP, le pilote MySQL
+et l’expéditeur des rapports d’erreur dont il dépend) et garder les autres
+verrous.
 
 Une application qui dépend d’[une version de l’index](#an-index-version) n’a
 pas besoin du `rm`, puisque là `spin lock` déplace le verrou&nbsp;:

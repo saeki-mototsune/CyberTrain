@@ -5,7 +5,7 @@
 An application that calls another server (a webhook, a Slack incoming
 webhook, a third-party API) uses `Cybertrain::HttpClient`. `require
 "cybertrain"` loads it and the TLS layer, through the
-[Sentry sender](logs-and-errors.md#error-reporting); an
+[telemetry sender](logs-and-errors.md#error-reporting); an
 application on `cybertrain/core` requires it where it is used, and the TLS
 layer too when any URL is https:
 

@@ -51,6 +51,6 @@ error: log_level must be :debug, :info, :warn, :error, :fatal or :none (got :ver
 ok   an unknown log level is refused before jobs runs
 no failed jobs
 ok   jobs waits for the queued error reports before it returns
-error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/blog.rb
-ok   a Sentry DSN no linked sender sends is refused before jobs runs
+error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/blog.rb
+ok   a telemetry DSN no linked sender sends is refused before jobs runs
 13 tests, 59 assertions, 0 failures

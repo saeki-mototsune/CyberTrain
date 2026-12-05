@@ -1,9 +1,9 @@
 ---
-source_sha256: 95aa532ab50c281cb5b22692324ab27171bb65213f7c46a6ea6c7903d5bb5d88
+source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
 ---
 # 日志与错误报告
 
-运行中的应用写入日志的内容（行的格式、级别、JSON 行、请求 ID 与标签），以及请求、作业、定时任务和数据订阅的异常如何送达应用的订阅者和 Sentry。作业、进程角色和健康检查见[后台任务与运维](background-and-operations.md)。
+运行中的应用写入日志的内容（行的格式、级别、JSON 行、请求 ID 与标签），以及请求、作业、定时任务和数据订阅的异常如何送达应用的订阅者和错误收集器。作业、进程角色和健康检查见[后台任务与运维](background-and-operations.md)。
 
 ## 日志
 
@@ -69,10 +69,10 @@ end
 
 ## 错误报告
 
-`Cybertrain.error` 收集结束了请求、作业的一次尝试、定时任务或数据订阅的异常，以及应用自己报告的异常，把每一个交给应用添加的订阅者，并在设置了 DSN 时发送给 Sentry（或 GlitchTip）。它在核心中；发送给 Sentry 是单独的一行，`require "cybertrain"` 会加载它，基于 `cybertrain/core` 的应用把它加到 `bin/<app>.rb`（不是 `bin/db.rb`；[子系统](how-it-works.md#subsystems)）。`cybertrain new` 会把本节的这些行以注释形式写出：`.env.example` 中的变量、`config/app.rb` 中的订阅者、`config/deploy.yml` 和 `.kamal/secrets` 中的 DSN，以及 `bin/<app>.rb` 注释中的这一行：
+`Cybertrain.error` 收集结束了请求、作业的一次尝试、定时任务或数据订阅的异常，以及应用自己报告的异常，把每一个交给应用添加的订阅者，并在设置了 DSN 时发送给错误收集器。它在核心中；遥测发送器是单独的一行，`require "cybertrain"` 会加载它，基于 `cybertrain/core` 的应用把它加到 `bin/<app>.rb`（不是 `bin/db.rb`；[子系统](how-it-works.md#subsystems)）。`cybertrain new` 会把本节的这些行以注释形式写出：`.env.example` 中的变量、`config/app.rb` 中的订阅者、`config/deploy.yml` 和 `.kamal/secrets` 中的 DSN，以及 `bin/<app>.rb` 注释中的这一行：
 
 ```ruby
-require "cybertrain/error_reporter/sentry"   # bin/<app>.rb 中 require "cybertrain/core" 之后
+require "cybertrain/telemetry"   # bin/<app>.rb 中 require "cybertrain/core" 之后
 ```
 
 ```ruby
@@ -153,29 +153,29 @@ Cybertrain.error.add_filter(DropDeclinedCards.new)
 
 `MaskAddresses` 中的模式会漏掉两种地址。一种含有 ASCII 以外的字符，例如 `alice@例え.テスト`：除非要求 Unicode 属性，Ruby 的 `\w` 只匹配 ASCII 字母、数字和 `_`。另一种的本地部分带引号，例如 `"alice smith"@example.com`：模式要求 `@` 前面紧挨着一个字母、数字、`.`、`+`、`-` 或 `_`，而右引号之后没有，它在其中什么也匹配不到，所以整个地址都留在消息中。请为你预期的地址编写模式，或者改为丢弃事件。
 
-过滤器在报告器的线程上按添加顺序运行，在订阅者和发送器之前；下一个过滤器、订阅者和 Sentry 看到过滤器所做的修改。一旦某个过滤器丢弃了事件，后面的过滤器不再运行，也没有人收到它（它不计入队列的丢弃数）。抛出异常的过滤器会丢弃事件，因为过滤器的存在就是为了不让某些东西发出去，并以 error 级别记录 `error filter failed: <Filter class>: <Class>: <message>`；它从不被报告。去重在过滤器之前、按未经过滤的类、消息和 `where` 决定：过滤器的改写不改变哪些报告被合并，过滤器丢弃的事件仍在这一分钟内占着它的位置。框架自己的 `ERROR` 日志行在事件产生之前写出，不经过滤。仅有过滤器不会让报告入队（需要订阅者或 DSN）。在 `config/app.rb` 中添加的过滤器在每个测试中保留；在测试中添加的会在下一个测试之前移除。
+过滤器在报告器的线程上按添加顺序运行，在订阅者和发送器之前；下一个过滤器、订阅者和发送器看到过滤器所做的修改。一旦某个过滤器丢弃了事件，后面的过滤器不再运行，也没有人收到它（它不计入队列的丢弃数）。抛出异常的过滤器会丢弃事件，因为过滤器的存在就是为了不让某些东西发出去，并以 error 级别记录 `error filter failed: <Filter class>: <Class>: <message>`；它从不被报告。去重在过滤器之前、按未经过滤的类、消息和 `where` 决定：过滤器的改写不改变哪些报告被合并，过滤器丢弃的事件仍在这一分钟内占着它的位置。框架自己的 `ERROR` 日志行在事件产生之前写出，不经过滤。仅有过滤器不会让报告入队（需要订阅者或 DSN）。在 `config/app.rb` 中添加的过滤器在每个测试中保留；在测试中添加的会在下一个测试之前移除。
 
 **投递。** 报告进入一个容量为 100 的队列，由一个线程投递。相同的类、消息和 `where`（在作业中还有作业的 ID）每分钟最多入队一次，所以对每个访问者都以相同消息失败的页面每分钟只产生一个报告（带有 ID 的消息，如 `Couldn't find Article with id=5`，每个不同的消息各产生一个）；队列满时，报告被丢弃并计数，`error reports dropped: <n>` 以 warn 级别每分钟最多记录一次。没有订阅者也没有 DSN 时，什么都不入队，也不启动线程。投递失败会被记录为 `error delivery failed: <Class>: <message>`，如果旧线程已结束，下一个报告会启动新线程。服务器、worker 或 feeds 进程停止时，会在其服务停止后最多等待 2 秒，让队列中的报告送出；剩下的会丢失。开发中的重新构建也会等待，注册的命令、`./<app> jobs` 和 `./<app> console` 在关闭数据库并退出之前也会等待。
 
-**发送到 Sentry 或 GlitchTip。** `bin/<app>.rb` 中有那一行时，把 `CYBERTRAIN_SENTRY_DSN`（或 `c.sentry_dsn`）设为项目的 DSN，就会把每个报告作为 Sentry 事件发送：
+**发送到收集器。** `bin/<app>.rb` 中有那一行时，把 `CYBERTRAIN_TELEMETRY_DSN`（或 `c.telemetry_dsn`）设为某个收集器项目的 DSN，就会把每个报告作为事件发送到那里；任何接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）都可以。发送器是 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) 库：
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 export CYBERTRAIN_RELEASE=2026.11.14-3f2a9c1    # 可选：作为事件的 release 发送
 export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 可选：发送其中四分之一
 ```
 
-- DSN 的形式为 `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>`（secret，即 Sentry 旧的后半部分，会被忽略）；事件发送到 `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`，Sentry 和 GlitchTip 都接受。它含有密钥：放在部署的机密中，而不是提交的文件中。无法读取的 DSN 会让启动停止，指出出错的部分，从不显示密钥：`error: sentry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`。
-- 在没有链接发送器的程序中设置 DSN 会让启动停止，注册的命令、`jobs` 和 `console` 也会在打开数据库之前被拒绝（退出状态 1）：`error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`。你自己的发送器类（`Cybertrain::ErrorReporter::Sender` 的子类）要定义返回非空名字的 `sender_name`，否则会遇到同样的拒绝。
+- DSN 的形式为 `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>`（secret，即 DSN 旧的后半部分，会被忽略）；事件发送到 `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`。它含有密钥：放在部署的机密中，而不是提交的文件中。无法读取的 DSN 会让启动停止，指出出错的部分，从不显示密钥：`error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`。
+- 在没有链接发送器的程序中设置 DSN 会让启动停止，注册的命令、`jobs` 和 `console` 也会在打开数据库之前被拒绝（退出状态 1）：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。你自己的发送器类（`Cybertrain::ErrorReporter::Sender` 的子类）要定义返回非空名字的 `sender_name`，否则会遇到同样的拒绝。
 - `CYBERTRAIN_ERROR_SAMPLE_RATE`（`c.error_sample_rate`，1.0）是发送的报告所占的比例，0.0 到 1.0；订阅者仍然看到每一个报告。变量必须是数字加可选的 `.数字`，否则启动停止：`error: error_sample_rate must be a number from 0.0 to 1.0 (got "x")`。
 - `CYBERTRAIN_RELEASE`（`c.release`，默认为空）标明版本或提交；不做检查。
-- 解析主机名之后，每次发送最多等待 5 秒（名称解析会阻塞投递线程，截止时间无法中断它，所以停滞的解析器可能让一次发送等得更久），从不重试。拒绝会以 warn 级别记录为 `error report not sent: Sentry answered 429`，连接失败也一样：`error report not sent: <Class>: <message>`。
+- 解析主机名之后，每次发送最多等待 5 秒（名称解析会阻塞投递线程，截止时间无法中断它，所以停滞的解析器可能让一次发送等得更久），从不重试。拒绝会以 warn 级别记录为 `error report not sent: the collector answered 429`，连接失败也一样：`error report not sent: <Class>: <message>`。
 - 事件包含类和消息、作为 transaction 的 `where`、环境、release、作为标签的请求 ID、请求的方法和路径、作为 `extra` 的上下文，以及有回溯时的帧。
 - 调用经过 `Cybertrain::HttpClient` 及其针对私有地址的防护（[出站 HTTP](external-services.md#outbound-http)）：在私有网络或同一台机器上的 GlitchTip 需要 `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`，这会为应用的每一个出站调用解除防护。
 
 **回溯。** `cybertrain build` 构建的二进制是 Spinel 的发布构建，其异常不带回溯：它的报告包含类、消息和 `where`。在 `--debug` 构建中以及在 CRuby 下，会附带帧。
 
-`cybertrain test` 不向 Sentry 发送任何东西：除非 `config/app.rb` 赋了值，它会清空导出的 `CYBERTRAIN_SENTRY_DSN`，测试改为把 DSN 指向 `Test::SentryReceiver`（[测试日志与错误报告](testing.md#testing-logs-and-error-reports)）。设计：[docs/design.md](../design.md) D86 和 D88。
+`cybertrain test` 不向收集器发送任何东西：除非 `config/app.rb` 赋了值，它会清空导出的 `CYBERTRAIN_TELEMETRY_DSN`，测试改为把 DSN 指向 `Test::TelemetryReceiver`（[测试日志与错误报告](testing.md#testing-logs-and-error-reports)）。设计：[docs/design.md](../design.md) D86 和 D88。
 
 ### 升级日志与错误报告
 

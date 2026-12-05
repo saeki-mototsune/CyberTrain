@@ -75,12 +75,13 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-It prints `locked 3 package(s)`, and `git diff spin.lock` shows the new
+It prints `locked 4 package(s)`, and `git diff spin.lock` shows the new
 `version` and a new `ref` (the tag's commit) under `[lock.cybertrain]`, and
-under `[lock.spinel-http]` and `[lock.spinel-mysql]` the releases of the
-HTTP layer ([The HTTP server](how-it-works.md#the-http-server)) and of the
-MySQL driver that the framework depends on, when the framework moved to
-others. Without the `rm`, `spin lock` keeps the commits
+under `[lock.spinel-http]`, `[lock.spinel-mysql]` and
+`[lock.spinel-telemetry]` the releases of the HTTP layer
+([The HTTP server](how-it-works.md#the-http-server)), of the MySQL driver
+and of the error reports' sender that the framework depends on, when the
+framework moved to others. Without the `rm`, `spin lock` keeps the commits
 it had locked and the diff is empty. An application with other
 dependencies, or one that depends on a version from the spin index, relocks
 as [Moving an app to a new release](install.md#moving-an-app-to-a-new-release)
@@ -245,6 +246,40 @@ procedure, newest first. A section is named for the two releases it lies
 between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
+
+## From 0.5 to 0.6
+
+### From 0.5: error reports
+
+The error reports' sender is now the
+[spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
+library, and its names say telemetry. The 0.5 names still work in 0.6 and
+will be removed in a later release; change them when you upgrade:
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (the old variable is read when the new one is unset) |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `require "cybertrain/error_reporter/sentry"` in `bin/<app>.rb` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `Cybertrain::SentryDsn` | `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
+| an envelope's `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- Rename the variable in your deploy's secrets (`config/deploy.yml`'s
+  `env: secret:` and `.kamal/secrets`, as `cybertrain new` writes them
+  now) and in `.env.example`. Until you do, the old one keeps sending.
+- What changes even with the old names: the boot refusals and the log
+  lines say `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is
+  set, but this program does not link the telemetry sender: add require
+  "cybertrain/telemetry" ...` and `error report not sent: the collector
+  answered <status>`, and the sender's `sender_name` is `"telemetry"`. An
+  alert or a test that matched the old text matches the new one.
+- Every application's `spin.lock` gains a `[lock.spinel-telemetry]`
+  table, which the relock in [Change the version](#change-the-version)
+  writes.
+- What is sent does not change: the same envelope, to the same endpoint,
+  with the same header.
 
 ## From 0.4 to 0.5
 

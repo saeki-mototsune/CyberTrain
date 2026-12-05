@@ -1,12 +1,12 @@
 ---
-source_sha256: 95aa532ab50c281cb5b22692324ab27171bb65213f7c46a6ea6c7903d5bb5d88
+source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
 ---
 # Journaux et signalement des erreurs
 
 Ce qu’une application en service écrit dans son journal (la ligne, le niveau,
 les lignes JSON, l’identifiant de requête et les étiquettes), et comment les
 exceptions de ses requêtes, de ses jobs, de ses tâches planifiées et de ses
-flux parviennent aux abonnés de l’application et à Sentry. Les jobs, les rôles
+flux parviennent aux abonnés de l’application et à un collecteur d’erreurs. Les jobs, les rôles
 des processus et le contrôle de santé sont dans
 [Tâches de fond et exploitation](background-and-operations.md).
 
@@ -165,9 +165,9 @@ commence sans, quelles que soient celles du thread qui l’a lancé. Le framewor
 `Cybertrain.error` recueille les exceptions qui mettent fin à une requête, à
 une tentative de job, à une tâche planifiée ou à un flux, ainsi que celles que
 l’application signale elle-même, et remet chacune aux abonnés que
-l’application ajoute et à Sentry (ou GlitchTip) quand un DSN est défini. Il est
-dans le cœur&nbsp;; l’envoi à Sentry est une ligne à part, que charge
-`require "cybertrain"` et qu’une application sur `cybertrain/core` ajoute à
+l’application ajoute et à un collecteur d’erreurs quand un DSN est défini. Il
+est dans le cœur&nbsp;; l’envoyeur de télémétrie est une ligne à part, que
+charge `require "cybertrain"` et qu’une application sur `cybertrain/core` ajoute à
 `bin/<app>.rb` (pas à `bin/db.rb`&nbsp;;
 [Sous-systèmes](how-it-works.md#subsystems)). `cybertrain new` écrit les
 lignes de cette section en commentaire&nbsp;: les variables dans
@@ -176,7 +176,7 @@ lignes de cette section en commentaire&nbsp;: les variables dans
 de `bin/<app>.rb`&nbsp;:
 
 ```ruby
-require "cybertrain/error_reporter/sentry"   # bin/<app>.rb, après require "cybertrain/core"
+require "cybertrain/telemetry"   # bin/<app>.rb, après require "cybertrain/core"
 ```
 
 ```ruby
@@ -331,7 +331,7 @@ message. Écrivez un motif pour les adresses
 que vous attendez, ou abandonnez plutôt l’événement.
 
 Les filtres tournent sur le thread du rapporteur, dans l’ordre d’ajout, avant
-les abonnés et l’envoyeur&nbsp;; le filtre suivant, les abonnés et Sentry
+les abonnés et l’envoyeur&nbsp;; le filtre suivant, les abonnés et l’envoyeur
 voient ce qu’un filtre a changé. Dès qu’un filtre abandonne l’événement, les
 suivants ne tournent pas et personne ne le reçoit (il n’est pas compté parmi
 les abandons de la file). Un filtre qui lève abandonne l’événement, car un
@@ -364,28 +364,30 @@ reste est perdu. Une reconstruction en développement attend aussi, de même
 qu’une commande enregistrée, `./<app> jobs` et `./<app> console` avant de
 fermer la base et de se terminer.
 
-**Envoyer à Sentry ou GlitchTip.** Avec la ligne dans `bin/<app>.rb`, définir
-`CYBERTRAIN_SENTRY_DSN` (ou `c.sentry_dsn`) au DSN du projet envoie chaque
-rapport comme un événement Sentry&nbsp;:
+**Envoyer à un collecteur.** Avec la ligne dans `bin/<app>.rb`, définir
+`CYBERTRAIN_TELEMETRY_DSN` (ou `c.telemetry_dsn`) au DSN d’un projet du
+collecteur y envoie chaque rapport comme un événement, vers tout collecteur
+qui accepte le protocole des enveloppes (GlitchTip, ou un service compatible
+Sentry). L’envoyeur est la bibliothèque
+[spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)&nbsp;:
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 export CYBERTRAIN_RELEASE=2026.11.14-3f2a9c1    # facultatif : envoyé comme release de l'événement
 export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # facultatif : en envoyer un quart
 ```
 
 - Le DSN s’écrit `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>`
-  (le secret, l’ancienne seconde moitié de Sentry, est ignoré)&nbsp;; les
-  événements vont à `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`,
-  que Sentry et GlitchTip acceptent tous deux. Il contient une clé&nbsp;:
-  gardez-le dans les secrets du déploiement, pas dans un fichier versionné.
-  Un DSN illisible arrête le démarrage, en nommant la partie et jamais la
-  clé&nbsp;:
-  `error: sentry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
+  (le secret, l’ancienne seconde moitié d’un DSN, est ignoré)&nbsp;; les
+  événements vont à `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`.
+  Il contient une clé&nbsp;: gardez-le dans les secrets du déploiement, pas
+  dans un fichier versionné. Un DSN illisible arrête le démarrage, en
+  nommant la partie et jamais la clé&nbsp;:
+  `error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
 - Un DSN défini dans un programme qui ne lie pas l’envoyeur arrête le
   démarrage, et fait refuser une commande enregistrée, `jobs` et `console`
   avant qu’ils n’ouvrent la base (statut de sortie 1)&nbsp;:
-  `error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`.
+  `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   Une classe d’envoyeur à vous (une sous-classe de
   `Cybertrain::ErrorReporter::Sender`) définit `sender_name` pour renvoyer un
   nom non vide, ou elle se heurte au même refus.
@@ -400,7 +402,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # facultatif : en envoyer un qua
   résolution bloque le thread de livraison et l’échéance ne peut pas
   l’interrompre, si bien qu’un résolveur bloqué peut retenir un envoi plus
   longtemps), et n’est jamais retenté. Un refus est
-  journalisé au niveau warn, `error report not sent: Sentry answered 429`, de
+  journalisé au niveau warn, `error report not sent: the collector answered 429`, de
   même qu’un échec de connexion, `error report not sent: <Class>: <message>`.
 - L’événement porte la classe et le message, `where` comme transaction,
   l’environnement, la release, l’identifiant de requête comme étiquette, la
@@ -417,9 +419,9 @@ de Spinel, dont les exceptions n’ont pas de pile d’appels&nbsp;: ses rapport
 ont la classe, le message et `where`. Dans une version `--debug`, et sous
 CRuby, les frames sont jointes.
 
-`cybertrain test` n’envoie rien à Sentry&nbsp;: il vide un
-`CYBERTRAIN_SENTRY_DSN` exporté sauf si `config/app.rb` en affecte un, et un
-test pointe plutôt le DSN vers un `Test::SentryReceiver`
+`cybertrain test` n’envoie rien à un collecteur&nbsp;: il vide un
+`CYBERTRAIN_TELEMETRY_DSN` exporté sauf si `config/app.rb` en affecte un, et
+un test pointe plutôt le DSN vers un `Test::TelemetryReceiver`
 ([Tester les journaux et les rapports d’erreur](testing.md#testing-logs-and-error-reports)).
 La conception&nbsp;: [docs/design.md](../design.md) D86 et D88.
 
