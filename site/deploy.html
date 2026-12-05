@@ -119,7 +119,7 @@
 </figure>
     <ul class="points">
       <li><strong>It links the system&rsquo;s SQLite, zlib, OpenSSL and libc,</strong> so build it on the same OS and CPU as the machine that runs it. Building inside a Docker image, as the Kamal setup does, takes care of that.</li>
-      <li><strong>It speaks plain HTTP/1.1 only.</strong> TLS and HTTP/2 are the reverse proxy&rsquo;s job. In production the session cookie is <code>Secure</code>, so the site must be served over HTTPS or forms fail with <code>Invalid authenticity token</code>.</li>
+      <li><strong>It speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c.</strong> TLS and HTTP/2 to browsers are the reverse proxy&rsquo;s job. In production the session cookie is <code>Secure</code>, so the site must be served over HTTPS or forms fail with <code>Invalid authenticity token</code>.</li>
       <li><strong>The database is one SQLite file.</strong> Run it on one server, and keep the file on storage that outlives a deploy. Several processes on that server can share it: a <code>worker</code> for jobs, or, on Linux, more server processes on the same port.</li>
       <li><strong>It is production by default</strong> and refuses to start without <code>CYBERTRAIN_SECRET_KEY_BASE</code>. <code>./blog migrate</code> applies the migrations compiled into it.</li>
     </ul>

@@ -1,5 +1,5 @@
 ---
-source_sha256: 1002ef7aca0948dca823bb5dc6b2dc23fd958b7833003b369164582adca6f58e
+source_sha256: 0722c207fe4b866893f0941ebbddd966124859ab24016983e256890c19a52210
 description: "CyberTrain のアプリがどのようにビルドされ、実行されるか（ビルド時のコード生成、オプションのサブシステム、解釈されるビュー、HTTP サーバー、FFI による SQLite、開発ループ）と、Rails との違い。"
 ---
 # 仕組み
@@ -81,7 +81,7 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 
 ## HTTP サーバー
 
-`Cybertrain::Server` は素の Ruby による HTTP/1.1 です：`TCPServer#accept` と、接続ごとに 1 つの Spinel グリーンスレッド（M:N スケジューリング、GVL なし）、型付きの `Request`/`Response` からなり、Rack の層はありません。TLS と HTTP/2 はリバースプロキシに任せます。`SPINEL_WORKERS` のデフォルトは `1` です：検証の結果、同時接続 100 のこの I/O 律速の形では、そのほうが速く、詰まりもないことがわかりました。
+`Cybertrain::Server` は素の Ruby による HTTP/1.1 と、平文 TCP 上の HTTP/2（事前知識による h2c、同じポート）です：`TCPServer#accept` と、接続ごとに 1 つの Spinel グリーンスレッド（M:N スケジューリング、GVL なし）、型付きの `Request`/`Response` からなり、Rack の層はありません。TLS と、ブラウザ向けの HTTP/2 はリバースプロキシに任せます。`SPINEL_WORKERS` のデフォルトは `1` です：検証の結果、同時接続 100 のこの I/O 律速の形では、そのほうが速く、詰まりもないことがわかりました。
 
 サーバーは `HttpHandler`（`call(request) -> Response`）を呼び出し、`ContextHandler` がそれをミドルウェアのスタックにつなぎます。HTTP の層は独立したライブラリ [spinel-http](https://github.com/saeki-mototsune/spinel-http) で、フレームワークのものは何も読み込みません。spin はフレームワークの依存としてそれを取得します。そのクラスは `Cybertrain::` の名前のままです。`Cybertrain::Server` は `SpinelHttp::Server` で、二つの名前を持つ一つのクラスであり、その `name` は `"SpinelHttp::Server"` を返します。
 

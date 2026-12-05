@@ -1,5 +1,5 @@
 ---
-source_sha256: 1002ef7aca0948dca823bb5dc6b2dc23fd958b7833003b369164582adca6f58e
+source_sha256: 0722c207fe4b866893f0941ebbddd966124859ab24016983e256890c19a52210
 description: Comment une application CyberTrain est construite et exécutée (génération de code à la compilation, sous-systèmes optionnels, vues interprétées, serveur HTTP, SQLite via FFI, boucle de développement) et les différences avec Rails.
 ---
 # Fonctionnement
@@ -83,7 +83,7 @@ L’origine du source dépend du mode&nbsp;:
 
 ## Le serveur HTTP
 
-`Cybertrain::Server` est un serveur HTTP/1.1 en Ruby pur&nbsp;: `TCPServer#accept` plus un green thread Spinel par connexion (ordonnancement M:N, pas de GVL), `Request`/`Response` typés, pas de couche Rack. TLS/HTTP/2 sont laissés à un reverse proxy. `SPINEL_WORKERS` vaut `1` par défaut — les spikes ont montré que c’est plus rapide et sans blocage pour cette charge limitée par les E/S à 100 connexions simultanées.
+`Cybertrain::Server` est un serveur HTTP/1.1 en Ruby pur, qui parle aussi HTTP/2 en TCP clair (h2c avec connaissance préalable, sur le même port)&nbsp;: `TCPServer#accept` plus un green thread Spinel par connexion (ordonnancement M:N, pas de GVL), `Request`/`Response` typés, pas de couche Rack. Le TLS, et HTTP/2 vers les navigateurs, sont laissés à un reverse proxy. `SPINEL_WORKERS` vaut `1` par défaut — les spikes ont montré que c’est plus rapide et sans blocage pour cette charge limitée par les E/S à 100 connexions simultanées.
 
 Le serveur appelle un `HttpHandler` (`call(request) -> Response`)&nbsp;; `ContextHandler` le relie à la pile de middlewares. La couche HTTP est une bibliothèque à part, [spinel-http](https://github.com/saeki-mototsune/spinel-http), qui ne charge rien du framework&nbsp;; spin la récupère avec le framework, comme dépendance. Ses classes gardent leurs noms `Cybertrain::`&nbsp;: `Cybertrain::Server` est `SpinelHttp::Server`, une seule classe sous deux noms, et son `name` répond `"SpinelHttp::Server"`.
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 5b38950394c6e05d1c8ade68057260208b4ecc135960cf4797c10c3a5f3625e2
+source_sha256: 219edacd62f983f7fc41bc0d331063b74c9f4a149b94ca1c0e918e180346de2c
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "Getting Started のブログを CyberTrain でさらに進めます：コンポーネントとヘルパー、Turbo Streams によるコメントのライブ更新、バックグラウンドジョブ、JSON、サインイン、アップロードしたカバー画像、cybertrain build によるデプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -574,7 +574,7 @@ end
 ```
 
 <!-- list: points -->
-- サーバーが話すのは素の HTTP/1.1 です：TLS と HTTP/2 には前段に nginx か Caddy を置いてください。本番環境ではセッション cookie が `Secure` になるので、HTTPS で配信してください（本番環境が本当に素の http である場合に限り、`c.session_secure = false` を `config/app.rb` で設定します）。そうしたプロキシの後ろでは、`CYBERTRAIN_FORCE_SSL=1` で http を https にリダイレクトし、`CYBERTRAIN_HOSTS` でアプリが応答するホスト名を指定します（[ホストと `force_ssl`](requests.md#content-security-policy-force_ssl-and-hosts)）。
+- サーバーが話すのは素の HTTP/1.1 と、事前知識による平文の h2c としての HTTP/2 です：TLS とブラウザ向けの HTTP/2 には前段に nginx か Caddy を置いてください。本番環境ではセッション cookie が `Secure` になるので、HTTPS で配信してください（本番環境が本当に素の http である場合に限り、`c.session_secure = false` を `config/app.rb` で設定します）。そうしたプロキシの後ろでは、`CYBERTRAIN_FORCE_SSL=1` で http を https にリダイレクトし、`CYBERTRAIN_HOSTS` でアプリが応答するホスト名を指定します（[ホストと `force_ssl`](requests.md#content-security-policy-force_ssl-and-hosts)）。
 - サーバーのプロセスは、ステップ 14 と 15 のジョブ、定期タスク、ストリームのポーラーも実行します：プロセス 1 つでデプロイ全体が成り立ちます。`./blog worker` を使うと、ジョブを専用のプロセスに移せます（[プロセスの役割](background-and-operations.md#process-roles)）。
 - 本番環境では、`CYBERTRAIN_SECRET_KEY_BASE` がないと起動を拒否します。
 - 本番環境では例外に対して 500 を返し、素のエラーレスポンス（ルーターのプレーンテキストの 404、`head :not_found`、`render plain:`）は、`public/<status>.html` が存在すればそれに置き換えられます。`cybertrain new` は `404.html` と `500.html` を書き出します。

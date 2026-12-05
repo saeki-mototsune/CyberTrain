@@ -119,7 +119,7 @@
 </figure>
     <ul class="points">
       <li><strong>Il est lié à SQLite, zlib, OpenSSL et à la libc du système&nbsp;:</strong> construisez-le donc sur le même OS et le même CPU que la machine qui l’exécute. Le construire dans une image Docker, comme le fait la configuration Kamal, règle la question.</li>
-      <li><strong>Il ne parle que le HTTP/1.1 simple.</strong> TLS et HTTP/2 sont l’affaire du proxy inverse. En production, le cookie de session est <code>Secure</code>&nbsp;: le site doit être servi en HTTPS, sinon les formulaires échouent avec <code>Invalid authenticity token</code>.</li>
+      <li><strong>Il parle le HTTP/1.1 simple, et HTTP/2 seulement en h2c clair.</strong> Le TLS et HTTP/2 vers les navigateurs sont l’affaire du proxy inverse. En production, le cookie de session est <code>Secure</code>&nbsp;: le site doit être servi en HTTPS, sinon les formulaires échouent avec <code>Invalid authenticity token</code>.</li>
       <li><strong>La base de données est un seul fichier SQLite.</strong> Faites tourner l’application sur un seul serveur, et gardez le fichier sur un stockage qui survit à un déploiement. Plusieurs processus de ce serveur peuvent le partager&nbsp;: un <code>worker</code> pour les jobs ou, sous Linux, d’autres processus serveur sur le même port.</li>
       <li><strong>Il est en production par défaut</strong> et refuse de démarrer sans <code>CYBERTRAIN_SECRET_KEY_BASE</code>. <code>./blog migrate</code> applique les migrations compilées dedans.</li>
     </ul>

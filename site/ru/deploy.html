@@ -119,7 +119,7 @@
 </figure>
     <ul class="points">
       <li><strong>Он связан с системными SQLite, zlib, OpenSSL и libc,</strong> поэтому собирайте его на той же ОС и том же процессоре, что и машина, на которой он работает. Сборка внутри образа Docker, как в конфигурации Kamal, решает это сама.</li>
-      <li><strong>Он говорит только на обычном HTTP/1.1.</strong> TLS и HTTP/2&nbsp;&mdash; задача обратного прокси. В продакшене cookie сессии имеет атрибут <code>Secure</code>, поэтому сайт должен отдаваться по HTTPS, иначе формы падают с <code>Invalid authenticity token</code>.</li>
+      <li><strong>Он говорит на обычном HTTP/1.1, а на HTTP/2 только как на открытом h2c.</strong> TLS и HTTP/2 к браузерам&nbsp;&mdash; задача обратного прокси. В продакшене cookie сессии имеет атрибут <code>Secure</code>, поэтому сайт должен отдаваться по HTTPS, иначе формы падают с <code>Invalid authenticity token</code>.</li>
       <li><strong>База данных&nbsp;&mdash; один файл SQLite.</strong> Запускайте приложение на одном сервере и храните файл там, где он переживает развёртывание. Несколько процессов на этом сервере могут работать с ним вместе: <code>worker</code> для заданий или, в Linux, дополнительные серверные процессы на том же порту.</li>
       <li><strong>По умолчанию он в режиме продакшена</strong> и не запускается без <code>CYBERTRAIN_SECRET_KEY_BASE</code>. <code>./blog migrate</code> применяет встроенные в него миграции.</li>
     </ul>

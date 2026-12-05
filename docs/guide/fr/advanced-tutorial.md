@@ -1,5 +1,5 @@
 ---
-source_sha256: 5b38950394c6e05d1c8ade68057260208b4ecc135960cf4797c10c3a5f3625e2
+source_sha256: 219edacd62f983f7fc41bc0d331063b74c9f4a149b94ca1c0e918e180346de2c
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Poursuivez le blog du Getting Started avec CyberTrain&nbsp;: un composant et un helper, des commentaires en direct avec Turbo Streams, un job d’arrière-plan, JSON, la connexion, une image de couverture envoyée et un build pour le déploiement avec cybertrain build."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -820,8 +820,9 @@ end
 ```
 
 <!-- list: points -->
-- Le serveur parle du HTTP/1.1 simple&nbsp;: placez nginx ou Caddy devant pour
-  le TLS et HTTP/2. Le cookie de session est `Secure` en production, servez
+- Le serveur parle du HTTP/1.1 simple, et HTTP/2 seulement en h2c clair avec
+  connaissance préalable&nbsp;: placez nginx ou Caddy devant pour le TLS et
+  HTTP/2 vers les navigateurs. Le cookie de session est `Secure` en production, servez
   donc l’application en HTTPS (ne définissez `c.session_secure = false` dans
   `config/app.rb` que si la production est vraiment en http simple). Derrière
   un tel proxy, `CYBERTRAIN_FORCE_SSL=1` redirige http vers https et

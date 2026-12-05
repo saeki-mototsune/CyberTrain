@@ -82,7 +82,7 @@ it, in English and Japanese, with an admin user guarding its `/admin` pages.
   through `require "cybertrain/error_reporter/sentry"`), and a console
   over the models.
 
-Not built: HTTP/2, `Cc`/`Bcc` and display names in mail, mailer previews
+Not built: `Cc`/`Bcc` and display names in mail, mailer previews
 ([what differs from Rails](https://www.cybertrain.dev/guide/how-it-works.html#differences-from-rails)).
 
 Since 2026-11-05 porting an existing Rails application by hand is a goal

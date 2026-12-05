@@ -19,7 +19,8 @@ browser ──HTTPS──▶ Caddy (:443, obtains certificates automatically)
   system's SQLite (and libc), so it has to be built on the same OS and CPU as
   the machine that runs it. That is why this tutorial **keeps the repository
   on the server and builds there** (the way least likely to trip you up).
-- The server does not speak TLS or HTTP/2, so Caddy sits in front of it.
+- The server does not speak TLS, and speaks HTTP/2 only as cleartext h2c with
+  prior knowledge, so Caddy sits in front of it for HTTPS and HTTP/2 to browsers.
 - The database is one SQLite file. The setup assumes a single server.
 - Shipping it with Docker and [Kamal](https://kamal-deploy.org) is covered in
   [part 8](#part-8-deploying-with-kamal). `cybertrain new` also writes a
