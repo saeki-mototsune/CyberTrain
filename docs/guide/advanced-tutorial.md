@@ -802,8 +802,8 @@ end
 ```
 
 <!-- list: points -->
-- The server speaks plain HTTP/1.1: put nginx or Caddy in front for TLS and
-  HTTP/2. The session cookie is `Secure` in production, so serve it over HTTPS
+- The server speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c with prior
+  knowledge: put nginx or Caddy in front for TLS and HTTP/2 to browsers. The session cookie is `Secure` in production, so serve it over HTTPS
   (set `c.session_secure = false` in `config/app.rb` only if production really
   is plain http). Behind such a proxy, `CYBERTRAIN_FORCE_SSL=1` redirects http
   to https and `CYBERTRAIN_HOSTS` names the hosts the app answers to

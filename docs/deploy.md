@@ -19,7 +19,8 @@
   コピーされます。バイナリはシステムの SQLite（と libc）にリンクするので、動かすマシンと同じ
   OS・CPU でビルドする必要があります。そのため**リポジトリをサーバーに置き、サーバー上で
   ビルドする**のがこのチュートリアルのやり方です（一番ハマりにくい）。
-- サーバーは TLS と HTTP/2 を話さないので、前段に Caddy を置きます。
+- サーバーは TLS を話さず、HTTP/2 も h2c（平文、事前知識あり）でしか話さないので、ブラウザとの
+  HTTPS と HTTP/2 は前段の Caddy が受け持ちます。
 - DB は SQLite 1 ファイルです。サーバー 1 台構成が前提です。
 - Docker と [Kamal](https://kamal-deploy.org) で配る方法は[第 8 部](#第-8-部-kamal-でデプロイする)にあります。
   `cybertrain new` は `Dockerfile` と `config/deploy.yml` も書くので、サーバーに Docker を入れられる

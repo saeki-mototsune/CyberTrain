@@ -1,5 +1,5 @@
 ---
-source_sha256: 402b2f73ea980f74f847b8d7c48a8c6a1feb92c044184c0e55d06c083207d158
+source_sha256: 202f0b0c7f98533e7d78fc6dbb54a195fe23f6c7ba84b550f3a1b69cf6ad9593
 ---
 # Конфигурация
 
@@ -199,8 +199,9 @@ avif, шрифты, wasm, pdf, аудио и видео, json, csv, xml), а в�
 SQLite) и `dist/tmp/`. Запускайте его из `dist/` с заданной
 `CYBERTRAIN_SECRET_KEY_BASE`; это production, если `CYBERTRAIN_ENV` не говорит
 иного, а `./NAME migrate` применяет вкомпилированные в него миграции. Бинарный
-файл говорит только на обычном HTTP/1.1; для TLS и HTTP/2 поставьте перед ним
-nginx/Caddy (в production cookie сессии имеет флаг `Secure`, поэтому отдавайте
+файл говорит на обычном HTTP/1.1, а на HTTP/2 только как на открытом h2c с
+предварительным знанием (`http2`, выше); для TLS и HTTP/2 к браузерам поставьте
+перед ним nginx/Caddy (в production cookie сессии имеет флаг `Secure`, поэтому отдавайте
 приложение по HTTPS). В production исключение даёт ответ 500, а голый ответ с
 ошибкой (текстовый 404 маршрутизатора, `head :not_found`, `render plain:`)
 заменяется на `public/<status>.html`, если такой файл существует; ошибки,

@@ -1,5 +1,5 @@
 ---
-source_sha256: 402b2f73ea980f74f847b8d7c48a8c6a1feb92c044184c0e55d06c083207d158
+source_sha256: 202f0b0c7f98533e7d78fc6dbb54a195fe23f6c7ba84b550f3a1b69cf6ad9593
 ---
 # Configuration
 
@@ -207,8 +207,10 @@ laissez un reverse proxy le servir), ainsi que `dist/storage/` (le fichier
 SQLite par défaut) et `dist/tmp/`. Lancez-le depuis `dist/` avec
 `CYBERTRAIN_SECRET_KEY_BASE` défini&nbsp;; il est en production sauf si
 `CYBERTRAIN_ENV` indique autre chose, et `./NAME
-migrate` applique les migrations compilées dans le binaire. Le binaire ne parle
-que du HTTP/1.1 simple&nbsp;; placez nginx/Caddy devant pour le TLS et HTTP/2
+migrate` applique les migrations compilées dans le binaire. Le binaire parle
+du HTTP/1.1 simple, et HTTP/2 seulement en h2c clair avec connaissance
+préalable (`http2`, ci-dessus)&nbsp;; placez nginx/Caddy devant pour le TLS et
+HTTP/2 vers les navigateurs
 (le cookie de session est `Secure` en production, servez donc l’application en
 HTTPS). En production, une exception renvoie une 500, et une réponse d’erreur
 brute (la 404 en texte brut du routeur, `head :not_found`, `render plain:`) est

@@ -1,5 +1,5 @@
 ---
-source_sha256: 5b38950394c6e05d1c8ade68057260208b4ecc135960cf4797c10c3a5f3625e2
+source_sha256: 219edacd62f983f7fc41bc0d331063b74c9f4a149b94ca1c0e918e180346de2c
 title: "进阶教程：把博客继续推进"
 description: "用 CyberTrain 继续推进入门指南中的博客：组件和辅助方法、用 Turbo Streams 实时推送评论、后台作业、JSON、登录、上传的封面图片，以及用 cybertrain build 为部署而构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -574,7 +574,7 @@ end
 ```
 
 <!-- list: points -->
-- 服务器使用纯 HTTP/1.1：如需 TLS 和 HTTP/2，请在前面放 nginx 或 Caddy。生产环境中会话 cookie 带有 `Secure`，所以要通过 HTTPS 提供服务（仅当生产环境确实使用纯 http 时，才在 `config/app.rb` 中设置 `c.session_secure = false`）。在这样的代理之后，`CYBERTRAIN_FORCE_SSL=1` 会把 http 重定向到 https，`CYBERTRAIN_HOSTS` 则指定应用响应哪些主机名（[主机与 `force_ssl`](requests.md#content-security-policy-force_ssl-and-hosts)）。
+- 服务器使用纯 HTTP/1.1，以及基于先验知识的明文 h2c 形式的 HTTP/2：如需 TLS 和面向浏览器的 HTTP/2，请在前面放 nginx 或 Caddy。生产环境中会话 cookie 带有 `Secure`，所以要通过 HTTPS 提供服务（仅当生产环境确实使用纯 http 时，才在 `config/app.rb` 中设置 `c.session_secure = false`）。在这样的代理之后，`CYBERTRAIN_FORCE_SSL=1` 会把 http 重定向到 https，`CYBERTRAIN_HOSTS` 则指定应用响应哪些主机名（[主机与 `force_ssl`](requests.md#content-security-policy-force_ssl-and-hosts)）。
 - 提供服务的进程同时运行第 14 步和第 15 步中的作业、定时任务和流轮询器：一个进程就是一套完整的部署。`./blog worker` 把作业移到它们自己的进程中（[进程角色](background-and-operations.md#process-roles)）。
 - 没有 `CYBERTRAIN_SECRET_KEY_BASE` 时，生产环境会拒绝启动。
 - 在生产环境中，异常会返回 500；而裸错误响应（路由器的纯文本 404、`head :not_found`、`render plain:`）在 `public/<status>.html` 存在时会被该文件替换；`cybertrain new` 会写出 `404.html` 和 `500.html`。

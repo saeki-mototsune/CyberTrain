@@ -119,7 +119,7 @@
 </figure>
     <ul class="points">
       <li><strong>システムの SQLite・zlib・OpenSSL と libc にリンクします。</strong>そのため、動かすマシンと同じ OS・CPU でビルドします。Kamal の構成のように Docker イメージの中でビルドすれば、これは自動的に満たされます。</li>
-      <li><strong>話すのは素の HTTP/1.1 だけです。</strong>TLS と HTTP/2 はリバースプロキシの役目です。本番ではセッション cookie が <code>Secure</code> なので、HTTPS で配信しないとフォームが <code>Invalid authenticity token</code> で失敗します。</li>
+      <li><strong>話すのは素の HTTP/1.1 と、平文の h2c としての HTTP/2 だけです。</strong>TLS とブラウザ向けの HTTP/2 はリバースプロキシの役目です。本番ではセッション cookie が <code>Secure</code> なので、HTTPS で配信しないとフォームが <code>Invalid authenticity token</code> で失敗します。</li>
       <li><strong>データベースは SQLite のファイル 1 つです。</strong>1 台のサーバーで動かし、ファイルはデプロイをまたいで残る場所に置きます。そのサーバーの中では複数のプロセスがファイルを共有できます。ジョブ用の <code>worker</code> や、Linux なら同じポートで待ち受けるサーバープロセスの追加です。</li>
       <li><strong>既定で本番モードです。</strong><code>CYBERTRAIN_SECRET_KEY_BASE</code> がないと起動しません。<code>./blog migrate</code> はバイナリに組み込まれたマイグレーションを適用します。</li>
     </ul>

@@ -190,7 +190,8 @@ proxy serve it), and `dist/storage/` (the SQLite file by default) and
 `dist/tmp/`. Run it from `dist/` with `CYBERTRAIN_SECRET_KEY_BASE` set;
 it is production unless `CYBERTRAIN_ENV` says otherwise, and `./NAME
 migrate` applies the migrations compiled into it. The binary
-speaks plain HTTP/1.1 only; put nginx/Caddy in front for TLS and HTTP/2 (the
+speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c with prior knowledge
+(`http2`, above); put nginx/Caddy in front for TLS and HTTP/2 to browsers (the
 session cookie is `Secure` in production, so serve it over HTTPS). In
 production an exception answers 500 and a bare error response (the router's
 plain-text 404, `head :not_found`, `render plain:`) is replaced by

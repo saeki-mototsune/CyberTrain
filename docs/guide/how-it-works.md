@@ -182,9 +182,10 @@ Where the source comes from depends on the mode:
 
 ## The HTTP server
 
-`Cybertrain::Server` is plain-Ruby HTTP/1.1: `TCPServer#accept` plus one
-Spinel green thread per connection (M:N scheduled, no GVL), typed
-`Request`/`Response`, no Rack layer. TLS/HTTP/2 are left to a reverse proxy.
+`Cybertrain::Server` is plain-Ruby HTTP/1.1, and HTTP/2 over cleartext TCP
+(h2c with prior knowledge, same port): `TCPServer#accept` plus one Spinel green
+thread per connection (M:N scheduled, no GVL), typed `Request`/`Response`, no
+Rack layer. TLS, and HTTP/2 to browsers, are left to a reverse proxy.
 `SPINEL_WORKERS` defaults to `1`: spikes found that faster and stall-free for
 this I/O-bound shape at 100 concurrent connections.
 
