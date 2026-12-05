@@ -1,5 +1,5 @@
 ---
-source_sha256: 12e77227defdb8d5c9d7c788e6f6dbac5471f926116dc905e076a8a6549a30f3
+source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
 ---
 # Mise à jour
 
@@ -40,6 +40,25 @@ Les commandes qui lancent spin font la même installation la première fois qu�
 
 ## Changer la version
 
+Une fois la nouvelle commande installée, `cybertrain update` fait les
+modifications de cette étape pour vous&nbsp;:
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+Elle affiche `update` et le chemin de chaque fichier modifié, puis lance
+`cybertrain spin lock` et les tests comme `cybertrain test`&nbsp;: gen, la
+compilation avec le nouveau framework et le nouveau Spinel, l’exécution.
+Avec `--skip-test`, elle s’arrête après les modifications, et le
+reverrouillage et les tests restent à lancer vous-même&nbsp;; relancée
+après une exécution interrompue, elle reprend au reverrouillage. Elle
+refuse une dépendance par chemin, et une application sur une version plus
+récente que la commande, avant de modifier un fichier. Un `ref` git qui
+désigne une branche est gardé et seulement reverrouillé&nbsp;: pointez-le
+d’abord sur le nouveau tag si la branche n’est pas sur la nouvelle version.
+Le reste de cette section décrit ce qu’elle fait, pour le faire à la main.
+
 La commande `cybertrain` refuse une application dont le framework est d’une autre version qu’elle ([Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release)). L’application suit donc la commande, dans deux fichiers&nbsp;:
 
 1. `spin.toml`&nbsp;: la ligne `cybertrain` sous `[dependencies]` nomme le nouveau tag, `ref = "vX.Y.Z"`.
@@ -59,21 +78,6 @@ Deux fichiers écrits par `cybertrain new` nomment aussi la version. Changez-les
 - `.github/workflows/ci.yml`&nbsp;: le tag après `setup-cybertrain@` ([Intégration continue](testing.md#continuous-integration)).
 
 Tant que la commande et `spin.lock` ne concordent pas, `server`, `build`, `db`, `test` et `generate` s’arrêtent avec le code de sortie 1 et «&nbsp;`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`&nbsp;», avant de lancer spin ou d’écrire un fichier. `cybertrain spin ...` n’est jamais vérifié.
-
-Une fois la nouvelle commande installée, `cybertrain update` fait ces
-modifications pour vous&nbsp;:
-
-```shell terminal — the app's directory
-cybertrain update
-```
-
-Elle affiche `update` et le chemin de chaque fichier modifié, puis lance
-`cybertrain spin lock` et les tests comme `cybertrain test`&nbsp;: gen, la
-compilation avec le nouveau framework et le nouveau Spinel, l’exécution.
-Avec `--skip-test`, elle s’arrête après les modifications, et le
-reverrouillage et les tests restent à lancer vous-même. Elle refuse une
-dépendance par chemin, et une application sur une version plus récente que
-la commande, avant de modifier un fichier.
 
 ## Régénérer et lire le diff
 

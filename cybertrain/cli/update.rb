@@ -47,9 +47,16 @@ module Cybertrain
           skip_test = true
         end
         plan = edit(root, own)
+        # Nothing to edit and spin.lock locks the release: done. Nothing to
+        # edit while spin.lock does not lock it (an earlier update stopped
+        # after its edits, at the relock or the toolchain) goes on to the
+        # steps the earlier run did not finish.
         if plan.changed.empty?
-          runner.say("this application is already on cybertrain #{own}")
-          return 0
+          if FrameworkVersion.locked(root) == own
+            runner.say("this application is already on cybertrain #{own}")
+            return 0
+          end
+          runner.say("the files already name cybertrain #{own}; spin.lock does not lock it yet")
         end
         plan.changed.each { |path| runner.say("update  #{path}") }
         if skip_test
@@ -128,22 +135,29 @@ module Cybertrain
           changed << "spin.lock" if rewrite(lock, without_lock_tables(file_text(lock)))
         end
         docker = "#{root}/Dockerfile"
-        changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), "gem install cybertrain -v ", own))
+        changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), "gem install cybertrain -v ", "", own))
         ci = ".github/workflows/ci.yml"
         workflow = "#{root}/#{ci}"
-        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v#{own}"))
+        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v", own))
         Plan.new(from, !git, changed)
       end
 
       # The release the application is on as FrameworkVersion.problem reads
-      # it: the locked one, else the one spin.toml names; "" when neither
-      # names one (a branch, a range without a lock).
+      # it: for a git dependency the locked one, else the tag spin.toml
+      # names; for an index dependency the locked one while the constraint
+      # allows it, else the release an exact constraint names; "" when
+      # neither names one (a branch, a range without a usable lock).
       def self.current_release(root, dependency)
         locked = FrameworkVersion.locked(root)
-        return locked unless locked == ""
-        return FrameworkVersion.ref_release(dependency) if FrameworkVersion.git?(dependency)
+        if FrameworkVersion.git?(dependency)
+          return locked unless locked == ""
 
-        FrameworkVersion.exact(FrameworkVersion.constraint(dependency))
+          return FrameworkVersion.ref_release(dependency)
+        end
+        constraint = FrameworkVersion.constraint(dependency)
+        return locked if locked != "" && FrameworkVersion.satisfies?(locked, constraint)
+
+        FrameworkVersion.exact(constraint)
       end
 
       # A git dependency at this release's tag. A ref that names no release
@@ -221,9 +235,12 @@ module Cybertrain
         out
       end
 
-      # text with the word after each occurrence of prefix (up to a space,
-      # a quote or the end of the line) replaced by word.
-      def self.after_word(text, prefix, word)
+      # text with the release after each occurrence of prefix replaced by
+      # own: the word there (up to a space, a quote or the end of the line;
+      # inside the quotes when it starts with one) is replaced only when it
+      # is lead (a "v" or "") followed by X.Y.Z, so that a branch, a commit
+      # or a variable is kept.
+      def self.after_word(text, prefix, lead, own)
         out = +""
         rest = text
         while true
@@ -233,6 +250,9 @@ module Cybertrain
             break
           end
           start = at + prefix.size
+          quote = ""
+          quote = rest[start].to_s if start < rest.size && (rest[start] == "\"" || rest[start] == "'")
+          start += quote.size
           stop = start
           while stop < rest.size
             ch = rest[stop]
@@ -240,8 +260,10 @@ module Cybertrain
 
             stop += 1
           end
+          word = rest[start, stop - start].to_s
           out << rest[0, start].to_s
-          out << word
+          release = word.start_with?(lead) && FrameworkVersion.release?(word[lead.size, word.size - lead.size].to_s)
+          out << (release ? "#{lead}#{own}" : word)
           rest = rest[stop, rest.size - stop].to_s
         end
         out
@@ -258,7 +280,11 @@ module Cybertrain
         return false unless File.exist?(path)
         return false if File.read(path) == text
 
-        File.write(path, text)
+        # Written beside it and renamed over it, so that a command reading
+        # the file meanwhile never sees it half written.
+        pending = "#{path}.update.tmp"
+        File.write(pending, text)
+        File.rename(pending, path)
         true
       end
     end

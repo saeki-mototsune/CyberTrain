@@ -1,5 +1,5 @@
 ---
-source_sha256: 12e77227defdb8d5c9d7c788e6f6dbac5471f926116dc905e076a8a6549a30f3
+source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
 ---
 # 升级
 
@@ -40,6 +40,14 @@ cybertrain setup
 
 ## 修改版本
 
+安装新命令之后，`cybertrain update` 会替你完成这一步的修改：
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+它为每个改动的文件打印 `update` 和路径，然后运行 `cybertrain spin lock`，并像 `cybertrain test` 那样运行测试：gen、用新框架和新 Spinel 编译、运行。加上 `--skip-test` 时只做修改，重新锁定和测试由你自己运行；在一次中途停下的运行之后再运行，会从重新锁定处继续。路径依赖，以及所在发布版本比命令更新的应用，会在改动任何文件之前被拒绝。指向分支的 git `ref` 会保留不变，只重新锁定：如果该分支不在新发布版本上，请先把它改成新标签。本节其余部分说明它做了什么，供手动操作时参考。
+
 `cybertrain` 命令会拒绝框架版本与自己不同的应用（[把应用迁移到新版本](install.md#moving-an-app-to-a-new-release)）。所以应用要在两个文件中跟上命令：
 
 1. `spin.toml`：`[dependencies]` 下的 `cybertrain` 一行指向新标签，`ref = "vX.Y.Z"`。
@@ -59,14 +67,6 @@ cybertrain spin lock
 - `.github/workflows/ci.yml`：`setup-cybertrain@` 后面的标签（[持续集成](testing.md#continuous-integration)）。
 
 在命令与 `spin.lock` 一致之前，`server`、`build`、`db`、`test` 和 `generate` 会在运行 spin 或写出文件之前停下，退出状态为 1，并显示“`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`”。`cybertrain spin ...` 从不做这项检查。
-
-安装新命令之后，`cybertrain update` 会替你完成这些修改：
-
-```shell terminal — the app's directory
-cybertrain update
-```
-
-它为每个改动的文件打印 `update` 和路径，然后运行 `cybertrain spin lock`，并像 `cybertrain test` 那样运行测试：gen、用新框架和新 Spinel 编译、运行。加上 `--skip-test` 时只做修改，重新锁定和测试由你自己运行。路径依赖，以及所在发布版本比命令更新的应用，会在改动任何文件之前被拒绝。
 
 ## 重新生成并阅读差异
 

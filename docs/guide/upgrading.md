@@ -62,6 +62,23 @@ setup` here only chooses when the wait happens.
 
 ## Change the version
 
+With the new command installed, `cybertrain update` makes this step's
+edits for you:
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+It prints `update` and the path of each file it changed, then runs
+`cybertrain spin lock` and the tests as `cybertrain test` does: gen, the
+compile with the new framework and the new Spinel, the run. `--skip-test`
+stops after the edits, and the relock and the tests are then yours to run;
+a run after one that stopped picks up at the relock. It refuses a path
+dependency, and an application on a newer release than the command, before
+it changes a file. A git `ref` that names a branch is kept and only
+relocked: point it at the new tag first when the branch is not on the new
+release. The rest of this section is what it does, for doing it by hand.
+
 The `cybertrain` command refuses an application whose framework is another
 release than itself ([Moving an app to a new release](install.md#moving-an-app-to-a-new-release)).
 So the application follows the command, in two files:
@@ -101,20 +118,6 @@ Until the command and `spin.lock` agree, `server`, `build`, `db`, `test` and
 is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`,
 before they run spin or write a file. `cybertrain spin ...` is never
 checked.
-
-`cybertrain update` makes these edits for you, once the new command is
-installed:
-
-```shell terminal — the app's directory
-cybertrain update
-```
-
-It prints `update` and the path of each file it changed, then runs
-`cybertrain spin lock` and the tests as `cybertrain test` does: gen, the
-compile with the new framework and the new Spinel, the run. `--skip-test`
-stops after the edits, and the relock and the tests are then yours to run.
-It refuses a path dependency, and an application on a newer release than
-the command, before it changes a file.
 
 ## Regenerate and read the diff
 

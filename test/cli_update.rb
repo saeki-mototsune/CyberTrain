@@ -215,6 +215,43 @@ test "refusals: a path dependency, a newer application, no dependency, an unknow
   assert_equal "usage: cybertrain update [--skip-test]", message
 end
 
+test "a quoted release is replaced inside its quotes; a branch, a commit or a variable is kept" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  File.write("Dockerfile", "RUN gem install cybertrain -v \"1.2.3\" && cybertrain setup\n" \
+                           "RUN gem install cybertrain -v $VERSION\n")
+  Cybertrain::CLI::Templates.mkdir_p(".github/workflows")
+  File.write(".github/workflows/ci.yml",
+             "- uses: o/cybertrain/.github/actions/setup-cybertrain@main\n" \
+             "- uses: o/cybertrain/.github/actions/setup-cybertrain@'v1.2.3'\n" \
+             "- uses: o/cybertrain/.github/actions/setup-cybertrain@#{SHA}\n")
+  Update.run(".", ["--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "RUN gem install cybertrain -v \"1.3.0\" && cybertrain setup\nRUN gem install cybertrain -v $VERSION\n",
+               File.read("Dockerfile")
+  assert_equal "- uses: o/cybertrain/.github/actions/setup-cybertrain@main\n" \
+               "- uses: o/cybertrain/.github/actions/setup-cybertrain@'v1.3.0'\n" \
+               "- uses: o/cybertrain/.github/actions/setup-cybertrain@#{SHA}\n",
+               File.read(".github/workflows/ci.yml")
+  assert_equal false, File.exist?("Dockerfile.update.tmp")
+end
+
+test "run again after an update that stopped before its relock: the steps run, the edits are not repeated" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  runner = StubRunner.new
+  assert_equal 0, Update.run(".", ["--skip-test"], "1.3.0", runner)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.3.0"))
+  assert_equal 0, Update.run(".", [], "1.3.0", runner)
+  assert_equal "the files already name cybertrain 1.3.0; spin.lock does not lock it yet", runner.said[0]
+  assert_equal ["ready", "spin lock", "ready", "./build/bin/gen", "run tests"], runner.steps
+end
+
+test "an index constraint that excludes a stale lock: the release it names is the application's" do
+  app("\"1.4.0\"", "1.2.3")
+  message = assert_raises("InvalidArgument") { Update.run(".", [], "1.3.0", StubRunner.new) }
+  assert_includes message, "cybertrain 1.4.0, newer than this cybertrain command (1.3.0)"
+  assert_equal "cybertrain = \"1.4.0\"   # the framework", dependency_line
+end
+
 test "the CLI: update needs an application" do
   app(git_dep("v1.2.3"), "1.2.3")
   File.delete("spin.toml")
