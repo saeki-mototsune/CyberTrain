@@ -11,7 +11,7 @@
 start_smtp_receiver() {
   # The receiver loads the framework, whose cybertrain/http/*.rb require
   # spinel-http (docs/design.md D91) and whose configuration check requires
-  # spinel-telemetry's DSN reader (D116): their checkouts go on the load
+  # spinel-telemetry's DSN reader (D117): their checkouts go on the load
   # path too.
   local spinel_http spinel_telemetry
   spinel_http=$(ruby "$ROOT/script/spinel_http_path.rb") || fail "script/spinel_http_path.rb found no spinel-http"

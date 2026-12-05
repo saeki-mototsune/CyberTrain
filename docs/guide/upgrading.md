@@ -79,6 +79,19 @@ it changes a file. A git `ref` that names a branch is kept and only
 relocked: point it at the new tag first when the branch is not on the new
 release. The rest of this section is what it does, for doing it by hand.
 
+`cybertrain update VERSION` (`X.Y.Z` or `vX.Y.Z`) moves the application to
+the release named instead, an older one included, and pins a branch `ref`
+at that release's tag. For a release other than the command's, the tests
+after the relock are run by that release's own command, the
+`exe/cybertrain` of the framework package spin fetched, run with `ruby`:
+it installs its Spinel and generates, compiles and runs the tests as its
+`cybertrain test` does (a release from 0.4.3 on, which has that command).
+Afterwards this command refuses the application; install the new
+release's with `gem install cybertrain -v VERSION`. RubyGems runs the newest
+installed release of a command, so after moving to an older one, name it
+before each command, `cybertrain _VERSION_ db migrate`, or uninstall the
+newer release.
+
 The `cybertrain` command refuses an application whose framework is another
 release than itself ([Moving an app to a new release](install.md#moving-an-app-to-a-new-release)).
 So the application follows the command, in two files:

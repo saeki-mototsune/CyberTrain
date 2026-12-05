@@ -69,7 +69,7 @@ RUN set -eux; \
 # `cybertrain new` writes git = "https://github.com/saeki-mototsune/cybertrain";
 # these rules make git (and so spin) clone the mirror below instead. The
 # framework's own spin.toml names spinel-http (docs/design.md D91),
-# spinel-mysql (D100) and spinel-telemetry (D116) by their GitHub URLs, which a new app's `spin lock`
+# spinel-mysql (D100) and spinel-telemetry (D117) by their GitHub URLs, which a new app's `spin lock`
 # clones too: the other rules send each to its mirror below.
 RUN git config --system url."file:///opt/cybertrain-mirror/cybertrain.git".insteadOf \
         "https://github.com/saeki-mototsune/cybertrain" \

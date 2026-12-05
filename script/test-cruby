@@ -34,7 +34,7 @@ system=$(uname -s | tr '[:upper:]' '[:lower:]')
 
 # spinel-http, the HTTP layer the framework requires (docs/design.md D91),
 # and spinel-telemetry, whose DSN reader the configuration's check requires
-# (D116): the checkouts spin.lock pins, fetched when missing, go on the load
+# (D117): the checkouts spin.lock pins, fetched when missing, go on the load
 # path beside the repository, as `spin flags` puts them for a compiled test.
 spinel_http=$(ruby script/spinel_http_path.rb) || exit 2
 spinel_telemetry=$(ruby script/spin_package_path.rb spinel-telemetry) || exit 2

@@ -148,7 +148,7 @@ tag `v<VERSION>` forced onto it. A new app's `spin.toml` points at
 `https://github.com/saeki-mototsune/cybertrain`, tag `v<VERSION>`, and the
 `insteadOf` rules send that URL, with or without `.git`, to the mirror. The
 framework depends on spinel-http (docs/design.md D91), spinel-mysql
-(D100) and spinel-telemetry (D116), which a new app's `spin lock` clones
+(D100) and spinel-telemetry (D117), which a new app's `spin lock` clones
 from `https://github.com/saeki-mototsune/spinel-http`, `…/spinel-mysql` and
 `…/spinel-telemetry` at the `ref`s the framework's `spin.toml` names: three
 more mirrors, `/opt/cybertrain-mirror/spinel-http.git`, `spinel-mysql.git`

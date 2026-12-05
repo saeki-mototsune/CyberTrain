@@ -4,7 +4,7 @@ require "cybertrain/sentry_dsn"
 require "cybertrain/test"
 require "cybertrain/test/sentry_receiver"
 
-# The 0.5 names of the telemetry sender (docs/design.md D116), deprecated
+# The 0.5 names of the telemetry sender (docs/design.md D117), deprecated
 # in 0.6 and kept working: the old require line installs the sender, and
 # ErrorReporter::SentrySender, SentryDsn, Test::SentryReceiver and
 # Test::SentryEnvelope name the new classes; Config#sentry_dsn reads and

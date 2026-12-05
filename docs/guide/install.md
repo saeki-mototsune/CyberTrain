@@ -154,10 +154,11 @@ from there, from `cybertrain new` to `cybertrain build`.
   every test under `test/` into one program (again only when something
   changed) and runs it, keeping the tests the arguments name (see
   [Testing an app](testing.md#running-the-tests)).
-- `cybertrain update [--skip-test]` moves the application to this
+- `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
   and the CI workflow, then relocks and runs the tests; `--skip-test` makes
-  the edits only ([Upgrading](upgrading.md#change-the-version)).
+  the edits only; `VERSION` names another release to move to
+  ([Upgrading](upgrading.md#change-the-version)).
 - `cybertrain spin ARGS...` runs `spin` with the pinned Spinel from any
   directory (`cybertrain spin test`, `cybertrain spin run gen -- --check`).
 - `cybertrain secret [--hex]` prints a new random secret for

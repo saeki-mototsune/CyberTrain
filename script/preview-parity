@@ -60,7 +60,7 @@ gaps=test/cruby/parity-gaps.txt
 snapdir=test/cruby/parity
 # spinel-http, the HTTP layer the framework requires (docs/design.md D91),
 # spinel-mysql, the MySQL adapter's driver (D100), and spinel-telemetry,
-# the error reports' sender (D116), on the load path as `spin flags` puts
+# the error reports' sender (D117), on the load path as `spin flags` puts
 # them: the checkouts spin.lock pins.
 spinel_http=$(ruby script/spinel_http_path.rb) || exit 2
 spinel_mysql=$(ruby script/spinel_mysql_path.rb) || exit 2

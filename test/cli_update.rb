@@ -21,13 +21,14 @@ SHA = "0123456789abcdef0123456789abcdef01234567".freeze
 Update = Cybertrain::CLI::Update
 
 # Records the steps; every one succeeds, and the test run's status is 0.
-class StubRunner < Cybertrain::CLI::TestCommand::Runner
+class StubRunner < Cybertrain::CLI::Update::Runner
   attr_reader :steps, :said
 
   def initialize
     @steps = Array.new(0) { "" }
     @said = Array.new(0) { "" }
     @relock = ""
+    @release_ok = true
   end
 
   # What `spin lock` writes: spin.lock's text after the step ("" leaves
@@ -56,6 +57,17 @@ class StubRunner < Cybertrain::CLI::TestCommand::Runner
   # The compile step is test/cli_test_command.rb's.
   def stale?(root)
     false
+  end
+
+  # Another release's command: recorded; it succeeds unless told not to.
+  def run_release(root, package, words)
+    @steps << "release #{package} #{words}"
+    @release_ok
+  end
+
+  def release_fails
+    @release_ok = false
+    nil
   end
 
   def run_tests(root, argv)
@@ -156,13 +168,23 @@ test "a branch is kept and relocked; the default branch too" do
   assert_not_includes File.read("spin.lock"), "[lock.cybertrain]"
 end
 
-test "an application already on the release changes nothing and runs nothing" do
+test "an application already on the release changes nothing; --skip-test runs nothing" do
+  app(git_dep("v1.3.0"), "1.3.0")
+  before = File.read("spin.lock")
+  runner = StubRunner.new
+  assert_equal 0, Update.run(".", ["--skip-test"], "1.3.0", runner)
+  assert_equal ["this application is already on cybertrain 1.3.0"], runner.said
+  assert_equal [], runner.steps
+  assert_equal before, File.read("spin.lock")
+end
+
+test "an application already on the release runs its tests again: an earlier run's may have failed" do
   app(git_dep("v1.3.0"), "1.3.0")
   before = File.read("spin.lock")
   runner = StubRunner.new
   assert_equal 0, Update.run(".", [], "1.3.0", runner)
-  assert_equal ["this application is already on cybertrain 1.3.0"], runner.said
-  assert_equal [], runner.steps
+  assert_equal ["this application is already on cybertrain 1.3.0", "running its tests again"], runner.said[0, 2]
+  assert_equal ["ready", "spin lock", "ready", "./build/bin/gen", "run tests"], runner.steps
   assert_equal before, File.read("spin.lock")
 end
 
@@ -214,7 +236,7 @@ test "refusals: a path dependency, a newer application, no dependency, an unknow
   message = assert_raises("InvalidArgument") { Update.run(".", [], "1.3.0", StubRunner.new) }
   assert_includes message, "no cybertrain dependency"
   message = assert_raises("InvalidArgument") { Update.run(".", ["--skip-tests"], "1.3.0", StubRunner.new) }
-  assert_equal "usage: cybertrain update [--skip-test]", message
+  assert_equal "usage: cybertrain update [VERSION] [--skip-test]", message
 end
 
 test "a quoted release is replaced inside its quotes; a branch, a commit or a variable is kept" do
@@ -252,6 +274,151 @@ test "an index constraint that excludes a stale lock: the release it names is th
   message = assert_raises("InvalidArgument") { Update.run(".", [], "1.3.0", StubRunner.new) }
   assert_includes message, "cybertrain 1.4.0, newer than this cybertrain command (1.3.0)"
   assert_equal "cybertrain = \"1.4.0\"   # the framework", dependency_line
+end
+
+test "VERSION the command's release: the same as none" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.3.0"))
+  assert_equal 0, Update.run(".", ["v1.3.0"], "1.3.0", runner)
+  assert_equal "cybertrain = #{git_dep("v1.3.0")}   # the framework", dependency_line
+  assert_equal ["ready", "spin lock", "ready", "./build/bin/gen", "run tests"], runner.steps
+
+  # Named, the command's release pins a branch too, as any named release does.
+  app(git_dep("main"), "1.2.3")
+  assert_equal 0, Update.run(".", ["1.3.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.3.0")}   # the framework", dependency_line
+end
+
+# cybertrain VERSION's package as spin keeps it vendored: its command, and
+# a CLI with (or without) the `test` command.
+def release_package(version, with_test)
+  dir = "vendor/packages/cybertrain-#{version}"
+  Cybertrain::CLI::Templates.mkdir_p("#{dir}/exe")
+  Cybertrain::CLI::Templates.mkdir_p("#{dir}/cybertrain")
+  File.write("#{dir}/exe/cybertrain", "#!/usr/bin/env ruby\n")
+  File.write("#{dir}/cybertrain/cli.rb", with_test ? "      when \"test\" then 0\n" : "      when \"db\" then 0\n")
+  dir
+end
+
+test "VERSION another release: relock, then the tests run by that release's command" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  File.write("Dockerfile", "RUN gem install cybertrain -v 1.2.3\n")
+  package = "./" + release_package("1.4.0", true)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  assert_equal 0, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal "cybertrain = #{git_dep("v1.4.0")}   # the framework", dependency_line
+  assert_equal "RUN gem install cybertrain -v 1.4.0\n", File.read("Dockerfile")
+  # This command's gen and compile do not run: the other release's command does them.
+  assert_equal ["ready", "spin lock", "release #{package} test"], runner.steps
+  said = runner.said.join("\n")
+  assert_includes said, "updated to cybertrain 1.4.0 from 1.2.3"
+  assert_includes said, "this cybertrain command (1.3.0) refuses the application now"
+  assert_includes said, "gem install cybertrain -v 1.4.0"
+end
+
+test "VERSION another release: failing tests, a command without test, no package" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  release_package("1.4.0", true)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  runner.release_fails
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal "the tests with cybertrain 1.4.0 did not pass", runner.said.last
+
+  app(git_dep("v1.2.3"), "1.2.3")
+  release_package("1.4.0", false)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_includes runner.said.last, "has no `test` command"
+  assert_equal ["ready", "spin lock"], runner.steps
+
+  app(git_dep("v1.2.3"), "1.2.3")
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  ENV["XDG_CACHE_HOME"] = Dir.pwd + "/no-cache"
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_includes runner.said.last, "spin fetched no cybertrain 1.4.0 package"
+end
+
+test "VERSION another release: a relock that lands elsewhere stops before the tests" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  release_package("1.4.0", true)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.3.0"))
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal ["ready", "spin lock"], runner.steps
+  assert_includes runner.said.last, "cybertrain 1.3.0 (spin.lock)"
+end
+
+test "VERSION another release with --skip-test: the edits, then update VERSION again picks up at the relock" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  runner = StubRunner.new
+  assert_equal 0, Update.run(".", ["1.4.0", "--skip-test"], "1.3.0", runner)
+  assert_equal [], runner.steps
+  assert_includes runner.said.last, "cybertrain update 1.4.0"
+  release_package("1.4.0", true)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  assert_equal 0, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal "the files already name cybertrain 1.4.0; spin.lock does not lock it yet", runner.said[0]
+  assert_equal ["ready", "spin lock", "release ./vendor/packages/cybertrain-1.4.0 test"], runner.steps
+end
+
+test "VERSION another release: run again after failing tests, they run again" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  package = "./" + release_package("1.4.0", true)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  runner.release_fails
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  runner = StubRunner.new
+  runner.release_fails
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal "this application is already on cybertrain 1.4.0", runner.said[0]
+  assert_equal ["ready", "spin lock", "release #{package} test"], runner.steps
+  assert_equal "the tests with cybertrain 1.4.0 did not pass", runner.said.last
+end
+
+test "a named release replaces the whole ref: single-quoted, or with escaped quotes" do
+  app("{ git = \"#{GIT}\", ref = 'main' }", "1.2.3")
+  assert_equal 0, Update.run(".", ["1.4.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.4.0")}   # the framework", dependency_line
+
+  app("{ git = \"#{GIT}\", ref = \"feature/\\\"demo\\\"\" }", "1.2.3")
+  assert_equal 0, Update.run(".", ["1.4.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.4.0")}   # the framework", dependency_line
+
+  # Unnamed, a single-quoted branch is kept like a double-quoted one.
+  app("{ git = \"#{GIT}\", ref = 'main' }", "1.2.3")
+  assert_equal 0, Update.run(".", ["--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = { git = \"#{GIT}\", ref = 'main' }   # the framework", dependency_line
+end
+
+test "VERSION older than the application: a named release moves it back" do
+  app("\"1.4.0\"", "1.4.0")
+  assert_equal 0, Update.run(".", ["1.2.3", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = \"1.2.3\"   # the framework", dependency_line
+end
+
+test "VERSION pins a branch, or a dependency without a ref, at the release's tag" do
+  app(git_dep("main"), "1.2.3")
+  Update.run(".", ["1.3.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.3.0")}   # the framework", dependency_line
+  app("{ git = \"#{GIT}\" }", "1.2.3")
+  Update.run(".", ["1.3.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.3.0")}   # the framework", dependency_line
+end
+
+test "VERSION must be one release, given once" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  message = assert_raises("InvalidArgument") { Update.run(".", ["~> 1.3"], "1.3.0", StubRunner.new) }
+  assert_includes message, "VERSION must be a release, X.Y.Z"
+  message = assert_raises("InvalidArgument") { Update.run(".", ["1.3.0", "1.4.0"], "1.3.0", StubRunner.new) }
+  assert_equal "usage: cybertrain update [VERSION] [--skip-test]", message
+  assert_equal "cybertrain = #{git_dep("v1.2.3")}   # the framework", dependency_line
 end
 
 test "the CLI: update needs an application" do

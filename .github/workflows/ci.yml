@@ -746,7 +746,7 @@ jobs:
       # lock` writes it (the last step fails when spin's own differs): the
       # framework's table, then the spinel-http, spinel-mysql and
       # spinel-telemetry tables the framework's own spin.lock pins, which
-      # spin locks for the application too (D91, D100, D116); the path
+      # spin locks for the application too (D91, D100, D117); the path
       # route has none, as the action's comment
       # says.
       - name: Generate an application at the workspace root
