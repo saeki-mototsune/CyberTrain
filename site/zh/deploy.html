@@ -77,7 +77,7 @@
   <header class="doc-hero">
     <p class="crumb"><a href="index.html">CyberTrain</a><span aria-hidden="true"> / </span><span>部署</span></p>
     <h1>部署到生产环境</h1>
-    <p class="doc-intro">CyberTrain 应用以一个原生二进制文件加旁边的一个目录交付，运行时不需要 Ruby。二进制文件只说普通的 HTTP，所以由前面的 kamal-proxy（使用 Kamal 时）或 Caddy（在你自己管理的服务器上）负责 HTTPS。本页说明各个部分如何组合，以及两种方式有何不同；每一步链接的指南里有全部命令。</p>
+    <p class="doc-intro">CyberTrain 应用以一个原生二进制文件加旁边的一个目录交付，运行时不需要 Ruby。二进制文件只说普通的 HTTP，所以由前面的 kamal-proxy（使用 Kamal 时）或 Caddy（在你自己管理的服务器上）负责 HTTPS。本页说明各个部分如何组合，以及两种方式有何不同；每一步链接的指南里有全部命令。同一个镜像也能在 AWS Fargate 和 Google Cloud 上运行。</p>
     <dl class="doc-meta">
       <div><dt>你需要</dt><dd>一台可以 SSH 登录的 Linux 服务器，以及一个域名</dd></div>
       <div><dt>运行的是</dt><dd>反向代理后面的一个二进制文件，旁边是 SQLite</dd></div>
@@ -96,8 +96,9 @@
       <li><a href="#two-ways"><span class="toc-n">02</span>两种部署方式</a></li>
       <li><a href="#kamal"><span class="toc-n">03</span>用 Kamal 部署</a></li>
       <li><a href="#reverse-proxy"><span class="toc-n">04</span>在 Caddy 之后，由 systemd 运行</a></li>
-      <li><a href="#configure"><span class="toc-n">05</span>配置</a></li>
-      <li><a href="#operate"><span class="toc-n">06</span>日常运维</a></li>
+      <li><a href="#cloud"><span class="toc-n">05</span>在 AWS Fargate 或 Google Cloud 上运行</a></li>
+      <li><a href="#configure"><span class="toc-n">06</span>配置</a></li>
+      <li><a href="#operate"><span class="toc-n">07</span>日常运维</a></li>
       <li class="toc-x"><a href="#where-next"><span class="toc-n">&rarr;</span>下一步</a></li>
     </ol>
     </details>
@@ -119,7 +120,7 @@
 </figure>
     <ul class="points">
       <li><strong>它链接系统的 SQLite、zlib、OpenSSL 和 libc，</strong>因此要在与运行它的机器相同的操作系统和 CPU 上构建。像 Kamal 配置那样在 Docker 镜像内构建，就自然满足了这一点。</li>
-      <li><strong>它只说普通的 HTTP/1.1。</strong>TLS 和 HTTP/2 是反向代理的工作。生产环境中会话 cookie 带有 <code>Secure</code>，所以必须通过 HTTPS 提供服务，否则表单会因 <code>Invalid authenticity token</code> 而失败。</li>
+      <li><strong>它只说普通的 HTTP/1.1，以及明文 h2c 形式的 HTTP/2。</strong>TLS 和面向浏览器的 HTTP/2 是反向代理的工作。生产环境中会话 cookie 带有 <code>Secure</code>，所以必须通过 HTTPS 提供服务，否则表单会因 <code>Invalid authenticity token</code> 而失败。</li>
       <li><strong>数据库是一个 SQLite 文件。</strong>在一台服务器上运行，并把文件放在部署之后仍然保留的存储上。这台服务器上的多个进程可以共用它：处理作业的 <code>worker</code>，或者在 Linux 上监听同一端口的更多服务器进程。</li>
       <li><strong>它默认就是生产模式，</strong>没有 <code>CYBERTRAIN_SECRET_KEY_BASE</code> 就拒绝启动。<code>./blog migrate</code> 应用编译进其中的迁移。</li>
     </ul>
@@ -203,8 +204,41 @@
     <p class="note">从一台全新的 Ubuntu 服务器到备份和回滚的完整流程见 <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.en.md" rel="noopener"><code>docs/deploy.en.md</code></a>（日文原文为 <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.md" rel="noopener"><code>docs/deploy.md</code></a>）。</p>
   </section>
 
+  <section class="step" id="cloud" aria-labelledby="h-cloud">
+    <h2 id="h-cloud"><span class="step-num" aria-hidden="true">05</span>在 AWS Fargate 或 Google Cloud 上运行</h2>
+    <p class="why"><span class="why-k">为什么</span><span class="why-t">Fargate 和 Cloud Run 运行同一个镜像，但没有能跨部署保留的磁盘，这决定了数据库的选择。</span></p>
+    <div class="table-scroll" role="region" aria-label="Fargate、Cloud Run 与虚拟机的比较" tabindex="0">
+    <table class="env">
+      <thead><tr><th scope="col"></th><th scope="col">Fargate</th><th scope="col">Cloud Run</th><th scope="col">虚拟机与 Kamal</th></tr></thead>
+      <tbody>
+        <tr><td data-label="">数据库</td><td data-label="Fargate">RDS 上的 MySQL 8.0</td><td data-label="Cloud Run">Cloud SQL 上的 MySQL 8.0，经由应用旁边的 Cloud SQL Auth Proxy</td><td data-label="虚拟机与 Kamal">虚拟机磁盘上的 SQLite，或 MySQL</td></tr>
+        <tr><td data-label="">HTTPS</td><td data-label="Fargate">Application Load Balancer，证书来自 ACM</td><td data-label="Cloud Run">Cloud Run 自身，使用 <code>*.run.app</code> 或映射的域名</td><td data-label="虚拟机与 Kamal">kamal-proxy，使用 Let&rsquo;s Encrypt 证书</td></tr>
+        <tr><td data-label="">密钥</td><td data-label="Fargate">Secrets Manager</td><td data-label="Cloud Run">Secret Manager</td><td data-label="虚拟机与 Kamal"><code>.kamal/secrets</code></td></tr>
+        <tr><td data-label="">需要打补丁的服务器</td><td data-label="Fargate">无</td><td data-label="Cloud Run">无</td><td data-label="虚拟机与 Kamal">虚拟机：EC2、Lightsail 或 Compute Engine</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul class="points">
+      <li><strong>SQLite 需要虚拟机。</strong>任务或实例启动时磁盘是空的，而 SQLite 文件不能放在网络文件系统上（EFS、Filestore、Cloud Storage 挂载）：应用以 WAL 模式运行 SQLite，WAL 在那里无法工作。用 Kamal 把 SQLite 应用部署到虚拟机上，如第 03 步所示；在 Google Cloud 上就是一台 Compute Engine 实例。</li>
+      <li><strong>在 Fargate 或 Cloud Run 上使用 MySQL：</strong><code>cybertrain new blog --database=mysql</code>，并把 <code>DATABASE_URL</code> 作为密钥传入。<a href="guide/configuration.html#mysql">MySQL</a>。</li>
+      <li><strong>只运行一份。</strong>在 MySQL 上，作业、流、租约和定时任务只在一个进程内得到保证。在 Fargate 上，期望数量设为 1，并用 <code>minimumHealthyPercent=0</code> 让旧任务先停止、新任务再启动；在 Cloud Run 上，实例最小值和最大值都设为 1，并始终分配 CPU，因为 Web 进程也运行作业。</li>
+      <li><strong>健康检查是端口 3000 上的 <code>/up</code>，</strong>用于负载均衡器的目标组和 Cloud Run 的启动探针。镜像在开始服务前运行 <code>./blog migrate</code>。</li>
+      <li><strong>在与服务器相同的 CPU 上构建。</strong>Cloud Run 运行 x86-64 镜像；Fargate 接受 x86-64 或 arm64，由任务定义指定。</li>
+    </ul>
+    <p>一次部署就是一个新镜像，再加一条命令：Fargate 使用以新标签注册的任务定义，Cloud Run 使用写有新标签的 <code>service.yaml</code>。</p>
+    <figure class="code" data-lang="shell">
+<figcaption><span class="code-path">终端 &mdash; blog/</span><span class="code-lang">shell</span></figcaption>
+<pre tabindex="0" role="region" aria-label="代码：部署到 Fargate 或 Cloud Run"><code><span class="ln cmd">TAG=$(git rev-parse --short HEAD)</span>
+<span class="ln cmd">docker build -t REGISTRY/blog:$TAG .   <span class="c"># 在与服务器 CPU 相同的机器上</span></span>
+<span class="ln cmd">docker push REGISTRY/blog:$TAG</span>
+<span class="ln cmd">aws ecs update-service --cluster blog --service blog --task-definition blog</span>
+<span class="ln cmd">gcloud run services replace service.yaml --region=asia-northeast1</span></code></pre>
+</figure>
+    <p class="note">从镜像仓库到备份的每一步，以及任务定义和 Cloud Run 服务文件，见 <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-cloud.md" rel="noopener"><code>docs/deploy-cloud.md</code></a>（英文）。CI 不会在真实的 AWS 或 Google Cloud 账户上运行它。</p>
+  </section>
+
   <section class="step" id="configure" aria-labelledby="h-configure">
-    <h2 id="h-configure"><span class="step-num" aria-hidden="true">05</span>配置</h2>
+    <h2 id="h-configure"><span class="step-num" aria-hidden="true">06</span>配置</h2>
     <p class="why"><span class="why-k">为什么</span><span class="why-t">生产环境的设置来自环境变量，所以同一个二进制文件可以在任何地方运行。</span></p>
     <div class="table-scroll" role="region" aria-label="生产环境变量" tabindex="0">
     <table class="env">
@@ -222,7 +256,7 @@
   </section>
 
   <section class="step" id="operate" aria-labelledby="h-operate">
-    <h2 id="h-operate"><span class="step-num" aria-hidden="true">06</span>日常运维</h2>
+    <h2 id="h-operate"><span class="step-num" aria-hidden="true">07</span>日常运维</h2>
     <ul class="points">
       <li><strong>每次更改都是一次部署。</strong>视图在构建时嵌入，因此即使只改了视图也需要重新构建并重启。把 <code>gen/</code> 和更改一起提交：部署脚本遇到过时的 <code>gen/</code> 会停止。</li>
       <li><strong>迁移在新代码开始提供服务之前运行：</strong>在部署脚本中，或在容器启动时。删除列要放到之后的另一次部署中，等运行中的代码不再读取它。</li>
@@ -240,6 +274,7 @@
     <ul class="next-list">
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-kamal.md" rel="noopener"><span class="next-t"><code>docs/deploy-kamal.md</code></span><span class="next-d">用 Kamal 部署，一步一步来。</span></a></li>
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.en.md" rel="noopener"><span class="next-t"><code>docs/deploy.en.md</code></span><span class="next-d">使用 systemd 和 Caddy 的 Ubuntu 服务器，从头到备份（日文版：<code>docs/deploy.md</code>）。</span></a></li>
+      <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-cloud.md" rel="noopener"><span class="next-t"><code>docs/deploy-cloud.md</code></span><span class="next-d">AWS Fargate、Google Cloud Run 和 Compute Engine，一步一步来（英文）。</span></a></li>
       <li><a href="guide/advanced-tutorial.html#ship"><span class="next-t">为部署而构建</span><span class="next-d">进阶教程的最后一步：<code>cybertrain build</code> 与 <code>dist/</code>。</span></a></li>
       <li><a href="guide/upgrading.html"><span class="next-t">升级</span><span class="next-d">把已部署的应用迁移到 CyberTrain 的新版本。</span></a></li>
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/tree/main/examples/blog#deploying-with-kamal" rel="noopener"><span class="next-t"><code>examples/blog</code></span><span class="next-d">完成的博客，以及它的 Kamal 配置。</span></a></li>

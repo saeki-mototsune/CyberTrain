@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
+source_sha256: 751cc954022ded2f46862814b6a3abcadac7b4e796d546bd83f6ad05aa708b24
 ---
 # アプリをテストする
 
@@ -56,7 +56,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-基底クラスは Rails と同じ 3 つです：`ActiveSupport::TestCase`（モデル、ジョブ、メーラーなど、リクエストを伴わないもの）、`ActionDispatch::IntegrationTest`（リクエスト。[統合テスト](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`。[ストリームとコンポーネントのテスト](#testing-streams-and-components)）。アプリケーションは自分の基底クラスを `test/test_helper.rb` か `test/support/` に置き、それを継承できます。ヘルパーメソッド、定数、`private` は Rails と同じくクラス本体に書きます。各テストは新しいインスタンスの上で動くので、`setup` で設定したインスタンス変数はそのテストのものです。`fixtures :all` と `require "test_helper"` は受け付けられますが、それ自体は何もしません：フィクスチャはどのテストにもすべて読み込まれます。
+基底クラスは Rails と同じ 4 つです：`ActiveSupport::TestCase`（モデル、ジョブ、メーラーなど、リクエストを伴わないもの）、`ActionDispatch::IntegrationTest`（リクエスト。[統合テスト](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`。[ストリームとコンポーネントのテスト](#testing-streams-and-components)）、`ActionMailer::TestCase`（メーラークラス。[メールのテスト](#testing-mail)）。アプリケーションは自分の基底クラスを `test/test_helper.rb` か `test/support/` に置き、それを継承できます。ヘルパーメソッド、定数、`private` は Rails と同じくクラス本体に書きます。各テストは新しいインスタンスの上で動くので、`setup` で設定したインスタンス変数はそのテストのものです。`fixtures :all` と `require "test_helper"` は受け付けられますが、それ自体は何もしません：フィクスチャはどのテストにもすべて読み込まれます。
 
 各テストは次の順序で動きます：
 

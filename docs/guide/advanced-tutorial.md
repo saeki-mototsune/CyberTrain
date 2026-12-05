@@ -802,8 +802,8 @@ end
 ```
 
 <!-- list: points -->
-- The server speaks plain HTTP/1.1: put nginx or Caddy in front for TLS and
-  HTTP/2. The session cookie is `Secure` in production, so serve it over HTTPS
+- The server speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c with prior
+  knowledge: put nginx or Caddy in front for TLS and HTTP/2 to browsers. The session cookie is `Secure` in production, so serve it over HTTPS
   (set `c.session_secure = false` in `config/app.rb` only if production really
   is plain http). Behind such a proxy, `CYBERTRAIN_FORCE_SSL=1` redirects http
   to https and `CYBERTRAIN_HOSTS` names the hosts the app answers to
@@ -878,15 +878,16 @@ a clean stop and the database kept on its volume, and loads
   name/line.
 - A misspelled attribute in a view raises (`undefined method 'titel' for
   Article`); a column that holds `nil` renders empty.
-- Associations come from foreign keys or one-line declarations; no
-  `has_many :through`, enums, STI or polymorphic associations.
+- Associations come from foreign keys or one-line declarations, including
+  read-only one-level `has_many :through` and polymorphic `belongs_to`; no
+  enums, STI or `has_one :through`.
 - No `constraints` or `mount`; JSON is answered with `render json:` (there
   are no JSON templates).
 - Only the first string field gets a default presence validation in a
   scaffolded model.
 - The generator uses a lexical scan (regexes), not a parser, over
-  `app/controllers`, `app/models`, `app/helpers`, `app/components` and
-  `app/jobs`.
+  `app/controllers`, `app/models`, `app/helpers`, `app/components`,
+  `app/jobs`, `app/mailers` and `test/`.
 - Jobs run at least once, and a broadcast reaches only the pages open when it
   is sent, or reconnecting within a minute.
 - Views are embedded at build time: a view-only change needs

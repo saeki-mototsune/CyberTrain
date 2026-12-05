@@ -1,5 +1,5 @@
 ---
-source_sha256: 5b38950394c6e05d1c8ade68057260208b4ecc135960cf4797c10c3a5f3625e2
+source_sha256: de08e94eacd0b958335823118ed3563b5ece6a0e36c8a79a56a6bbebcffa5bf4
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Poursuivez le blog du Getting Started avec CyberTrain&nbsp;: un composant et un helper, des commentaires en direct avec Turbo Streams, un job d’arrière-plan, JSON, la connexion, une image de couverture envoyée et un build pour le déploiement avec cybertrain build."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -820,8 +820,9 @@ end
 ```
 
 <!-- list: points -->
-- Le serveur parle du HTTP/1.1 simple&nbsp;: placez nginx ou Caddy devant pour
-  le TLS et HTTP/2. Le cookie de session est `Secure` en production, servez
+- Le serveur parle du HTTP/1.1 simple, et HTTP/2 seulement en h2c clair avec
+  connaissance préalable&nbsp;: placez nginx ou Caddy devant pour le TLS et
+  HTTP/2 vers les navigateurs. Le cookie de session est `Secure` en production, servez
   donc l’application en HTTPS (ne définissez `c.session_secure = false` dans
   `config/app.rb` que si la production est vraiment en http simple). Derrière
   un tel proxy, `CYBERTRAIN_FORCE_SSL=1` redirige http vers https et
@@ -907,15 +908,15 @@ et charge `config/deploy.yml` avec Kamal.
   (`undefined method 'titel' for Article`)&nbsp;; une colonne qui contient
   `nil` s’affiche vide.
 - Les associations viennent des clés étrangères ou de déclarations d’une
-  ligne&nbsp;; pas de `has_many :through`, d’enums, de STI ni
-  d’associations polymorphes.
+  ligne, y compris `has_many :through` en lecture seule sur un niveau et
+  `belongs_to` polymorphe&nbsp;; pas d’enums, de STI ni de `has_one :through`.
 - Pas de `constraints` ni de `mount`&nbsp;; on répond en JSON avec
   `render json:` (il n’y a pas de templates JSON).
 - Dans un modèle généré par scaffold, seul le premier champ string reçoit une
   validation de présence par défaut.
 - Le générateur utilise un balayage lexical (des regex), pas un parseur, sur
-  `app/controllers`, `app/models`, `app/helpers`, `app/components` et
-  `app/jobs`.
+  `app/controllers`, `app/models`, `app/helpers`, `app/components`,
+  `app/jobs`, `app/mailers` et `test/`.
 - Les jobs s’exécutent au moins une fois, et une diffusion n’atteint que les
   pages ouvertes au moment de son envoi, ou qui se reconnectent dans la
   minute.

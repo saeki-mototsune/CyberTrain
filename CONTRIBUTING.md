@@ -147,7 +147,7 @@ package is newer than the binaries, a test file included: with the pinned
 Spinel release, touching one test of a two-test package recompiled both.
 Only a run with nothing changed is quick. So while working, run the programs
 you touched (`spin test test/<name>.rb` compiles that one) and leave the
-whole suite to one run before the pull request. The suite is 240 programs;
+whole suite to one run before the pull request. The suite is 262 programs (`ls test/*.rb`);
 the last recorded local time is 14 minutes for 82 programs on 4 cores
 ([docs/design.md](docs/design.md), D34), so allow several times that.
 
@@ -188,8 +188,9 @@ diff build/test/router.out test/router.rb.expected
 
 ### The MySQL tests
 
-The MySQL adapter's unit tests (`test/mysql_*.rb`) need no server and run
-with the rest of `spin test`. Its integration tests, `test/mysql/*.rb`, run
+The MySQL adapter's unit tests here (`test/db_mysql_driver.rb` and
+`test/cli_new_mysql.rb`; the driver's own are spinel-mysql's) need no
+server and run with the rest of `spin test`. Its integration tests, `test/mysql/*.rb`, run
 against a real MySQL 8.0 server, which
 [script/mysql-dev](script/mysql-dev) starts in Docker (the pinned
 `mysql:8.0.46` image, as the container `cybertrain-mysql`, on 127.0.0.1:33306,
@@ -298,6 +299,9 @@ writing another copy into a test:
 - `log_capture.rb`: `capture_log`, `with_scope` and `assert_logged`, for a
   test that reads log lines.
 - `zone_swap.rb`: `ZoneSwap.during`, for a test that sets `Time.zone`.
+- `spinel_http.rb`: `SpinelHttpDir.path`, the spinel-http checkout
+  `spin.lock` pins, for a test that starts a CRuby of its own on the
+  framework.
 
 ### The example application
 
@@ -647,6 +651,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | Actions (`uses:` in `.github/workflows/` and `.github/actions/`) | A commit, with the release in a comment: `actions/checkout@<commit> # vX.Y.Z` | Dependabot ([.github/dependabot.yml](.github/dependabot.yml)): one pull request a week for all of them |
 | Spinel | `Cybertrain::SPINEL_TAG`, one release, equal to `SPINEL_TAG` in `ci.yml` | The Bump version workflow ([Releasing](#releasing)) |
 | spinel-http, the HTTP layer | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-http release ([Working on spinel-http](#working-on-spinel-http)) |
+| spinel-mysql, the MySQL driver | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-mysql release ([spinel-mysql](#spinel-mysql)) |
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |

@@ -1,5 +1,5 @@
 ---
-source_sha256: 5b38950394c6e05d1c8ade68057260208b4ecc135960cf4797c10c3a5f3625e2
+source_sha256: de08e94eacd0b958335823118ed3563b5ece6a0e36c8a79a56a6bbebcffa5bf4
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "Getting Started のブログを CyberTrain でさらに進めます：コンポーネントとヘルパー、Turbo Streams によるコメントのライブ更新、バックグラウンドジョブ、JSON、サインイン、アップロードしたカバー画像、cybertrain build によるデプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -574,7 +574,7 @@ end
 ```
 
 <!-- list: points -->
-- サーバーが話すのは素の HTTP/1.1 です：TLS と HTTP/2 には前段に nginx か Caddy を置いてください。本番環境ではセッション cookie が `Secure` になるので、HTTPS で配信してください（本番環境が本当に素の http である場合に限り、`c.session_secure = false` を `config/app.rb` で設定します）。そうしたプロキシの後ろでは、`CYBERTRAIN_FORCE_SSL=1` で http を https にリダイレクトし、`CYBERTRAIN_HOSTS` でアプリが応答するホスト名を指定します（[ホストと `force_ssl`](requests.md#content-security-policy-force_ssl-and-hosts)）。
+- サーバーが話すのは素の HTTP/1.1 と、事前知識による平文の h2c としての HTTP/2 です：TLS とブラウザ向けの HTTP/2 には前段に nginx か Caddy を置いてください。本番環境ではセッション cookie が `Secure` になるので、HTTPS で配信してください（本番環境が本当に素の http である場合に限り、`c.session_secure = false` を `config/app.rb` で設定します）。そうしたプロキシの後ろでは、`CYBERTRAIN_FORCE_SSL=1` で http を https にリダイレクトし、`CYBERTRAIN_HOSTS` でアプリが応答するホスト名を指定します（[ホストと `force_ssl`](requests.md#content-security-policy-force_ssl-and-hosts)）。
 - サーバーのプロセスは、ステップ 14 と 15 のジョブ、定期タスク、ストリームのポーラーも実行します：プロセス 1 つでデプロイ全体が成り立ちます。`./blog worker` を使うと、ジョブを専用のプロセスに移せます（[プロセスの役割](background-and-operations.md#process-roles)）。
 - 本番環境では、`CYBERTRAIN_SECRET_KEY_BASE` がないと起動を拒否します。
 - 本番環境では例外に対して 500 を返し、素のエラーレスポンス（ルーターのプレーンテキストの 404、`head :not_found`、`render plain:`）は、`public/<status>.html` が存在すればそれに置き換えられます。`cybertrain new` は `404.html` と `500.html` を書き出します。
@@ -606,10 +606,10 @@ kamal deploy   # 以降のデプロイ
 - データベースは Spinel の FFI を経由する SQLite か MySQL 8.0 で、ビルドごとに 1 つです。
 - バックトレースはありません：エラーにはクラス、メッセージ、リクエスト行、テンプレート名と行番号が表示されます。
 - ビュー内で属性名を書き間違えると例外になります（`undefined method 'titel' for Article`）。`nil` が入っているカラムは空としてレンダリングされます。
-- 関連付けは外部キーか一行の宣言から作られます。`has_many :through`、enum、STI、ポリモーフィック関連付けはありません。
+- 関連付けは外部キーか一行の宣言から作られます。読み取り専用で一段の `has_many :through` とポリモーフィックな `belongs_to` も使えます。enum、STI、`has_one :through` はありません。
 - `constraints` と `mount` はありません。JSON は `render json:` で返します（JSON のテンプレートはありません）。
 - スキャフォールドで生成したモデルでは、最初の string フィールドにだけデフォルトで presence バリデーションが付きます。
-- ジェネレーターは `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs` に対して、パーサーではなく字句スキャン（正規表現）を使います。
+- ジェネレーターは `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers`、`test/` に対して、パーサーではなく字句スキャン（正規表現）を使います。
 - ジョブは少なくとも 1 回実行されます。ブロードキャストが届くのは、送信の時点で開いているページか、1 分以内に再接続したページだけです。
 - ビューはビルド時に埋め込まれます：ビューだけの変更でも、本番環境に反映するには `cybertrain build` と再起動が必要です。
 - `dist/` は、実行するマシンと同じ OS と CPU でビルドしてください：バイナリはシステムの SQLite にリンクします。

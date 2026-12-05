@@ -77,7 +77,7 @@
   <header class="doc-hero">
     <p class="crumb"><a href="index.html">CyberTrain</a><span aria-hidden="true"> / </span><span>Deploy</span></p>
     <h1>Deploy to&nbsp;production</h1>
-    <p class="doc-intro">A CyberTrain app ships as one native binary with a folder beside it, and needs no Ruby to run. The binary speaks plain HTTP, so kamal-proxy (with Kamal) or Caddy (on a server you run yourself) terminates HTTPS in front of it. This page shows how the pieces fit and how the two ways compare; the guides linked from each step have every command.</p>
+    <p class="doc-intro">A CyberTrain app ships as one native binary with a folder beside it, and needs no Ruby to run. The binary speaks plain HTTP, so kamal-proxy (with Kamal) or Caddy (on a server you run yourself) terminates HTTPS in front of it. This page shows how the pieces fit and how the two ways compare; the guides linked from each step have every command. The same image also runs on AWS Fargate and Google Cloud.</p>
     <dl class="doc-meta">
       <div><dt>You need</dt><dd>A Linux server you can SSH into, and a domain</dd></div>
       <div><dt>You run</dt><dd>One binary, behind a reverse proxy, with SQLite beside it</dd></div>
@@ -96,8 +96,9 @@
       <li><a href="#two-ways"><span class="toc-n">02</span>Two ways to deploy</a></li>
       <li><a href="#kamal"><span class="toc-n">03</span>Deploy with Kamal</a></li>
       <li><a href="#reverse-proxy"><span class="toc-n">04</span>Behind Caddy, under systemd</a></li>
-      <li><a href="#configure"><span class="toc-n">05</span>Configure it</a></li>
-      <li><a href="#operate"><span class="toc-n">06</span>Run it day to day</a></li>
+      <li><a href="#cloud"><span class="toc-n">05</span>On AWS Fargate or Google Cloud</a></li>
+      <li><a href="#configure"><span class="toc-n">06</span>Configure it</a></li>
+      <li><a href="#operate"><span class="toc-n">07</span>Run it day to day</a></li>
       <li class="toc-x"><a href="#where-next"><span class="toc-n">&rarr;</span>Where next</a></li>
     </ol>
     </details>
@@ -119,7 +120,7 @@
 </figure>
     <ul class="points">
       <li><strong>It links the system&rsquo;s SQLite, zlib, OpenSSL and libc,</strong> so build it on the same OS and CPU as the machine that runs it. Building inside a Docker image, as the Kamal setup does, takes care of that.</li>
-      <li><strong>It speaks plain HTTP/1.1 only.</strong> TLS and HTTP/2 are the reverse proxy&rsquo;s job. In production the session cookie is <code>Secure</code>, so the site must be served over HTTPS or forms fail with <code>Invalid authenticity token</code>.</li>
+      <li><strong>It speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c.</strong> TLS and HTTP/2 to browsers are the reverse proxy&rsquo;s job. In production the session cookie is <code>Secure</code>, so the site must be served over HTTPS or forms fail with <code>Invalid authenticity token</code>.</li>
       <li><strong>The database is one SQLite file.</strong> Run it on one server, and keep the file on storage that outlives a deploy. Several processes on that server can share it: a <code>worker</code> for jobs, or, on Linux, more server processes on the same port.</li>
       <li><strong>It is production by default</strong> and refuses to start without <code>CYBERTRAIN_SECRET_KEY_BASE</code>. <code>./blog migrate</code> applies the migrations compiled into it.</li>
     </ul>
@@ -203,8 +204,41 @@
     <p class="note">The full walkthrough, from a fresh Ubuntu server to backups and rollbacks, is <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.en.md" rel="noopener"><code>docs/deploy.en.md</code></a> (the Japanese original is <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.md" rel="noopener"><code>docs/deploy.md</code></a>).</p>
   </section>
 
+  <section class="step" id="cloud" aria-labelledby="h-cloud">
+    <h2 id="h-cloud"><span class="step-num" aria-hidden="true">05</span>On AWS Fargate or Google Cloud</h2>
+    <p class="why"><span class="why-k">Why</span><span class="why-t">Fargate and Cloud Run run the same image, but keep no disk across a deploy, and that decides the database.</span></p>
+    <div class="table-scroll" role="region" aria-label="Fargate, Cloud Run and a VM compared" tabindex="0">
+    <table class="env">
+      <thead><tr><th scope="col"></th><th scope="col">Fargate</th><th scope="col">Cloud Run</th><th scope="col">A VM and Kamal</th></tr></thead>
+      <tbody>
+        <tr><td data-label="">Database</td><td data-label="Fargate">MySQL 8.0 on RDS</td><td data-label="Cloud Run">MySQL 8.0 on Cloud SQL, through the Cloud SQL Auth Proxy beside the app</td><td data-label="A VM and Kamal">SQLite on the VM&rsquo;s disk, or MySQL</td></tr>
+        <tr><td data-label="">HTTPS</td><td data-label="Fargate">An Application Load Balancer, with a certificate from ACM</td><td data-label="Cloud Run">Cloud Run itself, on <code>*.run.app</code> or a mapped domain</td><td data-label="A VM and Kamal">kamal-proxy, with a Let&rsquo;s Encrypt certificate</td></tr>
+        <tr><td data-label="">Secrets</td><td data-label="Fargate">Secrets Manager</td><td data-label="Cloud Run">Secret Manager</td><td data-label="A VM and Kamal"><code>.kamal/secrets</code></td></tr>
+        <tr><td data-label="">Servers to patch</td><td data-label="Fargate">None</td><td data-label="Cloud Run">None</td><td data-label="A VM and Kamal">The VM: EC2, Lightsail or Compute Engine</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <ul class="points">
+      <li><strong>SQLite needs a VM.</strong> A task or an instance starts with an empty disk, and the SQLite file must not go on a network file system (EFS, Filestore, a Cloud Storage mount): the app runs SQLite in WAL mode, which does not work there. Deploy a SQLite app to a VM with Kamal, as in step 03; on Google Cloud, that is a Compute Engine instance.</li>
+      <li><strong>On Fargate or Cloud Run, use MySQL:</strong> <code>cybertrain new blog --database=mysql</code>, with <code>DATABASE_URL</code> passed as a secret. <a href="guide/configuration.html#mysql">MySQL</a>.</li>
+      <li><strong>Run one copy.</strong> On MySQL, jobs, streams, leases and scheduled tasks hold within one process only. On Fargate, a desired count of 1, with <code>minimumHealthyPercent=0</code> so that the old task stops before the new one starts; on Cloud Run, a minimum and maximum of 1 instance, with the CPU always allocated, since the web process also runs the jobs.</li>
+      <li><strong>The health check is <code>/up</code> on port 3000,</strong> for the load balancer&rsquo;s target group and for Cloud Run&rsquo;s startup probe. The image runs <code>./blog migrate</code> before it serves.</li>
+      <li><strong>Build on the server&rsquo;s CPU.</strong> Cloud Run runs x86-64 images; Fargate takes x86-64 or arm64, as the task definition says.</li>
+    </ul>
+    <p>A deploy is a new image, then one command: Fargate takes a task definition registered with the new tag, Cloud Run a <code>service.yaml</code> that names it.</p>
+    <figure class="code" data-lang="shell">
+<figcaption><span class="code-path">terminal &mdash; blog/</span><span class="code-lang">shell</span></figcaption>
+<pre tabindex="0" role="region" aria-label="Code: deploy to Fargate or Cloud Run"><code><span class="ln cmd">TAG=$(git rev-parse --short HEAD)</span>
+<span class="ln cmd">docker build -t REGISTRY/blog:$TAG .   <span class="c"># on a machine with the server&rsquo;s CPU</span></span>
+<span class="ln cmd">docker push REGISTRY/blog:$TAG</span>
+<span class="ln cmd">aws ecs update-service --cluster blog --service blog --task-definition blog</span>
+<span class="ln cmd">gcloud run services replace service.yaml --region=asia-northeast1</span></code></pre>
+</figure>
+    <p class="note">Every step, from the registry to backups, with the task definition and the Cloud Run service file: <a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-cloud.md" rel="noopener"><code>docs/deploy-cloud.md</code></a>. CI does not run it against a real AWS or Google Cloud account.</p>
+  </section>
+
   <section class="step" id="configure" aria-labelledby="h-configure">
-    <h2 id="h-configure"><span class="step-num" aria-hidden="true">05</span>Configure it</h2>
+    <h2 id="h-configure"><span class="step-num" aria-hidden="true">06</span>Configure it</h2>
     <p class="why"><span class="why-k">Why</span><span class="why-t">Production settings come from the environment, so the same binary runs anywhere.</span></p>
     <div class="table-scroll" role="region" aria-label="Production environment variables" tabindex="0">
     <table class="env">
@@ -222,7 +256,7 @@
   </section>
 
   <section class="step" id="operate" aria-labelledby="h-operate">
-    <h2 id="h-operate"><span class="step-num" aria-hidden="true">06</span>Run it day to day</h2>
+    <h2 id="h-operate"><span class="step-num" aria-hidden="true">07</span>Run it day to day</h2>
     <ul class="points">
       <li><strong>Every change is a deploy.</strong> Views are embedded at build time, so even a view-only change needs a rebuild and a restart. Commit <code>gen/</code> with the change: the deploy script stops on a stale <code>gen/</code>.</li>
       <li><strong>Migrations run before the new code serves:</strong> in the deploy script, or when the container starts. Remove a column in a later deploy, once no running code reads it.</li>
@@ -240,6 +274,7 @@
     <ul class="next-list">
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-kamal.md" rel="noopener"><span class="next-t"><code>docs/deploy-kamal.md</code></span><span class="next-d">Deploying with Kamal, step by step.</span></a></li>
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy.en.md" rel="noopener"><span class="next-t"><code>docs/deploy.en.md</code></span><span class="next-d">An Ubuntu server with systemd and Caddy, from start to backups (in Japanese: <code>docs/deploy.md</code>).</span></a></li>
+      <li><a href="https://github.com/saeki-mototsune/CyberTrain/blob/main/docs/deploy-cloud.md" rel="noopener"><span class="next-t"><code>docs/deploy-cloud.md</code></span><span class="next-d">AWS Fargate, Google Cloud Run and Compute Engine, step by step.</span></a></li>
       <li><a href="guide/advanced-tutorial.html#ship"><span class="next-t">Build for deployment</span><span class="next-d">The advanced tutorial&rsquo;s last step: <code>cybertrain build</code> and <code>dist/</code>.</span></a></li>
       <li><a href="guide/upgrading.html"><span class="next-t">Upgrading</span><span class="next-d">Moving a deployed app to a new CyberTrain release.</span></a></li>
       <li><a href="https://github.com/saeki-mototsune/CyberTrain/tree/main/examples/blog#deploying-with-kamal" rel="noopener"><span class="next-t"><code>examples/blog</code></span><span class="next-d">The finished blog, with its Kamal setup.</span></a></li>

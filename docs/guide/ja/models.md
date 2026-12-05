@@ -1,5 +1,5 @@
 ---
-source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
+source_sha256: ec39019d76fa91ae493d88d628f5e0da2bac028424d4b02fb3f33302c23c539e
 ---
 # モデルとデータベース
 
@@ -68,8 +68,9 @@ end
 - `change_column_default` には `to:`（SQL のリテラルのテキスト。`nil` でデフォルトを外す）が必要です。`from:` は前のデフォルトを示し、ロールバックできるようにします。
 - `change_column_null` の四番目の引数は、`NOT NULL` を付ける前に NULL のセルへ書き込む値です。カラムのデフォルトにはなりません。
 - `remove_foreign_key :articles, :authors` は外部キーを削除し、カラムとそのインデックスは残します（`author_id` 以外のカラムなら `column:` で指定します）。
+- `add_foreign_key :comments, :posts`（`column:` は上と同じ、`on_delete:` は `t.references` と同じ）は、MySQL では既存のカラムに外部キーを追加します。SQLite は既存のテーブルに外部キーを追加できないので拒否します。`create_table` の中で宣言するか、`add_reference` で追加してください。
 
-`rename_table` と、`from:` 付きの `change_column_default` は `change` の中で自動的に逆になります。`change_column_null` も同じですが、`null: true` をロールバックするには、その後 NULL になったセルのために四番目の引数が要ります。`change_column`、`remove_reference`、`remove_foreign_key` は `change` の中では元に戻せません：`up` と `down` を書いてください。
+`rename_table` と、`from:` 付きの `change_column_default` は `change` の中で自動的に逆になります。`change_column_null` も同じですが、`null: true` をロールバックするには、その後 NULL になったセルのために四番目の引数が要ります。`change_column`、`remove_reference`、`add_foreign_key`、`remove_foreign_key` は `change` の中では元に戻せません：`up` と `down` を書いてください。
 
 <details><summary>作り直しが拒むもの、その間の外部キー — CHECK、COLLATE、生成カラムなど</summary>
 

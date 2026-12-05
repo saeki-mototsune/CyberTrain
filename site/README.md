@@ -1,7 +1,8 @@
 # site/
 
 The CyberTrain homepage (`index.html`), the deploy page (`deploy.html`: how an
-app runs in production, Kamal or systemd behind Caddy) and the playground page
+app runs in production, Kamal or systemd behind Caddy, and on AWS Fargate or
+Google Cloud) and the playground page
 (`playground.html`, the way into the GitHub Codespaces playground) are written
 by hand: static HTML and CSS with no build step, no framework and no
 third-party requests. The getting-started tutorial (`tutorial.html`) and the

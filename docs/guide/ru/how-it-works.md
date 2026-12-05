@@ -1,6 +1,6 @@
 ---
 description: Как CyberTrain-приложение собирается и запускается (генерация кода при сборке, необязательные подсистемы, интерпретируемые представления, HTTP-сервер, SQLite через FFI, цикл разработки) и отличия от Rails.
-source_sha256: 1002ef7aca0948dca823bb5dc6b2dc23fd958b7833003b369164582adca6f58e
+source_sha256: 8be46c5e1fb6f0c9ec41d599fd97ff65f3d5bf402f63774f30b7acf7d647b54f
 ---
 
 # Как это работает
@@ -22,8 +22,8 @@ DSL `Routes.draw` из `config/routes.rb`, чтобы получить *данн
 файлов `app/controllers/**/*.rb` и `app/models/**/*.rb` в поисках присваиваний
 `@ivar =`, имён `before_action`/`after_action`/`rescue_from ... with:`, строк
 `helper_method`, `layout` и `rate_limit`, `include` concerns и `def` без
-аргументов. Так же он сканирует `app/helpers`, `app/components`, `app/jobs` и
-`test/` и читает строки `require "cybertrain/..."` в `bin/<app>.rb`
+аргументов. Так же он сканирует `app/helpers`, `app/components`, `app/jobs`,
+`app/mailers` и `test/` и читает строки `require "cybertrain/..."` в `bin/<app>.rb`
 ([Подсистемы](#subsystems)). Он ставит дайджест на файлы в `app/assets/`, `app/javascript/` и
 `vendor/javascript/`, читает `config/importmap.rb` как текст и читает словари
 в `config/locales/` собственным читателем YAML.
@@ -37,6 +37,7 @@ DSL `Routes.draw` из `config/routes.rb`, чтобы получить *данн
 - `gen/helpers.rb`: диспетчеризация вызова из шаблона в модули хелперов приложения ([Хелперы приложения](template-language.md#application-helpers));
 - `gen/components.rb`: `view_assigns` и таблица методов каждого компонента, а также таблица от имени компонента к его классу ([Компоненты](template-language.md#components));
 - `gen/jobs.rb`: `perform_later` и ветви повторов каждого класса задач;
+- `gen/mailers.rb`: действия каждого класса почтовика как методы класса, `with(params)` и `view_assigns` ([Классы почтовиков](external-services.md#mailer-classes));
 - `gen/console.rb`: модели, которые консоль может назвать по имени ([Консоль](background-and-operations.md#the-console));
 - `gen/assets.rb`: пути ассетов с дайджестом и import map ([Ассеты](assets.md)), а файлы с дайджестом — в `public/assets/`;
 - `gen/locales.rb`: словари приложения в виде двух Hash, которые читает `I18n.t` ([Интернационализация](i18n.md#dictionaries));
@@ -168,9 +169,11 @@ Spinel нет `eval`, поэтому это замкнутая граммати�
 
 ## HTTP-сервер
 
-`Cybertrain::Server` — HTTP/1.1 на обычном Ruby: `TCPServer#accept` плюс один
-зелёный поток Spinel на соединение (планирование M:N, без GVL), типизированные
-`Request`/`Response`, без слоя Rack. TLS/HTTP/2 оставлены обратному прокси.
+`Cybertrain::Server` — HTTP/1.1 на обычном Ruby, а также HTTP/2 поверх открытого
+TCP (h2c с предварительным знанием, на том же порту): `TCPServer#accept` плюс
+один зелёный поток Spinel на соединение (планирование M:N, без GVL),
+типизированные `Request`/`Response`, без слоя Rack. TLS и HTTP/2 для браузеров
+оставлены обратному прокси.
 `SPINEL_WORKERS` по умолчанию равен `1`: спайки показали, что при такой нагрузке,
 ограниченной вводом-выводом, на 100 одновременных соединениях это быстрее и без
 зависаний.
@@ -187,8 +190,9 @@ Spinel нет `eval`, поэтому это замкнутая граммати�
 
 Модели общаются с SQLite напрямую через `ffi_func`/`ffi_lib` Spinel — без
 расширения на C, без гема. Каждый запрос использует привязку параметров, а не
-интерполяцию. Сегодня это единственный адаптер (PostgreSQL через FFI `libpq`
-отмечен как возможная будущая работа).
+интерполяцию. SQLite — адаптер по умолчанию; второй — MySQL 8.0, он выбирается при
+сборке приложения ([MySQL](models.md#mysql)). PostgreSQL через FFI `libpq`
+отмечен как возможная будущая работа.
 
 Пул (`SizedQueue`, по умолчанию 4 соединения) выдаёт соединения с:
 
@@ -331,7 +335,7 @@ spin (`SPIN_DEBUG=1`, `-O0`): они работают миллисекунды, 
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` ([Консоль](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` (или `mysql` на MySQL) ([Консоль](background-and-operations.md#the-console)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` в `bin/<app>.rb`: `./<app> name ARGS` запускает её с подключённой базой данных |
 | `config/application.rb` требует railtie, которые использует приложение | `bin/<app>.rb` и `bin/db.rb` требуют `cybertrain/core` и [подсистемы](#subsystems), которые использует приложение; `require "cybertrain"` — это все они |
 | Правите код — запущенное приложение подхватывает изменения | Изменения Ruby видны сразу через CRuby-превью; скомпилированный бинарный файл забирает порт, когда его сборка завершится (`cybertrain server`) |
@@ -354,7 +358,7 @@ spin (`SPIN_DEBUG=1`, `-O0`): они работают миллисекунды, 
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` — массив строк, сопоставляемых по подстроке без учёта регистра (без Regexp и лямбд); применяется к логу запросов и странице ошибок в режиме разработки ([Фильтруемые параметры](configuration.md#configuration-and-environment-variables)) |
 | Множество адаптеров баз данных | SQLite через FFI или MySQL 8.0 через собственный клиент фреймворка; один на сборку, его выбирает точка входа, которую подключает `bin/NAME.rb` ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | `Article.transaction { \|c\| ... }` передаёт в блок соединение и возвращает nil; выходят из неё, возбуждая исключение; вложенные вызовы присоединяются к внешней транзакции, точек сохранения нет ([Транзакции](models.md#transactions)) |
-| `has_many :through`, enum, STI, полиморфные ассоциации | Не реализовано; `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или однострочных объявлений, с `dependent:`, `counter_cache:` и одним уровнем `includes` ([Ассоциации](models.md#associations)) |
+| `has_many :through`, enum, STI, полиморфные ассоциации | enum и STI не реализованы; `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или однострочных объявлений, с `dependent:`, `counter_cache:`, одноуровневым `has_many ... through:` только для чтения (без `has_one :through`), полиморфными `belongs_to ... polymorphic: true` и `has_many ... as:` и вложенными `includes` ([Ассоциации](models.md#associations)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters`, `where(created_at: t1..t2)` | Типизированные варианты, потому что у метода Spinel один тип возвращаемого значения: `pluck_int` и ему подобные, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)`; диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)) |
 | Любое имя столбца; ассоциация может затенить `errors` | Только идентификаторы ASCII; столбец, названный как метод фреймворка или ключевое слово Ruby, генерируется как `<column>_column`, конфликтующая ассоциация — под запасным именем ([Имена столбцов](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | `order` принимает только списки `column [ASC\|DESC]`; данные запроса проходят через список разрешённых значений, сырой SQL — через `order_sql` ([Порядок](models.md#ordering)). Некорректные или слишком глубоко вложенные параметры — 400 ([Строки запроса и тела](requests.md#query-strings-and-bodies)) |
@@ -370,7 +374,7 @@ spin (`SPIN_DEBUG=1`, `-O0`): они работают миллисекунды, 
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` в базе данных приложения, с теми же параметрами; значения — String, для остального `fetch_hash`, `fetch_array` и `fetch_int`; без хранилища в памяти или Redis ([Хранилище кэша](background-and-operations.md#the-cache-store)) |
 | Клиент ActionCable, faye-websocket, websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` держит поток подключённым, пока работает сервер (переподключения, пинги, обнаружение тишины); `WebSocket::Client` — для одного синхронного соединения; только исходящие ([Потребление потоков WebSocket](external-services.md#consuming-websocket-feeds)) |
 | `Time.zone = "Asia/Tokyo"`, `time.in_time_zone`, данные часовых поясов из ActiveSupport | `Cybertrain::TimeZone.find("Asia/Tokyo")` читает системные файлы TZif (`/usr/share/zoneinfo` или `TZDIR`) и преобразует целые секунды эпохи Unix (`utc_offset_at`, `utc_to_local`, `local_to_utc`); `c.time_zone` задаёт `Time.zone` для всего приложения, `in_time_zone` возвращает небольшое значение с полями местного времени, а Time остаётся моментом в UTC (без TimeWithZone, `time.hour` — в UTC) ([Часовые пояса](configuration.md#time-zones)) |
-| `get "up" => "rails/health#show"` (маршрут к контроллеру) | `GET /up` встроен и получает ответ до статических файлов, сессии и маршрутизатора, поэтому никакой `before_action` не выполняется; он проверяет базу данных, обработчик фоновых задач и фиды WebSocket: `200 ok` или `503` ([Эксплуатация](background-and-operations.md#operations-backups-vacuum-health-check)) |
+| `get "up" => "rails/health#show"` (маршрут к контроллеру) | `GET /up` встроен и получает ответ до статических файлов, сессии и маршрутизатора, поэтому никакой `before_action` не выполняется; он проверяет базу данных, обработчик фоновых задач, фиды WebSocket и собственные `health_checks` приложения: `200 ok` или `503` ([Эксплуатация](background-and-operations.md#operations-backups-vacuum-health-check)) |
 | Задачи `bin/rails db:...` для резервных копий (встроенных нет) | `./<app> db backup PATH` / `db backup DIR/ --keep N` (`VACUUM INTO`, режим 0600, переименование на место) и `./<app> db vacuum` |
 
 <!-- table-foot: Список не исчерпывающий: более полная запись в `docs/design.md` §8 («What was deliberately left out»). -->

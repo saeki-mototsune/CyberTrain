@@ -190,14 +190,15 @@ proxy serve it), and `dist/storage/` (the SQLite file by default) and
 `dist/tmp/`. Run it from `dist/` with `CYBERTRAIN_SECRET_KEY_BASE` set;
 it is production unless `CYBERTRAIN_ENV` says otherwise, and `./NAME
 migrate` applies the migrations compiled into it. The binary
-speaks plain HTTP/1.1 only; put nginx/Caddy in front for TLS and HTTP/2 (the
+speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c with prior knowledge
+(`http2`, above); put nginx/Caddy in front for TLS and HTTP/2 to browsers (the
 session cookie is `Secure` in production, so serve it over HTTPS). In
 production an exception answers 500 and a bare error response (the router's
 plain-text 404, `head :not_found`, `render plain:`) is replaced by
 `public/<status>.html` when that file exists; errors an action renders as HTML
 or JSON pass through. `SIGTERM` stops accepting, lets requests already in
-flight finish (answered with `Connection: close`; idle keep-alive connections
-are closed at once) and exits when they are done, or after the server's
+flight finish (HTTP/1.1 ones answered with `Connection: close`, HTTP/2 ones
+after a GOAWAY; idle keep-alive connections are closed at once) and exits when they are done, or after the server's
 `drain_timeout` (10 s). The watcher/rebuild loop never runs in production. [docs/deploy.en.md](../deploy.en.md)
 (in Japanese: [docs/deploy.md](../deploy.md)) walks through it end to end: `cybertrain new`, an Ubuntu server,
 systemd, Caddy with HTTPS, redeploys, rollbacks and backups.

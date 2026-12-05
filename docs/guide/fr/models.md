@@ -1,5 +1,5 @@
 ---
-source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
+source_sha256: ec39019d76fa91ae493d88d628f5e0da2bac028424d4b02fb3f33302c23c539e
 ---
 # Modèles et base de données
 
@@ -115,12 +115,17 @@ end
   la valeur par défaut de la colonne.
 - `remove_foreign_key :articles, :authors` supprime la clé et garde la
   colonne et son index (`column:` nomme une autre colonne que `author_id`).
+- `add_foreign_key :comments, :posts` (`column:` comme ci-dessus, `on_delete:`
+  comme pour `t.references`) ajoute une clé à une colonne existante sous
+  MySQL&nbsp;; SQLite ne sait pas en ajouter à une table existante et la
+  refuse&nbsp;: déclarez la clé dans `create_table` ou ajoutez-la avec
+  `add_reference`.
 
 `rename_table`, et `change_column_default` avec `from:`, s’inversent
 d’eux-mêmes dans `change`&nbsp;; `change_column_null` aussi, sauf qu’annuler
 un `null: true` demande le quatrième argument pour les cellules devenues NULL
-depuis. `change_column`, `remove_reference` et `remove_foreign_key` sont
-irréversibles dans `change`&nbsp;: écrivez `up` et `down`.
+depuis. `change_column`, `remove_reference`, `add_foreign_key` et
+`remove_foreign_key` sont irréversibles dans `change`&nbsp;: écrivez `up` et `down`.
 
 <details><summary>Ce qu’une reconstruction refuse, et les clés étrangères pendant ce temps — CHECK, COLLATE, colonnes générées et le reste</summary>
 

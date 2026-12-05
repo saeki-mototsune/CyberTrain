@@ -58,11 +58,12 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-There are three base classes, Rails' own: `ActiveSupport::TestCase` (models,
+There are four base classes, Rails' own: `ActiveSupport::TestCase` (models,
 jobs, mailers, anything without a request), `ActionDispatch::IntegrationTest`
-(requests, [Integration tests](#integration-tests)) and
+(requests, [Integration tests](#integration-tests)),
 `ViewComponent::TestCase` (`render_inline`,
-[Testing streams and components](#testing-streams-and-components)). An
+[Testing streams and components](#testing-streams-and-components)) and
+`ActionMailer::TestCase` (mailer classes, [Testing mail](#testing-mail)). An
 application may put a base class of its own in `test/test_helper.rb` or
 `test/support/` and inherit from it. Helper methods, constants and
 `private` go in the class body as in Rails; each test runs on a new

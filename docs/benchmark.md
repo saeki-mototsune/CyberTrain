@@ -445,11 +445,13 @@ interpreter. An article page allocated about 1,100 Strings. What changed:
   met on the lock all the time, and a comment POST on two cores was slower
   than on one (1,222 against 1,625 req/s, p99 52 ms). A busy handler written
   in C (`ffi_source`) retries every 100 us instead: the same POST on two cores
-  went to 2,214 req/s, 1.5 times the one-core rate, p99 22 ms. (Since
-  saeki-mototsune/CyberTrain#134 the wait for a statement is a green-thread
-  `sleep` in Ruby, 100 us growing to 1 ms, so the lock holder can run on the
-  same worker; the C handler only reports that SQLite asked to wait.
-  design.md D10.)
+  went to 2,214 req/s, 1.5 times the one-core rate, p99 22 ms. (From
+  saeki-mototsune/CyberTrain#134 the wait for a statement was a green-thread
+  `sleep` in Ruby, 100 us growing to 1 ms, with the C handler only reporting
+  that SQLite asked to wait; since 2026-11-27 the C busy handler retries
+  every 100 us itself again, inside an `offload: true` call that frees the
+  worker for the lock holder (spikes/NOTES.md rule 80,
+  [sqlite-shared-load.md](sqlite-shared-load.md)). design.md D10.)
 - **Less per record.** `Model#errors` is made on first use instead of in
   `initialize` (an `Errors`, a Hash and an Array for every loaded row), and
   generated models skip `assign_attributes`, and the Proc it allocates, for
