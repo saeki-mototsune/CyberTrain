@@ -1,5 +1,5 @@
 ---
-source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
+source_sha256: 3bb8ecd871c944d90e987b40d89f87157d13e142ba3bdfc5af9858a0f617aba4
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -8,7 +8,7 @@ source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
 Приложение, которое обращается к другому серверу (вебхук, входящий вебхук
 Slack, сторонний API), использует `Cybertrain::HttpClient`. `require
 "cybertrain"` загружает его и слой TLS через
-[отправитель Sentry](logs-and-errors.md#error-reporting); приложение
+[отправитель телеметрии](logs-and-errors.md#error-reporting); приложение
 на `cybertrain/core` подключает его там, где он используется, а также слой
 TLS, если какой-либо URL — https:
 

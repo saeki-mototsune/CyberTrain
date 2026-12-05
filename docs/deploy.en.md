@@ -507,9 +507,10 @@ sudo chmod 640 /etc/notes/notes.env
 | `CYBERTRAIN_TRUSTED_PROXY=1` | Caddy connects from 127.0.0.1 and names the visitor in `X-Forwarded-For`. With this the app takes `request.client_ip` from that header, so `rate_limit` (the sign-in limit `cybertrain generate authentication` writes) counts each visitor rather than Caddy, and `request.base_url` says https |
 | `SPINEL_GC_FULL_INTERVAL=8` | Spinel's collector does a full collection every eighth time. Left to adapt, it falls to nearly every collection full under a web server's load; fixed at 8, a one-CPU server answers about 16% more requests a second at the same memory ([spinel-feedback.md](spinel-feedback.md), 5) |
 
-Optionally, logs and error reports. To send every error report to Sentry
-(or GlitchTip), add the project's DSN to the same file, add
-`require "cybertrain/error_reporter/sentry"` to `bin/notes.rb`, and deploy (a
+Optionally, logs and error reports. To send every error report to a
+collector that takes the envelope protocol (GlitchTip, or a Sentry-compatible
+service), add the project's DSN to the same file, add
+`require "cybertrain/telemetry"` to `bin/notes.rb`, and deploy (a
 new app requires only `cybertrain/core`; with the DSN set and the line
 missing, the app refuses to start and names the line).
 `CYBERTRAIN_LOG_FORMAT=json` writes
@@ -517,7 +518,7 @@ one JSON object per log line, for a log collector; the journal reads either.
 
 ```sh
 sudo tee -a /etc/notes/notes.env > /dev/null <<EOF
-CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 CYBERTRAIN_RELEASE=2026-11-14
 EOF
 ```

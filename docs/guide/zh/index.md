@@ -1,5 +1,5 @@
 ---
-source_sha256: 447d7230c2313f3f2c2544e19d67a25e08684ec740ae8e582774f589fce01f08
+source_sha256: b6ff3aa7ad491e1ca39216de5e8616c39c94a3fdc1c7d54757d53bbd82b32a87
 title: 指南
 ---
 # 指南
@@ -18,7 +18,7 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**国际化**](i18n.md) — `config/locales` 中的词典、`t` 和 `l`、惰性查找、复数形式、为每个请求选择语言区域、翻译后的验证消息、捆绑的英语和日语
 - [**配置**](configuration.md) — `config/app.rb`、环境变量、时区
 - [**后台任务与运维**](background-and-operations.md) — 作业类、重试、`every` 与 `cron` 任务、作业页面、`worker` 与 `feeds` 进程角色、缓存存储、控制台、备份、健康检查
-- [**日志与错误报告**](logs-and-errors.md) — 日志行、级别与 JSON 行、请求 ID 与标签、`Cybertrain.error`、订阅者与过滤器、发送到 Sentry 或 GlitchTip
+- [**日志与错误报告**](logs-and-errors.md) — 日志行、级别与 JSON 行、请求 ID 与标签、`Cybertrain.error`、订阅者与过滤器、发送到错误收集器
 - [**实时**](realtime.md) — 基于 Server-Sent Events 或 WebSocket 的 Turbo Streams，来自动作、作业和数据订阅的广播，签名的流名称，数据订阅的健康状况
 - [**出站 HTTP、WebSocket 订阅与电子邮件**](external-services.md) — 支持流式、gzip 和 Server-Sent Events 的 `HttpClient`，带定时器和重启的 `WebSocket.subscribe`，支持 HTML 邮件和 `deliver_later` 的 `Mailer`
 - [**测试**](testing.md) — 为应用编写测试、出站调用、作业、日志与错误报告、CI

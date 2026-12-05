@@ -3,7 +3,7 @@
 `ghcr.io/saeki-mototsune/cybertrain-playground` is cybertrain ready to try
 without installing anything: Ubuntu 24.04 with the `cybertrain` CLI built
 from this repository and the Spinel release `Cybertrain::SPINEL_TAG` names built from source, mirrors of
-the framework, of spinel-http, its HTTP layer, and of spinel-mysql, its MySQL driver, so that `cybertrain new` needs no network, and the tutorial's
+the framework, of spinel-http, its HTTP layer, of spinel-mysql, its MySQL driver, and of spinel-telemetry, its error reports' sender, so that `cybertrain new` needs no network, and the tutorial's
 blog in `/workspace/blog`, created, scaffolded, migrated and built once.
 [.devcontainer/devcontainer.json](../.devcontainer/devcontainer.json) opens
 it in GitHub Codespaces ([the playground page](https://www.cybertrain.dev/playground.html)
@@ -74,8 +74,8 @@ docker build -f playground/Dockerfile --target playground -t cybertrain-playgrou
   that builds it.
 - The build needs the network: Docker Hub (the `ubuntu:24.04` base image and
   the `docker/dockerfile:1` syntax image), Ubuntu's package mirrors,
-  github.com (Spinel's source, and the spinel-http and spinel-mysql commits
-  the framework's `spin.lock` pins) and rubygems.org (Spinel's `make deps`
+  github.com (Spinel's source, and the spinel-http, spinel-mysql and
+  spinel-telemetry commits the framework's `spin.lock` pins) and rubygems.org (Spinel's `make deps`
   downloads the prism and rbs gems). The `cybertrain` gem itself is built
   from this checkout's `cybertrain.gemspec`, not downloaded.
 - A clean build took 156 s on 10 CPUs (Apple M5, linux/arm64), 41.5 s of it
@@ -96,7 +96,7 @@ Then run the smoke test: `bash playground/smoke.sh cybertrain-playground:local`
 | Spinel | `CYBERTRAIN_HOME=/opt/cybertrain` (its `bin/` first on `PATH`), owned by dev |
 | spin's cache | `XDG_CACHE_HOME=/opt/cybertrain-cache`, owned by dev: the framework's package (`spin/`) and spinel's object cache for incremental builds (`spinel/`, filled by the image's build of the blog); `cybertrain new` and rebuilds write it |
 | Framework mirror | `/opt/cybertrain-mirror/cybertrain.git`, owned by dev, with two `insteadOf` rules in `/etc/gitconfig` (the cybertrain GitHub URL, with and without `.git`) |
-| spinel-http and spinel-mysql mirrors | `/opt/cybertrain-mirror/spinel-http.git` and `spinel-mysql.git`, owned by dev: for each, the commit the framework's `spin.lock` pins, on the branch (or tag) its `spin.toml` names, with two more `insteadOf` rules each in `/etc/gitconfig` (the package's GitHub URL, with and without `.git`) |
+| spinel-http, spinel-mysql and spinel-telemetry mirrors | `/opt/cybertrain-mirror/spinel-http.git`, `spinel-mysql.git` and `spinel-telemetry.git`, owned by dev: for each, the commit the framework's `spin.lock` pins, on the branch (or tag) its `spin.toml` names, with two more `insteadOf` rules each in `/etc/gitconfig` (the package's GitHub URL, with and without `.git`) |
 | The blog | `/workspace/blog`, owned by dev: a git repository with one commit, already built |
 | Start script | `/usr/local/bin/playground-server [APP_DIR]` |
 | Profile | `/etc/profile.d/cybertrain-playground.sh`, also read by interactive shells through `/etc/bash.bashrc` |
@@ -147,15 +147,16 @@ The mirror is this checkout's HEAD as a one-commit bare repository with the
 tag `v<VERSION>` forced onto it. A new app's `spin.toml` points at
 `https://github.com/saeki-mototsune/cybertrain`, tag `v<VERSION>`, and the
 `insteadOf` rules send that URL, with or without `.git`, to the mirror. The
-framework depends on spinel-http (docs/design.md D91) and spinel-mysql
-(D100), which a new app's `spin lock` clones from
-`https://github.com/saeki-mototsune/spinel-http` and `…/spinel-mysql` at the
-`ref`s the framework's `spin.toml` names: two more mirrors,
-`/opt/cybertrain-mirror/spinel-http.git` and `spinel-mysql.git`, hold the
+framework depends on spinel-http (docs/design.md D91), spinel-mysql
+(D100) and spinel-telemetry (D116), which a new app's `spin lock` clones
+from `https://github.com/saeki-mototsune/spinel-http`, `…/spinel-mysql` and
+`…/spinel-telemetry` at the `ref`s the framework's `spin.toml` names: three
+more mirrors, `/opt/cybertrain-mirror/spinel-http.git`, `spinel-mysql.git`
+and `spinel-telemetry.git`, hold the
 commits the framework's `spin.lock` pins under those refs (fetched from
 GitHub when the image is built), and two more `insteadOf` rules each send
 those URLs there. So `cybertrain new` works with no network. git replaces
-each prefix with the mirror's path: the framework's and the two packages'
+each prefix with the mirror's path: the framework's and the three packages'
 URLs get their mirrors, and
 another repository whose name starts that way (`…/cybertrain-foo` becomes
 `…/cybertrain.git-foo`) cannot be cloned; to reach GitHub itself:

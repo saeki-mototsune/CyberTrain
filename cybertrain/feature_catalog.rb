@@ -22,14 +22,17 @@ module Cybertrain
       ["mailer/later", "cybertrain/mailer/later", "", "", "", "mailer jobs"],
       ["cache", "cybertrain/cache", "", "", "", ""],
       ["rate_limit", "cybertrain/rate_limit", "", "", "", "cache"],
-      # The error reporter's Sentry sender (loads HttpClient and TLS).
-      ["sentry", "cybertrain/error_reporter/sentry", "", "", "", ""]
+      # The error reporter's telemetry sender (loads spinel-telemetry,
+      # HttpClient and TLS).
+      ["telemetry", "cybertrain/telemetry", "", "", "", ""]
     ].freeze
 
     # Other framework files whose require loads a subsystem: [require
     # line, subsystem].
     ALSO_LOADED_BY = [
-      ["cybertrain/websocket", "feeds"]
+      ["cybertrain/websocket", "feeds"],
+      # The telemetry sender's 0.5 line, deprecated (docs/design.md D116).
+      ["cybertrain/error_reporter/sentry", "telemetry"]
     ].freeze
 
     # The line that loads every subsystem.

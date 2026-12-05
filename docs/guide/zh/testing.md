@@ -1,5 +1,5 @@
 ---
-source_sha256: 751cc954022ded2f46862814b6a3abcadac7b4e796d546bd83f6ad05aa708b24
+source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
 ---
 # 测试应用
 
@@ -83,9 +83,9 @@ cybertrain test -n /article/                            # 名称包含 "article"
 
 `cybertrain test` 运行 `SPIN_DEBUG=1 spin run gen`（和 CLI 的所有命令一样，gen 以 spin 的调试模式构建），它写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后只要有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由辅助文件加载）和 `test/fixtures/` 中没有测试。程序在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
 
-无论 `bin/<app>.rb` require 了什么，测试程序都会 require `cybertrain`，也就是所有子系统：`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts` 和 `Test::SentryReceiver` 在使用 `cybertrain/core` 的应用中同样可用；而提到某个子系统却没有写它那一行的代码，测试能通过，到 `spin build` 才会停下（[子系统](how-it-works.md#subsystems)）。
+无论 `bin/<app>.rb` require 了什么，测试程序都会 require `cybertrain`，也就是所有子系统：`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts` 和 `Test::TelemetryReceiver` 在使用 `cybertrain/core` 的应用中同样可用；而提到某个子系统却没有写它那一行的代码，测试能通过，到 `spin build` 才会停下（[子系统](how-it-works.md#subsystems)）。
 
-除非 `config/app.rb` 自己设置了同样的东西，程序会像 Rails 那样准备测试环境：关闭防伪造保护，请求日志不输出（级别 `:none`，仍会写出错误行），日志行为文本（不读取导出的 `CYBERTRAIN_LOG_FORMAT`），不向 Sentry 发送错误报告（导出的 `CYBERTRAIN_SENTRY_DSN` 会被清空），邮件保存在 `Mailer.deliveries` 中（`:test`），关闭 `force_ssl`（测试时不读取变量 `CYBERTRAIN_MAIL_DELIVERY_METHOD` 和 `CYBERTRAIN_FORCE_SSL`，即使它们的值无效），上传的文件写入 `tmp/test_uploads/`，每次运行时清空，并且不做主机检查（导出的 `CYBERTRAIN_HOSTS` 不会打开它）。`*_url` 辅助方法的主机 `www.example.com` 始终是允许的主机。
+除非 `config/app.rb` 自己设置了同样的东西，程序会像 Rails 那样准备测试环境：关闭防伪造保护，请求日志不输出（级别 `:none`，仍会写出错误行），日志行为文本（不读取导出的 `CYBERTRAIN_LOG_FORMAT`），不向收集器发送错误报告（导出的 `CYBERTRAIN_TELEMETRY_DSN` 会被清空），邮件保存在 `Mailer.deliveries` 中（`:test`），关闭 `force_ssl`（测试时不读取变量 `CYBERTRAIN_MAIL_DELIVERY_METHOD` 和 `CYBERTRAIN_FORCE_SSL`，即使它们的值无效），上传的文件写入 `tmp/test_uploads/`，每次运行时清空，并且不做主机检查（导出的 `CYBERTRAIN_HOSTS` 不会打开它）。`*_url` 辅助方法的主机 `www.example.com` 始终是允许的主机。
 
 ```text 输出 — cybertrain test
 test/controllers/articles_controller_test.rb
@@ -487,37 +487,37 @@ end
 
 行首的时间每次运行都不同（要比较它，就用 `freeze_time` 冻结），所以比较它之后的部分：级别、标签和消息。应用的请求日志在测试中不输出（`log_level :none`），但失败作业的 `ERROR` 行即使这样也会写出；执行失败作业的测试要像上面那样捕获日志器，否则这一行会出现在测试的行之间。
 
-错误报告送到 `Cybertrain::Test::SentryReceiver`，这是 `cybertrain/test_help` 加载的、位于 `127.0.0.1` 上的 Sentry。`cybertrain test` 忽略导出的 DSN，所以测试自己赋一个 DSN，并在之后恢复。这个例子运行 examples/blog 的 `NotifyCommentJob`，它用 `Comment.find` 查找评论，评论已不存在时以 `Cybertrain::RecordNotFound` 丢弃作业（[Retries and discards](background-and-operations.md#retries-and-discards)）；教程中的作业只记录日志，所以请先给它加上那个 `Comment.find` 和 `discard_on Cybertrain::RecordNotFound`：
+错误报告送到 `Cybertrain::Test::TelemetryReceiver`，这是 `cybertrain/test_help` 加载的、位于 `127.0.0.1` 上的收集器。`cybertrain test` 忽略导出的 DSN，所以测试自己赋一个 DSN，并在之后恢复。这个例子运行 examples/blog 的 `NotifyCommentJob`，它用 `Comment.find` 查找评论，评论已不存在时以 `Cybertrain::RecordNotFound` 丢弃作业（[Retries and discards](background-and-operations.md#retries-and-discards)）；教程中的作业只记录日志，所以请先给它加上那个 `Comment.find` 和 `discard_on Cybertrain::RecordNotFound`：
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
 
 class ErrorReportingTest < ActionDispatch::IntegrationTest
   setup do
-    @sentry = Cybertrain::Test::SentryReceiver.new
-    @sentry.start
-    @saved_dsn = Cybertrain.config.sentry_dsn
+    @collector = Cybertrain::Test::TelemetryReceiver.new
+    @collector.start
+    @saved_dsn = Cybertrain.config.telemetry_dsn
     @saved_private = Cybertrain.config.http_allow_private
-    Cybertrain.config.sentry_dsn = @sentry.dsn                # http://public@127.0.0.1:<port>/1
+    Cybertrain.config.telemetry_dsn = @collector.dsn          # http://public@127.0.0.1:<port>/1
     Cybertrain.config.http_allow_private = true               # 否则 HttpClient 拒绝环回地址
   end
 
   teardown do
-    Cybertrain.config.sentry_dsn = @saved_dsn
+    Cybertrain.config.telemetry_dsn = @saved_dsn
     Cybertrain.config.http_allow_private = @saved_private
   end
 
   test "a job whose comment is gone is discarded and reported" do
     NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
     perform_enqueued_jobs                                       # 丢弃不会让测试失败
-    event = @sentry.received_events(1)[0]                      # 最多等待 5 秒
-    assert_equal "NotifyCommentJob", event.sentry_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.sentry_field("exception.values.0.type")
+    event = @collector.received_events(1)[0]                   # 最多等待 5 秒
+    assert_equal "NotifyCommentJob", event.envelope_field("transaction")
+    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
   end
 end
 ```
 
-`SentryReceiver.new(status: 200, max: 50, accept_window: 10.0)` 像 Sentry 那样应答每个信封（另一个 `status:`，比如 429，扮演拒绝的 Sentry）；`dsn(project = "1", prefix = "")` 是发往它的 DSN，`received_events(count, wait = 5.0)` 返回已到达的内容。每一个都是 `Cybertrain::Test::SentryEnvelope`：`sentry_path`、`sentry_auth`（`X-Sentry-Auth`）、`sentry_content_type`、`sentry_body`（三行 JSON）、读取事件字段的 `sentry_field("a.b.0.c")`（不存在时为 `""`），以及读取信封头的 `sentry_header_field(name)`。`extra` 中含有点的键会被整体读取，因为在对象中会先取路径里构成键的最长部分：`sentry_field("extra.job.attempt")`。在测试中启动的接收器会在测试之后停止，和其他接收器一样。
+`TelemetryReceiver.new(status: 200, max: 50, accept_window: 10.0)` 像收集器那样应答每个信封（另一个 `status:`，比如 429，扮演拒绝的收集器）；`dsn(project = "1", prefix = "")` 是发往它的 DSN，`received_events(count, wait = 5.0)` 返回已到达的内容。每一个都是 `Cybertrain::Test::TelemetryEnvelope`：`envelope_path`、`envelope_auth`（认证头）、`envelope_content_type`、`envelope_body`（三行 JSON）、读取事件字段的 `envelope_field("a.b.0.c")`（不存在时为 `""`），以及读取信封头的 `envelope_header_field(name)`。`extra` 中含有点的键会被整体读取，因为在对象中会先取路径里构成键的最长部分：`envelope_field("extra.job.attempt")`。在测试中启动的接收器会在测试之后停止，和其他接收器一样。
 
 在测试中添加的订阅者会在下一个测试之前被移除（`config/app.rb` 添加的会保留），每个测试之前，报告器会投递仍在队列中的内容并忘记去重的时间窗口，所以两个测试中的同一个失败都会被报告。对于读取订阅者收到内容的测试，`Cybertrain.error.drain_reports` 会等待（最多 2 秒）队列中的报告：
 

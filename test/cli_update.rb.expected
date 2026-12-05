@@ -13,4 +13,4 @@ ok   run again after an update that stopped before its relock: the steps run, th
 ok   an index constraint that excludes a stale lock: the release it names is the application's
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI: update needs an application
-14 tests, 61 assertions, 0 failures
+14 tests, 62 assertions, 0 failures

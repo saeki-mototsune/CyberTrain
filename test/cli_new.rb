@@ -85,8 +85,8 @@ test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the 
     # cybertrain/mailer/later), cybertrain/cache, cybertrain/rate_limit;
     # or require "cybertrain" for all of them. `generate job` and
     # `generate authentication` add theirs; `spin run gen` names the
-    # line a view's helper needs. cybertrain/error_reporter/sentry
-    # (error reports to Sentry or GlitchTip) goes here only.
+    # line a view's helper needs. cybertrain/telemetry (error reports
+    # to a collector) goes here only.
     require "cybertrain/core"
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
     require_relative "../config/app"     # so it comes before the config
@@ -486,11 +486,11 @@ LOGGING_BLOCKS = [
     # How each line is written: text (the default) or json, one JSON
     # object per line, for a log collector.
     # CYBERTRAIN_LOG_FORMAT=json
-    # Where error reports are sent, a Sentry DSN; empty sends nothing.
-    # It holds a key: set it in the environment (or your deploy's
-    # secrets), never in a file you commit. It needs
-    # require "cybertrain/error_reporter/sentry" in bin/<app>.rb.
-    # CYBERTRAIN_SENTRY_DSN=https://<public key>@<host>/<project id>
+    # Where error reports are sent, a collector's DSN; empty sends
+    # nothing. It holds a key: set it in the environment (or your
+    # deploy's secrets), never in a file you commit. It needs
+    # require "cybertrain/telemetry" in bin/<app>.rb.
+    # CYBERTRAIN_TELEMETRY_DSN=https://<public key>@<host>/<project id>
     # The share of error reports sent, 0.0 to 1.0 (1.0, all of them).
     # CYBERTRAIN_ERROR_SAMPLE_RATE=1.0
     # The release sent with each error report: a version or a commit.
@@ -507,8 +507,8 @@ LOGGING_BLOCKS = [
     # c.log_tags = [:request_id]
   TEXT
   ["blog/config/app.rb", <<~TEXT],
-    # Error reports go to a Sentry DSN (CYBERTRAIN_SENTRY_DSN, with
-    # require "cybertrain/error_reporter/sentry" in bin/<app>.rb) and to
+    # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,
+    # with require "cybertrain/telemetry" in bin/<app>.rb) and to
     # the subscribers added here. A subscriber is a class you write: a
     # subclass of Cybertrain::ErrorSubscriber that defines report(event),
     # which receives each Cybertrain::ErrorEvent on the reporter's own
@@ -523,15 +523,15 @@ LOGGING_BLOCKS = [
     # CYBERTRAIN_LOG_FORMAT: json
   TEXT
   ["blog/config/deploy.yml", indented(<<~TEXT, 4)],
-    # Where error reports are sent (a Sentry DSN); also list it in
-    # .kamal/secrets.
-    # - CYBERTRAIN_SENTRY_DSN
+    # Where error reports are sent (a collector's DSN); also list
+    # it in .kamal/secrets.
+    # - CYBERTRAIN_TELEMETRY_DSN
   TEXT
   ["blog/.kamal/secrets", <<~TEXT]
 
-    # Where error reports are sent (a Sentry DSN, which holds a key). Add
-    # it to env: secret: in config/deploy.yml too.
-    # CYBERTRAIN_SENTRY_DSN=$CYBERTRAIN_SENTRY_DSN
+    # Where error reports are sent (a collector's DSN, which holds a
+    # key). Add it to env: secret: in config/deploy.yml too.
+    # CYBERTRAIN_TELEMETRY_DSN=$CYBERTRAIN_TELEMETRY_DSN
   TEXT
 ]
 
@@ -547,8 +547,8 @@ test "new writes the logging and reporting variables, all commented" do
     end
   end
   # Nor anywhere else in those files does a line set one of them.
-  names = ["SENTRY", "CYBERTRAIN_LOG_LEVEL", "CYBERTRAIN_LOG_FORMAT", "ERROR_SAMPLE_RATE", "CYBERTRAIN_RELEASE",
-           "log_format", "log_tags", "error.subscribe"]
+  names = ["TELEMETRY_DSN", "SENTRY", "CYBERTRAIN_LOG_LEVEL", "CYBERTRAIN_LOG_FORMAT", "ERROR_SAMPLE_RATE",
+           "CYBERTRAIN_RELEASE", "log_format", "log_tags", "error.subscribe"]
   ["blog/.env.example", "blog/config/app.rb", "blog/config/deploy.yml", "blog/.kamal/secrets"].each do |path|
     read(path).each_line do |line|
       named = names.any? { |name| line.include?(name) }

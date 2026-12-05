@@ -10,10 +10,14 @@
 # the text part) in DIR/mail-N.txt as it arrives (await_mail N waits for it).
 start_smtp_receiver() {
   # The receiver loads the framework, whose cybertrain/http/*.rb require
-  # spinel-http (docs/design.md D91): its checkout goes on the load path too.
-  local spinel_http
+  # spinel-http (docs/design.md D91) and whose configuration check requires
+  # spinel-telemetry's DSN reader (D116): their checkouts go on the load
+  # path too.
+  local spinel_http spinel_telemetry
   spinel_http=$(ruby "$ROOT/script/spinel_http_path.rb") || fail "script/spinel_http_path.rb found no spinel-http"
-  ruby -I"$ROOT" -I"$spinel_http" "$ROOT/script/e2e.d/smtp_receiver.rb" "$1/smtp.port" "$1/mail" "$2" > "$1/smtp.log" 2>&1 &
+  spinel_telemetry=$(ruby "$ROOT/script/spin_package_path.rb" spinel-telemetry) ||
+    fail "script/spin_package_path.rb found no spinel-telemetry"
+  ruby -I"$ROOT" -I"$spinel_http" -I"$spinel_telemetry" "$ROOT/script/e2e.d/smtp_receiver.rb" "$1/smtp.port" "$1/mail" "$2" > "$1/smtp.log" 2>&1 &
   # shellcheck disable=SC2034 # lib.sh's stop_server reads it
   SMTP_PID=$!
   for _ in $(seq 1 40); do

@@ -1,5 +1,5 @@
 ---
-source_sha256: 41b2bd2d27f73ecabe365ab1536353a8b41ff3da1786a93f126b75d669c7a2bf
+source_sha256: 6925a485a247e6cafa387cc58b5eb600b1401cd767458980b6ce698583f09524
 ---
 # インストール
 
@@ -128,7 +128,7 @@ cybertrain spin lock
 cybertrain spin run gen
 ```
 
-`spin lock` は、git の依存について固定済みのコミットを、`spin.toml` の `ref` が何に変わっても保ちます。先にロックを消すのはそのためです。ほかにも依存があるアプリでは、代わりに `spin.lock` から `[lock.cybertrain]`、`[lock.spinel-http]`、`[lock.spinel-mysql]` のテーブル（フレームワークと、それが依存する HTTP の層と MySQL ドライバー）だけを消せば、ほかの固定は残ります。
+`spin lock` は、git の依存について固定済みのコミットを、`spin.toml` の `ref` が何に変わっても保ちます。先にロックを消すのはそのためです。ほかにも依存があるアプリでは、代わりに `spin.lock` から `[lock.cybertrain]`、`[lock.spinel-http]`、`[lock.spinel-mysql]`、`[lock.spinel-telemetry]` のテーブル（フレームワークと、それが依存する HTTP の層、MySQL ドライバー、エラーレポートの送信部）だけを消せば、ほかの固定は残ります。
 
 [インデックスのバージョン](#an-index-version)に依存するアプリに `rm` は要りません。その場合は `spin lock` が固定を動かすからです。まず `cybertrain spin search cybertrain` を実行して spin のインデックスのコピーを更新し、`spin.toml` の `cybertrain =` の行のバージョンを新しいリリースに変えてから、`cybertrain spin lock` と `cybertrain spin run gen` を実行します。
 

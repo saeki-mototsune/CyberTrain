@@ -1,0 +1,5 @@
+ok   the old require line installs the telemetry sender under both names
+ok   SentryDsn is the library's DSN reader
+ok   sentry_dsn reads and sets telemetry_dsn
+ok   an event sent through the old names reads through the old readers
+4 tests, 16 assertions, 0 failures

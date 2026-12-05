@@ -12,8 +12,8 @@
 # can cross threads. It is put on a bounded queue
 # ({ErrorReporter::QUEUE_LIMIT}); one delivery thread, started on the
 # first queued event, runs the filters over each event, then hands it to
-# every subscriber and then to the sender (the Sentry sender,
-# cybertrain/error_reporter/sentry.rb).
+# every subscriber and then to the sender (the telemetry sender,
+# cybertrain/telemetry.rb).
 # Nothing is queued, and no thread starts, while there is no subscriber
 # and the sender does not send.
 #
@@ -241,7 +241,7 @@ module Cybertrain
     NO_CONTEXT = ErrorReporter.empty_context
 
     # Where the delivery thread sends each event after the subscribers.
-    # The base sends nothing; the Sentry sender overrides its methods.
+    # The base sends nothing; the telemetry sender overrides its methods.
     # @api public
     class Sender
       # Whether this sender sends at all (a DSN is configured).
@@ -260,13 +260,14 @@ module Cybertrain
       end
 
       # The require line's name of the sender this is ("" for the base,
-      # which sends nothing; `"sentry"` for the Sentry sender): the check
+      # which sends nothing; `"telemetry"` for the telemetry sender): the check
       # of a DSN set with no sender linked asks it (Application.sender_problem,
       # at boot and before a command, `jobs` or `console` runs), without
       # naming a sender's class. A sender of the application's own that
       # sends the DSN's reports must answer a non-empty name: with
-      # CYBERTRAIN_SENTRY_DSN set, `""` refuses boot ("CYBERTRAIN_SENTRY_DSN
-      # is set, but this program does not link the Sentry sender: ...").
+      # CYBERTRAIN_TELEMETRY_DSN set, `""` refuses boot
+      # ("CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link
+      # the telemetry sender: ...").
       # @return [String]
       # @api public
       def sender_name
@@ -494,7 +495,7 @@ module Cybertrain
       @sender
     end
 
-    # Installs the sender (the Sentry sender, at boot).
+    # Installs the sender (the telemetry sender, at boot).
     # @param sender [Sender]
     # @return [nil]
     # @api public

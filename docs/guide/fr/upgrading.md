@@ -1,5 +1,5 @@
 ---
-source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
+source_sha256: c988685dd119b2cd43a9aec92052bdaf6387099f997d03c5a95ae50f71d8c62b
 ---
 # Mise à jour
 
@@ -69,7 +69,7 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-La commande affiche `locked 3 package(s)`, et `git diff spin.lock` montre la nouvelle `version` et un nouveau `ref` (le commit du tag) sous `[lock.cybertrain]`, et sous `[lock.spinel-http]` et `[lock.spinel-mysql]` les versions de la couche HTTP ([Le serveur HTTP](how-it-works.md#the-http-server)) et du pilote MySQL dont dépend le framework, quand le framework en a changé. Sans le `rm`, `spin lock` garde les commits qu’il avait verrouillés et le diff est vide. Une application qui a d’autres dépendances, ou qui dépend d’une version de l’index spin, se reverrouille comme le décrit [Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release).
+La commande affiche `locked 4 package(s)`, et `git diff spin.lock` montre la nouvelle `version` et un nouveau `ref` (le commit du tag) sous `[lock.cybertrain]`, et sous `[lock.spinel-http]`, `[lock.spinel-mysql]` et `[lock.spinel-telemetry]` les versions de la couche HTTP ([Le serveur HTTP](how-it-works.md#the-http-server)), du pilote MySQL et de l’envoyeur des rapports d’erreur dont dépend le framework, quand le framework en a changé. Sans le `rm`, `spin lock` garde les commits qu’il avait verrouillés et le diff est vide. Une application qui a d’autres dépendances, ou qui dépend d’une version de l’index spin, se reverrouille comme le décrit [Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release).
 
 Deux fichiers écrits par `cybertrain new` nomment aussi la version. Changez-les si l’application les a&nbsp;:
 
@@ -165,6 +165,27 @@ Une version corrective (de `X.Y.Z` à `X.Y.Z+1`) ne contient aucun changement de
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
+
+## De 0.5 à 0.6
+
+### Depuis 0.5&nbsp;: rapports d’erreur
+
+L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Les noms de 0.5 fonctionnent encore en 0.6 et seront retirés dans une version ultérieure&nbsp;; changez-les lors de la mise à jour&nbsp;:
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (l’ancienne variable est lue quand la nouvelle n’est pas définie) |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `require "cybertrain/error_reporter/sentry"` dans `bin/<app>.rb` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `Cybertrain::SentryDsn` | `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
+| les méthodes `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` d’une enveloppe | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- Renommez la variable dans les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`, tels que `cybertrain new` les écrit désormais) et dans `.env.example`. Tant que ce n’est pas fait, l’ancienne continue d’envoyer.
+- Ce qui change même avec les anciens noms&nbsp;: les refus au démarrage et les lignes de journal disent `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` et `error report not sent: the collector answered <status>`, et le `sender_name` de l’envoyeur est `"telemetry"`. Une alerte ou un test qui comparait l’ancien texte compare désormais le nouveau.
+- Le `spin.lock` de chaque application gagne une table `[lock.spinel-telemetry]`, qu’écrit le reverrouillage de [Changer la version](#change-the-version).
+- Ce qui est envoyé ne change pas&nbsp;: la même enveloppe, vers le même point d’accès, avec le même en-tête.
 
 ## De 0.4 à 0.5
 

@@ -172,7 +172,7 @@ module Cybertrain
       nil
     end
 
-    # A DSN with no sender to send it (the Sentry sender is its own line)
+    # A DSN with no sender to send it (the telemetry sender is its own line)
     # is refused, not ignored: by boot, and by a registered command, `jobs`
     # and `console`, which run without boot and print it as boot does
     # (`error: ...`, exit status 1) before the database is opened. The
@@ -183,16 +183,16 @@ module Cybertrain
     # @param name [String] the binary's name, for the line to add to
     #   bin/<name>.rb
     # @return [String] "" when there is no DSN or a sender to send it, else
-    #   `CYBERTRAIN_SENTRY_DSN is set, but this program does not link the
-    #   Sentry sender: add require "cybertrain/error_reporter/sentry" to
+    #   `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the
+    #   telemetry sender: add require "cybertrain/telemetry" to
     #   bin/<name>.rb`
     # @api private
     def self.sender_problem(config, name)
-      return "" if config.sentry_dsn.to_s.empty?
+      return "" if config.telemetry_dsn.to_s.empty?
       return "" unless Cybertrain.error.sender.sender_name.empty?
 
-      line = FeatureCatalog.require_line("sentry")
-      "CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: " \
+      line = FeatureCatalog.require_line("telemetry")
+      "CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: " \
         "add require \"#{line}\" to bin/#{name}.rb"
     end
 

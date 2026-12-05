@@ -240,7 +240,7 @@
       <li class="feature"><span class="feat-idx" aria-hidden="true">09</span><h3>Turbo Streams</h3><p>视图中的 <code>turbo_stream_from</code>，以及来自动作或作业的 <code>broadcast_append_to</code>，通过 Server-Sent Events 或 WebSocket 推送。</p><p class="feat-ref"><a href="guide/realtime.html">实时</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">10</span><h3>资源和翻译</h3><p>带摘要的样式表、图片和 JavaScript，以及 import map；Rails 的 <code>t</code> 和 <code>l</code>，词典在编译时内置，自带英语和日语。</p><p class="feat-ref"><a href="guide/assets.html">资源</a> <span aria-hidden="true">&middot;</span> <a href="guide/i18n.html">国际化</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">11</span><h3>测试</h3><p>Rails 风格的测试类（<code>ActiveSupport::TestCase</code>、<code>ActionDispatch::IntegrationTest</code>），配合 fixture、<code>assert_select</code> 和时间旅行；生成器会写好测试。<code>cybertrain test</code> 把它们编译成一个程序并运行。</p><p class="feat-ref"><a href="guide/testing.html">测试</a></p></li>
-      <li class="feature"><span class="feat-idx" aria-hidden="true">12</span><h3>日志、错误和外部调用</h3><p>带请求 ID 和标签的日志行、供日志收集器使用的 JSON 行、发送到 Sentry 或 GlitchTip 的错误报告，以及用于调用外部服务的 HTTP、SMTP 和 WebSocket 客户端。</p><p class="feat-ref"><a href="guide/logs-and-errors.html">日志与错误</a> <span aria-hidden="true">&middot;</span> <a href="guide/external-services.html">出站调用</a></p></li>
+      <li class="feature"><span class="feat-idx" aria-hidden="true">12</span><h3>日志、错误和外部调用</h3><p>带请求 ID 和标签的日志行、供日志收集器使用的 JSON 行、发送到收集器的错误报告，以及用于调用外部服务的 HTTP、SMTP 和 WebSocket 客户端。</p><p class="feat-ref"><a href="guide/logs-and-errors.html">日志与错误</a> <span aria-hidden="true">&middot;</span> <a href="guide/external-services.html">出站调用</a></p></li>
     </ul>
   </div></div>
 </section>
@@ -317,8 +317,8 @@
       <article class="part" aria-labelledby="part-fw">
         <div class="part-head"><p class="part-k">Spinel 包</p><h3 id="part-fw">框架</h3></div>
         <p class="part-what">你的应用所基于的库。</p>
-        <div class="part-fact"><p class="fact-k">包含什么</p><p>路由和控制器、会话与 CSRF 防护、模板解释器、SQLite 和 MySQL 模型及迁移、可选的子系统（作业、Turbo Streams、邮件、缓存）、测试框架，以及 <code>spin run gen</code> 背后的代码生成器。HTTP 服务器是 <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a>，框架所依赖的一个独立库；MySQL 客户端 <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> 也是如此。</p></div>
-        <div class="part-fact"><p class="fact-k">如何获取</p><p>你不需要安装它。你的应用的 <code>spin.toml</code> 指定本仓库与你的 <code>cybertrain</code> 命令相对应的发布标签，<code>spin lock</code> 会把它连同 spinel-http 和 spinel-mysql 一起拉取到 spin 的缓存中，并在 <code>spin.lock</code> 中锁定这三个提交。不会有任何内容被复制到你的应用中。</p></div>
+        <div class="part-fact"><p class="fact-k">包含什么</p><p>路由和控制器、会话与 CSRF 防护、模板解释器、SQLite 和 MySQL 模型及迁移、可选的子系统（作业、Turbo Streams、邮件、缓存）、测试框架，以及 <code>spin run gen</code> 背后的代码生成器。HTTP 服务器是 <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a>，框架所依赖的一个独立库；MySQL 客户端 <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> 和错误报告的发送器 <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a> 也是如此。</p></div>
+        <div class="part-fact"><p class="fact-k">如何获取</p><p>你不需要安装它。你的应用的 <code>spin.toml</code> 指定本仓库与你的 <code>cybertrain</code> 命令相对应的发布标签，<code>spin lock</code> 会把它连同 spinel-http、spinel-mysql 和 spinel-telemetry 一起拉取到 spin 的缓存中，并在 <code>spin.lock</code> 中锁定这四个提交。不会有任何内容被复制到你的应用中。</p></div>
       </article>
       <article class="part" aria-labelledby="part-cli">
         <div class="part-head"><p class="part-k">RubyGem</p><h3 id="part-cli"><code>cybertrain</code> 命令</h3></div>

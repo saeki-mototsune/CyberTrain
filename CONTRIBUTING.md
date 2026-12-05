@@ -437,6 +437,15 @@ way; the script or workflow step that checks it says so in its comment.
   raises them as `DB::Error`'s. spinel-mysql has its own copy of the TCP
   and TLS code it uses, so a fix to `cybertrain/net/socket.rb` or `tls.rb`
   is made in spinel-mysql too, when the code it changes is there.
+- **The telemetry sender stands alone.** The error reports' envelope, DSN
+  and sampling are spinel-telemetry, a library of its own
+  ([docs/design.md](docs/design.md) D116), which loads nothing of
+  cybertrain and opens no connection; spinel-telemetry's
+  `script/check-standalone` guards that in its repository.
+  `cybertrain/telemetry.rb` is the adapter: it copies each
+  `Cybertrain::ErrorEvent` into the library's and carries the envelope over
+  `Cybertrain::HttpClient`. The core requires only `spinel-telemetry/dsn`,
+  for the configuration's check.
 - **The core does not name an optional subsystem.** No file that
   `cybertrain/core.rb` requires, directly or not, may be a subsystem's file
   or name its classes (`Job`, `Scheduler`, ...) or call a method a
@@ -652,6 +661,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | Spinel | `Cybertrain::SPINEL_TAG`, one release, equal to `SPINEL_TAG` in `ci.yml` | The Bump version workflow ([Releasing](#releasing)) |
 | spinel-http, the HTTP layer | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-http release ([Working on spinel-http](#working-on-spinel-http)) |
 | spinel-mysql, the MySQL driver | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-mysql release ([spinel-mysql](#spinel-mysql)) |
+| spinel-telemetry, the error reports' sender | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
@@ -736,7 +746,7 @@ A change reaches cybertrain in two steps:
    lock first:
 
    ```sh
-   rm spin.lock && spin lock      # locked 2 package(s)
+   rm spin.lock && spin lock      # locked 3 package(s)
    git diff spin.lock             # the new commit under [lock.spinel-http]
    ```
 
@@ -772,7 +782,7 @@ The MySQL driver is
 as spinel-http is: a git dependency in `spin.toml` with a tag as its
 `ref`, the commit pinned by `spin.lock`, the same two-step release (tag
 spinel-mysql, then set `ref` on the `spinel-mysql` line and
-`rm spin.lock && spin lock`, which prints `locked 2 package(s)`), and the
+`rm spin.lock && spin lock`, which prints `locked 3 package(s)`), and the
 same temporary `path` dependency for working on both. Unlike spinel-http,
 cybertrain keeps no aliases for it: no application names the driver, only
 cybertrain's MySQL adapter does (`cybertrain/db/mysql/connection.rb`,
@@ -781,6 +791,23 @@ own tests are spinel-mysql's and need no server; this repository keeps
 `test/db_mysql_driver.rb` (the adapter over a scripted session) and the
 integration tests under `test/mysql/`. Scripts that load it under CRuby
 find its checkout with `script/spinel_mysql_path.rb`.
+
+### spinel-telemetry
+
+The error reports' sender is
+[spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
+(docs/design.md D116), under the module `SpinelTelemetry`, and it is
+worked on as spinel-mysql is: a git dependency in `spin.toml` whose `ref`
+is a `vX.Y.Z` tag, the commit pinned by `spin.lock`, relocked by hand
+after a spinel-telemetry release (tag spinel-telemetry, then set `ref` on
+the `spinel-telemetry` line and `rm spin.lock && spin lock`), and the same
+temporary `path` dependency for working on both. Its own tests (the DSN,
+the envelope, the client) are spinel-telemetry's; this repository keeps
+`test/telemetry.rb`, which tests the adapter (`cybertrain/telemetry.rb`)
+against `Test::TelemetryReceiver`, and `test/telemetry_compat.rb`, which
+tests the 0.5 names kept as deprecated aliases. Scripts that load it under
+CRuby find its checkout with
+`ruby script/spin_package_path.rb spinel-telemetry`.
 
 ## Releasing
 

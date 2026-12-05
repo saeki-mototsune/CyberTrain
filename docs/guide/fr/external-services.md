@@ -1,5 +1,5 @@
 ---
-source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
+source_sha256: 3bb8ecd871c944d90e987b40d89f87157d13e142ba3bdfc5af9858a0f617aba4
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -8,7 +8,7 @@ source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
 Une application qui appelle un autre serveur (un webhook, un webhook entrant
 Slack, une API tierce) utilise `Cybertrain::HttpClient`. `require
 "cybertrain"` le charge, avec la couche TLS, à travers
-l’[envoyeur Sentry](logs-and-errors.md#error-reporting)&nbsp;; une
+l’[envoyeur de télémétrie](logs-and-errors.md#error-reporting)&nbsp;; une
 application sur `cybertrain/core` le requiert là où il est utilisé, ainsi que la
 couche TLS dès qu’une URL est en https&nbsp;:
 

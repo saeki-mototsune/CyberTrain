@@ -17,22 +17,22 @@ end
 
 # The blog's errors reported. A page that fails (a 500), a failed job
 # attempt and a discarded job are reported, to the subscribers and to
-# Sentry when CYBERTRAIN_SENTRY_DSN is set; here the DSN points at a
-# Sentry stand-in on 127.0.0.1 (Cybertrain::Test::SentryReceiver),
+# a collector when CYBERTRAIN_TELEMETRY_DSN is set; here the DSN points
+# at a collector stand-in on 127.0.0.1 (Cybertrain::Test::TelemetryReceiver),
 # assigned in the test because `cybertrain test` ignores an exported DSN.
 class ErrorReportingTest < ActionDispatch::IntegrationTest
   setup do
     REPORTS_SEEN.clear
-    @saved_dsn = Cybertrain.config.sentry_dsn
+    @saved_dsn = Cybertrain.config.telemetry_dsn
     @saved_private = Cybertrain.config.http_allow_private
-    @receiver = Cybertrain::Test::SentryReceiver.new
+    @receiver = Cybertrain::Test::TelemetryReceiver.new
     @receiver.start
-    Cybertrain.config.sentry_dsn = @receiver.dsn("1")
+    Cybertrain.config.telemetry_dsn = @receiver.dsn("1")
     Cybertrain.config.http_allow_private = true
   end
 
   teardown do
-    Cybertrain.config.sentry_dsn = @saved_dsn
+    Cybertrain.config.telemetry_dsn = @saved_dsn
     Cybertrain.config.http_allow_private = @saved_private
     @receiver.stop
   end
@@ -41,10 +41,10 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
     path = article_path(articles(:one))
     get_with_articles_hidden(path)
     ev = @receiver.received_events(1)[0]
-    assert_equal "ArticlesController#show", ev.sentry_field("transaction")
-    assert_equal "Cybertrain::DB::Error", ev.sentry_field("exception.values.0.type")
-    assert_equal "GET", ev.sentry_field("request.method")
-    assert_equal path, ev.sentry_field("request.url")
+    assert_equal "ArticlesController#show", ev.envelope_field("transaction")
+    assert_equal "Cybertrain::DB::Error", ev.envelope_field("exception.values.0.type")
+    assert_equal "GET", ev.envelope_field("request.method")
+    assert_equal path, ev.envelope_field("request.url")
   end
 
   # A failure that may pass (here the comments table is missing while the
@@ -62,13 +62,13 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
     assert_includes log.string, "; retrying in 30 s\n"
     assert_equal "queued", BlogTestHelper.job_state(job[0].to_i)
     ev = @receiver.received_events(1)[0]
-    assert_equal "NotifyCommentJob", ev.sentry_field("transaction")
-    assert_equal "Cybertrain::DB::Error", ev.sentry_field("exception.values.0.type")
-    # The context's keys hold a dot ("job.attempt"); sentry_field reads
+    assert_equal "NotifyCommentJob", ev.envelope_field("transaction")
+    assert_equal "Cybertrain::DB::Error", ev.envelope_field("exception.values.0.type")
+    # The context's keys hold a dot ("job.attempt"); envelope_field reads
     # the longest key that exists first, so the dotted key is read whole.
-    assert_equal job[0], ev.sentry_field("extra.job.id")
-    assert_equal "1", ev.sentry_field("extra.job.attempt")
-    assert_equal "3", ev.sentry_field("extra.job.max_attempts")
+    assert_equal job[0], ev.envelope_field("extra.job.id")
+    assert_equal "1", ev.envelope_field("extra.job.attempt")
+    assert_equal "3", ev.envelope_field("extra.job.max_attempts")
   end
 
   # A failure no retry changes: the comment was deleted before the job ran.
@@ -96,12 +96,12 @@ class ErrorReportingTest < ActionDispatch::IntegrationTest
     events = @receiver.received_events(2, 1.0)
     assert_equal 1, events.size
     ev = events[0]
-    assert_equal "NotifyCommentJob", ev.sentry_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", ev.sentry_field("exception.values.0.type")
-    assert_equal "Couldn't find Comment with id=#{comment_id}", ev.sentry_field("exception.values.0.value")
-    assert_equal rid, ev.sentry_field("tags.request_id")
-    assert_equal "1", ev.sentry_field("extra.job.attempt")
-    assert_equal "1", ev.sentry_field("extra.job.max_attempts")
+    assert_equal "NotifyCommentJob", ev.envelope_field("transaction")
+    assert_equal "Cybertrain::RecordNotFound", ev.envelope_field("exception.values.0.type")
+    assert_equal "Couldn't find Comment with id=#{comment_id}", ev.envelope_field("exception.values.0.value")
+    assert_equal rid, ev.envelope_field("tags.request_id")
+    assert_equal "1", ev.envelope_field("extra.job.attempt")
+    assert_equal "1", ev.envelope_field("extra.job.max_attempts")
   end
 
   test "a page that is not found is not reported" do

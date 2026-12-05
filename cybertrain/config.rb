@@ -681,38 +681,54 @@ module Cybertrain
 
     # ---- end of the Mailer settings ----------------------------------------
 
-    # The Sentry (or GlitchTip) DSN error reports are sent to, from
-    # `CYBERTRAIN_SENTRY_DSN`, `""` (nothing is sent):
-    # `https://<public key>@<host>[:<port>][/<path>]/<project id>` ({SentryDsn}).
-    # One that does not parse stops the boot ({#reporting_error}), which
-    # names the reason and never the key. `cybertrain test` empties it for
-    # its tests unless config/app.rb assigns it (an exported DSN must not
-    # make a test send reports); a test points it at a receiver by
-    # assignment.
+    # The DSN error reports are sent to (a collector project that takes
+    # envelopes: GlitchTip, for one), from `CYBERTRAIN_TELEMETRY_DSN`, else
+    # the deprecated `CYBERTRAIN_SENTRY_DSN`, else `""` (nothing is sent):
+    # `https://<public key>@<host>[:<port>][/<path>]/<project id>`
+    # (SpinelTelemetry::Dsn). One that does not parse stops the boot
+    # ({#reporting_error}), which names the reason and never the key.
+    # `cybertrain test` empties it for its tests unless config/app.rb
+    # assigns it (an exported DSN must not make a test send reports); a
+    # test points it at a receiver by assignment.
     # @return [String]
     # @api public
-    attr_reader :sentry_dsn
+    attr_reader :telemetry_dsn
 
-    # Sets {#sentry_dsn}, and records that it was given.
+    # Sets {#telemetry_dsn}, and records that it was given.
     # @param value [String]
     # @api public
-    def sentry_dsn=(value)
-      @sentry_dsn = value
-      @sentry_dsn_given = true
+    def telemetry_dsn=(value)
+      @telemetry_dsn = value
+      @telemetry_dsn_given = true
     end
 
-    # Sets {#sentry_dsn} to `value` unless an assignment gave it, without
+    # Sets {#telemetry_dsn} to `value` unless an assignment gave it, without
     # counting as given: `cybertrain test`'s default (`""`, nothing sent).
     # @param value [String]
     # @return [nil]
     # @api private
-    def sentry_dsn_unless_given(value)
-      @sentry_dsn = value unless @sentry_dsn_given
+    def telemetry_dsn_unless_given(value)
+      @telemetry_dsn = value unless @telemetry_dsn_given
       nil
     end
 
-    # The share of error reports the Sentry sender sends, as Sentry's
-    # `sample_rate`, `1.0` (all), from `CYBERTRAIN_ERROR_SAMPLE_RATE`
+    # @deprecated Since 0.6: {#telemetry_dsn}.
+    # @return [String]
+    # @api public
+    def sentry_dsn
+      @telemetry_dsn
+    end
+
+    # @deprecated Since 0.6: {#telemetry_dsn=}.
+    # @param value [String]
+    # @api public
+    def sentry_dsn=(value)
+      @telemetry_dsn = value
+      @telemetry_dsn_given = true
+    end
+
+    # The share of error reports the telemetry sender sends (a client-side
+    # sample rate), `1.0` (all), from `CYBERTRAIN_ERROR_SAMPLE_RATE`
     # (digits with an optional fraction: `0.25`); subscribers see every
     # report. Outside 0.0 to 1.0, or a variable that is not such a number,
     # stops the boot ({#reporting_error}).
@@ -1378,10 +1394,11 @@ module Cybertrain
       @mail_delivery_method_given = false
       # Error reporting. The DSN is stripped like the encryption key (a
       # .env line's newline), not counted as given (so `cybertrain test`
-      # sends no report to a Sentry the shell exported); the rate is
-      # stripped too, and its text kept for reporting_error's message.
-      @sentry_dsn = Config.env_or("CYBERTRAIN_SENTRY_DSN", "").strip
-      @sentry_dsn_given = false
+      # sends no report to a collector the shell exported); the 0.5 name
+      # is read when the new one is unset. The rate is stripped too, and
+      # its text kept for reporting_error's message.
+      @telemetry_dsn = Config.env_or("CYBERTRAIN_TELEMETRY_DSN", Config.env_or("CYBERTRAIN_SENTRY_DSN", "")).strip
+      @telemetry_dsn_given = false
       @error_sample_rate_text = Config.env_or("CYBERTRAIN_ERROR_SAMPLE_RATE", "").strip
       @error_sample_rate = Config.default_error_sample_rate(@error_sample_rate_text)
       @release = Config.env_or("CYBERTRAIN_RELEASE", "")

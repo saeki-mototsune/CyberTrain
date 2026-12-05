@@ -13,7 +13,7 @@
 # stay where applications and tests call them.
 require "cybertrain/http/ip_address"
 require "cybertrain/time_zone"
-require "cybertrain/sentry_dsn"
+require "spinel-telemetry/dsn"
 require "cybertrain/content_security_policy"
 
 module Cybertrain
@@ -116,8 +116,9 @@ module Cybertrain
       ""
     end
 
-    # The error Application#boot reports when sentry_dsn
-    # (CYBERTRAIN_SENTRY_DSN) is set and does not parse ({SentryDsn.problem}:
+    # The error Application#boot reports when telemetry_dsn
+    # (CYBERTRAIN_TELEMETRY_DSN) is set and does not parse
+    # (SpinelTelemetry::Dsn.problem:
     # the reason, never the key), or error_sample_rate
     # (CYBERTRAIN_ERROR_SAMPLE_RATE) is not a number from 0.0 to 1.0; ""
     # when both are fine. A refused variable is echoed by its first 20
@@ -126,10 +127,10 @@ module Cybertrain
     # @return [String]
     # @api public
     def reporting_error
-      dsn = @sentry_dsn
+      dsn = @telemetry_dsn
       unless dsn.empty?
-        why = SentryDsn.problem(dsn)
-        return "sentry_dsn must look like https://<public key>@<host>/<project id>: #{why}" unless why.empty?
+        why = SpinelTelemetry::Dsn.problem(dsn)
+        return "telemetry_dsn must look like https://<public key>@<host>/<project id>: #{why}" unless why.empty?
       end
       text = @error_sample_rate_text
       rate = @error_sample_rate

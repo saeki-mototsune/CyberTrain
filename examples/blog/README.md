@@ -350,17 +350,17 @@ one JSON object per line, for a log collector; `config/app.rb` shows
 A page that fails (a 500, never a 404 or another 4xx), a failed job
 attempt and a discarded job are reported: handed to the subscribers
 (`Cybertrain.error.subscribe`, commented in `config/app.rb`), and sent to
-Sentry or GlitchTip when `CYBERTRAIN_SENTRY_DSN` is set. Every failed
+a collector when `CYBERTRAIN_TELEMETRY_DSN` is set. Every failed
 attempt is logged, but a report identical to one made in the last 60
 seconds (the same class, message and job or page) is not sent again, so
 of `NotifyCommentJob`'s retries 30 seconds apart the second is usually
 not reported. The DSN holds a
 key: list it under `env: secret:` in `config/deploy.yml` and in
 `.kamal/secrets` (both commented out there), never in a committed file.
-The blog's `require "cybertrain"` includes the Sentry sender; an
+The blog's `require "cybertrain"` includes the telemetry sender; an
 application on `require "cybertrain/core"` adds `require
-"cybertrain/error_reporter/sentry"` to `bin/<app>.rb` and sets
-`CYBERTRAIN_SENTRY_DSN`. A comment deleted before its `NotifyCommentJob`
+"cybertrain/telemetry"` to `bin/<app>.rb` and sets
+`CYBERTRAIN_TELEMETRY_DSN`. A comment deleted before its `NotifyCommentJob`
 runs discards the job: one ERROR line (`job 12 (NotifyCommentJob)
 discarded: Cybertrain::RecordNotFound: Couldn't find Comment with id=7`)
 and one report.
@@ -368,12 +368,12 @@ and one report.
 `test/integration/logging_test.rb` posts a comment and checks the job's
 row and log line carry the response's `X-Request-Id`;
 `test/integration/error_reporting_test.rb` points the DSN at
-`Cybertrain::Test::SentryReceiver` (a Sentry stand-in on 127.0.0.1, with
+`Cybertrain::Test::TelemetryReceiver` (a collector stand-in on 127.0.0.1, with
 `http_allow_private`) and checks what a failing page, a failed attempt
 that is retried and a discarded job send, and what a subscriber
 receives. `cybertrain test` ignores an
-exported `CYBERTRAIN_SENTRY_DSN`, so the test assigns
-`Cybertrain.config.sentry_dsn` itself.
+exported `CYBERTRAIN_TELEMETRY_DSN`, so the test assigns
+`Cybertrain.config.telemetry_dsn` itself.
 
 ## Deploying with Kamal
 

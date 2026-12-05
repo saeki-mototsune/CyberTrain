@@ -1,11 +1,11 @@
 ---
-source_sha256: 42f5aad62bbe4b47efc382224418098aed5d6dc9b6bb4adae45d5ab1e04832ee
+source_sha256: 3bb8ecd871c944d90e987b40d89f87157d13e142ba3bdfc5af9858a0f617aba4
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
 ## 外向きの HTTP
 
-別のサーバー（Webhook、Slack の Incoming Webhook、サードパーティの API）を呼び出すアプリケーションは `Cybertrain::HttpClient` を使います。`require "cybertrain"` は、[Sentry の送信側](logs-and-errors.md#error-reporting)を通じて、これと TLS の層を読み込みます。`cybertrain/core` のアプリケーションは、使う場所で require し、https の URL があれば TLS の層も require してください：
+別のサーバー（Webhook、Slack の Incoming Webhook、サードパーティの API）を呼び出すアプリケーションは `Cybertrain::HttpClient` を使います。`require "cybertrain"` は、[テレメトリーの送信側](logs-and-errors.md#error-reporting)を通じて、これと TLS の層を読み込みます。`cybertrain/core` のアプリケーションは、使う場所で require し、https の URL があれば TLS の層も require してください：
 
 ```ruby
 require "json"

@@ -1,5 +1,5 @@
 ---
-source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
+source_sha256: c988685dd119b2cd43a9aec92052bdaf6387099f997d03c5a95ae50f71d8c62b
 ---
 # アップグレード
 
@@ -58,7 +58,7 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-`locked 3 package(s)` と表示され、`git diff spin.lock` は `[lock.cybertrain]` の新しい `version` と新しい `ref`（タグのコミット）を示し、フレームワークが依存する HTTP の層（[HTTP サーバー](how-it-works.md#the-http-server)）と MySQL ドライバーのリリースが変わったときは `[lock.spinel-http]` と `[lock.spinel-mysql]` の下にそれを示します。`rm` をしないと、`spin lock` はロック済みのコミットをそのまま保ち、差分は空です。ほかの依存があるアプリケーションや、spin のインデックスのバージョンに依存するアプリケーションは、[アプリを新しいリリースに移行する](install.md#moving-an-app-to-a-new-release) のとおりにロックし直します。
+`locked 4 package(s)` と表示され、`git diff spin.lock` は `[lock.cybertrain]` の新しい `version` と新しい `ref`（タグのコミット）を示し、フレームワークが依存する HTTP の層（[HTTP サーバー](how-it-works.md#the-http-server)）、MySQL ドライバー、エラーレポートの送信部のリリースが変わったときは `[lock.spinel-http]`、`[lock.spinel-mysql]`、`[lock.spinel-telemetry]` の下にそれを示します。`rm` をしないと、`spin lock` はロック済みのコミットをそのまま保ち、差分は空です。ほかの依存があるアプリケーションや、spin のインデックスのバージョンに依存するアプリケーションは、[アプリを新しいリリースに移行する](install.md#moving-an-app-to-a-new-release) のとおりにロックし直します。
 
 `cybertrain new` が書いたファイルのうち 2 つにも、リリースが書かれています。アプリケーションにあれば変えてください：
 
@@ -154,6 +154,27 @@ cybertrain build
 ## バージョンごとの注意点
 
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
+
+## 0.5 から 0.6 へ
+
+### 0.5 から：エラー報告
+
+エラー報告の送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリになり、名前も telemetry を名乗るようになりました。0.5 の名前は 0.6 でもまだ使え、後のリリースで取り除かれます。アップグレードのときに変えてください：
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（新しい変数が設定されていないときは古い変数を読みます） |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `bin/<app>.rb` の `require "cybertrain/error_reporter/sentry"` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `Cybertrain::SentryDsn` | `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
+| エンベロープの `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- デプロイのシークレット（`cybertrain new` がいま書くとおりの `config/deploy.yml` の `env: secret:` と `.kamal/secrets`）と `.env.example` で、変数の名前を変えます。変えるまでは古い変数で送り続けます。
+- 古い名前のままでも変わるもの：起動の拒否とログの行は `telemetry_dsn must look like ...`、`CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...`、`error report not sent: the collector answered <status>` となり、送信側の `sender_name` は `"telemetry"` になります。古い文面に照合していたアラートやテストは、新しい文面に照合させます。
+- どのアプリケーションの `spin.lock` にも `[lock.spinel-telemetry]` のテーブルが加わります。[バージョンを変える](#change-the-version)のロックし直しがそれを書きます。
+- 送る内容は変わりません：同じエンベロープを、同じエンドポイントに、同じヘッダーで送ります。
 
 ## 0.4 から 0.5 へ
 

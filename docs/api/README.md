@@ -64,7 +64,7 @@ with two names, and its `name` answers the real one
 | `t(".title")`, `I18n.t(...)`, `l(time)` | {I18n} |
 | `app/components/*_component.rb` | {Cybertrain::Component} |
 | `Cybertrain.logger.info(...)`, `Cybertrain.logger.tagged("billing") { ... }`, `request.request_id` | {Cybertrain::Logger}, {Cybertrain::Logger::Scope}, {Cybertrain::RequestId} |
-| `Cybertrain.error.report(e)`, `Cybertrain.error.subscribe(...)` | {Cybertrain::ErrorReporter}, {Cybertrain::ErrorSubscriber}, {Cybertrain::ErrorEvent}; the Sentry sender {Cybertrain::ErrorReporter::SentrySender} (`require "cybertrain/error_reporter/sentry"`), {Cybertrain::SentryDsn} |
+| `Cybertrain.error.report(e)`, `Cybertrain.error.subscribe(...)` | {Cybertrain::ErrorReporter}, {Cybertrain::ErrorSubscriber}, {Cybertrain::ErrorEvent}; the telemetry sender {Cybertrain::ErrorReporter::TelemetrySender} (`require "cybertrain/telemetry"`), whose DSN reader is `SpinelTelemetry::Dsn` in [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) |
 | `test/*.rb` | {Cybertrain::Test}, {Cybertrain::Test::Client}, and the assertions below |
 | `app/views/**/*.html.erb` | {https://www.cybertrain.dev/guide/template-language.html Template language}: helpers (`link_to`, `form_with`, ...), the form builder and what a template may call |
 | HTML from Ruby | {Cybertrain::Html}, {Cybertrain::SafeString} |
@@ -163,8 +163,9 @@ Webhooks and e-mail the code under test sends are received in-process by
 and {Cybertrain::Test::SmtpReceiver} (`require "cybertrain/test/smtp_receiver"`);
 a WebSocket feed it consumes is played by {Cybertrain::Test::WebSocketReceiver}
 (`require "cybertrain/test/websocket_receiver"`), and the error reports it
-sends to Sentry by {Cybertrain::Test::SentryReceiver} (loaded by
-`cybertrain/test_help`), whose envelopes are {Cybertrain::Test::SentryEnvelope}s.
+sends to a collector by {Cybertrain::Test::TelemetryReceiver} (loaded by
+`cybertrain/test_help`), whose envelopes are
+{Cybertrain::Test::TelemetryEnvelope}s.
 
 ## Conventions on these pages
 
