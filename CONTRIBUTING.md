@@ -661,7 +661,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | Spinel | `Cybertrain::SPINEL_TAG`, one release, equal to `SPINEL_TAG` in `ci.yml` | The Bump version workflow ([Releasing](#releasing)) |
 | spinel-http, the HTTP layer | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-http release ([Working on spinel-http](#working-on-spinel-http)) |
 | spinel-mysql, the MySQL driver | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-mysql release ([spinel-mysql](#spinel-mysql)) |
-| spinel-telemetry, the error reports' sender | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
+| spinel-telemetry, the error reports' sender | `ref` (a `vX.Y.Z` tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
