@@ -1,5 +1,5 @@
 ---
-source_sha256: 2a9dc1e09b4f55da44109eb05881955975c0053e015f76dd45b616fd1c608219
+source_sha256: 620eb11c6d7bd1913e62a363db784eaa6fef5df9c908e172953abc3264f44e40
 ---
 # Mise à jour
 
@@ -62,10 +62,13 @@ Le reste de cette section décrit ce qu’elle fait, pour le faire à la main.
 `cybertrain update VERSION` (`X.Y.Z` ou `vX.Y.Z`) fait passer l’application
 à la version désignée, plus ancienne comprise, et fixe un `ref` de branche
 sur le tag de cette version. Pour une autre version que celle de la
-commande, elle ne fait que les modifications, car le reverrouillage et les
-tests demandent la commande de cette version&nbsp;: installez-la avec
-`gem install cybertrain -v VERSION` et lancez `cybertrain _VERSION_
-update`, qui reprend au reverrouillage.
+commande, les tests après le reverrouillage sont lancés par la commande de
+cette version, l’`exe/cybertrain` du paquet du framework que spin a
+récupéré, exécuté avec `ruby`&nbsp;: elle installe son Spinel, puis
+génère, compile et lance les tests comme son `cybertrain test` (une
+version à partir de 0.4.3, qui a cette commande). Ensuite, cette commande
+refuse l’application&nbsp;; installez celle de la nouvelle version avec
+`gem install cybertrain -v VERSION`.
 
 La commande `cybertrain` refuse une application dont le framework est d’une autre version qu’elle ([Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release)). L’application suit donc la commande, dans deux fichiers&nbsp;:
 

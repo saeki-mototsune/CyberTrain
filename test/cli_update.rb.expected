@@ -12,10 +12,13 @@ ok   a quoted release is replaced inside its quotes; a branch, a commit or a var
 ok   run again after an update that stopped before its relock: the steps run, the edits are not repeated
 ok   an index constraint that excludes a stale lock: the release it names is the application's
 ok   VERSION the command's release: the same as none
-ok   VERSION another release: the files name it, and the rest is left to its command
+ok   VERSION another release: relock, then the tests run by that release's command
+ok   VERSION another release: failing tests, a command without test, no package
+ok   VERSION another release: a relock that lands elsewhere stops before the tests
+ok   VERSION another release with --skip-test: the edits, then update VERSION again picks up at the relock
 ok   VERSION older than the application: a named release moves it back
 ok   VERSION pins a branch, or a dependency without a ref, at the release's tag
 ok   VERSION must be one release, given once
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI: update needs an application
-19 tests, 83 assertions, 0 failures
+22 tests, 96 assertions, 0 failures

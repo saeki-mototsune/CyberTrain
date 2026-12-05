@@ -169,9 +169,10 @@ module Cybertrain
             --skip-test: edit the files only (no spin, no Spinel, no tests).
             VERSION (X.Y.Z or vX.Y.Z): move to that release instead, an
             older one included; a branch ref is pinned at its tag. For a
-            release other than this command's, only the files are edited:
-            relocking and testing are that release's command's
-            (gem install cybertrain -v VERSION; cybertrain _VERSION_ update).
+            release other than this command's, the tests are run by that
+            release's own command, exe/cybertrain of the framework package
+            the relock fetched (with ruby): it installs its Spinel, then
+            generates, compiles and runs as its `cybertrain test` does.
         --unpinned (with generate, db, migration, server, build or test)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the

@@ -81,10 +81,13 @@ release. The rest of this section is what it does, for doing it by hand.
 
 `cybertrain update VERSION` (`X.Y.Z` or `vX.Y.Z`) moves the application to
 the release named instead, an older one included, and pins a branch `ref`
-at that release's tag. For a release other than the command's it makes the
-edits only, since relocking and testing need that release's command:
-install it with `gem install cybertrain -v VERSION` and run `cybertrain
-_VERSION_ update`, which picks up at the relock.
+at that release's tag. For a release other than the command's, the tests
+after the relock are run by that release's own command, the
+`exe/cybertrain` of the framework package spin fetched, run with `ruby`:
+it installs its Spinel and generates, compiles and runs the tests as its
+`cybertrain test` does (a release from 0.4.3 on, which has that command).
+Afterwards this command refuses the application; install the new
+release's with `gem install cybertrain -v VERSION`.
 
 The `cybertrain` command refuses an application whose framework is another
 release than itself ([Moving an app to a new release](install.md#moving-an-app-to-a-new-release)).
