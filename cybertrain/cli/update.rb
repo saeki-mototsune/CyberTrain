@@ -1,11 +1,16 @@
-# `cybertrain update [--skip-test]` (docs/design.md D115): moves the
-# application in the current directory to this command's release of the
-# framework, the one release the command works with (D89). It edits the
+# `cybertrain update [VERSION] [--skip-test]` (docs/design.md D115, D116):
+# moves the application in the current directory to this command's release
+# of the framework, the one release the command works with (D89), or to the
+# release VERSION names. It edits the
 # files that name the release (spin.toml, spin.lock, and the Dockerfile and
 # .github/workflows/ci.yml `cybertrain new` wrote), then relocks, generates
 # and runs the application's tests with the new framework and this
-# command's Spinel; --skip-test stops after the edits. Plain Ruby: runs
+# command's Spinel; --skip-test stops after the edits. For a VERSION other
+# than the command's, the tests run under that release's own command, the
+# exe/cybertrain of the framework package the relock fetched (D116). Plain
+# Ruby: runs
 # under CRuby (the gem) and compiles under Spinel (bin/cybertrain.rb).
+require "cybertrain/shell"
 require "cybertrain/cli/build"
 require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
@@ -13,7 +18,7 @@ require "cybertrain/cli/test_command"
 module Cybertrain
   module CLI
     module Update
-      USAGE = "usage: cybertrain update [--skip-test]"
+      USAGE = "usage: cybertrain update [VERSION] [--skip-test]"
       SKIP_TEST = "--skip-test"
 
       # The spin.lock tables removed so that `spin lock` writes them again:
@@ -22,6 +27,17 @@ module Cybertrain
       # whatever spin.toml's ref has become, so a table left in place would
       # keep the old framework.
       LOCK_TABLES = ["[lock.cybertrain]", "[lock.spinel-http]", "[lock.spinel-mysql]"].freeze
+
+      # The world outside the command: TestCommand's, and the command of
+      # another release run from its framework package.
+      class Runner < TestCommand::Runner
+        # Runs `ruby -I package package/exe/cybertrain words` in root;
+        # whether it succeeded.
+        def run_release(root, package, words)
+          command = "ruby -I #{Shell.quote(package)} #{Shell.quote("#{package}/exe/cybertrain")} #{words}"
+          system("cd #{Shell.quote(root)} && #{command}")
+        end
+      end
 
       # What the edits found, for the steps after them.
       class Plan
@@ -39,41 +55,121 @@ module Cybertrain
       # @param args [Array<String>]
       # @param own [String] the command's release (Cybertrain::VERSION)
       # @return [Integer]
-      def self.run(root, args, own, runner = TestCommand::Runner.new)
+      def self.run(root, args, own, runner = Runner.new)
         skip_test = false
+        target = ""
         args.each do |arg|
-          raise InvalidArgument, USAGE unless arg == SKIP_TEST
-
-          skip_test = true
-        end
-        plan = edit(root, own)
-        # Nothing to edit and spin.lock locks the release: done. Nothing to
-        # edit while spin.lock does not lock it (an earlier update stopped
-        # after its edits, at the relock or the toolchain) goes on to the
-        # steps the earlier run did not finish.
-        if plan.changed.empty?
-          if FrameworkVersion.locked(root) == own
-            runner.say("this application is already on cybertrain #{own}")
-            return 0
+          if arg == SKIP_TEST
+            skip_test = true
+          elsif target == "" && !arg.start_with?("-")
+            target = release_argument(arg)
+          else
+            raise InvalidArgument, USAGE
           end
-          runner.say("the files already name cybertrain #{own}; spin.lock does not lock it yet")
+        end
+        named = target != ""
+        target = own unless named
+        plan = edit(root, target, own, named)
+        # Nothing to edit and spin.lock locks the release: with --skip-test
+        # done; else the steps run again, since an earlier update may have
+        # stopped at failing tests, and only they say the release passes.
+        # Nothing to edit while spin.lock does not lock it (an earlier update
+        # stopped after its edits, at the relock or the toolchain) goes on
+        # to the steps not yet run.
+        if plan.changed.empty?
+          if FrameworkVersion.locked(root) == target
+            runner.say("this application is already on cybertrain #{target}")
+            return 0 if skip_test
+
+            runner.say("running its tests again")
+          else
+            runner.say("the files already name cybertrain #{target}; spin.lock does not lock it yet")
+          end
         end
         plan.changed.each { |path| runner.say("update  #{path}") }
         if skip_test
           runner.say("")
-          runner.say(next_steps(plan.index))
+          runner.say(next_steps(plan.index, target, own))
           return 0
         end
+        return other_release(root, target, own, plan, runner) unless target == own
+
         steps(root, own, plan, runner)
+      end
+
+      # The release VERSION names: X.Y.Z, also written vX.Y.Z.
+      def self.release_argument(arg)
+        text = arg.start_with?("v") ? arg[1, arg.size - 1].to_s : arg
+        return text if FrameworkVersion.release?(text)
+
+        raise InvalidArgument, "VERSION must be a release, X.Y.Z (got #{arg.inspect})\n#{USAGE}"
+      end
+
+      # The steps for another release than the command's: the relock (this
+      # command's spin, which only resolves and fetches), D89's check
+      # against that release, then `test` run by that release's own command,
+      # the exe/cybertrain of the framework package spin fetched: its
+      # Toolchain installs its Spinel, its gen and compile are its own.
+      def self.other_release(root, target, own, plan, runner)
+        return 1 unless relock(root, plan, runner)
+
+        problem = FrameworkVersion.problem(root, target)
+        unless problem.empty?
+          runner.say(problem)
+          return 1
+        end
+        package = FrameworkVersion.package_dir(root, target)
+        if package == ""
+          runner.say("error: spin fetched no cybertrain #{target} package with exe/cybertrain " \
+                     "(`cybertrain spin flags` names where it keeps them)")
+          return 1
+        end
+        unless test_command?(package)
+          runner.say("error: the command of cybertrain #{target} has no `test` command; " \
+                     "the edits and the relock are done, run its tests your own way")
+          return 1
+        end
+        runner.say("running the tests with cybertrain #{target}'s command (#{package}/exe/cybertrain)")
+        unless runner.run_release(root, package, "test")
+          runner.say("the tests with cybertrain #{target} did not pass")
+          return 1
+        end
+        runner.say("")
+        runner.say(after_tests(plan.from, target))
+        runner.say(other_command_note(target, own, package))
+        0
+      end
+
+      # Whether the command in package has `cybertrain test` (0.4.3 and
+      # later): its CLI dispatches on the word.
+      def self.test_command?(package)
+        File.read("#{package}/cybertrain/cli.rb").include?("when \"test\"")
+      end
+
+      # After moving to another release: this command refuses the
+      # application from now on (D89).
+      def self.other_command_note(target, own, package)
+        "  # this cybertrain command (#{own}) refuses the application now; use cybertrain #{target}'s:\n" \
+          "  #   gem install cybertrain -v #{target}\n" \
+          "  #   then name it before each command, as RubyGems runs the newest installed:\n" \
+          "  #   cybertrain _#{target}_ db migrate\n" \
+          "  #   or: ruby -I #{Shell.quote(package)} #{Shell.quote("#{package}/exe/cybertrain")} ..."
+      end
+
+      # `spin lock`, after the toolchain and, for an index dependency, `spin
+      # search`, which alone refreshes spin's copy of the index.
+      def self.relock(root, plan, runner)
+        return false unless runner.ready?
+        return false if plan.index && !runner.run_step(root, "spin search cybertrain")
+
+        runner.run_step(root, "spin lock")
       end
 
       # Relock, then `cybertrain test`'s steps (gen, the compile with this
       # command's Spinel, the run). An index dependency first refreshes
       # spin's copy of the index, which only `spin search` updates.
       def self.steps(root, own, plan, runner)
-        return 1 unless runner.ready?
-        return 1 if plan.index && !runner.run_step(root, "spin search cybertrain")
-        return 1 unless runner.run_step(root, "spin lock")
+        return 1 unless relock(root, plan, runner)
 
         problem = FrameworkVersion.problem(root, own)
         unless problem.empty?
@@ -87,7 +183,13 @@ module Cybertrain
       end
 
       # What --skip-test leaves to do.
-      def self.next_steps(index)
+      # For another release than the command's, `update VERSION` again,
+      # which finds the edits made and picks up at the relock.
+      def self.next_steps(index, target, own)
+        unless target == own
+          return "next:\n  cybertrain update #{target}   # relocks, then runs the tests with cybertrain #{target}'s command"
+        end
+
         text = +"next:\n"
         text << "  cybertrain spin search cybertrain   # refreshes spin's copy of the index\n" if index
         text << "  cybertrain spin lock\n  cybertrain test\n  cybertrain db migrate\n"
@@ -104,11 +206,12 @@ module Cybertrain
         text
       end
 
-      # Edits the files; the paths it changed, relative to root, in a Plan.
-      # Refuses (InvalidArgument, before writing anything) an application
-      # with no cybertrain dependency, one on a path dependency, and one
-      # already on a newer release than the command.
-      def self.edit(root, own)
+      # Edits the files for release target; the paths it changed, relative
+      # to root, in a Plan. Refuses (InvalidArgument, before writing
+      # anything) an application with no cybertrain dependency, one on a
+      # path dependency, and, unless the release was named (named), one
+      # already on a newer release than the command (own).
+      def self.edit(root, target, own, named)
         raise InvalidArgument, "no spin.toml here; run this inside a cybertrain application" unless File.exist?("#{root}/spin.toml")
 
         dependency = FrameworkVersion.dependency(root)
@@ -119,26 +222,27 @@ module Cybertrain
         end
 
         from = current_release(root, dependency)
-        if from != "" && FrameworkVersion.compare(from, own) > 0
+        if !named && from != "" && FrameworkVersion.compare(from, own) > 0
           raise InvalidArgument, "this application is on cybertrain #{from}, newer than this cybertrain command (#{own}); " \
                                  "install the newer command first:\n  gem install cybertrain -v #{from}"
         end
 
         changed = Array.new(0) { "" }
         git = FrameworkVersion.git?(dependency)
-        wanted = git ? git_dependency(dependency, own) : index_dependency(dependency, own)
+        wanted = git ? git_dependency(dependency, target, named) : index_dependency(dependency, target)
         toml_changed = wanted != dependency
         toml = "#{root}/spin.toml"
         changed << "spin.toml" if toml_changed && rewrite(toml, spin_toml(File.read(toml), wanted))
         lock = "#{root}/spin.lock"
-        if toml_changed || FrameworkVersion.locked(root) != own
+        if toml_changed || FrameworkVersion.locked(root) != target
           changed << "spin.lock" if rewrite(lock, without_lock_tables(file_text(lock)))
         end
         docker = "#{root}/Dockerfile"
-        changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), "gem install cybertrain -v ", "", own))
+        gem = "gem install cybertrain -v "
+        changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), gem, "", target))
         ci = ".github/workflows/ci.yml"
         workflow = "#{root}/#{ci}"
-        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v", own))
+        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v", target))
         Plan.new(from, !git, changed)
       end
 
@@ -162,11 +266,18 @@ module Cybertrain
 
       # A git dependency at this release's tag. A ref that names no release
       # (a branch, a commit) and a dependency without a ref (the default
-      # branch) follow what they name: they are kept, and only relocked.
-      def self.git_dependency(dependency, own)
-        match = dependency.match(/([{,]\s*ref\s*=\s*)"([^"]*)"/)
-        return dependency if match.nil?
-        return dependency if FrameworkVersion.ref_release(dependency) == ""
+      # branch) follow what they name: they are kept, and only relocked;
+      # unless the release was named (named), which pins the tag in their
+      # place, also when it is the command's own release. The ref's value
+      # is matched whole: double-quoted with its escapes, or single-quoted.
+      def self.git_dependency(dependency, own, named)
+        match = dependency.match(/([{,]\s*ref\s*=\s*)("([^"\\]|\\.)*"|'[^']*')/)
+        if match.nil?
+          return dependency unless named && dependency.end_with?("}")
+
+          return "#{dependency[0, dependency.size - 1].to_s.rstrip}, ref = \"v#{own}\" }"
+        end
+        return dependency if !named && FrameworkVersion.ref_release(dependency) == ""
 
         at = dependency.index(match[0]).to_i
         before = dependency[0, at].to_s
