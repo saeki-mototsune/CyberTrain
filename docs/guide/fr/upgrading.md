@@ -1,5 +1,5 @@
 ---
-source_sha256: 620eb11c6d7bd1913e62a363db784eaa6fef5df9c908e172953abc3264f44e40
+source_sha256: a6e3b45a72ce4aefea82f18c41b00d01d35e14621c8b489865d8bf54a7468f61
 ---
 # Mise à jour
 
@@ -68,7 +68,10 @@ récupéré, exécuté avec `ruby`&nbsp;: elle installe son Spinel, puis
 génère, compile et lance les tests comme son `cybertrain test` (une
 version à partir de 0.4.3, qui a cette commande). Ensuite, cette commande
 refuse l’application&nbsp;; installez celle de la nouvelle version avec
-`gem install cybertrain -v VERSION`.
+`gem install cybertrain -v VERSION`. RubyGems lance la version installée
+la plus récente d’une commande&nbsp;: après le passage à une version plus
+ancienne, nommez-la devant chaque commande, `cybertrain _VERSION_ db migrate`,
+ou désinstallez la version plus récente.
 
 La commande `cybertrain` refuse une application dont le framework est d’une autre version qu’elle ([Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release)). L’application suit donc la commande, dans deux fichiers&nbsp;:
 

@@ -87,7 +87,10 @@ after the relock are run by that release's own command, the
 it installs its Spinel and generates, compiles and runs the tests as its
 `cybertrain test` does (a release from 0.4.3 on, which has that command).
 Afterwards this command refuses the application; install the new
-release's with `gem install cybertrain -v VERSION`.
+release's with `gem install cybertrain -v VERSION`. RubyGems runs the newest
+installed release of a command, so after moving to an older one, name it
+before each command, `cybertrain _VERSION_ db migrate`, or uninstall the
+newer release.
 
 The `cybertrain` command refuses an application whose framework is another
 release than itself ([Moving an app to a new release](install.md#moving-an-app-to-a-new-release)).

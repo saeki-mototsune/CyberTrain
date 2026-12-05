@@ -166,13 +166,23 @@ test "a branch is kept and relocked; the default branch too" do
   assert_not_includes File.read("spin.lock"), "[lock.cybertrain]"
 end
 
-test "an application already on the release changes nothing and runs nothing" do
+test "an application already on the release changes nothing; --skip-test runs nothing" do
+  app(git_dep("v1.3.0"), "1.3.0")
+  before = File.read("spin.lock")
+  runner = StubRunner.new
+  assert_equal 0, Update.run(".", ["--skip-test"], "1.3.0", runner)
+  assert_equal ["this application is already on cybertrain 1.3.0"], runner.said
+  assert_equal [], runner.steps
+  assert_equal before, File.read("spin.lock")
+end
+
+test "an application already on the release runs its tests again: an earlier run's may have failed" do
   app(git_dep("v1.3.0"), "1.3.0")
   before = File.read("spin.lock")
   runner = StubRunner.new
   assert_equal 0, Update.run(".", [], "1.3.0", runner)
-  assert_equal ["this application is already on cybertrain 1.3.0"], runner.said
-  assert_equal [], runner.steps
+  assert_equal ["this application is already on cybertrain 1.3.0", "running its tests again"], runner.said[0, 2]
+  assert_equal ["ready", "spin lock", "ready", "./build/bin/gen", "run tests"], runner.steps
   assert_equal before, File.read("spin.lock")
 end
 
@@ -271,6 +281,11 @@ test "VERSION the command's release: the same as none" do
   assert_equal 0, Update.run(".", ["v1.3.0"], "1.3.0", runner)
   assert_equal "cybertrain = #{git_dep("v1.3.0")}   # the framework", dependency_line
   assert_equal ["ready", "spin lock", "ready", "./build/bin/gen", "run tests"], runner.steps
+
+  # Named, the command's release pins a branch too, as any named release does.
+  app(git_dep("main"), "1.2.3")
+  assert_equal 0, Update.run(".", ["1.3.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.3.0")}   # the framework", dependency_line
 end
 
 # cybertrain VERSION's package as spin keeps it vendored: its command, and
@@ -348,6 +363,36 @@ test "VERSION another release with --skip-test: the edits, then update VERSION a
   assert_equal 0, Update.run(".", ["1.4.0"], "1.3.0", runner)
   assert_equal "the files already name cybertrain 1.4.0; spin.lock does not lock it yet", runner.said[0]
   assert_equal ["ready", "spin lock", "release ./vendor/packages/cybertrain-1.4.0 test"], runner.steps
+end
+
+test "VERSION another release: run again after failing tests, they run again" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  package = "./" + release_package("1.4.0", true)
+  runner = StubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  runner.release_fails
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  runner = StubRunner.new
+  runner.release_fails
+  assert_equal 1, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal "this application is already on cybertrain 1.4.0", runner.said[0]
+  assert_equal ["ready", "spin lock", "release #{package} test"], runner.steps
+  assert_equal "the tests with cybertrain 1.4.0 did not pass", runner.said.last
+end
+
+test "a named release replaces the whole ref: single-quoted, or with escaped quotes" do
+  app("{ git = \"#{GIT}\", ref = 'main' }", "1.2.3")
+  assert_equal 0, Update.run(".", ["1.4.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.4.0")}   # the framework", dependency_line
+
+  app("{ git = \"#{GIT}\", ref = \"feature/\\\"demo\\\"\" }", "1.2.3")
+  assert_equal 0, Update.run(".", ["1.4.0", "--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = #{git_dep("v1.4.0")}   # the framework", dependency_line
+
+  # Unnamed, a single-quoted branch is kept like a double-quoted one.
+  app("{ git = \"#{GIT}\", ref = 'main' }", "1.2.3")
+  assert_equal 0, Update.run(".", ["--skip-test"], "1.3.0", StubRunner.new)
+  assert_equal "cybertrain = { git = \"#{GIT}\", ref = 'main' }   # the framework", dependency_line
 end
 
 test "VERSION older than the application: a named release moves it back" do

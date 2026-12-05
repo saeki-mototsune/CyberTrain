@@ -70,17 +70,21 @@ module Cybertrain
         named = target != ""
         target = own unless named
         plan = edit(root, target, own, named)
-        # Nothing to edit and spin.lock locks the release: done. Nothing to
-        # edit while spin.lock does not lock it (an earlier update stopped
-        # after its edits, at the relock or the toolchain, or one to another
-        # release that left the rest to that release's command) goes on to
-        # the steps not yet run.
+        # Nothing to edit and spin.lock locks the release: with --skip-test
+        # done; else the steps run again, since an earlier update may have
+        # stopped at failing tests, and only they say the release passes.
+        # Nothing to edit while spin.lock does not lock it (an earlier update
+        # stopped after its edits, at the relock or the toolchain) goes on
+        # to the steps not yet run.
         if plan.changed.empty?
           if FrameworkVersion.locked(root) == target
             runner.say("this application is already on cybertrain #{target}")
-            return 0
+            return 0 if skip_test
+
+            runner.say("running its tests again")
+          else
+            runner.say("the files already name cybertrain #{target}; spin.lock does not lock it yet")
           end
-          runner.say("the files already name cybertrain #{target}; spin.lock does not lock it yet")
         end
         plan.changed.each { |path| runner.say("update  #{path}") }
         if skip_test
@@ -147,6 +151,8 @@ module Cybertrain
       def self.other_command_note(target, own, package)
         "  # this cybertrain command (#{own}) refuses the application now; use cybertrain #{target}'s:\n" \
           "  #   gem install cybertrain -v #{target}\n" \
+          "  #   then name it before each command, as RubyGems runs the newest installed:\n" \
+          "  #   cybertrain _#{target}_ db migrate\n" \
           "  #   or: ruby -I #{Shell.quote(package)} #{Shell.quote("#{package}/exe/cybertrain")} ..."
       end
 
@@ -262,9 +268,10 @@ module Cybertrain
       # (a branch, a commit) and a dependency without a ref (the default
       # branch) follow what they name: they are kept, and only relocked;
       # unless the release was named (named), which pins the tag in their
-      # place.
+      # place, also when it is the command's own release. The ref's value
+      # is matched whole: double-quoted with its escapes, or single-quoted.
       def self.git_dependency(dependency, own, named)
-        match = dependency.match(/([{,]\s*ref\s*=\s*)"([^"]*)"/)
+        match = dependency.match(/([{,]\s*ref\s*=\s*)("([^"\\]|\\.)*"|'[^']*')/)
         if match.nil?
           return dependency unless named && dependency.end_with?("}")
 
