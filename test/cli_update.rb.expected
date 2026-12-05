@@ -1,0 +1,13 @@
+ok   a git dependency moves to the command's tag, and the framework's tables leave spin.lock
+ok   the Dockerfile and ci.yml name the new release
+ok   an index dependency names the release, a range included
+ok   a branch is kept and relocked; the default branch too
+ok   an application already on the release changes nothing and runs nothing
+ok   spin.toml already moved by hand: the stale lock still goes
+ok   without --skip-test: relock, then gen, the compile and the tests
+ok   an index dependency refreshes spin's index before it relocks
+ok   a relock that lands on another release stops before the tests
+ok   refusals: a path dependency, a newer application, no dependency, an unknown option
+error: no spin.toml with a [package] name here; run this inside a cybertrain application
+ok   the CLI: update needs an application
+11 tests, 51 assertions, 0 failures

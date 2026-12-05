@@ -1,5 +1,5 @@
 ---
-source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
+source_sha256: 12e77227defdb8d5c9d7c788e6f6dbac5471f926116dc905e076a8a6549a30f3
 ---
 # Обновление
 
@@ -59,6 +59,20 @@ cybertrain spin lock
 - `.github/workflows/ci.yml`: тег после `setup-cybertrain@` ([Непрерывная интеграция](testing.md#continuous-integration)).
 
 Пока команда и `spin.lock` не совпадают, `server`, `build`, `db`, `test` и `generate` останавливаются с кодом выхода 1 и сообщением «`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`» до того, как запустят spin или запишут файл. `cybertrain spin ...` никогда не проверяется.
+
+Когда новая команда установлена, `cybertrain update` вносит эти правки за
+вас:
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+Она выводит `update` и путь каждого изменённого файла, затем запускает
+`cybertrain spin lock` и тесты так же, как `cybertrain test`: gen,
+компиляцию с новым фреймворком и новым Spinel, запуск. С `--skip-test` она
+останавливается после правок, и перефиксацию и тесты вы запускаете сами.
+Зависимость по пути и приложение на более новом релизе, чем команда, она
+отклоняет до того, как изменит файл.
 
 ## Сгенерируйте код заново и прочитайте diff
 

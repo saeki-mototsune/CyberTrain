@@ -102,6 +102,20 @@ is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`,
 before they run spin or write a file. `cybertrain spin ...` is never
 checked.
 
+`cybertrain update` makes these edits for you, once the new command is
+installed:
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+It prints `update` and the path of each file it changed, then runs
+`cybertrain spin lock` and the tests as `cybertrain test` does: gen, the
+compile with the new framework and the new Spinel, the run. `--skip-test`
+stops after the edits, and the relock and the tests are then yours to run.
+It refuses a path dependency, and an application on a newer release than
+the command, before it changes a file.
+
 ## Regenerate and read the diff
 
 The generated code in `gen/` is committed, and the new framework's generator

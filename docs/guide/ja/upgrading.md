@@ -1,5 +1,5 @@
 ---
-source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
+source_sha256: 12e77227defdb8d5c9d7c788e6f6dbac5471f926116dc905e076a8a6549a30f3
 ---
 # アップグレード
 
@@ -59,6 +59,14 @@ cybertrain spin lock
 - `.github/workflows/ci.yml`：`setup-cybertrain@` の後のタグ（[継続的インテグレーション](testing.md#continuous-integration)）。
 
 コマンドと `spin.lock` が一致するまで、`server`、`build`、`db`、`test`、`generate` は、spin を実行したりファイルを書いたりする前に、終了ステータス 1 と「`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`」で止まります。`cybertrain spin ...` は検査されません。
+
+新しいコマンドをインストールしたら、`cybertrain update` がこれらの編集を代わりに行います：
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+変更した各ファイルについて `update` とそのパスを表示し、続いて `cybertrain spin lock` を実行し、`cybertrain test` と同じようにテストを実行します（gen、新しいフレームワークと新しい Spinel でのコンパイル、実行）。`--skip-test` を付けると編集だけで止まり、再ロックとテストは自分で実行します。パス依存と、コマンドより新しいリリースにあるアプリケーションは、ファイルを変更する前に拒否します。
 
 ## 再生成して差分を読む
 
