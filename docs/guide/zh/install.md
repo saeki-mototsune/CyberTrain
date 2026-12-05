@@ -1,5 +1,5 @@
 ---
-source_sha256: 41b2bd2d27f73ecabe365ab1536353a8b41ff3da1786a93f126b75d669c7a2bf
+source_sha256: 837022d32a6c1a6fd749380712cb2ecf77ffb91ed69e79a14e0380033ce28cb1
 ---
 # 安装
 
@@ -56,7 +56,7 @@ cybertrain doctor
 - `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`SPIN_DEBUG=1 spin run gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
 - `cybertrain build` 构建嵌入了 `app/views/` 的 NAME，并组装 `dist/`（二进制文件、`public/`、`storage/`、`tmp/`）。
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试编译成一个程序（只在有改动时）并运行，只保留参数指定的测试（见[测试应用](testing.md#running-the-tests)）。
-- `cybertrain update [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定并运行测试；`--skip-test` 只做修改（[升级](upgrading.md#change-the-version)）。
+- `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定并运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
 - `cybertrain spin ARGS...` 在任意目录下用锁定版本的 Spinel 运行 `spin`（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
 - `cybertrain secret [--hex]` 打印一个用于 `CYBERTRAIN_SECRET_KEY_BASE` 的新随机密钥；加上 `--hex` 则打印一个用于 `CYBERTRAIN_ENCRYPTION_KEY` 的新密钥。两者都是 64 位十六进制数字。
 - `cybertrain setup [--force]` 把锁定版本的 Spinel 安装到 `~/.cybertrain` 中，除非 `PATH` 上已有该版本的 `spinel`；`--force` 会重新构建 `~/.cybertrain` 下的副本。

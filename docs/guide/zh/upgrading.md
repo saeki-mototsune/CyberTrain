@@ -1,5 +1,5 @@
 ---
-source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
+source_sha256: a6e3b45a72ce4aefea82f18c41b00d01d35e14621c8b489865d8bf54a7468f61
 ---
 # 升级
 
@@ -47,6 +47,8 @@ cybertrain update
 ```
 
 它为每个改动的文件打印 `update` 和路径，然后运行 `cybertrain spin lock`，并像 `cybertrain test` 那样运行测试：gen、用新框架和新 Spinel 编译、运行。加上 `--skip-test` 时只做修改，重新锁定和测试由你自己运行；在一次中途停下的运行之后再运行，会从重新锁定处继续。路径依赖，以及所在发布版本比命令更新的应用，会在改动任何文件之前被拒绝。指向分支的 git `ref` 会保留不变，只重新锁定：如果该分支不在新发布版本上，请先把它改成新标签。本节其余部分说明它做了什么，供手动操作时参考。
+
+`cybertrain update VERSION`（`X.Y.Z` 或 `vX.Y.Z`）会把应用迁移到指定的发布版本，旧版本也可以，并把指向分支的 `ref` 固定为该版本的标签。指定的版本与命令不同时，重新锁定之后的测试由该版本自己的命令运行，即用 `ruby` 运行 spin 取得的框架包中的 `exe/cybertrain`：它会安装自己的 Spinel，并像它的 `cybertrain test` 那样生成、编译并运行测试（适用于有该命令的 0.4.3 及以后的版本）。之后本命令会拒绝该应用，请用 `gem install cybertrain -v VERSION` 安装新版本的命令。RubyGems 会运行已安装的最新版本的命令，所以迁移到旧版本之后，请在每条命令前指定版本，如 `cybertrain _VERSION_ db migrate`，或者卸载较新的版本。
 
 `cybertrain` 命令会拒绝框架版本与自己不同的应用（[把应用迁移到新版本](install.md#moving-an-app-to-a-new-release)）。所以应用要在两个文件中跟上命令：
 
