@@ -1,5 +1,5 @@
 ---
-source_sha256: 202f0b0c7f98533e7d78fc6dbb54a195fe23f6c7ba84b550f3a1b69cf6ad9593
+source_sha256: 889e14e3e351369e9b7f1e52dfa5afd1ca100f4a5ae69f5caac5e0bfb437c5b3
 ---
 # Configuration
 
@@ -217,8 +217,8 @@ brute (la 404 en texte brut du routeur, `head :not_found`, `render plain:`) est
 remplacée par `public/<status>.html` quand ce fichier existe&nbsp;; les erreurs
 qu’une action rend en HTML ou en JSON passent telles quelles. `SIGTERM` cesse
 d’accepter des connexions, laisse se terminer les requêtes déjà en cours
-(auxquelles il est répondu avec `Connection: close`&nbsp;; les connexions
-keep-alive inactives sont fermées immédiatement) et quitte quand elles sont
+(avec `Connection: close` en HTTP/1.1, après un GOAWAY en HTTP/2&nbsp;; les
+connexions keep-alive inactives sont fermées immédiatement) et quitte quand elles sont
 terminées, ou après le `drain_timeout` du serveur (10&nbsp;s). La boucle de
 surveillance et de recompilation ne tourne jamais en production.
 [docs/deploy.en.md](../deploy.en.md) (en japonais&nbsp;:
