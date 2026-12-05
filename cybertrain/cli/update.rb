@@ -1,10 +1,13 @@
-# `cybertrain update [--skip-test]` (docs/design.md D115): moves the
-# application in the current directory to this command's release of the
-# framework, the one release the command works with (D89). It edits the
+# `cybertrain update [VERSION] [--skip-test]` (docs/design.md D115, D116):
+# moves the application in the current directory to this command's release
+# of the framework, the one release the command works with (D89), or to the
+# release VERSION names. It edits the
 # files that name the release (spin.toml, spin.lock, and the Dockerfile and
 # .github/workflows/ci.yml `cybertrain new` wrote), then relocks, generates
 # and runs the application's tests with the new framework and this
-# command's Spinel; --skip-test stops after the edits. Plain Ruby: runs
+# command's Spinel; --skip-test stops after the edits, and so does a
+# VERSION other than the command's, whose tests need that release's
+# command. Plain Ruby: runs
 # under CRuby (the gem) and compiles under Spinel (bin/cybertrain.rb).
 require "cybertrain/cli/build"
 require "cybertrain/cli/framework_version"
@@ -13,7 +16,7 @@ require "cybertrain/cli/test_command"
 module Cybertrain
   module CLI
     module Update
-      USAGE = "usage: cybertrain update [--skip-test]"
+      USAGE = "usage: cybertrain update [VERSION] [--skip-test]"
       SKIP_TEST = "--skip-test"
 
       # The spin.lock tables removed so that `spin lock` writes them again:
@@ -41,30 +44,63 @@ module Cybertrain
       # @return [Integer]
       def self.run(root, args, own, runner = TestCommand::Runner.new)
         skip_test = false
+        target = ""
         args.each do |arg|
-          raise InvalidArgument, USAGE unless arg == SKIP_TEST
-
-          skip_test = true
+          if arg == SKIP_TEST
+            skip_test = true
+          elsif target == "" && !arg.start_with?("-")
+            target = release_argument(arg)
+          else
+            raise InvalidArgument, USAGE
+          end
         end
-        plan = edit(root, own)
+        named = target != ""
+        target = own unless named
+        plan = edit(root, target, own, named)
         # Nothing to edit and spin.lock locks the release: done. Nothing to
         # edit while spin.lock does not lock it (an earlier update stopped
-        # after its edits, at the relock or the toolchain) goes on to the
-        # steps the earlier run did not finish.
+        # after its edits, at the relock or the toolchain, or one to another
+        # release that left the rest to that release's command) goes on to
+        # the steps not yet run.
         if plan.changed.empty?
-          if FrameworkVersion.locked(root) == own
-            runner.say("this application is already on cybertrain #{own}")
+          if FrameworkVersion.locked(root) == target
+            runner.say("this application is already on cybertrain #{target}")
             return 0
           end
-          runner.say("the files already name cybertrain #{own}; spin.lock does not lock it yet")
+          runner.say("the files already name cybertrain #{target}; spin.lock does not lock it yet")
         end
         plan.changed.each { |path| runner.say("update  #{path}") }
+        unless target == own
+          runner.say("")
+          runner.say(other_release_steps(target, own))
+          return 0
+        end
         if skip_test
           runner.say("")
           runner.say(next_steps(plan.index))
           return 0
         end
         steps(root, own, plan, runner)
+      end
+
+      # The release VERSION names: X.Y.Z, also written vX.Y.Z.
+      def self.release_argument(arg)
+        text = arg.start_with?("v") ? arg[1, arg.size - 1].to_s : arg
+        return text if FrameworkVersion.release?(text)
+
+        raise InvalidArgument, "VERSION must be a release, X.Y.Z (got #{arg.inspect})\n#{USAGE}"
+      end
+
+      # What an update to another release than the command's leaves to do:
+      # relocking, generating and testing are that release's command's
+      # (D89), and `cybertrain update` run by it finishes them.
+      def self.other_release_steps(target, own)
+        "this cybertrain command is #{own}: relocking, generating and testing with cybertrain #{target} " \
+          "need its command (its Spinel, templates and generators). next:\n" \
+          "  gem install cybertrain -v #{target}\n" \
+          "  cybertrain _#{target}_ update    # relocks and runs the tests\n" \
+          "  cybertrain db migrate\n" \
+          "  # then the steps of docs/guide/upgrading.md from \"Run the generators again\""
       end
 
       # Relock, then `cybertrain test`'s steps (gen, the compile with this
@@ -104,11 +140,12 @@ module Cybertrain
         text
       end
 
-      # Edits the files; the paths it changed, relative to root, in a Plan.
-      # Refuses (InvalidArgument, before writing anything) an application
-      # with no cybertrain dependency, one on a path dependency, and one
-      # already on a newer release than the command.
-      def self.edit(root, own)
+      # Edits the files for release target; the paths it changed, relative
+      # to root, in a Plan. Refuses (InvalidArgument, before writing
+      # anything) an application with no cybertrain dependency, one on a
+      # path dependency, and, unless the release was named (named), one
+      # already on a newer release than the command (own).
+      def self.edit(root, target, own, named)
         raise InvalidArgument, "no spin.toml here; run this inside a cybertrain application" unless File.exist?("#{root}/spin.toml")
 
         dependency = FrameworkVersion.dependency(root)
@@ -119,26 +156,27 @@ module Cybertrain
         end
 
         from = current_release(root, dependency)
-        if from != "" && FrameworkVersion.compare(from, own) > 0
+        if !named && from != "" && FrameworkVersion.compare(from, own) > 0
           raise InvalidArgument, "this application is on cybertrain #{from}, newer than this cybertrain command (#{own}); " \
                                  "install the newer command first:\n  gem install cybertrain -v #{from}"
         end
 
         changed = Array.new(0) { "" }
         git = FrameworkVersion.git?(dependency)
-        wanted = git ? git_dependency(dependency, own) : index_dependency(dependency, own)
+        wanted = git ? git_dependency(dependency, target, named) : index_dependency(dependency, target)
         toml_changed = wanted != dependency
         toml = "#{root}/spin.toml"
         changed << "spin.toml" if toml_changed && rewrite(toml, spin_toml(File.read(toml), wanted))
         lock = "#{root}/spin.lock"
-        if toml_changed || FrameworkVersion.locked(root) != own
+        if toml_changed || FrameworkVersion.locked(root) != target
           changed << "spin.lock" if rewrite(lock, without_lock_tables(file_text(lock)))
         end
         docker = "#{root}/Dockerfile"
-        changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), "gem install cybertrain -v ", "", own))
+        gem = "gem install cybertrain -v "
+        changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), gem, "", target))
         ci = ".github/workflows/ci.yml"
         workflow = "#{root}/#{ci}"
-        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v", own))
+        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v", target))
         Plan.new(from, !git, changed)
       end
 
@@ -162,11 +200,17 @@ module Cybertrain
 
       # A git dependency at this release's tag. A ref that names no release
       # (a branch, a commit) and a dependency without a ref (the default
-      # branch) follow what they name: they are kept, and only relocked.
-      def self.git_dependency(dependency, own)
+      # branch) follow what they name: they are kept, and only relocked;
+      # unless the release was named (named), which pins the tag in their
+      # place.
+      def self.git_dependency(dependency, own, named)
         match = dependency.match(/([{,]\s*ref\s*=\s*)"([^"]*)"/)
-        return dependency if match.nil?
-        return dependency if FrameworkVersion.ref_release(dependency) == ""
+        if match.nil?
+          return dependency unless named && dependency.end_with?("}")
+
+          return "#{dependency[0, dependency.size - 1].to_s.rstrip}, ref = \"v#{own}\" }"
+        end
+        return dependency if !named && FrameworkVersion.ref_release(dependency) == ""
 
         at = dependency.index(match[0]).to_i
         before = dependency[0, at].to_s

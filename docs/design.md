@@ -1958,6 +1958,14 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Not done by `update`: `db migrate`, running `generate authentication` again and the release's notes (upgrading.md's later steps), which need a reader; it prints them as next steps.
 - Verification: `test/cli_update.rb` (compiled and under CRuby: the edits by dependency kind, the Dockerfile and ci.yml, the branch, nothing to do, a hand-moved `spin.toml`, the steps with a stub runner, the refusals).
 
+### D116. `cybertrain update VERSION` names the release to move to (2026-12-05)
+
+- Context: D115's `update` moves an application to the command's own release only. Moving to another one (a release not yet installed, or back to an older one after a bad upgrade) was the hand edit again.
+- Decision: `cybertrain update [VERSION] [--skip-test]` takes one positional release, `X.Y.Z` or `vX.Y.Z`; anything else (a range, a second VERSION, an unknown option) is refused before a file is written. VERSION is the target of D115's edits in place of `Cybertrain::VERSION`: spin.toml's tag or index release, the lock tables, the Dockerfile and ci.yml. A named release is what the user asked for, so D115's refusal of an application newer than the command does not apply (a named older release moves it back), and a git dependency on a branch, or without a ref, is pinned at the release's tag rather than kept.
+- VERSION equal to the command's release is the same as none: edits, relock, D89's check, the tests. Another release stops after the edits, whatever `--skip-test` says, and prints the way on: relocking and testing need that release's Spinel, templates and generators (D89), so `gem install cybertrain -v VERSION` and `cybertrain _VERSION_ update` (RubyGems runs an installed version of an executable named so), which finds the files naming its release and spin.lock not locking it, and runs D115's remaining steps.
+- Rejected: relocking with this command's spin for another release (it would leave an application that every command of this release refuses, D89, with nothing gained); running the other release's command for the user (it may not be installed, and installing a gem is the user's step, as D89 decided); checking that the tag or index release exists before editing (it needs the network, which `--skip-test` promises not to use; the relock reports a missing release).
+- Verification: `test/cli_update.rb` (compiled and under CRuby: VERSION equal to the command's, another release and its second run, an older release, a branch and a missing ref pinned, the refusals).
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

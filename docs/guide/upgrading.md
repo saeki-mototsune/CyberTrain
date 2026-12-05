@@ -79,6 +79,13 @@ it changes a file. A git `ref` that names a branch is kept and only
 relocked: point it at the new tag first when the branch is not on the new
 release. The rest of this section is what it does, for doing it by hand.
 
+`cybertrain update VERSION` (`X.Y.Z` or `vX.Y.Z`) moves the application to
+the release named instead, an older one included, and pins a branch `ref`
+at that release's tag. For a release other than the command's it makes the
+edits only, since relocking and testing need that release's command:
+install it with `gem install cybertrain -v VERSION` and run `cybertrain
+_VERSION_ update`, which picks up at the relock.
+
 The `cybertrain` command refuses an application whose framework is another
 release than itself ([Moving an app to a new release](install.md#moving-an-app-to-a-new-release)).
 So the application follows the command, in two files:

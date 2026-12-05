@@ -10,7 +10,7 @@
 #   cybertrain generate mailer NAME [action ...] [--force]
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | build | spin ARGS...
 #   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
-#   cybertrain update [--skip-test]
+#   cybertrain update [VERSION] [--skip-test]
 #   cybertrain secret [--hex] | setup [--force] | doctor | version | help
 #
 # Every command that runs spin first puts a Spinel of the pinned release on
@@ -153,7 +153,7 @@ module Cybertrain
             named NAME (or its method name, test_...); -n /TEXT/ the tests
             whose name contains TEXT. A filter never recompiles. Exits 1
             when a test failed, 2 for bad arguments.
-        cybertrain update [--skip-test]
+        cybertrain update [VERSION] [--skip-test]
             Move the application in the current directory to this
             command's release of the framework, #{Cybertrain::VERSION}: the
             cybertrain dependency in spin.toml names it (the tag for a git
@@ -167,6 +167,11 @@ module Cybertrain
             A path dependency is refused; a git ref that names no release
             (a branch) is kept, and only relocked.
             --skip-test: edit the files only (no spin, no Spinel, no tests).
+            VERSION (X.Y.Z or vX.Y.Z): move to that release instead, an
+            older one included; a branch ref is pinned at its tag. For a
+            release other than this command's, only the files are edited:
+            relocking and testing are that release's command's
+            (gem install cybertrain -v VERSION; cybertrain _VERSION_ update).
         --unpinned (with generate, db, migration, server, build or test)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the
@@ -428,7 +433,7 @@ module Cybertrain
       nil
     end
 
-    # `cybertrain update [--skip-test]`: no framework check, since moving
+    # `cybertrain update [VERSION] [--skip-test]`: no framework check, since moving
     # the application to this command's release is what it is for.
     def self.run_update(argv)
       if Build.app_name(".") == ""

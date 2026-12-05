@@ -1,5 +1,5 @@
 ---
-source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
+source_sha256: 2a9dc1e09b4f55da44109eb05881955975c0053e015f76dd45b616fd1c608219
 ---
 # Mise à jour
 
@@ -58,6 +58,14 @@ récente que la commande, avant de modifier un fichier. Un `ref` git qui
 désigne une branche est gardé et seulement reverrouillé&nbsp;: pointez-le
 d’abord sur le nouveau tag si la branche n’est pas sur la nouvelle version.
 Le reste de cette section décrit ce qu’elle fait, pour le faire à la main.
+
+`cybertrain update VERSION` (`X.Y.Z` ou `vX.Y.Z`) fait passer l’application
+à la version désignée, plus ancienne comprise, et fixe un `ref` de branche
+sur le tag de cette version. Pour une autre version que celle de la
+commande, elle ne fait que les modifications, car le reverrouillage et les
+tests demandent la commande de cette version&nbsp;: installez-la avec
+`gem install cybertrain -v VERSION` et lancez `cybertrain _VERSION_
+update`, qui reprend au reverrouillage.
 
 La commande `cybertrain` refuse une application dont le framework est d’une autre version qu’elle ([Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release)). L’application suit donc la commande, dans deux fichiers&nbsp;:
 
