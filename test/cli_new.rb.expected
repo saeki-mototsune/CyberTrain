@@ -537,6 +537,20 @@ Usage:
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
       when a test failed, 2 for bad arguments.
+  cybertrain update [--skip-test]
+      Move the application in the current directory to this
+      command's release of the framework, 0.5.0: the
+      cybertrain dependency in spin.toml names it (the tag for a git
+      dependency, the release for an index one), the framework's
+      tables leave spin.lock, and the Dockerfile and
+      .github/workflows/ci.yml name it when they name a release.
+      Then relock (cybertrain spin lock) and run the tests as
+      `cybertrain test` does: generate, compile with the new
+      framework and this command's Spinel, run. To move to a newer
+      release, install its command first (gem install cybertrain).
+      A path dependency is refused; a git ref that names no release
+      (a branch) is kept, and only relocked.
+      --skip-test: edit the files only (no spin, no Spinel, no tests).
   --unpinned (with generate, db, migration, server, build or test)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -675,6 +689,20 @@ Usage:
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
       when a test failed, 2 for bad arguments.
+  cybertrain update [--skip-test]
+      Move the application in the current directory to this
+      command's release of the framework, 0.5.0: the
+      cybertrain dependency in spin.toml names it (the tag for a git
+      dependency, the release for an index one), the framework's
+      tables leave spin.lock, and the Dockerfile and
+      .github/workflows/ci.yml name it when they name a release.
+      Then relock (cybertrain spin lock) and run the tests as
+      `cybertrain test` does: generate, compile with the new
+      framework and this command's Spinel, run. To move to a newer
+      release, install its command first (gem install cybertrain).
+      A path dependency is refused; a git ref that names no release
+      (a branch) is kept, and only relocked.
+      --skip-test: edit the files only (no spin, no Spinel, no tests).
   --unpinned (with generate, db, migration, server, build or test)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -812,6 +840,20 @@ Usage:
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
       when a test failed, 2 for bad arguments.
+  cybertrain update [--skip-test]
+      Move the application in the current directory to this
+      command's release of the framework, 0.5.0: the
+      cybertrain dependency in spin.toml names it (the tag for a git
+      dependency, the release for an index one), the framework's
+      tables leave spin.lock, and the Dockerfile and
+      .github/workflows/ci.yml name it when they name a release.
+      Then relock (cybertrain spin lock) and run the tests as
+      `cybertrain test` does: generate, compile with the new
+      framework and this command's Spinel, run. To move to a newer
+      release, install its command first (gem install cybertrain).
+      A path dependency is refused; a git ref that names no release
+      (a branch) is kept, and only relocked.
+      --skip-test: edit the files only (no spin, no Spinel, no tests).
   --unpinned (with generate, db, migration, server, build or test)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the

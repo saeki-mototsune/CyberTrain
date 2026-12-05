@@ -1,5 +1,5 @@
 ---
-source_sha256: a9f7229c0a4f128c22e2219e6db6cd8679e0691970cb7a20b5598af7d7ed2d19
+source_sha256: bdc002671989da5e6c44a8af9acfb55f14d48c23d274e4e9190bec16f4892e09
 ---
 # Mise à jour
 
@@ -39,6 +39,25 @@ cybertrain setup
 Les commandes qui lancent spin font la même installation la première fois qu’elles en ont besoin, `cybertrain spin lock` à l’étape suivante comprise. Lancer `cybertrain setup` ici ne fait que choisir le moment de l’attente.
 
 ## Changer la version
+
+Une fois la nouvelle commande installée, `cybertrain update` fait les
+modifications de cette étape pour vous&nbsp;:
+
+```shell terminal — the app's directory
+cybertrain update
+```
+
+Elle affiche `update` et le chemin de chaque fichier modifié, puis lance
+`cybertrain spin lock` et les tests comme `cybertrain test`&nbsp;: gen, la
+compilation avec le nouveau framework et le nouveau Spinel, l’exécution.
+Avec `--skip-test`, elle s’arrête après les modifications, et le
+reverrouillage et les tests restent à lancer vous-même&nbsp;; relancée
+après une exécution interrompue, elle reprend au reverrouillage. Elle
+refuse une dépendance par chemin, et une application sur une version plus
+récente que la commande, avant de modifier un fichier. Un `ref` git qui
+désigne une branche est gardé et seulement reverrouillé&nbsp;: pointez-le
+d’abord sur le nouveau tag si la branche n’est pas sur la nouvelle version.
+Le reste de cette section décrit ce qu’elle fait, pour le faire à la main.
 
 La commande `cybertrain` refuse une application dont le framework est d’une autre version qu’elle ([Passer une application à une nouvelle version](install.md#moving-an-app-to-a-new-release)). L’application suit donc la commande, dans deux fichiers&nbsp;:
 
