@@ -1,5 +1,5 @@
 ---
-source_sha256: 41b2bd2d27f73ecabe365ab1536353a8b41ff3da1786a93f126b75d669c7a2bf
+source_sha256: 837022d32a6c1a6fd749380712cb2ecf77ffb91ed69e79a14e0380033ce28cb1
 ---
 # Installer cybertrain
 
@@ -165,10 +165,11 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   tous les tests de `test/` en un seul programme (seulement quand quelque
   chose a changé) et l’exécute, en gardant les tests que les arguments
   désignent (voir [Tester une application](testing.md#running-the-tests)).
-- `cybertrain update [--skip-test]` fait passer l’application à la version
+- `cybertrain update [VERSION] [--skip-test]` fait passer l’application à la version
   de cette commande&nbsp;: elle modifie `spin.toml`, `spin.lock`, le
   `Dockerfile` et le workflow de CI, puis reverrouille et lance les
-  tests&nbsp;; `--skip-test` ne fait que les modifications
+  tests&nbsp;; `--skip-test` ne fait que les modifications, et `VERSION`
+  désigne une autre version vers laquelle passer
   ([Mise à jour](upgrading.md#change-the-version)).
 - `cybertrain spin ARGS...` lance `spin` avec le Spinel épinglé, depuis
   n’importe quel répertoire (`cybertrain spin test`,
