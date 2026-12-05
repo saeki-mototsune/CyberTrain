@@ -25,6 +25,8 @@ browser ──HTTPS──▶ Caddy (:443, obtains certificates automatically)
   [part 8](#part-8-deploying-with-kamal). `cybertrain new` also writes a
   `Dockerfile` and `config/deploy.yml`, so if you can install Docker on the
   server, you can use that instead of parts 3 to 6.
+- Running it on AWS Fargate or Google Cloud (Cloud Run, Compute Engine) is
+  covered in [deploy-cloud.md](deploy-cloud.md).
 
 ## Names used in this document
 
