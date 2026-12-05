@@ -878,15 +878,16 @@ a clean stop and the database kept on its volume, and loads
   name/line.
 - A misspelled attribute in a view raises (`undefined method 'titel' for
   Article`); a column that holds `nil` renders empty.
-- Associations come from foreign keys or one-line declarations; no
-  `has_many :through`, enums, STI or polymorphic associations.
+- Associations come from foreign keys or one-line declarations, including
+  read-only one-level `has_many :through` and polymorphic `belongs_to`; no
+  enums, STI or `has_one :through`.
 - No `constraints` or `mount`; JSON is answered with `render json:` (there
   are no JSON templates).
 - Only the first string field gets a default presence validation in a
   scaffolded model.
 - The generator uses a lexical scan (regexes), not a parser, over
-  `app/controllers`, `app/models`, `app/helpers`, `app/components` and
-  `app/jobs`.
+  `app/controllers`, `app/models`, `app/helpers`, `app/components`,
+  `app/jobs`, `app/mailers` and `test/`.
 - Jobs run at least once, and a broadcast reaches only the pages open when it
   is sent, or reconnecting within a minute.
 - Views are embedded at build time: a view-only change needs

@@ -18,10 +18,13 @@ code are the authority, and the "What CyberTrain does" columns here are a
 summary for a reader upstream, as of their section's date. For what Spinel
 does on a build, this document is the authority, and NOTES points here.
 
-The present pin is 2026.11.27.7037 (`Cybertrain::SPINEL_TAG` since
-CyberTrain 0.4.3). Only the five programs named in its bullet below were
-run on it; nothing else in this document was re-checked on it, and
-"Status by rule" has no table for it.
+The present pin is 2026.12.04.16712 (`Cybertrain::SPINEL_TAG` since
+CyberTrain 0.5.0; 2026.11.30.7038 was pinned on 2026-11-30, between
+releases). This document was last brought up to date on 2026.11.27.7037,
+the pin from 0.4.3: only the five programs named in its bullet below were
+run on that one; nothing in this document was re-checked on 2026.11.30.7038
+or 2026.12.04.16712, and "Status by rule" has no table for any of the
+three.
 
 "The pin" means 2026.11.15.7033, the pin from 2026-11-15 to 2026-11-23,
 in three places: "Item register", the "On 2026.11.15.7033" table of
@@ -763,8 +766,8 @@ Answered (2026-11-27): the fork has tagged 2026.11.14.7031, 2026.11.15.7032,
 pinned on 2026-11-15, carries master past matz/spinel#11697 (its merge
 commit and dcc46945c compared with the tag on GitHub), so every fix in the
 table below; what each item's program did on it is in "Item register" and
-"Status by rule". The present pin is 2026.11.27.7037. The rest of this
-part is as written on 2026-11-13.
+"Status by rule". The present pin is 2026.12.04.16712 (see the top of
+this document). The rest of this part is as written on 2026-11-13.
 
 This is the first thing asked, and it is asked of the fork, not of
 upstream. The fork has no tag after 2026.11.04.7026 (its master,

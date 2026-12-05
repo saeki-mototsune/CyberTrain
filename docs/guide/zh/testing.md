@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
+source_sha256: 751cc954022ded2f46862814b6a3abcadac7b4e796d546bd83f6ad05aa708b24
 ---
 # 测试应用
 
@@ -56,7 +56,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-基类有三个，都是 Rails 自己的：`ActiveSupport::TestCase`（模型、作业、邮件程序，以及一切不涉及请求的东西）、`ActionDispatch::IntegrationTest`（请求，见[集成测试](#integration-tests)）和 `ViewComponent::TestCase`（`render_inline`，见[测试流和组件](#testing-streams-and-components)）。应用可以在 `test/test_helper.rb` 或 `test/support/` 中放一个自己的基类并继承它。辅助方法、常量和 `private` 像在 Rails 中一样写在类体里；每个测试都在一个新实例上运行，所以在 `setup` 中设置的实例变量属于这个测试。`fixtures :all` 和 `require "test_helper"` 会被接受，但本身不做任何事：每个测试都会加载所有夹具。
+基类有四个，都是 Rails 自己的：`ActiveSupport::TestCase`（模型、作业、邮件程序，以及一切不涉及请求的东西）、`ActionDispatch::IntegrationTest`（请求，见[集成测试](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`，见[测试流和组件](#testing-streams-and-components)）和 `ActionMailer::TestCase`（邮件类，见[测试邮件](#testing-mail)）。应用可以在 `test/test_helper.rb` 或 `test/support/` 中放一个自己的基类并继承它。辅助方法、常量和 `private` 像在 Rails 中一样写在类体里；每个测试都在一个新实例上运行，所以在 `setup` 中设置的实例变量属于这个测试。`fixtures :all` 和 `require "test_helper"` 会被接受，但本身不做任何事：每个测试都会加载所有夹具。
 
 每个测试按以下顺序运行：
 

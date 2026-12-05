@@ -1,6 +1,6 @@
 ---
 description: CyberTrain 应用如何构建和运行（构建时代码生成、可选的子系统、解释执行的视图、HTTP 服务器、通过 FFI 使用 SQLite、开发循环），以及与 Rails 的差异。
-source_sha256: 0722c207fe4b866893f0941ebbddd966124859ab24016983e256890c19a52210
+source_sha256: 8be46c5e1fb6f0c9ec41d599fd97ff65f3d5bf402f63774f30b7acf7d647b54f
 ---
 # 工作原理
 
@@ -8,7 +8,7 @@ source_sha256: 0722c207fe4b866893f0941ebbddd966124859ab24016983e256890c19a52210
 
 ## 构建时代码生成
 
-`spin run gen`（`bin/gen.rb`）执行 `db/schema.rb` 的 `create_table` DSL 和 `config/routes.rb` 的 `Routes.draw` DSL，以获得表和路由的*数据*。另外，它还对 `app/controllers/**/*.rb` 和 `app/models/**/*.rb` 进行**词法扫描**（用正则表达式，而不是解析器——Spinel 在运行时不提供解析器），查找 `@ivar =` 赋值、`before_action`/`after_action`/`rescue_from ... with:` 的名称、`helper_method`、`layout` 和 `rate_limit` 行、对 concern 的 `include` 以及无参数的 `def`。它以同样的方式扫描 `app/helpers`、`app/components`、`app/jobs` 和 `test/`，并读取 `bin/<app>.rb` 中的 `require "cybertrain/..."` 行（[子系统](#subsystems)）。它还给 `app/assets/`、`app/javascript/` 和 `vendor/javascript/` 下的文件加上摘要，把 `config/importmap.rb` 当作文本读取，并用自己的 YAML 读取器读取 `config/locales/` 中的词典。
+`spin run gen`（`bin/gen.rb`）执行 `db/schema.rb` 的 `create_table` DSL 和 `config/routes.rb` 的 `Routes.draw` DSL，以获得表和路由的*数据*。另外，它还对 `app/controllers/**/*.rb` 和 `app/models/**/*.rb` 进行**词法扫描**（用正则表达式，而不是解析器——Spinel 在运行时不提供解析器），查找 `@ivar =` 赋值、`before_action`/`after_action`/`rescue_from ... with:` 的名称、`helper_method`、`layout` 和 `rate_limit` 行、对 concern 的 `include` 以及无参数的 `def`。它以同样的方式扫描 `app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/`，并读取 `bin/<app>.rb` 中的 `require "cybertrain/..."` 行（[子系统](#subsystems)）。它还给 `app/assets/`、`app/javascript/` 和 `vendor/javascript/` 下的文件加上摘要，把 `config/importmap.rb` 当作文本读取，并用自己的 YAML 读取器读取 `config/locales/` 中的词典。
 
 据此，它在 `gen/` 下写出朴素、易读的 Ruby 代码：
 
@@ -19,6 +19,7 @@ source_sha256: 0722c207fe4b866893f0941ebbddd966124859ab24016983e256890c19a52210
 - `gen/helpers.rb`：把模板中的调用分派到应用的辅助方法模块（[应用的辅助方法](template-language.md#application-helpers)）；
 - `gen/components.rb`：每个组件的 `view_assigns` 和方法表，以及从组件名到其类的表（[组件](template-language.md#components)）；
 - `gen/jobs.rb`：每个作业类的 `perform_later` 和重试分支；
+- `gen/mailers.rb`：每个邮件类的动作（作为类方法）、`with(params)` 和 `view_assigns`（[邮件类](external-services.md#mailer-classes)）；
 - `gen/console.rb`：控制台可以按名称引用的模型（[控制台](background-and-operations.md#the-console)）；
 - `gen/assets.rb`：带摘要的资源路径和 import map（[资源](assets.md)），带摘要的文件放在 `public/assets/` 中；
 - `gen/locales.rb`：应用的词典，存为两个 Hash，供 `I18n.t` 读取（[国际化](i18n.md#dictionaries)）；
@@ -87,7 +88,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 ## 通过 FFI 使用 SQLite
 
-模型直接通过 Spinel 的 `ffi_func`/`ffi_lib` 与 SQLite 通信——没有 C 扩展，也没有 gem。每个查询都使用绑定参数，从不做字符串插值。这是目前唯一的适配器（通过 `libpq` FFI 支持 PostgreSQL 被记为未来可能的工作）。
+模型直接通过 Spinel 的 `ffi_func`/`ffi_lib` 与 SQLite 通信——没有 C 扩展，也没有 gem。每个查询都使用绑定参数，从不做字符串插值。SQLite 是默认适配器；另一个是 MySQL 8.0，在构建应用时选定（[MySQL](models.md#mysql)）。通过 `libpq` FFI 支持 PostgreSQL 被记为未来可能的工作。
 
 一个连接池（`SizedQueue`，默认 4 个连接）分发连接，这些连接带有：
 
@@ -146,7 +147,7 @@ CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 ge
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`、`rails dbconsole` | `./<app> console` 在模型上求值模板的表达式语言（Spinel 没有 `eval`，所以不是 Ruby）；`./<app> dbconsole` 打开 `sqlite3`（[控制台](background-and-operations.md#the-console)） |
+| `rails console`、`rails dbconsole` | `./<app> console` 在模型上求值模板的表达式语言（Spinel 没有 `eval`，所以不是 Ruby）；`./<app> dbconsole` 打开 `sqlite3`（MySQL 上为 `mysql`）（[控制台](background-and-operations.md#the-console)） |
 | `rails runner`、`lib/tasks/*.rake` | 在 `bin/<app>.rb` 中写 `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }`：`./<app> name ARGS` 会在连接好数据库的情况下运行它 |
 | `config/application.rb` require 应用用到的 railtie | `bin/<app>.rb` 和 `bin/db.rb` require `cybertrain/core` 以及应用用到的[子系统](#subsystems)；`require "cybertrain"` 就是全部 |
 | 修改代码，正在运行的应用会自动采用 | Ruby 的改动立即通过 CRuby 预览生效；构建完成后，编译好的二进制文件接管端口（`cybertrain server`） |
@@ -169,7 +170,7 @@ CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 ge
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | `Article.transaction { \|c\| ... }` 把连接传给块并返回 nil；通过抛出异常退出；嵌套调用加入外层事务，没有保存点（[事务](models.md#transactions)） |
-| `has_many :through`、枚举、STI、多态关联 | 未实现；`has_many`、`has_one` 和 `belongs_to` 来自外键或一行声明，支持 `dependent:`、`counter_cache:` 和一层 `includes`（[关联](models.md#associations)） |
+| `has_many :through`、枚举、STI、多态关联 | 枚举和 STI 未实现；`has_many`、`has_one` 和 `belongs_to` 来自外键或一行声明，支持 `dependent:`、`counter_cache:`、只读的一层 `has_many ... through:`（没有 `has_one :through`）、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](models.md#associations)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 带类型的版本，因为 Spinel 的方法只有一种返回类型：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`；Time 的范围写作 `where_between`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |
 | `order("lower(title)")`、`order("posts.title")`、`order(params[:sort])` | `order` 只接受 `column [ASC\|DESC]` 列表；请求数据要先经过允许列表，原始 SQL 则通过 `order_sql`（[排序](models.md#ordering)）。格式错误或嵌套过深的参数返回 400（[查询字符串与请求体](requests.md#query-strings-and-bodies)） |
@@ -185,7 +186,7 @@ CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 ge
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | 应用数据库中的 `Cybertrain::Cache.fetch`，选项相同；值是 String，其他类型用 `fetch_hash`、`fetch_array` 和 `fetch_int`；没有内存或 Redis 存储（[缓存存储](background-and-operations.md#the-cache-store)） |
 | ActionCable 客户端、faye-websocket、websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` 在服务器运行期间保持订阅连接（重连、ping、静默检测）；`WebSocket::Client` 用于单个同步连接；仅限出站（[订阅 WebSocket 数据流](external-services.md#consuming-websocket-feeds)） |
 | `Time.zone = "Asia/Tokyo"`、`time.in_time_zone`、ActiveSupport 自带的时区数据 | `Cybertrain::TimeZone.find("Asia/Tokyo")` 读取系统的 TZif 文件（`/usr/share/zoneinfo`，或 `TZDIR`），并转换 Integer 类型的纪元秒数（`utc_offset_at`、`utc_to_local`、`local_to_utc`）；`c.time_zone` 为整个应用设置 `Time.zone`，`in_time_zone` 返回带墙上时间字段的小值对象，Time 仍是 UTC 瞬间（没有 TimeWithZone，`time.hour` 是 UTC）（[时区](configuration.md#time-zones)） |
-| `get "up" => "rails/health#show"`（指向控制器的路由） | `GET /up` 是内置的，在静态文件、会话和路由器之前就作出响应，所以不会运行任何 `before_action`；它检查数据库、后台工作线程和 WebSocket 数据订阅，返回 `200 ok` 或 `503`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)） |
+| `get "up" => "rails/health#show"`（指向控制器的路由） | `GET /up` 是内置的，在静态文件、会话和路由器之前就作出响应，所以不会运行任何 `before_action`；它检查数据库、后台工作线程、WebSocket 数据订阅以及应用自己的 `health_checks`，返回 `200 ok` 或 `503`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)） |
 | 用于备份的 `bin/rails db:...` 任务（没有内置） | `./<app> db backup PATH` / `db backup DIR/ --keep N`（`VACUUM INTO`，权限 0600，重命名到位）和 `./<app> db vacuum` |
 
 <!-- table-foot: 并不详尽：`docs/design.md` §8（“What was deliberately left out”）是更完整的记录。 -->

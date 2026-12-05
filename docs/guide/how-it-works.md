@@ -20,7 +20,7 @@ none at run time) of `app/controllers/**/*.rb` and `app/models/**/*.rb` for
 `@ivar =` assignments, `before_action`/`after_action`/`rescue_from ... with:`
 names, `helper_method`, `layout` and `rate_limit` lines, `include`s of
 concerns and zero-argument `def`s. It scans `app/helpers`,
-`app/components`, `app/jobs` and `test/` the same way, and reads the
+`app/components`, `app/jobs`, `app/mailers` and `test/` the same way, and reads the
 `require "cybertrain/..."` lines of `bin/<app>.rb`
 ([Subsystems](#subsystems)). It digests the files under `app/assets/`,
 `app/javascript/` and `vendor/javascript/`, reads `config/importmap.rb`
@@ -42,6 +42,8 @@ From that it writes plain, readable Ruby under `gen/`:
   the table from a component's name to its class
   ([Components](template-language.md#components));
 - `gen/jobs.rb`: `perform_later` and the retry arms of each job class;
+- `gen/mailers.rb`: each mailer class's actions as class methods, `with(params)`
+  and `view_assigns` ([Mailer classes](external-services.md#mailer-classes));
 - `gen/console.rb`: the models the console can name
   ([The console](background-and-operations.md#the-console));
 - `gen/assets.rb`: the digested asset paths and the import map
@@ -201,8 +203,10 @@ is `SpinelHttp::Server`, one class under two names, and its `name` answers
 ## SQLite via FFI
 
 Models talk to SQLite through Spinel's `ffi_func`/`ffi_lib` directly: no C
-extension, no gem. Every query is bound, never interpolated. It's the only
-adapter today (PostgreSQL via `libpq` FFI is noted as possible future work).
+extension, no gem. Every query is bound, never interpolated. SQLite is the
+default adapter; MySQL 8.0 is the other, chosen when the application is built
+([MySQL](models.md#mysql)). PostgreSQL via `libpq` FFI is noted as possible
+future work.
 
 A pool (`SizedQueue`, 4 connections by default) hands out connections with:
 
@@ -343,7 +347,7 @@ uses, and operations.
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` evaluates the template expression language over the models (Spinel has no `eval`, so not Ruby); `./<app> dbconsole` opens `sqlite3` ([The console](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` evaluates the template expression language over the models (Spinel has no `eval`, so not Ruby); `./<app> dbconsole` opens `sqlite3` (or `mysql` on MySQL) ([The console](background-and-operations.md#the-console)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` in `bin/<app>.rb`: `./<app> name ARGS` runs it with the database connected |
 | `config/application.rb` requires the railties the app uses | `bin/<app>.rb` and `bin/db.rb` require `cybertrain/core` and the [subsystems](#subsystems) the app uses; `require "cybertrain"` is all of them |
 | Edit code, the running app picks it up | Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (`cybertrain server`) |
@@ -366,7 +370,7 @@ uses, and operations.
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` is an Array of Strings matched by substring, case-insensitively (no Regexps or lambdas); it applies to the request log and the development error page ([Filtered parameters](configuration.md#configuration-and-environment-variables)) |
 | Many database adapters | SQLite via FFI, or MySQL 8.0 through the framework's own client; one per build, chosen by the entry `bin/NAME.rb` requires ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` returns the block's value; `raise ActiveRecord::Rollback`; `requires_new: true` savepoints | `Article.transaction { \|c\| ... }` yields the connection and returns nil; leave it by raising; nested calls join the outer transaction, no savepoints ([Transactions](models.md#transactions)) |
-| `has_many :through`, enums, STI, polymorphic associations | Not implemented; `has_many`, `has_one` and `belongs_to` come from foreign keys or one-line declarations, with `dependent:`, `counter_cache:` and one level of `includes` ([Associations](models.md#associations)) |
+| `has_many :through`, enums, STI, polymorphic associations | Enums and STI are not implemented; `has_many`, `has_one` and `belongs_to` come from foreign keys or one-line declarations, with `dependent:`, `counter_cache:`, read-only one-level `has_many ... through:` (no `has_one :through`), polymorphic `belongs_to ... polymorphic: true` and `has_many ... as:`, and nested `includes` ([Associations](models.md#associations)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters`, `where(created_at: t1..t2)` | Typed flavours, as a Spinel method has one return type: `pluck_int` and its kin, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)`; a Time range is `where_between` ([Querying beyond `where`](models.md#querying-beyond-where)) |
 | Any column name; an association can shadow `errors` | ASCII identifiers only; a column named like a framework method or a Ruby keyword generates as `<column>_column`, a clashing association under a fallback name ([Column names](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | `order` takes only `column [ASC\|DESC]` lists; request data goes through an allowlist, raw SQL through `order_sql` ([Ordering](models.md#ordering)). Malformed or deeply nested parameters are a 400 ([Query strings and bodies](requests.md#query-strings-and-bodies)) |
@@ -382,7 +386,7 @@ uses, and operations.
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` in the application's database, the same options; values are Strings, with `fetch_hash`, `fetch_array` and `fetch_int` for the rest; no memory or Redis store ([The cache store](background-and-operations.md#the-cache-store)) |
 | ActionCable client, faye-websocket, websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` keeps a feed connected while the server runs (reconnects, pings, silence detection); `WebSocket::Client` for one synchronous connection; outbound only ([Consuming WebSocket feeds](external-services.md#consuming-websocket-feeds)) |
 | `Time.zone = "Asia/Tokyo"`, `time.in_time_zone`, ActiveSupport's bundled zone data | `Cybertrain::TimeZone.find("Asia/Tokyo")` reads the system's TZif files (`/usr/share/zoneinfo`, or `TZDIR`) and converts Integer epoch seconds (`utc_offset_at`, `utc_to_local`, `local_to_utc`); `c.time_zone` sets `Time.zone` for the whole application, `in_time_zone` answers a small value with the wall fields, and a Time stays a UTC instant (no TimeWithZone, `time.hour` is UTC) ([Time zones](configuration.md#time-zones)) |
-| `get "up" => "rails/health#show"` (a route to a controller) | `GET /up` is built in, answered before static files, session and router, so no `before_action` runs; it checks the database, the worker and the WebSocket feeds, `200 ok` or `503` ([Operations](background-and-operations.md#operations-backups-vacuum-health-check)) |
+| `get "up" => "rails/health#show"` (a route to a controller) | `GET /up` is built in, answered before static files, session and router, so no `before_action` runs; it checks the database, the worker, the WebSocket feeds and the application's `health_checks`, `200 ok` or `503` ([Operations](background-and-operations.md#operations-backups-vacuum-health-check)) |
 | `bin/rails db:...` tasks for backups (none built in) | `./<app> db backup PATH` / `db backup DIR/ --keep N` (`VACUUM INTO`, mode 0600, renamed into place) and `./<app> db vacuum` |
 
 <!-- table-foot: Not exhaustive: docs/design.md §8 ("What was deliberately left out") is the fuller record. -->

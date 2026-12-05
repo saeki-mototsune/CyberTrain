@@ -220,8 +220,9 @@ Remove the `#` in front of `# allocator = "jemalloc"` and the app is built
 linking jemalloc instead of glibc's malloc. The server makes a great many
 small allocations per request. On examples/blog the gain differed between the
 two recorded runs: 1.3 to 1.4 times the requests per second on the dynamic
-pages on 2026-10-09, and within a few percent (the POST 18% faster on one
-core) in the latest one ([benchmark.md](benchmark.md)). Measure it on your
+pages on 2026-10-09, and within the run-to-run spread in the latest one,
+2026-11-24 ([benchmark.md](benchmark.md)); an earlier run, 2026-11-05, had
+the POST 18% faster on one core. Measure it on your
 own app before relying on it. Both your machine and the server then need `libjemalloc-dev`
 (installed in 1-1 and 3-2); without it the build stops with
 `cannot find -ljemalloc`.
@@ -1248,8 +1249,11 @@ dist/notes feeds status                       # each feed's last reported status
 
 ## cybertrain's current limits (what to keep in mind in production)
 
-- **SQLite is the only database.** It is meant to run on one server; it cannot
-  be scaled out (for more processes on that server, see part 9).
+- **This tutorial's database is SQLite.** It is meant to run on one server; it
+  cannot be scaled out (for more processes on that server, see part 9).
+  cybertrain also runs on MySQL 8.0, chosen when the app is built
+  ([MySQL](guide/configuration.md#mysql)), but jobs, streams, leases and
+  scheduled tasks are guaranteed in one process only for now.
 - **Connections fail for a few seconds during a restart (a deploy).** On
   SIGTERM the server stops accepting new connections and finishes answering
   the requests in flight before it exits, but connections that arrive before

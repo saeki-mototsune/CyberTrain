@@ -1,5 +1,5 @@
 ---
-source_sha256: 211b9c4f6e5b4f6692f53296beb167e0af235ec13e81657d1569d289240482f1
+source_sha256: ffbf513f2d49546a88c4112690c0d3bab47dd22ed5e90368607462495307b945
 ---
 # Tâches de fond et exploitation
 
@@ -260,6 +260,11 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   semblables ne sont pas acceptés. Une expression illisible, ou qui ne
   correspond jamais, lève `ArgumentError` en nommant la tâche au chargement
   de `config/app.rb`, ce qui arrête le démarrage.
+- **Le nom.** Le nom d’une tâche n’est ni vide ni fait que d’espaces, n’a
+  pas de caractère de contrôle (il entre dans des entrées de journal d’une
+  ligne et dans l’étiquette `schedule:<name>`), fait au plus 255 caractères
+  et n’est pas celui d’une autre tâche&nbsp;; sinon `ArgumentError` est levée
+  au chargement de `config/app.rb`.
 - **Fuseaux horaires.** `tz:` nomme un fuseau IANA
   ([Fuseaux horaires](configuration.md#time-zones))&nbsp;; sans lui, la tâche
   lit `scheduler_tz` (`CYBERTRAIN_SCHEDULER_TZ`, qui suit le `time_zone` de l’application quand il n’est pas réglé). Une heure murale que

@@ -1,5 +1,5 @@
 ---
-source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
+source_sha256: ec39019d76fa91ae493d88d628f5e0da2bac028424d4b02fb3f33302c23c539e
 ---
 # 模型与数据库
 
@@ -68,8 +68,9 @@ end
 - `change_column_default` 需要 `to:`（SQL 字面量文本，`nil` 表示去掉默认值）；`from:` 指明之前的默认值，使其可以回滚。
 - `change_column_null` 的第四个参数是加上 `NOT NULL` 之前写入 NULL 单元格的值；它不会成为该列的默认值。
 - `remove_foreign_key :articles, :authors` 删除外键，保留该列及其索引（列名不是 `author_id` 时用 `column:` 指定）。
+- `add_foreign_key :comments, :posts`（`column:` 同上，`on_delete:` 同 `t.references`）在 MySQL 上为已有的列添加外键；SQLite 无法给已有的表添加外键，会拒绝它，所以请在 `create_table` 中声明外键，或用 `add_reference` 添加。
 
-`rename_table`，以及带 `from:` 的 `change_column_default`，在 `change` 中会自动反转；`change_column_null` 也是如此，只是回滚 `null: true` 时需要第四个参数来填充之后变成 NULL 的单元格。`change_column`、`remove_reference` 和 `remove_foreign_key` 在 `change` 中不可逆：请编写 `up` 和 `down`。
+`rename_table`，以及带 `from:` 的 `change_column_default`，在 `change` 中会自动反转；`change_column_null` 也是如此，只是回滚 `null: true` 时需要第四个参数来填充之后变成 NULL 的单元格。`change_column`、`remove_reference`、`add_foreign_key` 和 `remove_foreign_key` 在 `change` 中不可逆：请编写 `up` 和 `down`。
 
 <details><summary>重建会拒绝什么，以及重建期间的外键 — CHECK、COLLATE、生成列等</summary>
 
