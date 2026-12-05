@@ -1,5 +1,5 @@
 # cybertrain/test/sentry_receiver -- deprecated since 0.6: the old name of
-# cybertrain/test/telemetry_receiver (docs/design.md D115). It loads that
+# cybertrain/test/telemetry_receiver (docs/design.md D116). It loads that
 # file and keeps the 0.5 names working: Test::SentryReceiver and
 # Test::SentryEnvelope are the new classes, and the envelope's `sentry_`
 # readers answer what its `envelope_` readers answer. Removed in a later

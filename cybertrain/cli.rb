@@ -10,13 +10,15 @@
 #   cybertrain generate mailer NAME [action ...] [--force]
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | build | spin ARGS...
 #   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
+#   cybertrain update [--skip-test]
 #   cybertrain secret [--hex] | setup [--force] | doctor | version | help
 #
 # Every command that runs spin first puts a Spinel of the pinned release on
 # PATH (Toolchain.ensure!), installing it under ~/.cybertrain the first time.
 # Those that build, run or generate for an application first check that its
 # framework is this command's release (FrameworkVersion); `new`, `spin` and
-# the commands that need no application do not. A command from a checkout
+# the commands that need no application do not; `update` moves the
+# application to the command's release instead (Update). A command from a checkout
 # also warns when spin.lock pins another commit (FrameworkVersion.drift,
 # silenced by --unpinned).
 require "cybertrain/version"
@@ -34,6 +36,7 @@ require "cybertrain/cli/build"
 require "cybertrain/cli/toolchain"
 require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
+require "cybertrain/cli/update"
 
 module Cybertrain
   module CLI
@@ -150,6 +153,20 @@ module Cybertrain
             named NAME (or its method name, test_...); -n /TEXT/ the tests
             whose name contains TEXT. A filter never recompiles. Exits 1
             when a test failed, 2 for bad arguments.
+        cybertrain update [--skip-test]
+            Move the application in the current directory to this
+            command's release of the framework, #{Cybertrain::VERSION}: the
+            cybertrain dependency in spin.toml names it (the tag for a git
+            dependency, the release for an index one), the framework's
+            tables leave spin.lock, and the Dockerfile and
+            .github/workflows/ci.yml name it when they name a release.
+            Then relock (cybertrain spin lock) and run the tests as
+            `cybertrain test` does: generate, compile with the new
+            framework and this command's Spinel, run. To move to a newer
+            release, install its command first (gem install cybertrain).
+            A path dependency is refused; a git ref that names no release
+            (a branch) is kept, and only relocked.
+            --skip-test: edit the files only (no spin, no Spinel, no tests).
         --unpinned (with generate, db, migration, server, build or test)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the
@@ -195,6 +212,7 @@ module Cybertrain
       when "server" then run_in_app(unpinned) { |name| run_server(name, argv) }
       when "build" then run_in_app(unpinned) { |name| build_app(name) }
       when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
+      when "update" then run_update(argv)
       when "spin" then run_spin_passthrough(argv)
       when "secret"
         puts secret_text(argv[1, argv.size - 1])
@@ -408,6 +426,16 @@ module Cybertrain
                                        FrameworkVersion.source_commit)
       puts warning unless warning == ""
       nil
+    end
+
+    # `cybertrain update [--skip-test]`: no framework check, since moving
+    # the application to this command's release is what it is for.
+    def self.run_update(argv)
+      if Build.app_name(".") == ""
+        puts "error: no spin.toml with a [package] name here; run this inside a cybertrain application"
+        return 1
+      end
+      Update.run(".", argv[1, argv.size - 1], Cybertrain::VERSION)
     end
 
     # `cybertrain build`: the one dist/ name check, made before the toolchain

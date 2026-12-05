@@ -1,4 +1,4 @@
-# cybertrain/telemetry -- the telemetry sender (docs/design.md D88, D115):
+# cybertrain/telemetry -- the telemetry sender (docs/design.md D88, D116):
 # `require "cybertrain/telemetry"` in bin/NAME.rb (or `require
 # "cybertrain"`, which loads it) installs
 # Cybertrain::ErrorReporter::TelemetrySender as the reporter's sender, and

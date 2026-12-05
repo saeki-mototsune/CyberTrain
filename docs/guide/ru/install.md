@@ -1,5 +1,5 @@
 ---
-source_sha256: 58eb1b182b4b40d2b9bb83fbd0acf6a3aba8aed6c2aad42fb14eff275f453783
+source_sha256: 6925a485a247e6cafa387cc58b5eb600b1401cd767458980b6ce698583f09524
 ---
 # Установка
 
@@ -159,6 +159,10 @@ cybertrain doctor
   компилирует все тесты из `test/` в одну программу (только когда что-то
   изменилось) и запускает её, оставляя тесты, названные аргументами (см.
   [Тестирование приложения](testing.md#running-the-tests)).
+- `cybertrain update [--skip-test]` переводит приложение на релиз этой
+  команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
+  затем перефиксирует зависимости и запускает тесты; `--skip-test` только
+  вносит правки ([Обновление](upgrading.md#change-the-version)).
 - `cybertrain spin ARGS...` запускает `spin` с зафиксированным Spinel из
   любого каталога (`cybertrain spin test`, `cybertrain spin run gen -- --check`).
 - `cybertrain secret [--hex]` выводит новый случайный секрет для

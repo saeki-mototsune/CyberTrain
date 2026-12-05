@@ -1,4 +1,4 @@
-# cybertrain/sentry_dsn -- deprecated since 0.6 (docs/design.md D115): the
+# cybertrain/sentry_dsn -- deprecated since 0.6 (docs/design.md D116): the
 # DSN reader is spinel-telemetry's SpinelTelemetry::Dsn, the same methods
 # (`from_text`, `problem`, the `dsn_` readers). Cybertrain::SentryDsn names
 # it for code written against 0.5. Removed in a later minor release

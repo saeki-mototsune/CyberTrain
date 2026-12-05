@@ -439,7 +439,7 @@ way; the script or workflow step that checks it says so in its comment.
   is made in spinel-mysql too, when the code it changes is there.
 - **The telemetry sender stands alone.** The error reports' envelope, DSN
   and sampling are spinel-telemetry, a library of its own
-  ([docs/design.md](docs/design.md) D115), which loads nothing of
+  ([docs/design.md](docs/design.md) D116), which loads nothing of
   cybertrain and opens no connection; spinel-telemetry's
   `script/check-standalone` guards that in its repository.
   `cybertrain/telemetry.rb` is the adapter: it copies each
@@ -796,7 +796,7 @@ find its checkout with `script/spinel_mysql_path.rb`.
 
 The error reports' sender is
 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
-(docs/design.md D115), under the module `SpinelTelemetry`, and it is
+(docs/design.md D116), under the module `SpinelTelemetry`, and it is
 worked on as spinel-mysql is: a git dependency in `spin.toml` whose `ref`
 is a `vX.Y.Z` tag, the commit pinned by `spin.lock`, relocked by hand
 after a spinel-telemetry release (tag spinel-telemetry, then set `ref` on

@@ -5,7 +5,7 @@ require "cybertrain/test"
 require "cybertrain/test/telemetry_receiver"
 require_relative "support/log_capture"
 
-# The telemetry sender (docs/design.md D88, D115) against
+# The telemetry sender (docs/design.md D88, D116) against
 # Cybertrain::Test::TelemetryReceiver: one envelope per event with the
 # protocol's auth header, the DSN's path prefix, the sample rate, the
 # frames of a backtrace, and a refusing, rate-limiting, silent or blocked
