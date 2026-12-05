@@ -107,12 +107,16 @@ end
   cells before `NOT NULL` is added; it never becomes the column's default.
 - `remove_foreign_key :articles, :authors` drops the key and keeps the
   column and its index (`column:` names another column than `author_id`).
+- `add_foreign_key :comments, :posts` (`column:` as above, `on_delete:` as
+  for `t.references`) adds a key to an existing column on MySQL; SQLite
+  cannot add one to an existing table and refuses it, so declare the key
+  in `create_table` or add it with `add_reference` there.
 
 `rename_table`, and `change_column_default` with `from:`, reverse themselves
 inside `change`; so does `change_column_null`, except that rolling back
 `null: true` needs the fourth argument for the cells that became NULL since.
-`change_column`, `remove_reference` and `remove_foreign_key` are irreversible
-in `change`: write `up` and `down`.
+`change_column`, `remove_reference`, `add_foreign_key` and `remove_foreign_key`
+are irreversible in `change`: write `up` and `down`.
 
 <details><summary>What a rebuild refuses, and foreign keys during one — CHECK, COLLATE, generated columns and the rest</summary>
 

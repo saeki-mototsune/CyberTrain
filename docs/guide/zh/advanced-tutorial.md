@@ -1,5 +1,5 @@
 ---
-source_sha256: 219edacd62f983f7fc41bc0d331063b74c9f4a149b94ca1c0e918e180346de2c
+source_sha256: de08e94eacd0b958335823118ed3563b5ece6a0e36c8a79a56a6bbebcffa5bf4
 title: "进阶教程：把博客继续推进"
 description: "用 CyberTrain 继续推进入门指南中的博客：组件和辅助方法、用 Turbo Streams 实时推送评论、后台作业、JSON、登录、上传的封面图片，以及用 cybertrain build 为部署而构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -606,10 +606,10 @@ kamal deploy   # 之后的每次部署
 - 数据库是通过 Spinel 的 FFI 访问的 SQLite，或 MySQL 8.0；每次构建一种。
 - 没有回溯（backtrace）：错误只显示类、消息、请求行以及模板名/行号。
 - 视图中拼错的属性会抛出异常（`undefined method 'titel' for Article`）；值为 `nil` 的列则渲染为空。
-- 关联来自外键或一行声明；不支持 `has_many :through`、枚举、STI 或多态关联。
+- 关联来自外键或一行声明，包括只读的一层 `has_many :through` 和多态 `belongs_to`；不支持枚举、STI 或 `has_one :through`。
 - 不支持 `constraints` 或 `mount`；JSON 用 `render json:` 返回（没有 JSON 模板）。
 - 在脚手架生成的模型中，只有第一个字符串字段会获得默认的存在性验证。
-- 生成器对 `app/controllers`、`app/models`、`app/helpers`、`app/components` 和 `app/jobs` 使用词法扫描（正则表达式），而不是解析器。
+- 生成器对 `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/` 使用词法扫描（正则表达式），而不是解析器。
 - 作业至少运行一次；广播只会到达发送时打开着的页面，或在一分钟内重新连接的页面。
 - 视图在构建时嵌入：即使只修改了视图，也需要运行 `cybertrain build` 并重启，改动才能到达生产环境。
 - 在与运行机器相同的操作系统和 CPU 上构建 `dist/`：该二进制文件链接系统的 SQLite。

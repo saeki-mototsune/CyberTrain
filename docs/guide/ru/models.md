@@ -1,5 +1,5 @@
 ---
-source_sha256: ad8bebd629a02d9e4df233a2eb0614ad13e09fcb119e91556ce13fa28c375da4
+source_sha256: ec39019d76fa91ae493d88d628f5e0da2bac028424d4b02fb3f33302c23c539e
 ---
 # Модели и база данных
 
@@ -115,11 +115,15 @@ end
   не становится.
 - `remove_foreign_key :articles, :authors` удаляет ключ, а столбец и его
   индекс оставляет (`column:` называет другой столбец, чем `author_id`).
+- `add_foreign_key :comments, :posts` (`column:` как выше, `on_delete:` как
+  у `t.references`) добавляет ключ к существующему столбцу на MySQL; SQLite
+  не умеет добавлять ключ к существующей таблице и отказывает, так что
+  объявите ключ в `create_table` или добавьте его через `add_reference`.
 
 `rename_table` и `change_column_default` с `from:` обращаются сами внутри
 `change`; `change_column_null` тоже, только для отката `null: true` нужен
 четвёртый аргумент для ячеек, ставших NULL с тех пор. `change_column`,
-`remove_reference` и `remove_foreign_key` в `change` необратимы: напишите
+`remove_reference`, `add_foreign_key` и `remove_foreign_key` в `change` необратимы: напишите
 `up` и `down`.
 
 <details><summary>Что перестройка отвергает и внешние ключи во время неё — CHECK, COLLATE, генерируемые столбцы и прочее</summary>

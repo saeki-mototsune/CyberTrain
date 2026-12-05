@@ -237,6 +237,10 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   are not accepted. An expression that cannot be parsed, or never matches,
   raises `ArgumentError` naming the task when `config/app.rb` loads, so the
   boot stops.
+- **The name.** A task's name is not empty or only spaces, has no control
+  characters (it goes into one-line log entries and the `schedule:<name>`
+  tag), is at most 255 characters and is not another task's; any other
+  raises `ArgumentError` when `config/app.rb` loads.
 - **Time zones.** `tz:` names an IANA zone ([Time zones](configuration.md#time-zones));
   without it the task reads `scheduler_tz` (`CYBERTRAIN_SCHEDULER_TZ`,
   which follows the application's `time_zone` when unset). A wall time that a daylight-saving jump skips does not run that

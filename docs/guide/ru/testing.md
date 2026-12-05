@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
+source_sha256: 751cc954022ded2f46862814b6a3abcadac7b4e796d546bd83f6ad05aa708b24
 ---
 # Тестирование приложения
 
@@ -62,11 +62,12 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-Базовых классов три, те же, что в Rails: `ActiveSupport::TestCase`
+Базовых классов четыре, те же, что в Rails: `ActiveSupport::TestCase`
 (модели, задачи, почтовики — всё, что обходится без запроса),
 `ActionDispatch::IntegrationTest` (запросы,
-[Интеграционные тесты](#integration-tests)) и `ViewComponent::TestCase`
-(`render_inline`, [Тестирование потоков и компонентов](#testing-streams-and-components)).
+[Интеграционные тесты](#integration-tests)), `ViewComponent::TestCase`
+(`render_inline`, [Тестирование потоков и компонентов](#testing-streams-and-components))
+и `ActionMailer::TestCase` (классы почтовиков, [Тестирование почты](#testing-mail)).
 Приложение может положить свой базовый класс в `test/test_helper.rb` или
 `test/support/` и наследоваться от него. Вспомогательные методы, константы
 и `private` пишутся в теле класса, как в Rails; каждый тест выполняется на

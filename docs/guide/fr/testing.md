@@ -1,5 +1,5 @@
 ---
-source_sha256: 3ad72f13e70462e79338d6751bb541af665bd6001db8238f6bb72bdbbe1ab072
+source_sha256: 751cc954022ded2f46862814b6a3abcadac7b4e796d546bd83f6ad05aa708b24
 ---
 # Tester une application
 
@@ -62,11 +62,12 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-Il y a trois classes de base, celles de Rails&nbsp;: `ActiveSupport::TestCase`
+Il y a quatre classes de base, celles de Rails&nbsp;: `ActiveSupport::TestCase`
 (modèles, jobs, mailers, tout ce qui se passe sans requête),
 `ActionDispatch::IntegrationTest` (les requêtes,
-[Tests d’intégration](#integration-tests)) et `ViewComponent::TestCase`
-(`render_inline`, [Tester les flux et les composants](#testing-streams-and-components)).
+[Tests d’intégration](#integration-tests)), `ViewComponent::TestCase`
+(`render_inline`, [Tester les flux et les composants](#testing-streams-and-components))
+et `ActionMailer::TestCase` (les classes de mailer, [Tester le courrier](#testing-mail)).
 Une application peut placer sa propre classe de base dans
 `test/test_helper.rb` ou `test/support/` et en hériter. Les méthodes
 d’aide, les constantes et `private` vont dans le corps de la classe comme

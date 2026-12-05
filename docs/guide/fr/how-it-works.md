@@ -1,5 +1,5 @@
 ---
-source_sha256: 0722c207fe4b866893f0941ebbddd966124859ab24016983e256890c19a52210
+source_sha256: 8be46c5e1fb6f0c9ec41d599fd97ff65f3d5bf402f63774f30b7acf7d647b54f
 description: Comment une application CyberTrain est construite et exécutée (génération de code à la compilation, sous-systèmes optionnels, vues interprétées, serveur HTTP, SQLite via FFI, boucle de développement) et les différences avec Rails.
 ---
 # Fonctionnement
@@ -8,7 +8,7 @@ Cette page explique comment une application CyberTrain est construite et exécut
 
 ## Génération de code à la compilation
 
-`spin run gen` (`bin/gen.rb`) exécute le DSL `create_table` de `db/schema.rb` et le DSL `Routes.draw` de `config/routes.rb` pour obtenir les *données* des tables et des routes. Il fait séparément un **balayage lexical** (des regex, pas un parseur — Spinel n’en expose aucun à l’exécution) de `app/controllers/**/*.rb` et `app/models/**/*.rb` à la recherche des affectations `@ivar =`, des noms `before_action`/`after_action`/`rescue_from ... with:`, des lignes `helper_method`, `layout` et `rate_limit`, des `include` de concerns et des `def` sans argument. Il balaie de la même façon `app/helpers`, `app/components`, `app/jobs` et `test/`, et lit les lignes `require "cybertrain/..."` de `bin/<app>.rb` ([Sous-systèmes](#subsystems)). Il met une empreinte sur les fichiers de `app/assets/`, `app/javascript/` et `vendor/javascript/`, lit `config/importmap.rb` comme du texte, et lit les dictionnaires de `config/locales/` avec un lecteur YAML à lui.
+`spin run gen` (`bin/gen.rb`) exécute le DSL `create_table` de `db/schema.rb` et le DSL `Routes.draw` de `config/routes.rb` pour obtenir les *données* des tables et des routes. Il fait séparément un **balayage lexical** (des regex, pas un parseur — Spinel n’en expose aucun à l’exécution) de `app/controllers/**/*.rb` et `app/models/**/*.rb` à la recherche des affectations `@ivar =`, des noms `before_action`/`after_action`/`rescue_from ... with:`, des lignes `helper_method`, `layout` et `rate_limit`, des `include` de concerns et des `def` sans argument. Il balaie de la même façon `app/helpers`, `app/components`, `app/jobs`, `app/mailers` et `test/`, et lit les lignes `require "cybertrain/..."` de `bin/<app>.rb` ([Sous-systèmes](#subsystems)). Il met une empreinte sur les fichiers de `app/assets/`, `app/javascript/` et `vendor/javascript/`, lit `config/importmap.rb` comme du texte, et lit les dictionnaires de `config/locales/` avec un lecteur YAML à lui.
 
 À partir de cela, il écrit du Ruby simple et lisible sous `gen/`&nbsp;:
 
@@ -19,6 +19,7 @@ Cette page explique comment une application CyberTrain est construite et exécut
 - `gen/helpers.rb`&nbsp;: le dispatch d’un appel fait dans un template vers les modules de helpers de l’application ([Helpers de l’application](template-language.md#application-helpers))&nbsp;;
 - `gen/components.rb`&nbsp;: le `view_assigns` et la table des méthodes de chaque composant, et la table qui va du nom d’un composant à sa classe ([Composants](template-language.md#components))&nbsp;;
 - `gen/jobs.rb`&nbsp;: `perform_later` et les branches de reprise de chaque classe de job&nbsp;;
+- `gen/mailers.rb`&nbsp;: les actions de chaque classe de mailer comme méthodes de classe, `with(params)` et `view_assigns` ([Classes de mailer](external-services.md#mailer-classes))&nbsp;;
 - `gen/console.rb`&nbsp;: les modèles que la console peut nommer ([La console](background-and-operations.md#the-console))&nbsp;;
 - `gen/assets.rb`&nbsp;: les chemins des assets avec empreinte et l’import map ([Assets](assets.md)), avec les fichiers à empreinte dans `public/assets/`&nbsp;;
 - `gen/locales.rb`&nbsp;: les dictionnaires de l’application en deux Hash, que lit `I18n.t` ([Internationalisation](i18n.md#dictionaries))&nbsp;;
@@ -89,7 +90,7 @@ Le serveur appelle un `HttpHandler` (`call(request) -> Response`)&nbsp;; `Contex
 
 ## SQLite via FFI
 
-Les modèles parlent à SQLite directement via `ffi_func`/`ffi_lib` de Spinel — pas d’extension C, pas de gem. Chaque requête est paramétrée, jamais interpolée. C’est le seul adaptateur aujourd’hui (PostgreSQL via la FFI de `libpq` est noté comme travail futur possible).
+Les modèles parlent à SQLite directement via `ffi_func`/`ffi_lib` de Spinel — pas d’extension C, pas de gem. Chaque requête est paramétrée, jamais interpolée. SQLite est l’adaptateur par défaut&nbsp;; l’autre est MySQL 8.0, choisi à la construction de l’application ([MySQL](models.md#mysql)). PostgreSQL via la FFI de `libpq` est noté comme travail futur possible.
 
 Un pool (`SizedQueue`, 4 connexions par défaut) distribue des connexions avec&nbsp;:
 
@@ -148,7 +149,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` ([La console](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` (ou `mysql` sur MySQL) ([La console](background-and-operations.md#the-console)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` dans `bin/<app>.rb`&nbsp;: `./<app> name ARGS` la lance avec la base de données connectée |
 | `config/application.rb` requiert les railties que l’application utilise | `bin/<app>.rb` et `bin/db.rb` requièrent `cybertrain/core` et les [sous-systèmes](#subsystems) que l’application utilise&nbsp;; `require "cybertrain"` les charge tous |
 | Modifiez le code, l’application en cours d’exécution le prend en compte | Les modifications Ruby apparaissent tout de suite grâce à un aperçu CRuby&nbsp;; le binaire compilé reprend le port quand sa compilation se termine (`cybertrain server`) |
@@ -171,7 +172,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` est un Array de String comparées par sous-chaîne, sans tenir compte de la casse (ni Regexp ni lambdas)&nbsp;; il s’applique au journal des requêtes et à la page d’erreur de développement ([Paramètres filtrés](configuration.md#configuration-and-environment-variables)) |
 | De nombreux adaptateurs de base de données | SQLite via FFI, ou MySQL 8.0 par le client propre au framework&nbsp;; un seul par build, choisi par le point d’entrée que requiert `bin/NAME.rb` ([MySQL](models.md#mysql)) |
 | `Article.transaction { ... }` renvoie la valeur du bloc&nbsp;; `raise ActiveRecord::Rollback`&nbsp;; savepoints avec `requires_new: true` | `Article.transaction { \|c\| ... }` passe la connexion au bloc et renvoie nil&nbsp;; on en sort en levant une exception&nbsp;; les appels imbriqués rejoignent la transaction externe, pas de savepoints ([Transactions](models.md#transactions)) |
-| `has_many :through`, enums, STI, associations polymorphes | Non implémenté&nbsp;; `has_many`, `has_one` et `belongs_to` viennent des clés étrangères ou de déclarations d’une ligne, avec `dependent:`, `counter_cache:` et un niveau d’`includes` ([Associations](models.md#associations)) |
+| `has_many :through`, enums, STI, associations polymorphes | Les enums et la STI ne sont pas implémentés&nbsp;; `has_many`, `has_one` et `belongs_to` viennent des clés étrangères ou de déclarations d’une ligne, avec `dependent:`, `counter_cache:`, `has_many ... through:` en lecture seule sur un niveau (pas de `has_one :through`), `belongs_to ... polymorphic: true` et `has_many ... as:` polymorphes, et des `includes` imbriqués ([Associations](models.md#associations)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters`, `where(created_at: t1..t2)` | Des variantes typées, car une méthode Spinel a un seul type de retour&nbsp;: `pluck_int` et ses semblables, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)`&nbsp;; un intervalle de Time s’écrit `where_between` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)) |
 | N’importe quel nom de colonne&nbsp;; une association peut masquer `errors` | Des identifiants ASCII uniquement&nbsp;; une colonne nommée comme une méthode du framework ou un mot-clé Ruby est générée sous `<column>_column`, une association qui entre en conflit sous un nom de repli ([Noms de colonnes](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | `order` n’accepte que des listes `column [ASC\|DESC]`&nbsp;; les données de la requête passent par une liste blanche, le SQL brut par `order_sql` ([Tri](models.md#ordering)). Des paramètres mal formés ou trop imbriqués donnent une 400 ([Chaînes de requête et corps](requests.md#query-strings-and-bodies)) |
@@ -187,7 +188,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` dans la base de l’application, avec les mêmes options&nbsp;; les valeurs sont des Strings, avec `fetch_hash`, `fetch_array` et `fetch_int` pour le reste&nbsp;; pas de stockage en mémoire ni Redis ([Le cache](background-and-operations.md#the-cache-store)) |
 | Client ActionCable, faye-websocket, websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` garde un flux connecté tant que le serveur tourne (reconnexions, pings, détection de silence)&nbsp;; `WebSocket::Client` pour une connexion synchrone unique&nbsp;; sortant uniquement ([Consommer des flux WebSocket](external-services.md#consuming-websocket-feeds)) |
 | `Time.zone = "Asia/Tokyo"`, `time.in_time_zone`, les données de fuseaux fournies avec ActiveSupport | `Cybertrain::TimeZone.find("Asia/Tokyo")` lit les fichiers TZif du système (`/usr/share/zoneinfo`, ou `TZDIR`) et convertit des secondes epoch Integer (`utc_offset_at`, `utc_to_local`, `local_to_utc`)&nbsp;; `c.time_zone` fixe `Time.zone` pour toute l’application, `in_time_zone` renvoie une petite valeur avec les champs muraux, et un Time reste un instant UTC (pas de TimeWithZone, `time.hour` est en UTC) ([Fuseaux horaires](configuration.md#time-zones)) |
-| `get "up" => "rails/health#show"` (une route vers un contrôleur) | `GET /up` est intégré et reçoit sa réponse avant les fichiers statiques, la session et le routeur, donc aucun `before_action` ne s’exécute&nbsp;; il interroge la base de données, le worker et les flux WebSocket, `200 ok` ou `503` ([Exploitation](background-and-operations.md#operations-backups-vacuum-health-check)) |
+| `get "up" => "rails/health#show"` (une route vers un contrôleur) | `GET /up` est intégré et reçoit sa réponse avant les fichiers statiques, la session et le routeur, donc aucun `before_action` ne s’exécute&nbsp;; il interroge la base de données, le worker, les flux WebSocket et les `health_checks` de l’application, `200 ok` ou `503` ([Exploitation](background-and-operations.md#operations-backups-vacuum-health-check)) |
 | Tâches `bin/rails db:...` pour les sauvegardes (aucune intégrée) | `./<app> db backup PATH` / `db backup DIR/ --keep N` (`VACUUM INTO`, mode 0600, renommé à sa place) et `./<app> db vacuum` |
 
 <!-- table-foot: Liste non exhaustive&nbsp;: `docs/design.md` §8 («&nbsp;What was deliberately left out&nbsp;») en est l’inventaire plus complet. -->
