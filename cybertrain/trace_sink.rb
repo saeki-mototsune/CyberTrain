@@ -89,6 +89,19 @@ module Cybertrain
   end
 
   class TraceSink
+    # The sink's clock, microseconds since the epoch: what a site passes
+    # as `micros` and `started_micros` (an `elapsed_micros` is measured on
+    # the monotonic clock). A site reads it only when the sink asked
+    # ({#observes_sql?} and the like), so the base's, which no site reads,
+    # answers 0; the
+    # telemetry sink's is Cybertrain::Clock's, so the time read is the
+    # framework's one clock (docs/design.md D81).
+    # @return [Integer]
+    # @api public
+    def sink_micros
+      0
+    end
+
     # Waits up to `seconds` for what the sink queued to be sent; true when
     # nothing is left. Each role's stop calls it, through
     # ErrorReporter#drain_reports.
@@ -116,13 +129,5 @@ module Cybertrain
   # @api public
   def self.trace_sink=(sink)
     @trace_sink = sink
-  end
-
-  # The wall clock in microseconds since the epoch, what the sinks' times
-  # are.
-  # @return [Integer]
-  # @api private
-  def self.trace_micros
-    Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond)
   end
 end

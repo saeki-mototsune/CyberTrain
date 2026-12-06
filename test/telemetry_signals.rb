@@ -64,7 +64,7 @@ end
 # it, `pause` seconds of work, the action named, a 200 after 12 ms.
 def run_request(pause)
   sink = Cybertrain.trace_sink
-  sink.request_started("GET", "/articles", Cybertrain.trace_micros)
+  sink.request_started("GET", "/articles", sink.sink_micros)
   DB.with { |c| insert_article(c) }
   Cybertrain::Logger.current_scope.scope_where = "ArticlesController#index"
   Cybertrain.logger.tagged("billing") { log_inside }
@@ -182,6 +182,16 @@ test "a request's summary is logged at warn for a 4xx and error for a 5xx" do
   refute Cybertrain::ErrorReporter::TelemetrySink.bookkeeping_sql?("(SELECT 1)")
   assert_equal "SQL SELECT", Cybertrain::ErrorReporter::TelemetrySink.sql_frame_text("(select 1)")
   assert_equal "SQL SQL", Cybertrain::ErrorReporter::TelemetrySink.sql_frame_text("")
+end
+
+test "a request id that is no UUID gives a trace id derived from it, the same each time" do
+  sink = Cybertrain::ErrorReporter::TelemetrySink
+  assert_equal "dfe563530970176df2d269f92c23e1bf", sink.derived_trace_id("request-123")
+  tags = Array.new(0) { "" }
+  proxied = Cybertrain::Logger::Scope.new("request-123", "GET", "/", "", tags, -1, no_context)
+  assert_equal "dfe563530970176df2d269f92c23e1bf", sink.trace_id_of(proxied)
+  assert_equal TRACE_ID, sink.trace_id_of(request_scope)
+  assert_equal "", sink.trace_id_of(Cybertrain::Logger::NO_SCOPE)
 end
 
 test "traces: the request as a transaction, a span per statement, its profile beside it" do

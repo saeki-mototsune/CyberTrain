@@ -179,14 +179,17 @@ module Cybertrain
         return run_statement_now(sql, binds, epoch) unless sink.observes_sql?
 
         sink.sql_started(sql)
-        started = Cybertrain.trace_micros
+        # When it started on the sink's clock; how long it took on the
+        # monotonic one, which a test's travel_to does not stop (D81).
+        started = sink.sink_micros
+        mono = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond)
         begin
           rows = run_statement_now(sql, binds, epoch)
         rescue StandardError => e
-          sink.sql_ran(sql, "sqlite", started, Cybertrain.trace_micros - started)
+          sink.sql_ran(sql, "sqlite", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
           raise e
         end
-        sink.sql_ran(sql, "sqlite", started, Cybertrain.trace_micros - started)
+        sink.sql_ran(sql, "sqlite", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
         rows
       end
 

@@ -188,6 +188,8 @@ module Cybertrain
       SAMPLE_INTERVAL = 0.01
       # The frame every profiled sample ends with.
       ROOT_FRAME = "Cybertrain request"
+      # The digits of a derived trace id ({derived_trace_id}).
+      HEX_DIGITS = "0123456789abcdef"
 
       # What one request on one thread has gathered: its start, its trace,
       # its spans, the database time, and, when it is profiled, its profile
@@ -225,6 +227,9 @@ module Cybertrain
         @profiles = Array.new(0) { TelemetrySink.blank_profile }
         @in_flight = 0
         @started = false
+        # One wake at most in @wake: a record queued while a send is slow
+        # adds none (docs/design.md D119).
+        @wake_pending = false
         @dropped = 0
         @profiled = Array.new(0) { RequestTrace.new(Logger::NO_SCOPE, "", "", 0, "", "", TelemetrySink.blank_profile) }
         @sampling = false
@@ -277,6 +282,9 @@ module Cybertrain
       # `profiles_sample_rate`.
       # @api public
       def request_started(request_method, path, micros)
+        # A trace this thread never finished stops being sampled.
+        stale = Thread.current[TRACE_KEY]
+        stop_profile(stale) if !stale.nil? && stale.trace_profiled
         scope = Logger.current_scope
         trace_id = TelemetrySink.trace_id_of(scope)
         sent = TelemetrySink.drawn?(Cybertrain.config.traces_sample_rate)
@@ -335,6 +343,15 @@ module Cybertrain
         "SQL #{TelemetrySink.first_word(sql)}"
       end
 
+      # The framework's clock ({Clock.now_micros}): a request's, a
+      # statement's and a line's times follow a test's travel_to like
+      # every other time the framework reads (docs/design.md D81).
+      # @return [Integer]
+      # @api public
+      def sink_micros
+        Clock.now_micros
+      end
+
       # Waits up to `seconds` for the outbox to be sent; true once it is
       # empty and nothing is in flight.
       # @param seconds [Float]
@@ -342,7 +359,7 @@ module Cybertrain
       # @api public
       def drain_sink(seconds)
         deadline = Clock.monotonic + seconds.to_f
-        @wake << 1 if @started
+        nudge if @started
         while true
           return true if idle?
           return false if Clock.monotonic >= deadline
@@ -385,7 +402,44 @@ module Cybertrain
       # request.
       # @api private
       def self.trace_id_of(scope)
-        SpinelTelemetry::Client.trace_id_for(scope.scope_request_id)
+        request_id = scope.scope_request_id
+        id = SpinelTelemetry::Client.trace_id_for(request_id)
+        return id unless id.empty? && !request_id.empty?
+
+        # A proxy's id that is no UUID (`X-Request-Id: request-123`): 32
+        # hex digits derived from it, the same for each of the request's
+        # records, its transaction and its spans.
+        TelemetrySink.derived_trace_id(request_id)
+      end
+
+      # 32 hex digits from `text`: four 32-bit FNV-1a hashes of its bytes
+      # from four offset bases (each product stays below 2**56, so CRuby
+      # and the compiled program agree).
+      # @api private
+      def self.derived_trace_id(text)
+        s = text.to_s # NOTES rule 62
+        out = +""
+        [2_166_136_261, 1_973_160_451, 3_735_928_559, 2_654_435_761].each do |basis|
+          h = basis
+          i = 0
+          while i < s.bytesize
+            h = ((h ^ s.getbyte(i).to_i) * 16_777_619) & 0xffffffff
+            i += 1
+          end
+          out << TelemetrySink.hex8(h)
+        end
+        out
+      end
+
+      # @api private
+      def self.hex8(n)
+        out = +""
+        shift = 28
+        while shift >= 0
+          out << HEX_DIGITS[(n >> shift) & 15, 1].to_s
+          shift -= 4
+        end
+        out
       end
 
       # The Scope's tags other than the request id, as the text line
@@ -504,9 +558,21 @@ module Cybertrain
             @dropped += 1
           else
             @logs << record
-            wake = @logs.size >= SpinelTelemetry::Client::MAX_LOGS
+            wake = @logs.size >= SpinelTelemetry::Client::MAX_LOGS && !@wake_pending
+            @wake_pending = true if wake
             start_delivery_locked
           end
+        end
+        @wake << 1 if wake
+        nil
+      end
+
+      # Wakes the delivery thread unless a wake is already waiting.
+      def nudge
+        wake = false
+        @lock.synchronize do
+          wake = !@wake_pending
+          @wake_pending = true
         end
         @wake << 1 if wake
         nil
@@ -640,7 +706,7 @@ module Cybertrain
         end
         return false if list.empty?
 
-        now = Cybertrain.trace_micros
+        now = sink_micros
         list.each { |t| sample_one(t, now) }
         true
       rescue StandardError
@@ -672,6 +738,9 @@ module Cybertrain
 
       def delivery_step
         @wake.pop(timeout: 1.0)
+        # Cleared before the outbox is taken: a record queued during the
+        # send wakes the next pass.
+        @lock.synchronize { @wake_pending = false }
         send_outbox
         nil
       rescue StandardError, NotImplementedError, SystemStackError, ScriptError => e

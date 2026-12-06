@@ -527,8 +527,10 @@ module Cybertrain
     # @return [nil]
     # @api private
     def reset!(seconds = 2.0)
-      drained = drain_reports(seconds)
-      discard_undelivered unless drained
+      # The trace sink's own timeout is not an undelivered error report:
+      # what is discarded is what the error queue still holds.
+      drain_reports(seconds)
+      discard_undelivered unless idle?
       @lock.synchronize { reset_locked }
       nil
     end

@@ -54,6 +54,14 @@ module Cybertrain
       Time.at(us / 1_000_000, us % 1_000_000).utc
     end
 
+    # {now} in microseconds since the epoch, without building a Time (the
+    # telemetry sink's times, docs/design.md D119).
+    # @return [Integer]
+    # @api public
+    def self.now_micros
+      @travelling ? @micros : Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond)
+    end
+
     # The real time as a UTC Time, whatever a test travelled to (file ages
     # and other readings of the outside world).
     # @return [Time]

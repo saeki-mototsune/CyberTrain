@@ -414,7 +414,8 @@ export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # half of those with a profile
   `RELEASE`, `PRAGMA` or `SET`). Every record carries the environment,
   the release, `sentry.sdk.name` `cybertrain` and its version, and
   `server.address` from `HOSTNAME`. A request's records carry its trace:
-  the request id's 32 hex digits.
+  the request id's 32 hex digits, or, for an id a proxy sent that is no
+  UUID (`X-Request-Id: request-123`), 32 hex digits derived from it.
 - **Traces** (`c.traces_sample_rate`, 0.0). That share of requests is
   sent as a transaction (`http.server`, named by the action, or by the
   path when no action ran; `http.response.status_code`, its status from
@@ -430,14 +431,17 @@ export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # half of those with a profile
   boot the same way: `error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`.
 - Nothing is sent from the thread that logged or served: the records and
   the transactions wait for one thread that sends the records in
-  envelopes of up to 100 at least once a second. At most 1000 records
+  envelopes of up to 100. Idle, it looks for them every second; a send
+  that is slow delays what was queued behind it. At most 1000 records
   and 100 transactions wait; past that, what comes is dropped. A send
   that fails is logged at warn, `telemetry not sent: the collector answered 429`,
   never retried, and that line is not sent itself. A process waits for
   them on its stop as it waits for the error reports.
-- Log lines and SQL go out as they were written, so what you keep out of
-  the log (the `filter_parameters`) stays out; the SQL carries its `?`
-  placeholders, not the values bound to them.
+- Log lines and SQL go out as they were written. `filter_parameters`
+  filters a request's parameters in the request log, not a message you
+  log or the SQL: a value you write into a log line, or into SQL as a
+  literal, is sent as it is. Bound values are not: the SQL carries its
+  `?` placeholders.
 
 ### Upgrading logs and error reports
 

@@ -289,16 +289,6 @@ module Cybertrain
         "#{Logger.three_digits(ms)}Z"
     end
 
-    # The instant a line is written at, in microseconds since the epoch:
-    # the Clock's ({follow_clock}) or the real time, as {timestamp} reads it.
-    # @return [Integer]
-    # @api private
-    def self.line_micros
-      us = @clock_micros
-      us = Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond) if us == -1
-      us
-    end
-
     # @api private
     def self.two_digits(n)
       n < 10 ? "0#{n}" : n.to_s
@@ -669,7 +659,7 @@ module Cybertrain
       # After the write, outside the lock: the telemetry sink queues the
       # line (docs/design.md D119); the core's sink takes nothing.
       sink = Cybertrain.trace_sink
-      sink.forward_line(name, scope, msg.to_s, Logger.line_micros) if sink.forwards_lines?
+      sink.forward_line(name, scope, msg.to_s, sink.sink_micros) if sink.forwards_lines?
       nil
     end
   end

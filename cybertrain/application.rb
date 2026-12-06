@@ -98,7 +98,8 @@ module Cybertrain
     # tags, Config#log_tags) ->
     # HostAuthorization (Config#host_check?: development, or CYBERTRAIN_HOSTS
     # set; the health path exempt) -> SslRedirect (if force_ssl) ->
-    # ErrorPages (in production) -> RequestLogger (unless log_level :none) ->
+    # ErrorPages (in production) -> RequestLogger (unless log_level :none
+    # and the telemetry sink observes no request) ->
     # ContentSecurityPolicyHeader (when config/app.rb or a controller
     # declared a policy) ->
     # Stream::Endpoint (unless stream_path is "") -> HealthCheck (unless
@@ -454,8 +455,12 @@ module Cybertrain
         app = ContentSecurityPolicyHeader.new(app, policy, c.content_security_policy_report_only,
                                               c.content_security_policy_nonce_directives)
       end
-      # The stream path's `s` tokens are logged as [FILTERED].
-      app = RequestLogger.new(app, Cybertrain.logger, c.stream_path) unless c.log_level == :none
+      # The stream path's `s` tokens are logged as [FILTERED]. At :none it
+      # writes no line, so it is left out, unless the telemetry sink
+      # observes requests (docs/design.md D119): it starts their traces.
+      if c.log_level != :none || Cybertrain.trace_sink.observes_requests?
+        app = RequestLogger.new(app, Cybertrain.logger, c.stream_path)
+      end
       app = ErrorPages.new(app, c.public_root) if c.production?
       # Outside ErrorPages, inside the host check: a refused Host is never
       # redirected, and the redirect's host is one the check accepted.
