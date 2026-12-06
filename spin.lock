@@ -15,5 +15,5 @@ requested = "v0.1.3"
 [lock.spinel-telemetry]
 version = "0.2.0"
 git = "https://github.com/saeki-mototsune/spinel-telemetry"
-ref = "e4c3776c2faee24e0dc58313ea80e127d1f4bbd5"
-requested = "claude/kind-volta-e1ezmy"
+ref = "32842b2635ba1b733d0d9fa4c92e4a7939a528e8"
+requested = "v0.2.0"
