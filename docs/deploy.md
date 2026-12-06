@@ -454,16 +454,17 @@ sudo chmod 640 /etc/notes/notes.env
 | `CYBERTRAIN_TRUSTED_PROXY=1` | Caddy は 127.0.0.1 から接続し、訪問者のアドレスを `X-Forwarded-For` に書きます。これを指定するとアプリは `request.client_ip` をそのヘッダから取るので、`rate_limit`（`cybertrain generate authentication` が書くサインインの制限）が Caddy ではなく訪問者ごとに数え、`request.base_url` も https になります |
 | `SPINEL_GC_FULL_INTERVAL=8` | Spinel の GC が full collection を 8 回に 1 回にします。既定の自動調整では、Web サーバーの負荷でほぼ毎回 full になり、8 に固定すると 1 CPU で毎秒のリクエスト数が約 16% 増えます。メモリ使用量は変わりません（[spinel-feedback.md](spinel-feedback.md) の 5） |
 
-必要ならログとエラー報告も設定します。エラー報告をすべて Sentry（または GlitchTip）に送るには、
+必要ならログとエラー報告も設定します。エラー報告をすべてコレクター（GlitchTip や Sentry 互換の
+サービスなど、エンベロープのプロトコルを受け付けるもの）に送るには、
 プロジェクトの DSN を同じファイルに足し、`bin/notes.rb` に
-`require "cybertrain/error_reporter/sentry"` を足してデプロイします（新しいアプリは
+`require "cybertrain/telemetry"` を足してデプロイします（新しいアプリは
 `cybertrain/core` だけを読み込みます。DSN があってこの行がないと、アプリは起動を拒み、足すべき行を
 表示します）。`CYBERTRAIN_LOG_FORMAT=json` にするとログを 1 行 1 つの JSON
 オブジェクトで書きます（ログ収集ツール向け。journal はどちらでも読めます）。
 
 ```sh
 sudo tee -a /etc/notes/notes.env > /dev/null <<EOF
-CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 CYBERTRAIN_RELEASE=2026-11-14
 EOF
 ```
@@ -1087,22 +1088,22 @@ export CYBERTRAIN_SECRET_KEY_BASE="$(openssl rand -hex 32)"   # 初回だけ作�
 `cybertrain new` が書く `.env.example` には、アプリが読むほかの変数が並んでいます。そのうち一つは、
 モデルが `encrypts` を宣言したときから必須になります。`CYBERTRAIN_ENCRYPTION_KEY` がないと、
 そういうアプリは起動しません。鍵は `cybertrain secret --hex` で作ってもう一つの秘密鍵と一緒に
-保管し、下の Sentry の DSN と同じ形で渡します。そのための行も、生成されたファイルにコメントで
+保管し、下のエラーコレクターの DSN と同じ形で渡します。そのための行も、生成されたファイルにコメントで
 用意してあります。`config/deploy.yml` の `env: secret:` の `- CYBERTRAIN_ENCRYPTION_KEY` と、
 `.kamal/secrets` の `CYBERTRAIN_ENCRYPTION_KEY=$CYBERTRAIN_ENCRYPTION_KEY` のコメントを外し、
 シェルで export します（古い cybertrain で作ったファイルにはこの 2 行を足してください）。
 
-エラー報告を Sentry（または GlitchTip）に送るための行は、生成されたファイルにコメントで用意して
-あります。`config/deploy.yml` の `env: secret:` の `- CYBERTRAIN_SENTRY_DSN` と、`.kamal/secrets` の
-`CYBERTRAIN_SENTRY_DSN=$CYBERTRAIN_SENTRY_DSN` のコメントを外し、`bin/notes.rb` に
-`require "cybertrain/error_reporter/sentry"` を足し（新しいアプリはコアだけを読み込みます。この行が
+エラー報告をコレクターに送るための行は、生成されたファイルにコメントで用意して
+あります。`config/deploy.yml` の `env: secret:` の `- CYBERTRAIN_TELEMETRY_DSN` と、`.kamal/secrets` の
+`CYBERTRAIN_TELEMETRY_DSN=$CYBERTRAIN_TELEMETRY_DSN` のコメントを外し、`bin/notes.rb` に
+`require "cybertrain/telemetry"` を足し（新しいアプリはコアだけを読み込みます。この行が
 ないと、DSN を渡されたコンテナは起動を拒んでそう表示します）、同じシェルで DSN を export します。
 `env: clear:` のコメントになっている `CYBERTRAIN_LOG_FORMAT: json` を有効にすると、ログを 1 行
 1 つの JSON オブジェクトで書きます（ログ収集ツール向け）。`kamal app logs` はどちらでも行を
 そのまま表示します。
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42   # Sentry のプロジェクトの DSN
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42   # コレクターのプロジェクトの DSN
 ```
 
 ### 8-4. 最初のデプロイ

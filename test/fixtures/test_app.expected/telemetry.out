@@ -1,0 +1,6 @@
+test/telemetry_dsn_test.rb
+telemetry_dsn: ""
+log_format: :text
+  ok   TelemetryDsnTest: an exported DSN and log format are ignored
+
+1 test, 3 assertions, 0 failures

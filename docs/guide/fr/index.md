@@ -1,5 +1,5 @@
 ---
-source_sha256: 447d7230c2313f3f2c2544e19d67a25e08684ec740ae8e582774f589fce01f08
+source_sha256: b6ff3aa7ad491e1ca39216de5e8616c39c94a3fdc1c7d54757d53bbd82b32a87
 title: Guides
 ---
 # Guides
@@ -18,7 +18,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Internationalisation**](i18n.md) — Dictionnaires dans `config/locales`, `t` et `l`, recherche paresseuse, pluriels, choix de la locale par requête, messages de validation traduits, l’anglais et le japonais fournis
 - [**Configuration**](configuration.md) — `config/app.rb`, variables d’environnement, fuseaux horaires
 - [**Tâches de fond et exploitation**](background-and-operations.md) — Classes de job, nouvelles tentatives, tâches `every` et `cron`, la page des jobs, les rôles de processus `worker` et `feeds`, le cache, la console, sauvegardes, le contrôle de santé
-- [**Journaux et signalement des erreurs**](logs-and-errors.md) — La ligne de journal, les niveaux et les lignes JSON, identifiants de requête et étiquettes, `Cybertrain.error`, abonnés et filtres, l’envoi à Sentry ou GlitchTip
+- [**Journaux et signalement des erreurs**](logs-and-errors.md) — La ligne de journal, les niveaux et les lignes JSON, identifiants de requête et étiquettes, `Cybertrain.error`, abonnés et filtres, l’envoi à un collecteur d’erreurs
 - [**Temps réel**](realtime.md) — Turbo Streams sur Server-Sent Events ou WebSocket, diffusions depuis les actions, les jobs et les flux, noms de flux signés, santé des flux
 - [**HTTP sortant, flux WebSocket et e-mail**](external-services.md) — `HttpClient` avec flux, gzip et Server-Sent Events, `WebSocket.subscribe` avec minuteries et redémarrages, `Mailer` avec mail HTML et `deliver_later`
 - [**Tests**](testing.md) — Écrire les tests d’une application, appels sortants, jobs, journaux et rapports d’erreur, CI

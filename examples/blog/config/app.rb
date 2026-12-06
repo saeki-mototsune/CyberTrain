@@ -41,9 +41,9 @@ Cybertrain.configure do |c|
   # `[NotifyCommentJob 12] [<request id>] new comment 7 on article 1`.
   # c.log_tags = [:request_id]
   # Error reports (a page that fails, a failed or discarded job, a
-  # scheduled task that raises) go to Sentry or GlitchTip when
-  # CYBERTRAIN_SENTRY_DSN is set: in config/deploy.yml's secrets, never
-  # in a file you commit.
+  # scheduled task that raises) go to a collector when
+  # CYBERTRAIN_TELEMETRY_DSN is set: in config/deploy.yml's secrets,
+  # never in a file you commit.
   # `require "cybertrain"` (bin/blog.rb) includes the sender.
 
   # Content Security Policy, sent with every response. Scripts come from
@@ -62,7 +62,7 @@ Cybertrain.configure do |c|
   c.content_security_policy_nonce_directives = %w[script-src style-src]
 end
 
-# Error reports go to a Sentry DSN (CYBERTRAIN_SENTRY_DSN) and to
+# Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN) and to
 # the subscribers added here. A subscriber is a class you write: a
 # subclass of Cybertrain::ErrorSubscriber that defines report(event),
 # which receives each Cybertrain::ErrorEvent on the reporter's own

@@ -141,11 +141,11 @@ Cybertrain::Main.command("report", "report an error it rescued") do |argv|
   0
 end
 
-# Sets a Sentry DSN for this case only (this program does not link the
+# Sets a telemetry DSN for this case only (this program does not link the
 # sender).
 def dsn_for_this_case
-  Cybertrain.config.sentry_dsn = "https://key@sentry.example/1"
-  Cybertrain::Test.after_this_case(-> { Cybertrain.config.sentry_dsn = "" })
+  Cybertrain.config.telemetry_dsn = "https://key@collector.example/1"
+  Cybertrain::Test.after_this_case(-> { Cybertrain.config.telemetry_dsn = "" })
   nil
 end
 
@@ -296,7 +296,7 @@ test "a command waits for the error reports it made before it returns" do
   refute Cybertrain::DB.connected?
 end
 
-test "a Sentry DSN this program cannot send is refused before a command or console runs" do
+test "a telemetry DSN this program cannot send is refused before a command or console runs" do
   base = SEEN.size
   dsn_for_this_case
   assert_equal 1, run(["user", "w@example.com"])

@@ -78,8 +78,9 @@ it, in English and Japanese, with an admin user guarding its `/admin` pages.
 - **Operations** ([guide](https://www.cybertrain.dev/guide/logs-and-errors.html#logs)):
   log lines with the time, the level and tags, a request id on every
   request and in the jobs it queues, JSON lines for a log collector, error
-  reporting (`Cybertrain.error`, subscribers, and Sentry or GlitchTip
-  through `require "cybertrain/error_reporter/sentry"`), and a console
+  reporting (`Cybertrain.error`, subscribers, and sending to a collector
+  that takes the envelope protocol, GlitchTip or a Sentry-compatible
+  service, through `require "cybertrain/telemetry"`), and a console
   over the models.
 
 Not built: `Cc`/`Bcc` and display names in mail, mailer previews
@@ -117,7 +118,7 @@ the realtime endpoint (`turbo_stream_from @article` on a page,
 database; jobs are delivered at least once), `./blog feeds` for WebSocket
 subscriptions, and `./blog console` for a prompt over the models. A new
 app's `bin/blog.rb` requires only the core; jobs, Turbo Streams, feeds, the
-mailer, the cache, rate limiting and sending error reports to Sentry are one `require` line each, so an app
+mailer, the cache, rate limiting and sending error reports to a collector are one `require` line each, so an app
 compiles only what it uses
 ([subsystems](https://www.cybertrain.dev/guide/how-it-works.html#subsystems)).
 
@@ -147,7 +148,7 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Internationalization](https://www.cybertrain.dev/guide/i18n.html) | Dictionaries in `config/locales`, `t` and `l`, lazy lookup, plural forms, the locale per request, translated validation messages |
 | [Configuration](https://www.cybertrain.dev/guide/configuration.html) | `config/app.rb`, environment variables, time zones |
 | [Background work and operations](https://www.cybertrain.dev/guide/background-and-operations.html) | Job classes, retries and concurrency keys (delivered at least once, so make jobs idempotent), `every` and `cron` tasks, the jobs page, the `worker` and `feeds` process roles, the cache store, the console, backups, the health check |
-| [Logs and error reporting](https://www.cybertrain.dev/guide/logs-and-errors.html) | The log line, levels and JSON lines, request ids and tags, `Cybertrain.error`, subscribers and filters, Sentry or GlitchTip |
+| [Logs and error reporting](https://www.cybertrain.dev/guide/logs-and-errors.html) | The log line, levels and JSON lines, request ids and tags, `Cybertrain.error`, subscribers and filters, sending to an error collector |
 | [Realtime](https://www.cybertrain.dev/guide/realtime.html) | Turbo Streams over Server-Sent Events or WebSocket, broadcasts from actions, jobs and feeds, signed stream names, feed health |
 | [Outbound HTTP, WebSocket feeds and e-mail](https://www.cybertrain.dev/guide/external-services.html) | `HttpClient` (streaming, gzip, redirects, Server-Sent Events), `WebSocket.subscribe` (timers, restarts), `Mailer` (HTML mail, `deliver_later`, mailer classes, attachments) |
 | [Testing](https://www.cybertrain.dev/guide/testing.html) | Test classes, fixtures, `cybertrain test`, time travel, components and streams, mail, jobs, outbound calls, logs and error reports, CI |

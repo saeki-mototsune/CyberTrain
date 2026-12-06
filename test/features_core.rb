@@ -17,7 +17,7 @@ require_relative "support/file_tree"
 # through FFI, so its snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 #
-# A boot that is refused exits 1 (fail_boot), so the Sentry DSN case runs
+# A boot that is refused exits 1 (fail_boot), so the telemetry DSN case runs
 # this program again as a child (as test/boot_encryption.rb does) and reads
 # its stdout and exit status.
 CHILD_FLAG = "CYBERTRAIN_FEATURES_CORE_CHILD"
@@ -26,7 +26,7 @@ if ENV[CHILD_FLAG] == "1"
   conf.database_path = ":memory:"
   conf.secret_key_base = "features-core-secret"
   conf.log_level = :none
-  conf.sentry_dsn = ENV["CT_TEST_DSN"].to_s
+  conf.telemetry_dsn = ENV["CT_TEST_DSN"].to_s
   Cybertrain::Application.new(router: Cybertrain::Router.new, url_resolver: ->(name, args, options) { "/" }, name: "shop",
                               config: conf).boot
   puts "booted"
@@ -171,9 +171,9 @@ test "the core links no error sender" do
   refute Cybertrain.error.sender.sends?
 end
 
-test "a Sentry DSN without the sender's line refuses boot, naming the line" do
-  message = "error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: " \
-            "add require \"cybertrain/error_reporter/sentry\" to bin/shop.rb\n"
+test "a telemetry DSN without the sender's line refuses boot, naming the line" do
+  message = "error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: " \
+            "add require \"cybertrain/telemetry\" to bin/shop.rb\n"
   assert_equal ["1", message], boot_child("https://k@h/1")
   assert_equal ["0", "booted\n"], boot_child("")
 end

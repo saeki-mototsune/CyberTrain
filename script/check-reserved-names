@@ -541,9 +541,9 @@ NAME_HOMES = {
   # holding desk (cli/dev_server/holding.rb, Desk#drain, nil as Server's)
   # runs only under CRuby: Spinel never compiles it.
   "drain" => %w[spinel-http/server.rb cybertrain/cli/dev_server/holding.rb],
-  # ErrorReporter::Sender#sender_name ("") and SentrySender's ("sentry"):
-  # one String-typed hook the boot check reads.
-  "sender_name" => %w[cybertrain/error_reporter.rb cybertrain/error_reporter/sentry.rb]
+  # ErrorReporter::Sender#sender_name ("") and TelemetrySender's
+  # ("telemetry"): one String-typed hook the boot check reads.
+  "sender_name" => %w[cybertrain/error_reporter.rb cybertrain/telemetry.rb]
 }.freeze
 # The names phases 4a, 4b, 5a and 5b found most likely to clash must keep
 # a row (4b's `admin?` is left out, see `t` above).

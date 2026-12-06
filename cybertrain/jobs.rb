@@ -58,7 +58,7 @@ module Cybertrain
     # `./<name> jobs ...`: Job::CLI.run with the database connected as for
     # a registered command (a pool of one; no server, scheduler or job
     # thread), in the configured zone. Returns its exit status, or 1 when
-    # the zone is unknown, a Sentry DSN has no sender, or the database
+    # the zone is unknown, a telemetry DSN has no sender, or the database
     # cannot be opened. The rescue sits in this plain method (NOTES rules
     # 32/45). The error reports queued meanwhile are waited for, up to 2
     # seconds, before the database is closed.

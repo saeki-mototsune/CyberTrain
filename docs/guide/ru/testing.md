@@ -1,5 +1,5 @@
 ---
-source_sha256: 751cc954022ded2f46862814b6a3abcadac7b4e796d546bd83f6ad05aa708b24
+source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
 ---
 # Тестирование приложения
 
@@ -124,7 +124,7 @@ cybertrain test -n /article/                            # тесты, в име�
 
 Тестовая программа подключает `cybertrain`, то есть все подсистемы, что бы ни
 подключал `bin/<app>.rb`: `perform_enqueued_jobs`, `assert_emails`,
-`assert_broadcasts` и `Test::SentryReceiver` работают и в приложении на
+`assert_broadcasts` и `Test::TelemetryReceiver` работают и в приложении на
 `cybertrain/core`, а код, который называет подсистему без её строки, проходит
 тесты и останавливается на `spin build`
 ([Подсистемы](how-it-works.md#subsystems)).
@@ -133,8 +133,8 @@ cybertrain test -n /article/                            # тесты, в име�
 `config/app.rb` не задаёт то же самое сам: защита от подделки запросов
 выключена, журнал запросов молчит (уровень `:none`, который всё равно пишет
 строки ошибок), строки лога текстовые (экспортированный
-`CYBERTRAIN_LOG_FORMAT` не читается), отчёты об ошибках в Sentry не
-отправляются (экспортированный `CYBERTRAIN_SENTRY_DSN` опустошается), письма
+`CYBERTRAIN_LOG_FORMAT` не читается), отчёты об ошибках в сборщик не
+отправляются (экспортированный `CYBERTRAIN_TELEMETRY_DSN` опустошается), письма
 хранятся в `Mailer.deliveries`
 (`:test`) и `force_ssl` выключен (переменные
 `CYBERTRAIN_MAIL_DELIVERY_METHOD` и `CYBERTRAIN_FORCE_SSL` для тестов не читаются, даже если
@@ -858,7 +858,7 @@ end
 который выполняет падающую задачу, перехватывает логгер, как выше, иначе
 строка появится среди строк тестов.
 
-Отчёты об ошибках идут в `Cybertrain::Test::SentryReceiver` — Sentry на
+Отчёты об ошибках идут в `Cybertrain::Test::TelemetryReceiver` — сборщик на
 `127.0.0.1`, который загружает `cybertrain/test_help`. `cybertrain test`
 игнорирует экспортированный DSN, поэтому тест присваивает его сам и потом
 возвращает прежний. Пример запускает `NotifyCommentJob` из examples/blog,
@@ -872,40 +872,41 @@ require "test_helper"
 
 class ErrorReportingTest < ActionDispatch::IntegrationTest
   setup do
-    @sentry = Cybertrain::Test::SentryReceiver.new
-    @sentry.start
-    @saved_dsn = Cybertrain.config.sentry_dsn
+    @collector = Cybertrain::Test::TelemetryReceiver.new
+    @collector.start
+    @saved_dsn = Cybertrain.config.telemetry_dsn
     @saved_private = Cybertrain.config.http_allow_private
-    Cybertrain.config.sentry_dsn = @sentry.dsn                # http://public@127.0.0.1:<port>/1
+    Cybertrain.config.telemetry_dsn = @collector.dsn          # http://public@127.0.0.1:<port>/1
     Cybertrain.config.http_allow_private = true               # иначе HttpClient отклоняет loopback
   end
 
   teardown do
-    Cybertrain.config.sentry_dsn = @saved_dsn
+    Cybertrain.config.telemetry_dsn = @saved_dsn
     Cybertrain.config.http_allow_private = @saved_private
   end
 
   test "a job whose comment is gone is discarded and reported" do
     NotifyCommentJob.perform_later("comment_id" => 999_999, "article_id" => articles(:one).id)
     perform_enqueued_jobs                                       # отбрасывание не валит тест
-    event = @sentry.received_events(1)[0]                      # ждёт не более 5 с
-    assert_equal "NotifyCommentJob", event.sentry_field("transaction")
-    assert_equal "Cybertrain::RecordNotFound", event.sentry_field("exception.values.0.type")
+    event = @collector.received_events(1)[0]                   # ждёт не более 5 с
+    assert_equal "NotifyCommentJob", event.envelope_field("transaction")
+    assert_equal "Cybertrain::RecordNotFound", event.envelope_field("exception.values.0.type")
   end
 end
 ```
 
-`SentryReceiver.new(status: 200, max: 50, accept_window: 10.0)` отвечает на
-каждый конверт, как Sentry (другой `status:`, например 429, изображает
-отказывающий Sentry); `dsn(project = "1", prefix = "")` — DSN, который
+`TelemetryReceiver.new(status: 200, max: 50, accept_window: 10.0)` отвечает
+на каждый конверт, как сборщик (другой `status:`, например 429, изображает
+отказывающий сборщик); `dsn(project = "1", prefix = "")` — DSN, который
 отправляет на него, а `received_events(count, wait = 5.0)` возвращает то, что
-пришло. Каждый элемент — `Cybertrain::Test::SentryEnvelope`: `sentry_path`,
-`sentry_auth` (`X-Sentry-Auth`), `sentry_content_type`, `sentry_body` (три
-строки JSON), `sentry_field("a.b.0.c")` для поля события (`""`, если его
-нет) и `sentry_header_field(name)` для заголовка конверта. Ключ `extra`, в
+пришло. Каждый элемент — `Cybertrain::Test::TelemetryEnvelope`:
+`envelope_path`, `envelope_auth` (заголовок аутентификации),
+`envelope_content_type`, `envelope_body` (три строки JSON),
+`envelope_field("a.b.0.c")` для поля события (`""`, если его нет) и
+`envelope_header_field(name)` для заголовка конверта. Ключ `extra`, в
 котором есть точка, читается целиком, так как в объекте сначала берётся
 самая длинная часть пути, являющаяся ключом:
-`sentry_field("extra.job.attempt")`. Приёмник,
+`envelope_field("extra.job.attempt")`. Приёмник,
 запущенный в тесте, останавливается после него, как и остальные.
 
 Подписчик, добавленный в тесте, убирается перед следующим тестом (тот, что

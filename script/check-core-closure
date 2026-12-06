@@ -98,11 +98,11 @@ SUBSYSTEMS = {
     # Controller.rate_limit, .rate_limit_named?, #apply_rate_limit.
     methods: %w[rate_limit rate_limit_named? apply_rate_limit]
   },
-  # The error reporter's Sentry sender: the core reaches it only through
-  # ErrorReporter::Sender#sender_name.
-  "sentry" => {
-    files: %w[cybertrain/error_reporter/sentry.rb],
-    constants: %w[SentrySender],
+  # The error reporter's telemetry sender (and its deprecated 0.5 line):
+  # the core reaches it only through ErrorReporter::Sender#sender_name.
+  "telemetry" => {
+    files: %w[cybertrain/telemetry.rb cybertrain/error_reporter/sentry.rb],
+    constants: %w[TelemetrySender SentrySender],
     methods: %w[]
   }
 }.freeze

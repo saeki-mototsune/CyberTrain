@@ -1,5 +1,5 @@
 ---
-source_sha256: 447d7230c2313f3f2c2544e19d67a25e08684ec740ae8e582774f589fce01f08
+source_sha256: b6ff3aa7ad491e1ca39216de5e8616c39c94a3fdc1c7d54757d53bbd82b32a87
 title: ガイド
 ---
 # ガイド
@@ -18,7 +18,7 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**国際化**](i18n.md) — `config/locales` の辞書、`t` と `l`、遅延ルックアップ、複数形、リクエストごとのロケールの選び方、翻訳されるバリデーションメッセージ、同梱の英語と日本語
 - [**設定**](configuration.md) — `config/app.rb`、環境変数、タイムゾーン
 - [**バックグラウンド処理と運用**](background-and-operations.md) — ジョブクラス、再試行、`every` と `cron` のタスク、ジョブページ、`worker` と `feeds` のプロセスの役割、キャッシュストア、コンソール、バックアップ、ヘルスチェック
-- [**ログとエラー報告**](logs-and-errors.md) — ログの行、レベルと JSON 行、リクエスト ID とタグ、`Cybertrain.error`、サブスクライバーとフィルター、Sentry や GlitchTip への送信
+- [**ログとエラー報告**](logs-and-errors.md) — ログの行、レベルと JSON 行、リクエスト ID とタグ、`Cybertrain.error`、サブスクライバーとフィルター、エラーコレクターへの送信
 - [**リアルタイム**](realtime.md) — Server-Sent Events または WebSocket の上の Turbo Streams、アクション・ジョブ・フィードからのブロードキャスト、署名付きストリーム名、フィードのヘルス
 - [**外向きの HTTP、WebSocket フィード、メール**](external-services.md) — ストリーミング・gzip・Server-Sent Events の `HttpClient`、タイマーと再起動の `WebSocket.subscribe`、HTML メールと `deliver_later` の `Mailer`
 - [**テスト**](testing.md) — アプリのテストの書き方、外向きの呼び出し、ジョブ、ログとエラー報告、CI

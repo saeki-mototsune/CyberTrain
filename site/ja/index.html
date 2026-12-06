@@ -240,7 +240,7 @@
       <li class="feature"><span class="feat-idx" aria-hidden="true">09</span><h3>Turbo Streams</h3><p>ビューの <code>turbo_stream_from</code> と、アクションやジョブからの <code>broadcast_append_to</code> を、Server-Sent Events か WebSocket で届けます。</p><p class="feat-ref"><a href="guide/realtime.html">リアルタイム</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">10</span><h3>アセットと翻訳</h3><p>ダイジェスト付きのスタイルシート、画像、JavaScript とインポートマップ。Rails の <code>t</code> と <code>l</code> に、コンパイル時に組み込む辞書。英語と日本語を同梱しています。</p><p class="feat-ref"><a href="guide/assets.html">アセット</a> <span aria-hidden="true">&middot;</span> <a href="guide/i18n.html">国際化</a></p></li>
       <li class="feature"><span class="feat-idx" aria-hidden="true">11</span><h3>テスト</h3><p>Rails と同じ形のテストクラス（<code>ActiveSupport::TestCase</code>、<code>ActionDispatch::IntegrationTest</code>）とフィクスチャ、<code>assert_select</code>、時間の移動。ジェネレーターがテストを書きます。<code>cybertrain test</code> は全体を 1 つのプログラムにコンパイルして実行します。</p><p class="feat-ref"><a href="guide/testing.html">テスト</a></p></li>
-      <li class="feature"><span class="feat-idx" aria-hidden="true">12</span><h3>ログ、エラー、外部呼び出し</h3><p>リクエスト ID とタグ付きのログ行、ログ収集向けの JSON 行、Sentry や GlitchTip へのエラー報告、そしてアプリが呼び出すサービスのための HTTP・SMTP・WebSocket クライアント。</p><p class="feat-ref"><a href="guide/logs-and-errors.html">ログとエラー</a> <span aria-hidden="true">&middot;</span> <a href="guide/external-services.html">外向きの通信</a></p></li>
+      <li class="feature"><span class="feat-idx" aria-hidden="true">12</span><h3>ログ、エラー、外部呼び出し</h3><p>リクエスト ID とタグ付きのログ行、ログ収集向けの JSON 行、コレクターへのエラーレポートの送信、そしてアプリが呼び出すサービスのための HTTP・SMTP・WebSocket クライアント。</p><p class="feat-ref"><a href="guide/logs-and-errors.html">ログとエラー</a> <span aria-hidden="true">&middot;</span> <a href="guide/external-services.html">外向きの通信</a></p></li>
     </ul>
   </div></div>
 </section>
@@ -317,8 +317,8 @@
       <article class="part" aria-labelledby="part-fw">
         <div class="part-head"><p class="part-k">Spinel パッケージ</p><h3 id="part-fw">フレームワーク</h3></div>
         <p class="part-what">アプリの土台となるライブラリ。</p>
-        <div class="part-fact"><p class="fact-k">中身</p><p>ルーティングとコントローラー、セッションと CSRF 保護、テンプレートインタプリタ、SQLite と MySQL のモデルとマイグレーション、任意のサブシステム（ジョブ、Turbo Streams、メール、キャッシュ）、テストフレームワーク、そして <code>spin run gen</code> の裏で動くコードジェネレーター。HTTP サーバーは、フレームワークが依存する独立したライブラリ <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a> です。MySQL クライアントの <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> も同じく独立したライブラリです。</p></div>
-        <div class="part-fact"><p class="fact-k">入手方法</p><p>インストールは不要です。アプリの <code>spin.toml</code> が、<code>cybertrain</code> コマンドと一致するこのリポジトリのリリースタグを指定し、<code>spin lock</code> がそれを spinel-http、spinel-mysql とともに spin のキャッシュに取得して、3 つのコミットすべてを <code>spin.lock</code> に固定します。アプリには何もコピーされません。</p></div>
+        <div class="part-fact"><p class="fact-k">中身</p><p>ルーティングとコントローラー、セッションと CSRF 保護、テンプレートインタプリタ、SQLite と MySQL のモデルとマイグレーション、任意のサブシステム（ジョブ、Turbo Streams、メール、キャッシュ）、テストフレームワーク、そして <code>spin run gen</code> の裏で動くコードジェネレーター。HTTP サーバーは、フレームワークが依存する独立したライブラリ <a href="https://github.com/saeki-mototsune/spinel-http" rel="noopener">spinel-http</a> です。MySQL クライアントの <a href="https://github.com/saeki-mototsune/spinel-mysql" rel="noopener">spinel-mysql</a> と、エラーレポートの送信部の <a href="https://github.com/saeki-mototsune/spinel-telemetry" rel="noopener">spinel-telemetry</a> も同じく独立したライブラリです。</p></div>
+        <div class="part-fact"><p class="fact-k">入手方法</p><p>インストールは不要です。アプリの <code>spin.toml</code> が、<code>cybertrain</code> コマンドと一致するこのリポジトリのリリースタグを指定し、<code>spin lock</code> がそれを spinel-http、spinel-mysql、spinel-telemetry とともに spin のキャッシュに取得して、4 つのコミットすべてを <code>spin.lock</code> に固定します。アプリには何もコピーされません。</p></div>
       </article>
       <article class="part" aria-labelledby="part-cli">
         <div class="part-head"><p class="part-k">RubyGem</p><h3 id="part-cli"><code>cybertrain</code> コマンド</h3></div>

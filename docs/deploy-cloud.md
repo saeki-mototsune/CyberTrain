@@ -139,7 +139,7 @@ aws secretsmanager create-secret --name notes/database-url --secret-string 'mysq
 ```
 
 Keep the secret key base: changing it signs everyone out. Other secrets
-the app reads (`CYBERTRAIN_ENCRYPTION_KEY`, `CYBERTRAIN_SENTRY_DSN`; see
+the app reads (`CYBERTRAIN_ENCRYPTION_KEY`, `CYBERTRAIN_TELEMETRY_DSN`; see
 [deploy-kamal.md](deploy-kamal.md#8-3-prepare-the-secrets)) are added the
 same way and listed under `secrets` below.
 

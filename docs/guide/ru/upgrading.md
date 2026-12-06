@@ -1,5 +1,5 @@
 ---
-source_sha256: a6e3b45a72ce4aefea82f18c41b00d01d35e14621c8b489865d8bf54a7468f61
+source_sha256: 6734b89698f1f69d7342fb9d4bc43039af9c4f5691dc8c1e757a0a8729bcae5f
 ---
 # Обновление
 
@@ -80,7 +80,7 @@ rm spin.lock
 cybertrain spin lock
 ```
 
-Команда печатает `locked 3 package(s)`, а `git diff spin.lock` показывает новую `version` и новый `ref` (коммит тега) под `[lock.cybertrain]`, а под `[lock.spinel-http]` и `[lock.spinel-mysql]` — релизы HTTP-слоя ([HTTP-сервер](how-it-works.md#the-http-server)) и драйвера MySQL, от которых зависит фреймворк, если фреймворк перешёл на другие. Без `rm` команда `spin lock` сохраняет уже зафиксированные коммиты, и diff пуст. Приложение с другими зависимостями или зависящее от версии из индекса spin фиксирует зависимости заново так, как описано в разделе [Перевод приложения на новый релиз](install.md#moving-an-app-to-a-new-release).
+Команда печатает `locked 4 package(s)`, а `git diff spin.lock` показывает новую `version` и новый `ref` (коммит тега) под `[lock.cybertrain]`, а под `[lock.spinel-http]`, `[lock.spinel-mysql]` и `[lock.spinel-telemetry]` — релизы HTTP-слоя ([HTTP-сервер](how-it-works.md#the-http-server)), драйвера MySQL и отправителя отчётов об ошибках, от которых зависит фреймворк, если фреймворк перешёл на другие. Без `rm` команда `spin lock` сохраняет уже зафиксированные коммиты, и diff пуст. Приложение с другими зависимостями или зависящее от версии из индекса spin фиксирует зависимости заново так, как описано в разделе [Перевод приложения на новый релиз](install.md#moving-an-app-to-a-new-release).
 
 Ещё два файла, записанных `cybertrain new`, называют релиз. Измените их, если они есть в приложении:
 
@@ -176,6 +176,27 @@ cybertrain build
 ## Заметки по версиям
 
 Разделы после этого содержат то, что каждый релиз требует сверх порядка действий, от новых к старым. Раздел назван по двум релизам, между которыми он лежит, и разделён по темам. Заметки релиза пишутся здесь и больше нигде: руководство по теме описывает фреймворк таким, какой он есть, а порядок действий выше не называет ни одного релиза.
+
+## С 0.5 на 0.6
+
+### С 0.5: отчёты об ошибках
+
+Отправитель отчётов об ошибках теперь библиотека [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), и его имена говорят telemetry. Имена 0.5 ещё работают в 0.6 и будут удалены в одном из следующих релизов; смените их при обновлении:
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (старая переменная читается, когда новая не задана) |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `require "cybertrain/error_reporter/sentry"` в `bin/<app>.rb` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `Cybertrain::SentryDsn` | `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
+| `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` у конверта | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- Переименуйте переменную в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`, как их теперь пишет `cybertrain new`) и в `.env.example`. Пока вы этого не сделали, отправка идёт по старой.
+- Что меняется даже со старыми именами: отказы при загрузке и строки журнала говорят `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` и `error report not sent: the collector answered <status>`, а `sender_name` отправителя — `"telemetry"`. Оповещение или тест, сверявшие старый текст, должны сверять новый.
+- В `spin.lock` каждого приложения появляется таблица `[lock.spinel-telemetry]`; её записывает повторная фиксация из раздела [Смените версию](#change-the-version).
+- То, что отправляется, не меняется: тот же конверт, на ту же конечную точку, с тем же заголовком.
 
 ## С 0.4 на 0.5
 

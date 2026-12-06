@@ -1,6 +1,6 @@
 ---
 description: Как CyberTrain-приложение собирается и запускается (генерация кода при сборке, необязательные подсистемы, интерпретируемые представления, HTTP-сервер, SQLite через FFI, цикл разработки) и отличия от Rails.
-source_sha256: 8be46c5e1fb6f0c9ec41d599fd97ff65f3d5bf402f63774f30b7acf7d647b54f
+source_sha256: f79ccf126d64504acdadce79858bdce5e93b12e4a9380de74fb85ff8fef12acb
 ---
 
 # Как это работает
@@ -73,8 +73,8 @@ Spinel компилирует каждый метод каждого файла,
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; загружает почту и задачи |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` в контроллерах; загружает кэш |
-| `require "cybertrain/error_reporter/sentry"` | отправитель Sentry: `CYBERTRAIN_SENTRY_DSN` отправляет каждый отчёт об ошибке в Sentry или GlitchTip ([Отчёты об ошибках](logs-and-errors.md#error-reporting)); загружает `HttpClient` и TLS. Только в `bin/<app>.rb` |
-| `require "cybertrain"` | все строки выше (а значит, через отправитель Sentry, и `HttpClient` с TLS); `cybertrain/websocket` и `cybertrain/sse` остаются отдельными строками |
+| `require "cybertrain/telemetry"` | отправитель телеметрии: `CYBERTRAIN_TELEMETRY_DSN` отправляет каждый отчёт об ошибке в сборщик, который принимает протокол конвертов, GlitchTip или сервис, совместимый с Sentry ([Отчёты об ошибках](logs-and-errors.md#error-reporting)); загружает `HttpClient` и TLS. Только в `bin/<app>.rb` |
+| `require "cybertrain"` | все строки выше (а значит, через отправитель телеметрии, и `HttpClient` с TLS); `cybertrain/websocket` и `cybertrain/sse` остаются отдельными строками |
 
 Каждая строка идёт после `require "cybertrain/core"` (`cybertrain/jobs` и
 `cybertrain/feeds` загружают ядро сами, остальные нет), и порядок строк не
@@ -119,8 +119,8 @@ Spinel компилирует каждый метод каждого файла,
   завершаются с кодом 1.
 - `/up` сообщает только о загруженном: без задач не проверяет, не завис ли
   воркер, без фидов — не зависли ли фиды.
-- DSN, заданный без строки отправителя Sentry, приводит к отказу загрузки:
-  `error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`.
+- DSN, заданный без строки отправителя телеметрии, приводит к отказу загрузки:
+  `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   Сам репортёр ошибок, его подписчики и идентификаторы запросов в журнале
   находятся в ядре.
 
@@ -142,9 +142,9 @@ prune"` ([Хранилище кэша](background-and-operations.md#the-cache-st
 
 Тесты этими строками не урезаются: программа, которую компилирует
 `cybertrain test` (`gen/tests.rb`), требует `cybertrain`, все подсистемы,
-что бы ни требовал `bin/<app>.rb`, и с ними отправитель Sentry. Поэтому
+что бы ни требовал `bin/<app>.rb`, и с ними отправитель телеметрии. Поэтому
 `perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` и
-`Test::SentryReceiver` работают в любом приложении,
+`Test::TelemetryReceiver` работают в любом приложении,
 приложение на `cybertrain/core` компилирует свои тесты со всеми
 подсистемами, а код, который называет подсистему без её строки, проходит
 тесты и останавливается на `spin build` ([Тестирование приложения](testing.md)).

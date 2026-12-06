@@ -57,8 +57,8 @@ test "the first problem in boot's order is the one reported" do
   assert_equal "CYBERTRAIN_ENCRYPTION_KEY must be 64 hex characters; make one with `cybertrain secret --hex`", c.validation_error
   c.permissions_policy = "a\nb"
   assert_equal "permissions_policy must not contain CR or LF", c.validation_error
-  c.sentry_dsn = "https://h/1"
-  assert_equal "sentry_dsn must look like https://<public key>@<host>/<project id>: no public key before the @", c.validation_error
+  c.telemetry_dsn = "https://h/1"
+  assert_equal "telemetry_dsn must look like https://<public key>@<host>/<project id>: no public key before the @", c.validation_error
   c.mail_delivery_method = :letter
   assert_equal "mail_delivery_method must be :smtp or :test (got :letter)", c.validation_error
   c.stream_poll_ms = 9
