@@ -1,5 +1,5 @@
 ---
-source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
+source_sha256: 2bc11e9267f1318c3c721e221cb4b52fd1da3dc1f93a949035fb4f6147546ae6
 ---
 # ログとエラー報告
 
@@ -176,6 +176,23 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 任意：4 分の 1 を送る
 **バックトレース。** `cybertrain build` のバイナリは Spinel のリリースビルドで、その例外はバックトレースを持ちません。報告にはクラス、メッセージ、`where` が入ります。`--debug` ビルドと CRuby では、フレームが付きます。
 
 `cybertrain test` はコレクターに何も送りません。`config/app.rb` が代入していない限り、エクスポートされた `CYBERTRAIN_TELEMETRY_DSN` を空にします。テストは代わりに DSN を `Test::TelemetryReceiver` に向けます（[ログとエラー報告のテスト](testing.md#testing-logs-and-error-reports)）。設計：[docs/design.md](../design.md) の D86 と D88。
+
+### ログ、トレース、プロファイル
+
+送信部をリンクして DSN を設定していれば、さらに 3 つの設定で、Rails アプリケーションの SDK がエラー以外に送っているものを同じプロジェクトに送れます：
+
+```sh
+export CYBERTRAIN_TELEMETRY_LOGS=1               # すべてのログ行、各リクエストの要約、各 SQL 文
+export CYBERTRAIN_TRACES_SAMPLE_RATE=0.1         # リクエストの 10 分の 1 をトランザクションとして
+export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # そのうち半分をプロファイル付きで
+```
+
+- **ログ**（`c.telemetry_logs`、オフ）。`Cybertrain.logger` が書くすべての行を、書いたときのレベルで、`request_id` とほかの `tags` を属性に付けて送ります（origin は `auto.log.cybertrain.logger`）。各リクエストの要約は、そのアクション名（`ArticlesController#index`）で、info（4xx は warn、5xx は error）として、`controller`、`action`、`duration_ms`、`method`、`path`、`status`、`db_runtime_ms` を付けて送ります。各 SQL 文は `Database query` として、`sql`、`duration_ms`、`cached`、`db_system` を付けて送ります（`BEGIN`、`COMMIT`、`ROLLBACK`、`SAVEPOINT`、`RELEASE`、`PRAGMA`、`SET` は送りません）。どのレコードにも環境、リリース、`sentry.sdk.name` の `cybertrain` とそのバージョン、`HOSTNAME` からの `server.address` が付きます。リクエストのレコードにはそのトレース（リクエスト ID の 16 進 32 桁。プロキシが送った UUID でない ID（`X-Request-Id: request-123`）なら、そこから導いた 16 進 32 桁）が付きます。
+- **トレース**（`c.traces_sample_rate`、0.0）。その割合のリクエストを、トランザクション（`http.server`、アクション名、アクションが動かなかったときはパスで命名。`http.response.status_code` と、HTTP ステータスから決まる status）として、各 SQL 文の `db.sql.query` スパン（SQL と `db.system`、最大 1000 個）と一緒に送ります。
+- **プロファイル**（`c.profiles_sample_rate`、0.0、トレースするリクエストのうちの割合）。リクエストを 10 ms ごとにサンプリングし、プロファイルをそのトランザクションと一緒に送ります。`cybertrain build` のバイナリには読めるスタックがないので、サンプルはリクエストがしていること、つまり文の実行中の `SQL SELECT`、その外側のアクション、さらに外側の `Cybertrain request` です。サンプルが 3 つに満たない短いリクエストはトランザクションだけを送ります。
+- どちらの割合も `CYBERTRAIN_ERROR_SAMPLE_RATE` と同じ形を取り、同じように起動を止めます：`error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`。
+- ログを書いたスレッドやリクエストを処理したスレッドからは何も送りません。レコードとトランザクションは 1 つのスレッドを待ち、そのスレッドがレコードを最大 100 件ずつのエンベロープで送ります。待っているあいだは毎秒見に行きますが、遅い送信があると、その後ろに積まれた分も遅れます。待てるのはレコード 1000 件とトランザクション 100 件までで、それを超えた分は捨てます。失敗した送信は warn で `telemetry not sent: the collector answered 429` とログに書き、再送はせず、その行自体は送りません。プロセスは停止時に、エラー報告と同じようにこれらを待ちます。
+- ログ行と SQL は書かれたとおりに送ります。`filter_parameters` がフィルタするのはリクエストログのパラメータで、ログに書くメッセージや SQL ではありません。ログ行に書いた値や、SQL にリテラルとして書いた値はそのまま送られます。束縛した値は送られず、SQL には `?` のプレースホルダーが入ります。
 
 ### ログとエラー報告のアップグレード
 

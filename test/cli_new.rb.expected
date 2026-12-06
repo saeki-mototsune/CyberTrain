@@ -949,9 +949,15 @@ ok   CLI version, help and unknown commands
 # CYBERTRAIN_ERROR_SAMPLE_RATE=1.0
 # The release sent with each error report: a version or a commit.
 # CYBERTRAIN_RELEASE=
+# With the DSN: also send every log line, each request's summary and
+# each SQL statement as log records (off), a share of the requests as
+# transactions with their SQL (0.0) and a share of those with a profile.
+# CYBERTRAIN_TELEMETRY_LOGS=1
+# CYBERTRAIN_TRACES_SAMPLE_RATE=0.0
+# CYBERTRAIN_PROFILES_SAMPLE_RATE=0.0
 ok   .env.example lists the secrets, commented, with how to make each
 ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-33 tests, 710 assertions, 0 failures
+33 tests, 722 assertions, 0 failures

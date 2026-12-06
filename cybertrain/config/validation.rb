@@ -120,8 +120,9 @@ module Cybertrain
     # (CYBERTRAIN_TELEMETRY_DSN) is set and does not parse
     # (SpinelTelemetry::Dsn.problem:
     # the reason, never the key), or error_sample_rate
-    # (CYBERTRAIN_ERROR_SAMPLE_RATE) is not a number from 0.0 to 1.0; ""
-    # when both are fine. A refused variable is echoed by its first 20
+    # (CYBERTRAIN_ERROR_SAMPLE_RATE), traces_sample_rate or
+    # profiles_sample_rate is not a number from 0.0 to 1.0; ""
+    # when all are fine. A refused variable is echoed by its first 20
     # bytes at most, followed by `...` when it is longer: a DSN pasted into
     # the wrong variable is not printed whole.
     # @return [String]
@@ -132,18 +133,35 @@ module Cybertrain
         why = SpinelTelemetry::Dsn.problem(dsn)
         return "telemetry_dsn must look like https://<public key>@<host>/<project id>: #{why}" unless why.empty?
       end
-      text = @error_sample_rate_text
-      rate = @error_sample_rate
+      why = Config.rate_problem("error_sample_rate", @error_sample_rate_text, @error_sample_rate)
+      return why unless why.empty?
+
+      why = Config.rate_problem("traces_sample_rate", @traces_sample_rate_text, @traces_sample_rate)
+      return why unless why.empty?
+
+      Config.rate_problem("profiles_sample_rate", @profiles_sample_rate_text, @profiles_sample_rate)
+    end
+
+    # Why a sample rate is refused, `""` when it is fine: its variable's
+    # `text` (empty once assigned) must be digits with an optional fraction,
+    # and `rate` from 0.0 to 1.0. A refused variable is echoed by its first
+    # 20 bytes at most.
+    # @param name [String]
+    # @param text [String]
+    # @param rate [Float]
+    # @return [String]
+    # @api private
+    def self.rate_problem(name, text, rate)
       in_range = rate >= 0.0 && rate <= 1.0
       unless text.empty?
         return "" if Config.rate_text?(text) && in_range
 
         shown = text.bytesize > 20 ? "#{text.byteslice(0, 20).to_s}..." : text
-        return "error_sample_rate must be a number from 0.0 to 1.0 (got #{shown.inspect})"
+        return "#{name} must be a number from 0.0 to 1.0 (got #{shown.inspect})"
       end
       return "" if in_range
 
-      "error_sample_rate must be a number from 0.0 to 1.0 (got #{rate})"
+      "#{name} must be a number from 0.0 to 1.0 (got #{rate})"
     end
 
     # The error Application#boot reports for CYBERTRAIN_FORCE_SSL,

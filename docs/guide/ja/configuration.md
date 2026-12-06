@@ -1,5 +1,5 @@
 ---
-source_sha256: ad7c0d15b08b3617f1159d30176728928c75ffb604588682cc75a28de44d5873
+source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
 ---
 # 設定
 
@@ -39,6 +39,9 @@ end
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`。`json` はログ収集ツール向けに 1 行 1 つの JSON オブジェクトを書く。それ以外では起動が止まる。`cybertrain test` は、変数にかかわらず、`config/app.rb` が設定しない限りテキストの行のまま |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`：何も送らない。エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）の DSN にすると、各エラー報告をそこに送る（[エラー報告](logs-and-errors.md#error-reporting)を参照）。`bin/<app>.rb` に `require "cybertrain/telemetry"`（または `require "cybertrain"`）が必要で、ないと起動を拒む。読めないものでは起動が止まり、どの部分かを示すがキーは示さない。`cybertrain test` は、`config/app.rb` が代入しない限り空にする |
 | `CYBERTRAIN_ERROR_SAMPLE_RATE` | `error_sample_rate` | `1.0`：コレクターに送るエラー報告の割合。0.0〜1.0 を、数字に任意の `.数字` が続く形で書く。サブスクライバーはすべての報告を受け取る。それ以外では起動が止まる |
+| `CYBERTRAIN_TELEMETRY_LOGS` | `telemetry_logs` | `false`。`1` または `true`：DSN があれば、すべてのログ行、各リクエストの要約、各 SQL 文もログレコードとしてコレクターに送る（[ログ、トレース、プロファイル](logs-and-errors.md#logs-traces-and-profiles)を参照） |
+| `CYBERTRAIN_TRACES_SAMPLE_RATE` | `traces_sample_rate` | `0.0`：SQL スパン付きのトランザクションとしてコレクターに送るリクエストの割合。`CYBERTRAIN_ERROR_SAMPLE_RATE` と同じ形で書く。それ以外では起動が止まる |
+| `CYBERTRAIN_PROFILES_SAMPLE_RATE` | `profiles_sample_rate` | `0.0`：トレースするリクエストのうち、プロファイルも送る割合。ほかの割合と同じ形で書き、同じように確かめる |
 | `CYBERTRAIN_RELEASE` | `release` | `""`：各エラー報告と一緒に送るバージョンかコミット |
 | `CYBERTRAIN_WORKER` | `worker` | `true`。`0` または `false` にすると、`server` プロセスは定期タスク、ジョブ、WebSocket のフィードを実行しない（[プロセスの役割](background-and-operations.md#process-roles)を参照）。`./<app> worker` と `feeds` はこれを無視する |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`：1 つのプロセスが同時に実行するジョブの数（[バックグラウンド処理](background-and-operations.md#background-work)を参照）。1 以上 |

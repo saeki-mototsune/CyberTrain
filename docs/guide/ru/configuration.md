@@ -1,5 +1,5 @@
 ---
-source_sha256: ad7c0d15b08b3617f1159d30176728928c75ffb604588682cc75a28de44d5873
+source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
 ---
 # Конфигурация
 
@@ -39,6 +39,9 @@ end
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`; `json` пишет по одному объекту JSON на строку, для сборщика логов; любое другое значение останавливает загрузку. `cybertrain test` оставляет текстовые строки, если `config/app.rb` не задаёт формат, что бы ни говорила переменная |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`: ничего не отправляется. DSN сборщика, который принимает протокол конвертов (GlitchTip или сервис, совместимый с Sentry), отправляет туда каждый отчёт об ошибке (см. [Отчёты об ошибках](logs-and-errors.md#error-reporting)); нужен `require "cybertrain/telemetry"` (или `require "cybertrain"`) в `bin/<app>.rb`, иначе загрузка отказывает. Нечитаемый DSN останавливает загрузку, называя неверную часть и никогда ключ. `cybertrain test` опустошает его, если `config/app.rb` его не присваивает |
 | `CYBERTRAIN_ERROR_SAMPLE_RATE` | `error_sample_rate` | `1.0`: доля отчётов об ошибках, отправляемых в сборщик, от 0.0 до 1.0, записанная цифрами с необязательной `.цифрами`; подписчики видят каждый отчёт; любое другое значение останавливает загрузку |
+| `CYBERTRAIN_TELEMETRY_LOGS` | `telemetry_logs` | `false`. `1` или `true`: при заданном DSN каждая строка журнала, сводка каждого запроса и каждый SQL-запрос также отправляются в сборщик как записи журнала (см. [Журнал, трассировки и профили](logs-and-errors.md#logs-traces-and-profiles)) |
+| `CYBERTRAIN_TRACES_SAMPLE_RATE` | `traces_sample_rate` | `0.0`: доля запросов, отправляемых в сборщик как транзакции с их SQL-span, записанная так же, как `CYBERTRAIN_ERROR_SAMPLE_RATE`; любое другое значение останавливает загрузку |
+| `CYBERTRAIN_PROFILES_SAMPLE_RATE` | `profiles_sample_rate` | `0.0`: доля трассируемых запросов, отправляемых также с профилем; записывается и проверяется так же, как другие доли |
 | `CYBERTRAIN_RELEASE` | `release` | `""`: версия или коммит, отправляемые с каждым отчётом об ошибке |
 | `CYBERTRAIN_WORKER` | `worker` | `true`; `0` или `false` не даёт процессу `server` выполнять задачи по расписанию, фоновые задачи и фиды WebSocket (см. [Роли процессов](background-and-operations.md#process-roles)); `./<app> worker` и `feeds` его игнорируют |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`: сколько задач один процесс выполняет одновременно (см. [Фоновая работа](background-and-operations.md#background-work)); не меньше 1 |

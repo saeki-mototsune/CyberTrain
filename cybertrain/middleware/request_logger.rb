@@ -4,6 +4,7 @@ require "cybertrain/logger"
 require "cybertrain/clock"
 require "cybertrain/http/client_error"
 require "cybertrain/http/parameter_filter"
+require "cybertrain/trace_sink"
 
 module Cybertrain
   # Rails-style request log lines around the rest of the stack:
@@ -36,6 +37,15 @@ module Cybertrain
       end
       @logger.info("Started #{log_field(request.method)} \"#{target}\" for #{request.remote_addr}")
       started = Clock.monotonic
+      # The telemetry sink's transaction (docs/design.md D119), named by
+      # the path without its query until the action names it.
+      # A trace started is finished whatever the settings say by then.
+      sink = Cybertrain.trace_sink
+      observed = sink.observes_requests?
+      if observed
+        path = ParameterFilter.filter_path(request.path)
+        sink.request_started(request.method.to_s, path, sink.sink_micros)
+      end
       begin
         super
       rescue StandardError => e
@@ -45,10 +55,15 @@ module Cybertrain
         # fault, 500 otherwise (a name lookup, nothing is re-raised, so both
         # sites always agree) -- so log that status (as Rails does) and let
         # it propagate.
-        log_completed(ClientError.status_for(e), started)
+        log_completed(ClientError.status_for(e), started, observed)
+        raise e
+      rescue Exception => e
+        # Not an error page's (an interrupt, an exit): no Completed line,
+        # but the trace ends, so its profile stops being sampled.
+        sink.request_finished(500, ((Clock.monotonic - started) * 1_000_000).to_i) if observed
         raise e
       end
-      log_completed(ctx.response.status, started)
+      log_completed(ctx.response.status, started, observed)
       nil
     end
 
@@ -109,9 +124,12 @@ module Cybertrain
       quoted[1, quoted.size - 2]
     end
 
-    def log_completed(status, started)
-      elapsed = ((Clock.monotonic - started) * 1000).to_i
+    def log_completed(status, started, observed)
+      seconds = Clock.monotonic - started
+      elapsed = (seconds * 1000).to_i
       @logger.info("Completed #{status} in #{elapsed}ms")
+      Cybertrain.trace_sink.request_finished(status.to_i, (seconds * 1_000_000).to_i) if observed
+      nil
     end
   end
 end

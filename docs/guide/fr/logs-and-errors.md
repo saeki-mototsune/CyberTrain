@@ -1,5 +1,5 @@
 ---
-source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
+source_sha256: 2bc11e9267f1318c3c721e221cb4b52fd1da3dc1f93a949035fb4f6147546ae6
 ---
 # Journaux et signalement des erreurs
 
@@ -424,6 +424,23 @@ CRuby, les frames sont jointes.
 un test pointe plutôt le DSN vers un `Test::TelemetryReceiver`
 ([Tester les journaux et les rapports d’erreur](testing.md#testing-logs-and-error-reports)).
 La conception&nbsp;: [docs/design.md](../design.md) D86 et D88.
+
+### Journaux, traces et profils
+
+Avec l’expéditeur lié et un DSN défini, trois réglages de plus envoient au même projet ce que le SDK d’une application Rails envoie en plus de ses erreurs&nbsp;:
+
+```sh
+export CYBERTRAIN_TELEMETRY_LOGS=1               # chaque ligne du journal, le résumé de chaque requête, chaque requête SQL
+export CYBERTRAIN_TRACES_SAMPLE_RATE=0.1         # un dixième des requêtes comme transactions
+export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # la moitié de celles-ci avec un profil
+```
+
+- **Journaux** (`c.telemetry_logs`, désactivé). Chaque ligne qu’écrit `Cybertrain.logger`, au niveau où elle a été écrite, avec `request_id` et les autres `tags` comme attributs (origine `auto.log.cybertrain.logger`)&nbsp;; un résumé de chaque requête, nommé par son action (`ArticlesController#index`), au niveau info, warn pour un 4xx et error pour un 5xx, avec `controller`, `action`, `duration_ms`, `method`, `path`, `status` et `db_runtime_ms`&nbsp;; et chaque instruction SQL comme `Database query`, avec `sql`, `duration_ms`, `cached` et `db_system` (pas un `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `PRAGMA` ou `SET`). Chaque enregistrement porte l’environnement, la version publiée, `sentry.sdk.name` `cybertrain` et sa version, et `server.address` tiré de `HOSTNAME`. Les enregistrements d’une requête portent sa trace&nbsp;: les 32 chiffres hexadécimaux de l’identifiant de la requête, ou, pour un identifiant qu’un proxy a envoyé et qui n’est pas un UUID (`X-Request-Id: request-123`), 32 chiffres hexadécimaux tirés de lui.
+- **Traces** (`c.traces_sample_rate`, 0.0). Cette part des requêtes est envoyée comme transaction (`http.server`, nommée par l’action, ou par le chemin quand aucune action n’a tourné&nbsp;; `http.response.status_code`, son statut tiré du statut HTTP), avec un span `db.sql.query` par instruction (le SQL et `db.system`), au plus 1000.
+- **Profils** (`c.profiles_sample_rate`, 0.0, une part des requêtes tracées). La requête est échantillonnée toutes les 10 ms et le profil envoyé avec sa transaction. Un binaire de `cybertrain build` n’a pas de pile à lire, donc un échantillon est ce que fait la requête&nbsp;: `SQL SELECT` pendant qu’une instruction s’exécute, dans l’action, dans `Cybertrain request`. Une requête trop courte pour trois échantillons envoie sa transaction seule.
+- Les deux parts s’écrivent comme `CYBERTRAIN_ERROR_SAMPLE_RATE`, et arrêtent le démarrage de la même façon&nbsp;: `error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`.
+- Rien n’est envoyé depuis le fil qui a écrit dans le journal ou servi la requête&nbsp;: les enregistrements et les transactions attendent un fil unique qui envoie les enregistrements par enveloppes d’au plus 100. Inoccupé, il regarde chaque seconde&nbsp;; un envoi lent retarde ce qui a été mis en file derrière lui. Au plus 1000 enregistrements et 100 transactions attendent&nbsp;; au-delà, ce qui arrive est abandonné. Un envoi qui échoue est journalisé au niveau warn, `telemetry not sent: the collector answered 429`, jamais réessayé, et cette ligne n’est pas envoyée elle-même. Un processus les attend à son arrêt comme il attend les rapports d’erreur.
+- Les lignes du journal et le SQL partent tels qu’ils ont été écrits. Les `filter_parameters` filtrent les paramètres d’une requête dans le journal des requêtes, pas un message que vous journalisez ni le SQL&nbsp;: une valeur écrite dans une ligne du journal, ou dans le SQL comme littéral, part telle quelle. Les valeurs liées, non&nbsp;: le SQL porte ses marqueurs `?`.
 
 ### Mise à jour des journaux et des rapports d’erreur
 
