@@ -558,23 +558,26 @@ module Cybertrain
             @dropped += 1
           else
             @logs << record
-            wake = @logs.size >= SpinelTelemetry::Client::MAX_LOGS && !@wake_pending
-            @wake_pending = true if wake
             start_delivery_locked
+            nudge_locked if @logs.size >= SpinelTelemetry::Client::MAX_LOGS
           end
         end
-        @wake << 1 if wake
         nil
       end
 
       # Wakes the delivery thread unless a wake is already waiting.
       def nudge
-        wake = false
-        @lock.synchronize do
-          wake = !@wake_pending
-          @wake_pending = true
-        end
-        @wake << 1 if wake
+        @lock.synchronize { nudge_locked }
+        nil
+      end
+
+      # Under @lock: the flag and the queued wake change together, so the
+      # flag is set exactly while one wake waits in @wake.
+      def nudge_locked
+        return nil if @wake_pending
+
+        @wake_pending = true
+        @wake << 1
         nil
       end
 
@@ -737,10 +740,11 @@ module Cybertrain
       end
 
       def delivery_step
-        @wake.pop(timeout: 1.0)
-        # Cleared before the outbox is taken: a record queued during the
-        # send wakes the next pass.
-        @lock.synchronize { @wake_pending = false }
+        token = @wake.pop(timeout: 1.0)
+        # Cleared only when this pass took the wake (a timed-out pop took
+        # none, and one queued since still waits), and before the outbox
+        # is taken: a record queued during the send wakes the next pass.
+        @lock.synchronize { @wake_pending = false } unless token.nil?
         send_outbox
         nil
       rescue StandardError, NotImplementedError, SystemStackError, ScriptError => e
