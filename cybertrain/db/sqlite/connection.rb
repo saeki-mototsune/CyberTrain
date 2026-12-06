@@ -3,6 +3,7 @@ require "cybertrain/cast"
 require "cybertrain/db/blob"
 require "cybertrain/db/error"
 require "cybertrain/db/sqlite_ffi"
+require "cybertrain/trace_sink"
 
 module Cybertrain
   module DB
@@ -171,7 +172,25 @@ module Cybertrain
         run_statement(sql, binds, true)
       end
 
+      # {run_statement_now}, timed for the telemetry sink when it observes
+      # SQL (docs/design.md D119): one question to the sink otherwise.
       def run_statement(sql, binds, epoch)
+        sink = Cybertrain.trace_sink
+        return run_statement_now(sql, binds, epoch) unless sink.observes_sql?
+
+        sink.sql_started(sql)
+        started = Cybertrain.trace_micros
+        begin
+          rows = run_statement_now(sql, binds, epoch)
+        rescue StandardError => e
+          sink.sql_ran(sql, "sqlite", started, Cybertrain.trace_micros - started)
+          raise e
+        end
+        sink.sql_ran(sql, "sqlite", started, Cybertrain.trace_micros - started)
+        rows
+      end
+
+      def run_statement_now(sql, binds, epoch)
         raise Error, "connection closed (sql: #{sql})" if @closed
         rows = []
         # A ROLLBACK of a transaction SQLite already rolled back: nothing

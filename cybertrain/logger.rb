@@ -33,6 +33,7 @@
 # {Logger::ScopeSwitch} as HttpLogSwitch.installed_switch, so the Server's swaps
 # land in the thread's Scope slot.
 require "cybertrain/http/log"
+require "cybertrain/trace_sink"
 
 module Cybertrain
   # A leveled logger writing one line per message to standard output (or
@@ -286,6 +287,16 @@ module Cybertrain
       "#{t.year}-#{Logger.two_digits(t.month)}-#{Logger.two_digits(t.day)}T" \
         "#{Logger.two_digits(t.hour)}:#{Logger.two_digits(t.min)}:#{Logger.two_digits(t.sec)}." \
         "#{Logger.three_digits(ms)}Z"
+    end
+
+    # The instant a line is written at, in microseconds since the epoch:
+    # the Clock's ({follow_clock}) or the real time, as {timestamp} reads it.
+    # @return [Integer]
+    # @api private
+    def self.line_micros
+      us = @clock_micros
+      us = Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond) if us == -1
+      us
     end
 
     # @api private
@@ -652,8 +663,14 @@ module Cybertrain
       # Built whole before the lock is taken (write_line), with this
       # thread's tags (the Scope).
       scope = Logger.current_scope
-      line = Logger.format_line(LEVEL_NAMES[severity] || "INFO", scope.scope_tags, scope.scope_id_tag, msg)
+      name = LEVEL_NAMES[severity] || "INFO"
+      line = Logger.format_line(name, scope.scope_tags, scope.scope_id_tag, msg)
       write_line(line)
+      # After the write, outside the lock: the telemetry sink queues the
+      # line (docs/design.md D119); the core's sink takes nothing.
+      sink = Cybertrain.trace_sink
+      sink.forward_line(name, scope, msg.to_s, Logger.line_micros) if sink.forwards_lines?
+      nil
     end
   end
 

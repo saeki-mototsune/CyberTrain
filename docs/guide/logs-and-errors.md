@@ -392,6 +392,53 @@ points the DSN at a `Test::TelemetryReceiver` instead
 ([Testing logs and error reports](testing.md#testing-logs-and-error-reports)).
 The design: [docs/design.md](../design.md) D86 and D88.
 
+### Logs, traces and profiles
+
+With the sender linked and a DSN set, three more settings send what a
+Rails application's SDK sends besides its errors, to the same project:
+
+```sh
+export CYBERTRAIN_TELEMETRY_LOGS=1               # every log line, each request's summary, each SQL statement
+export CYBERTRAIN_TRACES_SAMPLE_RATE=0.1         # a tenth of the requests as transactions
+export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # half of those with a profile
+```
+
+- **Logs** (`c.telemetry_logs`, off). Every line `Cybertrain.logger`
+  writes, at the level it was written, with `request_id` and the other
+  `tags` as attributes (origin `auto.log.cybertrain.logger`); a summary
+  of each request, named by its action (`ArticlesController#index`) at
+  info, warn for a 4xx and error for a 5xx, with `controller`, `action`,
+  `duration_ms`, `method`, `path`, `status` and `db_runtime_ms`; and each
+  SQL statement as `Database query`, with `sql`, `duration_ms`, `cached`
+  and `db_system` (not a `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
+  `RELEASE`, `PRAGMA` or `SET`). Every record carries the environment,
+  the release, `sentry.sdk.name` `cybertrain` and its version, and
+  `server.address` from `HOSTNAME`. A request's records carry its trace:
+  the request id's 32 hex digits.
+- **Traces** (`c.traces_sample_rate`, 0.0). That share of requests is
+  sent as a transaction (`http.server`, named by the action, or by the
+  path when no action ran; `http.response.status_code`, its status from
+  the HTTP status), with a `db.sql.query` span for each statement (the
+  SQL and `db.system`), at most 1000.
+- **Profiles** (`c.profiles_sample_rate`, 0.0, a share of the traced
+  requests). The request is sampled every 10 ms and the profile sent with
+  its transaction. A binary from `cybertrain build` has no stack to read,
+  so a sample is what the request is doing: `SQL SELECT` while a
+  statement runs, inside the action, inside `Cybertrain request`. A
+  request too short for three samples sends its transaction alone.
+- Both rates take what `CYBERTRAIN_ERROR_SAMPLE_RATE` takes, and stop the
+  boot the same way: `error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`.
+- Nothing is sent from the thread that logged or served: the records and
+  the transactions wait for one thread that sends the records in
+  envelopes of up to 100 at least once a second. At most 1000 records
+  and 100 transactions wait; past that, what comes is dropped. A send
+  that fails is logged at warn, `telemetry not sent: the collector answered 429`,
+  never retried, and that line is not sent itself. A process waits for
+  them on its stop as it waits for the error reports.
+- Log lines and SQL go out as they were written, so what you keep out of
+  the log (the `filter_parameters`) stays out; the SQL carries its `?`
+  placeholders, not the values bound to them.
+
 ### Upgrading logs and error reports
 
 What a release changes in the logs and the error reports is listed by

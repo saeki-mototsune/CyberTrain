@@ -24,6 +24,7 @@
 require "cybertrain/cast"
 require "cybertrain/db/blob"
 require "cybertrain/db/error"
+require "cybertrain/trace_sink"
 require "spinel-mysql"
 
 module Cybertrain
@@ -100,7 +101,25 @@ module Cybertrain
         run_statement(sql, binds, true)
       end
 
+      # {run_statement_now}, timed for the telemetry sink when it observes
+      # SQL (docs/design.md D119): one question to the sink otherwise.
       def run_statement(sql, binds, epoch)
+        sink = Cybertrain.trace_sink
+        return run_statement_now(sql, binds, epoch) unless sink.observes_sql?
+
+        sink.sql_started(sql)
+        started = Cybertrain.trace_micros
+        begin
+          rows = run_statement_now(sql, binds, epoch)
+        rescue StandardError => e
+          sink.sql_ran(sql, "mysql", started, Cybertrain.trace_micros - started)
+          raise e
+        end
+        sink.sql_ran(sql, "mysql", started, Cybertrain.trace_micros - started)
+        rows
+      end
+
+      def run_statement_now(sql, binds, epoch)
         # Before the binds are made into the wire list, as the old
         # Connection checked it: a bind whose to_s raises must not hide it.
         raise Cybertrain::DB::Error, "connection closed (sql: #{sql})" if @session.closed?

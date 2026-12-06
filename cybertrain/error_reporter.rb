@@ -473,19 +473,24 @@ module Cybertrain
 
     # Waits up to `seconds` for every queued event to be delivered; true
     # once the queue is empty and nothing is in flight, false at the
-    # deadline (what is left stays queued). Each role's stop calls it.
+    # deadline (what is left stays queued), then for what the trace sink
+    # queued ({TraceSink#drain_sink}). Each role's stop calls it.
     # @param seconds [Float]
     # @return [Boolean]
     # @api public
     def drain_reports(seconds = 2.0)
       deadline = Clock.monotonic + seconds.to_f
       while true
-        return true if idle?
+        break if idle?
         return false if Clock.monotonic >= deadline
 
         sleep 0.002
       end
-      false
+      # Then what the trace sink queued (docs/design.md D119), in what is
+      # left of the time.
+      left = deadline - Clock.monotonic
+      left = 0.0 if left < 0.0
+      Cybertrain.trace_sink.drain_sink(left)
     end
 
     # Where events go after the subscribers.

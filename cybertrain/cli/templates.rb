@@ -270,6 +270,12 @@ module Cybertrain
           # CYBERTRAIN_ERROR_SAMPLE_RATE=1.0
           # The release sent with each error report: a version or a commit.
           # CYBERTRAIN_RELEASE=
+          # With the DSN: also send every log line, each request's summary and
+          # each SQL statement as log records (off), a share of the requests as
+          # transactions with their SQL (0.0) and a share of those with a profile.
+          # CYBERTRAIN_TELEMETRY_LOGS=1
+          # CYBERTRAIN_TRACES_SAMPLE_RATE=0.0
+          # CYBERTRAIN_PROFILES_SAMPLE_RATE=0.0
         TEXT
       end
 

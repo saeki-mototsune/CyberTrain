@@ -495,6 +495,12 @@ LOGGING_BLOCKS = [
     # CYBERTRAIN_ERROR_SAMPLE_RATE=1.0
     # The release sent with each error report: a version or a commit.
     # CYBERTRAIN_RELEASE=
+    # With the DSN: also send every log line, each request's summary and
+    # each SQL statement as log records (off), a share of the requests as
+    # transactions with their SQL (0.0) and a share of those with a profile.
+    # CYBERTRAIN_TELEMETRY_LOGS=1
+    # CYBERTRAIN_TRACES_SAMPLE_RATE=0.0
+    # CYBERTRAIN_PROFILES_SAMPLE_RATE=0.0
   TEXT
   ["blog/config/app.rb", indented(<<~TEXT, 2)],
 
@@ -548,7 +554,7 @@ test "new writes the logging and reporting variables, all commented" do
   end
   # Nor anywhere else in those files does a line set one of them.
   names = ["TELEMETRY_DSN", "SENTRY", "CYBERTRAIN_LOG_LEVEL", "CYBERTRAIN_LOG_FORMAT", "ERROR_SAMPLE_RATE",
-           "CYBERTRAIN_RELEASE", "log_format", "log_tags", "error.subscribe"]
+           "CYBERTRAIN_RELEASE", "TELEMETRY_LOGS", "TRACES_SAMPLE_RATE", "PROFILES_SAMPLE_RATE", "log_format", "log_tags", "error.subscribe"]
   ["blog/.env.example", "blog/config/app.rb", "blog/config/deploy.yml", "blog/.kamal/secrets"].each do |path|
     read(path).each_line do |line|
       named = names.any? { |name| line.include?(name) }

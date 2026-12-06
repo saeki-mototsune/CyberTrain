@@ -4,6 +4,7 @@ require "cybertrain/logger"
 require "cybertrain/clock"
 require "cybertrain/http/client_error"
 require "cybertrain/http/parameter_filter"
+require "cybertrain/trace_sink"
 
 module Cybertrain
   # Rails-style request log lines around the rest of the stack:
@@ -36,6 +37,13 @@ module Cybertrain
       end
       @logger.info("Started #{log_field(request.method)} \"#{target}\" for #{request.remote_addr}")
       started = Clock.monotonic
+      # The telemetry sink's transaction (docs/design.md D119), named by
+      # the path without its query until the action names it.
+      sink = Cybertrain.trace_sink
+      if sink.observes_requests?
+        path = ParameterFilter.filter_path(request.path)
+        sink.request_started(request.method.to_s, path, Cybertrain.trace_micros)
+      end
       begin
         super
       rescue StandardError => e
@@ -110,8 +118,12 @@ module Cybertrain
     end
 
     def log_completed(status, started)
-      elapsed = ((Clock.monotonic - started) * 1000).to_i
+      seconds = Clock.monotonic - started
+      elapsed = (seconds * 1000).to_i
       @logger.info("Completed #{status} in #{elapsed}ms")
+      sink = Cybertrain.trace_sink
+      sink.request_finished(status.to_i, (seconds * 1_000_000).to_i) if sink.observes_requests?
+      nil
     end
   end
 end
