@@ -3,7 +3,7 @@
 What a running application writes to its log (the line, the level, JSON
 lines, the request id and tags), and how the exceptions of its requests,
 jobs, scheduled tasks and feeds reach the application's subscribers and
-Sentry. The jobs, the process roles and the health check are in
+an error collector. The jobs, the process roles and the health check are in
 [Background work and operations](background-and-operations.md).
 
 ## Logs
@@ -148,8 +148,8 @@ way:
 `Cybertrain.error` collects the exceptions that end a request, a job's
 attempt, a scheduled task or a feed, and the ones the application reports
 itself, and hands each to the subscribers the application adds and to
-Sentry (or GlitchTip) when a DSN is set. It is in the core; sending to
-Sentry is its own line, which `require "cybertrain"` loads and an
+an error collector when a DSN is set. It is in the core; the telemetry
+sender is its own line, which `require "cybertrain"` loads and an
 application on `cybertrain/core` adds to `bin/<app>.rb` (not to
 `bin/db.rb`; [Subsystems](how-it-works.md#subsystems)). `cybertrain new`
 writes the lines of this section commented out: the variables in
@@ -158,7 +158,7 @@ writes the lines of this section commented out: the variables in
 `bin/<app>.rb`:
 
 ```ruby
-require "cybertrain/error_reporter/sentry"   # bin/<app>.rb, after require "cybertrain/core"
+require "cybertrain/telemetry"   # bin/<app>.rb, after require "cybertrain/core"
 ```
 
 ```ruby
@@ -304,7 +304,7 @@ the message. Write a pattern for the addresses you expect, or drop the
 event instead.
 
 Filters run on the reporter's thread, in the order added, before the
-subscribers and the sender; the next filter, the subscribers and Sentry see
+subscribers and the sender; the next filter, the subscribers and the sender see
 what a filter changed. Once one drops the event, the later ones do not run
 and nothing receives it (it is not counted among the queue's drops). A
 filter that raises drops the event, since a filter exists to keep
@@ -334,27 +334,29 @@ its services stopped; what is left is lost. A development rebuild waits
 too, and so do a registered command, `./<app> jobs` and `./<app> console`
 before they close the database and exit.
 
-**Sending to Sentry or GlitchTip.** With the line in `bin/<app>.rb`, setting
-`CYBERTRAIN_SENTRY_DSN` (or `c.sentry_dsn`) to the project's DSN sends each
-report as a Sentry event:
+**Sending to a collector.** With the line in `bin/<app>.rb`, setting
+`CYBERTRAIN_TELEMETRY_DSN` (or `c.telemetry_dsn`) to a collector project's
+DSN sends each report there as an event, to any collector that takes the
+envelope protocol (GlitchTip, or a Sentry-compatible service). The sender
+is the [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
+library:
 
 ```sh
-export CYBERTRAIN_SENTRY_DSN=https://PUBLIC_KEY@o1.ingest.sentry.io/42
+export CYBERTRAIN_TELEMETRY_DSN=https://PUBLIC_KEY@errors.example.com/42
 export CYBERTRAIN_RELEASE=2026.11.14-3f2a9c1    # optional: sent as the event's release
 export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # optional: send a quarter of them
 ```
 
 - The DSN reads `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>`
-  (the secret, Sentry's old second half, is ignored); events go to
-  `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`, which
-  Sentry and GlitchTip both accept. It holds a key: keep it in the deploy's
-  secrets, not in a committed file. One that does not read stops the boot,
-  naming the part and never the key:
-  `error: sentry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
+  (the secret, the old second half of a DSN, is ignored); events go to
+  `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/`. It
+  holds a key: keep it in the deploy's secrets, not in a committed file.
+  One that does not read stops the boot, naming the part and never the key:
+  `error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
 - A DSN set in a program that does not link the sender stops the boot,
   and refuses a registered command, `jobs` and `console` before they open
   the database (exit status 1):
-  `error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`.
+  `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   A sender class of your own (a subclass of
   `Cybertrain::ErrorReporter::Sender`) defines `sender_name` to answer a
   name that is not empty, or it meets the same refusal.
@@ -368,7 +370,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # optional: send a quarter of th
   resolution blocks the delivery thread and is not cut short by the
   deadline, so a stalled resolver can hold a send longer), and is never
   retried. A refusal is
-  logged at warn, `error report not sent: Sentry answered 429`, and so is a
+  logged at warn, `error report not sent: the collector answered 429`, and so is a
   failure to connect, `error report not sent: <Class>: <message>`.
 - The event carries the class and message, `where` as the transaction, the
   environment, the release, the request id as a tag, the request's method
@@ -384,9 +386,9 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # optional: send a quarter of th
 whose exceptions carry no backtrace: its reports have the class, the message
 and `where`. In a `--debug` build, and under CRuby, the frames are attached.
 
-`cybertrain test` sends nothing to Sentry: it empties an exported
-`CYBERTRAIN_SENTRY_DSN` unless `config/app.rb` assigns one, and a test points
-the DSN at a `Test::SentryReceiver` instead
+`cybertrain test` sends nothing to a collector: it empties an exported
+`CYBERTRAIN_TELEMETRY_DSN` unless `config/app.rb` assigns one, and a test
+points the DSN at a `Test::TelemetryReceiver` instead
 ([Testing logs and error reports](testing.md#testing-logs-and-error-reports)).
 The design: [docs/design.md](../design.md) D86 and D88.
 

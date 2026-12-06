@@ -68,14 +68,14 @@ RUN set -eux; \
 
 # `cybertrain new` writes git = "https://github.com/saeki-mototsune/cybertrain";
 # these rules make git (and so spin) clone the mirror below instead. The
-# framework's own spin.toml names spinel-http (docs/design.md D91) and
-# spinel-mysql (D100) by their GitHub URLs, which a new app's `spin lock`
+# framework's own spin.toml names spinel-http (docs/design.md D91),
+# spinel-mysql (D100) and spinel-telemetry (D117) by their GitHub URLs, which a new app's `spin lock`
 # clones too: the other rules send each to its mirror below.
 RUN git config --system url."file:///opt/cybertrain-mirror/cybertrain.git".insteadOf \
         "https://github.com/saeki-mototsune/cybertrain" \
  && git config --system --add url."file:///opt/cybertrain-mirror/cybertrain.git".insteadOf \
         "https://github.com/saeki-mototsune/cybertrain.git" \
- && for pkg in spinel-http spinel-mysql; do \
+ && for pkg in spinel-http spinel-mysql spinel-telemetry; do \
       git config --system url."file:///opt/cybertrain-mirror/$pkg.git".insteadOf \
           "https://github.com/saeki-mototsune/$pkg" \
    && git config --system --add url."file:///opt/cybertrain-mirror/$pkg.git".insteadOf \
@@ -116,7 +116,7 @@ RUN --mount=type=bind,source=.git,target=/tmp/checkout.git \
     git -C "$mirror" tag -f "v$version" main; \
     git -C "$mirror" rev-parse --verify -q "refs/tags/v$version" >/dev/null
 
-# The spinel-http and spinel-mysql mirrors: for each, the commit the
+# The spinel-http, spinel-mysql and spinel-telemetry mirrors: for each, the commit the
 # framework's spin.lock pins, as a one-commit bare repository whose branch
 # (or, for a v-tag, tag) is the ref the framework's spin.toml names, so that
 # a new app's `spin lock`, which resolves that ref with `git clone
@@ -128,7 +128,7 @@ RUN set -eu; \
     framework=/opt/cybertrain-mirror/cybertrain.git; \
     git -C "$framework" show main:spin.toml > /tmp/spin.toml; \
     git -C "$framework" show main:spin.lock > /tmp/spin.lock; \
-    for pkg in spinel-http spinel-mysql; do \
+    for pkg in spinel-http spinel-mysql spinel-telemetry; do \
       mirror="/opt/cybertrain-mirror/$pkg.git"; \
       url="$(PKG="$pkg" ruby -e 'n = Regexp.escape(ENV["PKG"]); print File.read("/tmp/spin.toml")[/^#{n}\s*=.*\bgit\s*=\s*"([^"]+)"/, 1].to_s')"; \
       ref="$(PKG="$pkg" ruby -e 'n = Regexp.escape(ENV["PKG"]); print File.read("/tmp/spin.toml")[/^#{n}\s*=.*\bref\s*=\s*"([^"]+)"/, 1].to_s')"; \

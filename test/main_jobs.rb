@@ -214,20 +214,20 @@ test "jobs waits for the queued error reports before it returns" do
   assert_equal ["before jobs list"], JOBS_REPORTED
 end
 
-# A sender with no name (the base class: no Sentry sender) and a DSN, for
+# A sender with no name (the base class: no telemetry sender) and a DSN, for
 # this case only.
 def unsendable_dsn_for_this_case
   saved = Cybertrain.error.sender
   Cybertrain.error.sender = Cybertrain::ErrorReporter::Sender.new
-  Cybertrain.config.sentry_dsn = "https://key@sentry.example/1"
+  Cybertrain.config.telemetry_dsn = "https://key@collector.example/1"
   Cybertrain::Test.after_this_case(lambda do
     Cybertrain.error.sender = saved
-    Cybertrain.config.sentry_dsn = ""
+    Cybertrain.config.telemetry_dsn = ""
   end)
   nil
 end
 
-test "a Sentry DSN no linked sender sends is refused before jobs runs" do
+test "a telemetry DSN no linked sender sends is refused before jobs runs" do
   unsendable_dsn_for_this_case
   assert_equal 1, run(["jobs", "list"])
   refute Cybertrain::DB.connected?

@@ -1,5 +1,5 @@
 ---
-source_sha256: 889e14e3e351369e9b7f1e52dfa5afd1ca100f4a5ae69f5caac5e0bfb437c5b3
+source_sha256: ad7c0d15b08b3617f1159d30176728928c75ffb604588682cc75a28de44d5873
 ---
 # 設定
 
@@ -37,8 +37,8 @@ end
 | `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`。カンマ区切りの名前でリストを置き換える。名前にこれらのいずれかを含むパラメーター（ASCII の大文字小文字を区別しない：`password` は `user[password]` にも一致する）は、リクエストログと開発環境のエラーページで値が `[FILTERED]` と書かれる。`config/app.rb` で `[]` にすると無効になる |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`：書き出す最も低いレベル。`debug`、`info`、`warn`、`error`、`fatal`、`none`（大文字小文字は問わない。`none` はリクエストログを止め、エラーの行は書く）。それ以外では起動が止まる（[ログ](logs-and-errors.md#logs)を参照）。`cybertrain test` は、`config/app.rb` が設定しない限り `:none` を使う |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`。`json` はログ収集ツール向けに 1 行 1 つの JSON オブジェクトを書く。それ以外では起動が止まる。`cybertrain test` は、変数にかかわらず、`config/app.rb` が設定しない限りテキストの行のまま |
-| `CYBERTRAIN_SENTRY_DSN` | `sentry_dsn` | `""`：何も送らない。Sentry か GlitchTip の DSN にすると、各エラー報告をそこに送る（[エラー報告](logs-and-errors.md#error-reporting)を参照）。`bin/<app>.rb` に `require "cybertrain/error_reporter/sentry"`（または `require "cybertrain"`）が必要で、ないと起動を拒む。読めないものでは起動が止まり、どの部分かを示すがキーは示さない。`cybertrain test` は、`config/app.rb` が代入しない限り空にする |
-| `CYBERTRAIN_ERROR_SAMPLE_RATE` | `error_sample_rate` | `1.0`：Sentry に送るエラー報告の割合。0.0〜1.0 を、数字に任意の `.数字` が続く形で書く。サブスクライバーはすべての報告を受け取る。それ以外では起動が止まる |
+| `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`：何も送らない。エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）の DSN にすると、各エラー報告をそこに送る（[エラー報告](logs-and-errors.md#error-reporting)を参照）。`bin/<app>.rb` に `require "cybertrain/telemetry"`（または `require "cybertrain"`）が必要で、ないと起動を拒む。読めないものでは起動が止まり、どの部分かを示すがキーは示さない。`cybertrain test` は、`config/app.rb` が代入しない限り空にする |
+| `CYBERTRAIN_ERROR_SAMPLE_RATE` | `error_sample_rate` | `1.0`：コレクターに送るエラー報告の割合。0.0〜1.0 を、数字に任意の `.数字` が続く形で書く。サブスクライバーはすべての報告を受け取る。それ以外では起動が止まる |
 | `CYBERTRAIN_RELEASE` | `release` | `""`：各エラー報告と一緒に送るバージョンかコミット |
 | `CYBERTRAIN_WORKER` | `worker` | `true`。`0` または `false` にすると、`server` プロセスは定期タスク、ジョブ、WebSocket のフィードを実行しない（[プロセスの役割](background-and-operations.md#process-roles)を参照）。`./<app> worker` と `feeds` はこれを無視する |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`：1 つのプロセスが同時に実行するジョブの数（[バックグラウンド処理](background-and-operations.md#background-work)を参照）。1 以上 |

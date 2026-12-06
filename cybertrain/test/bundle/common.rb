@@ -105,7 +105,8 @@ module Cybertrain
       # carry no timings, still print), keeps text log lines unless
       # config/app.rb set `log_format` (whatever CYBERTRAIN_LOG_FORMAT says;
       # tests read captured log text), sends no error report unless
-      # config/app.rb set `sentry_dsn` (whatever CYBERTRAIN_SENTRY_DSN says),
+      # config/app.rb set `telemetry_dsn` (whatever CYBERTRAIN_TELEMETRY_DSN
+      # or CYBERTRAIN_SENTRY_DSN says),
       # gives mail the sender
       # {DEFAULT_SENDER} unless CYBERTRAIN_SMTP_FROM or config/app.rb set
       # `smtp_from`, makes the test database afresh (Bundle.fresh_database:
@@ -127,7 +128,7 @@ module Cybertrain
         c.smtp_from_unless_given(DEFAULT_SENDER)
         c.mail_delivery_method_unless_given(:test)
         c.force_ssl_unless_given(false)
-        c.sentry_dsn_unless_given("")
+        c.telemetry_dsn_unless_given("")
         c.hosts_from_env_unless_given(Array.new(0) { "" })
         c.allowed_hosts << Client::TEST_HOST unless c.allowed_hosts.any? { |h| h == Client::TEST_HOST }
         unless c.upload_root_given?

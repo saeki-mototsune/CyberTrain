@@ -81,8 +81,8 @@ lists railties:
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; loads the mailer and jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` in controllers; loads the cache |
-| `require "cybertrain/error_reporter/sentry"` | the Sentry sender: `CYBERTRAIN_SENTRY_DSN` sends each error report to Sentry or GlitchTip ([Error reporting](logs-and-errors.md#error-reporting)); loads `HttpClient` and TLS. In `bin/<app>.rb` only |
-| `require "cybertrain"` | every line above (so `HttpClient` and TLS too, through the Sentry sender); `cybertrain/websocket` and `cybertrain/sse` stay lines of their own |
+| `require "cybertrain/telemetry"` | the telemetry sender: `CYBERTRAIN_TELEMETRY_DSN` sends each error report to a collector that takes the envelope protocol, GlitchTip or a Sentry-compatible service ([Error reporting](logs-and-errors.md#error-reporting)); loads `HttpClient` and TLS. In `bin/<app>.rb` only |
+| `require "cybertrain"` | every line above (so `HttpClient` and TLS too, through the telemetry sender); `cybertrain/websocket` and `cybertrain/sse` stay lines of their own |
 
 Each line goes after `require "cybertrain/core"` (`cybertrain/jobs` and
 `cybertrain/feeds` load the core themselves, the others do not), and their
@@ -127,8 +127,8 @@ A missing line is caught before the application runs:
   exit with 1.
 - `/up` reports only on what is loaded: no worker staleness without jobs,
   no feed staleness without feeds.
-- A DSN set without the Sentry sender's line refuses the boot:
-  `error: CYBERTRAIN_SENTRY_DSN is set, but this program does not link the Sentry sender: add require "cybertrain/error_reporter/sentry" to bin/<app>.rb`.
+- A DSN set without the telemetry sender's line refuses the boot:
+  `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   The error reporter itself, its subscribers and the log's request ids are
   in the core.
 
@@ -150,9 +150,9 @@ require `cybertrain/mailer` itself.
 
 Tests are not cut by these lines: the program `cybertrain test` compiles
 (`gen/tests.rb`) requires `cybertrain`, every subsystem, whatever
-`bin/<app>.rb` requires, and the Sentry sender with them. So
+`bin/<app>.rb` requires, and the telemetry sender with them. So
 `perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` and
-`Test::SentryReceiver` work in any application, an application on
+`Test::TelemetryReceiver` work in any application, an application on
 `cybertrain/core` compiles its tests with every subsystem, and code that
 names a subsystem without its line passes its tests and stops at
 `spin build` ([Testing an app](testing.md)).

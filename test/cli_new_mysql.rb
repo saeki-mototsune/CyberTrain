@@ -53,8 +53,8 @@ test "bin/shop.rb requires cybertrain/mysql first" do
     # The whole framework with the MySQL adapter: the database is the one
     # DATABASE_URL names (config/app.rb). cybertrain/mysql loads every
     # subsystem (jobs, streams, feeds, mailer, cache, rate_limit) and the
-    # Sentry sender (error reports to Sentry or GlitchTip, once
-    # CYBERTRAIN_SENTRY_DSN is set), so `generate job` and `generate
+    # telemetry sender (error reports to a collector, once
+    # CYBERTRAIN_TELEMETRY_DSN is set), so `generate job` and `generate
     # authentication` add no line here.
     require "cybertrain/mysql"
     require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
@@ -201,7 +201,7 @@ test "AGENTS.md says the application is on MySQL and requires cybertrain/mysql" 
                 "  A column named like a framework method or a Ruby",
                 "`bin/shop.rb` and `bin/db.rb` require `cybertrain/mysql`: the",
                 "whole framework with the MySQL adapter, every subsystem (jobs,",
-                "streams, feeds, mailer, cache, rate_limit) and the Sentry sender, so",
+                "streams, feeds, mailer, cache, rate_limit) and the telemetry sender, so",
                 "no feature needs a line of its own. Keep that line first in both",
                 "files: it is how the application is built for MySQL."], added
   assert_includes gone, "- SQLite only. A column named like a framework method or a Ruby"

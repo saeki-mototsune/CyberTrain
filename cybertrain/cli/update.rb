@@ -22,11 +22,13 @@ module Cybertrain
       SKIP_TEST = "--skip-test"
 
       # The spin.lock tables removed so that `spin lock` writes them again:
-      # the framework, and the HTTP layer and the MySQL driver it depends
-      # on, which a release may move. spin lock keeps a locked git commit
+      # the framework, and the HTTP layer, the MySQL driver and the
+      # telemetry client it depends on (D91, D100, D117), which a release
+      # may move. spin lock keeps a locked git commit
       # whatever spin.toml's ref has become, so a table left in place would
       # keep the old framework.
-      LOCK_TABLES = ["[lock.cybertrain]", "[lock.spinel-http]", "[lock.spinel-mysql]"].freeze
+      LOCK_TABLES = ["[lock.cybertrain]", "[lock.spinel-http]", "[lock.spinel-mysql]",
+                     "[lock.spinel-telemetry]"].freeze
 
       # The world outside the command: TestCommand's, and the command of
       # another release run from its framework package.

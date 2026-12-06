@@ -264,7 +264,7 @@
       <li><strong>マイグレーションをまたいでロールバックする</strong>ときは、切り替える前に、新しい方のリリースから <code>db rollback</code> でデータベースも戻します。</li>
       <li><strong>停止は丁寧です：</strong><code>SIGTERM</code> を受けると新しい受け付けを止め、処理中のリクエストを終えて終了します。長くても 10 秒です。</li>
       <li><strong>1 つのバイナリに複数の役割。</strong>ジョブのサブシステムを読み込んでいれば、<code>./blog worker</code> が HTTP なしでジョブと定期タスクを動かします。フィードのサブシステムがあれば、<code>./blog feeds</code> が WebSocket の購読を動かします。<code>GET /up</code> は、データベース、ワーカー、フィードのどれかが正常でないときに 503 を返します。<a href="guide/background-and-operations.html#process-roles">プロセスの役割</a>。</li>
-      <li><strong>ログの各行にはリクエスト ID が付きます。</strong>同じ ID がレスポンスの <code>X-Request-Id</code> でも返るので、1 回の grep でリクエストとそれがキューに入れたジョブが見つかります。<code>CYBERTRAIN_LOG_FORMAT=json</code> でログ収集向けに JSON 行を書き、<code>CYBERTRAIN_SENTRY_DSN</code> でエラー報告を Sentry や GlitchTip に送ります。<a href="guide/logs-and-errors.html">ログとエラー報告</a>。</li>
+      <li><strong>ログの各行にはリクエスト ID が付きます。</strong>同じ ID がレスポンスの <code>X-Request-Id</code> でも返るので、1 回の grep でリクエストとそれがキューに入れたジョブが見つかります。<code>CYBERTRAIN_LOG_FORMAT=json</code> でログ収集向けに JSON 行を書き、<code>CYBERTRAIN_TELEMETRY_DSN</code> でエラーレポートをコレクター（GlitchTip や Sentry 互換のサービスなど、エンベロープのプロトコルを受け付けるもの）へ送信します。<a href="guide/logs-and-errors.html">ログとエラー報告</a>。</li>
       <li><strong>CyberTrain の新しいリリースへの移行</strong>は、新しいコマンドのインストールからデプロイまで、毎回同じ手順です。<a href="guide/upgrading.html">アップグレード</a>。</li>
     </ul>
   </section>

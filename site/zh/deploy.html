@@ -264,7 +264,7 @@
       <li><strong>跨越迁移的回滚</strong>意味着数据库也要回滚：在切换之前，从较新的发布中运行 <code>db rollback</code>。</li>
       <li><strong>停止是平滑的：</strong>收到 <code>SIGTERM</code> 后，服务器停止接受新连接，处理完正在进行的请求后退出，最多 10 秒。</li>
       <li><strong>一个二进制文件，多种角色。</strong>引入作业子系统后，<code>./blog worker</code> 不提供 HTTP，只运行作业和定时任务；引入 feeds 子系统后，<code>./blog feeds</code> 运行 WebSocket 订阅。数据库、worker 或某个 feed 不正常时，<code>GET /up</code> 返回 503。<a href="guide/background-and-operations.html#process-roles">进程角色</a>。</li>
-      <li><strong>每一行日志都带有请求 ID，</strong>响应的 <code>X-Request-Id</code> 也会返回同一个 ID，所以一次 grep 就能找到一个请求以及它排入队列的作业。<code>CYBERTRAIN_LOG_FORMAT=json</code> 为日志收集器写 JSON 行，<code>CYBERTRAIN_SENTRY_DSN</code> 把错误报告发送到 Sentry 或 GlitchTip。<a href="guide/logs-and-errors.html">日志与错误报告</a>。</li>
+      <li><strong>每一行日志都带有请求 ID，</strong>响应的 <code>X-Request-Id</code> 也会返回同一个 ID，所以一次 grep 就能找到一个请求以及它排入队列的作业。<code>CYBERTRAIN_LOG_FORMAT=json</code> 为日志收集器写 JSON 行，<code>CYBERTRAIN_TELEMETRY_DSN</code> 把错误报告发送到接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）。<a href="guide/logs-and-errors.html">日志与错误报告</a>。</li>
       <li><strong>升级到 CyberTrain 的新版本</strong>每次都走同样的步骤，从安装新命令到部署。<a href="guide/upgrading.html">升级</a>。</li>
     </ul>
   </section>
