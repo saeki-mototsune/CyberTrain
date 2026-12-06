@@ -1,5 +1,5 @@
 ---
-source_sha256: ad7c0d15b08b3617f1159d30176728928c75ffb604588682cc75a28de44d5873
+source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
 ---
 # 配置
 
@@ -39,6 +39,9 @@ end
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`；`json` 为日志收集器每行写一个 JSON 对象；其他值会让启动停止。除非 `config/app.rb` 设置了它，`cybertrain test` 不论变量是什么都保持文本行 |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`：什么都不发送。设为接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）的 DSN，就把每个错误报告发到那里（见[错误报告](logs-and-errors.md#error-reporting)）；它需要 `bin/<app>.rb` 中有 `require "cybertrain/telemetry"`（或 `require "cybertrain"`），否则拒绝启动。无法解析的 DSN 会让启动停止，指出出错的部分，但从不显示密钥。除非 `config/app.rb` 赋了值，`cybertrain test` 会把它清空 |
 | `CYBERTRAIN_ERROR_SAMPLE_RATE` | `error_sample_rate` | `1.0`：发送到收集器的错误报告的比例，0.0 到 1.0，写成数字加可选的 `.数字`；订阅者收到每一个报告；其他值会让启动停止 |
+| `CYBERTRAIN_TELEMETRY_LOGS` | `telemetry_logs` | `false`。`1` 或 `true`：有 DSN 时，每一行日志、每个请求的摘要和每条 SQL 语句也作为日志记录发送到收集器（见[日志、追踪与性能剖析](logs-and-errors.md#logs-traces-and-profiles)） |
+| `CYBERTRAIN_TRACES_SAMPLE_RATE` | `traces_sample_rate` | `0.0`：作为带 SQL span 的事务发送到收集器的请求比例，写法与 `CYBERTRAIN_ERROR_SAMPLE_RATE` 相同；其他值会让启动停止 |
+| `CYBERTRAIN_PROFILES_SAMPLE_RATE` | `profiles_sample_rate` | `0.0`：被追踪的请求中同时发送性能剖析的比例；写法和检查与其他比例相同 |
 | `CYBERTRAIN_RELEASE` | `release` | `""`：随每个错误报告发送的版本或提交 |
 | `CYBERTRAIN_WORKER` | `worker` | `true`；`0` 或 `false` 会让 `server` 进程不运行定时任务、作业和 WebSocket 数据订阅（参见[进程角色](background-and-operations.md#process-roles)）；`./<app> worker` 和 `feeds` 会忽略它 |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`：一个进程同时运行的作业数（参见[后台任务](background-and-operations.md#background-work)）；至少为 1 |

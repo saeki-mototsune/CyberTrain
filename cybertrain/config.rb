@@ -745,6 +745,45 @@ module Cybertrain
       @error_sample_rate_text = ""
     end
 
+    # Whether the telemetry sender also sends the logger's lines, a
+    # request's summary and its SQL statements as log records (Rails'
+    # `enable_logs`), `false`, from `CYBERTRAIN_TELEMETRY_LOGS` (`1` or
+    # `true`). Needs {#telemetry_dsn} (docs/design.md D119).
+    # @return [Boolean]
+    # @api public
+    attr_accessor :telemetry_logs
+
+    # The share of requests sent as transactions with their SQL spans,
+    # `0.0` (none), from `CYBERTRAIN_TRACES_SAMPLE_RATE`; outside 0.0 to
+    # 1.0 stops the boot ({#reporting_error}).
+    # @return [Float]
+    # @api public
+    attr_reader :traces_sample_rate
+
+    # Sets {#traces_sample_rate}, as a Float; the variable no longer counts.
+    # @param value [Float, Integer]
+    # @api public
+    def traces_sample_rate=(value)
+      @traces_sample_rate = value.to_f
+      @traces_sample_rate_text = ""
+    end
+
+    # The share of traced requests that are also profiled, `0.0`, from
+    # `CYBERTRAIN_PROFILES_SAMPLE_RATE` (of the traced ones, as Rails'
+    # `profiles_sample_rate`); outside 0.0 to 1.0 stops the boot.
+    # @return [Float]
+    # @api public
+    attr_reader :profiles_sample_rate
+
+    # Sets {#profiles_sample_rate}, as a Float; the variable no longer
+    # counts.
+    # @param value [Float, Integer]
+    # @api public
+    def profiles_sample_rate=(value)
+      @profiles_sample_rate = value.to_f
+      @profiles_sample_rate_text = ""
+    end
+
     # The release sent with each error report (a version or a commit), `""`,
     # from `CYBERTRAIN_RELEASE`.
     # @return [String]
@@ -1174,6 +1213,15 @@ module Cybertrain
       text.to_f
     end
 
+    # A rate variable's Float when `text` is digits with an optional "."
+    # and digits; `fallback` otherwise (empty, or text {#reporting_error}
+    # refuses).
+    def self.default_rate(text, fallback)
+      return fallback unless Config.rate_text?(text)
+
+      text.to_f
+    end
+
     # ParameterFilter::DEFAULT_NAMES, kept as a literal here (the HTTP layer
     # is not required by Config), or CYBERTRAIN_FILTER_PARAMETERS split on
     # commas, blanks dropped (Config.list_from), when it is set and not
@@ -1401,6 +1449,11 @@ module Cybertrain
       @telemetry_dsn_given = false
       @error_sample_rate_text = Config.env_or("CYBERTRAIN_ERROR_SAMPLE_RATE", "").strip
       @error_sample_rate = Config.default_error_sample_rate(@error_sample_rate_text)
+      @telemetry_logs = Config.flag_text?(Config.env_or("CYBERTRAIN_TELEMETRY_LOGS", "").strip.downcase)
+      @traces_sample_rate_text = Config.env_or("CYBERTRAIN_TRACES_SAMPLE_RATE", "").strip
+      @traces_sample_rate = Config.default_rate(@traces_sample_rate_text, 0.0)
+      @profiles_sample_rate_text = Config.env_or("CYBERTRAIN_PROFILES_SAMPLE_RATE", "").strip
+      @profiles_sample_rate = Config.default_rate(@profiles_sample_rate_text, 0.0)
       @release = Config.env_or("CYBERTRAIN_RELEASE", "")
       @workers = (ENV["SPINEL_WORKERS"] || "1").to_i
       # Application-defined settings (setting_string / setting_int /

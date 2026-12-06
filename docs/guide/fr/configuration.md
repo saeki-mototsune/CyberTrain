@@ -1,5 +1,5 @@
 ---
-source_sha256: ad7c0d15b08b3617f1159d30176728928c75ffb604588682cc75a28de44d5873
+source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
 ---
 # Configuration
 
@@ -40,6 +40,9 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`&nbsp;; `json` écrit un objet JSON par ligne, pour un collecteur de journaux&nbsp;; toute autre valeur arrête le démarrage. `cybertrain test` garde des lignes de texte sauf si `config/app.rb` le fixe, quoi que dise la variable |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`&nbsp;: rien n’est envoyé. Le DSN d’un collecteur qui accepte le protocole des enveloppes (GlitchTip, ou un service compatible Sentry) y envoie chaque rapport d’erreur (voir [Signalement des erreurs](logs-and-errors.md#error-reporting))&nbsp;; il demande `require "cybertrain/telemetry"` (ou `require "cybertrain"`) dans `bin/<app>.rb`, faute de quoi le démarrage est refusé. Un DSN illisible arrête le démarrage en nommant la partie fautive, jamais la clé. `cybertrain test` le vide sauf si `config/app.rb` l’affecte |
 | `CYBERTRAIN_ERROR_SAMPLE_RATE` | `error_sample_rate` | `1.0`&nbsp;: la part des rapports d’erreur envoyés au collecteur, de 0.0 à 1.0, écrite en chiffres avec un `.chiffres` facultatif&nbsp;; les abonnés voient chaque rapport&nbsp;; toute autre valeur arrête le démarrage |
+| `CYBERTRAIN_TELEMETRY_LOGS` | `telemetry_logs` | `false`. `1` ou `true`&nbsp;: avec un DSN, chaque ligne du journal, le résumé de chaque requête et chaque instruction SQL sont aussi envoyés au collecteur comme enregistrements de journal (voir [Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)) |
+| `CYBERTRAIN_TRACES_SAMPLE_RATE` | `traces_sample_rate` | `0.0`&nbsp;: la part des requêtes envoyées au collecteur comme transactions avec leurs spans SQL, écrite comme `CYBERTRAIN_ERROR_SAMPLE_RATE`&nbsp;; toute autre valeur arrête le démarrage |
+| `CYBERTRAIN_PROFILES_SAMPLE_RATE` | `profiles_sample_rate` | `0.0`&nbsp;: la part des requêtes tracées envoyées aussi avec un profil&nbsp;; écrite et vérifiée comme les autres parts |
 | `CYBERTRAIN_RELEASE` | `release` | `""`&nbsp;: la version ou le commit envoyé avec chaque rapport d’erreur |
 | `CYBERTRAIN_WORKER` | `worker` | `true`&nbsp;; `0` ou `false` empêche un processus `server` d’exécuter les tâches planifiées, les jobs et les flux WebSocket (voir [Rôles des processus](background-and-operations.md#process-roles))&nbsp;; `./<app> worker` et `feeds` l’ignorent |
 | `CYBERTRAIN_JOB_THREADS` | `job_threads` | `3`&nbsp;: le nombre de jobs qu’un processus exécute en même temps (voir [Tâches de fond](background-and-operations.md#background-work))&nbsp;; au moins 1 |

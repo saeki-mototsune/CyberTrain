@@ -1,5 +1,5 @@
 ---
-source_sha256: 97ab2a6fb04b65a4f1ed2f52fbb14b7f80092ae8620dce86fbc24c38a2b2d026
+source_sha256: 2bc11e9267f1318c3c721e221cb4b52fd1da3dc1f93a949035fb4f6147546ae6
 ---
 # 日志与错误报告
 
@@ -176,6 +176,23 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 可选：发送其中四分之
 **回溯。** `cybertrain build` 构建的二进制是 Spinel 的发布构建，其异常不带回溯：它的报告包含类、消息和 `where`。在 `--debug` 构建中以及在 CRuby 下，会附带帧。
 
 `cybertrain test` 不向收集器发送任何东西：除非 `config/app.rb` 赋了值，它会清空导出的 `CYBERTRAIN_TELEMETRY_DSN`，测试改为把 DSN 指向 `Test::TelemetryReceiver`（[测试日志与错误报告](testing.md#testing-logs-and-error-reports)）。设计：[docs/design.md](../design.md) D86 和 D88。
+
+### 日志、追踪与性能剖析
+
+链接了发送器并设置了 DSN 之后，再用三个设置就能把 Rails 应用的 SDK 在错误之外发送的内容发到同一个项目：
+
+```sh
+export CYBERTRAIN_TELEMETRY_LOGS=1               # 每一行日志、每个请求的摘要、每条 SQL 语句
+export CYBERTRAIN_TRACES_SAMPLE_RATE=0.1         # 十分之一的请求作为事务
+export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # 其中一半带上性能剖析
+```
+
+- **日志**（`c.telemetry_logs`，关闭）。`Cybertrain.logger` 写下的每一行，按写下时的级别发送，`request_id` 和其他 `tags` 作为属性（origin 为 `auto.log.cybertrain.logger`）；每个请求的摘要，以其动作命名（`ArticlesController#index`），级别为 info，4xx 为 warn，5xx 为 error，带 `controller`、`action`、`duration_ms`、`method`、`path`、`status` 和 `db_runtime_ms`；每条 SQL 语句作为 `Database query`，带 `sql`、`duration_ms`、`cached` 和 `db_system`（不发送 `BEGIN`、`COMMIT`、`ROLLBACK`、`SAVEPOINT`、`RELEASE`、`PRAGMA` 或 `SET`）。每条记录都带有环境、发布版本、`sentry.sdk.name` 为 `cybertrain` 及其版本，以及来自 `HOSTNAME` 的 `server.address`。请求的记录带有它的追踪：请求 ID 的 32 位十六进制数字；代理发来的不是 UUID 的 ID（`X-Request-Id: request-123`）则是由它导出的 32 位十六进制数字。
+- **追踪**（`c.traces_sample_rate`，0.0）。这个比例的请求作为事务发送（`http.server`，以动作命名，没有运行动作时以路径命名；`http.response.status_code`，状态取自 HTTP 状态），每条语句一个 `db.sql.query` span（SQL 和 `db.system`），最多 1000 个。
+- **性能剖析**（`c.profiles_sample_rate`，0.0，被追踪请求中的比例）。每 10 ms 对请求采样一次，剖析与其事务一起发送。`cybertrain build` 构建的二进制没有可读的栈，所以样本是请求正在做的事：语句运行时的 `SQL SELECT`，外面是动作，再外面是 `Cybertrain request`。短到不足三个样本的请求只发送事务。
+- 两个比例的写法与 `CYBERTRAIN_ERROR_SAMPLE_RATE` 相同，也以同样的方式让启动停止：`error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`。
+- 不会从写日志或处理请求的线程发送任何东西：记录和事务等待一个线程，它把记录以每个信封最多 100 条发送。空闲时它每秒查看一次；一次缓慢的发送会推迟排在它后面的内容。最多等待 1000 条记录和 100 个事务，超过的部分被丢弃。失败的发送以 warn 记录为 `telemetry not sent: the collector answered 429`，从不重试，这一行本身也不发送。进程停止时会像等待错误报告一样等待它们。
+- 日志行和 SQL 按写下的样子发送。`filter_parameters` 过滤的是请求日志中的请求参数，而不是你写的日志消息或 SQL：写进日志行的值，或作为字面量写进 SQL 的值，都会原样发送。绑定的值不会发送：SQL 带的是 `?` 占位符。
 
 ### 升级日志与错误报告
 

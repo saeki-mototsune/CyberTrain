@@ -68,6 +68,27 @@ module Cybertrain
         TelemetryEnvelope.json_field(TelemetryEnvelope.envelope_line(@envelope_body, 2), path)
       end
 
+      # A field of the envelope's `index`th item (0 for the first: the
+      # event, a batch of log records, a transaction; 1 for a
+      # transaction's profile), read as {#envelope_field} reads the event:
+      # `envelope_item_field(0, "items.0.body")`.
+      # @param index [Integer]
+      # @param path [String]
+      # @return [String]
+      # @api public
+      def envelope_item_field(index, path)
+        TelemetryEnvelope.json_field(TelemetryEnvelope.envelope_line(@envelope_body, index * 2 + 2), path)
+      end
+
+      # A field of the `index`th item's header (`"type"`, `"item_count"`).
+      # @param index [Integer]
+      # @param name [String]
+      # @return [String]
+      # @api public
+      def envelope_item_header_field(index, name)
+        TelemetryEnvelope.json_field(TelemetryEnvelope.envelope_line(@envelope_body, index * 2 + 1), name)
+      end
+
       # A field of the envelope header (its first line): `"event_id"`,
       # `"sent_at"`, `"dsn"`; read as {#envelope_field} reads the event.
       # @param name [String]
