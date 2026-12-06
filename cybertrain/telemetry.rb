@@ -197,8 +197,8 @@ module Cybertrain
       # @api private
       class RequestTrace
         attr_reader :trace_scope, :trace_method, :trace_path, :trace_started_micros, :trace_id,
-                    :trace_span_id, :trace_spans, :trace_profile, :trace_lock
-        attr_accessor :trace_sent, :trace_profiled, :trace_sql_micros, :trace_sql_frame
+                    :trace_span_id, :trace_spans, :trace_profile, :trace_lock, :trace_started_mono
+        attr_accessor :trace_sent, :trace_profiled, :trace_sql_micros, :trace_sql_frame, :trace_finished
 
         def initialize(scope, request_method, path, micros, trace_id, span_id, profile)
           @trace_scope = scope
@@ -211,6 +211,12 @@ module Cybertrain
           @trace_lock = Mutex.new
           @trace_sent = false
           @trace_profiled = false
+          # Set under trace_lock when the request ends: no sample is added
+          # to a profile handed to delivery.
+          @trace_finished = false
+          # Where the profile's sample offsets count from: the monotonic
+          # clock, which a test's travel_to does not stop.
+          @trace_started_mono = (Clock.monotonic * 1_000_000).to_i
           @trace_sql_micros = 0
           @trace_sql_frame = ""
           started = TelemetrySink.time_at(micros)
@@ -671,6 +677,9 @@ module Cybertrain
       end
 
       def stop_profile(trace)
+        # Finished under trace_lock first: a sampler that copied the trace
+        # before it left the list adds nothing after this.
+        trace.trace_lock.synchronize { trace.trace_finished = true }
         @lock.synchronize { @profiled.delete(trace) }
         nil
       end
@@ -709,7 +718,7 @@ module Cybertrain
         end
         return false if list.empty?
 
-        now = sink_micros
+        now = (Clock.monotonic * 1_000_000).to_i
         list.each { |t| sample_one(t, now) }
         true
       rescue StandardError
@@ -719,12 +728,14 @@ module Cybertrain
       def sample_one(trace, now)
         stack = Array.new(0) { "" }
         trace.trace_lock.synchronize do
-          sql = trace.trace_sql_frame
-          stack << sql unless sql.empty?
-          where = trace.trace_scope.scope_where
-          stack << where unless where.empty?
-          stack << ROOT_FRAME
-          trace.trace_profile.add_sample(stack, (now - trace.trace_started_micros) * 1000, "0")
+          unless trace.trace_finished
+            sql = trace.trace_sql_frame
+            stack << sql unless sql.empty?
+            where = trace.trace_scope.scope_where
+            stack << where unless where.empty?
+            stack << ROOT_FRAME
+            trace.trace_profile.add_sample(stack, (now - trace.trace_started_mono) * 1000, "0")
+          end
         end
         nil
       end
