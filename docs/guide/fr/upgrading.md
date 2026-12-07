@@ -1,5 +1,5 @@
 ---
-source_sha256: 6734b89698f1f69d7342fb9d4bc43039af9c4f5691dc8c1e757a0a8729bcae5f
+source_sha256: f06848661a3d39916e4cdc2a7b5e85bdfe18546d797370787e60b46cfe2be3ba
 ---
 # Mise à jour
 
@@ -174,19 +174,19 @@ Chaque étape s’exécute pour chaque version&nbsp;; la plupart se terminent au
 | Appliquer les notes | la version n’a pas de section ci-dessous |
 | Tests, déploiement | jamais |
 
-Une version corrective (de `X.Y.Z` à `X.Y.Z+1`) ne contient aucun changement de compatibilité et n’a pas de notes. Une version mineure (de `X.Y` à `X.Y+1`) peut en contenir, et elle a alors une section ci-dessous ([le contrat de compatibilité](../compatibility.md#changing-a-contract)).
+Une version corrective (de `X.Y.Z` à `X.Y.Z+1`) ne contient aucun changement de compatibilité et n’a pas de notes, à une exception près&nbsp;: la version corrective qui suit 0.5.0 contient les renommages de sa section ci-dessous. Une version mineure (de `X.Y` à `X.Y+1`) peut en contenir, et elle a alors une section ci-dessous ([le contrat de compatibilité](../compatibility.md#changing-a-contract)).
 
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
 
-## De 0.5 à 0.6
+## De 0.5.0 à 0.5.1
 
-### Depuis 0.5&nbsp;: rapports d’erreur
+### Depuis 0.5.0&nbsp;: rapports d’erreur
 
-L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Les noms de 0.5 fonctionnent encore en 0.6 et seront retirés dans une version ultérieure&nbsp;; changez-les lors de la mise à jour&nbsp;:
+L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Ce changement est arrivé dans une version corrective&nbsp;; les noms de 0.5.0 fonctionnent encore et seront retirés dans une version mineure ultérieure&nbsp;; changez-les lors de la mise à jour&nbsp;:
 
-| 0.5 | 0.6 |
+| 0.5.0 | 0.5.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (l’ancienne variable est lue quand la nouvelle n’est pas définie) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |

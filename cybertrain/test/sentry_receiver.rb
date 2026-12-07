@@ -1,9 +1,9 @@
-# cybertrain/test/sentry_receiver -- deprecated since 0.6: the old name of
+# cybertrain/test/sentry_receiver -- deprecated since 0.5.1: the old name of
 # cybertrain/test/telemetry_receiver (docs/design.md D117). It loads that
 # file and keeps the 0.5 names working: Test::SentryReceiver and
 # Test::SentryEnvelope are the new classes, and the envelope's `sentry_`
 # readers answer what its `envelope_` readers answer. Removed in a later
-# minor release (docs/guide/upgrading.md, "From 0.5 to 0.6").
+# minor release (docs/guide/upgrading.md, "From 0.5.0 to 0.5.1").
 require "cybertrain/test/telemetry_receiver"
 
 module Cybertrain
