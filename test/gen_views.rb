@@ -49,6 +49,25 @@ test "view_files skips hidden directories, swap files and symlinked directories"
   assert_equal ["pages/a.html.erb"], Cybertrain::Gen::ViewsEmitter.view_files(WALK_ROOT)
 end
 
+# The template behind test/fixtures/embed_ctrl/gen/views.rb, written here
+# rather than committed: a NUL byte in a committed .erb file is a parse
+# error to CodeQL's Ruby extractor. Built at top level (rule 30).
+CTRL_ROOT = Dir.mktmpdir("cybertrain-embed-ctrl")
+Dir.mkdir("#{CTRL_ROOT}/app")
+Dir.mkdir("#{CTRL_ROOT}/app/views")
+Dir.mkdir("#{CTRL_ROOT}/app/views/pages")
+File.write("#{CTRL_ROOT}/app/views/pages/ctrl.html.erb", "esc\u001b|del\u007f|日\u0000本\nnormal line\n")
+
+at_exit do
+  File.delete("#{CTRL_ROOT}/app/views/pages/ctrl.html.erb")
+  ["app/views/pages", "app/views", "app"].each { |d| Dir.rmdir("#{CTRL_ROOT}/#{d}") }
+  Dir.rmdir(CTRL_ROOT)
+end
+
+test "embed_ctrl/gen/views.rb is what --embed-views emits for a template with control bytes" do
+  assert_equal File.read("test/fixtures/embed_ctrl/gen/views.rb"), Cybertrain::Gen::ViewsEmitter.emit(CTRL_ROOT, true)
+end
+
 test "without --embed-views the table is empty and the env is untouched" do
   source = Cybertrain::Gen::ViewsEmitter.emit(FIXTURE, false)
   assert_equal <<~RUBY, source
