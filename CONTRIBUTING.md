@@ -160,10 +160,17 @@ servers, sockets, SQLite, the job threads, OpenSSL: the `macos` rule of
 run its shard:
 
 ```sh
-script/test-shard 2 10                 # the sorted test/*.rb at positions 2, 12, 22, ...
+script/test-shard 2 10                 # the test/*.rb whose name hashes to shard 2 of 10
 script/test-shard --list 2 10          # which programs those are
 script/test-shard --list --macos 0 2   # framework-tests-macos (0)'s programs
 ```
+
+A shard reuses the binaries an earlier run compiled for the programs none of
+whose files changed ([script/test-binaries](script/test-binaries): the key is
+the toolchain and every file in the program's load graph), so a job that
+says `ok   name.rb (cached)` ran that program without compiling it. Every
+program still runs against its snapshot. Locally, `CYBERTRAIN_TEST_BINARIES=DIR
+script/test-shard ...` keeps binaries in `DIR` the same way.
 
 When you change behaviour on purpose, the snapshot changes with it:
 

@@ -1,0 +1,201 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Which shard runs a test program, and reuse of compiled test programs between
+# CI runs. script/test-shard runs it; CI's framework-tests jobs keep the
+# binaries in actions/cache (.github/workflows/ci.yml).
+#
+# Compiling is nearly all of a framework-tests job (Spinel's analysis and the
+# C compiler, tens of seconds to minutes a program); running a program takes
+# milliseconds to seconds. A test binary depends only on the files Spinel
+# reads to build it and on the toolchain, so a program none of whose files
+# changed since an earlier run need not be compiled again: most changes reach
+# a part of the suite (on 2026-12-07 cybertrain/mailer.rb reached 58 of the
+# 264 programs, cybertrain/router.rb 111, cybertrain/test.rb 262; of the last
+# 60 merges to main, half reached fewer than 90). Every program still runs and is compared
+# with its snapshot as it is now: only the compile is reused.
+#
+# A program's key is a SHA-256 over
+#   - the toolchain: `spinel --version`, `spin flags` (the -I paths, which
+#     name each spin package and its version, and the --link objects), the
+#     contents of `spin flags --deps` (the compiler and its runtime archives)
+#     and of each --link object, `cc --version`, CC, CFLAGS, CPATH,
+#     LIBRARY_PATH and SPIN_DEBUG, spin.toml and spin.lock, and every *.rbs
+#     of the package (`spin` passes the package to --rbs when it has one);
+#   - the path and the contents of every file of the program's load graph
+#     (`spinel --dump-load-graph`: the program, what it requires, the
+#     framework's and the packages' files, Spinel's own library files).
+# A program whose load graph cannot be read (a syntax error, a require that
+# does not resolve) gets no key and is compiled, so spin reports the error.
+#
+# usage:
+#   script/test-binaries shard <index> <total>   the test files on stdin
+#       that shard <index> of <total> runs, one a line
+#   script/test-binaries restore <dir> <file>...  copy into build/test/ the
+#       binaries <dir> holds for these programs' keys, dated so that `spin
+#       test` takes them as up to date ("(cached)"), and record the keys
+#   script/test-binaries store <dir> <file>...    replace <dir> with the
+#       binaries build/test/ holds for these programs under the keys restore
+#       recorded; prints how many are new, and writes `new=<count>` to
+#       $GITHUB_OUTPUT when that is set (CI saves the cache only then)
+#
+# Exit status 2 for a bad argument; otherwise 0.
+
+require "digest"
+require "fileutils"
+require "zlib"
+
+ROOT = File.expand_path("..", __dir__)
+BUILD = File.join(ROOT, "build/test")
+KEYS = File.join(BUILD, ".binary-keys")
+# Bumped when what goes into a key changes, so that no binary stored under an
+# older scheme is reused.
+SCHEME = "test-binaries-1"
+# The shard a program runs in: CRC-32 of SALT:<basename> modulo the total.
+# A hash rather than the program's position in the sorted list, so that a
+# program added or removed leaves every other one in its shard and its
+# binary in that shard's cache. SALT is the one among 0..20000 that spread the
+# programs of 2026-12-07 most evenly, weighed by the files each compiles, over
+# both splits CI makes: the 264 programs in ten shards (3,565 files in the
+# largest, 2,715 in the smallest) and the 46 that macOS runs in two (2,618 and
+# 2,603).
+SALT = 13995
+
+def usage
+  warn "usage: script/test-binaries shard <index> <total> < files"
+  warn "       script/test-binaries restore|store <dir> <file>..."
+  exit 2
+end
+
+def capture(cmd)
+  out = IO.popen(cmd, err: File::NULL, &:read)
+  $?.success? ? out : nil
+rescue SystemCallError
+  nil
+end
+
+def shard(index, total)
+  $stdin.each_line(chomp: true) do |file|
+    next if file.empty?
+    puts file if Zlib.crc32("#{SALT}:#{File.basename(file)}") % total == index
+  end
+end
+
+# The digest of a file's contents, once per file for all the programs.
+def file_digest(path, memo)
+  memo[path] ||= File.file?(path) ? Digest::SHA256.file(path).hexdigest : "missing"
+end
+
+def toolchain_digest(flags, memo)
+  parts = [SCHEME, capture(["spinel", "--version"]).to_s, flags, capture(["cc", "--version"]).to_s]
+  %w[CC CFLAGS CPATH LIBRARY_PATH SPIN_DEBUG].each { |name| parts << "#{name}=#{ENV.fetch(name, '')}" }
+  deps = capture(%w[spin flags --deps]) or return nil
+  links = flags.scan(/--link\s+(\S+)/).flatten
+  files = deps.split + links + %w[spin.toml spin.lock].map { |f| File.join(ROOT, f) }
+  files += Dir.glob(File.join(ROOT, "**", "*.rbs")).reject { |f| f.start_with?("#{ROOT}/build/") }.sort
+  files.each { |f| parts << "#{f}\0#{file_digest(f, memo)}" }
+  Digest::SHA256.hexdigest(parts.join("\n"))
+end
+
+# { "model.rb" => key or nil } for the given test files.
+def keys_for(files)
+  flags = capture(%w[spin flags]) or return files.to_h { |f| [File.basename(f), nil] }
+  flags = flags.strip
+  memo = {}
+  base = toolchain_digest(flags, memo)
+  files.to_h do |file|
+    graph = base && capture(["spinel", File.join(ROOT, file), *flags.split, "--dump-load-graph"])
+    loaded = graph&.scan(/^file \d+ (.+)$/)&.flatten
+    key = nil
+    if loaded && !loaded.empty?
+      key = Digest::SHA256.hexdigest(([base] + loaded.map { |p| "#{p}\0#{file_digest(p, memo)}" }).join("\n"))
+    end
+    [File.basename(file), key]
+  end
+end
+
+def binary_name(test) = File.basename(test, ".rb")
+
+def restore(dir, files)
+  FileUtils.mkdir_p(BUILD)
+  keys = keys_for(files)
+  # A second later than now: `spin test` reuses a binary newer than every
+  # input (by whole seconds), and an edit made after this run is newer still.
+  stamp = Time.now + 1
+  reused = 0
+  keys.each do |test, key|
+    bin = File.join(BUILD, binary_name(test))
+    cached = key && File.join(dir, "#{binary_name(test)}-#{key}")
+    unless cached && File.file?(cached)
+      # A binary an earlier local run left here may be what spin calls
+      # current (it compares mtimes, not a toolchain or SPIN_DEBUG change);
+      # store would then file it under this key. Compile it instead.
+      FileUtils.rm_f(bin)
+      next
+    end
+    FileUtils.cp(cached, bin)
+    File.chmod(0o755, bin)
+    File.utime(stamp, stamp, bin)
+    reused += 1
+  end
+  File.write(KEYS, keys.map { |test, key| "#{test} #{key}\n" }.join)
+  puts "test-binaries: reusing #{reused} of #{keys.size} binaries; compiling the rest"
+end
+
+def store(dir, files)
+  recorded = File.exist?(KEYS) ? File.readlines(KEYS, chomp: true).to_h { |l| l.split(" ", 2) } : {}
+  # No key at all means restore did not finish, or no program's files could
+  # be read (spin flags failing, say): leave the directory as it was rather
+  # than replace it with this run's nothing.
+  if recorded.values.all? { |key| key.nil? || key.empty? }
+    puts "test-binaries: no keys recorded; #{dir} left as it was"
+    File.write(ENV["GITHUB_OUTPUT"], "new=0\n", mode: "a") if ENV["GITHUB_OUTPUT"].to_s != ""
+    return
+  end
+  # A program whose files changed while the tests ran (an edit in a local
+  # checkout) may have been compiled from either version: store neither.
+  current = keys_for(files)
+  fresh = "#{dir}.new"
+  FileUtils.rm_rf(fresh)
+  FileUtils.mkdir_p(fresh)
+  stored = 0
+  added = 0
+  files.map { |f| File.basename(f) }.each do |test|
+    key = recorded[test]
+    bin = File.join(BUILD, binary_name(test))
+    next if key.nil? || key.empty? || current[test] != key || !File.file?(bin)
+    name = "#{binary_name(test)}-#{key}"
+    added += 1 unless File.file?(File.join(dir, name))
+    FileUtils.cp(bin, File.join(fresh, name))
+    stored += 1
+  end
+  FileUtils.rm_rf(dir)
+  FileUtils.mv(fresh, dir)
+  puts "test-binaries: stored #{stored} binaries, #{added} of them new"
+  File.write(ENV["GITHUB_OUTPUT"], "new=#{added}\n", mode: "a") if ENV["GITHUB_OUTPUT"].to_s != ""
+end
+
+case ARGV[0]
+when "shard"
+  usage unless ARGV.size == 3 && ARGV[1..].all? { |a| a.match?(/\A\d{1,9}\z/) }
+  index = ARGV[1].to_i
+  total = ARGV[2].to_i
+  usage unless index < total
+  shard(index, total)
+when "restore", "store"
+  usage if ARGV.size < 2 || ARGV[1].empty?
+  dir = File.expand_path(ARGV[1])
+  files = ARGV[2..]
+  Dir.chdir(ROOT)
+  if ARGV[0] == "restore"
+    # First, so that no failure below (a cache directory that cannot be
+    # made) leaves an earlier run's keys for store.
+    FileUtils.rm_f(KEYS)
+    FileUtils.mkdir_p(dir)
+    restore(dir, files)
+  else
+    store(dir, files)
+  end
+else
+  usage
+end

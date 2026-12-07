@@ -17,10 +17,11 @@
 # workflow and need no compiling.
 #
 #   false  docs/api/**, script/api-docs, .yardopts (the API reference only)
-#   true   .github/workflows/ci.yml, script/test-shard, script/ci-changes,
-#          script/auth-e2e, script/test-command-e2e, script/generators-e2e,
-#          script/e2e-legs, script/e2e.d/**, script/spinel_http_path.rb
-#          (test/gen_jobs.rb and auth-e2e run it), script/spinel_mysql_path.rb
+#   true   .github/workflows/ci.yml, script/test-shard, script/test-binaries,
+#          script/ci-changes, script/auth-e2e, script/test-command-e2e,
+#          script/generators-e2e, script/e2e-legs, script/e2e.d/**,
+#          script/spinel_http_path.rb (test/gen_jobs.rb and auth-e2e run
+#          it), script/spinel_mysql_path.rb
 #          and script/spin_package_path.rb (beside it), script/test-mysql (the
 #          mysql-tests job runs it)
 #   false  what on.paths leaves out: site/**, **.md, script/**, .githooks/**,
@@ -82,8 +83,8 @@
 #                test/websocket_*, test/logger_tls*, test/stream_endpoint*,
 #                test/main_roles*, test/runtime.rb, *.darwin,
 #                .github/actions/**, ci.yml, script/ci-changes,
-#                script/test-cruby, script/test-shard, script/auth-e2e,
-#                script/e2e-legs, script/e2e.d/**, and the path scripts
+#                script/test-cruby, script/test-shard, script/test-binaries,
+#                script/auth-e2e, script/e2e-legs, script/e2e.d/**, and the path scripts
 #                script/test-cruby runs through (script/spin_package_path.rb,
 #                script/spinel_http_path.rb, script/spinel_mysql_path.rb)
 #   setup_action .github/actions/setup-cybertrain/**, cybertrain/cli/**,
@@ -120,7 +121,8 @@
 #   false  docs/**, spikes/**, bench/**, playground/** (nothing the CLI or
 #          the framework reads at run time; the Playground image workflow
 #          builds playground/)
-#   false  script/test-shard, and every path `framework` says false for
+#   false  script/test-shard, script/test-binaries, and every path
+#          `framework` says false for
 #   true   test/fixtures/auth_04_app/**, test/fixtures/test_app/**,
 #          test/fixtures/test_app_extra/**, test/fixtures/test_app.expected/**
 #   true   script/auth-e2e, script/generators-e2e, script/test-command-e2e,
@@ -158,7 +160,8 @@ decide() {
         test/db_sqlite* | test/job_threads* | test/http_client* | test/net_* | test/openssl* | \
         test/mailer* | test/websocket_* | test/logger_tls* | test/stream_endpoint* | \
         test/main_roles* | test/runtime.rb | *.darwin | .github/actions/* | .github/workflows/ci.yml | \
-        script/ci-changes | script/test-cruby | script/test-shard | script/auth-e2e | script/e2e-legs | \
+        script/ci-changes | script/test-cruby | script/test-shard | script/test-binaries | \
+        script/auth-e2e | script/e2e-legs | \
         script/e2e.d/* | script/spin_package_path.rb | script/spinel_http_path.rb | script/spinel_mysql_path.rb | \
         \"*) macos=true ;;
     esac
@@ -184,7 +187,8 @@ decide() {
     case "$path" in
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
-      .github/workflows/ci.yml | script/test-shard | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
+      .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/ci-changes | script/auth-e2e | \
+        script/test-command-e2e | script/generators-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/*) ;;
       *) framework=true ;;
@@ -246,6 +250,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true .github/actions/setup-spinel/action.yml
   expect true .github/workflows/ci.yml
   expect true script/test-shard
+  expect true script/test-binaries
   expect true script/test-mysql
   expect true script/ci-changes
   expect true script/auth-e2e
@@ -340,6 +345,7 @@ if [ "${1:-}" = "--self-test" ]; then
   # The scripts only Ubuntu runs.
   expect_macos false script/generators-e2e script/test-command-e2e
   expect_macos true script/test-shard
+  expect_macos true script/test-binaries
   expect_macos true test/openssl_dispatch.rb test/mailer.rb
   # What framework-tests-macos runs: the tests the rule names, and no other.
   macos_list=$(cd "$(dirname "$0")/.." && macos_tests)
@@ -403,7 +409,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs false cybertrain/cli/dev_server.rb cybertrain/cli/dev_server/processes.rb
   expect_legs false .github/actions/setup-cybertrain/action.yml .github/actions/spinel-candidate/action.yml
   expect_legs false spikes/rechecks/run.sh bench/run playground/Dockerfile
-  expect_legs false script/test-shard script/preview-e2e script/preview-parity script/test-cruby
+  expect_legs false script/test-shard script/test-binaries script/preview-e2e script/preview-parity script/test-cruby
   expect_legs false docs/api/README.md script/api-docs .yardopts script/gate .githooks/pre-commit .github/workflows/pages.yml
   if [ "$failed" = 0 ]; then echo "script/ci-changes: self-test passed"; fi
   exit "$failed"
