@@ -215,9 +215,12 @@ script/mysql-dev stop                # removes the container
 
 `spin test` takes no file outside `test/`, so
 [script/test-mysql](script/test-mysql) compiles each program itself
-(`spinel $(spin flags) FILE -o build/test-mysql/NAME`), runs it and
-compares its output with `test/mysql/NAME.rb.expected`, printing what
-`spin test` prints (and a `run  NAME.rb` line before each compile). A program
+(`spinel $(spin flags) FILE -o build/test-mysql/NAME`, one per core at
+once), then runs them one at a time and compares each one's output with
+`test/mysql/NAME.rb.expected`, printing what `spin test` prints (and a
+`run  NAME.rb` line before each run, followed by its compiler's output). With
+`CYBERTRAIN_TEST_BINARIES=DIR` it reuses binaries as `script/test-shard` does
+(`run  NAME.rb (cached)`), and CI's `mysql-tests` keeps them between runs. A program
 that links libsqlite3 fails, and one still running after ten minutes is
 stopped and fails (`CYBERTRAIN_TEST_MYSQL_RUN_LIMIT` sets the seconds). It runs
 every program with `SPINEL_WORKERS=1` (the runtime's default, made

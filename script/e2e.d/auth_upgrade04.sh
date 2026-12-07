@@ -154,10 +154,16 @@ class UnconfirmedBackstopTest < ActionDispatch::IntegrationTest
 end
 RUBY
   # The one test's program compiles the app with 0.4's sessions controller;
-  # its release build is not made (the fully patched copy's is, below).
-  step "the one test, every diff but the sessions controller's applied"
-  out=$(cybertrain test test/integration/unconfirmed_backstop_test.rb 2>&1) || { printf '%s\n' "$out" | tail -n 40 >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
-  expect_contains "test/integration/unconfirmed_backstop_test.rb" "1 test, 5 assertions, 0 failures" "$out"
+  # its release build is not made (the fully patched copy's is, below). It
+  # runs in a copy of the app as it is now (WORK/backstop, its database
+  # included), at the same time as the fully patched app's build and tests
+  # below: each is a compile of the whole app, mostly on one core.
+  step "the one test, every diff but the sessions controller's applied (in a copy, beside the rest)"
+  local backstop="$WORK/backstop"
+  rm -rf "$backstop"
+  cp -a . "$backstop" || fail "copy the app for the one test"
+  (cd "$backstop" && cybertrain test test/integration/unconfirmed_backstop_test.rb > backstop.log 2>&1) &
+  local backstop_pid=$!
 
   step "the sessions controller's diff applied too: every test"
   patch -p1 < sessions.diff > patch.log 2>&1 || { cat patch.log >&2; fail "patch -p1 < the sessions controller's diff"; }
@@ -166,4 +172,8 @@ RUBY
   # Migrated already: the sessions controller's diff adds no migration, and
   # the database is the one checked above.
   build_check_test
+
+  step "the one test's result"
+  wait "$backstop_pid" || { tail -n 40 "$backstop/backstop.log" >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
+  expect_contains "test/integration/unconfirmed_backstop_test.rb" "1 test, 5 assertions, 0 failures" "$(cat "$backstop/backstop.log")"
 }
