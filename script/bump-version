@@ -16,9 +16,14 @@
 # can also be run by hand.
 #
 # usage: script/bump-version VERSION [SPINEL_TAG]
+#        script/bump-version --check
 #   VERSION     X.Y.Z, not lower than the current Cybertrain::VERSION
 #   SPINEL_TAG  a tag of Cybertrain::SPINEL_REPOSITORY (a tag name such as YYYY.MM.DD.NNNN);
 #               left as it is when omitted or empty
+#   --check     write nothing: exit 1 when the next bump would refuse because
+#               the source of a snapshot it rewrites spells the current
+#               VERSION or SPINEL_TAG (below). The gate runs this, so such a
+#               literal stops at the commit that adds it, not at the release.
 # Prints what it changed. Exits 1 on a malformed argument, a lower version, or
 # when nothing would change.
 
@@ -49,7 +54,37 @@ def set_pin(text, re, value, file)
   text.sub(re) { $&.sub($1, value) }
 end
 
-die "usage: script/bump-version VERSION [SPINEL_TAG]" unless (1..2).cover?(ARGV.size)
+# A snapshot is rewritten by text, so every old number in it must come from
+# the release itself (Cybertrain::VERSION, SPINEL_TAG), never from a literal
+# in the test that prints it: that one would not move, and the rewritten
+# snapshot would no longer match the run. Each "file:line: number" where the
+# source of a rewritten snapshot spells one of +numbers+.
+def collisions(numbers)
+  TESTS.select { |f| f.end_with?(".expected") }.flat_map do |snapshot|
+    source = snapshot.delete_suffix(".expected")
+    next [] unless File.exist?(source)
+    File.readlines(source).each_with_index.flat_map do |line, i|
+      numbers.select { |n| line.match?(exact(n)) }.map { |n| "#{source}:#{i + 1}: #{n}" }
+    end
+  end
+end
+
+def collision_message(found)
+  "these tests spell the release being replaced as a literal, so their snapshots " \
+    "cannot be rewritten by text; use a past release there instead:\n  #{found.join("\n  ")}"
+end
+
+if ARGV == ["--check"]
+  Dir.chdir(File.expand_path("..", __dir__))
+  source = File.read(VERSION_RB)
+  current = [source[/^\s*VERSION = "([^"]+)"/, 1], source[/^\s*SPINEL_TAG = "([^"]+)"/, 1]]
+  die "no VERSION or SPINEL_TAG in #{VERSION_RB}" if current.any?(&:nil?)
+  found = collisions(current)
+  die collision_message(found) unless found.empty?
+  exit 0
+end
+
+die "usage: script/bump-version VERSION [SPINEL_TAG] | --check" unless (1..2).cover?(ARGV.size)
 new_version = ARGV[0].to_s.strip.delete_prefix("v")
 new_spinel = ARGV[1].to_s.strip
 die "#{ARGV[0].inspect} is not X.Y.Z" unless new_version.match?(/\A\d+\.\d+\.\d+\z/)
@@ -82,21 +117,9 @@ edits = {
 }
 moves = [[old_version, new_version], [old_spinel, new_spinel]].reject { |from, to| from == to }
 
-# A snapshot is rewritten by text, so every old number in it must come from
-# the release itself (Cybertrain::VERSION, SPINEL_TAG), never from a literal
-# in the test that prints it: that one would not move, and the rewritten
-# snapshot would no longer match the run. Stop before writing anything.
-collisions = TESTS.select { |f| f.end_with?(".expected") }.flat_map do |snapshot|
-  source = snapshot.delete_suffix(".expected")
-  next [] unless File.exist?(source)
-  File.readlines(source).each_with_index.flat_map do |line, i|
-    moves.select { |from, _| line.match?(exact(from)) }.map { |from, _| "#{source}:#{i + 1}: #{from}" }
-  end
-end
-unless collisions.empty?
-  die "these tests spell the release being replaced as a literal, so their snapshots " \
-      "cannot be rewritten by text; use a past release there instead:\n  #{collisions.join("\n  ")}"
-end
+# Stop before writing anything (collisions, above).
+found = collisions(moves.map(&:first))
+die collision_message(found) unless found.empty?
 
 TESTS.each do |file|
   edits[file] = ->(t) { moves.reduce(t) { |acc, (from, to)| acc.gsub(exact(from), to) } }
