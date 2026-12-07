@@ -62,6 +62,22 @@ def stop_after(delay)
   nil
 end
 
+# Stops the roles once DONE holds `entry`, or after `limit` seconds if it
+# never does. A fixed delay raced the job threads on a slow runner: the
+# stop came before a job thread had claimed the due job (macOS CI).
+def spawn_stopper_when_done(entry, limit)
+  Thread.new { stop_when_done(entry, limit) }
+end
+
+def stop_when_done(entry, limit)
+  ends_at = Cybertrain::Clock.monotonic + limit
+  while !DONE.include?(entry) && Cybertrain::Clock.monotonic < ends_at
+    sleep 0.05
+  end
+  Cybertrain::Application.request_stop_roles
+  nil
+end
+
 def job_state(id)
   rows = Cybertrain::DB.with { |c| c.execute("SELECT state FROM cybertrain_jobs WHERE id = ?", [id]) }
   Cybertrain::Cast.str(rows[0]["state"])
@@ -111,7 +127,7 @@ test "worker runs a due job on its job threads and stops them" do
   # boot keeps a database that is already connected.
   Cybertrain::DB.connect("roles.sqlite3")
   id = Cybertrain::Job.enqueue("ping", "pong", run_at: Time.at(Time.now.to_i - 1))
-  spawn_stopper(1.5)
+  spawn_stopper_when_done("pong", 10)
   assert_equal 0, run(["worker"])
   assert_equal "pong", DONE.join(",")
   assert_equal "done", job_state(id)
