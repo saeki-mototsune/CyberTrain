@@ -102,7 +102,10 @@ at [.githooks/](.githooks/), after which:
   touches the framework, the CLI, the tests, the scripts or the playground's
   or the blog's Dockerfile, the repository checks: the version and Spinel-tag pins agree
   (and `script/claude-cloud-setup` builds from
-  `Cybertrain::SPINEL_REPOSITORY`), `script/check-reserved-names`,
+  `Cybertrain::SPINEL_REPOSITORY`), no test whose snapshot
+  `script/bump-version` rewrites spells the current release as a literal
+  (`script/bump-version --check`; such a literal makes the next bump stop),
+  `script/check-reserved-names`,
   `check-client-faults` and `check-core-closure` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
   `script/ci-changes --self-test` passes, `cybertrain/locales/bundled.rb`
