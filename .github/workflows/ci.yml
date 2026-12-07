@@ -696,15 +696,20 @@ jobs:
   #                (but for the generator's output, patch's log and the
   #                migration's timestamp), so it is not built on its own
   #                (until 2026-11-24 it was a leg of its own, a second
-  #                build of the same tree). auth-upgrade04-confirmable:
+  #                build of the same tree). auth-upgrade04-backstop:
   #                --confirmable over a migrated copy with a 0.4 user; the
   #                concern refusing an unconfirmed account through 0.4's
   #                sessions controller (one test program; that state's
-  #                release build is no longer made), then the fully
-  #                patched app built and every test passing. The sign-up
+  #                release build is no longer made).
+  #                auth-upgrade04-confirmable: the same copy, made again,
+  #                with that controller's diff applied too, built and every
+  #                test passing (one leg until 2026-12-07). The sign-up
   #                leg runs the installed gem's CLI (script/e2e-legs says
   #                which CLI each leg runs), the others this checkout's.
-  #                About 10 to 13 minutes each.
+  #                Where a leg builds and tests an app, the test program
+  #                compiles in a copy of it at the same time as the release
+  #                build (each mostly one core of Spinel's analysis): about
+  #                6 to 9 minutes each.
   #   generators   script/generators-e2e: a scaffold of every column type,
   #                a references field, a component, a helper, a job and a
   #                scaffold with an attachment, `cybertrain test` (every

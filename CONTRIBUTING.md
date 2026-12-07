@@ -373,7 +373,8 @@ runner, from the list [script/e2e-legs](script/e2e-legs) prints (the
 Spinel candidate workflow reads the same list), each a script you can run
 yourself after changing a generator or the test command: `script/auth-e2e
 signup` (or `invite`, `confirmable`, `upgrade04-patch`, `upgrade04-force`,
-`upgrade04-confirmable`, or `upgrade04` for the last three; the sign-up
+`upgrade04-backstop`, `upgrade04-confirmable`, or `upgrade04` for the last
+four; the sign-up
 leg, and macOS's, run the installed gem with `CYBERTRAIN_E2E_CLI=gem`),
 `script/generators-e2e`, `script/test-command-e2e`, and examples/blog's
 tests (above); `script/e2e-legs run LEG` runs a leg as CI does (the
