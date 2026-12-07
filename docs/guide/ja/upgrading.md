@@ -1,5 +1,5 @@
 ---
-source_sha256: 6734b89698f1f69d7342fb9d4bc43039af9c4f5691dc8c1e757a0a8729bcae5f
+source_sha256: f06848661a3d39916e4cdc2a7b5e85bdfe18546d797370787e60b46cfe2be3ba
 ---
 # アップグレード
 
@@ -151,19 +151,19 @@ cybertrain build
 | 注意点を適用する | そのリリースの節が下にないとき |
 | テスト、デプロイ | なし |
 
-パッチリリース（`X.Y.Z` から `X.Y.Z+1`）は互換性に関わる変更を含まず、注意点もありません。マイナーリリース（`X.Y` から `X.Y+1`）は含むことがあり、そのときは下に節があります（[互換性の契約](../compatibility.md#changing-a-contract)）。
+パッチリリース（`X.Y.Z` から `X.Y.Z+1`）は互換性に関わる変更を含まず、注意点もありません。ただし 0.5.0 の次のパッチリリースだけは例外で、下の節にある改名を含みます。マイナーリリース（`X.Y` から `X.Y+1`）は含むことがあり、そのときは下に節があります（[互換性の契約](../compatibility.md#changing-a-contract)）。
 
 ## バージョンごとの注意点
 
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
 
-## 0.5 から 0.6 へ
+## 0.5.0 から 0.5.1 へ
 
-### 0.5 から：エラー報告
+### 0.5.0 から：エラー報告
 
-エラー報告の送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリになり、名前も telemetry を名乗るようになりました。0.5 の名前は 0.6 でもまだ使え、後のリリースで取り除かれます。アップグレードのときに変えてください：
+エラー報告の送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリになり、名前も telemetry を名乗るようになりました。これはパッチリリースで入りました。0.5.0 の名前はまだ使え、後のマイナーリリースで取り除かれます。アップグレードのときに変えてください：
 
-| 0.5 | 0.6 |
+| 0.5.0 | 0.5.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（新しい変数が設定されていないときは古い変数を読みます） |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |

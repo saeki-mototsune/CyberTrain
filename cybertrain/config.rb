@@ -712,14 +712,14 @@ module Cybertrain
       nil
     end
 
-    # @deprecated Since 0.6: {#telemetry_dsn}.
+    # @deprecated Since 0.5.1: {#telemetry_dsn}.
     # @return [String]
     # @api public
     def sentry_dsn
       @telemetry_dsn
     end
 
-    # @deprecated Since 0.6: {#telemetry_dsn=}.
+    # @deprecated Since 0.5.1: {#telemetry_dsn=}.
     # @param value [String]
     # @api public
     def sentry_dsn=(value)

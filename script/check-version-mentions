@@ -13,6 +13,9 @@
 # "0.3.0.1" are not. A record of what was measured on a given release names an
 # older one and is left alone; such records belong in docs/ outside these
 # files (docs/benchmark.md, docs/spinel-feedback.md, docs/performance-next.md).
+# The upgrade guide's notes by version (docs/guide/**/upgrading.md, from the
+# first section whose heading names two releases) are named for releases, the
+# current one included, and are left alone too.
 #
 # Files checked:
 #   site/**/*.html (not site/api/, which is generated)
@@ -47,9 +50,16 @@ out, status = Open3.capture2("git", "ls-files", "-z")
 abort "check-version-mentions: git ls-files failed" unless status.success?
 files = out.split("\0").select { |f| FILES.any? { |re| f.match?(re) } && File.file?(f) }.sort
 
+# A heading of the upgrade guide's notes by version: "## From 0.4 to 0.5",
+# "## 0.4 から 0.5 へ", in every language.
+NOTES_HEADING = /\A## \D*\d+\.\d+(?:\.\d+)?\D+\d+\.\d+/
+
 hits = []
 files.each do |file|
+  notes = file.match?(%r{\Adocs/guide/(?:\w+/)?upgrading\.md\z})
   File.foreach(file, encoding: "UTF-8").with_index(1) do |line, n|
+    break if notes && line.match?(NOTES_HEADING)
+
     hits << "#{file}:#{n}: #{line.strip[0, 160]}" if line.match?(pattern)
   end
 end

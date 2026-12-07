@@ -1,5 +1,5 @@
 ---
-source_sha256: 6734b89698f1f69d7342fb9d4bc43039af9c4f5691dc8c1e757a0a8729bcae5f
+source_sha256: f06848661a3d39916e4cdc2a7b5e85bdfe18546d797370787e60b46cfe2be3ba
 ---
 # 升级
 
@@ -151,19 +151,19 @@ cybertrain build
 | 应用说明 | 下面没有该版本的一节 |
 | 测试、部署 | 没有 |
 
-补丁版本（`X.Y.Z` 到 `X.Y.Z+1`）不含兼容性变更，也没有说明。次版本（`X.Y` 到 `X.Y+1`）可能包含，这时下面会有它的一节（[兼容性契约](../compatibility.md#changing-a-contract)）。
+补丁版本（`X.Y.Z` 到 `X.Y.Z+1`）不含兼容性变更，也没有说明，只有一个例外：0.5.0 之后的那个补丁版本包含下面它那一节中的改名。次版本（`X.Y` 到 `X.Y+1`）可能包含，这时下面会有它的一节（[兼容性契约](../compatibility.md#changing-a-contract)）。
 
 ## 各版本说明
 
 这一节之后的各节，按从新到旧的顺序，记录每个版本在流程之外要求的事情。每一节以它前后两个版本命名，内部按主题划分。版本说明只写在这里：各主题的指南描述框架现在的样子，上面的流程不提任何具体版本。
 
-## 从 0.5 到 0.6
+## 从 0.5.0 到 0.5.1
 
-### 从 0.5：错误报告
+### 从 0.5.0：错误报告
 
-错误报告的发送器现在是 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) 库，它的名字也改称 telemetry。0.5 的名字在 0.6 中仍然可用，会在之后的版本中移除；请在升级时改掉它们：
+错误报告的发送器现在是 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) 库，它的名字也改称 telemetry。这是在补丁版本中加入的；0.5.0 的名字仍然可用，会在之后的次版本中移除；请在升级时改掉它们：
 
-| 0.5 | 0.6 |
+| 0.5.0 | 0.5.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（新变量未设置时读取旧变量） |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |

@@ -265,8 +265,9 @@ release does not need them. Each one says so itself:
 | Tests, deploy | never |
 
 A patch release (`X.Y.Z` to `X.Y.Z+1`) carries no compatibility change and
-has no notes. A minor release (`X.Y` to `X.Y+1`) may carry them, and then it
-has a section below
+has no notes, with one exception: the patch release after 0.5.0 carries the
+renames in its section below. A minor release (`X.Y` to `X.Y+1`) may carry
+them, and then it has a section below
 ([the compatibility contract](../compatibility.md#changing-a-contract)).
 
 ## Notes by version
@@ -277,16 +278,17 @@ between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
-## From 0.5 to 0.6
+## From 0.5.0 to 0.5.1
 
-### From 0.5: error reports
+### From 0.5.0: error reports
 
 The error reports' sender is now the
 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
-library, and its names say telemetry. The 0.5 names still work in 0.6 and
-will be removed in a later release; change them when you upgrade:
+library, and its names say telemetry. This came in a patch release; the
+0.5.0 names still work, and will be removed in a later minor release.
+Change them when you upgrade:
 
-| 0.5 | 0.6 |
+| 0.5.0 | 0.5.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (the old variable is read when the new one is unset) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
