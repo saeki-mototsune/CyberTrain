@@ -73,8 +73,12 @@ fi
 if [ -z "${CYBERTRAIN_TEST_BINARIES:-}" ]; then
   exec spin test $files
 fi
-ruby script/test-binaries restore "$CYBERTRAIN_TEST_BINARIES" $files || exit 2
+# Reuse is an optimisation: when restoring or storing fails, the shard still
+# runs every program and its status is spin's alone.
+ruby script/test-binaries restore "$CYBERTRAIN_TEST_BINARIES" $files ||
+  echo "test-shard: restoring binaries from $CYBERTRAIN_TEST_BINARIES failed; compiling them all" >&2
 spin test $files
 status=$?
-ruby script/test-binaries store "$CYBERTRAIN_TEST_BINARIES" $files || exit 2
+ruby script/test-binaries store "$CYBERTRAIN_TEST_BINARIES" $files ||
+  echo "test-shard: storing binaries in $CYBERTRAIN_TEST_BINARIES failed" >&2
 exit $status

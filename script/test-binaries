@@ -118,6 +118,9 @@ def binary_name(test) = File.basename(test, ".rb")
 
 def restore(dir, files)
   FileUtils.mkdir_p(BUILD)
+  # An earlier run's keys must not outlive a restore that fails before it
+  # records this run's: store would file new binaries under them.
+  FileUtils.rm_f(KEYS)
   keys = keys_for(files)
   # A second later than now: `spin test` reuses a binary newer than every
   # input (by whole seconds), and an edit made after this run is newer still.
