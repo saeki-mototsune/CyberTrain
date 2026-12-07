@@ -127,10 +127,15 @@ def restore(dir, files)
   stamp = Time.now + 1
   reused = 0
   keys.each do |test, key|
-    next unless key
-    cached = File.join(dir, "#{binary_name(test)}-#{key}")
-    next unless File.file?(cached)
     bin = File.join(BUILD, binary_name(test))
+    cached = key && File.join(dir, "#{binary_name(test)}-#{key}")
+    unless cached && File.file?(cached)
+      # A binary an earlier local run left here may be what spin calls
+      # current (it compares mtimes, not a toolchain or SPIN_DEBUG change);
+      # store would then file it under this key. Compile it instead.
+      FileUtils.rm_f(bin)
+      next
+    end
     FileUtils.cp(cached, bin)
     File.chmod(0o755, bin)
     File.utime(stamp, stamp, bin)
@@ -142,6 +147,9 @@ end
 
 def store(dir, files)
   recorded = File.exist?(KEYS) ? File.readlines(KEYS, chomp: true).to_h { |l| l.split(" ", 2) } : {}
+  # A program whose files changed while the tests ran (an edit in a local
+  # checkout) may have been compiled from either version: store neither.
+  current = keys_for(files)
   fresh = "#{dir}.new"
   FileUtils.rm_rf(fresh)
   FileUtils.mkdir_p(fresh)
@@ -150,7 +158,7 @@ def store(dir, files)
   files.map { |f| File.basename(f) }.each do |test|
     key = recorded[test]
     bin = File.join(BUILD, binary_name(test))
-    next if key.nil? || key.empty? || !File.file?(bin)
+    next if key.nil? || key.empty? || current[test] != key || !File.file?(bin)
     name = "#{binary_name(test)}-#{key}"
     added += 1 unless File.file?(File.join(dir, name))
     FileUtils.cp(bin, File.join(fresh, name))
