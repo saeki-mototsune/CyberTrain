@@ -60,7 +60,8 @@
 # on 4 cores, and the two binaries after it; the whole run took 24 minutes
 # on 4 busy cores.
 #
-# usage: script/test-mysql [file...]           run these files (default: all of test/mysql/*.rb)
+# usage: script/test-mysql [file...]           run these files (default: all of test/mysql/*.rb);
+#                                              each directly in test/mysql/, given once
 #        script/test-mysql --regen [file...]   rewrite their snapshots from the compiled binaries
 #        script/test-mysql --blog [-n NAME]    examples/blog's tests on MySQL (arguments go to `cybertrain test`)
 #
