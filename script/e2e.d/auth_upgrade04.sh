@@ -164,6 +164,8 @@ RUBY
   cp -a . "$backstop" || fail "copy the app for the one test"
   (cd "$backstop" && cybertrain test test/integration/unconfirmed_backstop_test.rb > backstop.log 2>&1) &
   local backstop_pid=$!
+  # A failure before its result is read stops it (stop_server, on exit).
+  bg_started "$backstop_pid"
 
   step "the sessions controller's diff applied too: every test"
   patch -p1 < sessions.diff > patch.log 2>&1 || { cat patch.log >&2; fail "patch -p1 < the sessions controller's diff"; }
@@ -174,6 +176,6 @@ RUBY
   build_check_test
 
   step "the one test's result"
-  wait "$backstop_pid" || { tail -n 40 "$backstop/backstop.log" >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
+  bg_wait "$backstop_pid" || { tail -n 40 "$backstop/backstop.log" >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
   expect_contains "test/integration/unconfirmed_backstop_test.rb" "1 test, 5 assertions, 0 failures" "$(cat "$backstop/backstop.log")"
 }

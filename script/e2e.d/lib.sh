@@ -46,6 +46,9 @@ E2E_LEFT=""
 SERVER_LOG=""
 SERVER_PID=""
 SMTP_PID=""
+# Background compiles a scenario started (bg_started) and has not reaped yet:
+# stopped on exit, a failure's included, children first.
+E2E_BG_PIDS=""
 
 e2e_init() {
   E2E_NAME=$1
@@ -155,7 +158,37 @@ wait_for_up() {
   fail "the server did not answer on port $2 within 30 seconds"
 }
 
+# `kill_tree PID`: PID and every process under it (pgrep -P: Linux and
+# macOS), children first; killing a shell alone leaves the compiler it
+# started running.
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do
+    kill_tree "$child"
+  done
+  kill "$1" 2>/dev/null || true
+}
+
+# `bg_started PID` records a background job for stop_server; `bg_wait PID`
+# waits for it, returns its status, and forgets it.
+bg_started() {
+  E2E_BG_PIDS="$E2E_BG_PIDS $1"
+}
+
+bg_wait() {
+  local rc=0
+  wait "$1" || rc=$?
+  E2E_BG_PIDS=$(printf '%s\n' $E2E_BG_PIDS | grep -vx "$1" | tr '\n' ' ' || true)
+  return "$rc"
+}
+
 stop_server() {
+  local pid
+  for pid in $E2E_BG_PIDS; do
+    kill_tree "$pid"
+    wait "$pid" 2>/dev/null || true
+  done
+  E2E_BG_PIDS=""
   if [ -n "$SERVER_PID" ]; then
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true

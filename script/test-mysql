@@ -147,7 +147,16 @@ if [ "$blog" = true ]; then
   # keep is set, which is where its path is printed.
   keep=false
   build_pid=""
-  trap 'rc=$?; [ -z "$build_pid" ] || kill "$build_pid" 2>/dev/null; [ "$keep" = true ] || rm -rf "$tmp"; exit $rc' EXIT
+  # The background builds (below), every process under them, children
+  # first: killing the subshell alone leaves the CLI and its compiler
+  # running in a directory about to be removed.
+  kill_tree() {
+    for child in $(pgrep -P "$1" 2>/dev/null); do
+      kill_tree "$child"
+    done
+    kill "$1" 2>/dev/null || :
+  }
+  trap 'rc=$?; if [ -n "$build_pid" ]; then kill_tree "$build_pid"; wait "$build_pid" 2>/dev/null; fi; [ "$keep" = true ] || rm -rf "$tmp"; exit $rc' EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
   cp -a examples/blog "$app" || exit 2
@@ -254,6 +263,13 @@ for file in "$@"; do
     exit 2
   fi
 done
+# Each program once: its compile writes build/test-mysql/<name>, and two at
+# once would write the same files.
+dup=$(printf '%s\n' "$@" | sort | uniq -d | head -n 1)
+if [ -n "$dup" ]; then
+  echo "test-mysql: $dup is given more than once" >&2
+  exit 2
+fi
 
 flags=$(spin flags) || exit 2
 run_limit=${CYBERTRAIN_TEST_MYSQL_RUN_LIMIT:-600}

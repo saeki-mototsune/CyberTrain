@@ -63,20 +63,20 @@ build_check_test() {
   step "cybertrain build, and cybertrain test in a copy at the same time"
   (cd "$here.tests" && cybertrain test > "$here/test.log" 2>&1) &
   local tests=$!
+  # A failure below stops it (stop_server, on exit).
+  bg_started "$tests"
   if ! cybertrain build > build.log 2>&1; then
-    wait "$tests" || true
     tail -n 40 build.log >&2
     fail "build"
   fi
-  test -x dist/shop || { wait "$tests" || true; fail "no dist/shop"; }
+  test -x dist/shop || fail "no dist/shop"
   step "gen --check"
   if ! SPIN_DEBUG=1 cybertrain spin run gen -- --check > gen-check.log 2>&1; then
-    wait "$tests" || true
     cat gen-check.log >&2
     fail "spin run gen -- --check"
   fi
   step "cybertrain test (the copy's)"
-  wait "$tests" || { grep -v '^  ok ' test.log | tail -n 60 >&2; fail "cybertrain test"; }
+  bg_wait "$tests" || { grep -v '^  ok ' test.log | tail -n 60 >&2; fail "cybertrain test"; }
   expect_contains "cybertrain test" " 0 failures" "$(tail -n 3 test.log)"
 }
 
