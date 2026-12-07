@@ -143,14 +143,15 @@ def restore(dir, files)
 end
 
 def store(dir, files)
-  # No keys means restore did not finish: leave the directory as it was
-  # rather than replace it with this run's nothing.
-  unless File.exist?(KEYS)
-    puts "test-binaries: no keys recorded (restore did not finish); #{dir} left as it was"
+  recorded = File.exist?(KEYS) ? File.readlines(KEYS, chomp: true).to_h { |l| l.split(" ", 2) } : {}
+  # No key at all means restore did not finish, or no program's files could
+  # be read (spin flags failing, say): leave the directory as it was rather
+  # than replace it with this run's nothing.
+  if recorded.values.all? { |key| key.nil? || key.empty? }
+    puts "test-binaries: no keys recorded; #{dir} left as it was"
     File.write(ENV["GITHUB_OUTPUT"], "new=0\n", mode: "a") if ENV["GITHUB_OUTPUT"].to_s != ""
     return
   end
-  recorded = File.readlines(KEYS, chomp: true).to_h { |l| l.split(" ", 2) }
   # A program whose files changed while the tests ran (an edit in a local
   # checkout) may have been compiled from either version: store neither.
   current = keys_for(files)
