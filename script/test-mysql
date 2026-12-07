@@ -251,7 +251,14 @@ if [ "$#" -eq 0 ]; then
 fi
 
 for file in "$@"; do
+  # A program is directly in test/mysql/ (support/ holds what they load):
+  # its binary is build/test-mysql/<name>, so two paths with one name
+  # would compile into one file.
   case "$file" in
+    test/mysql/*/*)
+      echo "test-mysql: $file is not a test/mysql/*.rb (a program is directly in test/mysql/)" >&2
+      exit 2
+      ;;
     test/mysql/*.rb) ;;
     *)
       echo "test-mysql: $file is not a test/mysql/*.rb" >&2
