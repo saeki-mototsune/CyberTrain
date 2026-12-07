@@ -10,6 +10,16 @@
 name: Set up Spinel
 description: Install Ruby, the system packages, the gem CLI of this checkout and the Spinel release it pins.
 
+# What the toolchain cache's key is made of, for the jobs that key caches of
+# their own on the same toolchain (ci.yml's test binaries).
+outputs:
+  image:
+    description: The runner image, ImageOS-ImageVersion.
+    value: ${{ steps.image.outputs.id }}
+  spinel-tag:
+    description: The Spinel release cybertrain/version.rb pins.
+    value: ${{ steps.image.outputs.spinel_tag }}
+
 runs:
   using: composite
   steps:

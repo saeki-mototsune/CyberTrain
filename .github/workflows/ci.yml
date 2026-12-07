@@ -6,7 +6,7 @@ name: CI
 # The exception is the API reference's Markdown source (docs/api/README.md;
 # see .yardopts), which the api-docs job below checks. Nor do the repository scripts and git hooks: the Gate
 # workflow runs them (script/gate and the checks it calls), and nothing below
-# reads them except script/api-docs, script/test-shard, script/ci-changes,
+# reads them except script/api-docs, script/test-shard, script/test-binaries, script/ci-changes,
 # script/auth-e2e, script/test-command-e2e, script/generators-e2e,
 # script/e2e-legs, script/e2e.d/ (what the end-to-end scripts source),
 # script/preview-parity, script/test-cruby, script/preview-e2e and
@@ -35,6 +35,7 @@ on:
       - "docs/api/**"
       - "script/api-docs"
       - "script/test-shard"
+      - "script/test-binaries"
       - "script/ci-changes"
       - "script/auth-e2e"
       - "script/test-command-e2e"
@@ -65,6 +66,7 @@ on:
       - "docs/api/**"
       - "script/api-docs"
       - "script/test-shard"
+      - "script/test-binaries"
       - "script/ci-changes"
       - "script/auth-e2e"
       - "script/test-command-e2e"
@@ -346,12 +348,26 @@ jobs:
 
   # The framework's test programs on Ubuntu, in ten parallel jobs: each
   # program is compiled on its own, so the programs split cleanly
-  # (script/test-shard: the sorted test/*.rb by position modulo the
-  # total). The total is the matrix's length (`strategy.job-total`), so
-  # the list below is the one place that sets it. Ten, not four: on
-  # Spinel 2026.11.23.7035 the four shards of 62 programs took 28 to 52
-  # minutes (CI run 45170129576), about 167 runner-minutes in all; ten of
-  # 24 or 25 programs should take about 17 each, the slowest perhaps 25.
+  # (script/test-shard: a hash of each test/*.rb's name modulo the total,
+  # script/test-binaries). The total is the matrix's length
+  # (`strategy.job-total`), so the list below is the one place that sets
+  # it. Ten, not four: on Spinel 2026.11.23.7035 the four shards of 62
+  # programs took 28 to 52 minutes (CI run 45170129576), about 167
+  # runner-minutes in all; ten of 24 or 25 programs should take about 17
+  # each, the slowest perhaps 25.
+  # Compiled test programs are reused between runs: script/test-binaries
+  # keys each binary by the toolchain and the contents of every file the
+  # program is compiled from (its load graph), and the shard keeps its
+  # binaries in actions/cache, one entry per shard. A program none of whose
+  # files changed is not compiled again; every program still runs against
+  # its snapshot. A shard of 25 programs all reused runs in under a minute;
+  # one whose programs all changed (a new Spinel pin, a file every program
+  # loads such as cybertrain/test.rb) takes as long as it did before.
+  # A run saves its binaries only when it compiled one (`new` > 0), under a
+  # key with the run's id, and restores the latest entry for the shard: a
+  # pull request's own, else main's (a pull request cannot read another's,
+  # and main never reads a pull request's). A release, a run on a tag,
+  # neither restores nor saves: it compiles everything.
   framework-tests:
     needs: changes
     if: needs.changes.outputs.framework == 'true'
@@ -368,11 +384,43 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-spinel
+        id: spinel
+
+      # The key's prefix: one entry per shard, of one toolchain on one
+      # runner image; the run's id and attempt make each save a new entry.
+      - name: Name the test binaries' cache
+        id: binaries
+        env:
+          IMAGE: ${{ steps.spinel.outputs.image }}
+          SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: echo "prefix=test-binaries-1-framework-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the test binaries
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-binaries
+          key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.binaries.outputs.prefix }}-
 
       - name: Framework tests
+        id: tests
+        env:
+          CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
         run: |
           spinel --version
           script/test-shard ${{ matrix.shard }} ${{ strategy.job-total }}
+
+      # `new` is what script/test-binaries store wrote: how many binaries
+      # this run compiled. A run that reused them all saves nothing.
+      - name: Save the test binaries
+        if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-binaries
+          key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The framework's test programs on macOS: not the whole suite (246
   # programs took 108 minutes there in one job, CI run 45170129576), only
@@ -403,12 +451,41 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/setup-spinel
+        id: spinel
+
+      # The binaries are reused as on Ubuntu (framework-tests, above).
+      - name: Name the test binaries' cache
+        id: binaries
+        env:
+          IMAGE: ${{ steps.spinel.outputs.image }}
+          SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: echo "prefix=test-binaries-1-macos-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the test binaries
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-binaries
+          key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.binaries.outputs.prefix }}-
 
       - name: Framework tests (the programs macOS runs)
+        id: tests
+        env:
+          CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
         run: |
           spinel --version
           script/test-shard --list --macos ${{ matrix.shard }} ${{ strategy.job-total }}
           script/test-shard --macos ${{ matrix.shard }} ${{ strategy.job-total }}
+
+      - name: Save the test binaries
+        if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-binaries
+          key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The MySQL adapter's integration tests, test/mysql/*.rb, against a MySQL
   # server in a service container: script/test-mysql compiles each program
