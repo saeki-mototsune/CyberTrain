@@ -62,18 +62,21 @@ def stop_after(delay)
   nil
 end
 
-# Stops the roles once DONE holds `entry`, or after `limit` seconds if it
-# never does. A fixed delay raced the job threads on a slow runner: the
-# stop came before a job thread had claimed the due job (macOS CI).
-def spawn_stopper_when_done(entry, limit)
-  Thread.new { stop_when_done(entry, limit) }
+# What a job hands the stopper below when it has run: a Queue, not a read of
+# DONE, so no thread reads an Array another one writes (NOTES rule 116), and
+# pop(timeout:) parks the stopper whatever the worker count (rule 85).
+JOB_RAN = Queue.new
+
+# Stops the roles once a job has pushed to JOB_RAN, or after `limit` seconds
+# if none does. A fixed delay raced the job threads on a slow runner: the
+# stop came before a job thread had claimed the due job (macOS CI). The
+# caller joins the thread, so a stop it sends late cannot reach a later test.
+def spawn_stopper_when_job_ran(limit)
+  Thread.new { stop_when_job_ran(limit) }
 end
 
-def stop_when_done(entry, limit)
-  ends_at = Cybertrain::Clock.monotonic + limit
-  while !DONE.include?(entry) && Cybertrain::Clock.monotonic < ends_at
-    sleep 0.05
-  end
+def stop_when_job_ran(limit)
+  JOB_RAN.pop(timeout: limit)
   Cybertrain::Application.request_stop_roles
   nil
 end
@@ -122,13 +125,18 @@ test "worker takes no arguments" do
 end
 
 test "worker runs a due job on its job threads and stops them" do
-  Cybertrain::Job.handle("ping") { |payload| DONE << payload }
+  Cybertrain::Job.handle("ping") do |payload|
+    DONE << payload
+    JOB_RAN << payload
+  end
   Cybertrain::Scheduler.every(3600, "hourly") { DONE << "hourly" }
   # boot keeps a database that is already connected.
   Cybertrain::DB.connect("roles.sqlite3")
   id = Cybertrain::Job.enqueue("ping", "pong", run_at: Time.at(Time.now.to_i - 1))
-  spawn_stopper_when_done("pong", 10)
-  assert_equal 0, run(["worker"])
+  stopper = spawn_stopper_when_job_ran(10)
+  status = run(["worker"])
+  stopper.join
+  assert_equal 0, status
   assert_equal "pong", DONE.join(",")
   assert_equal "done", job_state(id)
   refute Cybertrain::Job.running?
