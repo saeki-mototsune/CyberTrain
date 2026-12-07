@@ -75,6 +75,14 @@ def spawn_stopper_when_job_ran(limit)
   Thread.new { stop_when_job_ran(limit) }
 end
 
+# run, then the stopper joined even when run raises (an `ensure` in a plain
+# method, as NOTES rules 32/45 ask of a rescue).
+def run_joining(argv, stopper)
+  run(argv)
+ensure
+  stopper.join
+end
+
 def stop_when_job_ran(limit)
   JOB_RAN.pop(timeout: limit)
   Cybertrain::Application.request_stop_roles
@@ -134,9 +142,7 @@ test "worker runs a due job on its job threads and stops them" do
   Cybertrain::DB.connect("roles.sqlite3")
   id = Cybertrain::Job.enqueue("ping", "pong", run_at: Time.at(Time.now.to_i - 1))
   stopper = spawn_stopper_when_job_ran(10)
-  status = run(["worker"])
-  stopper.join
-  assert_equal 0, status
+  assert_equal 0, run_joining(["worker"], stopper)
   assert_equal "pong", DONE.join(",")
   assert_equal "done", job_state(id)
   refute Cybertrain::Job.running?
