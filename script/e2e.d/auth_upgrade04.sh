@@ -11,8 +11,11 @@
 #                          tree is compared, file for file, with a patched
 #                          copy's, which upgrade04_patch builds and tests
 #                          (the two are one leg)
-#   upgrade04_confirmable  --confirmable over a copy migrated by 0.4's
-#                          migrations with a user in it
+#   upgrade04_backstop     --confirmable over a copy migrated by 0.4's
+#                          migrations with a user in it, every diff but the
+#                          sessions controller's applied: the one test
+#   upgrade04_confirmable  the same copy with that diff applied too:
+#                          build_check_test
 
 # shellcheck shell=bash
 
@@ -104,9 +107,15 @@ upgrade04_force() {
     -r 's#^\./db/migrate/[0-9]\{14\}_add_authentication_columns\.rb$#./db/migrate/TIMESTAMP_add_authentication_columns.rb#'
 }
 
-upgrade04_confirmable() {
-  step "a copy with a 0.4 user in its database, run over with --confirmable"
-  copy_04_app populated
+# `upgrade04_confirmable_copy NAME`: a copy migrated by 0.4's migrations
+# with a 0.4 user in it, --confirmable run over it, every diff applied but
+# the sessions controller's (held in sessions.diff), migrated, and the one
+# test of an unconfirmed account written; nothing compiled but bin/db.rb.
+# What upgrade04_backstop and upgrade04_confirmable start from, each in its
+# own copy.
+upgrade04_confirmable_copy() {
+  step "a copy with a 0.4 user in its database, run over with --confirmable ($1)"
+  copy_04_app "$1"
   cybertrain db migrate > migrate-04.log 2>&1 || { cat migrate-04.log >&2; fail "db migrate (0.4's migrations)"; }
   local db=storage/development.sqlite3
   test -f "$db" || fail "no $db after 0.4's migrations"
@@ -153,12 +162,24 @@ class UnconfirmedBackstopTest < ActionDispatch::IntegrationTest
   end
 end
 RUBY
-  # The one test's program compiles the app with 0.4's sessions controller;
-  # its release build is not made (the fully patched copy's is, below).
+}
+
+# The one test, with 0.4's sessions controller: its program compiles the
+# app in that state, whose release build is not made (the fully patched
+# copy's is, upgrade04_confirmable). A leg of its own in CI
+# (auth-upgrade04-backstop), beside upgrade04-confirmable: each starts from
+# its own copy, so the two compile at the same time on two runners.
+upgrade04_backstop() {
+  upgrade04_confirmable_copy backstop
   step "the one test, every diff but the sessions controller's applied"
   out=$(cybertrain test test/integration/unconfirmed_backstop_test.rb 2>&1) || { printf '%s\n' "$out" | tail -n 40 >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
   expect_contains "test/integration/unconfirmed_backstop_test.rb" "1 test, 5 assertions, 0 failures" "$out"
+}
 
+# With the sessions controller's diff applied too: the app builds and every
+# test passes, the one test included.
+upgrade04_confirmable() {
+  upgrade04_confirmable_copy populated
   step "the sessions controller's diff applied too: every test"
   patch -p1 < sessions.diff > patch.log 2>&1 || { cat patch.log >&2; fail "patch -p1 < the sessions controller's diff"; }
   expect_upgrade_tests

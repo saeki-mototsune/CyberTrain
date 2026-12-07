@@ -218,9 +218,12 @@ script/mysql-dev stop                # removes the container
 
 `spin test` takes no file outside `test/`, so
 [script/test-mysql](script/test-mysql) compiles each program itself
-(`spinel $(spin flags) FILE -o build/test-mysql/NAME`), runs it and
-compares its output with `test/mysql/NAME.rb.expected`, printing what
-`spin test` prints (and a `run  NAME.rb` line before each compile). A program
+(`spinel $(spin flags) FILE -o build/test-mysql/NAME`, one per core at
+once), then runs them one at a time and compares each one's output with
+`test/mysql/NAME.rb.expected`, printing what `spin test` prints (and a
+`run  NAME.rb` line before each run, followed by its compiler's output). With
+`CYBERTRAIN_TEST_BINARIES=DIR` it reuses binaries as `script/test-shard` does
+(`run  NAME.rb (cached)`), and CI's `mysql-tests` keeps them between runs. A program
 that links libsqlite3 fails, and one still running after ten minutes is
 stopped and fails (`CYBERTRAIN_TEST_MYSQL_RUN_LIMIT` sets the seconds). It runs
 every program with `SPINEL_WORKERS=1` (the runtime's default, made
@@ -373,7 +376,8 @@ runner, from the list [script/e2e-legs](script/e2e-legs) prints (the
 Spinel candidate workflow reads the same list), each a script you can run
 yourself after changing a generator or the test command: `script/auth-e2e
 signup` (or `invite`, `confirmable`, `upgrade04-patch`, `upgrade04-force`,
-`upgrade04-confirmable`, or `upgrade04` for the last three; the sign-up
+`upgrade04-backstop`, `upgrade04-confirmable`, or `upgrade04` for the last
+four; the sign-up
 leg, and macOS's, run the installed gem with `CYBERTRAIN_E2E_CLI=gem`),
 `script/generators-e2e`, `script/test-command-e2e`, and examples/blog's
 tests (above); `script/e2e-legs run LEG` runs a leg as CI does (the

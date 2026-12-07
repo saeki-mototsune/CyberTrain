@@ -488,8 +488,10 @@ jobs:
           key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   # The MySQL adapter's integration tests, test/mysql/*.rb, against a MySQL
-  # server in a service container: script/test-mysql compiles each program
-  # and compares its output with its snapshot (`spin test` and the shards
+  # server in a service container: script/test-mysql compiles the programs
+  # (several at once, reusing the binaries of those whose files did not
+  # change, kept in actions/cache as framework-tests keeps its own) and
+  # compares each one's output with its snapshot (`spin test` and the shards
   # above glob test/*.rb only; the MySQL unit tests, test/mysql_*.rb, need
   # no server and run there). The server is the one script/mysql-dev starts
   # (the same image tag), with one difference in how: a service container
@@ -570,11 +572,33 @@ jobs:
           test "${zone##*[[:space:]]}" = "+09:00"
 
       - uses: ./.github/actions/setup-spinel
+        id: spinel
+
+      # As framework-tests keeps spin test's binaries: one entry per shard,
+      # script/test-mysql's binaries (build/test-mysql, compiled at -O2).
+      - name: Name the test binaries' cache
+        id: binaries
+        env:
+          IMAGE: ${{ steps.spinel.outputs.image }}
+          SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
+          SHARD: ${{ matrix.shard }}
+          TOTAL: ${{ strategy.job-total }}
+        run: echo "prefix=test-binaries-1-mysql-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the test binaries
+        if: github.ref_type != 'tag'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-binaries
+          key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ steps.binaries.outputs.prefix }}-
 
       - name: MySQL tests
+        id: tests
         env:
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
+          CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
         run: |
           spinel --version
           files=$(printf '%s\n' test/mysql/*.rb | LC_ALL=C sort | awk -v s="$SHARD" -v t="$TOTAL" '(NR - 1) % t == s')
@@ -587,6 +611,13 @@ jobs:
           echo "$files"
           # shellcheck disable=SC2086
           script/test-mysql $files
+
+      - name: Save the test binaries
+        if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/test-binaries
+          key: ${{ steps.binaries.outputs.prefix }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   mysql-blog:
     needs: changes
@@ -665,15 +696,20 @@ jobs:
   #                (but for the generator's output, patch's log and the
   #                migration's timestamp), so it is not built on its own
   #                (until 2026-11-24 it was a leg of its own, a second
-  #                build of the same tree). auth-upgrade04-confirmable:
+  #                build of the same tree). auth-upgrade04-backstop:
   #                --confirmable over a migrated copy with a 0.4 user; the
   #                concern refusing an unconfirmed account through 0.4's
   #                sessions controller (one test program; that state's
-  #                release build is no longer made), then the fully
-  #                patched app built and every test passing. The sign-up
+  #                release build is no longer made).
+  #                auth-upgrade04-confirmable: the same copy, made again,
+  #                with that controller's diff applied too, built and every
+  #                test passing (one leg until 2026-12-07). The sign-up
   #                leg runs the installed gem's CLI (script/e2e-legs says
   #                which CLI each leg runs), the others this checkout's.
-  #                About 10 to 13 minutes each.
+  #                Where a leg builds and tests an app, the test program
+  #                compiles in a copy of it at the same time as the release
+  #                build (each mostly one core of Spinel's analysis): about
+  #                6 to 9 minutes each.
   #   generators   script/generators-e2e: a scaffold of every column type,
   #                a references field, a component, a helper, a job and a
   #                scaffold with an attachment, `cybertrain test` (every

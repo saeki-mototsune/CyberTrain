@@ -11,10 +11,19 @@
 # test/mysql/<name>.rb.expected, as `spin test` compares a compiled test;
 # what is printed has spin test's form (`ok   <name>.rb`, or `FAIL
 # <name>.rb` with `--- expected` and `--- actual`, then `N/M passed`). The
-# output is left in build/test-mysql/<name>.out. The compiler's own output is
-# printed as it comes: a compile prints nothing else, so a warning shows.
-# A `run  <name>.rb` line comes before each compile, so a log cut short
-# names the program. A binary that links libsqlite3 fails (ldd, where it
+# output is left in build/test-mysql/<name>.out. The programs are compiled
+# first, one per core at once (a `compile  <name>.rb` line as each starts),
+# then run one at a time in order, since they share the server's tables. A
+# `run  <name>.rb` line comes before each run, followed by its compiler's
+# output (a compile prints nothing else, so a warning shows), so a log cut
+# short names the program.
+#
+# With CYBERTRAIN_TEST_BINARIES=DIR, a program none of whose files changed
+# since a run that left its binary in DIR is not compiled again: its line
+# reads `run  <name>.rb (cached)`. script/test-binaries keys the binaries
+# (by the toolchain and every file the program is compiled from) and
+# replaces DIR with this run's afterwards; CI's mysql-tests keeps DIR in
+# actions/cache. Every program still runs against its snapshot. A binary that links libsqlite3 fails (ldd, where it
 # exists), and a program still running after CYBERTRAIN_TEST_MYSQL_RUN_LIMIT
 # seconds (600 by default; timeout(1), where it exists) is stopped and
 # fails.
@@ -40,8 +49,10 @@
 # set to the URL with the database cybertrain_blog_test (script/mysql-dev
 # and CI's mysql-tests job create it; the test bundle claims it with its
 # marker table and empties it). With no argument after --blog, `cybertrain
-# build` and `cybertrain db status` follow, so the release binary and
-# bin/db.rb are compiled too, and neither may link libsqlite3. Nothing else
+# build` and `cybertrain db status` run too, so the release binary and
+# bin/db.rb are compiled, and neither may link libsqlite3: in a second copy,
+# compiling at the same time as the tests, db status run against the
+# database once the tests have passed. Nothing else
 # is changed, and nothing is written in examples/blog. The temporary
 # directory is removed on every exit, an early one or an interrupt
 # included, except when the tests or the builds fail, when its path is
@@ -49,7 +60,8 @@
 # on 4 cores, and the two binaries after it; the whole run took 24 minutes
 # on 4 busy cores.
 #
-# usage: script/test-mysql [file...]           run these files (default: all of test/mysql/*.rb)
+# usage: script/test-mysql [file...]           run these files (default: all of test/mysql/*.rb);
+#                                              each directly in test/mysql/, given once
 #        script/test-mysql --regen [file...]   rewrite their snapshots from the compiled binaries
 #        script/test-mysql --blog [-n NAME]    examples/blog's tests on MySQL (arguments go to `cybertrain test`)
 #
@@ -135,7 +147,17 @@ if [ "$blog" = true ]; then
   # Removed on every exit (an early `exit 2` and an interrupt too) unless
   # keep is set, which is where its path is printed.
   keep=false
-  trap 'rc=$?; [ "$keep" = true ] || rm -rf "$tmp"; exit $rc' EXIT
+  build_pid=""
+  # The background builds (below), every process under them, children
+  # first: killing the subshell alone leaves the CLI and its compiler
+  # running in a directory about to be removed.
+  kill_tree() {
+    for child in $(pgrep -P "$1" 2>/dev/null); do
+      kill_tree "$child"
+    done
+    kill "$1" 2>/dev/null || :
+  }
+  trap 'rc=$?; if [ -n "$build_pid" ]; then kill_tree "$build_pid"; wait "$build_pid" 2>/dev/null; fi; [ "$keep" = true ] || rm -rf "$tmp"; exit $rc' EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
   cp -a examples/blog "$app" || exit 2
@@ -177,19 +199,41 @@ if [ "$blog" = true ]; then
   (cd "$app" && cli generate authentication --invite-only --force | grep '^force ') || exit 2
   # The URL's database name (after the last / and before any ?) swapped.
   url=$(printf '%s\n' "$CYBERTRAIN_TEST_MYSQL_URL" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_blog_test|')
-  (cd "$app" && DATABASE_URL="$url" cli test "$@")
-  rc=$?
   # `cybertrain test` compiles gen/tests.rb only. What a MySQL application
   # ships is compiled too, on a full run: the release binary (`cybertrain
   # build`, from bin/blog.rb) and bin/db.rb (`cybertrain db status`, which
   # builds it and reads the database without writing); neither may link
-  # SQLite.
-  if [ "$rc" -eq 0 ] && [ "$#" -eq 0 ]; then
-    if ! (cd "$app" && cli build && DATABASE_URL="$url" cli db status); then
-      echo "test-mysql: the blog's release binary or bin/db.rb did not build or run on MySQL" >&2
+  # SQLite. Each of the three is a compile of the whole app, mostly
+  # Spinel's analysis on one core, so the two builds run in a second copy
+  # (build rewrites gen/views.rb while it runs, which the test compile
+  # reads) at the same time as the tests: `cybertrain build`, then `db
+  # status` against a database that does not exist, only for its compile
+  # (it fails to connect, which is ignored); once the tests have passed,
+  # `db status` runs there against the tests' database, its binary then
+  # current.
+  builds="$tmp/builds"
+  if [ "$#" -eq 0 ]; then
+    cp -a "$app" "$builds" || exit 2
+    nodb=$(printf '%s\n' "$url" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_no_such_database_test|')
+    (cd "$builds" && cli build > build.log 2>&1 && { DATABASE_URL="$nodb" cli db status > db-compile.log 2>&1 || true; }) &
+    build_pid=$!
+  fi
+  (cd "$app" && DATABASE_URL="$url" cli test "$@")
+  rc=$?
+  if [ -n "$build_pid" ]; then
+    built_ok=true
+    wait "$build_pid" || built_ok=false
+    build_pid=""
+    if [ "$built_ok" = false ]; then
+      cat "$builds/build.log" >&2
+      echo "test-mysql: the blog's release binary did not build on MySQL" >&2
+      rc=1
+    elif [ "$rc" -eq 0 ] && ! (cd "$builds" && DATABASE_URL="$url" cli db status); then
+      cat "$builds/db-compile.log" >&2
+      echo "test-mysql: the blog's bin/db.rb did not build or run on MySQL" >&2
       rc=1
     fi
-    for built in "$app/build/bin/blog" "$app/build/bin/db"; do
+    for built in "$builds/build/bin/blog" "$builds/build/bin/db"; do
       if [ "$rc" -eq 0 ] && links_sqlite "$built"; then
         echo "test-mysql: $built links SQLite" >&2
         rc=1
@@ -198,7 +242,7 @@ if [ "$blog" = true ]; then
   fi
   if [ "$rc" -ne 0 ]; then
     keep=true
-    echo "test-mysql: the blog's MySQL run failed (exit $rc); the copy is kept in $app" >&2
+    echo "test-mysql: the blog's MySQL run failed (exit $rc); the copies are kept in $tmp (blog: the tests; builds: build and db)" >&2
   fi
   exit "$rc"
 fi
@@ -207,15 +251,15 @@ if [ "$#" -eq 0 ]; then
   set -- $(printf '%s\n' test/mysql/*.rb | LC_ALL=C sort)
 fi
 
-flags=$(spin flags) || exit 2
-run_limit=${CYBERTRAIN_TEST_MYSQL_RUN_LIMIT:-600}
-mkdir -p build/test-mysql || exit 2
-
-passed=0
-total=0
-status=0
 for file in "$@"; do
+  # A program is directly in test/mysql/ (support/ holds what they load):
+  # its binary is build/test-mysql/<name>, so two paths with one name
+  # would compile into one file.
   case "$file" in
+    test/mysql/*/*)
+      echo "test-mysql: $file is not a test/mysql/*.rb (a program is directly in test/mysql/)" >&2
+      exit 2
+      ;;
     test/mysql/*.rb) ;;
     *)
       echo "test-mysql: $file is not a test/mysql/*.rb" >&2
@@ -226,18 +270,81 @@ for file in "$@"; do
     echo "test-mysql: $file does not exist" >&2
     exit 2
   fi
+done
+# Each program once: its compile writes build/test-mysql/<name>, and two at
+# once would write the same files.
+dup=$(printf '%s\n' "$@" | sort | uniq -d | head -n 1)
+if [ -n "$dup" ]; then
+  echo "test-mysql: $dup is given more than once" >&2
+  exit 2
+fi
+
+flags=$(spin flags) || exit 2
+run_limit=${CYBERTRAIN_TEST_MYSQL_RUN_LIMIT:-600}
+mkdir -p build/test-mysql || exit 2
+
+# The binaries: those CYBERTRAIN_TEST_BINARIES holds for the programs as
+# they are (script/test-binaries, as script/test-shard reuses spin test's),
+# else none. Reuse is an optimisation: when restoring fails, every program
+# is compiled. --regen always compiles.
+reuse=${CYBERTRAIN_TEST_BINARIES:-}
+[ "$regen" = true ] && reuse=""
+restored=false
+if [ -n "$reuse" ]; then
+  if ruby script/test-binaries restore --build build/test-mysql "$reuse" "$@"; then
+    restored=true
+  else
+    echo "test-mysql: restoring binaries from $reuse failed; compiling them all" >&2
+  fi
+fi
+for file in "$@"; do
+  name=$(basename "$file" .rb)
+  rm -f "build/test-mysql/$name.out" "build/test-mysql/$name.compile"
+  [ "$restored" = true ] || rm -f "build/test-mysql/$name"
+done
+
+# Every program without a binary is compiled first, several at once (one
+# per core, as spin test compiles), each compiler's output kept in
+# build/test-mysql/<name>.compile and printed below with its program's
+# result; then the programs run one at a time, in order, since they share
+# the server's tables. A compile that fails leaves no binary.
+jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
+for file in "$@"; do
+  [ -f "build/test-mysql/$(basename "$file" .rb)" ] || printf '%s\n' "$file"
+done | SPINEL_FLAGS=$flags xargs -P "$jobs" -n 1 sh -c '
+  # GNU xargs runs the command once even with no input (every binary
+  # restored); BSD xargs does not, and -r is not portable.
+  [ -n "${1:-}" ] || exit 0
+  name=$(basename "$1" .rb)
+  bin="build/test-mysql/$name"
+  echo "compile  $name.rb"
+  # $SPINEL_FLAGS unquoted: it is several words (-I paths without spaces).
+  # shellcheck disable=SC2086
+  spinel $SPINEL_FLAGS "$1" -o "$bin" > "$bin.compile" 2>&1
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    rm -f "$bin"
+    echo "spinel exited $rc" >> "$bin.compile"
+  fi
+' sh
+
+passed=0
+total=0
+status=0
+for file in "$@"; do
   name=$(basename "$file" .rb)
   bin="build/test-mysql/$name"
   out="build/test-mysql/$name.out"
   snapshot="$file.expected"
   total=$((total + 1))
-  rm -f "$bin" "$out"
-  # Named before the compile, so a log that stops here says which program
-  # was compiling or running.
-  echo "run  $name.rb"
-  # $flags unquoted: it is several words (-I paths without spaces).
-  # shellcheck disable=SC2086
-  if ! spinel $flags "$file" -o "$bin"; then
+  # Named before the program runs, so a log that stops here says which.
+  if [ -f "$bin.compile" ]; then
+    echo "run  $name.rb"
+    cat "$bin.compile"
+  else
+    echo "run  $name.rb (cached)"
+  fi
+  if [ ! -f "$bin" ]; then
     echo "FAIL $name.rb (did not compile)"
     status=1
     continue
@@ -300,4 +407,8 @@ for file in "$@"; do
 done
 
 echo "$passed/$total passed"
+if [ -n "$reuse" ]; then
+  ruby script/test-binaries store --build build/test-mysql "$reuse" "$@" ||
+    echo "test-mysql: storing binaries in $reuse failed" >&2
+fi
 exit "$status"

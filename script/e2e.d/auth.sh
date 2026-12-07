@@ -48,14 +48,35 @@ build_and_test() {
 }
 
 # build_and_test for an app migrated already: build, gen --check, every test.
+# The test program and the release binary are two compiles of the whole
+# app, each mostly Spinel's analysis on one core, so they run at once:
+# `cybertrain test` in a copy of the app made first (DIR.tests: build
+# rewrites gen/views.rb while it runs and holds the build lock, so the two
+# cannot share a directory), `cybertrain build` and gen --check here. The
+# copy is the tree as it was before the build, which is the tree test
+# compiles here after a build (build puts gen/views.rb back), and it holds
+# the copy's own database. Its log is test.log here.
 build_check_test() {
-  step "cybertrain build"
-  cybertrain build > build.log 2>&1 || { tail -n 40 build.log >&2; fail "build"; }
+  local here=$PWD
+  rm -rf "$here.tests"
+  cp -a "$here" "$here.tests" || fail "copy the app for its tests"
+  step "cybertrain build, and cybertrain test in a copy at the same time"
+  (cd "$here.tests" && cybertrain test > "$here/test.log" 2>&1) &
+  local tests=$!
+  # A failure below stops it (stop_server, on exit).
+  bg_started "$tests"
+  if ! cybertrain build > build.log 2>&1; then
+    tail -n 40 build.log >&2
+    fail "build"
+  fi
   test -x dist/shop || fail "no dist/shop"
   step "gen --check"
-  SPIN_DEBUG=1 cybertrain spin run gen -- --check > gen-check.log 2>&1 || { cat gen-check.log >&2; fail "spin run gen -- --check"; }
-  step "cybertrain test"
-  cybertrain test > test.log 2>&1 || { grep -v '^  ok ' test.log | tail -n 60 >&2; fail "cybertrain test"; }
+  if ! SPIN_DEBUG=1 cybertrain spin run gen -- --check > gen-check.log 2>&1; then
+    cat gen-check.log >&2
+    fail "spin run gen -- --check"
+  fi
+  step "cybertrain test (the copy's)"
+  bg_wait "$tests" || { grep -v '^  ok ' test.log | tail -n 60 >&2; fail "cybertrain test"; }
   expect_contains "cybertrain test" " 0 failures" "$(tail -n 3 test.log)"
 }
 

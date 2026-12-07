@@ -31,13 +31,22 @@
 # usage:
 #   script/test-binaries shard <index> <total>   the test files on stdin
 #       that shard <index> of <total> runs, one a line
-#   script/test-binaries restore <dir> <file>...  copy into build/test/ the
-#       binaries <dir> holds for these programs' keys, dated so that `spin
-#       test` takes them as up to date ("(cached)"), and record the keys
-#   script/test-binaries store <dir> <file>...    replace <dir> with the
-#       binaries build/test/ holds for these programs under the keys restore
-#       recorded; prints how many are new, and writes `new=<count>` to
-#       $GITHUB_OUTPUT when that is set (CI saves the cache only then)
+#   script/test-binaries restore [--build B] <dir> <file>...  copy into
+#       build/test/ (or B) the binaries <dir> holds for these programs'
+#       keys, dated so that `spin test` takes them as up to date
+#       ("(cached)"), and record the keys; a program with none stored has
+#       its binary there deleted, so it is compiled
+#   script/test-binaries store [--build B] <dir> <file>...    replace <dir>
+#       with the binaries build/test/ (or B) holds for these programs under
+#       the keys restore recorded; prints how many are new, and writes
+#       `new=<count>` to $GITHUB_OUTPUT when that is set (CI saves the
+#       cache only then)
+#
+# --build names the directory, relative to the checkout, that a runner other
+# than `spin test` compiles <name>.rb into as <name>: script/test-mysql's
+# build/test-mysql, whose programs are compiled at spinel's default -O2
+# rather than spin test's -O 1. It goes into every key, so a binary is never
+# reused by a runner that compiles it otherwise.
 #
 # Exit status 2 for a bad argument; otherwise 0.
 
@@ -46,8 +55,6 @@ require "fileutils"
 require "zlib"
 
 ROOT = File.expand_path("..", __dir__)
-BUILD = File.join(ROOT, "build/test")
-KEYS = File.join(BUILD, ".binary-keys")
 # Bumped when what goes into a key changes, so that no binary stored under an
 # older scheme is reused.
 SCHEME = "test-binaries-1"
@@ -63,7 +70,7 @@ SALT = 13995
 
 def usage
   warn "usage: script/test-binaries shard <index> <total> < files"
-  warn "       script/test-binaries restore|store <dir> <file>..."
+  warn "       script/test-binaries restore|store [--build DIR] <dir> <file>..."
   exit 2
 end
 
@@ -88,6 +95,8 @@ end
 
 def toolchain_digest(flags, memo)
   parts = [SCHEME, capture(["spinel", "--version"]).to_s, flags, capture(["cc", "--version"]).to_s]
+  # Only another runner's directory: spin test's keys stay what they were.
+  parts << "build=#{$build_rel}" unless $build_rel == "build/test"
   %w[CC CFLAGS CPATH LIBRARY_PATH SPIN_DEBUG].each { |name| parts << "#{name}=#{ENV.fetch(name, '')}" }
   deps = capture(%w[spin flags --deps]) or return nil
   links = flags.scan(/--link\s+(\S+)/).flatten
@@ -117,14 +126,14 @@ end
 def binary_name(test) = File.basename(test, ".rb")
 
 def restore(dir, files)
-  FileUtils.mkdir_p(BUILD)
+  FileUtils.mkdir_p($build)
   keys = keys_for(files)
   # A second later than now: `spin test` reuses a binary newer than every
   # input (by whole seconds), and an edit made after this run is newer still.
   stamp = Time.now + 1
   reused = 0
   keys.each do |test, key|
-    bin = File.join(BUILD, binary_name(test))
+    bin = File.join($build, binary_name(test))
     cached = key && File.join(dir, "#{binary_name(test)}-#{key}")
     unless cached && File.file?(cached)
       # A binary an earlier local run left here may be what spin calls
@@ -138,12 +147,12 @@ def restore(dir, files)
     File.utime(stamp, stamp, bin)
     reused += 1
   end
-  File.write(KEYS, keys.map { |test, key| "#{test} #{key}\n" }.join)
+  File.write($keys, keys.map { |test, key| "#{test} #{key}\n" }.join)
   puts "test-binaries: reusing #{reused} of #{keys.size} binaries; compiling the rest"
 end
 
 def store(dir, files)
-  recorded = File.exist?(KEYS) ? File.readlines(KEYS, chomp: true).to_h { |l| l.split(" ", 2) } : {}
+  recorded = File.exist?($keys) ? File.readlines($keys, chomp: true).to_h { |l| l.split(" ", 2) } : {}
   # No key at all means restore did not finish, or no program's files could
   # be read (spin flags failing, say): leave the directory as it was rather
   # than replace it with this run's nothing.
@@ -162,7 +171,7 @@ def store(dir, files)
   added = 0
   files.map { |f| File.basename(f) }.each do |test|
     key = recorded[test]
-    bin = File.join(BUILD, binary_name(test))
+    bin = File.join($build, binary_name(test))
     next if key.nil? || key.empty? || current[test] != key || !File.file?(bin)
     name = "#{binary_name(test)}-#{key}"
     added += 1 unless File.file?(File.join(dir, name))
@@ -183,14 +192,24 @@ when "shard"
   usage unless index < total
   shard(index, total)
 when "restore", "store"
-  usage if ARGV.size < 2 || ARGV[1].empty?
-  dir = File.expand_path(ARGV[1])
-  files = ARGV[2..]
+  args = ARGV[1..]
+  $build_rel = "build/test"
+  if args[0] == "--build"
+    $build_rel = args[1].to_s
+    args = args[2..] || []
+    # Inside the checkout, and not a path that leaves it.
+    usage if $build_rel.empty? || $build_rel.start_with?("/") || $build_rel.split("/").include?("..")
+  end
+  usage if args.empty? || args[0].empty?
+  dir = File.expand_path(args[0])
+  files = args[1..]
+  $build = File.join(ROOT, $build_rel)
+  $keys = File.join($build, ".binary-keys")
   Dir.chdir(ROOT)
   if ARGV[0] == "restore"
     # First, so that no failure below (a cache directory that cannot be
     # made) leaves an earlier run's keys for store.
-    FileUtils.rm_f(KEYS)
+    FileUtils.rm_f($keys)
     FileUtils.mkdir_p(dir)
     restore(dir, files)
   else
