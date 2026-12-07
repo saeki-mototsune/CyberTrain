@@ -29,56 +29,56 @@ ok   without a lock, a branch, a commit, a range or no ref names no release: no 
 ok   spin.toml is read as spin reads it: comments, spaced headers, the last line for a key
 ok   an exact version spelled '0.Y.Z' or "= 0.Y.Z" is the release spin selects for it
 ok   no spin.toml, or no cybertrain dependency: no check
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
-error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.0.
+error: this application's framework is cybertrain 999.0.0 (spin.lock), but this cybertrain command is 0.5.1.
 The command decides the Spinel release, the templates and the generators, so the two must be the same version. Either
   gem install cybertrain -v 999.0.0    # the command the application is on
-or point the cybertrain dependency in spin.toml at 0.5.0 (ref = "v0.5.0"), then relock from nothing (spin lock keeps a locked git commit)
+or point the cybertrain dependency in spin.toml at 0.5.1 (ref = "v0.5.1"), then relock from nothing (spin lock keeps a locked git commit)
   rm -f spin.lock && cybertrain spin lock
 usage: cybertrain spin ARGS... (for example: cybertrain spin test)
-cybertrain 0.5.0
+cybertrain 0.5.1
 ok   the application commands stop before spin; spin and version do not check
 ok   an application on the command's own release, or on a path, passes the CLI's check
 ok   the commit spin.lock pins: a git lock's ref, an index lock's while spin.toml allows it
 ok   a checkout at another commit than the pinned one of its release is named, with the ways out
 ok   no warning for the pinned commit, an unknown commit, another release or no pinned commit
-warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.5.0).
+warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.5.1).
 Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
-  ruby -I ./vendor/packages/cybertrain-0.5.0 ./vendor/packages/cybertrain-0.5.0/exe/cybertrain ...    # the pinned commit's command
+  ruby -I ./vendor/packages/cybertrain-0.5.1 ./vendor/packages/cybertrain-0.5.1/exe/cybertrain ...    # the pinned commit's command
 or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
 error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported
-warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.5.0).
+warning: this cybertrain command runs from the checkout /src/cybertrain at commit fedcba987654, but spin.lock pins the framework at commit 0123456789ab (cybertrain 0.5.1).
 Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
-  ruby -I ./vendor/packages/cybertrain-0.5.0 ./vendor/packages/cybertrain-0.5.0/exe/cybertrain ...    # the pinned commit's command
+  ruby -I ./vendor/packages/cybertrain-0.5.1 ./vendor/packages/cybertrain-0.5.1/exe/cybertrain ...    # the pinned commit's command
 or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
 usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|normalize)
 -- --unpinned
