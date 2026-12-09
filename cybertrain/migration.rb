@@ -407,6 +407,7 @@ module Cybertrain
       # @api public
       def add_column(table, name, type, null: true, default: nil, limit: 0, precision: 0, scale: -1)
         Cybertrain::Schema::Column.check_decimal(precision, scale)
+        Cybertrain::Schema::Column.check_default(name, default)
         @operations << Operation.for_add_column(table.to_s, name.to_s, type, null, default, limit, precision, scale)
         nil
       end
@@ -615,6 +616,7 @@ module Cybertrain
       # @api public
       def change_column(table, column, type, null: true, default: nil, limit: 0, precision: 0, scale: -1)
         Cybertrain::Schema::Column.check_decimal(precision, scale)
+        Cybertrain::Schema::Column.check_default(column, default)
         kind = type
         size = limit
         if type == :bigint
@@ -639,6 +641,7 @@ module Cybertrain
       #   rebuild would drop (see the class notes); the version rolls back
       # @api public
       def change_column_default(table, column, from: UNKNOWN_DEFAULT, to:)
+        Cybertrain::Schema::Column.check_default(column, to)
         given = from != UNKNOWN_DEFAULT
         previous = given ? from : Operation.no_default
         @operations << Operation.for_change_column_default(table.to_s, column.to_s, given, previous, to)

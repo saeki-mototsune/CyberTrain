@@ -20,6 +20,7 @@ ok   add_index takes where: for a partial index
 ok   add_reference and add_foreign_key take on_delete:
 ok   a create_table recorded by a migration writes DECIMAL(p,s) and ON DELETE RESTRICT
 ok   add_column raises ArgumentError for a scale without a precision
+ok   a blank default: is refused with the SQL text an empty string takes
 ok   add_reference raises ArgumentError for on_delete: :nullify on a NOT NULL column
 ok   add_reference with Symbol arguments folds its foreign key into the ADD COLUMN
 ok   the new kinds record one Operation each, with the fields they reuse
@@ -34,4 +35,4 @@ ok   a rollback runs each reversible block's statements in the order written
 ok   reversible's blocks take only execute
 ok   rebuild_table copies the common columns through <table>_new and restores indexes, triggers and the sequence
 ok   table_after applies each rebuild kind to a copy of the table
-36 tests, 158 assertions, 0 failures
+37 tests, 166 assertions, 0 failures
