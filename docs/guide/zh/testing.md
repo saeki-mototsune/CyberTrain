@@ -1,5 +1,5 @@
 ---
-source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
+source_sha256: 2cc4b3ec665ed40e5147fa7f9e964e30faee137b24ee8b8a3188bf5c1cd00ed3
 ---
 # 测试应用
 
@@ -159,12 +159,13 @@ two:
 - `get`、`post`、`patch`、`put`、`delete`、`head`（路径、`params: {}`、`headers: {}`），写法与 Rails 相同。每个都返回 `Cybertrain::Response`（Rails 返回状态码），它也是 `response`（`response.body`、`response.status`、`response.header(name)`）。
 - `params:` 接受嵌套的 Hash，按表单的方式发送（`article[title]=New`）；值可以是 String、Symbol、数字、`true` / `false`、nil、Date 或 Time（以列读回时的文本发送），所以脚手架测试可以原样发送记录的值。Array 会被拒绝。
 - 在 `post`、`patch` 或 `put` 的 `params:` 中放入 `fixture_file_upload("cover.png", "image/png")` 会以 multipart 发送请求；文件从 `test/fixtures/files/` 读取。
+- 在 `post`、`patch`、`put` 或 `delete` 上加 `as: :json`，会把 `params:` 作为 JSON 请求体发送（`Content-Type` 和 `Accept` 为 `application/json`），应用像读取客户端的请求一样把它读入 `params`。与 Rails 不同，路径不会加上 `.json`。
 - `headers:` 接受头的名称，或 Rails 的 `HTTP_ACCEPT` 形式。
 - `config/routes.rb` 的路径辅助方法和在控制器中一样可用。`*_url` 辅助方法写出 `http://www.example.com/...`；这个主机上的 URL 按其路径请求，`assert_redirected_to` 可以比较任一种形式。其他主机上的 URL 会被拒绝。
 - `cookies` 是测试的 cookie 存储，一个 `Cybertrain::Test::ClientCookies`：`cookies[:user]` 或 `cookies["user"]`（原始的、仍是百分号编码的值）、`[]=`、`key?`、`delete`、`keys`、`size`、`empty?` 和 `to_h`。`Max-Age` 或 `Expires` 在时钟上已过的 cookie 会消失，`travel_to` 越过它之后也是如此（`Max-Age` 优先于 `Expires`）；测试用 `[]=` 写入的 cookie 永不过期。无法读取的 `Max-Age`（`Max-Age=abc`）会被忽略，负数会让 cookie 过期。与 Rails 的不同，它没有 `each`、`length`、`include?`、`fetch` 或 `==`：移植过来的测试请改为读取 `cookies.to_h`。
 - `follow_redirect!` 请求上一个响应的 `Location`（不带 `#fragment`）；如果上一个响应不是重定向，它会让测试失败：`follow_redirect!: the last response was 200, not a redirect (3xx with a Location)`。
 - `assert_response(:success)`（或任何状态符号，或一个数字；`:error` 恰好表示 500，而 Rails 接受任何 5xx）、`assert_redirected_to(path)`、`assert_select`、`assert_turbo_stream`。
-- 没有：`session`、`flash`、`assigns`、`request`、`host!` 和 `as:`。请改为检查页面（`assert_select`、`response.body`）。
+- 没有：`session`、`flash`、`assigns`、`request` 和 `host!`。请改为检查页面（`assert_select`、`response.body`）。
 
 **防伪造保护**在测试中是关闭的，除非 `config/app.rb` 设置了 `csrf`，这和 Rails 的测试环境一样，所以 `post` 不需要令牌。测试这项检查本身的测试可以为部分请求打开它：
 

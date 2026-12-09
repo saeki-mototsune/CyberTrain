@@ -437,8 +437,9 @@ test "form body is ignored unless the request is a form" do
   router = Cybertrain::Router.new
   router.post("/items") { |c| c.response.body = c.params[:a].to_s }
   assert_equal "q", dispatch(router, "POST", "/items?a=q", "a=f").response.body
+  # A JSON body is read as JSON (test/json_body.rb), never as a form.
   json = { "content-type" => "application/json" }
-  assert_equal "q", dispatch(router, "POST", "/items?a=q", "a=f", json).response.body
+  assert_equal "q", dispatch(router, "POST", "/items?a=q", "{\"b\":\"a=f\"}", json).response.body
 end
 
 test "route params and escaped output work in one program" do

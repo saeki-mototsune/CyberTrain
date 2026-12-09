@@ -23,8 +23,9 @@ module Cybertrain
   # in a template. They come from the query string, a urlencoded form body
   # and the route's segments (`:id`, `:article_id`), later sources winning.
   # A `multipart/form-data` body fills them too: its text fields as Strings
-  # and its files as {UploadedFile}s ({#upload}). A JSON body is not parsed
-  # into them.
+  # and its files as {UploadedFile}s ({#upload}). An `application/json`
+  # body fills them as well ({JsonBody}): its strings, numbers and booleans
+  # as Strings, its objects as nested Params, its arrays of scalars as lists.
   #
   # Values are Strings (never Integers or booleans) or uploaded files.
   # Rails-style keys nest: `article[title]=Hi` is

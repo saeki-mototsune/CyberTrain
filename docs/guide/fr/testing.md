@@ -1,5 +1,5 @@
 ---
-source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
+source_sha256: 2cc4b3ec665ed40e5147fa7f9e964e30faee137b24ee8b8a3188bf5c1cd00ed3
 ---
 # Tester une application
 
@@ -341,6 +341,7 @@ pour chaque test&nbsp;:
 - `fixture_file_upload("cover.png", "image/png")` dans les `params:` de
   `post`, `patch` ou `put` envoie la requête en multipart&nbsp;; le fichier
   est lu dans `test/fixtures/files/`.
+- `as: :json` sur `post`, `patch`, `put` ou `delete` envoie `params:` en corps JSON (`Content-Type` et `Accept` à `application/json`), que l’application lit dans `params` comme celui d’un client. Contrairement à Rails, le chemin ne reçoit pas de `.json`.
 - `headers:` prend le nom de l’en-tête, ou la forme `HTTP_ACCEPT` de Rails.
 - Les helpers de chemin de `config/routes.rb` fonctionnent comme dans un
   contrôleur. Un helper `*_url` écrit `http://www.example.com/...`&nbsp;; une
@@ -364,7 +365,7 @@ pour chaque test&nbsp;:
   symbole de statut, ou un nombre&nbsp;; `:error` signifie exactement 500, là
   où Rails accepte n’importe quel 5xx), `assert_redirected_to(path)`,
   `assert_select`, `assert_turbo_stream`.
-- Absents&nbsp;: `session`, `flash`, `assigns`, `request`, `host!` et `as:`.
+- Absents&nbsp;: `session`, `flash`, `assigns`, `request` et `host!`.
   Vérifiez plutôt la page (`assert_select`, `response.body`).
 
 **La protection contre la falsification de requêtes** est désactivée dans
