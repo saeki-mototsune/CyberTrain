@@ -2008,6 +2008,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: typed values (an Integer for `12`): Params would no longer be Strings, and every reader (`expect`, `permit`, the casts) would have to narrow them; a separate `request.json_params` beside `params` (Rails reads both forms through `params`); appending `.json` to the path as Rails' `as: :json` does (the `Accept` header sent already makes `request.format` `:json`, and a route declared `format: false` would 404 on the extension, so the test would request a path the application's clients do not).
 - Verification (2026-12-09): test/json_body.rb (new) under CRuby and compiled; compiled, test/test_integration.rb, router.rb, params.rb, application.rb, csrf.rb, multipart_app.rb, controller.rb, dev_error_page.rb; examples/chat's tests; `script/gate`.
 
+### D121. An integration test sends an Array in `params:` as a form's list (2026-12-09)
+
+- Context: `params:` refused an Array, so a test could not send what a form of checkboxes sends (`room[user_ids][]=1&room[user_ids][]=2`), which the application reads as a list (`list`, `user_ids: []` in `permit`). Rails' integration tests send it. The chat example's test of a closed room's members found it.
+- Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
+- Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

@@ -1,5 +1,5 @@
 ---
-source_sha256: 2cc4b3ec665ed40e5147fa7f9e964e30faee137b24ee8b8a3188bf5c1cd00ed3
+source_sha256: 14563c55fe65d5a9442e7d2f988112242b4ff946e5855c024d1230e5e46de998
 ---
 # 测试应用
 
@@ -157,7 +157,7 @@ two:
 `ActionDispatch::IntegrationTest` 在进程内向已启动的应用发送请求，不使用套接字，每个测试都有一个新的 cookie 存储：
 
 - `get`、`post`、`patch`、`put`、`delete`、`head`（路径、`params: {}`、`headers: {}`），写法与 Rails 相同。每个都返回 `Cybertrain::Response`（Rails 返回状态码），它也是 `response`（`response.body`、`response.status`、`response.header(name)`）。
-- `params:` 接受嵌套的 Hash，按表单的方式发送（`article[title]=New`）；值可以是 String、Symbol、数字、`true` / `false`、nil、Date 或 Time（以列读回时的文本发送），所以脚手架测试可以原样发送记录的值。Array 会被拒绝。
+- `params:` 接受嵌套的 Hash，按表单的方式发送（`article[title]=New`）；值可以是 String、Symbol、数字、`true` / `false`、nil、Date 或 Time（以列读回时的文本发送），所以脚手架测试可以原样发送记录的值。这些值组成的 Array 会像表单发送一组复选框那样发送（`room[user_ids][]=1&room[user_ids][]=2`，用 `list` 或 `permit` 中的 `user_ids: []` 读回）；Hash 组成的 Array 会被拒绝，与文件一起发送的多值列表也会被拒绝。
 - 在 `post`、`patch` 或 `put` 的 `params:` 中放入 `fixture_file_upload("cover.png", "image/png")` 会以 multipart 发送请求；文件从 `test/fixtures/files/` 读取。
 - 在 `post`、`patch`、`put` 或 `delete` 上加 `as: :json`，会把 `params:` 作为 JSON 请求体发送（`Content-Type` 和 `Accept` 为 `application/json`），应用像读取客户端的请求一样把它读入 `params`。与 Rails 不同，路径不会加上 `.json`。
 - `headers:` 接受头的名称，或 Rails 的 `HTTP_ACCEPT` 形式。

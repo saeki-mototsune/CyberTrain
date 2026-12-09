@@ -301,7 +301,10 @@ process, with no socket and a new cookie jar for each test:
   (`article[title]=New`); a value may be a String, a Symbol, a number,
   `true` / `false`, nil, a Date or a Time (sent as the text the column reads
   back), so a scaffold test can send a record's values as they are. An
-  Array is refused.
+  Array of such values is sent as a form sends a list of checkboxes
+  (`room[user_ids][]=1&room[user_ids][]=2`, read back with `list` or
+  `user_ids: []` in `permit`); an Array of Hashes is refused, and so is a
+  list of several values beside a file.
 - `fixture_file_upload("cover.png", "image/png")` in `params:` of `post`,
   `patch` or `put` sends the request as multipart; the file is read from
   `test/fixtures/files/`.
