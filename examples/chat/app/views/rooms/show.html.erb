@@ -1,0 +1,31 @@
+<% content_for :title do %><%= room_title(@room, @current_user) %><% end %>
+<%= turbo_stream_from @room %>
+<section class="room" data-room-id="<%= @room.id %>">
+  <header class="room__header">
+    <h1><% if @room.direct? %>@<% else %>#<% end %> <%= room_title(@room, @current_user) %></h1>
+    <span class="room__members" title="<%= @members.map { |u| u.name }.join(", ") %>"><%= t(".members", count: @members.size) %></span>
+    <%= form_with(url: room_involvement_path(@room), method: :patch, scope: :membership, class: "room__involvement") do |f| %>
+      <%= f.select :involvement, involvement_choices, selected: @membership.involvement %>
+      <%= f.submit t(".save_involvement") %>
+    <% end %>
+    <% unless @room.direct? %><%= link_to t(".edit"), edit_room_path(@room) %><% end %>
+    <% if admin? %>
+      <%= button_to t(".delete"), room_path(@room), method: :delete, data: { turbo_confirm: t(".confirm_delete") } %>
+    <% end %>
+  </header>
+
+  <div class="room__messages" id="room_messages">
+    <% if @earlier_id > 0 %>
+      <%= turbo_frame_tag "earlier_#{@earlier_id}", src: room_messages_path(@room, before: @earlier_id), loading: "lazy" %>
+    <% end %>
+    <div id="messages">
+      <% @messages.each do |message| %>
+        <%= render component: "message", message: message, names: @member_names %>
+      <% end %>
+    </div>
+  </div>
+
+  <div id="composer">
+    <%= render "messages/composer", room: @room, message: @message %>
+  </div>
+</section>

@@ -1,0 +1,15 @@
+<%# locals: (message:) %>
+<div class="boosts" id="boosts_<%= dom_id(message) %>">
+  <%= form_with(url: message_boosts_path(message), scope: :boost, class: "boosts__form") do |f| %>
+    <% boost_groups(message).each do |group| %>
+      <button type="submit" name="boost[content]" value="<%= group["content"] %>" class="boost" title="<%= group["names"] %>"><%= group["content"] %> <span class="boost__count"><%= group["count"] %></span></button>
+    <% end %>
+    <span class="boosts__picker">
+      <button type="submit" name="boost[content]" value="👍" class="boost boost--add">👍</button>
+      <button type="submit" name="boost[content]" value="❤️" class="boost boost--add">❤️</button>
+      <button type="submit" name="boost[content]" value="😂" class="boost boost--add">😂</button>
+      <button type="submit" name="boost[content]" value="🎉" class="boost boost--add">🎉</button>
+      <button type="submit" name="boost[content]" value="👀" class="boost boost--add">👀</button>
+    </span>
+  <% end %>
+</div>

@@ -1,0 +1,20 @@
+<% content_for :title do %><%= t(".title") %><% end %>
+<div class="page">
+  <h1><%= t(".title") %></h1>
+  <form action="<%= search_path %>" method="get" class="search-form">
+    <input type="search" name="q" value="<%= @query %>" autofocus>
+    <button type="submit"><%= t(".submit") %></button>
+  </form>
+  <% if !@query.empty? %>
+    <p class="hint"><%= t(".count", count: @results.size, query: @query) %></p>
+    <ol class="results">
+      <% @results.each do |message| %>
+        <li class="result">
+          <a class="result__room" href="<%= room_path(message.room_id) %>#<%= dom_id(message) %>"><%= room_title(message.room, @current_user) %></a>
+          <span class="result__meta"><%= message.user.name %> · <%= l(message.created_at, format: :short) %></span>
+          <div class="result__body"><%= format_body(message.body) %></div>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+</div>

@@ -1,0 +1,5 @@
+<% content_for :title do %><%= t(".title") %><% end %>
+<div class="page">
+  <h1><%= t(".title") %></h1>
+  <%= render "form", room: @room, people: @people, member_ids: [@current_user.id] %>
+</div>

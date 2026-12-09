@@ -1,0 +1,17 @@
+<article class="message" id="<%= dom_id(message) %>" data-user-id="<%= message.user_id %>">
+  <%= avatar(message.user) %>
+  <div class="message__main">
+    <header class="message__header">
+      <strong class="message__author"><%= message.user.name %></strong>
+      <% if message.user.bot? %><span class="badge">BOT</span><% end %>
+      <a class="message__time" href="<%= room_path(message.room_id) %>#<%= dom_id(message) %>"><time datetime="<%= time_iso %>"><%= time_text %></time></a>
+      <% if edited? %><span class="message__edited"><%= t("messages.message.edited") %></span><% end %>
+      <span class="message__actions">
+        <%= link_to t("messages.message.edit"), edit_room_message_path(message.room_id, message) %>
+        <%= button_to t("messages.message.delete"), room_message_path(message.room_id, message), method: :delete, data: { turbo_confirm: t("messages.message.confirm_delete") } %>
+      </span>
+    </header>
+    <div class="message__body"><%= raw(body_html) %></div>
+    <%= render "messages/boosts", message: message %>
+  </div>
+</article>

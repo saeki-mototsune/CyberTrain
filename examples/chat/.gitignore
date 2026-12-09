@@ -1,0 +1,9 @@
+/build/
+/dist/
+/storage/*.sqlite3*
+/storage/uploads/
+/tmp/*
+!/tmp/.keep
+/log/
+/public/assets/
+/spin.lock

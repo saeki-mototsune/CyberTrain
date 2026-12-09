@@ -1,0 +1,9 @@
+hello:
+  room: general
+  user: one
+  body: Hello everyone
+
+secret_note:
+  room: secret
+  user: one
+  body: The plan for Friday

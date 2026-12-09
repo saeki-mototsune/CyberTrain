@@ -1,0 +1,36 @@
+<%# locals: (room:, people:, member_ids:) %>
+<%= form_with(model: room) do |f| %>
+  <% if room.errors.any? %>
+    <div id="error_explanation">
+      <ul>
+        <% room.errors.full_messages.each do |message| %>
+          <li><%= message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+  <div class="field">
+    <%= f.label :name %>
+    <%= f.text_field :name, required: true, autofocus: true %>
+  </div>
+  <% unless room.persisted? %>
+    <fieldset class="field">
+      <legend><%= t("rooms.form.kind") %></legend>
+      <label><%= f.radio_button :kind, "open" %> <%= t("rooms.form.open") %></label>
+      <label><%= f.radio_button :kind, "closed" %> <%= t("rooms.form.closed") %></label>
+    </fieldset>
+  <% end %>
+  <% if !room.persisted? || room.closed? %>
+    <fieldset class="field">
+      <legend><%= t("rooms.form.members") %></legend>
+      <p class="hint"><%= t("rooms.form.members_hint") %></p>
+      <% people.each do |person| %>
+        <label class="person-choice">
+          <input type="checkbox" name="room[user_ids][]" value="<%= person.id %>"<% if member_ids.include?(person.id) %> checked<% end %>>
+          <%= avatar(person) %> <%= person.name %>
+        </label>
+      <% end %>
+    </fieldset>
+  <% end %>
+  <div class="actions"><%= f.submit %></div>
+<% end %>

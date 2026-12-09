@@ -1,0 +1,11 @@
+general:
+  name: general
+  kind: open
+
+secret:
+  name: secret
+  kind: closed
+
+one_two:
+  name: ""
+  kind: direct
