@@ -80,7 +80,8 @@ module Cybertrain
         resolved_path(root)
       end
 
-      # Rewrites 0.4's "...T...Z" datetime cells into the stored format
+      # Rewrites the datetime cells that are not in the stored format (0.4's
+      # "...T...Z", 0.5's whole seconds ending in ".000000") into it
       # (Normalizer); one line per DATETIME column. Exits 1 when a skipped
       # table still holds cells that need normalization, so a deploy does not
       # start the new binaries on old-format rows.

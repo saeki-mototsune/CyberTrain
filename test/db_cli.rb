@@ -241,7 +241,13 @@ test "normalize exits 1 while a skipped table still holds cells to normalize" do
   connection.close
   assert_equal 1, run_db("normalize")
   connection = Cybertrain::DB::Connection.new(Cybertrain::DB::CLI.resolved_path(ROOT))
+  # 0.5's whole second, with its zero fraction, is not the stored format
+  # either.
   connection.execute("UPDATE stamps SET at = '2026-10-05 09:00:00.000000'")
+  connection.close
+  assert_equal 1, run_db("normalize")
+  connection = Cybertrain::DB::Connection.new(Cybertrain::DB::CLI.resolved_path(ROOT))
+  connection.execute("UPDATE stamps SET at = '2026-10-05 09:00:00'")
   connection.close
   assert_equal 0, run_db("normalize")
   connection = Cybertrain::DB::Connection.new(Cybertrain::DB::CLI.resolved_path(ROOT))

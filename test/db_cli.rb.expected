@@ -77,7 +77,9 @@ Status  Migration ID    Migration Name
 ok   rollback fails with exit code 1 when an applied version has no migration
 skipped stamps.at: without rowid (1 rows still need normalization)
 done
+skipped stamps.at: without rowid (1 rows still need normalization)
+done
 skipped stamps.at: without rowid
 done
 ok   normalize exits 1 while a skipped table still holds cells to normalize
-24 tests, 70 assertions, 0 failures
+24 tests, 71 assertions, 0 failures

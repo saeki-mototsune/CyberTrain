@@ -1,5 +1,5 @@
 ---
-source_sha256: f06848661a3d39916e4cdc2a7b5e85bdfe18546d797370787e60b46cfe2be3ba
+source_sha256: bbd827b0d87df35ffcd7e89e5ff6ea05e91983e08125df6d2e97505488db3a46
 ---
 # アップグレード
 
@@ -156,6 +156,31 @@ cybertrain build
 ## バージョンごとの注意点
 
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
+
+## 0.5 から 0.6 へ
+
+### 0.5 から：モデルとデータベース
+
+秒ちょうどの datetime は、Rails が書くのと同じく、小数なしの `2026-12-09 10:00:00` で保存され、クエリにもその形でバインドされます。0.5 は `2026-12-09 10:00:00.000000` と書いていました。それ以外の時刻は、これまでどおり小数六桁のままです（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）。SQLite は保存されたテキストを比べるので、0.5 では秒ちょうどの Time が、その時刻について Rails が書いた行と等しくならず、その行より後ろに並んでいました：Rails も書き込むデータベースや Rails から引き継いだデータベースでは、`where(at: time)` と `find_by` がその行を見つけず、`where.not` はその行を残し、`where_between` の下端はその行を外し、`exclude_end: true` はその行を入れていました。これはアップグレードだけで直ります。残る作業は 3 つです：
+
+1. 0.5 が保存した秒ちょうどの時刻を書き直します：`db normalize` を一度、開発用のデータベースで実行し、デプロイのときに本番のデータベースでも、`migrate` と新しいプロセスの起動の間に、古いプロセスをすべて止めた状態で実行します（[デプロイ](#deploy)、[更新のデプロイ](../deploy.en.md#upgrading-the-framework)）。
+
+   ```console
+   $ cybertrain db normalize
+   normalized articles.created_at: 0 rows (0 unreadable left alone)
+   normalized articles.published_at: 3 rows (0 unreadable left alone)
+   done
+   ```
+
+   それまでは、その行が、同じ比較で秒ちょうどの Time から外れる行になります。保存したときに小数が無かった時刻がそれに当たります：フォームの日時の欄、フィクスチャ、日付から作った時刻です。時計から取ったタイムスタンプ（`created_at`、`updated_at`）にはほぼ必ず小数があり、その場合はそのまま残ります。このコマンドは Rails が書いたものを何も変えず、二回実行しても問題ありません。コマンドが飛ばすテーブル（`WITHOUT ROWID`、または `_rowid_` という名前のカラムを持つもの）には、同じことを SQL で、datetime のカラムごとに 1 文ずつ実行します：
+
+   ```sql
+   UPDATE articles SET published_at = substr(published_at, 1, 19) WHERE published_at LIKE '%.000000';
+   ```
+
+   0.5 は書き直されたセルを読めるので、0.5 に戻すときにバックアップからの復元は要りません。ただし 0.5 自身の比較は、Rails の行を外していたのと同じように、それらを外します。
+2. 自分のコードに古いテキストが無いか探します：秒ちょうどの時刻を `.000000` 付きで書いた SQL の文字列やテストです（`grep -rn '\.000000' app lib test`）。`Cybertrain::Cast.sql_datetime(time)`、datetime カラムへの `pluck_str`、`execute` は、それを付けないテキストを返すようになりました。`spin run gen` は `gen/test/data.rb` のフィクスチャの行も同じように書き直します。
+3. MySQL では何もすることはありません：カラムは `DATETIME` で、渡されたテキストがどちらでも、サーバーが時刻として比べます。
 
 ## 0.5.0 から 0.5.1 へ
 

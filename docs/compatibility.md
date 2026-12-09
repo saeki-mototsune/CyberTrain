@@ -56,6 +56,7 @@ runs against a server (CI's `mysql-tests` job):
 | Behaviour | SQLite | MySQL | Explained in | Pinned by |
 | --- | --- | --- | --- | --- |
 | A `json` column's stored text | as written (`{"k":[1,2]}`) | normalised by the server (`{"k": [1, 2]}`); reads give the same Hash | models guide, "MySQL"; D96 | test/mysql/bulk_writes.rb, test/mysql/connection.rb |
+| A `datetime` column's stored text (`execute`, `pluck_str`) | as Rails writes it: `2026-10-05 09:00:00` for a whole second, six fraction digits otherwise | the server's text for the column: `2026-10-05 09:00:00.000000` for a `datetime(6)`; reads give the same Time, and a Time bind compares as a time on both | D42 (amended 2026-12-09) | test/mysql/bulk_writes.rb, test/bulk_writes.rb |
 | `LIKE`, `where_like` | case-insensitive for ASCII | case-sensitive (the `utf8mb4_0900_bin` collation, which makes `where`, `uniqueness` and unique indexes compare as SQLite does) | models guide, "MySQL" | test/mysql/relation.rb |
 | Error messages (a duplicate, a NULL, a foreign key) | SQLite's wording | the server's wording, with `(MySQL <code>, <state>)`; the classes (`DB::UniqueViolation`, `DB::ForeignKeyViolation`, ...) are the same | models guide, "MySQL"; D96 | test/mysql/connection.rb, test/mysql/bulk_writes.rb, test/db_error_classes.rb |
 | A migration that fails half way | rolled back whole | the statements before the failing one stay applied (MySQL's DDL commits), the error says how many, the version is not recorded | models guide, "MySQL"; D96 | test/mysql/migrations.rb |

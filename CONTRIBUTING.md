@@ -150,7 +150,7 @@ package is newer than the binaries, a test file included: with the pinned
 Spinel release, touching one test of a two-test package recompiled both.
 Only a run with nothing changed is quick. So while working, run the programs
 you touched (`spin test test/<name>.rb` compiles that one) and leave the
-whole suite to one run before the pull request. The suite is 262 programs (`ls test/*.rb`);
+whole suite to one run before the pull request. The suite is 265 programs (`ls test/*.rb`);
 the last recorded local time is 14 minutes for 82 programs on 4 cores
 ([docs/design.md](docs/design.md), D34), so allow several times that.
 

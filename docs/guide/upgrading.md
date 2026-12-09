@@ -278,6 +278,58 @@ between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
+## From 0.5 to 0.6
+
+### From 0.5: models and the database
+
+A datetime of a whole second is stored, and bound in a query, without a
+fraction, `2026-12-09 10:00:00`, as Rails writes it. 0.5 wrote
+`2026-12-09 10:00:00.000000`; any other instant keeps its six fraction
+digits, as before
+([Datetimes and `db normalize`](models.md#datetimes-and-db-normalize)).
+SQLite compares the stored text, so in 0.5 a Time of a whole second did not
+equal the row Rails wrote for that instant, and sorted after it: on a
+database Rails also writes, or one taken over from Rails, `where(at: time)`
+and `find_by` missed the row, `where.not` kept it, the lower bound of
+`where_between` left it out and `exclude_end: true` let it in. That is
+fixed by the upgrade alone. Three things are left to do:
+
+1. Rewrite the whole seconds 0.5 stored: run `db normalize` once, on the
+   development database and, during the deploy, on production's, between
+   `migrate` and the new processes, with every old process stopped
+   ([Deploy](#deploy);
+   [deploying the upgrade](../deploy.en.md#upgrading-the-framework)).
+
+   ```console
+   $ cybertrain db normalize
+   normalized articles.created_at: 0 rows (0 unreadable left alone)
+   normalized articles.published_at: 3 rows (0 unreadable left alone)
+   done
+   ```
+
+   Until then those rows are the ones a whole-second Time misses, in the
+   same comparisons. They are the times that had no fraction when they were
+   saved: a form's datetime field, a fixture, a date made into a time. A
+   timestamp from the clock (`created_at`, `updated_at`) has a fraction
+   nearly every time, and is then left as it is. The command changes
+   nothing Rails wrote and is safe to run twice. For a table it skips (`WITHOUT ROWID`, or a
+   column named `_rowid_`), the same in SQL, a statement for each datetime
+   column:
+
+   ```sql
+   UPDATE articles SET published_at = substr(published_at, 1, 19) WHERE published_at LIKE '%.000000';
+   ```
+
+   0.5 reads the rewritten cells, so going back to it needs no restore; its
+   own comparisons then miss them, as they missed Rails' rows.
+2. Look for the old text in your own code: a SQL string or a test that
+   spells a whole second with `.000000` (`grep -rn '\.000000' app lib test`).
+   `Cybertrain::Cast.sql_datetime(time)`, `pluck_str` on a datetime column
+   and `execute` now answer the text without it. `spin run gen` rewrites the
+   fixtures' rows in `gen/test/data.rb` the same way.
+3. On MySQL there is nothing to do: the column is a `DATETIME`, which the
+   server compares as a time, whichever text it was given.
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports

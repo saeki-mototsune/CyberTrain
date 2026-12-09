@@ -13,8 +13,8 @@ module Gen
       "users"
     ].freeze
     FIXTURE_SQL = [
-      "INSERT INTO \"articles\" (\"id\", \"title\", \"body\", \"created_at\", \"updated_at\") VALUES (980190962, 'Hello Rails', 'I am on Rails! This is my first article.', '2024-03-10 09:00:00.000000', '2024-03-10 09:00:00.000000')",
-      "INSERT INTO \"articles\" (\"id\", \"title\", \"body\", \"created_at\", \"updated_at\") VALUES (298486374, 'Second article', 'Another article, with no comments.', '2024-03-11 09:00:00.000000', '2024-03-11 09:00:00.000000')",
+      "INSERT INTO \"articles\" (\"id\", \"title\", \"body\", \"created_at\", \"updated_at\") VALUES (980190962, 'Hello Rails', 'I am on Rails! This is my first article.', '2024-03-10 09:00:00', '2024-03-10 09:00:00')",
+      "INSERT INTO \"articles\" (\"id\", \"title\", \"body\", \"created_at\", \"updated_at\") VALUES (298486374, 'Second article', 'Another article, with no comments.', '2024-03-11 09:00:00', '2024-03-11 09:00:00')",
       "INSERT INTO \"comments\" (\"id\", \"article_id\", \"commenter\", \"body\", \"created_at\", \"updated_at\") VALUES (980190962, 980190962, 'Alice', 'Great post!', ?, ?)",
       "INSERT INTO \"users\" (\"id\", \"email_address\", \"password_digest\", \"admin\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (980190962, 'one@example.com', '$pbkdf2-sha256$i=1000$TVm7F1wtCGC7XYu9N8eYxA$w9Wrwn06gGtWMp-GYualC8a_eoTmb5JpsR6vWNEjWhw', 1, 0, ?, ?)",
       "INSERT INTO \"users\" (\"id\", \"email_address\", \"password_digest\", \"admin\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (298486374, 'two@example.com', '$pbkdf2-sha256$i=1000$Di4aRryuOtDWZbLp5uVIfg$et5GPodQhaZphHt0ZPOqWLCSZu2oHhGJaLaK0ybh6Ps', 0, 0, ?, ?)"

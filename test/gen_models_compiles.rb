@@ -683,7 +683,7 @@ test "upsert and increment refuse an encrypted column; upsert casts by column ty
   assert_equal "{\"a\":1}", Cybertrain::Cast.str(raw[0]["meta"])
   assert_equal "2026-11-06", Cybertrain::Cast.str(raw[0]["published_on"])
   assert_equal "integer", Cybertrain::Cast.str(raw[0]["t"])
-  assert_equal "2026-10-05 09:00:00.000000", Cybertrain::Cast.str(raw[0]["created_at"])
+  assert_equal "2026-10-05 09:00:00", Cybertrain::Cast.str(raw[0]["created_at"])
   stamp = Time.utc(2026, 10, 6)
   assert_equal 1, Post.upsert({ id: 900, title: "Up2", created_at: stamp, updated_at: stamp }, conflict: [:id],
                               update: { title: "excluded.title" })

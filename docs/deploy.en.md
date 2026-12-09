@@ -983,14 +983,16 @@ lines (1-3, 5-3) stay as they are. On the server, run `cybertrain setup` as
 the `notes` user after the `gem install` (3-4), and the deploy does not have
 to wait for the build.
 
-Upgrading from a 0.4 release also rewrites the database's datetimes once:
-0.4 stored `2026-10-05T09:00:00Z`, later releases store Rails' format,
-`2026-10-05 09:00:00.000000`, and a column that mixes the two sorts by format
+Upgrading from a 0.4 or a 0.5 release also rewrites the database's datetimes
+once: 0.4 stored `2026-10-05T09:00:00Z` and 0.5 stored a whole second as
+`2026-10-05 09:00:00.000000`, where later releases store Rails' format,
+`2026-10-05 09:00:00` (six fraction digits only when the fraction is not
+zero), and a column that mixes the forms neither sorts nor compares by time
 ([the models guide](guide/models.md#datetimes-and-db-normalize)). For that one
 deploy, add two lines after `dist/notes migrate` in `~/deploy.sh`:
 
 ```sh
-echo "==> Rewriting 0.4 datetimes"
+echo "==> Rewriting old datetimes"
 dist/notes db normalize
 ```
 

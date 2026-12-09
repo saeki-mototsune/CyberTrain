@@ -1,5 +1,5 @@
 ---
-source_sha256: f06848661a3d39916e4cdc2a7b5e85bdfe18546d797370787e60b46cfe2be3ba
+source_sha256: bbd827b0d87df35ffcd7e89e5ff6ea05e91983e08125df6d2e97505488db3a46
 ---
 # Mise à jour
 
@@ -179,6 +179,64 @@ Une version corrective (de `X.Y.Z` à `X.Y.Z+1`) ne contient aucun changement de
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
+
+## De 0.5 à 0.6
+
+### Depuis 0.5&nbsp;: modèles et base de données
+
+Une datetime d’une seconde entière est stockée, et liée dans une requête,
+sans fraction, `2026-12-09 10:00:00`, comme Rails l’écrit. 0.5 écrivait
+`2026-12-09 10:00:00.000000`&nbsp;; tout autre instant garde ses six
+chiffres de fraction, comme avant
+([Dates-heures et `db normalize`](models.md#datetimes-and-db-normalize)).
+SQLite compare le texte stocké&nbsp;: dans 0.5, un Time d’une seconde entière
+n’était donc pas égal à la ligne que Rails avait écrite pour cet instant, et
+se triait après elle. Sur une base que Rails écrit aussi, ou reprise de
+Rails, `where(at: time)` et `find_by` manquaient la ligne, `where.not` la
+gardait, la borne inférieure de `where_between` l’écartait et
+`exclude_end: true` la laissait entrer. La mise à jour seule corrige cela.
+Il reste trois choses à faire&nbsp;:
+
+1. Réécrivez les secondes entières que 0.5 a stockées&nbsp;: lancez
+   `db normalize` une fois, sur la base de développement et, pendant le
+   déploiement, sur celle de production, entre `migrate` et les nouveaux
+   processus, tous les anciens processus étant arrêtés
+   ([Déployer](#deploy)&nbsp;;
+   [déployer la mise à jour](../deploy.en.md#upgrading-the-framework)).
+
+   ```console
+   $ cybertrain db normalize
+   normalized articles.created_at: 0 rows (0 unreadable left alone)
+   normalized articles.published_at: 3 rows (0 unreadable left alone)
+   done
+   ```
+
+   Jusque-là, ces lignes sont celles qu’un Time d’une seconde entière
+   manque, dans les mêmes comparaisons. Ce sont les heures qui n’avaient pas
+   de fraction quand elles ont été enregistrées&nbsp;: le champ date-heure
+   d’un formulaire, une fixture, une date changée en heure. Un horodatage
+   pris à l’horloge (`created_at`, `updated_at`) a presque toujours une
+   fraction, et reste alors tel quel. La commande ne change rien de ce que
+   Rails a écrit et peut être lancée deux fois sans risque. Pour une table
+   qu’elle saute (`WITHOUT ROWID`, ou une colonne nommée `_rowid_`), la même
+   chose en SQL, une instruction par colonne datetime&nbsp;:
+
+   ```sql
+   UPDATE articles SET published_at = substr(published_at, 1, 19) WHERE published_at LIKE '%.000000';
+   ```
+
+   0.5 lit les cellules réécrites&nbsp;: y revenir ne demande donc pas de
+   restauration&nbsp;; ses propres comparaisons les manquent alors, comme
+   elles manquaient les lignes de Rails.
+2. Cherchez l’ancien texte dans votre propre code&nbsp;: une chaîne SQL ou
+   un test qui écrit une seconde entière avec `.000000`
+   (`grep -rn '\.000000' app lib test`).
+   `Cybertrain::Cast.sql_datetime(time)`, `pluck_str` sur une colonne
+   datetime et `execute` répondent maintenant le texte sans elle.
+   `spin run gen` réécrit de même les lignes des fixtures dans
+   `gen/test/data.rb`.
+3. Sur MySQL il n’y a rien à faire&nbsp;: la colonne est une `DATETIME`, que
+   le serveur compare comme une heure, quel que soit le texte reçu.
 
 ## De 0.5.0 à 0.5.1
 

@@ -27,7 +27,8 @@ module Cybertrain
     # reads back to the same value (what a record's readers answer can be
     # sent as it is, as Rails' scaffold tests send them): a Date as
     # `YYYY-MM-DD`, a Time (or ZonedTime) in the storage format, UTC with
-    # microseconds (`2026-11-11 12:00:00.000000`, {Cast.sql_datetime}),
+    # its microseconds when it has any (`2026-11-11 12:00:00`,
+    # `2026-11-11 12:00:00.250000`: {Cast.sql_datetime}),
     # true / false as `"true"` / `"false"`, a Float by its shortest text.
     # @example
     #   Cybertrain::Test.flatten_params({ article: { title: "New" } })   # => { "article[title]" => "New" }

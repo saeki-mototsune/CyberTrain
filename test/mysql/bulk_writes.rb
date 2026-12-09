@@ -449,6 +449,14 @@ test "update_all casts every value by its column's type, as save and the bulk wr
   assert_equal "b", Item.where(on: Date.new(2026, 1, 5)).pluck_str(:code)[0]
   window = Item.all.where_between(:at, Time.utc(2026, 10, 5, 8, 0, 0), Time.utc(2026, 10, 5, 10, 0, 0))
   assert_equal ["a", "b"], window.order("code").pluck_str(:code)
+  # A whole-second Time is bound without a fraction (Rails' text, D42):
+  # the server compares it as a time with the DATETIME(6) cell, so the
+  # bounds and the equality hold as they do on SQLite.
+  nine = Time.utc(2026, 10, 5, 9, 0, 0)
+  assert_equal ["a", "b"], Item.all.where_between(:at, nine, nine).order("code").pluck_str(:code)
+  assert_equal 0, Item.all.where_between(:at, Time.utc(2026, 10, 5, 8, 0, 0), nine, exclude_end: true).count
+  assert_equal 2, Item.where(at: nine).count
+  assert_equal 0, Item.where("`at` != ?", nine).count
   Item.where(code: "b").update_all(meta: "{\"y\":[2]}", on: "2026-02-03", ok: "1")
   # exception: JSON normalisation (SQLite keeps the text as written).
   assert_equal "{\"y\": [2]}", stored("meta", "b")

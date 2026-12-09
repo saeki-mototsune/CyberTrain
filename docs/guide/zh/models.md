@@ -1,5 +1,5 @@
 ---
-source_sha256: ec39019d76fa91ae493d88d628f5e0da2bac028424d4b02fb3f33302c23c539e
+source_sha256: dd1e0bbf385f598d3ac4257351b7c37b2caab4349c118c9695cc4a662082ea0d
 ---
 # 模型与数据库
 
@@ -140,9 +140,9 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 ### 日期时间与 `db normalize`
 
-datetime 按 Rails 在 SQLite 中的存法存储，即 `2026-10-05 09:00:00.000000`（UTC、一个空格、六位小数），读取时接受 `T` 或空格、任意位数的小数，以及 `Z` 或时区偏移。JSON（`as_json`、`to_json`）写出 Rails 的显示形式 `2026-10-05T09:00:00.000Z`。在手写 SQL 中，`Cybertrain::Cast.sql_datetime(time)` 给出存储文本，`Cast.iso8601(time)` 给出显示文本。
+datetime 按 Rails 在 SQLite 中的存法存储：整秒的时刻存为 `2026-10-05 09:00:00`，其他时刻存为 `2026-10-05 09:00:00.123456`（UTC、一个空格，只有小数部分不为零时才有六位小数）。读取时接受 `T` 或空格、任意位数的小数，以及 `Z` 或时区偏移。SQLite 把 datetime 当作存储文本来比较，而 `where`、`find_by`、`where.not` 或 `where_between` 中的 Time 也以同样的文本绑定：它等于 CyberTrain 或 Rails 为该时刻写下的单元格，两种宽度按时间顺序排序。JSON（`as_json`、`to_json`）写出 Rails 的显示形式 `2026-10-05T09:00:00.000Z`。在手写 SQL 中，`Cybertrain::Cast.sql_datetime(time)` 给出存储文本，`Cast.iso8601(time)` 给出显示文本。
 
-CyberTrain 0.4 存的是 `2026-10-05T09:00:00Z`，无论日期如何，它都排在所有 Rails 格式的值之后。升级之后运行一次，重写旧单元格：
+`db normalize` 重写较早版本以其他形式存储的单元格：`2026-10-05T09:00:00Z`（无论日期如何，它都排在所有 Rails 格式的值之后），以及带零小数写下的整秒 `2026-10-05 09:00:00.000000`（它不等于该时刻的 Time，并排在其之后）。从这样的版本升级之后运行一次（[升级](upgrading.md#notes-by-version)）：
 
 ```console
 $ cybertrain db normalize
@@ -198,7 +198,7 @@ Time.current.in_time_zone.hour       # => Time.zone 中的小时
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 相同 |
 
-- `where` 的 Hash 中的 Range 只接受 Integer 端点。用固定的 Spinel 版本编译时，Time 或 Date 的 Range 在构造处抛出 `TypeError`，Float 的 Range 不会被识别为 Range（精简程序的结果；spikes/NOTES.md 规则 86），所以这些边界走 `where_between`，其 Time 和 Date 边界按存储文本比较（文本的顺序与时刻的顺序一致）。String 的 Range 在同样的程序中能被识别，但 `where` 是为 Integer 端点写的：String 边界也请交给 `where_between`。
+- `where` 的 Hash 中的 Range 只接受 Integer 端点。用固定的 Spinel 版本编译时，Time 或 Date 的 Range 在构造处抛出 `TypeError`，Float 的 Range 不会被识别为 Range（精简程序的结果；spikes/NOTES.md 规则 86），所以这些边界走 `where_between`，其 Time 和 Date 边界按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。String 的 Range 在同样的程序中能被识别，但 `where` 是为 Integer 端点写的：String 边界也请交给 `where_between`。
 - String 条件会被加上括弧，所以其中的 `OR` 不会外溢。它的绑定值是标量：`where("id IN (?)", ids)` 会抛出异常；请写 `where(id: ids)`。
 - `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致。
 - 对 json 列或加密列用 `where` 会抛出 `ArgumentError`。

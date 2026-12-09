@@ -16,4 +16,6 @@ ok   a generated DATETIME column is neither reported nor written
 ok   a skipped table counts the cells that still need normalization
 ok   a user table whose name starts with sqlite followed by another character is normalized
 ok   db normalize needs SQLite 3.37.0 or newer for PRAGMA table_list
-18 tests, 105 assertions, 0 failures
+ok   0.5's whole seconds lose their zero fraction; Rails' whole seconds and real fractions are left alone
+ok   a skipped table counts 0.5's whole seconds as pending
+20 tests, 117 assertions, 0 failures

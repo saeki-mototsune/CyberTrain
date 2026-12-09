@@ -1,5 +1,5 @@
 ---
-source_sha256: ec39019d76fa91ae493d88d628f5e0da2bac028424d4b02fb3f33302c23c539e
+source_sha256: dd1e0bbf385f598d3ac4257351b7c37b2caab4349c118c9695cc4a662082ea0d
 ---
 # Modèles et base de données
 
@@ -250,17 +250,26 @@ lisez-le avec `Cast.array`. `where` sur une colonne json lève
 
 ### Dates-heures et `db normalize`
 
-Une datetime est stockée comme Rails la stocke dans SQLite,
-`2026-10-05 09:00:00.000000` (UTC, une espace, six chiffres de fraction), et
-se lit avec un `T` ou une espace, n’importe quelle fraction, et `Z` ou un
-décalage. Le JSON (`as_json`, `to_json`) écrit la forme d’affichage de Rails,
-`2026-10-05T09:00:00.000Z`. En SQL écrit à la main,
+Une datetime est stockée comme Rails la stocke dans SQLite&nbsp;:
+`2026-10-05 09:00:00` pour une seconde entière, `2026-10-05 09:00:00.123456`
+pour tout autre instant (UTC, une espace, et six chiffres de fraction
+seulement quand la fraction n’est pas nulle). Elle se lit avec un `T` ou une
+espace, n’importe quelle fraction, et `Z` ou un décalage. SQLite compare une
+datetime comme son texte stocké, et un Time dans `where`, `find_by`,
+`where.not` ou `where_between` est lié sous ce même texte&nbsp;: il est égal
+à la cellule que CyberTrain ou Rails a écrite pour cet instant, et les deux
+largeurs se trient dans l’ordre du temps. Le JSON (`as_json`, `to_json`)
+écrit la forme d’affichage de Rails, `2026-10-05T09:00:00.000Z`. En SQL écrit à la main,
 `Cybertrain::Cast.sql_datetime(time)` donne le texte stocké et
 `Cast.iso8601(time)` le texte d’affichage.
 
-CyberTrain 0.4 stockait `2026-10-05T09:00:00Z`, qui se trie après toute
-valeur au format Rails, quelle que soit la date. Une fois après la mise à
-jour, réécrivez les anciennes cellules&nbsp;:
+`db normalize` réécrit les cellules qu’une version antérieure a stockées
+sous une autre forme&nbsp;: `2026-10-05T09:00:00Z`, qui se trie après toute
+valeur au format Rails, quelle que soit la date, et une seconde entière
+écrite avec une fraction nulle, `2026-10-05 09:00:00.000000`, à laquelle un
+Time de cet instant n’est pas égal et qui se trie après lui. Lancez-la une
+fois après la mise à jour depuis une telle version
+([Mise à jour](upgrading.md#notes-by-version))&nbsp;:
 
 ```console
 $ cybertrain db normalize
@@ -376,7 +385,8 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
   reconnue comme une Range (programmes réduits&nbsp;; spikes/NOTES.md
   règle 86)&nbsp;; ces bornes passent donc par `where_between`, dont les
   bornes Time et Date sont comparées comme le texte stocké (qui se trie
-  comme l’instant). Une Range de String est reconnue dans les mêmes
+  comme l’instant, et qui est le texte que Rails stocke&nbsp;:
+  [Dates-heures et `db normalize`](#datetimes-and-db-normalize)). Une Range de String est reconnue dans les mêmes
   programmes, mais `where` est écrit pour des bornes Integer&nbsp;: donnez
   aussi les bornes String à `where_between`.
 - Une condition String est mise entre parenthèses, si bien qu’un `OR` qu’elle

@@ -314,7 +314,7 @@ test "--confirmable over a 0.4 application adds all seven columns and confirms t
         # confirm an address: they count as confirmed since they were
         # created, or none of them could sign in again.
         reversible do |dir|
-          dir.up { execute "UPDATE users SET confirmed_at = COALESCE(created_at, strftime('%Y-%m-%d %H:%M:%S.000000', 'now')) WHERE confirmed_at IS NULL" }
+          dir.up { execute "UPDATE users SET confirmed_at = COALESCE(created_at, strftime('%Y-%m-%d %H:%M:%S', 'now')) WHERE confirmed_at IS NULL" }
         end
       end
     end

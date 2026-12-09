@@ -1,0 +1,9 @@
+ok   sql_datetime writes a whole second without a fraction and any other instant with six digits
+ok   the two widths sort as text in time order
+ok   a whole-second lower bound includes the row Rails wrote for that instant (>=, BETWEEN)
+ok   a whole-second upper bound: <= includes the row Rails wrote for that instant, < (exclude_end) does not
+ok   a whole-second Time equals the row Rails wrote for that instant (where, find_by, IN)
+ok   where.not with a whole-second Time leaves out the row Rails wrote for that instant
+ok   what CyberTrain writes for a whole second is the text Rails writes
+ok   rows of both writers sort together by time
+8 tests, 75 assertions, 0 failures

@@ -202,15 +202,24 @@ module Cybertrain
       end
     end
 
-    # The storage format of a datetime, the one Rails writes to SQLite:
-    # UTC, a space, six fraction digits, no suffix
-    # (`2026-10-05 09:00:00.123456`). Every writer of a DATETIME column
-    # binds this; it sorts as text in time order.
+    # The storage format of a datetime, the one Rails writes (its
+    # `quoted_date`): UTC, a space, no suffix, and a fraction only when
+    # the instant has one, then always six digits
+    # (`2026-10-05 09:00:00`, `2026-10-05 09:00:00.123456`). Every writer
+    # of a DATETIME column and every bind of a Time is this text, so a
+    # comparison in SQLite, which compares the stored text, agrees with a
+    # row Rails wrote. The two widths sort as text in time order: a whole
+    # second is a prefix of every later instant of that second, and two
+    # different seconds differ before the fraction (D42).
     # @param time [Time]
     # @return [String]
     # @api public
     def self.sql_datetime(time)
-      time.getutc.strftime("%Y-%m-%d %H:%M:%S.%6N")
+      utc = time.getutc
+      fraction = utc.strftime("%6N")
+      return utc.strftime("%Y-%m-%d %H:%M:%S") if fraction == "000000"
+
+      utc.strftime("%Y-%m-%d %H:%M:%S.") + fraction
     end
 
     # The display format of a datetime, Rails' `as_json`: UTC, `T`,

@@ -235,15 +235,23 @@ stored text.
 
 ### Datetimes and `db normalize`
 
-A datetime is stored as Rails stores it in SQLite, `2026-10-05 09:00:00.000000`
-(UTC, a space, six fraction digits), and reads with a `T` or a space, any
-fraction, and `Z` or an offset. JSON (`as_json`, `to_json`) writes Rails'
-display form, `2026-10-05T09:00:00.000Z`. In raw SQL, `Cybertrain::Cast.sql_datetime(time)`
+A datetime is stored as Rails stores it in SQLite: `2026-10-05 09:00:00` for
+a whole second, `2026-10-05 09:00:00.123456` for any other instant (UTC, a
+space, and six fraction digits only when the fraction is not zero). It reads
+with a `T` or a space, any fraction, and `Z` or an offset. SQLite compares a
+datetime as its stored text, and a Time in `where`, `find_by`, `where.not`
+or `where_between` is bound as that same text: it equals the cell CyberTrain
+or Rails wrote for the instant, and the two widths sort in time order. JSON
+(`as_json`, `to_json`) writes Rails' display form,
+`2026-10-05T09:00:00.000Z`. In raw SQL, `Cybertrain::Cast.sql_datetime(time)`
 gives the stored text and `Cast.iso8601(time)` the display text.
 
-CyberTrain 0.4 stored `2026-10-05T09:00:00Z`, which sorts after every
-Rails-format value whatever the date. Once after upgrading, rewrite the old
-cells:
+`db normalize` rewrites the cells an earlier release stored in another form:
+`2026-10-05T09:00:00Z`, which sorts after every Rails-format value whatever
+the date, and a whole second written with a zero fraction,
+`2026-10-05 09:00:00.000000`, which is not equal to a Time of that instant
+and sorts after it. Run it once after upgrading from such a release
+([Upgrading](upgrading.md#notes-by-version)):
 
 ```console
 $ cybertrain db normalize
@@ -351,7 +359,8 @@ The query methods of the generated relation are class methods too (all but
   a Float Range is not recognized as a Range (reduced programs;
   spikes/NOTES.md rule 86), so those bounds go through `where_between`,
   whose Time and Date bounds are compared as the stored text (which orders
-  as the instant does). A String Range is recognized in the same programs,
+  as the instant does, and is the text Rails stores:
+  [Datetimes and `db normalize`](#datetimes-and-db-normalize)). A String Range is recognized in the same programs,
   but `where` is written for Integer ends: give String bounds to
   `where_between` too.
 - A String condition is wrapped in parentheses, so an `OR` in it stays inside.
