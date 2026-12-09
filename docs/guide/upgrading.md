@@ -314,19 +314,23 @@ fixed by the upgrade alone. Three things are left to do:
    nearly every time, and is then left as it is. The command changes
    nothing Rails wrote and is safe to run twice. For a table it skips (`WITHOUT ROWID`, or a
    column named `_rowid_`), the same in SQL, a statement for each datetime
-   column:
+   column (the pattern is the 0.5 form exactly, so any other text is left
+   alone):
 
    ```sql
-   UPDATE articles SET published_at = substr(published_at, 1, 19) WHERE published_at LIKE '%.000000';
+   UPDATE articles SET published_at = substr(published_at, 1, 19)
+   WHERE published_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9].000000';
    ```
 
    0.5 reads the rewritten cells, so going back to it needs no restore; its
    own comparisons then miss them, as they missed Rails' rows.
 2. Look for the old text in your own code: a SQL string or a test that
    spells a whole second with `.000000` (`grep -rn '\.000000' app lib test`).
-   `Cybertrain::Cast.sql_datetime(time)`, `pluck_str` on a datetime column
-   and `execute` now answer the text without it. `spin run gen` rewrites the
-   fixtures' rows in `gen/test/data.rb` the same way.
+   `Cybertrain::Cast.sql_datetime(time)` now answers the text without it,
+   and so do `pluck_str` on a datetime column and `execute` on SQLite; on
+   MySQL those two still answer the server's text, with `.000000`, so leave
+   such a test as it is. `spin run gen` rewrites the fixtures' rows in
+   `gen/test/data.rb` the same way.
 3. On MySQL there is nothing to do: the column is a `DATETIME`, which the
    server compares as a time, whichever text it was given.
 

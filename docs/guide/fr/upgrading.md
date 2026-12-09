@@ -1,5 +1,5 @@
 ---
-source_sha256: bbd827b0d87df35ffcd7e89e5ff6ea05e91983e08125df6d2e97505488db3a46
+source_sha256: 4e38196ca27be38a17ef881b49f9958c4ebc856b98d89b335cd980eb4e93bb27
 ---
 # Mise à jour
 
@@ -219,10 +219,13 @@ Il reste trois choses à faire&nbsp;:
    fraction, et reste alors tel quel. La commande ne change rien de ce que
    Rails a écrit et peut être lancée deux fois sans risque. Pour une table
    qu’elle saute (`WITHOUT ROWID`, ou une colonne nommée `_rowid_`), la même
-   chose en SQL, une instruction par colonne datetime&nbsp;:
+   chose en SQL, une instruction par colonne datetime (le motif est
+   exactement la forme de 0.5&nbsp;: tout autre texte est laissé tel
+   quel)&nbsp;:
 
    ```sql
-   UPDATE articles SET published_at = substr(published_at, 1, 19) WHERE published_at LIKE '%.000000';
+   UPDATE articles SET published_at = substr(published_at, 1, 19)
+   WHERE published_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9].000000';
    ```
 
    0.5 lit les cellules réécrites&nbsp;: y revenir ne demande donc pas de
@@ -231,8 +234,10 @@ Il reste trois choses à faire&nbsp;:
 2. Cherchez l’ancien texte dans votre propre code&nbsp;: une chaîne SQL ou
    un test qui écrit une seconde entière avec `.000000`
    (`grep -rn '\.000000' app lib test`).
-   `Cybertrain::Cast.sql_datetime(time)`, `pluck_str` sur une colonne
-   datetime et `execute` répondent maintenant le texte sans elle.
+   `Cybertrain::Cast.sql_datetime(time)` répond maintenant le texte sans
+   elle, de même que `pluck_str` sur une colonne datetime et `execute` sur
+   SQLite&nbsp;; sur MySQL, ces deux-là répondent toujours le texte du
+   serveur, avec `.000000`&nbsp;: laissez un tel test tel quel.
    `spin run gen` réécrit de même les lignes des fixtures dans
    `gen/test/data.rb`.
 3. Sur MySQL il n’y a rien à faire&nbsp;: la colonne est une `DATETIME`, que

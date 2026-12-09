@@ -1003,7 +1003,11 @@ safe to run twice. It exits 1 when a table it cannot rewrite (a `WITHOUT
 ROWID` table, or one with a column named `_rowid_`) still holds old values,
 which stops the deploy before the switch. The app stays stopped until then:
 update those rows by hand and deploy again, or bring the old release back
-with `sudo systemctl start notes` in the meantime. It also exits 1 before
+with `sudo systemctl start notes` in the meantime. The tables it could
+rewrite are already rewritten by then: a 0.5 release reads those rows, but
+its own whole-second comparisons miss them until the upgrade is deployed
+([From 0.5 to 0.6](guide/upgrading.md#from-05-to-06)); restore the backup
+taken before the deploy if they have to work meanwhile. It also exits 1 before
 reading anything when the server's SQLite is older than 3.37.0
 (`sqlite3 --version`). Afterwards the two lines
 can stay; they find nothing to rewrite.

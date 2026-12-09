@@ -1,5 +1,5 @@
 ---
-source_sha256: bbd827b0d87df35ffcd7e89e5ff6ea05e91983e08125df6d2e97505488db3a46
+source_sha256: 4e38196ca27be38a17ef881b49f9958c4ebc856b98d89b335cd980eb4e93bb27
 ---
 # 升级
 
@@ -172,14 +172,15 @@ cybertrain build
    done
    ```
 
-   在那之前，这些行就是整秒的 Time 在同样的比较中漏掉的行。它们是保存时没有小数的时间：表单的日期时间字段、fixture、由日期变成的时间。来自时钟的时间戳（`created_at`、`updated_at`）几乎总是带有小数，那样的单元格保持原样。该命令不改动 Rails 写下的任何内容，运行两次也安全。对于它跳过的表（`WITHOUT ROWID`，或有名为 `_rowid_` 的列），用 SQL 做同样的事，每个 datetime 列一条语句：
+   在那之前，这些行就是整秒的 Time 在同样的比较中漏掉的行。它们是保存时没有小数的时间：表单的日期时间字段、fixture、由日期变成的时间。来自时钟的时间戳（`created_at`、`updated_at`）几乎总是带有小数，那样的单元格保持原样。该命令不改动 Rails 写下的任何内容，运行两次也安全。对于它跳过的表（`WITHOUT ROWID`，或有名为 `_rowid_` 的列），用 SQL 做同样的事，每个 datetime 列一条语句（模式正是 0.5 的格式，其他文本不会被改动）：
 
    ```sql
-   UPDATE articles SET published_at = substr(published_at, 1, 19) WHERE published_at LIKE '%.000000';
+   UPDATE articles SET published_at = substr(published_at, 1, 19)
+   WHERE published_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9].000000';
    ```
 
    0.5 能读取重写后的单元格，所以退回 0.5 不需要恢复备份；不过它自己的比较会漏掉这些行，就像它漏掉 Rails 的行一样。
-2. 在你自己的代码中查找旧文本：用 `.000000` 拼写整秒的 SQL 字符串或测试（`grep -rn '\.000000' app lib test`）。`Cybertrain::Cast.sql_datetime(time)`、对 datetime 列的 `pluck_str` 以及 `execute` 现在给出不带它的文本。`spin run gen` 也以同样方式重写 `gen/test/data.rb` 中 fixture 的行。
+2. 在你自己的代码中查找旧文本：用 `.000000` 拼写整秒的 SQL 字符串或测试（`grep -rn '\.000000' app lib test`）。`Cybertrain::Cast.sql_datetime(time)` 现在给出不带它的文本；在 SQLite 上，对 datetime 列的 `pluck_str` 以及 `execute` 也是如此。在 MySQL 上，这两者仍然给出服务器的文本，带有 `.000000`，这样的测试保持原样。`spin run gen` 也以同样方式重写 `gen/test/data.rb` 中 fixture 的行。
 3. 在 MySQL 上无事可做：该列是 `DATETIME`，无论给出的是哪种文本，服务器都按时间比较。
 
 ## 从 0.5.0 到 0.5.1
