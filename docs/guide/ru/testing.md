@@ -1,5 +1,5 @@
 ---
-source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
+source_sha256: 2cc4b3ec665ed40e5147fa7f9e964e30faee137b24ee8b8a3188bf5c1cd00ed3
 ---
 # Тестирование приложения
 
@@ -328,6 +328,10 @@ two:
 - `fixture_file_upload("cover.png", "image/png")` в `params:` у `post`,
   `patch` или `put` отправляет запрос как multipart; файл читается из
   `test/fixtures/files/`.
+- `as: :json` у `post`, `patch`, `put` или `delete` отправляет `params:`
+  как JSON-тело (`Content-Type` и `Accept` `application/json`), которое
+  приложение читает в `params`, как читает тело клиента. В отличие от Rails,
+  к пути не добавляется `.json`.
 - `headers:` принимает имя заголовка или форму Rails `HTTP_ACCEPT`.
 - Хелперы путей из `config/routes.rb` работают, как в контроллере. Хелпер
   `*_url` пишет `http://www.example.com/...`; URL на этом хосте
@@ -351,7 +355,7 @@ two:
   символ статуса, или число; `:error` означает ровно 500, тогда как Rails
   принимает любой 5xx), `assert_redirected_to(path)`, `assert_select`,
   `assert_turbo_stream`.
-- Нет: `session`, `flash`, `assigns`, `request`, `host!` и `as:`.
+- Нет: `session`, `flash`, `assigns`, `request` и `host!`.
   Проверяйте вместо этого страницу (`assert_select`, `response.body`).
 
 **Защита от подделки запросов** в тестах выключена, если `config/app.rb` не

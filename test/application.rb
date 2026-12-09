@@ -718,11 +718,13 @@ test "a gzip body under the exempt prefix is inflated by the installed inflater;
   api_app = Cybertrain::Application.new(router: router, url_resolver: ->(name, args, options) { "/" }, config: c)
   client = Cybertrain::Test::Client.new(api_app)
   small = Zlib.gzip("a" * 100)
-  res = client.request("POST", "/api/upload", small, { "content-type" => "application/json", "content-encoding" => "gzip" })
+  # Not application/json: the Router would parse a JSON body into params
+  # (JsonBody), and these bytes are not JSON.
+  res = client.request("POST", "/api/upload", small, { "content-type" => "application/octet-stream", "content-encoding" => "gzip" })
   assert_response res, :created
   assert_equal "got 100 bytes", res.body
   big = Zlib.gzip("a" * 101)
-  res = client.request("POST", "/api/upload", big, { "content-type" => "application/json", "content-encoding" => "gzip" })
+  res = client.request("POST", "/api/upload", big, { "content-type" => "application/octet-stream", "content-encoding" => "gzip" })
   assert_response res, :bad_request
   assert_includes res.body, "inflates to more than 100 bytes"
   res = client.request("POST", "/api/upload", "not gzip at all, but long enough to try", { "content-encoding" => "gzip" })
