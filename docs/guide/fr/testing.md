@@ -1,5 +1,5 @@
 ---
-source_sha256: 2cc4b3ec665ed40e5147fa7f9e964e30faee137b24ee8b8a3188bf5c1cd00ed3
+source_sha256: 14563c55fe65d5a9442e7d2f988112242b4ff946e5855c024d1230e5e46de998
 ---
 # Tester une application
 
@@ -337,7 +337,10 @@ pour chaque test&nbsp;:
   Symbol, un nombre, `true` / `false`, nil, une Date ou un Time (envoyés
   sous la forme du texte que la colonne relit), si bien qu’un test de
   scaffold peut envoyer les valeurs d’un enregistrement telles quelles. Un
-  Array est refusé.
+  Array de telles valeurs est envoyé comme un formulaire envoie une liste de
+  cases à cocher (`room[user_ids][]=1&room[user_ids][]=2`, relue par `list`
+  ou `user_ids: []` dans `permit`)&nbsp;; un Array de Hash est refusé, de même
+  qu’une liste de plusieurs valeurs à côté d’un fichier.
 - `fixture_file_upload("cover.png", "image/png")` dans les `params:` de
   `post`, `patch` ou `put` envoie la requête en multipart&nbsp;; le fichier
   est lu dans `test/fixtures/files/`.

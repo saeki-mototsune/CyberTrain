@@ -1,5 +1,5 @@
 ---
-source_sha256: 2cc4b3ec665ed40e5147fa7f9e964e30faee137b24ee8b8a3188bf5c1cd00ed3
+source_sha256: 14563c55fe65d5a9442e7d2f988112242b4ff946e5855c024d1230e5e46de998
 ---
 # アプリをテストする
 
@@ -157,7 +157,7 @@ two:
 `ActionDispatch::IntegrationTest` は起動したアプリケーションにプロセス内でリクエストを送ります。ソケットは使わず、cookie jar はテストごとに新しくなります：
 
 - `get`、`post`、`patch`、`put`、`delete`、`head`（パス、`params: {}`、`headers: {}`）。書き方は Rails と同じです。どれも `Cybertrain::Response` を返し（Rails はステータスを返します）、それは `response` でもあります（`response.body`、`response.status`、`response.header(name)`）。
-- `params:` は入れ子の Hash を受け取り、フォームと同じ形で送ります（`article[title]=New`）。値は String、Symbol、数値、`true` / `false`、nil、Date、Time にでき（カラムが読み戻すテキストとして送られます）、スキャフォールドのテストはレコードの値をそのまま送れます。Array は拒否されます。
+- `params:` は入れ子の Hash を受け取り、フォームと同じ形で送ります（`article[title]=New`）。値は String、Symbol、数値、`true` / `false`、nil、Date、Time にでき（カラムが読み戻すテキストとして送られます）、スキャフォールドのテストはレコードの値をそのまま送れます。そうした値の Array は、フォームがチェックボックスのリストを送るのと同じく送られます（`room[user_ids][]=1&room[user_ids][]=2`。`list` か `permit` の `user_ids: []` で読み戻します）。Hash の Array は拒否され、ファイルと一緒に送る複数の値のリストも拒否されます。
 - `post`、`patch`、`put` の `params:` に `fixture_file_upload("cover.png", "image/png")` を入れると、リクエストは multipart で送られます。ファイルは `test/fixtures/files/` から読まれます。
 - `post`、`patch`、`put`、`delete` に `as: :json` を付けると、`params:` を JSON のボディとして送ります（`Content-Type` と `Accept` は `application/json`）。アプリケーションはクライアントからのものと同じく `params` に読み込みます。Rails と違い、パスに `.json` は付きません。
 - `headers:` はヘッダーの名前か、Rails の `HTTP_ACCEPT` の形を取ります。
