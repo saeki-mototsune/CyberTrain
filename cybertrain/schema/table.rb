@@ -25,6 +25,23 @@ module Cybertrain
         @scale = scale
       end
 
+      # Raises when `default:` is blank (`""`): a default is SQL literal
+      # text, so a blank one would write `DEFAULT` with nothing after it,
+      # which the database refuses with a bare syntax error. An empty
+      # string is `"''"`. Shared by TableDef and Migration::Base.
+      # @param name [String, Symbol] the column, for the message
+      # @param default [String, nil]
+      # @return [nil]
+      # @raise [ArgumentError]
+      def self.check_default(name, default)
+        return nil if default.nil?
+        return nil unless default.strip.empty?
+
+        message = "default: #{default.inspect} for #{name} is SQL literal text, not a value: " \
+                  "an empty string is default: \"''\""
+        raise ArgumentError, message
+      end
+
       # Raises when a decimal's `scale:` comes without a `precision:`:
       # DECIMAL(,s) does not exist, so the scale would be dropped silently.
       # Shared by TableDef#decimal and Migration::Base#add_column.
@@ -296,6 +313,7 @@ module Cybertrain
       # @api public
       def decimal(name, precision: 0, scale: -1, null: true, default: nil)
         Cybertrain::Schema::Column.check_decimal(precision, scale)
+        Cybertrain::Schema::Column.check_default(name, default)
         @table.add_column(Column.new(name, :decimal, null, default, 0, precision, scale))
       end
 
@@ -404,6 +422,7 @@ module Cybertrain
       private
 
       def push_column(name, type, null, default, limit)
+        Cybertrain::Schema::Column.check_default(name, default)
         @table.add_column(Column.new(name, type, null, default, limit))
       end
     end

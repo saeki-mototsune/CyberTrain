@@ -276,6 +276,19 @@ test "add_column raises ArgumentError for a scale without a precision" do
   assert_equal 0, migration.operations.size
 end
 
+test "a blank default: is refused with the SQL text an empty string takes" do
+  migration = CreatePosts.new
+  message = assert_raises("ArgumentError") { migration.add_column("posts", "name", :string, null: false, default: "") }
+  assert_equal %(default: "" for name is SQL literal text, not a value: an empty string is default: "''"), message
+  assert_raises("ArgumentError") { migration.change_column("posts", "name", :string, default: " ") }
+  assert_raises("ArgumentError") { migration.change_column_default("posts", "name", from: nil, to: "") }
+  assert_raises("ArgumentError") { migration.create_table("tags") { |t| t.string "label", default: "" } }
+  assert_raises("ArgumentError") { migration.create_table("prices") { |t| t.decimal "amount", default: "" } }
+  assert_equal 0, migration.operations.size
+  migration.add_column("posts", "name", :string, null: false, default: "''")
+  assert_equal "''", migration.operations[0].default
+end
+
 test "add_reference raises ArgumentError for on_delete: :nullify on a NOT NULL column" do
   migration = AddCommentsTable.new
   assert_raises("ArgumentError") { migration.add_reference("comments", "post", on_delete: :nullify) }
