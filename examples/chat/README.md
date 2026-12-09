@@ -79,6 +79,10 @@ curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
 curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3000/api/rooms/1/messages
 ```
 
+A JSON body reaches the controller as `params[:body]`, as in Rails (the
+framework reads `application/json` bodies into `params`), and the tests
+send one with `post ..., as: :json`.
+
 `/api/` is outside CSRF (`c.csrf_exempt_prefixes` in `config/app.rb`):
 its callers are programs with a credential of their own.
 

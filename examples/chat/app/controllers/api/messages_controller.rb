@@ -20,8 +20,8 @@ module Api
       render json: { "messages" => messages.map { |m| m.api_json } }
     end
 
-    # POST: a message from the bot. The body is the request's text, or
-    # "body" of a JSON object.
+    # POST: a message from the bot: `body` of a JSON object or a form
+    # (both arrive in params), or else the request's whole text.
     def create
       message = Message.new(room_id: @room.id, user_id: @bot.id, body: posted_body)
       if message.save
@@ -57,12 +57,10 @@ module Api
     end
 
     def posted_body
-      text = request.body.to_s
-      if request.header("content-type").to_s.start_with?("application/json")
-        doc = Cybertrain::Cast.hash(Cybertrain::Cast.parse_json(text))
-        return Cybertrain::Cast.str(doc["body"]).strip
-      end
-      text.strip
+      return params[:body].to_s.strip if params.key?(:body)
+      return "" if request.json?
+
+      request.body.to_s.strip
     end
   end
 end

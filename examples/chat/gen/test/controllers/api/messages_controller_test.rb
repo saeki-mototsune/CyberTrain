@@ -20,13 +20,21 @@ class Api::MessagesControllerTest < ActionDispatch::IntegrationTest
 
   def test_a_bot_posts_JSON_and_reads_the_room; begin
     room = rooms(:general)
-    api = client
-    api.request("POST", "/api/rooms/#{room.id}/messages", '{"body":"Build green"}', auth("application/json"))
-    assert_equal 201, api.response.status
-    api.request("GET", "/api/rooms/#{room.id}/messages", "", auth)
-    assert_equal 200, api.response.status
-    assert_includes api.response.body, '"body":"Hello everyone"'
-    assert_includes api.response.body, '"body":"Build green"'
+    bearer = { "Authorization" => "Bearer #{users(:deploy_bot).bot_token}" }
+    post "/api/rooms/#{room.id}/messages", params: { body: "Build green" }, headers: bearer, as: :json
+    assert_response :created
+    assert_equal "Build green", Cybertrain::Cast.hash(JSON.parse(response.body))["body"]
+    get "/api/rooms/#{room.id}/messages", headers: bearer
+    assert_response :success
+    assert_includes response.body, '"body":"Hello everyone"'
+    assert_includes response.body, '"body":"Build green"'
+  end; nil; end
+
+  def test_a_JSON_body_without_body__is_refused; begin
+    room = rooms(:general)
+    bearer = { "Authorization" => "Bearer #{users(:deploy_bot).bot_token}" }
+    post "/api/rooms/#{room.id}/messages", params: { text: "wrong key" }, headers: bearer, as: :json
+    assert_response :unprocessable_entity
   end; nil; end
 
   def test_no_token__a_wrong_one_or_a_person_s_request_is_refused; begin

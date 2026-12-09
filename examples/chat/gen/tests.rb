@@ -65,11 +65,11 @@ require_relative "test/models/user_test"
 module Gen
   module Tests
     FILES = ["test/components/message_component_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/admin_bots_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/directs_controller_test.rb", "test/controllers/involvements_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/searches_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/integration/admin_test.rb", "test/integration/health_test.rb", "test/integration/lockout_test.rb", "test/integration/remember_me_test.rb", "test/jobs/room_activity_job_test.rb", "test/models/membership_test.rb", "test/models/message_format_test.rb", "test/models/room_test.rb", "test/models/user_test.rb"].freeze
-    CASE_FILE = ["test/components/message_component_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/admin_bots_controller_test.rb", "test/controllers/admin_bots_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/directs_controller_test.rb", "test/controllers/involvements_controller_test.rb", "test/controllers/involvements_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/searches_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/integration/admin_test.rb", "test/integration/admin_test.rb", "test/integration/admin_test.rb", "test/integration/admin_test.rb", "test/integration/health_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/jobs/room_activity_job_test.rb", "test/jobs/room_activity_job_test.rb", "test/models/membership_test.rb", "test/models/membership_test.rb", "test/models/message_format_test.rb", "test/models/message_format_test.rb", "test/models/message_format_test.rb", "test/models/room_test.rb", "test/models/room_test.rb", "test/models/room_test.rb", "test/models/room_test.rb", "test/models/user_test.rb", "test/models/user_test.rb", "test/models/user_test.rb", "test/models/user_test.rb", "test/models/user_test.rb"].freeze
-    CASE_LINE = [4, 33, 114, 175, 214, 239, 276, 311, 325, 347, 369, 4, 18, 8, 21, 32, 42, 4, 17, 25, 4, 4, 14, 6, 23, 31, 37, 55, 65, 16, 37, 73, 165, 193, 213, 243, 293, 325, 349, 378, 6, 20, 36, 59, 77, 4, 9, 18, 28, 38, 47, 61, 69, 4, 18, 24, 37, 62, 70, 83, 98, 112, 136, 153, 163, 170, 191, 16, 27, 68, 78, 4, 18, 40, 74, 89, 106, 131, 27, 39, 100, 129, 219, 277, 296, 6, 18, 4, 19, 7, 11, 18, 4, 10, 23, 31, 8, 23, 37, 58, 95].freeze
-    CASE_CLASS = ["MessageComponentTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AdminBotsControllerTest", "AdminBotsControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "BoostsControllerTest", "BoostsControllerTest", "BoostsControllerTest", "DirectsControllerTest", "InvolvementsControllerTest", "InvolvementsControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "SearchesControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "AdminTest", "AdminTest", "AdminTest", "AdminTest", "HealthTest", "LockoutTest", "LockoutTest", "LockoutTest", "LockoutTest", "LockoutTest", "LockoutTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RoomActivityJobTest", "RoomActivityJobTest", "MembershipTest", "MembershipTest", "MessageFormatTest", "MessageFormatTest", "MessageFormatTest", "RoomTest", "RoomTest", "RoomTest", "RoomTest", "UserTest", "UserTest", "UserTest", "UserTest", "UserTest"].freeze
-    CASE_NAME = ["renders the author, the text and the boosts", "changing email or password requires the current password", "a password change ends other sessions and keeps this one", "deleting the account requires the password and removes the user and sessions", "a visitor is sent to sign in", "PATCH /account past ten requests is refused for a while", "wrong current passwords are limited per user too, from any address", "the form's fields are the only ones a change takes", "PATCH and DELETE /account without the form's token are refused", "a new hash of the password stays with this browser when the change fails", "a deletion the database refuses changes nothing and says so", "an administrator makes and deletes bots", "the bots page does not exist for others", "a bot posts text, and the room sees it", "a bot posts JSON and reads the room", "no token, a wrong one or a person's request is refused", "a bot does not post into a direct conversation", "a boost is given, then taken back, and every page sees it", "a boost is short and not empty", "no one boosts in a closed room they are not in", "the direct room with someone is found, or made once", "a member chooses how much a room involves them", "a hidden room leaves the sidebar", "a new message goes to everyone in the room and empties the composer", "an empty message is not saved", "no one posts into a closed room they are not in", "the author edits a message; someone else may not", "deleting a message takes it off every page", "earlier messages load a page at a time into a frame", "a reset mail is sent once and its link expires after 15 minutes", "reset answers the same for unknown addresses and links to base_url", "without base_url a link takes the request's address only where that is safe", "any other environment without base_url sends no mail and answers the same", "an address the mailer refuses gets the same answer, and the log says why", "the token expires after 15 minutes", "the token stops working once the password changed", "updating the password ends every other session", "a reset clears a lockout", "the mail is stored with the dictionary's subject", "POST /passwords past ten requests is refused for a while", "POST /sign_up creates the user and signs them in", "POST /sign_up with a short or mismatched password re-renders the form", "POST /sign_up refuses an address list or a malformed address", "POST /sign_up past ten requests is refused for a while", "an email address can be registered once", "a visitor is sent to sign in", "the root opens the last room visited, else the first", "a room shows its messages, the sidebar and the stream", "a closed room is not found by a non-member; an open one lets them in", "opening an unread room marks it read", "an open room takes everyone in; a closed one the people chosen", "a room without a name is refused", "only an administrator deletes a room", "finds messages in the user's own rooms only", "a visitor is sent to the sign-in page", "GET /session/new renders the sign-in form", "POST /session, PUT /passwords/:token and DELETE /session without the form's token are refused", "POST /session signs in with the right password", "authentication returns to a local path once", "authentication rejects unsafe return destinations and consumes them", "POST /session with the wrong password shows an alert", "a failed sign-in takes at least auth_failure_min_time", "POST /session past ten attempts is refused for a while", "DELETE /session signs out and drops the Session row", "a session the database no longer has signs the browser out", "changing the password signs out the sessions started before", "an expired cookie cannot restore its user or reach a protected action", "user.admin? is false for a new user", "require_admin answers 404 to a visitor and a non-admin and 200 to an admin", "./chat user admin and unadmin print what they did", "./chat user admin and unadmin set the flag of an existing user", "the health check answers", "10 failures lock the account for an hour with the wrong-password message", "ten failures lock the account until the hour passes", "a successful sign-in clears the count", "./APP user EMAIL PASSWORD clears a lock", "with auth_lockout_attempts 0 an existing lock is not enforced", "auth_lockout_attempts 0 never locks", "a sign-in restarts the lifetime of a cookie that already has one", "a remembered session survives day 15 and ends after day 30", "an unremembered session ends after day 14", "an unremembered session still ends with session_absolute_max_age off", "seven idle days end a session", "last_active_at is touched at most once a minute", "an unremembered sign-in sets a cookie without Max-Age", "marks the room unread for the other members and tells their sidebars", "a member who wants mentions only is marked for a mention alone", "whether a message concerns a member follows the involvement", "the involvement is one of four", "escapes everything and keeps line breaks", "links http and https URLs", "marks a mention of a member's whole name, or else one word", "a room needs a name, unless it is direct", "a new person joins every open room, a bot does not", "direct_between finds the room of exactly those people, or makes it", "set_members keeps the chosen people and the creator", "an address is one address: one @, nothing around it that splits it", "an address saved before the format check still saves", "a rehash writes the new digest and nothing else of the row", "a rehash does not overwrite a password reset saved during the check", "an account change saved over a password reset made meanwhile is refused"].freeze
-    CASE_METHOD = ["test_renders_the_author__the_text_and_the_boosts", "test_changing_email_or_password_requires_the_current_password", "test_a_password_change_ends_other_sessions_and_keeps_this_one", "test_deleting_the_account_requires_the_password_and_removes_the_user_and_sessions", "test_a_visitor_is_sent_to_sign_in", "test_PATCH__account_past_ten_requests_is_refused_for_a_while", "test_wrong_current_passwords_are_limited_per_user_too__from_any_address", "test_the_form_s_fields_are_the_only_ones_a_change_takes", "test_PATCH_and_DELETE__account_without_the_form_s_token_are_refused", "test_a_new_hash_of_the_password_stays_with_this_browser_when_the_change_fails", "test_a_deletion_the_database_refuses_changes_nothing_and_says_so", "test_an_administrator_makes_and_deletes_bots", "test_the_bots_page_does_not_exist_for_others", "test_a_bot_posts_text__and_the_room_sees_it", "test_a_bot_posts_JSON_and_reads_the_room", "test_no_token__a_wrong_one_or_a_person_s_request_is_refused", "test_a_bot_does_not_post_into_a_direct_conversation", "test_a_boost_is_given__then_taken_back__and_every_page_sees_it", "test_a_boost_is_short_and_not_empty", "test_no_one_boosts_in_a_closed_room_they_are_not_in", "test_the_direct_room_with_someone_is_found__or_made_once", "test_a_member_chooses_how_much_a_room_involves_them", "test_a_hidden_room_leaves_the_sidebar", "test_a_new_message_goes_to_everyone_in_the_room_and_empties_the_composer", "test_an_empty_message_is_not_saved", "test_no_one_posts_into_a_closed_room_they_are_not_in", "test_the_author_edits_a_message__someone_else_may_not", "test_deleting_a_message_takes_it_off_every_page", "test_earlier_messages_load_a_page_at_a_time_into_a_frame", "test_a_reset_mail_is_sent_once_and_its_link_expires_after_15_minutes", "test_reset_answers_the_same_for_unknown_addresses_and_links_to_base_url", "test_without_base_url_a_link_takes_the_request_s_address_only_where_that_is_safe", "test_any_other_environment_without_base_url_sends_no_mail_and_answers_the_same", "test_an_address_the_mailer_refuses_gets_the_same_answer__and_the_log_says_why", "test_the_token_expires_after_15_minutes", "test_the_token_stops_working_once_the_password_changed", "test_updating_the_password_ends_every_other_session", "test_a_reset_clears_a_lockout", "test_the_mail_is_stored_with_the_dictionary_s_subject", "test_POST__passwords_past_ten_requests_is_refused_for_a_while", "test_POST__sign_up_creates_the_user_and_signs_them_in", "test_POST__sign_up_with_a_short_or_mismatched_password_re_renders_the_form", "test_POST__sign_up_refuses_an_address_list_or_a_malformed_address", "test_POST__sign_up_past_ten_requests_is_refused_for_a_while", "test_an_email_address_can_be_registered_once", "test_a_visitor_is_sent_to_sign_in", "test_the_root_opens_the_last_room_visited__else_the_first", "test_a_room_shows_its_messages__the_sidebar_and_the_stream", "test_a_closed_room_is_not_found_by_a_non_member__an_open_one_lets_them_in", "test_opening_an_unread_room_marks_it_read", "test_an_open_room_takes_everyone_in__a_closed_one_the_people_chosen", "test_a_room_without_a_name_is_refused", "test_only_an_administrator_deletes_a_room", "test_finds_messages_in_the_user_s_own_rooms_only", "test_a_visitor_is_sent_to_the_sign_in_page", "test_GET__session_new_renders_the_sign_in_form", "test_POST__session__PUT__passwords__token_and_DELETE__session_without_the_form_s_token_are_refused", "test_POST__session_signs_in_with_the_right_password", "test_authentication_returns_to_a_local_path_once", "test_authentication_rejects_unsafe_return_destinations_and_consumes_them", "test_POST__session_with_the_wrong_password_shows_an_alert", "test_a_failed_sign_in_takes_at_least_auth_failure_min_time", "test_POST__session_past_ten_attempts_is_refused_for_a_while", "test_DELETE__session_signs_out_and_drops_the_Session_row", "test_a_session_the_database_no_longer_has_signs_the_browser_out", "test_changing_the_password_signs_out_the_sessions_started_before", "test_an_expired_cookie_cannot_restore_its_user_or_reach_a_protected_action", "test_user_admin__is_false_for_a_new_user", "test_require_admin_answers_404_to_a_visitor_and_a_non_admin_and_200_to_an_admin", "test___chat_user_admin_and_unadmin_print_what_they_did", "test___chat_user_admin_and_unadmin_set_the_flag_of_an_existing_user", "test_the_health_check_answers", "test_10_failures_lock_the_account_for_an_hour_with_the_wrong_password_message", "test_ten_failures_lock_the_account_until_the_hour_passes", "test_a_successful_sign_in_clears_the_count", "test___APP_user_EMAIL_PASSWORD_clears_a_lock", "test_with_auth_lockout_attempts_0_an_existing_lock_is_not_enforced", "test_auth_lockout_attempts_0_never_locks", "test_a_sign_in_restarts_the_lifetime_of_a_cookie_that_already_has_one", "test_a_remembered_session_survives_day_15_and_ends_after_day_30", "test_an_unremembered_session_ends_after_day_14", "test_an_unremembered_session_still_ends_with_session_absolute_max_age_off", "test_seven_idle_days_end_a_session", "test_last_active_at_is_touched_at_most_once_a_minute", "test_an_unremembered_sign_in_sets_a_cookie_without_Max_Age", "test_marks_the_room_unread_for_the_other_members_and_tells_their_sidebars", "test_a_member_who_wants_mentions_only_is_marked_for_a_mention_alone", "test_whether_a_message_concerns_a_member_follows_the_involvement", "test_the_involvement_is_one_of_four", "test_escapes_everything_and_keeps_line_breaks", "test_links_http_and_https_URLs", "test_marks_a_mention_of_a_member_s_whole_name__or_else_one_word", "test_a_room_needs_a_name__unless_it_is_direct", "test_a_new_person_joins_every_open_room__a_bot_does_not", "test_direct_between_finds_the_room_of_exactly_those_people__or_makes_it", "test_set_members_keeps_the_chosen_people_and_the_creator", "test_an_address_is_one_address__one____nothing_around_it_that_splits_it", "test_an_address_saved_before_the_format_check_still_saves", "test_a_rehash_writes_the_new_digest_and_nothing_else_of_the_row", "test_a_rehash_does_not_overwrite_a_password_reset_saved_during_the_check", "test_an_account_change_saved_over_a_password_reset_made_meanwhile_is_refused"].freeze
+    CASE_FILE = ["test/components/message_component_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/accounts_controller_test.rb", "test/controllers/admin_bots_controller_test.rb", "test/controllers/admin_bots_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/api/messages_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/boosts_controller_test.rb", "test/controllers/directs_controller_test.rb", "test/controllers/involvements_controller_test.rb", "test/controllers/involvements_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/messages_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/passwords_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/registrations_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/rooms_controller_test.rb", "test/controllers/searches_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/controllers/sessions_controller_test.rb", "test/integration/admin_test.rb", "test/integration/admin_test.rb", "test/integration/admin_test.rb", "test/integration/admin_test.rb", "test/integration/health_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/lockout_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/integration/remember_me_test.rb", "test/jobs/room_activity_job_test.rb", "test/jobs/room_activity_job_test.rb", "test/models/membership_test.rb", "test/models/membership_test.rb", "test/models/message_format_test.rb", "test/models/message_format_test.rb", "test/models/message_format_test.rb", "test/models/room_test.rb", "test/models/room_test.rb", "test/models/room_test.rb", "test/models/room_test.rb", "test/models/user_test.rb", "test/models/user_test.rb", "test/models/user_test.rb", "test/models/user_test.rb", "test/models/user_test.rb"].freeze
+    CASE_LINE = [4, 33, 114, 175, 214, 239, 276, 311, 325, 347, 369, 4, 18, 8, 21, 33, 40, 50, 4, 17, 25, 4, 4, 14, 6, 23, 31, 37, 55, 65, 16, 37, 73, 165, 193, 213, 243, 293, 325, 349, 378, 6, 20, 36, 59, 77, 4, 9, 18, 28, 38, 47, 61, 69, 4, 18, 24, 37, 62, 70, 83, 98, 112, 136, 153, 163, 170, 191, 16, 27, 68, 78, 4, 18, 40, 74, 89, 106, 131, 27, 39, 100, 129, 219, 277, 296, 6, 18, 4, 19, 7, 11, 18, 4, 10, 23, 31, 8, 23, 37, 58, 95].freeze
+    CASE_CLASS = ["MessageComponentTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AccountsControllerTest", "AdminBotsControllerTest", "AdminBotsControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "Api::MessagesControllerTest", "BoostsControllerTest", "BoostsControllerTest", "BoostsControllerTest", "DirectsControllerTest", "InvolvementsControllerTest", "InvolvementsControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "MessagesControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "PasswordsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RegistrationsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "RoomsControllerTest", "SearchesControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "SessionsControllerTest", "AdminTest", "AdminTest", "AdminTest", "AdminTest", "HealthTest", "LockoutTest", "LockoutTest", "LockoutTest", "LockoutTest", "LockoutTest", "LockoutTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RememberMeTest", "RoomActivityJobTest", "RoomActivityJobTest", "MembershipTest", "MembershipTest", "MessageFormatTest", "MessageFormatTest", "MessageFormatTest", "RoomTest", "RoomTest", "RoomTest", "RoomTest", "UserTest", "UserTest", "UserTest", "UserTest", "UserTest"].freeze
+    CASE_NAME = ["renders the author, the text and the boosts", "changing email or password requires the current password", "a password change ends other sessions and keeps this one", "deleting the account requires the password and removes the user and sessions", "a visitor is sent to sign in", "PATCH /account past ten requests is refused for a while", "wrong current passwords are limited per user too, from any address", "the form's fields are the only ones a change takes", "PATCH and DELETE /account without the form's token are refused", "a new hash of the password stays with this browser when the change fails", "a deletion the database refuses changes nothing and says so", "an administrator makes and deletes bots", "the bots page does not exist for others", "a bot posts text, and the room sees it", "a bot posts JSON and reads the room", "a JSON body without body: is refused", "no token, a wrong one or a person's request is refused", "a bot does not post into a direct conversation", "a boost is given, then taken back, and every page sees it", "a boost is short and not empty", "no one boosts in a closed room they are not in", "the direct room with someone is found, or made once", "a member chooses how much a room involves them", "a hidden room leaves the sidebar", "a new message goes to everyone in the room and empties the composer", "an empty message is not saved", "no one posts into a closed room they are not in", "the author edits a message; someone else may not", "deleting a message takes it off every page", "earlier messages load a page at a time into a frame", "a reset mail is sent once and its link expires after 15 minutes", "reset answers the same for unknown addresses and links to base_url", "without base_url a link takes the request's address only where that is safe", "any other environment without base_url sends no mail and answers the same", "an address the mailer refuses gets the same answer, and the log says why", "the token expires after 15 minutes", "the token stops working once the password changed", "updating the password ends every other session", "a reset clears a lockout", "the mail is stored with the dictionary's subject", "POST /passwords past ten requests is refused for a while", "POST /sign_up creates the user and signs them in", "POST /sign_up with a short or mismatched password re-renders the form", "POST /sign_up refuses an address list or a malformed address", "POST /sign_up past ten requests is refused for a while", "an email address can be registered once", "a visitor is sent to sign in", "the root opens the last room visited, else the first", "a room shows its messages, the sidebar and the stream", "a closed room is not found by a non-member; an open one lets them in", "opening an unread room marks it read", "an open room takes everyone in; a closed one the people chosen", "a room without a name is refused", "only an administrator deletes a room", "finds messages in the user's own rooms only", "a visitor is sent to the sign-in page", "GET /session/new renders the sign-in form", "POST /session, PUT /passwords/:token and DELETE /session without the form's token are refused", "POST /session signs in with the right password", "authentication returns to a local path once", "authentication rejects unsafe return destinations and consumes them", "POST /session with the wrong password shows an alert", "a failed sign-in takes at least auth_failure_min_time", "POST /session past ten attempts is refused for a while", "DELETE /session signs out and drops the Session row", "a session the database no longer has signs the browser out", "changing the password signs out the sessions started before", "an expired cookie cannot restore its user or reach a protected action", "user.admin? is false for a new user", "require_admin answers 404 to a visitor and a non-admin and 200 to an admin", "./chat user admin and unadmin print what they did", "./chat user admin and unadmin set the flag of an existing user", "the health check answers", "10 failures lock the account for an hour with the wrong-password message", "ten failures lock the account until the hour passes", "a successful sign-in clears the count", "./APP user EMAIL PASSWORD clears a lock", "with auth_lockout_attempts 0 an existing lock is not enforced", "auth_lockout_attempts 0 never locks", "a sign-in restarts the lifetime of a cookie that already has one", "a remembered session survives day 15 and ends after day 30", "an unremembered session ends after day 14", "an unremembered session still ends with session_absolute_max_age off", "seven idle days end a session", "last_active_at is touched at most once a minute", "an unremembered sign-in sets a cookie without Max-Age", "marks the room unread for the other members and tells their sidebars", "a member who wants mentions only is marked for a mention alone", "whether a message concerns a member follows the involvement", "the involvement is one of four", "escapes everything and keeps line breaks", "links http and https URLs", "marks a mention of a member's whole name, or else one word", "a room needs a name, unless it is direct", "a new person joins every open room, a bot does not", "direct_between finds the room of exactly those people, or makes it", "set_members keeps the chosen people and the creator", "an address is one address: one @, nothing around it that splits it", "an address saved before the format check still saves", "a rehash writes the new digest and nothing else of the row", "a rehash does not overwrite a password reset saved during the check", "an account change saved over a password reset made meanwhile is refused"].freeze
+    CASE_METHOD = ["test_renders_the_author__the_text_and_the_boosts", "test_changing_email_or_password_requires_the_current_password", "test_a_password_change_ends_other_sessions_and_keeps_this_one", "test_deleting_the_account_requires_the_password_and_removes_the_user_and_sessions", "test_a_visitor_is_sent_to_sign_in", "test_PATCH__account_past_ten_requests_is_refused_for_a_while", "test_wrong_current_passwords_are_limited_per_user_too__from_any_address", "test_the_form_s_fields_are_the_only_ones_a_change_takes", "test_PATCH_and_DELETE__account_without_the_form_s_token_are_refused", "test_a_new_hash_of_the_password_stays_with_this_browser_when_the_change_fails", "test_a_deletion_the_database_refuses_changes_nothing_and_says_so", "test_an_administrator_makes_and_deletes_bots", "test_the_bots_page_does_not_exist_for_others", "test_a_bot_posts_text__and_the_room_sees_it", "test_a_bot_posts_JSON_and_reads_the_room", "test_a_JSON_body_without_body__is_refused", "test_no_token__a_wrong_one_or_a_person_s_request_is_refused", "test_a_bot_does_not_post_into_a_direct_conversation", "test_a_boost_is_given__then_taken_back__and_every_page_sees_it", "test_a_boost_is_short_and_not_empty", "test_no_one_boosts_in_a_closed_room_they_are_not_in", "test_the_direct_room_with_someone_is_found__or_made_once", "test_a_member_chooses_how_much_a_room_involves_them", "test_a_hidden_room_leaves_the_sidebar", "test_a_new_message_goes_to_everyone_in_the_room_and_empties_the_composer", "test_an_empty_message_is_not_saved", "test_no_one_posts_into_a_closed_room_they_are_not_in", "test_the_author_edits_a_message__someone_else_may_not", "test_deleting_a_message_takes_it_off_every_page", "test_earlier_messages_load_a_page_at_a_time_into_a_frame", "test_a_reset_mail_is_sent_once_and_its_link_expires_after_15_minutes", "test_reset_answers_the_same_for_unknown_addresses_and_links_to_base_url", "test_without_base_url_a_link_takes_the_request_s_address_only_where_that_is_safe", "test_any_other_environment_without_base_url_sends_no_mail_and_answers_the_same", "test_an_address_the_mailer_refuses_gets_the_same_answer__and_the_log_says_why", "test_the_token_expires_after_15_minutes", "test_the_token_stops_working_once_the_password_changed", "test_updating_the_password_ends_every_other_session", "test_a_reset_clears_a_lockout", "test_the_mail_is_stored_with_the_dictionary_s_subject", "test_POST__passwords_past_ten_requests_is_refused_for_a_while", "test_POST__sign_up_creates_the_user_and_signs_them_in", "test_POST__sign_up_with_a_short_or_mismatched_password_re_renders_the_form", "test_POST__sign_up_refuses_an_address_list_or_a_malformed_address", "test_POST__sign_up_past_ten_requests_is_refused_for_a_while", "test_an_email_address_can_be_registered_once", "test_a_visitor_is_sent_to_sign_in", "test_the_root_opens_the_last_room_visited__else_the_first", "test_a_room_shows_its_messages__the_sidebar_and_the_stream", "test_a_closed_room_is_not_found_by_a_non_member__an_open_one_lets_them_in", "test_opening_an_unread_room_marks_it_read", "test_an_open_room_takes_everyone_in__a_closed_one_the_people_chosen", "test_a_room_without_a_name_is_refused", "test_only_an_administrator_deletes_a_room", "test_finds_messages_in_the_user_s_own_rooms_only", "test_a_visitor_is_sent_to_the_sign_in_page", "test_GET__session_new_renders_the_sign_in_form", "test_POST__session__PUT__passwords__token_and_DELETE__session_without_the_form_s_token_are_refused", "test_POST__session_signs_in_with_the_right_password", "test_authentication_returns_to_a_local_path_once", "test_authentication_rejects_unsafe_return_destinations_and_consumes_them", "test_POST__session_with_the_wrong_password_shows_an_alert", "test_a_failed_sign_in_takes_at_least_auth_failure_min_time", "test_POST__session_past_ten_attempts_is_refused_for_a_while", "test_DELETE__session_signs_out_and_drops_the_Session_row", "test_a_session_the_database_no_longer_has_signs_the_browser_out", "test_changing_the_password_signs_out_the_sessions_started_before", "test_an_expired_cookie_cannot_restore_its_user_or_reach_a_protected_action", "test_user_admin__is_false_for_a_new_user", "test_require_admin_answers_404_to_a_visitor_and_a_non_admin_and_200_to_an_admin", "test___chat_user_admin_and_unadmin_print_what_they_did", "test___chat_user_admin_and_unadmin_set_the_flag_of_an_existing_user", "test_the_health_check_answers", "test_10_failures_lock_the_account_for_an_hour_with_the_wrong_password_message", "test_ten_failures_lock_the_account_until_the_hour_passes", "test_a_successful_sign_in_clears_the_count", "test___APP_user_EMAIL_PASSWORD_clears_a_lock", "test_with_auth_lockout_attempts_0_an_existing_lock_is_not_enforced", "test_auth_lockout_attempts_0_never_locks", "test_a_sign_in_restarts_the_lifetime_of_a_cookie_that_already_has_one", "test_a_remembered_session_survives_day_15_and_ends_after_day_30", "test_an_unremembered_session_ends_after_day_14", "test_an_unremembered_session_still_ends_with_session_absolute_max_age_off", "test_seven_idle_days_end_a_session", "test_last_active_at_is_touched_at_most_once_a_minute", "test_an_unremembered_sign_in_sets_a_cookie_without_Max_Age", "test_marks_the_room_unread_for_the_other_members_and_tells_their_sidebars", "test_a_member_who_wants_mentions_only_is_marked_for_a_mention_alone", "test_whether_a_message_concerns_a_member_follows_the_involvement", "test_the_involvement_is_one_of_four", "test_escapes_everything_and_keeps_line_breaks", "test_links_http_and_https_URLs", "test_marks_a_mention_of_a_member_s_whole_name__or_else_one_word", "test_a_room_needs_a_name__unless_it_is_direct", "test_a_new_person_joins_every_open_room__a_bot_does_not", "test_direct_between_finds_the_room_of_exactly_those_people__or_makes_it", "test_set_members_keeps_the_chosen_people_and_the_creator", "test_an_address_is_one_address__one____nothing_around_it_that_splits_it", "test_an_address_saved_before_the_format_check_still_saves", "test_a_rehash_writes_the_new_digest_and_nothing_else_of_the_row", "test_a_rehash_does_not_overwrite_a_password_reset_saved_during_the_check", "test_an_account_change_saved_over_a_password_reset_made_meanwhile_is_refused"].freeze
 
     # Runs the class-form test i through its method, case_<i>.
     def self.run_case(i)
@@ -175,6 +175,7 @@ module Gen
       when 98 then case_98
       when 99 then case_99
       when 100 then case_100
+      when 101 then case_101
       end
       nil
     end
@@ -318,7 +319,7 @@ module Gen
     def self.case_15
       t = Api::MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
-        Cybertrain::Test.run_body(t) { t.test_no_token__a_wrong_one_or_a_person_s_request_is_refused }
+        Cybertrain::Test.run_body(t) { t.test_a_JSON_body_without_body__is_refused }
       end
       Cybertrain::Test.after_case(t)
       nil
@@ -327,16 +328,16 @@ module Gen
     def self.case_16
       t = Api::MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
-        Cybertrain::Test.run_body(t) { t.test_a_bot_does_not_post_into_a_direct_conversation }
+        Cybertrain::Test.run_body(t) { t.test_no_token__a_wrong_one_or_a_person_s_request_is_refused }
       end
       Cybertrain::Test.after_case(t)
       nil
     end
 
     def self.case_17
-      t = BoostsControllerTest.new
+      t = Api::MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
-        Cybertrain::Test.run_body(t) { t.test_a_boost_is_given__then_taken_back__and_every_page_sees_it }
+        Cybertrain::Test.run_body(t) { t.test_a_bot_does_not_post_into_a_direct_conversation }
       end
       Cybertrain::Test.after_case(t)
       nil
@@ -345,7 +346,7 @@ module Gen
     def self.case_18
       t = BoostsControllerTest.new
       if Cybertrain::Test.before_case(t)
-        Cybertrain::Test.run_body(t) { t.test_a_boost_is_short_and_not_empty }
+        Cybertrain::Test.run_body(t) { t.test_a_boost_is_given__then_taken_back__and_every_page_sees_it }
       end
       Cybertrain::Test.after_case(t)
       nil
@@ -354,13 +355,22 @@ module Gen
     def self.case_19
       t = BoostsControllerTest.new
       if Cybertrain::Test.before_case(t)
-        Cybertrain::Test.run_body(t) { t.test_no_one_boosts_in_a_closed_room_they_are_not_in }
+        Cybertrain::Test.run_body(t) { t.test_a_boost_is_short_and_not_empty }
       end
       Cybertrain::Test.after_case(t)
       nil
     end
 
     def self.case_20
+      t = BoostsControllerTest.new
+      if Cybertrain::Test.before_case(t)
+        Cybertrain::Test.run_body(t) { t.test_no_one_boosts_in_a_closed_room_they_are_not_in }
+      end
+      Cybertrain::Test.after_case(t)
+      nil
+    end
+
+    def self.case_21
       t = DirectsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_direct_room_with_someone_is_found__or_made_once }
@@ -369,7 +379,7 @@ module Gen
       nil
     end
 
-    def self.case_21
+    def self.case_22
       t = InvolvementsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_member_chooses_how_much_a_room_involves_them }
@@ -378,7 +388,7 @@ module Gen
       nil
     end
 
-    def self.case_22
+    def self.case_23
       t = InvolvementsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_hidden_room_leaves_the_sidebar }
@@ -387,7 +397,7 @@ module Gen
       nil
     end
 
-    def self.case_23
+    def self.case_24
       t = MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_new_message_goes_to_everyone_in_the_room_and_empties_the_composer }
@@ -396,7 +406,7 @@ module Gen
       nil
     end
 
-    def self.case_24
+    def self.case_25
       t = MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_empty_message_is_not_saved }
@@ -405,7 +415,7 @@ module Gen
       nil
     end
 
-    def self.case_25
+    def self.case_26
       t = MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_no_one_posts_into_a_closed_room_they_are_not_in }
@@ -414,7 +424,7 @@ module Gen
       nil
     end
 
-    def self.case_26
+    def self.case_27
       t = MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_author_edits_a_message__someone_else_may_not }
@@ -423,7 +433,7 @@ module Gen
       nil
     end
 
-    def self.case_27
+    def self.case_28
       t = MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_deleting_a_message_takes_it_off_every_page }
@@ -432,7 +442,7 @@ module Gen
       nil
     end
 
-    def self.case_28
+    def self.case_29
       t = MessagesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_earlier_messages_load_a_page_at_a_time_into_a_frame }
@@ -441,7 +451,7 @@ module Gen
       nil
     end
 
-    def self.case_29
+    def self.case_30
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_reset_mail_is_sent_once_and_its_link_expires_after_15_minutes }
@@ -450,7 +460,7 @@ module Gen
       nil
     end
 
-    def self.case_30
+    def self.case_31
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_reset_answers_the_same_for_unknown_addresses_and_links_to_base_url }
@@ -459,7 +469,7 @@ module Gen
       nil
     end
 
-    def self.case_31
+    def self.case_32
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_without_base_url_a_link_takes_the_request_s_address_only_where_that_is_safe }
@@ -468,7 +478,7 @@ module Gen
       nil
     end
 
-    def self.case_32
+    def self.case_33
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_any_other_environment_without_base_url_sends_no_mail_and_answers_the_same }
@@ -477,7 +487,7 @@ module Gen
       nil
     end
 
-    def self.case_33
+    def self.case_34
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_address_the_mailer_refuses_gets_the_same_answer__and_the_log_says_why }
@@ -486,7 +496,7 @@ module Gen
       nil
     end
 
-    def self.case_34
+    def self.case_35
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_token_expires_after_15_minutes }
@@ -495,7 +505,7 @@ module Gen
       nil
     end
 
-    def self.case_35
+    def self.case_36
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_token_stops_working_once_the_password_changed }
@@ -504,7 +514,7 @@ module Gen
       nil
     end
 
-    def self.case_36
+    def self.case_37
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_updating_the_password_ends_every_other_session }
@@ -513,7 +523,7 @@ module Gen
       nil
     end
 
-    def self.case_37
+    def self.case_38
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_reset_clears_a_lockout }
@@ -522,7 +532,7 @@ module Gen
       nil
     end
 
-    def self.case_38
+    def self.case_39
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_mail_is_stored_with_the_dictionary_s_subject }
@@ -531,7 +541,7 @@ module Gen
       nil
     end
 
-    def self.case_39
+    def self.case_40
       t = PasswordsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__passwords_past_ten_requests_is_refused_for_a_while }
@@ -540,7 +550,7 @@ module Gen
       nil
     end
 
-    def self.case_40
+    def self.case_41
       t = RegistrationsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__sign_up_creates_the_user_and_signs_them_in }
@@ -549,7 +559,7 @@ module Gen
       nil
     end
 
-    def self.case_41
+    def self.case_42
       t = RegistrationsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__sign_up_with_a_short_or_mismatched_password_re_renders_the_form }
@@ -558,7 +568,7 @@ module Gen
       nil
     end
 
-    def self.case_42
+    def self.case_43
       t = RegistrationsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__sign_up_refuses_an_address_list_or_a_malformed_address }
@@ -567,7 +577,7 @@ module Gen
       nil
     end
 
-    def self.case_43
+    def self.case_44
       t = RegistrationsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__sign_up_past_ten_requests_is_refused_for_a_while }
@@ -576,7 +586,7 @@ module Gen
       nil
     end
 
-    def self.case_44
+    def self.case_45
       t = RegistrationsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_email_address_can_be_registered_once }
@@ -585,7 +595,7 @@ module Gen
       nil
     end
 
-    def self.case_45
+    def self.case_46
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_visitor_is_sent_to_sign_in }
@@ -594,7 +604,7 @@ module Gen
       nil
     end
 
-    def self.case_46
+    def self.case_47
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_root_opens_the_last_room_visited__else_the_first }
@@ -603,7 +613,7 @@ module Gen
       nil
     end
 
-    def self.case_47
+    def self.case_48
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_room_shows_its_messages__the_sidebar_and_the_stream }
@@ -612,7 +622,7 @@ module Gen
       nil
     end
 
-    def self.case_48
+    def self.case_49
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_closed_room_is_not_found_by_a_non_member__an_open_one_lets_them_in }
@@ -621,7 +631,7 @@ module Gen
       nil
     end
 
-    def self.case_49
+    def self.case_50
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_opening_an_unread_room_marks_it_read }
@@ -630,7 +640,7 @@ module Gen
       nil
     end
 
-    def self.case_50
+    def self.case_51
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_open_room_takes_everyone_in__a_closed_one_the_people_chosen }
@@ -639,7 +649,7 @@ module Gen
       nil
     end
 
-    def self.case_51
+    def self.case_52
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_room_without_a_name_is_refused }
@@ -648,7 +658,7 @@ module Gen
       nil
     end
 
-    def self.case_52
+    def self.case_53
       t = RoomsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_only_an_administrator_deletes_a_room }
@@ -657,7 +667,7 @@ module Gen
       nil
     end
 
-    def self.case_53
+    def self.case_54
       t = SearchesControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_finds_messages_in_the_user_s_own_rooms_only }
@@ -666,7 +676,7 @@ module Gen
       nil
     end
 
-    def self.case_54
+    def self.case_55
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_visitor_is_sent_to_the_sign_in_page }
@@ -675,7 +685,7 @@ module Gen
       nil
     end
 
-    def self.case_55
+    def self.case_56
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_GET__session_new_renders_the_sign_in_form }
@@ -684,7 +694,7 @@ module Gen
       nil
     end
 
-    def self.case_56
+    def self.case_57
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__session__PUT__passwords__token_and_DELETE__session_without_the_form_s_token_are_refused }
@@ -693,7 +703,7 @@ module Gen
       nil
     end
 
-    def self.case_57
+    def self.case_58
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__session_signs_in_with_the_right_password }
@@ -702,7 +712,7 @@ module Gen
       nil
     end
 
-    def self.case_58
+    def self.case_59
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_authentication_returns_to_a_local_path_once }
@@ -711,7 +721,7 @@ module Gen
       nil
     end
 
-    def self.case_59
+    def self.case_60
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_authentication_rejects_unsafe_return_destinations_and_consumes_them }
@@ -720,7 +730,7 @@ module Gen
       nil
     end
 
-    def self.case_60
+    def self.case_61
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__session_with_the_wrong_password_shows_an_alert }
@@ -729,7 +739,7 @@ module Gen
       nil
     end
 
-    def self.case_61
+    def self.case_62
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_failed_sign_in_takes_at_least_auth_failure_min_time }
@@ -738,7 +748,7 @@ module Gen
       nil
     end
 
-    def self.case_62
+    def self.case_63
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_POST__session_past_ten_attempts_is_refused_for_a_while }
@@ -747,7 +757,7 @@ module Gen
       nil
     end
 
-    def self.case_63
+    def self.case_64
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_DELETE__session_signs_out_and_drops_the_Session_row }
@@ -756,7 +766,7 @@ module Gen
       nil
     end
 
-    def self.case_64
+    def self.case_65
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_session_the_database_no_longer_has_signs_the_browser_out }
@@ -765,7 +775,7 @@ module Gen
       nil
     end
 
-    def self.case_65
+    def self.case_66
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_changing_the_password_signs_out_the_sessions_started_before }
@@ -774,7 +784,7 @@ module Gen
       nil
     end
 
-    def self.case_66
+    def self.case_67
       t = SessionsControllerTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_expired_cookie_cannot_restore_its_user_or_reach_a_protected_action }
@@ -783,7 +793,7 @@ module Gen
       nil
     end
 
-    def self.case_67
+    def self.case_68
       t = AdminTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_user_admin__is_false_for_a_new_user }
@@ -792,7 +802,7 @@ module Gen
       nil
     end
 
-    def self.case_68
+    def self.case_69
       t = AdminTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_require_admin_answers_404_to_a_visitor_and_a_non_admin_and_200_to_an_admin }
@@ -801,7 +811,7 @@ module Gen
       nil
     end
 
-    def self.case_69
+    def self.case_70
       t = AdminTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test___chat_user_admin_and_unadmin_print_what_they_did }
@@ -810,7 +820,7 @@ module Gen
       nil
     end
 
-    def self.case_70
+    def self.case_71
       t = AdminTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test___chat_user_admin_and_unadmin_set_the_flag_of_an_existing_user }
@@ -819,7 +829,7 @@ module Gen
       nil
     end
 
-    def self.case_71
+    def self.case_72
       t = HealthTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_health_check_answers }
@@ -828,7 +838,7 @@ module Gen
       nil
     end
 
-    def self.case_72
+    def self.case_73
       t = LockoutTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_10_failures_lock_the_account_for_an_hour_with_the_wrong_password_message }
@@ -837,7 +847,7 @@ module Gen
       nil
     end
 
-    def self.case_73
+    def self.case_74
       t = LockoutTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_ten_failures_lock_the_account_until_the_hour_passes }
@@ -846,7 +856,7 @@ module Gen
       nil
     end
 
-    def self.case_74
+    def self.case_75
       t = LockoutTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_successful_sign_in_clears_the_count }
@@ -855,7 +865,7 @@ module Gen
       nil
     end
 
-    def self.case_75
+    def self.case_76
       t = LockoutTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test___APP_user_EMAIL_PASSWORD_clears_a_lock }
@@ -864,7 +874,7 @@ module Gen
       nil
     end
 
-    def self.case_76
+    def self.case_77
       t = LockoutTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_with_auth_lockout_attempts_0_an_existing_lock_is_not_enforced }
@@ -873,7 +883,7 @@ module Gen
       nil
     end
 
-    def self.case_77
+    def self.case_78
       t = LockoutTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_auth_lockout_attempts_0_never_locks }
@@ -882,7 +892,7 @@ module Gen
       nil
     end
 
-    def self.case_78
+    def self.case_79
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_sign_in_restarts_the_lifetime_of_a_cookie_that_already_has_one }
@@ -891,7 +901,7 @@ module Gen
       nil
     end
 
-    def self.case_79
+    def self.case_80
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_remembered_session_survives_day_15_and_ends_after_day_30 }
@@ -900,7 +910,7 @@ module Gen
       nil
     end
 
-    def self.case_80
+    def self.case_81
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_unremembered_session_ends_after_day_14 }
@@ -909,7 +919,7 @@ module Gen
       nil
     end
 
-    def self.case_81
+    def self.case_82
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_unremembered_session_still_ends_with_session_absolute_max_age_off }
@@ -918,7 +928,7 @@ module Gen
       nil
     end
 
-    def self.case_82
+    def self.case_83
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_seven_idle_days_end_a_session }
@@ -927,7 +937,7 @@ module Gen
       nil
     end
 
-    def self.case_83
+    def self.case_84
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_last_active_at_is_touched_at_most_once_a_minute }
@@ -936,7 +946,7 @@ module Gen
       nil
     end
 
-    def self.case_84
+    def self.case_85
       t = RememberMeTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_unremembered_sign_in_sets_a_cookie_without_Max_Age }
@@ -945,7 +955,7 @@ module Gen
       nil
     end
 
-    def self.case_85
+    def self.case_86
       t = RoomActivityJobTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_marks_the_room_unread_for_the_other_members_and_tells_their_sidebars }
@@ -954,7 +964,7 @@ module Gen
       nil
     end
 
-    def self.case_86
+    def self.case_87
       t = RoomActivityJobTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_member_who_wants_mentions_only_is_marked_for_a_mention_alone }
@@ -963,7 +973,7 @@ module Gen
       nil
     end
 
-    def self.case_87
+    def self.case_88
       t = MembershipTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_whether_a_message_concerns_a_member_follows_the_involvement }
@@ -972,7 +982,7 @@ module Gen
       nil
     end
 
-    def self.case_88
+    def self.case_89
       t = MembershipTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_the_involvement_is_one_of_four }
@@ -981,7 +991,7 @@ module Gen
       nil
     end
 
-    def self.case_89
+    def self.case_90
       t = MessageFormatTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_escapes_everything_and_keeps_line_breaks }
@@ -990,7 +1000,7 @@ module Gen
       nil
     end
 
-    def self.case_90
+    def self.case_91
       t = MessageFormatTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_links_http_and_https_URLs }
@@ -999,7 +1009,7 @@ module Gen
       nil
     end
 
-    def self.case_91
+    def self.case_92
       t = MessageFormatTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_marks_a_mention_of_a_member_s_whole_name__or_else_one_word }
@@ -1008,7 +1018,7 @@ module Gen
       nil
     end
 
-    def self.case_92
+    def self.case_93
       t = RoomTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_room_needs_a_name__unless_it_is_direct }
@@ -1017,7 +1027,7 @@ module Gen
       nil
     end
 
-    def self.case_93
+    def self.case_94
       t = RoomTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_new_person_joins_every_open_room__a_bot_does_not }
@@ -1026,7 +1036,7 @@ module Gen
       nil
     end
 
-    def self.case_94
+    def self.case_95
       t = RoomTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_direct_between_finds_the_room_of_exactly_those_people__or_makes_it }
@@ -1035,7 +1045,7 @@ module Gen
       nil
     end
 
-    def self.case_95
+    def self.case_96
       t = RoomTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_set_members_keeps_the_chosen_people_and_the_creator }
@@ -1044,7 +1054,7 @@ module Gen
       nil
     end
 
-    def self.case_96
+    def self.case_97
       t = UserTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_address_is_one_address__one____nothing_around_it_that_splits_it }
@@ -1053,7 +1063,7 @@ module Gen
       nil
     end
 
-    def self.case_97
+    def self.case_98
       t = UserTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_address_saved_before_the_format_check_still_saves }
@@ -1062,7 +1072,7 @@ module Gen
       nil
     end
 
-    def self.case_98
+    def self.case_99
       t = UserTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_rehash_writes_the_new_digest_and_nothing_else_of_the_row }
@@ -1071,7 +1081,7 @@ module Gen
       nil
     end
 
-    def self.case_99
+    def self.case_100
       t = UserTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_a_rehash_does_not_overwrite_a_password_reset_saved_during_the_check }
@@ -1080,7 +1090,7 @@ module Gen
       nil
     end
 
-    def self.case_100
+    def self.case_101
       t = UserTest.new
       if Cybertrain::Test.before_case(t)
         Cybertrain::Test.run_body(t) { t.test_an_account_change_saved_over_a_password_reset_made_meanwhile_is_refused }

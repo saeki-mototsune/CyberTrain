@@ -72,8 +72,9 @@ class RoomsControllerTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     sign_out
     sign_in_as users(:one)
-    delete room_path(rooms(:general))
+    general = rooms(:general)
+    delete room_path(general)
     assert_redirected_to "/"
-    assert_nil Room.find_by(id: rooms(:general).id)
+    assert_nil Room.find_by(id: general.id)
   end
 end
