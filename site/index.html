@@ -150,8 +150,8 @@
 <pre tabindex="0" role="region" aria-label="Code: config/routes.rb"><code><span class="ln"><span class="t">Cybertrain</span>::<span class="t">Routes</span>.draw <span class="k">do</span></span>
 <span class="ln">  root <span class="s">"articles#index"</span></span>
 <span class="ln"></span>
-<span class="ln">  <span class="c"># A nested block takes the mapper explicitly (Spinel's instance_eval</span></span>
-<span class="ln">  <span class="c"># trampoline only rewires `self` for the outermost block): `articles.resources`.</span></span>
+<span class="ln">  <span class="c"># A nested block takes the mapper as its argument: `articles.resources`,</span></span>
+<span class="ln">  <span class="c"># not Rails' bare `resources`.</span></span>
 <span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span> |articles|</span>
 <span class="ln">    articles.resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
 <span class="ln">  <span class="k">end</span></span>
@@ -323,7 +323,7 @@
       <article class="part" aria-labelledby="part-cli">
         <div class="part-head"><p class="part-k">RubyGem</p><h3 id="part-cli">The <code>cybertrain</code> command</h3></div>
         <p class="part-what">The tool that creates, builds and runs your app.</p>
-        <div class="part-fact"><p class="fact-k">What is in it</p><p>The <code>cybertrain</code> command only: <code>new</code>, <code>generate</code> (scaffold, authentication, attachment, job, component, helper, mailer), <code>db</code>, <code>server</code>, <code>build</code>, <code>test</code>, <code>secret</code>, <code>spin</code>, <code>setup</code>, <code>doctor</code> and <code>version</code>. Neither the framework nor Spinel is in the gem.</p></div>
+        <div class="part-fact"><p class="fact-k">What is in it</p><p>The <code>cybertrain</code> command only: <code>new</code>, <code>generate</code> (scaffold, authentication, attachment, job, component, helper, mailer), <code>db</code>, <code>server</code>, <code>build</code>, <code>test</code>, <code>update</code>, <code>secret</code>, <code>spin</code>, <code>setup</code>, <code>doctor</code> and <code>version</code>. Neither the framework nor Spinel is in the gem.</p></div>
         <div class="part-fact"><p class="fact-k">How you get it</p><p><code>gem install cybertrain</code>. On first use it builds the pinned Spinel release into <code>~/.cybertrain</code>, unless that release is already on your <code>PATH</code>.</p></div>
       </article>
     </div>

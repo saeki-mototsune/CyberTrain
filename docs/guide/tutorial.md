@@ -116,8 +116,8 @@ Then it makes sure Spinel is installed (the first time, that means building
 the pinned Spinel release into `~/.cybertrain`: a few minutes, once; see
 [step 00](#requirements)) and runs `spin lock` (spin fetches the framework
 into its cache, `~/.cache/spin/packages/`, and pins the commit in `spin.lock`)
-and `SPIN_DEBUG=1 spin run gen` (gen built in spin's debug mode), much as
-`rails new` runs `bundle install`, so
+and `./build/bin/gen` (built first with `SPIN_DEBUG=1 spin build gen`, in
+spin's debug mode), much as `rails new` runs `bundle install`, so
 `cybertrain server` works right away. It ends by printing the next steps.
 Nothing of the framework is copied into the app; commit `spin.toml` and
 `spin.lock`.
@@ -324,13 +324,16 @@ and `destroy` too; the excerpt above omits them. In `index`,
 > server.
 
 ```shell terminal — blog/
-cybertrain db migrate    # spin run gen; spin run db -- migrate; spin run gen (gen and db in debug mode)
+cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen (each rebuilt only when its sources changed)
 cybertrain server        # http://127.0.0.1:3000; Ruby edits show at once (CRuby), then compiled; views need neither
 ```
 
-`spin run gen` reads `db/schema.rb` and `config/routes.rb`, scans `app/` and
-writes `gen/`; `spin run db -- migrate` applies `db/migrate/*.rb` and rewrites
-`db/schema.rb`. The order matters: the first `spin run gen` puts the new
+gen (`build/bin/gen`, compiled from `bin/gen.rb`) reads `db/schema.rb` and
+`config/routes.rb`, scans `app/` and writes `gen/`; `build/bin/db migrate`
+(compiled from `bin/db.rb`) applies `db/migrate/*.rb` and rewrites
+`db/schema.rb`. The CLI runs both binaries itself, and has spin build one
+(`SPIN_DEBUG=1 spin build gen`, in spin's debug mode) only when a file it is
+compiled from changed. The order matters: the first gen run puts the new
 migration into `gen/migrations.rb`, which `bin/db.rb` requires, and the second
 builds the models from the rewritten `db/schema.rb`.
 
@@ -360,7 +363,7 @@ Ctrl-C stops it.
   and `cybertrain spin run gen -- --check` lists what is stale without
   writing anything.
 - Change the port with `cybertrain server 4000` (or `PORT=4000`).
-- `cybertrain db` adds the `--` that `spin run db` needs before its arguments;
+- `cybertrain db` generates, then runs `build/bin/db` with its arguments;
   `cybertrain db status` and the other database commands work the same way.
 
 > [!RULE] Spinel rule: the console is not Ruby

@@ -27,6 +27,9 @@ of runtime metaprogramming.
 Pre-alpha. What is listed here works end to end.
 [examples/blog](examples/blog) is the Rails "Getting Started" blog built on
 it, in English and Japanese, with an admin user guarding its `/admin` pages.
+[examples/chat](examples/chat) is a group chat in the spirit of Campfire:
+rooms, direct messages, live delivery over Server-Sent Events, unread marks,
+reactions, search and a bot API, in one compiled binary.
 
 - **Requests** ([guide](https://www.cybertrain.dev/guide/requests.html)):
   routing (namespaces, scopes, formats and `respond_to`), controllers with

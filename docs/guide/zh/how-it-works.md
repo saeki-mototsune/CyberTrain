@@ -1,6 +1,6 @@
 ---
 description: CyberTrain 应用如何构建和运行（构建时代码生成、可选的子系统、解释执行的视图、HTTP 服务器、通过 FFI 使用 SQLite、开发循环），以及与 Rails 的差异。
-source_sha256: f79ccf126d64504acdadce79858bdce5e93b12e4a9380de74fb85ff8fef12acb
+source_sha256: 2de9efbc026c57ff6e6b49d0a32372111028c5e3ec0e279e598b7bbab1cba949
 ---
 # 工作原理
 
@@ -49,7 +49,7 @@ Spinel 会编译程序 require 的每个文件里的每个方法，无论是否�
 
 每一行都写在 `require "cybertrain/core"` 之后（`cybertrain/jobs` 和 `cybertrain/feeds` 会自己加载核心，其他行不会），行的顺序无关紧要：框架按自己的固定顺序启动和停止各子系统。在一个用脚手架生成的应用上，只用核心时编译 2,205 个方法而不是 2,767 个，分析用 38 秒而不是 52 秒；完整构建用 83 秒而不是 108 秒，修改一次控制器约 47 秒而不是约 65 秒（[docs/performance-next.md](../performance-next.md)）。
 
-`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`。`cybertrain generate job` 向两者添加 `require "cybertrain/jobs"`，`generate authentication` 添加其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；其余的行由你自己添加。拆分之前编写的应用里是 `require "cybertrain"`，它仍然加载全部内容：应用照旧构建和运行；把这一行换成核心加上用到的行，构建才会变快。
+`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`。`cybertrain generate job` 向两者添加 `require "cybertrain/jobs"`，`generate mailer` 添加 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 添加其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；其余的行由你自己添加。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载所有子系统，所以生成器不会向它添加任何行（[配置中的“MySQL”](configuration.md#mysql)）。拆分之前编写的应用里是 `require "cybertrain"`，它仍然加载全部内容：应用照旧构建和运行；把这一行换成核心加上用到的行，构建才会变快。
 
 `cybertrain/net/tls` 是邮件发送器、`HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果用 `starttls` 或 `tls` 发送邮件，或者打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（[发送电子邮件](external-services.md#sending-e-mail)）。
 
@@ -77,7 +77,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 源代码来自哪里取决于模式：
 
 - 在开发（和测试）模式下，引擎从磁盘读取 `app/views/`，并且在开发模式下，模板改动后会重新解析，所以修改视图无需重新构建。
-- `cybertrain build` 会运行 `SPIN_DEBUG=1 spin run gen -- --embed-views`，为那一次 `spin build` 把每个模板的源代码作为字符串表写入 `gen/views.rb`，然后再次运行 `SPIN_DEBUG=1 spin run gen`，恢复已提交的空表。
+- `cybertrain build` 会运行 `./build/bin/gen --embed-views`，为那一次 `spin build` 把每个模板的源代码作为字符串表写入 `gen/views.rb`，然后再次运行 `./build/bin/gen`，恢复已提交的空表（只有当 gen 的某个源文件变了时，才会先用 `SPIN_DEBUG=1 spin build gen` 构建 gen；`gen/views.rb` 不是它的源文件）。
 - 生产环境的二进制文件只渲染这张表（每个模板解析一次），表为空时拒绝启动（`error: views are not embedded in this binary`）。
 
 ## HTTP 服务器
@@ -127,7 +127,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 后台工作（作业、调度器、流的轮询器、WebSocket 订阅源）在正在响应的那个子进程中运行，所以一次编辑会让它们重启两次，先进入 CRuby，再进入二进制文件，Server-Sent Events 和 WebSocket 客户端也会重连两次。在预览中能用的页面，只有当二进制文件也能提供它时才算完成，并且只有编译后的测试（`spin test`）才算数。
 
-`cybertrain server --spinel` 则运行编译版的循环，直接输入的 `spin run NAME` 和 `spin install` 构建的原生 CLI 也是如此：先 `SPIN_DEBUG=1 spin run gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则运行 `spin build NAME -- --incremental`；再 `spin run NAME`。二进制文件自己每半秒轮询同样的文件，发生改动时在后台运行 `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental`，成功后停止监听并等待进行中的请求完成，然后在同一端口和 PID 上 `execv` 新的二进制文件。构建失败时继续用旧的二进制文件提供服务，并在 HTML 响应上以横幅显示编译器输出（下载（`Content-Disposition: attachment`）和应用已编码的响应体（`Content-Encoding`）除外），`cybertrain build` 持有它的锁期间会跳过重新构建。
+`cybertrain server --spinel` 则运行编译版的循环，直接输入的 `spin run NAME` 和 `spin install` 构建的原生 CLI 也是如此：先 `./build/bin/gen`（只有当它的某个源文件变了时，才先用 `SPIN_DEBUG=1 spin build gen` 构建它）；若有 Ruby 文件比 `build/bin/NAME` 新，则运行 `spin build NAME -- --incremental`；再 `spin run NAME`。二进制文件自己每半秒轮询同样的文件，发生改动时在后台运行 `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental`，成功后停止监听并等待进行中的请求完成，然后在同一端口和 PID 上 `execv` 新的二进制文件。构建失败时继续用旧的二进制文件提供服务，并在 HTML 响应上以横幅显示编译器输出（下载（`Content-Disposition: attachment`）和应用已编码的响应体（`Content-Encoding`）除外），`cybertrain build` 持有它的锁期间会跳过重新构建。
 
 CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 gen，CLI 还以同样的模式构建 `bin/db.rb`：它们只运行几毫秒，而 gen 的编译时间只是 `-O2` 时的一小部分。应用本身始终是发布构建。
 

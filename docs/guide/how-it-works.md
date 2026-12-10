@@ -95,11 +95,15 @@ instead of 108 s, and an edit to a controller about 47 s instead of 65 s
 
 `cybertrain new` writes `require "cybertrain/core"` into `bin/<app>.rb` and
 `bin/db.rb` (which loads `config/app.rb`, so it needs the same lines).
-`cybertrain generate job` adds `require "cybertrain/jobs"` to both, and
+`cybertrain generate job` adds `require "cybertrain/jobs"` to both,
+`generate mailer` `cybertrain/mailer` and `cybertrain/mailer/later`, and
 `generate authentication` the four its code uses (`cybertrain/jobs`,
 `cybertrain/mailer`, `cybertrain/mailer/later` and `cybertrain/rate_limit`:
 the jobs page, mail sent with `deliver_later`, rate-limited sign-in); the
-other lines are yours to add. An application written before the split has
+other lines are yours to add. An application made with `cybertrain new
+--database=mysql` requires `cybertrain/mysql` instead, which loads every
+subsystem, so the generators add no line to it
+([MySQL](configuration.md#mysql)). An application written before the split has
 `require "cybertrain"`, which still loads everything: it builds and behaves
 as before, and replacing that line with the core and the lines it uses is
 what makes it build faster.
@@ -174,10 +178,11 @@ Where the source comes from depends on the mode:
 - In development (and test) the engine reads `app/views/` from disk, and in
   development re-parses a template when it changes, so view edits need no
   rebuild.
-- `cybertrain build` runs `SPIN_DEBUG=1 spin run gen -- --embed-views`, which
-  writes every template's source into `gen/views.rb` as a string table for
-  that one `spin build`, then runs `SPIN_DEBUG=1 spin run gen` again to
-  restore the empty table that is committed.
+- `cybertrain build` runs `./build/bin/gen --embed-views`, which writes
+  every template's source into `gen/views.rb` as a string table for that
+  one `spin build`, then runs `./build/bin/gen` again to restore the empty
+  table that is committed (`SPIN_DEBUG=1 spin build gen` builds gen first
+  only when a file it is compiled from changed; `gen/views.rb` is not one).
 - The production binary renders only that table (parsing each template once)
   and refuses to boot when it is empty
   (`error: views are not embedded in this binary`).
@@ -309,8 +314,9 @@ binary serves it too, and only compiled tests (`spin test`) count.
 
 `cybertrain server --spinel` runs the compiled loop instead, as do `spin
 run NAME` typed directly and the native CLI that `spin install` builds:
-`SPIN_DEBUG=1 spin run gen`; `spin build NAME -- --incremental` when a
-Ruby file is newer than `build/bin/NAME`; then `spin run NAME`. The binary
+`./build/bin/gen` (built first with `SPIN_DEBUG=1 spin build gen` only when
+a file it is compiled from changed); `spin build NAME -- --incremental` when
+a Ruby file is newer than `build/bin/NAME`; then `spin run NAME`. The binary
 itself polls the same files every half second, runs `SPIN_DEBUG=1 spin run
 gen && spin build NAME -- --incremental` in the background on a change,
 and on success stops its listener, drains open requests and `execv`s the

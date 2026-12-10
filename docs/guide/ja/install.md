@@ -1,5 +1,5 @@
 ---
-source_sha256: e9edb3115f113ab0e801be71bcffe69b2d75621851b0a7f0b12fd2cf8bd9bc3d
+source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
 ---
 # インストール
 
@@ -42,7 +42,7 @@ cybertrain doctor
 `cybertrain help` はこれらのコマンドを表示します：
 
 - `cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]]
-  [--skip-spin]` は NAME にアプリケーションを作成し、その中で `spin lock` と `SPIN_DEBUG=1 spin run gen` を実行します。必要なら先に Spinel をインストールします（CLI は gen と `bin/db.rb` を spin のデバッグモードでビルドします）。
+  [--database sqlite|mysql] [--skip-spin]` は NAME にアプリケーションを作成し、その中で `spin lock` と `./build/bin/gen` を実行します。必要なら先に Spinel をインストールします。CLI は `build/bin/gen` と `build/bin/db` を自分で実行し、前回のビルドの後でそのコンパイル元のファイルが変わったときだけ、先に spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。以下の生成を行うコマンドはどれもこの方法で生成します。`--database mysql` は SQLite ではなく MySQL 向けのアプリケーションを書き出します（[設定の「MySQL」](configuration.md#mysql)）。
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`（エイリアスは `g scaffold`）は、カレントディレクトリのアプリケーションにリソースを追加します。`parent:references` のフィールドは `parent_id` カラムになり、`--any` は添付ファイルのフィールド（後述）に対するものです。
 - `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` は、そのアプリケーションにメールアドレスとパスワードによるサインインを追加します：users と sessions のテーブル、`User` と `Session` のモデル、`ApplicationController` が include する `Authentication` コンサーン、サインイン、サインアップ、パスワードリセット、アカウントのコントローラーとビュー、ルート、`require_admin` で保護されたジョブページ、`bin/<app>.rb` と `bin/db.rb` に必要なサブシステムの行、そしてテストです。`--invite-only` はサインアップのページを省き、`--confirmable` は新しいアカウントに、サインインの前にメールでアドレスを確認させます。もう一度実行したとき、変更されるファイルについては差分を表示するだけですが、`--force` を付けると上書きします（[認証](authentication.md)）。
 - `cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]` は、スキャフォールド済みのモデルにファイルアップロードを追加します：5 つのメタデータカラム、モデルのメソッドとコールバック、ダウンロードのアクション、ルート、フォームのフィールド、そしてテストです（[カバー画像を追加する](advanced-tutorial.md#attachments)を参照）。スキャフォールドのフィールド `cover:attachment` も同じことを行います。ダウンロードは `def show` の中のコードを実行しないので、独自のコードを持つ `show` は、空にするか、`--show-checks-nothing` でそのコードが誰も制限しないと示さない限り拒否されます。`show` が行うチェックは、先に `before_action` に移します。
@@ -50,10 +50,9 @@ cybertrain doctor
 - `cybertrain generate component NAME [attr[:type] ...] [--force]` はビューコンポーネントを追加します：`app/components/NAME_component.rb`、そのテンプレート、そしてテストです（[コンポーネント](template-language.md#components)）。
 - `cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]` は `app/jobs/NAME_job.rb` とテストを追加し、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/jobs"` を加えます（[バックグラウンド処理](background-and-operations.md#background-work)）。
 - `cybertrain generate mailer NAME [action ...] [--force]` は、名前ごとにアクションを一つ持つメーラークラス `app/mailers/NAME_mailer.rb` とそのビューとテストを追加し、アプリケーションのメーラーとメーラーのレイアウトがなければそれも書き、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/mailer"` と `require "cybertrain/mailer/later"` を加えます（[メーラークラス](external-services.md#mailer-classes)）。
-- `cybertrain db migrate` は生成を行い、未適用のマイグレーションを適用して、もう一度生成します（`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db -- migrate; SPIN_DEBUG=1 spin run gen`）。`cybertrain migration` もエイリアスとして残されています。
-- `cybertrain db COMMAND...` は `SPIN_DEBUG=1 spin
-  run gen` の後に、その他のデータベースコマンドを実行します：`status`、`rollback [N]`（実行後にもう一度生成します）、`schema`（マイグレーションを行わず、いまのデータベースから `db/schema.rb` を書き出します）、`schema:dump`、`create`、`backup` と `vacuum`（[運用](background-and-operations.md#operations-backups-vacuum-health-check)）、`normalize`（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）。
-- `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`SPIN_DEBUG=1 spin run gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。
+- `cybertrain db migrate` は生成を行い、未適用のマイグレーションを適用して、もう一度生成します（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`。それぞれ上と同じく先にビルドされます）。`cybertrain migration` もエイリアスとして残されています。
+- `cybertrain db COMMAND...` は生成の後に、その他のデータベースコマンドを実行します（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（実行後にもう一度生成します）、`schema`（マイグレーションを行わず、いまのデータベースから `db/schema.rb` を書き出します）、`schema:dump`、`create`。SQLite ではさらに `backup` と `vacuum`（[運用](background-and-operations.md#operations-backups-vacuum-health-check)）、`normalize`（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）、MySQL では `drop`（[設定の「MySQL」](configuration.md#mysql)）。
+- `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`./build/bin/gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。
 - `cybertrain build` は `app/views/` を埋め込んで NAME をビルドし、`dist/`（バイナリ、`public/`、`storage/`、`tmp/`）を組み立てます。
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムにコンパイルして（何かが変わったときだけ）実行し、引数が指定したテストだけを残します（[アプリをテストする](testing.md#running-the-tests)を参照）。
 - `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックしてテストを実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
@@ -63,11 +62,11 @@ cybertrain doctor
 - `cybertrain doctor` は[必要なもの](#requirements)にあるものをすべて確認します：`git`、`make`、`curl`、C コンパイラ、SQLite・zlib・OpenSSL のヘッダー、`prism` gem、Ruby が `fiddle` を読み込めるかどうか（CRuby プレビューに必要です）、Spinel のインストールです。
 - `cybertrain version` はバージョンを、`cybertrain help` はこの一覧を表示します。
 
-`generate`、`db`、`server`、`build`、`test` はアプリケーションの中で実行します。NAME はそのアプリケーションの `spin.toml` にある `[package] name` です。
+`generate`、`db`、`server`、`build`、`test`、`update` はアプリケーションの中で実行します。NAME はそのアプリケーションの `spin.toml` にある `[package] name` です。
 
 ## Spinel のインストールの仕組み
 
-`spin` を実行するすべてのコマンド（`new`、`db`、`server`、`build`、`test`、`spin`）は、まず `Cybertrain::SPINEL_TAG` のリリースの Spinel が使えることを確かめます。`PATH` 上の `spinel`（`spin` を伴うもの）の `spinel --version` がそのリリースを報告すれば、それをそのまま使います。そうでなければ、`cybertrain` が `~/.cybertrain/spinel/<SPINEL_TAG>/` 以下に置いているコピーを使います。それもなければ、`cybertrain` が `Cybertrain::SPINEL_REPOSITORY` のリリースタグからそのコピーをビルドします（`git clone`、`make deps`、`make -j`、`make install PREFIX=...`）。ビルドは一度だけで、数分かかります。ビルドのログは `~/.cybertrain/log/spinel-<SPINEL_TAG>-build.log` です（手順が失敗すると、その最後の数行が表示されます）。
+`spin` を実行するすべてのコマンド（`new`、`db`、`server`、`build`、`test`、`update`、`spin`）は、まず `Cybertrain::SPINEL_TAG` のリリースの Spinel が使えることを確かめます。`PATH` 上の `spinel`（`spin` を伴うもの）の `spinel --version` がそのリリースを報告すれば、それをそのまま使います。そうでなければ、`cybertrain` が `~/.cybertrain/spinel/<SPINEL_TAG>/` 以下に置いているコピーを使います。それもなければ、`cybertrain` が `Cybertrain::SPINEL_REPOSITORY` のリリースタグからそのコピーをビルドします（`git clone`、`make deps`、`make -j`、`make install PREFIX=...`）。ビルドは一度だけで、数分かかります。ビルドのログは `~/.cybertrain/log/spinel-<SPINEL_TAG>-build.log` です（手順が失敗すると、その最後の数行が表示されます）。
 
 ビルドに必要なツールが欠けている場合、`cybertrain` はビルドを始める前に、どれが足りないかを伝え、プラットフォームに応じたインストールコマンドを表示します。`PATH` 上にある別リリースの `spinel` が使われたり変更されたりすることはありません：`cybertrain` は自前のコピーを持ちます（そしてインストールするときにそう伝えます）。
 
@@ -97,13 +96,14 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 ### `cybertrain new` が書き出すもの
 
 `cybertrain new` はアプリケーションを書き出し、その `spin.toml` は CLI と一致するリリースを指します（`cybertrain = { git =
-"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`。X.Y.Z は `cybertrain version` が表示するもの）。次に Spinel がインストールされていることを確認し、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `SPIN_DEBUG=1 spin run gen` を実行します。`rails new` が `bundle install` を実行するのと同じようなものです。そして次の手順を表示します。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。`bin/<app>.rb` と `bin/db.rb` は、オプションのサブシステムを除いたフレームワーク `cybertrain/core` を require します。サブシステムが必要なジェネレーターは、その行を追加します（[サブシステム](how-it-works.md#subsystems)）。あわせて、AI コーディングエージェント向けの指示（アプリケーションが Rails と異なる点と、変更を完了とする前に実行するチェック）である `AGENTS.md` と、それを Claude Code に読み込ませる `CLAUDE.md` も書き出します。
+"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`。X.Y.Z は `cybertrain version` が表示するもの）。次に Spinel がインストールされていることを確認し、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `./build/bin/gen`（先に `SPIN_DEBUG=1 spin build gen` でビルドされます）を実行します。`rails new` が `bundle install` を実行するのと同じようなものです。そして次の手順を表示します。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。`bin/<app>.rb` と `bin/db.rb` は、オプションのサブシステムを除いたフレームワーク `cybertrain/core` を require します。サブシステムが必要なジェネレーターは、その行を追加します（[サブシステム](how-it-works.md#subsystems)）。あわせて、AI コーディングエージェント向けの指示（アプリケーションが Rails と異なる点と、変更を完了とする前に実行するチェック）である `AGENTS.md` と、それを Claude Code に読み込ませる `CLAUDE.md` も書き出します。
 
 Spinel のインストールか、2 つの `spin` ステップのいずれかが失敗した場合、ファイルは残したまま `new` は終了コード 1 で終了し、原因を解消した後に実行すべきコマンドを表示します（Spinel の場合：`cybertrain setup` を実行し、続いて新しいディレクトリで `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。
 
-4 つのオプションが、書き出すものと実行するものを変えます：
+5 つのオプションが、書き出すものと実行するものを変えます：
 
-- `--skip-spin` はファイルを書き出すだけです：Spinel のインストールも、`spin lock` も、`spin run gen` も行いません。
+- `--skip-spin` はファイルを書き出すだけです：Spinel のインストールも、`spin lock` も、gen も行いません。
+- `--database sqlite|mysql`（または `--database=mysql`）は、アプリケーションが対象とするデータベースを選びます。デフォルトは SQLite です。MySQL のアプリケーションは、サーバーを `DATABASE_URL` から読みます（[設定の「MySQL」](configuration.md#mysql)）。
 - `--path DIR` は代わりにローカルのチェックアウトに依存します（CyberTrain 自体を開発するときは、チェックアウトのある場所に合わせて `--path ~/src/cybertrain`）。
 - `--git URL [--ref R]` は URL にあるフレームワーク（ブランチまたはタグ R）に依存します。
 - `--version V` は、フレームワークが `spin-index` に登録された後、そこにあるリリース V に依存します（`cybertrain = "V"`）：[インデックスのバージョン](#an-index-version)を見てください。
@@ -120,7 +120,7 @@ Spinel のインストールか、2 つの `spin` ステップのいずれかが
 
 ### アプリを新しいリリースに移行する
 
-gem とフレームワークは同じタグからリリースされるため、バージョンは一致します：X.Y.Z の gem は、フレームワーク `vX.Y.Z` に依存するアプリを書き出します。アプリを新しいリリースに移行するには、gem を更新し、`spin.toml` を新しいタグに向けてから、アプリの中で次を実行します：
+gem とフレームワークは同じタグからリリースされるため、バージョンは一致します：X.Y.Z の gem は、フレームワーク `vX.Y.Z` に依存するアプリを書き出します。アプリを新しいリリースに移行するには、gem を更新し、アプリの中で `cybertrain update` を実行します：これは下の編集（`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフロー）を行い、再ロックしてテストを実行します（[アップグレード](upgrading.md#change-the-version)）。手で行うなら、`spin.toml` を新しいタグに向けてから、アプリの中で次を実行します：
 
 ```shell ターミナル — アプリのディレクトリ
 rm spin.lock

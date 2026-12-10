@@ -31,7 +31,7 @@
 #
 # cruby_preview (the framework's tests and the generator under CRuby, no
 # Spinel): true for cybertrain/**, cybertrain.rb, test/**, spin.toml and
-# spin.lock (spinel-http's and spinel-mysql's pins),
+# spin.lock (spinel-http's, spinel-mysql's and spinel-telemetry's pins),
 # script/spinel_http_path.rb, script/spinel_mysql_path.rb and
 # script/spin_package_path.rb (which find them), script/preview-parity, script/test-cruby, .github/workflows/ci.yml,
 # script/ci-changes and .github/actions/setup-cybertrain/** (whose lock

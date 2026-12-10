@@ -1,5 +1,5 @@
 ---
-source_sha256: ffbf513f2d49546a88c4112690c0d3bab47dd22ed5e90368607462495307b945
+source_sha256: 85dcacb4ef3523602f5b0c6ab9202581f583f9e766a8488f866984cc9843f7f3
 ---
 # Tâches de fond et exploitation
 
@@ -59,7 +59,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   utilisation) et laisse hors de `db/schema.rb`. Dans une `DB.transaction`,
   la ligne est validée ou annulée avec le reste. Chaque thread de jobs
   réserve la ligne échue la plus ancienne dans une courte transaction
-  `BEGIN IMMEDIATE`, l’exécute hors de celle-ci et cherche la suivante&nbsp;;
+  (`BEGIN IMMEDIATE` sur SQLite, `SELECT ... FOR UPDATE` sur MySQL), l’exécute hors de celle-ci et cherche la suivante&nbsp;;
   quand rien n’est échu, il attend `job_poll_interval` secondes (1), si bien
   qu’un job mis en file par une requête démarre en une seconde environ. Une
   ligne est `queued`, `running`, `done`, `failed` (ses nouvelles tentatives
@@ -382,7 +382,12 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   s’exécute, si bien qu’une tâche plus longue que le ttl peut chevaucher
   celle du détenteur suivant&nbsp;: gardez les tâches courtes et sûres à
   répéter. Ainsi deux processus `worker`, ou un serveur et un worker,
-  peuvent partager un même fichier SQLite&nbsp;; `CYBERTRAIN_WORKER=0`
+  peuvent partager une même base (sur SQLite, un même fichier&nbsp;; sur MySQL,
+  pas encore&nbsp;: les jobs, les flux, les baux et les tâches planifiées ne sont
+  garantis pour l’instant que dans un processus, et le poller d’un autre
+  processus peut sauter une diffusion faite dans une transaction, donc
+  diffusez après le COMMIT, voir
+  [le contrat de compatibilité](../compatibility.md#the-same-application-on-sqlite-and-on-mysql))&nbsp;; `CYBERTRAIN_WORKER=0`
   désactive les jobs, les tâches et les flux dans un processus `server` qui
   ne doit servir que le HTTP.
 - **Au moins une fois.** Un job peut s’exécuter deux fois&nbsp;: un processus
@@ -567,14 +572,20 @@ true
 
 `./<app> dbconsole` ouvre le shell `sqlite3` sur la base configurée
 (`CYBERTRAIN_DATABASE`), comme le `dbconsole` de Rails&nbsp;; il faut que la
-commande `sqlite3` soit installée, et son code de sortie est transmis. Aucune
+commande `sqlite3` soit installée, et son code de sortie est transmis. Sur MySQL,
+il ouvre à la place le client `mysql`
+([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)). Aucune
 de ces deux commandes ne démarre le scheduler, les jobs ou les flux.
 
 ## Exploitation&nbsp;: sauvegardes, VACUUM, contrôle de santé
 
 Les données d’une application déployée tiennent dans un seul fichier SQLite,
 donc le binaire embarque les trois outils d’exploitation dont une telle
-application a besoin. Une application avec des envois de fichiers garde aussi
+application a besoin. Cette section est celle de SQLite&nbsp;: sur MySQL,
+`db backup` et `db vacuum` se terminent avec le statut 2 (utilisez `mysqldump`
+ou les instantanés du fournisseur), et le contrôle de santé exécute `SELECT 1`
+sur le serveur ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
+Une application avec des envois de fichiers garde aussi
 leurs octets sous sa racine d’envoi (`upload_root`, `storage/uploads/` par
 défaut)&nbsp;: sauvegardez ce répertoire et restaurez-le en même temps que la
 base de données, sinon les enregistrements restaurés pointent vers des fichiers
@@ -647,9 +658,10 @@ end
 défaut&nbsp;; un `config.health_path` vide le désactive), l’application servie
 répond à `GET /up` (et `HEAD`) avant les fichiers statiques, la session, le
 CSRF et le routeur&nbsp;: aucun contrôleur n’intervient, aucun `before_action`
-de connexion ne peut le rediriger, et il ne définit aucun cookie. Il exécute
-`SELECT count(*) FROM sqlite_master`, qui doit lire la page du schéma dans le
-fichier (un simple `SELECT 1` n’y touche jamais), et répond en `text/plain` avec
+de connexion ne peut le rediriger, et il ne définit aucun cookie. Sur SQLite, il
+exécute `SELECT count(*) FROM sqlite_master`, qui doit lire la page du schéma
+dans le fichier (un simple `SELECT 1` n’y touche jamais), sur MySQL
+`SELECT 1`, et répond en `text/plain` avec
 `Cache-Control: no-store`&nbsp;:
 
 | Statut | Corps | Quand |

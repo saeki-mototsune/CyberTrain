@@ -864,26 +864,25 @@ sudo systemctl start notes
 ### フレームワークを更新する
 
 ここでは、このチュートリアルのサーバーでの更新の順番を説明します。どのリリースにも共通する手順の全体
-（再生成、ジェネレーターの再実行、テスト）と、各リリースがアプリに求める変更は
-[アップグレードのガイド](guide/ja/upgrading.md) にあります。次の順に更新します。
+（再生成、ジェネレーターの再実行、テスト）と、書き換えを手で行う手順、各リリースがアプリに求める変更は
+[アップグレードのガイド](guide/ja/upgrading.md) にあります。
 
-1. 手元で、`spin.toml` の `ref` を新しいタグ（`"vX.Y.Z"`）に書き換えます。
-2. 手元で、`gem install cybertrain` で CLI を同じバージョンにそろえます。
-3. サーバーでも、`notes` ユーザーで同じバージョンの CLI を入れます
-   （`gem install --user-install cybertrain -v X.Y.Z`）。二つがずれているとデプロイが止まります
-   （3-4）。
-
-続けて、手元で:
+手元で、新しいリリースの CLI を入れ、アプリの更新を任せます:
 
 ```sh
-rm spin.lock              # spin lock だけでは固定済みのコミットが残る
-cybertrain spin lock      # 新しいタグのコミットを spin.lock に固定する
-SPIN_DEBUG=1 cybertrain spin run gen   # 生成コードがフレームワークに合わせて変わることがある
-cybertrain test           # アプリのテスト
+gem install cybertrain -v X.Y.Z   # 新しいリリースのコマンド
+cybertrain update         # spin.toml・spin.lock・Dockerfile・CI のワークフローを書き換え、ロックし直し、テストを実行する
 cybertrain server         # 動作確認
 git add -A && git commit -m "Update cybertrain"
 git push
 ```
+
+`cybertrain update` は `spin.toml` の `ref` を新しいタグ（`"vX.Y.Z"`）に向け、`spin.lock` から
+フレームワークの表を外してロックし直し（`spin lock` だけでは固定済みのコミットが残ります）、
+`cybertrain test` と同じようにテストを実行します。テストの前に生成もするので、フレームワークに合わせて
+変わった生成コードもここで書き出されます。そのあとサーバーでも、`notes` ユーザーで同じバージョンの CLI を
+入れます（`gem install --user-install cybertrain -v X.Y.Z`）。二つがずれているとデプロイが止まります
+（3-4）。
 
 そのあと普段どおりデプロイします。新しい `cybertrain` が固定している Spinel のリリース
 （`Cybertrain::SPINEL_TAG`。そのタグの [`.github/workflows/ci.yml`](https://github.com/saeki-mototsune/cybertrain/blob/main/.github/workflows/ci.yml) の `SPINEL_TAG` と同じもの）が上がっていたら、

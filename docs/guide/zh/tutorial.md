@@ -1,5 +1,5 @@
 ---
-source_sha256: 6089daf50cee57c1a9721c18dbb9a850c8b9b6fdc50d6498999b523a0bb023a4
+source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails 入门指南中的博客（带评论的文章）：安装、生成脚手架、添加验证、执行迁移、把评论嵌套在文章之下，并用 cybertrain test 测试应用。"
@@ -83,7 +83,7 @@ version = "0.1.0"
 cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }
 ```
 
-然后它会确保 Spinel 已安装（第一次时，这意味着要把锁定版本的 Spinel 构建到 `~/.cybertrain` 中：需要几分钟，仅一次；参见[第 00 步](#requirements)），并运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `SPIN_DEBUG=1 spin run gen`（以 spin 的调试模式构建 gen），就像 `rails new` 会运行 `bundle install` 一样，所以 `cybertrain server` 可以立即使用。最后它会打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。
+然后它会确保 Spinel 已安装（第一次时，这意味着要把锁定版本的 Spinel 构建到 `~/.cybertrain` 中：需要几分钟，仅一次；参见[第 00 步](#requirements)），并运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `./build/bin/gen`（先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建），就像 `rails new` 会运行 `bundle install` 一样，所以 `cybertrain server` 可以立即使用。最后它会打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。
 
 > [!NOTE]
 > 如果 Spinel 或两个 `spin` 步骤之一失败，已写出的文件会保留，`new` 以状态码 1 退出，并打印排除原因后需要运行的命令（对于 Spinel：先运行 `cybertrain setup`，再在新目录中运行 `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。`--skip-spin` 只写出文件；`--path DIR` 改为依赖本地检出的代码，`--git URL [--ref R]` 依赖位于 URL 的框架（分支或标签 R），`--version V` 则在 `cybertrain` 进入 `spin-index` 后依赖索引中的版本。
@@ -233,11 +233,11 @@ end
 > 把 schema 和路由转换成 `gen/`，创建 SQLite 数据库，启动服务器。
 
 ```shell 终端 — blog/
-cybertrain db migrate    # spin run gen; spin run db -- migrate; spin run gen（gen 和 db 为调试模式）
+cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen（每个只在其源文件变了时才重新构建）
 cybertrain server        # http://127.0.0.1:3000；修改 Ruby 后立即由 CRuby 反映，随后换成编译版；视图两者都不需要
 ```
 
-`spin run gen` 读取 `db/schema.rb` 和 `config/routes.rb`，扫描 `app/` 并写入 `gen/`；`spin run db -- migrate` 执行 `db/migrate/*.rb` 并重写 `db/schema.rb`。顺序很重要：第一次 `spin run gen` 把新迁移放进 `gen/migrations.rb`（`bin/db.rb` 会 require 它），第二次则根据重写后的 `db/schema.rb` 构建模型。
+gen（`build/bin/gen`，由 `bin/gen.rb` 编译而来）读取 `db/schema.rb` 和 `config/routes.rb`，扫描 `app/` 并写入 `gen/`；`build/bin/db migrate`（由 `bin/db.rb` 编译而来）执行 `db/migrate/*.rb` 并重写 `db/schema.rb`。CLI 自己运行这两个二进制文件，只有当某个源文件变了时，才让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）。顺序很重要：第一次运行 gen 会把新迁移放进 `gen/migrations.rb`（`bin/db.rb` 会 require 它），第二次则根据重写后的 `db/schema.rb` 构建模型。
 
 `cybertrain server` 在一秒内就从 CRuby 提供应用，并在后台用 Spinel 构建它。第一次构建要编译整个应用，需要几分钟；在它完成之前由 CRuby 预览响应，每个页面的右下角都会说明这一点：
 
@@ -254,7 +254,7 @@ cybertrain server        # http://127.0.0.1:3000；修改 Ruby 后立即由 CRub
 <!-- list: points -->
 - 修改 schema、路由，控制器或模型的回调和实例变量，辅助方法、组件或作业，或者某个资源之后，重新运行 `cybertrain spin run gen` 并提交 `gen/`。开发服务器会替你完成这一步，而 `cybertrain spin run gen -- --check` 只列出哪些内容已经过时，不写入任何东西。
 - 用 `cybertrain server 4000`（或 `PORT=4000`）更改端口。
-- `spin run db` 要求在参数前加上 `--`，`cybertrain db` 会替你加上；`cybertrain db status` 和其他数据库命令也是如此。
+- `cybertrain db` 先生成，再带着它的参数运行 `build/bin/db`；`cybertrain db status` 和其他数据库命令也是如此。
 
 > [!RULE]
 > ### 控制台不是 Ruby

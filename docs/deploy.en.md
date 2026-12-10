@@ -952,26 +952,27 @@ sudo systemctl start notes
 
 This section is the order of an upgrade on this tutorial's server. The whole
 procedure, the same for every release (regenerating, running the generators
-again, the tests), and what each release asks of an app are in
-[the upgrading guide](guide/upgrading.md). In this order:
+again, the tests), the steps for doing the edits by hand, and what each
+release asks of an app are in [the upgrading guide](guide/upgrading.md).
 
-1. Locally, change the `ref` in `spin.toml` to the new tag (`"vX.Y.Z"`).
-2. Locally, bring the CLI to the same version with `gem install cybertrain`.
-3. On the server, as the `notes` user, install the same version of the CLI:
-   `gem install --user-install cybertrain -v X.Y.Z`. The deploy stops when
-   the two differ (3-4).
-
-Then, locally:
+Locally, install the new release's CLI and let it move the app:
 
 ```sh
-rm spin.lock              # spin lock alone keeps the commit it has locked
-cybertrain spin lock      # pin the new tag's commit in spin.lock
-SPIN_DEBUG=1 cybertrain spin run gen   # the generated code may change with the framework
-cybertrain test           # the application's tests
+gem install cybertrain -v X.Y.Z   # the new release's command
+cybertrain update         # edits spin.toml, spin.lock, the Dockerfile and the CI workflow, relocks, runs the tests
 cybertrain server         # check that it works
 git add -A && git commit -m "Update cybertrain"
 git push
 ```
+
+`cybertrain update` points the `ref` in `spin.toml` at the new tag
+(`"vX.Y.Z"`), removes the framework's tables from `spin.lock` and relocks
+(`spin lock` alone keeps the commit it has locked), then runs the tests as
+`cybertrain test` does, which generates first: the generated code may
+change with the framework. Then, on the server, as the `notes` user,
+install the same version of the CLI:
+`gem install --user-install cybertrain -v X.Y.Z`. The deploy stops when the
+two differ (3-4).
 
 Then deploy as usual. If the Spinel release the new `cybertrain` pins
 (`Cybertrain::SPINEL_TAG`; the same as `SPINEL_TAG` in that tag's

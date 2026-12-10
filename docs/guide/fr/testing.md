@@ -1,5 +1,5 @@
 ---
-source_sha256: 14563c55fe65d5a9442e7d2f988112242b4ff946e5855c024d1230e5e46de998
+source_sha256: 63a21333a85578262d4992e34286281d87181f221280d3ec5657fc58a152cdb6
 ---
 # Tester une application
 
@@ -111,8 +111,11 @@ cybertrain test -n test_creates_an_article              # ou par le nom de sa m�
 cybertrain test -n /article/                            # les tests dont le nom contient « article »
 ```
 
-`cybertrain test` lance `SPIN_DEBUG=1 spin run gen` (gen construit dans le
-mode de débogage de spin, comme toutes les commandes du CLI le construisent),
+`cybertrain test` lance `./build/bin/gen` (construit d’abord avec
+`SPIN_DEBUG=1 spin build gen`, dans le mode de débogage de spin, seulement si
+un fichier dont il est issu a changé, comme toutes les commandes du CLI qui
+lancent `build/bin/gen` le construisent&nbsp;; l’aperçu CRuby de
+`cybertrain server` lance à la place `bin/gen.rb` sous CRuby),
 qui écrit `gen/tests.rb` (le programme) et une copie réécrite de chaque classe
 de test sous `gen/test/`, tous deux validés avec le reste de `gen/`&nbsp;; il
 compile ensuite `gen/tests.rb` en `build/test/tests` (une compilation de
@@ -187,8 +190,10 @@ fichier sous `test/` recompile le programme.
 choisissent quels tests s’exécutent, pas ce qui est compilé&nbsp;: le programme
 contient toujours tous les tests, donc changer de filtre réutilise le
 binaire, et modifier n’importe quel test (ou toute autre chose dont le
-programme est construit) recompile tout le programme, après avoir
-reconstruit `bin/gen`. Mesuré les 2026-11-12 et 2026-11-13 sur une machine
+programme est construit) recompile tout le programme. gen lui-même
+n’est reconstruit d’abord que si ce dont il est issu a changé
+(`bin/gen.rb`, `config/routes.rb`, `db/schema.rb`, le framework, `spin.toml`,
+`spin.lock`), pas pour un test. Mesuré les 2026-11-12 et 2026-11-13 sur une machine
 cloud partagée à 4 vCPU (votre propre machine donnera d’autres
 chiffres)&nbsp;: les 149 tests en 21 fichiers d’examples/blog ont compilé en
 environ 527 s la première fois (toute la première exécution a pris 656 s,
@@ -213,6 +218,10 @@ feraient qu’une dans un seul programme&nbsp;: déplacez une aide partagée dan
 
 ### La base de test
 
+Sur MySQL, les tests tournent sur la base que nomme `DATABASE_URL`, dont le nom
+doit finir par `_test` et que le programme vide et migre sous ses propres
+garde-fous ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql))&nbsp;;
+le reste de cette section concerne SQLite.
 Les tests tournent sur `storage/test.sqlite3`, que le programme supprime et
 migre à nouveau à chaque exécution&nbsp;; `CYBERTRAIN_TEST_DATABASE` désigne
 un autre fichier à la place. Un `CYBERTRAIN_ENV` ou un `CYBERTRAIN_DATABASE`

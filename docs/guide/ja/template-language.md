@@ -1,5 +1,5 @@
 ---
-source_sha256: 8b55b728745ad20a98f857fac2e714e1f8120561c64374ce27f98f54af6f19d6
+source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -81,7 +81,7 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のよ�
 ### 変数
 
 - **`@ivar`** は `env["ivar"]` を直接読みます — `@` は表面上の構文にすぎません。D9 にあるとおり、ひとつの環境の Hash の中で「post は `@post` でもあり、ローカル変数 `post` でもある」のです。存在しないインスタンス変数は単に `nil` です：`[<%= @missing %>]` は `[]` をレンダリングし、決してエラーになりません。
-- **素のローカル変数名**（`post`、`title`）も `env["name"]` を読みますが、キーが**まったく**存在しない場合、インタープリターは代わりに引数なしのヘルパー呼び出しとして扱います。キーが存在する場合は（たとえば、渡されなかったが宣言された strict local のように `nil` に束縛されていても）、ヘルパーにフォールバックせずにその値を返します。これが、`<%= csrf_meta_tags %>` と `<%= flash %>` が括弧なしで動き、`<%= nope %>` が「no such local」のエラーではなく `"undefined helper 'nope'"` で失敗する理由です。
+- **素のローカル変数名**（`post`、`title`）も `env["name"]` を読みますが、キーが**まったく**存在しない場合、インタープリターは代わりに引数なしのヘルパー呼び出しとして扱います。キーが存在する場合は（`render "row", post: nil` のように `nil` に束縛されていても）、ヘルパーにフォールバックせずにその値を返します。これが、`<%= csrf_meta_tags %>` と `<%= flash %>` が括弧なしで動き、`<%= nope %>` が「no such local」のエラーではなく `"undefined helper 'nope'"` で失敗する理由です。
 - ローカル変数は、`each`/`each_with_index` のブロックパラメーター、`form_with` のブロックパラメーター、パーシャルの strict locals、そして `<% name = expr %>` から来ます。
 
 ### メソッド呼び出し
@@ -183,8 +183,8 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 | レシーバー | ブロックを取るメソッド | ブロックの値の使われ方 |
 | --- | --- | --- |
-| `Array` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 変換後の値、判定、加える値、並べ替えのキー、グループのキー |
-| `Hash` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同じで、ブロックには `\|key, value\|` が渡されます（パラメーターが 1 つなら `[key, value]` の組）。`select`/`reject` は Hash を返し、ほかは組に対して Array のメソッドが返すものを返します |
+| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 変換後の値、判定、加える値、並べ替えのキー、グループのキー |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同じで、ブロックには `\|key, value\|` が渡されます（パラメーターが 1 つなら `[key, value]` の組）。`select`/`filter`/`reject` は Hash を返し、ほかは組に対して Array のメソッドが返すものを返します |
 | `tag` ビルダー | すべての要素（`tag.div do ... end`） | その**出力**が要素の内容になります（[tag ビルダー](#the-tag-builder)） |
 
 ```erb
@@ -220,7 +220,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 ## 型ごとのメソッドテーブル
 
-`nil?`、`present?`、`blank?` は型ごとのディスパッチの**前に**確認されるので、モデルやヘルパーが返したオブジェクトも含めて、どの値に対しても使えます（`blank?` は、`nil`/`false`/空の `SafeString`/`String`/`Array`/`Hash`/`Errors`/`Params` 以外では `false` です）。算術（`+ - * / %`）と比較（`== != < > <= >=`）は**中置演算子**としてだけ存在し、決して `.method` の呼び出しにはなりません — この文法では、演算子の記号が `.` の後に来ることはありえません。
+`nil?`、`present?`、`blank?` は型ごとのディスパッチの**前に**確認されるので、モデルやヘルパーが返したオブジェクトも含めて、どの値に対しても使えます（`blank?` は、`nil`/`false`、空か空白だけの `SafeString` や `String`、空の `Array`/`Hash`/`Errors`/`Params` 以外では `false` です）。算術（`+ - * / %`）と比較（`== != < > <= >=`）は**中置演算子**としてだけ存在し、決して `.method` の呼び出しにはなりません — この文法では、演算子の記号が `.` の後に来ることはありえません。
 
 | 型 | メソッド | 例 |
 | --- | --- | --- |
@@ -234,12 +234,13 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`、および `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)` `empty?`、および `params[key]` | `params[:id]` |
 | `Page`（`Relation#page`） | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
+| `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s`（`""` を返す） | |
 
 インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は任意のキーをその `to_s` で照合し（`h[:k]` と `h["k"]` は同じエントリー）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
 
-上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。
+上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` の除算は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。`Float` のゼロによる剰余は `Float#%` に任されます（CRuby では `ZeroDivisionError` を出します）。
 
 ## テンプレート内のモデル
 
@@ -276,7 +277,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `options_for_select` | `options_for_select(choices, selected = nil)` | `f.select` の選択肢（下記）の `<option>` の行。`selected` は値か値の Array で、String として比べる |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | レコードごとに 1 つの `<option>`。値とテキストは `f.collection_select` と同じように読む |
 | `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | リクエストのロケールでの `key` のテキストを、エスケープして返す。`posts/index.html.erb` の `t(".title")` は `posts.index.title` を、パーシャル `posts/_form.html.erb` では `posts.form.title` を読む。`_html` で終わるキーは HTML を出力し、値をエスケープする（[国際化](i18n.md#looking-up-text)） |
-| `l`, `localize` | `l(time_or_date, format: :short, locale:)` | ロケールの `time.formats` / `date.formats`、またはロケールの曜日名・月名を使う strftime のパターン（[日付と時刻](i18n.md#dates-and-times)） |
+| `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | ロケールの `time.formats` / `date.formats`、またはロケールの曜日名・月名を使う strftime のパターン（[日付と時刻](i18n.md#dates-and-times)） |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | モデルなしのフォームのタグ：`label_tag(:term)` → `<label for="term">Term</label>`。`hidden_field_tag` は `autocomplete="off"` を書く。`submit_tag` の名前は `commit`。ほかのキーワードは属性になる（`id:` は名前から作った id を置き換える） |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | モデルも hidden フィールドもないチェックボックスで、チェックしないと何も送らない：`check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`。ほかのキーワードは属性 |
 | `render` | `render "name"` / `render "name", k: v` / `render partial: "name", locals: { k: v }` / `render partial: "comment", collection: @comments` / `render @comments` / `render component: "card", k: v` | [レイアウト、`yield`、`content_for`、パーシャル](#layouts-yield-content_for-partials)、[コレクション](#collections)、[コンポーネント](#components)を参照 |
@@ -318,7 +319,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | トークンと `mode=json`（または `"raw"`）付きのストリームのエンドポイントのパス |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`。レコードならその `dom_id`。属性は渡したときだけ書く |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | `*.turbo_stream.erb` のテンプレート用の `<turbo-stream action="...">` 要素 1 つ。ターゲットは DOM の id かレコード。ブロック、`partial:`（`locals:` 付き）、`html:` のちょうど 1 つ |
-| `time_tag` | `time_tag(time, text = nil, format:, class:, id:, title:, data:)`、またはブロック付き | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`。Date なら `2026-11-10`。`format:` がなければテキストはロケールの `:default` の書式。`format:` は書式名（`:short`、`:long`、そのほか辞書にあるもの。リクエストのロケールで `l` が整形する）か、strftime の String（英語の曜日名と月名。知らない指示子は例外になり、strftime が別の意味に読む幅やフラグも同じ：`%6L` は `%6N` を使う。`:` は `%:z` の中だけ。`%F %T %D %R %r %c %x %X %v` にはパディングのフラグを付けられない。数値の幅はパディングを置き換え、`%5e` は `"    5"` になる） |
+| `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`、またはブロック付き | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`。Date なら `2026-11-10`。`format:` がなければテキストはロケールの `:default` の書式。`format:` は書式名（`:short`、`:long`、そのほか辞書にあるもの。リクエストのロケールで `l` が整形する）か、strftime の String（英語の曜日名と月名。知らない指示子は例外になり、strftime が別の意味に読む幅やフラグも同じ：`%6L` は `%6N` を使う。`:` は `%:z` の中だけ。`%F %T %D %R %r %c %x %X %v` にはパディングのフラグを付けられない。数値の幅はパディングを置き換え、`%5e` は `"    5"` になる） |
 
 ヘルパーのテキスト引数はすべて 1 つの規則に従います：`SafeString` はエスケープされずにそのまま通り、それ以外はエスケープされます — `link_to raw('<b>raw</b>'), post` は太字のタグを文字どおりに出力しますが、`link_to post.title, post` はエスケープします。
 
@@ -434,7 +435,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-どちらも、アプリケーションのヘルパーを使って HTML を String で返します。パスヘルパーは動き（`article_path(article)`）、strict locals は検査され、フォーム（`form_with`、`button_to`）は認証トークンなしでレンダリングされます（Turbo のページは `csrf_meta_tags` のトークンを送信します）。リクエストを必要とするヘルパーは `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）を出します：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（そのため `csp_meta_tag` と、`nonce: true` を渡したタグヘルパーも）、`javascript_importmap_tags`、あらゆる `*_url` ヘルパー、`turbo_stream_from ... ws: true` です。`paginate` のリンクは、パス自身のクエリ文字列だけを持ちます。（単体テストで作るような素の `Cybertrain::Template::Helpers.new(nil)` は、それらに代わりに空の値で応えます。）
+どちらも、アプリケーションのヘルパーを使って HTML を String で返します。パスヘルパーは動き（`article_path(article)`）、strict locals は検査され、フォーム（`form_with`、`button_to`）は認証トークンなしでレンダリングされます（Turbo のページは `csrf_meta_tags` のトークンを送信します）。リクエストを必要とするヘルパーは `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）を出します：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（そのため `csp_meta_tag` と、`nonce: true` を渡したタグヘルパーも）、`javascript_importmap_tags`、あらゆる `*_url` ヘルパー、`turbo_stream_from ... ws: true` です。`paginate` のリンクは、パス自身のクエリ文字列だけを持ちます。（単体テストで作るような素の `Cybertrain::Template::Helpers.new(nil)` は、それらに例外を出さずに応えます：空の値で応えますが、`javascript_importmap_tags` はそれでもタグを出力し、`*_url` ヘルパーはそれでも `Cybertrain::Views.url_resolver` を呼びます。`turbo_stream_from ... ws: true` は、そこでも `OutsideRequest` を出します。）
 
 ## レイアウト、`yield`、`content_for`、パーシャル
 
@@ -532,7 +533,7 @@ end
 | `foo (x)`、`foo [x]`（空白は許容され、警告が出ることもある） | どちらも厳格な `SyntaxError` — 呼び出しの `(` やインデックスの `[` の前に空白は置けない |
 | ネストした括弧なしの呼び出しは Ruby 自身のパーサーが解決する | 括弧なしの引数を取れるのは、式の中の最も外側の呼び出しだけ |
 | 宣言されていない・綴りを間違えた属性は確実に `NoMethodError` を出す | 生成されたモデルは `"undefined method 'x' for Post"`（`Template::RuntimeError`）を出し、存在する `nil` の属性は空としてレンダリングする。`attribute_or_method?` をオーバーライドしていない手書きのモデルは、未知の名前を空としてレンダリングする |
-| `1 / 0` と `1.0 / 0` はどちらも `ZeroDivisionError` を出す | `Integer` のゼロによる除算・剰余は `"divided by 0"` を出す。`Float` は IEEE-754 に従い（`Infinity`/`NaN`）、エラーにならない |
+| `1 / 0` は `ZeroDivisionError` を出し、`1.0 / 0` は `Infinity` | 同じ。ただし `Integer` のゼロによる除算・剰余は `Template::RuntimeError`（`"divided by 0"`）を出す。`Float` の除算は IEEE-754 に従い（`Infinity`/`NaN`）、エラーにならない。`Float` のゼロによる剰余は `Float#%` に任される（CRuby では `ZeroDivisionError`） |
 | `distance_of_time_in_words` や複数形化は i18n のロケールをサポートする | `time_ago_in_words`、`distance_of_time_in_words`、数値ヘルパー、`time_tag` はロケールの辞書を読む。`pluralize` の語形変化は英語だけ（[国際化](i18n.md#helpers-that-follow-the-locale)） |
 | `app/helpers` のモジュールはすべて混ぜ込まれる。シグネチャは自由で、ヘルパーがフレームワークのものを上書きできる | モジュールはビルド時に走査され、生成された `case` になる：名前付きのパラメーターだけ、省略可能なものは 3 つまで、フレームワークのヘルパー名と `_path`/`_url` で終わる名前は不可（[アプリケーションのヘルパー](#application-helpers)） |
 | ViewComponent：`render CardComponent.new(title: "x")`、`with_collection`、スロット | 名前による `render component: "card", title: "x"`、ブロックからの `content`、ただ一つの必須キーワードと同じ名前のコンポーネントには `collection:`。スロットはない（[コンポーネント](#components)、[コレクション](#collections)） |

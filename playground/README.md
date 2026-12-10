@@ -272,15 +272,15 @@ the address probe and the bind, not from `docker run`); A9, CRuby answered
 | C1-C4 | `CODESPACES=true`: the cookie keeps the default, `SameSite=Lax` without `Secure` or `Partitioned`; the banner shows the forwarded URL; interactive and login shells started with `PATH=/usr/bin:/bin` find `spin` in `/opt/cybertrain/bin`; with a stand-in for VS Code's `code` on `PATH`, `playground-server` opens `PLAYGROUND.md` and then the forwarded URL with `--openExternal` |
 | F1 | `CYBERTRAIN_SESSION_SAME_SITE=lax` stops the app at boot, under CRuby and as the compiled binary, which the supervisor tries as soon as the startup build finds it up to date: the log names the valid values and says the binary failed, and the server answers 503 with a page that names them for both (the supervisor outlives its children, so the container does not exit) |
 | E1 | A `cp -a` copy of the blog starts without compiling (its binary and the shim's libraries keep the image's mtimes once the startup build has ended) |
-| B1-B3 | No network: the repository URL reaches the mirror; `cybertrain new` in `/workspace` locks the blog's commits (the framework's and spinel-http's, from their mirrors); the new app builds |
+| B1-B3 | No network: the repository URL reaches the mirror; `cybertrain new` in `/workspace` locks the blog's commits (the framework's, spinel-http's, spinel-mysql's and spinel-telemetry's, from their mirrors); the new app builds |
 
 ## CI and publishing
 
 [.github/workflows/playground-image.yml](../.github/workflows/playground-image.yml)
 ("Playground image") runs on pull requests that touch `playground/` (except
 this README), `.devcontainer/`, the workflow itself, or what the image is
-built with: the CLI's files, `cybertrain.gemspec`, `cybertrain/version.rb`
-and `spin.toml` (the build runs `cybertrain setup` and `cybertrain doctor`),
+built with: the CLI's files, `cybertrain.gemspec`, `cybertrain/version.rb`,
+`spin.toml` and `spin.lock` (the build runs `cybertrain setup` and `cybertrain doctor`),
 and the CRuby preview (`cybertrain/preview.rb`, `cybertrain/preview/`,
 `cybertrain/dev/`), which the image warms and the smoke test drives. It
 does not push there. A change to the rest of the framework alone does not

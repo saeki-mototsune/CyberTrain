@@ -1,5 +1,5 @@
 ---
-source_sha256: 6089daf50cee57c1a9721c18dbb9a850c8b9b6fdc50d6498999b523a0bb023a4
+source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Соберите блог из Rails Getting Started — статьи с комментариями — на CyberTrain: установка, скаффолды, валидации, миграции, комментарии, вложенные в статьи, и тесты командой cybertrain test."
@@ -121,7 +121,8 @@ cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.
 зафиксированного релиза Spinel в `~/.cybertrain`: несколько минут, один раз; см.
 [шаг 00](#requirements)), и запускает `spin lock` (spin загружает фреймворк в
 свой кэш `~/.cache/spin/packages/` и фиксирует коммит в `spin.lock`) и
-`SPIN_DEBUG=1 spin run gen` (gen собирается в отладочном режиме spin) —
+`./build/bin/gen` (сначала собранный через `SPIN_DEBUG=1 spin build gen`, в
+отладочном режиме spin) —
 примерно так же, как `rails new` запускает `bundle install`,
 — так что `cybertrain server` сразу работает. В конце она выводит следующие
 шаги. Ничего из фреймворка в приложение не копируется; закоммитьте `spin.toml`
@@ -332,13 +333,17 @@ end
 > сервер.
 
 ```shell терминал — blog/
-cybertrain db migrate    # spin run gen; spin run db -- migrate; spin run gen (gen и db в отладочном режиме)
+cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen (каждый пересобирается, только если изменились его исходники)
 cybertrain server        # http://127.0.0.1:3000; правки Ruby видны сразу (CRuby), затем скомпилированными; представлениям не нужно ни то, ни другое
 ```
 
-`spin run gen` читает `db/schema.rb` и `config/routes.rb`, сканирует `app/` и
-записывает `gen/`; `spin run db -- migrate` применяет `db/migrate/*.rb` и
-перезаписывает `db/schema.rb`. Порядок важен: первый `spin run gen` помещает
+gen (`build/bin/gen`, скомпилированный из `bin/gen.rb`) читает
+`db/schema.rb` и `config/routes.rb`, сканирует `app/` и записывает `gen/`;
+`build/bin/db migrate` (скомпилированный из `bin/db.rb`) применяет
+`db/migrate/*.rb` и перезаписывает `db/schema.rb`. CLI сам запускает оба
+бинарника и просит spin собрать один из них (`SPIN_DEBUG=1 spin build gen`, в
+отладочном режиме spin), только если изменился файл, из которого он
+компилируется. Порядок важен: первый запуск gen помещает
 новую миграцию в `gen/migrations.rb`, который подключает `bin/db.rb`, а второй
 строит модели по перезаписанному `db/schema.rb`.
 
@@ -368,8 +373,8 @@ Ctrl-C его останавливает.
   делает это за вас, а `cybertrain spin run gen -- --check` перечисляет
   устаревшее, ничего не записывая.
 - Порт меняется так: `cybertrain server 4000` (или `PORT=4000`).
-- `cybertrain db` добавляет `--`, который нужен `spin run db` перед
-  аргументами; `cybertrain db status` и другие команды базы данных работают
+- `cybertrain db` выполняет генерацию, затем запускает `build/bin/db` со
+  своими аргументами; `cybertrain db status` и другие команды базы данных работают
   так же.
 
 > [!RULE] Правило Spinel: консоль — не Ruby

@@ -46,7 +46,10 @@ in the pull request that adds the API.
 ## The same application on SQLite and on MySQL
 
 An application chooses its database when it is built: SQLite with
-`require "cybertrain"`, MySQL 8.0 with `require "cybertrain/mysql"`
+`require "cybertrain"` (or `require "cybertrain/core"`, the framework
+without its optional subsystems), MySQL 8.0 with `require
+"cybertrain/mysql"` (or `require "cybertrain/core/mysql"`, the same
+without them)
 ([configuration guide, "MySQL"](guide/configuration.md#mysql); D96). Its
 code is the same on both, and models, migrations, the tests and the
 framework's services answer the same. These are the differences kept on
@@ -177,7 +180,10 @@ header, the stream protocol).
    release (0.x to 0.x+1) may carry compatibility changes; a patch release
    (0.x.y to 0.x.y+1) carries none. The release notes are generated from
    pull request titles, so the title says "compatibility:" or names the
-   change plainly.
+   change plainly. One exception so far: 0.5.1 renamed the error reports'
+   sender to telemetry, in a patch release, because the 0.5.0 names keep
+   working until a later minor release removes them
+   ([From 0.5.0 to 0.5.1](guide/upgrading.md#from-050-to-051)).
 4. **The upgrading guide gets the entry.** The release's section under
    "Notes by version" in [docs/guide/upgrading.md](guide/upgrading.md) says
    what changed and what to do, by topic, with the steps in the order to

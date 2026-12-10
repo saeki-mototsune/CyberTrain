@@ -101,8 +101,10 @@ cybertrain test -n test_creates_an_article              # or by its method name
 cybertrain test -n /article/                            # the tests whose name contains "article"
 ```
 
-`cybertrain test` runs `SPIN_DEBUG=1 spin run gen` (gen built in spin's debug
-mode, as every command of the CLI builds it), which writes `gen/tests.rb` (the
+`cybertrain test` runs `./build/bin/gen` (built first with `SPIN_DEBUG=1 spin
+build gen`, in spin's debug mode, only when a file it is compiled from
+changed, as every command of the CLI that runs `build/bin/gen` builds it;
+`cybertrain server`'s CRuby preview runs `bin/gen.rb` under CRuby instead), which writes `gen/tests.rb` (the
 program) and a rewritten copy of each test class under `gen/test/`, both
 committed with the rest of `gen/`; it then compiles `gen/tests.rb` into
 `build/test/tests` (a release build, as `cybertrain build` compiles the
@@ -169,8 +171,10 @@ Adding or deleting a file under `test/` compiles the program again.
 **What a change costs.** A file argument and `-n` choose which tests run,
 not what is compiled: the program always holds every test, so changing the
 filter reuses the binary, and editing any test (or anything else the
-program is built from) compiles the whole program again, and rebuilds
-`bin/gen` first. Measured on 2026-11-12 and 2026-11-13 on a shared 4-vCPU
+program is built from) compiles the whole program again. gen itself is
+rebuilt first only when what it is compiled from changed (`bin/gen.rb`,
+`config/routes.rb`, `db/schema.rb`, the framework, `spin.toml`,
+`spin.lock`), not for a test. Measured on 2026-11-12 and 2026-11-13 on a shared 4-vCPU
 cloud machine (a machine of your own will differ): examples/blog's 149
 tests in 21 files compiled in about 527 s the first time (the whole first
 run took 656 s, the binary is 10.2 MB), and a later `cybertrain test
@@ -192,6 +196,9 @@ helper to `test/support/`, or into the class), and for the other cases of
 
 ### The test database
 
+On MySQL the tests run on the database `DATABASE_URL` names, which must end
+in `_test` and which the program empties and migrates under its own guards
+([MySQL](configuration.md#mysql)); the rest of this section is SQLite's.
 The tests run on `storage/test.sqlite3`, which the program deletes and
 migrates again at every run; `CYBERTRAIN_TEST_DATABASE` names another file
 instead. An exported `CYBERTRAIN_ENV` or `CYBERTRAIN_DATABASE` is not read:
