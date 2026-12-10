@@ -97,8 +97,8 @@ module Cybertrain
                        assert_not assert_not_empty assert_not_equal assert_not_includes assert_not_nil assert_nothing_raised
                        assert_raises assert_redirected_to assert_response assert_select assert_turbo_stream clear_enqueued_jobs
                        flunk freeze_time perform_enqueued_jobs refute render_inline setup teardown test travel travel_back
-                       travel_to cookies delete fixture_file_upload form_request get head header_names initialize
-                       integration_response integration_target patch post put response with_forgery_protection with_query abort at_exit binding caller catch exit fail fork format
+                       travel_to cookies delete encoded_request fixture_file_upload form_request get head header_names initialize
+                       integration_response integration_target json_request pairs_request patch post put query_pairs response with_forgery_protection with_query abort at_exit binding caller catch exit fail fork format
                        gets lambda load loop open p print printf proc putc puts raise rand readline readlines
                        select sleep spawn sprintf srand system throw trap warn] +
                     ["require", "require_relative"]).freeze

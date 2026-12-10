@@ -17,5 +17,7 @@ ok   the top-level assert_redirected_to reduces a URL on the test host too
 ok   every status Symbol the controller knows, and Rails' :missing
 ok   Rails' CGI-style header names
 ok   Date, Time, Float, Integer, booleans and nil in params: are sent as the casts read them back
+ok   as: :json sends post, patch, put and delete params as a JSON body
+ok   an Array in params: is sent as a list, key[] once a value, as a form sends it
 ok   fixture_file_upload in params: sends post, patch and put as multipart/form-data
-20 tests, 208 assertions, 0 failures
+22 tests, 226 assertions, 0 failures

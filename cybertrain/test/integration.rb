@@ -6,6 +6,7 @@
 # The bundle (gen/tests.rb) includes the application's Gen::UrlHelpers, so
 # `article_path(article)` works in a test as in a controller.
 require "date"
+require "uri"
 require "cybertrain/cast"
 require "cybertrain/zoned_time"
 require "cybertrain/test"
@@ -70,31 +71,97 @@ module Cybertrain
     end
 
     # Writes params' pairs into out (files into uploads) under prefix
-    # (`""` at the top).
+    # (`""` at the top). An Array is refused: a Hash holds one value a key.
     # @return [nil]
     # @api private
     def self.flatten_into(out, uploads, prefix, params)
+      pairs = no_pairs
+      pairs_into(pairs, uploads, prefix, params, false)
+      pairs.each { |pair| out[pair[0]] = pair[1] }
+      nil
+    end
+
+    # Like {flatten_params}, as `[key, value]` pairs in order, so that an
+    # Array of scalars can be sent as a form sends a list:
+    # `{ room: { user_ids: [1, 2] } }` gives `["room[user_ids][]", "1"]`
+    # and `["room[user_ids][]", "2"]`, which the application reads back as
+    # `params.nested(:room).list(:user_ids)` (`user_ids: []` in `permit`).
+    # An Array of Hashes or Arrays is refused.
+    # @param params [Hash]
+    # @param uploads [Array<Upload>] appended to (each file value)
+    # @return [Array<Array<String>>]
+    # @api private
+    def self.flatten_pairs(params, uploads)
+      pairs = no_pairs
+      pairs_into(pairs, uploads, "", params, true)
+      pairs
+    end
+
+    # An empty, typed list of pairs (rule 9).
+    # @return [Array<Array<String>>]
+    # @api private
+    def self.no_pairs
+      Array.new(0) { ["", ""] }
+    end
+
+    # The pairs as `application/x-www-form-urlencoded` text (also a query
+    # string), a key repeated as often as it is in pairs.
+    # @param pairs [Array<Array<String>>]
+    # @return [String]
+    # @api private
+    def self.encode_pairs(pairs)
+      out = +""
+      pairs.each do |pair|
+        out << "&" unless out.empty?
+        out << URI.encode_www_form_component(pair[0]) << "=" << URI.encode_www_form_component(pair[1])
+      end
+      out
+    end
+
+    # Writes params' pairs into pairs (files into uploads) under prefix;
+    # `lists` true takes an Array of scalars as repeated `key[]` pairs.
+    # @return [nil]
+    # @api private
+    def self.pairs_into(pairs, uploads, prefix, params, lists)
       params.each do |k, v|
         key = prefix.empty? ? k.to_s : "#{prefix}[#{k}]"
         case v
         when Hash
-          flatten_into(out, uploads, key, v)
-        when String, Symbol, Integer, Float, TrueClass, FalseClass
-          out[key] = v.to_s
-        when nil
-          out[key] = ""
-        when Time
-          out[key] = Cybertrain::Cast.sql_datetime(v)
-        when Cybertrain::ZonedTime
-          out[key] = Cybertrain::Cast.sql_datetime(v.to_time)
-        when Date
-          out[key] = v.to_s
-        when Upload
-          uploads << Upload.new(key, v.filename, v.content_type, v.data)
+          pairs_into(pairs, uploads, key, v, lists)
+        when Array
+          unless lists
+            message = "params: values must be Strings or Hashes (got Array at #{key})"
+            raise ArgumentError, message
+          end
+          v.each { |item| item_into(pairs, uploads, "#{key}[]", item) }
         else
-          message = "params: values must be Strings or Hashes (got #{v.class.name} at #{key})"
-          raise ArgumentError, message
+          item_into(pairs, uploads, key, v)
         end
+      end
+      nil
+    end
+
+    # One value: a scalar as the text the model's cast reads back, a file
+    # into uploads.
+    # @return [nil]
+    # @api private
+    def self.item_into(pairs, uploads, key, v)
+      case v
+      when String, Symbol, Integer, Float, TrueClass, FalseClass
+        pairs << [key, v.to_s]
+      when nil
+        pairs << [key, ""]
+      when Time
+        pairs << [key, Cybertrain::Cast.sql_datetime(v)]
+      when Cybertrain::ZonedTime
+        pairs << [key, Cybertrain::Cast.sql_datetime(v.to_time)]
+      when Date
+        pairs << [key, v.to_s]
+      when Upload
+        uploads << Upload.new(key, v.filename, v.content_type, v.data)
+      else
+        message = "params: values must be Strings or Hashes (got #{v.class.name} at #{key})"
+        raise ArgumentError, message
       end
       nil
     end
@@ -262,45 +329,55 @@ module ActionDispatch
       integration_response(@integration_client.get(with_query(integration_target(path), params), header_names(headers)))
     end
 
-    # POST; `params:` go in the body as a form.
+    # POST; `params:` go in the body as a form, or as JSON with
+    # `as: :json` (see {#encoded_request}).
     # @param path [String]
     # @param params [Hash]
     # @param headers [Hash{String => String}]
+    # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
     # @api public
-    def post(path, params: {}, headers: {})
-      integration_response(form_request("POST", integration_target(path), params, header_names(headers)))
+    def post(path, params: {}, headers: {}, as: :form)
+      integration_response(encoded_request("POST", integration_target(path), params, header_names(headers), as))
     end
 
-    # PATCH; `params:` go in the body as a form.
+    # PATCH; `params:` go in the body as a form, or as JSON with
+    # `as: :json` (see {#encoded_request}).
     # @param path [String]
     # @param params [Hash]
     # @param headers [Hash{String => String}]
+    # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
     # @api public
-    def patch(path, params: {}, headers: {})
-      integration_response(form_request("PATCH", integration_target(path), params, header_names(headers)))
+    def patch(path, params: {}, headers: {}, as: :form)
+      integration_response(encoded_request("PATCH", integration_target(path), params, header_names(headers), as))
     end
 
-    # PUT; `params:` go in the body as a form.
+    # PUT; `params:` go in the body as a form, or as JSON with
+    # `as: :json` (see {#encoded_request}).
     # @param path [String]
     # @param params [Hash]
     # @param headers [Hash{String => String}]
+    # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
     # @api public
-    def put(path, params: {}, headers: {})
-      integration_response(form_request("PUT", integration_target(path), params, header_names(headers)))
+    def put(path, params: {}, headers: {}, as: :form)
+      integration_response(encoded_request("PUT", integration_target(path), params, header_names(headers), as))
     end
 
-    # DELETE; `params:` go in the body as a form.
+    # DELETE; `params:` go in the body as a form, or as JSON with
+    # `as: :json`.
     # @param path [String]
     # @param params [Hash]
     # @param headers [Hash{String => String}]
+    # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
     # @api public
-    def delete(path, params: {}, headers: {})
-      integration_response(@integration_client.delete(integration_target(path), Cybertrain::Test.flatten_params(params),
-                                                      header_names(headers)))
+    def delete(path, params: {}, headers: {}, as: :form)
+      target = integration_target(path)
+      return integration_response(json_request("DELETE", target, params, header_names(headers))) if json_encoding?(as)
+
+      integration_response(pairs_request("DELETE", target, query_pairs(params), header_names(headers)))
     end
 
     # HEAD: the GET route answers and the body is dropped, as the server
@@ -405,22 +482,77 @@ module ActionDispatch
 
     private
 
-    # The request of post, patch and put: a form, or multipart/form-data
+    # The request of post, patch and put: `as: :json` sends params as a
+    # JSON body ({#json_request}); otherwise a form ({#form_request}).
+    def encoded_request(method, target, params, headers, as)
+      return json_request(method, target, params, headers) if json_encoding?(as)
+
+      form_request(method, target, params, headers)
+    end
+
+    # true for `as: :json`, false for `as: :form`; anything else is refused.
+    def json_encoding?(as)
+      return true if as == :json
+      return false if as == :form
+
+      message = "as: #{as.inspect}: an integration request is sent as :form (the default) or :json"
+      raise ArgumentError, message
+    end
+
+    # params as a JSON body (`JSON.generate`, keys as strings), with
+    # `Content-Type: application/json` and `Accept: application/json`
+    # unless headers name them. The application reads it into params as it
+    # reads a client's (Cybertrain::JsonBody). Unlike Rails, the path gets
+    # no `.json`.
+    def json_request(method, target, params, headers)
+      sent = { "content-type" => "application/json", "accept" => "application/json" }
+      headers.each { |k, v| sent[k.downcase] = v }
+      @integration_client.request(method, target, JSON.generate(params), sent)
+    end
+
+    # The request of post, patch and put as a form: a form, or multipart/form-data
     # when a params value is a file (the Client's encoder; a PUT goes as a
     # POST carrying `_method=put`, as a browser's form does).
     def form_request(method, target, params, headers)
       uploads = Cybertrain::Test.no_uploads
-      fields = Cybertrain::Test.flatten_form(params, uploads)
-      if uploads.empty?
-        return @integration_client.patch(target, fields, headers) if method == "PATCH"
-        return @integration_client.put(target, fields, headers) if method == "PUT"
+      pairs = Cybertrain::Test.flatten_pairs(params, uploads)
+      return pairs_request(method, target, pairs, headers) if uploads.empty?
 
-        return @integration_client.post(target, fields, headers)
+      fields = { "" => "" }
+      fields.delete("")
+      pairs.each do |pair|
+        if fields.key?(pair[0])
+          message = "params: a list of several values (at #{pair[0]}) is not sent beside a file (fixture_file_upload)"
+          raise ArgumentError, message
+        end
+        fields[pair[0]] = pair[1]
       end
       return @integration_client.patch_multipart(target, fields, uploads, headers) if method == "PATCH"
 
       fields["_method"] = "put" if method == "PUT"
       @integration_client.post_multipart(target, fields, uploads, headers)
+    end
+
+    # pairs as a urlencoded form body (no body and no Content-Type when
+    # there are none), sent as method.
+    def pairs_request(method, target, pairs, headers)
+      return @integration_client.request(method, target, "", headers) if pairs.empty?
+
+      sent = { "content-type" => Cybertrain::Test::Client::FORM_TYPE }
+      headers.each { |k, v| sent[k.downcase] = v }
+      @integration_client.request(method, target, Cybertrain::Test.encode_pairs(pairs), sent)
+    end
+
+    # params as pairs for a query string or a body without files: a file
+    # is refused, as {Cybertrain::Test.flatten_params} refuses it.
+    def query_pairs(params)
+      uploads = Cybertrain::Test.no_uploads
+      pairs = Cybertrain::Test.flatten_pairs(params, uploads)
+      unless uploads.empty?
+        message = "params: a file (fixture_file_upload) is sent by post, patch or put as a form, not in a query string (at #{uploads[0].field})"
+        raise ArgumentError, message
+      end
+      pairs
     end
 
     # The response, its body kept as Cybertrain::Test.last_html (for
@@ -431,11 +563,11 @@ module ActionDispatch
     end
 
     def with_query(path, params)
-      query = Cybertrain::Test.flatten_params(params)
-      return path if query.empty?
+      pairs = query_pairs(params)
+      return path if pairs.empty?
 
       joiner = path.include?("?") ? "&" : "?"
-      "#{path}#{joiner}#{Cybertrain::Query.encode(query)}"
+      "#{path}#{joiner}#{Cybertrain::Test.encode_pairs(pairs)}"
     end
 
     # The path to request: a URL on this application's host by its path

@@ -563,6 +563,18 @@ sequence (raw, or percent-decoded in a segment) is a 400 as well; a
 malformed escape in a path stays literal, a 404 by non-match. Request
 parameters nest at most 32 levels and 4096 pairs, and are a 400 past that.
 
+A body sent as `application/json` (an API client, `fetch`, a bot) fills
+`params` too, as Rails' JSON parameter parser does: `{"message": {"body":
+"Hi"}}` reads as `params.expect(message: [:body])`. Its values take the
+shape a form's have: a string as it is, a number as its text (`"12"`),
+`true` and `false` as `"true"` and `"false"`, an object as a nested level,
+an array of scalars as a list (`params.list(:tags)`, `tags: []` in
+`permit`), and a root array under `_json`. `null` leaves its key out, and
+an object or array inside an array is left out, as a form cannot send one.
+The body's keys win over the query string's, and the route's segments
+(`:id`) over both. A body that is not JSON is a 400 (`QueryMalformed`), as
+is one past the nesting and pair limits below.
+
 The request keeps no parameter tree of its own (the Router builds `params`,
 the middleware read one key); an app that wants the whole tree parses it
 itself, `Query.parse(request.utf8_query_string)`, and owns the result.

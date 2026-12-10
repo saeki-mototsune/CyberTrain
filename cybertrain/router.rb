@@ -3,6 +3,7 @@ require "cybertrain/middleware"
 require "cybertrain/http/query"
 require "cybertrain/request_format"
 require "cybertrain/http/multipart"
+require "cybertrain/http/json_body"
 
 module Cybertrain
   # One routing table entry: "GET /posts/:id/edit" plus a name for path
@@ -204,8 +205,8 @@ module Cybertrain
 
     private
 
-    # Later sources win: query string, then the form or multipart body, then
-    # the route.
+    # Later sources win: query string, then the form, multipart or JSON body
+    # (JsonBody), then the route.
     # ctx.params is the request's OWN tree, built right here by parsing the
     # query string and then (for a form) the body straight into one fresh
     # Params (Query.parse_valid, on the Request's validated texts: a form POST
@@ -226,6 +227,7 @@ module Cybertrain
       Query.parse_valid(params, request.utf8_query_string)
       Query.parse_valid(params, request.utf8_body) if request.form?
       Multipart.fill(params, request.multipart_form) if request.multipart?
+      JsonBody.fill(params, request) if request.json?
       # NOTE(Spinel): not `captured.each { |k, v| ... }` -- captured comes from
       # the nullable Route#match, and with a user-defined #to_s in the program
       # (SafeString) the pair's key reaches Params#set_value as a boxed value
