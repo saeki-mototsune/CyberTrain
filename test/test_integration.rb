@@ -1,6 +1,8 @@
 # ActionDispatch::IntegrationTest (docs/design.md D84):
-# get, post, patch, put, delete and head with nested params:, the cookie
-# jar per test, follow_redirect!, the instance assert_response /
+# get, post, patch, put, delete and head with nested params: (lists too),
+# `as: :json`
+# bodies, the cookie jar per test, follow_redirect!, the instance
+# assert_response /
 # assert_redirected_to beside the top-level forms (one shared check
 # each), *_url targets on the test host reduced to their
 # path (another host refused), Rails' header names and status Symbols,
@@ -94,6 +96,14 @@ class ArticlesController < Cybertrain::Controller
     render plain: parts.join("|")
   end
 
+  # A JSON request as the action sees it: the method, the request's
+  # Content-Type and Accept, and the params the body filled.
+  def json_echo
+    note = params.nested(:note)
+    render plain: "#{request.method} #{request.content_type} #{request.header("Accept")} " \
+                  "id=#{params[:id]} title=#{note[:title]} n=#{note[:n]} draft=#{note[:draft]} tags=#{note.list(:tags).join("+")}"
+  end
+
   # A multipart form: the text field, then the file's name, declared type
   # and size (and the bytes' checksum), as the action sees them.
   def upload
@@ -125,6 +135,9 @@ def build_router
   router.add("GET", "/accept", "accept") { |ctx| ArticlesController.new(ctx).process(:accept) { |c| c.accept } }
   router.add("POST", "/casts", "casts") { |ctx| ArticlesController.new(ctx).process(:casts) { |c| c.casts } }
   router.add("PATCH", "/casts/:id", "cast") { |ctx| ArticlesController.new(ctx).process(:casts) { |c| c.casts } }
+  %w[GET POST PATCH PUT DELETE].each do |verb|
+    router.add(verb, "/notes/:id", "note") { |ctx| ArticlesController.new(ctx).process(:json_echo) { |c| c.json_echo } }
+  end
   router.add("POST", "/uploads", "uploads") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
   router.add("PATCH", "/uploads/:id", "upload") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
   router.add("PUT", "/uploads/:id", "upload") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
@@ -378,6 +391,52 @@ class UploadTest < ActionDispatch::IntegrationTest
   end
 end
 
+class JsonTest < ActionDispatch::IntegrationTest
+  def test_json
+    begin
+      post "/notes/1", params: { note: { title: "Hi", n: 2, draft: true, tags: ["a", "b"] } }, as: :json
+      assert_equal "POST application/json application/json id=1 title=Hi n=2 draft=true tags=a+b", response.body
+      patch "/notes/2", params: { note: { title: "Patched" } }, as: :json
+      assert_equal "PATCH application/json application/json id=2 title=Patched n= draft= tags=", response.body
+      put "/notes/3", params: { note: { title: "Put" } }, as: :json, headers: { "Accept" => "text/plain" }
+      assert_equal "PUT application/json text/plain id=3 title=Put n= draft= tags=", response.body
+      delete "/notes/4", params: { note: { title: "Gone" } }, as: :json
+      assert_equal "DELETE application/json application/json id=4 title=Gone n= draft= tags=", response.body
+      # as: :form is the default: the same params as a form.
+      post "/notes/5", params: { note: { title: "Form" } }, as: :form
+      assert_equal "POST application/x-www-form-urlencoded  id=5 title=Form n= draft= tags=", response.body
+      message = assert_raises(ArgumentError) { post "/notes/6", params: {}, as: :xml }
+      assert_equal "as: :xml: an integration request is sent as :form (the default) or :json", message
+    end
+    nil
+  end
+end
+
+class ListTest < ActionDispatch::IntegrationTest
+  def test_lists
+    begin
+      post "/notes/1", params: { note: { title: "Hi", tags: ["a", :b, 3] } }
+      assert_equal "POST application/x-www-form-urlencoded  id=1 title=Hi n= draft= tags=a+b+3", response.body
+      get "/notes/2", params: { note: { tags: ["x y", "z"] } }
+      assert_equal "GET   id=2 title= n= draft= tags=x y+z", response.body
+      patch "/notes/3", params: { note: { tags: [] } }
+      assert_equal "PATCH   id=3 title= n= draft= tags=", response.body
+      put "/notes/4", params: { note: { tags: ["only"] } }
+      assert_equal "PUT application/x-www-form-urlencoded  id=4 title= n= draft= tags=only", response.body
+      delete "/notes/5", params: { note: { tags: ["p", "q"] } }
+      assert_equal "DELETE application/x-www-form-urlencoded  id=5 title= n= draft= tags=p+q", response.body
+      message = assert_raises(ArgumentError) { post "/notes/6", params: { note: { tags: [{ a: "1" }] } } }
+      assert_equal "params: values must be Strings or Hashes (got Hash at note[tags][])", message
+      file = fixture_file_upload("pixel.png", "image/png")
+      message = assert_raises(ArgumentError) { post "/uploads", params: { doc: { tags: ["a", "b"], file: file } } }
+      assert_equal "params: a list of several values (at doc[tags][]) is not sent beside a file (fixture_file_upload)", message
+      assert_equal [["a[]", "1"], ["a[]", "2"], ["b", "x"]], Cybertrain::Test.flatten_pairs({ a: [1, 2], b: "x" }, Cybertrain::Test.no_uploads)
+      assert_equal "a%5B%5D=1&a%5B%5D=2&b=x+y", Cybertrain::Test.encode_pairs([["a[]", "1"], ["a[]", "2"], ["b", "x y"]])
+    end
+    nil
+  end
+end
+
 # ---- the boot, as gen/tests.rb does it ----
 
 def make_dir(dir)
@@ -574,6 +633,14 @@ end
 
 test "Date, Time, Float, Integer, booleans and nil in params: are sent as the casts read them back" do
   TypedParamsTest.new.test_typed_params
+end
+
+test "as: :json sends post, patch, put and delete params as a JSON body" do
+  JsonTest.new.test_json
+end
+
+test "an Array in params: is sent as a list, key[] once a value, as a form sends it" do
+  ListTest.new.test_lists
 end
 
 test "fixture_file_upload in params: sends post, patch and put as multipart/form-data" do

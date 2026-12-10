@@ -1,5 +1,5 @@
 ---
-source_sha256: dd1e0bbf385f598d3ac4257351b7c37b2caab4349c118c9695cc4a662082ea0d
+source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
 ---
 # モデルとデータベース
 
@@ -113,6 +113,8 @@ end
 | `t.binary` | `BLOB` | バイト列の String（[バイナリのカラム](#binary-columns)） |
 
 NULL を許すカラムの属性は nil にもなります。`new`、`update`、`write_attribute` は渡された値を変換します（整数のカラムへの `"42"` は `42`、日付のカラムへの `"2026-10-05"` は Date）。素の writer の `post.price = ...` は変換しません。SQLite の INTEGER は 64 ビットなので、`t.bigint` は別名の整数カラムです。`t.datetime :x, precision: 6` は受け付けられ、どの datetime もマイクロ秒を保ちます。
+
+`default:` は `db/schema.rb` が書くのと同じ SQL のリテラルの文字列です：`"0"`、`"false"`、`"'draft'"`、空文字列なら `"''"`。空白だけのもの（Rails で空文字列を書く `default: ""`）は、データベースが読めない `DEFAULT` を書くのではなく、`"''"` を示す `ArgumentError` で拒否されます。
 
 ### decimal は Float
 

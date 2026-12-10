@@ -301,10 +301,17 @@ process, with no socket and a new cookie jar for each test:
   (`article[title]=New`); a value may be a String, a Symbol, a number,
   `true` / `false`, nil, a Date or a Time (sent as the text the column reads
   back), so a scaffold test can send a record's values as they are. An
-  Array is refused.
+  Array of such values is sent as a form sends a list of checkboxes
+  (`room[user_ids][]=1&room[user_ids][]=2`, read back with `list` or
+  `user_ids: []` in `permit`); an Array of Hashes is refused, and so is a
+  list of several values beside a file.
 - `fixture_file_upload("cover.png", "image/png")` in `params:` of `post`,
   `patch` or `put` sends the request as multipart; the file is read from
   `test/fixtures/files/`.
+- `as: :json` on `post`, `patch`, `put` or `delete` sends `params:` as a
+  JSON body (`Content-Type` and `Accept` `application/json`), which the
+  application reads into `params` as it reads a client's. Unlike Rails, the
+  path gets no `.json`.
 - `headers:` takes the header's name, or Rails' `HTTP_ACCEPT` form.
 - The path helpers of `config/routes.rb` work as in a controller. A `*_url`
   helper writes `http://www.example.com/...`; a URL on that host is
@@ -326,7 +333,7 @@ process, with no socket and a new cookie jar for each test:
 - `assert_response(:success)` (or any status
   symbol, or a number; `:error` means exactly 500, where Rails takes any
   5xx), `assert_redirected_to(path)`, `assert_select`, `assert_turbo_stream`.
-- Not there: `session`, `flash`, `assigns`, `request`, `host!` and `as:`.
+- Not there: `session`, `flash`, `assigns`, `request` and `host!`.
   Assert on the page (`assert_select`, `response.body`) instead.
 
 **Forgery protection** is off in tests unless `config/app.rb` sets `csrf`,

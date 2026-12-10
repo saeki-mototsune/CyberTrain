@@ -1,5 +1,5 @@
 ---
-source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
+source_sha256: 14563c55fe65d5a9442e7d2f988112242b4ff946e5855c024d1230e5e46de998
 ---
 # Тестирование приложения
 
@@ -324,10 +324,17 @@ two:
   форма (`article[title]=New`); значением может быть String, Symbol, число,
   `true` / `false`, nil, Date или Time (отправляются как текст, который
   столбец прочитает обратно), так что тест скаффолда может отправить
-  значения записи как есть. Array отклоняется.
+  значения записи как есть. Array таких значений отправляется так, как
+  форма отправляет список флажков (`room[user_ids][]=1&room[user_ids][]=2`,
+  читается обратно через `list` или `user_ids: []` в `permit`); Array из
+  Hash отклоняется, как и список из нескольких значений рядом с файлом.
 - `fixture_file_upload("cover.png", "image/png")` в `params:` у `post`,
   `patch` или `put` отправляет запрос как multipart; файл читается из
   `test/fixtures/files/`.
+- `as: :json` у `post`, `patch`, `put` или `delete` отправляет `params:`
+  как JSON-тело (`Content-Type` и `Accept` `application/json`), которое
+  приложение читает в `params`, как читает тело клиента. В отличие от Rails,
+  к пути не добавляется `.json`.
 - `headers:` принимает имя заголовка или форму Rails `HTTP_ACCEPT`.
 - Хелперы путей из `config/routes.rb` работают, как в контроллере. Хелпер
   `*_url` пишет `http://www.example.com/...`; URL на этом хосте
@@ -351,7 +358,7 @@ two:
   символ статуса, или число; `:error` означает ровно 500, тогда как Rails
   принимает любой 5xx), `assert_redirected_to(path)`, `assert_select`,
   `assert_turbo_stream`.
-- Нет: `session`, `flash`, `assigns`, `request`, `host!` и `as:`.
+- Нет: `session`, `flash`, `assigns`, `request` и `host!`.
   Проверяйте вместо этого страницу (`assert_select`, `response.body`).
 
 **Защита от подделки запросов** в тестах выключена, если `config/app.rb` не

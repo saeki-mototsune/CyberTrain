@@ -1,0 +1,8 @@
+ok   strings, numbers and booleans are Strings; null leaves the key out
+ok   objects nest and arrays of scalars are lists, as a form sends them
+ok   a root array goes under _json; a root scalar adds nothing
+ok   a body that is not JSON, too deep or too large is refused
+ok   the Router takes a JSON body into params, after the query string and before the route
+ok   a body of another type is not read as JSON
+ok   a JSON body that does not parse fails the request with QueryMalformed
+7 tests, 22 assertions, 0 failures

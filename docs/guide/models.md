@@ -188,6 +188,12 @@ A nullable column's attribute may also be nil. `new`, `update` and
 integer column under another name. `t.datetime :x, precision: 6` is accepted;
 every datetime keeps microseconds.
 
+`default:` is SQL literal text, as `db/schema.rb` writes it: `"0"`,
+`"false"`, `"'draft'"`, and `"''"` for an empty string. A blank one
+(`default: ""`, Rails' way of writing the empty string) is refused with an
+`ArgumentError` that names `"''"`, rather than written as a `DEFAULT` the
+database cannot read.
+
 ### Decimals are Floats
 
 Rails reads a `decimal` column as a BigDecimal; here it is a Float in a

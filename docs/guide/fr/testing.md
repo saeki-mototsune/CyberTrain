@@ -1,5 +1,5 @@
 ---
-source_sha256: 5f062aa7c7d3b2ccbe925d3311a6fd774f3ccaa7096e9b04775c197d1f75cb8a
+source_sha256: 14563c55fe65d5a9442e7d2f988112242b4ff946e5855c024d1230e5e46de998
 ---
 # Tester une application
 
@@ -337,10 +337,14 @@ pour chaque test&nbsp;:
   Symbol, un nombre, `true` / `false`, nil, une Date ou un Time (envoyés
   sous la forme du texte que la colonne relit), si bien qu’un test de
   scaffold peut envoyer les valeurs d’un enregistrement telles quelles. Un
-  Array est refusé.
+  Array de telles valeurs est envoyé comme un formulaire envoie une liste de
+  cases à cocher (`room[user_ids][]=1&room[user_ids][]=2`, relue par `list`
+  ou `user_ids: []` dans `permit`)&nbsp;; un Array de Hash est refusé, de même
+  qu’une liste de plusieurs valeurs à côté d’un fichier.
 - `fixture_file_upload("cover.png", "image/png")` dans les `params:` de
   `post`, `patch` ou `put` envoie la requête en multipart&nbsp;; le fichier
   est lu dans `test/fixtures/files/`.
+- `as: :json` sur `post`, `patch`, `put` ou `delete` envoie `params:` en corps JSON (`Content-Type` et `Accept` à `application/json`), que l’application lit dans `params` comme celui d’un client. Contrairement à Rails, le chemin ne reçoit pas de `.json`.
 - `headers:` prend le nom de l’en-tête, ou la forme `HTTP_ACCEPT` de Rails.
 - Les helpers de chemin de `config/routes.rb` fonctionnent comme dans un
   contrôleur. Un helper `*_url` écrit `http://www.example.com/...`&nbsp;; une
@@ -364,7 +368,7 @@ pour chaque test&nbsp;:
   symbole de statut, ou un nombre&nbsp;; `:error` signifie exactement 500, là
   où Rails accepte n’importe quel 5xx), `assert_redirected_to(path)`,
   `assert_select`, `assert_turbo_stream`.
-- Absents&nbsp;: `session`, `flash`, `assigns`, `request`, `host!` et `as:`.
+- Absents&nbsp;: `session`, `flash`, `assigns`, `request` et `host!`.
   Vérifiez plutôt la page (`assert_select`, `response.body`).
 
 **La protection contre la falsification de requêtes** est désactivée dans

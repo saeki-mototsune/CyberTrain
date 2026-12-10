@@ -1,5 +1,5 @@
 ---
-source_sha256: dd1e0bbf385f598d3ac4257351b7c37b2caab4349c118c9695cc4a662082ea0d
+source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
 ---
 # Modèles et base de données
 
@@ -200,6 +200,12 @@ Date)&nbsp;; le simple writer `post.price = ...` ne convertit pas. L’INTEGER
 de SQLite fait 64 bits, donc `t.bigint` est une colonne entière sous un autre
 nom. `t.datetime :x, precision: 6` est accepté&nbsp;; chaque datetime garde
 les microsecondes.
+
+`default:` est du texte de littéral SQL, tel que `db/schema.rb` l’écrit&nbsp;:
+`"0"`, `"false"`, `"'draft'"`, et `"''"` pour une chaîne vide. Une valeur
+vide (`default: ""`, la façon dont Rails écrit la chaîne vide) est refusée par
+une `ArgumentError` qui nomme `"''"`, au lieu d’être écrite en un `DEFAULT`
+que la base de données ne sait pas lire.
 
 ### Les décimaux sont des Float
 

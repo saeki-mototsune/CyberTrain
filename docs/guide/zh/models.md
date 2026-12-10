@@ -1,5 +1,5 @@
 ---
-source_sha256: dd1e0bbf385f598d3ac4257351b7c37b2caab4349c118c9695cc4a662082ea0d
+source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
 ---
 # 模型与数据库
 
@@ -113,6 +113,8 @@ end
 | `t.binary` | `BLOB` | 字节组成的 String（[二进制列](#binary-columns)） |
 
 允许 NULL 的列，其属性也可以是 nil。`new`、`update` 和 `write_attribute` 会转换传入的值（整数列中的 `"42"` 变成 `42`，日期列中的 `"2026-10-05"` 变成 Date）；直接的 writer `post.price = ...` 不转换。SQLite 的 INTEGER 是 64 位的，所以 `t.bigint` 只是换了名字的整数列。`t.datetime :x, precision: 6` 可以接受；每个 datetime 都保留微秒。
+
+`default:` 是 SQL 字面量文本，与 `db/schema.rb` 的写法相同：`"0"`、`"false"`、`"'draft'"`，空字符串则是 `"''"`。空白的值（`default: ""`，Rails 中空字符串的写法）会被拒绝，抛出指明 `"''"` 的 `ArgumentError`，而不会写出数据库无法读取的 `DEFAULT`。
 
 ### decimal 是 Float
 
