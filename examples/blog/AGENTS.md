@@ -229,12 +229,12 @@ the application reads (`CYBERTRAIN_SECRET_KEY_BASE`,
 
 ## Looking things up
 
-- Guides: https://www.cybertrain.dev/guide/
+- Guides: https://saeki-mototsune.github.io/CyberTrain/guide/
   (models, requests, testing, the template language, background
   work, realtime, external services, configuration).
 - Differences from Rails:
-  https://www.cybertrain.dev/guide/how-it-works.html#differences-from-rails
-- API reference: https://www.cybertrain.dev/api/
+  https://saeki-mototsune.github.io/CyberTrain/guide/how-it-works.html#differences-from-rails
+- API reference: https://saeki-mototsune.github.io/CyberTrain/api/
 - The framework source is this repository: `cybertrain/` (public
   API marked `@api public`) and the guides' Markdown in `docs/guide/`.
   Read it, and `gen/`, to see what a call really does. The Spinel

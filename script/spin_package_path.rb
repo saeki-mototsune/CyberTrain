@@ -1,6 +1,5 @@
 # The directory of a spin package cybertrain depends on (spinel-http, the
-# HTTP layer, docs/design.md D91; spinel-mysql, the MySQL driver, D100;
-# spinel-telemetry, the error reports' sender, D117),
+# HTTP layer, docs/design.md D91; spinel-mysql, the MySQL driver, D100),
 # for the scripts that read or load its source under CRuby: the root of the
 # checkout spin.lock pins, the directory that holds NAME.rb and NAME/*.rb,
 # so it goes on $LOAD_PATH (`-I`) as it does for `spin build`.

@@ -1,5 +1,5 @@
 ---
-source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
+source_sha256: 6089daf50cee57c1a9721c18dbb9a850c8b9b6fdc50d6498999b523a0bb023a4
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログ（コメント付きの記事）を CyberTrain で作ります：インストール、スキャフォールド、バリデーション、マイグレーション、記事の下へのコメントのネスト、cybertrain test によるテスト。"
@@ -83,7 +83,7 @@ version = "0.1.0"
 cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }
 ```
 
-次に Spinel がインストールされていることを確認し（初回は固定された Spinel のリリースを `~/.cybertrain` にビルドします：数分、初回のみ。[ステップ 00](#requirements) を参照）、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `./build/bin/gen`（先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によってビルドされます）を実行します。`rails new` が `bundle install` を実行するのと同じようなもので、これで `cybertrain server` がすぐに動きます。最後に次の手順を表示して終わります。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。
+次に Spinel がインストールされていることを確認し（初回は固定された Spinel のリリースを `~/.cybertrain` にビルドします：数分、初回のみ。[ステップ 00](#requirements) を参照）、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `SPIN_DEBUG=1 spin run gen`（gen は spin のデバッグモードでビルドされます）を実行します。`rails new` が `bundle install` を実行するのと同じようなもので、これで `cybertrain server` がすぐに動きます。最後に次の手順を表示して終わります。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。
 
 > [!NOTE]
 > Spinel のインストールか、2 つの `spin` ステップのいずれかが失敗した場合、ファイルは残したまま `new` は終了コード 1 で終了し、原因を解消した後に実行すべきコマンドを表示します（Spinel の場合：`cybertrain setup` を実行し、続いて新しいディレクトリで `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。`--skip-spin` はファイルを書き出すだけです。`--path DIR` は代わりにローカルのチェックアウトに依存し、`--git URL [--ref R]` は URL にあるフレームワーク（ブランチまたはタグ R）に、`--version V` は `cybertrain` が `spin-index` に登録された後、インデックスのバージョンに依存します。
@@ -233,11 +233,11 @@ end
 > スキーマとルーティングを `gen/` に変換し、SQLite データベースを作成して、サーバーを起動します。
 
 ```shell ターミナル — blog/
-cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen（それぞれ、ソースが変わったときだけビルドし直す）
+cybertrain db migrate    # spin run gen; spin run db -- migrate; spin run gen（gen と db はデバッグモード）
 cybertrain server        # http://127.0.0.1:3000。Ruby の編集はまず CRuby ですぐに反映され、その後コンパイル版に。ビューはどちらも不要
 ```
 
-gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/schema.rb` と `config/routes.rb` を読み、`app/` をスキャンして `gen/` を書き出します。`build/bin/db migrate`（`bin/db.rb` からコンパイルされる）は `db/migrate/*.rb` を適用して `db/schema.rb` を書き換えます。CLI はこの 2 つのバイナリを自分で実行し、そのコンパイル元のファイルが変わったときだけ、spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。順序が重要です：1 回目の gen の実行は新しいマイグレーションを `gen/migrations.rb` に入れ（これを `bin/db.rb` が require します）、2 回目は書き換えられた `db/schema.rb` からモデルを構築します。
+`spin run gen` は `db/schema.rb` と `config/routes.rb` を読み、`app/` をスキャンして `gen/` を書き出します。`spin run db -- migrate` は `db/migrate/*.rb` を適用して `db/schema.rb` を書き換えます。順序が重要です：1 回目の `spin run gen` は新しいマイグレーションを `gen/migrations.rb` に入れ（これを `bin/db.rb` が require します）、2 回目は書き換えられた `db/schema.rb` からモデルを構築します。
 
 `cybertrain server` は 1 秒以内に CRuby からアプリを配信し、バックグラウンドで Spinel によるビルドを行います。最初のビルドはアプリ全体をコンパイルするので数分かかります。それが終わるまでは CRuby のプレビューが応答し、どのページも右下隅でそのことを示します：
 
@@ -254,7 +254,7 @@ gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/sche
 <!-- list: points -->
 - スキーマ、ルーティング、コントローラーやモデルのコールバックとインスタンス変数、ヘルパー・コンポーネント・ジョブ、アセットのいずれかを変更したら、`cybertrain spin run gen` を再実行して `gen/` をコミットしてください。開発サーバーはこれを自動で行います。`cybertrain spin run gen -- --check` は、何も書き込まずに、古くなっているファイルを一覧します。
 - ポートは `cybertrain server 4000`（または `PORT=4000`）で変更できます。
-- `cybertrain db` は生成を行ってから、引数を付けて `build/bin/db` を実行します。`cybertrain db status` などのデータベースコマンドも同じように動きます。
+- `cybertrain db` は、`--`（`spin run db` が引数の前に必要とするもの）を補います。`cybertrain db status` などのデータベースコマンドも同じように動きます。
 
 > [!RULE] Spinel のルール：コンソールは Ruby ではない
 > ### コンソールは Ruby ではない

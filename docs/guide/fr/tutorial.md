@@ -1,5 +1,5 @@
 ---
-source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
+source_sha256: 6089daf50cee57c1a9721c18dbb9a850c8b9b6fdc50d6498999b523a0bb023a4
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Construisez le blog du guide Getting Started de Rails, des articles avec commentaires, avec CyberTrain&nbsp;: installez, générez un scaffold, validez, migrez, imbriquez les commentaires sous les articles et testez l’application avec cybertrain test."
@@ -128,8 +128,7 @@ compiler la version épinglée de Spinel dans `~/.cybertrain`&nbsp;: quelques
 minutes, une seule fois&nbsp;; voir l’[étape 00](#requirements)) et lance
 `spin lock` (spin récupère le framework dans son cache,
 `~/.cache/spin/packages/`, et épingle le commit dans `spin.lock`) et
-`./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen`, dans le
-mode debug de spin), un peu
+`SPIN_DEBUG=1 spin run gen` (gen compilé dans le mode debug de spin), un peu
 comme `rails new` lance `bundle install`, pour que
 `cybertrain server` fonctionne tout de suite. Il termine en affichant les
 étapes suivantes. Rien du framework n’est copié dans l’application&nbsp;;
@@ -343,17 +342,13 @@ Le scaffold écrit le contrôleur complet, avec aussi `index`, `show`, `edit`,
 > démarrer le serveur.
 
 ```shell terminal — blog/
-cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen (chacun recompilé seulement si ses sources ont changé)
+cybertrain db migrate    # spin run gen; spin run db -- migrate; spin run gen (gen et db en mode debug)
 cybertrain server        # http://127.0.0.1:3000; une modification Ruby s’affiche tout de suite (CRuby), puis compilée; les vues n’ont besoin ni de l’un ni de l’autre
 ```
 
-gen (`build/bin/gen`, compilé depuis `bin/gen.rb`) lit `db/schema.rb` et
-`config/routes.rb`, analyse `app/` et écrit `gen/`&nbsp;; `build/bin/db migrate`
-(compilé depuis `bin/db.rb`) applique `db/migrate/*.rb` et réécrit
-`db/schema.rb`. La CLI lance elle-même les deux binaires, et ne fait compiler
-l’un d’eux par spin (`SPIN_DEBUG=1 spin build gen`, dans le mode debug de
-spin) que si un fichier dont il est issu a changé. L’ordre compte&nbsp;: la
-première exécution de gen place
+`spin run gen` lit `db/schema.rb` et `config/routes.rb`, analyse `app/` et
+écrit `gen/`&nbsp;; `spin run db -- migrate` applique `db/migrate/*.rb` et
+réécrit `db/schema.rb`. L’ordre compte&nbsp;: le premier `spin run gen` place
 la nouvelle migration dans `gen/migrations.rb`, que requiert `bin/db.rb`, et
 le second construit les modèles à partir du `db/schema.rb` réécrit.
 
@@ -384,7 +379,7 @@ Ctrl-C l’arrête.
   le fait pour vous, et `cybertrain spin run gen -- --check` liste ce qui est
   périmé sans rien écrire.
 - Changez le port avec `cybertrain server 4000` (ou `PORT=4000`).
-- `cybertrain db` génère, puis lance `build/bin/db` avec ses
+- `cybertrain db` ajoute le `--` dont `spin run db` a besoin avant ses
   arguments&nbsp;; `cybertrain db status` et les autres commandes de base de
   données fonctionnent de la même façon.
 

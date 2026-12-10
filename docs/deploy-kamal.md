@@ -267,7 +267,6 @@ to check.
   serving. Run a migration that removes a column in a later deploy, once the
   old code no longer uses that column.
 - Use one server: the SQLite file exists only on that server's volume.
-- When you upgrade the framework, `cybertrain update` moves the `ref` in
-  `spin.toml` to the new release and changes `gem install cybertrain -v ...`
-  in the `Dockerfile` to the same version (by hand, change both); see
-  [the upgrading guide](guide/upgrading.md#deploy).
+- When you upgrade the framework (move the `ref` in `spin.toml` to a new
+  release), change `gem install cybertrain -v ...` in the `Dockerfile` to
+  the same version.

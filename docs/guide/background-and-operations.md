@@ -53,8 +53,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   creates itself (`CREATE TABLE IF NOT EXISTS`, on first use) and leaves out
   of `db/schema.rb`. Inside a `DB.transaction` the row commits or rolls back
   with the rest. Each job thread claims the oldest due row in a short
-  transaction (`BEGIN IMMEDIATE` on SQLite, `SELECT ... FOR UPDATE` on
-  MySQL), runs it outside the transaction and looks
+  `BEGIN IMMEDIATE` transaction, runs it outside the transaction and looks
   for the next; with nothing due it waits `job_poll_interval` seconds (1),
   so a job enqueued by a request starts within about a second. A row is
   `queued`, `running`, `done`, `failed` (its retries ran out; it stays for
@@ -344,12 +343,7 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   takes over when it stops renewing. The lease is renewed before each task,
   not while one runs, so a task longer than the ttl can overlap with the
   next holder's: keep tasks short and safe to repeat. So two `worker`
-  processes, or a server and a worker, can share one database (on SQLite,
-  one file; on MySQL, not yet: jobs, streams, leases and scheduled tasks
-  are guaranteed within one process for now, and another process's poller
-  can skip a broadcast made inside a transaction, so broadcast after the
-  COMMIT; see
-  [the compatibility contract](../compatibility.md#the-same-application-on-sqlite-and-on-mysql));
+  processes, or a server and a worker, can share one SQLite file;
   `CYBERTRAIN_WORKER=0` turns jobs, tasks and feeds off in a `server` process
   that should only serve HTTP.
 - **At least once.** A job can run twice: a process that is killed, or that
@@ -517,17 +511,13 @@ true
 
 `./<app> dbconsole` opens the `sqlite3` shell on the configured database
 (`CYBERTRAIN_DATABASE`), as Rails' `dbconsole` does; it needs the `sqlite3`
-command installed, and passes its exit status through. On MySQL it opens
-the `mysql` client instead ([MySQL](configuration.md#mysql)). Neither command
+command installed, and passes its exit status through. Neither command
 starts the scheduler, jobs or feeds.
 
 ## Operations: backups, vacuum, health check
 
 The data of a deployed application is one SQLite file, so the binary carries
-the three operational tools such an application needs. This section is
-SQLite's: on MySQL, `db backup` and `db vacuum` exit with status 2 (use
-`mysqldump` or the provider's snapshots), and the health check runs
-`SELECT 1` on the server ([MySQL](configuration.md#mysql)). An application with
+the three operational tools such an application needs. An application with
 file uploads also keeps their bytes under its upload root
 (`upload_root`, `storage/uploads/` by default): back that directory up and
 restore it together with the database, or restored records point at missing
@@ -594,9 +584,8 @@ end
 an empty `config.health_path` turns it off), the served application
 answers `GET /up` (and `HEAD`) before the static files, the session, CSRF and the router: no controller
 is involved and no login `before_action` can redirect it, and it sets no
-cookie. On SQLite it runs `SELECT count(*) FROM sqlite_master`, which has to
-read the schema page from the file (a bare `SELECT 1` never touches it), on
-MySQL `SELECT 1`, and answers
+cookie. It runs `SELECT count(*) FROM sqlite_master`, which has to read the
+schema page from the file (a bare `SELECT 1` never touches it), and answers
 in `text/plain` with `Cache-Control: no-store`:
 
 | Status | Body | When |

@@ -150,8 +150,8 @@
 <pre tabindex="0" role="region" aria-label="代码：config/routes.rb"><code><span class="ln"><span class="t">Cybertrain</span>::<span class="t">Routes</span>.draw <span class="k">do</span></span>
 <span class="ln">  root <span class="s">"articles#index"</span></span>
 <span class="ln"></span>
-<span class="ln">  <span class="c"># A nested block takes the mapper as its argument: `articles.resources`,</span></span>
-<span class="ln">  <span class="c"># not Rails' bare `resources`.</span></span>
+<span class="ln">  <span class="c"># A nested block takes the mapper explicitly (Spinel's instance_eval</span></span>
+<span class="ln">  <span class="c"># trampoline only rewires `self` for the outermost block): `articles.resources`.</span></span>
 <span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span> |articles|</span>
 <span class="ln">    articles.resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
 <span class="ln">  <span class="k">end</span></span>
@@ -323,7 +323,7 @@
       <article class="part" aria-labelledby="part-cli">
         <div class="part-head"><p class="part-k">RubyGem</p><h3 id="part-cli"><code>cybertrain</code> 命令</h3></div>
         <p class="part-what">用来创建、构建和运行你的应用的工具。</p>
-        <div class="part-fact"><p class="fact-k">包含什么</p><p>只有 <code>cybertrain</code> 命令：<code>new</code>、<code>generate</code>（scaffold、authentication、attachment、job、component、helper、mailer）、<code>db</code>、<code>server</code>、<code>build</code>、<code>test</code>、<code>update</code>、<code>secret</code>、<code>spin</code>、<code>setup</code>、<code>doctor</code> 和 <code>version</code>。框架和 Spinel 都不在这个 gem 里。</p></div>
+        <div class="part-fact"><p class="fact-k">包含什么</p><p>只有 <code>cybertrain</code> 命令：<code>new</code>、<code>generate</code>（scaffold、authentication、attachment、job、component、helper、mailer）、<code>db</code>、<code>server</code>、<code>build</code>、<code>test</code>、<code>secret</code>、<code>spin</code>、<code>setup</code>、<code>doctor</code> 和 <code>version</code>。框架和 Spinel 都不在这个 gem 里。</p></div>
         <div class="part-fact"><p class="fact-k">如何获取</p><p><code>gem install cybertrain</code>。首次使用时，它会把锁定的 Spinel 版本构建到 <code>~/.cybertrain</code> 中，除非你的 <code>PATH</code> 上已经有该版本。</p></div>
       </article>
     </div>

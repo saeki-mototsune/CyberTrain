@@ -1,5 +1,5 @@
 ---
-source_sha256: 360cebc2fc0eca63342834d1c0be138ad450701ca81ad2f81e4338220208739a
+source_sha256: de08e94eacd0b958335823118ed3563b5ece6a0e36c8a79a56a6bbebcffa5bf4
 title: "进阶教程：把博客继续推进"
 description: "用 CyberTrain 继续推进入门指南中的博客：组件和辅助方法、用 Turbo Streams 实时推送评论、后台作业、JSON、登录、上传的封面图片，以及用 cybertrain build 为部署而构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -528,7 +528,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 cybertrain build
 ```
 
-这会写出 `dist/`：嵌入了所有视图的应用二进制文件，以及放在它旁边、供它使用的文件。它会运行 `./build/bin/gen --embed-views`、`spin build blog`，再运行一次 `./build/bin/gen`（最后这一步会恢复已提交的、空的 `gen/views.rb`，即使在失败或按下 Ctrl-C 之后也是如此），然后组装出下面这些。只有当 gen 的某个源文件变了时，才会先构建 gen（`SPIN_DEBUG=1 spin build gen`）：
+这会写出 `dist/`：嵌入了所有视图的应用二进制文件，以及放在它旁边、供它使用的文件。它会运行 `SPIN_DEBUG=1 spin run gen -- --embed-views`、`spin build blog` 和 `SPIN_DEBUG=1 spin run gen`（最后这一步会恢复已提交的、空的 `gen/views.rb`，即使在失败或按下 Ctrl-C 之后也是如此），然后组装出：
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>编译后的框架、控制器、模型和模板解释器，并嵌入了所有视图</span></li>

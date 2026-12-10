@@ -20,7 +20,7 @@
 #                link confirms the address (the sign-in refused until then),
 #                and a new address that takes effect once its own link is
 #                opened
-#   upgrade04    the four below, one after another. Each starts from its
+#   upgrade04    the three below, one after another. Each starts from its
 #                own copy of test/fixtures/auth_04_app (a sign-up app v0.4.1
 #                generated), so each also runs on its own:
 #   upgrade04-patch
@@ -66,7 +66,7 @@
 #
 # The scenarios are in script/e2e.d/: auth_served.sh (signup, invite,
 # confirmable, one function a part of what is served), auth_upgrade04.sh
-# (the four upgrades), auth.sh (what they share: build_and_test, the SMTP
+# (the three upgrades), auth.sh (what they share: build_and_test, the SMTP
 # receiver, the fixture's copies), on lib.sh (what every end-to-end script
 # shares: progress lines, failures, the CLI, the server).
 #

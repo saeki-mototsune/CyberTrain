@@ -1,5 +1,6 @@
-# The `cybertrain` command as a gem. Only the CLI (the `cybertrain`
-# command) ships here and runs under CRuby; the framework itself is a spin package that `cybertrain new`
+# The `cybertrain` command as a gem. Only the CLI (`new`, `generate
+# scaffold`, `db`, `server`, `build`, `setup`, `doctor`) ships here and runs
+# under CRuby; the framework itself is a spin package that `cybertrain new`
 # points the app's spin.toml at (the git tag v#{VERSION}), so the two are
 # released from the same tag. Spinel is not in the gem either: the CLI
 # builds the pinned release into ~/.cybertrain the first time it needs it.
@@ -16,8 +17,7 @@ Gem::Specification.new do |spec|
     `cybertrain` command (`cybertrain new`, `generate scaffold`,
     `db migrate`, `server`, `build`). The first command that needs Spinel
     builds the pinned release into ~/.cybertrain (a C compiler, make, git,
-    curl and the SQLite, zlib and OpenSSL headers are required);
-    `cybertrain doctor` checks.
+    curl and the SQLite headers are required); `cybertrain doctor` checks.
   TEXT
   spec.license = "MIT"
   spec.homepage = Cybertrain::REPOSITORY
@@ -27,8 +27,8 @@ Gem::Specification.new do |spec|
   }
   spec.required_ruby_version = ">= 3.2"
 
-  # The CLI and exactly what it requires (checked by script/gate, which
-  # the Gate workflow runs). The rest of cybertrain/ is the framework,
+  # The CLI and exactly what it requires (checked by CI: see
+  # .github/workflows/ci.yml). The rest of cybertrain/ is the framework,
   # which only compiles under Spinel.
   spec.files = [
     "cybertrain/version.rb",

@@ -10,10 +10,8 @@ module Cybertrain
     module NewApp
       # dir is the directory to create ("blog" or "path/to/blog"; its last
       # component names the package). framework_dep is the TOML value that
-      # spin.toml's `cybertrain =` line gets: by default the git form,
-      # `{ git = "<repository>", ref = "vX.Y.Z" }` (`--git` gives another
-      # URL, with or without a ref), or `{ path = "/abs/cybertrain" }`, or a
-      # version constraint such as `"~> 0.1"`. Returns the created paths,
+      # spin.toml's `cybertrain =` line gets: `{ path = "/abs/cybertrain" }` or
+      # a version constraint such as `"~> 0.1"`. Returns the created paths,
       # relative to dir. database is the adapter, "sqlite" (the default) or
       # "mysql" (`--database=mysql`): bin/NAME.rb and bin/db.rb then require
       # "cybertrain/mysql", config/app.rb explains DATABASE_URL and

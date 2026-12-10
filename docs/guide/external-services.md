@@ -109,10 +109,8 @@ network:
 - **Errors never contain the path or the query**, where a webhook URL
   carries its secret: messages name the host and port only. A malformed URL
   or a header with CR/LF is an `ArgumentError` that does not repeat it
-  either. `Host`, `Connection`, `Content-Length`, `Transfer-Encoding`,
-  `TE`, `Upgrade`, `Trailer`, `Keep-Alive` and `Proxy-Connection` are the
-  client's, and setting one is an `ArgumentError`; `User-Agent` defaults to
-  `cybertrain/<version>`.
+  either. `Host`, `Connection`, `Content-Length` and `Transfer-Encoding` are
+  the client's; `User-Agent` defaults to `cybertrain/<version>`.
 
 The request runs on the calling thread, a green thread like the request
 being served, so other connections keep being served while it waits. The

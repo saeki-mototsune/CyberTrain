@@ -1,7 +1,7 @@
 # The `cybertrain` command: exe/cybertrain under CRuby (the gem), or
 # bin/cybertrain.rb built by spin (`spin install` from a checkout).
 #
-#   cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--database sqlite|mysql] [--skip-spin]
+#   cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--skip-spin]
 #   cybertrain generate scaffold NAME field:type ... [parent:references] [--any]
 #   cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 #   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
@@ -42,7 +42,7 @@ module Cybertrain
   module CLI
     USAGE = <<~TEXT
       Usage:
-        cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--database sqlite|mysql] [--skip-spin]
+        cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--skip-spin]
             Create an application in NAME, then run `spin lock` and
             generate in it (skipped with --skip-spin). Generating is
             build/bin/gen, which SPIN_DEBUG=1 spin build gen builds first
@@ -58,9 +58,6 @@ module Cybertrain
             registered there. Name one release (X.Y.Z): of the releases a
             range matches, spin selects the lowest.
             --git URL [--ref R]: the framework at URL, at branch or tag R.
-            --database sqlite|mysql (or --database=mysql): the database the
-            application is written for, SQLite by default; a MySQL one
-            reads its server from DATABASE_URL.
         cybertrain generate scaffold NAME field:type ... [parent:references] [--any]
             Add a resource to the application in the current directory.
             Types: #{Field::TYPES.join(", ")} (default string).
@@ -72,7 +69,7 @@ module Cybertrain
             columns in a migration, cover_* methods and callbacks in the model,
             a download action and route, the file input in the scaffold's
             form, and a test. The bytes are kept in storage/uploads/ (back it
-            up with the database). Only PNG, JPEG, GIF and WebP images are
+            up with the SQLite file). Only PNG, JPEG, GIF and WebP images are
             accepted, unless --any allows any file; the stored type is always
             the one detected from the bytes. The download runs show's
             callbacks but not show's own code, so a def show with code is
@@ -131,8 +128,7 @@ module Cybertrain
         cybertrain db COMMAND...
             Any other database command, after generating: status,
             rollback [N] (generates again afterwards), schema,
-            schema:dump, create; on SQLite also backup, vacuum and
-            normalize, on MySQL drop.
+            schema:dump, create.
             `cybertrain migration` is the same as `cybertrain db migrate`.
         cybertrain server [PORT] [--spinel]
             Start the development server (default port: the application's,
@@ -198,9 +194,8 @@ module Cybertrain
             the PATH line for ~/.cybertrain/bin. The commands above do the
             install by themselves the first time they need spin.
         cybertrain doctor
-            Check git, make, curl, the prism gem, whether the ruby on PATH
-            loads fiddle (the CRuby preview), the C compiler, the SQLite,
-            zlib and OpenSSL headers and libraries, and the Spinel install.
+            Check the C toolchain, the SQLite headers, the Spinel install
+            and whether the ruby on PATH loads fiddle (the CRuby preview).
         cybertrain version
         cybertrain help
     TEXT
@@ -257,7 +252,7 @@ module Cybertrain
 
     def self.run_new(argv)
       if argv.size < 2
-        raise InvalidArgument, "usage: cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--database sqlite|mysql] [--skip-spin]"
+        raise InvalidArgument, "usage: cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--skip-spin]"
       end
 
       dir = argv[1]
@@ -482,7 +477,7 @@ module Cybertrain
     def self.run_db(argv)
       args = argv[1, argv.size - 1]
       if args.empty?
-        puts "usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|backup|vacuum|normalize|drop)"
+        puts "usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|normalize)"
         return 1
       end
       Toolchain.ensure! ? Build.run_db(".", args) : 1

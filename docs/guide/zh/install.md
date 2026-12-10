@@ -1,5 +1,5 @@
 ---
-source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
+source_sha256: e9edb3115f113ab0e801be71bcffe69b2d75621851b0a7f0b12fd2cf8bd9bc3d
 ---
 # 安装
 
@@ -42,7 +42,7 @@ cybertrain doctor
 `cybertrain help` 会打印这些命令：
 
 - `cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]]
-  [--database sqlite|mysql] [--skip-spin]` 在 NAME 中创建应用，然后在其中运行 `spin lock` 和 `./build/bin/gen`，需要时会先安装 Spinel。CLI 自己运行 `build/bin/gen` 和 `build/bin/db`，只有当某个源文件在上次构建之后有改动时，才先让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）；下面所有会生成代码的命令都是这样做的。`--database mysql` 写出的应用使用 MySQL 而不是 SQLite（[配置中的“MySQL”](configuration.md#mysql)）。
+  [--skip-spin]` 在 NAME 中创建应用，然后在其中运行 `spin lock` 和 `SPIN_DEBUG=1 spin run gen`，需要时会先安装 Spinel（CLI 以 spin 的调试模式构建 gen 和 `bin/db.rb`）。
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`（别名 `g scaffold`）为当前目录中的应用添加一个资源；`parent:references` 字段就是 `parent_id` 列，`--any` 用于附件字段（见下）。
 - `cybertrain generate authentication [--invite-only] [--confirmable] [--force]` 为其添加用邮箱和密码登录的功能：users 和 sessions 表、`User` 和 `Session` 模型、`ApplicationController` 所 include 的 `Authentication` concern、登录、注册、密码重置和账户的控制器与视图、路由、由 `require_admin` 保护的作业页面、`bin/<app>.rb` 和 `bin/db.rb` 中它需要的子系统行，以及测试。`--invite-only` 不生成注册页面；`--confirmable` 让新账户在登录前先通过邮件确认地址；再次运行时，对会被改动的文件只打印差异，加上 `--force` 则直接覆盖（[认证](authentication.md)）。
 - `cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]` 为已生成脚手架的模型添加文件上传功能：五个元数据列、模型方法和回调、一个下载动作、路由、表单字段和一个测试（参见[添加封面图片](advanced-tutorial.md#attachments)）。脚手架字段 `cover:attachment` 的作用相同。下载动作不会运行 `def show` 中的代码，因此带有自身代码的 `show` 会被拒绝，除非把它清空，或用 `--show-checks-nothing` 表明这段代码不限制任何人；它所做的检查要先移入 `before_action`。
@@ -50,9 +50,10 @@ cybertrain doctor
 - `cybertrain generate component NAME [attr[:type] ...] [--force]` 添加一个视图组件：`app/components/NAME_component.rb`、它的模板和一个测试（[组件](template-language.md#components)）。
 - `cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]` 添加 `app/jobs/NAME_job.rb` 和一个测试，并在 `bin/<app>.rb` 和 `bin/db.rb` 中加入 `require "cybertrain/jobs"`（[后台任务](background-and-operations.md#background-work)）。
 - `cybertrain generate mailer NAME [action ...] [--force]` 添加邮件程序类 `app/mailers/NAME_mailer.rb`（每个名称一个动作）及其视图和一个测试，在缺少时写入应用的邮件程序和邮件程序布局，并在 `bin/<app>.rb` 和 `bin/db.rb` 中加入 `require "cybertrain/mailer"` 和 `require "cybertrain/mailer/later"`（[邮件程序类](external-services.md#mailer-classes)）。
-- `cybertrain db migrate` 先生成代码，再执行待处理的迁移，然后再次生成（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`，每一个都如上所述先行构建）；`cybertrain migration` 作为别名保留。
-- `cybertrain db COMMAND...` 在生成之后运行其他任意数据库命令（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump` 和 `create`；在 SQLite 上还有 `backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)），在 MySQL 上还有 `drop`（[配置中的“MySQL”](configuration.md#mysql)）。
-- `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`./build/bin/gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
+- `cybertrain db migrate` 先生成代码，再执行待处理的迁移，然后再次生成（`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db -- migrate; SPIN_DEBUG=1 spin run gen`）；`cybertrain migration` 作为别名保留。
+- `cybertrain db COMMAND...` 在 `SPIN_DEBUG=1 spin
+  run gen` 之后运行其他任意数据库命令：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump`、`create`、`backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)）。
+- `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`SPIN_DEBUG=1 spin run gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
 - `cybertrain build` 构建嵌入了 `app/views/` 的 NAME，并组装 `dist/`（二进制文件、`public/`、`storage/`、`tmp/`）。
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试编译成一个程序（只在有改动时）并运行，只保留参数指定的测试（见[测试应用](testing.md#running-the-tests)）。
 - `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定并运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
@@ -62,11 +63,11 @@ cybertrain doctor
 - `cybertrain doctor` 检查[环境要求](#requirements)中的每一项：`git`、`make`、`curl`、C 编译器、SQLite、zlib 和 OpenSSL 的头文件、`prism` gem、Ruby 能否加载 `fiddle`（CRuby 预览需要它）以及 Spinel 的安装情况。
 - `cybertrain version` 打印版本；`cybertrain help` 打印这份列表。
 
-`generate`、`db`、`server`、`build`、`test` 和 `update` 需在应用目录内运行；NAME 是其 `spin.toml` 中的 `[package] name`。
+`generate`、`db`、`server`、`build` 和 `test` 需在应用目录内运行；NAME 是其 `spin.toml` 中的 `[package] name`。
 
 ## Spinel 是如何安装的
 
-每个运行 `spin` 的命令（`new`、`db`、`server`、`build`、`test`、`update`、`spin`）都会先确保有 `Cybertrain::SPINEL_TAG` 所指版本的 Spinel 可用。如果 `PATH` 上有 `spinel`（以及 `spin`），且其 `spinel --version` 报告的正是该版本，就直接使用它；否则使用 `cybertrain` 保存在 `~/.cybertrain/spinel/<SPINEL_TAG>/` 下的副本；如果也没有，`cybertrain` 就从 `Cybertrain::SPINEL_REPOSITORY` 的发布标签构建这份副本（`git clone`、`make deps`、`make -j`、`make install PREFIX=...`），只需一次，耗时几分钟，并把日志写入 `~/.cybertrain/log/spinel-<SPINEL_TAG>-build.log`（某一步失败时会打印其最后几行）。
+每个运行 `spin` 的命令（`new`、`db`、`server`、`build`、`test`、`spin`）都会先确保有 `Cybertrain::SPINEL_TAG` 所指版本的 Spinel 可用。如果 `PATH` 上有 `spinel`（以及 `spin`），且其 `spinel --version` 报告的正是该版本，就直接使用它；否则使用 `cybertrain` 保存在 `~/.cybertrain/spinel/<SPINEL_TAG>/` 下的副本；如果也没有，`cybertrain` 就从 `Cybertrain::SPINEL_REPOSITORY` 的发布标签构建这份副本（`git clone`、`make deps`、`make -j`、`make install PREFIX=...`），只需一次，耗时几分钟，并把日志写入 `~/.cybertrain/log/spinel-<SPINEL_TAG>-build.log`（某一步失败时会打印其最后几行）。
 
 如果缺少构建所需的工具，`cybertrain` 会在开始前指出缺少哪个，并打印适用于你的平台的安装命令。`PATH` 上其他版本的 `spinel` 永远不会被使用或改动：`cybertrain` 会保留自己的副本（并在安装时说明这一点）。
 
@@ -96,14 +97,13 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 ### `cybertrain new` 写出什么
 
 `cybertrain new` 会写出应用，其 `spin.toml` 指向与 CLI 相匹配的版本（`cybertrain = { git =
-"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`，X.Y.Z 即 `cybertrain version` 打印的版本），确保 Spinel 已安装，然后运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `./build/bin/gen`（先用 `SPIN_DEBUG=1 spin build gen` 构建），就像 `rails new` 会运行 `bundle install` 一样，最后打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。`bin/<app>.rb` 和 `bin/db.rb` require `cybertrain/core`，即不含可选子系统的框架；需要某个子系统的生成器会添加它的那一行（[子系统](how-it-works.md#subsystems)）。它还会写出 `AGENTS.md`，即给 AI 编程代理的说明（应用与 Rails 的不同之处，以及认定一项改动完成之前要运行的检查），以及为 Claude Code 导入它的 `CLAUDE.md`。
+"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`，X.Y.Z 即 `cybertrain version` 打印的版本），确保 Spinel 已安装，然后运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `SPIN_DEBUG=1 spin run gen`，就像 `rails new` 会运行 `bundle install` 一样，最后打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。`bin/<app>.rb` 和 `bin/db.rb` require `cybertrain/core`，即不含可选子系统的框架；需要某个子系统的生成器会添加它的那一行（[子系统](how-it-works.md#subsystems)）。它还会写出 `AGENTS.md`，即给 AI 编程代理的说明（应用与 Rails 的不同之处，以及认定一项改动完成之前要运行的检查），以及为 Claude Code 导入它的 `CLAUDE.md`。
 
 如果 Spinel 或两个 `spin` 步骤之一失败，已写出的文件会保留，`new` 以状态码 1 退出，并打印排除原因后需要运行的命令（对于 Spinel：先运行 `cybertrain setup`，再在新目录中运行 `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。
 
-有五个选项会改变它写出和运行的内容：
+有四个选项会改变它写出和运行的内容：
 
-- `--skip-spin` 只写出文件：不安装 Spinel，不运行 `spin lock`，也不运行 gen。
-- `--database sqlite|mysql`（或 `--database=mysql`）选择应用所面向的数据库，默认是 SQLite；MySQL 应用从 `DATABASE_URL` 读取它的服务器（[配置中的“MySQL”](configuration.md#mysql)）。
+- `--skip-spin` 只写出文件：不安装 Spinel，不运行 `spin lock`，也不运行 `spin run gen`。
 - `--path DIR` 改为依赖本地检出的代码
   （开发 CyberTrain 本身时，用 `--path ~/src/cybertrain`，检出代码在哪里就写哪里）。
 - `--git URL [--ref R]` 依赖位于 URL 的框架（分支或标签 R）。
@@ -121,7 +121,7 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 
 ### 把应用迁移到新版本
 
-gem 和框架从同一个标签发布，因此版本一致：X.Y.Z 版的 gem 生成的应用依赖框架 `vX.Y.Z`。要把应用迁移到新版本，先更新 gem，然后在应用中运行 `cybertrain update`：它会完成下面的修改（`spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流），重新锁定并运行测试（[升级](upgrading.md#change-the-version)）。手动操作时，把 `spin.toml` 指向新标签，然后在应用中运行：
+gem 和框架从同一个标签发布，因此版本一致：X.Y.Z 版的 gem 生成的应用依赖框架 `vX.Y.Z`。要把应用迁移到新版本，先更新 gem，把 `spin.toml` 指向新标签，然后在应用中运行：
 
 ```shell 终端 — 应用目录
 rm spin.lock

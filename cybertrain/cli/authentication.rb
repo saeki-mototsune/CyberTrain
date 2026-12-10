@@ -54,9 +54,8 @@
 #
 # Sign-in attempts are rate limited as in Rails' generator (`rate_limit to:
 # 10, within: 3 * 60, only: [:create]`, per client address, counted in
-# Cybertrain::Cache; docs/design.md D26), and the test harness resets the
-# counts before each test (cybertrain/test_help's rate-limit reset hook,
-# RateLimit.reset_all!), so a test suite never reaches the limit.
+# Cybertrain::Cache; docs/design.md D26), and AppTest.sign_in resets the
+# counts so a test suite never reaches the limit.
 #
 # What it writes needs four of the optional subsystems (docs/design.md
 # D85), so it adds their lines to bin/<app>.rb and bin/db.rb, each unless

@@ -205,12 +205,12 @@ application reads (`CYBERTRAIN_SECRET_KEY_BASE`,
 
 ## Looking things up
 
-- Guides: https://www.cybertrain.dev/guide/
+- Guides: https://saeki-mototsune.github.io/CyberTrain/guide/
   (models, requests, testing, the template language, background
   work, realtime, external services, configuration).
 - Differences from Rails:
-  https://www.cybertrain.dev/guide/how-it-works.html#differences-from-rails
-- API reference: https://www.cybertrain.dev/api/
+  https://saeki-mototsune.github.io/CyberTrain/guide/how-it-works.html#differences-from-rails
+- API reference: https://saeki-mototsune.github.io/CyberTrain/api/
 - The framework source this application builds against is the
   commit `spin.lock` pins, fetched under `~/.cache/spin/packages/`.
   Its public API is marked `@api public`; read it, and `gen/`, to

@@ -223,7 +223,6 @@ while connected by sending a JSON text frame:
 | `{"subscribe":"<token>"}` | `{"subscribed":["prices","alerts"]}`: every stream the connection now reads |
 | `{"unsubscribe":"<token>"}` | `{"unsubscribed":["alerts"]}` |
 | a token that does not verify | `{"error":"bad token"}` |
-| a subscribe whose token's names, added to the connection's streams, pass 64 (a stream it already reads counts again) | `{"error":"too many streams"}`, and nothing is added |
 | anything else | `{"error":"bad message"}` |
 
 A `mode=json` connection may also open with no token and subscribe by
@@ -231,11 +230,9 @@ message; one that still reads no stream after 15 seconds is closed (code
 1008). A WebSocket has no `Last-Event-ID`: to catch up after a reconnect,
 add `&after=<the last id you saw>` to the URL. The server pings every 15
 seconds of silence and answers pings; binary frames from the page are
-ignored. Close codes: 1000 when the server stops, 1002 for a malformed
-frame, 1008 for a bad token (and for a page with more than 64 of its
-messages, pings and binary frames included, queued and not yet handled), 1009 for a frame over
-`stream_max_message`, 1013 when the process is full or the page fell too
-far behind.
+ignored. Close codes: 1000 when the server stops, 1008 for a bad token, 1009
+for a frame over `stream_max_message`, 1013 when the process is full or the
+page fell too far behind.
 
 ## Streaming from an action
 

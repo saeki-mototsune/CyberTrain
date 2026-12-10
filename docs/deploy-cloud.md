@@ -482,6 +482,5 @@ ssh:
 ```
 
 Then follow [deploy-kamal.md](deploy-kamal.md) from 8-3 (`kamal setup`,
-then `kamal deploy`). Back up as it describes (SQLite's `.backup` of the
-file on the Docker volume), and take disk snapshots in Compute Engine as a
-second copy.
+then `kamal deploy`). Back up as it describes (`./notes db backup` on the
+volume), and take disk snapshots in Compute Engine as a second copy.

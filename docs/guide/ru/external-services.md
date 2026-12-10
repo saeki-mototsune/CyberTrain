@@ -1,5 +1,5 @@
 ---
-source_sha256: 9c898968110e67aee89571076a1b308b433727cff4927a90cc9099084bf0502e
+source_sha256: 3bb8ecd871c944d90e987b40d89f87157d13e142ba3bdfc5af9858a0f617aba4
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -115,9 +115,8 @@ res.body                # байты, с удалённым chunked-кодиро
 - **Ошибки никогда не содержат путь или строку запроса**, в которых URL
   вебхука несёт свой секрет: сообщения называют только хост и порт.
   Некорректный URL или заголовок с CR/LF — это `ArgumentError`, который тоже
-  его не повторяет. `Host`, `Connection`, `Content-Length`, `Transfer-Encoding`,
-  `TE`, `Upgrade`, `Trailer`, `Keep-Alive` и `Proxy-Connection` принадлежат
-  клиенту, и попытка задать любой из них — это `ArgumentError`; `User-Agent` по умолчанию — `cybertrain/<version>`.
+  его не повторяет. `Host`, `Connection`, `Content-Length` и `Transfer-Encoding`
+  принадлежат клиенту; `User-Agent` по умолчанию — `cybertrain/<version>`.
 
 Запрос выполняется в вызывающем потоке — зелёном потоке, как и обслуживаемый
 запрос, — поэтому, пока он ждёт, другие соединения продолжают обслуживаться.

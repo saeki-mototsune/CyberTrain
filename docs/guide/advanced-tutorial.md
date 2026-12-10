@@ -745,10 +745,9 @@ cybertrain build
 ```
 
 This writes `dist/`: the app binary with every view embedded, plus the files
-it uses beside it. It runs `./build/bin/gen --embed-views`, `spin build blog`
-and `./build/bin/gen` again (which puts the committed, empty `gen/views.rb`
-back, even after a failure or Ctrl-C), then assembles. gen is built first
-(`SPIN_DEBUG=1 spin build gen`) only when a file it is compiled from changed:
+it uses beside it. It runs `SPIN_DEBUG=1 spin run gen -- --embed-views`,
+`spin build blog` and `SPIN_DEBUG=1 spin run gen` (which puts the committed, empty `gen/views.rb` back, even
+after a failure or Ctrl-C), then assembles:
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>the compiled framework, controllers, models and template interpreter, with every view embedded</span></li>

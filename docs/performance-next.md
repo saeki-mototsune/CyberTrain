@@ -428,8 +428,8 @@ are the compiler's and spin's).
   such an application; and leaving `config/app.rb` out would make
   `DB::CLI` fall back to the default database path of the environment and
   ignore a `database_path` the application configures.
-- Also open: the next steps `generate helper`, `component`, `job` and
-  `mailer` print begin with a bare `spin run gen`, as the guide pages do. Typed as
+- Also open: the next steps `generate helper`, `component` and `job`
+  print begin with a bare `spin run gen`, as the guide pages do. Typed as
   printed that builds a release gen (38 s, or 18 s when its C is split),
   which the next `cybertrain` command replaces with the debug one (8.5 s;
   D12 of docs/design.md). The hints' second line, `cybertrain test`, runs

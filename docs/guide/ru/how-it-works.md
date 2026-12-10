@@ -1,6 +1,6 @@
 ---
 description: Как CyberTrain-приложение собирается и запускается (генерация кода при сборке, необязательные подсистемы, интерпретируемые представления, HTTP-сервер, SQLite через FFI, цикл разработки) и отличия от Rails.
-source_sha256: 2de9efbc026c57ff6e6b49d0a32372111028c5e3ec0e279e598b7bbab1cba949
+source_sha256: f79ccf126d64504acdadce79858bdce5e93b12e4a9380de74fb85ff8fef12acb
 ---
 
 # Как это работает
@@ -88,14 +88,10 @@ Spinel компилирует каждый метод каждого файла,
 `cybertrain new` пишет `require "cybertrain/core"` в `bin/<app>.rb` и в
 `bin/db.rb` (он загружает `config/app.rb`, поэтому ему нужны те же строки).
 `cybertrain generate job` добавляет в оба файла `require "cybertrain/jobs"`,
-`generate mailer` — `cybertrain/mailer` и `cybertrain/mailer/later`,
 а `generate authentication` — четыре строки, которые использует его код
 (`cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и
 `cybertrain/rate_limit`: страница заданий, письма через `deliver_later`, вход
-с ограничением частоты); остальные строки добавляете вы. Приложение, созданное через `cybertrain new
---database=mysql`, вместо этого подключает `cybertrain/mysql`, который
-загружает все подсистемы, поэтому генераторы не добавляют в него строк
-([Конфигурация, «MySQL»](configuration.md#mysql)). В приложении, написанном до разделения, стоит
+с ограничением частоты); остальные строки добавляете вы. В приложении, написанном до разделения, стоит
 `require "cybertrain"`, которая по-прежнему загружает всё: оно собирается
 и работает как раньше, а быстрее его сборку делает замена этой строки на ядро
 и нужные строки.
@@ -168,7 +164,7 @@ Spinel нет `eval`, поэтому это замкнутая граммати�
 Откуда берётся исходный текст, зависит от режима:
 
 - В режиме разработки (и в тестах) движок читает `app/views/` с диска, а в режиме разработки заново разбирает шаблон, когда тот меняется, поэтому правки представлений не требуют пересборки.
-- `cybertrain build` запускает `./build/bin/gen --embed-views`, который записывает исходный текст каждого шаблона в `gen/views.rb` как таблицу строк для этого единственного `spin build`, а затем снова запускает `./build/bin/gen`, чтобы вернуть закоммиченную пустую таблицу (`SPIN_DEBUG=1 spin build gen` сначала собирает gen, только если изменился файл, из которого он компилируется; `gen/views.rb` к ним не относится).
+- `cybertrain build` запускает `SPIN_DEBUG=1 spin run gen -- --embed-views`, который записывает исходный текст каждого шаблона в `gen/views.rb` как таблицу строк для этого единственного `spin build`, а затем снова запускает `SPIN_DEBUG=1 spin run gen`, чтобы вернуть закоммиченную пустую таблицу.
 - Продакшен-бинарник отображает только эту таблицу (разбирая каждый шаблон один раз) и отказывается запускаться, если она пуста (`error: views are not embedded in this binary`).
 
 ## HTTP-сервер
@@ -300,9 +296,8 @@ Server-Sent Events и WebSocket переподключаются дважды. �
 
 `cybertrain server --spinel` вместо этого запускает скомпилированный цикл,
 как и `spin run NAME`, набранный напрямую, и нативный CLI, который
-собирает `spin install`: `./build/bin/gen` (сначала собирается через
-`SPIN_DEBUG=1 spin build gen`, только если изменился файл, из которого он
-компилируется); `spin build NAME -- --incremental`, если какой-то Ruby-файл новее `build/bin/NAME`; затем `spin
+собирает `spin install`: `SPIN_DEBUG=1 spin run gen`; `spin build NAME --
+--incremental`, если какой-то Ruby-файл новее `build/bin/NAME`; затем `spin
 run NAME`. Бинарный файл сам опрашивает те же файлы каждые полсекунды, при
 изменении запускает в фоне `SPIN_DEBUG=1 spin run gen && spin build NAME
 -- --incremental` и в случае успеха останавливает слушатель, дожидается

@@ -23,12 +23,12 @@ spinel-http").
 ## Who does what
 
 A production deployment puts a reverse proxy (Caddy, nginx, kamal-proxy) in
-front of the binary ([docs/deploy.en.md](deploy.en.md)). The split:
+front of the binary ([docs/deploy.md](deploy.md)). The split:
 
 | Concern | Owner | Notes |
 | --- | --- | --- |
 | TLS, certificates, HTTP/2 to browsers, HTTP/3 | the proxy | the server speaks cleartext HTTP/1.0, 1.1 and HTTP/2 with prior knowledge (h2c, below); browsers speak HTTP/2 only over TLS, so they reach it over HTTP/1.1 or through the proxy; `force_ssl` and `X-Forwarded-Proto` are how the application learns the outer scheme (D61) |
-| Request bodies sent with `Transfer-Encoding: chunked` | the proxy | it must buffer and forward with `Content-Length`: nginx does by default (`proxy_request_buffering on`), Caddy only when `reverse_proxy` is given `request_buffers` (the Caddyfile in docs/deploy.en.md does not set it, so a client that uploads chunked through it gets the 411; browsers and most clients send a length). The server answers a transfer coding with 411 |
+| Request bodies sent with `Transfer-Encoding: chunked` | the proxy | it must buffer and forward with `Content-Length`: nginx does by default (`proxy_request_buffering on`), Caddy only when `reverse_proxy` is given `request_buffers` (the Caddyfile in docs/deploy.md does not set it, so a client that uploads chunked through it gets the 411; browsers and most clients send a length). The server answers a transfer coding with 411 |
 | Slow or hostile clients, connection limits, request rate | the proxy first | the server bounds what it reads (`read_timeout` on every wait for request bytes, a whole head within 30 s of its first byte and a whole body within `body_timeout`, `max_head_bytes`, `max_body_bytes`), the connections open at once (`max_connections`, 1024; the stream endpoint's own `stream_max_connections` within it) and a streaming response's writes (`stream_write_timeout`), and `rate_limit` works per action. It does not bound the write of an ordinary response (a client that stops reading a large one holds its connection until the kernel gives up), and a cap on connections is a cap for all clients, not one: per-client limits and the write are the proxy's to bound |
 | Compression of responses | the proxy | the server never encodes a response; it inflates a gzip **request** body on demand (`request.decoded_body`) |
 | The client's address | both | the server reports the peer; `request.client_ip` reads `X-Forwarded-For` only from `trusted_proxy` / `trusted_proxies` (D26) |

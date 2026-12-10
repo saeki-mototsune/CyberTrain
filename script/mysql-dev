@@ -24,8 +24,8 @@
 # pin moves. MySQL 8.0's default authentication plugin stays
 # caching_sha2_password; root@'%' is switched to mysql_native_password,
 # because the URL is ssl_mode=disabled (the server is on loopback) and
-# caching_sha2_password's full authentication needs TLS (spinel-mysql's
-# spinel-mysql/auth.rb, docs/design.md D100).
+# caching_sha2_password's full authentication needs TLS
+# (cybertrain/db/mysql/auth.rb).
 #
 # Development only: the password below is not a secret, so the port is
 # published on 127.0.0.1 alone (-p 127.0.0.1:33306:3306), never on the

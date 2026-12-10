@@ -1,5 +1,5 @@
 ---
-source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
+source_sha256: e9edb3115f113ab0e801be71bcffe69b2d75621851b0a7f0b12fd2cf8bd9bc3d
 ---
 # Установка
 
@@ -88,14 +88,9 @@ cybertrain doctor
 `cybertrain help` выводит эти команды:
 
 - `cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]]
-  [--database sqlite|mysql] [--skip-spin]` создаёт приложение в NAME, затем
-  запускает в нём `spin lock` и `./build/bin/gen`, при необходимости сначала
-  устанавливая Spinel. CLI сам запускает `build/bin/gen` и `build/bin/db` и
-  просит spin сначала собрать один из них (`SPIN_DEBUG=1 spin build gen`, в
-  отладочном режиме spin), только если файл, из которого он компилируется,
-  изменился после последней сборки; так поступает каждая команда ниже, которая
-  выполняет генерацию. `--database mysql` создаёт приложение для MySQL вместо
-  SQLite ([Конфигурация, «MySQL»](configuration.md#mysql)).
+  [--skip-spin]` создаёт приложение в NAME, затем запускает в нём `spin lock` и
+  `SPIN_DEBUG=1 spin run gen`, при необходимости сначала устанавливая Spinel
+  (CLI собирает gen и `bin/db.rb` в отладочном режиме spin).
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`
   (псевдоним `g scaffold`) добавляет ресурс в приложение в текущем каталоге;
   поле `parent:references` — это столбец `parent_id`, а `--any` относится
@@ -137,18 +132,17 @@ cybertrain doctor
   `require "cybertrain/mailer/later"`
   ([Классы мейлеров](external-services.md#mailer-classes)).
 - `cybertrain db migrate` выполняет генерацию, применяет ожидающие миграции и
-  генерирует снова (`./build/bin/gen; ./build/bin/db migrate;
-  ./build/bin/gen`, каждый сначала собирается, как описано выше);
+  генерирует снова (`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db --
+  migrate; SPIN_DEBUG=1 spin run gen`);
   `cybertrain migration` оставлена как псевдоним.
-- `cybertrain db COMMAND...` после генерации запускает любую другую команду
-  базы данных (`./build/bin/db COMMAND...`): `status`, `rollback [N]`
+- `cybertrain db COMMAND...` после `SPIN_DEBUG=1 spin
+  run gen` запускает любую другую команду базы данных: `status`, `rollback [N]`
   (после которой генерация выполняется снова), `schema` (записывает
-  `db/schema.rb` по базе данных как она есть, без миграций), `schema:dump` и
-  `create`; в SQLite также `backup` и `vacuum`
+  `db/schema.rb` по базе данных как она есть, без миграций), `schema:dump`,
+  `create`, `backup` и `vacuum`
   ([Эксплуатация](background-and-operations.md#operations-backups-vacuum-health-check))
   и `normalize`
-  ([Дата-время и `db normalize`](models.md#datetimes-and-db-normalize)),
-  а в MySQL — `drop` ([Конфигурация, «MySQL»](configuration.md#mysql)).
+  ([Дата-время и `db normalize`](models.md#datetimes-and-db-normalize)).
 - `cybertrain server [PORT] [--spinel]` запускает сервер разработки (по
   умолчанию — порт приложения, `PORT` или `c.port`, 3000, если они не заданы). Сразу после изменения приложение работает под CRuby,
   пока Spinel собирает его в фоне, а когда сборка удаётся, порт забирает
@@ -156,7 +150,7 @@ cybertrain doctor
   `X-Cybertrain-Runtime: cruby` или `spinel` ([Цикл
   разработки](how-it-works.md#the-development-loop)). `--spinel` запускает
   только скомпилированный цикл, где каждое изменение ждёт своей сборки
-  (`./build/bin/gen`; `spin build NAME -- --incremental`, если
+  (`SPIN_DEBUG=1 spin run gen`; `spin build NAME -- --incremental`, если
   какой-то Ruby-файл новее `build/bin/NAME`; `spin run NAME` или `spin run
   NAME -- PORT`).
 - `cybertrain build` собирает NAME со встроенными `app/views/` и формирует
@@ -184,13 +178,13 @@ cybertrain doctor
   Spinel.
 - `cybertrain version` выводит версию, `cybertrain help` — этот список.
 
-`generate`, `db`, `server`, `build`, `test` и `update` запускаются внутри приложения;
+`generate`, `db`, `server`, `build` и `test` запускаются внутри приложения;
 NAME — это `[package] name` из его `spin.toml`.
 
 ## Как устанавливается Spinel
 
 Каждая команда, которая запускает `spin` (`new`, `db`, `server`, `build`, `test`,
-`update`, `spin`),
+`spin`),
 сначала убеждается, что доступен Spinel релиза из `Cybertrain::SPINEL_TAG`.
 `spinel` в `PATH` (вместе с `spin`), чей `spinel --version` сообщает этот
 релиз, используется как есть; иначе используется копия, которую `cybertrain`
@@ -251,8 +245,7 @@ Spinel в геме нет. Фреймворк — это пакет Spinel, от
 X.Y.Z — то, что выводит `cybertrain version`), проверяет,
 что Spinel установлен, затем запускает `spin lock` (spin загружает фреймворк
 в свой кэш `~/.cache/spin/packages/` и фиксирует коммит в
-`spin.lock`) и `./build/bin/gen` (сначала собранный через `SPIN_DEBUG=1 spin
-build gen`) — примерно так же, как `rails new` запускает
+`spin.lock`) и `SPIN_DEBUG=1 spin run gen` — примерно так же, как `rails new` запускает
 `bundle install`, — и выводит следующие шаги. Ничего из фреймворка в приложение
 не копируется; закоммитьте `spin.toml` и `spin.lock`. `bin/<app>.rb` и
 `bin/db.rb` требуют `cybertrain/core` — фреймворк без необязательных
@@ -267,12 +260,9 @@ build gen`) — примерно так же, как `rails new` запуска�
 причины (для Spinel: `cybertrain setup`, затем
 `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen` в новом каталоге).
 
-Пять параметров меняют то, что она записывает и запускает:
+Четыре параметра меняют то, что она записывает и запускает:
 
-- `--skip-spin` только записывает файлы: без установки Spinel, без `spin lock`, без gen.
-- `--database sqlite|mysql` (или `--database=mysql`) выбирает базу данных, для
-  которой пишется приложение, по умолчанию SQLite; приложение для MySQL берёт
-  свой сервер из `DATABASE_URL` ([Конфигурация, «MySQL»](configuration.md#mysql)).
+- `--skip-spin` только записывает файлы: без установки Spinel, без `spin lock`, без `spin run gen`.
 - `--path DIR` вместо этого делает зависимостью локальную копию репозитория
   (`--path ~/src/cybertrain`, где бы ни лежала копия, при работе над самим
   CyberTrain).
@@ -315,11 +305,8 @@ build gen`) — примерно так же, как `rails new` запуска�
 
 Гем и фреймворк выпускаются из одного тега, поэтому их версии совпадают: гем
 X.Y.Z создаёт приложения, зависящие от фреймворка `vX.Y.Z`. Чтобы перевести
-приложение на новый релиз, обновите гем и выполните в приложении
-`cybertrain update`: она вносит описанные ниже правки (`spin.toml`,
-`spin.lock`, `Dockerfile` и workflow CI), перефиксирует зависимости и
-запускает тесты ([Обновление](upgrading.md#change-the-version)). Вручную:
-укажите в `spin.toml` новый тег, затем выполните в приложении:
+приложение на новый релиз, обновите гем, укажите в `spin.toml` новый тег, затем
+выполните в приложении:
 
 ```shell терминал — каталог приложения
 rm spin.lock

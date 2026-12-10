@@ -80,9 +80,9 @@ warning: this cybertrain command runs from the checkout /src/cybertrain at commi
 Its templates and generators are the checkout's, and may call framework API the pinned commit does not have (the application then fails only when it compiles); its Spinel release is the checkout's too. Either
   ruby -I ./vendor/packages/cybertrain-0.5.1 ./vendor/packages/cybertrain-0.5.1/exe/cybertrain ...    # the pinned commit's command
 or check out 0123456789ab in /src/cybertrain, or pass --unpinned to use this checkout on purpose (no warning).
-usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|backup|vacuum|normalize|drop)
+usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|normalize)
 -- --unpinned
 error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported
-usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|backup|vacuum|normalize|drop)
+usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|normalize)
 ok   the application commands warn and go on; --unpinned, after the command, silences them
 19 tests, 92 assertions, 0 failures

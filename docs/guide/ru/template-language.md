@@ -1,5 +1,5 @@
 ---
-source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
+source_sha256: 8b55b728745ad20a98f857fac2e714e1f8120561c64374ce27f98f54af6f19d6
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -81,7 +81,7 @@ source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
 ### Переменные
 
 - **`@ivar`** напрямую читает `env["ivar"]` — `@` лишь внешний синтаксис; согласно D9, «post — это и `@post`, и локальная `post`» в одном Hash окружения. Отсутствующая переменная экземпляра — просто `nil`: `[<%= @missing %>]` выводит `[]`, никогда не ошибку.
-- **Голое имя локальной переменной** (`post`, `title`) тоже читает `env["name"]`, но если такого ключа **вовсе нет**, интерпретатор считает это вызовом хелпера без аргументов. Если ключ существует (даже привязанный к `nil`, как в `render "row", post: nil`), возвращается его значение, без перехода к хелперу. Поэтому `<%= csrf_meta_tags %>` и `<%= flash %>` работают без скобок, а `<%= nope %>` завершается ошибкой `"undefined helper 'nope'"`, а не «нет такой локальной переменной».
+- **Голое имя локальной переменной** (`post`, `title`) тоже читает `env["name"]`, но если такого ключа **вовсе нет**, интерпретатор считает это вызовом хелпера без аргументов. Если ключ существует (даже привязанный к `nil` — скажем, объявленная, но не переданная строгая локальная переменная), возвращается его значение, без перехода к хелперу. Поэтому `<%= csrf_meta_tags %>` и `<%= flash %>` работают без скобок, а `<%= nope %>` завершается ошибкой `"undefined helper 'nope'"`, а не «нет такой локальной переменной».
 - Локальные переменные берутся из параметров блоков `each`/`each_with_index`, параметра блока `form_with`, строгих локальных переменных партиала и `<% name = expr %>`.
 
 ### Вызовы методов
@@ -183,8 +183,8 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 | Получатель | Методы, принимающие блок | Значение блока используется как |
 | --- | --- | --- |
-| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | преобразованное значение, проверка, слагаемое, ключ сортировки, ключ группы |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | то же самое, блок видит `\|key, value\|` (один параметр получает пару `[key, value]`); `select`/`filter`/`reject` возвращают Hash, остальные — то, что метод Array возвращает для пар |
+| `Array` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | преобразованное значение, проверка, слагаемое, ключ сортировки, ключ группы |
+| `Hash` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | то же самое, блок видит `\|key, value\|` (один параметр получает пару `[key, value]`); `select`/`reject` возвращают Hash, остальные — то, что метод Array возвращает для пар |
 | построитель `tag` | каждый элемент (`tag.div do ... end`) | его **вывод** становится содержимым элемента ([Построитель tag](#the-tag-builder)) |
 
 ```erb
@@ -220,7 +220,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 ## Таблица методов по типам
 
-`nil?`, `present?` и `blank?` проверяются **до** диспетчеризации по типу, поэтому работают на любом значении, включая модели и объекты, возвращённые хелперами (`blank?` равен `false` для всего, кроме `nil`/`false`, `SafeString` или `String`, пустых или состоящих только из пробельных символов, и пустых `Array`/`Hash`/`Errors`/`Params`). Арифметика (`+ - * / %`) и сравнение (`== != < > <= >=`) существуют только как **инфиксные операторы**, никогда как вызовы `.method` — в этой грамматике символ оператора не может стоять после `.`.
+`nil?`, `present?` и `blank?` проверяются **до** диспетчеризации по типу, поэтому работают на любом значении, включая модели и объекты, возвращённые хелперами (`blank?` равен `false` для всего, кроме `nil`/`false`/пустых `SafeString`/`String`/`Array`/`Hash`/`Errors`/`Params`). Арифметика (`+ - * / %`) и сравнение (`== != < > <= >=`) существуют только как **инфиксные операторы**, никогда как вызовы `.method` — в этой грамматике символ оператора не может стоять после `.`.
 
 | Тип | Методы | Пример |
 | --- | --- | --- |
@@ -234,13 +234,12 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, а также `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)` `empty?`, а также `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
-| `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (возвращает `""`) | |
 
 Индексирование (`x[key]`) — отдельное правило грамматики ([Выражения](#expressions)), а не вызов `.[]`: `Array`/`String` принимают целочисленный индекс, `Hash` сопоставляет любой ключ по его `to_s` (`h[:k]` и `h["k"]` — одна и та же запись), `Errors` — по символу, `Params` — по `to_s`.
 
-Вывод (`<%= %>`/интерполяция) помимо `to_s` выше: `Array` выводится как список в духе inspect — `[1, "a", nil]` выводит текст `[1, "a", nil]` (затем экранируется, поэтому кавычки становятся `&quot;`); `Hash` откатывается к собственному `Hash#to_s` Ruby; `Cybertrain::Model` выводится как `#<Post id: 7>` (никогда не его атрибуты); всё остальное выводится через собственный `to_s`. Неперечисленный метод у любого из этих типов — это `RuntimeError` (`"undefined method 'first' for Time"`). Целочисленное деление или остаток от деления на ноль для `Integer` — `"divided by 0"`; деление `Float` вместо этого следует IEEE-754 (`Infinity`/`NaN`, без ошибки); остаток от деления `Float` на ноль оставлен `Float#%` (CRuby возбуждает `ZeroDivisionError`).
+Вывод (`<%= %>`/интерполяция) помимо `to_s` выше: `Array` выводится как список в духе inspect — `[1, "a", nil]` выводит текст `[1, "a", nil]` (затем экранируется, поэтому кавычки становятся `&quot;`); `Hash` откатывается к собственному `Hash#to_s` Ruby; `Cybertrain::Model` выводится как `#<Post id: 7>` (никогда не его атрибуты); всё остальное выводится через собственный `to_s`. Неперечисленный метод у любого из этих типов — это `RuntimeError` (`"undefined method 'first' for Time"`). Целочисленное деление или остаток от деления на ноль для `Integer` — `"divided by 0"`; `Float` вместо этого следует IEEE-754 (`Infinity`/`NaN`, без ошибки).
 
 ## Модели в шаблонах
 
@@ -277,7 +276,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `options_for_select` | `options_for_select(choices, selected = nil)` | строки `<option>` для вариантов `f.select` (ниже); `selected` — значение или массив значений, сравниваемых как String |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | по `<option>` на запись, значение и текст читаются так же, как в `f.collection_select` |
 | `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | текст по `key` в локали запроса, экранированный; `t(".title")` в `posts/index.html.erb` читает `posts.index.title`, в partial `posts/_form.html.erb` — `posts.form.title`; ключ на `_html` выводит свой HTML и экранирует значения ([Интернационализация](i18n.md#looking-up-text)) |
-| `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | `time.formats` / `date.formats` локали или шаблон strftime с названиями дней и месяцев локали ([Даты и время](i18n.md#dates-and-times)) |
+| `l`, `localize` | `l(time_or_date, format: :short, locale:)` | `time.formats` / `date.formats` локали или шаблон strftime с названиями дней и месяцев локали ([Даты и время](i18n.md#dates-and-times)) |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | теги форм без модели: `label_tag(:term)` → `<label for="term">Term</label>`; `hidden_field_tag` пишет `autocomplete="off"`; `submit_tag` называется `commit`; остальные именованные аргументы — атрибуты (`id:` заменяет id, взятый из имени) |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | флажок без модели и без скрытого поля, так что неотмеченный ничего не отправляет: `check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`; остальные ключевые аргументы — атрибуты |
 | `render` | `render "name"` / `render "name", k: v` / `render partial: "name", locals: { k: v }` / `render partial: "comment", collection: @comments` / `render @comments` / `render component: "card", k: v` | см. [Макеты, `yield`, `content_for`, партиалы](#layouts-yield-content_for-partials), [Коллекции](#collections) и [Компоненты](#components) |
@@ -319,7 +318,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | путь точки входа потоков с токеном и `mode=json` (или `"raw"`) |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`; запись даёт свой `dom_id`; каждый атрибут — только если задан |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | один элемент `<turbo-stream action="...">` для шаблона `*.turbo_stream.erb`; цель — DOM id или запись; ровно одно из: блок, `partial:` (с `locals:`) или `html:` |
-| `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)` или с блоком | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; Date даёт `2026-11-10`; без `format:` текст — формат `:default` локали; `format:` — имя формата (`:short`, `:long` или любое другое из словарей), которое форматирует `l` в локали запроса, или String для strftime (с английскими названиями дней и месяцев; неизвестная директива вызывает исключение, как и ширина или флаг, которые strftime прочитал бы иначе: `%6L`, используйте `%6N`; `:` только в `%:z`; никаких флагов заполнения у `%F %T %D %R %r %c %x %X %v`; ширина у числа заменяет его заполнение, `%5e` даёт `"    5"`) |
+| `time_tag` | `time_tag(time, text = nil, format:, class:, id:, title:, data:)` или с блоком | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; Date даёт `2026-11-10`; без `format:` текст — формат `:default` локали; `format:` — имя формата (`:short`, `:long` или любое другое из словарей), которое форматирует `l` в локали запроса, или String для strftime (с английскими названиями дней и месяцев; неизвестная директива вызывает исключение, как и ширина или флаг, которые strftime прочитал бы иначе: `%6L`, используйте `%6N`; `:` только в `%:z`; никаких флагов заполнения у `%F %T %D %R %r %c %x %X %v`; ширина у числа заменяет его заполнение, `%5e` даёт `"    5"`) |
 
 Каждый текстовый аргумент хелпера следует одному правилу: `SafeString` проходит без экранирования, всё остальное экранируется — `link_to raw('<b>raw</b>'), post` выводит тег жирного шрифта буквально, а `link_to post.title, post` его экранирует.
 
@@ -435,7 +434,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Оба возвращают HTML в виде String, с хелперами приложения. Хелперы путей работают (`article_path(article)`), strict locals проверяются, а формы (`form_with`, `button_to`) отрисовываются без токена подлинности (страница с Turbo отправляет токен из `csrf_meta_tags`). Хелпер, которому нужен запрос, возбуждает `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (а значит, `csp_meta_tag` и теговый хелпер с `nonce: true`), `javascript_importmap_tags`, любой хелпер `*_url` и `turbo_stream_from ... ws: true`. Ссылки `paginate` несут только собственную строку запроса пути. (Голый `Cybertrain::Template::Helpers.new(nil)`, какой может построить модульный тест, отвечает на них без исключения: пустыми значениями, только `javascript_importmap_tags` всё равно выводит свои теги, а хелпер `*_url` всё равно обращается к `Cybertrain::Views.url_resolver`; `turbo_stream_from ... ws: true` и там возбуждает `OutsideRequest`.)
+Оба возвращают HTML в виде String, с хелперами приложения. Хелперы путей работают (`article_path(article)`), strict locals проверяются, а формы (`form_with`, `button_to`) отрисовываются без токена подлинности (страница с Turbo отправляет токен из `csrf_meta_tags`). Хелпер, которому нужен запрос, возбуждает `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (а значит, `csp_meta_tag` и теговый хелпер с `nonce: true`), `javascript_importmap_tags`, любой хелпер `*_url` и `turbo_stream_from ... ws: true`. Ссылки `paginate` несут только собственную строку запроса пути. (Голый `Cybertrain::Template::Helpers.new(nil)`, какой может построить модульный тест, вместо этого отвечает на них пустыми значениями.)
 
 ## Макеты, `yield`, `content_for`, партиалы
 
@@ -533,7 +532,7 @@ end
 | `foo (x)`, `foo [x]` (пробел допускается, иногда с предупреждением) | Оба — жёсткие `SyntaxError`: никаких пробелов перед `(` вызова или `[` индекса |
 | Вложенные вызовы без скобок разрешает собственный парсер Ruby | Аргументы без скобок получает только самый внешний вызов в выражении |
 | Необъявленный атрибут или атрибут с опечаткой надёжно возбуждает `NoMethodError` | Сгенерированная модель возбуждает `"undefined method 'x' for Post"` (`Template::RuntimeError`), а существующий атрибут со значением `nil` выводит пустым; написанная вручную модель, не переопределяющая `attribute_or_method?`, выводит неизвестное имя пустым |
-| `1 / 0` возбуждает `ZeroDivisionError`; `1.0 / 0` — это `Infinity` | То же самое, только целочисленное деление/остаток на ноль для `Integer` возбуждает `Template::RuntimeError` (`"divided by 0"`); деление `Float` следует IEEE-754 (`Infinity`/`NaN`), без ошибки; остаток от деления `Float` на ноль оставлен `Float#%` (CRuby возбуждает `ZeroDivisionError`) |
+| `1 / 0` и `1.0 / 0` оба возбуждают `ZeroDivisionError` | Целочисленное деление/остаток на ноль для `Integer` возбуждает `"divided by 0"`; `Float` следует IEEE-754 (`Infinity`/`NaN`), без ошибки |
 | `distance_of_time_in_words`/плюрализация поддерживают локали i18n | `time_ago_in_words`, `distance_of_time_in_words`, числовые хелперы и `time_tag` читают словарь локали; `pluralize` склоняет только по-английски ([Интернационализация](i18n.md#helpers-that-follow-the-locale)) |
 | Каждый модуль из `app/helpers` подмешивается; любая сигнатура; хелпер может переопределить хелпер фреймворка | Модули разбираются при сборке в сгенерированный `case`: только именованные параметры, не больше трёх необязательных, никаких имён хелперов фреймворка и окончаний `_path`/`_url` ([Хелперы приложения](#application-helpers)) |
 | ViewComponent: `render CardComponent.new(title: "x")`, `with_collection`, слоты | `render component: "card", title: "x"` по имени, `content` из блока, `collection:` для компонента, названного по единственному обязательному именованному аргументу; без слотов ([Компоненты](#components), [Коллекции](#collections)) |

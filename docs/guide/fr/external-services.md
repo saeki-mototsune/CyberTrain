@@ -1,5 +1,5 @@
 ---
-source_sha256: 9c898968110e67aee89571076a1b308b433727cff4927a90cc9099084bf0502e
+source_sha256: 3bb8ecd871c944d90e987b40d89f87157d13e142ba3bdfc5af9858a0f617aba4
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -121,9 +121,8 @@ répond plus. `HttpClient` ne bloque jamais un worker sur le réseau&nbsp;:
   de webhook porte son secret&nbsp;: les messages ne nomment que l’hôte et le
   port. Une URL mal formée ou un en-tête contenant CR/LF est une
   `ArgumentError` qui ne la répète pas non plus. `Host`, `Connection`,
-  `Content-Length`, `Transfer-Encoding`, `TE`, `Upgrade`, `Trailer`,
-  `Keep-Alive` et `Proxy-Connection` appartiennent au client, et en définir un
-  est une `ArgumentError`&nbsp;; `User-Agent` vaut `cybertrain/<version>` par défaut.
+  `Content-Length` et `Transfer-Encoding` appartiennent au client&nbsp;;
+  `User-Agent` vaut `cybertrain/<version>` par défaut.
 
 La requête s’exécute sur le thread appelant, un green thread comme la requête
 en cours de service, donc les autres connexions continuent d’être servies

@@ -1,5 +1,5 @@
 ---
-source_sha256: 360cebc2fc0eca63342834d1c0be138ad450701ca81ad2f81e4338220208739a
+source_sha256: de08e94eacd0b958335823118ed3563b5ece6a0e36c8a79a56a6bbebcffa5bf4
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Продолжите блог из Getting Started на CyberTrain: компонент и хелпер, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загруженная обложка и сборка для развёртывания командой cybertrain build."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -744,11 +744,10 @@ cybertrain build
 
 Она записывает `dist/`: бинарный файл приложения со всеми встроенными
 представлениями и рядом с ним файлы, которые он использует. Она запускает
-`./build/bin/gen --embed-views`, `spin build blog` и снова `./build/bin/gen`
-(который возвращает закоммиченный пустой `gen/views.rb`, даже после сбоя или
-Ctrl-C), а затем собирает перечисленное ниже. gen сначала собирается
-(`SPIN_DEBUG=1 spin build gen`), только если изменился файл, из которого он
-компилируется:
+`SPIN_DEBUG=1 spin run gen -- --embed-views`, `spin build blog` и
+`SPIN_DEBUG=1 spin run gen` (который
+возвращает закоммиченный пустой `gen/views.rb`, даже после сбоя или Ctrl-C), а
+затем собирает:
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>скомпилированные фреймворк, контроллеры, модели и интерпретатор шаблонов со всеми встроенными представлениями</span></li>

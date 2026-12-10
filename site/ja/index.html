@@ -150,8 +150,8 @@
 <pre tabindex="0" role="region" aria-label="コード：config/routes.rb"><code><span class="ln"><span class="t">Cybertrain</span>::<span class="t">Routes</span>.draw <span class="k">do</span></span>
 <span class="ln">  root <span class="s">"articles#index"</span></span>
 <span class="ln"></span>
-<span class="ln">  <span class="c"># A nested block takes the mapper as its argument: `articles.resources`,</span></span>
-<span class="ln">  <span class="c"># not Rails' bare `resources`.</span></span>
+<span class="ln">  <span class="c"># A nested block takes the mapper explicitly (Spinel's instance_eval</span></span>
+<span class="ln">  <span class="c"># trampoline only rewires `self` for the outermost block): `articles.resources`.</span></span>
 <span class="ln">  resources <span class="y">:articles</span> <span class="k">do</span> |articles|</span>
 <span class="ln">    articles.resources <span class="y">:comments</span>, <span class="y">only:</span> [<span class="y">:create</span>, <span class="y">:destroy</span>]</span>
 <span class="ln">  <span class="k">end</span></span>
@@ -323,7 +323,7 @@
       <article class="part" aria-labelledby="part-cli">
         <div class="part-head"><p class="part-k">RubyGem</p><h3 id="part-cli"><code>cybertrain</code> コマンド</h3></div>
         <p class="part-what">アプリを作成し、ビルドし、実行するツール。</p>
-        <div class="part-fact"><p class="fact-k">中身</p><p><code>cybertrain</code> コマンドだけです：<code>new</code>、<code>generate</code>（scaffold、authentication、attachment、job、component、helper、mailer）、<code>db</code>、<code>server</code>、<code>build</code>、<code>test</code>、<code>update</code>、<code>secret</code>、<code>spin</code>、<code>setup</code>、<code>doctor</code>、<code>version</code>。フレームワークも Spinel も gem には含まれません。</p></div>
+        <div class="part-fact"><p class="fact-k">中身</p><p><code>cybertrain</code> コマンドだけです：<code>new</code>、<code>generate</code>（scaffold、authentication、attachment、job、component、helper、mailer）、<code>db</code>、<code>server</code>、<code>build</code>、<code>test</code>、<code>secret</code>、<code>spin</code>、<code>setup</code>、<code>doctor</code>、<code>version</code>。フレームワークも Spinel も gem には含まれません。</p></div>
         <div class="part-fact"><p class="fact-k">入手方法</p><p><code>gem install cybertrain</code> です。初回使用時に、固定された Spinel のリリースを <code>~/.cybertrain</code> にビルドします（そのリリースがすでに <code>PATH</code> 上にある場合を除く）。</p></div>
       </article>
     </div>

@@ -35,7 +35,7 @@ an ahead-of-time Ruby compiler. That shapes everything about working on it:
   which are tied to the pinned build and which test covers each, and what
   a Spinel update re-checks.
 - **A CRuby pass, a test run under CRuby or a page seen in the preview, is
-  not acceptance.** The commit gate, a test run with `ruby` (below),
+  not acceptance.** The commit gate, `ruby -I. test/<name>.rb`,
   `script/preview-parity` and the development server's CRuby preview run
   under CRuby, where none of Spinel's constraints exist: a page that works
   in the preview, or a test that matches its snapshot there, says nothing
@@ -55,8 +55,8 @@ an ahead-of-time Ruby compiler. That shapes everything about working on it:
   users and [docs/guide/template-language.md](docs/guide/template-language.md) the
   template grammar.
 - **Generated code is committed.** `spin` has no build hooks, so
-  `examples/blog/gen/`, `examples/chat/gen/` and the generated files in
-  `test/fixtures/` are committed and CI checks they are fresh.
+  `examples/blog/gen/` and the generated files in `test/fixtures/` are
+  committed and CI checks they are fresh.
 
 Open an issue before a large change (a new subsystem, a change to what the
 generator emits, a new dependency): the issue is where the design gets agreed,
@@ -106,7 +106,7 @@ at [.githooks/](.githooks/), after which:
   `script/bump-version` rewrites spells the current release as a literal
   (`script/bump-version --check`; such a literal makes the next bump stop),
   `script/check-reserved-names`,
-  `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
+  `check-client-faults` and `check-core-closure` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
   `script/ci-changes --self-test` passes, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
@@ -150,7 +150,7 @@ package is newer than the binaries, a test file included: with the pinned
 Spinel release, touching one test of a two-test package recompiled both.
 Only a run with nothing changed is quick. So while working, run the programs
 you touched (`spin test test/<name>.rb` compiles that one) and leave the
-whole suite to one run before the pull request. The suite is one program per `test/*.rb` (`ls test/*.rb` lists them);
+whole suite to one run before the pull request. The suite is 265 programs (`ls test/*.rb`);
 the last recorded local time is 14 minutes for 82 programs on 4 cores
 ([docs/design.md](docs/design.md), D34), so allow several times that.
 
@@ -269,8 +269,7 @@ first (`sudo dockerd &`) and stop it when you are done.
 ### After a merge
 
 A snapshot that ends with the harness summary (`N tests, N assertions, N
-failures`; `test/version.rb.expected` and `test/http_params_fault.rb.expected`
-are the ones that do not) counts the
+failures`; `test/version.rb.expected` is the one that does not) counts the
 assertions, and that count is what a merge gets wrong without a conflict:
 two branches that each add one
 assertion to the same test both change `N assertions` to `N+1`, git merges
@@ -279,16 +278,8 @@ snapshot that says `N+1` (this happened on `main` between pull requests #58
 and #61; #79 regenerated the snapshot). After merging `main` into a branch
 that touches a test, run that test again before pushing: `spin test
 test/<name>.rb`, or, for a test that needs neither SQLite nor any other FFI
-(below), the test under CRuby, which takes a second and needs no compiler.
-The framework requires spinel-http and spinel-telemetry, so their checkouts
-go on the load path (`script/spinel_http_path.rb` and
-`script/spin_package_path.rb` print the ones `spin.lock` pins, fetching them
-into `tmp/` when missing):
-
-```sh
-ruby -E UTF-8 -I. -I "$(ruby script/spinel_http_path.rb)" \
-  -I "$(ruby script/spin_package_path.rb spinel-telemetry)" test/<name>.rb
-```
+(below), `ruby -I. test/<name>.rb` under CRuby, which takes a second and
+needs no compiler.
 
 ### Writing a framework test
 
@@ -296,10 +287,9 @@ A snapshot of a test that needs SQLite or other FFI comes from the compiled
 binary only: `spin test --regen test/<name>.rb` writes the snapshot from
 CRuby's output ([spikes/NOTES.md](spikes/NOTES.md), rule 23), so use
 `script/regen-snapshot`, which captures the binary's. To run such a test
-under CRuby for a quick look, run `script/preview-parity test/<name>.rb`:
-it loads the preview's shim (`-r cybertrain/preview`) with spinel-http,
-spinel-mysql and spinel-telemetry on the load path, and compares the output
-with the snapshot.
+under CRuby for a quick look, load the preview's shim, as
+`script/preview-parity` does: `ruby -E UTF-8 -I. -r cybertrain/preview
+test/<name>.rb`.
 
 Use the assertions in `cybertrain/test.rb` (`assert`, `assert_equal`,
 `assert_raises("Class") { }`, ...); for controllers and HTTP flows,
@@ -328,10 +318,8 @@ writing another copy into a test:
 
 ### The example application
 
-The example application is a test too, and so is
-[examples/chat](examples/chat/README.md), whose `gen/` is committed and
-checked the same way (run the same two commands in `examples/chat`). If
-your change affects what the generator emits or how an application runs:
+The example application is a test too. If your change affects what the
+generator emits or how an application runs:
 
 ```sh
 cd examples/blog
@@ -389,10 +377,10 @@ Spinel candidate workflow reads the same list), each a script you can run
 yourself after changing a generator or the test command: `script/auth-e2e
 signup` (or `invite`, `confirmable`, `upgrade04-patch`, `upgrade04-force`,
 `upgrade04-backstop`, `upgrade04-confirmable`, or `upgrade04` for the last
-four; the sign-up, blog and chat
-legs, and macOS's, run the installed gem with `CYBERTRAIN_E2E_CLI=gem`),
+four; the sign-up
+leg, and macOS's, run the installed gem with `CYBERTRAIN_E2E_CLI=gem`),
 `script/generators-e2e`, `script/test-command-e2e`, and examples/blog's
-and examples/chat's tests (above); `script/e2e-legs run LEG` runs a leg as CI does (the
+tests (above); `script/e2e-legs run LEG` runs a leg as CI does (the
 `auth-upgrade04` leg is `upgrade04-patch` then `upgrade04-force`, which
 compares its tree with a patched copy's instead of building it). Each makes
 its applications in a scratch directory and compiles them, so they are
@@ -404,7 +392,7 @@ which they source.
 
 Its `mysql-tests` jobs run the MySQL integration tests (`script/test-mysql`,
 [above](#the-mysql-tests)) against a MySQL server in a service container, and
-its `mysql-blog` job runs examples/blog's tests on MySQL (`script/test-mysql --blog`).
+its `mysql-blog` job examples/blog's tests on MySQL (`script/test-mysql --blog`).
 
 CI also builds the API reference with YARD (any warning fails it:
 `script/api-docs`, the `api-docs` job). A change to nothing but
@@ -435,10 +423,7 @@ way; the script or workflow step that checks it says so in its comment.
   take (`HelperScan::RESERVED_HELPER_NAMES`), the names a model `scope` may
   not take (`ModelScan::RESERVED_SCOPE_NAMES`), the class methods a job
   class may not define (`JobScan::RESERVED_CLASS_METHODS`), the names a
-  fixture accessor may not take (`FixtureScan::TAKEN_NAMES`), the action
-  and class-method names a mailer may not take
-  (`MailerScan::RESERVED_ACTIONS` and `RESERVED_CLASS_METHODS`, against
-  `Mailer::Base`, and the CLI's copy, `CLI::Mailer::RESERVED`), and the
+  fixture accessor may not take (`FixtureScan::TAKEN_NAMES`), and the
   method names with fixed homes (`NAME_HOMES` in the script: a listed name
   may be defined only in the files its row names).
 - **One method name has one return type.** This is the project's rule
@@ -483,13 +468,6 @@ way; the script or workflow step that checks it says so in its comment.
   the subsystem back into every application. The core reaches a subsystem
   through the hooks of `Cybertrain::Feature` (`script/check-core-closure`,
   whose `--self-test` checks its own lexing).
-- **Only an entry names a database adapter.** A file under `cybertrain/`
-  that requires `cybertrain/db`, `cybertrain/db/sqlite` or
-  `cybertrain/db/mysql` puts that adapter into every program that requires
-  it, and an application on the other adapter would compile both; only the
-  entries (`core.rb`, `core/mysql.rb`, `mysql.rb`, `db.rb` and the test
-  bundles) may, and everything else requires `cybertrain/db/base`
-  (`script/check-db-adapter`).
 - **The CLI runs under CRuby and lists its files by hand.** A file the CLI
   requires must be in `cybertrain.gemspec`'s `spec.files`; CI installs the
   built gem and runs it.
@@ -701,7 +679,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
-| Runners and base images | Avrea runners, `avrea-ubuntu-26.04-2-vcpu` and `avrea-macos-latest-8-vcpu`, except the `cruby-preview` and `setup-cybertrain` matrices in `ci.yml`, which run on GitHub's `ubuntu-26.04` and `macos-latest`; `ubuntu:24.04` images. `macos-latest` is not pinned: it follows the current macOS image | By hand |
+| Runners and base images | `ubuntu-26.04` runners, `ubuntu:24.04` images. `macos-latest` is not pinned: it follows GitHub's current macOS image | By hand |
 
 The gem itself has no runtime dependency and the repository has no
 `Gemfile`: the gems above are tools of the documentation build and of the

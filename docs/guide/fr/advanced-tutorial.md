@@ -1,5 +1,5 @@
 ---
-source_sha256: 360cebc2fc0eca63342834d1c0be138ad450701ca81ad2f81e4338220208739a
+source_sha256: de08e94eacd0b958335823118ed3563b5ece6a0e36c8a79a56a6bbebcffa5bf4
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Poursuivez le blog du Getting Started avec CyberTrain&nbsp;: un composant et un helper, des commentaires en direct avec Turbo Streams, un job d’arrière-plan, JSON, la connexion, une image de couverture envoyée et un build pour le déploiement avec cybertrain build."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -760,11 +760,10 @@ cybertrain build
 
 Elle écrit `dist/`&nbsp;: le binaire de l’application avec toutes les vues
 intégrées, plus les fichiers qu’il utilise, à côté de lui. Elle lance
-`./build/bin/gen --embed-views`, `spin build blog` puis de nouveau
-`./build/bin/gen` (qui remet en place le `gen/views.rb` versionné et vide,
-même après un échec ou un Ctrl-C), puis assemble ce qui suit. gen est d’abord
-compilé (`SPIN_DEBUG=1 spin build gen`) seulement si un fichier dont il est
-issu a changé&nbsp;:
+`SPIN_DEBUG=1 spin run gen -- --embed-views`, `spin build blog` et
+`SPIN_DEBUG=1 spin run gen` (qui
+remet en place le `gen/views.rb` versionné et vide, même après un échec ou un
+Ctrl-C), puis assemble&nbsp;:
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>le framework compilé, les contrôleurs, les modèles et l’interpréteur de templates, avec toutes les vues intégrées</span></li>
