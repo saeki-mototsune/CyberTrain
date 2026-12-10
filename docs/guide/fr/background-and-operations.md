@@ -1,5 +1,5 @@
 ---
-source_sha256: 729ad095767817df9a880f35aaa64f3feabff848dbae3581bcde2767e34d88ae
+source_sha256: 85dcacb4ef3523602f5b0c6ab9202581f583f9e766a8488f866984cc9843f7f3
 ---
 # Tâches de fond et exploitation
 
@@ -385,7 +385,8 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   peuvent partager une même base (sur SQLite, un même fichier&nbsp;; sur MySQL,
   pas encore&nbsp;: les jobs, les flux, les baux et les tâches planifiées ne sont
   garantis pour l’instant que dans un processus, et le poller d’un autre
-  processus peut sauter une diffusion faite dans une transaction, voir
+  processus peut sauter une diffusion faite dans une transaction, donc
+  diffusez après le COMMIT, voir
   [le contrat de compatibilité](../compatibility.md#the-same-application-on-sqlite-and-on-mysql))&nbsp;; `CYBERTRAIN_WORKER=0`
   désactive les jobs, les tâches et les flux dans un processus `server` qui
   ne doit servir que le HTTP.

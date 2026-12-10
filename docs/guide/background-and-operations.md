@@ -347,7 +347,8 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   processes, or a server and a worker, can share one database (on SQLite,
   one file; on MySQL, not yet: jobs, streams, leases and scheduled tasks
   are guaranteed within one process for now, and another process's poller
-  can skip a broadcast made inside a transaction, see
+  can skip a broadcast made inside a transaction, so broadcast after the
+  COMMIT; see
   [the compatibility contract](../compatibility.md#the-same-application-on-sqlite-and-on-mysql));
   `CYBERTRAIN_WORKER=0` turns jobs, tasks and feeds off in a `server` process
   that should only serve HTTP.
