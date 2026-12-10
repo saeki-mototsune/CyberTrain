@@ -1,5 +1,5 @@
 ---
-source_sha256: 19fe026d2520eed8596338b3741d1760b5af05842d743c653178518becacebeb
+source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -184,7 +184,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | レシーバー | ブロックを取るメソッド | ブロックの値の使われ方 |
 | --- | --- | --- |
 | `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 変換後の値、判定、加える値、並べ替えのキー、グループのキー |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同じで、ブロックには `\|key, value\|` が渡されます（パラメーターが 1 つなら `[key, value]` の組）。`select`/`reject` は Hash を返し、ほかは組に対して Array のメソッドが返すものを返します |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同じで、ブロックには `\|key, value\|` が渡されます（パラメーターが 1 つなら `[key, value]` の組）。`select`/`filter`/`reject` は Hash を返し、ほかは組に対して Array のメソッドが返すものを返します |
 | `tag` ビルダー | すべての要素（`tag.div do ... end`） | その**出力**が要素の内容になります（[tag ビルダー](#the-tag-builder)） |
 
 ```erb
@@ -240,7 +240,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 インデックス（`x[key]`）は `.[]` の呼び出しではなく、独立した文法の規則です（[式](#expressions)）：`Array`/`String` は整数のインデックスを取り、`Hash` は任意のキーをその `to_s` で照合し（`h[:k]` と `h["k"]` は同じエントリー）、`Errors` はシンボルで、`Params` は `to_s` で照合します。
 
-上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。
+上の `to_s` 以外の出力（`<%= %>` や式展開）：`Array` は inspect のようなリストとして出力されます — `[1, "a", nil]` はテキスト `[1, "a", nil]` をレンダリングします（その後エスケープされるので、引用符は `&quot;` になります）。`Hash` は Ruby 自身の `Hash#to_s` にフォールバックします。`Cybertrain::Model` は `#<Post id: 7>` と出力されます（属性は決して出力されません）。それ以外は自身の `to_s` で出力されます。上記のどの型でも、一覧にないメソッドは `RuntimeError`（`"undefined method 'first' for Time"`）です。`Integer` のゼロによる除算・剰余は `"divided by 0"` です。`Float` の除算は代わりに IEEE-754 に従います（`Infinity`/`NaN` で、エラーにはなりません）。`Float` のゼロによる剰余は `Float#%` に任されます（CRuby では `ZeroDivisionError` を出します）。
 
 ## テンプレート内のモデル
 
@@ -435,7 +435,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-どちらも、アプリケーションのヘルパーを使って HTML を String で返します。パスヘルパーは動き（`article_path(article)`）、strict locals は検査され、フォーム（`form_with`、`button_to`）は認証トークンなしでレンダリングされます（Turbo のページは `csrf_meta_tags` のトークンを送信します）。リクエストを必要とするヘルパーは `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）を出します：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（そのため `csp_meta_tag` と、`nonce: true` を渡したタグヘルパーも）、`javascript_importmap_tags`、あらゆる `*_url` ヘルパー、`turbo_stream_from ... ws: true` です。`paginate` のリンクは、パス自身のクエリ文字列だけを持ちます。（単体テストで作るような素の `Cybertrain::Template::Helpers.new(nil)` は、それらに代わりに空の値で応えます。ただし `turbo_stream_from ... ws: true` だけは、そこでも `OutsideRequest` を出します。）
+どちらも、アプリケーションのヘルパーを使って HTML を String で返します。パスヘルパーは動き（`article_path(article)`）、strict locals は検査され、フォーム（`form_with`、`button_to`）は認証トークンなしでレンダリングされます（Turbo のページは `csrf_meta_tags` のトークンを送信します）。リクエストを必要とするヘルパーは `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）を出します：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（そのため `csp_meta_tag` と、`nonce: true` を渡したタグヘルパーも）、`javascript_importmap_tags`、あらゆる `*_url` ヘルパー、`turbo_stream_from ... ws: true` です。`paginate` のリンクは、パス自身のクエリ文字列だけを持ちます。（単体テストで作るような素の `Cybertrain::Template::Helpers.new(nil)` は、それらに例外を出さずに応えます：空の値で応えますが、`javascript_importmap_tags` はそれでもタグを出力し、`*_url` ヘルパーはそれでも `Cybertrain::Views.url_resolver` を呼びます。`turbo_stream_from ... ws: true` は、そこでも `OutsideRequest` を出します。）
 
 ## レイアウト、`yield`、`content_for`、パーシャル
 
@@ -533,7 +533,7 @@ end
 | `foo (x)`、`foo [x]`（空白は許容され、警告が出ることもある） | どちらも厳格な `SyntaxError` — 呼び出しの `(` やインデックスの `[` の前に空白は置けない |
 | ネストした括弧なしの呼び出しは Ruby 自身のパーサーが解決する | 括弧なしの引数を取れるのは、式の中の最も外側の呼び出しだけ |
 | 宣言されていない・綴りを間違えた属性は確実に `NoMethodError` を出す | 生成されたモデルは `"undefined method 'x' for Post"`（`Template::RuntimeError`）を出し、存在する `nil` の属性は空としてレンダリングする。`attribute_or_method?` をオーバーライドしていない手書きのモデルは、未知の名前を空としてレンダリングする |
-| `1 / 0` は `ZeroDivisionError` を出し、`1.0 / 0` は `Infinity` | 同じ。ただし `Integer` のゼロによる除算・剰余は `Template::RuntimeError`（`"divided by 0"`）を出す。`Float` は IEEE-754 に従い（`Infinity`/`NaN`）、エラーにならない |
+| `1 / 0` は `ZeroDivisionError` を出し、`1.0 / 0` は `Infinity` | 同じ。ただし `Integer` のゼロによる除算・剰余は `Template::RuntimeError`（`"divided by 0"`）を出す。`Float` の除算は IEEE-754 に従い（`Infinity`/`NaN`）、エラーにならない。`Float` のゼロによる剰余は `Float#%` に任される（CRuby では `ZeroDivisionError`） |
 | `distance_of_time_in_words` や複数形化は i18n のロケールをサポートする | `time_ago_in_words`、`distance_of_time_in_words`、数値ヘルパー、`time_tag` はロケールの辞書を読む。`pluralize` の語形変化は英語だけ（[国際化](i18n.md#helpers-that-follow-the-locale)） |
 | `app/helpers` のモジュールはすべて混ぜ込まれる。シグネチャは自由で、ヘルパーがフレームワークのものを上書きできる | モジュールはビルド時に走査され、生成された `case` になる：名前付きのパラメーターだけ、省略可能なものは 3 つまで、フレームワークのヘルパー名と `_path`/`_url` で終わる名前は不可（[アプリケーションのヘルパー](#application-helpers)） |
 | ViewComponent：`render CardComponent.new(title: "x")`、`with_collection`、スロット | 名前による `render component: "card", title: "x"`、ブロックからの `content`、ただ一つの必須キーワードと同じ名前のコンポーネントには `collection:`。スロットはない（[コンポーネント](#components)、[コレクション](#collections)） |

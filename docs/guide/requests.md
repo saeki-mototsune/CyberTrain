@@ -573,7 +573,8 @@ an array of scalars as a list (`params.list(:tags)`, `tags: []` in
 an object or array inside an array is left out, as a form cannot send one.
 The body's keys win over the query string's, and the route's segments
 (`:id`) over both. A body that is not JSON is a 400 (`QueryMalformed`), as
-is one past the nesting and pair limits above.
+is one past the nesting limit above or holding more than 4096 values (only
+the values it keeps count: not a `null`, nor what is left out).
 
 The request keeps no parameter tree of its own (the Router builds `params`,
 the middleware read one key); an app that wants the whole tree parses it

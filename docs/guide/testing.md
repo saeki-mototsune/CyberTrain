@@ -103,7 +103,8 @@ cybertrain test -n /article/                            # the tests whose name c
 
 `cybertrain test` runs `./build/bin/gen` (built first with `SPIN_DEBUG=1 spin
 build gen`, in spin's debug mode, only when a file it is compiled from
-changed, as every command of the CLI builds it), which writes `gen/tests.rb` (the
+changed, as every command of the CLI that runs `build/bin/gen` builds it;
+`cybertrain server`'s CRuby preview runs `bin/gen.rb` under CRuby instead), which writes `gen/tests.rb` (the
 program) and a rewritten copy of each test class under `gen/test/`, both
 committed with the rest of `gen/`; it then compiles `gen/tests.rb` into
 `build/test/tests` (a release build, as `cybertrain build` compiles the
@@ -171,8 +172,9 @@ Adding or deleting a file under `test/` compiles the program again.
 not what is compiled: the program always holds every test, so changing the
 filter reuses the binary, and editing any test (or anything else the
 program is built from) compiles the whole program again. gen itself is
-rebuilt first only when a file it is compiled from changed (`bin/gen.rb`,
-`config/routes.rb`, `db/schema.rb`, the framework), not for a test. Measured on 2026-11-12 and 2026-11-13 on a shared 4-vCPU
+rebuilt first only when what it is compiled from changed (`bin/gen.rb`,
+`config/routes.rb`, `db/schema.rb`, the framework, `spin.toml`,
+`spin.lock`), not for a test. Measured on 2026-11-12 and 2026-11-13 on a shared 4-vCPU
 cloud machine (a machine of your own will differ): examples/blog's 149
 tests in 21 files compiled in about 527 s the first time (the whole first
 run took 656 s, the binary is 10.2 MB), and a later `cybertrain test

@@ -1,5 +1,5 @@
 ---
-source_sha256: 952b36065af003848ec39171556cd4c45b877d2a67bce3f7a72c95316ae4a328
+source_sha256: 1e75336a2f305e72e6ec7d5eca9093ebcf8a9c7594f75955b43f574a3560381a
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -240,7 +240,7 @@ cours de connexion en envoyant une trame texte JSON&nbsp;:
 | `{"subscribe":"<token>"}` | `{"subscribed":["prices","alerts"]}`&nbsp;: tous les flux que la connexion lit désormais |
 | `{"unsubscribe":"<token>"}` | `{"unsubscribed":["alerts"]}` |
 | un jeton qui ne se vérifie pas | `{"error":"bad token"}` |
-| un abonnement qui ferait dépasser 64 flux à la connexion | `{"error":"too many streams"}`, et rien n’est ajouté |
+| un abonnement dont les noms du jeton, ajoutés aux flux de la connexion, dépassent 64 (un flux déjà lu compte de nouveau) | `{"error":"too many streams"}`, et rien n’est ajouté |
 | tout le reste | `{"error":"bad message"}` |
 
 Une connexion en `mode=json` peut aussi s’ouvrir sans jeton et s’abonner par
@@ -251,8 +251,8 @@ rattraper son retard après une reconnexion, ajoutez
 chaque silence de 15&nbsp;secondes et répond aux pings&nbsp;; les trames
 binaires de la page sont ignorées. Codes de fermeture&nbsp;: 1000 quand le
 serveur s’arrête, 1002 pour une trame mal formée, 1008 pour un mauvais jeton
-(et pour une page qui envoie plus de 64 pings ou messages d’abonnement que le
-serveur n’a pas encore lus), 1009 pour une trame au-delà de
+(et pour une page qui a plus de 64 messages en file pas encore traités,
+pings et trames binaires compris), 1009 pour une trame au-delà de
 `stream_max_message`, 1013 quand le processus est plein ou que la page a pris
 trop de retard.
 

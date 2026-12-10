@@ -345,7 +345,10 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   not while one runs, so a task longer than the ttl can overlap with the
   next holder's: keep tasks short and safe to repeat. So two `worker`
   processes, or a server and a worker, can share one database (on SQLite,
-  one file);
+  one file; on MySQL, not yet: jobs, streams, leases and scheduled tasks
+  are guaranteed within one process for now, and another process's poller
+  can skip a broadcast made inside a transaction, see
+  [the compatibility contract](../compatibility.md#the-same-application-on-sqlite-and-on-mysql));
   `CYBERTRAIN_WORKER=0` turns jobs, tasks and feeds off in a `server` process
   that should only serve HTTP.
 - **At least once.** A job can run twice: a process that is killed, or that

@@ -1,5 +1,5 @@
 ---
-source_sha256: 19fe026d2520eed8596338b3741d1760b5af05842d743c653178518becacebeb
+source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -184,7 +184,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | Получатель | Методы, принимающие блок | Значение блока используется как |
 | --- | --- | --- |
 | `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | преобразованное значение, проверка, слагаемое, ключ сортировки, ключ группы |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | то же самое, блок видит `\|key, value\|` (один параметр получает пару `[key, value]`); `select`/`reject` возвращают Hash, остальные — то, что метод Array возвращает для пар |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | то же самое, блок видит `\|key, value\|` (один параметр получает пару `[key, value]`); `select`/`filter`/`reject` возвращают Hash, остальные — то, что метод Array возвращает для пар |
 | построитель `tag` | каждый элемент (`tag.div do ... end`) | его **вывод** становится содержимым элемента ([Построитель tag](#the-tag-builder)) |
 
 ```erb
@@ -240,7 +240,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 Индексирование (`x[key]`) — отдельное правило грамматики ([Выражения](#expressions)), а не вызов `.[]`: `Array`/`String` принимают целочисленный индекс, `Hash` сопоставляет любой ключ по его `to_s` (`h[:k]` и `h["k"]` — одна и та же запись), `Errors` — по символу, `Params` — по `to_s`.
 
-Вывод (`<%= %>`/интерполяция) помимо `to_s` выше: `Array` выводится как список в духе inspect — `[1, "a", nil]` выводит текст `[1, "a", nil]` (затем экранируется, поэтому кавычки становятся `&quot;`); `Hash` откатывается к собственному `Hash#to_s` Ruby; `Cybertrain::Model` выводится как `#<Post id: 7>` (никогда не его атрибуты); всё остальное выводится через собственный `to_s`. Неперечисленный метод у любого из этих типов — это `RuntimeError` (`"undefined method 'first' for Time"`). Целочисленное деление или остаток от деления на ноль для `Integer` — `"divided by 0"`; `Float` вместо этого следует IEEE-754 (`Infinity`/`NaN`, без ошибки).
+Вывод (`<%= %>`/интерполяция) помимо `to_s` выше: `Array` выводится как список в духе inspect — `[1, "a", nil]` выводит текст `[1, "a", nil]` (затем экранируется, поэтому кавычки становятся `&quot;`); `Hash` откатывается к собственному `Hash#to_s` Ruby; `Cybertrain::Model` выводится как `#<Post id: 7>` (никогда не его атрибуты); всё остальное выводится через собственный `to_s`. Неперечисленный метод у любого из этих типов — это `RuntimeError` (`"undefined method 'first' for Time"`). Целочисленное деление или остаток от деления на ноль для `Integer` — `"divided by 0"`; деление `Float` вместо этого следует IEEE-754 (`Infinity`/`NaN`, без ошибки); остаток от деления `Float` на ноль оставлен `Float#%` (CRuby возбуждает `ZeroDivisionError`).
 
 ## Модели в шаблонах
 
@@ -435,7 +435,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Оба возвращают HTML в виде String, с хелперами приложения. Хелперы путей работают (`article_path(article)`), strict locals проверяются, а формы (`form_with`, `button_to`) отрисовываются без токена подлинности (страница с Turbo отправляет токен из `csrf_meta_tags`). Хелпер, которому нужен запрос, возбуждает `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (а значит, `csp_meta_tag` и теговый хелпер с `nonce: true`), `javascript_importmap_tags`, любой хелпер `*_url` и `turbo_stream_from ... ws: true`. Ссылки `paginate` несут только собственную строку запроса пути. (Голый `Cybertrain::Template::Helpers.new(nil)`, какой может построить модульный тест, вместо этого отвечает на них пустыми значениями, кроме `turbo_stream_from ... ws: true`, который и там возбуждает `OutsideRequest`.)
+Оба возвращают HTML в виде String, с хелперами приложения. Хелперы путей работают (`article_path(article)`), strict locals проверяются, а формы (`form_with`, `button_to`) отрисовываются без токена подлинности (страница с Turbo отправляет токен из `csrf_meta_tags`). Хелпер, которому нужен запрос, возбуждает `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (а значит, `csp_meta_tag` и теговый хелпер с `nonce: true`), `javascript_importmap_tags`, любой хелпер `*_url` и `turbo_stream_from ... ws: true`. Ссылки `paginate` несут только собственную строку запроса пути. (Голый `Cybertrain::Template::Helpers.new(nil)`, какой может построить модульный тест, отвечает на них без исключения: пустыми значениями, только `javascript_importmap_tags` всё равно выводит свои теги, а хелпер `*_url` всё равно обращается к `Cybertrain::Views.url_resolver`; `turbo_stream_from ... ws: true` и там возбуждает `OutsideRequest`.)
 
 ## Макеты, `yield`, `content_for`, партиалы
 
@@ -533,7 +533,7 @@ end
 | `foo (x)`, `foo [x]` (пробел допускается, иногда с предупреждением) | Оба — жёсткие `SyntaxError`: никаких пробелов перед `(` вызова или `[` индекса |
 | Вложенные вызовы без скобок разрешает собственный парсер Ruby | Аргументы без скобок получает только самый внешний вызов в выражении |
 | Необъявленный атрибут или атрибут с опечаткой надёжно возбуждает `NoMethodError` | Сгенерированная модель возбуждает `"undefined method 'x' for Post"` (`Template::RuntimeError`), а существующий атрибут со значением `nil` выводит пустым; написанная вручную модель, не переопределяющая `attribute_or_method?`, выводит неизвестное имя пустым |
-| `1 / 0` возбуждает `ZeroDivisionError`; `1.0 / 0` — это `Infinity` | То же самое, только целочисленное деление/остаток на ноль для `Integer` возбуждает `Template::RuntimeError` (`"divided by 0"`); `Float` следует IEEE-754 (`Infinity`/`NaN`), без ошибки |
+| `1 / 0` возбуждает `ZeroDivisionError`; `1.0 / 0` — это `Infinity` | То же самое, только целочисленное деление/остаток на ноль для `Integer` возбуждает `Template::RuntimeError` (`"divided by 0"`); деление `Float` следует IEEE-754 (`Infinity`/`NaN`), без ошибки; остаток от деления `Float` на ноль оставлен `Float#%` (CRuby возбуждает `ZeroDivisionError`) |
 | `distance_of_time_in_words`/плюрализация поддерживают локали i18n | `time_ago_in_words`, `distance_of_time_in_words`, числовые хелперы и `time_tag` читают словарь локали; `pluralize` склоняет только по-английски ([Интернационализация](i18n.md#helpers-that-follow-the-locale)) |
 | Каждый модуль из `app/helpers` подмешивается; любая сигнатура; хелпер может переопределить хелпер фреймворка | Модули разбираются при сборке в сгенерированный `case`: только именованные параметры, не больше трёх необязательных, никаких имён хелперов фреймворка и окончаний `_path`/`_url` ([Хелперы приложения](#application-helpers)) |
 | ViewComponent: `render CardComponent.new(title: "x")`, `with_collection`, слоты | `render component: "card", title: "x"` по имени, `content` из блока, `collection:` для компонента, названного по единственному обязательному именованному аргументу; без слотов ([Компоненты](#components), [Коллекции](#collections)) |

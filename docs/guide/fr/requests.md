@@ -1,5 +1,5 @@
 ---
-source_sha256: 07a6ee48b5bced025a948d41a1f1cb049b05df5287ec0eb77e383cfdf20f4689
+source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
 ---
 # Requêtes
 
@@ -336,7 +336,7 @@ Les paramètres d’une requête sont décodés avant que son action s’exécut
 
 `Cookies.parse` garde plutôt une telle valeur brute. Un chemin avec une séquence invalide (brute, ou décodée depuis le pourcent dans un segment) donne aussi une 400&nbsp;; un échappement mal formé dans un chemin reste littéral, une 404 faute de correspondance. Les paramètres de requête s’imbriquent sur 32 niveaux et 4096 paires au plus, et donnent une 400 au-delà.
 
-Un corps envoyé en `application/json` (un client d’API, `fetch`, un bot) remplit aussi `params`, comme le fait l’analyseur de paramètres JSON de Rails&nbsp;: `{"message": {"body": "Hi"}}` se lit par `params.expect(message: [:body])`. Ses valeurs prennent la forme de celles d’un formulaire&nbsp;: une chaîne telle quelle, un nombre par son texte (`"12"`), `true` et `false` en `"true"` et `"false"`, un objet en niveau imbriqué, un tableau de scalaires en liste (`params.list(:tags)`, `tags: []` dans `permit`), et un tableau racine sous `_json`. `null` laisse sa clé de côté, et un objet ou un tableau dans un tableau est laissé de côté, comme un formulaire ne peut pas en envoyer. Les clés du corps l’emportent sur celles de la chaîne de requête, et les segments de la route (`:id`) sur les deux. Un corps qui n’est pas du JSON donne un 400 (`QueryMalformed`), comme celui qui dépasse les limites d’imbrication et de paires ci-dessus.
+Un corps envoyé en `application/json` (un client d’API, `fetch`, un bot) remplit aussi `params`, comme le fait l’analyseur de paramètres JSON de Rails&nbsp;: `{"message": {"body": "Hi"}}` se lit par `params.expect(message: [:body])`. Ses valeurs prennent la forme de celles d’un formulaire&nbsp;: une chaîne telle quelle, un nombre par son texte (`"12"`), `true` et `false` en `"true"` et `"false"`, un objet en niveau imbriqué, un tableau de scalaires en liste (`params.list(:tags)`, `tags: []` dans `permit`), et un tableau racine sous `_json`. `null` laisse sa clé de côté, et un objet ou un tableau dans un tableau est laissé de côté, comme un formulaire ne peut pas en envoyer. Les clés du corps l’emportent sur celles de la chaîne de requête, et les segments de la route (`:id`) sur les deux. Un corps qui n’est pas du JSON donne un 400 (`QueryMalformed`), comme celui qui dépasse la limite d’imbrication ci-dessus ou contient plus de 4096&nbsp;valeurs (seules comptent les valeurs gardées&nbsp;: ni un `null`, ni ce qui est laissé de côté).
 
 La requête ne garde pas d’arbre de paramètres à elle (le Router construit `params`, le middleware lit une seule clé)&nbsp;; une application qui veut l’arbre entier l’analyse elle-même, `Query.parse(request.utf8_query_string)`, et possède le résultat.
 

@@ -181,7 +181,7 @@ A call with a receiver may take a block, `{ |x| expr }` or `do |x| ... end`, wit
 | Receiver | Methods taking a block | The block's value is used as |
 | --- | --- | --- |
 | `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the mapped value, the test, the summand, the sort key, the group key |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the same, the block seeing `\|key, value\|` (one parameter gets the `[key, value]` pair); `select`/`reject` answer a Hash, the others what the Array method answers over the pairs |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the same, the block seeing `\|key, value\|` (one parameter gets the `[key, value]` pair); `select`/`filter`/`reject` answer a Hash, the others what the Array method answers over the pairs |
 | the `tag` builder | every element (`tag.div do ... end`) | its **output** is the element's content ([The tag builder](#the-tag-builder)) |
 
 ```erb
@@ -237,7 +237,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 
 Indexing (`x[key]`) is a distinct grammar production ([Expressions](#expressions)), not a `.[]` call: `Array`/`String` take an integer index, `Hash` matches any key by its `to_s` (`h[:k]` and `h["k"]` are the same entry), `Errors` matches by symbol, `Params` by `to_s`.
 
-Printing (`<%= %>`/interpolation) beyond `to_s` above: `Array` prints as an inspect-like list — `[1, "a", nil]` renders the text `[1, "a", nil]` (then gets escaped, so quotes become `&quot;`); `Hash` falls back to Ruby's own `Hash#to_s`; a `Cybertrain::Model` prints as `#<Post id: 7>` (never its attributes); anything else prints via its own `to_s`. An unlisted method on any of the above is a `RuntimeError` (`"undefined method 'first' for Time"`). `Integer` division/modulo by zero is `"divided by 0"`; `Float` follows IEEE-754 instead (`Infinity`/`NaN`, no error).
+Printing (`<%= %>`/interpolation) beyond `to_s` above: `Array` prints as an inspect-like list — `[1, "a", nil]` renders the text `[1, "a", nil]` (then gets escaped, so quotes become `&quot;`); `Hash` falls back to Ruby's own `Hash#to_s`; a `Cybertrain::Model` prints as `#<Post id: 7>` (never its attributes); anything else prints via its own `to_s`. An unlisted method on any of the above is a `RuntimeError` (`"undefined method 'first' for Time"`). `Integer` division/modulo by zero is `"divided by 0"`; `Float` division follows IEEE-754 instead (`Infinity`/`NaN`, no error); `Float` modulo by zero is left to `Float#%` (CRuby raises `ZeroDivisionError`).
 
 ## Models in templates
 
@@ -432,7 +432,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Both return the HTML as a String, with the application's helpers. Path helpers work (`article_path(article)`), strict locals are checked, and forms (`form_with`, `button_to`) render without the authenticity token (a Turbo page submits the one from `csrf_meta_tags`). A helper that needs a request raises `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (so `csp_meta_tag` and a tag helper given `nonce: true`), `javascript_importmap_tags`, any `*_url` helper and `turbo_stream_from ... ws: true`. `paginate` links carry only the path's own query string. (A bare `Cybertrain::Template::Helpers.new(nil)`, as a unit test might build, answers those with empty values instead, except `turbo_stream_from ... ws: true`, which raises `OutsideRequest` there too.)
+Both return the HTML as a String, with the application's helpers. Path helpers work (`article_path(article)`), strict locals are checked, and forms (`form_with`, `button_to`) render without the authenticity token (a Turbo page submits the one from `csrf_meta_tags`). A helper that needs a request raises `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (so `csp_meta_tag` and a tag helper given `nonce: true`), `javascript_importmap_tags`, any `*_url` helper and `turbo_stream_from ... ws: true`. `paginate` links carry only the path's own query string. (A bare `Cybertrain::Template::Helpers.new(nil)`, as a unit test might build, answers those without raising: with empty values, except that `javascript_importmap_tags` still renders its tags and a `*_url` helper still goes to `Cybertrain::Views.url_resolver`; `turbo_stream_from ... ws: true` raises `OutsideRequest` there too.)
 
 ## Layouts, `yield`, `content_for`, partials
 
@@ -544,7 +544,7 @@ Any plain `StandardError` from a helper or `FormBuilder`/custom-object method ca
 | `foo (x)`, `foo [x]` (space tolerated, sometimes with a warning) | Both are hard `SyntaxError`s — no space before a call's `(` or an index's `[` |
 | Nested unparenthesized calls resolved by Ruby's own parser | Only the outermost call in an expression gets parenthesis-free arguments |
 | An undeclared/misspelled attribute reliably raises `NoMethodError` | A generated model raises `"undefined method 'x' for Post"` (a `Template::RuntimeError`) and renders an existing `nil` attribute empty; a hand-written model that does not override `attribute_or_method?` renders an unknown name empty |
-| `1 / 0` raises `ZeroDivisionError`; `1.0 / 0` is `Infinity` | The same, except that `Integer` division/modulo by zero raises a `Template::RuntimeError` (`"divided by 0"`); `Float` follows IEEE-754 (`Infinity`/`NaN`), no error |
+| `1 / 0` raises `ZeroDivisionError`; `1.0 / 0` is `Infinity` | The same, except that `Integer` division/modulo by zero raises a `Template::RuntimeError` (`"divided by 0"`); `Float` division follows IEEE-754 (`Infinity`/`NaN`), no error; `Float` modulo by zero is left to `Float#%` (CRuby raises `ZeroDivisionError`) |
 | `distance_of_time_in_words`/pluralization support i18n locales | `time_ago_in_words`, `distance_of_time_in_words`, the number helpers and `time_tag` read the locale's dictionary; `pluralize` inflects English only ([Internationalization](i18n.md#helpers-that-follow-the-locale)) |
 | Every module in `app/helpers` is mixed in; any signature; a helper may override a framework one | Modules are scanned at build time into a generated `case`: named parameters only, at most three optional, no framework helper name and no `_path`/`_url` ending ([Application helpers](#application-helpers)) |
 | ViewComponent: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` by name, `content` from the block, `collection:` for a component named after its one required keyword; no slots ([Components](#components), [Collections](#collections)) |

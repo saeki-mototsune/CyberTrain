@@ -1,5 +1,5 @@
 ---
-source_sha256: 29fed9a7173fae2c9aa261229a10b0734610eef97a856907f5f8117b28ff994a
+source_sha256: 63a21333a85578262d4992e34286281d87181f221280d3ec5657fc58a152cdb6
 ---
 # Tester une application
 
@@ -113,8 +113,9 @@ cybertrain test -n /article/                            # les tests dont le nom 
 
 `cybertrain test` lance `./build/bin/gen` (construit d’abord avec
 `SPIN_DEBUG=1 spin build gen`, dans le mode de débogage de spin, seulement si
-un fichier dont il est issu a changé, comme toutes les commandes du CLI le
-construisent),
+un fichier dont il est issu a changé, comme toutes les commandes du CLI qui
+lancent `build/bin/gen` le construisent&nbsp;; l’aperçu CRuby de
+`cybertrain server` lance à la place `bin/gen.rb` sous CRuby),
 qui écrit `gen/tests.rb` (le programme) et une copie réécrite de chaque classe
 de test sous `gen/test/`, tous deux validés avec le reste de `gen/`&nbsp;; il
 compile ensuite `gen/tests.rb` en `build/test/tests` (une compilation de
@@ -190,9 +191,9 @@ choisissent quels tests s’exécutent, pas ce qui est compilé&nbsp;: le progra
 contient toujours tous les tests, donc changer de filtre réutilise le
 binaire, et modifier n’importe quel test (ou toute autre chose dont le
 programme est construit) recompile tout le programme. gen lui-même
-n’est reconstruit d’abord que si un fichier dont il est issu a changé
-(`bin/gen.rb`, `config/routes.rb`, `db/schema.rb`, le framework), pas pour un
-test. Mesuré les 2026-11-12 et 2026-11-13 sur une machine
+n’est reconstruit d’abord que si ce dont il est issu a changé
+(`bin/gen.rb`, `config/routes.rb`, `db/schema.rb`, le framework, `spin.toml`,
+`spin.lock`), pas pour un test. Mesuré les 2026-11-12 et 2026-11-13 sur une machine
 cloud partagée à 4 vCPU (votre propre machine donnera d’autres
 chiffres)&nbsp;: les 149 tests en 21 fichiers d’examples/blog ont compilé en
 environ 527 s la première fois (toute la première exécution a pris 656 s,

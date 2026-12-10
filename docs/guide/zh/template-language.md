@@ -1,5 +1,5 @@
 ---
-source_sha256: 19fe026d2520eed8596338b3741d1760b5af05842d743c653178518becacebeb
+source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
 ---
 # Cybertrain 模板语言参考
 
@@ -184,7 +184,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | 接收者 | 接受块的方法 | 块的值用作 |
 | --- | --- | --- |
 | `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 映射后的值、判断条件、被加数、排序键、分组键 |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同上，块看到的是 `\|key, value\|`（一个参数时得到 `[key, value]` 对）；`select`/`reject` 返回 Hash，其他方法返回 Array 的方法对这些键值对返回的结果 |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | 同上，块看到的是 `\|key, value\|`（一个参数时得到 `[key, value]` 对）；`select`/`filter`/`reject` 返回 Hash，其他方法返回 Array 的方法对这些键值对返回的结果 |
 | `tag` 构建器 | 每个元素（`tag.div do ... end`） | 它的**输出**就是元素的内容（[tag 构建器](#the-tag-builder)） |
 
 ```erb
@@ -240,7 +240,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 索引（`x[key]`）是一条独立的语法产生式（[表达式](#expressions)），而不是 `.[]` 调用：`Array`/`String` 接收整数索引，`Hash` 按 `to_s` 匹配任意键（`h[:k]` 和 `h["k"]` 是同一个条目），`Errors` 按符号匹配，`Params` 按 `to_s` 匹配。
 
-除上面的 `to_s` 之外的输出（`<%= %>`/插值）：`Array` 输出为类似 inspect 的列表——`[1, "a", nil]` 渲染为文本 `[1, "a", nil]`（然后被转义，所以引号会变成 `&quot;`）；`Hash` 退回到 Ruby 自己的 `Hash#to_s`；`Cybertrain::Model` 输出为 `#<Post id: 7>`（从不输出其属性）；其他任何对象通过自己的 `to_s` 输出。在上述任何类型上调用未列出的方法都会引发 `RuntimeError`（`"undefined method 'first' for Time"`）。`Integer` 除以零或对零取模为 `"divided by 0"`；`Float` 则遵循 IEEE-754（`Infinity`/`NaN`，不报错）。
+除上面的 `to_s` 之外的输出（`<%= %>`/插值）：`Array` 输出为类似 inspect 的列表——`[1, "a", nil]` 渲染为文本 `[1, "a", nil]`（然后被转义，所以引号会变成 `&quot;`）；`Hash` 退回到 Ruby 自己的 `Hash#to_s`；`Cybertrain::Model` 输出为 `#<Post id: 7>`（从不输出其属性）；其他任何对象通过自己的 `to_s` 输出。在上述任何类型上调用未列出的方法都会引发 `RuntimeError`（`"undefined method 'first' for Time"`）。`Integer` 除以零或对零取模为 `"divided by 0"`；`Float` 除法则遵循 IEEE-754（`Infinity`/`NaN`，不报错）；`Float` 对零取模交给 `Float#%`（CRuby 上抛出 `ZeroDivisionError`）。
 
 ## 模板中的模型
 
@@ -435,7 +435,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-两者都会使用应用的辅助方法，以 String 返回 HTML。路径辅助方法可以使用（`article_path(article)`），strict locals 会被检查，表单（`form_with`、`button_to`）渲染时不带真实性令牌（Turbo 页面会提交来自 `csrf_meta_tags` 的令牌）。需要请求的辅助方法会抛出 `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（因此还有 `csp_meta_tag` 和传入 `nonce: true` 的标签辅助方法）、`javascript_importmap_tags`、任何 `*_url` 辅助方法，以及 `turbo_stream_from ... ws: true`。`paginate` 的链接只带路径自身的查询字符串。（单元测试可能构造的裸 `Cybertrain::Template::Helpers.new(nil)` 则对它们返回空值，只有 `turbo_stream_from ... ws: true` 在那里同样抛出 `OutsideRequest`。）
+两者都会使用应用的辅助方法，以 String 返回 HTML。路径辅助方法可以使用（`article_path(article)`），strict locals 会被检查，表单（`form_with`、`button_to`）渲染时不带真实性令牌（Turbo 页面会提交来自 `csrf_meta_tags` 的令牌）。需要请求的辅助方法会抛出 `Cybertrain::Views::OutsideRequest`（`"csrf_token needs a request"`）：`csrf_token`、`csrf_meta_tags`、`params`、`flash`、`request_path`、`current_page?`、`content_security_policy_nonce`（因此还有 `csp_meta_tag` 和传入 `nonce: true` 的标签辅助方法）、`javascript_importmap_tags`、任何 `*_url` 辅助方法，以及 `turbo_stream_from ... ws: true`。`paginate` 的链接只带路径自身的查询字符串。（单元测试可能构造的裸 `Cybertrain::Template::Helpers.new(nil)` 则对它们不抛出异常：返回空值，但 `javascript_importmap_tags` 仍会渲染其标签，`*_url` 辅助方法仍会调用 `Cybertrain::Views.url_resolver`；`turbo_stream_from ... ws: true` 在那里同样抛出 `OutsideRequest`。）
 
 ## 布局、`yield`、`content_for`、局部模板
 
@@ -533,7 +533,7 @@ end
 | `foo (x)`、`foo [x]`（允许空格，有时会给出警告） | 两者都是硬性的 `SyntaxError`——调用的 `(` 或索引的 `[` 之前不能有空格 |
 | 嵌套的无括号调用由 Ruby 自己的解析器解析 | 只有表达式中最外层的调用可以使用无括号参数 |
 | 未声明/拼错的属性必定会抛出 `NoMethodError` | 生成的模型会抛出 `"undefined method 'x' for Post"`（`Template::RuntimeError`），而存在但为 `nil` 的属性渲染为空；没有覆盖 `attribute_or_method?` 的手写模型会把未知名称渲染为空 |
-| `1 / 0` 抛出 `ZeroDivisionError`；`1.0 / 0` 为 `Infinity` | 相同，只是 `Integer` 除以零或对零取模会抛出 `Template::RuntimeError`（`"divided by 0"`）；`Float` 遵循 IEEE-754（`Infinity`/`NaN`），不报错 |
+| `1 / 0` 抛出 `ZeroDivisionError`；`1.0 / 0` 为 `Infinity` | 相同，只是 `Integer` 除以零或对零取模会抛出 `Template::RuntimeError`（`"divided by 0"`）；`Float` 除法遵循 IEEE-754（`Infinity`/`NaN`），不报错；`Float` 对零取模交给 `Float#%`（CRuby 上抛出 `ZeroDivisionError`） |
 | `distance_of_time_in_words`/复数化支持 i18n 语言区域 | `time_ago_in_words`、`distance_of_time_in_words`、数字辅助方法和 `time_tag` 读取语言区域的词典；`pluralize` 只做英语的词形变化（[国际化](i18n.md#helpers-that-follow-the-locale)） |
 | `app/helpers` 中的每个模块都会被混入；签名任意；辅助方法可以覆盖框架的辅助方法 | 模块在构建时被扫描为生成的 `case`：只能用具名参数，最多三个可选参数，不能使用框架辅助方法的名称，也不能以 `_path`/`_url` 结尾（[应用的辅助方法](#application-helpers)） |
 | ViewComponent：`render CardComponent.new(title: "x")`、`with_collection`、插槽 | 按名称 `render component: "card", title: "x"`，`content` 来自块，以唯一必需关键字命名的组件可用 `collection:`；没有插槽（[组件](#components)、[集合](#collections)） |

@@ -1,5 +1,5 @@
 ---
-source_sha256: 8c37817405d69894caa85d950920fe1ad910750ca75dbe915fd935f2218a4516
+source_sha256: 729ad095767817df9a880f35aaa64f3feabff848dbae3581bcde2767e34d88ae
 ---
 # Tâches de fond et exploitation
 
@@ -382,7 +382,11 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   s’exécute, si bien qu’une tâche plus longue que le ttl peut chevaucher
   celle du détenteur suivant&nbsp;: gardez les tâches courtes et sûres à
   répéter. Ainsi deux processus `worker`, ou un serveur et un worker,
-  peuvent partager une même base (sur SQLite, un même fichier)&nbsp;; `CYBERTRAIN_WORKER=0`
+  peuvent partager une même base (sur SQLite, un même fichier&nbsp;; sur MySQL,
+  pas encore&nbsp;: les jobs, les flux, les baux et les tâches planifiées ne sont
+  garantis pour l’instant que dans un processus, et le poller d’un autre
+  processus peut sauter une diffusion faite dans une transaction, voir
+  [le contrat de compatibilité](../compatibility.md#the-same-application-on-sqlite-and-on-mysql))&nbsp;; `CYBERTRAIN_WORKER=0`
   désactive les jobs, les tâches et les flux dans un processus `server` qui
   ne doit servir que le HTTP.
 - **Au moins une fois.** Un job peut s’exécuter deux fois&nbsp;: un processus

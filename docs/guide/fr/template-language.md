@@ -1,5 +1,5 @@
 ---
-source_sha256: 19fe026d2520eed8596338b3741d1760b5af05842d743c653178518becacebeb
+source_sha256: 2de34671a3c49efe9c56b58abd7a007be12a62fd410de2bb312654a15b7e209a
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -184,7 +184,7 @@ Un appel avec receveur peut prendre un bloc, `{ |x| expr }` ou `do |x| ... end`,
 | Receveur | Méthodes qui prennent un bloc | La valeur du bloc sert de |
 | --- | --- | --- |
 | `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | valeur transformée, test, terme de la somme, clé de tri, clé de groupe |
-| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | la même chose, le bloc voyant `\|key, value\|` (un seul paramètre reçoit la paire `[key, value]`)&nbsp;; `select`/`reject` renvoient un Hash, les autres ce que la méthode d’Array renvoie sur les paires |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | la même chose, le bloc voyant `\|key, value\|` (un seul paramètre reçoit la paire `[key, value]`)&nbsp;; `select`/`filter`/`reject` renvoient un Hash, les autres ce que la méthode d’Array renvoie sur les paires |
 | le constructeur `tag` | chaque élément (`tag.div do ... end`) | sa **sortie** est le contenu de l’élément ([Le constructeur tag](#the-tag-builder)) |
 
 ```erb
@@ -240,7 +240,7 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 
 L’indexation (`x[key]`) est une production distincte de la grammaire ([Expressions](#expressions)), pas un appel `.[]`&nbsp;: `Array`/`String` prennent un index entier, `Hash` fait correspondre n’importe quelle clé par son `to_s` (`h[:k]` et `h["k"]` sont la même entrée), `Errors` par symbole, `Params` par `to_s`.
 
-Affichage (`<%= %>`/interpolation) au-delà du `to_s` ci-dessus&nbsp;: un `Array` s’affiche comme une liste à la manière d’inspect — `[1, "a", nil]` rend le texte `[1, "a", nil]` (puis est échappé, les guillemets deviennent donc `&quot;`)&nbsp;; un `Hash` se rabat sur le `Hash#to_s` de Ruby&nbsp;; un `Cybertrain::Model` s’affiche `#<Post id: 7>` (jamais ses attributs)&nbsp;; tout le reste s’affiche via son propre `to_s`. Une méthode non listée sur l’un de ces types est une `RuntimeError` (`"undefined method 'first' for Time"`). La division/le modulo d’un `Integer` par zéro donne `"divided by 0"`&nbsp;; `Float` suit plutôt l’IEEE-754 (`Infinity`/`NaN`, sans erreur).
+Affichage (`<%= %>`/interpolation) au-delà du `to_s` ci-dessus&nbsp;: un `Array` s’affiche comme une liste à la manière d’inspect — `[1, "a", nil]` rend le texte `[1, "a", nil]` (puis est échappé, les guillemets deviennent donc `&quot;`)&nbsp;; un `Hash` se rabat sur le `Hash#to_s` de Ruby&nbsp;; un `Cybertrain::Model` s’affiche `#<Post id: 7>` (jamais ses attributs)&nbsp;; tout le reste s’affiche via son propre `to_s`. Une méthode non listée sur l’un de ces types est une `RuntimeError` (`"undefined method 'first' for Time"`). La division/le modulo d’un `Integer` par zéro donne `"divided by 0"`&nbsp;; la division d’un `Float` suit plutôt l’IEEE-754 (`Infinity`/`NaN`, sans erreur)&nbsp;; le modulo d’un `Float` par zéro est laissé à `Float#%` (CRuby lève `ZeroDivisionError`).
 
 ## Les modèles dans les templates
 
@@ -435,7 +435,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Les deux renvoient le HTML sous forme de String, avec les helpers de l’application. Les helpers de chemin fonctionnent (`article_path(article)`), les strict locals sont vérifiés, et les formulaires (`form_with`, `button_to`) se rendent sans le jeton d’authenticité (une page Turbo soumet celui de `csrf_meta_tags`). Un helper qui a besoin d’une requête lève `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`)&nbsp;: `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (donc `csp_meta_tag` et un helper de balise auquel on passe `nonce: true`), `javascript_importmap_tags`, tout helper `*_url` et `turbo_stream_from ... ws: true`. Les liens de `paginate` ne portent que la query string propre au chemin. (Un `Cybertrain::Template::Helpers.new(nil)` nu, tel qu’un test unitaire peut en construire, y répond plutôt par des valeurs vides, sauf `turbo_stream_from ... ws: true`, qui y lève aussi `OutsideRequest`.)
+Les deux renvoient le HTML sous forme de String, avec les helpers de l’application. Les helpers de chemin fonctionnent (`article_path(article)`), les strict locals sont vérifiés, et les formulaires (`form_with`, `button_to`) se rendent sans le jeton d’authenticité (une page Turbo soumet celui de `csrf_meta_tags`). Un helper qui a besoin d’une requête lève `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`)&nbsp;: `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (donc `csp_meta_tag` et un helper de balise auquel on passe `nonce: true`), `javascript_importmap_tags`, tout helper `*_url` et `turbo_stream_from ... ws: true`. Les liens de `paginate` ne portent que la query string propre au chemin. (Un `Cybertrain::Template::Helpers.new(nil)` nu, tel qu’un test unitaire peut en construire, y répond sans lever d’exception&nbsp;: par des valeurs vides, sauf que `javascript_importmap_tags` rend quand même ses balises et qu’un helper `*_url` passe quand même par `Cybertrain::Views.url_resolver`&nbsp;; `turbo_stream_from ... ws: true` y lève aussi `OutsideRequest`.)
 
 ## Layouts, `yield`, `content_for`, partiels
 
@@ -533,7 +533,7 @@ Toute `StandardError` ordinaire venant d’un helper ou d’un appel de méthode
 | `foo (x)`, `foo [x]` (espace toléré, parfois avec un avertissement) | Les deux sont des `SyntaxError` franches — pas d’espace avant la `(` d’un appel ni le `[` d’une indexation |
 | Appels imbriqués sans parenthèses résolus par le propre parseur de Ruby | Seul l’appel le plus externe d’une expression reçoit des arguments sans parenthèses |
 | Un attribut non déclaré/mal orthographié lève de façon fiable `NoMethodError` | Un modèle généré lève `"undefined method 'x' for Post"` (une `Template::RuntimeError`) et affiche vide un attribut existant qui vaut `nil`&nbsp;; un modèle écrit à la main qui ne redéfinit pas `attribute_or_method?` affiche un nom inconnu comme vide |
-| `1 / 0` lève `ZeroDivisionError`&nbsp;; `1.0 / 0` vaut `Infinity` | Pareil, sauf que la division/le modulo d’un `Integer` par zéro lève une `Template::RuntimeError` (`"divided by 0"`)&nbsp;; `Float` suit l’IEEE-754 (`Infinity`/`NaN`), sans erreur |
+| `1 / 0` lève `ZeroDivisionError`&nbsp;; `1.0 / 0` vaut `Infinity` | Pareil, sauf que la division/le modulo d’un `Integer` par zéro lève une `Template::RuntimeError` (`"divided by 0"`)&nbsp;; la division d’un `Float` suit l’IEEE-754 (`Infinity`/`NaN`), sans erreur&nbsp;; le modulo d’un `Float` par zéro est laissé à `Float#%` (CRuby lève `ZeroDivisionError`) |
 | `distance_of_time_in_words`/la pluralisation prennent en charge les locales i18n | `time_ago_in_words`, `distance_of_time_in_words`, les helpers de nombres et `time_tag` lisent le dictionnaire de la locale&nbsp;; `pluralize` n’infléchit que l’anglais ([Internationalisation](i18n.md#helpers-that-follow-the-locale)) |
 | Chaque module de `app/helpers` est mélangé dans la vue&nbsp;; n’importe quelle signature&nbsp;; un helper peut en remplacer un du framework | Les modules sont analysés à la compilation en un `case` généré&nbsp;: paramètres nommés seulement, au plus trois optionnels, aucun nom de helper du framework et pas de terminaison `_path`/`_url` ([Helpers de l’application](#application-helpers)) |
 | ViewComponent&nbsp;: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` par nom, `content` venant du bloc, `collection:` pour un composant qui porte le nom de son unique mot-clé requis&nbsp;; pas de slots ([Composants](#components), [Collections](#collections)) |

@@ -1,5 +1,5 @@
 ---
-source_sha256: 07a6ee48b5bced025a948d41a1f1cb049b05df5287ec0eb77e383cfdf20f4689
+source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
 ---
 # 请求
 
@@ -273,7 +273,7 @@ request.header_params("prefer").key?("respond-async")   # => true
 
 `Cookies.parse` 则会原样保留这样的值。带有无效序列的路径（原始的，或某个路径段经百分号解码后出现的）同样返回 400；路径中格式错误的转义保持原样，因匹配不到而返回 404。请求参数最多嵌套 32 层、4096 对，超过则返回 400。
 
-以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的对象或数组被略去，因为表单也无法发送。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体是 400（`QueryMalformed`），超过上面的嵌套和键值对上限的也是。
+以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的对象或数组被略去，因为表单也无法发送。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体是 400（`QueryMalformed`），超过上面的嵌套上限或含有超过 4096 个值的也是（只计算被放入的值：`null` 和被略去的内容不计）。
 
 请求本身不保存参数树（路由器构建 `params`，中间件只读取一个键）；需要完整参数树的应用自己解析，`Query.parse(request.utf8_query_string)`，并自行管理结果。
 
