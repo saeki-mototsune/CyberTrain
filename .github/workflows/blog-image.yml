@@ -75,7 +75,7 @@ concurrency:
 jobs:
   image:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 30
     outputs:
       image_id: ${{ steps.save.outputs.image_id }}

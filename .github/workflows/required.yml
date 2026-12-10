@@ -60,7 +60,7 @@ jobs:
   report:
     # A push to main or a release run has no pull request to answer for.
     if: github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'merge_group'
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 5
     steps:
       - name: Write the required check for the commit

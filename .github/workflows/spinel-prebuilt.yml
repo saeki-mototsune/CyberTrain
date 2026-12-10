@@ -72,7 +72,7 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     # Building Spinel takes about four minutes (above), the packages and the
     # smoke test a minute more: fifteen is three times that.
     timeout-minutes: 15
@@ -178,7 +178,7 @@ jobs:
   attach:
     needs: build
     if: inputs.attach
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 10
     permissions:
       contents: write

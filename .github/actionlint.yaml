@@ -7,6 +7,8 @@
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+    - avrea-macos-latest-8-vcpu
+    - avrea-ubuntu-26.04-2-vcpu
 
 paths:
   .github/**/*.{yml,yaml}:

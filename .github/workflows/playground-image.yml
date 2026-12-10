@@ -108,7 +108,7 @@ env:
 jobs:
   image:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 45
     outputs:
       tags: ${{ steps.meta.outputs.tags }}
@@ -219,7 +219,7 @@ jobs:
   push:
     needs: image
     if: github.event_name != 'pull_request' && (!inputs.release_tag || inputs.push)
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 15
     permissions:
       contents: read

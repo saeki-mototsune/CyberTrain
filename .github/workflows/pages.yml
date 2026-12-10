@@ -47,7 +47,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     # A run takes 30 to 45 seconds; one of the last eight took 7 minutes.
     timeout-minutes: 15
     environment:

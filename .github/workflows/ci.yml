@@ -146,7 +146,7 @@ jobs:
   # runs everything, and so does a run whose changed files cannot be listed.
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 5
     outputs:
       framework: ${{ steps.decide.outputs.framework }}
@@ -233,7 +233,7 @@ jobs:
   # well as docs/api/, and it takes under a minute.
   api-docs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -318,7 +318,7 @@ jobs:
   preview-e2e:
     needs: changes
     if: needs.changes.outputs.preview_e2e == 'true'
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -375,7 +375,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     # Provisional until the first runs of ten shards are read (see above).
     timeout-minutes: 45
     steps:
@@ -442,7 +442,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1]
-    runs-on: macos-latest
+    runs-on: avrea-macos-latest-8-vcpu
     # Provisional until the first runs are read.
     timeout-minutes: 45
     steps:
@@ -526,7 +526,7 @@ jobs:
   mysql-tests:
     needs: changes
     if: needs.changes.outputs.framework == 'true'
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -622,7 +622,7 @@ jobs:
   mysql-blog:
     needs: changes
     if: needs.changes.outputs.framework == 'true'
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     timeout-minutes: 45
     services:
       mysql:
@@ -752,7 +752,7 @@ jobs:
       fail-fast: false
       matrix:
         leg: ${{ fromJSON(needs.changes.outputs.e2e_legs) }}
-    runs-on: ubuntu-26.04
+    runs-on: avrea-ubuntu-26.04-2-vcpu
     # Provisional until the first runs of the legs are read: the legs are
     # expected to take 10 to 25 minutes.
     timeout-minutes: 45
@@ -801,7 +801,7 @@ jobs:
   e2e-macos:
     needs: changes
     if: needs.changes.outputs.macos == 'true' && needs.changes.outputs.e2e == 'true'
-    runs-on: macos-latest
+    runs-on: avrea-macos-latest-8-vcpu
     # Provisional until the first runs are read: script/auth-e2e's six
     # variants took 52 minutes together on macOS in the old `test` job
     # (CI run 45119922201), under 9 each.
