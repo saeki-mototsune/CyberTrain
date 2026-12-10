@@ -1,5 +1,5 @@
 ---
-source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
+source_sha256: b797361b5d7959f24d8faf051b39aa672875639e3b820e53184d25dbad7147f3
 ---
 # モデルとデータベース
 
@@ -139,6 +139,8 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
 正しい JSON でないテキストを代入すると `{}` になります。ルートの Array には対応していません：`text` カラムに保存して `Cast.array` で読んでください。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+
+json カラムは、行を読み込んだときではなく、そのリーダーが初めて呼ばれたときにパースされます。Rails がデシリアライズするのと同じです：読み込んだ行の大きな json カラムを一度も読まない一覧は、`includes` を通した行も含めて、そのパースの代価を払いません。json カラムを読まずにレコードを保存すると、保存されていたテキストをそのまま書き戻します。`app/models` のコードはカラムを ivar ではなくリーダー（`meta`、`self.meta`）で読みます：初めて読むまで、`@meta` には仮の値が入っています。
 
 ### 日時と `db normalize`
 

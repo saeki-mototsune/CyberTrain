@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e38196ca27be38a17ef881b49f9958c4ebc856b98d89b335cd980eb4e93bb27
+source_sha256: fdacedd42f70c5b24d02b41b029864678b7885bd9e46001252e55a36302d6c4f
 ---
 # Mise à jour
 
@@ -242,6 +242,15 @@ Il reste trois choses à faire&nbsp;:
    `gen/test/data.rb`.
 3. Sur MySQL il n’y a rien à faire&nbsp;: la colonne est une `DATETIME`, que
    le serveur compare comme une heure, quel que soit le texte reçu.
+
+Une colonne json est analysée au premier appel de son lecteur, et non plus au
+chargement de la ligne ([Colonnes JSON](models.md#json-columns))&nbsp;: le code de
+`app/models` qui lit l’ivar d’une colonne json (`@meta`) y voit jusque-là une
+valeur provisoire. Lisez-la par son lecteur (`meta`) à la place
+(`grep -rn '@meta' app/models` pour chaque colonne json). Un enregistrement
+sauvegardé sans lire la colonne réécrit le texte stocké tel quel, là où 0.5
+le réécrivait par `JSON.generate` (`{}` pour un texte qui n’était pas un objet
+JSON).
 
 ## De 0.5.0 à 0.5.1
 

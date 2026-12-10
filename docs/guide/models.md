@@ -239,6 +239,14 @@ not supported: store it in a `text` column and read it with `Cast.array`.
 `where` on a json column raises `ArgumentError`, and `pluck` answers its
 stored text.
 
+A json column is parsed the first time its reader is called, not when the
+row is loaded, as Rails deserializes it: a list that never reads a large
+json column of the rows it loads, through `includes` too, never pays for
+parsing it. Saving a record whose json column was not read writes the
+stored text back as it is. Code in `app/models` reads the column through its
+reader (`meta`, `self.meta`), not its ivar: until that first read, `@meta`
+holds a placeholder.
+
 ### Datetimes and `db normalize`
 
 A datetime is stored as Rails stores it in SQLite: `2026-10-05 09:00:00` for

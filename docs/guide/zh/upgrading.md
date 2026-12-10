@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e38196ca27be38a17ef881b49f9958c4ebc856b98d89b335cd980eb4e93bb27
+source_sha256: fdacedd42f70c5b24d02b41b029864678b7885bd9e46001252e55a36302d6c4f
 ---
 # 升级
 
@@ -182,6 +182,8 @@ cybertrain build
    0.5 能读取重写后的单元格，所以退回 0.5 不需要恢复备份；不过它自己的比较会漏掉这些行，就像它漏掉 Rails 的行一样。
 2. 在你自己的代码中查找旧文本：用 `.000000` 拼写整秒的 SQL 字符串或测试（`grep -rn '\.000000' app lib test`）。`Cybertrain::Cast.sql_datetime(time)` 现在给出不带它的文本；在 SQLite 上，对 datetime 列的 `pluck_str` 以及 `execute` 也是如此。在 MySQL 上，这两者仍然给出服务器的文本，带有 `.000000`，这样的测试保持原样。`spin run gen` 也以同样方式重写 `gen/test/data.rb` 中 fixture 的行。
 3. 在 MySQL 上无事可做：该列是 `DATETIME`，无论给出的是哪种文本，服务器都按时间比较。
+
+json 列现在在其读取方法第一次被调用时才解析，不再在加载行时解析（[JSON 列](models.md#json-columns)），因此 `app/models` 中读取 json 列 ivar（`@meta`）的代码在那之前看到的是一个占位值：请改用读取方法（`meta`）读取（对每个 json 列执行 `grep -rn '@meta' app/models`）。未读取该列就保存的记录会把存储的文本原样写回，而 0.5 会经 `JSON.generate` 重新写入（不是 JSON 对象的文本写成 `{}`）。
 
 ## 从 0.5.0 到 0.5.1
 
