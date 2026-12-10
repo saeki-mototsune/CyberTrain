@@ -1,5 +1,5 @@
 ---
-source_sha256: 8b55b728745ad20a98f857fac2e714e1f8120561c64374ce27f98f54af6f19d6
+source_sha256: 19fe026d2520eed8596338b3741d1760b5af05842d743c653178518becacebeb
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -81,7 +81,7 @@ Les chaînes entre guillemets doubles interpolent `#{...}` (n’importe quelle e
 ### Variables
 
 - **`@ivar`** lit directement `env["ivar"]` — le `@` n’est que de la syntaxe de surface&nbsp;; selon D9, «&nbsp;post est à la fois `@post` et la variable locale `post`&nbsp;» dans un seul Hash d’environnement. Une ivar absente vaut simplement `nil`&nbsp;: `[<%= @missing %>]` rend `[]`, jamais une erreur.
-- Un **nom local nu** (`post`, `title`) lit aussi `env["name"]`, mais si la clé n’existe **pas du tout**, l’interpréteur le traite plutôt comme un appel de helper sans argument. Si la clé existe (même liée à `nil` — une variable locale stricte déclarée mais non passée, par exemple), sa valeur est renvoyée sans repli sur un helper. C’est pourquoi `<%= csrf_meta_tags %>` et `<%= flash %>` fonctionnent sans parenthèses, et pourquoi `<%= nope %>` échoue avec `"undefined helper 'nope'"` plutôt qu’avec une erreur «&nbsp;pas de telle variable locale&nbsp;».
+- Un **nom local nu** (`post`, `title`) lit aussi `env["name"]`, mais si la clé n’existe **pas du tout**, l’interpréteur le traite plutôt comme un appel de helper sans argument. Si la clé existe (même liée à `nil`, comme avec `render "row", post: nil`), sa valeur est renvoyée sans repli sur un helper. C’est pourquoi `<%= csrf_meta_tags %>` et `<%= flash %>` fonctionnent sans parenthèses, et pourquoi `<%= nope %>` échoue avec `"undefined helper 'nope'"` plutôt qu’avec une erreur «&nbsp;pas de telle variable locale&nbsp;».
 - Les variables locales viennent des paramètres de bloc de `each`/`each_with_index`, du paramètre de bloc de `form_with`, des locals stricts d’un partiel et de `<% name = expr %>`.
 
 ### Appels de méthode
@@ -183,8 +183,8 @@ Un appel avec receveur peut prendre un bloc, `{ |x| expr }` ou `do |x| ... end`,
 
 | Receveur | Méthodes qui prennent un bloc | La valeur du bloc sert de |
 | --- | --- | --- |
-| `Array` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | valeur transformée, test, terme de la somme, clé de tri, clé de groupe |
-| `Hash` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | la même chose, le bloc voyant `\|key, value\|` (un seul paramètre reçoit la paire `[key, value]`)&nbsp;; `select`/`reject` renvoient un Hash, les autres ce que la méthode d’Array renvoie sur les paires |
+| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | valeur transformée, test, terme de la somme, clé de tri, clé de groupe |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | la même chose, le bloc voyant `\|key, value\|` (un seul paramètre reçoit la paire `[key, value]`)&nbsp;; `select`/`reject` renvoient un Hash, les autres ce que la méthode d’Array renvoie sur les paires |
 | le constructeur `tag` | chaque élément (`tag.div do ... end`) | sa **sortie** est le contenu de l’élément ([Le constructeur tag](#the-tag-builder)) |
 
 ```erb
@@ -220,7 +220,7 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 
 ## Table des méthodes par type
 
-`nil?`, `present?` et `blank?` sont vérifiés **avant** le dispatch par type, ils fonctionnent donc sur toutes les valeurs, y compris les modèles et les objets renvoyés par des helpers (`blank?` vaut `false` pour tout sauf `nil`/`false`/une `SafeString`/`String`/`Array`/`Hash`/`Errors`/`Params` vide). L’arithmétique (`+ - * / %`) et la comparaison (`== != < > <= >=`) n’existent que comme **opérateurs infixes**, jamais comme appels `.method` — un symbole d’opérateur ne peut jamais suivre un `.` dans cette grammaire.
+`nil?`, `present?` et `blank?` sont vérifiés **avant** le dispatch par type, ils fonctionnent donc sur toutes les valeurs, y compris les modèles et les objets renvoyés par des helpers (`blank?` vaut `false` pour tout sauf `nil`/`false`, une `SafeString` ou une `String` vide ou faite seulement d’espaces, et un `Array`/`Hash`/`Errors`/`Params` vide). L’arithmétique (`+ - * / %`) et la comparaison (`== != < > <= >=`) n’existent que comme **opérateurs infixes**, jamais comme appels `.method` — un symbole d’opérateur ne peut jamais suivre un `.` dans cette grammaire.
 
 | Type | Méthodes | Exemple |
 | --- | --- | --- |
@@ -234,6 +234,7 @@ Uniquement `name = expr` pour une seule variable locale simple — pas de `@ivar
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
+| `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (renvoie `""`) | |
 
@@ -276,7 +277,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `options_for_select` | `options_for_select(choices, selected = nil)` | les lignes `<option>` des choix de `f.select` (ci-dessous)&nbsp;; `selected` est une valeur ou un Array de valeurs, comparées comme des String |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | une `<option>` par enregistrement, sa valeur et son texte lus comme les lit `f.collection_select` |
 | `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | le texte de `key` dans la locale de la requête, échappé&nbsp;; `t(".title")` dans `posts/index.html.erb` lit `posts.index.title`, dans le partial `posts/_form.html.erb` `posts.form.title`&nbsp;; une clé en `_html` écrit son HTML et échappe les valeurs ([Internationalisation](i18n.md#looking-up-text)) |
-| `l`, `localize` | `l(time_or_date, format: :short, locale:)` | les `time.formats` / `date.formats` de la locale, ou un motif strftime avec les noms des jours et des mois de la locale ([Dates et heures](i18n.md#dates-and-times)) |
+| `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | les `time.formats` / `date.formats` de la locale, ou un motif strftime avec les noms des jours et des mois de la locale ([Dates et heures](i18n.md#dates-and-times)) |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | les balises de formulaire sans modèle&nbsp;: `label_tag(:term)` → `<label for="term">Term</label>`&nbsp;; `hidden_field_tag` écrit `autocomplete="off"`&nbsp;; `submit_tag` s’appelle `commit`&nbsp;; les autres mots-clés sont des attributs (`id:` remplace l’id tiré du nom) |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | une case à cocher sans modèle ni champ caché, si bien qu’une case non cochée n’envoie rien&nbsp;: `check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`&nbsp;; les autres mots-clés sont des attributs |
 | `render` | `render "name"` / `render "name", k: v` / `render partial: "name", locals: { k: v }` / `render partial: "comment", collection: @comments` / `render @comments` / `render component: "card", k: v` | voir [Layouts, `yield`, `content_for`, partiels](#layouts-yield-content_for-partials), [Collections](#collections) et [Composants](#components) |
@@ -318,7 +319,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | le chemin du point d’entrée des flux avec le jeton et `mode=json` (ou `"raw"`) |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`&nbsp;; un enregistrement donne son `dom_id`&nbsp;; chaque attribut seulement s’il est fourni |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | un élément `<turbo-stream action="...">`, pour un template `*.turbo_stream.erb`&nbsp;; la cible est un id DOM ou un enregistrement&nbsp;; exactement un parmi un bloc, `partial:` (avec `locals:`) et `html:` |
-| `time_tag` | `time_tag(time, text = nil, format:, class:, id:, title:, data:)`, ou avec un bloc | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`&nbsp;; une Date donne `2026-11-10`&nbsp;; sans `format:`, le texte est le format `:default` de la locale&nbsp;; `format:` est un nom de format (`:short`, `:long` ou tout autre que contiennent les dictionnaires), formaté par `l` dans la locale de la requête, ou une String strftime (avec les noms anglais des jours et des mois&nbsp;; une directive inconnue lève une erreur, de même qu’une largeur ou un drapeau que strftime lirait autrement&nbsp;: `%6L`, utilisez `%6N`&nbsp;; `:` seulement dans `%:z`&nbsp;; pas de drapeau de remplissage sur `%F %T %D %R %r %c %x %X %v`&nbsp;; une largeur sur un nombre remplace son remplissage, `%5e` donne `"    5"`) |
+| `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`, ou avec un bloc | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`&nbsp;; une Date donne `2026-11-10`&nbsp;; sans `format:`, le texte est le format `:default` de la locale&nbsp;; `format:` est un nom de format (`:short`, `:long` ou tout autre que contiennent les dictionnaires), formaté par `l` dans la locale de la requête, ou une String strftime (avec les noms anglais des jours et des mois&nbsp;; une directive inconnue lève une erreur, de même qu’une largeur ou un drapeau que strftime lirait autrement&nbsp;: `%6L`, utilisez `%6N`&nbsp;; `:` seulement dans `%:z`&nbsp;; pas de drapeau de remplissage sur `%F %T %D %R %r %c %x %X %v`&nbsp;; une largeur sur un nombre remplace son remplissage, `%5e` donne `"    5"`) |
 
 Chaque argument texte d’un helper suit une seule règle&nbsp;: une `SafeString` passe sans être échappée, tout le reste est échappé — `link_to raw('<b>raw</b>'), post` affiche la balise gras littéralement, mais `link_to post.title, post` l’échappe.
 
@@ -434,7 +435,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Les deux renvoient le HTML sous forme de String, avec les helpers de l’application. Les helpers de chemin fonctionnent (`article_path(article)`), les strict locals sont vérifiés, et les formulaires (`form_with`, `button_to`) se rendent sans le jeton d’authenticité (une page Turbo soumet celui de `csrf_meta_tags`). Un helper qui a besoin d’une requête lève `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`)&nbsp;: `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (donc `csp_meta_tag` et un helper de balise auquel on passe `nonce: true`), `javascript_importmap_tags`, tout helper `*_url` et `turbo_stream_from ... ws: true`. Les liens de `paginate` ne portent que la query string propre au chemin. (Un `Cybertrain::Template::Helpers.new(nil)` nu, tel qu’un test unitaire peut en construire, y répond plutôt par des valeurs vides.)
+Les deux renvoient le HTML sous forme de String, avec les helpers de l’application. Les helpers de chemin fonctionnent (`article_path(article)`), les strict locals sont vérifiés, et les formulaires (`form_with`, `button_to`) se rendent sans le jeton d’authenticité (une page Turbo soumet celui de `csrf_meta_tags`). Un helper qui a besoin d’une requête lève `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`)&nbsp;: `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (donc `csp_meta_tag` et un helper de balise auquel on passe `nonce: true`), `javascript_importmap_tags`, tout helper `*_url` et `turbo_stream_from ... ws: true`. Les liens de `paginate` ne portent que la query string propre au chemin. (Un `Cybertrain::Template::Helpers.new(nil)` nu, tel qu’un test unitaire peut en construire, y répond plutôt par des valeurs vides, sauf `turbo_stream_from ... ws: true`, qui y lève aussi `OutsideRequest`.)
 
 ## Layouts, `yield`, `content_for`, partiels
 
@@ -532,7 +533,7 @@ Toute `StandardError` ordinaire venant d’un helper ou d’un appel de méthode
 | `foo (x)`, `foo [x]` (espace toléré, parfois avec un avertissement) | Les deux sont des `SyntaxError` franches — pas d’espace avant la `(` d’un appel ni le `[` d’une indexation |
 | Appels imbriqués sans parenthèses résolus par le propre parseur de Ruby | Seul l’appel le plus externe d’une expression reçoit des arguments sans parenthèses |
 | Un attribut non déclaré/mal orthographié lève de façon fiable `NoMethodError` | Un modèle généré lève `"undefined method 'x' for Post"` (une `Template::RuntimeError`) et affiche vide un attribut existant qui vaut `nil`&nbsp;; un modèle écrit à la main qui ne redéfinit pas `attribute_or_method?` affiche un nom inconnu comme vide |
-| `1 / 0` et `1.0 / 0` lèvent tous deux `ZeroDivisionError` | La division/le modulo d’un `Integer` par zéro lève `"divided by 0"`&nbsp;; `Float` suit l’IEEE-754 (`Infinity`/`NaN`), sans erreur |
+| `1 / 0` lève `ZeroDivisionError`&nbsp;; `1.0 / 0` vaut `Infinity` | Pareil, sauf que la division/le modulo d’un `Integer` par zéro lève une `Template::RuntimeError` (`"divided by 0"`)&nbsp;; `Float` suit l’IEEE-754 (`Infinity`/`NaN`), sans erreur |
 | `distance_of_time_in_words`/la pluralisation prennent en charge les locales i18n | `time_ago_in_words`, `distance_of_time_in_words`, les helpers de nombres et `time_tag` lisent le dictionnaire de la locale&nbsp;; `pluralize` n’infléchit que l’anglais ([Internationalisation](i18n.md#helpers-that-follow-the-locale)) |
 | Chaque module de `app/helpers` est mélangé dans la vue&nbsp;; n’importe quelle signature&nbsp;; un helper peut en remplacer un du framework | Les modules sont analysés à la compilation en un `case` généré&nbsp;: paramètres nommés seulement, au plus trois optionnels, aucun nom de helper du framework et pas de terminaison `_path`/`_url` ([Helpers de l’application](#application-helpers)) |
 | ViewComponent&nbsp;: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` par nom, `content` venant du bloc, `collection:` pour un composant qui porte le nom de son unique mot-clé requis&nbsp;; pas de slots ([Composants](#components), [Collections](#collections)) |

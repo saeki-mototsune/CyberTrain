@@ -1,5 +1,5 @@
 ---
-source_sha256: 66da2b06083558b9b0604bdccd741c2e53aaa759026aa9f5cf21aa2ba7f85956
+source_sha256: 952b36065af003848ec39171556cd4c45b877d2a67bce3f7a72c95316ae4a328
 ---
 # 实时：推送到浏览器的流
 
@@ -138,9 +138,10 @@ partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情
 | `{"subscribe":"<token>"}` | `{"subscribed":["prices","alerts"]}`：该连接现在读取的所有流 |
 | `{"unsubscribe":"<token>"}` | `{"unsubscribed":["alerts"]}` |
 | 无法验证的令牌 | `{"error":"bad token"}` |
+| 会使连接超过 64 个流的订阅 | `{"error":"too many streams"}`，并且不添加任何流 |
 | 其他任何内容 | `{"error":"bad message"}` |
 
-`mode=json` 的连接也可以不带令牌打开，然后通过消息订阅；15 秒后仍未读取任何流的连接会被关闭（代码 1008）。WebSocket 没有 `Last-Event-ID`：要在重连后补上错过的内容，请在 URL 上加上 `&after=<the last id you saw>`。服务器在每次静默 15 秒后发送 ping，并回应 ping；来自页面的二进制帧会被忽略。关闭代码：服务器停止时为 1000，令牌无效时为 1008，帧超过 `stream_max_message` 时为 1009，进程已满或页面落后太多时为 1013。
+`mode=json` 的连接也可以不带令牌打开，然后通过消息订阅；15 秒后仍未读取任何流的连接会被关闭（代码 1008）。WebSocket 没有 `Last-Event-ID`：要在重连后补上错过的内容，请在 URL 上加上 `&after=<the last id you saw>`。服务器在每次静默 15 秒后发送 ping，并回应 ping；来自页面的二进制帧会被忽略。关闭代码：服务器停止时为 1000，帧格式错误时为 1002，令牌无效时为 1008（页面发送了超过 64 个服务器尚未读取的 ping 或订阅消息时也是 1008），帧超过 `stream_max_message` 时为 1009，进程已满或页面落后太多时为 1013。
 
 ## 从动作中流式输出
 

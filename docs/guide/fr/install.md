@@ -1,5 +1,5 @@
 ---
-source_sha256: e9edb3115f113ab0e801be71bcffe69b2d75621851b0a7f0b12fd2cf8bd9bc3d
+source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
 ---
 # Installer cybertrain
 
@@ -90,9 +90,14 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 `cybertrain help` affiche ces commandes&nbsp;:
 
 - `cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]]
-  [--skip-spin]` crée une application dans NAME, puis y lance `spin lock` et
-  `SPIN_DEBUG=1 spin run gen`, en installant d’abord Spinel si nécessaire (la
-  CLI compile gen et `bin/db.rb` dans le mode debug de spin).
+  [--database sqlite|mysql] [--skip-spin]` crée une application dans NAME,
+  puis y lance `spin lock` et `./build/bin/gen`, en installant d’abord Spinel
+  si nécessaire. La CLI lance elle-même `build/bin/gen` et `build/bin/db`, et
+  ne fait d’abord compiler l’un d’eux par spin (`SPIN_DEBUG=1 spin build gen`,
+  dans le mode debug de spin) que si un fichier dont il est issu a changé
+  depuis sa dernière compilation&nbsp;; chaque commande ci-dessous qui génère
+  procède ainsi. `--database mysql` écrit une application pour MySQL au lieu
+  de SQLite ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
 - `cybertrain generate scaffold NAME field:type ... [parent:references] [--any]`
   (alias `g scaffold`) ajoute une ressource à l’application du répertoire
   courant&nbsp;; un champ `parent:references` est la colonne `parent_id`, et
@@ -137,17 +142,18 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   "cybertrain/mailer/later"` à `bin/<app>.rb` et `bin/db.rb`
   ([Classes de mailer](external-services.md#mailer-classes)).
 - `cybertrain db migrate` génère, applique les migrations en attente, puis
-  génère à nouveau (`SPIN_DEBUG=1 spin run gen; SPIN_DEBUG=1 spin run db --
-  migrate; SPIN_DEBUG=1 spin run gen`)&nbsp;;
+  génère à nouveau (`./build/bin/gen; ./build/bin/db migrate;
+  ./build/bin/gen`, chacun compilé d’abord comme ci-dessus)&nbsp;;
   `cybertrain migration` est conservé comme alias.
 - `cybertrain db COMMAND...` lance toute autre commande de base de données
-  après `SPIN_DEBUG=1 spin
-  run gen`&nbsp;: `status`, `rollback [N]` (qui génère à nouveau ensuite),
-  `schema` (écrit `db/schema.rb` d’après la base telle qu’elle est, sans
-  migrer), `schema:dump`, `create`, `backup` et `vacuum`
+  (`./build/bin/db COMMAND...`) après avoir généré&nbsp;: `status`,
+  `rollback [N]` (qui génère à nouveau ensuite), `schema` (écrit
+  `db/schema.rb` d’après la base telle qu’elle est, sans migrer),
+  `schema:dump` et `create`&nbsp;; sur SQLite aussi `backup` et `vacuum`
   ([Exploitation](background-and-operations.md#operations-backups-vacuum-health-check))
   et `normalize`
-  ([Dates-heures et `db normalize`](models.md#datetimes-and-db-normalize)).
+  ([Dates-heures et `db normalize`](models.md#datetimes-and-db-normalize)),
+  et sur MySQL `drop` ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
 - `cybertrain server [PORT] [--spinel]` démarre le serveur de développement
   (par défaut le port de l’application, `PORT` ou `c.port`, 3000 s’ils ne
   sont pas définis). Juste après un changement, l’application tourne
@@ -156,7 +162,7 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   de l’application portent `X-Cybertrain-Runtime: cruby` ou `spinel`
   ([La boucle de développement](how-it-works.md#the-development-loop)).
   `--spinel` ne lance que la boucle compilée, chaque changement attendant
-  sa compilation (`SPIN_DEBUG=1 spin run gen`&nbsp;; `spin build NAME --
+  sa compilation (`./build/bin/gen`&nbsp;; `spin build NAME --
   --incremental` si un fichier Ruby est plus récent que
   `build/bin/NAME`&nbsp;; `spin run NAME`, ou `spin run NAME -- PORT`).
 - `cybertrain build` compile NAME avec `app/views/` intégré et assemble
@@ -187,13 +193,13 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain version` affiche la version&nbsp;; `cybertrain help` affiche
   cette liste.
 
-`generate`, `db`, `server`, `build` et `test` s’exécutent dans une
+`generate`, `db`, `server`, `build`, `test` et `update` s’exécutent dans une
 application&nbsp;; NAME est le `[package] name` de son `spin.toml`.
 
 ## Comment Spinel est installé
 
 Chaque commande qui lance `spin` (`new`, `db`, `server`, `build`, `test`,
-`spin`)
+`update`, `spin`)
 s’assure d’abord qu’un Spinel de la version de `Cybertrain::SPINEL_TAG` est
 disponible. Un `spinel` du `PATH` (accompagné d’un `spin`) dont
 `spinel --version` indique cette version est utilisé tel quel&nbsp;; sinon, la
@@ -262,7 +268,7 @@ version correspondant à la CLI (`cybertrain = { git =
 X.Y.Z est ce qu’affiche `cybertrain version`), s’assure
 que Spinel est installé, puis lance `spin lock` (spin récupère le framework dans
 son cache, `~/.cache/spin/packages/`, et épingle le commit dans `spin.lock`) et
-`SPIN_DEBUG=1 spin run gen`, un peu comme `rails new` lance `bundle install`, et affiche les
+`./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen`), un peu comme `rails new` lance `bundle install`, et affiche les
 étapes suivantes. Rien du framework n’est copié dans l’application&nbsp;;
 commitez `spin.toml` et `spin.lock`. `bin/<app>.rb` et `bin/db.rb` requièrent
 `cybertrain/core`, le framework sans ses sous-systèmes optionnels&nbsp;; les
@@ -277,10 +283,14 @@ place, `new` sort avec le code 1 et affiche ce qu’il faut lancer une fois la
 cause corrigée (pour Spinel&nbsp;: `cybertrain setup`, puis
 `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen` dans le nouveau répertoire).
 
-Quatre options changent ce qu’elle écrit et lance&nbsp;:
+Cinq options changent ce qu’elle écrit et lance&nbsp;:
 
 - `--skip-spin` se contente d’écrire les fichiers&nbsp;: pas d’installation de
-  Spinel, pas de `spin lock`, pas de `spin run gen`.
+  Spinel, pas de `spin lock`, pas de gen.
+- `--database sqlite|mysql` (ou `--database=mysql`) choisit la base pour
+  laquelle l’application est écrite, SQLite par défaut&nbsp;; une application
+  MySQL lit son serveur dans `DATABASE_URL`
+  ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
 - `--path DIR` fait plutôt dépendre l’application d’une copie locale du dépôt
   (`--path ~/src/cybertrain`, là où se trouve la copie, pour travailler sur
   CyberTrain lui-même).
@@ -328,8 +338,11 @@ attendre&nbsp;:
 La gem et le framework sont publiés à partir du même tag, leurs versions
 correspondent donc&nbsp;: la gem X.Y.Z crée des applications qui dépendent du
 framework `vX.Y.Z`. Pour passer une application à une nouvelle version, mettez
-à jour la gem, faites pointer `spin.toml` vers le nouveau tag, puis lancez, dans
-l’application&nbsp;:
+à jour la gem et lancez `cybertrain update` dans l’application&nbsp;: elle fait
+les modifications ci-dessous (`spin.toml`, `spin.lock`, le `Dockerfile` et le
+workflow de CI), reverrouille et lance les tests
+([Mise à jour](upgrading.md#change-the-version)). À la main, faites pointer
+`spin.toml` vers le nouveau tag, puis lancez, dans l’application&nbsp;:
 
 ```shell terminal — le répertoire de l’application
 rm spin.lock

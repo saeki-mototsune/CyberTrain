@@ -1,5 +1,5 @@
 ---
-source_sha256: ffbf513f2d49546a88c4112690c0d3bab47dd22ed5e90368607462495307b945
+source_sha256: 8c37817405d69894caa85d950920fe1ad910750ca75dbe915fd935f2218a4516
 ---
 # 后台任务与运维
 
@@ -33,7 +33,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 ```
 
 - **在哪里运行。** 作业在 `job_threads` 个作业线程上运行（3 个，`CYBERTRAIN_JOB_THREADS`）；定时任务在它们专属的一个调度器线程上运行，所以耗时的作业永远不会拖延定时任务。两者都在二进制文件提供服务（`./<app>`、`./<app> server`）或作为 worker 运行（`./<app> worker`，参见[进程角色](#process-roles)）时启动，时间是在启动过程连接好数据库并设置 `SPINEL_WORKERS` 之后；`migrate`、`db ...`、`jobs ...`、`console` 和 `Main.command` 命令从不启动它们，`Cybertrain::Test::Client` 也不会。只有注册了某种作业时，作业线程才会启动：一个作业类、一个 `Job.handle` 块，或者框架自己的邮件作业，后者由 `require "cybertrain/mailer/later"`（因此也由 `require "cybertrain"`）注册（[发送电子邮件](external-services.md#sending-e-mail)）。一种都没有时，日志会写 `No job handler registered; job threads not started`，定时任务照常运行。
-- **数据表。** 作业是 `cybertrain_jobs` 中的行，这张表由框架自己创建（`CREATE TABLE IF NOT EXISTS`，在首次使用时），并且不写入 `db/schema.rb`。在 `DB.transaction` 内部，这一行会与其他内容一起提交或回滚。每个作业线程在一个简短的 `BEGIN IMMEDIATE` 事务中认领最早到期的行，在事务之外运行它，然后寻找下一个；没有到期的行时，它等待 `job_poll_interval` 秒（1 秒），所以由请求入队的作业大约在一秒内开始。一行的状态是 `queued`、`running`、`done`、`failed`（重试已用尽；它会保留下来供你查看）或 `discarded`（被 `discard_on` 终止）。
+- **数据表。** 作业是 `cybertrain_jobs` 中的行，这张表由框架自己创建（`CREATE TABLE IF NOT EXISTS`，在首次使用时），并且不写入 `db/schema.rb`。在 `DB.transaction` 内部，这一行会与其他内容一起提交或回滚。每个作业线程在一个简短的事务中（SQLite 上是 `BEGIN IMMEDIATE`，MySQL 上是 `SELECT ... FOR UPDATE`）认领最早到期的行，在事务之外运行它，然后寻找下一个；没有到期的行时，它等待 `job_poll_interval` 秒（1 秒），所以由请求入队的作业大约在一秒内开始。一行的状态是 `queued`、`running`、`done`、`failed`（重试已用尽；它会保留下来供你查看）或 `discarded`（被 `discard_on` 终止）。
 
 ### 作业类
 
@@ -153,7 +153,7 @@ end
 
 ### 多个 worker、至少一次、关闭
 
-- **每个数据库可以有多个 worker。** 每个运行作业的进程每隔 `job_heartbeat_interval`（30 秒）为它正在运行的作业写入心跳。心跳早于 `job_heartbeat_stale` 的 `running` 行（来自崩溃了或在作业中途被停止的进程）会由下一个检查的进程重新排队，检查发生在它启动时，之后每分钟一次；但如果那次尝试已是最后一次（`job_max_attempts` 与该类最大的 `attempts:` 中较大的那个），这一行会被标为 `failed`，`last_error` 为 `process stopped (heartbeat stale)`，这样会让进程崩溃的作业不会被无休止地重试。定时任务每次只在一个进程中运行：各进程在数据库中共享一个租约（`cybertrain_leases`，每次心跳续约，`scheduler_lease_ttl` 为 30 秒），只有租约持有者运行到期的任务；持有者停止续约后，另一个进程会接手。租约在每个任务之前续约，而不是在任务运行期间，所以比 ttl 更长的任务可能与下一个持有者的任务重叠：请让任务保持短小并且可以安全重复。因此，两个 `worker` 进程，或一个服务器和一个 worker，可以共享同一个 SQLite 文件；`CYBERTRAIN_WORKER=0` 会在只应提供 HTTP 的 `server` 进程中关闭作业、定时任务和数据订阅。
+- **每个数据库可以有多个 worker。** 每个运行作业的进程每隔 `job_heartbeat_interval`（30 秒）为它正在运行的作业写入心跳。心跳早于 `job_heartbeat_stale` 的 `running` 行（来自崩溃了或在作业中途被停止的进程）会由下一个检查的进程重新排队，检查发生在它启动时，之后每分钟一次；但如果那次尝试已是最后一次（`job_max_attempts` 与该类最大的 `attempts:` 中较大的那个），这一行会被标为 `failed`，`last_error` 为 `process stopped (heartbeat stale)`，这样会让进程崩溃的作业不会被无休止地重试。定时任务每次只在一个进程中运行：各进程在数据库中共享一个租约（`cybertrain_leases`，每次心跳续约，`scheduler_lease_ttl` 为 30 秒），只有租约持有者运行到期的任务；持有者停止续约后，另一个进程会接手。租约在每个任务之前续约，而不是在任务运行期间，所以比 ttl 更长的任务可能与下一个持有者的任务重叠：请让任务保持短小并且可以安全重复。因此，两个 `worker` 进程，或一个服务器和一个 worker，可以共享同一个数据库（在 SQLite 上即同一个文件）；`CYBERTRAIN_WORKER=0` 会在只应提供 HTTP 的 `server` 进程中关闭作业、定时任务和数据订阅。
 - **至少一次。** 一个作业可能运行两次：被杀掉的进程，或停顿超过 `job_heartbeat_stale`（300 秒）的进程，在另一个进程收回这一行时可能仍在运行该作业。只有持有该行的认领所写入的结果才算数（较早认领迟到的结果会被丢弃），但作业的副作用已经发生了两次，所以请像使用任何作业队列一样，编写可以安全重复运行的作业（检查邮件是否已经发出，使用 upsert 而不是 insert）。出于同样的原因，定时任务在领导者更换前后也可能运行两次。
 - **关闭。** 收到 `SIGTERM` 时，作业线程停止认领新作业，进程最多等待 `job_drain_timeout`（10 秒）让进行中的作业完成。届时仍在运行的作业的行保持 `running`；它的心跳已经停止，所以一旦过期，另一个进程会再次运行它。
 - **测试。** `WelcomeJob.perform_now(args)` 运行一个作业，`Cybertrain::Scheduler.run_due(now)` 运行一次心跳，`Cybertrain::Job.work_one(now)` 运行一个排队的作业，时间是你选定的纪元时间，所以测试永远不必休眠；断言见[测试作业](testing.md#testing-jobs)。
@@ -224,11 +224,11 @@ true
 - 无法解析的行会打印它的错误，抛出异常的行会打印 `Class: message`，然后提示符回来。二进制值打印为 `<N bytes>`。
 - 写入是真实的。在生产环境中，控制台会先用一条横幅说明这一点。
 
-`./<app> dbconsole` 在配置的数据库（`CYBERTRAIN_DATABASE`）上打开 `sqlite3` shell，与 Rails 的 `dbconsole` 一样；它需要安装 `sqlite3` 命令，并原样传回其退出状态。这两个命令都不会启动调度器、作业或数据订阅。
+`./<app> dbconsole` 在配置的数据库（`CYBERTRAIN_DATABASE`）上打开 `sqlite3` shell，与 Rails 的 `dbconsole` 一样；它需要安装 `sqlite3` 命令，并原样传回其退出状态。在 MySQL 上，它改为打开 `mysql` 客户端（[配置中的“MySQL”](configuration.md#mysql)）。这两个命令都不会启动调度器、作业或数据订阅。
 
 ## 运维：备份、VACUUM、健康检查
 
-已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。
+已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。本节讲的是 SQLite：在 MySQL 上，`db backup` 和 `db vacuum` 以状态 2 退出（请使用 `mysqldump` 或服务商的快照），健康检查则在服务器上运行 `SELECT 1`（[配置中的“MySQL”](configuration.md#mysql)）。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。
 
 **备份。** `./<app> db backup PATH` 在服务器继续运行的同时写出所配置数据库（`CYBERTRAIN_DATABASE`）的一致副本：SQLite 的 `VACUUM INTO`（3.27 或更新版本；二进制文件会检查）读取一个快照，而在 WAL 模式下，服务器的写入在此期间照常进行。副本先写入 `PATH` 旁边的一个临时文件，该文件以独占方式、权限 0600 创建（文件中含有密码摘要和会话令牌），经过 fsync，然后才重命名为 `PATH`，所以失败或中断的复制永远不会在真实名称下留下不完整的文件（临时文件会被删除）。已存在的 `PATH` 会被拒绝，除非你传入 `--force`；数据库本身永远不能作为目标，`:memory:` 数据库也不能作为来源。
 
@@ -257,7 +257,7 @@ Cybertrain::Scheduler.every(86_400, "nightly backup") do
 end
 ```
 
-**健康检查。** 当健康检查启用时（默认启用；空的 `config.health_path` 会关闭它），提供服务的应用会在静态文件、会话、CSRF 和路由器之前响应 `GET /up`（以及 `HEAD`）：不涉及任何控制器，登录用的 `before_action` 也无法重定向它，并且它不设置 cookie。它运行 `SELECT count(*) FROM sqlite_master`，这必须从文件中读取 schema 页（单纯的 `SELECT 1` 从不访问文件），并以 `text/plain` 和 `Cache-Control: no-store` 作答：
+**健康检查。** 当健康检查启用时（默认启用；空的 `config.health_path` 会关闭它），提供服务的应用会在静态文件、会话、CSRF 和路由器之前响应 `GET /up`（以及 `HEAD`）：不涉及任何控制器，登录用的 `before_action` 也无法重定向它，并且它不设置 cookie。在 SQLite 上它运行 `SELECT count(*) FROM sqlite_master`，这必须从文件中读取 schema 页（单纯的 `SELECT 1` 从不访问文件），在 MySQL 上运行 `SELECT 1`，并以 `text/plain` 和 `Cache-Control: no-store` 作答：
 
 | 状态码 | 响应体 | 何时 |
 | --- | --- | --- |
