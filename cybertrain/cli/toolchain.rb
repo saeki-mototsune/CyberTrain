@@ -1,7 +1,7 @@
 # The Spinel toolchain the CLI runs `spin` with. `cybertrain new`, `db`,
-# `server`, `build` and `spin` call Toolchain.ensure! before their first
-# spin command: it uses a `spinel`/`spin` of the pinned release already on
-# PATH, or the copy it keeps under ~/.cybertrain, or builds that copy from
+# `server`, `build`, `test`, `update` and `spin` call Toolchain.ensure!
+# before their first spin command: it uses a `spinel`/`spin` of the
+# pinned release already on PATH, or the copy it keeps under ~/.cybertrain, or builds that copy from
 # the release tag of Cybertrain::SPINEL_REPOSITORY (git clone, make deps,
 # make, make install), the same steps
 # CI runs. `cybertrain setup` does it explicitly; `cybertrain doctor`

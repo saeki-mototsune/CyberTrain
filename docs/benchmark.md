@@ -571,7 +571,7 @@ bench/report                     # the tables above, from the newest bench/resul
 `bench/run` generates the CyberTrain app into `bench/tmp/bench_app/` with
 the CLI and the framework of the working tree it runs in (`cybertrain new`
 runs `spin lock`, which needs spin's package cache or the network for
-spinel-http); `--no-build` reuses the app and binary of the previous run.
+spinel-http, spinel-mysql and spinel-telemetry); `--no-build` reuses the app and binary of the previous run.
 `BENCH_RAILS_RUBY` is the Ruby that runs Rails (default: the `ruby` on
 `PATH`); give it one built with YJIT, or the numbers undersell Rails (bench/run
 warns). The recorded run used Ruby 3.4.6 from

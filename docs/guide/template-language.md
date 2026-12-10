@@ -78,7 +78,7 @@ Double-quoted strings interpolate `#{...}` (any full expression, nestable) and s
 ### Variables
 
 - **`@ivar`** reads `env["ivar"]` directly — the `@` is only surface syntax; per D9, "post is both `@post` and the local `post`" in one environment Hash. A missing ivar is simply `nil`: `[<%= @missing %>]` renders `[]`, never an error.
-- A **bare local name** (`post`, `title`) also reads `env["name"]`, but if the key does not exist **at all**, the interpreter treats it as a zero-argument helper call instead. If the key exists (even bound to `nil` — an unpassed-but-declared strict local, say), its value is returned with no helper fallback. This is why `<%= csrf_meta_tags %>` and `<%= flash %>` work with no parentheses, and why `<%= nope %>` fails with `"undefined helper 'nope'"` rather than a "no such local" error.
+- A **bare local name** (`post`, `title`) also reads `env["name"]`, but if the key does not exist **at all**, the interpreter treats it as a zero-argument helper call instead. If the key exists (even bound to `nil`, as with `render "row", post: nil`), its value is returned with no helper fallback. This is why `<%= csrf_meta_tags %>` and `<%= flash %>` work with no parentheses, and why `<%= nope %>` fails with `"undefined helper 'nope'"` rather than a "no such local" error.
 - Locals come from `each`/`each_with_index` block params, `form_with`'s block param, a partial's strict locals, and `<% name = expr %>`.
 
 ### Method calls
@@ -180,8 +180,8 @@ A call with a receiver may take a block, `{ |x| expr }` or `do |x| ... end`, wit
 
 | Receiver | Methods taking a block | The block's value is used as |
 | --- | --- | --- |
-| `Array` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the mapped value, the test, the summand, the sort key, the group key |
-| `Hash` | `map` `select` `reject` `find` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the same, the block seeing `\|key, value\|` (one parameter gets the `[key, value]` pair); `select`/`reject` answer a Hash, the others what the Array method answers over the pairs |
+| `Array` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the mapped value, the test, the summand, the sort key, the group key |
+| `Hash` | `map`/`collect` `select`/`filter` `reject` `find`/`detect` `any?` `all?` `none?` `count` `sum` `sort_by` `min_by` `max_by` `group_by` | the same, the block seeing `\|key, value\|` (one parameter gets the `[key, value]` pair); `select`/`reject` answer a Hash, the others what the Array method answers over the pairs |
 | the `tag` builder | every element (`tag.div do ... end`) | its **output** is the element's content ([The tag builder](#the-tag-builder)) |
 
 ```erb
@@ -217,7 +217,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 
 ## Per-type method table
 
-`nil?`, `present?`, and `blank?` are checked **before** per-type dispatch, so they work on every value, including models and helper-returned objects (`blank?` is `false` for anything but `nil`/`false`/an empty `SafeString`/`String`/`Array`/`Hash`/`Errors`/`Params`). Arithmetic (`+ - * / %`) and comparison (`== != < > <= >=`) exist only as **infix operators**, never `.method` calls — an operator glyph can never follow a `.` in this grammar.
+`nil?`, `present?`, and `blank?` are checked **before** per-type dispatch, so they work on every value, including models and helper-returned objects (`blank?` is `false` for anything but `nil`/`false`, a `SafeString` or `String` that is empty or only whitespace, and an empty `Array`/`Hash`/`Errors`/`Params`). Arithmetic (`+ - * / %`) and comparison (`== != < > <= >=`) exist only as **infix operators**, never `.method` calls — an operator glyph can never follow a `.` in this grammar.
 
 | Type | Methods | Example |
 | --- | --- | --- |
@@ -231,6 +231,7 @@ Only `name = expr` for one plain local — no `@ivar = ...`, no `arr[0] = ...`/`
 | `Errors` | `any?` `empty?` `count`/`size` `full_messages` `key?(a)`/`include?(a)`, plus `errors[:attr]` | `post.errors.full_messages.join(', ')` |
 | `Params` | `key?(k)` `empty?`, plus `params[key]` | `params[:id]` |
 | `Page` (`Relation#page`) | `number` `per` `row_offset` `next?` `prev?` `next_number` `prev_number` | `@page.next?` |
+| `Symbol` | `to_s` | `:draft.to_s` |
 | `true`/`false` | `to_s` | `published.to_s` |
 | `nil` | `to_s` (returns `""`) | |
 
@@ -273,7 +274,7 @@ Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which trie
 | `options_for_select` | `options_for_select(choices, selected = nil)` | the `<option>` lines of `f.select`'s choices (below); `selected` is a value or an Array of them, compared as Strings |
 | `options_from_collection_for_select` | `options_from_collection_for_select(records, :id, :name, selected = nil)` | one `<option>` per record, its value and text read as `f.collection_select` reads them |
 | `t`, `translate` | `t(key, default:, count:, locale:, name: value)` | the text at `key` in the request's locale, escaped; `t(".title")` in `posts/index.html.erb` reads `posts.index.title`, in the partial `posts/_form.html.erb` `posts.form.title`; a key ending in `_html` prints its HTML and escapes the values ([Internationalization](i18n.md#looking-up-text)) |
-| `l`, `localize` | `l(time_or_date, format: :short, locale:)` | the locale's `time.formats` / `date.formats`, or a strftime pattern with the locale's day and month names ([Dates and times](i18n.md#dates-and-times)) |
+| `l`, `localize` | `l(time_or_date, format: :short, locale:, zone:)` | the locale's `time.formats` / `date.formats`, or a strftime pattern with the locale's day and month names ([Dates and times](i18n.md#dates-and-times)) |
 | `label_tag`, `text_field_tag`, `hidden_field_tag`, `submit_tag` | `label_tag(name, text = nil)`, `text_field_tag(name, value = nil)`, `hidden_field_tag(name, value = nil)`, `submit_tag(value = "Save changes")` | the form tags without a model: `label_tag(:term)` → `<label for="term">Term</label>`; `hidden_field_tag` writes `autocomplete="off"`; `submit_tag` is named `commit`; other keywords are attributes (`id:` replaces the id taken from the name) |
 | `check_box_tag` | `check_box_tag(name, value = "1", checked = false)` | a checkbox without a model and without a hidden field, so an unchecked box sends nothing: `check_box_tag :remember_me` → `<input type="checkbox" name="remember_me" id="remember_me" value="1">`; other keywords are attributes |
 | `render` | `render "name"` / `render "name", k: v` / `render partial: "name", locals: { k: v }` / `render partial: "comment", collection: @comments` / `render @comments` / `render component: "card", k: v` | see [Layouts, `yield`, `content_for`, partials](#layouts-yield-content_for-partials), [Collections](#collections) and [Components](#components) |
@@ -315,7 +316,7 @@ Every receiverless call goes to `Helpers#helper_call` (`helpers.rb`), which trie
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | the stream endpoint's path with the token and `mode=json` (or `"raw"`) |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`; a record gives its `dom_id`; each attribute only when given |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | one `<turbo-stream action="...">` element, for a `*.turbo_stream.erb` template; the target is a DOM id or a record; exactly one of a block, `partial:` (with `locals:`) and `html:` |
-| `time_tag` | `time_tag(time, text = nil, format:, class:, id:, title:, data:)`, or with a block | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; a Date gives `2026-11-10`; without `format:` the text is the locale's `:default` format; `format:` is a format name (`:short`, `:long`, or any other the dictionaries hold), formatted by `l` in the request's locale, or a strftime String (with English day and month names) (an unknown directive raises, and so does a width or flag strftime would read differently: `%6L`, use `%6N`; `:` only in `%:z`; no padding flag on `%F %T %D %R %r %c %x %X %v`; a width on a number replaces its padding, `%5e` gives `"    5"`) |
+| `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`, or with a block | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; a Date gives `2026-11-10`; without `format:` the text is the locale's `:default` format; `format:` is a format name (`:short`, `:long`, or any other the dictionaries hold), formatted by `l` in the request's locale, or a strftime String (with English day and month names) (an unknown directive raises, and so does a width or flag strftime would read differently: `%6L`, use `%6N`; `:` only in `%:z`; no padding flag on `%F %T %D %R %r %c %x %X %v`; a width on a number replaces its padding, `%5e` gives `"    5"`) |
 
 Every helper text argument follows one rule: a `SafeString` passes through unescaped, anything else is escaped — `link_to raw('<b>raw</b>'), post` prints the bold tag literally, but `link_to post.title, post` escapes it.
 
@@ -431,7 +432,7 @@ html = Cybertrain::Views.render_partial("articles/article", article: article)   
 card = Cybertrain::Views.render_component(CardComponent.new(title: "Visitors", value: 12))
 ```
 
-Both return the HTML as a String, with the application's helpers. Path helpers work (`article_path(article)`), strict locals are checked, and forms (`form_with`, `button_to`) render without the authenticity token (a Turbo page submits the one from `csrf_meta_tags`). A helper that needs a request raises `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (so `csp_meta_tag` and a tag helper given `nonce: true`), `javascript_importmap_tags`, any `*_url` helper and `turbo_stream_from ... ws: true`. `paginate` links carry only the path's own query string. (A bare `Cybertrain::Template::Helpers.new(nil)`, as a unit test might build, answers those with empty values instead.)
+Both return the HTML as a String, with the application's helpers. Path helpers work (`article_path(article)`), strict locals are checked, and forms (`form_with`, `button_to`) render without the authenticity token (a Turbo page submits the one from `csrf_meta_tags`). A helper that needs a request raises `Cybertrain::Views::OutsideRequest` (`"csrf_token needs a request"`): `csrf_token`, `csrf_meta_tags`, `params`, `flash`, `request_path`, `current_page?`, `content_security_policy_nonce` (so `csp_meta_tag` and a tag helper given `nonce: true`), `javascript_importmap_tags`, any `*_url` helper and `turbo_stream_from ... ws: true`. `paginate` links carry only the path's own query string. (A bare `Cybertrain::Template::Helpers.new(nil)`, as a unit test might build, answers those with empty values instead, except `turbo_stream_from ... ws: true`, which raises `OutsideRequest` there too.)
 
 ## Layouts, `yield`, `content_for`, partials
 
@@ -543,7 +544,7 @@ Any plain `StandardError` from a helper or `FormBuilder`/custom-object method ca
 | `foo (x)`, `foo [x]` (space tolerated, sometimes with a warning) | Both are hard `SyntaxError`s — no space before a call's `(` or an index's `[` |
 | Nested unparenthesized calls resolved by Ruby's own parser | Only the outermost call in an expression gets parenthesis-free arguments |
 | An undeclared/misspelled attribute reliably raises `NoMethodError` | A generated model raises `"undefined method 'x' for Post"` (a `Template::RuntimeError`) and renders an existing `nil` attribute empty; a hand-written model that does not override `attribute_or_method?` renders an unknown name empty |
-| `1 / 0` and `1.0 / 0` both raise `ZeroDivisionError` | `Integer` division/modulo by zero raises `"divided by 0"`; `Float` follows IEEE-754 (`Infinity`/`NaN`), no error |
+| `1 / 0` raises `ZeroDivisionError`; `1.0 / 0` is `Infinity` | The same, except that `Integer` division/modulo by zero raises a `Template::RuntimeError` (`"divided by 0"`); `Float` follows IEEE-754 (`Infinity`/`NaN`), no error |
 | `distance_of_time_in_words`/pluralization support i18n locales | `time_ago_in_words`, `distance_of_time_in_words`, the number helpers and `time_tag` read the locale's dictionary; `pluralize` inflects English only ([Internationalization](i18n.md#helpers-that-follow-the-locale)) |
 | Every module in `app/helpers` is mixed in; any signature; a helper may override a framework one | Modules are scanned at build time into a generated `case`: named parameters only, at most three optional, no framework helper name and no `_path`/`_url` ending ([Application helpers](#application-helpers)) |
 | ViewComponent: `render CardComponent.new(title: "x")`, `with_collection`, slots | `render component: "card", title: "x"` by name, `content` from the block, `collection:` for a component named after its one required keyword; no slots ([Components](#components), [Collections](#collections)) |

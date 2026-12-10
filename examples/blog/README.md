@@ -85,9 +85,9 @@ otherwise), and its counts go through `number_with_delimiter`
 (`1,234 articles`); the article page dates the article with `time_tag`.
 
 ```sh
-cybertrain db migrate  # spin run gen; spin run db -- migrate; spin run gen (gen and db in debug mode)
+cybertrain db migrate  # build/bin/gen; build/bin/db migrate; build/bin/gen (each rebuilt only when its sources changed)
 cybertrain server      # http://127.0.0.1:3000 (`cybertrain server 4000`, or PORT=4000, to change it)
-cybertrain build       # dist/blog (views embedded) + dist/public/
+cybertrain build       # dist/blog (views embedded) + dist/public/, dist/storage/, dist/tmp/
 cybertrain test        # every test (test/**/*_test.rb) in one program, against storage/test.sqlite3
 ```
 
@@ -421,7 +421,7 @@ docker run --rm -p 127.0.0.1:3000:3000 -e CYBERTRAIN_SECRET_KEY_BASE="$(openssl 
 The [Blog image](../../.github/workflows/blog-image.yml) workflow builds this
 image for every release, for pull requests that touch `examples/blog/`,
 the workflow or what builds the image (the CLI's files, `cybertrain.gemspec`,
-`cybertrain/version.rb` and `spin.toml`), and when run by hand, smoke-tests it (health
+`cybertrain/version.rb`, `spin.toml` and `spin.lock`), and when run by hand, smoke-tests it (health
 check, an article through the form, a clean SIGTERM stop, the database kept
 on its volume) and loads `config/deploy.yml` with Kamal. It pushes
 nothing; for a release it saves the image it tested as a workflow artifact,
@@ -430,7 +430,7 @@ pushes that same image, not a second build, as
 `ghcr.io/saeki-mototsune/cybertrain-blog:X.Y.Z`, and then points `latest`
 at the newest release's image.
 
-[docs/deploy-kamal.md](../../docs/deploy-kamal.md) (part 8 of docs/deploy.md, in English) covers the rest:
+[docs/deploy-kamal.md](../../docs/deploy-kamal.md) (part 8 of docs/deploy.en.md) covers the rest:
 DNS, the registry, `builder.arch`, backups of the SQLite volume.
 
 `AGENTS.md` tells AI coding agents how the blog differs from Rails and

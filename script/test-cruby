@@ -1,8 +1,8 @@
 #!/bin/sh
 # Run the CRuby-only tests: test/cruby/*.rb, which exercise the preview's own
 # code (cybertrain/preview/) and so cannot be compiled by Spinel. Each file
-# runs as `ruby -E UTF-8 -I. -I <spinel-http> <file>` (spinel-http's checkout,
-# below) and its stdout and stderr, together, are
+# runs as `ruby -E UTF-8 -I. -I <spinel-http> -I <spinel-telemetry> <file>`
+# (the checkouts spin.lock pins, below) and its stdout and stderr, together, are
 # compared with test/cruby/<name>.rb.expected, the way `spin test` compares a
 # compiled test. `spin test` and script/test-shard glob test/*.rb only and
 # never see these.

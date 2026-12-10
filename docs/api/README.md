@@ -64,7 +64,7 @@ with two names, and its `name` answers the real one
 | `t(".title")`, `I18n.t(...)`, `l(time)` | {I18n} |
 | `app/components/*_component.rb` | {Cybertrain::Component} |
 | `Cybertrain.logger.info(...)`, `Cybertrain.logger.tagged("billing") { ... }`, `request.request_id` | {Cybertrain::Logger}, {Cybertrain::Logger::Scope}, {Cybertrain::RequestId} |
-| `Cybertrain.error.report(e)`, `Cybertrain.error.subscribe(...)` | {Cybertrain::ErrorReporter}, {Cybertrain::ErrorSubscriber}, {Cybertrain::ErrorEvent}; the telemetry sender {Cybertrain::ErrorReporter::TelemetrySender} (`require "cybertrain/telemetry"`), whose DSN reader is `SpinelTelemetry::Dsn` in [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) |
+| `Cybertrain.error.report(e)`, `Cybertrain.error.subscribe(...)` | {Cybertrain::ErrorReporter}, {Cybertrain::ErrorSubscriber}, {Cybertrain::ErrorEvent}; the telemetry sender {Cybertrain::ErrorReporter::TelemetrySender} and the logs and traces it forwards, {Cybertrain::ErrorReporter::TelemetrySink} (`require "cybertrain/telemetry"`), whose DSN reader is `SpinelTelemetry::Dsn` in [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) |
 | `test/*.rb` | {Cybertrain::Test}, {Cybertrain::Test::Client}, and the assertions below |
 | `app/views/**/*.html.erb` | {https://www.cybertrain.dev/guide/template-language.html Template language}: helpers (`link_to`, `form_with`, ...), the form builder and what a template may call |
 | HTML from Ruby | {Cybertrain::Html}, {Cybertrain::SafeString} |
@@ -78,7 +78,7 @@ with two names, and its `name` answers the real one
 | {Cybertrain::Params::ParameterMissing} | {Cybertrain::Params#require} | 400 |
 | {Cybertrain::BodyUndecodable}, {Cybertrain::BodyTooLarge} | {Cybertrain::Request#decoded_body} on a corrupt or unsupported `Content-Encoding`, or a body that would inflate past its size limit | 400 |
 | `ArgumentError` | `order` with anything but `column [ASC\|DESC]`, `render` with the wrong options | 500 |
-| {Cybertrain::DB::Error} | SQLite refusing a query (a NOT NULL or foreign key constraint, a missing column) | 500 |
+| {Cybertrain::DB::Error} | SQLite or MySQL refusing a query (a NOT NULL or foreign key constraint, a missing column) | 500 |
 
 {Cybertrain::Controller.rescue_from} matches the exception's class exactly.
 In production a bare error response is replaced by `public/<status>.html`
@@ -155,7 +155,10 @@ a delivery is checked and stored in `Cybertrain::Mailer.deliveries` (emptied
 before every test) instead of connecting. `assert_emails(count) { ... }`
 counts the mail the block delivered, `deliver_later` included (its jobs are
 performed first), and `assert_no_emails { ... }` is `assert_emails(0)`; both
-come with `cybertrain/test_help` (`require "cybertrain/test/mail"`). A test
+come with `cybertrain/test_help` (`require "cybertrain/test/mail"`), as do
+`assert_enqueued_emails(count) { ... }`, `assert_no_enqueued_emails { ... }`
+and `assert_enqueued_email_with(mailer, action, to: "")`, which check the
+mail `deliver_later` queued without delivering it. A test
 that reads mail at an SMTP receiver sets `mail_delivery_method = :smtp`.
 
 Webhooks and e-mail the code under test sends are received in-process by
