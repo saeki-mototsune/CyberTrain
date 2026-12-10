@@ -28,7 +28,7 @@ def stamped_now = Cybertrain::Cast.sql_datetime(Time.now)
 
 test "code that reads Time.now follows the travel" do
   travel_to(Time.utc(2001, 9, 9, 1, 46, 40)) do
-    assert_equal "2001-09-09 01:46:40.000000", stamped_now
+    assert_equal "2001-09-09 01:46:40", stamped_now
   end
 end
 

@@ -4,10 +4,13 @@ require "cybertrain/relation"
 
 module Cybertrain
   module DB
-    # Cybertrain::DB::Normalizer -- rewrites the DATETIME cells that
-    # CyberTrain 0.4 stored as "2026-10-05T09:00:00Z" (and any other form
-    # Cast.parse_time reads) into the stored format "YYYY-MM-DD
-    # HH:MM:SS.ffffff" (UTC), so they sort correctly against new rows.
+    # Cybertrain::DB::Normalizer -- rewrites the DATETIME cells that are
+    # not in the stored format (Cast.sql_datetime: "YYYY-MM-DD HH:MM:SS"
+    # in UTC, with ".ffffff" only when the fraction is not zero), so they
+    # compare and sort correctly against new rows: what CyberTrain 0.4
+    # stored as "2026-10-05T09:00:00Z", what 0.5 stored as
+    # "2026-10-05 09:00:00.000000" (a whole second with a zero fraction),
+    # and any other form Cast.parse_time reads.
     # Behind `db normalize`.
     #
     # Needs SQLite 3.37.0 or newer: WITHOUT ROWID tables are found through
@@ -18,10 +21,14 @@ module Cybertrain
       # The oldest SQLite with PRAGMA table_list, as [major, minor, patch].
       MIN_SQLITE = [3, 37, 0]
 
-      # SQL GLOB pattern of a cell already in the stored format (a [0-9]
+      # SQL GLOB pattern of a whole second in the stored format (a [0-9]
       # class at every digit: LIKE's "_" would take any character).
-      CANONICAL = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] " \
-                  "[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9][0-9][0-9][0-9]"
+      SECONDS = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] " \
+                "[0-9][0-9]:[0-9][0-9]:[0-9][0-9]"
+
+      # ... and of a cell with six fraction digits, which is in the stored
+      # format unless they are all zero ({Normalizer.stale_sql}).
+      MICROS = "#{SECONDS}.[0-9][0-9][0-9][0-9][0-9][0-9]"
 
       # The skipped slot of a rewritten -1 entry says why: WITHOUT ROWID.
       WITHOUT_ROWID = 1
@@ -135,6 +142,17 @@ module Cybertrain
         "\"" + name.gsub("\"", "\"\"") + "\""
       end
 
+      # The SQL condition of a cell that is not in the stored format: not
+      # NULL, not a whole second without a fraction, and either not six
+      # fraction digits or six zeros (0.5's whole seconds, which Rails and
+      # Cast.sql_datetime write without the fraction).
+      # @param quoted [String] the column, quoted
+      # @return [String]
+      def self.stale_sql(quoted)
+        "#{quoted} IS NOT NULL AND #{quoted} NOT GLOB '#{SECONDS}' " \
+          "AND (#{quoted} NOT GLOB '#{MICROS}' OR #{quoted} LIKE '%.000000')"
+      end
+
       # @param connection [Cybertrain::DB::Connection]
       # @param table [String]
       # @param column [String]
@@ -143,7 +161,7 @@ module Cybertrain
         t = Cybertrain::Relation.quote_ident(table)
         c = Cybertrain::Relation.quote_ident(column)
         rows = connection.execute(
-          "SELECT _rowid_ AS rid, #{c} AS v FROM #{t} WHERE #{c} IS NOT NULL AND #{c} NOT GLOB '#{CANONICAL}'"
+          "SELECT _rowid_ AS rid, #{c} AS v FROM #{t} WHERE #{stale_sql(c)}"
         )
         rewritten = 0
         skipped = 0
@@ -172,7 +190,7 @@ module Cybertrain
         t = Cybertrain::Relation.quote_ident(table)
         c = Cybertrain::Relation.quote_ident(column)
         rows = connection.execute(
-          "SELECT COUNT(*) AS n FROM #{t} WHERE #{c} IS NOT NULL AND #{c} NOT GLOB '#{CANONICAL}'"
+          "SELECT COUNT(*) AS n FROM #{t} WHERE #{stale_sql(c)}"
         )
         rows[0]["n"].to_i
       end

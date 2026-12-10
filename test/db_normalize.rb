@@ -34,8 +34,8 @@ test "normalize rewrites every non-canonical datetime once, leaves canonical row
   assert_equal 3, first[0][2].to_i
   assert_equal 1, first[0][3].to_i
   assert_equal 0, first[0][4].to_i
-  assert_equal ["2026-10-05 09:00:00.000000", "2026-10-05 09:00:00.120000",
-                "2026-10-05 00:00:00.000000", "2026-10-05 09:00:00.123456", "garbage"], created_ats(conn)
+  assert_equal ["2026-10-05 09:00:00", "2026-10-05 09:00:00.120000",
+                "2026-10-05 00:00:00", "2026-10-05 09:00:00.123456", "garbage"], created_ats(conn)
   notes = conn.execute("SELECT note FROM posts WHERE id = 1")
   assert_equal "2026-10-05T09:00:00Z", notes[0]["note"].to_s
   second = Cybertrain::DB::Normalizer.run(conn)
@@ -48,9 +48,11 @@ end
 test "normalized values sort with Rails-format values by time" do
   conn = normalize_db
   Cybertrain::DB::Normalizer.run(conn)
-  rows = conn.execute("SELECT created_at FROM posts WHERE created_at LIKE '2026-10-05 09:00:00.%' ORDER BY created_at")
-  assert_equal "2026-10-05 09:00:00.000000", rows[0]["created_at"].to_s
-  assert_equal "2026-10-05 09:00:00.123456", rows[rows.size - 1]["created_at"].to_s
+  rows = conn.execute("SELECT created_at FROM posts WHERE created_at LIKE '2026-10-05 09:00:00%' ORDER BY created_at")
+  assert_equal 3, rows.size
+  assert_equal "2026-10-05 09:00:00", rows[0]["created_at"].to_s
+  assert_equal "2026-10-05 09:00:00.120000", rows[1]["created_at"].to_s
+  assert_equal "2026-10-05 09:00:00.123456", rows[2]["created_at"].to_s
   conn.close
 end
 
@@ -62,7 +64,7 @@ test "a table without an id column is normalized by rowid" do
   assert_equal 1, report.size
   assert_equal "tags", report[0][0].to_s
   assert_equal 1, report[0][2].to_i
-  assert_equal "2026-10-05 09:00:00.000000", conn.execute("SELECT seen_at FROM tags")[0]["seen_at"].to_s
+  assert_equal "2026-10-05 09:00:00", conn.execute("SELECT seen_at FROM tags")[0]["seen_at"].to_s
   conn.close
 end
 
@@ -74,8 +76,8 @@ test "a duplicated id does not make one row overwrite another" do
   report = Cybertrain::DB::Normalizer.run(conn)
   assert_equal 2, report[0][2].to_i
   rows = conn.execute("SELECT at FROM dup ORDER BY rowid")
-  assert_equal "2026-10-05 09:00:00.000000", rows[0]["at"].to_s
-  assert_equal "2026-10-06 10:00:00.000000", rows[1]["at"].to_s
+  assert_equal "2026-10-05 09:00:00", rows[0]["at"].to_s
+  assert_equal "2026-10-06 10:00:00", rows[1]["at"].to_s
   conn.close
 end
 
@@ -120,7 +122,7 @@ test "reserved-word and odd table and column names are quoted" do
   conn.execute("INSERT INTO \"order\" (\"when\", \"a-b\") VALUES ('2026-10-05T09:00:00Z', NULL)")
   report = Cybertrain::DB::Normalizer.run(conn)
   assert_equal 2, report.size
-  assert_equal "2026-10-05 09:00:00.000000", conn.execute("SELECT \"when\" FROM \"order\"")[0]["when"].to_s
+  assert_equal "2026-10-05 09:00:00", conn.execute("SELECT \"when\" FROM \"order\"")[0]["when"].to_s
   conn.close
 end
 
@@ -134,7 +136,7 @@ test "a datetime(6) column is normalized like DATETIME" do
   assert_equal "at", report[0][1].to_s
   assert_equal 2, report[0][2].to_i
   rows = conn.execute("SELECT at, label FROM events ORDER BY id")
-  assert_equal "2026-10-05 09:00:00.000000", rows[0]["at"].to_s
+  assert_equal "2026-10-05 09:00:00", rows[0]["at"].to_s
   assert_equal "2026-10-05 09:00:00.120000", rows[1]["at"].to_s
   assert_equal "2026-10-05T09:00:00Z", rows[0]["label"].to_s
   conn.close
@@ -232,7 +234,7 @@ test "a rowid table whose last column default says without rowid is normalized" 
   assert_equal 1, report.size
   assert_equal 1, report[0][2].to_i
   assert_equal 0, report[0][3].to_i
-  assert_equal "2026-10-05 09:00:00.000000", conn.execute("SELECT at FROM dn")[0]["at"].to_s
+  assert_equal "2026-10-05 09:00:00", conn.execute("SELECT at FROM dn")[0]["at"].to_s
   conn.close
 end
 
@@ -252,13 +254,13 @@ test "a skipped table counts the cells that still need normalization" do
   conn = Cybertrain::DB::Connection.new(":memory:")
   conn.exec_script("CREATE TABLE pn (k TEXT PRIMARY KEY, at DATETIME) WITHOUT ROWID")
   conn.execute("INSERT INTO pn VALUES ('a', '2026-10-05T09:00:00Z')")
-  conn.execute("INSERT INTO pn VALUES ('b', '2026-10-05 09:00:00.000000')")
+  conn.execute("INSERT INTO pn VALUES ('b', '2026-10-05 09:00:00')")
   conn.execute("INSERT INTO pn VALUES ('c', NULL)")
   report = Cybertrain::DB::Normalizer.run(conn)
   assert_equal 1, report.size
   assert_equal(-1, report[0][2].to_i)
   assert_equal 1, report[0][4].to_i
-  conn.execute("UPDATE pn SET at = '2026-10-05 09:00:00.000000' WHERE k = 'a'")
+  conn.execute("UPDATE pn SET at = '2026-10-05 09:00:00' WHERE k = 'a'")
   assert_equal 0, Cybertrain::DB::Normalizer.run(conn)[0][4].to_i
   conn.close
 end
@@ -271,7 +273,7 @@ test "a user table whose name starts with sqlite followed by another character i
   assert_equal 1, report.size
   assert_equal "sqliteData", report[0][0].to_s
   assert_equal 1, report[0][2].to_i
-  assert_equal "2026-10-05 09:00:00.000000", conn.execute("SELECT at FROM sqliteData")[0]["at"].to_s
+  assert_equal "2026-10-05 09:00:00", conn.execute("SELECT at FROM sqliteData")[0]["at"].to_s
   conn.close
 end
 
@@ -289,6 +291,42 @@ test "db normalize needs SQLite 3.37.0 or newer for PRAGMA table_list" do
   # The linked SQLite (3.45.1 here) passes the check that run makes.
   conn = Cybertrain::DB::Connection.new(":memory:")
   assert n.sqlite_supported?(conn.execute("SELECT sqlite_version() AS v")[0]["v"].to_s)
+  conn.close
+end
+
+test "0.5's whole seconds lose their zero fraction; Rails' whole seconds and real fractions are left alone" do
+  conn = Cybertrain::DB::Connection.new(":memory:")
+  conn.exec_script("CREATE TABLE ev (id INTEGER PRIMARY KEY, at DATETIME, label TEXT)")
+  cells = ["2026-10-05 09:00:00.000000", "2026-10-05 09:00:00", "2026-10-05 09:00:00.000001",
+           "2026-10-05 09:00:00.100000", "2026-10-05 09:00:10.000000", "1999-12-31 23:59:59.000000"]
+  cells.each { |cell| conn.execute("INSERT INTO ev (at, label) VALUES (?, ?)", [cell, cell]) }
+  report = Cybertrain::DB::Normalizer.run(conn)
+  assert_equal 1, report.size
+  assert_equal 3, report[0][2].to_i
+  assert_equal 0, report[0][3].to_i
+  rows = conn.execute("SELECT at, label FROM ev ORDER BY id")
+  assert_equal ["2026-10-05 09:00:00", "2026-10-05 09:00:00", "2026-10-05 09:00:00.000001",
+                "2026-10-05 09:00:00.100000", "2026-10-05 09:00:10", "1999-12-31 23:59:59"],
+               rows.map { |r| r["at"].to_s }
+  # A TEXT column is not a datetime: untouched.
+  assert_equal "2026-10-05 09:00:00.000000", rows[0]["label"].to_s
+  # The one-off SQL of the upgrade notes selects the same cells.
+  assert_equal 0, conn.execute("SELECT COUNT(*) AS n FROM ev WHERE at LIKE '%.000000'")[0]["n"].to_i
+  again = Cybertrain::DB::Normalizer.run(conn)
+  assert_equal 0, again[0][2].to_i
+  conn.close
+end
+
+test "a skipped table counts 0.5's whole seconds as pending" do
+  conn = Cybertrain::DB::Connection.new(":memory:")
+  conn.exec_script("CREATE TABLE nr (k TEXT PRIMARY KEY, at DATETIME) WITHOUT ROWID")
+  conn.execute("INSERT INTO nr VALUES ('a', '2026-10-05 09:00:00.000000')")
+  conn.execute("INSERT INTO nr VALUES ('b', '2026-10-05 09:00:00')")
+  conn.execute("INSERT INTO nr VALUES ('c', '2026-10-05 09:00:00.250000')")
+  report = Cybertrain::DB::Normalizer.run(conn)
+  assert_equal(-1, report[0][2].to_i)
+  assert_equal 1, report[0][4].to_i
+  assert_equal "2026-10-05 09:00:00.000000", conn.execute("SELECT at FROM nr WHERE k = 'a'")[0]["at"].to_s
   conn.close
 end
 

@@ -15,10 +15,12 @@ Cast = Cybertrain::Cast
 DB.connect(":memory:", size: 1)
 DB.with { |c| c.exec_script("CREATE TABLE t (id INTEGER PRIMARY KEY AUTOINCREMENT, at DATETIME, day DATE)") }
 
-test "sql_datetime writes Rails' format in UTC with microseconds" do
+test "sql_datetime writes Rails' format in UTC, with microseconds only when the instant has them" do
   t = Time.utc(2026, 10, 5, 9, 0, 0, 123456)
   assert_equal "2026-10-05 09:00:00.123456", Cast.sql_datetime(t)
-  assert_equal "2026-10-05 09:00:00.000000", Cast.sql_datetime(Time.utc(2026, 10, 5, 9))
+  assert_equal "2026-10-05 09:00:00.000001", Cast.sql_datetime(Time.utc(2026, 10, 5, 9, 0, 0, 1))
+  # A whole second has no fraction, as Rails' quoted_date writes it.
+  assert_equal "2026-10-05 09:00:00", Cast.sql_datetime(Time.utc(2026, 10, 5, 9))
 end
 
 test "iso8601 is the display format with milliseconds and Z" do

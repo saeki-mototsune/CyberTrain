@@ -179,8 +179,11 @@ module Cybertrain
     # where_between(:at, t1, t2): `at` >= ? AND `at` <= ? (`<` with
     # exclude_end), for any bounds a Range cannot carry under Spinel (Time,
     # Date, Float, String: NOTES rule 86). A Time or Date is bound as its
-    # stored text (Cast.to_sql), so the comparison is the stored column's;
-    # nil for an open end; both nil raises ArgumentError.
+    # stored text (Cast.to_sql), and SQLite compares that text with the
+    # cell's: a Time's is Rails' form (Cast.sql_datetime, no fraction for
+    # a whole second), so a bound equals, and sorts with, the cell that
+    # CyberTrain or Rails wrote for the same instant. nil for an open end;
+    # both nil raises ArgumentError.
     def add_where_between(column, from, to, exclude_end)
       drop_preloaded
       quoted = Relation.checked_column("where_between", column)

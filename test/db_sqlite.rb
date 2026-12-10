@@ -46,7 +46,7 @@ test "binds Integer, Float, String, nil, true and Time and reads back Ruby types
   assert_equal "Float", row["rating"].class.name
   assert_equal 4.5, row["rating"]
   assert_equal 1, row["published"]
-  assert_equal "2026-09-24 12:30:05.000000", row["published_at"]
+  assert_equal "2026-09-24 12:30:05", row["published_at"]
   draft = rows[1]
   assert_nil draft["views"]
   assert_nil draft["rating"]
@@ -59,7 +59,7 @@ test "a Time bind in another zone is stored in UTC in the storage format" do
   conn = posts_db
   at = Time.new(2026, 9, 24, 21, 0, 0, "+09:00")
   conn.execute("INSERT INTO posts (title, published_at) VALUES (?, ?)", ["tokyo", at])
-  assert_equal "2026-09-24 12:00:00.000000", conn.execute("SELECT published_at FROM posts")[0]["published_at"]
+  assert_equal "2026-09-24 12:00:00", conn.execute("SELECT published_at FROM posts")[0]["published_at"]
   conn.close
 end
 
@@ -430,10 +430,10 @@ test "execute_models reads DATETIME columns as UTC Times and leaves other values
   assert_equal Time.utc(2024, 2, 29, 23, 59, 59, 123000), rows[6]["made_at"] # the T...Z shape, with its fraction
   assert_equal "2026-09-24T12:30:05Z", rows[0]["note"]     # a TEXT column is never parsed
   plain = conn.execute(sql)
-  assert_equal "2026-09-24 12:30:05.000000", plain[0]["made_at"] # execute answers the text
+  assert_equal "2026-09-24 12:30:05", plain[0]["made_at"] # execute answers the text
   # the expression has no declared type: text
   expr = conn.execute_models("SELECT made_at || '' AS m FROM posts ORDER BY id")
-  assert_equal "2026-09-24 12:30:05.000000", expr[0]["m"]
+  assert_equal "2026-09-24 12:30:05", expr[0]["m"]
   # and the Time a model builds from either is the same
   assert_equal Cybertrain::Cast.time_or_nil(rows[0]["made_at"]), Cybertrain::Cast.time_or_nil(plain[0]["made_at"])
   conn.close

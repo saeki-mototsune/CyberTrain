@@ -218,14 +218,14 @@ test "insert_all fills created_at and updated_at once per call, and not with rec
   # Supplied values are kept, not overwritten.
   given = Time.utc(2020, 1, 2, 3, 4, 5)
   Item.insert_all([{ code: "c", created_at: given }])
-  assert_equal "2020-01-02 03:04:05.000000", stored("created_at", "c")
-  assert stored("updated_at", "c") != "2020-01-02 03:04:05.000000"
+  assert_equal "2020-01-02 03:04:05", stored("created_at", "c")
+  assert stored("updated_at", "c") != "2020-01-02 03:04:05"
   Item.insert_all([{ code: "d" }], record_timestamps: false)
   assert_equal "null", stored_type("created_at", "d")
   assert_equal "null", stored_type("updated_at", "d")
   Item.insert_all([{ code: "e", updated_at: given }], record_timestamps: false)
   assert_equal "null", stored_type("created_at", "e")
-  assert_equal "2020-01-02 03:04:05.000000", stored("updated_at", "e")
+  assert_equal "2020-01-02 03:04:05", stored("updated_at", "e")
 end
 
 test "rows with different keys raise before anything is written" do
@@ -260,8 +260,8 @@ test "upsert_all updates only the supplied columns and keeps created_at" do
   assert_equal 1, rows[0]["id"]
   assert_equal "5", stored("qty", "a")
   assert_equal "kept", stored("body", "a")
-  assert_equal "2020-01-01 00:00:00.000000", stored("created_at", "a")
-  assert stored("updated_at", "a") != "2020-01-01 00:00:00.000000"
+  assert_equal "2020-01-01 00:00:00", stored("created_at", "a")
+  assert stored("updated_at", "a") != "2020-01-01 00:00:00"
   # The new row got both timestamps.
   assert_equal stored("created_at", "n"), stored("updated_at", "n")
   assert_equal "7", stored("qty", "n")
@@ -271,9 +271,9 @@ test "upsert_all updates only the supplied columns and keeps created_at" do
   assert_equal "5", stored("qty", "a")
   # record_timestamps: false leaves updated_at alone unless the rows carry it.
   Item.upsert_all([{ code: "a", qty: 6, updated_at: old }], unique_by: [:code], record_timestamps: false)
-  assert_equal "2020-01-01 00:00:00.000000", stored("updated_at", "a")
+  assert_equal "2020-01-01 00:00:00", stored("updated_at", "a")
   Item.upsert_all([{ code: "a", qty: 8 }], unique_by: [:code], record_timestamps: false)
-  assert_equal "2020-01-01 00:00:00.000000", stored("updated_at", "a")
+  assert_equal "2020-01-01 00:00:00", stored("updated_at", "a")
   assert_equal "8", stored("qty", "a")
   assert_equal 2, Item.count
 end
@@ -343,7 +343,7 @@ test "decimal rounding, json text, Date text and Time format in bulk rows" do
   assert_equal "null", stored_type("price", "b")
   assert_equal "null", stored_type("meta", "b")
   assert_equal "2026-02-03", stored("on", "b")
-  assert_equal "2026-10-05 09:00:00.000000", stored("at", "b")
+  assert_equal "2026-10-05 09:00:00", stored("at", "b")
   cells = Item.where(code: "a").pick(:price, :on)
   assert_equal 2.35, cells[0]
   assert_equal Date.new(2026, 11, 6), cells[1]
@@ -364,7 +364,7 @@ test "update_all casts every value by its column's type, as save and the bulk wr
   assert_equal "a", Item.where(ok: false).pluck_str(:code)[0]
   assert_equal "{}", stored("meta", "a")
   assert_equal "null", stored_type("on", "a")
-  assert_equal "2026-10-05 09:00:00.000000", stored("at", "a")
+  assert_equal "2026-10-05 09:00:00", stored("at", "a")
   assert_equal "2.35", stored("price", "a")
   assert_equal "integer", stored_type("qty", "a")
   assert_equal "7", stored("qty", "a")
@@ -379,7 +379,7 @@ test "update_all casts every value by its column's type, as save and the bulk wr
   assert_equal "0", stored("ok", "b")
   assert_equal "{\"x\":1}", stored("meta", "b")
   assert_equal "2026-01-05", stored("on", "b")
-  assert_equal "2026-10-05 09:00:00.000000", stored("at", "b")
+  assert_equal "2026-10-05 09:00:00", stored("at", "b")
   assert_equal "blob", stored_type("data", "b")
   # A Blob binds its bytes (it used to bind its inspect text).
   assert_equal "b", stored("data", "b")

@@ -12,7 +12,7 @@ module Gen
     ].freeze
     FIXTURE_SQL = [
       "INSERT INTO \"comments\" (\"id\", \"post_id\", \"commenter\", \"body\", \"approved\", \"extras\", \"seen_on\", \"created_at\", \"updated_at\") VALUES (115582124, 980190962, 'Ann', 'Nice post', 1, '{\"stars\":5}', '2026-11-02', ?, ?)",
-      "INSERT INTO \"posts\" (\"id\", \"title\", \"body\", \"price\", \"meta\", \"published_on\", \"created_at\", \"updated_at\") VALUES (980190962, 'First post', 'A body long enough.', 4.50, '{\"tags\":[\"a\"]}', '2026-11-01', '2026-11-01 09:00:00.000000', ?)",
+      "INSERT INTO \"posts\" (\"id\", \"title\", \"body\", \"price\", \"meta\", \"published_on\", \"created_at\", \"updated_at\") VALUES (980190962, 'First post', 'A body long enough.', 4.50, '{\"tags\":[\"a\"]}', '2026-11-01', '2026-11-01 09:00:00', ?)",
       "INSERT INTO \"posts\" (\"id\", \"title\", \"created_at\", \"updated_at\") VALUES (42, 'Second post', ?, ?)"
     ].freeze
     FIXTURE_TIMESTAMPS = [2, 1, 2].freeze

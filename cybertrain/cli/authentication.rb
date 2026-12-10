@@ -586,7 +586,7 @@ module Cybertrain
           out << "    # confirm an address: they count as confirmed since they were\n"
           out << "    # created, or none of them could sign in again.\n"
           out << "    reversible do |dir|\n"
-          out << "      dir.up { execute \"UPDATE users SET confirmed_at = COALESCE(created_at, strftime('%Y-%m-%d %H:%M:%S.000000', 'now')) WHERE confirmed_at IS NULL\" }\n"
+          out << "      dir.up { execute \"UPDATE users SET confirmed_at = COALESCE(created_at, strftime('%Y-%m-%d %H:%M:%S', 'now')) WHERE confirmed_at IS NULL\" }\n"
           out << "    end\n"
         end
         out << "  end\n"

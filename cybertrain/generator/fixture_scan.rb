@@ -398,12 +398,14 @@ module Cybertrain
 
       # "2026-11-01 09:00:00" (also with T, without seconds, with a
       # fraction, with a trailing Z or UTC, or a bare date) as
-      # "2026-11-01 09:00:00.000000"; "" when the text is none of those.
+      # the stored text (Cast.sql_datetime's): "2026-11-01 09:00:00", and
+      # with six fraction digits when the fraction is not zero
+      # ("2026-11-01 09:00:00.250000"); "" when the text is none of those.
       def self.datetime_text(text)
         t = text.strip
         t = t.delete_suffix("UTC").strip if t.end_with?("UTC")
         t = t.delete_suffix("Z") if t.end_with?("Z")
-        return "#{t} 00:00:00.000000" if FixtureScan.date_text?(t)
+        return "#{t} 00:00:00" if FixtureScan.date_text?(t)
         return "" unless t.match?(/\A[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?\z/)
 
         date = t[0, 10].to_s
@@ -413,6 +415,8 @@ module Cybertrain
         return "" unless FixtureScan.date_text?(date) && hm[0, 2].to_i < 24 && hm[3, 2].to_i < 60 && seconds.to_i < 60
         fraction = clock.size > 9 ? clock[9, clock.size - 9].to_s : ""
         fraction = "#{fraction}000000"[0, 6].to_s
+        return "#{date} #{hm}:#{seconds}" if fraction == "000000"
+
         "#{date} #{hm}:#{seconds}.#{fraction}"
       end
 

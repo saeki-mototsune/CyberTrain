@@ -16,4 +16,4 @@ ok   false is no columns; any other value for returning:, unique_by: or update_o
 ok   returning: an upsert that updates a row answers that row and the new one, never a neighbour
 ok   returning: insert_all with a leading duplicate answers only the rows it inserted
 ok   returning: insert_all whose rows supply no unique index whole is refused, and writes nothing
-18 tests, 197 assertions, 0 failures
+18 tests, 201 assertions, 0 failures

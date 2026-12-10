@@ -73,7 +73,7 @@ test "labels, id:, belongs_to by label, every column type, filled timestamps" do
   post_one = rows[2]
   assert_equal 980_190_962, post_one.row_id
   assert_equal %w[id title created_at price views meta published_on updated_at], post_one.row_columns
-  assert_equal ["980190962", "'First'", "'2026-11-01 09:00:00.000000'", "4.50", "3", "'{\"a\":1}'", "'2026-11-01'", "?"], post_one.row_values
+  assert_equal ["980190962", "'First'", "'2026-11-01 09:00:00'", "4.50", "3", "'{\"a\":1}'", "'2026-11-01'", "?"], post_one.row_values
   assert_equal ["updated_at"], post_one.row_timestamps
   assert_equal 1, post_one.row_line
   assert_equal 42, rows[3].row_id
@@ -122,7 +122,7 @@ test "a label with nothing under it and a datetime's spellings" do
   assert_equal ["id", "created_at", "updated_at"], row(rows, "bare").row_columns
   assert_equal [Crc32.fixture_id("bare").to_s, "?", "?"], row(rows, "bare").row_values
   late = row(rows, "late")
-  assert_equal ["'2026-11-01 09:30:00.000000'", "'2026-11-01 09:30:15.250000'"], late.row_values[2, 2]
+  assert_equal ["'2026-11-01 09:30:00'", "'2026-11-01 09:30:15.250000'"], late.row_values[2, 2]
   assert_equal [], late.row_timestamps
 end
 

@@ -1917,7 +1917,7 @@ test "Cast.time_or_nil returns nil for well-formed but out-of-range values" do
 end
 
 test "Cast.to_sql turns Time and booleans into SQLite values" do
-  assert_equal "2026-09-24 12:30:05.000000", Cybertrain::Cast.to_sql(fixed_time)
+  assert_equal "2026-09-24 12:30:05", Cybertrain::Cast.to_sql(fixed_time)
   assert_equal 1, Cybertrain::Cast.to_sql(true)
   assert_equal 0, Cybertrain::Cast.to_sql(false)
   assert_equal 7, Cybertrain::Cast.to_sql(7)

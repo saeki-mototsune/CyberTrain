@@ -983,14 +983,16 @@ lines (1-3, 5-3) stay as they are. On the server, run `cybertrain setup` as
 the `notes` user after the `gem install` (3-4), and the deploy does not have
 to wait for the build.
 
-Upgrading from a 0.4 release also rewrites the database's datetimes once:
-0.4 stored `2026-10-05T09:00:00Z`, later releases store Rails' format,
-`2026-10-05 09:00:00.000000`, and a column that mixes the two sorts by format
+Upgrading from a 0.4 or a 0.5 release also rewrites the database's datetimes
+once: 0.4 stored `2026-10-05T09:00:00Z` and 0.5 stored a whole second as
+`2026-10-05 09:00:00.000000`, where later releases store Rails' format,
+`2026-10-05 09:00:00` (six fraction digits only when the fraction is not
+zero), and a column that mixes the forms neither sorts nor compares by time
 ([the models guide](guide/models.md#datetimes-and-db-normalize)). For that one
 deploy, add two lines after `dist/notes migrate` in `~/deploy.sh`:
 
 ```sh
-echo "==> Rewriting 0.4 datetimes"
+echo "==> Rewriting old datetimes"
 dist/notes db normalize
 ```
 
@@ -1001,7 +1003,11 @@ safe to run twice. It exits 1 when a table it cannot rewrite (a `WITHOUT
 ROWID` table, or one with a column named `_rowid_`) still holds old values,
 which stops the deploy before the switch. The app stays stopped until then:
 update those rows by hand and deploy again, or bring the old release back
-with `sudo systemctl start notes` in the meantime. It also exits 1 before
+with `sudo systemctl start notes` in the meantime. The tables it could
+rewrite are already rewritten by then: a 0.5 release reads those rows, but
+its own whole-second comparisons miss them until the upgrade is deployed
+([From 0.5 to 0.6](guide/upgrading.md#from-05-to-06)); restore the backup
+taken before the deploy if they have to work meanwhile. It also exits 1 before
 reading anything when the server's SQLite is older than 3.37.0
 (`sqlite3 --version`). Afterwards the two lines
 can stay; they find nothing to rewrite.

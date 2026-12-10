@@ -1,5 +1,5 @@
 ---
-source_sha256: b46b6f67e3f290a5cf283e6660ea8e34991f591ab83064989bbb98b01496287e
+source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
 ---
 # モデルとデータベース
 
@@ -142,9 +142,9 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 ### 日時と `db normalize`
 
-datetime は Rails が SQLite に保存するのと同じ形、`2026-10-05 09:00:00.000000`（UTC、空白、小数六桁）で保存され、`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
+datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
 
-CyberTrain 0.4 は `2026-10-05T09:00:00Z` を保存していて、これは日付に関係なく Rails の形の値すべてより後ろに並びます。更新のあとで一度、古いセルを書き直してください：
+`db normalize` は、以前のリリースが別の形で保存したセルを書き直します：`2026-10-05T09:00:00Z`（日付に関係なく Rails の形の値すべてより後ろに並びます）と、小数 0 を付けて書かれた秒ちょうどの時刻 `2026-10-05 09:00:00.000000`（その時刻の Time とは等しくならず、それより後ろに並びます）です。そうしたリリースから更新したあとで一度実行してください（[アップグレード](upgrading.md#notes-by-version)）：
 
 ```console
 $ cybertrain db normalize
@@ -200,7 +200,7 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 同じ |
 
-- `where` の Hash の中の Range は Integer の端を取ります。固定している Spinel でコンパイルすると、Time や Date の Range は作る時点で `TypeError` になり、Float の Range は Range として認識されません（縮小したプログラムでの結果です。spikes/NOTES.md のルール 86）。そのため、そうした端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じです）。String の Range は同じプログラムでは認識されますが、`where` は Integer の端のために書かれているので、String の端も `where_between` に渡してください。
+- `where` の Hash の中の Range は Integer の端を取ります。固定している Spinel でコンパイルすると、Time や Date の Range は作る時点で `TypeError` になり、Float の Range は Range として認識されません（縮小したプログラムでの結果です。spikes/NOTES.md のルール 86）。そのため、そうした端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。String の Range は同じプログラムでは認識されますが、`where` は Integer の端のために書かれているので、String の端も `where_between` に渡してください。
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
