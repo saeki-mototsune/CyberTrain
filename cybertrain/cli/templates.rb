@@ -630,12 +630,12 @@ module Cybertrain
 
           ## Looking things up
 
-          - Guides: https://saeki-mototsune.github.io/CyberTrain/guide/
+          - Guides: https://www.cybertrain.dev/guide/
             (models, requests, testing, the template language, background
             work, realtime, external services, configuration).
           - Differences from Rails:
-            https://saeki-mototsune.github.io/CyberTrain/guide/how-it-works.html#differences-from-rails
-          - API reference: https://saeki-mototsune.github.io/CyberTrain/api/
+            https://www.cybertrain.dev/guide/how-it-works.html#differences-from-rails
+          - API reference: https://www.cybertrain.dev/api/
           - The framework source this application builds against is the
             commit `spin.lock` pins, fetched under `~/.cache/spin/packages/`.
             Its public API is marked `@api public`; read it, and `gen/`, to
