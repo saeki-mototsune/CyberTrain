@@ -1,0 +1,6 @@
+<% content_for :title do %><%= t(".title") %><% end %>
+<div class="page">
+  <h1><%= t(".title") %></h1>
+  <%= render "form", room: @room, people: @people, member_ids: @member_ids %>
+  <p><%= link_to t(".back"), room_path(@room) %></p>
+</div>

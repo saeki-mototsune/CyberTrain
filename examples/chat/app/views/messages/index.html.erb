@@ -1,0 +1,11 @@
+<%# MessagesController#index: a page of earlier messages, into the lazy
+    frame of the same id at the top of the room; its own first line is
+    the frame for the page before it. %>
+<%= turbo_frame_tag "earlier_#{@before}" do %>
+  <% if @earlier_id > 0 %>
+    <%= turbo_frame_tag "earlier_#{@earlier_id}", src: room_messages_path(@room, before: @earlier_id), loading: "lazy" %>
+  <% end %>
+  <% @messages.each do |message| %>
+    <%= render component: "message", message: message, names: @member_names %>
+  <% end %>
+<% end %>

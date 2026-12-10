@@ -730,6 +730,8 @@ jobs:
   #                leg locally, 4 cores, 7033, where one run_case holding
   #                them all took gcc 31 minutes; docs/design.md, D34, the
   #                statuses of 2026-11-24).
+  #   chat         examples/chat, the group chat, as blog: gen/ fresh, its
+  #                tests, gen --check.
   #
   # Every script prints the seconds elapsed on each line (`+Ns`), so a log
   # shows which phase took the time.

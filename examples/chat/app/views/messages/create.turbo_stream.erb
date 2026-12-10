@@ -1,0 +1,3 @@
+<%# MessagesController#create's answer: an empty composer. The message
+    itself reaches this page, as every other, through the room's stream. %>
+<%= turbo_stream.update "composer", partial: "messages/composer", locals: { room: @room, message: @new_message } %>

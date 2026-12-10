@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="<%= html_lang %>">
+  <head>
+    <title><% if content_for?(:title) %><%= yield :title %> · <% end %>Chat</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= stylesheet_link_tag "application" %>
+    <%= javascript_importmap_tags %>
+  </head>
+  <body class="<%= @current_user ? "app" : "public" %>" data-user-id="<%= @current_user ? @current_user.id : "" %>">
+    <% if @current_user %>
+      <aside class="sidebar" id="sidebar">
+        <%= turbo_stream_from @sidebar_stream %>
+        <header class="sidebar__header">
+          <a class="sidebar__brand" href="<%= root_path %>">Chat</a>
+          <form class="sidebar__search" action="<%= search_path %>" method="get">
+            <input type="search" name="q" placeholder="<%= t("layouts.application.search") %>" value="<%= @query %>">
+          </form>
+        </header>
+        <nav>
+          <h2 class="sidebar__heading">
+            <%= t("layouts.application.rooms") %>
+            <%= link_to "+", new_room_path, class: "sidebar__add", title: t("layouts.application.new_room") %>
+          </h2>
+          <ul class="sidebar__list" id="sidebar_rooms">
+            <% @sidebar_rooms.each do |membership| %>
+              <%= render "rooms/sidebar_item", membership: membership %>
+            <% end %>
+          </ul>
+          <h2 class="sidebar__heading">
+            <%= t("layouts.application.directs") %>
+            <%= link_to "+", users_path, class: "sidebar__add", title: t("layouts.application.new_direct") %>
+          </h2>
+          <ul class="sidebar__list" id="sidebar_directs">
+            <% @sidebar_directs.each do |membership| %>
+              <%= render "rooms/sidebar_item", membership: membership %>
+            <% end %>
+          </ul>
+        </nav>
+        <footer class="sidebar__footer">
+          <%= avatar(@current_user) %>
+          <span class="sidebar__me" title="<%= @current_user.email_address %>"><%= @current_user.name %></span>
+          <%= link_to t("layouts.application.account"), edit_account_path %>
+          <% if admin? %><%= link_to t("layouts.application.bots"), admin_bots_path %><% end %>
+          <%= button_to t("layouts.application.sign_out"), session_path, method: :delete %>
+        </footer>
+      </aside>
+    <% end %>
+    <main class="content">
+      <% if flash[:notice] %>
+        <p class="notice"><%= flash[:notice] %></p>
+      <% end %>
+      <% if flash[:alert] %>
+        <p class="alert"><%= flash[:alert] %></p>
+      <% end %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

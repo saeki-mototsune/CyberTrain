@@ -1,0 +1,19 @@
+one_general:
+  room: general
+  user: one
+
+two_general:
+  room: general
+  user: two
+
+one_secret:
+  room: secret
+  user: one
+
+one_one_two:
+  room: one_two
+  user: one
+
+two_one_two:
+  room: one_two
+  user: two

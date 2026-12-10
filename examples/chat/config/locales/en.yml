@@ -1,0 +1,103 @@
+# Chat's English texts; ja.yml has the same keys. The validation messages
+# and the sign-in pages' texts come from the framework's dictionary.
+en:
+  activerecord:
+    models:
+      room: "Room"
+      message: "Message"
+      user: "User"
+    attributes:
+      room:
+        name: "Name"
+        kind: "Kind"
+      message:
+        body: "Message"
+      user:
+        name: "Name"
+  layouts:
+    application:
+      search: "Search messages"
+      rooms: "Rooms"
+      directs: "Direct messages"
+      new_room: "New room"
+      new_direct: "New direct message"
+      account: "Account"
+      bots: "Bots"
+      sign_out: "Sign out"
+  memberships:
+    involvement:
+      everything: "All messages"
+      mentions: "Mentions only"
+      nothing: "Nothing"
+      invisible: "Hidden"
+  rooms:
+    index:
+      title: "No rooms yet"
+      intro: "Start a room and invite people in."
+      new_room: "New room"
+    show:
+      members:
+        one: "1 member"
+        other: "%{count} members"
+      save_involvement: "Save"
+      edit: "Settings"
+      delete: "Delete room"
+      confirm_delete: "Delete this room and all of its messages?"
+    form:
+      kind: "Who can join"
+      open: "Everyone (open room)"
+      closed: "Only the people chosen (closed room)"
+      members: "Members"
+      members_hint: "For a closed room. Everyone is in an open room."
+    new:
+      title: "New room"
+    edit:
+      title: "Room settings"
+      back: "Back to the room"
+  messages:
+    message:
+      edit: "Edit"
+      delete: "Delete"
+      edited: "(edited)"
+      confirm_delete: "Delete this message?"
+    composer:
+      placeholder: "Write a message. Enter sends, Shift+Enter adds a line."
+      send: "Send"
+    edit:
+      title: "Edit message"
+      save: "Save"
+      cancel: "Cancel"
+  involvements:
+    update:
+      updated: "Notification setting saved."
+  users:
+    index:
+      title: "People"
+      message: "Message"
+    show:
+      since: "Here since %{date}"
+      message: "Send a direct message"
+  searches:
+    index:
+      title: "Search"
+      submit: "Search"
+      count:
+        zero: "No messages contain “%{query}”."
+        one: "1 message contains “%{query}”."
+        other: "%{count} messages contain “%{query}”."
+  admin:
+    bots:
+      index:
+        title: "Bots"
+        intro: "A bot posts to rooms through the bot API with its token."
+        name: "Name"
+        token: "Token"
+        delete: "Delete"
+        confirm_delete: "Delete this bot and its messages?"
+        new: "New bot"
+        create: "Create bot"
+        usage: "Posting as a bot"
+      create:
+        created: "Bot created."
+      destroy:
+        destroyed: "Bot deleted."

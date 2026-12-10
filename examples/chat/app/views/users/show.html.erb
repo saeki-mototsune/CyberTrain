@@ -1,0 +1,10 @@
+<% content_for :title do %><%= @user.name %><% end %>
+<div class="page profile">
+  <%= avatar(@user) %>
+  <h1><%= @user.name %></h1>
+  <% if @user.bot? %><p class="badge">BOT</p><% end %>
+  <p class="hint"><%= t(".since", date: l(@user.created_at, format: :long)) %></p>
+  <% if !@user.bot? && @user.id != @current_user.id %>
+    <%= button_to t(".message"), user_direct_path(@user) %>
+  <% end %>
+</div>

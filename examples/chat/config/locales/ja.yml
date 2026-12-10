@@ -1,0 +1,102 @@
+# Chat's Japanese texts, with the same keys as en.yml.
+ja:
+  activerecord:
+    models:
+      room: "ルーム"
+      message: "メッセージ"
+      user: "ユーザー"
+    attributes:
+      room:
+        name: "名前"
+        kind: "種類"
+      message:
+        body: "メッセージ"
+      user:
+        name: "名前"
+  layouts:
+    application:
+      search: "メッセージを検索"
+      rooms: "ルーム"
+      directs: "ダイレクトメッセージ"
+      new_room: "新しいルーム"
+      new_direct: "新しいダイレクトメッセージ"
+      account: "アカウント"
+      bots: "ボット"
+      sign_out: "ログアウト"
+  memberships:
+    involvement:
+      everything: "すべてのメッセージ"
+      mentions: "メンションのみ"
+      nothing: "通知しない"
+      invisible: "非表示"
+  rooms:
+    index:
+      title: "まだルームがありません"
+      intro: "ルームを作って人を招待しましょう。"
+      new_room: "新しいルーム"
+    show:
+      members:
+        one: "メンバー1人"
+        other: "メンバー%{count}人"
+      save_involvement: "保存"
+      edit: "設定"
+      delete: "ルームを削除"
+      confirm_delete: "このルームとすべてのメッセージを削除しますか?"
+    form:
+      kind: "参加できる人"
+      open: "全員(オープンなルーム)"
+      closed: "選んだ人だけ(クローズドなルーム)"
+      members: "メンバー"
+      members_hint: "クローズドなルームのみ。オープンなルームには全員が入ります。"
+    new:
+      title: "新しいルーム"
+    edit:
+      title: "ルームの設定"
+      back: "ルームに戻る"
+  messages:
+    message:
+      edit: "編集"
+      delete: "削除"
+      edited: "(編集済み)"
+      confirm_delete: "このメッセージを削除しますか?"
+    composer:
+      placeholder: "メッセージを入力。Enterで送信、Shift+Enterで改行。"
+      send: "送信"
+    edit:
+      title: "メッセージを編集"
+      save: "保存"
+      cancel: "キャンセル"
+  involvements:
+    update:
+      updated: "通知設定を保存しました。"
+  users:
+    index:
+      title: "メンバー一覧"
+      message: "メッセージ"
+    show:
+      since: "%{date}から参加"
+      message: "ダイレクトメッセージを送る"
+  searches:
+    index:
+      title: "検索"
+      submit: "検索"
+      count:
+        zero: "「%{query}」を含むメッセージはありません。"
+        one: "「%{query}」を含むメッセージが1件あります。"
+        other: "「%{query}」を含むメッセージが%{count}件あります。"
+  admin:
+    bots:
+      index:
+        title: "ボット"
+        intro: "ボットはトークンを使ってボットAPIからルームに投稿します。"
+        name: "名前"
+        token: "トークン"
+        delete: "削除"
+        confirm_delete: "このボットとそのメッセージを削除しますか?"
+        new: "新しいボット"
+        create: "ボットを作成"
+        usage: "ボットとして投稿する"
+      create:
+        created: "ボットを作成しました。"
+      destroy:
+        destroyed: "ボットを削除しました。"

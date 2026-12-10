@@ -1,0 +1,15 @@
+<% content_for :title do %><%= t(".title") %><% end %>
+<div class="page">
+  <h1><%= t(".title") %></h1>
+  <%= form_with(model: [@room, @message]) do |f| %>
+    <% if @message.errors.any? %>
+      <div id="error_explanation">
+        <ul>
+          <% @message.errors.full_messages.each do |text| %><li><%= text %></li><% end %>
+        </ul>
+      </div>
+    <% end %>
+    <div class="field"><%= f.text_area :body, rows: 4 %></div>
+    <div class="actions"><%= f.submit t(".save") %> <%= link_to t(".cancel"), room_path(@room) %></div>
+  <% end %>
+</div>

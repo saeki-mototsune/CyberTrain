@@ -1,0 +1,5 @@
+<%# locals: (room:, message:) %>
+<%= form_with(model: [room, message], class: "composer", data: { controller: "composer" }) do |f| %>
+  <%= f.text_area :body, rows: 1, required: true, autofocus: true, placeholder: t("messages.composer.placeholder"), class: "composer__input" %>
+  <%= f.submit t("messages.composer.send"), class: "composer__send" %>
+<% end %>

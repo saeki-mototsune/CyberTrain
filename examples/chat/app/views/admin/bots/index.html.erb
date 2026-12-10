@@ -1,0 +1,28 @@
+<% content_for :title do %><%= t(".title") %><% end %>
+<div class="page">
+  <h1><%= t(".title") %></h1>
+  <p><%= t(".intro") %></p>
+  <table>
+    <thead><tr><th><%= t(".name") %></th><th><%= t(".token") %></th><th></th></tr></thead>
+    <tbody>
+      <% @bots.each do |bot| %>
+        <tr>
+          <td><%= avatar(bot) %> <%= bot.name %></td>
+          <td><code><%= bot.bot_token %></code></td>
+          <td><%= button_to t(".delete"), admin_bot_path(bot), method: :delete, data: { turbo_confirm: t(".confirm_delete") } %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <h2><%= t(".new") %></h2>
+  <%= form_with(model: @bot, url: admin_bots_path, scope: :user) do |f| %>
+    <% if @bot.errors.any? %>
+      <div id="error_explanation"><ul><% @bot.errors.full_messages.each do |text| %><li><%= text %></li><% end %></ul></div>
+    <% end %>
+    <div class="field"><%= f.label :name %><%= f.text_field :name, required: true %></div>
+    <div class="actions"><%= f.submit t(".create") %></div>
+  <% end %>
+  <h2><%= t(".usage") %></h2>
+  <pre class="code">curl -H "Authorization: Bearer TOKEN" -H "Content-Type: text/plain" \
+     --data "Deployed!" http://HOST/api/rooms/ROOM_ID/messages</pre>
+</div>
