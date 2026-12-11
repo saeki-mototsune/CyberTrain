@@ -2062,6 +2062,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: Rails' `root:` (no app needs a wrapping key yet); a separate serializer class (Rails apps reach for `as_json` options first).
 - Verification (2026-12-11): compiled, test/associations.rb (new test), test/model.rb, test/controller_formats.rb, test/gen_models_compiles.rb; `script/gate`.
 
+### D132. Token authentication: `authenticate_with_http_token` and its siblings, as Rails' (2026-12-11)
+
+- Context: an API controller that takes `Authorization: Bearer <token>` (the chat example's bot API) cut the header apart by hand, since `header_params` (D31) does not read a bare credential. Rails apps write `authenticate_or_request_with_http_token`.
+- Decision: `Cybertrain::HttpToken` (cybertrain/http_token.rb) reads the token after a `Bearer` or `Token` scheme (case-insensitive) up to the first `,` or `;`, or the `token="..."` parameter when the header names it, and the other parameters as options (lowercase names, without `token`), as Rails' `token_and_options`. The controller gets Rails' three methods: `authenticate_with_http_token` (yields token and options, answers the block's value, nil without a token), `authenticate_or_request_with_http_token(realm = "Application", message = nil)` (the same, and a 401 when the block answers nil or false) and `request_http_token_authentication` (the 401: `WWW-Authenticate: Token realm="..."` without `"` in the realm, Rails' "HTTP Token: Access denied." as plain text).
+- Rejected: Basic and Digest authentication in the same change (no example needs them yet); options with Symbol keys (Params-like Strings keep one key type).
+- Verification (2026-12-11): compiled, test/http_token.rb (new); `script/gate`.
+
 ### D126. The framework requires Ruby's time library (2026-12-11)
 
 - Context: `time.iso8601` compiled in a lone program but not in an application: `spin flags` passes `--strict-require`, under which Spinel, like CRuby, has Time#iso8601, #xmlschema, #httpdate and #rfc2822 only after `require "time"` ("unsupported call ... `iso8601`"). The chat example formatted its times with `Cybertrain::Cast.iso8601` instead. Rails applications never require it, as Active Support does.

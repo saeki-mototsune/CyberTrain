@@ -1617,6 +1617,7 @@ module Cybertrain
         rescue_with_handler render_partial send_html string_keys json_body
         safe_redirect_path apply_validators validator_key validator_time strip_weak
         respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept
+        authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
 
         apply_rate_limit rate_limit_key
         record_not_found resume_session require_authentication require_admin
