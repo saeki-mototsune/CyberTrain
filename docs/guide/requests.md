@@ -545,6 +545,28 @@ never percent-decoded and possibly not valid UTF-8. A `Bearer <token>` or
 the credential from `request.header("authorization")`. Design:
 [docs/design.md](../design.md) D31.
 
+For a token, the controller reads it as Rails does.
+`authenticate_or_request_with_http_token { |token, options| ... }` yields the
+token of `Authorization: Bearer <token>` (or `Token token="<token>", k="v"`,
+with `k` in `options`) and answers the block's value; when there is no token
+or the block answers nil or false, it answers 401 with `WWW-Authenticate:
+Token realm="Application"`, which stops a `before_action` chain.
+`authenticate_with_http_token` yields the same way and answers nil without a
+token, and `request_http_token_authentication(realm, message)` sends the 401
+alone. Design: [docs/design.md](../design.md) D122.
+
+```ruby
+class Api::MessagesController < ApplicationController
+  before_action :authenticate_bot
+
+  private
+
+  def authenticate_bot
+    authenticate_or_request_with_http_token { |token, _options| @bot = User.find_by_bot_token(token) }
+  end
+end
+```
+
 ## Query strings and bodies
 
 A request's parameters are decoded before its action runs, and

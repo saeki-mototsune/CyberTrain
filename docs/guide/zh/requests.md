@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
+source_sha256: c3f012fb303f8b146fc46bff3b2325c47a63366344593050a23e13ecdb668a35
 ---
 # 请求
 
@@ -262,6 +262,20 @@ request.header_params("prefer").key?("respond-async")   # => true
 ```
 
 `,` 和 `;` 都用于分隔参数，同名参数以第一次出现的为准；带引号的值会去掉引号（还原 `\"` 和 `\\`），不带引号的值会去掉两侧的空格，没有 `=` 的名称映射为 `""`。开头的方案词（`Digest`、`Bearer`）不是参数：`request.header_scheme(name)` 返回它（没有时返回 `""`）。缺失或长于 8 KiB 的请求头得到 `{}`。值是发送时的原始字节，从不进行百分号解码，也可能不是有效的 UTF-8。`Bearer <token>` 或 `Basic <base64>` 凭据不是参数：先检查方案，再从 `request.header("authorization")` 读取凭据。设计说明：[docs/design.md](../design.md) D31。
+
+令牌由控制器像 Rails 一样读取。`authenticate_or_request_with_http_token { |token, options| ... }` 把 `Authorization: Bearer <token>`（或 `Token token="<token>", k="v"`，`k` 放在 `options` 中）的令牌传给代码块，并返回代码块的值；没有令牌，或代码块返回 nil 或 false 时，它返回带 `WWW-Authenticate: Token realm="Application"` 的 401，`before_action` 链就此停止。`authenticate_with_http_token` 以同样方式传递令牌，没有令牌时返回 nil；`request_http_token_authentication(realm, message)` 只发送 401。设计说明：[docs/design.md](../design.md) D122。
+
+```ruby
+class Api::MessagesController < ApplicationController
+  before_action :authenticate_bot
+
+  private
+
+  def authenticate_bot
+    authenticate_or_request_with_http_token { |token, _options| @bot = User.find_by_bot_token(token) }
+  end
+end
+```
 
 ## 查询字符串与请求体
 

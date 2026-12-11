@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
+source_sha256: c3f012fb303f8b146fc46bff3b2325c47a63366344593050a23e13ecdb668a35
 ---
 # Requêtes
 
@@ -325,6 +325,29 @@ valide. Un identifiant `Bearer <token>` ou `Basic <base64>` n’est pas un
 paramètre&nbsp;: vérifiez le schéma, puis lisez l’identifiant dans
 `request.header("authorization")`. Conception&nbsp;:
 [docs/design.md](../design.md) D31.
+
+Un jeton, le contrôleur le lit comme Rails.
+`authenticate_or_request_with_http_token { |token, options| ... }` passe au
+bloc le jeton de `Authorization: Bearer <token>` (ou `Token token="<token>",
+k="v"`, avec `k` dans `options`) et renvoie la valeur du bloc&nbsp;; sans
+jeton, ou si le bloc renvoie nil ou false, il répond 401 avec
+`WWW-Authenticate: Token realm="Application"`, ce qui arrête la chaîne de
+`before_action`. `authenticate_with_http_token` passe le jeton de la même
+façon et renvoie nil sans jeton, et `request_http_token_authentication(realm,
+message)` envoie le 401 seul. Conception&nbsp;:
+[docs/design.md](../design.md) D122.
+
+```ruby
+class Api::MessagesController < ApplicationController
+  before_action :authenticate_bot
+
+  private
+
+  def authenticate_bot
+    authenticate_or_request_with_http_token { |token, _options| @bot = User.find_by_bot_token(token) }
+  end
+end
+```
 
 ## Chaînes de requête et corps
 

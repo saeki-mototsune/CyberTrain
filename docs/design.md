@@ -2026,6 +2026,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D122. Token authentication: `authenticate_with_http_token` and its siblings, as Rails' (2026-12-11)
+
+- Context: an API controller that takes `Authorization: Bearer <token>` (the chat example's bot API) cut the header apart by hand, since `header_params` (D31) does not read a bare credential. Rails apps write `authenticate_or_request_with_http_token`.
+- Decision: `Cybertrain::HttpToken` (cybertrain/http_token.rb) reads the token after a `Bearer` or `Token` scheme (case-insensitive) up to the first `,` or `;`, or the `token="..."` parameter when the header names it, and the other parameters as options (lowercase names, without `token`), as Rails' `token_and_options`. The controller gets Rails' three methods: `authenticate_with_http_token` (yields token and options, answers the block's value, nil without a token), `authenticate_or_request_with_http_token(realm = "Application", message = nil)` (the same, and a 401 when the block answers nil or false) and `request_http_token_authentication` (the 401: `WWW-Authenticate: Token realm="..."` without `"` in the realm, Rails' "HTTP Token: Access denied." as plain text).
+- Rejected: Basic and Digest authentication in the same change (no example needs them yet); options with Symbol keys (Params-like Strings keep one key type).
+- Verification (2026-12-11): compiled, test/http_token.rb (new); `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.
