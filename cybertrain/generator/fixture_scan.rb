@@ -279,6 +279,8 @@ module Cybertrain
                 refs << "#{Inflector.pluralize(model)}\t#{k.entry_text}\t#{k.entry_line}\t#{name}"
               end
             end
+          elsif !k.entry_null && !FixtureScan.enum_named(info, name).nil?
+            literal = FixtureScan.enum_literal(path, k, table.name, FixtureScan.enum_named(info, name))
           else
             literal = FixtureScan.sql_literal(path, k, table.name, column.type) unless k.entry_null
             if !k.entry_null && FixtureScan.encrypts_column?(info, name)
@@ -432,6 +434,46 @@ module Cybertrain
         return false if info.nil?
 
         info.encrypted.include?(name)
+      end
+
+      # The model's `enum :<name>` (docs/design.md D136), or nil.
+      def self.enum_named(info, name)
+        return nil if info.nil?
+
+        info.enums.each { |e| return e if e.enum_attr == name }
+        nil
+      end
+
+      # The SQL literal of an enum attribute's fixture value: a label's
+      # stored value (`role: administrator` is 1), or a stored value as
+      # written; anything else is refused with the labels.
+      def self.enum_literal(path, key, table_name, e)
+        text = key.entry_text
+        stored = e.enum_value_of(text)
+        if stored == ""
+          e.enum_values.each { |v| stored = v if FixtureScan.enum_value_text(v) == text }
+        end
+        if stored == ""
+          FixtureScan.refuse_type(path, key, table_name, "one of the labels of enum :#{e.enum_attr} (#{e.enum_labels.join(", ")})")
+        end
+        return stored if e.enum_kind == :integer
+
+        "'#{FixtureScan.enum_value_text(stored).gsub("'", "''")}'"
+      end
+
+      # A stored value literal's text: an Integer's digits, a String
+      # literal's characters (EnumScan.ruby_string, undone).
+      def self.enum_value_text(literal)
+        return literal unless literal.start_with?("\"")
+
+        out = +""
+        i = 1
+        while i < literal.size - 1
+          i += 1 if literal[i, 1] == "\\"
+          out << literal[i, 1]
+          i += 1
+        end
+        out
       end
 
       # The model's `belongs_to <name>`, or nil.

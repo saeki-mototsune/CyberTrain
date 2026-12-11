@@ -1,6 +1,7 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/ident"
 require "cybertrain/generator/concern_scan"
+require "cybertrain/generator/enum_scan"
 
 module Cybertrain
   module Gen
@@ -30,7 +31,7 @@ module Cybertrain
       attr_reader :file, :class_name, :view_methods, :scopes, :associations, :custom_validations,
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
-                  :concern_names, :concern_from, :secure_tokens, :secure_token_lines
+                  :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -55,6 +56,18 @@ module Cybertrain
         @concern_from = Array.new(0) { 0 }
         @secure_tokens = Array.new(0) { "" }
         @secure_token_lines = Array.new(0) { 0 }
+        @enums = ModelInfo.no_enums
+      end
+
+      # The element a typed empty Array of EnumInfo is declared with.
+      def self.no_enums
+        Array.new(0) { EnumInfo.new("", 0, "", Array.new(0) { "" }, Array.new(0) { "" }, :integer) }
+      end
+
+      # An `enum` line (docs/design.md D136).
+      def add_enum(info)
+        @enums << info
+        nil
       end
 
       # A `has_secure_token` line's attribute, once each.
@@ -214,7 +227,8 @@ module Cybertrain
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
-        has_secure_token generate_unique_secure_token secure_token_length
+        has_secure_token generate_unique_secure_token secure_token_length enum enum_stored enum_cell enum_column?
+        enum_rows enum_row
         hash inspect to_s then raise fail
       ]
 
@@ -271,6 +285,7 @@ module Cybertrain
         encrypted_lines = Array.new(0) { 0 }
         secure_tokens = Array.new(0) { "" }
         secure_token_lines = Array.new(0) { 0 }
+        enums = ModelInfo.no_enums
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
         includes = Array.new(0) { "" }
@@ -344,6 +359,8 @@ module Cybertrain
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
+          elsif def_indent < 0 && EnumScan.enum_line?(line)
+            enums << enum_on(file, line, lineno, enums)
           elsif def_indent < 0 && raw.match?(ControllerScan::INCLUDE_LINE)
             names_text = ""
             im = raw.match(ControllerScan::INCLUDE_LINE)
@@ -367,6 +384,7 @@ module Cybertrain
                 concern_from << includes.size - 1
                 merge_concern(scanned, scopes, associations, validations, conditions, condition_lines, defined,
                               methods, encrypted, encrypted_lines, unique, unique_lines)
+                scanned.enums.each { |e| enums << checked_enum(e, enums) }
                 # The concerns its `included` body includes, spliced after it.
                 scanned.concern_names.each do |inner|
                   next if concern_names.include?(inner)
@@ -398,6 +416,7 @@ module Cybertrain
         includes.each_with_index { |name, k| info.add_include(name, include_lines[k], include_validates[k]) }
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
+        enums.each { |e| info.add_enum(e) }
         info
       end
 
@@ -527,6 +546,21 @@ module Cybertrain
         rest = line[8, line.size - 8].lstrip
         rest.start_with?(":") || rest.start_with?("(") || rest.start_with?("{") || rest == "do" ||
           rest.start_with?("do ") || rest.start_with?("do|")
+      end
+
+      # The EnumInfo of an `enum` line (EnumScan.parse), refused when an
+      # earlier enum (`earlier`) has the same attribute.
+      def self.enum_on(file, line, lineno, earlier)
+        checked_enum(EnumScan.enum_parse(file, line, lineno), earlier)
+      end
+
+      def self.checked_enum(info, earlier)
+        earlier.each do |e|
+          next unless e.enum_attr == info.enum_attr
+
+          raise Error, "#{info.enum_at} is already declared at #{e.enum_file}:#{e.enum_line}"
+        end
+        info
       end
 
       # A `has_secure_token` macro line: alone, or followed by a space or `(`.

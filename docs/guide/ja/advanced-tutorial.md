@@ -1,5 +1,5 @@
 ---
-source_sha256: 360cebc2fc0eca63342834d1c0be138ad450701ca81ad2f81e4338220208739a
+source_sha256: b7e18a70a4af188d05b13a16a15bf732c1c583336b4a72e8b1efa9540352ac28
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "Getting Started のブログを CyberTrain でさらに進めます：コンポーネントとヘルパー、Turbo Streams によるコメントのライブ更新、バックグラウンドジョブ、JSON、サインイン、アップロードしたカバー画像、cybertrain build によるデプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -606,7 +606,7 @@ kamal deploy   # 以降のデプロイ
 - データベースは Spinel の FFI を経由する SQLite か MySQL 8.0 で、ビルドごとに 1 つです。
 - バックトレースはありません：エラーにはクラス、メッセージ、リクエスト行、テンプレート名と行番号が表示されます。
 - ビュー内で属性名を書き間違えると例外になります（`undefined method 'titel' for Article`）。`nil` が入っているカラムは空としてレンダリングされます。
-- 関連付けは外部キーか一行の宣言から作られます。読み取り専用で一段の `has_many :through` とポリモーフィックな `belongs_to` も使えます。enum、STI、`has_one :through` はありません。
+- 関連付けは外部キーか一行の宣言から作られます。読み取り専用で一段の `has_many :through` とポリモーフィックな `belongs_to` も使えます。STI と `has_one :through` はありません。
 - `constraints` と `mount` はありません。JSON は `render json:` で返します（JSON のテンプレートはありません）。
 - スキャフォールドで生成したモデルでは、最初の string フィールドにだけデフォルトで presence バリデーションが付きます。
 - ジェネレーターは `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers`、`test/` に対して、パーサーではなく字句スキャン（正規表現）を使います。

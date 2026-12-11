@@ -231,7 +231,7 @@ module Cybertrain
     # another model's counter_cache counts in.
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
-                  :custom_validations, :counter_columns, :secure_tokens
+                  :custom_validations, :counter_columns, :secure_tokens, :enums
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -245,6 +245,19 @@ module Cybertrain
         @custom_validations = custom_validations
         @counter_columns = counter_columns
         @secure_tokens = Array.new(0) { "" }
+        @enums = ModelInfo.no_enums
+      end
+
+      # The model's `enum` lines, checked (ModelValidation.enums_of).
+      def assign_enums(enums)
+        @enums = enums
+        nil
+      end
+
+      # The EnumInfo of column `name`, nil when it is no enum.
+      def enum_of(name)
+        @enums.each { |e| return e if e.enum_attr == name }
+        nil
       end
 
       # The columns of the model's `has_secure_token` lines, checked.
@@ -316,7 +329,105 @@ module Cybertrain
                                        dispatched_view_methods(table, plans, view_methods),
                                        names, validations, counter_columns_on(table, definition, infos))
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
+        validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
         validated
+      end
+
+      # The `enum` lines of `class_name`'s model file (docs/design.md D136),
+      # checked against `table` and the model's other names: the column
+      # exists, is integer for integer values and string or text for String
+      # values, is neither encrypted nor a secure token; labels and values
+      # are each unique; and no method an enum generates (EnumNames.of) is
+      # a column, an association, a scope, a method the file defines,
+      # another enum's method, a Ruby keyword or a framework name. Each
+      # refusal is ModelScan::Error with the file and line.
+      def self.enums_of(class_name, table, infos, plans, scopes, encrypted, tokens)
+        out = ModelInfo.no_enums
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          taken = owned_names(table)
+          plans.each { |plan| taken << plan.name }
+          scopes.each { |sc| taken << sc.name }
+          info.enums.each do |e|
+            check_enum_column(e, table, encrypted, tokens)
+            check_enum_labels(e)
+            own = Array.new(0) { "" }
+            EnumNames.enum_names_of(e).each do |name|
+              clash = ""
+              clash = "another method this enum defines (two labels make it)" if own.include?(name)
+              clash = "a column, an association or a scope" if taken.include?(name)
+              clash = "a method #{info.file} defines" if info.defined_methods.include?(name)
+              clash = "a Ruby keyword" if Ident.keyword?(name)
+              clash = "a method of Cybertrain::Model" if Ident.reserved_column?(name) || Ident.shadowing_column?(name)
+              clash = "a method of Cybertrain::Relation" if ModelScan::RESERVED_SCOPE_NAMES.include?(name)
+              own << name
+              next if clash == ""
+
+              raise ModelScan::Error, "#{e.enum_at} would define #{name}, which is #{clash}; give the enum a prefix: " \
+                                      "or a suffix:, or rename the other"
+            end
+            EnumNames.enum_names_of(e).each { |name| taken << name }
+            out << e
+          end
+        end
+        out
+      end
+
+      def self.check_enum_column(e, table, encrypted, tokens)
+        type = :none
+        table.columns.each { |c| type = c.type if c.name == e.enum_attr }
+        raise ModelScan::Error, "#{e.enum_at} names no column of #{table.name}" if type == :none
+        if e.enum_kind == :integer && type != :integer
+          raise ModelScan::Error, "#{e.enum_at}: integer values go in an integer column (#{e.enum_attr} is #{type}); " \
+                                  "for a #{type} column give each label its String: { draft: \"draft\" }"
+        end
+        if e.enum_kind == :string && type != :string && type != :text
+          raise ModelScan::Error, "#{e.enum_at}: String values go in a string or text column (#{e.enum_attr} is #{type})"
+        end
+        if encrypted.include?(e.enum_attr)
+          raise ModelScan::Error, "#{e.enum_at}: #{e.enum_attr} is encrypted (encrypts :#{e.enum_attr}); an enum cannot be"
+        end
+        if tokens.include?(e.enum_attr)
+          raise ModelScan::Error, "#{e.enum_at}: #{e.enum_attr} is a has_secure_token column"
+        end
+        kept = ""
+        table.columns.each { |c| kept = c.name if c.name.start_with?("#{e.enum_attr}__") }
+        unless kept == ""
+          raise ModelScan::Error, "#{e.enum_at}: #{table.name} has a column #{kept}; a name that starts " \
+                                  "#{e.enum_attr}__ is kept for the enum's own state (#{e.enum_attr}__invalid)"
+        end
+
+        nil
+      end
+
+      def self.check_enum_labels(e)
+        seen = Array.new(0) { "" }
+        values = Array.new(0) { "" }
+        e.enum_labels.each_with_index do |label, k|
+          friendly = EnumInfo.enum_friendly(label)
+          raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} is given twice" if seen.include?(friendly)
+          if friendly.delete("_") == ""
+            raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} makes no method name"
+          end
+          base = e.enum_method_base(label)
+          first = base[0, 1]
+          if first >= "0" && first <= "9"
+            raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} makes #{base}?, which starts with a " \
+                                    "digit; give the enum a prefix:"
+          end
+          if base.include?("__")
+            raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} makes #{base}, and a name with __ is " \
+                                    "kept for the enum's own helpers (#{e.enum_attr}__enum_value)"
+          end
+          if values.include?(e.enum_values[k])
+            raise ModelScan::Error, "#{e.enum_at}: the value #{e.enum_values[k]} is given to two labels"
+          end
+
+          seen << friendly
+          values << e.enum_values[k]
+        end
+        nil
       end
 
       # The columns `class_name`'s model file declares `has_secure_token`

@@ -1,0 +1,15 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   the scan reads each enum line's labels, values and options
+ok   the reader answers the label, the default included; before_type_cast the value
+ok   the writer takes a Symbol, a String or a stored value, and blank is nil
+ok   an unknown label raises ArgumentError, as Rails' enum does
+ok   the bang assigns and saves
+ok   the class answers the mapping and the scopes, which chain
+ok   where, find_by and where.not take labels
+ok   update_all, create and the bulk writes take labels
+ok   as_json, attributes, pluck, pluck_str and count_by answer labels
+ok   validate: keeps an unknown value and makes the record invalid
+ok   suffix:, scopes: false, prefix: and instance_methods: false shape the names
+ok   fixtures take a label or a stored value, and refuse anything else
+ok   the scan refuses what it cannot read, and the validation what clashes
+14 tests, 126 assertions, 0 failures

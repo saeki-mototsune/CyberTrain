@@ -1,5 +1,5 @@
 ---
-source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
+source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
 ---
 # Модели и база данных
 
@@ -974,6 +974,49 @@ end
 `length:` по умолчанию 24 и не может быть меньше; `on: :initialize` недоступен,
 поэтому токен появляется при `save`, а не при `new`. Как и в Rails, таблица на
 дубликаты не проверяется: добавьте столбцу уникальный индекс.
+
+## Перечисления (enum)
+
+```ruby
+# app/models/user.rb
+class User
+  enum :role, %i[member administrator bot], default: :member
+  enum :status, { draft: 0, published: 5 }, prefix: true
+end
+
+user = User.new(role: :administrator)
+user.role                     # => "administrator"
+user.administrator?           # => true
+user.bot!                     # присваивает "bot" и сохраняет (save!)
+User.bot.count                # и User.not_bot
+User.where(role: [:member, "bot"])
+User.roles                    # => {"member" => 0, "administrator" => 1, "bot" => 2}
+user.status_published?        # prefix: true ставит имя атрибута впереди
+```
+
+`enum`, как `enum` в Rails, даёт имена (метки) значениям столбца integer
+(список хранит 0, 1, 2, ...; Hash — свои целые) или столбца string или text
+(Hash строк: `{ active: "active" }`). Читатель отвечает меткой как String
+(nil для NULL), а `role_before_type_cast` — хранимым значением. Писатель,
+`new`, `update` и параметры формы принимают метку (Symbol или String) или
+хранимое значение; пустое значение (nil, false, "" или пробелы) — это nil, а всё прочее поднимает
+`ArgumentError` (`'owner' is not a valid role`). `where`, `find_by`,
+`where.not`, `update_all`, массовые записи и фикстуры (`role: administrator`)
+тоже принимают метки (nil там — NULL, а значение, не являющееся меткой,
+поднимает тот же `ArgumentError`, где Rails сравнил бы с NULL), а `attributes`, `as_json`, `pluck`, `pluck_str` и
+`count_by` отвечают ими; `pluck_int` отвечает хранимыми целыми.
+
+Каждая метка `x` получает `x?`, `x!` (присвоить и `save!`) и скоупы `x` и
+`not_x`. Опции — как в Rails: `prefix:` и `suffix:` (`true` — имя атрибута,
+или слово: `prefix: :as` даёт `as_bug?`), `scopes: false`,
+`instance_methods: false`, `default: :label` для новой записи и
+`validate: true` (или `validate: { allow_nil: true }`): с ним значение, не
+являющееся меткой, сохраняется в записи и делает её невалидной («не включено
+в список») вместо исключения. Строка читается как текст, как `scope`: одна
+строка, метки и опции литералами. Форма с ключевым словом `enum role: [...]`,
+убранная в Rails 8, отклоняется, как и перечисление, чьи методы заняли бы имя
+столбца, ассоциации, скоупа, метода, который определяет модель, или метода
+запросов: дайте ему префикс или суффикс.
 
 ## Постраничный вывод
 

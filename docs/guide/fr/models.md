@@ -1,5 +1,5 @@
 ---
-source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
+source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
 ---
 # Modèles et base de données
 
@@ -1015,6 +1015,52 @@ renvoie un nouveau jeton sans enregistrement. `length:` vaut 24 par défaut et n
 peut pas être plus petit ; `on: :initialize` n'est pas disponible, le jeton
 apparaît donc au `save` et non au `new`. Comme dans Rails, rien ne vérifie les
 doublons dans la table : donnez à la colonne un index unique.
+
+## Énumérations
+
+```ruby
+# app/models/user.rb
+class User
+  enum :role, %i[member administrator bot], default: :member
+  enum :status, { draft: 0, published: 5 }, prefix: true
+end
+
+user = User.new(role: :administrator)
+user.role                     # => "administrator"
+user.administrator?           # => true
+user.bot!                     # affecte "bot" et enregistre (save!)
+User.bot.count                # et User.not_bot
+User.where(role: [:member, "bot"])
+User.roles                    # => {"member" => 0, "administrator" => 1, "bot" => 2}
+user.status_published?        # prefix: true place le nom de l'attribut devant
+```
+
+`enum` nomme les valeurs d'une colonne integer (une liste stocke 0, 1, 2,
+... ; un Hash ses propres entiers) ou d'une colonne string ou text (un Hash
+de chaînes : `{ active: "active" }`), comme le `enum` de Rails. Le lecteur
+répond le libellé en String (nil pour NULL), et `role_before_type_cast` la
+valeur stockée. L'écrivain, `new`, `update` et les paramètres de formulaire
+prennent un libellé, en Symbol ou en String, ou une valeur stockée ; une
+valeur vide (nil, false, "" ou des espaces) vaut nil, et toute autre lève `ArgumentError` (`'owner' is not a
+valid role`). `where`, `find_by`, `where.not`, `update_all`, les écritures en
+masse et les fixtures (`role: administrator`) prennent aussi des libellés (nil
+y vaut NULL, et une valeur qui n’est pas un libellé lève la même
+`ArgumentError`, là où Rails comparerait à NULL), et
+`attributes`, `as_json`, `pluck`, `pluck_str` et `count_by` les répondent ;
+`pluck_int` répond les entiers stockés.
+
+Chaque libellé `x` reçoit `x?`, `x!` (affecte puis `save!`) et les scopes `x`
+et `not_x`. Les options sont celles de Rails : `prefix:` et `suffix:` (`true`
+pour le nom de l'attribut, ou un mot : `prefix: :as` donne `as_bug?`),
+`scopes: false`, `instance_methods: false`, `default: :label` pour un nouvel
+enregistrement, et `validate: true` (ou `validate: { allow_nil: true }`),
+avec lequel une valeur qui n'est pas un libellé est gardée et rend
+l'enregistrement invalide (« n'est pas inclus(e) dans la liste ») au lieu de
+lever. La ligne est lue comme du texte, comme `scope` : une ligne, libellés et
+options littéraux. La forme à mot-clé `enum role: [...]`, retirée de Rails 8,
+est refusée, de même qu'une énumération dont les méthodes prendraient le nom
+d'une colonne, d'une association, d'un scope, d'une méthode que le modèle
+définit ou d'une méthode de requête : donnez-lui un préfixe ou un suffixe.
 
 ## Pagination
 

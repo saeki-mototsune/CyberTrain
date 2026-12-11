@@ -1,4 +1,3 @@
-ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
 ok   the writer stores Rails' class name and the id, and the reader answers the record
 ok   the reader's cache follows the type and the key
 ok   a required polymorphic belongs_to validates both columns
@@ -9,4 +8,4 @@ ok   dependent: on has_many / has_one as: touches the children of its own type o
 ok   read_association answers the polymorphic parent to templates
 ok   includes nests below a polymorphic belongs_to, one statement per target type found, and below has_many as:
 ok   a path below a polymorphic belongs_to must be an association of every target
-11 tests, 61 assertions, 0 failures
+10 tests, 56 assertions, 0 failures

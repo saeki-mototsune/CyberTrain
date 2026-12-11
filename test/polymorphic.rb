@@ -2,8 +2,6 @@ require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
 require "cybertrain/schema"
-require "cybertrain/generator/model_scan"
-require "cybertrain/generator/models_emitter"
 require_relative "support/schema_tables"
 
 # Polymorphic associations as the model generator writes them
@@ -11,7 +9,10 @@ require_relative "support/schema_tables"
 # test/fixtures/gen_poly, with the fixture's app/models files, driven
 # against SQLite. Comment belongs to a Post or a Photo (NOT NULL columns),
 # Note to either or nothing (nullable ones). SQLite is FFI, so the snapshot
-# comes from the compiled binary (spikes/NOTES.md rule 23).
+# comes from the compiled binary (spikes/NOTES.md rule 23). The check that
+# those files are fresh is test/polymorphic_gen.rb: with the generator in
+# this program, Spinel's analysis does not finish (docs/spinel-feedback.md
+# BC).
 require_relative "fixtures/gen_poly/db/schema"
 require_relative "fixtures/gen_poly/gen/models/comment"
 require_relative "fixtures/gen_poly/gen/models/note"
@@ -41,17 +42,6 @@ def described(record)
   when Post then "Post #{record.id} #{record.title}"
   when Photo then "Photo #{record.id} #{record.url}"
   else "other"
-  end
-end
-
-test "the checked-in gen/models files match the emitter (fixture stale otherwise)" do
-  infos = Cybertrain::Gen::ModelScan.scan_dir(POLY_FIXTURE + "/app/models")
-  outputs = Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos)
-  assert_equal ["gen/models/comment.rb", "gen/models/note.rb", "gen/models/photo.rb", "gen/models/post.rb"],
-               outputs.keys
-  outputs.each do |path, source|
-    Cybertrain::Test.count_assertion
-    flunk("fixture stale: #{path}") unless File.read(POLY_FIXTURE + "/" + path) == source
   end
 end
 

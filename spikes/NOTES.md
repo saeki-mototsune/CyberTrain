@@ -2478,6 +2478,21 @@ decision, and 77 explicitly retires a workaround.
 
 <a id="numbers-worth-remembering"></a>
 
+127. A test program that requires the model generator (cybertrain/generator/*)
+     and also defines polymorphic models can stay in Spinel's analysis for
+     good on 2026.12.07.16714 (found 2026-12-11 with the enum scanner,
+     cybertrain/generator/enum_scan.rb; not reduced). gdb shows the loop in
+     `an_phase_class_structure` → `settle_mixin_aliases` → `call_target` →
+     `ct_meet_after` → `lr_in_body`. Which programs are hit depends on the
+     whole program: every other generator-and-models test compiles, and
+     removing parts of the scanner moved the hang rather than locating it.
+     Until it is reduced: keep a model test's generator check (the stale
+     gen/models comparison) in a test file of its own, as
+     test/polymorphic_gen.rb does for test/polymorphic.rb, and when a test
+     that requires the generator does not finish compiling in a few
+     minutes, split it the same way before looking further.
+     Kept until docs/spinel-feedback.md BC is closed.
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and

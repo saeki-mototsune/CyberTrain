@@ -25,10 +25,12 @@ module Cybertrain
     # @api public
     def pluck_str(column)
       found = pluck_rows("pluck_str", column)
+      name = Key.string_of(column)
+      enum = enum_column?(name)
       out = Array.new(0) { "" }
       i = 0
       while i < found.size
-        out << Cast.str(found[i]["v"])
+        out << Cast.str(enum ? enum_cell(name, found[i]["v"]) : found[i]["v"])
         i += 1
       end
       out
@@ -112,7 +114,17 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def count_by(column)
-      int_totals(grouped_cell("COUNT", Relation.checked_column("count_by", column), "*"))
+      found = grouped_cell("COUNT", Relation.checked_column("count_by", column), "*")
+      name = Key.string_of(column)
+      return int_totals(found) unless enum_column?(name)
+
+      # An enum attribute's groups by label (D136), "" for NULL.
+      i = 0
+      while i < found.size
+        found[i]["k"] = Cast.str(enum_cell(name, found[i]["k"]))
+        i += 1
+      end
+      int_totals(found)
     end
 
     # {#count_by} over a raw SQL expression, for buckets a column name
@@ -554,7 +566,9 @@ module Cybertrain
         row = Relation.empty_cells
         j = 0
         while j < keys.size
-          row << Relation.typed_cell(types[j], found[i][keys[j]])
+          cell = Relation.typed_cell(types[j], found[i][keys[j]])
+          name = columns[j].to_s
+          row << (enum_column?(name) ? enum_cell(name, cell) : cell)
           j += 1
         end
         out << row

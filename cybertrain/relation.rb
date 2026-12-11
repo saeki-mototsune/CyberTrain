@@ -322,11 +322,40 @@ module Cybertrain
       false
     end
 
+    # Whether `name` is an enum attribute of the model (`enum` in the
+    # model file, docs/design.md D136). The generated subclass of a model
+    # that declares one answers it; here nothing is.
+    # @param name [String]
+    # @return [Boolean]
+    def enum_column?(name)
+      false
+    end
+
+    # The stored value an enum attribute's label stands for in a query
+    # (`where(role: :admin)` binds 1): the generated subclass maps a label,
+    # a Symbol or a String, to its value and keeps a stored value; anything
+    # else is nil, which no row equals. Here, the value itself.
+    # @param name [String]
+    # @return [Object]
+    def enum_stored(name, value)
+      value
+    end
+
+    # The label of the stored cell `cell` of enum attribute `name`, for
+    # pluck, pluck_str and count_by (nil for NULL or an unknown value).
+    # Here, the cell itself.
+    # @param name [String]
+    # @return [Object]
+    def enum_cell(name, cell)
+      cell
+    end
+
     # The bind for `column = value`: the bytes of a binary column wrapped
     # in a {DB::Blob}, so SQLite compares BLOB to BLOB (a TEXT bind never
     # equals the stored BLOB); a Blob as it is; anything else as
     # {Cast.to_sql} writes it.
     def bind_for(column, value)
+      value = enum_stored(column, value) if enum_column?(column)
       case value
       when DB::Blob then value
       else binary_column?(column) ? DB::Blob.new(value.to_s) : Cast.to_sql(value)
@@ -1041,6 +1070,7 @@ module Cybertrain
         sets << "#{quoted} = ?"
         name = Key.string_of(key)
         check_not_encrypted("update_all", name)
+        value = enum_stored(name, value) if enum_column?(name)
         type = column_type(name)
         # A hand-written relation that knows no types binds as where does
         # (its binary_column? included).

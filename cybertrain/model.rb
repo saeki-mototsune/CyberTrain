@@ -55,7 +55,7 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): enums, STI,
+  # Not available (compared with ActiveRecord): STI,
   # `has_one :through`, `eager_load` and `joins`,
   # `select`, a one-column `pluck` (relations have `pluck_str` /
   # `pluck_int` / `pluck_float`; `pluck` takes two or more columns), a
@@ -63,7 +63,7 @@ module Cybertrain
   # `minimum_time`, ...), a `where` over a Range with other than Integer
   # ends (use `where_between`), deterministic encryption, dirty tracking,
   # transactions around `save` (except a counter_cache child's update),
-  # STI and enums.
+  # STI. Enums are {.enum}'s.
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -434,6 +434,39 @@ module Cybertrain
 
     # The shortest token {.has_secure_token} makes, as Rails' MINIMUM_TOKEN_LENGTH.
     MINIMUM_TOKEN_LENGTH = 24
+
+    # Declares an enum attribute, as Rails' `enum` (docs/design.md D136):
+    # labels for the values of an integer column (`enum :role,
+    # %i[member admin]` stores 0 and 1) or a string one (`enum :state, {
+    # draft: "draft", live: "live" }`). The generator reads the line as
+    # text and writes the methods into gen/models: the reader answers the
+    # label as a String (nil for NULL), the writer takes a label (Symbol or
+    # String) or a stored value and raises ArgumentError for anything else
+    # (`"'x' is not a valid role"`; with `validate:` the record keeps it
+    # and is invalid instead, "is not included in the list"); `admin?`
+    # and `admin!` (assigns and {#save!}s); the scopes `Model.admin` and
+    # `Model.not_admin`; `Model.roles` (label => stored value);
+    # `role_before_type_cast` (the stored value). `where`, `find_by`,
+    # `update_all`, `create`, the bulk writes and fixtures take labels;
+    # `as_json`, `attributes`, `pluck`, `pluck_str` and `count_by` answer
+    # them.
+    #
+    # Options, as Rails': `prefix:` / `suffix:` (`true` for the attribute's
+    # name, or a word: `prefix: :as` makes `as_admin?`), `scopes: false`,
+    # `instance_methods: false`, `default: :member` (a new record's label),
+    # `validate: true` or `validate: { allow_nil: true }`. One line,
+    # literal arguments; the keyword form `enum role: [...]` (removed in
+    # Rails 8) is refused. At run time this method does nothing; it
+    # exists so the model file loads.
+    # @example
+    #   enum :role, %i[member administrator bot], default: :member
+    #   enum :status, { draft: 0, published: 5 }, prefix: true
+    # @param name [Symbol] the integer, string or text column
+    # @param values [Array<Symbol, String>, Hash{Symbol => Integer, String}]
+    # @return [nil]
+    # @api public
+    def self.enum(name, values, prefix: false, suffix: false, scopes: true, instance_methods: true, default: nil,
+                  validate: false) = nil
 
     # "Model:attribute" => the length {.has_secure_token} declared.
     SECURE_TOKEN_LENGTHS = { "" => 0 }

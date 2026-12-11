@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what it did on each build tried, what is asked of
 Spinel, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BB so far; the
-next is BC) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BC so far; the
+next is BD) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -334,6 +334,7 @@ request this project sent and matz/spinel merged (brought up to date on
 | AZ | cost | 125 | open on 2026.11.15.7033 (the run in AZ, 2026-11-21). Half fixed upstream, in the pin: `Symbol#to_s` (37c296601, matz/spinel#12115) and `.freeze` of a String made at run time (6e08d6934, #12166), both first in 2026.11.23.7035; their programs stay near 2.4 MB of peak RSS on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), not run on the pin's own build. `String#clone` of a frozen String, and `clone(freeze: true)`, still grow there; a fix, matz/spinel#12784, was merged on 2026-11-28 (df2cee405), not yet in the pin. Workaround kept (`Cybertrain::Key.string_of`) |  |
 | BA | bug |  | open ("Status by rule", row BA): `Thread.new` passes the program's file name to `sp_Thread_spawn_fiber_at` as a bare C literal, which that function roots as a String, so a collection inside the thread record's allocation reads the byte in front of the literal (`sp_mark_string`'s `s[-1]`). Seen only under AddressSanitizer (rechecks/2026.11.15.7033/ba_thread_birth_file.rb, with `SPINEL_GC_THRESHOLD_KB=1`); a plain build reads a byte it then ignores. No workaround and no rule: nothing in the framework can avoid it short of not calling `Thread.new`. Still on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27); a fix, matz/spinel#12782, was merged on 2026-11-28 (1a0ca2563), not yet in the pin (see BA) |  |
 | BB | bug | 80 | open: an `offload: true` call that ends before its caller first looks at it leaves its wake byte in the pipe, and the next call on that pipe holds the worker for as long as it runs (spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb). The same on matz/spinel master 150da6dca. A four-line fix tried on the pin; sent with that fix and a test as matz/spinel#12929, merged on 2026-11-30 (6d13736c1); not yet in the pin. CyberTrain's SQLite waits depend on it (rule 80) |  |
+| BC | bug | 127 | open, not reduced: compiling test/polymorphic.rb with the generator's enum scanner (cybertrain/generator/enum_scan.rb) reachable never ends; analysis loops in `settle_mixin_aliases` (2026.12.07.16714). Worked around by moving that test's generator check to test/polymorphic_gen.rb |  |
 | rule 1 | constraint | 1 | settled (1.4: no run-time code); the probes of a computed `send` and of reflection with a non-literal name match on the pin (rechecks/dispatch_shapes.rb) |  |
 | rule 2 | constraint | 2 | settled (1.4); a stored block handed to `instance_exec` still raises when reached on the pin (status 2) |  |
 | rule 3 | bug | 3 | probe matches on the pin (rechecks/dispatch_shapes.rb), workaround kept |  |
@@ -666,6 +667,7 @@ not by design. Costs are in 2; what is by design is in 1.4.
 | AX | `JSON.parse` lets an empty Array or Object sit one level past the nesting limit, where CRuby raises JSON::NestingError (added 2026-11-21) | spikes/rechecks/differing/json_parse_nesting.rb ("Status by rule", row AX of both tables) | No |
 | BA | A collection inside `Thread.new` reads the byte in front of the C literal holding the program's file name (found under AddressSanitizer on 2026-11-23; harmless in a plain build as far as seen) | 10 lines; spikes/rechecks/2026.11.15.7033/ba_thread_birth_file.rb ("Status by rule", row BA) | Sent: #12782 with its fix, merged 2026-11-28 |
 | BB | An `offload: true` call that ends before its caller looks leaves its wake byte in the pipe; the next call on that pipe holds the worker for its whole run (added 2026-11-29) | spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb | matz/spinel#12929, merged 2026-11-30 |
+| BC | Compiling the polymorphic model tests beside the generator's enum scanner never ends (added 2026-12-11) | Not reduced | No |
 | V | `strftime` with a built pattern returns the pattern | Not reduced | Sent (a shape): #11784, merged 2026-11-14 |
 | W | An ivar String passed to a stored lambda is refused | Not reduced | Sent (two shapes): #11801 and #11860, merged 2026-11-14 and 2026-11-15 |
 | X | Type inference does not converge in examples/blog's generator | Not reduced | Sent (a shape): #11785, merged 2026-11-14 |
@@ -857,6 +859,9 @@ passed to a stored lambda is refused), **X** (type inference does not
 converge in examples/blog's generator), and the runtime costs **6** (the
 system allocator) and **7** (a `Mutex` on the request path, not seen
 again since the lock left it).
+
+Added on 2026-12-11: **BC**, a compile of test/polymorphic.rb that never
+ends once the generator's enum scanner is reachable. Not reduced.
 
 ### 4. Nothing asked
 
@@ -5512,3 +5517,31 @@ about 50 ms.
   cheaper test on 2026-11-30: it now holds the caller with SIGALRM so
   the byte is left within a few thousand calls. Merged on 2026-11-30
   as 6d13736c1; not yet in the pin, so BB stays open.
+
+## Found on 2026-12-11
+
+### BC. Compiling test/polymorphic.rb beside the generator's enum scanner never ends
+
+Found on 2026-12-11 on 2026.12.07.16714 (09027cec), Linux x86_64, while
+adding model enums (docs/design.md D136). `spin test test/polymorphic.rb`
+compiled in 58 s on main; with D136's generator (commit 8719400b of
+saeki-mototsune/CyberTrain, branch claude/model-enum) it was still in
+Spinel's analysis after 40 minutes, at one CPU.
+
+- Where it loops (gdb, three samples): `an_phase_class_structure` →
+  `settle_mixin_aliases` → `call_target` → `ct_version` →
+  `ct_version_at` → `ct_meet_after` → `lr_in_body` → `lr_ext_of`.
+- What brings it: the test requires the generator (for its stale check)
+  and defines polymorphic models; the hang needs both and the enum
+  scanner's tokenizer (`EnumScan.enum_tokenize` and its helpers). Every
+  other test that compiles the generator beside models compiled
+  (gen_models_compiles, has_many_through, nested_includes, gen_dialect,
+  gen_manifest, gen_model_validation, gen_runner_models,
+  framework_names_compiles, decimal_contract). Bisecting the scanner gave
+  no single construct: removing some of its methods let it compile, and
+  adding token kinds back or restructuring the loop did not.
+- What CyberTrain does with it: test/polymorphic.rb no longer requires
+  the generator; its stale check is test/polymorphic_gen.rb, which
+  compiles (1 test) as does the rest (10 tests).
+- Not reduced; not reported upstream. To reproduce: check out 8719400b
+  and run `spin test test/polymorphic.rb`. spikes/NOTES.md rule 127.

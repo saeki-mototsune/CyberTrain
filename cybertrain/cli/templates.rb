@@ -562,7 +562,8 @@ module Cybertrain
             allowlist.
           - `decimal` columns are Floats: keep money in an integer column of
             minor units.
-          - No enums or STI; a `has_many :through` is read-only.
+          - No STI; a `has_many :through` is read-only. Enums are Rails'
+            `enum`, written on one line.
             Associations come from foreign keys or one-line `has_many`,
             `has_one`, `belongs_to` declarations; `includes` nests
             (`includes(comments: :author)`), one query per level.
