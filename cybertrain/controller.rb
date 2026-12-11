@@ -13,6 +13,7 @@ require "cybertrain/views"
 require "cybertrain/key"
 require "cybertrain/rendering"
 require "cybertrain/http_cache"
+require "cybertrain/http_token"
 require "cybertrain/format_collector"
 require "cybertrain/template/helpers"
 require "cybertrain/generator/inflector"
@@ -1379,6 +1380,63 @@ module Cybertrain
     # @api public
     def expires_in(seconds, public: false)
       HttpCache.lifetime(@response, seconds, public)
+    end
+
+    # Yields the request's `Authorization: Bearer` (or `Token`) token and
+    # its other parameters ({HttpToken}) and answers what the block
+    # answers; nil, without calling the block, when there is no token.
+    # Rails' `authenticate_with_http_token`.
+    # @example
+    #   def current_bot
+    #     authenticate_with_http_token { |token, _options| User.find_by_bot_token(token) }
+    #   end
+    # @yieldparam token [String]
+    # @yieldparam options [Hash{String => String}]
+    # @return [Object, nil] the block's value
+    # @api public
+    def authenticate_with_http_token
+      header = @request.header("authorization").to_s
+      token = HttpToken.token(header)
+      return nil if token.empty?
+
+      yield(token, HttpToken.options(header))
+    end
+
+    # Like {#authenticate_with_http_token}, and when there is no token or
+    # the block answers nil or false, answers 401 through
+    # {#request_http_token_authentication}, which stops a before_action
+    # chain. Rails' `authenticate_or_request_with_http_token`.
+    # @example
+    #   before_action :authenticate_bot
+    #
+    #   def authenticate_bot
+    #     authenticate_or_request_with_http_token { |token, _options| @bot = User.find_by_bot_token(token) }
+    #   end
+    # @param realm [String] the `WWW-Authenticate` realm
+    # @param message [String, nil] the 401's body; nil for Rails' text
+    # @yieldparam token [String]
+    # @yieldparam options [Hash{String => String}]
+    # @return [Object, nil] the block's value, or nil after the 401
+    # @api public
+    def authenticate_or_request_with_http_token(realm = "Application", message = nil)
+      header = @request.header("authorization").to_s
+      token = HttpToken.token(header)
+      found = token.empty? ? nil : yield(token, HttpToken.options(header))
+      request_http_token_authentication(realm, message) unless found
+      found
+    end
+
+    # Answers 401 with `WWW-Authenticate: Token realm="<realm>"` and
+    # `message` (Rails' "HTTP Token: Access denied." when nil) as plain
+    # text. Rails' `request_http_token_authentication`.
+    # @param realm [String] `"` is dropped from it
+    # @param message [String, nil]
+    # @return [nil]
+    # @api public
+    def request_http_token_authentication(realm = "Application", message = nil)
+      @response.set_header("WWW-Authenticate", %(Token realm="#{realm.to_s.delete('"')}"))
+      render plain: message.nil? ? HttpToken::DENIED : message.to_s, status: :unauthorized
+      nil
     end
 
     # @return [Boolean] true once this request has been rendered,
