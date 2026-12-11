@@ -1,5 +1,6 @@
 require "cybertrain/generator/source_text"
 require "cybertrain/generator/component_scan"
+require "cybertrain/generator/helpers_emitter"
 
 module Cybertrain
   module Gen
@@ -90,6 +91,7 @@ module Cybertrain
         end
         out << "  end\n"
         out << "\n"
+        out << arg_methods_source(info)
         out << "  def component_name\n"
         out << "    \"#{info.component_name}\"\n"
         out << "  end\n"
@@ -106,6 +108,33 @@ module Cybertrain
           out << "  end\n"
         end
         out << "end\n"
+        out
+      end
+
+      # view_method_with_args? and call_view_method_with: a `case` over the
+      # public defs that take parameters, each arm checking the template's
+      # arguments and calling the method as a helper arm does
+      # (HelpersEmitter.def_arm); "" when the component has none.
+      def self.arg_methods_source(info)
+        return "" if info.arg_methods.empty?
+
+        out = +""
+        out << "  def view_method_with_args?(name)\n"
+        out << "    case name\n"
+        out << "    when #{info.arg_methods.map { |d| "\"#{d.name}\"" }.join(", ")} then true\n"
+        out << "    else false\n"
+        out << "    end\n"
+        out << "  end\n"
+        out << "\n"
+        out << "  def call_view_method_with(name, args, kwargs)\n"
+        out << "    case name\n"
+        info.arg_methods.each do |d|
+          HelpersEmitter.def_arm(d, "Cybertrain::Template::Helpers.").each_line { |l| out << l }
+        end
+        out << "    else nil\n"
+        out << "    end\n"
+        out << "  end\n"
+        out << "\n"
         out
       end
 

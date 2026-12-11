@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D129. A component's template calls its methods with arguments (2026-12-11)
+
+- Context: a component's template saw only its parameterless public methods (call_view_method), so a method that needed a value from the template (a record of a loop, a flag) could not be a component method, only an app/helpers one. ViewComponent templates call the component's methods with any arguments.
+- Decision: ComponentScan reads each public `def` with parameters as HelperScan reads a helper's (positional, optional, keyword; a block parameter, `*rest` or `...` is refused, naming the method), and ComponentsEmitter writes `view_method_with_args?(name)` and `call_view_method_with(name, args, kwargs)` with HelpersEmitter's arms (the arity and keyword checks, one arm per subset of the optional parameters, at most three). Helpers#helper_call tries the parameterless table for a call without arguments, then this one, before the controller's helper methods; a call with a block still skips the component. The methods take polymorphic values, as helpers do, so they narrow with `Cybertrain::Cast`.
+- Verification (2026-12-11): CRuby, test/gen_components.rb; compiled, test/component_render.rb (a hand-written component in the emitted shape); a copy of examples/blog with a component method with optional and keyword parameters called from its template, through `spin run gen` and `spin build`; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

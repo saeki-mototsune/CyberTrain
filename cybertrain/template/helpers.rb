@@ -199,9 +199,10 @@ module Cybertrain
           # Inside a component's template its view methods come first (the
           # component is the template's self, as in ViewComponent).
           depth = @components.size
-          if depth > 0 && args.empty? && block.nil?
+          if depth > 0 && block.nil?
             component = @components[depth - 1]
-            return component.call_view_method(name.to_sym) if component.view_method?(name)
+            return component.call_view_method(name.to_sym) if args.empty? && component.view_method?(name)
+            return component.call_view_method_with(name, args, kwargs) if component.view_method_with_args?(name)
           end
           # The controller's helper methods (`helper_method :x`),
           # in its templates and the components they render. Outside a
