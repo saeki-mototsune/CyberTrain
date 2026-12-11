@@ -1,5 +1,6 @@
 require "uri"
 require "cybertrain/middleware"
+require "cybertrain/middleware/csrf_protection"
 require "cybertrain/http/query"
 require "cybertrain/request_format"
 require "cybertrain/http/multipart"
@@ -16,6 +17,12 @@ module Cybertrain
     # Whether the route matches an optional extension on its last segment
     # (`/posts/3.json`), true unless drawn with `format: false`.
     attr_reader :takes_format
+    # Whether the handler checks a CSRF token CsrfProtection passed on as
+    # failed (Context#forgery_failed) before it does anything: true for a
+    # route Router#add_action drew (a controller action, which applies
+    # skip_forgery_protection, or Router.redirect_to). The Router answers
+    # 403 to such a request for any other route (D127).
+    attr_accessor :checks_forgery
 
     def initialize(verb, pattern, name, handler, takes_format = true)
       @verb = verb.upcase
@@ -23,6 +30,7 @@ module Cybertrain
       @name = name
       @handler = handler
       @takes_format = takes_format
+      @checks_forgery = false
     end
 
     # The captured ":name" segments when verb and path match, nil otherwise.
@@ -125,6 +133,18 @@ module Cybertrain
       route
     end
 
+    # Router#add for a handler that checks a failed CSRF token itself: one
+    # that dispatches to a controller action (Controller#process applies
+    # skip_forgery_protection) or calls Router.redirect_to. gen/routes.rb
+    # draws every route of config/routes.rb with it. A request with a
+    # failed token reaches only such a route; the Router answers 403 for
+    # any other (D127).
+    def add_action(verb, pattern, name = "", takes_format = true, &handler)
+      route = add(verb, pattern, name, takes_format, &handler)
+      route.checks_forgery = true
+      route
+    end
+
     def get(pattern, name = "", &handler)
       add("GET", pattern, name, &handler)
     end
@@ -152,13 +172,27 @@ module Cybertrain
         captured = route.match(request.method, segments)
         next if captured.nil?
 
+        # A failed token (CsrfProtection deferred it because a controller
+        # declared skip_forgery_protection) reaches only a handler that
+        # checks it; any other route still answers 403 before it runs.
+        if ctx.forgery_failed && !route.checks_forgery
+          CsrfProtection.reject(ctx.response)
+          return nil
+        end
         ctx.route_params = captured
         request.format_extension = route.matched_extension(segments)
         ctx.params = assemble_params(request, captured)
         route.handler.call(ctx)
         return nil
       end
-      not_found(ctx.response)
+      # A request CsrfProtection passed on with a failed token (a
+      # controller declared skip_forgery_protection) still answers 403
+      # where no controller takes it.
+      if ctx.forgery_failed
+        CsrfProtection.reject(ctx.response)
+      else
+        not_found(ctx.response)
+      end
       nil
     end
 
@@ -172,6 +206,8 @@ module Cybertrain
     # @param status [Integer] 301, 302, ... 308
     # @return [nil]
     def self.redirect_to(ctx, target, status)
+      return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
+
       text = target.to_s # a fresh String for the byte reads (NOTES rule 62)
       captured = ctx.route_params
       out = +""

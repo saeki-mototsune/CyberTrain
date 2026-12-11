@@ -370,7 +370,6 @@ uses, and operations.
 | `get "/x"` then `post "/x"` | Both are fine: the second route's derived name is taken, so it is unnamed, as in Rails; a duplicate `as:` is still an error |
 | `namespace`, `scope`, formats and `respond_to` | The same ([Routing](requests.md#routing), [Formats](requests.md#formats-and-respond_to)); JSON is answered with `render json:` (no jbuilder templates) |
 | `constraints`, `mount`, glob segments | Not implemented |
-| `skip_forgery_protection` in an API controller | CSRF runs before routing, so an API is exempted by path, `c.csrf_exempt_prefixes = ["/api/"]`, and authenticates its callers itself ([Configuration](configuration.md#configuration-and-environment-variables)) |
 | Rack leaves a gzip request body as it is | A `Content-Encoding: gzip` body is `request.decoded_body`, inflated under a 10 MiB ceiling; a corrupt or oversize one is a 400; `request.body` stays as sent ([Query strings and bodies](requests.md#query-strings-and-bodies)) |
 | Session holds any marshalled object | Session values are Strings only, in an AES-256-GCM encrypted cookie, as Rails' cookie store ([Cookies and the session](requests.md#cookies-and-the-session)) |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` is an Array of Strings matched by substring, case-insensitively (no Regexps or lambdas); it applies to the request log and the development error page ([Filtered parameters](configuration.md#configuration-and-environment-variables)) |

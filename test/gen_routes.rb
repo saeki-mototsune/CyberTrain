@@ -352,11 +352,11 @@ end
 
 test "emitted source registers one handler per route" do
   source = Cybertrain::Gen::RoutesEmitter.emit(draw_blog)
-  assert_includes source, %(    router.add("GET", "/", "root") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }\n)
-  assert_includes source, %(    router.add("GET", "/posts/new", "new_post") { |ctx| PostsController.new(ctx).process(:new) { |c| c.new_action } }\n)
-  assert_includes source, %(    router.add("GET", "/posts/:id/edit", "edit_post") { |ctx| PostsController.new(ctx).process(:edit) { |c| c.edit } }\n)
-  assert_includes source, %(    router.add("PUT", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }\n)
-  assert_includes source, %(    router.add("DELETE", "/posts/:post_id/comments/:id", "post_comment") { |ctx| CommentsController.new(ctx).process(:destroy) { |c| c.destroy } }\n)
+  assert_includes source, %(    router.add_action("GET", "/", "root") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }\n)
+  assert_includes source, %(    router.add_action("GET", "/posts/new", "new_post") { |ctx| PostsController.new(ctx).process(:new) { |c| c.new_action } }\n)
+  assert_includes source, %(    router.add_action("GET", "/posts/:id/edit", "edit_post") { |ctx| PostsController.new(ctx).process(:edit) { |c| c.edit } }\n)
+  assert_includes source, %(    router.add_action("PUT", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }\n)
+  assert_includes source, %(    router.add_action("DELETE", "/posts/:post_id/comments/:id", "post_comment") { |ctx| CommentsController.new(ctx).process(:destroy) { |c| c.destroy } }\n)
 end
 
 test "emitted source defines path and url helpers" do
@@ -390,8 +390,8 @@ test "emitted source for a small route set" do
     module Gen
       module Routes
         def self.build(router)
-          router.add("GET", "/", "root") { |ctx| PagesController.new(ctx).process(:home) { |c| c.home } }
-          router.add("GET", "/users/:id", "user") { |ctx| UsersController.new(ctx).process(:show) { |c| c.show } }
+          router.add_action("GET", "/", "root") { |ctx| PagesController.new(ctx).process(:home) { |c| c.home } }
+          router.add_action("GET", "/users/:id", "user") { |ctx| UsersController.new(ctx).process(:show) { |c| c.show } }
           router
         end
 
@@ -509,7 +509,7 @@ test "jobs_page draws the six jobs routes to CybertrainJobsController" do
   assert_equal "/admin/jobs", page.jobs_path
   assert_equal "require_admin", page.jobs_before_action
   source = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
-  assert_includes source, "      router.add(\"POST\", \"/admin/jobs/:id/retry\", \"\") { |ctx| CybertrainJobsController.new(ctx).process(:retry) { |c| c.retry_action } }\n"
+  assert_includes source, "      router.add_action(\"POST\", \"/admin/jobs/:id/retry\", \"\") { |ctx| CybertrainJobsController.new(ctx).process(:retry) { |c| c.retry_action } }\n"
   refute source.include?("admin_jobs"), "the jobs routes are unnamed: no helpers"
 end
 
@@ -653,7 +653,7 @@ test "namespace prefixes path, helper and controller, and nests" do
   assert_equal "Admin::Reports::DailyController", Cybertrain::Routes.specs[2].controller_class
   assert_equal ["article"], Cybertrain::Routes.specs[1].helper_args
   source = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
-  assert_includes source, %(      router.add("DELETE", "/admin/articles/:id", "admin_article") { |ctx| Admin::ArticlesController.new(ctx).process(:destroy) { |c| c.destroy } }\n)
+  assert_includes source, %(      router.add_action("DELETE", "/admin/articles/:id", "admin_article") { |ctx| Admin::ArticlesController.new(ctx).process(:destroy) { |c| c.destroy } }\n)
   assert_includes source, "    def admin_article_path(article, options = {})\n      Cybertrain::Gen.with_options(\"/admin/articles/\#{Cybertrain::Gen.segment(article)}\", options)\n    end\n"
   assert_includes source, "    def admin_reports_daily_path(options = {})\n"
 end
@@ -807,10 +807,10 @@ test "format: false on a route, resources, resource and root" do
   specs = Cybertrain::Routes.specs
   assert_equal [false, false, false, false, false, false, false, false, false, true, true], specs.map { |s| s.takes_format }
   source = Cybertrain::Gen::RoutesEmitter.emit(specs)
-  assert_includes source, "router.add(\"GET\", \"/\", \"root\", false) { |ctx| PagesController.new(ctx)"
-  assert_includes source, "router.add(\"GET\", \"/files/:name\", \"files_name\", false) { |ctx| PagesController.new(ctx).process(:file) { |c| c.file } }"
-  assert_includes source, "router.add(\"GET\", \"/about\", \"about\") { |ctx| PagesController.new(ctx)"
-  assert_includes source, "router.add(\"GET\", \"/posts/:id\", \"post\") { |ctx| PostsController.new(ctx)"
+  assert_includes source, "router.add_action(\"GET\", \"/\", \"root\", false) { |ctx| PagesController.new(ctx)"
+  assert_includes source, "router.add_action(\"GET\", \"/files/:name\", \"files_name\", false) { |ctx| PagesController.new(ctx).process(:file) { |c| c.file } }"
+  assert_includes source, "router.add_action(\"GET\", \"/about\", \"about\") { |ctx| PagesController.new(ctx)"
+  assert_includes source, "router.add_action(\"GET\", \"/posts/:id\", \"post\") { |ctx| PostsController.new(ctx)"
 end
 
 test "redirect routes" do
@@ -828,10 +828,10 @@ test "redirect routes" do
   assert_equal 301, spec.redirect_code
   assert_equal "", spec.name
   source = Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs)
-  assert_includes source, "      router.add(\"GET\", \"/old\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/new\", 301) }\n"
-  assert_includes source, "      router.add(\"GET\", \"/posts/:id/show\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/posts/%{id}\", 302) }\n"
-  assert_includes source, "      router.add(\"GET\", \"/legacy/:slug\", \"\", false) { |ctx| Cybertrain::Router.redirect_to(ctx, \"/articles/%{slug}\", 301) }\n"
-  assert_includes source, "      router.add(\"GET\", \"/posts/:id/permalink\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/p/%{id}\", 308) }\n"
+  assert_includes source, "      router.add_action(\"GET\", \"/old\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/new\", 301) }\n"
+  assert_includes source, "      router.add_action(\"GET\", \"/posts/:id/show\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/posts/%{id}\", 302) }\n"
+  assert_includes source, "      router.add_action(\"GET\", \"/legacy/:slug\", \"\", false) { |ctx| Cybertrain::Router.redirect_to(ctx, \"/articles/%{slug}\", 301) }\n"
+  assert_includes source, "      router.add_action(\"GET\", \"/posts/:id/permalink\", \"\") { |ctx| Cybertrain::Router.redirect_to(ctx, \"/p/%{id}\", 308) }\n"
   # A redirect route with as: is named like any other.
   Cybertrain::Routes.reset!
   Cybertrain::Routes.draw { get "/old", to: redirect("/new"), as: "old" }

@@ -11,6 +11,41 @@ module Cybertrain
     TOKEN_KEY = Session::CSRF_TOKEN_KEY
     PARAM = "authenticity_token"
     HEADER = "x-csrf-token"
+    REJECTED = "Invalid authenticity token"
+
+    # Whether a controller declared skip_forgery_protection
+    # (Controller.skip_forgery_protection): then a request whose token
+    # fails is not answered here but marked (Context#forgery_failed) and
+    # passed on, and the verdict is the controller's (Controller#run_action)
+    # or, for a request that reaches none, the Router's: a 404 and a
+    # redirect route answer 403 for it as before (docs/design.md D127).
+    # Kept here, not on Controller, as ContentSecurityPolicy keeps its own.
+    @deferred = false
+
+    # @return [Boolean]
+    # @api private
+    def self.deferred?
+      @deferred
+    end
+
+    # Set by Controller.skip_forgery_protection.
+    # @return [nil]
+    # @api private
+    def self.defer!
+      @deferred = true
+      nil
+    end
+
+    # Answers 403 with the plain-text reason.
+    # @param response [Response]
+    # @return [nil]
+    # @api private
+    def self.reject(response)
+      response.status = 403
+      response.body = REJECTED
+      response.performed!
+      nil
+    end
 
     # exempt_prefixes: request paths starting with one of them skip the
     # check (Config#csrf_exempt_prefixes): an API that programs call with
@@ -34,10 +69,11 @@ module Cybertrain
       provided = token_from_request(req)
 
       if expected.empty? || provided.empty? || !Crypto.secure_compare(provided, expected)
-        ctx.response.status = 403
-        ctx.response.body = "Invalid authenticity token"
-        ctx.response.performed!
-        return nil
+        unless CsrfProtection.deferred?
+          CsrfProtection.reject(ctx.response)
+          return nil
+        end
+        ctx.forgery_failed = true
       end
 
       super
