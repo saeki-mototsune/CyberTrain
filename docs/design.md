@@ -2069,6 +2069,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: Basic and Digest authentication in the same change (no example needs them yet); options with Symbol keys (Params-like Strings keep one key type).
 - Verification (2026-12-11): compiled, test/http_token.rb (new); `script/gate`.
 
+### D124. `has_secure_token` fills a random Base58 token when a record is created (2026-12-11)
+
+- Context: the chat example gave each bot user a token with a hand-written `before_create` and `SecureRandom`, because CyberTrain had no `has_secure_token`. Rails models use it for API keys, invitations and links.
+- Decision: `has_secure_token :name, length: 24` registers a `before_create` callback that fills the column with `Cybertrain::Crypto.base58(length)` when it is blank, as Rails does. The model generator reads the line, checks that the column exists and is string or text, and emits `regenerate_<name>`, which writes a new token and saves. `generate_unique_secure_token(length:)` answers a token without a record. A length under 24 and any `on:` other than `:create` are refused (Spinel has no `after_initialize` hook to run `on: :initialize`). Uniqueness is left to a unique index, as in Rails.
+- Verification (2026-12-11): compiled, test/secure_token.rb, test/model.rb, test/gen_models_compiles.rb; CRuby, test/gen_models.rb and test/gen_model_validation.rb; `script/gate`.
+
 ### D125. CyberTrain ships Turbo, and `pin "@hotwired/turbo"` serves it (2026-12-11)
 
 - Context: an application that wanted Turbo pinned a CDN URL (and opened its Content Security Policy to that host) or copied turbo.js into `vendor/javascript` by hand, as the chat example did; Rails applications get it from the turbo-rails gem. gen may run compiled, so it cannot read a file that sits beside the framework's source.

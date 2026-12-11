@@ -1,0 +1,4 @@
+ok   a new record gets a Base58 token of the declared length before it is created
+ok   a token given before create is kept; regenerate_<attribute> saves a new one
+ok   has_secure_token refuses a short length and another on:
+3 tests, 18 assertions, 0 failures

@@ -80,6 +80,28 @@ module Cybertrain
       Crypto.hex(SecureRandom.random_bytes(bytes))
     end
 
+    # The digits and letters of Base58 (no 0, O, I or l), as SecureRandom.base58.
+    BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz".freeze
+
+    # `length` random Base58 characters, as Rails' SecureRandom.base58:
+    # each from a random byte modulo 58.
+    # @example
+    #   Cybertrain::Crypto.base58(24)   # => "pX9sCn3kQb7mWz2Rt5YvLh8D"
+    # @param length [Integer]
+    # @return [String]
+    # @api public
+    def self.base58(length = 16)
+      out = +""
+      bytes = SecureRandom.random_bytes(length)
+      i = 0
+      while i < length
+        k = bytes.getbyte(i) % 58
+        out << BASE58_ALPHABET[k, 1].to_s
+        i += 1
+      end
+      out
+    end
+
     # A random (version 4) UUID in lower-case hex, 8-4-4-4-12: 16 bytes
     # from SecureRandom with the version (byte 6's high nibble, 4) and the
     # variant (byte 8's two high bits, 10) set, as RFC 9562 says. A
