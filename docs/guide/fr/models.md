@@ -1,5 +1,5 @@
 ---
-source_sha256: a1b165f22a49b31b8b54b051c027d3a7d65cb3cdee5f090d4f72876bf4127d6f
+source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
 ---
 # Modèles et base de données
 
@@ -327,7 +327,10 @@ lit un paramètre date de la même façon.
 existent sous leurs noms Ruby, et chacun lève `ArgumentError` sur un texte
 qu’il ne sait pas lire. `strptime` accepte `%Y %m %d %H %M %S %L %z %Z %b %B
 %a %A %j %s %%` (`%Z` seulement `UTC`, `GMT` ou `Z`). `Time.at(ms / 1000.0)`
-transforme une époque en millisecondes en Time.
+transforme une époque en millisecondes en Time. Dans l’autre sens,
+`time.iso8601` (`iso8601(3)` pour les millisecondes), `xmlschema`, `httpdate`
+et `rfc2822` ne demandent pas de `require "time"`&nbsp;: le framework charge la
+bibliothèque time de Ruby.
 
 ### Les heures et le fuseau horaire
 
