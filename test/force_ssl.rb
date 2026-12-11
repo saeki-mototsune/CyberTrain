@@ -30,6 +30,9 @@ def build_config(hosts)
   c.pool_size = 1
   c.secret_key_base = "force-ssl-test-secret"
   c.log_level = :none
+  # Assigned, as config/app.rb does to keep forgery protection on in the
+  # test environment, where boot turns it off otherwise (docs/design.md D122).
+  c.csrf = true
   c
 end
 

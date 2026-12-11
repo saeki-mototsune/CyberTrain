@@ -40,6 +40,9 @@ config.encryption_key = "00112233445566778899aabbccddeeff00112233445566778899aab
 config.log_level = :none
 config.static_files = false
 config.views_root = VIEWS
+# Assigned, as config/app.rb does to keep forgery protection on in the test
+# environment, where boot turns it off otherwise (docs/design.md D122).
+config.csrf = true
 Cybertrain.config = config
 APP = Cybertrain::Application.new(router: Gen::Routes.build(Cybertrain::Router.new), url_resolver: Gen::Routes.url_resolver, config: config)
 APP.boot

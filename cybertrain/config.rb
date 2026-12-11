@@ -413,9 +413,11 @@ module Cybertrain
     attr_accessor :static_files
 
     # Whether non-GET requests must carry the CSRF token, `true`. A request
-    # without it gets 403. `cybertrain test` turns it off for its tests
-    # unless config/app.rb assigns it (Rails' test environment has
-    # forgery protection off).
+    # without it gets 403. In the test environment it is off unless
+    # config/app.rb assigns it (Rails' test environment has forgery
+    # protection off): `cybertrain test` turns it off for its tests, and
+    # Application#boot does for a server booted with CYBERTRAIN_ENV=test,
+    # which another test suite drives (docs/design.md D122).
     # @return [Boolean]
     # @api public
     attr_reader :csrf
@@ -430,13 +432,14 @@ module Cybertrain
     end
 
     # Whether {#csrf} was assigned (by config/app.rb or later), rather than
-    # left at its default: what `cybertrain test`'s boot asks.
+    # left at its default: what `cybertrain test`'s boot and a test
+    # environment's Application#boot ask.
     # @return [Boolean]
     # @api private
     def csrf_given? = @csrf_given
 
     # Sets {#csrf} to `value` unless it was given, without counting as
-    # given: `cybertrain test`'s default (forgery protection off).
+    # given: the test environment's default (forgery protection off).
     # @param value [Boolean]
     # @return [nil]
     # @api private

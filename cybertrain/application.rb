@@ -104,7 +104,9 @@ module Cybertrain
     # declared a policy) ->
     # Stream::Endpoint (unless stream_path is "") -> HealthCheck (unless
     # health_path is "") -> Static (if static_files) -> MethodOverride -> SessionStore ->
-    # CsrfProtection (if csrf; paths under csrf_exempt_prefixes pass it) ->
+    # CsrfProtection (if csrf, which a test environment's boot turns off
+    # unless config/app.rb assigned it; paths under csrf_exempt_prefixes
+    # pass it) ->
     # router. Built on first use, after boot has resolved the session secret.
     def stack
       built = @stack
@@ -215,14 +217,32 @@ module Cybertrain
       nil
     end
 
-    # Stage 3: the views (production parses every embedded template here;
-    # one that does not parse raises) and every other process-shared
-    # setting, in one place (D64).
+    # Stage 3: the test environment's defaults in the config
+    # (.apply_environment_defaults), the views (production parses every
+    # embedded template here; one that does not parse raises) and every
+    # other process-shared setting, in one place (D64).
     def apply_boot_settings
       @applying = true
+      Application.apply_environment_defaults(@config)
       Application.configure_views(@config, @views, @url_resolver)
       Runtime.apply(@config)
       @applying = false
+      nil
+    end
+
+    # What the test environment changes in a config before its stack is
+    # built (docs/design.md D122): forgery protection off unless
+    # config/app.rb assigned `csrf`, as in Rails' test environment, so a
+    # server another test suite drives (`cybertrain server` with
+    # CYBERTRAIN_ENV=test, the built binary's `server`) takes a form
+    # without a token, as `cybertrain test` does
+    # (Test::Bundle.boot). Not counted as given, and nothing in another
+    # environment.
+    # @param c [Config]
+    # @return [nil]
+    # @api private
+    def self.apply_environment_defaults(c)
+      c.csrf_unless_given(false) if c.test?
       nil
     end
 

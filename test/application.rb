@@ -356,6 +356,9 @@ Cybertrain.configure do |c|
   c.secret_key_path = "#{ROOT}/tmp/secret_key"
   c.log_level = :warn
   c.port = 0
+  # Assigned, as config/app.rb does to keep forgery protection on in the
+  # test environment, where boot turns it off otherwise (docs/design.md D122).
+  c.csrf = true
 end
 
 test "Cybertrain.configure fills the process-wide config" do
