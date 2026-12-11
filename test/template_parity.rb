@@ -55,7 +55,7 @@ def parity_sources
   table["syntax/space_before_paren.html.erb"] = "<%= name.center (9) %>\n"
   table["syntax/assignment_in_output.html.erb"] = "<%= x = 1 %>\n"
   table["syntax/stray_end.html.erb"] = "<p>x</p>\n<% end %>\n"
-  table["syntax/hashrocket.html.erb"] = "<%= { \"a\" => 1 }.size %>\n"
+  table["syntax/interpolated_key.html.erb"] = "<%= { \"a\#{1}\" => 1 }.size %>\n"
   table
 end
 
@@ -148,7 +148,7 @@ end
 FAILURES = ["errors/undefined_helper", "errors/undefined_method", "errors/each_on_scalar", "errors/zero",
             "errors/missing_local", "errors/unknown_local", "errors/in_partial", "errors/nope",
             "syntax/unclosed_if", "syntax/unclosed_tag", "syntax/reserved_word", "syntax/constant",
-            "syntax/space_before_paren", "syntax/assignment_in_output", "syntax/stray_end", "syntax/hashrocket"]
+            "syntax/space_before_paren", "syntax/assignment_in_output", "syntax/stray_end", "syntax/interpolated_key"]
 
 FAILURES.each do |page|
   test "#{page} fails the same way in all three" do

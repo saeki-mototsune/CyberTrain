@@ -1,5 +1,5 @@
 ---
-source_sha256: ba326f2393b39badc826aa97f61710536b8cecdcf50af58a3a740e573bffbdc8
+source_sha256: b1378cda2869f1d991c7ec1881aabee9f31d136499ebf3a34ec32e536568b6d2
 ---
 # Cybertrain 模板语言参考
 
@@ -74,7 +74,7 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，
 | Symbol | `:title` | 只能由标识符字符组成——没有 `:"quoted"`，也没有 `:+` 这样的运算符符号 |
 | `nil` / `true` / `false` | | |
 | Array | `[1, "a", :b]`、`[]` | 元素可以是完整的表达式 |
-| Hash | `{ a: 1, b: "x" }`、`{}` | **只支持符号风格的键**，形式与关键字参数相同；不支持 `"key" => value` 哈希火箭写法 |
+| Hash | `{ a: 1, b: "x" }`、`{ "data-id": 1 }`、`{ "data-id" => 1, :b => 2 }`、`{}` | 关键字参数也接受同样的键（`class_names("item", "item--unread" => @unread)`）；所有键都是 String，所以 `:b` 和 `"b"` 是同一个键；带引号的键不能插值 |
 
 双引号字符串支持 `#{...}` 插值（任意完整表达式，可以嵌套），并支持 `\n \t \r \0 \e \s`、`\"`、`\\`；其他任何被转义的字符原样通过。不含 `#{}` 的字符串编译为普通字面量；含插值的字符串编译为一系列字面量片段和表达式。
 

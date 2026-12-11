@@ -1,5 +1,5 @@
 ---
-source_sha256: ba326f2393b39badc826aa97f61710536b8cecdcf50af58a3a740e573bffbdc8
+source_sha256: b1378cda2869f1d991c7ec1881aabee9f31d136499ebf3a34ec32e536568b6d2
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -74,7 +74,7 @@ Une balise de commentaire dont le contenu commence par `locals:` **et qui est la
 | Symbol | `:title` | caractères d’identifiant uniquement — pas de `:"quoted"`, pas de symboles d’opérateur à la `:+` |
 | `nil` / `true` / `false` | | |
 | Array | `[1, "a", :b]`, `[]` | les éléments sont des expressions complètes |
-| Hash | `{ a: 1, b: "x" }`, `{}` | **clés de style symbole uniquement**, même forme que les arguments nommés&nbsp;; pas de hashrocket `"key" => value` |
+| Hash | `{ a: 1, b: "x" }`, `{ "data-id": 1 }`, `{ "data-id" => 1, :b => 2 }`, `{}` | les arguments nommés prennent les mêmes clés (`class_names("item", "item--unread" => @unread)`)&nbsp;; chaque clé est une String, donc `:b` et `"b"` sont une seule clé&nbsp;; une clé entre guillemets ne prend pas d’interpolation |
 
 Les chaînes entre guillemets doubles interpolent `#{...}` (n’importe quelle expression complète, imbricable) et acceptent `\n \t \r \0 \e \s`, `\"`, `\\`&nbsp;; tout autre caractère échappé passe tel quel. Une chaîne sans `#{}` se compile en un littéral simple&nbsp;; une chaîne avec interpolation se compile en une séquence de morceaux littéraux et d’expressions.
 
