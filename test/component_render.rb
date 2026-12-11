@@ -170,6 +170,56 @@ class PillComponent < Cybertrain::Component
   end
 end
 
+# Public methods with parameters its template calls with arguments, in the
+# shape gen/components.rb emits (view_method_with_args? /
+# call_view_method_with, HelpersEmitter's arms).
+class TallyComponent < Cybertrain::Component
+  def initialize(count:)
+    @count = count
+  end
+
+  def view_assigns
+    { "count" => @count }
+  end
+
+  def times(n) = Cybertrain::Cast.int(@count) * Cybertrain::Cast.int(n)
+
+  def label(text, suffix = "!", tone: "plain") = "#{tone}:#{text}#{suffix}"
+
+  def view_method_with_args?(name)
+    case name
+    when "times", "label" then true
+    else false
+    end
+  end
+
+  def call_view_method_with(name, args, kwargs)
+    case name
+    when "times"
+      Cybertrain::Template::Helpers.helper_arity!(name, args, 1, 1)
+      Cybertrain::Template::Helpers.helper_no_keywords!(name, kwargs)
+      times(args[0])
+    when "label"
+      Cybertrain::Template::Helpers.helper_arity!(name, args, 1, 2)
+      Cybertrain::Template::Helpers.helper_keywords!(name, kwargs, ["tone"], 0)
+      if args.size >= 2 && kwargs.key?("tone") then label(args[0], args[1], tone: kwargs["tone"])
+      elsif args.size >= 2 then label(args[0], args[1])
+      elsif kwargs.key?("tone") then label(args[0], tone: kwargs["tone"])
+      else label(args[0])
+      end
+    else nil
+    end
+  end
+
+  def component_name
+    "tally"
+  end
+
+  def component_template
+    "__components/tally_component.html.erb"
+  end
+end
+
 module Gen
   module Components
     def self.build(name, kwargs)
@@ -188,6 +238,9 @@ module Gen
       when "probe"
         Cybertrain::Component.check_keywords!(name, kwargs, Array.new(0) { "" }, 0)
         ::ProbeComponent.new
+      when "tally"
+        Cybertrain::Component.check_keywords!(name, kwargs, ["count"], 1)
+        ::TallyComponent.new(count: kwargs["count"])
       when "loop"
         Cybertrain::Component.check_keywords!(name, kwargs, Array.new(0) { "" }, 0)
         ::LoopComponent.new
@@ -221,6 +274,7 @@ FILES = {
   "app/components/loop_component.html.erb" => "<%= render component: \"loop\" %>",
   "app/components/comment_component.html.erb" => "<li><%= comment_counter %>:<%= comment %></li>",
   "app/components/pill_component.html.erb" => "<i><%= pill %></i>",
+  "app/components/tally_component.html.erb" => "<%= times(3) %>|<%= label(count) %>|<%= label \"a\", \"?\", tone: \"hot\" %>|<%= label(\"b\", tone: \"cold\") %>",
   "app/views/shared/_note.html.erb" => "<i><%= text %></i>",
   "app/components/probe_component.html.erb" => "<%= secret %>|<%= render \"shared/probe\" %>",
   "app/views/shared/_probe.html.erb" => "<%= secret %>",
@@ -329,6 +383,10 @@ end
 
 test "a bare partial in a component template comes from app/components/, not app/views/components/" do
   assert_equal "<em>component chip B</em>", render_inline("<%= render component: \"badge\", label: \"B\" %>")
+end
+
+test "a component's methods with parameters take the template's arguments" do
+  assert_equal "6|plain:2!|hot:a?|cold:b!", render_inline("<%= render component: \"tally\", count: 2 %>")
 end
 
 test "the derived names of the base class" do
