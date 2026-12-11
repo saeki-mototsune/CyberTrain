@@ -1410,7 +1410,8 @@ test "--invite-only's user command reads the password from stdin when not given"
   assert_includes command, "    rescue Cybertrain::DB::Error\n"
   club_spec = read("club/test/integration/first_run_test.rb")
   assert_includes club_spec, "require \"test_helper\"\nrequire_relative \"../../app/commands/user_command\"\n\nclass FirstRunTest < ActionDispatch::IntegrationTest\n"
-  assert_includes club_spec, "    browser.peer_address = address\n"
+  assert_includes club_spec, "    get setup_link, headers: { \"REMOTE_ADDR\" => \"203.0.113.7\" }\n"
+  assert club_spec.index("peer_address").nil?
   assert_includes club_spec, "  test \"CLUB_SETUP_OPEN opens /setup to any address with the token until a user exists\" do\n"
   assert_includes club_spec, "  test \"/setup without the token, or with a wrong one, is a 404\" do\n"
   assert_includes club_spec, "    { token: SetupController.setup_token,\n"
@@ -2105,7 +2106,8 @@ test "account pages: the generated test" do
   assert_includes spec, "    with_forgery_protection do\n      patch \"/account\", params: { user: { current_password: \"password\", email_address: \"eve@example.com\" } }\n" \
                         "      assert_response :forbidden\n"
   # M1: ten addresses, one user; M3: a table that refers to users.
-  assert_includes spec, "      browser.peer_address = \"203.0.113.\#{count + 1}\"\n"
+  assert_includes spec, "                        headers: { \"REMOTE_ADDR\" => \"203.0.113.\#{count + 1}\" }\n"
+  assert spec.index("peer_address").nil?
   assert_includes spec, "      c.execute(\"CREATE TABLE account_notes (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id))\")\n"
   assert_includes spec, "      assert_includes log.string, \" ERROR \"\n      assert_includes log.string, \"account not deleted: FOREIGN KEY constraint failed\"\n"
   assert_includes spec, "      Cybertrain::Password.iterations = Cybertrain::Password::TEST_ITERATIONS + 1\n"
