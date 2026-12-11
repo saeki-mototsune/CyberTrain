@@ -16,6 +16,14 @@ module Cybertrain
   class RecordNotFound < StandardError
   end
 
+  # Raised when a record loaded through `select(...)` is asked for a
+  # column the select left out: its reader, {Model#read_attribute}, or a
+  # belongs_to reader that needs the foreign key. The message is Rails'
+  # (`missing attribute 'title' for Post`).
+  # @api public
+  class MissingAttributeError < StandardError
+  end
+
   # Raised by {Model#save!} when validation fails; the message is
   # `"Validation failed: "` plus the record's full messages.
   # @api public
@@ -559,6 +567,77 @@ module Cybertrain
       # them, and an Errors (with its Hash and seed Array) per record was a
       # few dozen allocations per request.
       @errors = nil
+      # The columns a `select(...)` left out of this record's row (SQL
+      # names), shared by every record of one load; empty for a whole row.
+      @missing_columns = Model::NO_COLUMNS
+    end
+
+    # The empty column list a whole record holds (never written into).
+    NO_COLUMNS = Array.new(0) { "" }
+
+    # Marks the columns a `select(...)` left out (the generated Relation
+    # calls it on each record it loads); their readers then raise
+    # {MissingAttributeError}.
+    # @api private
+    def missing_columns!(columns)
+      @missing_columns = columns
+      nil
+    end
+
+    # Whether the column `name` (its SQL name) was left out of this
+    # record's row by `select(...)`.
+    # @param name [String]
+    # @return [Boolean]
+    # @api public
+    def attribute_missing?(name)
+      return false if @missing_columns.empty?
+
+      @missing_columns.include?(name)
+    end
+
+    # Raises {MissingAttributeError} when `select(...)` left the column
+    # `name` (its SQL name) out of this record's row. Every generated
+    # column reader calls it first.
+    # @api private
+    def require_attribute!(name)
+      return nil if @missing_columns.empty?
+      return nil unless @missing_columns.include?(name)
+
+      raise MissingAttributeError, "missing attribute '#{name}' for #{model_name}"
+    end
+
+    # The SQL column a read_attribute / write_attribute key names: the key
+    # itself, or for a renamed reader (`class_column`) its column.
+    def attribute_column_of(key)
+      name = Key.string_of(key)
+      return name if self.class.column_names.include?(name)
+      return name[0, name.size - 7] if name.end_with?("_column")
+
+      name
+    end
+
+    # {#require_attribute!} for a read_attribute key.
+    # @api private
+    def require_attribute_key!(key)
+      return nil if @missing_columns.empty?
+
+      require_attribute!(attribute_column_of(key))
+    end
+
+    # The generated write_attribute calls this on a record loaded through
+    # `select(...)`: a column written is no longer missing, so its reader
+    # answers the value and `save` writes it.
+    # @api private
+    def attribute_written!(key)
+      return nil if @missing_columns.empty?
+
+      name = attribute_column_of(key)
+      return nil unless @missing_columns.include?(name)
+
+      kept = Array.new(0) { "" }
+      @missing_columns.each { |c| kept << c unless c == name }
+      @missing_columns = kept
+      nil
     end
 
     def set_id(v)
@@ -762,6 +841,7 @@ module Cybertrain
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id]) }
       raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
       load_row(found[0])
+      @missing_columns = Model::NO_COLUMNS
       reset_association_caches
       self
     end
@@ -776,7 +856,8 @@ module Cybertrain
       @id != 0 && @id == other.id && model_name == other.model_name
     end
 
-    # Every column, keyed by its SQL name, `"id"` first, with typed values.
+    # Every column, keyed by its SQL name, `"id"` first, with typed values;
+    # a column `select(...)` left out of the record is not in it.
     # @example
     #   article.attributes
     #   # => {"id" => 1, "title" => "Hello", "body" => "...", "created_at" => 2026-10-05 09:00:00 UTC, ...}
@@ -785,7 +866,9 @@ module Cybertrain
     def attributes
       attrs = { "id" => read_attribute(:id) }
       self.class.column_names.each do |column|
-        attrs[column] = read_attribute(column.to_sym) unless column == "id"
+        next if column == "id" || attribute_missing?(column)
+
+        attrs[column] = read_attribute(column.to_sym)
       end
       attrs
     end
@@ -887,7 +970,7 @@ module Cybertrain
       binds = row.values
       binds.clear
       row.each do |k, v|
-        next if skipped.include?(k)
+        next if skipped.include?(k) || attribute_missing?(k)
 
         sets << "#{Cybertrain::DB::Dialect.quote_ident(k)} = ?"
         binds << v
