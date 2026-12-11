@@ -52,7 +52,7 @@ ok   syntax/space_before_paren fails the same way in all three
 ok   syntax/assignment_in_output fails the same way in all three
   Cybertrain::Template::SyntaxError: syntax/stray_end:2: 'end' without an opening block
 ok   syntax/stray_end fails the same way in all three
-  Cybertrain::Template::SyntaxError: syntax/hashrocket:1: unexpected 'a' in '{ "a" => 1 }.size'
-ok   syntax/hashrocket fails the same way in all three
+  Cybertrain::Template::SyntaxError: syntax/interpolated_key:1: a quoted key takes no interpolation in '{ "a#{1}" => 1 }.size'
+ok   syntax/interpolated_key fails the same way in all three
 ok   an edited file is picked up in development only; the cached and embedded engines keep what they parsed
 20 tests, 58 assertions, 0 failures

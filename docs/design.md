@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D128. Template Hashes and keyword arguments take quoted and `=>` keys (2026-12-11)
+
+- Context: the template grammar read only `name:` keys, so `class_names("item", "item--unread" => x)`, `data: { "turbo-confirm" => ... }` and `"aria-label": ...` were syntax errors, and the chat example spliced a modifier class in with `<% if %>` inside the attribute. Rails views write all three.
+- Decision: the expression tokenizer reads a quoted string followed by `:` and a space (or the end) as a label, unless it follows `?` (a ternary's branch, as Ruby reads `on ? "a": "b"`); `=>` is an operator; a Hash literal and an argument list take `"key" =>`, `'key' =>` and `:key =>` keys as well as labels. Every key stays a String, as before (`:b` and `"b"` are one key). A quoted key with interpolation is refused ("a quoted key takes no interpolation"). The keys reach helpers as keyword arguments, so `class_names` and the tag builder need no change; an attribute name with a space is refused at render, as one from a Hash was.
+- Verification (2026-12-11): compiled, test/template_parser.rb (also CRuby), test/template_tag.rb, test/template_parity.rb (its hashrocket failure page is now an interpolated key), test/template_lexer.rb, test/template_interpreter.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.
