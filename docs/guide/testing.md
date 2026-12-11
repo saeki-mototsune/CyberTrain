@@ -369,10 +369,11 @@ test: `sign_in_as users(:one)` (fixture users' password is `"password"`;
 page, for requests inside `with_forgery_protection`), and
 `open_session`, a second browser with cookies of its own (`phone =
 open_session`, then `phone.sign_in_as users(:two)` and `phone.get ...`).
-Every request comes from `127.0.0.1`; a test that needs another client
-address makes its own `client = Cybertrain::Test::Client.new(Cybertrain::Test.app)`
-and sets `client.peer_address = "203.0.113.7"` (the client's own methods
-are `client.get(path, headers)` and `client.post(path, fields, headers)`).
+Every request comes from `127.0.0.1`; one that should come from another
+client address says so with `headers: { "REMOTE_ADDR" => "203.0.113.7" }`,
+as in Rails. The address is that request's alone (it is not sent as a
+header, and the next request, a followed redirect too, comes from
+`127.0.0.1` again).
 
 ## Assertions
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 63a21333a85578262d4992e34286281d87181f221280d3ec5657fc58a152cdb6
+source_sha256: 14f483f5ae3c1d74496fcce902834d7ec2b258b93a4b40952923942ccc602839
 ---
 # Tester une application
 
@@ -408,11 +408,12 @@ connecté »), `sign_out`,
 d’une page, pour les requêtes dans `with_forgery_protection`), et
 `open_session`, un second navigateur avec ses
 propres cookies (`phone = open_session`, puis `phone.sign_in_as users(:two)`
-et `phone.get ...`). Chaque requête vient de `127.0.0.1`&nbsp;; un test qui a
-besoin d’une autre adresse cliente crée son propre
-`client = Cybertrain::Test::Client.new(Cybertrain::Test.app)` et règle
-`client.peer_address = "203.0.113.7"` (les méthodes propres au client sont
-`client.get(path, headers)` et `client.post(path, fields, headers)`).
+et `phone.get ...`). Chaque requête vient de `127.0.0.1`&nbsp;; celle qui doit
+venir d’une autre adresse cliente le dit avec
+`headers: { "REMOTE_ADDR" => "203.0.113.7" }`, comme dans Rails. L’adresse
+n’appartient qu’à cette requête (elle n’est pas envoyée comme en-tête, et la
+requête suivante, une redirection suivie comprise, vient de nouveau de
+`127.0.0.1`).
 
 ## Assertions
 
