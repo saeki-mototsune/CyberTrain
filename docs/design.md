@@ -2075,6 +2075,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: `has_secure_token :name, length: 24` registers a `before_create` callback that fills the column with `Cybertrain::Crypto.base58(length)` when it is blank, as Rails does. The model generator reads the line, checks that the column exists and is string or text, and emits `regenerate_<name>`, which writes a new token and saves. `generate_unique_secure_token(length:)` answers a token without a record. A length under 24 and any `on:` other than `:create` are refused (Spinel has no `after_initialize` hook to run `on: :initialize`). Uniqueness is left to a unique index, as in Rails.
 - Verification (2026-12-11): compiled, test/secure_token.rb, test/model.rb, test/gen_models_compiles.rb; CRuby, test/gen_models.rb and test/gen_model_validation.rb; `script/gate`.
 
+### D126. The framework requires Ruby's time library (2026-12-11)
+
+- Context: `time.iso8601` compiled in a lone program but not in an application: `spin flags` passes `--strict-require`, under which Spinel, like CRuby, has Time#iso8601, #xmlschema, #httpdate and #rfc2822 only after `require "time"` ("unsupported call ... `iso8601`"). The chat example formatted its times with `Cybertrain::Cast.iso8601` instead. Rails applications never require it, as Active Support does.
+- Decision: cybertrain/time_ext.rb, which the core loads, starts with `require "time"`, so those instance methods work in every application, compiled and in the CRuby preview. Its own Time.iso8601, Time.rfc2822 and Time.strptime are defined after the require and so replace the library's. `Cast.iso8601` stays the `as_json` format (UTC, milliseconds).
+- Verification (2026-12-11): compiled and CRuby, test/time_ext.rb; compiled, test/cast_types.rb, test/model.rb, test/zoned_time.rb; `script/gate`.
+
 ### D125. CyberTrain ships Turbo, and `pin "@hotwired/turbo"` serves it (2026-12-11)
 
 - Context: an application that wanted Turbo pinned a CDN URL (and opened its Content Security Policy to that host) or copied turbo.js into `vendor/javascript` by hand, as the chat example did; Rails applications get it from the turbo-rails gem. gen may run compiled, so it cannot read a file that sits beside the framework's source.
