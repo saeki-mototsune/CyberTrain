@@ -1,5 +1,5 @@
 ---
-source_sha256: 111a6dbe34d7b43434a66a058440cc1456487f7081f1dd73cb65f5fccd046710
+source_sha256: 5bf2561cd32a99df7e4f851090ad752632bd93a4c40c26e5ccc0daaf46710752
 ---
 # アップグレード
 
@@ -186,6 +186,10 @@ cybertrain build
 json カラムは、行を読み込んだときではなく、そのリーダーが初めて呼ばれたときにパースされるようになりました（[JSON のカラム](models.md#json-columns)）。そのため、`app/models` で json カラムの ivar（`@meta`）を読むコードは、それまで仮の値を見ます：代わりにリーダー（`meta`）で読んでください（json カラムごとに `grep -rn '@meta' app/models`）。カラムを読まずに保存したレコードは、保存されていたテキストをそのまま書き戻します。0.5 は `JSON.generate` で書き直していました（JSON のオブジェクトでないテキストは `{}`）。
 
 `select(:a, :b)` が加わりました（[条件と検索](models.md#conditions-and-finders)）。`select` という名前のスコープは `spin run gen` が拒むようになったので、名前を変えてください。カラムのリーダーはすべて、カラムが読み込まれたかを確かめるメソッドになったので、レコードのリーダーは比較が一回増えます。すべてのカラムを読み込んだレコードでは、ほかに何も変わりません。
+
+### 0.5 から：テスト
+
+`CYBERTRAIN_ENV=test` で起動したサーバー（`cybertrain server`、またはビルド済みバイナリの `server`）は、`config/app.rb` が `csrf` を設定しない限り、CSRF トークンを要求しなくなりました。`cybertrain test` はすでにそうしていました（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境で `Application` を起動してこの検査を期待する独自のテストは、`c.csrf = true` を設定します。`cybertrain test` は変わりません。
 
 ## 0.5.0 から 0.5.1 へ
 

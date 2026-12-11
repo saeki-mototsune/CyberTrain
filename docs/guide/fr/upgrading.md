@@ -1,5 +1,5 @@
 ---
-source_sha256: 111a6dbe34d7b43434a66a058440cc1456487f7081f1dd73cb65f5fccd046710
+source_sha256: 5bf2561cd32a99df7e4f851090ad752632bd93a4c40c26e5ccc0daaf46710752
 ---
 # Mise à jour
 
@@ -258,6 +258,16 @@ renommez-le. Chaque lecteur de colonne est désormais une méthode qui vérifie
 que la colonne a été chargée, si bien que les lecteurs d’un enregistrement
 coûtent une comparaison de plus&nbsp;; rien d’autre ne change pour un
 enregistrement chargé en entier.
+
+### Depuis 0.5&nbsp;: tests
+
+Un serveur démarré avec `CYBERTRAIN_ENV=test` (`cybertrain server`, ou le
+`server` d’un binaire construit) ne demande plus le jeton CSRF sauf si
+`config/app.rb` règle `csrf`, comme le faisait déjà `cybertrain test`
+([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite)).
+Un test à vous qui démarre une `Application` dans l’environnement de test
+et attend la vérification règle `c.csrf = true`. `cybertrain test` ne change
+pas.
 
 ## De 0.5.0 à 0.5.1
 

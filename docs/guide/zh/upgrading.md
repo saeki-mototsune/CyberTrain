@@ -1,5 +1,5 @@
 ---
-source_sha256: 111a6dbe34d7b43434a66a058440cc1456487f7081f1dd73cb65f5fccd046710
+source_sha256: 5bf2561cd32a99df7e4f851090ad752632bd93a4c40c26e5ccc0daaf46710752
 ---
 # 升级
 
@@ -186,6 +186,10 @@ cybertrain build
 json 列现在在其读取方法第一次被调用时才解析，不再在加载行时解析（[JSON 列](models.md#json-columns)），因此 `app/models` 中读取 json 列 ivar（`@meta`）的代码在那之前看到的是一个占位值：请改用读取方法（`meta`）读取（对每个 json 列执行 `grep -rn '@meta' app/models`）。未读取该列就保存的记录会把存储的文本原样写回，而 0.5 会经 `JSON.generate` 重新写入（不是 JSON 对象的文本写成 `{}`）。
 
 新增了 `select(:a, :b)`（[条件与查找](models.md#conditions-and-finders)）：名为 `select` 的作用域现在会被 `spin run gen` 拒绝，请改名。每个列的读取方法现在都是一个检查该列是否已读取的方法，因此记录的读取方法多一次比较；对读取了全部列的记录，其他一切不变。
+
+### 从 0.5：测试
+
+以 `CYBERTRAIN_ENV=test` 启动的服务器（`cybertrain server`，或已构建二进制文件的 `server`）不再要求 CSRF 令牌，除非 `config/app.rb` 设置了 `csrf`，这与 `cybertrain test` 原有的做法一致（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。你自己的测试如果在测试环境中启动 `Application` 并期望这项检查，就设置 `c.csrf = true`。`cybertrain test` 没有变化。
 
 ## 从 0.5.0 到 0.5.1
 

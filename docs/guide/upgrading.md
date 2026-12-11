@@ -349,6 +349,15 @@ column reader is now a method that checks the column was loaded, so a
 record's readers cost one comparison more; nothing else changes for a record
 loaded whole.
 
+### From 0.5: testing
+
+A server booted with `CYBERTRAIN_ENV=test` (`cybertrain server`, or a built
+binary's `server`) no longer asks for the CSRF token unless `config/app.rb`
+assigns `csrf`, as `cybertrain test` already did
+([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)).
+A test of your own that boots an `Application` in the test environment and
+expects the check assigns `c.csrf = true`. `cybertrain test` is unchanged.
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports
