@@ -11,7 +11,7 @@ module Cybertrain
   # CYBERTRAIN_SESSION_PARTITIONED, CYBERTRAIN_MAX_PAGE, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
   # CYBERTRAIN_WORKER, CYBERTRAIN_I18N_DEFAULT_LOCALE, CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS,
   # CYBERTRAIN_AUTH_LOCKOUT_PERIOD, CYBERTRAIN_AUTH_REMEMBER_FOR,
-  # CYBERTRAIN_AUTH_IDLE_TIMEOUT); config/app.rb then adjusts them:
+  # CYBERTRAIN_AUTH_IDLE_TIMEOUT, CYBERTRAIN_TEST_CLOCK); config/app.rb then adjusts them:
   #
   #   Cybertrain.configure do |c|
   #     c.port = 3000
@@ -473,6 +473,17 @@ module Cybertrain
     # @return [Array<String>]
     # @api public
     attr_accessor :csrf_exempt_prefixes
+
+    # Whether a request's `X-Cybertrain-Test-Time` header sets the clock
+    # while it runs (TestClock), `false`, from `CYBERTRAIN_TEST_CLOCK` (`1`
+    # or `true`). For a server another test suite drives (a Rails
+    # application's specs through cybertrain-rails), whose `travel_to`
+    # cannot reach this process's Clock. Test environment only: boot
+    # refuses it anywhere else ({#test_clock_error}). The clock is
+    # process-wide, so the driver sends one request at a time.
+    # @return [Boolean]
+    # @api public
+    attr_accessor :test_clock
 
     # The largest request body the server accepts, in bytes, `10485760`
     # (10 MiB); a longer one is answered 413 before the body is read. Raise
@@ -1324,10 +1335,10 @@ module Cybertrain
     end
 
     # True only for "1" or "true" (what CYBERTRAIN_SESSION_PARTITIONED,
-    # CYBERTRAIN_TRUSTED_PROXY, CYBERTRAIN_HTTP_ALLOW_PRIVATE and
-    # CYBERTRAIN_FORCE_SSL turn on with); any other text is false, not an
-    # error. Takes the text, not the variable's name: the ENV read stays
-    # at the call site with a literal key.
+    # CYBERTRAIN_TRUSTED_PROXY, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
+    # CYBERTRAIN_TEST_CLOCK and CYBERTRAIN_FORCE_SSL turn on with); any
+    # other text is false, not an error. Takes the text, not the variable's
+    # name: the ENV read stays at the call site with a literal key.
     def self.flag_text?(configured)
       configured == "1" || configured == "true"
     end
@@ -1432,6 +1443,8 @@ module Cybertrain
       @upload_root = "storage/uploads"
       @upload_root_given = false
       @http_allow_private = Config.flag_text?(ENV["CYBERTRAIN_HTTP_ALLOW_PRIVATE"] || "")
+      # TestClock's switch; test_clock_error refuses it outside test.
+      @test_clock = Config.flag_text?(ENV["CYBERTRAIN_TEST_CLOCK"] || "")
       # Mailer's settings (CYBERTRAIN_SMTP_*). Assigned here, not in a
       # helper: an ivar first set outside initialize is boxed.
       @smtp_host = Config.env_or("CYBERTRAIN_SMTP_HOST", "")

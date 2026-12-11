@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e38196ca27be38a17ef881b49f9958c4ebc856b98d89b335cd980eb4e93bb27
+source_sha256: db05c890484dfe75cfc7a81e9a07d10b131701089099fce01325837f8aa027ab
 ---
 # アップグレード
 
@@ -182,6 +182,10 @@ cybertrain build
    0.5 は書き直されたセルを読めるので、0.5 に戻すときにバックアップからの復元は要りません。ただし 0.5 自身の比較は、Rails の行を外していたのと同じように、それらを外します。
 2. 自分のコードに古いテキストが無いか探します：秒ちょうどの時刻を `.000000` 付きで書いた SQL の文字列やテストです（`grep -rn '\.000000' app lib test`）。`Cybertrain::Cast.sql_datetime(time)` は、それを付けないテキストを返すようになりました。SQLite では datetime カラムへの `pluck_str` と `execute` も同じです。MySQL ではこの二つは今もサーバーのテキストを `.000000` 付きで返すので、そういうテストはそのままにします。`spin run gen` は `gen/test/data.rb` のフィクスチャの行も同じように書き直します。
 3. MySQL では何もすることはありません：カラムは `DATETIME` で、渡されたテキストがどちらでも、サーバーが時刻として比べます。
+
+### 0.5 から：テスト
+
+`CYBERTRAIN_ENV=test` で起動したサーバー（`cybertrain server`、またはビルド済みバイナリの `server`）は、`config/app.rb` が `csrf` を設定しない限り、CSRF トークンを要求しなくなりました。`cybertrain test` はすでにそうしていました（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境で `Application` を起動してこの検査を期待する独自のテストは、`c.csrf = true` を設定します。`cybertrain test` は変わりません。
 
 ## 0.5.0 から 0.5.1 へ
 

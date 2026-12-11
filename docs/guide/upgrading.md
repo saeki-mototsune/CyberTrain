@@ -334,6 +334,15 @@ fixed by the upgrade alone. Three things are left to do:
 3. On MySQL there is nothing to do: the column is a `DATETIME`, which the
    server compares as a time, whichever text it was given.
 
+### From 0.5: testing
+
+A server booted with `CYBERTRAIN_ENV=test` (`cybertrain server`, or a built
+binary's `server`) no longer asks for the CSRF token unless `config/app.rb`
+assigns `csrf`, as `cybertrain test` already did
+([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)).
+A test of your own that boots an `Application` in the test environment and
+expects the check assigns `c.csrf = true`. `cybertrain test` is unchanged.
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports

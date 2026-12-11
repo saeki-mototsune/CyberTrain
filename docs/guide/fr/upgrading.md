@@ -1,5 +1,5 @@
 ---
-source_sha256: 4e38196ca27be38a17ef881b49f9958c4ebc856b98d89b335cd980eb4e93bb27
+source_sha256: db05c890484dfe75cfc7a81e9a07d10b131701089099fce01325837f8aa027ab
 ---
 # Mise à jour
 
@@ -242,6 +242,16 @@ Il reste trois choses à faire&nbsp;:
    `gen/test/data.rb`.
 3. Sur MySQL il n’y a rien à faire&nbsp;: la colonne est une `DATETIME`, que
    le serveur compare comme une heure, quel que soit le texte reçu.
+
+### Depuis 0.5&nbsp;: tests
+
+Un serveur démarré avec `CYBERTRAIN_ENV=test` (`cybertrain server`, ou le
+`server` d’un binaire construit) ne demande plus le jeton CSRF sauf si
+`config/app.rb` règle `csrf`, comme le faisait déjà `cybertrain test`
+([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite)).
+Un test à vous qui démarre une `Application` dans l’environnement de test
+et attend la vérification règle `c.csrf = true`. `cybertrain test` ne change
+pas.
 
 ## De 0.5.0 à 0.5.1
 

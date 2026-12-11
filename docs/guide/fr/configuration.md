@@ -1,5 +1,5 @@
 ---
-source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
+source_sha256: 809aa0044831f798eda4d8833704588a18884bb019a211cc69393dac7d86d9a1
 ---
 # Configuration
 
@@ -67,6 +67,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`&nbsp;; aussi `tls` (TLS implicite) ou `none` (texte en clair, identifiants vers le loopback uniquement)&nbsp;; les deux modes TLS demandent `require "cybertrain/net/tls"` dans `bin/<app>.rb`&nbsp;: `require "cybertrain"` le charge, `cybertrain/core` et `cybertrain/mailer` non ([Sous-systèmes](how-it-works.md#subsystems)) |
 | `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` dans l’environnement de test, `:smtp` dans tous les autres&nbsp;: `:test` garde chaque courriel dans `Cybertrain::Mailer.deliveries` au lieu de l’envoyer ([Tester les courriels](testing.md#testing-mail))&nbsp;; hors de l’environnement de test il démarre avec un avertissement et n’envoie rien&nbsp;; toute autre valeur arrête le démarrage&nbsp;; `cybertrain test` utilise `:test` sauf si `config/app.rb` le règle, quoi que dise la variable. |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`&nbsp;: le fichier que `cybertrain test` supprime, migre et sur lequel il exécute les tests, à la place de `storage/test.sqlite3`&nbsp;; un chemin de fichier (pas `:memory:` ni une URI `file:`). Un fichier existant n’est supprimé que si `cybertrain test` l’a créé (il marque ses bases), s’il est le `storage/test.sqlite3` de cette application ou s’il est vide&nbsp;; tout autre, et la base de développement ou de production, est refusé avec le code de sortie 2 sans rien supprimer ([Exécuter les tests](testing.md#running-the-tests)) |
+| `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`&nbsp;; `1` ou `true` exécute une requête qui porte `X-Cybertrain-Test-Time: <secondes depuis l’époque>` à cet instant, pour un serveur qu’une autre suite de tests pilote ([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite))&nbsp;; environnement de test seulement&nbsp;: ailleurs, il arrête le démarrage |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`&nbsp;: la locale dans laquelle commence chaque requête, un nom comme `ja` ou `pt-BR` (voir [Locales](#locales))&nbsp;; toute autre valeur arrête le démarrage |
 | `CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS` | `auth_lockout_attempts` | `10`&nbsp;: mauvais mots de passe avant qu’un compte soit verrouillé&nbsp;; `0` désactive le verrouillage (voir [Réglages de l’authentification](#authentication-settings)) |
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`&nbsp;: durée d’un verrouillage en secondes&nbsp;; au moins 1 |
@@ -100,7 +101,7 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `session_secure` | `true` en production, `false` ailleurs | Marque le cookie de session `Secure`&nbsp;; `SameSite=None` et `Partitioned` ajoutent `Secure` de toute façon |
 | `pool_size` | `4` | Connexions SQLite dans le pool |
 | `static_files` | `true` | Si `public/` est servi&nbsp;; désactivez-le quand un reverse proxy le sert |
-| `csrf` | `true` | Si une requête autre que GET doit porter le jeton CSRF (403 sans lui) |
+| `csrf` | `true`&nbsp;; `false` dans l’environnement de test sauf si `config/app.rb` le règle | Si une requête autre que GET doit porter le jeton CSRF (403 sans lui) |
 | `csrf_exempt_prefixes` | `[]` | Des préfixes de chemin dont les requêtes autres que GET sautent la vérification CSRF (voir plus bas) |
 | `max_body_bytes` | `10485760` (10&nbsp;Mio) | Un corps de requête plus long, tel qu’envoyé, reçoit une 413 avant d’être lu&nbsp;; augmentez-le pour les gros envois de fichiers. La taille décompressée d’un corps gzip est bornée séparément, par `request.decoded_body(limit)` |
 | `body_timeout` | `120` | Secondes que peut prendre tout le corps de la requête, à partir de la fin de l’en-tête&nbsp;; au-delà, la requête reçoit une 408 et la connexion est fermée, si régulièrement que le client envoie (slowloris). Augmentez-le pour de gros envois sur des liaisons lentes |

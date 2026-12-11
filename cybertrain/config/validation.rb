@@ -21,7 +21,7 @@ module Cybertrain
     # The first problem boot would refuse to start with, "" when the
     # configuration is usable. The areas in the order boot has always
     # reported them, after the log settings: the session cookie and CSRF,
-    # the request and upload limits, the time zone, the background work, pagination, the
+    # the test clock, the request and upload limits, the time zone, the background work, pagination, the
     # proxies, the health check, the feeds, the stream endpoint, the
     # locales, the authentication limits, the mail delivery method, error
     # reporting, the security headers and the encryption keys. Reads only; safe to call from a test or a
@@ -36,6 +36,9 @@ module Cybertrain
       return problem unless problem.empty?
 
       problem = csrf_exempt_prefixes_error
+      return problem unless problem.empty?
+
+      problem = test_clock_error
       return problem unless problem.empty?
 
       problem = filter_path_prefixes_error
@@ -216,6 +219,20 @@ module Cybertrain
         i += 1
       end
       ""
+    end
+
+    # The error Application#boot reports (and exits 1 on) when test_clock
+    # (CYBERTRAIN_TEST_CLOCK) is on outside the test environment: a header
+    # that sets the clock is a test device, never a production setting, so
+    # it stops the boot rather than being ignored (docs/design.md D122).
+    # "" when it is off or the environment is test.
+    # @return [String]
+    # @api public
+    def test_clock_error
+      return "" unless @test_clock
+      return "" if test?
+
+      "CYBERTRAIN_TEST_CLOCK / test_clock is for the test environment only (env is #{@env.inspect})"
     end
 
     # The error Application#boot reports (and exits 1 on) when a
