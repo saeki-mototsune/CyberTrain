@@ -45,7 +45,11 @@ class Api::MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a bot does not post into a direct conversation" do
-    post "/api/rooms/#{rooms(:one_two).id}/messages", params: "hi", headers: text_headers
+    room = rooms(:one_two)
+    before = Message.where(room_id: room.id).count
+    post "/api/rooms/#{room.id}/messages", params: "hi", headers: text_headers
     assert_response :not_found
+    assert_equal before, Message.where(room_id: room.id).count
+    refute room.member?(users(:deploy_bot))
   end
 end
