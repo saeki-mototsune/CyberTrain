@@ -10,7 +10,7 @@ module Cybertrain
   # Config#test_clock is on (`CYBERTRAIN_TEST_CLOCK=1`), which boot allows
   # in the test environment alone (Config#test_clock_error); outermost,
   # outside RequestId, so every line the request logs carries the
-  # travelled time (docs/design.md D123).
+  # travelled time (docs/design.md D133).
   #
   # The value is the instant in whole seconds since the epoch, as decimal
   # digits (`1767225600` for 2026-01-01 00:00:00 UTC): 1 to

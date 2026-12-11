@@ -41,7 +41,7 @@ config.log_level = :none
 config.static_files = false
 config.views_root = VIEWS
 # Assigned, as config/app.rb does to keep forgery protection on in the test
-# environment, where boot turns it off otherwise (docs/design.md D123).
+# environment, where boot turns it off otherwise (docs/design.md D133).
 config.csrf = true
 Cybertrain.config = config
 APP = Cybertrain::Application.new(router: Gen::Routes.build(Cybertrain::Router.new), url_resolver: Gen::Routes.url_resolver, config: config)

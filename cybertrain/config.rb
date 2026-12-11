@@ -417,7 +417,7 @@ module Cybertrain
     # config/app.rb assigns it (Rails' test environment has forgery
     # protection off): `cybertrain test` turns it off for its tests, and
     # Application#boot does for a server booted with CYBERTRAIN_ENV=test,
-    # which another test suite drives (docs/design.md D123).
+    # which another test suite drives (docs/design.md D133).
     # @return [Boolean]
     # @api public
     attr_reader :csrf

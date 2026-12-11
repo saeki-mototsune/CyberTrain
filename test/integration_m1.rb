@@ -169,7 +169,7 @@ test "an Application boots the full stack from config" do
     c.static_files = false
     # Assigned, as config/app.rb does to keep forgery protection on in the
     # test environment, where boot turns it off otherwise (docs/design.md
-    # D123).
+    # D133).
     c.csrf = true
   end
   router = Cybertrain::Router.new

@@ -95,7 +95,7 @@ module Cybertrain
       config.production? && views.empty?
     end
 
-    # TestClock (if test_clock: the test environment only, D123) ->
+    # TestClock (if test_clock: the test environment only, D133) ->
     # RequestId (always: the request's id, its X-Request-Id and its log
     # tags, Config#log_tags) ->
     # HostAuthorization (Config#host_check?: development, or CYBERTRAIN_HOSTS
@@ -233,7 +233,7 @@ module Cybertrain
     end
 
     # What the test environment changes in a config before its stack is
-    # built (docs/design.md D123): forgery protection off unless
+    # built (docs/design.md D133): forgery protection off unless
     # config/app.rb assigned `csrf`, as in Rails' test environment, so a
     # server another test suite drives (`cybertrain server` with
     # CYBERTRAIN_ENV=test, the built binary's `server`) takes a form
@@ -491,7 +491,7 @@ module Cybertrain
       # Outermost (docs/design.md D86): the 403 above, the redirect and the error
       # pages carry the id, and every line the stack logs has its tags.
       app = RequestId.new(app, c.log_tags)
-      # Outside RequestId (D123): the request's log lines, its id's line
+      # Outside RequestId (D133): the request's log lines, its id's line
       # included, carry the time the header set.
       app = TestClock.new(app) if c.test_clock
       app

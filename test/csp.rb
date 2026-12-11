@@ -111,7 +111,7 @@ end
 
 test "the header sits inside RequestLogger's place, outside the stream endpoint" do
   # No CsrfProtection: booted in the test environment without assigning
-  # csrf (docs/design.md D123).
+  # csrf (docs/design.md D133).
   assert_equal ["Cybertrain::RequestId", "Cybertrain::ContentSecurityPolicyHeader", "Cybertrain::Stream::Endpoint", "Cybertrain::HealthCheck",
                 "Cybertrain::Static", "Cybertrain::MethodOverride", "Cybertrain::SessionStore",
                 "Cybertrain::Router"], stack_names(APP)

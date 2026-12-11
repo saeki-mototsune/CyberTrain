@@ -1,5 +1,5 @@
 # A server another test suite drives (a Rails application's specs through
-# cybertrain-rails; docs/design.md D123), through a booted Application and
+# cybertrain-rails; docs/design.md D133), through a booted Application and
 # Cybertrain::Test::Client: booted in the test environment, forgery
 # protection is off unless the config assigned `csrf`, and on in
 # development; with test_clock (CYBERTRAIN_TEST_CLOCK), TestClock sits
