@@ -31,7 +31,8 @@
 #     check-db-adapter pass (they read spinel-http's source from the checkout spin.lock pins,
 #     script/spinel_http_path.rb), and script/ci-changes --self-test;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
-#     what cybertrain/locales/*.yml give);
+#     what cybertrain/locales/*.yml give), and script/bundle-javascript --check
+#     (cybertrain/javascript/bundled.rb is what cybertrain/javascript/*.js give);
 #   * every file cybertrain.gemspec lists exists, and the CLI loads under CRuby;
 #   * the cli-src stages of playground/Dockerfile and examples/blog/Dockerfile copy
 #     every file the gemspec lists, and the blog runs `cybertrain setup` on its own;
@@ -194,7 +195,7 @@ end
 # generated locales bundle.
 LINE_LIMIT = 120
 LINE_LIMIT_PATH = %r{\A(cybertrain/.*\.rb|cybertrain\.rb|exe/[^/]+)\z}
-LINE_LIMIT_SKIP = %r{\Acybertrain/locales/bundled\.rb\z}
+LINE_LIMIT_SKIP = %r{\Acybertrain/(locales|javascript)/bundled\.rb\z}
 
 # Line numbers of +src+ (UTF-8) over LINE_LIMIT that count: Ripper gives the
 # string literals and heredoc bodies, in byte columns.
@@ -343,6 +344,8 @@ else
   run_check("script/ci-changes --self-test", "script/ci-changes --self-test", "sh", "script/ci-changes", "--self-test")
 
   run_check("bundled dictionaries fresh", "script/bundle-locales --check", "ruby", "script/bundle-locales", "--check", note: "script/bundle-locales --check")
+  run_check("bundled JavaScript fresh", "script/bundle-javascript --check", "ruby", "script/bundle-javascript", "--check",
+            note: "script/bundle-javascript --check")
 
   spec_out, spec_status = Open3.capture2e("ruby", "-e", <<~'RB')
     spec = Gem::Specification.load("cybertrain.gemspec") or abort "cybertrain.gemspec does not load"

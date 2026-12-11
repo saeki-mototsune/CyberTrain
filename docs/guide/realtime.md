@@ -54,7 +54,7 @@ line ([Subsystems](how-it-works.md#subsystems)):
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 ```
 
 ```javascript app/javascript/application.js

@@ -30,7 +30,9 @@ module Cybertrain
     #
     # Comments and blank lines are skipped; any other line is refused. A
     # `to:` without a scheme (and a pin without `to:`, which names
-    # "<name>.js") must be an asset. `preload:` defaults to true, as in
+    # "<name>.js") must be an asset, the application's own or one CyberTrain
+    # ships (`pin "@hotwired/turbo"`, docs/design.md D125, added to files
+    # here). `preload:` defaults to true, as in
     # importmap-rails. A name pinned twice keeps its first place and its
     # last target.
     module ImportmapReader
@@ -89,7 +91,7 @@ module Cybertrain
             refuse(number)
           end
         end
-        if !url?(target) && AssetScan.find(files, target).nil?
+        if !url?(target) && AssetScan.find(files, target).nil? && AssetScan.add_bundled(files, target).nil?
           message = "#{PATH}:#{number}: pin #{name.inspect}: #{target} is not an asset"
           raise ArgumentError, message
         end

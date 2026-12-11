@@ -337,6 +337,38 @@ test "the import map, preloads and the emitted case" do
   assert_equal "config/importmap.rb:1: pin \"y\": x.js is not an asset", message
 end
 
+test "pin \"@hotwired/turbo\" serves the Turbo CyberTrain ships unless the application has its own" do
+  files = scan_now
+  count = files.size
+  pins = Cybertrain::Gen::ImportmapReader.read("pin \"application\"\npin \"@hotwired/turbo\"\n", files)
+  assert_equal count + 1, files.size
+  turbo = files[files.size - 1]
+  assert_equal "@hotwired/turbo.js", turbo.logical_path
+  assert turbo.asset_body.start_with?("/*!\nTurbo 8.")
+  assert_equal Digest::SHA256.hexdigest(turbo.asset_body)[0, 8], turbo.asset_digest
+  json = Cybertrain::Gen::AssetsEmitter.importmap_json(pins, files)
+  assert_includes json, "\"@hotwired/turbo\":\"/assets/@hotwired/turbo-#{turbo.asset_digest}.js\""
+  log = Cybertrain::Gen::AssetsEmitter.sync_public(TMP, files)
+  assert_includes log, "wrote public/assets/@hotwired/turbo-#{turbo.asset_digest}.js"
+  assert_equal turbo.asset_body, File.read("#{TMP}/public/assets/@hotwired/turbo-#{turbo.asset_digest}.js")
+  # pinned once more, the file is not added twice
+  Cybertrain::Gen::ImportmapReader.read("pin \"@hotwired/turbo\", preload: false\n", files)
+  assert_equal count + 1, files.size
+  # a URL pin adds nothing
+  url = scan_now
+  Cybertrain::Gen::ImportmapReader.read("pin \"@hotwired/turbo\", to: \"https://cdn.example/turbo.js\"\n", url)
+  assert_equal count, url.size
+
+  Dir.mkdir("#{TMP}/vendor/javascript/@hotwired")
+  File.write("#{TMP}/vendor/javascript/@hotwired/turbo.js", "// the application's own\n")
+  own = scan_now
+  Cybertrain::Gen::ImportmapReader.read("pin \"@hotwired/turbo\"\n", own)
+  assert_equal count + 1, own.size
+  assert_equal "vendor/javascript/@hotwired/turbo.js", Cybertrain::Gen::AssetScan.find(own, "@hotwired/turbo.js").source_path
+  FileTree.remove("#{TMP}/vendor/javascript/@hotwired")
+  FileTree.remove("#{TMP}/public/assets/@hotwired")
+end
+
 test "the build digest changes with an asset, the import map or the embedded views" do
   files = scan_now
   pins = Cybertrain::Gen::ImportmapReader.read(File.read("#{TMP}/config/importmap.rb"), files)

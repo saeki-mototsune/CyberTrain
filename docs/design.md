@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D125. CyberTrain ships Turbo, and `pin "@hotwired/turbo"` serves it (2026-12-11)
+
+- Context: an application that wanted Turbo pinned a CDN URL (and opened its Content Security Policy to that host) or copied turbo.js into `vendor/javascript` by hand, as the chat example did; Rails applications get it from the turbo-rails gem. gen may run compiled, so it cannot read a file that sits beside the framework's source.
+- Decision: the framework carries Turbo's ES module build (`cybertrain/javascript/turbo.js`, MIT, with its licence beside it), and `script/bundle-javascript` compiles it into `cybertrain/javascript/bundled.rb` (`Cybertrain::BundledJavascript.body`), which `script/gate` checks is fresh, as it does the locales bundle (D79). When a pin's target is no asset of the application's, ImportmapReader asks `AssetScan.add_bundled`, which adds the shipped file under its logical path (`@hotwired/turbo.js`, the target `pin "@hotwired/turbo"` names without `to:`); gen then digests it and writes it into `public/assets` like any other asset. The application's own `vendor/javascript/@hotwired/turbo.js` wins, a URL pin adds nothing, and an application that pins nothing ships nothing. Runner reads the pins before it syncs `public/assets`. Updating Turbo is replacing the file and running the script.
+- Verification (2026-12-11): CRuby and compiled, test/gen_assets.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

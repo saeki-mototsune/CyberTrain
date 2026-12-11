@@ -1,5 +1,6 @@
 require "digest"
 require "cybertrain/asset_manifest"
+require "cybertrain/javascript/bundled"
 
 module Cybertrain
   module Gen
@@ -264,6 +265,20 @@ module Cybertrain
           end
         end
         parts.join("/")
+      end
+
+      # The file CyberTrain ships under logical (Turbo, as
+      # "@hotwired/turbo.js"; docs/design.md D125), added to files and
+      # digested, or nil when it ships none. Called for a pin whose target
+      # the application's own assets lack, so an application's copy wins.
+      def self.add_bundled(files, logical)
+        body = Cybertrain::BundledJavascript.body(logical)
+        return nil if body.empty?
+
+        file = AssetFile.new(logical, "cybertrain/javascript/#{logical}", body)
+        file.assign_body(body)
+        files << file
+        file
       end
 
       def self.find(files, logical)

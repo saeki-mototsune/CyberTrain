@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f5fcaa491f9c5133e97ccbadb14b93a97b0e8d19b05dccfd7c601538425b032f
 ---
 # Assets
 
@@ -53,7 +53,7 @@ Le chemin est résolu par rapport au répertoire **logique** de la feuille de st
 ```ruby
 # config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 pin "chart", to: "chart.js", preload: false
 pin_all_from "app/javascript/controllers", under: "controllers"
 ```
@@ -64,7 +64,7 @@ gen lit le fichier comme du texte, sans jamais l’exécuter&nbsp;: `pin name, t
 <%= javascript_importmap_tags %>
 ```
 
-écrit le `<script type="importmap">`, un `<link rel="modulepreload">` par pin préchargé et `<script type="module">import "application"</script>`, chacun avec le nonce de la requête quand une [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) s’applique. Il n’y a pas de `bin/importmap pin`&nbsp;: copiez une bibliothèque dans `vendor/javascript/` et épinglez-la, ou épinglez une URL. Turbo n’est pas fourni.
+écrit le `<script type="importmap">`, un `<link rel="modulepreload">` par pin préchargé et `<script type="module">import "application"</script>`, chacun avec le nonce de la requête quand une [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) s’applique. Il n’y a pas de `bin/importmap pin`&nbsp;: copiez une bibliothèque dans `vendor/javascript/` et épinglez-la, ou épinglez une URL. Turbo fait exception&nbsp;: CyberTrain le fournit (8.0.23), et `pin "@hotwired/turbo"` sans `to:` sert cette copie depuis `public/assets` comme tout autre asset, sauf si `vendor/javascript/@hotwired/turbo.js` contient celle de l’application.
 
 ## Service des fichiers
 

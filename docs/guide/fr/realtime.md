@@ -1,5 +1,5 @@
 ---
-source_sha256: 1e75336a2f305e72e6ec7d5eca9093ebcf8a9c7594f75955b43f574a3560381a
+source_sha256: 0f1f599a3b2e210e431c701b4ac2ffd6bc905e4b8b449cb9c481778aced72568
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -62,7 +62,7 @@ de flux demandent `require "cybertrain/streams"` dans `bin/<app>.rb` et
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 ```
 
 ```javascript app/javascript/application.js

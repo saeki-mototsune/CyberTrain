@@ -95,7 +95,7 @@ full signatures are in [the template language](template-language.md#helpers-and-
 ```ruby
 # config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 pin "chart", to: "chart.js", preload: false
 pin_all_from "app/javascript/controllers", under: "controllers"
 ```
@@ -117,7 +117,10 @@ preloaded pin and `<script type="module">import "application"</script>`,
 each with the request's nonce when a
 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)
 applies. There is no `bin/importmap pin`: copy a library into
-`vendor/javascript/` and pin it, or pin a URL. Turbo is not bundled.
+`vendor/javascript/` and pin it, or pin a URL. Turbo is the exception:
+CyberTrain ships it (8.0.23), and `pin "@hotwired/turbo"` with no `to:`
+serves that copy from `public/assets` like any other asset, unless
+`vendor/javascript/@hotwired/turbo.js` holds the application's own.
 
 ## Serving
 

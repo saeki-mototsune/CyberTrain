@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f5fcaa491f9c5133e97ccbadb14b93a97b0e8d19b05dccfd7c601538425b032f
 ---
 # Ассеты
 
@@ -53,7 +53,7 @@ vendor/javascript/chart.js                chart.js
 ```ruby
 # config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 pin "chart", to: "chart.js", preload: false
 pin_all_from "app/javascript/controllers", under: "controllers"
 ```
@@ -64,7 +64,7 @@ gen читает файл как текст и никогда его не вып
 <%= javascript_importmap_tags %>
 ```
 
-пишет `<script type="importmap">`, `<link rel="modulepreload">` для каждого предзагружаемого pin и `<script type="module">import "application"</script>`, каждый с nonce запроса, когда действует [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts). `bin/importmap pin` нет: скопируйте библиотеку в `vendor/javascript/` и закрепите её или закрепите URL. Turbo в комплект не входит.
+пишет `<script type="importmap">`, `<link rel="modulepreload">` для каждого предзагружаемого pin и `<script type="module">import "application"</script>`, каждый с nonce запроса, когда действует [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts). `bin/importmap pin` нет: скопируйте библиотеку в `vendor/javascript/` и закрепите её или закрепите URL. Исключение — Turbo: CyberTrain поставляет его (8.0.23), и `pin "@hotwired/turbo"` без `to:` отдаёт эту копию из `public/assets`, как любой другой ресурс, если только в `vendor/javascript/@hotwired/turbo.js` нет собственной копии приложения.
 
 ## Отдача
 

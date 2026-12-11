@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f5fcaa491f9c5133e97ccbadb14b93a97b0e8d19b05dccfd7c601538425b032f
 ---
 # 资源
 
@@ -53,7 +53,7 @@ vendor/javascript/chart.js                chart.js
 ```ruby
 # config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 pin "chart", to: "chart.js", preload: false
 pin_all_from "app/javascript/controllers", under: "controllers"
 ```
@@ -64,7 +64,7 @@ gen 把这个文件当作文本读取，从不执行它：`pin name, to:, preloa
 <%= javascript_importmap_tags %>
 ```
 
-会写出 `<script type="importmap">`、每个预加载 pin 的 `<link rel="modulepreload">` 以及 `<script type="module">import "application"</script>`，当 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) 生效时，每个都带有请求的 nonce。没有 `bin/importmap pin`：把库复制到 `vendor/javascript/` 再固定它，或者固定一个 URL。不内置 Turbo。
+会写出 `<script type="importmap">`、每个预加载 pin 的 `<link rel="modulepreload">` 以及 `<script type="module">import "application"</script>`，当 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) 生效时，每个都带有请求的 nonce。没有 `bin/importmap pin`：把库复制到 `vendor/javascript/` 再固定它，或者固定一个 URL。Turbo 是例外：CyberTrain 内置了它（8.0.23），不带 `to:` 的 `pin "@hotwired/turbo"` 会像其他资源一样从 `public/assets` 提供这份副本；如果 `vendor/javascript/@hotwired/turbo.js` 存放了应用自己的版本，则使用后者。
 
 ## 提供文件
 

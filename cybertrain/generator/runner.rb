@@ -323,8 +323,9 @@ module Cybertrain
       # gen/views.rb of an --embed-views run, "" otherwise.
       def self.assets_output(root, check, views)
         files = AssetScan.scan(root)
+        pins = importmap_pins(root, files) # adds a file CyberTrain ships that a pin names
         AssetsEmitter.sync_public(root, files).each { |line| puts line } unless check
-        AssetsEmitter.emit(files, importmap_pins(root, files), views)
+        AssetsEmitter.emit(files, pins, views)
       end
 
       # gen/locales.rb's source: root/config/locales merged.

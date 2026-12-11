@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f5fcaa491f9c5133e97ccbadb14b93a97b0e8d19b05dccfd7c601538425b032f
 ---
 # アセット
 
@@ -53,7 +53,7 @@ vendor/javascript/chart.js                chart.js
 ```ruby
 # config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo"
 pin "chart", to: "chart.js", preload: false
 pin_all_from "app/javascript/controllers", under: "controllers"
 ```
@@ -64,7 +64,7 @@ gen はこのファイルをテキストとして読み、実行はしません�
 <%= javascript_importmap_tags %>
 ```
 
-が `<script type="importmap">`、プリロードする pin ごとの `<link rel="modulepreload">`、`<script type="module">import "application"</script>` を書きます。[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) が有効なら、どれにもリクエストの nonce が付きます。`bin/importmap pin` はありません：ライブラリを `vendor/javascript/` にコピーして pin するか、URL を pin してください。Turbo は同梱していません。
+が `<script type="importmap">`、プリロードする pin ごとの `<link rel="modulepreload">`、`<script type="module">import "application"</script>` を書きます。[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) が有効なら、どれにもリクエストの nonce が付きます。`bin/importmap pin` はありません：ライブラリを `vendor/javascript/` にコピーして pin するか、URL を pin してください。Turbo だけは例外で、CyberTrain が同梱しています（8.0.23）。`to:` なしの `pin "@hotwired/turbo"` は、その写しをほかのアセットと同じく `public/assets` から配信します。`vendor/javascript/@hotwired/turbo.js` にアプリケーション自身のものがあれば、そちらを使います。
 
 ## 配信
 
