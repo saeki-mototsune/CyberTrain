@@ -224,7 +224,7 @@ module Cybertrain
     # The error Application#boot reports (and exits 1 on) when test_clock
     # (CYBERTRAIN_TEST_CLOCK) is on outside the test environment: a header
     # that sets the clock is a test device, never a production setting, so
-    # it stops the boot rather than being ignored (docs/design.md D122).
+    # it stops the boot rather than being ignored (docs/design.md D123).
     # "" when it is off or the environment is test.
     # @return [String]
     # @api public

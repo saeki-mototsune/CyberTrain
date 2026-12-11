@@ -357,7 +357,7 @@ Cybertrain.configure do |c|
   c.log_level = :warn
   c.port = 0
   # Assigned, as config/app.rb does to keep forgery protection on in the
-  # test environment, where boot turns it off otherwise (docs/design.md D122).
+  # test environment, where boot turns it off otherwise (docs/design.md D123).
   c.csrf = true
 end
 

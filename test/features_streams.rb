@@ -67,7 +67,7 @@ test "the stack mounts the stream endpoint after the health check" do
     node = node.app
   end
   # No CsrfProtection: booted in the test environment without assigning
-  # csrf (docs/design.md D122).
+  # csrf (docs/design.md D123).
   assert_equal "Cybertrain::RequestId,Cybertrain::RequestLogger,Cybertrain::Stream::Endpoint,Cybertrain::HealthCheck,Cybertrain::Static," \
                "Cybertrain::MethodOverride,Cybertrain::SessionStore,Cybertrain::Router", names.join(",")
 end

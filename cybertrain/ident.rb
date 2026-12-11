@@ -42,6 +42,9 @@ module Cybertrain
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
       "run_custom_validations",
+      # select (issue #358): the left-out columns and the key-to-column
+      # lookup behind read_attribute / write_attribute
+      "missing_columns", "attribute_column_of",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

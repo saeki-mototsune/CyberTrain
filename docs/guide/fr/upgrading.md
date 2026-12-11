@@ -1,5 +1,5 @@
 ---
-source_sha256: db05c890484dfe75cfc7a81e9a07d10b131701089099fce01325837f8aa027ab
+source_sha256: 5bf2561cd32a99df7e4f851090ad752632bd93a4c40c26e5ccc0daaf46710752
 ---
 # Mise à jour
 
@@ -242,6 +242,22 @@ Il reste trois choses à faire&nbsp;:
    `gen/test/data.rb`.
 3. Sur MySQL il n’y a rien à faire&nbsp;: la colonne est une `DATETIME`, que
    le serveur compare comme une heure, quel que soit le texte reçu.
+
+Une colonne json est analysée au premier appel de son lecteur, et non plus au
+chargement de la ligne ([Colonnes JSON](models.md#json-columns))&nbsp;: le code de
+`app/models` qui lit l’ivar d’une colonne json (`@meta`) y voit jusque-là une
+valeur provisoire. Lisez-la par son lecteur (`meta`) à la place
+(`grep -rn '@meta' app/models` pour chaque colonne json). Un enregistrement
+sauvegardé sans lire la colonne réécrit le texte stocké tel quel, là où 0.5
+le réécrivait par `JSON.generate` (`{}` pour un texte qui n’était pas un objet
+JSON).
+
+`select(:a, :b)` est nouveau ([Conditions et recherches](models.md#conditions-and-finders))&nbsp;:
+un scope nommé `select` est désormais refusé par `spin run gen`&nbsp;;
+renommez-le. Chaque lecteur de colonne est désormais une méthode qui vérifie
+que la colonne a été chargée, si bien que les lecteurs d’un enregistrement
+coûtent une comparaison de plus&nbsp;; rien d’autre ne change pour un
+enregistrement chargé en entier.
 
 ### Depuis 0.5&nbsp;: tests
 

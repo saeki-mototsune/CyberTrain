@@ -334,6 +334,21 @@ fixed by the upgrade alone. Three things are left to do:
 3. On MySQL there is nothing to do: the column is a `DATETIME`, which the
    server compares as a time, whichever text it was given.
 
+A json column is parsed when its reader is first called, no longer when the
+row is loaded ([JSON columns](models.md#json-columns)), so code in
+`app/models` that reads a json column's ivar (`@meta`) sees a placeholder
+until then: read it through the reader (`meta`) instead
+(`grep -rn '@meta' app/models` for each json column). A record saved
+without reading the column writes the stored text back unchanged, where 0.5
+wrote it again through `JSON.generate` (`{}` for text that was not a JSON
+object).
+
+`select(:a, :b)` is new ([Conditions and finders](models.md#conditions-and-finders)):
+a scope named `select` is now refused by `spin run gen`; rename it. Every
+column reader is now a method that checks the column was loaded, so a
+record's readers cost one comparison more; nothing else changes for a record
+loaded whole.
+
 ### From 0.5: testing
 
 A server booted with `CYBERTRAIN_ENV=test` (`cybertrain server`, or a built
