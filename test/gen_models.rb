@@ -99,6 +99,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def distinct = (set_distinct; self)
       def none = (set_none; self)
       def having_sql(s, b = []) = (set_having_sql(s, b); self)
+      def select(*names) = (set_select(names); self)
 
       def includes(*names)
         paths = Cybertrain::Relation.include_spec_paths(names)
@@ -175,9 +176,10 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
         out = Array.new(0) { Post.new }
         found = rows
+        missing = missing_columns(Post.column_names)
         i = 0
         while i < found.size
-          out << Post.from_row(found[i])
+          out << load_record(found[i], missing)
           i += 1
         end
         names = includes_names
@@ -199,7 +201,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         end
         r = first_row
         return nil if r.nil?
-        Post.from_row(r)
+        load_record(r, missing_columns(Post.column_names))
       end
 
       def last
@@ -210,7 +212,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         end
         r = last_row
         return nil if r.nil?
-        Post.from_row(r)
+        load_record(r, missing_columns(Post.column_names))
       end
 
       def find_by(h) = where(h).first
@@ -252,11 +254,12 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def find_each(batch: 1000, &blk)
         raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
         last_id = 0
+        missing = missing_columns(Post.column_names)
         while true
           found = batch_rows(last_id, batch)
           i = 0
           while i < found.size
-            rec = Post.from_row(found[i])
+            rec = load_record(found[i], missing)
             last_id = rec.id
             blk.call(rec)
             i += 1
@@ -264,6 +267,12 @@ EXPECTED_POST = HEADER + <<~'RUBY'
           break if found.size < batch
         end
         nil
+      end
+
+      def load_record(row, missing)
+        rec = Post.from_row(row)
+        rec.missing_columns!(missing) unless missing.empty?
+        rec
       end
 
       def size = records_preloaded? ? @preloaded.size : count
@@ -318,7 +327,27 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def model_name = "Post"
       def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-      attr_accessor :title, :body, :created_at, :updated_at
+      attr_writer :title, :body, :created_at, :updated_at
+
+      def title
+        require_attribute!("title")
+        @title
+      end
+
+      def body
+        require_attribute!("body")
+        @body
+      end
+
+      def created_at
+        require_attribute!("created_at")
+        @created_at
+      end
+
+      def updated_at
+        require_attribute!("updated_at")
+        @updated_at
+      end
 
       def initialize(attrs = {})
         super()
@@ -347,6 +376,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       end
 
       def read_attribute(name)
+        require_attribute_key!(name)
         case name
         when :id then @id
         when :title then @title
@@ -358,6 +388,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       end
 
       def write_attribute(name, value)
+        attribute_written!(name)
         case name
         when :title then @title = Cybertrain::Cast.str(value)
         when :body then @body = Cybertrain::Cast.str_or_nil(value)
@@ -391,6 +422,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def self.offset(...) = all.offset(...)
       def self.distinct(...) = all.distinct(...)
       def self.none(...) = all.none(...)
+      def self.select(...) = all.select(...)
       def self.ids(...) = all.ids(...)
       def self.find(...) = all.find(...)
       def self.find_by(...) = all.find_by(...)
@@ -589,6 +621,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def distinct = (set_distinct; self)
       def none = (set_none; self)
       def having_sql(s, b = []) = (set_having_sql(s, b); self)
+      def select(*names) = (set_select(names); self)
 
       def includes(*names)
         paths = Cybertrain::Relation.include_spec_paths(names)
@@ -665,9 +698,10 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
 
         out = Array.new(0) { Comment.new }
         found = rows
+        missing = missing_columns(Comment.column_names)
         i = 0
         while i < found.size
-          out << Comment.from_row(found[i])
+          out << load_record(found[i], missing)
           i += 1
         end
         names = includes_names
@@ -689,7 +723,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         end
         r = first_row
         return nil if r.nil?
-        Comment.from_row(r)
+        load_record(r, missing_columns(Comment.column_names))
       end
 
       def last
@@ -700,7 +734,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         end
         r = last_row
         return nil if r.nil?
-        Comment.from_row(r)
+        load_record(r, missing_columns(Comment.column_names))
       end
 
       def find_by(h) = where(h).first
@@ -742,11 +776,12 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def find_each(batch: 1000, &blk)
         raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
         last_id = 0
+        missing = missing_columns(Comment.column_names)
         while true
           found = batch_rows(last_id, batch)
           i = 0
           while i < found.size
-            rec = Comment.from_row(found[i])
+            rec = load_record(found[i], missing)
             last_id = rec.id
             blk.call(rec)
             i += 1
@@ -754,6 +789,12 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
           break if found.size < batch
         end
         nil
+      end
+
+      def load_record(row, missing)
+        rec = Comment.from_row(row)
+        rec.missing_columns!(missing) unless missing.empty?
+        rec
       end
 
       def size = records_preloaded? ? @preloaded.size : count
@@ -809,7 +850,32 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def model_name = "Comment"
       def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-      attr_accessor :post_id, :author, :body, :created_at, :updated_at
+      attr_writer :post_id, :author, :body, :created_at, :updated_at
+
+      def post_id
+        require_attribute!("post_id")
+        @post_id
+      end
+
+      def author
+        require_attribute!("author")
+        @author
+      end
+
+      def body
+        require_attribute!("body")
+        @body
+      end
+
+      def created_at
+        require_attribute!("created_at")
+        @created_at
+      end
+
+      def updated_at
+        require_attribute!("updated_at")
+        @updated_at
+      end
 
       def initialize(attrs = {})
         super()
@@ -842,6 +908,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       end
 
       def read_attribute(name)
+        require_attribute_key!(name)
         case name
         when :id then @id
         when :post_id then @post_id
@@ -854,6 +921,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       end
 
       def write_attribute(name, value)
+        attribute_written!(name)
         case name
         when :post_id then @post_id = Cybertrain::Cast.int(value)
         when :author then @author = Cybertrain::Cast.str_or_nil(value)
@@ -889,6 +957,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def self.offset(...) = all.offset(...)
       def self.distinct(...) = all.distinct(...)
       def self.none(...) = all.none(...)
+      def self.select(...) = all.select(...)
       def self.ids(...) = all.ids(...)
       def self.find(...) = all.find(...)
       def self.find_by(...) = all.find_by(...)
@@ -982,6 +1051,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       end
 
       def post
+        require_attribute!("post_id")
         return @post_record if @post_loaded && @post_loaded_key == @post_id
 
         @post_record = Post.find_by(id: @post_id)
@@ -1087,6 +1157,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def distinct = (set_distinct; self)
       def none = (set_none; self)
       def having_sql(s, b = []) = (set_having_sql(s, b); self)
+      def select(*names) = (set_select(names); self)
 
       def includes(*names)
         paths = Cybertrain::Relation.include_spec_paths(names)
@@ -1133,9 +1204,10 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
 
         out = Array.new(0) { Flag.new }
         found = rows
+        missing = missing_columns(Flag.column_names)
         i = 0
         while i < found.size
-          out << Flag.from_row(found[i])
+          out << load_record(found[i], missing)
           i += 1
         end
         out
@@ -1151,7 +1223,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         end
         r = first_row
         return nil if r.nil?
-        Flag.from_row(r)
+        load_record(r, missing_columns(Flag.column_names))
       end
 
       def last
@@ -1162,7 +1234,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         end
         r = last_row
         return nil if r.nil?
-        Flag.from_row(r)
+        load_record(r, missing_columns(Flag.column_names))
       end
 
       def find_by(h) = where(h).first
@@ -1204,11 +1276,12 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def find_each(batch: 1000, &blk)
         raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
         last_id = 0
+        missing = missing_columns(Flag.column_names)
         while true
           found = batch_rows(last_id, batch)
           i = 0
           while i < found.size
-            rec = Flag.from_row(found[i])
+            rec = load_record(found[i], missing)
             last_id = rec.id
             blk.call(rec)
             i += 1
@@ -1216,6 +1289,12 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
           break if found.size < batch
         end
         nil
+      end
+
+      def load_record(row, missing)
+        rec = Flag.from_row(row)
+        rec.missing_columns!(missing) unless missing.empty?
+        rec
       end
 
       def size = records_preloaded? ? @preloaded.size : count
@@ -1228,7 +1307,22 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def model_name = "Flag"
       def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("flag", attr)
 
-      attr_accessor :active, :score, :group
+      attr_writer :active, :score, :group
+
+      def active
+        require_attribute!("active")
+        @active
+      end
+
+      def score
+        require_attribute!("score")
+        @score
+      end
+
+      def group
+        require_attribute!("group")
+        @group
+      end
 
       def initialize(attrs = {})
         super()
@@ -1254,6 +1348,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       end
 
       def read_attribute(name)
+        require_attribute_key!(name)
         case name
         when :id then @id
         when :active then @active
@@ -1264,6 +1359,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       end
 
       def write_attribute(name, value)
+        attribute_written!(name)
         case name
         when :active then @active = Cybertrain::Cast.bool(value)
         when :score then @score = Cybertrain::Cast.float_or_nil(value)
@@ -1295,6 +1391,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def self.offset(...) = all.offset(...)
       def self.distinct(...) = all.distinct(...)
       def self.none(...) = all.none(...)
+      def self.select(...) = all.select(...)
       def self.ids(...) = all.ids(...)
       def self.find(...) = all.find(...)
       def self.find_by(...) = all.find_by(...)
@@ -1623,15 +1720,13 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
     '@meta = Cybertrain::Cast::JSON_PENDING',
     '@extras__json = Cybertrain::Cast.str_or_nil(row["extras"])',
     '@extras = Cybertrain::Cast::JSON_PENDING',
-    'attr_writer :meta, :extras',
     'when :meta then self.meta',
     'when :extras then self.extras'
   ])
   refute_line(source, '@meta = Cybertrain::Cast.hash_or_nil(row["meta"])')
-  # The two json columns are not in the attr_accessor line.
-  assert_lines(source, ["attr_accessor :price, :amount, :loose, :whole, :day, :due_on, :big, :ratio, :flag, :data, :name, :notes, :at"])
   assert_includes source, indent_body(<<~'RUBY')
     def meta
+      require_attribute!("meta")
       if @meta.equal?(Cybertrain::Cast::JSON_PENDING)
         @meta = Cybertrain::Cast.hash_or_nil(@meta__json)
         @meta__json = nil
@@ -1641,6 +1736,7 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
   RUBY
   assert_includes source, indent_body(<<~'RUBY')
     def extras
+      require_attribute!("extras")
       if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
         @extras = Cybertrain::Cast.json_hash(@extras__json)
         @extras__json = nil
@@ -1793,9 +1889,38 @@ test "a table without decimals or BLOBs keeps the base decimal_scale and binary_
   assert_lines(post, ["def column_type(name)", 'when "id" then :integer', "else :unknown"])
 end
 
-test "attributes stay attr_accessors (no def writers: NOTES rule 43) and order_sql is emitted" do
+test "select (issue #358): the relation's select, load_record marking left-out columns, guarded readers" do
   post = emit_for("posts")
-  assert_lines(post, ["attr_accessor :title, :body, :created_at, :updated_at", "def order_sql(s) = (add_order_sql(s); self)",
+  assert_lines(post, [
+    "def select(*names) = (set_select(names); self)",
+    "def self.select(...) = all.select(...)",
+    "missing = missing_columns(Post.column_names)",
+    "out << load_record(found[i], missing)",
+    "load_record(r, missing_columns(Post.column_names))",
+    "require_attribute_key!(name)",
+    "attribute_written!(name)"
+  ])
+  assert_includes post, indent_body(<<~'RUBY')
+    def load_record(row, missing)
+      rec = Post.from_row(row)
+      rec.missing_columns!(missing) unless missing.empty?
+      rec
+    end
+  RUBY
+  assert_includes post, indent_body(<<~'RUBY')
+    def title
+      require_attribute!("title")
+      @title
+    end
+  RUBY
+  # A belongs_to reader checks its foreign key was loaded before reading it.
+  comment = emit_for("comments")
+  assert_includes comment, "  def post\n    require_attribute!(\"post_id\")\n"
+end
+
+test "writers stay attr_writers (no def writers: NOTES rule 43) and order_sql is emitted" do
+  post = emit_for("posts")
+  assert_lines(post, ["attr_writer :title, :body, :created_at, :updated_at", "def order_sql(s) = (add_order_sql(s); self)",
                       "def self.order_sql(...) = all.order_sql(...)"])
   refute_line(post, "attr_reader :title, :body, :created_at, :updated_at")
   refute post.include?("  def body=(v)\n"), "a def writer on a model breaks Response#body= under Spinel"
@@ -1836,7 +1961,7 @@ test "the relation emits find_by!, find_or_create_by, find_or_initialize_by, des
   assert_lines(comment, ["def find_by!(h)", "def find_or_create_by(h)", "Comment.create(h)",
                          "def find_or_initialize_by(h)", "Comment.new(h)", "def destroy_all", "out[i].destroy",
                          "def find_each(batch: 1000, &blk)", "found = batch_rows(last_id, batch)",
-                         "rec = Comment.from_row(found[i])", "blk.call(rec)", "break if found.size < batch"])
+                         "rec = load_record(found[i], missing)", "blk.call(rec)", "break if found.size < batch"])
 end
 
 def join_table_schema
@@ -1864,7 +1989,7 @@ end
 test "the model class delegates every DELEGATED query method to all, and has create!" do
   flag = emit_for("flags")
   names = Cybertrain::Gen::ModelsEmitter::DELEGATED
-  assert_equal %w[where where_like where_between order order_sql limit offset distinct none ids find find_by find_by!
+  assert_equal %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
                   find_or_create_by find_or_initialize_by first last count exists? update_all delete_all
                   destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
@@ -1941,7 +2066,7 @@ test "emit rejects column names that are invalid; reserved ones and keywords are
   display = Cybertrain::Gen::ModelsEmitter.emit(raising_columns("display").table("things"), raising_columns("display"), [], [])
   assert_lines(display, [
     '# NOTE: column "display" shadows Object#display on this model (nothing in Cybertrain calls it on a record; Ident::SHADOWING_COLUMN_NAMES)',
-    "attr_accessor :display"
+    "attr_writer :display"
   ])
 end
 
@@ -1966,7 +2091,7 @@ test "a reserved column name generates under <column>_column with a note; read_a
     # errors and to_param: the interpreter resolves the plain name as the model method first
     '# column "errors" reads as errors_column: "errors" is a method of Cybertrain::Model or Object that the framework calls (Ident::RESERVED_COLUMN_NAMES); templates resolve errors as that method, so a template reads the column as errors_column; queries (where, order, find_by) take the SQL name "errors"',
     '# column "to_param" reads as to_param_column: "to_param" is a method of Cybertrain::Model or Object that the framework calls (Ident::RESERVED_COLUMN_NAMES); templates resolve to_param as that method, so a template reads the column as to_param_column; queries (where, order, find_by) take the SQL name "to_param"',
-    "attr_accessor :title, :hash_column, :attributes_column, :errors_column, :to_param_column",
+    "attr_writer :title, :hash_column, :attributes_column, :errors_column, :to_param_column",
     'def self.column_names = ["id", "title", "hash", "attributes", "errors", "to_param"]',
     "@hash_column = nil",
     '@hash_column = Cybertrain::Cast.str_or_nil(row["hash"])',
@@ -1985,7 +2110,7 @@ test "a reserved column name generates under <column>_column with a note; read_a
     '"to_param" => Cybertrain::Cast.to_sql(@to_param_column)'
   ])
   # No bare reader or ivar that would shadow what the Model owns.
-  refute file.include?("attr_accessor :title, :hash,")
+  refute file.include?("attr_writer :title, :hash,")
   refute file.include?("@errors ")
   refute file.include?("@errors =")
   refute file.include?("(@attributes)")
@@ -2010,13 +2135,13 @@ test "a column named like a hook Ruby calls with an argument reads as <column>_c
   end
   file = Cybertrain::Gen::ModelsEmitter.emit(definition.table("files"), definition, [], [])
   assert_lines(file, [
-    "attr_accessor :initialize_copy_column, :singleton_method_added_column",
+    "attr_writer :initialize_copy_column, :singleton_method_added_column",
     "when :initialize_copy, :initialize_copy_column then @initialize_copy_column",
     "when :singleton_method_added, :singleton_method_added_column then @singleton_method_added_column",
     '"initialize_copy" => Cybertrain::Cast.to_sql(@initialize_copy_column),'
   ])
-  refute file.include?("attr_accessor :initialize_copy,")
-  refute file.include?("attr_accessor :initialize_copy\n")
+  refute file.include?("attr_writer :initialize_copy,")
+  refute file.include?("attr_writer :initialize_copy\n")
   refute file.include?(":singleton_method_added,\n")
   assert_equal "reserved", Cybertrain::Ident.unusable_reason("initialize_copy")
   assert_equal "reserved", Cybertrain::Ident.unusable_reason("initialize_dup")
@@ -2087,7 +2212,7 @@ test "a column named like a framework method is accepted when its reader answers
   end
   file = Cybertrain::Gen::ModelsEmitter.emit(definition.table("audit_entries"), definition, [], [])
   assert_lines(file, [
-    "attr_accessor :request_id, :release",
+    "attr_writer :request_id, :release",
     '@request_id = Cybertrain::Cast.str(row["request_id"])',
     '@release = Cybertrain::Cast.str_or_nil(row["release"])'
   ])
@@ -2163,10 +2288,10 @@ test "a column named handle reads as handle_column: ErrorReporter#handle answers
     "the jobs subsystem's handle (nil)), and a method name answers one type across the program (spikes/NOTES.md rules " \
     "10, 34), so this model has no handle method: the application calls user.handle_column where it called " \
     "user.handle (Ident::UNTYPED_FRAMEWORK_NAMES); queries (where, order, find_by) take the SQL name \"handle\"",
-    "attr_accessor :handle_column",
+    "attr_writer :handle_column",
     "when :handle, :handle_column then @handle_column"
   ])
-  refute file.include?("attr_accessor :handle\n")
+  refute file.include?("attr_writer :handle\n")
   refute file.include?('"handle" is a method of Cybertrain::Model')
   assert_equal "framework", Cybertrain::Ident.unusable_reason("handle")
   assert Cybertrain::Ident.reserved_column?("handle")
@@ -2207,7 +2332,7 @@ test "a keyword column generates under <column>_column with a note that says key
     '# column "begin" reads as begin_column: "begin" is a Ruby keyword; queries (where, order, find_by) take the SQL name "begin"',
     '# column "end" reads as end_column: "end" is a Ruby keyword; queries (where, order, find_by) take the SQL name "end"',
     '# column "class" reads as class_column: "class" is a Ruby keyword; queries (where, order, find_by) take the SQL name "class"',
-    "attr_accessor :title, :begin_column, :end_column, :class_column, :defined",
+    "attr_writer :title, :begin_column, :end_column, :class_column, :defined",
     'def self.column_names = ["id", "title", "begin", "end", "class", "defined"]',
     "@end_column = nil",
     '@end_column = Cybertrain::Cast.time_or_nil(row["end"])',
@@ -2221,7 +2346,7 @@ test "a keyword column generates under <column>_column with a note that says key
     '"defined" => Cybertrain::Cast.to_sql(@defined)'
   ])
   # No keyword reader, ivar or accessor, and no note on the ordinary names.
-  refute file.include?("attr_accessor :title, :begin,")
+  refute file.include?("attr_writer :title, :begin,")
   refute file.include?("@end ")
   refute file.include?("@class ")
   refute file.include?('column "defined"')
@@ -2256,7 +2381,7 @@ test "an association cannot land on the renamed reader of a reserved column" do
   end
   file = Cybertrain::Gen::ModelsEmitter.emit(definition.table("files"), definition, [], [])
   assert_lines(file, [
-    "attr_accessor :hash_column",
+    "attr_writer :hash_column",
     '# has_many hash_column reads as hash_column_as_file: "hash_column" is a column, another association or a Cybertrain::Model method',
     'def hash_column_as_file', 'rel = HashColumnRelation.new("hash_column").where(file_id: @id)'
   ])
@@ -2378,7 +2503,7 @@ test "a column named like an association reader keeps its name; the association 
   # the generator checked for the clash; the association is not lost.
   article = Cybertrain::Gen::ModelsEmitter.emit(definition.table("articles"), definition, [], [])
   assert_lines(article, [
-    "attr_accessor :title, :comments",
+    "attr_writer :title, :comments",
     '# has_many comments reads as comments_as_article: "comments" is a column, another association or a Cybertrain::Model method',
     'def comments_as_article', 'rel = CommentRelation.new("comments").where(article_id: @id)',
     "when :comments_as_article then self.comments_as_article.to_a"
@@ -2389,7 +2514,7 @@ test "a column named like an association reader keeps its name; the association 
   # a schema that generated before PR #10 still generates.
   comment = Cybertrain::Gen::ModelsEmitter.emit(definition.table("comments"), definition, [], [])
   assert_lines(comment, [
-    "attr_accessor :article_id, :article",
+    "attr_writer :article_id, :article",
     '# belongs_to article_id reads as article_as_article_id: "article" is a column, another association or a Cybertrain::Model method',
     "def article_as_article_id", "@article_as_article_id_record = Article.find_by(id: @article_id)",
     "when :article_as_article_id then self.article_as_article_id"
@@ -2720,7 +2845,8 @@ test "every NOT NULL date column gets a presence validation; a defaulted one sta
     end
   end
   shift = Cybertrain::Gen::ModelsEmitter.emit(definition.table("shifts"), definition, [], [])
-  assert_includes shift, "  attr_accessor :seen_on, :due_on, :start_on, :made_on, :name\n\n" \
+  assert_includes shift, "  attr_writer :seen_on, :due_on, :start_on, :made_on, :name\n\n"
+  assert_includes shift, "  def name\n    require_attribute!(\"name\")\n    @name\n  end\n\n" \
                          "  validates :seen_on, presence: true\n  validates :start_on, presence: true\n" \
                          "  validates :made_on, presence: true\n\n  def initialize"
   refute_line(shift, "validates :due_on, presence: true")
@@ -3054,6 +3180,7 @@ test "a declared belongs_to caches its parent keyed by the foreign key; a nullab
   comment = assoc_emit("comment")
   assert_includes comment, indent_body(<<~'RUBY')
     def post
+      require_attribute!("post_id")
       return @post_record if @post_loaded && @post_loaded_key == @post_id
 
       @post_record = Post.find_by(id: @post_id)
@@ -3066,6 +3193,7 @@ test "a declared belongs_to caches its parent keyed by the foreign key; a nullab
   # makes the reader, with class_name.
   assert_includes comment, indent_body(<<~'RUBY')
     def editor
+      require_attribute!("editor_id")
       return nil if @editor_id.nil?
       return @editor_record if @editor_loaded && @editor_loaded_key == @editor_id
 
@@ -3188,9 +3316,10 @@ test "to_a, first, last, size and empty? answer from the preloaded records; to_a
 
       out = Array.new(0) { Post.new }
       found = rows
+      missing = missing_columns(Post.column_names)
       i = 0
       while i < found.size
-        out << Post.from_row(found[i])
+        out << load_record(found[i], missing)
         i += 1
       end
       names = includes_names

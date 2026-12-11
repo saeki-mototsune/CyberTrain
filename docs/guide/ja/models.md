@@ -1,5 +1,5 @@
 ---
-source_sha256: d87e463f4a86261e28c02143835ebd6facb2e514ffb7e6a220d00425f2c0e9d6
+source_sha256: 4d398df3194e7c7cc0e51a5208479a2dd895911d0353f346fe928920d97523b8
 ---
 # モデルとデータベース
 
@@ -198,6 +198,7 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 | `where.not(state: "draft")`, `a.or(b)` | 同じ |
 | `order(created_at: :desc)` | 同じ |
 | `distinct`, `none`, `ids` | 同じ |
+| `select(:id, :title)` | 同じ。`id` は常に読み込まれる |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 同じ |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 同じ |
@@ -206,6 +207,7 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
+- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにしますが、外したカラムの素のライター（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
 - `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`count` と `to_a` は変わりません。どの行にもそれぞれの id があるからです。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
 - `update_all_sql(sql, binds = [])` は SQL の `SET` リストで列を設定します。行から計算する値に使います（`User.where(id: id).update_all_sql("failed_attempts = failed_attempts + ?", [1])`）。どの式も元の行を読み、`?` はバインドを順に取り、`update_all` と同じくモデルを読み込まず、コールバックも実行しません。

@@ -1,5 +1,5 @@
 ---
-source_sha256: d87e463f4a86261e28c02143835ebd6facb2e514ffb7e6a220d00425f2c0e9d6
+source_sha256: 4d398df3194e7c7cc0e51a5208479a2dd895911d0353f346fe928920d97523b8
 ---
 # Modèles et base de données
 
@@ -391,6 +391,7 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `where.not(state: "draft")`, `a.or(b)` | La même chose |
 | `order(created_at: :desc)` | La même chose |
 | `distinct`, `none`, `ids` | La même chose |
+| `select(:id, :title)` | La même chose, et `id` est toujours chargé |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | La même chose |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | La même chose |
@@ -411,6 +412,18 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `a.or(b)` donne `((a) OR (b))`&nbsp;; les deux doivent avoir le même
   ordre, la même limite, le même offset et le même `distinct`.
 - `where` sur une colonne json ou chiffrée lève `ArgumentError`.
+- `select(:title, :views)` ne charge que ces colonnes, et `id`, dans les
+  enregistrements (`to_a`, `each`, `first`, `last`, `find`, `find_by`,
+  `find_each`)&nbsp;; `count`, `exists?`, `pluck` et les agrégats ne changent
+  pas. Une colonne laissée de côté lève `Cybertrain::MissingAttributeError`
+  depuis son lecteur et depuis `read_attribute` (le lecteur d’un belongs_to
+  aussi, quand sa clé étrangère est laissée de côté), et n’est pas dans
+  `attributes` ni dans `to_json`. `save` n’écrit que les colonnes chargées&nbsp;:
+  sélectionnez celles que lisent les validations&nbsp;; `update` et
+  `write_attribute` chargent la colonne qu’ils écrivent, mais pas le simple
+  écrivain (`record.body = ...`) d’une colonne laissée de côté, que `save`
+  n’écrit pas. `includes` fonctionne, un belongs_to demandant que sa clé
+  étrangère soit sélectionnée.
 - `distinct` fait renvoyer chaque valeur une seule fois aux lecteurs de
   colonnes et fait lire des entrées distinctes aux agrégats
   (`SUM(DISTINCT x)`)&nbsp;; `count` et `to_a` ne changent pas, puisque chaque

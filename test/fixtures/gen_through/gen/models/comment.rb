@@ -43,6 +43,7 @@ class CommentRelation < Cybertrain::Relation
   def distinct = (set_distinct; self)
   def none = (set_none; self)
   def having_sql(s, b = []) = (set_having_sql(s, b); self)
+  def select(*names) = (set_select(names); self)
 
   def includes(*names)
     paths = Cybertrain::Relation.include_spec_paths(names)
@@ -123,9 +124,10 @@ class CommentRelation < Cybertrain::Relation
 
     out = Array.new(0) { Comment.new }
     found = rows
+    missing = missing_columns(Comment.column_names)
     i = 0
     while i < found.size
-      out << Comment.from_row(found[i])
+      out << load_record(found[i], missing)
       i += 1
     end
     names = includes_names
@@ -147,7 +149,7 @@ class CommentRelation < Cybertrain::Relation
     end
     r = first_row
     return nil if r.nil?
-    Comment.from_row(r)
+    load_record(r, missing_columns(Comment.column_names))
   end
 
   def last
@@ -158,7 +160,7 @@ class CommentRelation < Cybertrain::Relation
     end
     r = last_row
     return nil if r.nil?
-    Comment.from_row(r)
+    load_record(r, missing_columns(Comment.column_names))
   end
 
   def find_by(h) = where(h).first
@@ -200,11 +202,12 @@ class CommentRelation < Cybertrain::Relation
   def find_each(batch: 1000, &blk)
     raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
     last_id = 0
+    missing = missing_columns(Comment.column_names)
     while true
       found = batch_rows(last_id, batch)
       i = 0
       while i < found.size
-        rec = Comment.from_row(found[i])
+        rec = load_record(found[i], missing)
         last_id = rec.id
         blk.call(rec)
         i += 1
@@ -212,6 +215,12 @@ class CommentRelation < Cybertrain::Relation
       break if found.size < batch
     end
     nil
+  end
+
+  def load_record(row, missing)
+    rec = Comment.from_row(row)
+    rec.missing_columns!(missing) unless missing.empty?
+    rec
   end
 
   def size = records_preloaded? ? @preloaded.size : count
@@ -401,7 +410,17 @@ class Comment < Cybertrain::Model
   def model_name = "Comment"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-  attr_accessor :post_id, :body
+  attr_writer :post_id, :body
+
+  def post_id
+    require_attribute!("post_id")
+    @post_id
+  end
+
+  def body
+    require_attribute!("body")
+    @body
+  end
 
   validates_foreign_key :post_id
 
@@ -432,6 +451,7 @@ class Comment < Cybertrain::Model
   end
 
   def read_attribute(name)
+    require_attribute_key!(name)
     case name
     when :id then @id
     when :post_id then @post_id
@@ -441,6 +461,7 @@ class Comment < Cybertrain::Model
   end
 
   def write_attribute(name, value)
+    attribute_written!(name)
     case name
     when :post_id then @post_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str(value)
@@ -470,6 +491,7 @@ class Comment < Cybertrain::Model
   def self.offset(...) = all.offset(...)
   def self.distinct(...) = all.distinct(...)
   def self.none(...) = all.none(...)
+  def self.select(...) = all.select(...)
   def self.ids(...) = all.ids(...)
   def self.find(...) = all.find(...)
   def self.find_by(...) = all.find_by(...)
@@ -560,6 +582,7 @@ class Comment < Cybertrain::Model
   end
 
   def post
+    require_attribute!("post_id")
     return @post_record if @post_loaded && @post_loaded_key == @post_id
 
     @post_record = Post.find_by(id: @post_id)
@@ -577,6 +600,7 @@ class Comment < Cybertrain::Model
 
   # has_many :thread_comments, through: :post, source: :comments (Post#comments)
   def thread_comments
+    require_attribute!("post_id")
     rel = CommentRelation.new("comments").where_sql("`comments`.`post_id` IN (SELECT `id` FROM `posts` WHERE `id` = ?)", [@post_id])
     return rel if @thread_comments_preloaded.nil?
 
@@ -590,6 +614,7 @@ class Comment < Cybertrain::Model
 
   # has_many :writers, through: :post, source: :author (Post#author)
   def writers
+    require_attribute!("post_id")
     rel = AuthorRelation.new("authors").where_sql("`authors`.`id` IN (SELECT `author_id` FROM `posts` WHERE `id` = ?)", [@post_id])
     return rel if @writers_preloaded.nil?
 

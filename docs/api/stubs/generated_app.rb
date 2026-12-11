@@ -370,7 +370,9 @@ class Article < Cybertrain::Model
   # @api public
   def initialize(attrs = {}); end
 
-  # The `title` column (`t.string "title"`).
+  # The `title` column (`t.string "title"`). Every column's reader raises
+  # {Cybertrain::MissingAttributeError} on a record loaded with `select`
+  # that left the column out.
   # @return [String, nil]
   # @api public
   attr_accessor :title
@@ -647,6 +649,22 @@ class ArticleRelation < Cybertrain::Relation
   # @return [self]
   # @api public
   def none = (set_none; self)
+
+  # Loads only these columns, and `id`, into the records (`SELECT id,
+  # title ...`): `to_a`, `each`, `first`, `last`, `find`, `find_by` and
+  # `find_each` use it; `count`, `exists?`, `pluck` and the aggregates keep
+  # their own SELECT. A column left out raises
+  # {Cybertrain::MissingAttributeError} from its reader and from
+  # `read_attribute`, is not in `attributes` / `to_json`, and `save` leaves
+  # it as it is stored; `update` / `write_attribute` of it load it. A name
+  # that is not a column raises ArgumentError.
+  # @example
+  #   Article.select(:id, :title).order(created_at: :desc).limit(20)
+  # @param names [Array<Symbol, String>] column names
+  # @return [self]
+  # @raise [ArgumentError] for a name that is not a column, or none
+  # @api public
+  def select(*names) = (set_select(names); self)
 
   # A HAVING clause for the grouped readers
   # ({Cybertrain::Relation#count_by count_by},

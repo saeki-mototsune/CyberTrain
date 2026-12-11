@@ -43,6 +43,7 @@ class ArticleRelation < Cybertrain::Relation
   def distinct = (set_distinct; self)
   def none = (set_none; self)
   def having_sql(s, b = []) = (set_having_sql(s, b); self)
+  def select(*names) = (set_select(names); self)
 
   def includes(*names)
     paths = Cybertrain::Relation.include_spec_paths(names)
@@ -121,9 +122,10 @@ class ArticleRelation < Cybertrain::Relation
 
     out = Array.new(0) { Article.new }
     found = rows
+    missing = missing_columns(Article.column_names)
     i = 0
     while i < found.size
-      out << Article.from_row(found[i])
+      out << load_record(found[i], missing)
       i += 1
     end
     names = includes_names
@@ -145,7 +147,7 @@ class ArticleRelation < Cybertrain::Relation
     end
     r = first_row
     return nil if r.nil?
-    Article.from_row(r)
+    load_record(r, missing_columns(Article.column_names))
   end
 
   def last
@@ -156,7 +158,7 @@ class ArticleRelation < Cybertrain::Relation
     end
     r = last_row
     return nil if r.nil?
-    Article.from_row(r)
+    load_record(r, missing_columns(Article.column_names))
   end
 
   def find_by(h) = where(h).first
@@ -198,11 +200,12 @@ class ArticleRelation < Cybertrain::Relation
   def find_each(batch: 1000, &blk)
     raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
     last_id = 0
+    missing = missing_columns(Article.column_names)
     while true
       found = batch_rows(last_id, batch)
       i = 0
       while i < found.size
-        rec = Article.from_row(found[i])
+        rec = load_record(found[i], missing)
         last_id = rec.id
         blk.call(rec)
         i += 1
@@ -210,6 +213,12 @@ class ArticleRelation < Cybertrain::Relation
       break if found.size < batch
     end
     nil
+  end
+
+  def load_record(row, missing)
+    rec = Article.from_row(row)
+    rec.missing_columns!(missing) unless missing.empty?
+    rec
   end
 
   def size = records_preloaded? ? @preloaded.size : count
@@ -298,7 +307,17 @@ class Article < Cybertrain::Model
   def model_name = "Article"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("article", attr)
 
-  attr_accessor :author_id, :title
+  attr_writer :author_id, :title
+
+  def author_id
+    require_attribute!("author_id")
+    @author_id
+  end
+
+  def title
+    require_attribute!("title")
+    @title
+  end
 
   validates_foreign_key :author_id
 
@@ -328,6 +347,7 @@ class Article < Cybertrain::Model
   end
 
   def read_attribute(name)
+    require_attribute_key!(name)
     case name
     when :id then @id
     when :author_id then @author_id
@@ -337,6 +357,7 @@ class Article < Cybertrain::Model
   end
 
   def write_attribute(name, value)
+    attribute_written!(name)
     case name
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :title then @title = Cybertrain::Cast.str(value)
@@ -366,6 +387,7 @@ class Article < Cybertrain::Model
   def self.offset(...) = all.offset(...)
   def self.distinct(...) = all.distinct(...)
   def self.none(...) = all.none(...)
+  def self.select(...) = all.select(...)
   def self.ids(...) = all.ids(...)
   def self.find(...) = all.find(...)
   def self.find_by(...) = all.find_by(...)
@@ -456,6 +478,7 @@ class Article < Cybertrain::Model
   end
 
   def author
+    require_attribute!("author_id")
     return @author_record if @author_loaded && @author_loaded_key == @author_id
 
     @author_record = Author.find_by(id: @author_id)

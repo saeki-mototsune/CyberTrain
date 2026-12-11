@@ -343,6 +343,12 @@ without reading the column writes the stored text back unchanged, where 0.5
 wrote it again through `JSON.generate` (`{}` for text that was not a JSON
 object).
 
+`select(:a, :b)` is new ([Conditions and finders](models.md#conditions-and-finders)):
+a scope named `select` is now refused by `spin run gen`; rename it. Every
+column reader is now a method that checks the column was loaded, so a
+record's readers cost one comparison more; nothing else changes for a record
+loaded whole.
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports
