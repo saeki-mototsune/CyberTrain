@@ -1,5 +1,5 @@
 ---
-source_sha256: e8b9f45e4ccb43f241e6607592964a35452f6ae050ed4ebd36a570b6bbd76c02
+source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
 ---
 # 测试应用
 
@@ -585,6 +585,23 @@ Cybertrain::Test.run!
 ```
 
 顶层的 `setup do` 和 `teardown do` 在其文件的每个测试前后运行。`cybertrain spin test` 把每个 `test/*.rb` 编译成单独的程序，并把输出与 `test/<name>.rb.expected` 比较；在那里既不清空表也没有夹具（它们需要 gen 的表清单），由 `Cybertrain::Test.run!` 运行该文件的测试。在 `cybertrain test` 中，文件的测试在清空和加载夹具之后与其他测试一起运行，`run!` 什么也不做。在 `spin test` 下没有东西会为这个文件启动应用，所以这样的文件要像 0.4 的支持文件（`AppTest.boot`、`BlogTest.boot`）那样自己启动，并且不使用夹具。`Cybertrain::Test::Client` 带着 cookie 存储驱动应用，包括 CSRF（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`，以及两个参数的 `assert_response res, :ok` 和 `assert_redirected_to res, path`）。涉及 SQLite 的测试的快照来自编译后的二进制文件：在框架的检出中用 `script/regen-snapshot test/<name>.rb`，或者 `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
+
+## 从另一个测试套件驱动服务器
+
+在测试环境中启动的服务器（`CYBERTRAIN_ENV=test cybertrain server`，或带同样变量的已构建二进制文件的 `server`）可以由另一个进程中的测试套件驱动，例如 Rails 应用的 request spec 和 system spec 通过 cybertrain-rails 的代理访问它。为此，它与其他环境有两点不同。
+
+**防伪造保护**是关闭的，除非 `config/app.rb` 设置了 `csrf`，这和 `cybertrain test` 以及 Rails 的测试环境一样，所以 spec 中不带令牌的 `post` 不会被拒绝。设置了 `c.csrf = true` 的应用在所有环境中都保留这项检查。
+
+**时钟。** 驱动方套件中的 `travel_to` 只移动它自己进程的时钟，从不移动服务器的时钟。设置 `CYBERTRAIN_TEST_CLOCK=1`（或 `true`）后，带有 `X-Cybertrain-Test-Time` 的请求会在它指定的时刻运行：
+
+```sh
+CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1 cybertrain server
+curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
+```
+
+值是自纪元起的整秒数（UTC），1 到 12 个 ASCII 数字：`1767225600` 是 2026-01-01 00:00:00 UTC。请求就像在 `travel_to` 块中一样运行：`Time.current`、记录的时间戳、会话的有效期以及框架读取的其他所有时间都回答这个时刻，在请求运行期间保持冻结，请求结束时时钟恢复原状。没有这个头的请求，或者值是其他任何形式（空、符号、小数、空格、更多位数）的请求，按真实时间运行。在其他任何环境中，这个变量会使启动停止。
+
+这是用于测试的机制，一次只处理一个请求：时钟属于整个进程，所以同时处理的两个请求会看到彼此的时间。驱动方套件像测试套件那样逐个发送请求，服务器保持默认的一个 worker。
 
 ## 升级
 

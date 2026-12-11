@@ -1012,6 +1012,43 @@ snapshot whose test touches SQLite comes from the compiled binary:
 `script/regen-snapshot test/<name>.rb` in the framework's checkout, or
 `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`.
 
+## Driving the server from another test suite
+
+A server booted in the test environment (`CYBERTRAIN_ENV=test cybertrain
+server`, or a built binary's `server` with the same variable) can be driven
+by a test suite in another process, such as a Rails application's request
+and system specs reaching it through cybertrain-rails' proxy. Two things
+differ from the other environments for that.
+
+**Forgery protection** is off unless `config/app.rb` assigns `csrf`, as in
+`cybertrain test` and Rails' test environment, so a spec's `post` without
+a token is not refused. An application that assigns `c.csrf = true` keeps
+the check in every environment.
+
+**The clock.** `travel_to` in the driving suite moves the clock of its own
+process, never the server's. With `CYBERTRAIN_TEST_CLOCK=1` (or `true`),
+a request that carries `X-Cybertrain-Test-Time` runs at the instant it
+names:
+
+```sh
+CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1 cybertrain server
+curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
+```
+
+The value is the instant in whole seconds since the epoch (UTC), 1 to 12
+ASCII digits: `1767225600` is 2026-01-01 00:00:00 UTC. The request runs
+as inside a `travel_to` block: `Time.current`, records' timestamps, the
+session's lifetime and every other time the framework reads answer that
+instant, frozen while the request runs, and the clock goes back to what it
+was when the request ends. A request without the header, or with any other
+value (empty, a sign, a fraction, spaces, more digits), runs at real time.
+The variable stops the boot in any other environment.
+
+It is a device for tests, one request at a time: the clock belongs to the
+whole process, so two requests served at once would each see the other's
+time. The driving suite sends its requests one after another, as a test
+suite does, and the server keeps its default of one worker.
+
 ## Upgrading
 
 What a release changes for an application's tests is listed by version in
