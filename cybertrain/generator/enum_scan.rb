@@ -157,11 +157,11 @@ module Cybertrain
         if pos < tokens.size && tokens[pos].end_with?(":") && !tokens[pos].start_with?(":")
           message = "#{where}: write enum with the attribute first: enum :#{tokens[pos].chomp(":")}, [...] " \
                     "(the keyword form `enum name: [...]` is not supported, as in Rails 8)"
-          raise ModelScan::Error, message
+          enum_refuse message
         end
         name = pos < tokens.size ? enum_symbol_text(tokens[pos]) : ""
         if name == ""
-          raise ModelScan::Error, "#{where}: enum takes the attribute as a Symbol: enum :status, [:draft, :published]"
+          enum_refuse "#{where}: enum takes the attribute as a Symbol: enum :status, [:draft, :published]"
         end
 
         pos += 1
@@ -182,7 +182,7 @@ module Cybertrain
           while pos < tokens.size && tokens[pos] != "]"
             label = enum_label_text(tokens[pos])
             if label == ""
-              raise ModelScan::Error, "#{where}: enum :#{name}: a list holds Symbols or Strings (got #{tokens[pos]})"
+              enum_refuse "#{where}: enum :#{name}: a list holds Symbols or Strings (got #{tokens[pos]})"
             end
 
             values << keys.size.to_s
@@ -211,7 +211,7 @@ module Cybertrain
               enum_expect(where, tokens, pos, "=>", "=> after #{t}")
               pos += 1
             end
-            raise ModelScan::Error, "#{where}: enum :#{name}: a key must be a Symbol or a String" if label == ""
+            enum_refuse "#{where}: enum :#{name}: a key must be a Symbol or a String" if label == ""
 
             value = pos < tokens.size ? tokens[pos] : ""
             if enum_integer_token?(value)
@@ -221,7 +221,7 @@ module Cybertrain
               kinds << :string
               values << enum_ruby_string(enum_string_text(value))
             else
-              raise ModelScan::Error, "#{where}: enum :#{name}: the value of #{label} must be an Integer or a String literal"
+              enum_refuse "#{where}: enum :#{name}: the value of #{label} must be an Integer or a String literal"
             end
             keys << label
             pos += 1
@@ -234,13 +234,13 @@ module Cybertrain
             kinds.each do |k|
               next if k == kind
 
-              raise ModelScan::Error, "#{where}: enum :#{name}: the values must be all Integers or all Strings"
+              enum_refuse "#{where}: enum :#{name}: the values must be all Integers or all Strings"
             end
           end
         else
-          raise ModelScan::Error, "#{where}: enum :#{name} takes its labels as an Array or a Hash: enum :#{name}, [:a, :b]"
+          enum_refuse "#{where}: enum :#{name} takes its labels as an Array or a Hash: enum :#{name}, [:a, :b]"
         end
-        raise ModelScan::Error, "#{where}: enum :#{name} has no labels" if keys.empty?
+        enum_refuse "#{where}: enum :#{name} has no labels" if keys.empty?
 
         info = EnumInfo.new(file, lineno, name, keys, values, kind)
         enum_read_options(where, info, tokens, pos, closing)
@@ -264,11 +264,11 @@ module Cybertrain
           unless key.end_with?(":") && !key.start_with?(":") && OPTIONS.include?(key.chomp(":"))
             message = "#{where}: enum :#{info.enum_attr}: unknown option #{key} (enum takes prefix:, suffix:, scopes:, " \
                       "instance_methods:, default: and validate:)"
-            raise ModelScan::Error, message
+            enum_refuse message
           end
           option = key.chomp(":")
           if seen.include?(option)
-            raise ModelScan::Error, "#{where}: enum :#{info.enum_attr}: #{option}: is given twice"
+            enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: is given twice"
           end
 
           seen << option
@@ -284,7 +284,7 @@ module Cybertrain
           when "default"
             label = enum_label_text(value)
             unless info.enum_labels.include?(label)
-              raise ModelScan::Error, "#{where}: enum :#{info.enum_attr}: default: #{value} is not one of its labels"
+              enum_refuse "#{where}: enum :#{info.enum_attr}: default: #{value} is not one of its labels"
             end
 
             info.set_enum_default(label)
@@ -307,7 +307,7 @@ module Cybertrain
         if pos < tokens.size
           message = "#{where}: enum :#{info.enum_attr}: cannot read #{tokens[pos]} here (write the enum on one line, " \
                     "with literal labels and options)"
-          raise ModelScan::Error, message
+          enum_refuse message
         end
         info.set_enum_affixes(prefix, suffix)
         info.set_enum_switches(scopes, methods)
@@ -321,7 +321,7 @@ module Cybertrain
 
         word = enum_label_text(value)
         if word == "" || EnumInfo.enum_friendly(word) != word
-          raise ModelScan::Error, "#{where}: enum :#{info.enum_attr}: #{option}: takes true, false or a word (got #{value})"
+          enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: takes true, false or a word (got #{value})"
         end
 
         word
@@ -331,14 +331,14 @@ module Cybertrain
         return true if value == "true"
         return false if value == "false"
 
-        raise ModelScan::Error, "#{where}: enum :#{info.enum_attr}: #{option}: takes true or false (got #{value})"
+        enum_refuse "#{where}: enum :#{info.enum_attr}: #{option}: takes true or false (got #{value})"
       end
 
       def self.enum_expect(where, tokens, pos, token, what)
         return nil if pos < tokens.size && tokens[pos] == token
 
         got = pos < tokens.size ? tokens[pos] : "the end of the line"
-        raise ModelScan::Error, "#{where}: enum: expected #{what}, got #{got} (write the enum on one line)"
+        enum_refuse "#{where}: enum: expected #{what}, got #{got} (write the enum on one line)"
       end
 
       # `:word` -> "word"; "" for any other token.
@@ -384,15 +384,16 @@ module Cybertrain
       # `%i[a b]` / `%w(a b)`: the words.
       def self.enum_percent_words(where, token)
         unless token.start_with?("%i") || token.start_with?("%w")
-          raise ModelScan::Error, "#{where}: enum: only %i[...] and %w[...] lists are read (got #{token})"
+          enum_refuse "#{where}: enum: only %i[...] and %w[...] lists are read (got #{token})"
         end
 
         out = Array.new(0) { "" }
+        # `%i[a b]`, `%i(a b)`, ...: the words between the brackets.
         token[3, token.size - 4].to_s.split(" ").each do |w|
           next if w == ""
 
           unless EnumInfo.enum_friendly(w) == w
-            raise ModelScan::Error, "#{where}: enum: #{w} is not a label (letters, digits and _ only)"
+            enum_refuse "#{where}: enum: #{w} is not a label (letters, digits and _ only)"
           end
 
           out << w
@@ -419,79 +420,111 @@ module Cybertrain
         out
       end
 
-      CLOSERS = { "[" => "]", "(" => ")", "{" => "}", "<" => ">" }.freeze
+      # Refuses the line: ModelScan::Error with `message`. The one raise of
+      # the scan, so each refusal is a call.
+      def self.enum_refuse(message)
+        raise ModelScan::Error, message
+      end
 
-      # The tokens of the text after `enum`: punctuation (`(`, `)`, `[`,
-      # `]`, `{`, `}`, `,`, `=>`), Symbols (`:a`, `:"a b"`), String
-      # literals (without escapes or `#{`), percent lists, integers,
-      # labels (`word:`, `"a b":`) and bare words. A `#` outside a literal
-      # ends the line.
+      # The index of `ch` in text at or after `from`, -1 when there is none.
+      def self.enum_find(text, ch, from)
+        i = from
+        while i < text.size
+          return i if text[i, 1] == ch
+
+          i += 1
+        end
+        -1
+      end
+
+      # The bracket that closes `open` ("" for none).
+      def self.enum_closer(open)
+        return "]" if open == "["
+        return ")" if open == "("
+        return "}" if open == "{"
+        return ">" if open == "<"
+
+        ""
+      end
+
+      # The tokens of the text after `enum`, each as written: punctuation
+      # (`(`, `)`, `[`, `]`, `{`, `}`, `,`, `=>`), Symbols (`:a`, `:"a b"`),
+      # String literals (without escapes or `#{`), percent lists (`%i[a
+      # b]`), integers, labels (`word:`, `"a b":`) and bare words. A `#`
+      # outside a literal ends the line. Each step answers an index only
+      # (enum_token_end): the token is the text between.
       def self.enum_tokenize(where, text)
         out = Array.new(0) { "" }
         i = 0
-        n = text.size
-        while i < n
+        while i < text.size
           ch = text[i, 1]
-          if ch == " " || ch == "\t"
+          if ch == "#"
+            i = text.size
+          elsif ch == " " || ch == "\t"
             i += 1
-          elsif ch == "#"
-            break
-          elsif ch == "(" || ch == ")" || ch == "[" || ch == "]" || ch == "{" || ch == "}" || ch == ","
-            out << ch
-            i += 1
-          elsif ch == "=" && text[i, 2] == "=>"
-            out << "=>"
-            i += 2
-          elsif ch == "\"" || ch == "'"
-            stop = text.index(ch, i + 1)
-            raise ModelScan::Error, "#{where}: enum: an unterminated String" if stop.nil?
-
-            literal = text[i, stop - i + 1]
-            if literal.include?("\\") || literal.include?("\#{")
-              raise ModelScan::Error, "#{where}: enum: a String with an escape or interpolation is not read (#{literal})"
-            end
-
-            if text[stop + 1, 1] == ":" && text[stop + 2, 1] != ":"
-              out << literal + ":"
-              i = stop + 2
-            else
-              out << literal
-              i = stop + 1
-            end
-          elsif ch == "%"
-            open = text[i + 2, 1]
-            close = CLOSERS[open]
-            raise ModelScan::Error, "#{where}: enum: cannot read #{text[i, n - i]}" if close.nil?
-
-            stop = text.index(close, i + 3)
-            raise ModelScan::Error, "#{where}: enum: an unterminated #{text[i, 2]} list" if stop.nil?
-
-            out << text[i, 2] + "[" + text[i + 3, stop - i - 3] + "]"
-            i = stop + 1
-          elsif ch == ":" && text[i + 1, 1] == "\""
-            stop = text.index("\"", i + 2)
-            raise ModelScan::Error, "#{where}: enum: an unterminated Symbol" if stop.nil?
-
-            out << text[i, stop - i + 1]
-            i = stop + 1
           else
-            j = i
-            j += 1 if ch == ":" || ch == "-"
-            j += 1 while j < n && SourceText.word_char?(text[j, 1])
-            j += 1 if j < n && (text[j, 1] == "?" || text[j, 1] == "!")
-            raise ModelScan::Error, "#{where}: enum: cannot read #{text[i, n - i]}" if j == i || (j == i + 1 && (ch == ":" || ch == "-"))
-
-            word = text[i, j - i]
-            if j < n && text[j, 1] == ":" && text[j + 1, 1] != ":" && ch != ":"
-              out << word + ":"
-              j += 1
-            else
-              out << word
-            end
-            i = j
+            stop = enum_token_end(where, text, i)
+            out << text[i, stop - i]
+            i = stop
           end
         end
         out
+      end
+
+      # Where the token that starts at `from` ends (the index after it).
+      def self.enum_token_end(where, text, from)
+        ch = text[from, 1]
+        return enum_quoted_end(where, text, from, ch) if ch == "\"" || ch == "'"
+        return enum_percent_end(where, text, from) if ch == "%"
+        return enum_quoted_end(where, text, from + 1, "\"") if ch == ":" && text[from + 1, 1] == "\""
+        return from + 2 if text[from, 2] == "=>"
+        return from + 1 if ch == "(" || ch == ")" || ch == "[" || ch == "]" || ch == "{" || ch == "}" || ch == ","
+
+        enum_word_end(where, text, from)
+      end
+
+      # The end of a String literal (or `:"..."`'s) at `from`, a `:` right
+      # after it included (a label: `"a b": 1`).
+      def self.enum_quoted_end(where, text, from, quote)
+        stop = enum_find(text, quote, from + 1)
+        enum_refuse "#{where}: enum: an unterminated String" if stop < 0
+
+        literal = text[from, stop - from + 1]
+        if literal.include?("\\") || literal.include?("\#{")
+          enum_refuse "#{where}: enum: a String with an escape or interpolation is not read (#{literal})"
+        end
+        return stop + 2 if text[stop + 1, 1] == ":" && text[stop + 2, 1] != ":"
+
+        stop + 1
+      end
+
+      # The end of a `%i[...]` / `%w(...)` list at `from`.
+      def self.enum_percent_end(where, text, from)
+        close = enum_closer(text[from + 2, 1].to_s)
+        enum_refuse "#{where}: enum: cannot read #{text[from, text.size - from]}" if close == ""
+
+        stop = enum_find(text, close, from + 3)
+        enum_refuse "#{where}: enum: an unterminated #{text[from, 2]} list" if stop < 0
+
+        stop + 1
+      end
+
+      # The end of a word at `from`: a Symbol, an integer, a label
+      # (`word:`, its colon included) or a bare word.
+      def self.enum_word_end(where, text, from)
+        n = text.size
+        ch = text[from, 1]
+        j = from
+        j += 1 if ch == ":" || ch == "-"
+        start = j
+        while j < n && SourceText.word_char?(text[j, 1])
+          j += 1
+        end
+        j += 1 if j < n && (text[j, 1] == "?" || text[j, 1] == "!")
+        enum_refuse "#{where}: enum: cannot read #{text[from, n - from]}" if j == start
+        return j + 1 if ch != ":" && j < n && text[j, 1] == ":" && text[j + 1, 1] != ":"
+
+        j
       end
     end
   end
