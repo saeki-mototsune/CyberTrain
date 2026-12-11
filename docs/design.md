@@ -2026,6 +2026,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D123. `as_json` and `to_json` take Rails' `only:`, `except:`, `methods:` and `include:` (2026-12-11)
+
+- Context: `as_json` answered every column and took no options, so an API that answers a message with its author's name built the Hash by hand (the chat example's `Message#api_json`). Rails' serializer takes `only:`, `except:`, `methods:` and `include:`.
+- Decision: `Model#as_json` and `#to_json` take the four options. `only:` / `except:` filter `attributes` by name; `methods:` adds `call_view_method(name)` (the generated dispatch over the model's argless methods; a name `attribute_or_method?` does not know is an `ArgumentError`); `include:` adds `read_association(name)` (the generated dispatch over declared associations) as JSON in turn: a record as an object, an Array as an array, nil as null. `include:` takes a Symbol, an Array, or a Hash of association names to that association's options, nested to any depth, as Rails. Names may be Symbols or Strings; a Time is written as before (`Cast.iso8601`). The work is `json_with` and `association_json`, which join `RESERVED_COLUMN_NAMES`.
+- Rejected: Rails' `root:` (no app needs a wrapping key yet); a separate serializer class (Rails apps reach for `as_json` options first).
+- Verification (2026-12-11): compiled, test/associations.rb (new test), test/model.rb, test/controller_formats.rb, test/gen_models_compiles.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

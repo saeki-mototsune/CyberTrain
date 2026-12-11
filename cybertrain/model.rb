@@ -793,24 +793,117 @@ module Cybertrain
     # {#attributes}, ready for JSON: a Time becomes its ISO 8601 String
     # (`"2026-10-05T09:00:00.000Z"`); booleans, numbers, Strings and nil
     # stay as they are (Cast.to_sql would turn booleans into 1/0).
+    #
+    # The options are Rails': `only:` keeps the columns named, `except:`
+    # drops them, `methods:` adds the value of each view method named (an
+    # argless method of the model), and `include:` adds each association
+    # named, as JSON in turn: a belongs_to or has_one as an object (null
+    # when there is none), a has_many as an array. `include:` takes a
+    # Symbol, an Array of Symbols, or a Hash of association names to the
+    # same options for that association (`include: { user: { only: [:id,
+    # :name] } }`). Names may be Symbols or Strings.
+    # @example
+    #   message.as_json(only: [:id, :body], include: { user: { only: [:id, :name] } })
+    #   # => {"id" => 1, "body" => "Hi", "user" => {"id" => 3, "name" => "Ann"}}
+    # @param only [Array<Symbol, String>, Symbol] columns to keep (all when empty)
+    # @param except [Array<Symbol, String>, Symbol] columns to drop
+    # @param methods [Array<Symbol, String>, Symbol] view methods to add
+    # @param include [Symbol, Array<Symbol>, Hash{Symbol => Hash}] associations to add
     # @return [Hash{String => Object}]
+    # @raise [ArgumentError] for a method or an association the model does not have
     # @api public
-    def as_json
+    def as_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
+                include: Model::NO_JSON_NAMES)
+      json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include)
+    end
+
+    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`;
+    # takes {#as_json}'s options.
+    # @return [String]
+    # @api public
+    def to_json(only: Model::NO_JSON_NAMES, except: Model::NO_JSON_NAMES, methods: Model::NO_JSON_NAMES,
+                include: Model::NO_JSON_NAMES)
+      JSON.generate(json_with(Model.json_names(only), Model.json_names(except), Model.json_names(methods), include))
+    end
+
+    # The empty default of as_json's options.
+    NO_JSON_NAMES = Array.new(0) { "" }.freeze
+
+    # An option's names as Strings: an Array's, a Symbol's or a String's,
+    # none for anything else (nil).
+    # @api private
+    def self.json_names(value)
+      out = Array.new(0) { "" }
+      case value
+      when Array then value.each { |v| out << v.to_s }
+      when Symbol, String then out << value.to_s
+      end
+      out
+    end
+
+    # as_json with its options read: the columns, then the methods, then
+    # the associations, each association's own options taken from a Hash
+    # include.
+    # @api private
+    def json_with(only, except, methods, include)
       out = {}
       attributes.each do |k, v|
+        next unless only.empty? || only.include?(k)
+        next if except.include?(k)
+
         out[k] = case v
                  when Time then Cast.iso8601(v)
                  else v
                  end
       end
+      methods.each do |name|
+        unless attribute_or_method?(name.to_sym)
+          message = "as_json: #{model_name} has no method #{name} (methods: takes the model's argless view methods)"
+          raise ArgumentError, message
+        end
+        value = call_view_method(name.to_sym)
+        out[name] = case value
+                    when Time then Cast.iso8601(value)
+                    else value
+                    end
+      end
+      case include
+      when Hash
+        include.each { |name, opts| out[name.to_s] = association_json(name.to_s, opts) }
+      else
+        Model.json_names(include).each { |name| out[name] = association_json(name, nil) }
+      end
       out
     end
 
-    # {#as_json} as a JSON String, e.g. for `render json: @article.to_json`.
-    # @return [String]
-    # @api public
-    def to_json
-      JSON.generate(as_json)
+    # One included association as JSON: its record's as_json (opts, a Hash
+    # of as_json's options, or nil), an Array of them, or nil.
+    # @api private
+    def association_json(name, opts)
+      only = Array.new(0) { "" }
+      except = Array.new(0) { "" }
+      methods = Array.new(0) { "" }
+      nested = nil
+      if opts.is_a?(Hash)
+        only = Model.json_names(opts[:only])
+        except = Model.json_names(opts[:except])
+        methods = Model.json_names(opts[:methods])
+        nested = opts[:include]
+      end
+      value = read_association(name.to_sym)
+      case value
+      when Model then value.json_with(only, except, methods, nested)
+      when Array
+        list = []
+        value.each { |r| list << r.json_with(only, except, methods, nested) if r.is_a?(Model) }
+        list
+      when nil
+        unless attribute_or_method?(name.to_sym)
+          message = "as_json: #{model_name} has no association #{name}"
+          raise ArgumentError, message
+        end
+        nil
+      end
     end
 
     private
