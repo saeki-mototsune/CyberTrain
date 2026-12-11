@@ -76,7 +76,7 @@ test "content is escaped and attribute names are checked" do
   assert_equal "<script>alert(1)&lt;/script&gt;</script>", render_tag("<%= tag.script(\"alert(1)</script>\") %>", env)
   assert_equal "<div onclick=\"x\"></div>", render_tag("<%= tag.div(onclick: \"x\") %>", env)
   assert_equal "items/tag:1: invalid attribute name 'data-a b'", tag_runtime_error("<%= tag.div(data: bad) %>")
-  assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= tag.div(\"on click\": \"x\") %>", env) }
+  assert_equal "items/tag:1: invalid attribute name 'on click'", tag_runtime_error("<%= tag.div(\"on click\": \"x\") %>")
 end
 
 test "content_tag" do
@@ -92,6 +92,9 @@ test "safe_join, class_names, dom_id" do
   assert_equal "x&lt;y&gt;", render_tag("<%= safe_join(items) %>", env)
   assert_equal "a b", render_tag("<%= class_names(\"a\", { b: true, c: false }) %>", env)
   assert_equal "btn active", render_tag("<%= class_names(\"btn\", active: true, big: false) %>", env)
+  assert_equal "item item--unread", render_tag("<%= class_names(\"item\", \"item--unread\" => true, \"item--mine\": false) %>", env)
+  assert_equal "<span data-turbo-confirm=\"Sure?\">x</span>",
+               render_tag("<%= tag.span(\"x\", data: { \"turbo-confirm\" => \"Sure?\" }) %>", env)
   assert_equal "items/tag:1: dom_id takes no keyword arguments (got prefix:)",
                assert_raises("Cybertrain::Template::SyntaxError") { render_tag("<%= dom_id(@article, prefix: \"edit\") %>", env) }
   assert_equal "items/tag:1: safe_join takes no keyword arguments (got sep:)",
