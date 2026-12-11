@@ -22,4 +22,5 @@ ok   an Array in params: is sent as a list, key[] once a value, as a form sends 
 ok   fixture_file_upload in params: sends post, patch and put as multipart/form-data
 ok   a String params: is the body itself, labelled by the headers or by as:
 ok   response.parsed_body reads a JSON body, and answers any other as its text
-24 tests, 235 assertions, 0 failures
+ok   headers: { "REMOTE_ADDR" => ip } sets the address one request comes from
+25 tests, 241 assertions, 0 failures

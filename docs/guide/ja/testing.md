@@ -1,5 +1,5 @@
 ---
-source_sha256: ed4e10ad93d7432e75245dcec92a9edceef9618006c53269b6dd49debc71c99a
+source_sha256: e8b9f45e4ccb43f241e6607592964a35452f6ae050ed4ebd36a570b6bbd76c02
 ---
 # アプリをテストする
 
@@ -182,7 +182,7 @@ end
 
 ブロックの中では、フォームにはテストがリクエストしたページの `authenticity_token` が必要です。ブロックが終わると、中のアサーションが失敗した場合でも、すべて元に戻ります。テスト自身が設定したもの（アップロードのルート、ゾーン、ロケール、ログレベル）はそのまま残ります。
 
-**サインイン。** `cybertrain generate authentication` は `test/support/session_test_helper.rb` を書き出し、これはどの統合テストにも include されます：`sign_in_as users(:one)`（フィクスチャのユーザーのパスワードは `"password"`。`remember: true` で「ログインしたままにする」にチェックが入ります）、`sign_out`、`authenticity_token_in(response.body)`（ページの最初のフォームのトークン。`with_forgery_protection` の中のリクエスト用）、そして自分のクッキーを持つ 2 つ目のブラウザーである `open_session`（`phone = open_session` のあと、`phone.sign_in_as users(:two)` や `phone.get ...`）。リクエストはどれも `127.0.0.1` から来ます。別のクライアントアドレスが必要なテストは、自分で `client = Cybertrain::Test::Client.new(Cybertrain::Test.app)` を作って `client.peer_address = "203.0.113.7"` を設定します（クライアント自身のメソッドは `client.get(path, headers)` と `client.post(path, fields, headers)` です）。
+**サインイン。** `cybertrain generate authentication` は `test/support/session_test_helper.rb` を書き出し、これはどの統合テストにも include されます：`sign_in_as users(:one)`（フィクスチャのユーザーのパスワードは `"password"`。`remember: true` で「ログインしたままにする」にチェックが入ります）、`sign_out`、`authenticity_token_in(response.body)`（ページの最初のフォームのトークン。`with_forgery_protection` の中のリクエスト用）、そして自分のクッキーを持つ 2 つ目のブラウザーである `open_session`（`phone = open_session` のあと、`phone.sign_in_as users(:two)` や `phone.get ...`）。リクエストはどれも `127.0.0.1` から来ます。別のクライアントアドレスから来るべきリクエストは、Rails と同じく `headers: { "REMOTE_ADDR" => "203.0.113.7" }` でそう指定します。アドレスはそのリクエストだけのものです（ヘッダーとしては送られず、次のリクエストは、たどったリダイレクトも含めて、また `127.0.0.1` から来ます）。
 
 ## アサーション
 

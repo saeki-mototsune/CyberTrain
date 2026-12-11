@@ -219,6 +219,8 @@ module Cybertrain
     # (`"HTTP_ACCEPT"`, `"HTTP_X_TOKEN"`, `"CONTENT_TYPE"`,
     # `"CONTENT_LENGTH"`) become `accept`, `x-token`, `content-type` and
     # `content-length`; any other name is kept (the Client lowercases it).
+    # `"REMOTE_ADDR"` is not a header: IntegrationTest#header_names takes
+    # it as the address the request comes from.
     # @param name [String]
     # @return [String]
     # @api private
@@ -409,7 +411,7 @@ module ActionDispatch
     # @api public
     def follow_redirect!
       location = Cybertrain::Test::Client.redirect_location(@integration_client.response)
-      integration_response(@integration_client.get(integration_target(location), {}))
+      integration_response(@integration_client.get(integration_target(location), header_names({})))
     end
 
     # Runs the block with forgery protection on, as Rails'
@@ -603,10 +605,23 @@ module ActionDispatch
       fragment.nil? ? local : local[0, fragment].to_s
     end
 
+    # Every request goes through here first, so it also sets the address
+    # the request comes from: `"REMOTE_ADDR"` among the headers, as Rails
+    # takes it into the request's env, else 127.0.0.1 (it is not sent as a
+    # header).
     def header_names(headers)
       out = { "" => "" }
       out.delete("")
-      headers.each { |k, v| out[Cybertrain::Test.request_header_name(k.to_s)] = v }
+      address = Cybertrain::Test::Client::REMOTE_ADDR
+      headers.each do |k, v|
+        name = k.to_s
+        if name == "REMOTE_ADDR"
+          address = v.to_s
+        else
+          out[Cybertrain::Test.request_header_name(name)] = v
+        end
+      end
+      @integration_client.peer_address = address
       out
     end
   end
