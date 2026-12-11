@@ -1,5 +1,5 @@
 ---
-source_sha256: 14f483f5ae3c1d74496fcce902834d7ec2b258b93a4b40952923942ccc602839
+source_sha256: e8b9f45e4ccb43f241e6607592964a35452f6ae050ed4ebd36a570b6bbd76c02
 ---
 # アプリをテストする
 
@@ -160,6 +160,8 @@ two:
 - `params:` は入れ子の Hash を受け取り、フォームと同じ形で送ります（`article[title]=New`）。値は String、Symbol、数値、`true` / `false`、nil、Date、Time にでき（カラムが読み戻すテキストとして送られます）、スキャフォールドのテストはレコードの値をそのまま送れます。そうした値の Array は、フォームがチェックボックスのリストを送るのと同じく送られます（`room[user_ids][]=1&room[user_ids][]=2`。`list` か `permit` の `user_ids: []` で読み戻します）。Hash の Array は拒否され、ファイルと一緒に送る複数の値のリストも拒否されます。
 - `post`、`patch`、`put` の `params:` に `fixture_file_upload("cover.png", "image/png")` を入れると、リクエストは multipart で送られます。ファイルは `test/fixtures/files/` から読まれます。
 - `post`、`patch`、`put`、`delete` に `as: :json` を付けると、`params:` を JSON のボディとして送ります（`Content-Type` と `Accept` は `application/json`）。アプリケーションはクライアントからのものと同じく `params` に読み込みます。Rails と違い、パスに `.json` は付きません。
+- `post`、`patch`、`put`、`delete` の `params:` に String を渡すと、それがそのままボディとして送られます（`post api_notes_path, params: "Deployed", headers: { "Content-Type" => "text/plain" }`）。`Content-Type` ヘッダーがなければ、`as: :json` のとき `application/json`、それ以外は `application/x-www-form-urlencoded` と付けます。
+- `response.parsed_body` は JSON のレスポンス（`application/json` か `+json` の型）を `JSON.parse` で読み（`response.parsed_body["title"]`）、それ以外のボディはテキストのまま返します。
 - `headers:` はヘッダーの名前か、Rails の `HTTP_ACCEPT` の形を取ります。
 - `config/routes.rb` のパスヘルパーはコントローラーの中と同じく使えます。`*_url` ヘルパーは `http://www.example.com/...` を書きます。このホストの URL はパスでリクエストされ、`assert_redirected_to` はどちらの形でも比べます。ほかのホストの URL は拒否されます。
 - `cookies` はテストの cookie jar で、`Cybertrain::Test::ClientCookies` です：`cookies[:user]` または `cookies["user"]`（生の、パーセントエンコードされたままの値）、`[]=`、`key?`、`delete`、`keys`、`size`、`empty?`、`to_h`。`Max-Age` や `Expires` が時計の上で過ぎた cookie は、その先へ `travel_to` した場合も含めて消えます（`Max-Age` が `Expires` より優先されます）。テストが `[]=` で書いた cookie は期限切れになりません。読めない `Max-Age`（`Max-Age=abc`）は無視され、負の値なら cookie は期限切れになります。Rails のものと違い、`each`、`length`、`include?`、`fetch`、`==` はありません：移植したテストではその代わりに `cookies.to_h` を読んでください。
