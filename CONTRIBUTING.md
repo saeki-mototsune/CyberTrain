@@ -701,7 +701,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
-| Runners and base images | Avrea runners, `avrea-ubuntu-26.04-2-vcpu` and `avrea-macos-latest-8-vcpu`, except the `cruby-preview` and `setup-cybertrain` matrices in `ci.yml`, which run on GitHub's `ubuntu-26.04` and `macos-latest`; `ubuntu:24.04` images. `macos-latest` is not pinned: it follows the current macOS image | By hand |
+| Runners and base images | Linux x64 jobs on the self-hosted runners (`[self-hosted, linux, x64]`), except a pull request from another repository (a fork), whose jobs run on GitHub's `ubuntu-26.04` so that no outside code runs on our machines; macOS jobs, `mysql-tests` and `mysql-blog` (their service binds the fixed host port 33306), the `image` jobs of the Blog and Playground image workflows (their smoke tests reach a container on a published port) and the `build` job of Spinel prebuilt (a `container:` job) and the `cruby-preview` and `setup-cybertrain` matrices in `ci.yml` on GitHub's `ubuntu-26.04` and `macos-latest`; `ubuntu:24.04` images. `macos-latest` is not pinned: it follows the current macOS image. A self-hosted runner needs what GitHub's Ubuntu 26.04 image gives a job: Docker, passwordless `sudo apt-get`, and Ruby for `ruby/setup-ruby`; its caches are keyed by its system and C compiler (`self-<os><version>-cc<version>`), since it has no `ImageOS`; and 8 GB of memory or more, since a `framework-tests` shard peaks near 7.5 GB | By hand |
 
 The gem itself has no runtime dependency and the repository has no
 `Gemfile`: the gems above are tools of the documentation build and of the
@@ -1044,6 +1044,15 @@ cybertrain release, to which
 container. When the fork has released again since, the script builds Spinel
 from source; run that workflow by hand with the latest release (`vX.Y.Z`)
 to attach a build of the newer Spinel to it.
+
+CI's Linux jobs do not build Spinel either: on a toolchain cache miss,
+[.github/actions/setup-spinel](.github/actions/setup-spinel/action.yml) runs
+[script/spinel-from-image](script/spinel-from-image), which unpacks
+`Cybertrain::SPINEL_TAG` from the fork's container image
+(`ghcr.io/saeki-mototsune/spinel:<tag>`, published for every commit of the
+fork's master) into `~/.cybertrain/spinel/<tag>`. `cybertrain setup` then
+finds it installed, and builds from source only when the image is missing or
+does not run. The macOS jobs still build it (the image is Linux only).
 
 
 ## Licensing

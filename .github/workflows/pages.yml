@@ -47,7 +47,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     # A run takes 30 to 45 seconds; one of the last eight took 7 minutes.
     timeout-minutes: 15
     environment:

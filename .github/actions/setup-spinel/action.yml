@@ -27,10 +27,13 @@ runs:
       with:
         ruby-version: "3.3"
 
-    - name: Install SQLite headers (Linux)
+    # The sqlite3 command too: the e2e legs write rows with it
+    # (script/e2e.d/auth_upgrade04.sh). GitHub's image has it; a self-hosted
+    # runner's may not.
+    - name: Install SQLite headers and the sqlite3 command (Linux)
       if: runner.os == 'Linux'
       shell: bash
-      run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev zlib1g-dev libssl-dev
+      run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev sqlite3 zlib1g-dev libssl-dev
 
     # Spinel's openssl package links `-lssl -lcrypto` with no search path;
     # Homebrew's OpenSSL is keg-only, so a program that requires openssl
@@ -61,7 +64,11 @@ runs:
       id: image
       shell: bash
       run: |
-        echo "id=${ImageOS:-unknown}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
+        # A self-hosted runner has no ImageOS: its system and C compiler
+        # name it instead.
+        image="${ImageOS:-}-${ImageVersion:-}"
+        if [ "$image" = - ]; then image="self-$(. /etc/os-release && echo "$ID$VERSION_ID")-cc$(cc -dumpfullversion 2>/dev/null || cc -dumpversion)"; fi
+        echo "id=$image" >> "$GITHUB_OUTPUT"
         spinel_tag=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
         test -n "$spinel_tag" || { echo "no SPINEL_TAG in cybertrain/version.rb"; exit 1; }
         echo "spinel_tag=$spinel_tag" >> "$GITHUB_OUTPUT"
@@ -73,8 +80,18 @@ runs:
         path: ~/.cybertrain/spinel
         key: spinel-${{ steps.image.outputs.spinel_tag }}-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ runner.arch }}-v3
 
+    # On Linux a cache miss takes the release from the fork's container
+    # image (script/spinel-from-image: seconds, where a build takes minutes
+    # and gigabytes of memory per job). When the image is missing or does not
+    # run, nothing is installed and `cybertrain setup` below builds it.
+    - name: Install Spinel from the fork's image (Linux)
+      if: runner.os == 'Linux' && steps.spinel-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: script/spinel-from-image || echo "::warning::no prebuilt Spinel from the image; cybertrain setup builds it from source"
+
     # `cybertrain setup` is how users get Spinel, so CI gets it the same
-    # way: a cache miss builds the release, a hit verifies it.
+    # way: it builds the release when neither the cache nor the image had
+    # it, and verifies it otherwise.
     - name: Install Spinel with cybertrain setup
       shell: bash
       run: |

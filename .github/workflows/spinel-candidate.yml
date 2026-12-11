@@ -67,7 +67,7 @@ jobs:
   # spinel it installed against it). The fork's repository is the one
   # Cybertrain::SPINEL_REPOSITORY names; this file's SPINEL_GIT must agree.
   resolve:
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -115,7 +115,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     # As ci.yml's framework-tests: provisional until the first runs are read.
     timeout-minutes: 45
     steps:
@@ -144,7 +144,7 @@ jobs:
       fail-fast: false
       matrix:
         leg: ${{ fromJSON(needs.resolve.outputs.legs) }}
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     # As ci.yml's e2e: provisional until the first runs are read.
     timeout-minutes: 45
     steps:
@@ -173,7 +173,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1]
-    runs-on: avrea-macos-latest-8-vcpu
+    runs-on: macos-latest
     # As ci.yml's: provisional until the first runs are read.
     timeout-minutes: 45
     steps:
@@ -195,7 +195,7 @@ jobs:
   macos-e2e:
     needs: resolve
     if: inputs.macos
-    runs-on: avrea-macos-latest-8-vcpu
+    runs-on: macos-latest
     # As ci.yml's: provisional until the first runs are read.
     timeout-minutes: 45
     steps:
@@ -217,7 +217,7 @@ jobs:
   # `needs` as a success, and the summary could not show the difference.
   rechecks:
     needs: resolve
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     timeout-minutes: 30
     outputs:
       outcome: ${{ steps.rechecks.outcome }}
@@ -239,7 +239,7 @@ jobs:
   summary:
     needs: [resolve, framework-tests, e2e, macos-tests, macos-e2e, rechecks]
     if: always()
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     timeout-minutes: 5
     steps:
       - name: Results
