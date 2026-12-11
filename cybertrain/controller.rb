@@ -1165,17 +1165,26 @@ module Cybertrain
       true
     end
 
-    # Answers with a status and an empty body.
+    # Answers with a status and an empty body. `location:` adds a
+    # Location header, as Rails' `head :created, location: url` does for
+    # an API that answers a new record with where to find it (D135).
     #
     # status defaults to :ok only so that Spinel boxes the parameter (see
     # DEFAULT_STATUS); callers are expected to pass one.
     # @example
     #   head :forbidden
     #   head 401
+    #   head :created, location: message_url(message)
     # @param status [Integer, Symbol] see {STATUS_SYMBOLS}
+    # @param location [String] a path or URL for the Location header; ""
+    #   (the default) sends none
     # @return [nil]
+    # @raise [ArgumentError] when the location holds a CR or LF (nothing
+    #   is changed then)
     # @api public
-    def head(status = DEFAULT_STATUS)
+    def head(status = DEFAULT_STATUS, location: "")
+      where = location.to_s
+      @response.set_header("Location", where) unless where.empty?
       @response.status = Controller.status_code(status)
       @response.body = ""
       @response.performed!
