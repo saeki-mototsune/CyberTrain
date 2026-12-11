@@ -89,10 +89,11 @@ callers are programs with a credential of their own, which
 
 ## Turbo
 
-Turbo 8.0.12 is kept in `vendor/javascript/turbo.js` (from the MIT
-licensed `@hotwired/turbo` package) and pinned in `config/importmap.rb`,
-so the binary serves everything a page needs and the Content Security
-Policy allows scripts from this origin only.
+Turbo 8.0.12 is kept in `vendor/javascript/@hotwired/turbo.js` (from the
+MIT licensed `@hotwired/turbo` package) and pinned in
+`config/importmap.rb`, so the binary serves everything a page needs and
+the Content Security Policy allows scripts from this origin only.
+`cybertrain importmap pin @hotwired/turbo --download` updates it.
 
 ## Not built
 
