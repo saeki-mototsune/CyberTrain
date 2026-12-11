@@ -61,7 +61,11 @@ runs:
       id: image
       shell: bash
       run: |
-        echo "id=${ImageOS:-unknown}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
+        # A self-hosted runner has no ImageOS: its system and C compiler
+        # name it instead.
+        image="${ImageOS:-}-${ImageVersion:-}"
+        if [ "$image" = - ]; then image="self-$(. /etc/os-release && echo "$ID$VERSION_ID")-cc$(cc -dumpfullversion 2>/dev/null || cc -dumpversion)"; fi
+        echo "id=$image" >> "$GITHUB_OUTPUT"
         spinel_tag=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
         test -n "$spinel_tag" || { echo "no SPINEL_TAG in cybertrain/version.rb"; exit 1; }
         echo "spinel_tag=$spinel_tag" >> "$GITHUB_OUTPUT"

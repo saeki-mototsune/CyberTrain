@@ -108,7 +108,7 @@ env:
 jobs:
   image:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON('["self-hosted", "linux", "x64"]') }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     timeout-minutes: 45
     outputs:
       tags: ${{ steps.meta.outputs.tags }}
@@ -219,7 +219,7 @@ jobs:
   push:
     needs: image
     if: github.event_name != 'pull_request' && (!inputs.release_tag || inputs.push)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON('["self-hosted", "linux", "x64"]') }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
     timeout-minutes: 15
     permissions:
       contents: read
