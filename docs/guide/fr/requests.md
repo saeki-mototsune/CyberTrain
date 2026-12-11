@@ -1,5 +1,5 @@
 ---
-source_sha256: c3f012fb303f8b146fc46bff3b2325c47a63366344593050a23e13ecdb668a35
+source_sha256: 00edaa7237921ff62fae8842dbcc1c2992da2a9ac59863446c5cb32f28084fbf
 ---
 # Requêtes
 
@@ -335,7 +335,7 @@ jeton, ou si le bloc renvoie nil ou false, il répond 401 avec
 `before_action`. `authenticate_with_http_token` passe le jeton de la même
 façon et renvoie nil sans jeton, et `request_http_token_authentication(realm,
 message)` envoie le 401 seul. Conception&nbsp;:
-[docs/design.md](../design.md) D122.
+[docs/design.md](../design.md) D132.
 
 ```ruby
 class Api::MessagesController < ApplicationController

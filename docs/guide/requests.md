@@ -553,7 +553,7 @@ or the block answers nil or false, it answers 401 with `WWW-Authenticate:
 Token realm="Application"`, which stops a `before_action` chain.
 `authenticate_with_http_token` yields the same way and answers nil without a
 token, and `request_http_token_authentication(realm, message)` sends the 401
-alone. Design: [docs/design.md](../design.md) D122.
+alone. Design: [docs/design.md](../design.md) D132.
 
 ```ruby
 class Api::MessagesController < ApplicationController

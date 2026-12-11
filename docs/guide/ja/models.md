@@ -1,5 +1,5 @@
 ---
-source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
+source_sha256: 4d398df3194e7c7cc0e51a5208479a2dd895911d0353f346fe928920d97523b8
 ---
 # モデルとデータベース
 
@@ -140,6 +140,8 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 正しい JSON でないテキストを代入すると `{}` になります。ルートの Array には対応していません：`text` カラムに保存して `Cast.array` で読んでください。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
 
+json カラムは、行を読み込んだときではなく、そのリーダーが初めて呼ばれたときにパースされます。Rails がデシリアライズするのと同じです：読み込んだ行の大きな json カラムを一度も読まない一覧は、`includes` を通した行も含めて、そのパースの代価を払いません。json カラムを読みも代入もせずにレコードを保存すると、保存されていたテキストをそのまま書き戻します。そのカラムのバリデーションはカラムを読むので、パースが走ります。`app/models` のコードはカラムを ivar ではなくリーダー（`meta`、`self.meta`）で読みます：初めて読むか代入するまで、`@meta` には仮の値が入っています。
+
 ### 日時と `db normalize`
 
 datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
@@ -196,6 +198,7 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 | `where.not(state: "draft")`, `a.or(b)` | 同じ |
 | `order(created_at: :desc)` | 同じ |
 | `distinct`, `none`, `ids` | 同じ |
+| `select(:id, :title)` | 同じ。`id` は常に読み込まれる |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 同じ |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 同じ |
@@ -204,6 +207,7 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
+- `select(:title, :views)` は、そのカラムと `id` だけをレコードに読み込みます（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）。`count`、`exists?`、`pluck`、集計は変わりません。外したカラムは、そのリーダーと `read_attribute` から `Cybertrain::MissingAttributeError` を出し（外部キーを外したときの belongs_to のリーダーも同じ）、`attributes` と `to_json` に入りません。`save` は読み込んだカラムだけを書くので、バリデーションが読むカラムは select してください。`update` と `write_attribute` は書いたカラムを読み込み済みにしますが、外したカラムの素のライター（`record.body = ...`）はそうしないので、`save` はそれを書きません。`includes` も使えます。belongs_to には外部キーの select が必要です。
 - `distinct` にすると、カラムを読むメソッドは各値を一度だけ返し、集計は重複のない入力を読みます（`SUM(DISTINCT x)`）。`count` と `to_a` は変わりません。どの行にもそれぞれの id があるからです。
 - `update_all(hash)` は `save` が保存するのと同じく変換と丸めを行い（ただし数値、真偽値、日付、json のカラムでは `""` は NULL になります。`save` なら 0 / false / `{}` を保存します）、`updated_at` には触れず、コールバックも実行しません。`destroy_all` は各レコードを、コールバックと `dependent:` も含めて destroy します。
 - `update_all_sql(sql, binds = [])` は SQL の `SET` リストで列を設定します。行から計算する値に使います（`User.where(id: id).update_all_sql("failed_attempts = failed_attempts + ?", [1])`）。どの式も元の行を読み、`?` はバインドを順に取り、`update_all` と同じくモデルを読み込まず、コールバックも実行しません。

@@ -1,5 +1,5 @@
 ---
-source_sha256: c3f012fb303f8b146fc46bff3b2325c47a63366344593050a23e13ecdb668a35
+source_sha256: 00edaa7237921ff62fae8842dbcc1c2992da2a9ac59863446c5cb32f28084fbf
 ---
 # Запросы
 
@@ -326,7 +326,7 @@ k="v"`, где `k` попадает в `options`) и возвращает зна
 останавливается. `authenticate_with_http_token` передаёт токен так же и
 возвращает nil, если его нет, а `request_http_token_authentication(realm,
 message)` отправляет только 401. Проектное решение:
-[docs/design.md](../design.md) D122.
+[docs/design.md](../design.md) D132.
 
 ```ruby
 class Api::MessagesController < ApplicationController

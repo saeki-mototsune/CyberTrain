@@ -9,7 +9,7 @@ require "cybertrain/test/client"
 # under CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md
 # rule 23).
 #
-# HTTP token authentication (docs/design.md D122): Cybertrain::HttpToken
+# HTTP token authentication (docs/design.md D132): Cybertrain::HttpToken
 # reads a Bearer or Token credential, and the controller's
 # authenticate_with_http_token, authenticate_or_request_with_http_token and
 # request_http_token_authentication answer as Rails' do.

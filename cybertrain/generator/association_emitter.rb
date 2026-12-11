@@ -40,7 +40,9 @@ module Cybertrain
 
         if plan.kind == :has_many
           rel = plan.through? ? through_relation(plan) : children_relation(plan)
-          return "  def #{n}\n    rel = #{rel}\n    return rel if @#{n}_preloaded.nil?\n\n" \
+          owner = plan.through? ? plan.through_path.owner_key : ""
+          guard = owner == "" ? "" : "    require_attribute!(\"#{owner}\")\n"
+          return "  def #{n}\n#{guard}    rel = #{rel}\n    return rel if @#{n}_preloaded.nil?\n\n" \
                  "    rel.preloaded(@#{n}_preloaded)\n  end\n"
         end
         if plan.kind == :has_one
@@ -50,6 +52,9 @@ module Cybertrain
 
         key = ivar_name(plan.foreign_key)
         src = +"  def #{n}\n"
+        # The key is read from its ivar: a record whose select left it out
+        # raises, as its reader does (issue #358).
+        src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         src << "    return nil if #{key}.nil?\n" if plan.fk_null
         src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{key}\n"
         src << "\n"
@@ -527,6 +532,8 @@ module Cybertrain
         n = plan.name
         type_iv = ivar_name(plan.type_column)
         src = +"  def #{n}\n"
+        src << "    require_attribute!(\"#{plan.type_column}\")\n"
+        src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         src << polymorphic_locals(plan, "    ", type_iv, ivar_name(plan.foreign_key))
         src << "    return nil if type == \"\"\n"
         src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == key && @#{n}_loaded_type == type\n"

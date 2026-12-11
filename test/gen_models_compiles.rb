@@ -239,6 +239,115 @@ test "a NOT NULL json column starts as {} and round-trips a Hash" do
   assert_equal '{"b":"two"}', Cybertrain::Cast.str(raw[0]["extras"])
 end
 
+# Issue #358: load_row keeps a json column's text and the reader parses it
+# on its first call. What shows from outside: a record saved without
+# reading the column writes its stored text back byte for byte (a parse
+# and JSON.generate would have dropped the space), an assignment made
+# before the first read is what the reader answers, and records reached
+# through includes read their columns the same way.
+test "a json column is parsed on its first read, not when the row is loaded" do
+  reset_tables
+  post = Post.create(title: "Lazy")
+  comment = Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "a")
+  Cybertrain::DB.with do |c|
+    c.execute("UPDATE comments SET extras = ? WHERE id = ?", ['{"a": 1}', comment.id])
+    c.execute("UPDATE posts SET meta = ? WHERE id = ?", ['{"m": "x"}', post.id])
+  end
+  unread = Comment.find(comment.id)
+  unread.commenter = "bea"
+  assert unread.save
+  raw = Cybertrain::DB.with { |c| c.execute("SELECT extras, commenter FROM comments WHERE id = ?", [comment.id]) }
+  assert_equal '{"a": 1}', Cybertrain::Cast.str(raw[0]["extras"])
+  assert_equal "bea", Cybertrain::Cast.str(raw[0]["commenter"])
+
+  read = Comment.find(comment.id)
+  assert_equal 1, Cybertrain::Cast.int(read.extras["a"])
+  assert_equal 1, Cybertrain::Cast.int(Cybertrain::Cast.hash(read.read_attribute(:extras))["a"])
+  read.extras["b"] = 2
+  assert read.save
+  raw = Cybertrain::DB.with { |c| c.execute("SELECT extras FROM comments WHERE id = ?", [comment.id]) }
+  assert_equal '{"a":1,"b":2}', Cybertrain::Cast.str(raw[0]["extras"])
+
+  assigned = Comment.find(comment.id)
+  assigned.extras = { "z" => 3 }
+  assert_equal 3, Cybertrain::Cast.int(assigned.extras["z"])
+  assert_nil assigned.extras["a"]
+  written = Comment.find(comment.id)
+  written.write_attribute(:extras, { "w" => 4 })
+  assert_equal({ "w" => 4 }, written.read_attribute(:extras))
+  assert written.save
+  assert_equal 4, Cybertrain::Cast.int(Comment.find(comment.id).extras["w"])
+
+  # A nullable column: NULL reads nil, text reads as its Hash, to_json too.
+  assert_equal "x", Cybertrain::Cast.str(Post.find(post.id).meta["m"])
+  assert_includes Post.find(post.id).to_json, '"meta":{"m":"x"}'
+  Cybertrain::DB.with { |c| c.execute("UPDATE posts SET meta = NULL WHERE id = ?", [post.id]) }
+  assert_nil Post.find(post.id).meta
+
+  loaded = Post.includes(:comments).where(id: post.id).to_a
+  children = loaded[0].comments.to_a
+  assert_equal 1, children.size
+  assert_equal 4, Cybertrain::Cast.int(children[0].extras["w"])
+end
+
+# select (issue #358): the records load the named columns and id; a column
+# left out raises on read, is not in attributes / to_json, and is not
+# written by save; writing it through write_attribute (update) loads it.
+test "select loads only the named columns and id; a left-out column raises MissingAttributeError" do
+  reset_tables
+  post = Post.create(title: "Picked", body: "kept body", views: 3)
+  Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "c")
+  assert_includes Post.select(:title).to_sql, "SELECT `id`, `title` FROM `posts`"
+  picked = Post.select(:title, "views").where(id: post.id).first
+  assert_equal post.id, picked.id
+  assert_equal "Picked", picked.title
+  assert_equal 3, picked.views
+  message = assert_raises(Cybertrain::MissingAttributeError) { picked.body }
+  assert_equal "missing attribute 'body' for Post", message
+  assert_raises(Cybertrain::MissingAttributeError) { picked.meta }
+  assert_raises(Cybertrain::MissingAttributeError) { picked.read_attribute(:body) }
+  assert picked.attribute_missing?("body")
+  refute picked.attribute_missing?("title")
+  assert_equal ["id", "title", "views"], picked.attributes.keys
+  assert_equal "{\"id\":#{post.id},\"title\":\"Picked\",\"views\":3}", picked.to_json
+  assert_equal 1, Post.select(:title).count
+  assert_equal 1, Post.select(:title).to_a.size
+  assert_equal "Picked", Post.select(:title).last.title
+  seen = Array.new(0) { "" }
+  Post.select(:title).find_each { |p| seen << p.title }
+  assert_equal ["Picked"], seen
+  assert_raises(Cybertrain::MissingAttributeError) { Post.select(:title).find(post.id).views }
+
+  message = assert_raises(ArgumentError) { Post.select(:nope) }
+  assert_equal "select: \"nope\" is not a column of posts", message
+  assert_raises(ArgumentError) { Post.select }
+
+  # save writes the loaded columns only; body keeps its stored text.
+  # Validations read their columns, so those are selected (as in Rails).
+  editable = Post.select(:title, :views, :published_on, :price).find(post.id)
+  editable.title = "Renamed"
+  assert editable.save
+  raw = Cybertrain::DB.with { |c| c.execute("SELECT title, body FROM posts WHERE id = ?", [post.id]) }
+  assert_equal "Renamed", Cybertrain::Cast.str(raw[0]["title"])
+  assert_equal "kept body", Cybertrain::Cast.str(raw[0]["body"])
+  # update / write_attribute load the column they write, and save writes it.
+  assert editable.update(body: "new body")
+  assert_equal "new body", editable.body
+  assert_equal "new body", Post.find(post.id).body
+  editable.reload
+  refute editable.attribute_missing?("comments_count")
+  assert_equal 1, editable.comments_count
+
+  # includes: a has_many preloads by id, which select always keeps; a
+  # belongs_to needs its foreign key selected.
+  parents = Post.select(:title).includes(:comments).where(id: post.id).to_a
+  assert_equal 1, parents[0].comments.to_a.size
+  assert_raises(Cybertrain::MissingAttributeError) { Comment.select(:body).includes(:post).to_a }
+  assert_raises(Cybertrain::MissingAttributeError) { Comment.select(:body).first.post }
+  children = Comment.select(:post_id).includes(:post).to_a
+  assert_equal "Renamed", children[0].post.title
+end
+
 test "column_type and decimal_scale answer per column from the schema" do
   rel = Post.all
   assert_equal :decimal, rel.column_type("price")

@@ -6,7 +6,7 @@ module Cybertrain
   # ActionController::HttpAuthentication::Token does. The controller
   # methods built on it are {Controller#authenticate_with_http_token},
   # {Controller#authenticate_or_request_with_http_token} and
-  # {Controller#request_http_token_authentication} (docs/design.md D122).
+  # {Controller#request_http_token_authentication} (docs/design.md D132).
   # @api public
   module HttpToken
     # What a 401 from {Controller#request_http_token_authentication} says
