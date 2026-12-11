@@ -5,10 +5,11 @@ ok   parse_time reads RFC 2822
 ok   a stored datetime round-trips through the connection with microseconds
 ok   the epoch reader accepts a Rails fraction, an old T...Z value and an offset
 ok   date, date_or_nil, hash_or_nil, json_text, round_scale
+ok   pending_json_text writes an unread json column's text back as it is (issue #358)
 ok   round_scale and round_scale_or_nil answer a Float, even at scale 0
 ok   round_scale and round_scale_or_nil return a non-finite Float unchanged
 ok   json_hash reads a json cell as a Hash, {} for anything it cannot
 ok   parse_json answers nil for a malformed document and for one nested too deeply
 ok   a Date binds as its text and reads back from a DATE column
 ok   Cast.date coexists with the schema DSL's t.date
-13 tests, 67 assertions, 0 failures
+14 tests, 73 assertions, 0 failures

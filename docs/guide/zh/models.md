@@ -1,5 +1,5 @@
 ---
-source_sha256: d99798e733e1ab203c25042dba4b8172e5d859f2f249bf75e75a8cf6e4a7e726
+source_sha256: 0e2cc8527e8ffd90303840805f3c007e671386b076b7191709922002ad1896d0
 ---
 # 模型与数据库
 
@@ -140,6 +140,8 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 赋入不合法的 JSON 文本会变成 `{}`。不支持以 Array 为根：把它存在 `text` 列中，用 `Cast.array` 读取。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
 
+json 列在其读取方法第一次被调用时才解析，而不是在加载行时，与 Rails 的反序列化方式相同：一个列表如果从不读取所加载行中的某个大 json 列（包括经由 `includes` 加载的行），就不必为解析它付出代价。保存一条既未读取也未赋值 json 列的记录时，会把存储的文本原样写回；该列上的验证会读取它，因而会解析它。`app/models` 中的代码通过读取方法（`meta`、`self.meta`）读取该列，而不是通过 ivar：在第一次读取或赋值之前，`@meta` 里是一个占位值。
+
 ### 日期时间与 `db normalize`
 
 datetime 按 Rails 在 SQLite 中的存法存储：整秒的时刻存为 `2026-10-05 09:00:00`，其他时刻存为 `2026-10-05 09:00:00.123456`（UTC、一个空格，只有小数部分不为零时才有六位小数）。读取时接受 `T` 或空格、任意位数的小数，以及 `Z` 或时区偏移。SQLite 把 datetime 当作存储文本来比较，而 `where`、`find_by`、`where.not` 或 `where_between` 中的 Time 也以同样的文本绑定：它等于 CyberTrain 或 Rails 为该时刻写下的单元格，两种宽度按时间顺序排序。JSON（`as_json`、`to_json`）写出 Rails 的显示形式 `2026-10-05T09:00:00.000Z`。在手写 SQL 中，`Cybertrain::Cast.sql_datetime(time)` 给出存储文本，`Cast.iso8601(time)` 给出显示文本。
@@ -196,6 +198,7 @@ Time.current.in_time_zone.hour       # => Time.zone 中的小时
 | `where.not(state: "draft")`, `a.or(b)` | 相同 |
 | `order(created_at: :desc)` | 相同 |
 | `distinct`, `none`, `ids` | 相同 |
+| `select(:id, :title)` | 相同，且 `id` 总会被读取 |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | 相同 |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 相同 |
@@ -204,6 +207,7 @@ Time.current.in_time_zone.hour       # => Time.zone 中的小时
 - String 条件会被加上括弧，所以其中的 `OR` 不会外溢。它的绑定值是标量：`where("id IN (?)", ids)` 会抛出异常；请写 `where(id: ids)`。
 - `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致。
 - 对 json 列或加密列用 `where` 会抛出 `ArgumentError`。
+- `select(:title, :views)` 只把这些列和 `id` 读入记录（`to_a`、`each`、`first`、`last`、`find`、`find_by`、`find_each`）；`count`、`exists?`、`pluck` 和聚合不变。被略去的列，其读取方法和 `read_attribute` 会抛出 `Cybertrain::MissingAttributeError`（略去外键时 belongs_to 的读取方法也一样），也不出现在 `attributes` 和 `to_json` 中。`save` 只写已读取的列，所以请 select 验证要读取的列；`update` 和 `write_attribute` 会让所写的列变为已读取，但对略去的列使用普通写入方法（`record.body = ...`）不会，`save` 也不会写它。`includes` 可以使用，belongs_to 需要 select 其外键。
 - `distinct` 让读取列的方法对每个值只返回一次，并让聚合读取去重后的输入（`SUM(DISTINCT x)`）；`count` 和 `to_a` 不变，因为每行都有自己的 id。
 - `update_all(hash)` 像 `save` 存储时那样转换和舍入（只是在数值、布尔、日期或 json 列中 `""` 绑定为 NULL，而 `save` 会存 0 / false / `{}`），不改 `updated_at`，也不运行回调；`destroy_all` 逐条销毁记录，包括回调和 `dependent:`。
 - `update_all_sql(sql, binds = [])` 用 SQL 的 `SET` 列表设置列，用于从行计算出的值（`User.where(id: id).update_all_sql("failed_attempts = failed_attempts + ?", [1])`）；每个表达式读取的都是行原来的值，`?` 按顺序取绑定值，并且和 `update_all` 一样，它不加载模型，也不运行回调。
