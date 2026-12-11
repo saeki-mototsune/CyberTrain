@@ -1,3 +1,4 @@
+require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/db"
 require "cybertrain/model"
@@ -235,11 +236,9 @@ test "fixtures take a label or a stored value, and refuse anything else" do
   assert_equal "1", rows[0].row_values[4]
   assert_equal ["'Ann'", "1", "2"], rows[1].row_values[1, 3]
   assert_equal "2", rows[2].row_values[2]
-  root = "build/test/model_enum_fixtures"
-  Dir.mkdir("build/test") unless File.directory?("build/test")
-  Dir.mkdir(root) unless File.directory?(root)
-  Dir.mkdir(root + "/test") unless File.directory?(root + "/test")
-  Dir.mkdir(root + "/test/fixtures") unless File.directory?(root + "/test/fixtures")
+  root = Dir.mktmpdir("cybertrain-model-enum")
+  Dir.mkdir(root + "/test")
+  Dir.mkdir(root + "/test/fixtures")
   File.write(root + "/test/fixtures/users.yml", "cy:\n  name: Cy\n  role: owner\n")
   message = ""
   begin
