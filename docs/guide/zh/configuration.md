@@ -1,5 +1,5 @@
 ---
-source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
+source_sha256: 1f456799f6505f1c4ec1138dc20c18227d8c85aeb393ce655684338a7bdd3da2
 ---
 # 配置
 
@@ -104,6 +104,8 @@ end
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` 写入的位置；在第一次上传时创建，而不是在启动时 |
 
 **免除 CSRF 的前缀：** `csrf_exempt_prefixes` 用于由程序携带自己的凭据调用的端点，例如 `"/api/"`。每个前缀都必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。前缀与发送时的路径进行匹配，所以百分号编码的写法仍会被检查。任何其他路由都不得匹配该前缀下的路径，并且被豁免的控制器不得依赖会话进行身份验证，因为那里仍然会加载会话。
+
+**`skip_forgery_protection`：** 也可以像 Rails 一样在控制器中关闭检查：在类体中写 `skip_forgery_protection`，或用 `only:` / `except:` 限定部分动作，子类会继承它。令牌仍在路由之前读取；只要有控制器声明了它，令牌未通过的请求也会继续向下传递，跳过范围之外的动作会在任何回调运行之前返回 403（没有路由匹配的路径也一样）。两种方式下会话都会被加载，所以请用调用方自己的凭据验证 API 调用方（`authenticate_or_request_with_http_token`）。
 
 **作业与流**：除了上面的变量，`config/app.rb` 还设置 `scheduler_interval`（1 秒，调度器的心跳间隔）、`job_poll_interval`（1 秒，空闲的作业线程等待的时间）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒，必须大于心跳间隔）、`job_drain_timeout`（10 秒，`SIGTERM` 等待运行中作业的时间）和 `scheduler_lease_ttl`（30 秒，至少是 `scheduler_interval` 的两倍），以及流的设置 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message` 和 `stream_max_backlog`（[限制与设置](realtime.md#limits-and-settings)）。超出范围的值会让启动停止，并给出指明该值的消息。
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 2de9efbc026c57ff6e6b49d0a32372111028c5e3ec0e279e598b7bbab1cba949
+source_sha256: 30d7599238fb0707d2ad598fc7c2c918d182f6da845e8720a14137ecd0827ef8
 description: "CyberTrain のアプリがどのようにビルドされ、実行されるか（ビルド時のコード生成、オプションのサブシステム、解釈されるビュー、HTTP サーバー、FFI による SQLite、開発ループ）と、Rails との違い。"
 ---
 # 仕組み
@@ -164,7 +164,6 @@ CLI とこのループは gen を、CLI はさらに `bin/db.rb` を、spin の�
 | `get "/x"` の後に `post "/x"` | どちらも問題ない：2 つ目のルートから導かれる名前は使用済みなので、Rails と同じく名前なしになる。`as:` の重複は引き続きエラー |
 | `namespace`、`scope`、フォーマットと `respond_to` | 同じ（[ルーティング](requests.md#routing)、[フォーマット](requests.md#formats-and-respond_to)）。JSON は `render json:` で返す（jbuilder のテンプレートはない） |
 | `constraints`、`mount`、glob セグメント | 実装されていない |
-| API コントローラーで `skip_forgery_protection` | CSRF はルーティングの前に実行されるので、API はパスで除外し（`c.csrf_exempt_prefixes = ["/api/"]`）、呼び出し元を自分で認証する（[設定](configuration.md#configuration-and-environment-variables)） |
 | Rack は gzip されたリクエストボディをそのままにする | `Content-Encoding: gzip` のボディは `request.decoded_body` で、10 MiB の上限のもとで展開される。壊れたものや大きすぎるものは 400。`request.body` は送られたままのバイト列（[クエリ文字列とボディ](requests.md#query-strings-and-bodies)） |
 | セッションはマーシャルされた任意のオブジェクトを保持する | セッションの値は String だけで、Rails の cookie store と同じく AES-256-GCM で暗号化した cookie に入る（[Cookie とセッション](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |

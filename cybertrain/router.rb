@@ -1,5 +1,6 @@
 require "uri"
 require "cybertrain/middleware"
+require "cybertrain/middleware/csrf_protection"
 require "cybertrain/http/query"
 require "cybertrain/request_format"
 require "cybertrain/http/multipart"
@@ -158,7 +159,14 @@ module Cybertrain
         route.handler.call(ctx)
         return nil
       end
-      not_found(ctx.response)
+      # A request CsrfProtection passed on with a failed token (a
+      # controller declared skip_forgery_protection) still answers 403
+      # where no controller takes it.
+      if ctx.forgery_failed
+        CsrfProtection.reject(ctx.response)
+      else
+        not_found(ctx.response)
+      end
       nil
     end
 
@@ -172,6 +180,8 @@ module Cybertrain
     # @param status [Integer] 301, 302, ... 308
     # @return [nil]
     def self.redirect_to(ctx, target, status)
+      return CsrfProtection.reject(ctx.response) if ctx.forgery_failed
+
       text = target.to_s # a fresh String for the byte reads (NOTES rule 62)
       captured = ctx.route_params
       out = +""

@@ -1,5 +1,5 @@
 ---
-source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
+source_sha256: 1f456799f6505f1c4ec1138dc20c18227d8c85aeb393ce655684338a7bdd3da2
 ---
 # 設定
 
@@ -104,6 +104,8 @@ end
 | `upload_root` | `"storage/uploads"` | `Cybertrain::BlobStore` が書き込む場所。起動時ではなく最初のアップロードで作られる |
 
 **CSRF を除外するプレフィックス：** `csrf_exempt_prefixes` は、`"/api/"` のように、プログラムが独自の資格情報で呼び出すエンドポイントのためのものです。各プレフィックスは `/` で始まって `/` で終わり、`/` だけであってはならず、そうでなければ起動に失敗します。プレフィックスは送られたままのパスに対して照合されるので、パーセントエンコードした綴りも引き続きチェックされます。他のルートがプレフィックス以下のパスに一致してはならず、除外されたコントローラーは認証をセッションに頼ってはなりません。そこでもセッションは読み込まれるためです。
+
+**`skip_forgery_protection`：** Rails と同じく、コントローラー側でチェックを外すこともできます。クラス本体に `skip_forgery_protection` と書くか、`only:` / `except:` で一部のアクションに限ります。サブクラスにも引き継がれます。トークンはルーティングの前に読まれますが、どれかのコントローラーがこれを宣言していると、トークンが通らないリクエストも先へ進み、スキップの対象でないアクションはコールバックを実行する前に 403 を返します（どのルートにも一致しないパスも同じです）。どちらの方法でもセッションは読み込まれるので、API の呼び出し元は独自の資格情報で認証してください（`authenticate_or_request_with_http_token`）。
 
 **ジョブとストリーム：** 上の変数のほかに、`config/app.rb` では `scheduler_interval`（1 秒、スケジューラーのティック）、`job_poll_interval`（1 秒、手の空いたジョブスレッドが待つ時間）、`job_max_attempts`（5）、`job_heartbeat_interval`（30 秒）、`job_heartbeat_stale`（300 秒、間隔より長く）、`job_drain_timeout`（10 秒、`SIGTERM` が実行中のジョブを待つ時間）、`scheduler_lease_ttl`（30 秒、`scheduler_interval` の 2 倍以上）と、ストリームの設定 `stream_poll_ms`、`stream_retention`、`stream_ping_interval`、`stream_max_connections`、`stream_max_message`、`stream_max_backlog`（[上限と設定](realtime.md#limits-and-settings)）を設定します。範囲外の値なら、起動はその名前を示すメッセージを出して止まります。
 

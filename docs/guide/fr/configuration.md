@@ -1,5 +1,5 @@
 ---
-source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
+source_sha256: 1f456799f6505f1c4ec1138dc20c18227d8c85aeb393ce655684338a7bdd3da2
 ---
 # Configuration
 
@@ -120,6 +120,16 @@ donc une graphie encodée en pourcent reste vérifiée. Aucune autre route ne do
 correspondre à un chemin sous ce préfixe, et le contrôleur exempté ne doit pas
 compter sur la session pour l’authentification, puisque la session y est tout
 de même chargée.
+
+**`skip_forgery_protection`&nbsp;:** un contrôleur peut aussi retirer la
+vérification, comme dans Rails&nbsp;: `skip_forgery_protection` dans le corps
+de la classe, ou avec `only:` / `except:` pour certaines actions, et ses
+sous-classes en héritent. Le jeton est toujours lu avant le routage&nbsp;; dès
+qu’un contrôleur le déclare, une requête dont le jeton échoue continue, et une
+action que l’exemption ne couvre pas répond 403 avant tout callback (de même
+qu’un chemin qu’aucune route ne prend). Dans les deux cas la session est
+chargée, donc authentifiez les appelants d’une API avec leur propre
+identifiant (`authenticate_or_request_with_http_token`).
 
 **Jobs et flux&nbsp;:** en plus des variables ci-dessus, `config/app.rb` règle
 `scheduler_interval` (1&nbsp;s, le tick du scheduler), `job_poll_interval`

@@ -1,0 +1,6 @@
+ok   the declaration makes CsrfProtection pass the verdict on
+ok   a skipped action takes a request without a token
+ok   an action the skip does not cover answers 403
+ok   a request no controller takes still answers 403
+ok   a good token passes everywhere
+5 tests, 19 assertions, 0 failures

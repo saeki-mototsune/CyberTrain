@@ -29,6 +29,9 @@ module Cybertrain
     # reports goes no further, so only a new exception (one its page
     # raises) can reach a RequestId, which reports that one too.
     attr_accessor :error_reported
+    # Whether the request's CSRF token failed while a controller's
+    # skip_forgery_protection made CsrfProtection pass the verdict on.
+    attr_accessor :forgery_failed
 
     def initialize(request)
       @request = request
@@ -42,6 +45,7 @@ module Cybertrain
       @csp_nonce = ""
       @controller_action = ""
       @error_reported = false
+      @forgery_failed = false
     end
 
     # This request's CSP nonce: 16 bytes from SecureRandom, strict Base64,

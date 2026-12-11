@@ -114,6 +114,15 @@ route may match a path under the prefix, and the exempt controller must not
 rely on the session for authentication, since the session is still loaded
 there.
 
+**`skip_forgery_protection`:** a controller can leave the check out
+instead, as in Rails: `skip_forgery_protection` in the class body, or with
+`only:` / `except:` for some actions, and its subclasses inherit it. The
+token is still read before routing; once a controller declares it, a request
+whose token fails goes on, and an action the skip does not cover answers 403
+before any callback runs (a path no route takes, too). Either way the
+session is loaded, so authenticate API callers with their own credential
+(`authenticate_or_request_with_http_token`).
+
 **Jobs and streams:** besides the variables above, `config/app.rb` sets
 `scheduler_interval` (1 s, the scheduler's tick), `job_poll_interval` (1 s,
 how long an idle job thread waits),

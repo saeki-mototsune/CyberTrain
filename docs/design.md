@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D127. `skip_forgery_protection` in a controller (2026-12-11)
+
+- Context: CSRF is a middleware before the router, so it could not know the controller, and an API was exempted by path only (`c.csrf_exempt_prefixes`); the chat example's bot API did that. Rails applications write `skip_forgery_protection` in the controller.
+- Decision: `Controller.skip_forgery_protection(only:, except:)` records a skip by class name (inherited, as `skip_before_action`) and switches CsrfProtection to deferring (`CsrfProtection.defer!`, a class flag, as ContentSecurityPolicy keeps one). A deferring CsrfProtection still reads and compares the token, but on a failure it marks `ctx.forgery_failed` and calls on. `Controller#run_action` answers that request 403 ("Invalid authenticity token") before any callback unless a skip covers the action; the Router answers it 403 when no route matches and in a redirect route, so only a covered controller action ever runs with a failed token. Every route gen draws is a controller action or a redirect. An application that declares no skip keeps the old path unchanged: 403 in the middleware. `csrf_exempt_prefixes` stays for exempting by path.
+- Verification (2026-12-11): compiled, test/csrf_skip.rb, test/csrf.rb, test/csrf_chain.rb, test/csrf_conditional.rb, test/application.rb, test/integration_m1.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.
