@@ -33,7 +33,7 @@ module Cybertrain
       "reload", "model_name", "to_json", "as_json", "to_param", "to_row",
       "load_row", "set_id", "run_callbacks", "insert_row", "update_row",
       "read_attribute", "write_attribute", "assign_attributes",
-      "read_association", "call_view_method", "initialize",
+      "read_association", "call_view_method", "initialize", "json_with", "association_json",
       "create_with_callbacks", "update_with_callbacks", "destroy_with_callbacks",
       # declared associations: dependent:, the caches reload clears,
       # counter_cache
