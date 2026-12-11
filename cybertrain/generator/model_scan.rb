@@ -190,7 +190,7 @@ module Cybertrain
         aggregate_expr aggregate_arg grouped_by grouped_cell int_totals float_totals int_cells float_cells
         time_cells cell_rows refuse_having select_from_sql having_sql
         add_include includes_names records_preloaded? mark_records_preloaded drop_preloaded preload_association
-        copy_chain_to take_chain take_having
+        copy_chain_to take_chain take_having take_select set_select select missing_columns record_columns_sql load_record
         add_nested_include nested_include_paths take_nested_includes include_path preload_nested
         includes preload preloaded empty?
         where not where_sql where_like where_between or order order_sql limit offset distinct none to_a each

@@ -253,6 +253,8 @@ module Cybertrain
         src << "  def distinct = (set_distinct; self)\n"
         src << "  def none = (set_none; self)\n"
         src << "  def having_sql(s, b = []) = (set_having_sql(s, b); self)\n"
+        # select (issue #358): the records load these columns and id.
+        src << "  def select(*names) = (set_select(names); self)\n"
         src << "\n"
         src << emit_includes(model, plans)
         src << emit_relation_dup(model, table)
@@ -272,9 +274,10 @@ module Cybertrain
         # A while loop: an each block is a Proc per query.
         src << "    out = Array.new(0) { #{model}.new }\n"
         src << "    found = rows\n"
+        src << "    missing = missing_columns(#{model}.column_names)\n"
         src << "    i = 0\n"
         src << "    while i < found.size\n"
-        src << "      out << #{model}.from_row(found[i])\n"
+        src << "      out << load_record(found[i], missing)\n"
         src << "      i += 1\n"
         src << "    end\n"
         unless plans.empty?
@@ -298,7 +301,7 @@ module Cybertrain
         src << "    end\n"
         src << "    r = first_row\n"
         src << "    return nil if r.nil?\n"
-        src << "    #{model}.from_row(r)\n"
+        src << "    load_record(r, missing_columns(#{model}.column_names))\n"
         src << "  end\n"
         src << "\n"
         src << "  def last\n"
@@ -309,7 +312,7 @@ module Cybertrain
         src << "    end\n"
         src << "    r = last_row\n"
         src << "    return nil if r.nil?\n"
-        src << "    #{model}.from_row(r)\n"
+        src << "    load_record(r, missing_columns(#{model}.column_names))\n"
         src << "  end\n"
         src << "\n"
         src << "  def find_by(h) = where(h).first\n"
@@ -353,11 +356,12 @@ module Cybertrain
         src << "  def find_each(batch: 1000, &blk)\n"
         src << "    raise ArgumentError, \"find_each: batch must be at least 1 (got \#{batch})\" if batch < 1\n"
         src << "    last_id = 0\n"
+        src << "    missing = missing_columns(#{model}.column_names)\n"
         src << "    while true\n"
         src << "      found = batch_rows(last_id, batch)\n"
         src << "      i = 0\n"
         src << "      while i < found.size\n"
-        src << "        rec = #{model}.from_row(found[i])\n"
+        src << "        rec = load_record(found[i], missing)\n"
         src << "        last_id = rec.id\n"
         src << "        blk.call(rec)\n"
         src << "        i += 1\n"
@@ -369,6 +373,13 @@ module Cybertrain
         src << "\n"
         # From memory when preloaded (Rails' size on a loaded relation);
         # count always queries.
+        # A record from a row, marked with the columns select left out.
+        src << "  def load_record(row, missing)\n"
+        src << "    rec = #{model}.from_row(row)\n"
+        src << "    rec.missing_columns!(missing) unless missing.empty?\n"
+        src << "    rec\n"
+        src << "  end\n"
+        src << "\n"
         src << "  def size = records_preloaded? ? @preloaded.size : count\n"
         src << "  def empty? = records_preloaded? ? @preloaded.empty? : !exists?\n"
         src << emit_preload_association(plans)
@@ -525,7 +536,7 @@ module Cybertrain
         # dictionary key.
         src << "  def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name(\"#{Inflector.underscore(model)}\", attr)\n"
         src << "\n"
-        # Plain attr_accessor, on purpose: not typed `def x=(v)` writers.
+        # Plain attr_writer, on purpose: not typed `def x=(v)` writers.
         # Under Spinel a `def x=` on one class breaks the run-time dispatch
         # of an `attr_accessor :x` on another (NOTES rule 43) -- a column
         # named body or status would take Response#body= / #status= down
@@ -545,14 +556,23 @@ module Cybertrain
 
           src << "  " << shadow_note("column", n) << "\n"
         end
-        src << "  attr_accessor #{symbols}\n"
+        #
+        # The readers are `def`s (issue #358): each raises
+        # MissingAttributeError when a `select(...)` left its column out of
+        # the record's row (column_reader), and a json column's parses its
+        # text on the first call (lazy_json_reader).
+        src << "  attr_writer #{symbols}\n"
         src << "\n"
+        table.columns.each { |c| src << (lazy_json?(c) ? lazy_json_reader(c) : column_reader(c)) }
         src << emit_date_presence(table)
         src << emit_decimal_range(table)
         src << emit_association_rules(plans)
         src << "  def initialize(attrs = {})\n"
         src << "    super()\n"
-        table.columns.each { |c| src << "    #{ivar_name(c.name)} = #{initial_value(c)}\n" }
+        table.columns.each do |c|
+          src << "    #{ivar_name(c.name)} = #{initial_value(c)}\n"
+          src << "    #{json_text_ivar(c.name)} = nil\n" if lazy_json?(c)
+        end
         plans.each { |plan| src << association_ivars(plan) }
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
@@ -569,20 +589,33 @@ module Cybertrain
         src << "\n"
         src << "  def load_row(row)\n"
         src << "    set_id(Cybertrain::Cast.int(row[\"id\"]))\n"
-        table.columns.each { |c| src << "    #{ivar_name(c.name)} = #{load_expression(c, encrypted)}\n" }
+        table.columns.each do |c|
+          if lazy_json?(c)
+            src << "    #{json_text_ivar(c.name)} = Cybertrain::Cast.str_or_nil(row[\"#{c.name}\"])\n"
+            src << "    #{ivar_name(c.name)} = Cybertrain::Cast::JSON_PENDING\n"
+          else
+            src << "    #{ivar_name(c.name)} = #{load_expression(c, encrypted)}\n"
+          end
+        end
         src << "    mark_persisted!\n"
         src << "    nil\n"
         src << "  end\n"
         src << "\n"
         src << "  def read_attribute(name)\n"
+        src << "    require_attribute_key!(name)\n"
         src << "    case name\n"
         src << "    when :id then @id\n"
-        table.columns.each { |c| src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)}\n" }
+        table.columns.each do |c|
+          # `self.`: a column named `name` would otherwise read the parameter.
+          value = lazy_json?(c) ? "self.#{reader_name(c.name)}" : ivar_name(c.name)
+          src << "    when #{attribute_keys(c.name)} then #{value}\n"
+        end
         src << "    else nil\n"
         src << "    end\n"
         src << "  end\n"
         src << "\n"
         src << "  def write_attribute(name, value)\n"
+        src << "    attribute_written!(name)\n"
         src << "    case name\n"
         table.columns.each { |c| src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)} = Cybertrain::Cast.#{writer_cast_for(c)}(value)\n" }
         # `Comment.new(commentable: post)`: a polymorphic belongs_to's
@@ -614,7 +647,7 @@ module Cybertrain
       # a relation), `page` (a Relation's pager), `to_sql`, and the Array-like readers
       # `to_a`, `each`, `size`, `empty?`, which Rails' model class does not
       # answer either.
-      DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none ids find find_by find_by!
+      DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
                      find_or_create_by find_or_initialize_by first last count exists? update_all delete_all
                      destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
@@ -856,6 +889,47 @@ module Cybertrain
         column.null ? "Cybertrain::Crypto.decrypt_or_nil(#{read})" : "Cybertrain::Crypto.decrypt(#{read})"
       end
 
+      # A json column is read lazily (issue #358): load_row keeps the
+      # stored text in json_text_ivar and puts Cast::JSON_PENDING in the
+      # attribute's ivar; the reader parses the text the first time it is
+      # called (hash_or_nil for a nullable column, json_hash for a NOT NULL
+      # one, as load_row used to) and drops it. A list that never reads a
+      # json column of the rows it loads, through includes too, never
+      # parses it, as Rails' lazy deserialization. Assigning through the
+      # attr_writer or write_attribute replaces the placeholder, so the
+      # reader then answers that value; to_row writes an unread column's
+      # stored text back as it is (Cast.pending_json_text). A json column
+      # cannot be encrypted (model_validation), so the text is the cell's.
+      def self.lazy_json?(column) = column.type == :json
+
+      # The ivar that holds a json column's unparsed text: `@meta__json`.
+      def self.json_text_ivar(column_name) = ivar_name(column_name) + "__json"
+
+      # A column's reader: its ivar, after Model#require_attribute!, which
+      # raises when `select(...)` left the column out of the record's row.
+      def self.column_reader(column)
+        src = +"  def #{reader_name(column.name)}\n"
+        src << "    require_attribute!(\"#{column.name}\")\n"
+        src << "    #{ivar_name(column.name)}\n"
+        src << "  end\n\n"
+        src
+      end
+
+      # The reader of a json column (lazy_json?).
+      def self.lazy_json_reader(column)
+        ivar = ivar_name(column.name)
+        text = json_text_ivar(column.name)
+        src = +"  def #{reader_name(column.name)}\n"
+        src << "    require_attribute!(\"#{column.name}\")\n"
+        src << "    if #{ivar}.equal?(Cybertrain::Cast::JSON_PENDING)\n"
+        src << "      #{ivar} = Cybertrain::Cast.#{cast_for(column)}(#{text})\n"
+        src << "      #{text} = nil\n"
+        src << "    end\n"
+        src << "    #{ivar}\n"
+        src << "  end\n\n"
+        src
+      end
+
       # What to_row binds for a column: bind_expression's, and for an
       # encrypted column the payload of its text (a fresh nonce on every
       # save; encrypt_or_nil keeps a nullable one's nil, stored as NULL).
@@ -877,7 +951,7 @@ module Cybertrain
         ivar = ivar_name(column.name)
         case column.type
         when :binary then "Cybertrain::DB::Blob.wrap(#{ivar})"
-        when :json then "Cybertrain::Cast.json_text(#{ivar})"
+        when :json then "Cybertrain::Cast.pending_json_text(#{ivar}, #{json_text_ivar(column.name)})"
         when :decimal
           return "Cybertrain::Cast.to_sql(#{ivar})" if column.scale < 0
 

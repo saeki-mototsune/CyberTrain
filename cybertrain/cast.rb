@@ -558,6 +558,14 @@ module Cybertrain
       h
     end
 
+    # What a generated model's json attribute ivar holds between load_row
+    # and the first read of the column: that read parses the stored text
+    # (docs/design.md D42, amended for issue #358). Compared by identity
+    # (`equal?`), so an assigned `{}` is never taken for it; nothing writes
+    # into it.
+    # @api private
+    JSON_PENDING = empty_hash
+
     # A fresh empty Array of any values ({Cast.array}'s fallback), seeded
     # like {Cast.empty_hash}.
     # @return [Array<Object>]
@@ -627,6 +635,20 @@ module Cybertrain
       when Hash then JSON.generate(v)
       else JSON.generate(hash(v))
       end
+    end
+
+    # What a generated model's to_row writes for a json column: `text`,
+    # the cell as it was read, while the column has not been read since
+    # (`v` is {JSON_PENDING}), so saving a record never parses a column
+    # nobody read; else {Cast.json_text} of `v`.
+    # @param v [Hash, nil]
+    # @param text [String, nil]
+    # @return [String, nil]
+    # @api private
+    def self.pending_json_text(v, text)
+      return text if v.equal?(JSON_PENDING)
+
+      json_text(v)
     end
 
     # A decimal value rounded to the column's scale: `v` as a Float, rounded
