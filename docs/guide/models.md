@@ -917,6 +917,25 @@ leaves the rows done so far encrypted, and migrating again finishes the
 rest. Values that Rails encrypted are first decrypted in the Rails
 application, then encrypted here the same way.
 
+## Secure tokens
+
+```ruby
+# app/models/api_key.rb
+class ApiKey
+  has_secure_token
+  has_secure_token :invite_code, length: 36
+end
+```
+
+`has_secure_token` fills a string or text column (`token` when no name is
+given) with a random Base58 string the first time the record is created,
+unless the column already holds a value. `api_key.regenerate_token` writes
+a new one and saves the record, and `ApiKey.generate_unique_secure_token`
+answers a fresh token without a record. `length:` is 24 by default and may
+not be smaller; `on: :initialize` is not available, so the token appears at
+`save`, not at `new`. As in Rails, nothing checks the table for a duplicate:
+give the column a unique index.
+
 ## Pagination
 
 A list page reads the page number from `?page=N`, windows the relation, and
