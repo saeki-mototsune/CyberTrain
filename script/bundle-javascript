@@ -46,6 +46,11 @@ out << "      end\n"
 out << "    end\n"
 FILES.each_key do |file|
   text = File.read("#{root}/#{dir}/#{file}", encoding: "UTF-8")
+  # Turbo's uuid() draws from Math.random; CyberTrain's copy draws from
+  # crypto.getRandomValues (D125). A replaced file must carry that change.
+  if file == "turbo.js" && text.include?("Math.random() * 16")
+    abort "#{dir}/#{file}: uuid() still uses Math.random; apply the crypto.getRandomValues change (docs/design.md D125)"
+  end
   chunks = []
   buf = +""
   text.each_line do |line|

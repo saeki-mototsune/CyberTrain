@@ -295,20 +295,17 @@ function interpolate(strings, values) {
   }, "")
 }
 
+// CyberTrain change (docs/design.md D125): the ids come from
+// crypto.getRandomValues, not Math.random. Turbo sends one as
+// X-Turbo-Request-Id and uses them as restoration identifiers; none is a
+// secret, but a guessable id is no use to anyone and the CSPRNG is in
+// every browser Turbo supports.
 function uuid() {
-  return Array.from({ length: 36 })
-    .map((_, i) => {
-      if (i == 8 || i == 13 || i == 18 || i == 23) {
-        return "-"
-      } else if (i == 14) {
-        return "4"
-      } else if (i == 19) {
-        return (Math.floor(Math.random() * 4) + 8).toString(16)
-      } else {
-        return Math.floor(Math.random() * 16).toString(16)
-      }
-    })
-    .join("")
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
 function getAttribute(attributeName, ...elements) {
