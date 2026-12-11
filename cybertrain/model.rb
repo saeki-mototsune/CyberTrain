@@ -2,6 +2,7 @@ require "json"
 require "cybertrain/cast"
 require "cybertrain/db/base"
 require "cybertrain/errors"
+require "cybertrain/crypto"
 require "cybertrain/validator"
 require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
@@ -431,6 +432,58 @@ module Cybertrain
     # @api public
     def self.after_destroy(&block) = add_model_callback("after_destroy", block)
 
+    # The shortest token {.has_secure_token} makes, as Rails' MINIMUM_TOKEN_LENGTH.
+    MINIMUM_TOKEN_LENGTH = 24
+
+    # "Model:attribute" => the length {.has_secure_token} declared.
+    SECURE_TOKEN_LENGTHS = { "" => 0 }
+
+    # A unique random token in a string column, as Rails' has_secure_token:
+    # a new record gets `length` Base58 characters
+    # ({.generate_unique_secure_token}) before it is created, unless the
+    # attribute already holds one, and `regenerate_<attribute>` (written by
+    # gen from this line) gives the saved record a new one. Index the
+    # column `unique: true`, as Rails asks.
+    # @example
+    #   has_secure_token :auth_token, length: 36
+    #   user.regenerate_auth_token
+    # @param attribute [Symbol] a string or text column
+    # @param length [Integer] at least {MINIMUM_TOKEN_LENGTH}
+    # @param on [Symbol] `:create`, the only one taken
+    # @return [nil]
+    # @raise [ArgumentError] for a length under {MINIMUM_TOKEN_LENGTH} or
+    #   another `on:`
+    # @api public
+    def self.has_secure_token(attribute = :token, length: MINIMUM_TOKEN_LENGTH, on: :create)
+      if length < MINIMUM_TOKEN_LENGTH
+        message = "has_secure_token: length #{length} is under #{MINIMUM_TOKEN_LENGTH}"
+        raise ArgumentError, message
+      end
+      unless on == :create
+        message = "has_secure_token: on: #{on.inspect} is not supported (only :create)"
+        raise ArgumentError, message
+      end
+      name = attribute.to_s
+      SECURE_TOKEN_LENGTHS["#{self.name}:#{name}"] = length
+      add_model_callback("before_create", proc { |record| record.fill_secure_token(name, length) })
+    end
+
+    # Rails' generate_unique_secure_token: `length` random Base58 characters.
+    # @param length [Integer]
+    # @return [String]
+    # @api public
+    def self.generate_unique_secure_token(length: MINIMUM_TOKEN_LENGTH)
+      Crypto.base58(length)
+    end
+
+    # The token length {.has_secure_token} declared for model_name's
+    # attribute, {MINIMUM_TOKEN_LENGTH} when it declared none.
+    # @api private
+    def self.secure_token_length(model_name, attribute)
+      key = "#{model_name}:#{attribute}"
+      SECURE_TOKEN_LENGTHS.key?(key) ? SECURE_TOKEN_LENGTHS[key] : MINIMUM_TOKEN_LENGTH
+    end
+
     def self.add_model_callback(kind, block)
       (CALLBACKS["#{self.name}:#{kind}"] ||= []) << block
       nil
@@ -735,6 +788,27 @@ module Cybertrain
       end
       run_callbacks("after_save")
       true
+    end
+
+    # Writes a new token into attribute when it is blank: the before_create
+    # step of {.has_secure_token}.
+    # @api private
+    def fill_secure_token(attribute, length)
+      current = read_attribute(attribute.to_sym)
+      blank = current.nil? || current.to_s.empty?
+      write_attribute(attribute.to_sym, Model.generate_unique_secure_token(length: length)) if blank
+      nil
+    end
+
+    # Gives the record a new token in attribute and saves it (raising as
+    # {#save!} does): what gen's `regenerate_<attribute>` calls.
+    # @param attribute [Symbol]
+    # @return [true]
+    # @api public
+    def regenerate_secure_token(attribute)
+      length = Model.secure_token_length(model_name, attribute.to_s)
+      write_attribute(attribute.to_sym, Model.generate_unique_secure_token(length: length))
+      save!
     end
 
     # Like {#save}, but raises instead of returning false.

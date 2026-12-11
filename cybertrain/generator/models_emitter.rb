@@ -79,7 +79,18 @@ module Cybertrain
         src << emit_persistence(model, table, scopes, encrypted)
         src << emit_dispatch(table, plans, validated.view_methods, validated.counter_columns, dialect)
         src << emit_validations(model, table, validated.condition_methods, validated.custom_validations, encrypted)
+        src << emit_secure_tokens(validated.secure_tokens)
         src << "end\n"
+        src
+      end
+
+      # `regenerate_<column>` for each `has_secure_token` column (Rails'
+      # name), through Model#regenerate_secure_token. "" without any.
+      def self.emit_secure_tokens(names)
+        return "" if names.empty?
+
+        src = +"\n"
+        names.each { |name| src << "  def regenerate_#{name} = regenerate_secure_token(:#{name})\n" }
         src
       end
 
