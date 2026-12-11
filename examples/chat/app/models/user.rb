@@ -347,10 +347,13 @@ class User
     dash = key.index("-")
     return nil if dash.nil? || dash == 0
 
+    id_text = key[0, dash].to_s
+    return nil unless id_text.bytes.all? { |b| b >= 48 && b <= 57 }
+
     token = key[dash + 1, key.size - dash - 1].to_s
     return nil if token.empty?
 
-    bot = User.bot.find_by(id: key[0, dash].to_i)
+    bot = User.bot.find_by(id: id_text.to_i)
     return nil if bot.nil? || !Cybertrain::Crypto.secure_compare(bot.bot_token.to_s, token)
 
     bot

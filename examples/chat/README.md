@@ -81,7 +81,9 @@ curl -X PUT --data "Deployed v1.3" http://127.0.0.1:3000/rooms/1/$BOT_KEY/messag
 curl -X DELETE http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42
 ```
 
-A wrong key answers 404. The bot controller is outside CSRF
+A wrong key answers 404. The key is in the path, as in the original, so it can
+end up in access logs: treat logs as secret, and reset a key that may have
+leaked. The bot controller is outside CSRF
 (`skip_forgery_protection`): its callers are programs with a credential
 of their own, the key, which `User.authenticate_bot` checks. Users have
 a `role` (`enum :role, %i[member administrator bot]`), as in the

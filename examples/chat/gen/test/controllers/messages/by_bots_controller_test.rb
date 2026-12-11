@@ -18,6 +18,7 @@ class Messages::ByBotsControllerTest < ActionDispatch::IntegrationTest
     assert_equal room_message_url(room, message), response.header("Location")
     assert_equal "", response.body
     assert_includes payloads[0], "Deploy Bot"
+    assert_includes payloads[0], "Deployed v1.2"
     assert room.member?(users(:deploy_bot))
   end; nil; end
 
@@ -49,14 +50,19 @@ class Messages::ByBotsControllerTest < ActionDispatch::IntegrationTest
 
   def test_an_empty_body_is_refused; begin
     room = rooms(:general)
-    post "/rooms/#{room.id}/#{key}/messages", params: "  ", headers: text
+    before = Message.where(room_id: room.id).count
+    assert_broadcasts(room, 0) do
+      post "/rooms/#{room.id}/#{key}/messages", params: "  ", headers: text
+    end
     assert_response :unprocessable_entity
+    assert_equal before, Message.where(room_id: room.id).count
   end; nil; end
 
   def test_a_wrong_key__a_person_s_id_or_a_malformed_key_is_refused; begin
     room = rooms(:general)
     bot = users(:deploy_bot)
-    ["#{bot.id}-wrongtoken12", "#{users(:one).id}-#{bot.bot_token}", bot.bot_token, "-#{bot.bot_token}"].each do |bad|
+    ["#{bot.id}-wrongtoken12", "#{users(:one).id}-#{bot.bot_token}", bot.bot_token, "-#{bot.bot_token}",
+     "#{bot.id}x-#{bot.bot_token}"].each do |bad|
       post "/rooms/#{room.id}/#{bad}/messages", params: "hi", headers: text
       assert_response :not_found
     end

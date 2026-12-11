@@ -29,8 +29,13 @@ module Admin
 
     def destroy
       bot = User.bot.find(params[:id])
-      Message.where(user_id: bot.id).delete_all
-      bot.destroy
+      # One transaction: a post the bot makes meanwhile either lands
+      # before (and goes with it) or waits and fails, never leaving the
+      # bot without its messages.
+      User.transaction do |c|
+        Message.where(user_id: bot.id).delete_all
+        bot.destroy
+      end
       flash[:notice] = t(".destroyed")
       redirect_to admin_bots_path, status: :see_other
     end
