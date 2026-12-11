@@ -44,6 +44,9 @@ module Cybertrain
       "run_custom_validations",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",
+      # select (issue #358): the left-out columns and the key-to-column
+      # lookup behind read_attribute / write_attribute
+      "missing_columns", "attribute_column_of",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

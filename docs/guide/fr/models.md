@@ -1,5 +1,5 @@
 ---
-source_sha256: 2e21dfdf0724ab568ba5a6e2d9d6306db3855ffcd9774e0d5795c8aaa66c4b6f
+source_sha256: a1b165f22a49b31b8b54b051c027d3a7d65cb3cdee5f090d4f72876bf4127d6f
 ---
 # Modèles et base de données
 
@@ -254,6 +254,16 @@ racine n’est pas pris en charge&nbsp;: stockez-le dans une colonne `text` et
 lisez-le avec `Cast.array`. `where` sur une colonne json lève
 `ArgumentError`, et `pluck` répond son texte stocké.
 
+Une colonne json est analysée au premier appel de son lecteur, et non au
+chargement de la ligne, comme Rails la désérialise&nbsp;: une liste qui ne lit
+jamais une grande colonne json des lignes qu’elle charge, y compris par
+`includes`, ne paie jamais son analyse. Enregistrer un enregistrement dont la
+colonne json n’a été ni lue ni affectée réécrit le texte stocké tel quel&nbsp;;
+une validation de la colonne la lit, et donc l’analyse. Le code de
+`app/models` lit la colonne par son lecteur (`meta`, `self.meta`), pas par son
+ivar&nbsp;: jusqu’à la première lecture ou affectation, `@meta` contient une
+valeur provisoire.
+
 ### Dates-heures et `db normalize`
 
 Une datetime est stockée comme Rails la stocke dans SQLite&nbsp;:
@@ -381,6 +391,7 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `where.not(state: "draft")`, `a.or(b)` | La même chose |
 | `order(created_at: :desc)` | La même chose |
 | `distinct`, `none`, `ids` | La même chose |
+| `select(:id, :title)` | La même chose, et `id` est toujours chargé |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | La même chose |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | La même chose |
@@ -401,6 +412,18 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 - `a.or(b)` donne `((a) OR (b))`&nbsp;; les deux doivent avoir le même
   ordre, la même limite, le même offset et le même `distinct`.
 - `where` sur une colonne json ou chiffrée lève `ArgumentError`.
+- `select(:title, :views)` ne charge que ces colonnes, et `id`, dans les
+  enregistrements (`to_a`, `each`, `first`, `last`, `find`, `find_by`,
+  `find_each`)&nbsp;; `count`, `exists?`, `pluck` et les agrégats ne changent
+  pas. Une colonne laissée de côté lève `Cybertrain::MissingAttributeError`
+  depuis son lecteur et depuis `read_attribute` (le lecteur d’un belongs_to
+  aussi, quand sa clé étrangère est laissée de côté), et n’est pas dans
+  `attributes` ni dans `to_json`. `save` n’écrit que les colonnes chargées&nbsp;:
+  sélectionnez celles que lisent les validations&nbsp;; `update` et
+  `write_attribute` chargent la colonne qu’ils écrivent, mais pas le simple
+  écrivain (`record.body = ...`) d’une colonne laissée de côté, que `save`
+  n’écrit pas. `includes` fonctionne, un belongs_to demandant que sa clé
+  étrangère soit sélectionnée.
 - `distinct` fait renvoyer chaque valeur une seule fois aux lecteurs de
   colonnes et fait lire des entrées distinctes aux agrégats
   (`SUM(DISTINCT x)`)&nbsp;; `count` et `to_a` ne changent pas, puisque chaque

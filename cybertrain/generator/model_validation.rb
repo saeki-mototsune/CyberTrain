@@ -471,6 +471,7 @@ module Cybertrain
                                  "not starting with a digit)"
           end
           check_framework_type(table, c, places)
+          check_json_text_ivar(table, c, places)
           next unless ModelNaming.renamed?(name)
 
           fallback = ModelNaming.reader_name(name)
@@ -489,6 +490,23 @@ module Cybertrain
                                  "or Object method owns the first, another column of the table owns the " \
                                  "second); rename a column"
           end
+        end
+        nil
+      end
+
+      # A json column keeps its unparsed text in `@<column>__json`
+      # (ModelsEmitter.json_text_ivar, issue #358): a column whose ivar is
+      # that one would overwrite it, so the schema is refused.
+      def self.check_json_text_ivar(table, column, places)
+        return nil unless column.type == :json
+
+        iv = ModelNaming.ivar_name(column.name) + "__json"
+        table.columns.each do |other|
+          next unless ModelNaming.ivar_name(other.name) == iv
+
+          raise ArgumentError, "#{places.at(table.name, other.name)}table #{table.name}: column " \
+                               "#{other.name.inspect} is the ivar #{iv} the json column #{column.name.inspect} " \
+                               "keeps its text in; rename the column"
         end
         nil
       end

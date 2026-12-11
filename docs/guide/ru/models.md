@@ -1,5 +1,5 @@
 ---
-source_sha256: 2e21dfdf0724ab568ba5a6e2d9d6306db3855ffcd9774e0d5795c8aaa66c4b6f
+source_sha256: a1b165f22a49b31b8b54b051c027d3a7d65cb3cdee5f090d4f72876bf4127d6f
 ---
 # Модели и база данных
 
@@ -249,6 +249,15 @@ Array в корне не поддерживается: храните его в 
 через `Cast.array`. `where` по столбцу json выбрасывает `ArgumentError`, а
 `pluck` отвечает сохранённым текстом.
 
+Столбец json разбирается при первом вызове его читателя, а не при загрузке
+строки, как его десериализует Rails: список, который никогда не читает
+большой столбец json загруженных строк, в том числе через `includes`, не
+платит за его разбор. Сохранение записи, чей столбец json не читали и не
+присваивали, записывает сохранённый текст обратно как есть; валидация
+столбца читает его и потому разбирает. Код в `app/models` читает столбец
+через его читатель (`meta`, `self.meta`), а не через ivar: до первого
+чтения или присваивания в `@meta` лежит заглушка.
+
 ### Дата-время и `db normalize`
 
 Значение datetime хранится так, как его хранит Rails в SQLite:
@@ -371,6 +380,7 @@ Time.current.in_time_zone.hour       # => час в Time.zone
 | `where.not(state: "draft")`, `a.or(b)` | То же |
 | `order(created_at: :desc)` | То же |
 | `distinct`, `none`, `ids` | То же |
+| `select(:id, :title)` | То же, и `id` загружается всегда |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | То же |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | То же |
@@ -392,6 +402,16 @@ Time.current.in_time_zone.hour       # => час в Time.zone
   offset и `distinct`.
 - `where` по столбцу json или зашифрованному столбцу выбрасывает
   `ArgumentError`.
+- `select(:title, :views)` загружает в записи только эти столбцы и `id`
+  (`to_a`, `each`, `first`, `last`, `find`, `find_by`, `find_each`);
+  `count`, `exists?`, `pluck` и агрегаты не меняются. Пропущенный столбец
+  выбрасывает `Cybertrain::MissingAttributeError` из своего читателя и из
+  `read_attribute` (и читатель belongs_to, если пропущен внешний ключ) и не
+  входит в `attributes` и `to_json`. `save` записывает только загруженные
+  столбцы, поэтому выбирайте те, что читают валидации; `update` и
+  `write_attribute` загружают записанный столбец, а простой писатель
+  (`record.body = ...`) пропущенного столбца — нет, и `save` его не
+  записывает. `includes` работает, belongs_to нужен выбранный внешний ключ.
 - `distinct` заставляет методы чтения столбцов возвращать каждое значение
   один раз, а агрегаты — читать различающиеся значения (`SUM(DISTINCT x)`);
   `count` и `to_a` не меняются, ведь у каждой строки свой id.
