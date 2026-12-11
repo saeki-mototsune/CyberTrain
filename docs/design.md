@@ -2069,6 +2069,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: Basic and Digest authentication in the same change (no example needs them yet); options with Symbol keys (Params-like Strings keep one key type).
 - Verification (2026-12-11): compiled, test/http_token.rb (new); `script/gate`.
 
+### D124. `has_secure_token` fills a random Base58 token when a record is created (2026-12-11)
+
+- Context: the chat example gave each bot user a token with a hand-written `before_create` and `SecureRandom`, because CyberTrain had no `has_secure_token`. Rails models use it for API keys, invitations and links.
+- Decision: `has_secure_token :name, length: 24` registers a `before_create` callback that fills the column with `Cybertrain::Crypto.base58(length)` when it is blank, as Rails does. The model generator reads the line, checks that the column exists and is string or text, and emits `regenerate_<name>`, which writes a new token and saves. `generate_unique_secure_token(length:)` answers a token without a record. A length under 24 and any `on:` other than `:create` are refused (Spinel has no `after_initialize` hook to run `on: :initialize`). Uniqueness is left to a unique index, as in Rails.
+- Verification (2026-12-11): compiled, test/secure_token.rb, test/model.rb, test/gen_models_compiles.rb; CRuby, test/gen_models.rb and test/gen_model_validation.rb; `script/gate`.
+
 ### D126. The framework requires Ruby's time library (2026-12-11)
 
 - Context: `time.iso8601` compiled in a lone program but not in an application: `spin flags` passes `--strict-require`, under which Spinel, like CRuby, has Time#iso8601, #xmlschema, #httpdate and #rfc2822 only after `require "time"` ("unsupported call ... `iso8601`"). The chat example formatted its times with `Cybertrain::Cast.iso8601` instead. Rails applications never require it, as Active Support does.

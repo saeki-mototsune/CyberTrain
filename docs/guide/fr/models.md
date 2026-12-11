@@ -1,5 +1,5 @@
 ---
-source_sha256: 0e2cc8527e8ffd90303840805f3c007e671386b076b7191709922002ad1896d0
+source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
 ---
 # Modèles et base de données
 
@@ -996,6 +996,25 @@ version n’a pas de transaction, un échec en cours de route laisse chiffrées
 les lignes déjà traitées, et migrer à nouveau termine les autres. Les
 valeurs que Rails a chiffrées sont d’abord déchiffrées dans l’application
 Rails, puis chiffrées ici de la même façon.
+
+## Jetons sécurisés
+
+```ruby
+# app/models/api_key.rb
+class ApiKey
+  has_secure_token
+  has_secure_token :invite_code, length: 36
+end
+```
+
+`has_secure_token` remplit une colonne string ou text (`token` si aucun nom
+n'est donné) d'une chaîne Base58 aléatoire à la première création de
+l'enregistrement, sauf si la colonne a déjà une valeur. `api_key.regenerate_token`
+écrit un nouveau jeton et enregistre l'objet, et `ApiKey.generate_unique_secure_token`
+renvoie un nouveau jeton sans enregistrement. `length:` vaut 24 par défaut et ne
+peut pas être plus petit ; `on: :initialize` n'est pas disponible, le jeton
+apparaît donc au `save` et non au `new`. Comme dans Rails, rien ne vérifie les
+doublons dans la table : donnez à la colonne un index unique.
 
 ## Pagination
 

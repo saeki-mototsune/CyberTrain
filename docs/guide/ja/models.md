@@ -1,5 +1,5 @@
 ---
-source_sha256: 0e2cc8527e8ffd90303840805f3c007e671386b076b7191709922002ad1896d0
+source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
 ---
 # モデルとデータベース
 
@@ -504,6 +504,24 @@ end
 ```
 
 `cybertrain db migrate` は、NULL でも空でもなく、すでに暗号文（`1:` で始まるもの）でもない値をすべて、そのバージョンのトランザクションの中で書き直します。そのため、もう一度実行しても何も変わりません。平文そのものが `1:` で始まる値は暗号文とみなされ、そのまま残ります。`db rollback` は `decrypt_column :accounts, :api_key` を実行してテキストを書き戻します（`up` や `down` に書くこともできます）。どちらも `CYBERTRAIN_ENCRYPTION_KEY` が必要で、なければ行を読む前に止まります。また、テーブルには `id` カラムが必要です。バージョンにトランザクションのない MySQL では、途中で失敗するとそこまでの行は暗号化されたまま残り、もう一度マイグレーションすれば残りを済ませます。Rails が暗号化した値は、まず Rails のアプリケーションで復号し、それからここで同じように暗号化します。
+
+## セキュアトークン
+
+```ruby
+# app/models/api_key.rb
+class ApiKey
+  has_secure_token
+  has_secure_token :invite_code, length: 36
+end
+```
+
+`has_secure_token` は、レコードを初めて作るときに string か text のカラム(名前を
+省くと `token`)をランダムな Base58 の文字列で埋めます。カラムにすでに値があれば
+そのままです。`api_key.regenerate_token` は新しいトークンを書いてレコードを保存し、
+`ApiKey.generate_unique_secure_token` はレコードなしで新しいトークンを返します。
+`length:` の既定は 24 で、それより短くはできません。`on: :initialize` は使えない
+ので、トークンが入るのは `new` ではなく `save` のときです。Rails と同じく重複は
+テーブルで確かめないので、カラムにユニークインデックスを付けてください。
 
 ## ページネーション
 

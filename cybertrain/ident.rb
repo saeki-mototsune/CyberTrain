@@ -42,6 +42,8 @@ module Cybertrain
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
       "run_custom_validations",
+      # has_secure_token
+      "fill_secure_token", "regenerate_secure_token",
       # select (issue #358): the left-out columns and the key-to-column
       # lookup behind read_attribute / write_attribute
       "missing_columns", "attribute_column_of",
