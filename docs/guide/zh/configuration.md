@@ -1,5 +1,5 @@
 ---
-source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
+source_sha256: 809aa0044831f798eda4d8833704588a18884bb019a211cc69393dac7d86d9a1
 ---
 # 配置
 
@@ -66,6 +66,7 @@ end
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`；也可以是 `tls`（隐式 TLS）或 `none`（明文，凭据只发往环回地址）；两种 TLS 模式都需要在 `bin/<app>.rb` 中 `require "cybertrain/net/tls"`：`require "cybertrain"` 会加载它，`cybertrain/core` 和 `cybertrain/mailer` 不会（[子系统](how-it-works.md#subsystems)） |
 | `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | 测试环境中为 `:test`，其他环境中为 `:smtp`：`:test` 把每封邮件保存在 `Cybertrain::Mailer.deliveries` 中而不发送（[测试邮件](testing.md#testing-mail)）；在测试环境之外它会带着警告启动，什么也不发送；其他值会让启动停止；`cybertrain test` 无论变量怎么写，除非 `config/app.rb` 设置了它，都使用 `:test` |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`：`cybertrain test` 删除、迁移并在其上运行测试的文件，代替 `storage/test.sqlite3`；必须是文件路径（不能是 `:memory:` 或 `file:` URI）。已有的文件只有在由 `cybertrain test` 创建（它会给数据库加标记）、就是本应用自己的 `storage/test.sqlite3` 或是空文件时才会被删除；其他文件以及开发或生产数据库会以退出状态 2 被拒绝，什么都不删除（[运行测试](testing.md#running-the-tests)） |
+| `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`；`1` 或 `true` 会让带有 `X-Cybertrain-Test-Time: <自纪元起的秒数>` 的请求在该时刻运行，用于由另一个测试套件驱动的服务器（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）；仅限测试环境：在其他环境中会使启动停止 |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`：每个请求开始时的语言区域，`ja` 或 `pt-BR` 这样的名字（见 [语言区域](#locales)）；其他值会使启动停止 |
 | `CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS` | `auth_lockout_attempts` | `10`：账户被锁定前允许的错误密码次数；`0` 关闭锁定（见 [认证设置](#authentication-settings)） |
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`：锁定持续的秒数；至少为 1 |
@@ -91,7 +92,7 @@ end
 | `session_secure` | 生产环境中为 `true`，其他环境中为 `false` | 把会话 cookie 标记为 `Secure`；`SameSite=None` 和 `Partitioned` 无论如何都会加上 `Secure` |
 | `pool_size` | `4` | 连接池中的 SQLite 连接数 |
 | `static_files` | `true` | 是否提供 `public/`；由反向代理提供时请关闭 |
-| `csrf` | `true` | 非 GET 请求是否必须带有 CSRF 令牌（没有则为 403） |
+| `csrf` | `true`；在测试环境中为 `false`，除非 `config/app.rb` 设置了它 | 非 GET 请求是否必须带有 CSRF 令牌（没有则为 403） |
 | `csrf_exempt_prefixes` | `[]` | 路径前缀，其下的非 GET 请求跳过 CSRF 检查（见下文） |
 | `max_body_bytes` | `10485760`（10 MiB） | 发送时长度超过此值的请求体，会在读取之前以 413 响应；需要上传大文件时请调高它。gzip 请求体解压后的大小由 `request.decoded_body(limit)` 另行限制 |
 | `body_timeout` | `120` | 从请求头结束算起，整个请求体允许传输的秒数；超过后即使客户端仍在一点点发送（slowloris），也以 408 响应并关闭连接。需要通过慢速网络上传大文件时请调高它 |

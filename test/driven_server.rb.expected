@@ -1,0 +1,9 @@
+ok   booted in test without csrf assigned, a POST without a token passes
+ok   booted in test with csrf = true assigned, a POST without a token is 403
+ok   booted in development, forgery protection stays on
+ok   test_clock is off by default and read from CYBERTRAIN_TEST_CLOCK
+ok   boot's validation refuses test_clock outside the test environment
+ok   without test_clock the stack has no TestClock and the header is ignored
+ok   with test_clock, TestClock is outermost and the header sets Time.current for the request
+ok   a malformed header runs the request at the clock's time
+8 tests, 52 assertions, 0 failures

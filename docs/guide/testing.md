@@ -319,6 +319,14 @@ process, with no socket and a new cookie jar for each test:
   JSON body (`Content-Type` and `Accept` `application/json`), which the
   application reads into `params` as it reads a client's. Unlike Rails, the
   path gets no `.json`.
+- A String `params:` on `post`, `patch`, `put` or `delete` is the body
+  itself, sent as it is (`post api_notes_path, params: "Deployed",
+  headers: { "Content-Type" => "text/plain" }`); without a `Content-Type`
+  header it is labelled `application/json` under `as: :json` and
+  `application/x-www-form-urlencoded` otherwise.
+- `response.parsed_body` reads a JSON response (`application/json` or a
+  `+json` type) with `JSON.parse` (`response.parsed_body["title"]`) and
+  answers any other body as its text.
 - `headers:` takes the header's name, or Rails' `HTTP_ACCEPT` form.
 - The path helpers of `config/routes.rb` work as in a controller. A `*_url`
   helper writes `http://www.example.com/...`; a URL on that host is
@@ -1003,6 +1011,43 @@ headers)`, `client.follow_redirect!`, `client.response`, and the two-argument
 snapshot whose test touches SQLite comes from the compiled binary:
 `script/regen-snapshot test/<name>.rb` in the framework's checkout, or
 `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`.
+
+## Driving the server from another test suite
+
+A server booted in the test environment (`CYBERTRAIN_ENV=test cybertrain
+server`, or a built binary's `server` with the same variable) can be driven
+by a test suite in another process, such as a Rails application's request
+and system specs reaching it through cybertrain-rails' proxy. Two things
+differ from the other environments for that.
+
+**Forgery protection** is off unless `config/app.rb` assigns `csrf`, as in
+`cybertrain test` and Rails' test environment, so a spec's `post` without
+a token is not refused. An application that assigns `c.csrf = true` keeps
+the check in every environment.
+
+**The clock.** `travel_to` in the driving suite moves the clock of its own
+process, never the server's. With `CYBERTRAIN_TEST_CLOCK=1` (or `true`),
+a request that carries `X-Cybertrain-Test-Time` runs at the instant it
+names:
+
+```sh
+CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1 cybertrain server
+curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
+```
+
+The value is the instant in whole seconds since the epoch (UTC), 1 to 12
+ASCII digits: `1767225600` is 2026-01-01 00:00:00 UTC. The request runs
+as inside a `travel_to` block: `Time.current`, records' timestamps, the
+session's lifetime and every other time the framework reads answer that
+instant, frozen while the request runs, and the clock goes back to what it
+was when the request ends. A request without the header, or with any other
+value (empty, a sign, a fraction, spaces, more digits), runs at real time.
+The variable stops the boot in any other environment.
+
+It is a device for tests, one request at a time: the clock belongs to the
+whole process, so two requests served at once would each see the other's
+time. The driving suite sends its requests one after another, as a test
+suite does, and the server keeps its default of one worker.
 
 ## Upgrading
 
