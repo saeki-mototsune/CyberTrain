@@ -561,6 +561,14 @@ Usage:
       release's own command, exe/cybertrain of the framework package
       the relock fetched (with ruby): it installs its Spinel, then
       generates, compiles and runs as its `cybertrain test` does.
+  cybertrain importmap pin NAME[@VERSION] [--download]
+      Pin the npm package NAME in config/importmap.rb, at VERSION or
+      its latest release, from jsDelivr (with curl). The pin is the
+      URL of jsDelivr's ES module build of that release; with
+      --download the file is saved as vendor/javascript/NAME.js and
+      the pin names it instead, so the application serves it itself.
+      A pin of the same name is replaced. A package that imports
+      other packages can only be pinned by URL.
   --unpinned (with generate, db, migration, server, build or test)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -724,6 +732,14 @@ Usage:
       release's own command, exe/cybertrain of the framework package
       the relock fetched (with ruby): it installs its Spinel, then
       generates, compiles and runs as its `cybertrain test` does.
+  cybertrain importmap pin NAME[@VERSION] [--download]
+      Pin the npm package NAME in config/importmap.rb, at VERSION or
+      its latest release, from jsDelivr (with curl). The pin is the
+      URL of jsDelivr's ES module build of that release; with
+      --download the file is saved as vendor/javascript/NAME.js and
+      the pin names it instead, so the application serves it itself.
+      A pin of the same name is replaced. A package that imports
+      other packages can only be pinned by URL.
   --unpinned (with generate, db, migration, server, build or test)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
@@ -886,6 +902,14 @@ Usage:
       release's own command, exe/cybertrain of the framework package
       the relock fetched (with ruby): it installs its Spinel, then
       generates, compiles and runs as its `cybertrain test` does.
+  cybertrain importmap pin NAME[@VERSION] [--download]
+      Pin the npm package NAME in config/importmap.rb, at VERSION or
+      its latest release, from jsDelivr (with curl). The pin is the
+      URL of jsDelivr's ES module build of that release; with
+      --download the file is saved as vendor/javascript/NAME.js and
+      the pin names it instead, so the application serves it itself.
+      A pin of the same name is replaced. A package that imports
+      other packages can only be pinned by URL.
   --unpinned (with generate, db, migration, server, build or test)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
