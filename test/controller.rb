@@ -141,6 +141,14 @@ class PostsController < ApplicationController
     head :no_content
   end
 
+  def created
+    head :created, location: "/messages/9"
+  end
+
+  def split_location
+    head :created, location: "/x\r\nSet-Cookie: a=b"
+  end
+
   def moved
     redirect_to "/x", status: :see_other
   end
@@ -409,6 +417,8 @@ def dispatch(action, deny = false)
   when :templated then c.process(:templated) { |x| x.templated }
   when :double then c.process(:double) { |x| x.double }
   when :destroy then c.process(:destroy) { |x| x.destroy }
+  when :created then c.process(:created) { |x| x.created }
+  when :split_location then c.process(:split_location) { |x| x.split_location }
   when :moved then c.process(:moved) { |x| x.moved }
   when :explode then c.process(:explode) { |x| x.explode }
   when :missing_key then c.process(:missing_key) { |x| x.missing_key }
@@ -498,6 +508,22 @@ test "head :no_content sends an empty body" do
   assert_equal 204, c.response.status
   assert_equal "", c.response.body
   assert c.performed?
+end
+
+test "head :created, location: adds a Location header" do
+  c = dispatch(:created)
+  assert_equal 201, c.response.status
+  assert_equal "/messages/9", c.response.header("Location")
+  assert_equal "", c.response.body
+end
+
+test "head without location: sends no Location header" do
+  c = dispatch(:destroy)
+  assert c.response.header("Location").nil?
+end
+
+test "head refuses a location with CR or LF" do
+  assert_raises("ArgumentError") { dispatch(:split_location) }
 end
 
 test "redirect_to with a symbolic status" do
