@@ -1183,9 +1183,10 @@ module Cybertrain
     #   is changed then)
     # @api public
     def head(status = DEFAULT_STATUS, location: "")
+      code = Controller.status_code(status)
       where = location.to_s
       @response.set_header("Location", where) unless where.empty?
-      @response.status = Controller.status_code(status)
+      @response.status = code
       @response.body = ""
       @response.performed!
       nil
