@@ -333,9 +333,10 @@ module ActionDispatch
     end
 
     # POST; `params:` go in the body as a form, or as JSON with
-    # `as: :json` (see {#encoded_request}).
+    # `as: :json` (see {#encoded_request}); a String is the body itself
+    # (`post "/api/notes", params: "hi", headers: { "Content-Type" => "text/plain" }`).
     # @param path [String]
-    # @param params [Hash]
+    # @param params [Hash, String]
     # @param headers [Hash{String => String}]
     # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
@@ -345,9 +346,9 @@ module ActionDispatch
     end
 
     # PATCH; `params:` go in the body as a form, or as JSON with
-    # `as: :json` (see {#encoded_request}).
+    # `as: :json` (see {#encoded_request}); a String is the body itself.
     # @param path [String]
-    # @param params [Hash]
+    # @param params [Hash, String]
     # @param headers [Hash{String => String}]
     # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
@@ -357,9 +358,9 @@ module ActionDispatch
     end
 
     # PUT; `params:` go in the body as a form, or as JSON with
-    # `as: :json` (see {#encoded_request}).
+    # `as: :json` (see {#encoded_request}); a String is the body itself.
     # @param path [String]
-    # @param params [Hash]
+    # @param params [Hash, String]
     # @param headers [Hash{String => String}]
     # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
@@ -369,15 +370,18 @@ module ActionDispatch
     end
 
     # DELETE; `params:` go in the body as a form, or as JSON with
-    # `as: :json`.
+    # `as: :json`; a String is the body itself.
     # @param path [String]
-    # @param params [Hash]
+    # @param params [Hash, String]
     # @param headers [Hash{String => String}]
     # @param as [Symbol] `:form` (the default) or `:json`
     # @return [Cybertrain::Response]
     # @api public
     def delete(path, params: {}, headers: {}, as: :form)
       target = integration_target(path)
+      case params
+      when String then return integration_response(raw_request("DELETE", target, params, header_names(headers), as))
+      end
       return integration_response(json_request("DELETE", target, params, header_names(headers))) if json_encoding?(as)
 
       integration_response(pairs_request("DELETE", target, query_pairs(params), header_names(headers)))
@@ -488,9 +492,23 @@ module ActionDispatch
     # The request of post, patch and put: `as: :json` sends params as a
     # JSON body ({#json_request}); otherwise a form ({#form_request}).
     def encoded_request(method, target, params, headers, as)
+      case params
+      when String then return raw_request(method, target, params, headers, as)
+      end
       return json_request(method, target, params, headers) if json_encoding?(as)
 
       form_request(method, target, params, headers)
+    end
+
+    # A String `params:` is the body itself, sent as it is, as Rails sends
+    # one: with the Content-Type headers name (`"Content-Type" =>
+    # "text/plain"`), else `application/json` under `as: :json` and
+    # `application/x-www-form-urlencoded` otherwise, as a browser's form
+    # would label it. A PUT goes as PUT (no `_method`).
+    def raw_request(method, target, body, headers, as)
+      sent = { "content-type" => json_encoding?(as) ? "application/json" : "application/x-www-form-urlencoded" }
+      headers.each { |k, v| sent[k.downcase] = v }
+      @integration_client.request(method, target, body, sent)
     end
 
     # true for `as: :json`, false for `as: :form`; anything else is refused.

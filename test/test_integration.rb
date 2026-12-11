@@ -1,7 +1,7 @@
 # ActionDispatch::IntegrationTest (docs/design.md D84):
 # get, post, patch, put, delete and head with nested params: (lists too),
 # `as: :json`
-# bodies, the cookie jar per test, follow_redirect!, the instance
+# bodies, a String params: sent as the body itself, response.parsed_body, the cookie jar per test, follow_redirect!, the instance
 # assert_response /
 # assert_redirected_to beside the top-level forms (one shared check
 # each), *_url targets on the test host reduced to their
@@ -105,6 +105,21 @@ class ArticlesController < Cybertrain::Controller
                   "id=#{params[:id]} title=#{note[:title]} n=#{note[:n]} draft=#{note[:draft]} tags=#{note.list(:tags).join("+")}"
   end
 
+  # A body as the action reads it: the method, its Content-Type and the
+  # bytes, and what params a form or JSON body filled.
+  def raw
+    render plain: "#{request.method} #{request.content_type} [#{request.body}] title=#{params[:title]}"
+  end
+
+  # A JSON document and an HTML page, for response.parsed_body.
+  def doc
+    if params[:html].to_s == "1"
+      render html: Cybertrain::SafeString.of("<p>page</p>")
+    else
+      render json: { "title" => "Hi", "tags" => ["a", "b"], "n" => 2 }
+    end
+  end
+
   # The address the request came from, and whether a REMOTE_ADDR header
   # reached the application.
   def address
@@ -149,6 +164,10 @@ def build_router
   %w[GET POST PATCH PUT DELETE].each do |verb|
     router.add(verb, "/notes/:id", "note") { |ctx| ArticlesController.new(ctx).process(:json_echo) { |c| c.json_echo } }
   end
+  %w[POST PATCH PUT DELETE].each do |verb|
+    router.add(verb, "/raw", "raw") { |ctx| ArticlesController.new(ctx).process(:raw) { |c| c.raw } }
+  end
+  router.add("GET", "/doc", "doc") { |ctx| ArticlesController.new(ctx).process(:doc) { |c| c.doc } }
   router.add("GET", "/address", "address") { |ctx| ArticlesController.new(ctx).process(:address) { |c| c.address } }
   router.add("POST", "/address", "address") { |ctx| ArticlesController.new(ctx).process(:address_hop) { |c| c.address_hop } }
   router.add("POST", "/uploads", "uploads") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
@@ -425,6 +444,32 @@ class JsonTest < ActionDispatch::IntegrationTest
   end
 end
 
+class RawBodyTest < ActionDispatch::IntegrationTest
+  def test_raw_body
+    post "/raw", params: "Deployed v1.2", headers: { "Content-Type" => "text/plain" }
+    assert_equal "POST text/plain [Deployed v1.2] title=", response.body
+    post "/raw", params: "title=Form"
+    assert_equal "POST application/x-www-form-urlencoded [title=Form] title=Form", response.body
+    patch "/raw", params: "{\"title\":\"Json\"}", as: :json
+    assert_equal "PATCH application/json [{\"title\":\"Json\"}] title=Json", response.body
+    put "/raw", params: "x", headers: { "CONTENT_TYPE" => "text/csv" }
+    assert_equal "PUT text/csv [x] title=", response.body
+    delete "/raw", params: "y", headers: { "Content-Type" => "text/plain" }
+    assert_equal "DELETE text/plain [y] title=", response.body
+    nil
+  end
+
+  def test_parsed_body
+    get "/doc"
+    assert_equal "Hi", response.parsed_body["title"]
+    assert_equal "b", response.parsed_body["tags"][1]
+    assert_equal 2, response.parsed_body["n"]
+    get "/doc", params: { html: "1" }
+    assert_equal "<p>page</p>", response.parsed_body
+    nil
+  end
+end
+
 class AddressTest < ActionDispatch::IntegrationTest
   def test_remote_addr
     get "/address"
@@ -678,6 +723,14 @@ end
 
 test "fixture_file_upload in params: sends post, patch and put as multipart/form-data" do
   UploadTest.new.test_uploads
+end
+
+test "a String params: is the body itself, labelled by the headers or by as:" do
+  RawBodyTest.new.test_raw_body
+end
+
+test "response.parsed_body reads a JSON body, and answers any other as its text" do
+  RawBodyTest.new.test_parsed_body
 end
 
 test "headers: { \"REMOTE_ADDR\" => ip } sets the address one request comes from" do
