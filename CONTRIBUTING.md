@@ -1045,6 +1045,15 @@ container. When the fork has released again since, the script builds Spinel
 from source; run that workflow by hand with the latest release (`vX.Y.Z`)
 to attach a build of the newer Spinel to it.
 
+CI's Linux jobs do not build Spinel either: on a toolchain cache miss,
+[.github/actions/setup-spinel](.github/actions/setup-spinel/action.yml) runs
+[script/spinel-from-image](script/spinel-from-image), which unpacks
+`Cybertrain::SPINEL_TAG` from the fork's container image
+(`ghcr.io/saeki-mototsune/spinel:<tag>`, published for every commit of the
+fork's master) into `~/.cybertrain/spinel/<tag>`. `cybertrain setup` then
+finds it installed, and builds from source only when the image is missing or
+does not run. The macOS jobs still build it (the image is Linux only).
+
 
 ## Licensing
 

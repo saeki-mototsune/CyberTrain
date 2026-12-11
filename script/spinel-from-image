@@ -1,0 +1,92 @@
+#!/bin/bash
+# Installs the Spinel release cybertrain/version.rb pins (SPINEL_TAG) from the
+# fork's container image instead of building it, into the copy the CLI
+# manages: ~/.cybertrain/spinel/<tag> (CYBERTRAIN_HOME moves it), with the
+# stamp `cybertrain setup` checks, so a `cybertrain setup` after it finds the
+# release installed and builds nothing.
+#
+# The image is the fork's package, ghcr.io/saeki-mototsune/spinel:<tag>,
+# published by the fork's Docker image workflow for linux/amd64 and
+# linux/arm64 on every push to its master (built on ubuntu:24.04, gcc 13). Its
+# /usr/local is a `make install PREFIX=/usr/local`: lib/spinel holds the
+# compiler, its runtime and packages (it finds them beside itself, so the
+# tree moves), bin/spinel-* the tools, and bin/spinel and bin/spin are links
+# into lib/spinel. The layers are fetched from the registry with curl and only
+# usr/local is unpacked: no Docker needed.
+#
+# Used by .github/actions/setup-spinel when its cache misses. Exits non-zero
+# and leaves no prefix when the image is missing, cannot be fetched or does
+# not report the pinned release; the caller then builds from source
+# (`cybertrain setup`).
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+tag=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' "$root/cybertrain/version.rb" | head -n 1)
+repository=$(sed -n 's|^ *SPINEL_REPOSITORY = "https://github.com/\([^"]*\)".*|\1|p' "$root/cybertrain/version.rb" | head -n 1)
+test -n "$tag" || { echo "spinel-from-image: no SPINEL_TAG in cybertrain/version.rb" >&2; exit 1; }
+test -n "$repository" || { echo "spinel-from-image: no SPINEL_REPOSITORY in cybertrain/version.rb" >&2; exit 1; }
+image=$(printf '%s' "$repository" | tr '[:upper:]' '[:lower:]')
+
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) arch=amd64 ;;
+  Linux-aarch64 | Linux-arm64) arch=arm64 ;;
+  *) echo "spinel-from-image: no image for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
+
+home="${CYBERTRAIN_HOME:-$HOME/.cybertrain}"
+prefix="$home/spinel/$tag"
+registry="https://ghcr.io/v2/$image"
+accept="application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+fetch() {
+  curl -fsSL --retry 3 --connect-timeout 10 --max-time 300 "$@"
+}
+
+# An anonymous pull token: the package is public.
+token=$(fetch "https://ghcr.io/token?scope=repository:$image:pull" |
+  ruby -rjson -e 'print JSON.parse(STDIN.read).fetch("token")')
+auth="Authorization: Bearer $token"
+
+# The tag names a manifest list; take this platform's manifest, then its layers.
+index=$(fetch -H "$auth" -H "Accept: $accept" "$registry/manifests/$tag")
+digest=$(printf '%s' "$index" | ruby -rjson -e '
+  entry = (JSON.parse(STDIN.read)["manifests"] || []).find do |m|
+    m.dig("platform", "os") == "linux" && m.dig("platform", "architecture") == ARGV[0]
+  end
+  print(entry ? entry["digest"] : "")' "$arch")
+test -n "$digest" || { echo "spinel-from-image: no linux/$arch image of $image:$tag" >&2; exit 1; }
+layers=$(fetch -H "$auth" -H "Accept: $accept" "$registry/manifests/$digest" |
+  ruby -rjson -e 'JSON.parse(STDIN.read).fetch("layers").each { |l| puts l.fetch("digest") }')
+
+mkdir "$work/root"
+for layer in $layers; do
+  fetch -H "$auth" -o "$work/layer" "$registry/blobs/$layer"
+  echo "${layer#sha256:}  $work/layer" | sha256sum --check --quiet
+  # A layer without usr/local is not an error.
+  tar -xzf "$work/layer" -C "$work/root" --wildcards 'usr/local/*' 2> /dev/null || true
+done
+
+local_root="$work/root/usr/local"
+test -x "$local_root/lib/spinel/spinel" || { echo "spinel-from-image: $image:$tag has no usr/local/lib/spinel/spinel" >&2; exit 1; }
+
+mkdir -p "$work/prefix/bin" "$work/prefix/lib"
+mv "$local_root/lib/spinel" "$work/prefix/lib/spinel"
+for tool in "$local_root"/bin/spinel-*; do
+  [ -e "$tool" ] && mv "$tool" "$work/prefix/bin/"
+done
+ln -s ../lib/spinel/spinel "$work/prefix/bin/spinel"
+ln -s ../lib/spinel/spin "$work/prefix/bin/spin"
+
+version=$("$work/prefix/bin/spinel" --version 2> /dev/null || true)
+case "$version" in
+  "spinel $tag "*) ;;
+  *) echo "spinel-from-image: $image:$tag reports '$version', not $tag" >&2; exit 1 ;;
+esac
+
+rm -rf "$prefix"
+mkdir -p "$(dirname "$prefix")"
+mv "$work/prefix" "$prefix"
+echo "$tag" > "$prefix/.cybertrain-complete"
+echo "spinel-from-image: installed $version from $image:$tag into $prefix"

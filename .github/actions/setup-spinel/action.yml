@@ -77,8 +77,18 @@ runs:
         path: ~/.cybertrain/spinel
         key: spinel-${{ steps.image.outputs.spinel_tag }}-${{ runner.os }}-${{ steps.image.outputs.id }}-${{ runner.arch }}-v3
 
+    # On Linux a cache miss takes the release from the fork's container
+    # image (script/spinel-from-image: seconds, where a build takes minutes
+    # and gigabytes of memory per job). When the image is missing or does not
+    # run, nothing is installed and `cybertrain setup` below builds it.
+    - name: Install Spinel from the fork's image (Linux)
+      if: runner.os == 'Linux' && steps.spinel-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: script/spinel-from-image || echo "::warning::no prebuilt Spinel from the image; cybertrain setup builds it from source"
+
     # `cybertrain setup` is how users get Spinel, so CI gets it the same
-    # way: a cache miss builds the release, a hit verifies it.
+    # way: it builds the release when neither the cache nor the image had
+    # it, and verifies it otherwise.
     - name: Install Spinel with cybertrain setup
       shell: bash
       run: |
