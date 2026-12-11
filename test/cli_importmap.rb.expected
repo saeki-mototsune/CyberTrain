@@ -43,6 +43,10 @@ ok   pin --download saves the module under vendor/javascript and replaces the pi
 ok   gen reads the downloaded pin as an asset of the application
 pin @hotwired/turbo 8.0.4 (vendor/javascript/@hotwired/turbo.js)
 ok   NAME@VERSION pins that release
+pin @hotwired/turbo 8.0.12 (vendor/javascript/@hotwired/turbo.js)
+ok   a name pinned twice keeps one pin, the new one
+error: ./vendor/javascript/lodash.js is a symbolic link; not writing through it
+ok   a link in the path written is refused
 error: needs-deps@1.0.0 imports other packages; pin it without --download
 ok   a module that imports other packages is refused with --download
 error: could not fetch @hotwired/turbo@9.9.9/package.json from CYBERTRAIN_IMPORTMAP_CDN (curl exit status 37)
@@ -56,4 +60,4 @@ error: unknown option --vendor (usage: cybertrain importmap pin NAME[@VERSION] [
 error: usage: cybertrain importmap pin NAME[@VERSION] [--download]
 error: config/importmap.rb not found: run this inside a cybertrain app
 ok   bad names, versions and usage are rejected
-7 tests, 28 assertions, 0 failures
+9 tests, 34 assertions, 0 failures

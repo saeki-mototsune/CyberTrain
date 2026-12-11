@@ -1,4 +1,5 @@
 require "tmpdir"
+require "fileutils"
 require "cybertrain/cli"
 require "cybertrain/generator/asset_scan"
 require "cybertrain/generator/importmap_reader"
@@ -54,7 +55,8 @@ test "pin --download saves the module under vendor/javascript and replaces the p
   assert_includes text, "\npin \"@hotwired/turbo\" # @8.0.12\n"
   refute text.include?("+esm")
   assert_equal 1, text.split("\n").count { |l| l.start_with?("pin \"@hotwired/turbo\"") }
-  refute File.exist?("shop/tmp/importmap-download")
+  assert_equal [], Dir.children("shop/tmp").select { |f| f.start_with?("importmap-") }
+  assert_equal [], Dir.children("shop/vendor/javascript/@hotwired").select { |f| f.end_with?(".tmp") }
 end
 
 test "gen reads the downloaded pin as an asset of the application" do
@@ -70,6 +72,21 @@ test "NAME@VERSION pins that release" do
   assert_equal 0, importmap(["pin", "@hotwired/turbo@8.0.4", "--download"])
   assert_includes pins_text, "\npin \"@hotwired/turbo\" # @8.0.4\n"
   assert_includes File.read("shop/vendor/javascript/@hotwired/turbo.js"), "turbo 8.0.4"
+end
+
+test "a name pinned twice keeps one pin, the new one" do
+  File.write("shop/config/importmap.rb", pins_text + "pin \"@hotwired/turbo\", to: \"https://example.com/old.js\"\n")
+  assert_equal 0, importmap(["pin", "@hotwired/turbo", "--download"])
+  lines = pins_text.split("\n").select { |l| l.start_with?("pin \"@hotwired/turbo\"") }
+  assert_equal ["pin \"@hotwired/turbo\" # @8.0.12"], lines
+end
+
+test "a link in the path written is refused" do
+  File.symlink(File.join(TMP, "elsewhere", "x.js"), "shop/vendor/javascript/lodash.js")
+  publish("lodash", "latest", "4.17.21", "export default 1;\n")
+  assert_equal 1, importmap(["pin", "lodash", "--download"])
+  refute File.exist?("elsewhere/x.js")
+  refute pins_text.include?("lodash")
 end
 
 test "a module that imports other packages is refused with --download" do

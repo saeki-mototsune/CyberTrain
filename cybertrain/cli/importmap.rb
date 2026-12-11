@@ -22,6 +22,7 @@
 # The framework carries no copy of any package (Saeki, 2026-12-11): a file
 # under vendor/javascript is the application's, as in Rails.
 require "cybertrain/shell"
+require "cybertrain/crypto"
 require "cybertrain/cli/templates"
 
 module Cybertrain
@@ -67,7 +68,7 @@ module Cybertrain
                else
                  "pin #{name.inspect}, to: #{module_url(name, version).inspect}"
                end
-        File.write(path, with_pin(File.read(path), name, line))
+        write_in_place(root, path, with_pin(File.read(path), name, line))
         puts "pin #{name} #{version}#{download ? " (#{VENDOR}/#{name}.js)" : ""}"
         0
       end
@@ -145,22 +146,44 @@ module Cybertrain
 
         target = File.join(root, VENDOR, "#{name}.js")
         Templates.mkdir_p(File.dirname(target))
-        File.write(target, body)
+        write_in_place(root, target, body)
+        nil
+      end
+
+      # Writes text to path by way of a sibling file renamed over it, so an
+      # interrupted run leaves the old file whole. A path that is a link, or
+      # under a directory of the application that is one, is refused: the
+      # command writes inside the application only (gen does not follow
+      # links in vendor/javascript either, D63).
+      def self.write_in_place(root, path, text)
+        rel = path[root.size + 1, path.size - root.size - 1].to_s
+        walked = root
+        rel.split("/").each do |part|
+          walked = File.join(walked, part)
+          raise InvalidArgument, "#{walked} is a symbolic link; not writing through it" if File.symlink?(walked)
+        end
+        tmp = "#{path}.#{Cybertrain::Crypto.random_token(6)}.tmp"
+        File.write(tmp, text)
+        File.rename(tmp, path)
         nil
       end
 
       # The body at path below the CDN root, through curl (which
-      # `cybertrain doctor` checks for), by way of a file under the
-      # application's tmp/. A redirect may only go to https. A failure names
+      # `cybertrain doctor` checks for), by way of files of this run's own
+      # under the application's tmp/. A redirect may only go to https; the
+      # connection gets 15 s, the transfer 120 s and 16 MiB. A failure names
       # path and curl's exit status (22: the CDN has no such file, 6 and 7:
-      # no connection).
+      # no connection, 28: timed out, 63: too large).
+      CURL = "curl -fsSL --proto-redir =https --connect-timeout 15 --max-time 120 --max-filesize 16777216"
+
       def self.fetch(root, path)
         dir = File.join(root, "tmp")
         Templates.mkdir_p(dir)
-        body = File.join(dir, "importmap-download")
-        status = File.join(dir, "importmap-download.status")
+        run = Cybertrain::Crypto.random_token(6)
+        body = File.join(dir, "importmap-#{run}")
+        status = File.join(dir, "importmap-#{run}.status")
         url = "#{cdn}/#{path}"
-        system("curl -fsSL --proto-redir =https -o #{Shell.quote(body)} #{Shell.quote(url)} 2> /dev/null; echo $? > #{Shell.quote(status)}")
+        system("#{CURL} -o #{Shell.quote(body)} #{Shell.quote(url)} 2> /dev/null; echo $? > #{Shell.quote(status)}")
         code = File.exist?(status) ? File.read(status).strip : "?"
         text = code == "0" && File.exist?(body) ? File.read(body) : ""
         File.delete(body) if File.exist?(body)
@@ -192,13 +215,15 @@ module Cybertrain
         text[open + 1, close - open - 1].to_s
       end
 
-      # text with the pin of name replaced by line, or line appended.
+      # text with the first pin of name replaced by line and any later pin
+      # of it dropped (gen keeps the last target of a name pinned twice), or
+      # line appended.
       def self.with_pin(text, name, line)
         out = +""
         replaced = false
         text.each_line do |raw|
-          if !replaced && pins?(raw.strip, name)
-            out << line << "\n"
+          if pins?(raw.strip, name)
+            out << line << "\n" unless replaced
             replaced = true
           else
             out << raw
