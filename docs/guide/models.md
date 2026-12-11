@@ -304,7 +304,9 @@ the same way.
 are there under their Ruby names, each raising `ArgumentError` on text it
 cannot read. `strptime` takes `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s
 %%` (`%Z` only `UTC`, `GMT` or `Z`). `Time.at(ms / 1000.0)` turns a
-millisecond epoch into a Time.
+millisecond epoch into a Time. The other way, `time.iso8601` (and
+`iso8601(3)` for milliseconds), `xmlschema`, `httpdate` and `rfc2822` need
+no `require "time"`: the framework requires Ruby's time library.
 
 ### Times and the time zone
 
