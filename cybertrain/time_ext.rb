@@ -1,3 +1,9 @@
+# Ruby's time library: Time#iso8601, #xmlschema, #httpdate and #rfc2822
+# exist only once it is required, in CRuby and in Spinel under
+# --strict-require (what `spin flags` gives), so an application calls them
+# without requiring it itself (docs/design.md D126). Its Time.iso8601,
+# Time.rfc2822 and Time.strptime are replaced below.
+require "time"
 require "cybertrain/cast"
 require "cybertrain/clock"
 require "cybertrain/zoned_time"
