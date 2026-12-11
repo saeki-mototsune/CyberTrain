@@ -75,7 +75,7 @@ concurrency:
 jobs:
   image:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-26.04' || fromJSON('["self-hosted", "linux", "x64"]') }}
     timeout-minutes: 30
     outputs:
       image_id: ${{ steps.save.outputs.image_id }}

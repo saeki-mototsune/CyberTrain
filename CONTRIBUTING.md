@@ -701,7 +701,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | Gems a workflow installs (`yard`, `kramdown`, `kramdown-parser-gfm`, `rouge`, `kamal`) | `-v "~> X.Y"`: a fixed minor, the newest patch | By hand, in every workflow that installs the gem and in [docs/guide/README.md](docs/guide/README.md) |
 | `prism`, for building Spinel | The exact version Spinel's Makefile names | With Spinel |
 | Ruby for the scripts and the CLI | `ruby-version: "3.3"` | By hand |
-| Runners and base images | Avrea runners, `avrea-ubuntu-26.04-2-vcpu` and `avrea-macos-latest-8-vcpu`, except the `cruby-preview` and `setup-cybertrain` matrices in `ci.yml`, which run on GitHub's `ubuntu-26.04` and `macos-latest`; `ubuntu:24.04` images. `macos-latest` is not pinned: it follows the current macOS image | By hand |
+| Runners and base images | Linux x64 jobs on the self-hosted runners (`[self-hosted, linux, x64]`), except a pull request from a fork, whose jobs run on GitHub's `ubuntu-26.04` so that no outside code runs on our machines; macOS jobs, `mysql-tests` and `mysql-blog` (their service binds the fixed host port 33306) and the `cruby-preview` and `setup-cybertrain` matrices in `ci.yml` on GitHub's `ubuntu-26.04` and `macos-latest`; `ubuntu:24.04` images. `macos-latest` is not pinned: it follows the current macOS image. A self-hosted runner needs what GitHub's Ubuntu 26.04 image gives a job: Docker, passwordless `sudo apt-get`, and Ruby for `ruby/setup-ruby`; and 8 GB of memory or more, since a `framework-tests` shard peaks near 7.5 GB | By hand |
 
 The gem itself has no runtime dependency and the repository has no
 `Gemfile`: the gems above are tools of the documentation build and of the
