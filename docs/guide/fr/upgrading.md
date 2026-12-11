@@ -1,5 +1,5 @@
 ---
-source_sha256: fdacedd42f70c5b24d02b41b029864678b7885bd9e46001252e55a36302d6c4f
+source_sha256: 111a6dbe34d7b43434a66a058440cc1456487f7081f1dd73cb65f5fccd046710
 ---
 # Mise à jour
 
@@ -251,6 +251,13 @@ valeur provisoire. Lisez-la par son lecteur (`meta`) à la place
 sauvegardé sans lire la colonne réécrit le texte stocké tel quel, là où 0.5
 le réécrivait par `JSON.generate` (`{}` pour un texte qui n’était pas un objet
 JSON).
+
+`select(:a, :b)` est nouveau ([Conditions et recherches](models.md#conditions-and-finders))&nbsp;:
+un scope nommé `select` est désormais refusé par `spin run gen`&nbsp;;
+renommez-le. Chaque lecteur de colonne est désormais une méthode qui vérifie
+que la colonne a été chargée, si bien que les lecteurs d’un enregistrement
+coûtent une comparaison de plus&nbsp;; rien d’autre ne change pour un
+enregistrement chargé en entier.
 
 ## De 0.5.0 à 0.5.1
 

@@ -365,6 +365,7 @@ The query methods of the generated relation are class methods too (all but
 | `where.not(state: "draft")`, `a.or(b)` | The same |
 | `order(created_at: :desc)` | The same |
 | `distinct`, `none`, `ids` | The same |
+| `select(:id, :title)` | The same, and `id` is always loaded |
 | `find_by!`, `find_or_create_by`, `find_or_initialize_by` | The same |
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | The same |
@@ -384,6 +385,16 @@ The query methods of the generated relation are class methods too (all but
 - `a.or(b)` is `((a) OR (b))`; the two must agree on order, limit, offset and
   `distinct`.
 - `where` on a json or encrypted column raises `ArgumentError`.
+- `select(:title, :views)` loads only those columns, and `id`, into the
+  records (`to_a`, `each`, `first`, `last`, `find`, `find_by`, `find_each`);
+  `count`, `exists?`, `pluck` and the aggregates are unchanged. A column left
+  out raises `Cybertrain::MissingAttributeError` from its reader and from
+  `read_attribute` (a belongs_to reader too, when its foreign key is left out),
+  and is not in `attributes` or `to_json`. `save` writes only the loaded
+  columns, so select the ones the validations read; `update` and
+  `write_attribute` load the column they write, but a plain writer
+  (`record.body = ...`) of a left-out column does not, and `save` leaves it
+  unwritten. `includes` works, a belongs_to needing its foreign key selected.
 - `distinct` makes the column readers return each value once and the
   aggregates read distinct inputs (`SUM(DISTINCT x)`); `count` and `to_a` are
   unchanged, since every row has its own id.

@@ -45,6 +45,7 @@ class ArticleRelation < Cybertrain::Relation
   def distinct = (set_distinct; self)
   def none = (set_none; self)
   def having_sql(s, b = []) = (set_having_sql(s, b); self)
+  def select(*names) = (set_select(names); self)
 
   def includes(*names)
     paths = Cybertrain::Relation.include_spec_paths(names)
@@ -121,9 +122,10 @@ class ArticleRelation < Cybertrain::Relation
 
     out = Array.new(0) { Article.new }
     found = rows
+    missing = missing_columns(Article.column_names)
     i = 0
     while i < found.size
-      out << Article.from_row(found[i])
+      out << load_record(found[i], missing)
       i += 1
     end
     names = includes_names
@@ -145,7 +147,7 @@ class ArticleRelation < Cybertrain::Relation
     end
     r = first_row
     return nil if r.nil?
-    Article.from_row(r)
+    load_record(r, missing_columns(Article.column_names))
   end
 
   def last
@@ -156,7 +158,7 @@ class ArticleRelation < Cybertrain::Relation
     end
     r = last_row
     return nil if r.nil?
-    Article.from_row(r)
+    load_record(r, missing_columns(Article.column_names))
   end
 
   def find_by(h) = where(h).first
@@ -198,11 +200,12 @@ class ArticleRelation < Cybertrain::Relation
   def find_each(batch: 1000, &blk)
     raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
     last_id = 0
+    missing = missing_columns(Article.column_names)
     while true
       found = batch_rows(last_id, batch)
       i = 0
       while i < found.size
-        rec = Article.from_row(found[i])
+        rec = load_record(found[i], missing)
         last_id = rec.id
         blk.call(rec)
         i += 1
@@ -210,6 +213,12 @@ class ArticleRelation < Cybertrain::Relation
       break if found.size < batch
     end
     nil
+  end
+
+  def load_record(row, missing)
+    rec = Article.from_row(row)
+    rec.missing_columns!(missing) unless missing.empty?
+    rec
   end
 
   def size = records_preloaded? ? @preloaded.size : count
@@ -266,7 +275,52 @@ class Article < Cybertrain::Model
   def model_name = "Article"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("article", attr)
 
-  attr_accessor :title, :body, :created_at, :updated_at, :cover_key, :cover_filename, :cover_content_type, :cover_byte_size, :cover_checksum
+  attr_writer :title, :body, :created_at, :updated_at, :cover_key, :cover_filename, :cover_content_type, :cover_byte_size, :cover_checksum
+
+  def title
+    require_attribute!("title")
+    @title
+  end
+
+  def body
+    require_attribute!("body")
+    @body
+  end
+
+  def created_at
+    require_attribute!("created_at")
+    @created_at
+  end
+
+  def updated_at
+    require_attribute!("updated_at")
+    @updated_at
+  end
+
+  def cover_key
+    require_attribute!("cover_key")
+    @cover_key
+  end
+
+  def cover_filename
+    require_attribute!("cover_filename")
+    @cover_filename
+  end
+
+  def cover_content_type
+    require_attribute!("cover_content_type")
+    @cover_content_type
+  end
+
+  def cover_byte_size
+    require_attribute!("cover_byte_size")
+    @cover_byte_size
+  end
+
+  def cover_checksum
+    require_attribute!("cover_checksum")
+    @cover_checksum
+  end
 
   def initialize(attrs = {})
     super()
@@ -305,6 +359,7 @@ class Article < Cybertrain::Model
   end
 
   def read_attribute(name)
+    require_attribute_key!(name)
     case name
     when :id then @id
     when :title then @title
@@ -321,6 +376,7 @@ class Article < Cybertrain::Model
   end
 
   def write_attribute(name, value)
+    attribute_written!(name)
     case name
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
@@ -364,6 +420,7 @@ class Article < Cybertrain::Model
   def self.offset(...) = all.offset(...)
   def self.distinct(...) = all.distinct(...)
   def self.none(...) = all.none(...)
+  def self.select(...) = all.select(...)
   def self.ids(...) = all.ids(...)
   def self.find(...) = all.find(...)
   def self.find_by(...) = all.find_by(...)
