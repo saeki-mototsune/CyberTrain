@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
+source_sha256: d9d5e9e8a72d78dd678b8a2dadd4a77679619d256855d69bf1cd8d544ad98482
 ---
 # 请求
 
@@ -78,6 +78,14 @@ def show
     format.turbo_stream
   end
 end
+```
+
+`as_json` 和 `to_json` 接受 Rails 的选项：`only:` 和 `except:` 选择列，`methods:` 加入模型无参数的视图方法，`include:` 加入关联（Symbol、Array，或每个关联自己选项的 Hash；has_many 是数组）：
+
+```ruby
+render json: @message.as_json(only: [:id, :body], methods: :edited,
+                              include: { user: { only: [:id, :name] } })
+# => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
 收集器（`Cybertrain::FormatCollector`）有 `html`、`json`、`turbo_stream`、`csv`、`xml`、`text` 和 `any`。第一个匹配的声明会立即运行它的块，因此块能看到动作的实例变量；没有块的声明会渲染该格式的动作模板（`show.html.erb` 在布局中，`show.turbo_stream.erb` 不带布局）。一个都不匹配时，响应是 `406 Not Acceptable`。`any` 匹配除 `:unknown` 以外的任何格式。Turbo 提交表单时请求 `text/vnd.turbo-stream.html, text/html`：这样的请求格式是 `:turbo_stream`，没有 `format.turbo_stream` 的动作会像 Rails 那样通过它的 `format.html` 响应（`.turbo_stream` 扩展名只请求该格式）。同样的回退适用于任何在非 html 格式旁边列出 `text/html` 或 `*/*` 的 `Accept`：客户端向只有 html 模板的动作发送 `application/json, text/plain, */*`，得到的是 html，而不是 406。回退会为 html 把块再运行一次，所以块中 `format.` 行以外的语句会运行两次：块里只放 `format.` 行。带 `q=0` 的条目表示拒绝该类型：对 `application/json, text/html;q=0`，无论旁边有没有 `*/*`，都不会返回 html。
