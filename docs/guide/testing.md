@@ -319,6 +319,14 @@ process, with no socket and a new cookie jar for each test:
   JSON body (`Content-Type` and `Accept` `application/json`), which the
   application reads into `params` as it reads a client's. Unlike Rails, the
   path gets no `.json`.
+- A String `params:` on `post`, `patch`, `put` or `delete` is the body
+  itself, sent as it is (`post api_notes_path, params: "Deployed",
+  headers: { "Content-Type" => "text/plain" }`); without a `Content-Type`
+  header it is labelled `application/json` under `as: :json` and
+  `application/x-www-form-urlencoded` otherwise.
+- `response.parsed_body` reads a JSON response (`application/json` or a
+  `+json` type) with `JSON.parse` (`response.parsed_body["title"]`) and
+  answers any other body as its text.
 - `headers:` takes the header's name, or Rails' `HTTP_ACCEPT` form.
 - The path helpers of `config/routes.rb` work as in a controller. A `*_url`
   helper writes `http://www.example.com/...`; a URL on that host is

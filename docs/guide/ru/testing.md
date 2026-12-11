@@ -1,5 +1,5 @@
 ---
-source_sha256: a1dbef70e82698f19967fb5b5a33c8363c6e0455befeb3848fb508a9d46d2970
+source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
 ---
 # Тестирование приложения
 
@@ -344,6 +344,14 @@ two:
   как JSON-тело (`Content-Type` и `Accept` `application/json`), которое
   приложение читает в `params`, как читает тело клиента. В отличие от Rails,
   к пути не добавляется `.json`.
+- String в `params:` у `post`, `patch`, `put` или `delete` — это само тело,
+  отправляемое как есть (`post api_notes_path, params: "Deployed",
+  headers: { "Content-Type" => "text/plain" }`); без заголовка
+  `Content-Type` оно помечается `application/json` при `as: :json` и
+  `application/x-www-form-urlencoded` иначе.
+- `response.parsed_body` читает JSON-ответ (`application/json` или тип
+  `+json`) через `JSON.parse` (`response.parsed_body["title"]`), а любое
+  другое тело возвращает как текст.
 - `headers:` принимает имя заголовка или форму Rails `HTTP_ACCEPT`.
 - Хелперы путей из `config/routes.rb` работают, как в контроллере. Хелпер
   `*_url` пишет `http://www.example.com/...`; URL на этом хосте

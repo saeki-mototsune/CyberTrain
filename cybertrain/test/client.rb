@@ -4,6 +4,29 @@ require "cybertrain/http/request"
 require "cybertrain/http/response"
 require "cybertrain/http/query"
 require "cybertrain/generator/url_support"
+require "json"
+
+module SpinelHttp
+  # What a test reads of a response beside its status, headers and body.
+  class Response
+    # The body read by its Content-Type, as Rails' `response.parsed_body`:
+    # a JSON body (`application/json`, or a `+json` type) as JSON.parse
+    # reads it (`response.parsed_body["title"]`), anything else as the
+    # body text. Defined for tests (cybertrain/test/client.rb); the
+    # application never needs it.
+    # @return [Object] a Hash, Array, String, Integer, Float, true, false or nil
+    # @raise [JSON::ParserError] when a JSON body does not parse
+    # @api public
+    def parsed_body
+      type = header("Content-Type").to_s.downcase
+      semi = type.index(";")
+      type = type[0, semi].to_s.strip unless semi.nil?
+      return JSON.parse(body) if type == "application/json" || type.end_with?("+json")
+
+      body
+    end
+  end
+end
 
 module Cybertrain
   module Test
