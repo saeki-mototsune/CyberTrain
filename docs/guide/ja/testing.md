@@ -1,5 +1,5 @@
 ---
-source_sha256: e8b9f45e4ccb43f241e6607592964a35452f6ae050ed4ebd36a570b6bbd76c02
+source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
 ---
 # アプリをテストする
 
@@ -585,6 +585,23 @@ Cybertrain::Test.run!
 ```
 
 トップレベルの `setup do` と `teardown do` は、そのファイルの各テストの前後に実行されます。`cybertrain spin test` は各 `test/*.rb` を別々のプログラムにコンパイルし、出力を `test/<name>.rb.expected` と比べます。そこではテーブルを空にすることもフィクスチャもなく（どちらも gen のテーブルの一覧が要ります）、`Cybertrain::Test.run!` がファイルのテストを実行します。`cybertrain test` では、ファイルのテストはテーブルを空にしてフィクスチャを入れたあとにほかのテストと一緒に実行され、`run!` は何もしません。`spin test` ではそのファイルのためにアプリケーションを起動するものがないので、そのようなファイルは 0.4 のサポートファイル（`AppTest.boot`、`BlogTest.boot`）がしていたように自分で起動し、フィクスチャは使いません。`Cybertrain::Test::Client` は cookie jar を持ち、CSRF も含めてアプリケーションを操作します（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`、引数 2 つの `assert_response res, :ok` と `assert_redirected_to res, path`）。SQLite に触れるテストのスナップショットはコンパイル済みのバイナリから取ります：フレームワークのチェックアウトでは `script/regen-snapshot test/<name>.rb`、または `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
+
+## 別のテストスイートからサーバーを動かす
+
+テスト環境で起動したサーバー（`CYBERTRAIN_ENV=test cybertrain server`、または同じ変数を付けたビルド済みバイナリの `server`）は、別のプロセスのテストスイートから動かせます。たとえば Rails アプリケーションの request spec や system spec が、cybertrain-rails のプロキシを通してこのサーバーに届く場合です。そのために、ほかの環境と違う点が 2 つあります。
+
+**リクエスト偽造対策**は、`cybertrain test` や Rails のテスト環境と同じく、`config/app.rb` が `csrf` を設定しない限り無効です。そのため spec の `post` はトークンがなくても拒否されません。`c.csrf = true` を設定したアプリケーションは、どの環境でも検査を保ちます。
+
+**時計。** 動かす側のスイートの `travel_to` が進めるのは自分のプロセスの時計で、サーバーの時計ではありません。`CYBERTRAIN_TEST_CLOCK=1`（または `true`）のとき、`X-Cybertrain-Test-Time` を持つリクエストは、その値が示す時刻で実行されます：
+
+```sh
+CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1 cybertrain server
+curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
+```
+
+値はエポックからの秒数（UTC）を整数で表したもので、1〜12 桁の ASCII 数字です。`1767225600` は 2026-01-01 00:00:00 UTC です。リクエストは `travel_to` のブロックの中と同じように実行されます。`Time.current`、レコードのタイムスタンプ、セッションの有効期間など、フレームワークが読むあらゆる時刻がその時刻を答え、リクエストの間は止まったままで、リクエストが終わると時計は元に戻ります。ヘッダーのないリクエストや、それ以外の値（空、符号、小数、空白、それより多い桁）のリクエストは実時間で実行されます。ほかの環境ではこの変数があると起動が止まります。
+
+これはテストのための仕組みで、一度に 1 リクエストだけが前提です。時計はプロセス全体のものなので、同時に処理される 2 つのリクエストは互いの時刻を見てしまいます。動かす側のスイートはテストスイートがそうするようにリクエストを 1 つずつ順に送り、サーバーは既定の 1 ワーカーのままにします。
 
 ## アップグレード
 
