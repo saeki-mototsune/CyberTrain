@@ -662,18 +662,12 @@ class Message < Cybertrain::Model
     end
   end
 
-  def call_view_method(name)
-    case name
-    when :api_json then self.api_json
-    else nil
-    end
-  end
+  def call_view_method(name) = nil
 
   def attribute_or_method?(name)
     case name
     when :id, :room_id, :user_id, :body, :created_at, :updated_at then true
     when :room, :user, :boosts then true
-    when :api_json then true
     else false
     end
   end

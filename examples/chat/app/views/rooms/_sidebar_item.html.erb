@@ -1,5 +1,5 @@
 <%# locals: (membership:) %>
-<li id="sidebar_room_<%= membership.room_id %>" class="sidebar__item<% if membership.unread? %> sidebar__item--unread<% end %>" data-room-id="<%= membership.room_id %>">
+<li id="sidebar_room_<%= membership.room_id %>" class="<%= class_names("sidebar__item", "sidebar__item--unread": membership.unread?) %>" data-room-id="<%= membership.room_id %>">
   <a href="<%= room_path(membership.room_id) %>">
     <% if membership.room.direct? %><span class="sidebar__icon">@</span><% else %><span class="sidebar__icon">#</span><% end %>
     <%= room_title(membership.room, membership.user) %>

@@ -25,15 +25,4 @@ class Message
     ids = Membership.where(room_id: room_id).pluck_int(:user_id)
     User.where(id: ids).pluck_str(:name).sort_by { |n| -n.size }
   end
-
-  # What the bot API answers for a message.
-  def api_json
-    {
-      "id" => id,
-      "room_id" => room_id,
-      "user" => { "id" => user_id, "name" => user.name.to_s },
-      "body" => body.to_s,
-      "created_at" => Cybertrain::Cast.iso8601(created_at)
-    }
-  end
 end

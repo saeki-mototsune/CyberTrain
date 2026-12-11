@@ -83,15 +83,17 @@ A JSON body reaches the controller as `params[:body]`, as in Rails (the
 framework reads `application/json` bodies into `params`), and the tests
 send one with `post ..., as: :json`.
 
-`/api/` is outside CSRF (`c.csrf_exempt_prefixes` in `config/app.rb`):
-its callers are programs with a credential of their own.
+The API controller is outside CSRF (`skip_forgery_protection`): its
+callers are programs with a credential of their own, which
+`authenticate_or_request_with_http_token` checks.
 
 ## Turbo
 
-Turbo 8.0.12 is kept in `vendor/javascript/turbo.js` (from the MIT
-licensed `@hotwired/turbo` package) and pinned in `config/importmap.rb`,
-so the binary serves everything a page needs and the Content Security
-Policy allows scripts from this origin only.
+Turbo 8.0.12 is kept in `vendor/javascript/@hotwired/turbo.js` (from the
+MIT licensed `@hotwired/turbo` package) and pinned in
+`config/importmap.rb`, so the binary serves everything a page needs and
+the Content Security Policy allows scripts from this origin only.
+`cybertrain importmap pin @hotwired/turbo --download` updates it.
 
 ## Not built
 
