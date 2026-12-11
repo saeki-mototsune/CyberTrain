@@ -1,5 +1,5 @@
 ---
-source_sha256: 14f483f5ae3c1d74496fcce902834d7ec2b258b93a4b40952923942ccc602839
+source_sha256: e8b9f45e4ccb43f241e6607592964a35452f6ae050ed4ebd36a570b6bbd76c02
 ---
 # 测试应用
 
@@ -160,6 +160,8 @@ two:
 - `params:` 接受嵌套的 Hash，按表单的方式发送（`article[title]=New`）；值可以是 String、Symbol、数字、`true` / `false`、nil、Date 或 Time（以列读回时的文本发送），所以脚手架测试可以原样发送记录的值。这些值组成的 Array 会像表单发送一组复选框那样发送（`room[user_ids][]=1&room[user_ids][]=2`，用 `list` 或 `permit` 中的 `user_ids: []` 读回）；Hash 组成的 Array 会被拒绝，与文件一起发送的多值列表也会被拒绝。
 - 在 `post`、`patch` 或 `put` 的 `params:` 中放入 `fixture_file_upload("cover.png", "image/png")` 会以 multipart 发送请求；文件从 `test/fixtures/files/` 读取。
 - 在 `post`、`patch`、`put` 或 `delete` 上加 `as: :json`，会把 `params:` 作为 JSON 请求体发送（`Content-Type` 和 `Accept` 为 `application/json`），应用像读取客户端的请求一样把它读入 `params`。与 Rails 不同，路径不会加上 `.json`。
+- 给 `post`、`patch`、`put` 或 `delete` 的 `params:` 传 String 时，它本身就是请求体，原样发送（`post api_notes_path, params: "Deployed", headers: { "Content-Type" => "text/plain" }`）；没有 `Content-Type` 请求头时，`as: :json` 下标为 `application/json`，否则为 `application/x-www-form-urlencoded`。
+- `response.parsed_body` 用 `JSON.parse` 读取 JSON 响应（`application/json` 或 `+json` 类型）（`response.parsed_body["title"]`），其他响应体则原样返回其文本。
 - `headers:` 接受头的名称，或 Rails 的 `HTTP_ACCEPT` 形式。
 - `config/routes.rb` 的路径辅助方法和在控制器中一样可用。`*_url` 辅助方法写出 `http://www.example.com/...`；这个主机上的 URL 按其路径请求，`assert_redirected_to` 可以比较任一种形式。其他主机上的 URL 会被拒绝。
 - `cookies` 是测试的 cookie 存储，一个 `Cybertrain::Test::ClientCookies`：`cookies[:user]` 或 `cookies["user"]`（原始的、仍是百分号编码的值）、`[]=`、`key?`、`delete`、`keys`、`size`、`empty?` 和 `to_h`。`Max-Age` 或 `Expires` 在时钟上已过的 cookie 会消失，`travel_to` 越过它之后也是如此（`Max-Age` 优先于 `Expires`）；测试用 `[]=` 写入的 cookie 永不过期。无法读取的 `Max-Age`（`Max-Age=abc`）会被忽略，负数会让 cookie 过期。与 Rails 的不同，它没有 `each`、`length`、`include?`、`fetch` 或 `==`：移植过来的测试请改为读取 `cookies.to_h`。

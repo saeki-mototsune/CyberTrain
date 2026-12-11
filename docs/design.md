@@ -2042,6 +2042,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: an address kept for the session until reset (a test that forgets to reset sends every later request from it, which Rails does not do); a `remote_addr:` keyword (Rails' tests write the env key, and `headers:` is where an integration test already says how a request differs).
 - Verification (2026-12-11): compiled, test/test_integration.rb; under CRuby, test/cli_authentication.rb; examples/blog's `spin run gen` and its account and first-run tests through `cybertrain test`; `script/gate`.
 
+### D130. An integration test sends a String body, and reads `response.parsed_body` (2026-12-11)
+
+- Context: `params:` took only a Hash, so a test of an API that reads a plain-text body had to drive `Cybertrain::Test::Client#request` itself, and a JSON answer was read with `JSON.parse(response.body)`; the chat example's bot API tests did both. Rails' integration tests send a String `params:` as the body and read `response.parsed_body`.
+- Decision: post, patch, put and delete send a String `params:` as the body unchanged, with the Content-Type the headers name, else `application/json` under `as: :json` and `application/x-www-form-urlencoded` otherwise (Rails' defaults); a PUT goes as PUT. `SpinelHttp::Response#parsed_body`, reopened in cybertrain/test/client.rb so only test programs carry it, answers `JSON.parse(body)` for `application/json` or a `+json` type and the body text otherwise (Rails' HTML document has no counterpart: no HTML parser). Spinel compiles the String-or-Hash parameter and the JSON-or-String return as polymorphic values, and `response.parsed_body["title"]` indexes the parsed value directly.
+- Verification (2026-12-11): compiled, test/test_integration.rb; `script/gate`.
+
 ### D124. `has_secure_token` fills a random Base58 token when a record is created (2026-12-11)
 
 - Context: the chat example gave each bot user a token with a hand-written `before_create` and `SecureRandom`, because CyberTrain had no `has_secure_token`. Rails models use it for API keys, invitations and links.
