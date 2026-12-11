@@ -1624,8 +1624,8 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
     '@extras__json = Cybertrain::Cast.str_or_nil(row["extras"])',
     '@extras = Cybertrain::Cast::JSON_PENDING',
     'attr_writer :meta, :extras',
-    'when :meta then meta',
-    'when :extras then extras'
+    'when :meta then self.meta',
+    'when :extras then self.extras'
   ])
   refute_line(source, '@meta = Cybertrain::Cast.hash_or_nil(row["meta"])')
   # The two json columns are not in the attr_accessor line.
@@ -1648,6 +1648,30 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
       @extras
     end
   RUBY
+end
+
+test "read_attribute calls a json column's reader with self., so a column named name is not the parameter" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "labels" do |t|
+      t.json "name"
+    end
+  end
+  source = Cybertrain::Gen::ModelsEmitter.emit(definition.table("labels"), definition, [], [])
+  assert_lines(source, ["when :name then self.name"])
+  refute_line(source, "when :name then name")
+end
+
+test "a column whose ivar is a json column's text ivar is refused" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "events" do |t|
+      t.json "meta"
+      t.string "meta__json"
+    end
+  end
+  message = assert_raises(ArgumentError) do
+    Cybertrain::Gen::ModelsEmitter.emit(definition.table("events"), definition, [], [])
+  end
+  assert_includes message, "column \"meta__json\" is the ivar @meta__json the json column \"meta\" keeps its text in"
 end
 
 test "to_row rounds a decimal to its scale, writes json as text and a date through to_sql" do

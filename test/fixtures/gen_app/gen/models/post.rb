@@ -350,7 +350,7 @@ class Post < Cybertrain::Model
     when :views then @views
     when :price then @price
     when :comments_count then @comments_count
-    when :meta then meta
+    when :meta then self.meta
     when :published_on then @published_on
     when :secret_note then @secret_note
     when :thumbnail then @thumbnail

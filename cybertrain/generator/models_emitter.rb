@@ -593,7 +593,8 @@ module Cybertrain
         src << "    case name\n"
         src << "    when :id then @id\n"
         table.columns.each do |c|
-          value = lazy_json?(c) ? reader_name(c.name) : ivar_name(c.name)
+          # `self.`: a column named `name` would otherwise read the parameter.
+          value = lazy_json?(c) ? "self.#{reader_name(c.name)}" : ivar_name(c.name)
           src << "    when #{attribute_keys(c.name)} then #{value}\n"
         end
         src << "    else nil\n"

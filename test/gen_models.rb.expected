@@ -13,6 +13,8 @@ ok   attribute_or_method? answers the names the three readers answer, one when p
 ok   integer, float, boolean, date and datetime casts
 ok   decimal reads as Float, json as Hash and date as Date
 ok   a json column keeps its text in load_row and parses it on the reader's first call (issue #358)
+ok   read_attribute calls a json column's reader with self., so a column named name is not the parameter
+ok   a column whose ivar is a json column's text ivar is refused
 ok   to_row rounds a decimal to its scale, writes json as text and a date through to_sql
 ok   initial values: decimal as a float, NOT NULL json as an empty Hash, dates nil
 ok   column_type answers every column's type, decimal_scale the scales, binary_column? the BLOBs
@@ -104,4 +106,4 @@ ok   a model without encrypts keeps the plain casts and the base encrypted_colum
 ok   encrypts of a missing or non-text column, an option or another shape raises with the file and line
 ok   uniqueness on a column the model encrypts is refused at generation, with the file and line
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
-106 tests, 1010 assertions, 0 failures
+108 tests, 1014 assertions, 0 failures

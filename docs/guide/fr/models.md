@@ -1,5 +1,5 @@
 ---
-source_sha256: b797361b5d7959f24d8faf051b39aa672875639e3b820e53184d25dbad7147f3
+source_sha256: d87e463f4a86261e28c02143835ebd6facb2e514ffb7e6a220d00425f2c0e9d6
 ---
 # Modèles et base de données
 
@@ -258,10 +258,11 @@ Une colonne json est analysée au premier appel de son lecteur, et non au
 chargement de la ligne, comme Rails la désérialise&nbsp;: une liste qui ne lit
 jamais une grande colonne json des lignes qu’elle charge, y compris par
 `includes`, ne paie jamais son analyse. Enregistrer un enregistrement dont la
-colonne json n’a pas été lue réécrit le texte stocké tel quel. Le code de
+colonne json n’a été ni lue ni affectée réécrit le texte stocké tel quel&nbsp;;
+une validation de la colonne la lit, et donc l’analyse. Le code de
 `app/models` lit la colonne par son lecteur (`meta`, `self.meta`), pas par son
-ivar&nbsp;: jusqu’à cette première lecture, `@meta` contient une valeur
-provisoire.
+ivar&nbsp;: jusqu’à la première lecture ou affectation, `@meta` contient une
+valeur provisoire.
 
 ### Dates-heures et `db normalize`
 

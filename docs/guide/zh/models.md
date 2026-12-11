@@ -1,5 +1,5 @@
 ---
-source_sha256: b797361b5d7959f24d8faf051b39aa672875639e3b820e53184d25dbad7147f3
+source_sha256: d87e463f4a86261e28c02143835ebd6facb2e514ffb7e6a220d00425f2c0e9d6
 ---
 # 模型与数据库
 
@@ -140,7 +140,7 @@ Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 
 赋入不合法的 JSON 文本会变成 `{}`。不支持以 Array 为根：把它存在 `text` 列中，用 `Cast.array` 读取。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
 
-json 列在其读取方法第一次被调用时才解析，而不是在加载行时，与 Rails 的反序列化方式相同：一个列表如果从不读取所加载行中的某个大 json 列（包括经由 `includes` 加载的行），就不必为解析它付出代价。保存一条未读取 json 列的记录时，会把存储的文本原样写回。`app/models` 中的代码通过读取方法（`meta`、`self.meta`）读取该列，而不是通过 ivar：在第一次读取之前，`@meta` 里是一个占位值。
+json 列在其读取方法第一次被调用时才解析，而不是在加载行时，与 Rails 的反序列化方式相同：一个列表如果从不读取所加载行中的某个大 json 列（包括经由 `includes` 加载的行），就不必为解析它付出代价。保存一条既未读取也未赋值 json 列的记录时，会把存储的文本原样写回；该列上的验证会读取它，因而会解析它。`app/models` 中的代码通过读取方法（`meta`、`self.meta`）读取该列，而不是通过 ivar：在第一次读取或赋值之前，`@meta` 里是一个占位值。
 
 ### 日期时间与 `db normalize`
 

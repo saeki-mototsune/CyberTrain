@@ -338,7 +338,7 @@ class Comment < Cybertrain::Model
     when :commenter then @commenter
     when :body then @body
     when :approved then @approved
-    when :extras then extras
+    when :extras then self.extras
     when :seen_on then @seen_on
     when :due_on then @due_on
     when :created_at then @created_at

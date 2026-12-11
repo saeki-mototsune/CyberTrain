@@ -242,10 +242,11 @@ stored text.
 A json column is parsed the first time its reader is called, not when the
 row is loaded, as Rails deserializes it: a list that never reads a large
 json column of the rows it loads, through `includes` too, never pays for
-parsing it. Saving a record whose json column was not read writes the
-stored text back as it is. Code in `app/models` reads the column through its
-reader (`meta`, `self.meta`), not its ivar: until that first read, `@meta`
-holds a placeholder.
+parsing it. Saving a record whose json column was neither read nor assigned
+writes the stored text back as it is; a validation of the column reads it,
+and so parses it. Code in `app/models` reads the column through its reader
+(`meta`, `self.meta`), not its ivar: until the column is first read or
+assigned, `@meta` holds a placeholder.
 
 ### Datetimes and `db normalize`
 
