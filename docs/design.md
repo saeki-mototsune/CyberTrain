@@ -2035,6 +2035,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: Rails' rule that a missing attribute raises on write (the touch of `updated_at` and `update` of a column not loaded would need it selected for no reason); leaving the missing columns at their defaults without raising (what the work-around did, and what the issue called silent); typed `def x=` writers that could record the write (rule 43 is still open).
 - Verification (2026-12-11): CRuby preview and compiled, test/gen_models.rb, test/gen_models_compiles.rb; the generated readers through every test that loads the fixtures' models; `script/gate`.
 
+### D131. An integration test sets a request's client address with `headers: { "REMOTE_ADDR" => ... }` (2026-12-11)
+
+- Context: every request of an integration test came from `127.0.0.1`. A test of a per-address limit or of the first-run page's "this machine only" check needed another address, and the only way was a `Cybertrain::Test::Client` of its own with `peer_address` set, whose responses are checked by status and Location instead of `assert_response` and `follow_redirect!`. The generated authentication tests did this (`browser_at`), and so did the chat example's account test. Rails' integration tests take the address as `headers: { "REMOTE_ADDR" => ip }` (a Rack env key).
+- Decision: the request methods take `"REMOTE_ADDR"` out of `headers:` and set it as the client's `peer_address` for that request; it is not sent as a header. A request without it, a followed redirect too, comes from `Cybertrain::Test::Client::REMOTE_ADDR` (`127.0.0.1`) again, so one address never leaks into the next request. The generated tests (`first_run_test.rb` of `--invite-only`, `accounts_controller_test.rb`) use it, and `browser_at` is gone. `Test::Client#peer_address` stays, for a test that drives the client itself.
+- Rejected: an address kept for the session until reset (a test that forgets to reset sends every later request from it, which Rails does not do); a `remote_addr:` keyword (Rails' tests write the env key, and `headers:` is where an integration test already says how a request differs).
+- Verification (2026-12-11): compiled, test/test_integration.rb; under CRuby, test/cli_authentication.rb; examples/blog's `spin run gen` and its account and first-run tests through `cybertrain test`; `script/gate`.
+
 ### D128. Template Hashes and keyword arguments take quoted and `=>` keys (2026-12-11)
 
 - Context: the template grammar read only `name:` keys, so `class_names("item", "item--unread" => x)`, `data: { "turbo-confirm" => ... }` and `"aria-label": ...` were syntax errors, and the chat example spliced a modifier class in with `<% if %>` inside the attribute. Rails views write all three.
