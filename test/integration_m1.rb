@@ -167,6 +167,10 @@ test "an Application boots the full stack from config" do
     c.secret_key_base = "integration-secret-key-base"
     c.log_level = :warn
     c.static_files = false
+    # Assigned, as config/app.rb does to keep forgery protection on in the
+    # test environment, where boot turns it off otherwise (docs/design.md
+    # D133).
+    c.csrf = true
   end
   router = Cybertrain::Router.new
   router.get("/app", "app") { |ctx| ctx.response.body = "booted #{Cybertrain::Views.url_resolver.call("notes_path", [], {})}" }
