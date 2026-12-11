@@ -1,5 +1,5 @@
 ---
-source_sha256: a312d2f5f570e28b8964155c13ec54b1dd31277bc7b8de8f01efde8b1973bf30
+source_sha256: 809aa0044831f798eda4d8833704588a18884bb019a211cc69393dac7d86d9a1
 ---
 # Конфигурация
 
@@ -66,6 +66,7 @@ end
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`; также `tls` (неявный TLS) или `none` (открытый текст, учётные данные — только на loopback); обоим режимам TLS нужен `require "cybertrain/net/tls"` в `bin/<app>.rb`: `require "cybertrain"` загружает его, а `cybertrain/core` и `cybertrain/mailer` нет ([Подсистемы](how-it-works.md#subsystems)) |
 | `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` в тестовом окружении, `:smtp` во всех остальных: `:test` сохраняет каждое письмо в `Cybertrain::Mailer.deliveries` вместо отправки ([Тестирование почты](testing.md#testing-mail)); вне тестового окружения загрузка идёт с предупреждением, и ничего не отправляется; любое другое значение останавливает загрузку; `cybertrain test` использует `:test`, если `config/app.rb` не задаёт его, что бы ни говорила переменная |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`: файл, который `cybertrain test` удаляет, мигрирует и на котором запускает тесты вместо `storage/test.sqlite3`; путь к файлу (не `:memory:` и не URI `file:`). Существующий файл удаляется, только если его создал `cybertrain test` (он помечает свои базы), если это `storage/test.sqlite3` самого приложения или если он пуст; любой другой, как и база разработки или продакшена, отклоняется с кодом выхода 2, и ничего не удаляется ([Запуск тестов](testing.md#running-the-tests)) |
+| `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`; `1` или `true` выполняет запрос с заголовком `X-Cybertrain-Test-Time: <секунды от эпохи>` в этот момент, для сервера, которым управляет другой набор тестов ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)); только для тестового окружения: в любом другом он останавливает запуск |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`: локаль, с которой начинается каждый запрос, имя вроде `ja` или `pt-BR` (см. [Локали](#locales)); всё остальное останавливает загрузку |
 | `CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS` | `auth_lockout_attempts` | `10`: неверных паролей до блокировки учётной записи; `0` отключает блокировку (см. [Настройки аутентификации](#authentication-settings)) |
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`: сколько секунд длится блокировка; не меньше 1 |
@@ -99,7 +100,7 @@ end
 | `session_secure` | `true` в production, `false` в остальных окружениях | Помечает cookie сессии как `Secure`; `SameSite=None` и `Partitioned` всё равно добавляют `Secure` |
 | `pool_size` | `4` | Число соединений SQLite в пуле |
 | `static_files` | `true` | Отдаётся ли `public/`; выключите, если его отдаёт обратный прокси |
-| `csrf` | `true` | Должен ли не-GET-запрос нести токен CSRF (без него 403) |
+| `csrf` | `true`; `false` в тестовом окружении, если `config/app.rb` его не задаёт | Должен ли не-GET-запрос нести токен CSRF (без него 403) |
 | `csrf_exempt_prefixes` | `[]` | Префиксы путей, чьи не-GET-запросы пропускают проверку CSRF (см. ниже) |
 | `max_body_bytes` | `10485760` (10 МиБ) | На более длинное тело запроса, в том виде, в каком оно отправлено, отвечается 413 до его чтения; увеличьте для больших загрузок. Распакованный размер тела в gzip ограничивается отдельно, через `request.decoded_body(limit)` |
 | `body_timeout` | `120` | Сколько секунд может идти всё тело запроса, считая от конца заголовков; после этого отвечается 408 и соединение закрывается, как бы равномерно клиент ни присылал байты (slowloris). Увеличьте для больших загрузок по медленным каналам |

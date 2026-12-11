@@ -1,5 +1,5 @@
 ---
-source_sha256: 14f483f5ae3c1d74496fcce902834d7ec2b258b93a4b40952923942ccc602839
+source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
 ---
 # Tester une application
 
@@ -354,6 +354,8 @@ pour chaque test&nbsp;:
   `post`, `patch` ou `put` envoie la requête en multipart&nbsp;; le fichier
   est lu dans `test/fixtures/files/`.
 - `as: :json` sur `post`, `patch`, `put` ou `delete` envoie `params:` en corps JSON (`Content-Type` et `Accept` à `application/json`), que l’application lit dans `params` comme celui d’un client. Contrairement à Rails, le chemin ne reçoit pas de `.json`.
+- Une String dans `params:` de `post`, `patch`, `put` ou `delete` est le corps lui-même, envoyé tel quel (`post api_notes_path, params: "Deployed", headers: { "Content-Type" => "text/plain" }`)&nbsp;; sans en-tête `Content-Type`, il est étiqueté `application/json` avec `as: :json` et `application/x-www-form-urlencoded` sinon.
+- `response.parsed_body` lit une réponse JSON (`application/json` ou un type `+json`) avec `JSON.parse` (`response.parsed_body["title"]`) et renvoie tout autre corps comme son texte.
 - `headers:` prend le nom de l’en-tête, ou la forme `HTTP_ACCEPT` de Rails.
 - Les helpers de chemin de `config/routes.rb` fonctionnent comme dans un
   contrôleur. Un helper `*_url` écrit `http://www.example.com/...`&nbsp;; une
@@ -1087,6 +1089,47 @@ arguments `assert_response res, :ok` et `assert_redirected_to res, path`).
 L’instantané d’un test qui touche SQLite vient du binaire compilé&nbsp;:
 `script/regen-snapshot test/<name>.rb` dans le dépôt du framework, ou
 `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`.
+
+## Piloter le serveur depuis une autre suite de tests
+
+Un serveur démarré dans l’environnement de test (`CYBERTRAIN_ENV=test
+cybertrain server`, ou le `server` d’un binaire construit avec la même
+variable) peut être piloté par une suite de tests dans un autre processus,
+comme les request specs et les system specs d’une application Rails qui
+l’atteignent par le proxy de cybertrain-rails. Deux choses y diffèrent des
+autres environnements.
+
+**La protection contre la falsification de requêtes** est désactivée sauf
+si `config/app.rb` règle `csrf`, comme dans `cybertrain test` et dans
+l’environnement de test de Rails&nbsp;: un `post` d’une spec sans jeton n’est
+donc pas refusé. Une application qui règle `c.csrf = true` garde la
+vérification dans tous les environnements.
+
+**L’horloge.** `travel_to` dans la suite qui pilote déplace l’horloge de son
+propre processus, jamais celle du serveur. Avec `CYBERTRAIN_TEST_CLOCK=1`
+(ou `true`), une requête qui porte `X-Cybertrain-Test-Time` s’exécute à
+l’instant qu’il indique&nbsp;:
+
+```sh
+CYBERTRAIN_ENV=test CYBERTRAIN_TEST_CLOCK=1 cybertrain server
+curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
+```
+
+La valeur est l’instant en secondes entières depuis l’époque (UTC), de 1 à
+12 chiffres ASCII&nbsp;: `1767225600` est le 2026-01-01 00:00:00 UTC. La
+requête s’exécute comme dans un bloc `travel_to`&nbsp;: `Time.current`, les
+horodatages des enregistrements, la durée de vie de la session et toute
+autre heure que lit le framework répondent cet instant, figé pendant la
+requête, et l’horloge revient à ce qu’elle était quand la requête se
+termine. Une requête sans l’en-tête, ou avec toute autre valeur (vide, un
+signe, une fraction, des espaces, plus de chiffres), s’exécute à l’heure
+réelle. Dans tout autre environnement, la variable arrête le démarrage.
+
+C’est un dispositif de test, une requête à la fois&nbsp;: l’horloge appartient
+à tout le processus, donc deux requêtes servies en même temps verraient
+chacune l’heure de l’autre. La suite qui pilote envoie ses requêtes l’une
+après l’autre, comme le fait une suite de tests, et le serveur garde son
+unique worker par défaut.
 
 ## Mise à jour
 
