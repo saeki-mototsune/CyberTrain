@@ -1,5 +1,5 @@
 ---
-source_sha256: d9d5e9e8a72d78dd678b8a2dadd4a77679619d256855d69bf1cd8d544ad98482
+source_sha256: 17861eebcc4e187eb5a1abe350b830769374069b1057d668689d8535e73168da
 ---
 # Запросы
 
@@ -327,6 +327,29 @@ request.header_params("prefer").key?("respond-async")   # => true
 `Basic <base64>` параметром не являются: проверьте схему, а затем прочитайте
 учётные данные из `request.header("authorization")`. Проектное решение:
 [docs/design.md](../design.md) D31.
+
+Токен контроллер читает так же, как Rails.
+`authenticate_or_request_with_http_token { |token, options| ... }` передаёт
+блоку токен из `Authorization: Bearer <token>` (или `Token token="<token>",
+k="v"`, где `k` попадает в `options`) и возвращает значение блока; если
+токена нет или блок вернул nil или false, он отвечает 401 с
+`WWW-Authenticate: Token realm="Application"`, и цепочка `before_action`
+останавливается. `authenticate_with_http_token` передаёт токен так же и
+возвращает nil, если его нет, а `request_http_token_authentication(realm,
+message)` отправляет только 401. Проектное решение:
+[docs/design.md](../design.md) D132.
+
+```ruby
+class Api::MessagesController < ApplicationController
+  before_action :authenticate_bot
+
+  private
+
+  def authenticate_bot
+    authenticate_or_request_with_http_token { |token, _options| @bot = User.find_by_bot_token(token) }
+  end
+end
+```
 
 ## Строки запроса и тела
 

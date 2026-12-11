@@ -1,0 +1,5 @@
+ok   HttpToken reads a Bearer token, a Token token= parameter and their options
+ok   authenticate_with_http_token yields the token and answers the block's value, nil without one
+ok   authenticate_or_request_with_http_token answers 401 with WWW-Authenticate unless the block finds one
+ok   request_http_token_authentication drops quotes from the realm and sends the message
+4 tests, 31 assertions, 0 failures
