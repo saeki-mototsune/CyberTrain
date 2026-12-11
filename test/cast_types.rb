@@ -88,6 +88,16 @@ test "date, date_or_nil, hash_or_nil, json_text, round_scale" do
   assert_equal 1.2345, Cast.round_scale(1.2345, -1)
 end
 
+test "pending_json_text writes an unread json column's text back as it is (issue #358)" do
+  assert_equal '{"a": 1}', Cast.pending_json_text(Cast::JSON_PENDING, '{"a": 1}')
+  assert_nil Cast.pending_json_text(Cast::JSON_PENDING, nil)
+  # An assigned {} equals the placeholder but is not it: it is written.
+  assert_equal "{}", Cast.pending_json_text({}, '{"a": 1}')
+  assert_equal '{"b":2}', Cast.pending_json_text({ "b" => 2 }, nil)
+  assert_nil Cast.pending_json_text(nil, '{"a": 1}')
+  assert_equal 0, Cast::JSON_PENDING.size
+end
+
 # Float#round(0) answers an Integer; round_scale keeps the Float it promises.
 test "round_scale and round_scale_or_nil answer a Float, even at scale 0" do
   assert_equal 3.0, Cast.round_scale(2.6, 0)

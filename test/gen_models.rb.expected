@@ -12,12 +12,16 @@ ok   call_view_method with a scanned summary
 ok   attribute_or_method? answers the names the three readers answer, one when per group
 ok   integer, float, boolean, date and datetime casts
 ok   decimal reads as Float, json as Hash and date as Date
+ok   a json column keeps its text in load_row and parses it on the reader's first call (issue #358)
+ok   read_attribute calls a json column's reader with self., so a column named name is not the parameter
+ok   a column whose ivar is a json column's text ivar is refused
 ok   to_row rounds a decimal to its scale, writes json as text and a date through to_sql
 ok   initial values: decimal as a float, NOT NULL json as an empty Hash, dates nil
 ok   column_type answers every column's type, decimal_scale the scales, binary_column? the BLOBs
 ok   bulk writes: COLUMN_TYPES, DECIMAL_SCALES and ENCRYPTED_COLUMNS, and three methods calling insert_all_into
 ok   a table without decimals or BLOBs keeps the base decimal_scale and binary_column?
-ok   attributes stay attr_accessors (no def writers: NOTES rule 43) and order_sql is emitted
+ok   select (issue #358): the relation's select, load_record marking left-out columns, guarded readers
+ok   writers stay attr_writers (no def writers: NOTES rule 43) and order_sql is emitted
 ok   the relation emits where (Hash, String or none), not, where_between, or, order by Hash, distinct and none
 ok   the relation emits find_by!, find_or_create_by, find_or_initialize_by, destroy_all and find_each
 ok   a table without id (id: false) gets no model, and the table it points to no has_many for it
@@ -103,4 +107,4 @@ ok   a model without encrypts keeps the plain casts and the base encrypted_colum
 ok   encrypts of a missing or non-text column, an option or another shape raises with the file and line
 ok   uniqueness on a column the model encrypts is refused at generation, with the file and line
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
-105 tests, 999 assertions, 0 failures
+109 tests, 1025 assertions, 0 failures
