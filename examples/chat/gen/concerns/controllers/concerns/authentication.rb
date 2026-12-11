@@ -88,7 +88,7 @@ module Authentication
   # that declares `before_action :require_admin` itself,
   # require_authentication runs first and sends a visitor to sign in.
   def require_admin
-    render plain: "Not Found", status: :not_found unless @current_user && @current_user.admin?
+    render plain: "Not Found", status: :not_found unless @current_user && @current_user.administrator?
     nil
   end
 

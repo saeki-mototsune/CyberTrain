@@ -1,5 +1,5 @@
-# Columns (email_address, password_digest, admin, failed_attempts,
-# locked_until), the Cybertrain::Model superclass and `sessions` (from
+# Columns (email_address, password_digest, role, failed_attempts,
+# locked_until, name, bot_token), the Cybertrain::Model superclass and `sessions` (from
 # the sessions table's foreign key) come from gen/models/user.rb,
 # generated from db/schema.rb by `spin run gen`.
 #
@@ -15,10 +15,13 @@ class User
   validates :email_address, presence: true
   validates :name, presence: true, length: { maximum: 40 }
 
-  # Bots post through the bot API (Api::MessagesController) with their
-  # bot_token; people sign in. Only people are listed and invited.
-  scope :people, -> { where(bot_token: nil) }
-  scope :bots, -> { where.not(bot_token: nil) }
+  # A member, an administrator (the admin pages, deleting rooms and
+  # others' messages) or a bot, which posts through the bot API
+  # (Messages::ByBotsController) with its bot key and never signs in;
+  # people sign in. `User.bot` / `User.not_bot` are the bots and the
+  # people; only people are listed and invited.
+  enum :role, %i[member administrator bot], default: :member
+
   scope :by_name, -> { order(name: :asc) }
 
   # A new person joins every open room.
@@ -190,10 +193,6 @@ class User
     saved
   end
 
-  # Whether this user may see the admin pages (the Authentication
-  # concern's require_admin): `./chat user admin EMAIL` sets it.
-  def admin? = admin
-
   # Whether wrong passwords have locked the account for now
   # (count_failed_attempt!): authenticate_by refuses it until then,
   # unless lockout is off (auth_lockout_attempts 0), which also stops
@@ -285,8 +284,6 @@ class User
     nil
   end
 
-  def bot? = !bot_token.nil?
-
   # A user made without a name (`./chat user EMAIL`, a sign-up that left
   # it empty) is called by the part of the address before the @ until
   # they change it on the account page.
@@ -317,27 +314,47 @@ class User
     nil
   end
 
-  # A new bot: a user with a random address and password that never
-  # signs in, and the token its requests carry. The token is
-  # has_secure_token's kind (36 Base58 characters, about 210 bits, no
-  # fewer than the 48 hex digits it replaced), made here, not declared:
-  # has_secure_token :bot_token would give every person one too, and a
-  # person is a user without one.
+  # A new bot, as the original's User::Bot.create_bot!: the bot role, a
+  # random address and password it never signs in with, and a token of
+  # 12 letters and digits (generate_bot_token). Its requests carry
+  # bot_key.
   def self.create_bot(name)
-    bot = User.new(name: name.to_s.strip, email_address: "bot-#{Cybertrain::Crypto.random_token(8)}@bots.invalid")
+    bot = User.new(name: name.to_s.strip, role: :bot,
+                   email_address: "bot-#{Cybertrain::Crypto.random_token(8)}@bots.invalid")
     bot.password = Cybertrain::Crypto.random_token(24)
-    bot.bot_token = User.generate_unique_secure_token(length: 36)
+    bot.bot_token = User.generate_bot_token
     bot.save
     bot
   end
 
-  # The bot this token belongs to, or nil.
-  def self.find_by_bot_token(token)
-    text = token.to_s
-    return nil if text.size < 16
+  # 12 random letters and digits, as the original's.
+  def self.generate_bot_token = SecureRandom.alphanumeric(12)
 
-    bot = User.find_by(bot_token: text)
-    return nil if bot.nil? || !Cybertrain::Crypto.secure_compare(bot.bot_token.to_s, text)
+  # What a bot puts in the bot API's path: "<id>-<token>".
+  def bot_key = "#{id}-#{bot_token}"
+
+  # A new token, so the old key stops working (the original's
+  # reset_bot_key).
+  def reset_bot_key
+    update_columns(bot_token: User.generate_bot_token)
+    nil
+  end
+
+  # The bot a key ("<id>-<token>") belongs to, or nil, as the original's
+  # User.authenticate_bot.
+  def self.authenticate_bot(bot_key)
+    key = bot_key.to_s.strip
+    dash = key.index("-")
+    return nil if dash.nil? || dash == 0
+
+    id_text = key[0, dash].to_s
+    return nil unless id_text.bytes.all? { |b| b >= 48 && b <= 57 }
+
+    token = key[dash + 1, key.size - dash - 1].to_s
+    return nil if token.empty?
+
+    bot = User.bot.find_by(id: id_text.to_i)
+    return nil if bot.nil? || !Cybertrain::Crypto.secure_compare(bot.bot_token.to_s, token)
 
     bot
   end

@@ -78,22 +78,6 @@ module Admin
   end
 end
 
-module Api
-  class MessagesController < ::ApplicationController
-    def view_assigns
-      { "current_session" => @current_session, "current_user" => @current_user, "sidebar_rooms" => @sidebar_rooms, "sidebar_directs" => @sidebar_directs, "sidebar_stream" => @sidebar_stream, "bot" => @bot, "room" => @room }
-    end
-
-    def run_callback(name)
-      case name
-      when :authenticate_bot then authenticate_bot
-      when :set_room then set_room
-      else super
-      end
-    end
-  end
-end
-
 class BoostsController < ApplicationController
   def view_assigns
     { "current_session" => @current_session, "current_user" => @current_user, "sidebar_rooms" => @sidebar_rooms, "sidebar_directs" => @sidebar_directs, "sidebar_stream" => @sidebar_stream, "message" => @message }
@@ -109,6 +93,23 @@ end
 class InvolvementsController < ApplicationController
   def view_assigns
     { "current_session" => @current_session, "current_user" => @current_user, "sidebar_rooms" => @sidebar_rooms, "sidebar_directs" => @sidebar_directs, "sidebar_stream" => @sidebar_stream }
+  end
+end
+
+module Messages
+  class ByBotsController < ::ApplicationController
+    def view_assigns
+      { "current_session" => @current_session, "current_user" => @current_user, "sidebar_rooms" => @sidebar_rooms, "sidebar_directs" => @sidebar_directs, "sidebar_stream" => @sidebar_stream, "bot" => @bot, "room" => @room, "message" => @message }
+    end
+
+    def run_callback(name)
+      case name
+      when :authenticate_bot then authenticate_bot
+      when :set_room then set_room
+      when :set_own_message then set_own_message
+      else super
+      end
+    end
   end
 end
 

@@ -88,9 +88,10 @@ ja:
     bots:
       index:
         title: "ボット"
-        intro: "ボットはトークンを使ってボットAPIからルームに投稿します。"
+        intro: "ボットはキーを使ってボットAPIからルームに投稿します。"
         name: "名前"
-        token: "トークン"
+        token: "キー"
+        reset_key: "キーを再発行"
         delete: "削除"
         confirm_delete: "このボットとそのメッセージを削除しますか?"
         new: "新しいボット"
@@ -98,5 +99,7 @@ ja:
         usage: "ボットとして投稿する"
       create:
         created: "ボットを作成しました。"
+      reset_key:
+        reset: "ボットのキーを再発行しました。古いキーは使えません。"
       destroy:
         destroyed: "ボットを削除しました。"

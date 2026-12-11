@@ -24,14 +24,20 @@ Cybertrain::Routes.draw do
 
   get "/search", to: "searches#index", as: "search"
 
-  # The bot API: Authorization: Bearer <bot token>, outside CSRF
-  # (skip_forgery_protection in Api::MessagesController).
-  get "/api/rooms/:room_id/messages", to: "api/messages#index", as: "api_room_messages"
-  post "/api/rooms/:room_id/messages", to: "api/messages#create"
+  # The bot API, at the original's paths: the bot's key
+  # ("<id>-<token>") in the path, outside CSRF
+  # (skip_forgery_protection in Messages::ByBotsController).
+  get "/rooms/:room_id/:bot_key/messages", to: "messages/by_bots#index", as: "room_bot_messages"
+  post "/rooms/:room_id/:bot_key/messages", to: "messages/by_bots#create"
+  patch "/rooms/:room_id/:bot_key/messages/:id", to: "messages/by_bots#update", as: "room_bot_message"
+  put "/rooms/:room_id/:bot_key/messages/:id", to: "messages/by_bots#update"
+  delete "/rooms/:room_id/:bot_key/messages/:id", to: "messages/by_bots#destroy"
 
   # Administration: bots and the jobs page.
   namespace :admin do |admin|
-    admin.resources :bots, only: [:index, :create, :destroy]
+    admin.resources :bots, only: [:index, :create, :destroy] do |bots|
+      bots.patch "key", to: "bots#reset_key", on: :member
+    end
     admin.jobs_page "/jobs", before_action: :require_admin, skip_before_action: :require_authentication
   end
 end

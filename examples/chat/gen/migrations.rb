@@ -14,3 +14,5 @@ require_relative "../db/migrate/20261209140003_create_messages"
 Cybertrain::Migration.register("20261209140003", CreateMessages.new)
 require_relative "../db/migrate/20261209140004_create_boosts"
 Cybertrain::Migration.register("20261209140004", CreateBoosts.new)
+require_relative "../db/migrate/20261211120000_replace_admin_with_role_on_users"
+Cybertrain::Migration.register("20261211120000", ReplaceAdminWithRoleOnUsers.new)

@@ -1,6 +1,6 @@
 class UsersController < ApplicationController
   def index
-    @users = User.people.by_name.to_a
+    @users = User.not_bot.by_name.to_a
   end
 
   def show

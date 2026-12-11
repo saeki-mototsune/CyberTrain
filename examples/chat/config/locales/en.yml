@@ -89,9 +89,10 @@ en:
     bots:
       index:
         title: "Bots"
-        intro: "A bot posts to rooms through the bot API with its token."
+        intro: "A bot posts to rooms through the bot API with its key."
         name: "Name"
-        token: "Token"
+        token: "Key"
+        reset_key: "Reset key"
         delete: "Delete"
         confirm_delete: "Delete this bot and its messages?"
         new: "New bot"
@@ -99,5 +100,7 @@ en:
         usage: "Posting as a bot"
       create:
         created: "Bot created."
+      reset_key:
+        reset: "The bot has a new key; the old one no longer works."
       destroy:
         destroyed: "Bot deleted."
