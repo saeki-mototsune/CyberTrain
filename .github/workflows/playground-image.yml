@@ -106,9 +106,12 @@ env:
   IMAGE: ghcr.io/saeki-mototsune/cybertrain-playground
 
 jobs:
+  # On GitHub's ubuntu-26.04, not the self-hosted runners: the smoke test
+  # runs the image and reaches it on a published port of localhost, which a
+  # runner in a container sharing the host's Docker daemon cannot reach.
   image:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted", "linux", "x64"]') || 'ubuntu-26.04' }}
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     outputs:
       tags: ${{ steps.meta.outputs.tags }}
