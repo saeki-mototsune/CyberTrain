@@ -67,6 +67,9 @@ module Cybertrain
       # Nested includes (docs/design.md D95): every path below the first
       # level, dotted ("comments.author"), handed on to the child's relation.
       @include_paths = Array.new(0) { "" }
+      # select (issue #358): the SQL names of the columns the records load,
+      # "id" first; empty loads every column (`SELECT *`).
+      @select_columns = Array.new(0) { "" }
     end
 
     # Table and column names are backtick-quoted in every generated fragment
@@ -617,7 +620,60 @@ module Cybertrain
       target.take_chain(@wheres, @binds, @order, @limit, @offset, @distinct, @none)
       target.take_having(@having, @having_binds, @includes)
       target.take_nested_includes(@include_paths)
+      target.take_select(@select_columns)
       nil
+    end
+
+    # The rest of copy_chain_to: the select list, copied.
+    def take_select(columns)
+      @select_columns.clear
+      columns.each { |c| @select_columns << c }
+      nil
+    end
+
+    # `select(:a, :b)` (issue #358): the records load only these columns,
+    # and "id", which every record keeps (a record is saved, destroyed and
+    # preloaded by it). Each name must be a column of the table
+    # (column_type, from the generated subclass); a String or a Symbol. A
+    # later select replaces the list. The readers of the columns left out
+    # raise MissingAttributeError, and `save` leaves them as they are.
+    # Only the record readers use it (to_a, each, first, last, find,
+    # find_by, find_each): count, exists?, pluck and the aggregates keep
+    # their own SELECT.
+    def set_select(names)
+      raise ArgumentError, "select: name at least one column" if names.empty?
+
+      list = Array.new(0) { "" }
+      list << "id"
+      names.each do |n|
+        name = Key.string_of(n)
+        if name != "id" && column_type(name) == :unknown
+          raise ArgumentError, "select: #{name.inspect} is not a column of #{@table}"
+        end
+
+        list << name unless list.include?(name)
+      end
+      drop_preloaded
+      @select_columns = list
+      nil
+    end
+
+    # The columns of `all` (the model's column_names) that the select list
+    # leaves out; empty without a select. Computed once per load and shared
+    # by its records (Model#missing_columns!).
+    def missing_columns(all)
+      out = Array.new(0) { "" }
+      return out if @select_columns.empty?
+
+      all.each { |c| out << c unless @select_columns.include?(c) }
+      out
+    end
+
+    # What the record readers SELECT: `*`, or the select list quoted.
+    def record_columns_sql
+      return "*" if @select_columns.empty?
+
+      @select_columns.map { |c| Relation.quote_ident(c) }.join(", ")
     end
 
     # Replaces this relation's conditions and window with the ones given.
@@ -671,7 +727,7 @@ module Cybertrain
     # @return [String]
     # @api public
     def to_sql
-      select_sql("*", @order, @limit, @offset)
+      select_sql(record_columns_sql, @order, @limit, @offset)
     end
 
     # The rows this relation selects, for Model.from_row: a DATETIME column is
@@ -757,7 +813,7 @@ module Cybertrain
     def last_row
       order = order_or_id
       if windowed?
-        sql = select_sql("*", order, @limit, @offset)
+        sql = select_sql(record_columns_sql, order, @limit, @offset)
         found = Relation.select_rows(sql, @binds)
         return found.empty? ? nil : found[found.size - 1]
       end
@@ -1030,7 +1086,7 @@ module Cybertrain
       id = Relation.quote_ident("id")
       where = condition_sql
       clause = where == "" ? "#{id} > ?" : "(#{where}) AND #{id} > ?"
-      head = @distinct ? "SELECT DISTINCT *" : "SELECT *"
+      head = (@distinct ? "SELECT DISTINCT " : "SELECT ") + record_columns_sql
       table = Relation.quote_ident(@table)
       size = batch.to_s
       sql = "#{head} FROM #{table} WHERE #{clause} ORDER BY #{id} LIMIT #{size}"
@@ -1055,7 +1111,7 @@ module Cybertrain
     end
 
     def pick_row(order, offset)
-      sql = select_sql("*", order, 1, offset)
+      sql = select_sql(record_columns_sql, order, 1, offset)
       found = Relation.select_models(sql, @binds)
       found.empty? ? nil : found[0]
     end
