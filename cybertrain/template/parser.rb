@@ -134,8 +134,16 @@ module Cybertrain
             i = j
           elsif c == "\""
             j = skip_double_quoted(s, i + 1)
-            push(:dstr, s[i + 1, j - i - 1], spaced)
-            i = j + 1
+            text = s[i + 1, j - i - 1].to_s
+            if quoted_label?(s, j + 1)
+              # `"data-id": 1`, a quoted key as Ruby writes it.
+              error("a quoted key takes no interpolation in '#{@src}'") if text.include?("\#{") || text.include?("\\")
+              push(:label, text, spaced)
+              i = j + 2
+            else
+              push(:dstr, text, spaced)
+              i = j + 1
+            end
           elsif c == "'"
             buf = +""
             j = i + 1
@@ -149,8 +157,13 @@ module Cybertrain
               end
             end
             error("unterminated string") if j >= n
-            push(:str, buf, spaced)
-            i = j + 1
+            if quoted_label?(s, j + 1)
+              push(:label, buf, spaced)
+              i = j + 2
+            else
+              push(:str, buf, spaced)
+              i = j + 1
+            end
           elsif c == "@"
             j = i + 1
             j += 1 while j < n && ident_char?(s[j])
@@ -173,7 +186,8 @@ module Cybertrain
             i = j
           else
             two = i + 1 < n ? s[i, 2] : ""
-            if two == "==" || two == "!=" || two == "<=" || two == ">=" || two == "&&" || two == "||" || two == "&."
+            if two == "==" || two == "!=" || two == "<=" || two == ">=" || two == "&&" || two == "||" || two == "&." ||
+               two == "=>"
               push(:op, two, spaced)
               i += 2
             elsif "<>+-*/%!?:.,()[]{}=|".index(c)
@@ -186,6 +200,19 @@ module Cybertrain
           spaced = false
         end
         push(:eof, "", spaced)
+      end
+
+      # Whether the `:` at i, right after a closing quote, makes the string
+      # a key (`"data-id": 1`): not `::`, a space or the end after it (a
+      # ternary's `"a" : "b"` is spaced), and not right after a `?`.
+      def quoted_label?(s, i)
+        return false unless i < s.length && s[i] == ":"
+        # A ternary's branch (`on ? "yes": "no"`), as Ruby reads it.
+        return false if !@toks.empty? && op_token?(@toks.last, "?")
+        return true if i + 1 >= s.length
+
+        nxt = s[i + 1]
+        nxt == " " || nxt == "\t"
       end
 
       # The end of a method/variable name starting at i, including a trailing
@@ -463,9 +490,7 @@ module Cybertrain
           values = Node.list
           unless accept_op("}")
             loop do
-              k = advance
-              unexpected(k) unless k.tok_kind == :label
-              keys << k.tok_text
+              keys << parse_key
               values << parse_ternary
               break unless accept_op(",")
             end
@@ -528,6 +553,31 @@ module Cybertrain
       end
 
       # `{ |a, b| expr }` after its `{`: one expression, at most two parameters.
+      # Whether the next tokens are a key written with `=>`: a String
+      # without interpolation or a Symbol, then `=>`.
+      def rocket_key?
+        t = peek
+        return false unless t.tok_kind == :str || t.tok_kind == :dstr || t.tok_kind == :sym
+        @pos + 1 < @toks.size && op_token?(@toks[@pos + 1], "=>")
+      end
+
+      # One key of a Hash or of the keyword arguments, as a String: `name:`,
+      # `"data-id":`, or `"data-id" =>` / `:name =>` (the keys of a template
+      # Hash are Strings either way).
+      def parse_key
+        if rocket_key?
+          k = advance
+          advance
+          if k.tok_kind == :dstr && (k.tok_text.include?("\#{") || k.tok_text.include?("\\"))
+            error("a quoted key takes no interpolation in '#{@src}'")
+          end
+          return k.tok_text
+        end
+        k = advance
+        unexpected(k) unless k.tok_kind == :label
+        k.tok_text
+      end
+
       def parse_brace_block
         params = Array.new(0) { "" }
         if accept_op("|")
@@ -546,8 +596,8 @@ module Cybertrain
       end
 
       def parse_argument(args, kw_names, kw_values)
-        if peek.tok_kind == :label
-          kw_names << advance.tok_text
+        if peek.tok_kind == :label || rocket_key?
+          kw_names << parse_key
           kw_values << parse_ternary
         else
           error("positional argument after keyword arguments in '#{@src}'") unless kw_names.empty?

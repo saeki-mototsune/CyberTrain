@@ -2081,6 +2081,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: cybertrain/time_ext.rb, which the core loads, starts with `require "time"`, so those instance methods work in every application, compiled and in the CRuby preview. Its own Time.iso8601, Time.rfc2822 and Time.strptime are defined after the require and so replace the library's. `Cast.iso8601` stays the `as_json` format (UTC, milliseconds).
 - Verification (2026-12-11): compiled and CRuby, test/time_ext.rb; compiled, test/cast_types.rb, test/model.rb, test/zoned_time.rb; `script/gate`.
 
+### D128. Template Hashes and keyword arguments take quoted and `=>` keys (2026-12-11)
+
+- Context: the template grammar read only `name:` keys, so `class_names("item", "item--unread" => x)`, `data: { "turbo-confirm" => ... }` and `"aria-label": ...` were syntax errors, and the chat example spliced a modifier class in with `<% if %>` inside the attribute. Rails views write all three.
+- Decision: the expression tokenizer reads a quoted string followed by `:` and a space (or the end) as a label, unless it follows `?` (a ternary's branch, as Ruby reads `on ? "a": "b"`); `=>` is an operator; a Hash literal and an argument list take `"key" =>`, `'key' =>` and `:key =>` keys as well as labels. Every key stays a String, as before (`:b` and `"b"` are one key). A quoted key with interpolation is refused ("a quoted key takes no interpolation"). The keys reach helpers as keyword arguments, so `class_names` and the tag builder need no change; an attribute name with a space is refused at render, as one from a Hash was.
+- Verification (2026-12-11): compiled, test/template_parser.rb (also CRuby), test/template_tag.rb, test/template_parity.rb (its hashrocket failure page is now an interpolated key), test/template_lexer.rb, test/template_interpreter.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

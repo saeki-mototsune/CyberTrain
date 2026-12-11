@@ -166,4 +166,20 @@ test "syntax error: unsupported constructs" do
   assert_equal "posts/show:1: empty <%= %> tag", syntax_error("<%= %>")
 end
 
+test "quoted keys: \"k\": v and \"k\" => v, in Hashes and keyword arguments" do
+  assert_equal "{data-id: 1, aria-label: \"x\"}", expr("{ \"data-id\": 1, 'aria-label': \"x\" }")
+  assert_equal "{data-id: 1, title: 2}", expr("{ \"data-id\" => 1, :title => 2 }")
+  assert_equal expr("class_names(\"a\", b: on)"), expr("class_names(\"a\", \"b\" => on)")
+  assert_equal expr("class_names(\"a\", b: on)"), expr("class_names(\"a\", \"b\": on)")
+  assert_equal expr("class_names(\"a\", b: on)"), expr("class_names(\"a\", :b => on)")
+  assert_equal expr("f(x: 1, y: 2)"), expr("f(\"x\" => 1, y: 2)")
+  # a ternary's branches stay strings, spaced or not
+  assert_equal "(?: on \"a\" \"b\")", expr("on ? \"a\": \"b\"")
+  assert_equal "(?: on \"a\" \"b\")", expr("on ? \"a\" : \"b\"")
+  message = assert_raises("SyntaxError") { expr("f(\"a\#{x}\" => 1)") }
+  assert_includes message, "a quoted key takes no interpolation"
+  message = assert_raises("SyntaxError") { expr("f(\"a\#{x}\": 1)") }
+  assert_includes message, "a quoted key takes no interpolation"
+end
+
 Cybertrain::Test.run!

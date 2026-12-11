@@ -71,7 +71,7 @@ A comment tag whose content starts with `locals:` **and is the very first tag in
 | Symbol | `:title` | identifier characters only — no `:"quoted"`, no `:+`-style operator symbols |
 | `nil` / `true` / `false` | | |
 | Array | `[1, "a", :b]`, `[]` | elements are full expressions |
-| Hash | `{ a: 1, b: "x" }`, `{}` | **symbol-style keys only**, same shape as keyword args; no `"key" => value` hashrocket |
+| Hash | `{ a: 1, b: "x" }`, `{ "data-id": 1 }`, `{ "data-id" => 1, :b => 2 }`, `{}` | keys as keyword arguments take them too (`class_names("item", "item--unread" => @unread)`); every key is a String, so `:b` and `"b"` are one key; a quoted key takes no interpolation |
 
 Double-quoted strings interpolate `#{...}` (any full expression, nestable) and support `\n \t \r \0 \e \s`, `\"`, `\\`; any other escaped character passes through unchanged. A string with no `#{}` compiles to a plain literal; one with interpolation compiles to a sequence of literal pieces and expressions.
 

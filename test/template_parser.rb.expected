@@ -20,4 +20,5 @@ ok   syntax error: if without condition
 ok   syntax error: unknown token
 ok   syntax error: stray end, else and elsif
 ok   syntax error: unsupported constructs
-22 tests, 89 assertions, 0 failures
+ok   quoted keys: "k": v and "k" => v, in Hashes and keyword arguments
+23 tests, 101 assertions, 0 failures
