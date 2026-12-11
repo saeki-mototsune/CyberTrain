@@ -1,5 +1,5 @@
 ---
-source_sha256: 63a21333a85578262d4992e34286281d87181f221280d3ec5657fc58a152cdb6
+source_sha256: 14f483f5ae3c1d74496fcce902834d7ec2b258b93a4b40952923942ccc602839
 ---
 # Тестирование приложения
 
@@ -396,11 +396,11 @@ end
 `authenticity_token_in(response.body)` (токен первой формы страницы, для
 запросов внутри `with_forgery_protection`) и `open_session` — второй браузер со своими cookie
 (`phone = open_session`, затем `phone.sign_in_as users(:two)` и
-`phone.get ...`). Каждый запрос приходит с `127.0.0.1`; тест, которому
-нужен другой адрес клиента, создаёт свой
-`client = Cybertrain::Test::Client.new(Cybertrain::Test.app)` и задаёт
-`client.peer_address = "203.0.113.7"` (собственные методы клиента —
-`client.get(path, headers)` и `client.post(path, fields, headers)`).
+`phone.get ...`). Каждый запрос приходит с `127.0.0.1`; запрос, который
+должен прийти с другого адреса клиента, указывает его через
+`headers: { "REMOTE_ADDR" => "203.0.113.7" }`, как в Rails. Адрес относится
+только к этому запросу (он не отправляется заголовком, и следующий запрос,
+в том числе пройденный редирект, снова приходит с `127.0.0.1`).
 
 ## Проверки
 
