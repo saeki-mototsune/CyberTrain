@@ -79,6 +79,9 @@ def build_config(health_path)
   c.secret_key_base = "health-test-secret"
   c.log_level = :info
   c.health_path = health_path
+  # Assigned, as config/app.rb does to keep forgery protection on in the
+  # test environment, where boot turns it off otherwise (docs/design.md D133).
+  c.csrf = true
   c
 end
 

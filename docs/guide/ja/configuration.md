@@ -1,5 +1,5 @@
 ---
-source_sha256: 1f456799f6505f1c4ec1138dc20c18227d8c85aeb393ce655684338a7bdd3da2
+source_sha256: ab144a88f4c473c17b5e0a35a2df8e03b298ab44975ad143339fb315b9cc0ba1
 ---
 # 設定
 
@@ -66,6 +66,7 @@ end
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`。`tls`（暗黙の TLS）や `none`（平文。資格情報はループバックへのみ）も可。どちらの TLS モードにも `bin/<app>.rb` に `require "cybertrain/net/tls"` が必要：`require "cybertrain"` は読み込むが、`cybertrain/core` と `cybertrain/mailer` は読み込まない（[サブシステム](how-it-works.md#subsystems)） |
 | `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | テスト環境では `:test`、それ以外では `:smtp`：`:test` は各メールを送らずに `Cybertrain::Mailer.deliveries` に保持する（[メールのテスト](testing.md#testing-mail)）。テスト環境の外では警告を出して起動し、何も送らない。それ以外の値では起動が止まる。`cybertrain test` は、変数が何であっても、`config/app.rb` が設定しない限り `:test` を使う |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`：`storage/test.sqlite3` の代わりに、`cybertrain test` が削除し、マイグレートし、テストを実行するファイル。ファイルのパス（`:memory:` や `file:` の URI は不可）。既存のファイルを削除するのは、`cybertrain test` が作ったもの（作るデータベースに印を付ける）、このアプリケーション自身の `storage/test.sqlite3`、空のファイルのときだけ。それ以外と、開発用や本番用のデータベースは終了ステータス 2 で拒否され、何も削除されない（[テストを実行する](testing.md#running-the-tests)） |
+| `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`。`1` または `true` にすると、`X-Cybertrain-Test-Time: <エポックからの秒数>` を持つリクエストをその時刻で実行する。別のテストスイートが動かすサーバーのため（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境専用で、ほかの環境では起動が止まる |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`：すべてのリクエストが始まるロケール。`ja` や `pt-BR` のような名前（[ロケール](#locales) を参照）。それ以外は起動を止める |
 | `CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS` | `auth_lockout_attempts` | `10`：アカウントがロックされるまでの間違ったパスワードの回数。`0` でロックアウトを無効にする（[認証の設定](#authentication-settings) を参照） |
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`：ロックアウトが続く秒数。1 以上 |
@@ -91,7 +92,7 @@ end
 | `session_secure` | 本番環境では `true`、それ以外では `false` | セッションの cookie に `Secure` を付ける。`SameSite=None` と `Partitioned` はいずれにしても `Secure` を追加する |
 | `pool_size` | `4` | プール内の SQLite 接続の数 |
 | `static_files` | `true` | `public/` を配信するかどうか。リバースプロキシが配信するなら無効にする |
-| `csrf` | `true` | GET 以外のリクエストに CSRF トークンを要求するかどうか（なければ 403） |
+| `csrf` | `true`。テスト環境では `config/app.rb` が設定しない限り `false` | GET 以外のリクエストに CSRF トークンを要求するかどうか（なければ 403） |
 | `csrf_exempt_prefixes` | `[]` | その下の GET 以外のリクエストが CSRF のチェックを飛ばす、パスのプレフィックス（下記） |
 | `max_body_bytes` | `10485760`（10 MiB） | 送られたままのサイズでこれより長いリクエストボディには、読む前に 413 を返す。大きなアップロードには引き上げる。gzip されたボディの展開後のサイズは、別に `request.decoded_body(limit)` で制限される |
 | `body_timeout` | `120` | ヘッダの終わりから数えて、リクエストボディ全体が届くまでに許す秒数。超えると、クライアントが少しずつ送り続けていても（slowloris）408 を返して接続を閉じる。遅い回線で大きなアップロードを受けるなら引き上げる |

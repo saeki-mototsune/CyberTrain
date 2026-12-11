@@ -63,6 +63,7 @@ end
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`; also `tls` (implicit TLS) or `none` (plain text, credentials to loopback only); both TLS modes need `require "cybertrain/net/tls"` in `bin/<app>.rb`: `require "cybertrain"` loads it, `cybertrain/core` and `cybertrain/mailer` do not ([Subsystems](how-it-works.md#subsystems)) |
 | `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` in the test environment, `:smtp` in every other: `:test` keeps each mail in `Cybertrain::Mailer.deliveries` instead of sending it ([Testing mail](testing.md#testing-mail)); outside the test environment it boots with a warning and sends nothing; anything else stops the boot. `cybertrain test` uses `:test` unless `config/app.rb` sets it, whatever the variable says |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`: the file `cybertrain test` deletes, migrates and runs the tests on, instead of `storage/test.sqlite3`; a file path (not `:memory:` or a `file:` URI). An existing file is deleted only when `cybertrain test` created it (it marks its databases), is this application's own `storage/test.sqlite3` or is empty; any other, and the development or production database, is refused with exit status 2 and nothing deleted ([Running the tests](testing.md#running-the-tests)) |
+| `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`; `1` or `true` runs a request that carries `X-Cybertrain-Test-Time: <seconds since the epoch>` at that instant, for a server another test suite drives ([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)); test environment only: anywhere else it stops the boot |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`: the locale every request starts in, a name such as `ja` or `pt-BR` (see [Locales](#locales)); anything else stops the boot |
 | `CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS` | `auth_lockout_attempts` | `10`: wrong passwords before an account is locked; `0` turns lockout off (see [Authentication settings](#authentication-settings)) |
 | `CYBERTRAIN_AUTH_LOCKOUT_PERIOD` | `auth_lockout_period` | `3600`: seconds a lockout lasts; at least 1 |
@@ -94,7 +95,7 @@ Other attributes have no variable; `config/app.rb` sets them:
 | `session_secure` | `true` in production, `false` elsewhere | Marks the session cookie `Secure`; `SameSite=None` and `Partitioned` add `Secure` anyway |
 | `pool_size` | `4` | SQLite connections in the pool |
 | `static_files` | `true` | Whether `public/` is served; turn it off when a reverse proxy serves it |
-| `csrf` | `true` | Whether a non-GET request must carry the CSRF token (403 without it) |
+| `csrf` | `true`; `false` in the test environment unless `config/app.rb` assigns it | Whether a non-GET request must carry the CSRF token (403 without it) |
 | `csrf_exempt_prefixes` | `[]` | Path prefixes whose non-GET requests skip the CSRF check (see below) |
 | `max_body_bytes` | `10485760` (10 MiB) | A longer request body, as sent, is answered 413 before it is read; raise it for large uploads. A gzip body's inflated size is bounded separately, by `request.decoded_body(limit)` |
 | `body_timeout` | `120` | Seconds the whole request body may take, from the end of the head; past it the request is answered 408 and the connection closes, however steadily the client sends (slowloris). Raise it for large uploads over slow links |

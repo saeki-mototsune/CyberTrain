@@ -11,7 +11,7 @@ module Cybertrain
   # CYBERTRAIN_SESSION_PARTITIONED, CYBERTRAIN_MAX_PAGE, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
   # CYBERTRAIN_WORKER, CYBERTRAIN_I18N_DEFAULT_LOCALE, CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS,
   # CYBERTRAIN_AUTH_LOCKOUT_PERIOD, CYBERTRAIN_AUTH_REMEMBER_FOR,
-  # CYBERTRAIN_AUTH_IDLE_TIMEOUT); config/app.rb then adjusts them:
+  # CYBERTRAIN_AUTH_IDLE_TIMEOUT, CYBERTRAIN_TEST_CLOCK); config/app.rb then adjusts them:
   #
   #   Cybertrain.configure do |c|
   #     c.port = 3000
@@ -413,9 +413,11 @@ module Cybertrain
     attr_accessor :static_files
 
     # Whether non-GET requests must carry the CSRF token, `true`. A request
-    # without it gets 403. `cybertrain test` turns it off for its tests
-    # unless config/app.rb assigns it (Rails' test environment has
-    # forgery protection off).
+    # without it gets 403. In the test environment it is off unless
+    # config/app.rb assigns it (Rails' test environment has forgery
+    # protection off): `cybertrain test` turns it off for its tests, and
+    # Application#boot does for a server booted with CYBERTRAIN_ENV=test,
+    # which another test suite drives (docs/design.md D133).
     # @return [Boolean]
     # @api public
     attr_reader :csrf
@@ -430,13 +432,14 @@ module Cybertrain
     end
 
     # Whether {#csrf} was assigned (by config/app.rb or later), rather than
-    # left at its default: what `cybertrain test`'s boot asks.
+    # left at its default: what `cybertrain test`'s boot and a test
+    # environment's Application#boot ask.
     # @return [Boolean]
     # @api private
     def csrf_given? = @csrf_given
 
     # Sets {#csrf} to `value` unless it was given, without counting as
-    # given: `cybertrain test`'s default (forgery protection off).
+    # given: the test environment's default (forgery protection off).
     # @param value [Boolean]
     # @return [nil]
     # @api private
@@ -470,6 +473,17 @@ module Cybertrain
     # @return [Array<String>]
     # @api public
     attr_accessor :csrf_exempt_prefixes
+
+    # Whether a request's `X-Cybertrain-Test-Time` header sets the clock
+    # while it runs (TestClock), `false`, from `CYBERTRAIN_TEST_CLOCK` (`1`
+    # or `true`). For a server another test suite drives (a Rails
+    # application's specs through cybertrain-rails), whose `travel_to`
+    # cannot reach this process's Clock. Test environment only: boot
+    # refuses it anywhere else ({#test_clock_error}). The clock is
+    # process-wide, so the driver sends one request at a time.
+    # @return [Boolean]
+    # @api public
+    attr_accessor :test_clock
 
     # The largest request body the server accepts, in bytes, `10485760`
     # (10 MiB); a longer one is answered 413 before the body is read. Raise
@@ -1321,10 +1335,10 @@ module Cybertrain
     end
 
     # True only for "1" or "true" (what CYBERTRAIN_SESSION_PARTITIONED,
-    # CYBERTRAIN_TRUSTED_PROXY, CYBERTRAIN_HTTP_ALLOW_PRIVATE and
-    # CYBERTRAIN_FORCE_SSL turn on with); any other text is false, not an
-    # error. Takes the text, not the variable's name: the ENV read stays
-    # at the call site with a literal key.
+    # CYBERTRAIN_TRUSTED_PROXY, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
+    # CYBERTRAIN_TEST_CLOCK and CYBERTRAIN_FORCE_SSL turn on with); any
+    # other text is false, not an error. Takes the text, not the variable's
+    # name: the ENV read stays at the call site with a literal key.
     def self.flag_text?(configured)
       configured == "1" || configured == "true"
     end
@@ -1429,6 +1443,8 @@ module Cybertrain
       @upload_root = "storage/uploads"
       @upload_root_given = false
       @http_allow_private = Config.flag_text?(ENV["CYBERTRAIN_HTTP_ALLOW_PRIVATE"] || "")
+      # TestClock's switch; test_clock_error refuses it outside test.
+      @test_clock = Config.flag_text?(ENV["CYBERTRAIN_TEST_CLOCK"] || "")
       # Mailer's settings (CYBERTRAIN_SMTP_*). Assigned here, not in a
       # helper: an ivar first set outside initialize is boxed.
       @smtp_host = Config.env_or("CYBERTRAIN_SMTP_HOST", "")
