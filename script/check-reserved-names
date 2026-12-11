@@ -245,7 +245,12 @@ NAME_HOMES = {
   # module; compiled beside Request#format (a Symbol) in test/main.rb.
   "format" => %w[cybertrain/console/printer.rb cybertrain/request_format.rb cybertrain/dev/state_file.rb],
   "expect" => %w[cybertrain/mailer.rb cybertrain/params.rb],
-  "select" => %w[],
+  # The generated Relation's `select(*names)` and the model class's
+  # delegating `def self.select(...)` (issue #358, docs/design.md D122):
+  # both answer the Relation. Kernel's and Enumerable's select answer
+  # other types (rule 34); the compiled tests and examples/blog are the
+  # check that they still compile beside it.
+  "select" => %w[cybertrain/generator/models_emitter.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile

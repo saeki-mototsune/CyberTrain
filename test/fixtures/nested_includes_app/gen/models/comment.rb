@@ -43,6 +43,7 @@ class CommentRelation < Cybertrain::Relation
   def distinct = (set_distinct; self)
   def none = (set_none; self)
   def having_sql(s, b = []) = (set_having_sql(s, b); self)
+  def select(*names) = (set_select(names); self)
 
   def includes(*names)
     paths = Cybertrain::Relation.include_spec_paths(names)
@@ -123,9 +124,10 @@ class CommentRelation < Cybertrain::Relation
 
     out = Array.new(0) { Comment.new }
     found = rows
+    missing = missing_columns(Comment.column_names)
     i = 0
     while i < found.size
-      out << Comment.from_row(found[i])
+      out << load_record(found[i], missing)
       i += 1
     end
     names = includes_names
@@ -147,7 +149,7 @@ class CommentRelation < Cybertrain::Relation
     end
     r = first_row
     return nil if r.nil?
-    Comment.from_row(r)
+    load_record(r, missing_columns(Comment.column_names))
   end
 
   def last
@@ -158,7 +160,7 @@ class CommentRelation < Cybertrain::Relation
     end
     r = last_row
     return nil if r.nil?
-    Comment.from_row(r)
+    load_record(r, missing_columns(Comment.column_names))
   end
 
   def find_by(h) = where(h).first
@@ -200,11 +202,12 @@ class CommentRelation < Cybertrain::Relation
   def find_each(batch: 1000, &blk)
     raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
     last_id = 0
+    missing = missing_columns(Comment.column_names)
     while true
       found = batch_rows(last_id, batch)
       i = 0
       while i < found.size
-        rec = Comment.from_row(found[i])
+        rec = load_record(found[i], missing)
         last_id = rec.id
         blk.call(rec)
         i += 1
@@ -212,6 +215,12 @@ class CommentRelation < Cybertrain::Relation
       break if found.size < batch
     end
     nil
+  end
+
+  def load_record(row, missing)
+    rec = Comment.from_row(row)
+    rec.missing_columns!(missing) unless missing.empty?
+    rec
   end
 
   def size = records_preloaded? ? @preloaded.size : count
@@ -335,7 +344,22 @@ class Comment < Cybertrain::Model
   def model_name = "Comment"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-  attr_accessor :article_id, :author_id, :body
+  attr_writer :article_id, :author_id, :body
+
+  def article_id
+    require_attribute!("article_id")
+    @article_id
+  end
+
+  def author_id
+    require_attribute!("author_id")
+    @author_id
+  end
+
+  def body
+    require_attribute!("body")
+    @body
+  end
 
   validates_foreign_key :article_id
 
@@ -370,6 +394,7 @@ class Comment < Cybertrain::Model
   end
 
   def read_attribute(name)
+    require_attribute_key!(name)
     case name
     when :id then @id
     when :article_id then @article_id
@@ -380,6 +405,7 @@ class Comment < Cybertrain::Model
   end
 
   def write_attribute(name, value)
+    attribute_written!(name)
     case name
     when :article_id then @article_id = Cybertrain::Cast.int(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
@@ -411,6 +437,7 @@ class Comment < Cybertrain::Model
   def self.offset(...) = all.offset(...)
   def self.distinct(...) = all.distinct(...)
   def self.none(...) = all.none(...)
+  def self.select(...) = all.select(...)
   def self.ids(...) = all.ids(...)
   def self.find(...) = all.find(...)
   def self.find_by(...) = all.find_by(...)
@@ -502,6 +529,7 @@ class Comment < Cybertrain::Model
   end
 
   def article
+    require_attribute!("article_id")
     return @article_record if @article_loaded && @article_loaded_key == @article_id
 
     @article_record = Article.find_by(id: @article_id)
@@ -518,6 +546,7 @@ class Comment < Cybertrain::Model
   end
 
   def author
+    require_attribute!("author_id")
     return nil if @author_id.nil?
     return @author_record if @author_loaded && @author_loaded_key == @author_id
 

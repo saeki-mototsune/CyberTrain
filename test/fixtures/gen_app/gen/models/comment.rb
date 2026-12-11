@@ -48,6 +48,7 @@ class CommentRelation < Cybertrain::Relation
   def distinct = (set_distinct; self)
   def none = (set_none; self)
   def having_sql(s, b = []) = (set_having_sql(s, b); self)
+  def select(*names) = (set_select(names); self)
 
   def includes(*names)
     paths = Cybertrain::Relation.include_spec_paths(names)
@@ -124,9 +125,10 @@ class CommentRelation < Cybertrain::Relation
 
     out = Array.new(0) { Comment.new }
     found = rows
+    missing = missing_columns(Comment.column_names)
     i = 0
     while i < found.size
-      out << Comment.from_row(found[i])
+      out << load_record(found[i], missing)
       i += 1
     end
     names = includes_names
@@ -148,7 +150,7 @@ class CommentRelation < Cybertrain::Relation
     end
     r = first_row
     return nil if r.nil?
-    Comment.from_row(r)
+    load_record(r, missing_columns(Comment.column_names))
   end
 
   def last
@@ -159,7 +161,7 @@ class CommentRelation < Cybertrain::Relation
     end
     r = last_row
     return nil if r.nil?
-    Comment.from_row(r)
+    load_record(r, missing_columns(Comment.column_names))
   end
 
   def find_by(h) = where(h).first
@@ -201,11 +203,12 @@ class CommentRelation < Cybertrain::Relation
   def find_each(batch: 1000, &blk)
     raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
     last_id = 0
+    missing = missing_columns(Comment.column_names)
     while true
       found = batch_rows(last_id, batch)
       i = 0
       while i < found.size
-        rec = Comment.from_row(found[i])
+        rec = load_record(found[i], missing)
         last_id = rec.id
         blk.call(rec)
         i += 1
@@ -213,6 +216,12 @@ class CommentRelation < Cybertrain::Relation
       break if found.size < batch
     end
     nil
+  end
+
+  def load_record(row, missing)
+    rec = Comment.from_row(row)
+    rec.missing_columns!(missing) unless missing.empty?
+    rec
   end
 
   def size = records_preloaded? ? @preloaded.size : count
@@ -268,7 +277,56 @@ class Comment < Cybertrain::Model
   def model_name = "Comment"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-  attr_accessor :post_id, :commenter, :body, :approved, :extras, :seen_on, :due_on, :created_at, :updated_at
+  attr_writer :post_id, :commenter, :body, :approved, :extras, :seen_on, :due_on, :created_at, :updated_at
+
+  def post_id
+    require_attribute!("post_id")
+    @post_id
+  end
+
+  def commenter
+    require_attribute!("commenter")
+    @commenter
+  end
+
+  def body
+    require_attribute!("body")
+    @body
+  end
+
+  def approved
+    require_attribute!("approved")
+    @approved
+  end
+
+  def extras
+    require_attribute!("extras")
+    if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
+      @extras = Cybertrain::Cast.json_hash(@extras__json)
+      @extras__json = nil
+    end
+    @extras
+  end
+
+  def seen_on
+    require_attribute!("seen_on")
+    @seen_on
+  end
+
+  def due_on
+    require_attribute!("due_on")
+    @due_on
+  end
+
+  def created_at
+    require_attribute!("created_at")
+    @created_at
+  end
+
+  def updated_at
+    require_attribute!("updated_at")
+    @updated_at
+  end
 
   validates :seen_on, presence: true
   validates :due_on, presence: true
@@ -287,6 +345,7 @@ class Comment < Cybertrain::Model
     @body = ""
     @approved = Cybertrain::Cast.bool_or_nil(false)
     @extras = Cybertrain::Cast.empty_hash
+    @extras__json = nil
     @seen_on = nil
     @due_on = Cybertrain::Cast.date_or_nil("2026-01-01")
     @created_at = nil
@@ -311,7 +370,8 @@ class Comment < Cybertrain::Model
     @commenter = Cybertrain::Cast.str(row["commenter"])
     @body = Cybertrain::Cast.str(row["body"])
     @approved = Cybertrain::Cast.bool_or_nil(row["approved"])
-    @extras = Cybertrain::Cast.json_hash(row["extras"])
+    @extras__json = Cybertrain::Cast.str_or_nil(row["extras"])
+    @extras = Cybertrain::Cast::JSON_PENDING
     @seen_on = Cybertrain::Cast.date(row["seen_on"])
     @due_on = Cybertrain::Cast.date(row["due_on"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
@@ -321,13 +381,14 @@ class Comment < Cybertrain::Model
   end
 
   def read_attribute(name)
+    require_attribute_key!(name)
     case name
     when :id then @id
     when :post_id then @post_id
     when :commenter then @commenter
     when :body then @body
     when :approved then @approved
-    when :extras then @extras
+    when :extras then self.extras
     when :seen_on then @seen_on
     when :due_on then @due_on
     when :created_at then @created_at
@@ -337,6 +398,7 @@ class Comment < Cybertrain::Model
   end
 
   def write_attribute(name, value)
+    attribute_written!(name)
     case name
     when :post_id then @post_id = Cybertrain::Cast.int(value)
     when :commenter then @commenter = Cybertrain::Cast.str(value)
@@ -362,7 +424,7 @@ class Comment < Cybertrain::Model
       "commenter" => Cybertrain::Cast.to_sql(@commenter),
       "body" => Cybertrain::Cast.to_sql(@body),
       "approved" => Cybertrain::Cast.to_sql(@approved),
-      "extras" => Cybertrain::Cast.json_text(@extras),
+      "extras" => Cybertrain::Cast.pending_json_text(@extras, @extras__json),
       "seen_on" => Cybertrain::Cast.to_sql(@seen_on),
       "due_on" => Cybertrain::Cast.to_sql(@due_on),
       "created_at" => Cybertrain::Cast.to_sql(@created_at),
@@ -380,6 +442,7 @@ class Comment < Cybertrain::Model
   def self.offset(...) = all.offset(...)
   def self.distinct(...) = all.distinct(...)
   def self.none(...) = all.none(...)
+  def self.select(...) = all.select(...)
   def self.ids(...) = all.ids(...)
   def self.find(...) = all.find(...)
   def self.find_by(...) = all.find_by(...)
@@ -477,6 +540,7 @@ class Comment < Cybertrain::Model
   end
 
   def post
+    require_attribute!("post_id")
     return @post_record if @post_loaded && @post_loaded_key == @post_id
 
     @post_record = Post.find_by(id: @post_id)
