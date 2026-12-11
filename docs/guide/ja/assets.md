@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f1f14b5efdb8970156f28b53a3b58dc67c78b14727807b2afd0aa4d118895348
 ---
 # アセット
 
@@ -64,7 +64,14 @@ gen はこのファイルをテキストとして読み、実行はしません�
 <%= javascript_importmap_tags %>
 ```
 
-が `<script type="importmap">`、プリロードする pin ごとの `<link rel="modulepreload">`、`<script type="module">import "application"</script>` を書きます。[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) が有効なら、どれにもリクエストの nonce が付きます。`bin/importmap pin` はありません：ライブラリを `vendor/javascript/` にコピーして pin するか、URL を pin してください。Turbo は同梱していません。
+が `<script type="importmap">`、プリロードする pin ごとの `<link rel="modulepreload">`、`<script type="module">import "application"</script>` を書きます。[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) が有効なら、どれにもリクエストの nonce が付きます。`cybertrain importmap pin NAME[@VERSION]` は、`bin/importmap pin` と同じように npm パッケージの pin を jsDelivr から追加します。バージョンを省くと最新のリリースを使い、正確なバージョンに解決します。pin はそのリリースの jsDelivr の ES モジュール版の URL です。`--download` を付けると、ファイルを `vendor/javascript/NAME.js` に保存してそれを pin するので、アプリケーション自身が配信し、Content Security Policy に CDN を加える必要がありません：
+
+```sh
+cybertrain importmap pin @hotwired/turbo --download
+# config/importmap.rb: pin "@hotwired/turbo" # @8.0.12
+```
+
+同じ名前の pin は置き換えるので、新しいバージョンでもう一度実行すれば更新できます。ほかのパッケージを import するパッケージは、今のところ URL でしか pin できません。フレームワークは JavaScript ライブラリを同梱しません。Turbo も同様です。
 
 ## 配信
 

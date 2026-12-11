@@ -116,8 +116,24 @@ writes the `<script type="importmap">`, a `<link rel="modulepreload">` per
 preloaded pin and `<script type="module">import "application"</script>`,
 each with the request's nonce when a
 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)
-applies. There is no `bin/importmap pin`: copy a library into
-`vendor/javascript/` and pin it, or pin a URL. Turbo is not bundled.
+applies.
+
+`cybertrain importmap pin NAME[@VERSION]` adds a pin for an npm package
+from jsDelivr, as `bin/importmap pin` does: without a version, the latest
+release, resolved to an exact one. The pin is the URL of jsDelivr's ES
+module build of it; with `--download` the file is saved as
+`vendor/javascript/NAME.js` and the pin names it, so the application serves
+it and its Content Security Policy needs no CDN:
+
+```sh
+cybertrain importmap pin @hotwired/turbo --download
+# config/importmap.rb: pin "@hotwired/turbo" # @8.0.12
+```
+
+A pin of the same name is replaced, so running it again with a new version
+updates the package. A package that imports other packages can only be
+pinned by URL for now. The framework bundles no JavaScript library, Turbo
+included.
 
 ## Serving
 

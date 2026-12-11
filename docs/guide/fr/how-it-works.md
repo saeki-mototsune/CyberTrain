@@ -1,5 +1,5 @@
 ---
-source_sha256: 2de9efbc026c57ff6e6b49d0a32372111028c5e3ec0e279e598b7bbab1cba949
+source_sha256: f3d87bf5ae385aad0d4340271e02e7ec8ca371d7883ec38eedc2cf6051ec20ab
 description: Comment une application CyberTrain est construite et exécutée (génération de code à la compilation, sous-systèmes optionnels, vues interprétées, serveur HTTP, SQLite via FFI, boucle de développement) et les différences avec Rails.
 ---
 # Fonctionnement
@@ -177,7 +177,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | N’importe quel nom de colonne&nbsp;; une association peut masquer `errors` | Des identifiants ASCII uniquement&nbsp;; une colonne nommée comme une méthode du framework ou un mot-clé Ruby est générée sous `<column>_column`, une association qui entre en conflit sous un nom de repli ([Noms de colonnes](models.md#column-names)) |
 | `order("lower(title)")`, `order("posts.title")`, `order(params[:sort])` | `order` n’accepte que des listes `column [ASC\|DESC]`&nbsp;; les données de la requête passent par une liste blanche, le SQL brut par `order_sql` ([Tri](models.md#ordering)). Des paramètres mal formés ou trop imbriqués donnent une 400 ([Chaînes de requête et corps](requests.md#query-strings-and-bodies)) |
 | ERB est compilé en méthode&nbsp;; n’importe quel objet, n’importe quelle méthode | Interprété selon une grammaire/table de dispatch fixe ([Langage de templates](template-language.md)) |
-| Propshaft, importmap-rails | La même organisation (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), avec empreinte par `spin run gen` dans `public/assets/`&nbsp;; pas de `bin/importmap pin`, Turbo non fourni ([Assets](assets.md)) |
+| Propshaft, importmap-rails | La même organisation (`app/assets`, `app/javascript`, `vendor/javascript`, `config/importmap.rb`), avec empreinte par `spin run gen` dans `public/assets/`&nbsp;; `cybertrain importmap pin [--download]` au lieu de `bin/importmap pin`, Turbo non fourni ([Assets](assets.md)) |
 | L’i18n de Rails, les dictionnaires de rails-i18n, `I18n.t`, `t(".title")` | La même API et les mêmes clés, l’anglais et le japonais fournis&nbsp;; `config/locales/*.yml` compilés dans le programme par `spin run gen` depuis un sous-ensemble de YAML (sans ancres, alias ni tags), les listes par `I18n.translate_list` ([Internationalisation](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | Les mêmes noms de helpers sur des flux signés, livrés en Server-Sent Events ou en WebSocket depuis une seule table de la base de l’application&nbsp;; pas de classes de canaux ([Temps réel](realtime.md)) |
 | `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` écrit la même structure plus une page d’inscription&nbsp;; les mots de passe utilisent PBKDF2-HMAC-SHA256 (bcrypt demanderait une bibliothèque C&nbsp;; le `String#crypt` de macOS n’a pas bcrypt)&nbsp;; la réinitialisation du mot de passe, la confirmation, le verrouillage et «&nbsp;rester connecté&nbsp;» sont générés aussi, comme les ajouterait Devise ([Authentification](authentication.md)) |

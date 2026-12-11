@@ -899,7 +899,9 @@ module Cybertrain
           # Pins for the import map: a logical name from app/javascript or
           # vendor/javascript, or a URL.
           pin "application"
-          # pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+          # Add an npm package with `cybertrain importmap pin NAME`, or
+          # `cybertrain importmap pin NAME --download` to keep it in
+          # vendor/javascript, for example @hotwired/turbo.
           # pin_all_from "app/javascript/controllers", under: "controllers"
         RUBY
       end

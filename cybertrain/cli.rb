@@ -11,6 +11,7 @@
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | build | spin ARGS...
 #   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
 #   cybertrain update [VERSION] [--skip-test]
+#   cybertrain importmap pin NAME[@VERSION] [--download]
 #   cybertrain secret [--hex] | setup [--force] | doctor | version | help
 #
 # Every command that runs spin first puts a Spinel of the pinned release on
@@ -37,6 +38,7 @@ require "cybertrain/cli/toolchain"
 require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
 require "cybertrain/cli/update"
+require "cybertrain/cli/importmap"
 
 module Cybertrain
   module CLI
@@ -177,6 +179,14 @@ module Cybertrain
             release's own command, exe/cybertrain of the framework package
             the relock fetched (with ruby): it installs its Spinel, then
             generates, compiles and runs as its `cybertrain test` does.
+        cybertrain importmap pin NAME[@VERSION] [--download]
+            Pin the npm package NAME in config/importmap.rb, at VERSION or
+            its latest release, from jsDelivr (with curl). The pin is the
+            URL of jsDelivr's ES module build of that release; with
+            --download the file is saved as vendor/javascript/NAME.js and
+            the pin names it instead, so the application serves it itself.
+            A pin of the same name is replaced. A package that imports
+            other packages can only be pinned by URL.
         --unpinned (with generate, db, migration, server, build or test)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the
@@ -224,6 +234,7 @@ module Cybertrain
       when "build" then run_in_app(unpinned) { |name| build_app(name) }
       when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
       when "update" then run_update(argv)
+      when "importmap" then Importmap.run(".", argv[1, argv.size - 1])
       when "spin" then run_spin_passthrough(argv)
       when "secret"
         puts secret_text(argv[1, argv.size - 1])
