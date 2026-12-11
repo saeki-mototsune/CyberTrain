@@ -1,5 +1,5 @@
 ---
-source_sha256: 1b9f3ae8092633dbeb1cbc7d14aa48278a8a643de961b53e8936581f07a48d75
+source_sha256: b1378cda2869f1d991c7ec1881aabee9f31d136499ebf3a34ec32e536568b6d2
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -266,7 +266,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 ## ヘルパーとフォームビルダー
 
-レシーバーのない呼び出しはすべて `Helpers#helper_call`（`helpers.rb`）に行きます。これは次の順に試します：以下の組み込み。読み込まれたサブシステムのヘルパー（`turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path` は `require "cybertrain/streams"` があるときに存在します）。[コンポーネント](#components)のテンプレートの中なら、そのコンポーネントのビューメソッド（引数もブロックもない呼び出しのとき）。リクエストの中なら、コントローラーの `helper_method` のメソッド（[コンサーンと `helper_method`](requests.md#concerns-and-helper_method)）。`_path`/`_url` で終わる名前は、生成されたルートヘルパー（`Cybertrain::Views.url_resolver` 経由。アプリがリゾルバーを設定するまでは `"no routes"` を出します）。[アプリケーションのヘルパー](#application-helpers)。どれでもなければ `"undefined helper 'name'"` を出します。
+レシーバーのない呼び出しはすべて `Helpers#helper_call`（`helpers.rb`）に行きます。これは次の順に試します：以下の組み込み。読み込まれたサブシステムのヘルパー（`turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path` は `require "cybertrain/streams"` があるときに存在します）。[コンポーネント](#components)のテンプレートの中なら、そのコンポーネントのビューメソッド（ブロックのない呼び出しのとき）。リクエストの中なら、コントローラーの `helper_method` のメソッド（[コンサーンと `helper_method`](requests.md#concerns-and-helper_method)）。`_path`/`_url` で終わる名前は、生成されたルートヘルパー（`Cybertrain::Views.url_resolver` 経由。アプリがリゾルバーを設定するまでは `"no routes"` を出します）。[アプリケーションのヘルパー](#application-helpers)。どれでもなければ `"undefined helper 'name'"` を出します。
 
 | ヘルパー | シグネチャ | 注記と例 |
 | --- | --- | --- |
@@ -421,9 +421,9 @@ end
 <% end %>
 ```
 
-- テンプレートからは、コンポーネントのインスタンス変数がローカル変数（`title`）として、パラメーターのない公開メソッドが名前（`value_text`）で、そして `do` のブロックが出力したもの `content`（ブロックがなければ `""`）が見えます。レイアウトなしでレンダリングされ、パーシャルやほかのコンポーネントをレンダリングでき、パーシャルと同じく `max_render_depth` に数えられます。コンポーネントがレンダリングしたパーシャルからは、コンポーネントのメソッドは見えません。コンポーネントのテンプレート内でディレクトリのないパーシャル名（`render "chip"`）は `app/components/` の下（`app/components/_chip.html.erb`）から探され、ディレクトリ付きの名前（`render "shared/note"`）は通常どおり `app/views/` の下から探されます。
+- テンプレートからは、コンポーネントのインスタンス変数がローカル変数（`title`）として、パラメーターのない公開メソッドが名前（`value_text`）で、パラメーターのある公開メソッドがヘルパーと同じく引数を確かめる呼び出し（`label_for(user, tone: "warm")`）で、そして `do` のブロックが出力したもの `content`（ブロックがなければ `""`）が見えます。レイアウトなしでレンダリングされ、パーシャルやほかのコンポーネントをレンダリングでき、パーシャルと同じく `max_render_depth` に数えられます。コンポーネントがレンダリングしたパーシャルからは、コンポーネントのメソッドは見えません。コンポーネントのテンプレート内でディレクトリのないパーシャル名（`render "chip"`）は `app/components/` の下（`app/components/_chip.html.erb`）から探され、ディレクトリ付きの名前（`render "shared/note"`）は通常どおり `app/views/` の下から探されます。
 - コンポーネントは、パーシャルがパスで指定されるのと同じく、`_component` を除いたスネークケースの名前で指定します：`CardComponent` なら `"card"`、`Admin::UserRowComponent`（`app/components/admin/user_row_component.rb`）なら `"admin/user_row"` です。テンプレートは定数を名指しできません。
-- `spin run gen` は、ヘルパーと同じく字句的な走査から `gen/components.rb` を書きます：クラスの行、`@x =` の代入、パラメーターのない `def`、`initialize` のキーワードです。`initialize` はキーワードだけを取り（省略可能なものは 3 つまで）、テンプレートがなければなりません。キーワードの不足や未知のキーワードはレンダリング時の `ArgumentError` です。未知のコンポーネントは `Cybertrain::Component::Unknown` です：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` は予約されています：その名前の `initialize` のキーワードや `@content` インスタンス変数はブロックの出力で上書きされてしまうので、`spin run gen` はファイルと行を示して拒否します。`app/views/components/` はほかと同じビューのディレクトリのままです（`ComponentsController` のもの）。予約されているのは、コンポーネントのテンプレートが置かれる名前の `app/views/__components/` だけです。
+- `spin run gen` は、ヘルパーと同じく字句的な走査から `gen/components.rb` を書きます：クラスの行、`@x =` の代入、公開の `def` とそのパラメーター（ヘルパーと同じく読みます。ブロック、`*rest`、`...` を取るものは拒否します）、`initialize` のキーワードです。`initialize` はキーワードだけを取り（省略可能なものは 3 つまで）、テンプレートがなければなりません。キーワードの不足や未知のキーワードはレンダリング時の `ArgumentError` です。未知のコンポーネントは `Cybertrain::Component::Unknown` です：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` は予約されています：その名前の `initialize` のキーワードや `@content` インスタンス変数はブロックの出力で上書きされてしまうので、`spin run gen` はファイルと行を示して拒否します。`app/views/components/` はほかと同じビューのディレクトリのままです（`ComponentsController` のもの）。予約されているのは、コンポーネントのテンプレートが置かれる名前の `app/views/__components/` だけです。
 - `cybertrain generate component card title value:integer` は、クラス、そのテンプレート、そして `render_inline` でそれをレンダリングし `assert_select` で確かめるテストを書きます（[ストリームとコンポーネントのテスト](testing.md#testing-streams-and-components)）。
 
 ### リクエストの外でのレンダリング
