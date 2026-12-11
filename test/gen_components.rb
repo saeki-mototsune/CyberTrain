@@ -52,6 +52,22 @@ test "the scan finds the class, its ivars, view methods and keywords" do
   assert_equal ["value"], info.keywords_optional
   assert_equal "__components/card_component.html.erb", info.template
   assert_equal "card", info.component_name
+  assert_equal ["tone"], info.arg_methods.map { |d| d.name }
+end
+
+test "public defs with parameters are callable with arguments; a block parameter is an error" do
+  info = scan("class RowComponent < Cybertrain::Component\n  def label_for(user, suffix = \"\", tone: :plain)\n    user\n  end\n\n  def ok? = true\n\n  def ==(other)\n    false\n  end\n\n  private\n\n  def hidden(x) = x\nend\n", "row_component.rb")
+  assert_equal ["label_for"], info.arg_methods.map { |d| d.name }
+  assert_equal ["ok?"], info.view_methods
+  source = Cybertrain::Gen::ComponentsEmitter.emit([info])
+  assert_includes source, "      Cybertrain::Template::Helpers.helper_arity!(name, args, 1, 2)\n"
+  assert_includes source, "      Cybertrain::Template::Helpers.helper_keywords!(name, kwargs, [\"tone\"], 0)\n"
+  assert_includes source, "      if args.size >= 2 && kwargs.key?(\"tone\") then label_for(args[0], args[1], tone: kwargs[\"tone\"])\n"
+  assert_includes source, "      else label_for(args[0])\n"
+  message = scan_error("class RowComponent < Cybertrain::Component\n  def each_item(items, &block)\n  end\nend\n", "row_component.rb")
+  assert_equal "app/components/row_component.rb:2: RowComponent#each_item takes a block; a template calls a component's methods without one", message
+  message = scan_error("class RowComponent < Cybertrain::Component\n  def all(*items)\n  end\nend\n", "row_component.rb")
+  assert_includes message, "helper parameters must be named"
 end
 
 test "a class that is not a component is skipped, and so is ApplicationComponent" do
@@ -142,6 +158,23 @@ EXPECTED_CARD = <<~'RUBY'
       case name
       when "value_text", "title" then true
       else false
+      end
+    end
+
+    def view_method_with_args?(name)
+      case name
+      when "tone" then true
+      else false
+      end
+    end
+
+    def call_view_method_with(name, args, kwargs)
+      case name
+      when "tone"
+        Cybertrain::Template::Helpers.helper_arity!(name, args, 1, 1)
+        Cybertrain::Template::Helpers.helper_no_keywords!(name, kwargs)
+        tone(args[0])
+      else nil
       end
     end
 

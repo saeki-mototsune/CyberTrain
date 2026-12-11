@@ -13,7 +13,8 @@
 #
 # app/components/card_component.html.erb sees the component's instance
 # variables as locals (`title`), its parameterless public methods by name
-# (`value_text`) and `content`, the block a template passed. `spin run gen`
+# (`value_text`), its public methods with parameters as calls
+# (`label_for(user)`) and `content`, the block a template passed. `spin run gen`
 # writes the per-class tables (gen/components.rb): view_assigns,
 # call_view_method / view_method?, component_name, component_template, and
 # Gen::Components.build, which `render component: "card", title: "x"`
@@ -51,6 +52,23 @@ module Cybertrain
     # names it).
     def view_method?(name)
       false
+    end
+
+    # Whether call_view_method_with answers `name`: a public method with
+    # parameters (gen/components.rb).
+    def view_method_with_args?(name)
+      false
+    end
+
+    # A public method with parameters, by name, with the template's
+    # arguments (args by position, kwargs by keyword name), checked as a
+    # helper's are (gen/components.rb); nil here.
+    # @param name [String]
+    # @param args [Array]
+    # @param kwargs [Hash{String => Object}]
+    # @return [Object]
+    def call_view_method_with(name, args, kwargs)
+      nil
     end
 
     # "card" for CardComponent, "admin/user_row" for Admin::UserRowComponent:

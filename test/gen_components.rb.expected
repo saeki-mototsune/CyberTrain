@@ -1,4 +1,5 @@
 ok   the scan finds the class, its ivars, view methods and keywords
+ok   public defs with parameters are callable with arguments; a block parameter is an error
 ok   a class that is not a component is skipped, and so is ApplicationComponent
 ok   a positional initialize parameter is an error
 ok   a content keyword or @content ivar is an error: content is the block's output
@@ -11,4 +12,4 @@ ok   no components: build always raises
 ok   a component named after its only required keyword gets with_collection and a collection: arm
 ok   an app's own self.with_collection is an error: gen writes it
 ok   the output always ends with the component_builder line
-13 tests, 37 assertions, 0 failures
+14 tests, 46 assertions, 0 failures

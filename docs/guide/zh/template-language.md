@@ -1,5 +1,5 @@
 ---
-source_sha256: 1b9f3ae8092633dbeb1cbc7d14aa48278a8a643de961b53e8936581f07a48d75
+source_sha256: b1378cda2869f1d991c7ec1881aabee9f31d136499ebf3a34ec32e536568b6d2
 ---
 # Cybertrain 模板语言参考
 
@@ -266,7 +266,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 ## 辅助方法与表单构建器
 
-每个不带接收者的调用都交给 `Helpers#helper_call`（`helpers.rb`），它依次尝试：下面的内置辅助方法；已加载子系统的辅助方法（`turbo_stream_from`、`turbo_stream`、`signed_stream_name` 和 `stream_source_path` 在有 `require "cybertrain/streams"` 时才存在）；在[组件](#components)的模板中，该组件的视图方法（调用不带参数也不带块时）；在请求中，控制器的 `helper_method` 方法（[Concern 与 `helper_method`](requests.md#concerns-and-helper_method)）；把以 `_path`/`_url` 结尾的名称当作生成的路由辅助方法（通过 `Cybertrain::Views.url_resolver`，在应用安装解析器之前会抛出 `"no routes"`）；[应用的辅助方法](#application-helpers)；否则抛出 `"undefined helper 'name'"`。
+每个不带接收者的调用都交给 `Helpers#helper_call`（`helpers.rb`），它依次尝试：下面的内置辅助方法；已加载子系统的辅助方法（`turbo_stream_from`、`turbo_stream`、`signed_stream_name` 和 `stream_source_path` 在有 `require "cybertrain/streams"` 时才存在）；在[组件](#components)的模板中，该组件的视图方法（调用不带块时）；在请求中，控制器的 `helper_method` 方法（[Concern 与 `helper_method`](requests.md#concerns-and-helper_method)）；把以 `_path`/`_url` 结尾的名称当作生成的路由辅助方法（通过 `Cybertrain::Views.url_resolver`，在应用安装解析器之前会抛出 `"no routes"`）；[应用的辅助方法](#application-helpers)；否则抛出 `"undefined helper 'name'"`。
 
 | 辅助方法 | 签名 | 说明 / 示例 |
 | --- | --- | --- |
@@ -421,9 +421,9 @@ end
 <% end %>
 ```
 
-- 模板把组件的实例变量看作局部变量（`title`），按名称看到它不带参数的公开方法（`value_text`），以及 `content`，即 `do` 块输出的内容（没有块时为 `""`）。它在没有布局的情况下渲染，可以渲染局部模板和其他组件，并像局部模板一样计入 `max_render_depth`。它渲染的局部模板看不到组件的方法。组件模板中不带目录的局部模板名（`render "chip"`）在 `app/components/` 下查找（`app/components/_chip.html.erb`）；带目录的名字（`render "shared/note"`）照常在 `app/views/` 下查找。
+- 模板把组件的实例变量看作局部变量（`title`），按名称看到它不带参数的公开方法（`value_text`），以调用的形式看到它带参数的公开方法，参数像辅助方法一样被检查（`label_for(user, tone: "warm")`），以及 `content`，即 `do` 块输出的内容（没有块时为 `""`）。它在没有布局的情况下渲染，可以渲染局部模板和其他组件，并像局部模板一样计入 `max_render_depth`。它渲染的局部模板看不到组件的方法。组件模板中不带目录的局部模板名（`render "chip"`）在 `app/components/` 下查找（`app/components/_chip.html.erb`）；带目录的名字（`render "shared/note"`）照常在 `app/views/` 下查找。
 - 组件用去掉 `_component` 的 snake_case 名称来指定，就像局部模板用路径来指定一样：`CardComponent` 为 `"card"`，`Admin::UserRowComponent`（`app/components/admin/user_row_component.rb`）为 `"admin/user_row"`。模板不能指名常量。
-- `spin run gen` 像处理辅助方法一样，通过词法扫描写出 `gen/components.rb`：类定义行、`@x =` 赋值、不带参数的 `def`，以及 `initialize` 的关键字。`initialize` 只接受关键字参数（其中最多三个可选），并且它的模板必须存在；缺少关键字或出现未知关键字在渲染时是 `ArgumentError`。未知的组件是 `Cybertrain::Component::Unknown`：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` 是保留名：同名的 `initialize` 关键字或 `@content` 实例变量会被块的输出覆盖，所以 `spin run gen` 会拒绝它，并指出文件和行号。`app/views/components/` 仍然是和其他目录一样的视图目录（属于 `ComponentsController`）；只有 `app/views/__components/` 是保留的，组件模板就存放在这个名称下。
+- `spin run gen` 像处理辅助方法一样，通过词法扫描写出 `gen/components.rb`：类定义行、`@x =` 赋值、公开的 `def` 及其参数（像辅助方法一样读取；接受块、`*rest` 或 `...` 的会被拒绝），以及 `initialize` 的关键字。`initialize` 只接受关键字参数（其中最多三个可选），并且它的模板必须存在；缺少关键字或出现未知关键字在渲染时是 `ArgumentError`。未知的组件是 `Cybertrain::Component::Unknown`：`` "no component 'crad' (app/components/crad_component.rb, then `spin run gen`)" ``。`content` 是保留名：同名的 `initialize` 关键字或 `@content` 实例变量会被块的输出覆盖，所以 `spin run gen` 会拒绝它，并指出文件和行号。`app/views/components/` 仍然是和其他目录一样的视图目录（属于 `ComponentsController`）；只有 `app/views/__components/` 是保留的，组件模板就存放在这个名称下。
 - `cybertrain generate component card title value:integer` 会写出这个类、它的模板，以及一个用 `render_inline` 渲染它、用 `assert_select` 检查它的测试（[测试流和组件](testing.md#testing-streams-and-components)）。
 
 ### 在请求之外渲染

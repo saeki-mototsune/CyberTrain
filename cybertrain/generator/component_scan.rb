@@ -10,6 +10,9 @@ module Cybertrain
     class ComponentInfo
       attr_reader :file, :class_name, :superclass_name, :ivars, :view_methods, :keywords_required,
         :keywords_optional, :template
+      # The public defs that take parameters, as HelperDefs: a template
+      # calls them with arguments (`<%= label_for(user) %>`).
+      attr_reader :arg_methods
 
       # template: the Views engine name of its .html.erb
       # ("__components/card_component.html.erb").
@@ -23,6 +26,7 @@ module Cybertrain
         @keywords_required = keywords_required
         @keywords_optional = keywords_optional
         @template = template
+        @arg_methods = HelperScan.no_helper_defs
       end
 
       # "card" for CardComponent, "admin/user_row" for Admin::UserRowComponent.
@@ -35,8 +39,11 @@ module Cybertrain
     # Reads app/components/**/*.rb as text (design D4): the `class X <
     # Cybertrain::Component` (or `< ApplicationComponent`) line, the `@x =`
     # assignments (ControllerScan's: the template's locals), the
-    # parameterless public `def`s (ModelScan's: callable by name) and the
-    # keyword parameters of `initialize` (the construction arm). A file
+    # parameterless public `def`s (ModelScan's: callable by name), the
+    # public `def`s with parameters (HelperScan's reading: callable with
+    # arguments, as helpers are; one that takes a block, `*rest` or `...`
+    # is refused) and the keyword parameters of `initialize` (the
+    # construction arm). A file
     # whose class inherits from neither is skipped, and so is
     # ApplicationComponent itself (an abstract base with no template). A
     # `content` keyword or `@content` ivar is an Error (RESERVED_NAME).
@@ -108,6 +115,7 @@ module Cybertrain
         methods = Array.new(0) { "" }
         kw_required = Array.new(0) { "" }
         kw_optional = Array.new(0) { "" }
+        arg_methods = HelperScan.no_helper_defs
         lines = source.lines
         i = 0
         while i < lines.size
@@ -185,7 +193,18 @@ module Cybertrain
             d.keywords_optional.each { |k| kw_optional << k }
           elsif !in_private
             name = ModelScan.view_method_name(line)
-            methods << name if name != "" && !methods.include?(name)
+            if name != ""
+              methods << name unless methods.include?(name)
+            elsif line.start_with?("def ") && !line.start_with?("def self.")
+              text = line
+              start_line = i
+              while HelperScan.open_parens(text) > 0 && i < lines.size
+                text = "#{text} #{lines[i].strip}"
+                i += 1
+              end
+              d = arg_method(file, start_line, text, class_name)
+              arg_methods << d unless d.nil?
+            end
           end
         end
         return nil if class_name == ""
@@ -194,7 +213,28 @@ module Cybertrain
         end
 
         template = "__components/#{rel.delete_suffix(".rb")}.html.erb"
-        ComponentInfo.new(file, class_name, superclass, ivars, methods, kw_required, kw_optional, template)
+        info = ComponentInfo.new(file, class_name, superclass, ivars, methods, kw_required, kw_optional, template)
+        arg_methods.each { |d| info.arg_methods << d unless methods.include?(d.name) }
+        info
+      end
+
+      # The HelperDef of a public `def` with parameters (text: its line,
+      # continued lines joined), or nil for an operator or setter def the
+      # template cannot name. A block parameter, `*rest` or `...` is an
+      # Error, as for a helper.
+      def self.arg_method(file, line_no, text, class_name)
+        return nil unless text.match?(/\Adef\s+[a-z_]\w*[?!]?[\s(]/)
+
+        d = HelperScan.parse_def(file, line_no, text)
+        if d.block?
+          raise Error, "#{file}:#{line_no}: #{class_name}##{d.name} takes a block; a template calls a component's methods without one"
+        end
+        if d.optional.size + d.keywords_optional.size > HelperScan::MAX_OPTIONAL
+          raise Error, "#{file}:#{line_no}: #{class_name}##{d.name} has more than #{HelperScan::MAX_OPTIONAL} optional parameters (each one doubles the call arms)"
+        end
+        d
+      rescue HelperScan::Error => e
+        raise Error, "#{e.message} (#{class_name}##{text[4, text.size - 4].to_s.split(/[\s(]/).first})"
       end
     end
   end
