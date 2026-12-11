@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D126. The framework requires Ruby's time library (2026-12-11)
+
+- Context: `time.iso8601` compiled in a lone program but not in an application: `spin flags` passes `--strict-require`, under which Spinel, like CRuby, has Time#iso8601, #xmlschema, #httpdate and #rfc2822 only after `require "time"` ("unsupported call ... `iso8601`"). The chat example formatted its times with `Cybertrain::Cast.iso8601` instead. Rails applications never require it, as Active Support does.
+- Decision: cybertrain/time_ext.rb, which the core loads, starts with `require "time"`, so those instance methods work in every application, compiled and in the CRuby preview. Its own Time.iso8601, Time.rfc2822 and Time.strptime are defined after the require and so replace the library's. `Cast.iso8601` stays the `as_json` format (UTC, milliseconds).
+- Verification (2026-12-11): compiled and CRuby, test/time_ext.rb; compiled, test/cast_types.rb, test/model.rb, test/zoned_time.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

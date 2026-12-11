@@ -1,5 +1,5 @@
 ---
-source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
+source_sha256: d99798e733e1ab203c25042dba4b8172e5d859f2f249bf75e75a8cf6e4a7e726
 ---
 # 模型与数据库
 
@@ -161,7 +161,7 @@ done
 
 ### 解析时间
 
-`Time.iso8601(text)`、`Time.rfc2822(text)` 和 `Time.strptime(text, format)` 以 Ruby 的名字提供，遇到无法读取的文本都会抛出 `ArgumentError`。`strptime` 接受 `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%`（`%Z` 只接受 `UTC`、`GMT` 或 `Z`）。`Time.at(ms / 1000.0)` 把毫秒纪元转成 Time。
+`Time.iso8601(text)`、`Time.rfc2822(text)` 和 `Time.strptime(text, format)` 以 Ruby 的名字提供，遇到无法读取的文本都会抛出 `ArgumentError`。`strptime` 接受 `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%`（`%Z` 只接受 `UTC`、`GMT` 或 `Z`）。`Time.at(ms / 1000.0)` 把毫秒纪元转成 Time。反方向的 `time.iso8601`（要毫秒用 `iso8601(3)`）、`xmlschema`、`httpdate` 和 `rfc2822` 不需要 `require "time"`：框架已经加载了 Ruby 的 time 库。
 
 ### 时间与时区
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
+source_sha256: d99798e733e1ab203c25042dba4b8172e5d859f2f249bf75e75a8cf6e4a7e726
 ---
 # モデルとデータベース
 
@@ -161,7 +161,7 @@ done
 
 ### 時刻のパース
 
-`Time.iso8601(text)`、`Time.rfc2822(text)`、`Time.strptime(text, format)` が Ruby の名前のまま使え、読めないテキストにはそれぞれ `ArgumentError` を出します。`strptime` が受け付けるのは `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%` です（`%Z` は `UTC`、`GMT`、`Z` のみ）。ミリ秒のエポックは `Time.at(ms / 1000.0)` で Time になります。
+`Time.iso8601(text)`、`Time.rfc2822(text)`、`Time.strptime(text, format)` が Ruby の名前のまま使え、読めないテキストにはそれぞれ `ArgumentError` を出します。`strptime` が受け付けるのは `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%` です（`%Z` は `UTC`、`GMT`、`Z` のみ）。ミリ秒のエポックは `Time.at(ms / 1000.0)` で Time になります。逆向きの `time.iso8601`（ミリ秒まで出すなら `iso8601(3)`）、`xmlschema`、`httpdate`、`rfc2822` には `require "time"` は要りません。フレームワークが Ruby の time ライブラリを読み込んでいます。
 
 ### 時刻とタイムゾーン
 
