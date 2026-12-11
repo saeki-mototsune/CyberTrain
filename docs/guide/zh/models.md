@@ -1,5 +1,5 @@
 ---
-source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
+source_sha256: 2e21dfdf0724ab568ba5a6e2d9d6306db3855ffcd9774e0d5795c8aaa66c4b6f
 ---
 # 模型与数据库
 
@@ -500,6 +500,22 @@ end
 ```
 
 `cybertrain db migrate` 在该版本的事务中重写每个既不是 NULL、也不为空、也还不是密文（以 `1:` 开头）的值，所以再运行一次不会改变任何东西；本身以 `1:` 开头的明文会被当作密文而保持原样。`db rollback` 运行 `decrypt_column :accounts, :api_key`，把文本写回（它也可以写在 `up` 或 `down` 中）。两者都需要 `CYBERTRAIN_ENCRYPTION_KEY`，没有它就在读取任何行之前停止；表还需要一个 `id` 列。在 MySQL 上，版本没有事务，中途失败时已处理的行保持加密，再迁移一次即可完成其余的行。Rails 加密过的值，先在 Rails 应用中解密，再在这里用同样的方式加密。
+
+## 安全令牌
+
+```ruby
+# app/models/api_key.rb
+class ApiKey
+  has_secure_token
+  has_secure_token :invite_code, length: 36
+end
+```
+
+`has_secure_token` 在记录首次创建时,用随机的 Base58 字符串填充一个 string 或 text
+列(不写名字时为 `token`);列中已有值时保持不变。`api_key.regenerate_token` 写入
+新令牌并保存记录,`ApiKey.generate_unique_secure_token` 不需要记录就返回一个新令牌。
+`length:` 默认为 24,不能更短;不支持 `on: :initialize`,所以令牌在 `save` 时
+而不是 `new` 时出现。与 Rails 一样,不会在表中检查重复:请给该列加唯一索引。
 
 ## 分页
 

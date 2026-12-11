@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D124. `has_secure_token` fills a random Base58 token when a record is created (2026-12-11)
+
+- Context: the chat example gave each bot user a token with a hand-written `before_create` and `SecureRandom`, because CyberTrain had no `has_secure_token`. Rails models use it for API keys, invitations and links.
+- Decision: `has_secure_token :name, length: 24` registers a `before_create` callback that fills the column with `Cybertrain::Crypto.base58(length)` when it is blank, as Rails does. The model generator reads the line, checks that the column exists and is string or text, and emits `regenerate_<name>`, which writes a new token and saves. `generate_unique_secure_token(length:)` answers a token without a record. A length under 24 and any `on:` other than `:create` are refused (Spinel has no `after_initialize` hook to run `on: :initialize`). Uniqueness is left to a unique index, as in Rails.
+- Verification (2026-12-11): compiled, test/secure_token.rb, test/model.rb, test/gen_models_compiles.rb; CRuby, test/gen_models.rb and test/gen_model_validation.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

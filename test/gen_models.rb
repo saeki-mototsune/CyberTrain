@@ -3652,6 +3652,25 @@ def encrypts_error(line)
   end
 end
 
+# `has_secure_token` (docs/design.md D124): the scan reads the attribute,
+# the emitter writes regenerate_<attribute>, a missing or non-text column is
+# refused with the file and line.
+test "has_secure_token: the scan reads the attribute and the emitter writes regenerate_<attribute>" do
+  source = "class Post\n  has_secure_token :title, length: 36\n  has_secure_token\n  has_secure_token(:title)\nend\n"
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)
+  assert_equal ["title", "token"], info.secure_tokens
+  assert_equal [2, 3], info.secure_token_lines
+  src = encrypted_emit("has_secure_token :title")
+  assert_lines(src, ["def regenerate_title = regenerate_secure_token(:title)"])
+  refute emit_for("posts").include?("regenerate_")
+  assert_equal "app/models/post.rb:2: has_secure_token :secret names no column of posts",
+               encrypts_error("has_secure_token :secret")
+  assert_equal "app/models/post.rb:2: has_secure_token :created_at: the token goes in a string or text column " \
+               "(created_at is datetime)", encrypts_error("has_secure_token :created_at")
+  assert_equal "app/models/post.rb:2: has_secure_token takes the attribute as a Symbol: has_secure_token :name",
+               encrypts_error("has_secure_token \"title\"")
+end
+
 test "scan_source reads encrypts lines: the names in order, each once, with its line" do
   source = "class Post\n  encrypts :body\n  encrypts(:title, :body)\n  def encrypts_note = 1\nend\n"
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)

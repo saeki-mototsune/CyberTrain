@@ -30,7 +30,7 @@ module Cybertrain
       attr_reader :file, :class_name, :view_methods, :scopes, :associations, :custom_validations,
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
-                  :concern_names, :concern_from
+                  :concern_names, :concern_from, :secure_tokens, :secure_token_lines
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -53,6 +53,17 @@ module Cybertrain
         @include_validates = Array.new(0) { 0 }
         @concern_names = Array.new(0) { "" }
         @concern_from = Array.new(0) { 0 }
+        @secure_tokens = Array.new(0) { "" }
+        @secure_token_lines = Array.new(0) { 0 }
+      end
+
+      # A `has_secure_token` line's attribute, once each.
+      def add_secure_token(name, line)
+        return nil if @secure_tokens.include?(name)
+
+        @secure_tokens << name
+        @secure_token_lines << line
+        nil
       end
 
       def add_include(name, line, validates)
@@ -203,6 +214,7 @@ module Cybertrain
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
+        has_secure_token generate_unique_secure_token secure_token_length
         hash inspect to_s then raise fail
       ]
 
@@ -257,6 +269,8 @@ module Cybertrain
         defined = Array.new(0) { "" }
         encrypted = Array.new(0) { "" }
         encrypted_lines = Array.new(0) { 0 }
+        secure_tokens = Array.new(0) { "" }
+        secure_token_lines = Array.new(0) { 0 }
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
         includes = Array.new(0) { "" }
@@ -327,6 +341,9 @@ module Cybertrain
               encrypted << name
               encrypted_lines << lineno
             end
+          elsif def_indent < 0 && secure_token_line?(line)
+            secure_tokens << secure_token_on(file, line, lineno)
+            secure_token_lines << lineno
           elsif def_indent < 0 && raw.match?(ControllerScan::INCLUDE_LINE)
             names_text = ""
             im = raw.match(ControllerScan::INCLUDE_LINE)
@@ -380,6 +397,7 @@ module Cybertrain
                              defined, encrypted, encrypted_lines, unique, unique_lines)
         includes.each_with_index { |name, k| info.add_include(name, include_lines[k], include_validates[k]) }
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
+        secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         info
       end
 
@@ -509,6 +527,31 @@ module Cybertrain
         rest = line[8, line.size - 8].lstrip
         rest.start_with?(":") || rest.start_with?("(") || rest.start_with?("{") || rest == "do" ||
           rest.start_with?("do ") || rest.start_with?("do|")
+      end
+
+      # A `has_secure_token` macro line: alone, or followed by a space or `(`.
+      def self.secure_token_line?(line)
+        line == "has_secure_token" || line.start_with?("has_secure_token ") || line.start_with?("has_secure_token(")
+      end
+
+      # The attribute of `has_secure_token :name, length: 36` (`token` when
+      # the line names none); the options are the macro's to check when the
+      # model loads. A first argument that is not a Symbol raises Error.
+      def self.secure_token_on(file, line, lineno)
+        rest = line[16, line.size - 16].to_s.strip
+        rest = rest[1, rest.size - 1].to_s.lstrip if rest.start_with?("(")
+        return "token" if rest == "" || rest == ")" || !rest.start_with?(":") && rest.include?(":")
+
+        unless rest.start_with?(":")
+          raise Error, "#{file}:#{lineno}: has_secure_token takes the attribute as a Symbol: has_secure_token :name"
+        end
+
+        name = word_at(rest, 1)
+        if name == ""
+          raise Error, "#{file}:#{lineno}: has_secure_token takes the attribute as a Symbol: has_secure_token :name"
+        end
+
+        name
       end
 
       # An `encrypts` macro line: `encrypts` then anything but `=` or `.`
