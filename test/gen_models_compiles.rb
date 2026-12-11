@@ -239,6 +239,57 @@ test "a NOT NULL json column starts as {} and round-trips a Hash" do
   assert_equal '{"b":"two"}', Cybertrain::Cast.str(raw[0]["extras"])
 end
 
+# Issue #358: load_row keeps a json column's text and the reader parses it
+# on its first call. What shows from outside: a record saved without
+# reading the column writes its stored text back byte for byte (a parse
+# and JSON.generate would have dropped the space), an assignment made
+# before the first read is what the reader answers, and records reached
+# through includes read their columns the same way.
+test "a json column is parsed on its first read, not when the row is loaded" do
+  reset_tables
+  post = Post.create(title: "Lazy")
+  comment = Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "a")
+  Cybertrain::DB.with do |c|
+    c.execute("UPDATE comments SET extras = ? WHERE id = ?", ['{"a": 1}', comment.id])
+    c.execute("UPDATE posts SET meta = ? WHERE id = ?", ['{"m": "x"}', post.id])
+  end
+  unread = Comment.find(comment.id)
+  unread.commenter = "bea"
+  assert unread.save
+  raw = Cybertrain::DB.with { |c| c.execute("SELECT extras, commenter FROM comments WHERE id = ?", [comment.id]) }
+  assert_equal '{"a": 1}', Cybertrain::Cast.str(raw[0]["extras"])
+  assert_equal "bea", Cybertrain::Cast.str(raw[0]["commenter"])
+
+  read = Comment.find(comment.id)
+  assert_equal 1, Cybertrain::Cast.int(read.extras["a"])
+  assert_equal 1, Cybertrain::Cast.int(Cybertrain::Cast.hash(read.read_attribute(:extras))["a"])
+  read.extras["b"] = 2
+  assert read.save
+  raw = Cybertrain::DB.with { |c| c.execute("SELECT extras FROM comments WHERE id = ?", [comment.id]) }
+  assert_equal '{"a":1,"b":2}', Cybertrain::Cast.str(raw[0]["extras"])
+
+  assigned = Comment.find(comment.id)
+  assigned.extras = { "z" => 3 }
+  assert_equal 3, Cybertrain::Cast.int(assigned.extras["z"])
+  assert_nil assigned.extras["a"]
+  written = Comment.find(comment.id)
+  written.write_attribute(:extras, { "w" => 4 })
+  assert_equal({ "w" => 4 }, written.read_attribute(:extras))
+  assert written.save
+  assert_equal 4, Cybertrain::Cast.int(Comment.find(comment.id).extras["w"])
+
+  # A nullable column: NULL reads nil, text reads as its Hash, to_json too.
+  assert_equal "x", Cybertrain::Cast.str(Post.find(post.id).meta["m"])
+  assert_includes Post.find(post.id).to_json, '"meta":{"m":"x"}'
+  Cybertrain::DB.with { |c| c.execute("UPDATE posts SET meta = NULL WHERE id = ?", [post.id]) }
+  assert_nil Post.find(post.id).meta
+
+  loaded = Post.includes(:comments).where(id: post.id).to_a
+  children = loaded[0].comments.to_a
+  assert_equal 1, children.size
+  assert_equal 4, Cybertrain::Cast.int(children[0].extras["w"])
+end
+
 test "column_type and decimal_scale answer per column from the schema" do
   rel = Post.all
   assert_equal :decimal, rel.column_type("price")

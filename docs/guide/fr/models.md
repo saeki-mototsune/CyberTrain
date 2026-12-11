@@ -1,5 +1,5 @@
 ---
-source_sha256: 6b65daded23bd44742128357a8b39b270ed3cba218f63c89341523ee6726ca90
+source_sha256: d87e463f4a86261e28c02143835ebd6facb2e514ffb7e6a220d00425f2c0e9d6
 ---
 # Modèles et base de données
 
@@ -253,6 +253,16 @@ Un texte affecté qui n’est pas du JSON valide devient `{}`. Un Array à la
 racine n’est pas pris en charge&nbsp;: stockez-le dans une colonne `text` et
 lisez-le avec `Cast.array`. `where` sur une colonne json lève
 `ArgumentError`, et `pluck` répond son texte stocké.
+
+Une colonne json est analysée au premier appel de son lecteur, et non au
+chargement de la ligne, comme Rails la désérialise&nbsp;: une liste qui ne lit
+jamais une grande colonne json des lignes qu’elle charge, y compris par
+`includes`, ne paie jamais son analyse. Enregistrer un enregistrement dont la
+colonne json n’a été ni lue ni affectée réécrit le texte stocké tel quel&nbsp;;
+une validation de la colonne la lit, et donc l’analyse. Le code de
+`app/models` lit la colonne par son lecteur (`meta`, `self.meta`), pas par son
+ivar&nbsp;: jusqu’à la première lecture ou affectation, `@meta` contient une
+valeur provisoire.
 
 ### Dates-heures et `db normalize`
 

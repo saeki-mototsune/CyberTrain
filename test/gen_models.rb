@@ -1598,8 +1598,6 @@ test "decimal reads as Float, json as Hash and date as Date" do
   assert_lines(phase2_source, [
     '@price = Cybertrain::Cast.float_or_nil(row["price"])',
     '@amount = Cybertrain::Cast.float(row["amount"])',
-    '@meta = Cybertrain::Cast.hash_or_nil(row["meta"])',
-    '@extras = Cybertrain::Cast.json_hash(row["extras"])',
     '@day = Cybertrain::Cast.date_or_nil(row["day"])',
     '@due_on = Cybertrain::Cast.date(row["due_on"])',
     'when :price then @price = Cybertrain::Cast.float_or_nil(value)',
@@ -1618,14 +1616,72 @@ test "decimal reads as Float, json as Hash and date as Date" do
   refute_line(phase2_source, 'when :due_on then @due_on = Cybertrain::Cast.date(value)')
 end
 
+test "a json column keeps its text in load_row and parses it on the reader's first call (issue #358)" do
+  source = phase2_source
+  assert_lines(source, [
+    '@meta__json = Cybertrain::Cast.str_or_nil(row["meta"])',
+    '@meta = Cybertrain::Cast::JSON_PENDING',
+    '@extras__json = Cybertrain::Cast.str_or_nil(row["extras"])',
+    '@extras = Cybertrain::Cast::JSON_PENDING',
+    'attr_writer :meta, :extras',
+    'when :meta then self.meta',
+    'when :extras then self.extras'
+  ])
+  refute_line(source, '@meta = Cybertrain::Cast.hash_or_nil(row["meta"])')
+  # The two json columns are not in the attr_accessor line.
+  assert_lines(source, ["attr_accessor :price, :amount, :loose, :whole, :day, :due_on, :big, :ratio, :flag, :data, :name, :notes, :at"])
+  assert_includes source, indent_body(<<~'RUBY')
+    def meta
+      if @meta.equal?(Cybertrain::Cast::JSON_PENDING)
+        @meta = Cybertrain::Cast.hash_or_nil(@meta__json)
+        @meta__json = nil
+      end
+      @meta
+    end
+  RUBY
+  assert_includes source, indent_body(<<~'RUBY')
+    def extras
+      if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
+        @extras = Cybertrain::Cast.json_hash(@extras__json)
+        @extras__json = nil
+      end
+      @extras
+    end
+  RUBY
+end
+
+test "read_attribute calls a json column's reader with self., so a column named name is not the parameter" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "labels" do |t|
+      t.json "name"
+    end
+  end
+  source = Cybertrain::Gen::ModelsEmitter.emit(definition.table("labels"), definition, [], [])
+  assert_lines(source, ["when :name then self.name"])
+  refute_line(source, "when :name then name")
+end
+
+test "a column whose ivar is a json column's text ivar is refused" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "events" do |t|
+      t.json "meta"
+      t.string "meta__json"
+    end
+  end
+  message = assert_raises(ArgumentError) do
+    Cybertrain::Gen::ModelsEmitter.emit(definition.table("events"), definition, [], [])
+  end
+  assert_includes message, "column \"meta__json\" is the ivar @meta__json the json column \"meta\" keeps its text in"
+end
+
 test "to_row rounds a decimal to its scale, writes json as text and a date through to_sql" do
   assert_lines(phase2_source, [
     '"price" => Cybertrain::Cast.round_scale_or_nil(@price, 2),',
     '"amount" => Cybertrain::Cast.round_scale(@amount, 8),',
     '"loose" => Cybertrain::Cast.to_sql(@loose),',
     '"whole" => Cybertrain::Cast.round_scale(@whole, 0),',
-    '"meta" => Cybertrain::Cast.json_text(@meta),',
-    '"extras" => Cybertrain::Cast.json_text(@extras),',
+    '"meta" => Cybertrain::Cast.pending_json_text(@meta, @meta__json),',
+    '"extras" => Cybertrain::Cast.pending_json_text(@extras, @extras__json),',
     '"day" => Cybertrain::Cast.to_sql(@day),',
     '"due_on" => Cybertrain::Cast.to_sql(@due_on),'
   ])
@@ -1637,7 +1693,9 @@ test "initial values: decimal as a float, NOT NULL json as an empty Hash, dates 
     '@amount = 0.0',
     '@whole = 3.0',
     '@meta = nil',
+    '@meta__json = nil',
     '@extras = Cybertrain::Cast.empty_hash',
+    '@extras__json = nil',
     '@day = nil',
     '@due_on = nil'
   ])

@@ -268,7 +268,16 @@ class Comment < Cybertrain::Model
   def model_name = "Comment"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-  attr_accessor :post_id, :commenter, :body, :approved, :extras, :seen_on, :due_on, :created_at, :updated_at
+  attr_accessor :post_id, :commenter, :body, :approved, :seen_on, :due_on, :created_at, :updated_at
+  attr_writer :extras
+
+  def extras
+    if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
+      @extras = Cybertrain::Cast.json_hash(@extras__json)
+      @extras__json = nil
+    end
+    @extras
+  end
 
   validates :seen_on, presence: true
   validates :due_on, presence: true
@@ -287,6 +296,7 @@ class Comment < Cybertrain::Model
     @body = ""
     @approved = Cybertrain::Cast.bool_or_nil(false)
     @extras = Cybertrain::Cast.empty_hash
+    @extras__json = nil
     @seen_on = nil
     @due_on = Cybertrain::Cast.date_or_nil("2026-01-01")
     @created_at = nil
@@ -311,7 +321,8 @@ class Comment < Cybertrain::Model
     @commenter = Cybertrain::Cast.str(row["commenter"])
     @body = Cybertrain::Cast.str(row["body"])
     @approved = Cybertrain::Cast.bool_or_nil(row["approved"])
-    @extras = Cybertrain::Cast.json_hash(row["extras"])
+    @extras__json = Cybertrain::Cast.str_or_nil(row["extras"])
+    @extras = Cybertrain::Cast::JSON_PENDING
     @seen_on = Cybertrain::Cast.date(row["seen_on"])
     @due_on = Cybertrain::Cast.date(row["due_on"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
@@ -327,7 +338,7 @@ class Comment < Cybertrain::Model
     when :commenter then @commenter
     when :body then @body
     when :approved then @approved
-    when :extras then @extras
+    when :extras then self.extras
     when :seen_on then @seen_on
     when :due_on then @due_on
     when :created_at then @created_at
@@ -362,7 +373,7 @@ class Comment < Cybertrain::Model
       "commenter" => Cybertrain::Cast.to_sql(@commenter),
       "body" => Cybertrain::Cast.to_sql(@body),
       "approved" => Cybertrain::Cast.to_sql(@approved),
-      "extras" => Cybertrain::Cast.json_text(@extras),
+      "extras" => Cybertrain::Cast.pending_json_text(@extras, @extras__json),
       "seen_on" => Cybertrain::Cast.to_sql(@seen_on),
       "due_on" => Cybertrain::Cast.to_sql(@due_on),
       "created_at" => Cybertrain::Cast.to_sql(@created_at),

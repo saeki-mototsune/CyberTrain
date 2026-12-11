@@ -516,7 +516,10 @@ module Cybertrain
         src = +""
         names = table.columns.map { |c| c.name }
         quoted = names.map { |n| "\"#{n}\"" }.join(", ")
-        symbols = names.map { |n| ":#{reader_name(n)}" }.join(", ")
+        # A json column parses its text on first read (lazy_json_reader):
+        # its reader is a `def`, its writer the plain attr_writer.
+        symbols = table.columns.reject { |c| lazy_json?(c) }.map { |c| ":#{reader_name(c.name)}" }.join(", ")
+        lazy_symbols = table.columns.select { |c| lazy_json?(c) }.map { |c| ":#{reader_name(c.name)}" }.join(", ")
         src << "class #{model} < Cybertrain::Model\n"
         src << "  def self.table_name = \"#{table.name}\"\n"
         src << "  def self.column_names = [\"id\", #{quoted}]\n"
@@ -545,14 +548,19 @@ module Cybertrain
 
           src << "  " << shadow_note("column", n) << "\n"
         end
-        src << "  attr_accessor #{symbols}\n"
+        src << "  attr_accessor #{symbols}\n" unless symbols == ""
+        src << "  attr_writer #{lazy_symbols}\n" unless lazy_symbols == ""
         src << "\n"
+        table.columns.each { |c| src << lazy_json_reader(c) if lazy_json?(c) }
         src << emit_date_presence(table)
         src << emit_decimal_range(table)
         src << emit_association_rules(plans)
         src << "  def initialize(attrs = {})\n"
         src << "    super()\n"
-        table.columns.each { |c| src << "    #{ivar_name(c.name)} = #{initial_value(c)}\n" }
+        table.columns.each do |c|
+          src << "    #{ivar_name(c.name)} = #{initial_value(c)}\n"
+          src << "    #{json_text_ivar(c.name)} = nil\n" if lazy_json?(c)
+        end
         plans.each { |plan| src << association_ivars(plan) }
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
@@ -569,7 +577,14 @@ module Cybertrain
         src << "\n"
         src << "  def load_row(row)\n"
         src << "    set_id(Cybertrain::Cast.int(row[\"id\"]))\n"
-        table.columns.each { |c| src << "    #{ivar_name(c.name)} = #{load_expression(c, encrypted)}\n" }
+        table.columns.each do |c|
+          if lazy_json?(c)
+            src << "    #{json_text_ivar(c.name)} = Cybertrain::Cast.str_or_nil(row[\"#{c.name}\"])\n"
+            src << "    #{ivar_name(c.name)} = Cybertrain::Cast::JSON_PENDING\n"
+          else
+            src << "    #{ivar_name(c.name)} = #{load_expression(c, encrypted)}\n"
+          end
+        end
         src << "    mark_persisted!\n"
         src << "    nil\n"
         src << "  end\n"
@@ -577,7 +592,11 @@ module Cybertrain
         src << "  def read_attribute(name)\n"
         src << "    case name\n"
         src << "    when :id then @id\n"
-        table.columns.each { |c| src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)}\n" }
+        table.columns.each do |c|
+          # `self.`: a column named `name` would otherwise read the parameter.
+          value = lazy_json?(c) ? "self.#{reader_name(c.name)}" : ivar_name(c.name)
+          src << "    when #{attribute_keys(c.name)} then #{value}\n"
+        end
         src << "    else nil\n"
         src << "    end\n"
         src << "  end\n"
@@ -856,6 +875,36 @@ module Cybertrain
         column.null ? "Cybertrain::Crypto.decrypt_or_nil(#{read})" : "Cybertrain::Crypto.decrypt(#{read})"
       end
 
+      # A json column is read lazily (issue #358): load_row keeps the
+      # stored text in json_text_ivar and puts Cast::JSON_PENDING in the
+      # attribute's ivar; the reader parses the text the first time it is
+      # called (hash_or_nil for a nullable column, json_hash for a NOT NULL
+      # one, as load_row used to) and drops it. A list that never reads a
+      # json column of the rows it loads, through includes too, never
+      # parses it, as Rails' lazy deserialization. Assigning through the
+      # attr_writer or write_attribute replaces the placeholder, so the
+      # reader then answers that value; to_row writes an unread column's
+      # stored text back as it is (Cast.pending_json_text). A json column
+      # cannot be encrypted (model_validation), so the text is the cell's.
+      def self.lazy_json?(column) = column.type == :json
+
+      # The ivar that holds a json column's unparsed text: `@meta__json`.
+      def self.json_text_ivar(column_name) = ivar_name(column_name) + "__json"
+
+      # The reader of a json column (lazy_json?).
+      def self.lazy_json_reader(column)
+        ivar = ivar_name(column.name)
+        text = json_text_ivar(column.name)
+        src = +"  def #{reader_name(column.name)}\n"
+        src << "    if #{ivar}.equal?(Cybertrain::Cast::JSON_PENDING)\n"
+        src << "      #{ivar} = Cybertrain::Cast.#{cast_for(column)}(#{text})\n"
+        src << "      #{text} = nil\n"
+        src << "    end\n"
+        src << "    #{ivar}\n"
+        src << "  end\n\n"
+        src
+      end
+
       # What to_row binds for a column: bind_expression's, and for an
       # encrypted column the payload of its text (a fresh nonce on every
       # save; encrypt_or_nil keeps a nullable one's nil, stored as NULL).
@@ -877,7 +926,7 @@ module Cybertrain
         ivar = ivar_name(column.name)
         case column.type
         when :binary then "Cybertrain::DB::Blob.wrap(#{ivar})"
-        when :json then "Cybertrain::Cast.json_text(#{ivar})"
+        when :json then "Cybertrain::Cast.pending_json_text(#{ivar}, #{json_text_ivar(column.name)})"
         when :decimal
           return "Cybertrain::Cast.to_sql(#{ivar})" if column.scale < 0
 
