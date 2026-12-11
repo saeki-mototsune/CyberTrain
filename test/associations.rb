@@ -911,6 +911,47 @@ test "has_many readers are Relations; read_association gives an Array" do
   assert_equal 2, size
 end
 
+class User
+  def call_view_method(name)
+    case name
+    when :shout then name_shout
+    else nil
+    end
+  end
+
+  def name_shout = "#{name.upcase}!"
+end
+
+class Note
+  def read_association(name)
+    case name
+    when :user then self.user
+    else nil
+    end
+  end
+end
+
+test "as_json takes only:, except:, methods: and include: as Rails' does" do
+  reset_tables
+  ann = User.create(name: "ann")
+  Profile.create(user_id: ann.id, bio: "hi")
+  Note.create(user_id: ann.id, body: "a")
+  Note.create(user_id: ann.id, body: "b")
+  bob = User.create(name: "bob")
+  assert_equal({ "name" => "ann" }, ann.as_json(only: [:name]))
+  assert_equal({ "name" => "ann" }, ann.as_json(except: "id"))
+  assert_equal({ "id" => ann.id, "name" => "ann", "shout" => "ANN!" }, ann.as_json(methods: :shout))
+  json = ann.as_json(only: :name, include: [:notes, :profile])
+  assert_equal %({"name":"ann","notes":[{"id":#{ann.notes.first.id},"user_id":#{ann.id},"body":"a"},) +
+               %({"id":#{ann.notes.where(body: "b").first.id},"user_id":#{ann.id},"body":"b"}],) +
+               %("profile":{"id":#{ann.profile.id},"user_id":#{ann.id},"bio":"hi"}}), JSON.generate(json)
+  note = Note.find_by(body: "a")
+  assert_equal %({"body":"a","user":{"name":"ann","notes":[{"body":"a"},{"body":"b"}]}}),
+               note.to_json(only: [:body], include: { user: { only: [:name], include: { notes: { only: [:body] } } } })
+  assert_equal %({"name":"bob","profile":null,"notes":[]}), bob.to_json(only: :name, include: { profile: {}, notes: {} })
+  assert_equal %({"id":#{bob.id},"name":"bob"}), bob.to_json
+end
+
 test "a nullable belongs_to answers nil for a nil key and caches the parent per key" do
   reset_tables
   ann = User.create(name: "ann")

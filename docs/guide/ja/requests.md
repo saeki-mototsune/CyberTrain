@@ -1,5 +1,5 @@
 ---
-source_sha256: 00edaa7237921ff62fae8842dbcc1c2992da2a9ac59863446c5cb32f28084fbf
+source_sha256: 17861eebcc4e187eb5a1abe350b830769374069b1057d668689d8535e73168da
 ---
 # リクエスト
 
@@ -78,6 +78,14 @@ def show
     format.turbo_stream
   end
 end
+```
+
+`as_json` と `to_json` は Rails と同じオプションを取ります。`only:` と `except:` はカラムを選び、`methods:` はモデルの引数なしのビュー用メソッドを加え、`include:` は関連を加えます（Symbol、Array、または関連ごとのオプションの Hash。has_many は配列になります）：
+
+```ruby
+render json: @message.as_json(only: [:id, :body], methods: :edited,
+                              include: { user: { only: [:id, :name] } })
+# => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
 コレクター（`Cybertrain::FormatCollector`）には `html`、`json`、`turbo_stream`、`csv`、`xml`、`text`、`any` があります。最初にマッチした宣言がその場でブロックを実行するので、ブロックからアクションのインスタンス変数が見えます。ブロックのない宣言は、そのフォーマットのアクションのテンプレートを描画します（`show.html.erb` はレイアウトの中、`show.turbo_stream.erb` はレイアウトなし）。どれもマッチしなければ `406 Not Acceptable` を返します。`any` は `:unknown` 以外のどのフォーマットにもマッチします。Turbo はフォームを `text/vnd.turbo-stream.html, text/html` を求めて送ります。このリクエストのフォーマットは `:turbo_stream` で、`format.turbo_stream` のないアクションは Rails と同じく `format.html` で応えます（`.turbo_stream` の拡張子はそのフォーマットだけを求めます）。同じフォールバックは、html 以外のフォーマットと並べて `text/html` か `*/*` を挙げるどの `Accept` にも働きます。html のテンプレートしかないアクションに `application/json, text/plain, */*` を送るクライアントは、406 ではなく html を受け取ります。フォールバックはブロックを html のためにもう一度実行するので、`format.` の行以外の文はブロックの中で二度実行されます。ブロックには `format.` の行だけを書いてください。`q=0` の付いた項目はその型を拒否します。`application/json, text/html;q=0` には、`*/*` が並んでいてもいなくても html は返りません。

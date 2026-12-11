@@ -125,6 +125,17 @@ def show
 end
 ```
 
+`as_json` and `to_json` take Rails' options: `only:` and `except:` pick
+the columns, `methods:` adds argless view methods of the model, and
+`include:` adds associations (a Symbol, an Array, or a Hash of each
+association's own options), a has_many as an array:
+
+```ruby
+render json: @message.as_json(only: [:id, :body], methods: :edited,
+                              include: { user: { only: [:id, :name] } })
+# => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
+```
+
 The collector (`Cybertrain::FormatCollector`) has `html`, `json`,
 `turbo_stream`, `csv`, `xml`, `text` and `any`. The first declaration that
 matches runs its block at once, so the block sees the action's instance
