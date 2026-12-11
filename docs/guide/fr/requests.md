@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
+source_sha256: d9d5e9e8a72d78dd678b8a2dadd4a77679619d256855d69bf1cd8d544ad98482
 ---
 # Requêtes
 
@@ -78,6 +78,18 @@ def show
     format.turbo_stream
   end
 end
+```
+
+`as_json` et `to_json` prennent les options de Rails&nbsp;: `only:` et
+`except:` choisissent les colonnes, `methods:` ajoute des méthodes de vue
+sans argument du modèle, et `include:` ajoute des associations (un Symbol, un
+Array, ou un Hash des options propres à chaque association), un has_many en
+tableau&nbsp;:
+
+```ruby
+render json: @message.as_json(only: [:id, :body], methods: :edited,
+                              include: { user: { only: [:id, :name] } })
+# => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
 Le collecteur (`Cybertrain::FormatCollector`) a `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` et `any`. La première déclaration qui correspond exécute son bloc aussitôt, si bien que le bloc voit les variables d’instance de l’action&nbsp;; une déclaration sans bloc rend le template de l’action pour ce format (`show.html.erb` dans le layout, `show.turbo_stream.erb` sans). Quand aucune ne correspond, la réponse est `406 Not Acceptable`. `any` correspond à tout format sauf `:unknown`. Turbo soumet un formulaire en demandant `text/vnd.turbo-stream.html, text/html`&nbsp;: une telle requête a le format `:turbo_stream`, et une action sans `format.turbo_stream` répond par son `format.html`, comme dans Rails (une extension `.turbo_stream` ne demande que ce format). Le même repli couvre tout `Accept` qui liste `text/html` ou `*/*` à côté d’un format autre que html&nbsp;: un client qui envoie `application/json, text/plain, */*` à une action qui n’a qu’un template html reçoit le html, pas une 406. Le repli exécute le bloc une seconde fois, pour html, donc une instruction du bloc autre que les lignes `format.` s’exécute deux fois&nbsp;: gardez dans le bloc les seules lignes `format.`. Une entrée avec `q=0` refuse son type&nbsp;: `application/json, text/html;q=0` ne reçoit pas de html, qu’il y ait `*/*` à côté ou non.
