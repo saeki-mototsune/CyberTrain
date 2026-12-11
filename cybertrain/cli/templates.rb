@@ -541,9 +541,9 @@ module Cybertrain
             No `constraints`, `mount` or glob segments.
           - Session values are Strings only.
           - JSON is `render json:` with Hashes and Arrays (no jbuilder).
-          - CSRF runs before routing: exempt an API by path with
-            `c.csrf_exempt_prefixes = ["/api/"]` in `config/app.rb`, not
-            `skip_forgery_protection`.
+          - An API that authenticates its callers itself skips CSRF with
+            `skip_forgery_protection` in its controller (or by path, with
+            `c.csrf_exempt_prefixes = ["/api/"]` in `config/app.rb`).
           - `GET /up` is built in; do not route it.
 
           Models

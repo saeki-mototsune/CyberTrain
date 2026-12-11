@@ -21,6 +21,7 @@ require "cybertrain/active_support"
 require "cybertrain/http/cookies"
 require "cybertrain/cookie_jar"
 require "cybertrain/i18n"
+require "cybertrain/middleware/csrf_protection"
 
 module Cybertrain
   class UnknownCallback < StandardError
@@ -91,6 +92,7 @@ module Cybertrain
   class Controller
     CALLBACKS = {}   # class name => Array<Callback>
     SKIPS = {}       # class name => Array<Callback> (kind :skip, by name)
+    FORGERY_SKIPS = {} # class name => Array<Callback> (skip_forgery_protection)
     RESCUES = {}     # class name => Array<RescueHandler>
     # class name => its content_security_policy (a typed seed, emptied:
     # NOTES rule 9).
@@ -377,6 +379,55 @@ module Cybertrain
     # @api public
     def self.allow_unauthenticated_access(only: [], except: [])
       skip_before_action(:require_authentication, only: only, except: except)
+    end
+
+    # Leaves the CSRF token check out for this controller and its
+    # subclasses, for every action or for `only:` / `except:` some, as in
+    # Rails: an API whose clients send a credential of their own instead
+    # of a session's token.
+    #
+    #     class Api::MessagesController < ApplicationController
+    #       skip_forgery_protection
+    #
+    # CsrfProtection still reads the token first; once any controller
+    # declares this, a request whose token fails goes on to the router,
+    # and an action this does not cover answers 403 before its callbacks
+    # run (docs/design.md D127). `c.csrf_exempt_prefixes` exempts paths
+    # instead, before the session is read.
+    # @param only [Array<Symbol>] skip the check for these actions only
+    # @param except [Array<Symbol>] skip it for every action but these
+    # @return [nil]
+    # @api public
+    def self.skip_forgery_protection(only: [], except: [])
+      (FORGERY_SKIPS[self.name] ||= []) << Callback.new(:skip, :verify_authenticity_token, nil, only, except, -1)
+      CsrfProtection.defer!
+      nil
+    end
+
+    # Whether skip_forgery_protection, in klass or an ancestor, covers
+    # action (the class is passed in, as for lineage).
+    # @param klass [Class]
+    # @param action [Symbol]
+    # @return [Boolean]
+    # @api private
+    def self.forgery_protection_skipped?(klass, action)
+      return false if FORGERY_SKIPS.empty?
+
+      names = Controller.lineage(klass)
+      i = 0
+      while i < names.size
+        list = FORGERY_SKIPS[names[i]]
+        unless list.nil?
+          j = 0
+          while j < list.size
+            return true if list[j].applies?(action)
+
+            j += 1
+          end
+        end
+        i += 1
+      end
+      false
     end
 
     # The skips that apply to klass: its own and its ancestors', up to
@@ -1414,6 +1465,12 @@ module Cybertrain
       # (Application#call and ContextHandler#call clear it per request too;
       # this covers a controller run without them).
       I18n.locale = nil
+      # A failed CSRF token CsrfProtection passed on (D127): 403 unless
+      # skip_forgery_protection covers this action; no callback runs.
+      if @ctx.forgery_failed && !Controller.forgery_protection_skipped?(self.class, action)
+        CsrfProtection.reject(@response)
+        return nil
+      end
       Controller.assign_csp_policy(@ctx, self.class)
       # Built once per request and walked by both passes.
       chain = Controller.chain_for(self.class)

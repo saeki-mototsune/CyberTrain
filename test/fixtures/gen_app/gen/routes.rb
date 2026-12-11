@@ -4,32 +4,32 @@ require "cybertrain/generator/url_support"
 module Gen
   module Routes
     def self.build(router)
-      router.add("GET", "/", "root") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }
-      router.add("GET", "/posts/search", "search_posts") { |ctx| PostsController.new(ctx).process(:search) { |c| c.search } }
-      router.add("GET", "/posts/:id/preview", "preview_post") { |ctx| PostsController.new(ctx).process(:preview) { |c| c.preview } }
-      router.add("POST", "/posts/:post_id/comments", "post_comments") { |ctx| CommentsController.new(ctx).process(:create) { |c| c.create } }
-      router.add("DELETE", "/posts/:post_id/comments/:id", "post_comment") { |ctx| CommentsController.new(ctx).process(:destroy) { |c| c.destroy } }
-      router.add("GET", "/posts", "posts") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }
-      router.add("POST", "/posts", "") { |ctx| PostsController.new(ctx).process(:create) { |c| c.create } }
-      router.add("GET", "/posts/new", "new_post") { |ctx| PostsController.new(ctx).process(:new) { |c| c.new_action } }
-      router.add("GET", "/posts/:id/edit", "edit_post") { |ctx| PostsController.new(ctx).process(:edit) { |c| c.edit } }
-      router.add("GET", "/posts/:id", "post") { |ctx| PostsController.new(ctx).process(:show) { |c| c.show } }
-      router.add("PATCH", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }
-      router.add("PUT", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }
-      router.add("DELETE", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:destroy) { |c| c.destroy } }
-      router.add("GET", "/about", "about") { |ctx| PagesController.new(ctx).process(:about) { |c| c.about } }
-      router.add("GET", "/v1/about", "v1_about") { |ctx| PagesController.new(ctx).process(:about) { |c| c.about } }
-      router.add("GET", "/profile/refresh", "refresh_profile") { |ctx| PagesController.new(ctx).process(:refresh) { |c| c.refresh } }
-      router.add("GET", "/profile", "profile") { |ctx| PagesController.new(ctx).process(:show) { |c| c.show } }
-      router.add("GET", "/old-posts/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/posts/%{id}", 301) }
-      router.add("GET", "/files/:name", "files_name", false) { |ctx| PagesController.new(ctx).process(:file) { |c| c.file } }
-      router.add("GET", "/gated/:id", "gated_id") { |ctx| GatedController.new(ctx).process(:show) { |c| c.show } }
-      router.add("GET", "/admin/jobs", "") { |ctx| CybertrainJobsController.new(ctx).process(:index) { |c| c.index } }
-      router.add("POST", "/admin/jobs/retry_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry_all) { |c| c.retry_all_action } }
-      router.add("POST", "/admin/jobs/discard_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard_all_failed) { |c| c.discard_all_failed_action } }
-      router.add("POST", "/admin/jobs/:id/retry", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry) { |c| c.retry_action } }
-      router.add("POST", "/admin/jobs/:id/discard", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard) { |c| c.discard_action } }
-      router.add("POST", "/admin/jobs/:id/delete", "") { |ctx| CybertrainJobsController.new(ctx).process(:delete) { |c| c.delete_action } }
+      router.add_action("GET", "/", "root") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/posts/search", "search_posts") { |ctx| PostsController.new(ctx).process(:search) { |c| c.search } }
+      router.add_action("GET", "/posts/:id/preview", "preview_post") { |ctx| PostsController.new(ctx).process(:preview) { |c| c.preview } }
+      router.add_action("POST", "/posts/:post_id/comments", "post_comments") { |ctx| CommentsController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("DELETE", "/posts/:post_id/comments/:id", "post_comment") { |ctx| CommentsController.new(ctx).process(:destroy) { |c| c.destroy } }
+      router.add_action("GET", "/posts", "posts") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("POST", "/posts", "") { |ctx| PostsController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/posts/new", "new_post") { |ctx| PostsController.new(ctx).process(:new) { |c| c.new_action } }
+      router.add_action("GET", "/posts/:id/edit", "edit_post") { |ctx| PostsController.new(ctx).process(:edit) { |c| c.edit } }
+      router.add_action("GET", "/posts/:id", "post") { |ctx| PostsController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("PATCH", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("PUT", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("DELETE", "/posts/:id", "") { |ctx| PostsController.new(ctx).process(:destroy) { |c| c.destroy } }
+      router.add_action("GET", "/about", "about") { |ctx| PagesController.new(ctx).process(:about) { |c| c.about } }
+      router.add_action("GET", "/v1/about", "v1_about") { |ctx| PagesController.new(ctx).process(:about) { |c| c.about } }
+      router.add_action("GET", "/profile/refresh", "refresh_profile") { |ctx| PagesController.new(ctx).process(:refresh) { |c| c.refresh } }
+      router.add_action("GET", "/profile", "profile") { |ctx| PagesController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/old-posts/:id", "") { |ctx| Cybertrain::Router.redirect_to(ctx, "/posts/%{id}", 301) }
+      router.add_action("GET", "/files/:name", "files_name", false) { |ctx| PagesController.new(ctx).process(:file) { |c| c.file } }
+      router.add_action("GET", "/gated/:id", "gated_id") { |ctx| GatedController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/admin/jobs", "") { |ctx| CybertrainJobsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("POST", "/admin/jobs/retry_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry_all) { |c| c.retry_all_action } }
+      router.add_action("POST", "/admin/jobs/discard_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard_all_failed) { |c| c.discard_all_failed_action } }
+      router.add_action("POST", "/admin/jobs/:id/retry", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry) { |c| c.retry_action } }
+      router.add_action("POST", "/admin/jobs/:id/discard", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard) { |c| c.discard_action } }
+      router.add_action("POST", "/admin/jobs/:id/delete", "") { |ctx| CybertrainJobsController.new(ctx).process(:delete) { |c| c.delete_action } }
       router
     end
 
