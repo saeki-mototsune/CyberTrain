@@ -1,5 +1,5 @@
 ---
-source_sha256: 8bec1a7d16744777b554cf793ad0aadaa24a4e4c61635a3bb6e4fcb5dbd87315
+source_sha256: a1dbef70e82698f19967fb5b5a33c8363c6e0455befeb3848fb508a9d46d2970
 ---
 # 测试应用
 
@@ -180,7 +180,7 @@ end
 
 在块中，表单需要测试请求过的某个页面中的 `authenticity_token`；块结束时一切都会恢复，即使块中的断言失败也是如此，而测试自己设置的东西（上传根目录、时区、语言区域、日志级别）会保留。
 
-**登录。** `cybertrain generate authentication` 会写出 `test/support/session_test_helper.rb`，它被包含进每个集成测试：`sign_in_as users(:one)`（夹具用户的密码是 `"password"`；`remember: true` 会勾选“保持登录”）、`sign_out`、`authenticity_token_in(response.body)`（页面中第一个表单的令牌，用于 `with_forgery_protection` 中的请求），以及 `open_session`，即有自己 Cookie 的第二个浏览器（`phone = open_session`，然后 `phone.sign_in_as users(:two)` 和 `phone.get ...`）。每个请求都来自 `127.0.0.1`；需要另一个客户端地址的测试自己创建 `client = Cybertrain::Test::Client.new(Cybertrain::Test.app)` 并设置 `client.peer_address = "203.0.113.7"`（客户端自己的方法是 `client.get(path, headers)` 和 `client.post(path, fields, headers)`）。
+**登录。** `cybertrain generate authentication` 会写出 `test/support/session_test_helper.rb`，它被包含进每个集成测试：`sign_in_as users(:one)`（夹具用户的密码是 `"password"`；`remember: true` 会勾选“保持登录”）、`sign_out`、`authenticity_token_in(response.body)`（页面中第一个表单的令牌，用于 `with_forgery_protection` 中的请求），以及 `open_session`，即有自己 Cookie 的第二个浏览器（`phone = open_session`，然后 `phone.sign_in_as users(:two)` 和 `phone.get ...`）。每个请求都来自 `127.0.0.1`；应当来自另一个客户端地址的请求，与 Rails 一样用 `headers: { "REMOTE_ADDR" => "203.0.113.7" }` 指明。这个地址只属于该请求（它不会作为请求头发送，下一个请求，包括跟随的重定向，又来自 `127.0.0.1`）。
 
 ## 断言
 

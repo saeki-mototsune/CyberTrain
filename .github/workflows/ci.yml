@@ -146,7 +146,7 @@ jobs:
   # runs everything, and so does a run whose changed files cannot be listed.
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: avrea-ubuntu-26.04-1-vcpu
     timeout-minutes: 5
     outputs:
       framework: ${{ steps.decide.outputs.framework }}
@@ -233,7 +233,7 @@ jobs:
   # well as docs/api/, and it takes under a minute.
   api-docs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: avrea-ubuntu-26.04-1-vcpu
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -375,7 +375,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: avrea-ubuntu-26.04-4-vcpu
     # Provisional until the first runs of ten shards are read (see above).
     timeout-minutes: 45
     steps:
@@ -526,7 +526,7 @@ jobs:
   mysql-tests:
     needs: changes
     if: needs.changes.outputs.framework == 'true'
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ matrix.shard == 0 && 'avrea-ubuntu-26.04-4-vcpu-8gb' || 'avrea-ubuntu-26.04-4-vcpu' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -622,7 +622,7 @@ jobs:
   mysql-blog:
     needs: changes
     if: needs.changes.outputs.framework == 'true'
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: avrea-ubuntu-26.04-4-vcpu
     timeout-minutes: 45
     services:
       mysql:
@@ -752,7 +752,7 @@ jobs:
       fail-fast: false
       matrix:
         leg: ${{ fromJSON(needs.changes.outputs.e2e_legs) }}
-    runs-on: avrea-ubuntu-26.04-2-vcpu
+    runs-on: ${{ contains(fromJSON('["auth-signup", "auth-invite", "auth-confirmable", "auth-upgrade04", "auth-upgrade04-confirmable"]'), matrix.leg) && 'avrea-ubuntu-26.04-4-vcpu' || 'avrea-ubuntu-26.04-2-vcpu' }}
     # Provisional until the first runs of the legs are read: the legs are
     # expected to take 10 to 25 minutes.
     timeout-minutes: 45
