@@ -231,7 +231,7 @@ module Cybertrain
     # another model's counter_cache counts in.
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
-                  :custom_validations, :counter_columns
+                  :custom_validations, :counter_columns, :secure_tokens
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -244,6 +244,13 @@ module Cybertrain
         @condition_methods = condition_methods
         @custom_validations = custom_validations
         @counter_columns = counter_columns
+        @secure_tokens = Array.new(0) { "" }
+      end
+
+      # The columns of the model's `has_secure_token` lines, checked.
+      def assign_secure_tokens(names)
+        @secure_tokens = names
+        nil
       end
 
       # The element a typed empty Array of these is declared with.
@@ -305,8 +312,34 @@ module Cybertrain
           names = info.condition_methods
           validations = info.custom_validations
         end
-        ValidatedModel.new(table, model, plans, encrypted, scopes, dispatched_view_methods(table, plans, view_methods),
-                           names, validations, counter_columns_on(table, definition, infos))
+        validated = ValidatedModel.new(table, model, plans, encrypted, scopes,
+                                       dispatched_view_methods(table, plans, view_methods),
+                                       names, validations, counter_columns_on(table, definition, infos))
+        validated.assign_secure_tokens(secure_token_columns(model, table, infos))
+        validated
+      end
+
+      # The columns `class_name`'s model file declares `has_secure_token`
+      # on, checked against `table`: each must be one of its string or text
+      # columns, else ModelScan::Error with the file and line.
+      def self.secure_token_columns(class_name, table, infos)
+        out = Array.new(0) { "" }
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          info.secure_tokens.each_with_index do |name, i|
+            at = "#{info.file}:#{info.secure_token_lines[i]}: has_secure_token :#{name}"
+            type = :none
+            table.columns.each { |c| type = c.type if c.name == name }
+            raise ModelScan::Error, "#{at} names no column of #{table.name}" if type == :none
+            unless type == :string || type == :text
+              raise ModelScan::Error, "#{at}: the token goes in a string or text column (#{name} is #{type})"
+            end
+
+            out << name
+          end
+        end
+        out
       end
 
       def self.no_plans
