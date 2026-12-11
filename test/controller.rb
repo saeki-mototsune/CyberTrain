@@ -149,6 +149,14 @@ class PostsController < ApplicationController
     head :created, location: "/x\r\nSet-Cookie: a=b"
   end
 
+  def lf_location
+    head :created, location: "/x\nSet-Cookie: a=b"
+  end
+
+  def bad_status_location
+    head :no_such_status, location: "/x"
+  end
+
   def moved
     redirect_to "/x", status: :see_other
   end
@@ -419,6 +427,8 @@ def dispatch(action, deny = false)
   when :destroy then c.process(:destroy) { |x| x.destroy }
   when :created then c.process(:created) { |x| x.created }
   when :split_location then c.process(:split_location) { |x| x.split_location }
+  when :lf_location then c.process(:lf_location) { |x| x.lf_location }
+  when :bad_status_location then c.process(:bad_status_location) { |x| x.bad_status_location }
   when :moved then c.process(:moved) { |x| x.moved }
   when :explode then c.process(:explode) { |x| x.explode }
   when :missing_key then c.process(:missing_key) { |x| x.missing_key }
@@ -524,6 +534,13 @@ end
 
 test "head refuses a location with CR or LF" do
   assert_raises("ArgumentError") { dispatch(:split_location) }
+  assert_raises("ArgumentError") { dispatch(:lf_location) }
+end
+
+test "head with an unknown status sets no Location" do
+  c = PostsController.new(build_ctx(false))
+  assert_raises("ArgumentError") { c.process(:bad_status_location) { |x| x.bad_status_location } }
+  assert c.response.header("Location").nil?
 end
 
 test "redirect_to with a symbolic status" do

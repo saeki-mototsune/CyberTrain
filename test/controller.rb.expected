@@ -13,6 +13,7 @@ ok   head :no_content sends an empty body
 ok   head :created, location: adds a Location header
 ok   head without location: sends no Location header
 ok   head refuses a location with CR or LF
+ok   head with an unknown status sets no Location
 ok   redirect_to with a symbolic status
 ok   before_action { |c| c.head :forbidden } sends 403
 ok   before_action { |c| c.redirect_to ..., status: :see_other } sends 303
@@ -45,4 +46,4 @@ ok   the locale is reset per action: a keep-alive pair, the first sets ja
 ok   a jobs page guarded by require_authentication alone does not let a visitor in
 ok   a jobs page guarded by another method keeps authentication in front of it
 ok   with skip_before_action: :require_authentication, require_admin alone answers: 404 to a visitor
-47 tests, 213 assertions, 0 failures
+48 tests, 216 assertions, 0 failures
