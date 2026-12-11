@@ -1,5 +1,5 @@
 ---
-source_sha256: 63a21333a85578262d4992e34286281d87181f221280d3ec5657fc58a152cdb6
+source_sha256: ed4e10ad93d7432e75245dcec92a9edceef9618006c53269b6dd49debc71c99a
 ---
 # Tester une application
 
@@ -354,6 +354,8 @@ pour chaque test&nbsp;:
   `post`, `patch` ou `put` envoie la requête en multipart&nbsp;; le fichier
   est lu dans `test/fixtures/files/`.
 - `as: :json` sur `post`, `patch`, `put` ou `delete` envoie `params:` en corps JSON (`Content-Type` et `Accept` à `application/json`), que l’application lit dans `params` comme celui d’un client. Contrairement à Rails, le chemin ne reçoit pas de `.json`.
+- Une String dans `params:` de `post`, `patch`, `put` ou `delete` est le corps lui-même, envoyé tel quel (`post api_notes_path, params: "Deployed", headers: { "Content-Type" => "text/plain" }`)&nbsp;; sans en-tête `Content-Type`, il est étiqueté `application/json` avec `as: :json` et `application/x-www-form-urlencoded` sinon.
+- `response.parsed_body` lit une réponse JSON (`application/json` ou un type `+json`) avec `JSON.parse` (`response.parsed_body["title"]`) et renvoie tout autre corps comme son texte.
 - `headers:` prend le nom de l’en-tête, ou la forme `HTTP_ACCEPT` de Rails.
 - Les helpers de chemin de `config/routes.rb` fonctionnent comme dans un
   contrôleur. Un helper `*_url` écrit `http://www.example.com/...`&nbsp;; une

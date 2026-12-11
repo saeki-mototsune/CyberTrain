@@ -2026,6 +2026,12 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D130. An integration test sends a String body, and reads `response.parsed_body` (2026-12-11)
+
+- Context: `params:` took only a Hash, so a test of an API that reads a plain-text body had to drive `Cybertrain::Test::Client#request` itself, and a JSON answer was read with `JSON.parse(response.body)`; the chat example's bot API tests did both. Rails' integration tests send a String `params:` as the body and read `response.parsed_body`.
+- Decision: post, patch, put and delete send a String `params:` as the body unchanged, with the Content-Type the headers name, else `application/json` under `as: :json` and `application/x-www-form-urlencoded` otherwise (Rails' defaults); a PUT goes as PUT. `SpinelHttp::Response#parsed_body`, reopened in cybertrain/test/client.rb so only test programs carry it, answers `JSON.parse(body)` for `application/json` or a `+json` type and the body text otherwise (Rails' HTML document has no counterpart: no HTML parser). Spinel compiles the String-or-Hash parameter and the JSON-or-String return as polymorphic values, and `response.parsed_body["title"]` indexes the parsed value directly.
+- Verification (2026-12-11): compiled, test/test_integration.rb; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

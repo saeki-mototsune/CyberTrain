@@ -20,4 +20,6 @@ ok   Date, Time, Float, Integer, booleans and nil in params: are sent as the cas
 ok   as: :json sends post, patch, put and delete params as a JSON body
 ok   an Array in params: is sent as a list, key[] once a value, as a form sends it
 ok   fixture_file_upload in params: sends post, patch and put as multipart/form-data
-22 tests, 226 assertions, 0 failures
+ok   a String params: is the body itself, labelled by the headers or by as:
+ok   response.parsed_body reads a JSON body, and answers any other as its text
+24 tests, 235 assertions, 0 failures
