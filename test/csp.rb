@@ -110,9 +110,11 @@ def stack_names(app)
 end
 
 test "the header sits inside RequestLogger's place, outside the stream endpoint" do
+  # No CsrfProtection: booted in the test environment without assigning
+  # csrf (docs/design.md D133).
   assert_equal ["Cybertrain::RequestId", "Cybertrain::ContentSecurityPolicyHeader", "Cybertrain::Stream::Endpoint", "Cybertrain::HealthCheck",
                 "Cybertrain::Static", "Cybertrain::MethodOverride", "Cybertrain::SessionStore",
-                "Cybertrain::CsrfProtection", "Cybertrain::Router"], stack_names(APP)
+                "Cybertrain::Router"], stack_names(APP)
 end
 
 test "the policy is written per response with a fresh nonce" do
