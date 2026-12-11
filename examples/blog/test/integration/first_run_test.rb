@@ -35,8 +35,8 @@ class FirstRunTest < ActionDispatch::IntegrationTest
   end
 
   test "/setup is a 404 to another machine, through a proxy, and once a user exists" do
-    res = browser_at("203.0.113.7").get(setup_link)
-    assert_equal 404, res.status
+    get setup_link, headers: { "REMOTE_ADDR" => "203.0.113.7" }
+    assert_response :not_found
     get setup_link, headers: { "x-forwarded-for" => "203.0.113.7" }
     assert_response :not_found
     get setup_link
@@ -47,8 +47,8 @@ class FirstRunTest < ActionDispatch::IntegrationTest
   end
 
   test "POST /setup from another machine, or without the token, creates nothing" do
-    res = browser_at("203.0.113.7").post("/setup", Cybertrain::Test.flatten_params(setup_form("s3cr3t-s3cr3t", "s3cr3t-s3cr3t")))
-    assert_equal 404, res.status
+    post "/setup", params: setup_form("s3cr3t-s3cr3t", "s3cr3t-s3cr3t"), headers: { "REMOTE_ADDR" => "203.0.113.7" }
+    assert_response :not_found
     user = { email_address: " Ann@Example.com ", password: "s3cr3t-s3cr3t", password_confirmation: "s3cr3t-s3cr3t" }
     post "/setup", params: { token: "0123456789abcdef0123456789abcdef", user: user }
     assert_response :not_found
@@ -58,18 +58,18 @@ class FirstRunTest < ActionDispatch::IntegrationTest
   end
 
   test "BLOG_SETUP_OPEN opens /setup to any address with the token until a user exists" do
-    browser = browser_at("203.0.113.7")
+    away = { "REMOTE_ADDR" => "203.0.113.7" }
     Cybertrain.config.set_bool_setting(:setup_open, true)
-    res = browser.get(setup_link)
-    without = browser.get("/setup")
+    with_token = get(setup_link, headers: away).status
+    without = get("/setup", headers: away).status
     Cybertrain.config.set_bool_setting(:setup_open, false)
-    assert_equal 200, res.status
-    assert_equal 404, without.status
+    assert_equal 200, with_token
+    assert_equal 404, without
     create_user
     Cybertrain.config.set_bool_setting(:setup_open, true)
-    res = browser.get(setup_link)
+    after = get(setup_link, headers: away).status
     Cybertrain.config.set_bool_setting(:setup_open, false)
-    assert_equal 404, res.status
+    assert_equal 404, after
   end
 
   # With forgery protection on, the page's own token is accepted.
@@ -156,15 +156,6 @@ class FirstRunTest < ActionDispatch::IntegrationTest
   # /setup with this process's token, the link the boot warning prints.
   def setup_link
     "/setup?token=#{SetupController.setup_token}"
-  end
-
-  # A browser on another machine: the test's own requests come from
-  # 127.0.0.1, and an integration test cannot change that, so this one
-  # is a Cybertrain::Test::Client (its responses are checked by status).
-  def browser_at(address)
-    browser = Cybertrain::Test::Client.new(Cybertrain::Test.app)
-    browser.peer_address = address
-    browser
   end
 
   # The first user, made as the user command makes one.

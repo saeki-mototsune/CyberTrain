@@ -5,7 +5,8 @@
 # assert_response /
 # assert_redirected_to beside the top-level forms (one shared check
 # each), *_url targets on the test host reduced to their
-# path (another host refused), Rails' header names and status Symbols,
+# path (another host refused), Rails' header names (REMOTE_ADDR as the
+# request's address) and status Symbols,
 # Cybertrain::Test.flatten_params, with_forgery_protection (put back when
 # an assertion in it fails), and the bundle's boot silencing the request
 # log. A small application (articles kept in memory, routes in
@@ -104,6 +105,16 @@ class ArticlesController < Cybertrain::Controller
                   "id=#{params[:id]} title=#{note[:title]} n=#{note[:n]} draft=#{note[:draft]} tags=#{note.list(:tags).join("+")}"
   end
 
+  # The address the request came from, and whether a REMOTE_ADDR header
+  # reached the application.
+  def address
+    render plain: "#{request.remote_addr} loopback=#{request.loopback?} header=#{request.header("REMOTE_ADDR")}"
+  end
+
+  def address_hop
+    redirect_to "/address", status: :see_other
+  end
+
   # A multipart form: the text field, then the file's name, declared type
   # and size (and the bytes' checksum), as the action sees them.
   def upload
@@ -138,6 +149,8 @@ def build_router
   %w[GET POST PATCH PUT DELETE].each do |verb|
     router.add(verb, "/notes/:id", "note") { |ctx| ArticlesController.new(ctx).process(:json_echo) { |c| c.json_echo } }
   end
+  router.add("GET", "/address", "address") { |ctx| ArticlesController.new(ctx).process(:address) { |c| c.address } }
+  router.add("POST", "/address", "address") { |ctx| ArticlesController.new(ctx).process(:address_hop) { |c| c.address_hop } }
   router.add("POST", "/uploads", "uploads") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
   router.add("PATCH", "/uploads/:id", "upload") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
   router.add("PUT", "/uploads/:id", "upload") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
@@ -412,6 +425,26 @@ class JsonTest < ActionDispatch::IntegrationTest
   end
 end
 
+class AddressTest < ActionDispatch::IntegrationTest
+  def test_remote_addr
+    get "/address"
+    assert_equal "127.0.0.1 loopback=true header=", response.body
+    get "/address", headers: { "REMOTE_ADDR" => "203.0.113.7" }
+    assert_equal "203.0.113.7 loopback=false header=", response.body
+    # each request names its own; none is 127.0.0.1 again
+    get "/address"
+    assert_equal "127.0.0.1 loopback=true header=", response.body
+    post "/address", headers: { "REMOTE_ADDR" => "203.0.113.8" }
+    assert_redirected_to "/address"
+    follow_redirect!
+    assert_equal "127.0.0.1 loopback=true header=", response.body
+    other = ActionDispatch::IntegrationTest.new
+    other.get "/address", headers: { "REMOTE_ADDR" => "198.51.100.1" }
+    assert_equal "198.51.100.1 loopback=false header=", other.response.body
+    nil
+  end
+end
+
 class ListTest < ActionDispatch::IntegrationTest
   def test_lists
     begin
@@ -645,6 +678,10 @@ end
 
 test "fixture_file_upload in params: sends post, patch and put as multipart/form-data" do
   UploadTest.new.test_uploads
+end
+
+test "headers: { \"REMOTE_ADDR\" => ip } sets the address one request comes from" do
+  AddressTest.new.test_remote_addr
 end
 
 Cybertrain::Test.run!
