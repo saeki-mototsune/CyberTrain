@@ -200,7 +200,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, Session.where(user_id: ann.id).count
     assert_equal 1, Session.count
     # The fixtures' users are still there.
-    assert_equal 2, User.people.count
+    assert_equal 2, User.not_bot.count
     refute signed_in?("ann@example.com")
     refute browser_signed_in?(phone, "ann@example.com")
     assert browser_signed_in?(bobs, "two@example.com")
@@ -221,7 +221,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     delete "/account", params: { password: "password" }
     assert_redirected_to "/session/new"
     assert_equal "one@example.com", User.find(ann.id).email_address
-    assert_equal 2, User.people.count
+    assert_equal 2, User.not_bot.count
     # Signed in, the browser comes back to the page it asked for, which
     # the nav links to.
     sign_in_as ann
@@ -308,11 +308,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as two
     # Fields the form does not have, sent with the right password: ignored.
     update_account("password", { password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD,
-                                 admin: "1", failed_attempts: "7", locked_until: "2099-01-01 00:00:00" })
+                                 role: "administrator", failed_attempts: "7", locked_until: "2099-01-01 00:00:00" })
     assert_redirected_to "/account/edit"
     changed = User.find(two.id)
     assert changed.authenticate(NEW_PASSWORD)
-    assert_equal false, changed.admin?
+    assert changed.member?
     assert_equal 0, changed.failed_attempts
     assert_nil changed.locked_until
   end

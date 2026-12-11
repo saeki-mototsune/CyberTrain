@@ -8,7 +8,7 @@
       <% @bots.each do |bot| %>
         <tr>
           <td><%= avatar(bot) %> <%= bot.name %></td>
-          <td><code><%= bot.bot_token %></code></td>
+          <td><code><%= bot.bot_key %></code> <%= button_to t(".reset_key"), key_admin_bot_path(bot), method: :patch %></td>
           <td><%= button_to t(".delete"), admin_bot_path(bot), method: :delete, data: { turbo_confirm: t(".confirm_delete") } %></td>
         </tr>
       <% end %>
@@ -23,6 +23,5 @@
     <div class="actions"><%= f.submit t(".create") %></div>
   <% end %>
   <h2><%= t(".usage") %></h2>
-  <pre class="code">curl -H "Authorization: Bearer TOKEN" -H "Content-Type: text/plain" \
-     --data "Deployed!" http://HOST/api/rooms/ROOM_ID/messages</pre>
+  <pre class="code">curl --data "Deployed!" http://HOST/rooms/ROOM_ID/BOT_KEY/messages</pre>
 </div>

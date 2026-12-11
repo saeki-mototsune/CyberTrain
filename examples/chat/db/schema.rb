@@ -1,4 +1,4 @@
-Cybertrain::Schema.define(version: "20261209140004") do |s|
+Cybertrain::Schema.define(version: "20261211120000") do |s|
   s.create_table "boosts" do |t|
     t.integer "message_id", null: false
     t.integer "user_id", null: false
@@ -46,13 +46,13 @@ Cybertrain::Schema.define(version: "20261209140004") do |s|
   s.create_table "users" do |t|
     t.string "email_address", null: false
     t.string "password_digest", null: false
-    t.boolean "admin", null: false, default: "false"
     t.integer "failed_attempts", null: false, default: "0"
     t.datetime "locked_until"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "name", null: false, default: "''"
     t.string "bot_token"
+    t.integer "role", null: false, default: "0"
   end
 
   s.add_index "boosts", ["message_id"], name: "index_boosts_on_message_id"

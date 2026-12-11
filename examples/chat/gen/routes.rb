@@ -41,8 +41,12 @@ module Gen
       router.add_action("GET", "/users/:id", "user") { |ctx| UsersController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("POST", "/users/:id/direct", "user_direct") { |ctx| DirectsController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("GET", "/search", "search") { |ctx| SearchesController.new(ctx).process(:index) { |c| c.index } }
-      router.add_action("GET", "/api/rooms/:room_id/messages", "api_room_messages") { |ctx| Api::MessagesController.new(ctx).process(:index) { |c| c.index } }
-      router.add_action("POST", "/api/rooms/:room_id/messages", "api_rooms_room_id_messages") { |ctx| Api::MessagesController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/rooms/:room_id/:bot_key/messages", "room_bot_messages") { |ctx| Messages::ByBotsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("POST", "/rooms/:room_id/:bot_key/messages", "rooms_room_id_bot_key_messages") { |ctx| Messages::ByBotsController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("PATCH", "/rooms/:room_id/:bot_key/messages/:id", "room_bot_message") { |ctx| Messages::ByBotsController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("PUT", "/rooms/:room_id/:bot_key/messages/:id", "rooms_room_id_bot_key_messages_id") { |ctx| Messages::ByBotsController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("DELETE", "/rooms/:room_id/:bot_key/messages/:id", "") { |ctx| Messages::ByBotsController.new(ctx).process(:destroy) { |c| c.destroy } }
+      router.add_action("PATCH", "/admin/bots/:id/key", "key_admin_bot") { |ctx| Admin::BotsController.new(ctx).process(:reset_key) { |c| c.reset_key } }
       router.add_action("GET", "/admin/bots", "admin_bots") { |ctx| Admin::BotsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("POST", "/admin/bots", "") { |ctx| Admin::BotsController.new(ctx).process(:create) { |c| c.create } }
       router.add_action("DELETE", "/admin/bots/:id", "admin_bot") { |ctx| Admin::BotsController.new(ctx).process(:destroy) { |c| c.destroy } }
@@ -106,10 +110,16 @@ module Gen
       when "user_direct_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/users/#{Cybertrain::Gen.segment(args[0])}/direct", options)
       when "search_path" then Cybertrain::Gen.with_options("/search", options)
       when "search_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/search", options)
-      when "api_room_messages_path" then Cybertrain::Gen.with_options("/api/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options)
-      when "api_room_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/api/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options)
-      when "api_rooms_room_id_messages_path" then Cybertrain::Gen.with_options("/api/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options)
-      when "api_rooms_room_id_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/api/rooms/#{Cybertrain::Gen.segment(args[0])}/messages", options)
+      when "room_bot_messages_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
+      when "room_bot_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
+      when "rooms_room_id_bot_key_messages_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
+      when "rooms_room_id_bot_key_messages_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages", options)
+      when "room_bot_message_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "room_bot_message_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "rooms_room_id_bot_key_messages_id_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "rooms_room_id_bot_key_messages_id_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "key_admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options)
+      when "key_admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options)
       when "admin_bots_path" then Cybertrain::Gen.with_options("/admin/bots", options)
       when "admin_bots_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots", options)
       when "admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}", options)
@@ -317,20 +327,44 @@ module Gen
       Cybertrain.url_root + search_path(options)
     end
 
-    def api_room_messages_path(room, options = {})
-      Cybertrain::Gen.with_options("/api/rooms/#{Cybertrain::Gen.segment(room)}/messages", options)
+    def room_bot_messages_path(room, bot_key, options = {})
+      Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(room)}/#{Cybertrain::Gen.segment(bot_key)}/messages", options)
     end
 
-    def api_room_messages_url(room, options = {})
-      Cybertrain.url_root + api_room_messages_path(room, options)
+    def room_bot_messages_url(room, bot_key, options = {})
+      Cybertrain.url_root + room_bot_messages_path(room, bot_key, options)
     end
 
-    def api_rooms_room_id_messages_path(room, options = {})
-      Cybertrain::Gen.with_options("/api/rooms/#{Cybertrain::Gen.segment(room)}/messages", options)
+    def rooms_room_id_bot_key_messages_path(room, bot_key, options = {})
+      Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(room)}/#{Cybertrain::Gen.segment(bot_key)}/messages", options)
     end
 
-    def api_rooms_room_id_messages_url(room, options = {})
-      Cybertrain.url_root + api_rooms_room_id_messages_path(room, options)
+    def rooms_room_id_bot_key_messages_url(room, bot_key, options = {})
+      Cybertrain.url_root + rooms_room_id_bot_key_messages_path(room, bot_key, options)
+    end
+
+    def room_bot_message_path(room, bot_key, message, options = {})
+      Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(room)}/#{Cybertrain::Gen.segment(bot_key)}/messages/#{Cybertrain::Gen.segment(message)}", options)
+    end
+
+    def room_bot_message_url(room, bot_key, message, options = {})
+      Cybertrain.url_root + room_bot_message_path(room, bot_key, message, options)
+    end
+
+    def rooms_room_id_bot_key_messages_id_path(room, bot_key, message, options = {})
+      Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(room)}/#{Cybertrain::Gen.segment(bot_key)}/messages/#{Cybertrain::Gen.segment(message)}", options)
+    end
+
+    def rooms_room_id_bot_key_messages_id_url(room, bot_key, message, options = {})
+      Cybertrain.url_root + rooms_room_id_bot_key_messages_id_path(room, bot_key, message, options)
+    end
+
+    def key_admin_bot_path(bot, options = {})
+      Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(bot)}/key", options)
+    end
+
+    def key_admin_bot_url(bot, options = {})
+      Cybertrain.url_root + key_admin_bot_path(bot, options)
     end
 
     def admin_bots_path(options = {})

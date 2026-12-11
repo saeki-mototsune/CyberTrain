@@ -39,7 +39,7 @@ class ApplicationController < Cybertrain::Controller
   end
 
   def admin?
-    authenticated? && @current_user.admin?
+    authenticated? && @current_user.administrator?
   end
 
   # The room with this id, when the signed-in user may read it: a

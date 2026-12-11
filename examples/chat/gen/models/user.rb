@@ -7,8 +7,7 @@ class UserRelation < Cybertrain::Relation
 
   def column_type(name)
     case name
-    when "id", "failed_attempts" then :integer
-    when "admin" then :boolean
+    when "id", "failed_attempts", "role" then :integer
     when "locked_until", "created_at", "updated_at" then :datetime
     when "email_address", "password_digest", "name", "bot_token" then :string
     else :unknown
@@ -371,18 +370,44 @@ class UserRelation < Cybertrain::Relation
     nil
   end
 
-  def people = (where(bot_token: nil))
-  def bots = (where.not(bot_token: nil))
   def by_name = (order(name: :asc))
+
+  def enum_column?(name)
+    case name
+    when "role" then true
+    else false
+    end
+  end
+
+  def enum_stored(name, value)
+    case name
+    when "role" then User.role__enum_stored(value)
+    else value
+    end
+  end
+
+  def enum_cell(name, cell)
+    case name
+    when "role" then User.role__enum_name(Cybertrain::Cast.int_or_nil(cell))
+    else cell
+    end
+  end
+
+  def member = where(role: 0)
+  def not_member = where.not(role: 0)
+  def administrator = where(role: 1)
+  def not_administrator = where.not(role: 1)
+  def bot = where(role: 2)
+  def not_bot = where.not(role: 2)
 end
 
 class User < Cybertrain::Model
   def self.table_name = "users"
-  def self.column_names = ["id", "email_address", "password_digest", "admin", "failed_attempts", "locked_until", "created_at", "updated_at", "name", "bot_token"]
+  def self.column_names = ["id", "email_address", "password_digest", "failed_attempts", "locked_until", "created_at", "updated_at", "name", "bot_token", "role"]
   def model_name = "User"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("user", attr)
 
-  attr_writer :email_address, :password_digest, :admin, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token
+  attr_writer :email_address, :password_digest, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token
 
   def email_address
     require_attribute!("email_address")
@@ -392,11 +417,6 @@ class User < Cybertrain::Model
   def password_digest
     require_attribute!("password_digest")
     @password_digest
-  end
-
-  def admin
-    require_attribute!("admin")
-    @admin
   end
 
   def failed_attempts
@@ -429,17 +449,74 @@ class User < Cybertrain::Model
     @bot_token
   end
 
+  def role
+    require_attribute!("role")
+    invalid = @role__invalid
+    return invalid unless invalid.nil?
+
+    User.role__enum_name(@role)
+  end
+
+  def role=(value)
+    role__enum_assign(value)
+  end
+
+  def role_before_type_cast
+    require_attribute!("role")
+    @role
+  end
+
+  def role__enum_assign(value)
+    attribute_written!(:role)
+    @role__invalid = nil
+    if value.nil? || value == false || value.to_s.strip.empty?
+      @role = nil
+      return nil
+    end
+
+    stored = User.role__enum_value(value)
+    if stored.nil?
+      message = "'#{value}' is not a valid role"
+      raise ArgumentError, message
+    end
+
+    @role = stored
+    nil
+  end
+
+  def member? = role_before_type_cast == 0 && @role__invalid.nil?
+
+  def member!
+    role__enum_assign(0)
+    save!
+  end
+
+  def administrator? = role_before_type_cast == 1 && @role__invalid.nil?
+
+  def administrator!
+    role__enum_assign(1)
+    save!
+  end
+
+  def bot? = role_before_type_cast == 2 && @role__invalid.nil?
+
+  def bot!
+    role__enum_assign(2)
+    save!
+  end
+
   def initialize(attrs = {})
     super()
     @email_address = ""
     @password_digest = ""
-    @admin = false
     @failed_attempts = 0
     @locked_until = nil
     @created_at = nil
     @updated_at = nil
     @name = ""
     @bot_token = nil
+    @role = Cybertrain::Cast.int_or_nil(0)
+    @role__invalid = nil
     @memberships_preloaded = nil
     @boosts_preloaded = nil
     @messages_preloaded = nil
@@ -457,13 +534,14 @@ class User < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @email_address = Cybertrain::Cast.str(row["email_address"])
     @password_digest = Cybertrain::Cast.str(row["password_digest"])
-    @admin = Cybertrain::Cast.bool(row["admin"])
     @failed_attempts = Cybertrain::Cast.int(row["failed_attempts"])
     @locked_until = Cybertrain::Cast.time_or_nil(row["locked_until"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
     @name = Cybertrain::Cast.str(row["name"])
     @bot_token = Cybertrain::Cast.str_or_nil(row["bot_token"])
+    @role = Cybertrain::Cast.int_or_nil(row["role"])
+    @role__invalid = nil
     mark_persisted!
     nil
   end
@@ -474,13 +552,13 @@ class User < Cybertrain::Model
     when :id then @id
     when :email_address then @email_address
     when :password_digest then @password_digest
-    when :admin then @admin
     when :failed_attempts then @failed_attempts
     when :locked_until then @locked_until
     when :created_at then @created_at
     when :updated_at then @updated_at
     when :name then @name
     when :bot_token then @bot_token
+    when :role then self.role
     else nil
     end
   end
@@ -490,13 +568,13 @@ class User < Cybertrain::Model
     case name
     when :email_address then @email_address = Cybertrain::Cast.str(value)
     when :password_digest then @password_digest = Cybertrain::Cast.str(value)
-    when :admin then @admin = Cybertrain::Cast.bool(value)
     when :failed_attempts then @failed_attempts = Cybertrain::Cast.int(value)
     when :locked_until then @locked_until = Cybertrain::Cast.time_or_nil(value)
     when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
     when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
     when :name then @name = Cybertrain::Cast.str(value)
     when :bot_token then @bot_token = Cybertrain::Cast.str_or_nil(value)
+    when :role then role__enum_assign(value)
     end
     nil
   end
@@ -510,13 +588,13 @@ class User < Cybertrain::Model
     {
       "email_address" => Cybertrain::Cast.to_sql(@email_address),
       "password_digest" => Cybertrain::Cast.to_sql(@password_digest),
-      "admin" => Cybertrain::Cast.to_sql(@admin),
       "failed_attempts" => Cybertrain::Cast.to_sql(@failed_attempts),
       "locked_until" => Cybertrain::Cast.to_sql(@locked_until),
       "created_at" => Cybertrain::Cast.to_sql(@created_at),
       "updated_at" => Cybertrain::Cast.to_sql(@updated_at),
       "name" => Cybertrain::Cast.to_sql(@name),
-      "bot_token" => Cybertrain::Cast.to_sql(@bot_token)
+      "bot_token" => Cybertrain::Cast.to_sql(@bot_token),
+      "role" => Cybertrain::Cast.to_sql(@role)
     }
   end
 
@@ -579,9 +657,48 @@ class User < Cybertrain::Model
   def self.sum_int(...) = all.sum_int(...)
   def self.sum_float(...) = all.sum_float(...)
   def self.increment(...) = all.increment(...)
-  def self.people = all.people
-  def self.bots = all.bots
   def self.by_name = all.by_name
+
+  def self.roles = { "member" => 0, "administrator" => 1, "bot" => 2 }
+  def self.member = all.member
+  def self.not_member = all.not_member
+  def self.administrator = all.administrator
+  def self.not_administrator = all.not_administrator
+  def self.bot = all.bot
+  def self.not_bot = all.not_bot
+
+  def self.role__enum_value(value)
+    return nil if value.nil?
+    if value.is_a?(Integer)
+      return value if value == 0 || value == 1 || value == 2
+
+      return nil
+    end
+    case value.to_s
+    when "member" then 0
+    when "administrator" then 1
+    when "bot" then 2
+    else nil
+    end
+  end
+
+  def self.role__enum_stored(value)
+    return nil if value.nil?
+
+    stored = User.role__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid role" if stored.nil?
+
+    stored
+  end
+
+  def self.role__enum_name(stored)
+    case stored
+    when 0 then "member"
+    when 1 then "administrator"
+    when 2 then "bot"
+    else nil
+    end
+  end
 
   def self.create(attrs = {})
     rec = User.new(attrs)
@@ -599,34 +716,53 @@ class User < Cybertrain::Model
     "id" => :integer,
     "email_address" => :string,
     "password_digest" => :string,
-    "admin" => :boolean,
     "failed_attempts" => :integer,
     "locked_until" => :datetime,
     "created_at" => :datetime,
     "updated_at" => :datetime,
     "name" => :string,
-    "bot_token" => :string
+    "bot_token" => :string,
+    "role" => :integer
   }
   DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
 
+  def self.enum_rows(rows)
+    out = [Cybertrain::Model.bulk_empty_row]
+    out.clear
+    rows.each { |row| out << User.enum_row(row) }
+    out
+  end
+
+  def self.enum_row(row)
+    out = Cybertrain::Model.bulk_empty_row
+    row.each do |key, value|
+      name = key.to_s
+      out[name] = case name
+                  when "role" then User.role__enum_stored(value)
+                  else value
+                  end
+    end
+    out
+  end
+
   def self.insert_all(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("users", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("users", User.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :nothing, nil, nil)
   end
 
   def self.insert_all!(rows, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("users", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("users", User.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :raise, nil, nil)
   end
 
   def self.upsert_all(rows, unique_by: [:id], update_only: nil, returning: [:id], record_timestamps: true)
-    Cybertrain::Model.insert_all_into("users", rows, COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
+    Cybertrain::Model.insert_all_into("users", User.enum_rows(rows), COLUMN_TYPES, DECIMAL_SCALES, ENCRYPTED_COLUMNS,
                                       returning, record_timestamps, :update, unique_by, update_only)
   end
 
   def self.upsert(attrs, conflict:, update: {})
-    Cybertrain::Model.upsert_into("users", attrs, conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
+    Cybertrain::Model.upsert_into("users", User.enum_row(attrs), conflict, update, COLUMN_TYPES, DECIMAL_SCALES,
                                   ENCRYPTED_COLUMNS)
   end
 
@@ -705,7 +841,6 @@ class User < Cybertrain::Model
     case name
     when :password then self.password
     when :password_confirmation then self.password_confirmation
-    when :admin? then self.admin?
     when :locked? then self.locked?
     when :count_failed_attempt! then self.count_failed_attempt!
     when :clear_failed_attempts! then self.clear_failed_attempts!
@@ -713,20 +848,24 @@ class User < Cybertrain::Model
     when :validate_email_address_format then self.validate_email_address_format
     when :validate_email_address_taken then self.validate_email_address_taken
     when :validate_password then self.validate_password
-    when :bot? then self.bot?
     when :default_name then self.default_name
     when :initials then self.initials
     when :avatar_hue then self.avatar_hue
     when :join_open_rooms then self.join_open_rooms
+    when :bot_key then self.bot_key
+    when :reset_bot_key then self.reset_bot_key
+    when :member? then self.member?
+    when :administrator? then self.administrator?
+    when :bot? then self.bot?
     else nil
     end
   end
 
   def attribute_or_method?(name)
     case name
-    when :id, :email_address, :password_digest, :admin, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token then true
+    when :id, :email_address, :password_digest, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token, :role then true
     when :memberships, :boosts, :messages, :sessions then true
-    when :password, :password_confirmation, :admin?, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :bot?, :default_name, :initials, :avatar_hue, :join_open_rooms then true
+    when :password, :password_confirmation, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :default_name, :initials, :avatar_hue, :join_open_rooms, :bot_key, :reset_bot_key, :member?, :administrator?, :bot? then true
     else false
     end
   end

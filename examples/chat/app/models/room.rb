@@ -27,7 +27,7 @@ class Room
 
   # Makes every user a member (an open room), skipping those who are.
   def add_all_users
-    User.people.to_a.each { |user| add_member(user) }
+    User.not_bot.to_a.each { |user| add_member(user) }
     nil
   end
 

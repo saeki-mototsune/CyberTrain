@@ -38,7 +38,7 @@ class RoomsController < ApplicationController
 
   def new_action
     @room = Room.new(kind: "open")
-    @people = User.people.by_name.to_a
+    @people = User.not_bot.by_name.to_a
   end
 
   def create
@@ -52,13 +52,13 @@ class RoomsController < ApplicationController
       RoomActivity.refresh_sidebars(@room)
       redirect_to room_path(@room), status: :see_other
     else
-      @people = User.people.by_name.to_a
+      @people = User.not_bot.by_name.to_a
       render :new, status: :unprocessable_entity
     end
   end
 
   def edit
-    @people = User.people.by_name.to_a
+    @people = User.not_bot.by_name.to_a
     @member_ids = Membership.where(room_id: @room.id).pluck_int(:user_id)
   end
 
@@ -71,7 +71,7 @@ class RoomsController < ApplicationController
       RoomActivity.remove_from_sidebars(@room, before_ids)
       redirect_to room_path(@room), status: :see_other
     else
-      @people = User.people.by_name.to_a
+      @people = User.not_bot.by_name.to_a
       @member_ids = before_ids
       render :edit, status: :unprocessable_entity
     end

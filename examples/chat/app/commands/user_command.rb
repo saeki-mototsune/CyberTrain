@@ -9,7 +9,7 @@
 #   ./chat user ann@example.com          # type it, then Enter (it is echoed)
 #   printf '%s' "$PASSWORD" | ./chat user ann@example.com
 #
-# `./chat user admin EMAIL` makes that user an admin (User#admin?, which
+# `./chat user admin EMAIL` makes that user an administrator (User#administrator?, which
 # the Authentication concern's require_admin asks for: the jobs page),
 # `./chat user unadmin EMAIL` makes them an ordinary user again.
 #
@@ -62,15 +62,16 @@ module UserCommand
     line.start_with?("error: ") ? 1 : 0
   end
 
-  # Sets the admin flag of the user with this address, who must exist,
-  # and answers the line to print: "admin ann@example.com",
+  # Makes the user with this address, who must exist and not be a bot,
+  # an administrator or a member (User's role), and answers the line to print: "admin ann@example.com",
   # "unadmin ann@example.com" or "error: ...".
   def self.admin_change(email, granted)
     address = User.normalize_email_address(email)
     found = User.find_by(email_address: address)
     return "error: no user #{address}" if found.nil?
+    return "error: #{address} is a bot" if found.bot?
 
-    found.admin = granted
+    found.role = granted ? :administrator : :member
     return "error: #{found.errors.full_messages.join(", ")}" unless found.save
 
     granted ? "admin #{address}" : "unadmin #{address}"

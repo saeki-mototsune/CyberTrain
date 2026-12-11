@@ -1,4 +1,4 @@
-# The admin flag (cybertrain generate authentication): User#admin?,
+# The administrator role (User's `enum :role`): User#administrator?,
 # require_admin (the Authentication concern's before_action, which the
 # jobs page in config/routes.rb names) and `./chat user admin EMAIL`.
 require "test_helper"
@@ -13,15 +13,14 @@ class AdminProbeController < ApplicationController
 end
 
 class AdminTest < ActionDispatch::IntegrationTest
-  test "user.admin? is false for a new user" do
+  test "a new user is a member" do
     user = User.new(email_address: "new@example.com")
     user.password = "s3cr3t-s3cr3t"
     user.save!
-    assert_equal false, user.admin?
-    assert_equal false, User.find(user.id).admin?
-    user.admin = true
-    user.save!
-    assert_equal true, User.find(user.id).admin?
+    assert user.member?
+    assert_equal "member", User.find(user.id).role
+    user.administrator!
+    assert User.find(user.id).administrator?
   end
 
   test "require_admin answers 404 to a visitor and a non-admin and 200 to an admin" do
@@ -52,14 +51,12 @@ class AdminTest < ActionDispatch::IntegrationTest
     assert_equal response.body, jobs.body
     assert_equal response.header("content-type"), jobs.header("content-type")
     # Made an admin, the same browser sees the page.
-    user.admin = true
-    user.save!
+    user.administrator!
     get "/admin/jobs"
     assert_response :ok
     assert_includes response.body, "<h1>Jobs</h1>"
     # And no more once that is taken back.
-    user.admin = false
-    user.save!
+    user.member!
     get "/admin/jobs"
     assert_response :not_found
   end
@@ -68,23 +65,25 @@ class AdminTest < ActionDispatch::IntegrationTest
   test "./chat user admin and unadmin print what they did" do
     two = users(:two)
     assert_equal "admin two@example.com", UserCommand.admin_change("Two@Example.com", true)
-    assert_equal true, User.find(two.id).admin?
+    assert_equal true, User.find(two.id).administrator?
     assert_equal "unadmin two@example.com", UserCommand.admin_change("two@example.com", false)
-    assert_equal false, User.find(two.id).admin?
+    assert_equal false, User.find(two.id).administrator?
     assert_equal "error: no user bob@example.com", UserCommand.admin_change("bob@example.com", true)
-    assert_equal 2, User.people.count
+    assert_equal 2, User.not_bot.count
   end
 
-  test "./chat user admin and unadmin set the flag of an existing user" do
+  test "./chat user admin and unadmin set the role of an existing user, not a bot's" do
     two = users(:two)
     assert_equal 0, UserCommand.run(["admin", "Two@Example.com"])
-    assert_equal true, User.find(two.id).admin?
+    assert_equal true, User.find(two.id).administrator?
     assert_equal 0, UserCommand.run(["unadmin", "two@example.com"])
-    assert_equal false, User.find(two.id).admin?
+    assert_equal false, User.find(two.id).administrator?
     assert_equal 1, UserCommand.run(["admin", "bob@example.com"])
     assert_equal 1, UserCommand.run(["admin"])
     assert_equal 1, UserCommand.run(["unadmin", "two@example.com", "extra"])
-    assert_equal 2, User.people.count
-    assert_equal false, User.find(two.id).admin?
+    assert_equal 2, User.not_bot.count
+    assert_equal false, User.find(two.id).administrator?
+    assert_equal 1, UserCommand.run(["admin", users(:deploy_bot).email_address])
+    assert User.find(users(:deploy_bot).id).bot?
   end
 end

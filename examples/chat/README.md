@@ -34,7 +34,7 @@ second.
 | @mentions of a member's whole name, links, line breaks | `MessageFormat` |
 | Boosts: a short reaction, given or taken back with one click | `BoostsController`, `messages/_boosts` |
 | Search of the messages in your rooms | `SearchesController` (`where_like`) |
-| Bots that post and read with a token | `Api::MessagesController`, `Admin::BotsController` |
+| Bots that post, read, edit and delete with a key in the path | `Messages::ByBotsController`, `Admin::BotsController` |
 | English and Japanese | `config/locales/en.yml`, `ja.yml` |
 
 Sign-in, sign-up, password reset, lockout and the account page are what
@@ -67,25 +67,25 @@ time zone. The server checks the author on every edit and delete.
 
 ## The bot API
 
-An administrator creates a bot at `/admin/bots` and gets its token. The
-bot then posts to any room but a direct one (joining it on the way) and
-reads its last twenty messages:
+As in the original, an administrator creates a bot at `/admin/bots` and
+gets its key, `<id>-<token>` (a 12-character token; "Reset key" makes a
+new one). The bot puts the key in the path and sends the message as the
+request's whole body. It posts to any room but a direct one (joining it
+on the way), reads its last twenty messages, and edits or deletes its
+own:
 
 ```sh
-curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: text/plain" \
-     --data "Deployed v1.2" http://127.0.0.1:3000/api/rooms/1/messages
-curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     --data '{"body":"Build green"}' http://127.0.0.1:3000/api/rooms/1/messages
-curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:3000/api/rooms/1/messages
+curl --data "Deployed v1.2" http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages   # 201, Location
+curl http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages                          # JSON
+curl -X PUT --data "Deployed v1.3" http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42
+curl -X DELETE http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42
 ```
 
-A JSON body reaches the controller as `params[:body]`, as in Rails (the
-framework reads `application/json` bodies into `params`), and the tests
-send one with `post ..., as: :json`.
-
-The API controller is outside CSRF (`skip_forgery_protection`): its
-callers are programs with a credential of their own, which
-`authenticate_or_request_with_http_token` checks.
+A wrong key answers 404. The bot controller is outside CSRF
+(`skip_forgery_protection`): its callers are programs with a credential
+of their own, the key, which `User.authenticate_bot` checks. Users have
+a `role` (`enum :role, %i[member administrator bot]`), as in the
+original: `./chat user admin EMAIL` makes someone an administrator.
 
 ## Turbo
 

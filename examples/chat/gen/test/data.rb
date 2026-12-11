@@ -26,9 +26,9 @@ module Gen
       "INSERT INTO \"rooms\" (\"id\", \"name\", \"kind\", \"created_at\", \"updated_at\") VALUES (237581901, 'general', 'open', ?, ?)",
       "INSERT INTO \"rooms\" (\"id\", \"name\", \"kind\", \"created_at\", \"updated_at\") VALUES (480438502, 'secret', 'closed', ?, ?)",
       "INSERT INTO \"rooms\" (\"id\", \"name\", \"kind\", \"created_at\", \"updated_at\") VALUES (1046165992, '', 'direct', ?, ?)",
-      "INSERT INTO \"users\" (\"id\", \"name\", \"email_address\", \"password_digest\", \"admin\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (980190962, 'Ann Lee', 'one@example.com', '$pbkdf2-sha256$i=1000$TVm7F1wtCGC7XYu9N8eYxA$w9Wrwn06gGtWMp-GYualC8a_eoTmb5JpsR6vWNEjWhw', 1, 0, ?, ?)",
-      "INSERT INTO \"users\" (\"id\", \"name\", \"email_address\", \"password_digest\", \"admin\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (298486374, 'Bob', 'two@example.com', '$pbkdf2-sha256$i=1000$Di4aRryuOtDWZbLp5uVIfg$et5GPodQhaZphHt0ZPOqWLCSZu2oHhGJaLaK0ybh6Ps', 0, 0, ?, ?)",
-      "INSERT INTO \"users\" (\"id\", \"name\", \"email_address\", \"password_digest\", \"admin\", \"failed_attempts\", \"bot_token\", \"created_at\", \"updated_at\") VALUES (761545298, 'Deploy Bot', 'bot-deploy@bots.invalid', '$pbkdf2-sha256$i=1000$Di4aRryuOtDWZbLp5uVIfg$et5GPodQhaZphHt0ZPOqWLCSZu2oHhGJaLaK0ybh6Ps', 0, 0, 'test-bot-token-0123456789abcdef', ?, ?)"
+      "INSERT INTO \"users\" (\"id\", \"name\", \"email_address\", \"password_digest\", \"role\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (980190962, 'Ann Lee', 'one@example.com', '$pbkdf2-sha256$i=1000$TVm7F1wtCGC7XYu9N8eYxA$w9Wrwn06gGtWMp-GYualC8a_eoTmb5JpsR6vWNEjWhw', 1, 0, ?, ?)",
+      "INSERT INTO \"users\" (\"id\", \"name\", \"email_address\", \"password_digest\", \"role\", \"failed_attempts\", \"created_at\", \"updated_at\") VALUES (298486374, 'Bob', 'two@example.com', '$pbkdf2-sha256$i=1000$Di4aRryuOtDWZbLp5uVIfg$et5GPodQhaZphHt0ZPOqWLCSZu2oHhGJaLaK0ybh6Ps', 0, 0, ?, ?)",
+      "INSERT INTO \"users\" (\"id\", \"name\", \"email_address\", \"password_digest\", \"role\", \"failed_attempts\", \"bot_token\", \"created_at\", \"updated_at\") VALUES (761545298, 'Deploy Bot', 'bot-deploy@bots.invalid', '$pbkdf2-sha256$i=1000$Di4aRryuOtDWZbLp5uVIfg$et5GPodQhaZphHt0ZPOqWLCSZu2oHhGJaLaK0ybh6Ps', 2, 0, 'DeployBot012', ?, ?)"
     ].freeze
     FIXTURE_TIMESTAMPS = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2].freeze
     FIXTURE_ENCRYPTED_COUNTS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].freeze

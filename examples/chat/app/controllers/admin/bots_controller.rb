@@ -1,11 +1,11 @@
 module Admin
   # Bots, for administrators: each is a user that posts through the bot
-  # API with its token (Api::MessagesController).
+  # API with its key (Messages::ByBotsController).
   class BotsController < ApplicationController
     before_action :require_admin
 
     def index
-      @bots = User.bots.by_name.to_a
+      @bots = User.bot.by_name.to_a
       @bot = User.new
     end
 
@@ -15,13 +15,20 @@ module Admin
         flash[:notice] = t(".created")
         redirect_to admin_bots_path, status: :see_other
       else
-        @bots = User.bots.by_name.to_a
+        @bots = User.bot.by_name.to_a
         render :index, status: :unprocessable_entity
       end
     end
 
+    # A new token for the bot, so its old key stops working.
+    def reset_key
+      User.bot.find(params[:id]).reset_bot_key
+      flash[:notice] = t(".reset")
+      redirect_to admin_bots_path, status: :see_other
+    end
+
     def destroy
-      bot = User.bots.find(params[:id])
+      bot = User.bot.find(params[:id])
       Message.where(user_id: bot.id).delete_all
       bot.destroy
       flash[:notice] = t(".destroyed")
