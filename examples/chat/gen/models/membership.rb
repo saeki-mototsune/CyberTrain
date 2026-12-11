@@ -44,6 +44,7 @@ class MembershipRelation < Cybertrain::Relation
   def distinct = (set_distinct; self)
   def none = (set_none; self)
   def having_sql(s, b = []) = (set_having_sql(s, b); self)
+  def select(*names) = (set_select(names); self)
 
   def includes(*names)
     paths = Cybertrain::Relation.include_spec_paths(names)
@@ -122,9 +123,10 @@ class MembershipRelation < Cybertrain::Relation
 
     out = Array.new(0) { Membership.new }
     found = rows
+    missing = missing_columns(Membership.column_names)
     i = 0
     while i < found.size
-      out << Membership.from_row(found[i])
+      out << load_record(found[i], missing)
       i += 1
     end
     names = includes_names
@@ -146,7 +148,7 @@ class MembershipRelation < Cybertrain::Relation
     end
     r = first_row
     return nil if r.nil?
-    Membership.from_row(r)
+    load_record(r, missing_columns(Membership.column_names))
   end
 
   def last
@@ -157,7 +159,7 @@ class MembershipRelation < Cybertrain::Relation
     end
     r = last_row
     return nil if r.nil?
-    Membership.from_row(r)
+    load_record(r, missing_columns(Membership.column_names))
   end
 
   def find_by(h) = where(h).first
@@ -199,11 +201,12 @@ class MembershipRelation < Cybertrain::Relation
   def find_each(batch: 1000, &blk)
     raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
     last_id = 0
+    missing = missing_columns(Membership.column_names)
     while true
       found = batch_rows(last_id, batch)
       i = 0
       while i < found.size
-        rec = Membership.from_row(found[i])
+        rec = load_record(found[i], missing)
         last_id = rec.id
         blk.call(rec)
         i += 1
@@ -211,6 +214,12 @@ class MembershipRelation < Cybertrain::Relation
       break if found.size < batch
     end
     nil
+  end
+
+  def load_record(row, missing)
+    rec = Membership.from_row(row)
+    rec.missing_columns!(missing) unless missing.empty?
+    rec
   end
 
   def size = records_preloaded? ? @preloaded.size : count
@@ -302,7 +311,37 @@ class Membership < Cybertrain::Model
   def model_name = "Membership"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("membership", attr)
 
-  attr_accessor :room_id, :user_id, :involvement, :unread_at, :created_at, :updated_at
+  attr_writer :room_id, :user_id, :involvement, :unread_at, :created_at, :updated_at
+
+  def room_id
+    require_attribute!("room_id")
+    @room_id
+  end
+
+  def user_id
+    require_attribute!("user_id")
+    @user_id
+  end
+
+  def involvement
+    require_attribute!("involvement")
+    @involvement
+  end
+
+  def unread_at
+    require_attribute!("unread_at")
+    @unread_at
+  end
+
+  def created_at
+    require_attribute!("created_at")
+    @created_at
+  end
+
+  def updated_at
+    require_attribute!("updated_at")
+    @updated_at
+  end
 
   validates_foreign_key :room_id
   validates_foreign_key :user_id
@@ -343,6 +382,7 @@ class Membership < Cybertrain::Model
   end
 
   def read_attribute(name)
+    require_attribute_key!(name)
     case name
     when :id then @id
     when :room_id then @room_id
@@ -356,6 +396,7 @@ class Membership < Cybertrain::Model
   end
 
   def write_attribute(name, value)
+    attribute_written!(name)
     case name
     when :room_id then @room_id = Cybertrain::Cast.int(value)
     when :user_id then @user_id = Cybertrain::Cast.int(value)
@@ -393,6 +434,7 @@ class Membership < Cybertrain::Model
   def self.offset(...) = all.offset(...)
   def self.distinct(...) = all.distinct(...)
   def self.none(...) = all.none(...)
+  def self.select(...) = all.select(...)
   def self.ids(...) = all.ids(...)
   def self.find(...) = all.find(...)
   def self.find_by(...) = all.find_by(...)
@@ -488,6 +530,7 @@ class Membership < Cybertrain::Model
   end
 
   def room
+    require_attribute!("room_id")
     return @room_record if @room_loaded && @room_loaded_key == @room_id
 
     @room_record = Room.find_by(id: @room_id)
@@ -504,6 +547,7 @@ class Membership < Cybertrain::Model
   end
 
   def user
+    require_attribute!("user_id")
     return @user_record if @user_loaded && @user_loaded_key == @user_id
 
     @user_record = User.find_by(id: @user_id)

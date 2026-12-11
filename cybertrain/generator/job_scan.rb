@@ -155,6 +155,7 @@ module Cybertrain
         ["Cybertrain::Mailer::InsecureError", "mailer"],
         ["Cybertrain::Mailer::RejectedError", "mailer"],
         ["Cybertrain::Migration::IrreversibleMigration", "migration"],
+        ["Cybertrain::MissingAttributeError", "model"],
         ["Cybertrain::MissingTemplate", "rendering"],
         ["Cybertrain::MultipartHeaderTooLarge", "http/multipart_form"],
         ["Cybertrain::MultipartMalformed", "http/multipart_form"],
