@@ -269,41 +269,38 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     Cybertrain::RateLimit.reset_all!
   end; nil; end
 
-  # The browsers here are Cybertrain::Test::Clients, the client under an
-  # integration test: each request of ann's comes from another address,
-  # which an integration test cannot set. Their responses are checked by
-  # status and Location.
+  # Each request of ann's comes from another address (REMOTE_ADDR, as in
+  # Rails); bob signs in through a second session.
   def test_wrong_current_passwords_are_limited_per_user_too__from_any_address; begin
     ann = users(:one)
-    browser = Cybertrain::Test::Client.new(Cybertrain::Test.app)
-    browser.post("/session", { "email_address" => "one@example.com", "password" => "password" })
-    bobs = Cybertrain::Test::Client.new(Cybertrain::Test.app)
-    bobs.post("/session", { "email_address" => "two@example.com", "password" => "password" })
+    sign_in_as ann
+    bobs = open_session
+    bobs.sign_in_as users(:two)
     Cybertrain::RateLimit.reset_all!
     # Ten wrong guesses, each from another address: the per-address limit
     # never fills.
     count = 0
     while count < 10
-      browser.peer_address = "203.0.113.#{count + 1}"
-      res = browser.patch("/account", { "user[current_password]" => "wrong-password" })
-      assert_equal 422, res.status
+      patch "/account", params: { user: { current_password: "wrong-password" } },
+                        headers: { "REMOTE_ADDR" => "203.0.113.#{count + 1}" }
+      assert_response :unprocessable_entity
       count += 1
     end
     # The eleventh, from yet another address and with the right password:
     # the per-user limit answers, and nothing changes.
-    browser.peer_address = "203.0.113.99"
-    res = browser.patch("/account", { "user[current_password]" => "password", "user[email_address]" => "one@new.example" })
-    assert_equal 303, res.status
-    assert_equal "/account/edit", res.header("Location")
-    assert_includes browser.follow_redirect!.body, "<p class=\"alert\">Try again later.</p>"
+    patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } },
+                      headers: { "REMOTE_ADDR" => "203.0.113.99" }
+    assert_redirected_to "/account/edit"
+    follow_redirect!
+    assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
     assert_equal "one@example.com", User.find(ann.id).email_address
     # Another user, from that same address, is not held back by ann's count.
-    bobs.peer_address = "203.0.113.99"
-    res = bobs.patch("/account", { "user[current_password]" => "password",
-                                   "user[password]" => NEW_PASSWORD, "user[password_confirmation]" => NEW_PASSWORD })
-    assert_equal 303, res.status
-    assert_equal "/account/edit", res.header("Location")
-    assert_includes bobs.follow_redirect!.body, UPDATED
+    bobs.patch "/account", params: { user: { current_password: "password",
+                                             password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD } },
+                           headers: { "REMOTE_ADDR" => "203.0.113.99" }
+    bobs.assert_redirected_to "/account/edit"
+    bobs.follow_redirect!
+    assert_includes bobs.response.body, UPDATED
     Cybertrain::RateLimit.reset_all!
   end; nil; end
 

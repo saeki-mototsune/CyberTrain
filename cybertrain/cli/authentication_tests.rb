@@ -886,8 +886,8 @@ module Cybertrain
             end
 
             test "/setup is a 404 to another machine, through a proxy, and once a user exists" do
-              res = browser_at("203.0.113.7").get(setup_link)
-              assert_equal 404, res.status
+              get setup_link, headers: { "REMOTE_ADDR" => "203.0.113.7" }
+              assert_response :not_found
               get setup_link, headers: { "x-forwarded-for" => "203.0.113.7" }
               assert_response :not_found
               get setup_link
@@ -898,8 +898,8 @@ module Cybertrain
             end
 
             test "POST /setup from another machine, or without the token, creates nothing" do
-              res = browser_at("203.0.113.7").post("/setup", Cybertrain::Test.flatten_params(setup_form("s3cr3t-s3cr3t", "s3cr3t-s3cr3t")))
-              assert_equal 404, res.status
+              post "/setup", params: setup_form("s3cr3t-s3cr3t", "s3cr3t-s3cr3t"), headers: { "REMOTE_ADDR" => "203.0.113.7" }
+              assert_response :not_found
               user = { email_address: " Ann@Example.com ", password: "s3cr3t-s3cr3t", password_confirmation: "s3cr3t-s3cr3t" }
               post "/setup", params: { token: "0123456789abcdef0123456789abcdef", user: user }
               assert_response :not_found
@@ -909,18 +909,18 @@ module Cybertrain
             end
 
             test "@SETUP_ENV@ opens /setup to any address with the token until a user exists" do
-              browser = browser_at("203.0.113.7")
+              away = { "REMOTE_ADDR" => "203.0.113.7" }
               Cybertrain.config.set_bool_setting(:setup_open, true)
-              res = browser.get(setup_link)
-              without = browser.get("/setup")
+              with_token = get(setup_link, headers: away).status
+              without = get("/setup", headers: away).status
               Cybertrain.config.set_bool_setting(:setup_open, false)
-              assert_equal 200, res.status
-              assert_equal 404, without.status
+              assert_equal 200, with_token
+              assert_equal 404, without
               create_user
               Cybertrain.config.set_bool_setting(:setup_open, true)
-              res = browser.get(setup_link)
+              after = get(setup_link, headers: away).status
               Cybertrain.config.set_bool_setting(:setup_open, false)
-              assert_equal 404, res.status
+              assert_equal 404, after
             end
 
             # With forgery protection on, the page's own token is accepted.
@@ -1007,15 +1007,6 @@ module Cybertrain
             # /setup with this process's token, the link the boot warning prints.
             def setup_link
               "/setup?token=#{SetupController.setup_token}"
-            end
-
-            # A browser on another machine: the test's own requests come from
-            # 127.0.0.1, and an integration test cannot change that, so this one
-            # is a Cybertrain::Test::Client (its responses are checked by status).
-            def browser_at(address)
-              browser = Cybertrain::Test::Client.new(Cybertrain::Test.app)
-              browser.peer_address = address
-              browser
             end
 
             # The first user, made as the user command makes one.
@@ -2468,41 +2459,38 @@ module Cybertrain
               Cybertrain::RateLimit.reset_all!
             end
 
-            # The browsers here are Cybertrain::Test::Clients, the client under an
-            # integration test: each request of ann's comes from another address,
-            # which an integration test cannot set. Their responses are checked by
-            # status and Location.
+            # Each request of ann's comes from another address (REMOTE_ADDR, as in
+            # Rails); bob signs in through a second session.
             test "wrong current passwords are limited per user too, from any address" do
               ann = users(:one)
-              browser = Cybertrain::Test::Client.new(Cybertrain::Test.app)
-              browser.post("/session", { "email_address" => "one@example.com", "password" => "password" })
-              bobs = Cybertrain::Test::Client.new(Cybertrain::Test.app)
-              bobs.post("/session", { "email_address" => "two@example.com", "password" => "password" })
+              sign_in_as ann
+              bobs = open_session
+              bobs.sign_in_as users(:two)
               Cybertrain::RateLimit.reset_all!
               # Ten wrong guesses, each from another address: the per-address limit
               # never fills.
               count = 0
               while count < 10
-                browser.peer_address = "203.0.113.#{count + 1}"
-                res = browser.patch("/account", { "user[current_password]" => "wrong-password" })
-                assert_equal 422, res.status
+                patch "/account", params: { user: { current_password: "wrong-password" } },
+                                  headers: { "REMOTE_ADDR" => "203.0.113.#{count + 1}" }
+                assert_response :unprocessable_entity
                 count += 1
               end
               # The eleventh, from yet another address and with the right password:
               # the per-user limit answers, and nothing changes.
-              browser.peer_address = "203.0.113.99"
-              res = browser.patch("/account", { "user[current_password]" => "password", "user[email_address]" => "one@new.example" })
-              assert_equal 303, res.status
-              assert_equal "/account/edit", res.header("Location")
-              assert_includes browser.follow_redirect!.body, "<p class=\"alert\">Try again later.</p>"
+              patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } },
+                                headers: { "REMOTE_ADDR" => "203.0.113.99" }
+              assert_redirected_to "/account/edit"
+              follow_redirect!
+              assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
               assert_equal "one@example.com", User.find(ann.id).email_address
               # Another user, from that same address, is not held back by ann's count.
-              bobs.peer_address = "203.0.113.99"
-              res = bobs.patch("/account", { "user[current_password]" => "password",
-                                             "user[password]" => NEW_PASSWORD, "user[password_confirmation]" => NEW_PASSWORD })
-              assert_equal 303, res.status
-              assert_equal "/account/edit", res.header("Location")
-              assert_includes bobs.follow_redirect!.body, UPDATED
+              bobs.patch "/account", params: { user: { current_password: "password",
+                                                       password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD } },
+                                     headers: { "REMOTE_ADDR" => "203.0.113.99" }
+              bobs.assert_redirected_to "/account/edit"
+              bobs.follow_redirect!
+              assert_includes bobs.response.body, UPDATED
               Cybertrain::RateLimit.reset_all!
             end
 

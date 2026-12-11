@@ -2026,6 +2026,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: the request methods flatten `params:` into ordered `[key, value]` pairs (`Cybertrain::Test.flatten_pairs`), an Array of scalars as one `key[]` pair a value, and encode them themselves (`encode_pairs`) for the query string and the urlencoded body. An Array of Hashes or Arrays is refused (Rails' `key[][field]` form is not read back by Params). A multipart body still takes its text fields as a Hash, so a list of several values beside a file is refused with a message that says so. `flatten_params` and `flatten_form` keep answering a Hash and refusing an Array.
 - Verification (2026-12-09): compiled, test/test_integration.rb; examples/chat's tests; `script/gate`.
 
+### D131. An integration test sets a request's client address with `headers: { "REMOTE_ADDR" => ... }` (2026-12-11)
+
+- Context: every request of an integration test came from `127.0.0.1`. A test of a per-address limit or of the first-run page's "this machine only" check needed another address, and the only way was a `Cybertrain::Test::Client` of its own with `peer_address` set, whose responses are checked by status and Location instead of `assert_response` and `follow_redirect!`. The generated authentication tests did this (`browser_at`), and so did the chat example's account test. Rails' integration tests take the address as `headers: { "REMOTE_ADDR" => ip }` (a Rack env key).
+- Decision: the request methods take `"REMOTE_ADDR"` out of `headers:` and set it as the client's `peer_address` for that request; it is not sent as a header. A request without it, a followed redirect too, comes from `Cybertrain::Test::Client::REMOTE_ADDR` (`127.0.0.1`) again, so one address never leaks into the next request. The generated tests (`first_run_test.rb` of `--invite-only`, `accounts_controller_test.rb`) use it, and `browser_at` is gone. `Test::Client#peer_address` stays, for a test that drives the client itself.
+- Rejected: an address kept for the session until reset (a test that forgets to reset sends every later request from it, which Rails does not do); a `remote_addr:` keyword (Rails' tests write the env key, and `headers:` is where an integration test already says how a request differs).
+- Verification (2026-12-11): compiled, test/test_integration.rb; under CRuby, test/cli_authentication.rb; examples/blog's `spin run gen` and its account and first-run tests through `cybertrain test`; `script/gate`.
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.
