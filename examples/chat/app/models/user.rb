@@ -318,11 +318,15 @@ class User
   end
 
   # A new bot: a user with a random address and password that never
-  # signs in, and the token its requests carry.
+  # signs in, and the token its requests carry. The token is
+  # has_secure_token's kind (36 Base58 characters, about 210 bits, no
+  # fewer than the 48 hex digits it replaced), made here, not declared:
+  # has_secure_token :bot_token would give every person one too, and a
+  # person is a user without one.
   def self.create_bot(name)
     bot = User.new(name: name.to_s.strip, email_address: "bot-#{Cybertrain::Crypto.random_token(8)}@bots.invalid")
     bot.password = Cybertrain::Crypto.random_token(24)
-    bot.bot_token = Cybertrain::Crypto.random_token(24)
+    bot.bot_token = User.generate_unique_secure_token(length: 36)
     bot.save
     bot
   end

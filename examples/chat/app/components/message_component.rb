@@ -18,6 +18,6 @@ class MessageComponent < Cybertrain::Component
   # The time as the server's zone writes it; the page's script shows
   # it in the viewer's own zone from time_iso.
   def time_text = @message.created_at.strftime("%H:%M")
-  def time_iso = Cybertrain::Cast.iso8601(@message.created_at)
+  def time_iso = @message.created_at.iso8601
   def edited? = @message.updated_at.to_i > @message.created_at.to_i + 1
 end

@@ -83,8 +83,9 @@ A JSON body reaches the controller as `params[:body]`, as in Rails (the
 framework reads `application/json` bodies into `params`), and the tests
 send one with `post ..., as: :json`.
 
-`/api/` is outside CSRF (`c.csrf_exempt_prefixes` in `config/app.rb`):
-its callers are programs with a credential of their own.
+The API controller is outside CSRF (`skip_forgery_protection`): its
+callers are programs with a credential of their own, which
+`authenticate_or_request_with_http_token` checks.
 
 ## Turbo
 

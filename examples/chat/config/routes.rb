@@ -25,7 +25,7 @@ Cybertrain::Routes.draw do
   get "/search", to: "searches#index", as: "search"
 
   # The bot API: Authorization: Bearer <bot token>, outside CSRF
-  # (config/app.rb's csrf_exempt_prefixes).
+  # (skip_forgery_protection in Api::MessagesController).
   get "/api/rooms/:room_id/messages", to: "api/messages#index", as: "api_room_messages"
   post "/api/rooms/:room_id/messages", to: "api/messages#create"
 

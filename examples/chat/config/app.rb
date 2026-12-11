@@ -58,10 +58,6 @@ Cybertrain.configure do |c|
   # default) and :remote_ip (personal data, so off by default).
   # c.log_tags = [:request_id]
 
-  # The bot API (Api::MessagesController) is called by programs with a
-  # bearer token of their own, not from a page with a CSRF token.
-  c.csrf_exempt_prefixes = ["/api/"]
-
   c.i18n_available_locales = [:en, :ja]
   c.i18n_raise_on_missing = true if c.test?
   c.log_level = :none if c.test?

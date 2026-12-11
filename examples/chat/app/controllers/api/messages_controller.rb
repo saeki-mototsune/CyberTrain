@@ -7,9 +7,10 @@ module Api
   #   curl -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   #        -d '{"body":"Deployed!"}' http://HOST/api/rooms/1/messages
   #
-  # The path is outside CSRF (config/app.rb's csrf_exempt_prefixes).
+  # It sends no CSRF token: the token in its header is what authenticates it.
   class MessagesController < ApplicationController
     allow_unauthenticated_access
+    skip_forgery_protection
     skip_before_action :load_sidebar
     before_action :authenticate_bot
     before_action :set_room
@@ -17,7 +18,7 @@ module Api
     # GET: the newest 20 messages, oldest first.
     def index
       messages = @room.messages.order(id: :desc).limit(20).includes(:user).to_a.reverse
-      render json: { "messages" => messages.map { |m| m.api_json } }
+      render json: { "messages" => messages.map { |m| message_json(m) } }
     end
 
     # POST: a message from the bot: `body` of a JSON object or a form
@@ -26,7 +27,7 @@ module Api
       message = Message.new(room_id: @room.id, user_id: @bot.id, body: posted_body)
       if message.save
         RoomActivity.posted(message)
-        render json: message.api_json, status: :created
+        render json: message_json(message), status: :created
       else
         render json: { "errors" => message.errors.full_messages }, status: :unprocessable_entity
       end
@@ -34,16 +35,13 @@ module Api
 
     private
 
+    # A missing or unknown token answers 401 and stops the chain.
     def authenticate_bot
-      header = request.header("authorization").to_s
-      token = header.start_with?("Bearer ") ? header.byteslice(7, header.bytesize - 7).to_s.strip : ""
-      found = User.find_by_bot_token(token)
-      if found.nil?
-        render json: { "error" => "unauthorized" }, status: :unauthorized
-        return nil
-      end
-      @bot = found
-      nil
+      authenticate_or_request_with_http_token { |token, _options| @bot = User.find_by_bot_token(token) }
+    end
+
+    def message_json(message)
+      message.as_json(only: [:id, :room_id, :body, :created_at], include: { user: { only: [:id, :name] } })
     end
 
     # Bots post to any room but direct ones; they join it on the way.
