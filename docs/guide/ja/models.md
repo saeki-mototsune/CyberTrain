@@ -1,5 +1,5 @@
 ---
-source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
+source_sha256: b1f23885f87d6390e555e09fdbe939273a7ebe680c908973c775262241ded2f6
 ---
 # モデルとデータベース
 
@@ -522,6 +522,48 @@ end
 `length:` の既定は 24 で、それより短くはできません。`on: :initialize` は使えない
 ので、トークンが入るのは `new` ではなく `save` のときです。Rails と同じく重複は
 テーブルで確かめないので、カラムにユニークインデックスを付けてください。
+
+## 列挙型（enum）
+
+```ruby
+# app/models/user.rb
+class User
+  enum :role, %i[member administrator bot], default: :member
+  enum :status, { draft: 0, published: 5 }, prefix: true
+end
+
+user = User.new(role: :administrator)
+user.role                     # => "administrator"
+user.administrator?           # => true
+user.bot!                     # "bot" を入れて保存する（save!）
+User.bot.count                # User.not_bot もある
+User.where(role: [:member, "bot"])
+User.roles                    # => {"member" => 0, "administrator" => 1, "bot" => 2}
+user.status_published?        # prefix: true で属性名が前に付く
+```
+
+`enum` は、Rails の `enum` と同じく、integer カラムの値（リストなら 0, 1, 2, ...、
+Hash ならその整数）か、string / text カラムの値（`{ active: "active" }` のような
+文字列の Hash）に名前（ラベル）を付けます。リーダーはラベルを String で返し
+（NULL なら nil）、`role_before_type_cast` は保存されている値を返します。ライター、
+`new`、`update`、フォームのパラメータは、Symbol か String のラベル、または保存
+される値を受け取ります。空の値は nil になり、それ以外は `ArgumentError`
+（`'owner' is not a valid role`）になります。`where`、`find_by`、`where.not`、
+`update_all`、一括書き込み、フィクスチャ（`role: administrator`）もラベルを受け取り、
+`attributes`、`as_json`、`pluck`、`pluck_str`、`count_by` はラベルを返します。
+`pluck_int` は保存されている整数を返します。
+
+ラベル `x` ごとに `x?`、`x!`（代入して `save!`）、スコープ `x` と `not_x` ができます。
+オプションは Rails と同じです。`prefix:` と `suffix:`（`true` なら属性名、単語を
+渡すとそれ。`prefix: :as` なら `as_bug?`）、`scopes: false`、
+`instance_methods: false`、新しいレコードの `default: :label`、そして
+`validate: true`（または `validate: { allow_nil: true }`）です。`validate:` を付けると、
+ラベルでない値は例外にならずにそのまま保持され、レコードが無効になります
+（「は一覧にありません」）。この行は `scope` と同じくテキストとして読まれるので、
+1 行で、ラベルとオプションはリテラルで書きます。Rails 8 で削除されたキーワード形式
+`enum role: [...]` は受け付けません。生成されるメソッドがカラム、関連、スコープ、
+モデルで定義したメソッド、クエリメソッドの名前と重なる enum も受け付けないので、
+prefix か suffix を付けてください。
 
 ## ページネーション
 

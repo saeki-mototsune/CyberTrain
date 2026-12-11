@@ -1,5 +1,5 @@
 ---
-source_sha256: 6dc51211d7ceb6d844e971993c0b353d7b001c212b0cd9194cdb9843920cee30
+source_sha256: b1f23885f87d6390e555e09fdbe939273a7ebe680c908973c775262241ded2f6
 ---
 # 模型与数据库
 
@@ -520,6 +520,45 @@ end
 新令牌并保存记录,`ApiKey.generate_unique_secure_token` 不需要记录就返回一个新令牌。
 `length:` 默认为 24,不能更短;不支持 `on: :initialize`,所以令牌在 `save` 时
 而不是 `new` 时出现。与 Rails 一样,不会在表中检查重复:请给该列加唯一索引。
+
+## 枚举（enum）
+
+```ruby
+# app/models/user.rb
+class User
+  enum :role, %i[member administrator bot], default: :member
+  enum :status, { draft: 0, published: 5 }, prefix: true
+end
+
+user = User.new(role: :administrator)
+user.role                     # => "administrator"
+user.administrator?           # => true
+user.bot!                     # 赋值为 "bot" 并保存（save!）
+User.bot.count                # 还有 User.not_bot
+User.where(role: [:member, "bot"])
+User.roles                    # => {"member" => 0, "administrator" => 1, "bot" => 2}
+user.status_published?        # prefix: true 把属性名放在前面
+```
+
+和 Rails 的 `enum` 一样，`enum` 给 integer 列的值（列表存 0、1、2……；Hash
+存它自己的整数）或 string、text 列的值（字符串 Hash：`{ active: "active" }`）
+起名字（标签）。读取器以 String 返回标签（NULL 为 nil），
+`role_before_type_cast` 返回存储的值。写入器、`new`、`update` 和表单参数接受
+Symbol 或 String 形式的标签，或存储的值；空值为 nil，其他值抛出
+`ArgumentError`（`'owner' is not a valid role`）。`where`、`find_by`、
+`where.not`、`update_all`、批量写入和 fixtures（`role: administrator`）也接受
+标签，`attributes`、`as_json`、`pluck`、`pluck_str` 和 `count_by` 返回标签；
+`pluck_int` 返回存储的整数。
+
+每个标签 `x` 得到 `x?`、`x!`（赋值后 `save!`）以及作用域 `x` 和 `not_x`。选项
+与 Rails 相同：`prefix:` 和 `suffix:`（`true` 表示属性名，也可以是一个单词：
+`prefix: :as` 生成 `as_bug?`）、`scopes: false`、`instance_methods: false`、
+新记录的 `default: :label`，以及 `validate: true`（或
+`validate: { allow_nil: true }`）：有了它，不是标签的值会保留下来并使记录无效
+（“不包含在列表中”），而不是抛出异常。这一行和 `scope` 一样按文本读取：一行，
+标签和选项都写成字面量。Rails 8 移除的关键字形式 `enum role: [...]` 会被拒绝；
+生成的方法会与列、关联、作用域、模型定义的方法或查询方法同名的枚举也会被拒绝：
+请给它加前缀或后缀。
 
 ## 分页
 

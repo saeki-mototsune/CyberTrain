@@ -881,7 +881,7 @@ a clean stop and the database kept on its volume, and loads
   Article`); a column that holds `nil` renders empty.
 - Associations come from foreign keys or one-line declarations, including
   read-only one-level `has_many :through` and polymorphic `belongs_to`; no
-  enums, STI or `has_one :through`.
+  STI or `has_one :through`.
 - No `constraints` or `mount`; JSON is answered with `render json:` (there
   are no JSON templates).
 - Only the first string field gets a default presence validation in a

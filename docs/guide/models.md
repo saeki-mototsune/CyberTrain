@@ -938,6 +938,49 @@ not be smaller; `on: :initialize` is not available, so the token appears at
 `save`, not at `new`. As in Rails, nothing checks the table for a duplicate:
 give the column a unique index.
 
+## Enums
+
+```ruby
+# app/models/user.rb
+class User
+  enum :role, %i[member administrator bot], default: :member
+  enum :status, { draft: 0, published: 5 }, prefix: true
+end
+
+user = User.new(role: :administrator)
+user.role                     # => "administrator"
+user.administrator?           # => true
+user.bot!                     # assigns "bot" and saves (save!)
+User.bot.count                # also User.not_bot
+User.where(role: [:member, "bot"])
+User.roles                    # => {"member" => 0, "administrator" => 1, "bot" => 2}
+user.status_published?        # prefix: true puts the attribute's name first
+```
+
+`enum` gives names to the values of an integer column (a list stores 0, 1,
+2, ...; a Hash its own Integers) or of a string or text column (a Hash of
+Strings: `{ active: "active" }`), as Rails' `enum` does. The reader answers
+the label as a String (nil for NULL), and `role_before_type_cast` the
+stored value. The writer, `new`, `update` and form params take a label as a
+Symbol or a String, or a stored value; a blank value is nil, and anything
+else raises `ArgumentError` (`'owner' is not a valid role`). `where`,
+`find_by`, `where.not`, `update_all`, the bulk writes and fixtures
+(`role: administrator`) take labels too, and `attributes`, `as_json`,
+`pluck`, `pluck_str` and `count_by` answer them; `pluck_int` answers the
+stored Integers.
+
+Each label `x` gets `x?`, `x!` (assign and `save!`) and the scopes `x` and
+`not_x`. The options are Rails': `prefix:` and `suffix:` (`true` for the
+attribute's name, or a word: `prefix: :as` makes `as_bug?`), `scopes:
+false`, `instance_methods: false`, `default: :label` for a new record, and
+`validate: true` (or `validate: { allow_nil: true }`), with which a value
+that is no label is kept and makes the record invalid ("is not included in
+the list") instead of raising. The line is read as text, like `scope`: one
+line, literal labels and options. The keyword form `enum role: [...]`, which
+Rails 8 removed, is refused, and so is an enum whose methods would take the
+name of a column, an association, a scope, a method the model defines or a
+query method: give it a prefix or a suffix.
+
 ## Pagination
 
 A list page reads the page number from `?page=N`, windows the relation, and
