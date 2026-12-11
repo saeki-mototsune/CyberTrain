@@ -352,13 +352,16 @@ module Cybertrain
           info.enums.each do |e|
             check_enum_column(e, table, encrypted, tokens)
             check_enum_labels(e)
+            own = Array.new(0) { "" }
             EnumNames.enum_names_of(e).each do |name|
               clash = ""
+              clash = "another method this enum defines (two labels make it)" if own.include?(name)
               clash = "a column, an association or a scope" if taken.include?(name)
               clash = "a method #{info.file} defines" if info.defined_methods.include?(name)
               clash = "a Ruby keyword" if Ident.keyword?(name)
               clash = "a method of Cybertrain::Model" if Ident.reserved_column?(name) || Ident.shadowing_column?(name)
               clash = "a method of Cybertrain::Relation" if ModelScan::RESERVED_SCOPE_NAMES.include?(name)
+              own << name
               next if clash == ""
 
               raise ModelScan::Error, "#{e.enum_at} would define #{name}, which is #{clash}; give the enum a prefix: " \
@@ -388,6 +391,12 @@ module Cybertrain
         if tokens.include?(e.enum_attr)
           raise ModelScan::Error, "#{e.enum_at}: #{e.enum_attr} is a has_secure_token column"
         end
+        kept = ""
+        table.columns.each { |c| kept = c.name if c.name.start_with?("#{e.enum_attr}__") }
+        unless kept == ""
+          raise ModelScan::Error, "#{e.enum_at}: #{table.name} has a column #{kept}; a name that starts " \
+                                  "#{e.enum_attr}__ is kept for the enum's own state (#{e.enum_attr}__invalid)"
+        end
 
         nil
       end
@@ -400,6 +409,16 @@ module Cybertrain
           raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} is given twice" if seen.include?(friendly)
           if friendly.delete("_") == ""
             raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} makes no method name"
+          end
+          base = e.enum_method_base(label)
+          first = base[0, 1]
+          if first >= "0" && first <= "9"
+            raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} makes #{base}?, which starts with a " \
+                                    "digit; give the enum a prefix:"
+          end
+          if base.include?("__")
+            raise ModelScan::Error, "#{e.enum_at}: the label #{label.inspect} makes #{base}, and a name with __ is " \
+                                    "kept for the enum's own helpers (#{e.enum_attr}__enum_value)"
           end
           if values.include?(e.enum_values[k])
             raise ModelScan::Error, "#{e.enum_at}: the value #{e.enum_values[k]} is given to two labels"

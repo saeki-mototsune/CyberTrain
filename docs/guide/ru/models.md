@@ -1,5 +1,5 @@
 ---
-source_sha256: b1f23885f87d6390e555e09fdbe939273a7ebe680c908973c775262241ded2f6
+source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
 ---
 # Модели и база данных
 
@@ -999,10 +999,11 @@ user.status_published?        # prefix: true ставит имя атрибут�
 (Hash строк: `{ active: "active" }`). Читатель отвечает меткой как String
 (nil для NULL), а `role_before_type_cast` — хранимым значением. Писатель,
 `new`, `update` и параметры формы принимают метку (Symbol или String) или
-хранимое значение; пустое значение — это nil, а всё прочее поднимает
+хранимое значение; пустое значение (nil, false, "" или пробелы) — это nil, а всё прочее поднимает
 `ArgumentError` (`'owner' is not a valid role`). `where`, `find_by`,
 `where.not`, `update_all`, массовые записи и фикстуры (`role: administrator`)
-тоже принимают метки, а `attributes`, `as_json`, `pluck`, `pluck_str` и
+тоже принимают метки (nil там — NULL, а значение, не являющееся меткой,
+поднимает тот же `ArgumentError`, где Rails сравнил бы с NULL), а `attributes`, `as_json`, `pluck`, `pluck_str` и
 `count_by` отвечают ими; `pluck_int` отвечает хранимыми целыми.
 
 Каждая метка `x` получает `x?`, `x!` (присвоить и `save!`) и скоупы `x` и

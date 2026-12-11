@@ -962,10 +962,11 @@ user.status_published?        # prefix: true puts the attribute's name first
 Strings: `{ active: "active" }`), as Rails' `enum` does. The reader answers
 the label as a String (nil for NULL), and `role_before_type_cast` the
 stored value. The writer, `new`, `update` and form params take a label as a
-Symbol or a String, or a stored value; a blank value is nil, and anything
-else raises `ArgumentError` (`'owner' is not a valid role`). `where`,
+Symbol or a String, or a stored value; a blank value (nil, false, "" or
+spaces) is nil, and anything else raises `ArgumentError` (`'owner' is not a valid role`). `where`,
 `find_by`, `where.not`, `update_all`, the bulk writes and fixtures
-(`role: administrator`) take labels too, and `attributes`, `as_json`,
+(`role: administrator`) take labels too (nil is NULL there, and a value that
+is no label raises the same `ArgumentError`, where Rails would match NULL), and `attributes`, `as_json`,
 `pluck`, `pluck_str` and `count_by` answer them; `pluck_int` answers the
 stored Integers.
 

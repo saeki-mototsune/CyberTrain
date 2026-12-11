@@ -1,5 +1,5 @@
 ---
-source_sha256: b1f23885f87d6390e555e09fdbe939273a7ebe680c908973c775262241ded2f6
+source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
 ---
 # モデルとデータベース
 
@@ -547,9 +547,10 @@ Hash ならその整数）か、string / text カラムの値（`{ active: "acti
 文字列の Hash）に名前（ラベル）を付けます。リーダーはラベルを String で返し
 （NULL なら nil）、`role_before_type_cast` は保存されている値を返します。ライター、
 `new`、`update`、フォームのパラメータは、Symbol か String のラベル、または保存
-される値を受け取ります。空の値は nil になり、それ以外は `ArgumentError`
+される値を受け取ります。空の値（nil、false、""、空白だけ）は nil になり、それ以外は `ArgumentError`
 （`'owner' is not a valid role`）になります。`where`、`find_by`、`where.not`、
-`update_all`、一括書き込み、フィクスチャ（`role: administrator`）もラベルを受け取り、
+`update_all`、一括書き込み、フィクスチャ（`role: administrator`）もラベルを受け取り
+（nil は NULL、ラベルでない値は同じ `ArgumentError` になります。Rails なら NULL と比べます）、
 `attributes`、`as_json`、`pluck`、`pluck_str`、`count_by` はラベルを返します。
 `pluck_int` は保存されている整数を返します。
 

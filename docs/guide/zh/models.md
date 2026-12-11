@@ -1,5 +1,5 @@
 ---
-source_sha256: b1f23885f87d6390e555e09fdbe939273a7ebe680c908973c775262241ded2f6
+source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
 ---
 # 模型与数据库
 
@@ -544,10 +544,10 @@ user.status_published?        # prefix: true 把属性名放在前面
 存它自己的整数）或 string、text 列的值（字符串 Hash：`{ active: "active" }`）
 起名字（标签）。读取器以 String 返回标签（NULL 为 nil），
 `role_before_type_cast` 返回存储的值。写入器、`new`、`update` 和表单参数接受
-Symbol 或 String 形式的标签，或存储的值；空值为 nil，其他值抛出
+Symbol 或 String 形式的标签，或存储的值；空值（nil、false、"" 或只有空格）为 nil，其他值抛出
 `ArgumentError`（`'owner' is not a valid role`）。`where`、`find_by`、
 `where.not`、`update_all`、批量写入和 fixtures（`role: administrator`）也接受
-标签，`attributes`、`as_json`、`pluck`、`pluck_str` 和 `count_by` 返回标签；
+标签（nil 即 NULL，不是标签的值同样抛出 `ArgumentError`，而 Rails 会与 NULL 比较），`attributes`、`as_json`、`pluck`、`pluck_str` 和 `count_by` 返回标签；
 `pluck_int` 返回存储的整数。
 
 每个标签 `x` 得到 `x?`、`x!`（赋值后 `save!`）以及作用域 `x` 和 `not_x`。选项

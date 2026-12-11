@@ -12,4 +12,4 @@ ok   validate: keeps an unknown value and makes the record invalid
 ok   suffix:, scopes: false, prefix: and instance_methods: false shape the names
 ok   fixtures take a label or a stored value, and refuse anything else
 ok   the scan refuses what it cannot read, and the validation what clashes
-14 tests, 115 assertions, 0 failures
+14 tests, 126 assertions, 0 failures

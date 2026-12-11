@@ -196,9 +196,9 @@ class TaskRelation < Cybertrain::Relation
 
   def enum_stored(name, value)
     case name
-    when "state" then Task.state__enum_value(value)
-    when "priority" then Task.priority__enum_value(value)
-    when "kind" then Task.kind__enum_value(value)
+    when "state" then Task.state__enum_stored(value)
+    when "priority" then Task.priority__enum_stored(value)
+    when "kind" then Task.kind__enum_stored(value)
     else value
     end
   end
@@ -256,7 +256,7 @@ class Task < Cybertrain::Model
   def state__enum_assign(value)
     attribute_written!(:state)
     @state__invalid = nil
-    if value.nil? || value.to_s.empty?
+    if value.nil? || value == false || value.to_s.strip.empty?
       @state = nil
       return nil
     end
@@ -305,7 +305,7 @@ class Task < Cybertrain::Model
   def priority__enum_assign(value)
     attribute_written!(:priority)
     @priority__invalid = nil
-    if value.nil? || value.to_s.empty?
+    if value.nil? || value == false || value.to_s.strip.empty?
       @priority = nil
       return nil
     end
@@ -354,7 +354,7 @@ class Task < Cybertrain::Model
   def kind__enum_assign(value)
     attribute_written!(:kind)
     @kind__invalid = nil
-    if value.nil? || value.to_s.empty?
+    if value.nil? || value == false || value.to_s.strip.empty?
       @kind = nil
       return nil
     end
@@ -512,6 +512,15 @@ class Task < Cybertrain::Model
     end
   end
 
+  def self.state__enum_stored(value)
+    return nil if value.nil?
+
+    stored = Task.state__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid state" if stored.nil?
+
+    stored
+  end
+
   def self.state__enum_name(stored)
     case stored
     when "open" then "open"
@@ -534,6 +543,15 @@ class Task < Cybertrain::Model
     when "high" then 1
     else nil
     end
+  end
+
+  def self.priority__enum_stored(value)
+    return nil if value.nil?
+
+    stored = Task.priority__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid priority" if stored.nil?
+
+    stored
   end
 
   def self.priority__enum_name(stored)
@@ -559,6 +577,15 @@ class Task < Cybertrain::Model
     when "f" then "f"
     else nil
     end
+  end
+
+  def self.kind__enum_stored(value)
+    return nil if value.nil?
+
+    stored = Task.kind__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid kind" if stored.nil?
+
+    stored
   end
 
   def self.kind__enum_name(stored)
@@ -603,9 +630,9 @@ class Task < Cybertrain::Model
     row.each do |key, value|
       name = key.to_s
       out[name] = case name
-                  when "state" then Task.state__enum_value(value)
-                  when "priority" then Task.priority__enum_value(value)
-                  when "kind" then Task.kind__enum_value(value)
+                  when "state" then Task.state__enum_stored(value)
+                  when "priority" then Task.priority__enum_stored(value)
+                  when "kind" then Task.kind__enum_stored(value)
                   else value
                   end
     end

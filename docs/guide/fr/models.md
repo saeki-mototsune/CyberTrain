@@ -1,5 +1,5 @@
 ---
-source_sha256: b1f23885f87d6390e555e09fdbe939273a7ebe680c908973c775262241ded2f6
+source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
 ---
 # Modèles et base de données
 
@@ -1041,9 +1041,11 @@ de chaînes : `{ active: "active" }`), comme le `enum` de Rails. Le lecteur
 répond le libellé en String (nil pour NULL), et `role_before_type_cast` la
 valeur stockée. L'écrivain, `new`, `update` et les paramètres de formulaire
 prennent un libellé, en Symbol ou en String, ou une valeur stockée ; une
-valeur vide vaut nil, et toute autre lève `ArgumentError` (`'owner' is not a
+valeur vide (nil, false, "" ou des espaces) vaut nil, et toute autre lève `ArgumentError` (`'owner' is not a
 valid role`). `where`, `find_by`, `where.not`, `update_all`, les écritures en
-masse et les fixtures (`role: administrator`) prennent aussi des libellés, et
+masse et les fixtures (`role: administrator`) prennent aussi des libellés (nil
+y vaut NULL, et une valeur qui n’est pas un libellé lève la même
+`ArgumentError`, là où Rails comparerait à NULL), et
 `attributes`, `as_json`, `pluck`, `pluck_str` et `count_by` les répondent ;
 `pluck_int` répond les entiers stockés.
 

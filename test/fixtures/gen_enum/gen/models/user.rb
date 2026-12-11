@@ -195,8 +195,8 @@ class UserRelation < Cybertrain::Relation
 
   def enum_stored(name, value)
     case name
-    when "role" then User.role__enum_value(value)
-    when "status" then User.status__enum_value(value)
+    when "role" then User.role__enum_stored(value)
+    when "status" then User.status__enum_stored(value)
     else value
     end
   end
@@ -255,7 +255,7 @@ class User < Cybertrain::Model
   def role__enum_assign(value)
     attribute_written!(:role)
     @role__invalid = nil
-    if value.nil? || value.to_s.empty?
+    if value.nil? || value == false || value.to_s.strip.empty?
       @role = nil
       return nil
     end
@@ -311,7 +311,7 @@ class User < Cybertrain::Model
   def status__enum_assign(value)
     attribute_written!(:status)
     @status__invalid = nil
-    if value.nil? || value.to_s.empty?
+    if value.nil? || value == false || value.to_s.strip.empty?
       @status = nil
       return nil
     end
@@ -484,6 +484,15 @@ class User < Cybertrain::Model
     end
   end
 
+  def self.role__enum_stored(value)
+    return nil if value.nil?
+
+    stored = User.role__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid role" if stored.nil?
+
+    stored
+  end
+
   def self.role__enum_name(stored)
     case stored
     when 0 then "member"
@@ -511,6 +520,15 @@ class User < Cybertrain::Model
     when "done" then 5
     else nil
     end
+  end
+
+  def self.status__enum_stored(value)
+    return nil if value.nil?
+
+    stored = User.status__enum_value(value)
+    raise ArgumentError, "'#{value}' is not a valid status" if stored.nil?
+
+    stored
   end
 
   def self.status__enum_name(stored)
@@ -554,8 +572,8 @@ class User < Cybertrain::Model
     row.each do |key, value|
       name = key.to_s
       out[name] = case name
-                  when "role" then User.role__enum_value(value)
-                  when "status" then User.status__enum_value(value)
+                  when "role" then User.role__enum_stored(value)
+                  when "status" then User.status__enum_stored(value)
                   else value
                   end
     end

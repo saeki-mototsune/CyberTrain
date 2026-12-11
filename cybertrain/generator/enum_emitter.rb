@@ -51,7 +51,7 @@ module Cybertrain
         src << "\n"
         src << "  def enum_stored(name, value)\n"
         src << "    case name\n"
-        enums.each { |e| src << "    when \"#{e.enum_attr}\" then #{model}.#{e.enum_attr}__enum_value(value)\n" }
+        enums.each { |e| src << "    when \"#{e.enum_attr}\" then #{model}.#{e.enum_attr}__enum_stored(value)\n" }
         src << "    else value\n"
         src << "    end\n"
         src << "  end\n"
@@ -122,6 +122,18 @@ module Cybertrain
           src << "    end\n"
           src << "  end\n"
           src << "\n"
+          # where, where.not, update_all and the bulk writes: nil stays
+          # nil (IS NULL), anything that is not a label or stored value
+          # raises, as the writer does.
+          src << "  def self.#{e.enum_attr}__enum_stored(value)\n"
+          src << "    return nil if value.nil?\n"
+          src << "\n"
+          src << "    stored = #{model}.#{e.enum_attr}__enum_value(value)\n"
+          src << "    raise ArgumentError, \"'\#{value}' is not a valid #{e.enum_attr}\" if stored.nil?\n"
+          src << "\n"
+          src << "    stored\n"
+          src << "  end\n"
+          src << "\n"
           src << "  def self.#{e.enum_attr}__enum_name(stored)\n"
           src << "    case stored\n"
           e.enum_labels.each_with_index { |label, k| src << "    when #{e.enum_values[k]} then #{EnumScan.enum_ruby_string(label)}\n" }
@@ -150,7 +162,7 @@ module Cybertrain
         src << "    row.each do |key, value|\n"
         src << "      name = key.to_s\n"
         src << "      out[name] = case name\n"
-        enums.each { |e| src << "                  when \"#{e.enum_attr}\" then #{model}.#{e.enum_attr}__enum_value(value)\n" }
+        enums.each { |e| src << "                  when \"#{e.enum_attr}\" then #{model}.#{e.enum_attr}__enum_stored(value)\n" }
         src << "                  else value\n"
         src << "                  end\n"
         src << "    end\n"
@@ -184,11 +196,12 @@ module Cybertrain
         src << "    #{ivar}\n"
         src << "  end\n"
         src << "\n"
-        # A blank value (nil, "") is nil, as Rails' EnumType#cast.
+        # A blank value (nil, false, "" or only spaces) is nil, as Rails'
+        # EnumType#cast (`value.blank?`).
         src << "  def #{e.enum_attr}__enum_assign(value)\n"
         src << "    attribute_written!(:#{e.enum_attr})\n"
         src << "    #{bad} = nil\n"
-        src << "    if value.nil? || value.to_s.empty?\n"
+        src << "    if value.nil? || value == false || value.to_s.strip.empty?\n"
         src << "      #{ivar} = nil\n"
         src << "      return nil\n"
         src << "    end\n"

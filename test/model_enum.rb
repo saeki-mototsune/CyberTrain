@@ -110,6 +110,12 @@ test "the writer takes a Symbol, a String or a stored value, and blank is nil" d
   assert user.status_done?
   user.status = ""
   assert user.status.nil?
+  user.status = :done
+  user.status = "  "
+  assert user.status.nil?
+  user.status = :done
+  user.status = false
+  assert user.status.nil?
   user.status = "in progress"
   assert user.status_in_progress?
   assert user.save
@@ -159,7 +165,8 @@ test "where, find_by and where.not take labels" do
   assert_equal 2, User.where(role: [:member, "bot"]).count
   assert_equal 2, User.where.not(role: :member).count
   assert User.where(role: 2).exists?
-  assert_equal 0, User.where(role: :owner).count
+  assert_raises("ArgumentError") { User.where(role: :owner).count }
+  assert_equal 0, User.where(status: nil).where.not(status: nil).count
 end
 
 test "update_all, create and the bulk writes take labels" do
@@ -175,6 +182,10 @@ test "update_all, create and the bulk writes take labels" do
   assert_equal "closed", task.state
   assert_equal "feature", task.kind
   assert_equal "f", stored_cell("SELECT kind AS v FROM tasks")
+  assert_raises("ArgumentError") { User.where(name: "ann").update_all(role: :owner) }
+  assert_raises("ArgumentError") { User.insert_all([{ name: "dee", role: :owner }]) }
+  assert_raises("ArgumentError") { User.where.not(role: :owner).count }
+  assert_equal 3, User.where.not(role: nil).count
 end
 
 test "as_json, attributes, pluck, pluck_str and count_by answer labels" do
@@ -272,6 +283,14 @@ test "the scan refuses what it cannot read, and the validation what clashes" do
                "scope; give the enum a prefix: or a suffix:, or rename the other", enum_refusal("enum :role, [:status]")
   assert_equal "app/models/user.rb:2: enum :role would define where, which is a method of Cybertrain::Relation; " \
                "give the enum a prefix: or a suffix:, or rename the other", enum_refusal("enum :role, [:where]")
+  assert_equal "app/models/user.rb:2: enum :role would define not_foo, which is another method this enum " \
+               "defines (two labels make it); give the enum a prefix: or a suffix:, or rename the other",
+               enum_refusal("enum :role, [:foo, :not_foo]")
+  assert_equal "app/models/user.rb:2: enum :role: the label \"1st\" makes 1st?, which starts with a digit; give " \
+               "the enum a prefix:", enum_refusal("enum :role, { \"1st\": 1 }")
+  assert_equal "", enum_refusal("enum :role, { \"1st\": 1 }, prefix: true")
+  assert_equal "app/models/user.rb:2: enum :role: the label \"a__enum_value\" makes a__enum_value, and a name " \
+               "with __ is kept for the enum's own helpers (role__enum_value)", enum_refusal("enum :role, [:a__enum_value]")
   assert_equal "", enum_refusal("enum :role, [:where], scopes: false")
   assert_equal "", enum_refusal("enum :role, [:status], prefix: true")
 end
