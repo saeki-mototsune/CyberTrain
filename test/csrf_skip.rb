@@ -36,13 +36,16 @@ end
 
 router = Cybertrain::Router.new
 router.get("/token") { |ctx| ctx.response.body = ctx.session.csrf_token! }
-router.post("/app") { |ctx| AppController.new(ctx).process(:create) { |c| c.create } }
-router.post("/api") { |ctx| ApiController.new(ctx).process(:create) { |c| c.create } }
-router.delete("/api") { |ctx| ApiController.new(ctx).process(:destroy) { |c| c.destroy } }
-router.post("/bot") { |ctx| BotApiController.new(ctx).process(:create) { |c| c.create } }
-router.post("/hooks") { |ctx| HooksController.new(ctx).process(:create) { |c| c.create } }
-router.delete("/hooks") { |ctx| HooksController.new(ctx).process(:destroy) { |c| c.destroy } }
-router.post("/old") { |ctx| Cybertrain::Router.redirect_to(ctx, "/new", 308) }
+router.add_action("POST", "/app") { |ctx| AppController.new(ctx).process(:create) { |c| c.create } }
+router.add_action("POST", "/api") { |ctx| ApiController.new(ctx).process(:create) { |c| c.create } }
+router.add_action("DELETE", "/api") { |ctx| ApiController.new(ctx).process(:destroy) { |c| c.destroy } }
+router.add_action("POST", "/bot") { |ctx| BotApiController.new(ctx).process(:create) { |c| c.create } }
+router.add_action("POST", "/hooks") { |ctx| HooksController.new(ctx).process(:create) { |c| c.create } }
+router.add_action("DELETE", "/hooks") { |ctx| HooksController.new(ctx).process(:destroy) { |c| c.destroy } }
+router.add_action("POST", "/old") { |ctx| Cybertrain::Router.redirect_to(ctx, "/new", 308) }
+# Drawn by hand, not with add_action: its handler checks no token.
+PLAIN_RAN = [false]
+router.post("/plain") { |ctx| PLAIN_RAN[0] = true; ctx.response.body = "plain ran" }
 
 app = Cybertrain::SessionStore.new(Cybertrain::CsrfProtection.new(router), secret: SECRET)
 
@@ -84,6 +87,14 @@ test "a request no controller takes still answers 403" do
   assert_equal "Invalid authenticity token", res.body
 end
 
+test "a handler that checks no token answers 403 before it runs" do
+  client = Cybertrain::Test::Client.new(app)
+  res = client.post("/plain", {})
+  assert_response res, :forbidden
+  assert_equal "Invalid authenticity token", res.body
+  refute PLAIN_RAN[0]
+end
+
 test "a good token passes everywhere" do
   client = Cybertrain::Test::Client.new(app)
   token = client.get("/token").body
@@ -91,6 +102,8 @@ test "a good token passes everywhere" do
   assert_response res, :ok
   assert_equal "app created", res.body
   assert_response client.post("/nowhere", { "authenticity_token" => token }), :not_found
+  res = client.post("/plain", { "authenticity_token" => token })
+  assert_equal "plain ran", res.body
 end
 
 Cybertrain::Test.run!

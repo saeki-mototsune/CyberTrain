@@ -4,9 +4,9 @@ require "cybertrain/generator/url_support"
 module Gen
   module Routes
     def self.build(router)
-      router.add("GET", "/admin/users", "admin_users") { |ctx| Admin::UsersController.new(ctx).process(:index) { |c| c.index } }
-      router.add("GET", "/admin/users/:login", "admin_user") { |ctx| Admin::UsersController.new(ctx).process(:show) { |c| c.show } }
-      router.add("GET", "/admin/reports", "admin_reports") { |ctx| Admin::ReportsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/admin/users", "admin_users") { |ctx| Admin::UsersController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/admin/users/:login", "admin_user") { |ctx| Admin::UsersController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/admin/reports", "admin_reports") { |ctx| Admin::ReportsController.new(ctx).process(:index) { |c| c.index } }
       router
     end
 

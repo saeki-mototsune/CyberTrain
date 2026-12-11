@@ -4,10 +4,10 @@ require "cybertrain/generator/url_support"
 module Gen
   module Routes
     def self.build(router)
-      router.add("GET", "/articles", "articles") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }
-      router.add("POST", "/articles", "") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }
-      router.add("GET", "/articles/new", "new_article") { |ctx| ArticlesController.new(ctx).process(:new) { |c| c.new_action } }
-      router.add("GET", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
+      router.add_action("GET", "/articles", "articles") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("POST", "/articles", "") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("GET", "/articles/new", "new_article") { |ctx| ArticlesController.new(ctx).process(:new) { |c| c.new_action } }
+      router.add_action("GET", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
       router
     end
 

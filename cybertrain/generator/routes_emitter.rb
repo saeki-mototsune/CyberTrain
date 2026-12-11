@@ -2,7 +2,7 @@ require "cybertrain/generator/routes_dsl"
 
 module Cybertrain
   module Gen
-    # Writes gen/routes.rb: Gen::Routes.build (one router.add per route, each
+    # Writes gen/routes.rb: Gen::Routes.build (one router.add_action per route, each
     # calling its controller action by literal name), Gen::Routes.path_for
     # (helpers by String name, for templates) and Gen::UrlHelpers (one
     # *_path/*_url method per named route, mixed into every controller).
@@ -24,7 +24,7 @@ module Cybertrain
                     else
                       "Cybertrain::Router.redirect_to(ctx, #{quote(s.redirect_location)}, #{s.redirect_code})"
                     end
-          out << "      router.add(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }\n"
+          out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }\n"
         end
         out << "      router\n"
         out << "    end\n"
