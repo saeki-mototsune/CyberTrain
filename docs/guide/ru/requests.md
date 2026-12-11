@@ -1,5 +1,5 @@
 ---
-source_sha256: 5ccec868b9547b4eb1b6cb1e34384000317ca9143d99ae584d2ee92aac3aaf02
+source_sha256: d9d5e9e8a72d78dd678b8a2dadd4a77679619d256855d69bf1cd8d544ad98482
 ---
 # Запросы
 
@@ -78,6 +78,17 @@ def show
     format.turbo_stream
   end
 end
+```
+
+`as_json` и `to_json` принимают опции Rails: `only:` и `except:`
+выбирают столбцы, `methods:` добавляет методы модели для представлений без
+аргументов, а `include:` добавляет связи (Symbol, Array или Hash с
+собственными опциями каждой связи), has_many — массивом:
+
+```ruby
+render json: @message.as_json(only: [:id, :body], methods: :edited,
+                              include: { user: { only: [:id, :name] } })
+# => {"id":1,"body":"Hi","edited":false,"user":{"id":3,"name":"Ann"}}
 ```
 
 У сборщика (`Cybertrain::FormatCollector`) есть `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` и `any`. Первое подходящее объявление сразу выполняет свой блок, так что блок видит переменные экземпляра действия; объявление без блока рендерит шаблон действия для этого формата (`show.html.erb` в лейауте, `show.turbo_stream.erb` без него). Если ничего не подошло, ответ — `406 Not Acceptable`. `any` подходит к любому формату, кроме `:unknown`. Turbo отправляет форму, запрашивая `text/vnd.turbo-stream.html, text/html`: формат такого запроса — `:turbo_stream`, и действие без `format.turbo_stream` отвечает через свой `format.html`, как в Rails (расширение `.turbo_stream` запрашивает только этот формат). Тот же откат действует для любого `Accept`, где рядом с не-html форматом перечислены `text/html` или `*/*`: клиент, отправивший `application/json, text/plain, */*` действию, у которого есть только html-шаблон, получит html, а не 406. Откат выполняет блок второй раз, для html, поэтому оператор в блоке, кроме строк `format.`, выполняется дважды: оставляйте в блоке только строки `format.`. Запись с `q=0` отказывается от своего типа: на `application/json, text/html;q=0` html не отдаётся, есть рядом `*/*` или нет.
