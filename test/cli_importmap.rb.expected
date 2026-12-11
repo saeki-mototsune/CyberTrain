@@ -1,0 +1,63 @@
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/shop.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+pin @hotwired/turbo 8.0.12
+ok   pin without --download writes a URL pin of the resolved release
+pin @hotwired/turbo 8.0.12 (vendor/javascript/@hotwired/turbo.js)
+ok   pin --download saves the module under vendor/javascript and replaces the pin
+ok   gen reads the downloaded pin as an asset of the application
+pin @hotwired/turbo 8.0.4 (vendor/javascript/@hotwired/turbo.js)
+ok   NAME@VERSION pins that release
+pin @hotwired/turbo 8.0.12 (vendor/javascript/@hotwired/turbo.js)
+ok   a name pinned twice keeps one pin, the new one
+error: ./vendor/javascript/lodash.js is a symbolic link; not writing through it
+ok   a link in the path written is refused
+error: needs-deps@1.0.0 imports other packages; pin it without --download
+ok   a module that imports other packages is refused with --download
+error: could not fetch @hotwired/turbo@9.9.9/package.json from CYBERTRAIN_IMPORTMAP_CDN (curl exit status 37)
+ok   a release the CDN does not have fails and changes nothing
+error: bad package name 'Turbo'
+error: bad package name '../etc'
+error: bad version '1;rm'
+error: usage: cybertrain importmap pin NAME[@VERSION] [--download]
+error: usage: cybertrain importmap pin NAME[@VERSION] [--download]
+error: unknown option --vendor (usage: cybertrain importmap pin NAME[@VERSION] [--download])
+error: usage: cybertrain importmap pin NAME[@VERSION] [--download]
+error: config/importmap.rb not found: run this inside a cybertrain app
+ok   bad names, versions and usage are rejected
+9 tests, 34 assertions, 0 failures

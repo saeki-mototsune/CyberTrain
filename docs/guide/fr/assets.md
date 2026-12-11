@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f1f14b5efdb8970156f28b53a3b58dc67c78b14727807b2afd0aa4d118895348
 ---
 # Assets
 
@@ -64,7 +64,14 @@ gen lit le fichier comme du texte, sans jamais l’exécuter&nbsp;: `pin name, t
 <%= javascript_importmap_tags %>
 ```
 
-écrit le `<script type="importmap">`, un `<link rel="modulepreload">` par pin préchargé et `<script type="module">import "application"</script>`, chacun avec le nonce de la requête quand une [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) s’applique. Il n’y a pas de `bin/importmap pin`&nbsp;: copiez une bibliothèque dans `vendor/javascript/` et épinglez-la, ou épinglez une URL. Turbo n’est pas fourni.
+écrit le `<script type="importmap">`, un `<link rel="modulepreload">` par pin préchargé et `<script type="module">import "application"</script>`, chacun avec le nonce de la requête quand une [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) s’applique. `cybertrain importmap pin NAME[@VERSION]` ajoute un pin pour un paquet npm depuis jsDelivr, comme `bin/importmap pin`&nbsp;: sans version, la dernière publication, résolue en une version exacte. Le pin est l’URL de la version module ES de jsDelivr&nbsp;; avec `--download`, le fichier est enregistré sous `vendor/javascript/NAME.js` et le pin le nomme, si bien que l’application le sert elle-même et que sa Content Security Policy n’a besoin d’aucun CDN&nbsp;:
+
+```sh
+cybertrain importmap pin @hotwired/turbo --download
+# config/importmap.rb: pin "@hotwired/turbo" # @8.0.12
+```
+
+Un pin du même nom est remplacé, donc relancer la commande avec une nouvelle version met le paquet à jour. Un paquet qui importe d’autres paquets ne peut être épinglé que par URL pour l’instant. Le framework ne fournit aucune bibliothèque JavaScript, Turbo compris.
 
 ## Service des fichiers
 

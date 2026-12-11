@@ -1,5 +1,5 @@
 ---
-source_sha256: a77a19e2278cd27bc36e8e45fce99f4e163be63214923bc644316b2566560c97
+source_sha256: f1f14b5efdb8970156f28b53a3b58dc67c78b14727807b2afd0aa4d118895348
 ---
 # 资源
 
@@ -64,7 +64,14 @@ gen 把这个文件当作文本读取，从不执行它：`pin name, to:, preloa
 <%= javascript_importmap_tags %>
 ```
 
-会写出 `<script type="importmap">`、每个预加载 pin 的 `<link rel="modulepreload">` 以及 `<script type="module">import "application"</script>`，当 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) 生效时，每个都带有请求的 nonce。没有 `bin/importmap pin`：把库复制到 `vendor/javascript/` 再固定它，或者固定一个 URL。不内置 Turbo。
+会写出 `<script type="importmap">`、每个预加载 pin 的 `<link rel="modulepreload">` 以及 `<script type="module">import "application"</script>`，当 [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) 生效时，每个都带有请求的 nonce。`cybertrain importmap pin NAME[@VERSION]` 像 `bin/importmap pin` 一样，从 jsDelivr 为一个 npm 包添加 pin：不写版本时使用最新发布，并解析为确切版本。pin 是该发布在 jsDelivr 上的 ES 模块构建的 URL；加上 `--download` 时，文件保存为 `vendor/javascript/NAME.js`，pin 指向它，于是由应用自己提供该文件，其 Content Security Policy 不需要任何 CDN：
+
+```sh
+cybertrain importmap pin @hotwired/turbo --download
+# config/importmap.rb: pin "@hotwired/turbo" # @8.0.12
+```
+
+同名的 pin 会被替换，因此用新版本再运行一次即可更新该包。导入其他包的包目前只能通过 URL 固定。框架不内置任何 JavaScript 库，Turbo 也不例外。
 
 ## 提供文件
 
