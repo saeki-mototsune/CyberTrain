@@ -139,8 +139,8 @@ runs:
         # ImageOS and ImageVersion are variables of the runner process, not
         # of the expression context: a toolchain built on one image is not
         # assumed to run on the next.
-        # A self-hosted runner has no ImageOS: its system and C compiler
-        # name it instead.
+        # An application's self-hosted runner has no ImageOS: its system and
+        # C compiler name it instead.
         image="${ImageOS:-}-${ImageVersion:-}"
         if [ "$image" = - ]; then image="self-$(. /etc/os-release && echo "$ID$VERSION_ID")-cc$(cc -dumpfullversion 2>/dev/null || cc -dumpversion)"; fi
         {
