@@ -920,6 +920,9 @@ fi
 # runs inside it and prints one "B2 ..." and one "B3 ..." line. After a FAIL
 # line it prints the last 40 lines of that step's log, each behind "  | ", so
 # no log line starts with "B2 " or "B3 "; the summary shows them.
+# The limits (600 s for cybertrain new, 1200 s for both) were 180 s and 420 s
+# until Spinel 2026.12.14.16721, whose front end compiles gen several times
+# slower than 2026.12.07.16714 did; lower them again once that is fixed.
 offline='
 log_tail() { tail -n 40 "$1" | sed "s/^/  | /"; }
 began=$SECONDS
@@ -932,8 +935,8 @@ if ! cybertrain new offline > /tmp/smoke-new.log 2>&1; then
 fi
 took=$((SECONDS - began))
 cd offline || exit 1
-if [ "$took" -gt 180 ]; then
-  echo "B2 FAIL cybertrain new took $took s (limit 180 s)"
+if [ "$took" -gt 600 ]; then
+  echo "B2 FAIL cybertrain new took $took s (limit 600 s)"
   log_tail /tmp/smoke-new.log
 elif ! grep -qF "ref = \"v$SMOKE_VERSION\"" spin.toml; then
   echo "B2 FAIL spin.toml has no ref = \"v$SMOKE_VERSION\""
@@ -951,7 +954,7 @@ else
   log_tail /tmp/smoke-build.log
 fi
 '
-run_once 420 B23 --network none -e "SMOKE_VERSION=$version" "$image" bash -c "$offline"
+run_once 1200 B23 --network none -e "SMOKE_VERSION=$version" "$image" bash -c "$offline"
 for id in B2 B3; do
   name="what_$id"
   line=$(printf '%s\n' "$out" | grep "^$id " | head -n 1)
