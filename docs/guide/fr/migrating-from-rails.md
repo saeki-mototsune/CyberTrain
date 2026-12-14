@@ -1,5 +1,5 @@
 ---
-source_sha256: 472fc199a177a4bded7422a6ca1d5031af8e19b9131da116934ed4a81f0e927c
+source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
 ---
 # Migrer depuis Rails
 
@@ -165,9 +165,9 @@ Le binaire lit ses réglages dans l’environnement ([Configuration](configurati
 Une fois le dernier chemin dirigé vers CyberTrain, Rails ne fait plus que transmettre les requêtes et lancer ses migrations. Pour finir avec CyberTrain seul&nbsp;:
 
 <!-- list: checklist -->
-- Faites passer la connexion&nbsp;: générez l’authentification de CyberTrain sur la table `users` de Rails ([Connecter les utilisateurs](#signing-users-in)), et cessez d’envoyer l’utilisateur dans des en-têtes.
+- Faites passer la connexion&nbsp;: générez l’authentification de CyberTrain sur la table `users` de Rails, en remplaçant d’abord ses deux migrations de création de tables, puisque les tables existent ([Connecter les utilisateurs](#signing-users-in)), et cessez d’envoyer l’utilisateur dans des en-têtes.
 - Donnez le schéma à CyberTrain&nbsp;: lancez `bin/rails ctrain:schema` une dernière fois, puis écrivez les nouvelles migrations dans `app/ctrain/db/migrate` seulement.
-- Faites passer ce que Rails exécute encore en arrière-plan (jobs, mails, tâches planifiées) à ce que CyberTrain propose ([Jobs, mails et cache](#jobs-mail-and-the-cache)).
+- Faites passer ce que Rails exécute encore en arrière-plan (jobs, mails, tâches planifiées) à ce que CyberTrain propose ([Jobs, mails et cache](#jobs-mail-and-the-cache)). Les jobs déjà dans la file de Rails y restent&nbsp;: arrêtez de les y mettre depuis Rails, et laissez les workers de Rails vider la file avant de les arrêter.
 - Déployez `app/ctrain` comme application ([Déployer](#deploy)), et dirigez le proxy frontal vers lui à la place de Rails.
 
 ## Migration complète
@@ -185,13 +185,13 @@ Gardez l’application Rails en marche et inchangée jusqu’à la bascule&nbsp;
 
 ### Reprendre la base de données
 
-Copiez le fichier SQLite de Rails à l’emplacement de la base de la nouvelle application (ou pointez `DATABASE_URL` vers la base MySQL) et lancez `cybertrain db schema`. Elle écrit `db/schema.rb` d’après la base, et les modèles sont générés à partir de lui. Les fichiers de migration de Rails ne sont pas copiés&nbsp;: les nouvelles migrations partent d’ici, et `cybertrain db status` liste celles de Rails comme `applied (no file)`. Ce qui passe tel quel et ce qui ne passe pas, tables de jointure et clés non entières comprises, est dans [Reprendre une base de données créée par Rails](models.md#taking-over-a-database-rails-created).
+Copiez la base SQLite de Rails à l’emplacement de la base de la nouvelle application (ou pointez `DATABASE_URL` vers la base MySQL) et lancez `cybertrain db schema`. Copiez-la avec la sauvegarde de SQLite (`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`), ou Rails arrêté, et non en copiant le fichier sous un Rails en marche&nbsp;: des écritures validées peuvent encore se trouver dans son fichier `-wal`. Elle écrit `db/schema.rb` d’après la base, et les modèles sont générés à partir de lui. Les fichiers de migration de Rails ne sont pas copiés&nbsp;: les nouvelles migrations partent d’ici, et `cybertrain db status` liste celles de Rails comme `applied (no file)`. Ce qui passe tel quel et ce qui ne passe pas, tables de jointure et clés non entières comprises, est dans [Reprendre une base de données créée par Rails](models.md#taking-over-a-database-rails-created).
 
 ### Connecter les utilisateurs
 
-`cybertrain generate authentication` écrit les pages de connexion, d’inscription, de réinitialisation du mot de passe et du compte comme du code qui appartient à l’application, sur le modèle du générateur de Rails 8 ([Authentification](authentication.md#generating-it)). Ses migrations créent les tables `users` et `sessions`&nbsp;; là où Rails a déjà des tables de ces noms, remplacez les deux par des migrations qui ajoutent les colonnes dont les modèles générés se servent et qui manquent aux tables de Rails.
+`cybertrain generate authentication` écrit les pages de connexion, d’inscription, de réinitialisation du mot de passe et du compte comme du code qui appartient à l’application, sur le modèle du générateur de Rails 8 ([Authentification](authentication.md#generating-it)). Ses migrations créent les tables `users` et `sessions`&nbsp;; là où Rails a déjà des tables de ces noms, remplacez les deux par des migrations qui ajoutent les colonnes dont les modèles générés se servent et qui manquent aux tables de Rails. Les modèles générés lisent `email_address` et `password_digest`&nbsp;: là où Rails garde l’adresse et l’empreinte sous d’autres noms (`email` et `encrypted_password` chez Devise), copiez-les dans les nouvelles colonnes dans la même migration. Les empreintes de Devise sont aussi en bcrypt, sauf si `config.pepper` est réglé.
 
-Les utilisateurs gardent leurs mots de passe. `Cybertrain::Password.verify?` lit les empreintes bcrypt qu’a écrites `has_secure_password`, et la connexion générée remplace chacune par une empreinte PBKDF2 la première fois que son utilisateur se connecte. Réglez `Cybertrain::Password.rehash_bcrypt = false` tant que l’application Rails connecte encore des utilisateurs depuis la même base&nbsp;: Rails ne sait pas lire les nouvelles empreintes.
+Les utilisateurs gardent leurs mots de passe. `Cybertrain::Password.verify?` lit les empreintes bcrypt qu’a écrites `has_secure_password`, et la connexion générée remplace chacune par une empreinte PBKDF2 la première fois que son utilisateur se connecte. Réglez `Cybertrain::Password.rehash_bcrypt = false` tant que l’application Rails connecte encore des utilisateurs depuis la même base, ou qu’on peut revenir à elle&nbsp;: Rails ne sait pas lire les nouvelles empreintes. Le réglage n’arrête que ce recalcul. Une inscription, un changement ou une réinitialisation de mot de passe faits dans CyberTrain écrivent toujours une empreinte PBKDF2, et cet utilisateur ne peut plus se connecter à Rails&nbsp;: gardez donc ces pages sur Rails jusqu’à ce que Rails ne connecte plus personne.
 
 ### Jobs, mails et cache
 
@@ -212,7 +212,14 @@ Avant la bascule, les request specs de l’application Rails peuvent aussi véri
 
 ### Déployer
 
-`cybertrain build` assemble `dist/`&nbsp;: le binaire, `public/`, `storage/` et `tmp/`. Kamal, systemd derrière Caddy, AWS Fargate et Google Cloud sont décrits sur la [page de déploiement](site:deploy.html). Pour basculer, arrêtez les écritures de Rails (une page de maintenance, ou Rails arrêté), prenez la dernière copie de la base, lancez le `migrate` du binaire et dirigez le proxy frontal vers lui.
+`cybertrain build` assemble `dist/`&nbsp;: le binaire, `public/`, `storage/` et `tmp/`. Kamal, systemd derrière Caddy, AWS Fargate et Google Cloud sont décrits sur la [page de déploiement](site:deploy.html). Pour basculer&nbsp;:
+
+<!-- list: checklist -->
+- Arrêtez chaque processus Rails qui écrit&nbsp;: le serveur web (ou affichez une page de maintenance), ses workers de jobs et ses tâches planifiées, une fois leur file vide.
+- Prenez la dernière copie de la base, comme dans [Reprendre la base de données](#take-over-the-database).
+- Lancez le `migrate` du binaire, et dirigez le proxy frontal vers lui.
+
+Un retour à Rails ensuite ne connecte que les utilisateurs dont l’empreinte est encore en bcrypt&nbsp;: avec `rehash_bcrypt` désactivé, ceux qui n’ont pas défini de nouveau mot de passe dans CyberTrain depuis ([Connecter les utilisateurs](#signing-users-in)).
 
 ## Porter le code
 

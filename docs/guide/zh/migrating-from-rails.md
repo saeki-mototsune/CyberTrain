@@ -1,5 +1,5 @@
 ---
-source_sha256: 472fc199a177a4bded7422a6ca1d5031af8e19b9131da116934ed4a81f0e927c
+source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
 ---
 # 从 Rails 迁移
 
@@ -165,9 +165,9 @@ bin/rails ctrain:server     # 在 127.0.0.1:3100 上运行 dist/ctrain server
 最后一个路径交给 CyberTrain 之后，Rails 只负责转发请求和运行迁移。要最终只剩 CyberTrain：
 
 <!-- list: checklist -->
-- 迁移登录：在 Rails 的 `users` 表之上生成 CyberTrain 的认证（[用户登录](#signing-users-in)），并停止通过请求头发送用户。
+- 迁移登录：在 Rails 的 `users` 表之上生成 CyberTrain 的认证，由于表已经存在，先替换它的两个建表迁移（[用户登录](#signing-users-in)），并停止通过请求头发送用户。
 - 让 CyberTrain 负责 schema：再运行一次 `bin/rails ctrain:schema`，此后新的迁移只写在 `app/ctrain/db/migrate` 中。
-- 把 Rails 仍在后台运行的东西（作业、邮件、定时任务）迁移到 CyberTrain 的对应功能上（[作业、邮件和缓存](#jobs-mail-and-the-cache)）。
+- 把 Rails 仍在后台运行的东西（作业、邮件、定时任务）迁移到 CyberTrain 的对应功能上（[作业、邮件和缓存](#jobs-mail-and-the-cache)）。已经在 Rails 队列中的作业会留在那里：先让 Rails 停止入队，等 Rails 的 worker 把队列处理完，再停掉它们。
 - 把 `app/ctrain` 作为应用部署（[部署](#deploy)），并把前端代理从 Rails 改为指向它。
 
 ## 完整迁移
@@ -185,13 +185,13 @@ cd shop
 
 ### 接管数据库
 
-把 Rails 的 SQLite 文件复制到新应用的数据库路径（或者把 `DATABASE_URL` 指向 MySQL 数据库），然后运行 `cybertrain db schema`。它从数据库写出 `db/schema.rb`，模型由此生成。不要复制 Rails 的迁移文件：新的迁移从这里开始，`cybertrain db status` 会把 Rails 的迁移列为 `applied (no file)`。哪些能直接转换、哪些不能（包括连接表和非整数主键），见 [接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)。
+把 Rails 的 SQLite 数据库复制到新应用的数据库路径（或者把 `DATABASE_URL` 指向 MySQL 数据库），然后运行 `cybertrain db schema`。用 SQLite 的备份来复制（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`），或者在 Rails 停止后复制，不要在 Rails 运行时直接复制文件：已提交的写入可能还在它的 `-wal` 文件里。它从数据库写出 `db/schema.rb`，模型由此生成。不要复制 Rails 的迁移文件：新的迁移从这里开始，`cybertrain db status` 会把 Rails 的迁移列为 `applied (no file)`。哪些能直接转换、哪些不能（包括连接表和非整数主键），见 [接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)。
 
 ### 用户登录
 
-`cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。
+`cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。生成的模型读取 `email_address` 和 `password_digest`：如果 Rails 用别的名字保存地址和摘要（Devise 的 `email` 和 `encrypted_password`），就在同一个迁移中把它们复制到新列。只要没有设置 `config.pepper`，Devise 的摘要也是 bcrypt。
 
-用户沿用现有密码。`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写下的 bcrypt 摘要，生成的登录逻辑会在每个用户第一次登录时把它换成 PBKDF2 摘要。只要 Rails 应用还在用同一个数据库让用户登录，就设置 `Cybertrain::Password.rehash_bcrypt = false`：Rails 读不了新的摘要。
+用户沿用现有密码。`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写下的 bcrypt 摘要，生成的登录逻辑会在每个用户第一次登录时把它换成 PBKDF2 摘要。只要 Rails 应用还在用同一个数据库让用户登录，或者还可能切回 Rails，就设置 `Cybertrain::Password.rehash_bcrypt = false`：Rails 读不了新的摘要。这个设置只阻止这一次重新计算。在 CyberTrain 中注册、修改密码或重置密码仍会写入 PBKDF2 摘要，该用户就无法再登录 Rails，所以在 Rails 停止让用户登录之前，把这些页面留在 Rails 上。
 
 ### 作业、邮件和缓存
 
@@ -212,7 +212,14 @@ Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`Actio
 
 ### 部署
 
-`cybertrain build` 组装出 `dist/`：二进制文件、`public/`、`storage/` 和 `tmp/`。Kamal、Caddy 后面的 systemd、AWS Fargate 和 Google Cloud 的做法见 [部署页面](site:deploy.html)。切换时，停止 Rails 的写入（显示维护页面，或者停掉 Rails），复制数据库的最终版本，运行二进制文件的 `migrate`，再把前端代理指向它。
+`cybertrain build` 组装出 `dist/`：二进制文件、`public/`、`storage/` 和 `tmp/`。Kamal、Caddy 后面的 systemd、AWS Fargate 和 Google Cloud 的做法见 [部署页面](site:deploy.html)。切换步骤：
+
+<!-- list: checklist -->
+- 停止所有会写入的 Rails 进程：Web 服务器（或者显示维护页面）、作业 worker 和定时任务，等它们的队列清空后再停。
+- 按 [接管数据库](#take-over-the-database) 所述复制数据库的最终版本。
+- 运行二进制文件的 `migrate`，并把前端代理指向它。
+
+之后如果切回 Rails，只有摘要仍是 bcrypt 的用户能登录：在关闭 `rehash_bcrypt` 的情况下，就是此后没有在 CyberTrain 中设置新密码的用户（[用户登录](#signing-users-in)）。
 
 ## 移植代码
 

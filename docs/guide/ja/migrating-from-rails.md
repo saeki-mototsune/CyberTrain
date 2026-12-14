@@ -1,5 +1,5 @@
 ---
-source_sha256: 472fc199a177a4bded7422a6ca1d5031af8e19b9131da116934ed4a81f0e927c
+source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
 ---
 # Rails からの移行
 
@@ -165,9 +165,9 @@ bin/rails ctrain:server     # 127.0.0.1:3100 で dist/ctrain server
 最後のパスを CyberTrain に向けると、Rails はリクエストを転送し、マイグレーションを実行するだけになります。CyberTrain だけで終えるには：
 
 <!-- list: checklist -->
-- サインインを移す：Rails の `users` テーブルの上に CyberTrain の認証を生成し（[ユーザーのサインイン](#signing-users-in)）、ユーザーをヘッダーで送るのをやめます。
+- サインインを移す：Rails の `users` テーブルの上に CyberTrain の認証を生成し（テーブルはもうあるので、先に 2 つのテーブル作成マイグレーションを置き換えます。[ユーザーのサインイン](#signing-users-in)）、ユーザーをヘッダーで送るのをやめます。
 - スキーマを CyberTrain のものにする：`bin/rails ctrain:schema` をもう一度実行し、それ以降の新しいマイグレーションは `app/ctrain/db/migrate` にだけ書きます。
-- Rails がまだバックグラウンドで動かしているもの（ジョブ、メール、定期タスク）を CyberTrain のものに移します（[ジョブ、メール、キャッシュ](#jobs-mail-and-the-cache)）。
+- Rails がまだバックグラウンドで動かしているもの（ジョブ、メール、定期タスク）を CyberTrain のものに移します（[ジョブ、メール、キャッシュ](#jobs-mail-and-the-cache)）。Rails のキューにすでに入っているジョブはそこに残ります。Rails がジョブを入れるのを止め、Rails のワーカーがキューを空にしてからワーカーを止めます。
 - `app/ctrain` をアプリケーションとしてデプロイし（[デプロイ](#deploy)）、フロントのプロキシの向き先を Rails からそちらに変えます。
 
 ## 全面移行
@@ -185,13 +185,13 @@ cd shop
 
 ### データベースを引き継ぐ
 
-Rails の SQLite ファイルを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。Rails のマイグレーションファイルはコピーしません。新しいマイグレーションはここから始まり、`cybertrain db status` は Rails のものを `applied (no file)` と表示します。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
+Rails の SQLite データベースを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。コピーは SQLite のバックアップ（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`）で取るか、Rails を止めてから取ります。動いている Rails の下でファイルをコピーしてはいけません。コミット済みの書き込みがまだ `-wal` ファイルにあることがあります。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。Rails のマイグレーションファイルはコピーしません。新しいマイグレーションはここから始まり、`cybertrain db status` は Rails のものを `applied (no file)` と表示します。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
 
 ### ユーザーのサインイン
 
-`cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。
+`cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。生成されたモデルは `email_address` と `password_digest` を読みます。Rails がアドレスとダイジェストを別の名前で持っているとき（Devise の `email` と `encrypted_password`）は、同じマイグレーションで新しいカラムにコピーします。Devise のダイジェストも、`config.pepper` を設定していなければ bcrypt です。
 
-ユーザーは今のパスワードのままです。`Cybertrain::Password.verify?` は `has_secure_password` が書いた bcrypt のダイジェストを読み、生成されたサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails アプリケーションがまだ同じデータベースでユーザーをサインインさせている間は、`Cybertrain::Password.rehash_bcrypt = false` にしてください。Rails は新しいダイジェストを読めません。
+ユーザーは今のパスワードのままです。`Cybertrain::Password.verify?` は `has_secure_password` が書いた bcrypt のダイジェストを読み、生成されたサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails アプリケーションがまだ同じデータベースでユーザーをサインインさせている間は、`Cybertrain::Password.rehash_bcrypt = false` にしてください。Rails に戻す可能性がある間も同じです。Rails は新しいダイジェストを読めません。この設定が止めるのはその書き換えだけです。CyberTrain でのサインアップ、パスワード変更、パスワードリセットは PBKDF2 のダイジェストを書き、そのユーザーは Rails にサインインできなくなります。Rails がユーザーをサインインさせなくなるまで、これらのページは Rails に置いておきます。
 
 ### ジョブ、メール、キャッシュ
 
@@ -212,7 +212,14 @@ Rails の minitest のクラスはおおむねそのまま持ち込めます。`
 
 ### デプロイ
 
-`cybertrain build` は `dist/` を組み立てます：バイナリ、`public/`、`storage/`、`tmp/` です。Kamal、Caddy の後ろの systemd、AWS Fargate、Google Cloud については [デプロイのページ](site:deploy.html) にあります。切り替えるには、Rails の書き込みを止め（メンテナンスページを出すか、Rails を止める）、データベースの最後のコピーを取り、バイナリの `migrate` を実行して、フロントのプロキシをそちらに向けます。
+`cybertrain build` は `dist/` を組み立てます：バイナリ、`public/`、`storage/`、`tmp/` です。Kamal、Caddy の後ろの systemd、AWS Fargate、Google Cloud については [デプロイのページ](site:deploy.html) にあります。切り替えるには：
+
+<!-- list: checklist -->
+- 書き込みをする Rails のプロセスをすべて止めます：Web サーバー（またはメンテナンスページを出す）、ジョブのワーカー、定期タスクを、キューが空になってから止めます。
+- [データベースを引き継ぐ](#take-over-the-database) のとおりに、データベースの最後のコピーを取ります。
+- バイナリの `migrate` を実行し、フロントのプロキシをそちらに向けます。
+
+そのあと Rails に戻したときにサインインできるのは、ダイジェストがまだ bcrypt のユーザーだけです。`rehash_bcrypt` を切っていれば、それ以降 CyberTrain で新しいパスワードを設定していないユーザーです（[ユーザーのサインイン](#signing-users-in)）。
 
 ## コードの移植
 

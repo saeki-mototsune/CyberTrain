@@ -240,12 +240,15 @@ runs its migrations. To end with CyberTrain alone:
 
 <!-- list: checklist -->
 - Move signing in: generate CyberTrain's authentication over Rails' `users`
-  table ([Signing users in](#signing-users-in)), and stop sending the user in
+  table, replacing its two create-table migrations first, since the tables
+  exist ([Signing users in](#signing-users-in)), and stop sending the user in
   headers.
 - Make CyberTrain own the schema: run `bin/rails ctrain:schema` once more,
   then write new migrations in `app/ctrain/db/migrate` only.
 - Move what Rails still runs in the background (jobs, mail, scheduled tasks)
   to CyberTrain's ([Jobs, mail and the cache](#jobs-mail-and-the-cache)).
+  Jobs already in Rails' queue stay there: stop Rails enqueuing them, and let
+  Rails' workers empty the queue before you stop them.
 - Deploy `app/ctrain` as the application ([Deploy](#deploy)), and point the
   front proxy at it in place of Rails.
 
@@ -267,8 +270,12 @@ both the reference the new code is checked against and the way back.
 
 ### Take over the database
 
-Copy Rails' SQLite file to the new application's database path (or point
-`DATABASE_URL` at the MySQL database) and run `cybertrain db schema`. It writes
+Copy Rails' SQLite database to the new application's database path (or point
+`DATABASE_URL` at the MySQL database) and run `cybertrain db schema`. Copy
+it with SQLite's backup,
+`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`, or with Rails
+stopped, not by copying the file under a running Rails: committed writes may
+still be in its `-wal` file. It writes
 `db/schema.rb` from the database, and the models are generated from it.
 Rails' migration files are not copied: new migrations start from here, and
 `cybertrain db status` lists Rails' as `applied (no file)`. What converts and
@@ -282,14 +289,21 @@ reset and account pages as code the application owns, in the shape of
 Rails 8's generator ([Authentication](authentication.md#generating-it)). Its
 migrations create the `users` and `sessions` tables; where Rails' tables of
 those names exist, replace the two with migrations that add the columns the
-generated models use and Rails' tables lack.
+generated models use and Rails' tables lack. The generated models read
+`email_address` and `password_digest`: where Rails keeps the address and the
+digest under other names (Devise's `email` and `encrypted_password`), copy
+them into the new columns in the same migration. Devise's digests are bcrypt
+too, unless `config.pepper` is set.
 
 Users keep their passwords. `Cybertrain::Password.verify?` reads the bcrypt
 digests `has_secure_password` wrote, and the generated sign-in replaces each
 with a PBKDF2 digest the first time its user signs in. Set
 `Cybertrain::Password.rehash_bcrypt = false` while the Rails application
-still signs users in from the same database: Rails cannot read the new
-digests.
+still signs users in from the same database, or may be switched back to:
+Rails cannot read the new digests. The setting stops only that rehash. A
+sign-up, password change or password reset made in CyberTrain still writes
+a PBKDF2 digest, and that user can no longer sign in to Rails, so keep those
+pages on Rails until Rails stops signing users in.
 
 ### Jobs, mail and the cache
 
@@ -326,9 +340,19 @@ with the new one as its `app/ctrain`, and run them as
 
 `cybertrain build` assembles `dist/`: the binary, `public/`, `storage/` and
 `tmp/`. Kamal, systemd behind Caddy, AWS Fargate and Google Cloud are
-described on the [deploy page](site:deploy.html). To switch, stop Rails' writes
-(a maintenance page, or Rails stopped), take the final copy of the database,
-run the binary's `migrate`, and point the front proxy at it.
+described on the [deploy page](site:deploy.html). To switch:
+
+<!-- list: checklist -->
+- Stop every Rails process that writes: the web server (or put up a
+  maintenance page), its job workers and its scheduled tasks, once their
+  queue is empty.
+- Take the final copy of the database, as in
+  [Take over the database](#take-over-the-database).
+- Run the binary's `migrate`, and point the front proxy at it.
+
+A switch back to Rails afterwards signs in only the users whose digest is
+still bcrypt: with `rehash_bcrypt` off, those who have not set a new password
+in CyberTrain since ([Signing users in](#signing-users-in)).
 
 ## Porting the code
 
