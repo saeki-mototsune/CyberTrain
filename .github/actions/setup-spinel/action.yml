@@ -28,8 +28,8 @@ runs:
         ruby-version: "3.3"
 
     # The sqlite3 command too: the e2e legs write rows with it
-    # (script/e2e.d/auth_upgrade04.sh). GitHub's image has it; a self-hosted
-    # runner's may not.
+    # (script/e2e.d/auth_upgrade04.sh). GitHub's image has it today; naming
+    # it keeps the legs from depending on that.
     - name: Install SQLite headers and the sqlite3 command (Linux)
       if: runner.os == 'Linux'
       shell: bash
@@ -64,11 +64,7 @@ runs:
       id: image
       shell: bash
       run: |
-        # A self-hosted runner has no ImageOS: its system and C compiler
-        # name it instead.
-        image="${ImageOS:-}-${ImageVersion:-}"
-        if [ "$image" = - ]; then image="self-$(. /etc/os-release && echo "$ID$VERSION_ID")-cc$(cc -dumpfullversion 2>/dev/null || cc -dumpversion)"; fi
-        echo "id=$image" >> "$GITHUB_OUTPUT"
+        echo "id=${ImageOS:-unknown}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
         spinel_tag=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
         test -n "$spinel_tag" || { echo "no SPINEL_TAG in cybertrain/version.rb"; exit 1; }
         echo "spinel_tag=$spinel_tag" >> "$GITHUB_OUTPUT"
