@@ -1,5 +1,5 @@
 ---
-source_sha256: b6ff3aa7ad491e1ca39216de5e8616c39c94a3fdc1c7d54757d53bbd82b32a87
+source_sha256: e4cf92b53c483395f4de65edb1b447f82f7fbb22ef307fe9474f84feb18e90d6
 title: 指南
 ---
 # 指南
@@ -22,5 +22,6 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**实时**](realtime.md) — 基于 Server-Sent Events 或 WebSocket 的 Turbo Streams，来自动作、作业和数据订阅的广播，签名的流名称，数据订阅的健康状况
 - [**出站 HTTP、WebSocket 订阅与电子邮件**](external-services.md) — 支持流式、gzip 和 Server-Sent Events 的 `HttpClient`，带定时器和重启的 `WebSocket.subscribe`，支持 HTML 邮件和 `deliver_later` 的 `Mailer`
 - [**测试**](testing.md) — 为应用编写测试、出站调用、作业、日志与错误报告、CI
+- [**从 Rails 迁移**](migrating-from-rails.md) — 把 Rails 应用迁移过来：借助 cybertrain-rails gem 逐个路由迁移，或一次全部迁移，以及移植时每个文件需要的改写
 - [**升级**](upgrading.md) — 把应用迁移到更新的版本：带命令的分步流程，以及各版本的说明
 - [**模板语言**](template-language.md) — 辅助方法、组件、表单构建器，以及模板在 `app/views/**/*.html.erb` 中可以调用的内容

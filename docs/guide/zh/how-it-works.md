@@ -1,6 +1,6 @@
 ---
 description: CyberTrain 应用如何构建和运行（构建时代码生成、可选的子系统、解释执行的视图、HTTP 服务器、通过 FFI 使用 SQLite、开发循环），以及与 Rails 的差异。
-source_sha256: 8a8bdf1197419b3d61ccfb52eab6ab62d9d73b0f2a2f96c24237643b68a80195
+source_sha256: a90cfd15ea645d5c0ef51b0986343a8217dfd91e9e57e11f89e2ebd1c9abc6de
 ---
 # 工作原理
 
@@ -142,7 +142,7 @@ CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 ge
 
 ## 与 Rails 的差异
 
-各行按领域排列：先是命令、工具和开发循环，然后是控制器和路由、模型、视图和资源、应用用到的服务，最后是运维。
+各行按领域排列：先是命令、工具和开发循环，然后是控制器和路由、模型、视图和资源、应用用到的服务，最后是运维。如何把应用迁移过来、每个文件需要怎样改写，见 [从 Rails 迁移](migrating-from-rails.md)。
 
 <!-- table: cmp -->
 | Rails | CyberTrain |

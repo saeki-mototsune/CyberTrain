@@ -348,7 +348,8 @@ None of this loads in production.
 
 The rows go by area: commands, tooling and the development loop first, then
 controllers and routing, models, views and assets, the services an app
-uses, and operations.
+uses, and operations. How to move an application across, and what each
+file needs, is in [Migrating from Rails](migrating-from-rails.md).
 
 <!-- table: cmp -->
 | Rails | CyberTrain |

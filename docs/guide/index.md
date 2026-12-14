@@ -21,5 +21,6 @@ Everything CyberTrain's documentation covers beyond the API reference: the tutor
 - [**Realtime**](realtime.md) — Turbo Streams over Server-Sent Events or WebSocket, broadcasts from actions, jobs and feeds, signed stream names, feed health
 - [**Outbound HTTP, WebSocket feeds and e-mail**](external-services.md) — `HttpClient` with streaming, gzip and Server-Sent Events, `WebSocket.subscribe` with timers and restarts, `Mailer` with HTML mail and `deliver_later`
 - [**Testing**](testing.md) — Writing tests for an app, outbound calls, jobs, logs and error reports, CI
+- [**Migrating from Rails**](migrating-from-rails.md) — Moving a Rails application over, one route at a time with the cybertrain-rails gem or all at once, and what each file needs when it is ported
 - [**Upgrading**](upgrading.md) — Moving an application to a newer release: the procedure, step by step with its commands, and the notes of each release
 - [**The template language**](template-language.md) — Helpers, components, the form builder and what a template may call in `app/views/**/*.html.erb`

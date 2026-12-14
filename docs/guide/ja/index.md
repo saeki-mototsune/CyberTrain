@@ -1,5 +1,5 @@
 ---
-source_sha256: b6ff3aa7ad491e1ca39216de5e8616c39c94a3fdc1c7d54757d53bbd82b32a87
+source_sha256: e4cf92b53c483395f4de65edb1b447f82f7fbb22ef307fe9474f84feb18e90d6
 title: ガイド
 ---
 # ガイド
@@ -22,5 +22,6 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**リアルタイム**](realtime.md) — Server-Sent Events または WebSocket の上の Turbo Streams、アクション・ジョブ・フィードからのブロードキャスト、署名付きストリーム名、フィードのヘルス
 - [**外向きの HTTP、WebSocket フィード、メール**](external-services.md) — ストリーミング・gzip・Server-Sent Events の `HttpClient`、タイマーと再起動の `WebSocket.subscribe`、HTML メールと `deliver_later` の `Mailer`
 - [**テスト**](testing.md) — アプリのテストの書き方、外向きの呼び出し、ジョブ、ログとエラー報告、CI
+- [**Rails からの移行**](migrating-from-rails.md) — Rails アプリケーションを移す：cybertrain-rails gem で 1 ルートずつ、または一度に全部。移植のときに各ファイルに必要な書き換え
 - [**アップグレード**](upgrading.md) — アプリケーションを新しいリリースに移す：コマンド付きのステップごとの手順と、各リリースの注意点
 - [**テンプレート言語**](template-language.md) — ヘルパー、コンポーネント、フォームビルダー、`app/views/**/*.html.erb` のテンプレートが呼び出せるもの

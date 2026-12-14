@@ -1,0 +1,250 @@
+---
+source_sha256: 472fc199a177a4bded7422a6ca1d5031af8e19b9131da116934ed4a81f0e927c
+---
+# Rails からの移行
+
+Rails アプリケーションを CyberTrain に移す方法です。[cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) gem で新しいコードを Rails アプリケーションの隣で動かして 1 ルートずつ移すことも、Rails のデータベースを引き継ぐ新しいアプリケーションとして一度に全部移すこともできます。
+
+## 進め方を選ぶ
+
+移し方は 2 つあり、前者は最後に後者にたどり着くこともできます：
+
+| | 段階移行（cybertrain-rails） | 全面移行 |
+| --- | --- | --- |
+| 本番で動くもの | Rails と、その隣で 2 つ目のプロセスとして動く CyberTrain のバイナリ | CyberTrain のバイナリだけ |
+| 最初に移るもの | `/articles` や `/api/v2` のような 1 つのパス。残りは Rails が受け持つ | アプリケーション全体を、ある日に切り替える |
+| データベース | Rails のものを共有する。スキーマの元は Rails のマイグレーションのまま | 新しいアプリケーションが引き継ぎ、それ以降のマイグレーションはそちらで書く |
+| サインインしたユーザー | Rails がサインインさせ、ユーザーをヘッダーで渡す | 新しいアプリケーションが、今のパスワードのままサインインさせる |
+| テスト | Rails の request spec と system spec を新しいコードに対して実行する | CyberTrain のテストクラスとして書き直す |
+
+アプリケーションが大きいとき、一部が CyberTrain に相当するもののない gem に頼っているとき、あるいは各ステップを本番に出してから次に進みたいときは、段階的に移します。アプリケーションが小さいとき、または使っているものがすでにガイドで扱われているときは、一度に移します。
+
+### そのまま持ち込めないもの
+
+どちらの進め方でも、先に次の点を確認します：
+
+<!-- list: points -->
+- CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行時の `method_missing` や `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
+- データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
+- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `constraints` と `mount`、STI、セーブポイント、Active Storage のバリアント、メーラーのプレビュー、そして cybertrain-rails のプロキシ越しの WebSocket です。
+
+## 段階移行
+
+[cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) は、Rails アプリケーション（Rails 7.1 以降）の `app/ctrain` に CyberTrain アプリケーションを置きます。Rails の `config/routes.rb` に `cybertrain` で宣言したルートは、エンドポイントがリバースプロキシになっている普通の Rails のルートです。Rails がリクエストにマッチし、ループバックの HTTP で CyberTrain のサーバーに転送して、応答をそのままストリームで返します。セッション、アセット、ほかのルートなど、それ以外はすべて Rails のままです。
+
+```text
+browser ──> Rails (Puma) ──┬── Rails controllers
+                           └── cybertrain routes ──HTTP──> app/ctrain binary (127.0.0.1:3100)
+```
+
+以下の節では、1 つの機能を順番に移していきます。設定とオプションのすべては gem の [README](https://github.com/saeki-mototsune/cybertrain-rails#readme) にあります。
+
+### gem を入れる
+
+先に `cybertrain` コマンドをインストールし（[インストール](install.md#install-the-cli)）、gem を追加してそのジェネレーターを実行します：
+
+```ruby Gemfile
+gem "cybertrain-rails", github: "saeki-mototsune/cybertrain-rails"
+```
+
+```shell ターミナル — Rails アプリケーションのディレクトリ
+bundle install
+bin/rails generate cybertrain:install
+```
+
+ジェネレーターは `app/` で `cybertrain new ctrain` を実行し、`config/initializers/cybertrain.rb` を書き、コメントアウトされたルートを 1 つ追加します。Rails のプライマリデータベースが SQLite か MySQL なら、同じデータベース用に CyberTrain アプリケーションを作って共有します（[データベースを共有する](#share-the-database)）。`--skip-database` を付けると、CyberTrain は自分のデータベースを使います。`app/ctrain` では、ほかの CyberTrain アプリケーションと同じように `cybertrain` コマンドで作業します。`bin/rails server` は、CyberTrain のサーバーが必要になった最初のリクエストでそれを起動します。
+
+### パスを CyberTrain に向ける
+
+`cybertrain` の行はそれぞれ、あるパスとその下のすべての HTTP メソッドを CyberTrain アプリケーションに移します：
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  resources :users                      # Rails のまま
+
+  cybertrain "/articles"                # /articles とその下のすべて
+
+  cybertrain do                         # これらのルートだけ
+    get  "/feed/:id", as: :feed
+    post "/ingest"
+  end
+end
+```
+
+パスはそのまま転送されるので、CyberTrain アプリケーション自身の `config/routes.rb` は同じパスを書きます（`resources :articles`）。`cybertrain` のルートは Rails のルートなので、`bin/rails routes` に表示され、そこへリンクする Rails のビューのためのパスヘルパー（`articles_path`）があり、`scope` や Rails の `constraints` の中でも使えます。
+
+### データベースを共有する
+
+`config.cybertrain.database = :primary`（ジェネレーターが書きます）があると、CyberTrain のサーバーと gem の rake タスクは Rails の `config/database.yml` のデータベースを使います。スキーマは Rails が持ちます。マイグレーションはこれまでどおり Rails で書き、CyberTrain はその結果を読みます。
+
+```shell ターミナル — Rails アプリケーションのディレクトリ
+bin/rails generate migration AddPublishedAtToArticles published_at:datetime
+bin/rails db:migrate          # 開発環境では ctrain:schema も実行する
+```
+
+`ctrain:schema` は `cybertrain db schema` を実行し、データベースのありのままから `app/ctrain/db/schema.rb` を書きます。CyberTrain はこのファイルからモデルを生成します。Rails のカラムの型、datetime、boolean、json のカラムはそのまま読めます（[Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created)）。CyberTrain 自身のサービスは `cybertrain_*` という名前のテーブルに行を保存し、gem はこれらを Rails の `db/schema.rb` から外します。
+
+### 機能を移植する
+
+Rails にすでにあるテーブルについては、CyberTrain のモデル、コントローラー、ビューを手で書くか、`app/ctrain` で `cybertrain generate scaffold` を実行して、それが書くマイグレーション（`db/migrate/*_create_articles.rb`）を削除します。テーブルはもうあるからです。そのうえで [コードの移植](#porting-the-code) のとおりにコードを移し、パスを向けます。
+
+新しい機能は CyberTrain で始められます：
+
+```shell ターミナル — Rails アプリケーションのディレクトリ
+bin/rails generate cybertrain:scaffold report title:string body:text
+bin/rails ctrain:migrate
+bin/rails db:schema:dump
+```
+
+このスキャフォールドは `app/ctrain` で `cybertrain generate scaffold` を実行し、Rails のルートに `cybertrain "/reports"` を追加します。`db:schema:dump` で、新しいテーブルが Rails の `db/schema.rb` に現れます。
+
+### サインインしたユーザーを渡す
+
+CyberTrain アプリケーションは自分の Cookie とシークレットを持つので、Rails のセッションは読めません。ほかの Rails のルートと同じようにルートを Rails で守り、CyberTrain が誰として動くべきかをヘッダーで送ります：
+
+```ruby config/routes.rb（抜粋）
+authenticate :user do                   # Devise。または constraints ブロック
+  cybertrain "/reports"
+end
+```
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_headers = {
+  "X-User-Id" => ->(request) { request.env["warden"]&.user&.id }
+}
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb（抜粋）
+user_id = request.header("x-user-id").to_s   # Rails が送らなかったときは ""
+```
+
+プロキシはブラウザーが送った同じ名前のヘッダーを捨てるので、値は Rails 自身のものです。ただしそれは、CyberTrain のポートに届くのが Rails だけである間に限ります（ポートは 127.0.0.1 で待ち受けます）。データベースを共有している間は、`app/ctrain` で `cybertrain generate authentication` を実行しないでください。Rails の `users` と `sessions` のテーブルがすでにあります。
+
+### 同じ spec を両方に対して実行する
+
+Rails のコントローラー用に書いた request spec と system spec は、それを置き換えた CyberTrain のコードを、手を加えずに確かめられます。`cybertrain: true` のタグを付けます：
+
+```ruby spec/rails_helper.rb（抜粋）
+require "rspec/rails"
+require "cybertrain/rails/rspec"
+
+RSpec.configure do |config|
+  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
+    metadata[:cybertrain] = true
+  end
+end
+```
+
+タグの付いた example は、テスト環境の CyberTrain サーバーを（プロセスごとに 1 回）起動し、トランザクションの外で実行されます。そのため FactoryBot のレコードを含め、作ったものはコミットされて CyberTrain から見え、終わるとテーブルは空にされます。`travel_to` と `freeze_time` はサーバーにも届きます（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。
+
+移行の途中は、Rails のルートを `cybertrain` のルートの後ろに残しておき、spec を 2 回実行します：
+
+```shell ターミナル — Rails アプリケーションのディレクトリ
+CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # Rails のコントローラー
+bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
+```
+
+`CYBERTRAIN_ROUTES=off` は、すべての `cybertrain` のルートを、その後ろに書かれたルートに渡します。Rails の処理の内側を見る expectation（`assigns`、`session[...]`、CyberTrain がキューに入れるジョブに対する `have_enqueued_job`）は、CyberTrain に対しては通りません。それらを Rails の実行でだけ動かす方法は gem の README にあります。CyberTrain アプリケーション自身のテストは `bin/rails ctrain:test` で実行します。
+
+### 両方をデプロイする
+
+バイナリをビルドし、Rails の隣のプロセスとして動かします：
+
+```shell ターミナル — Rails アプリケーションのディレクトリ
+bin/rails ctrain:build      # app/ctrain で cybertrain build
+bin/rails ctrain:migrate    # 自分のマイグレーションがあればそれを
+bin/rails ctrain:server     # 127.0.0.1:3100 で dist/ctrain server
+```
+
+あるいは Puma に動かしてもらいます。`config/puma.rb` に `plugin :cybertrain`（ジェネレーターがこの行を追加します）があり `CYBERTRAIN_IN_PUMA=1` のとき、Puma は起動し終えたところでサーバーを起動し、終了すれば再起動し、Puma と一緒に止めます。こうすればコンテナイメージ 1 つにアプリケーション全体が収まったままです。
+
+バイナリは設定を環境変数から読みます（[設定](configuration.md)）。`config.cybertrain.env` は変数を追加でき、`CYBERTRAIN_SECRET_KEY_BASE` を Rails 自身のシークレットから導くこともできます。サーバーに届かないとき、プロキシは Rails の中で 502 か 503 を raise します。`config.cybertrain.on_unreachable` を使えば代わりに応答したり、`GET` をルートの後ろに書いた Rails のコントローラーに回したりできます。
+
+### 移行を終える
+
+最後のパスを CyberTrain に向けると、Rails はリクエストを転送し、マイグレーションを実行するだけになります。CyberTrain だけで終えるには：
+
+<!-- list: checklist -->
+- サインインを移す：Rails の `users` テーブルの上に CyberTrain の認証を生成し（[ユーザーのサインイン](#signing-users-in)）、ユーザーをヘッダーで送るのをやめます。
+- スキーマを CyberTrain のものにする：`bin/rails ctrain:schema` をもう一度実行し、それ以降の新しいマイグレーションは `app/ctrain/db/migrate` にだけ書きます。
+- Rails がまだバックグラウンドで動かしているもの（ジョブ、メール、定期タスク）を CyberTrain のものに移します（[ジョブ、メール、キャッシュ](#jobs-mail-and-the-cache)）。
+- `app/ctrain` をアプリケーションとしてデプロイし（[デプロイ](#deploy)）、フロントのプロキシの向き先を Rails からそちらに変えます。
+
+## 全面移行
+
+全面移行では、新しい CyberTrain アプリケーションを書いてそれに切り替えます。新しいアプリケーションは Rails のデータベースを引き継ぐので、スキーマの間でデータをコピーすることはなく、ユーザーは今のパスワードのままです。
+
+### アプリケーションを作る
+
+```shell ターミナル — 任意のディレクトリ
+cybertrain new shop                     # または: cybertrain new shop --database mysql
+cd shop
+```
+
+切り替えまでは Rails アプリケーションを手を加えずに動かし続けます。新しいコードを照らし合わせる基準であり、戻るための道でもあります。
+
+### データベースを引き継ぐ
+
+Rails の SQLite ファイルを新しいアプリケーションのデータベースのパスにコピーし（MySQL なら `DATABASE_URL` をそのデータベースに向け）、`cybertrain db schema` を実行します。これはデータベースから `db/schema.rb` を書き、モデルはそこから生成されます。Rails のマイグレーションファイルはコピーしません。新しいマイグレーションはここから始まり、`cybertrain db status` は Rails のものを `applied (no file)` と表示します。何がそのまま使えて何が使えないか（結合テーブルや整数でないキーなど）は [Rails が作ったデータベースの引き継ぎ](models.md#taking-over-a-database-rails-created) にあります。
+
+### ユーザーのサインイン
+
+`cybertrain generate authentication` は、サインイン、サインアップ、パスワードリセット、アカウントのページを、アプリケーションが持つコードとして、Rails 8 のジェネレーターの形で書きます（[認証](authentication.md#generating-it)）。そのマイグレーションは `users` と `sessions` のテーブルを作ります。Rails に同じ名前のテーブルがあるときは、この 2 つを、生成されたモデルが使い Rails のテーブルにないカラムを追加するマイグレーションに置き換えます。
+
+ユーザーは今のパスワードのままです。`Cybertrain::Password.verify?` は `has_secure_password` が書いた bcrypt のダイジェストを読み、生成されたサインインは、ユーザーが最初にサインインしたときにそれを PBKDF2 のダイジェストに置き換えます。Rails アプリケーションがまだ同じデータベースでユーザーをサインインさせている間は、`Cybertrain::Password.rehash_bcrypt = false` にしてください。Rails は新しいダイジェストを読めません。
+
+### ジョブ、メール、キャッシュ
+
+どれも、アプリケーションが `bin/<app>.rb` で require するサブシステムです（[サブシステム](how-it-works.md#subsystems)）：
+
+<!-- list: points -->
+- Active Job のクラスは、`app/jobs` のジョブクラスになり、`perform_later`、`retry_on`、定期タスクが使えます。キューはアプリケーションのデータベースのテーブルです（[バックグラウンド処理](background-and-operations.md#background-work)）。
+- Action Mailer のクラスは同じ形のままです：`mail(to:, subject:)`、ビュー、`deliver_later`（[メーラークラス](external-services.md#mailer-classes)）。
+- `Rails.cache.fetch` は `Cybertrain::Cache.fetch` になり、値は String です（[キャッシュストア](background-and-operations.md#the-cache-store)）。
+- Action Cable と Turbo Streams のブロードキャストは、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
+- `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
+
+### テスト
+
+Rails の minitest のクラスはおおむねそのまま持ち込めます。`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、フィクスチャ、`assert_select`、時間の移動があり、`cybertrain test` がそれらをコンパイルして実行します（[アプリのテスト](testing.md)）。モデルとインテグレーションのテストは、それが対象とするコードと一緒に移します。RSpec の spec はテストクラスとして書き直します。
+
+切り替えの前には、Rails アプリケーションの request spec で、新しいアプリケーションを外側から確かめることもできます。Rails アプリケーションに cybertrain-rails を追加して新しいアプリケーションをその `app/ctrain` にし、[同じ spec を両方に対して実行する](#run-the-same-specs-against-both) のとおりに実行します。
+
+### デプロイ
+
+`cybertrain build` は `dist/` を組み立てます：バイナリ、`public/`、`storage/`、`tmp/` です。Kamal、Caddy の後ろの systemd、AWS Fargate、Google Cloud については [デプロイのページ](site:deploy.html) にあります。切り替えるには、Rails の書き込みを止め（メンテナンスページを出すか、Rails を止める）、データベースの最後のコピーを取り、バイナリの `migrate` を実行して、フロントのプロキシをそちらに向けます。
+
+## コードの移植
+
+Rails のファイルと、それに対応する CyberTrain のファイルは、パスが同じで、行もほとんど同じです。ほぼすべてのファイルで必要な書き換えは次のとおりです。完全な一覧は [Rails との違い](how-it-works.md#differences-from-rails) にあります。
+
+```ruby app/controllers/articles_controller.rb（抜粋）
+class ArticlesController < ApplicationController
+  before_action :set_article, only: [:show, :edit, :update, :destroy]
+
+  # Rails の `def new`。ルートとビューは名前を変えない
+  def new_action
+    @article = Article.new
+  end
+
+  def create
+    @article = Article.new(article_params)
+    if @article.save
+      redirect_to article_path(@article), status: :see_other
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- ルート：ネストしたブロックはマッパーを受け取ります（`resources :posts do |posts| posts.resources :comments end`）。`constraints`、`mount`、グロブセグメントはありません（[ルーティング](requests.md#routing)）。
+- コントローラー：`def new` は `def new_action` です。コールバックのブロックはコントローラーを受け取ります（`before_action { |c| c.do_thing }`）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
+- モデル：カラムと外部キーからの関連付けは `db/schema.rb` から来るので、モデルのファイルにはバリデーション、スコープ、コールバック、メソッドを書きます。`class Article` にスーパークラスは要りません。値を返すクエリには型付きの形（`pluck_int`、`maximum_int`）があり、Time の範囲は `where_between` です（[`where` の先のクエリ](models.md#querying-beyond-where)）。
+- ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。
+- アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
+- 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。
+- 設定：`config/environments/*.rb` と credentials の代わりに、`config/app.rb` と環境変数を使います（[設定](configuration.md)）。
+
+移植している間は `cybertrain server` を動かしておきます。Ruby の変更は CRuby のプレビューからすぐに応答し、Spinel がコンパイルできない変更は、プレビューが応答を続けたままコンパイラの出力をページに表示します（[開発ループ](how-it-works.md#the-development-loop)）。
