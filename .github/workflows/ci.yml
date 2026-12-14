@@ -387,7 +387,9 @@ jobs:
         id: spinel
 
       # The key's prefix: one entry per shard, of one toolchain on one
-      # runner image; the run's id and attempt make each save a new entry.
+      # runner system (ImageOS, not the image's weekly version: each
+      # binary's own key names the C compiler); the run's id and attempt
+      # make each save a new entry.
       - name: Name the test binaries' cache
         id: binaries
         env:

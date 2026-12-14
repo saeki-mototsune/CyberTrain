@@ -10,12 +10,16 @@
 name: Set up Spinel
 description: Install Ruby, the system packages, the gem CLI of this checkout and the Spinel release it pins.
 
-# What the toolchain cache's key is made of, for the jobs that key caches of
-# their own on the same toolchain (ci.yml's test binaries).
+# What the jobs that key caches of their own on the same toolchain (ci.yml's
+# test binaries) name it by.
 outputs:
   image:
-    description: The runner image, ImageOS-ImageVersion.
-    value: ${{ steps.image.outputs.id }}
+    description: >-
+      The runner image's system, ImageOS (ubuntu26, macos26), without the
+      image's weekly ImageVersion: a test binary's key already names the C
+      compiler and Spinel (script/test-binaries), so a new image of the same
+      system does not make every binary stale.
+    value: ${{ steps.image.outputs.os }}
   spinel-tag:
     description: The Spinel release cybertrain/version.rb pins.
     value: ${{ steps.image.outputs.spinel_tag }}
@@ -65,6 +69,7 @@ runs:
       shell: bash
       run: |
         echo "id=${ImageOS:-unknown}-${ImageVersion:-0}" >> "$GITHUB_OUTPUT"
+        echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
         spinel_tag=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
         test -n "$spinel_tag" || { echo "no SPINEL_TAG in cybertrain/version.rb"; exit 1; }
         echo "spinel_tag=$spinel_tag" >> "$GITHUB_OUTPUT"
