@@ -20,8 +20,9 @@
 #     name each spin package and its version, and the --link objects), the
 #     contents of `spin flags --deps` (the compiler and its runtime archives)
 #     and of each --link object, `cc --version`, CC, CFLAGS, CPATH,
-#     LIBRARY_PATH and SPIN_DEBUG, spin.toml and spin.lock, and every *.rbs
-#     of the package (`spin` passes the package to --rbs when it has one);
+#     LIBRARY_PATH and SPIN_DEBUG, spin.toml (less its [package] version,
+#     below) and spin.lock, and every *.rbs of the package (`spin` passes the
+#     package to --rbs when it has one);
 #   - the path and the contents of every file of the program's load graph
 #     (`spinel --dump-load-graph`: the program, what it requires, the
 #     framework's and the packages' files, Spinel's own library files).
@@ -48,6 +49,13 @@
 # rather than spin test's -O 1. It goes into every key, so a binary is never
 # reused by a runner that compiles it otherwise.
 #
+# spin.toml's own `version` under [package] is left out of the key: spin
+# passes Spinel nothing from it (whatever spin does pass is in `spin flags`,
+# already in the key), and script/bump-version moves it with every release,
+# where it would otherwise make every binary stale. A release's new
+# Cybertrain::VERSION still rebuilds the programs that load
+# cybertrain/version.rb, through their load graph.
+#
 # Exit status 2 for a bad argument; otherwise 0.
 
 require "digest"
@@ -57,7 +65,7 @@ require "zlib"
 ROOT = File.expand_path("..", __dir__)
 # Bumped when what goes into a key changes, so that no binary stored under an
 # older scheme is reused.
-SCHEME = "test-binaries-1"
+SCHEME = "test-binaries-2"
 # The shard a program runs in: CRC-32 of SALT:<basename> modulo the total.
 # A hash rather than the program's position in the sorted list, so that a
 # program added or removed leaves every other one in its shard and its
@@ -93,6 +101,17 @@ def file_digest(path, memo)
   memo[path] ||= File.file?(path) ? Digest::SHA256.file(path).hexdigest : "missing"
 end
 
+# spin.toml's digest without the package's own version (the comment above).
+def manifest_digest(path)
+  return "missing" unless File.file?(path)
+  section = nil
+  kept = File.readlines(path).reject do |line|
+    section = line[/^\s*\[([^\]]+)\]/, 1]&.strip || section
+    section == "package" && line.match?(/^\s*version\s*=/)
+  end
+  Digest::SHA256.hexdigest(kept.join)
+end
+
 def toolchain_digest(flags, memo)
   parts = [SCHEME, capture(["spinel", "--version"]).to_s, flags, capture(["cc", "--version"]).to_s]
   # Only another runner's directory: spin test's keys stay what they were.
@@ -100,7 +119,8 @@ def toolchain_digest(flags, memo)
   %w[CC CFLAGS CPATH LIBRARY_PATH SPIN_DEBUG].each { |name| parts << "#{name}=#{ENV.fetch(name, '')}" }
   deps = capture(%w[spin flags --deps]) or return nil
   links = flags.scan(/--link\s+(\S+)/).flatten
-  files = deps.split + links + %w[spin.toml spin.lock].map { |f| File.join(ROOT, f) }
+  files = deps.split + links + [File.join(ROOT, "spin.lock")]
+  parts << "spin.toml\0#{manifest_digest(File.join(ROOT, 'spin.toml'))}"
   files += Dir.glob(File.join(ROOT, "**", "*.rbs")).reject { |f| f.start_with?("#{ROOT}/build/") }.sort
   files.each { |f| parts << "#{f}\0#{file_digest(f, memo)}" }
   Digest::SHA256.hexdigest(parts.join("\n"))
