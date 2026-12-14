@@ -97,8 +97,9 @@
 # e2e (the `e2e` job's legs and `e2e-macos`: applications generated,
 # built, tested and served, examples/blog, test/fixtures/auth_04_app and
 # test_app) narrows a pull request only, as macos does: the `changes` job
-# sets it to what `framework` is on every other event (so a push of
-# docs/api/** alone runs no leg), and to true when the pull request has
+# sets it to what `framework` is on every other event but a push to main,
+# where it is false (the merged pull request ran the legs; a push of
+# docs/api/** alone runs none on any event), and to true when the pull request has
 # the label `ci:e2e`, whatever changed. It is `framework` less what no leg
 # reads: the legs
 # compile the framework's runtime (cybertrain/**, cybertrain.rb), run its
