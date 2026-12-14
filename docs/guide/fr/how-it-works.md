@@ -1,5 +1,5 @@
 ---
-source_sha256: 8a8bdf1197419b3d61ccfb52eab6ab62d9d73b0f2a2f96c24237643b68a80195
+source_sha256: a90cfd15ea645d5c0ef51b0986343a8217dfd91e9e57e11f89e2ebd1c9abc6de
 description: Comment une application CyberTrain est construite et exécutée (génération de code à la compilation, sous-systèmes optionnels, vues interprétées, serveur HTTP, SQLite via FFI, boucle de développement) et les différences avec Rails.
 ---
 # Fonctionnement
@@ -144,7 +144,7 @@ Rien de tout cela n’est chargé en production.
 
 ## Différences avec Rails
 
-Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outillage et la boucle de développement, puis les contrôleurs et le routage, les modèles, les vues et les assets, les services qu’une application utilise, et l’exploitation.
+Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outillage et la boucle de développement, puis les contrôleurs et le routage, les modèles, les vues et les assets, les services qu’une application utilise, et l’exploitation. Comment faire passer une application, et ce que demande chaque fichier, est expliqué dans [Migrer depuis Rails](migrating-from-rails.md).
 
 <!-- table: cmp -->
 | Rails | CyberTrain |

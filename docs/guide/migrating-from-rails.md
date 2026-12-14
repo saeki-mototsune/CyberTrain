@@ -1,0 +1,411 @@
+# Migrating from Rails
+
+How to move a Rails application to CyberTrain: one route at a time, with the
+[cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) gem
+running the new code beside the Rails application, or all at once, as a new
+application that takes over the Rails database.
+
+## Choose a path
+
+There are two ways to move, and the first can end in the second:
+
+| | Incremental, with cybertrain-rails | Full migration |
+| --- | --- | --- |
+| What runs in production | Rails, and the CyberTrain binary beside it as a second process | The CyberTrain binary alone |
+| What moves first | One path, such as `/articles` or `/api/v2`, while Rails keeps the rest | The whole application, switched over on one day |
+| The database | Rails' own, shared; Rails' migrations stay the schema's source | Taken over by the new application, which writes its migrations from then on |
+| Signed-in users | Rails signs them in and passes the user along in a header | The new application signs them in, with the passwords they have |
+| The tests | Rails' request and system specs, run against the new code | Rewritten as CyberTrain test classes |
+
+Move incrementally when the application is large, when part of it depends on
+gems CyberTrain has no counterpart for, or when you want each step in
+production before the next. Migrate at once when the application is small,
+or when what it uses is already covered by the guides.
+
+### What does not carry over
+
+Check these before either path:
+
+<!-- list: points -->
+- CyberTrain code is Spinel's Ruby subset against CyberTrain's API, not Rails
+  code run unchanged: no `eval`, no `method_missing` or `define_method` at run
+  time, and no gems at run time beyond Spinel's own packages. Each controller,
+  model and view is rewritten, usually line for line
+  ([Porting the code](#porting-the-code)).
+- The database is SQLite or MySQL 8.0. A PostgreSQL database can be neither
+  shared nor taken over: move its data to one of the two first, or keep the
+  parts that need it in Rails.
+- What Rails has and CyberTrain leaves out is listed in
+  [Differences from Rails](how-it-works.md#differences-from-rails): among
+  others, Rack middleware, `constraints` and `mount` in the routes, STI,
+  savepoints, Active Storage variants, mailer previews, and WebSocket
+  through the cybertrain-rails proxy.
+
+## Incremental migration
+
+[cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails)
+keeps a CyberTrain application in `app/ctrain` of a Rails application
+(Rails 7.1 or newer). A route declared with `cybertrain` in Rails'
+`config/routes.rb` is an ordinary Rails route whose endpoint is a reverse
+proxy: Rails matches the request, then forwards it over loopback HTTP to the
+CyberTrain server and streams the answer back. Everything else, sessions,
+assets and the other routes, stays Rails'.
+
+```text
+browser ──> Rails (Puma) ──┬── Rails controllers
+                           └── cybertrain routes ──HTTP──> app/ctrain binary (127.0.0.1:3100)
+```
+
+The sections below take one feature across, in order. The gem's
+[README](https://github.com/saeki-mototsune/cybertrain-rails#readme) has every
+setting and option.
+
+### Install the gem
+
+Install the `cybertrain` command first ([Installing](install.md#install-the-cli)),
+then add the gem and run its generator:
+
+```ruby Gemfile
+gem "cybertrain-rails", github: "saeki-mototsune/cybertrain-rails"
+```
+
+```shell terminal — the Rails application's directory
+bundle install
+bin/rails generate cybertrain:install
+```
+
+The generator runs `cybertrain new ctrain` in `app/`, writes
+`config/initializers/cybertrain.rb` and adds a commented-out route. When
+Rails' primary database is SQLite or MySQL, it builds the CyberTrain
+application for the same database and shares it
+([Share the database](#share-the-database)); `--skip-database` gives
+CyberTrain a database of its own instead. Work in `app/ctrain` with the
+`cybertrain` command as in any CyberTrain application; `bin/rails server`
+starts the CyberTrain server on the first request that needs it.
+
+### Route a path to CyberTrain
+
+Each `cybertrain` line moves a path, every HTTP method under it, to the
+CyberTrain application:
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  resources :users                      # still Rails
+
+  cybertrain "/articles"                # /articles and everything under it
+
+  cybertrain do                         # only these routes
+    get  "/feed/:id", as: :feed
+    post "/ingest"
+  end
+end
+```
+
+The path is forwarded unchanged, so the CyberTrain application's own
+`config/routes.rb` draws the same paths (`resources :articles`). Since a
+`cybertrain` route is a Rails route, it shows in `bin/rails routes`, has a
+path helper (`articles_path`) for the Rails views that link to it, and works
+inside `scope` and Rails' `constraints`.
+
+### Share the database
+
+With `config.cybertrain.database = :primary` (the generator writes it), the
+CyberTrain server and the gem's rake tasks use the database of Rails'
+`config/database.yml`. Rails keeps the schema: write migrations in Rails as
+before, and let CyberTrain read the result.
+
+```shell terminal — the Rails application's directory
+bin/rails generate migration AddPublishedAtToArticles published_at:datetime
+bin/rails db:migrate          # in development, also runs ctrain:schema
+```
+
+`ctrain:schema` runs `cybertrain db schema`, which writes
+`app/ctrain/db/schema.rb` from the database as it is, and CyberTrain
+generates its models from that file. Rails' column types, datetimes,
+booleans and json columns read as they are
+([Taking over a database Rails created](models.md#taking-over-a-database-rails-created)).
+CyberTrain's own services keep their rows in tables named `cybertrain_*`,
+which the gem leaves out of Rails' `db/schema.rb`.
+
+### Port a feature
+
+For a table Rails already has, write the CyberTrain model, controller and
+views by hand, or run `cybertrain generate scaffold` in `app/ctrain` and
+delete the migration it writes (`db/migrate/*_create_articles.rb`): the
+table exists. Then bring the code across as
+[Porting the code](#porting-the-code) describes, and route the path.
+
+A feature that is new can start in CyberTrain:
+
+```shell terminal — the Rails application's directory
+bin/rails generate cybertrain:scaffold report title:string body:text
+bin/rails ctrain:migrate
+bin/rails db:schema:dump
+```
+
+The scaffold runs `cybertrain generate scaffold` in `app/ctrain` and adds
+`cybertrain "/reports"` to Rails' routes; `db:schema:dump` shows the new
+table to Rails' `db/schema.rb`.
+
+### Pass the signed-in user along
+
+The CyberTrain application has its own cookies and secrets, so it cannot read
+Rails' session. Guard the route in Rails, as any Rails route is guarded, and
+send the user CyberTrain should act for in a header:
+
+```ruby config/routes.rb (excerpt)
+authenticate :user do                   # Devise; or a constraints block
+  cybertrain "/reports"
+end
+```
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_headers = {
+  "X-User-Id" => ->(request) { request.env["warden"]&.user&.id }
+}
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (excerpt)
+user_id = request.header("x-user-id").to_s   # "" when Rails sent none
+```
+
+The proxy drops a header of that name that the browser sent, so the value is
+Rails' own, as long as nothing but Rails reaches the CyberTrain port (it
+listens on 127.0.0.1). Do not run `cybertrain generate authentication` in
+`app/ctrain` while the database is shared: Rails' `users` and `sessions`
+tables are already there.
+
+### Run the same specs against both
+
+The request and system specs written for the Rails controller check the
+CyberTrain code that replaced it, unchanged. Tag them `cybertrain: true`:
+
+```ruby spec/rails_helper.rb (excerpt)
+require "rspec/rails"
+require "cybertrain/rails/rspec"
+
+RSpec.configure do |config|
+  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
+    metadata[:cybertrain] = true
+  end
+end
+```
+
+A tagged example starts a CyberTrain server in the test environment (once per
+process), runs outside the transaction so that what it creates, FactoryBot's
+records included, is committed where CyberTrain sees it, and empties the
+tables afterwards. `travel_to` and `freeze_time` reach the server
+([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)).
+
+Keep the Rails route drawn after the `cybertrain` one while the move is under
+way, and run the specs twice:
+
+```shell terminal — the Rails application's directory
+CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # Rails' controller
+bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
+```
+
+`CYBERTRAIN_ROUTES=off` passes every `cybertrain` route to the routes drawn
+after it. Expectations that look inside Rails' handling (`assigns`,
+`session[...]`, `have_enqueued_job` for jobs CyberTrain enqueues) cannot pass
+against CyberTrain; the gem's README shows how to run them in the Rails run
+only. The CyberTrain application's own tests run with `bin/rails ctrain:test`.
+
+### Deploy both
+
+Build the binary and run it as a process beside Rails:
+
+```shell terminal — the Rails application's directory
+bin/rails ctrain:build      # cybertrain build in app/ctrain
+bin/rails ctrain:migrate    # its own migrations, if it has any
+bin/rails ctrain:server     # dist/ctrain server on 127.0.0.1:3100
+```
+
+Or let Puma run it: with `plugin :cybertrain` in `config/puma.rb` (the
+generator adds the line) and `CYBERTRAIN_IN_PUMA=1`, Puma starts the server
+once it has booted, restarts it when it exits and stops it with Puma, so one
+container image still holds the whole application.
+
+The binary reads its settings from the environment
+([Configuration](configuration.md)); `config.cybertrain.env` adds variables,
+and can derive `CYBERTRAIN_SECRET_KEY_BASE` from Rails' own secret. When the
+server cannot be reached, the proxy raises a 502 or 503 inside Rails, and
+`config.cybertrain.on_unreachable` can answer instead, or pass a `GET` on to
+the Rails controller drawn after the route.
+
+### Finish the move
+
+Once the last path is routed to CyberTrain, Rails only forwards requests and
+runs its migrations. To end with CyberTrain alone:
+
+<!-- list: checklist -->
+- Move signing in: generate CyberTrain's authentication over Rails' `users`
+  table, replacing its two create-table migrations first, since the tables
+  exist ([Signing users in](#signing-users-in)), and stop sending the user in
+  headers.
+- Make CyberTrain own the schema: run `bin/rails ctrain:schema` once more,
+  then write new migrations in `app/ctrain/db/migrate` only.
+- Move what Rails still runs in the background (jobs, mail, scheduled tasks)
+  to CyberTrain's ([Jobs, mail and the cache](#jobs-mail-and-the-cache)).
+  Jobs already in Rails' queue stay there: stop Rails enqueuing them, and let
+  Rails' workers empty the queue before you stop them.
+- Deploy `app/ctrain` as the application ([Deploy](#deploy)), and point the
+  front proxy at it in place of Rails.
+
+## Full migration
+
+A full migration writes a new CyberTrain application and switches over to
+it. The new application takes over Rails' database, so no data is copied
+between schemas and users keep their passwords.
+
+### Create the application
+
+```shell terminal — any directory
+cybertrain new shop                     # or: cybertrain new shop --database mysql
+cd shop
+```
+
+Keep the Rails application running and unchanged until the switch: it is
+both the reference the new code is checked against and the way back.
+
+### Take over the database
+
+Copy Rails' SQLite database to the new application's database path (or point
+`DATABASE_URL` at the MySQL database) and run `cybertrain db schema`. Copy
+it with SQLite's backup,
+`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`, or with Rails
+stopped, not by copying the file under a running Rails: committed writes may
+still be in its `-wal` file. It writes
+`db/schema.rb` from the database, and the models are generated from it.
+Rails' migration files are not copied: new migrations start from here, and
+`cybertrain db status` lists Rails' as `applied (no file)`. What converts and
+what does not, join tables and non-integer keys among them, is in
+[Taking over a database Rails created](models.md#taking-over-a-database-rails-created).
+
+### Signing users in
+
+`cybertrain generate authentication` writes the sign-in, sign-up, password
+reset and account pages as code the application owns, in the shape of
+Rails 8's generator ([Authentication](authentication.md#generating-it)). Its
+migrations create the `users` and `sessions` tables; where Rails' tables of
+those names exist, replace the two with migrations that add the columns the
+generated models use and Rails' tables lack. The generated models read
+`email_address` and `password_digest`: where Rails keeps the address and the
+digest under other names (Devise's `email` and `encrypted_password`), copy
+them into the new columns in the same migration. Devise's digests are bcrypt
+too, unless `config.pepper` is set.
+
+Users keep their passwords. `Cybertrain::Password.verify?` reads the bcrypt
+digests `has_secure_password` wrote, and the generated sign-in replaces each
+with a PBKDF2 digest the first time its user signs in. Set
+`Cybertrain::Password.rehash_bcrypt = false` while the Rails application
+still signs users in from the same database, or may be switched back to:
+Rails cannot read the new digests. The setting stops only that rehash. A
+sign-up, password change or password reset made in CyberTrain still writes
+a PBKDF2 digest, and that user can no longer sign in to Rails, so keep those
+pages on Rails until Rails stops signing users in.
+
+### Jobs, mail and the cache
+
+Each of these is a subsystem the application requires in `bin/<app>.rb`
+([Subsystems](how-it-works.md#subsystems)):
+
+<!-- list: points -->
+- Active Job classes become job classes in `app/jobs`, with `perform_later`,
+  `retry_on` and recurring tasks; the queue is a table of the application's
+  database ([Background work](background-and-operations.md#background-work)).
+- Action Mailer classes keep their shape: `mail(to:, subject:)`, views,
+  `deliver_later` ([Mailer classes](external-services.md#mailer-classes)).
+- `Rails.cache.fetch` is `Cybertrain::Cache.fetch`, with String values
+  ([The cache store](background-and-operations.md#the-cache-store)).
+- Action Cable and Turbo Streams broadcasts keep their helper names, over
+  Server-Sent Events or WebSocket ([Realtime](realtime.md)).
+- `Net::HTTP` and Faraday calls become `Cybertrain::HttpClient`
+  ([Outbound HTTP](external-services.md#outbound-http)).
+
+### Tests
+
+Rails' minitest classes mostly carry over: `ActiveSupport::TestCase`,
+`ActionDispatch::IntegrationTest`, fixtures, `assert_select` and time
+travel are there, and `cybertrain test` compiles and runs them
+([Testing an app](testing.md)). Bring the model and integration tests across
+with the code they cover; RSpec specs are rewritten as test classes.
+
+Before the switch, the Rails application's request specs can also check the
+new application from outside: add cybertrain-rails to the Rails application
+with the new one as its `app/ctrain`, and run them as
+[Run the same specs against both](#run-the-same-specs-against-both) shows.
+
+### Deploy
+
+`cybertrain build` assembles `dist/`: the binary, `public/`, `storage/` and
+`tmp/`. Kamal, systemd behind Caddy, AWS Fargate and Google Cloud are
+described on the [deploy page](site:deploy.html). To switch:
+
+<!-- list: checklist -->
+- Stop every Rails process that writes: the web server (or put up a
+  maintenance page), its job workers and its scheduled tasks, once their
+  queue is empty.
+- Take the final copy of the database, as in
+  [Take over the database](#take-over-the-database).
+- Run the binary's `migrate`, and point the front proxy at it.
+
+A switch back to Rails afterwards signs in only the users whose digest is
+still bcrypt: with `rehash_bcrypt` off, those who have not set a new password
+in CyberTrain since ([Signing users in](#signing-users-in)).
+
+## Porting the code
+
+A Rails file and its CyberTrain counterpart have the same path and mostly the
+same lines. These are the changes nearly every file needs; the full list is
+[Differences from Rails](how-it-works.md#differences-from-rails).
+
+```ruby app/controllers/articles_controller.rb (excerpt)
+class ArticlesController < ApplicationController
+  before_action :set_article, only: [:show, :edit, :update, :destroy]
+
+  # Rails' `def new`: the route and the view keep the name
+  def new_action
+    @article = Article.new
+  end
+
+  def create
+    @article = Article.new(article_params)
+    if @article.save
+      redirect_to article_path(@article), status: :see_other
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- Routes: nested blocks take the mapper,
+  `resources :posts do |posts| posts.resources :comments end`; no
+  `constraints`, `mount` or glob segments
+  ([Routing](requests.md#routing)).
+- Controllers: `def new` is `def new_action`; a callback block takes the
+  controller, `before_action { |c| c.do_thing }`; concerns live in
+  `app/controllers/concerns` and are expanded at build time
+  ([Concerns](requests.md#concerns-and-helper_method)).
+- Models: the columns and associations from foreign keys come from
+  `db/schema.rb`, so a model file holds validations, scopes, callbacks and
+  methods; `class Article` needs no superclass. Queries that return a value
+  have a typed form, `pluck_int`, `maximum_int`, and a Time range is
+  `where_between` ([Querying beyond `where`](models.md#querying-beyond-where)).
+- Views: ERB is interpreted against a fixed set of methods, so a view calls
+  the models' attributes and the helpers, not arbitrary Ruby; move logic into
+  helpers or the controller
+  ([Differences from Rails ERB](template-language.md#differences-from-rails-erb)).
+- Assets: the layout is Propshaft's and importmap-rails',
+  `cybertrain importmap pin` for `bin/importmap pin` ([Assets](assets.md)).
+- Translations: `config/locales/*.yml` and `t(".title")` keep their keys
+  ([Internationalization](i18n.md)).
+- Configuration: `config/app.rb` and environment variables, in place of
+  `config/environments/*.rb` and credentials ([Configuration](configuration.md)).
+
+Run `cybertrain server` while porting: Ruby changes answer at once from a
+CRuby preview, and a change Spinel cannot compile shows its compiler output
+in the page while the preview keeps serving
+([The development loop](how-it-works.md#the-development-loop)).

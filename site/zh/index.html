@@ -116,7 +116,7 @@
         <p class="is-not-intro">面向想要单个原生二进制文件、并且能接受一个年轻项目和 Ruby 子集的 Rails 开发者。</p>
       </div>
       <ul class="not-list">
-        <li><h3>不能原样运行 Rails 代码</h3><p>应用用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写：没有 Rack，运行时除了 Spinel 自己的 <code>spin-index</code> 包之外也没有 gem。手工移植 Rails 应用是目标之一，由 Rails 应用创建的 SQLite 数据库可以<a href="guide/models.html#taking-over-a-database-rails-created">原样接管</a>。</p></li>
+        <li><h3>不能原样运行 Rails 代码</h3><p>应用用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写：没有 Rack，运行时除了 Spinel 自己的 <code>spin-index</code> 包之外也没有 gem。Rails 应用需要手工移植，可以在 Rails 旁边逐个路由迁移，也可以一次全部迁移（<a href="guide/migrating-from-rails.html">从 Rails 迁移</a>）；由 Rails 应用创建的 SQLite 数据库可以<a href="guide/models.html#taking-over-a-database-rails-created">原样接管</a>。</p></li>
         <li><h3>尚不可用于生产</h3><p>CyberTrain 处于预 Alpha 阶段。示例博客由 CI 在 Linux 和 macOS 上运行测试。</p></li>
       </ul>
     </div>

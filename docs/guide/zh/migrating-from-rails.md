@@ -1,0 +1,257 @@
+---
+source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
+---
+# 从 Rails 迁移
+
+如何把 Rails 应用迁移到 CyberTrain：可以借助 [cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) gem 让新代码在 Rails 应用旁边运行、逐个路由迁移，也可以作为接管 Rails 数据库的新应用一次全部迁移。
+
+## 选择路线
+
+迁移有两种方式，前一种最后也可以走到后一种：
+
+| | 渐进迁移（cybertrain-rails） | 完整迁移 |
+| --- | --- | --- |
+| 生产环境运行什么 | Rails，以及在它旁边作为第二个进程运行的 CyberTrain 二进制文件 | 只有 CyberTrain 二进制文件 |
+| 先迁移什么 | 一个路径，比如 `/articles` 或 `/api/v2`，其余仍由 Rails 处理 | 整个应用，在某一天切换过去 |
+| 数据库 | 共享 Rails 自己的数据库；schema 的来源仍是 Rails 的迁移 | 由新应用接管，此后由它编写迁移 |
+| 已登录用户 | 由 Rails 完成登录，并通过请求头传递用户 | 由新应用完成登录，用户沿用现有密码 |
+| 测试 | Rails 的 request spec 和 system spec，对新代码运行 | 改写为 CyberTrain 的测试类 |
+
+应用很大、部分功能依赖 CyberTrain 没有对应物的 gem，或者希望每一步都上线后再做下一步时，选择渐进迁移。应用较小，或者它用到的东西指南里都已覆盖时，一次迁移。
+
+### 不能直接带过来的东西
+
+无论走哪条路线，先确认以下几点：
+
+<!-- list: points -->
+- CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，运行时没有 `method_missing` 或 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
+- 数据库是 SQLite 或 MySQL 8.0。PostgreSQL 数据库既不能共享也不能接管：先把数据迁到这两者之一，或者把需要它的部分留在 Rails 里。
+- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `constraints` 和 `mount`、STI、保存点、Active Storage 的变体、邮件预览，以及经由 cybertrain-rails 代理的 WebSocket。
+
+## 渐进迁移
+
+[cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) 把 CyberTrain 应用放在 Rails 应用（Rails 7.1 或更新）的 `app/ctrain` 中。在 Rails 的 `config/routes.rb` 里用 `cybertrain` 声明的路由，是一条端点为反向代理的普通 Rails 路由：Rails 匹配请求，然后通过回环 HTTP 把它转发给 CyberTrain 服务器，并把响应以流的方式传回。其余的一切，会话、资源和其他路由，仍属于 Rails。
+
+```text
+browser ──> Rails (Puma) ──┬── Rails controllers
+                           └── cybertrain routes ──HTTP──> app/ctrain binary (127.0.0.1:3100)
+```
+
+下面各节按顺序把一个功能迁移过去。gem 的 [README](https://github.com/saeki-mototsune/cybertrain-rails#readme) 列出了所有设置和选项。
+
+### 安装 gem
+
+先安装 `cybertrain` 命令（[安装](install.md#install-the-cli)），然后添加 gem 并运行它的生成器：
+
+```ruby Gemfile
+gem "cybertrain-rails", github: "saeki-mototsune/cybertrain-rails"
+```
+
+```shell 终端 — Rails 应用的目录
+bundle install
+bin/rails generate cybertrain:install
+```
+
+生成器在 `app/` 中运行 `cybertrain new ctrain`，写入 `config/initializers/cybertrain.rb`，并添加一条被注释掉的路由。如果 Rails 的主数据库是 SQLite 或 MySQL，它会为同一个数据库创建 CyberTrain 应用并共享它（[共享数据库](#share-the-database)）；加上 `--skip-database` 则让 CyberTrain 使用自己的数据库。在 `app/ctrain` 中，像在任何 CyberTrain 应用中一样使用 `cybertrain` 命令工作；`bin/rails server` 会在第一个需要 CyberTrain 服务器的请求到来时启动它。
+
+### 把路径交给 CyberTrain
+
+每一行 `cybertrain` 都把一个路径及其下的所有 HTTP 方法交给 CyberTrain 应用：
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  resources :users                      # 仍是 Rails
+
+  cybertrain "/articles"                # /articles 及其下的一切
+
+  cybertrain do                         # 只有这些路由
+    get  "/feed/:id", as: :feed
+    post "/ingest"
+  end
+end
+```
+
+路径原样转发，所以 CyberTrain 应用自己的 `config/routes.rb` 写同样的路径（`resources :articles`）。由于 `cybertrain` 路由就是 Rails 路由，它会出现在 `bin/rails routes` 中，有供链接到它的 Rails 视图使用的路径辅助方法（`articles_path`），也能放在 `scope` 和 Rails 的 `constraints` 里。
+
+### 共享数据库
+
+有了 `config.cybertrain.database = :primary`（生成器会写入），CyberTrain 服务器和 gem 的 rake 任务就使用 Rails 的 `config/database.yml` 中的数据库。schema 由 Rails 负责：照旧在 Rails 中编写迁移，让 CyberTrain 读取结果。
+
+```shell 终端 — Rails 应用的目录
+bin/rails generate migration AddPublishedAtToArticles published_at:datetime
+bin/rails db:migrate          # 在开发环境中也会运行 ctrain:schema
+```
+
+`ctrain:schema` 运行 `cybertrain db schema`，按数据库的现状写出 `app/ctrain/db/schema.rb`，CyberTrain 由这个文件生成模型。Rails 的列类型、datetime、boolean 和 json 列都能原样读取（[接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)）。CyberTrain 自己的服务把数据存放在名为 `cybertrain_*` 的表中，gem 会把这些表排除在 Rails 的 `db/schema.rb` 之外。
+
+### 移植一个功能
+
+对于 Rails 已有的表，可以手写 CyberTrain 的模型、控制器和视图，也可以在 `app/ctrain` 中运行 `cybertrain generate scaffold`，然后删除它写出的迁移（`db/migrate/*_create_articles.rb`）：表已经存在了。接着按 [移植代码](#porting-the-code) 所述把代码搬过来，再把路径交过去。
+
+新功能可以直接从 CyberTrain 开始：
+
+```shell 终端 — Rails 应用的目录
+bin/rails generate cybertrain:scaffold report title:string body:text
+bin/rails ctrain:migrate
+bin/rails db:schema:dump
+```
+
+这个脚手架在 `app/ctrain` 中运行 `cybertrain generate scaffold`，并在 Rails 的路由中加上 `cybertrain "/reports"`；`db:schema:dump` 让新表出现在 Rails 的 `db/schema.rb` 中。
+
+### 传递已登录用户
+
+CyberTrain 应用有自己的 Cookie 和密钥，所以读不到 Rails 的会话。像保护其他 Rails 路由一样在 Rails 中保护这条路由，并通过请求头告诉 CyberTrain 它应代表哪个用户行事：
+
+```ruby config/routes.rb（节选）
+authenticate :user do                   # Devise；或者一个 constraints 块
+  cybertrain "/reports"
+end
+```
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_headers = {
+  "X-User-Id" => ->(request) { request.env["warden"]&.user&.id }
+}
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb（节选）
+user_id = request.header("x-user-id").to_s   # Rails 没有发送时为 ""
+```
+
+代理会丢弃浏览器发送的同名请求头，所以这个值来自 Rails 本身，前提是只有 Rails 能访问 CyberTrain 的端口（它监听 127.0.0.1）。共享数据库期间，不要在 `app/ctrain` 中运行 `cybertrain generate authentication`：Rails 的 `users` 和 `sessions` 表已经存在。
+
+### 对两边运行同样的 spec
+
+为 Rails 控制器编写的 request spec 和 system spec，不加修改就能检验取代它的 CyberTrain 代码。给它们加上 `cybertrain: true` 标签：
+
+```ruby spec/rails_helper.rb（节选）
+require "rspec/rails"
+require "cybertrain/rails/rspec"
+
+RSpec.configure do |config|
+  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
+    metadata[:cybertrain] = true
+  end
+end
+```
+
+带标签的 example 会启动测试环境中的 CyberTrain 服务器（每个进程一次），并在事务之外运行，因此它创建的东西（包括 FactoryBot 的记录）会被提交，CyberTrain 能看到；结束后表会被清空。`travel_to` 和 `freeze_time` 也会作用到服务器上（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。
+
+迁移进行期间，把 Rails 的路由保留在 `cybertrain` 路由之后，并把 spec 运行两次：
+
+```shell 终端 — Rails 应用的目录
+CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # Rails 的控制器
+bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
+```
+
+`CYBERTRAIN_ROUTES=off` 会把每条 `cybertrain` 路由交给在它之后定义的路由。查看 Rails 内部处理的 expectation（`assigns`、`session[...]`、针对 CyberTrain 入队的作业的 `have_enqueued_job`）对 CyberTrain 无法通过；gem 的 README 说明了如何只在 Rails 那次运行中执行它们。CyberTrain 应用自己的测试用 `bin/rails ctrain:test` 运行。
+
+### 部署两者
+
+构建二进制文件，并把它作为 Rails 旁边的一个进程运行：
+
+```shell 终端 — Rails 应用的目录
+bin/rails ctrain:build      # 在 app/ctrain 中运行 cybertrain build
+bin/rails ctrain:migrate    # 它自己的迁移（如果有的话）
+bin/rails ctrain:server     # 在 127.0.0.1:3100 上运行 dist/ctrain server
+```
+
+也可以让 Puma 来运行它：`config/puma.rb` 中有 `plugin :cybertrain`（生成器会加上这一行）且设置了 `CYBERTRAIN_IN_PUMA=1` 时，Puma 启动完成后启动服务器，服务器退出时重启它，并随 Puma 一起停止它，因此一个容器镜像仍然装着整个应用。
+
+二进制文件从环境变量读取设置（[配置](configuration.md)）；`config.cybertrain.env` 可以添加变量，也可以从 Rails 自己的密钥派生出 `CYBERTRAIN_SECRET_KEY_BASE`。服务器无法访问时，代理会在 Rails 内部抛出 502 或 503，`config.cybertrain.on_unreachable` 可以代为应答，或者把 `GET` 交给定义在该路由之后的 Rails 控制器。
+
+### 完成迁移
+
+最后一个路径交给 CyberTrain 之后，Rails 只负责转发请求和运行迁移。要最终只剩 CyberTrain：
+
+<!-- list: checklist -->
+- 迁移登录：在 Rails 的 `users` 表之上生成 CyberTrain 的认证，由于表已经存在，先替换它的两个建表迁移（[用户登录](#signing-users-in)），并停止通过请求头发送用户。
+- 让 CyberTrain 负责 schema：再运行一次 `bin/rails ctrain:schema`，此后新的迁移只写在 `app/ctrain/db/migrate` 中。
+- 把 Rails 仍在后台运行的东西（作业、邮件、定时任务）迁移到 CyberTrain 的对应功能上（[作业、邮件和缓存](#jobs-mail-and-the-cache)）。已经在 Rails 队列中的作业会留在那里：先让 Rails 停止入队，等 Rails 的 worker 把队列处理完，再停掉它们。
+- 把 `app/ctrain` 作为应用部署（[部署](#deploy)），并把前端代理从 Rails 改为指向它。
+
+## 完整迁移
+
+完整迁移是编写一个新的 CyberTrain 应用并切换过去。新应用接管 Rails 的数据库，因此不需要在不同的 schema 之间复制数据，用户也沿用现有密码。
+
+### 创建应用
+
+```shell 终端 — 任意目录
+cybertrain new shop                     # 或者：cybertrain new shop --database mysql
+cd shop
+```
+
+在切换之前，让 Rails 应用保持运行、不做改动：它既是检验新代码的参照，也是回退的退路。
+
+### 接管数据库
+
+把 Rails 的 SQLite 数据库复制到新应用的数据库路径（或者把 `DATABASE_URL` 指向 MySQL 数据库），然后运行 `cybertrain db schema`。用 SQLite 的备份来复制（`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`），或者在 Rails 停止后复制，不要在 Rails 运行时直接复制文件：已提交的写入可能还在它的 `-wal` 文件里。它从数据库写出 `db/schema.rb`，模型由此生成。不要复制 Rails 的迁移文件：新的迁移从这里开始，`cybertrain db status` 会把 Rails 的迁移列为 `applied (no file)`。哪些能直接转换、哪些不能（包括连接表和非整数主键），见 [接管由 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)。
+
+### 用户登录
+
+`cybertrain generate authentication` 以 Rails 8 生成器的形式，把登录、注册、密码重置和账户页面写成应用自己拥有的代码（[认证](authentication.md#generating-it)）。它的迁移会创建 `users` 和 `sessions` 表；如果 Rails 已有同名的表，就把这两个迁移换成只添加生成的模型要用而 Rails 的表缺少的列的迁移。生成的模型读取 `email_address` 和 `password_digest`：如果 Rails 用别的名字保存地址和摘要（Devise 的 `email` 和 `encrypted_password`），就在同一个迁移中把它们复制到新列。只要没有设置 `config.pepper`，Devise 的摘要也是 bcrypt。
+
+用户沿用现有密码。`Cybertrain::Password.verify?` 能读取 `has_secure_password` 写下的 bcrypt 摘要，生成的登录逻辑会在每个用户第一次登录时把它换成 PBKDF2 摘要。只要 Rails 应用还在用同一个数据库让用户登录，或者还可能切回 Rails，就设置 `Cybertrain::Password.rehash_bcrypt = false`：Rails 读不了新的摘要。这个设置只阻止这一次重新计算。在 CyberTrain 中注册、修改密码或重置密码仍会写入 PBKDF2 摘要，该用户就无法再登录 Rails，所以在 Rails 停止让用户登录之前，把这些页面留在 Rails 上。
+
+### 作业、邮件和缓存
+
+它们都是应用在 `bin/<app>.rb` 中 require 的子系统（[子系统](how-it-works.md#subsystems)）：
+
+<!-- list: points -->
+- Active Job 的类变成 `app/jobs` 中的作业类，支持 `perform_later`、`retry_on` 和定时任务；队列是应用数据库中的一张表（[后台任务](background-and-operations.md#background-work)）。
+- Action Mailer 的类保持原有形式：`mail(to:, subject:)`、视图、`deliver_later`（[邮件类](external-services.md#mailer-classes)）。
+- `Rails.cache.fetch` 变成 `Cybertrain::Cache.fetch`，值为 String（[缓存存储](background-and-operations.md#the-cache-store)）。
+- Action Cable 和 Turbo Streams 的广播保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
+- `Net::HTTP` 和 Faraday 的调用变成 `Cybertrain::HttpClient`（[出站 HTTP](external-services.md#outbound-http)）。
+
+### 测试
+
+Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、fixture、`assert_select` 和时间旅行都有，`cybertrain test` 会编译并运行它们（[测试应用](testing.md)）。把模型测试和集成测试连同它们覆盖的代码一起迁移；RSpec 的 spec 改写为测试类。
+
+切换之前，也可以用 Rails 应用的 request spec 从外部检验新应用：给 Rails 应用加上 cybertrain-rails，把新应用作为它的 `app/ctrain`，再按 [对两边运行同样的 spec](#run-the-same-specs-against-both) 所示运行。
+
+### 部署
+
+`cybertrain build` 组装出 `dist/`：二进制文件、`public/`、`storage/` 和 `tmp/`。Kamal、Caddy 后面的 systemd、AWS Fargate 和 Google Cloud 的做法见 [部署页面](site:deploy.html)。切换步骤：
+
+<!-- list: checklist -->
+- 停止所有会写入的 Rails 进程：Web 服务器（或者显示维护页面）、作业 worker 和定时任务，等它们的队列清空后再停。
+- 按 [接管数据库](#take-over-the-database) 所述复制数据库的最终版本。
+- 运行二进制文件的 `migrate`，并把前端代理指向它。
+
+之后如果切回 Rails，只有摘要仍是 bcrypt 的用户能登录：在关闭 `rehash_bcrypt` 的情况下，就是此后没有在 CyberTrain 中设置新密码的用户（[用户登录](#signing-users-in)）。
+
+## 移植代码
+
+Rails 的文件和对应的 CyberTrain 文件路径相同，代码行也大多相同。下面是几乎每个文件都需要的改动；完整列表见 [与 Rails 的差异](how-it-works.md#differences-from-rails)。
+
+```ruby app/controllers/articles_controller.rb（节选）
+class ArticlesController < ApplicationController
+  before_action :set_article, only: [:show, :edit, :update, :destroy]
+
+  # Rails 的 `def new`：路由和视图保留原名
+  def new_action
+    @article = Article.new
+  end
+
+  def create
+    @article = Article.new(article_params)
+    if @article.save
+      redirect_to article_path(@article), status: :see_other
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- 路由：嵌套的块接收 mapper，`resources :posts do |posts| posts.resources :comments end`；没有 `constraints`、`mount` 和通配段（[路由](requests.md#routing)）。
+- 控制器：`def new` 写作 `def new_action`；回调块接收控制器，`before_action { |c| c.do_thing }`；concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
+- 模型：列和来自外键的关联来自 `db/schema.rb`，所以模型文件里写的是验证、作用域、回调和方法；`class Article` 不需要父类。返回值的查询有带类型的形式，`pluck_int`、`maximum_int`，Time 范围用 `where_between`（[`where` 之外的查询](models.md#querying-beyond-where)）。
+- 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。
+- 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
+- 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。
+- 配置：用 `config/app.rb` 和环境变量代替 `config/environments/*.rb` 和 credentials（[配置](configuration.md)）。
+
+移植期间让 `cybertrain server` 一直运行：Ruby 的改动会立即由 CRuby 预览应答；Spinel 无法编译的改动会在页面中显示编译器输出，同时预览继续提供服务（[开发循环](how-it-works.md#the-development-loop)）。

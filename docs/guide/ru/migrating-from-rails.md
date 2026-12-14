@@ -1,0 +1,257 @@
+---
+source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
+---
+# Переход с Rails
+
+Как перенести приложение Rails на CyberTrain: по одному маршруту, когда гем [cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) запускает новый код рядом с приложением Rails, или целиком, как новое приложение, которое забирает базу данных Rails.
+
+## Выбор пути
+
+Переходить можно двумя способами, и первый может закончиться вторым:
+
+| | Постепенно, с cybertrain-rails | Целиком |
+| --- | --- | --- |
+| Что работает в продакшене | Rails и рядом с ним бинарный файл CyberTrain как второй процесс | Только бинарный файл CyberTrain |
+| Что переносится первым | Один путь, например `/articles` или `/api/v2`, а остальное остаётся у Rails | Всё приложение, с переключением в один день |
+| База данных | Собственная база Rails, общая; источником схемы остаются миграции Rails | Её забирает новое приложение, и дальше миграции пишутся в нём |
+| Вошедшие пользователи | Вход выполняет Rails и передаёт пользователя в заголовке | Вход выполняет новое приложение, с теми же паролями |
+| Тесты | Request- и system-спеки Rails, запущенные против нового кода | Переписываются как тестовые классы CyberTrain |
+
+Переходите постепенно, если приложение большое, если часть его зависит от гемов, которым в CyberTrain нет замены, или если хотите выкатывать каждый шаг в продакшен перед следующим. Переходите сразу, если приложение небольшое или всё, что оно использует, уже описано в руководствах.
+
+### Что не переносится
+
+Проверьте это до того, как выбрать путь:
+
+<!-- list: points -->
+- Код CyberTrain пишется на подмножестве Ruby, которое понимает Spinel, под API CyberTrain; это не код Rails, запущенный как есть: нет `eval`, нет `method_missing` и `define_method` во время выполнения, и нет гемов во время выполнения, кроме собственных пакетов Spinel. Каждый контроллер, модель и представление переписывается, обычно строка в строку ([Перенос кода](#porting-the-code)).
+- База данных — SQLite или MySQL 8.0. Базу PostgreSQL нельзя ни разделить, ни забрать: сначала перенесите данные в одну из двух или оставьте в Rails те части, которым она нужна.
+- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `constraints` и `mount` в маршрутах, STI, точки сохранения, варианты Active Storage, предпросмотр писем и WebSocket через прокси cybertrain-rails.
+
+## Постепенный переход
+
+[cybertrain-rails](https://github.com/saeki-mototsune/cybertrain-rails) держит приложение CyberTrain в `app/ctrain` приложения Rails (Rails 7.1 или новее). Маршрут, объявленный через `cybertrain` в `config/routes.rb` Rails, — обычный маршрут Rails, конечная точка которого — обратный прокси: Rails сопоставляет запрос, затем пересылает его по loopback HTTP серверу CyberTrain и потоком отдаёт ответ обратно. Всё остальное — сессии, ассеты и другие маршруты — остаётся у Rails.
+
+```text
+browser ──> Rails (Puma) ──┬── Rails controllers
+                           └── cybertrain routes ──HTTP──> app/ctrain binary (127.0.0.1:3100)
+```
+
+Разделы ниже по порядку переносят одну функцию. В [README](https://github.com/saeki-mototsune/cybertrain-rails#readme) гема описаны все настройки и параметры.
+
+### Установка гема
+
+Сначала установите команду `cybertrain` ([Установка](install.md#install-the-cli)), затем добавьте гем и запустите его генератор:
+
+```ruby Gemfile
+gem "cybertrain-rails", github: "saeki-mototsune/cybertrain-rails"
+```
+
+```shell терминал — каталог приложения Rails
+bundle install
+bin/rails generate cybertrain:install
+```
+
+Генератор запускает `cybertrain new ctrain` в `app/`, пишет `config/initializers/cybertrain.rb` и добавляет закомментированный маршрут. Если основная база данных Rails — SQLite или MySQL, он создаёт приложение CyberTrain для той же базы и делает её общей ([Общая база данных](#share-the-database)); с `--skip-database` у CyberTrain будет своя база. В `app/ctrain` работайте командой `cybertrain`, как в любом приложении CyberTrain; `bin/rails server` запускает сервер CyberTrain при первом запросе, которому он нужен.
+
+### Направить путь в CyberTrain
+
+Каждая строка `cybertrain` переносит путь, со всеми HTTP-методами под ним, в приложение CyberTrain:
+
+```ruby config/routes.rb
+Rails.application.routes.draw do
+  resources :users                      # по-прежнему Rails
+
+  cybertrain "/articles"                # /articles и всё под ним
+
+  cybertrain do                         # только эти маршруты
+    get  "/feed/:id", as: :feed
+    post "/ingest"
+  end
+end
+```
+
+Путь пересылается без изменений, поэтому собственный `config/routes.rb` приложения CyberTrain описывает те же пути (`resources :articles`). Маршрут `cybertrain` — это маршрут Rails, поэтому он виден в `bin/rails routes`, у него есть хелпер пути (`articles_path`) для представлений Rails, которые на него ссылаются, и он работает внутри `scope` и `constraints` Rails.
+
+### Общая база данных
+
+С `config.cybertrain.database = :primary` (её пишет генератор) сервер CyberTrain и rake-задачи гема используют базу данных из `config/database.yml` Rails. Схемой владеет Rails: пишите миграции в Rails, как раньше, и пусть CyberTrain читает результат.
+
+```shell терминал — каталог приложения Rails
+bin/rails generate migration AddPublishedAtToArticles published_at:datetime
+bin/rails db:migrate          # в development также запускает ctrain:schema
+```
+
+`ctrain:schema` запускает `cybertrain db schema`, которая пишет `app/ctrain/db/schema.rb` по базе данных в её текущем виде, а CyberTrain генерирует модели из этого файла. Типы колонок Rails, datetime, boolean и json читаются как есть ([Как забрать базу данных, созданную Rails](models.md#taking-over-a-database-rails-created)). Собственные сервисы CyberTrain хранят строки в таблицах с именами `cybertrain_*`, и гем не пускает их в `db/schema.rb` Rails.
+
+### Перенос функции
+
+Для таблицы, которая уже есть в Rails, напишите модель, контроллер и представления CyberTrain вручную или запустите `cybertrain generate scaffold` в `app/ctrain` и удалите миграцию, которую он пишет (`db/migrate/*_create_articles.rb`): таблица уже существует. Затем перенесите код, как описано в [Переносе кода](#porting-the-code), и направьте путь.
+
+Новая функция может сразу начинаться в CyberTrain:
+
+```shell терминал — каталог приложения Rails
+bin/rails generate cybertrain:scaffold report title:string body:text
+bin/rails ctrain:migrate
+bin/rails db:schema:dump
+```
+
+Этот scaffold запускает `cybertrain generate scaffold` в `app/ctrain` и добавляет `cybertrain "/reports"` в маршруты Rails; `db:schema:dump` показывает новую таблицу в `db/schema.rb` Rails.
+
+### Передать вошедшего пользователя
+
+У приложения CyberTrain свои cookie и секреты, поэтому сессию Rails оно прочитать не может. Защитите маршрут в Rails, как защищается любой маршрут Rails, и передайте в заголовке пользователя, от имени которого должен действовать CyberTrain:
+
+```ruby config/routes.rb (фрагмент)
+authenticate :user do                   # Devise; или блок constraints
+  cybertrain "/reports"
+end
+```
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_headers = {
+  "X-User-Id" => ->(request) { request.env["warden"]&.user&.id }
+}
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (фрагмент)
+user_id = request.header("x-user-id").to_s   # "", если Rails его не прислал
+```
+
+Прокси отбрасывает заголовок с таким именем, присланный браузером, поэтому значение — собственное значение Rails, пока до порта CyberTrain не добирается ничто, кроме Rails (он слушает 127.0.0.1). Не запускайте `cybertrain generate authentication` в `app/ctrain`, пока база общая: таблицы `users` и `sessions` Rails уже есть.
+
+### Одни и те же спеки против обоих
+
+Request- и system-спеки, написанные для контроллера Rails, без изменений проверяют код CyberTrain, который его заменил. Пометьте их `cybertrain: true`:
+
+```ruby spec/rails_helper.rb (фрагмент)
+require "rspec/rails"
+require "cybertrain/rails/rspec"
+
+RSpec.configure do |config|
+  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
+    metadata[:cybertrain] = true
+  end
+end
+```
+
+Помеченный пример запускает сервер CyberTrain в тестовом окружении (один раз на процесс) и выполняется вне транзакции, так что созданное им, включая записи FactoryBot, фиксируется там, где его видит CyberTrain, а после примера таблицы очищаются. `travel_to` и `freeze_time` доходят до сервера ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)).
+
+Пока переход идёт, оставьте маршрут Rails после маршрута `cybertrain` и запускайте спеки дважды:
+
+```shell терминал — каталог приложения Rails
+CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # контроллер Rails
+bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
+```
+
+`CYBERTRAIN_ROUTES=off` передаёт каждый маршрут `cybertrain` маршрутам, объявленным после него. Ожидания, которые заглядывают внутрь обработки в Rails (`assigns`, `session[...]`, `have_enqueued_job` для заданий, которые ставит в очередь CyberTrain), против CyberTrain пройти не могут; в README гема показано, как запускать их только в прогоне на Rails. Собственные тесты приложения CyberTrain запускаются через `bin/rails ctrain:test`.
+
+### Развёртывание обоих
+
+Соберите бинарный файл и запустите его отдельным процессом рядом с Rails:
+
+```shell терминал — каталог приложения Rails
+bin/rails ctrain:build      # cybertrain build в app/ctrain
+bin/rails ctrain:migrate    # его собственные миграции, если они есть
+bin/rails ctrain:server     # dist/ctrain server на 127.0.0.1:3100
+```
+
+Или пусть его запускает Puma: с `plugin :cybertrain` в `config/puma.rb` (эту строку добавляет генератор) и `CYBERTRAIN_IN_PUMA=1` Puma запускает сервер после своей загрузки, перезапускает его, когда он завершается, и останавливает вместе с собой, так что всё приложение по-прежнему помещается в один образ контейнера.
+
+Бинарный файл читает настройки из окружения ([Конфигурация](configuration.md)); `config.cybertrain.env` добавляет переменные и может вывести `CYBERTRAIN_SECRET_KEY_BASE` из собственного секрета Rails. Когда сервер недоступен, прокси поднимает 502 или 503 внутри Rails, а `config.cybertrain.on_unreachable` может ответить вместо этого или передать `GET` контроллеру Rails, объявленному после маршрута.
+
+### Завершение перехода
+
+Когда последний путь направлен в CyberTrain, Rails только пересылает запросы и выполняет свои миграции. Чтобы остаться с одним CyberTrain:
+
+<!-- list: checklist -->
+- Перенесите вход: сгенерируйте аутентификацию CyberTrain поверх таблицы `users` Rails, сначала заменив две её миграции создания таблиц, ведь таблицы уже есть ([Вход пользователей](#signing-users-in)), и перестаньте передавать пользователя в заголовках.
+- Отдайте схему CyberTrain: запустите `bin/rails ctrain:schema` ещё раз, а новые миграции пишите только в `app/ctrain/db/migrate`.
+- Перенесите то, что Rails ещё выполняет в фоне (задания, почту, задачи по расписанию), на средства CyberTrain ([Задания, почта и кеш](#jobs-mail-and-the-cache)). Задания, уже стоящие в очереди Rails, там и остаются: перестаньте ставить их из Rails и дайте воркерам Rails опустошить очередь, прежде чем их останавливать.
+- Разверните `app/ctrain` как приложение ([Развёртывание](#deploy)) и направьте на него фронтовой прокси вместо Rails.
+
+## Полный переход
+
+При полном переходе пишется новое приложение CyberTrain, и на него переключаются. Новое приложение забирает базу данных Rails, поэтому данные между схемами не копируются, а пользователи сохраняют свои пароли.
+
+### Создание приложения
+
+```shell терминал — любой каталог
+cybertrain new shop                     # или: cybertrain new shop --database mysql
+cd shop
+```
+
+До переключения держите приложение Rails запущенным и неизменным: это и эталон, с которым сверяется новый код, и путь назад.
+
+### Как забрать базу данных
+
+Скопируйте базу SQLite из Rails по пути базы данных нового приложения (или направьте `DATABASE_URL` на базу MySQL) и запустите `cybertrain db schema`. Копируйте её через резервное копирование SQLite (`sqlite3 storage/production.sqlite3 ".backup copy.sqlite3"`) или при остановленном Rails, а не копированием файла под работающим Rails: зафиксированные записи могут ещё лежать в его файле `-wal`. Команда пишет `db/schema.rb` по базе данных, и модели генерируются из него. Файлы миграций Rails не копируются: новые миграции начинаются отсюда, а `cybertrain db status` показывает миграции Rails как `applied (no file)`. Что переносится без преобразования, а что нет (в том числе таблицы связей и нецелочисленные ключи), описано в [Как забрать базу данных, созданную Rails](models.md#taking-over-a-database-rails-created).
+
+### Вход пользователей
+
+`cybertrain generate authentication` пишет страницы входа, регистрации, сброса пароля и учётной записи как код, которым владеет приложение, в форме генератора Rails 8 ([Аутентификация](authentication.md#generating-it)). Его миграции создают таблицы `users` и `sessions`; если в Rails уже есть таблицы с такими именами, замените эти две миграциями, которые добавляют колонки, нужные сгенерированным моделям и отсутствующие в таблицах Rails. Сгенерированные модели читают `email_address` и `password_digest`: если Rails хранит адрес и дайджест под другими именами (`email` и `encrypted_password` у Devise), скопируйте их в новые колонки в той же миграции. Дайджесты Devise — тоже bcrypt, если не задан `config.pepper`.
+
+Пользователи сохраняют свои пароли. `Cybertrain::Password.verify?` читает bcrypt-дайджесты, записанные `has_secure_password`, а сгенерированный вход заменяет каждый из них дайджестом PBKDF2 при первом входе пользователя. Установите `Cybertrain::Password.rehash_bcrypt = false`, пока приложение Rails ещё выполняет вход пользователей из той же базы или на него могут переключиться обратно: новые дайджесты Rails прочитать не может. Настройка останавливает только это перехеширование. Регистрация, смена или сброс пароля в CyberTrain всё равно пишут дайджест PBKDF2, и такой пользователь больше не войдёт в Rails, поэтому держите эти страницы в Rails, пока Rails не перестанет выполнять вход.
+
+### Задания, почта и кеш
+
+Каждое из них — подсистема, которую приложение подключает в `bin/<app>.rb` ([Подсистемы](how-it-works.md#subsystems)):
+
+<!-- list: points -->
+- Классы Active Job становятся классами заданий в `app/jobs`, с `perform_later`, `retry_on` и задачами по расписанию; очередь — таблица в базе данных приложения ([Фоновая работа](background-and-operations.md#background-work)).
+- Классы Action Mailer сохраняют свою форму: `mail(to:, subject:)`, представления, `deliver_later` ([Классы почтовиков](external-services.md#mailer-classes)).
+- `Rails.cache.fetch` становится `Cybertrain::Cache.fetch` со значениями-строками ([Хранилище кеша](background-and-operations.md#the-cache-store)).
+- Рассылки Action Cable и Turbo Streams сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
+- Вызовы `Net::HTTP` и Faraday становятся `Cybertrain::HttpClient` ([Исходящий HTTP](external-services.md#outbound-http)).
+
+### Тесты
+
+Классы minitest из Rails в основном переносятся: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, фикстуры, `assert_select` и путешествия во времени есть, а `cybertrain test` компилирует и запускает их ([Тестирование приложения](testing.md)). Переносите тесты моделей и интеграционные тесты вместе с кодом, который они покрывают; спеки RSpec переписываются как тестовые классы.
+
+Перед переключением request-спеки приложения Rails могут также проверить новое приложение снаружи: добавьте cybertrain-rails в приложение Rails, сделав новое приложение его `app/ctrain`, и запускайте их, как показано в [Одни и те же спеки против обоих](#run-the-same-specs-against-both).
+
+### Развёртывание
+
+`cybertrain build` собирает `dist/`: бинарный файл, `public/`, `storage/` и `tmp/`. Kamal, systemd за Caddy, AWS Fargate и Google Cloud описаны на [странице развёртывания](site:deploy.html). Чтобы переключиться:
+
+<!-- list: checklist -->
+- Остановите все процессы Rails, которые пишут: веб-сервер (или поставьте страницу обслуживания), воркеры заданий и задачи по расписанию, когда их очередь опустеет.
+- Снимите последнюю копию базы данных, как в разделе [Как забрать базу данных](#take-over-the-database).
+- Выполните `migrate` бинарного файла и направьте на него фронтовой прокси.
+
+Если потом вернуться на Rails, войти смогут только пользователи, чей дайджест всё ещё bcrypt: при выключенном `rehash_bcrypt` — те, кто с тех пор не задавал новый пароль в CyberTrain ([Вход пользователей](#signing-users-in)).
+
+## Перенос кода
+
+У файла Rails и его аналога в CyberTrain один и тот же путь и в основном те же строки. Ниже — изменения, которые нужны почти каждому файлу; полный список — в [Отличиях от Rails](how-it-works.md#differences-from-rails).
+
+```ruby app/controllers/articles_controller.rb (фрагмент)
+class ArticlesController < ApplicationController
+  before_action :set_article, only: [:show, :edit, :update, :destroy]
+
+  # `def new` из Rails: маршрут и представление сохраняют имя
+  def new_action
+    @article = Article.new
+  end
+
+  def create
+    @article = Article.new(article_params)
+    if @article.save
+      redirect_to article_path(@article), status: :see_other
+    else
+      render :new, status: :unprocessable_entity
+    end
+  end
+end
+```
+
+<!-- list: points -->
+- Маршруты: вложенные блоки получают mapper, `resources :posts do |posts| posts.resources :comments end`; нет `constraints`, `mount` и glob-сегментов ([Маршрутизация](requests.md#routing)).
+- Контроллеры: `def new` — это `def new_action`; блок колбэка получает контроллер, `before_action { |c| c.do_thing }`; concerns лежат в `app/controllers/concerns` и разворачиваются при сборке ([Concerns](requests.md#concerns-and-helper_method)).
+- Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int`, а диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)).
+- Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).
+- Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
+- Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).
+- Конфигурация: `config/app.rb` и переменные окружения вместо `config/environments/*.rb` и credentials ([Конфигурация](configuration.md)).
+
+Во время переноса держите запущенным `cybertrain server`: изменения Ruby сразу отвечают из предпросмотра на CRuby, а изменение, которое Spinel не может скомпилировать, показывает вывод компилятора на странице, пока предпросмотр продолжает отвечать ([Цикл разработки](how-it-works.md#the-development-loop)).
