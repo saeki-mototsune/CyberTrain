@@ -25,6 +25,13 @@ inputs:
 runs:
   using: composite
   steps:
+    # script/bump-version is a Ruby script, and it runs before setup-spinel
+    # (which installs Ruby) because setup-spinel reads the moved pin. GitHub's
+    # images have a system Ruby; a self-hosted runner's may not.
+    - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+      with:
+        ruby-version: "3.3"
+
     - name: Point the checkout at the candidate
       shell: bash
       env:
