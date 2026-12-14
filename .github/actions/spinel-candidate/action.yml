@@ -22,6 +22,16 @@ inputs:
     description: "The full commit the tag names (git ls-remote), checked against the installed spinel"
     required: true
 
+# setup-spinel's outputs, for the test binaries' cache: the framework-tests
+# jobs of spinel-candidate.yml name it as ci.yml's do.
+outputs:
+  image:
+    description: The runner image, ImageOS-ImageVersion.
+    value: ${{ steps.spinel.outputs.image }}
+  spinel-tag:
+    description: The Spinel release the moved checkout pins (the candidate).
+    value: ${{ steps.spinel.outputs.spinel-tag }}
+
 runs:
   using: composite
   steps:
@@ -47,6 +57,7 @@ runs:
         git diff --stat
 
     - uses: ./.github/actions/setup-spinel
+      id: spinel
 
     - name: The installed spinel is the candidate's commit
       shell: bash
