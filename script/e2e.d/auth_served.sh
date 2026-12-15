@@ -180,12 +180,12 @@ served_user_command() {
     expect_equal "./shop user ann@example.com pw-pw-pw-pw" "created ann@example.com" \
       "$(./shop user ann@example.com pw-pw-pw-pw)"
   fi
-  expect_equal "./shop user admin ann@example.com" "admin ann@example.com" \
-    "$(./shop user admin ann@example.com)"
+  expect_equal "./shop user:admin ann@example.com" "admin ann@example.com" \
+    "$(./shop user:admin ann@example.com)"
   missing=0
-  out=$(./shop user admin bob@example.com) || missing=$?
-  expect_equal "./shop user admin bob@example.com" "error: no user bob@example.com" "$out"
-  expect_equal "./shop user admin bob@example.com (status)" "1" "$missing"
+  out=$(./shop user:admin bob@example.com) || missing=$?
+  expect_equal "./shop user:admin bob@example.com" "error: no user bob@example.com" "$out"
+  expect_equal "./shop user:admin bob@example.com (status)" "1" "$missing"
 }
 
 # Signed in as an admin, the jobs page; no longer one, a 404.
@@ -203,8 +203,8 @@ served_admin() {
   status=$(curl -sS -o page.html -w '%{http_code}' -b "$jar" "$base/admin/jobs")
   expect_equal "GET /admin/jobs as an admin" "200" "$status"
   expect_contains "GET /admin/jobs as an admin" "<h1>Jobs</h1>" "$(cat page.html)"
-  expect_equal "./shop user unadmin ann@example.com" "unadmin ann@example.com" \
-    "$(./shop user unadmin ann@example.com)"
+  expect_equal "./shop user:unadmin ann@example.com" "unadmin ann@example.com" \
+    "$(./shop user:unadmin ann@example.com)"
   expect_equal "GET /admin/jobs, no longer an admin" "404" \
     "$(curl -sS -o /dev/null -w '%{http_code}' -b "$jar" "$base/admin/jobs")"
 }
