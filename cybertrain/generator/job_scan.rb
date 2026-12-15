@@ -179,6 +179,7 @@ module Cybertrain
         ["Cybertrain::RecordNotFound", "model"],
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
+        ["Cybertrain::StrictValidationFailed", "validator"],
         ["Cybertrain::Template::SyntaxError", "template/ast"],
         ["Cybertrain::Template::RuntimeError", "template/ast"],
         ["Cybertrain::Template::CallSyntaxError", "template/ast"],
@@ -210,7 +211,7 @@ module Cybertrain
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
         "migration", "model", "params", "rendering", "session", "template/ast",
-        "template/engine", "template/interpreter", "views"
+        "template/engine", "template/interpreter", "validator", "views"
       ]
 
       # The file (under cybertrain/, without .rb) defining a framework
