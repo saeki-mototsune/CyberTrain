@@ -77,7 +77,7 @@ lists railties:
 | `require "cybertrain/jobs"` | `Job` and job classes, `Scheduler` (`every`, `cron`), the `worker` role, the `jobs` command and the jobs page |
 | `require "cybertrain/streams"` | `Stream.broadcast_*`, the stream endpoint (SSE and WebSocket), `Controller#turbo_stream`, the helpers `turbo_stream_from`, `turbo_stream`, `signed_stream_name` and `stream_source_path` |
 | `require "cybertrain/feeds"` | `Background`, the `feeds` role and its health check; `require "cybertrain/websocket"` (`WebSocket.subscribe`) loads it |
-| `require "cybertrain/mailer"` | `Mailer.deliver`; sending over `starttls` (the default) or `tls` also needs `require "cybertrain/net/tls"` |
+| `require "cybertrain/mailer"` | `Mailer.deliver`, over `starttls` (the default), `tls` or `none`; links the system libssl |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; loads the mailer and jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` in controllers; loads the cache |
@@ -108,11 +108,10 @@ subsystem, so the generators add no line to it
 as before, and replacing that line with the core and the lines it uses is
 what makes it build faster.
 
-`cybertrain/net/tls`, the TLS layer of the mailer, `HttpClient` and
-`WebSocket`, is not in the table, and no generator adds it.
-`require "cybertrain"` loads it; an application on `cybertrain/core` that
-sends mail over `starttls` or `tls`, or opens an `https://` or `wss://` URL,
-adds the line to `bin/<app>.rb` itself
+`cybertrain/net/tls`, the TLS layer of `HttpClient` and `WebSocket`, is not
+in the table, and no generator adds it. `require "cybertrain"` loads it; an
+application on `cybertrain/core` that opens an `https://` or `wss://` URL
+adds the line to `bin/<app>.rb` itself (the mailer does not need it)
 ([Sending e-mail](external-services.md#sending-e-mail)).
 
 A missing line is caught before the application runs:

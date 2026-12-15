@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 138368da987ba32824d15a1fbe0488439262f739ac30ae6bca17478ca0c5f7cd
+source_sha256: ce9091e2fe103deca0e1c61541433b7ffe671c76dffce09e2f6829e566afabb3
 ---
 # 升级
 
@@ -191,6 +191,14 @@ json 列现在在其读取方法第一次被调用时才解析，不再在加载
 ### 从 0.5：测试
 
 以 `CYBERTRAIN_ENV=test` 启动的服务器（`cybertrain server`，或已构建二进制文件的 `server`）不再要求 CSRF 令牌，除非 `config/app.rb` 设置了 `csrf`，这与 `cybertrain test` 原有的做法一致（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。你自己的测试如果在测试环境中启动 `Application` 并期望这项检查，就设置 `c.csrf = true`。`cybertrain test` 没有变化。
+
+### 从 0.5：邮件
+
+邮件发送器现在通过 Spinel 自带的 `Net::SMTP`（随编译器一起提供的 `net` 包）进行 SMTP 对话，而不再使用自己的客户端（[发送电子邮件](external-services.md#sending-e-mail)）。设置、方法和错误类都不变。有三处不同：
+
+- `require "cybertrain/mailer"` 会链接系统的 libssl，`starttls` 和 `tls` 模式不再需要 `require "cybertrain/net/tls"`。只为邮件而 require 它的程序可以删掉这一行；保留也无妨。
+- 服务器在其对 `STARTTLS` 的应答之后以明文发送的字节，会让投递以 `Mailer::TLSError` 结束（握手会因此失败），而 0.5 抛出的是 `Mailer::ProtocolError`。`rescue Mailer::Error` 看不到变化。
+- 只以旧的 `AUTH=PLAIN` 形式列出 PLAIN、而不在 `AUTH` 行中列出的服务器，会以 `Mailer::ProtocolError`（`does not offer AUTH PLAIN`）被拒绝。
 
 ## 从 0.5.0 到 0.5.1
 
