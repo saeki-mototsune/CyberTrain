@@ -20,7 +20,7 @@ require_relative "support/file_tree"
 CHILD_FLAG = "CYBERTRAIN_FEEDS_EXIT_CHILD"
 
 # Not a StandardError: the feed loop's rescues let it through.
-class FeedCrash < Exception
+class FeedsExitFeedCrash < Exception
 end
 
 def resolver = ->(name, args, options) { "/" }
@@ -28,7 +28,7 @@ def resolver = ->(name, args, options) { "/" }
 def subscribe_crashy(url)
   Cybertrain::WebSocket.subscribe("crashy", url, allow_private: true)
     .on_message { |conn, data| conn.send_text(data) }
-    .on_tick(1) { |conn| raise FeedCrash, "crashy died" }
+    .on_tick(1) { |conn| raise FeedsExitFeedCrash, "crashy died" }
 end
 
 if ENV[CHILD_FLAG] == "1"

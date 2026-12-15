@@ -72,7 +72,8 @@ end
 
 # A controller wired the way gen/routes.rb will wire it, behind the session
 # and CSRF middleware, so the whole M2a surface compiles and runs together.
-class NotesController < Cybertrain::Controller
+class IntegrationM1NotesController < Cybertrain::Controller
+  def controller_path = "notes"
   before_action :remember_visit
 
   def index
@@ -101,8 +102,8 @@ end
 
 test "controller, session, flash and CSRF work together through the stack" do
   router = Cybertrain::Router.new
-  router.get("/notes", "notes") { |ctx| NotesController.new(ctx).process(:index) { |c| c.index } }
-  router.post("/notes", "notes") { |ctx| NotesController.new(ctx).process(:create) { |c| c.create } }
+  router.get("/notes", "notes") { |ctx| IntegrationM1NotesController.new(ctx).process(:index) { |c| c.index } }
+  router.post("/notes", "notes") { |ctx| IntegrationM1NotesController.new(ctx).process(:create) { |c| c.create } }
   csrf = Cybertrain::CsrfProtection.new(router)
   stack = Cybertrain::SessionStore.new(csrf, secret: "integration-secret")
   client = Cybertrain::Test::Client.new(stack)

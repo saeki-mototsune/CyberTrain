@@ -212,3 +212,5 @@ test "a path below a polymorphic belongs_to must be an association of every targ
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_poly fixture models (Post, Comment, Note, Photo), which other fixture apps define differently (D143)

@@ -3,14 +3,14 @@ require "cybertrain/db"
 require "cybertrain/test"
 require "cybertrain/controller"
 
-# `render component:` (docs/design.md D38): component classes and the Gen::Components
+# `render component:` (docs/design.md D38): component classes and the ComponentRenderGen::Components
 # table hand-written in the shape gen/components.rb emits, templates in a
 # temporary app/views + app/components tree.
 #
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-class CardComponent < Cybertrain::Component
+class ComponentRenderCardComponent < Cybertrain::Component
   def initialize(title:, value: 0)
     @title = title
     @value = value
@@ -220,14 +220,14 @@ class TallyComponent < Cybertrain::Component
   end
 end
 
-module Gen
+module ComponentRenderGen
   module Components
     def self.build(name, kwargs)
       case name
       when "card"
         Cybertrain::Component.check_keywords!(name, kwargs, ["title", "value"], 1)
-        if kwargs.key?("value") then ::CardComponent.new(title: kwargs["title"], value: kwargs["value"])
-        else ::CardComponent.new(title: kwargs["title"])
+        if kwargs.key?("value") then ::ComponentRenderCardComponent.new(title: kwargs["title"], value: kwargs["value"])
+        else ::ComponentRenderCardComponent.new(title: kwargs["title"])
         end
       when "frame"
         Cybertrain::Component.check_keywords!(name, kwargs, ["label"], 1)
@@ -265,7 +265,7 @@ module Gen
   end
 end
 
-Cybertrain::Views.component_builder = ->(name, kwargs) { Gen::Components.build(name, kwargs) }
+Cybertrain::Views.component_builder = ->(name, kwargs) { ComponentRenderGen::Components.build(name, kwargs) }
 
 ROOT = Dir.mktmpdir("cybertrain-component-render")
 FILES = {

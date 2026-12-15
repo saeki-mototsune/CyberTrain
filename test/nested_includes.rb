@@ -230,3 +230,5 @@ test "String names are taken as Symbols are" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the nested_includes_app fixture models (Article, Author, Comment), which other fixture apps define differently (D143)

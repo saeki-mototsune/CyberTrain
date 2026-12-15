@@ -39,7 +39,8 @@ write_file("#{ROOT}/views/pages/broken.html.erb", "<h1>Broken</h1>\n<p><%= no_su
 write_file("#{ROOT}/public/robots.txt", "User-agent: *\n")
 at_exit { FileTree.remove(ROOT) }
 
-class PagesController < Cybertrain::Controller
+class DevApplicationPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def index
   end
 
@@ -60,11 +61,11 @@ class PagesController < Cybertrain::Controller
 end
 
 router = Cybertrain::Router.new
-router.get("/", "root") { |ctx| PagesController.new(ctx).process(:index) { |c| c.index } }
-router.get("/broken", "broken") { |ctx| PagesController.new(ctx).process(:broken) { |c| c.broken } }
-router.get("/boom", "boom") { |ctx| PagesController.new(ctx).process(:boom) { |c| c.boom } }
-router.get("/status", "status") { |ctx| PagesController.new(ctx).process(:status) { |c| c.status } }
-router.get("/cached", "cached") { |ctx| PagesController.new(ctx).process(:cached) { |c| c.cached } }
+router.get("/", "root") { |ctx| DevApplicationPagesController.new(ctx).process(:index) { |c| c.index } }
+router.get("/broken", "broken") { |ctx| DevApplicationPagesController.new(ctx).process(:broken) { |c| c.broken } }
+router.get("/boom", "boom") { |ctx| DevApplicationPagesController.new(ctx).process(:boom) { |c| c.boom } }
+router.get("/status", "status") { |ctx| DevApplicationPagesController.new(ctx).process(:status) { |c| c.status } }
+router.get("/cached", "cached") { |ctx| DevApplicationPagesController.new(ctx).process(:cached) { |c| c.cached } }
 
 module DevRoutes
   def self.url_resolver = ->(name, args, options) { "/" }

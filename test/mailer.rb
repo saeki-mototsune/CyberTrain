@@ -133,7 +133,7 @@ end
 # server's reply for "ok"). The rescue ladder lives in a method that
 # receives the block as a Proc (spikes/NOTES.md rule 32) and tells the
 # classes apart by clause (rule 47).
-class Outcome
+class MailerOutcome
   attr_reader :kind, :text
 
   def initialize(kind, text)
@@ -145,23 +145,23 @@ end
 def outcome(&action)
   begin
     reply = action.call
-    return Outcome.new("ok", reply)
+    return MailerOutcome.new("ok", reply)
   rescue Cybertrain::Mailer::RejectedError => e
-    return Outcome.new("rejected #{e.smtp_code}", e.message)
+    return MailerOutcome.new("rejected #{e.smtp_code}", e.message)
   rescue Cybertrain::Mailer::TimeoutError => e
-    return Outcome.new("timeout", e.message)
+    return MailerOutcome.new("timeout", e.message)
   rescue Cybertrain::Mailer::ConnectError => e
-    return Outcome.new("connect", e.message)
+    return MailerOutcome.new("connect", e.message)
   rescue Cybertrain::Mailer::TLSError => e
-    return Outcome.new("tls", e.message)
+    return MailerOutcome.new("tls", e.message)
   rescue Cybertrain::Mailer::InsecureError => e
-    return Outcome.new("insecure", e.message)
+    return MailerOutcome.new("insecure", e.message)
   rescue Cybertrain::Mailer::ProtocolError => e
-    return Outcome.new("protocol", e.message)
+    return MailerOutcome.new("protocol", e.message)
   rescue ArgumentError => e
-    return Outcome.new("argument", e.message)
+    return MailerOutcome.new("argument", e.message)
   end
-  Outcome.new("none", "")
+  MailerOutcome.new("none", "")
 end
 
 def plain_mailer(port, user = "", password = "", host = "127.0.0.1")

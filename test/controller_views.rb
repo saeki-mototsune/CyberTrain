@@ -349,3 +349,5 @@ test "a Turbo-Frame request picks the frame layout through a two-line method" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- it checks the template paths derived from the names of PostsController and its subclasses, and gen_app's fixture defines a PostsController too (D143)

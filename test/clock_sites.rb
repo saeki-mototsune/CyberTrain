@@ -49,7 +49,7 @@ Stream.install!
 
 # A model in the shape the generator writes (test/model.rb has the full
 # one), with only what create needs.
-class Note < Cybertrain::Model
+class ClockSitesNote < Cybertrain::Model
   def self.table_name = "notes"
   def self.column_names = ["id", "title", "created_at", "updated_at"]
   def model_name = "Note"
@@ -106,7 +106,7 @@ class Note < Cybertrain::Model
   end
 
   def self.create(attrs = {})
-    rec = Note.new(attrs)
+    rec = ClockSitesNote.new(attrs)
     rec.save
     rec
   end
@@ -166,7 +166,7 @@ def token
 end
 
 test "model timestamps follow travel_to" do
-  travel_to(Time.utc(2026, 11, 1, 9)) { assert_equal Time.utc(2026, 11, 1, 9), Note.create(title: "x").created_at }
+  travel_to(Time.utc(2026, 11, 1, 9)) { assert_equal Time.utc(2026, 11, 1, 9), ClockSitesNote.create(title: "x").created_at }
 end
 
 test "a cache entry expires after travel" do

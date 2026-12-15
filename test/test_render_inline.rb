@@ -7,7 +7,7 @@ require "cybertrain/controller"
 require "cybertrain/streams"
 
 # render_inline (docs/design.md D84) and assert_select over what the
-# framework renders: a component (CardComponent, with the Gen::Components
+# framework renders: a component (TestRenderInlineCardComponent, with the TestRenderInlineGen::Components
 # table hand-written in gen's shape as in test/component_render.rb), a
 # form partial (form_with on a new record, outside any request), a page
 # with a layout-like head, a turbo frame and a turbo stream, and
@@ -17,7 +17,7 @@ require "cybertrain/streams"
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-class Article < Cybertrain::Model
+class TestRenderInlineArticle < Cybertrain::Model
   def initialize(id, title)
     super()
     set_id(id)
@@ -36,7 +36,7 @@ class Article < Cybertrain::Model
   end
 end
 
-class CardComponent < Cybertrain::Component
+class TestRenderInlineCardComponent < Cybertrain::Component
   def initialize(title:, value: 0)
     @title = title
     @value = value
@@ -72,14 +72,14 @@ class CardComponent < Cybertrain::Component
   end
 end
 
-module Gen
+module TestRenderInlineGen
   module Components
     def self.build(name, kwargs)
       case name
       when "card"
         Cybertrain::Component.check_keywords!(name, kwargs, ["title", "value"], 1)
-        if kwargs.key?("value") then ::CardComponent.new(title: kwargs["title"], value: kwargs["value"])
-        else ::CardComponent.new(title: kwargs["title"])
+        if kwargs.key?("value") then ::TestRenderInlineCardComponent.new(title: kwargs["title"], value: kwargs["value"])
+        else ::TestRenderInlineCardComponent.new(title: kwargs["title"])
         end
       else
         raise Cybertrain::Component::Unknown, "no component '#{name}' (app/components/#{name}_component.rb, then `spin run gen`)"
@@ -88,7 +88,7 @@ module Gen
   end
 end
 
-Cybertrain::Views.component_builder = ->(name, kwargs) { Gen::Components.build(name, kwargs) }
+Cybertrain::Views.component_builder = ->(name, kwargs) { TestRenderInlineGen::Components.build(name, kwargs) }
 
 def route_param(v)
   case v
@@ -136,13 +136,13 @@ Cybertrain::Views.configure("#{ROOT}/app/views", cache: false)
 # top-level render_inline and assert_select, as gen's rewrite leaves them.
 class CardComponentTest < ViewComponent::TestCase
   def test_renders_the_title
-    render_inline(CardComponent.new(title: "Hello"))
+    render_inline(TestRenderInlineCardComponent.new(title: "Hello"))
     assert_select "div.card > h2", text: "Hello"
     nil
   end
 
   def test_renders_the_form_partial
-    html = render_inline(partial: "articles/form", locals: { article: Article.new(0, "") })
+    html = render_inline(partial: "articles/form", locals: { article: TestRenderInlineArticle.new(0, "") })
     assert_select "form[action=\"/articles\"] input[name=\"article[title]\"]"
     assert_includes html, "Save"
     nil
@@ -154,7 +154,7 @@ end
 # forgets to and asserts on what the first left.
 class LeakTest < ViewComponent::TestCase
   def test_renders
-    render_inline(CardComponent.new(title: "Hello"))
+    render_inline(TestRenderInlineCardComponent.new(title: "Hello"))
     assert_select "h2", "Hello"
     nil
   end
@@ -186,14 +186,14 @@ test "class form: a render in one test does not leak into the next" do
 end
 
 test "render_inline renders a component and a partial and keeps the HTML" do
-  assert_includes render_inline(CardComponent.new(title: "Hello")), "Hello"
+  assert_includes render_inline(TestRenderInlineCardComponent.new(title: "Hello")), "Hello"
   assert_select "div.card > h2", text: "Hello"
-  html = render_inline(partial: "articles/form", locals: { article: Article.new(0, "") })
+  html = render_inline(partial: "articles/form", locals: { article: TestRenderInlineArticle.new(0, "") })
   assert_select "form[action=\"/articles\"]"; assert_includes html, "Save"
 end
 
 test "a component with content:, its view method, and the HTML kept for assert_select" do
-  html = render_inline(CardComponent.new(title: "T & U", value: 3), content: "<em>body</em>")
+  html = render_inline(TestRenderInlineCardComponent.new(title: "T & U", value: 3), content: "<em>body</em>")
   assert_equal "<div class=\"card\"><h2>T &amp; U</h2><p>3 pts</p><em>body</em></div>", html
   assert_equal html, Cybertrain::Test.last_html
   matched = assert_select("div.card > *", count: 3)
@@ -205,7 +205,7 @@ test "a component with content:, its view method, and the HTML kept for assert_s
 end
 
 test "the form partial: form_with on a new record, outside a request" do
-  html = render_inline(partial: "articles/form", locals: { article: Article.new(0, "A \"quoted\" <title>") })
+  html = render_inline(partial: "articles/form", locals: { article: TestRenderInlineArticle.new(0, "A \"quoted\" <title>") })
   assert_select "form[action=\"/articles\"][method=post] input[name=\"article[title]\"]"
   assert_select "form > div.field > label[for=article_title]", "Title"
   assert_select "input#article_title[value='A \"quoted\" <title>']"
@@ -215,13 +215,13 @@ test "the form partial: form_with on a new record, outside a request" do
   assert_select "input[name=authenticity_token]", false
   assert_select "form input", count: 2
   # An edit form: the record's path and the hidden _method.
-  render_inline(partial: "articles/form", locals: { article: Article.new(7, "x") })
+  render_inline(partial: "articles/form", locals: { article: TestRenderInlineArticle.new(7, "x") })
   assert_select "form[action=\"/articles/7\"] > input[type=hidden][name=_method][value=patch]"
   refute html == Cybertrain::Test.last_html
 end
 
 test "a page: doctype, head, script text, a turbo frame around a component, a turbo stream, a link, the form" do
-  render_inline(partial: "pages/page", locals: { article: Article.new(3, "Hi") })
+  render_inline(partial: "pages/page", locals: { article: TestRenderInlineArticle.new(3, "Hi") })
   assert_select "html[lang=en] > head > title", text: "Blog & Hi"
   assert_select "head > script", text: /var s = "<\/div><p>"/
   assert_select "p", count: 1
@@ -249,7 +249,7 @@ test "ViewComponent::TestCase: the class form reaches render_inline and assert_s
 end
 
 test "failures: a missing element, an unsupported selector, a block, neither or both forms, malformed HTML" do
-  render_inline(CardComponent.new(title: "Hello"))
+  render_inline(TestRenderInlineCardComponent.new(title: "Hello"))
   failed = assert_raises("AssertionFailed") { assert_select "div.card > h2", text: "Bye" }
   assert_equal "Expected at least 1 element matching \"div.card > h2\" with text \"Bye\", found 0.\nHTML (first 500 characters):\n" \
                "<div class=\"card\"><h2>Hello</h2><p>0 pts</p></div>", failed
@@ -262,14 +262,14 @@ test "failures: a missing element, an unsupported selector, a block, neither or 
   assert_equal "assert_select: the nested block form is not supported (selector: \"div\")",
                assert_raises("AssertionFailed") { assert_select("div") { assert_select "h2" } }
   assert_equal "render_inline: pass the content as content:, not a block",
-               assert_raises(ArgumentError) { render_inline(CardComponent.new(title: "x")) { "y" } }
+               assert_raises(ArgumentError) { render_inline(TestRenderInlineCardComponent.new(title: "x")) { "y" } }
   assert_equal "render_inline: pass a component or partial:, not neither", assert_raises(ArgumentError) { render_inline }
   assert_equal "render_inline: pass a component or partial:, not both",
-               assert_raises(ArgumentError) { render_inline(CardComponent.new(title: "x"), partial: "articles/form") }
+               assert_raises(ArgumentError) { render_inline(TestRenderInlineCardComponent.new(title: "x"), partial: "articles/form") }
   assert_equal "render_inline: content: is for a component; a partial takes locals:",
-               assert_raises(ArgumentError) { render_inline(partial: "articles/form", content: "x", locals: { article: Article.new(0, "") }) }
+               assert_raises(ArgumentError) { render_inline(partial: "articles/form", content: "x", locals: { article: TestRenderInlineArticle.new(0, "") }) }
   assert_equal "render_inline: locals: are for a partial; a component takes its values in new(...)",
-               assert_raises(ArgumentError) { render_inline(CardComponent.new(title: "x"), locals: { article: Article.new(0, "") }) }
+               assert_raises(ArgumentError) { render_inline(TestRenderInlineCardComponent.new(title: "x"), locals: { article: TestRenderInlineArticle.new(0, "") }) }
   render_inline(partial: "pages/broken")
   assert_equal "assert_select: the HTML could not be read: mismatched end tag </div> at byte 12 (open: <p>); HTML lets a page omit </p>, but this reader does not repair: write it\n" \
                "HTML (first 500 characters):\n<div><p>open</div>", assert_raises("AssertionFailed") { assert_select "p" }

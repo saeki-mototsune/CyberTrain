@@ -20,3 +20,5 @@ test "a template with control bytes round-trips byte for byte" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the embed_ctrl fixture's generated Gen::Views, which embed_app defines differently (D143)

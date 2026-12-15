@@ -36,7 +36,8 @@ def build_config(hosts)
   c
 end
 
-class PagesController < Cybertrain::Controller
+class ForceSslPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def index
     session[:seen] = "1"
     render plain: "home"
@@ -48,8 +49,8 @@ class PagesController < Cybertrain::Controller
 end
 
 ROUTER = Cybertrain::Router.new
-ROUTER.get("/a", "a") { |ctx| PagesController.new(ctx).process(:index) { |c| c.index } }
-ROUTER.post("/a", "a_create") { |ctx| PagesController.new(ctx).process(:create) { |c| c.create } }
+ROUTER.get("/a", "a") { |ctx| ForceSslPagesController.new(ctx).process(:index) { |c| c.index } }
+ROUTER.post("/a", "a_create") { |ctx| ForceSslPagesController.new(ctx).process(:create) { |c| c.create } }
 
 def build_app(config)
   Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { "/" }, config: config)

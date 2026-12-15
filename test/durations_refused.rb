@@ -8,13 +8,13 @@ require "cybertrain/time_ext"
 # as under CRuby: Spinel refuses an undefined instance method at build only
 # while no class in the program defines that name, and an application
 # always has one (Cybertrain::ZonedTime#month and #year,
-# Cron::Expression#months; spikes/phase5/durations_month.rb). Billing below
+# Cron::Expression#months; spikes/phase5/durations_month.rb). DurationsRefusedBilling below
 # stands in for them, so this program is an application's case and not the
 # bare-program refusal. CRuby 3.3 quotes the name with a
 # backtick, Spinel and CRuby 3.4 with a quote: the message is compared with
 # the backtick turned into a quote.
 
-class Billing
+class DurationsRefusedBilling
   def month = 11
   def months = [11, 12]
   def year = 2026
@@ -23,9 +23,9 @@ end
 test "1.month raises NoMethodError at run time" do
   message = assert_raises("NoMethodError") { 1.month }
   assert_equal "undefined method 'month' for an instance of Integer", message.tr("`", "'")
-  assert_equal 11, Billing.new.month
-  assert_equal [11, 12], Billing.new.months
-  assert_equal 2026, Billing.new.year
+  assert_equal 11, DurationsRefusedBilling.new.month
+  assert_equal [11, 12], DurationsRefusedBilling.new.months
+  assert_equal 2026, DurationsRefusedBilling.new.year
 end
 
 test "1.year and 2.months raise it too" do

@@ -4,14 +4,14 @@ require "cybertrain/test"
 require "cybertrain/controller"
 require "cybertrain/flash"
 
-# Application helpers (docs/design.md D38): a helper module and the ApplicationHelpers
+# Application helpers (docs/design.md D38): a helper module and the AppHelpersApplicationHelpers
 # class hand-written in the shape gen/helpers.rb emits, installed as
 # Views.helpers_builder; controllers then render through it.
 #
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-module Gen
+module AppHelpersGen
   module UrlHelpers
     def home_path
       "/home"
@@ -45,8 +45,8 @@ module ShoutHelper
   end
 end
 
-class ApplicationHelpers < Cybertrain::Template::Helpers
-  include ::Gen::UrlHelpers
+class AppHelpersApplicationHelpers < Cybertrain::Template::Helpers
+  include ::AppHelpersGen::UrlHelpers
   include ::ShoutHelper
 
   def app_helper_call(name, args, kwargs, block, interp, env)
@@ -84,7 +84,7 @@ class ApplicationHelpers < Cybertrain::Template::Helpers
   end
 end
 
-Cybertrain::Views.helpers_builder = ->(controller) { ApplicationHelpers.new(controller) }
+Cybertrain::Views.helpers_builder = ->(controller) { AppHelpersApplicationHelpers.new(controller) }
 
 ROOT = Dir.mktmpdir("cybertrain-app-helpers")
 Dir.mkdir("#{ROOT}/pages")
@@ -98,7 +98,8 @@ at_exit do
 end
 Cybertrain::Views.configure(ROOT, cache: false)
 
-class PagesController < Cybertrain::Controller
+class AppHelpersPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def home
   end
 
@@ -113,7 +114,7 @@ end
 
 def dispatch(action)
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/", { "host" => "example.test" }, ""))
-  c = PagesController.new(ctx)
+  c = AppHelpersPagesController.new(ctx)
   case action
   when :home then c.process(:home) { |x| x.home }
   when :card then c.process(:card) { |x| x.card }

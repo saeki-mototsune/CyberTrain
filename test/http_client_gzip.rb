@@ -77,7 +77,7 @@ end
 # What a request ended with: "ok <status>" and the body, or the error's
 # kind and message. The rescue ladder is in a method that receives the
 # block as a Proc (spikes/NOTES.md rule 32), one clause per class (rule 47).
-class Outcome
+class HttpClientGzipOutcome
   attr_reader :kind, :text
 
   def initialize(kind, text)
@@ -89,15 +89,15 @@ end
 def outcome(&action)
   begin
     res = action.call
-    return Outcome.new("ok #{res.status}", res.body)
+    return HttpClientGzipOutcome.new("ok #{res.status}", res.body)
   rescue Cybertrain::HttpClient::TooLargeError => e
-    return Outcome.new("too large", e.message)
+    return HttpClientGzipOutcome.new("too large", e.message)
   rescue Cybertrain::HttpClient::BadResponseError => e
-    return Outcome.new("bad response", e.message)
+    return HttpClientGzipOutcome.new("bad response", e.message)
   rescue Cybertrain::HttpClient::Error => e
-    return Outcome.new("other error", e.message)
+    return HttpClientGzipOutcome.new("other error", e.message)
   end
-  Outcome.new("none", "")
+  HttpClientGzipOutcome.new("none", "")
 end
 
 TMP = Dir.mktmpdir("cybertrain-gzip")
@@ -279,21 +279,21 @@ test "a gzip response with no body bytes is an empty body, kept and streamed" do
   assert_equal "0", streamed.text
 end
 
-class StreamStop < StandardError
+class HttpClientGzipStreamStop < StandardError
 end
 
 # How a streamed gzip GET whose block raises on the first piece ended. The
 # rescue is in a method of its own (rule 32).
 def stopped_stream(client, url)
   client.get(url) do |chunk|
-    raise StreamStop, "stopped at #{chunk.bytesize} bytes" if chunk.bytesize > 0
+    raise HttpClientGzipStreamStop, "stopped at #{chunk.bytesize} bytes" if chunk.bytesize > 0
     nil
   end
-  Outcome.new("none", "")
-rescue StreamStop => e
-  Outcome.new(e.class.name.to_s, e.message)
+  HttpClientGzipOutcome.new("none", "")
+rescue HttpClientGzipStreamStop => e
+  HttpClientGzipOutcome.new(e.class.name.to_s, e.message)
 rescue Cybertrain::HttpClient::Error => e
-  Outcome.new("client error", e.message)
+  HttpClientGzipOutcome.new("client error", e.message)
 end
 
 # A server that answers one connection with a gzip body framed by the
@@ -364,7 +364,7 @@ test "an exception raised in the streamed block passes through the gzip sink unc
   rx.start
   stopped = stopped_stream(gzip_client, rx.url("/stream"))
   rx.stop
-  assert_includes stopped.kind, "StreamStop"
+  assert_includes stopped.kind, "HttpClientGzipStreamStop"
   assert_equal "stopped at 65536 bytes", stopped.text
   # The client is usable afterwards (the decoder was closed by read_body's
   # ensure, the stream by exchange's).

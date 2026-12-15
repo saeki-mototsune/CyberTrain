@@ -22,7 +22,8 @@ TITLES = Array.new(0) { "" }
 BODIES = Array.new(0) { "" }
 TAGS = Array.new(0) { "" }
 
-class ArticlesController < Cybertrain::Controller
+class TestIntegrationArticlesController < Cybertrain::Controller
+  def controller_path = "articles"
   def index
     render plain: TITLES.join(",")
   end
@@ -145,34 +146,34 @@ end
 
 def build_router
   router = Cybertrain::Router.new
-  router.add("GET", "/articles", "articles") { |ctx| ArticlesController.new(ctx).process(:index) { |c| c.index } }
-  router.add("POST", "/articles", "articles") { |ctx| ArticlesController.new(ctx).process(:create) { |c| c.create } }
-  router.add("GET", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
-  router.add("PATCH", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:update) { |c| c.update } }
-  router.add("PUT", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:update) { |c| c.update } }
-  router.add("DELETE", "/articles/:id", "article") { |ctx| ArticlesController.new(ctx).process(:destroy) { |c| c.destroy } }
-  router.add("GET", "/remember", "remember") { |ctx| ArticlesController.new(ctx).process(:remember) { |c| c.remember } }
-  router.add("GET", "/go_here", "go_here") { |ctx| ArticlesController.new(ctx).process(:go_here) { |c| c.go_here } }
-  router.add("GET", "/go_away", "go_away") { |ctx| ArticlesController.new(ctx).process(:go_away) { |c| c.go_away } }
-  router.add("GET", "/go_fragment", "go_fragment") { |ctx| ArticlesController.new(ctx).process(:go_fragment) { |c| c.go_fragment } }
+  router.add("GET", "/articles", "articles") { |ctx| TestIntegrationArticlesController.new(ctx).process(:index) { |c| c.index } }
+  router.add("POST", "/articles", "articles") { |ctx| TestIntegrationArticlesController.new(ctx).process(:create) { |c| c.create } }
+  router.add("GET", "/articles/:id", "article") { |ctx| TestIntegrationArticlesController.new(ctx).process(:show) { |c| c.show } }
+  router.add("PATCH", "/articles/:id", "article") { |ctx| TestIntegrationArticlesController.new(ctx).process(:update) { |c| c.update } }
+  router.add("PUT", "/articles/:id", "article") { |ctx| TestIntegrationArticlesController.new(ctx).process(:update) { |c| c.update } }
+  router.add("DELETE", "/articles/:id", "article") { |ctx| TestIntegrationArticlesController.new(ctx).process(:destroy) { |c| c.destroy } }
+  router.add("GET", "/remember", "remember") { |ctx| TestIntegrationArticlesController.new(ctx).process(:remember) { |c| c.remember } }
+  router.add("GET", "/go_here", "go_here") { |ctx| TestIntegrationArticlesController.new(ctx).process(:go_here) { |c| c.go_here } }
+  router.add("GET", "/go_away", "go_away") { |ctx| TestIntegrationArticlesController.new(ctx).process(:go_away) { |c| c.go_away } }
+  router.add("GET", "/go_fragment", "go_fragment") { |ctx| TestIntegrationArticlesController.new(ctx).process(:go_fragment) { |c| c.go_fragment } }
   router.add("GET", "/go_absolute_fragment", "go_absolute_fragment") do |ctx|
-    ArticlesController.new(ctx).process(:go_absolute_fragment) { |c| c.go_absolute_fragment }
+    TestIntegrationArticlesController.new(ctx).process(:go_absolute_fragment) { |c| c.go_absolute_fragment }
   end
-  router.add("GET", "/accept", "accept") { |ctx| ArticlesController.new(ctx).process(:accept) { |c| c.accept } }
-  router.add("POST", "/casts", "casts") { |ctx| ArticlesController.new(ctx).process(:casts) { |c| c.casts } }
-  router.add("PATCH", "/casts/:id", "cast") { |ctx| ArticlesController.new(ctx).process(:casts) { |c| c.casts } }
+  router.add("GET", "/accept", "accept") { |ctx| TestIntegrationArticlesController.new(ctx).process(:accept) { |c| c.accept } }
+  router.add("POST", "/casts", "casts") { |ctx| TestIntegrationArticlesController.new(ctx).process(:casts) { |c| c.casts } }
+  router.add("PATCH", "/casts/:id", "cast") { |ctx| TestIntegrationArticlesController.new(ctx).process(:casts) { |c| c.casts } }
   %w[GET POST PATCH PUT DELETE].each do |verb|
-    router.add(verb, "/notes/:id", "note") { |ctx| ArticlesController.new(ctx).process(:json_echo) { |c| c.json_echo } }
+    router.add(verb, "/notes/:id", "note") { |ctx| TestIntegrationArticlesController.new(ctx).process(:json_echo) { |c| c.json_echo } }
   end
   %w[POST PATCH PUT DELETE].each do |verb|
-    router.add(verb, "/raw", "raw") { |ctx| ArticlesController.new(ctx).process(:raw) { |c| c.raw } }
+    router.add(verb, "/raw", "raw") { |ctx| TestIntegrationArticlesController.new(ctx).process(:raw) { |c| c.raw } }
   end
-  router.add("GET", "/doc", "doc") { |ctx| ArticlesController.new(ctx).process(:doc) { |c| c.doc } }
-  router.add("GET", "/address", "address") { |ctx| ArticlesController.new(ctx).process(:address) { |c| c.address } }
-  router.add("POST", "/address", "address") { |ctx| ArticlesController.new(ctx).process(:address_hop) { |c| c.address_hop } }
-  router.add("POST", "/uploads", "uploads") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
-  router.add("PATCH", "/uploads/:id", "upload") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
-  router.add("PUT", "/uploads/:id", "upload") { |ctx| ArticlesController.new(ctx).process(:upload) { |c| c.upload } }
+  router.add("GET", "/doc", "doc") { |ctx| TestIntegrationArticlesController.new(ctx).process(:doc) { |c| c.doc } }
+  router.add("GET", "/address", "address") { |ctx| TestIntegrationArticlesController.new(ctx).process(:address) { |c| c.address } }
+  router.add("POST", "/address", "address") { |ctx| TestIntegrationArticlesController.new(ctx).process(:address_hop) { |c| c.address_hop } }
+  router.add("POST", "/uploads", "uploads") { |ctx| TestIntegrationArticlesController.new(ctx).process(:upload) { |c| c.upload } }
+  router.add("PATCH", "/uploads/:id", "upload") { |ctx| TestIntegrationArticlesController.new(ctx).process(:upload) { |c| c.upload } }
+  router.add("PUT", "/uploads/:id", "upload") { |ctx| TestIntegrationArticlesController.new(ctx).process(:upload) { |c| c.upload } }
   router
 end
 
@@ -181,7 +182,7 @@ def resolver
 end
 
 # gen/routes.rb's helper module, and gen/tests.rb's reopening of the class.
-module Gen
+module TestIntegrationGen
   module UrlHelpers
     def article_path(id, options = {})
       "/articles/#{id}"
@@ -198,7 +199,7 @@ module Gen
 end
 
 class ActionDispatch::IntegrationTest
-  include ::Gen::UrlHelpers
+  include ::TestIntegrationGen::UrlHelpers
 end
 
 # Class-form tests as gen's rewrite writes them (each method ends in nil).

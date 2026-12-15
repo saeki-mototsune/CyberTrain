@@ -17,7 +17,7 @@ Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 STAMP = 1_700_000_000
 
 # A record with no table behind it: the id and updated_at that make its key.
-class Post < Cybertrain::Model
+class HttpCachingPost < Cybertrain::Model
   def model_name = "Post"
 
   def read_attribute(name)
@@ -26,7 +26,7 @@ class Post < Cybertrain::Model
 end
 
 def sample_post
-  post = Post.new
+  post = HttpCachingPost.new
   post.set_id(7)
   post
 end
@@ -35,7 +35,8 @@ def stamp_date(offset)
   Cybertrain::Request.http_date(Time.at(STAMP + offset).utc)
 end
 
-class PagesController < Cybertrain::Controller
+class HttpCachingPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def text
     fresh_when etag: "v1"
     render plain: "body" unless performed?
@@ -102,19 +103,19 @@ class PagesController < Cybertrain::Controller
 end
 
 router = Cybertrain::Router.new
-router.get("/text", "text") { |ctx| PagesController.new(ctx).process(:text) { |c| c.text } }
-router.get("/shared", "shared") { |ctx| PagesController.new(ctx).process(:shared) { |c| c.shared } }
-router.get("/record", "record") { |ctx| PagesController.new(ctx).process(:record) { |c| c.record } }
-router.get("/dated", "dated") { |ctx| PagesController.new(ctx).process(:dated) { |c| c.dated } }
-router.get("/both", "both") { |ctx| PagesController.new(ctx).process(:both) { |c| c.both } }
-router.get("/check", "check") { |ctx| PagesController.new(ctx).process(:check) { |c| c.check } }
-router.get("/timed", "timed") { |ctx| PagesController.new(ctx).process(:timed) { |c| c.timed } }
-router.get("/timed_public", "timed_public") { |ctx| PagesController.new(ctx).process(:timed_public) { |c| c.timed_public } }
-router.get("/then", "then") { |ctx| PagesController.new(ctx).process(:timed_then_fresh) { |c| c.timed_then_fresh } }
-router.get("/bodied", "bodied") { |ctx| PagesController.new(ctx).process(:bodied_304) { |c| c.bodied_304 } }
-router.get("/offered", "offered") { |ctx| PagesController.new(ctx).process(:offered) { |c| c.offered } }
-router.post("/text", "text_post") { |ctx| PagesController.new(ctx).process(:text) { |c| c.text } }
-router.post("/dated", "dated_post") { |ctx| PagesController.new(ctx).process(:dated) { |c| c.dated } }
+router.get("/text", "text") { |ctx| HttpCachingPagesController.new(ctx).process(:text) { |c| c.text } }
+router.get("/shared", "shared") { |ctx| HttpCachingPagesController.new(ctx).process(:shared) { |c| c.shared } }
+router.get("/record", "record") { |ctx| HttpCachingPagesController.new(ctx).process(:record) { |c| c.record } }
+router.get("/dated", "dated") { |ctx| HttpCachingPagesController.new(ctx).process(:dated) { |c| c.dated } }
+router.get("/both", "both") { |ctx| HttpCachingPagesController.new(ctx).process(:both) { |c| c.both } }
+router.get("/check", "check") { |ctx| HttpCachingPagesController.new(ctx).process(:check) { |c| c.check } }
+router.get("/timed", "timed") { |ctx| HttpCachingPagesController.new(ctx).process(:timed) { |c| c.timed } }
+router.get("/timed_public", "timed_public") { |ctx| HttpCachingPagesController.new(ctx).process(:timed_public) { |c| c.timed_public } }
+router.get("/then", "then") { |ctx| HttpCachingPagesController.new(ctx).process(:timed_then_fresh) { |c| c.timed_then_fresh } }
+router.get("/bodied", "bodied") { |ctx| HttpCachingPagesController.new(ctx).process(:bodied_304) { |c| c.bodied_304 } }
+router.get("/offered", "offered") { |ctx| HttpCachingPagesController.new(ctx).process(:offered) { |c| c.offered } }
+router.post("/text", "text_post") { |ctx| HttpCachingPagesController.new(ctx).process(:text) { |c| c.text } }
+router.post("/dated", "dated_post") { |ctx| HttpCachingPagesController.new(ctx).process(:dated) { |c| c.dated } }
 
 CLIENT = Cybertrain::Test::Client.new(router)
 
@@ -289,7 +290,7 @@ end
 
 test "an etag that is neither a String nor a record is an ArgumentError" do
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/badetag", { "host" => "example.test" }, ""))
-  msg = assert_raises("ArgumentError") { PagesController.new(ctx).process(:badetag) { |c| c.badetag } }
+  msg = assert_raises("ArgumentError") { HttpCachingPagesController.new(ctx).process(:badetag) { |c| c.badetag } }
   assert_includes msg, "etag: must be a String or a record"
 end
 

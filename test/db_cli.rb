@@ -256,3 +256,5 @@ test "normalize exits 1 while a skipped table still holds cells to normalize" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- it checks the database path while Cybertrain.config is unloaded, and with the libraries other bundled files require the db commands load it (D143)

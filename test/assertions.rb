@@ -8,10 +8,10 @@
 # (rule 90).
 require "cybertrain/test"
 
-class NotFound < StandardError
+class AssertionsNotFound < StandardError
 end
 
-class DeepNotFound < NotFound
+class DeepNotFound < AssertionsNotFound
 end
 
 test "assert_equal prints Expected and Actual on two lines" do
@@ -101,7 +101,7 @@ test "assert_raises with a class answers the message" do
   assert_equal "x", assert_raises(ArgumentError) { raise ArgumentError, "x" }
   assert_equal "z", assert_raises(Cybertrain::Test::AssertionFailed) { flunk "z" }
   # A subclass matches, as in Minitest: a user class, then Ruby's own.
-  assert_equal "deep", assert_raises(NotFound) { raise DeepNotFound, "deep" }
+  assert_equal "deep", assert_raises(AssertionsNotFound) { raise DeepNotFound, "deep" }
   assert_equal "key not found: \"k\"", assert_raises(IndexError) { {}.fetch("k") }
   assert_equal "plain", assert_raises(StandardError) { raise "plain" }
 end
@@ -109,8 +109,8 @@ end
 test "assert_raises fails with Minitest's text" do
   assert_equal "[ArgumentError] exception expected, not\nClass: <RuntimeError>\nMessage: <\"y\">",
                assert_raises("AssertionFailed") { assert_raises(ArgumentError) { raise "y" } }
-  assert_equal "[DeepNotFound] exception expected, not\nClass: <NotFound>\nMessage: <\"up\">",
-               assert_raises("AssertionFailed") { assert_raises(DeepNotFound) { raise NotFound, "up" } }
+  assert_equal "[DeepNotFound] exception expected, not\nClass: <AssertionsNotFound>\nMessage: <\"up\">",
+               assert_raises("AssertionFailed") { assert_raises(DeepNotFound) { raise AssertionsNotFound, "up" } }
   assert_equal "ArgumentError expected but nothing was raised.",
                assert_raises("AssertionFailed") { assert_raises(ArgumentError) { 1 } }
   assert_equal "[RecordNotFound] exception expected, not\nClass: <KeyError>\nMessage: <\"no\">",

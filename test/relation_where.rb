@@ -500,3 +500,5 @@ test "find_or_create_by, find_or_initialize_by, find_by!, create!" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its Event keeps the generated shape, whose callbacks and validations are found by model_name, the class's own name; test/query_extras.rb defines Event too (D143)

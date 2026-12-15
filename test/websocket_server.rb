@@ -28,7 +28,7 @@ CONFIG.http_allow_private = true
 DB.connect(":memory:")
 Stream.install!
 
-class Fallback < Cybertrain::Middleware
+class WebsocketServerFallback < Cybertrain::Middleware
   def call(ctx)
     ctx.response.status = 404
     ctx.response.body = "nope"
@@ -36,7 +36,7 @@ class Fallback < Cybertrain::Middleware
   end
 end
 
-STACK = Stream::Endpoint.new(Fallback.new, CONFIG)
+STACK = Stream::Endpoint.new(WebsocketServerFallback.new, CONFIG)
 SERVER = Cybertrain::Server.new(Cybertrain::ContextHandler.new(STACK), port: 0, read_timeout: 2, drain_timeout: 3.0,
                                 logger: Cybertrain::Logger.new(LOG, :info))
 # As Application#serve does: the poller before the listener.

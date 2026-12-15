@@ -19,7 +19,7 @@ Cybertrain.config.http_allow_private = true
 # What an action ended with: "ok" or the error's kind, and the message. The
 # rescue ladder lives in a method that receives the block as a Proc
 # (spikes/NOTES.md rule 32) and tells the classes apart by clause (rule 47).
-class Outcome
+class WebsocketClientOutcome
   attr_reader :kind, :text
 
   def initialize(kind, text)
@@ -31,27 +31,27 @@ end
 def ws_outcome(&action)
   begin
     action.call
-    return Outcome.new("ok", "")
+    return WebsocketClientOutcome.new("ok", "")
   rescue Cybertrain::WebSocket::TimeoutError => e
-    return Outcome.new("timeout", e.message)
+    return WebsocketClientOutcome.new("timeout", e.message)
   rescue Cybertrain::WebSocket::RefusedError => e
-    return Outcome.new("refused", e.message)
+    return WebsocketClientOutcome.new("refused", e.message)
   rescue Cybertrain::WebSocket::TLSError => e
-    return Outcome.new("tls", e.message)
+    return WebsocketClientOutcome.new("tls", e.message)
   rescue Cybertrain::WebSocket::BlockedAddressError => e
-    return Outcome.new("blocked", e.message)
+    return WebsocketClientOutcome.new("blocked", e.message)
   rescue Cybertrain::WebSocket::HandshakeError => e
-    return Outcome.new("handshake", e.message)
+    return WebsocketClientOutcome.new("handshake", e.message)
   rescue Cybertrain::WebSocket::ProtocolError => e
-    return Outcome.new("protocol", e.message)
+    return WebsocketClientOutcome.new("protocol", e.message)
   rescue Cybertrain::WebSocket::TooLargeError => e
-    return Outcome.new("too large", e.message)
+    return WebsocketClientOutcome.new("too large", e.message)
   rescue Cybertrain::WebSocket::ClosedError => e
-    return Outcome.new("closed", e.message)
+    return WebsocketClientOutcome.new("closed", e.message)
   rescue ArgumentError => e
-    return Outcome.new("argument", e.message)
+    return WebsocketClientOutcome.new("argument", e.message)
   end
-  Outcome.new("none", "")
+  WebsocketClientOutcome.new("none", "")
 end
 
 # The close code a receive ends with, -1 when it does not raise ClosedError.

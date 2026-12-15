@@ -100,7 +100,7 @@ test "teardown after an exception; each test gets a new instance" do
   assert_equal "", ThingTest.new.thing # a new instance: setup has not run on it
 end
 
-class FailingSetupTest < ActiveSupport::TestCase
+class TestClassesFailingSetupTest < ActiveSupport::TestCase
   def setup
     super
     freeze_time
@@ -122,7 +122,7 @@ end
 
 test "a failing setup after freeze_time leaves the next test on real time" do
   LOG.clear
-  failing = FailingSetupTest.new
+  failing = TestClassesFailingSetupTest.new
   Cybertrain::Test.run_body(failing) { failing.test_never } if Cybertrain::Test.before_case(failing)
   Cybertrain::Test.after_case(failing)
   assert_equal ["teardown ran"], LOG
