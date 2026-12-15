@@ -108,7 +108,7 @@ at [.githooks/](.githooks/), after which:
   `script/check-reserved-names`,
   `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
-  `script/ci-changes --self-test` passes, `cybertrain/locales/bundled.rb`
+  `script/ci-changes --self-test` and `script/test-bundle --self-test` pass, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
   lists exists, the CLI loads under CRuby, `playground/Dockerfile` and
   `examples/blog/Dockerfile` copy each of those files into their `cli-src`
@@ -195,6 +195,32 @@ differs:
 ```sh
 diff build/test/router.out test/router.rb.expected
 ```
+
+### One program for many tests
+
+[script/test-bundle](script/test-bundle) builds a set of test files as one
+program and runs it once per file, each run its own process, comparing each
+output with the file's snapshot as `spin test` does
+([docs/design.md](docs/design.md), D138). Spinel then analyses and compiles
+the framework once for the set rather than once per program (17 programs of
+shard 0: 602 s of CPU instead of several thousand):
+
+```sh
+script/test-bundle test/router.rb test/i18n.rb   # these files, as one program
+script/test-bundle --shard 2 10                  # script/test-shard's shard 2 of 10
+script/test-bundle --list --shard 2 10           # which files it bundles, which it leaves to spin test
+script/test-bundle --check-names                 # class names two bundled tests both define
+```
+
+A test that cannot share a program says so in a comment line of its own,
+`# cybertrain-test: standalone -- <why>` (a test that re-runs itself, one
+whose snapshot depends on which subsystems the program loads), and runs
+under `spin test` as before. The script refuses, with `path:line`, a file
+the move would change: one that reads `__FILE__`, `__dir__` or `$0`, a
+class that calls the file's top-level methods, a top-level class or module
+name another file of the set also defines; `--fallback` runs such a file
+standalone instead. CI does not use it yet; `spin test` stays the way to run
+one test while you work.
 
 ### The MySQL tests
 

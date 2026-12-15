@@ -37,6 +37,9 @@
 #       keys, dated so that `spin test` takes them as up to date
 #       ("(cached)"), and record the keys; a program with none stored has
 #       its binary there deleted, so it is compiled
+#   script/test-binaries key [--build B] <file>...   print `<name>.rb <key>`
+#       for each program, as restore would compute it (script/test-bundle
+#       keys its one program with it)
 #   script/test-binaries store [--build B] <dir> <file>...    replace <dir>
 #       with the binaries build/test/ (or B) holds for these programs under
 #       the keys restore recorded; prints how many are new, and writes
@@ -79,6 +82,7 @@ SALT = 13995
 def usage
   warn "usage: script/test-binaries shard <index> <total> < files"
   warn "       script/test-binaries restore|store [--build DIR] <dir> <file>..."
+  warn "       script/test-binaries key [--build DIR] <file>..."
   exit 2
 end
 
@@ -211,7 +215,7 @@ when "shard"
   total = ARGV[2].to_i
   usage unless index < total
   shard(index, total)
-when "restore", "store"
+when "restore", "store", "key"
   args = ARGV[1..]
   $build_rel = "build/test"
   if args[0] == "--build"
@@ -221,6 +225,11 @@ when "restore", "store"
     usage if $build_rel.empty? || $build_rel.start_with?("/") || $build_rel.split("/").include?("..")
   end
   usage if args.empty? || args[0].empty?
+  if ARGV[0] == "key"
+    Dir.chdir(ROOT)
+    keys_for(args).each { |test, key| puts "#{test} #{key}" }
+    exit 0
+  end
   dir = File.expand_path(args[0])
   files = args[1..]
   $build = File.join(ROOT, $build_rel)
