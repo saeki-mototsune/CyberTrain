@@ -16,4 +16,5 @@ ok   set_upload_path nests like set_path and never appends
 ok   require succeeds for a form that sent only a file
 ok   permit never returns a file
 ok   a file's bytes survive the Params unchanged (NUL and high bytes)
-18 tests, 58 assertions, 0 failures
+ok   permit puts date_select's parts back together
+19 tests, 67 assertions, 0 failures

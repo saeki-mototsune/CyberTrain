@@ -172,4 +172,36 @@ test "a file's bytes survive the Params unchanged (NUL and high bytes)" do
   assert_equal 128, got.body_bytes.getbyte(6)
 end
 
+test "permit puts date_select's parts back together" do
+  p = Cybertrain::Params.new
+  post = p.child!("post")
+  post.set_value("published_on(1i)", "2026")
+  post.set_value("published_on(2i)", "3")
+  post.set_value("published_on(3i)", "7")
+  post.set_value("starts_at(1i)", "2026")
+  post.set_value("starts_at(2i)", "12")
+  post.set_value("starts_at(3i)", "15")
+  post.set_value("starts_at(4i)", "09")
+  post.set_value("starts_at(5i)", "05")
+  post.set_value("ends_on(1i)", "2026")
+  post.set_value("ends_on(2i)", "")
+  post.set_value("ends_on(3i)", "1")
+  post.set_value("title", "t")
+  permitted = post.permit(:published_on, :starts_at, :ends_on, :title, :other)
+  assert_equal "2026-03-07", permitted["published_on"]
+  assert_equal "2026-12-15 09:05:00", permitted["starts_at"]
+  assert_nil permitted["ends_on"]
+  assert_equal true, permitted.key?("ends_on")
+  assert_equal "t", permitted["title"]
+  assert_equal false, permitted.key?("other")
+  assert_equal false, permitted.key?("published_on(1i)")
+  out = p.expect(post: [:published_on])
+  assert_equal "2026-03-07", out["published_on"]
+  bad = Cybertrain::Params.new
+  bad.set_value("d(1i)", "20x6")
+  bad.set_value("d(2i)", "1")
+  bad.set_value("d(3i)", "1")
+  assert_nil bad.permit(:d)["d"]
+end
+
 Cybertrain::Test.run!

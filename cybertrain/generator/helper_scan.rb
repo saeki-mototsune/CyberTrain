@@ -75,6 +75,10 @@ module Cybertrain
       # cybertrain/template/helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         app_block_content app_helper_call arg button_to button_to_path
+        current_cycle cycle excerpt fields_for fields_for_helper highlight link_to_condition link_to_if
+        link_to_unless link_to_unless_current mail_to reset_cycle sanitize sanitize_helper simple_format
+        strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper
+        mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper
         constant current_query_string model_call? no_kwargs stream_ws_base tag_builder_call
         call_object_method class_names component_pop component_push content
         content_for content_for? content_tag csrf_meta_tags csrf_token

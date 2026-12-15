@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: c9146cd36512230d9deb8a9f1cc3b24a974aa68c48b1e6f53892e95690e92bc9
+source_sha256: 2dfb22ed8fd4c98a5f212de0b25451c815f0acf61151f2659f198ee95ec3c695
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -286,6 +286,16 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `raw` | `raw(text)` | оборачивает текст в `SafeString` (выводится без экранирования) |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`; `pluralize(2, "mouse")` → `"2 mice"` (английские правила словоизменения Rails по умолчанию, через `Cybertrain::Inflector`, только на английской странице: в другой локали слово остаётся как есть; правила, определённые приложением, не поддерживаются); явный третий аргумент всегда побеждает |
 | `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` |
+| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | список разрешённого Rails (`b`, `i`, `a`, `p`, `ul`, `img` ... с `href`, `src`, `class`, `title` ...): прочие теги убираются с сохранением текста, `script`, `style`, `iframe` и подобные — вместе с содержимым, комментарии тоже; `href`/`src` остаются только для `http`, `https`, `mailto`, `tel`, `ftp` или относительного URL, прочитанного после раскодирования ссылок на символы (`java&#x09;script:` убирается); незакрытые теги закрываются |
+| `strip_tags`, `strip_links` | `strip_tags(html)`, `strip_links(html)` | текст без тегов (и без элементов `script` и `form`); HTML без тегов `<a>` |
+| `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`, текст сначала проходит sanitize (`sanitize: false` выводит его как есть, как Rails); остальные ключевые слова — атрибуты обёртки |
+| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | оборачивает каждую фразу (регистр ASCII не важен) вне тегов; текст проходит sanitize |
+| `excerpt` | `excerpt(text, phrase, radius: 100, omission: "...", separator: "")` | `excerpt("This is an example", "an", radius: 5)` → `"...s is an exam..."`; nil (ничего не выводит), если фразы нет |
+| `word_wrap` | `word_wrap(text, line_width: 80, break_sequence: "\n")` | строки переносятся по последнему помещающемуся пробелу |
+| `mail_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
+| `cycle`, `current_cycle`, `reset_cycle` | `cycle("odd", "even", name: "default")` | следующее значение при каждом вызове в пределах одной отрисовки; другие значения начинают цикл заново |
+| `link_to_if`, `link_to_unless`, `link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | ссылка или одно имя (экранированное); формы с блоком нет |
+| `fields_for` | `fields_for(:person, record) do \|f\| ... end` | построитель с полями `person[...]` вне `form_with` |
 | `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`; `-1000` → `"-1,000"`; `1234.5` → `"1,234.5"` |
 | `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`; `precision: 0` → `"111"` |
 | `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`; `units: { thousand: "K" }` заменяет название единицы (`unit`, `thousand` … `quadrillion`) |
@@ -355,6 +365,9 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `f.text_field :title` (также  `email_field`, `password_field`, `number_field`, `date_field`, `datetime_local_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`; `password_field` никогда не выводит `value=`; `telephone_field` — это `type="tel"`; Time записывается так, как его читает браузер (`2026-11-10`, `2026-11-10T12:00:00`, `12:00:00.000`) |
 | `f.select :status, ["draft", "published"]` (также  `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | `<select name="post[status]" id="post_status">` с `<option>` на каждый вариант, текущее значение выбрано; варианты — значения, пары `[text, value]` или Hash либо группы `[label, [choices]]` для `<optgroup>`; `multiple: true` называет его `post[status][]` и сначала пишет пустой скрытый input |
 | `f.collection_select :author_id, @authors, :id, :name` | `<select>` с `<option>` на каждую запись, значение и текст читаются из двух методов |
+| `f.fields_for :address, record do \|af\| ... end` | построитель той же формы с полями `post[address][street]` / `id="post_address_street"`, читающий `record` (без него — без значений); без суффикса `_attributes` и без цикла по has_many, так как `accepts_nested_attributes_for` нет |
+| `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | пустое скрытое поле (`include_hidden: false` его убирает), затем на каждую запись `<input type="checkbox" name="post[tag_ids][]">` (или `radio`, `name="post[author_id]"`) и его `<label>`; отмечены значения из `checked:` (одно или Array) или атрибута; формы с блоком нет |
+| `f.date_select :published_on` (также `datetime_select`, `time_select`) | select-ы `post[published_on(1i)]` (год), `(2i)` (месяц, английские названия, если не `use_month_numbers: true`), `(3i)` (день), а для времени `(4i)` (час) и `(5i)` (минута); `start_year:`, `end_year:` (по умолчанию 5 лет вокруг значения), `include_blank:`, `discard_day:`, `minute_step:`; `time_select` держит дату в скрытых полях. `params.permit(:published_on)` (и `expect`) собирает части в `"2026-03-07"` или `"2026-03-07 09:30:00"` (nil, если часть даты пуста) — Rails делает это при присваивании в модели |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`, отмечен, когда значение совпадает (`checked:` имеет приоритет) |
 | `f.file_field :cover` (также `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — никогда не выводит `value=`, и атрибут не обязан быть столбцом; форма должна быть `form_with ..., multipart: true`; `multiple: true` возбуждает `ArgumentError` (один файл на поле) |
 | `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>` (ведущий `\n`, как в Rails, — браузеры съедают первый перевод строки) |

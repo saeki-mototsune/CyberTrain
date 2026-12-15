@@ -30,6 +30,7 @@ require "cybertrain/model"
 require "cybertrain/generator/inflector"
 require "cybertrain/i18n"
 require "cybertrain/key"
+require "cybertrain/clock"
 
 module Cybertrain
   class FormBuilder
@@ -321,6 +322,29 @@ module Cybertrain
       raise ArgumentError, msg
     end
 
+    # [year, month, day, hour, minute] of a Date, a Time or a
+    # "YYYY-MM-DD[ HH:MM]" / "YYYY-MM-DDTHH:MM" String; `now`'s for
+    # anything else (nil, or a String that is not one).
+    def self.date_parts(value, now)
+      case value
+      when Time then return [value.year, value.month, value.day, value.hour, value.min]
+      when Date then return [value.year, value.month, value.day, 0, 0]
+      when String
+        if value.bytesize >= 10 && value.getbyte(4) == 45 && value.getbyte(7) == 45
+          hour = value.bytesize >= 16 ? value.byteslice(11, 2).to_s.to_i : 0
+          minute = value.bytesize >= 16 ? value.byteslice(14, 2).to_s.to_i : 0
+          return [value.byteslice(0, 4).to_s.to_i, value.byteslice(5, 2).to_s.to_i, value.byteslice(8, 2).to_s.to_i,
+                  hour, minute]
+        end
+      end
+      [now.year, now.month, now.day, now.hour, now.min]
+    end
+
+    # 7 -> "07".
+    def self.two_digits(n)
+      n < 10 ? "0#{n}" : n.to_s
+    end
+
     # An input's value attribute text: a Time as the date, datetime-local
     # and time inputs read it (Rails' formats), anything else attr_text.
     def self.input_value_html(type, value)
@@ -443,12 +467,166 @@ module Cybertrain
       when :radio_button then radio_button(args, kwargs)
       when :select then select_field(args, kwargs)
       when :collection_select then collection_select(args, kwargs)
+      when :collection_check_boxes then collection_choices("checkbox", "collection_check_boxes", args, kwargs)
+      when :collection_radio_buttons then collection_choices("radio", "collection_radio_buttons", args, kwargs)
+      when :date_select then date_time_select("date_select", true, false, args, kwargs)
+      when :datetime_select then date_time_select("datetime_select", true, true, args, kwargs)
+      when :time_select then date_time_select("time_select", false, true, args, kwargs)
+      when :fields_for then raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)"
       when :submit then submit(args, kwargs)
       else raise ArgumentError, "undefined method '#{name_sym}' for FormBuilder"
       end
     end
 
+    # f.fields_for :address, record: a builder whose fields are named
+    # <scope>[address][...] and read `record` (none when it is left out).
+    # No `_attributes` suffix and no loop over a has_many: CyberTrain has no
+    # accepts_nested_attributes_for (D150).
+    def fields_for(args)
+      raise ArgumentError, "wrong number of arguments for 'fields_for'" if args.empty? || args.size > 2
+
+      name = FormBuilder.value_text(args[0])
+      record = nil
+      if args.size > 1
+        given = args[1]
+        case given
+        when Cybertrain::Model then record = given
+        when nil then record = nil
+        else raise ArgumentError, "fields_for expects a record, got #{FormBuilder.value_text(given)}"
+        end
+      end
+      FormBuilder.new(record, field_name(name))
+    end
+
+    # Rails' month names, January first (date_select without
+    # use_month_numbers:).
+    MONTH_NAMES = %w[January February March April May June July August September October November December].freeze
+
     private
+
+    # f.collection_check_boxes :tag_ids, tags, :id, :name (type
+    # "checkbox", names post[tag_ids][]) and f.collection_radio_buttons
+    # :author_id, authors, :id, :name ("radio"): a hidden "" (unless
+    # include_hidden: false), then per record its input and a label.
+    # Checked: `checked:` (a value or an Array of them) when given, else
+    # the attribute's value.
+    def collection_choices(type, method, args, kwargs)
+      arity!(args, method, 4)
+      attr = FormBuilder.value_text(args[0])
+      sym = attribute_sym(args, attr)
+      given = kwargs.key?("checked") ? kwargs["checked"] : read_value(sym)
+      checked = FormBuilder.text_list(given)
+      value_sym = FormBuilder.method_sym(args[2])
+      text_sym = FormBuilder.method_sym(args[3])
+      many = type == "checkbox"
+      name = Html.escape(many ? "#{field_name(attr)}[]" : field_name(attr))
+      base_id = field_id(attr)
+      out = +""
+      unless kwargs["include_hidden"] == false
+        out << "<input type=\"hidden\" name=\"#{name}\" value=\"\" autocomplete=\"off\">"
+      end
+      records = args[1]
+      case records
+      when Array
+        records.each do |rec|
+          case rec
+          when Cybertrain::Model
+            value = FormBuilder.record_value(rec, value_sym, method)
+            text = FormBuilder.record_value(rec, text_sym, method)
+            v = FormBuilder.value_text(value)
+            id = Html.escape("#{base_id}_#{FormBuilder.value_id(v)}")
+            on = checked.include?(v) ? " checked=\"checked\"" : ""
+            out << "<input type=\"#{type}\" value=\"#{FormBuilder.attr_text(value)}\" name=\"#{name}\" id=\"#{id}\"#{on}#{option_attrs(kwargs, COLLECTION_KEYS, false)}>"
+            out << "<label for=\"#{id}\">#{FormBuilder.html_text(text)}</label>"
+          else
+            raise ArgumentError, "#{method} expects an Array of records, got #{FormBuilder.value_text(rec)}"
+          end
+        end
+        return SafeString.of(out)
+      end
+      raise ArgumentError, "#{method} expects an Array of records, got #{FormBuilder.value_text(records)}"
+    end
+
+    COLLECTION_KEYS = %w[checked include_hidden].freeze
+    DATE_SELECT_KEYS = %w[start_year end_year include_blank discard_day use_month_numbers minute_step].freeze
+
+    # date_select / datetime_select / time_select: one select per part,
+    # named <attr>(1i) (year) to (5i) (minute), as Rails names them;
+    # Params#permit puts the parts back together (D150). time_select keeps
+    # the date in hidden fields. The parts selected are the attribute's
+    # (a Date, a Time or a "YYYY-MM-DD[ HH:MM]" String), else now.
+    def date_time_select(method, date, time, args, kwargs)
+      arity!(args, method, 1)
+      bad = Array.new(0) { "" }
+      kwargs.each_key { |k| bad << "#{k}:" unless DATE_SELECT_KEYS.include?(k) }
+      raise ArgumentError, "#{method} does not take #{bad.join(", ")}" unless bad.empty?
+
+      attr = FormBuilder.value_text(args[0])
+      parts = FormBuilder.date_parts(read_value(attribute_sym(args, attr)), Clock.now)
+      blank = kwargs["include_blank"] == true
+      out = +""
+      if date
+        year = parts[0]
+        first = kwargs["start_year"].nil? ? year - 5 : FormBuilder.value_text(kwargs["start_year"]).to_i
+        last = kwargs["end_year"].nil? ? year + 5 : FormBuilder.value_text(kwargs["end_year"]).to_i
+        years = Array.new(0) { ["", ""] }
+        step = first <= last ? 1 : -1
+        y = first
+        loop do
+          years << [y.to_s, y.to_s]
+          break if y == last
+
+          y += step
+        end
+        out << part_select(attr, 1, years, year.to_s, blank)
+        out << "\n"
+        months = Array.new(0) { ["", ""] }
+        names = kwargs["use_month_numbers"] == true
+        (1..12).each { |m| months << [names ? m.to_s : MONTH_NAMES[m - 1], m.to_s] }
+        out << part_select(attr, 2, months, parts[1].to_s, blank)
+        if kwargs["discard_day"] == true
+          out << "\n<input type=\"hidden\" name=\"#{Html.escape(field_name("#{attr}(3i)"))}\" id=\"#{Html.escape(field_id(attr))}_3i\" value=\"1\" autocomplete=\"off\">"
+        else
+          days = Array.new(0) { ["", ""] }
+          (1..31).each { |d| days << [d.to_s, d.to_s] }
+          out << "\n" << part_select(attr, 3, days, parts[2].to_s, blank)
+        end
+      else
+        (1..3).each do |i|
+          out << "<input type=\"hidden\" name=\"#{Html.escape(field_name("#{attr}(#{i}i)"))}\" id=\"#{Html.escape(field_id(attr))}_#{i}i\" value=\"#{parts[i - 1]}\" autocomplete=\"off\">\n"
+        end
+      end
+      if time
+        out << "\n &mdash; " if date
+        hours = Array.new(0) { ["", ""] }
+        (0..23).each { |h| hours << [FormBuilder.two_digits(h), FormBuilder.two_digits(h)] }
+        out << part_select(attr, 4, hours, FormBuilder.two_digits(parts[3]), blank)
+        out << "\n : "
+        step = kwargs["minute_step"].nil? ? 1 : FormBuilder.value_text(kwargs["minute_step"]).to_i
+        step = 1 if step < 1
+        minutes = Array.new(0) { ["", ""] }
+        m = 0
+        while m < 60
+          minutes << [FormBuilder.two_digits(m), FormBuilder.two_digits(m)]
+          m += step
+        end
+        out << part_select(attr, 5, minutes, FormBuilder.two_digits(parts[4]), blank)
+      end
+      SafeString.of(out)
+    end
+
+    # One part's <select>: options are [text, value] pairs.
+    def part_select(attr, index, options, selected, blank)
+      id = Html.escape("#{field_id(attr)}_#{index}i")
+      out = +"<select id=\"#{id}\" name=\"#{Html.escape(field_name("#{attr}(#{index}i)"))}\">\n"
+      out << "<option value=\"\" label=\" \"></option>\n" if blank
+      options.each do |pair|
+        sel = pair[1] == selected ? " selected=\"selected\"" : ""
+        out << "<option value=\"#{Html.escape(pair[1])}\"#{sel}>#{Html.escape(pair[0])}</option>\n"
+      end
+      out << "</select>"
+      out
+    end
 
     # Explicit text is escaped unless it is a SafeString (`raw('<i>T</i>')`).
     def label(args, kwargs)

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: c9146cd36512230d9deb8a9f1cc3b24a974aa68c48b1e6f53892e95690e92bc9
+source_sha256: 2dfb22ed8fd4c98a5f212de0b25451c815f0acf61151f2659f198ee95ec3c695
 ---
 # Cybertrain 模板语言参考
 
@@ -286,6 +286,16 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `raw` | `raw(text)` | 把文本包装为 `SafeString`（不转义输出） |
 | `pluralize` | `pluralize(count, singular, plural = nil)` | `pluralize(1, "comment")` → `"1 comment"`；`pluralize(2, "mouse")` → `"2 mice"`（Rails 默认的英语词形变化规则，经由 `Cybertrain::Inflector`，仅在英语页面中：其他语言区域中词保持不变；不支持应用自定义的词形变化）；显式给出的第三个参数总是优先 |
 | `truncate` | `truncate(text, length: 30, omission: "...")` | `truncate("Hello world", length: 8)` → `"Hello..."` |
+| `sanitize` | `sanitize(html, tags: [...], attributes: [...])` | Rails 的允许列表（`b`、`i`、`a`、`p`、`ul`、`img` …以及 `href`、`src`、`class`、`title` …）：其他标签被去掉但保留文本，`script`、`style`、`iframe` 等连同内容一起去掉，注释也去掉；`href`/`src` 在解码字符引用后读取，只保留 `http`、`https`、`mailto`、`tel`、`ftp` 或相对 URL（`java&#x09;script:` 被去掉）；未闭合的标签会被闭合 |
+| `strip_tags`、`strip_links` | `strip_tags(html)`、`strip_links(html)` | 去掉所有标签后的文本（`script` 和 `form` 元素也去掉）；只去掉 `<a>` 标签的 HTML |
+| `simple_format` | `simple_format(text, sanitize: true, wrapper_tag: "p", **attributes)` | `"a\nb\n\nc"` → `<p>a\n<br />b</p>\n\n<p>c</p>`，文本先经过 sanitize（`sanitize: false` 与 Rails 一样原样输出）；其他关键字是包裹标签的属性 |
+| `highlight` | `highlight(text, phrases, highlighter: '<mark>\1</mark>')` | 包裹标签之外的每个短语（忽略 ASCII 大小写）；文本会经过 sanitize |
+| `excerpt` | `excerpt(text, phrase, radius: 100, omission: "...", separator: "")` | `excerpt("This is an example", "an", radius: 5)` → `"...s is an exam..."`；找不到短语时为 nil（不输出） |
+| `word_wrap` | `word_wrap(text, line_width: 80, break_sequence: "\n")` | 在能放下的最后一个空白处换行 |
+| `mail_to` | `mail_to(email, name = nil, subject:, cc:, bcc:, body:, reply_to:, **attributes)` | `<a href="mailto:me@x.test?subject=Hi%20there">...</a>` |
+| `cycle`、`current_cycle`、`reset_cycle` | `cycle("odd", "even", name: "default")` | 一次渲染中每次调用返回下一个值；换了值则从头开始 |
+| `link_to_if`、`link_to_unless`、`link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | 链接，或只有名称（转义）；没有代码块形式 |
+| `fields_for` | `fields_for(:person, record) do \|f\| ... end` | 在 `form_with` 之外，字段名为 `person[...]` 的构建器 |
 | `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`； `-1000` → `"-1,000"`； `1234.5` → `"1,234.5"` |
 | `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`； `precision: 0` → `"111"` |
 | `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
@@ -355,6 +365,9 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `f.text_field :title` (还有  `email_field`, `password_field`, `number_field`, `date_field`, `datetime_local_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`；`password_field` 从不输出 `value=`；`telephone_field` 是 `type="tel"`；Time 按浏览器读取的格式写出（`2026-11-10`、`2026-11-10T12:00:00`、`12:00:00.000`） |
 | `f.select :status, ["draft", "published"]` (还有  `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | `<select name="post[status]" id="post_status">`，每个选项一个 `<option>`，当前值被选中；选项可以是值、`[text, value]` 对，或用于 `<optgroup>` 的 Hash 或 `[label, [choices]]` 分组；`multiple: true` 把名称变为 `post[status][]` 并先写出一个空的隐藏输入框 |
 | `f.collection_select :author_id, @authors, :id, :name` | 一个 `<select>`，每条记录一个 `<option>`，其值和文本从两个方法读取 |
+| `f.fields_for :address, record do \|af\| ... end` | 同一表单中字段名为 `post[address][street]` / `id="post_address_street"`、读取 `record`（省略则无值）的构建器；因为没有 `accepts_nested_attributes_for`，不加 `_attributes`，也没有 has_many 循环 |
+| `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | 一个空的隐藏字段（`include_hidden: false` 省略），然后每条记录一个 `<input type="checkbox" name="post[tag_ids][]">`（或 `radio`、`name="post[author_id]"`）及其 `<label>`；选中的是 `checked:`（一个值或 Array）或属性的值；没有代码块形式 |
+| `f.date_select :published_on`（还有 `datetime_select`、`time_select`） | 名为 `post[published_on(1i)]`（年）、`(2i)`（月，除非 `use_month_numbers: true` 否则为英文月名）、`(3i)`（日），时间还有 `(4i)`（时）和 `(5i)`（分）的 select；`start_year:`、`end_year:`（默认值前后 5 年）、`include_blank:`、`discard_day:`、`minute_step:`；`time_select` 把日期放在隐藏字段中。`params.permit(:published_on)`（以及 `expect`）把各部分组合为 `"2026-03-07"` 或 `"2026-03-07 09:30:00"`（日期部分为空时为 nil）——Rails 在模型赋值时做这件事 |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`，值一致时被勾选（`checked:` 优先） |
 | `f.file_field :cover`（还可以加 `accept: "image/*"`、`required: true`） | `<input type="file" name="post[cover]" id="post_cover">`——从不输出 `value=`，属性也不必是列；表单必须是 `form_with ..., multipart: true`；`multiple: true` 会抛出 `ArgumentError`（每个字段一个文件） |
 | `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>`（开头有 `\n`，与 Rails 一样——浏览器会吞掉第一个换行符） |

@@ -27,6 +27,7 @@ require "cybertrain/template/engine"
 require "cybertrain/template/form_builder"
 require "cybertrain/template/helper_object"
 require "cybertrain/strftime"
+require "cybertrain/text_helper"
 require "cybertrain/zoned_time"
 require "cybertrain/i18n"
 require "cybertrain/generator/inflector"
@@ -82,6 +83,9 @@ module Cybertrain
         # href, a form's action): a template's keywords Hash, typed empty.
         # Never mutated.
         @no_url_options = Cast.empty_hash
+        # cycle's state, name => values and position, for this render.
+        @cycles = { "" => TextCycle.new(Array.new(0) { "" }) }
+        @cycles.delete("")
       end
 
       # Marks these helpers as rendering with no request (Views.render_partial).
@@ -185,6 +189,25 @@ module Cybertrain
         when "t", "translate" then translate_helper(args, kwargs, interp)
         when "l", "localize" then localize_helper(args, kwargs)
         when "current_page?" then current_page?(args, kwargs)
+        when "sanitize" then sanitize_helper(args, kwargs)
+        when "strip_tags"
+          helper_arity!(name, args, 1, 1)
+          SafeString.of(TextHelper.strip_tags(FormBuilder.value_text(args[0])))
+        when "strip_links"
+          helper_arity!(name, args, 1, 1)
+          TextHelper.strip_links(FormBuilder.value_text(args[0]))
+        when "simple_format" then simple_format_helper(args, kwargs)
+        when "highlight" then highlight_helper(args, kwargs)
+        when "excerpt" then excerpt_helper(args, kwargs)
+        when "word_wrap" then word_wrap_helper(args, kwargs)
+        when "mail_to" then mail_to_helper(args, kwargs)
+        when "cycle" then cycle_helper(args, kwargs)
+        when "current_cycle" then current_cycle_helper(args)
+        when "reset_cycle" then reset_cycle_helper(args)
+        when "link_to_if" then link_to_condition(name, args, kwargs, true)
+        when "link_to_unless" then link_to_condition(name, args, kwargs, false)
+        when "link_to_unless_current" then link_to_unless_current(args, kwargs)
+        when "fields_for" then fields_for_helper(args, block, interp, env)
         else
           # A loaded subsystem's helpers (Feature#feature_helper: with
           # cybertrain/streams, turbo_stream_from, turbo_stream,
@@ -315,6 +338,11 @@ module Cybertrain
       def call_object_method(recv, name_sym, name_str, args, kwargs, block, interp, env)
         case recv
         when FormBuilder
+          if name_sym == :fields_for
+            raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)" if block.nil?
+
+            return SafeString.of(interp.capture(block, env, recv.fields_for(args)))
+          end
           raise CallSyntaxError, "FormBuilder##{name_str} takes no block" unless block.nil?
 
           recv.call_method(name_sym, args, kwargs)
@@ -1674,6 +1702,145 @@ module Cybertrain
 
         query = url[q + 1, url.size - q - 1].to_s
         query == req.query_string.to_s
+      end
+
+      # --- text helpers (D150) ------------------------------------------------
+
+      # sanitize(html, tags: [...], attributes: [...]): TextHelper.sanitize,
+      # the allowlists Rails' defaults unless given.
+      def sanitize_helper(args, kwargs)
+        helper_arity!("sanitize", args, 1, 1)
+        helper_keywords!("sanitize", kwargs, ["tags", "attributes"], 0)
+        tags = kwargs["tags"].nil? ? TextHelper::ALLOWED_TAGS : FormBuilder.text_list(kwargs["tags"])
+        attrs = kwargs["attributes"].nil? ? TextHelper::ALLOWED_ATTRIBUTES : FormBuilder.text_list(kwargs["attributes"])
+        SafeString.of(TextHelper.sanitize(FormBuilder.value_text(args[0]), tags, attrs))
+      end
+
+      # simple_format(text, sanitize: true, wrapper_tag: "p", **attributes):
+      # the keywords other than those two are the wrapper's attributes.
+      def simple_format_helper(args, kwargs)
+        helper_arity!("simple_format", args, 1, 1)
+        sanitize = kwargs["sanitize"] != false
+        tag = kwargs["wrapper_tag"].nil? ? "p" : FormBuilder.value_text(kwargs["wrapper_tag"])
+        attrs = FormBuilder.attrs_html(kwargs, SIMPLE_FORMAT_KEYS, "")
+        SafeString.of(TextHelper.simple_format(FormBuilder.value_text(args[0]), attrs, sanitize, Html.escape(tag)))
+      end
+
+      SIMPLE_FORMAT_KEYS = %w[sanitize wrapper_tag].freeze
+
+      # highlight(text, phrase_or_phrases, highlighter:, sanitize: true).
+      def highlight_helper(args, kwargs)
+        helper_arity!("highlight", args, 2, 2)
+        helper_keywords!("highlight", kwargs, ["highlighter", "sanitize"], 0)
+        text = FormBuilder.value_text(args[0])
+        text = TextHelper.sanitize(text) unless kwargs["sanitize"] == false
+        marker = kwargs["highlighter"].nil? ? "<mark>\\1</mark>" : FormBuilder.value_text(kwargs["highlighter"])
+        SafeString.of(TextHelper.highlight(text, FormBuilder.text_list(args[1]), marker))
+      end
+
+      # excerpt(text, phrase, radius: 100, omission: "...", separator: "").
+      def excerpt_helper(args, kwargs)
+        helper_arity!("excerpt", args, 2, 2)
+        helper_keywords!("excerpt", kwargs, ["radius", "omission", "separator"], 0)
+        radius = kwargs["radius"].nil? ? 100 : int_text(kwargs["radius"])
+        omission = kwargs["omission"].nil? ? "..." : FormBuilder.value_text(kwargs["omission"])
+        separator = kwargs["separator"].nil? ? "" : FormBuilder.value_text(kwargs["separator"])
+        text = FormBuilder.value_text(args[0])
+        TextHelper.excerpt(text, FormBuilder.value_text(args[1]), radius, omission, separator)
+      end
+
+      # word_wrap(text, line_width: 80, break_sequence: "\n").
+      def word_wrap_helper(args, kwargs)
+        helper_arity!("word_wrap", args, 1, 1)
+        helper_keywords!("word_wrap", kwargs, ["line_width", "break_sequence"], 0)
+        width = kwargs["line_width"].nil? ? 80 : int_text(kwargs["line_width"])
+        brk = kwargs["break_sequence"].nil? ? "\n" : FormBuilder.value_text(kwargs["break_sequence"])
+        TextHelper.word_wrap(FormBuilder.value_text(args[0]), width, brk)
+      end
+
+      # mail_to(email, name = nil, cc:, bcc:, body:, subject:, reply_to:,
+      # **attributes): Rails' order of the query (cc, bcc, body, subject,
+      # reply-to), each value percent-encoded.
+      def mail_to_helper(args, kwargs)
+        helper_arity!("mail_to", args, 1, 2)
+        email = FormBuilder.value_text(args[0])
+        extras = Array.new(0) { "" }
+        MAIL_TO_KEYS.each do |key|
+          v = kwargs[key]
+          next if v.nil?
+
+          text = FormBuilder.value_text(v)
+          extras << "#{key.tr("_", "-")}=#{TextHelper.url_encode(text)}" unless text.empty?
+        end
+        href = +"mailto:"
+        href << email
+        href << "?" << extras.join("&") unless extras.empty?
+        content = args.size > 1 && !args[1].nil? ? to_html(args[1]) : Html.escape(email)
+        attrs = FormBuilder.attrs_html(kwargs, MAIL_TO_KEYS, "")
+        SafeString.of("<a href=\"#{Html.escape(href)}\"#{attrs}>#{content}</a>")
+      end
+
+      MAIL_TO_KEYS = %w[cc bcc body subject reply_to].freeze
+
+      # cycle("odd", "even", name: "default"): the next value of the named
+      # cycle, which starts again when called with other values.
+      def cycle_helper(args, kwargs)
+        helper_keywords!("cycle", kwargs, ["name"], 0)
+        raise ArgumentError, "cycle needs at least one value" if args.empty?
+
+        values = Array.new(0) { "" }
+        args.each { |a| values << FormBuilder.value_text(a) }
+        name = kwargs["name"].nil? ? "default" : FormBuilder.value_text(kwargs["name"])
+        c = @cycles[name]
+        if c.nil? || c.cycle_values != values
+          c = TextCycle.new(values)
+          @cycles[name] = c
+        end
+        c.next_value
+      end
+
+      # The value the named cycle answered last (nil before the first).
+      def current_cycle_helper(args)
+        helper_arity!("current_cycle", args, 0, 1)
+        c = @cycles[args.empty? ? "default" : FormBuilder.value_text(args[0])]
+        c.nil? ? nil : c.current_value
+      end
+
+      # Starts the named cycle again.
+      def reset_cycle_helper(args)
+        helper_arity!("reset_cycle", args, 0, 1)
+        c = @cycles[args.empty? ? "default" : FormBuilder.value_text(args[0])]
+        c.restart unless c.nil?
+        nil
+      end
+
+      # link_to_if(condition, name, url, **attributes) (when is true) and
+      # link_to_unless (false): the link when the condition is `when`, else
+      # the name alone, escaped.
+      def link_to_condition(name, args, kwargs, wanted)
+        raise ArgumentError, "wrong number of arguments for '#{name}'" if args.size != 3
+
+        on = !(args[0].nil? || args[0] == false)
+        return link_to([args[1], args[2]], kwargs) if on == wanted
+
+        SafeString.of(to_html(args[1]))
+      end
+
+      # link_to_unless_current(name, url, **attributes).
+      def link_to_unless_current(args, kwargs)
+        helper_arity!("link_to_unless_current", args, 2, 2)
+        here = current_page?([args[1]], @no_url_options)
+        link_to_condition("link_to_unless_current", [here, args[0], args[1]], kwargs, false)
+      end
+
+      # fields_for(:person, @person) { |f| ... } outside a form: a builder
+      # whose fields are named person[...].
+      def fields_for_helper(args, block, interp, env)
+        raise ArgumentError, "fields_for needs a block (fields_for(:x, record) do |f| ... end)" if block.nil?
+
+        helper_arity!("fields_for", args, 1, 2)
+        record = args.size > 1 ? form_record(args[1]) : nil
+        SafeString.of(interp.capture(block, env, FormBuilder.new(record, FormBuilder.value_text(args[0]))))
       end
 
       # "/articles/" and "/articles" are the same page; "/" is itself.

@@ -1,0 +1,9 @@
+ok   sanitize, strip_tags and simple_format in a template
+ok   highlight, excerpt, word_wrap and truncate's neighbours
+ok   mail_to
+ok   cycle, current_cycle and reset_cycle
+ok   link_to_if, link_to_unless and link_to_unless_current
+ok   fields_for names the fields under the form's scope
+ok   collection_check_boxes and collection_radio_buttons
+ok   date_select, datetime_select and time_select
+8 tests, 34 assertions, 0 failures

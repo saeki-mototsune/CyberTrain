@@ -170,6 +170,55 @@ module Cybertrain
       raise ParameterMissing, msg
     end
 
+    # The value date_select / datetime_select / time_select send as
+    # `k(1i)` (year) to `k(6i)` (second), put back together as the text a
+    # date or datetime column casts: "2026-12-15", or "2026-12-15 10:30:00"
+    # when an hour is sent. Rails does this when the model assigns the
+    # parts; CyberTrain does it here (D150). nil when the year, month or
+    # day is blank or not a number.
+    def self.multiparameter(values, k)
+      parts = Array.new(0) { 0 }
+      i = 1
+      while i <= 6
+        text = values["#{k}(#{i}i)"]
+        if text.nil? || text.empty?
+          return nil if i <= 3
+
+          parts << 0
+        else
+          return nil unless Params.digits?(text)
+
+          parts << text.to_i
+        end
+        i += 1
+      end
+      date = "#{Params.padded(parts[0], 4)}-#{Params.padded(parts[1], 2)}-#{Params.padded(parts[2], 2)}"
+      hour = values["#{k}(4i)"]
+      return date if hour.nil? || hour.empty?
+
+      "#{date} #{Params.padded(parts[3], 2)}:#{Params.padded(parts[4], 2)}:#{Params.padded(parts[5], 2)}"
+    end
+
+    # Whether text is one or more ASCII digits.
+    def self.digits?(text)
+      n = text.bytesize
+      i = 0
+      while i < n
+        b = text.getbyte(i)
+        return false if b < 48 || b > 57
+
+        i += 1
+      end
+      n > 0
+    end
+
+    # n with leading zeros to `width` digits.
+    def self.padded(n, width)
+      t = n.to_s
+      t = "0#{t}" while t.size < width
+      t
+    end
+
     # A fresh empty Hash typed String => any value, seeded with a value of
     # every scalar type (NOTES rules 9 and 46) so a String, an Array and a
     # nested Hash can all be stored in it. Cast.empty_hash's shape; Params
@@ -252,7 +301,11 @@ module Cybertrain
           Params.nested_array_filter!
         else
           k = Key.string_of(f)
-          out[k] = @values[k] if @values.key?(k)
+          if @values.key?(k)
+            out[k] = @values[k]
+          elsif @values.key?("#{k}(1i)")
+            out[k] = Params.multiparameter(@values, k)
+          end
         end
         i += 1
       end
