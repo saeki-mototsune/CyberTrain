@@ -153,16 +153,32 @@ module Cybertrain
           end
           next if found.empty?
 
-          begin
-            object = Preview::FFILibrary.build(c_source(found), libraries(source), cache)
-          rescue Preview::CompileError, Preview::CacheError => e
-            warn "cybertrain console: the ffi_source of #{path} is not loaded: #{e.message}"
-            next
-          end
-          Loader.open(object)
-          opened << object
+          object = open_object(path, c_source(found), libraries(source), cache)
+          opened << object unless object == ""
         end
         opened
+      end
+
+      # The object of one file's fragments, built (or found in the cache)
+      # and opened; "" when it is not loaded, with a warning. A cached
+      # object that does not open (damaged, or another machine's) is
+      # removed and built once more, as the preview's FFILibrary.open_library
+      # does.
+      def self.open_object(path, source, libs, cache)
+        2.times do |attempt|
+          object = Preview::FFILibrary.build(source, libs, cache)
+          begin
+            Loader.open(object)
+            return object
+          rescue StandardError, LoadError => e
+            File.delete(object) if File.exist?(object)
+            warn "cybertrain console: the ffi_source of #{path} is not loaded: #{e.message}" if attempt == 1
+          end
+        end
+        ""
+      rescue Preview::CompileError, Preview::CacheError => e
+        warn "cybertrain console: the ffi_source of #{path} is not loaded: #{e.message}"
+        ""
       end
 
       # `ffi_lib` with a path opens the object with RTLD_GLOBAL, so dlsym

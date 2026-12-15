@@ -26,4 +26,4 @@ ok   tail, jobs, quoting and hints
 ok   fluxpinel: CYBERTRAIN_FLUXPINEL, else one beside the spinel on PATH, else the managed copy
 '/opt/fluxpinel' -I'/fw' -I'/pkgs/spinel-http-0.3.0' -I'/app' -r cybertrain/console/fluxpinel 'bin/blog.rb' console
 ok   console: the -I directories of spin flags, and the fluxpinel command line
-20 tests, 162 assertions, 0 failures
+20 tests, 163 assertions, 0 failures

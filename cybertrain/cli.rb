@@ -429,7 +429,7 @@ module Cybertrain
 
     # The commands that build or generate for the application in the
     # current directory, and so check its framework (require_framework_version!).
-    APP_COMMANDS = ["generate", "g", "migration", "db", "server", "build", "test"].freeze
+    APP_COMMANDS = ["generate", "g", "migration", "db", "server", "build", "console", "test"].freeze
 
     # Commands that need the app: its name comes from ./spin.toml, and its
     # framework must be this command's release.

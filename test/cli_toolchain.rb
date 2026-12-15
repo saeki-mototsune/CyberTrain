@@ -468,6 +468,7 @@ test "console: the -I directories of spin flags, and the fluxpinel command line"
   dirs = Cybertrain::CLI::Console.load_path(flags)
   assert_equal ["/fw", "/pkgs/spinel-http-0.3.0", "/app"], dirs
   assert_equal [], Cybertrain::CLI::Console.load_path("")
+  assert_equal ["/home/a b/fw", "/app"], Cybertrain::CLI::Console.load_path("-I /home/a b/fw -O2 -I/app")
   puts Cybertrain::CLI::Console.command_line("/opt/fluxpinel", dirs, "blog")
 end
 

@@ -50,23 +50,28 @@ module Cybertrain
         TestCommand.exit_code($?)
       end
 
-      # The -I directories of `spin flags`' output, in order.
+      # The -I directories of `spin flags`' output, in order. spin prints a
+      # directory as it is, unquoted, even with a space in it, so a
+      # directory runs to the next flag, a word that starts with "-" (as
+      # DevServer.load_path reads it).
       # @param flags [String]
       # @return [Array<String>]
       def self.load_path(flags)
         dirs = Array.new(0) { "" }
         words = flags.strip.split(" ")
-        i = 0
-        while i < words.size
-          word = words[i]
-          if word == "-I" && i + 1 < words.size
-            dirs << words[i + 1]
-            i += 1
-          elsif word.start_with?("-I") && word.size > 2
-            dirs << word[2, word.size - 2]
+        current = ""
+        in_dir = false
+        words.each do |word|
+          if word.start_with?("-")
+            dirs << current if in_dir && current != ""
+            current = ""
+            in_dir = word.start_with?("-I")
+            current = word[2, word.size - 2] if in_dir && word.size > 2
+          elsif in_dir
+            current = current == "" ? word : "#{current} #{word}"
           end
-          i += 1
         end
+        dirs << current if in_dir && current != ""
         dirs
       end
 
