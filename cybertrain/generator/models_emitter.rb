@@ -7,6 +7,7 @@ require "cybertrain/generator/model_validation"
 require "cybertrain/generator/association_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/enum_emitter"
+require "cybertrain/generator/dirty_emitter"
 
 module Cybertrain
   module Gen
@@ -610,6 +611,7 @@ module Cybertrain
           end
           src << "    #{json_text_ivar(c.name)} = nil\n" if lazy_json?(c)
         end
+        src << DirtyEmitter.initialize_source(table)
         plans.each { |plan| src << association_ivars(plan) }
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
@@ -640,6 +642,7 @@ module Cybertrain
             src << "    #{ivar_name(c.name)} = #{load_expression(c, encrypted)}\n"
           end
         end
+        src << DirtyEmitter.load_source(table)
         src << "    mark_persisted!\n"
         src << "    nil\n"
         src << "  end\n"
@@ -679,6 +682,7 @@ module Cybertrain
         src << "    self\n"
         src << "  end\n"
         src << "\n"
+        src << DirtyEmitter.methods_source(model, table, enums, dirty_taken_names(table, plans))
         src << "  def to_row\n"
         src << "    {\n"
         pairs = table.columns.map { |c| "      \"#{c.name}\" => #{row_expression(c, encrypted)}" }.join(",\n")
@@ -687,6 +691,15 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src
+      end
+
+      # The names a dirty tracking method may not take: the column readers
+      # and the associations of the model (DirtyEmitter).
+      def self.dirty_taken_names(table, plans)
+        taken = Array.new(0) { "" }
+        table.columns.each { |c| taken << reader_name(c.name) }
+        plans.each { |plan| taken << plan.name }
+        taken
       end
 
       # The query methods the model class answers by delegating to `all`:

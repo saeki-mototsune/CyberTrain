@@ -319,6 +319,20 @@ class User < Cybertrain::Model
     @locked_until = nil
     @created_at = nil
     @updated_at = nil
+    @email_address__was = @email_address
+    @email_address__saved_was = @email_address__was
+    @password_digest__was = @password_digest
+    @password_digest__saved_was = @password_digest__was
+    @admin__was = @admin
+    @admin__saved_was = @admin__was
+    @failed_attempts__was = @failed_attempts
+    @failed_attempts__saved_was = @failed_attempts__was
+    @locked_until__was = @locked_until
+    @locked_until__saved_was = @locked_until__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     @sessions_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
   end
@@ -338,6 +352,20 @@ class User < Cybertrain::Model
     @locked_until = Cybertrain::Cast.time_or_nil(row["locked_until"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @email_address__was = @email_address
+    @email_address__saved_was = @email_address__was
+    @password_digest__was = @password_digest
+    @password_digest__saved_was = @password_digest__was
+    @admin__was = @admin
+    @admin__saved_was = @admin__was
+    @failed_attempts__was = @failed_attempts
+    @failed_attempts__saved_was = @failed_attempts__was
+    @locked_until__was = @locked_until
+    @locked_until__saved_was = @locked_until__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     mark_persisted!
     nil
   end
@@ -374,6 +402,231 @@ class User < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def email_address_changed? = @email_address != @email_address__was
+  def email_address_was = @email_address__was
+  def email_address_in_database = @email_address__was
+  def email_address_change = email_address_changed? ? [@email_address__was, email_address] : nil
+  def email_address_change_to_be_saved = email_address_changed? ? [@email_address__was, email_address] : nil
+  def will_save_change_to_email_address? = @email_address != @email_address__was
+  def saved_change_to_email_address? = @email_address__was != @email_address__saved_was
+  def saved_change_to_email_address = saved_change_to_email_address? ? [@email_address__saved_was, @email_address__was] : nil
+  def email_address_before_last_save = @email_address__saved_was
+  def email_address_previously_changed? = @email_address__was != @email_address__saved_was
+  def email_address_previously_was = @email_address__saved_was
+  def restore_email_address!
+    restore_attribute__dirty("email_address")
+    nil
+  end
+
+  def password_digest_changed? = @password_digest != @password_digest__was
+  def password_digest_was = @password_digest__was
+  def password_digest_in_database = @password_digest__was
+  def password_digest_change = password_digest_changed? ? [@password_digest__was, password_digest] : nil
+  def password_digest_change_to_be_saved = password_digest_changed? ? [@password_digest__was, password_digest] : nil
+  def will_save_change_to_password_digest? = @password_digest != @password_digest__was
+  def saved_change_to_password_digest? = @password_digest__was != @password_digest__saved_was
+  def saved_change_to_password_digest = saved_change_to_password_digest? ? [@password_digest__saved_was, @password_digest__was] : nil
+  def password_digest_before_last_save = @password_digest__saved_was
+  def password_digest_previously_changed? = @password_digest__was != @password_digest__saved_was
+  def password_digest_previously_was = @password_digest__saved_was
+  def restore_password_digest!
+    restore_attribute__dirty("password_digest")
+    nil
+  end
+
+  def admin_changed? = @admin != @admin__was
+  def admin_was = @admin__was
+  def admin_in_database = @admin__was
+  def admin_change = admin_changed? ? [@admin__was, admin] : nil
+  def admin_change_to_be_saved = admin_changed? ? [@admin__was, admin] : nil
+  def will_save_change_to_admin? = @admin != @admin__was
+  def saved_change_to_admin? = @admin__was != @admin__saved_was
+  def saved_change_to_admin = saved_change_to_admin? ? [@admin__saved_was, @admin__was] : nil
+  def admin_before_last_save = @admin__saved_was
+  def admin_previously_changed? = @admin__was != @admin__saved_was
+  def admin_previously_was = @admin__saved_was
+  def restore_admin!
+    restore_attribute__dirty("admin")
+    nil
+  end
+
+  def failed_attempts_changed? = @failed_attempts != @failed_attempts__was
+  def failed_attempts_was = @failed_attempts__was
+  def failed_attempts_in_database = @failed_attempts__was
+  def failed_attempts_change = failed_attempts_changed? ? [@failed_attempts__was, failed_attempts] : nil
+  def failed_attempts_change_to_be_saved = failed_attempts_changed? ? [@failed_attempts__was, failed_attempts] : nil
+  def will_save_change_to_failed_attempts? = @failed_attempts != @failed_attempts__was
+  def saved_change_to_failed_attempts? = @failed_attempts__was != @failed_attempts__saved_was
+  def saved_change_to_failed_attempts = saved_change_to_failed_attempts? ? [@failed_attempts__saved_was, @failed_attempts__was] : nil
+  def failed_attempts_before_last_save = @failed_attempts__saved_was
+  def failed_attempts_previously_changed? = @failed_attempts__was != @failed_attempts__saved_was
+  def failed_attempts_previously_was = @failed_attempts__saved_was
+  def restore_failed_attempts!
+    restore_attribute__dirty("failed_attempts")
+    nil
+  end
+
+  def locked_until_changed? = @locked_until != @locked_until__was
+  def locked_until_was = @locked_until__was
+  def locked_until_in_database = @locked_until__was
+  def locked_until_change = locked_until_changed? ? [@locked_until__was, locked_until] : nil
+  def locked_until_change_to_be_saved = locked_until_changed? ? [@locked_until__was, locked_until] : nil
+  def will_save_change_to_locked_until? = @locked_until != @locked_until__was
+  def saved_change_to_locked_until? = @locked_until__was != @locked_until__saved_was
+  def saved_change_to_locked_until = saved_change_to_locked_until? ? [@locked_until__saved_was, @locked_until__was] : nil
+  def locked_until_before_last_save = @locked_until__saved_was
+  def locked_until_previously_changed? = @locked_until__was != @locked_until__saved_was
+  def locked_until_previously_was = @locked_until__saved_was
+  def restore_locked_until!
+    restore_attribute__dirty("locked_until")
+    nil
+  end
+
+  def created_at_changed? = @created_at != @created_at__was
+  def created_at_was = @created_at__was
+  def created_at_in_database = @created_at__was
+  def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+  def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+  def will_save_change_to_created_at? = @created_at != @created_at__was
+  def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+  def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+  def created_at_before_last_save = @created_at__saved_was
+  def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+  def created_at_previously_was = @created_at__saved_was
+  def restore_created_at!
+    restore_attribute__dirty("created_at")
+    nil
+  end
+
+  def updated_at_changed? = @updated_at != @updated_at__was
+  def updated_at_was = @updated_at__was
+  def updated_at_in_database = @updated_at__was
+  def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+  def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+  def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+  def updated_at_before_last_save = @updated_at__saved_was
+  def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+  def updated_at_previously_was = @updated_at__saved_was
+  def restore_updated_at!
+    restore_attribute__dirty("updated_at")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "email_address" if saved ? @email_address__was != @email_address__saved_was : @email_address != @email_address__was
+    names << "password_digest" if saved ? @password_digest__was != @password_digest__saved_was : @password_digest != @password_digest__was
+    names << "admin" if saved ? @admin__was != @admin__saved_was : @admin != @admin__was
+    names << "failed_attempts" if saved ? @failed_attempts__was != @failed_attempts__saved_was : @failed_attempts != @failed_attempts__was
+    names << "locked_until" if saved ? @locked_until__was != @locked_until__saved_was : @locked_until != @locked_until__was
+    names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+    names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "email_address" then [saved ? @email_address__saved_was : @email_address__was, saved ? @email_address__was : self.email_address]
+    when "password_digest" then [saved ? @password_digest__saved_was : @password_digest__was, saved ? @password_digest__was : self.password_digest]
+    when "admin" then [saved ? @admin__saved_was : @admin__was, saved ? @admin__was : self.admin]
+    when "failed_attempts" then [saved ? @failed_attempts__saved_was : @failed_attempts__was, saved ? @failed_attempts__was : self.failed_attempts]
+    when "locked_until" then [saved ? @locked_until__saved_was : @locked_until__was, saved ? @locked_until__was : self.locked_until]
+    when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+    when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @email_address__saved_was = @email_address__was
+    @email_address__was = @email_address
+    @password_digest__saved_was = @password_digest__was
+    @password_digest__was = @password_digest
+    @admin__saved_was = @admin__was
+    @admin__was = @admin
+    @failed_attempts__saved_was = @failed_attempts__was
+    @failed_attempts__was = @failed_attempts
+    @locked_until__saved_was = @locked_until__was
+    @locked_until__was = @locked_until
+    @created_at__saved_was = @created_at__was
+    @created_at__was = @created_at
+    @updated_at__saved_was = @updated_at__was
+    @updated_at__was = @updated_at
+    nil
+  end
+
+  def clear_changes__dirty
+    @email_address__was = @email_address
+    @email_address__saved_was = @email_address__was
+    @password_digest__was = @password_digest
+    @password_digest__saved_was = @password_digest__was
+    @admin__was = @admin
+    @admin__saved_was = @admin__was
+    @failed_attempts__was = @failed_attempts
+    @failed_attempts__saved_was = @failed_attempts__was
+    @locked_until__was = @locked_until
+    @locked_until__saved_was = @locked_until__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "email_address" then @email_address__was = @email_address
+    when "password_digest" then @password_digest__was = @password_digest
+    when "admin" then @admin__was = @admin
+    when "failed_attempts" then @failed_attempts__was = @failed_attempts
+    when "locked_until" then @locked_until__was = @locked_until
+    when "created_at" then @created_at__was = @created_at
+    when "updated_at" then @updated_at__was = @updated_at
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "email_address"
+      @email_address = @email_address__was
+    when "password_digest"
+      @password_digest = @password_digest__was
+    when "admin"
+      @admin = @admin__was
+    when "failed_attempts"
+      @failed_attempts = @failed_attempts__was
+    when "locked_until"
+      @locked_until = @locked_until__was
+    when "created_at"
+      @created_at = @created_at__was
+    when "updated_at"
+      @updated_at = @updated_at__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

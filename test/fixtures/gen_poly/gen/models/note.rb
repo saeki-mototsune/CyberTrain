@@ -337,6 +337,12 @@ class Note < Cybertrain::Model
     @body = nil
     @notable_type = nil
     @notable_id = nil
+    @body__was = @body
+    @body__saved_was = @body__was
+    @notable_type__was = @notable_type
+    @notable_type__saved_was = @notable_type__was
+    @notable_id__was = @notable_id
+    @notable_id__saved_was = @notable_id__was
     @notable_loaded = false
     @notable_loaded_key = 0
     @notable_record = nil
@@ -355,6 +361,12 @@ class Note < Cybertrain::Model
     @body = Cybertrain::Cast.str_or_nil(row["body"])
     @notable_type = Cybertrain::Cast.str_or_nil(row["notable_type"])
     @notable_id = Cybertrain::Cast.int_or_nil(row["notable_id"])
+    @body__was = @body
+    @body__saved_was = @body__was
+    @notable_type__was = @notable_type
+    @notable_type__saved_was = @notable_type__was
+    @notable_id__was = @notable_id
+    @notable_id__saved_was = @notable_id__was
     mark_persisted!
     nil
   end
@@ -384,6 +396,131 @@ class Note < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def body_changed? = @body != @body__was
+  def body_was = @body__was
+  def body_in_database = @body__was
+  def body_change = body_changed? ? [@body__was, body] : nil
+  def body_change_to_be_saved = body_changed? ? [@body__was, body] : nil
+  def will_save_change_to_body? = @body != @body__was
+  def saved_change_to_body? = @body__was != @body__saved_was
+  def saved_change_to_body = saved_change_to_body? ? [@body__saved_was, @body__was] : nil
+  def body_before_last_save = @body__saved_was
+  def body_previously_changed? = @body__was != @body__saved_was
+  def body_previously_was = @body__saved_was
+  def restore_body!
+    restore_attribute__dirty("body")
+    nil
+  end
+
+  def notable_type_changed? = @notable_type != @notable_type__was
+  def notable_type_was = @notable_type__was
+  def notable_type_in_database = @notable_type__was
+  def notable_type_change = notable_type_changed? ? [@notable_type__was, notable_type] : nil
+  def notable_type_change_to_be_saved = notable_type_changed? ? [@notable_type__was, notable_type] : nil
+  def will_save_change_to_notable_type? = @notable_type != @notable_type__was
+  def saved_change_to_notable_type? = @notable_type__was != @notable_type__saved_was
+  def saved_change_to_notable_type = saved_change_to_notable_type? ? [@notable_type__saved_was, @notable_type__was] : nil
+  def notable_type_before_last_save = @notable_type__saved_was
+  def notable_type_previously_changed? = @notable_type__was != @notable_type__saved_was
+  def notable_type_previously_was = @notable_type__saved_was
+  def restore_notable_type!
+    restore_attribute__dirty("notable_type")
+    nil
+  end
+
+  def notable_id_changed? = @notable_id != @notable_id__was
+  def notable_id_was = @notable_id__was
+  def notable_id_in_database = @notable_id__was
+  def notable_id_change = notable_id_changed? ? [@notable_id__was, notable_id] : nil
+  def notable_id_change_to_be_saved = notable_id_changed? ? [@notable_id__was, notable_id] : nil
+  def will_save_change_to_notable_id? = @notable_id != @notable_id__was
+  def saved_change_to_notable_id? = @notable_id__was != @notable_id__saved_was
+  def saved_change_to_notable_id = saved_change_to_notable_id? ? [@notable_id__saved_was, @notable_id__was] : nil
+  def notable_id_before_last_save = @notable_id__saved_was
+  def notable_id_previously_changed? = @notable_id__was != @notable_id__saved_was
+  def notable_id_previously_was = @notable_id__saved_was
+  def restore_notable_id!
+    restore_attribute__dirty("notable_id")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+    names << "notable_type" if saved ? @notable_type__was != @notable_type__saved_was : @notable_type != @notable_type__was
+    names << "notable_id" if saved ? @notable_id__was != @notable_id__saved_was : @notable_id != @notable_id__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+    when "notable_type" then [saved ? @notable_type__saved_was : @notable_type__was, saved ? @notable_type__was : self.notable_type]
+    when "notable_id" then [saved ? @notable_id__saved_was : @notable_id__was, saved ? @notable_id__was : self.notable_id]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @body__saved_was = @body__was
+    @body__was = @body
+    @notable_type__saved_was = @notable_type__was
+    @notable_type__was = @notable_type
+    @notable_id__saved_was = @notable_id__was
+    @notable_id__was = @notable_id
+    nil
+  end
+
+  def clear_changes__dirty
+    @body__was = @body
+    @body__saved_was = @body__was
+    @notable_type__was = @notable_type
+    @notable_type__saved_was = @notable_type__was
+    @notable_id__was = @notable_id
+    @notable_id__saved_was = @notable_id__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "body" then @body__was = @body
+    when "notable_type" then @notable_type__was = @notable_type
+    when "notable_id" then @notable_id__was = @notable_id
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "body"
+      @body = @body__was
+    when "notable_type"
+      @notable_type = @notable_type__was
+    when "notable_id"
+      @notable_id = @notable_id__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

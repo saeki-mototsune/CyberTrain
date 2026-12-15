@@ -346,6 +346,16 @@ class Boost < Cybertrain::Model
     @content = ""
     @created_at = nil
     @updated_at = nil
+    @message_id__was = @message_id
+    @message_id__saved_was = @message_id__was
+    @user_id__was = @user_id
+    @user_id__saved_was = @user_id__was
+    @content__was = @content
+    @content__saved_was = @content__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     @message_loaded = false
     @message_loaded_key = 0
     @message_record = nil
@@ -368,6 +378,16 @@ class Boost < Cybertrain::Model
     @content = Cybertrain::Cast.str(row["content"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @message_id__was = @message_id
+    @message_id__saved_was = @message_id__was
+    @user_id__was = @user_id
+    @user_id__saved_was = @user_id__was
+    @content__was = @content
+    @content__saved_was = @content__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     mark_persisted!
     nil
   end
@@ -400,6 +420,181 @@ class Boost < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def message_id_changed? = @message_id != @message_id__was
+  def message_id_was = @message_id__was
+  def message_id_in_database = @message_id__was
+  def message_id_change = message_id_changed? ? [@message_id__was, message_id] : nil
+  def message_id_change_to_be_saved = message_id_changed? ? [@message_id__was, message_id] : nil
+  def will_save_change_to_message_id? = @message_id != @message_id__was
+  def saved_change_to_message_id? = @message_id__was != @message_id__saved_was
+  def saved_change_to_message_id = saved_change_to_message_id? ? [@message_id__saved_was, @message_id__was] : nil
+  def message_id_before_last_save = @message_id__saved_was
+  def message_id_previously_changed? = @message_id__was != @message_id__saved_was
+  def message_id_previously_was = @message_id__saved_was
+  def restore_message_id!
+    restore_attribute__dirty("message_id")
+    nil
+  end
+
+  def user_id_changed? = @user_id != @user_id__was
+  def user_id_was = @user_id__was
+  def user_id_in_database = @user_id__was
+  def user_id_change = user_id_changed? ? [@user_id__was, user_id] : nil
+  def user_id_change_to_be_saved = user_id_changed? ? [@user_id__was, user_id] : nil
+  def will_save_change_to_user_id? = @user_id != @user_id__was
+  def saved_change_to_user_id? = @user_id__was != @user_id__saved_was
+  def saved_change_to_user_id = saved_change_to_user_id? ? [@user_id__saved_was, @user_id__was] : nil
+  def user_id_before_last_save = @user_id__saved_was
+  def user_id_previously_changed? = @user_id__was != @user_id__saved_was
+  def user_id_previously_was = @user_id__saved_was
+  def restore_user_id!
+    restore_attribute__dirty("user_id")
+    nil
+  end
+
+  def content_changed? = @content != @content__was
+  def content_was = @content__was
+  def content_in_database = @content__was
+  def content_change = content_changed? ? [@content__was, content] : nil
+  def content_change_to_be_saved = content_changed? ? [@content__was, content] : nil
+  def will_save_change_to_content? = @content != @content__was
+  def saved_change_to_content? = @content__was != @content__saved_was
+  def saved_change_to_content = saved_change_to_content? ? [@content__saved_was, @content__was] : nil
+  def content_before_last_save = @content__saved_was
+  def content_previously_changed? = @content__was != @content__saved_was
+  def content_previously_was = @content__saved_was
+  def restore_content!
+    restore_attribute__dirty("content")
+    nil
+  end
+
+  def created_at_changed? = @created_at != @created_at__was
+  def created_at_was = @created_at__was
+  def created_at_in_database = @created_at__was
+  def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+  def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+  def will_save_change_to_created_at? = @created_at != @created_at__was
+  def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+  def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+  def created_at_before_last_save = @created_at__saved_was
+  def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+  def created_at_previously_was = @created_at__saved_was
+  def restore_created_at!
+    restore_attribute__dirty("created_at")
+    nil
+  end
+
+  def updated_at_changed? = @updated_at != @updated_at__was
+  def updated_at_was = @updated_at__was
+  def updated_at_in_database = @updated_at__was
+  def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+  def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+  def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+  def updated_at_before_last_save = @updated_at__saved_was
+  def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+  def updated_at_previously_was = @updated_at__saved_was
+  def restore_updated_at!
+    restore_attribute__dirty("updated_at")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "message_id" if saved ? @message_id__was != @message_id__saved_was : @message_id != @message_id__was
+    names << "user_id" if saved ? @user_id__was != @user_id__saved_was : @user_id != @user_id__was
+    names << "content" if saved ? @content__was != @content__saved_was : @content != @content__was
+    names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+    names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "message_id" then [saved ? @message_id__saved_was : @message_id__was, saved ? @message_id__was : self.message_id]
+    when "user_id" then [saved ? @user_id__saved_was : @user_id__was, saved ? @user_id__was : self.user_id]
+    when "content" then [saved ? @content__saved_was : @content__was, saved ? @content__was : self.content]
+    when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+    when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @message_id__saved_was = @message_id__was
+    @message_id__was = @message_id
+    @user_id__saved_was = @user_id__was
+    @user_id__was = @user_id
+    @content__saved_was = @content__was
+    @content__was = @content
+    @created_at__saved_was = @created_at__was
+    @created_at__was = @created_at
+    @updated_at__saved_was = @updated_at__was
+    @updated_at__was = @updated_at
+    nil
+  end
+
+  def clear_changes__dirty
+    @message_id__was = @message_id
+    @message_id__saved_was = @message_id__was
+    @user_id__was = @user_id
+    @user_id__saved_was = @user_id__was
+    @content__was = @content
+    @content__saved_was = @content__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "message_id" then @message_id__was = @message_id
+    when "user_id" then @user_id__was = @user_id
+    when "content" then @content__was = @content
+    when "created_at" then @created_at__was = @created_at
+    when "updated_at" then @updated_at__was = @updated_at
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "message_id"
+      @message_id = @message_id__was
+    when "user_id"
+      @user_id = @user_id__was
+    when "content"
+      @content = @content__was
+    when "created_at"
+      @created_at = @created_at__was
+    when "updated_at"
+      @updated_at = @updated_at__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

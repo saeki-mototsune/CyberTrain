@@ -290,6 +290,10 @@ class Like < Cybertrain::Model
     super()
     @comment_id = 0
     @who = ""
+    @comment_id__was = @comment_id
+    @comment_id__saved_was = @comment_id__was
+    @who__was = @who
+    @who__saved_was = @who__was
     @comment_loaded = false
     @comment_loaded_key = 0
     @comment_record = nil
@@ -306,6 +310,10 @@ class Like < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @comment_id = Cybertrain::Cast.int(row["comment_id"])
     @who = Cybertrain::Cast.str(row["who"])
+    @comment_id__was = @comment_id
+    @comment_id__saved_was = @comment_id__was
+    @who__was = @who
+    @who__saved_was = @who__was
     mark_persisted!
     nil
   end
@@ -332,6 +340,106 @@ class Like < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def comment_id_changed? = @comment_id != @comment_id__was
+  def comment_id_was = @comment_id__was
+  def comment_id_in_database = @comment_id__was
+  def comment_id_change = comment_id_changed? ? [@comment_id__was, comment_id] : nil
+  def comment_id_change_to_be_saved = comment_id_changed? ? [@comment_id__was, comment_id] : nil
+  def will_save_change_to_comment_id? = @comment_id != @comment_id__was
+  def saved_change_to_comment_id? = @comment_id__was != @comment_id__saved_was
+  def saved_change_to_comment_id = saved_change_to_comment_id? ? [@comment_id__saved_was, @comment_id__was] : nil
+  def comment_id_before_last_save = @comment_id__saved_was
+  def comment_id_previously_changed? = @comment_id__was != @comment_id__saved_was
+  def comment_id_previously_was = @comment_id__saved_was
+  def restore_comment_id!
+    restore_attribute__dirty("comment_id")
+    nil
+  end
+
+  def who_changed? = @who != @who__was
+  def who_was = @who__was
+  def who_in_database = @who__was
+  def who_change = who_changed? ? [@who__was, who] : nil
+  def who_change_to_be_saved = who_changed? ? [@who__was, who] : nil
+  def will_save_change_to_who? = @who != @who__was
+  def saved_change_to_who? = @who__was != @who__saved_was
+  def saved_change_to_who = saved_change_to_who? ? [@who__saved_was, @who__was] : nil
+  def who_before_last_save = @who__saved_was
+  def who_previously_changed? = @who__was != @who__saved_was
+  def who_previously_was = @who__saved_was
+  def restore_who!
+    restore_attribute__dirty("who")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "comment_id" if saved ? @comment_id__was != @comment_id__saved_was : @comment_id != @comment_id__was
+    names << "who" if saved ? @who__was != @who__saved_was : @who != @who__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "comment_id" then [saved ? @comment_id__saved_was : @comment_id__was, saved ? @comment_id__was : self.comment_id]
+    when "who" then [saved ? @who__saved_was : @who__was, saved ? @who__was : self.who]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @comment_id__saved_was = @comment_id__was
+    @comment_id__was = @comment_id
+    @who__saved_was = @who__was
+    @who__was = @who
+    nil
+  end
+
+  def clear_changes__dirty
+    @comment_id__was = @comment_id
+    @comment_id__saved_was = @comment_id__was
+    @who__was = @who
+    @who__saved_was = @who__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "comment_id" then @comment_id__was = @comment_id
+    when "who" then @who__was = @who
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "comment_id"
+      @comment_id = @comment_id__was
+    when "who"
+      @who = @who__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

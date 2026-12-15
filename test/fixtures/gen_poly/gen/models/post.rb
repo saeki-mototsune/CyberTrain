@@ -316,6 +316,8 @@ class Post < Cybertrain::Model
   def initialize(attrs = {})
     super()
     @title = ""
+    @title__was = @title
+    @title__saved_was = @title__was
     @comments_preloaded = nil
     @note_loaded = false
     @note_record = nil
@@ -331,6 +333,8 @@ class Post < Cybertrain::Model
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
+    @title__was = @title
+    @title__saved_was = @title__was
     mark_persisted!
     nil
   end
@@ -355,6 +359,81 @@ class Post < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def title_changed? = @title != @title__was
+  def title_was = @title__was
+  def title_in_database = @title__was
+  def title_change = title_changed? ? [@title__was, title] : nil
+  def title_change_to_be_saved = title_changed? ? [@title__was, title] : nil
+  def will_save_change_to_title? = @title != @title__was
+  def saved_change_to_title? = @title__was != @title__saved_was
+  def saved_change_to_title = saved_change_to_title? ? [@title__saved_was, @title__was] : nil
+  def title_before_last_save = @title__saved_was
+  def title_previously_changed? = @title__was != @title__saved_was
+  def title_previously_was = @title__saved_was
+  def restore_title!
+    restore_attribute__dirty("title")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @title__saved_was = @title__was
+    @title__was = @title
+    nil
+  end
+
+  def clear_changes__dirty
+    @title__was = @title
+    @title__saved_was = @title__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "title" then @title__was = @title
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "title"
+      @title = @title__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

@@ -1,9 +1,9 @@
 ---
-source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
+source_sha256: 5d45bb4d94ec94a58ffff4c8c2c0c8aee66b1d256a9649d0cc350ce7a5d048c8
 ---
 # Modèles et base de données
 
-Ce que fait un modèle au-delà du scaffold&nbsp;: les migrations, les types de colonnes, les requêtes, les associations, les validations, les colonnes chiffrées, la pagination, les transactions, les règles que suivent sous Spinel les noms de colonnes et les clauses `order`, la reprise d’une base de données créée par Rails, et ce qui change sur MySQL.
+Ce que fait un modèle au-delà du scaffold&nbsp;: les migrations, les types de colonnes, les requêtes, les associations, les validations, le suivi des modifications, les colonnes chiffrées, la pagination, les transactions, les règles que suivent sous Spinel les noms de colonnes et les clauses `order`, la reprise d’une base de données créée par Rails, et ce qui change sur MySQL.
 
 ## Migrations
 
@@ -914,6 +914,39 @@ qui n’est aucun des trois. Une lambda,
 de nommer une méthode, tout comme un nom de `validate` que le fichier du
 modèle ne définit pas. `validates_with`, `validates_each`, `confirmation`,
 `acceptance` et `valid?(context)` ne sont pas disponibles.
+
+## Suivi des modifications (dirty tracking)
+
+Un enregistrement sait quels attributs ont reçu une valeur différente de celle que détient la base de données, avec les noms de Rails (ActiveModel::Dirty). La valeur de la base est celle qui a été chargée, ou écrite par la dernière sauvegarde&nbsp;; pour un nouvel enregistrement, c’est la valeur par défaut de la colonne. Par colonne, pour un `title`&nbsp;:
+
+| Méthode | Répond |
+| --- | --- |
+| `title_changed?`, `will_save_change_to_title?` | si la valeur diffère de celle de la base |
+| `title_was`, `title_in_database` | la valeur de la base, du même type que le lecteur |
+| `title_change`, `title_change_to_be_saved` | `[avant, après]`, ou nil sans modification |
+| `saved_change_to_title?`, `title_previously_changed?` | si la dernière sauvegarde l’a modifiée |
+| `saved_change_to_title` | `[avant, après]` de la dernière sauvegarde, ou nil |
+| `title_before_last_save`, `title_previously_was` | la valeur avant la dernière sauvegarde |
+| `restore_title!` | réaffecte la valeur de la base |
+
+Pour l’enregistrement entier&nbsp;: `changed?`, `has_changes_to_save?`, `changed` (les noms de colonnes, dans l’ordre du schéma), `changed_attribute_names_to_save`, `attribute_changed?(:title)`, `will_save_change_to_attribute?(:title)`, `saved_changes?`, `saved_change_to_attribute?(:title)`, `attribute_previously_changed?(:title)`, `changes`, `changes_to_save`, `saved_changes`, `previous_changes`, `restore_attributes`, `clear_changes_information` et `changes_applied`. `changes` et ses semblables associent à un nom de colonne `[avant, après]`, chaque valeur typée comme le lecteur la répond (un Time, true ou false, le Hash d’une colonne json, le libellé d’un enum).
+
+```ruby
+class Post
+  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
+  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+end
+```
+
+Comme dans Rails 5.1 et après, un rappel `before_*` voit la modification en attente (`title_changed?`), et un rappel `after_save`, `after_create` ou `after_update` la voit comme sauvegardée&nbsp;: là, `title_changed?` est faux et `saved_change_to_title?` vrai. `reload` et `update_columns` ne laissent rien à sauvegarder pour les colonnes qu’ils lisent ou écrivent.
+
+Ce qui diffère de Rails&nbsp;:
+
+- Une String modifiée sur place (`post.title << "!"`) n’est pas une modification&nbsp;: l’instantané est la même String. Affectez-en une nouvelle. Le Hash d’une colonne json modifié sur place (`post.meta["k"] = 2`) en est une, comme dans Rails.
+- `title_changed?(from:, to:)` et `attribute_will_change!` ne sont pas disponibles.
+- Une sauvegarde annulée (une exception dans `transaction`) garde les modifications qu’elle avait déjà passées aux modifications sauvegardées.
+- Une sauvegarde écrit toujours toutes les colonnes, `updated_at` compris, même quand rien n’a changé.
+- Une colonne ou une association nommée comme l’une de ces méthodes garde son propre lecteur, et la méthode n’est pas générée.
 
 ## Colonnes chiffrées
 

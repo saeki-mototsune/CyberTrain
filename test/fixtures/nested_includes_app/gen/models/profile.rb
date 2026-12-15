@@ -290,6 +290,10 @@ class Profile < Cybertrain::Model
     super()
     @author_id = 0
     @bio = ""
+    @author_id__was = @author_id
+    @author_id__saved_was = @author_id__was
+    @bio__was = @bio
+    @bio__saved_was = @bio__was
     @author_loaded = false
     @author_loaded_key = 0
     @author_record = nil
@@ -306,6 +310,10 @@ class Profile < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @author_id = Cybertrain::Cast.int(row["author_id"])
     @bio = Cybertrain::Cast.str(row["bio"])
+    @author_id__was = @author_id
+    @author_id__saved_was = @author_id__was
+    @bio__was = @bio
+    @bio__saved_was = @bio__was
     mark_persisted!
     nil
   end
@@ -332,6 +340,106 @@ class Profile < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def author_id_changed? = @author_id != @author_id__was
+  def author_id_was = @author_id__was
+  def author_id_in_database = @author_id__was
+  def author_id_change = author_id_changed? ? [@author_id__was, author_id] : nil
+  def author_id_change_to_be_saved = author_id_changed? ? [@author_id__was, author_id] : nil
+  def will_save_change_to_author_id? = @author_id != @author_id__was
+  def saved_change_to_author_id? = @author_id__was != @author_id__saved_was
+  def saved_change_to_author_id = saved_change_to_author_id? ? [@author_id__saved_was, @author_id__was] : nil
+  def author_id_before_last_save = @author_id__saved_was
+  def author_id_previously_changed? = @author_id__was != @author_id__saved_was
+  def author_id_previously_was = @author_id__saved_was
+  def restore_author_id!
+    restore_attribute__dirty("author_id")
+    nil
+  end
+
+  def bio_changed? = @bio != @bio__was
+  def bio_was = @bio__was
+  def bio_in_database = @bio__was
+  def bio_change = bio_changed? ? [@bio__was, bio] : nil
+  def bio_change_to_be_saved = bio_changed? ? [@bio__was, bio] : nil
+  def will_save_change_to_bio? = @bio != @bio__was
+  def saved_change_to_bio? = @bio__was != @bio__saved_was
+  def saved_change_to_bio = saved_change_to_bio? ? [@bio__saved_was, @bio__was] : nil
+  def bio_before_last_save = @bio__saved_was
+  def bio_previously_changed? = @bio__was != @bio__saved_was
+  def bio_previously_was = @bio__saved_was
+  def restore_bio!
+    restore_attribute__dirty("bio")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "author_id" if saved ? @author_id__was != @author_id__saved_was : @author_id != @author_id__was
+    names << "bio" if saved ? @bio__was != @bio__saved_was : @bio != @bio__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "author_id" then [saved ? @author_id__saved_was : @author_id__was, saved ? @author_id__was : self.author_id]
+    when "bio" then [saved ? @bio__saved_was : @bio__was, saved ? @bio__was : self.bio]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @author_id__saved_was = @author_id__was
+    @author_id__was = @author_id
+    @bio__saved_was = @bio__was
+    @bio__was = @bio
+    nil
+  end
+
+  def clear_changes__dirty
+    @author_id__was = @author_id
+    @author_id__saved_was = @author_id__was
+    @bio__was = @bio
+    @bio__saved_was = @bio__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "author_id" then @author_id__was = @author_id
+    when "bio" then @bio__was = @bio
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "author_id"
+      @author_id = @author_id__was
+    when "bio"
+      @bio = @bio__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

@@ -212,6 +212,10 @@ class ReleaseNote < Cybertrain::Model
     super()
     @request_id = ""
     @release = nil
+    @request_id__was = @request_id
+    @request_id__saved_was = @request_id__was
+    @release__was = @release
+    @release__saved_was = @release__was
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -225,6 +229,10 @@ class ReleaseNote < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @request_id = Cybertrain::Cast.str(row["request_id"])
     @release = Cybertrain::Cast.binary_or_nil(row["release"])
+    @request_id__was = @request_id
+    @request_id__saved_was = @request_id__was
+    @release__was = @release
+    @release__saved_was = @release__was
     mark_persisted!
     nil
   end
@@ -251,6 +259,106 @@ class ReleaseNote < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def request_id_changed? = @request_id != @request_id__was
+  def request_id_was = @request_id__was
+  def request_id_in_database = @request_id__was
+  def request_id_change = request_id_changed? ? [@request_id__was, request_id] : nil
+  def request_id_change_to_be_saved = request_id_changed? ? [@request_id__was, request_id] : nil
+  def will_save_change_to_request_id? = @request_id != @request_id__was
+  def saved_change_to_request_id? = @request_id__was != @request_id__saved_was
+  def saved_change_to_request_id = saved_change_to_request_id? ? [@request_id__saved_was, @request_id__was] : nil
+  def request_id_before_last_save = @request_id__saved_was
+  def request_id_previously_changed? = @request_id__was != @request_id__saved_was
+  def request_id_previously_was = @request_id__saved_was
+  def restore_request_id!
+    restore_attribute__dirty("request_id")
+    nil
+  end
+
+  def release_changed? = @release != @release__was
+  def release_was = @release__was
+  def release_in_database = @release__was
+  def release_change = release_changed? ? [@release__was, release] : nil
+  def release_change_to_be_saved = release_changed? ? [@release__was, release] : nil
+  def will_save_change_to_release? = @release != @release__was
+  def saved_change_to_release? = @release__was != @release__saved_was
+  def saved_change_to_release = saved_change_to_release? ? [@release__saved_was, @release__was] : nil
+  def release_before_last_save = @release__saved_was
+  def release_previously_changed? = @release__was != @release__saved_was
+  def release_previously_was = @release__saved_was
+  def restore_release!
+    restore_attribute__dirty("release")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "request_id" if saved ? @request_id__was != @request_id__saved_was : @request_id != @request_id__was
+    names << "release" if saved ? @release__was != @release__saved_was : @release != @release__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "request_id" then [saved ? @request_id__saved_was : @request_id__was, saved ? @request_id__was : self.request_id]
+    when "release" then [saved ? @release__saved_was : @release__was, saved ? @release__was : self.release]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @request_id__saved_was = @request_id__was
+    @request_id__was = @request_id
+    @release__saved_was = @release__was
+    @release__was = @release
+    nil
+  end
+
+  def clear_changes__dirty
+    @request_id__was = @request_id
+    @request_id__saved_was = @request_id__was
+    @release__was = @release
+    @release__saved_was = @release__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "request_id" then @request_id__was = @request_id
+    when "release" then @release__was = @release
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "request_id"
+      @request_id = @request_id__was
+    when "release"
+      @release = @release__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

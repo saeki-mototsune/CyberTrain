@@ -355,6 +355,14 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         @body = nil
         @created_at = nil
         @updated_at = nil
+        @title__was = @title
+        @title__saved_was = @title__was
+        @body__was = @body
+        @body__saved_was = @body__was
+        @created_at__was = @created_at
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = @updated_at
+        @updated_at__saved_was = @updated_at__was
         @comments_preloaded = nil
         assign_attributes(attrs) unless attrs.empty?
       end
@@ -371,6 +379,14 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         @body = Cybertrain::Cast.str_or_nil(row["body"])
         @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
         @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+        @title__was = @title
+        @title__saved_was = @title__was
+        @body__was = @body
+        @body__saved_was = @body__was
+        @created_at__was = @created_at
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = @updated_at
+        @updated_at__saved_was = @updated_at__was
         mark_persisted!
         nil
       end
@@ -401,6 +417,156 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def assign_attributes(attrs)
         attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
         self
+      end
+
+      def title_changed? = @title != @title__was
+      def title_was = @title__was
+      def title_in_database = @title__was
+      def title_change = title_changed? ? [@title__was, title] : nil
+      def title_change_to_be_saved = title_changed? ? [@title__was, title] : nil
+      def will_save_change_to_title? = @title != @title__was
+      def saved_change_to_title? = @title__was != @title__saved_was
+      def saved_change_to_title = saved_change_to_title? ? [@title__saved_was, @title__was] : nil
+      def title_before_last_save = @title__saved_was
+      def title_previously_changed? = @title__was != @title__saved_was
+      def title_previously_was = @title__saved_was
+      def restore_title!
+        restore_attribute__dirty("title")
+        nil
+      end
+
+      def body_changed? = @body != @body__was
+      def body_was = @body__was
+      def body_in_database = @body__was
+      def body_change = body_changed? ? [@body__was, body] : nil
+      def body_change_to_be_saved = body_changed? ? [@body__was, body] : nil
+      def will_save_change_to_body? = @body != @body__was
+      def saved_change_to_body? = @body__was != @body__saved_was
+      def saved_change_to_body = saved_change_to_body? ? [@body__saved_was, @body__was] : nil
+      def body_before_last_save = @body__saved_was
+      def body_previously_changed? = @body__was != @body__saved_was
+      def body_previously_was = @body__saved_was
+      def restore_body!
+        restore_attribute__dirty("body")
+        nil
+      end
+
+      def created_at_changed? = @created_at != @created_at__was
+      def created_at_was = @created_at__was
+      def created_at_in_database = @created_at__was
+      def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+      def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+      def will_save_change_to_created_at? = @created_at != @created_at__was
+      def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+      def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+      def created_at_before_last_save = @created_at__saved_was
+      def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+      def created_at_previously_was = @created_at__saved_was
+      def restore_created_at!
+        restore_attribute__dirty("created_at")
+        nil
+      end
+
+      def updated_at_changed? = @updated_at != @updated_at__was
+      def updated_at_was = @updated_at__was
+      def updated_at_in_database = @updated_at__was
+      def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+      def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+      def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+      def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+      def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+      def updated_at_before_last_save = @updated_at__saved_was
+      def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+      def updated_at_previously_was = @updated_at__saved_was
+      def restore_updated_at!
+        restore_attribute__dirty("updated_at")
+        nil
+      end
+
+      def changed_names__dirty(saved)
+        names = Cybertrain::Dirty.no_names
+        names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
+        names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+        names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+        names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+        names
+      end
+
+      def change_pair__dirty(name, saved)
+        case name
+        when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
+        when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+        when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+        when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+        else Cybertrain::Dirty.pair_of(nil, nil)
+        end
+      end
+
+      def changes_applied__dirty
+        @title__saved_was = @title__was
+        @title__was = @title
+        @body__saved_was = @body__was
+        @body__was = @body
+        @created_at__saved_was = @created_at__was
+        @created_at__was = @created_at
+        @updated_at__saved_was = @updated_at__was
+        @updated_at__was = @updated_at
+        nil
+      end
+
+      def clear_changes__dirty
+        @title__was = @title
+        @title__saved_was = @title__was
+        @body__was = @body
+        @body__saved_was = @body__was
+        @created_at__was = @created_at
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = @updated_at
+        @updated_at__saved_was = @updated_at__was
+        nil
+      end
+
+      def clear_attribute_change__dirty(name)
+        case Cybertrain::Key.string_of(name)
+        when "title" then @title__was = @title
+        when "body" then @body__was = @body
+        when "created_at" then @created_at__was = @created_at
+        when "updated_at" then @updated_at__was = @updated_at
+        end
+        nil
+      end
+
+      def restore_attribute__dirty(name)
+        case name
+        when "title"
+          @title = @title__was
+        when "body"
+          @body = @body__was
+        when "created_at"
+          @created_at = @created_at__was
+        when "updated_at"
+          @updated_at = @updated_at__was
+        end
+        nil
+      end
+
+      def changed = changed_names__dirty(false)
+      def changed_attribute_names_to_save = changed_names__dirty(false)
+      def changes = changes_of__dirty(false)
+      def changes_to_save = changes_of__dirty(false)
+      def saved_changes = changes_of__dirty(true)
+      def previous_changes = changes_of__dirty(true)
+      def changes_applied = changes_applied__dirty
+      def clear_changes_information = clear_changes__dirty
+      def restore_attributes
+        changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+        nil
+      end
+
+      def changes_of__dirty(saved)
+        out = Cybertrain::Dirty.no_changes
+        changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+        out
       end
 
       def to_row
@@ -884,6 +1050,16 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         @body = ""
         @created_at = nil
         @updated_at = nil
+        @post_id__was = @post_id
+        @post_id__saved_was = @post_id__was
+        @author__was = @author
+        @author__saved_was = @author__was
+        @body__was = @body
+        @body__saved_was = @body__was
+        @created_at__was = @created_at
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = @updated_at
+        @updated_at__saved_was = @updated_at__was
         @post_loaded = false
         @post_loaded_key = 0
         @post_record = nil
@@ -903,6 +1079,16 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         @body = Cybertrain::Cast.str(row["body"])
         @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
         @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+        @post_id__was = @post_id
+        @post_id__saved_was = @post_id__was
+        @author__was = @author
+        @author__saved_was = @author__was
+        @body__was = @body
+        @body__saved_was = @body__was
+        @created_at__was = @created_at
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = @updated_at
+        @updated_at__saved_was = @updated_at__was
         mark_persisted!
         nil
       end
@@ -935,6 +1121,181 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def assign_attributes(attrs)
         attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
         self
+      end
+
+      def post_id_changed? = @post_id != @post_id__was
+      def post_id_was = @post_id__was
+      def post_id_in_database = @post_id__was
+      def post_id_change = post_id_changed? ? [@post_id__was, post_id] : nil
+      def post_id_change_to_be_saved = post_id_changed? ? [@post_id__was, post_id] : nil
+      def will_save_change_to_post_id? = @post_id != @post_id__was
+      def saved_change_to_post_id? = @post_id__was != @post_id__saved_was
+      def saved_change_to_post_id = saved_change_to_post_id? ? [@post_id__saved_was, @post_id__was] : nil
+      def post_id_before_last_save = @post_id__saved_was
+      def post_id_previously_changed? = @post_id__was != @post_id__saved_was
+      def post_id_previously_was = @post_id__saved_was
+      def restore_post_id!
+        restore_attribute__dirty("post_id")
+        nil
+      end
+
+      def author_changed? = @author != @author__was
+      def author_was = @author__was
+      def author_in_database = @author__was
+      def author_change = author_changed? ? [@author__was, author] : nil
+      def author_change_to_be_saved = author_changed? ? [@author__was, author] : nil
+      def will_save_change_to_author? = @author != @author__was
+      def saved_change_to_author? = @author__was != @author__saved_was
+      def saved_change_to_author = saved_change_to_author? ? [@author__saved_was, @author__was] : nil
+      def author_before_last_save = @author__saved_was
+      def author_previously_changed? = @author__was != @author__saved_was
+      def author_previously_was = @author__saved_was
+      def restore_author!
+        restore_attribute__dirty("author")
+        nil
+      end
+
+      def body_changed? = @body != @body__was
+      def body_was = @body__was
+      def body_in_database = @body__was
+      def body_change = body_changed? ? [@body__was, body] : nil
+      def body_change_to_be_saved = body_changed? ? [@body__was, body] : nil
+      def will_save_change_to_body? = @body != @body__was
+      def saved_change_to_body? = @body__was != @body__saved_was
+      def saved_change_to_body = saved_change_to_body? ? [@body__saved_was, @body__was] : nil
+      def body_before_last_save = @body__saved_was
+      def body_previously_changed? = @body__was != @body__saved_was
+      def body_previously_was = @body__saved_was
+      def restore_body!
+        restore_attribute__dirty("body")
+        nil
+      end
+
+      def created_at_changed? = @created_at != @created_at__was
+      def created_at_was = @created_at__was
+      def created_at_in_database = @created_at__was
+      def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+      def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+      def will_save_change_to_created_at? = @created_at != @created_at__was
+      def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+      def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+      def created_at_before_last_save = @created_at__saved_was
+      def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+      def created_at_previously_was = @created_at__saved_was
+      def restore_created_at!
+        restore_attribute__dirty("created_at")
+        nil
+      end
+
+      def updated_at_changed? = @updated_at != @updated_at__was
+      def updated_at_was = @updated_at__was
+      def updated_at_in_database = @updated_at__was
+      def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+      def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+      def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+      def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+      def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+      def updated_at_before_last_save = @updated_at__saved_was
+      def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+      def updated_at_previously_was = @updated_at__saved_was
+      def restore_updated_at!
+        restore_attribute__dirty("updated_at")
+        nil
+      end
+
+      def changed_names__dirty(saved)
+        names = Cybertrain::Dirty.no_names
+        names << "post_id" if saved ? @post_id__was != @post_id__saved_was : @post_id != @post_id__was
+        names << "author" if saved ? @author__was != @author__saved_was : @author != @author__was
+        names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+        names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+        names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+        names
+      end
+
+      def change_pair__dirty(name, saved)
+        case name
+        when "post_id" then [saved ? @post_id__saved_was : @post_id__was, saved ? @post_id__was : self.post_id]
+        when "author" then [saved ? @author__saved_was : @author__was, saved ? @author__was : self.author]
+        when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+        when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+        when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+        else Cybertrain::Dirty.pair_of(nil, nil)
+        end
+      end
+
+      def changes_applied__dirty
+        @post_id__saved_was = @post_id__was
+        @post_id__was = @post_id
+        @author__saved_was = @author__was
+        @author__was = @author
+        @body__saved_was = @body__was
+        @body__was = @body
+        @created_at__saved_was = @created_at__was
+        @created_at__was = @created_at
+        @updated_at__saved_was = @updated_at__was
+        @updated_at__was = @updated_at
+        nil
+      end
+
+      def clear_changes__dirty
+        @post_id__was = @post_id
+        @post_id__saved_was = @post_id__was
+        @author__was = @author
+        @author__saved_was = @author__was
+        @body__was = @body
+        @body__saved_was = @body__was
+        @created_at__was = @created_at
+        @created_at__saved_was = @created_at__was
+        @updated_at__was = @updated_at
+        @updated_at__saved_was = @updated_at__was
+        nil
+      end
+
+      def clear_attribute_change__dirty(name)
+        case Cybertrain::Key.string_of(name)
+        when "post_id" then @post_id__was = @post_id
+        when "author" then @author__was = @author
+        when "body" then @body__was = @body
+        when "created_at" then @created_at__was = @created_at
+        when "updated_at" then @updated_at__was = @updated_at
+        end
+        nil
+      end
+
+      def restore_attribute__dirty(name)
+        case name
+        when "post_id"
+          @post_id = @post_id__was
+        when "author"
+          @author = @author__was
+        when "body"
+          @body = @body__was
+        when "created_at"
+          @created_at = @created_at__was
+        when "updated_at"
+          @updated_at = @updated_at__was
+        end
+        nil
+      end
+
+      def changed = changed_names__dirty(false)
+      def changed_attribute_names_to_save = changed_names__dirty(false)
+      def changes = changes_of__dirty(false)
+      def changes_to_save = changes_of__dirty(false)
+      def saved_changes = changes_of__dirty(true)
+      def previous_changes = changes_of__dirty(true)
+      def changes_applied = changes_applied__dirty
+      def clear_changes_information = clear_changes__dirty
+      def restore_attributes
+        changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+        nil
+      end
+
+      def changes_of__dirty(saved)
+        out = Cybertrain::Dirty.no_changes
+        changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+        out
       end
 
       def to_row
@@ -1329,6 +1690,12 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         @active = false
         @score = nil
         @group = nil
+        @active__was = @active
+        @active__saved_was = @active__was
+        @score__was = @score
+        @score__saved_was = @score__was
+        @group__was = @group
+        @group__saved_was = @group__was
         assign_attributes(attrs) unless attrs.empty?
       end
 
@@ -1343,6 +1710,12 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         @active = Cybertrain::Cast.bool(row["active"])
         @score = Cybertrain::Cast.float_or_nil(row["score"])
         @group = Cybertrain::Cast.str_or_nil(row["group"])
+        @active__was = @active
+        @active__saved_was = @active__was
+        @score__was = @score
+        @score__saved_was = @score__was
+        @group__was = @group
+        @group__saved_was = @group__was
         mark_persisted!
         nil
       end
@@ -1371,6 +1744,131 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def assign_attributes(attrs)
         attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
         self
+      end
+
+      def active_changed? = @active != @active__was
+      def active_was = @active__was
+      def active_in_database = @active__was
+      def active_change = active_changed? ? [@active__was, active] : nil
+      def active_change_to_be_saved = active_changed? ? [@active__was, active] : nil
+      def will_save_change_to_active? = @active != @active__was
+      def saved_change_to_active? = @active__was != @active__saved_was
+      def saved_change_to_active = saved_change_to_active? ? [@active__saved_was, @active__was] : nil
+      def active_before_last_save = @active__saved_was
+      def active_previously_changed? = @active__was != @active__saved_was
+      def active_previously_was = @active__saved_was
+      def restore_active!
+        restore_attribute__dirty("active")
+        nil
+      end
+
+      def score_changed? = @score != @score__was
+      def score_was = @score__was
+      def score_in_database = @score__was
+      def score_change = score_changed? ? [@score__was, score] : nil
+      def score_change_to_be_saved = score_changed? ? [@score__was, score] : nil
+      def will_save_change_to_score? = @score != @score__was
+      def saved_change_to_score? = @score__was != @score__saved_was
+      def saved_change_to_score = saved_change_to_score? ? [@score__saved_was, @score__was] : nil
+      def score_before_last_save = @score__saved_was
+      def score_previously_changed? = @score__was != @score__saved_was
+      def score_previously_was = @score__saved_was
+      def restore_score!
+        restore_attribute__dirty("score")
+        nil
+      end
+
+      def group_changed? = @group != @group__was
+      def group_was = @group__was
+      def group_in_database = @group__was
+      def group_change = group_changed? ? [@group__was, group] : nil
+      def group_change_to_be_saved = group_changed? ? [@group__was, group] : nil
+      def will_save_change_to_group? = @group != @group__was
+      def saved_change_to_group? = @group__was != @group__saved_was
+      def saved_change_to_group = saved_change_to_group? ? [@group__saved_was, @group__was] : nil
+      def group_before_last_save = @group__saved_was
+      def group_previously_changed? = @group__was != @group__saved_was
+      def group_previously_was = @group__saved_was
+      def restore_group!
+        restore_attribute__dirty("group")
+        nil
+      end
+
+      def changed_names__dirty(saved)
+        names = Cybertrain::Dirty.no_names
+        names << "active" if saved ? @active__was != @active__saved_was : @active != @active__was
+        names << "score" if saved ? @score__was != @score__saved_was : @score != @score__was
+        names << "group" if saved ? @group__was != @group__saved_was : @group != @group__was
+        names
+      end
+
+      def change_pair__dirty(name, saved)
+        case name
+        when "active" then [saved ? @active__saved_was : @active__was, saved ? @active__was : self.active]
+        when "score" then [saved ? @score__saved_was : @score__was, saved ? @score__was : self.score]
+        when "group" then [saved ? @group__saved_was : @group__was, saved ? @group__was : self.group]
+        else Cybertrain::Dirty.pair_of(nil, nil)
+        end
+      end
+
+      def changes_applied__dirty
+        @active__saved_was = @active__was
+        @active__was = @active
+        @score__saved_was = @score__was
+        @score__was = @score
+        @group__saved_was = @group__was
+        @group__was = @group
+        nil
+      end
+
+      def clear_changes__dirty
+        @active__was = @active
+        @active__saved_was = @active__was
+        @score__was = @score
+        @score__saved_was = @score__was
+        @group__was = @group
+        @group__saved_was = @group__was
+        nil
+      end
+
+      def clear_attribute_change__dirty(name)
+        case Cybertrain::Key.string_of(name)
+        when "active" then @active__was = @active
+        when "score" then @score__was = @score
+        when "group" then @group__was = @group
+        end
+        nil
+      end
+
+      def restore_attribute__dirty(name)
+        case name
+        when "active"
+          @active = @active__was
+        when "score"
+          @score = @score__was
+        when "group"
+          @group = @group__was
+        end
+        nil
+      end
+
+      def changed = changed_names__dirty(false)
+      def changed_attribute_names_to_save = changed_names__dirty(false)
+      def changes = changes_of__dirty(false)
+      def changes_to_save = changes_of__dirty(false)
+      def saved_changes = changes_of__dirty(true)
+      def previous_changes = changes_of__dirty(true)
+      def changes_applied = changes_applied__dirty
+      def clear_changes_information = clear_changes__dirty
+      def restore_attributes
+        changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+        nil
+      end
+
+      def changes_of__dirty(saved)
+        out = Cybertrain::Dirty.no_changes
+        changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+        out
       end
 
       def to_row

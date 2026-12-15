@@ -377,6 +377,30 @@ class Post < Cybertrain::Model
     @hidden = 0
     @created_at = nil
     @updated_at = nil
+    @title__was = @title
+    @title__saved_was = @title__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @views__was = @views
+    @views__saved_was = @views__was
+    @price__was = @price
+    @price__saved_was = @price__was
+    @comments_count__was = @comments_count
+    @comments_count__saved_was = @comments_count__was
+    @meta__was_json = Cybertrain::Cast.json_text(@meta)
+    @meta__saved_was_json = @meta__was_json
+    @published_on__was = @published_on
+    @published_on__saved_was = @published_on__was
+    @secret_note__was = @secret_note
+    @secret_note__saved_was = @secret_note__was
+    @thumbnail__was = @thumbnail
+    @thumbnail__saved_was = @thumbnail__was
+    @hidden__was = @hidden
+    @hidden__saved_was = @hidden__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     @comments_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
   end
@@ -402,6 +426,30 @@ class Post < Cybertrain::Model
     @hidden = Cybertrain::Cast.int(row["hidden"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @title__was = @title
+    @title__saved_was = @title__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @views__was = @views
+    @views__saved_was = @views__was
+    @price__was = @price
+    @price__saved_was = @price__was
+    @comments_count__was = @comments_count
+    @comments_count__saved_was = @comments_count__was
+    @meta__was_json = @meta__json
+    @meta__saved_was_json = @meta__was_json
+    @published_on__was = @published_on
+    @published_on__saved_was = @published_on__was
+    @secret_note__was = @secret_note
+    @secret_note__saved_was = @secret_note__was
+    @thumbnail__was = @thumbnail
+    @thumbnail__saved_was = @thumbnail__was
+    @hidden__was = @hidden
+    @hidden__saved_was = @hidden__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     mark_persisted!
     nil
   end
@@ -448,6 +496,357 @@ class Post < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def title_changed? = @title != @title__was
+  def title_was = @title__was
+  def title_in_database = @title__was
+  def title_change = title_changed? ? [@title__was, title] : nil
+  def title_change_to_be_saved = title_changed? ? [@title__was, title] : nil
+  def will_save_change_to_title? = @title != @title__was
+  def saved_change_to_title? = @title__was != @title__saved_was
+  def saved_change_to_title = saved_change_to_title? ? [@title__saved_was, @title__was] : nil
+  def title_before_last_save = @title__saved_was
+  def title_previously_changed? = @title__was != @title__saved_was
+  def title_previously_was = @title__saved_was
+  def restore_title!
+    restore_attribute__dirty("title")
+    nil
+  end
+
+  def body_changed? = @body != @body__was
+  def body_was = @body__was
+  def body_in_database = @body__was
+  def body_change = body_changed? ? [@body__was, body] : nil
+  def body_change_to_be_saved = body_changed? ? [@body__was, body] : nil
+  def will_save_change_to_body? = @body != @body__was
+  def saved_change_to_body? = @body__was != @body__saved_was
+  def saved_change_to_body = saved_change_to_body? ? [@body__saved_was, @body__was] : nil
+  def body_before_last_save = @body__saved_was
+  def body_previously_changed? = @body__was != @body__saved_was
+  def body_previously_was = @body__saved_was
+  def restore_body!
+    restore_attribute__dirty("body")
+    nil
+  end
+
+  def views_changed? = @views != @views__was
+  def views_was = @views__was
+  def views_in_database = @views__was
+  def views_change = views_changed? ? [@views__was, views] : nil
+  def views_change_to_be_saved = views_changed? ? [@views__was, views] : nil
+  def will_save_change_to_views? = @views != @views__was
+  def saved_change_to_views? = @views__was != @views__saved_was
+  def saved_change_to_views = saved_change_to_views? ? [@views__saved_was, @views__was] : nil
+  def views_before_last_save = @views__saved_was
+  def views_previously_changed? = @views__was != @views__saved_was
+  def views_previously_was = @views__saved_was
+  def restore_views!
+    restore_attribute__dirty("views")
+    nil
+  end
+
+  def price_changed? = @price != @price__was
+  def price_was = @price__was
+  def price_in_database = @price__was
+  def price_change = price_changed? ? [@price__was, price] : nil
+  def price_change_to_be_saved = price_changed? ? [@price__was, price] : nil
+  def will_save_change_to_price? = @price != @price__was
+  def saved_change_to_price? = @price__was != @price__saved_was
+  def saved_change_to_price = saved_change_to_price? ? [@price__saved_was, @price__was] : nil
+  def price_before_last_save = @price__saved_was
+  def price_previously_changed? = @price__was != @price__saved_was
+  def price_previously_was = @price__saved_was
+  def restore_price!
+    restore_attribute__dirty("price")
+    nil
+  end
+
+  def comments_count_changed? = @comments_count != @comments_count__was
+  def comments_count_was = @comments_count__was
+  def comments_count_in_database = @comments_count__was
+  def comments_count_change = comments_count_changed? ? [@comments_count__was, comments_count] : nil
+  def comments_count_change_to_be_saved = comments_count_changed? ? [@comments_count__was, comments_count] : nil
+  def will_save_change_to_comments_count? = @comments_count != @comments_count__was
+  def saved_change_to_comments_count? = @comments_count__was != @comments_count__saved_was
+  def saved_change_to_comments_count = saved_change_to_comments_count? ? [@comments_count__saved_was, @comments_count__was] : nil
+  def comments_count_before_last_save = @comments_count__saved_was
+  def comments_count_previously_changed? = @comments_count__was != @comments_count__saved_was
+  def comments_count_previously_was = @comments_count__saved_was
+  def restore_comments_count!
+    restore_attribute__dirty("comments_count")
+    nil
+  end
+
+  def meta_changed? = Cybertrain::Dirty.json_changed?(@meta, @meta__was_json)
+  def meta_was = Cybertrain::Cast.hash_or_nil(@meta__was_json)
+  def meta_in_database = Cybertrain::Cast.hash_or_nil(@meta__was_json)
+  def meta_change = meta_changed? ? [Cybertrain::Cast.hash_or_nil(@meta__was_json), meta] : nil
+  def meta_change_to_be_saved = meta_changed? ? [Cybertrain::Cast.hash_or_nil(@meta__was_json), meta] : nil
+  def will_save_change_to_meta? = Cybertrain::Dirty.json_changed?(@meta, @meta__was_json)
+  def saved_change_to_meta? = Cybertrain::Dirty.json_text_changed?(@meta__was_json, @meta__saved_was_json)
+  def saved_change_to_meta = saved_change_to_meta? ? [Cybertrain::Cast.hash_or_nil(@meta__saved_was_json), Cybertrain::Cast.hash_or_nil(@meta__was_json)] : nil
+  def meta_before_last_save = Cybertrain::Cast.hash_or_nil(@meta__saved_was_json)
+  def meta_previously_changed? = Cybertrain::Dirty.json_text_changed?(@meta__was_json, @meta__saved_was_json)
+  def meta_previously_was = Cybertrain::Cast.hash_or_nil(@meta__saved_was_json)
+  def restore_meta!
+    restore_attribute__dirty("meta")
+    nil
+  end
+
+  def published_on_changed? = @published_on != @published_on__was
+  def published_on_was = @published_on__was
+  def published_on_in_database = @published_on__was
+  def published_on_change = published_on_changed? ? [@published_on__was, published_on] : nil
+  def published_on_change_to_be_saved = published_on_changed? ? [@published_on__was, published_on] : nil
+  def will_save_change_to_published_on? = @published_on != @published_on__was
+  def saved_change_to_published_on? = @published_on__was != @published_on__saved_was
+  def saved_change_to_published_on = saved_change_to_published_on? ? [@published_on__saved_was, @published_on__was] : nil
+  def published_on_before_last_save = @published_on__saved_was
+  def published_on_previously_changed? = @published_on__was != @published_on__saved_was
+  def published_on_previously_was = @published_on__saved_was
+  def restore_published_on!
+    restore_attribute__dirty("published_on")
+    nil
+  end
+
+  def secret_note_changed? = @secret_note != @secret_note__was
+  def secret_note_was = @secret_note__was
+  def secret_note_in_database = @secret_note__was
+  def secret_note_change = secret_note_changed? ? [@secret_note__was, secret_note] : nil
+  def secret_note_change_to_be_saved = secret_note_changed? ? [@secret_note__was, secret_note] : nil
+  def will_save_change_to_secret_note? = @secret_note != @secret_note__was
+  def saved_change_to_secret_note? = @secret_note__was != @secret_note__saved_was
+  def saved_change_to_secret_note = saved_change_to_secret_note? ? [@secret_note__saved_was, @secret_note__was] : nil
+  def secret_note_before_last_save = @secret_note__saved_was
+  def secret_note_previously_changed? = @secret_note__was != @secret_note__saved_was
+  def secret_note_previously_was = @secret_note__saved_was
+  def restore_secret_note!
+    restore_attribute__dirty("secret_note")
+    nil
+  end
+
+  def thumbnail_changed? = @thumbnail != @thumbnail__was
+  def thumbnail_was = @thumbnail__was
+  def thumbnail_in_database = @thumbnail__was
+  def thumbnail_change = thumbnail_changed? ? [@thumbnail__was, thumbnail] : nil
+  def thumbnail_change_to_be_saved = thumbnail_changed? ? [@thumbnail__was, thumbnail] : nil
+  def will_save_change_to_thumbnail? = @thumbnail != @thumbnail__was
+  def saved_change_to_thumbnail? = @thumbnail__was != @thumbnail__saved_was
+  def saved_change_to_thumbnail = saved_change_to_thumbnail? ? [@thumbnail__saved_was, @thumbnail__was] : nil
+  def thumbnail_before_last_save = @thumbnail__saved_was
+  def thumbnail_previously_changed? = @thumbnail__was != @thumbnail__saved_was
+  def thumbnail_previously_was = @thumbnail__saved_was
+  def restore_thumbnail!
+    restore_attribute__dirty("thumbnail")
+    nil
+  end
+
+  def hidden_changed? = @hidden != @hidden__was
+  def hidden_was = @hidden__was
+  def hidden_in_database = @hidden__was
+  def hidden_change = hidden_changed? ? [@hidden__was, hidden] : nil
+  def hidden_change_to_be_saved = hidden_changed? ? [@hidden__was, hidden] : nil
+  def will_save_change_to_hidden? = @hidden != @hidden__was
+  def saved_change_to_hidden? = @hidden__was != @hidden__saved_was
+  def saved_change_to_hidden = saved_change_to_hidden? ? [@hidden__saved_was, @hidden__was] : nil
+  def hidden_before_last_save = @hidden__saved_was
+  def hidden_previously_changed? = @hidden__was != @hidden__saved_was
+  def hidden_previously_was = @hidden__saved_was
+  def restore_hidden!
+    restore_attribute__dirty("hidden")
+    nil
+  end
+
+  def created_at_changed? = @created_at != @created_at__was
+  def created_at_was = @created_at__was
+  def created_at_in_database = @created_at__was
+  def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+  def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+  def will_save_change_to_created_at? = @created_at != @created_at__was
+  def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+  def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+  def created_at_before_last_save = @created_at__saved_was
+  def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+  def created_at_previously_was = @created_at__saved_was
+  def restore_created_at!
+    restore_attribute__dirty("created_at")
+    nil
+  end
+
+  def updated_at_changed? = @updated_at != @updated_at__was
+  def updated_at_was = @updated_at__was
+  def updated_at_in_database = @updated_at__was
+  def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+  def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+  def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+  def updated_at_before_last_save = @updated_at__saved_was
+  def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+  def updated_at_previously_was = @updated_at__saved_was
+  def restore_updated_at!
+    restore_attribute__dirty("updated_at")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
+    names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+    names << "views" if saved ? @views__was != @views__saved_was : @views != @views__was
+    names << "price" if saved ? @price__was != @price__saved_was : @price != @price__was
+    names << "comments_count" if saved ? @comments_count__was != @comments_count__saved_was : @comments_count != @comments_count__was
+    names << "meta" if saved ? Cybertrain::Dirty.json_text_changed?(@meta__was_json, @meta__saved_was_json) : Cybertrain::Dirty.json_changed?(@meta, @meta__was_json)
+    names << "published_on" if saved ? @published_on__was != @published_on__saved_was : @published_on != @published_on__was
+    names << "secret_note" if saved ? @secret_note__was != @secret_note__saved_was : @secret_note != @secret_note__was
+    names << "thumbnail" if saved ? @thumbnail__was != @thumbnail__saved_was : @thumbnail != @thumbnail__was
+    names << "hidden" if saved ? @hidden__was != @hidden__saved_was : @hidden != @hidden__was
+    names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+    names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
+    when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+    when "views" then [saved ? @views__saved_was : @views__was, saved ? @views__was : self.views]
+    when "price" then [saved ? @price__saved_was : @price__was, saved ? @price__was : self.price]
+    when "comments_count" then [saved ? @comments_count__saved_was : @comments_count__was, saved ? @comments_count__was : self.comments_count]
+    when "meta" then [saved ? Cybertrain::Cast.hash_or_nil(@meta__saved_was_json) : Cybertrain::Cast.hash_or_nil(@meta__was_json), saved ? Cybertrain::Cast.hash_or_nil(@meta__was_json) : self.meta]
+    when "published_on" then [saved ? @published_on__saved_was : @published_on__was, saved ? @published_on__was : self.published_on]
+    when "secret_note" then [saved ? @secret_note__saved_was : @secret_note__was, saved ? @secret_note__was : self.secret_note]
+    when "thumbnail" then [saved ? @thumbnail__saved_was : @thumbnail__was, saved ? @thumbnail__was : self.thumbnail]
+    when "hidden" then [saved ? @hidden__saved_was : @hidden__was, saved ? @hidden__was : self.hidden]
+    when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+    when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @title__saved_was = @title__was
+    @title__was = @title
+    @body__saved_was = @body__was
+    @body__was = @body
+    @views__saved_was = @views__was
+    @views__was = @views
+    @price__saved_was = @price__was
+    @price__was = @price
+    @comments_count__saved_was = @comments_count__was
+    @comments_count__was = @comments_count
+    @meta__saved_was_json = @meta__was_json
+    @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+    @published_on__saved_was = @published_on__was
+    @published_on__was = @published_on
+    @secret_note__saved_was = @secret_note__was
+    @secret_note__was = @secret_note
+    @thumbnail__saved_was = @thumbnail__was
+    @thumbnail__was = @thumbnail
+    @hidden__saved_was = @hidden__was
+    @hidden__was = @hidden
+    @created_at__saved_was = @created_at__was
+    @created_at__was = @created_at
+    @updated_at__saved_was = @updated_at__was
+    @updated_at__was = @updated_at
+    nil
+  end
+
+  def clear_changes__dirty
+    @title__was = @title
+    @title__saved_was = @title__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @views__was = @views
+    @views__saved_was = @views__was
+    @price__was = @price
+    @price__saved_was = @price__was
+    @comments_count__was = @comments_count
+    @comments_count__saved_was = @comments_count__was
+    @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+    @meta__saved_was_json = @meta__was_json
+    @published_on__was = @published_on
+    @published_on__saved_was = @published_on__was
+    @secret_note__was = @secret_note
+    @secret_note__saved_was = @secret_note__was
+    @thumbnail__was = @thumbnail
+    @thumbnail__saved_was = @thumbnail__was
+    @hidden__was = @hidden
+    @hidden__saved_was = @hidden__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "title" then @title__was = @title
+    when "body" then @body__was = @body
+    when "views" then @views__was = @views
+    when "price" then @price__was = @price
+    when "comments_count" then @comments_count__was = @comments_count
+    when "meta" then @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+    when "published_on" then @published_on__was = @published_on
+    when "secret_note" then @secret_note__was = @secret_note
+    when "thumbnail" then @thumbnail__was = @thumbnail
+    when "hidden" then @hidden__was = @hidden
+    when "created_at" then @created_at__was = @created_at
+    when "updated_at" then @updated_at__was = @updated_at
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "title"
+      @title = @title__was
+    when "body"
+      @body = @body__was
+    when "views"
+      @views = @views__was
+    when "price"
+      @price = @price__was
+    when "comments_count"
+      @comments_count = @comments_count__was
+    when "meta"
+      @meta = Cybertrain::Cast::JSON_PENDING
+      @meta__json = @meta__was_json
+    when "published_on"
+      @published_on = @published_on__was
+    when "secret_note"
+      @secret_note = @secret_note__was
+    when "thumbnail"
+      @thumbnail = @thumbnail__was
+    when "hidden"
+      @hidden = @hidden__was
+    when "created_at"
+      @created_at = @created_at__was
+    when "updated_at"
+      @updated_at = @updated_at__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

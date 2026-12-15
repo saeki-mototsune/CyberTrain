@@ -378,6 +378,14 @@ class Task < Cybertrain::Model
     @priority__invalid = nil
     @kind = Cybertrain::Cast.str_or_nil(nil)
     @kind__invalid = nil
+    @title__was = @title
+    @title__saved_was = @title__was
+    @state__was = @state
+    @state__saved_was = @state__was
+    @priority__was = @priority
+    @priority__saved_was = @priority__was
+    @kind__was = @kind
+    @kind__saved_was = @kind__was
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -396,6 +404,14 @@ class Task < Cybertrain::Model
     @priority__invalid = nil
     @kind = Cybertrain::Cast.str_or_nil(row["kind"])
     @kind__invalid = nil
+    @title__was = @title
+    @title__saved_was = @title__was
+    @state__was = @state
+    @state__saved_was = @state__was
+    @priority__was = @priority
+    @priority__saved_was = @priority__was
+    @kind__was = @kind
+    @kind__saved_was = @kind__was
     mark_persisted!
     nil
   end
@@ -426,6 +442,159 @@ class Task < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def title_changed? = @title != @title__was
+  def title_was = @title__was
+  def title_in_database = @title__was
+  def title_change = title_changed? ? [@title__was, title] : nil
+  def title_change_to_be_saved = title_changed? ? [@title__was, title] : nil
+  def will_save_change_to_title? = @title != @title__was
+  def saved_change_to_title? = @title__was != @title__saved_was
+  def saved_change_to_title = saved_change_to_title? ? [@title__saved_was, @title__was] : nil
+  def title_before_last_save = @title__saved_was
+  def title_previously_changed? = @title__was != @title__saved_was
+  def title_previously_was = @title__saved_was
+  def restore_title!
+    restore_attribute__dirty("title")
+    nil
+  end
+
+  def state_changed? = @state != @state__was
+  def state_was = Task.state__enum_name(@state__was)
+  def state_in_database = Task.state__enum_name(@state__was)
+  def state_change = state_changed? ? [Task.state__enum_name(@state__was), state] : nil
+  def state_change_to_be_saved = state_changed? ? [Task.state__enum_name(@state__was), state] : nil
+  def will_save_change_to_state? = @state != @state__was
+  def saved_change_to_state? = @state__was != @state__saved_was
+  def saved_change_to_state = saved_change_to_state? ? [Task.state__enum_name(@state__saved_was), Task.state__enum_name(@state__was)] : nil
+  def state_before_last_save = Task.state__enum_name(@state__saved_was)
+  def state_previously_changed? = @state__was != @state__saved_was
+  def state_previously_was = Task.state__enum_name(@state__saved_was)
+  def restore_state!
+    restore_attribute__dirty("state")
+    nil
+  end
+
+  def priority_changed? = @priority != @priority__was
+  def priority_was = Task.priority__enum_name(@priority__was)
+  def priority_in_database = Task.priority__enum_name(@priority__was)
+  def priority_change = priority_changed? ? [Task.priority__enum_name(@priority__was), priority] : nil
+  def priority_change_to_be_saved = priority_changed? ? [Task.priority__enum_name(@priority__was), priority] : nil
+  def will_save_change_to_priority? = @priority != @priority__was
+  def saved_change_to_priority? = @priority__was != @priority__saved_was
+  def saved_change_to_priority = saved_change_to_priority? ? [Task.priority__enum_name(@priority__saved_was), Task.priority__enum_name(@priority__was)] : nil
+  def priority_before_last_save = Task.priority__enum_name(@priority__saved_was)
+  def priority_previously_changed? = @priority__was != @priority__saved_was
+  def priority_previously_was = Task.priority__enum_name(@priority__saved_was)
+  def restore_priority!
+    restore_attribute__dirty("priority")
+    nil
+  end
+
+  def kind_changed? = @kind != @kind__was
+  def kind_was = Task.kind__enum_name(@kind__was)
+  def kind_in_database = Task.kind__enum_name(@kind__was)
+  def kind_change = kind_changed? ? [Task.kind__enum_name(@kind__was), kind] : nil
+  def kind_change_to_be_saved = kind_changed? ? [Task.kind__enum_name(@kind__was), kind] : nil
+  def will_save_change_to_kind? = @kind != @kind__was
+  def saved_change_to_kind? = @kind__was != @kind__saved_was
+  def saved_change_to_kind = saved_change_to_kind? ? [Task.kind__enum_name(@kind__saved_was), Task.kind__enum_name(@kind__was)] : nil
+  def kind_before_last_save = Task.kind__enum_name(@kind__saved_was)
+  def kind_previously_changed? = @kind__was != @kind__saved_was
+  def kind_previously_was = Task.kind__enum_name(@kind__saved_was)
+  def restore_kind!
+    restore_attribute__dirty("kind")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
+    names << "state" if saved ? @state__was != @state__saved_was : @state != @state__was
+    names << "priority" if saved ? @priority__was != @priority__saved_was : @priority != @priority__was
+    names << "kind" if saved ? @kind__was != @kind__saved_was : @kind != @kind__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
+    when "state" then [saved ? Task.state__enum_name(@state__saved_was) : Task.state__enum_name(@state__was), saved ? Task.state__enum_name(@state__was) : self.state]
+    when "priority" then [saved ? Task.priority__enum_name(@priority__saved_was) : Task.priority__enum_name(@priority__was), saved ? Task.priority__enum_name(@priority__was) : self.priority]
+    when "kind" then [saved ? Task.kind__enum_name(@kind__saved_was) : Task.kind__enum_name(@kind__was), saved ? Task.kind__enum_name(@kind__was) : self.kind]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @title__saved_was = @title__was
+    @title__was = @title
+    @state__saved_was = @state__was
+    @state__was = @state
+    @priority__saved_was = @priority__was
+    @priority__was = @priority
+    @kind__saved_was = @kind__was
+    @kind__was = @kind
+    nil
+  end
+
+  def clear_changes__dirty
+    @title__was = @title
+    @title__saved_was = @title__was
+    @state__was = @state
+    @state__saved_was = @state__was
+    @priority__was = @priority
+    @priority__saved_was = @priority__was
+    @kind__was = @kind
+    @kind__saved_was = @kind__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "title" then @title__was = @title
+    when "state" then @state__was = @state
+    when "priority" then @priority__was = @priority
+    when "kind" then @kind__was = @kind
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "title"
+      @title = @title__was
+    when "state"
+      @state = @state__was
+      @state__invalid = nil
+    when "priority"
+      @priority = @priority__was
+      @priority__invalid = nil
+    when "kind"
+      @kind = @kind__was
+      @kind__invalid = nil
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row
