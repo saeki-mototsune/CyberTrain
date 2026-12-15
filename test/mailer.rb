@@ -9,9 +9,32 @@
 # openssl package), so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23). HTML mail (multipart/alternative) is
 # delivered to Cybertrain::Test::SmtpReceiver and parsed back with
-# ReceivedMessage#message_parts; test/mailer_job.rb has deliver_later. There is no TLS server to talk to (the package
-# has no X509 to make a certificate), so STARTTLS and implicit TLS are
-# tested up to the handshake, against servers that answer it in plain text.
+# ReceivedMessage#message_parts; test/mailer_job.rb has deliver_later.
+# STARTTLS and implicit TLS run against a TLS server in this program, with a
+# test CA and certificate (below), and are also tested up to the handshake
+# against servers that answer it in plain text.
+#
+# A CA made for these tests (P-256, valid to 2126), which signed the
+# certificate for "localhost" the TLS tests below serve. The client trusts it
+# through SSL_CERT_FILE, as it would the operating system's store; the file
+# and the variable come before openssl loads, since CRuby's default store
+# reads them then.
+TEST_CA_PEM = <<~PEM
+-----BEGIN CERTIFICATE-----
+MIIBoDCCAUegAwIBAgIUW1rGi0Cq73FP32JrZ5WQWdVWvZswCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSQ3liZXJUcmFpbiBUZXN0IENBMCAXDTI2MTIxNTA3MDMxNloY
+DzIxMjYxMTIxMDcwMzE2WjAdMRswGQYDVQQDDBJDeWJlclRyYWluIFRlc3QgQ0Ew
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR7SvxgyRrqu9v2NrtL2Ogt4qMEG3Y/
+VsZ4sUSgdKTaWgcg1zx1sg7Rg5mKeY/9QyQJvQkJXStSK3FHQsUxTzsqo2MwYTAd
+BgNVHQ4EFgQUSrWatUY/yo98YpIncXNQ7iQXIiUwHwYDVR0jBBgwFoAUSrWatUY/
+yo98YpIncXNQ7iQXIiUwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYw
+CgYIKoZIzj0EAwIDRwAwRAIgX4lxA1+U+wStrOZEAms8wPpZZFdJUjzw1BHageVP
+bIkCIFs7zFTO36RjYTTiZfqDkDGwIfCVNmOdKNpVAWAeJI0f
+-----END CERTIFICATE-----
+PEM
+TEST_CA_FILE = "/tmp/cybertrain-mailer-test-ca-#{Process.pid}.pem"
+File.write(TEST_CA_FILE, TEST_CA_PEM)
+ENV["SSL_CERT_FILE"] = TEST_CA_FILE
 require "socket"
 require "cybertrain/mailer"
 require "cybertrain/net/tls"
@@ -370,6 +393,154 @@ test "implicit tls to a plain server fails the handshake" do
   srv.finish
   assert_equal "tls", got.kind
   assert_includes got.text, "TLS handshake failed"
+end
+
+# ---- over TLS, against a server with a test certificate ---------------------
+
+# The certificate for "localhost", signed by TEST_CA_PEM (top of the file).
+LOCALHOST_CERT_PEM = <<~PEM
+-----BEGIN CERTIFICATE-----
+MIIBrjCCAVOgAwIBAgIUV4VLtbXgEgE8cztHvQDX4MlhWTUwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSQ3liZXJUcmFpbiBUZXN0IENBMCAXDTI2MTIxNTA3MDMxNloY
+DzIxMjYxMTIxMDcwMzE2WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjO
+PQIBBggqhkjOPQMBBwNCAATlG3PzL6TQGac4rfA5ewAdZWxFak+tjl1fD0nqB4CY
+O4VcpPRBV/v45ILe7Zh+FPcxnXRX0YOYvVwt0qoSAW0No3gwdjAUBgNVHREEDTAL
+gglsb2NhbGhvc3QwCQYDVR0TBAIwADATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNV
+HQ4EFgQUUWBF5+o1XqqqlKUm6rwXtjIkPacwHwYDVR0jBBgwFoAUSrWatUY/yo98
+YpIncXNQ7iQXIiUwCgYIKoZIzj0EAwIDSQAwRgIhAKwwwEtBmso/W6LyP+N5fUvG
+foOwlGSDEU3wq279eDq8AiEA5l/sByhapW2MwDZ/GfsYK6g5fjEsgyqcOosoLqkW
+nVk=
+-----END CERTIFICATE-----
+PEM
+LOCALHOST_KEY_PEM = <<~PEM
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQglvdfM6wBHDa+QfjA
+g8f9MG9rrAUDbRIUx4SJhfCQRLChRANCAATlG3PzL6TQGac4rfA5ewAdZWxFak+t
+jl1fD0nqB4CYO4VcpPRBV/v45ILe7Zh+FPcxnXRX0YOYvVwt0qoSAW0N
+-----END PRIVATE KEY-----
+PEM
+
+TLS_CONTEXT = OpenSSL::SSL::SSLContext.new
+TLS_CONTEXT.add_certificate(OpenSSL::X509::Certificate.new(LOCALHOST_CERT_PEM), OpenSSL::PKey.read(LOCALHOST_KEY_PEM))
+
+# One SMTP connection over TLS: STARTTLS (offered in plain text, AUTH PLAIN
+# offered only over TLS) or implicit TLS. Each command is recorded with the
+# layer it came over. The plain socket and the TLS one are separate
+# variables, written through say/hear, so no call is on a union of the two.
+class TlsSmtpServer
+  attr_reader :tls_port, :tls_commands, :tls_ended
+
+  def initialize(implicit)
+    @listener = TCPServer.new("127.0.0.1", 0)
+    @tls_port = @listener.addr[1]
+    @implicit = implicit
+    @tls_commands = Array.new(0) { "" }
+    @tls_ended = "closed"
+  end
+
+  def start
+    listener = @listener
+    @thread = Thread.new { serve_tls(listener) }
+    self
+  end
+
+  def say(c, ssl, text)
+    if ssl
+      ssl.write(text)
+    else
+      c.write(text)
+    end
+  end
+
+  def hear(c, ssl)
+    ssl ? ssl.gets : c.gets
+  end
+
+  def serve_tls(listener)
+    c = listener.accept
+    ssl = nil
+    begin
+      if @implicit
+        ssl = OpenSSL::SSL::SSLSocket.new(c, TLS_CONTEXT)
+        ssl.accept
+      end
+      say(c, ssl, "220 mail.test ready\r\n")
+      while (line = hear(c, ssl))
+        @tls_commands << "#{ssl ? "tls" : "plain"} #{line.chomp}"
+        if line.start_with?("EHLO")
+          say(c, ssl, ssl ? "250-mail.test\r\n250-8BITMIME\r\n250 AUTH PLAIN\r\n" : "250-mail.test\r\n250 STARTTLS\r\n")
+        elsif line.start_with?("STARTTLS")
+          say(c, ssl, "220 2.0.0 go ahead\r\n")
+          ssl = OpenSSL::SSL::SSLSocket.new(c, TLS_CONTEXT)
+          ssl.accept
+        elsif line.start_with?("AUTH PLAIN")
+          say(c, ssl, "235 2.7.0 ok\r\n")
+        elsif line.start_with?("MAIL") || line.start_with?("RCPT")
+          say(c, ssl, "250 2.1.0 ok\r\n")
+        elsif line.start_with?("DATA")
+          say(c, ssl, "354 go on\r\n")
+          while (body = hear(c, ssl))
+            break if body == ".\r\n"
+          end
+          say(c, ssl, "250 2.0.0 queued over tls\r\n")
+        elsif line.start_with?("QUIT")
+          say(c, ssl, "221 2.0.0 bye\r\n")
+          @tls_ended = "quit"
+          break
+        end
+      end
+    rescue OpenSSL::SSL::SSLError, EOFError, IOError, SystemCallError
+      @tls_ended = "handshake failed"
+    ensure
+      ssl.close if ssl
+      c.close unless ssl
+      listener.close
+    end
+    nil
+  end
+
+  def finish
+    @thread.join(10)
+    nil
+  end
+end
+
+
+def tls_mailer(port, tls, user = "")
+  Cybertrain::Mailer.new(host: "localhost", port: port, tls: tls, user: user, password: user.empty? ? "" : "s3cr3t",
+                         from: "app@example.com", timeout: 5, deadline: 15)
+end
+
+test "starttls to a trusted server: EHLO again, AUTH PLAIN and the message over TLS" do
+  srv = TlsSmtpServer.new(false).start
+  got = outcome { tls_mailer(srv.tls_port, "starttls", "alice").deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "ok", got.kind
+  assert_equal "250 2.0.0 queued over tls", got.text
+  assert_equal ["plain EHLO localhost", "plain STARTTLS", "tls EHLO localhost", "tls AUTH PLAIN AGFsaWNlAHMzY3IzdA==",
+                "tls MAIL FROM:<app@example.com>", "tls RCPT TO:<bob@example.org>", "tls DATA", "tls QUIT"], srv.tls_commands
+  assert_equal "quit", srv.tls_ended
+end
+
+test "implicit tls to a trusted server" do
+  srv = TlsSmtpServer.new(true).start
+  got = outcome { tls_mailer(srv.tls_port, "tls").deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "ok", got.kind
+  assert_equal ["tls EHLO localhost", "tls MAIL FROM:<app@example.com>", "tls RCPT TO:<bob@example.org>", "tls DATA", "tls QUIT"],
+               srv.tls_commands
+end
+
+test "a certificate for another name is a TLSError, and nothing is sent over it" do
+  srv = TlsSmtpServer.new(false).start
+  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.tls_port, user: "alice", password: "s3cr3t",
+                                  from: "app@example.com", timeout: 5, deadline: 15)
+  got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "tls", got.kind
+  assert_includes got.text, "TLS handshake failed"
+  assert_nil got.text.index("s3cr3t")
+  assert_equal ["plain EHLO localhost", "plain STARTTLS"], srv.tls_commands
 end
 
 # ---- bounded waits ----------------------------------------------------------

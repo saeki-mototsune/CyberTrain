@@ -14,6 +14,9 @@ ok   starttls to a server that does not offer it is a TLSError
 ok   bytes sent after the 220 to STARTTLS are never read as replies
 ok   STARTTLS then a server that answers the handshake in plain text
 ok   implicit tls to a plain server fails the handshake
+ok   starttls to a trusted server: EHLO again, AUTH PLAIN and the message over TLS
+ok   implicit tls to a trusted server
+ok   a certificate for another name is a TLSError, and nothing is sent over it
 ok   a server that never greets is a timeout
 ok   a closed port is a ConnectError
 ok   header injection and malformed addresses are refused before connecting
@@ -27,4 +30,4 @@ ok   the boundary text inside both bodies: still two parts, each read back whole
 ok   Message.build refuses header injection, a bad boundary and invalid bodies
 ok   deliver without html: is the plain message of today
 ok   a UTF-8 body with a lone dot line survives base64
-29 tests, 167 assertions, 0 failures
+32 tests, 177 assertions, 0 failures
