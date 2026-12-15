@@ -1,5 +1,5 @@
 ---
-source_sha256: b562dc2adfe415401c7676fc38e9495c436a9be2c91e733626944f39c938f048
+source_sha256: dd6e33eb2654fa740f0804e91942dcb3c18cafda25e585bffd9caef3b88689dd
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -40,7 +40,7 @@ Spinel は、プログラムが require したすべてのファイルのすべ�
 | `require "cybertrain/jobs"` | `Job` とジョブクラス、`Scheduler`（`every`、`cron`）、`worker` ロール、`jobs` コマンド、ジョブページ |
 | `require "cybertrain/streams"` | `Stream.broadcast_*`、ストリームエンドポイント（SSE と WebSocket）、`Controller#turbo_stream`、ヘルパー `turbo_stream_from`、`turbo_stream`、`signed_stream_name`、`stream_source_path` |
 | `require "cybertrain/feeds"` | `Background`、`feeds` ロールとそのヘルスチェック。`require "cybertrain/websocket"`（`WebSocket.subscribe`）がこれを読み込む |
-| `require "cybertrain/mailer"` | `Mailer.deliver`。`starttls`（デフォルト）か `tls` で送るには `require "cybertrain/net/tls"` も必要 |
+| `require "cybertrain/mailer"` | `Mailer.deliver`。`starttls`（デフォルト）、`tls`、`none` で送る。システムの libssl をリンクする |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`。メーラーとジョブも読み込む |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | コントローラーの `rate_limit`。キャッシュも読み込む |
@@ -51,7 +51,7 @@ Spinel は、プログラムが require したすべてのファイルのすべ�
 
 `cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書きます。`cybertrain generate job` は両方に `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を追加します。それ以外の行は自分で追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはすべてのサブシステムを読み込むので、ジェネレーターは行を追加しません（[設定の「MySQL」](configuration.md#mysql)）。分割より前に書かれたアプリには `require "cybertrain"` があり、これは今もすべてを読み込みます：以前と同じようにビルドされ動作します。この行をコアと使う行に置き換えると、ビルドが速くなります。
 
-メーラー、`HttpClient`、`WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで、`starttls` か `tls` でメールを送る場合や、`https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（[メールを送る](external-services.md#sending-e-mail)）。
+`HttpClient` と `WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで `https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（メーラーには不要です）（[メールを送る](external-services.md#sending-e-mail)）。
 
 足りない行は、アプリが動く前に見つかります：
 

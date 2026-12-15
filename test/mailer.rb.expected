@@ -5,17 +5,23 @@ ok   without 8BITMIME a UTF-8 body goes as base64
 ok   AUTH PLAIN over tls none is allowed to loopback
 ok   Mailer.deliver takes its settings from Config
 ok   a 550 to RCPT is a RejectedError with the code and the reply
+ok   a refused DATA, or a refused message, names that step
+ok   a 2xx other than the one a command needs is a RejectedError
+ok   a reply of too many lines, or a line too long, is a ProtocolError
 ok   a 4xx greeting is a RejectedError
 ok   a failed AUTH names the code, never the password
 ok   a server that does not offer AUTH PLAIN is a ProtocolError
 ok   replies that are not SMTP, or stop half way, are ProtocolErrors
 ok   AUTH over tls none to a host that is not loopback is refused before connecting
-ok   starttls without cybertrain/net/tls says what to require, before connecting
 ok   starttls to a server that does not offer it is a TLSError
-ok   bytes sent after the 220 to STARTTLS are refused
+ok   bytes sent after the 220 to STARTTLS are never read as replies
 ok   STARTTLS then a server that answers the handshake in plain text
 ok   implicit tls to a plain server fails the handshake
+ok   starttls to a trusted server: EHLO again, AUTH PLAIN and the message over TLS
+ok   implicit tls to a trusted server
+ok   a certificate for another name is a TLSError, and nothing is sent over it
 ok   a server that never greets is a timeout
+ok   a reply trickled line by line stops at the deadline
 ok   a closed port is a ConnectError
 ok   header injection and malformed addresses are refused before connecting
 ok   settings Mailer.new refuses, and the ports the modes default to
@@ -28,4 +34,4 @@ ok   the boundary text inside both bodies: still two parts, each read back whole
 ok   Message.build refuses header injection, a bad boundary and invalid bodies
 ok   deliver without html: is the plain message of today
 ok   a UTF-8 body with a lone dot line survives base64
-30 tests, 172 assertions, 0 failures
+36 tests, 189 assertions, 0 failures
