@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
+source_sha256: b859d2b118a662a415c905c3f351afc3e17fde389f23ae6d29a53fd9d8f60d19
 ---
 # 模型与数据库
 
@@ -658,6 +658,33 @@ end
 - 不要在块中 rescue 数据库错误后继续执行。出现 “database or disk is full”、I/O 错误或锁等待超时后，SQLite 可能会自行回滚整个事务。此后块中的每条语句都会抛出 `Cybertrain::DB::Error`（“the enclosing transaction is no longer open”），而不是单独提交，块结束时事务也会抛出异常。请让错误离开块，需要时重试整个事务。用 `c.exec_script("BEGIN")` 开启的事务也同样处理，直到 `COMMIT`、`END` 或 `ROLLBACK` 结束它；此时的 `ROLLBACK` 什么也不做并直接成功，因为 SQLite 已经回滚了该事务。
 
 必须把 `rescue` 写在普通方法中的代码可以使用不带块的形式：`c.begin!(immediate: true)` ... `c.commit!`，并在 rescue 中调用 `c.rollback!`。
+
+### 事务回调
+
+`after_commit` 在写入记录的事务 COMMIT 之后运行，此时其他连接、任务或广播才能看到这一行：
+
+```ruby
+class Message
+  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
+  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
+  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+end
+```
+
+| 声明 | 运行时机 |
+|---|---|
+| `after_commit(on: ...)` | COMMIT 之后；`on:` 为 `:create`、`:update`、`:destroy` 或它们的 Array，省略时三者都包括 |
+| `after_create_commit`、`after_update_commit`、`after_destroy_commit` | COMMIT 之后，仅限该操作 |
+| `after_save_commit` | create 或 update 的 COMMIT 之后 |
+| `after_rollback(on: ...)` | ROLLBACK 之后 |
+
+在 `Model.transaction` 中，块写入的每条记录的回调都在最外层 `COMMIT`（或 `ROLLBACK`）之后运行，按记录首次写入的顺序，每条记录内按声明顺序。在事务中先创建后更新的记录运行 create 回调，被删除的记录运行 destroy 回调，通过两个实例保存的同一行只在最后保存的实例上运行一次。回调中可以读取 dirty tracking 的已保存变更（`saved_change_to_body?`）。声明了这些回调的模型在没有打开的事务时，会在自己的事务中保存（Rails 对所有模型都这样做），因此 `after_save` 抛出异常会回滚其写入；没有声明任何回调的模型保存时不发送 `BEGIN`。回滚之后，记录回到事务之前的状态：create 重新成为新记录（没有 id，变更待保存），update 的变更重新待保存，destroy 的记录仍为已持久化。与 Rails 相同，`update_columns`、`update_all` 和 `delete_all` 不运行回调。
+
+与 Rails 的不同：
+
+- `after_commit` 中抛出的异常在 `COMMIT` 之后从 `save`（或 `transaction` 调用）传出，其后记录的回调不再运行。
+- 验证失败的 `save` 不运行 `after_rollback`（它没有写入任何内容）。
+- 没有 `before_commit`、`if:` / `unless:`、以 Symbol 指定方法，也没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
 
 ## 列名
 

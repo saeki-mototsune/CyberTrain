@@ -1,0 +1,16 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   a save outside a transaction runs in one of its own, and the commit callbacks after it, in declared order
+ok   a model with no transaction callbacks opens no transaction to save
+ok   inside a transaction the callbacks wait for its outermost COMMIT
+ok   a rollback runs after_rollback, not after_commit, then puts a created record back to new
+ok   a rolled-back update runs after_rollback(on: :update) and keeps its changes pending
+ok   a rolled-back destroy leaves the record persisted
+ok   an after_save that raises rolls the save's own transaction back
+ok   created then updated in one transaction counts as created
+ok   created then destroyed in one transaction counts as destroyed
+ok   a row saved through two instances runs the callbacks once, on the last one saved
+ok   an instance that updates a row created by another in the transaction runs the create callbacks
+ok   an after_commit that raises propagates after the COMMIT
+ok   update_columns runs no transaction callback
+ok   on: refuses anything but :create, :update and :destroy
+15 tests, 44 assertions, 0 failures

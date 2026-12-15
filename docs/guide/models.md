@@ -1184,6 +1184,51 @@ Where it differs from Rails' `transaction`, and what to avoid:
 Code that must keep its `rescue` in a plain method uses the block-free form,
 `c.begin!(immediate: true)` ... `c.commit!`, with `c.rollback!` in the rescue.
 
+### Transaction callbacks
+
+`after_commit` runs once the transaction that wrote the record has committed,
+which is when other connections, a job or a broadcast can see the row:
+
+```ruby
+class Message
+  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
+  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
+  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+end
+```
+
+| Declaration | Runs after |
+|---|---|
+| `after_commit(on: ...)` | the COMMIT; `on:` is `:create`, `:update`, `:destroy` or an Array of them, all three when left out |
+| `after_create_commit`, `after_update_commit`, `after_destroy_commit` | the COMMIT, for that action only |
+| `after_save_commit` | the COMMIT of a create or an update |
+| `after_rollback(on: ...)` | the ROLLBACK |
+
+Inside `Model.transaction` the callbacks of every record the block wrote run
+after the outermost `COMMIT` (or `ROLLBACK`), in the order the records were
+first written, each record's in the order they were declared. A record
+created and then updated in the transaction runs the create callbacks, one
+destroyed runs the destroy ones, and a row saved through two instances runs
+them once, on the last instance saved. The saved changes of dirty tracking
+(`saved_change_to_body?`) are readable in them. A model that declares one of
+these saves in a transaction of its own when none is open, as Rails does for
+every model, so an `after_save` that raises rolls its write back; a model
+that declares none sends no `BEGIN` for a save. After a rollback the record
+is as it was before the transaction: a create is a new record again (no id,
+its changes pending), an update has its changes pending again, a destroy
+leaves it persisted. `update_columns`, `update_all` and `delete_all` run no
+callbacks, as in Rails.
+
+Where it differs from Rails:
+
+- An exception raised in `after_commit` propagates from the `save` (or the
+  `transaction` call) after the `COMMIT`, and the callbacks of the records
+  after it do not run.
+- A `save` that fails validation runs no `after_rollback` (it wrote nothing).
+- There is no `before_commit`, no `if:` / `unless:`, no Symbol naming a
+  method, and no callbacks on the transaction itself
+  (`ActiveRecord.after_all_transactions_commit`).
+
 ## Column names
 
 A column name must be an ASCII identifier (`[A-Za-z_][A-Za-z0-9_]*`), where

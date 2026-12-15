@@ -226,6 +226,9 @@ module Cybertrain
         all create create! from_row table_name column_names human_attribute_name new name class
         validates before_validation before_save after_save before_create after_create before_update
         after_update before_destroy after_destroy add_model_callback validators_for callbacks_for now_string
+        after_commit after_create_commit after_update_commit after_destroy_commit after_save_commit after_rollback
+        add_transaction_callback commit_actions commit_action_name transactional_model? enlist_transaction_record
+        run_transaction_callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         model_concern_insert_at model_concern_insert_done
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name

@@ -191,12 +191,18 @@ module Cybertrain
     # `block.call` without the class of the connection, and every method
     # called on the block's parameter raised NoMethodError (NOTES rule 69).
     # So the checkout, the transaction and the block call all live here.
+    #
+    # The outermost transaction ends by calling the {after_transaction}
+    # hooks with whether it committed, after its connection is back in the
+    # pool: Model's after_commit / after_rollback callbacks run there
+    # (docs/design.md D139), so they may open transactions of their own.
     def self.run_transaction(immediate, durable, block)
       current = @pool
       raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
       i = current.held_index
       joined = i >= 0
       conn = joined ? current.connection_at(i) : current.checkout_transaction
+      failure = nil
       begin
         # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
         # The check-in below puts the level back.
@@ -209,9 +215,38 @@ module Cybertrain
           raise e
         end
         conn.commit!
+      rescue StandardError => e
+        failure = e
       ensure
         current.checkin_transaction(conn) unless joined
       end
+      if failure.nil?
+        run_after_transaction_hooks(true) unless joined
+      else
+        run_after_transaction_hooks(false) unless joined
+        raise failure
+      end
+      nil
+    end
+
+    # Registers a block that the outermost {DB.transaction} calls when it
+    # ends, with true after its COMMIT and false after a ROLLBACK (or a
+    # failed BEGIN / COMMIT), outside the transaction, on the thread that
+    # ran it. What Model's after_commit / after_rollback stand on
+    # (docs/design.md D139); a hook raising propagates out of the
+    # transaction call, which has already committed or rolled back.
+    # @yieldparam committed [Boolean]
+    # @return [nil]
+    # @api private
+    def self.after_transaction(&block)
+      AFTER_TRANSACTION_HOOKS << block
+      nil
+    end
+
+    AFTER_TRANSACTION_HOOKS = []
+
+    def self.run_after_transaction_hooks(committed)
+      AFTER_TRANSACTION_HOOKS.each { |hook| hook.call(committed) }
       nil
     end
 

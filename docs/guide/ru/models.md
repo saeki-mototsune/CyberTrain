@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
+source_sha256: b859d2b118a662a415c905c3f351afc3e17fde389f23ae6d29a53fd9d8f60d19
 ---
 # Модели и база данных
 
@@ -1184,6 +1184,33 @@ durable-транзакцию, она просто присоединяется �
 
 Код, который должен держать свой `rescue` в обычном методе, использует форму без
 блока, `c.begin!(immediate: true)` ... `c.commit!`, с `c.rollback!` в rescue.
+
+### Колбэки транзакций
+
+`after_commit` выполняется после COMMIT транзакции, записавшей запись: только тогда строку видят другие соединения, задачи и трансляции:
+
+```ruby
+class Message
+  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
+  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
+  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+end
+```
+
+| Объявление | Когда выполняется |
+|---|---|
+| `after_commit(on: ...)` | после COMMIT; `on:` — `:create`, `:update`, `:destroy` или их Array, без него все три |
+| `after_create_commit`, `after_update_commit`, `after_destroy_commit` | после COMMIT, только для этого действия |
+| `after_save_commit` | после COMMIT создания или обновления |
+| `after_rollback(on: ...)` | после ROLLBACK |
+
+Внутри `Model.transaction` колбэки всех записей, записанных блоком, выполняются после самого внешнего `COMMIT` (или `ROLLBACK`), в порядке первой записи, а для каждой записи — в порядке объявления. Запись, созданная и затем обновлённая в транзакции, выполняет колбэки create, удалённая — колбэки destroy, а строка, сохранённая через два экземпляра, выполняет их один раз, на последнем сохранённом. В них доступны сохранённые изменения dirty tracking (`saved_change_to_body?`). Модель, объявившая такой колбэк, сохраняет в собственной транзакции, если ни одна не открыта (Rails так делает для каждой модели), поэтому исключение в `after_save` откатывает запись; модель без таких колбэков не отправляет `BEGIN` при сохранении. После отката запись такая же, как до транзакции: созданная снова новая (без id, изменения ожидают сохранения), у обновлённой изменения снова ожидают сохранения, удалённая остаётся сохранённой. `update_columns`, `update_all` и `delete_all` колбэков не выполняют, как в Rails.
+
+Отличия от Rails:
+
+- Исключение из `after_commit` выходит из `save` (или вызова `transaction`) после `COMMIT`, и колбэки следующих записей не выполняются.
+- `save`, не прошедший валидацию, не выполняет `after_rollback` (он ничего не записал).
+- Нет `before_commit`, `if:` / `unless:`, Symbol с именем метода и колбэков самой транзакции (`ActiveRecord.after_all_transactions_commit`).
 
 ## Имена столбцов
 

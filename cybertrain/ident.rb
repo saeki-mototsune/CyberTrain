@@ -51,6 +51,10 @@ module Cybertrain
       # overrides
       "changed_names__dirty", "change_pair__dirty", "changes_applied__dirty",
       "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
+      # after_commit / after_rollback (docs/design.md D139)
+      "save_valid__transaction", "action__transaction", "row_key__transaction",
+      "inherit_create__transaction", "end__transaction", "restore__transaction",
+      "run_callbacks__transaction", "note_write__transaction",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)
