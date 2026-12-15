@@ -505,4 +505,14 @@ test "the default messages come from the dictionary of the current locale, messa
   assert_equal ["must be less than or equal to 10.5"], messages_for(:price, { price: 11.0 })
 end
 
+test "comparison orders Integers exactly and treats NaN as unordered" do
+  big = 9_007_199_254_740_993
+  assert_equal 1, Cybertrain::Validator.compare(big, big - 1)
+  assert_equal(-1, Cybertrain::Validator.compare(2, 2.5))
+  assert_equal 0, Cybertrain::Validator.compare(3.0, 3)
+  assert_equal Cybertrain::Validator::UNORDERED, Cybertrain::Validator.compare(Float::NAN, 1)
+  assert_equal Cybertrain::Validator::UNORDERED, Cybertrain::Validator.compare(1.5, Float::NAN)
+  assert_nil Cybertrain::Validator.compare(1, "1")
+end
+
 Cybertrain::Test.run!

@@ -75,4 +75,5 @@ ok   the default messages come from the dictionary of the current locale, messag
 ok   uniqueness: "a" and "a " are different values, and so are "A" and "a"
 ok   blob_17mb_roundtrip
 ok   utf8mb4_and_nul_roundtrip
-77 tests, 546 assertions, 0 failures
+ok   comparison orders Integers exactly and treats NaN as unordered
+78 tests, 552 assertions, 0 failures

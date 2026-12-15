@@ -489,6 +489,13 @@ module Cybertrain
               raise ModelScan::Error, "#{info.file}:#{info.virtual_lines[i]}: validates reads the attribute #{name}, " \
                                       "a name the framework uses (#{reason}): rename the attribute"
             end
+            # A model method of that name must be its public reader without
+            # parameters (view_methods): read_attribute calls it so.
+            if info.defined_methods.include?(name) && !info.view_methods.include?(name)
+              raise ModelScan::Error, "#{info.file}:#{info.virtual_lines[i]}: validates reads the attribute #{name}, " \
+                                      "and the model's `def #{name}` is private or takes parameters: make it a " \
+                                      "public reader without parameters, or remove it"
+            end
             out << name if info.defined_methods.include?(name) == defined
           end
         end

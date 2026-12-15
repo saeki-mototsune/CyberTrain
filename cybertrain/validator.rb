@@ -571,13 +571,17 @@ module Cybertrain
           add_text(record, @attr, "comparison of #{Validator.type_name(value)} with #{Validator.type_name(other)} failed")
           next
         end
-        failed = case check
-                 when :greater_than then order <= 0
-                 when :greater_than_or_equal_to then order < 0
-                 when :equal_to then order != 0
-                 when :less_than then order >= 0
-                 when :less_than_or_equal_to then order > 0
-                 else order == 0
+        failed = if order == UNORDERED
+                   check != :other_than
+                 else
+                   case check
+                   when :greater_than then order <= 0
+                   when :greater_than_or_equal_to then order < 0
+                   when :equal_to then order != 0
+                   when :less_than then order >= 0
+                   when :less_than_or_equal_to then order > 0
+                   else order == 0
+                   end
                  end
         add_message(record, check, { count_text: Cast.str(other) }) if failed
       end
@@ -585,18 +589,33 @@ module Cybertrain
     end
 
     # -1, 0 or 1 for two values of one kind (numbers, Strings, Dates,
-    # Times), nil when they do not compare.
+    # Times), UNORDERED when a number is NaN (every comparison false, as
+    # Ruby's), nil when they do not compare. Integers compare as Integers,
+    # never through Float (two large ones stay apart).
     def self.compare(a, b)
       case a
       when Time
         case b
         when Time then return Validator.order_of(a < b, a > b)
         end
-      when Integer, Float
-        x = Validator.number_of(a)
+      when Integer
         case b
-        when Integer then return Validator.order_of(x < b.to_f, x > b.to_f)
-        when Float then return Validator.order_of(x < b, x > b)
+        when Integer then return Validator.order_of(a < b, a > b)
+        when Float
+          return UNORDERED if b.nan?
+
+          return Validator.order_of(a < b, a > b)
+        end
+      when Float
+        case b
+        when Integer
+          return UNORDERED if a.nan?
+
+          return Validator.order_of(a < b, a > b)
+        when Float
+          return UNORDERED if a.nan? || b.nan?
+
+          return Validator.order_of(a < b, a > b)
         end
       when String
         case b
@@ -609,6 +628,9 @@ module Cybertrain
       end
       nil
     end
+
+    # compare's answer for NaN: only other_than passes against it.
+    UNORDERED = 2
 
     def self.order_of(less, greater)
       return -1 if less

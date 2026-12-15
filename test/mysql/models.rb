@@ -2962,4 +2962,14 @@ test "utf8mb4_and_nul_roundtrip" do
   assert_equal "#{emoji}\tend", Post.find(post.id).body
 end
 
+test "comparison orders Integers exactly and treats NaN as unordered" do
+  big = 9_007_199_254_740_993
+  assert_equal 1, Cybertrain::Validator.compare(big, big - 1)
+  assert_equal(-1, Cybertrain::Validator.compare(2, 2.5))
+  assert_equal 0, Cybertrain::Validator.compare(3.0, 3)
+  assert_equal Cybertrain::Validator::UNORDERED, Cybertrain::Validator.compare(Float::NAN, 1)
+  assert_equal Cybertrain::Validator::UNORDERED, Cybertrain::Validator.compare(1.5, Float::NAN)
+  assert_nil Cybertrain::Validator.compare(1, "1")
+end
+
 Cybertrain::Test.run!

@@ -3761,6 +3761,18 @@ test "a confirmation: or acceptance: attribute named like a framework method rai
                "rename the attribute", msg
 end
 
+test "acceptance: false needs no attribute; a private or parameterized reader of one raises" do
+  assert_not_includes virtual_emit("  validates :errors, acceptance: false\n"), "attr_accessor :errors"
+  msg = assert_raises("ModelScan::Error") do
+    virtual_emit("  validates :pin, confirmation: true\n  def pin_confirmation(x) = x\n")
+  end
+  assert_includes msg, "public reader without parameters"
+  msg = assert_raises("ModelScan::Error") do
+    virtual_emit("  validates :terms, acceptance: true\n  private\n\n  def terms = \"1\"\n")
+  end
+  assert_includes msg, "public reader without parameters"
+end
+
 test "unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive" do
   assert_includes emit_for("posts"), <<~'RUBY'.gsub(/^/, "  ")
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)

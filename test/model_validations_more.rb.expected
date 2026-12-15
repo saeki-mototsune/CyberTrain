@@ -13,4 +13,4 @@ ok   invalid?, validate! and save(context:)
 ok   a persisted record validates in :update: on: :create rules are skipped
 ok   strict: raises StrictValidationFailed with the full message instead of adding it
 ok   the messages come from the current locale's dictionary
-15 tests, 65 assertions, 0 failures
+15 tests, 66 assertions, 0 failures

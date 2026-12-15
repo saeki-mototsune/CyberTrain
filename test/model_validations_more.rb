@@ -196,6 +196,7 @@ test "strict: raises StrictValidationFailed with the full message instead of add
   s = good_signup
   msg = assert_raises("Cybertrain::StrictValidationFailed") { s.valid?(:strict_check) }
   assert_equal "Nickname can't be blank", msg
+  assert s.errors.empty?
   s.nickname = "carol"
   assert s.valid?(:strict_check)
 end

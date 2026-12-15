@@ -100,6 +100,7 @@ ok   validation_condition? is a case over the validates names, run_custom_valida
 ok   validate on: takes a context of the app's own or an Array of contexts
 ok   confirmation: and acceptance: give the attributes that are no column an attr_accessor
 ok   a confirmation: or acceptance: attribute named like a framework method raises
+ok   acceptance: false needs no attribute; a private or parameterized reader of one raises
 ok   unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive
 ok   a model without conditions still gets a validation_condition? that raises; no run_custom_validations
 ok   the :if => and "if": spellings are refused, so no condition is missed silently
@@ -111,4 +112,4 @@ ok   a model without encrypts keeps the plain casts and the base encrypted_colum
 ok   encrypts of a missing or non-text column, an option or another shape raises with the file and line
 ok   uniqueness on a column the model encrypts is refused at generation, with the file and line
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
-113 tests, 1067 assertions, 0 failures
+114 tests, 1072 assertions, 0 failures

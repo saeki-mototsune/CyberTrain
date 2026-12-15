@@ -769,6 +769,11 @@ module Cybertrain
         end
         return names unless found
 
+        # `acceptance: false` (a rule switched off) needs no attribute.
+        start = i - 1 + key.size
+        value = text[start, text.size - start].to_s.lstrip
+        return names if value.start_with?("false") && !SourceText.word_char?(value[5, 1].to_s)
+
         rest = text[9, text.size - 9].lstrip
         rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
         while rest.start_with?(":")

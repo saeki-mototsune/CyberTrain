@@ -22,4 +22,5 @@ ok   the rules of D145 refuse malformed options when declared
 ok   a Time is neither a list for in: nor a member of one
 ok   model_concern_insert_at puts a concern's validates calls after the model's own call of that index
 ok   the default messages come from the dictionary of the current locale, message: still wins
-24 tests, 147 assertions, 0 failures
+ok   comparison orders Integers exactly and treats NaN as unordered
+25 tests, 153 assertions, 0 failures
