@@ -1,6 +1,6 @@
 ---
 description: "Исходящие соединения CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket.subscribe и почта через Mailer."
-source_sha256: 16f1f892c17ad833925c43571e9ceac68b3b3c379e9336bc3da811b7f7bdf8ab
+source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -459,12 +459,12 @@ HTML-частью, через SMTP-сервер (сервер отправки �
 ниже). `require "cybertrain"` его загружает; приложение на `cybertrain/core`
 или программа без фреймворка подключает `cybertrain/mailer` (которому не
 нужна база данных: `deliver_later` находится в `cybertrain/mailer/later`,
-который загружает и задачи). TLS подключается
-отдельным require:
+который загружает и задачи). Диалог SMTP ведёт собственный `Net::SMTP`
+Spinel (пакет `net`, поставляемый с компилятором), который компонуется с
+системной libssl, так что обоим режимам TLS другой require не нужен:
 
 ```ruby
 require "cybertrain/mailer"
-require "cybertrain/net/tls"   # для starttls (по умолчанию) и tls; компонуется с системной libssl
 
 # Настройки из CYBERTRAIN_SMTP_HOST, _PORT, _USER, _PASSWORD, _FROM, _TLS:
 begin
@@ -491,13 +491,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 - **Режимы TLS.** `starttls` подключается открытым текстом, требует, чтобы
   сервер предлагал STARTTLS (иначе `Mailer::TLSError`), и переходит на TLS
-  прежде, чем сказано что-либо ещё; байты, которые сервер отправляет после
-  своего ответа на STARTTLS, отвергаются. `tls` говорит на TLS с первого байта
+  прежде, чем сказано что-либо ещё; байты, которые сервер отправляет открытым
+  текстом после своего ответа на STARTTLS, никогда не читаются как ответы
+  (на них проваливается рукопожатие, `Mailer::TLSError`). `tls` говорит на TLS с первого байта
   (порт 465). Оба проверяют сертификат по `host`, как HTTP-клиент (указывайте
-  имя хоста, а не IP-адрес), и обоим нужен `require "cybertrain/net/tls"` (его загружает
-  `require "cybertrain"`, а `cybertrain/core` и `cybertrain/mailer` нет): без
-  него `deliver` ещё до подключения возбуждает `Mailer::TLSError`, который
-  говорит об этом. `none` — открытый текст, для ретранслятора на той же машине
+  имя хоста, а не IP-адрес). `none` — открытый текст, для ретранслятора на той же машине
   или тестового сервера: при настроенном пользователе он отказывается
   (`Mailer::InsecureError`, до подключения), если только хост не разрешается в
   адрес loopback, и тогда набирает только его адреса loopback.

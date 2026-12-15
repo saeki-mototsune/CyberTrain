@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 235fa7b1b4717f766572fb7ca4bacf1e17a8b4538b7d3354f8410f50461e0f7f
+source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
 ---
 # 升级
 
@@ -225,6 +225,14 @@ end
 | `./<app> user unadmin EMAIL` | `./<app> user:unadmin EMAIL` |
 
 请更新调用旧的两种写法的脚本和运维手册。然后再次运行 `cybertrain generate authentication`（[再次运行生成器](#run-the-generators-again)）：它会创建 `lib/tasks/user.rake`，并打印一行 `IMPORTANT:`，要求删除 `app/commands/user_command.rb` 以及 `bin/<app>.rb` 中引入它的 `require_relative` 行，因为它们调用 `Main.command`，并会第二次定义 `UserCommand`。删除它们（把你对旧文件做过的修改搬到新文件中），然后运行 `spin run gen`。加上 `--force` 时，生成器还会重写你从未编辑过的其他文件。
+
+### 从 0.5：邮件
+
+邮件发送器现在通过 Spinel 自带的 `Net::SMTP`（随编译器一起提供的 `net` 包）进行 SMTP 对话，而不再使用自己的客户端（[发送电子邮件](external-services.md#sending-e-mail)）。设置、方法和错误类都不变。有三处不同：
+
+- `require "cybertrain/mailer"` 会链接系统的 libssl，`starttls` 和 `tls` 模式不再需要 `require "cybertrain/net/tls"`。只为邮件而 require 它的程序可以删掉这一行；保留也无妨。
+- 服务器在其对 `STARTTLS` 的应答之后以明文发送的字节，会让投递以 `Mailer::TLSError` 结束（握手会因此失败），而 0.5 抛出的是 `Mailer::ProtocolError`。`rescue Mailer::Error` 看不到变化。
+- 只以旧的 `AUTH=PLAIN` 形式列出 PLAIN、而不在 `AUTH` 行中列出的服务器，会以 `Mailer::ProtocolError`（`does not offer AUTH PLAIN`）被拒绝。
 
 ## 从 0.5.0 到 0.5.1
 

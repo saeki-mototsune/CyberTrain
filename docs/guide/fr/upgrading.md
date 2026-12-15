@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 235fa7b1b4717f766572fb7ca4bacf1e17a8b4538b7d3354f8410f50461e0f7f
+source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
 ---
 # Mise à jour
 
@@ -322,6 +322,25 @@ une seconde fois. Supprimez-les (reportez dans le nouveau fichier ce que
 vous aviez changé dans l’ancien), puis lancez `spin run gen`. Avec
 `--force`, le générateur réécrit aussi les autres fichiers que vous n’avez
 jamais modifiés.
+
+### Depuis 0.5&nbsp;: e-mails
+
+Le mailer parle SMTP au moyen du `Net::SMTP` de Spinel (le paquet `net` livré
+avec le compilateur) au lieu d’un client à lui
+([Envoyer des e-mails](external-services.md#sending-e-mail)). Les réglages,
+les méthodes et les classes d’erreur sont les mêmes. Trois choses diffèrent&nbsp;:
+
+- `require "cybertrain/mailer"` lie la libssl du système, et les modes
+  `starttls` et `tls` ne demandent plus `require "cybertrain/net/tls"`. Un
+  programme qui ne le requérait que pour les e-mails peut retirer la
+  ligne&nbsp;; la garder ne nuit pas.
+- Les octets qu’un serveur envoie en clair après sa réponse à `STARTTLS`
+  terminent la remise par `Mailer::TLSError` (la poignée de main échoue
+  dessus), là où 0.5 levait `Mailer::ProtocolError`. Un
+  `rescue Mailer::Error` ne voit aucun changement.
+- Un serveur qui n’annonce PLAIN que sous l’ancienne forme `AUTH=PLAIN`, et
+  non dans une ligne `AUTH`, est refusé avec `Mailer::ProtocolError`
+  (`does not offer AUTH PLAIN`).
 
 ## De 0.5.0 à 0.5.1
 

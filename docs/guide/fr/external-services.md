@@ -1,6 +1,6 @@
 ---
 description: "Les sorties de CyberTrain : HTTP avec HttpClient (flux, gzip, Server-Sent Events), flux WebSocket.subscribe et e-mail avec Mailer."
-source_sha256: 16f1f892c17ad833925c43571e9ceac68b3b3c379e9336bc3da811b7f7bdf8ab
+source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -479,11 +479,12 @@ un relais local), tout de suite (`deliver`) ou depuis un job
 application sur `cybertrain/core`, ou un programme sans le framework, requiert
 `cybertrain/mailer` (qui n’a pas besoin de base de données&nbsp;:
 `deliver_later` est dans `cybertrain/mailer/later`, qui charge aussi les jobs).
-Le TLS se requiert séparément&nbsp;:
+Le dialogue SMTP est celui du `Net::SMTP` de Spinel (le paquet `net` livré
+avec le compilateur), qui lie la libssl du système&nbsp;: les deux modes TLS
+ne demandent donc aucun autre require&nbsp;:
 
 ```ruby
 require "cybertrain/mailer"
-require "cybertrain/net/tls"   # pour starttls (par défaut) et tls ; lie la libssl du système
 
 # Réglages issus de CYBERTRAIN_SMTP_HOST, _PORT, _USER, _PASSWORD, _FROM, _TLS :
 begin
@@ -510,14 +511,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 - **Modes TLS.** `starttls` se connecte en clair, exige que le serveur propose
   STARTTLS (sinon `Mailer::TLSError`) et passe en TLS avant de dire quoi que ce
-  soit d’autre&nbsp;; les octets que le serveur envoie après sa réponse à
-  STARTTLS sont refusés. `tls` parle TLS dès le premier octet (port 465). Les
+  soit d’autre&nbsp;; les octets que le serveur envoie en clair après sa
+  réponse à STARTTLS ne sont jamais lus comme des réponses (la poignée de main
+  échoue dessus, `Mailer::TLSError`). `tls` parle TLS dès le premier octet (port 465). Les
   deux vérifient le certificat par rapport à `host` comme le fait le client HTTP
-  (donnez un nom d’hôte, pas une adresse IP), et les deux demandent
-  `require "cybertrain/net/tls"` (`require "cybertrain"` le charge,
-  `cybertrain/core` et `cybertrain/mailer` non)&nbsp;: sans
-  lui, `deliver` lève
-  `Mailer::TLSError` qui le signale, avant de se connecter. `none` est du texte
+  (donnez un nom d’hôte, pas une adresse IP). `none` est du texte
   en clair, pour un relais sur la même machine ou un serveur de test&nbsp;: avec
   un utilisateur configuré, il refuse (`Mailer::InsecureError`, avant de se
   connecter) sauf si l’hôte se résout en une adresse de loopback, et

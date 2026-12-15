@@ -441,11 +441,12 @@ an SMTP server (your provider's submission server, or a local relay), now
 loads it; an application on `cybertrain/core`, or a program without the
 framework, requires `cybertrain/mailer` (which needs no database:
 `deliver_later` is in `cybertrain/mailer/later`, which loads jobs too).
-TLS is a separate require:
+The SMTP dialogue is Spinel's own `Net::SMTP` (the `net` package that ships
+with the compiler), which links the system libssl, so both TLS modes need no
+other require:
 
 ```ruby
 require "cybertrain/mailer"
-require "cybertrain/net/tls"   # for starttls (the default) and tls; links the system libssl
 
 # Settings from CYBERTRAIN_SMTP_HOST, _PORT, _USER, _PASSWORD, _FROM, _TLS:
 begin
@@ -472,12 +473,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 - **TLS modes.** `starttls` connects in plain text, requires the server to
   offer STARTTLS (else `Mailer::TLSError`) and upgrades before anything
-  else is said; bytes the server sends after its STARTTLS reply are
-  refused. `tls` speaks TLS from the first byte (port 465). Both check the
+  else is said; bytes the server sends in plain text after its STARTTLS
+  reply are never read as replies (the handshake fails on them,
+  `Mailer::TLSError`). `tls` speaks TLS from the first byte (port 465). Both check the
   certificate against `host` as the HTTP client does (give a host name, not
-  an IP address), and both need `require "cybertrain/net/tls"` (`require
-  "cybertrain"` loads it; `cybertrain/core` and `cybertrain/mailer` do not): without
-  it, `deliver` raises `Mailer::TLSError` saying so, before connecting.
+  an IP address).
   `none` is plain text, for a relay on the same machine or a test server:
   with a user configured it refuses (`Mailer::InsecureError`, before
   connecting) unless the host resolves to a loopback address, and then
