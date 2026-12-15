@@ -511,6 +511,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
       def comments
         rel = CommentRelation.new("comments").where(post_id: @id)
+        rel.association_owner!(self, "comments", false)
         return rel if @comments_preloaded.nil?
 
         rel.preloaded(@comments_preloaded)
@@ -565,6 +566,19 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def validation_condition?(name)
         raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/post.rb declares (write if: :#{name} on the validates line)" unless name.nil?
         false
+      end
+
+      def comment_ids = self.comments.ids
+
+      def collection_delete__assoc(name, id)
+        case name
+        when "comments"
+          CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
+          @comments_preloaded = nil
+        else
+          raise ArgumentError, "#{model_name} cannot delete from #{name}"
+        end
+        nil
       end
     end
   RUBY
@@ -3109,12 +3123,12 @@ test "an association line that is not one line of literal options raises with th
 end
 
 test "an unknown option, a wrong value or a repeated association raises with the file and line" do
-  assert_equal "app/models/post.rb:3: has_one :cover: unknown option through: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, as:)", association_error("has_one :cover, through: :posts")
+  assert_equal "app/models/post.rb:3: has_one :cover: unknown option counter_cache: (has_one takes dependent:, " \
+               "class_name:, foreign_key:, through:, source:, as:)", association_error("has_one :cover, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_many :comments: unknown option counter_cache: (has_many takes " \
                "dependent:, class_name:, foreign_key:, through:, source:, as:)", association_error("has_many :comments, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option optional: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, as:)", association_error("has_one :cover, optional: true")
+               "class_name:, foreign_key:, through:, source:, as:)", association_error("has_one :cover, optional: true")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option dependent: (belongs_to takes class_name:, " \
                "foreign_key:, optional:, counter_cache:, polymorphic:, touch:)", association_error("belongs_to :blog, dependent: :destroy")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option inverse_of: (belongs_to takes " \
@@ -3348,6 +3362,7 @@ test "a has_many reader is created preloaded from its cache; includes fills the 
   assert_includes user, indent_body(<<~'RUBY')
     def posts
       rel = PostRelation.new("posts").where(user_id: @id)
+      rel.association_owner!(self, "posts", false)
       return rel if @posts_preloaded.nil?
 
       rel.preloaded(@posts_preloaded)

@@ -373,9 +373,12 @@ module Cybertrain
     #   (inferred `<singular of this table>_id`)
     # @param as [Symbol, nil] the child's polymorphic {.belongs_to}, as
     #   {.has_many}'s
+    # @param through [Symbol, nil] reads the one record an association of
+    #   this model leads to (D152), as {.has_many}'s through:
+    # @param source [Symbol, nil] that association's name, with through:
     # @return [nil]
     # @api public
-    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, as: nil) = nil
+    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, through: nil, source: nil, as: nil) = nil
 
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
@@ -596,6 +599,25 @@ module Cybertrain
     # @api public
     def self.accepts_nested_attributes_for(*names, allow_destroy: false, reject_if: :none, update_only: false)
       nil
+    end
+
+    # The ids `tag_ids=` takes (D152): Integers or Strings, blank ones (the
+    # hidden "" collection_check_boxes sends) and repeats dropped.
+    # @api private
+    def self.collection_ids(value)
+      out = Array.new(0) { 0 }
+      case value
+      when Array
+        value.each do |v|
+          id = case v
+               when Integer then v
+               when String then v.strip.empty? ? 0 : v.strip.to_i
+               else 0
+               end
+          out << id if id != 0 && !out.include?(id)
+        end
+      end
+      out
     end
 
     # The entries of a `<name>_attributes` value: a Hash of index => Hash
@@ -1030,6 +1052,23 @@ module Cybertrain
     def nested_kind__nested(name) = 0
     # @api private
     def nested_records__nested(name) = nil
+    # The hooks gen writes for writing associations (D152): `<<` and
+    # `delete` on an association's relation, and the middle rows a new
+    # record's has_many :through writes when it is saved.
+    # @api private
+    def collection_add__assoc(name, id)
+      raise ArgumentError, "#{model_name} has no association #{name} to add to"
+    end
+
+    # @api private
+    def collection_delete__assoc(name, id)
+      raise ArgumentError, "#{model_name} has no association #{name} to delete from"
+    end
+
+    # @api private
+    def collections_pending__assoc? = false
+    # @api private
+    def save_collections__assoc = nil
 
     # Calls block number index of the model's `validates_each` calls (the
     # :each Validator's rule).
@@ -1331,7 +1370,7 @@ module Cybertrain
         # As Rails: a model with after_commit / after_rollback saves in a
         # transaction (D139), whose end runs them.
         Cybertrain::DB.transaction { |_c| save_valid__transaction }
-      elsif nested_pending__nested? && !Cybertrain::DB.in_transaction?
+      elsif (nested_pending__nested? || collections_pending__assoc?) && !Cybertrain::DB.in_transaction?
         # The nested records are written in the parent's transaction
         # (D151): a child that fails rolls the parent's row back too.
         was_new = !@persisted
@@ -1378,6 +1417,7 @@ module Cybertrain
         create_with_callbacks
       end
       save_nested__nested
+      save_collections__assoc
       run_callbacks("after_save")
       nil
     end

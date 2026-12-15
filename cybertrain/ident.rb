@@ -49,6 +49,8 @@ module Cybertrain
       "locking_column__lock", "lock_value__lock", "stale_unless_one__lock", "with_lock", "write_columns",
       "nested_owned__nested", "nested_records__nested", "save_nested__nested", "validate_nested__nested",
       "nested_pending__nested", "nested_kind__nested",
+      # writing associations (D152)
+      "collection_add__assoc", "collection_delete__assoc", "save_collections__assoc", "collections_pending__assoc",
       "run_with_lock__lock", "reload_row",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",

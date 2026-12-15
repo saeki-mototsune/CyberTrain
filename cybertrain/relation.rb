@@ -80,6 +80,45 @@ module Cybertrain
       # the tables they bring in (one join per table).
       @joins = Array.new(0) { "" }
       @join_tables = Array.new(0) { "" }
+      # build / create (D152): the column values of the `where(col: value)`
+      # equality terms, which a record built from the relation starts with
+      # (Rails' scope_for_create).
+      @create_with = Cast.empty_hash
+      # An association's relation (D152): the record it was read from (at
+      # most one; an Array so no nil is stored, NOTES rule 11), the
+      # association's name and whether it is a has_many :through that
+      # writes its middle rows.
+      @association_owners = Array.new(0) { Cybertrain::Model.new }
+      @association_name = ""
+      @association_through = false
+    end
+
+    # Marks this relation as `owner.<name>` (D152): `<<`, `delete` and a
+    # through `create` reach the owner's generated collection hooks.
+    # @api private
+    def association_owner!(owner, name, through)
+      @association_owners.clear
+      @association_owners << owner
+      @association_name = name
+      @association_through = through
+      nil
+    end
+
+    # @api private
+    def create_with_attrs = @create_with
+    # @api private
+    def association_name = @association_name
+    # @api private
+    def association_through? = @association_through
+
+    # The record this association relation was read from.
+    # @api private
+    def association_owner
+      if @association_owners.empty?
+        raise ArgumentError, "<< and delete are for an association (post.comments << comment)"
+      end
+
+      @association_owners[0]
     end
 
     # Marks a column of this relation's own table in the SQL it builds:
@@ -118,7 +157,10 @@ module Cybertrain
           else
             @wheres << where_term(name, value)
           end
-        else @wheres << where_term(name, value)
+        when Array, Range then @wheres << where_term(name, value)
+        else
+          @wheres << where_term(name, value)
+          @create_with[name] = value
         end
       end
       nil

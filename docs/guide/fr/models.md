@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
+source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
 ---
 # Modèles et base de données
 
@@ -744,6 +744,16 @@ end
   `@article.comments.where(approved: true).count`,
   `@article.comments.find(params[:id])`. Ajoutez `.to_a` pour un Array&nbsp;;
   les templates l’itèrent comme tel.
+- Écrire un `has_many`, comme dans Rails&nbsp;: `@article.comments.build(body: "x")`,
+  `create` et `create!` partent de la clé de l’article (pour toute
+  relation, des égalités de son `where`&nbsp;: `Article.where(draft: true).build`)&nbsp;;
+  `@article.comments << comment` pose la clé et enregistre le commentaire&nbsp;;
+  `@article.comments.delete(comment)` le détruit avec `dependent:
+  :destroy`, le supprime avec `:delete_all` et met sinon sa clé à NULL&nbsp;;
+  `@article.comment_ids` lit les id. Contrairement à Rails, `<<` sur un
+  article pas encore enregistré lève `ArgumentError` (Rails attend son
+  enregistrement), `<<` répond la relation même quand le commentaire est
+  invalide et `delete` répond nil (`docs/design.md` D152).
 - `has_one` lit un enfant (le premier par id quand il y en a plusieurs), nil
   quand il n’y en a pas&nbsp;; il remplace le `has_many` que donnerait la clé
   étrangère.
@@ -790,10 +800,39 @@ Rails, qui fait une jointure, le répéterait. `includes(:tags)` charge les
 lignes intermédiaires puis les cibles, deux requêtes de plus. Un seul
 niveau&nbsp;: ni l’association traversée ni sa source ne peuvent être un
 through. Elle ne prend ni `dependent:`, ni `class_name:`, ni `foreign_key:`
-(la clé et la classe viennent des deux associations), et elle ne fait que
-lire&nbsp;: `@post.tags << tag` n’existe pas, créez donc l’enregistrement
-intermédiaire, `Tagging.create(post_id: @post.id, tag_id: tag.id)`, et
-détruisez-le pour en retirer un. `has_one :through` n’est pas disponible.
+(la clé et la classe viennent des deux associations).
+
+Un `has_many` qui passe par un `has_many` vers le modèle intermédiaire et
+dont la source est son `belongs_to` (le `belongs_to :tag` de Tagging
+ci-dessus) écrit aussi, comme dans Rails&nbsp;:
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` prend des Integer ou des String et écarte les vides, si bien que
+`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` avec
+`permit(tag_ids: [])` enregistre les tags cochés via `Post.new(post_params)`
+ou `update`. Pour un billet enregistré, `tag_ids=` et `<<` écrivent tout de
+suite (dans une transaction)&nbsp;; pour un nouveau, ils attendent son
+enregistrement, dans sa transaction. Les lignes intermédiaires sont
+supprimées par un seul DELETE (sans callbacks, le défaut de Rails pour un
+through) et créées par le `save!` du modèle intermédiaire (les callbacks
+s’exécutent).
+
+`has_one :author_profile, through: :author, source: :profile` lit un
+enregistrement de la même façon (le premier de la relation through, nil
+s’il n’y en a pas), et `includes` le précharge avec les deux mêmes
+requêtes&nbsp;; il n’écrit pas.
+
+Contrairement à Rails&nbsp;: ni `tags=` (des enregistrements), ni `clear`,
+ni `destroy(record)`, ni `replace`&nbsp;; `build` sur un through construit
+la cible sans tagging&nbsp;; un through par un `belongs_to` ou vers une
+source `has_many` ne fait que lire (`docs/design.md` D152).
 
 ### `dependent:` ou `on_delete:`
 

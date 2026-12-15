@@ -52,6 +52,16 @@ module Cybertrain
         @target_tables = Array.new(0) { "" }
         @through_path = ThroughPath.none
         @touch = ""
+        @singular = false
+      end
+
+      # A `has_one ..., through:` (D152): a through plan whose reader
+      # answers the first record.
+      def singular? = @singular
+
+      def singular!
+        @singular = true
+        nil
       end
 
       # A belongs_to's `touch:` ("true" or the parent's column; "" without).
@@ -936,7 +946,7 @@ module Cybertrain
         associations_for(ModelNaming.model_class_name(table.name), infos).each do |a|
           if a.through_name != ""
             if owned?(a.name, taken, assoc_names)
-              raise ModelScan::Error, "#{a.file}:#{a.line}: has_many :#{a.name}: the reader #{a.name} is taken (a " \
+              raise ModelScan::Error, "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: the reader #{a.name} is taken (a " \
                                       "column, another association, a Cybertrain::Model method or a Ruby keyword); " \
                                       "rename the association and set source:"
             end
@@ -1016,7 +1026,7 @@ module Cybertrain
       # is a has_many over the source's model, with no foreign key of its
       # own (declared_key? never matches it); its path says how to read it.
       def self.through_plan(definition, infos, places, a, plans, direct, throughs)
-        at = "#{a.file}:#{a.line}: has_many :#{a.name}: "
+        at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
         throughs.each do |t|
           next unless t.name == a.through_name
 
@@ -1091,6 +1101,7 @@ module Cybertrain
         plan = AssociationPlan.new(:has_many, a.name, source.model, source.target_table, "", false, true, :none, true,
                                    false, "", true, notes)
         plan.set_through_path(path)
+        plan.singular! if a.kind == :has_one
         plan
       end
 

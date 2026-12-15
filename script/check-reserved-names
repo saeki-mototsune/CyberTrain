@@ -521,7 +521,8 @@ NAME_HOMES = {
   "patch" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
   "put" => %w[cybertrain/generator/routes_dsl.rb cybertrain/test/client.rb cybertrain/router.rb cybertrain/test/integration.rb],
   "delete" => %w[cybertrain/generator/routes_dsl.rb cybertrain/session.rb cybertrain/test/client.rb cybertrain/blob_store.rb
-                 cybertrain/cookie_jar.rb cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb],
+                 cybertrain/cookie_jar.rb cybertrain/cache.rb cybertrain/router.rb cybertrain/test/integration.rb
+                 cybertrain/relation/typed.rb],
   "head" => %w[cybertrain/controller.rb cybertrain/test/integration.rb],
   # Phase 5b (logs and error reporting): each name was compiled beside its
   # namesakes in one program with the whole framework on 2026-11-13

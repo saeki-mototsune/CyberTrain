@@ -315,6 +315,7 @@ class Genre < Cybertrain::Model
 
   def castings
     rel = CastingRelation.new("castings").where(genre_id: @id)
+    rel.association_owner!(self, "castings", false)
     return rel if @castings_preloaded.nil?
 
     rel.preloaded(@castings_preloaded)
@@ -363,5 +364,18 @@ class Genre < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/genre.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def casting_ids = self.castings.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "castings"
+      CastingRelation.new("castings").where(genre_id: @id).where(id: id).update_all(genre_id: nil)
+      @castings_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

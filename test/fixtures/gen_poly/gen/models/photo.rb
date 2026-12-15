@@ -357,6 +357,7 @@ class Photo < Cybertrain::Model
 
   def comments
     rel = CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id)
+    rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -369,6 +370,7 @@ class Photo < Cybertrain::Model
 
   def notes
     rel = NoteRelation.new("notes").where(notable_type: "Photo", notable_id: @id)
+    rel.association_owner!(self, "notes", false)
     return rel if @notes_preloaded.nil?
 
     rel.preloaded(@notes_preloaded)
@@ -430,5 +432,23 @@ class Photo < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/photo.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def comment_ids = self.comments.ids
+
+  def note_ids = self.notes.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "comments"
+      CommentRelation.new("comments").where(commentable_type: "Photo", commentable_id: @id).where(id: id).update_all(commentable_id: nil, commentable_type: nil)
+      @comments_preloaded = nil
+    when "notes"
+      NoteRelation.new("notes").where(notable_type: "Photo", notable_id: @id).where(id: id).delete_all
+      @notes_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
+source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
 ---
 # モデルとデータベース
 
@@ -422,6 +422,7 @@ end
 ```
 
 - `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
+- Rails と同じく `has_many` に書き込めます：`@article.comments.build(body: "x")`、`create`、`create!` は記事のキーから始まります（どのリレーションでも `where` の等号の値から：`Article.where(draft: true).build`）。`@article.comments << comment` はキーを入れてコメントを保存します。`@article.comments.delete(comment)` は `dependent: :destroy` なら destroy、`:delete_all` なら delete し、それ以外はキーを NULL にします。`@article.comment_ids` は id を読みます。Rails との違い：まだ保存していない記事への `<<` は `ArgumentError` になり（Rails は保存を待ちます）、`<<` はコメントが不正でもリレーションを返し、`delete` は nil を返します（`docs/design.md` D152）。
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
 - `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。
 - `optional: true` のない宣言した `belongs_to` は、キーが nil、空、0 の間レコードを無効にするので（`article_id` に「can't be blank」。生成される `validates_foreign_key :article_id`）、データベースが行を拒む前に `save` が false を返します。外部キーだけから来る関連付けはバリデーションを足しません。
@@ -441,7 +442,23 @@ class Post
 end
 ```
 
-`through:` は同じモデルの別の関連付け（宣言したものでも外部キーから来たものでもよい `has_many`、`has_one`、`belongs_to`）を名指し、リーダーはそのモデルの関連付けがたどり着くレコードを返します。その関連付けは `source:` で名指し、なければリーダーの名前の単数形か複数形です（Tagging の `tag` か `tags`）。リーダーはサブクエリを持つ、ターゲットの上の一つのリレーションです（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`）。そのためほかのリレーションと同じようにつなげられ（`@post.tags.where(name: "ruby").order(:name)`、`.count`）、二つの tagging が同じタグにたどり着いても、各タグを一度だけ返します。結合する Rails なら繰り返します。`includes(:tags)` は中間の行を、続いてターゲットを読み込み、クエリは二回増えます。一段だけです：経由する関連付けもその source も through であってはいけません。`dependent:`、`class_name:`、`foreign_key:` は取らず（キーとクラスは二つの関連付けから来ます）、読み取り専用です：`@post.tags << tag` はないので、中間のレコードを作り（`Tagging.create(post_id: @post.id, tag_id: tag.id)`）、外すときはそれを destroy してください。`has_one :through` はありません。
+`through:` は同じモデルの別の関連付け（宣言したものでも外部キーから来たものでもよい `has_many`、`has_one`、`belongs_to`）を名指し、リーダーはそのモデルの関連付けがたどり着くレコードを返します。その関連付けは `source:` で名指し、なければリーダーの名前の単数形か複数形です（Tagging の `tag` か `tags`）。リーダーはサブクエリを持つ、ターゲットの上の一つのリレーションです（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`）。そのためほかのリレーションと同じようにつなげられ（`@post.tags.where(name: "ruby").order(:name)`、`.count`）、二つの tagging が同じタグにたどり着いても、各タグを一度だけ返します。結合する Rails なら繰り返します。`includes(:tags)` は中間の行を、続いてターゲットを読み込み、クエリは二回増えます。一段だけです：経由する関連付けもその source も through であってはいけません。`dependent:`、`class_name:`、`foreign_key:` は取らず（キーとクラスは二つの関連付けから来ます）。
+
+中間モデルへの `has_many` を通り、source が中間モデルの `belongs_to`（上の Tagging の `belongs_to :tag`）である `has_many` は、Rails と同じく書き込みもできます：
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` は Integer か String を受け取り空のものを捨てるので、`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` と `permit(tag_ids: [])` で、`Post.new(post_params)` や `update` を通してチェックしたタグを保存できます。保存済みの投稿では `tag_ids=` と `<<` はすぐに（一つのトランザクションで）書き、新しい投稿では保存を待ってそのトランザクションの中で書きます。中間の行は一つの DELETE で消し（コールバックなし、through での Rails の既定）、中間モデルの `save!` で作ります（コールバックが走ります）。
+
+`has_one :author_profile, through: :author, source: :profile` は同じやり方で一件を読み（through のリレーションの最初のもの、なければ nil）、`includes` は同じ二回のクエリで先読みします。書き込みはしません。
+
+Rails との違い：`tags=`（レコード）、`clear`、`destroy(record)`、`replace` はありません。through の `build` はターゲットを作りますが tagging は作りません。`belongs_to` を通る through や、source が `has_many` の through は読み取りだけです（`docs/design.md` D152）。
 
 ### `dependent:` か `on_delete:` か
 

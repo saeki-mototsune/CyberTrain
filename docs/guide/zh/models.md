@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
+source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
 ---
 # 模型与数据库
 
@@ -422,6 +422,7 @@ end
 ```
 
 - `has_many` 返回子记录的 relation，因此可以串联：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。需要 Array 时加 `.to_a`；模板会把它当作 Array 迭代。
+- 与 Rails 一样可以写入 `has_many`：`@article.comments.build(body: "x")`、`create` 和 `create!` 从文章的键开始（对任何 relation 则取其 `where` 的等值条件：`Article.where(draft: true).build`）；`@article.comments << comment` 设置键并保存评论；`@article.comments.delete(comment)` 在 `dependent: :destroy` 时销毁它，`:delete_all` 时删除它，否则把它的键设为 NULL；`@article.comment_ids` 读取 id。与 Rails 的不同：对尚未保存的文章使用 `<<` 会抛出 `ArgumentError`（Rails 会等到它保存），评论无效时 `<<` 也返回 relation，`delete` 返回 nil（`docs/design.md` D152）。
 - `has_one` 读取一个子记录（有多个时取 id 最小的），没有时为 nil；它取代外键本来会产生的 `has_many`。
 - `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。
 - 没有 `optional: true` 的已声明 `belongs_to`，在其键为 nil、空白或 0 时让记录无效（`article_id` 上的 “can't be blank”，即生成的 `validates_foreign_key :article_id`），所以 `save` 会在数据库拒绝该行之前返回 false。仅来自外键的关联不添加校验。
@@ -441,7 +442,23 @@ class Post
 end
 ```
 
-`through:` 指定同一模型的另一个关联（`has_many`、`has_one` 或 `belongs_to`，声明的或来自外键的均可），读取器返回该模型的某个关联所指向的记录：由 `source:` 指定，否则取读取器名字的单数或复数（Tagging 上的 `tag` 或 `tags`）。读取器是目标上的一个带子查询的 relation（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`），所以它像其他 relation 一样可以串联（`@post.tags.where(name: "ruby").order(:name)`、`.count`），即使两个 tagging 指向同一个标签，每个标签也只返回一次；使用连接的 Rails 会重复它。`includes(:tags)` 先加载中间行，再加载目标，多两次查询。只支持一层：经由的关联及其 source 都不能是 through。它不接受 `dependent:`、`class_name:` 或 `foreign_key:`（键和类来自这两个关联），并且只读：没有 `@post.tags << tag`，请创建中间记录（`Tagging.create(post_id: @post.id, tag_id: tag.id)`），要移除时销毁它。不提供 `has_one :through`。
+`through:` 指定同一模型的另一个关联（`has_many`、`has_one` 或 `belongs_to`，声明的或来自外键的均可），读取器返回该模型的某个关联所指向的记录：由 `source:` 指定，否则取读取器名字的单数或复数（Tagging 上的 `tag` 或 `tags`）。读取器是目标上的一个带子查询的 relation（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`），所以它像其他 relation 一样可以串联（`@post.tags.where(name: "ruby").order(:name)`、`.count`），即使两个 tagging 指向同一个标签，每个标签也只返回一次；使用连接的 Rails 会重复它。`includes(:tags)` 先加载中间行，再加载目标，多两次查询。只支持一层：经由的关联及其 source 都不能是 through。它不接受 `dependent:`、`class_name:` 或 `foreign_key:`（键和类来自这两个关联）。
+
+经由一个指向中间模型的 `has_many`、且 source 是中间模型的 `belongs_to`（上面 Tagging 的 `belongs_to :tag`）的 `has_many`，也可以写入，与 Rails 相同：
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` 接受 Integer 或 String 并丢弃空值，因此 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` 加上 `permit(tag_ids: [])`，可以通过 `Post.new(post_params)` 或 `update` 保存勾选的标签。对已保存的帖子，`tag_ids=` 和 `<<` 立即写入（在一个事务中）；对新帖子，它们等到保存时在其事务中写入。中间行用一条 DELETE 删除（不运行回调，这是 Rails 对 through 的默认做法），用中间模型的 `save!` 创建（运行回调）。
+
+`has_one :author_profile, through: :author, source: :profile` 以同样的方式读取一条记录（through relation 的第一条，没有时为 nil），`includes` 用同样的两次查询预加载它；它不写入。
+
+与 Rails 的不同：没有 `tags=`（记录）、`clear`、`destroy(record)` 和 `replace`；through 上的 `build` 构建目标但不创建 tagging；经由 `belongs_to` 的 through 以及 source 为 `has_many` 的 through 只读（`docs/design.md` D152）。
 
 ### `dependent:` 还是 `on_delete:`
 

@@ -330,6 +330,8 @@ class Film < Cybertrain::Model
     @castings_preloaded = nil
     @posters_preloaded = nil
     @genres_preloaded = nil
+    @genres__ids_pending = Array.new(0) { 0 }
+    @genres__ids_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -373,6 +375,7 @@ class Film < Cybertrain::Model
     when :studio_id then @studio_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str(value)
     when :year then @year = Cybertrain::Cast.int_or_nil(value)
+    when :genre_ids then assign_genre_ids__assoc(value)
     end
     nil
   end
@@ -613,6 +616,7 @@ class Film < Cybertrain::Model
 
   def critiques
     rel = CritiqueRelation.new("critiques").where(film_id: @id)
+    rel.association_owner!(self, "critiques", false)
     return rel if @critiques_preloaded.nil?
 
     rel.preloaded(@critiques_preloaded)
@@ -625,6 +629,7 @@ class Film < Cybertrain::Model
 
   def castings
     rel = CastingRelation.new("castings").where(film_id: @id)
+    rel.association_owner!(self, "castings", false)
     return rel if @castings_preloaded.nil?
 
     rel.preloaded(@castings_preloaded)
@@ -637,6 +642,7 @@ class Film < Cybertrain::Model
 
   def posters
     rel = PosterRelation.new("posters").where(showable_type: "Film", showable_id: @id)
+    rel.association_owner!(self, "posters", false)
     return rel if @posters_preloaded.nil?
 
     rel.preloaded(@posters_preloaded)
@@ -650,6 +656,7 @@ class Film < Cybertrain::Model
   # has_many :genres, through: :castings, source: :genre (Casting#genre)
   def genres
     rel = GenreRelation.new("genres").where_sql("`genres`.`id` IN (SELECT `genre_id` FROM `castings` WHERE `film_id` = ?)", [@id])
+    rel.association_owner!(self, "genres", true)
     return rel if @genres_preloaded.nil?
 
     rel.preloaded(@genres_preloaded)
@@ -707,5 +714,107 @@ class Film < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/film.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def critique_ids = self.critiques.ids
+
+  def casting_ids = self.castings.ids
+
+  def poster_ids = self.posters.ids
+
+  def genre_ids
+    return @genres__ids_pending.dup if @id == 0 || @genres__ids_replace
+
+    self.genres.ids
+  end
+
+  def genre_ids=(value)
+    assign_genre_ids__assoc(value)
+  end
+
+  def assign_genre_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @genres__ids_pending = wanted
+      @genres__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_genres__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_genres__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_genres__assoc(wanted)
+    current = CastingRelation.new("castings").where(film_id: @id).pluck_int(:genre_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    CastingRelation.new("castings").where(film_id: @id).where(genre_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_genres__assoc(x) unless current.include?(x) }
+    @genres_preloaded = nil
+    nil
+  end
+
+  def add_genres__assoc(id)
+    row = Casting.new
+    row.write_attribute(:film_id, @id)
+    row.write_attribute(:genre_id, id)
+    row.save!
+    @genres_preloaded = nil
+    nil
+  end
+
+  def collection_add__assoc(name, id)
+    case name
+    when "genres"
+      if @id == 0
+        @genres__ids_pending << id unless @genres__ids_pending.include?(id)
+      else
+        add_genres__assoc(id)
+      end
+    else
+      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    end
+    nil
+  end
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "critiques"
+      CritiqueRelation.new("critiques").where(film_id: @id).where(id: id).update_all(film_id: nil)
+      @critiques_preloaded = nil
+    when "castings"
+      CastingRelation.new("castings").where(film_id: @id).where(id: id).update_all(film_id: nil)
+      @castings_preloaded = nil
+    when "posters"
+      PosterRelation.new("posters").where(showable_type: "Film", showable_id: @id).where(id: id).update_all(showable_id: nil, showable_type: nil)
+      @posters_preloaded = nil
+    when "genres"
+      if @id == 0
+        @genres__ids_pending.delete(id)
+      else
+        CastingRelation.new("castings").where(film_id: @id).where(genre_id: id).delete_all
+      end
+      @genres_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def collections_pending__assoc?
+    @genres__ids_replace || !@genres__ids_pending.empty?
+  end
+
+  def save_collections__assoc
+    if @genres__ids_replace
+      replace_genres__assoc(@genres__ids_pending)
+    else
+      @genres__ids_pending.each { |x| add_genres__assoc(x) }
+    end
+    @genres__ids_pending = Array.new(0) { 0 }
+    @genres__ids_replace = false
+    nil
   end
 end

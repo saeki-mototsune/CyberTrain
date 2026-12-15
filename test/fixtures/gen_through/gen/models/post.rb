@@ -429,6 +429,10 @@ class Post < Cybertrain::Model
     @tags_preloaded = nil
     @labels_preloaded = nil
     @co_posts_preloaded = nil
+    @tags__ids_pending = Array.new(0) { 0 }
+    @tags__ids_replace = false
+    @labels__ids_pending = Array.new(0) { 0 }
+    @labels__ids_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -467,6 +471,8 @@ class Post < Cybertrain::Model
     case name
     when :title then @title = Cybertrain::Cast.str(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
+    when :tag_ids then assign_tag_ids__assoc(value)
+    when :label_ids then assign_label_ids__assoc(value)
     end
     nil
   end
@@ -677,6 +683,7 @@ class Post < Cybertrain::Model
 
   def taggings
     rel = TaggingRelation.new("taggings").where(post_id: @id)
+    rel.association_owner!(self, "taggings", false)
     return rel if @taggings_preloaded.nil?
 
     rel.preloaded(@taggings_preloaded)
@@ -689,6 +696,7 @@ class Post < Cybertrain::Model
 
   def comments
     rel = CommentRelation.new("comments").where(post_id: @id)
+    rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -702,6 +710,7 @@ class Post < Cybertrain::Model
   # has_many :tags, through: :taggings, source: :tag (Tagging#tag)
   def tags
     rel = TagRelation.new("tags").where_sql("`tags`.`id` IN (SELECT `tag_id` FROM `taggings` WHERE `post_id` = ?)", [@id])
+    rel.association_owner!(self, "tags", true)
     return rel if @tags_preloaded.nil?
 
     rel.preloaded(@tags_preloaded)
@@ -715,6 +724,7 @@ class Post < Cybertrain::Model
   # has_many :labels, through: :taggings, source: :tag (Tagging#tag)
   def labels
     rel = TagRelation.new("tags").where_sql("`tags`.`id` IN (SELECT `tag_id` FROM `taggings` WHERE `post_id` = ?)", [@id])
+    rel.association_owner!(self, "labels", true)
     return rel if @labels_preloaded.nil?
 
     rel.preloaded(@labels_preloaded)
@@ -729,6 +739,7 @@ class Post < Cybertrain::Model
   def co_posts
     require_attribute!("author_id")
     rel = PostRelation.new("posts").where_sql("`posts`.`author_id` IN (SELECT `id` FROM `authors` WHERE `id` = ?)", [@author_id])
+    rel.association_owner!(self, "co_posts", false)
     return rel if @co_posts_preloaded.nil?
 
     rel.preloaded(@co_posts_preloaded)
@@ -793,5 +804,165 @@ class Post < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/post.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def tagging_ids = self.taggings.ids
+
+  def comment_ids = self.comments.ids
+
+  def tag_ids
+    return @tags__ids_pending.dup if @id == 0 || @tags__ids_replace
+
+    self.tags.ids
+  end
+
+  def tag_ids=(value)
+    assign_tag_ids__assoc(value)
+  end
+
+  def assign_tag_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @tags__ids_pending = wanted
+      @tags__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_tags__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_tags__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_tags__assoc(wanted)
+    current = TaggingRelation.new("taggings").where(post_id: @id).pluck_int(:tag_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_tags__assoc(x) unless current.include?(x) }
+    @tags_preloaded = nil
+    nil
+  end
+
+  def add_tags__assoc(id)
+    row = Tagging.new
+    row.write_attribute(:post_id, @id)
+    row.write_attribute(:tag_id, id)
+    row.save!
+    @tags_preloaded = nil
+    nil
+  end
+
+  def label_ids
+    return @labels__ids_pending.dup if @id == 0 || @labels__ids_replace
+
+    self.labels.ids
+  end
+
+  def label_ids=(value)
+    assign_label_ids__assoc(value)
+  end
+
+  def assign_label_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @labels__ids_pending = wanted
+      @labels__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_labels__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_labels__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_labels__assoc(wanted)
+    current = TaggingRelation.new("taggings").where(post_id: @id).pluck_int(:tag_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_labels__assoc(x) unless current.include?(x) }
+    @labels_preloaded = nil
+    nil
+  end
+
+  def add_labels__assoc(id)
+    row = Tagging.new
+    row.write_attribute(:post_id, @id)
+    row.write_attribute(:tag_id, id)
+    row.save!
+    @labels_preloaded = nil
+    nil
+  end
+
+  def collection_add__assoc(name, id)
+    case name
+    when "tags"
+      if @id == 0
+        @tags__ids_pending << id unless @tags__ids_pending.include?(id)
+      else
+        add_tags__assoc(id)
+      end
+    when "labels"
+      if @id == 0
+        @labels__ids_pending << id unless @labels__ids_pending.include?(id)
+      else
+        add_labels__assoc(id)
+      end
+    else
+      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    end
+    nil
+  end
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "taggings"
+      TaggingRelation.new("taggings").where(post_id: @id).where(id: id).destroy_all
+      @taggings_preloaded = nil
+    when "comments"
+      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
+      @comments_preloaded = nil
+    when "tags"
+      if @id == 0
+        @tags__ids_pending.delete(id)
+      else
+        TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: id).delete_all
+      end
+      @tags_preloaded = nil
+    when "labels"
+      if @id == 0
+        @labels__ids_pending.delete(id)
+      else
+        TaggingRelation.new("taggings").where(post_id: @id).where(tag_id: id).delete_all
+      end
+      @labels_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def collections_pending__assoc?
+    @tags__ids_replace || !@tags__ids_pending.empty? || @labels__ids_replace || !@labels__ids_pending.empty?
+  end
+
+  def save_collections__assoc
+    if @tags__ids_replace
+      replace_tags__assoc(@tags__ids_pending)
+    else
+      @tags__ids_pending.each { |x| add_tags__assoc(x) }
+    end
+    @tags__ids_pending = Array.new(0) { 0 }
+    @tags__ids_replace = false
+    if @labels__ids_replace
+      replace_labels__assoc(@labels__ids_pending)
+    else
+      @labels__ids_pending.each { |x| add_labels__assoc(x) }
+    end
+    @labels__ids_pending = Array.new(0) { 0 }
+    @labels__ids_replace = false
+    nil
   end
 end

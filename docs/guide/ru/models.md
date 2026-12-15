@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
+source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
 ---
 # Модели и база данных
 
@@ -718,6 +718,16 @@ end
   `@article.comments.where(approved: true).count`,
   `@article.comments.find(params[:id])`. Добавьте `.to_a`, чтобы получить
   Array; шаблоны перебирают его как Array.
+- Запись в `has_many`, как в Rails: `@article.comments.build(body: "x")`,
+  `create` и `create!` начинают с ключа статьи (у любого relation — со
+  значений равенств его `where`: `Article.where(draft: true).build`);
+  `@article.comments << comment` ставит ключ и сохраняет комментарий;
+  `@article.comments.delete(comment)` уничтожает его при `dependent:
+  :destroy`, удаляет при `:delete_all` и иначе ставит его ключ в NULL;
+  `@article.comment_ids` читает id. В отличие от Rails, `<<` для ещё не
+  сохранённой статьи бросает `ArgumentError` (Rails ждёт её сохранения),
+  `<<` возвращает relation, даже если комментарий невалиден, а `delete`
+  возвращает nil (`docs/design.md` D152).
 - `has_one` читает одного ребёнка (первого по id, если их несколько), nil,
   если его нет; он заменяет `has_many`, который дал бы внешний ключ.
 - `belongs_to` читает родителя и хранит его, пока не изменится внешний ключ
@@ -762,10 +772,35 @@ post_id = ?)`), так что он продолжает цепочку, как �
 строки, а затем целевые записи: ещё два запроса. Только один уровень: ни
 ассоциация, через которую идёт путь, ни её source не могут быть through.
 Опций `dependent:`, `class_name:` и `foreign_key:` нет (ключ и класс берутся
-из двух ассоциаций), и она только читает: `@post.tags << tag` нет, поэтому
-создайте промежуточную запись, `Tagging.create(post_id: @post.id,
-tag_id: tag.id)`, а чтобы убрать — удалите её. `has_one :through`
-недоступен.
+из двух ассоциаций).
+
+`has_many` через `has_many` к промежуточной модели, чей source — её
+`belongs_to` (`belongs_to :tag` у Tagging выше), ещё и пишет, как в Rails:
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` принимает Integer или String и отбрасывает пустые, так что
+`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` с
+`permit(tag_ids: [])` сохраняет отмеченные теги через `Post.new(post_params)`
+или `update`. Для сохранённого поста `tag_ids=` и `<<` пишут сразу (в одной
+транзакции); для нового — ждут его сохранения, внутри его транзакции.
+Промежуточные строки удаляются одним DELETE (без колбэков, как по умолчанию
+в Rails для through) и создаются `save!` промежуточной модели (колбэки
+выполняются).
+
+`has_one :author_profile, through: :author, source: :profile` так же читает
+одну запись (первую из through-relation, nil, если её нет), а `includes`
+предзагружает её теми же двумя запросами; она не пишет.
+
+В отличие от Rails: нет `tags=` (записей), `clear`, `destroy(record)` и
+`replace`; `build` у through строит цель без tagging; through через
+`belongs_to` или к source-`has_many` только читает (`docs/design.md` D152).
 
 ### `dependent:` или `on_delete:`
 

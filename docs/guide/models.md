@@ -752,6 +752,16 @@ end
   `@article.comments.where(approved: true).count`,
   `@article.comments.find(params[:id])`. Add `.to_a` for an Array; templates
   iterate it as one.
+- Writing a `has_many`, as Rails': `@article.comments.build(body: "x")`,
+  `create` and `create!` start from the article's key (from any relation's
+  `where` equality values: `Article.where(draft: true).build`);
+  `@article.comments << comment` sets the key and saves the comment;
+  `@article.comments.delete(comment)` destroys it with `dependent:
+  :destroy`, deletes it with `:delete_all` and sets its key to NULL
+  otherwise; `@article.comment_ids` reads the ids. Unlike Rails, `<<` on
+  an article not saved yet raises `ArgumentError` (Rails waits for its
+  save), `<<` answers the relation even when the comment is invalid, and
+  `delete` answers nil (`docs/design.md` D152).
 - `has_one` reads one child (the first by id when there are several), nil
   when there is none; it replaces the `has_many` the foreign key would give.
 - `belongs_to` reads the parent and keeps it until the foreign key changes
@@ -795,10 +805,36 @@ Rails, which joins, would repeat it. `includes(:tags)` loads the middle
 rows and then the targets, two more queries. Only one level: neither the
 association it goes through nor its source may be a through. It takes no
 `dependent:`, `class_name:` or `foreign_key:` (the key and the class come
-from the two associations), and it reads only: `@post.tags << tag` is not
-there, so create the middle record, `Tagging.create(post_id: @post.id,
-tag_id: tag.id)`, and destroy it to take one away. `has_one :through` is
-not available.
+from the two associations).
+
+A `has_many` through a `has_many` whose source is the middle model's
+`belongs_to` (Tagging's `belongs_to :tag` above) also writes, as Rails':
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` takes Integers or Strings and drops blank ones, so
+`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` with
+`permit(tag_ids: [])` saves the checked tags through `Post.new(post_params)`
+or `update`. For a saved post `tag_ids=` and `<<` write at once (in one
+transaction); for a new one they wait for its save, inside its transaction.
+Middle rows are removed with one DELETE (no callbacks, Rails' default for a
+through) and created with the middle model's `save!` (callbacks run).
+
+`has_one :author_profile, through: :author, source: :profile` reads one
+record the same way (the first of the through relation, nil when there is
+none), and `includes` preloads it in the same two queries; it does not
+write.
+
+Unlike Rails: no `tags=` (records), `clear`, `destroy(record)` or
+`replace`; `build` on a through builds the target without a tagging; a
+through over a `belongs_to` or to a `has_many` source reads only
+(`docs/design.md` D152).
 
 ### `dependent:` or `on_delete:`
 

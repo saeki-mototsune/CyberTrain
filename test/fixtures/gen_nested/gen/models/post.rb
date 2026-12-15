@@ -361,6 +361,7 @@ class Post < Cybertrain::Model
 
   def comments
     rel = CommentRelation.new("comments").where(post_id: @id)
+    rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -521,5 +522,18 @@ class Post < Cybertrain::Model
     when "summary" then @summary__nested.empty? ? (@id == 0 ? @summary__nested : SummaryRelation.new("summaries").where(post_id: @id).to_a) : @summary__nested
     else nil
     end
+  end
+
+  def comment_ids = self.comments.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "comments"
+      CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
+      @comments_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

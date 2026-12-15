@@ -272,6 +272,8 @@ class Room < Cybertrain::Model
     @memberships_preloaded = nil
     @messages_preloaded = nil
     @users_preloaded = nil
+    @users__ids_pending = Array.new(0) { 0 }
+    @users__ids_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -330,6 +332,7 @@ class Room < Cybertrain::Model
     when :last_message_at then @last_message_at = Cybertrain::Cast.time_or_nil(value)
     when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
     when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :user_ids then assign_user_ids__assoc(value)
     end
     nil
   end
@@ -643,6 +646,7 @@ class Room < Cybertrain::Model
 
   def memberships
     rel = MembershipRelation.new("memberships").where(room_id: @id)
+    rel.association_owner!(self, "memberships", false)
     return rel if @memberships_preloaded.nil?
 
     rel.preloaded(@memberships_preloaded)
@@ -655,6 +659,7 @@ class Room < Cybertrain::Model
 
   def messages
     rel = MessageRelation.new("messages").where(room_id: @id)
+    rel.association_owner!(self, "messages", false)
     return rel if @messages_preloaded.nil?
 
     rel.preloaded(@messages_preloaded)
@@ -668,6 +673,7 @@ class Room < Cybertrain::Model
   # has_many :users, through: :memberships, source: :user (Membership#user)
   def users
     rel = UserRelation.new("users").where_sql("`users`.`id` IN (SELECT `user_id` FROM `memberships` WHERE `room_id` = ?)", [@id])
+    rel.association_owner!(self, "users", true)
     return rel if @users_preloaded.nil?
 
     rel.preloaded(@users_preloaded)
@@ -742,6 +748,103 @@ class Room < Cybertrain::Model
 
   def run_custom_validations(context)
     self.name_unless_direct
+    nil
+  end
+
+  def membership_ids = self.memberships.ids
+
+  def message_ids = self.messages.ids
+
+  def user_ids
+    return @users__ids_pending.dup if @id == 0 || @users__ids_replace
+
+    self.users.ids
+  end
+
+  def user_ids=(value)
+    assign_user_ids__assoc(value)
+  end
+
+  def assign_user_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @users__ids_pending = wanted
+      @users__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_users__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_users__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_users__assoc(wanted)
+    current = MembershipRelation.new("memberships").where(room_id: @id).pluck_int(:user_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    MembershipRelation.new("memberships").where(room_id: @id).where(user_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_users__assoc(x) unless current.include?(x) }
+    @users_preloaded = nil
+    nil
+  end
+
+  def add_users__assoc(id)
+    row = Membership.new
+    row.write_attribute(:room_id, @id)
+    row.write_attribute(:user_id, id)
+    row.save!
+    @users_preloaded = nil
+    nil
+  end
+
+  def collection_add__assoc(name, id)
+    case name
+    when "users"
+      if @id == 0
+        @users__ids_pending << id unless @users__ids_pending.include?(id)
+      else
+        add_users__assoc(id)
+      end
+    else
+      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    end
+    nil
+  end
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "memberships"
+      MembershipRelation.new("memberships").where(room_id: @id).where(id: id).delete_all
+      @memberships_preloaded = nil
+    when "messages"
+      MessageRelation.new("messages").where(room_id: @id).where(id: id).delete_all
+      @messages_preloaded = nil
+    when "users"
+      if @id == 0
+        @users__ids_pending.delete(id)
+      else
+        MembershipRelation.new("memberships").where(room_id: @id).where(user_id: id).delete_all
+      end
+      @users_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def collections_pending__assoc?
+    @users__ids_replace || !@users__ids_pending.empty?
+  end
+
+  def save_collections__assoc
+    if @users__ids_replace
+      replace_users__assoc(@users__ids_pending)
+    else
+      @users__ids_pending.each { |x| add_users__assoc(x) }
+    end
+    @users__ids_pending = Array.new(0) { 0 }
+    @users__ids_replace = false
     nil
   end
 end

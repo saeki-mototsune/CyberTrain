@@ -9,6 +9,7 @@ require "cybertrain/generator/dialect"
 require "cybertrain/generator/enum_emitter"
 require "cybertrain/generator/dirty_emitter"
 require "cybertrain/generator/nested_emitter"
+require "cybertrain/generator/collection_emitter"
 
 module Cybertrain
   module Gen
@@ -91,6 +92,7 @@ module Cybertrain
         src << emit_secure_tokens(validated.secure_tokens)
         src << emit_locking(validated.locking_column)
         src << NestedEmitter.methods(model, validated.nested, plans)
+        src << CollectionEmitter.methods(table, plans)
         keys = emit_custom_validation_keys(validated.custom_validations)
         src << "\n" << keys unless keys == ""
         src << "end\n"
@@ -237,7 +239,7 @@ module Cybertrain
         when :with, :rule then "#{v.name}.new({#{v.options == "" ? "" : " #{v.options} "}}).validate(self)"
         when :associated
           many = false
-          plans.each { |plan| many = plan.kind == :has_many if plan.name == v.name }
+          plans.each { |plan| many = plan.kind == :has_many && !plan.singular? if plan.name == v.name }
           if many
             "add_associated_error(:#{v.name}) if self.#{v.name}.to_a.map { |r| r.valid? }.include?(false)"
           else
@@ -547,6 +549,7 @@ module Cybertrain
         src << DirtyEmitter.initialize_source(table)
         plans.each { |plan| src << association_ivars(plan) }
         src << NestedEmitter.ivars(nested, plans)
+        src << CollectionEmitter.ivars(plans)
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
         # the each, and the Proc it allocates, for every row of every query.
@@ -611,6 +614,7 @@ module Cybertrain
         plans.each { |plan| src << "    when :#{plan.name} then self.#{plan.name} = value\n" if plan.polymorphic? }
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
         src << NestedEmitter.write_arms(nested)
+        src << CollectionEmitter.write_arms(table, plans)
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"

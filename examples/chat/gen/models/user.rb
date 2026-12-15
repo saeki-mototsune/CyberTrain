@@ -925,6 +925,7 @@ class User < Cybertrain::Model
 
   def memberships
     rel = MembershipRelation.new("memberships").where(user_id: @id)
+    rel.association_owner!(self, "memberships", false)
     return rel if @memberships_preloaded.nil?
 
     rel.preloaded(@memberships_preloaded)
@@ -937,6 +938,7 @@ class User < Cybertrain::Model
 
   def boosts
     rel = BoostRelation.new("boosts").where(user_id: @id)
+    rel.association_owner!(self, "boosts", false)
     return rel if @boosts_preloaded.nil?
 
     rel.preloaded(@boosts_preloaded)
@@ -949,6 +951,7 @@ class User < Cybertrain::Model
 
   def messages
     rel = MessageRelation.new("messages").where(user_id: @id)
+    rel.association_owner!(self, "messages", false)
     return rel if @messages_preloaded.nil?
 
     rel.preloaded(@messages_preloaded)
@@ -961,6 +964,7 @@ class User < Cybertrain::Model
 
   def sessions
     rel = SessionRelation.new("sessions").where(user_id: @id)
+    rel.association_owner!(self, "sessions", false)
     return rel if @sessions_preloaded.nil?
 
     rel.preloaded(@sessions_preloaded)
@@ -1043,5 +1047,33 @@ class User < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/user.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def membership_ids = self.memberships.ids
+
+  def boost_ids = self.boosts.ids
+
+  def message_ids = self.messages.ids
+
+  def session_ids = self.sessions.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "memberships"
+      MembershipRelation.new("memberships").where(user_id: @id).where(id: id).delete_all
+      @memberships_preloaded = nil
+    when "boosts"
+      BoostRelation.new("boosts").where(user_id: @id).where(id: id).update_all(user_id: nil)
+      @boosts_preloaded = nil
+    when "messages"
+      MessageRelation.new("messages").where(user_id: @id).where(id: id).update_all(user_id: nil)
+      @messages_preloaded = nil
+    when "sessions"
+      SessionRelation.new("sessions").where(user_id: @id).where(id: id).update_all(user_id: nil)
+      @sessions_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

@@ -3,6 +3,7 @@ require "cybertrain/generator/inflector"
 require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
+require "cybertrain/generator/collection_emitter"
 
 module Cybertrain
   module Gen
@@ -42,8 +43,15 @@ module Cybertrain
           rel = plan.through? ? through_relation(plan) : children_relation(plan)
           owner = plan.through? ? plan.through_path.owner_key : ""
           guard = owner == "" ? "" : "    require_attribute!(\"#{owner}\")\n"
-          return "  def #{n}\n#{guard}    rel = #{rel}\n    return rel if @#{n}_preloaded.nil?\n\n" \
-                 "    rel.preloaded(@#{n}_preloaded)\n  end\n"
+          if plan.singular?
+            # has_one :through (D152): the first of the through relation.
+            return "  def #{n}\n#{guard}    rel = #{rel}\n    return rel.first if @#{n}_preloaded.nil?\n\n" \
+                   "    rel.preloaded(@#{n}_preloaded).first\n  end\n"
+          end
+          # The relation knows its owner, for `<<` and `delete` (D152).
+          through = CollectionEmitter.writable_through?(plan)
+          return "  def #{n}\n#{guard}    rel = #{rel}\n    rel.association_owner!(self, \"#{n}\", #{through})\n" \
+                 "    return rel if @#{n}_preloaded.nil?\n\n    rel.preloaded(@#{n}_preloaded)\n  end\n"
         end
         if plan.kind == :has_one
           return "  def #{n}\n    return @#{n}_record if @#{n}_loaded\n\n" \
@@ -851,7 +859,7 @@ module Cybertrain
         # `Author_id` -> def Author): bare, Ruby would read `Author` as a
         # constant.
         plans.each do |plan|
-          tail = plan.kind == :has_many ? ".to_a" : ""
+          tail = plan.kind == :has_many && !plan.singular? ? ".to_a" : ""
           src << "    when :#{plan.name} then self.#{plan.name}#{tail}\n"
         end
         src << "    else nil\n"

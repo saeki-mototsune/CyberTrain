@@ -315,6 +315,7 @@ class Critic < Cybertrain::Model
 
   def critiques
     rel = CritiqueRelation.new("critiques").where(critic_id: @id)
+    rel.association_owner!(self, "critiques", false)
     return rel if @critiques_preloaded.nil?
 
     rel.preloaded(@critiques_preloaded)
@@ -363,5 +364,18 @@ class Critic < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/critic.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def critique_ids = self.critiques.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "critiques"
+      CritiqueRelation.new("critiques").where(critic_id: @id).where(id: id).update_all(critic_id: nil)
+      @critiques_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

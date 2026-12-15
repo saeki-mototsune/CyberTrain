@@ -266,6 +266,8 @@ module Cybertrain
       # against those files; a column name is checked by the emitter
       # (ModelValidation.check_scope_names), which knows the schema.
       RESERVED_SCOPE_NAMES = %w[
+        association_name association_owner association_owner! association_through? build collection_ids
+        create_with_attrs delete
         initialize binds add_where add_where_not check_not_json where_term range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
         encrypted_column? check_not_encrypted add_where_sql set_order set_order_hash add_order_sql set_limit set_offset to_sql rows count exists?
@@ -1326,7 +1328,7 @@ module Cybertrain
 
         return ["dependent", "class_name", "foreign_key", "through", "source", "as"] if kind == "has_many"
 
-        ["dependent", "class_name", "foreign_key", "as"]
+        ["dependent", "class_name", "foreign_key", "through", "source", "as"]
       end
 
       # The AssociationInfo of a macro line; raises Error unless it is
