@@ -171,11 +171,13 @@ association_source = File.read(File.expand_path("../cybertrain/generator/associa
   scope_names.concat(body.scan(/"(?:\\n)?  def ([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
 end
 scope_names.concat(Cybertrain::Gen::ModelsEmitter::DELEGATED)
-# DELEGATED documents RelationDelegation's methods: the two lists agree.
+# DELEGATED documents RelationDelegation's `(...)` forwarders: the two lists
+# agree. Its other methods (the class counters, D146) take their own
+# arguments and are reserved in ModelScan::RESERVED_SCOPE_NAMES.
 typed_source = File.read(File.expand_path("../cybertrain/relation/typed.rb", __dir__))
 delegation_body = typed_source[/module RelationDelegation\n.*?\n  end\n/m].to_s
 abort "check-reserved-names: cybertrain/relation/typed.rb has no module RelationDelegation" if delegation_body.empty?
-delegation_names = delegation_body.scan(/^\s*def ([a-z_][A-Za-z0-9_]*[?!]?)\(/).flatten.sort
+delegation_names = delegation_body.scan(/^\s*def ([a-z_][A-Za-z0-9_]*[?!]?)\(\.\.\.\)/).flatten.sort
 unless delegation_names == Cybertrain::Gen::ModelsEmitter::DELEGATED.sort
   abort "check-reserved-names: Cybertrain::RelationDelegation (cybertrain/relation/typed.rb) defines " \
         "#{delegation_names.inspect}, ModelsEmitter::DELEGATED names #{Cybertrain::Gen::ModelsEmitter::DELEGATED.sort.inspect}; " \

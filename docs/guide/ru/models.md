@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
+source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
 ---
 # Модели и база данных
 
@@ -596,6 +596,37 @@ Article.upsert_all(rows, unique_by: [:slug], update_only: [:title], returning: [
 - `RETURNING` требует SQLite 3.35.0 или новее (системной библиотеки, с
   которой связывается CyberTrain); более старая отвергает оператор своей
   синтаксической ошибкой (`Cybertrain::DB::Error`).
+
+## Запись одного столбца, счётчики и `touch`
+
+Сокращения Rails для записи одного-двух столбцов без полного `save`:
+
+```ruby
+post.update_column(:title, "Draft")    # update_columns of one column
+post.update_attribute(:title, "Hi")    # assign, then save(validate: false)
+post.save(validate: false)             # the callbacks run, validation does not
+post.increment!(:views)                # UPDATE posts SET views = COALESCE(views, 0) + 1
+post.decrement!(:likes, 2, touch: true)
+post.toggle!(:published)               # flip, then update_attribute
+post.touch                             # updated_at = now
+post.touch(:last_comment_at, time: Time.utc(2026, 1, 1))
+Post.increment_counter(:views, post.id)
+Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
+```
+
+- `increment(:views, by)` / `decrement` / `toggle` меняют атрибут только в памяти и возвращают запись; счётчик nil считается за 0, а `toggle` превращает nil в true.
+- `increment!` / `decrement!` прибавляют в SQL, поэтому два процесса, увеличивающие счётчик одновременно, учитываются оба; атрибут в памяти тоже обновляется, и несохранённого изменения не остаётся. Валидации и колбэки не выполняются. `touch: true` в том же UPDATE ставит и `updated_at` (имя столбца или Array имён — также их), после чего выполняется `after_touch`.
+- `touch(*names, time: nil)` одним UPDATE ставит `updated_at` (если он есть в таблице) и названные столбцы, затем выполняет `after_touch`; валидации и колбэки save не выполняются. Если писать нечего, ничего не пишется. Новая или удалённая запись вызывает `ArgumentError`.
+- `Post.update_counters(id, counters)` принимает id или Array id и пишет все счётчики одним UPDATE, не загружая запись; `increment_counter(:views, id, by: 1, touch: nil)` и `decrement_counter` — формы для одного столбца. Каждый возвращает число обновлённых строк. У relation тоже есть `update_counters(views: 1)`.
+
+`belongs_to :post, touch: true` делает touch родителя после создания, обновления, удаления или touch дочерней записи; `touch: :last_comment_at` ставит также этот столбец родителя. Дочерняя запись, перенесённая к другому родителю, делает touch обоих. Родитель после touch выполняет свой `after_touch`, поэтому цепочка `belongs_to ..., touch: true` доходит до самого верха — на это опираются вложенные кэши представлений. `after_touch { |post| ... }` объявляется так же, как `after_save`.
+
+Отличия от Rails:
+
+- Время — UTC с точностью до секунды, как у `created_at` и `updated_at`, и `time:` принимает только Time.
+- `touch:` нельзя сочетать с `polymorphic: true` (`cybertrain gen` выдаёт ошибку).
+- Ошибки — `ArgumentError` (Rails выбрасывает `ActiveRecordError`); несуществующий столбец touch отвергает `cybertrain gen` для `belongs_to` и проверка во время выполнения для `touch` и `increment!`.
+- `no_touching`, `touch_all` и `touch_later` недоступны.
 
 ## Ассоциации
 

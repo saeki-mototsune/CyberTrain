@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
+source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
 ---
 # 模型与数据库
 
@@ -305,6 +305,37 @@ Article.upsert_all(rows, unique_by: [:slug], update_only: [:title], returning: [
 - 语句按 SQLite 的绑定上限切分，并在一个事务中运行（若已有打开的事务则加入其中），所以失败时这次调用不会留下任何内容；在你自己打开的事务中，由你的回滚决定。
 - 不运行校验、回调或加密：行中有加密列会抛出 `ArgumentError`。与 Rails 一样，跳过的重复行仍会消耗一个 id。
 - `RETURNING` 需要 SQLite 3.35.0 或更新版本（CyberTrain 链接的系统库）；更旧的版本会以其自身的语法错误拒绝该语句（`Cybertrain::DB::Error`）。
+
+## 单列写入、计数器与 `touch`
+
+Rails 中不经过完整 `save` 就写入一两列的捷径：
+
+```ruby
+post.update_column(:title, "Draft")    # update_columns of one column
+post.update_attribute(:title, "Hi")    # assign, then save(validate: false)
+post.save(validate: false)             # the callbacks run, validation does not
+post.increment!(:views)                # UPDATE posts SET views = COALESCE(views, 0) + 1
+post.decrement!(:likes, 2, touch: true)
+post.toggle!(:published)               # flip, then update_attribute
+post.touch                             # updated_at = now
+post.touch(:last_comment_at, time: Time.utc(2026, 1, 1))
+Post.increment_counter(:views, post.id)
+Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
+```
+
+- `increment(:views, by)` / `decrement` / `toggle` 只修改内存中的属性并返回记录；nil 计数器按 0 计算，`toggle` 把 nil 变为 true。
+- `increment!` / `decrement!` 在 SQL 中做加法，因此两个进程同时递增时两次都会被计入；内存中的属性也随之更新，不留下待保存的变更。不运行校验和回调。`touch: true` 会在同一条 UPDATE 中同时设置 `updated_at`（给出列名或列名的 Array 时也设置这些列），之后运行 `after_touch`。
+- `touch(*names, time: nil)` 用一条 UPDATE 设置 `updated_at`（表中有该列时）和指定的列，然后运行 `after_touch`；不运行校验和 save 回调。没有可写的列时什么也不写。新记录或已删除的记录抛出 `ArgumentError`。
+- `Post.update_counters(id, counters)` 接受一个 id 或 id 的 Array，不加载记录，用一条 UPDATE 写入所有计数器；`increment_counter(:views, id, by: 1, touch: nil)` 和 `decrement_counter` 是单列形式。它们都返回更新的行数。relation 上也有 `update_counters(views: 1)`。
+
+`belongs_to :post, touch: true` 在子记录创建、更新、删除或被 touch 之后 touch 父记录；`touch: :last_comment_at` 还会设置父记录的该列。移到另一个父记录的子记录会 touch 两个父记录。被 touch 的父记录会运行自己的 `after_touch`，所以 `belongs_to ..., touch: true` 的链会一直到达顶端，嵌套的视图缓存正依赖这一点。`after_touch { |post| ... }` 的声明方式与 `after_save` 相同。
+
+与 Rails 的不同：
+
+- 时间与 `created_at`、`updated_at` 一样是精确到秒的 UTC，`time:` 只接受 Time。
+- `touch:` 不能与 `polymorphic: true` 一起使用（`cybertrain gen` 会报错）。
+- 错误为 `ArgumentError`（Rails 抛出 `ActiveRecordError`）；不存在的 touch 列，`belongs_to` 由 `cybertrain gen` 拒绝，`touch` 和 `increment!` 在运行时拒绝。
+- 没有 `no_touching`、`touch_all` 和 `touch_later`。
 
 ## 关联
 

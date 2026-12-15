@@ -3083,9 +3083,9 @@ test "an unknown option, a wrong value or a repeated association raises with the
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option optional: (has_one takes dependent:, " \
                "class_name:, foreign_key:, as:)", association_error("has_one :cover, optional: true")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option dependent: (belongs_to takes class_name:, " \
-               "foreign_key:, optional:, counter_cache:, polymorphic:)", association_error("belongs_to :blog, dependent: :destroy")
+               "foreign_key:, optional:, counter_cache:, polymorphic:, touch:)", association_error("belongs_to :blog, dependent: :destroy")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option inverse_of: (belongs_to takes " \
-               "class_name:, foreign_key:, optional:, counter_cache:, polymorphic:)",
+               "class_name:, foreign_key:, optional:, counter_cache:, polymorphic:, touch:)",
                association_error("belongs_to :blog, inverse_of: :posts")
   assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all or :nullify " \
                "(got :restrict_with_error)", association_error("has_many :comments, dependent: :restrict_with_error")
@@ -3877,6 +3877,41 @@ end
 test "a validates_each whose attributes go on past the line raises" do
   assert_equal "app/models/post.rb:3: validates_each must name its attributes and options on one line, then its block",
                validation_error("validates_each :title,")
+end
+
+test "belongs_to touch: true or a column touches the parent after save, update, destroy and touch" do
+  comment = Cybertrain::Gen::ModelScan.scan_source("app/models/comment.rb",
+                                                   "class Comment\n  belongs_to :post, touch: :title\nend\n")
+  assert_equal "title", comment.associations[0].touch
+  src = Cybertrain::Gen::ModelsEmitter.outputs(model_spec_schema, [comment])["gen/models/comment.rb"]
+  assert_includes src, "  after_save { |record| record.touch_parents__touch }\n" \
+                       "  after_update { |record| record.touch_moved__touch }\n" \
+                       "  after_destroy { |record| record.touch_parents__touch }\n" \
+                       "  after_touch { |record| record.touch_parents__touch }\n"
+  assert_includes src, <<~'RUBY'.gsub(/^/, "  ")
+    def touch_moved__touch
+      unless @post_id__saved_was.nil? || @post_id__saved_was == @post_id
+        parent = Post.find_by(id: @post_id__saved_was)
+        parent.touch(:title) unless parent.nil?
+      end
+      nil
+    end
+  RUBY
+  plain = Cybertrain::Gen::ModelScan.scan_source("c.rb", "class Comment\n  belongs_to :post, touch: true\nend\n")
+  assert_equal "true", plain.associations[0].touch
+  assert_equal "", Cybertrain::Gen::ModelScan.scan_source("c.rb", "class Comment\n  belongs_to :post, touch: false\nend\n")
+                                                         .associations[0].touch
+end
+
+test "a malformed or impossible touch: raises" do
+  assert_equal "app/models/post.rb:3: belongs_to :x: touch: takes true, false or a column name of the parent (got \"1x\")",
+               validation_error("belongs_to :x, touch: \"1x\"")
+  assert_equal "app/models/post.rb:3: belongs_to :x: touch: is not taken with polymorphic: true",
+               validation_error("belongs_to :x, polymorphic: true, touch: true")
+  comment = Cybertrain::Gen::ModelScan.scan_source("app/models/comment.rb",
+                                                   "class Comment\n  belongs_to :post, touch: :nope\nend\n")
+  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(model_spec_schema, [comment]) }
+  assert_includes msg, "touch: :nope names no column of posts"
 end
 
 test "unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive" do

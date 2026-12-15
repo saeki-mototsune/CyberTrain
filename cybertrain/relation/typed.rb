@@ -295,5 +295,18 @@ module Cybertrain
     def sum_int(...) = all.sum_int(...)
     def sum_float(...) = all.sum_float(...)
     def increment(...) = all.increment(...)
+
+    # Rails' class counters: `Post.update_counters(id, views: 1, touch:
+    # true)` (id an Integer or an Array of them), `Post.increment_counter(
+    # :views, id)`, `Post.decrement_counter(:views, id, by: 2)`; see
+    # Relation#update_counters.
+    def update_counters(id, counters) = all.where(id: id).update_counters(counters)
+    def increment_counter(column, id, by: 1, touch: nil)
+      all.where(id: id).update_counters({ column => by, touch: touch })
+    end
+
+    def decrement_counter(column, id, by: 1, touch: nil)
+      all.where(id: id).update_counters({ column => -by, touch: touch })
+    end
   end
 end

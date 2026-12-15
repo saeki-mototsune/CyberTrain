@@ -416,10 +416,13 @@ module Cybertrain
     # @param optional [Boolean] skip the foreign key validation
     # @param counter_cache [Boolean] count the children on the parent
     # @param polymorphic [Boolean] the parent's model is in `<name>_type`
+    # @param touch [Boolean, Symbol] {#touch} the parent after this record
+    #   is saved, destroyed or touched (a Symbol: that column of the parent
+    #   as well); not with `polymorphic: true` (docs/design.md D146)
     # @return [nil]
     # @api public
     def self.belongs_to(name, class_name: nil, foreign_key: nil, optional: false, counter_cache: false,
-                        polymorphic: false) = nil
+                        polymorphic: false, touch: false) = nil
 
     # The validation a declared {.belongs_to} adds to its generated class:
     # "can't be blank" on the foreign key while it is nil, blank or 0 (the
@@ -502,6 +505,12 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.after_destroy(&block) = add_model_callback("after_destroy", block)
+    # Runs after {#touch} (and {#increment!} with `touch:`) has written the
+    # row; `belongs_to ..., touch: true` touches the parent from here too.
+    # @yieldparam record [Model]
+    # @return [nil]
+    # @api public
+    def self.after_touch(&block) = add_model_callback("after_touch", block)
 
     # Runs after the COMMIT of the transaction that wrote this record, as
     # Rails' `after_commit` (docs/design.md D139): `on:` is `:create`,
@@ -1115,13 +1124,14 @@ module Cybertrain
     #   end
     # @return [Boolean] false when invalid (see {#errors})
     # `context:` validates in that context instead of `:create` /
-    # `:update` (`save(context: :account_setup)`).
+    # `:update` (`save(context: :account_setup)`); `validate: false` skips
+    # validation (and before_validation) altogether.
     # @param context [Symbol, nil]
     # @raise [DB::Error] when SQLite refuses the write (a NOT NULL or foreign
     #   key constraint, a missing column)
     # @api public
-    def save(context: nil)
-      return false unless valid?(context)
+    def save(context: nil, validate: true)
+      return false if validate && !valid?(context)
 
       if Model.transactional_model?(model_name) && !Cybertrain::DB.in_transaction?
         # As Rails: a model with after_commit / after_rollback saves in a
@@ -1189,8 +1199,154 @@ module Cybertrain
     # @return [true]
     # @raise [RecordInvalid] when validation fails
     # @api public
-    def save!(context: nil)
-      raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}" unless save(context: context)
+    def save!(context: nil, validate: true)
+      unless save(context: context, validate: validate)
+        raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}"
+      end
+
+      true
+    end
+
+    # Sets one attribute and saves without validating (the callbacks run),
+    # as Rails' update_attribute.
+    # @param name [Symbol, String]
+    # @param value [Object]
+    # @return [Boolean] the result of {#save}
+    # @api public
+    def update_attribute(name, value)
+      write_attribute(Key.string_of(name).to_sym, value)
+      save(validate: false)
+    end
+
+    # {#update_columns} of one column.
+    # @param name [Symbol, String]
+    # @param value [Object]
+    # @return [true]
+    # @api public
+    def update_column(name, value)
+      update_columns({ Key.string_of(name) => value })
+    end
+
+    # Adds `by` to the attribute in memory (nil counts as 0); nothing is
+    # written.
+    # @param attr [Symbol, String]
+    # @param by [Integer, Float]
+    # @return [Model] self
+    # @api public
+    def increment(attr, by = 1)
+      key = Key.string_of(attr).to_sym
+      value = read_attribute(key)
+      case value
+      when Integer then write_attribute(key, value + by)
+      when Float then write_attribute(key, value + by)
+      when nil then write_attribute(key, by)
+      else raise ArgumentError, "increment: #{key} is not a number"
+      end
+      self
+    end
+
+    # {#increment} by `-by`.
+    # @return [Model] self
+    # @api public
+    def decrement(attr, by = 1) = increment(attr, -by)
+
+    # Adds `by` to the column in the database with one `UPDATE ... SET c =
+    # COALESCE(c, 0) + ?` (so concurrent increments add up) and in memory,
+    # where the attribute then has no pending change. No validation or
+    # callback runs; `touch: true` also sets `updated_at` (a column name,
+    # that column as well) in the same UPDATE and runs {.after_touch}.
+    # @param attr [Symbol, String]
+    # @param by [Integer]
+    # @param touch [Boolean, Symbol, nil]
+    # @return [true]
+    # @raise [ArgumentError] for a new record or a name that is no column
+    # @api public
+    def increment!(attr, by = 1, touch: nil)
+      name = Key.string_of(attr)
+      raise ArgumentError, "increment!: #{model_name} is not saved (a new record has no row)" unless @persisted
+      raise ArgumentError, "increment!: #{name.inspect} is not a column of #{model_name}" unless column_name?(name)
+
+      increment(attr, by)
+      touched = touched_columns("increment!", touch, !(touch.nil? || touch == false))
+      table = Cybertrain::DB::Dialect.quote_ident(self.class.table_name)
+      quoted = Cybertrain::DB::Dialect.quote_ident(name)
+      sets = ["#{quoted} = COALESCE(#{quoted}, 0) + ?"]
+      binds = Cast.empty_binds
+      binds << by
+      now = Model.now_string
+      touched.each do |t|
+        sets << "#{Cybertrain::DB::Dialect.quote_ident(t)} = ?"
+        binds << now
+        write_attribute(t.to_sym, now)
+      end
+      binds << @id
+      sql = "UPDATE #{table} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      clear_attribute_change__dirty(name)
+      touched.each { |t| clear_attribute_change__dirty(t) }
+      run_callbacks("after_touch") unless touched.empty?
+      true
+    end
+
+    # {#increment!} by `-by`.
+    # @return [true]
+    # @api public
+    def decrement!(attr, by = 1, touch: nil) = increment!(attr, -by, touch: touch)
+
+    # Flips a boolean attribute in memory (nil becomes true).
+    # @param attr [Symbol, String]
+    # @return [Model] self
+    # @api public
+    def toggle(attr)
+      key = Key.string_of(attr).to_sym
+      write_attribute(key, read_attribute(key) != true)
+      self
+    end
+
+    # {#toggle}, then {#update_attribute}: saved without validation, with
+    # the callbacks.
+    # @return [Boolean]
+    # @api public
+    def toggle!(attr)
+      toggle(attr)
+      key = Key.string_of(attr).to_sym
+      update_attribute(key, read_attribute(key))
+    end
+
+    # Sets `updated_at` (when the table has it) and the named columns to
+    # `time` (now by default) with one UPDATE, then runs {.after_touch}
+    # (which touches `belongs_to ..., touch: true` parents). No validation
+    # or save callback runs. With no column to write it writes nothing.
+    # @example
+    #   comment.touch
+    #   post.touch(:last_comment_at, time: Time.utc(2026, 1, 1))
+    # @param names [Array<Symbol, String>]
+    # @param time [Time, nil]
+    # @return [true]
+    # @raise [ArgumentError] for a new or destroyed record, or a name that
+    #   is no column
+    # @api public
+    def touch(*names, time: nil)
+      unless @persisted
+        raise ArgumentError, "touch: #{model_name} is not saved (cannot touch a new or destroyed record)"
+      end
+
+      touched = Array.new(0) { "" }
+      touched << "updated_at" if column?("updated_at")
+      names.each do |n|
+        name = Key.string_of(n)
+        raise ArgumentError, "touch: #{name.inspect} is not a column of #{model_name}" unless column_name?(name)
+
+        touched << name unless touched.include?(name)
+      end
+      return true if touched.empty?
+
+      stamp = time.nil? ? Model.now_string : Cast.sql_datetime(time)
+      attrs = { "updated_at" => stamp }
+      attrs.delete("updated_at")
+      touched.each { |t| attrs[t] = stamp }
+      update_columns(attrs)
+      run_callbacks("after_touch")
       true
     end
 
@@ -1522,6 +1678,28 @@ module Cybertrain
 
     def column?(name)
       self.class.column_names.include?(name)
+    end
+
+    # A column other than the id.
+    def column_name?(name)
+      name != "id" && column?(name)
+    end
+
+    # The columns a `touch:` option writes: `updated_at` (when the table
+    # has it) and the named ones; none for nil or false.
+    def touched_columns(method, touch, any)
+      out = Array.new(0) { "" }
+      return out unless any
+
+      out << "updated_at" if column?("updated_at")
+      Relation.touch_names(method, touch).each do |name|
+        unless column_name?(name)
+          raise ArgumentError, "#{method}: touch: #{name.inspect} is not a column of #{model_name}"
+        end
+
+        out << name unless out.include?(name)
+      end
+      out
     end
 
     def create_with_callbacks
