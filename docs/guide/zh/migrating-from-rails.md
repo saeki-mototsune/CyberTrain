@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 9af623e103fa39d5d8be8c95bb3a0fa568147b92104f468df31475083cfe368c
+source_sha256: ff9ee639d98cd6d6b2199271aa43ef3297355a9bb5b129e477eafa063efce0e3
 ---
 # 从 Rails 迁移
 
@@ -254,5 +254,6 @@ end
 - 资源：目录布局与 Propshaft 和 importmap-rails 相同，用 `cybertrain importmap pin` 代替 `bin/importmap pin`（[资源](assets.md)）。
 - 翻译：`config/locales/*.yml` 和 `t(".title")` 保持原有的键（[国际化](i18n.md)）。
 - 配置：用 `config/app.rb` 和环境变量代替 `config/environments/*.rb` 和 credentials（[配置](configuration.md)）。
+- Rake 任务：`lib/tasks/*.rake` 中的 `namespace`、`desc` 和 `task` 行保持不变，`rails runner` 脚本则变成任务。用 `args[:email]` 而不是 `args.email` 读取参数，任务之外的代码只放 `def`、模块和常量，并以 `./<app> user:admin EMAIL` 的形式运行任务（[任务](background-and-operations.md#tasks)）。
 
 移植期间让 `cybertrain server` 一直运行：Ruby 的改动会立即由 CRuby 预览应答；Spinel 无法编译的改动会在页面中显示编译器输出，同时预览继续提供服务（[开发循环](how-it-works.md#the-development-loop)）。

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain から外へ。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket.subscribe のフィード、Mailer のメール。"
-source_sha256: aa08b7a09ba28b096a5474e1417f9ff0b43273de26baf102926635d7a88cee11
+source_sha256: 16f1f892c17ad833925c43571e9ceac68b3b3c379e9336bc3da811b7f7bdf8ab
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -128,7 +128,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 
 `cybertrain/websocket` を require すると、フィードが `Cybertrain::Background` に登録されます。`Application#serve` がスケジューラーの後にこれを開始し、シャットダウン時に停止するので、呼び出すものは何もありません。購読ごとに 1 本のスレッドが付きます。スレッドは接続し、`on_open` を実行し（購読のメッセージはここで送ってください：再接続のたびに再び実行されます）、その後、各メッセージを `Connection`（`send_text`、`send_binary`、`close`、そして `:text` か `:binary` の `last_opcode`）とともに `on_message` に渡します。ブロックは引数を受け取り、`self` を購読として使うことはできません。フィードは保存しておいたブロックを呼び出しますが、Spinel は保存したブロックの `instance_exec` を拒むためです（spikes/NOTES.md のルール 2）。
 
-- **いつ実行されるか。** フィードは、スケジューラーと同じく、バイナリが配信を行うときに始まります（[バックグラウンド処理](background-and-operations.md#background-work)）。`migrate`、`db ...`、`Main.command` のコマンドと `Cybertrain::Test::Client` では決して始まりません。`./<app> feeds [NAME...]` は、それらのすべて、または名前を挙げたものを専用のプロセスで動かします（[プロセスの役割](background-and-operations.md#process-roles)）。`CYBERTRAIN_WORKER=0`（`config.worker = false`）では、そのプロセスでは動きません（単に始まらないだけです。唯一の知らせはスケジューラーの「run elsewhere」の行で、`WebSocket.start!` を直接呼んだ場合は自分でログを出します）：複数のプロセスが配信する場合は、1 つを除いてすべてで無効にしてください。そうしないと、それぞれがフィード全体を受信します。`subscribe` はサーバーが始まる前に呼ぶ必要があります。動作中にフィードを追加したり削除したりすることはできません。名前は一意で（`ArgumentError`）、`on_message` のないフィードは、ポートをバインドする前に起動を失敗させます（`error: WebSocket subscription "trades" has no on_message`、終了コード 1）。
+- **いつ実行されるか。** フィードは、スケジューラーと同じく、バイナリが配信を行うときに始まります（[バックグラウンド処理](background-and-operations.md#background-work)）。`migrate`、`db ...`、[タスク](background-and-operations.md#tasks)、`Cybertrain::Test::Client` では決して始まりません。`./<app> feeds [NAME...]` は、それらのすべて、または名前を挙げたものを専用のプロセスで動かします（[プロセスの役割](background-and-operations.md#process-roles)）。`CYBERTRAIN_WORKER=0`（`config.worker = false`）では、そのプロセスでは動きません（単に始まらないだけです。唯一の知らせはスケジューラーの「run elsewhere」の行で、`WebSocket.start!` を直接呼んだ場合は自分でログを出します）：複数のプロセスが配信する場合は、1 つを除いてすべてで無効にしてください。そうしないと、それぞれがフィード全体を受信します。`subscribe` はサーバーが始まる前に呼ぶ必要があります。動作中にフィードを追加したり削除したりすることはできません。名前は一意で（`ArgumentError`）、`on_message` のないフィードは、ポートをバインドする前に起動を失敗させます（`error: WebSocket subscription "trades" has no on_message`、終了コード 1）。
 - **オプション。** `headers:`（ハンドシェイクに追加するヘッダー）、`timeout:`（接続中の各待ちと各書き込みに 5 秒）、`max_message:`（1 MiB。それより大きいメッセージは 1009 で接続を閉じます）、`ping_interval:`（15）と `stale_after:`（45）、そして `allow_private:`（下記の `HttpClient` と同じ）。
 - **待機と再接続。** 失敗のたびに、スレッドは `min(60, 2 ** (attempt - 1))` 秒、前後 20 % のジッター付きで待ちます：1、2、4、... 60。60 秒続いた接続は、再び 1 から始まります。すべての待ちに上限があります。`WebSocket.stop!` は、サーバーが何をしても約 2 秒以内に戻ります：すべてのスレッドを合わせて最大 2 秒待ち、接続中のフィードはクローズ（1000）を送ってサーバーの応答を最大 1 秒待ち、戻った時点ですべてのフィードの `connected?` は false です（まだ閉じている途中のスレッドは自分で終わります）。
 - **無音。** フィードは接続を閉じないまま静かになることがあるので、スレッドはフレームが何もないまま `ping_interval` 秒たつと ping を送り（その後は間隔ごとに 1 回）、pong も含めてフレームが `stale_after` 秒まったく届かなければ、接続を閉じて再接続します。`stale_after` は `ping_interval` より大きくなければならず、`ping_interval` は 1 以上でなければなりません（`subscribe` からの `ArgumentError`）。

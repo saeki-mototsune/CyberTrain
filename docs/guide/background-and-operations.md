@@ -1,5 +1,5 @@
 ---
-description: "CyberTrain jobs and operations: retries, every and cron tasks, the jobs page, worker and feeds processes, the cache store, console, backups, health check."
+description: "CyberTrain jobs and operations: retries, every and cron tasks, the jobs page, worker and feeds processes, the cache store, console, Rake tasks, backups, health check."
 ---
 # Background work and operations
 
@@ -44,7 +44,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   binary serves (`./<app>`, `./<app> server`) or runs as a worker
   (`./<app> worker`, see [Process roles](#process-roles)), after boot has
   connected the database and set `SPINEL_WORKERS`; `migrate`, `db ...`,
-  `jobs ...`, `console` and `Main.command` commands never start them, and
+  `jobs ...`, `console` and [tasks](#tasks) never start them, and
   neither does `Cybertrain::Test::Client`. The job threads start only
   when a job kind is registered: a job class, a `Job.handle` block, or the
   framework's own mail job, which `require "cybertrain/mailer/later"` (and
@@ -523,6 +523,102 @@ true
 command installed, and passes its exit status through. On MySQL it opens
 the `mysql` client instead ([MySQL](configuration.md#mysql)). Neither command
 starts the scheduler, jobs or feeds.
+
+## Tasks
+
+A one-off operation (make a user an admin, prune old rows, import a file) is
+a task in `lib/tasks/`, written with Rake's DSL as in Rails. `spin run gen`
+compiles every `lib/tasks/**/*.rake` into the application's binary, which
+runs a task instead of the server:
+
+```ruby lib/tasks/comments.rake
+namespace :comments do
+  desc "Delete the comments older than DAYS days (30)"
+  task :prune, [:days] => :environment do |t, args|
+    days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+    count = Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+    puts "#{t.name}: deleted #{count} comments"
+  end
+end
+```
+
+```console
+$ ./blog comments:prune 7
+comments:prune: deleted 12 comments
+$ ./blog -T
+  ./blog comments:prune[days] Delete the comments older than DAYS days (30)
+```
+
+`cybertrain generate task comments prune archive` writes
+`lib/tasks/comments.rake`, with a `desc "TODO"` and an empty task per
+action, and `test/tasks/comments_test.rb`, a test per action. `cybertrain
+new` creates the empty `lib/tasks/`.
+
+### Running and arguments
+
+- **Names.** A task inside `namespace :comments` is `comments:prune`; a
+  task outside any namespace keeps its own name. `./<app> -T` lists the
+  tasks that have a `desc`, sorted, as `rake -T` does, and `./<app> help`
+  lists them after the built-in commands.
+- **Arguments.** The words after the task's name are its arguments, given
+  to the declared names in order: `args[:days]` is a String, or nil when
+  the command line has none; `args.fetch(:days, "30")` gives a default,
+  `args.to_a` the declared ones and `args.extras` the words beyond them.
+  Rake's form `./<app> comments:prune[7]` works too. `t.name` is the full
+  name and `t.comment` the `desc`.
+- **Prerequisites.** `task :report => [:prune]` or `task :x, [:a] =>
+  [:prune]` runs `prune` first; each task runs once per invocation, and
+  names resolve in the enclosing namespaces first, as in Rake.
+  `=> :environment` is accepted and does nothing: the application is always
+  loaded.
+- **Exit status.** 0 when the block returns; `exit(n)` gives `n`;
+  `abort("message")` prints the message and gives 1; an exception prints
+  `comments:prune failed: MESSAGE` and gives 1.
+- **What is set up.** `Cybertrain::DB` is connected with a pool of one, the
+  configured log level, log format and time zone apply, and the views are
+  configured (`render_partial` works). No server, scheduler, job thread or
+  feed starts.
+
+`spin run gen` rewrites each `.rake` file line for line into
+`gen/tasks/<path>.rb`, so an error's line number is the `.rake` file's.
+The `def`s, modules, constants and comments of the file are copied as they
+are. It refuses, with the file and line, a top-level task named like a
+built-in command (`server`, `worker`, `feeds`, `migrate`, `db`, `jobs`,
+`console`, `dbconsole`, `help`) or a number, a task defined twice, an
+unknown prerequisite, a `desc` with interpolation or with no task after it,
+a `{ }` block and a block with more than two parameters. A namespace's or
+a task's `end` is the first `end` at the indent of its opening line, so
+write the file with the usual indentation.
+
+### Testing a task
+
+`Cybertrain::Tasks.invoke` runs a task, its prerequisites first, in the
+test's process (the test harness has connected the database) and answers
+its exit status; `exit` and `abort` end the task, not the test program:
+
+```ruby test/tasks/comments_test.rb
+require "test_helper"
+
+class CommentsTasksTest < ActiveSupport::TestCase
+  test "comments:prune" do
+    assert_equal 0, Cybertrain::Tasks.invoke("comments:prune", ["7"])
+  end
+end
+```
+
+### Differences from Rake
+
+| Rake | CyberTrain |
+| --- | --- |
+| `args.email` | `args[:email]`: Spinel has no `method_missing` |
+| `=> :environment` loads the application | Accepted and ignored: the application is always loaded |
+| `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`, or `./<app> user:admin[a@b.c]` |
+| `rake -T` | `./<app> -T` |
+| A `.rake` file is loaded when Rake runs | It is compiled into the binary: code outside the tasks runs at every start, so keep it to `def`s, modules and constants |
+| Defining a task again adds to its actions | Refused by `spin run gen` |
+| `Rake::Task["x"].invoke` from a task | Prerequisites, or `Cybertrain::Tasks.invoke("x")` |
+
+The design: `docs/design.md` D141.
 
 ## Operations: backups, vacuum, health check
 

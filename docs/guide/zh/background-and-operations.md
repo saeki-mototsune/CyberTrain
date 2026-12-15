@@ -1,6 +1,6 @@
 ---
-description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、备份和健康检查。"
-source_sha256: 247ab36a3a2aa372cca3da3112e490e4cdb45573d44fb84553009d6b88bcc095
+description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
+source_sha256: 3c77c325cb1e14da70eab5ae096836adaede8d2352c941be998e067b7b078a41
 ---
 # 后台任务与运维
 
@@ -33,7 +33,7 @@ Cybertrain::Scheduler.cron("0 4 * * *", "nightly digest", job: "DigestJob")
 Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 ```
 
-- **在哪里运行。** 作业在 `job_threads` 个作业线程上运行（3 个，`CYBERTRAIN_JOB_THREADS`）；定时任务在它们专属的一个调度器线程上运行，所以耗时的作业永远不会拖延定时任务。两者都在二进制文件提供服务（`./<app>`、`./<app> server`）或作为 worker 运行（`./<app> worker`，参见[进程角色](#process-roles)）时启动，时间是在启动过程连接好数据库并设置 `SPINEL_WORKERS` 之后；`migrate`、`db ...`、`jobs ...`、`console` 和 `Main.command` 命令从不启动它们，`Cybertrain::Test::Client` 也不会。只有注册了某种作业时，作业线程才会启动：一个作业类、一个 `Job.handle` 块，或者框架自己的邮件作业，后者由 `require "cybertrain/mailer/later"`（因此也由 `require "cybertrain"`）注册（[发送电子邮件](external-services.md#sending-e-mail)）。一种都没有时，日志会写 `No job handler registered; job threads not started`，定时任务照常运行。
+- **在哪里运行。** 作业在 `job_threads` 个作业线程上运行（3 个，`CYBERTRAIN_JOB_THREADS`）；定时任务在它们专属的一个调度器线程上运行，所以耗时的作业永远不会拖延定时任务。两者都在二进制文件提供服务（`./<app>`、`./<app> server`）或作为 worker 运行（`./<app> worker`，参见[进程角色](#process-roles)）时启动，时间是在启动过程连接好数据库并设置 `SPINEL_WORKERS` 之后；`migrate`、`db ...`、`jobs ...`、`console` 命令和[任务](#tasks)从不启动它们，`Cybertrain::Test::Client` 也不会。只有注册了某种作业时，作业线程才会启动：一个作业类、一个 `Job.handle` 块，或者框架自己的邮件作业，后者由 `require "cybertrain/mailer/later"`（因此也由 `require "cybertrain"`）注册（[发送电子邮件](external-services.md#sending-e-mail)）。一种都没有时，日志会写 `No job handler registered; job threads not started`，定时任务照常运行。
 - **数据表。** 作业是 `cybertrain_jobs` 中的行，这张表由框架自己创建（`CREATE TABLE IF NOT EXISTS`，在首次使用时），并且不写入 `db/schema.rb`。在 `DB.transaction` 内部，这一行会与其他内容一起提交或回滚。每个作业线程在一个简短的事务中（SQLite 上是 `BEGIN IMMEDIATE`，MySQL 上是 `SELECT ... FOR UPDATE`）认领最早到期的行，在事务之外运行它，然后寻找下一个；没有到期的行时，它等待 `job_poll_interval` 秒（1 秒），所以由请求入队的作业大约在一秒内开始。一行的状态是 `queued`、`running`、`done`、`failed`（重试已用尽；它会保留下来供你查看）或 `discarded`（被 `discard_on` 终止）。
 
 ### 作业类
@@ -226,6 +226,68 @@ true
 - 写入是真实的。在生产环境中，控制台会先用一条横幅说明这一点。
 
 `./<app> dbconsole` 在配置的数据库（`CYBERTRAIN_DATABASE`）上打开 `sqlite3` shell，与 Rails 的 `dbconsole` 一样；它需要安装 `sqlite3` 命令，并原样传回其退出状态。在 MySQL 上，它改为打开 `mysql` 客户端（[配置中的“MySQL”](configuration.md#mysql)）。这两个命令都不会启动调度器、作业或数据订阅。
+
+## Rake 任务（lib/tasks）
+
+一次性的操作（把用户设为管理员、清理旧行、导入文件）是 `lib/tasks/` 中的任务，和 Rails 一样用 Rake 的 DSL 编写。`spin run gen` 把每个 `lib/tasks/**/*.rake` 编译进应用的二进制文件，二进制文件会运行任务而不是启动服务器：
+
+```ruby lib/tasks/comments.rake
+namespace :comments do
+  desc "Delete the comments older than DAYS days (30)"
+  task :prune, [:days] => :environment do |t, args|
+    days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+    count = Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+    puts "#{t.name}: deleted #{count} comments"
+  end
+end
+```
+
+```console
+$ ./blog comments:prune 7
+comments:prune: deleted 12 comments
+$ ./blog -T
+  ./blog comments:prune[days] Delete the comments older than DAYS days (30)
+```
+
+`cybertrain generate task comments prune archive` 会写出 `lib/tasks/comments.rake`（每个动作一个 `desc "TODO"` 和一个空任务）和 `test/tasks/comments_test.rb`（每个动作一个测试）。`cybertrain new` 会创建空的 `lib/tasks/`。
+
+### 运行与参数
+
+- **名称。** `namespace :comments` 中的任务名为 `comments:prune`；不在任何命名空间中的任务保持自己的名字。`./<app> -T` 和 `rake -T` 一样，按名称排序列出带 `desc` 的任务；`./<app> help` 也会在内置命令之后列出它们。
+- **参数。** 任务名之后的词就是它的参数，按顺序交给声明的名字：`args[:days]` 是 String，命令行没有给出时为 nil；`args.fetch(:days, "30")` 提供默认值，`args.to_a` 返回声明的那些值，`args.extras` 返回多出来的词。Rake 的写法 `./<app> comments:prune[7]` 也可以。`t.name` 是完整名称，`t.comment` 是 `desc`。
+- **前置任务。** `task :report => [:prune]` 或 `task :x, [:a] => [:prune]` 会先运行 `prune`；每次调用中每个任务只运行一次，名字和 Rake 一样先在外层命名空间中查找。`=> :environment` 可以写，但什么也不做：应用总是已经加载。
+- **退出状态。** 块正常返回时为 0；`exit(n)` 为 `n`；`abort("message")` 打印消息并返回 1；异常会打印 `comments:prune failed: MESSAGE` 并返回 1。
+- **准备好的环境。** `Cybertrain::DB` 以大小为 1 的连接池连接，配置的日志级别、日志格式和时区生效，视图也已配置（可以用 `render_partial`）。服务器、调度器、作业线程和数据订阅都不会启动。
+
+`spin run gen` 把每个 `.rake` 文件逐行改写为 `gen/tasks/<path>.rb`，所以错误的行号就是 `.rake` 文件的行号。文件中的 `def`、模块、常量和注释原样复制。它会拒绝下列内容，并给出文件和行号：名字与内置命令（`server`、`worker`、`feeds`、`migrate`、`db`、`jobs`、`console`、`dbconsole`、`help`）相同或是数字的顶层任务、定义了两次的任务、未知的前置任务、带插值或后面没有任务的 `desc`、`{ }` 块，以及参数超过两个的块。命名空间或任务的 `end` 是与其起始行缩进相同的第一个 `end`，所以请按通常的缩进书写文件。
+
+### 测试任务
+
+`Cybertrain::Tasks.invoke` 在测试进程中（测试框架已经连接了数据库）先运行前置任务再运行任务本身，并返回它的退出状态；`exit` 和 `abort` 结束的是任务，而不是测试程序：
+
+```ruby test/tasks/comments_test.rb
+require "test_helper"
+
+class CommentsTasksTest < ActiveSupport::TestCase
+  test "comments:prune" do
+    assert_equal 0, Cybertrain::Tasks.invoke("comments:prune", ["7"])
+  end
+end
+```
+
+### 与 Rake 的区别
+
+| Rake | CyberTrain |
+| --- | --- |
+| `args.email` | `args[:email]`：Spinel 没有 `method_missing` |
+| `=> :environment` 加载应用 | 接受但忽略：应用总是已经加载 |
+| `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`，或 `./<app> user:admin[a@b.c]` |
+| `rake -T` | `./<app> -T` |
+| `.rake` 文件在 Rake 运行时加载 | 它被编译进二进制文件：任务之外的代码在每次启动时运行，所以只放 `def`、模块和常量 |
+| 重新定义任务会追加动作 | 由 `spin run gen` 拒绝 |
+| 在任务中调用 `Rake::Task["x"].invoke` | 前置任务，或 `Cybertrain::Tasks.invoke("x")` |
+
+设计说明：`docs/design.md` D141。
 
 ## 运维：备份、VACUUM、健康检查
 

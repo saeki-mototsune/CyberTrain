@@ -1,5 +1,5 @@
 ---
-source_sha256: b562dc2adfe415401c7676fc38e9495c436a9be2c91e733626944f39c938f048
+source_sha256: 7b735c05a8b94a21e93cf460963ebaf4582a1dd40bfc2e8fcd0e4d4980c265da
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -150,7 +150,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | Rails | CyberTrain |
 | --- | --- |
 | `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` (ou `mysql` sur MySQL) ([La console](background-and-operations.md#the-console)) |
-| `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` dans `bin/<app>.rb`&nbsp;: `./<app> name ARGS` la lance avec la base de données connectée |
+| `rails runner`, `lib/tasks/*.rake` | `lib/tasks/*.rake` dans le DSL de Rake (`namespace`, `desc`, `task`), compilés dans le binaire&nbsp;: `./<app> ns:name ARGS` lance une tâche avec la base de données connectée ([Tâches](background-and-operations.md#tasks)) |
 | `config/application.rb` requiert les railties que l’application utilise | `bin/<app>.rb` et `bin/db.rb` requièrent `cybertrain/core` et les [sous-systèmes](#subsystems) que l’application utilise&nbsp;; `require "cybertrain"` les charge tous |
 | Modifiez le code, l’application en cours d’exécution le prend en compte | Les modifications Ruby apparaissent tout de suite grâce à un aperçu CRuby&nbsp;; le binaire compilé reprend le port quand sa compilation se termine (`cybertrain server`) |
 | Modifiez une vue, aucun rechargement nécessaire | Pareil — en développement, les vues sont analysées depuis le disque à chaque requête |

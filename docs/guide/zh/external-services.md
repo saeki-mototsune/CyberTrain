@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的出站通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket.subscribe 订阅以及 Mailer 邮件。"
-source_sha256: aa08b7a09ba28b096a5474e1417f9ff0b43273de26baf102926635d7a88cee11
+source_sha256: 16f1f892c17ad833925c43571e9ceac68b3b3c379e9336bc3da811b7f7bdf8ab
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -128,7 +128,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 
 require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Background`，`Application#serve` 在调度器之后启动它，并在关闭时停止它，所以无需调用任何东西。每个订阅有一个线程。它会建立连接，运行 `on_open`（在那里发送你的订阅消息：每次重连之后它都会再次运行），然后把每条消息连同 `Connection`（`send_text`、`send_binary`、`close`，以及 `last_opcode`，值为 `:text` 或 `:binary`）交给 `on_message`。这些块接收参数，不能把 `self` 当作订阅来用：订阅调用的是它保存下来的块，而 Spinel 拒绝对保存下来的块做 `instance_exec`（spikes/NOTES.md 规则 2）。
 
-- **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...`、`Main.command` 命令和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）：当多个进程提供服务时，请在除一个之外的所有进程中关闭它，否则每个进程都会接收完整的数据流。`subscribe` 必须在服务器启动之前调用；服务器运行期间无法添加或移除订阅。名称必须唯一（否则引发 `ArgumentError`），没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
+- **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...` 命令、[任务](background-and-operations.md#tasks)和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）：当多个进程提供服务时，请在除一个之外的所有进程中关闭它，否则每个进程都会接收完整的数据流。`subscribe` 必须在服务器启动之前调用；服务器运行期间无法添加或移除订阅。名称必须唯一（否则引发 `ArgumentError`），没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
 - **选项。** `headers:`（额外的握手请求头）、`timeout:`（连接时每次等待以及每次写入 5 秒）、`max_message:`（1 MiB；更大的消息会以 1009 关闭连接）、`ping_interval:`（15）和 `stale_after:`（45），以及 `allow_private:`（与下文的 `HttpClient` 相同）。
 - **等待与重连。** 任何失败之后，线程会等待 `min(60, 2 ** (attempt - 1))` 秒，上下各有 20% 的随机抖动：1、2、4……60。持续了 60 秒的连接会从 1 重新开始。每次等待都有上限。无论服务器如何表现，`WebSocket.stop!` 都会在大约 2 秒内返回：它为所有线程合计最多等待 2 秒，已连接的订阅会发送关闭帧（1000），并最多等待 1 秒的服务器应答，它返回时每个订阅的 `connected?` 都为 false（仍在关闭中的线程会自行结束）。
 - **静默。** 数据流可能在不关闭连接的情况下变得安静，所以线程会在 `ping_interval` 秒内没有收到任何帧之后发送 ping（之后每个间隔一次）；如果在 `stale_after` 秒内完全没有收到任何帧（包括 pong），它就关闭连接并重连。`stale_after` 必须大于 `ping_interval`，而后者必须至少为 1（否则 `subscribe` 会引发 `ArgumentError`）。

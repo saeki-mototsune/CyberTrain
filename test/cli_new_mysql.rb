@@ -62,13 +62,10 @@ test "bin/shop.rb requires cybertrain/mysql first" do
     require_relative "../gen/app"
     require_relative "../gen/migrations"
 
-    # Operational commands: `./shop NAME ARGS...` runs the block with
-    # Cybertrain::DB connected (pool of 1) and exits with its value;
-    # `./shop help` lists them.
-    #   Cybertrain::Main.command("prune", "delete old comments") do |argv|
-    #     Cybertrain::DB.with { |c| c.execute("DELETE FROM comments WHERE created_at < NOW() - INTERVAL 30 DAY") }
-    #     0
-    #   end
+    # Tasks: lib/tasks/*.rake (Rake's namespace, desc and task; `cybertrain
+    # generate task NAME ACTION` writes one), which gen/app.rb loads, run as
+    # `./shop NAME ARGS...` with Cybertrain::DB connected (pool of 1);
+    # `./shop -T` lists them.
 
     exit(Cybertrain::Main.run("shop", ARGV,
                               router: Gen::Routes.build(Cybertrain::Router.new),
@@ -192,8 +189,7 @@ test "AGENTS.md says the application is on MySQL and requires cybertrain/mysql" 
   # The command list and the layout bullet name no subsystem line either.
   assert_equal ["SPIN_DEBUG=1 cybertrain spin run gen -- --check  # gen/ is current",
                 "- `bin/shop.rb`: the program. Its first line, `require",
-                "  \"cybertrain/mysql\"`, operational commands",
-                "  (`Cybertrain::Main.command`), job handlers. `bin/db.rb` starts",
+                "  \"cybertrain/mysql\"`, job handlers. `bin/db.rb` starts",
                 "  with the same line.",
                 "- MySQL 8.0: the database DATABASE_URL names (config/app.rb). LIKE",
                 "  is case-sensitive, a migration that fails half way is not rolled",
@@ -205,7 +201,7 @@ test "AGENTS.md says the application is on MySQL and requires cybertrain/mysql" 
                 "no feature needs a line of its own. Keep that line first in both",
                 "files: it is how the application is built for MySQL."], added
   assert_includes gone, "- SQLite only. A column named like a framework method or a Ruby"
-  assert_includes gone, "  `bin/db.rb` must require the same subsystems."
+  assert_includes gone, "  job handlers. `bin/db.rb` must require the same subsystems."
   assert_equal "The generators add the lines their code needs.", gone[gone.size - 1]
   assert_nil read("shop/AGENTS.md").index("SQLite only")
 end

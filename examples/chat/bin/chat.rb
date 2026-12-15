@@ -17,17 +17,10 @@ require_relative "../config/app"     # so it comes before the config
 require_relative "../gen/app"
 require_relative "../gen/migrations"
 
-# Operational commands: `./chat NAME ARGS...` runs the block with
-# Cybertrain::DB connected (pool of 1) and exits with its value;
-# `./chat help` lists them.
-#   Cybertrain::Main.command("prune", "delete old comments") do |argv|
-#     Cybertrain::DB.with { |c| c.execute("DELETE FROM comments WHERE created_at < date('now', '-30 days')") }
-#     0
-#   end
-
-# `./chat user EMAIL [PASSWORD]`, `./chat user admin EMAIL` and
-# `./chat user unadmin EMAIL` (cybertrain generate authentication).
-require_relative "../app/commands/user_command"
+# Tasks: lib/tasks/*.rake (Rake's namespace, desc and task; `cybertrain
+# generate task NAME ACTION` writes one), which gen/app.rb loads, run as
+# `./chat NAME ARGS...` with Cybertrain::DB connected (pool of 1);
+# `./chat -T` lists them.
 
 exit(Cybertrain::Main.run("chat", ARGV,
                           router: Gen::Routes.build(Cybertrain::Router.new),

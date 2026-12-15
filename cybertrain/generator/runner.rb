@@ -25,6 +25,7 @@ require "cybertrain/generator/test_scan"
 require "cybertrain/generator/tests_emitter"
 require "cybertrain/generator/test_data_emitter"
 require "cybertrain/generator/dialect"
+require "cybertrain/generator/task_scan"
 
 module Cybertrain
   module Gen
@@ -53,6 +54,10 @@ module Cybertrain
     # While the rewrite refuses a test file, gen/tests.rb is the refused
     # program (path:line), no copy is written and none is swept; gen still
     # succeeds.
+    # gen/tasks/** holds each lib/tasks/*.rake rewritten (TaskScan, D141); a
+    # copy whose .rake file is gone is removed. A .rake file gen cannot read
+    # stops it (TaskScan::Error, with the file and line) before anything is
+    # written.
     # gen/test/data.rb itself (TestDataEmitter: the tables cleared before
     # each test, test/fixtures/*.yml's rows and accessors) is written from
     # the schema branch whenever test/ exists, and removed once it is gone.
@@ -85,6 +90,8 @@ module Cybertrain
             return 1
           end
         end
+        # The tasks are read first: a refused .rake file writes nothing.
+        task_outputs = TaskScan.outputs(root)
         check = argv.include?("--check")
         embed = argv.include?("--embed-views")
         stale_mailers = 0
@@ -171,7 +178,13 @@ module Cybertrain
         # gen/migrations.rb only once an app has a db/migrate directory (a
         # fixture or test tree with no db/ at all skips it entirely).
         outputs << ["gen/migrations.rb", MigrationsEmitter.emit(root)] if File.directory?("#{root}/db/migrate")
+        task_files = Array.new(0) { "" }
+        task_outputs.each do |rel, source|
+          outputs << [rel, source]
+          task_files << rel
+        end
         stale += sweep_concerns(root, concern_files, check)
+        stale += sweep_tasks(root, task_files, check)
         stale += sweep_test_copies(root, test_copies, test_problem, check)
         if schema.nil?
           outputs << ["gen/console.rb", ConsoleEmitter.emit(Array.new(0) { "" })]
@@ -232,6 +245,21 @@ module Cybertrain
 
           stale += remove_file(root, f + ".rb", check)
           remove_empty_dirs(root, File.dirname(f), "gen/concerns") unless check
+        end
+        stale
+      end
+
+      # A gen/tasks copy whose .rake file is gone (only gen's own: their last
+      # line is TaskScan::FOOTER), and the directories that leaves empty;
+      # returns the stale count.
+      def self.sweep_tasks(root, task_files, check)
+        stale = 0
+        Manifest.rb_files(root, TaskScan::OUT_DIR).each do |f|
+          next if task_files.include?(f + ".rb")
+          next unless File.read("#{root}/#{f}.rb").include?(TaskScan::FOOTER)
+
+          stale += remove_file(root, f + ".rb", check)
+          remove_empty_dirs(root, File.dirname(f), TaskScan::OUT_DIR) unless check
         end
         stale
       end

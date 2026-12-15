@@ -19,7 +19,7 @@ EXPECTED_FILES = [
   "spin.toml", ".gitignore", ".env.example", "README.md", "AGENTS.md", "CLAUDE.md",
   "config/app.rb", "config/routes.rb", "config/locales/en.yml",
   "db/schema.rb", "db/migrate/.keep",
-  "app/controllers/application_controller.rb", "app/models/.keep", "app/helpers/.keep", "app/jobs/.keep",
+  "app/controllers/application_controller.rb", "app/models/.keep", "app/helpers/.keep", "app/jobs/.keep", "lib/tasks/.keep",
   "app/assets/stylesheets/application.css", "app/assets/images/.keep", "app/javascript/application.js",
   "config/importmap.rb",
   "app/views/layouts/application.html.erb",
@@ -93,13 +93,10 @@ test "bin/blog.rb is the app's one binary: server, migrate, db; it requires the 
     require_relative "../gen/app"
     require_relative "../gen/migrations"
 
-    # Operational commands: `./blog NAME ARGS...` runs the block with
-    # Cybertrain::DB connected (pool of 1) and exits with its value;
-    # `./blog help` lists them.
-    #   Cybertrain::Main.command("prune", "delete old comments") do |argv|
-    #     Cybertrain::DB.with { |c| c.execute("DELETE FROM comments WHERE created_at < date('now', '-30 days')") }
-    #     0
-    #   end
+    # Tasks: lib/tasks/*.rake (Rake's namespace, desc and task; `cybertrain
+    # generate task NAME ACTION` writes one), which gen/app.rb loads, run as
+    # `./blog NAME ARGS...` with Cybertrain::DB connected (pool of 1);
+    # `./blog -T` lists them.
 
     exit(Cybertrain::Main.run("blog", ARGV,
                               router: Gen::Routes.build(Cybertrain::Router.new),

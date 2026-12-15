@@ -6,14 +6,15 @@ require "cybertrain/db/sqlite/cli"
 require_relative "support/log_capture"
 require_relative "support/file_tree"
 
-# Cybertrain::Main.command: an application's own subcommands on its binary.
-# The blocks below are registered at top level, as bin/<name>.rb does
-# before Main.run. Each command runs against Cybertrain.config's database,
+# Cybertrain::Tasks: an application's lib/tasks on its binary. The tasks
+# below are defined at top level with Tasks.define, as gen/tasks/*.rb (the
+# rewritten .rake files, Gen::TaskScan) does before bin/<name>.rb calls
+# Main.run. Each command runs against Cybertrain.config's database,
 # here a file in a fresh temp directory (the program chdirs there, as
 # test/main.rb does, so `migrate` finds no db/ to dump a schema into). It
 # links SQLite through FFI, so its snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
-TMP = Dir.mktmpdir("cybertrain-main-command")
+TMP = Dir.mktmpdir("cybertrain-main-tasks")
 Dir.chdir(TMP)
 
 # Test.run! exits the process, so the temp tree is removed at exit.
@@ -34,30 +35,58 @@ SEEN = Array.new(0) { "" }
 
 Cybertrain.config.database_path = "commands.sqlite3"
 
-Cybertrain::Main.command("user", "create a user: EMAIL") do |argv|
-  SEEN << "args=#{argv.join(",")}"
+Cybertrain::Tasks.define("user", "create a user: EMAIL", ["email"], []) do |_task, args|
+  given = Array.new(0) { "" }
+  args.to_a.each { |v| given << v }
+  args.extras.each { |v| given << v }
+  SEEN << "args=#{given.join(",")}"
   SEEN << "connected=#{Cybertrain::DB.connected?} size=#{Cybertrain::DB.pool.size}"
   Cybertrain::DB.with do |c|
     c.execute("CREATE TABLE IF NOT EXISTS users (email TEXT)")
-    c.execute("INSERT INTO users (email) VALUES (?)", [argv[0]])
+    c.execute("INSERT INTO users (email) VALUES (?)", [args[:email].to_s])
   end
   rows = Cybertrain::DB.with { |c| c.execute("SELECT email FROM users") }
   SEEN << "users=#{rows.size}"
-  0
 end
 
-Cybertrain::Main.command("status", "exit with ARG as the status") do |argv|
-  argv[0].to_i
+# Rake's way to fail with a status: exit (and abort, which prints its
+# message and exits 1).
+Cybertrain::Tasks.define("status", "exit with CODE as the status", ["code"], []) do |_task, args|
+  code = args.fetch(:code, "0").to_i
+  exit(code) unless code.zero?
 end
 
-Cybertrain::Main.command("broken", "run SQL that fails") do |argv|
+Cybertrain::Tasks.define("aborts", "", [], []) do |_task, _args|
+  abort("aborts: nothing to do")
+end
+
+Cybertrain::Tasks.define("broken", "run SQL that fails", [], []) do |_task, _args|
   Cybertrain::DB.with { |c| c.execute("SELECT * FROM no_such_table") }
-  0
 end
 
-Cybertrain::Main.command("backup", "raise a DB::Error itself") do |argv|
-  raise Cybertrain::DB::Error, "nothing to back up" if argv.empty?
-  0
+Cybertrain::Tasks.define("backup", "raise a DB::Error itself", ["path"], []) do |_task, args|
+  raise Cybertrain::DB::Error, "nothing to back up" if args[:path].nil?
+end
+
+Cybertrain::Tasks.define("raises", "", [], []) do |_task, _args|
+  raise ArgumentError, "a plain exception"
+end
+
+# Prerequisites: each runs once, before the task, whatever the order.
+Cybertrain::Tasks.define("report:one", "", [], []) do |t, _args|
+  SEEN << "ran #{t.name}"
+end
+
+Cybertrain::Tasks.define("report:two", "the second report", [], ["report:one"]) do |t, _args|
+  SEEN << "ran #{t.name}"
+end
+
+Cybertrain::Tasks.define("report:all", "every report", ["format"], ["report:one", "report:two"]) do |t, args|
+  SEEN << "ran #{t.name} as #{args.fetch(:format, "text")}: #{t.comment}"
+end
+
+Cybertrain::Tasks.define("report:failing", "", [], ["raises", "report:one"]) do |t, _args|
+  SEEN << "ran #{t.name}"
 end
 
 # A partial under the development views root (app/views beside the
@@ -67,9 +96,8 @@ Dir.mkdir("app")
 Dir.mkdir("app/views")
 File.write("app/views/_greeting.html.erb", "<%# locals: (name:) %>Hi <%= name %>, <%= home_path %>")
 
-Cybertrain::Main.command("greet", "render a partial") do |argv|
-  SEEN << Cybertrain::Views.render_partial("greeting", name: argv[0]).to_s
-  0
+Cybertrain::Tasks.define("greet", "render a partial", ["name"], []) do |_task, args|
+  SEEN << Cybertrain::Views.render_partial("greeting", name: args[:name].to_s).to_s
 end
 
 # Production: the embedded templates, parsed when a command renders them.
@@ -87,28 +115,24 @@ EMBEDDED = {
   "_broken.html.erb" => "<% if %>"
 }
 
-Cybertrain::Main.command("embedded_greet", "render an embedded partial") do |argv|
-  SEEN << Cybertrain::Views.render_partial("hello", name: argv[0]).to_s
-  0
+Cybertrain::Tasks.define("embedded_greet", "render an embedded partial", ["name"], []) do |_task, args|
+  SEEN << Cybertrain::Views.render_partial("hello", name: args[:name].to_s).to_s
 end
 
-Cybertrain::Main.command("embedded_broken", "render a partial that does not parse") do |argv|
+Cybertrain::Tasks.define("embedded_broken", "render a partial that does not parse", [], []) do |_task, _args|
   SEEN << Cybertrain::Views.render_partial("broken").to_s
-  0
 end
 
 # The zone and the date a command sees (Time.zone and Date.current), as a
 # command that stamps "today's" report would.
-Cybertrain::Main.command("today", "record Time.zone and Date.current") do |argv|
+Cybertrain::Tasks.define("today", "record Time.zone and Date.current", [], []) do |_task, _args|
   d = Date.current
   SEEN << "zone=#{Time.zone.zone_name} today=#{d.year}-#{d.month}-#{d.day}"
-  0
 end
 
 # A command that logs one line, as a report command would.
-Cybertrain::Main.command("log_line", "log one line") do |argv|
+Cybertrain::Tasks.define("log_line", "log one line", [], []) do |_task, _args|
   Cybertrain.logger.info("from a command")
-  0
 end
 
 # What CommandSubscriber received: it is slower than a command, so the
@@ -136,9 +160,8 @@ rescue RuntimeError => e
   Cybertrain.error.report(e)
 end
 
-Cybertrain::Main.command("report", "report an error it rescued") do |argv|
+Cybertrain::Tasks.define("report", "report an error it rescued", [], []) do |_task, _args|
   command_report("from a command report")
-  0
 end
 
 # Sets a telemetry DSN for this case only (this program does not link the
@@ -160,13 +183,13 @@ ensure
 end
 
 def refusal(word)
-  Cybertrain::Main.command(word, "never registered") { |argv| 0 }
-  "registered"
+  Cybertrain::Tasks.define(word, "never defined", [], []) { |_task, _args| nil }
+  "defined"
 rescue ArgumentError => e
   e.message
 end
 
-test "a registered command runs with the arguments after its name" do
+test "a task runs with the arguments after its name" do
   base = SEEN.size
   assert_equal 0, run(["user", "a@example.com"])
   assert_equal "args=a@example.com", SEEN[base]
@@ -182,16 +205,54 @@ test "the database is connected with a pool of one, then disconnected" do
   refute Cybertrain::DB.connected?
 end
 
-test "the block's value is the exit status" do
+test "exit and abort in a task give the exit status" do
   assert_equal 0, run(["status", "0"])
   assert_equal 3, run(["status", "3"])
+  assert_equal 1, run(["aborts"])
+  refute Cybertrain::DB.connected?
 end
 
-test "a DB::Error becomes an error line and exit 1" do
+test "an exception becomes an error line and exit 1" do
   assert_equal 1, run(["broken"])
   assert_equal 1, run(["backup"])
   assert_equal 0, run(["backup", "out.sqlite3"])
+  assert_equal 1, run(["raises"])
   refute Cybertrain::DB.connected?
+end
+
+test "Rake's name[a,b] gives the arguments too" do
+  base = SEEN.size
+  assert_equal 0, run(["user[e@example.com]"])
+  assert_equal "args=e@example.com", SEEN[base]
+  assert_equal 0, run(["user[f@example.com,x]", "y"])
+  assert_equal "args=f@example.com,x,y", SEEN[base + 3]
+  assert_equal 0, run(["user[]", "g@example.com"])
+  assert_equal "args=g@example.com", SEEN[base + 6]
+end
+
+test "prerequisites run first, each once" do
+  base = SEEN.size
+  assert_equal 0, run(["report:all", "csv"])
+  assert_equal ["ran report:one", "ran report:two", "ran report:all as csv: every report"], SEEN[base, 3]
+  assert_equal base + 3, SEEN.size
+end
+
+test "a failing prerequisite stops the task" do
+  base = SEEN.size
+  assert_equal 1, run(["report:failing"])
+  assert_equal base, SEEN.size
+end
+
+test "Tasks.invoke runs a task in this process, with the database already connected" do
+  base = SEEN.size
+  Cybertrain::DB.connect(Cybertrain.config.database_path, size: 1)
+  assert_equal 0, Cybertrain::Tasks.invoke("report:two")
+  assert_equal 3, Cybertrain::Tasks.invoke("status", ["3"])
+  assert_equal 1, Cybertrain::Tasks.invoke("aborts")
+  assert_equal 1, Cybertrain::Tasks.invoke("no:such")
+  assert_equal 0, Cybertrain::Tasks.invoke("user", ["h@example.com"])
+  Cybertrain::DB.disconnect
+  assert_equal ["ran report:one", "ran report:two", "args=h@example.com"], SEEN[base, 3]
 end
 
 test "a database that cannot be opened is a DB::Error too" do
@@ -200,25 +261,25 @@ test "a database that cannot be opened is a DB::Error too" do
   Cybertrain.config.database_path = "commands.sqlite3"
 end
 
-test "a command can render a partial, path helpers included" do
+test "a task can render a partial, path helpers included" do
   base = SEEN.size
   assert_equal 0, run(["greet", "Ann"])
   assert_equal "Hi Ann, /home_path", SEEN[base]
 end
 
-test "in production a command parses embedded templates only when it renders them" do
+test "in production a task parses embedded templates only when it renders them" do
   base = SEEN.size
   # A template that does not parse stops a server at boot, not a command
   # that renders nothing, nor one that renders another template.
   assert_equal 3, run_embedded(["status", "3"], EMBEDDED)
   assert_equal 0, run_embedded(["embedded_greet", "Bo"], EMBEDDED)
   assert_equal "Hello Bo, /home_path", SEEN[base]
-  msg = assert_raises("SyntaxError") { run_embedded(["embedded_broken"], EMBEDDED) }
-  assert_includes msg, "_broken.html.erb:1"
+  # One that renders it fails as any task that raises does.
+  assert_equal 1, run_embedded(["embedded_broken"], EMBEDDED)
   refute Cybertrain::DB.connected?
 end
 
-test "a registered command runs in the configured time zone" do
+test "a task runs in the configured time zone" do
   base = SEEN.size
   Cybertrain.config.time_zone = "Asia/Tokyo"
   # 23:30 UTC on 1 January is 08:30 on 2 January in Tokyo.
@@ -231,7 +292,7 @@ end
 
 # `jobs` applies the zone too: test/main_jobs.rb (it needs cybertrain/jobs,
 # which this program, on the core's Main, does not load).
-test "an unknown time zone is refused before a command or console runs" do
+test "an unknown time zone is refused before a task or console runs" do
   base = SEEN.size
   Cybertrain.config.time_zone = "Mars/Olympus_Mons"
   assert_equal 1, run(["user", "z@example.com"])
@@ -242,7 +303,7 @@ test "an unknown time zone is refused before a command or console runs" do
   refute Cybertrain::DB.connected?
 end
 
-test "a command logs in the configured format" do
+test "a task logs in the configured format" do
   status = -1
   log = capture_log { travel_to(Time.utc(2026, 11, 11, 12)) { status = run_in_json(["log_line"]) } }
   assert_equal 0, status
@@ -265,7 +326,7 @@ def restore_logging_after_case
   nil
 end
 
-test "a command logs at the configured level" do
+test "a task logs at the configured level" do
   restore_logging_after_case
   Cybertrain.config.log_level = :warn
   quiet = capture_log { run(["log_line"]) }
@@ -275,7 +336,7 @@ test "a command logs at the configured level" do
 end
 
 # `jobs` is refused too: test/main_jobs.rb.
-test "an unknown log level or format is refused before a command or console runs" do
+test "an unknown log level or format is refused before a task or console runs" do
   restore_logging_after_case
   base = SEEN.size
   Cybertrain.config.log_level = :verbose
@@ -290,13 +351,13 @@ test "an unknown log level or format is refused before a command or console runs
   refute Cybertrain::DB.connected?
 end
 
-test "a command waits for the error reports it made before it returns" do
+test "a task waits for the error reports it made before it returns" do
   assert_equal 0, run(["report"])
   assert_equal ["from a command report"], COMMAND_REPORTED
   refute Cybertrain::DB.connected?
 end
 
-test "a telemetry DSN this program cannot send is refused before a command or console runs" do
+test "a telemetry DSN this program cannot send is refused before a task or console runs" do
   base = SEEN.size
   dsn_for_this_case
   assert_equal 1, run(["user", "w@example.com"])
@@ -305,31 +366,38 @@ test "a telemetry DSN this program cannot send is refused before a command or co
   refute Cybertrain::DB.connected?
 end
 
-test "server? is false for a registered name" do
+test "server? is false for a task's name" do
   refute Cybertrain::Main.server?(["user"])
+  refute Cybertrain::Main.server?(["report:all[csv]"])
   refute Cybertrain::Main.server?(["status", "3000"])
   assert Cybertrain::Main.server?([])
   assert Cybertrain::Main.server?(["3000"])
   assert Cybertrain::Main.server?(["server", "3000"])
 end
 
-test "help lists the registered commands after the built-in ones" do
+test "help and -T list the tasks that have a desc, sorted" do
   assert_equal 0, run(["help"])
+  assert_equal 0, run(["-T"])
   text = Cybertrain::Main.usage("blog")
-  assert text.index("  ./blog user              create a user: EMAIL\n").to_i > 0
-  assert text.index("./blog db COMMAND").to_i < text.index("./blog user").to_i
-  assert text.index("./blog backup").to_i < text.index("./blog help").to_i
+  assert text.index("./blog db COMMAND").to_i < text.index("./blog user[email]").to_i
+  assert text.index("./blog backup[path]").to_i < text.index("./blog help").to_i
+  assert_nil text.index("./blog aborts")
+  assert_nil text.index("./blog report:one")
+  listed = Cybertrain::Tasks.usage_lines("blog")
+  assert listed.index("  ./blog report:all[format] every report\n").to_i >= 0
+  assert listed.index("./blog report:all").to_i < listed.index("./blog report:two").to_i
 end
 
 test "built-in, numeric, empty and taken names are refused" do
-  assert_equal "Main.command \"db\": db is a built-in command", refusal("db")
-  assert_equal "Main.command \"help\": help is a built-in command", refusal("help")
-  assert_equal "Main.command \"8080\": a number is the server's port argument", refusal("8080")
-  assert_equal "Main.command \"\": the name is empty", refusal("")
-  assert_equal "Main.command \"user\": already registered", refusal("user")
+  assert_equal "task \"db\": db is a built-in command", refusal("db")
+  assert_equal "task \"help\": help is a built-in command", refusal("help")
+  assert_equal "task \"-T\": -T is a built-in command", refusal("-T")
+  assert_equal "task \"8080\": a number is the server's port argument", refusal("8080")
+  assert_equal "task \"\": the name is empty", refusal("")
+  assert_equal "task \"user\": already defined", refusal("user")
 end
 
-test "the built-ins still work next to registered commands" do
+test "the built-ins still work next to the tasks" do
   assert_equal 0, run(["migrate"])
   assert_equal 0, run(["db", "status"])
   assert_equal 1, run(["frobnicate"])

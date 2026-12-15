@@ -62,7 +62,7 @@ class ApplicationController < Cybertrain::Controller
   end
 
   # Whether a signed-in admin made this request (User#admin?, set with
-  # `./blog user admin EMAIL`): the article page shows its "Manage
+  # `./blog user:admin EMAIL`): the article page shows its "Manage
   # articles" link then. The pages themselves are guarded by the
   # Authentication concern's require_admin.
   def admin?

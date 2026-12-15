@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 138368da987ba32824d15a1fbe0488439262f739ac30ae6bca17478ca0c5f7cd
+source_sha256: 235fa7b1b4717f766572fb7ca4bacf1e17a8b4538b7d3354f8410f50461e0f7f
 ---
 # Обновление
 
@@ -258,6 +258,58 @@ scope с именем `select` теперь отклоняется `spin run gen
 ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)).
 Ваш собственный тест, который запускает `Application` в тестовом окружении
 и ожидает проверку, задаёт `c.csrf = true`. `cybertrain test` не меняется.
+
+### С 0.5: задачи Rake
+
+`Cybertrain::Main.command` больше нет: служебная команда теперь — задача
+Rake в `lib/tasks/*.rake`, написанная на DSL Rake
+([Задачи Rake](background-and-operations.md#tasks)). Вызов, оставшийся в
+`bin/<app>.rb`, — это неопределённый метод, и сборка на нём падает.
+Перенесите каждый блок в файл `.rake`. Слова после имени становятся
+объявленными аргументами, а значение блока больше не код выхода: для
+кода, отличного от 0, вызовите `exit(n)`.
+
+```ruby bin/<app>.rb (0.5)
+Cybertrain::Main.command("prune", "delete old comments") do |argv|
+  days = argv.empty? ? 30 : Cybertrain::Cast.int(argv[0])
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+  0
+end
+```
+
+```ruby lib/tasks/prune.rake
+desc "Delete old comments"
+task :prune, [:days] do |t, args|
+  days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+end
+```
+
+Задача запускается как раньше, `./<app> prune 7`. Создайте `lib/tasks/`,
+если его в приложении нет, и запустите `spin run gen`, который запишет
+`gen/tasks/prune.rb`.
+
+### С 0.5: аутентификация
+
+Команда пользователя теперь — три задачи Rake в `lib/tasks/user.rake`
+([Команда пользователя](authentication.md#the-user-command)), и две её
+формы изменились:
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `./<app> user EMAIL [PASSWORD]` | без изменений |
+| `./<app> user admin EMAIL` | `./<app> user:admin EMAIL` |
+| `./<app> user unadmin EMAIL` | `./<app> user:unadmin EMAIL` |
+
+Обновите скрипты и инструкции, которые вызывают две старые формы. Затем
+снова запустите `cybertrain generate authentication`
+([Запустите генераторы ещё раз](#run-the-generators-again)): он создаст
+`lib/tasks/user.rake` и напечатает строку `IMPORTANT:` с просьбой удалить
+`app/commands/user_command.rb` и его строку `require_relative` в
+`bin/<app>.rb`: они вызывают `Main.command` и определяют `UserCommand`
+второй раз. Удалите их (перенесите в новый файл то, что вы меняли в
+старом) и запустите `spin run gen`. С `--force` генератор перепишет и
+остальные файлы, которые вы не редактировали.
 
 ## С 0.5.0 на 0.5.1
 

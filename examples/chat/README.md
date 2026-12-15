@@ -14,7 +14,7 @@ cybertrain db migrate
 cybertrain server             # http://127.0.0.1:3000, then /sign_up
 cybertrain test               # every test, compiled into one program
 cybertrain build              # dist/chat: the whole application
-./dist/chat user admin EMAIL  # an administrator (bots, deleting rooms)
+./dist/chat user:admin EMAIL # an administrator (bots, deleting rooms)
 ```
 
 Sign up in two browsers (or one ordinary and one private window) and
@@ -87,7 +87,7 @@ leaked. The bot controller is outside CSRF
 (`skip_forgery_protection`): its callers are programs with a credential
 of their own, the key, which `User.authenticate_bot` checks. Users have
 a `role` (`enum :role, %i[member administrator bot]`), as in the
-original: `./chat user admin EMAIL` makes someone an administrator.
+original: `./chat user:admin EMAIL` makes someone an administrator.
 
 ## Turbo
 

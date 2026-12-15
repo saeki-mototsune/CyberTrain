@@ -92,7 +92,7 @@ MISSING = [
   "app/controllers/passwords_controller.rb",
   "app/controllers/accounts_controller.rb",
   "app/mailers/passwords_mailer.rb",
-  "app/commands/user_command.rb",
+  "lib/tasks/user.rake",
   "app/views/passwords/new.html.erb",
   "app/views/passwords/edit.html.erb",
   "app/views/mail/_password_reset.html.erb",
@@ -165,10 +165,11 @@ test "a re-run on a 0.4 application writes the missing files" do
   # The migrations that have run are not touched.
   assert_equal read("#{FIXTURE}/db/migrate/20260925120000_create_users.rb"), read("upgraded/db/migrate/20260925120000_create_users.rb")
   assert_equal read("#{FIXTURE}/db/migrate/20260925120001_create_sessions.rb"), read("upgraded/db/migrate/20260925120001_create_sessions.rb")
-  # The marker edits are made: the new routes, the user command, base_url.
+  # The marker edits are made: the new routes, base_url; the user tasks are written.
   routes = read("upgraded/config/routes.rb")
   assert_includes routes, "  resource :session, only: [:new, :create, :destroy]\n  resources :passwords, param: :token, only: [:new, :create, :edit, :update]\n  resource :account, only: [:edit, :update, :destroy]\n"
-  assert_includes read("upgraded/bin/shop.rb"), "require_relative \"../app/commands/user_command\"\n"
+  assert_nil read("upgraded/bin/shop.rb").index("UserCommand")
+  assert_includes read("upgraded/lib/tasks/user.rake"), "task :user, [:email, :password] do |_task, args|\n"
   # A 0.4 application requires "cybertrain", which loads every subsystem
   # the generated code needs: no line is added.
   assert read("upgraded/bin/shop.rb").start_with?("require \"cybertrain\"\nrequire_relative ")

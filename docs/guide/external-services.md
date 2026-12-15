@@ -289,7 +289,7 @@ stored block (spikes/NOTES.md rule 2).
 
 - **When it runs.** The feeds start when the binary serves, like the
   scheduler ([Background work](background-and-operations.md#background-work)); `migrate`, `db ...`,
-  `Main.command` commands and `Cybertrain::Test::Client` never start them.
+  [tasks](background-and-operations.md#tasks) and `Cybertrain::Test::Client` never start them.
   `./<app> feeds [NAME...]` runs them in a process of their own, all of them
   or the named ones ([Process roles](background-and-operations.md#process-roles)).
   With `CYBERTRAIN_WORKER=0` (`config.worker = false`) they do not run in

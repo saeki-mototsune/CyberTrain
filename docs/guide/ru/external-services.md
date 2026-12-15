@@ -1,6 +1,6 @@
 ---
 description: "Исходящие соединения CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket.subscribe и почта через Mailer."
-source_sha256: aa08b7a09ba28b096a5474e1417f9ff0b43273de26baf102926635d7a88cee11
+source_sha256: 16f1f892c17ad833925c43571e9ceac68b3b3c379e9336bc3da811b7f7bdf8ab
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -299,7 +299,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 - **Когда это выполняется.** Потоки запускаются, когда бинарный файл
   обслуживает запросы, как и планировщик
   ([Фоновая работа](background-and-operations.md#background-work)); команды
-  `migrate`, `db ...`, `Main.command` и `Cybertrain::Test::Client` никогда их не
+  `migrate`, `db ...`, [задачи Rake](background-and-operations.md#tasks) и `Cybertrain::Test::Client` никогда их не
   запускают. `./<app> feeds [NAME...]` запускает их в отдельном процессе, все
   или названные ([Роли процессов](background-and-operations.md#process-roles)).
   С `CYBERTRAIN_WORKER=0` (`config.worker = false`) они не работают в

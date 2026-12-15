@@ -1,5 +1,5 @@
 ---
-source_sha256: 67b6ecaababb58fdb5fe241c4051593d6cb98aa5df50fbf14b83928a3ef73db0
+source_sha256: 5fb0d099028c0d27faaba256dd92ce7d9f2fa53c1710e97e732fb6630f0e8c59
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -18,7 +18,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Assets**](assets.md) — Feuilles de style, images et JavaScript avec empreinte, `url()` en CSS, les helpers, l’import map, le service et la conservation
 - [**Internationalisation**](i18n.md) — Dictionnaires dans `config/locales`, `t` et `l`, recherche paresseuse, pluriels, choix de la locale par requête, messages de validation traduits, l’anglais et le japonais fournis
 - [**Configuration**](configuration.md) — `config/app.rb`, variables d’environnement, fuseaux horaires
-- [**Tâches de fond et exploitation**](background-and-operations.md) — Classes de job, nouvelles tentatives, tâches `every` et `cron`, la page des jobs, les rôles de processus `worker` et `feeds`, le cache, la console, sauvegardes, le contrôle de santé
+- [**Tâches de fond et exploitation**](background-and-operations.md) — Classes de job, nouvelles tentatives, tâches `every` et `cron`, la page des jobs, les rôles de processus `worker` et `feeds`, le cache, la console, les tâches Rake de `lib/tasks`, sauvegardes, le contrôle de santé
 - [**Journaux et signalement des erreurs**](logs-and-errors.md) — La ligne de journal, les niveaux et les lignes JSON, identifiants de requête et étiquettes, `Cybertrain.error`, abonnés et filtres, l’envoi à un collecteur d’erreurs
 - [**Temps réel**](realtime.md) — Turbo Streams sur Server-Sent Events ou WebSocket, diffusions depuis les actions, les jobs et les flux, noms de flux signés, santé des flux
 - [**HTTP sortant, flux WebSocket et e-mail**](external-services.md) — `HttpClient` avec flux, gzip et Server-Sent Events, `WebSocket.subscribe` avec minuteries et redémarrages, `Mailer` avec mail HTML et `deliver_later`

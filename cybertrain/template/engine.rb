@@ -97,7 +97,7 @@ module Cybertrain
       # seconds (spikes/NOTES.md rule 57). A template that does not parse
       # therefore fails the boot, not its page. `eager: false` parses each
       # template when it is first rendered instead: for a single-threaded
-      # process that may render nothing (a registered command), so a
+      # process that may render nothing (a task (lib/tasks)), so a
       # template that does not parse stops only what renders it.
       def self.embedded(sources, max_render_depth: MAX_RENDER_DEPTH, eager: true)
         engine = Engine.new("", cache: true, max_render_depth: max_render_depth)

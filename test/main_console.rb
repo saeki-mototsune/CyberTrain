@@ -58,10 +58,10 @@ test "console and dbconsole are built-in words, not server words" do
   usage = Cybertrain::Main.usage("blog")
   assert_includes usage, "  ./blog console           evaluate expressions over the models (help inside)\n"
   assert_includes usage, "  ./blog dbconsole         open the sqlite3 shell on the database\n"
-  message = assert_raises("ArgumentError") { Cybertrain::Main.command("console", "x") { |argv| 0 } }
-  assert_equal "Main.command \"console\": console is a built-in command", message
-  message = assert_raises("ArgumentError") { Cybertrain::Main.command("dbconsole", "x") { |argv| 0 } }
-  assert_equal "Main.command \"dbconsole\": dbconsole is a built-in command", message
+  message = assert_raises("ArgumentError") { Cybertrain::Tasks.define("console", "x", [], []) { |_t, _a| nil } }
+  assert_equal "task \"console\": console is a built-in command", message
+  message = assert_raises("ArgumentError") { Cybertrain::Tasks.define("dbconsole", "x", [], []) { |_t, _a| nil } }
+  assert_equal "task \"dbconsole\": dbconsole is a built-in command", message
 end
 
 test "dbconsole runs sqlite3 on the database and passes its exit status through" do

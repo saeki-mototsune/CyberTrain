@@ -78,7 +78,7 @@ logged while `config/app.rb` runs,
 before the format is known, and are always text lines.
 
 The level and the format apply to `./<app> server`, `worker` and `feeds`,
-and to registered commands, `jobs` and `console`, which refuse an unknown
+and to tasks (`lib/tasks`), `jobs` and `console`, which refuse an unknown
 one with the same message and exit status 1 before they open the database.
 `migrate`, `db` and `dbconsole` do not apply them: their lines are text at
 the `info` level.
@@ -334,7 +334,7 @@ logged, `error delivery failed: <Class>: <message>`, and the next report
 starts a new thread if the old one ended. When the server, a worker or a
 feeds process stops, it waits up to 2 seconds for the queued reports after
 its services stopped; what is left is lost. A development rebuild waits
-too, and so do a registered command, `./<app> jobs` and `./<app> console`
+too, and so do a task, `./<app> jobs` and `./<app> console`
 before they close the database and exit.
 
 **Sending to a collector.** With the line in `bin/<app>.rb`, setting
@@ -357,7 +357,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # optional: send a quarter of th
   One that does not read stops the boot, naming the part and never the key:
   `error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
 - A DSN set in a program that does not link the sender stops the boot,
-  and refuses a registered command, `jobs` and `console` before they open
+  and refuses a task, `jobs` and `console` before they open
   the database (exit status 1):
   `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   A sender class of your own (a subclass of

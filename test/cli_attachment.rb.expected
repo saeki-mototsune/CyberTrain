@@ -13,6 +13,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -151,6 +152,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -268,6 +270,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -337,6 +340,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -438,6 +442,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -544,6 +549,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -658,6 +664,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -760,6 +767,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -861,6 +869,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -950,6 +959,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1039,6 +1049,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1128,6 +1139,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1217,6 +1229,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1421,6 +1434,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1536,6 +1550,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1652,6 +1667,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1723,6 +1739,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1825,6 +1842,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1928,6 +1946,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2031,6 +2050,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2070,6 +2090,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2214,6 +2235,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2290,6 +2312,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2347,6 +2370,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2410,6 +2434,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2492,6 +2517,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2591,6 +2617,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js

@@ -1,6 +1,6 @@
 ---
 description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
-source_sha256: 605ff9e5ddf42c1d88cd4939a0c3b830cd8f27c4fae84b84511c18fbcec281c2
+source_sha256: ec036bd9e59012f291dc4fb7b2f6ed2fea58cf42ee8d76d050d1327170b6a797
 ---
 # Journaux et signalement des erreurs
 
@@ -88,7 +88,7 @@ pendant que `config/app.rb` s’exécute, avant que le format soit connu, et son
 toujours des lignes de texte.
 
 Le niveau et le format s’appliquent à `./<app> server`, `worker` et `feeds`,
-ainsi qu’aux commandes enregistrées, à `jobs` et à `console`, qui refusent une
+ainsi qu’aux tâches (`lib/tasks`), à `jobs` et à `console`, qui refusent une
 valeur inconnue avec le même message et le statut de sortie 1 avant d’ouvrir
 la base. `migrate`, `db` et `dbconsole` ne les appliquent pas&nbsp;: leurs
 lignes sont du texte au niveau `info`.
@@ -362,7 +362,7 @@ suivant démarre un nouveau thread si l’ancien s’est terminé. Quand le
 serveur, un worker ou un processus feeds s’arrête, il attend jusqu’à 2
 secondes les rapports en file après l’arrêt de ses services&nbsp;; ce qui
 reste est perdu. Une reconstruction en développement attend aussi, de même
-qu’une commande enregistrée, `./<app> jobs` et `./<app> console` avant de
+qu’une tâche, `./<app> jobs` et `./<app> console` avant de
 fermer la base et de se terminer.
 
 **Envoyer à un collecteur.** Avec la ligne dans `bin/<app>.rb`, définir
@@ -386,7 +386,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # facultatif : en envoyer un qua
   nommant la partie et jamais la clé&nbsp;:
   `error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`.
 - Un DSN défini dans un programme qui ne lie pas l’envoyeur arrête le
-  démarrage, et fait refuser une commande enregistrée, `jobs` et `console`
+  démarrage, et fait refuser une tâche, `jobs` et `console`
   avant qu’ils n’ouvrent la base (statut de sortie 1)&nbsp;:
   `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`.
   Une classe d’envoyeur à vous (une sous-classe de

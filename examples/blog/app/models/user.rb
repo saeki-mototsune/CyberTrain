@@ -178,7 +178,7 @@ class User
   end
 
   # Whether this user may see the admin pages (the Authentication
-  # concern's require_admin): `./blog user admin EMAIL` sets it.
+  # concern's require_admin): `./blog user:admin EMAIL` sets it.
   def admin? = admin
 
   # Whether wrong passwords have locked the account for now

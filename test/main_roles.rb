@@ -108,8 +108,8 @@ test "worker? and feeds? recognise their words; server? is false for both" do
   refute Cybertrain::Main.feeds?(["worker"])
   refute Cybertrain::Main.server?(["worker"])
   refute Cybertrain::Main.server?(["feeds", "x"])
-  assert_includes assert_raises("ArgumentError") { Cybertrain::Main.command("worker", "x") { |argv| 0 } }, "built-in"
-  assert_includes assert_raises("ArgumentError") { Cybertrain::Main.command("feeds", "x") { |argv| 0 } }, "built-in"
+  assert_includes assert_raises("ArgumentError") { Cybertrain::Tasks.define("worker", "x", [], []) { |_t, _a| nil } }, "built-in"
+  assert_includes assert_raises("ArgumentError") { Cybertrain::Tasks.define("feeds", "x", [], []) { |_t, _a| nil } }, "built-in"
 end
 
 test "help lists worker and feeds" do

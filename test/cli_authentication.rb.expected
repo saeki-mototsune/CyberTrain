@@ -13,6 +13,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -46,7 +47,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -69,7 +70,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/shop.rb (./shop user)
 insert config/app.rb (SHOP_BASE_URL)
 insert bin/shop.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -94,6 +94,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -137,6 +138,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -190,6 +192,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -234,6 +237,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -267,7 +271,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -290,7 +294,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/fourb.rb (./fourb user)
 insert config/app.rb (FOURB_BASE_URL)
 insert bin/fourb.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -305,7 +308,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -336,7 +339,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/fourb.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/fourb.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -351,7 +353,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -382,7 +384,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/fourb.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/fourb.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -420,6 +421,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -453,7 +455,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -476,7 +478,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/fourbo.rb (./fourbo user)
 insert config/app.rb (FOURBO_BASE_URL)
 insert bin/fourbo.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -491,7 +492,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -523,7 +524,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/fourbo.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/fourbo.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -544,6 +544,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -577,7 +578,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -600,7 +601,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/fourbf.rb (./fourbf user)
 insert config/app.rb (FOURBF_BASE_URL)
 insert bin/fourbf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -615,7 +615,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -646,7 +646,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/fourbf.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/fourbf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -661,7 +660,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -684,7 +683,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/fourbf.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/fourbf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -705,6 +703,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -738,7 +737,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -762,7 +761,6 @@ route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
 note   test/attachment_post_cover.rb: its requests now need a signed-in user; sign one in before them (post "/session" with a user's email_address and password), or move it to the class form (an ActionDispatch::IntegrationTest with `sign_in_as users(:one)` in its setup)
-insert bin/oldatt.rb (./oldatt user)
 insert config/app.rb (OLDATT_BASE_URL)
 insert bin/oldatt.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -783,6 +781,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -828,7 +827,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -852,7 +851,6 @@ route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
 insert test/controllers/products_controller_test.rb (sign_in_as users(:one))
-insert bin/signs.rb (./signs user)
 insert config/app.rb (SIGNS_BASE_URL)
 insert bin/signs.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -867,7 +865,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -890,7 +888,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/signs.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/signs.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -923,6 +920,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -997,6 +995,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1030,7 +1029,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -1053,7 +1052,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/authusers.rb (./authusers user)
 insert config/app.rb (AUTHUSERS_BASE_URL)
 insert bin/authusers.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1082,7 +1080,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -1105,7 +1103,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/shop.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/shop.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1132,6 +1129,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1177,7 +1175,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -1201,7 +1199,6 @@ route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
 insert test/controllers/products_controller_test.rb (sign_in_as users(:one))
-insert bin/store.rb (./store user)
 insert config/app.rb (STORE_BASE_URL)
 insert bin/store.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1222,6 +1219,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1255,7 +1253,7 @@ create app/controllers/setup_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -1278,7 +1276,7 @@ route resource :session, resources :passwords, resource :account, get/post /setu
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/club.rb (./club user, the first-run warning)
+insert bin/club.rb (the first-run warning)
 insert config/app.rb (CLUB_BASE_URL)
 insert config/app.rb (CLUB_SETUP_OPEN)
 insert bin/club.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1292,13 +1290,13 @@ next:
   # password reset mails: set CLUB_BASE_URL and CYBERTRAIN_SMTP_* (config/app.rb, Cybertrain::Config)
 ok   --invite-only writes the user command and /setup instead of the sign-up page
 ok   --invite-only's screens go through t, with keys the bundled dictionaries have
-ok   --invite-only requires the command in bin/<app>.rb and declares setup_open
+ok   --invite-only calls the boot warning in bin/<app>.rb and declares setup_open
 ok   it uncomments config/deploy.yml's worker role, which sends the mails
 ok   --invite-only adds the same four subsystem lines to bin/club.rb and bin/db.rb
 ok   --invite-only's /setup answers only to loopback with the one-time token while no user exists
-ok   --invite-only's user command reads the password from stdin when not given
-ok   the user command clears a lock when it sets a password
-ok   the user command is written in both modes with admin and unadmin
+ok   --invite-only's user task reads the password from stdin when not given
+ok   the user task clears a lock when it sets a password
+ok   the user tasks are written in both modes with user:admin and user:unadmin
 create spin.toml
 create .gitignore
 create .env.example
@@ -1314,6 +1312,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1351,7 +1350,7 @@ create app/controllers/confirmations_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -1377,7 +1376,7 @@ route resource :session, resources :passwords, resources :confirmations, resourc
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/flags.rb (./flags user, the first-run warning)
+insert bin/flags.rb (the first-run warning)
 insert config/app.rb (FLAGS_BASE_URL)
 insert config/app.rb (FLAGS_SETUP_OPEN)
 insert bin/flags.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1400,7 +1399,7 @@ identical app/controllers/setup_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/setup/new.html.erb
@@ -1423,7 +1422,7 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/club.rb (user command already required)
+identical bin/club.rb (the first-run warning already there)
 identical config/app.rb (base_url already declared)
 identical config/app.rb (setup_open already declared)
 identical bin/club.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1451,6 +1450,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1498,6 +1498,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1531,7 +1532,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -1554,7 +1555,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/older.rb (./older user)
 insert config/app.rb (OLDER_BASE_URL)
 insert bin/older.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1569,7 +1569,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -1592,7 +1592,6 @@ route resources :passwords
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/older.rb (user command already required)
 insert config/app.rb (OLDER_BASE_URL)
 identical bin/older.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1615,6 +1614,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1648,7 +1648,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -1671,7 +1671,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/del.rb (./del user)
 insert config/app.rb (DEL_BASE_URL)
 insert bin/del.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1703,6 +1702,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1736,7 +1736,7 @@ create app/controllers/setup_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -1759,7 +1759,7 @@ route resource :session, resources :passwords, resource :account, get/post /setu
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/deli.rb (./deli user, the first-run warning)
+insert bin/deli.rb (the first-run warning)
 insert config/app.rb (DELI_BASE_URL)
 insert config/app.rb (DELI_SETUP_OPEN)
 insert bin/deli.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1792,6 +1792,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1827,7 +1828,7 @@ create app/controllers/confirmations_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -1853,7 +1854,6 @@ route resource :session, resources :passwords, resources :confirmations, resourc
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/delc.rb (./delc user)
 insert config/app.rb (DELC_BASE_URL)
 insert bin/delc.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1885,6 +1885,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -1920,7 +1921,7 @@ create app/controllers/confirmations_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -1946,7 +1947,7 @@ route resource :session, resources :passwords, resources :confirmations, resourc
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/delic.rb (./delic user, the first-run warning)
+insert bin/delic.rb (the first-run warning)
 insert config/app.rb (DELIC_BASE_URL)
 insert config/app.rb (DELIC_SETUP_OPEN)
 insert bin/delic.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -1980,6 +1981,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2013,7 +2015,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -2036,7 +2038,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/prior.rb (./prior user)
 insert config/app.rb (PRIOR_BASE_URL)
 insert bin/prior.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2051,7 +2052,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2074,7 +2075,6 @@ route resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/prior.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/prior.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2089,7 +2089,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2112,7 +2112,6 @@ route resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/prior.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/prior.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2127,7 +2126,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2150,7 +2149,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/prior.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/prior.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2171,6 +2169,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2206,7 +2205,7 @@ create app/controllers/confirmations_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -2232,7 +2231,6 @@ route resource :session, resources :passwords, resources :confirmations, resourc
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/conf.rb (./conf user)
 insert config/app.rb (CONF_BASE_URL)
 insert bin/conf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2253,6 +2251,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2288,7 +2287,7 @@ create app/controllers/confirmations_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -2314,7 +2313,7 @@ route resource :session, resources :passwords, resources :confirmations, resourc
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/cclub.rb (./cclub user, the first-run warning)
+insert bin/cclub.rb (the first-run warning)
 insert config/app.rb (CCLUB_BASE_URL)
 insert config/app.rb (CCLUB_SETUP_OPEN)
 insert bin/cclub.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2342,7 +2341,7 @@ identical app/controllers/confirmations_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
 identical app/mailers/confirmations_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2368,7 +2367,6 @@ identical route resource :session, resources :passwords, resources :confirmation
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/conf.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/conf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2391,7 +2389,7 @@ identical app/controllers/confirmations_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
 identical app/mailers/confirmations_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2417,7 +2415,6 @@ route resources :confirmations
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/conf.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/conf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2434,7 +2431,7 @@ identical app/controllers/confirmations_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
 identical app/mailers/confirmations_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2460,7 +2457,6 @@ route resource :account, resources :confirmations
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/conf.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/conf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2477,7 +2473,7 @@ identical app/controllers/confirmations_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
 identical app/mailers/confirmations_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2503,7 +2499,6 @@ route delete /account/pending_email
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/conf.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/conf.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2524,6 +2519,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2566,6 +2562,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2599,7 +2596,7 @@ create app/controllers/registrations_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/registrations/new.html.erb
@@ -2622,7 +2619,6 @@ route resource :session, resources :passwords, resource :account, get/post /sign
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/later.rb (./later user)
 insert config/app.rb (LATER_BASE_URL)
 insert bin/later.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 insert bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2640,7 +2636,7 @@ create app/controllers/confirmations_controller.rb
 manual  app/controllers/accounts_controller.rb (diff below)
 identical app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-manual  app/commands/user_command.rb (diff below)
+manual  lib/tasks/user.rake (diff below)
 manual  app/views/sessions/new.html.erb (diff below)
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2666,7 +2662,6 @@ route resources :confirmations, delete /account/pending_email
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/later.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/later.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2686,6 +2681,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2719,7 +2715,7 @@ create app/controllers/setup_controller.rb
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -2742,7 +2738,7 @@ route resource :session, resources :passwords, resource :account, get/post /setu
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/laterinv.rb (./laterinv user, the first-run warning)
+insert bin/laterinv.rb (the first-run warning)
 insert config/app.rb (LATERINV_BASE_URL)
 insert config/app.rb (LATERINV_SETUP_OPEN)
 insert bin/laterinv.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2761,7 +2757,7 @@ create app/controllers/confirmations_controller.rb
 manual  app/controllers/accounts_controller.rb (diff below)
 identical app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-manual  app/commands/user_command.rb (diff below)
+manual  lib/tasks/user.rake (diff below)
 manual  app/views/sessions/new.html.erb (diff below)
 identical app/views/sessions/_nav.html.erb
 identical app/views/setup/new.html.erb
@@ -2787,7 +2783,7 @@ route resources :confirmations, delete /account/pending_email
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/laterinv.rb (user command already required)
+identical bin/laterinv.rb (the first-run warning already there)
 identical config/app.rb (base_url already declared)
 identical config/app.rb (setup_open already declared)
 identical bin/laterinv.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2803,7 +2799,7 @@ identical app/controllers/registrations_controller.rb
 identical app/controllers/passwords_controller.rb
 identical app/controllers/accounts_controller.rb
 identical app/mailers/passwords_mailer.rb
-identical app/commands/user_command.rb
+identical lib/tasks/user.rake
 identical app/views/sessions/new.html.erb
 identical app/views/sessions/_nav.html.erb
 identical app/views/registrations/new.html.erb
@@ -2826,7 +2822,6 @@ identical route resource :session, resources :passwords, resource :account
 identical config/routes.rb (jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication)
 identical app/views/layouts/application.html.erb (nav already rendered)
 identical test/test_helper.rb (includes SessionTestHelper)
-identical bin/later.rb (user command already required)
 identical config/app.rb (base_url already declared)
 identical bin/later.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
 identical bin/db.rb (require "cybertrain/jobs", require "cybertrain/mailer", require "cybertrain/mailer/later", require "cybertrain/rate_limit")
@@ -2847,6 +2842,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2880,7 +2876,7 @@ ok   insert_before_line inserts at the start of the line
 ok   insert_after_line keeps the rest of the file
 error: ./config/routes.rb not found: run this inside a cybertrain app
 error: usage: cybertrain generate authentication [--invite-only] [--confirmable] [--force]
-error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported
+error: only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job`, `generate mailer` and `generate task` are supported
 create spin.toml
 create .gitignore
 create .env.example
@@ -2896,6 +2892,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -2921,4 +2918,4 @@ create test/fixtures/.keep
 create test/support/.keep
 error: ./app/controllers/application_controller.rb has no `class ApplicationController < Cybertrain::Controller` line
 ok   a tree that is not an app, or whose ApplicationController was rewritten, is refused before anything is written
-59 tests, 1671 assertions, 0 failures
+59 tests, 1675 assertions, 0 failures

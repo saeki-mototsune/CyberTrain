@@ -361,6 +361,58 @@ assigns `csrf`, as `cybertrain test` already did
 A test of your own that boots an `Application` in the test environment and
 expects the check assigns `c.csrf = true`. `cybertrain test` is unchanged.
 
+### From 0.5: tasks
+
+`Cybertrain::Main.command` is gone: an operational command is now a task in
+`lib/tasks/*.rake`, written with Rake's DSL
+([Tasks](background-and-operations.md#tasks)). A call left in
+`bin/<app>.rb` is an undefined method, and the build fails on it. Move each
+block into a `.rake` file. The words after the
+name become declared arguments, and the block's value is no longer the exit
+status: call `exit(n)` for one other than 0.
+
+```ruby bin/<app>.rb (0.5)
+Cybertrain::Main.command("prune", "delete old comments") do |argv|
+  days = argv.empty? ? 30 : Cybertrain::Cast.int(argv[0])
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+  0
+end
+```
+
+```ruby lib/tasks/prune.rake
+desc "Delete old comments"
+task :prune, [:days] do |t, args|
+  days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+end
+```
+
+The task runs as before, `./<app> prune 7`. Create `lib/tasks/` if the
+application has none, then run `spin run gen`, which writes
+`gen/tasks/prune.rb`.
+
+### From 0.5: authentication
+
+The user command is now three tasks in `lib/tasks/user.rake`
+([The user command](authentication.md#the-user-command)), and two of its
+spellings changed:
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `./<app> user EMAIL [PASSWORD]` | unchanged |
+| `./<app> user admin EMAIL` | `./<app> user:admin EMAIL` |
+| `./<app> user unadmin EMAIL` | `./<app> user:unadmin EMAIL` |
+
+Update the scripts and runbooks that call the old two. Then run
+`cybertrain generate authentication` again
+([Run the generators again](#run-the-generators-again)): it creates
+`lib/tasks/user.rake` and prints an `IMPORTANT:` line asking you to delete
+`app/commands/user_command.rb` and its `require_relative` line in
+`bin/<app>.rb`, which call `Main.command` and define `UserCommand` a second
+time. Delete them (carry any change you made to the old file into the new
+one), and run `spin run gen`. With `--force` the generator also rewrites the
+other files you never edited.
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports

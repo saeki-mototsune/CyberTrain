@@ -1,6 +1,6 @@
 ---
-description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, sauvegardes, santé."
-source_sha256: 247ab36a3a2aa372cca3da3112e490e4cdb45573d44fb84553009d6b88bcc095
+description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
+source_sha256: 3c77c325cb1e14da70eab5ae096836adaede8d2352c941be998e067b7b078a41
 ---
 # Tâches de fond et exploitation
 
@@ -47,7 +47,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   `./<app> server`) ou tourne comme worker (`./<app> worker`, voir
   [Rôles des processus](#process-roles)), après que le démarrage a connecté
   la base de données et défini `SPINEL_WORKERS`&nbsp;; les commandes
-  `migrate`, `db ...`, `jobs ...`, `console` et `Main.command` ne les
+  `migrate`, `db ...`, `jobs ...`, `console` et les [tâches](#tasks) ne les
   démarrent jamais, pas plus que `Cybertrain::Test::Client`. Les threads de
   jobs ne démarrent que si un type de job est enregistré&nbsp;: une classe de
   job, un bloc `Job.handle`, ou le job de mail du framework, qu’enregistre
@@ -577,6 +577,106 @@ commande `sqlite3` soit installée, et son code de sortie est transmis. Sur MySQ
 il ouvre à la place le client `mysql`
 ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)). Aucune
 de ces deux commandes ne démarre le scheduler, les jobs ou les flux.
+
+## Tâches (lib/tasks)
+
+Une opération ponctuelle (faire d’un utilisateur un administrateur, purger de
+vieilles lignes, importer un fichier) est une tâche dans `lib/tasks/`, écrite
+avec le DSL de Rake comme dans Rails. `spin run gen` compile chaque
+`lib/tasks/**/*.rake` dans le binaire de l’application, qui exécute une tâche
+au lieu du serveur&nbsp;:
+
+```ruby lib/tasks/comments.rake
+namespace :comments do
+  desc "Delete the comments older than DAYS days (30)"
+  task :prune, [:days] => :environment do |t, args|
+    days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+    count = Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+    puts "#{t.name}: deleted #{count} comments"
+  end
+end
+```
+
+```console
+$ ./blog comments:prune 7
+comments:prune: deleted 12 comments
+$ ./blog -T
+  ./blog comments:prune[days] Delete the comments older than DAYS days (30)
+```
+
+`cybertrain generate task comments prune archive` écrit
+`lib/tasks/comments.rake`, avec un `desc "TODO"` et une tâche vide par
+action, et `test/tasks/comments_test.rb`, un test par action. `cybertrain
+new` crée le répertoire `lib/tasks/` vide.
+
+### Exécution et arguments
+
+- **Noms.** Une tâche dans `namespace :comments` s’appelle `comments:prune`&nbsp;;
+  une tâche hors de tout namespace garde son propre nom. `./<app> -T` liste
+  les tâches qui ont un `desc`, triées, comme `rake -T`, et `./<app> help`
+  les liste après les commandes intégrées.
+- **Arguments.** Les mots qui suivent le nom de la tâche sont ses arguments,
+  donnés dans l’ordre aux noms déclarés&nbsp;: `args[:days]` est une String,
+  ou nil quand la ligne de commande n’en donne pas&nbsp;;
+  `args.fetch(:days, "30")` fournit une valeur par défaut, `args.to_a` les
+  valeurs déclarées et `args.extras` les mots au-delà. La forme de Rake,
+  `./<app> comments:prune[7]`, fonctionne aussi. `t.name` est le nom complet
+  et `t.comment` le `desc`.
+- **Prérequis.** `task :report => [:prune]` ou `task :x, [:a] => [:prune]`
+  exécute d’abord `prune`&nbsp;; chaque tâche s’exécute une fois par appel,
+  et les noms se résolvent d’abord dans les namespaces englobants, comme dans
+  Rake. `=> :environment` est accepté et ne fait rien&nbsp;: l’application
+  est toujours chargée.
+- **Code de sortie.** 0 quand le bloc se termine&nbsp;; `exit(n)` donne
+  `n`&nbsp;; `abort("message")` affiche le message et donne 1&nbsp;; une
+  exception affiche `comments:prune failed: MESSAGE` et donne 1.
+- **Ce qui est préparé.** `Cybertrain::DB` est connecté avec un pool d’une
+  connexion, le niveau et le format de journal et le fuseau horaire
+  configurés s’appliquent, et les vues sont configurées (`render_partial`
+  fonctionne). Aucun serveur, scheduler, thread de jobs ni flux ne démarre.
+
+`spin run gen` réécrit chaque fichier `.rake` ligne pour ligne dans
+`gen/tasks/<path>.rb`, si bien que le numéro de ligne d’une erreur est celui
+du fichier `.rake`. Les `def`, modules, constantes et commentaires du fichier
+sont copiés tels quels. Il refuse, avec le fichier et la ligne, une tâche de
+premier niveau nommée comme une commande intégrée (`server`, `worker`,
+`feeds`, `migrate`, `db`, `jobs`, `console`, `dbconsole`, `help`) ou comme un
+nombre, une tâche définie deux fois, un prérequis inconnu, un `desc` avec
+interpolation ou sans tâche après lui, un bloc `{ }` et un bloc à plus de
+deux paramètres. Le `end` d’un namespace ou d’une tâche est le premier `end`
+à l’indentation de sa ligne d’ouverture&nbsp;: indentez donc le fichier de
+la manière habituelle.
+
+### Tester une tâche
+
+`Cybertrain::Tasks.invoke` exécute une tâche, ses prérequis d’abord, dans le
+processus du test (le harnais de test a connecté la base) et renvoie son code
+de sortie&nbsp;; `exit` et `abort` terminent la tâche, pas le programme de
+test&nbsp;:
+
+```ruby test/tasks/comments_test.rb
+require "test_helper"
+
+class CommentsTasksTest < ActiveSupport::TestCase
+  test "comments:prune" do
+    assert_equal 0, Cybertrain::Tasks.invoke("comments:prune", ["7"])
+  end
+end
+```
+
+### Différences avec Rake
+
+| Rake | CyberTrain |
+| --- | --- |
+| `args.email` | `args[:email]`&nbsp;: Spinel n’a pas de `method_missing` |
+| `=> :environment` charge l’application | Accepté et ignoré&nbsp;: l’application est toujours chargée |
+| `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`, ou `./<app> user:admin[a@b.c]` |
+| `rake -T` | `./<app> -T` |
+| Un fichier `.rake` est chargé quand Rake s’exécute | Il est compilé dans le binaire&nbsp;: le code hors des tâches s’exécute à chaque démarrage, limitez-le donc à des `def`, modules et constantes |
+| Redéfinir une tâche ajoute à ses actions | Refusé par `spin run gen` |
+| `Rake::Task["x"].invoke` depuis une tâche | Les prérequis, ou `Cybertrain::Tasks.invoke("x")` |
+
+La conception&nbsp;: `docs/design.md` D141.
 
 ## Exploitation&nbsp;: sauvegardes, VACUUM, contrôle de santé
 

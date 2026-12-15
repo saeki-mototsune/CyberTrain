@@ -1,8 +1,7 @@
 # The administrator role (User's `enum :role`): User#administrator?,
 # require_admin (the Authentication concern's before_action, which the
-# jobs page in config/routes.rb names) and `./chat user admin EMAIL`.
+# jobs page in config/routes.rb names) and `./chat user:admin EMAIL`.
 require "test_helper"
-require_relative "../../app/commands/user_command"
 
 # require_admin is private (the Authentication concern's): a controller
 # made for this test calls it, as a before_action would.
@@ -62,7 +61,7 @@ class AdminTest < ActionDispatch::IntegrationTest
   end
 
   # users(:two) is not an admin; users(:one) is, and stays so.
-  test "./chat user admin and unadmin print what they did" do
+  test "./chat user:admin and user:unadmin print what they did" do
     two = users(:two)
     assert_equal "admin two@example.com", UserCommand.admin_change("Two@Example.com", true)
     assert_equal true, User.find(two.id).administrator?
@@ -72,18 +71,18 @@ class AdminTest < ActionDispatch::IntegrationTest
     assert_equal 2, User.not_bot.count
   end
 
-  test "./chat user admin and unadmin set the role of an existing user, not a bot's" do
+  test "./chat user:admin and user:unadmin set the role of an existing user, not a bot's" do
     two = users(:two)
-    assert_equal 0, UserCommand.run(["admin", "Two@Example.com"])
+    assert_equal 0, Cybertrain::Tasks.invoke("user:admin", ["Two@Example.com"])
     assert_equal true, User.find(two.id).administrator?
-    assert_equal 0, UserCommand.run(["unadmin", "two@example.com"])
+    assert_equal 0, Cybertrain::Tasks.invoke("user:unadmin", ["two@example.com"])
     assert_equal false, User.find(two.id).administrator?
-    assert_equal 1, UserCommand.run(["admin", "bob@example.com"])
-    assert_equal 1, UserCommand.run(["admin"])
-    assert_equal 1, UserCommand.run(["unadmin", "two@example.com", "extra"])
+    assert_equal 1, Cybertrain::Tasks.invoke("user:admin", ["bob@example.com"])
+    assert_equal 1, Cybertrain::Tasks.invoke("user:admin")
+    assert_equal 1, Cybertrain::Tasks.invoke("user:unadmin", ["two@example.com", "extra"])
     assert_equal 2, User.not_bot.count
     assert_equal false, User.find(two.id).administrator?
-    assert_equal 1, UserCommand.run(["admin", users(:deploy_bot).email_address])
+    assert_equal 1, Cybertrain::Tasks.invoke("user:admin", [users(:deploy_bot).email_address])
     assert User.find(users(:deploy_bot).id).bot?
   end
 end

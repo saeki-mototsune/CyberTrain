@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 638828004a2d9c50e005dd9918dab07261624f6d4e43b83b85c5e14d928cc0f4
+source_sha256: 69fe7cb71ecc6b772a6d66b4226c2d67d20681e31e093bc9fd3d50e3b4755671
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -23,7 +23,7 @@ reçoit le message en un dixième de seconde environ.
   `DB.transaction`, le message ne part que si la transaction est validée.
   Parce que c’est une ligne, une diffusion fonctionne depuis tout processus
   qui partage la base&nbsp;: une requête, un job dans un processus `worker`,
-  un callback de flux, une `Main.command`. Sur MySQL, l’id d’un message est
+  un callback de flux, une tâche de `lib/tasks`. Sur MySQL, l’id d’un message est
   pris à l’INSERT et visible au COMMIT. Le poller du processus qui a
   diffusé attend sa propre transaction ouverte avant de livrer quoi que ce
   soit de plus récent&nbsp;: dans un processus, les messages arrivent donc

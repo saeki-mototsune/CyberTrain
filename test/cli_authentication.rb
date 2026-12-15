@@ -51,7 +51,7 @@ AUTH_FILES = [
   "app/controllers/passwords_controller.rb",
   "app/controllers/accounts_controller.rb",
   "app/mailers/passwords_mailer.rb",
-  "app/commands/user_command.rb",
+  "lib/tasks/user.rake",
   "app/views/sessions/new.html.erb",
   "app/views/sessions/_nav.html.erb",
   "app/views/registrations/new.html.erb",
@@ -303,8 +303,8 @@ test "writes the Authentication concern and includes it" do
 
       # The before_action of the pages only admins may see: anyone but a
       # signed-in admin gets a 404, as if there were no such page. The user
-      # command makes a user an admin (`user admin EMAIL`,
-      # app/commands/user_command.rb). The jobs page (config/routes.rb)
+      # task makes a user an admin (`user:admin EMAIL`,
+      # lib/tasks/user.rake). The jobs page (config/routes.rb)
       # names it with `skip_before_action: :require_authentication`, so it
       # runs alone there and a visitor gets the 404 too; in a controller
       # that declares `before_action :require_admin` itself,
@@ -950,7 +950,8 @@ test "the app's tests are Rails-shaped classes that sign in with sign_in_as" do
   assert_includes model, "class UserTest < ActiveSupport::TestCase\n"
   assert_includes model, "    user = users(:one)\n    user.update_columns(email_address: \"one@example.com,old@example.com\")\n"
   admin = read("shop/test/integration/admin_test.rb")
-  assert_includes admin, "require \"test_helper\"\nrequire_relative \"../../app/commands/user_command\"\n"
+  assert_includes admin, "require \"test_helper\"\n\n# require_admin is private"
+  assert_nil admin.index("app/commands")
   assert_includes admin, "class AdminProbeController < ApplicationController\n  def probe_require_admin\n    require_admin\n  end\nend\n"
   assert_includes admin, "\nclass AdminTest < ActionDispatch::IntegrationTest\n"
   assert_includes admin, "  test \"require_admin answers 404 to a visitor and a non-admin and 200 to an admin\" do\n"
@@ -965,7 +966,7 @@ test "the app's tests are Rails-shaped classes that sign in with sign_in_as" do
   assert_includes admin, "    assert_equal \"admin two@example.com\", UserCommand.admin_change(\"Two@Example.com\", true)\n"
   assert_includes admin, "    assert_equal \"error: no user bob@example.com\", UserCommand.admin_change(\"bob@example.com\", true)\n"
   assert_includes admin, "    assert_equal false, user.admin?\n"
-  assert_includes admin, "    assert_equal 0, UserCommand.run([\"admin\", \"Two@Example.com\"])\n"
+  assert_includes admin, "    assert_equal 0, Cybertrain::Tasks.invoke(\"user:admin\", [\"Two@Example.com\"])\n"
   # Lockout: every attempt forgets the rate limit's counts, so the eleventh
   # is answered by the lock, not the rate limit (F8); the lock's hour
   # passes by travel.
@@ -1279,7 +1280,7 @@ INVITE_FILES = [
   "app/controllers/passwords_controller.rb",
   "app/controllers/accounts_controller.rb",
   "app/mailers/passwords_mailer.rb",
-  "app/commands/user_command.rb",
+  "lib/tasks/user.rake",
   "app/views/sessions/new.html.erb",
   "app/views/sessions/_nav.html.erb",
   "app/views/setup/new.html.erb",
@@ -1345,15 +1346,13 @@ test "--invite-only's screens go through t, with keys the bundled dictionaries h
   assert_equal "Welcome! Your account has been created.", bundled("en", "setup.create.welcome")
 end
 
-test "--invite-only requires the command in bin/<app>.rb and declares setup_open" do
+test "--invite-only calls the boot warning in bin/<app>.rb and declares setup_open" do
   club_bin = read("club/bin/club.rb")
   assert_includes club_bin, <<~RUBY
-    #   end
+    # `./club -T` lists them.
 
-    # `./club user EMAIL [PASSWORD]`, `./club user admin EMAIL` and
-    # `./club user unadmin EMAIL`, and a WARN line at boot while no user exists
-    # (cybertrain generate authentication --invite-only).
-    require_relative "../app/commands/user_command"
+    # A WARN line at boot while no user exists (cybertrain generate
+    # authentication --invite-only; UserCommand is in lib/tasks/user.rake).
     UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV)
 
     exit(Cybertrain::Main.run("club", ARGV,
@@ -1398,10 +1397,13 @@ test "--invite-only's /setup answers only to loopback with the one-time token wh
   assert_includes setup_view, "<%= f.password_field :password_confirmation, autocomplete: \"new-password\" %>"
 end
 
-test "--invite-only's user command reads the password from stdin when not given" do
-  command = read("club/app/commands/user_command.rb")
-  assert_includes command, "Cybertrain::Main.command(\"user\", \"EMAIL [PASSWORD] | admin EMAIL | unadmin EMAIL: create a user or set its password, or grant or revoke admin\") do |argv|\n  UserCommand.run(argv)\nend\n"
-  assert_includes command, "    password = argv.size == 2 ? argv[1] : UserCommand.read_password\n"
+test "--invite-only's user task reads the password from stdin when not given" do
+  command = read("club/lib/tasks/user.rake")
+  assert_includes command, "desc \"Create the user with EMAIL, or set its password (read from standard input without PASSWORD)\"\n" \
+                           "task :user, [:email, :password] do |_task, args|\n" \
+                           "  status = UserCommand.set_password(args[:email], args[:password], args.extras)\n" \
+                           "  exit(status) unless status.zero?\nend\n"
+  assert_includes command, "    password = given_password.nil? ? UserCommand.read_password : given_password\n"
   assert_includes command, "    line = STDIN.gets\n"
   assert_includes command, "      puts \"error: the password is empty\"\n"
   assert_includes command, "    puts created ? \"created \#{address}\" : \"updated \#{address}\"\n"
@@ -1409,7 +1411,7 @@ test "--invite-only's user command reads the password from stdin when not given"
   assert_includes command, "Cybertrain.logger.warn(\"no user exists yet: run ./club user EMAIL, or open /setup?token=\#{SetupController.setup_token} from this machine\") if UserCommand.no_user?"
   assert_includes command, "    rescue Cybertrain::DB::Error\n"
   club_spec = read("club/test/integration/first_run_test.rb")
-  assert_includes club_spec, "require \"test_helper\"\nrequire_relative \"../../app/commands/user_command\"\n\nclass FirstRunTest < ActionDispatch::IntegrationTest\n"
+  assert_includes club_spec, "require \"test_helper\"\n\nclass FirstRunTest < ActionDispatch::IntegrationTest\n"
   assert_includes club_spec, "    get setup_link, headers: { \"REMOTE_ADDR\" => \"203.0.113.7\" }\n"
   assert club_spec.index("peer_address").nil?
   assert_includes club_spec, "  test \"CLUB_SETUP_OPEN opens /setup to any address with the token until a user exists\" do\n"
@@ -1420,42 +1422,43 @@ test "--invite-only's user command reads the password from stdin when not given"
   assert club_spec.index("post \"/sign_up\"").nil?
 end
 
-test "the user command clears a lock when it sets a password" do
-  command = read("shop/app/commands/user_command.rb")
+test "the user task clears a lock when it sets a password" do
+  command = read("shop/lib/tasks/user.rake")
   assert_includes command, "    unless user.save\n"
   assert_includes command, "    user.clear_failed_attempts!\n    puts created ?"
   lockout = read("shop/test/integration/lockout_test.rb")
-  assert_includes lockout, "require_relative \"../../app/commands/user_command\"\n"
+  assert_nil lockout.index("app/commands")
   assert_includes lockout, "  test \"./APP user EMAIL PASSWORD clears a lock\" do\n"
   assert_includes lockout, "  test \"with auth_lockout_attempts 0 an existing lock is not enforced\" do\n"
 end
 
-test "the user command is written in both modes with admin and unadmin" do
+test "the user tasks are written in both modes with user:admin and user:unadmin" do
   ["shop", "club"].each do |app|
-    command = read("#{app}/app/commands/user_command.rb")
-    assert_includes command, "  USAGE = \"usage: ./#{app} user EMAIL [PASSWORD] (without PASSWORD, it is read from standard input) | ./#{app} user admin EMAIL | ./#{app} user unadmin EMAIL\"\n"
-    assert_includes command, "    if !argv.empty? && (argv[0] == \"admin\" || argv[0] == \"unadmin\")\n" \
-                             "      if argv.size != 2\n        puts USAGE\n        return 1\n      end\n" \
-                             "      return UserCommand.grant_admin(argv[1], argv[0] == \"admin\")\n    end\n"
-    assert_includes command, "  def self.grant_admin(email, granted)\n    line = UserCommand.admin_change(email, granted)\n    puts line\n    line.start_with?(\"error: \") ? 1 : 0\n  end\n"
+    command = read("#{app}/lib/tasks/user.rake")
+    assert_includes command, "  USAGE = \"usage: ./#{app} user EMAIL [PASSWORD] (without PASSWORD, it is read from standard input)\"\n"
+    assert_includes command, "    if email.nil? || email.start_with?(\"-\") || !extras.empty?\n      puts USAGE\n      return 1\n    end\n"
+    assert_includes command, "  def self.grant_admin(email, extras, granted)\n    if email.nil? || !extras.empty?\n" \
+                             "      puts \"usage: ./#{app} user:\#{granted ? \"admin\" : \"unadmin\"} EMAIL\"\n      return 1\n    end\n" \
+                             "    line = UserCommand.admin_change(email, granted)\n    puts line\n    line.start_with?(\"error: \") ? 1 : 0\n  end\n"
     assert_includes command, "    found = User.find_by(email_address: address)\n    return \"error: no user \#{address}\" if found.nil?\n"
     assert_includes command, "    found.admin = granted\n"
     assert_includes command, "    granted ? \"admin \#{address}\" : \"unadmin \#{address}\"\n"
     assert_includes command, "    puts created ? \"created \#{address}\" : \"updated \#{address}\"\n"
-    assert_includes command, "Cybertrain::Main.command(\"user\", \"EMAIL [PASSWORD] | admin EMAIL | unadmin EMAIL: create a user or set its password, or grant or revoke admin\") do |argv|\n"
+    assert_includes command, "namespace :user do\n  desc \"Make the user with EMAIL an admin\"\n  task :admin, [:email] do |_task, args|\n" \
+                             "    status = UserCommand.grant_admin(args[:email], args.extras, true)\n"
+    assert_includes command, "  task :unadmin, [:email] do |_task, args|\n" \
+                             "    status = UserCommand.grant_admin(args[:email], args.extras, false)\n"
   end
   # Sign-up mode has no /setup: no boot warning, no SetupController.
-  shop = read("shop/app/commands/user_command.rb")
+  shop = read("shop/lib/tasks/user.rake")
   assert shop.index("SetupController").nil?
   assert shop.index("warn_if_no_user").nil?
-  assert_includes read("club/app/commands/user_command.rb"), "  def self.warn_if_no_user\n"
+  assert_includes read("club/lib/tasks/user.rake"), "  def self.warn_if_no_user\n"
+  # Nothing is added to bin/shop.rb: gen/app.rb loads the tasks.
   shop_bin = read("shop/bin/shop.rb")
+  assert_nil shop_bin.index("UserCommand")
   assert_includes shop_bin, <<~RUBY
-    #   end
-
-    # `./shop user EMAIL [PASSWORD]`, `./shop user admin EMAIL` and
-    # `./shop user unadmin EMAIL` (cybertrain generate authentication).
-    require_relative "../app/commands/user_command"
+    # `./shop -T` lists them.
 
     exit(Cybertrain::Main.run("shop", ARGV,
   RUBY
@@ -2214,7 +2217,7 @@ CONF_FILES = [
   "app/controllers/accounts_controller.rb",
   "app/mailers/passwords_mailer.rb",
   "app/mailers/confirmations_mailer.rb",
-  "app/commands/user_command.rb",
+  "lib/tasks/user.rake",
   "app/views/sessions/new.html.erb",
   "app/views/sessions/_nav.html.erb",
   "app/views/registrations/new.html.erb",
@@ -2462,7 +2465,7 @@ test "--confirmable writes the confirmation files and columns" do
                                          "app/controllers/concerns/authentication.rb", "app/controllers/sessions_controller.rb",
                                          "app/controllers/registrations_controller.rb", "app/controllers/accounts_controller.rb",
                                          "app/controllers/passwords_controller.rb",
-                                         "app/commands/user_command.rb", "app/views/sessions/new.html.erb",
+                                         "lib/tasks/user.rake", "app/views/sessions/new.html.erb",
                                          "app/views/accounts/edit.html.erb", "test/fixtures/users.yml",
                                          "test/controllers/registrations_controller_test.rb",
                                          "test/controllers/accounts_controller_test.rb"]
@@ -2471,10 +2474,10 @@ end
 
 test "--confirmable confirms the users nothing mails: the user command's and /setup's" do
   # The user command, in sign-up mode too.
-  command = read("conf/app/commands/user_command.rb")
+  command = read("conf/lib/tasks/user.rake")
   assert_includes command, "    user.password = password\n    # A user made here gets no mail with a link: the address counts as\n" \
                            "    # confirmed from the start (--confirmable).\n    user.confirmed_at = Time.current if created\n    unless user.save\n"
-  assert_equal read("shop/app/commands/user_command.rb").gsub("shop", "conf"),
+  assert_equal read("shop/lib/tasks/user.rake").gsub("shop", "conf"),
                command.sub("    # A user made here gets no mail with a link: the address counts as\n    # confirmed from the start (--confirmable).\n" \
                            "    user.confirmed_at = Time.current if created\n", "")
   # The fixtures' users have confirmed, so every other test signs them in.
@@ -2489,7 +2492,7 @@ test "--confirmable confirms the users nothing mails: the user command's and /se
                          "    @user.confirmed_at = Time.current\n    # The no-user check"
   assert_equal read("club/app/controllers/setup_controller.rb").gsub("CLUB", "CCLUB").gsub("club", "cclub"),
                setup.sub("    # Nothing mails the first user a link: the address counts as\n    # confirmed (--confirmable).\n    @user.confirmed_at = Time.current\n", "")
-  assert_includes read("cclub/app/commands/user_command.rb"), "    user.confirmed_at = Time.current if created\n"
+  assert_includes read("cclub/lib/tasks/user.rake"), "    user.confirmed_at = Time.current if created\n"
   CONF_ONLY_FILES.each { |f| assert(File.exist?("cclub/#{f}"), "missing #{f}") }
   refute File.exist?("cclub/app/controllers/registrations_controller.rb")
   assert_includes read("cclub/config/routes.rb"), "  resources :confirmations, param: :token, only: [:new, :create, :show]\n  resource :account,"
@@ -2516,7 +2519,7 @@ test "without --confirmable none of them" do
     assert read("#{app}/db/migrate/20260925120000_create_users.rb").index("confirmed_at").nil?
     assert read("#{app}/db/migrate/20260925120000_create_users.rb").index("unconfirmed_email").nil?
     ["app/models/user.rb", "app/controllers/concerns/authentication.rb", "app/controllers/sessions_controller.rb",
-     "app/controllers/accounts_controller.rb", "app/commands/user_command.rb", "app/views/sessions/new.html.erb",
+     "app/controllers/accounts_controller.rb", "lib/tasks/user.rake", "app/views/sessions/new.html.erb",
      "app/views/accounts/edit.html.erb", "test/fixtures/users.yml", "test/controllers/accounts_controller_test.rb",
      "config/routes.rb"].each do |f|
       text = read("#{app}/#{f}")
@@ -2592,7 +2595,7 @@ end
 
 test "--confirmable: the generated test" do
   spec = read("conf/test/controllers/confirmations_controller_test.rb")
-  assert_includes spec, "require \"stringio\"\nrequire \"test_helper\"\nrequire_relative \"../../app/commands/user_command\"\n"
+  assert_includes spec, "require \"stringio\"\nrequire \"test_helper\"\n\n"
   assert_includes spec, "\nclass ConfirmationsControllerTest < ActionDispatch::IntegrationTest\n"
   ["sign-up sends a confirmation mail and signs nobody in",
    "./conf user makes a confirmed user, and mails nothing",
@@ -2625,7 +2628,7 @@ test "--confirmable: the generated test" do
   assert_includes spec, "    carol = unconfirmed_user(\"carol@example.com\")\n"
   assert_includes spec, "    assert_includes response.body, TAKEN\n"
   # Review I1: with the stale address taken, reset, the command and a rehash save.
-  assert_includes spec, "    assert_equal 0, UserCommand.run([\"one@example.com\", \"password\"])\n"
+  assert_includes spec, "    assert_equal 0, Cybertrain::Tasks.invoke(\"user\", [\"one@example.com\", \"password\"])\n"
   assert_includes spec, "    assert_nil User.find(ann.id).unconfirmed_email\n"
   # Review m4: a real unique-index refusal, through a trigger.
   assert_includes spec, "    add_race_trigger\n"
@@ -2732,7 +2735,7 @@ test "the User model takes one address only, at every save that sets it (final r
   assert_includes read("shop/test/controllers/registrations_controller_test.rb"), "       \"ann@example.com\\u00A0\", \"ann\\u3000@example.com\", \"ann\\u0085@example.com\", \"ann@exa\\u2028mple.com\", \"ann;x@example.com\", \"ann(x)@example.com\"].each do |address|\n"
   assert_equal "is invalid", bundled("en", "errors.messages.invalid")
   # The model's comments name the app's own command (final review B M10).
-  assert_includes model, "`./shop user admin EMAIL` sets it."
+  assert_includes model, "`./shop user:admin EMAIL` sets it."
   assert_includes model, "`./shop user EMAIL PASSWORD`"
   assert model.index("./<app>").nil?
 end

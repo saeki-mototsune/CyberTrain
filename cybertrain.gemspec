@@ -47,6 +47,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/component.rb",
     "cybertrain/cli/job.rb",
     "cybertrain/cli/mailer.rb",
+    "cybertrain/cli/task.rb",
     "cybertrain/cli/templates.rb",
     "cybertrain/cli/build.rb",
     "cybertrain/cli/build_lock.rb",

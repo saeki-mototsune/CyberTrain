@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 138368da987ba32824d15a1fbe0488439262f739ac30ae6bca17478ca0c5f7cd
+source_sha256: 235fa7b1b4717f766572fb7ca4bacf1e17a8b4538b7d3354f8410f50461e0f7f
 ---
 # アップグレード
 
@@ -191,6 +191,40 @@ json カラムは、行を読み込んだときではなく、そのリーダー
 ### 0.5 から：テスト
 
 `CYBERTRAIN_ENV=test` で起動したサーバー（`cybertrain server`、またはビルド済みバイナリの `server`）は、`config/app.rb` が `csrf` を設定しない限り、CSRF トークンを要求しなくなりました。`cybertrain test` はすでにそうしていました（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境で `Application` を起動してこの検査を期待する独自のテストは、`c.csrf = true` を設定します。`cybertrain test` は変わりません。
+
+### 0.5 から：タスク
+
+`Cybertrain::Main.command` はなくなりました。運用のコマンドは、Rake の DSL で書く `lib/tasks/*.rake` のタスクになります（[タスク](background-and-operations.md#tasks)）。`bin/<app>.rb` に呼び出しが残っていると未定義のメソッドになり、ビルドが失敗します。ブロックはそれぞれ `.rake` ファイルに移してください。名前の後の語は宣言した引数になり、ブロックの値はもう終了ステータスではありません。0 以外で終わるには `exit(n)` を呼びます。
+
+```ruby bin/<app>.rb (0.5)
+Cybertrain::Main.command("prune", "delete old comments") do |argv|
+  days = argv.empty? ? 30 : Cybertrain::Cast.int(argv[0])
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+  0
+end
+```
+
+```ruby lib/tasks/prune.rake
+desc "Delete old comments"
+task :prune, [:days] do |t, args|
+  days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+end
+```
+
+タスクはこれまでどおり `./<app> prune 7` で動きます。`lib/tasks/` がなければ作り、`spin run gen` を実行してください。`gen/tasks/prune.rb` が書き出されます。
+
+### 0.5 から：認証
+
+ユーザーコマンドは `lib/tasks/user.rake` の 3 つのタスクになり（[ユーザーコマンド](authentication.md#the-user-command)）、そのうち 2 つの書き方が変わりました：
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `./<app> user EMAIL [PASSWORD]` | 変更なし |
+| `./<app> user admin EMAIL` | `./<app> user:admin EMAIL` |
+| `./<app> user unadmin EMAIL` | `./<app> user:unadmin EMAIL` |
+
+古い 2 つを呼んでいるスクリプトや手順書を直してください。それから `cybertrain generate authentication` をもう一度実行します（[ジェネレーターをもう一度実行する](#run-the-generators-again)）。`lib/tasks/user.rake` が作られ、`app/commands/user_command.rb` と `bin/<app>.rb` にあるその `require_relative` の行を削除するよう求める `IMPORTANT:` の行が出ます。この 2 つは `Main.command` を呼び、`UserCommand` をもう一度定義してしまうからです。削除して（古いファイルに加えた変更は新しいファイルに移してください）、`spin run gen` を実行します。`--force` を付けると、自分で編集していないほかのファイルもジェネレーターが書き直します。
 
 ## 0.5.0 から 0.5.1 へ
 

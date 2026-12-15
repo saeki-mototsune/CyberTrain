@@ -89,8 +89,8 @@ module Cybertrain
 
     # Installs the log level on Cybertrain.logger (`:none` as `:error`: no
     # request log, errors still printed) and the line format
-    # (Logger.json_lines). `Runtime.apply` calls it, and so do a registered command
-    # (`Main.command`), `jobs` and `console`, which run without
+    # (Logger.json_lines). `Runtime.apply` calls it, and so do a task (lib/tasks),
+    # `jobs` and `console`, which run without
     # Application#boot, so their lines follow `log_level` and `log_format`
     # too. An unknown level or format is refused as boot refuses it:
     # nothing is changed and the answer is Config#log_error's message,
@@ -109,7 +109,7 @@ module Cybertrain
 
     # Installs `config.time_zone` as `Time.zone` ({Clock.zone}), the one
     # setting a process that does not boot needs too: `Runtime.apply` calls it,
-    # and so do a registered command (`Main.command`), `jobs` and
+    # and so do a task (lib/tasks), `jobs` and
     # `console`, which run without Application#boot. An unknown name is
     # refused as boot refuses it: the zone is left as it was and the answer
     # is Config#time_zone_error's message, which the caller prints as

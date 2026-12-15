@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 9af623e103fa39d5d8be8c95bb3a0fa568147b92104f468df31475083cfe368c
+source_sha256: ff9ee639d98cd6d6b2199271aa43ef3297355a9bb5b129e477eafa063efce0e3
 ---
 # Rails からの移行
 
@@ -254,5 +254,6 @@ end
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。
 - 設定：`config/environments/*.rb` と credentials の代わりに、`config/app.rb` と環境変数を使います（[設定](configuration.md)）。
+- Rake タスク：`lib/tasks/*.rake` の `namespace`、`desc`、`task` の行はそのまま使え、`rails runner` のスクリプトはタスクになります。引数は `args.email` ではなく `args[:email]` で読み、タスクの外のコードは `def`、モジュール、定数にとどめ、タスクは `./<app> user:admin EMAIL` のように実行します（[タスク](background-and-operations.md#tasks)）。
 
 移植している間は `cybertrain server` を動かしておきます。Ruby の変更は CRuby のプレビューからすぐに応答し、Spinel がコンパイルできない変更は、プレビューが応答を続けたままコンパイラの出力をページに表示します（[開発ループ](how-it-works.md#the-development-loop)）。

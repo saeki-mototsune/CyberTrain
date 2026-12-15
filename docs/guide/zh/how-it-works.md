@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: b562dc2adfe415401c7676fc38e9495c436a9be2c91e733626944f39c938f048
+source_sha256: 7b735c05a8b94a21e93cf460963ebaf4582a1dd40bfc2e8fcd0e4d4980c265da
 ---
 # 工作原理
 
@@ -148,7 +148,7 @@ CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 ge
 | Rails | CyberTrain |
 | --- | --- |
 | `rails console`、`rails dbconsole` | `./<app> console` 在模型上求值模板的表达式语言（Spinel 没有 `eval`，所以不是 Ruby）；`./<app> dbconsole` 打开 `sqlite3`（MySQL 上为 `mysql`）（[控制台](background-and-operations.md#the-console)） |
-| `rails runner`、`lib/tasks/*.rake` | 在 `bin/<app>.rb` 中写 `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }`：`./<app> name ARGS` 会在连接好数据库的情况下运行它 |
+| `rails runner`、`lib/tasks/*.rake` | 用 Rake 的 DSL（`namespace`、`desc`、`task`）编写的 `lib/tasks/*.rake`，编译进二进制文件：`./<app> ns:name ARGS` 在连接好数据库的情况下运行任务（[任务](background-and-operations.md#tasks)） |
 | `config/application.rb` require 应用用到的 railtie | `bin/<app>.rb` 和 `bin/db.rb` require `cybertrain/core` 以及应用用到的[子系统](#subsystems)；`require "cybertrain"` 就是全部 |
 | 修改代码，正在运行的应用会自动采用 | Ruby 的改动立即通过 CRuby 预览生效；构建完成后，编译好的二进制文件接管端口（`cybertrain server`） |
 | 修改视图，无需重新加载 | 相同——开发时视图在每次请求时从磁盘解析 |
