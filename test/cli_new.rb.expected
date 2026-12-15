@@ -529,6 +529,13 @@ Usage:
       when a Ruby file is newer than build/bin/NAME; spin run NAME
       [-- PORT]). The native CLI that `spin install` builds always
       runs this one.
+  cybertrain console
+      IRB over the application in the current directory, as Rails'
+      console: generate, then Fluxpinel (Spinel's Ruby interpreter)
+      runs bin/NAME.rb's console command from the sources, with IRB
+      in place of the compiled console's expressions. Nothing is
+      compiled; the first run builds Fluxpinel under ~/.cybertrain
+      (CYBERTRAIN_FLUXPINEL names another one).
   cybertrain build
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
@@ -584,11 +591,13 @@ Usage:
       CYBERTRAIN_ENCRYPTION_KEY (encrypts the columns of `encrypts`).
       Both are 64 hex digits (32 random bytes). Keep the encryption
       key: data encrypted with it cannot be read without it.
-  cybertrain setup [--force]
+  cybertrain setup [--force] [--fluxpinel]
       Install Spinel 2026.12.14.16721 into ~/.cybertrain (CYBERTRAIN_HOME)
       unless a spinel of that release is already on PATH, and print
       the PATH line for ~/.cybertrain/bin. The commands above do the
       install by themselves the first time they need spin.
+      --fluxpinel: also install Fluxpinel, which `cybertrain console`
+      runs (it needs libffi), unless there is one already.
   cybertrain doctor
       Check git, make, curl, the prism gem, whether the ruby on PATH
       loads fiddle (the CRuby preview), the C compiler, the SQLite,
@@ -700,6 +709,13 @@ Usage:
       when a Ruby file is newer than build/bin/NAME; spin run NAME
       [-- PORT]). The native CLI that `spin install` builds always
       runs this one.
+  cybertrain console
+      IRB over the application in the current directory, as Rails'
+      console: generate, then Fluxpinel (Spinel's Ruby interpreter)
+      runs bin/NAME.rb's console command from the sources, with IRB
+      in place of the compiled console's expressions. Nothing is
+      compiled; the first run builds Fluxpinel under ~/.cybertrain
+      (CYBERTRAIN_FLUXPINEL names another one).
   cybertrain build
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
@@ -755,11 +771,13 @@ Usage:
       CYBERTRAIN_ENCRYPTION_KEY (encrypts the columns of `encrypts`).
       Both are 64 hex digits (32 random bytes). Keep the encryption
       key: data encrypted with it cannot be read without it.
-  cybertrain setup [--force]
+  cybertrain setup [--force] [--fluxpinel]
       Install Spinel 2026.12.14.16721 into ~/.cybertrain (CYBERTRAIN_HOME)
       unless a spinel of that release is already on PATH, and print
       the PATH line for ~/.cybertrain/bin. The commands above do the
       install by themselves the first time they need spin.
+      --fluxpinel: also install Fluxpinel, which `cybertrain console`
+      runs (it needs libffi), unless there is one already.
   cybertrain doctor
       Check git, make, curl, the prism gem, whether the ruby on PATH
       loads fiddle (the CRuby preview), the C compiler, the SQLite,
@@ -870,6 +888,13 @@ Usage:
       when a Ruby file is newer than build/bin/NAME; spin run NAME
       [-- PORT]). The native CLI that `spin install` builds always
       runs this one.
+  cybertrain console
+      IRB over the application in the current directory, as Rails'
+      console: generate, then Fluxpinel (Spinel's Ruby interpreter)
+      runs bin/NAME.rb's console command from the sources, with IRB
+      in place of the compiled console's expressions. Nothing is
+      compiled; the first run builds Fluxpinel under ~/.cybertrain
+      (CYBERTRAIN_FLUXPINEL names another one).
   cybertrain build
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
@@ -925,11 +950,13 @@ Usage:
       CYBERTRAIN_ENCRYPTION_KEY (encrypts the columns of `encrypts`).
       Both are 64 hex digits (32 random bytes). Keep the encryption
       key: data encrypted with it cannot be read without it.
-  cybertrain setup [--force]
+  cybertrain setup [--force] [--fluxpinel]
       Install Spinel 2026.12.14.16721 into ~/.cybertrain (CYBERTRAIN_HOME)
       unless a spinel of that release is already on PATH, and print
       the PATH line for ~/.cybertrain/bin. The commands above do the
       install by themselves the first time they need spin.
+      --fluxpinel: also install Fluxpinel, which `cybertrain console`
+      runs (it needs libffi), unless there is one already.
   cybertrain doctor
       Check git, make, curl, the prism gem, whether the ruby on PATH
       loads fiddle (the CRuby preview), the C compiler, the SQLite,
