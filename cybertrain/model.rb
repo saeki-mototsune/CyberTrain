@@ -624,7 +624,7 @@ module Cybertrain
     def run_custom_validations(context) = nil
     def counter_cached? = false
     def counter_cache_columns = Array.new(0) { "" }
-    # Dirty tracking (docs/design.md D137): the generated model answers
+    # Dirty tracking (docs/design.md D138): the generated model answers
     # these from the `__was` snapshots of its columns (DirtyEmitter). They
     # are called on implicit self only (from {#save}, {#update_columns} and
     # the record-wide methods below), where the override is reached;

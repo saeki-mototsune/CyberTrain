@@ -7,7 +7,7 @@ require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
 require_relative "support/schema_tables"
 
-# Dirty tracking as the model generator writes it (docs/design.md D137):
+# Dirty tracking as the model generator writes it (docs/design.md D138):
 # the checked-in gen/models file of test/fixtures/gen_dirty, with the
 # fixture's app/models file, driven against SQLite. Post has a column of
 # each kind the snapshots treat apart (string, integer, boolean,

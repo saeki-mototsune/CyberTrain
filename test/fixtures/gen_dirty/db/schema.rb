@@ -1,4 +1,4 @@
-# The dirty tracking fixture's schema (docs/design.md D137): one table with
+# The dirty tracking fixture's schema (docs/design.md D138): one table with
 # a column of each kind the snapshots treat apart -- a NOT NULL string, an
 # integer with a default, a boolean, a nullable datetime, a json column,
 # an integer enum, a decimal with a scale -- and a note the callbacks write.

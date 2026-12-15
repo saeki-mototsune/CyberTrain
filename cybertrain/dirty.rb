@@ -1,5 +1,5 @@
 # Cybertrain::Dirty: the helpers behind a generated model's dirty tracking
-# (docs/design.md D137, Gen::DirtyEmitter). Kept off Cybertrain::Model so
+# (docs/design.md D138, Gen::DirtyEmitter). Kept off Cybertrain::Model so
 # their names reach neither a model's columns nor its scopes.
 module Cybertrain
   module Dirty

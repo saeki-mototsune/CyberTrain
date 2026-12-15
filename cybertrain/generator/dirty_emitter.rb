@@ -4,7 +4,7 @@ require "cybertrain/generator/enum_emitter"
 module Cybertrain
   module Gen
     # The dirty tracking a generated model carries (Rails' ActiveModel::Dirty,
-    # docs/design.md D137), for ModelsEmitter. Spinel has no
+    # docs/design.md D138), for ModelsEmitter. Spinel has no
     # define_method, so every attribute method is spelled out per column.
     #
     # Each column keeps two snapshots beside its ivar: `@<col>__was`, the

@@ -1,4 +1,4 @@
-# Dirty tracking as callbacks use it (docs/design.md D137): before_save
+# Dirty tracking as callbacks use it (docs/design.md D138): before_save
 # sees the pending change, after_save the saved one.
 SAVE_LOG = Array.new(0) { "" }
 
