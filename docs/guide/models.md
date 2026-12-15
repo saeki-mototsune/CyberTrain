@@ -821,10 +821,69 @@ and writes a message on `:base` alone.
   (`LOWER(col) = LOWER(?)` with `case_sensitive: false`, `IS NULL` for nil),
   scoped by `scope:`. It cannot be used on an encrypted column.
 - `allow_nil:` and `allow_blank:` skip a nil or blank value for every rule on
-  their line, `presence` included; `on: :create` or `on: :update` (one Symbol)
-  runs the line for a new or a saved record only.
+  their line, `presence` included; `on: :create` or `on: :update` runs the
+  line for a new or a saved record only (other contexts below).
 - An unknown option or a value of the wrong kind raises `ArgumentError` when
   the model loads.
+
+### Confirmation, acceptance, absence and comparison
+
+```ruby
+class Signup
+  validates :email, confirmation: true
+  validates :terms_of_service, acceptance: true
+  validates :spam_trap, absence: true
+  validates :ends_on, comparison: { greater_than: :starts_on }
+  validates :seats, comparison: { greater_than: 0, less_than_or_equal_to: 10 }
+end
+```
+
+- `confirmation` compares the value with `email_confirmation` and puts
+  "doesn't match Email" on `email_confirmation`. A nil confirmation is not
+  checked, so only forms that send the field check it;
+  `case_sensitive: false` ignores case.
+- `acceptance` takes `"1"` and `true` (`accept:` replaces the list) and
+  skips nil unless `allow_nil: false` is given: "must be accepted".
+- `absence` refuses any value that `presence` would take: "must be blank".
+- `comparison` takes `greater_than`, `greater_than_or_equal_to`,
+  `equal_to`, `less_than`, `less_than_or_equal_to` and `other_than`, each
+  with another attribute (a Symbol) or a literal value (a number, String,
+  Date or Time): "must be greater than 2026-01-10". A blank value is
+  "can't be blank", and two values that do not compare (a Date and nil)
+  give Ruby's "comparison of Date with nil failed", as in Rails.
+
+Rails defines `email_confirmation`, and `terms_of_service` when it is no
+column, while the program runs. Spinel cannot, so `spin run gen` writes an
+`attr_accessor` for them (a String or nil, which `read_attribute`,
+`write_attribute` and `Signup.new(params)` reach) unless the table has the
+column or the model file defines the reader. As with the other
+declarations gen reads, run it again after changing such a line.
+`comparison` cannot take a lambda, for the same reason as `if:`.
+
+### Validation contexts and strict rules
+
+```ruby
+class User
+  validates :nickname, presence: true, on: :account_setup
+  validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
+  validates :name, presence: true, strict: true
+  validate :check_invite, on: :account_setup
+end
+
+user.valid?(:account_setup)        # the rules without on: and those listing :account_setup
+user.invalid?
+user.validate!                     # raises Cybertrain::RecordInvalid
+user.save(context: :account_setup)
+```
+
+`valid?` with no context validates in `:create` for a new record and
+`:update` for a saved one. A context given by name runs the rules without
+`on:` and the rules that list it, and skips the `:create` and `:update`
+ones, as in Rails. `on:` takes one context or an Array of them, on
+`validates` and on `validate` lines. A `strict: true` rule raises
+`Cybertrain::StrictValidationFailed` with the full message ("Name can't be
+blank") instead of adding it to `errors`; it takes only `true`, not an
+exception class.
 
 ### Custom validations and conditions
 
@@ -846,8 +905,8 @@ an association; the generator writes the `case` table that calls it rather
 than using `send`, and refuses a name that is none of the three. A lambda,
 `:if => :x` and `"if": :x` stop the generator with a message saying to name
 a method, and so does a `validate` name the model file does not define.
-`validates_with`, `validates_each`, `confirmation`, `acceptance` and
-`valid?(context)` are not available.
+`validates_with`, `validates_each` and `validates_associated` are not
+available.
 
 ## Dirty tracking
 

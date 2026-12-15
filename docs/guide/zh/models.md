@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
+source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
 ---
 # 模型与数据库
 
@@ -445,8 +445,45 @@ end
 - `inclusion` 和 `exclusion` 接受 Array 或 Integer 的 Range（其他 Range 会被拒绝：`in: takes a Range of Integers only`）；与 Rails 一样，`1...5` 接受 float 列上的 4.5。
 - `numericality` 先解析 String（`"12"` 通过）；Float 不通过 `only_integer`，与 Rails 相同。
 - `uniqueness` 向数据库查询是否有另一行具有该值（`case_sensitive: false` 时为 `LOWER(col) = LOWER(?)`，nil 时为 `IS NULL`），并按 `scope:` 限定范围。不能用于加密列。
-- `allow_nil:` 和 `allow_blank:` 对其所在行的每条规则（包括 `presence`）跳过 nil 或空白值；`on: :create` 或 `on: :update`（一个 Symbol）只对新记录或已保存的记录运行该行。
+- `allow_nil:` 和 `allow_blank:` 对其所在行的每条规则（包括 `presence`）跳过 nil 或空白值；`on: :create` 或 `on: :update` 只对新记录或已保存的记录运行该行（其他上下文见下文）。
 - 未知选项或类型不对的值会在模型加载时抛出 `ArgumentError`。
+
+### 确认、接受、为空与比较
+
+```ruby
+class Signup
+  validates :email, confirmation: true
+  validates :terms_of_service, acceptance: true
+  validates :spam_trap, absence: true
+  validates :ends_on, comparison: { greater_than: :starts_on }
+  validates :seats, comparison: { greater_than: 0, less_than_or_equal_to: 10 }
+end
+```
+
+- `confirmation` 把值与 `email_confirmation` 比较，不一致时在 `email_confirmation` 上加「doesn't match Email」。确认字段为 nil 时不检查，因此只有提交该字段的表单才会检查；`case_sensitive: false` 忽略大小写。
+- `acceptance` 接受 `"1"` 和 `true`（`accept:` 替换这个列表），除非给出 `allow_nil: false`，否则跳过 nil：「must be accepted」。
+- `absence` 拒绝 `presence` 会接受的任何值：「must be blank」。
+- `comparison` 接受 `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to` 和 `other_than`，每个都取另一个属性（Symbol）或字面值（数字、String、Date 或 Time）：「must be greater than 2026-01-10」。空白值得到「can't be blank」，无法比较的两个值（Date 与 nil）得到 Ruby 的「comparison of Date with nil failed」，与 Rails 相同。
+
+Rails 在程序运行时定义 `email_confirmation`，以及不是列时的 `terms_of_service`。Spinel 做不到，所以除非表中有该列或模型文件定义了读取方法，`spin run gen` 会为它们写出 `attr_accessor`（String 或 nil，可通过 `read_attribute`、`write_attribute` 和 `Signup.new(params)` 访问）。与 gen 读取的其他声明一样，修改这类行后请重新运行它。`comparison` 不能接受 lambda，原因与 `if:` 相同。
+
+### 校验上下文与 strict 规则
+
+```ruby
+class User
+  validates :nickname, presence: true, on: :account_setup
+  validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
+  validates :name, presence: true, strict: true
+  validate :check_invite, on: :account_setup
+end
+
+user.valid?(:account_setup)        # the rules without on: and those listing :account_setup
+user.invalid?
+user.validate!                     # raises Cybertrain::RecordInvalid
+user.save(context: :account_setup)
+```
+
+不带上下文的 `valid?` 对新记录以 `:create`、对已保存的记录以 `:update` 校验。按名字传入的上下文会运行没有 `on:` 的规则和列出它的规则，并跳过 `:create` 与 `:update` 的规则，与 Rails 相同。`on:` 在 `validates` 和 `validate` 行上都接受一个上下文或它们的 Array。`strict: true` 的规则不把消息加入 `errors`，而是以完整消息（「Name can't be blank」）抛出 `Cybertrain::StrictValidationFailed`；它只接受 `true`，不接受异常类。
 
 ### 自定义校验与条件
 
@@ -462,7 +499,7 @@ class Booking
 end
 ```
 
-`validate :method` 行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:`（两种行都可用）接受一个 Symbol，指向模型的方法、列或关联；生成器不使用 `send`，而是写出调用它的 `case` 表，并拒绝不属于这三者的名字。lambda、`:if => :x` 和 `"if": :x` 会让生成器停下，并提示改为指定方法名；模型文件中未定义的 `validate` 名字也一样。不提供 `validates_with`、`validates_each`、`confirmation`、`acceptance` 和 `valid?(context)`。
+`validate :method` 行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:`（两种行都可用）接受一个 Symbol，指向模型的方法、列或关联；生成器不使用 `send`，而是写出调用它的 `case` 表，并拒绝不属于这三者的名字。lambda、`:if => :x` 和 `"if": :x` 会让生成器停下，并提示改为指定方法名；模型文件中未定义的 `validate` 名字也一样。不提供 `validates_with`、`validates_each` 和 `validates_associated`。
 
 ## 变更追踪（dirty tracking）
 

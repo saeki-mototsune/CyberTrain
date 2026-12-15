@@ -1,0 +1,16 @@
+ok   the checked-in gen/models file matches the emitter (fixture stale otherwise)
+ok   the base record is valid
+ok   the virtual attributes are read and written like columns
+ok   absence: a present value is an error, nil and blank pass
+ok   confirmation: nil skips the check, a different value errs on the confirmation
+ok   confirmation: case_sensitive: false ignores case; allow_nil: skips a nil value
+ok   acceptance: nil passes, the default accepts "1" and true, accept: replaces the list
+ok   acceptance: on a boolean column, allow_nil: false refuses nil
+ok   comparison: another attribute, Dates and datetimes
+ok   comparison: literals, every failing check, a blank value
+ok   a context runs the rules without on: and those listing it, not :create's
+ok   invalid?, validate! and save(context:)
+ok   a persisted record validates in :update: on: :create rules are skipped
+ok   strict: raises StrictValidationFailed with the full message instead of adding it
+ok   the messages come from the current locale's dictionary
+15 tests, 65 assertions, 0 failures

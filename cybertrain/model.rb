@@ -976,17 +976,37 @@ module Cybertrain
 
     # Clears {#errors}, runs the {.before_validation} callbacks, then every
     # rule declared with {.validates}, then the {.validate} methods. The
-    # context is `:create` for a new record and `:update` for a persisted
-    # one (rules with `on:` run in theirs only).
+    # context is the one given (`valid?(:account_setup)`), else `:create`
+    # for a new record and `:update` for a persisted one; rules with `on:`
+    # run in theirs only, the others in every context.
+    # @param context [Symbol, nil]
     # @return [Boolean] true when no errors were added
+    # @raise [StrictValidationFailed] when a `strict: true` rule fails
     # @api public
-    def valid?
+    def valid?(context = nil)
       errors.clear
       run_callbacks("before_validation")
-      context = new_record? ? :create : :update
-      Model.validators_for(model_name).each { |v| v.validate(self, context) }
-      run_custom_validations(context)
+      ctx = context.nil? ? (new_record? ? :create : :update) : context
+      Model.validators_for(model_name).each { |v| v.validate(self, ctx) }
+      run_custom_validations(ctx)
       errors.empty?
+    end
+
+    # The opposite of {#valid?} (which it runs, in the same context).
+    # @param context [Symbol, nil]
+    # @return [Boolean]
+    # @api public
+    def invalid?(context = nil) = !valid?(context)
+
+    # {#valid?}, raising {RecordInvalid} instead of returning false.
+    # @param context [Symbol, nil]
+    # @return [true]
+    # @raise [RecordInvalid]
+    # @api public
+    def validate!(context = nil)
+      raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}" unless valid?(context)
+
+      true
     end
 
     # Validates, then runs before_save, before_create/before_update, writes
@@ -1006,11 +1026,14 @@ module Cybertrain
     #     render :new, status: :unprocessable_entity
     #   end
     # @return [Boolean] false when invalid (see {#errors})
+    # `context:` validates in that context instead of `:create` /
+    # `:update` (`save(context: :account_setup)`).
+    # @param context [Symbol, nil]
     # @raise [DB::Error] when SQLite refuses the write (a NOT NULL or foreign
     #   key constraint, a missing column)
     # @api public
-    def save
-      return false unless valid?
+    def save(context: nil)
+      return false unless valid?(context)
 
       if Model.transactional_model?(model_name) && !Cybertrain::DB.in_transaction?
         # As Rails: a model with after_commit / after_rollback saves in a
@@ -1074,11 +1097,12 @@ module Cybertrain
     end
 
     # Like {#save}, but raises instead of returning false.
+    # @param context [Symbol, nil] as {#save}'s
     # @return [true]
     # @raise [RecordInvalid] when validation fails
     # @api public
-    def save!
-      raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}" unless save
+    def save!(context: nil)
+      raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}" unless save(context: context)
       true
     end
 

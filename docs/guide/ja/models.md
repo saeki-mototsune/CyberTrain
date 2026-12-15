@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
+source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
 ---
 # モデルとデータベース
 
@@ -445,8 +445,45 @@ end
 - `inclusion` と `exclusion` は Array か Integer の Range を取ります（それ以外の Range は `in: takes a Range of Integers only` で拒否されます）。Rails と同じく、`1...5` は float カラムの 4.5 を通します。
 - `numericality` はまず String をパースします（`"12"` は通ります）。Float は Rails と同じく `only_integer` に通りません。
 - `uniqueness` は、その値を持つ別の行があるかをデータベースに問い合わせます（`case_sensitive: false` なら `LOWER(col) = LOWER(?)`、nil なら `IS NULL`）。`scope:` で範囲を絞ります。暗号化されたカラムには使えません。
-- `allow_nil:` と `allow_blank:` は、その行のすべてのルール（`presence` も含む）で nil や空の値を飛ばします。`on: :create` か `on: :update`（Symbol 一つ）は、新しいレコードか保存済みのレコードのときだけその行を実行します。
+- `allow_nil:` と `allow_blank:` は、その行のすべてのルール（`presence` も含む）で nil や空の値を飛ばします。`on: :create` か `on: :update` は、新しいレコードか保存済みのレコードのときだけその行を実行します（ほかのコンテキストは後述）。
 - 未知のオプションや種類の違う値は、モデルの読み込み時に `ArgumentError` を出します。
+
+### 確認、同意、空であること、比較
+
+```ruby
+class Signup
+  validates :email, confirmation: true
+  validates :terms_of_service, acceptance: true
+  validates :spam_trap, absence: true
+  validates :ends_on, comparison: { greater_than: :starts_on }
+  validates :seats, comparison: { greater_than: 0, less_than_or_equal_to: 10 }
+end
+```
+
+- `confirmation` は値を `email_confirmation` と比べ、一致しなければ `email_confirmation` に「doesn't match Email」を付けます。確認欄が nil なら検査しないので、その欄を送るフォームだけが検査されます。`case_sensitive: false` で大文字と小文字を区別しません。
+- `acceptance` は `"1"` と `true` を受け付け（`accept:` で一覧を置き換えます）、`allow_nil: false` がなければ nil を飛ばします：「must be accepted」。
+- `absence` は `presence` が通す値をすべて拒否します：「must be blank」。
+- `comparison` は `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to`、`other_than` を取り、それぞれに別の属性（Symbol）かリテラル値（数値、String、Date、Time）を渡します：「must be greater than 2026-01-10」。空の値は「can't be blank」になり、比べられない二つの値（Date と nil）は Rails と同じく Ruby の「comparison of Date with nil failed」になります。
+
+Rails は `email_confirmation` と、カラムでないときの `terms_of_service` をプログラムの実行中に定義します。Spinel ではそれができないため、テーブルにそのカラムがなく、モデルのファイルがリーダーを定義していなければ、`spin run gen` がそれらの `attr_accessor`（String か nil。`read_attribute`、`write_attribute`、`Signup.new(params)` から届きます）を書きます。gen が読むほかの宣言と同じく、こうした行を変えたら gen をもう一度実行してください。`comparison` には `if:` と同じ理由でラムダを渡せません。
+
+### バリデーションのコンテキストと strict なルール
+
+```ruby
+class User
+  validates :nickname, presence: true, on: :account_setup
+  validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
+  validates :name, presence: true, strict: true
+  validate :check_invite, on: :account_setup
+end
+
+user.valid?(:account_setup)        # the rules without on: and those listing :account_setup
+user.invalid?
+user.validate!                     # raises Cybertrain::RecordInvalid
+user.save(context: :account_setup)
+```
+
+コンテキストなしの `valid?` は、新しいレコードなら `:create`、保存済みなら `:update` で検証します。名前で渡したコンテキストは、Rails と同じく、`on:` のないルールとそのコンテキストを挙げたルールを実行し、`:create` と `:update` のルールは飛ばします。`on:` は `validates` でも `validate` の行でも、コンテキスト一つかその Array を取ります。`strict: true` のルールは、`errors` に加える代わりに完全なメッセージ（「Name can't be blank」）で `Cybertrain::StrictValidationFailed` を出します。取るのは `true` だけで、例外クラスは渡せません。
 
 ### 独自のバリデーションと条件
 
@@ -462,7 +499,7 @@ class Booking
 end
 ```
 
-`validate :method` の行は `validates` のルールのあとに順に実行されます。`if:` と `unless:`（どちらの行でも）は、モデルのメソッド、カラム、関連付けを名指しする Symbol を取ります。ジェネレーターは `send` を使わず、それを呼ぶ `case` の表を書き、この三つのどれでもない名前は拒否します。ラムダ、`:if => :x`、`"if": :x` は、メソッドを名指しするよう告げるメッセージでジェネレーターを止めます。モデルのファイルが定義していない `validate` の名前も同じです。`validates_with`、`validates_each`、`confirmation`、`acceptance`、`valid?(context)` はありません。
+`validate :method` の行は `validates` のルールのあとに順に実行されます。`if:` と `unless:`（どちらの行でも）は、モデルのメソッド、カラム、関連付けを名指しする Symbol を取ります。ジェネレーターは `send` を使わず、それを呼ぶ `case` の表を書き、この三つのどれでもない名前は拒否します。ラムダ、`:if => :x`、`"if": :x` は、メソッドを名指しするよう告げるメッセージでジェネレーターを止めます。モデルのファイルが定義していない `validate` の名前も同じです。`validates_with`、`validates_each`、`validates_associated` はありません。
 
 ## 変更の追跡（dirty tracking）
 

@@ -15,7 +15,9 @@ module Cybertrain
     # columns of its `encrypts` lines, each once in first-seen order, with
     # the line each was first seen on in encrypted_lines; unique_columns
     # the attributes of its `validates ..., uniqueness:` calls, with their
-    # lines in unique_lines (the emitter refuses an encrypted one).
+    # lines in unique_lines (the emitter refuses an encrypted one);
+    # virtual_attributes the attributes its `confirmation:` /
+    # `acceptance:` rules read, with their lines in virtual_lines.
     #
     # A model concern counts as written at its `include`: the
     # declarations of its `included` body join the lists above in that
@@ -31,7 +33,8 @@ module Cybertrain
       attr_reader :file, :class_name, :view_methods, :scopes, :associations, :custom_validations,
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
-                  :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums
+                  :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
+                  :virtual_attributes, :virtual_lines
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -57,6 +60,18 @@ module Cybertrain
         @secure_tokens = Array.new(0) { "" }
         @secure_token_lines = Array.new(0) { 0 }
         @enums = ModelInfo.no_enums
+        @virtual_attributes = Array.new(0) { "" }
+        @virtual_lines = Array.new(0) { 0 }
+      end
+
+      # An attribute a `confirmation:` / `acceptance:` rule reads
+      # (ModelScan.virtual_attributes_of), once each.
+      def add_virtual_attribute(name, line)
+        return nil if @virtual_attributes.include?(name)
+
+        @virtual_attributes << name
+        @virtual_lines << line
+        nil
       end
 
       # The element a typed empty Array of EnumInfo is declared with.
@@ -103,8 +118,8 @@ module Cybertrain
     end
 
     # One method of a `validate :a, :b, on: :update, if: :x, unless: :y`
-    # line: `on` is "create", "update" or "" (every
-    # context), `condition_if` / `condition_unless` a method name or "".
+    # line: `on` is the context names, space-separated ("create",
+    # "create account_setup"), or "" (every context), `condition_if` / `condition_unless` a method name or "".
     class CustomValidationInfo
       attr_reader :file, :name, :on, :condition_if, :condition_unless, :line
 
@@ -295,6 +310,8 @@ module Cybertrain
         enums = ModelInfo.no_enums
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
+        virtuals = Array.new(0) { "" }
+        virtual_lines = Array.new(0) { 0 }
         includes = Array.new(0) { "" }
         include_lines = Array.new(0) { 0 }
         include_validates = Array.new(0) { 0 }
@@ -316,14 +333,16 @@ module Cybertrain
           # bracket inside a Regexp literal cannot swallow the class.
           if pending != "" && line != "" && SourceText.indent_of(raw) <= pending_indent && !line.start_with?(")") &&
              !line.start_with?("}") && !line.start_with?("]")
-            collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines)
+            collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
+                              virtuals, virtual_lines)
             pending = +""
           end
           if pending != ""
             pending << " " << line
             next if continued?(pending)
 
-            collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines)
+            collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
+                              virtuals, virtual_lines)
             pending = +""
             next
           end
@@ -352,7 +371,8 @@ module Cybertrain
               pending_line = lineno
               pending_indent = indent
             else
-              collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines)
+              collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
+                                virtual_lines)
             end
           elsif def_indent < 0 && validate_line?(line)
             validate_on(file, line, lineno).each { |v| validations << v }
@@ -391,6 +411,12 @@ module Cybertrain
                 concern_from << includes.size - 1
                 merge_concern(scanned, scopes, associations, validations, conditions, condition_lines, defined,
                               methods, encrypted, encrypted_lines, unique, unique_lines)
+                scanned.virtual_attributes.each_with_index do |name, k|
+                  next if virtuals.include?(name)
+
+                  virtuals << name
+                  virtual_lines << scanned.virtual_lines[k]
+                end
                 scanned.enums.each { |e| enums << checked_enum(e, enums) }
                 # The concerns its `included` body includes, spliced after it.
                 scanned.concern_names.each do |inner|
@@ -415,7 +441,10 @@ module Cybertrain
           end
           def_indent = indent if class_name != "" && def_indent < 0 && skip_indent < 0 && def_opens_body?(line)
         end
-        collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines) if pending != ""
+        if pending != ""
+          collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines, virtuals,
+                            virtual_lines)
+        end
         return nil if class_name == ""
 
         info = ModelInfo.new(file, class_name, methods, scopes, associations, validations, conditions, condition_lines,
@@ -424,6 +453,7 @@ module Cybertrain
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         enums.each { |e| info.add_enum(e) }
+        virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         info
       end
 
@@ -671,10 +701,31 @@ module Cybertrain
       # Both reads of one `validates` call: its if: / unless: names
       # (collect_conditions) and, when it validates uniqueness, its
       # attributes (collect_uniqueness).
-      def self.collect_validates(file, text, lineno, names, lines, unique, unique_lines)
+      # A third read: the virtual attributes its `confirmation:` /
+      # `acceptance:` rules need (virtual_attributes_of), added to virtuals
+      # with their lines in virtual_lines.
+      def self.collect_validates(file, text, lineno, names, lines, unique, unique_lines, virtuals, virtual_lines)
         collect_conditions(file, text, lineno, names, lines)
         collect_uniqueness(text, lineno, unique, unique_lines)
+        virtual_attributes_of(text).each do |name|
+          next if virtuals.include?(name)
+
+          virtuals << name
+          virtual_lines << lineno
+        end
         nil
+      end
+
+      # The attributes a `validates` call reads that may be no column, so
+      # gen writes an attr_accessor for them unless the table or the model
+      # file has one: `<attr>_confirmation` for each attribute of a
+      # `confirmation:` rule, the attribute itself for `acceptance:`
+      # (`terms_of_service`), as Rails defines them at run time.
+      def self.virtual_attributes_of(text)
+        out = Array.new(0) { "" }
+        attributes_with_key(text, "confirmation:").each { |name| out << "#{name}_confirmation" }
+        attributes_with_key(text, "acceptance:").each { |name| out << name unless out.include?(name) }
+        out
       end
 
       # Adds the attributes of a `validates :a, :b, ..., uniqueness: ...`
@@ -682,6 +733,19 @@ module Cybertrain
       # the leading Symbols, when a `uniqueness:` key appears outside quoted
       # text. Any other call adds nothing.
       def self.collect_uniqueness(text, lineno, names, lines)
+        attributes_with_key(text, "uniqueness:").each do |name|
+          next if names.include?(name)
+
+          names << name
+          lines << lineno
+        end
+        nil
+      end
+
+      # The leading Symbols of a `validates :a, :b, ...` call when `key`
+      # (`"uniqueness:"`) appears in it outside quoted text; else none.
+      def self.attributes_with_key(text, key)
+        names = Array.new(0) { "" }
         quote = ""
         escaped = false
         found = false
@@ -698,12 +762,12 @@ module Cybertrain
             end
           elsif ch == "\"" || ch == "'"
             quote = ch
-          elsif (i == 0 || !SourceText.word_char?(text[i - 1, 1])) && text[i, 11] == "uniqueness:"
+          elsif (i == 0 || !SourceText.word_char?(text[i - 1, 1])) && text[i, key.size] == key
             found = true
           end
           i += 1
         end
-        return nil unless found
+        return names unless found
 
         rest = text[9, text.size - 9].lstrip
         rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
@@ -711,16 +775,13 @@ module Cybertrain
           name = word_at(rest, 1)
           break if name == "" || rest[name.size + 1, 1] == ":"
 
-          unless names.include?(name)
-            names << name
-            lines << lineno
-          end
+          names << name unless names.include?(name)
           rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
           break unless rest.start_with?(",")
 
           rest = rest[1, rest.size - 1].lstrip
         end
-        nil
+        names
       end
 
       def self.collect_conditions(file, text, lineno, names, lines)
@@ -853,15 +914,14 @@ module Cybertrain
             end
             rest = rest[value.size + 1, rest.size - value.size - 1].lstrip
           elsif key == "on"
-            size = literal_size(rest)
-            raise Error, shape if size <= 0
-
-            value = rest[0, size]
-            unless value == ":create" || value == ":update"
-              raise Error, at + "validate: on: takes :create or :update (got #{value})"
+            size = context_list_size(rest)
+            raise Error, shape if rest == ""
+            if size <= 0
+              value = rest.split(",")[0].to_s.strip
+              raise Error, at + "validate: on: takes a context name (a Symbol) or an Array of them (got #{value})"
             end
 
-            on = value[1, value.size - 1]
+            on = context_list_names(rest[0, size])
             rest = rest[size, rest.size - size].lstrip
           else
             raise Error, at + "validate: unknown option #{key}: (validate takes on:, if:, unless:)"
@@ -1070,6 +1130,38 @@ module Cybertrain
         end
         word = word_at(text, 0)
         word == "true" || word == "false" ? word.size : 0
+      end
+
+      # The size of an on: value at the start of text: `:name` or
+      # `[:a, :b]` (Symbols only); 0 for anything else.
+      def self.context_list_size(text)
+        return literal_size(text) if text.start_with?(":")
+        return 0 unless text.start_with?("[")
+
+        close = text.index("]")
+        return 0 if close.nil?
+
+        inner = text[1, close - 1].to_s.strip
+        return 0 if inner == ""
+
+        inner.split(",").each do |part|
+          item = part.strip
+          return 0 unless item.start_with?(":") && literal_size(item) == item.size
+        end
+        close + 1
+      end
+
+      # The context names of an on: value (context_list_size's text),
+      # space-separated: `[:create, :account_setup]` is "create account_setup".
+      def self.context_list_names(value)
+        names = Array.new(0) { "" }
+        inner = value.start_with?("[") ? value[1, value.size - 2] : value
+        inner.split(",").each do |part|
+          name = part.strip
+          name = name[1, name.size - 1]
+          names << name unless names.include?(name)
+        end
+        names.join(" ")
       end
 
       # A literal's text: a Symbol's name, a String's contents, else itself.

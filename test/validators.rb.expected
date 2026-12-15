@@ -17,8 +17,9 @@ ok   on: :create runs only on a new record, on: :update only on a persisted one
 ok   if: and unless: go through validation_condition?
 ok   one validates line for two attributes, under if:
 ok   run_custom_validations runs after the declared rules with the context
-ok   an unknown option, a lambda condition and an on: other than :create or :update raise ArgumentError
+ok   an unknown option, a lambda condition and an on: that is no context name raise ArgumentError
+ok   the rules of D145 refuse malformed options when declared
 ok   a Time is neither a list for in: nor a member of one
 ok   model_concern_insert_at puts a concern's validates calls after the model's own call of that index
 ok   the default messages come from the dictionary of the current locale, message: still wins
-23 tests, 121 assertions, 0 failures
+24 tests, 147 assertions, 0 failures

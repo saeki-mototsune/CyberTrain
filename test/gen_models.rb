@@ -3672,8 +3672,10 @@ test "a validate line of any other shape raises" do
                "be called by name under Spinel)", validation_error("validate do |r| r.errors.add(:base, \"x\") end")
   assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
                "be called by name under Spinel)", validation_error("validate { |r| r }")
-  assert_equal "app/models/post.rb:3: validate: on: takes :create or :update (got :save)",
-               validation_error("validate :check, on: :save")
+  assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
+               "(got \"save\")", validation_error("validate :check, on: \"save\"")
+  assert_equal "app/models/post.rb:3: validate: on: takes a context name (a Symbol) or an Array of them " \
+               "(got [:create)", validation_error("validate :check, on: [:create, \"x\"]")
   assert_equal "app/models/post.rb:3: validate: unknown option message: (validate takes on:, if:, unless:)",
                validation_error("validate :check, message: \"x\"")
 end
@@ -3718,6 +3720,45 @@ test "validation_condition? is a case over the validates names, run_custom_valid
       nil
     end
   RUBY
+end
+
+def virtual_emit(body)
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n#{body}end\n")
+  Cybertrain::Gen::ModelsEmitter.outputs(model_spec_schema, [info])["gen/models/post.rb"]
+end
+
+test "validate on: takes a context of the app's own or an Array of contexts" do
+  src = virtual_emit("  validate :a, on: :account_setup\n  validate :b, on: [:create, :account_setup, :create]\n" \
+                     "  def a = nil\n  def b = nil\n")
+  assert_includes src, "    self.a if context == :account_setup\n"
+  assert_includes src, "    self.b if (context == :create || context == :account_setup)\n"
+end
+
+test "confirmation: and acceptance: give the attributes that are no column an attr_accessor" do
+  info = Cybertrain::Gen::ModelScan.scan_source(
+    "app/models/post.rb",
+    "class Post\n  validates :title, :body, confirmation: true\n  validates :terms, :title,\n" \
+    "            acceptance: { accept: \"yes\" }\n  validates :tag, presence: true, message: \"acceptance: x\"\nend\n"
+  )
+  assert_equal ["title_confirmation", "body_confirmation", "terms", "title"], info.virtual_attributes
+  assert_equal [2, 2, 3, 3], info.virtual_lines
+  src = virtual_emit("  validates :title, confirmation: true\n  validates :terms, :body, acceptance: true\n" \
+                     "  validates :pin, confirmation: true\n  def pin_confirmation = \"1\"\n")
+  assert_includes src, "  attr_accessor :title_confirmation, :terms\n"
+  assert_includes src, "    @title_confirmation = nil\n    @terms = nil\n"
+  assert_includes src, "    when :title_confirmation then @title_confirmation\n    when :terms then @terms\n" \
+                       "    when :pin_confirmation then self.pin_confirmation\n    else nil\n"
+  assert_includes src, "    when :terms then @terms = Cybertrain::Cast.str_or_nil(value)\n"
+  assert_not_includes src, "@pin_confirmation"
+  assert_not_includes src, ":body = nil"
+  assert_includes virtual_emit(""), "  attr_writer :title, :body, :created_at, :updated_at\n\n"
+  assert_not_includes virtual_emit(""), "attr_accessor"
+end
+
+test "a confirmation: or acceptance: attribute named like a framework method raises" do
+  msg = assert_raises("ModelScan::Error") { virtual_emit("  validates :errors, acceptance: true\n") }
+  assert_equal "app/models/post.rb:2: validates reads the attribute errors, a name the framework uses (reserved): " \
+               "rename the attribute", msg
 end
 
 test "unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive" do
