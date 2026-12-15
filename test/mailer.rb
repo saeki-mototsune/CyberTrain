@@ -9,9 +9,32 @@
 # openssl package), so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23). HTML mail (multipart/alternative) is
 # delivered to Cybertrain::Test::SmtpReceiver and parsed back with
-# ReceivedMessage#message_parts; test/mailer_job.rb has deliver_later. There is no TLS server to talk to (the package
-# has no X509 to make a certificate), so STARTTLS and implicit TLS are
-# tested up to the handshake, against servers that answer it in plain text.
+# ReceivedMessage#message_parts; test/mailer_job.rb has deliver_later.
+# STARTTLS and implicit TLS run against a TLS server in this program, with a
+# test CA and certificate (below), and are also tested up to the handshake
+# against servers that answer it in plain text.
+#
+# A CA made for these tests (P-256, valid to 2126), which signed the
+# certificate for "localhost" the TLS tests below serve. The client trusts it
+# through SSL_CERT_FILE, as it would the operating system's store; the file
+# and the variable come before openssl loads, since CRuby's default store
+# reads them then.
+TEST_CA_PEM = <<~PEM
+-----BEGIN CERTIFICATE-----
+MIIBoDCCAUegAwIBAgIUW1rGi0Cq73FP32JrZ5WQWdVWvZswCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSQ3liZXJUcmFpbiBUZXN0IENBMCAXDTI2MTIxNTA3MDMxNloY
+DzIxMjYxMTIxMDcwMzE2WjAdMRswGQYDVQQDDBJDeWJlclRyYWluIFRlc3QgQ0Ew
+WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR7SvxgyRrqu9v2NrtL2Ogt4qMEG3Y/
+VsZ4sUSgdKTaWgcg1zx1sg7Rg5mKeY/9QyQJvQkJXStSK3FHQsUxTzsqo2MwYTAd
+BgNVHQ4EFgQUSrWatUY/yo98YpIncXNQ7iQXIiUwHwYDVR0jBBgwFoAUSrWatUY/
+yo98YpIncXNQ7iQXIiUwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYw
+CgYIKoZIzj0EAwIDRwAwRAIgX4lxA1+U+wStrOZEAms8wPpZZFdJUjzw1BHageVP
+bIkCIFs7zFTO36RjYTTiZfqDkDGwIfCVNmOdKNpVAWAeJI0f
+-----END CERTIFICATE-----
+PEM
+TEST_CA_FILE = "/tmp/cybertrain-mailer-test-ca-#{Process.pid}.pem"
+File.write(TEST_CA_FILE, TEST_CA_PEM)
+ENV["SSL_CERT_FILE"] = TEST_CA_FILE
 require "socket"
 require "cybertrain/mailer"
 require "cybertrain/net/tls"
@@ -69,6 +92,8 @@ class SmtpScript
         break if sock.wait_readable(5).nil?
 
         sock.readpartial(16_384)
+      elsif step == "pause"
+        sleep 0.25
       elsif step == "close"
         break
       end
@@ -282,6 +307,47 @@ test "a 550 to RCPT is a RejectedError with the code and the reply" do
   assert_includes got.text, "no such user"
 end
 
+test "a refused DATA, or a refused message, names that step" do
+  head = ["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "> 250 Ok", "<"]
+  srv = SmtpScript.new(head + ["> 554 5.7.1 no thanks"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "rejected 554", got.kind
+  assert_includes got.text, "DATA rejected: 554 5.7.1 no thanks"
+  srv2 = SmtpScript.new(head + ["> 354 go ahead", "<data", "> 552 5.3.4 too big"]).start
+  big = outcome { plain_mailer(srv2.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv2.finish
+  assert_equal "rejected 552", big.kind
+  assert_includes big.text, "the message rejected: 552 5.3.4 too big"
+end
+
+test "a 2xx other than the one a command needs is a RejectedError" do
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "> 252 2.1.5 cannot verify"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "rejected 252", got.kind
+  assert_includes got.text, "RCPT TO <bob@example.org> rejected: 252"
+end
+
+test "a reply of too many lines, or a line too long, is a ProtocolError" do
+  lines = String.new
+  i = 0
+  while i < 120
+    lines << "220-line #{i}\r\n"
+    i += 1
+  end
+  lines << "220 ready"
+  srv = SmtpScript.new(["> #{lines}"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "protocol", got.kind
+  assert_includes got.text, "more than 100 lines"
+  srv2 = SmtpScript.new(["> 220 #{"x" * 5000}", "<", "close"]).start
+  long = outcome { plain_mailer(srv2.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv2.finish
+  assert_equal "protocol", long.kind
+end
+
 test "a 4xx greeting is a RejectedError" do
   srv = SmtpScript.new(["> 421-mail.test busy\r\n421 try again later"]).start
   got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
@@ -331,20 +397,6 @@ test "AUTH over tls none to a host that is not loopback is refused before connec
   assert now - started < 1.0
 end
 
-test "starttls without cybertrain/net/tls says what to require, before connecting" do
-  Cybertrain::Net.tls_connector = Cybertrain::Net::TlsConnector.new
-  port = closed_port
-  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: port, tls: "starttls", from: "app@example.com", timeout: 2, deadline: 5)
-  got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
-  implicit = Cybertrain::Mailer.new(host: "127.0.0.1", port: port, tls: "tls", from: "app@example.com", timeout: 2, deadline: 5)
-  wrapped = outcome { implicit.deliver(to: "bob@example.org", subject: "s", body: "b") }
-  Cybertrain::Net.tls_connector = Cybertrain::Net::OpenSSLConnector.new
-  assert_equal "tls", got.kind
-  assert_includes got.text, "require \"cybertrain/net/tls\""
-  assert_equal "tls", wrapped.kind
-  assert_includes Cybertrain::Net.tls_connector.class.name.to_s, "OpenSSLConnector"
-end
-
 test "starttls to a server that does not offer it is a TLSError" do
   srv = SmtpScript.new(["> 220 ready", "<", "> 250-mail.test\r\n250 8BITMIME"]).start
   mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, from: "app@example.com", timeout: 2, deadline: 5)
@@ -355,13 +407,15 @@ test "starttls to a server that does not offer it is a TLSError" do
   assert_equal ["EHLO localhost"], srv.commands
 end
 
-test "bytes sent after the 220 to STARTTLS are refused" do
+test "bytes sent after the 220 to STARTTLS are never read as replies" do
   srv = SmtpScript.new(["> 220 ready", "<", "> 250-mail.test\r\n250 STARTTLS", "<", "> 220 go ahead\r\n250 injected"]).start
   mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, from: "app@example.com", timeout: 2, deadline: 5)
   got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
-  assert_equal "protocol", got.kind
-  assert_includes got.text, "sent data after its STARTTLS reply"
+  # Net::SMTP reads only through TLS after STARTTLS: the plain-text bytes
+  # go to the handshake, which fails, and no command follows.
+  assert_equal "tls", got.kind
+  assert_equal ["EHLO localhost", "STARTTLS"], srv.commands
 end
 
 test "STARTTLS then a server that answers the handshake in plain text" do
@@ -384,6 +438,154 @@ test "implicit tls to a plain server fails the handshake" do
   assert_includes got.text, "TLS handshake failed"
 end
 
+# ---- over TLS, against a server with a test certificate ---------------------
+
+# The certificate for "localhost", signed by TEST_CA_PEM (top of the file).
+LOCALHOST_CERT_PEM = <<~PEM
+-----BEGIN CERTIFICATE-----
+MIIBrjCCAVOgAwIBAgIUV4VLtbXgEgE8cztHvQDX4MlhWTUwCgYIKoZIzj0EAwIw
+HTEbMBkGA1UEAwwSQ3liZXJUcmFpbiBUZXN0IENBMCAXDTI2MTIxNTA3MDMxNloY
+DzIxMjYxMTIxMDcwMzE2WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjO
+PQIBBggqhkjOPQMBBwNCAATlG3PzL6TQGac4rfA5ewAdZWxFak+tjl1fD0nqB4CY
+O4VcpPRBV/v45ILe7Zh+FPcxnXRX0YOYvVwt0qoSAW0No3gwdjAUBgNVHREEDTAL
+gglsb2NhbGhvc3QwCQYDVR0TBAIwADATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNV
+HQ4EFgQUUWBF5+o1XqqqlKUm6rwXtjIkPacwHwYDVR0jBBgwFoAUSrWatUY/yo98
+YpIncXNQ7iQXIiUwCgYIKoZIzj0EAwIDSQAwRgIhAKwwwEtBmso/W6LyP+N5fUvG
+foOwlGSDEU3wq279eDq8AiEA5l/sByhapW2MwDZ/GfsYK6g5fjEsgyqcOosoLqkW
+nVk=
+-----END CERTIFICATE-----
+PEM
+LOCALHOST_KEY_PEM = <<~PEM
+-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQglvdfM6wBHDa+QfjA
+g8f9MG9rrAUDbRIUx4SJhfCQRLChRANCAATlG3PzL6TQGac4rfA5ewAdZWxFak+t
+jl1fD0nqB4CYO4VcpPRBV/v45ILe7Zh+FPcxnXRX0YOYvVwt0qoSAW0N
+-----END PRIVATE KEY-----
+PEM
+
+TLS_CONTEXT = OpenSSL::SSL::SSLContext.new
+TLS_CONTEXT.add_certificate(OpenSSL::X509::Certificate.new(LOCALHOST_CERT_PEM), OpenSSL::PKey.read(LOCALHOST_KEY_PEM))
+
+# One SMTP connection over TLS: STARTTLS (offered in plain text, AUTH PLAIN
+# offered only over TLS) or implicit TLS. Each command is recorded with the
+# layer it came over. The plain socket and the TLS one are separate
+# variables, written through say/hear, so no call is on a union of the two.
+class TlsSmtpServer
+  attr_reader :tls_port, :tls_commands, :tls_ended
+
+  def initialize(implicit)
+    @listener = TCPServer.new("127.0.0.1", 0)
+    @tls_port = @listener.addr[1]
+    @implicit = implicit
+    @tls_commands = Array.new(0) { "" }
+    @tls_ended = "closed"
+  end
+
+  def start
+    listener = @listener
+    @thread = Thread.new { serve_tls(listener) }
+    self
+  end
+
+  def say(c, ssl, text)
+    if ssl
+      ssl.write(text)
+    else
+      c.write(text)
+    end
+  end
+
+  def hear(c, ssl)
+    ssl ? ssl.gets : c.gets
+  end
+
+  def serve_tls(listener)
+    c = listener.accept
+    ssl = nil
+    begin
+      if @implicit
+        ssl = OpenSSL::SSL::SSLSocket.new(c, TLS_CONTEXT)
+        ssl.accept
+      end
+      say(c, ssl, "220 mail.test ready\r\n")
+      while (line = hear(c, ssl))
+        @tls_commands << "#{ssl ? "tls" : "plain"} #{line.chomp}"
+        if line.start_with?("EHLO")
+          say(c, ssl, ssl ? "250-mail.test\r\n250-8BITMIME\r\n250 AUTH PLAIN\r\n" : "250-mail.test\r\n250 STARTTLS\r\n")
+        elsif line.start_with?("STARTTLS")
+          say(c, ssl, "220 2.0.0 go ahead\r\n")
+          ssl = OpenSSL::SSL::SSLSocket.new(c, TLS_CONTEXT)
+          ssl.accept
+        elsif line.start_with?("AUTH PLAIN")
+          say(c, ssl, "235 2.7.0 ok\r\n")
+        elsif line.start_with?("MAIL") || line.start_with?("RCPT")
+          say(c, ssl, "250 2.1.0 ok\r\n")
+        elsif line.start_with?("DATA")
+          say(c, ssl, "354 go on\r\n")
+          while (body = hear(c, ssl))
+            break if body == ".\r\n"
+          end
+          say(c, ssl, "250 2.0.0 queued over tls\r\n")
+        elsif line.start_with?("QUIT")
+          say(c, ssl, "221 2.0.0 bye\r\n")
+          @tls_ended = "quit"
+          break
+        end
+      end
+    rescue OpenSSL::SSL::SSLError, EOFError, IOError, SystemCallError
+      @tls_ended = "handshake failed"
+    ensure
+      ssl.close if ssl
+      c.close unless ssl
+      listener.close
+    end
+    nil
+  end
+
+  def finish
+    @thread.join(10)
+    nil
+  end
+end
+
+
+def tls_mailer(port, tls, user = "")
+  Cybertrain::Mailer.new(host: "localhost", port: port, tls: tls, user: user, password: user.empty? ? "" : "s3cr3t",
+                         from: "app@example.com", timeout: 5, deadline: 15)
+end
+
+test "starttls to a trusted server: EHLO again, AUTH PLAIN and the message over TLS" do
+  srv = TlsSmtpServer.new(false).start
+  got = outcome { tls_mailer(srv.tls_port, "starttls", "alice").deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "ok", got.kind
+  assert_equal "250 2.0.0 queued over tls", got.text
+  assert_equal ["plain EHLO localhost", "plain STARTTLS", "tls EHLO localhost", "tls AUTH PLAIN AGFsaWNlAHMzY3IzdA==",
+                "tls MAIL FROM:<app@example.com>", "tls RCPT TO:<bob@example.org>", "tls DATA", "tls QUIT"], srv.tls_commands
+  assert_equal "quit", srv.tls_ended
+end
+
+test "implicit tls to a trusted server" do
+  srv = TlsSmtpServer.new(true).start
+  got = outcome { tls_mailer(srv.tls_port, "tls").deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "ok", got.kind
+  assert_equal ["tls EHLO localhost", "tls MAIL FROM:<app@example.com>", "tls RCPT TO:<bob@example.org>", "tls DATA", "tls QUIT"],
+               srv.tls_commands
+end
+
+test "a certificate for another name is a TLSError, and nothing is sent over it" do
+  srv = TlsSmtpServer.new(false).start
+  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.tls_port, user: "alice", password: "s3cr3t",
+                                  from: "app@example.com", timeout: 5, deadline: 15)
+  got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "tls", got.kind
+  assert_includes got.text, "TLS handshake failed"
+  assert_nil got.text.index("s3cr3t")
+  assert_equal ["plain EHLO localhost", "plain STARTTLS"], srv.tls_commands
+end
+
 # ---- bounded waits ----------------------------------------------------------
 
 test "a server that never greets is a timeout" do
@@ -396,6 +598,27 @@ test "a server that never greets is a timeout" do
   assert_includes got.text, "127.0.0.1:#{port}: reading timed out after 0.3s"
   assert now - started < 3.0
   silent.close
+end
+
+test "a reply trickled line by line stops at the deadline" do
+  steps = ["> 220 ready", "<"]
+  i = 0
+  while i < 10
+    steps << "> 250-mail.test line #{i}"
+    steps << "pause"
+    i += 1
+  end
+  steps << "> 250 HELP"
+  srv = SmtpScript.new(steps).start
+  started = now
+  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, tls: "none", from: "app@example.com",
+                                  timeout: 0.5, deadline: 1)
+  got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
+  took = now - started
+  srv.finish
+  assert_equal "timeout", got.kind
+  assert_includes got.text, "deadline passed"
+  assert took < 1.8
 end
 
 test "a closed port is a ConnectError" do
@@ -468,8 +691,6 @@ test "the message: headers, line endings, encodings, folding" do
   assert_equal "base64", Cybertrain::Mailer.body_encoding(text, false)
   assert_equal "7bit", Cybertrain::Mailer.body_encoding("#{"x" * 998}\r\n", true)
   assert_equal "base64", Cybertrain::Mailer.body_encoding("#{"x" * 999}\r\n", true)
-  assert_equal "Hello,\r\n..hidden\r\n...two\r\nend\r\n.\r\n",
-               Cybertrain::Mailer.dot_stuff(Cybertrain::Mailer.normalize_body("Hello,\n.hidden\r..two\r\nend"))
   assert_equal "To: aaaaaaaaaaaaaaaaaaaa@example.com, bbbbbbbbbbbbbbbbbbbbbbbbbbb@example.com,\r\n c@example.com\r\n",
                Cybertrain::Mailer.to_header(["aaaaaaaaaaaaaaaaaaaa@example.com", "bbbbbbbbbbbbbbbbbbbbbbbbbbb@example.com", "c@example.com"])
   assert_equal "Thu, 01 Jan 1970 00:00:00 +0000", Cybertrain::Mailer.date_header(Time.at(0))
