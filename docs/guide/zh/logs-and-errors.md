@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
-source_sha256: ec036bd9e59012f291dc4fb7b2f6ed2fea58cf42ee8d76d050d1327170b6a797
+source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
 ---
 # 日志与错误报告
 
@@ -67,6 +67,29 @@ end
 - **作业。** 每次尝试的行带有 `[<JobClass> <id>]`（对于来自 `Job.handle` 的块作业，是它的种类），然后是把它加入队列的请求的 ID：`INFO [WelcomeJob 7] [3f2a9c1e-...] welcome 1`。无论 `log_tags` 如何，ID 都会记录在作业的行中（`cybertrain_jobs.request_id`），当 `log_tags` 包含 `:request_id` 时显示。由作业加入队列的作业记录其父作业的 ID；由定时任务、数据订阅或命令加入队列的作业不记录 ID。
 - **定时任务。** 任务运行期间为 `[schedule:<name>]`，失败的行也一样。
 - **数据订阅。** 数据订阅线程记录的每一行（包括它的回调）都带 `[feed:<name>]`。监督线程在自己的线程上记录的重启和放弃的行不带标签。
+
+## 通知
+
+`Cybertrain::Notifications` 就是 Rails 的 `ActiveSupport::Notifications`：`instrument` 运行一个块，然后用一个事件调用该名字的每个订阅者；它返回块的值。
+
+```ruby
+Cybertrain::Notifications.subscribe("charge.billing") do |event|
+  Cybertrain.logger.info("charged #{event.payload[:amount]} in #{event.duration.round(1)}ms")
+end
+
+Cybertrain::Notifications.instrument("charge.billing", { amount: 300 }) do
+  gateway.charge(300)
+end
+```
+
+`subscribe` 接受一个名字或 Regexp（`/\.billing\z/`），返回一个订阅者，可传给 `unsubscribe`（它也接受名字）。事件有 `name`、`payload`、`time` 和 `end`（单调时钟上的毫秒）以及 `duration`（毫秒）。订阅者在执行计量的线程上、块结束之后、按订阅顺序运行。块抛出异常时，payload 会得到 `:exception`（类名和消息）和 `:exception_object`，订阅者照常运行，异常继续抛出。
+
+框架以 Rails 的名字发布两个事件，没有订阅者时不做任何额外工作：
+
+<!-- list: points -->
+- `process_action.action_controller`，在每个控制器动作之后：`:controller`、`:action`、`:method`、`:path`、`:status`。以未被任何 `rescue_from` 处理的异常结束的动作不发布。
+- `perform.active_job`，在每次任务尝试之后：`:job`（其种类）、`:id`、`:attempt` 和 `:error`（成功时为 `""`）。
+- 与 Rails 的区别：没有 `sql.active_record`、`render_template` 或邮件事件，没有 `monotonic_subscribe` 或 `subscribed` 块，订阅者是一个块（而不是带有 `start` / `finish` 的对象）。([D157](../design.md))
 
 ## 错误报告
 

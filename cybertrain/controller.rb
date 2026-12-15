@@ -8,6 +8,7 @@ require "cybertrain/logger"
 require "cybertrain/db/error"
 require "cybertrain/exception_lineage"
 require "cybertrain/callback"
+require "cybertrain/notifications"
 require "cybertrain/feature"
 require "cybertrain/views"
 require "cybertrain/key"
@@ -768,9 +769,23 @@ module Cybertrain
     # Spinel inlines a method that yields at every call site with self typed
     # as the subclass, and both `yield self` and a `rescue => e` inside such
     # an inlined body produce C that does not compile.
+    #
+    # With a subscriber to `process_action.action_controller` (D157), the
+    # action publishes that event: controller, action, method, path and
+    # status, as Rails' payload names them.
     def process(action, &body)
+      return run_action(action, body) unless Notifications.notifying?(Controller::PROCESS_ACTION_EVENT)
+
+      start = Notifications.clock_ms
       run_action(action, body)
+      payload = { controller: self.class.name.to_s, action: Key.string_of(action), method: @request.method.to_s,
+                  path: @request.path.to_s, status: @response.status }
+      Notifications.publish(Controller::PROCESS_ACTION_EVENT, payload, start, Notifications.clock_ms)
+      nil
     end
+
+    # The event every action publishes, under Rails' name (D157).
+    PROCESS_ACTION_EVENT = "process_action.action_controller"
 
     def run_callback(name)
       raise UnknownCallback, "unknown callback :#{name} in #{self.class.name} (run `spin run gen`)"

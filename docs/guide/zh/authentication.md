@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
+source_sha256: c3d8a06396abff1a39632b929807b43955fe7a4da930be76d93457700df9b078
 ---
 # 认证
 
@@ -52,7 +52,7 @@ class ArticlesController < ApplicationController
   allow_unauthenticated_access only: [:index, :show]
 ```
 
-`allow_unauthenticated_access(only:, except:)` 是 `Cybertrain::Controller` 的方法，即 `skip_before_action :require_authentication`。开放的页面上 `resume_session` 仍会运行，所以模板可以读取 `@current_user`（和 `@current_session`），或调用 `authenticated?`。没有 `Current` 对象。
+`allow_unauthenticated_access(only:, except:)` 是 `Cybertrain::Controller` 的方法，即 `skip_before_action :require_authentication`。开放的页面上 `resume_session` 仍会运行，所以模板可以读取 `@current_user`（和 `@current_session`），或调用 `authenticated?`。生成的代码不使用 `Current` 对象；需要时可以自行声明（[每个请求的状态](requests.md#per-request-state-current)）。
 
 <!-- list: points -->
 - `SessionsController`（`resource :session`）：`GET /session/new`、`POST /session`、`DELETE /session`。登录尝试按客户端地址限制为每三分钟十次，在缓存中计数，所以所有进程共同计数；在代理之后，请设置 [可信代理](requests.md#rate-limiting-and-the-client-address)。

@@ -46,7 +46,7 @@ module Cybertrain
 
       def self.emit(controller_infos, concern_infos,
                     model_infos = Array.new(0) { ModelInfo.empty("", "", Array.new(0) { "" }) },
-                    model_concern_infos = ConcernScan.no_concern_infos)
+                    model_concern_infos = ConcernScan.no_concern_infos, current_infos = CurrentScan.none)
         out = +""
         out << HEADER
         out << class_methods_modules(concern_infos)
@@ -63,6 +63,8 @@ module Cybertrain
           out << reopened_class(info.class_name, body)
         end
         out << emit_models(model_infos, model_concern_infos)
+        # The CurrentAttributes classes' accessors (D157).
+        out << CurrentScan.emit(current_infos)
         out
       end
 

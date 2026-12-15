@@ -537,8 +537,11 @@ NAME_HOMES = {
   # Job.handle (nil), Server#handle, ErrorReporter#handle (the block's value).
   "handle" => %w[cybertrain/job.rb spinel-http/server.rb cybertrain/error_reporter.rb],
   # WebSocket.subscribe (a Subscription), Stream::Hub#subscribe (a
-  # Subscriber), ErrorReporter#subscribe (nil).
-  "subscribe" => %w[cybertrain/websocket.rb cybertrain/stream/hub.rb cybertrain/error_reporter.rb],
+  # Subscriber), ErrorReporter#subscribe (nil), Notifications.subscribe (a
+  # Notifications::Subscriber; compiled beside ErrorReporter's in
+  # test/current_notifications.rb).
+  "subscribe" => %w[cybertrain/websocket.rb cybertrain/stream/hub.rb cybertrain/error_reporter.rb
+                    cybertrain/notifications.rb],
   "tagged" => %w[cybertrain/logger.rb],
   "request_id" => %w[spinel-http/request.rb],
   # Lease.release (nil) beside Config#release (a String).

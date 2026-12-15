@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
+source_sha256: 0644aba7fdc366bfa34336deaccd4a758ecf48a0c2ef972308e8828ec444a167
 ---
 # 请求
 
@@ -286,6 +286,27 @@ end
 ```
 
 `c.log_tags` 选择每一行显示什么；作业的行和错误报告带有把它加入队列的请求的 ID（[请求 ID](logs-and-errors.md#request-ids)）。
+
+## 每个请求的状态：`Current`
+
+`app/models` 中继承 `Cybertrain::CurrentAttributes` 的类，与 Rails 的 `ActiveSupport::CurrentAttributes` 一样，在请求的剩余时间里保存值：
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb（节选）
+before_action { Current.user = @current_user }
+```
+
+此后，模型、helper 或由该请求入队的任务都可以读取 `Current.user`。`spin run gen` 为每个名字写出读取器和写入器（在 `gen/concerns.rb` 末尾）以及 `Current.reset`；这些值属于线程，所以每个请求、每次任务运行开始时都没有设置任何值，其他线程也看不到它们。`Current` 没有表：模型扫描会跳过它。
+
+<!-- list: points -->
+- 与 Rails 的区别：属性只是类方法（`Current.user`，没有 `Current.instance.user`）；没有 `default:`（gen 会拒绝：请在 `before_action` 中设置值），没有 `resets` 或 `before_reset` 回调，也没有 `Current.set(...) { }`。类必须在 `class` 行上写明父类 `Cybertrain::CurrentAttributes`。([D157](../design.md))
 
 ## Content Security Policy、`force_ssl` 与主机
 

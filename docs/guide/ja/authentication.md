@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
+source_sha256: c3d8a06396abff1a39632b929807b43955fe7a4da930be76d93457700df9b078
 ---
 # 認証
 
@@ -52,7 +52,7 @@ class ArticlesController < ApplicationController
   allow_unauthenticated_access only: [:index, :show]
 ```
 
-`allow_unauthenticated_access(only:, except:)` は `Cybertrain::Controller` のメソッドで、`skip_before_action :require_authentication` です。開放されたページでも `resume_session` は実行されるので、テンプレートは `@current_user`（と `@current_session`）を読んだり `authenticated?` を呼んだりできます。`Current` オブジェクトはありません。
+`allow_unauthenticated_access(only:, except:)` は `Cybertrain::Controller` のメソッドで、`skip_before_action :require_authentication` です。開放されたページでも `resume_session` は実行されるので、テンプレートは `@current_user`（と `@current_session`）を読んだり `authenticated?` を呼んだりできます。生成されたコードは `Current` オブジェクトを使いません。使いたい場合は宣言します（[リクエストごとの状態](requests.md#per-request-state-current)）。
 
 <!-- list: points -->
 - `SessionsController`（`resource :session`）：`GET /session/new`、`POST /session`、`DELETE /session`。サインインの試行はクライアントのアドレスごとに 3 分間で 10 回までに制限され、キャッシュで数えるので、すべてのプロセスが合わせて数えます。プロキシの背後では [信頼するプロキシ](requests.md#rate-limiting-and-the-client-address) を設定してください。

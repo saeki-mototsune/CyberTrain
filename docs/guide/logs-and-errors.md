@@ -146,6 +146,45 @@ way:
   callbacks' included. The supervisor's restart and give-up lines, logged
   on its own thread, carry no tag.
 
+## Notifications
+
+`Cybertrain::Notifications` is Rails' `ActiveSupport::Notifications`:
+`instrument` runs a block and then calls every subscriber of the name with
+an event; it answers the block's value.
+
+```ruby
+Cybertrain::Notifications.subscribe("charge.billing") do |event|
+  Cybertrain.logger.info("charged #{event.payload[:amount]} in #{event.duration.round(1)}ms")
+end
+
+Cybertrain::Notifications.instrument("charge.billing", { amount: 300 }) do
+  gateway.charge(300)
+end
+```
+
+`subscribe` takes a name or a Regexp (`/\.billing\z/`) and answers a
+subscriber to pass to `unsubscribe` (which also takes a name). The event
+has `name`, `payload`, `time` and `end` (milliseconds on the monotonic
+clock) and `duration` (milliseconds). Subscribers run on the
+instrumenting thread, after the block, in the order they subscribed. When
+the block raises, the payload gets `:exception` (the class name and the
+message) and `:exception_object`, the subscribers run, and the exception
+goes on.
+
+The framework publishes two events under Rails' names, and does no work
+for them while nothing subscribes:
+
+<!-- list: points -->
+- `process_action.action_controller`, after every controller action:
+  `:controller`, `:action`, `:method`, `:path`, `:status`. An action
+  whose exception no `rescue_from` handles publishes nothing.
+- `perform.active_job`, after every job attempt: `:job` (its kind), `:id`,
+  `:attempt`, and `:error` (`""` when it succeeded).
+- Differences from Rails: no `sql.active_record`, `render_template` or
+  mailer events, no `monotonic_subscribe` or `subscribed` block, and a
+  subscriber is a block (not an object with `start` / `finish`).
+  ([D157](../design.md))
+
 ## Error reporting
 
 `Cybertrain.error` collects the exceptions that end a request, a job's

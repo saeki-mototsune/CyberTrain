@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
+source_sha256: 0644aba7fdc366bfa34336deaccd4a758ecf48a0c2ef972308e8828ec444a167
 ---
 # Запросы
 
@@ -335,6 +335,27 @@ end
 `c.log_tags` выбирает, что показывает каждая строка, а строки задачи и отчёты
 об ошибках несут идентификатор запроса, который поставил её в очередь
 ([Идентификаторы запросов](logs-and-errors.md#request-ids)).
+
+## Состояние запроса: `Current`
+
+Класс из `app/models`, наследующий `Cybertrain::CurrentAttributes`, хранит значения до конца запроса, как `ActiveSupport::CurrentAttributes` в Rails:
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb (фрагмент)
+before_action { Current.user = @current_user }
+```
+
+После этого модель, хелпер или задача, поставленная в очередь из запроса, читает `Current.user`. `spin run gen` пишет читатель и писатель для каждого имени (в конце `gen/concerns.rb`) и `Current.reset`; значения принадлежат потоку, так что каждый запрос и каждый запуск задачи начинается без них, а другой поток их не видит. У `Current` нет таблицы: сканирование моделей его пропускает.
+
+<!-- list: points -->
+- Отличия от Rails: атрибуты — только методы класса (`Current.user`, не `Current.instance.user`); нет `default:` (gen его отклоняет: задайте значение в `before_action`), нет колбэков `resets` и `before_reset` и нет `Current.set(...) { }`. Класс должен указывать `Cybertrain::CurrentAttributes` родителем в строке `class`. ([D157](../design.md))
 
 ## Content Security Policy, `force_ssl` и хосты
 

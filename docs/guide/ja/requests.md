@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
+source_sha256: 0644aba7fdc366bfa34336deaccd4a758ecf48a0c2ef972308e8828ec444a167
 ---
 # リクエスト
 
@@ -293,6 +293,27 @@ end
 ```
 
 `c.log_tags` で各行に何を出すかを選びます。ジョブの行とエラー報告は、それをキューに入れたリクエストの ID を持ちます（[リクエスト ID](logs-and-errors.md#request-ids)）。
+
+## リクエストごとの状態：`Current`
+
+`app/models` のクラスで `Cybertrain::CurrentAttributes` を継承したものは、Rails の `ActiveSupport::CurrentAttributes` と同じく、リクエストの残りの間だけ値を持ちます：
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb（抜粋）
+before_action { Current.user = @current_user }
+```
+
+そのあとは、モデルやヘルパー、そのリクエストからエンキューされたジョブが `Current.user` を読めます。`spin run gen` が名前ごとのリーダーとライター（`gen/concerns.rb` の末尾）と `Current.reset` を書きます。値はスレッドのものなので、どのリクエストもどのジョブの実行も何も設定されていない状態で始まり、別のスレッドからは見えません。`Current` にはテーブルがなく、モデルのスキャンはこれを対象外にします。
+
+<!-- list: points -->
+- Rails との違い：属性はクラスメソッドだけです（`Current.user`。`Current.instance.user` はありません）。`default:` はありません（gen が拒否します。`before_action` で値を設定してください）。`resets` や `before_reset` のコールバック、`Current.set(...) { }` もありません。クラスは `class` の行で親として `Cybertrain::CurrentAttributes` を書く必要があります。([D157](../design.md))
 
 ## Content Security Policy、`force_ssl` とホスト
 

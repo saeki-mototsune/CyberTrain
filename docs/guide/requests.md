@@ -545,6 +545,39 @@ end
 reports carry the id of the request that enqueued it
 ([Request ids](logs-and-errors.md#request-ids)).
 
+## Per-request state: `Current`
+
+A class of `app/models` that inherits `Cybertrain::CurrentAttributes`
+holds values for the rest of the request, as Rails'
+`ActiveSupport::CurrentAttributes`:
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb (excerpt)
+before_action { Current.user = @current_user }
+```
+
+After that, a model, a helper or a job enqueued from the request reads
+`Current.user`. `spin run gen` writes the reader and the writer of each
+name (at the end of `gen/concerns.rb`) and `Current.reset`; the values
+belong to the thread, so every request and every job run starts with none
+set, and another thread never sees them. `Current` has no table: the model
+scan leaves it out.
+
+<!-- list: points -->
+- Differences from Rails: the attributes are class methods only
+  (`Current.user`, not `Current.instance.user`); there is no `default:`
+  (gen refuses it: set the value in a `before_action`), no `resets` or
+  `before_reset` callback, and no `Current.set(...) { }`. The class must
+  name `Cybertrain::CurrentAttributes` as its parent on the `class` line.
+  ([D157](../design.md))
+
 ## Content Security Policy, `force_ssl` and hosts
 
 ```ruby

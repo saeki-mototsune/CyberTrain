@@ -80,8 +80,9 @@ class ArticlesController < ApplicationController
 `allow_unauthenticated_access(only:, except:)` is a method of
 `Cybertrain::Controller`, a `skip_before_action :require_authentication`.
 `resume_session` still runs on open pages, so a template reads
-`@current_user` (and `@current_session`), or calls `authenticated?`. There
-is no `Current` object.
+`@current_user` (and `@current_session`), or calls `authenticated?`. The
+generated code uses no `Current` object; to have one, declare it
+([Per-request state](requests.md#per-request-state-current)).
 
 <!-- list: points -->
 - `SessionsController` (`resource :session`): `GET /session/new`, `POST

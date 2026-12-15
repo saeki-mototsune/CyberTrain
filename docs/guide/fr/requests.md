@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
+source_sha256: 0644aba7fdc366bfa34336deaccd4a758ecf48a0c2ef972308e8828ec444a167
 ---
 # Requêtes
 
@@ -346,6 +346,27 @@ end
 `c.log_tags` choisit ce que montre chaque ligne, et les lignes et les rapports
 d’erreur d’un job portent l’identifiant de la requête qui l’a mis en file
 ([Identifiants de requête](logs-and-errors.md#request-ids)).
+
+## État par requête&nbsp;: `Current`
+
+Une classe de `app/models` qui hérite de `Cybertrain::CurrentAttributes` garde des valeurs pour le reste de la requête, comme `ActiveSupport::CurrentAttributes` de Rails&nbsp;:
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb (extrait)
+before_action { Current.user = @current_user }
+```
+
+Ensuite, un modèle, un helper ou un job mis en file depuis la requête lit `Current.user`. `spin run gen` écrit le lecteur et l’écrivain de chaque nom (à la fin de `gen/concerns.rb`) et `Current.reset`&nbsp;; les valeurs appartiennent au thread, si bien que chaque requête et chaque exécution de job commence sans aucune, et qu’un autre thread ne les voit jamais. `Current` n’a pas de table&nbsp;: l’analyse des modèles l’ignore.
+
+<!-- list: points -->
+- Différences avec Rails&nbsp;: les attributs sont des méthodes de classe seulement (`Current.user`, pas `Current.instance.user`)&nbsp;; pas de `default:` (gen le refuse&nbsp;: donnez la valeur dans un `before_action`), pas de callback `resets` ni `before_reset`, et pas de `Current.set(...) { }`. La classe doit nommer `Cybertrain::CurrentAttributes` comme parent sur la ligne `class`. ([D157](../design.md))
 
 ## Content Security Policy, `force_ssl` et hôtes
 

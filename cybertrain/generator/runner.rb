@@ -116,7 +116,8 @@ module Cybertrain
                     ControllersEmitter.emit(controllers, jobs_page, controller_concerns, helper_modules)]
         infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
-        outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns)]
+        outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
+                                                            CurrentScan.scan_dir("#{root}/app/models"))]
         outputs << ["gen/views.rb", views]
         outputs << ["gen/helpers.rb", HelpersEmitter.emit(helper_modules)]
         outputs << ["gen/components.rb", ComponentsEmitter.emit(ComponentScan.scan_dir("#{root}/app/components"))]
@@ -345,7 +346,8 @@ module Cybertrain
       def self.concerns_source(root)
         ControllerScan.use_root(root)
         ConcernsEmitter.emit(ControllerScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/controllers"),
-                             ModelScan.scan_dir("#{root}/app/models"), ConcernScan.scan_dir("#{root}/app/models"))
+                             ModelScan.scan_dir("#{root}/app/models"), ConcernScan.scan_dir("#{root}/app/models"),
+                             CurrentScan.scan_dir("#{root}/app/models"))
       end
 
       # gen/assets.rb's source; without check, public/assets is brought up to

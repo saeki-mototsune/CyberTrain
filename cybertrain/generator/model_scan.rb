@@ -3,6 +3,7 @@ require "cybertrain/ident"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/enum_scan"
 require "cybertrain/generator/attributes_scan"
+require "cybertrain/generator/current_scan"
 
 module Cybertrain
   module Gen
@@ -424,6 +425,9 @@ module Cybertrain
 
           indent = SourceText.indent_of(raw)
           if class_name == ""
+            # A CurrentAttributes class has no table (CurrentScan, D157).
+            return nil if CurrentScan.current_class_line?(line)
+
             class_name = class_name_in(line)
             class_indent = indent if class_name != ""
           elsif skip_indent >= 0

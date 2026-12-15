@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
-source_sha256: ec036bd9e59012f291dc4fb7b2f6ed2fea58cf42ee8d76d050d1327170b6a797
+source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
 ---
 # ログとエラー報告
 
@@ -67,6 +67,29 @@ end
 - **ジョブ。** 各試行の行は `[<JobClass> <id>]`（`Job.handle` のブロックのジョブならその種類）を持ち、続けてキューに入れたリクエストの ID を持ちます：`INFO [WelcomeJob 7] [3f2a9c1e-...] welcome 1`。ID は `log_tags` にかかわらずジョブの行（`cybertrain_jobs.request_id`）に記録され、`log_tags` に `:request_id` があるときに表示されます。ジョブがキューに入れたジョブは親の ID を記録し、定期タスク、フィード、コマンドがキューに入れたジョブは何も記録しません。
 - **定期タスク。** タスクの実行中は `[schedule:<name>]`。失敗の行も含みます。
 - **フィード。** フィードのスレッドが出すすべての行（コールバックの行も含む）に `[feed:<name>]`。スーパーバイザー自身のスレッドで出る再起動とあきらめの行にはタグがありません。
+
+## 通知
+
+`Cybertrain::Notifications` は Rails の `ActiveSupport::Notifications` です。`instrument` はブロックを実行し、そのあとその名前のすべての購読者をイベントとともに呼びます。答えはブロックの値です。
+
+```ruby
+Cybertrain::Notifications.subscribe("charge.billing") do |event|
+  Cybertrain.logger.info("charged #{event.payload[:amount]} in #{event.duration.round(1)}ms")
+end
+
+Cybertrain::Notifications.instrument("charge.billing", { amount: 300 }) do
+  gateway.charge(300)
+end
+```
+
+`subscribe` は名前か Regexp（`/\.billing\z/`）を取り、`unsubscribe` に渡す購読者を返します（`unsubscribe` は名前も取ります）。イベントは `name`、`payload`、`time` と `end`（単調時計のミリ秒）、`duration`（ミリ秒）を持ちます。購読者は計測しているスレッドで、ブロックのあと、購読した順に実行されます。ブロックが例外を出すと、ペイロードに `:exception`（クラス名とメッセージ）と `:exception_object` が入り、購読者が実行され、例外はそのまま先へ進みます。
+
+フレームワークは Rails と同じ名前で 2 つのイベントを発行し、購読者がいない間はそのための処理をしません：
+
+<!-- list: points -->
+- `process_action.action_controller`：コントローラーのアクションごとのあと。`:controller`、`:action`、`:method`、`:path`、`:status`。どの `rescue_from` も扱わない例外で終わったアクションは何も発行しません。
+- `perform.active_job`：ジョブの試行ごとのあと。`:job`（その種類）、`:id`、`:attempt`、`:error`（成功したときは `""`）。
+- Rails との違い：`sql.active_record`、`render_template`、メーラーのイベントはありません。`monotonic_subscribe` や `subscribed` ブロックもなく、購読者はブロックです（`start` / `finish` を持つオブジェクトではありません）。([D157](../design.md))
 
 ## エラー報告
 
