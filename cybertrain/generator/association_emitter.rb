@@ -95,45 +95,18 @@ module Cybertrain
           "    @#{n}_loaded_key = #{stored}\n    nil\n  end\n"
       end
 
-      # The Relation's `includes(*names)` (docs/design.md D47, D95): the
-      # Symbols, Arrays and Hashes walked into dotted paths
-      # (Relation.include_spec_paths), every path checked through the
-      # models' `check_include_path` case tables (no computed send, NOTES
-      # rule 1) before any is taken, so an unknown name at any depth is an
-      # ArgumentError naming it and its model and leaves the relation as it
-      # was; `preload` is the same. `include_path` takes one checked path:
-      # its first name is an add_include, a longer path is kept for the
-      # child's preload_nested. With no association every name is unknown.
+      # What a Relation's `includes(*names)` (docs/design.md D47, D95; in
+      # Cybertrain::TypedRelation, D137) reaches through the model's hooks:
+      # `check_include_path`, by which every path is checked against the
+      # models' case tables (no computed send, NOTES rule 1) before any is
+      # taken, so an unknown name at any depth is an ArgumentError naming it
+      # and its model and leaves the relation as it was; and `include_path`,
+      # which takes one checked path: its first name is an add_include, a
+      # longer path is kept for the child's preload_nested. With no
+      # association every name is unknown, and include_path is the base
+      # stub.
       def self.emit_includes(model, plans)
-        src = +"  def includes(*names)\n"
-        src << "    paths = Cybertrain::Relation.include_spec_paths(names)\n"
-        src << "    i = 0\n"
-        src << "    while i < paths.size\n"
-        src << "      #{model}Relation.check_include_path(paths[i])\n"
-        src << "      i += 1\n"
-        src << "    end\n"
-        unless plans.empty?
-          src << "    i = 0\n"
-          src << "    while i < paths.size\n"
-          src << "      include_path(paths[i])\n"
-          src << "      i += 1\n"
-          src << "    end\n"
-        end
-        src << "    self\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def preload(*names) = includes(*names)\n"
-        src << "\n"
-        src << emit_check_include_path(model, plans)
-        src << emit_include_path(plans)
-        src << emit_preload_nested(plans)
-        src << "  def preloaded(records)\n"
-        src << "    @preloaded = records\n"
-        src << "    mark_records_preloaded\n"
-        src << "    self\n"
-        src << "  end\n"
-        src << "\n"
-        src
+        emit_check_include_path(model, plans) + emit_include_path(plans)
       end
 
       # `check_include_path(path)`, a class method: the first name of a
@@ -185,32 +158,6 @@ module Cybertrain
         src
       end
 
-      # `preload_nested(records, paths)`: what a parent's
-      # preload_association calls on this model's relation with every
-      # record it loaded and the paths below it, so each takes the next
-      # level (one query per association, per chunk of ids). A model
-      # without associations is only ever a leaf: a nil stub.
-      def self.emit_preload_nested(plans)
-        return "  def preload_nested(records, paths) = nil\n\n" if plans.empty?
-
-        src = +"  def preload_nested(records, paths)\n"
-        src << "    i = 0\n"
-        src << "    while i < paths.size\n"
-        src << "      include_path(paths[i])\n"
-        src << "      i += 1\n"
-        src << "    end\n"
-        src << "    names = includes_names\n"
-        src << "    i = 0\n"
-        src << "    while i < names.size\n"
-        src << "      preload_association(names[i], records)\n"
-        src << "      i += 1\n"
-        src << "    end\n"
-        src << "    nil\n"
-        src << "  end\n"
-        src << "\n"
-        src
-      end
-
       # The end of a `when` body of preload_association: the paths below
       # this association, if any, handed with every record `loaded` holds
       # to the associated model's preload_nested (the next level). An
@@ -242,7 +189,7 @@ module Cybertrain
       def self.emit_preload_association(plans)
         return "" if plans.empty?
 
-        src = +"\n  def preload_association(name, records)\n"
+        src = +"  def preload_association(name, records)\n"
         src << "    return nil if records.empty?\n"
         src << "\n"
         src << "    step = Cybertrain::DB.with { |c| c.variable_limit }\n"

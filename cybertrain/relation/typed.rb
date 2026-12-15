@@ -1,0 +1,299 @@
+module Cybertrain
+  # The query and record methods every generated `<Model>Relation` shares
+  # (docs/design.md D137). The generated class includes this module and
+  # writes only what names its model: the hooks below, its columns, its
+  # associations and its scopes.
+  #
+  # A module, not methods of Relation: Spinel compiles an included module's
+  # methods once per class that includes it, typed for that class, so
+  # `Post.where(...)` answers a PostRelation and `first` a Post or nil, as
+  # when the generator wrote these methods into each class. A method of the
+  # base class that returned `self` would be typed as the base
+  # (spikes/NOTES.md rule 5).
+  #
+  # The hooks each generated Relation defines, one line each:
+  #
+  #     def record_from_row(row) = Post.from_row(row)
+  #     def empty_records = Array.new(0) { Post.new }
+  #     def record_column_names = Post.column_names
+  #     def same_relation = PostRelation.new(@table)
+  #     def create_record(attrs) = Post.create(attrs)
+  #     def build_record(attrs) = Post.new(attrs)
+  #     def record_class_name = "Post"
+  #     def check_include(path) = PostRelation.check_include_path(path)
+  module TypedRelation
+    # `where(hash)`, `where("sql ?", binds)`, and `where` alone for
+    # `where.not(...)` (D43). A Hash | String parameter dispatches by case.
+    def where(cond = nil, *binds)
+      case cond
+      when nil then nil
+      when Hash then add_where(cond)
+      when String then add_where_sql(cond, binds)
+      else raise ArgumentError, "where takes a Hash or a SQL String"
+      end
+      self
+    end
+
+    def not(h) = (add_where_not(h); self)
+    def where_sql(s, b = []) = (add_where_sql(s, b); self)
+    def where_like(c, t) = (add_where_like(c, t); self)
+    def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)
+    def or(other) = (merge_or(other); self)
+
+    def order(o)
+      case o
+      when Hash then set_order_hash(o)
+      else set_order(o)
+      end
+      self
+    end
+
+    def order_sql(s) = (add_order_sql(s); self)
+    def limit(n) = (set_limit(n); self)
+    def offset(n) = (set_offset(n); self)
+    def distinct = (set_distinct; self)
+    def none = (set_none; self)
+    def having_sql(s, b = []) = (set_having_sql(s, b); self)
+    # The records load these columns and id (issue #358, D122).
+    def select(*names) = (set_select(names); self)
+
+    # Every path is checked before any is added, so a bad name leaves the
+    # relation as it was (D47, D95).
+    def includes(*names)
+      paths = Cybertrain::Relation.include_spec_paths(names)
+      i = 0
+      while i < paths.size
+        check_include(paths[i])
+        i += 1
+      end
+      i = 0
+      while i < paths.size
+        include_path(paths[i])
+        i += 1
+      end
+      self
+    end
+
+    def preload(*names) = includes(*names)
+
+    # Preloads the nested paths of an `includes` on records another
+    # relation loaded (D95).
+    def preload_nested(records, paths)
+      i = 0
+      while i < paths.size
+        include_path(paths[i])
+        i += 1
+      end
+      names = includes_names
+      i = 0
+      while i < names.size
+        preload_association(names[i], records)
+        i += 1
+      end
+      nil
+    end
+
+    def preloaded(records)
+      @preloaded = records
+      mark_records_preloaded
+      self
+    end
+
+    # An independent relation of the same class (issue #188, D72); the
+    # preloaded records go into an Array of the copy's own.
+    def dup
+      rel = same_relation
+      copy_chain_to(rel)
+      rel.preloaded(to_a) if records_preloaded?
+      rel
+    end
+
+    # A preloaded relation hands out a copy: the Array is a record's cache,
+    # and the caller may change what to_a returns. While loops: an each
+    # block is a Proc per query.
+    def to_a
+      if records_preloaded?
+        copy = empty_records
+        i = 0
+        while i < @preloaded.size
+          copy << @preloaded[i]
+          i += 1
+        end
+        return copy
+      end
+
+      out = empty_records
+      found = rows
+      missing = missing_columns(record_column_names)
+      i = 0
+      while i < found.size
+        out << load_record(found[i], missing)
+        i += 1
+      end
+      names = includes_names
+      i = 0
+      while i < names.size
+        preload_association(names[i], out)
+        i += 1
+      end
+      out
+    end
+
+    def each(&blk) = to_a.each(&blk)
+
+    def first
+      if records_preloaded?
+        return nil if @preloaded.empty?
+
+        return @preloaded[0]
+      end
+      r = first_row
+      return nil if r.nil?
+      load_record(r, missing_columns(record_column_names))
+    end
+
+    def last
+      if records_preloaded?
+        return nil if @preloaded.empty?
+
+        return @preloaded[@preloaded.size - 1]
+      end
+      r = last_row
+      return nil if r.nil?
+      load_record(r, missing_columns(record_column_names))
+    end
+
+    def find_by(h) = where(h).first
+
+    def find_by!(h)
+      rec = find_by(h)
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name}" if rec.nil?
+      rec
+    end
+
+    def find(id)
+      rec = where(id: id).first
+      raise Cybertrain::RecordNotFound, "Couldn't find #{record_class_name} with id=#{id}" if rec.nil?
+      rec
+    end
+
+    def find_or_create_by(h)
+      rec = find_by(h)
+      return rec unless rec.nil?
+      create_record(h)
+    end
+
+    def find_or_initialize_by(h)
+      rec = find_by(h)
+      return rec unless rec.nil?
+      build_record(h)
+    end
+
+    # Loads the records and destroys each, so callbacks run.
+    def destroy_all
+      out = to_a
+      i = 0
+      while i < out.size
+        out[i].destroy
+        i += 1
+      end
+      out
+    end
+
+    # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows).
+    def find_each(batch: 1000, &blk)
+      raise ArgumentError, "find_each: batch must be at least 1 (got #{batch})" if batch < 1
+      last_id = 0
+      missing = missing_columns(record_column_names)
+      while true
+        found = batch_rows(last_id, batch)
+        i = 0
+        while i < found.size
+          rec = load_record(found[i], missing)
+          last_id = rec.id
+          blk.call(rec)
+          i += 1
+        end
+        break if found.size < batch
+      end
+      nil
+    end
+
+    # A record from a row, marked with the columns select left out.
+    def load_record(row, missing)
+      rec = record_from_row(row)
+      rec.missing_columns!(missing) unless missing.empty?
+      rec
+    end
+
+    # From memory when preloaded (Rails' size on a loaded relation); count
+    # always queries.
+    def size = records_preloaded? ? @preloaded.size : count
+    def empty? = records_preloaded? ? @preloaded.empty? : !exists?
+  end
+
+  # The model class's query methods (D43's class delegations): each is the
+  # same method of `all`, the model's Relation. A generated model extends
+  # this module; Spinel compiles its methods once per model class, so
+  # `Post.where(...)` answers a PostRelation (D137).
+  module RelationDelegation
+    def where(...) = all.where(...)
+    def where_like(...) = all.where_like(...)
+    def where_between(...) = all.where_between(...)
+    def order(...) = all.order(...)
+    def order_sql(...) = all.order_sql(...)
+    def limit(...) = all.limit(...)
+    def offset(...) = all.offset(...)
+    def distinct(...) = all.distinct(...)
+    def none(...) = all.none(...)
+    def select(...) = all.select(...)
+    def ids(...) = all.ids(...)
+    def find(...) = all.find(...)
+    def find_by(...) = all.find_by(...)
+    def find_by!(...) = all.find_by!(...)
+    def find_or_create_by(...) = all.find_or_create_by(...)
+    def find_or_initialize_by(...) = all.find_or_initialize_by(...)
+    def first(...) = all.first(...)
+    def last(...) = all.last(...)
+    def count(...) = all.count(...)
+    def exists?(...) = all.exists?(...)
+    def update_all(...) = all.update_all(...)
+    def delete_all(...) = all.delete_all(...)
+    def destroy_all(...) = all.destroy_all(...)
+    def find_each(...) = all.find_each(...)
+    def pluck(...) = all.pluck(...)
+    def pick(...) = all.pick(...)
+    def minimum_int(...) = all.minimum_int(...)
+    def minimum_float(...) = all.minimum_float(...)
+    def minimum_time(...) = all.minimum_time(...)
+    def maximum_int(...) = all.maximum_int(...)
+    def maximum_float(...) = all.maximum_float(...)
+    def maximum_time(...) = all.maximum_time(...)
+    def average(...) = all.average(...)
+    def minimum_int_by(...) = all.minimum_int_by(...)
+    def minimum_float_by(...) = all.minimum_float_by(...)
+    def minimum_time_by(...) = all.minimum_time_by(...)
+    def maximum_int_by(...) = all.maximum_int_by(...)
+    def maximum_float_by(...) = all.maximum_float_by(...)
+    def maximum_time_by(...) = all.maximum_time_by(...)
+    def average_by(...) = all.average_by(...)
+    def sum_int_by(...) = all.sum_int_by(...)
+    def sum_float_by(...) = all.sum_float_by(...)
+    def sum_float_sql(...) = all.sum_float_sql(...)
+    def minimum_float_sql(...) = all.minimum_float_sql(...)
+    def maximum_float_sql(...) = all.maximum_float_sql(...)
+    def average_sql(...) = all.average_sql(...)
+    def having_sql(...) = all.having_sql(...)
+    def includes(...) = all.includes(...)
+    def preload(...) = all.preload(...)
+    def where_sql(...) = all.where_sql(...)
+    def pluck_str(...) = all.pluck_str(...)
+    def pluck_int(...) = all.pluck_int(...)
+    def pluck_float(...) = all.pluck_float(...)
+    def count_by(...) = all.count_by(...)
+    def count_by_sql(...) = all.count_by_sql(...)
+    def sum_int(...) = all.sum_int(...)
+    def sum_float(...) = all.sum_float(...)
+    def increment(...) = all.increment(...)
+  end
+end
