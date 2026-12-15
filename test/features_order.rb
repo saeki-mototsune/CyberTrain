@@ -169,3 +169,5 @@ test "the server role's starts and stops: poller, Scheduler, Job, Background; th
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- it checks the order of the features the program registers, and every bundled file's requires add theirs (D143)
