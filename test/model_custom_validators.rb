@@ -111,6 +111,9 @@ end
 test "validates refuses an unknown key of a model that has no such validator" do
   msg = assert_raises("ArgumentError") { Note.validates(:body, email: true) }
   assert_includes msg, "validates: unknown option email:"
+  # A key switched off names no validator, as in Rails: only the missing rule is refused.
+  assert_includes assert_raises("ArgumentError") { Note.validates(:body, email: false, word_count: nil) },
+                  "validates: give at least one rule"
   assert_includes assert_raises("ArgumentError") { Person.validates_each(:email) }, "validates_each takes a block"
 end
 

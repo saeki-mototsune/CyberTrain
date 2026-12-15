@@ -1,4 +1,5 @@
 ok   manifest lists gen models and routes, helpers, components and console, then controllers, validators, app models, jobs, mailers and controllers
+ok   validator files load after the files of the validators they subclass; class names carry their modules
 ok   manifest for the fixture app, whose Post encrypts a column and whose WelcomeJob names the mailer's TimeoutError
 wrote gen/routes.rb
 wrote gen/assets.rb
@@ -103,4 +104,4 @@ identical gen/concerns/models/concerns/sluggable.rb
 identical gen/console.rb
 wrote gen/app.rb
 ok   runner --check reports stale files and writes nothing
-9 tests, 36 assertions, 0 failures
+10 tests, 38 assertions, 0 failures

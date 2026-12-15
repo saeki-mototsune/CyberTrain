@@ -385,11 +385,15 @@ module Cybertrain
             end
           elsif def_indent < 0 && validate_line?(line)
             validate_on(file, line, lineno).each { |v| validations << v }
-          elsif def_indent < 0 && line.start_with?("validates_with ")
+          elsif def_indent < 0 && macro_line?(line, "validates_with")
             validates_with_on(file, line, lineno).each { |v| validations << v }
-          elsif def_indent < 0 && line.start_with?("validates_associated ")
+          elsif def_indent < 0 && macro_line?(line, "validates_associated")
             validates_associated_on(file, line, lineno).each { |v| validations << v }
-          elsif def_indent < 0 && line.start_with?("validates_each ")
+          elsif def_indent < 0 && macro_line?(line, "validates_each")
+            if continued?(line)
+              raise Error, "#{file}:#{lineno}: validates_each must name its attributes and options on one line, " \
+                           "then its block"
+            end
             head = line
             at = head.index(" do")
             at = head.index("{") if at.nil?
@@ -581,7 +585,7 @@ module Cybertrain
         end
         nil
       end
-
+      # A `validates :attr, ...` call (`validates(:attr` and `validates "attr"` too). The options
       # A `validates :attr, ...` call (`validates(:attr` too). The options
       # are Ruby that CRuby and Spinel evaluate at load (Model.validates);
       # the scan only reads their if: / unless: names.
@@ -590,7 +594,7 @@ module Cybertrain
 
         rest = line[9, line.size - 9].lstrip
         rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
-        rest.start_with?(":")
+        rest.start_with?(":") || rest.start_with?("\"")
       end
 
       # A `validate` macro line: `validate` then a Symbol, a block or a
@@ -763,7 +767,7 @@ module Cybertrain
         nil
       end
 
-      # The leading Symbols of a `validates :a, :b, ...` call when `key`
+      # The leading Symbols (or Strings) of a `validates :a, :b, ...` call when `key`
       # (`"uniqueness:"`) appears in it outside quoted text; else none.
       def self.attributes_with_key(text, key)
         names = Array.new(0) { "" }
@@ -797,12 +801,18 @@ module Cybertrain
 
         rest = text[9, text.size - 9].lstrip
         rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
-        while rest.start_with?(":")
+        # `:title` or `"title"` (Model.validates takes both).
+        while rest.start_with?(":") || rest.start_with?("\"")
           name = word_at(rest, 1)
-          break if name == "" || rest[name.size + 1, 1] == ":"
+          break if name == ""
+
+          quoted = rest.start_with?("\"")
+          after = rest[name.size + 1, 1]
+          break if quoted ? after != "\"" : after == ":"
 
           names << name unless names.include?(name)
-          rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
+          used = quoted ? name.size + 2 : name.size + 1
+          rest = rest[used, rest.size - used].lstrip
           break unless rest.start_with?(",")
 
           rest = rest[1, rest.size - 1].lstrip
@@ -916,6 +926,10 @@ module Cybertrain
             attrs << part
             next
           end
+          if part.size > 2 && part.start_with?("\"") && part.end_with?("\"") && word_at(part, 1).size == part.size - 2
+            attrs << ":#{part[1, part.size - 2]}"
+            next
+          end
           key = word_at(part, 0)
           next if key == "" || part[key.size, 1] != ":"
 
@@ -944,7 +958,7 @@ module Cybertrain
           if value.start_with?("{") && value.end_with?("}")
             inner = value[1, value.size - 2].strip
             options << inner unless inner == ""
-          elsif value.start_with?("[") || value.include?("..")
+          elsif value.start_with?("[") || (value.include?("..") && !quoted_or_pattern?(value))
             options << "in: #{value}"
           elsif value != "true"
             options << "with: #{value}"
@@ -1574,18 +1588,52 @@ module Cybertrain
       end
 
       # The classes the files under each of dirs define (`class X` lines,
-      # any depth): the validator classes a model may name (D145).
+      # any depth), each with the modules and classes it is nested in
+      # (`module Checks` / `class Goodness` is "Checks::Goodness"): the
+      # validator classes a model may name (D145).
       def self.class_names_in(dirs)
         names = Array.new(0) { "" }
         dirs.each do |dir|
           Dir.glob(dir + "/**/*.rb").sort.each do |path|
+            scopes = Array.new(0) { "" }
+            indents = Array.new(0) { 0 }
             File.read(path).each_line do |raw|
-              name = class_name_in(raw.strip)
-              names << name if name != "" && !names.include?(name)
+              line = raw.strip
+              name = class_name_in(line)
+              name = module_name_in(line) if name == ""
+              next if name == ""
+
+              indent = SourceText.indent_of(raw)
+              while !indents.empty? && indents.last >= indent
+                indents.pop
+                scopes.pop
+              end
+              full = (scopes + [name]).join("::")
+              names << full if line.start_with?("class ") && !names.include?(full)
+              scopes << name
+              indents << indent
             end
           end
         end
         names
+      end
+
+      # "module Checks" -> "Checks"; "" for any other line.
+      def self.module_name_in(line)
+        return "" unless line.start_with?("module ")
+
+        class_name_in("class " + line[7, line.size - 7].to_s)
+      end
+
+      # Whether line calls macro: `macro args` or `macro(args)`.
+      def self.macro_line?(line, macro)
+        line.start_with?("#{macro} ") || line.start_with?("#{macro}(")
+      end
+
+      # Whether a validates value is a String or a Regexp literal (whose
+      # ".." is text, not a Range).
+      def self.quoted_or_pattern?(value)
+        value.start_with?("\"") || value.start_with?("'") || value.start_with?("/") || value.start_with?("%r")
       end
 
       # "class Post < ApplicationRecord" -> "Post"; "" for any other line.

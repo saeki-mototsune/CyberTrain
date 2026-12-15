@@ -7,4 +7,4 @@ ok   a Range value is the validator's in:, allow_blank: skips a blank value
 ok   validates_each calls its block for each attribute, allow_nil: skips nil
 ok   validates_associated checks every loaded note and the mentor, under if:
 ok   validates refuses an unknown key of a model that has no such validator
-9 tests, 23 assertions, 0 failures
+9 tests, 25 assertions, 0 failures

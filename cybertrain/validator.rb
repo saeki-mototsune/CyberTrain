@@ -31,6 +31,7 @@ module Cybertrain
     # The options of the `validates_with` line (or of the rule, for an
     # {EachValidator}), without on: / if: / unless:.
     # @return [Hash{Symbol => Object}]
+    # @api public
     attr_reader :options
 
     # @param options [Hash{Symbol => Object}]
@@ -41,6 +42,7 @@ module Cybertrain
     # Adds to record.errors when the record is invalid. Override it.
     # @param record [Cybertrain::Model]
     # @return [nil]
+    # @api public
     def validate(record) = nil
   end
 
@@ -92,6 +94,7 @@ module Cybertrain
     # @param attribute [Symbol]
     # @param value [Object]
     # @return [nil]
+    # @api public
     def validate_each(record, attribute, value) = nil
   end
 
@@ -193,8 +196,11 @@ module Cybertrain
       end
       raise ArgumentError, "validates: no attribute given" if attrs.empty?
 
-      options.each_key do |key|
+      options.each do |key, value|
         next if COMMON_OPTIONS.include?(key) || RULES.include?(key) || custom.include?(key)
+        # A key switched off (`email: false`) names no validator, as in
+        # Rails; gen leaves it out of custom_validation_keys.
+        next if value == false || value.nil?
 
         names = (RULES + COMMON_OPTIONS).map { |k| "#{k}:" }.join(", ")
         raise ArgumentError, "validates: unknown option #{key}: (it takes #{names})"

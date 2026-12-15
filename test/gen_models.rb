@@ -3860,6 +3860,25 @@ test "the if: / unless: of a validates_each line join the condition table" do
   assert_equal [], info.custom_validations.map { |x| x.name }
 end
 
+test "parenthesized macros, a quoted attribute name and a quoted .. read as Rails reads them" do
+  v = custom_infos("  validates_with(Goodness, fields: [:x])\n  validates \"title\", email: true\n" \
+                   "  validates :title, like: \"a..b\", near: 1..2\n  validates_associated(:author)\n")
+  assert_equal [:with, :rule, :rule, :rule, :associated], v.map { |x| x.kind }
+  assert_equal ["Goodness", "EmailValidator", "LikeValidator", "NearValidator", "author"], v.map { |x| x.name }
+  assert_equal ["fields: [:x]", "attributes: [:title]", "attributes: [:title], with: \"a..b\"",
+                "attributes: [:title], in: 1..2", ""], v.map { |x| x.options }
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb",
+                                                "class Post\n  validates \"title\", :body, uniqueness: true\n" \
+                                                "  validates \"pw\", confirmation: true\nend\n")
+  assert_equal ["title", "body"], info.unique_columns
+  assert_equal ["pw_confirmation"], info.virtual_attributes
+end
+
+test "a validates_each whose attributes go on past the line raises" do
+  assert_equal "app/models/post.rb:3: validates_each must name its attributes and options on one line, then its block",
+               validation_error("validates_each :title,")
+end
+
 test "unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive" do
   assert_includes emit_for("posts"), <<~'RUBY'.gsub(/^/, "  ")
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive)
