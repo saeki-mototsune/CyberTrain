@@ -10,6 +10,7 @@ class MessageRelation < Cybertrain::Relation
   def build_record(attrs) = Message.new(attrs)
   def record_class_name = "Message"
   def check_include(path) = MessageRelation.check_include_path(path)
+  def join_through(path, kind) = MessageRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -44,6 +45,26 @@ class MessageRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "room"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "rooms", Cybertrain::Relation.join_on("rooms", "id", "messages", "room_id"))
+      return joined if rest == ""
+      return RoomRelation.join_path(rest, kind, joins, tables)
+    when "user"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "users", Cybertrain::Relation.join_on("users", "id", "messages", "user_id"))
+      return joined if rest == ""
+      return UserRelation.join_path(rest, kind, joins, tables)
+    when "boosts"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "boosts", Cybertrain::Relation.join_on("boosts", "message_id", "messages", "id"))
+      return joined if rest == ""
+      return BoostRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Message"
+    end
+    ""
   end
 
   def preload_association(name, records)

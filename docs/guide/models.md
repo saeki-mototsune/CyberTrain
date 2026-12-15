@@ -534,6 +534,47 @@ through `DB.with`.
 - An aggregate over an expression *and* a group, or over two tables, is
   written with `DB.with`.
 
+## Joining tables
+
+`joins` and `left_outer_joins` take association names, as in Rails, and
+write the JOIN from the association: a `belongs_to`, a `has_many` or
+`has_one` (with `as:`, the type too) and a `through:` association (both
+joins).
+
+```ruby
+Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
+Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
+Film.joins(critiques: :critic)                 # nested, as includes takes them
+Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.left_outer_joins(:critiques).count        # left_joins too
+Film.where.missing(:critiques)                 # films without one
+Film.where.associated(:studio)                 # films with one
+Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
+```
+
+- A joined relation qualifies its own columns (`films`.`title`), so a
+  name both tables have is not ambiguous; `where(critiques: { stars: 4 })`
+  is a condition on the joined table (a value, an Array or nil), and
+  `where_sql` takes any SQL.
+- A `has_many` join gives a row per match: add `distinct` for each
+  record once.
+- `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` and the
+  aggregates run over the join. `update_all` and `delete_all` write the
+  matched rows by `id IN (SELECT ...)`, as Rails does.
+
+What differs from Rails:
+
+- A table is joined once: a second join of the same table, such as a
+  self-referential association, raises `ArgumentError` (Rails aliases
+  it). Write the JOIN as a String instead.
+- A polymorphic `belongs_to` cannot be joined (Rails refuses it too).
+- `where(critiques: { ... })` binds the value as given: the joined
+  table's column types, json columns and encrypted columns are not
+  checked, so a condition on an encrypted column there matches nothing.
+- `where(author: record)`, `merge(...)` and reading the joined table's
+  columns (`select("films.*, critiques.stars")`, `pluck` of them) are not
+  available.
+
 ## Bulk writes
 
 ```ruby

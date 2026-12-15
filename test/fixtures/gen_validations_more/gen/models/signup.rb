@@ -10,6 +10,7 @@ class SignupRelation < Cybertrain::Relation
   def build_record(attrs) = Signup.new(attrs)
   def record_class_name = "Signup"
   def check_include(path) = SignupRelation.check_include_path(path)
+  def join_through(path, kind) = SignupRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -31,6 +32,11 @@ class SignupRelation < Cybertrain::Relation
   def self.check_include_path(path)
     raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Signup"
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Signup"
+    ""
   end
 
 end

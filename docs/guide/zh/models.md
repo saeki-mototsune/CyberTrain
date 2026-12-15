@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
+source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
 ---
 # 模型与数据库
 
@@ -285,6 +285,32 @@ Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
 - `_sql` 表达式和 `having_sql` 是可信的 SQL，与 `order_sql` 相同。
 - 在 `distinct` 下，聚合读取去重后的输入（`AVG(DISTINCT x)`）；若同时有 limit，窗口就是前 n 个不同的值。
 - 同时涉及表达式*和*分组，或涉及两张表的聚合，用 `DB.with` 编写。
+
+## 表连接（joins）
+
+`joins` 和 `left_outer_joins` 与 Rails 一样接受关联名，并根据关联写出 JOIN：支持 `belongs_to`、`has_many` 和 `has_one`（带 `as:` 时还包括类型条件）以及 `through:` 关联（两次连接）。
+
+```ruby
+Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
+Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
+Film.joins(critiques: :critic)                 # nested, as includes takes them
+Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.left_outer_joins(:critiques).count        # left_joins too
+Film.where.missing(:critiques)                 # films without one
+Film.where.associated(:studio)                 # films with one
+Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
+```
+
+- 连接后的 relation 会限定自身的列（`films`.`title`），因此两个表都有的列名不会产生歧义；`where(critiques: { stars: 4 })` 是对被连接表的条件（一个值、Array 或 nil），`where_sql` 可以写任意 SQL。
+- 连接 `has_many` 时每个匹配产生一行：要让每条记录只出现一次，请加上 `distinct`。
+- `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` 和聚合都在连接之上运行。`update_all` 和 `delete_all` 与 Rails 一样通过 `id IN (SELECT ...)` 写入匹配的行。
+
+与 Rails 的不同：
+
+- 一个表只能连接一次：再次连接同一个表（例如自引用关联）会抛出 `ArgumentError`（Rails 会为它起别名）。这时请用字符串写 JOIN。
+- 多态 `belongs_to` 不能连接（Rails 也拒绝）。
+- `where(critiques: { ... })` 原样绑定值：不检查被连接表的列类型、json 列和加密列，因此在那里以加密列为条件不会匹配任何行。
+- 不支持 `where(author: record)`、`merge(...)` 以及读取被连接表的列（`select("films.*, critiques.stars")` 或对它们 `pluck`）。
 
 ## 批量写入
 

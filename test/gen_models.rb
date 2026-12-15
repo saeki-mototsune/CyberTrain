@@ -75,6 +75,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def build_record(attrs) = Post.new(attrs)
       def record_class_name = "Post"
       def check_include(path) = PostRelation.check_include_path(path)
+      def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
       def initialize(table)
         super(table)
@@ -106,6 +107,18 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         end
         add_nested_include(path) if path.include?(".")
         nil
+      end
+
+      def self.join_path(path, kind, joins, tables)
+        rest = Cybertrain::Relation.path_rest(path)
+        case Cybertrain::Relation.path_head(path)
+        when "comments"
+          joined = Cybertrain::Relation.add_join(joins, tables, kind, "comments", Cybertrain::Relation.join_on("comments", "post_id", "posts", "id"))
+          return joined if rest == ""
+          return CommentRelation.join_path(rest, kind, joins, tables)
+        else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Post"
+        end
+        ""
       end
 
       def preload_association(name, records)
@@ -568,6 +581,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def build_record(attrs) = Comment.new(attrs)
       def record_class_name = "Comment"
       def check_include(path) = CommentRelation.check_include_path(path)
+      def join_through(path, kind) = CommentRelation.join_path(path, kind, join_fragments, join_table_names)
 
       def initialize(table)
         super(table)
@@ -599,6 +613,18 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         end
         add_nested_include(path) if path.include?(".")
         nil
+      end
+
+      def self.join_path(path, kind, joins, tables)
+        rest = Cybertrain::Relation.path_rest(path)
+        case Cybertrain::Relation.path_head(path)
+        when "post"
+          joined = Cybertrain::Relation.add_join(joins, tables, kind, "posts", Cybertrain::Relation.join_on("posts", "id", "comments", "post_id"))
+          return joined if rest == ""
+          return PostRelation.join_path(rest, kind, joins, tables)
+        else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Comment"
+        end
+        ""
       end
 
       def preload_association(name, records)
@@ -1107,6 +1133,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def build_record(attrs) = Flag.new(attrs)
       def record_class_name = "Flag"
       def check_include(path) = FlagRelation.check_include_path(path)
+      def join_through(path, kind) = FlagRelation.join_path(path, kind, join_fragments, join_table_names)
 
       def initialize(table)
         super(table)
@@ -1126,6 +1153,11 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def self.check_include_path(path)
         raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Flag"
         nil
+      end
+
+      def self.join_path(path, kind, joins, tables)
+        raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Flag"
+        ""
       end
 
     end
@@ -1953,7 +1985,8 @@ test "the model class delegates every DELEGATED query method to all, and has cre
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                   sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
-                  where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock], names
+                  where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock joins
+                  left_outer_joins left_joins], names
   assert_lines(flag, ["extend Cybertrain::RelationDelegation", "def self.all = FlagRelation.new(\"flags\")",
                       "def self.create!(attrs = {})"])
   assert_lines(TYPED_RELATION, ["def having_sql(s, b = []) = (set_having_sql(s, b); self)"])

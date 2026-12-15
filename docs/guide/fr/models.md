@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
+source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
 ---
 # Modèles et base de données
 
@@ -576,6 +576,32 @@ colonnes sont acceptés&nbsp;; une expression passe par `DB.with`.
   des n premières valeurs distinctes.
 - Un agrégat sur une expression *et* un groupe, ou sur deux tables, s’écrit
   avec `DB.with`.
+
+## Jointures (joins)
+
+`joins` et `left_outer_joins` prennent des noms d'associations, comme dans Rails, et écrivent la jointure à partir de l'association : un `belongs_to`, un `has_many` ou `has_one` (avec `as:`, le type aussi) et une association `through:` (deux jointures).
+
+```ruby
+Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
+Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
+Film.joins(critiques: :critic)                 # nested, as includes takes them
+Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.left_outer_joins(:critiques).count        # left_joins too
+Film.where.missing(:critiques)                 # films without one
+Film.where.associated(:studio)                 # films with one
+Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
+```
+
+- Une relation jointe qualifie ses propres colonnes (`films`.`title`), si bien qu'un nom présent dans les deux tables n'est pas ambigu ; `where(critiques: { stars: 4 })` est une condition sur la table jointe (une valeur, un Array ou nil), et `where_sql` prend n'importe quel SQL.
+- Une jointure `has_many` donne une ligne par correspondance : ajoutez `distinct` pour avoir chaque enregistrement une fois.
+- `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` et les agrégats s'exécutent sur la jointure. `update_all` et `delete_all` écrivent les lignes trouvées par `id IN (SELECT ...)`, comme Rails.
+
+Ce qui diffère de Rails :
+
+- Une table n'est jointe qu'une fois : une seconde jointure de la même table, comme une association auto-référente, lève `ArgumentError` (Rails lui donne un alias). Écrivez alors la jointure en String.
+- Un `belongs_to` polymorphe ne peut pas être joint (Rails le refuse aussi).
+- `where(critiques: { ... })` lie la valeur telle quelle : les types de colonnes de la table jointe, ses colonnes json et chiffrées ne sont pas vérifiés, si bien qu'une condition sur une colonne chiffrée n'y trouve rien.
+- `where(author: record)`, `merge(...)` et la lecture des colonnes de la table jointe (`select("films.*, critiques.stars")`, leur `pluck`) ne sont pas disponibles.
 
 ## Écritures en masse
 

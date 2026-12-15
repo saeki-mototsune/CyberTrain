@@ -21,6 +21,7 @@ module Cybertrain
   #     def build_record(attrs) = Post.new(attrs)
   #     def record_class_name = "Post"
   #     def check_include(path) = PostRelation.check_include_path(path)
+  #     def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
   module TypedRelation
     # `where(hash)`, `where("sql ?", binds)`, and `where` alone for
     # `where.not(...)` (D43). A Hash | String parameter dispatches by case.
@@ -53,6 +54,14 @@ module Cybertrain
     def offset(n) = (set_offset(n); self)
     def distinct = (set_distinct; self)
     def lock(value = true) = (set_lock(value); self)
+    # joins / left_outer_joins (D148): association names (Symbols, Arrays
+    # and Hashes of them, as includes) or a JOIN clause String.
+    def joins(*specs) = (add_join_specs(specs, " INNER JOIN "); self)
+    def left_outer_joins(*specs) = (add_join_specs(specs, " LEFT OUTER JOIN "); self)
+    def left_joins(*specs) = (add_join_specs(specs, " LEFT OUTER JOIN "); self)
+    # `where.missing(:author)` / `where.associated(:author)` (Rails 6.1 / 7).
+    def missing(*names) = (add_presence_joins(names, true); self)
+    def associated(*names) = (add_presence_joins(names, false); self)
     def none = (set_none; self)
     def having_sql(s, b = []) = (set_having_sql(s, b); self)
     # The records load these columns and id (issue #358, D122).
@@ -247,6 +256,9 @@ module Cybertrain
     def offset(...) = all.offset(...)
     def distinct(...) = all.distinct(...)
     def lock(...) = all.lock(...)
+    def joins(...) = all.joins(...)
+    def left_outer_joins(...) = all.left_outer_joins(...)
+    def left_joins(...) = all.left_joins(...)
     def none(...) = all.none(...)
     def select(...) = all.select(...)
     def ids(...) = all.ids(...)

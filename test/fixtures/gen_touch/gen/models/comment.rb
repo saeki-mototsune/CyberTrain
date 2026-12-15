@@ -10,6 +10,7 @@ class CommentRelation < Cybertrain::Relation
   def build_record(attrs) = Comment.new(attrs)
   def record_class_name = "Comment"
   def check_include(path) = CommentRelation.check_include_path(path)
+  def join_through(path, kind) = CommentRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -40,6 +41,18 @@ class CommentRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "post"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "posts", Cybertrain::Relation.join_on("posts", "id", "comments", "post_id"))
+      return joined if rest == ""
+      return PostRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Comment"
+    end
+    ""
   end
 
   def preload_association(name, records)

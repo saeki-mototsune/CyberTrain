@@ -10,6 +10,7 @@ class BinRelation < Cybertrain::Relation
   def build_record(attrs) = Bin.new(attrs)
   def record_class_name = "Bin"
   def check_include(path) = BinRelation.check_include_path(path)
+  def join_through(path, kind) = BinRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -27,6 +28,11 @@ class BinRelation < Cybertrain::Relation
   def self.check_include_path(path)
     raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Bin"
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Bin"
+    ""
   end
 
 end

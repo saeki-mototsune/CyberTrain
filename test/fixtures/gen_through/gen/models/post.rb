@@ -10,6 +10,7 @@ class PostRelation < Cybertrain::Relation
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
   def check_include(path) = PostRelation.check_include_path(path)
+  def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -49,6 +50,32 @@ class PostRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "author"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "authors", Cybertrain::Relation.join_on("authors", "id", "posts", "author_id"))
+      return joined if rest == ""
+      return AuthorRelation.join_path(rest, kind, joins, tables)
+    when "taggings"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "taggings", Cybertrain::Relation.join_on("taggings", "post_id", "posts", "id"))
+      return joined if rest == ""
+      return TaggingRelation.join_path(rest, kind, joins, tables)
+    when "comments"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "comments", Cybertrain::Relation.join_on("comments", "post_id", "posts", "id"))
+      return joined if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
+    when "tags"
+      return PostRelation.join_path(rest == "" ? "taggings.tag" : "taggings.tag." + rest, kind, joins, tables)
+    when "labels"
+      return PostRelation.join_path(rest == "" ? "taggings.tag" : "taggings.tag." + rest, kind, joins, tables)
+    when "co_posts"
+      return PostRelation.join_path(rest == "" ? "author.posts" : "author.posts." + rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Post"
+    end
+    ""
   end
 
   def preload_association(name, records)

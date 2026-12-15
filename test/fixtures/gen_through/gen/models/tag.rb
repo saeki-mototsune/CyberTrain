@@ -10,6 +10,7 @@ class TagRelation < Cybertrain::Relation
   def build_record(attrs) = Tag.new(attrs)
   def record_class_name = "Tag"
   def check_include(path) = TagRelation.check_include_path(path)
+  def join_through(path, kind) = TagRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -41,6 +42,20 @@ class TagRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "taggings"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "taggings", Cybertrain::Relation.join_on("taggings", "tag_id", "tags", "id"))
+      return joined if rest == ""
+      return TaggingRelation.join_path(rest, kind, joins, tables)
+    when "posts"
+      return TagRelation.join_path(rest == "" ? "taggings.post" : "taggings.post." + rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Tag"
+    end
+    ""
   end
 
   def preload_association(name, records)
