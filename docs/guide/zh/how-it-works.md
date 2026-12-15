@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: c41892429c644cf02c1971fa2ce3355ef8a136d4477b3d3136520badd0491363
+source_sha256: 7b4bf5a184b5a67fd8938e4e02d6778cb1ba0b63f8c4a0c3d30880441879e437
 ---
 # 工作原理
 
@@ -159,7 +159,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 异常时的完整回溯 | 类名、消息、请求行、模板名和行号——Spinel 不提供回溯 |
 | `def new` | `def new_action`：路由 `GET /posts/new` 和视图 `new.html.erb` 保持原名，只有方法改了名 |
 | `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——无法对存储的块使用 `instance_exec`，所以回调显式接收控制器或记录 |
-| `skip_before_action :x` | 相同，适用于有名称的 before 回调（块形式的回调没有可供跳过的名称）；没有 `skip_after_action` |
+| `skip_before_action :x` | 相同，适用于有名称的 before 回调（块形式的回调没有可供跳过的名称）；有名称的 after 回调用 `skip_after_action :x` |
 | 在运行时包含的 `ActiveSupport::Concern` | `app/controllers/concerns` 和 `app/models/concerns` 中的 concern 由 `spin run gen` 展开到包含它们的类中；`include` 指向 concern，模型 concern 的 `class_methods` 方法名不能是该模型的 scope，也不能是每个模型都有的类方法（[Concern](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end`——嵌套块显式接收 mapper |
 | `resource :session` | 同样是 `SessionsController` 上的六个动作；块（`do \|session\| ... end`）可以添加成员路由和嵌套资源（[路由](requests.md#routing)） |

@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: c41892429c644cf02c1971fa2ce3355ef8a136d4477b3d3136520badd0491363
+source_sha256: 7b4bf5a184b5a67fd8938e4e02d6778cb1ba0b63f8c4a0c3d30880441879e437
 ---
 
 # Как это работает
@@ -362,7 +362,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Полный бэктрейс при исключении | Класс, сообщение, строка запроса, имя/строка шаблона — Spinel не предоставляет бэктрейсов |
 | `def new` | `def new_action`: маршрут `GET /posts/new` и представление `new.html.erb` сохраняют свои имена, переименован только метод |
 | `before_action { do_thing }` (неявный `self`) | `before_action { \|c\| c.do_thing }` — для сохранённого блока нет `instance_exec`, поэтому колбэки получают контроллер/запись явно |
-| `skip_before_action :x` | То же самое для именованных before-колбэков (у колбэка-блока нет имени, которое можно пропустить); `skip_after_action` нет |
+| `skip_before_action :x` | То же самое для именованных before-колбэков (у колбэка-блока нет имени, которое можно пропустить); для именованных after-колбэков — `skip_after_action :x` |
 | `ActiveSupport::Concern`, включаемый во время выполнения | Concerns в `app/controllers/concerns` и `app/models/concerns`, которые `spin run gen` разворачивает во включающие классы; `include` называет concern, а имя метода `class_methods` в concern модели не может совпадать со scope модели или с методом класса, который есть у каждой модели ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — вложенные блоки получают маппер явно |
 | `resource :session` | Те же шесть действий в `SessionsController`; блок (`do \|session\| ... end`) добавляет маршруты-члены и вложенные ресурсы ([Маршрутизация](requests.md#routing)) |

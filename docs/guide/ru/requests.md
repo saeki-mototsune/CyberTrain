@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
+source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
 ---
 # Запросы
 
@@ -59,6 +59,8 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 `get "/old", to: redirect("/new")` отвечает 301 (`redirect("/new", status: 302)` для другого кода); `%{name}` в цели — значение сегмента, экранированное: `get "/old-posts/:id", to: redirect("/posts/%{id}")`. У маршрута-редиректа нет хелпера, если не указан `as:`. Блочная форма `redirect` не поддерживается; цель вычисляет действие контроллера.
 
 Именованные аргументы хелпера пути уходят в строку запроса, в заданном порядке и экранированными: `article_path(a, page: 2)` — это `/articles/3?page=2`, значение nil опускает свой ключ, массив даёт `key[]=v` для каждого элемента, а значение-Hash вызывает `ArgumentError`. `format: :json` добавляет расширение (`/articles/3.json`), а `anchor: "c4"` — фрагмент (`#c4`, в конце). Именованные аргументы никогда не заполняют сегмент пути: сегменты — позиционные аргументы (`post_path(3)`, а не `post_path(id: 3)`). `url_for("/x", format: :csv)` добавляет те же опции к String.
+
+`redirect_back(fallback_location: root_path)` перенаправляет на `Referer` запроса, а без него — на `fallback_location`; как в Rails 7, Referer на другом хосте тоже ведёт к запасному адресу, если вызов не говорит `allow_other_host: true`. Referer считается своим, если это локальный путь или его хост и порт после `http://` / `https://` совпадают с заголовком `Host` запроса. `redirect_back_or_to(root_path)` — то же самое с запасным адресом первым аргументом; оба принимают `status:` (по умолчанию 302). Дизайн: [docs/design.md](../design.md) D149.
 
 ## Форматы и `respond_to`
 
@@ -123,7 +125,7 @@ module AdminGate
 end
 ```
 
-Контроллер, в котором написано `include AdminGate`, получает то, что объявляет блок `included` (`before_action`, `skip_before_action`, `after_action`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), на месте `include` и в порядке записи, а в его действиях работает `self.class.per_page`. Concerns могут включать concerns: gen разворачивает их в глубину, каждый один раз, и отклоняет цикл, называя его (`concern cycle: A includes B includes A`). `include A, B` включает B первым, как Ruby, поэтому блок `included` и колбэки B идут раньше, чем у A. `around_action` отклоняется (around-колбэков нет). Присваивания `@x =` в методах concern — переменные представления контроллера.
+Контроллер, в котором написано `include AdminGate`, получает то, что объявляет блок `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), на месте `include` и в порядке записи, а в его действиях работает `self.class.per_page`. Concerns могут включать concerns: gen разворачивает их в глубину, каждый один раз, и отклоняет цикл, называя его (`concern cycle: A includes B includes A`). `include A, B` включает B первым, как Ruby, поэтому блок `included` и колбэки B идут раньше, чем у A. `around_action` отклоняется (around-колбэков нет). Присваивания `@x =` в методах concern — переменные представления контроллера.
 
 Spinel компилирует никогда не выполняемые блоки `included` и `class_methods`, поэтому gen разворачивает их сам: он записывает каждый concern в `gen/concerns/<путь под app/>`, опустошив эти два блока (файлы приложения загружают эти копии), а `gen/concerns.rb` заново открывает каждый включающий класс со вставленными объявлениями и переадресацией для каждого метода `class_methods`. Такой метод может называться так же, как метод экземпляра concern, включающего класса или его предков: переадресация — метод класса, а копия, которую записывает gen, не определяет для него метода экземпляра. `include` модуля, который не является concern (`include Comparable`, имя без файла под `app/*/concerns`), остаётся Ruby как есть, поэтому опечатка в имени concern — это `NameError` при загрузке приложения, а не сообщение gen. gen ищет имя так же, как Ruby, сначала в модулях самого класса, поэтому `include Gate` внутри `module Admin` подключает `Admin::Gate`. Имя, которое не приводит ни к одному concern, но оканчивается именем concern (`include Gate`, когда есть только `Admin::Gate`), останавливает gen: Ruby подключил бы другой модуль или выбросил бы исключение, и блок `included` этого concern потерялся бы.
 
@@ -351,6 +353,16 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic устроен так же. `http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index` в контроллере добавляет before-колбэк, который отвечает 401 (`WWW-Authenticate: Basic realm="Application"`, текст `HTTP Basic: Access denied.`), если имя и пароль запроса не совпали оба; он принимает `realm:`, `message:`, `only:` и `except:`, и его можно объявить в блоке `included` concern. `authenticate_or_request_with_http_basic(realm, message) { |name, password| ... }` передаёт в блок декодированные имя и пароль (в пароле может быть `:`) и отвечает 401, когда их нет или блок вернул nil или false; `authenticate_with_http_basic` передаёт их в блок и без учётных данных возвращает nil, а `request_http_basic_authentication(realm, message)` отправляет только 401. Имена и пароли сравниваются за постоянное время. Digest-аутентификации нет. Дизайн: [docs/design.md](../design.md) D149.
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` убирает именованный after-колбэк так же, как `skip_before_action` убирает before-колбэк.
 
 ## Строки запроса и тела
 

@@ -2231,6 +2231,15 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Differences kept (the models guide): no aliases (a table joins once); no polymorphic belongs_to join; the joined table's values are bound unchecked; `where(assoc: record)`, `merge` and reading joined columns are not added.
 - Verification (2026-12-15): CRuby and compiled, test/model_joins.rb (new, with test/fixtures/gen_joins), test/gen_models.rb (the generated shapes), and the relation programs whose SQL must not change (test/model.rb, includes, pagination, relation_dup, gen_models_compiles, framework_names_compiles).
 
+### D149. HTTP Basic authentication, redirect_back and skip_after_action, as Rails' (2026-12-15)
+
+- Context: the Action Controller Overview guide's HTTP authentication (Basic beside the token form of D132), `redirect_back` / `redirect_back_or_to`, and `skip_after_action`; #7 of the Rails Guides gaps, design shown to Saeki on 2026-12-15.
+- Decision: Cybertrain::HttpBasic (cybertrain/http_basic.rb) reads `Authorization: Basic <base64>` (scheme compared case-insensitively, the payload decoded leniently by Base64.decode64, the name before the first `:`, the password after it) and compares with HMAC digests through Crypto.secure_compare, so neither content nor length shows in the time taken. `http_basic_authenticate_with` cannot keep a block that closes over its arguments as a typed callback, so it stores the credential in HttpBasic::ALL and adds a before Callback whose `basic_id` indexes it; run_one calls `http_basic_authenticate_or_request_with`. The instance methods `authenticate_with_http_basic`, `authenticate_or_request_with_http_basic`, `request_http_basic_authentication` and `http_basic_authenticate_or_request_with` keep Rails' names, defaults (realm "Application") and 401 text. gen's controller scan counts the declaration as one callback entry, so concerns can declare it.
+- `redirect_back(fallback_location:, allow_other_host: false, status:)` and `redirect_back_or_to(fallback, ...)` follow the Referer when it is a local path (Controller.local_path_text?) or names the request's Host header after `http://` / `https://` (followed by the end, `/`, `?` or `#`), and otherwise the fallback, as Rails 7's default refuses another host.
+- `skip_after_action` is stored in SKIPS with kind :skip_after; `skipped?` matches a skip to the callback's kind, and run_after_callbacks honours skips.
+- Differences kept (requests guide): no Digest authentication; no `skip_around_action` (there is no `around_action`); skipping a name that is not declared is not an error (no `raise:` option needed).
+- Verification (2026-12-15): compiled, test/controller_http_basic.rb (new); check-reserved-names (the new controller methods are refused as attachment names).
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

@@ -8,15 +8,18 @@ module Cybertrain
   # controller's own method for it rather than a stored block (a call from a
   # stored block does not type its callee, NOTES rule 30).
   class Callback
-    attr_reader :kind, :name, :block, :limit_id
+    attr_reader :kind, :name, :block, :limit_id, :basic_id
 
-    def initialize(kind, name, block, only, except, limit_id = -1)
+    # basic_id: an http_basic_authenticate_with declaration's index in
+    # HttpBasic::ALL (D149), -1 for every other callback.
+    def initialize(kind, name, block, only, except, limit_id = -1, basic_id = -1)
       @kind = kind
       @name = name
       @block = block
       @only = only
       @except = except
       @limit_id = limit_id
+      @basic_id = basic_id
     end
 
     def applies?(action)

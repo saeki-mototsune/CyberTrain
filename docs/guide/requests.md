@@ -96,6 +96,15 @@ Keywords never fill a path segment: segments are positional arguments
 (`post_path(3)`, not `post_path(id: 3)`). `url_for("/x", format: :csv)`
 appends the same options to a String.
 
+`redirect_back(fallback_location: root_path)` redirects to the request's
+`Referer`, or to `fallback_location` when there is none; as in Rails 7, a
+Referer on another host goes to the fallback too unless the call says
+`allow_other_host: true`. A Referer is on this host when it is a local path
+or its `http://` / `https://` host and port are the request's `Host` header.
+`redirect_back_or_to(root_path)` is the same with the fallback as its first
+argument, and both take `status:` (302 by default). Design:
+[docs/design.md](../design.md) D149.
+
 ## Formats and `respond_to`
 
 Every route matches an optional extension on its last segment:
@@ -199,7 +208,8 @@ end
 ```
 
 A controller that writes `include AdminGate` gets what the `included`
-block declares (`before_action`, `skip_before_action`, `after_action`,
+block declares (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`,
+`http_basic_authenticate_with`,
 `helper_method`, `rate_limit`, `rescue_from`, `layout`), at the place of the
 `include` and in the order written, and `self.class.per_page` works in its
 actions. Concerns may include concerns: gen expands them depth first, each
@@ -580,6 +590,29 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic works the same way. `http_basic_authenticate_with name: "admin",
+password: ENV.fetch("ADMIN_PASSWORD"), except: :index` in a controller adds a
+before callback that answers 401 (`WWW-Authenticate: Basic
+realm="Application"`, the text `HTTP Basic: Access denied.`) unless the
+request's name and password both match; it takes `realm:`, `message:`,
+`only:` and `except:`, and a concern's `included` block may declare it.
+`authenticate_or_request_with_http_basic(realm, message) { |name, password|
+... }` yields the decoded name and password (a `:` may appear in the
+password) and answers 401 when there are none or the block answers nil or
+false; `authenticate_with_http_basic` yields and answers nil without
+credentials, and `request_http_basic_authentication(realm, message)` sends
+the 401 alone. Names and passwords are compared in constant time. Digest
+authentication is not provided. Design: [docs/design.md](../design.md) D149.
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` removes a named after
+callback the way `skip_before_action` removes a before callback.
 
 ## Query strings and bodies
 

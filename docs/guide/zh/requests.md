@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
+source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
 ---
 # 请求
 
@@ -59,6 +59,8 @@ resources :indicators, param: :key  # /indicators/:key，params[:key]
 `get "/old", to: redirect("/new")` 以 301 响应（其他状态码用 `redirect("/new", status: 302)`）；目标中的 `%{name}` 是该段经过转义的值：`get "/old-posts/:id", to: redirect("/posts/%{id}")`。重定向路由除非写了 `as:`，否则没有辅助方法。不支持 `redirect` 的块形式；由控制器动作来计算目标。
 
 路径辅助方法的关键字参数按给出的顺序、经过转义后进入查询字符串：`article_path(a, page: 2)` 是 `/articles/3?page=2`，值为 nil 时省略该键，Array 对每个元素给出 `key[]=v`，Hash 值会抛出 `ArgumentError`。`format: :json` 添加扩展名（`/articles/3.json`），`anchor: "c4"` 添加片段（`#c4`，放在最后）。关键字永远不会填充路径段：路径段是位置参数（`post_path(3)`，而不是 `post_path(id: 3)`）。`url_for("/x", format: :csv)` 会把同样的选项附加到 String 上。
+
+`redirect_back(fallback_location: root_path)` 重定向到请求的 `Referer`，没有 Referer 时重定向到 `fallback_location`；与 Rails 7 一样，除非调用写明 `allow_other_host: true`，指向其他主机的 Referer 也会转到回退地址。Referer 是本地路径，或其 `http://` / `https://` 的主机与端口等于请求的 `Host` 头时，视为同一主机。`redirect_back_or_to(root_path)` 是把回退地址作为第一个参数的同一方法，两者都接受 `status:`（默认 302）。设计说明：[docs/design.md](../design.md) D149。
 
 ## 格式与 `respond_to`
 
@@ -120,7 +122,7 @@ module AdminGate
 end
 ```
 
-写了 `include AdminGate` 的控制器会得到 `included` 块所声明的内容（`before_action`、`skip_before_action`、`after_action`、`helper_method`、`rate_limit`、`rescue_from`、`layout`），位置就在 `include` 处，顺序与书写一致，并且在它的动作中可以使用 `self.class.per_page`。concern 可以包含 concern：gen 以深度优先展开它们，每个只展开一次，并点名拒绝循环（`concern cycle: A includes B includes A`）。`include A, B` 与 Ruby 一样先包含 B，所以 B 的 `included` 块和回调排在 A 之前。`around_action` 会被拒绝（没有 around 回调）。concern 方法中的 `@x =` 赋值属于控制器的视图变量。
+写了 `include AdminGate` 的控制器会得到 `included` 块所声明的内容（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`），位置就在 `include` 处，顺序与书写一致，并且在它的动作中可以使用 `self.class.per_page`。concern 可以包含 concern：gen 以深度优先展开它们，每个只展开一次，并点名拒绝循环（`concern cycle: A includes B includes A`）。`include A, B` 与 Ruby 一样先包含 B，所以 B 的 `included` 块和回调排在 A 之前。`around_action` 会被拒绝（没有 around 回调）。concern 方法中的 `@x =` 赋值属于控制器的视图变量。
 
 Spinel 会编译从不运行的 `included` 和 `class_methods` 块，所以由 gen 自己来展开：它把每个 concern 写到 `gen/concerns/<app/ 下的路径>`，并把这两个块清空（应用的文件加载这些副本），`gen/concerns.rb` 重新打开每个包含它的类，写入插入的声明以及每个 `class_methods` 方法的转发方法。`class_methods` 的方法可以与 concern、包含它的类或其祖先的实例方法同名：转发方法是类方法，而 gen 写出的副本不会为它定义实例方法。`include` 一个不是 concern 的模块（`include Comparable`，或在 `app/*/concerns` 下没有对应文件的名字）会原样留给 Ruby，所以 concern 名字拼错时，是应用加载时的 `NameError`，而不是 gen 的提示。gen 像 Ruby 一样查找名字，先查类自己所在的模块，所以 `module Admin` 里的 `include Gate` 会引入 `Admin::Gate`。一个名字如果找不到任何 concern，但最后一段与某个 concern 的名字相同（只有 `Admin::Gate` 时写 `include Gate`），gen 会停止：Ruby 会 include 别的模块或抛出异常，而这个 concern 的 `included` 块就会丢失。
 
@@ -285,6 +287,16 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic 也以同样方式处理。在控制器中写 `http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index`，会添加一个 before 回调：除非请求的用户名和密码都匹配，否则返回 401（`WWW-Authenticate: Basic realm="Application"`，正文 `HTTP Basic: Access denied.`）。它接受 `realm:`、`message:`、`only:` 和 `except:`，也可以写在 concern 的 `included` 代码块中。`authenticate_or_request_with_http_basic(realm, message) { |name, password| ... }` 把解码后的用户名和密码（密码中可以含 `:`）传给代码块，没有凭据或代码块返回 nil 或 false 时返回 401；`authenticate_with_http_basic` 传给代码块，没有凭据时返回 nil；`request_http_basic_authentication(realm, message)` 只发送 401。用户名和密码以恒定时间比较。不提供 Digest 认证。设计说明：[docs/design.md](../design.md) D149。
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` 像 `skip_before_action` 移除 before 回调那样，移除一个有名称的 after 回调。
 
 ## 查询字符串与请求体
 

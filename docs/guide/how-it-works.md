@@ -373,7 +373,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Full backtrace on an exception | Class, message, request line, template name/line — Spinel exposes no backtraces |
 | `def new` | `def new_action`: the route `GET /posts/new` and the view `new.html.erb` keep their names, only the method is renamed |
 | `before_action { do_thing }` (implicit `self`) | `before_action { \|c\| c.do_thing }` — no `instance_exec` on a stored block, so callbacks take the controller/record explicitly |
-| `skip_before_action :x` | The same, for named before callbacks (a block callback has no name to skip); no `skip_after_action` |
+| `skip_before_action :x` | The same, for named before callbacks (a block callback has no name to skip); `skip_after_action :x` likewise for named after callbacks |
 | `ActiveSupport::Concern` included at run time | Concerns in `app/controllers/concerns` and `app/models/concerns`, expanded by `spin run gen` into the including classes; an `include` names a concern, and a model concern's `class_methods` name may not be a scope of the model or a class method every model has ([Concerns](requests.md#concerns-and-helper_method)) |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — nested blocks take the mapper explicitly |
 | `resource :session` | The same six actions on `SessionsController`; a block (`do \|session\| ... end`) adds member routes and nested resources ([Routing](requests.md#routing)) |

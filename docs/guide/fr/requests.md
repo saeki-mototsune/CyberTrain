@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
+source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
 ---
 # Requêtes
 
@@ -59,6 +59,8 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 `get "/old", to: redirect("/new")` répond 301 (`redirect("/new", status: 302)` pour un autre code)&nbsp;; `%{name}` dans la cible est la valeur du segment, échappée&nbsp;: `get "/old-posts/:id", to: redirect("/posts/%{id}")`. Une route de redirection n’a pas de helper sauf si elle indique `as:`. La forme à bloc de `redirect` n’est pas prise en charge&nbsp;; une action de contrôleur calcule une cible.
 
 Les arguments mot-clé d’un helper de chemin vont dans la chaîne de requête, dans l’ordre donné et échappés&nbsp;: `article_path(a, page: 2)` vaut `/articles/3?page=2`, une valeur nil omet sa clé, un Array donne `key[]=v` par élément et une valeur Hash lève `ArgumentError`. `format: :json` ajoute l’extension (`/articles/3.json`) et `anchor: "c4"` le fragment (`#c4`, en dernier). Les mots-clés ne remplissent jamais un segment de chemin&nbsp;: les segments sont des arguments positionnels (`post_path(3)`, pas `post_path(id: 3)`). `url_for("/x", format: :csv)` ajoute les mêmes options à une String.
+
+`redirect_back(fallback_location: root_path)` redirige vers le `Referer` de la requête, ou vers `fallback_location` quand il n’y en a pas&nbsp;; comme dans Rails 7, un Referer sur un autre hôte mène aussi au repli, sauf si l’appel dit `allow_other_host: true`. Un Referer est sur cet hôte quand c’est un chemin local ou quand son hôte et son port après `http://` / `https://` sont l’en-tête `Host` de la requête. `redirect_back_or_to(root_path)` est la même méthode avec le repli en premier argument, et toutes deux prennent `status:` (302 par défaut). Conception&nbsp;: [docs/design.md](../design.md) D149.
 
 ## Formats et `respond_to`
 
@@ -124,7 +126,7 @@ module AdminGate
 end
 ```
 
-Un contrôleur qui écrit `include AdminGate` reçoit ce que déclare le bloc `included` (`before_action`, `skip_before_action`, `after_action`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), à la place de l’`include` et dans l’ordre écrit, et `self.class.per_page` fonctionne dans ses actions. Les concerns peuvent inclure des concerns&nbsp;: gen les développe en profondeur d’abord, chacun une fois, et refuse un cycle en le nommant (`concern cycle: A includes B includes A`). `include A, B` inclut B d’abord, comme Ruby, donc le bloc `included` et les callbacks de B passent avant ceux de A. `around_action` est refusé (il n’y a pas de callbacks around). Les affectations `@x =` dans les méthodes d’un concern sont des variables de vue du contrôleur.
+Un contrôleur qui écrit `include AdminGate` reçoit ce que déclare le bloc `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), à la place de l’`include` et dans l’ordre écrit, et `self.class.per_page` fonctionne dans ses actions. Les concerns peuvent inclure des concerns&nbsp;: gen les développe en profondeur d’abord, chacun une fois, et refuse un cycle en le nommant (`concern cycle: A includes B includes A`). `include A, B` inclut B d’abord, comme Ruby, donc le bloc `included` et les callbacks de B passent avant ceux de A. `around_action` est refusé (il n’y a pas de callbacks around). Les affectations `@x =` dans les méthodes d’un concern sont des variables de vue du contrôleur.
 
 Spinel compile les blocs `included` et `class_methods`, qui ne s’exécutent jamais, donc gen les développe lui-même&nbsp;: il écrit chaque concern dans `gen/concerns/<chemin sous app/>` avec ces deux blocs vidés (les fichiers de l’application chargent ces copies), et `gen/concerns.rb` rouvre chaque classe qui l’inclut avec les déclarations insérées et un renvoi par méthode de `class_methods`. Une telle méthode peut porter le nom d’une méthode d’instance du concern, d’une classe qui l’inclut ou de ses ancêtres&nbsp;: le renvoi est une méthode de classe, et la copie qu’écrit gen ne définit aucune méthode d’instance pour elle. Un `include` d’un module qui n’est pas un concern (`include Comparable`, un nom sans fichier sous `app/*/concerns`) est laissé tel quel à Ruby, si bien qu’un nom de concern mal orthographié est une `NameError` au chargement de l’application, pas un message de gen. gen cherche un nom comme Ruby, d’abord dans les modules de la classe elle-même&nbsp;: `include Gate` dans `module Admin` inclut donc `Admin::Gate`. Un nom qui n’atteint aucun concern mais se termine par le nom d’un concern (`include Gate` quand seul `Admin::Gate` existe) arrête gen&nbsp;: Ruby inclurait un autre module ou lèverait une erreur, et le bloc `included` du concern serait perdu.
 
@@ -361,6 +363,16 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic fonctionne de la même façon. `http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index` dans un contrôleur ajoute un callback before qui répond 401 (`WWW-Authenticate: Basic realm="Application"`, le texte `HTTP Basic: Access denied.`) sauf si le nom et le mot de passe de la requête correspondent tous deux&nbsp;; il prend `realm:`, `message:`, `only:` et `except:`, et le bloc `included` d’un concern peut le déclarer. `authenticate_or_request_with_http_basic(realm, message) { |name, password| ... }` passe au bloc le nom et le mot de passe décodés (le mot de passe peut contenir `:`) et répond 401 quand il n’y en a pas ou que le bloc renvoie nil ou false&nbsp;; `authenticate_with_http_basic` les passe au bloc et renvoie nil sans identifiants, et `request_http_basic_authentication(realm, message)` envoie le 401 seul. Noms et mots de passe sont comparés en temps constant. L’authentification Digest n’est pas fournie. Conception&nbsp;: [docs/design.md](../design.md) D149.
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` retire un callback after nommé comme `skip_before_action` retire un callback before.
 
 ## Chaînes de requête et corps
 

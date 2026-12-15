@@ -116,7 +116,7 @@ module Cybertrain
       DEF_OPEN = /\A(?:(?:private|protected|public)\s+)?def\s/
       DEF_NAME = /\A\s*def\s+(?!self\.)([a-z_]\w*[?!]?)/
       # The declarations that add one entry to the class's callback list.
-      CALLBACK_DECLARATION = /\A\s*(?:before_action|after_action|rate_limit)\b/
+      CALLBACK_DECLARATION = /\A\s*(?:before_action|after_action|rate_limit|http_basic_authenticate_with)\b/
       RESCUE_DECLARATION = /\A\s*rescue_from\b/
       RATE_LIMIT_CALL = /\A\s*rate_limit\b/
       # A rate_limit option that names a method, up to its value.

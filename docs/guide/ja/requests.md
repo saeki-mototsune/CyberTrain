@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
+source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
 ---
 # リクエスト
 
@@ -59,6 +59,8 @@ resources :indicators, param: :key  # /indicators/:key、params[:key]
 `get "/old", to: redirect("/new")` は 301 を返します（別のコードなら `redirect("/new", status: 302)`）。ターゲットの `%{name}` はセグメントの値をエスケープしたものになります：`get "/old-posts/:id", to: redirect("/posts/%{id}")`。リダイレクトのルートは、`as:` を書かない限りヘルパーを持ちません。`redirect` のブロック形式には対応していません。ターゲットを計算するのはコントローラーのアクションです。
 
 パスヘルパーのキーワード引数は、渡した順にエスケープしてクエリ文字列になります：`article_path(a, page: 2)` は `/articles/3?page=2` です。値が nil ならそのキーは省かれ、Array なら要素ごとに `key[]=v` になり、Hash の値は `ArgumentError` を発生させます。`format: :json` は拡張子を（`/articles/3.json`）、`anchor: "c4"` はフラグメントを（`#c4`、最後に）付けます。キーワードがパスのセグメントを埋めることはありません。セグメントは位置引数です（`post_path(id: 3)` ではなく `post_path(3)`）。`url_for("/x", format: :csv)` は同じオプションを String に付けます。
+
+`redirect_back(fallback_location: root_path)` はリクエストの `Referer` へリダイレクトし、Referer がなければ `fallback_location` へリダイレクトします。Rails 7 と同じく、別ホストの Referer も、`allow_other_host: true` と書かない限りフォールバックへ送ります。Referer がローカルのパスであるか、その `http://` / `https://` のホストとポートがリクエストの `Host` ヘッダーと同じなら、同じホストとみなします。`redirect_back_or_to(root_path)` はフォールバックを第一引数に取る同じメソッドで、どちらも `status:`（既定は 302）を取ります。設計：[docs/design.md](../design.md) D149。
 
 ## フォーマットと `respond_to`
 
@@ -120,7 +122,7 @@ module AdminGate
 end
 ```
 
-`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。
+`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。
 
 Spinel は実行されることのない `included` と `class_methods` のブロックもコンパイルするので、gen が代わりに展開します：各コンサーンを、その二つのブロックを空行にして `gen/concerns/<app/ 以下のパス>` に書き（アプリのファイルはこのコピーを読み込みます）、`gen/concerns.rb` で include する各クラスを開き直して、差し込んだ宣言と、`class_methods` のメソッドごとの転送メソッドを書きます。`class_methods` のメソッドは、コンサーン、include するクラス、その祖先のインスタンスメソッドと同じ名前にできます：転送メソッドはクラスメソッドで、gen が書くコピーはその名前のインスタンスメソッドを定義しません。コンサーンでないモジュール（`include Comparable` や、`app/*/concerns` の下にファイルのない名前）の `include` は、そのまま Ruby に任されます。そのためコンサーン名の綴り間違いは、gen のメッセージではなく、アプリの読み込み時の `NameError` になります。gen は名前を Ruby と同じように、クラス自身のモジュールから先に探すので、`module Admin` の中の `include Gate` は `Admin::Gate` を取り込みます。どのコンサーンにも届かないのに最後の部分がコンサーンの名前と同じ名前（`Admin::Gate` しかないときの `include Gate`）では gen が止まります。Ruby は別のモジュールを include するか例外を出し、コンサーンの `included` ブロックが失われるからです。
 
@@ -285,6 +287,16 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic も同じように扱えます。コントローラーに `http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index` と書くと、リクエストの名前とパスワードがどちらも一致しない限り 401（`WWW-Authenticate: Basic realm="Application"`、本文 `HTTP Basic: Access denied.`）を返す before コールバックが加わります。`realm:`、`message:`、`only:`、`except:` を取り、コンサーンの `included` ブロックにも書けます。`authenticate_or_request_with_http_basic(realm, message) { |name, password| ... }` はデコードした名前とパスワード（パスワードには `:` を含められます）をブロックに渡し、資格情報がない場合やブロックが nil か false を返した場合は 401 を返します。`authenticate_with_http_basic` はブロックに渡し、資格情報がなければ nil を返します。`request_http_basic_authentication(realm, message)` は 401 だけを返します。名前とパスワードは定数時間で比較します。Digest 認証はありません。設計：[docs/design.md](../design.md) D149。
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` は、`skip_before_action` が before コールバックを外すのと同じように、名前付きの after コールバックを外します。
 
 ## クエリ文字列とボディ
 
