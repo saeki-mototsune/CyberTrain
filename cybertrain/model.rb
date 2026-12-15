@@ -1341,13 +1341,27 @@ module Cybertrain
       end
       return true if touched.empty?
 
+      # As Rails, a touch runs the transaction callbacks (D139): in a
+      # transaction of its own when none is open.
+      if Model.transactional_model?(model_name) && Cybertrain::DB.outside_transaction?
+        Cybertrain::DB.transaction { |_c| touch_columns__touch(touched, time) }
+      else
+        touch_columns__touch(touched, time)
+      end
+      true
+    end
+
+    # touch's write, after its checks: the columns to set to `time` (now
+    # when nil), the lock moved on, after_touch run.
+    def touch_columns__touch(touched, time)
       stamp = time.nil? ? Model.now_string : Cast.sql_datetime(time)
       attrs = { "updated_at" => stamp }
       attrs.delete("updated_at")
       touched.each { |t| attrs[t] = stamp }
       update_columns(attrs)
+      note_write__transaction("update")
       run_callbacks("after_touch")
-      true
+      nil
     end
 
     # Assigns the attributes (cast to the column types, unknown keys ignored)

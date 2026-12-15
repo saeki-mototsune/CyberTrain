@@ -238,6 +238,13 @@ test "update_columns runs no transaction callback" do
   assert_equal [], COMMIT_LOG
 end
 
+test "touch runs the update commit callbacks, in a transaction of its own" do
+  reset_messages
+  message = committed_message("a")
+  message.touch
+  assert_equal ["commit a open=false", "update_commit a", "save_commit a", "update_or_destroy_commit a"], COMMIT_LOG
+end
+
 test "on: refuses anything but :create, :update and :destroy" do
   assert_raises(ArgumentError) { CommitNote.after_commit(on: :save) { |_n| nil } }
   assert_raises(ArgumentError) { CommitNote.after_rollback(on: [:create, :touch]) { |_n| nil } }
