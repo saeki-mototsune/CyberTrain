@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 3c77c325cb1e14da70eab5ae096836adaede8d2352c941be998e067b7b078a41
+source_sha256: 58fbe10d7763d23490bcd257d3d7f4c0a2f6f2001522499224b556271ef7b5a6
 ---
 # 后台任务与运维
 
@@ -254,8 +254,8 @@ $ ./blog -T
 ### 运行与参数
 
 - **名称。** `namespace :comments` 中的任务名为 `comments:prune`；不在任何命名空间中的任务保持自己的名字。`./<app> -T` 和 `rake -T` 一样，按名称排序列出带 `desc` 的任务；`./<app> help` 也会在内置命令之后列出它们。
-- **参数。** 任务名之后的词就是它的参数，按顺序交给声明的名字：`args[:days]` 是 String，命令行没有给出时为 nil；`args.fetch(:days, "30")` 提供默认值，`args.to_a` 返回声明的那些值，`args.extras` 返回多出来的词。Rake 的写法 `./<app> comments:prune[7]` 也可以。`t.name` 是完整名称，`t.comment` 是 `desc`。
-- **前置任务。** `task :report => [:prune]` 或 `task :x, [:a] => [:prune]` 会先运行 `prune`；每次调用中每个任务只运行一次，名字和 Rake 一样先在外层命名空间中查找。`=> :environment` 可以写，但什么也不做：应用总是已经加载。
+- **参数。** 任务名之后的词就是它的参数，按顺序交给声明的名字：`args[:days]` 是 String，命令行没有给出时为 nil；`args.fetch(:days, "30")` 提供默认值（`args.fetch(:days)` 在缺少时和 Hash#fetch 一样抛出 KeyError），`args.to_a` 返回声明的那些值，`args.extras` 返回多出来的词。Rake 的写法 `./<app> comments:prune[7]` 也可以。`t.name` 是完整名称，`t.comment` 是 `desc`。
+- **前置任务。** `task :report => [:prune]` 或 `task :x, [:a] => [:prune]` 会先运行 `prune`；每次调用中每个任务只运行一次，名字和 Rake 一样先在外层命名空间中查找。前置任务和 Rake 一样，会得到与任务同名参数的值；循环依赖由 gen 拒绝。`=> :environment` 可以写，但什么也不做：应用总是已经加载。
 - **退出状态。** 块正常返回时为 0；`exit(n)` 为 `n`；`abort("message")` 打印消息并返回 1；异常会打印 `comments:prune failed: MESSAGE` 并返回 1。
 - **准备好的环境。** `Cybertrain::DB` 以大小为 1 的连接池连接，配置的日志级别、日志格式和时区生效，视图也已配置（可以用 `render_partial`）。服务器、调度器、作业线程和数据订阅都不会启动。
 

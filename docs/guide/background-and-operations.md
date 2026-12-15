@@ -562,14 +562,16 @@ new` creates the empty `lib/tasks/`.
   lists them after the built-in commands.
 - **Arguments.** The words after the task's name are its arguments, given
   to the declared names in order: `args[:days]` is a String, or nil when
-  the command line has none; `args.fetch(:days, "30")` gives a default,
+  the command line has none; `args.fetch(:days, "30")` gives a default
+  (`args.fetch(:days)` raises KeyError for a missing one, as Hash#fetch),
   `args.to_a` the declared ones and `args.extras` the words beyond them.
   Rake's form `./<app> comments:prune[7]` works too. `t.name` is the full
   name and `t.comment` the `desc`.
 - **Prerequisites.** `task :report => [:prune]` or `task :x, [:a] =>
   [:prune]` runs `prune` first; each task runs once per invocation, and
-  names resolve in the enclosing namespaces first, as in Rake.
-  `=> :environment` is accepted and does nothing: the application is always
+  names resolve in the enclosing namespaces first, as in Rake. A
+  prerequisite gets the values of the argument names it shares with the
+  task, as in Rake; gen refuses a cycle. `=> :environment` is accepted and does nothing: the application is always
   loaded.
 - **Exit status.** 0 when the block returns; `exit(n)` gives `n`;
   `abort("message")` prints the message and gives 1; an exception prints

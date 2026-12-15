@@ -8,6 +8,11 @@ raises failed: a plain exception
 ok   an exception becomes an error line and exit 1
 ok   Rake's name[a,b] gives the arguments too
 ok   prerequisites run first, each once
+ok   a prerequisite gets the arguments it shares by name
+needs failed: key not found: :what
+ok   fetch without a default raises KeyError for a missing argument
+Circular dependency detected: TOP => loop:a => loop:b => loop:a
+ok   a cycle of prerequisites is an error
 raises failed: a plain exception
 ok   a failing prerequisite stops the task
 aborts: nothing to do
@@ -93,4 +98,4 @@ Usage:
   ./blog user[email]          create a user: EMAIL
   ./blog help
 ok   the built-ins still work next to the tasks
-22 tests, 93 assertions, 0 failures
+25 tests, 102 assertions, 0 failures

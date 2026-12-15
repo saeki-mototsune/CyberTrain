@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 3c77c325cb1e14da70eab5ae096836adaede8d2352c941be998e067b7b078a41
+source_sha256: 58fbe10d7763d23490bcd257d3d7f4c0a2f6f2001522499224b556271ef7b5a6
 ---
 # Tâches de fond et exploitation
 
@@ -618,14 +618,16 @@ new` crée le répertoire `lib/tasks/` vide.
 - **Arguments.** Les mots qui suivent le nom de la tâche sont ses arguments,
   donnés dans l’ordre aux noms déclarés&nbsp;: `args[:days]` est une String,
   ou nil quand la ligne de commande n’en donne pas&nbsp;;
-  `args.fetch(:days, "30")` fournit une valeur par défaut, `args.to_a` les
+  `args.fetch(:days, "30")` fournit une valeur par défaut
+  (`args.fetch(:days)` lève KeyError s’il manque, comme Hash#fetch), `args.to_a` les
   valeurs déclarées et `args.extras` les mots au-delà. La forme de Rake,
   `./<app> comments:prune[7]`, fonctionne aussi. `t.name` est le nom complet
   et `t.comment` le `desc`.
 - **Prérequis.** `task :report => [:prune]` ou `task :x, [:a] => [:prune]`
   exécute d’abord `prune`&nbsp;; chaque tâche s’exécute une fois par appel,
   et les noms se résolvent d’abord dans les namespaces englobants, comme dans
-  Rake. `=> :environment` est accepté et ne fait rien&nbsp;: l’application
+  Rake. Un prérequis reçoit les valeurs des noms d’arguments qu’il partage
+  avec la tâche, comme dans Rake&nbsp;; gen refuse un cycle. `=> :environment` est accepté et ne fait rien&nbsp;: l’application
   est toujours chargée.
 - **Code de sortie.** 0 quand le bloc se termine&nbsp;; `exit(n)` donne
   `n`&nbsp;; `abort("message")` affiche le message et donne 1&nbsp;; une

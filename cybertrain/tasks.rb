@@ -18,9 +18,10 @@ module Cybertrain
   # description, its argument names and its prerequisites resolved, and
   # gen/app.rb requires them last (docs/design.md D141).
   module Tasks
-    # One task. The accessors have distinctive names, as Main's commands'
-    # had (spikes/NOTES.md rules 10/34): Callback#name and #block exist with
-    # other types.
+    # One task, the first argument of its block (Rake::Task): #name and
+    # #comment. The accessors have distinctive names (spikes/NOTES.md rules
+    # 10/34): Callback#name and #block exist with other types.
+    # @api public
     class Task
       attr_reader :task_name, :task_description, :task_arg_names, :task_prerequisites, :task_block
 
@@ -47,20 +48,47 @@ module Cybertrain
       end
     end
 
-    # A task's arguments (Rake::TaskArguments): the command line's words
-    # after the task's name, by the names the task declared, in order.
+    # A task's arguments, the second argument of its block
+    # (Rake::TaskArguments): the command line's words after the task's name,
+    # by the names the task declared, in order; the words past them are
+    # #extras. A prerequisite gets the values of the names it shares with
+    # the task that names it, as under Rake.
+    # @api public
     class Arguments
+      # The command line's words past the declared names.
+      # @return [Array<String>]
+      # @api public
       attr_reader :extras
 
       def initialize(names, values)
         @names = names
-        @values = values
+        @by_name = {}
         @extras = Array.new(0) { "" }
-        i = names.size
-        while i < values.size
-          @extras << values[i]
-          i += 1
+        values.each_with_index do |v, i|
+          if i < names.size
+            @by_name[names[i]] = v
+          else
+            @extras << v
+          end
         end
+      end
+
+      # A prerequisite's arguments: the values `parent` has for the names
+      # in `names`.
+      # @api private
+      def self.shared(names, parent)
+        args = Arguments.new(names, Array.new(0) { "" })
+        names.each do |n|
+          value = parent[n]
+          args.put_argument(n, value) unless value.nil?
+        end
+        args
+      end
+
+      # @api private
+      def put_argument(name, value)
+        @by_name[name] = value
+        nil
       end
 
       # The value of the argument named key (`args[:email]`), nil when the
@@ -69,27 +97,37 @@ module Cybertrain
       # @return [String, nil]
       # @api public
       def [](key)
-        i = @names.index(key.to_s)
-        return nil if i.nil? || i >= @values.size
-
-        @values[i]
+        @by_name[key.to_s]
       end
 
-      # `args[key]`, or default when the command line gave none.
+      # `args[key]`; when the command line gave none, default, or without
+      # one a KeyError, as Hash#fetch.
       # @param key [Symbol, String]
-      # @param default [String]
+      # @param default [String, nil]
       # @return [String]
+      # @raise [KeyError] for a missing argument without a default
       # @api public
-      def fetch(key, default)
-        value = self[key]
-        value.nil? ? default : value
+      def fetch(key, default = nil)
+        value = @by_name[key.to_s]
+        return value unless value.nil?
+        raise KeyError, "key not found: :#{key}" if default.nil?
+
+        default
       end
 
-      # The values given for the declared names, in order.
+      # The values given for the declared names, in order, up to the first
+      # name without one.
       # @return [Array<String>]
       # @api public
       def to_a
-        @values[0, [@names.size, @values.size].min]
+        out = Array.new(0) { "" }
+        @names.each do |n|
+          value = @by_name[n]
+          break if value.nil?
+
+          out << value
+        end
+        out
       end
     end
 
@@ -181,8 +219,9 @@ module Cybertrain
       values
     end
 
-    # Runs the task named name (its prerequisites first, each once, as
-    # Rake's invoke does) with values as its arguments, in this process:
+    # Runs the task named name (its prerequisites first, each once per
+    # call, as Rake's invoke does; a prerequisite reached again while it
+    # is still running is a cycle: an error and 1) with values as its arguments, in this process:
     # the database must be connected already. What a test calls; the binary
     # goes through Main.run, which connects it. An exception from a task is
     # printed as `NAME failed: MESSAGE` and answers 1; `exit(n)` answers n
@@ -196,28 +235,44 @@ module Cybertrain
     #   none has the name
     # @api public
     def self.invoke(name, values = Array.new(0) { "" })
-      done = Array.new(0) { "" }
-      invoke_once(name, values, done)
-    end
-
-    # invoke, skipping the tasks in done (and adding each one it runs).
-    def self.invoke_once(name, values, done)
       index = index_of(name)
       if index < 0
         puts "Don't know how to build task '#{name}'"
         return 1
       end
+      task = TASKS[index]
+      invoke_once(task, Arguments.new(task.task_arg_names, values), Array.new(0) { "" }, Array.new(0) { "" })
+    end
+
+    # Runs task with args unless it is in done, its prerequisites first;
+    # running is the chain being run (a cycle when task is in it).
+    def self.invoke_once(task, args, done, running)
+      name = task.task_name
       return 0 if done.include?(name)
 
-      done << name
-      task = TASKS[index]
-      task.task_prerequisites.each do |pre|
-        # A prerequisite runs without arguments (Rake passes it the same
-        # ones only when the names match; nothing here relies on that).
-        status = invoke_once(pre, Array.new(0) { "" }, done)
-        return status unless status.zero?
+      if running.include?(name)
+        puts "Circular dependency detected: TOP => #{running.join(" => ")} => #{name}"
+        return 1
       end
-      run_task(task, Arguments.new(task.task_arg_names, values))
+      running << name
+      status = 0
+      task.task_prerequisites.each do |pre|
+        next unless status.zero?
+
+        index = index_of(pre)
+        if index < 0
+          puts "Don't know how to build task '#{pre}'"
+          status = 1
+          next
+        end
+        pre_task = TASKS[index]
+        status = invoke_once(pre_task, Arguments.shared(pre_task.task_arg_names, args), done, running)
+      end
+      running.pop
+      return status unless status.zero?
+
+      done << name
+      run_task(task, args)
     end
 
     # The begin/rescue sits in this plain method, which calls the stored

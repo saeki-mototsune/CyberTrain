@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 3c77c325cb1e14da70eab5ae096836adaede8d2352c941be998e067b7b078a41
+source_sha256: 58fbe10d7763d23490bcd257d3d7f4c0a2f6f2001522499224b556271ef7b5a6
 ---
 # バックグラウンド処理と運用
 
@@ -254,8 +254,8 @@ $ ./blog -T
 ### 実行と引数
 
 - **名前。** `namespace :comments` の中のタスクは `comments:prune` です。どの名前空間にも入っていないタスクは、自分の名前のままです。`./<app> -T` は `rake -T` と同じく、`desc` のあるタスクを名前順に一覧にします。`./<app> help` も、組み込みのコマンドの後にそれらを並べます。
-- **引数。** タスク名の後の語がその引数で、宣言した名前に順に渡されます。`args[:days]` は String で、コマンドラインになければ nil です。`args.fetch(:days, "30")` はデフォルトを与え、`args.to_a` は宣言した分の値を、`args.extras` はそれを超えた語を返します。Rake の書き方 `./<app> comments:prune[7]` も使えます。`t.name` は完全な名前、`t.comment` は `desc` です。
-- **前提タスク。** `task :report => [:prune]` や `task :x, [:a] => [:prune]` は先に `prune` を実行します。1 回の呼び出しで各タスクは 1 回だけ実行され、名前は Rake と同じく、囲んでいる名前空間から先に探されます。`=> :environment` は受け付けますが、何もしません。アプリケーションは常に読み込まれているからです。
+- **引数。** タスク名の後の語がその引数で、宣言した名前に順に渡されます。`args[:days]` は String で、コマンドラインになければ nil です。`args.fetch(:days, "30")` はデフォルトを与え（`args.fetch(:days)` は、ないとき Hash#fetch と同じく KeyError を投げます）、`args.to_a` は宣言した分の値を、`args.extras` はそれを超えた語を返します。Rake の書き方 `./<app> comments:prune[7]` も使えます。`t.name` は完全な名前、`t.comment` は `desc` です。
+- **前提タスク。** `task :report => [:prune]` や `task :x, [:a] => [:prune]` は先に `prune` を実行します。1 回の呼び出しで各タスクは 1 回だけ実行され、名前は Rake と同じく、囲んでいる名前空間から先に探されます。前提タスクには、Rake と同じく、タスクと同じ名前の引数の値が渡されます。循環は gen が拒否します。`=> :environment` は受け付けますが、何もしません。アプリケーションは常に読み込まれているからです。
 - **終了ステータス。** ブロックが戻れば 0、`exit(n)` なら `n`、`abort("message")` はメッセージを出力して 1 です。例外が出ると `comments:prune failed: MESSAGE` を出力して 1 になります。
 - **用意されるもの。** `Cybertrain::DB` はプール 1 で接続され、設定したログのレベルと形式、タイムゾーンが効き、ビューも設定されます（`render_partial` が使えます）。サーバー、スケジューラー、ジョブスレッド、フィードはどれも始まりません。
 

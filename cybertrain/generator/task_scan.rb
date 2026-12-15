@@ -72,7 +72,7 @@ module Cybertrain
 
       # The first command-line words the binary answers itself (Tasks::BUILTIN_WORDS).
       BUILTIN_WORDS = ["server", "worker", "feeds", "migrate", "db", "jobs", "console", "dbconsole", "help",
-                       "dev-address"].freeze
+                       "--help", "-h", "-T", "dev-address"].freeze
 
       # Sorted "lib/tasks/<rel>.rake" paths under root ([] without the
       # directory).
@@ -173,6 +173,26 @@ module Cybertrain
             end
           end
         end
+        all = Array.new(0) { TaskScan.empty_def }
+        files.each { |f| f.tasks.each { |t| all << t } }
+        all.each { |t| check_cycle(all, t, Array.new(0) { "" }) }
+        nil
+      end
+
+      # Refuses a prerequisite chain from task that comes back to a task in
+      # path (the names above it): Rake fails at run time; gen says where.
+      def self.check_cycle(all, task, path)
+        if path.include?(task.full_name)
+          chain = Array.new(0) { "" }
+          path.each { |n| chain << n }
+          chain << task.full_name
+          raise Error, "#{task.task_file}:#{task.task_line}: task #{task.full_name} depends on itself (#{chain.join(" => ")})"
+        end
+        path << task.full_name
+        task.prerequisites.each do |pre|
+          all.each { |t| check_cycle(all, t, path) if t.full_name == pre }
+        end
+        path.pop
         nil
       end
 
@@ -205,7 +225,7 @@ module Cybertrain
         i = 0
         while i < lines.size
           raw = lines[i]
-          line = raw.strip
+          line = TaskScan.without_comment(raw.strip)
           indent = SourceText.indent_of(raw)
           lineno = i + 1
           if skip_indent >= 0
@@ -306,18 +326,75 @@ module Cybertrain
         name
       end
 
-      # The string literal of `desc "..."`, as written.
+      # The string literal of `desc "..."`, as written: one literal, its
+      # escapes kept (`"Delete \"old\" rows"`), no interpolation.
       def self.desc_literal(rel, lineno, line)
         rest = line.delete_prefix("desc").strip
         rest = rest.delete_prefix("(").delete_suffix(")").strip if rest.start_with?("(")
         quote = rest[0, 1]
-        unless (quote == "\"" || quote == "'") && rest.size >= 2 && rest.end_with?(quote) &&
-               rest[1, rest.size - 2].to_s.index(quote).nil?
-          raise Error, "#{rel}:#{lineno}: desc takes one string literal"
+        close = quote == "\"" || quote == "'" ? literal_end(rest, 0) : -1
+        raise Error, "#{rel}:#{lineno}: desc takes one string literal" unless close == rest.size - 1
+        if quote == "\"" && interpolates?(rest)
+          raise Error, "#{rel}:#{lineno}: a desc may not interpolate (it is read by gen)"
         end
-        raise Error, "#{rel}:#{lineno}: a desc may not interpolate (it is read by gen)" unless rest.index("\#{").nil?
 
         rest
+      end
+
+      # The index of the quote that closes the string literal opening at
+      # text[start], -1 when none does (a backslash escapes the next
+      # character).
+      def self.literal_end(text, start)
+        quote = text[start, 1]
+        i = start + 1
+        while i < text.size
+          ch = text[i, 1]
+          if ch == "\\"
+            i += 2
+            next
+          end
+          return i if ch == quote
+
+          i += 1
+        end
+        -1
+      end
+
+      # Whether a double-quoted literal holds `#{`, `#@` or `#$` not escaped.
+      def self.interpolates?(text)
+        i = 0
+        while i < text.size - 1
+          ch = text[i, 1]
+          if ch == "\\"
+            i += 2
+            next
+          end
+          nxt = text[i + 1, 1]
+          return true if ch == "#" && (nxt == "{" || nxt == "@" || nxt == "$")
+
+          i += 1
+        end
+        false
+      end
+
+      # A stripped line without a trailing `# comment` (a `#` outside a
+      # string literal, at the start or after a space).
+      def self.without_comment(line)
+        i = 0
+        while i < line.size
+          ch = line[i, 1]
+          if ch == "\"" || ch == "'"
+            close = literal_end(line, i)
+            return line if close < 0
+
+            i = close + 1
+            next
+          end
+          return line[0, i].to_s.rstrip if ch == "#" && (i.zero? || line[i - 1, 1] == " ")
+
+          i += 1
+        end
+        line
       end
 
       # A task line read: its name, arguments, prerequisites and block.
@@ -432,11 +509,11 @@ module Cybertrain
             tokens << "=>"
             i += 2
           elsif ch == "\"" || ch == "'"
-            close = text.index(ch, i + 1)
-            raise Error, "#{rel}:#{lineno}: a string is not closed" if close.nil?
+            close = literal_end(text, i)
+            raise Error, "#{rel}:#{lineno}: a string is not closed" if close < 0
 
             value = text[i + 1, close - i - 1].to_s
-            raise Error, "#{rel}:#{lineno}: a name may not interpolate" unless value.index("\#{").nil?
+            raise Error, "#{rel}:#{lineno}: a name may not interpolate" if ch == "\"" && interpolates?(value)
 
             tokens << "\"#{value}"
             i = close + 1

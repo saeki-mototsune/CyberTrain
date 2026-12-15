@@ -62,8 +62,7 @@ whole suite before you finish.
    is empty after `cybertrain spin run gen`.
 3. `script/gate` passes, run from the repository root.
 4. `cybertrain build` succeeds when the change touches
-   `bin/blog.rb` (or `app/commands/`): the test program does not
-   compile it.
+   `bin/blog.rb`: the test program does not compile it.
 
 A page that works in `cybertrain server` is not proof: right after
 an edit it is served by a CRuby preview, which accepts Ruby that
@@ -80,11 +79,12 @@ compiled binary serves it; its background build logs to
   `config/importmap.rb`.
 - `db/migrate/` (migrations you write) and `db/schema.rb` (written
   by `cybertrain db migrate`; do not edit it by hand).
-- `bin/blog.rb`: the program. Its `require` lines, operational
-  commands (`Cybertrain::Main.command`: `touch`, `user`), a job
-  handler (`Job.handle("touch")`). `bin/db.rb` must require the same
-  subsystems.
-- `app/commands/`: the code of the `user` command.
+- `bin/blog.rb`: the program. Its `require` lines, a job handler
+  (`Job.handle("touch")`) and the first-run warning. `bin/db.rb` must
+  require the same subsystems.
+- `lib/tasks/*.rake`: tasks in Rake's DSL (`touch`, `user`,
+  `user:admin`, `user:unadmin`), run as `./blog NAME ARGS...`;
+  `./blog -T` lists them. gen rewrites them into `gen/tasks/`.
 - `gen/`: **generated, never edit by hand.** Change the source and
   run `SPIN_DEBUG=1 cybertrain spin run gen`. It is committed because
   `spin build` compiles what is checked in.

@@ -89,6 +89,24 @@ Cybertrain::Tasks.define("report:failing", "", [], ["raises", "report:one"]) do 
   SEEN << "ran #{t.name}"
 end
 
+# A prerequisite gets the values of the names it shares with its task.
+Cybertrain::Tasks.define("report:header", "", ["format", "title"], []) do |_t, args|
+  SEEN << "header #{args.fetch(:format, "-")} #{args.fetch(:title, "-")} #{args.to_a.size}"
+end
+
+Cybertrain::Tasks.define("report:titled", "", ["title", "format"], ["report:header"]) do |_t, args|
+  SEEN << "titled #{args.fetch(:title)}"
+end
+
+# fetch without a default raises KeyError for a missing argument.
+Cybertrain::Tasks.define("needs", "", ["what"], []) do |_t, args|
+  SEEN << "needs #{args.fetch(:what)}"
+end
+
+# A cycle gen refuses (Gen::TaskScan); defined by hand, it fails when run.
+Cybertrain::Tasks.define("loop:a", "", [], ["loop:b"]) { |_t, _a| nil }
+Cybertrain::Tasks.define("loop:b", "", [], ["loop:a"]) { |_t, _a| nil }
+
 # A partial under the development views root (app/views beside the
 # program's working directory), rendered by a command as a mail body or a
 # broadcast would be.
@@ -235,6 +253,26 @@ test "prerequisites run first, each once" do
   assert_equal 0, run(["report:all", "csv"])
   assert_equal ["ran report:one", "ran report:two", "ran report:all as csv: every report"], SEEN[base, 3]
   assert_equal base + 3, SEEN.size
+end
+
+test "a prerequisite gets the arguments it shares by name" do
+  base = SEEN.size
+  assert_equal 0, run(["report:titled", "Weekly", "csv"])
+  assert_equal ["header csv Weekly 2", "titled Weekly"], SEEN[base, 2]
+  assert_equal 0, run(["report:titled", "Daily"])
+  assert_equal ["header - Daily 0", "titled Daily"], SEEN[base + 2, 2]
+end
+
+test "fetch without a default raises KeyError for a missing argument" do
+  base = SEEN.size
+  assert_equal 0, run(["needs", "coffee"])
+  assert_equal "needs coffee", SEEN[base]
+  assert_equal 1, run(["needs"])
+  assert_equal base + 1, SEEN.size
+end
+
+test "a cycle of prerequisites is an error" do
+  assert_equal 1, run(["loop:a"])
 end
 
 test "a failing prerequisite stops the task" do

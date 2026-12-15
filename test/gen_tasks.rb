@@ -117,6 +117,19 @@ test "refusals name the file and line" do
   puts refusal({ "lib/tasks/x.rake" => "namespace :ns do\n  task :a do\n  end\n" })
   puts refusal({ "lib/tasks/x.rake" => "task :a do\n  puts 1\n" })
   puts refusal({ "lib/tasks/x.rake" => "namespace ns do\nend\n" })
+  puts refusal({ "lib/tasks/x.rake" => "task \"-T\" do\nend\n" })
+  puts refusal({ "lib/tasks/x.rake" => "desc \"\#@x\"\ntask :a do\nend\n" })
+  puts refusal({ "lib/tasks/x.rake" => "task a: :b do\nend\n\ntask b: :c do\nend\n\ntask c: :a do\nend\n" })
+end
+
+test "comments after a declaration, escaped quotes and \#@ outside a double-quoted desc are read" do
+  out = outputs({ "lib/tasks/x.rake" => "namespace :ns do # the namespace\n" \
+                                        "  desc \"Delete \\\"old\\\" rows # not a comment\" # a comment\n" \
+                                        "  task :a, [:n] do |t, args| # why\n" \
+                                        "  end # done\n\n" \
+                                        "  desc 'costs #@ nothing'\n" \
+                                        "  task :b do\n  end\nend # ns\n" })
+  print out["gen/tasks/x.rb"]
 end
 
 Cybertrain::Test.run!

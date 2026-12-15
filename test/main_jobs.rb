@@ -65,7 +65,7 @@ def job_field(id, column)
 end
 
 test "jobs is a built-in word, in the usage" do
-  assert Cybertrain::Main::BUILTIN_WORDS.include?("jobs")
+  assert Cybertrain::Tasks::BUILTIN_WORDS.include?("jobs")
   assert_includes Cybertrain::Main.usage("blog"), "  ./blog jobs COMMAND      list [STATE] | retry ID | retry --all | discard ID | delete ID\n"
   assert_equal "task \"jobs\": jobs is a built-in command",
                assert_raises("ArgumentError") { Cybertrain::Tasks.define("jobs", "x", [], []) { |_t, _a| nil } }

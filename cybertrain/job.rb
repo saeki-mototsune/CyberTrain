@@ -65,7 +65,7 @@ module Cybertrain
   # @api public
   module Job
     # One registered handler. Distinctive accessor names and no #call
-    # (spikes/NOTES.md rules 10/34/40), like Main::Command.
+    # (spikes/NOTES.md rules 10/34/40), like Tasks::Task.
     class Handler
       # handler_run_block: the Proc that runs a job, given its {Job::Run}
       # ({Job.handle}'s payload block is wrapped in one).
