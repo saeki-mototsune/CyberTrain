@@ -86,8 +86,10 @@ module Cybertrain
         src << emit_persistence(model, table, scopes, encrypted, enums)
         src << emit_dispatch(table, plans, methods, validated.counter_columns, dialect)
         src << emit_validations(model, table, validated.condition_methods, validated.custom_validations, encrypted,
-                                enums)
+                                enums, plans)
         src << emit_secure_tokens(validated.secure_tokens)
+        keys = emit_custom_validation_keys(validated.custom_validations)
+        src << "\n" << keys unless keys == ""
         src << "end\n"
         src
       end
@@ -108,13 +110,14 @@ module Cybertrain
       # lines) and run_custom_validations (its `validate` lines) when the
       # file has any. Each name is a method the model has
       # (ModelValidation.check_validation_methods).
-      def self.emit_validations(model, table, names, validations, encrypted, enums = ModelInfo.no_enums)
+      def self.emit_validations(model, table, names, validations, encrypted, enums = ModelInfo.no_enums,
+                                plans = ModelValidation.no_plans)
         src = +"\n"
         src << emit_unique_value_taken(model, table, encrypted)
         src << emit_validation_condition(names, "app/models/#{file_name(table.name)}")
         validated = Array.new(0) { "" }
         enums.each { |e| validated << e.enum_attr if e.enum_validate }
-        src << emit_custom_validations(validations, validated)
+        src << emit_custom_validations(validations, validated, plans)
         enums.each { |e| src << EnumEmitter.enum_validation_method(model, e) if e.enum_validate }
         src
       end
@@ -182,13 +185,14 @@ module Cybertrain
       # methods allow it. "" without any: the stub stays. An enum's
       # `validate:` (`enums`: the attributes) runs first, as Rails declares
       # its inclusion validation at the `enum` line.
-      def self.emit_custom_validations(validations, enums = Array.new(0) { "" })
+      def self.emit_custom_validations(validations, enums = Array.new(0) { "" }, plans = ModelValidation.no_plans)
         return "" if validations.empty? && enums.empty?
 
         src = +"\n"
         src << "  def run_custom_validations(context)\n"
         enums.each { |name| src << "    #{name}__enum_validate\n" }
         validations.each do |v|
+          call = custom_validation_call(v, plans)
           checks = Array.new(0) { "" }
           if v.on != ""
             contexts = v.on.split(" ").map { |name| "context == :#{name}" }
@@ -196,13 +200,62 @@ module Cybertrain
           end
           checks << "self.#{v.condition_if}" if v.condition_if != ""
           checks << "!self.#{v.condition_unless}" if v.condition_unless != ""
-          src << "    self.#{v.name}"
+          if v.kind == :associated && !checks.empty?
+            src << "    if #{checks.join(" && ")}\n"
+            src << "      #{call}\n"
+            src << "    end\n"
+            next
+          end
+          src << "    #{call}"
           src << " if " << checks.join(" && ") unless checks.empty?
           src << "\n"
         end
         src << "    nil\n"
         src << "  end\n"
         src
+      end
+
+      # The statement run_custom_validations runs for one entry: the
+      # `validate` method; a validator class built with the line's options
+      # (D145: Spinel cannot look a class up by name, so gen names it);
+      # for validates_associated, the association's records' valid?.
+      def self.custom_validation_call(v, plans)
+        case v.kind
+        when :with, :rule then "#{v.name}.new({#{v.options == "" ? "" : " #{v.options} "}}).validate(self)"
+        when :associated
+          many = false
+          plans.each { |plan| many = plan.kind == :has_many if plan.name == v.name }
+          if many
+            "add_associated_error(:#{v.name}) if self.#{v.name}.to_a.map { |r| r.valid? }.include?(false)"
+          else
+            "add_associated_error(:#{v.name}) if !self.#{v.name}.nil? && !self.#{v.name}.valid?"
+          end
+        else "self.#{v.name}"
+        end
+      end
+
+      # `custom_validation_keys :email`: the `validates` keys of the model
+      # file that name its validators, so Model.validates takes them. ""
+      # without any.
+      def self.emit_custom_validation_keys(validations)
+        keys = Array.new(0) { "" }
+        validations.each do |v|
+          next unless v.kind == :rule
+
+          base = v.name.delete_suffix("Validator")
+          key = +""
+          i = 0
+          while i < base.size
+            ch = base[i, 1]
+            key << "_" if i > 0 && ch >= "A" && ch <= "Z"
+            key << ch.downcase
+            i += 1
+          end
+          keys << key unless keys.include?(key)
+        end
+        return "" if keys.empty?
+
+        "  custom_validation_keys #{keys.map { |k| ":#{k}" }.join(", ")}\n"
       end
 
       # The `when` keys of read_attribute / write_attribute for a column: its

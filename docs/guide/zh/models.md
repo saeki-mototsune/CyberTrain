@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
+source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
 ---
 # 模型与数据库
 
@@ -499,7 +499,42 @@ class Booking
 end
 ```
 
-`validate :method` 行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:`（两种行都可用）接受一个 Symbol，指向模型的方法、列或关联；生成器不使用 `send`，而是写出调用它的 `case` 表，并拒绝不属于这三者的名字。lambda、`:if => :x` 和 `"if": :x` 会让生成器停下，并提示改为指定方法名；模型文件中未定义的 `validate` 名字也一样。不提供 `validates_with`、`validates_each` 和 `validates_associated`。
+`validate :method` 行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:`（两种行都可用）接受一个 Symbol，指向模型的方法、列或关联；生成器不使用 `send`，而是写出调用它的 `case` 表，并拒绝不属于这三者的名字。lambda、`:if => :x` 和 `"if": :x` 会让生成器停下，并提示改为指定方法名；模型文件中未定义的 `validate` 名字也一样。
+
+### 自定义校验器
+
+```ruby
+# app/validators/goodness_validator.rb
+class GoodnessValidator < Cybertrain::RecordValidator
+  def validate(record)
+    if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
+      record.errors.add(:base, "This person is evil")
+    end
+  end
+end
+
+# app/validators/email_validator.rb
+class EmailValidator < Cybertrain::EachValidator
+  def validate_each(record, attribute, value)
+    record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
+  end
+end
+
+class Person
+  validates_with GoodnessValidator, fields: [:first_name, :last_name]
+  validates :email, presence: true, email: true
+  validates_each :first_name, :last_name do |record, attr, value|
+    record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
+  end
+  validates_associated :notes
+end
+```
+
+`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 对应 Rails 的 `ActiveModel::Validator` 和 `ActiveModel::EachValidator`（`Cybertrain::Validator` 这个名字已被内置规则占用）。Spinel 无法在程序运行时按名字查找类，所以 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
+
+`validates_each` 接受 `allow_nil:`、`allow_blank:`、`on:`、`if:` 和 `unless:`，并在声明的位置与 `validates` 规则一起运行。在 Spinel 下，其块中的 `record` 被类型化为普通模型：请通过 `value` 或 `record.read_attribute` 读取值，而不要用模型自己的读取方法。`validates_associated` 在关联的某条记录（`has_many` 则为每一条）无效时，给该关联加上「is invalid」。
+
+顺序与 Rails 不同。Rails 按声明顺序运行所有校验；这里先运行 `validates` 规则和 `validates_each` 块，然后是 `validate` 方法、`validates_with` 类、校验器键和 `validates_associated` 检查，每组内部按声明顺序。
 
 ## 变更追踪（dirty tracking）
 

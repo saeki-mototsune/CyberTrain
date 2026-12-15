@@ -10,7 +10,8 @@ module Cybertrain
     # Writes gen/app.rb, the one file an app's binaries require to load
     # everything: generated models, routes, assets and locales, the app's helpers and
     # components with their generated tables, the console tables, the
-    # generated controllers, then the app's own models, jobs
+    # generated controllers, then the app's validators (app/validators)
+    # and own models, jobs
     # (application_job first) with their generated half (gen/jobs.rb),
     # mailers (app/mailers, application_mailer first, then gen/mailers.rb
     # when there is a mailer class) and controllers (application_controller
@@ -58,6 +59,9 @@ module Cybertrain
         lines << "components"
         lines << "console"
         lines << "controllers"
+        # The app's validator classes (Rails' app/validators), which the
+        # generated models call by name (D145).
+        rb_files(root, "app/validators").each { |f| lines << "../#{f}" }
         model_concerns = concern_files(root, "app/models")
         model_concerns.each { |f| lines << "concerns/#{f.delete_prefix("app/")}" }
         loose = loose_files(root, "app/models", model_concerns)

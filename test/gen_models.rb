@@ -3689,7 +3689,7 @@ test "an open bracket in a validates Regexp does not swallow the lines after it"
 end
 
 test "validate and validates as plain code are not the macros" do
-  source = "class Post\n  def x\n    validate :nope\n  end\n  validate = 1\n  validates_with Foo\n  validate :ok\n" \
+  source = "class Post\n  def x\n    validate :nope\n    validates_with Foo\n  end\n  validate = 1\n  validate :ok\n" \
            "  def ok = nil\nend\n"
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)
   assert_equal ["ok"], info.custom_validations.map { |x| x.name }
@@ -3771,6 +3771,93 @@ test "acceptance: false needs no attribute; a private or parameterized reader of
     virtual_emit("  validates :terms, acceptance: true\n  private\n\n  def terms = \"1\"\n")
   end
   assert_includes msg, "public reader without parameters"
+end
+
+def custom_infos(body)
+  Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", "class Post\n#{body}end\n").custom_validations
+end
+
+test "the validates keys the scan knows are Model.validates' rules and options" do
+  require "cybertrain/validator"
+  assert_equal (Cybertrain::Validator::RULES + Cybertrain::Validator::COMMON_OPTIONS).map { |k| k.to_s }.sort,
+               Cybertrain::Gen::ModelScan::VALIDATES_KEYS.sort
+end
+
+test "validates_with, a validator key and validates_associated join the validate methods in order" do
+  v = custom_infos("  validate :a\n  validates_with Checks::Goodness, Other, fields: [:x, :y], on: :update, if: :ok?\n" \
+                   "  validates :title, :body, presence: true, email: true, allow_nil: true, on: [:create, :x]\n" \
+                   "  validates :title, word_count: { maximum: 2, message: \"x, y\" }, strict: true, unless: :ok?\n" \
+                   "  validates :title, words: 1..3, range_list: [1, 2], pattern: /a/, off: false, gone: nil\n" \
+                   "  validates_associated :comments, :author, unless: :ok?\n")
+  assert_equal [:method, :with, :with, :rule, :rule, :rule, :rule, :rule, :associated, :associated], v.map { |x| x.kind }
+  assert_equal ["a", "Checks::Goodness", "Other", "EmailValidator", "EmailValidator", "WordCountValidator",
+                "WordsValidator", "RangeListValidator", "PatternValidator", "comments", "author"].first(3) +
+               ["EmailValidator", "WordCountValidator", "WordsValidator", "RangeListValidator", "PatternValidator",
+                "comments", "author"], v.map { |x| x.name }
+  assert_equal ["", "fields: [:x, :y]", "fields: [:x, :y]", "attributes: [:title, :body], allow_nil: true",
+                "attributes: [:title], strict: true, maximum: 2, message: \"x, y\"", "attributes: [:title], in: 1..3",
+                "attributes: [:title], in: [1, 2]", "attributes: [:title], with: /a/", "", ""], v.map { |x| x.options }
+  assert_equal ["", "update", "update", "create x", "", "", "", "", "", ""], v.map { |x| x.on }
+  assert_equal ["", "ok?", "ok?", "", "", "", "", "", "", ""], v.map { |x| x.condition_if }
+  assert_equal ["", "", "", "", "ok?", "", "", "", "ok?", "ok?"], v.map { |x| x.condition_unless }
+end
+
+test "run_custom_validations calls the validators gen names and checks the associations" do
+  src = virtual_emit("  validates_with Goodness, fields: [:title]\n  validates :title, email: true, on: :x\n" \
+                     "  validates_associated :comments, if: :ready?\n  def ready? = true\n")
+  assert_includes src, <<~'RUBY'.gsub(/^/, "  ")
+    def run_custom_validations(context)
+      Goodness.new({ fields: [:title] }).validate(self)
+      EmailValidator.new({ attributes: [:title] }).validate(self) if context == :x
+      if self.ready?
+        add_associated_error(:comments) if self.comments.to_a.map { |r| r.valid? }.include?(false)
+      end
+      nil
+    end
+  RUBY
+  assert_includes src, "\n  custom_validation_keys :email\nend\n"
+  comment = Cybertrain::Gen::ModelScan.scan_source("app/models/comment.rb",
+                                                   "class Comment\n  validates_associated :post\nend\n")
+  csrc = Cybertrain::Gen::ModelsEmitter.outputs(model_spec_schema, [comment])["gen/models/comment.rb"]
+  assert_includes csrc, "    add_associated_error(:post) if !self.post.nil? && !self.post.valid?\n"
+  assert_not_includes csrc, "custom_validation_keys"
+end
+
+test "a validator class no app file defines, or an association validates_associated does not have, raises" do
+  infos = [Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb",
+                                                  "class Post\n  validates :title, email: true\nend\n")]
+  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelValidation.check_validator_classes(infos, ["Other"]) }
+  assert_equal "app/models/post.rb:2: validates: the rule needs EmailValidator, which no file of app/validators or " \
+               "app/models defines: define class EmailValidator < Cybertrain::EachValidator in app/validators", msg
+  assert_nil Cybertrain::Gen::ModelValidation.check_validator_classes(infos, ["EmailValidator"])
+  msg = assert_raises("ModelScan::Error") { virtual_emit("  validates_associated :tags\n") }
+  assert_equal "app/models/post.rb:2: validates_associated :tags names no association of Post: declare it with " \
+               "has_many, has_one or belongs_to", msg
+end
+
+test "malformed validates_with and validates_associated lines raise" do
+  [
+    ["validates_with A, :b", "validates_with takes validator classes, then literal options (got :b)"],
+    ["validates_with if: :x?", "validates_with takes a validator class: validates_with GoodnessValidator"],
+    ["validates_with A, on: \"x\"", "validates_with: on: takes a context name (a Symbol) or an Array of them (got \"x\")"],
+    ["validates_with A,", "validates_with must be one line: validates_with Klass, key: value"],
+    ["validates_associated :a, message: \"x\"",
+     "validates_associated takes association names, then on:, if:, unless: (got message: \"x\")"],
+    ["validates :title, email: true, on: \"x\"",
+     "validates: on: takes a context name (a Symbol) or an Array of them (got \"x\")"]
+  ].each do |line, text|
+    assert_equal "app/models/post.rb:3: #{text}", validation_error(line)
+  end
+end
+
+test "the if: / unless: of a validates_each line join the condition table" do
+  info = Cybertrain::Gen::ModelScan.scan_source(
+    "app/models/post.rb",
+    "class Post\n  validates_each :title, if: :ready? do |record, attr, value|\n" \
+    "    record.errors.add(attr, \"x\") if value.nil?\n  end\n  def ready? = true\nend\n"
+  )
+  assert_equal ["ready?"], info.condition_methods
+  assert_equal [], info.custom_validations.map { |x| x.name }
 end
 
 test "unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive" do

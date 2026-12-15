@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
+source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
 ---
 # Modèles et base de données
 
@@ -978,8 +978,66 @@ la table `case` qui l’appelle plutôt que d’utiliser `send`, et refuse un no
 qui n’est aucun des trois. Une lambda,
 `:if => :x` et `"if": :x` arrêtent le générateur avec un message qui demande
 de nommer une méthode, tout comme un nom de `validate` que le fichier du
-modèle ne définit pas. `validates_with`, `validates_each` et
-`validates_associated` ne sont pas disponibles.
+modèle ne définit pas.
+
+### Validateurs personnalisés
+
+```ruby
+# app/validators/goodness_validator.rb
+class GoodnessValidator < Cybertrain::RecordValidator
+  def validate(record)
+    if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
+      record.errors.add(:base, "This person is evil")
+    end
+  end
+end
+
+# app/validators/email_validator.rb
+class EmailValidator < Cybertrain::EachValidator
+  def validate_each(record, attribute, value)
+    record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
+  end
+end
+
+class Person
+  validates_with GoodnessValidator, fields: [:first_name, :last_name]
+  validates :email, presence: true, email: true
+  validates_each :first_name, :last_name do |record, attr, value|
+    record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
+  end
+  validates_associated :notes
+end
+```
+
+`Cybertrain::RecordValidator` et `Cybertrain::EachValidator` sont
+`ActiveModel::Validator` et `ActiveModel::EachValidator` de Rails (le nom
+`Cybertrain::Validator` est pris par les règles intégrées). Spinel ne sait
+pas trouver une classe par son nom pendant que le programme tourne&nbsp;:
+gen lit donc les lignes `validates_with` et les clés des lignes
+`validates` qui ne sont pas une règle intégrée (`email:` désigne
+`EmailValidator`), et écrit les appels dans le modèle généré&nbsp;:
+`EmailValidator.new({ attributes: [:email] }).validate(self)`. Les options
+sont copiées telles qu’écrites et doivent donc être des littéraux&nbsp;; une
+valeur Array ou Range devient `in:`, toute autre `with:`, comme dans Rails.
+gen s’arrête quand aucun fichier de `app/validators` ou `app/models` ne
+définit la classe, et `app/validators` est chargé avant les modèles. `on:`,
+`if:` et `unless:` agissent sur ces lignes comme sur les lignes `validate`,
+et `allow_nil:`, `allow_blank:` et `strict:` arrivent dans les options du
+validateur.
+
+`validates_each` prend `allow_nil:`, `allow_blank:`, `on:`, `if:` et
+`unless:` et s’exécute là où il est déclaré, parmi les règles `validates`.
+Sous Spinel, le `record` de son bloc est typé comme un simple modèle&nbsp;:
+lisez les valeurs par `value` ou `record.read_attribute`, pas par les
+lecteurs du modèle lui-même. `validates_associated` ajoute «&nbsp;is
+invalid&nbsp;» à l’association quand l’un de ses enregistrements (chaque
+enregistrement d’un `has_many`) est invalide.
+
+L’ordre diffère de Rails, qui exécute toutes les validations dans l’ordre de
+déclaration&nbsp;: ici, les règles `validates` et les blocs `validates_each`
+passent d’abord, puis les méthodes `validate`, les classes `validates_with`,
+les clés de validateurs et les contrôles `validates_associated`, chaque
+groupe dans l’ordre de déclaration.
 
 ## Suivi des modifications (dirty tracking)
 

@@ -78,6 +78,12 @@ module Cybertrain
     # model name => the index its next validator goes to.
     MODEL_CONCERN_AT = {}
     CALLBACKS = {}    # "Post:before_save" => Array<Proc>; each block takes the record
+    # model name => the blocks of its `validates_each` calls, in order; each
+    # takes the record, the attribute and its value.
+    EACH_BLOCKS = {}
+    # model name => the keys of its `validates` lines that name an app's
+    # validator (`email:` for EmailValidator), written by gen.
+    CUSTOM_VALIDATION_KEYS = {}
     # What generated from_row passes to new: never written to (initialize
     # skips assign_attributes for an empty Hash), so one serves every row.
     NO_ATTRIBUTES = {}
@@ -136,7 +142,8 @@ module Cybertrain
     # @raise [ArgumentError] for an unknown option or a malformed value
     # @api public
     def self.validates(*args)
-      built = Validator.build_all(args)
+      custom = CUSTOM_VALIDATION_KEYS[self.name]
+      built = Validator.build_all(args, custom.nil? ? Array.new(0) { :base } : custom)
       list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
       starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
       if MODEL_CONCERN_AT.key?(self.name)
@@ -197,6 +204,70 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.validate(*args) = nil
+
+    # Rails' `validates_with GoodnessValidator, fields: [:name]`: gen reads
+    # the line and writes the call into run_custom_validations (see
+    # {RecordValidator}); at run time this method does nothing. The
+    # options are literals; on:, if: and unless: work as on {.validate}.
+    # @param args [Array<Class, Hash>]
+    # @return [nil]
+    # @api public
+    def self.validates_with(*args) = nil
+
+    # Rails' `validates_associated :comments`: each associated record
+    # (every one of a has_many) must be valid, else the association gets
+    # "is invalid". gen writes the check into run_custom_validations; at
+    # run time this method does nothing.
+    # @param args [Array<Symbol, Hash>]
+    # @return [nil]
+    # @api public
+    def self.validates_associated(*args) = nil
+
+    # Rails' `validates_each`: the block is called with the record, the
+    # attribute and its value for each attribute, in the order the rules
+    # were declared, and adds to `record.errors` itself. Takes allow_nil:,
+    # allow_blank:, on:, if: and unless:. Under Spinel the block's record is
+    # typed Cybertrain::Model: read attributes through `value` or
+    # `record.read_attribute`, not the model's own readers.
+    # @example
+    #   validates_each :name, :surname do |record, attr, value|
+    #     record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
+    #   end
+    # @param args [Array<Symbol, Hash>]
+    # @return [nil]
+    # @raise [ArgumentError] without a block or for an unknown option
+    # @api public
+    def self.validates_each(*args, &block)
+      raise ArgumentError, "validates_each takes a block" if block.nil?
+
+      blocks = (EACH_BLOCKS[self.name] ||= [])
+      built = Validator.build_each(args, blocks.size)
+      blocks << block
+      list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
+      if MODEL_CONCERN_AT.key?(self.name)
+        at = MODEL_CONCERN_AT[self.name]
+        at = list.size if at > list.size
+        built.each_with_index { |v, k| list.insert(at + k, v) }
+        starts = (VALIDATES_STARTS[self.name] ||= Array.new(0) { 0 })
+        starts.each_with_index { |s, k| starts[k] = s + built.size if s >= at }
+        MODEL_CONCERN_AT[self.name] = at + built.size
+      else
+        built.each { |v| list << v }
+      end
+      nil
+    end
+
+    # Written by gen at the top of a model whose `validates` lines name an
+    # app's validator (`validates :email, email: true`): those keys are
+    # then no unknown option for {.validates}. Not for application code.
+    # @param keys [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.custom_validation_keys(*keys)
+      list = (CUSTOM_VALIDATION_KEYS[self.name] ||= Array.new(0) { :base })
+      keys.each { |k| list << k unless list.include?(k) }
+      nil
+    end
 
     # Encrypts columns at rest: `encrypts :api_key, :notes`. The generator
     # reads the line as text: the generated load_row decrypts each column
@@ -774,6 +845,23 @@ module Cybertrain
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive) = false
     def validation_condition?(name) = true
     def run_custom_validations(context) = nil
+
+    # Calls block number index of the model's `validates_each` calls (the
+    # :each Validator's rule).
+    # @api private
+    def run_each_block(index, attr, value)
+      EACH_BLOCKS[model_name][index].call(self, attr, value)
+      nil
+    end
+
+    # Adds "is invalid" to the association name: what gen's
+    # `validates_associated` check calls.
+    # @api private
+    def add_associated_error(name)
+      e = errors
+      e.add(name, I18n.error_message(e.model_key, name, :invalid))
+      nil
+    end
     def counter_cached? = false
     def counter_cache_columns = Array.new(0) { "" }
     # Dirty tracking (docs/design.md D138): the generated model answers
