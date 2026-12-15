@@ -191,8 +191,10 @@ module Cybertrain
       # model's Relation and as a class method of the model, so it must not
       # replace a method either already has (NOTES rule 34: one return type
       # per name). Every method of Cybertrain::Relation (public and private),
-      # every method the generated Relation defines (emit_relation), the
-      # class delegations (ModelsEmitter::DELEGATED), the generated class
+      # of Cybertrain::TypedRelation, which every generated Relation
+      # includes, and every method the generated Relation defines
+      # (emit_relation, its hooks included), the class delegations
+      # (ModelsEmitter::DELEGATED, Cybertrain::RelationDelegation), the generated class
       # methods (all, create, table_name, ...), the class methods of
       # Cybertrain::Model, and the Object methods both inherit that the
       # framework or Ruby calls (hash, inspect, to_s, then; raise and fail,
@@ -219,6 +221,8 @@ module Cybertrain
         includes preload preloaded empty?
         where not where_sql where_like where_between or order order_sql limit offset distinct none to_a each
         first last find_by find_by! find find_or_create_by find_or_initialize_by destroy_all find_each size
+        record_from_row empty_records record_column_names same_relation create_record build_record record_class_name
+        check_include dup
         all create create! from_row table_name column_names human_attribute_name new name class
         validates before_validation before_save after_save before_create after_create before_update
         after_update before_destroy after_destroy add_model_callback validators_for callbacks_for now_string

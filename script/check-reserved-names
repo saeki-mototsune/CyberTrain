@@ -149,12 +149,17 @@ helpers_missing = helper_names - Cybertrain::Gen::HelperScan::RESERVED_HELPER_NA
 # DELEGATED list, and the Relation methods association_emitter.rb writes),
 # and every class method of cybertrain/model.rb.
 require "cybertrain/generator/models_emitter"
-# relation.rb and the file it requires at its end that reopens Relation.
-relation_source = %w[relation.rb relation/aggregates.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
+# relation.rb and the files it requires at its end: aggregates.rb reopens
+# Relation, typed.rb holds TypedRelation, which every generated Relation
+# includes, and RelationDelegation, which every model class extends
+# (docs/design.md D137).
+relation_source = %w[relation.rb relation/aggregates.rb relation/typed.rb].map { |f| File.read(File.expand_path("../cybertrain/#{f}", __dir__)) }.join("\n")
 emitter_source = File.read(File.expand_path("../cybertrain/generator/models_emitter.rb", __dir__))
 scope_names = relation_source.scan(/^\s*def\s+(?!self\.)([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten
 scope_names.concat(relation_source.scan(/^\s*attr_reader\s+((?::\w+\s*,?\s*)+)/).flatten.join(" ").scan(/:(\w+)/).flatten)
 emitted_relation = emitter_source[/def self\.emit_relation\(.*?\n      end\n/m].to_s
+# The hooks TypedRelation calls, written into every Relation.
+emitted_relation += emitter_source[/def self\.emit_typed_relation_hooks\(.*?\n      end\n/m].to_s
 scope_names.concat(emitted_relation.scan(/src << "  def ([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
 scope_names.concat(emitter_source.scan(/src << "  def self\.([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
 # association_emitter.rb writes Relation methods too: emit_includes
@@ -166,6 +171,16 @@ association_source = File.read(File.expand_path("../cybertrain/generator/associa
   scope_names.concat(body.scan(/"(?:\\n)?  def ([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
 end
 scope_names.concat(Cybertrain::Gen::ModelsEmitter::DELEGATED)
+# DELEGATED documents RelationDelegation's methods: the two lists agree.
+typed_source = File.read(File.expand_path("../cybertrain/relation/typed.rb", __dir__))
+delegation_body = typed_source[/module RelationDelegation\n.*?\n  end\n/m].to_s
+abort "check-reserved-names: cybertrain/relation/typed.rb has no module RelationDelegation" if delegation_body.empty?
+delegation_names = delegation_body.scan(/^\s*def ([a-z_][A-Za-z0-9_]*[?!]?)\(/).flatten.sort
+unless delegation_names == Cybertrain::Gen::ModelsEmitter::DELEGATED.sort
+  abort "check-reserved-names: Cybertrain::RelationDelegation (cybertrain/relation/typed.rb) defines " \
+        "#{delegation_names.inspect}, ModelsEmitter::DELEGATED names #{Cybertrain::Gen::ModelsEmitter::DELEGATED.sort.inspect}; " \
+        "make them the same"
+end
 scope_names.concat(source.scan(/^\s*def\s+self\.([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
 scope_names = scope_names.uniq.sort
 scopes_missing = scope_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES
@@ -245,12 +260,12 @@ NAME_HOMES = {
   # module; compiled beside Request#format (a Symbol) in test/main.rb.
   "format" => %w[cybertrain/console/printer.rb cybertrain/request_format.rb cybertrain/dev/state_file.rb],
   "expect" => %w[cybertrain/mailer.rb cybertrain/params.rb],
-  # The generated Relation's `select(*names)` and the model class's
-  # delegating `def self.select(...)` (issue #358, docs/design.md D122):
-  # both answer the Relation. Kernel's and Enumerable's select answer
+  # TypedRelation's `select(*names)`, which every generated Relation
+  # includes, and RelationDelegation's `select(...)`, the model class's
+  # (issue #358, docs/design.md D122, D137): both answer the Relation. Kernel's and Enumerable's select answer
   # other types (rule 34); the compiled tests and examples/blog are the
   # check that they still compile beside it.
-  "select" => %w[cybertrain/generator/models_emitter.rb],
+  "select" => %w[cybertrain/relation/typed.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile
@@ -715,7 +730,7 @@ else
   end
   unless scopes_missing.empty?
     warn "check-reserved-names: a model's Relation or class already has #{scopes_missing.map(&:inspect).join(", ")} " \
-         "(cybertrain/relation.rb, relation/aggregates.rb, model.rb, model/bulk_writes.rb or what models_emitter.rb generates) but " \
+         "(cybertrain/relation.rb, relation/aggregates.rb, relation/typed.rb, model.rb, model/bulk_writes.rb or what models_emitter.rb generates) but " \
          "Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES (cybertrain/generator/model_scan.rb) does not refuse it as a scope name; add it"
   end
   unless helpers_missing.empty?
