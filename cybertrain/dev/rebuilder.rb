@@ -36,7 +36,7 @@ module Cybertrain
 
       # Set by `cybertrain server` when there is a fluxpinel: the command
       # that runs bin/gen.rb with it (Build.gen_interpreter, docs/design.md
-      # D143). The rebuilder then runs gen that way, in seconds, and neither
+      # D144). The rebuilder then runs gen that way, in seconds, and neither
       # checks nor compiles the gen binary.
       GEN_ENV = "CYBERTRAIN_GEN_COMMAND"
 

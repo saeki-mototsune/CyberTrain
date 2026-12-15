@@ -209,7 +209,7 @@ test "the rebuilder targets the app's build/bin/blog" do
   assert_equal File.expand_path("#{ROOT}/tmp/rebuild.log"), REBUILDER.log_file
 end
 
-# D143: given CYBERTRAIN_GEN_COMMAND (`cybertrain server` with a fluxpinel),
+# D144: given CYBERTRAIN_GEN_COMMAND (`cybertrain server` with a fluxpinel),
 # a rebuild runs gen with that command, never the gen check or spin's gen,
 # and stops at its failure.
 test "with CYBERTRAIN_GEN_COMMAND the rebuilder runs gen with it, and a failing gen fails the rebuild" do

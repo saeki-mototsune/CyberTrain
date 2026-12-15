@@ -128,7 +128,7 @@ module Cybertrain
       # A gen binary that is not fresh is not compiled again when there is
       # a fluxpinel (Spinel's Ruby interpreter; runner.gen_interpreter):
       # Fluxpinel runs bin/gen.rb from its sources, in seconds, where the
-      # compile takes minutes (docs/design.md D143). The binary is left as it
+      # compile takes minutes (docs/design.md D144). The binary is left as it
       # is, so a later run whose sources match it again uses it.
       def self.run_tool(root, tool, words, runner)
         if runner.tool_fresh?(root, tool)

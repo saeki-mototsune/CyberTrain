@@ -476,7 +476,7 @@ test "a stale tool is built by spin in debug mode, then run; a failed build stop
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen"], runner.steps
 end
 
-# D143: with a fluxpinel, a stale gen is run from its sources, not compiled;
+# D144: with a fluxpinel, a stale gen is run from its sources, not compiled;
 # db is still built (only gen is interpreted), and a fresh gen binary runs
 # as it is.
 test "a stale gen runs with the interpreter when there is one, and is not built" do
