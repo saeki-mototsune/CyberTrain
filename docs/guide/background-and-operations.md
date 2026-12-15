@@ -518,6 +518,33 @@ true
   `<N bytes>`.
 - Writes are real. In production the console says so in a banner first.
 
+### A Ruby console in development
+
+`cybertrain console`, in the application's directory, opens IRB over the
+application, as `bin/rails console` does. Nothing is compiled: Fluxpinel, the
+Ruby interpreter that ships with Spinel, loads `bin/<app>.rb` and the
+framework from their sources, connects the database and starts IRB, so any
+Ruby runs, with completion and history.
+
+```console
+$ cybertrain console
+Cybertrain console (development, Ruby on Fluxpinel). exit or Ctrl-D quits.
+irb(main):001> Article.where(title: "Hello").count
+=> 1
+irb(main):002> Article.first.update(title: "Hello again")
+=> true
+```
+
+- The first run builds Fluxpinel from the pinned Spinel release into
+  `~/.cybertrain` (about a minute, after Spinel itself); `cybertrain setup
+  --fluxpinel` does it ahead of time. `CYBERTRAIN_FLUXPINEL` names another
+  fluxpinel binary.
+- It needs the application's sources, so it is a development tool; the
+  compiled `./<app> console` above stays the console of a deployed binary.
+- The code is interpreted: the compiled program is the reference, and a
+  method the interpreter does not support raises where the binary would not.
+- Writes are real, as above.
+
 `./<app> dbconsole` opens the `sqlite3` shell on the configured database
 (`CYBERTRAIN_DATABASE`), as Rails' `dbconsole` does; it needs the `sqlite3`
 command installed, and passes its exit status through. On MySQL it opens

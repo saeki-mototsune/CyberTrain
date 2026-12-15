@@ -624,8 +624,68 @@ module Cybertrain
     def run_custom_validations(context) = nil
     def counter_cached? = false
     def counter_cache_columns = Array.new(0) { "" }
+    # Dirty tracking (docs/design.md D138): the generated model answers
+    # these from the `__was` snapshots of its columns (DirtyEmitter). They
+    # are called on implicit self only (from {#save}, {#update_columns} and
+    # the record-wide methods below), where the override is reached;
+    # callback blocks call the generated per-column methods, which have no
+    # stub here (spikes/NOTES.md rule 88).
+    def changed_names__dirty(saved) = Dirty.no_names
+    def change_pair__dirty(name, saved) = Dirty.pair_of(nil, nil)
+    def changes_applied__dirty = nil
+    def changes_rolled_back__dirty = nil
+    def clear_attribute_change__dirty(name) = nil
+    def restore_attribute__dirty(name) = nil
 
     # --- concrete ----------------------------------------------------------
+
+    # Whether an attribute was assigned a value other than the one the
+    # database holds (the one loaded, or written by the last save; for a
+    # new record, the column's default). Rails' ActiveModel::Dirty: the
+    # model also answers `changed`, `changes`, and per column
+    # `title_changed?`, `title_was`, `saved_change_to_title?` and the rest
+    # (the models guide, "Dirty tracking").
+    # @example
+    #   before_save { |post| post.slug = post.title.downcase if post.title_changed? }
+    # @return [Boolean]
+    # @api public
+    def changed? = !changed_names__dirty(false).empty?
+
+    # The same as {#changed?}, Rails' name for it in a `before_*` callback.
+    # @return [Boolean]
+    # @api public
+    def has_changes_to_save? = changed?
+
+    # Whether the last {#save} changed any column (in an `after_save`
+    # callback, and after it).
+    # @return [Boolean]
+    # @api public
+    def saved_changes? = !changed_names__dirty(true).empty?
+
+    # {#changed?} for one attribute, by name (`:title` or `"title"`).
+    # @param name [Symbol, String]
+    # @return [Boolean]
+    # @api public
+    def attribute_changed?(name) = changed_names__dirty(false).include?(Key.string_of(name))
+
+    # The same as {#attribute_changed?}.
+    # @param name [Symbol, String]
+    # @return [Boolean]
+    # @api public
+    def will_save_change_to_attribute?(name) = attribute_changed?(name)
+
+    # Whether the last {#save} changed the attribute `name`.
+    # @param name [Symbol, String]
+    # @return [Boolean]
+    # @api public
+    def saved_change_to_attribute?(name) = changed_names__dirty(true).include?(Key.string_of(name))
+
+    # The same as {#saved_change_to_attribute?}.
+    # @param name [Symbol, String]
+    # @return [Boolean]
+    # @api public
+    def attribute_previously_changed?(name) = saved_change_to_attribute?(name)
+
 
     # The primary key, `0` until the record is first saved.
     # @return [Integer]
@@ -811,9 +871,10 @@ module Cybertrain
         begin
           Cybertrain::DB.transaction { |_c| create_with_callbacks }
         rescue StandardError => e
-          # Rolled back: the record is new again.
+          # Rolled back: the record is new again, its changes pending.
           @persisted = false
           @id = 0
+          changes_rolled_back__dirty
           raise e
         end
       else
@@ -908,6 +969,8 @@ module Cybertrain
       set_list = sets.join(", ")
       sql = "UPDATE #{table} SET #{set_list} WHERE #{id_column} = ?"
       Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      # The written columns are what the database holds now.
+      names.each { |name| clear_attribute_change__dirty(name) }
       true
     end
 
@@ -1111,6 +1174,8 @@ module Cybertrain
     def create_with_callbacks
       run_callbacks("before_create")
       insert_row
+      # The after_* callbacks see the write as saved changes (Rails 5.1+).
+      changes_applied__dirty
       run_callbacks("after_create")
       nil
     end
@@ -1118,6 +1183,7 @@ module Cybertrain
     def update_with_callbacks
       run_callbacks("before_update")
       update_row
+      changes_applied__dirty
       run_callbacks("after_update")
       nil
     end
@@ -1184,4 +1250,5 @@ module Cybertrain
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/dirty"
 require "cybertrain/key"

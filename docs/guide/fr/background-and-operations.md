@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 58fbe10d7763d23490bcd257d3d7f4c0a2f6f2001522499224b556271ef7b5a6
+source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
 ---
 # Tâches de fond et exploitation
 
@@ -570,6 +570,35 @@ true
   s’affiche comme `<N bytes>`.
 - Les écritures sont réelles. En production, la console le signale d’abord
   dans une bannière.
+
+### Une console Ruby en développement
+
+`cybertrain console`, dans le répertoire de l’application, ouvre IRB sur
+l’application, comme `bin/rails console`. Rien n’est compilé&nbsp;: Fluxpinel,
+l’interpréteur Ruby livré avec Spinel, charge `bin/<app>.rb` et le framework
+depuis leurs sources, se connecte à la base et lance IRB&nbsp;; tout Ruby
+s’exécute donc, avec complétion et historique.
+
+```console
+$ cybertrain console
+Cybertrain console (development, Ruby on Fluxpinel). exit or Ctrl-D quits.
+irb(main):001> Article.where(title: "Hello").count
+=> 1
+irb(main):002> Article.first.update(title: "Hello again")
+=> true
+```
+
+- Le premier lancement compile Fluxpinel depuis la version épinglée de Spinel
+  dans `~/.cybertrain` (environ une minute, après Spinel lui-même)&nbsp;;
+  `cybertrain setup --fluxpinel` le fait à l’avance. `CYBERTRAIN_FLUXPINEL`
+  désigne un autre binaire fluxpinel.
+- Elle a besoin des sources de l’application&nbsp;: c’est un outil de
+  développement, et la console d’un binaire déployé reste le
+  `./<app> console` compilé ci-dessus.
+- Le code est interprété&nbsp;: le programme compilé fait référence, et une
+  méthode que l’interpréteur ne prend pas en charge lève une exception là où
+  le binaire n’en lèverait pas.
+- Les écritures sont réelles, comme ci-dessus.
 
 `./<app> dbconsole` ouvre le shell `sqlite3` sur la base configurée
 (`CYBERTRAIN_DATABASE`), comme le `dbconsole` de Rails&nbsp;; il faut que la

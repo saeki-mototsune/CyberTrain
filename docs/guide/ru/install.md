@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 903f227db5e659816576d1f35ffe844b835b59ad23003935c0e0312ec24567fb
+source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
 ---
 # Установка
 
@@ -162,6 +162,8 @@ cybertrain doctor
   NAME -- PORT`).
 - `cybertrain build` собирает NAME со встроенными `app/views/` и формирует
   `dist/` (бинарный файл, `public/`, `storage/`, `tmp/`).
+- `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
+  ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет генерацию,
   компилирует все тесты из `test/` в одну программу (только когда что-то
   изменилось) и запускает её, оставляя тесты, названные аргументами (см.
@@ -176,9 +178,12 @@ cybertrain doctor
 - `cybertrain secret [--hex]` выводит новый случайный секрет для
   `CYBERTRAIN_SECRET_KEY_BASE`; с `--hex` — новый ключ для
   `CYBERTRAIN_ENCRYPTION_KEY`. Оба состоят из 64 шестнадцатеричных цифр.
-- `cybertrain setup [--force]` устанавливает зафиксированный релиз Spinel в
+- `cybertrain setup [--force] [--fluxpinel]` устанавливает зафиксированный релиз Spinel в
   `~/.cybertrain`, если `spinel` этого релиза ещё нет в `PATH`;
-  `--force` пересобирает копию в `~/.cybertrain`.
+  `--force` пересобирает копию в `~/.cybertrain`. `--fluxpinel` также
+  устанавливает Fluxpinel, интерпретатор Ruby из Spinel (нужна libffi): его
+  запускает `cybertrain console`, и он выполняет gen без компиляции
+  ([Цикл разработки](how-it-works.md#the-development-loop)).
 - `cybertrain doctor` проверяет все [требования](#requirements): `git`,
   `make`, `curl`, компилятор C, заголовки SQLite, zlib и OpenSSL, гем
   `prism`, загружает ли Ruby `fiddle` (он нужен CRuby-превью) и установку

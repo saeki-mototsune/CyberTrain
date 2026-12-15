@@ -160,6 +160,8 @@ from there, from `cybertrain new` to `cybertrain build`.
   PORT`).
 - `cybertrain build` builds NAME with `app/views/` embedded and assembles
   `dist/` (the binary, `public/`, `storage/`, `tmp/`).
+- `cybertrain console` opens IRB over the application, run by Fluxpinel
+  ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` generates, compiles
   every test under `test/` into one program (again only when something
   changed) and runs it, keeping the tests the arguments name (see
@@ -174,9 +176,12 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain secret [--hex]` prints a new random secret for
   `CYBERTRAIN_SECRET_KEY_BASE`; with `--hex`, a new key for
   `CYBERTRAIN_ENCRYPTION_KEY`. Both are 64 hex digits.
-- `cybertrain setup [--force]` installs the pinned Spinel release into
+- `cybertrain setup [--force] [--fluxpinel]` installs the pinned Spinel release into
   `~/.cybertrain` unless a `spinel` of that release is already on `PATH`;
-  `--force` rebuilds the copy under `~/.cybertrain`.
+  `--force` rebuilds the copy under `~/.cybertrain`. `--fluxpinel` also
+  installs Fluxpinel, Spinel's Ruby interpreter (it needs libffi), which
+  `cybertrain console` runs and which runs gen without compiling it
+  ([The development loop](how-it-works.md#the-development-loop)).
 - `cybertrain doctor` checks everything under [Requirements](#requirements):
   `git`, `make`, `curl`, the C compiler, the SQLite, zlib and OpenSSL
   headers, the `prism` gem, whether Ruby loads `fiddle` (the CRuby preview

@@ -1,5 +1,5 @@
 ---
-source_sha256: 7572ea4356652e804cf76972fdd0120b9d69295d4f52778ead98ecf6dce8a826
+source_sha256: c41892429c644cf02c1971fa2ce3355ef8a136d4477b3d3136520badd0491363
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -131,6 +131,8 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 
 CLI とこのループは gen を、CLI はさらに `bin/db.rb` を、spin のデバッグモード（`SPIN_DEBUG=1`、`-O0`）でビルドします：どちらも数ミリ秒しか動かず、gen は `-O2` のときのごく一部の時間でコンパイルできるためです。アプリケーションは常にリリースビルドです。
 
+gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされるので、ルートやマイグレーションを変えるとバイナリが古くなり、再コンパイルに数分かかります。Fluxpinel（Spinel の Ruby インタープリター：`CYBERTRAIN_FLUXPINEL`、`PATH` 上の `spinel` と同じ場所にあるもの、または `cybertrain setup --fluxpinel` がインストールするコピー）があれば、古くなった gen はコンパイルしません：CLI は代わりに `fluxpinel -I... bin/gen.rb` を実行し、同じファイルを数秒で書き出します。`cybertrain server` はこのコマンドをバイナリの再ビルドにも渡します。まだ新しい gen のバイナリはこれまでどおり実行されます。`CYBERTRAIN_GEN=compiled` でこれを止められます。
+
 プレビューを動かせないときは、`cybertrain server` は `preview unavailable:` で始まる 1 行を出力し、コンパイル版のループを実行します。その行は、次のうち最初に当てはまるものを理由として示します：
 
 - `CYBERTRAIN_ENV` に `development` 以外の環境が指定されている
@@ -147,7 +149,7 @@ CLI とこのループは gen を、CLI はさらに `bin/db.rb` を、spin の�
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`、`rails dbconsole` | `./<app> console` はモデルに対してテンプレートの式言語を評価する（Spinel には `eval` がないので Ruby ではない）。`./<app> dbconsole` は `sqlite3`（MySQL では `mysql`）を開く（[コンソール](background-and-operations.md#the-console)） |
+| `rails console`、`rails dbconsole` | `./<app> console` はモデルに対してテンプレートの式言語を評価する（Spinel には `eval` がないので Ruby ではない）。`./<app> dbconsole` は `sqlite3`（MySQL では `mysql`）を開く（[コンソール](background-and-operations.md#the-console)）。開発環境では `cybertrain console` が Fluxpinel で動く IRB（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)） |
 | `rails runner`、`lib/tasks/*.rake` | Rake の DSL（`namespace`、`desc`、`task`）で書いた `lib/tasks/*.rake` をバイナリに組み込む：`./<app> ns:name ARGS` でデータベースに接続した状態でタスクを実行する（[タスク](background-and-operations.md#tasks)） |
 | `config/application.rb` がアプリの使う railtie を require する | `bin/<app>.rb` と `bin/db.rb` が `cybertrain/core` とアプリの使う[サブシステム](#subsystems)を require する。`require "cybertrain"` はそのすべて |
 | コードを編集すると、動いているアプリが取り込む | Ruby の変更は CRuby のプレビューからすぐに反映され、ビルドが終わるとコンパイル済みのバイナリがポートを引き継ぐ（`cybertrain server`） |

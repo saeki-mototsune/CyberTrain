@@ -141,6 +141,22 @@ class Session < Cybertrain::Model
     @last_active_at = nil
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
+    @user_id__was = @user_id
+    @user_id__saved_was = @user_id__was
+    @ip_address__was = @ip_address
+    @ip_address__saved_was = @ip_address__was
+    @user_agent__was = @user_agent
+    @user_agent__saved_was = @user_agent__was
+    @remember__was = @remember
+    @remember__saved_was = @remember__was
+    @last_active_at__was = @last_active_at
+    @last_active_at__saved_was = @last_active_at__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     @user_loaded = false
     @user_loaded_key = 0
     @user_record = nil
@@ -162,6 +178,22 @@ class Session < Cybertrain::Model
     @last_active_at = Cybertrain::Cast.time_or_nil(row["last_active_at"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
+    @user_id__was = @user_id
+    @user_id__saved_was = @user_id__was
+    @ip_address__was = @ip_address
+    @ip_address__saved_was = @ip_address__was
+    @user_agent__was = @user_agent
+    @user_agent__saved_was = @user_agent__was
+    @remember__was = @remember
+    @remember__saved_was = @remember__was
+    @last_active_at__was = @last_active_at
+    @last_active_at__saved_was = @last_active_at__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     mark_persisted!
     nil
   end
@@ -198,6 +230,278 @@ class Session < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
+
+  def user_id_changed? = @user_id != @user_id__was
+  def user_id_was = @user_id__was
+  def user_id_in_database = @user_id__was
+  def user_id_change = user_id_changed? ? [@user_id__was, user_id] : nil
+  def user_id_change_to_be_saved = user_id_changed? ? [@user_id__was, user_id] : nil
+  def will_save_change_to_user_id? = @user_id != @user_id__was
+  def saved_change_to_user_id? = @user_id__was != @user_id__saved_was
+  def saved_change_to_user_id = saved_change_to_user_id? ? [@user_id__saved_was, @user_id__was] : nil
+  def user_id_before_last_save = @user_id__saved_was
+  def user_id_previously_changed? = @user_id__was != @user_id__saved_was
+  def user_id_previously_was = @user_id__saved_was
+  def restore_user_id!
+    restore_attribute__dirty("user_id")
+    nil
+  end
+
+  def ip_address_changed? = @ip_address != @ip_address__was
+  def ip_address_was = @ip_address__was
+  def ip_address_in_database = @ip_address__was
+  def ip_address_change = ip_address_changed? ? [@ip_address__was, ip_address] : nil
+  def ip_address_change_to_be_saved = ip_address_changed? ? [@ip_address__was, ip_address] : nil
+  def will_save_change_to_ip_address? = @ip_address != @ip_address__was
+  def saved_change_to_ip_address? = @ip_address__was != @ip_address__saved_was
+  def saved_change_to_ip_address = saved_change_to_ip_address? ? [@ip_address__saved_was, @ip_address__was] : nil
+  def ip_address_before_last_save = @ip_address__saved_was
+  def ip_address_previously_changed? = @ip_address__was != @ip_address__saved_was
+  def ip_address_previously_was = @ip_address__saved_was
+  def restore_ip_address!
+    restore_attribute__dirty("ip_address")
+    nil
+  end
+
+  def user_agent_changed? = @user_agent != @user_agent__was
+  def user_agent_was = @user_agent__was
+  def user_agent_in_database = @user_agent__was
+  def user_agent_change = user_agent_changed? ? [@user_agent__was, user_agent] : nil
+  def user_agent_change_to_be_saved = user_agent_changed? ? [@user_agent__was, user_agent] : nil
+  def will_save_change_to_user_agent? = @user_agent != @user_agent__was
+  def saved_change_to_user_agent? = @user_agent__was != @user_agent__saved_was
+  def saved_change_to_user_agent = saved_change_to_user_agent? ? [@user_agent__saved_was, @user_agent__was] : nil
+  def user_agent_before_last_save = @user_agent__saved_was
+  def user_agent_previously_changed? = @user_agent__was != @user_agent__saved_was
+  def user_agent_previously_was = @user_agent__saved_was
+  def restore_user_agent!
+    restore_attribute__dirty("user_agent")
+    nil
+  end
+
+  def remember_changed? = @remember != @remember__was
+  def remember_was = @remember__was
+  def remember_in_database = @remember__was
+  def remember_change = remember_changed? ? [@remember__was, remember] : nil
+  def remember_change_to_be_saved = remember_changed? ? [@remember__was, remember] : nil
+  def will_save_change_to_remember? = @remember != @remember__was
+  def saved_change_to_remember? = @remember__was != @remember__saved_was
+  def saved_change_to_remember = saved_change_to_remember? ? [@remember__saved_was, @remember__was] : nil
+  def remember_before_last_save = @remember__saved_was
+  def remember_previously_changed? = @remember__was != @remember__saved_was
+  def remember_previously_was = @remember__saved_was
+  def restore_remember!
+    restore_attribute__dirty("remember")
+    nil
+  end
+
+  def last_active_at_changed? = @last_active_at != @last_active_at__was
+  def last_active_at_was = @last_active_at__was
+  def last_active_at_in_database = @last_active_at__was
+  def last_active_at_change = last_active_at_changed? ? [@last_active_at__was, last_active_at] : nil
+  def last_active_at_change_to_be_saved = last_active_at_changed? ? [@last_active_at__was, last_active_at] : nil
+  def will_save_change_to_last_active_at? = @last_active_at != @last_active_at__was
+  def saved_change_to_last_active_at? = @last_active_at__was != @last_active_at__saved_was
+  def saved_change_to_last_active_at = saved_change_to_last_active_at? ? [@last_active_at__saved_was, @last_active_at__was] : nil
+  def last_active_at_before_last_save = @last_active_at__saved_was
+  def last_active_at_previously_changed? = @last_active_at__was != @last_active_at__saved_was
+  def last_active_at_previously_was = @last_active_at__saved_was
+  def restore_last_active_at!
+    restore_attribute__dirty("last_active_at")
+    nil
+  end
+
+  def created_at_changed? = @created_at != @created_at__was
+  def created_at_was = @created_at__was
+  def created_at_in_database = @created_at__was
+  def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+  def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+  def will_save_change_to_created_at? = @created_at != @created_at__was
+  def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+  def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+  def created_at_before_last_save = @created_at__saved_was
+  def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+  def created_at_previously_was = @created_at__saved_was
+  def restore_created_at!
+    restore_attribute__dirty("created_at")
+    nil
+  end
+
+  def updated_at_changed? = @updated_at != @updated_at__was
+  def updated_at_was = @updated_at__was
+  def updated_at_in_database = @updated_at__was
+  def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+  def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+  def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+  def updated_at_before_last_save = @updated_at__saved_was
+  def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+  def updated_at_previously_was = @updated_at__saved_was
+  def restore_updated_at!
+    restore_attribute__dirty("updated_at")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
+    names << "user_id" if saved ? @user_id__was != @user_id__saved_was : @user_id != @user_id__was
+    names << "ip_address" if saved ? @ip_address__was != @ip_address__saved_was : @ip_address != @ip_address__was
+    names << "user_agent" if saved ? @user_agent__was != @user_agent__saved_was : @user_agent != @user_agent__was
+    names << "remember" if saved ? @remember__was != @remember__saved_was : @remember != @remember__was
+    names << "last_active_at" if saved ? @last_active_at__was != @last_active_at__saved_was : @last_active_at != @last_active_at__was
+    names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+    names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
+    when "user_id" then [saved ? @user_id__saved_was : @user_id__was, saved ? @user_id__was : self.user_id]
+    when "ip_address" then [saved ? @ip_address__saved_was : @ip_address__was, saved ? @ip_address__was : self.ip_address]
+    when "user_agent" then [saved ? @user_agent__saved_was : @user_agent__was, saved ? @user_agent__was : self.user_agent]
+    when "remember" then [saved ? @remember__saved_was : @remember__was, saved ? @remember__was : self.remember]
+    when "last_active_at" then [saved ? @last_active_at__saved_was : @last_active_at__was, saved ? @last_active_at__was : self.last_active_at]
+    when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+    when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
+    @user_id__saved_was = @user_id__was
+    @user_id__was = @user_id
+    @ip_address__saved_was = @ip_address__was
+    @ip_address__was = @ip_address
+    @user_agent__saved_was = @user_agent__was
+    @user_agent__was = @user_agent
+    @remember__saved_was = @remember__was
+    @remember__was = @remember
+    @last_active_at__saved_was = @last_active_at__was
+    @last_active_at__was = @last_active_at
+    @created_at__saved_was = @created_at__was
+    @created_at__was = @created_at
+    @updated_at__saved_was = @updated_at__was
+    @updated_at__was = @updated_at
+    nil
+  end
+
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @user_id__was = @user_id__saved_was
+    @ip_address__was = @ip_address__saved_was
+    @user_agent__was = @user_agent__saved_was
+    @remember__was = @remember__saved_was
+    @last_active_at__was = @last_active_at__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
+  def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
+    @user_id__was = @user_id
+    @user_id__saved_was = @user_id__was
+    @ip_address__was = @ip_address
+    @ip_address__saved_was = @ip_address__was
+    @user_agent__was = @user_agent
+    @user_agent__saved_was = @user_agent__was
+    @remember__was = @remember
+    @remember__saved_was = @remember__was
+    @last_active_at__was = @last_active_at
+    @last_active_at__saved_was = @last_active_at__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "user_id"
+      @user_id__was = @user_id
+      @user_id__saved_was = @user_id__was
+    when "ip_address"
+      @ip_address__was = @ip_address
+      @ip_address__saved_was = @ip_address__was
+    when "user_agent"
+      @user_agent__was = @user_agent
+      @user_agent__saved_was = @user_agent__was
+    when "remember"
+      @remember__was = @remember
+      @remember__saved_was = @remember__was
+    when "last_active_at"
+      @last_active_at__was = @last_active_at
+      @last_active_at__saved_was = @last_active_at__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "user_id"
+      @user_id = @user_id__was
+    when "ip_address"
+      @ip_address = @ip_address__was
+    when "user_agent"
+      @user_agent = @user_agent__was
+    when "remember"
+      @remember = @remember__was
+    when "last_active_at"
+      @last_active_at = @last_active_at__was
+    when "created_at"
+      @created_at = @created_at__was
+    when "updated_at"
+      @updated_at = @updated_at__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 58fbe10d7763d23490bcd257d3d7f4c0a2f6f2001522499224b556271ef7b5a6
+source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
 ---
 # 后台任务与运维
 
@@ -224,6 +224,24 @@ true
 - `x = expr` 把一个值留给后面的行使用，`_` 是上一个值。`sql "..."` 执行 SQL 并以表格形式打印各行，单元格中的控制字符会被转义（`\e`、`\n`），因此数据既不能向终端发送转义序列，也不会打乱表格（含有 NUL 字节的 TEXT 值在读取时会在 NUL 处被截断，与所有原始 SQL 读取一样；BLOB 保留每一个字节）；`tables` 列出所有表；`exit`、`quit` 或 Ctrl-D 退出。
 - 无法解析的行会打印它的错误，抛出异常的行会打印 `Class: message`，然后提示符回来。二进制值打印为 `<N bytes>`。
 - 写入是真实的。在生产环境中，控制台会先用一条横幅说明这一点。
+
+### 开发环境中的 Ruby 控制台
+
+在应用目录中运行 `cybertrain console`，会像 `bin/rails console` 一样在应用之上打开 IRB。不做任何编译：Spinel 自带的 Ruby 解释器 Fluxpinel 从源代码加载 `bin/<app>.rb` 和框架，连接数据库并启动 IRB，因此可以运行任意 Ruby，带补全和历史记录。
+
+```console
+$ cybertrain console
+Cybertrain console (development, Ruby on Fluxpinel). exit or Ctrl-D quits.
+irb(main):001> Article.where(title: "Hello").count
+=> 1
+irb(main):002> Article.first.update(title: "Hello again")
+=> true
+```
+
+- 第一次运行时，会从固定的 Spinel 版本把 Fluxpinel 构建到 `~/.cybertrain`（在 Spinel 本身之后约一分钟）；`cybertrain setup --fluxpinel` 可以提前完成。`CYBERTRAIN_FLUXPINEL` 可以指定另一个 fluxpinel 二进制文件。
+- 它需要应用的源代码，所以是开发工具；部署后的二进制文件的控制台仍是上面编译好的 `./<app> console`。
+- 代码是解释执行的：以编译后的程序为准，解释器不支持的方法会抛出异常，而二进制文件不会。
+- 与上面一样，写入是真实的。
 
 `./<app> dbconsole` 在配置的数据库（`CYBERTRAIN_DATABASE`）上打开 `sqlite3` shell，与 Rails 的 `dbconsole` 一样；它需要安装 `sqlite3` 命令，并原样传回其退出状态。在 MySQL 上，它改为打开 `mysql` 客户端（[配置中的“MySQL”](configuration.md#mysql)）。这两个命令都不会启动调度器、作业或数据订阅。
 

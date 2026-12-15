@@ -171,6 +171,26 @@ class Comment < Cybertrain::Model
     @due_on = Cybertrain::Cast.date_or_nil("2026-01-01")
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
+    @post_id__was = @post_id
+    @post_id__saved_was = @post_id__was
+    @commenter__was = @commenter
+    @commenter__saved_was = @commenter__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @approved__was = @approved
+    @approved__saved_was = @approved__was
+    @extras__was_json = Cybertrain::Cast.json_text(@extras)
+    @extras__saved_was_json = @extras__was_json
+    @seen_on__was = @seen_on
+    @seen_on__saved_was = @seen_on__was
+    @due_on__was = @due_on
+    @due_on__saved_was = @due_on__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     @post_loaded = false
     @post_loaded_key = 0
     @post_record = nil
@@ -197,6 +217,26 @@ class Comment < Cybertrain::Model
     @due_on = Cybertrain::Cast.date(row["due_on"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
+    @post_id__was = @post_id
+    @post_id__saved_was = @post_id__was
+    @commenter__was = @commenter
+    @commenter__saved_was = @commenter__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @approved__was = @approved
+    @approved__saved_was = @approved__was
+    @extras__was_json = @extras__json
+    @extras__saved_was_json = @extras__was_json
+    @seen_on__was = @seen_on
+    @seen_on__saved_was = @seen_on__was
+    @due_on__was = @due_on
+    @due_on__saved_was = @due_on__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
     mark_persisted!
     nil
   end
@@ -237,6 +277,335 @@ class Comment < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
+
+  def post_id_changed? = @post_id != @post_id__was
+  def post_id_was = @post_id__was
+  def post_id_in_database = @post_id__was
+  def post_id_change = post_id_changed? ? [@post_id__was, post_id] : nil
+  def post_id_change_to_be_saved = post_id_changed? ? [@post_id__was, post_id] : nil
+  def will_save_change_to_post_id? = @post_id != @post_id__was
+  def saved_change_to_post_id? = @post_id__was != @post_id__saved_was
+  def saved_change_to_post_id = saved_change_to_post_id? ? [@post_id__saved_was, @post_id__was] : nil
+  def post_id_before_last_save = @post_id__saved_was
+  def post_id_previously_changed? = @post_id__was != @post_id__saved_was
+  def post_id_previously_was = @post_id__saved_was
+  def restore_post_id!
+    restore_attribute__dirty("post_id")
+    nil
+  end
+
+  def commenter_changed? = @commenter != @commenter__was
+  def commenter_was = @commenter__was
+  def commenter_in_database = @commenter__was
+  def commenter_change = commenter_changed? ? [@commenter__was, commenter] : nil
+  def commenter_change_to_be_saved = commenter_changed? ? [@commenter__was, commenter] : nil
+  def will_save_change_to_commenter? = @commenter != @commenter__was
+  def saved_change_to_commenter? = @commenter__was != @commenter__saved_was
+  def saved_change_to_commenter = saved_change_to_commenter? ? [@commenter__saved_was, @commenter__was] : nil
+  def commenter_before_last_save = @commenter__saved_was
+  def commenter_previously_changed? = @commenter__was != @commenter__saved_was
+  def commenter_previously_was = @commenter__saved_was
+  def restore_commenter!
+    restore_attribute__dirty("commenter")
+    nil
+  end
+
+  def body_changed? = @body != @body__was
+  def body_was = @body__was
+  def body_in_database = @body__was
+  def body_change = body_changed? ? [@body__was, body] : nil
+  def body_change_to_be_saved = body_changed? ? [@body__was, body] : nil
+  def will_save_change_to_body? = @body != @body__was
+  def saved_change_to_body? = @body__was != @body__saved_was
+  def saved_change_to_body = saved_change_to_body? ? [@body__saved_was, @body__was] : nil
+  def body_before_last_save = @body__saved_was
+  def body_previously_changed? = @body__was != @body__saved_was
+  def body_previously_was = @body__saved_was
+  def restore_body!
+    restore_attribute__dirty("body")
+    nil
+  end
+
+  def approved_changed? = @approved != @approved__was
+  def approved_was = @approved__was
+  def approved_in_database = @approved__was
+  def approved_change = approved_changed? ? [@approved__was, approved] : nil
+  def approved_change_to_be_saved = approved_changed? ? [@approved__was, approved] : nil
+  def will_save_change_to_approved? = @approved != @approved__was
+  def saved_change_to_approved? = @approved__was != @approved__saved_was
+  def saved_change_to_approved = saved_change_to_approved? ? [@approved__saved_was, @approved__was] : nil
+  def approved_before_last_save = @approved__saved_was
+  def approved_previously_changed? = @approved__was != @approved__saved_was
+  def approved_previously_was = @approved__saved_was
+  def restore_approved!
+    restore_attribute__dirty("approved")
+    nil
+  end
+
+  def extras_changed? = Cybertrain::Dirty.json_changed?(@extras, @extras__was_json)
+  def extras_was = Cybertrain::Cast.json_hash(@extras__was_json)
+  def extras_in_database = Cybertrain::Cast.json_hash(@extras__was_json)
+  def extras_change = extras_changed? ? [Cybertrain::Cast.json_hash(@extras__was_json), extras] : nil
+  def extras_change_to_be_saved = extras_changed? ? [Cybertrain::Cast.json_hash(@extras__was_json), extras] : nil
+  def will_save_change_to_extras? = Cybertrain::Dirty.json_changed?(@extras, @extras__was_json)
+  def saved_change_to_extras? = Cybertrain::Dirty.json_text_changed?(@extras__was_json, @extras__saved_was_json)
+  def saved_change_to_extras = saved_change_to_extras? ? [Cybertrain::Cast.json_hash(@extras__saved_was_json), Cybertrain::Cast.json_hash(@extras__was_json)] : nil
+  def extras_before_last_save = Cybertrain::Cast.json_hash(@extras__saved_was_json)
+  def extras_previously_changed? = Cybertrain::Dirty.json_text_changed?(@extras__was_json, @extras__saved_was_json)
+  def extras_previously_was = Cybertrain::Cast.json_hash(@extras__saved_was_json)
+  def restore_extras!
+    restore_attribute__dirty("extras")
+    nil
+  end
+
+  def seen_on_changed? = @seen_on != @seen_on__was
+  def seen_on_was = @seen_on__was
+  def seen_on_in_database = @seen_on__was
+  def seen_on_change = seen_on_changed? ? [@seen_on__was, seen_on] : nil
+  def seen_on_change_to_be_saved = seen_on_changed? ? [@seen_on__was, seen_on] : nil
+  def will_save_change_to_seen_on? = @seen_on != @seen_on__was
+  def saved_change_to_seen_on? = @seen_on__was != @seen_on__saved_was
+  def saved_change_to_seen_on = saved_change_to_seen_on? ? [@seen_on__saved_was, @seen_on__was] : nil
+  def seen_on_before_last_save = @seen_on__saved_was
+  def seen_on_previously_changed? = @seen_on__was != @seen_on__saved_was
+  def seen_on_previously_was = @seen_on__saved_was
+  def restore_seen_on!
+    restore_attribute__dirty("seen_on")
+    nil
+  end
+
+  def due_on_changed? = @due_on != @due_on__was
+  def due_on_was = @due_on__was
+  def due_on_in_database = @due_on__was
+  def due_on_change = due_on_changed? ? [@due_on__was, due_on] : nil
+  def due_on_change_to_be_saved = due_on_changed? ? [@due_on__was, due_on] : nil
+  def will_save_change_to_due_on? = @due_on != @due_on__was
+  def saved_change_to_due_on? = @due_on__was != @due_on__saved_was
+  def saved_change_to_due_on = saved_change_to_due_on? ? [@due_on__saved_was, @due_on__was] : nil
+  def due_on_before_last_save = @due_on__saved_was
+  def due_on_previously_changed? = @due_on__was != @due_on__saved_was
+  def due_on_previously_was = @due_on__saved_was
+  def restore_due_on!
+    restore_attribute__dirty("due_on")
+    nil
+  end
+
+  def created_at_changed? = @created_at != @created_at__was
+  def created_at_was = @created_at__was
+  def created_at_in_database = @created_at__was
+  def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+  def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+  def will_save_change_to_created_at? = @created_at != @created_at__was
+  def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+  def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+  def created_at_before_last_save = @created_at__saved_was
+  def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+  def created_at_previously_was = @created_at__saved_was
+  def restore_created_at!
+    restore_attribute__dirty("created_at")
+    nil
+  end
+
+  def updated_at_changed? = @updated_at != @updated_at__was
+  def updated_at_was = @updated_at__was
+  def updated_at_in_database = @updated_at__was
+  def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+  def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+  def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+  def updated_at_before_last_save = @updated_at__saved_was
+  def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+  def updated_at_previously_was = @updated_at__saved_was
+  def restore_updated_at!
+    restore_attribute__dirty("updated_at")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
+    names << "post_id" if saved ? @post_id__was != @post_id__saved_was : @post_id != @post_id__was
+    names << "commenter" if saved ? @commenter__was != @commenter__saved_was : @commenter != @commenter__was
+    names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+    names << "approved" if saved ? @approved__was != @approved__saved_was : @approved != @approved__was
+    names << "extras" if saved ? Cybertrain::Dirty.json_text_changed?(@extras__was_json, @extras__saved_was_json) : Cybertrain::Dirty.json_changed?(@extras, @extras__was_json)
+    names << "seen_on" if saved ? @seen_on__was != @seen_on__saved_was : @seen_on != @seen_on__was
+    names << "due_on" if saved ? @due_on__was != @due_on__saved_was : @due_on != @due_on__was
+    names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+    names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
+    when "post_id" then [saved ? @post_id__saved_was : @post_id__was, saved ? @post_id__was : self.post_id]
+    when "commenter" then [saved ? @commenter__saved_was : @commenter__was, saved ? @commenter__was : self.commenter]
+    when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+    when "approved" then [saved ? @approved__saved_was : @approved__was, saved ? @approved__was : self.approved]
+    when "extras" then [saved ? Cybertrain::Cast.json_hash(@extras__saved_was_json) : Cybertrain::Cast.json_hash(@extras__was_json), saved ? Cybertrain::Cast.json_hash(@extras__was_json) : self.extras]
+    when "seen_on" then [saved ? @seen_on__saved_was : @seen_on__was, saved ? @seen_on__was : self.seen_on]
+    when "due_on" then [saved ? @due_on__saved_was : @due_on__was, saved ? @due_on__was : self.due_on]
+    when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+    when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
+    @post_id__saved_was = @post_id__was
+    @post_id__was = @post_id
+    @commenter__saved_was = @commenter__was
+    @commenter__was = @commenter
+    @body__saved_was = @body__was
+    @body__was = @body
+    @approved__saved_was = @approved__was
+    @approved__was = @approved
+    @extras__saved_was_json = @extras__was_json
+    @extras__was_json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+    @seen_on__saved_was = @seen_on__was
+    @seen_on__was = @seen_on
+    @due_on__saved_was = @due_on__was
+    @due_on__was = @due_on
+    @created_at__saved_was = @created_at__was
+    @created_at__was = @created_at
+    @updated_at__saved_was = @updated_at__was
+    @updated_at__was = @updated_at
+    nil
+  end
+
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @post_id__was = @post_id__saved_was
+    @commenter__was = @commenter__saved_was
+    @body__was = @body__saved_was
+    @approved__was = @approved__saved_was
+    @extras__was_json = @extras__saved_was_json
+    @seen_on__was = @seen_on__saved_was
+    @due_on__was = @due_on__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
+  def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
+    @post_id__was = @post_id
+    @post_id__saved_was = @post_id__was
+    @commenter__was = @commenter
+    @commenter__saved_was = @commenter__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @approved__was = @approved
+    @approved__saved_was = @approved__was
+    @extras__was_json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+    @extras__saved_was_json = @extras__was_json
+    @seen_on__was = @seen_on
+    @seen_on__saved_was = @seen_on__was
+    @due_on__was = @due_on
+    @due_on__saved_was = @due_on__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "post_id"
+      @post_id__was = @post_id
+      @post_id__saved_was = @post_id__was
+    when "commenter"
+      @commenter__was = @commenter
+      @commenter__saved_was = @commenter__was
+    when "body"
+      @body__was = @body
+      @body__saved_was = @body__was
+    when "approved"
+      @approved__was = @approved
+      @approved__saved_was = @approved__was
+    when "extras"
+      @extras__was_json = Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+      @extras__saved_was_json = @extras__was_json
+    when "seen_on"
+      @seen_on__was = @seen_on
+      @seen_on__saved_was = @seen_on__was
+    when "due_on"
+      @due_on__was = @due_on
+      @due_on__saved_was = @due_on__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "post_id"
+      @post_id = @post_id__was
+    when "commenter"
+      @commenter = @commenter__was
+    when "body"
+      @body = @body__was
+    when "approved"
+      @approved = @approved__was
+    when "extras"
+      @extras = Cybertrain::Cast::JSON_PENDING
+      @extras__json = @extras__was_json
+    when "seen_on"
+      @seen_on = @seen_on__was
+    when "due_on"
+      @due_on = @due_on__was
+    when "created_at"
+      @created_at = @created_at__was
+    when "updated_at"
+      @updated_at = @updated_at__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

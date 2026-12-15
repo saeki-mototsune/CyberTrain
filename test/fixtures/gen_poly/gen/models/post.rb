@@ -137,6 +137,10 @@ class Post < Cybertrain::Model
   def initialize(attrs = {})
     super()
     @title = ""
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = @title
+    @title__saved_was = @title__was
     @comments_preloaded = nil
     @note_loaded = false
     @note_record = nil
@@ -152,6 +156,10 @@ class Post < Cybertrain::Model
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = @title
+    @title__saved_was = @title__was
     mark_persisted!
     nil
   end
@@ -176,6 +184,110 @@ class Post < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
+
+  def title_changed? = @title != @title__was
+  def title_was = @title__was
+  def title_in_database = @title__was
+  def title_change = title_changed? ? [@title__was, title] : nil
+  def title_change_to_be_saved = title_changed? ? [@title__was, title] : nil
+  def will_save_change_to_title? = @title != @title__was
+  def saved_change_to_title? = @title__was != @title__saved_was
+  def saved_change_to_title = saved_change_to_title? ? [@title__saved_was, @title__was] : nil
+  def title_before_last_save = @title__saved_was
+  def title_previously_changed? = @title__was != @title__saved_was
+  def title_previously_was = @title__saved_was
+  def restore_title!
+    restore_attribute__dirty("title")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
+    names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
+    when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
+    @title__saved_was = @title__was
+    @title__was = @title
+    nil
+  end
+
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @title__was = @title__saved_was
+    nil
+  end
+
+  def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = @title
+    @title__saved_was = @title__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "title"
+      @title__was = @title
+      @title__saved_was = @title__was
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "title"
+      @title = @title__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

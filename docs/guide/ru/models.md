@@ -1,11 +1,11 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 03ec40ffc6e1ed9cb320ad1f267175eb0b6669a2c0f1f3e4a5381dbca6002522
+source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
 ---
 # Модели и база данных
 
 Что модель делает помимо скаффолда: миграции, типы столбцов, запросы,
-ассоциации, валидации, зашифрованные столбцы, постраничный вывод, транзакции,
+ассоциации, валидации, отслеживание изменений, зашифрованные столбцы, постраничный вывод, транзакции,
 правила, которым под Spinel подчиняются имена столбцов и конструкции `order`,
 перенос базы данных, созданной Rails, и что меняется на MySQL.
 
@@ -880,6 +880,40 @@ end
 `validate`, которое файл модели не определяет. `validates_with`,
 `validates_each`, `confirmation`, `acceptance` и `valid?(context)`
 недоступны.
+
+## Отслеживание изменений (dirty tracking)
+
+Запись знает, каким атрибутам присвоено значение, отличное от того, что хранит база данных, и называет это так же, как Rails (ActiveModel::Dirty). Значение базы — это загруженное значение или записанное последним сохранением; у новой записи это значение столбца по умолчанию. Для каждого столбца, например `title`:
+
+| Метод | Отвечает |
+| --- | --- |
+| `title_changed?`, `will_save_change_to_title?` | отличается ли значение от значения базы |
+| `title_was`, `title_in_database` | значение базы, того же типа, что у читателя |
+| `title_change`, `title_change_to_be_saved` | `[до, после]` или nil, если изменения нет |
+| `saved_change_to_title?`, `title_previously_changed?` | изменило ли его последнее сохранение |
+| `saved_change_to_title` | `[до, после]` последнего сохранения или nil |
+| `title_before_last_save`, `title_previously_was` | значение до последнего сохранения |
+| `restore_title!` | присваивает обратно значение базы |
+
+Для записи целиком: `changed?`, `has_changes_to_save?`, `changed` (имена столбцов в порядке схемы), `changed_attribute_names_to_save`, `attribute_changed?(:title)`, `will_save_change_to_attribute?(:title)`, `saved_changes?`, `saved_change_to_attribute?(:title)`, `attribute_previously_changed?(:title)`, `changes`, `changes_to_save`, `saved_changes`, `previous_changes`, `restore_attributes`, `clear_changes_information` и `changes_applied`. `changes` и родственные методы сопоставляют имени столбца `[до, после]`, и каждое значение того же типа, что отвечает читатель (Time, true или false, Hash столбца json, метка enum).
+
+```ruby
+class Post
+  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
+  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+end
+```
+
+Как в Rails 5.1 и новее, колбэк `before_*` видит ожидающее изменение (`title_changed?`), а колбэки `after_save`, `after_create` и `after_update` видят его уже сохранённым: там `title_changed?` ложно, а `saved_change_to_title?` истинно. После `reload` и `update_columns` у прочитанных или записанных ими столбцов нечего сохранять.
+
+Чем это отличается от Rails:
+
+- String, изменённая на месте (`post.title << "!"`), изменением не считается: снимок — та же самая String. Присвойте новую. Hash столбца json, изменённый на месте (`post.meta["k"] = 2`), изменением считается, как в Rails.
+- `title_changed?(from:, to:)` и `attribute_will_change!` недоступны.
+- Откаченное сохранение (исключение внутри `transaction`) сохраняет изменения, которые оно уже перенесло в сохранённые.
+- id тоже отслеживается, и у новой записи он равен 0: сохранённое изменение id при создании — `[0, 5]` (в Rails `[nil, 5]`). `update_columns` также забывает сохранённое изменение записанных им столбцов.
+- Сохранение по-прежнему записывает все столбцы, включая `updated_at`, даже если ничего не изменилось.
+- Столбец или ассоциация с именем одного из этих методов сохраняют свой читатель, и метод не генерируется.
 
 ## Зашифрованные столбцы
 

@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 903f227db5e659816576d1f35ffe844b835b59ad23003935c0e0312ec24567fb
+source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
 ---
 # Installer cybertrain
 
@@ -168,6 +168,8 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `build/bin/NAME`&nbsp;; `spin run NAME`, ou `spin run NAME -- PORT`).
 - `cybertrain build` compile NAME avec `app/views/` intégré et assemble
   `dist/` (le binaire, `public/`, `storage/`, `tmp/`).
+- `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
+  ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère, compile
   tous les tests de `test/` en un seul programme (seulement quand quelque
   chose a changé) et l’exécute, en gardant les tests que les arguments
@@ -184,9 +186,12 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain secret [--hex]` affiche un nouveau secret aléatoire pour
   `CYBERTRAIN_SECRET_KEY_BASE`&nbsp;; avec `--hex`, une nouvelle clé pour
   `CYBERTRAIN_ENCRYPTION_KEY`. Les deux font 64 chiffres hexadécimaux.
-- `cybertrain setup [--force]` installe la version épinglée de Spinel dans
+- `cybertrain setup [--force] [--fluxpinel]` installe la version épinglée de Spinel dans
   `~/.cybertrain`, sauf si un `spinel` de cette version est déjà dans le
   `PATH`&nbsp;; `--force` recompile la copie sous `~/.cybertrain`.
+  `--fluxpinel` installe aussi Fluxpinel, l’interpréteur Ruby de Spinel (il
+  faut libffi), qu’exécute `cybertrain console` et qui exécute gen sans le
+  compiler ([La boucle de développement](how-it-works.md#the-development-loop)).
 - `cybertrain doctor` vérifie tous les [prérequis](#requirements)&nbsp;:
   `git`, `make`, `curl`, le compilateur C, les en-têtes SQLite, zlib et
   OpenSSL, la gem `prism`, si Ruby charge `fiddle` (l’aperçu CRuby en a

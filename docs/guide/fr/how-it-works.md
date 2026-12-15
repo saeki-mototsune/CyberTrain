@@ -1,5 +1,5 @@
 ---
-source_sha256: 7572ea4356652e804cf76972fdd0120b9d69295d4f52778ead98ecf6dce8a826
+source_sha256: c41892429c644cf02c1971fa2ce3355ef8a136d4477b3d3136520badd0491363
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -133,6 +133,8 @@ Le travail en arrière-plan (les jobs, le planificateur, le poller des flux, les
 
 La CLI et cette boucle compilent gen, et la CLI `bin/db.rb`, dans le mode debug de spin (`SPIN_DEBUG=1`, `-O0`)&nbsp;: ils ne tournent que quelques millisecondes, et gen se compile en une fraction du temps que prend `-O2`. L’application est toujours compilée en mode release.
 
+gen est aussi compilé depuis `config/routes.rb` et `db/schema.rb`&nbsp;: une route ou une migration rend donc son binaire périmé, et le recompiler prend des minutes. Quand il y a un Fluxpinel (l’interpréteur Ruby de Spinel&nbsp;: `CYBERTRAIN_FLUXPINEL`, celui qui est à côté du `spinel` du `PATH`, ou la copie qu’installe `cybertrain setup --fluxpinel`), un gen périmé n’est pas recompilé&nbsp;: la CLI exécute à la place `fluxpinel -I... bin/gen.rb`, qui écrit les mêmes fichiers en quelques secondes, et `cybertrain server` passe cette commande aux recompilations du binaire. Un binaire gen encore à jour s’exécute comme avant. `CYBERTRAIN_GEN=compiled` désactive ce comportement.
+
 Quand l’aperçu ne peut pas tourner, `cybertrain server` affiche une ligne commençant par `preview unavailable:` et lance la boucle compilée. La ligne nomme la première de ces raisons qui s’applique&nbsp;:
 
 - `CYBERTRAIN_ENV` désigne un autre environnement que `development`&nbsp;;
@@ -149,7 +151,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` (ou `mysql` sur MySQL) ([La console](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` (ou `mysql` sur MySQL) ([La console](background-and-operations.md#the-console))&nbsp;; en développement, `cybertrain console` est IRB, exécuté par Fluxpinel ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `lib/tasks/*.rake` dans le DSL de Rake (`namespace`, `desc`, `task`), compilés dans le binaire&nbsp;: `./<app> ns:name ARGS` lance une tâche avec la base de données connectée ([Tâches](background-and-operations.md#tasks)) |
 | `config/application.rb` requiert les railties que l’application utilise | `bin/<app>.rb` et `bin/db.rb` requièrent `cybertrain/core` et les [sous-systèmes](#subsystems) que l’application utilise&nbsp;; `require "cybertrain"` les charge tous |
 | Modifiez le code, l’application en cours d’exécution le prend en compte | Les modifications Ruby apparaissent tout de suite grâce à un aperçu CRuby&nbsp;; le binaire compilé reprend le port quand sa compilation se termine (`cybertrain server`) |
