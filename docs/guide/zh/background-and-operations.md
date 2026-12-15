@@ -1,5 +1,6 @@
 ---
-source_sha256: 85dcacb4ef3523602f5b0c6ab9202581f583f9e766a8488f866984cc9843f7f3
+description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、备份和健康检查。"
+source_sha256: 247ab36a3a2aa372cca3da3112e490e4cdb45573d44fb84553009d6b88bcc095
 ---
 # 后台任务与运维
 

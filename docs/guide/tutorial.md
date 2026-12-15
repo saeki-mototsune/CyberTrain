@@ -1,7 +1,7 @@
 ---
 path: tutorial.html
 title: "Getting started: the blog"
-description: "Build the Rails Getting Started blog, articles with comments, with CyberTrain: install, scaffold, validate, migrate, nest comments under articles and test the app with cybertrain test."
+description: "Build the Rails Getting Started blog with CyberTrain: install, scaffold articles, validate, migrate, nest comments under articles and test the app."
 og_title: "Getting started with CyberTrain: the blog"
 og_description: "Mirrors Rails' own Getting Started: a blog with articles and comments, built with CyberTrain on Spinel."
 og_image: tutorial.png

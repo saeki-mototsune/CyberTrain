@@ -1,3 +1,6 @@
+---
+description: "CyberTrain jobs and operations: retries, every and cron tasks, the jobs page, worker and feeds processes, the cache store, console, backups, health check."
+---
 # Background work and operations
 
 ## Background work

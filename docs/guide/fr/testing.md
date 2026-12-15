@@ -1,5 +1,6 @@
 ---
-source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
+description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
+source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
 ---
 # Tester une application
 

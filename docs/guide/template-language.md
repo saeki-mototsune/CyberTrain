@@ -1,3 +1,6 @@
+---
+description: "CyberTrain's ERB-style views are not Ruby: they are parsed and interpreted at run time. The helpers, components, form builder and what a template may call."
+---
 # Cybertrain Template Language Reference
 
 Cybertrain views (`app/views/**/*.html.erb`) look like Rails ERB but are not Ruby: they are parsed at run time (from `app/views/` on disk in development and test; in a production binary from the string table `cybertrain build` embeds via `gen/views.rb`), tokenized and parsed into an AST, compiled once into a flat node tree, and walked by a tree-walking interpreter.

@@ -1,5 +1,6 @@
 ---
-source_sha256: ac97df2e91f1bf5ed2ca46c4f7db285d3d2ed0eed16beb4b393243e91f02cee1
+description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
+source_sha256: d890975e9acc5a4795d68a7ab2861fb7338d05eaa1b736a57819e5a917b416c8
 ---
 # 认证
 

@@ -1,3 +1,6 @@
+---
+description: "Push changes to open pages without a reload: Turbo Streams over Server-Sent Events or WebSocket, broadcast from an action, a job or a feed."
+---
 # Realtime: streams to the browser
 
 Push changes to open pages without a reload: Turbo Streams over Server-Sent

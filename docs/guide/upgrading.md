@@ -1,3 +1,6 @@
+---
+description: "Move a CyberTrain application to a newer release: the same step-by-step procedure for every release, with its commands, and the notes of each version."
+---
 # Upgrading
 
 How to move an application to a newer CyberTrain release. The procedure is

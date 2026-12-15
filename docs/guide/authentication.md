@@ -1,3 +1,6 @@
+---
+description: "cybertrain generate authentication writes sign-in into your app as Rails 8 does, plus what Devise adds: password reset, confirmation, lockout, admin users."
+---
 # Authentication
 
 `cybertrain generate authentication` writes email-and-password sign-in as

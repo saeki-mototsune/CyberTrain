@@ -1,5 +1,6 @@
 ---
-source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
+description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
+source_sha256: 903f227db5e659816576d1f35ffe844b835b59ad23003935c0e0312ec24567fb
 ---
 # 安装
 

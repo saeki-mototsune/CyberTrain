@@ -1,7 +1,7 @@
 ---
-source_sha256: b7e18a70a4af188d05b13a16a15bf732c1c583336b4a72e8b1efa9540352ac28
+source_sha256: 2b0fb65f84f1fb56afdf5d6df4a6e1f30ec7b5cb7adc08bb56945c8aa9c33b48
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
-description: "Poursuivez le blog du Getting Started avec CyberTrain&nbsp;: un composant et un helper, des commentaires en direct avec Turbo Streams, un job d’arrière-plan, JSON, la connexion, une image de couverture envoyée et un build pour le déploiement avec cybertrain build."
+description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
 og_description: "Turbo, un job d’arrière-plan, JSON, la connexion, les envois de fichiers et un build déployable, ajoutés au blog du Getting Started de CyberTrain."
 og_image: tutorial.png

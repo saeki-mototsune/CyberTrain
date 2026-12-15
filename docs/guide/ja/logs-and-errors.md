@@ -1,5 +1,6 @@
 ---
-source_sha256: 2bc11e9267f1318c3c721e221cb4b52fd1da3dc1f93a949035fb4f6147546ae6
+description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
+source_sha256: 605ff9e5ddf42c1d88cd4939a0c3b830cd8f27c4fae84b84511c18fbcec281c2
 ---
 # ログとエラー報告
 

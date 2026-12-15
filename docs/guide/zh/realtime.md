@@ -1,5 +1,6 @@
 ---
-source_sha256: 1e75336a2f305e72e6ec7d5eca9093ebcf8a9c7594f75955b43f574a3560381a
+description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
+source_sha256: 638828004a2d9c50e005dd9918dab07261624f6d4e43b83b85c5e14d928cc0f4
 ---
 # 实时：推送到浏览器的流
 

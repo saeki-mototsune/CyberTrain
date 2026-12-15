@@ -1,3 +1,6 @@
+---
+description: "CyberTrain models beyond the scaffold: migrations, column types, queries, associations, validations, encrypted columns, paging, transactions and MySQL."
+---
 # Models and the database
 
 What a model does beyond the scaffold: migrations, column types, queries,

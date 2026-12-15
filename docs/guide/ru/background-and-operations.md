@@ -1,5 +1,6 @@
 ---
-source_sha256: 85dcacb4ef3523602f5b0c6ab9202581f583f9e766a8488f866984cc9843f7f3
+description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, резервные копии, healthcheck."
+source_sha256: 247ab36a3a2aa372cca3da3112e490e4cdb45573d44fb84553009d6b88bcc095
 ---
 # Фоновая работа и эксплуатация
 

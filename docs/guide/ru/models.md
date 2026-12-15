@@ -1,5 +1,6 @@
 ---
-source_sha256: 67ece2301fce3a53ab496ed456cb2cab9e05ea7da56b66d131d2acd9c8febaad
+description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
+source_sha256: 03ec40ffc6e1ed9cb320ad1f267175eb0b6669a2c0f1f3e4a5381dbca6002522
 ---
 # Модели и база данных
 

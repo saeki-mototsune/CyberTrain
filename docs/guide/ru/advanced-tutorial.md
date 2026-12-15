@@ -1,7 +1,7 @@
 ---
-source_sha256: b7e18a70a4af188d05b13a16a15bf732c1c583336b4a72e8b1efa9540352ac28
+source_sha256: 2b0fb65f84f1fb56afdf5d6df4a6e1f30ec7b5cb7adc08bb56945c8aa9c33b48
 title: "Продвинутый учебник: развиваем блог дальше"
-description: "Продолжите блог из Getting Started на CyberTrain: компонент и хелпер, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загруженная обложка и сборка для развёртывания командой cybertrain build."
+description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
 og_description: "Turbo, фоновая задача, JSON, вход, загрузка файлов и сборка для развёртывания — в блоге из Getting Started CyberTrain."
 og_image: tutorial.png

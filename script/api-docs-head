@@ -23,7 +23,7 @@ require "cgi"
 
 BASE = "https://www.cybertrain.dev/"
 NOINDEX = %w[frames.html class_list.html file_list.html method_list.html].freeze
-MAX = 300 # characters of description; longer ones end at a sentence or a word
+MAX = 160 # characters of description, as search results show; longer ones end at a sentence or a word
 
 site = File.expand_path("../site", __dir__)
 if (i = ARGV.index("--site"))
