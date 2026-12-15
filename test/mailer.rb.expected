@@ -5,6 +5,9 @@ ok   without 8BITMIME a UTF-8 body goes as base64
 ok   AUTH PLAIN over tls none is allowed to loopback
 ok   Mailer.deliver takes its settings from Config
 ok   a 550 to RCPT is a RejectedError with the code and the reply
+ok   a refused DATA, or a refused message, names that step
+ok   a 2xx other than the one a command needs is a RejectedError
+ok   a reply of too many lines, or a line too long, is a ProtocolError
 ok   a 4xx greeting is a RejectedError
 ok   a failed AUTH names the code, never the password
 ok   a server that does not offer AUTH PLAIN is a ProtocolError
@@ -30,4 +33,4 @@ ok   the boundary text inside both bodies: still two parts, each read back whole
 ok   Message.build refuses header injection, a bad boundary and invalid bodies
 ok   deliver without html: is the plain message of today
 ok   a UTF-8 body with a lone dot line survives base64
-32 tests, 177 assertions, 0 failures
+35 tests, 186 assertions, 0 failures

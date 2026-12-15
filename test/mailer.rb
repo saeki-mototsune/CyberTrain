@@ -305,6 +305,47 @@ test "a 550 to RCPT is a RejectedError with the code and the reply" do
   assert_includes got.text, "no such user"
 end
 
+test "a refused DATA, or a refused message, names that step" do
+  head = ["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "> 250 Ok", "<"]
+  srv = SmtpScript.new(head + ["> 554 5.7.1 no thanks"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "rejected 554", got.kind
+  assert_includes got.text, "DATA rejected: 554 5.7.1 no thanks"
+  srv2 = SmtpScript.new(head + ["> 354 go ahead", "<data", "> 552 5.3.4 too big"]).start
+  big = outcome { plain_mailer(srv2.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv2.finish
+  assert_equal "rejected 552", big.kind
+  assert_includes big.text, "the message rejected: 552 5.3.4 too big"
+end
+
+test "a 2xx other than the one a command needs is a RejectedError" do
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250 mail.test", "<", "> 250 Ok", "<", "> 252 2.1.5 cannot verify"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "rejected 252", got.kind
+  assert_includes got.text, "RCPT TO <bob@example.org> rejected: 252"
+end
+
+test "a reply of too many lines, or a line too long, is a ProtocolError" do
+  lines = String.new
+  i = 0
+  while i < 120
+    lines << "220-line #{i}\r\n"
+    i += 1
+  end
+  lines << "220 ready"
+  srv = SmtpScript.new(["> #{lines}"]).start
+  got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv.finish
+  assert_equal "protocol", got.kind
+  assert_includes got.text, "more than 100 lines"
+  srv2 = SmtpScript.new(["> 220 #{"x" * 5000}", "<", "close"]).start
+  long = outcome { plain_mailer(srv2.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }
+  srv2.finish
+  assert_equal "protocol", long.kind
+end
+
 test "a 4xx greeting is a RejectedError" do
   srv = SmtpScript.new(["> 421-mail.test busy\r\n421 try again later"]).start
   got = outcome { plain_mailer(srv.script_port).deliver(to: "bob@example.org", subject: "s", body: "b") }

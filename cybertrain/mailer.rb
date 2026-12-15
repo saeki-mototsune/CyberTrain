@@ -143,13 +143,22 @@ module Cybertrain
         @mail_step || "the greeting"
       end
 
+      def mail_label
+        @mail_label
+      end
+
       # `tcp` is the connected socket the delivery dials through; `timer`
       # bounds every wait.
       def mail_setup(tcp, timer, label)
         @mail_tcp = tcp
         @mail_timer = timer
         @mail_label = label
-        @mail_wait = 0.0
+        # The greeting's read and an implicit TLS handshake come before the
+        # first command: bound them as one.
+        limit = timer.wait_limit("the greeting")
+        @mail_wait = limit
+        self.open_timeout = limit
+        self.read_timeout = limit
         nil
       end
 
@@ -197,6 +206,47 @@ module Cybertrain
         TlsSocket.new(socket, context)
       end
 
+      # A reply: at most MAX_REPLY_LINES lines of at most
+      # MAX_REPLY_LINE_BYTES each (Net::SMTP reads any number of any length),
+      # then parsed as Net::SMTP parses it.
+      def recv_response
+        buf = String.new
+        count = 0
+        while true
+          line = mail_read_line
+          buf << line << "\n"
+          count += 1
+          if count > MAX_REPLY_LINES
+            raise Mailer::ProtocolError, "#{@mail_label}: a reply of more than #{MAX_REPLY_LINES} lines"
+          end
+          break unless line.byteslice(3, 1) == "-"
+        end
+        ::Net::SMTP::Response.parse(buf)
+      end
+
+      # One reply line, cut off past MAX_REPLY_LINE_BYTES where the
+      # protocol layer can (Spinel's readuntil takes a limit; CRuby's
+      # net-protocol 0.2, under the preview, does not).
+      def mail_read_line
+        if defined?(::Net::ReadLimitExceeded)
+          begin
+            return @socket.readuntil("\n", false, limit: MAX_REPLY_LINE_BYTES).chop
+          rescue ::Net::ReadLimitExceeded
+            raise Mailer::ProtocolError, "#{@mail_label}: a reply line of more than #{MAX_REPLY_LINE_BYTES} bytes"
+          end
+        end
+        @socket.readline
+      end
+
+      # DATA's reply: a refusal is the server's (RejectedError naming DATA),
+      # and once it is 354 the step is the message.
+      def check_continue(res)
+        raise res.exception_class.new(res) unless res.continue?
+
+        @mail_step = "the message"
+        nil
+      end
+
       # Every command's reads and writes: the per-wait timeout, or what is
       # left of the deadline when that is less. The TLS handshake too.
       def critical(&block)
@@ -211,6 +261,9 @@ module Cybertrain
       end
     end
 
+    # RFC 5321 allows 512 bytes; servers send longer EHLO lines.
+    MAX_REPLY_LINE_BYTES = 4096
+    MAX_REPLY_LINES = 100
     MAX_REPLY_SHOWN = 300
     MAX_RECIPIENTS = 100
     # RFC 5321 4.5.3.1: 64 for the local part, 254 in all (a path is 256
@@ -489,8 +542,12 @@ module Cybertrain
         timer.timed_out!("the TLS handshake", client.mail_wait)
       rescue OpenSSL::SSL::SSLError => e
         raise TLSError, "#{label}: TLS handshake failed: #{Mailer.printable(e.message, MAX_REPLY_SHOWN)}"
-      rescue EOFError, IOError, SystemCallError
+      rescue Errno::ECONNRESET, Errno::EPIPE
+        raise ConnectError, "#{label}: connection reset during #{client.mail_step}"
+      rescue EOFError, IOError
         raise ProtocolError, "#{label}: the connection closed during #{client.mail_step}"
+      rescue SystemCallError => e
+        raise ConnectError, "#{label}: #{client.mail_step} failed (errno #{e.errno})"
       ensure
         client.close_quietly
       end
@@ -512,20 +569,31 @@ module Cybertrain
       encoding = built.empty? ? Mailer.body_encoding(text, client.capable?("8BITMIME")) : "7bit"
       client.mail_step = "MAIL FROM"
       if encoding == "8bit"
-        client.mailfrom(::Net::SMTP::Address.new(sender, "BODY=8BITMIME"))
+        Mailer.expect_reply(client, client.mailfrom(::Net::SMTP::Address.new(sender, "BODY=8BITMIME")), 250, 250)
       else
-        client.mailfrom(sender)
+        Mailer.expect_reply(client, client.mailfrom(sender), 250, 250)
       end
       i = 0
       while i < recipients.size
         client.mail_step = "RCPT TO <#{recipients[i]}>"
-        client.rcptto(recipients[i])
+        Mailer.expect_reply(client, client.rcptto(recipients[i]), 250, 251)
         i += 1
       end
-      client.mail_step = "the message"
+      client.mail_step = "DATA" # "the message" once the server answers 354
       accepted = client.data(Mailer.message_for(sender, recipients, title, text, built, encoding))
+      Mailer.expect_reply(client, accepted, 250, 250)
       Mailer.quit_quietly(client)
       Mailer.reply_summary(accepted.string)
+    end
+
+    # Net::SMTP takes any 2xx; MAIL FROM, RCPT TO and the message need the
+    # code they always needed (`code`, or `also` for RCPT's 251), else
+    # RejectedError with the server's code, as before.
+    def self.expect_reply(client, reply, code, also)
+      got = reply.status.to_i
+      return nil if got == code || got == also
+
+      raise RejectedError.new("#{client.mail_label}: #{client.mail_step} rejected: #{Mailer.reply_summary(reply.string)}", got)
     end
 
     # QUIT, and its 221 if it comes; the message is already accepted, so a
