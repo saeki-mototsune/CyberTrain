@@ -1,0 +1,704 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The framework's test programs built as one program and run one file per
+# process (docs/design.md D143). `spin test` compiles every test/*.rb into a
+# program of its own, and nearly all of that time is Spinel analysing, and cc
+# compiling, the same framework again for each program (24 programs of one
+# CI shard: 1,673 s on 4 cores, 5,399 s of CPU, 2026-12-15). This writes the
+# test files of a set into one program, build/test-bundle/<name>.rb,
+# compiles it once, and runs it once per file, `<binary> <test name>`, each
+# run a process of its own, so a file's DB.connect, Dir.chdir, ENV or exit
+# meets no other file's. Each run's output (stdout and stderr) is compared
+# with the file's snapshot, as `spin test` compares it.
+#
+# In the program, per test file NAME (a file is read with Prism):
+#   - a top-level `require "x"` and `require_relative "x"` goes to the top,
+#     once (Spinel resolves requires for the whole program anyway);
+#   - a top-level class or module stays at the top level: two files that
+#     define one name would share it, so the set is refused (below);
+#   - a top-level `def` and constant assignment goes into
+#     `module CtF_NAME` (with `extend self`), so two files' helpers and
+#     constants never meet;
+#   - every other top-level statement (`test`, `setup`, `DB.connect`,
+#     `Cybertrain::Test.run!`, ...) goes into `CtF_NAME.ct_run`, which runs
+#     only when NAME is the program's argument.
+# Each statement keeps the lines up to the next one (its comments, the body
+# of a heredoc it opens).
+#
+# A file is not bundled when it says so in a comment line of its own,
+#   # cybertrain-test: standalone -- <why>
+# (the reason is required); such files are compiled and run by `spin test`, as
+# before. A file the transformation cannot carry over is refused with
+# `path:line: reason`: one that reads __FILE__, __dir__, $0 or
+# $PROGRAM_NAME (each would name the bundle), one with __END__, a top-level
+# include/extend/prepend/using/private/public/module_function (it would act
+# on CtF_NAME instead of Object), a class or module body that calls the
+# file's top-level methods (they move into CtF_NAME, out of the class's
+# reach), a class or module name another bundled file also defines at the
+# top level, a top-level constant that a class reads (so it stays at the top
+# level) and another bundled file assigns otherwise (two files that assign
+# it alike share one assignment), and two top-level statements on one line.
+# Below the top level (in a statement that moves into a method), a class or
+# module definition, a constant assignment and a require_relative are
+# refused too. With --fallback, a refused file runs standalone instead, and
+# the refusal is printed as a note. The test's name is taken off ARGV before
+# the file runs.
+#
+# The binary is reused while its key is unchanged: script/test-binaries'
+# key (the toolchain and every file of the program's load graph) of the
+# generated program, kept beside it as <name>.key. Anything else compiles it
+# again, at spin test's -O 1.
+#
+# usage:
+#   script/test-bundle [--fallback] [FILE...]          every test/*.rb, or FILE...
+#   script/test-bundle [--fallback] --shard I N        script/test-shard's shard I of N
+#   script/test-bundle --list [--fallback] [...]       print each file as
+#                                                      `bundled` or `standalone`
+#   script/test-bundle --generate OUT FILE...          write the program only
+#   script/test-bundle --check-names [--strict]        top-level class and module
+#       names that more than one not-standalone test/*.rb defines (itself or
+#       in a file it requires); --strict exits 1 when there is one
+#   script/test-bundle --self-test                     the transformation's own tests
+#
+# Exit status: 0 when every test passed, 1 on a failure or a refusal,
+# 2 for a bad argument.
+
+require "prism"
+require "fileutils"
+require "open3"
+require "timeout"
+
+ROOT = File.expand_path("..", __dir__)
+BUILD = "build/test-bundle"
+MARKER = /\A#\s*cybertrain-test:\s*standalone\b(.*)\z/
+# A run still going after this many seconds is stopped and fails.
+RUN_LIMIT = Integer(ENV.fetch("CYBERTRAIN_TEST_BUNDLE_RUN_LIMIT", "600"))
+SKIP_STATUS = 77
+REFUSED_GLOBALS = %i[$0 $PROGRAM_NAME].freeze
+REFUSED_TOP_CALLS = %i[include extend prepend using private public module_function].freeze
+
+class Refusal < StandardError
+  attr_reader :path, :line
+
+  def initialize(path, line, message)
+    @path = path
+    @line = line
+    super(message)
+  end
+
+  def to_s = "#{path}:#{line}: #{super}"
+end
+
+def usage
+  warn "usage: script/test-bundle [--list] [--fallback] [--shard I N | FILE...]"
+  warn "       script/test-bundle --generate OUT FILE..."
+  warn "       script/test-bundle --check-names [--strict]"
+  warn "       script/test-bundle --self-test"
+  exit 2
+end
+
+# The reason a file's standalone comment gives; nil when it has none.
+# Raises Refusal for a comment with no reason.
+def standalone_reason(path, src)
+  src.each_line.with_index(1) do |line, number|
+    m = MARKER.match(line.chomp) or next
+    reason = m[1].sub(/\A\s*--\s*/, "").strip
+    raise Refusal.new(path, number, "a standalone comment needs a reason: `# cybertrain-test: standalone -- <why>`") if reason.empty?
+    return reason
+  end
+  nil
+end
+
+# The names a file defines at the top level, by kind, and where.
+TopLevel = Struct.new(:decls, :defs, :consts)
+
+# Collects the constant reads and receiver-less calls inside a class or module.
+class BodyReads < Prism::Visitor
+  attr_reader :consts, :calls
+
+  def initialize
+    super
+    @consts = []
+    @calls = []
+  end
+
+  def visit_constant_read_node(node)
+    @consts << node
+    super
+  end
+
+  def visit_call_node(node)
+    @calls << node if node.receiver.nil?
+    super
+  end
+end
+
+# Finds what no bundled file may read anywhere.
+class Globals < Prism::Visitor
+  attr_reader :found
+
+  def initialize
+    super
+    @found = []
+  end
+
+  def visit_source_file_node(node)
+    @found << [node, "__FILE__ would name the bundle, not this file"]
+    super
+  end
+
+  def visit_call_node(node)
+    @found << [node, "__dir__ would name the bundle's directory"] if node.name == :__dir__ && node.receiver.nil?
+    super
+  end
+
+  def visit_global_variable_read_node(node)
+    @found << [node, "#{node.name} would name the bundle"] if REFUSED_GLOBALS.include?(node.name)
+    super
+  end
+end
+
+# What may stand only at the top level of a file, found inside a statement
+# that moves into a method (CtF_NAME.ct_run, or a def in CtF_NAME): a class
+# or module definition and a constant assignment are not allowed in a
+# method body, and a require_relative there would resolve from the bundle's
+# directory.
+class Nested < Prism::Visitor
+  attr_reader :found
+
+  CONSTANT_WRITES = %i[
+    constant_write_node constant_or_write_node constant_and_write_node constant_operator_write_node
+    constant_path_write_node constant_path_or_write_node constant_path_and_write_node constant_path_operator_write_node
+  ].freeze
+
+  def initialize
+    super
+    @found = []
+  end
+
+  def visit_class_node(node) = @found << [node, "a class defined inside a top-level statement cannot move into the bundle's method"]
+  def visit_module_node(node) = @found << [node, "a module defined inside a top-level statement cannot move into the bundle's method"]
+
+  def visit_call_node(node)
+    if node.name == :require_relative && node.receiver.nil?
+      @found << [node, "a require_relative below the top level would resolve from the bundle's directory"]
+    end
+    super
+  end
+
+  CONSTANT_WRITES.each do |type|
+    define_method("visit_#{type}") do |node|
+      @found << [node, "a constant assigned below the top level (or with ||=, &&=, +=) cannot move into the bundle's method"]
+      super(node)
+    end
+  end
+end
+
+def top_level_name(node)
+  case node
+  when Prism::ClassNode, Prism::ModuleNode then node.constant_path.slice
+  end
+end
+
+def call_named?(node, *names)
+  node.is_a?(Prism::CallNode) && node.receiver.nil? && names.include?(node.name)
+end
+
+# One test file cut into the program's three parts: requires, declarations
+# (top level) and the CtF_NAME module's text. Raises Refusal.
+Piece = Struct.new(:name, :requires, :decls, :module_text, :decl_names, :hoisted)
+
+def cut(path, src, bundle_dir: BUILD)
+  name = File.basename(path, ".rb")
+  raise Refusal.new(path, 1, "the test's name must be a Ruby identifier to name its module") unless name.match?(/\A[a-z_][a-z0-9_]*\z/)
+
+  result = Prism.parse(src, filepath: path)
+  raise Refusal.new(path, result.errors.first.location.start_line, result.errors.first.message) unless result.success?
+  if (end_line = src.each_line.find_index { |l| l.chomp == "__END__" })
+    raise Refusal.new(path, end_line + 1, "__END__ cannot be carried into the bundle")
+  end
+
+  globals = Globals.new
+  result.value.accept(globals)
+  unless globals.found.empty?
+    node, why = globals.found.first
+    raise Refusal.new(path, node.location.start_line, why)
+  end
+
+  lines = src.lines
+  nodes = result.value.statements.body
+  nodes.each_cons(2) do |a, b|
+    next unless a.location.end_line >= b.location.start_line
+
+    raise Refusal.new(path, b.location.start_line, "two top-level statements on one line")
+  end
+
+  top_defs = nodes.grep(Prism::DefNode).map(&:name)
+  # The file's constants that its classes and modules read stay at the top
+  # level, where those bodies can reach them; the rest go into CtF_NAME.
+  class_reads = []
+  nodes.each do |n|
+    next unless n.is_a?(Prism::ClassNode) || n.is_a?(Prism::ModuleNode)
+
+    reads = BodyReads.new
+    n.accept(reads)
+    own = own_constants(n)
+    class_reads.concat(reads.consts.map(&:name).reject { |c| own.include?(c) })
+  end
+  hoisted = {}
+  requires = []
+  decls = []
+  mod = []
+  run = []
+  decl_names = {}
+  nodes.each_with_index do |node, i|
+    first = node.location.start_line
+    last = i + 1 < nodes.size ? nodes[i + 1].location.start_line - 1 : lines.size
+    text = lines[(first - 1)..(last - 1)].join
+    text += "\n" unless text.end_with?("\n")
+    if call_named?(node, :require) || call_named?(node, :require_relative)
+      arg = node.arguments&.arguments&.first
+      raise Refusal.new(path, first, "#{node.name} takes a string literal here") unless arg.is_a?(Prism::StringNode)
+
+      requires << if node.name == :require
+                    "require #{arg.unescaped.inspect}"
+                  else
+                    target = File.expand_path(arg.unescaped, File.dirname(File.expand_path(path, ROOT)))
+                    required_names(target, decl_names)
+                    "require_relative #{relative_from(bundle_dir, target).inspect}"
+                  end
+      rest = text.lines.drop(node.location.end_line - first + 1).join
+      run << rest unless rest.strip.empty?
+    elsif call_named?(node, *REFUSED_TOP_CALLS)
+      raise Refusal.new(path, first, "a top-level #{node.name} would act on the file's module, not on Object")
+    elsif node.is_a?(Prism::ClassNode) || node.is_a?(Prism::ModuleNode)
+      reads = BodyReads.new
+      node.accept(reads)
+      if (c = reads.calls.find { |r| top_defs.include?(r.name) && !method_defined_in?(node, r.name) })
+        raise Refusal.new(path, c.location.start_line, "#{c.name} is a top-level method of this file, out of a class's reach in the bundle")
+      end
+      decl_names[top_level_name(node)] = "#{path}:#{first}"
+      decls << [nil, "# #{path}:#{first}\n#{text}"]
+    elsif node.is_a?(Prism::ConstantWriteNode) && class_reads.include?(node.name)
+      hoisted[node.name.to_s] = [first, node.slice]
+      decls << [node.name.to_s, "# #{path}:#{first}\n#{text}"]
+    elsif node.is_a?(Prism::DefNode) || node.is_a?(Prism::ConstantWriteNode)
+      check_nested(path, node.is_a?(Prism::DefNode) ? node : node.value)
+      mod << text
+    else
+      check_nested(path, node)
+      run << text
+    end
+  end
+  module_text = +"module CtF_#{name}\n  extend self\n\n"
+  module_text << mod.join << "\n" unless mod.empty?
+  module_text << "  def self.ct_run\n" << run.join << "    nil\n  end\nend\n"
+  Piece.new(name, requires, decls, module_text, decl_names, hoisted)
+end
+
+def check_nested(path, node)
+  nested = Nested.new
+  node.accept(nested)
+  return if nested.found.empty?
+
+  bad, why = nested.found.first
+  raise Refusal.new(path, bad.location.start_line, why)
+end
+
+# Records into names the top-level classes and modules of a required file,
+# and of the files it requires in turn, as "path:line": two test files that
+# require one fixture share it, while two fixtures that define one name
+# clash as two test files would.
+def required_names(target, names, seen = {})
+  file = target.end_with?(".rb") ? target : "#{target}.rb"
+  return if seen[file] || !File.file?(file)
+
+  seen[file] = true
+  rel = file.delete_prefix("#{ROOT}/")
+  result = Prism.parse(File.read(file, encoding: "UTF-8"))
+  return unless result.success?
+
+  result.value.statements.body.each do |node|
+    if (n = top_level_name(node))
+      names[n] ||= "#{rel}:#{node.location.start_line}"
+    elsif call_named?(node, :require_relative) && node.arguments&.arguments&.first.is_a?(Prism::StringNode)
+      required_names(File.expand_path(node.arguments.arguments.first.unescaped, File.dirname(file)), names, seen)
+    end
+  end
+end
+
+# Constant names a class or module assigns or defines inside itself.
+def own_constants(node)
+  found = []
+  walk = lambda do |n|
+    case n
+    when Prism::ConstantWriteNode then found << n.name
+    when Prism::ClassNode, Prism::ModuleNode
+      found << n.constant_path.slice.to_sym unless n.equal?(node)
+    end
+    n.compact_child_nodes.each { |c| walk.call(c) }
+  end
+  walk.call(node)
+  found
+end
+
+def method_defined_in?(node, name)
+  found = false
+  walk = lambda do |n|
+    found = true if n.is_a?(Prism::DefNode) && n.name == name
+    n.compact_child_nodes.each { |c| walk.call(c) } unless found
+  end
+  walk.call(node)
+  found
+end
+
+def relative_from(dir, target)
+  base = File.expand_path(dir, ROOT)
+  from = base.split("/")
+  to = target.split("/")
+  common = 0
+  common += 1 while common < from.size && common < to.size && from[common] == to[common]
+  (([".."] * (from.size - common)) + to[common..]).join("/")
+end
+
+# The program for the given pieces.
+def program(pieces)
+  out = +"# Written by script/test-bundle; do not edit. Runs one test file per\n"
+  out << "# process: `<binary> <test name>` (docs/design.md D143).\n"
+  out << pieces.flat_map(&:requires).uniq.join("\n") << "\n\n"
+  # A constant two files assign alike (plan refuses it otherwise) is
+  # written once.
+  written = {}
+  pieces.each do |p|
+    p.decls.each do |const, text|
+      next if const && written[const]
+
+      written[const] = true if const
+      out << text
+    end
+    out << "\n" unless p.decls.empty?
+    out << p.module_text << "\n"
+  end
+  # The test's name leaves ARGV before the test runs, as if run on its own.
+  out << "case ARGV.shift\n"
+  pieces.each { |p| out << "when #{p.name.inspect} then CtF_#{p.name}.ct_run\n" }
+  out << "else\n"
+  out << "  STDERR.puts \"usage: #{File.basename(BUILD)} TEST (one of: #{pieces.map(&:name).join(' ')})\"\n"
+  out << "  exit(2)\n"
+  out << "end\n"
+  out
+end
+
+# Splits files into [pieces, standalone] where standalone is
+# [[file, reason], ...]. Refusals raise unless fallback, which moves the
+# refused file to standalone (and, for a name two files define, the later one).
+def plan(files, fallback:, bundle_dir: BUILD)
+  pieces = []
+  standalone = []
+  owners = {}
+  consts = {}
+  files.each do |file|
+    src = File.read(File.join(ROOT, file), encoding: "UTF-8")
+    begin
+      reason = standalone_reason(file, src)
+      if reason
+        standalone << [file, reason]
+        next
+      end
+      piece = cut(file, src, bundle_dir: bundle_dir)
+      clash = piece.decl_names.find { |n, at| owners.key?(n) && owners[n].split(":").first != at.split(":").first }
+      if clash
+        name, at = clash
+        line = at.start_with?("#{file}:") ? at.split(":").last.to_i : 1
+        raise Refusal.new(file, line, "#{name} (#{at}) is also defined at the top level by #{owners[name]}; rename one")
+      end
+      piece.decl_names.each { |n, at| owners[n] ||= at }
+      piece.hoisted.each do |n, (line, text)|
+        if consts.key?(n) && consts[n][1] != text
+          raise Refusal.new(file, line, "the top-level constant #{n} is also assigned, otherwise, by #{consts[n][0]}; rename one")
+        end
+      end
+      piece.hoisted.each { |n, (_, text)| consts[n] ||= [file, text] }
+      pieces << piece
+    rescue Refusal => e
+      raise unless fallback
+
+      standalone << [file, "refused: #{e}"]
+    end
+  end
+  [pieces, standalone]
+end
+
+def test_files(args)
+  if args[0] == "--shard"
+    usage unless args.size == 3 && args[1..].all? { |a| a.match?(/\A\d{1,9}\z/) } && args[1].to_i < args[2].to_i
+    out, status = Open3.capture2("script/test-shard", "--list", args[1], args[2], chdir: ROOT)
+    exit 2 unless status.success?
+    return [out.split("\n"), "shard#{args[1]}of#{args[2]}"]
+  end
+  files = args.empty? ? Dir.chdir(ROOT) { Dir.glob("test/*.rb").sort } : args
+  files.each do |f|
+    next if f.match?(%r{\Atest/[^/]+\.rb\z}) && File.file?(File.join(ROOT, f))
+
+    warn "script/test-bundle: #{f}: not a test/*.rb of this checkout"
+    exit 2
+  end
+  [files, args.empty? ? "all" : "files"]
+end
+
+def snapshot(test)
+  base = File.join(ROOT, "test", "#{test}.rb.expected")
+  darwin = "#{base}.darwin"
+  RUBY_PLATFORM.include?("darwin") && File.file?(darwin) ? darwin : base
+end
+
+def compile(source, binary)
+  key_out, = Open3.capture2("ruby", "script/test-binaries", "key", "--build", BUILD, source, chdir: ROOT)
+  key = key_out.split(" ", 2)[1].to_s.strip
+  key_file = "#{binary}.key"
+  if !key.empty? && File.file?(binary) && File.file?(key_file) && File.read(key_file).strip == key
+    return :cached
+  end
+
+  FileUtils.rm_f([binary, key_file])
+  flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
+  return :failed unless status.success?
+
+  puts "test-bundle: compiling #{source}"
+  ok = system("spinel", *flags.split, "-O", "1", source, "-o", binary, chdir: ROOT)
+  return :failed unless ok && File.file?(binary)
+
+  File.write(key_file, "#{key}\n") unless key.empty?
+  :compiled
+end
+
+def run_one(binary, test, out_file)
+  File.open(out_file, "w") do |out|
+    pid = Process.spawn(binary, test, out: out, err: out, in: File::NULL, chdir: ROOT)
+    begin
+      Timeout.timeout(RUN_LIMIT) { Process.wait(pid) }
+      $?
+    rescue Timeout::Error
+      Process.kill("KILL", pid)
+      Process.wait(pid)
+      :timeout
+    end
+  end
+end
+
+def run(args, fallback:)
+  files, name = test_files(args)
+  begin
+    pieces, standalone = plan(files, fallback: fallback)
+  rescue Refusal => e
+    puts "test-bundle: #{e}"
+    puts "test-bundle: mark the file `# cybertrain-test: standalone -- <why>`, or fix it (--fallback runs it standalone)"
+    return 1
+  end
+  standalone.each { |file, why| puts "note #{File.basename(file)} runs standalone: #{why}" if why.start_with?("refused: ") }
+  failures = 0
+  passed = 0
+  skipped = 0
+  unless pieces.empty?
+    FileUtils.mkdir_p(File.join(ROOT, BUILD, "out"))
+    source = File.join(BUILD, "#{name}.rb")
+    binary = File.join(BUILD, name)
+    text = program(pieces)
+    path = File.join(ROOT, source)
+    File.write(path, text) unless File.file?(path) && File.read(path) == text
+    built = compile(source, binary)
+    pieces.each do |piece|
+      test = "#{piece.name}.rb"
+      if built == :failed
+        puts "FAIL #{test} (bundle build failed)"
+        failures += 1
+        next
+      end
+      out_file = File.join(ROOT, BUILD, "out", "#{piece.name}.out")
+      status = run_one(File.join(ROOT, binary), piece.name, out_file)
+      actual = File.read(out_file)
+      if status != :timeout && status.exitstatus == SKIP_STATUS
+        reason = actual.chomp
+        puts reason.empty? ? "skip #{test}" : "skip #{test}#{reason.include?("\n") ? "\n" : ': '}#{reason}"
+        skipped += 1
+        next
+      end
+      expected = File.file?(snapshot(piece.name)) ? File.read(snapshot(piece.name)) : ""
+      if status != :timeout && status.success? && actual == expected
+        puts "ok   #{test} (bundled#{built == :cached ? ', cached' : ''})"
+        passed += 1
+        next
+      end
+      how = if status == :timeout then " (stopped after #{RUN_LIMIT} s)"
+            elsif status.exitstatus then status.success? ? "" : " (exit status #{status.exitstatus})"
+            else " (signal #{status.termsig})"
+            end
+      puts "FAIL #{test}#{how} (bundled)"
+      if actual != expected
+        puts "--- expected"
+        print expected
+        puts "--- actual"
+        print actual
+      end
+      failures += 1
+    end
+    puts "#{passed}/#{pieces.size - skipped} bundled passed" + (skipped.positive? ? ", #{skipped} skipped" : "")
+  end
+  unless standalone.empty?
+    ok = system("spin", "test", *standalone.map(&:first), chdir: ROOT)
+    failures += 1 unless ok
+  end
+  failures.positive? ? 1 : 0
+end
+
+def list(args, fallback:)
+  files, = test_files(args)
+  pieces, standalone = plan(files, fallback: fallback)
+  pieces.each { |p| puts "bundled    test/#{p.name}.rb" }
+  standalone.each { |file, why| puts "standalone #{file} -- #{why}" }
+  0
+rescue Refusal => e
+  puts "test-bundle: #{e}"
+  1
+end
+
+def check_names(strict:)
+  owners = Hash.new { |h, k| h[k] = [] }
+  Dir.chdir(ROOT) { Dir.glob("test/*.rb").sort }.each do |file|
+    src = File.read(File.join(ROOT, file), encoding: "UTF-8")
+    begin
+      next if standalone_reason(file, src)
+    rescue Refusal => e
+      puts e
+      next
+    end
+    result = Prism.parse(src)
+    names = {}
+    result.value.statements.body.each do |node|
+      if (name = top_level_name(node))
+        owners[name] << "#{file}:#{node.location.start_line}"
+      elsif call_named?(node, :require_relative) && node.arguments&.arguments&.first.is_a?(Prism::StringNode)
+        required_names(File.expand_path(node.arguments.arguments.first.unescaped, File.join(ROOT, "test")), names)
+      end
+    end
+    names.each { |name, at| owners[name] << "#{at} (required by #{file})" }
+  end
+  owners.each_value(&:uniq!)
+  shared = owners.select { |_, where| where.map { |w| w.split(":").first }.uniq.size > 1 }
+  shared.sort.each { |name, where| puts "#{name}: #{where.join(', ')}" }
+  files = shared.values.flat_map { |w| w.map { |x| x.split(":").first } }.uniq.size
+  puts "test-bundle: #{shared.size} top-level class or module names are defined by more than one bundled test (#{files} files)"
+  strict && !shared.empty? ? 1 : 0
+end
+
+def self_test
+  failures = []
+  check = lambda do |label, condition|
+    failures << label unless condition
+  end
+  refused = lambda do |src, pattern|
+    cut("test/sample.rb", src)
+    false
+  rescue Refusal => e
+    e.to_s.match?(pattern)
+  end
+
+  src = <<~RUBY
+    require "cybertrain/test"
+    require_relative "support/helper"
+
+    # The model.
+    class Sample
+      def value = 1
+    end
+
+    ROOT = "x"
+
+    def helper = ROOT
+
+    text = <<~TXT
+      body
+    TXT
+
+    test "it works" do
+      assert_equal "x", helper
+    end
+
+    Cybertrain::Test.run!
+  RUBY
+  piece = cut("test/sample.rb", src)
+  check.call("requires hoisted", piece.requires == ['require "cybertrain/test"', 'require_relative "../../test/support/helper"'])
+  check.call("class stays at the top", piece.decls.any? { |_, t| t.include?("class Sample") } && piece.decl_names.key?("Sample"))
+  check.call("def and constant in the module", piece.module_text.include?("ROOT = \"x\"") && piece.module_text.include?("def helper = ROOT"))
+  check.call("statements in ct_run", piece.module_text.match?(/def self\.ct_run\n.*test "it works".*Cybertrain::Test\.run!/m))
+  check.call("heredoc body kept", piece.module_text.include?("  body\nTXT"))
+  check.call("comment kept with the statement before", piece.module_text.include?("# The model."))
+  check.call("program dispatches", program([piece]).include?('when "sample" then CtF_sample.ct_run'))
+
+  check.call("__FILE__ refused", refused.call("puts __FILE__\n", /__FILE__/))
+  check.call("__dir__ refused", refused.call("puts __dir__\n", /__dir__/))
+  check.call("$0 refused", refused.call("puts $0\n", /\$0/))
+  check.call("__END__ refused", refused.call("x = 1\n__END__\ndata\n", /__END__/))
+  check.call("top-level include refused", refused.call("include Comparable\n", /include/))
+  hoist = cut("test/sample.rb", "LIMIT = 3\nOTHER = 4\nclass A\n  def x = LIMIT\nend\n")
+  check.call("a constant a class reads stays at the top", hoist.decls.any? { |c, t| c == "LIMIT" && t.include?("LIMIT = 3") } && !hoist.module_text.include?("LIMIT"))
+  check.call("other constants go into the module", hoist.module_text.include?("OTHER = 4"))
+  twice = program([hoist, cut("test/other.rb", "LIMIT = 3\nclass B\n  def x = LIMIT\nend\n")])
+  check.call("a constant two files assign alike is written once", twice.scan("LIMIT = 3").size == 1)
+  check.call("class calling a file method refused", refused.call("def h = 1\nclass A\n  def x = h\nend\n", /\bh is a top-level method/))
+  check.call("class's own constant allowed", !refused.call("class A\n  LIMIT = 3\n  def x = LIMIT\nend\nLIMIT = 4\n", /./))
+  check.call("class's own method allowed", !refused.call("def h = 1\nclass A\n  def h = 2\n  def x = h\nend\n", /./))
+  check.call("two statements on a line refused", refused.call("a = 1; b = 2\n", /one line/))
+  check.call("class in a conditional refused", refused.call("if true\n  class A; end\nend\n", /class defined inside/))
+  check.call("constant ||= refused", refused.call("LIMIT ||= 3\n", /constant assigned below/))
+  check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
+  check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))
+  check.call("require_relative in a def refused", refused.call("def h\n  require_relative \"x\"\nend\n", /require_relative below/))
+  check.call("the test's name leaves ARGV", program([piece]).include?("case ARGV.shift"))
+  begin
+    standalone_reason("test/sample.rb", "# cybertrain-test: standalone\n")
+    check.call("standalone without a reason refused", false)
+  rescue Refusal
+    check.call("standalone without a reason refused", true)
+  end
+  check.call("standalone reason read", standalone_reason("test/sample.rb", "# x\n# cybertrain-test: standalone -- re-runs itself\n") == "re-runs itself")
+  check.call("no standalone comment", standalone_reason("test/sample.rb", "# cybertrain-test: other\n").nil?)
+
+  if failures.empty?
+    puts "test-bundle --self-test: ok"
+    0
+  else
+    failures.each { |f| puts "test-bundle --self-test: FAIL #{f}" }
+    1
+  end
+end
+
+args = ARGV.dup
+fallback = !args.delete("--fallback").nil?
+case args[0]
+when "--self-test"
+  usage unless args.size == 1
+  exit self_test
+when "--check-names"
+  strict = !args.delete("--strict").nil?
+  usage unless args.size == 1
+  exit check_names(strict: strict)
+when "--generate"
+  usage if args.size < 3
+  out = args[1]
+  files = args[2..]
+  begin
+    pieces, = plan(files, fallback: false, bundle_dir: File.dirname(File.expand_path(out)))
+  rescue Refusal => e
+    puts "test-bundle: #{e}"
+    exit 1
+  end
+  File.write(out, program(pieces))
+  exit 0
+when "--list"
+  exit list(args[1..], fallback: fallback)
+else
+  usage if args[0]&.start_with?("--") && args[0] != "--shard"
+  exit run(args, fallback: fallback)
+end

@@ -14,6 +14,8 @@ require_relative "support/log_capture"
 # test/cache.rb, which requires the whole framework, keeps the scheduled
 # prune. It links SQLite through FFI, so its snapshot comes from the
 # compiled binary (spikes/NOTES.md rule 23).
+#
+# cybertrain-test: standalone -- it checks that nothing schedules the prune, which holds only in a program without the jobs subsystem (D143)
 
 DB = Cybertrain::DB
 Cache = Cybertrain::Cache
