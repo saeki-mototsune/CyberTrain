@@ -1,5 +1,6 @@
 ---
-source_sha256: f1f14b5efdb8970156f28b53a3b58dc67c78b14727807b2afd0aa4d118895348
+description: "CyberTrain 中的样式表、图片和 JavaScript：spin run gen 摘要化输出到 public/assets/，由标签辅助方法和 import map 引用，缓存一年。"
+source_sha256: 4927281a5ecfe5187e4f933ad7e7c82c18fea9a848b1708fc9ad230a0b438901
 ---
 # 资源
 

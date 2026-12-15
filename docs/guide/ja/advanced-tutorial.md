@@ -1,7 +1,7 @@
 ---
-source_sha256: b7e18a70a4af188d05b13a16a15bf732c1c583336b4a72e8b1efa9540352ac28
+source_sha256: 2b0fb65f84f1fb56afdf5d6df4a6e1f30ec7b5cb7adc08bb56945c8aa9c33b48
 title: "発展編チュートリアル：ブログをさらに進める"
-description: "Getting Started のブログを CyberTrain でさらに進めます：コンポーネントとヘルパー、Turbo Streams によるコメントのライブ更新、バックグラウンドジョブ、JSON、サインイン、アップロードしたカバー画像、cybertrain build によるデプロイ用ビルド。"
+description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
 og_description: "CyberTrain の Getting Started のブログに、Turbo、バックグラウンドジョブ、JSON、サインイン、アップロード、デプロイ可能なビルドを加えます。"
 og_image: tutorial.png

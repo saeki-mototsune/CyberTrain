@@ -1,8 +1,8 @@
 ---
-source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
+source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
 path: tutorial.html
 title: "Начало работы: блог"
-description: "Соберите блог из Rails Getting Started — статьи с комментариями — на CyberTrain: установка, скаффолды, валидации, миграции, комментарии, вложенные в статьи, и тесты командой cybertrain test."
+description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
 og_title: "Начало работы с CyberTrain: блог"
 og_description: "Повторяет Getting Started самого Rails: блог со статьями и комментариями, построенный на CyberTrain и Spinel."
 og_image: tutorial.png

@@ -1,5 +1,6 @@
 ---
-source_sha256: b290b0c5f5ef763110713be612205948257a0f0d4291ad4001d50ef8f8914ae8
+description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
+source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
 ---
 # 模型与数据库
 

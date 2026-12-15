@@ -1,3 +1,6 @@
+---
+description: "What a CyberTrain app writes to its log (levels, JSON lines, request ids, tags) and how exceptions reach its subscribers and an error collector."
+---
 # Logs and error reporting
 
 What a running application writes to its log (the line, the level, JSON

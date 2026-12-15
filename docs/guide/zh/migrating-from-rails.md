@@ -1,5 +1,6 @@
 ---
-source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
+description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
+source_sha256: 9af623e103fa39d5d8be8c95bb3a0fa568147b92104f468df31475083cfe368c
 ---
 # 从 Rails 迁移
 

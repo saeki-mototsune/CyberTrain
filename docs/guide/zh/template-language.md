@@ -1,5 +1,6 @@
 ---
-source_sha256: b1378cda2869f1d991c7ec1881aabee9f31d136499ebf3a34ec32e536568b6d2
+description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
+source_sha256: c9146cd36512230d9deb8a9f1cc3b24a974aa68c48b1e6f53892e95690e92bc9
 ---
 # Cybertrain 模板语言参考
 

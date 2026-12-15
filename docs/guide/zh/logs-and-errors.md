@@ -1,5 +1,6 @@
 ---
-source_sha256: 2bc11e9267f1318c3c721e221cb4b52fd1da3dc1f93a949035fb4f6147546ae6
+description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
+source_sha256: 605ff9e5ddf42c1d88cd4939a0c3b830cd8f27c4fae84b84511c18fbcec281c2
 ---
 # 日志与错误报告
 

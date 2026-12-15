@@ -1,5 +1,6 @@
 ---
-source_sha256: 2bc11e9267f1318c3c721e221cb4b52fd1da3dc1f93a949035fb4f6147546ae6
+description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
+source_sha256: 605ff9e5ddf42c1d88cd4939a0c3b830cd8f27c4fae84b84511c18fbcec281c2
 ---
 # Journaux et signalement des erreurs
 

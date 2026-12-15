@@ -1,5 +1,6 @@
 ---
-source_sha256: 1e75336a2f305e72e6ec7d5eca9093ebcf8a9c7594f75955b43f574a3560381a
+description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
+source_sha256: 638828004a2d9c50e005dd9918dab07261624f6d4e43b83b85c5e14d928cc0f4
 ---
 # リアルタイム：ブラウザーへのストリーム
 

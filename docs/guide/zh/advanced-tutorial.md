@@ -1,7 +1,7 @@
 ---
-source_sha256: b7e18a70a4af188d05b13a16a15bf732c1c583336b4a72e8b1efa9540352ac28
+source_sha256: 2b0fb65f84f1fb56afdf5d6df4a6e1f30ec7b5cb7adc08bb56945c8aa9c33b48
 title: "进阶教程：把博客继续推进"
-description: "用 CyberTrain 继续推进入门指南中的博客：组件和辅助方法、用 Turbo Streams 实时推送评论、后台作业、JSON、登录、上传的封面图片，以及用 cybertrain build 为部署而构建。"
+description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
 og_description: "在 CyberTrain 入门指南的博客上加入 Turbo、后台作业、JSON、登录、上传和可部署的构建。"
 og_image: tutorial.png

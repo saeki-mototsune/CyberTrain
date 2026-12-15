@@ -1,8 +1,8 @@
 ---
-source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
+source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
 path: tutorial.html
 title: "はじめよう：ブログを作る"
-description: "Rails の Getting Started のブログ（コメント付きの記事）を CyberTrain で作ります：インストール、スキャフォールド、バリデーション、マイグレーション、記事の下へのコメントのネスト、cybertrain test によるテスト。"
+description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
 og_title: "CyberTrain をはじめよう：ブログを作る"
 og_description: "Rails 公式の Getting Started に沿った内容です：記事とコメントのあるブログを、Spinel 上の CyberTrain で作ります。"
 og_image: tutorial.png
