@@ -3,6 +3,7 @@ require "cybertrain/schema"
 require "cybertrain/generator/inflector"
 require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
+require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/model_naming"
 
 module Cybertrain
@@ -249,7 +250,7 @@ module Cybertrain
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
-                  :virtual_readers, :locking_column, :nested
+                  :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -266,6 +267,9 @@ module Cybertrain
         @enums = ModelInfo.no_enums
         @virtual_attributes = Array.new(0) { "" }
         @virtual_readers = Array.new(0) { "" }
+        @normalizes = AttributesScan.no_normalizes
+        @attribute_decls = AttributesScan.no_attributes
+        @store_accessors = AttributesScan.no_stores
         @locking_column = ""
         @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
       end
@@ -281,6 +285,14 @@ module Cybertrain
       def nested_plan(name)
         @plans.each { |p| return p if p.name == name }
         raise ArgumentError, "no association #{name}"
+      end
+
+      # The attributes API lines, checked (ModelValidation.attributes_api_of).
+      def assign_attributes_api(normalizes, attributes, stores)
+        @normalizes = normalizes
+        @attribute_decls = attributes
+        @store_accessors = stores
+        nil
       end
 
       # The optimistic locking column (ModelValidation.locking_column_of),
@@ -386,7 +398,70 @@ module Cybertrain
         validated.assign_virtual_attributes(virtual_attributes(model, table, infos, plans, false),
                                             virtual_attributes(model, table, infos, plans, true))
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
+        attributes_api_of(model, table, infos, plans, validated)
         validated
+      end
+
+      # The `normalizes`, `attribute` and `store_accessor` lines of
+      # `class_name`'s model file (D154), checked: an `attribute` or a
+      # store key is a name no column, association, enum, other attribute
+      # or framework method has; a store is a json column; a normalized
+      # name is a column (not encrypted, json or binary) or an attribute.
+      # Each refusal is ModelScan::Error with the file and line.
+      def self.attributes_api_of(class_name, table, infos, plans, validated)
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          taken = owned_names(table)
+          plans.each { |p| taken << p.name }
+          validated.enums.each { |e| taken << e.enum_attr }
+          validated.virtual_attributes.each { |v| taken << v }
+          info.attribute_decls.each do |a|
+            at = "#{info.file}:#{a.line}: attribute :#{a.name}"
+            if table.columns.any? { |c| c.name == a.name }
+              raise ModelScan::Error, "#{at}: #{a.name} is a column; its type comes from db/schema.rb"
+            end
+            check_attribute_name(at, a.name, taken)
+            taken << a.name
+          end
+          info.store_accessors.each do |st|
+            at = "#{info.file}:#{st.line}: store_accessor :#{st.store}"
+            column = table.columns.find { |c| c.name == st.store }
+            if column.nil? || column.type != :json
+              raise ModelScan::Error, "#{at}: #{st.store} is not a json column of #{table.name}"
+            end
+
+            st.keys.each do |k|
+              check_attribute_name("#{at}: :#{k}", k, taken)
+              taken << k
+            end
+          end
+          info.normalizes.each do |n|
+            n.names.each do |name|
+              at = "#{info.file}:#{n.line}: normalizes :#{name}"
+              next if info.attribute_decls.any? { |a| a.name == name }
+
+              column = table.columns.find { |c| c.name == name }
+              raise ModelScan::Error, "#{at}: #{name} is neither a column nor an attribute" if column.nil?
+              if [:json, :binary].include?(column.type) || validated.encrypted_columns.include?(name)
+                raise ModelScan::Error, "#{at}: a json, binary or encrypted column cannot be normalized"
+              end
+              if info.normalizes.count { |o| o.names.include?(name) } > 1
+                raise ModelScan::Error, "#{at}: #{name} is normalized twice"
+              end
+            end
+          end
+          validated.assign_attributes_api(info.normalizes, info.attribute_decls, info.store_accessors)
+        end
+        nil
+      end
+
+      def self.check_attribute_name(at, name, taken)
+        if taken.include?(name) || Ident.reserved_column?(name) || !Ident.column?(name)
+          raise ModelScan::Error, "#{at}: #{name} is taken (a column, an association, an enum, another attribute, " \
+                                  "a Ruby keyword or a Cybertrain::Model method)"
+        end
+        nil
       end
 
       # The `enum` lines of `class_name`'s model file (docs/design.md D136),

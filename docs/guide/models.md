@@ -1405,6 +1405,53 @@ Rails 8 removed, is refused, and so is an enum whose methods would take the
 name of a column, an association, a scope, a method the model defines or a
 query method: give it a prefix or a suffix.
 
+## Normalizing values, declared attributes and stores
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # normalized as the writer does
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false, not saved
+user.theme = "dark"                        # writes settings["theme"]
+```
+
+`normalizes` runs its lambda whenever the attribute is written: by the
+writer, `new`, `update`, `assign_attributes` and `write_attribute`, and on
+the scalar values of `where` and `find_by` (an Array or a Range is matched
+as given). nil is passed through unless `apply_to_nil: true`. The lambda
+gets the value already cast to the column's type. It may name a column or
+an `attribute`. A json, binary or encrypted column cannot be normalized,
+and neither can the same name twice.
+
+`attribute :name, :type, default:` declares a value that is no column:
+`:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date` or
+`:datetime`, cast like a column of that type, with a literal default. It
+has a reader and a writer, `new`, `update`, `read_attribute`,
+`write_attribute` and form params take it, and templates read it. It is
+never saved, so a record loaded from the database has the default again.
+
+`store_accessor :settings, :theme` reads and writes keys of a json column
+(the keys are Strings in the stored Hash). Writing one copies the Hash, so
+`settings_changed?` answers true and `save` writes the column.
+
+The lines are read as text, like `scope`: one line each, literal options.
+Differences from Rails: `attribute` takes only these types and does not
+override a column's type, and a declared attribute has no dirty tracking
+(`remember_me_changed?`); `store` (a text column serialized by the model)
+and the `prefix:` / `suffix:` options of `store_accessor` are not
+available, so use a json column. `normalizes` does not run on a value
+loaded from the database (as in Rails), so `User.normalize_value_for` is
+the way to normalize stored rows in a data step.
+
 ## Pagination
 
 A list page reads the page number from `?page=N`, windows the relation, and

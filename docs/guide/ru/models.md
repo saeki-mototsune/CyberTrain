@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
+source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
 ---
 # Модели и база данных
 
@@ -1337,6 +1337,54 @@ user.status_published?        # prefix: true ставит имя атрибут�
 убранная в Rails 8, отклоняется, как и перечисление, чьи методы заняли бы имя
 столбца, ассоциации, скоупа, метода, который определяет модель, или метода
 запросов: дайте ему префикс или суффикс.
+
+## Нормализация значений, объявленные атрибуты и хранилища
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # нормализуется так же, как в writer
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false, не сохраняется
+user.theme = "dark"                        # пишет settings["theme"]
+```
+
+Лямбда `normalizes` выполняется при каждой записи атрибута: через writer,
+`new`, `update`, `assign_attributes` и `write_attribute`, а также для
+скалярных значений `where` и `find_by` (Array и Range сравниваются как
+есть). nil передаётся в лямбду только при `apply_to_nil: true`. Лямбда
+получает значение, уже приведённое к типу колонки. Нормализовать можно
+колонку или `attribute`; колонки json, binary и зашифрованные, а также
+повторное объявление для одного имени отклоняются.
+
+`attribute :name, :type, default:` объявляет значение, которое не является
+колонкой: `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`
+или `:datetime`, с приведением как у колонки этого типа и литеральным
+значением по умолчанию. У него есть reader и writer, его принимают `new`,
+`update`, `read_attribute`, `write_attribute` и параметры форм, и его
+читают шаблоны. Оно никогда не сохраняется, поэтому у записи, загруженной
+из базы, снова значение по умолчанию.
+
+`store_accessor :settings, :theme` читает и пишет ключи json-колонки (в
+сохранённом Hash ключи — строки). Запись копирует Hash, поэтому
+`settings_changed?` отвечает true, а `save` записывает колонку.
+
+Эти строки читаются как текст, как `scope`: одно объявление на строку,
+литеральные опции. Отличия от Rails: `attribute` принимает только эти типы
+и не переопределяет тип колонки, а у объявленного атрибута нет dirty
+tracking (`remember_me_changed?`); нет `store` (text-колонки, которую
+сериализует модель) и опций `prefix:` / `suffix:` у `store_accessor`,
+используйте json-колонку. `normalizes` не применяется к значениям,
+загруженным из базы (как в Rails), поэтому сохранённые строки нормализуют
+через `User.normalize_value_for` в шаге данных.
 
 ## Постраничный вывод
 

@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/ident"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/enum_scan"
+require "cybertrain/generator/attributes_scan"
 
 module Cybertrain
   module Gen
@@ -48,7 +49,8 @@ module Cybertrain
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
-                  :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested
+                  :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
+                  :normalizes, :attribute_decls, :store_accessors
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -79,6 +81,17 @@ module Cybertrain
         @locking_column = ""
         @locking_line = 0
         @nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
+        @normalizes = AttributesScan.no_normalizes
+        @attribute_decls = AttributesScan.no_attributes
+        @store_accessors = AttributesScan.no_stores
+      end
+
+      # The attributes API lines (D154): normalizes, attribute, store_accessor.
+      def assign_attributes_api(normalizes, attribute_decls, store_accessors)
+        @normalizes = normalizes
+        @attribute_decls = attribute_decls
+        @store_accessors = store_accessors
+        nil
       end
 
       # An `accepts_nested_attributes_for` association (D151), once each.
@@ -267,7 +280,7 @@ module Cybertrain
       # (ModelValidation.check_scope_names), which knows the schema.
       RESERVED_SCOPE_NAMES = %w[
         association_name association_owner association_owner! association_through? build collection_ids
-        create_with_attrs delete
+        attribute create_with_attrs delete normalize_where_value__norm normalizes store_accessor
         initialize binds add_where add_where_not check_not_json where_term range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
         encrypted_column? check_not_encrypted add_where_sql set_order set_order_hash add_order_sql set_limit set_offset to_sql rows count exists?
@@ -365,6 +378,9 @@ module Cybertrain
         locking_column = ""
         locking_line = 0
         nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
+        normalizes = AttributesScan.no_normalizes
+        attribute_decls = AttributesScan.no_attributes
+        stores = AttributesScan.no_stores
         enums = ModelInfo.no_enums
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
@@ -460,6 +476,8 @@ module Cybertrain
             secure_token_lines << lineno
           elsif def_indent < 0 && nested_line?(line)
             nested_on(file, line, lineno).each { |n| nested << n }
+          elsif def_indent < 0 && AttributesScan.line?(line)
+            AttributesScan.collect(file, line, lineno, normalizes, attribute_decls, stores)
           elsif def_indent < 0 && locking_column_line?(line)
             locking_column = locking_column_on(file, line, lineno)
             locking_line = lineno
@@ -531,6 +549,7 @@ module Cybertrain
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         nested.each { |n| info.add_nested(n) }
+        info.assign_attributes_api(normalizes, attribute_decls, stores)
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         info

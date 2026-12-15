@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
+source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
 ---
 # 模型与数据库
 
@@ -817,6 +817,48 @@ Symbol 或 String 形式的标签，或存储的值；空值（nil、false、"" 
 标签和选项都写成字面量。Rails 8 移除的关键字形式 `enum role: [...]` 会被拒绝；
 生成的方法会与列、关联、作用域、模型定义的方法或查询方法同名的枚举也会被拒绝：
 请给它加前缀或后缀。
+
+## 值的规范化、声明的属性与存储
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # 与 writer 一样先规范化再查找
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false，不保存
+user.theme = "dark"                        # 写入 settings["theme"]
+```
+
+每次写入属性时都会运行 `normalizes` 的 lambda：writer、`new`、`update`、
+`assign_attributes`、`write_attribute`，以及 `where` 和 `find_by` 的标量值
+（Array 和 Range 按原样匹配）。只有 `apply_to_nil: true` 时 nil 才会传给
+lambda。lambda 收到的值已按列的类型转换。目标可以是列，也可以是
+`attribute`；json、binary、加密列以及对同一名称重复声明都会被拒绝。
+
+`attribute :name, :type, default:` 声明一个不是列的值：类型为 `:string`、
+`:integer`、`:float`、`:decimal`、`:boolean`、`:date` 或 `:datetime`，
+按同类型的列转换，default 写字面量。它有 reader 和 writer，`new`、
+`update`、`read_attribute`、`write_attribute` 和表单参数都接受它，模板也能
+读取。它从不保存，所以从数据库读出的记录会回到 default。
+
+`store_accessor :settings, :theme` 读写 json 列中的键（存储的 Hash 的键是
+String）。写入时会复制 Hash，因此 `settings_changed?` 为 true，`save`
+会写入该列。
+
+这些行与 `scope` 一样按文本读取：每个声明一行，选项为字面量。与 Rails 的
+差异：`attribute` 只接受上述类型，不能覆盖列的类型；声明的属性没有 dirty
+tracking（`remember_me_changed?`）；没有 `store`（由模型序列化的 text 列）
+以及 `store_accessor` 的 `prefix:` / `suffix:`，请使用 json 列。
+`normalizes` 不会作用于从数据库读出的值（与 Rails 相同），要规范化已保存的
+行，请在数据步骤中使用 `User.normalize_value_for`。
 
 ## 分页
 

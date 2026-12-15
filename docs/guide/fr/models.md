@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
+source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
 ---
 # Modèles et base de données
 
@@ -1392,6 +1392,55 @@ options littéraux. La forme à mot-clé `enum role: [...]`, retirée de Rails 8
 est refusée, de même qu'une énumération dont les méthodes prendraient le nom
 d'une colonne, d'une association, d'un scope, d'une méthode que le modèle
 définit ou d'une méthode de requête : donnez-lui un préfixe ou un suffixe.
+
+## Normaliser les valeurs, attributs déclarés et stores
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # normalisé comme par le writer
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false, jamais enregistré
+user.theme = "dark"                        # écrit settings["theme"]
+```
+
+La lambda de `normalizes` s'exécute à chaque écriture de l'attribut : par le
+writer, `new`, `update`, `assign_attributes` et `write_attribute`, ainsi
+que sur les valeurs scalaires de `where` et `find_by` (un Array ou un Range
+est comparé tel quel). nil n'est passé à la lambda qu'avec
+`apply_to_nil: true`. La lambda reçoit la valeur déjà convertie au type de
+la colonne. Elle peut viser une colonne ou un `attribute` ; une colonne
+json, binary ou chiffrée est refusée, de même qu'un nom normalisé deux fois.
+
+`attribute :name, :type, default:` déclare une valeur qui n'est pas une
+colonne : `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`
+ou `:datetime`, convertie comme une colonne de ce type, avec une valeur par
+défaut littérale. Elle a un reader et un writer, `new`, `update`,
+`read_attribute`, `write_attribute` et les paramètres de formulaire
+l'acceptent, et les gabarits la lisent. Elle n'est jamais enregistrée : un
+enregistrement chargé depuis la base reprend la valeur par défaut.
+
+`store_accessor :settings, :theme` lit et écrit des clés d'une colonne json
+(les clés du Hash enregistré sont des String). L'écriture copie le Hash, si
+bien que `settings_changed?` répond true et que `save` écrit la colonne.
+
+Ces lignes sont lues comme du texte, comme `scope` : une déclaration par
+ligne, des options littérales. Différences avec Rails : `attribute` ne prend
+que ces types et ne redéfinit pas le type d'une colonne, et un attribut
+déclaré n'a pas de suivi des modifications (`remember_me_changed?`) ;
+`store` (une colonne text sérialisée par le modèle) et les options
+`prefix:` / `suffix:` de `store_accessor` n'existent pas : utilisez une
+colonne json. `normalizes` ne s'applique pas aux valeurs chargées depuis la
+base (comme dans Rails) : pour normaliser les lignes enregistrées, utilisez
+`User.normalize_value_for` dans une étape de données.
 
 ## Pagination
 

@@ -159,12 +159,17 @@ module Cybertrain
           end
         when Array, Range then @wheres << where_term(name, value)
         else
+          value = normalize_where_value__norm(name, value)
           @wheres << where_term(name, value)
           @create_with[name] = value
         end
       end
       nil
     end
+
+    # A model's `normalizes` (D154) rewrites a scalar where value as its
+    # writer does; its Relation overrides this.
+    def normalize_where_value__norm(name, value) = value
 
     # `where(comments: { approved: true })` (D148): a term on a joined
     # table's column, bound as given (the joined table's column types are

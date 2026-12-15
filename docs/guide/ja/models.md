@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 732c7a56595142f22af622a2513172095cacf5aac83a925f5f4d9f68d2ad7e65
+source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
 ---
 # モデルとデータベース
 
@@ -823,6 +823,53 @@ Hash ならその整数）か、string / text カラムの値（`{ active: "acti
 `enum role: [...]` は受け付けません。生成されるメソッドがカラム、関連、スコープ、
 モデルで定義したメソッド、クエリメソッドの名前と重なる enum も受け付けないので、
 prefix か suffix を付けてください。
+
+## 値の正規化、宣言した属性、ストア
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # writer と同じく正規化して探す
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false（保存はしない）
+user.theme = "dark"                        # settings["theme"] に書く
+```
+
+`normalizes` のラムダは属性に書き込むたびに走ります。writer、`new`、
+`update`、`assign_attributes`、`write_attribute` のほか、`where` と
+`find_by` のスカラー値にも適用されます（Array と Range はそのまま照合）。
+nil は `apply_to_nil: true` のときだけラムダに渡ります。ラムダが受け取る値は
+カラムの型にキャスト済みです。対象はカラムか `attribute` で、json・
+binary・暗号化カラムと、同じ名前の二重指定は拒否されます。
+
+`attribute :name, :type, default:` はカラムではない値を宣言します。型は
+`:string`、`:integer`、`:float`、`:decimal`、`:boolean`、`:date`、
+`:datetime` のいずれかで、同じ型のカラムと同様にキャストされ、default は
+リテラルで書きます。reader と writer があり、`new`、`update`、
+`read_attribute`、`write_attribute`、フォームのパラメータで受け取れ、
+テンプレートからも読めます。保存はされないので、データベースから読み込んだ
+レコードでは default に戻ります。
+
+`store_accessor :settings, :theme` は json カラムのキーを読み書きします
+（保存される Hash のキーは String）。書き込むと Hash をコピーするので、
+`settings_changed?` が true になり、`save` がカラムを書きます。
+
+これらの行は `scope` と同じくテキストとして読まれます。1 行に 1 宣言で、
+オプションはリテラルです。Rails との違い: `attribute` が取る型は上記のみで、
+カラムの型を上書きできません。宣言した属性には dirty tracking
+（`remember_me_changed?`）がありません。`store`（モデルがシリアライズする
+text カラム）と `store_accessor` の `prefix:` / `suffix:` はないので、
+json カラムを使ってください。`normalizes` はデータベースから読み込んだ値には
+走りません（Rails と同じ）。保存済みの行を正規化するには、データ移行の中で
+`User.normalize_value_for` を使います。
 
 ## ページネーション
 

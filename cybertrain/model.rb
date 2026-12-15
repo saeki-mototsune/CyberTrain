@@ -314,6 +314,12 @@ module Cybertrain
     # @api public
     def self.scope(name, body) = nil
 
+    # The attributes API (D154): gen reads these lines; at run time they
+    # declare nothing.
+    def self.normalizes(*names, with:, apply_to_nil: false) = nil
+    def self.attribute(name, type, default: nil) = nil
+    def self.store_accessor(store, *keys) = nil
+
     # Declares that each record has many children: `has_many :comments`
     # reads the comments whose `<singular of this table>_id` is this
     # record's id. Like {.scope}, the generator reads the line as text and

@@ -4218,4 +4218,34 @@ test "accepts_nested_attributes_for: the generated assigner and the refused decl
   assert_includes msg, "has_many and has_one only"
 end
 
+test "attributes API: the generated methods and the refused declarations (D154)" do
+  user = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n",
+                               "has_many :posts, dependent: :nullify\n  normalizes :name, with: -> n { n.strip }\n" \
+                               "  attribute :admin, :boolean, default: false\n")
+  source = assoc_emit("user", assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, user))
+  assert_includes source, "when :name then @name = User.normalize_name__norm(Cybertrain::Cast.str(value))"
+  assert_includes source, "def self.normalize_name__norm(n)"
+  assert_includes source, "@admin = Cybertrain::Cast.bool_or_nil(false)"
+  assert_includes source, "def normalize_where_value__norm(name, value)"
+  scan_refused = { "attribute :x, :money" => "the type is one of",
+                   "attribute :x, :integer, default: Time.now" => "default: takes a literal",
+                   "normalizes :name" => "normalizes takes attribute Symbols and with:",
+                   "store_accessor :settings" => "store_accessor takes the json column and at least one key" }
+  scan_refused.each do |line, want|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", src) }
+    assert_includes msg, want
+  end
+  refused = { "attribute :name, :string" => "name is a column",
+              "store_accessor :name, :theme" => "name is not a json column of users",
+              "normalizes :nope, with: -> v { v }" => "nope is neither a column nor an attribute",
+              "attribute :posts, :integer" => "posts is taken" }
+  refused.each do |line, want|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    infos = assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, src)
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(assoc_schema, infos) }
+    assert_includes msg, want
+  end
+end
+
 Cybertrain::Test.run!
