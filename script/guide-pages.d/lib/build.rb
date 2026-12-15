@@ -38,6 +38,11 @@ module GuidePages
     HREFLANG = { "en" => "en", "ja" => "ja", "zh" => "zh-Hans", "ru" => "ru", "fr" => "fr" }.freeze
     OG_LOCALE = { "en" => "en_US", "ja" => "ja_JP", "zh" => "zh_CN", "ru" => "ru_RU", "fr" => "fr_FR" }.freeze
     LANG_NAME = { "en" => "English", "ja" => "日本語", "zh" => "简体中文", "ru" => "Русский", "fr" => "Français" }.freeze
+    # CGI.unescapeHTML decodes only &amp; &lt; &gt; &quot; &apos; and numeric
+    # references; the pages also type these named ones.
+    NAMED = { "nbsp" => "\u00A0", "mdash" => "\u2014", "ndash" => "\u2013", "rsquo" => "\u2019",
+              "lsquo" => "\u2018", "ldquo" => "\u201C", "rdquo" => "\u201D", "hellip" => "\u2026",
+              "rarr" => "\u2192", "larr" => "\u2190", "middot" => "\u00B7", "times" => "\u00D7" }.freeze
     NAVS = %w[tutorial guides].freeze
     # og_image: a file name in site/assets/og/<lang>/.
     OG_IMAGE = /\A[\w.-]+\.png\z/
@@ -56,6 +61,7 @@ module GuidePages
       links = Links.new(sources: sources, root: root)
       @root = root
       @index_cache = {}
+      @git_tree = nil
       layout = ERB.new(File.read(LAYOUT, encoding: "UTF-8"), trim_mode: "-")
       files = {}
       sources.each_value do |by_name|
@@ -148,10 +154,24 @@ module GuidePages
       end
     end
 
-    # The source's last commit time (ISO 8601), or nil when git has none.
+    # The source's last commit time (ISO 8601); nil when the repository is
+    # not a git work tree (the tests' fixtures) or the source is not
+    # committed yet. A git that fails inside a work tree is an error, not a
+    # page without a date.
     def modified(src)
-      out, _err, status = Open3.capture3("git", "-C", @root, "log", "-1", "--format=%cI", "--", src.file)
-      out.strip.empty? || !status.success? ? nil : out.strip
+      @git_tree = git("rev-parse", "--is-inside-work-tree")&.strip == "true" if @git_tree.nil?
+      return nil unless @git_tree
+
+      out = git("log", "-1", "--format=%cI", "--", src.file)
+      raise Error, "#{src.file}: git log failed" unless out
+
+      out.strip.empty? ? nil : out.strip
+    end
+
+    # git's output in the repository, or nil when it fails or is missing.
+    def git(*args)
+      out, _err, status = Open3.capture3("git", "-C", @root, *args)
+      status.success? ? out : nil
     rescue SystemCallError
       nil
     end
@@ -191,6 +211,9 @@ module GuidePages
         s.to_s.gsub(/&(?!(?:[A-Za-z][A-Za-z0-9]*|#\d+|#x\h+);)/, "&amp;")
          .gsub("<", "&lt;").gsub(">", "&gt;").gsub('"', "&quot;").gsub("\u00A0", "&nbsp;")
       end
+
+      # HTML text as plain text: every entity the pages use decoded.
+      def self.unescape(s) = CGI.unescapeHTML(s.to_s.gsub(/&(#{NAMED.keys.join("|")});/) { NAMED[Regexp.last_match(1)] })
 
       # Rendered HTML as one line of text, for <title> and attributes.
       def self.flat(html) = strip_tags(html.to_s).gsub('"', "&quot;").split.join(" ")
@@ -247,7 +270,7 @@ module GuidePages
       # CollectionPage for the Guides index), part of the site and about
       # CyberTrain (the @ids the home page defines), and its breadcrumbs.
       def json_ld
-        plain = ->(html) { CGI.unescapeHTML(View.strip_tags(html.to_s)).split.join(" ") }
+        plain = ->(html) { View.unescape(View.strip_tags(html.to_s)).split.join(" ") }
         home_url = BASE + Links.lang_root(@lang)
         crumbs = [["CyberTrain", home_url]] + @crumbs.map do |text, href|
           [plain.(text), href && BASE + Links.lang_root(@lang) + href.sub(/\A(\.\.\/)*/, "")]

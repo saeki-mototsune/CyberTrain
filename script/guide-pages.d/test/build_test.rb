@@ -270,4 +270,10 @@ class BuildTest < Minitest::Test
     assert_includes page("guide/x.html"), %(<meta name="description" content="Config: app.rb &amp; env">)
     assert_equal "CollectionPage", json_ld("guide/index.html")["@graph"][0]["@type"]
   end
+
+  def test_json_ld_decodes_named_entities
+    write("x.md", "# X\n\nTen&nbsp;MB &mdash; fast.\n\n## A\n")
+    built
+    assert_equal "Ten\u00A0MB \u2014 fast.", json_ld("guide/x.html")["@graph"][0]["description"]
+  end
 end

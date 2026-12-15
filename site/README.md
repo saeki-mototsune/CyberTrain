@@ -123,8 +123,8 @@ network's card validator.
 
 ## Search engines and language models
 
-Besides the canonical, hreflang and Open Graph tags above, every page carries
-schema.org JSON-LD in its `<head>`: the home page defines the site
+Besides the canonical, hreflang and Open Graph tags above, every page but
+the API reference carries schema.org JSON-LD in its `<head>`: the home page defines the site
 (`WebSite`, `@id` `https://www.cybertrain.dev/#website`) and the project
 (`SoftwareSourceCode`, `#software`), and every other page is a `TechArticle`
 or `WebPage` that is part of the one and about the other, with its

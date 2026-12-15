@@ -32,10 +32,18 @@ end
 api = File.join(site, "api")
 abort "script/api-docs-head: #{api} not found; run script/api-docs" unless Dir.exist?(api)
 
+# CGI.unescapeHTML decodes only &amp; &lt; &gt; &quot; &apos; and numeric
+# references; the pages also type these named ones.
+NAMED = { "nbsp" => "\u00A0", "mdash" => "\u2014", "ndash" => "\u2013", "rsquo" => "\u2019",
+          "lsquo" => "\u2018", "ldquo" => "\u201C", "rdquo" => "\u201D", "hellip" => "\u2026",
+          "rarr" => "\u2192", "larr" => "\u2190", "middot" => "\u00B7", "times" => "\u00D7" }.freeze
+
+def unescape(s) = CGI.unescapeHTML(s.to_s.gsub(/&(#{NAMED.keys.join("|")});/) { NAMED[Regexp.last_match(1)] })
+
 def plain(html)
   text = html.dup
   text = text.gsub(/<[^>]*>/, "") while text.match?(/<[^>]*>/)
-  CGI.unescapeHTML(text).split.join(" ")
+  unescape(text).split.join(" ")
 end
 
 def shorten(text)

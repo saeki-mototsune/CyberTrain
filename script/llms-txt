@@ -35,13 +35,21 @@ if (i = ARGV.index("--site"))
   site = File.expand_path(ARGV.fetch(i + 1))
 end
 
+# CGI.unescapeHTML decodes only &amp; &lt; &gt; &quot; &apos; and numeric
+# references; the pages also type these named ones.
+NAMED = { "nbsp" => "\u00A0", "mdash" => "\u2014", "ndash" => "\u2013", "rsquo" => "\u2019",
+          "lsquo" => "\u2018", "ldquo" => "\u201C", "rdquo" => "\u201D", "hellip" => "\u2026",
+          "rarr" => "\u2192", "larr" => "\u2190", "middot" => "\u00B7", "times" => "\u00D7" }.freeze
+
+def unescape(s) = CGI.unescapeHTML(s.to_s.gsub(/&(#{NAMED.keys.join("|")});/) { NAMED[Regexp.last_match(1)] })
+
 def read(path) = File.read(path, encoding: "UTF-8")
 
 # A page's <meta name="description">, "" when the page or the tag is missing.
 def meta_description(file)
   return "" unless File.exist?(file)
 
-  CGI.unescapeHTML(read(file)[/<meta name="description" content="([^"]*)"/, 1].to_s)
+  unescape(read(file)[/<meta name="description" content="([^"]*)"/, 1].to_s)
 end
 
 def strip_front(text) = text.sub(/\A---\n.*?\n---\n/m, "")
