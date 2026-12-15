@@ -1,10 +1,10 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 03ec40ffc6e1ed9cb320ad1f267175eb0b6669a2c0f1f3e4a5381dbca6002522
+source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
 ---
 # モデルとデータベース
 
-スキャフォールドを超えてモデルが行うこと：マイグレーション、カラムの型、クエリ、関連付け、バリデーション、暗号化されたカラム、ページ分け、トランザクション、Spinel のもとでカラム名と `order` 句が従う規則、Rails が作ったデータベースの引き継ぎ、そして MySQL で変わることです。
+スキャフォールドを超えてモデルが行うこと：マイグレーション、カラムの型、クエリ、関連付け、バリデーション、変更の追跡、暗号化されたカラム、ページ分け、トランザクション、Spinel のもとでカラム名と `order` 句が従う規則、Rails が作ったデータベースの引き継ぎ、そして MySQL で変わることです。
 
 ## マイグレーション
 
@@ -463,6 +463,40 @@ end
 ```
 
 `validate :method` の行は `validates` のルールのあとに順に実行されます。`if:` と `unless:`（どちらの行でも）は、モデルのメソッド、カラム、関連付けを名指しする Symbol を取ります。ジェネレーターは `send` を使わず、それを呼ぶ `case` の表を書き、この三つのどれでもない名前は拒否します。ラムダ、`:if => :x`、`"if": :x` は、メソッドを名指しするよう告げるメッセージでジェネレーターを止めます。モデルのファイルが定義していない `validate` の名前も同じです。`validates_with`、`validates_each`、`confirmation`、`acceptance`、`valid?(context)` はありません。
+
+## 変更の追跡（dirty tracking）
+
+レコードは、どの属性にデータベースが持つ値と違う値が代入されたかを、Rails と同じ名前（ActiveModel::Dirty）で答えます。データベースの値とは、読み込んだ値か、直前の保存で書いた値です。新しいレコードではカラムの既定値です。カラムごとに、`title` なら次のとおりです。
+
+| メソッド | 答えるもの |
+| --- | --- |
+| `title_changed?`、`will_save_change_to_title?` | 値がデータベースの値と違うかどうか |
+| `title_was`、`title_in_database` | データベースの値（リーダーと同じ型） |
+| `title_change`、`title_change_to_be_saved` | `[変更前, 変更後]`、変更がなければ nil |
+| `saved_change_to_title?`、`title_previously_changed?` | 直前の保存で変わったかどうか |
+| `saved_change_to_title` | 直前の保存の `[変更前, 変更後]`、なければ nil |
+| `title_before_last_save`、`title_previously_was` | 直前の保存の前の値 |
+| `restore_title!` | データベースの値を代入し直す |
+
+レコード全体には、`changed?`、`has_changes_to_save?`、`changed`（カラム名、スキーマの順）、`changed_attribute_names_to_save`、`attribute_changed?(:title)`、`will_save_change_to_attribute?(:title)`、`saved_changes?`、`saved_change_to_attribute?(:title)`、`attribute_previously_changed?(:title)`、`changes`、`changes_to_save`、`saved_changes`、`previous_changes`、`restore_attributes`、`clear_changes_information`、`changes_applied` があります。`changes` などはカラム名から `[変更前, 変更後]` への Hash で、値はリーダーが答えるのと同じ型です（Time、true か false、json カラムの Hash、enum のラベル）。
+
+```ruby
+class Post
+  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
+  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+end
+```
+
+Rails 5.1 以降と同じく、`before_*` コールバックは保存前の変更（`title_changed?`）を見ます。`after_save`、`after_create`、`after_update` のコールバックからは保存済みの変更として見え、そこでは `title_changed?` が false、`saved_change_to_title?` が true です。`reload` と `update_columns` は、読んだカラム、書いたカラムについて保存すべき変更を残しません。
+
+Rails との違い：
+
+- その場で変えた String（`post.title << "!"`）は変更になりません。スナップショットが同じ String だからです。新しい String を代入してください。json カラムの Hash をその場で変えたもの（`post.meta["k"] = 2`）は、Rails と同じく変更になります。
+- `title_changed?(from:, to:)` と `attribute_will_change!` はありません。
+- ロールバックされた保存（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
+- id も追跡し、新しいレコードの id は 0 です。作成の保存済みの変更は `[0, 5]` になります（Rails では `[nil, 5]`）。`update_columns` は、書いたカラムの保存済みの変更も忘れます。
+- 何も変わっていなくても、保存は `updated_at` を含むすべてのカラムを書きます。
+- これらのメソッドと同じ名前のカラムや関連付けは自分のリーダーを保ち、そのメソッドは生成されません。
 
 ## 暗号化されたカラム
 
