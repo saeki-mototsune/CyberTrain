@@ -15,4 +15,4 @@ ok   the schema readers answer name/type/notnull/dflt_value/pk, indexes and fore
 ok   Test::Database's clear empties a table; the mark is the table cybertrain_test_marker on MySQL
 ok   the timetable and feed statements: a row never moves backwards, a missing one is added once
 ok   the cache and lease writes answer whether a row changed
-17 tests, 105 assertions, 0 failures
+17 tests, 108 assertions, 0 failures

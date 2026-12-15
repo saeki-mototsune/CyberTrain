@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
+source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
 ---
 # モデルとデータベース
 
@@ -336,6 +336,46 @@ Rails との違い:
 - `touch:` は `polymorphic: true` と一緒には使えません（`cybertrain gen` が例外を出します）。
 - エラーは `ArgumentError` です（Rails は `ActiveRecordError`）。存在しない touch 先のカラムは、`belongs_to` では `cybertrain gen` が、`touch` と `increment!` では実行時に拒否します。
 - `no_touching`、`touch_all`、`touch_later` はありません。
+
+## ロック
+
+### 楽観的ロック
+
+整数の `lock_version` カラム（`t.integer "lock_version", null: false, default: "0"`）を持つテーブルは、Rails と同じく楽観的にロックします。更新のたびに `WHERE id = ? AND lock_version = ?` で `lock_version + 1` を書き、先に別の書き込みが行を進めていれば一致する行がなく、保存は `Cybertrain::StaleObjectError`（"Attempted to update a stale object: Wallet."、`record` と `attempted_action` 付き）を出します。`destroy` と `touch` も同じく確認します。確認する値はレコードが持っている値なので、編集フォームが `lock_version` を hidden field で送れば、フォームを開いてから行われた保存を検出できます。
+
+```ruby
+class Gadget
+  self.locking_column = :lock_gadget   # another integer column
+end
+
+begin
+  wallet.update(wallet_params)
+rescue Cybertrain::StaleObjectError
+  wallet.reload   # show the current values and ask again
+end
+```
+
+`increment!`、`decrement!` とクラスのカウンタはロックを確認せずに進めます。`update_columns` と `update_all` はロックに触れません。ロックが NULL なら Rails と同じメッセージで保存を拒否します。`Post.locking_column` と `Post.locking_enabled?` は Rails と同じく答えます。
+
+### 悲観的ロック
+
+```ruby
+Wallet.lock.where(owner: "ann").first      # SELECT ... FOR UPDATE (MySQL)
+wallet.lock!                               # re-read the row with FOR UPDATE
+wallet.with_lock do                        # a transaction, then lock!
+  wallet.balance -= 100
+  wallet.save!
+end
+```
+
+`lock` は `true`、`false`、または句（`lock("FOR SHARE")`）を受けます。`lock!` は Rails と同じく保存待ちの変更があるレコードを拒否します。`with_lock` はすでに開いているトランザクションに参加します。
+
+Rails との違い:
+
+- ロックするかどうかは `cybertrain gen` が db/schema.rb とモデルファイルから決めるので、カラムを足したら（どのマイグレーションの後とも同じく）実行してください。整数でないロック用カラムや、存在しないカラムを指す `self.locking_column` はそこで拒否されます。`lock_optimistically = false` はありません。
+- SQLite には `FOR UPDATE` がないので、Rails の SQLite アダプタと同じく `lock` と `lock!` は SQL に何も足しません。代わりに `with_lock` はトランザクションを `BEGIN IMMEDIATE` で始めるので、他の書き込みはそれが終わるまで待ちます。ロックされるのは 1 行ではなくデータベース全体です。
+- 捕捉されない `StaleObjectError` は `RecordNotFound` と同じく 500 です（Rails は 409 Conflict）。別の応答にするには `rescue_from Cybertrain::StaleObjectError` を使います。
+- `with_lock` は（`Cybertrain::DB.transaction` と同じく）nil を返し、トランザクションのオプションは受けません。
 
 ## 関連付け
 

@@ -45,6 +45,9 @@ module Cybertrain
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
       "touched_columns", "touch_columns__touch",
+      # optimistic and pessimistic locking (D147)
+      "locking_column__lock", "lock_value__lock", "stale_unless_one__lock", "with_lock", "write_columns",
+      "run_with_lock__lock", "reload_row",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",
       # select (issue #358): the left-out columns and the key-to-column

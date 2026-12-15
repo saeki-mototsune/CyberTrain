@@ -625,6 +625,68 @@ What differs from Rails:
   `belongs_to` and at run time for `touch` and `increment!`.
 - `no_touching`, `touch_all` and `touch_later` are not available.
 
+## Locking
+
+### Optimistic locking
+
+A table with an integer `lock_version` column (`t.integer "lock_version",
+null: false, default: "0"`) locks optimistically, as in Rails: every update
+writes `lock_version + 1` with `WHERE id = ? AND lock_version = ?`, and when
+another write moved the row on first, no row matches and the save raises
+`Cybertrain::StaleObjectError` ("Attempted to update a stale object:
+Wallet.", with `record` and `attempted_action`). `destroy` and `touch` check
+the same way. The value checked is the one the record holds, so an edit form
+that carries `lock_version` in a hidden field detects a save made since the
+form was opened.
+
+```ruby
+class Gadget
+  self.locking_column = :lock_gadget   # another integer column
+end
+
+begin
+  wallet.update(wallet_params)
+rescue Cybertrain::StaleObjectError
+  wallet.reload   # show the current values and ask again
+end
+```
+
+`increment!`, `decrement!` and the class counters move the lock on without
+checking it; `update_columns` and `update_all` leave it alone. A NULL lock
+refuses the save with Rails' message. `Post.locking_column` and
+`Post.locking_enabled?` answer as in Rails.
+
+### Pessimistic locking
+
+```ruby
+Wallet.lock.where(owner: "ann").first      # SELECT ... FOR UPDATE (MySQL)
+wallet.lock!                               # re-read the row with FOR UPDATE
+wallet.with_lock do                        # a transaction, then lock!
+  wallet.balance -= 100
+  wallet.save!
+end
+```
+
+`lock` takes `true`, `false` or a clause (`lock("FOR SHARE")`); `lock!`
+refuses a record with changes to save, as Rails does. `with_lock` joins a
+transaction already open.
+
+What differs from Rails:
+
+- Locking is decided by `cybertrain gen` from db/schema.rb and the model
+  file, so run it after adding the column (as after any migration). A
+  non-integer locking column, or `self.locking_column` naming no column, is
+  refused there. `lock_optimistically = false` is not available.
+- SQLite has no `FOR UPDATE`: `lock` and `lock!` add nothing to the SQL
+  there, as in Rails' SQLite adapter. `with_lock` instead starts its
+  transaction with `BEGIN IMMEDIATE`, so other writers wait until it ends:
+  the whole database is locked, not one row.
+- An uncaught `StaleObjectError` is a 500, as `RecordNotFound` is (Rails
+  answers 409 Conflict); `rescue_from Cybertrain::StaleObjectError` to
+  answer otherwise.
+- `with_lock` returns nil (like `Cybertrain::DB.transaction`) and takes no
+  transaction options.
+
 ## Associations
 
 A foreign key gives both sides an association without a line of code
