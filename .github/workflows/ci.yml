@@ -12,7 +12,11 @@ name: CI
 # script/preview-parity, script/test-cruby, script/preview-e2e and
 # script/test-mysql, which are brought back in. Nor do the other workflows (release, images, pages, gate): only this
 # file is brought back in (the local actions under .github/actions/ were never
-# left out). A change that also touches anything else runs the tests. `paths`
+# left out). Nor do the repository's own .gitignore and .editorconfig (git's
+# and editors' settings: no job reads them, and script/e2e-legs's check of
+# gen/ lists ignored files too, so an ignore pattern cannot hide a stale
+# file there) or .devcontainer/ (the Playground image workflow's). A change
+# that also touches anything else runs the tests. `paths`
 # with negations rather than `paths-ignore`, since only `paths` can bring
 # files back in (a later pattern wins).
 # `paths` starts the whole workflow or none of it. Which jobs a run needs is
@@ -30,6 +34,9 @@ on:
       - "!**.md"
       - "!script/**"
       - "!.githooks/**"
+      - "!.gitignore"
+      - "!.editorconfig"
+      - "!.devcontainer/**"
       - "!.github/workflows/**"
       - ".github/workflows/ci.yml"
       - "docs/api/**"
@@ -61,6 +68,9 @@ on:
       - "!**.md"
       - "!script/**"
       - "!.githooks/**"
+      - "!.gitignore"
+      - "!.editorconfig"
+      - "!.devcontainer/**"
       - "!.github/workflows/**"
       - ".github/workflows/ci.yml"
       - "docs/api/**"
