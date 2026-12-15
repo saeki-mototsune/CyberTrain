@@ -75,7 +75,7 @@ module Cybertrain
       # cybertrain/template/helpers.rb and interpreter.rb.
       RESERVED_HELPER_NAMES = %w[
         cache cache_helper cache_if cache_unless cached_fragment fragment_cache_helper app_block_content app_helper_call arg button_to button_to_path
-        current_cycle cycle excerpt fields_for fields_for_helper highlight link_to_condition link_to_if
+        record_route current_cycle cycle excerpt fields_for fields_for_helper highlight link_to_condition link_to_if
         link_to_unless link_to_unless_current mail_to reset_cycle sanitize sanitize_helper simple_format
         strip_links strip_tags word_wrap simple_format_helper highlight_helper excerpt_helper word_wrap_helper
         mail_to_helper cycle_helper current_cycle_helper reset_cycle_helper

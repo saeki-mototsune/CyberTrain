@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
+source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
 ---
 # Запросы
 
@@ -61,6 +61,75 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 Именованные аргументы хелпера пути уходят в строку запроса, в заданном порядке и экранированными: `article_path(a, page: 2)` — это `/articles/3?page=2`, значение nil опускает свой ключ, массив даёт `key[]=v` для каждого элемента, а значение-Hash вызывает `ArgumentError`. `format: :json` добавляет расширение (`/articles/3.json`), а `anchor: "c4"` — фрагмент (`#c4`, в конце). Именованные аргументы никогда не заполняют сегмент пути: сегменты — позиционные аргументы (`post_path(3)`, а не `post_path(id: 3)`). `url_for("/x", format: :csv)` добавляет те же опции к String.
 
 `redirect_back(fallback_location: root_path)` перенаправляет на `Referer` запроса, а без него — на `fallback_location`; как в Rails 7, Referer на другом хосте тоже ведёт к запасному адресу, если вызов не говорит `allow_other_host: true`. Referer считается своим, если это локальный путь или его хост и порт после `http://` / `https://` совпадают с заголовком `Host` запроса. `redirect_back_or_to(root_path)` — то же самое с запасным адресом первым аргументом; оба принимают `status:` (по умолчанию 302). Дизайн: [docs/design.md](../design.md) D149.
+
+### Глобы и ограничения
+
+```ruby
+get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" для /files/a/b/c
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # и для :article_id вложенных ресурсов
+constraints(subdomain: "admin") do |admin|            # subdomain:, domain: или host:, String или Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # объект, отвечающий на matches?(request)
+  c.get "/ops", to: "ops#index"
+end
+```
+
+Сегмент `*name` берёт один или несколько сегментов, соединённых через "/", в
+`params[:name]`; с форматом `/files/a/b.json` даёт "a/b" и формат json, как в
+Rails. Один глоб на маршрут, в любом месте пути; его хелпер принимает String
+(`files_path_path("a/b")`, каждая часть экранируется).
+
+Шаблон сегмента должен совпадать со всем сегментом (gen добавляет якоря и, как
+Rails, отклоняет собственные якоря шаблона); неподходящий запрос идёт к
+следующему маршруту. `subdomain:`, `domain:` и `host:` сравниваются с
+заголовком `Host` (`request.subdomain` — "admin" для `admin.example.com`;
+`request.domain` и `request.host` доступны и в экшенах); String должна быть
+равна, Regexp — совпасть где угодно. Опция `constraints:` у `get`, `post`,
+`patch`, `put`, `delete`, `resources` и `resource` принимает тот же Hash или
+объект, а названный в ней сегмент должен быть в маршруте.
+
+Отличия от Rails: `config/routes.rb` выполняется в `spin run gen`, а не в
+сервере, поэтому объект ограничения не сохраняется: gen записывает имя его
+класса, а сервер создаёт объект через `new` (без аргументов) для каждого
+проверяемого запроса. Лямбда отклоняется (напишите класс с `matches?`), а из
+значений запроса доступны только `subdomain:`, `domain:` и `host:`.
+
+### Concerns маршрутов
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` даёт имя блоку маршрутов; `concerns:` (имя или Array) и
+`concerns :name` рисуют его там, где стоят, вложенным в ресурс, как в Rails.
+Concern должен быть определён выше первого использования.
+
+### `direct` и `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` определяет `homepage_url` и `homepage_path`, которые отвечают
+строкой блока (с добавленными опциями хелпера). `resolve` называет маршрут,
+который `url_for(basket)`, `link_to(..., basket)` и `form_with(model:
+basket)` используют для модели; маршрут с одним динамическим сегментом
+получает запись. Оба блока выполняются один раз, в `spin run gen`, без
+аргументов: блок `direct` отвечает строкой, блок `resolve` — именем маршрута
+(`:basket` или `[:basket]`). Rails вызывает их для каждого URL с записью и
+опциями. Дизайн: [docs/design.md](../design.md) D155.
 
 ## Форматы и `respond_to`
 

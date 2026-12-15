@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
+source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
 ---
 # Requêtes
 
@@ -61,6 +61,78 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 Les arguments mot-clé d’un helper de chemin vont dans la chaîne de requête, dans l’ordre donné et échappés&nbsp;: `article_path(a, page: 2)` vaut `/articles/3?page=2`, une valeur nil omet sa clé, un Array donne `key[]=v` par élément et une valeur Hash lève `ArgumentError`. `format: :json` ajoute l’extension (`/articles/3.json`) et `anchor: "c4"` le fragment (`#c4`, en dernier). Les mots-clés ne remplissent jamais un segment de chemin&nbsp;: les segments sont des arguments positionnels (`post_path(3)`, pas `post_path(id: 3)`). `url_for("/x", format: :csv)` ajoute les mêmes options à une String.
 
 `redirect_back(fallback_location: root_path)` redirige vers le `Referer` de la requête, ou vers `fallback_location` quand il n’y en a pas&nbsp;; comme dans Rails 7, un Referer sur un autre hôte mène aussi au repli, sauf si l’appel dit `allow_other_host: true`. Un Referer est sur cet hôte quand c’est un chemin local ou quand son hôte et son port après `http://` / `https://` sont l’en-tête `Host` de la requête. `redirect_back_or_to(root_path)` est la même méthode avec le repli en premier argument, et toutes deux prennent `status:` (302 par défaut). Conception&nbsp;: [docs/design.md](../design.md) D149.
+
+### Globs et contraintes
+
+```ruby
+get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" pour /files/a/b/c
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # aussi :article_id des ressources imbriquées
+constraints(subdomain: "admin") do |admin|            # subdomain:, domain: ou host:, une String ou une Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # un objet qui répond à matches?(request)
+  c.get "/ops", to: "ops#index"
+end
+```
+
+Un segment `*name` prend un ou plusieurs segments, joints par "/" dans
+`params[:name]` ; avec un format, `/files/a/b.json` donne "a/b" et le format
+json, comme dans Rails. Un glob par route, n'importe où dans le chemin ; son
+helper prend la String (`files_path_path("a/b")`, chaque partie échappée).
+
+Un motif de segment doit couvrir tout le segment (gen l'ancre et refuse ses
+propres ancres, comme Rails) ; une requête qui ne correspond pas passe à la
+route suivante. `subdomain:`, `domain:` et `host:` comparent l'en-tête `Host`
+(`request.subdomain` vaut "admin" pour `admin.example.com` ;
+`request.domain` et `request.host` servent aussi dans les actions) ; une
+String doit être égale, une Regexp correspondre n'importe où. L'option
+`constraints:` de `get`, `post`, `patch`, `put`, `delete`, `resources` et
+`resource` prend le même Hash ou objet, et un segment qu'elle nomme doit
+appartenir à la route.
+
+Différences avec Rails : `config/routes.rb` s'exécute dans `spin run gen`, pas
+dans le serveur, donc un objet de contrainte n'est pas conservé : gen écrit le
+nom de sa classe, et le serveur en crée un avec `new` (sans arguments) pour
+chaque requête vérifiée. Une lambda est refusée (écrivez une classe avec
+`matches?`), et les valeurs de requête se limitent à `subdomain:`, `domain:`
+et `host:`.
+
+### Concerns de routage
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` nomme un bloc de routes ; `concerns:` (un nom ou un Array) et
+`concerns :name` le dessinent là où ils se trouvent, imbriqué sous la
+ressource, comme dans Rails. Un concern doit être défini avant sa première
+utilisation.
+
+### `direct` et `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` définit `homepage_url` et `homepage_path`, qui répondent la String
+du bloc (avec les options du helper ajoutées). `resolve` nomme la route que
+`url_for(basket)`, `link_to(..., basket)` et `form_with(model: basket)`
+utilisent pour le modèle ; une route à un segment dynamique reçoit
+l'enregistrement. Les deux blocs s'exécutent une fois, dans `spin run gen`,
+sans arguments : un bloc `direct` répond une String et un bloc `resolve` un
+nom de route (`:basket` ou `[:basket]`). Rails les appelle à chaque URL avec
+l'enregistrement et les options. Conception : [docs/design.md](../design.md) D155.
 
 ## Formats et `respond_to`
 

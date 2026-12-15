@@ -565,6 +565,9 @@ module Cybertrain
         when Cybertrain::Model
           return url_for(model, @no_url_options) if model.persisted?
 
+          resolved = Cybertrain::Gen.resolved_route(model_key(model))
+          return route("#{resolved}_path", [model], @no_url_options) unless resolved.empty?
+
           # Bound step by step (see I18n.humanize_attribute).
           route("#{route_key_of(model_key(model))}_path", [], @no_url_options)
         when Array then url_for(model, @no_url_options)
@@ -724,7 +727,7 @@ module Cybertrain
         case target
         when SafeString then string_url(target.to_s, options)
         when String then string_url(target, options)
-        when Cybertrain::Model then route("#{model_key(target)}_path", [target], options)
+        when Cybertrain::Model then route("#{record_route(target)}_path", [target], options)
         when Array then nested_url(target, options)
         else raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
         end
@@ -794,6 +797,14 @@ module Cybertrain
           i += 1
         end
         route("#{name}_path", route_args, options)
+      end
+
+      # The route a record's URL takes: config/routes.rb's resolve for its
+      # model (D155), else the model key ("post" -> post_path).
+      def record_route(record)
+        key = model_key(record)
+        resolved = Cybertrain::Gen.resolved_route(key)
+        resolved.empty? ? key : resolved
       end
 
       def model_key(record)

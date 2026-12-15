@@ -105,6 +105,75 @@ or its `http://` / `https://` host and port are the request's `Host` header.
 argument, and both take `status:` (302 by default). Design:
 [docs/design.md](../design.md) D149.
 
+### Globs and constraints
+
+```ruby
+get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" for /files/a/b/c
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # also :article_id of nested resources
+constraints(subdomain: "admin") do |admin|            # subdomain:, domain: or host:, a String or a Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # an object answering matches?(request)
+  c.get "/ops", to: "ops#index"
+end
+```
+
+A `*name` segment takes one or more segments, joined with "/" in
+`params[:name]`; with a format, `/files/a/b.json` gives "a/b" and the json
+format, as in Rails. One glob per route, anywhere in the path; its helper
+takes the String (`files_path_path("a/b")`, each part escaped).
+
+A segment pattern must match the whole segment (gen anchors it, and
+refuses anchors of its own, as Rails does); a request that does not match
+goes on to the next route. `subdomain:`, `domain:` and `host:` compare the
+`Host` header (`request.subdomain` is "admin" for `admin.example.com`;
+`request.domain` and `request.host` are there for actions too); a String
+must be equal, a Regexp match anywhere. The `constraints:` option of
+`get`, `post`, `patch`, `put`, `delete`, `resources` and `resource` takes
+the same Hash or object, and a segment it names must be one of the route's.
+
+Differences from Rails: `config/routes.rb` runs in `spin run gen`, not in
+the server, so a constraint object is not kept: gen writes its class's
+name, and the server makes one with `new` (no arguments) for each request
+it checks. A lambda is refused (write a class with `matches?`), and the
+request values are `subdomain:`, `domain:` and `host:` only.
+
+### Concerns
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` names a block of routes; `concerns:` (a name or an Array) and
+`concerns :name` draw it where they stand, nested under the resource, as in
+Rails. A concern must be defined above its first use.
+
+### `direct` and `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` defines `homepage_url` and `homepage_path`, which answer the
+block's String (with a helper's options appended). `resolve` names the
+route that `url_for(basket)`, `link_to(..., basket)` and `form_with(model:
+basket)` use for the model; a route with one dynamic segment gets the
+record. Both blocks run once, in `spin run gen`, with no arguments: a
+`direct` block answers a String and a `resolve` block a route name (`:basket`
+or `[:basket]`). Rails calls them per URL with the record and options.
+Design: [docs/design.md](../design.md) D155.
+
 ## Formats and `respond_to`
 
 Every route matches an optional extension on its last segment:

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
+source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
 ---
 # 请求
 
@@ -61,6 +61,70 @@ resources :indicators, param: :key  # /indicators/:key，params[:key]
 路径辅助方法的关键字参数按给出的顺序、经过转义后进入查询字符串：`article_path(a, page: 2)` 是 `/articles/3?page=2`，值为 nil 时省略该键，Array 对每个元素给出 `key[]=v`，Hash 值会抛出 `ArgumentError`。`format: :json` 添加扩展名（`/articles/3.json`），`anchor: "c4"` 添加片段（`#c4`，放在最后）。关键字永远不会填充路径段：路径段是位置参数（`post_path(3)`，而不是 `post_path(id: 3)`）。`url_for("/x", format: :csv)` 会把同样的选项附加到 String 上。
 
 `redirect_back(fallback_location: root_path)` 重定向到请求的 `Referer`，没有 Referer 时重定向到 `fallback_location`；与 Rails 7 一样，除非调用写明 `allow_other_host: true`，指向其他主机的 Referer 也会转到回退地址。Referer 是本地路径，或其 `http://` / `https://` 的主机与端口等于请求的 `Host` 头时，视为同一主机。`redirect_back_or_to(root_path)` 是把回退地址作为第一个参数的同一方法，两者都接受 `status:`（默认 302）。设计说明：[docs/design.md](../design.md) D149。
+
+### 通配段与约束
+
+```ruby
+get "/files/*path", to: "files#show"                  # /files/a/b/c 时 params[:path] == "a/b/c"
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # 也作用于嵌套资源的 :article_id
+constraints(subdomain: "admin") do |admin|            # subdomain:、domain: 或 host:，String 或 Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # 响应 matches?(request) 的对象
+  c.get "/ops", to: "ops#index"
+end
+```
+
+`*name` 段匹配一个或多个段，用 "/" 连接后放入 `params[:name]`；带格式时
+`/files/a/b.json` 得到 "a/b" 和 json 格式，与 Rails 相同。每条路由一个通配段，
+可放在路径任意位置；其 helper 接受 String（`files_path_path("a/b")`，各部分
+转义）。
+
+段模式必须匹配整个段（gen 会加锚点，并与 Rails 一样拒绝模式自带的锚点）；
+不匹配的请求继续尝试下一条路由。`subdomain:`、`domain:` 和 `host:` 与 `Host`
+头比较（`admin.example.com` 的 `request.subdomain` 为 "admin"；
+`request.domain` 和 `request.host` 在 action 中也可用）；String 需完全相等，
+Regexp 在任意位置匹配即可。`get`、`post`、`patch`、`put`、`delete`、
+`resources` 和 `resource` 的 `constraints:` 选项接受同样的 Hash 或对象，其中
+指定的段必须是该路由的段。
+
+与 Rails 的差异：`config/routes.rb` 在 `spin run gen` 中运行，而不在服务器中，
+因此约束对象不会被保留：gen 写下它的类名，服务器对每个要检查的请求用 `new`
+（无参数）创建一个。lambda 会被拒绝（请写一个带 `matches?` 的类），请求值只有
+`subdomain:`、`domain:` 和 `host:`。
+
+### 路由 concern
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` 为一组路由命名；`concerns:`（名称或 Array）和 `concerns :name` 在所在
+位置（嵌套在资源之下）绘制它，与 Rails 相同。concern 必须在第一次使用之前定义。
+
+### `direct` 与 `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` 定义 `homepage_url` 和 `homepage_path`，返回块的 String（附加 helper
+的选项）。`resolve` 指定 `url_for(basket)`、`link_to(..., basket)` 和
+`form_with(model: basket)` 对该模型使用的路由；只有一个动态段的路由会收到该记录。
+两个块都只在 `spin run gen` 中无参数地运行一次：`direct` 块返回 String，
+`resolve` 块返回路由名（`:basket` 或 `[:basket]`）。Rails 则在每次生成 URL 时
+传入记录和选项调用它们。设计：[docs/design.md](../design.md) D155。
 
 ## 格式与 `respond_to`
 

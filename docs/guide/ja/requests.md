@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 5d77f35ddedaa24672c87c4e1900da06696e887070dbae936aae01b92b93efd3
+source_sha256: 00af45b81745796920a442f0e8be7336484e7af01996a9b73a87744aeb79e11a
 ---
 # リクエスト
 
@@ -61,6 +61,77 @@ resources :indicators, param: :key  # /indicators/:key、params[:key]
 パスヘルパーのキーワード引数は、渡した順にエスケープしてクエリ文字列になります：`article_path(a, page: 2)` は `/articles/3?page=2` です。値が nil ならそのキーは省かれ、Array なら要素ごとに `key[]=v` になり、Hash の値は `ArgumentError` を発生させます。`format: :json` は拡張子を（`/articles/3.json`）、`anchor: "c4"` はフラグメントを（`#c4`、最後に）付けます。キーワードがパスのセグメントを埋めることはありません。セグメントは位置引数です（`post_path(id: 3)` ではなく `post_path(3)`）。`url_for("/x", format: :csv)` は同じオプションを String に付けます。
 
 `redirect_back(fallback_location: root_path)` はリクエストの `Referer` へリダイレクトし、Referer がなければ `fallback_location` へリダイレクトします。Rails 7 と同じく、別ホストの Referer も、`allow_other_host: true` と書かない限りフォールバックへ送ります。Referer がローカルのパスであるか、その `http://` / `https://` のホストとポートがリクエストの `Host` ヘッダーと同じなら、同じホストとみなします。`redirect_back_or_to(root_path)` はフォールバックを第一引数に取る同じメソッドで、どちらも `status:`（既定は 302）を取ります。設計：[docs/design.md](../design.md) D149。
+
+### グロブと制約
+
+```ruby
+get "/files/*path", to: "files#show"                  # /files/a/b/c なら params[:path] == "a/b/c"
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # 入れ子のリソースの :article_id にも効く
+constraints(subdomain: "admin") do |admin|            # subdomain: / domain: / host:、String か Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # matches?(request) に答えるオブジェクト
+  c.get "/ops", to: "ops#index"
+end
+```
+
+`*name` セグメントは 1 つ以上のセグメントを取り、"/" でつないで
+`params[:name]` に入れます。フォーマット付きの `/files/a/b.json` は Rails と
+同じく "a/b" と json になります。グロブはルートに 1 つで、パスのどこにでも
+置けます。ヘルパーは String を取ります（`files_path_path("a/b")`、各部分を
+エスケープ）。
+
+セグメントのパターンはセグメント全体に一致する必要があります（gen がアンカー
+を付け、パターン自身のアンカーは Rails と同じく拒否）。一致しないリクエストは
+次のルートへ進みます。`subdomain:`、`domain:`、`host:` は `Host` ヘッダーと
+比べます（`admin.example.com` なら `request.subdomain` は "admin"。
+`request.domain` と `request.host` はアクションからも使えます）。String は
+完全一致、Regexp はどこかに一致すれば通ります。`get`、`post`、`patch`、
+`put`、`delete`、`resources`、`resource` の `constraints:` オプションも同じ
+Hash かオブジェクトを取り、名前を挙げたセグメントはそのルートにある必要が
+あります。
+
+Rails との違い: `config/routes.rb` はサーバーではなく `spin run gen` の中で
+動くので、制約オブジェクトは持ち越せません。gen はクラス名を書き、サーバーは
+確認するリクエストごとに `new`（引数なし）で作ります。ラムダは拒否されます
+（`matches?` を持つクラスを書いてください）。リクエスト値は `subdomain:`、
+`domain:`、`host:` だけです。
+
+### ルーティングのコンサーン
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` はルートのブロックに名前を付けます。`concerns:`（名前か Array）と
+`concerns :name` は、その場所に（リソースの下に入れ子で）Rails と同じく
+描きます。コンサーンは最初に使う行より上で定義してください。
+
+### `direct` と `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` は `homepage_url` と `homepage_path` を定義し、ブロックの String
+（ヘルパーのオプション付き）を返します。`resolve` は、そのモデルに対して
+`url_for(basket)`、`link_to(..., basket)`、`form_with(model: basket)` が
+使うルートを名指しします。動的セグメントが 1 つのルートにはレコードが渡り
+ます。どちらのブロックも `spin run gen` の中で引数なしに一度だけ動きます。
+`direct` のブロックは String を、`resolve` のブロックはルート名（`:basket`
+か `[:basket]`）を返します。Rails は URL ごとにレコードとオプションを渡して
+呼びます。設計: [docs/design.md](../design.md) D155。
 
 ## フォーマットと `respond_to`
 

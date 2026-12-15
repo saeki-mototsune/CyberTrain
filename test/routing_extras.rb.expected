@@ -1,0 +1,9 @@
+ok   globs take the rest of the path and name the helper argument
+ok   segment constraints are anchored, reach nested resources and refuse anchors
+ok   request constraints become a check of the request
+ok   direct and resolve
+ok   a glob matches one or more segments, splits the format and keeps dots
+ok   a segment constraint decides the match
+ok   request checks: subdomain and a constraint object
+ok   Request#host, #domain and #subdomain
+8 tests, 43 assertions, 0 failures

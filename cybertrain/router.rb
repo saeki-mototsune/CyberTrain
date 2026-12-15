@@ -5,6 +5,7 @@ require "cybertrain/http/query"
 require "cybertrain/request_format"
 require "cybertrain/http/multipart"
 require "cybertrain/http/json_body"
+require "cybertrain/request_host"
 
 module Cybertrain
   # One routing table entry: "GET /posts/:id/edit" plus a name for path
@@ -24,6 +25,10 @@ module Cybertrain
     # 403 to such a request for any other route (D127).
     attr_accessor :checks_forgery
 
+    # Whether a request check (a `constraints` block's subdomain:, host:
+    # or object, D155) must pass before the route is taken.
+    attr_reader :checks_request
+
     def initialize(verb, pattern, name, handler, takes_format = true)
       @verb = verb.upcase
       @segments = pattern.split("/").reject(&:empty?)
@@ -31,6 +36,38 @@ module Cybertrain
       @handler = handler
       @takes_format = takes_format
       @checks_forgery = false
+      # The `*name` segment's index (-1 for none): it takes one or more
+      # segments, joined with "/" (D155).
+      @glob = -1
+      @segments.each_with_index { |seg, i| @glob = i if seg.start_with?("*") }
+      @constraint_names = Array.new(0) { "" }
+      @constraint_patterns = Array.new(0) { /x/ }
+      @checks_request = false
+      @request_check = ->(ctx) { !ctx.nil? }
+    end
+
+    # `constraints: { id: /\d+/ }`: the capture of `name` must match
+    # pattern (gen anchors it). Answers self.
+    def constrain(name, pattern)
+      @constraint_names << name
+      @constraint_patterns << pattern
+      self
+    end
+
+    # A check of the request (subdomain, host, a constraint object's
+    # matches?) the Router runs once the path matched; false skips the
+    # route. Answers self.
+    def check_request(&check)
+      @request_check = check
+      @checks_request = true
+      self
+    end
+
+    # Whether the request check passes (true when there is none).
+    def request_allowed?(ctx)
+      return true unless @checks_request
+
+      @request_check.call(ctx) ? true : false
     end
 
     # The captured ":name" segments when verb and path match, nil otherwise.
@@ -45,6 +82,7 @@ module Cybertrain
     # `/posts/.json` do not match `/posts/:id`.
     def match(verb, path_segments)
       return nil unless verb == @verb || (verb == "HEAD" && @verb == "GET")
+      return glob_match(path_segments) if @glob >= 0
       return nil unless path_segments.size == @segments.size
 
       last = @segments.size - 1
@@ -70,7 +108,67 @@ module Cybertrain
           return nil
         end
       end
-      captured
+      constraints_met?(captured) ? captured : nil
+    end
+
+    # Whether each constrained capture matches its pattern.
+    def constraints_met?(captured)
+      i = 0
+      while i < @constraint_names.size
+        value = captured[@constraint_names[i]]
+        return false if value.nil? || !@constraint_patterns[i].match?(value)
+
+        i += 1
+      end
+      true
+    end
+
+    # match for a route with a `*name` segment: the segments before it and
+    # after it match as one by one, the glob takes the rest (at least one
+    # segment), joined with "/". With a format, the extension of the last
+    # request segment splits off (`/files/a/b.json`: "a/b", json), as in
+    # Rails; the glob's own segments may hold dots.
+    def glob_match(path_segments)
+      extra = path_segments.size - @segments.size
+      return nil if extra < 0
+
+      last = path_segments.size - 1
+      captured = {}
+      i = 0
+      while i < @segments.size
+        seg = @segments[i]
+        if i == @glob
+          parts = Array.new(0) { "" }
+          j = i
+          while j <= i + extra
+            given = path_segments[j]
+            if @takes_format && j == last
+              dot = Route.extension_at(given)
+              given = given.byteslice(0, dot).to_s if dot >= 0
+            end
+            parts << given
+            j += 1
+          end
+          captured[seg[1..-1].to_s] = parts.join("/")
+        else
+          at = i > @glob ? i + extra : i
+          given = path_segments[at]
+          head = given
+          if @takes_format && at == last
+            dot = Route.extension_at(given)
+            head = given.byteslice(0, dot).to_s if dot >= 0
+          end
+          if seg.start_with?(":")
+            return nil if @takes_format && !head.index(".").nil?
+
+            captured[seg[1..-1].to_s] = head
+          elsif seg != given && seg != head
+            return nil
+          end
+        end
+        i += 1
+      end
+      constraints_met?(captured) ? captured : nil
     end
 
     # The extension the last of path_segments carries for this route ("json"
@@ -171,6 +269,7 @@ module Cybertrain
       @routes.each do |route|
         captured = route.match(request.method, segments)
         next if captured.nil?
+        next unless route.request_allowed?(ctx)
 
         # A failed token (CsrfProtection deferred it because a controller
         # declared skip_forgery_protection) reaches only a handler that

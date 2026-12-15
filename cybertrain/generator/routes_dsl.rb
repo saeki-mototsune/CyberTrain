@@ -23,6 +23,10 @@ module Cybertrain
       # A redirect route's target (`"/posts/%{id}"`, "" for a route to a
       # controller) and status.
       attr_accessor :redirect_location, :redirect_code
+      # The `route.constrain(...)` calls of the route's segment constraints
+      # ("" for none) and the Ruby condition over `ctx` its request
+      # constraints make ("" for none), D155.
+      attr_accessor :constraint_source, :request_check_source
 
       # method_override: the controller method when it is not the action's
       # own name ("" for that), as for the jobs page, whose `retry` action
@@ -40,6 +44,8 @@ module Cybertrain
         @takes_format = true
         @redirect_location = ""
         @redirect_code = 0
+        @constraint_source = ""
+        @request_check_source = ""
       end
 
       # The controller method that implements the action.
@@ -109,9 +115,9 @@ module Cybertrain
     # `404 Not Found`.
     #
     # Each named route gets a `<name>_path` and a `<name>_url` helper (see
-    # {::Gen::UrlHelpers}). Not available: `match`, `constraints`, `mount`,
-    # `shallow`, `concerns`, globs and optional segments; `namespace` and
-    # `scope` are drawn outside `resources` blocks only.
+    # {::Gen::UrlHelpers}). Not available: `match`, `mount`, `shallow` and
+    # optional segments; `namespace` and `scope` are drawn outside
+    # `resources` blocks only.
     # @api public
     class Mapper
       STANDARD_ACTIONS = [:index, :create, :new, :edit, :show, :update, :destroy]
@@ -127,6 +133,8 @@ module Cybertrain
       JOBS_SEGMENT_PATTERN = /\A[A-Za-z0-9_\-]+\z/
       # resources' param: names a path segment and a params key.
       PARAM_PATTERN = /\A[a-z_][a-z0-9_]*\z/
+      # The request values a constraints Hash may name (D155).
+      REQUEST_CONSTRAINTS = ["subdomain", "domain", "host"]
 
       def initialize(specs)
         @specs = specs
@@ -147,6 +155,12 @@ module Cybertrain
         @prefix_args = ""        # "post"
         @member_args = ""        # "post" for /posts/:id
         @collection_args = ""    # ""
+        # Segment constraints in scope, one "name\tregexp literal" per line,
+        # and the request constraints' Ruby condition (D155).
+        @segment_constraints = ""
+        @request_condition = ""
+        @concerns = { "" => ->(m) { m.nil? } }
+        @concerns.delete("")
       end
 
       # root "posts#index" -> GET / named "root". Inside a namespace or a
@@ -203,8 +217,8 @@ module Cybertrain
       #   name, an `on:` that does not fit where the route is drawn, or a
       #   redirect whose `%{name}` is not a segment of the path
       # @api public
-      def get(path, to: "", as: "", on: nil, format: true)
-        add_custom_route("GET", path, to, as, on, format)
+      def get(path, to: "", as: "", on: nil, format: true, constraints: nil)
+        with_route_constraints(constraints, "GET #{path}") { add_custom_route("GET", path, to, as, on, format) }
       end
 
       # A POST route; see {#get}.
@@ -215,8 +229,8 @@ module Cybertrain
       # @param format [Boolean]
       # @return [nil]
       # @api public
-      def post(path, to: "", as: "", on: nil, format: true)
-        add_custom_route("POST", path, to, as, on, format)
+      def post(path, to: "", as: "", on: nil, format: true, constraints: nil)
+        with_route_constraints(constraints, "POST #{path}") { add_custom_route("POST", path, to, as, on, format) }
       end
 
       # A PATCH route; see {#get}.
@@ -227,8 +241,8 @@ module Cybertrain
       # @param format [Boolean]
       # @return [nil]
       # @api public
-      def patch(path, to: "", as: "", on: nil, format: true)
-        add_custom_route("PATCH", path, to, as, on, format)
+      def patch(path, to: "", as: "", on: nil, format: true, constraints: nil)
+        with_route_constraints(constraints, "PATCH #{path}") { add_custom_route("PATCH", path, to, as, on, format) }
       end
 
       # A PUT route; see {#get}.
@@ -239,8 +253,8 @@ module Cybertrain
       # @param format [Boolean]
       # @return [nil]
       # @api public
-      def put(path, to: "", as: "", on: nil, format: true)
-        add_custom_route("PUT", path, to, as, on, format)
+      def put(path, to: "", as: "", on: nil, format: true, constraints: nil)
+        with_route_constraints(constraints, "PUT #{path}") { add_custom_route("PUT", path, to, as, on, format) }
       end
 
       # A DELETE route; see {#get}.
@@ -251,8 +265,8 @@ module Cybertrain
       # @param format [Boolean]
       # @return [nil]
       # @api public
-      def delete(path, to: "", as: "", on: nil, format: true)
-        add_custom_route("DELETE", path, to, as, on, format)
+      def delete(path, to: "", as: "", on: nil, format: true, constraints: nil)
+        with_route_constraints(constraints, "DELETE #{path}") { add_custom_route("DELETE", path, to, as, on, format) }
       end
 
       # A redirect, for `to:`: the route answers `status` with `Location:
@@ -464,7 +478,26 @@ module Cybertrain
       # @return [nil]
       # @raise [ArgumentError] for a `param:` that is not a lowercase name
       # @api public
-      def resources(name, only: nil, except: nil, controller: "", param: :id, format: true, &block)
+      def resources(name, only: nil, except: nil, controller: "", param: :id, format: true, constraints: nil,
+                    concerns: nil, &block)
+        with_route_constraints(constraints, "resources :#{name}") do
+          draw_resources(name, only, except, controller, param, format, concern_names(concerns), block)
+        end
+      end
+
+      # A `concerns:` option as names: a Symbol or an Array of them.
+      def concern_names(given)
+        names = Array.new(0) { "" }
+        case given
+        when Array then given.each { |n| names << "#{n}" }
+        when nil then nil
+        else names << "#{given}"
+        end
+        names
+      end
+
+      # resources, inside its `constraints:` (D155).
+      def draw_resources(name, only, except, controller, param, format, concern_list, block)
         # Interpolated, not name.to_s: in a program that also loads the model
         # runtime, name.to_s came out boxed and widened @controller, which
         # broke the C build of save_scope/restore_scope.
@@ -486,8 +519,11 @@ module Cybertrain
         # show the same name; Rails names the collection news_index.
         collection_name = @name_prefix + plural + (singular == plural ? "_index" : "")
 
-        unless block.nil?
+        unless block.nil? && concern_list.empty?
           saved = save_scope
+          # A pattern for the member segment holds for the nested
+          # resources' `:<singular>_<param>` too, as in Rails.
+          nested_constraint(key, "#{singular}_#{key}")
           @mode = "resources"
           @path_prefix = "#{collection_path}/:#{singular}_#{key}"
           @prefix_args = member_args
@@ -499,7 +535,8 @@ module Cybertrain
           @collection_path = collection_path
           @collection_name = collection_name
           @collection_args = collection_args
-          block.call(self)
+          block.call(self) unless block.nil?
+          concerns(*concern_list) unless concern_list.empty?
           restore_scope(saved)
         end
 
@@ -564,7 +601,15 @@ module Cybertrain
       # @yieldparam mapper [Mapper]
       # @return [nil]
       # @api public
-      def resource(name, only: nil, except: nil, controller: "", format: true, &block)
+      def resource(name, only: nil, except: nil, controller: "", format: true, constraints: nil, concerns: nil,
+                   &block)
+        with_route_constraints(constraints, "resource :#{name}") do
+          draw_resource(name, only, except, controller, format, concern_names(concerns), block)
+        end
+      end
+
+      # resource, inside its `constraints:` (D155).
+      def draw_resource(name, only, except, controller, format, concern_list, block)
         singular = "#{name}"
         given = "#{controller}"
         target = @module_prefix + (given.empty? ? Inflector.pluralize(singular) : given)
@@ -572,7 +617,7 @@ module Cybertrain
         route_name = @name_prefix + singular
         args = @prefix_args
 
-        unless block.nil?
+        unless block.nil? && concern_list.empty?
           saved = save_scope
           @mode = "resource"
           @path_prefix = path
@@ -584,7 +629,8 @@ module Cybertrain
           @collection_path = ""
           @collection_name = ""
           @collection_args = ""
-          block.call(self)
+          block.call(self) unless block.nil?
+          concerns(*concern_list) unless concern_list.empty?
           restore_scope(saved)
         end
 
@@ -626,6 +672,131 @@ module Cybertrain
         within("collection", block)
       end
 
+      # Routes that match only when the constraints hold, as Rails'
+      # `constraints`: a Hash of segment patterns (`id: /\d+/`, anchored
+      # to the whole segment) and request values (`subdomain:`, `domain:`,
+      # `host:`, each a String or a Regexp), or an object answering
+      # `matches?(request)`. gen keeps the object's class only: the server
+      # makes one with `new` (no arguments) per request, since routes.rb
+      # runs in `spin run gen`, not in the server. A lambda is refused:
+      # write a class with `matches?`. The same Hash or object is the
+      # `constraints:` option of get, post, patch, put, delete, resources
+      # and resource (D155).
+      # @example
+      #   constraints(subdomain: "admin") do |admin|
+      #     admin.resources :reports
+      #   end
+      #   constraints(AdminConstraint.new) do |c|
+      #     c.get "/ops", to: "ops#index"
+      #   end
+      #   get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+      # @param given [Hash, Object] the constraints
+      # @yieldparam mapper [Mapper]
+      # @return [nil]
+      # @raise [ArgumentError] for a lambda, a segment pattern that is not
+      #   a Regexp or has anchors, or a request value that is neither a
+      #   String nor a Regexp
+      # @api public
+      def constraints(given, &block)
+        saved = save_scope
+        add_constraints(given, "constraints")
+        block.call(self) unless block.nil?
+        restore_scope(saved)
+        nil
+      end
+
+      # A named group of routes for {#concerns} and the `concerns:` option
+      # of resources and resource, as Rails' `concern` (D155).
+      # @example
+      #   concern :commentable do |c|
+      #     c.resources :comments
+      #   end
+      #   resources :messages, concerns: :commentable
+      # @param name [Symbol]
+      # @yieldparam mapper [Mapper]
+      # @return [nil]
+      # @raise [ArgumentError] for a name already defined
+      # @api public
+      def concern(name, &block)
+        key = "#{name}"
+        raise ArgumentError, "concern :#{key} is already defined" if @concerns.key?(key)
+
+        @concerns[key] = block
+        nil
+      end
+
+      # Draws the named concerns here, in the current scope (inside a
+      # resources block: nested under it).
+      # @param names [Array<Symbol>]
+      # @return [nil]
+      # @raise [ArgumentError] for a concern not defined (before this line)
+      # @api public
+      def concerns(*names)
+        names.each do |name|
+          key = "#{name}"
+          block = @concerns[key]
+          if block.nil?
+            raise ArgumentError, "concerns: no concern :#{key} (define it with concern :#{key} before using it)"
+          end
+
+          block.call(self)
+        end
+        nil
+      end
+
+      # A custom URL helper, as Rails' `direct`: `<name>_url` and
+      # `<name>_path` answer the String the block returns (with a helper's
+      # options appended). The block runs once, in `spin run gen`, with no
+      # arguments (D155).
+      # @example
+      #   direct :homepage do
+      #     "https://rubyonrails.org"
+      #   end
+      # @param name [Symbol]
+      # @return [nil]
+      # @raise [ArgumentError] for a name a route has, or a block that does
+      #   not answer a String
+      # @api public
+      def direct(name, &block)
+        word = "#{name}"
+        raise ArgumentError, "direct :#{word} needs a block answering the URL" if block.nil?
+
+        url = block.call
+        raise ArgumentError, "direct :#{word}: the block must answer a String URL" unless url.is_a?(String)
+
+        Cybertrain::Routes.record_direct(word, url)
+        nil
+      end
+
+      # The route url_for(record) and form_with(model: record) use for a
+      # model, as Rails' `resolve`: the block answers the route's name (a
+      # Symbol, or one in an Array). It runs in `spin run gen`, with no
+      # arguments; a route of one dynamic segment gets the record (D155).
+      # @example
+      #   resource :basket
+      #   resolve("Basket") { [:basket] }
+      # @param model [String] the model's class name
+      # @return [nil]
+      # @raise [ArgumentError] for a block answering anything else
+      # @api public
+      def resolve(model, &block)
+        klass = "#{model}"
+        raise ArgumentError, "resolve(#{klass.inspect}) needs a block answering a route name" if block.nil?
+
+        target = block.call
+        route = case target
+                when Symbol then "#{target}"
+                when Array then target.size == 1 && target[0].is_a?(Symbol) ? "#{target[0]}" : ""
+                else ""
+                end
+        if route.empty?
+          raise ArgumentError, "resolve(#{klass.inspect}): the block must answer a route name (:basket or [:basket])"
+        end
+
+        Cybertrain::Routes.record_resolve(Inflector.underscore(klass.gsub("::", "")), route)
+        nil
+      end
+
       private
 
       def within(mode, block)
@@ -637,6 +808,136 @@ module Cybertrain
         @mode = mode
         block.call(self)
         restore_scope(saved)
+        nil
+      end
+
+      # get/post/...'s and resources' `constraints:`: in scope while the
+      # route(s) are drawn; a segment pattern that names no segment of any
+      # of them is refused (Rails would read it as a request value).
+      def with_route_constraints(given, where)
+        return yield if given.nil?
+
+        saved = save_scope
+        first = @specs.size
+        names = add_constraints(given, "#{where}: constraints:")
+        yield
+        restore_scope(saved)
+        names.each do |name|
+          found = false
+          k = first
+          while k < @specs.size
+            found = true if spec_segment?(@specs[k].pattern, name)
+            k += 1
+          end
+          raise ArgumentError, "#{where}: constraints: :#{name} is not a segment of the route" unless found
+        end
+        nil
+      end
+
+      # Adds a constraints Hash or object to the scope; answers the segment
+      # names it constrained.
+      def add_constraints(given, where)
+        names = Array.new(0) { "" }
+        case given
+        when Hash
+          given.each do |key, value|
+            name = "#{key}"
+            if REQUEST_CONSTRAINTS.include?(name)
+              add_request_condition(request_condition_of(name, value, where))
+            else
+              unless value.is_a?(Regexp)
+                raise ArgumentError, "#{where} :#{name} takes a Regexp (#{REQUEST_CONSTRAINTS.join(", ")} take a String too)"
+              end
+
+              @segment_constraints = "#{@segment_constraints}#{name}\t#{segment_literal(value, where, name)}\n"
+              names << name
+            end
+          end
+        when Proc
+          raise ArgumentError, "#{where}: a lambda cannot run in the server (routes.rb runs in spin run gen); " \
+                               "write a class with matches?(request)"
+        else
+          add_request_condition("#{given.class.name}.new.matches?(ctx.request)")
+        end
+        names
+      end
+
+      def add_request_condition(condition)
+        @request_condition = @request_condition.empty? ? condition : "#{@request_condition} && #{condition}"
+        nil
+      end
+
+      # `subdomain: "admin"` -> `ctx.request.subdomain == "admin"`; a
+      # Regexp matches anywhere, as Rails' request constraints (===).
+      def request_condition_of(name, value, where)
+        case value
+        when String then "ctx.request.#{name} == #{value.inspect}"
+        when Regexp then "#{regexp_literal(value.source, value.options)}.match?(ctx.request.#{name})"
+        else raise ArgumentError, "#{where} #{name}: takes a String or a Regexp"
+        end
+      end
+
+      # A segment pattern anchored to the whole segment, as Rails anchors
+      # it; anchors of its own are refused, as Rails refuses them.
+      def segment_literal(regexp, where, name)
+        src = regexp.source
+        if src.start_with?("^") || src.end_with?("$") || src.include?("\\A") || src.include?("\\z") ||
+           src.include?("\\Z")
+          raise ArgumentError, "#{where} :#{name}: anchors (^, $, \\A, \\z) are not allowed; the pattern matches the whole segment"
+        end
+
+        regexp_literal("\\A(?:#{src})\\z", regexp.options)
+      end
+
+      # A Regexp literal for gen/routes.rb: "/" and "#{" escaped, the i, x
+      # and m flags kept.
+      def regexp_literal(src, options)
+        body = +""
+        prev = ""
+        src.each_char do |ch|
+          body << "\\" if (ch == "/" || (ch == "{" && prev == "#")) && prev != "\\"
+          body << ch
+          prev = ch == "\\" && prev == "\\" ? "" : ch
+        end
+        flags = +""
+        flags << "i" if (options & 1) != 0
+        flags << "x" if (options & 2) != 0
+        flags << "m" if (options & 4) != 0
+        "/#{body}/#{flags}"
+      end
+
+      # The scope's pattern for `from`, also for `to` (none: nothing).
+      def nested_constraint(from, to)
+        @segment_constraints.split("\n").each do |line|
+          tab = line.index("\t")
+          next if tab.nil? || line[0, tab] != from
+
+          @segment_constraints = "#{@segment_constraints}#{to}\t#{line[tab + 1, line.size - tab - 1]}\n"
+        end
+        nil
+      end
+
+      # Whether pattern has a `:name` or `*name` segment.
+      def spec_segment?(pattern, name)
+        pattern.split("/").each { |seg| return true if seg == ":#{name}" || seg == "*#{name}" }
+        false
+      end
+
+      # The scope's constraints, on a spec just drawn: each segment pattern
+      # whose name is a segment of the route, and the request condition.
+      def apply_constraints(spec)
+        calls = +""
+        @segment_constraints.split("\n").each do |line|
+          next if line.empty?
+
+          tab = line.index("\t").to_i
+          name = line[0, tab].to_s
+          next unless spec_segment?(spec.pattern, name)
+
+          calls << ".constrain(#{name.inspect}, #{line[tab + 1, line.size - tab - 1]})"
+        end
+        spec.constraint_source = calls
+        spec.request_check_source = @request_condition
         nil
       end
 
@@ -746,6 +1047,7 @@ module Cybertrain
         spec.takes_format = format
         spec.redirect_location = location
         spec.redirect_code = redirect.redirect_status
+        apply_constraints(spec)
         @specs << spec
         nil
       end
@@ -803,6 +1105,7 @@ module Cybertrain
         check_name(verb, pattern, name)
         spec = RouteSpec.new(verb, pattern, controller, action, name, "", distinct_args(args))
         spec.takes_format = format
+        apply_constraints(spec)
         @specs << spec
         nil
       end
@@ -839,7 +1142,9 @@ module Cybertrain
         path.split("/").each do |seg|
           next if seg.empty?
 
-          if seg.start_with?(":")
+          if seg.start_with?("*")
+            names << seg[1, seg.size - 1]
+          elsif seg.start_with?(":")
             key = seg[1, seg.size - 1]
             names << if key.end_with?("_id") && key.size > 3
                        key[0, key.size - 3]
@@ -860,13 +1165,16 @@ module Cybertrain
       # one would give an empty helper argument or a helper that does not
       # parse in gen/routes.rb.
       def check_param_names(path)
+        globs = 0
         path.split("/").each do |seg|
-          next unless seg.start_with?(":")
+          globs += 1 if seg.start_with?("*")
+          next unless seg.start_with?(":") || seg.start_with?("*")
           next if seg[1, seg.size - 1].to_s.match?(PARAM_PATTERN)
 
           message = "route path #{path.inspect}: #{seg.inspect} is not a valid param name (lowercase letters, digits and _)"
           raise ArgumentError, message
         end
+        raise ArgumentError, "route path #{path.inspect}: one *glob segment per route" if globs > 1
         nil
       end
 
@@ -903,7 +1211,7 @@ module Cybertrain
       def last_literal(path)
         last = ""
         path.split("/").each do |seg|
-          last = seg unless seg.empty? || seg.start_with?(":")
+          last = seg unless seg.empty? || seg.start_with?(":") || seg.start_with?("*")
         end
         last
       end
@@ -943,7 +1251,7 @@ module Cybertrain
       def derive_name(segment)
         out = +""
         segment.downcase.each_char do |ch|
-          next if ch == ":"
+          next if ch == ":" || ch == "*"
 
           if (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9") || ch == "_"
             out << ch
@@ -965,7 +1273,7 @@ module Cybertrain
       def save_scope
         [@mode, @path_prefix, @name_prefix, @controller, @member_path, @member_name,
          @collection_path, @collection_name, @module_prefix, @prefix_args, @member_args,
-         @collection_args]
+         @collection_args, @segment_constraints, @request_condition]
       end
 
       def restore_scope(saved)
@@ -981,6 +1289,8 @@ module Cybertrain
         @prefix_args = saved[9]
         @member_args = saved[10]
         @collection_args = saved[11]
+        @segment_constraints = saved[12]
+        @request_condition = saved[13]
       end
     end
   end
@@ -1010,6 +1320,12 @@ module Cybertrain
     @specs = Array.new(0) { Gen::RouteSpec.new("", "", "", "", "") }
     # The page {Gen::Mapper#jobs_page} drew; a path of "" for none.
     @jobs_page = Gen::JobsPageSpec.new("", "")
+    # {Gen::Mapper#direct}'s names and URLs, {Gen::Mapper#resolve}'s model
+    # keys and route names, in pairs (D155).
+    @direct_names = Array.new(0) { "" }
+    @direct_urls = Array.new(0) { "" }
+    @resolve_keys = Array.new(0) { "" }
+    @resolve_routes = Array.new(0) { "" }
 
     # Declares the application's routes; the block's methods are those of
     # {Gen::Mapper}. `spin run gen` runs `config/routes.rb` and writes
@@ -1045,9 +1361,34 @@ module Cybertrain
       nil
     end
 
+    def self.direct_names = @direct_names
+    def self.direct_urls = @direct_urls
+    def self.resolve_keys = @resolve_keys
+    def self.resolve_routes = @resolve_routes
+
+    def self.record_direct(name, url)
+      raise ArgumentError, "direct :#{name} is already defined" if @direct_names.include?(name)
+
+      @direct_names << name
+      @direct_urls << url
+      nil
+    end
+
+    def self.record_resolve(key, route)
+      raise ArgumentError, "resolve: #{key} is already resolved" if @resolve_keys.include?(key)
+
+      @resolve_keys << key
+      @resolve_routes << route
+      nil
+    end
+
     def self.reset!
       @specs.clear
       @jobs_page = Gen::JobsPageSpec.new("", "")
+      @direct_names.clear
+      @direct_urls.clear
+      @resolve_keys.clear
+      @resolve_routes.clear
       nil
     end
   end
