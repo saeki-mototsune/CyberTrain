@@ -330,6 +330,16 @@ mode (`SPIN_DEBUG=1`, `-O0`): they run for milliseconds, and gen compiles in
 a fraction of the time `-O2` takes. The application is always a release
 build.
 
+gen is compiled from `config/routes.rb` and `db/schema.rb` too, so a route
+or a migration makes its binary stale, and compiling it again takes
+minutes. When there is a Fluxpinel (Spinel's Ruby interpreter:
+`CYBERTRAIN_FLUXPINEL`, one beside the `spinel` on `PATH`, or the copy
+`cybertrain setup --fluxpinel` installs), a stale gen is not compiled: the
+CLI runs `fluxpinel -I... bin/gen.rb` instead, which writes the same files
+in seconds, and `cybertrain server` hands that command to the binary's
+rebuilds. A gen binary that is still fresh runs as before.
+`CYBERTRAIN_GEN=compiled` turns this off.
+
 When the preview cannot run, `cybertrain server` prints one line beginning
 `preview unavailable:` and runs the compiled loop. The line names the first
 of these that holds:

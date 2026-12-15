@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: fd1abe6cd6d9cff3fec69ba93bc6cafcf295444fa43e57cf7fffd2c650ec8044
+source_sha256: 1ea25ca144ffc809718f98bf0dd5f7febcfd2da2cd6d0d8aa02746d13f28347f
 ---
 # 工作原理
 
@@ -130,6 +130,8 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 `cybertrain server --spinel` 则运行编译版的循环，直接输入的 `spin run NAME` 和 `spin install` 构建的原生 CLI 也是如此：先 `./build/bin/gen`（只有当它的某个源文件变了时，才先用 `SPIN_DEBUG=1 spin build gen` 构建它）；若有 Ruby 文件比 `build/bin/NAME` 新，则运行 `spin build NAME -- --incremental`；再 `spin run NAME`。二进制文件自己每半秒轮询同样的文件，发生改动时在后台运行 `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental`，成功后停止监听并等待进行中的请求完成，然后在同一端口和 PID 上 `execv` 新的二进制文件。构建失败时继续用旧的二进制文件提供服务，并在 HTML 响应上以横幅显示编译器输出（下载（`Content-Disposition: attachment`）和应用已编码的响应体（`Content-Encoding`）除外），`cybertrain build` 持有它的锁期间会跳过重新构建。
 
 CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 gen，CLI 还以同样的模式构建 `bin/db.rb`：它们只运行几毫秒，而 gen 的编译时间只是 `-O2` 时的一小部分。应用本身始终是发布构建。
+
+gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或执行迁移会让它的二进制文件过时，重新编译需要几分钟。如果有 Fluxpinel（Spinel 的 Ruby 解释器：`CYBERTRAIN_FLUXPINEL`、`PATH` 上 `spinel` 旁边的那个，或 `cybertrain setup --fluxpinel` 安装的副本），过时的 gen 不会重新编译：CLI 改为运行 `fluxpinel -I... bin/gen.rb`，几秒内写出相同的文件，`cybertrain server` 也把这条命令交给二进制文件的重新构建。仍然新鲜的 gen 二进制文件照常运行。`CYBERTRAIN_GEN=compiled` 可以关闭此行为。
 
 预览无法运行时，`cybertrain server` 会输出一行以 `preview unavailable:` 开头的信息，然后运行编译版的循环。这一行给出以下情况中最先成立的一个：
 

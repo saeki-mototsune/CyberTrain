@@ -1,5 +1,5 @@
 ---
-source_sha256: fd1abe6cd6d9cff3fec69ba93bc6cafcf295444fa43e57cf7fffd2c650ec8044
+source_sha256: 1ea25ca144ffc809718f98bf0dd5f7febcfd2da2cd6d0d8aa02746d13f28347f
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -130,6 +130,8 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 `cybertrain server --spinel` は代わりにコンパイル版のループを実行します。直接入力した `spin run NAME` と、`spin install` がビルドするネイティブ CLI も同じです：`./build/bin/gen`（そのコンパイル元のファイルが変わったときだけ、先に `SPIN_DEBUG=1 spin build gen` でビルドされます）、`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`、次に `spin run NAME`。バイナリ自身が同じファイルを 0.5 秒ごとに確認し、変更があるとバックグラウンドで `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental` を実行し、成功するとリスナーを止めて処理中のリクエストを捌き切り、同じポートと PID のまま新しいバイナリを `execv` します。ビルドに失敗した場合は古いバイナリで配信を続け、HTML レスポンスにコンパイラの出力をバナーとして表示します（ダウンロード（`Content-Disposition: attachment`）と、アプリケーションがエンコードした本文（`Content-Encoding`）には表示しません）。`cybertrain build` がロックを保持している間は再ビルドを行いません。
 
 CLI とこのループは gen を、CLI はさらに `bin/db.rb` を、spin のデバッグモード（`SPIN_DEBUG=1`、`-O0`）でビルドします：どちらも数ミリ秒しか動かず、gen は `-O2` のときのごく一部の時間でコンパイルできるためです。アプリケーションは常にリリースビルドです。
+
+gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされるので、ルートやマイグレーションを変えるとバイナリが古くなり、再コンパイルに数分かかります。Fluxpinel（Spinel の Ruby インタープリター：`CYBERTRAIN_FLUXPINEL`、`PATH` 上の `spinel` と同じ場所にあるもの、または `cybertrain setup --fluxpinel` がインストールするコピー）があれば、古くなった gen はコンパイルしません：CLI は代わりに `fluxpinel -I... bin/gen.rb` を実行し、同じファイルを数秒で書き出します。`cybertrain server` はこのコマンドをバイナリの再ビルドにも渡します。まだ新しい gen のバイナリはこれまでどおり実行されます。`CYBERTRAIN_GEN=compiled` でこれを止められます。
 
 プレビューを動かせないときは、`cybertrain server` は `preview unavailable:` で始まる 1 行を出力し、コンパイル版のループを実行します。その行は、次のうち最初に当てはまるものを理由として示します：
 

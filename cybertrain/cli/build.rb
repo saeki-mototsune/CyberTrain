@@ -4,6 +4,7 @@
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
 require "cybertrain/cli/tool_binary"
+require "cybertrain/cli/toolchain"
 require "cybertrain/shell"
 
 module Cybertrain
@@ -123,10 +124,66 @@ module Cybertrain
       # so by spin's rule each run of gen left gen stale for the next, and
       # `cybertrain build`, whose first step writes gen/views.rb, always
       # built gen a second time to write it back (the 2026-11-26 note).
+      #
+      # A gen binary that is not fresh is not compiled again when there is
+      # a fluxpinel (Spinel's Ruby interpreter; runner.gen_interpreter):
+      # Fluxpinel runs bin/gen.rb from its sources, in seconds, where the
+      # compile takes minutes (docs/design.md D143). The binary is left as it
+      # is, so a later run whose sources match it again uses it.
       def self.run_tool(root, tool, words, runner)
-        return false unless runner.tool_fresh?(root, tool) || ToolBinary.build(root, tool, runner)
+        if runner.tool_fresh?(root, tool)
+          return runner.run_step(root, ToolBinary.direct_command(tool, words))
+        end
+
+        if tool == "gen"
+          interpreter = runner.gen_interpreter(root)
+          return runner.run_step(root, interpreted_gen(interpreter, words)) unless interpreter == ""
+        end
+        return false unless ToolBinary.build(root, tool, runner)
 
         runner.run_step(root, ToolBinary.direct_command(tool, words))
+      end
+
+      # The environment variable that turns the interpreted gen off
+      # (`CYBERTRAIN_GEN=compiled`), and the one that hands the command to
+      # the development server's rebuilder (Dev::Rebuilder::GEN_ENV).
+      GEN_MODE_ENV = "CYBERTRAIN_GEN"
+      GEN_COMMAND_ENV = "CYBERTRAIN_GEN_COMMAND"
+
+      # The command that runs gen with Fluxpinel, without the words:
+      # `fluxpinel -IDIR... bin/gen.rb`, the directories those of `spin
+      # flags` in root; "" when there is no fluxpinel (Toolchain.fluxpinel,
+      # which installs nothing: `cybertrain setup --fluxpinel` does), when
+      # CYBERTRAIN_GEN is `compiled`, or when spin names no directory.
+      # @param root [String]
+      # @return [String]
+      def self.gen_interpreter(root)
+        return "" if ENV[GEN_MODE_ENV].to_s == "compiled"
+
+        fluxpinel = Toolchain.fluxpinel
+        return "" if fluxpinel == ""
+
+        dirs = ToolBinary.load_path(root, ToolBinary.spin_flags_in(root))
+        return "" if dirs.empty?
+
+        interpreter_command(fluxpinel, dirs)
+      end
+
+      # `fluxpinel -IDIR... bin/gen.rb`, every word quoted for sh.
+      # @param fluxpinel [String]
+      # @param dirs [Array<String>]
+      # @return [String]
+      def self.interpreter_command(fluxpinel, dirs)
+        words = Array.new(0) { "" }
+        words << Shell.quote(fluxpinel)
+        dirs.each { |dir| words << "-I#{Shell.quote(dir)}" }
+        words << "bin/gen.rb"
+        words.join(" ")
+      end
+
+      # The interpreted gen with its words ("" for none).
+      def self.interpreted_gen(interpreter, words)
+        words.empty? ? interpreter : "#{interpreter} #{words}"
       end
 
       # A word sh reads as itself stays bare; anything else is single-quoted.
@@ -224,7 +281,11 @@ module Cybertrain
       # `cybertrain server`: gen (run_tool), then, when the binary is
       # stale, the incremental build, then the server. Stops at the first
       # step that fails and returns 1; 0 when the server exits 0.
+      # With a fluxpinel, the server's rebuilder runs gen with it too
+      # (GEN_COMMAND_ENV, which the server process inherits).
       def self.run_server(root, name, port, runner = Runner.new)
+        interpreter = runner.gen_interpreter(root)
+        ENV[GEN_COMMAND_ENV] = interpreter unless interpreter == ""
         return 1 unless run_tool(root, "gen", "", runner)
         return 1 if binary_stale?(root, name) && !runner.run_step(root, incremental_command(name))
 
@@ -251,6 +312,11 @@ module Cybertrain
 
         def tool_fresh?(root, tool)
           ToolBinary.fresh?(root, tool)
+        end
+
+        # The command that runs gen interpreted, "" for the compiled one.
+        def gen_interpreter(root)
+          Build.gen_interpreter(root)
         end
       end
 

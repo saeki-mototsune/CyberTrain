@@ -51,7 +51,7 @@ TOOL = Cybertrain::CLI::ToolBinary
 # answer, else "yes" or "no".
 class StubRunner < Cybertrain::CLI::Build::Runner
   attr_reader :steps, :had_binary
-  attr_accessor :fail_build, :edit, :fresh
+  attr_accessor :fail_build, :edit, :fresh, :interpreter
 
   def initialize
     @steps = Array.new(0) { "" }
@@ -59,6 +59,12 @@ class StubRunner < Cybertrain::CLI::Build::Runner
     @fail_build = false
     @edit = ""
     @fresh = ""
+    @interpreter = ""
+  end
+
+  # "" for the compiled gen; else the command that runs it interpreted.
+  def gen_interpreter(root)
+    @interpreter
   end
 
   def run_step(root, command)
@@ -113,6 +119,10 @@ class StubTestRunner < Cybertrain::CLI::TestCommand::Runner
 
   def stale?(root)
     false
+  end
+
+  def gen_interpreter(root)
+    ""
   end
 
   def run_tests(root, argv)
@@ -464,6 +474,29 @@ test "a stale tool is built by spin in debug mode, then run; a failed build stop
   runner.fail_build = true
   assert_equal 1, Cybertrain::CLI::Build.run_db(APP, ["migrate"], runner)
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen"], runner.steps
+end
+
+# D143: with a fluxpinel, a stale gen is run from its sources, not compiled;
+# db is still built (only gen is interpreted), and a fresh gen binary runs
+# as it is.
+test "a stale gen runs with the interpreter when there is one, and is not built" do
+  runner = StubRunner.new
+  runner.fresh = "no"
+  runner.interpreter = "'/opt/fluxpinel' -I'/fw' bin/gen.rb"
+  assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
+  assert_equal ["fresh? gen", "'/opt/fluxpinel' -I'/fw' bin/gen.rb",
+                "fresh? db", "SPIN_DEBUG=1 spin build db", "./build/bin/db status"], runner.steps
+  runner = StubRunner.new
+  runner.fresh = "yes"
+  runner.interpreter = "'/opt/fluxpinel' -I'/fw' bin/gen.rb"
+  assert Cybertrain::CLI::Build.run_tool(APP, "gen", "--embed-views", runner)
+  assert_equal ["fresh? gen", "./build/bin/gen --embed-views"], runner.steps
+  assert_equal "x bin/gen.rb --embed-views", Cybertrain::CLI::Build.interpreted_gen("x bin/gen.rb", "--embed-views")
+  assert_equal "'/opt/fluxpinel' -I'/a b' -I'/c' bin/gen.rb",
+               Cybertrain::CLI::Build.interpreter_command("/opt/fluxpinel", ["/a b", "/c"])
+  ENV["CYBERTRAIN_GEN"] = "compiled"
+  assert_equal "", Cybertrain::CLI::Build.gen_interpreter(APP)
+  ENV["CYBERTRAIN_GEN"] = ""
 end
 
 test "db status after db migrate builds nothing when the migration changed only what the tools write" do

@@ -1,5 +1,5 @@
 ---
-source_sha256: fd1abe6cd6d9cff3fec69ba93bc6cafcf295444fa43e57cf7fffd2c650ec8044
+source_sha256: 1ea25ca144ffc809718f98bf0dd5f7febcfd2da2cd6d0d8aa02746d13f28347f
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -132,6 +132,8 @@ Le travail en arrière-plan (les jobs, le planificateur, le poller des flux, les
 `cybertrain server --spinel` lance à la place la boucle compilée, comme le font `spin run NAME` tapé directement et la CLI native que construit `spin install`&nbsp;: `./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen` seulement si un fichier dont il est issu a changé)&nbsp;; `spin build NAME -- --incremental` si un fichier Ruby est plus récent que `build/bin/NAME`&nbsp;; puis `spin run NAME`. Le binaire surveille lui-même les mêmes fichiers toutes les demi-secondes, lance `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental` en arrière-plan à chaque changement et, en cas de succès, arrête l’écoute, laisse se terminer les requêtes ouvertes et fait `execv` du nouveau binaire sur le même port et le même PID. Une compilation échouée continue de servir l’ancien binaire et affiche la sortie du compilateur en bannière sur ses réponses HTML (pas sur un téléchargement, `Content-Disposition: attachment`, ni sur un corps que l’application a encodé, `Content-Encoding`), et les recompilations sont suspendues tant que `cybertrain build` détient son verrou.
 
 La CLI et cette boucle compilent gen, et la CLI `bin/db.rb`, dans le mode debug de spin (`SPIN_DEBUG=1`, `-O0`)&nbsp;: ils ne tournent que quelques millisecondes, et gen se compile en une fraction du temps que prend `-O2`. L’application est toujours compilée en mode release.
+
+gen est aussi compilé depuis `config/routes.rb` et `db/schema.rb`&nbsp;: une route ou une migration rend donc son binaire périmé, et le recompiler prend des minutes. Quand il y a un Fluxpinel (l’interpréteur Ruby de Spinel&nbsp;: `CYBERTRAIN_FLUXPINEL`, celui qui est à côté du `spinel` du `PATH`, ou la copie qu’installe `cybertrain setup --fluxpinel`), un gen périmé n’est pas recompilé&nbsp;: la CLI exécute à la place `fluxpinel -I... bin/gen.rb`, qui écrit les mêmes fichiers en quelques secondes, et `cybertrain server` passe cette commande aux recompilations du binaire. Un binaire gen encore à jour s’exécute comme avant. `CYBERTRAIN_GEN=compiled` désactive ce comportement.
 
 Quand l’aperçu ne peut pas tourner, `cybertrain server` affiche une ligne commençant par `preview unavailable:` et lance la boucle compilée. La ligne nomme la première de ces raisons qui s’applique&nbsp;:
 

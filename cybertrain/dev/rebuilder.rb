@@ -34,6 +34,12 @@ module Cybertrain
       # rebuilds share one binary.
       GEN_COMMAND = "#{Shell::TOOL_SPIN} run gen"
 
+      # Set by `cybertrain server` when there is a fluxpinel: the command
+      # that runs bin/gen.rb with it (Build.gen_interpreter, docs/design.md
+      # D143). The rebuilder then runs gen that way, in seconds, and neither
+      # checks nor compiles the gen binary.
+      GEN_ENV = "CYBERTRAIN_GEN_COMMAND"
+
       # What `spin run gen` leaves behind, run without compiling it again.
       DIRECT_GEN = "./build/bin/gen"
 
@@ -84,6 +90,9 @@ module Cybertrain
           return false
         end
 
+        interpreted = ENV[GEN_ENV].to_s
+        return rebuild_interpreted(interpreted) unless interpreted.empty?
+
         fresh = gen_fresh?
         direct = fresh && system(command(@incremental, DIRECT_GEN))
         ok = direct || system(command(@incremental))
@@ -94,6 +103,21 @@ module Cybertrain
           output = read_log
         end
         promote_gen_check if !direct && (ok || fresh)
+        record_build(ok, output)
+        ok
+      end
+
+      # #rebuild with gen run by the interpreter command `gen`: the same
+      # fallback to a plain build when the toolchain refuses
+      # `--incremental`.
+      def rebuild_interpreted(gen)
+        ok = system(command(@incremental, gen))
+        output = read_log
+        if !ok && @incremental && Rebuilder.incremental_unsupported?(output)
+          @incremental = false
+          ok = system(command(false, gen))
+          output = read_log
+        end
         record_build(ok, output)
         ok
       end
