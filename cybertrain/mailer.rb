@@ -33,6 +33,7 @@ require "cybertrain/clock"
 require "cybertrain/config"
 require "cybertrain/crypto"
 require "cybertrain/net/socket"
+require "net/smtp"
 
 module Cybertrain
   # Sends e-mail through an SMTP server: plain text, or with `html:` a
@@ -202,6 +203,45 @@ module Cybertrain
 
       def close_session
         @stream.stream_close
+        nil
+      end
+    end
+
+    # Spinel's Net::SMTP, recording the step each command is so errors can
+    # name it as before, and refusing AUTH when PLAIN is not offered.
+    # Internal (spike).
+    class SmtpClient < ::Net::SMTP
+      attr_accessor :mail_label, :mail_password_set
+      attr_writer :mail_step
+
+      def mail_step
+        @mail_step || "the greeting"
+      end
+
+      def ehlo(domain)
+        @mail_step = "EHLO"
+        super
+      end
+
+      def starttls
+        @mail_step = "STARTTLS"
+        super
+      end
+
+      def authenticate(user, secret, authtype = :plain)
+        @mail_step = "AUTH (authentication)"
+        unless capable_plain_auth?
+          raise Mailer::ProtocolError, "#{@mail_label}: the server does not offer AUTH PLAIN"
+        end
+
+        super
+      end
+
+      def close_quietly
+        @socket.close if @socket && !@socket.closed?
+        @socket = nil
+        nil
+      rescue StandardError
         nil
       end
     end
@@ -458,24 +498,74 @@ module Cybertrain
 
     def exchange(sender, recipients, title, text, built)
       label = mail_label
-      if @mail_tls != "none" && !Net.tls_connector.tls_ready?
-        raise Net::TlsError, "#{label}: tls \"#{@mail_tls}\" needs the TLS layer: require \"cybertrain/net/tls\" (Spinel's openssl package)"
-      end
-
-      timer = Net::Timer.new(label, @mail_timeout, @mail_deadline)
       endpoint = Net.resolve(@mail_host, @mail_port, label)
-      timer.wait_limit("resolving the host name") # the deadline, after the blocking lookup
       endpoint = Mailer.loopback_only(endpoint, label) if @mail_tls == "none" && !@mail_user.empty?
-      # Every address in order, the next when one refuses (on macOS
-      # `localhost` is ::1 first), as the HTTP client dials.
-      tcp = Net::TcpStream.connect_to(endpoint, @mail_port, label, timer)
-      # Bound to a local before SmtpSession.new gets it (NOTES rule 58).
-      first_stream = Mailer.open_stream(tcp, @mail_host, timer, @mail_tls == "tls")
-      session = SmtpSession.new(first_stream, timer, label)
+      # Every address in order, the next when one refuses, as before.
+      i = 0
+      while true
+        ip = endpoint.endpoint_ip_at(i)
+        begin
+          return converse_at(ip, label, sender, recipients, title, text, built)
+        rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ENETUNREACH => e
+          i += 1
+          raise ConnectError, "#{label}: #{e.message}" if i >= endpoint.endpoint_count
+        end
+      end
+    end
+
+    # One delivery over Spinel's Net::SMTP to `ip`, the certificate checked
+    # against the configured host name.
+    def converse_at(ip, label, sender, recipients, title, text, built)
+      client = SmtpClient.new(ip, @mail_port, tls: @mail_tls == "tls",
+                                              starttls: @mail_tls == "starttls" ? :always : false,
+                                              tls_hostname: @mail_host)
+      client.open_timeout = @mail_timeout
+      client.read_timeout = @mail_timeout
+      client.mail_label = label
+      client.mail_password_set = !@mail_user.empty?
       begin
-        converse(session, tcp, timer, sender, recipients, title, text, built)
+        if @mail_user.empty?
+          client.start(helo: @helo_name)
+        else
+          client.start(helo: @helo_name, user: @mail_user, secret: @password, authtype: :plain)
+        end
+        eight_bit = client.capable?("8BITMIME")
+        encoding = built.empty? ? Mailer.body_encoding(text, eight_bit) : "7bit"
+        from = encoding == "8bit" ? ::Net::SMTP::Address.new(sender, "BODY=8BITMIME") : ::Net::SMTP::Address.new(sender)
+        client.mail_step = "MAIL FROM"
+        client.mailfrom(from)
+        j = 0
+        while j < recipients.size
+          client.mail_step = "RCPT TO <#{recipients[j]}>"
+          client.rcptto(recipients[j])
+          j += 1
+        end
+        client.mail_step = "the message"
+        message = Mailer.message_for(sender, recipients, title, text, built, encoding)
+        accepted = client.data(message)
+        reply = accepted.string.strip
+        begin
+          client.finish
+        rescue StandardError
+          nil
+        end
+        return Mailer.printable(reply, MAX_REPLY_SHOWN)
+      rescue ::Net::SMTPUnsupportedCommand => e
+        raise TLSError, "#{label}: the server does not offer STARTTLS; use tls \"tls\" (port 465) or \"none\""
+      rescue ::Net::SMTPAuthenticationError, ::Net::SMTPServerBusy, ::Net::SMTPSyntaxError, ::Net::SMTPFatalError => e
+        code = e.response.status.to_i
+        text = "#{label}: #{client.mail_step} rejected: #{Mailer.printable(e.response.string.strip, MAX_REPLY_SHOWN)}"
+        raise RejectedError.new(text, code)
+      rescue ::Net::SMTPUnknownError => e
+        raise ProtocolError, "#{label}: the server's reply is not SMTP"
+      rescue ::Net::OpenTimeout, ::Net::ReadTimeout, ::Net::WriteTimeout => e
+        raise TimeoutError, "#{label}: #{client.mail_step} timed out after #{@mail_timeout} s"
+      rescue OpenSSL::SSL::SSLError => e
+        raise TLSError, "#{label}: TLS failed: #{e.message}"
+      rescue EOFError, IOError => e
+        raise ProtocolError, "#{label}: the connection closed during #{client.mail_step}"
       ensure
-        session.close_session
+        client.close_quietly
       end
     end
 
