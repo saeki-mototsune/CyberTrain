@@ -6,7 +6,9 @@
 # examples/blog generates (compare examples/blog/gen/models/article.rb and
 # examples/blog/gen/routes.rb). Every table gets the same surface under its
 # own names, and every job class the same class methods. Keep the signatures
-# in step with cybertrain/generator/models_emitter.rb, routes_emitter.rb,
+# in step with cybertrain/generator/models_emitter.rb and
+# cybertrain/relation/typed.rb (the methods every generated Relation includes
+# and every model class extends), routes_emitter.rb,
 # controllers_emitter.rb (the jobs page's controller, helper methods),
 # concerns_emitter.rb, jobs_emitter.rb, association_emitter.rb,
 # assets_emitter.rb, locales_emitter.rb, test_data_emitter.rb and
@@ -111,8 +113,9 @@ class Article < Cybertrain::Model
   # @api public
   def self.all = ArticleRelation.new("articles")
 
-  # Every query method of {ArticleRelation} is also a class method, written
-  # as `def self.x(...) = all.x(...)`: `where`, `where_like`,
+  # Every query method of {ArticleRelation} is also a class method, the same
+  # method of `all` (the class extends Cybertrain::RelationDelegation,
+  # docs/design.md D137): `where`, `where_like`,
   # `where_between`, `order`, `order_sql`, `limit`, `offset`, `distinct`,
   # `none`, `ids`, `find`, `find_by`, `find_by!`, `find_or_create_by`,
   # `find_or_initialize_by`, `first`, `last`, `count`, `exists?`,
