@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
+source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
 ---
 # モデルとデータベース
 
@@ -664,6 +664,35 @@ Rails の `transaction` と異なる点と、避けるべきこと：
 - ブロックの中でデータベースのエラーを rescue して処理を続けないでください。「database or disk is full」や I/O エラー、ロック待ちのタイムアウトの後、SQLite はトランザクション全体を自分でロールバックすることがあります。そうなると、ブロック内のその後の文は単独でコミットされる代わりに `Cybertrain::DB::Error`（「the enclosing transaction is no longer open」）を出し、ブロックの終わりでトランザクションも例外を出します。エラーはブロックの外に出し、必要ならトランザクション全体をやり直してください。`c.exec_script("BEGIN")` で開いたトランザクションも、`COMMIT`、`END`、`ROLLBACK` で終えるまで同じ扱いになります。このときの `ROLLBACK` は、SQLite がすでにトランザクションをロールバックしているので、何もせずに成功します。
 
 `rescue` を普通のメソッドに置いておく必要があるコードは、ブロックを使わない形 `c.begin!(immediate: true)` ... `c.commit!` を使い、rescue で `c.rollback!` を呼びます。
+
+### トランザクションのコールバック
+
+`after_commit` は、レコードを書き込んだトランザクションが COMMIT された後に走ります。ほかの接続やジョブ、ブロードキャストから行が見えるようになるのはこの時点です。
+
+```ruby
+class Message
+  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
+  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
+  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+end
+```
+
+| 宣言 | 走るとき |
+|---|---|
+| `after_commit(on: ...)` | COMMIT の後。`on:` は `:create`、`:update`、`:destroy` かその Array で、省略すると3つすべて |
+| `after_create_commit`、`after_update_commit`、`after_destroy_commit` | COMMIT の後、そのアクションのときだけ |
+| `after_save_commit` | create か update の COMMIT の後 |
+| `after_rollback(on: ...)` | ROLLBACK の後 |
+
+`Model.transaction` の中では、ブロックが書き込んだすべてのレコードのコールバックが一番外側の `COMMIT`（または `ROLLBACK`）の後に、レコードを最初に書き込んだ順で、各レコードの中では宣言した順で走ります。トランザクション中に作ってから更新したレコードは create のコールバックを、削除したレコードは destroy のコールバックを走らせ、同じ行を2つのインスタンスで保存した場合は最後に保存したインスタンスで1回だけ走ります。コールバックの中では dirty tracking の保存済みの変更（`saved_change_to_body?`）が読めます。これらを宣言したモデルは、トランザクションが開いていなければ save を自分のトランザクションで行います（Rails はすべてのモデルでそうします）。そのため `after_save` が例外を投げるとその書き込みは巻き戻ります。1つも宣言していないモデルの save は `BEGIN` を送りません。ROLLBACK の後、レコードはトランザクション前の状態に戻ります。create は新しいレコードに戻り（id なし、変更は保存待ち）、update は変更が再び保存待ちになり、destroy したレコードは永続化された状態のままです。`update_columns`、`update_all`、`delete_all` は Rails と同じくコールバックを走らせません。
+
+Rails との違い:
+
+- `after_commit` で投げた例外は `COMMIT` の後で `save`（または `transaction` の呼び出し）から上がり、それより後のレコードのコールバックは走りません。
+- バリデーションで失敗した `save` は `after_rollback` を走らせません（何も書いていないため）。
+- コールバックが走るのは `transaction` で開いたトランザクションだけです。`c.begin!` と `c.commit!` の間の save では走りません。
+- ROLLBACK の後、トランザクション中に2回以上保存したレコードで保存待ちに戻るのは、最後の save の変更だけです。
+- `before_commit`、`if:` / `unless:`、メソッド名の Symbol 指定、トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
 
 ## カラム名
 

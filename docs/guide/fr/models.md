@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
+source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
 ---
 # Modèles et base de données
 
@@ -1184,6 +1184,35 @@ En quoi elle diffère du `transaction` de Rails, et ce qu’il faut éviter&nbsp
 - Ne rattrapez pas une erreur de base de données dans le bloc pour continuer. Après «&nbsp;database or disk is full&nbsp;», une erreur d’E/S ou un délai d’attente de verrou dépassé, SQLite peut annuler toute la transaction de lui-même. Chaque instruction suivante du bloc lève alors `Cybertrain::DB::Error` («&nbsp;the enclosing transaction is no longer open&nbsp;») au lieu d’être validée seule, et la transaction lève une exception à la fin du bloc. Laissez l’erreur sortir du bloc et, si besoin, recommencez toute la transaction. Une transaction ouverte avec `c.exec_script("BEGIN")` est traitée de la même façon jusqu’à ce que `COMMIT`, `END` ou `ROLLBACK` la termine&nbsp;; ce `ROLLBACK` réussit alors sans rien faire, puisque SQLite a déjà annulé la transaction.
 
 Le code qui doit garder son `rescue` dans une méthode simple utilise la forme sans bloc, `c.begin!(immediate: true)` ... `c.commit!`, avec `c.rollback!` dans le rescue.
+
+### Callbacks de transaction
+
+`after_commit` s'exécute une fois que la transaction qui a écrit l'enregistrement a fait son COMMIT, moment où les autres connexions, un job ou une diffusion peuvent voir la ligne :
+
+```ruby
+class Message
+  after_create_commit { |message| BroadcastMessageJob.perform_later({ "id" => message.id }) }
+  after_commit(on: [:update, :destroy]) { |message| Cybertrain.logger.info("message #{message.id} changed") }
+  after_rollback { |message| Cybertrain.logger.warn("message not saved: #{message.body}") }
+end
+```
+
+| Déclaration | S'exécute après |
+|---|---|
+| `after_commit(on: ...)` | le COMMIT ; `on:` vaut `:create`, `:update`, `:destroy` ou un Array de ceux-ci, les trois s'il est omis |
+| `after_create_commit`, `after_update_commit`, `after_destroy_commit` | le COMMIT, pour cette action seulement |
+| `after_save_commit` | le COMMIT d'une création ou d'une mise à jour |
+| `after_rollback(on: ...)` | le ROLLBACK |
+
+Dans `Model.transaction`, les callbacks de chaque enregistrement écrit par le bloc s'exécutent après le `COMMIT` (ou `ROLLBACK`) le plus externe, dans l'ordre de première écriture des enregistrements, et pour chacun dans l'ordre de déclaration. Un enregistrement créé puis mis à jour dans la transaction exécute les callbacks de création, un enregistrement supprimé ceux de suppression, et une ligne enregistrée par deux instances les exécute une fois, sur la dernière instance enregistrée. Les changements enregistrés du dirty tracking (`saved_change_to_body?`) y sont lisibles. Un modèle qui en déclare un enregistre dans sa propre transaction quand aucune n'est ouverte, comme Rails le fait pour tout modèle : un `after_save` qui lève une exception annule donc son écriture ; un modèle qui n'en déclare aucun n'envoie pas de `BEGIN` pour un enregistrement. Après un rollback, l'enregistrement est tel qu'avant la transaction : une création redevient un nouvel enregistrement (sans id, ses changements en attente), une mise à jour retrouve ses changements en attente, une suppression le laisse persisté. `update_columns`, `update_all` et `delete_all` n'exécutent aucun callback, comme dans Rails.
+
+Différences avec Rails :
+
+- Une exception levée dans `after_commit` sort du `save` (ou de l'appel à `transaction`) après le `COMMIT`, et les callbacks des enregistrements suivants ne s'exécutent pas.
+- Un `save` qui échoue à la validation n'exécute pas `after_rollback` (il n'a rien écrit).
+- Seule une transaction ouverte avec `transaction` les exécute : un enregistrement entre `c.begin!` et `c.commit!` n'en exécute aucun.
+- Après un rollback, un enregistrement sauvegardé plusieurs fois dans la transaction n'a en attente que les changements de son dernier enregistrement.
+- Il n'y a pas de `before_commit`, ni de `if:` / `unless:`, ni de Symbol nommant une méthode, ni de callbacks sur la transaction elle-même (`ActiveRecord.after_all_transactions_commit`).
 
 ## Noms de colonnes
 
