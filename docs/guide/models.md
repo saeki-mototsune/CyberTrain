@@ -1225,6 +1225,10 @@ Where it differs from Rails:
   `transaction` call) after the `COMMIT`, and the callbacks of the records
   after it do not run.
 - A `save` that fails validation runs no `after_rollback` (it wrote nothing).
+- Only a transaction opened with `transaction` runs them: a save between
+  `c.begin!` and `c.commit!` runs none.
+- After a rollback, a record saved more than once in the transaction has
+  the changes of its last save pending, not all of them.
 - There is no `before_commit`, no `if:` / `unless:`, no Symbol naming a
   method, and no callbacks on the transaction itself
   (`ActiveRecord.after_all_transactions_commit`).

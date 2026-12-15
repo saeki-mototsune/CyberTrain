@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: b859d2b118a662a415c905c3f351afc3e17fde389f23ae6d29a53fd9d8f60d19
+source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
 ---
 # 模型与数据库
 
@@ -684,6 +684,8 @@ end
 
 - `after_commit` 中抛出的异常在 `COMMIT` 之后从 `save`（或 `transaction` 调用）传出，其后记录的回调不再运行。
 - 验证失败的 `save` 不运行 `after_rollback`（它没有写入任何内容）。
+- 只有用 `transaction` 打开的事务才会运行它们：在 `c.begin!` 和 `c.commit!` 之间的保存不运行任何回调。
+- 回滚之后，在事务中保存过多次的记录只有最后一次保存的变更重新待保存。
 - 没有 `before_commit`、`if:` / `unless:`、以 Symbol 指定方法，也没有事务本身的回调（`ActiveRecord.after_all_transactions_commit`）。
 
 ## 列名

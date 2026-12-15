@@ -54,7 +54,7 @@ module Cybertrain
       # after_commit / after_rollback (docs/design.md D139)
       "save_valid__transaction", "action__transaction", "row_key__transaction",
       "inherit_create__transaction", "end__transaction", "restore__transaction",
-      "run_callbacks__transaction", "note_write__transaction",
+      "run_callbacks__transaction", "note_write__transaction", "entered_new__transaction",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

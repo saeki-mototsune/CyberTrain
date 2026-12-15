@@ -203,29 +203,34 @@ module Cybertrain
       joined = i >= 0
       conn = joined ? current.connection_at(i) : current.checkout_transaction
       failure = nil
+      hooks_ran = false
       begin
-        # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
-        # The check-in below puts the level back.
-        conn.durable! if durable
-        conn.begin!(immediate: immediate)
         begin
-          block.call(conn)
+          # Before the BEGIN: SQLite refuses the PRAGMA inside a transaction.
+          # The check-in below puts the level back.
+          conn.durable! if durable
+          conn.begin!(immediate: immediate)
+          begin
+            block.call(conn)
+          rescue StandardError => e
+            conn.rollback!
+            raise e
+          end
+          conn.commit!
         rescue StandardError => e
-          conn.rollback!
-          raise e
+          failure = e
+        ensure
+          current.checkin_transaction(conn) unless joined
         end
-        conn.commit!
-      rescue StandardError => e
-        failure = e
+        hooks_ran = true
+        run_after_transaction_hooks(failure.nil?) unless joined
       ensure
-        current.checkin_transaction(conn) unless joined
+        # Left by an exception that is not a StandardError (or, under
+        # CRuby, a break): the check-in rolled back, so the hooks hear it.
+        run_after_transaction_hooks(false) unless joined || hooks_ran
       end
-      if failure.nil?
-        run_after_transaction_hooks(true) unless joined
-      else
-        run_after_transaction_hooks(false) unless joined
-        raise failure
-      end
+      raise failure unless failure.nil?
+
       nil
     end
 

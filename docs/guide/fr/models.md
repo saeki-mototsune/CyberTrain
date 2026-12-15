@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: b859d2b118a662a415c905c3f351afc3e17fde389f23ae6d29a53fd9d8f60d19
+source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
 ---
 # Modèles et base de données
 
@@ -1210,6 +1210,8 @@ Différences avec Rails :
 
 - Une exception levée dans `after_commit` sort du `save` (ou de l'appel à `transaction`) après le `COMMIT`, et les callbacks des enregistrements suivants ne s'exécutent pas.
 - Un `save` qui échoue à la validation n'exécute pas `after_rollback` (il n'a rien écrit).
+- Seule une transaction ouverte avec `transaction` les exécute : un enregistrement entre `c.begin!` et `c.commit!` n'en exécute aucun.
+- Après un rollback, un enregistrement sauvegardé plusieurs fois dans la transaction n'a en attente que les changements de son dernier enregistrement.
 - Il n'y a pas de `before_commit`, ni de `if:` / `unless:`, ni de Symbol nommant une méthode, ni de callbacks sur la transaction elle-même (`ActiveRecord.after_all_transactions_commit`).
 
 ## Noms de colonnes

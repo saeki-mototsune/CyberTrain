@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b859d2b118a662a415c905c3f351afc3e17fde389f23ae6d29a53fd9d8f60d19
+source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
 ---
 # モデルとデータベース
 
@@ -690,6 +690,8 @@ Rails との違い:
 
 - `after_commit` で投げた例外は `COMMIT` の後で `save`（または `transaction` の呼び出し）から上がり、それより後のレコードのコールバックは走りません。
 - バリデーションで失敗した `save` は `after_rollback` を走らせません（何も書いていないため）。
+- コールバックが走るのは `transaction` で開いたトランザクションだけです。`c.begin!` と `c.commit!` の間の save では走りません。
+- ROLLBACK の後、トランザクション中に2回以上保存したレコードで保存待ちに戻るのは、最後の save の変更だけです。
 - `before_commit`、`if:` / `unless:`、メソッド名の Symbol 指定、トランザクションそのものへのコールバック（`ActiveRecord.after_all_transactions_commit`）はありません。
 
 ## カラム名

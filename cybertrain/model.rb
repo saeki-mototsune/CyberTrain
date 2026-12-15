@@ -593,7 +593,7 @@ module Cybertrain
       case on
       when nil then %w[create update destroy]
       when Symbol then [Model.commit_action_name(on)]
-      when Array then on.map { |action| Model.commit_action_name(action) }
+      when Array then on.map { |action| Model.commit_action_name(action) }.uniq
       else raise ArgumentError, "on: takes :create, :update, :destroy or an Array of them"
       end
     end
@@ -622,15 +622,19 @@ module Cybertrain
 
     # The DB.after_transaction hook: runs the after_commit (committed) or
     # after_rollback callbacks of the records the transaction wrote, once
-    # per row, on the last instance that wrote it (Rails 7.1's
+    # per row, on the instance that wrote it last (Rails 7.1's
     # run_commit_callbacks_on_first_saved_instances_in_transaction =
-    # false). Every record is done with the transaction before the first
-    # callback runs, so one that raises leaves none of them half way.
+    # false), each record at its first write's place, as Rails runs them.
+    # Every record is done with the transaction before the first callback
+    # runs, and a rollback restores every record even when a callback
+    # raises.
     def self.run_transaction_callbacks(committed)
       list = Thread.current[TRANSACTION_RECORDS_KEY]
       return nil if list.nil?
 
       Thread.current[TRANSACTION_RECORDS_KEY] = nil
+      # The list has a record once per write: the row's last writer is
+      # the candidate, unless it would replace one that destroyed the row.
       chosen = {}
       list.each_with_index do |record, i|
         key = record.row_key__transaction
@@ -639,22 +643,33 @@ module Cybertrain
           chosen[key] = i
         else
           earlier = list[j]
-          # A later instance that thinks it updated a row an earlier one
-          # destroyed is wrong; one created in this transaction stays
-          # created through the instances that update it.
-          unless earlier.action__transaction == "destroy" && record.action__transaction != "destroy"
+          if earlier.object_id == record.object_id
+            chosen[key] = i
+          elsif !(earlier.action__transaction == "destroy" && record.action__transaction != "destroy")
+            # One created in this transaction stays created through the
+            # instances that update it.
             record.inherit_create__transaction(earlier)
             chosen[key] = i
           end
         end
       end
-      actions = list.map { |record| record.end__transaction }
+      seen = {}
+      records = Array.new(0) { Model.new }
+      list.each do |record|
+        next if seen.key?(record.object_id)
+
+        seen[record.object_id] = true
+        records << record
+      end
+      runs = records.map { |record| list[chosen[record.row_key__transaction]].object_id == record.object_id }
+      entered_new = records.map { |record| record.entered_new__transaction }
+      actions = records.map { |record| record.end__transaction }
       begin
-        list.each_with_index do |record, i|
-          record.run_callbacks__transaction(committed, actions[i]) if chosen[record.row_key__transaction] == i
+        records.each_with_index do |record, i|
+          record.run_callbacks__transaction(committed, actions[i]) if runs[i]
         end
       ensure
-        list.each_with_index { |record, i| record.restore__transaction(actions[i]) } unless committed
+        records.each_with_index { |record, i| record.restore__transaction(actions[i], entered_new[i]) } unless committed
       end
       nil
     end
@@ -854,8 +869,10 @@ module Cybertrain
       # names), shared by every record of one load; empty for a whole row.
       @missing_columns = Model::NO_COLUMNS
       # What this record did in the open transaction ("" none, "create",
-      # "update" or "destroy"), for after_commit (D139).
+      # "update" or "destroy"), for after_commit (D139), and whether it was
+      # a new record when the transaction first wrote it.
       @action__transaction = ""
+      @entered_new__transaction = false
     end
 
     # The empty column list a whole record holds (never written into).
@@ -1145,7 +1162,10 @@ module Cybertrain
           Cybertrain::DB.transaction { |_c| destroy_with_callbacks }
         end
       rescue StandardError => e
-        @persisted = true
+        # A model with transaction callbacks is restored by its rollback
+        # (D139), and stays destroyed when the raise came from an
+        # after_commit, after the DELETE was committed.
+        @persisted = true unless Model.transactional_model?(model_name)
         raise e
       end
       true
@@ -1327,6 +1347,9 @@ module Cybertrain
       nil
     end
 
+    # @api private
+    def entered_new__transaction = @entered_new__transaction
+
     # Ends this record's part in the transaction and returns what it did.
     # @api private
     def end__transaction
@@ -1337,20 +1360,20 @@ module Cybertrain
 
     # After a rollback (and its after_rollback callbacks), puts the record
     # back as it was before the transaction, as Rails'
-    # restore_transaction_record_state: a create is new again, with its
-    # changes pending; an update's changes are pending again; a destroy's
-    # record is persisted again.
+    # restore_transaction_record_state: one that was new is new again (no
+    # id, its changes pending), whatever it did afterwards; a destroyed one
+    # is persisted again; an updated one has its changes pending again
+    # (those of its last save, when it saved more than once).
     # @api private
-    def restore__transaction(action)
-      case action
-      when "create"
+    def restore__transaction(action, entered_new)
+      if entered_new
         @persisted = false
         @id = 0
         changes_rolled_back__dirty
-      when "update"
-        changes_rolled_back__dirty
-      when "destroy"
+      elsif action == "destroy"
         @persisted = true
+      elsif action == "update"
+        changes_rolled_back__dirty
       end
       nil
     end
@@ -1362,14 +1385,20 @@ module Cybertrain
 
     private
 
+    # Enlists the record at each write, so the row's last writer is
+    # known; only inside DB.transaction, whose end runs the callbacks (a
+    # BEGIN sent through Connection#begin! has no such end).
     def note_write__transaction(action)
       return nil unless Model.transactional_model?(model_name)
+      return nil if Cybertrain::DB.outside_transaction?
 
-      first = @action__transaction == ""
-      if action == "destroy" || first
+      if @action__transaction == ""
+        @action__transaction = action
+        @entered_new__transaction = action == "create"
+      elsif action == "destroy"
         @action__transaction = action
       end
-      Model.enlist_transaction_record(self) if first
+      Model.enlist_transaction_record(self)
       nil
     end
 
