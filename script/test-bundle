@@ -38,8 +38,12 @@
 # reach), a class or module name another bundled file also defines at the
 # top level, a top-level constant that a class reads (so it stays at the top
 # level) and another bundled file assigns otherwise (two files that assign
-# it alike share one assignment), and two top-level statements on one line. With --fallback, a refused file runs standalone instead, and
-# the refusal is printed as a note.
+# it alike share one assignment), and two top-level statements on one line.
+# Below the top level (in a statement that moves into a method), a class or
+# module definition, a constant assignment and a require_relative are
+# refused too. With --fallback, a refused file runs standalone instead, and
+# the refusal is printed as a note. The test's name is taken off ARGV before
+# the file runs.
 #
 # The binary is reused while its key is unchanged: script/test-binaries'
 # key (the toolchain and every file of the program's load graph) of the
@@ -155,6 +159,42 @@ class Globals < Prism::Visitor
   end
 end
 
+# What may stand only at the top level of a file, found inside a statement
+# that moves into a method (CtF_NAME.ct_run, or a def in CtF_NAME): a class
+# or module definition and a constant assignment are not allowed in a
+# method body, and a require_relative there would resolve from the bundle's
+# directory.
+class Nested < Prism::Visitor
+  attr_reader :found
+
+  CONSTANT_WRITES = %i[
+    constant_write_node constant_or_write_node constant_and_write_node constant_operator_write_node
+    constant_path_write_node constant_path_or_write_node constant_path_and_write_node constant_path_operator_write_node
+  ].freeze
+
+  def initialize
+    super
+    @found = []
+  end
+
+  def visit_class_node(node) = @found << [node, "a class defined inside a top-level statement cannot move into the bundle's method"]
+  def visit_module_node(node) = @found << [node, "a module defined inside a top-level statement cannot move into the bundle's method"]
+
+  def visit_call_node(node)
+    if node.name == :require_relative && node.receiver.nil?
+      @found << [node, "a require_relative below the top level would resolve from the bundle's directory"]
+    end
+    super
+  end
+
+  CONSTANT_WRITES.each do |type|
+    define_method("visit_#{type}") do |node|
+      @found << [node, "a constant assigned below the top level (or with ||=, &&=, +=) cannot move into the bundle's method"]
+      super(node)
+    end
+  end
+end
+
 def top_level_name(node)
   case node
   when Prism::ClassNode, Prism::ModuleNode then node.constant_path.slice
@@ -244,8 +284,10 @@ def cut(path, src, bundle_dir: BUILD)
       hoisted[node.name.to_s] = [first, node.slice]
       decls << [node.name.to_s, "# #{path}:#{first}\n#{text}"]
     elsif node.is_a?(Prism::DefNode) || node.is_a?(Prism::ConstantWriteNode)
+      check_nested(path, node.is_a?(Prism::DefNode) ? node : node.value)
       mod << text
     else
+      check_nested(path, node)
       run << text
     end
   end
@@ -253,6 +295,15 @@ def cut(path, src, bundle_dir: BUILD)
   module_text << mod.join << "\n" unless mod.empty?
   module_text << "  def self.ct_run\n" << run.join << "    nil\n  end\nend\n"
   Piece.new(name, requires, decls, module_text, decl_names, hoisted)
+end
+
+def check_nested(path, node)
+  nested = Nested.new
+  node.accept(nested)
+  return if nested.found.empty?
+
+  bad, why = nested.found.first
+  raise Refusal.new(path, bad.location.start_line, why)
 end
 
 # Records into names the top-level classes and modules of a required file,
@@ -329,7 +380,8 @@ def program(pieces)
     out << "\n" unless p.decls.empty?
     out << p.module_text << "\n"
   end
-  out << "case ARGV[0]\n"
+  # The test's name leaves ARGV before the test runs, as if run on its own.
+  out << "case ARGV.shift\n"
   pieces.each { |p| out << "when #{p.name.inspect} then CtF_#{p.name}.ct_run\n" }
   out << "else\n"
   out << "  STDERR.puts \"usage: #{File.basename(BUILD)} TEST (one of: #{pieces.map(&:name).join(' ')})\"\n"
@@ -598,6 +650,12 @@ def self_test
   check.call("class's own constant allowed", !refused.call("class A\n  LIMIT = 3\n  def x = LIMIT\nend\nLIMIT = 4\n", /./))
   check.call("class's own method allowed", !refused.call("def h = 1\nclass A\n  def h = 2\n  def x = h\nend\n", /./))
   check.call("two statements on a line refused", refused.call("a = 1; b = 2\n", /one line/))
+  check.call("class in a conditional refused", refused.call("if true\n  class A; end\nend\n", /class defined inside/))
+  check.call("constant ||= refused", refused.call("LIMIT ||= 3\n", /constant assigned below/))
+  check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
+  check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))
+  check.call("require_relative in a def refused", refused.call("def h\n  require_relative \"x\"\nend\n", /require_relative below/))
+  check.call("the test's name leaves ARGV", program([piece]).include?("case ARGV.shift"))
   begin
     standalone_reason("test/sample.rb", "# cybertrain-test: standalone\n")
     check.call("standalone without a reason refused", false)
