@@ -34,10 +34,19 @@ module Cybertrain
       def self.json?(column) = column.type == :json
       def self.json_text_ivar(column) = ivar(column) + "__json"
 
+      # The columns tracked: the primary key first, as Rails' `saved_changes`
+      # has it after a create (`"id" => [0, 5]`: a new record's id is 0,
+      # where Rails' is nil), then the table's.
+      def self.dirty_columns(table)
+        list = [Cybertrain::Schema::Column.new("id", :integer, false, nil, nil)]
+        table.columns.each { |c| list << c }
+        list
+      end
+
       # What initialize assigns the snapshots, after the column ivars.
       def self.initialize_source(table)
         src = +""
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           now = json?(c) ? "Cybertrain::Cast.json_text(#{ivar(c)})" : ivar(c)
           src << "    #{was_ivar(c)} = #{now}\n"
           src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
@@ -49,7 +58,7 @@ module Cybertrain
       # column's stored text as it was read.
       def self.load_source(table)
         src = +""
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           now = json?(c) ? json_text_ivar(c) : ivar(c)
           src << "    #{was_ivar(c)} = #{now}\n"
           src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
@@ -60,6 +69,11 @@ module Cybertrain
       # The ivar's value as its snapshot holds it: the JSON text of a json
       # column (the cell's own text while it is unread).
       def self.current_snapshot(c)
+        if c.type == :decimal && c.scale >= 0
+          # What to_row stored: the value rounded to the column's scale.
+          helper = c.null ? "round_scale_or_nil" : "round_scale"
+          return "Cybertrain::Cast.#{helper}(#{ivar(c)}, #{c.scale})"
+        end
         return ivar(c) unless json?(c)
 
         "Cybertrain::Cast.pending_json_text(#{ivar(c)}, #{json_text_ivar(c)})"
@@ -95,7 +109,7 @@ module Cybertrain
       # associations): a dirty method of the same name is left out.
       def self.methods_source(model, table, enums, taken)
         src = +""
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           src << column_methods(model, c, enums, taken)
         end
         src << hooks_source(model, table, enums)
@@ -127,7 +141,8 @@ module Cybertrain
           src << "  def #{name} = #{body}\n"
         end
         restore = "restore_#{r}!"
-        unless taken.include?(restore)
+        # The id is the row's, never assigned back.
+        unless taken.include?(restore) || c.name == "id"
           src << "  def #{restore}\n"
           src << "    restore_attribute__dirty(\"#{c.name}\")\n"
           src << "    nil\n"
@@ -142,7 +157,7 @@ module Cybertrain
         src = +""
         src << "  def changed_names__dirty(saved)\n"
         src << "    names = Cybertrain::Dirty.no_names\n"
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           src << "    names << \"#{c.name}\" if saved ? #{saved_changed_expression(c)} : #{changed_expression(c)}\n"
         end
         src << "    names\n"
@@ -152,7 +167,7 @@ module Cybertrain
         # (saved false) or the last save's.
         src << "  def change_pair__dirty(name, saved)\n"
         src << "    case name\n"
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           r = ModelNaming.reader_name(c.name)
           was = typed(c, was_ivar(c), model, enums)
           before = typed(c, saved_ivar(c), model, enums)
@@ -165,15 +180,22 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src << "  def changes_applied__dirty\n"
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
           src << "    #{was_ivar(c)} = #{current_snapshot(c)}\n"
         end
         src << "    nil\n"
         src << "  end\n"
         src << "\n"
+        # A create rolled back after changes_applied__dirty: its changes are
+        # pending again.
+        src << "  def changes_rolled_back__dirty\n"
+        dirty_columns(table).each { |c| src << "    #{was_ivar(c)} = #{saved_ivar(c)}\n" }
+        src << "    nil\n"
+        src << "  end\n"
+        src << "\n"
         src << "  def clear_changes__dirty\n"
-        table.columns.each do |c|
+        dirty_columns(table).each do |c|
           src << "    #{was_ivar(c)} = #{current_snapshot(c)}\n"
           src << "    #{saved_ivar(c)} = #{was_ivar(c)}\n"
         end
@@ -183,8 +205,10 @@ module Cybertrain
         # update_columns: the columns it wrote are what the database holds.
         src << "  def clear_attribute_change__dirty(name)\n"
         src << "    case Cybertrain::Key.string_of(name)\n"
-        table.columns.each do |c|
-          src << "    when \"#{c.name}\" then #{was_ivar(c)} = #{current_snapshot(c)}\n"
+        dirty_columns(table).each do |c|
+          src << "    when \"#{c.name}\"\n"
+          src << "      #{was_ivar(c)} = #{current_snapshot(c)}\n"
+          src << "      #{saved_ivar(c)} = #{was_ivar(c)}\n"
         end
         src << "    end\n"
         src << "    nil\n"

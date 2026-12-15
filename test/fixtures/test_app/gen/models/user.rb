@@ -300,6 +300,8 @@ class User < Cybertrain::Model
     @email = ""
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @email__was = @email
@@ -324,6 +326,8 @@ class User < Cybertrain::Model
     @email = Cybertrain::Cast.str(row["email"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @email__was = @email
@@ -363,6 +367,18 @@ class User < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def name_changed? = @name != @name__was
   def name_was = @name__was
@@ -430,6 +446,7 @@ class User < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
     names << "email" if saved ? @email__was != @email__saved_was : @email != @email__was
     names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
@@ -439,6 +456,7 @@ class User < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "name" then [saved ? @name__saved_was : @name__was, saved ? @name__was : self.name]
     when "email" then [saved ? @email__saved_was : @email__was, saved ? @email__was : self.email]
     when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
@@ -448,6 +466,8 @@ class User < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @name__saved_was = @name__was
     @name__was = @name
     @email__saved_was = @email__was
@@ -459,7 +479,18 @@ class User < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @name__was = @name__saved_was
+    @email__was = @email__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @email__was = @email
@@ -473,10 +504,21 @@ class User < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "name" then @name__was = @name
-    when "email" then @email__was = @email
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "name"
+      @name__was = @name
+      @name__saved_was = @name__was
+    when "email"
+      @email__was = @email
+      @email__saved_was = @email__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end

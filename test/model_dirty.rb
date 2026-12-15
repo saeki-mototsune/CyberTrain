@@ -11,7 +11,7 @@ require_relative "support/schema_tables"
 # the checked-in gen/models file of test/fixtures/gen_dirty, with the
 # fixture's app/models file, driven against SQLite. Post has a column of
 # each kind the snapshots treat apart (string, integer, boolean,
-# datetime, json, enum) and callbacks that read the changes. SQLite is
+# datetime, json, enum, decimal) and callbacks that read the changes. SQLite is
 # FFI, so the snapshot comes from the compiled binary (spikes/NOTES.md
 # rule 23).
 require_relative "fixtures/gen_dirty/db/schema"
@@ -228,6 +228,47 @@ test "a record loaded through select has no change on the columns left out" do
   refute post.changed?
   post.title = "x"
   assert_equal ["title"], post.changed
+end
+
+test "a create is a saved change of the id, from 0" do
+  reset_posts
+  post = Post.new(title: "id")
+  refute post.id_changed?
+  post.save!
+  assert post.saved_change_to_id?
+  assert_equal [0, post.id], post.saved_change_to_id
+  assert_equal [0, post.id], post.saved_changes["id"]
+  refute Post.find(post.id).id_changed?
+end
+
+test "a json column compares objects: another key order is no change" do
+  reset_posts
+  post = Post.new(title: "order", meta: { "a" => 1, "b" => 2 })
+  post.save!
+  found = Post.find(post.id)
+  found.meta = { "b" => 2, "a" => 1 }
+  refute found.meta_changed?
+end
+
+test "a decimal's snapshot is the value stored, rounded to the scale" do
+  reset_posts
+  post = Post.new(title: "price", price: 9.999)
+  post.save!
+  assert_equal 10.0, post.price_in_database
+  post.price = 10.0
+  refute post.price_changed?
+end
+
+test "update_columns leaves the column out of the last save's changes" do
+  reset_posts
+  post = Post.new(title: "one")
+  post.save!
+  post.title = "two"
+  post.save!
+  assert post.saved_change_to_title?
+  post.update_columns(title: "three")
+  refute post.saved_change_to_title?
+  refute post.title_changed?
 end
 
 Cybertrain::Test.run!

@@ -310,6 +310,8 @@ class Comment < Cybertrain::Model
     @article_id = 0
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @commenter__was = @commenter
     @commenter__saved_was = @commenter__was
     @body__was = @body
@@ -339,6 +341,8 @@ class Comment < Cybertrain::Model
     @article_id = Cybertrain::Cast.int(row["article_id"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @commenter__was = @commenter
     @commenter__saved_was = @commenter__was
     @body__was = @body
@@ -382,6 +386,18 @@ class Comment < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def commenter_changed? = @commenter != @commenter__was
   def commenter_was = @commenter__was
@@ -465,6 +481,7 @@ class Comment < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "commenter" if saved ? @commenter__was != @commenter__saved_was : @commenter != @commenter__was
     names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
     names << "article_id" if saved ? @article_id__was != @article_id__saved_was : @article_id != @article_id__was
@@ -475,6 +492,7 @@ class Comment < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "commenter" then [saved ? @commenter__saved_was : @commenter__was, saved ? @commenter__was : self.commenter]
     when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
     when "article_id" then [saved ? @article_id__saved_was : @article_id__was, saved ? @article_id__was : self.article_id]
@@ -485,6 +503,8 @@ class Comment < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @commenter__saved_was = @commenter__was
     @commenter__was = @commenter
     @body__saved_was = @body__was
@@ -498,7 +518,19 @@ class Comment < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @commenter__was = @commenter__saved_was
+    @body__was = @body__saved_was
+    @article_id__was = @article_id__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @commenter__was = @commenter
     @commenter__saved_was = @commenter__was
     @body__was = @body
@@ -514,11 +546,24 @@ class Comment < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "commenter" then @commenter__was = @commenter
-    when "body" then @body__was = @body
-    when "article_id" then @article_id__was = @article_id
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "commenter"
+      @commenter__was = @commenter
+      @commenter__saved_was = @commenter__was
+    when "body"
+      @body__was = @body
+      @body__saved_was = @body__was
+    when "article_id"
+      @article_id__was = @article_id
+      @article_id__saved_was = @article_id__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end

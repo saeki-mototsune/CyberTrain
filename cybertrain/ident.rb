@@ -50,7 +50,7 @@ module Cybertrain
       # dirty tracking (docs/design.md D137): the hooks the generated model
       # overrides
       "changed_names__dirty", "change_pair__dirty", "changes_applied__dirty",
-      "clear_attribute_change__dirty", "restore_attribute__dirty",
+      "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

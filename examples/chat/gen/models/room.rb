@@ -415,6 +415,8 @@ class Room < Cybertrain::Model
     @last_message_at = nil
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @kind__was = @kind
@@ -447,6 +449,8 @@ class Room < Cybertrain::Model
     @last_message_at = Cybertrain::Cast.time_or_nil(row["last_message_at"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @kind__was = @kind
@@ -494,6 +498,18 @@ class Room < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def name_changed? = @name != @name__was
   def name_was = @name__was
@@ -593,6 +609,7 @@ class Room < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
     names << "kind" if saved ? @kind__was != @kind__saved_was : @kind != @kind__was
     names << "messages_count" if saved ? @messages_count__was != @messages_count__saved_was : @messages_count != @messages_count__was
@@ -604,6 +621,7 @@ class Room < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "name" then [saved ? @name__saved_was : @name__was, saved ? @name__was : self.name]
     when "kind" then [saved ? @kind__saved_was : @kind__was, saved ? @kind__was : self.kind]
     when "messages_count" then [saved ? @messages_count__saved_was : @messages_count__was, saved ? @messages_count__was : self.messages_count]
@@ -615,6 +633,8 @@ class Room < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @name__saved_was = @name__was
     @name__was = @name
     @kind__saved_was = @kind__was
@@ -630,7 +650,20 @@ class Room < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @name__was = @name__saved_was
+    @kind__was = @kind__saved_was
+    @messages_count__was = @messages_count__saved_was
+    @last_message_at__was = @last_message_at__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @kind__was = @kind
@@ -648,12 +681,27 @@ class Room < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "name" then @name__was = @name
-    when "kind" then @kind__was = @kind
-    when "messages_count" then @messages_count__was = @messages_count
-    when "last_message_at" then @last_message_at__was = @last_message_at
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "name"
+      @name__was = @name
+      @name__saved_was = @name__was
+    when "kind"
+      @kind__was = @kind
+      @kind__saved_was = @kind__was
+    when "messages_count"
+      @messages_count__was = @messages_count
+      @messages_count__saved_was = @messages_count__was
+    when "last_message_at"
+      @last_message_at__was = @last_message_at
+      @last_message_at__saved_was = @last_message_at__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end

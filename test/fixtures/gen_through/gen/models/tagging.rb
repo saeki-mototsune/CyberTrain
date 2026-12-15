@@ -326,6 +326,8 @@ class Tagging < Cybertrain::Model
     super()
     @post_id = 0
     @tag_id = 0
+    @id__was = @id
+    @id__saved_was = @id__was
     @post_id__was = @post_id
     @post_id__saved_was = @post_id__was
     @tag_id__was = @tag_id
@@ -349,6 +351,8 @@ class Tagging < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @post_id = Cybertrain::Cast.int(row["post_id"])
     @tag_id = Cybertrain::Cast.int(row["tag_id"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @post_id__was = @post_id
     @post_id__saved_was = @post_id__was
     @tag_id__was = @tag_id
@@ -380,6 +384,18 @@ class Tagging < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def post_id_changed? = @post_id != @post_id__was
   def post_id_was = @post_id__was
@@ -415,6 +431,7 @@ class Tagging < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "post_id" if saved ? @post_id__was != @post_id__saved_was : @post_id != @post_id__was
     names << "tag_id" if saved ? @tag_id__was != @tag_id__saved_was : @tag_id != @tag_id__was
     names
@@ -422,6 +439,7 @@ class Tagging < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "post_id" then [saved ? @post_id__saved_was : @post_id__was, saved ? @post_id__was : self.post_id]
     when "tag_id" then [saved ? @tag_id__saved_was : @tag_id__was, saved ? @tag_id__was : self.tag_id]
     else Cybertrain::Dirty.pair_of(nil, nil)
@@ -429,6 +447,8 @@ class Tagging < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @post_id__saved_was = @post_id__was
     @post_id__was = @post_id
     @tag_id__saved_was = @tag_id__was
@@ -436,7 +456,16 @@ class Tagging < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @post_id__was = @post_id__saved_was
+    @tag_id__was = @tag_id__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @post_id__was = @post_id
     @post_id__saved_was = @post_id__was
     @tag_id__was = @tag_id
@@ -446,8 +475,15 @@ class Tagging < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "post_id" then @post_id__was = @post_id
-    when "tag_id" then @tag_id__was = @tag_id
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "post_id"
+      @post_id__was = @post_id
+      @post_id__saved_was = @post_id__was
+    when "tag_id"
+      @tag_id__was = @tag_id
+      @tag_id__saved_was = @tag_id__was
     end
     nil
   end

@@ -22,15 +22,15 @@ module Cybertrain
     end
 
     # Whether a json attribute differs from its snapshot's text: never
-    # while it is unread (Cast::JSON_PENDING); otherwise compared as the
-    # JSON Cast.json_text generates, so the database's spelling of the same
-    # object (MySQL's `{"k": 1}`) is no change, and a Hash changed in place
-    # is one.
+    # while it is unread (Cast::JSON_PENDING); otherwise compared as
+    # objects, as Rails' json type does, so the database's spelling of the
+    # same object (MySQL's `{"k": 1}`) and another key order are no change,
+    # and a Hash changed in place is one.
     # @api private
     def self.json_changed?(value, was_text)
       return false if value.equal?(Cast::JSON_PENDING)
 
-      Cast.json_text(value) != Dirty.canonical_json(was_text)
+      value != Cast.hash_or_nil(was_text)
     end
 
     # Whether two snapshot texts of a json attribute hold different objects.
@@ -38,15 +38,7 @@ module Cybertrain
     def self.json_text_changed?(a, b)
       return false if a == b
 
-      Dirty.canonical_json(a) != Dirty.canonical_json(b)
-    end
-
-    # `text` parsed and generated again (nil for nil).
-    # @api private
-    def self.canonical_json(text)
-      return nil if text.nil?
-
-      Cast.json_text(Cast.hash_or_nil(text))
+      Cast.hash_or_nil(a) != Cast.hash_or_nil(b)
     end
   end
 end

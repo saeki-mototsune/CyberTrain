@@ -9,4 +9,8 @@ ok   changes holds typed values, as the readers answer them
 ok   restore and clear
 ok   reload and update_columns leave nothing to save
 ok   a record loaded through select has no change on the columns left out
-11 tests, 91 assertions, 0 failures
+ok   a create is a saved change of the id, from 0
+ok   a json column compares objects: another key order is no change
+ok   a decimal's snapshot is the value stored, rounded to the scale
+ok   update_columns leaves the column out of the last save's changes
+15 tests, 102 assertions, 0 failures

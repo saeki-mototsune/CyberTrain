@@ -341,6 +341,8 @@ class Article < Cybertrain::Model
     @price = nil
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @body__was = @body
@@ -379,6 +381,8 @@ class Article < Cybertrain::Model
     @price = Cybertrain::Cast.float_or_nil(row["price"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @body__was = @body
@@ -434,6 +438,18 @@ class Article < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def title_changed? = @title != @title__was
   def title_was = @title__was
@@ -565,6 +581,7 @@ class Article < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
     names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
     names << "author_id" if saved ? @author_id__was != @author_id__saved_was : @author_id != @author_id__was
@@ -578,6 +595,7 @@ class Article < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
     when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
     when "author_id" then [saved ? @author_id__saved_was : @author_id__was, saved ? @author_id__was : self.author_id]
@@ -591,6 +609,8 @@ class Article < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @title__saved_was = @title__was
     @title__was = @title
     @body__saved_was = @body__was
@@ -602,7 +622,7 @@ class Article < Cybertrain::Model
     @published_at__saved_was = @published_at__was
     @published_at__was = @published_at
     @price__saved_was = @price__was
-    @price__was = @price
+    @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
     @created_at__saved_was = @created_at__was
     @created_at__was = @created_at
     @updated_at__saved_was = @updated_at__was
@@ -610,7 +630,22 @@ class Article < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @title__was = @title__saved_was
+    @body__was = @body__saved_was
+    @author_id__was = @author_id__saved_was
+    @published__was = @published__saved_was
+    @published_at__was = @published_at__saved_was
+    @price__was = @price__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @body__was = @body
@@ -621,7 +656,7 @@ class Article < Cybertrain::Model
     @published__saved_was = @published__was
     @published_at__was = @published_at
     @published_at__saved_was = @published_at__was
-    @price__was = @price
+    @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
     @price__saved_was = @price__was
     @created_at__was = @created_at
     @created_at__saved_was = @created_at__was
@@ -632,14 +667,33 @@ class Article < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "title" then @title__was = @title
-    when "body" then @body__was = @body
-    when "author_id" then @author_id__was = @author_id
-    when "published" then @published__was = @published
-    when "published_at" then @published_at__was = @published_at
-    when "price" then @price__was = @price
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "title"
+      @title__was = @title
+      @title__saved_was = @title__was
+    when "body"
+      @body__was = @body
+      @body__saved_was = @body__was
+    when "author_id"
+      @author_id__was = @author_id
+      @author_id__saved_was = @author_id__was
+    when "published"
+      @published__was = @published
+      @published__saved_was = @published__was
+    when "published_at"
+      @published_at__was = @published_at
+      @published_at__saved_was = @published_at__was
+    when "price"
+      @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
+      @price__saved_was = @price__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end

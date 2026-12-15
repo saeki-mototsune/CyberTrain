@@ -1,5 +1,5 @@
 ---
-source_sha256: 5d45bb4d94ec94a58ffff4c8c2c0c8aee66b1d256a9649d0cc350ce7a5d048c8
+source_sha256: b290b0c5f5ef763110713be612205948257a0f0d4291ad4001d50ef8f8914ae8
 ---
 # Modèles et base de données
 
@@ -945,6 +945,7 @@ Ce qui diffère de Rails&nbsp;:
 - Une String modifiée sur place (`post.title << "!"`) n’est pas une modification&nbsp;: l’instantané est la même String. Affectez-en une nouvelle. Le Hash d’une colonne json modifié sur place (`post.meta["k"] = 2`) en est une, comme dans Rails.
 - `title_changed?(from:, to:)` et `attribute_will_change!` ne sont pas disponibles.
 - Une sauvegarde annulée (une exception dans `transaction`) garde les modifications qu’elle avait déjà passées aux modifications sauvegardées.
+- L’id est suivi aussi, et celui d’un nouvel enregistrement vaut 0&nbsp;: la modification sauvegardée de l’id à la création est `[0, 5]` (Rails&nbsp;: `[nil, 5]`). `update_columns` oublie aussi la modification sauvegardée des colonnes qu’il écrit.
 - Une sauvegarde écrit toujours toutes les colonnes, `updated_at` compris, même quand rien n’a changé.
 - Une colonne ou une association nommée comme l’une de ces méthodes garde son propre lecteur, et la méthode n’est pas générée.
 

@@ -347,6 +347,8 @@ class Author < Cybertrain::Model
   def initialize(attrs = {})
     super()
     @name = ""
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     @posts_preloaded = nil
@@ -363,6 +365,8 @@ class Author < Cybertrain::Model
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     mark_persisted!
@@ -391,6 +395,18 @@ class Author < Cybertrain::Model
     self
   end
 
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
+
   def name_changed? = @name != @name__was
   def name_was = @name__was
   def name_in_database = @name__was
@@ -409,24 +425,36 @@ class Author < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
     names
   end
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "name" then [saved ? @name__saved_was : @name__was, saved ? @name__was : self.name]
     else Cybertrain::Dirty.pair_of(nil, nil)
     end
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @name__saved_was = @name__was
     @name__was = @name
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @name__was = @name__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @name__was = @name
     @name__saved_was = @name__was
     nil
@@ -434,7 +462,12 @@ class Author < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "name" then @name__was = @name
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "name"
+      @name__was = @name
+      @name__saved_was = @name__was
     end
     nil
   end

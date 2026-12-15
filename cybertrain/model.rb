@@ -633,6 +633,7 @@ module Cybertrain
     def changed_names__dirty(saved) = Dirty.no_names
     def change_pair__dirty(name, saved) = Dirty.pair_of(nil, nil)
     def changes_applied__dirty = nil
+    def changes_rolled_back__dirty = nil
     def clear_attribute_change__dirty(name) = nil
     def restore_attribute__dirty(name) = nil
 
@@ -870,9 +871,10 @@ module Cybertrain
         begin
           Cybertrain::DB.transaction { |_c| create_with_callbacks }
         rescue StandardError => e
-          # Rolled back: the record is new again.
+          # Rolled back: the record is new again, its changes pending.
           @persisted = false
           @id = 0
+          changes_rolled_back__dirty
           raise e
         end
       else

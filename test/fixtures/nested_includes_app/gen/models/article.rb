@@ -325,6 +325,8 @@ class Article < Cybertrain::Model
     super()
     @author_id = 0
     @title = ""
+    @id__was = @id
+    @id__saved_was = @id__was
     @author_id__was = @author_id
     @author_id__saved_was = @author_id__was
     @title__was = @title
@@ -346,6 +348,8 @@ class Article < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @author_id = Cybertrain::Cast.int(row["author_id"])
     @title = Cybertrain::Cast.str(row["title"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @author_id__was = @author_id
     @author_id__saved_was = @author_id__was
     @title__was = @title
@@ -377,6 +381,18 @@ class Article < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def author_id_changed? = @author_id != @author_id__was
   def author_id_was = @author_id__was
@@ -412,6 +428,7 @@ class Article < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "author_id" if saved ? @author_id__was != @author_id__saved_was : @author_id != @author_id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
     names
@@ -419,6 +436,7 @@ class Article < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "author_id" then [saved ? @author_id__saved_was : @author_id__was, saved ? @author_id__was : self.author_id]
     when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
     else Cybertrain::Dirty.pair_of(nil, nil)
@@ -426,6 +444,8 @@ class Article < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @author_id__saved_was = @author_id__was
     @author_id__was = @author_id
     @title__saved_was = @title__was
@@ -433,7 +453,16 @@ class Article < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @author_id__was = @author_id__saved_was
+    @title__was = @title__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @author_id__was = @author_id
     @author_id__saved_was = @author_id__was
     @title__was = @title
@@ -443,8 +472,15 @@ class Article < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "author_id" then @author_id__was = @author_id
-    when "title" then @title__was = @title
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "author_id"
+      @author_id__was = @author_id
+      @author_id__saved_was = @author_id__was
+    when "title"
+      @title__was = @title
+      @title__saved_was = @title__was
     end
     nil
   end

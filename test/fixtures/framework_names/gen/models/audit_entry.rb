@@ -215,6 +215,8 @@ class AuditEntry < Cybertrain::Model
     @request_id = ""
     @release = nil
     @note = ""
+    @id__was = @id
+    @id__saved_was = @id__was
     @request_id__was = @request_id
     @request_id__saved_was = @request_id__was
     @release__was = @release
@@ -235,6 +237,8 @@ class AuditEntry < Cybertrain::Model
     @request_id = Cybertrain::Cast.str(row["request_id"])
     @release = Cybertrain::Cast.str_or_nil(row["release"])
     @note = Cybertrain::Cast.str(row["note"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @request_id__was = @request_id
     @request_id__saved_was = @request_id__was
     @release__was = @release
@@ -270,6 +274,18 @@ class AuditEntry < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def request_id_changed? = @request_id != @request_id__was
   def request_id_was = @request_id__was
@@ -321,6 +337,7 @@ class AuditEntry < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "request_id" if saved ? @request_id__was != @request_id__saved_was : @request_id != @request_id__was
     names << "release" if saved ? @release__was != @release__saved_was : @release != @release__was
     names << "note" if saved ? @note__was != @note__saved_was : @note != @note__was
@@ -329,6 +346,7 @@ class AuditEntry < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "request_id" then [saved ? @request_id__saved_was : @request_id__was, saved ? @request_id__was : self.request_id]
     when "release" then [saved ? @release__saved_was : @release__was, saved ? @release__was : self.release]
     when "note" then [saved ? @note__saved_was : @note__was, saved ? @note__was : self.note]
@@ -337,6 +355,8 @@ class AuditEntry < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @request_id__saved_was = @request_id__was
     @request_id__was = @request_id
     @release__saved_was = @release__was
@@ -346,7 +366,17 @@ class AuditEntry < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @request_id__was = @request_id__saved_was
+    @release__was = @release__saved_was
+    @note__was = @note__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @request_id__was = @request_id
     @request_id__saved_was = @request_id__was
     @release__was = @release
@@ -358,9 +388,18 @@ class AuditEntry < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "request_id" then @request_id__was = @request_id
-    when "release" then @release__was = @release
-    when "note" then @note__was = @note
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "request_id"
+      @request_id__was = @request_id
+      @request_id__saved_was = @request_id__was
+    when "release"
+      @release__was = @release
+      @release__saved_was = @release__was
+    when "note"
+      @note__was = @note
+      @note__saved_was = @note__was
     end
     nil
   end

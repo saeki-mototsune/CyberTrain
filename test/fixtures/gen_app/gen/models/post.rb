@@ -377,6 +377,8 @@ class Post < Cybertrain::Model
     @hidden = 0
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @body__was = @body
@@ -426,6 +428,8 @@ class Post < Cybertrain::Model
     @hidden = Cybertrain::Cast.int(row["hidden"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @body__was = @body
@@ -497,6 +501,18 @@ class Post < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def title_changed? = @title != @title__was
   def title_was = @title__was
@@ -692,6 +708,7 @@ class Post < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
     names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
     names << "views" if saved ? @views__was != @views__saved_was : @views != @views__was
@@ -709,6 +726,7 @@ class Post < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
     when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
     when "views" then [saved ? @views__saved_was : @views__was, saved ? @views__was : self.views]
@@ -726,6 +744,8 @@ class Post < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @title__saved_was = @title__was
     @title__was = @title
     @body__saved_was = @body__was
@@ -733,7 +753,7 @@ class Post < Cybertrain::Model
     @views__saved_was = @views__was
     @views__was = @views
     @price__saved_was = @price__was
-    @price__was = @price
+    @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
     @comments_count__saved_was = @comments_count__was
     @comments_count__was = @comments_count
     @meta__saved_was_json = @meta__was_json
@@ -753,14 +773,33 @@ class Post < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @title__was = @title__saved_was
+    @body__was = @body__saved_was
+    @views__was = @views__saved_was
+    @price__was = @price__saved_was
+    @comments_count__was = @comments_count__saved_was
+    @meta__was_json = @meta__saved_was_json
+    @published_on__was = @published_on__saved_was
+    @secret_note__was = @secret_note__saved_was
+    @thumbnail__was = @thumbnail__saved_was
+    @hidden__was = @hidden__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @body__was = @body
     @body__saved_was = @body__was
     @views__was = @views
     @views__saved_was = @views__was
-    @price__was = @price
+    @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
     @price__saved_was = @price__was
     @comments_count__was = @comments_count
     @comments_count__saved_was = @comments_count__was
@@ -783,18 +822,45 @@ class Post < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "title" then @title__was = @title
-    when "body" then @body__was = @body
-    when "views" then @views__was = @views
-    when "price" then @price__was = @price
-    when "comments_count" then @comments_count__was = @comments_count
-    when "meta" then @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
-    when "published_on" then @published_on__was = @published_on
-    when "secret_note" then @secret_note__was = @secret_note
-    when "thumbnail" then @thumbnail__was = @thumbnail
-    when "hidden" then @hidden__was = @hidden
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "title"
+      @title__was = @title
+      @title__saved_was = @title__was
+    when "body"
+      @body__was = @body
+      @body__saved_was = @body__was
+    when "views"
+      @views__was = @views
+      @views__saved_was = @views__was
+    when "price"
+      @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
+      @price__saved_was = @price__was
+    when "comments_count"
+      @comments_count__was = @comments_count
+      @comments_count__saved_was = @comments_count__was
+    when "meta"
+      @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+      @meta__saved_was_json = @meta__was_json
+    when "published_on"
+      @published_on__was = @published_on
+      @published_on__saved_was = @published_on__was
+    when "secret_note"
+      @secret_note__was = @secret_note
+      @secret_note__saved_was = @secret_note__was
+    when "thumbnail"
+      @thumbnail__was = @thumbnail
+      @thumbnail__saved_was = @thumbnail__was
+    when "hidden"
+      @hidden__was = @hidden
+      @hidden__saved_was = @hidden__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end

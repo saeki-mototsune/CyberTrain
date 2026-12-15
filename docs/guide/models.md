@@ -895,6 +895,9 @@ What differs from Rails:
   available.
 - A save rolled back (a raise inside `transaction`) keeps the changes it
   had moved to the saved changes.
+- The id is tracked too, and a new record's is 0: a create's saved change
+  of the id is `[0, 5]` (Rails: `[nil, 5]`). `update_columns` also forgets
+  the saved change of the columns it writes.
 - A save still writes every column, `updated_at` included, when nothing
   changed.
 - A column or an association named like one of these methods keeps its

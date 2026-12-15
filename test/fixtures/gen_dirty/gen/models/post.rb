@@ -8,11 +8,19 @@ class PostRelation < Cybertrain::Relation
   def column_type(name)
     case name
     when "id", "views", "status" then :integer
+    when "price" then :decimal
     when "published" then :boolean
     when "published_at", "created_at", "updated_at" then :datetime
     when "meta" then :json
     when "title", "note" then :string
     else :unknown
+    end
+  end
+
+  def decimal_scale(name)
+    case name
+    when "price" then 2
+    else -1
     end
   end
 
@@ -218,11 +226,11 @@ end
 
 class Post < Cybertrain::Model
   def self.table_name = "posts"
-  def self.column_names = ["id", "title", "views", "published", "published_at", "meta", "status", "note", "created_at", "updated_at"]
+  def self.column_names = ["id", "title", "views", "published", "published_at", "meta", "status", "price", "note", "created_at", "updated_at"]
   def model_name = "Post"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("post", attr)
 
-  attr_writer :title, :views, :published, :published_at, :meta, :note, :created_at, :updated_at
+  attr_writer :title, :views, :published, :published_at, :meta, :price, :note, :created_at, :updated_at
 
   def title
     require_attribute!("title")
@@ -251,6 +259,11 @@ class Post < Cybertrain::Model
       @meta__json = nil
     end
     @meta
+  end
+
+  def price
+    require_attribute!("price")
+    @price
   end
 
   def note
@@ -317,6 +330,10 @@ class Post < Cybertrain::Model
     save!
   end
 
+  model_concern_insert_at(0)
+  validates :price, numericality: { greater_than: -1000000, less_than: 1000000 }, allow_nil: true
+  model_concern_insert_done
+
   def initialize(attrs = {})
     super()
     @title = ""
@@ -327,9 +344,12 @@ class Post < Cybertrain::Model
     @meta__json = nil
     @status = Cybertrain::Cast.int_or_nil(0)
     @status__invalid = nil
+    @price = nil
     @note = nil
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @views__was = @views
@@ -342,6 +362,8 @@ class Post < Cybertrain::Model
     @meta__saved_was_json = @meta__was_json
     @status__was = @status
     @status__saved_was = @status__was
+    @price__was = @price
+    @price__saved_was = @price__was
     @note__was = @note
     @note__saved_was = @note__was
     @created_at__was = @created_at
@@ -367,9 +389,12 @@ class Post < Cybertrain::Model
     @meta = Cybertrain::Cast::JSON_PENDING
     @status = Cybertrain::Cast.int_or_nil(row["status"])
     @status__invalid = nil
+    @price = Cybertrain::Cast.float_or_nil(row["price"])
     @note = Cybertrain::Cast.str_or_nil(row["note"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @views__was = @views
@@ -382,6 +407,8 @@ class Post < Cybertrain::Model
     @meta__saved_was_json = @meta__was_json
     @status__was = @status
     @status__saved_was = @status__was
+    @price__was = @price
+    @price__saved_was = @price__was
     @note__was = @note
     @note__saved_was = @note__was
     @created_at__was = @created_at
@@ -402,6 +429,7 @@ class Post < Cybertrain::Model
     when :published_at then @published_at
     when :meta then self.meta
     when :status then self.status
+    when :price then @price
     when :note then @note
     when :created_at then @created_at
     when :updated_at then @updated_at
@@ -418,6 +446,7 @@ class Post < Cybertrain::Model
     when :published_at then @published_at = Cybertrain::Cast.time_or_nil(value)
     when :meta then @meta = Cybertrain::Cast.hash_or_nil(value)
     when :status then status__enum_assign(value)
+    when :price then @price = Cybertrain::Cast.float_or_nil(value)
     when :note then @note = Cybertrain::Cast.str_or_nil(value)
     when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
     when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
@@ -429,6 +458,18 @@ class Post < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def title_changed? = @title != @title__was
   def title_was = @title__was
@@ -526,6 +567,22 @@ class Post < Cybertrain::Model
     nil
   end
 
+  def price_changed? = @price != @price__was
+  def price_was = @price__was
+  def price_in_database = @price__was
+  def price_change = price_changed? ? [@price__was, price] : nil
+  def price_change_to_be_saved = price_changed? ? [@price__was, price] : nil
+  def will_save_change_to_price? = @price != @price__was
+  def saved_change_to_price? = @price__was != @price__saved_was
+  def saved_change_to_price = saved_change_to_price? ? [@price__saved_was, @price__was] : nil
+  def price_before_last_save = @price__saved_was
+  def price_previously_changed? = @price__was != @price__saved_was
+  def price_previously_was = @price__saved_was
+  def restore_price!
+    restore_attribute__dirty("price")
+    nil
+  end
+
   def note_changed? = @note != @note__was
   def note_was = @note__was
   def note_in_database = @note__was
@@ -576,12 +633,14 @@ class Post < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
     names << "views" if saved ? @views__was != @views__saved_was : @views != @views__was
     names << "published" if saved ? @published__was != @published__saved_was : @published != @published__was
     names << "published_at" if saved ? @published_at__was != @published_at__saved_was : @published_at != @published_at__was
     names << "meta" if saved ? Cybertrain::Dirty.json_text_changed?(@meta__was_json, @meta__saved_was_json) : Cybertrain::Dirty.json_changed?(@meta, @meta__was_json)
     names << "status" if saved ? @status__was != @status__saved_was : @status != @status__was
+    names << "price" if saved ? @price__was != @price__saved_was : @price != @price__was
     names << "note" if saved ? @note__was != @note__saved_was : @note != @note__was
     names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
     names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
@@ -590,12 +649,14 @@ class Post < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
     when "views" then [saved ? @views__saved_was : @views__was, saved ? @views__was : self.views]
     when "published" then [saved ? @published__saved_was : @published__was, saved ? @published__was : self.published]
     when "published_at" then [saved ? @published_at__saved_was : @published_at__was, saved ? @published_at__was : self.published_at]
     when "meta" then [saved ? Cybertrain::Cast.hash_or_nil(@meta__saved_was_json) : Cybertrain::Cast.hash_or_nil(@meta__was_json), saved ? Cybertrain::Cast.hash_or_nil(@meta__was_json) : self.meta]
     when "status" then [saved ? Post.status__enum_name(@status__saved_was) : Post.status__enum_name(@status__was), saved ? Post.status__enum_name(@status__was) : self.status]
+    when "price" then [saved ? @price__saved_was : @price__was, saved ? @price__was : self.price]
     when "note" then [saved ? @note__saved_was : @note__was, saved ? @note__was : self.note]
     when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
     when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
@@ -604,6 +665,8 @@ class Post < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @title__saved_was = @title__was
     @title__was = @title
     @views__saved_was = @views__was
@@ -616,6 +679,8 @@ class Post < Cybertrain::Model
     @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
     @status__saved_was = @status__was
     @status__was = @status
+    @price__saved_was = @price__was
+    @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
     @note__saved_was = @note__was
     @note__was = @note
     @created_at__saved_was = @created_at__was
@@ -625,7 +690,24 @@ class Post < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @title__was = @title__saved_was
+    @views__was = @views__saved_was
+    @published__was = @published__saved_was
+    @published_at__was = @published_at__saved_was
+    @meta__was_json = @meta__saved_was_json
+    @status__was = @status__saved_was
+    @price__was = @price__saved_was
+    @note__was = @note__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @title__was = @title
     @title__saved_was = @title__was
     @views__was = @views
@@ -638,6 +720,8 @@ class Post < Cybertrain::Model
     @meta__saved_was_json = @meta__was_json
     @status__was = @status
     @status__saved_was = @status__was
+    @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
+    @price__saved_was = @price__was
     @note__was = @note
     @note__saved_was = @note__was
     @created_at__was = @created_at
@@ -649,15 +733,39 @@ class Post < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "title" then @title__was = @title
-    when "views" then @views__was = @views
-    when "published" then @published__was = @published
-    when "published_at" then @published_at__was = @published_at
-    when "meta" then @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
-    when "status" then @status__was = @status
-    when "note" then @note__was = @note
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "title"
+      @title__was = @title
+      @title__saved_was = @title__was
+    when "views"
+      @views__was = @views
+      @views__saved_was = @views__was
+    when "published"
+      @published__was = @published
+      @published__saved_was = @published__was
+    when "published_at"
+      @published_at__was = @published_at
+      @published_at__saved_was = @published_at__was
+    when "meta"
+      @meta__was_json = Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+      @meta__saved_was_json = @meta__was_json
+    when "status"
+      @status__was = @status
+      @status__saved_was = @status__was
+    when "price"
+      @price__was = Cybertrain::Cast.round_scale_or_nil(@price, 2)
+      @price__saved_was = @price__was
+    when "note"
+      @note__was = @note
+      @note__saved_was = @note__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end
@@ -678,6 +786,8 @@ class Post < Cybertrain::Model
     when "status"
       @status = @status__was
       @status__invalid = nil
+    when "price"
+      @price = @price__was
     when "note"
       @note = @note__was
     when "created_at"
@@ -715,6 +825,7 @@ class Post < Cybertrain::Model
       "published_at" => Cybertrain::Cast.to_sql(@published_at),
       "meta" => Cybertrain::Cast.pending_json_text(@meta, @meta__json),
       "status" => Cybertrain::Cast.to_sql(@status),
+      "price" => Cybertrain::Cast.round_scale_or_nil(@price, 2),
       "note" => Cybertrain::Cast.to_sql(@note),
       "created_at" => Cybertrain::Cast.to_sql(@created_at),
       "updated_at" => Cybertrain::Cast.to_sql(@updated_at)
@@ -838,11 +949,12 @@ class Post < Cybertrain::Model
     "published_at" => :datetime,
     "meta" => :json,
     "status" => :integer,
+    "price" => :decimal,
     "note" => :string,
     "created_at" => :datetime,
     "updated_at" => :datetime
   }
-  DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
+  DECIMAL_SCALES = { "price" => 2 }
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
 
   def self.enum_rows(rows)
@@ -896,7 +1008,7 @@ class Post < Cybertrain::Model
 
   def attribute_or_method?(name)
     case name
-    when :id, :title, :views, :published, :published_at, :meta, :status, :note, :created_at, :updated_at then true
+    when :id, :title, :views, :published, :published_at, :meta, :status, :price, :note, :created_at, :updated_at then true
     when :draft?, :live? then true
     else false
     end

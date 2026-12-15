@@ -355,6 +355,8 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         @body = nil
         @created_at = nil
         @updated_at = nil
+        @id__was = @id
+        @id__saved_was = @id__was
         @title__was = @title
         @title__saved_was = @title__was
         @body__was = @body
@@ -379,6 +381,8 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         @body = Cybertrain::Cast.str_or_nil(row["body"])
         @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
         @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+        @id__was = @id
+        @id__saved_was = @id__was
         @title__was = @title
         @title__saved_was = @title__was
         @body__was = @body
@@ -418,6 +422,18 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
         self
       end
+
+      def id_changed? = @id != @id__was
+      def id_was = @id__was
+      def id_in_database = @id__was
+      def id_change = id_changed? ? [@id__was, id] : nil
+      def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+      def will_save_change_to_id? = @id != @id__was
+      def saved_change_to_id? = @id__was != @id__saved_was
+      def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+      def id_before_last_save = @id__saved_was
+      def id_previously_changed? = @id__was != @id__saved_was
+      def id_previously_was = @id__saved_was
 
       def title_changed? = @title != @title__was
       def title_was = @title__was
@@ -485,6 +501,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
       def changed_names__dirty(saved)
         names = Cybertrain::Dirty.no_names
+        names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
         names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
         names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
         names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
@@ -494,6 +511,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
       def change_pair__dirty(name, saved)
         case name
+        when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
         when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
         when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
         when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
@@ -503,6 +521,8 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       end
 
       def changes_applied__dirty
+        @id__saved_was = @id__was
+        @id__was = @id
         @title__saved_was = @title__was
         @title__was = @title
         @body__saved_was = @body__was
@@ -514,7 +534,18 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         nil
       end
 
+      def changes_rolled_back__dirty
+        @id__was = @id__saved_was
+        @title__was = @title__saved_was
+        @body__was = @body__saved_was
+        @created_at__was = @created_at__saved_was
+        @updated_at__was = @updated_at__saved_was
+        nil
+      end
+
       def clear_changes__dirty
+        @id__was = @id
+        @id__saved_was = @id__was
         @title__was = @title
         @title__saved_was = @title__was
         @body__was = @body
@@ -528,10 +559,21 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
       def clear_attribute_change__dirty(name)
         case Cybertrain::Key.string_of(name)
-        when "title" then @title__was = @title
-        when "body" then @body__was = @body
-        when "created_at" then @created_at__was = @created_at
-        when "updated_at" then @updated_at__was = @updated_at
+        when "id"
+          @id__was = @id
+          @id__saved_was = @id__was
+        when "title"
+          @title__was = @title
+          @title__saved_was = @title__was
+        when "body"
+          @body__was = @body
+          @body__saved_was = @body__was
+        when "created_at"
+          @created_at__was = @created_at
+          @created_at__saved_was = @created_at__was
+        when "updated_at"
+          @updated_at__was = @updated_at
+          @updated_at__saved_was = @updated_at__was
         end
         nil
       end
@@ -1050,6 +1092,8 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         @body = ""
         @created_at = nil
         @updated_at = nil
+        @id__was = @id
+        @id__saved_was = @id__was
         @post_id__was = @post_id
         @post_id__saved_was = @post_id__was
         @author__was = @author
@@ -1079,6 +1123,8 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         @body = Cybertrain::Cast.str(row["body"])
         @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
         @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+        @id__was = @id
+        @id__saved_was = @id__was
         @post_id__was = @post_id
         @post_id__saved_was = @post_id__was
         @author__was = @author
@@ -1122,6 +1168,18 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
         self
       end
+
+      def id_changed? = @id != @id__was
+      def id_was = @id__was
+      def id_in_database = @id__was
+      def id_change = id_changed? ? [@id__was, id] : nil
+      def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+      def will_save_change_to_id? = @id != @id__was
+      def saved_change_to_id? = @id__was != @id__saved_was
+      def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+      def id_before_last_save = @id__saved_was
+      def id_previously_changed? = @id__was != @id__saved_was
+      def id_previously_was = @id__saved_was
 
       def post_id_changed? = @post_id != @post_id__was
       def post_id_was = @post_id__was
@@ -1205,6 +1263,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
 
       def changed_names__dirty(saved)
         names = Cybertrain::Dirty.no_names
+        names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
         names << "post_id" if saved ? @post_id__was != @post_id__saved_was : @post_id != @post_id__was
         names << "author" if saved ? @author__was != @author__saved_was : @author != @author__was
         names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
@@ -1215,6 +1274,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
 
       def change_pair__dirty(name, saved)
         case name
+        when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
         when "post_id" then [saved ? @post_id__saved_was : @post_id__was, saved ? @post_id__was : self.post_id]
         when "author" then [saved ? @author__saved_was : @author__was, saved ? @author__was : self.author]
         when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
@@ -1225,6 +1285,8 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       end
 
       def changes_applied__dirty
+        @id__saved_was = @id__was
+        @id__was = @id
         @post_id__saved_was = @post_id__was
         @post_id__was = @post_id
         @author__saved_was = @author__was
@@ -1238,7 +1300,19 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         nil
       end
 
+      def changes_rolled_back__dirty
+        @id__was = @id__saved_was
+        @post_id__was = @post_id__saved_was
+        @author__was = @author__saved_was
+        @body__was = @body__saved_was
+        @created_at__was = @created_at__saved_was
+        @updated_at__was = @updated_at__saved_was
+        nil
+      end
+
       def clear_changes__dirty
+        @id__was = @id
+        @id__saved_was = @id__was
         @post_id__was = @post_id
         @post_id__saved_was = @post_id__was
         @author__was = @author
@@ -1254,11 +1328,24 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
 
       def clear_attribute_change__dirty(name)
         case Cybertrain::Key.string_of(name)
-        when "post_id" then @post_id__was = @post_id
-        when "author" then @author__was = @author
-        when "body" then @body__was = @body
-        when "created_at" then @created_at__was = @created_at
-        when "updated_at" then @updated_at__was = @updated_at
+        when "id"
+          @id__was = @id
+          @id__saved_was = @id__was
+        when "post_id"
+          @post_id__was = @post_id
+          @post_id__saved_was = @post_id__was
+        when "author"
+          @author__was = @author
+          @author__saved_was = @author__was
+        when "body"
+          @body__was = @body
+          @body__saved_was = @body__was
+        when "created_at"
+          @created_at__was = @created_at
+          @created_at__saved_was = @created_at__was
+        when "updated_at"
+          @updated_at__was = @updated_at
+          @updated_at__saved_was = @updated_at__was
         end
         nil
       end
@@ -1690,6 +1777,8 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         @active = false
         @score = nil
         @group = nil
+        @id__was = @id
+        @id__saved_was = @id__was
         @active__was = @active
         @active__saved_was = @active__was
         @score__was = @score
@@ -1710,6 +1799,8 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         @active = Cybertrain::Cast.bool(row["active"])
         @score = Cybertrain::Cast.float_or_nil(row["score"])
         @group = Cybertrain::Cast.str_or_nil(row["group"])
+        @id__was = @id
+        @id__saved_was = @id__was
         @active__was = @active
         @active__saved_was = @active__was
         @score__was = @score
@@ -1745,6 +1836,18 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
         self
       end
+
+      def id_changed? = @id != @id__was
+      def id_was = @id__was
+      def id_in_database = @id__was
+      def id_change = id_changed? ? [@id__was, id] : nil
+      def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+      def will_save_change_to_id? = @id != @id__was
+      def saved_change_to_id? = @id__was != @id__saved_was
+      def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+      def id_before_last_save = @id__saved_was
+      def id_previously_changed? = @id__was != @id__saved_was
+      def id_previously_was = @id__saved_was
 
       def active_changed? = @active != @active__was
       def active_was = @active__was
@@ -1796,6 +1899,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
 
       def changed_names__dirty(saved)
         names = Cybertrain::Dirty.no_names
+        names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
         names << "active" if saved ? @active__was != @active__saved_was : @active != @active__was
         names << "score" if saved ? @score__was != @score__saved_was : @score != @score__was
         names << "group" if saved ? @group__was != @group__saved_was : @group != @group__was
@@ -1804,6 +1908,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
 
       def change_pair__dirty(name, saved)
         case name
+        when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
         when "active" then [saved ? @active__saved_was : @active__was, saved ? @active__was : self.active]
         when "score" then [saved ? @score__saved_was : @score__was, saved ? @score__was : self.score]
         when "group" then [saved ? @group__saved_was : @group__was, saved ? @group__was : self.group]
@@ -1812,6 +1917,8 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       end
 
       def changes_applied__dirty
+        @id__saved_was = @id__was
+        @id__was = @id
         @active__saved_was = @active__was
         @active__was = @active
         @score__saved_was = @score__was
@@ -1821,7 +1928,17 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
         nil
       end
 
+      def changes_rolled_back__dirty
+        @id__was = @id__saved_was
+        @active__was = @active__saved_was
+        @score__was = @score__saved_was
+        @group__was = @group__saved_was
+        nil
+      end
+
       def clear_changes__dirty
+        @id__was = @id
+        @id__saved_was = @id__was
         @active__was = @active
         @active__saved_was = @active__was
         @score__was = @score
@@ -1833,9 +1950,18 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
 
       def clear_attribute_change__dirty(name)
         case Cybertrain::Key.string_of(name)
-        when "active" then @active__was = @active
-        when "score" then @score__was = @score
-        when "group" then @group__was = @group
+        when "id"
+          @id__was = @id
+          @id__saved_was = @id__was
+        when "active"
+          @active__was = @active
+          @active__saved_was = @active__was
+        when "score"
+          @score__was = @score
+          @score__saved_was = @score__was
+        when "group"
+          @group__was = @group
+          @group__saved_was = @group__was
         end
         nil
       end

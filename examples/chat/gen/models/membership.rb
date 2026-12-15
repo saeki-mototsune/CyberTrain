@@ -354,6 +354,8 @@ class Membership < Cybertrain::Model
     @unread_at = nil
     @created_at = nil
     @updated_at = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @room_id__was = @room_id
     @room_id__saved_was = @room_id__was
     @user_id__was = @user_id
@@ -389,6 +391,8 @@ class Membership < Cybertrain::Model
     @unread_at = Cybertrain::Cast.time_or_nil(row["unread_at"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @room_id__was = @room_id
     @room_id__saved_was = @room_id__was
     @user_id__was = @user_id
@@ -436,6 +440,18 @@ class Membership < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def room_id_changed? = @room_id != @room_id__was
   def room_id_was = @room_id__was
@@ -535,6 +551,7 @@ class Membership < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "room_id" if saved ? @room_id__was != @room_id__saved_was : @room_id != @room_id__was
     names << "user_id" if saved ? @user_id__was != @user_id__saved_was : @user_id != @user_id__was
     names << "involvement" if saved ? @involvement__was != @involvement__saved_was : @involvement != @involvement__was
@@ -546,6 +563,7 @@ class Membership < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "room_id" then [saved ? @room_id__saved_was : @room_id__was, saved ? @room_id__was : self.room_id]
     when "user_id" then [saved ? @user_id__saved_was : @user_id__was, saved ? @user_id__was : self.user_id]
     when "involvement" then [saved ? @involvement__saved_was : @involvement__was, saved ? @involvement__was : self.involvement]
@@ -557,6 +575,8 @@ class Membership < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @room_id__saved_was = @room_id__was
     @room_id__was = @room_id
     @user_id__saved_was = @user_id__was
@@ -572,7 +592,20 @@ class Membership < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @room_id__was = @room_id__saved_was
+    @user_id__was = @user_id__saved_was
+    @involvement__was = @involvement__saved_was
+    @unread_at__was = @unread_at__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @room_id__was = @room_id
     @room_id__saved_was = @room_id__was
     @user_id__was = @user_id
@@ -590,12 +623,27 @@ class Membership < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "room_id" then @room_id__was = @room_id
-    when "user_id" then @user_id__was = @user_id
-    when "involvement" then @involvement__was = @involvement
-    when "unread_at" then @unread_at__was = @unread_at
-    when "created_at" then @created_at__was = @created_at
-    when "updated_at" then @updated_at__was = @updated_at
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "room_id"
+      @room_id__was = @room_id
+      @room_id__saved_was = @room_id__was
+    when "user_id"
+      @user_id__was = @user_id
+      @user_id__saved_was = @user_id__was
+    when "involvement"
+      @involvement__was = @involvement
+      @involvement__saved_was = @involvement__was
+    when "unread_at"
+      @unread_at__was = @unread_at
+      @unread_at__saved_was = @unread_at__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
     end
     nil
   end

@@ -337,6 +337,8 @@ class Note < Cybertrain::Model
     @body = nil
     @notable_type = nil
     @notable_id = nil
+    @id__was = @id
+    @id__saved_was = @id__was
     @body__was = @body
     @body__saved_was = @body__was
     @notable_type__was = @notable_type
@@ -361,6 +363,8 @@ class Note < Cybertrain::Model
     @body = Cybertrain::Cast.str_or_nil(row["body"])
     @notable_type = Cybertrain::Cast.str_or_nil(row["notable_type"])
     @notable_id = Cybertrain::Cast.int_or_nil(row["notable_id"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @body__was = @body
     @body__saved_was = @body__was
     @notable_type__was = @notable_type
@@ -397,6 +401,18 @@ class Note < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def body_changed? = @body != @body__was
   def body_was = @body__was
@@ -448,6 +464,7 @@ class Note < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
     names << "notable_type" if saved ? @notable_type__was != @notable_type__saved_was : @notable_type != @notable_type__was
     names << "notable_id" if saved ? @notable_id__was != @notable_id__saved_was : @notable_id != @notable_id__was
@@ -456,6 +473,7 @@ class Note < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
     when "notable_type" then [saved ? @notable_type__saved_was : @notable_type__was, saved ? @notable_type__was : self.notable_type]
     when "notable_id" then [saved ? @notable_id__saved_was : @notable_id__was, saved ? @notable_id__was : self.notable_id]
@@ -464,6 +482,8 @@ class Note < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @body__saved_was = @body__was
     @body__was = @body
     @notable_type__saved_was = @notable_type__was
@@ -473,7 +493,17 @@ class Note < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @body__was = @body__saved_was
+    @notable_type__was = @notable_type__saved_was
+    @notable_id__was = @notable_id__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @body__was = @body
     @body__saved_was = @body__was
     @notable_type__was = @notable_type
@@ -485,9 +515,18 @@ class Note < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "body" then @body__was = @body
-    when "notable_type" then @notable_type__was = @notable_type
-    when "notable_id" then @notable_id__was = @notable_id
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "body"
+      @body__was = @body
+      @body__saved_was = @body__was
+    when "notable_type"
+      @notable_type__was = @notable_type
+      @notable_type__saved_was = @notable_type__was
+    when "notable_id"
+      @notable_id__was = @notable_id
+      @notable_id__saved_was = @notable_id__was
     end
     nil
   end

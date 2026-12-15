@@ -290,6 +290,8 @@ class Like < Cybertrain::Model
     super()
     @comment_id = 0
     @who = ""
+    @id__was = @id
+    @id__saved_was = @id__was
     @comment_id__was = @comment_id
     @comment_id__saved_was = @comment_id__was
     @who__was = @who
@@ -310,6 +312,8 @@ class Like < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @comment_id = Cybertrain::Cast.int(row["comment_id"])
     @who = Cybertrain::Cast.str(row["who"])
+    @id__was = @id
+    @id__saved_was = @id__was
     @comment_id__was = @comment_id
     @comment_id__saved_was = @comment_id__was
     @who__was = @who
@@ -341,6 +345,18 @@ class Like < Cybertrain::Model
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
   end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
 
   def comment_id_changed? = @comment_id != @comment_id__was
   def comment_id_was = @comment_id__was
@@ -376,6 +392,7 @@ class Like < Cybertrain::Model
 
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "comment_id" if saved ? @comment_id__was != @comment_id__saved_was : @comment_id != @comment_id__was
     names << "who" if saved ? @who__was != @who__saved_was : @who != @who__was
     names
@@ -383,6 +400,7 @@ class Like < Cybertrain::Model
 
   def change_pair__dirty(name, saved)
     case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "comment_id" then [saved ? @comment_id__saved_was : @comment_id__was, saved ? @comment_id__was : self.comment_id]
     when "who" then [saved ? @who__saved_was : @who__was, saved ? @who__was : self.who]
     else Cybertrain::Dirty.pair_of(nil, nil)
@@ -390,6 +408,8 @@ class Like < Cybertrain::Model
   end
 
   def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
     @comment_id__saved_was = @comment_id__was
     @comment_id__was = @comment_id
     @who__saved_was = @who__was
@@ -397,7 +417,16 @@ class Like < Cybertrain::Model
     nil
   end
 
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @comment_id__was = @comment_id__saved_was
+    @who__was = @who__saved_was
+    nil
+  end
+
   def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
     @comment_id__was = @comment_id
     @comment_id__saved_was = @comment_id__was
     @who__was = @who
@@ -407,8 +436,15 @@ class Like < Cybertrain::Model
 
   def clear_attribute_change__dirty(name)
     case Cybertrain::Key.string_of(name)
-    when "comment_id" then @comment_id__was = @comment_id
-    when "who" then @who__was = @who
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "comment_id"
+      @comment_id__was = @comment_id
+      @comment_id__saved_was = @comment_id__was
+    when "who"
+      @who__was = @who
+      @who__saved_was = @who__was
     end
     nil
   end

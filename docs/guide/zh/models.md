@@ -1,5 +1,5 @@
 ---
-source_sha256: 5d45bb4d94ec94a58ffff4c8c2c0c8aee66b1d256a9649d0cc350ce7a5d048c8
+source_sha256: b290b0c5f5ef763110713be612205948257a0f0d4291ad4001d50ef8f8914ae8
 ---
 # 模型与数据库
 
@@ -493,6 +493,7 @@ end
 - 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String。请赋一个新的值。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
 - 没有 `title_changed?(from:, to:)` 和 `attribute_will_change!`。
 - 被回滚的保存（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
+- id 也会被追踪，新记录的 id 为 0：创建时 id 的已保存变更是 `[0, 5]`（Rails 中为 `[nil, 5]`）。`update_columns` 还会忘记它所写列的已保存变更。
 - 即使什么都没变，保存仍会写入所有列，包括 `updated_at`。
 - 与这些方法同名的列或关联保留自己的读取器，该方法不会生成。
 
