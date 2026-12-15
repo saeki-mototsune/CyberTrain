@@ -1,3 +1,6 @@
+---
+description: "Configuring a CyberTrain app: config/app.rb, the environment variables it reads first, time zones, and the MySQL settings."
+---
 # Configuration
 
 ## Configuration and environment variables

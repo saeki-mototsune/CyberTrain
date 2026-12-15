@@ -1,5 +1,6 @@
 ---
-source_sha256: 056ddedadd3d54de4cc536448a53d4194534e0f32a0aa46d38b939f125953333
+description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
+source_sha256: ce9091e2fe103deca0e1c61541433b7ffe671c76dffce09e2f6829e566afabb3
 ---
 # Mise à jour
 

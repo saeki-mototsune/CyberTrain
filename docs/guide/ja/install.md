@@ -1,5 +1,6 @@
 ---
-source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
+description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
+source_sha256: 903f227db5e659816576d1f35ffe844b835b59ad23003935c0e0312ec24567fb
 ---
 # インストール
 

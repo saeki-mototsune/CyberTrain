@@ -1,3 +1,6 @@
+---
+description: "Move a Rails application to CyberTrain one route at a time with the cybertrain-rails gem, or all at once as a new app that takes over the Rails database."
+---
 # Migrating from Rails
 
 How to move a Rails application to CyberTrain: one route at a time, with the

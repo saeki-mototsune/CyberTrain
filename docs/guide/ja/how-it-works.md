@@ -1,6 +1,6 @@
 ---
-source_sha256: 1d2c92e36a048790bd4013e94637c80f44cf6eae07b1d871717e3886e9b56370
-description: "CyberTrain のアプリがどのようにビルドされ、実行されるか（ビルド時のコード生成、オプションのサブシステム、解釈されるビュー、HTTP サーバー、FFI による SQLite、開発ループ）と、Rails との違い。"
+source_sha256: dd6e33eb2654fa740f0804e91942dcb3c18cafda25e585bffd9caef3b88689dd
+description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
 

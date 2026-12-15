@@ -1,5 +1,5 @@
 ---
-description: How a CyberTrain app is built and run (build-time code generation, optional subsystems, interpreted views, the HTTP server, SQLite via FFI, the development loop) and the differences from Rails.
+description: "How a CyberTrain app is built and run: build-time code generation, interpreted views, the server, SQLite via FFI, and how it differs from Rails."
 ---
 
 # How it works

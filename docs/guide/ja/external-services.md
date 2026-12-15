@@ -1,5 +1,6 @@
 ---
-source_sha256: 43136a31abe770935082e0713cb2313ffba00b4524df0bf04ec86ae38f31d05b
+description: "CyberTrain から外へ。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket.subscribe のフィード、Mailer のメール。"
+source_sha256: 83bbd41df2943126a93994fe1e48c605df88b8c416ef727c4345d8ec7a9a92fe
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 

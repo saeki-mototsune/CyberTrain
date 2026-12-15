@@ -1,5 +1,6 @@
 ---
-source_sha256: 4c1ecfd4ca95295f8a9e6bc9ec5cd484c0392da81b8b14617387203b9cddff0f
+description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
+source_sha256: 63ac16c39a1515045380e03288e4caf332b504a8a77df5cf67c0be2b687134c6
 ---
 # Конфигурация
 

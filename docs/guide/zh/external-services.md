@@ -1,5 +1,6 @@
 ---
-source_sha256: 43136a31abe770935082e0713cb2313ffba00b4524df0bf04ec86ae38f31d05b
+description: "CyberTrain 的出站通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket.subscribe 订阅以及 Mailer 邮件。"
+source_sha256: 83bbd41df2943126a93994fe1e48c605df88b8c416ef727c4345d8ec7a9a92fe
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 

@@ -1,3 +1,6 @@
+---
+description: "CyberTrain requests: routes and formats, respond_to, strong parameters, HTTP caching, cookies and the encrypted session, rate limiting, CSP, host checks."
+---
 # Requests
 
 What a controller gets from a request and what the framework checks before

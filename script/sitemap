@@ -13,9 +13,17 @@
 # pages marked noindex, and YARD's frame and search-list pages plus
 # api/file.README.html (the same page as api/index.html).
 #
+# <lastmod> is the page's last change: the dateModified of its JSON-LD (a
+# generated guide page carries its source's last commit there,
+# script/guide-pages), else the last commit of the page's own file when git
+# tracks it (the hand-written pages). The API reference has neither and goes
+# without. The Pages workflow checks out the full history for this; in a
+# shallow clone every date is the clone's one commit.
+#
 # usage: script/sitemap [--site DIR]   (default: site/)
 
 require "cgi"
+require "open3"
 require "time"
 
 BASE = "https://www.cybertrain.dev/"
@@ -28,6 +36,13 @@ end
 
 def attr(tag, name)
   tag[/\s#{name}="([^"]*)"/, 1]&.then { |v| CGI.unescapeHTML(v) }
+end
+
+def git_modified(file)
+  out, _err, status = Open3.capture3("git", "log", "-1", "--format=%cI", "--", file, chdir: File.dirname(file))
+  status.success? && !out.strip.empty? ? out.strip : nil
+rescue SystemCallError
+  nil
 end
 
 def own_url(rel)
@@ -49,15 +64,17 @@ Dir.glob("**/*.html", base: site).sort.each do |rel|
 
   alternates = links.select { |l| attr(l, "rel") == "alternate" && attr(l, "hreflang") }
                     .map { |l| [attr(l, "hreflang"), attr(l, "href")] }
-  entries[url] = alternates
+  lastmod = html[/"dateModified":\s*"([^"]+)"/, 1] || git_modified(File.join(site, rel))
+  entries[url] = [alternates, lastmod]
 end
 
 abort "script/sitemap: no pages found under #{site}" if entries.empty?
 
 xml = +%(<?xml version="1.0" encoding="UTF-8"?>\n)
 xml << %(<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n)
-entries.each do |url, alternates|
+entries.each do |url, (alternates, lastmod)|
   xml << "  <url>\n    <loc>#{CGI.escapeHTML(url)}</loc>\n"
+  xml << "    <lastmod>#{CGI.escapeHTML(lastmod)}</lastmod>\n" if lastmod
   alternates.each do |lang, href|
     xml << %(    <xhtml:link rel="alternate" hreflang="#{CGI.escapeHTML(lang)}" href="#{CGI.escapeHTML(href)}"/>\n)
   end

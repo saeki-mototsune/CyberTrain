@@ -1,5 +1,6 @@
 ---
-source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
+description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
+source_sha256: 9af623e103fa39d5d8be8c95bb3a0fa568147b92104f468df31475083cfe368c
 ---
 # Migrer depuis Rails
 

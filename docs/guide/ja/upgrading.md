@@ -1,5 +1,6 @@
 ---
-source_sha256: 056ddedadd3d54de4cc536448a53d4194534e0f32a0aa46d38b939f125953333
+description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
+source_sha256: ce9091e2fe103deca0e1c61541433b7ffe671c76dffce09e2f6829e566afabb3
 ---
 # アップグレード
 

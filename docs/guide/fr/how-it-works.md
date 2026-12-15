@@ -1,6 +1,6 @@
 ---
-source_sha256: 1d2c92e36a048790bd4013e94637c80f44cf6eae07b1d871717e3886e9b56370
-description: Comment une application CyberTrain est construite et exécutée (génération de code à la compilation, sous-systèmes optionnels, vues interprétées, serveur HTTP, SQLite via FFI, boucle de développement) et les différences avec Rails.
+source_sha256: dd6e33eb2654fa740f0804e91942dcb3c18cafda25e585bffd9caef3b88689dd
+description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
 

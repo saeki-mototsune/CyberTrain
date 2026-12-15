@@ -1,5 +1,6 @@
 ---
-source_sha256: 17861eebcc4e187eb5a1abe350b830769374069b1057d668689d8535e73168da
+description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
+source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
 ---
 # Requêtes
 

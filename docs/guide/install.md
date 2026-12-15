@@ -1,3 +1,6 @@
+---
+description: "What CyberTrain needs on your machine, how to install the cybertrain command, every command it has, and how it installs Spinel and the framework for you."
+---
 # Installing
 
 What CyberTrain needs on your machine, how to install the `cybertrain`

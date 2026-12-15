@@ -1,6 +1,7 @@
 ---
-source_sha256: e4cf92b53c483395f4de65edb1b447f82f7fbb22ef307fe9474f84feb18e90d6
+source_sha256: 67b6ecaababb58fdb5fe241c4051593d6cb98aa5df50fbf14b83928a3ef73db0
 title: Guides
+description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
 # Guides
 

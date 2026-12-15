@@ -1,5 +1,6 @@
 ---
-source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
+description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
+source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
 ---
 # アプリをテストする
 

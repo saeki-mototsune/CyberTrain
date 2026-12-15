@@ -1,5 +1,6 @@
 ---
-source_sha256: bd0a6fec8e2882680ee5dd403f370363412259474483c299f638dd1d8fde76e2
+description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
+source_sha256: 903f227db5e659816576d1f35ffe844b835b59ad23003935c0e0312ec24567fb
 ---
 # Installer cybertrain
 
