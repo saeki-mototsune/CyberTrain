@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
+source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
 ---
 # モデルとデータベース
 
@@ -520,6 +520,43 @@ Comment.preload(article: { author: :profile })             # 四回
 ```
 
 段ごとに、その上のレコードの数によらずクエリが一回増えます（SQLite が一つの文に束縛できる数より id が多い段では、id のかたまりごとに一回）。すべての記事のコメント、次にそのコメントすべての著者、という具合です。読み込むものがない段（コメントがない、親がすべて nil）はクエリを実行しません。同じリレーションへの二度目の `includes` は一度目に足されます。その段のモデルの関連付けでない名前は、`includes` を呼んだときに、どのクエリよりも前に `ArgumentError`（`unknown association nope for Comment`）になります。検査は実行時で、ジェネレーターは行いません（`docs/design.md` D95）。ポリモーフィックな `belongs_to` の下では親の型ごとにクエリが一回増え、その下の名前は `as:` で宣言したすべての型の関連付けでなければなりません。[through の関連付け](#through-associations)もほかと同じようにネストでき、その段はクエリ二回です。
+
+### ネストした属性
+
+`accepts_nested_attributes_for` を使うと、一つのフォームでレコードとその `has_many` や `has_one` の子をまとめて保存できます。Rails と同じです。
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。`has_one` では、新しい項目が今の子を置き換えます。古い子はキーのカラムが NULL を許せばキーが NULL になり、許さなければ削除されます。`update_only: true` なら今の子をその場で更新します。
+
+`permit` は番号付きの形を受け取り、各項目を与えたリストで許可します。`f.fields_for :comments` はコメントごとにブロックを繰り返し（代入中のもの、無ければ保存済みのもの、または第二引数に渡したレコード）、フィールドを `post[comments_attributes][0][body]` と名付け、保存済みのものには隠し `id` フィールドを足します。
+
+Rails との違い：`belongs_to` と through 関連はジェネレータが拒否します。`reject_if:` は `:all_blank` だけで（ラムダやメソッド名は不可）、`limit:` はありません。置き換えられた `has_one` の子を NULL にするか削除するかは `dependent:` ではなくキーのカラムで決まります。`marked_for_destruction?` はありません（`docs/design.md` D151）。
 
 ## バリデーション
 

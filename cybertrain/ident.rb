@@ -47,6 +47,8 @@ module Cybertrain
       "touched_columns", "touch_columns__touch",
       # optimistic and pessimistic locking (D147)
       "locking_column__lock", "lock_value__lock", "stale_unless_one__lock", "with_lock", "write_columns",
+      "nested_owned__nested", "nested_records__nested", "save_nested__nested", "validate_nested__nested",
+      "nested_pending__nested", "nested_kind__nested",
       "run_with_lock__lock", "reload_row",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",

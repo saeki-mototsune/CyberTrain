@@ -4175,4 +4175,32 @@ test "unique_value_taken? of a model with encrypted columns raises on one before
   refute emit_for("posts").include?("uniqueness on an encrypted column")
 end
 
+test "accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)" do
+  user = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n",
+                               "has_many :posts, dependent: :nullify\n  accepts_nested_attributes_for :posts, :profile\n")
+  source = assoc_emit("user", assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, user))
+  assert_includes source, "when :posts_attributes then assign_posts_attributes__nested(value)"
+  assert_includes source, "when :profile_attributes then assign_profile_attributes__nested(value)"
+  assert_includes source, "def save_nested__nested"
+  bad = ["accepts_nested_attributes_for :posts, limit: 3", "accepts_nested_attributes_for :posts, reject_if: :x"]
+  bad.each do |line|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", src) }
+    assert_includes msg, "accepts_nested_attributes_for takes"
+  end
+  refused = { "accepts_nested_attributes_for :nope" => "has no association nope",
+              "accepts_nested_attributes_for :posts, update_only: true" => "update_only: is for a has_one" }
+  refused.each do |line, want|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    infos = assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, src)
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(assoc_schema, infos) }
+    assert_includes msg, want
+  end
+  comment = ASSOC_COMMENT_SOURCE.sub("belongs_to :post, counter_cache: true\n",
+                                     "belongs_to :post, counter_cache: true\n  accepts_nested_attributes_for :post\n")
+  infos = assoc_infos(ASSOC_POST_SOURCE, comment, ASSOC_USER_SOURCE)
+  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(assoc_schema, infos) }
+  assert_includes msg, "has_many and has_one only"
+end
+
 Cybertrain::Test.run!

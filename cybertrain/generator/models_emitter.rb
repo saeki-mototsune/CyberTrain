@@ -8,6 +8,7 @@ require "cybertrain/generator/association_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/enum_emitter"
 require "cybertrain/generator/dirty_emitter"
+require "cybertrain/generator/nested_emitter"
 
 module Cybertrain
   module Gen
@@ -82,13 +83,14 @@ module Cybertrain
         src << emit_relation(model, table, scopes, plans, encrypted, enums, validated.locking_column)
         src << "\n"
         src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
-                               validated.virtual_readers)
+                               validated.virtual_readers, validated.nested)
         src << emit_persistence(model, table, scopes, encrypted, enums)
         src << emit_dispatch(table, plans, methods, validated.counter_columns, dialect)
         src << emit_validations(model, table, validated.condition_methods, validated.custom_validations, encrypted,
                                 enums, plans)
         src << emit_secure_tokens(validated.secure_tokens)
         src << emit_locking(validated.locking_column)
+        src << NestedEmitter.methods(model, validated.nested, plans)
         keys = emit_custom_validation_keys(validated.custom_validations)
         src << "\n" << keys unless keys == ""
         src << "end\n"
@@ -469,7 +471,8 @@ module Cybertrain
       # read_attribute / write_attribute); readers: those the model file
       # defines, which read_attribute calls.
       def self.emit_model_head(model, table, plans, encrypted, enums = ModelInfo.no_enums,
-                               virtuals = Array.new(0) { "" }, readers = Array.new(0) { "" })
+                               virtuals = Array.new(0) { "" }, readers = Array.new(0) { "" },
+                               nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) })
         src = +""
         names = table.columns.map { |c| c.name }
         quoted = names.map { |n| "\"#{n}\"" }.join(", ")
@@ -543,6 +546,7 @@ module Cybertrain
         virtuals.each { |n| src << "    @#{n} = nil\n" }
         src << DirtyEmitter.initialize_source(table)
         plans.each { |plan| src << association_ivars(plan) }
+        src << NestedEmitter.ivars(nested, plans)
         src << "    @counter_cache_found = false\n" unless plans.select { |plan| plan.counter_cache }.empty?
         # A record loaded from a row (from_row) passes no attributes: skip
         # the each, and the Proc it allocates, for every row of every query.
@@ -606,6 +610,7 @@ module Cybertrain
         # writer (docs/design.md D94).
         plans.each { |plan| src << "    when :#{plan.name} then self.#{plan.name} = value\n" if plan.polymorphic? }
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
+        src << NestedEmitter.write_arms(nested)
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"

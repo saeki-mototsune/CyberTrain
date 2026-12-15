@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
+source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
 ---
 # Модели и база данных
 
@@ -908,6 +908,43 @@ Comment.preload(article: { author: :profile })             # четыре
 родителя добавляет один запрос, и путь должен быть ассоциацией каждого типа,
 названного объявлениями `as:`. [Ассоциация through](#through-associations)
 вкладывается как любая другая, по два запроса на её уровень.
+
+### Вложенные атрибуты
+
+`accepts_nested_attributes_for` позволяет одной форме сохранить запись и её дочерние записи `has_many` или `has_one`, как в Rails:
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` и `post.update(post_params)` принимают `comments_attributes` в том виде, в каком их отправляет форма (`{"0" => {...}, "1" => {...}}`, в порядке ключей), или как Array из Hash. Элемент без `id` создаёт новый комментарий; элемент с `id` обновляет этот комментарий, который должен принадлежать этому посту (иначе `Cybertrain::RecordNotFound`: `Couldn't find Comment with ID=7 for Post with ID=3`); при `allow_destroy: true` истинный `_destroy` удаляет его. `reject_if: :all_blank` пропускает новый элемент, все значения которого пусты. `valid?` поста проверяет дочерние записи и копирует их ошибки как `comments.body` (полное сообщение `Comments body can't be blank`); `save` записывает пост и дочерние записи в одной транзакции, ставит ключ каждой дочерней записи равным id поста, а при сбое оставляет новый пост новым. Для `has_one` новый элемент заменяет текущую дочернюю запись: её ключ становится NULL, если столбец это допускает, иначе она удаляется; `update_only: true` вместо этого обновляет текущую запись на месте.
+
+`permit` принимает нумерованную форму, проверяя каждый элемент по данному списку. `f.fields_for :comments` повторяет свой блок для каждого комментария (присваиваемых, иначе сохранённых; или записей, переданных вторым аргументом), называет поля `post[comments_attributes][0][body]` и добавляет скрытое поле `id` для сохранённого.
+
+Отличия от Rails: генератор отказывает `belongs_to` и through-ассоциациям; `reject_if:` принимает только `:all_blank` (без lambda или имени метода), `limit:` нет; обнулить или удалить заменённую запись `has_one`, решает столбец ключа, а не `dependent:`; `marked_for_destruction?` нет (`docs/design.md` D151).
 
 ## Валидации
 

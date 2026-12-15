@@ -341,7 +341,12 @@ module Cybertrain
           if name_sym == :fields_for
             raise ArgumentError, "fields_for needs a block (f.fields_for :x, record do |ff| ... end)" if block.nil?
 
-            return SafeString.of(interp.capture(block, env, recv.fields_for(args)))
+            out = +""
+            recv.fields_for_builders(args).each do |builder|
+              out << interp.capture(block, env, builder)
+              out << builder.nested_id_html
+            end
+            return SafeString.of(out)
           end
           raise CallSyntaxError, "FormBuilder##{name_str} takes no block" unless block.nil?
 

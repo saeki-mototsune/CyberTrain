@@ -609,7 +609,9 @@ module Cybertrain
       when :foreign_key
         # 0 is the id of no saved record (Model#id before the first save).
         # The key stays blank, not Rails' required.
-        add_message(record, :blank) if blank || value == 0
+        # A child built through nested attributes gets its parent's key at
+        # the parent's save (D151).
+        add_message(record, :blank) if (blank || value == 0) && !record.nested_owned__nested?
       when :length
         # nil is left to a presence rule, as `length` alone allows it.
         return nil if value.nil?

@@ -4,6 +4,7 @@ ok   mail_to
 ok   cycle, current_cycle and reset_cycle
 ok   link_to_if, link_to_unless and link_to_unless_current
 ok   fields_for names the fields under the form's scope
+ok   fields_for an association with nested attributes: one indexed builder per record, and its id
 ok   collection_check_boxes and collection_radio_buttons
 ok   date_select, datetime_select and time_select
-8 tests, 34 assertions, 0 failures
+9 tests, 37 assertions, 0 failures

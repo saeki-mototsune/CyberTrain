@@ -29,12 +29,26 @@ module Cybertrain
     # with concern_from the index (into includes) of the `include` that
     # brought each in (a concern an `included` body includes counts as
     # brought in by the `include` of the concern around it).
+    # One association of an `accepts_nested_attributes_for` line (D151):
+    # its name and the options gen supports.
+    class NestedInfo
+      attr_reader :name, :allow_destroy, :reject_all_blank, :update_only, :line
+
+      def initialize(name, allow_destroy, reject_all_blank, update_only, line)
+        @name = name
+        @allow_destroy = allow_destroy
+        @reject_all_blank = reject_all_blank
+        @update_only = update_only
+        @line = line
+      end
+    end
+
     class ModelInfo
       attr_reader :file, :class_name, :view_methods, :scopes, :associations, :custom_validations,
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
-                  :virtual_attributes, :virtual_lines, :locking_column, :locking_line
+                  :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -64,6 +78,14 @@ module Cybertrain
         @virtual_lines = Array.new(0) { 0 }
         @locking_column = ""
         @locking_line = 0
+        @nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
+      end
+
+      # An `accepts_nested_attributes_for` association (D151), once each.
+      def add_nested(info)
+        @nested.each { |n| return nil if n.name == info.name }
+        @nested << info
+        nil
       end
 
       # The column of a `self.locking_column = :name` line (D147).
@@ -279,6 +301,8 @@ module Cybertrain
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
         has_secure_token generate_unique_secure_token secure_token_length enum enum_stored enum_cell enum_column?
+        accepts_nested_attributes_for nested_all_blank? nested_assignable nested_destroy? nested_entries nested_errors
+        nested_id nested_index? nested_not_found! nested_single nested_string_keys
         enum_rows enum_row
         hash inspect to_s then raise fail
       ]
@@ -338,6 +362,7 @@ module Cybertrain
         secure_token_lines = Array.new(0) { 0 }
         locking_column = ""
         locking_line = 0
+        nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
         enums = ModelInfo.no_enums
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
@@ -431,6 +456,8 @@ module Cybertrain
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
+          elsif def_indent < 0 && nested_line?(line)
+            nested_on(file, line, lineno).each { |n| nested << n }
           elsif def_indent < 0 && locking_column_line?(line)
             locking_column = locking_column_on(file, line, lineno)
             locking_line = lineno
@@ -501,6 +528,7 @@ module Cybertrain
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
+        nested.each { |n| info.add_nested(n) }
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         info
@@ -665,6 +693,46 @@ module Cybertrain
 
         sym = m[1].to_s
         sym == "" ? m[2].to_s : sym
+      end
+
+      # An `accepts_nested_attributes_for` line.
+      def self.nested_line?(line)
+        line.start_with?("accepts_nested_attributes_for ") || line.start_with?("accepts_nested_attributes_for(")
+      end
+
+      # The associations of `accepts_nested_attributes_for :a, :b,
+      # allow_destroy: true, reject_if: :all_blank, update_only: true`
+      # (D151). Another option, or another value, raises with the file and
+      # line.
+      def self.nested_on(file, line, lineno)
+        where = "#{file}:#{lineno}"
+        rest = line.sub(/\Aaccepts_nested_attributes_for\s*\(?/, "").sub(/\)\s*\z/, "")
+        names = Array.new(0) { "" }
+        allow_destroy = false
+        reject = false
+        update_only = false
+        rest.split(",").each do |part|
+          piece = part.strip
+          next if piece == ""
+
+          if piece.match?(/\A:[a-z_][a-z0-9_]*\z/)
+            names << piece[1, piece.size - 1].to_s
+          elsif piece.match?(/\Aallow_destroy:\s*(true|false)\z/)
+            allow_destroy = piece.end_with?("true")
+          elsif piece.match?(/\Aupdate_only:\s*(true|false)\z/)
+            update_only = piece.end_with?("true")
+          elsif piece.match?(/\Areject_if:\s*:all_blank\z/)
+            reject = true
+          else
+            raise Error, "#{where}: accepts_nested_attributes_for takes association names and allow_destroy: " \
+                         "true, reject_if: :all_blank, update_only: true (got #{piece})"
+          end
+        end
+        raise Error, "#{where}: accepts_nested_attributes_for names no association" if names.empty?
+
+        out = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
+        names.each { |n| out << NestedInfo.new(n, allow_destroy, reject, update_only, lineno) }
+        out
       end
 
       # A `has_secure_token` macro line: alone, or followed by a space or `(`.

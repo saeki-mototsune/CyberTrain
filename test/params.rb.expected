@@ -17,4 +17,5 @@ ok   require succeeds for a form that sent only a file
 ok   permit never returns a file
 ok   a file's bytes survive the Params unchanged (NUL and high bytes)
 ok   permit puts date_select's parts back together
-19 tests, 67 assertions, 0 failures
+ok   permit takes a form's indexed records under a nested key
+20 tests, 69 assertions, 0 failures

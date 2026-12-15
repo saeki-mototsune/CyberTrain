@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
+source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
 ---
 # 模型与数据库
 
@@ -520,6 +520,43 @@ Comment.preload(article: { author: :profile })             # 四次
 ```
 
 每一层多一次查询，与上一层的记录数无关（若某层的 id 多于 SQLite 一条语句可绑定的数量，则每一批 id 一次）：先是所有文章的评论，再是这些评论的所有作者。没有可加载内容的层（没有评论，或父记录全为 nil）不执行查询。对同一个 relation 再次调用 `includes` 会追加到前一次之上。在该层模型中不是关联的名字，会在调用 `includes` 时、任何查询之前抛出 `ArgumentError`（`unknown association nope for Comment`）；检查发生在运行时，而不是由生成器进行（`docs/design.md` D95）。在多态 `belongs_to` 之下，每种父类型多一次查询，且路径必须是 `as:` 声明的每种类型的关联。[through 关联](#through-associations)与其他关联一样可以嵌套，该层为两次查询。
+
+### 嵌套属性
+
+`accepts_nested_attributes_for` 让一个表单同时保存一条记录及其 `has_many` 或 `has_one` 子记录，与 Rails 相同：
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。对于 `has_one`，新条目替换当前子记录：键列允许 NULL 时旧记录的键被设为 NULL，否则旧记录被删除；`update_only: true` 则就地更新当前子记录。
+
+`permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
+
+与 Rails 的不同：生成器拒绝 `belongs_to` 和 through 关联；`reject_if:` 只接受 `:all_blank`（不接受 lambda 或方法名），也没有 `limit:`；被替换的 `has_one` 子记录是置 NULL 还是删除，取决于其键列而不是 `dependent:`；没有 `marked_for_destruction?`（`docs/design.md` D151）。
 
 ## 校验
 

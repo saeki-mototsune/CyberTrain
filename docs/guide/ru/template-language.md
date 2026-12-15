@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 2dfb22ed8fd4c98a5f212de0b25451c815f0acf61151f2659f198ee95ec3c695
+source_sha256: 658330f1600a19bf13f86b81fd80b83e5c2aee831cf13c82184f38d3e7ff5a31
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -365,7 +365,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `f.text_field :title` (также  `email_field`, `password_field`, `number_field`, `date_field`, `datetime_local_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`; `password_field` никогда не выводит `value=`; `telephone_field` — это `type="tel"`; Time записывается так, как его читает браузер (`2026-11-10`, `2026-11-10T12:00:00`, `12:00:00.000`) |
 | `f.select :status, ["draft", "published"]` (также  `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | `<select name="post[status]" id="post_status">` с `<option>` на каждый вариант, текущее значение выбрано; варианты — значения, пары `[text, value]` или Hash либо группы `[label, [choices]]` для `<optgroup>`; `multiple: true` называет его `post[status][]` и сначала пишет пустой скрытый input |
 | `f.collection_select :author_id, @authors, :id, :name` | `<select>` с `<option>` на каждую запись, значение и текст читаются из двух методов |
-| `f.fields_for :address, record do \|af\| ... end` | построитель той же формы с полями `post[address][street]` / `id="post_address_street"`, читающий `record` (без него — без значений); без суффикса `_attributes` и без цикла по has_many, так как `accepts_nested_attributes_for` нет |
+| `f.fields_for :address, record do \|af\| ... end` | построитель той же формы с полями `post[address][street]` / `id="post_address_street"`, читающий `record` (без него — без значений); для ассоциации, для которой модель [принимает вложенные атрибуты](models.md#nested-attributes), поля называются `post[comments_attributes][0][body]`, блок повторяется для каждой записи, а сохранённая получает скрытое поле `id` |
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | пустое скрытое поле (`include_hidden: false` его убирает), затем на каждую запись `<input type="checkbox" name="post[tag_ids][]">` (или `radio`, `name="post[author_id]"`) и его `<label>`; отмечены значения из `checked:` (одно или Array) или атрибута; формы с блоком нет |
 | `f.date_select :published_on` (также `datetime_select`, `time_select`) | select-ы `post[published_on(1i)]` (год), `(2i)` (месяц, английские названия, если не `use_month_numbers: true`), `(3i)` (день), а для времени `(4i)` (час) и `(5i)` (минута); `start_year:`, `end_year:` (по умолчанию 5 лет вокруг значения), `include_blank:`, `discard_day:`, `minute_step:`; `time_select` держит дату в скрытых полях. `params.permit(:published_on)` (и `expect`) собирает части в `"2026-03-07"` или `"2026-03-07 09:30:00"` (nil, если часть даты пуста) — Rails делает это при присваивании в модели |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`, отмечен, когда значение совпадает (`checked:` имеет приоритет) |

@@ -204,4 +204,20 @@ test "permit puts date_select's parts back together" do
   assert_nil bad.permit(:d)["d"]
 end
 
+test "permit takes a form's indexed records under a nested key" do
+  p = Cybertrain::Params.new
+  post = p.child!("post")
+  list = post.child!("comments_attributes")
+  list.child!("0").set_value("body", "a")
+  list.child!("0").set_value("evil", "x")
+  list.child!("1").set_value("id", "5")
+  list.child!("1").set_value("_destroy", "1")
+  permitted = post.permit(:title, comments_attributes: [:id, :body, :_destroy])
+  assert_equal({ "comments_attributes" => { "0" => { "body" => "a" }, "1" => { "id" => "5", "_destroy" => "1" } } },
+               permitted)
+  odd = Cybertrain::Params.new
+  odd.child!("meta").child!("x").set_value("source", "rss")
+  assert_equal({ "meta" => {} }, odd.permit(meta: [:source]))
+end
+
 Cybertrain::Test.run!

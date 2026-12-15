@@ -938,6 +938,65 @@ is one more query, and the path must be an association of every type the
 `as:` declarations name. A [through association](#through-associations)
 nests like any other, at two queries for its level.
 
+### Nested attributes
+
+`accepts_nested_attributes_for` lets one form save a record and its
+`has_many` or `has_one` children, as Rails':
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` and `post.update(post_params)` take
+`comments_attributes` as the form sends it (`{"0" => {...}, "1" => {...}}`,
+in key order) or as an Array of Hashes. An entry without an `id` builds a
+new comment; one with an `id` updates that comment, which must belong to
+this post (`Couldn't find Comment with ID=7 for Post with ID=3` otherwise,
+`Cybertrain::RecordNotFound`); with `allow_destroy: true`, a true
+`_destroy` deletes it. `reject_if: :all_blank` skips a new entry whose
+values are all blank. The post's `valid?` validates the children and copies
+their errors as `comments.body` (full message `Comments body can't be
+blank`); `save` writes the post and its children in one transaction, sets
+each child's key to the post's id, and on a failure leaves a new post new.
+For a `has_one`, a new entry replaces the current child, whose key is set to
+NULL when the column allows it and which is deleted otherwise;
+`update_only: true` updates the current child in place instead.
+
+`permit` takes the indexed form, each entry against the list given.
+`f.fields_for :comments` repeats its block for each comment (those being
+assigned, else the saved ones; or the records given as its second
+argument), names the fields `post[comments_attributes][0][body]`, and adds a
+hidden `id` field for a saved one.
+
+Unlike Rails: `belongs_to` and through associations are refused by the
+generator; `reject_if:` takes only `:all_blank` (no lambda or method name)
+and there is no `limit:`; whether a replaced `has_one` child is nullified or
+deleted follows its key column, not `dependent:`; there is no
+`marked_for_destruction?` (`docs/design.md` D151).
+
 ## Validations
 
 ```ruby

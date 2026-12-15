@@ -443,6 +443,7 @@ module Cybertrain
       @model_key = model.nil? ? "" : Inflector.underscore(model.model_name)
       @scope = scope.empty? ? @model_key : scope
       @id_scope = FormBuilder.scope_id(@scope)
+      @nested_record_id = 0
     end
 
     def call_method(name_sym, args, kwargs)
@@ -496,6 +497,59 @@ module Cybertrain
         end
       end
       FormBuilder.new(record, field_name(name))
+    end
+
+    # The builders `f.fields_for :name` yields to, in order. For an
+    # association the model accepts nested attributes for (D151): one per
+    # record, named <scope>[name_attributes][i] for a has_many and
+    # <scope>[name_attributes] for a has_one, each saved one keeping its id
+    # in a hidden field (nested_id_html); the records are those given
+    # (one, or an Array), else the pending or saved children. Otherwise
+    # the one builder of #fields_for.
+    def fields_for_builders(args)
+      raise ArgumentError, "wrong number of arguments for 'fields_for'" if args.empty? || args.size > 2
+
+      name = FormBuilder.value_text(args[0])
+      model = @model
+      kind = model.nil? ? 0 : model.nested_kind__nested(name)
+      out = Array.new(0) { FormBuilder.new(nil, "") }
+      if kind == 0
+        out << fields_for(args)
+        return out
+      end
+      records = Array.new(0) { Cybertrain::Model.new }
+      source = args.size > 1 ? args[1] : model.nested_records__nested(name)
+      case source
+      when Cybertrain::Model then records << source
+      when Array
+        source.each do |r|
+          case r
+          when Cybertrain::Model then records << r
+          end
+        end
+      end
+      base = field_name("#{name}_attributes")
+      records.each_with_index do |rec, i|
+        builder = FormBuilder.new(rec, kind == 2 ? "#{base}[#{i}]" : base)
+        builder.nested_record_id!(rec.persisted? ? rec.id : 0)
+        out << builder
+      end
+      out
+    end
+
+    # The id a nested record's hidden field carries (0: none).
+    def nested_record_id!(id)
+      @nested_record_id = id
+      nil
+    end
+
+    # `<input type="hidden" name="post[comments_attributes][0][id]" ...>`
+    # after a saved nested record's fields; "" otherwise.
+    def nested_id_html
+      return "" if @nested_record_id == 0
+
+      "<input type=\"hidden\" name=\"#{Html.escape(field_name("id"))}\" id=\"#{Html.escape(field_id("id"))}\" " \
+        "value=\"#{@nested_record_id}\" autocomplete=\"off\">"
     end
 
     # Rails' month names, January first (date_select without

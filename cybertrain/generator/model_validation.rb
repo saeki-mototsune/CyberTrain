@@ -239,7 +239,7 @@ module Cybertrain
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
-                  :virtual_readers, :locking_column
+                  :virtual_readers, :locking_column, :nested
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -257,6 +257,20 @@ module Cybertrain
         @virtual_attributes = Array.new(0) { "" }
         @virtual_readers = Array.new(0) { "" }
         @locking_column = ""
+        @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+      end
+
+      # The `accepts_nested_attributes_for` associations
+      # (ModelValidation.nested_of).
+      def assign_nested(list)
+        @nested = list
+        nil
+      end
+
+      # The plan of a nested association's name.
+      def nested_plan(name)
+        @plans.each { |p| return p if p.name == name }
+        raise ArgumentError, "no association #{name}"
       end
 
       # The optimistic locking column (ModelValidation.locking_column_of),
@@ -358,6 +372,7 @@ module Cybertrain
                                        names, validations, counter_columns_on(table, definition, infos))
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
         validated.assign_locking_column(locking_column_of(model, table, infos))
+        validated.assign_nested(nested_of(model, plans, infos))
         validated.assign_virtual_attributes(virtual_attributes(model, table, infos, plans, false),
                                             virtual_attributes(model, table, infos, plans, true))
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
@@ -459,6 +474,35 @@ module Cybertrain
           values << e.enum_values[k]
         end
         nil
+      end
+
+      # The `accepts_nested_attributes_for` associations of `class_name`
+      # (D151), checked: each names a has_many or has_one of the model that
+      # is neither through: nor polymorphic, else ModelScan::Error.
+      def self.nested_of(class_name, plans, infos)
+        out = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          info.nested.each do |n|
+            at = "#{info.file}:#{n.line}: accepts_nested_attributes_for :#{n.name}"
+            found = -1
+            plans.each_with_index { |p, k| found = k if p.declared && p.name == n.name }
+            raise ModelScan::Error, "#{at}: #{class_name} has no association #{n.name}" if found < 0
+
+            plan = plans[found]
+            if plan.kind == :belongs_to
+              raise ModelScan::Error, "#{at}: nested attributes are supported for has_many and has_one only"
+            end
+            raise ModelScan::Error, "#{at}: a through: association cannot take nested attributes" if plan.through?
+            if n.update_only && plan.kind == :has_many
+              raise ModelScan::Error, "#{at}: update_only: is for a has_one"
+            end
+
+            out << n
+          end
+        end
+        out
       end
 
       # The optimistic locking column of `class_name` (D147): the model

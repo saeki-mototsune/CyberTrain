@@ -602,6 +602,9 @@ module I18n
   # @api public
   def self.humanize_attribute(name)
     s = Cybertrain::Key.string_of(name)
+    # `comments.body` (a nested record's error, D151) is "Comments body", as
+    # Rails' full messages.
+    s = s.tr(".", "_")
     base = s.end_with?("_id") && s.length > 3 ? s[0, s.length - 3].to_s : s
     spaced = base.tr("_", " ")
     spaced.capitalize

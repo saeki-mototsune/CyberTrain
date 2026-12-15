@@ -33,6 +33,24 @@ class Event < Cybertrain::Model
     else nil
     end
   end
+
+  # What a model that accepts nested attributes for has_many :places and
+  # has_one :venue answers (D151; generated in an app).
+  def nested_kind__nested(name)
+    case name
+    when "places" then 2
+    when "venue" then 1
+    else 0
+    end
+  end
+
+  def nested_records__nested(name)
+    case name
+    when "places" then [Place.new(4, "Kyoto"), Place.new(5, "Nara")]
+    when "venue" then [Place.new(6, "Osaka")]
+    else nil
+    end
+  end
 end
 
 class Place < Cybertrain::Model
@@ -152,6 +170,24 @@ test "fields_for names the fields under the form's scope" do
   assert_equal "<input type=\"text\" name=\"event[place][city]\" id=\"event_place_city\">", html
   html = render("<%= fields_for :person, place do |pf| %><%= pf.text_field :city %><% end %>", event)
   assert_equal "<input type=\"text\" name=\"person[city]\" id=\"person_city\" value=\"Kyoto &amp; Nara\">", html
+end
+
+test "fields_for an association with nested attributes: one indexed builder per record, and its id" do
+  html = field("f.fields_for :places do |pf| %><%= pf.text_field :city %><% end")
+  expected = "<input type=\"text\" name=\"event[places_attributes][0][city]\" id=\"event_places_attributes_0_city\" " \
+             "value=\"Kyoto\"><input type=\"hidden\" name=\"event[places_attributes][0][id]\" " \
+             "id=\"event_places_attributes_0_id\" value=\"4\" autocomplete=\"off\">" \
+             "<input type=\"text\" name=\"event[places_attributes][1][city]\" id=\"event_places_attributes_1_city\" " \
+             "value=\"Nara\"><input type=\"hidden\" name=\"event[places_attributes][1][id]\" " \
+             "id=\"event_places_attributes_1_id\" value=\"5\" autocomplete=\"off\">"
+  assert_equal expected, html
+  html = field("f.fields_for :venue do |pf| %><%= pf.text_field :city %><% end")
+  expected = "<input type=\"text\" name=\"event[venue_attributes][city]\" id=\"event_venue_attributes_city\" " \
+             "value=\"Osaka\"><input type=\"hidden\" name=\"event[venue_attributes][id]\" " \
+             "id=\"event_venue_attributes_id\" value=\"6\" autocomplete=\"off\">"
+  assert_equal expected, html
+  html = field("f.fields_for :places, place do |pf| %><%= pf.text_field :city %><% end")
+  assert_includes html, "name=\"event[places_attributes][0][city]\""
 end
 
 test "collection_check_boxes and collection_radio_buttons" do

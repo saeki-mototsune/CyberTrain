@@ -170,6 +170,30 @@ module Cybertrain
       raise ParameterMissing, msg
     end
 
+    # Whether this level is a form's list of records
+    # (`post[comments_attributes][0][body]`): nested levels only, each
+    # under an index, as Rails' fields_for_style? reads it.
+    def fields_for_style?
+      return false if @children.empty? || !@values.empty? || !@lists.empty?
+
+      @children.each_key do |k|
+        s = k.start_with?("-") ? k[1, k.size - 1].to_s : k
+        return false if s.empty?
+
+        s.each_byte { |b| return false if b < 48 || b > 57 }
+      end
+      true
+    end
+
+    # Each index's level permitted by the same filters, under its index:
+    # `permit(comments_attributes: [:id, :body])` on
+    # `{"0" => {...}, "1" => {...}}` (D151).
+    def permitted_each(filters)
+      out = Params.permitted_hash
+      @children.each { |k, child| out[k] = child.permitted_by(filters) }
+      out
+    end
+
     # The value date_select / datetime_select / time_select send as
     # `k(1i)` (year) to `k(6i)` (second), put back together as the text a
     # date or datetime column casts: "2026-12-15", or "2026-12-15 10:30:00"
@@ -290,7 +314,9 @@ module Cybertrain
                 out[k] = Params.copy_strings(list) unless list.nil?
               else
                 child = @children[k]
-                out[k] = child.permitted_by(inner) unless child.nil?
+                unless child.nil?
+                  out[k] = child.fields_for_style? ? child.permitted_each(inner) : child.permitted_by(inner)
+                end
               end
             else
               Params.filter_not_array!("permit", k, inner.class.name.to_s)

@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
+source_sha256: 64059c484cc1e4016c48adc137c7770c54f935b302521ee7fcf3e37b6dfe26cf
 ---
 # Modèles et base de données
 
@@ -939,6 +939,43 @@ l’exécution, pas dans le générateur (`docs/design.md` D95). Sous un
 chemin doit être une association de chaque type que nomment les
 déclarations `as:`. Une [association through](#through-associations)
 s’imbrique comme les autres, à deux requêtes pour son niveau.
+
+### Attributs imbriqués
+
+`accepts_nested_attributes_for` permet à un seul formulaire d'enregistrer un enregistrement et ses enfants `has_many` ou `has_one`, comme dans Rails :
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` et `post.update(post_params)` prennent `comments_attributes` tel que le formulaire l'envoie (`{"0" => {...}, "1" => {...}}`, dans l'ordre des clés) ou comme un Array de Hash. Une entrée sans `id` crée un nouveau commentaire ; une entrée avec un `id` met à jour ce commentaire, qui doit appartenir à ce billet (sinon `Cybertrain::RecordNotFound` : `Couldn't find Comment with ID=7 for Post with ID=3`) ; avec `allow_destroy: true`, un `_destroy` vrai le supprime. `reject_if: :all_blank` ignore une nouvelle entrée dont toutes les valeurs sont vides. Le `valid?` du billet valide les enfants et recopie leurs erreurs sous `comments.body` (message complet `Comments body can't be blank`) ; `save` écrit le billet et ses enfants dans une seule transaction, met la clé de chaque enfant à l'id du billet et, en cas d'échec, laisse un nouveau billet nouveau. Pour un `has_one`, une nouvelle entrée remplace l'enfant actuel, dont la clé passe à NULL si la colonne l'autorise et qui est supprimé sinon ; `update_only: true` met plutôt à jour l'enfant actuel sur place.
+
+`permit` accepte la forme indexée, chaque entrée selon la liste donnée. `f.fields_for :comments` répète son bloc pour chaque commentaire (ceux en cours d'affectation, sinon ceux enregistrés ; ou les enregistrements passés en second argument), nomme les champs `post[comments_attributes][0][body]` et ajoute un champ caché `id` pour un enregistrement sauvegardé.
+
+Différences avec Rails : le générateur refuse `belongs_to` et les associations through ; `reject_if:` n'accepte que `:all_blank` (ni lambda ni nom de méthode) et il n'y a pas de `limit:` ; qu'un enfant `has_one` remplacé soit mis à NULL ou supprimé dépend de sa colonne de clé, pas de `dependent:` ; il n'y a pas de `marked_for_destruction?` (`docs/design.md` D151).
 
 ## Validations
 
