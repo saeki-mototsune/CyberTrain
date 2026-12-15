@@ -1,6 +1,7 @@
 require "tmpdir"
 require "cybertrain/test"
 require "cybertrain/cli/toolchain"
+require "cybertrain/cli/console"
 require_relative "support/file_tree"
 
 # Toolchain without a network, a compiler or a real Spinel: the version
@@ -17,6 +18,7 @@ ORIGINAL_PATH = ENV["PATH"].to_s
 ORIGINAL_HOME = ENV["HOME"].to_s
 ENV["CYBERTRAIN_HOME"] = ""
 ENV["CYBERTRAIN_SPINEL_HOME"] = ""
+ENV["CYBERTRAIN_FLUXPINEL"] = ""
 ENV["CC"] = ""
 TAG = Cybertrain::SPINEL_TAG
 Toolchain = Cybertrain::CLI::Toolchain
@@ -49,6 +51,7 @@ def reset_env
   ENV["HOME"] = ORIGINAL_HOME
   ENV["CYBERTRAIN_HOME"] = ""
   ENV["CYBERTRAIN_SPINEL_HOME"] = ""
+  ENV["CYBERTRAIN_FLUXPINEL"] = ""
   ENV["CC"] = ""
 end
 
@@ -436,6 +439,36 @@ test "tail, jobs, quoting and hints" do
   assert_equal "", Toolchain.sh_read("echo partial; false")
   assert_equal "100%", Toolchain.sh_read("echo 100%")
   assert Toolchain.install_hints.size >= 1
+end
+
+# `cybertrain console` (D142): which fluxpinel it runs, and the command line.
+test "fluxpinel: CYBERTRAIN_FLUXPINEL, else one beside the spinel on PATH, else the managed copy" do
+  reset_env
+  ENV["CYBERTRAIN_HOME"] = "home"
+  ENV["PATH"] = here("good")
+  assert_equal "", Toolchain.fluxpinel
+  assert_equal here("home/spinel/#{TAG}/fluxpinel/bin/fluxpinel"), Toolchain.managed_fluxpinel
+  mkdir_p("home/spinel/#{TAG}/fluxpinel/bin")
+  managed_script = "#!/bin/sh\n" # before the path (rule 65)
+  File.write(Toolchain.managed_fluxpinel, managed_script)
+  File.chmod(0o755, Toolchain.managed_fluxpinel)
+  assert_equal Toolchain.managed_fluxpinel, Toolchain.fluxpinel
+  beside_script = "#!/bin/sh\n"
+  File.write("good/fluxpinel", beside_script)
+  File.chmod(0o755, "good/fluxpinel")
+  assert_equal here("good/fluxpinel"), Toolchain.fluxpinel
+  ENV["CYBERTRAIN_FLUXPINEL"] = "elsewhere/fluxpinel"
+  assert_equal here("elsewhere/fluxpinel"), Toolchain.fluxpinel
+  File.delete("good/fluxpinel")
+  reset_env
+end
+
+test "console: the -I directories of spin flags, and the fluxpinel command line" do
+  flags = "-I /fw -I/pkgs/spinel-http-0.3.0 -O2 -I /app\n"
+  dirs = Cybertrain::CLI::Console.load_path(flags)
+  assert_equal ["/fw", "/pkgs/spinel-http-0.3.0", "/app"], dirs
+  assert_equal [], Cybertrain::CLI::Console.load_path("")
+  puts Cybertrain::CLI::Console.command_line("/opt/fluxpinel", dirs, "blog")
 end
 
 Cybertrain::Test.run!

@@ -23,4 +23,7 @@ error: cannot build Spinel 2026.12.14.16721: missing a directory to keep Spinel 
 error: odd:dir cannot go on PATH: its name contains ':'
 ok   setup needs a home for the managed copy, and a directory PATH can hold
 ok   tail, jobs, quoting and hints
-18 tests, 155 assertions, 0 failures
+ok   fluxpinel: CYBERTRAIN_FLUXPINEL, else one beside the spinel on PATH, else the managed copy
+'/opt/fluxpinel' -I'/fw' -I'/pkgs/spinel-http-0.3.0' -I'/app' -r cybertrain/console/fluxpinel 'bin/blog.rb' console
+ok   console: the -I directories of spin flags, and the fluxpinel command line
+20 tests, 162 assertions, 0 failures

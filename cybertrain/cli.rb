@@ -8,11 +8,11 @@
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
-#   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | build | spin ARGS...
+#   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | build | spin ARGS...
 #   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
-#   cybertrain secret [--hex] | setup [--force] | doctor | version | help
+#   cybertrain secret [--hex] | setup [--force] [--fluxpinel] | doctor | version | help
 #
 # Every command that runs spin first puts a Spinel of the pinned release on
 # PATH (Toolchain.ensure!), installing it under ~/.cybertrain the first time.
@@ -39,6 +39,7 @@ require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
 require "cybertrain/cli/update"
 require "cybertrain/cli/importmap"
+require "cybertrain/cli/console"
 
 module Cybertrain
   module CLI
@@ -147,6 +148,13 @@ module Cybertrain
             when a Ruby file is newer than build/bin/NAME; spin run NAME
             [-- PORT]). The native CLI that `spin install` builds always
             runs this one.
+        cybertrain console
+            IRB over the application in the current directory, as Rails'
+            console: generate, then Fluxpinel (Spinel's Ruby interpreter)
+            runs bin/NAME.rb's console command from the sources, with IRB
+            in place of the compiled console's expressions. Nothing is
+            compiled; the first run builds Fluxpinel under ~/.cybertrain
+            (CYBERTRAIN_FLUXPINEL names another one).
         cybertrain build
             Build NAME with app/views embedded (generate with
             --embed-views; spin build NAME; generate) and assemble dist/
@@ -202,11 +210,13 @@ module Cybertrain
             CYBERTRAIN_ENCRYPTION_KEY (encrypts the columns of `encrypts`).
             Both are 64 hex digits (32 random bytes). Keep the encryption
             key: data encrypted with it cannot be read without it.
-        cybertrain setup [--force]
+        cybertrain setup [--force] [--fluxpinel]
             Install Spinel #{Cybertrain::SPINEL_TAG} into ~/.cybertrain (CYBERTRAIN_HOME)
             unless a spinel of that release is already on PATH, and print
             the PATH line for ~/.cybertrain/bin. The commands above do the
             install by themselves the first time they need spin.
+            --fluxpinel: also install Fluxpinel, which `cybertrain console`
+            runs (it needs libffi), unless there is one already.
         cybertrain doctor
             Check git, make, curl, the prism gem, whether the ruby on PATH
             loads fiddle (the CRuby preview), the C compiler, the SQLite,
@@ -232,6 +242,7 @@ module Cybertrain
       when "db" then run_in_app(unpinned) { |_name| run_db(argv) }
       when "server" then run_in_app(unpinned) { |name| run_server(name, argv) }
       when "build" then run_in_app(unpinned) { |name| build_app(name) }
+      when "console" then run_in_app(unpinned) { |name| run_console(name, argv) }
       when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
       when "update" then run_update(argv)
       when "importmap" then Importmap.run(".", argv[1, argv.size - 1])
@@ -466,6 +477,14 @@ module Cybertrain
     def self.build_app(name)
       Build.require_dist_name!(name)
       Toolchain.ensure! ? Build.run(".", name) : 1
+    end
+
+    # `cybertrain console`: Console.run's steps (generate, the fluxpinel to
+    # run, IRB over bin/NAME.rb), once the toolchain is on PATH.
+    def self.run_console(name, argv)
+      return 1 unless Toolchain.ensure!
+
+      Console.run(".", name, argv[1, argv.size - 1])
     end
 
     # `cybertrain spin ARGS...`: spin from the pinned toolchain, wherever

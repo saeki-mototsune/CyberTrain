@@ -418,7 +418,7 @@ ok   CLI new defaults to this version's release tag
 ok   new bootstraps the app with spin lock, then gen built in debug mode
 usage: cybertrain spin ARGS... (for example: cybertrain spin test)
 usage: cybertrain doctor
-usage: cybertrain setup [--force]
+usage: cybertrain setup [--force] [--fluxpinel]
 ok   CLI spin needs arguments
 error: blog already exists
 error: 'Bad Name' is not a valid app name (lowercase letters, digits and _)

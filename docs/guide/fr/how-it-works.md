@@ -1,5 +1,5 @@
 ---
-source_sha256: b562dc2adfe415401c7676fc38e9495c436a9be2c91e733626944f39c938f048
+source_sha256: 923bb64e46913ea87b6864e43139e692339363792b9fb671b1e0145207b2c759
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -149,7 +149,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` (ou `mysql` sur MySQL) ([La console](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` évalue le langage d’expressions des templates sur les modèles (Spinel n’a pas d’`eval`, donc pas de Ruby)&nbsp;; `./<app> dbconsole` ouvre `sqlite3` (ou `mysql` sur MySQL) ([La console](background-and-operations.md#the-console))&nbsp;; en développement, `cybertrain console` est IRB, exécuté par Fluxpinel ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` dans `bin/<app>.rb`&nbsp;: `./<app> name ARGS` la lance avec la base de données connectée |
 | `config/application.rb` requiert les railties que l’application utilise | `bin/<app>.rb` et `bin/db.rb` requièrent `cybertrain/core` et les [sous-systèmes](#subsystems) que l’application utilise&nbsp;; `require "cybertrain"` les charge tous |
 | Modifiez le code, l’application en cours d’exécution le prend en compte | Les modifications Ruby apparaissent tout de suite grâce à un aperçu CRuby&nbsp;; le binaire compilé reprend le port quand sa compilation se termine (`cybertrain server`) |

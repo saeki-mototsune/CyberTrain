@@ -1,5 +1,5 @@
 ---
-source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
+source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -384,7 +384,10 @@ Ctrl-C его останавливает.
 > `cybertrain spin run blog -- console` (`./blog console` после сборки)
 > вычисляет выражения шаблонов над моделями, например
 > `Article.where(title: "x").count`, а `dbconsole` открывает `sqlite3`
-> ([Консоль](background-and-operations.md#the-console)). Изменения в Ruby требуют
+> ([Консоль](background-and-operations.md#the-console)). В режиме разработки
+> `cybertrain console` открывает IRB над приложением, интерпретируемым Fluxpinel
+> ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
+> Изменения в Ruby требуют
 > пересборки: в режиме разработки `cybertrain server` сразу отвечает на них из
 > CRuby-превью и передаёт порт скомпилированному бинарному файлу, когда его
 > сборка завершится. В режиме разработки представления

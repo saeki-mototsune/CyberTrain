@@ -1,5 +1,5 @@
 ---
-source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
+source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -395,7 +395,9 @@ Ctrl-C l’arrête.
 > `cybertrain spin run blog -- console` (`./blog console` une fois compilé)
 > évalue des expressions de template sur les modèles, comme
 > `Article.where(title: "x").count`, et `dbconsole` ouvre `sqlite3`
-> ([La console](background-and-operations.md#the-console)). Les
+> ([La console](background-and-operations.md#the-console)). En développement,
+> `cybertrain console` ouvre IRB sur l’application, interprétée par Fluxpinel
+> ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)). Les
 > modifications Ruby demandent une recompilation&nbsp;: en développement,
 > `cybertrain server` y répond tout de suite par un aperçu CRuby et passe le
 > port au binaire compilé quand sa compilation se termine. En développement,

@@ -373,7 +373,10 @@ Ctrl-C stops it.
 > `cybertrain spin run blog -- console` (`./blog console` once built)
 > evaluates template expressions over the models, such as
 > `Article.where(title: "x").count`, and `dbconsole` opens `sqlite3`
-> ([The console](background-and-operations.md#the-console)). Ruby changes need a
+> ([The console](background-and-operations.md#the-console)). In development,
+> `cybertrain console` opens IRB over the application, interpreted by Fluxpinel
+> ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
+> Ruby changes need a
 > rebuild: in development `cybertrain server` answers them at once from a CRuby
 > preview and hands the port to the compiled binary when its build finishes. In
 > development views are parsed from disk per request, so editing one needs no

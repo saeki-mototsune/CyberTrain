@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: b562dc2adfe415401c7676fc38e9495c436a9be2c91e733626944f39c938f048
+source_sha256: 923bb64e46913ea87b6864e43139e692339363792b9fb671b1e0145207b2c759
 ---
 
 # Как это работает
@@ -342,7 +342,7 @@ spin (`SPIN_DEBUG=1`, `-O0`): они работают миллисекунды, 
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` (или `mysql` на MySQL) ([Консоль](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` (или `mysql` на MySQL) ([Консоль](background-and-operations.md#the-console)); в режиме разработки `cybertrain console` — это IRB, запущенный Fluxpinel ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` в `bin/<app>.rb`: `./<app> name ARGS` запускает её с подключённой базой данных |
 | `config/application.rb` требует railtie, которые использует приложение | `bin/<app>.rb` и `bin/db.rb` требуют `cybertrain/core` и [подсистемы](#subsystems), которые использует приложение; `require "cybertrain"` — это все они |
 | Правите код — запущенное приложение подхватывает изменения | Изменения Ruby видны сразу через CRuby-превью; скомпилированный бинарный файл забирает порт, когда его сборка завершится (`cybertrain server`) |

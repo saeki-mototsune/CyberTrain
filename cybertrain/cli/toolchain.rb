@@ -188,14 +188,30 @@ module Cybertrain
       # exit code.
       def self.setup(args)
         force = false
+        with_fluxpinel = false
         args.each do |arg|
           if arg == "--force"
             force = true
+          elsif arg == "--fluxpinel"
+            with_fluxpinel = true
           else
-            puts "usage: cybertrain setup [--force]"
+            puts "usage: cybertrain setup [--force] [--fluxpinel]"
             return 1
           end
         end
+        code = setup_spinel(force)
+        return code unless code == 0 && with_fluxpinel
+        return 1 unless ensure!
+
+        found = ensure_fluxpinel!
+        return 1 if found == ""
+
+        puts "fluxpinel (cybertrain console): #{found}"
+        0
+      end
+
+      # `cybertrain setup`'s Spinel part: the exit code.
+      def self.setup_spinel(force)
         explicit = explicit_bin_dir
         unless explicit == ""
           puts "note: --force is ignored while CYBERTRAIN_SPINEL_HOME is set" if force
@@ -349,6 +365,126 @@ module Cybertrain
         ensure
           release_lock
         end
+      end
+
+      # ---- Fluxpinel (cybertrain console) -------------------------------
+
+      # Fluxpinel, the Ruby interpreter on Spinel's runtime, runs
+      # `cybertrain console` (docs/design.md D142). Spinel's `make install`
+      # does not install it, so the managed copy has its own prefix beside
+      # Spinel's: fluxpinel/'s `make install` puts `ruby` and `irb` links
+      # beside it too, which must never shadow the CRuby on PATH.
+      def self.fluxpinel_prefix
+        File.join(prefix, "fluxpinel")
+      end
+
+      def self.managed_fluxpinel
+        File.join(fluxpinel_prefix, "bin", "fluxpinel")
+      end
+
+      # The fluxpinel to run, "" when none: CYBERTRAIN_FLUXPINEL, else one
+      # beside the spinel on PATH (a Spinel checkout after `make
+      # fluxpinel`), else the managed copy. Call after ensure!, which puts
+      # the pinned spinel on PATH.
+      def self.fluxpinel
+        given = ENV["CYBERTRAIN_FLUXPINEL"].to_s
+        return File.expand_path(given) unless given == ""
+
+        spinel = spinel_on_path
+        unless spinel == ""
+          beside = File.join(File.dirname(spinel), "fluxpinel")
+          return beside if File.file?(beside) && File.executable?(beside)
+        end
+        managed = managed_fluxpinel
+        return managed if File.file?(managed) && File.executable?(managed)
+
+        ""
+      end
+
+      # The fluxpinel to run, installing the managed copy when there is
+      # none. "" after explaining when it could not.
+      def self.ensure_fluxpinel!
+        found = fluxpinel
+        unless found == ""
+          return found if File.file?(found) && File.executable?(found)
+
+          puts "error: CYBERTRAIN_FLUXPINEL=#{ENV["CYBERTRAIN_FLUXPINEL"]} is not an executable file"
+          return ""
+        end
+        return "" unless install_fluxpinel
+
+        managed_fluxpinel
+      end
+
+      # Builds the pinned release's Fluxpinel into fluxpinel_prefix: a fresh
+      # clone of the tag (the Spinel install removes its source), Spinel's
+      # build, which Fluxpinel links, and fluxpinel/'s `make install`, which
+      # fetches IRB's libraries from rubygems.org. Its tools read their
+      # sources as UTF-8, so the steps run under a UTF-8 locale.
+      def self.install_fluxpinel
+        unless home_problem == ""
+          puts "error: cannot build Fluxpinel: missing #{home_problem}"
+          return false
+        end
+        problems = missing_requirements
+        problems << "the libffi headers and library" unless problems.include?("a C compiler (#{cc})") || ffi_ok?
+        unless problems.empty?
+          puts "error: cannot build Fluxpinel: missing #{problems.join(", ")}"
+          install_hints.each { |line| puts "  #{line}" }
+          return false
+        end
+        return false unless take_lock
+
+        begin
+          managed = managed_fluxpinel
+          return true if File.file?(managed) && File.executable?(managed) # built while we waited
+
+          src = "#{src_dir}-fluxpinel"
+          puts "Installing Fluxpinel (Spinel #{tag}) into #{fluxpinel_prefix} (one-time; a few minutes)"
+          puts "  log: #{log_path}"
+          system("mkdir -p #{Shell.quote(File.dirname(log_path))} #{Shell.quote(File.dirname(src))} 2>/dev/null")
+          system("rm -rf #{Shell.quote(src)}")
+          begin
+            File.write(log_path, "")
+          rescue StandardError
+            puts "error: cannot write #{log_path}; set CYBERTRAIN_HOME to a writable directory"
+            return false
+          end
+          utf8 = "LANG=C.UTF-8 LC_ALL=C.UTF-8"
+          steps = [
+            ["clone", "git clone -q --depth 1 --branch #{tag} #{SPINEL_GIT} #{Shell.quote(src)}"],
+            ["deps", "cd #{Shell.quote(src)} && make deps"],
+            ["build", "cd #{Shell.quote(src)} && make -j#{jobs}"],
+            ["install", "cd #{Shell.quote(src)}/fluxpinel && #{utf8} make install PREFIX=#{Shell.quote(fluxpinel_prefix)}"]
+          ]
+          steps.each do |step|
+            return false unless still_holding_lock
+
+            puts "  #{step[0]}: #{step[1]}"
+            next if system("(#{step[1]}) >> #{Shell.quote(log_path)} 2>&1")
+
+            puts "error: Fluxpinel #{step[0]} failed; the last lines of #{log_path}:"
+            tail(log_path, 25).each { |line| puts "  | #{line}" }
+            return false
+          end
+          system("rm -rf #{Shell.quote(src)}") unless ENV["CYBERTRAIN_KEEP_SRC"].to_s == "1"
+          unless File.file?(managed) && File.executable?(managed)
+            puts "error: the install finished but #{managed} is not there (see #{log_path})"
+            return false
+          end
+          puts "installed fluxpinel in #{File.dirname(managed)}"
+          true
+        ensure
+          release_lock
+        end
+      end
+
+      # libffi's header and library, which Fluxpinel's FFI calls through.
+      def self.ffi_ok?
+        return true if compiles?("ffi.h", "ffi_prep_cif != 0 ? 0 : 1", "-lffi")
+
+        flags = sh_read("pkg-config --cflags --libs libffi 2>/dev/null")
+        flags != "" && compiles?("ffi.h", "ffi_prep_cif != 0 ? 0 : 1", flags)
       end
 
       # What stops the managed copy from living under `home`: no home at

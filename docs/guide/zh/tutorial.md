@@ -1,5 +1,5 @@
 ---
-source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
+source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -259,7 +259,7 @@ gen（`build/bin/gen`，由 `bin/gen.rb` 编译而来）读取 `db/schema.rb` �
 > [!RULE]
 > ### 控制台不是 Ruby
 >
-> `rails console` 没有完全对应的功能：Spinel 没有 `eval`。`cybertrain spin run blog -- console`（构建之后为 `./blog console`）在模型上求值模板表达式，例如 `Article.where(title: "x").count`，而 `dbconsole` 打开 `sqlite3`（[控制台](background-and-operations.md#the-console)）。修改 Ruby 代码需要重新构建：开发时 `cybertrain server` 会立即通过 CRuby 预览响应这些修改，并在构建完成后把端口交给编译好的二进制文件。开发时视图在每次请求时从磁盘解析，所以修改视图无需重新构建；`cybertrain build` 会为生产环境把它们嵌入。
+> `rails console` 没有完全对应的功能：Spinel 没有 `eval`。`cybertrain spin run blog -- console`（构建之后为 `./blog console`）在模型上求值模板表达式，例如 `Article.where(title: "x").count`，而 `dbconsole` 打开 `sqlite3`（[控制台](background-and-operations.md#the-console)）。开发时，`cybertrain console` 通过 Fluxpinel 解释执行，在应用之上打开 IRB（[开发环境中的 Ruby 控制台](background-and-operations.md#a-ruby-console-in-development)）。修改 Ruby 代码需要重新构建：开发时 `cybertrain server` 会立即通过 CRuby 预览响应这些修改，并在构建完成后把端口交给编译好的二进制文件。开发时视图在每次请求时从磁盘解析，所以修改视图无需重新构建；`cybertrain build` 会为生产环境把它们嵌入。
 
 <!-- step 08 #scaffold-comment stage: 你编写 · `db/migrate/`, `app/` -->
 ## 生成评论脚手架
