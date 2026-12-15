@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
+source_sha256: 99870f05f77a6d05ee4934d294a775cd918c8f26a6b580638373fd47951332f5
 ---
 # Modèles et base de données
 
@@ -1519,11 +1519,26 @@ end
 
 La connexion revient à `NORMAL` quand elle retourne au pool, y compris quand le bloc lève une exception, et les autres connexions et threads restent en `NORMAL` pendant ce temps. Le coût est un `fsync` du WAL par commit de ce genre&nbsp;: quelques dixièmes de milliseconde sur un SSD local, davantage sur un disque réseau ou cloud, et le worker du thread n’exécute rien d’autre pendant l’attente. Réservez-le aux commits qui en ont besoin&nbsp;; les transactions sans lui ne changent pas. Mettez-le sur la transaction la plus externe&nbsp;: SQLite synchronise au `COMMIT` le plus externe et ne peut pas changer le niveau à l’intérieur d’une transaction, si bien qu’une transaction `durable: true` imbriquée dans une transaction qui ne l’est pas lève `Cybertrain::DB::Error` avant que son bloc ne s’exécute (imbriquée dans une transaction durable, elle s’y joint simplement). Sur MySQL, il n’a aucun effet&nbsp;: un `COMMIT` est écrit comme le dit le réglage `innodb_flush_log_at_trx_commit` du serveur, dont la valeur par défaut (1) synchronise chaque commit.
 
+Comme dans Rails, l’appel renvoie la valeur du bloc. Lever `Cybertrain::DB::Rollback` annule la transaction sans erreur (l’appel renvoie nil)&nbsp;; toute autre exception l’annule et continue. Un `DB.transaction` imbriqué dans le bloc rejoint la transaction externe&nbsp;: seule la plus externe fait le commit, et une exception qui sort du bloc externe annule tout. `requires_new: true` sur l’appel imbriqué crée plutôt un savepoint&nbsp;: une exception sortie de son bloc n’annule que jusqu’au savepoint.
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 En quoi elle diffère du `transaction` de Rails, et ce qu’il faut éviter&nbsp;:
 
-- Elle renvoie nil plutôt que la valeur du bloc.
-- On en sort en levant une exception, qui est relevée après l’annulation (Rails en sort avec `raise ActiveRecord::Rollback`).
-- Un `DB.transaction` imbriqué dans le bloc rejoint la transaction externe&nbsp;: seule la plus externe fait le commit, une exception n’importe où annule tout, et il n’y a pas de savepoints (pas de `requires_new: true`).
+- L’exception est `Cybertrain::DB::Rollback`, pas `ActiveRecord::Rollback`. Comme dans Rails, levée dans un appel imbriqué sans `requires_new: true`, elle y est absorbée et n’annule rien.
+- Un enregistrement sauvegardé dans un savepoint annulé reçoit quand même ses callbacks `after_commit` quand la transaction externe fait son commit.
 - `c.transaction { }` ne peut pas être appelé sur le `c` passé au bloc sous Spinel&nbsp;: imbriquez `DB.transaction`, ou utilisez la forme sans bloc ci-dessous.
 - Un `DB.transaction` appelé dans un bloc `DB.with` (qui n’est pas une transaction) emprunte une seconde connexion&nbsp;: avec un pool d’une seule connexion (`:memory:` compris), il attend alors indéfiniment. Ouvrez d’abord la transaction et faites le travail à l’intérieur.
 - Ne rattrapez pas une erreur de base de données dans le bloc pour continuer. Après «&nbsp;database or disk is full&nbsp;», une erreur d’E/S ou un délai d’attente de verrou dépassé, SQLite peut annuler toute la transaction de lui-même. Chaque instruction suivante du bloc lève alors `Cybertrain::DB::Error` («&nbsp;the enclosing transaction is no longer open&nbsp;») au lieu d’être validée seule, et la transaction lève une exception à la fin du bloc. Laissez l’erreur sortir du bloc et, si besoin, recommencez toute la transaction. Une transaction ouverte avec `c.exec_script("BEGIN")` est traitée de la même façon jusqu’à ce que `COMMIT`, `END` ou `ROLLBACK` la termine&nbsp;; ce `ROLLBACK` réussit alors sans rien faire, puisque SQLite a déjà annulé la transaction.

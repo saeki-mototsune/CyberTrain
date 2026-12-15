@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 7b4bf5a184b5a67fd8938e4e02d6778cb1ba0b63f8c4a0c3d30880441879e437
+source_sha256: 9a81d0050784d363ab3d1072a01fb8618dfb5241fb34b1e8f2831c0a3d384d7e
 ---
 
 # Как это работает
@@ -373,7 +373,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Сессия хранит любой сериализуемый через Marshal объект | Значения сессии — только строки (String), в cookie, зашифрованной AES-256-GCM, как cookie store в Rails ([Cookies и сессия](requests.md#cookies-and-the-session)) |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` — массив строк, сопоставляемых по подстроке без учёта регистра (без Regexp и лямбд); применяется к логу запросов и странице ошибок в режиме разработки ([Фильтруемые параметры](configuration.md#configuration-and-environment-variables)) |
 | Множество адаптеров баз данных | SQLite через FFI или MySQL 8.0 через собственный клиент фреймворка; один на сборку, его выбирает точка входа, которую подключает `bin/NAME.rb` ([MySQL](models.md#mysql)) |
-| `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | `Article.transaction { \|c\| ... }` передаёт в блок соединение и возвращает nil; выходят из неё, возбуждая исключение; вложенные вызовы присоединяются к внешней транзакции, точек сохранения нет ([Транзакции](models.md#transactions)) |
+| `Article.transaction { ... }` возвращает значение блока; `raise ActiveRecord::Rollback`; точки сохранения `requires_new: true` | То же, с `Cybertrain::DB::Rollback`; блок получает соединение ([Транзакции](models.md#transactions)) |
 | `has_many :through`, enum, STI, полиморфные ассоциации | STI не реализован; enum пишется `enum :role, %i[...]` с опциями Rails ([Перечисления](models.md#enums)); `has_many`, `has_one` и `belongs_to` выводятся из внешних ключей или однострочных объявлений, с `dependent:`, `counter_cache:`, одноуровневым `has_many ... through:` только для чтения (без `has_one :through`), полиморфными `belongs_to ... polymorphic: true` и `has_many ... as:` и вложенными `includes` ([Ассоциации](models.md#associations)) |
 | `pluck(:a)`, `maximum(:a)`, `group(:a).sum(:b)`, `upsert`, `update_counters`, `where(created_at: t1..t2)` | Типизированные варианты, потому что у метода Spinel один тип возвращаемого значения: `pluck_int` и ему подобные, `maximum_int`, `sum_float_by`, `upsert`, `increment(:col, by: n)`; диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)) |
 | Любое имя столбца; ассоциация может затенить `errors` | Только идентификаторы ASCII; столбец, названный как метод фреймворка или ключевое слово Ruby, генерируется как `<column>_column`, конфликтующая ассоциация — под запасным именем ([Имена столбцов](models.md#column-names)) |

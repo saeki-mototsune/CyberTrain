@@ -1565,14 +1565,36 @@ effect: a `COMMIT` is flushed as the server's
 `innodb_flush_log_at_trx_commit` says, and its default (1) syncs every
 commit.
 
+As in Rails, the call answers the block's value. Raising
+`Cybertrain::DB::Rollback` rolls the transaction back without an error
+(the call answers nil); any other exception rolls it back and goes on. A
+`DB.transaction` nested in the block joins the outer one: only the
+outermost commits, and an exception that leaves the outer block rolls
+everything back. `requires_new: true` on the nested call makes a
+savepoint instead: an exception out of its block rolls back to the
+savepoint only.
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 Where it differs from Rails' `transaction`, and what to avoid:
 
-- It returns nil rather than the block's value.
-- It is left by raising, and the exception is re-raised after the rollback
-  (Rails leaves one with `raise ActiveRecord::Rollback`).
-- A `DB.transaction` nested in the block joins the outer one: only the
-  outermost commits, a raise anywhere rolls everything back, and there are
-  no savepoints (no `requires_new: true`).
+- The exception is `Cybertrain::DB::Rollback`, not
+  `ActiveRecord::Rollback`. As in Rails, raised in a nested call without
+  `requires_new: true` it is swallowed there and rolls nothing back.
+- A record saved inside a savepoint that rolled back still gets its
+  `after_commit` callbacks when the outer transaction commits.
 - `c.transaction { }` cannot be called on the yielded `c` under Spinel: nest
   `DB.transaction`, or use the block-free form below.
 - A `DB.transaction` called inside a `DB.with` block (which is not a

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 7b4bf5a184b5a67fd8938e4e02d6778cb1ba0b63f8c4a0c3d30880441879e437
+source_sha256: 9a81d0050784d363ab3d1072a01fb8618dfb5241fb34b1e8f2831c0a3d384d7e
 ---
 # 工作原理
 
@@ -170,7 +170,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 会话可以保存任何序列化的对象 | 会话的值只能是 String，与 Rails 的 cookie store 一样存放在用 AES-256-GCM 加密的 cookie 中（[Cookie 与会话](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` 是一个 String 数组，按子串不区分大小写地匹配（不支持正则表达式或 lambda）；它作用于请求日志和开发时的错误页面（[过滤的参数](configuration.md#configuration-and-environment-variables)） |
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
-| `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | `Article.transaction { \|c\| ... }` 把连接传给块并返回 nil；通过抛出异常退出；嵌套调用加入外层事务，没有保存点（[事务](models.md#transactions)） |
+| `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |
 | `has_many :through`、枚举、STI、多态关联 | STI 未实现；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或一行声明，支持 `dependent:`、`counter_cache:`、只读的一层 `has_many ... through:`（没有 `has_one :through`）、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](models.md#associations)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 带类型的版本，因为 Spinel 的方法只有一种返回类型：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`；Time 的范围写作 `where_between`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |

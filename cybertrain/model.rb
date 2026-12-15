@@ -971,9 +971,10 @@ module Cybertrain
     #
     # As with ActiveRecord, the transaction is the database's, not the
     # model's: `Article.transaction` and `Comment.transaction` are the same.
-    # Unlike ActiveRecord it returns nil rather than the block's value, a
-    # `save` returning false does not roll anything back (raise, or use
-    # `save!`), and there is no `ActiveRecord::Rollback`.
+    # It answers the block's value; `raise Cybertrain::DB::Rollback` rolls
+    # back without an error, and `requires_new: true` nests a savepoint
+    # (docs/design.md D158). As in ActiveRecord, a `save` returning false
+    # does not roll anything back (raise, or use `save!`).
     # @param immediate [Boolean] BEGIN IMMEDIATE instead of BEGIN (SQLite;
     #   ignored on MySQL, where it does not serialize a read-then-write
     #   block: see {Cybertrain::DB.transaction})
@@ -981,11 +982,12 @@ module Cybertrain
     #   that it survives a power loss or an OS crash (SQLite's
     #   `synchronous = FULL` for this transaction only; ignored on MySQL:
     #   see {Cybertrain::DB.transaction})
+    # @param requires_new [Boolean] a savepoint when nested
     # @yieldparam conn [Cybertrain::DB::Connection]
-    # @return [nil]
+    # @return [Object, nil] the block's value
     # @api public
-    def self.transaction(immediate: false, durable: false, &block)
-      Cybertrain::DB.transaction(immediate: immediate, durable: durable, &block)
+    def self.transaction(immediate: false, durable: false, requires_new: false, &block)
+      Cybertrain::DB.transaction(immediate: immediate, durable: durable, requires_new: requires_new, &block)
     end
 
     # --- hooks every generated subclass overrides ---------------------------

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
+source_sha256: 99870f05f77a6d05ee4934d294a775cd918c8f26a6b580638373fd47951332f5
 ---
 # モデルとデータベース
 
@@ -924,11 +924,26 @@ end
 
 接続はプールに戻るときに `NORMAL` に戻ります。ブロックが例外を投げたときも同じで、その間ほかの接続やスレッドは `NORMAL` のままです。費用はそうしたコミットごとに WAL の `fsync` 1 回です。ローカルの SSD で 1 ミリ秒に満たない程度（0.3 ミリ秒前後）、ネットワークやクラウドのディスクではそれ以上かかり、待つ間スレッドのワーカーはほかに何も実行しません。必要なコミットだけに使ってください。付けないトランザクションは何も変わりません。いちばん外側のトランザクションに付けてください。SQLite はいちばん外側の `COMMIT` で同期し、トランザクションの中では設定を変えられないので、`durable: true` でないトランザクションの中に入れ子にした `durable: true` のトランザクションは、ブロックを実行する前に `Cybertrain::DB::Error` を投げます（`durable: true` のトランザクションの中なら、そのまま合流します）。MySQL では効果はありません。`COMMIT` はサーバーの `innodb_flush_log_at_trx_commit` に従って書き出され、その既定値（1）はコミットごとに同期します。
 
+Rails と同じく、呼び出しはブロックの値を返します。`Cybertrain::DB::Rollback` を出すと、エラーにならずにトランザクションがロールバックされます（呼び出しは nil を返します）。それ以外の例外はロールバックしてそのまま外へ出ます。ブロックの中でネストした `DB.transaction` は外側のものに合流します：コミットするのは最も外側だけで、外側のブロックから出た例外はすべてをロールバックします。ネストした呼び出しに `requires_new: true` を付けると代わりにセーブポイントを作り、そのブロックから出た例外はセーブポイントまでだけをロールバックします。
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 Rails の `transaction` と異なる点と、避けるべきこと：
 
-- ブロックの値ではなく nil を返します。
-- 抜けるには例外を出します。例外はロールバックの後に出し直されます（Rails では `raise ActiveRecord::Rollback` で抜けます）。
-- ブロックの中でネストした `DB.transaction` は外側のものに合流します：コミットするのは最も外側だけで、どこで例外が出てもすべてロールバックされ、セーブポイントはありません（`requires_new: true` はありません）。
+- 例外は `ActiveRecord::Rollback` ではなく `Cybertrain::DB::Rollback` です。Rails と同じく、`requires_new: true` なしのネストした呼び出しの中で出すと、そこで握りつぶされて何もロールバックされません。
+- ロールバックされたセーブポイントの中で保存したレコードも、外側のトランザクションがコミットすると `after_commit` コールバックが走ります。
 - Spinel では、渡された `c` に対して `c.transaction { }` は呼べません：`DB.transaction` をネストするか、下のブロックを使わない形を使ってください。
 - `DB.with` のブロック（これはトランザクションではありません）の中で呼んだ `DB.transaction` は、2 つ目の接続を借ります：接続が 1 つだけのプール（`:memory:` も含む）では、そのまま永遠に待ち続けます。先にトランザクションを開き、その中で処理を行ってください。
 - ブロックの中でデータベースのエラーを rescue して処理を続けないでください。「database or disk is full」や I/O エラー、ロック待ちのタイムアウトの後、SQLite はトランザクション全体を自分でロールバックすることがあります。そうなると、ブロック内のその後の文は単独でコミットされる代わりに `Cybertrain::DB::Error`（「the enclosing transaction is no longer open」）を出し、ブロックの終わりでトランザクションも例外を出します。エラーはブロックの外に出し、必要ならトランザクション全体をやり直してください。`c.exec_script("BEGIN")` で開いたトランザクションも、`COMMIT`、`END`、`ROLLBACK` で終えるまで同じ扱いになります。このときの `ROLLBACK` は、SQLite がすでにトランザクションをロールバックしているので、何もせずに成功します。

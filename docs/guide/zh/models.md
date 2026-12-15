@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 64a1650b7aa1078560833c5d33748804cf1e99e790c60399ab54da9bdf7d0ebb
+source_sha256: 99870f05f77a6d05ee4934d294a775cd918c8f26a6b580638373fd47951332f5
 ---
 # 模型与数据库
 
@@ -913,11 +913,26 @@ end
 
 连接回到池中时恢复为 `NORMAL`，块抛出异常时也是如此，在此期间其他连接和线程保持 `NORMAL`。代价是每次这样的提交对 WAL 做一次 `fsync`：在本地 SSD 上为零点几毫秒，在网络或云磁盘上更多，等待期间该线程的 worker 不运行其他任何东西。只在需要的提交上使用它；不带它的事务没有任何变化。请把它放在最外层的事务上：SQLite 在最外层的 `COMMIT` 时同步，且不能在事务内部更改级别，所以嵌套在非 durable 事务中的 `durable: true` 事务会在其块运行之前抛出 `Cybertrain::DB::Error`（嵌套在 durable 事务中时，它只是加入其中）。在 MySQL 上它没有效果：`COMMIT` 按服务器的 `innodb_flush_log_at_trx_commit` 写出，其默认值（1）每次提交都会同步。
 
+与 Rails 一样，调用返回块的值。抛出 `Cybertrain::DB::Rollback` 会不报错地回滚事务（调用返回 nil）；其他异常会回滚并继续抛出。嵌套在块中的 `DB.transaction` 会加入外层事务：只有最外层提交，离开外层块的异常会回滚全部内容。在嵌套调用上加 `requires_new: true` 则改为创建保存点：从其块中抛出的异常只回滚到该保存点。
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 它与 Rails 的 `transaction` 的不同之处，以及应避免的做法：
 
-- 它返回 nil，而不是块的值。
-- 通过抛出异常退出，回滚之后异常会被重新抛出（Rails 用 `raise ActiveRecord::Rollback` 退出）。
-- 嵌套在块中的 `DB.transaction` 会加入外层事务：只有最外层提交，任何地方抛出异常都会回滚全部内容，没有保存点（没有 `requires_new: true`）。
+- 异常是 `Cybertrain::DB::Rollback`，而不是 `ActiveRecord::Rollback`。与 Rails 一样，在没有 `requires_new: true` 的嵌套调用中抛出时，它会在那里被吞掉，什么也不回滚。
+- 在已回滚的保存点中保存的记录，在外层事务提交时仍会运行其 `after_commit` 回调。
 - 在 Spinel 下不能对传入的 `c` 调用 `c.transaction { }`：请嵌套 `DB.transaction`，或使用下面不带块的形式。
 - 在 `DB.with` 块（它不是事务）中调用的 `DB.transaction` 会取出第二个连接：在只有一个连接的连接池上（包括 `:memory:`），它会因此永远等待下去。请先开启事务，再在其中完成工作。
 - 不要在块中 rescue 数据库错误后继续执行。出现 “database or disk is full”、I/O 错误或锁等待超时后，SQLite 可能会自行回滚整个事务。此后块中的每条语句都会抛出 `Cybertrain::DB::Error`（“the enclosing transaction is no longer open”），而不是单独提交，块结束时事务也会抛出异常。请让错误离开块，需要时重试整个事务。用 `c.exec_script("BEGIN")` 开启的事务也同样处理，直到 `COMMIT`、`END` 或 `ROLLBACK` 结束它；此时的 `ROLLBACK` 什么也不做并直接成功，因为 SQLite 已经回滚了该事务。

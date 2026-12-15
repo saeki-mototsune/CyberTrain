@@ -162,23 +162,39 @@ module Cybertrain
     # COMMIT is flushed according to the server's
     # `innodb_flush_log_at_trx_commit` (1, every commit, by default).
     #
-    # Returns nil, not the block's value (one generic return type does not
-    # type-check under Spinel): assign what the block computes to a local
-    # declared before it. Do not `break` or `return` out of the block (see
-    # Connection#transaction).
+    # Answers the block's value, or nil when the block raised
+    # Cybertrain::DB::Rollback (D158): that rolls the outermost transaction
+    # back without an error; nested without `requires_new`, it rolls nothing
+    # back, as in Rails. `requires_new: true` on a nested call opens a
+    # SAVEPOINT: an exception out of its block rolls back to it (and goes
+    # on, unless it is a Rollback); outermost, it changes nothing. Do not
+    # `break` or `return` out of the block (see Connection#transaction).
     # @param immediate [Boolean] BEGIN IMMEDIATE instead of BEGIN (SQLite;
     #   ignored on MySQL, above)
     # @param durable [Boolean] sync this transaction's COMMIT to disk
     #   (SQLite's `synchronous = FULL` for this transaction; ignored on
     #   MySQL, above)
+    # @param requires_new [Boolean] a savepoint when nested (above)
     # @yieldparam conn [Cybertrain::DB::Connection] the transaction's connection
-    # @return [nil]
+    # @return [Object, nil] the block's value
     # @raise [Cybertrain::DB::Error] when not connected, when BEGIN or COMMIT
     #   fails (the transaction is rolled back), or as above; and whatever the
-    #   block raised, after the rollback
+    #   block raised (but a Rollback), after the rollback
     # @api public
-    def self.transaction(immediate: false, durable: false, &block)
+    def self.transaction(immediate: false, durable: false, requires_new: false, &block)
+      # Each takes the block straight from here: a Proc passed on twice
+      # loses its parameter's class (spikes/NOTES.md rule 69).
+      return run_savepoint(durable, block) if requires_new && DB.in_transaction_here?
+
       run_transaction(immediate, durable, block)
+    end
+
+    # Whether this thread holds a transaction's connection (a DB.transaction
+    # block is running on it).
+    # @api private
+    def self.in_transaction_here?
+      current = @pool
+      !current.nil? && current.held_index >= 0
     end
 
     # DB.transaction's body, taking the block as a plain Proc, the shape of
@@ -203,6 +219,8 @@ module Cybertrain
       joined = i >= 0
       conn = joined ? current.connection_at(i) : current.checkout_transaction
       failure = nil
+      rolled_back = false
+      value = nil
       hooks_ran = false
       begin
         begin
@@ -211,19 +229,24 @@ module Cybertrain
           conn.durable! if durable
           conn.begin!(immediate: immediate)
           begin
-            block.call(conn)
+            value = block.call(conn)
+          rescue Rollback
+            # Outermost: ROLLBACK. Nested: one level counted down, nothing
+            # undone (Rails' behaviour, D158).
+            conn.rollback!
+            rolled_back = true
           rescue StandardError => e
             conn.rollback!
             raise e
           end
-          conn.commit!
+          conn.commit! unless rolled_back
         rescue StandardError => e
           failure = e
         ensure
           current.checkin_transaction(conn) unless joined
         end
         hooks_ran = true
-        run_after_transaction_hooks(failure.nil?) unless joined
+        run_after_transaction_hooks(failure.nil? && !rolled_back) unless joined
       ensure
         # Left by an exception that is not a StandardError (or, under
         # CRuby, a break): the check-in rolled back, so the hooks hear it.
@@ -231,8 +254,46 @@ module Cybertrain
       end
       raise failure unless failure.nil?
 
-      nil
+      rolled_back ? nil : value
     end
+
+    # A `requires_new: true` transaction nested in an open one (D158): one
+    # more level of conn's depth around a SAVEPOINT, released when the
+    # block returns, rolled back to (and released) when it raises; the
+    # exception goes on unless it is a Rollback. The SQL is the same on
+    # SQLite and MySQL. A durable one inside a transaction that is not
+    # raises, as a joined one does (conn.durable! refuses it).
+    def self.run_savepoint(durable, block)
+      current = @pool
+      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+
+      conn = current.connection_at(current.held_index)
+      conn.durable! if durable
+      @savepoint_serial += 1
+      name = "cybertrain_sp_#{@savepoint_serial}"
+      conn.begin!
+      value = nil
+      rolled_back = false
+      begin
+        conn.exec_script("SAVEPOINT #{name}")
+        begin
+          value = block.call(conn)
+        rescue Rollback
+          rolled_back = true
+        rescue StandardError => e
+          conn.exec_script("ROLLBACK TO SAVEPOINT #{name}")
+          conn.exec_script("RELEASE SAVEPOINT #{name}")
+          raise e
+        end
+        conn.exec_script("ROLLBACK TO SAVEPOINT #{name}") if rolled_back
+        conn.exec_script("RELEASE SAVEPOINT #{name}")
+      ensure
+        conn.commit!
+      end
+      rolled_back ? nil : value
+    end
+
+    @savepoint_serial = 0
 
     # Registers a block that the outermost {DB.transaction} calls when it
     # ends, with true after its COMMIT and false after a ROLLBACK (or a

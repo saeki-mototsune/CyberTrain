@@ -10,5 +10,10 @@ ok   durable: true syncs the commit (synchronous = FULL) and puts NORMAL back, a
 ok   durable: true changes only the transaction's connection, not another thread's
 ok   durable: true nested: joins a durable transaction, raises inside one that is not
 ok   durable: true on an in-memory database (already FULL) changes nothing
+ok   DB.transaction and Model.transaction answer the block's value
+ok   Rollback rolls the outermost transaction back quietly and answers nil
+ok   Rollback in a nested call without requires_new rolls nothing back, as in Rails
+ok   requires_new: true makes a savepoint: an exception rolls back to it, the outer part commits
+ok   requires_new: true outermost is a plain transaction
 ok   a controller action runs DB.with and DB.transaction; a raise in the action rolls back
-13 tests, 53 assertions, 0 failures
+18 tests, 64 assertions, 0 failures
