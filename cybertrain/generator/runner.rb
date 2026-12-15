@@ -126,7 +126,7 @@ module Cybertrain
         mailers = MailerScan.scan_dir("#{root}/app/mailers")
         mailers_rb = "#{root}/#{MailersEmitter::PATH}"
         if !mailers.empty?
-          outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers)]
+          outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root))]
         elsif File.exist?(mailers_rb) && File.read(mailers_rb).start_with?(MailersEmitter::HEADER)
           stale_mailers = remove_file(root, MailersEmitter::PATH, check)
         end

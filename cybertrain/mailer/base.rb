@@ -117,11 +117,15 @@ module Cybertrain
       # @param template_name [String] the view's name instead of the action's
       # @param template_path [String] the view directory instead of the
       #   class's (`user_mailer`)
+      # @param cc [String] Cc addresses, as `to:` (D156)
+      # @param bcc [String] Bcc addresses, as `to:`
+      # @param reply_to [String] Reply-To addresses, as `to:`
       # @return [MailMessage]
       # @raise [Cybertrain::Template::MissingTemplate] when the action has
       #   neither view (and no `body:`)
       # @api public
-      def mail(to:, subject: "", from: "", body: NO_BODY, template_name: "", template_path: "")
+      def mail(to: "", subject: "", from: "", body: NO_BODY, template_name: "", template_path: "", cc: "", bcc: "",
+               reply_to: "")
         sender = from.to_s
         sender = mailer_default_from.to_s if sender.empty?
         title = subject.to_s
@@ -153,11 +157,20 @@ module Cybertrain
           end
         end
         message = MailMessage.new(to: to.to_s, subject: title, body: text, html: html, from: sender,
-                                  attachments: @attachments.attachment_list)
+                                  attachments: @attachments.attachment_list, cc: cc.to_s, bcc: bcc.to_s,
+                                  reply_to: reply_to.to_s)
         message.mark_origin(mailer_class_name, @mailer_action)
         @mail_message = message
         @mail_called = true
         message
+      end
+
+      # `"Ada Lovelace <ada@example.com>"` (Mailer.email_address_with_name),
+      # as Rails' mailer helper.
+      # @return [String]
+      # @api public
+      def email_address_with_name(address, name)
+        Mailer.email_address_with_name(address, name)
       end
 
       # The dictionary's `<scope>.<action>.subject` (scope the view path with

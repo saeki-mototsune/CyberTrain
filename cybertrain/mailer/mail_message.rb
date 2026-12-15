@@ -22,12 +22,29 @@ module Cybertrain
   # these.
   # @api public
   class MailMessage
-    # @return [String] one address, or several separated by commas
+    # @return [String] one address, or several separated by commas; each
+    #   may carry a display name (`Ada <ada@example.com>`, D156). An
+    #   interceptor may change it, as the other mail_ fields marked so.
     # @api public
-    attr_reader :mail_to
-    # @return [String] UTF-8
+    attr_accessor :mail_to
+    # @return [String] the Cc addresses, as mail_to ("" for none); an
+    #   interceptor may change it
     # @api public
-    attr_reader :mail_subject
+    attr_accessor :mail_cc
+    # @return [String] the Bcc addresses: recipients that no header names
+    #   ("" for none); an interceptor may change it
+    # @api public
+    attr_accessor :mail_bcc
+    # @return [String] the Reply-To addresses ("" for none)
+    # @api public
+    attr_accessor :mail_reply_to
+    # @return [Boolean] false: delivering sends nothing (Rails'
+    #   perform_deliveries, for an interceptor to set)
+    # @api public
+    attr_accessor :mail_perform_deliveries
+    # @return [String] UTF-8; an interceptor may change it
+    # @api public
+    attr_accessor :mail_subject
     # @return [String] UTF-8 plain text
     # @api public
     attr_reader :mail_body
@@ -61,9 +78,17 @@ module Cybertrain
     # @param html [String] UTF-8 HTML, "" for a plain-text message
     # @param from [String] the sender; "" for Config#smtp_from
     # @param attachments [Array<Mailer::Attachment>] the files to attach
+    # @param cc [String] Cc addresses, as `to:`
+    # @param bcc [String] Bcc addresses, as `to:`
+    # @param reply_to [String] Reply-To addresses, as `to:`
     # @api public
-    def initialize(to:, subject:, body:, html: "", from: "", attachments: Mailer::Attachment.none)
+    def initialize(to:, subject:, body:, html: "", from: "", attachments: Mailer::Attachment.none, cc: "", bcc: "",
+                   reply_to: "")
       @mail_to = to.to_s
+      @mail_cc = cc.to_s
+      @mail_bcc = bcc.to_s
+      @mail_reply_to = reply_to.to_s
+      @mail_perform_deliveries = true
       @mail_subject = subject.to_s
       @mail_body = body.to_s
       @mail_html = html.to_s

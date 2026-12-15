@@ -66,8 +66,9 @@ module Cybertrain
     # @raise [Cybertrain::DB::Error] when the database is not connected or
     #   the insert fails
     # @api public
-    def self.deliver_later(to:, subject:, body:, html: "", from: "")
-      message = MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s, from: from.to_s)
+    def self.deliver_later(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
+      message = MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s, from: from.to_s,
+                                cc: cc.to_s, bcc: bcc.to_s, reply_to: reply_to.to_s)
       Mailer.deliver_message_later(message, 0)
     end
 
@@ -93,14 +94,18 @@ module Cybertrain
       title = message.mail_subject
       text = message.mail_body
       markup = message.mail_html
-      Mailer.check_address(sender, "from") unless sender.empty?
-      Mailer.split_recipients(recipients)
+      Mailer.check_mailbox(sender, "from") unless sender.empty?
+      Mailer.envelope_recipients(recipients, message.mail_cc, message.mail_bcc)
+      Mailer.extra_headers(message.mail_cc, message.mail_reply_to)
       Mailer.check_subject(title)
       Mailer.normalize_body(text)
       Mailer.normalize_body(markup) unless markup.empty?
       fields = { "to" => recipients, "subject" => title, "body" => text, "html" => markup, "from" => sender }
       attachments = message.mail_attachments
       fields["attachments"] = Mailer.encode_attachments(attachments) unless attachments.empty?
+      fields["cc"] = message.mail_cc unless message.mail_cc.empty?
+      fields["bcc"] = message.mail_bcc unless message.mail_bcc.empty?
+      fields["reply_to"] = message.mail_reply_to unless message.mail_reply_to.empty?
       fields["mailer"] = message.mail_mailer_name unless message.mail_mailer_name.empty?
       fields["action"] = message.mail_action unless message.mail_action.empty?
       payload = JSON.generate(fields)
@@ -139,7 +144,8 @@ module Cybertrain
       begin
         attachments = Mailer.decode_attachments(encoded)
         message = MailMessage.new(to: to, subject: subject, body: body, html: html, from: from,
-                                  attachments: attachments)
+                                  attachments: attachments, cc: Cast.str(args["cc"]), bcc: Cast.str(args["bcc"]),
+                                  reply_to: Cast.str(args["reply_to"]))
         message.mark_origin(Cast.str(args["mailer"]), Cast.str(args["action"]))
         mailer = Mailer.new(timeout: timeout)
         mailer.deliver_message(message)
