@@ -85,7 +85,7 @@ test "the framework's own fragments compile into one object per file, and their 
     found = Shim.fragments(source, skipped)
     assert_equal [], skipped
     assert found.size >= 5, "sqlite_ffi.rb has its statement helpers"
-    object = Cybertrain::Preview::FFILibrary.build(Shim.c_source(found), Shim.libraries(source), cache)
+    object = Cybertrain::Preview::FFILibrary.build(Shim.c_source(found), Shim.libraries(source), cache, Shim.link_flags)
     handle = Fiddle.dlopen(object)
     stat = Fiddle::Function.new(handle["cybertrain_sqlite_busy_stat"], [Fiddle::TYPE_INT], Fiddle::TYPE_LONG)
     assert_equal 0, stat.call(0)

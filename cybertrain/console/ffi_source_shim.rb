@@ -45,6 +45,15 @@ module Cybertrain
         extern __thread int sp_ffi_bin_len __attribute__((weak));
       C
 
+      # The flags an object needs beyond the preview's: macOS's linker
+      # refuses an undefined symbol in a shared object (sp_ffi_bin_len,
+      # which the fluxpinel binary defines) unless told to look it up when
+      # the object is opened.
+      # @return [Array<String>]
+      def self.link_flags
+        RbConfig::CONFIG["host_os"].to_s.include?("darwin") ? ["-undefined", "dynamic_lookup"] : []
+      end
+
       # The directories under a package root that hold no program code.
       SKIPPED_PARTS = ["test", "preview"].freeze
 
@@ -166,7 +175,7 @@ module Cybertrain
       # does.
       def self.open_object(path, source, libs, cache)
         2.times do |attempt|
-          object = Preview::FFILibrary.build(source, libs, cache)
+          object = Preview::FFILibrary.build(source, libs, cache, link_flags)
           begin
             Loader.open(object)
             return object
