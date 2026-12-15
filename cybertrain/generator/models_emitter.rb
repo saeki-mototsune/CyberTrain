@@ -235,6 +235,7 @@ module Cybertrain
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums)
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
+        src << emit_typed_relation_hooks(model)
         # The records `preloaded` keeps (includes, docs/design.md D47), seeded
         # with the model's type (NOTES rule 9).
         src << "  def initialize(table)\n"
@@ -244,167 +245,7 @@ module Cybertrain
         src << "\n"
         src << emit_column_types(table)
         src << emit_encrypted_column(encrypted)
-        src << "  def where(cond = nil, *binds)\n"
-        # nil (Post.where.not(...)) is the relation itself; a Hash | String
-        # parameter dispatches by case under Spinel.
-        src << "    case cond\n"
-        src << "    when nil then nil\n"
-        src << "    when Hash then add_where(cond)\n"
-        src << "    when String then add_where_sql(cond, binds)\n"
-        src << "    else raise ArgumentError, \"where takes a Hash or a SQL String\"\n"
-        src << "    end\n"
-        src << "    self\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def not(h) = (add_where_not(h); self)\n"
-        src << "  def where_sql(s, b = []) = (add_where_sql(s, b); self)\n"
-        src << "  def where_like(c, t) = (add_where_like(c, t); self)\n"
-        src << "  def where_between(c, from, to, exclude_end: false) = (add_where_between(c, from, to, exclude_end); self)\n"
-        src << "  def or(other) = (merge_or(other); self)\n"
-        src << "\n"
-        src << "  def order(o)\n"
-        src << "    case o\n"
-        src << "    when Hash then set_order_hash(o)\n"
-        src << "    else set_order(o)\n"
-        src << "    end\n"
-        src << "    self\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def order_sql(s) = (add_order_sql(s); self)\n"
-        src << "  def limit(n) = (set_limit(n); self)\n"
-        src << "  def offset(n) = (set_offset(n); self)\n"
-        src << "  def distinct = (set_distinct; self)\n"
-        src << "  def none = (set_none; self)\n"
-        src << "  def having_sql(s, b = []) = (set_having_sql(s, b); self)\n"
-        # select (issue #358): the records load these columns and id.
-        src << "  def select(*names) = (set_select(names); self)\n"
-        src << "\n"
         src << emit_includes(model, plans)
-        src << emit_relation_dup(model, table)
-        src << "  def to_a\n"
-        # A preloaded relation hands out a copy: the Array is the record's
-        # cache, and the caller may mutate what to_a returns.
-        src << "    if records_preloaded?\n"
-        src << "      copy = Array.new(0) { #{model}.new }\n"
-        src << "      i = 0\n"
-        src << "      while i < @preloaded.size\n"
-        src << "        copy << @preloaded[i]\n"
-        src << "        i += 1\n"
-        src << "      end\n"
-        src << "      return copy\n"
-        src << "    end\n"
-        src << "\n"
-        # A while loop: an each block is a Proc per query.
-        src << "    out = Array.new(0) { #{model}.new }\n"
-        src << "    found = rows\n"
-        src << "    missing = missing_columns(#{model}.column_names)\n"
-        src << "    i = 0\n"
-        src << "    while i < found.size\n"
-        src << "      out << load_record(found[i], missing)\n"
-        src << "      i += 1\n"
-        src << "    end\n"
-        unless plans.empty?
-          src << "    names = includes_names\n"
-          src << "    i = 0\n"
-          src << "    while i < names.size\n"
-          src << "      preload_association(names[i], out)\n"
-          src << "      i += 1\n"
-          src << "    end\n"
-        end
-        src << "    out\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def each(&blk) = to_a.each(&blk)\n"
-        src << "\n"
-        src << "  def first\n"
-        src << "    if records_preloaded?\n"
-        src << "      return nil if @preloaded.empty?\n"
-        src << "\n"
-        src << "      return @preloaded[0]\n"
-        src << "    end\n"
-        src << "    r = first_row\n"
-        src << "    return nil if r.nil?\n"
-        src << "    load_record(r, missing_columns(#{model}.column_names))\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def last\n"
-        src << "    if records_preloaded?\n"
-        src << "      return nil if @preloaded.empty?\n"
-        src << "\n"
-        src << "      return @preloaded[@preloaded.size - 1]\n"
-        src << "    end\n"
-        src << "    r = last_row\n"
-        src << "    return nil if r.nil?\n"
-        src << "    load_record(r, missing_columns(#{model}.column_names))\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def find_by(h) = where(h).first\n"
-        src << "\n"
-        src << "  def find_by!(h)\n"
-        src << "    rec = find_by(h)\n"
-        src << "    raise Cybertrain::RecordNotFound, \"Couldn't find #{model}\" if rec.nil?\n"
-        src << "    rec\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def find(id)\n"
-        src << "    rec = where(id: id).first\n"
-        src << "    raise Cybertrain::RecordNotFound, \"Couldn't find #{model} with id=\#{id}\" if rec.nil?\n"
-        src << "    rec\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def find_or_create_by(h)\n"
-        src << "    rec = find_by(h)\n"
-        src << "    return rec unless rec.nil?\n"
-        src << "    #{model}.create(h)\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def find_or_initialize_by(h)\n"
-        src << "    rec = find_by(h)\n"
-        src << "    return rec unless rec.nil?\n"
-        src << "    #{model}.new(h)\n"
-        src << "  end\n"
-        src << "\n"
-        # Loads the records and destroys each, so callbacks run.
-        src << "  def destroy_all\n"
-        src << "    out = to_a\n"
-        src << "    i = 0\n"
-        src << "    while i < out.size\n"
-        src << "      out[i].destroy\n"
-        src << "      i += 1\n"
-        src << "    end\n"
-        src << "    out\n"
-        src << "  end\n"
-        src << "\n"
-        # Pages by `id > last_id ORDER BY id LIMIT batch` (Relation#batch_rows).
-        src << "  def find_each(batch: 1000, &blk)\n"
-        src << "    raise ArgumentError, \"find_each: batch must be at least 1 (got \#{batch})\" if batch < 1\n"
-        src << "    last_id = 0\n"
-        src << "    missing = missing_columns(#{model}.column_names)\n"
-        src << "    while true\n"
-        src << "      found = batch_rows(last_id, batch)\n"
-        src << "      i = 0\n"
-        src << "      while i < found.size\n"
-        src << "        rec = load_record(found[i], missing)\n"
-        src << "        last_id = rec.id\n"
-        src << "        blk.call(rec)\n"
-        src << "        i += 1\n"
-        src << "      end\n"
-        src << "      break if found.size < batch\n"
-        src << "    end\n"
-        src << "    nil\n"
-        src << "  end\n"
-        src << "\n"
-        # From memory when preloaded (Rails' size on a loaded relation);
-        # count always queries.
-        # A record from a row, marked with the columns select left out.
-        src << "  def load_record(row, missing)\n"
-        src << "    rec = #{model}.from_row(row)\n"
-        src << "    rec.missing_columns!(missing) unless missing.empty?\n"
-        src << "    rec\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def size = records_preloaded? ? @preloaded.size : count\n"
-        src << "  def empty? = records_preloaded? ? @preloaded.empty? : !exists?\n"
         src << emit_preload_association(plans)
         # The scopes, after a blank line (none: the file is unchanged).
         src << "\n" unless scopes.empty?
@@ -414,21 +255,24 @@ module Cybertrain
         src
       end
 
-      # `dup` (issue #188, design D72): an independent relation of the same
-      # generated class, so the copy's `first` / `to_a` stay typed by the
-      # model (a base-class copy would be typed Cybertrain::Relation: NOTES
-      # rule 5). The chain state goes through Relation#copy_chain_to; the
-      # preloaded records, when the source answers from them, into an
-      # Array of the copy's own (the source's is a record's association
-      # cache).
-      def self.emit_relation_dup(model, table)
-        src = +""
-        src << "  def dup\n"
-        src << "    rel = #{model}Relation.new(@table)\n"
-        src << "    copy_chain_to(rel)\n"
-        src << "    rel.preloaded(to_a) if records_preloaded?\n"
-        src << "    rel\n"
-        src << "  end\n"
+      # The include of Cybertrain::TypedRelation (cybertrain/relation/typed.rb,
+      # docs/design.md D137), which holds the chain, finder and record
+      # methods every Relation shares, and the hooks through which they name
+      # this model. The module's methods are compiled per including class,
+      # so `first` stays typed by the model and `dup` answers this class
+      # (D72; a base-class method returning self is typed as the base:
+      # NOTES rule 5).
+      def self.emit_typed_relation_hooks(model)
+        src = +"  include Cybertrain::TypedRelation\n"
+        src << "\n"
+        src << "  def record_from_row(row) = #{model}.from_row(row)\n"
+        src << "  def empty_records = Array.new(0) { #{model}.new }\n"
+        src << "  def record_column_names = #{model}.column_names\n"
+        src << "  def same_relation = #{model}Relation.new(@table)\n"
+        src << "  def create_record(attrs) = #{model}.create(attrs)\n"
+        src << "  def build_record(attrs) = #{model}.new(attrs)\n"
+        src << "  def record_class_name = \"#{model}\"\n"
+        src << "  def check_include(path) = #{model}Relation.check_include_path(path)\n"
         src << "\n"
         src
       end
@@ -556,6 +400,10 @@ module Cybertrain
         # label to its value (D136).
         symbols = names.reject { |n| enum_names.include?(n) }.map { |n| ":#{reader_name(n)}" }.join(", ")
         src << "class #{model} < Cybertrain::Model\n"
+        # The class's query methods, `Article.where(...)` as
+        # `Article.all.where(...)` (DELEGATED, D43, D137).
+        src << "  extend Cybertrain::RelationDelegation\n"
+        src << "\n"
         src << "  def self.table_name = \"#{table.name}\"\n"
         src << "  def self.column_names = [\"id\", #{quoted}]\n"
         src << "  def model_name = \"#{model}\"\n"
@@ -703,12 +551,15 @@ module Cybertrain
       end
 
       # The query methods the model class answers by delegating to `all`:
-      # each is emitted as `def self.x(...) = all.x(...)`, so `Article.x`
-      # reads as in Rails. Every chain, finder, reader and aggregate of the
-      # Relation is here; left out are `or` and `not` (they take or follow
-      # a relation), `page` (a Relation's pager), `to_sql`, and the Array-like readers
-      # `to_a`, `each`, `size`, `empty?`, which Rails' model class does not
-      # answer either.
+      # each is `def x(...) = all.x(...)` in Cybertrain::RelationDelegation
+      # (cybertrain/relation/typed.rb, docs/design.md D137), which every
+      # model class extends, so `Article.x` reads as in Rails. This list is
+      # that module's methods (script/check-reserved-names compares them).
+      # Every chain, finder, reader and aggregate of the Relation is here;
+      # left out are `or` and `not` (they take or follow a relation), `page`
+      # (a Relation's pager), `to_sql`, and the Array-like readers `to_a`,
+      # `each`, `size`, `empty?`, which Rails' model class does not answer
+      # either.
       DELEGATED = %w[where where_like where_between order order_sql limit offset distinct none select ids find find_by find_by!
                      find_or_create_by find_or_initialize_by first last count exists? update_all delete_all
                      destroy_all find_each pluck pick minimum_int minimum_float minimum_time maximum_int
@@ -720,7 +571,6 @@ module Cybertrain
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums)
         src = +""
         src << "  def self.all = #{model}Relation.new(\"#{table.name}\")\n"
-        DELEGATED.each { |name| src << "  def self.#{name}(...) = all.#{name}(...)\n" }
         scopes.each { |scope| src << scope_class_method(scope) }
         src << EnumEmitter.enum_class_methods(model, enums)
         src << "\n"
