@@ -92,6 +92,8 @@ class SmtpScript
         break if sock.wait_readable(5).nil?
 
         sock.readpartial(16_384)
+      elsif step == "pause"
+        sleep 0.25
       elsif step == "close"
         break
       end
@@ -596,6 +598,27 @@ test "a server that never greets is a timeout" do
   assert_includes got.text, "127.0.0.1:#{port}: reading timed out after 0.3s"
   assert now - started < 3.0
   silent.close
+end
+
+test "a reply trickled line by line stops at the deadline" do
+  steps = ["> 220 ready", "<"]
+  i = 0
+  while i < 10
+    steps << "> 250-mail.test line #{i}"
+    steps << "pause"
+    i += 1
+  end
+  steps << "> 250 HELP"
+  srv = SmtpScript.new(steps).start
+  started = now
+  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, tls: "none", from: "app@example.com",
+                                  timeout: 0.5, deadline: 1)
+  got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
+  took = now - started
+  srv.finish
+  assert_equal "timeout", got.kind
+  assert_includes got.text, "deadline passed"
+  assert took < 1.8
 end
 
 test "a closed port is a ConnectError" do

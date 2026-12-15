@@ -21,6 +21,7 @@ ok   starttls to a trusted server: EHLO again, AUTH PLAIN and the message over T
 ok   implicit tls to a trusted server
 ok   a certificate for another name is a TLSError, and nothing is sent over it
 ok   a server that never greets is a timeout
+ok   a reply trickled line by line stops at the deadline
 ok   a closed port is a ConnectError
 ok   header injection and malformed addresses are refused before connecting
 ok   settings Mailer.new refuses, and the ports the modes default to
@@ -33,4 +34,4 @@ ok   the boundary text inside both bodies: still two parts, each read back whole
 ok   Message.build refuses header injection, a bad boundary and invalid bodies
 ok   deliver without html: is the plain message of today
 ok   a UTF-8 body with a lone dot line survives base64
-35 tests, 186 assertions, 0 failures
+36 tests, 189 assertions, 0 failures

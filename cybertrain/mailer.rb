@@ -213,6 +213,11 @@ module Cybertrain
         buf = String.new
         count = 0
         while true
+          # What is left of the deadline, line by line: a server that
+          # trickles a long reply cannot hold the delivery past it.
+          limit = @mail_timer.wait_limit(mail_step)
+          @mail_wait = limit
+          @socket.read_timeout = limit
           line = mail_read_line
           buf << line << "\n"
           count += 1
