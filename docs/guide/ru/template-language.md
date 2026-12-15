@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 658330f1600a19bf13f86b81fd80b83e5c2aee831cf13c82184f38d3e7ff5a31
+source_sha256: 7415afc57b2a4fbc3ff4c120d5aef2a22dad1f8f2468fa82b7a961b38903c3e5
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -330,6 +330,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | путь точки входа потоков с токеном и `mode=json` (или `"raw"`) |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`; запись даёт свой `dom_id`; каждый атрибут — только если задан |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | один элемент `<turbo-stream action="...">` для шаблона `*.turbo_stream.erb`; цель — DOM id или запись; ровно одно из: блок, `partial:` (с `locals:`) или `html:` |
+| `cache` | `cache key, expires_in:, skip_digest: do ... end`; `cache_if cond, key do`, `cache_unless cond, key do` | HTML блока, сохранённый под `views/<шаблон>:<дайджест>/<ключ>` и отдаваемый из кэша, пока ключ тот же ([Кэширование фрагментов](background-and-operations.md#fragment-caching)) |
 | `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)` или с блоком | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`; Date даёт `2026-11-10`; без `format:` текст — формат `:default` локали; `format:` — имя формата (`:short`, `:long` или любое другое из словарей), которое форматирует `l` в локали запроса, или String для strftime (с английскими названиями дней и месяцев; неизвестная директива вызывает исключение, как и ширина или флаг, которые strftime прочитал бы иначе: `%6L`, используйте `%6N`; `:` только в `%:z`; никаких флагов заполнения у `%F %T %D %R %r %c %x %X %v`; ширина у числа заменяет его заполнение, `%5e` даёт `"    5"`) |
 
 Каждый текстовый аргумент хелпера следует одному правилу: `SafeString` проходит без экранирования, всё остальное экранируется — `link_to raw('<b>raw</b>'), post` выводит тег жирного шрифта буквально, а `link_to post.title, post` его экранирует.

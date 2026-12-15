@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
+source_sha256: 245b6e6a7051d79af7dace572c37ee4fdbe52ca27acc3dc5c12004fb947552a1
 ---
 # Configuration
 
@@ -50,6 +50,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`&nbsp;: le fuseau de l’application, un nom IANA comme `Asia/Tokyo`, pour `Time.zone`, les limites des jours et des mois, `Date.current`, `l` et `time_tag` (voir [Fuseaux horaires](#time-zones))&nbsp;; un fuseau absent du zoneinfo du système arrête le démarrage |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone` quand il n’est pas réglé&nbsp;: le fuseau dans lequel se lit une tâche `Scheduler.cron` sans `tz:`, un nom IANA (voir [Fuseaux horaires](#time-zones))&nbsp;; un fuseau absent du zoneinfo du système arrête le démarrage |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`&nbsp;: lignes par liste sur la [page des jobs](background-and-operations.md#the-jobs-page-and-the-jobs-command)&nbsp;; au moins 1 |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `true` en production, `false` ailleurs&nbsp;; `1` ou `true` l’active. Si le helper de gabarit `cache` stocke les [fragments](background-and-operations.md#fragment-caching)&nbsp;; inactif, le bloc est rendu à chaque fois |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`&nbsp;: secondes entre deux purges des lignes expirées du [cache](background-and-operations.md#the-cache-store)&nbsp;; au moins 1. Avec `cybertrain/jobs`, il est lu une seule fois, quand la purge planifiée est enregistrée, c’est-à-dire au chargement des deux et avant que `config/app.rb` s’exécute&nbsp;: définissez donc la variable. Sans les jobs, il est lu à chaque écriture dans le cache, et `c.cache_prune_interval` fonctionne aussi |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`&nbsp;: secondes entre deux écritures de la ligne d’état de chaque flux WebSocket (voir [Santé des flux](realtime.md#feed-health))&nbsp;; au moins 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`&nbsp;: redémarrages du thread d’un flux dans la fenêtre au-delà desquels un processus `feeds` se termine avec le statut 1 quand le flux meurt encore (voir [Consommer des flux WebSocket](external-services.md#consuming-websocket-feeds))&nbsp;; au moins 1 |

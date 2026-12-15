@@ -1,0 +1,7 @@
+ok   cache_key, cache_version and cache_key_with_version, as Rails'
+ok   cache renders once and answers the stored fragment while the record is unchanged
+ok   the key holds the template's name and digest: another template or an edit renders again
+ok   Russian dolls: an outer fragment keyed on the parent holds inner ones
+ok   cache_if, cache_unless, a String key, expires_in: and perform_caching off
+ok   cache without a block, with two keys or an unknown option raises
+6 tests, 25 assertions, 0 failures

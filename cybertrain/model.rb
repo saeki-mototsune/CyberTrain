@@ -8,6 +8,7 @@ require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
 require "cybertrain/active_support"
 require "cybertrain/generator/inflector"
+require "cybertrain/generator/inflector"
 
 module Cybertrain
   # Raised by `find` and {Model#reload} when no row has the id. Map it to a
@@ -1301,6 +1302,41 @@ module Cybertrain
     # @api public
     def to_param
       @id.to_s
+    end
+
+    # The record's cache key, as Rails': `"posts/3"`, `"posts/new"` for a
+    # new record (D153).
+    # @return [String]
+    # @api public
+    def cache_key
+      collection = Inflector.pluralize(Inflector.underscore(model_name))
+      @persisted ? "#{collection}/#{@id}" : "#{collection}/new"
+    end
+
+    # `updated_at` in UTC to the microsecond (`"20261215090000123456"`),
+    # "" when the model has no `updated_at` or it is nil (Rails answers
+    # nil).
+    # @return [String]
+    # @api public
+    def cache_version
+      return "" unless attribute_or_method?(:updated_at)
+
+      at = read_attribute(:updated_at)
+      case at
+      when Time
+        utc = at.utc
+        "#{utc.strftime("%Y%m%d%H%M%S")}#{utc.usec.to_s.rjust(6, "0")}"
+      else ""
+      end
+    end
+
+    # `"posts/3-20261215090000123456"`, the key the template `cache`
+    # helper uses for a record (D153); cache_key alone without a version.
+    # @return [String]
+    # @api public
+    def cache_key_with_version
+      version = cache_version
+      version.empty? ? cache_key : "#{cache_key}-#{version}"
     end
 
     # Clears {#errors}, runs the {.before_validation} callbacks, then every

@@ -45,6 +45,8 @@ module Cybertrain
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
       "touched_columns", "touch_columns__touch",
+      # fragment caching (D153)
+      "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)
       "locking_column__lock", "lock_value__lock", "stale_unless_one__lock", "with_lock", "write_columns",
       "nested_owned__nested", "nested_records__nested", "save_nested__nested", "validate_nested__nested",

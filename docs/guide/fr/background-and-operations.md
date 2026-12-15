@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
+source_sha256: 13587215a66676bc437867407ac9668158cce2384b3b425c46a6f6531e3584d3
 ---
 # Tâches de fond et exploitation
 
@@ -529,6 +529,25 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 
 Non construit&nbsp;: un fichier de base séparé pour le cache, une taille
 maximale, un stockage en mémoire. La conception&nbsp;: `docs/design.md` D54.
+
+### Mise en cache de fragments
+
+Le helper de gabarit `cache` garde le HTML d’un bloc dans ce cache, comme la mise en cache de fragments de Rails&nbsp;:
+
+```erb
+<% cache @article do %>
+  <h1><%= @article.title %></h1>
+  <% @article.comments.each do |comment| %>
+    <% cache comment do %>
+      <%= render "comments/comment", comment: comment %>
+    <% end %>
+  <% end %>
+<% end %>
+```
+
+La clé est `views/<gabarit>:<empreinte>/<clé>`&nbsp;: le nom du gabarit, une empreinte de sa source (pour qu’un gabarit modifié ne réponde pas ses anciens fragments) et la clé, le `cache_key_with_version` d’un enregistrement (`articles/3-20261215090000123456`&nbsp;: la table, l’id et `updated_at` à la microseconde&nbsp;; `articles/new` pour un nouvel enregistrement), les parties d’un Array jointes par `/` (`cache ["v2", @article]`) ou le texte d’une String. Tant que la clé tient, le HTML stocké est répondu et le bloc ne s’exécute pas&nbsp;; enregistrer l’enregistrement change `updated_at`, donc la clé. Le `belongs_to :article, touch: true` d’un commentaire touche l’article quand un commentaire change, si bien que le fragment extérieur est rendu de nouveau autour des fragments intérieurs encore valides (cache en poupées russes). Les options sont `expires_in:` (secondes) et `skip_digest: true`&nbsp;; `cache_if cond, key do` et `cache_unless` ne mettent en cache que si la condition le permet.
+
+`perform_caching` est actif en production et inactif ailleurs (`CYBERTRAIN_PERFORM_CACHING=1` l’active)&nbsp;; inactif, le bloc est rendu à chaque fois. Contrairement à Rails&nbsp;: l’empreinte couvre la source du gabarit lui-même, pas les partiels qu’il rend (changez la clé, `cache ["v2", @article]`, quand seul un partiel a changé)&nbsp;; il n’y a pas de mise en cache de collection (`render collection:, cached: true`)&nbsp;; les fragments vivent dans `cybertrain_cache` comme les autres valeurs (`docs/design.md` D153).
 
 ## La console
 

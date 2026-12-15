@@ -27,12 +27,27 @@ module Cybertrain
     # One parsed template: its compiled nodes plus the strict locals its
     # line-1 `<%# locals: (post:) %>` comment declares.
     class Template
-      attr_reader :name, :nodes, :locals, :source_path
+      attr_reader :name, :nodes, :locals, :source_path, :digest
 
       def self.parse(source, name, source_path = "")
         tokens = Lexer.tokenize(source, name)
         nodes = Compile.convert(Parser.parse(tokens, name))
-        Template.new(name, nodes, Lexer.strict_locals(tokens, name), Lexer.strict_locals?(tokens), source_path)
+        locals = Lexer.strict_locals(tokens, name)
+        template = Template.new(name, nodes, locals, Lexer.strict_locals?(tokens), source_path)
+        template.digest!(Template.digest_of(source))
+        template
+      end
+
+      # A short digest of a template's source (32-bit FNV-1a, hex), which
+      # the `cache` helper puts in its fragment keys (D153) so an edited
+      # template does not answer its old fragments, as Rails' template
+      # digest (which also covers the partials it renders; this does not).
+      def self.digest_of(source)
+        h = 2166136261
+        source.each_byte do |b|
+          h = ((h ^ b) * 16777619) & 0xffffffff
+        end
+        h.to_s(16).rjust(8, "0")
       end
 
       def initialize(name, nodes, locals, strict_locals, source_path)
@@ -41,6 +56,13 @@ module Cybertrain
         @locals = locals
         @strict_locals = strict_locals
         @source_path = source_path
+        @digest = ""
+      end
+
+      # Sets the source digest (Template.parse).
+      def digest!(value)
+        @digest = value
+        nil
       end
 
       # True when the template declares its locals (even an empty list).

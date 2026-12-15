@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 658330f1600a19bf13f86b81fd80b83e5c2aee831cf13c82184f38d3e7ff5a31
+source_sha256: 7415afc57b2a4fbc3ff4c120d5aef2a22dad1f8f2468fa82b7a961b38903c3e5
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -330,6 +330,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | le chemin du point d’entrée des flux avec le jeton et `mode=json` (ou `"raw"`) |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`&nbsp;; un enregistrement donne son `dom_id`&nbsp;; chaque attribut seulement s’il est fourni |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | un élément `<turbo-stream action="...">`, pour un template `*.turbo_stream.erb`&nbsp;; la cible est un id DOM ou un enregistrement&nbsp;; exactement un parmi un bloc, `partial:` (avec `locals:`) et `html:` |
+| `cache` | `cache key, expires_in:, skip_digest: do ... end`&nbsp;; `cache_if cond, key do`, `cache_unless cond, key do` | le HTML du bloc, stocké sous `views/<gabarit>:<empreinte>/<clé>` et répondu depuis le cache tant que la clé tient ([Mise en cache de fragments](background-and-operations.md#fragment-caching)) |
 | `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`, ou avec un bloc | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`&nbsp;; une Date donne `2026-11-10`&nbsp;; sans `format:`, le texte est le format `:default` de la locale&nbsp;; `format:` est un nom de format (`:short`, `:long` ou tout autre que contiennent les dictionnaires), formaté par `l` dans la locale de la requête, ou une String strftime (avec les noms anglais des jours et des mois&nbsp;; une directive inconnue lève une erreur, de même qu’une largeur ou un drapeau que strftime lirait autrement&nbsp;: `%6L`, utilisez `%6N`&nbsp;; `:` seulement dans `%:z`&nbsp;; pas de drapeau de remplissage sur `%F %T %D %R %r %c %x %X %v`&nbsp;; une largeur sur un nombre remplace son remplissage, `%5e` donne `"    5"`) |
 
 Chaque argument texte d’un helper suit une seule règle&nbsp;: une `SafeString` passe sans être échappée, tout le reste est échappé — `link_to raw('<b>raw</b>'), post` affiche la balise gras littéralement, mais `link_to post.title, post` l’échappe.

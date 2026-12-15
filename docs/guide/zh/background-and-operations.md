@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
+source_sha256: 13587215a66676bc437867407ac9668158cce2384b3b425c46a6f6531e3584d3
 ---
 # 后台任务与运维
 
@@ -204,6 +204,25 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 - **清理。** 加载了作业时，require 这个文件会注册定时任务 `"cybertrain cache prune"`，它每隔 `cache_prune_interval` 秒（300，`CYBERTRAIN_CACHE_PRUNE_INTERVAL`）删除过期的行，每条语句一千行。没有作业时，缓存自己清理：进程的第一次写入，以及每过 `cache_prune_interval` 后的第一次写入，最多删除一千个过期的行。这个间隔在 require 文件时读取：请设置该环境变量，或者在 require 之前运行的 `Cybertrain.configure` 块中设置 `c.cache_prune_interval`。`Cache.prune(now)` 是测试的入口。
 
 尚未实现：单独的缓存数据库文件、大小上限、内存中的存储。设计说明：`docs/design.md` D54。
+
+### 片段缓存
+
+模板的 `cache` 辅助方法把一个块的 HTML 保存在这个缓存中，与 Rails 的片段缓存相同：
+
+```erb
+<% cache @article do %>
+  <h1><%= @article.title %></h1>
+  <% @article.comments.each do |comment| %>
+    <% cache comment do %>
+      <%= render "comments/comment", comment: comment %>
+    <% end %>
+  <% end %>
+<% end %>
+```
+
+键是 `views/<模板>:<摘要>/<键>`：模板的名字、其源代码的摘要（这样编辑过的模板不会返回旧片段）以及键——记录取 `cache_key_with_version`（`articles/3-20261215090000123456`：表、id 和精确到微秒的 `updated_at`；新记录为 `articles/new`），Array 取各部分用 `/` 连接（`cache ["v2", @article]`），String 取其文本。键不变时返回保存的 HTML，块不运行；保存记录会改变 `updated_at`，从而改变键。评论的 `belongs_to :article, touch: true` 在评论变化时 touch 文章，于是外层片段围绕仍然有效的内层片段重新渲染（俄罗斯套娃缓存）。选项有 `expires_in:`（秒）和 `skip_digest: true`；`cache_if cond, key do` 和 `cache_unless` 只在条件允许时缓存。
+
+`perform_caching` 在生产环境中开启，其他环境关闭（`CYBERTRAIN_PERFORM_CACHING=1` 可开启）；关闭时块每次都渲染。与 Rails 的不同：摘要只覆盖模板自身的源代码，不包括它渲染的局部模板（只改了局部模板时请改变键，`cache ["v2", @article]`）；没有集合缓存（`render collection:, cached: true`）；片段与其他值一样存放在 `cybertrain_cache` 中（`docs/design.md` D153）。
 
 ## 控制台
 

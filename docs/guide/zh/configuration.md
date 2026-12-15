@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
+source_sha256: 245b6e6a7051d79af7dace572c37ee4fdbe52ca27acc3dc5c12004fb947552a1
 ---
 # 配置
 
@@ -49,6 +49,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`：应用的时区，`Asia/Tokyo` 这样的 IANA 名称，用于 `Time.zone`、日和月的边界、`Date.current`、`l` 和 `time_tag`（见[时区](#time-zones)）；系统 zoneinfo 中没有的时区会让启动停止 |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | 未设置时为 `time_zone`：没有 `tz:` 的 `Scheduler.cron` 任务按此时区读取，一个 IANA 名称（见[时区](#time-zones)）；系统 zoneinfo 中没有的时区会让启动停止 |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`：[作业页面](background-and-operations.md#the-jobs-page-and-the-jobs-command)每个列表的行数；至少为 1 |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | 生产环境为 `true`，其他环境为 `false`；`1` 或 `true` 开启。模板的 `cache` 辅助方法是否保存[片段](background-and-operations.md#fragment-caching)；关闭时块每次都渲染 |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`：两次清理过期[缓存](background-and-operations.md#the-cache-store)行之间的秒数；至少为 1。有 `cybertrain/jobs` 时只读取一次，即注册定时清理任务的时候：那是在 require 这两者时，早于 `config/app.rb` 的运行，所以请设置变量；没有作业时每次写缓存都会读取，所以 `c.cache_prune_interval` 也有效 |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`：两次写入每个 WebSocket 数据订阅状态行之间的秒数（参见[数据订阅的健康状况](realtime.md#feed-health)）；至少为 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`：在时间窗口内一个数据订阅线程的重启次数，超过之后它再死掉时 `feeds` 进程会以状态 1 退出（参见[订阅 WebSocket 数据流](external-services.md#consuming-websocket-feeds)）；至少为 1 |

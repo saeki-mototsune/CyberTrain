@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 658330f1600a19bf13f86b81fd80b83e5c2aee831cf13c82184f38d3e7ff5a31
+source_sha256: 7415afc57b2a4fbc3ff4c120d5aef2a22dad1f8f2468fa82b7a961b38903c3e5
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -330,6 +330,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `stream_source_path` | `stream_source_path(*streams, mode: "json")` | トークンと `mode=json`（または `"raw"`）付きのストリームのエンドポイントのパス |
 | `turbo_frame_tag` | `turbo_frame_tag(id_or_record, src:, loading:, target:, class:, data:) do ... end` | `<turbo-frame id="article_3" src="...">...</turbo-frame>`。レコードならその `dom_id`。属性は渡したときだけ書く |
 | `turbo_stream` | `turbo_stream.replace(target, partial:, locals:)`, `.update(target, html:)`, `.append(target) do ... end`, `.prepend`, `.before`, `.after`, `.remove(target)` | `*.turbo_stream.erb` のテンプレート用の `<turbo-stream action="...">` 要素 1 つ。ターゲットは DOM の id かレコード。ブロック、`partial:`（`locals:` 付き）、`html:` のちょうど 1 つ |
+| `cache` | `cache key, expires_in:, skip_digest: do ... end`。`cache_if cond, key do`、`cache_unless cond, key do` | ブロックの HTML。`views/<テンプレート>:<ダイジェスト>/<キー>` に保存し、キーが変わらない間はキャッシュから返す（[フラグメントキャッシュ](background-and-operations.md#fragment-caching)） |
 | `time_tag` | `time_tag(time, text = nil, format:, zone:, class:, id:, title:, data:)`、またはブロック付き | `<time datetime="2026-11-10T12:00:00Z">Tue, 10 Nov 2026 12:00:00 +0000</time>`。Date なら `2026-11-10`。`format:` がなければテキストはロケールの `:default` の書式。`format:` は書式名（`:short`、`:long`、そのほか辞書にあるもの。リクエストのロケールで `l` が整形する）か、strftime の String（英語の曜日名と月名。知らない指示子は例外になり、strftime が別の意味に読む幅やフラグも同じ：`%6L` は `%6N` を使う。`:` は `%:z` の中だけ。`%F %T %D %R %r %c %x %X %v` にはパディングのフラグを付けられない。数値の幅はパディングを置き換え、`%5e` は `"    5"` になる） |
 
 ヘルパーのテキスト引数はすべて 1 つの規則に従います：`SafeString` はエスケープされずにそのまま通り、それ以外はエスケープされます — `link_to raw('<b>raw</b>'), post` は太字のタグを文字どおりに出力しますが、`link_to post.title, post` はエスケープします。

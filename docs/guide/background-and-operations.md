@@ -482,6 +482,25 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 Not built: a separate cache database file, a size cap, an in-memory store.
 The design: `docs/design.md` D54.
 
+### Fragment caching
+
+The template `cache` helper keeps a block's HTML in this cache, as Rails' fragment caching:
+
+```erb
+<% cache @article do %>
+  <h1><%= @article.title %></h1>
+  <% @article.comments.each do |comment| %>
+    <% cache comment do %>
+      <%= render "comments/comment", comment: comment %>
+    <% end %>
+  <% end %>
+<% end %>
+```
+
+The key is `views/<template>:<digest>/<key>`: the template's name, a digest of its source (so an edited template does not answer its old fragments) and the key, a record's `cache_key_with_version` (`articles/3-20261215090000123456`: the table, the id and `updated_at` to the microsecond; `articles/new` for a new record), an Array's parts joined by `/` (`cache ["v2", @article]`) or the text of a String. While the key holds, the stored HTML is answered and the block does not run; saving the record changes `updated_at` and so the key. A comment's `belongs_to :article, touch: true` touches the article when a comment changes, so the outer fragment is rendered again around the inner ones that still hold (Russian-doll caching). `expires_in:` (seconds) and `skip_digest: true` are the options; `cache_if cond, key do` and `cache_unless` cache only when the condition says so.
+
+`perform_caching` is on in production and off elsewhere (`CYBERTRAIN_PERFORM_CACHING=1` turns it on); when off the block renders every time. Unlike Rails: the digest covers the template's own source, not the partials it renders (change the key, `cache ["v2", @article]`, when only a partial changed); there is no collection caching (`render collection:, cached: true`); fragments live in `cybertrain_cache` like the other values (`docs/design.md` D153).
+
 ## The console
 
 `./<app> console` is a prompt over the application's models. Spinel has no

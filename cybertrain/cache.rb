@@ -457,6 +457,18 @@ module Cybertrain
       Cache.prune_interval
     end
 
+    # The template helpers cache, cache_if and cache_unless (D153).
+    def feature_helper?(name)
+      case name
+      when "cache", "cache_if", "cache_unless" then true
+      else false
+      end
+    end
+
+    def feature_helper(helpers, name, args, kwargs, block, interp, env)
+      helpers.fragment_cache_helper(name, args, kwargs, block, interp, env)
+    end
+
     # The cache's own clock (Cache.now, which reads Clock), not the
     # scheduler's `now`, as the task always did.
     def periodic(now)
@@ -467,3 +479,5 @@ module Cybertrain
 end
 
 Cybertrain::Features.register_feature(Cybertrain::CacheFeature.new)
+
+require "cybertrain/template/cache_helpers"

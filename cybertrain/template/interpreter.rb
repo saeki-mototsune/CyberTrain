@@ -83,6 +83,7 @@ module Cybertrain
         @helpers = helpers
         @max_depth = max_depth
         @name = ""
+        @digest = ""
         # Renders currently open on this interpreter (typed Integer counter).
         @depth = 0
         @last_error = ""
@@ -116,9 +117,11 @@ module Cybertrain
         end
 
         saved_name = @name
+        saved_digest = @digest
         saved_out = @out
         saved_escape = @escape
         @name = template.name
+        @digest = template.digest
         @out = String.new
         @escape = !template.name.end_with?(".text.erb")
         @depth = @depth + 1
@@ -128,6 +131,7 @@ module Cybertrain
         ensure
           @depth = @depth - 1
           @name = saved_name
+          @digest = saved_digest
           @out = saved_out
           @escape = saved_escape
         end
@@ -139,6 +143,18 @@ module Cybertrain
       # template `t` helper's lazy lookup scope.
       # @return [String]
       def current_template_name = @name
+
+      # Appends HTML to the output of the template or block rendering now
+      # (the `cache` helper, D153, which answers nil as Rails').
+      def append_raw(html)
+        @out << html
+        nil
+      end
+
+      # The source digest of the template rendering now ("" outside a
+      # render): the `cache` helper's key (D153).
+      # @return [String]
+      def current_template_digest = @digest
 
       # Renders a helper block's body, binding its first block parameter
       # (`|f|`) to arg; the environment is restored afterwards.

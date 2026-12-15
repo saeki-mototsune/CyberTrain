@@ -2265,6 +2265,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Differences kept (the models guide): no `<<` before a plain has_many's owner is saved; no `tags=`, `clear`, `destroy(record)`, `replace`, or `_ids=` on a plain has_many; a through `build` makes no middle row; a through over a belongs_to or to a has_many source reads only; has_one :through does not write.
 - Verification (2026-12-15): CRuby and compiled, test/model_association_writes.rb (new, fixture test/fixtures/gen_through_writes); test/gen_models.rb (EXPECTED_POST and the readers); compiled test/associations.rb and test/has_many_through.rb; every fixture and example regenerated.
 
+### D153. Fragment caching, as Rails' (2026-12-15)
+
+- Context: the Caching with Rails guide's fragment and Russian-doll caching (`<% cache post do %>`, `cache_key_with_version`, `touch: true`); #11 of the Rails Guides gaps, built with the recommended design (Saeki, 2026-12-15: go ahead without asking). Design notes: /mnt/project-files/rails-guides-gap/11-fragment-caching.md.
+- Decision: the template helpers `cache`, `cache_if` and `cache_unless` (Helpers#cache_helper in cybertrain/template/cache_helpers.rb, reached through CacheFeature#feature_helper so the core does not name the cache; Rails-like, it writes the fragment into the page and answers "") keep the captured block's HTML in Cybertrain::Cache under `views/<template name without extensions>:<digest>/<key>`; the key part is a record's `cache_key_with_version`, an Array's parts joined by "/", or the text. Template.parse keeps a 32-bit FNV-1a digest of the source (Template#digest), which the interpreter exposes while the template renders (current_template_digest). Model#cache_key (`posts/3`, `posts/new`), #cache_version (updated_at in UTC with microseconds, "" without) and #cache_key_with_version. Config#perform_caching (production, or CYBERTRAIN_PERFORM_CACHING) gates the store; off, the block renders every time.
+- Differences kept (the operations guide): the digest covers the template's own source only, not the partials it renders; no collection caching; cache_version answers "" where Rails answers nil.
+- Verification (2026-12-15): compiled, test/fragment_cache.rb (new: the keys, a hit, the digest and template name in the key, Russian dolls, cache_if / cache_unless, a String key, perform_caching off, the refusals); check-reserved-names (cache_key, cache_version and cache_key_with_version reserved as column names; cache, cache_if and cache_unless as app helper names).
+
 ## 5. Request flow
 
 1. `Server` parses HTTP/1.1 on the accepted socket and builds a `Request`.

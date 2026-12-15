@@ -246,6 +246,14 @@ module Cybertrain
     # @api public
     attr_accessor :session_absolute_max_age
 
+    # Whether the template `cache` helper stores fragments (D153), as
+    # Rails' `perform_caching`: true in production, false elsewhere unless
+    # `CYBERTRAIN_PERFORM_CACHING` is 1 or true. When false, the
+    # block renders every time.
+    # @return [Boolean]
+    # @api public
+    attr_accessor :perform_caching
+
     # Whether the session cookie is `Secure` (HTTPS only): true in production,
     # false elsewhere.
     # @return [Boolean]
@@ -1391,6 +1399,8 @@ module Cybertrain
       # the server is reached over plain http://. SameSite=None and
       # Partitioned add Secure whatever this says (Cookies.serialize).
       @session_secure = production?
+      # Fragment caching (D153): on in production, as Rails'.
+      @perform_caching = production? || Config.flag_text?(ENV["CYBERTRAIN_PERFORM_CACHING"] || "")
       # SameSite of the session cookie: "Lax", "Strict" or "None" (boot checks
       # it). "None" is for an app shown inside another site's frame, such as an
       # editor's preview; it always adds Secure (Cookies.serialize).
