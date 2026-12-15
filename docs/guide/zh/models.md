@@ -1,10 +1,10 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 03ec40ffc6e1ed9cb320ad1f267175eb0b6669a2c0f1f3e4a5381dbca6002522
+source_sha256: f41bd9f355a26d1f70b86fb0a656b8d91d077afb6c5025084ddf22bebfff6c14
 ---
 # 模型与数据库
 
-模型在脚手架之外还能做什么：迁移、列类型、查询、关联、校验、加密列、分页、事务、在 Spinel 下列名和 `order` 子句所遵循的规则，接管 Rails 创建的数据库，以及在 MySQL 上有哪些变化。
+模型在脚手架之外还能做什么：迁移、列类型、查询、关联、校验、变更追踪、加密列、分页、事务、在 Spinel 下列名和 `order` 子句所遵循的规则，接管 Rails 创建的数据库，以及在 MySQL 上有哪些变化。
 
 ## 迁移
 
@@ -463,6 +463,40 @@ end
 ```
 
 `validate :method` 行在 `validates` 规则之后按顺序运行。`if:` 和 `unless:`（两种行都可用）接受一个 Symbol，指向模型的方法、列或关联；生成器不使用 `send`，而是写出调用它的 `case` 表，并拒绝不属于这三者的名字。lambda、`:if => :x` 和 `"if": :x` 会让生成器停下，并提示改为指定方法名；模型文件中未定义的 `validate` 名字也一样。不提供 `validates_with`、`validates_each`、`confirmation`、`acceptance` 和 `valid?(context)`。
+
+## 变更追踪（dirty tracking）
+
+记录知道哪些属性被赋予了与数据库所存不同的值，名称与 Rails 相同（ActiveModel::Dirty）。数据库的值是读取到的值，或上一次保存写入的值；对新记录而言是列的默认值。以 `title` 列为例，每一列有：
+
+| 方法 | 回答 |
+| --- | --- |
+| `title_changed?`、`will_save_change_to_title?` | 值是否与数据库中的不同 |
+| `title_was`、`title_in_database` | 数据库中的值，类型与读取器相同 |
+| `title_change`、`title_change_to_be_saved` | `[修改前, 修改后]`，没有变更时为 nil |
+| `saved_change_to_title?`、`title_previously_changed?` | 上一次保存是否改变了它 |
+| `saved_change_to_title` | 上一次保存的 `[修改前, 修改后]`，没有则为 nil |
+| `title_before_last_save`、`title_previously_was` | 上一次保存之前的值 |
+| `restore_title!` | 重新赋回数据库中的值 |
+
+整条记录有：`changed?`、`has_changes_to_save?`、`changed`（列名，按 schema 顺序）、`changed_attribute_names_to_save`、`attribute_changed?(:title)`、`will_save_change_to_attribute?(:title)`、`saved_changes?`、`saved_change_to_attribute?(:title)`、`attribute_previously_changed?(:title)`、`changes`、`changes_to_save`、`saved_changes`、`previous_changes`、`restore_attributes`、`clear_changes_information` 和 `changes_applied`。`changes` 等把列名映射到 `[修改前, 修改后]`，每个值的类型与读取器返回的相同（Time、true 或 false、json 列的 Hash、enum 的标签）。
+
+```ruby
+class Post
+  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
+  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+end
+```
+
+与 Rails 5.1 及以后相同，`before_*` 回调看到的是待保存的变更（`title_changed?`）；`after_save`、`after_create`、`after_update` 回调看到的是已保存的变更：此时 `title_changed?` 为 false，`saved_change_to_title?` 为 true。`reload` 和 `update_columns` 对它们读取或写入的列不留下待保存的变更。
+
+与 Rails 的不同：
+
+- 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String。请赋一个新的值。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
+- 没有 `title_changed?(from:, to:)` 和 `attribute_will_change!`。
+- 被回滚的保存（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
+- id 也会被追踪，新记录的 id 为 0：创建时 id 的已保存变更是 `[0, 5]`（Rails 中为 `[nil, 5]`）。`update_columns` 还会忘记它所写列的已保存变更。
+- 即使什么都没变，保存仍会写入所有列，包括 `updated_at`。
+- 与这些方法同名的列或关联保留自己的读取器，该方法不会生成。
 
 ## 加密列
 

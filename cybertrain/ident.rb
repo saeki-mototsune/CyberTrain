@@ -47,6 +47,10 @@ module Cybertrain
       # select (issue #358): the left-out columns and the key-to-column
       # lookup behind read_attribute / write_attribute
       "missing_columns", "attribute_column_of",
+      # dirty tracking (docs/design.md D138): the hooks the generated model
+      # overrides
+      "changed_names__dirty", "change_pair__dirty", "changes_applied__dirty",
+      "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
       # Object methods Ruby or the framework calls on a record without being
       # asked: string interpolation and templates (to_s), error messages
       # (inspect), Hash keys (hash)

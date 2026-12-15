@@ -4,9 +4,10 @@ description: "CyberTrain models beyond the scaffold: migrations, column types, q
 # Models and the database
 
 What a model does beyond the scaffold: migrations, column types, queries,
-associations, validations, encrypted columns, paging, transactions, the rules
-column names and `order` clauses follow under Spinel, taking over a
-database that Rails created, and what changes on MySQL.
+associations, validations, dirty tracking, encrypted columns, paging,
+transactions, the rules column names and `order` clauses follow under
+Spinel, taking over a database that Rails created, and what changes on
+MySQL.
 
 ## Migrations
 
@@ -847,6 +848,63 @@ than using `send`, and refuses a name that is none of the three. A lambda,
 a method, and so does a `validate` name the model file does not define.
 `validates_with`, `validates_each`, `confirmation`, `acceptance` and
 `valid?(context)` are not available.
+
+## Dirty tracking
+
+A record knows which attributes were assigned a value other than the one
+the database holds, with Rails' names (ActiveModel::Dirty). The database's
+value is the one loaded, or written by the last save; for a new record it
+is the column's default. Per column, for a `title`:
+
+| Method | Answers |
+| --- | --- |
+| `title_changed?`, `will_save_change_to_title?` | whether the value differs from the database's |
+| `title_was`, `title_in_database` | the database's value, typed as the reader's |
+| `title_change`, `title_change_to_be_saved` | `[before, after]`, or nil without a change |
+| `saved_change_to_title?`, `title_previously_changed?` | whether the last save changed it |
+| `saved_change_to_title` | `[before, after]` of the last save, or nil |
+| `title_before_last_save`, `title_previously_was` | the value before the last save |
+| `restore_title!` | assigns the database's value back |
+
+For the whole record: `changed?`, `has_changes_to_save?`, `changed` (the
+column names, in schema order), `changed_attribute_names_to_save`,
+`attribute_changed?(:title)`, `will_save_change_to_attribute?(:title)`,
+`saved_changes?`, `saved_change_to_attribute?(:title)`,
+`attribute_previously_changed?(:title)`, `changes`, `changes_to_save`,
+`saved_changes`, `previous_changes`, `restore_attributes`,
+`clear_changes_information` and `changes_applied`. `changes` and its kin
+map a column name to `[before, after]`, each value typed as the reader
+answers it (a Time, true or false, a json column's Hash, an enum's label).
+
+```ruby
+class Post
+  before_save { |post| post.slug = post.title.downcase if post.title_changed? }
+  after_save { |post| NotifyEditorsJob.perform_later({ "id" => post.id }) if post.saved_change_to_status? }
+end
+```
+
+As in Rails 5.1 and later, a `before_*` callback sees the pending change
+(`title_changed?`), and an `after_save`, `after_create` or `after_update`
+callback sees it as saved: there `title_changed?` is false and
+`saved_change_to_title?` true. `reload` and `update_columns` leave
+nothing to save for the columns they read or write.
+
+What differs from Rails:
+
+- A String changed in place (`post.title << "!"`) is not a change: the
+  snapshot is the same String. Assign a new one. A json column's Hash
+  changed in place is one (`post.meta["k"] = 2`), as in Rails.
+- `title_changed?(from:, to:)` and `attribute_will_change!` are not
+  available.
+- A save rolled back (a raise inside `transaction`) keeps the changes it
+  had moved to the saved changes.
+- The id is tracked too, and a new record's is 0: a create's saved change
+  of the id is `[0, 5]` (Rails: `[nil, 5]`). `update_columns` also forgets
+  the saved change of the columns it writes.
+- A save still writes every column, `updated_at` included, when nothing
+  changed.
+- A column or an association named like one of these methods keeps its
+  own reader, and the method is not generated.
 
 ## Encrypted columns
 

@@ -154,6 +154,26 @@ class Article < Cybertrain::Model
     @cover_content_type = ""
     @cover_byte_size = 0
     @cover_checksum = ""
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = @title
+    @title__saved_was = @title__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    @cover_key__was = @cover_key
+    @cover_key__saved_was = @cover_key__was
+    @cover_filename__was = @cover_filename
+    @cover_filename__saved_was = @cover_filename__was
+    @cover_content_type__was = @cover_content_type
+    @cover_content_type__saved_was = @cover_content_type__was
+    @cover_byte_size__was = @cover_byte_size
+    @cover_byte_size__saved_was = @cover_byte_size__was
+    @cover_checksum__was = @cover_checksum
+    @cover_checksum__saved_was = @cover_checksum__was
     @comments_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
   end
@@ -175,6 +195,26 @@ class Article < Cybertrain::Model
     @cover_content_type = Cybertrain::Cast.str(row["cover_content_type"])
     @cover_byte_size = Cybertrain::Cast.int(row["cover_byte_size"])
     @cover_checksum = Cybertrain::Cast.str(row["cover_checksum"])
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = @title
+    @title__saved_was = @title__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    @cover_key__was = @cover_key
+    @cover_key__saved_was = @cover_key__was
+    @cover_filename__was = @cover_filename
+    @cover_filename__saved_was = @cover_filename__was
+    @cover_content_type__was = @cover_content_type
+    @cover_content_type__saved_was = @cover_content_type__was
+    @cover_byte_size__was = @cover_byte_size
+    @cover_byte_size__saved_was = @cover_byte_size__was
+    @cover_checksum__was = @cover_checksum
+    @cover_checksum__saved_was = @cover_checksum__was
     mark_persisted!
     nil
   end
@@ -215,6 +255,334 @@ class Article < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
+
+  def title_changed? = @title != @title__was
+  def title_was = @title__was
+  def title_in_database = @title__was
+  def title_change = title_changed? ? [@title__was, title] : nil
+  def title_change_to_be_saved = title_changed? ? [@title__was, title] : nil
+  def will_save_change_to_title? = @title != @title__was
+  def saved_change_to_title? = @title__was != @title__saved_was
+  def saved_change_to_title = saved_change_to_title? ? [@title__saved_was, @title__was] : nil
+  def title_before_last_save = @title__saved_was
+  def title_previously_changed? = @title__was != @title__saved_was
+  def title_previously_was = @title__saved_was
+  def restore_title!
+    restore_attribute__dirty("title")
+    nil
+  end
+
+  def body_changed? = @body != @body__was
+  def body_was = @body__was
+  def body_in_database = @body__was
+  def body_change = body_changed? ? [@body__was, body] : nil
+  def body_change_to_be_saved = body_changed? ? [@body__was, body] : nil
+  def will_save_change_to_body? = @body != @body__was
+  def saved_change_to_body? = @body__was != @body__saved_was
+  def saved_change_to_body = saved_change_to_body? ? [@body__saved_was, @body__was] : nil
+  def body_before_last_save = @body__saved_was
+  def body_previously_changed? = @body__was != @body__saved_was
+  def body_previously_was = @body__saved_was
+  def restore_body!
+    restore_attribute__dirty("body")
+    nil
+  end
+
+  def created_at_changed? = @created_at != @created_at__was
+  def created_at_was = @created_at__was
+  def created_at_in_database = @created_at__was
+  def created_at_change = created_at_changed? ? [@created_at__was, created_at] : nil
+  def created_at_change_to_be_saved = created_at_changed? ? [@created_at__was, created_at] : nil
+  def will_save_change_to_created_at? = @created_at != @created_at__was
+  def saved_change_to_created_at? = @created_at__was != @created_at__saved_was
+  def saved_change_to_created_at = saved_change_to_created_at? ? [@created_at__saved_was, @created_at__was] : nil
+  def created_at_before_last_save = @created_at__saved_was
+  def created_at_previously_changed? = @created_at__was != @created_at__saved_was
+  def created_at_previously_was = @created_at__saved_was
+  def restore_created_at!
+    restore_attribute__dirty("created_at")
+    nil
+  end
+
+  def updated_at_changed? = @updated_at != @updated_at__was
+  def updated_at_was = @updated_at__was
+  def updated_at_in_database = @updated_at__was
+  def updated_at_change = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def updated_at_change_to_be_saved = updated_at_changed? ? [@updated_at__was, updated_at] : nil
+  def will_save_change_to_updated_at? = @updated_at != @updated_at__was
+  def saved_change_to_updated_at? = @updated_at__was != @updated_at__saved_was
+  def saved_change_to_updated_at = saved_change_to_updated_at? ? [@updated_at__saved_was, @updated_at__was] : nil
+  def updated_at_before_last_save = @updated_at__saved_was
+  def updated_at_previously_changed? = @updated_at__was != @updated_at__saved_was
+  def updated_at_previously_was = @updated_at__saved_was
+  def restore_updated_at!
+    restore_attribute__dirty("updated_at")
+    nil
+  end
+
+  def cover_key_changed? = @cover_key != @cover_key__was
+  def cover_key_was = @cover_key__was
+  def cover_key_in_database = @cover_key__was
+  def cover_key_change = cover_key_changed? ? [@cover_key__was, cover_key] : nil
+  def cover_key_change_to_be_saved = cover_key_changed? ? [@cover_key__was, cover_key] : nil
+  def will_save_change_to_cover_key? = @cover_key != @cover_key__was
+  def saved_change_to_cover_key? = @cover_key__was != @cover_key__saved_was
+  def saved_change_to_cover_key = saved_change_to_cover_key? ? [@cover_key__saved_was, @cover_key__was] : nil
+  def cover_key_before_last_save = @cover_key__saved_was
+  def cover_key_previously_changed? = @cover_key__was != @cover_key__saved_was
+  def cover_key_previously_was = @cover_key__saved_was
+  def restore_cover_key!
+    restore_attribute__dirty("cover_key")
+    nil
+  end
+
+  def cover_filename_changed? = @cover_filename != @cover_filename__was
+  def cover_filename_was = @cover_filename__was
+  def cover_filename_in_database = @cover_filename__was
+  def cover_filename_change = cover_filename_changed? ? [@cover_filename__was, cover_filename] : nil
+  def cover_filename_change_to_be_saved = cover_filename_changed? ? [@cover_filename__was, cover_filename] : nil
+  def will_save_change_to_cover_filename? = @cover_filename != @cover_filename__was
+  def saved_change_to_cover_filename? = @cover_filename__was != @cover_filename__saved_was
+  def saved_change_to_cover_filename = saved_change_to_cover_filename? ? [@cover_filename__saved_was, @cover_filename__was] : nil
+  def cover_filename_before_last_save = @cover_filename__saved_was
+  def cover_filename_previously_changed? = @cover_filename__was != @cover_filename__saved_was
+  def cover_filename_previously_was = @cover_filename__saved_was
+  def restore_cover_filename!
+    restore_attribute__dirty("cover_filename")
+    nil
+  end
+
+  def cover_content_type_changed? = @cover_content_type != @cover_content_type__was
+  def cover_content_type_was = @cover_content_type__was
+  def cover_content_type_in_database = @cover_content_type__was
+  def cover_content_type_change = cover_content_type_changed? ? [@cover_content_type__was, cover_content_type] : nil
+  def cover_content_type_change_to_be_saved = cover_content_type_changed? ? [@cover_content_type__was, cover_content_type] : nil
+  def will_save_change_to_cover_content_type? = @cover_content_type != @cover_content_type__was
+  def saved_change_to_cover_content_type? = @cover_content_type__was != @cover_content_type__saved_was
+  def saved_change_to_cover_content_type = saved_change_to_cover_content_type? ? [@cover_content_type__saved_was, @cover_content_type__was] : nil
+  def cover_content_type_before_last_save = @cover_content_type__saved_was
+  def cover_content_type_previously_changed? = @cover_content_type__was != @cover_content_type__saved_was
+  def cover_content_type_previously_was = @cover_content_type__saved_was
+  def restore_cover_content_type!
+    restore_attribute__dirty("cover_content_type")
+    nil
+  end
+
+  def cover_byte_size_changed? = @cover_byte_size != @cover_byte_size__was
+  def cover_byte_size_was = @cover_byte_size__was
+  def cover_byte_size_in_database = @cover_byte_size__was
+  def cover_byte_size_change = cover_byte_size_changed? ? [@cover_byte_size__was, cover_byte_size] : nil
+  def cover_byte_size_change_to_be_saved = cover_byte_size_changed? ? [@cover_byte_size__was, cover_byte_size] : nil
+  def will_save_change_to_cover_byte_size? = @cover_byte_size != @cover_byte_size__was
+  def saved_change_to_cover_byte_size? = @cover_byte_size__was != @cover_byte_size__saved_was
+  def saved_change_to_cover_byte_size = saved_change_to_cover_byte_size? ? [@cover_byte_size__saved_was, @cover_byte_size__was] : nil
+  def cover_byte_size_before_last_save = @cover_byte_size__saved_was
+  def cover_byte_size_previously_changed? = @cover_byte_size__was != @cover_byte_size__saved_was
+  def cover_byte_size_previously_was = @cover_byte_size__saved_was
+  def restore_cover_byte_size!
+    restore_attribute__dirty("cover_byte_size")
+    nil
+  end
+
+  def cover_checksum_changed? = @cover_checksum != @cover_checksum__was
+  def cover_checksum_was = @cover_checksum__was
+  def cover_checksum_in_database = @cover_checksum__was
+  def cover_checksum_change = cover_checksum_changed? ? [@cover_checksum__was, cover_checksum] : nil
+  def cover_checksum_change_to_be_saved = cover_checksum_changed? ? [@cover_checksum__was, cover_checksum] : nil
+  def will_save_change_to_cover_checksum? = @cover_checksum != @cover_checksum__was
+  def saved_change_to_cover_checksum? = @cover_checksum__was != @cover_checksum__saved_was
+  def saved_change_to_cover_checksum = saved_change_to_cover_checksum? ? [@cover_checksum__saved_was, @cover_checksum__was] : nil
+  def cover_checksum_before_last_save = @cover_checksum__saved_was
+  def cover_checksum_previously_changed? = @cover_checksum__was != @cover_checksum__saved_was
+  def cover_checksum_previously_was = @cover_checksum__saved_was
+  def restore_cover_checksum!
+    restore_attribute__dirty("cover_checksum")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
+    names << "title" if saved ? @title__was != @title__saved_was : @title != @title__was
+    names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+    names << "created_at" if saved ? @created_at__was != @created_at__saved_was : @created_at != @created_at__was
+    names << "updated_at" if saved ? @updated_at__was != @updated_at__saved_was : @updated_at != @updated_at__was
+    names << "cover_key" if saved ? @cover_key__was != @cover_key__saved_was : @cover_key != @cover_key__was
+    names << "cover_filename" if saved ? @cover_filename__was != @cover_filename__saved_was : @cover_filename != @cover_filename__was
+    names << "cover_content_type" if saved ? @cover_content_type__was != @cover_content_type__saved_was : @cover_content_type != @cover_content_type__was
+    names << "cover_byte_size" if saved ? @cover_byte_size__was != @cover_byte_size__saved_was : @cover_byte_size != @cover_byte_size__was
+    names << "cover_checksum" if saved ? @cover_checksum__was != @cover_checksum__saved_was : @cover_checksum != @cover_checksum__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
+    when "title" then [saved ? @title__saved_was : @title__was, saved ? @title__was : self.title]
+    when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+    when "created_at" then [saved ? @created_at__saved_was : @created_at__was, saved ? @created_at__was : self.created_at]
+    when "updated_at" then [saved ? @updated_at__saved_was : @updated_at__was, saved ? @updated_at__was : self.updated_at]
+    when "cover_key" then [saved ? @cover_key__saved_was : @cover_key__was, saved ? @cover_key__was : self.cover_key]
+    when "cover_filename" then [saved ? @cover_filename__saved_was : @cover_filename__was, saved ? @cover_filename__was : self.cover_filename]
+    when "cover_content_type" then [saved ? @cover_content_type__saved_was : @cover_content_type__was, saved ? @cover_content_type__was : self.cover_content_type]
+    when "cover_byte_size" then [saved ? @cover_byte_size__saved_was : @cover_byte_size__was, saved ? @cover_byte_size__was : self.cover_byte_size]
+    when "cover_checksum" then [saved ? @cover_checksum__saved_was : @cover_checksum__was, saved ? @cover_checksum__was : self.cover_checksum]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
+    @title__saved_was = @title__was
+    @title__was = @title
+    @body__saved_was = @body__was
+    @body__was = @body
+    @created_at__saved_was = @created_at__was
+    @created_at__was = @created_at
+    @updated_at__saved_was = @updated_at__was
+    @updated_at__was = @updated_at
+    @cover_key__saved_was = @cover_key__was
+    @cover_key__was = @cover_key
+    @cover_filename__saved_was = @cover_filename__was
+    @cover_filename__was = @cover_filename
+    @cover_content_type__saved_was = @cover_content_type__was
+    @cover_content_type__was = @cover_content_type
+    @cover_byte_size__saved_was = @cover_byte_size__was
+    @cover_byte_size__was = @cover_byte_size
+    @cover_checksum__saved_was = @cover_checksum__was
+    @cover_checksum__was = @cover_checksum
+    nil
+  end
+
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @title__was = @title__saved_was
+    @body__was = @body__saved_was
+    @created_at__was = @created_at__saved_was
+    @updated_at__was = @updated_at__saved_was
+    @cover_key__was = @cover_key__saved_was
+    @cover_filename__was = @cover_filename__saved_was
+    @cover_content_type__was = @cover_content_type__saved_was
+    @cover_byte_size__was = @cover_byte_size__saved_was
+    @cover_checksum__was = @cover_checksum__saved_was
+    nil
+  end
+
+  def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
+    @title__was = @title
+    @title__saved_was = @title__was
+    @body__was = @body
+    @body__saved_was = @body__was
+    @created_at__was = @created_at
+    @created_at__saved_was = @created_at__was
+    @updated_at__was = @updated_at
+    @updated_at__saved_was = @updated_at__was
+    @cover_key__was = @cover_key
+    @cover_key__saved_was = @cover_key__was
+    @cover_filename__was = @cover_filename
+    @cover_filename__saved_was = @cover_filename__was
+    @cover_content_type__was = @cover_content_type
+    @cover_content_type__saved_was = @cover_content_type__was
+    @cover_byte_size__was = @cover_byte_size
+    @cover_byte_size__saved_was = @cover_byte_size__was
+    @cover_checksum__was = @cover_checksum
+    @cover_checksum__saved_was = @cover_checksum__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "title"
+      @title__was = @title
+      @title__saved_was = @title__was
+    when "body"
+      @body__was = @body
+      @body__saved_was = @body__was
+    when "created_at"
+      @created_at__was = @created_at
+      @created_at__saved_was = @created_at__was
+    when "updated_at"
+      @updated_at__was = @updated_at
+      @updated_at__saved_was = @updated_at__was
+    when "cover_key"
+      @cover_key__was = @cover_key
+      @cover_key__saved_was = @cover_key__was
+    when "cover_filename"
+      @cover_filename__was = @cover_filename
+      @cover_filename__saved_was = @cover_filename__was
+    when "cover_content_type"
+      @cover_content_type__was = @cover_content_type
+      @cover_content_type__saved_was = @cover_content_type__was
+    when "cover_byte_size"
+      @cover_byte_size__was = @cover_byte_size
+      @cover_byte_size__saved_was = @cover_byte_size__was
+    when "cover_checksum"
+      @cover_checksum__was = @cover_checksum
+      @cover_checksum__saved_was = @cover_checksum__was
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "title"
+      @title = @title__was
+    when "body"
+      @body = @body__was
+    when "created_at"
+      @created_at = @created_at__was
+    when "updated_at"
+      @updated_at = @updated_at__was
+    when "cover_key"
+      @cover_key = @cover_key__was
+    when "cover_filename"
+      @cover_filename = @cover_filename__was
+    when "cover_content_type"
+      @cover_content_type = @cover_content_type__was
+    when "cover_byte_size"
+      @cover_byte_size = @cover_byte_size__was
+    when "cover_checksum"
+      @cover_checksum = @cover_checksum__was
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row

@@ -1,0 +1,16 @@
+ok   the checked-in gen/models file matches the emitter (fixture stale otherwise)
+ok   a loaded record has no changes until an attribute is assigned another value
+ok   a new record's changes are from the column defaults
+ok   each column type compares by value
+ok   an enum compares its stored values and answers labels
+ok   a json column: unread is unchanged, a Hash changed in place is a change
+ok   save moves the changes to the saved changes; the callbacks see each side
+ok   changes holds typed values, as the readers answer them
+ok   restore and clear
+ok   reload and update_columns leave nothing to save
+ok   a record loaded through select has no change on the columns left out
+ok   a create is a saved change of the id, from 0
+ok   a json column compares objects: another key order is no change
+ok   a decimal's snapshot is the value stored, rounded to the scale
+ok   update_columns leaves the column out of the last save's changes
+15 tests, 102 assertions, 0 failures

@@ -193,6 +193,14 @@ class User < Cybertrain::Model
     @role__invalid = nil
     @status = Cybertrain::Cast.int_or_nil(nil)
     @status__invalid = nil
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = @name
+    @name__saved_was = @name__was
+    @role__was = @role
+    @role__saved_was = @role__was
+    @status__was = @status
+    @status__saved_was = @status__was
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -209,6 +217,14 @@ class User < Cybertrain::Model
     @role__invalid = nil
     @status = Cybertrain::Cast.int_or_nil(row["status"])
     @status__invalid = nil
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = @name
+    @name__saved_was = @name__was
+    @role__was = @role
+    @role__saved_was = @role__was
+    @status__was = @status
+    @status__saved_was = @status__was
     mark_persisted!
     nil
   end
@@ -237,6 +253,168 @@ class User < Cybertrain::Model
   def assign_attributes(attrs)
     attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
     self
+  end
+
+  def id_changed? = @id != @id__was
+  def id_was = @id__was
+  def id_in_database = @id__was
+  def id_change = id_changed? ? [@id__was, id] : nil
+  def id_change_to_be_saved = id_changed? ? [@id__was, id] : nil
+  def will_save_change_to_id? = @id != @id__was
+  def saved_change_to_id? = @id__was != @id__saved_was
+  def saved_change_to_id = saved_change_to_id? ? [@id__saved_was, @id__was] : nil
+  def id_before_last_save = @id__saved_was
+  def id_previously_changed? = @id__was != @id__saved_was
+  def id_previously_was = @id__saved_was
+
+  def name_changed? = @name != @name__was
+  def name_was = @name__was
+  def name_in_database = @name__was
+  def name_change = name_changed? ? [@name__was, name] : nil
+  def name_change_to_be_saved = name_changed? ? [@name__was, name] : nil
+  def will_save_change_to_name? = @name != @name__was
+  def saved_change_to_name? = @name__was != @name__saved_was
+  def saved_change_to_name = saved_change_to_name? ? [@name__saved_was, @name__was] : nil
+  def name_before_last_save = @name__saved_was
+  def name_previously_changed? = @name__was != @name__saved_was
+  def name_previously_was = @name__saved_was
+  def restore_name!
+    restore_attribute__dirty("name")
+    nil
+  end
+
+  def role_changed? = @role != @role__was
+  def role_was = User.role__enum_name(@role__was)
+  def role_in_database = User.role__enum_name(@role__was)
+  def role_change = role_changed? ? [User.role__enum_name(@role__was), role] : nil
+  def role_change_to_be_saved = role_changed? ? [User.role__enum_name(@role__was), role] : nil
+  def will_save_change_to_role? = @role != @role__was
+  def saved_change_to_role? = @role__was != @role__saved_was
+  def saved_change_to_role = saved_change_to_role? ? [User.role__enum_name(@role__saved_was), User.role__enum_name(@role__was)] : nil
+  def role_before_last_save = User.role__enum_name(@role__saved_was)
+  def role_previously_changed? = @role__was != @role__saved_was
+  def role_previously_was = User.role__enum_name(@role__saved_was)
+  def restore_role!
+    restore_attribute__dirty("role")
+    nil
+  end
+
+  def status_changed? = @status != @status__was
+  def status_was = User.status__enum_name(@status__was)
+  def status_in_database = User.status__enum_name(@status__was)
+  def status_change = status_changed? ? [User.status__enum_name(@status__was), status] : nil
+  def status_change_to_be_saved = status_changed? ? [User.status__enum_name(@status__was), status] : nil
+  def will_save_change_to_status? = @status != @status__was
+  def saved_change_to_status? = @status__was != @status__saved_was
+  def saved_change_to_status = saved_change_to_status? ? [User.status__enum_name(@status__saved_was), User.status__enum_name(@status__was)] : nil
+  def status_before_last_save = User.status__enum_name(@status__saved_was)
+  def status_previously_changed? = @status__was != @status__saved_was
+  def status_previously_was = User.status__enum_name(@status__saved_was)
+  def restore_status!
+    restore_attribute__dirty("status")
+    nil
+  end
+
+  def changed_names__dirty(saved)
+    names = Cybertrain::Dirty.no_names
+    names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
+    names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
+    names << "role" if saved ? @role__was != @role__saved_was : @role != @role__was
+    names << "status" if saved ? @status__was != @status__saved_was : @status != @status__was
+    names
+  end
+
+  def change_pair__dirty(name, saved)
+    case name
+    when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
+    when "name" then [saved ? @name__saved_was : @name__was, saved ? @name__was : self.name]
+    when "role" then [saved ? User.role__enum_name(@role__saved_was) : User.role__enum_name(@role__was), saved ? User.role__enum_name(@role__was) : self.role]
+    when "status" then [saved ? User.status__enum_name(@status__saved_was) : User.status__enum_name(@status__was), saved ? User.status__enum_name(@status__was) : self.status]
+    else Cybertrain::Dirty.pair_of(nil, nil)
+    end
+  end
+
+  def changes_applied__dirty
+    @id__saved_was = @id__was
+    @id__was = @id
+    @name__saved_was = @name__was
+    @name__was = @name
+    @role__saved_was = @role__was
+    @role__was = @role
+    @status__saved_was = @status__was
+    @status__was = @status
+    nil
+  end
+
+  def changes_rolled_back__dirty
+    @id__was = @id__saved_was
+    @name__was = @name__saved_was
+    @role__was = @role__saved_was
+    @status__was = @status__saved_was
+    nil
+  end
+
+  def clear_changes__dirty
+    @id__was = @id
+    @id__saved_was = @id__was
+    @name__was = @name
+    @name__saved_was = @name__was
+    @role__was = @role
+    @role__saved_was = @role__was
+    @status__was = @status
+    @status__saved_was = @status__was
+    nil
+  end
+
+  def clear_attribute_change__dirty(name)
+    case Cybertrain::Key.string_of(name)
+    when "id"
+      @id__was = @id
+      @id__saved_was = @id__was
+    when "name"
+      @name__was = @name
+      @name__saved_was = @name__was
+    when "role"
+      @role__was = @role
+      @role__saved_was = @role__was
+    when "status"
+      @status__was = @status
+      @status__saved_was = @status__was
+    end
+    nil
+  end
+
+  def restore_attribute__dirty(name)
+    case name
+    when "name"
+      @name = @name__was
+    when "role"
+      @role = @role__was
+      @role__invalid = nil
+    when "status"
+      @status = @status__was
+      @status__invalid = nil
+    end
+    nil
+  end
+
+  def changed = changed_names__dirty(false)
+  def changed_attribute_names_to_save = changed_names__dirty(false)
+  def changes = changes_of__dirty(false)
+  def changes_to_save = changes_of__dirty(false)
+  def saved_changes = changes_of__dirty(true)
+  def previous_changes = changes_of__dirty(true)
+  def changes_applied = changes_applied__dirty
+  def clear_changes_information = clear_changes__dirty
+  def restore_attributes
+    changed_names__dirty(false).each { |n| restore_attribute__dirty(n) }
+    nil
+  end
+
+  def changes_of__dirty(saved)
+    out = Cybertrain::Dirty.no_changes
+    changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
+    out
   end
 
   def to_row
