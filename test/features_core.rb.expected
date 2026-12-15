@@ -17,6 +17,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 ok   help lists neither worker, jobs nor feeds
 Unknown command 'nosuch'
@@ -27,6 +28,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 ok   an unknown word is still unknown
 ok   the core links no error sender

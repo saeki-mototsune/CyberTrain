@@ -7,6 +7,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 Usage:
   ./blog [server [PORT]]   start the server
@@ -15,6 +16,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 Usage:
   ./blog [server [PORT]]   start the server
@@ -23,6 +25,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 ok   help prints the usage for this app and exits 0
 Unknown command 'frobnicate'
@@ -33,6 +36,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 ok   an unknown word prints the usage and exits 1
 created :memory:
