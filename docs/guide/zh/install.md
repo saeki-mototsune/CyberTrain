@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 903f227db5e659816576d1f35ffe844b835b59ad23003935c0e0312ec24567fb
+source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
 ---
 # 安装
 
@@ -55,11 +55,12 @@ cybertrain doctor
 - `cybertrain db COMMAND...` 在生成之后运行其他任意数据库命令（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump` 和 `create`；在 SQLite 上还有 `backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)），在 MySQL 上还有 `drop`（[配置中的“MySQL”](configuration.md#mysql)）。
 - `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`./build/bin/gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
 - `cybertrain build` 构建嵌入了 `app/views/` 的 NAME，并组装 `dist/`（二进制文件、`public/`、`storage/`、`tmp/`）。
+- `cybertrain console` 用 Fluxpinel 在应用之上打开 IRB（[开发环境中的 Ruby 控制台](background-and-operations.md#a-ruby-console-in-development)）。
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试编译成一个程序（只在有改动时）并运行，只保留参数指定的测试（见[测试应用](testing.md#running-the-tests)）。
 - `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定并运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
 - `cybertrain spin ARGS...` 在任意目录下用锁定版本的 Spinel 运行 `spin`（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
 - `cybertrain secret [--hex]` 打印一个用于 `CYBERTRAIN_SECRET_KEY_BASE` 的新随机密钥；加上 `--hex` 则打印一个用于 `CYBERTRAIN_ENCRYPTION_KEY` 的新密钥。两者都是 64 位十六进制数字。
-- `cybertrain setup [--force]` 把锁定版本的 Spinel 安装到 `~/.cybertrain` 中，除非 `PATH` 上已有该版本的 `spinel`；`--force` 会重新构建 `~/.cybertrain` 下的副本。
+- `cybertrain setup [--force] [--fluxpinel]` 把锁定版本的 Spinel 安装到 `~/.cybertrain` 中，除非 `PATH` 上已有该版本的 `spinel`；`--force` 会重新构建 `~/.cybertrain` 下的副本。`--fluxpinel` 还会安装 Spinel 的 Ruby 解释器 Fluxpinel（需要 libffi），`cybertrain console` 由它运行，gen 也由它运行而无需编译（[开发循环](how-it-works.md#the-development-loop)）。
 - `cybertrain doctor` 检查[环境要求](#requirements)中的每一项：`git`、`make`、`curl`、C 编译器、SQLite、zlib 和 OpenSSL 的头文件、`prism` gem、Ruby 能否加载 `fiddle`（CRuby 预览需要它）以及 Spinel 的安装情况。
 - `cybertrain version` 打印版本；`cybertrain help` 打印这份列表。
 

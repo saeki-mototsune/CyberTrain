@@ -272,6 +272,10 @@ class FakeRunner < Cybertrain::CLI::Build::Runner
   def tool_fresh?(root, tool)
     true
   end
+
+  def gen_interpreter(root)
+    ""
+  end
 end
 
 # The name check lives in CLI.build_app alone (Build.run assumes a validated

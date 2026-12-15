@@ -330,6 +330,16 @@ mode (`SPIN_DEBUG=1`, `-O0`): they run for milliseconds, and gen compiles in
 a fraction of the time `-O2` takes. The application is always a release
 build.
 
+gen is compiled from `config/routes.rb` and `db/schema.rb` too, so a route
+or a migration makes its binary stale, and compiling it again takes
+minutes. When there is a Fluxpinel (Spinel's Ruby interpreter:
+`CYBERTRAIN_FLUXPINEL`, one beside the `spinel` on `PATH`, or the copy
+`cybertrain setup --fluxpinel` installs), a stale gen is not compiled: the
+CLI runs `fluxpinel -I... bin/gen.rb` instead, which writes the same files
+in seconds, and `cybertrain server` hands that command to the binary's
+rebuilds. A gen binary that is still fresh runs as before.
+`CYBERTRAIN_GEN=compiled` turns this off.
+
 When the preview cannot run, `cybertrain server` prints one line beginning
 `preview unavailable:` and runs the compiled loop. The line names the first
 of these that holds:
@@ -353,7 +363,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` evaluates the template expression language over the models (Spinel has no `eval`, so not Ruby); `./<app> dbconsole` opens `sqlite3` (or `mysql` on MySQL) ([The console](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` evaluates the template expression language over the models (Spinel has no `eval`, so not Ruby); `./<app> dbconsole` opens `sqlite3` (or `mysql` on MySQL) ([The console](background-and-operations.md#the-console)); in development `cybertrain console` is IRB, run by Fluxpinel ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` in `bin/<app>.rb`: `./<app> name ARGS` runs it with the database connected |
 | `config/application.rb` requires the railties the app uses | `bin/<app>.rb` and `bin/db.rb` require `cybertrain/core` and the [subsystems](#subsystems) the app uses; `require "cybertrain"` is all of them |
 | Edit code, the running app picks it up | Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (`cybertrain server`) |

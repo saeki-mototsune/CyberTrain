@@ -1,5 +1,5 @@
 ---
-source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
+source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -259,7 +259,7 @@ gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/sche
 > [!RULE] Spinel のルール：コンソールは Ruby ではない
 > ### コンソールは Ruby ではない
 >
-> `rails console` にそのまま相当するものはありません：Spinel には `eval` がないからです。`cybertrain spin run blog -- console`（ビルド後は `./blog console`）は、`Article.where(title: "x").count` のようなテンプレートの式をモデルに対して評価し、`dbconsole` は `sqlite3` を開きます（[コンソール](background-and-operations.md#the-console)）。Ruby の変更には再ビルドが必要です：開発環境では `cybertrain server` が CRuby のプレビューからすぐに応答し、ビルドが終わるとコンパイル済みのバイナリにポートを引き渡します。開発環境ではビューはリクエストごとにディスクからパースされるので、ビューの編集に再ビルドは不要です。本番用には `cybertrain build` がビューを埋め込みます。
+> `rails console` にそのまま相当するものはありません：Spinel には `eval` がないからです。`cybertrain spin run blog -- console`（ビルド後は `./blog console`）は、`Article.where(title: "x").count` のようなテンプレートの式をモデルに対して評価し、`dbconsole` は `sqlite3` を開きます（[コンソール](background-and-operations.md#the-console)）。開発環境では、`cybertrain console` が Fluxpinel のインタープリターでアプリケーションの上に IRB を開きます（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)）。Ruby の変更には再ビルドが必要です：開発環境では `cybertrain server` が CRuby のプレビューからすぐに応答し、ビルドが終わるとコンパイル済みのバイナリにポートを引き渡します。開発環境ではビューはリクエストごとにディスクからパースされるので、ビューの編集に再ビルドは不要です。本番用には `cybertrain build` がビューを埋め込みます。
 
 <!-- step 08 #scaffold-comment stage: 自分で書く · `db/migrate/`, `app/` -->
 ## コメントをスキャフォールドする

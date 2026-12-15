@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、バックアップ、ヘルスチェック。"
-source_sha256: 247ab36a3a2aa372cca3da3112e490e4cdb45573d44fb84553009d6b88bcc095
+source_sha256: a93b01f400dff460e0c92cec63868778226f0f65ea1c4ed7e577b4857ed7c8cd
 ---
 # バックグラウンド処理と運用
 
@@ -224,6 +224,24 @@ true
 - `x = expr` は値を後の行のために取っておき、`_` は直前の値です。`sql "..."` は SQL を実行して行を表として出力し（セルの制御文字は `\e` や `\n` とエスケープするので、データが端末にエスケープシーケンスを送ることも表を崩すこともありません。NUL バイトを含む TEXT の値は、生の SQL で読むときと同じく、読み出しの時点で NUL のところで切れます。BLOB はすべてのバイトを保ちます）、`tables` はテーブルを一覧にし、`exit`、`quit`、Ctrl-D で終わります。
 - パースできない行はそのエラーを、例外を出した行は `Class: message` を出力し、プロンプトに戻ります。バイナリの値は `<N bytes>` と表示されます。
 - 書き込みは本物です。本番では、コンソールは最初にバナーでそう告げます。
+
+### 開発環境の Ruby コンソール
+
+アプリケーションのディレクトリで `cybertrain console` を実行すると、`bin/rails console` と同じく、アプリケーションの上で IRB が開きます。何もコンパイルしません：Spinel に同梱の Ruby インタープリター Fluxpinel が `bin/<app>.rb` とフレームワークをソースから読み込み、データベースに接続して IRB を始めるので、補完と履歴付きで任意の Ruby を実行できます。
+
+```console
+$ cybertrain console
+Cybertrain console (development, Ruby on Fluxpinel). exit or Ctrl-D quits.
+irb(main):001> Article.where(title: "Hello").count
+=> 1
+irb(main):002> Article.first.update(title: "Hello again")
+=> true
+```
+
+- 初回は、固定された Spinel のリリースから Fluxpinel を `~/.cybertrain` にビルドします（Spinel 自体のあとで 1 分ほど）。`cybertrain setup --fluxpinel` で前もってビルドしておけます。`CYBERTRAIN_FLUXPINEL` で別の fluxpinel バイナリを指定できます。
+- アプリケーションのソースが必要なので、開発用のツールです。デプロイしたバイナリのコンソールは、引き続き上のコンパイル済みの `./<app> console` です。
+- コードはインタープリターで実行されます：基準はコンパイル済みのプログラムで、インタープリターが対応していないメソッドは、バイナリでは起きない例外を出します。
+- 書き込みは、上と同じく本物です。
 
 `./<app> dbconsole` は、Rails の `dbconsole` と同じく、設定されたデータベース（`CYBERTRAIN_DATABASE`）で `sqlite3` のシェルを開きます。`sqlite3` コマンドがインストールされている必要があり、その終了ステータスをそのまま返します。MySQL では、代わりに `mysql` クライアントを開きます（[設定の「MySQL」](configuration.md#mysql)）。どちらのコマンドも、スケジューラー、ジョブ、フィードは始めません。
 

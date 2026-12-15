@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: dd6e33eb2654fa740f0804e91942dcb3c18cafda25e585bffd9caef3b88689dd
+source_sha256: 1ea25ca144ffc809718f98bf0dd5f7febcfd2da2cd6d0d8aa02746d13f28347f
 ---
 
 # Как это работает
@@ -318,6 +318,16 @@ spin (`SPIN_DEBUG=1`, `-O0`): они работают миллисекунды, 
 за малую долю времени, которое занимает `-O2`. Приложение всегда собирается
 в режиме release.
 
+gen компилируется и из `config/routes.rb` и `db/schema.rb`, поэтому маршрут
+или миграция делают его бинарный файл устаревшим, а повторная компиляция
+занимает минуты. Если есть Fluxpinel (интерпретатор Ruby из Spinel:
+`CYBERTRAIN_FLUXPINEL`, тот, что лежит рядом со `spinel` из `PATH`, или копия,
+которую ставит `cybertrain setup --fluxpinel`), устаревший gen не
+компилируется: CLI запускает вместо него `fluxpinel -I... bin/gen.rb`, который
+пишет те же файлы за секунды, а `cybertrain server` передаёт эту команду
+пересборкам бинарного файла. Ещё свежий бинарный файл gen запускается как
+прежде. `CYBERTRAIN_GEN=compiled` отключает это.
+
 Когда превью не может работать, `cybertrain server` выводит одну строку,
 начинающуюся с `preview unavailable:`, и запускает скомпилированный цикл.
 Строка называет первую из этих причин, которая выполняется:
@@ -342,7 +352,7 @@ spin (`SPIN_DEBUG=1`, `-O0`): они работают миллисекунды, 
 <!-- table: cmp -->
 | Rails | CyberTrain |
 | --- | --- |
-| `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` (или `mysql` на MySQL) ([Консоль](background-and-operations.md#the-console)) |
+| `rails console`, `rails dbconsole` | `./<app> console` вычисляет язык выражений шаблонов над моделями (в Spinel нет `eval`, так что это не Ruby); `./<app> dbconsole` открывает `sqlite3` (или `mysql` на MySQL) ([Консоль](background-and-operations.md#the-console)); в режиме разработки `cybertrain console` — это IRB, запущенный Fluxpinel ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)) |
 | `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` в `bin/<app>.rb`: `./<app> name ARGS` запускает её с подключённой базой данных |
 | `config/application.rb` требует railtie, которые использует приложение | `bin/<app>.rb` и `bin/db.rb` требуют `cybertrain/core` и [подсистемы](#subsystems), которые использует приложение; `require "cybertrain"` — это все они |
 | Правите код — запущенное приложение подхватывает изменения | Изменения Ruby видны сразу через CRuby-превью; скомпилированный бинарный файл забирает порт, когда его сборка завершится (`cybertrain server`) |
