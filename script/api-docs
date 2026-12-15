@@ -57,4 +57,6 @@ ruby -ryard -e '
   end' "$http" "$copy" || exit 1
 # Gem.bin_path, not `yard` on PATH: a version manager may not have put the
 # gem's executable there. The files given here are read with .yardopts' own.
-exec ruby -e 'load Gem.bin_path("yard", "yard")' -- doc --no-save --fail-on-warning --no-progress "$copy"/*.rb
+ruby -e 'load Gem.bin_path("yard", "yard")' -- doc --no-save --fail-on-warning --no-progress "$copy"/*.rb || exit 1
+# The <head> YARD leaves out: lang, canonical, description (see the script).
+exec ruby script/api-docs-head

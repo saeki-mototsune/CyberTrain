@@ -42,7 +42,7 @@ Markdown, except `meta`'s `text`.
 |---|---|---|---|
 | `path` | The page's path from the language root: `tutorial.html` or `guide/<name>.html`, nothing else | `guide/<name>.html` | equal to the English |
 | `title` | `<title>` (before " · CyberTrain") | the `# ` title, as text | translated |
-| `description` | `<meta name="description">` | the paragraph after the title, as text | translated |
+| `description` | `<meta name="description">` | the paragraph after the title, as text; without one, "Title: " and the page's description on the Guides index (`index.md`) | translated |
 | `og_title` | `og:title` and the social card's alt text | `title` | translated |
 | `og_description` | `og:description` | `description` | translated |
 | `og_image` | The social card, a file name in `site/assets/og/<lang>/` | `index.png` | equal to the English |

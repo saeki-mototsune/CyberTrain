@@ -3,7 +3,8 @@
 # tutorial and guides built from docs/guide/ by script/guide-pages (which
 # also writes site/api/file.*.html redirects from the old guide URLs, so it
 # runs after script/api-docs), and site/sitemap.xml listing every page
-# by script/sitemap, last, once the pages it lists exist.
+# by script/sitemap, last, once the pages it lists exist, after
+# site/llms.txt and llms-full.txt (script/llms-txt), which read the guides.
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 name: Pages
 
@@ -22,6 +23,7 @@ on:
       - "docs/guide/**"
       - ".yardopts"
       - "script/api-docs"
+      - "script/api-docs-head"
       # The reference also documents spinel-http's classes, read from the
       # commit spin.lock pins, found by script/spinel_http_path.rb (over
       # script/spin_package_path.rb): a relock that moves the commit
@@ -34,6 +36,9 @@ on:
       - "script/guide-pages.d/**"
       - "script/check-guide-i18n"
       - "script/sitemap"
+      - "script/llms-txt"
+      # llms.txt quotes README.md's introduction and status.
+      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -57,6 +62,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The full history: the guides' dateModified and the sitemap's
+          # <lastmod> are each page's last commit (script/guide-pages,
+          # script/sitemap). About 30 MB, a few seconds.
+          fetch-depth: 0
       - uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: "3.3"
@@ -71,6 +80,8 @@ jobs:
         run: |
           script/check-guide-i18n
           script/guide-pages
+      - name: Build llms.txt and llms-full.txt
+        run: script/llms-txt
       - name: Build the sitemap
         run: script/sitemap
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

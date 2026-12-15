@@ -9,11 +9,22 @@
 # Every problem in every source is collected; when there is any, nothing is
 # written.
 #
+# Each page's <head> carries schema.org JSON-LD (View#json_ld): a TechArticle
+# (the tutorial and the guides) or a CollectionPage (the Guides index), with
+# its BreadcrumbList, and dateModified from the source's last commit when the
+# source is tracked by git (script/sitemap reads it back for <lastmod>). A
+# page without an introduction paragraph and no description in its front
+# matter takes its description ("Title: Description") from its entry on the
+# Guides index
+# (index.md's "- [**Title**](name.md) — Description" lines, in its language).
+#
 #   errors = GuidePages::Build.run(root: repo, out: "site")   # [] when written
 
-require "cgi/escape"
+require "cgi"
 require "erb"
 require "fileutils"
+require "json"
+require "open3"
 require_relative "source"
 require_relative "outline"
 require_relative "links"
@@ -43,6 +54,8 @@ module GuidePages
       errors = []
       sources, bad = load(root, errors)
       links = Links.new(sources: sources, root: root)
+      @root = root
+      @index_cache = {}
       layout = ERB.new(File.read(LAYOUT, encoding: "UTF-8"), trim_mode: "-")
       files = {}
       sources.each_value do |by_name|
@@ -115,9 +128,32 @@ module GuidePages
     def page(src, english, links, layout)
       links.ids_for(src.name) # an id used twice fails every page, linked to or not
       words = WORDS.fetch(src.lang)
-      view = View.new(src, english, Render.page(src, english: english, links: links, words: words), words)
+      index = index_descriptions(@index_cache, src, links, words)
+      view = View.new(src, english, Render.page(src, english: english, links: links, words: words), words,
+                      index_description: index[src.name], modified: modified(src))
       view.meta = meta(src, links, words)
       layout.result(view.binding_for_layout)
+    end
+
+    # name => description, as plain text, from the Guides index in src's
+    # language (docs/guide/index.md or docs/guide/<lang>/index.md).
+    def index_descriptions(cache, src, links, words)
+      cache[src.lang] ||= begin
+        dir = src.lang == "en" ? "docs/guide" : "docs/guide/#{src.lang}"
+        file = File.join(@root, dir, "index.md")
+        text = File.exist?(file) ? File.read(file, encoding: "UTF-8") : ""
+        text.scan(/^- \[\*\*.+?\*\*\]\(([\w-]+)\.md\) — (.+)$/).to_h do |name, desc|
+          [name, View.flat(Render.inline(desc, source: src, links: links, words: words))]
+        end
+      end
+    end
+
+    # The source's last commit time (ISO 8601), or nil when git has none.
+    def modified(src)
+      out, _err, status = Open3.capture3("git", "-C", @root, "log", "-1", "--format=%cI", "--", src.file)
+      out.strip.empty? || !status.success? ? nil : out.strip
+    rescue SystemCallError
+      nil
     end
 
     def meta(src, links, words)
@@ -170,8 +206,8 @@ module GuidePages
         end
       end
 
-      def initialize(src, english, page, words)
-        @page, @words, @lang = page, words, src.lang
+      def initialize(src, english, page, words, index_description: nil, modified: nil)
+        @page, @words, @lang, @name, @modified = page, words, src.lang, src.name, modified
         front = src.front
         @nav = front["nav"] || "guides"
         raise Error, "#{src.file}: nav must be one of #{NAVS.join(", ")}, not #{@nav.inspect}" unless NAVS.include?(@nav)
@@ -188,6 +224,7 @@ module GuidePages
         end
         @title = front.key?("title") ? View.text(front["title"]) : View.flat(page.h1)
         @description = front.key?("description") ? View.text(front["description"]) : View.flat(page.intro_html)
+        @description = "#{@title}: #{index_description}" if @description.empty? && index_description
         @og_title = front.key?("og_title") ? View.text(front["og_title"]) : @title
         @og_description = front.key?("og_description") ? View.text(front["og_description"]) : @description
         og = front.key?("og_image") ? front["og_image"] : "index.png"
@@ -204,6 +241,42 @@ module GuidePages
                   end
         @toc_title = front.key?("toc_title") ? View.text(front["toc_title"]) : w(:contents)
         @toc_label = @nav == "tutorial" ? w(:steps_label) : @toc_title
+      end
+
+      # schema.org JSON-LD for the <head>: the page (a TechArticle, or a
+      # CollectionPage for the Guides index), part of the site and about
+      # CyberTrain (the @ids the home page defines), and its breadcrumbs.
+      def json_ld
+        plain = ->(html) { CGI.unescapeHTML(View.strip_tags(html.to_s)).split.join(" ") }
+        home_url = BASE + Links.lang_root(@lang)
+        crumbs = [["CyberTrain", home_url]] + @crumbs.map do |text, href|
+          [plain.(text), href && BASE + Links.lang_root(@lang) + href.sub(/\A(\.\.\/)*/, "")]
+        end
+        crumbs[-1][1] = @url
+        page = {
+          "@type" => @name == "index" ? "CollectionPage" : "TechArticle",
+          "@id" => @url,
+          "url" => @url,
+          "headline" => plain.(@title),
+          "name" => plain.(@title),
+          "description" => plain.(@description),
+          "inLanguage" => html_lang,
+          "image" => CGI.unescapeHTML(@og_image),
+          "isPartOf" => { "@id" => "#{BASE}#website" },
+          "about" => { "@id" => "#{BASE}#software" },
+          "breadcrumb" => { "@id" => "#{@url}#breadcrumb" }
+        }
+        page.delete("headline") if @name == "index"
+        page["dateModified"] = @modified if @modified
+        list = {
+          "@type" => "BreadcrumbList",
+          "@id" => "#{@url}#breadcrumb",
+          "itemListElement" => crumbs.each_with_index.map do |(name, item), i|
+            { "@type" => "ListItem", "position" => i + 1, "name" => name, "item" => item }
+          end
+        }
+        JSON.generate({ "@context" => "https://schema.org", "@graph" => [page, list] })
+            .gsub("<", "\\u003c").gsub(">", "\\u003e").gsub("&", "\\u0026")
       end
 
       def html_lang = HREFLANG.fetch(@lang)

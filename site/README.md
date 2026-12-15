@@ -121,6 +121,29 @@ the Japanese, Chinese and Russian cards (the comment at the top of the script ha
 networks cache cards: after changing one, re-scrape the page with the
 network's card validator.
 
+## Search engines and language models
+
+Besides the canonical, hreflang and Open Graph tags above, every page carries
+schema.org JSON-LD in its `<head>`: the home page defines the site
+(`WebSite`, `@id` `https://www.cybertrain.dev/#website`) and the project
+(`SoftwareSourceCode`, `#software`), and every other page is a `TechArticle`
+or `WebPage` that is part of the one and about the other, with its
+breadcrumbs. On the hand-written pages the block is written by hand: its
+`description`, `headline` or `name` and breadcrumb name repeat the page's
+`<meta name="description">`, `<title>` and breadcrumb in its language, so
+change them together. The generated pages get theirs from
+`script/guide-pages`, with `dateModified` from the source's last commit.
+
+Also built at deploy and not committed: `llms.txt` and `llms-full.txt`
+(`script/llms-txt`, see [llmstxt.org](https://llmstxt.org/)), an index of
+the tutorial, the guides, the deploy page and the API reference with their
+one-line descriptions, and the English tutorial and guides in full as
+Markdown. Their text comes from [README.md](../README.md),
+[docs/guide/index.md](../docs/guide/index.md) and the pages' descriptions.
+`sitemap.xml` gives each page's `<lastmod>`; the API reference gets its
+`lang`, canonical URL and description from `script/api-docs-head`.
+`robots.txt` allows every crawler, AI crawlers included.
+
 ## Translations
 
 The hand-written pages are also published in Japanese (`ja/`), Simplified
