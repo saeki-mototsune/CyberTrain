@@ -201,7 +201,7 @@ diff build/test/router.out test/router.rb.expected
 [script/test-bundle](script/test-bundle) builds a set of test files as one
 program and runs it once per file, each run its own process, comparing each
 output with the file's snapshot as `spin test` does
-([docs/design.md](docs/design.md), D138). Spinel then analyses and compiles
+([docs/design.md](docs/design.md), D143). Spinel then analyses and compiles
 the framework once for the set rather than once per program (17 programs of
 shard 0: 602 s of CPU instead of several thousand):
 

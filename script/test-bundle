@@ -2,7 +2,7 @@
 # frozen_string_literal: true
 
 # The framework's test programs built as one program and run one file per
-# process (docs/design.md D138). `spin test` compiles every test/*.rb into a
+# process (docs/design.md D143). `spin test` compiles every test/*.rb into a
 # program of its own, and nearly all of that time is Spinel analysing, and cc
 # compiling, the same framework again for each program (24 programs of one
 # CI shard: 1,673 s on 4 cores, 5,399 s of CPU, 2026-12-15). This writes the
@@ -314,7 +314,7 @@ end
 # The program for the given pieces.
 def program(pieces)
   out = +"# Written by script/test-bundle; do not edit. Runs one test file per\n"
-  out << "# process: `<binary> <test name>` (docs/design.md D138).\n"
+  out << "# process: `<binary> <test name>` (docs/design.md D143).\n"
   out << pieces.flat_map(&:requires).uniq.join("\n") << "\n\n"
   # A constant two files assign alike (plan refuses it otherwise) is
   # written once.
