@@ -44,7 +44,7 @@ module Cybertrain
       "run_custom_validations", "run_each_block", "add_associated_error",
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
-      "touched_columns",
+      "touched_columns", "touch_columns__touch",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",
       # select (issue #358): the left-out columns and the key-to-column

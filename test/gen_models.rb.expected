@@ -100,12 +100,15 @@ ok   validation_condition? is a case over the validates names, run_custom_valida
 ok   validate on: takes a context of the app's own or an Array of contexts
 ok   confirmation: and acceptance: give the attributes that are no column an attr_accessor
 ok   a confirmation: or acceptance: attribute named like a framework method raises
+ok   acceptance: false needs no attribute; a private or parameterized reader of one raises
 ok   the validates keys the scan knows are Model.validates' rules and options
 ok   validates_with, a validator key and validates_associated join the validate methods in order
 ok   run_custom_validations calls the validators gen names and checks the associations
 ok   a validator class no app file defines, or an association validates_associated does not have, raises
 ok   malformed validates_with and validates_associated lines raise
 ok   the if: / unless: of a validates_each line join the condition table
+ok   parenthesized macros, a quoted attribute name and a quoted .. read as Rails reads them
+ok   a validates_each whose attributes go on past the line raises
 ok   belongs_to touch: true or a column touches the parent after save, update, destroy and touch
 ok   a malformed or impossible touch: raises
 ok   unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive
@@ -119,4 +122,4 @@ ok   a model without encrypts keeps the plain casts and the base encrypted_colum
 ok   encrypts of a missing or non-text column, an option or another shape raises with the file and line
 ok   uniqueness on a column the model encrypts is refused at generation, with the file and line
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
-121 tests, 1108 assertions, 0 failures
+124 tests, 1120 assertions, 0 failures
