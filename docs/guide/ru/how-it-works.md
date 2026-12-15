@@ -1,6 +1,6 @@
 ---
 description: Как CyberTrain-приложение собирается и запускается (генерация кода при сборке, необязательные подсистемы, интерпретируемые представления, HTTP-сервер, SQLite через FFI, цикл разработки) и отличия от Rails.
-source_sha256: a90cfd15ea645d5c0ef51b0986343a8217dfd91e9e57e11f89e2ebd1c9abc6de
+source_sha256: 1d2c92e36a048790bd4013e94637c80f44cf6eae07b1d871717e3886e9b56370
 ---
 
 # Как это работает
@@ -69,7 +69,7 @@ Spinel компилирует каждый метод каждого файла,
 | `require "cybertrain/jobs"` | `Job` и классы задач, `Scheduler` (`every`, `cron`), роль `worker`, команду `jobs` и страницу задач |
 | `require "cybertrain/streams"` | `Stream.broadcast_*`, конечную точку потоков (SSE и WebSocket), `Controller#turbo_stream`, хелперы `turbo_stream_from`, `turbo_stream`, `signed_stream_name` и `stream_source_path` |
 | `require "cybertrain/feeds"` | `Background`, роль `feeds` и её проверку здоровья; её загружает `require "cybertrain/websocket"` (`WebSocket.subscribe`) |
-| `require "cybertrain/mailer"` | `Mailer.deliver`; для отправки через `starttls` (по умолчанию) или `tls` нужна ещё и `require "cybertrain/net/tls"` |
+| `require "cybertrain/mailer"` | `Mailer.deliver` через `starttls` (по умолчанию), `tls` или `none`; компонуется с системной libssl |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`; загружает почту и задачи |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` в контроллерах; загружает кэш |
@@ -100,11 +100,11 @@ Spinel компилирует каждый метод каждого файла,
 и работает как раньше, а быстрее его сборку делает замена этой строки на ядро
 и нужные строки.
 
-`cybertrain/net/tls`, слой TLS для почты, `HttpClient` и `WebSocket`, в
-таблицу не входит, и ни один генератор его не добавляет.
-`require "cybertrain"` его загружает; приложение на `cybertrain/core`,
-которое отправляет почту через `starttls` или `tls` либо открывает URL
-`https://` или `wss://`, добавляет эту строку в `bin/<app>.rb` само
+`cybertrain/net/tls`, слой TLS для `HttpClient` и `WebSocket`, в таблицу не
+входит, и ни один генератор его не добавляет. `require "cybertrain"` его
+загружает; приложение на `cybertrain/core`, которое открывает URL
+`https://` или `wss://`, добавляет эту строку в `bin/<app>.rb` само (почте она
+не нужна)
 ([Отправка электронной почты](external-services.md#sending-e-mail)).
 
 Недостающая строка обнаруживается до запуска приложения:

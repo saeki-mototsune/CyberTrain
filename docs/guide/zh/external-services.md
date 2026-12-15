@@ -1,5 +1,5 @@
 ---
-source_sha256: 9c898968110e67aee89571076a1b308b433727cff4927a90cc9099084bf0502e
+source_sha256: 43136a31abe770935082e0713cb2313ffba00b4524df0bf04ec86ae38f31d05b
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -177,11 +177,10 @@ client.close
 
 ## 发送电子邮件
 
-`Cybertrain::Mailer` 通过 SMTP 服务器（你的邮件服务商的提交服务器，或本地中继）发送纯文本或带 HTML 部分的电子邮件，可以立即发送（`deliver`），也可以从作业中发送（`deliver_later`，见下文）。`require "cybertrain"` 会加载它；使用 `cybertrain/core` 的应用或不使用框架的程序 require `cybertrain/mailer`（它不需要数据库：`deliver_later` 在 `cybertrain/mailer/later` 中，后者还会加载作业）。TLS 需要单独 require：
+`Cybertrain::Mailer` 通过 SMTP 服务器（你的邮件服务商的提交服务器，或本地中继）发送纯文本或带 HTML 部分的电子邮件，可以立即发送（`deliver`），也可以从作业中发送（`deliver_later`，见下文）。`require "cybertrain"` 会加载它；使用 `cybertrain/core` 的应用或不使用框架的程序 require `cybertrain/mailer`（它不需要数据库：`deliver_later` 在 `cybertrain/mailer/later` 中，后者还会加载作业）。SMTP 对话由 Spinel 自带的 `Net::SMTP`（随编译器一起提供的 `net` 包）完成，它会链接系统的 libssl，所以两种 TLS 模式都不需要其他 require：
 
 ```ruby
 require "cybertrain/mailer"
-require "cybertrain/net/tls"   # 用于 starttls（默认）和 tls；会链接系统的 libssl
 
 # 设置来自 CYBERTRAIN_SMTP_HOST、_PORT、_USER、_PASSWORD、_FROM、_TLS：
 begin
@@ -206,7 +205,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 | `CYBERTRAIN_SMTP_FROM` | `smtp_from` | `""` |
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`；`tls` 或 `none` |
 
-- **TLS 模式。** `starttls` 以明文连接，要求服务器提供 STARTTLS（否则为 `Mailer::TLSError`），并在说任何其他内容之前升级连接；服务器在其 STARTTLS 应答之后发送的字节会被拒绝。`tls` 从第一个字节起就使用 TLS（端口 465）。两者都像 HTTP 客户端一样根据 `host` 检查证书（请给出主机名，而不是 IP 地址），并且都需要 `require "cybertrain/net/tls"`（`require "cybertrain"` 会加载它，`cybertrain/core` 和 `cybertrain/mailer` 不会）：没有它时，`deliver` 会在连接之前抛出 `Mailer::TLSError` 并说明这一点。`none` 是明文，用于同一台机器上的中继或测试服务器：配置了用户时它会拒绝（在连接之前引发 `Mailer::InsecureError`），除非主机解析为环回地址，此时它只拨号该主机的环回地址。
+- **TLS 模式。** `starttls` 以明文连接，要求服务器提供 STARTTLS（否则为 `Mailer::TLSError`），并在说任何其他内容之前升级连接；服务器在其 STARTTLS 应答之后以明文发送的字节永远不会被当作应答读取（握手会因此失败，引发 `Mailer::TLSError`）。`tls` 从第一个字节起就使用 TLS（端口 465）。两者都像 HTTP 客户端一样根据 `host` 检查证书（请给出主机名，而不是 IP 地址）。`none` 是明文，用于同一台机器上的中继或测试服务器：配置了用户时它会拒绝（在连接之前引发 `Mailer::InsecureError`），除非主机解析为环回地址，此时它只拨号该主机的环回地址。
 - **密码从不会被记录或显示。** 它不在启动横幅、`help`、日志或任何错误消息中；它只在 AUTH PLAIN 命令中通过 TLS 发送（或发往环回地址）。不要对持有密码的 `Mailer` 或 `Config` 使用 `p` 或 `inspect`。
 - **每次等待都有上限**，与[出站 HTTP](#outbound-http) 中一样：连接、TLS 的每一步以及每个应答最多等待 `timeout` 秒（默认 10 秒），整个投递最多 `deadline` 秒（默认 60 秒），否则为 `Mailer::TimeoutError`。域名解析会阻塞调用它的线程。
 - **对话过程**：220 问候、`EHLO`（名称为 `helo:`，默认 `localhost`）、`STARTTLS` 和再次 `EHLO`、设置了用户时的 `AUTH PLAIN`（服务器必须提供 PLAIN）、`MAIL FROM`、每个收件人一条 `RCPT TO`、`DATA`、`QUIT`。代码不符合预期的应答为 `Mailer::RejectedError`，其 `smtp_code` 是服务器给出的代码（421、535、550 等），其消息包含所在步骤和服务器的文本。返回值是服务器对该邮件的应答（`"250 2.0.0 Ok: queued

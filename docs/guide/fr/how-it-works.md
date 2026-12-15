@@ -1,5 +1,5 @@
 ---
-source_sha256: a90cfd15ea645d5c0ef51b0986343a8217dfd91e9e57e11f89e2ebd1c9abc6de
+source_sha256: 1d2c92e36a048790bd4013e94637c80f44cf6eae07b1d871717e3886e9b56370
 description: Comment une application CyberTrain est construite et exécutée (génération de code à la compilation, sous-systèmes optionnels, vues interprétées, serveur HTTP, SQLite via FFI, boucle de développement) et les différences avec Rails.
 ---
 # Fonctionnement
@@ -42,7 +42,7 @@ Spinel compile chaque méthode de chaque fichier qu’un programme requiert, app
 | `require "cybertrain/jobs"` | `Job` et les classes de jobs, `Scheduler` (`every`, `cron`), le rôle `worker`, la commande `jobs` et la page des jobs |
 | `require "cybertrain/streams"` | `Stream.broadcast_*`, le point d’accès des flux (SSE et WebSocket), `Controller#turbo_stream`, les helpers `turbo_stream_from`, `turbo_stream`, `signed_stream_name` et `stream_source_path` |
 | `require "cybertrain/feeds"` | `Background`, le rôle `feeds` et son contrôle de santé&nbsp;; `require "cybertrain/websocket"` (`WebSocket.subscribe`) le charge |
-| `require "cybertrain/mailer"` | `Mailer.deliver`&nbsp;; l’envoi en `starttls` (par défaut) ou en `tls` demande aussi `require "cybertrain/net/tls"` |
+| `require "cybertrain/mailer"` | `Mailer.deliver`, en `starttls` (par défaut), en `tls` ou en `none`&nbsp;; lie la libssl du système |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`&nbsp;; charge le mailer et les jobs |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | `rate_limit` dans les contrôleurs&nbsp;; charge le cache |
@@ -53,7 +53,7 @@ Chaque ligne se place après `require "cybertrain/core"` (`cybertrain/jobs` et `
 
 `cybertrain new` écrit `require "cybertrain/core"` dans `bin/<app>.rb` et `bin/db.rb` (qui charge `config/app.rb` et a donc besoin des mêmes lignes). `cybertrain generate job` ajoute `require "cybertrain/jobs"` aux deux, `generate mailer` `cybertrain/mailer` et `cybertrain/mailer/later`, et `generate authentication` les quatre que son code utilise (`cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` et `cybertrain/rate_limit`&nbsp;: la page des jobs, les courriels envoyés avec `deliver_later`, la connexion à débit limité)&nbsp;; les autres lignes sont à ajouter vous-même. Une application créée avec `cybertrain new --database=mysql` requiert à la place `cybertrain/mysql`, qui charge tous les sous-systèmes, si bien que les générateurs ne lui ajoutent aucune ligne ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)). Une application écrite avant la séparation contient `require "cybertrain"`, qui charge toujours tout&nbsp;: elle se construit et se comporte comme avant, et c’est en remplaçant cette ligne par le cœur et les lignes qu’elle utilise qu’elle se construit plus vite.
 
-`cybertrain/net/tls`, la couche TLS du mailer, de `HttpClient` et de `WebSocket`, n’est pas dans le tableau, et aucun générateur ne l’ajoute. `require "cybertrain"` la charge&nbsp;; une application sur `cybertrain/core` qui envoie des e-mails en `starttls` ou en `tls`, ou qui ouvre une URL `https://` ou `wss://`, ajoute elle-même la ligne à `bin/<app>.rb` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
+`cybertrain/net/tls`, la couche TLS de `HttpClient` et de `WebSocket`, n’est pas dans le tableau, et aucun générateur ne l’ajoute. `require "cybertrain"` la charge&nbsp;; une application sur `cybertrain/core` qui ouvre une URL `https://` ou `wss://` ajoute elle-même la ligne à `bin/<app>.rb` (le mailer n’en a pas besoin) ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 
 Une ligne manquante est détectée avant que l’application ne tourne&nbsp;:
 

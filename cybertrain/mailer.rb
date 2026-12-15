@@ -2,23 +2,25 @@
 # multipart/alternative with an HTML part, with every wait bounded, sent
 # now (deliver) or by a job (deliver_later).
 #
-# Built on the same socket layer as the outbound HTTP client
-# (cybertrain/net/socket.rb): a non-blocking connect, reads through a byte
-# buffer fed by read_nonblock, bounded writes, and each wait limited by a
-# per-wait timeout and by the delivery's overall deadline. A stalled SMTP
-# server therefore never holds an OS worker (with the default
-# SPINEL_WORKERS=1, the whole web server).
+# The dialogue is Spinel's Net::SMTP (ruby/net-smtp, in the `net` package
+# that ships with the compiler), over a connection this file makes with the
+# outbound HTTP client's socket layer (cybertrain/net/socket.rb): the host
+# name resolved once, every address dialled in order with a non-blocking
+# connect, and each command's reads and writes limited by a per-wait timeout
+# and by the delivery's overall deadline. A stalled SMTP server therefore
+# never holds an OS worker for long (with the default SPINEL_WORKERS=1, the
+# whole web server).
 #
-# The dialogue is RFC 5321's, the minimal client: the 220 greeting, EHLO,
-# STARTTLS (the default mode, port 587) and EHLO again, AUTH PLAIN when a
-# user is configured, MAIL FROM, one RCPT TO per recipient, DATA (CRLF line
-# endings, dot-stuffed, ended by "."), QUIT. Implicit TLS (port 465) wraps
-# the connection before the greeting; plain text (port 25) sends no
-# credentials to anything but a loopback address. No pipelining, no
-# SMTPUTF8 (addresses are ASCII), no AUTH LOGIN or CRAM-MD5.
+# The client sends the 220 greeting's EHLO, STARTTLS (the default mode, port
+# 587) and EHLO again, AUTH PLAIN when a user is configured, MAIL FROM, one
+# RCPT TO per recipient, DATA (dot-stuffed by Net::SMTP), QUIT. Implicit TLS
+# (port 465) wraps the connection before the greeting; plain text (port 25)
+# sends no credentials to anything but a loopback address. No SMTPUTF8
+# (addresses are ASCII), no AUTH LOGIN or CRAM-MD5.
 #
-# TLS needs `require "cybertrain/net/tls"` (Spinel's openssl package); this
-# file does not require it, like cybertrain/http_client.rb.
+# net/smtp requires Spinel's openssl package, so a program that sends mail
+# links libssl and libcrypto, and both TLS modes work without
+# `require "cybertrain/net/tls"` (which `require "cybertrain"` loads anyway).
 #
 # The password is never part of an error message, a log line or the boot
 # banner; the only place it travels is the AUTH PLAIN command, over TLS
@@ -41,7 +43,6 @@ module Cybertrain
   # ({.deliver_later}).
   # @example config from the environment (CYBERTRAIN_SMTP_HOST, ...)
   #   require "cybertrain/mailer"
-  #   require "cybertrain/net/tls"
   #
   #   begin
   #     Cybertrain::Mailer.deliver(to: user.email, subject: "Welcome", body: "Hello!\n")
@@ -76,8 +77,7 @@ module Cybertrain
     end
 
     # TLS was needed and failed: the handshake (including a certificate that
-    # does not verify), a server that does not offer STARTTLS, or the TLS
-    # layer not being required (`require "cybertrain/net/tls"`).
+    # does not verify), or a server that does not offer STARTTLS.
     # @api public
     class TLSError < Error
     end
@@ -109,113 +109,32 @@ module Cybertrain
       end
     end
 
-    # A server reply: its code and the text of each line (code and
-    # separator removed). Internal.
-    class SmtpReply
-      attr_reader :reply_code, :reply_lines
-
-      def initialize(code, lines)
-        @reply_code = code
-        @reply_lines = lines
-      end
-
-      # "550 5.1.1 no such user", the lines joined with " / ", at most
-      # MAX_REPLY_SHOWN bytes and printable ASCII only (a reply goes into an
-      # error message, which goes into a log).
-      def reply_summary
-        text = String.new
-        text << @reply_code.to_s
-        i = 0
-        while i < @reply_lines.size
-          text << (i == 0 ? " " : " / ")
-          text << @reply_lines[i]
-          i += 1
-        end
-        Mailer.printable(text, MAX_REPLY_SHOWN)
-      end
-    end
-
-    # One connection's state: the stream (plain, then TLS after STARTTLS)
-    # and the reader buffering it. Internal.
-    class SmtpSession
-      def initialize(stream, timer, label)
-        @stream = stream
-        @timer = timer
-        @session_label = label
-        @reader = Net::Reader.new(stream, timer)
-      end
-
-      def session_label
-        @session_label
-      end
-
-      # Continues on `stream` (TLS over the same connection).
-      def switch_stream(stream)
-        @stream = stream
-        @reader = Net::Reader.new(stream, @timer)
-        nil
-      end
-
-      # Bytes the server sent that no reply has consumed yet.
-      def pending_bytes
-        @reader.buffered
-      end
-
-      def send_command(line)
-        wire = String.new
-        wire << line
-        wire << "\r\n"
-        @stream.stream_write(wire, @timer)
-        nil
-      end
-
-      def send_data(data)
-        @stream.stream_write(data, @timer)
-        nil
-      end
-
-      # One reply, all its lines. Raises Net::ProtocolError for a line that
-      # does not start with a code, or a multi-line reply that changes it.
-      # @return [SmtpReply]
-      def read_reply
-        lines = Array.new(0) { "" }
-        code = -1
-        while true
-          line = @reader.read_line(MAX_REPLY_LINE_BYTES)
-          n = line.bytesize
-          raise Net::ProtocolError, "#{@session_label}: the server's reply is not SMTP" unless Mailer.reply_line?(line)
-
-          this_code = (line.getbyte(0) - 48) * 100 + (line.getbyte(1) - 48) * 10 + (line.getbyte(2) - 48)
-          if code >= 0 && this_code != code
-            raise Net::ProtocolError, "#{@session_label}: a multi-line reply changed its code"
-          end
-
-          code = this_code
-          text = n > 4 ? line.byteslice(4, n - 4) : ""
-          lines << text
-          if lines.size > MAX_REPLY_LINES
-            raise Net::LimitError, "#{@session_label}: a reply of more than #{MAX_REPLY_LINES} lines"
-          end
-          return SmtpReply.new(code, lines) if n == 3 || line.getbyte(3) == 32
-        end
-        SmtpReply.new(code, lines)
-      end
-
-      def close_session
-        @stream.stream_close
-        nil
-      end
-    end
-
-    # Spinel's Net::SMTP, recording the step each command is so errors can
-    # name it as before, and refusing AUTH when PLAIN is not offered.
-    # Internal (spike).
+    # Spinel's Net::SMTP (ruby/net-smtp, the `net` package that ships with
+    # the compiler) with the waits the Mailer bounds: it dials over a socket
+    # the Mailer connected ({Net::TcpStream}, every address in order, the
+    # deadline counted), bounds each command's reads and writes by the
+    # per-wait timeout and the delivery's deadline ({Net::Timer}), and
+    # records which step each command is, so an error names it. Internal.
     class SmtpClient < ::Net::SMTP
-      attr_accessor :mail_label, :mail_password_set
       attr_writer :mail_step
 
       def mail_step
         @mail_step || "the greeting"
+      end
+
+      # `tcp` is the connected socket the delivery dials through; `timer`
+      # bounds every wait.
+      def mail_setup(tcp, timer, label)
+        @mail_tcp = tcp
+        @mail_timer = timer
+        @mail_label = label
+        @mail_wait = 0.0
+        nil
+      end
+
+      # The wait the last command was given, for the timeout's message.
+      def mail_wait
+        @mail_wait
       end
 
       def ehlo(domain)
@@ -240,15 +159,33 @@ module Cybertrain
       def close_quietly
         @socket.close if @socket && !@socket.closed?
         @socket = nil
+        @mail_tcp.close unless @mail_tcp.closed?
         nil
       rescue StandardError
         nil
       end
+
+      private
+
+      # The socket the Mailer connected, not a second connection.
+      def tcp_socket(_address, _port)
+        @mail_tcp
+      end
+
+      # Every command's reads and writes: the per-wait timeout, or what is
+      # left of the deadline when that is less. The TLS handshake too.
+      def critical(&block)
+        limit = @mail_timer.wait_limit(mail_step)
+        @mail_wait = limit
+        self.open_timeout = limit
+        if @socket
+          @socket.read_timeout = limit
+          @socket.write_timeout = limit
+        end
+        super
+      end
     end
 
-    # RFC 5321 allows 512 bytes; servers send longer EHLO lines.
-    MAX_REPLY_LINE_BYTES = 4096
-    MAX_REPLY_LINES = 100
     MAX_REPLY_SHOWN = 300
     MAX_RECIPIENTS = 100
     # RFC 5321 4.5.3.1: 64 for the local part, 254 in all (a path is 256
@@ -498,75 +435,105 @@ module Cybertrain
 
     def exchange(sender, recipients, title, text, built)
       label = mail_label
+      timer = Net::Timer.new(label, @mail_timeout, @mail_deadline)
       endpoint = Net.resolve(@mail_host, @mail_port, label)
+      timer.wait_limit("resolving the host name") # the deadline, after the blocking lookup
       endpoint = Mailer.loopback_only(endpoint, label) if @mail_tls == "none" && !@mail_user.empty?
-      # Every address in order, the next when one refuses, as before.
-      i = 0
-      while true
-        ip = endpoint.endpoint_ip_at(i)
-        begin
-          return converse_at(ip, label, sender, recipients, title, text, built)
-        rescue Errno::ECONNREFUSED, Errno::EHOSTUNREACH, Errno::ENETUNREACH => e
-          i += 1
-          raise ConnectError, "#{label}: #{e.message}" if i >= endpoint.endpoint_count
-        end
-      end
-    end
-
-    # One delivery over Spinel's Net::SMTP to `ip`, the certificate checked
-    # against the configured host name.
-    def converse_at(ip, label, sender, recipients, title, text, built)
-      client = SmtpClient.new(ip, @mail_port, tls: @mail_tls == "tls",
-                                              starttls: @mail_tls == "starttls" ? :always : false,
-                                              tls_hostname: @mail_host)
-      client.open_timeout = @mail_timeout
-      client.read_timeout = @mail_timeout
-      client.mail_label = label
-      client.mail_password_set = !@mail_user.empty?
+      # Every address in order, the next when one refuses (on macOS
+      # `localhost` is ::1 first), as the HTTP client dials.
+      tcp = Net::TcpStream.connect_to(endpoint, @mail_port, label, timer)
+      client = SmtpClient.new(@mail_host, @mail_port, tls: @mail_tls == "tls",
+                                                      starttls: @mail_tls == "starttls" ? :always : false)
+      client.mail_setup(tcp.tcp_socket, timer, label)
       begin
-        if @mail_user.empty?
-          client.start(helo: @helo_name)
-        else
-          client.start(helo: @helo_name, user: @mail_user, secret: @password, authtype: :plain)
-        end
-        eight_bit = client.capable?("8BITMIME")
-        encoding = built.empty? ? Mailer.body_encoding(text, eight_bit) : "7bit"
-        from = encoding == "8bit" ? ::Net::SMTP::Address.new(sender, "BODY=8BITMIME") : ::Net::SMTP::Address.new(sender)
-        client.mail_step = "MAIL FROM"
-        client.mailfrom(from)
-        j = 0
-        while j < recipients.size
-          client.mail_step = "RCPT TO <#{recipients[j]}>"
-          client.rcptto(recipients[j])
-          j += 1
-        end
-        client.mail_step = "the message"
-        message = Mailer.message_for(sender, recipients, title, text, built, encoding)
-        accepted = client.data(message)
-        reply = accepted.string.strip
-        begin
-          client.finish
-        rescue StandardError
-          nil
-        end
-        return Mailer.printable(reply, MAX_REPLY_SHOWN)
-      rescue ::Net::SMTPUnsupportedCommand => e
+        converse(client, sender, recipients, title, text, built)
+      rescue ::Net::SMTPUnsupportedCommand
         raise TLSError, "#{label}: the server does not offer STARTTLS; use tls \"tls\" (port 465) or \"none\""
-      rescue ::Net::SMTPAuthenticationError, ::Net::SMTPServerBusy, ::Net::SMTPSyntaxError, ::Net::SMTPFatalError => e
+      rescue ::Net::SMTPAuthenticationError, ::Net::SMTPServerBusy, ::Net::SMTPSyntaxError,
+             ::Net::SMTPFatalError => e
         code = e.response.status.to_i
-        text = "#{label}: #{client.mail_step} rejected: #{Mailer.printable(e.response.string.strip, MAX_REPLY_SHOWN)}"
-        raise RejectedError.new(text, code)
-      rescue ::Net::SMTPUnknownError => e
+        rejection = "#{label}: #{client.mail_step} rejected: #{Mailer.reply_summary(e.response.string)}"
+        raise RejectedError.new(rejection, code)
+      rescue ::Net::SMTPUnknownError
         raise ProtocolError, "#{label}: the server's reply is not SMTP"
-      rescue ::Net::OpenTimeout, ::Net::ReadTimeout, ::Net::WriteTimeout => e
-        raise TimeoutError, "#{label}: #{client.mail_step} timed out after #{@mail_timeout} s"
+      rescue ::Net::ReadTimeout
+        timer.timed_out!("reading", client.mail_wait)
+      rescue ::Net::WriteTimeout
+        timer.timed_out!("writing", client.mail_wait)
+      rescue ::Net::OpenTimeout
+        timer.timed_out!("the TLS handshake", client.mail_wait)
       rescue OpenSSL::SSL::SSLError => e
-        raise TLSError, "#{label}: TLS failed: #{e.message}"
-      rescue EOFError, IOError => e
+        raise TLSError, "#{label}: TLS handshake failed: #{Mailer.printable(e.message, MAX_REPLY_SHOWN)}"
+      rescue EOFError, IOError, SystemCallError
         raise ProtocolError, "#{label}: the connection closed during #{client.mail_step}"
       ensure
         client.close_quietly
       end
+    end
+
+    # The dialogue, through Net::SMTP: the greeting, EHLO, STARTTLS and
+    # EHLO again (tls "starttls"), AUTH PLAIN when a user is configured,
+    # MAIL FROM (BODY=8BITMIME for an 8bit body), one RCPT TO per
+    # recipient, DATA, QUIT. Net::SMTP dot-stuffs the message. After
+    # STARTTLS it reads only through the TLS stream, so bytes the server
+    # sent in plain text after its 220 are never read as replies.
+    def converse(client, sender, recipients, title, text, built)
+      if @mail_user.empty?
+        client.start(helo: @helo_name)
+      else
+        client.start(helo: @helo_name, user: @mail_user, secret: @password, authtype: :plain)
+      end
+      # A multipart message is 7-bit: its parts are base64.
+      encoding = built.empty? ? Mailer.body_encoding(text, client.capable?("8BITMIME")) : "7bit"
+      client.mail_step = "MAIL FROM"
+      if encoding == "8bit"
+        client.mailfrom(::Net::SMTP::Address.new(sender, "BODY=8BITMIME"))
+      else
+        client.mailfrom(sender)
+      end
+      i = 0
+      while i < recipients.size
+        client.mail_step = "RCPT TO <#{recipients[i]}>"
+        client.rcptto(recipients[i])
+        i += 1
+      end
+      client.mail_step = "the message"
+      accepted = client.data(Mailer.message_for(sender, recipients, title, text, built, encoding))
+      Mailer.quit_quietly(client)
+      Mailer.reply_summary(accepted.string)
+    end
+
+    # QUIT, and its 221 if it comes; the message is already accepted, so a
+    # failure here is not one of the delivery's.
+    def self.quit_quietly(client)
+      client.mail_step = "QUIT"
+      client.quit
+      nil
+    rescue StandardError
+      nil
+    end
+
+    # "550 5.1.1 no such user": a reply's lines, the code and separator of
+    # each after the first removed, joined with " / ", at most
+    # MAX_REPLY_SHOWN bytes of printable ASCII (a reply goes into an error
+    # message, which goes into a log).
+    def self.reply_summary(raw)
+      lines = raw.split("\n")
+      text = String.new
+      i = 0
+      while i < lines.size
+        line = lines[i].chomp("\r")
+        unless line.empty?
+          if text.empty?
+            text << line.byteslice(0, 3).to_s
+            text << " " << line.byteslice(4, line.bytesize - 4).to_s if line.bytesize > 4
+          else
+            text << " / " << (line.bytesize > 4 ? line.byteslice(4, line.bytesize - 4).to_s : "")
+          end
+        end
+        i += 1
+      end
+      Mailer.printable(text, MAX_REPLY_SHOWN)
     end
 
     # The loopback addresses of `endpoint`, for credentials in plain text
@@ -586,164 +553,6 @@ module Cybertrain
         raise InsecureError, refusal
       end
       kept
-    end
-
-    # The plain stream, or TLS over it.
-    def self.open_stream(tcp, host, timer, wrap)
-      return tcp unless wrap
-
-      Net.tls_connector.tls_wrap(tcp, host, timer)
-    end
-
-    def converse(session, tcp, timer, sender, recipients, title, text, built)
-      Mailer.expect(session, session.read_reply, 220, "the greeting")
-      caps = ehlo(session)
-      if @mail_tls == "starttls"
-        unless Mailer.capability?(caps, "STARTTLS")
-          raise Net::TlsError, "#{session.session_label}: the server does not offer STARTTLS; use tls \"tls\" (port 465) or \"none\""
-        end
-
-        session.send_command("STARTTLS")
-        Mailer.expect(session, session.read_reply, 220, "STARTTLS")
-        # Bytes after the 220 arrived in plain text and would be read as if
-        # they had come over TLS (the STARTTLS command injection of
-        # CVE-2011-0411's kind): refuse them.
-        if session.pending_bytes > 0
-          raise Net::ProtocolError, "#{session.session_label}: the server sent data after its STARTTLS reply"
-        end
-
-        session.switch_stream(Mailer.open_stream(tcp, @mail_host, timer, true))
-        caps = ehlo(session)
-      end
-      authenticate(session, caps) unless @mail_user.empty?
-      eight_bit = Mailer.capability?(caps, "8BITMIME")
-      # A multipart message is 7-bit: its parts are base64.
-      encoding = built.empty? ? Mailer.body_encoding(text, eight_bit) : "7bit"
-      mail_from = String.new
-      mail_from << "MAIL FROM:<" << sender << ">"
-      mail_from << " BODY=8BITMIME" if encoding == "8bit"
-      session.send_command(mail_from)
-      Mailer.expect(session, session.read_reply, 250, "MAIL FROM")
-      i = 0
-      while i < recipients.size
-        rcpt = String.new
-        rcpt << "RCPT TO:<" << recipients[i] << ">"
-        session.send_command(rcpt)
-        reply = session.read_reply
-        Mailer.expect(session, reply, 250, "RCPT TO <#{recipients[i]}>") unless reply.reply_code == 251
-        i += 1
-      end
-      session.send_command("DATA")
-      Mailer.expect(session, session.read_reply, 354, "DATA")
-      message = Mailer.message_for(sender, recipients, title, text, built, encoding)
-      session.send_data(Mailer.dot_stuff(message))
-      accepted = session.read_reply
-      Mailer.expect(session, accepted, 250, "the message")
-      Mailer.quit_quietly(session)
-      accepted.reply_summary
-    end
-
-    # EHLO, and the capability lines of its reply (the first line is the
-    # server's name), uppercased.
-    def ehlo(session)
-      command = String.new
-      command << "EHLO " << @helo_name
-      session.send_command(command)
-      reply = session.read_reply
-      Mailer.expect(session, reply, 250, "EHLO")
-      caps = Array.new(0) { "" }
-      i = 1
-      while i < reply.reply_lines.size
-        caps << reply.reply_lines[i].upcase
-        i += 1
-      end
-      caps
-    end
-
-    # AUTH PLAIN with the initial response (RFC 4616): base64 of
-    # "\0user\0password". Built with <<, never interpolated: a NUL cuts an
-    # interpolated String under Spinel (NOTES rule 60).
-    def authenticate(session, caps)
-      unless Mailer.auth_plain?(caps)
-        raise Net::ProtocolError, "#{session.session_label}: the server does not offer AUTH PLAIN"
-      end
-
-      raw = String.new
-      raw << "\0" << @mail_user << "\0" << @password
-      command = String.new
-      command << "AUTH PLAIN " << Base64.strict_encode64(raw)
-      session.send_command(command)
-      Mailer.expect(session, session.read_reply, 235, "AUTH (authentication)")
-      nil
-    end
-
-    # QUIT, and its 221 if it comes; the message is already accepted, so a
-    # failure here is not one of the delivery's.
-    def self.quit_quietly(session)
-      session.send_command("QUIT")
-      session.read_reply
-      nil
-    rescue Net::Error
-      nil
-    end
-
-    # Raises RejectedError unless the reply has the code the step needs.
-    def self.expect(session, reply, code, step)
-      return nil if reply.reply_code == code
-
-      text = "#{session.session_label}: #{step} rejected: #{reply.reply_summary}"
-      raise RejectedError.new(text, reply.reply_code)
-    end
-
-    # "NNN", "NNN text" or "NNN-text" with NNN from 200 to 599.
-    def self.reply_line?(line)
-      n = line.bytesize
-      return false if n < 3
-
-      i = 0
-      while i < 3
-        b = line.getbyte(i)
-        return false if b < 48 || b > 57
-
-        i += 1
-      end
-      first = line.getbyte(0)
-      return false if first < 50 || first > 53
-      return true if n == 3
-
-      sep = line.getbyte(3)
-      sep == 32 || sep == 45
-    end
-
-    # Whether an EHLO capability line starts with `keyword`.
-    def self.capability?(caps, keyword)
-      i = 0
-      while i < caps.size
-        line = caps[i]
-        return true if line == keyword || line.start_with?("#{keyword} ")
-
-        i += 1
-      end
-      false
-    end
-
-    # Whether "AUTH ..." (or the old "AUTH=...") lists PLAIN.
-    def self.auth_plain?(caps)
-      i = 0
-      while i < caps.size
-        line = caps[i]
-        if line.start_with?("AUTH ") || line.start_with?("AUTH=")
-          words = line.byteslice(5, line.bytesize - 5).split(" ")
-          j = 0
-          while j < words.size
-            return true if words[j] == "PLAIN"
-
-            j += 1
-          end
-        end
-        i += 1
-      end
-      false
     end
 
     # ---- addresses ----------------------------------------------------------
@@ -1045,23 +854,6 @@ module Cybertrain
         out << "\r\n"
         i += size
       end
-      out
-    end
-
-    # The DATA payload: a "." doubled at the start of every line (RFC 5321
-    # 4.5.2) and the terminating ".\r\n". `message` ends with CRLF.
-    def self.dot_stuff(message)
-      out = String.new
-      n = message.bytesize
-      start = 0
-      while start < n
-        out << "." if message.getbyte(start) == 46
-        newline = message.byteindex("\n", start)
-        stop = newline.nil? ? n : newline + 1
-        out << message.byteslice(start, stop - start)
-        start = stop
-      end
-      out << ".\r\n"
       out
     end
 

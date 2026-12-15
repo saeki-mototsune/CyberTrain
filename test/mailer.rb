@@ -331,20 +331,6 @@ test "AUTH over tls none to a host that is not loopback is refused before connec
   assert now - started < 1.0
 end
 
-test "starttls without cybertrain/net/tls says what to require, before connecting" do
-  Cybertrain::Net.tls_connector = Cybertrain::Net::TlsConnector.new
-  port = closed_port
-  mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: port, tls: "starttls", from: "app@example.com", timeout: 2, deadline: 5)
-  got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
-  implicit = Cybertrain::Mailer.new(host: "127.0.0.1", port: port, tls: "tls", from: "app@example.com", timeout: 2, deadline: 5)
-  wrapped = outcome { implicit.deliver(to: "bob@example.org", subject: "s", body: "b") }
-  Cybertrain::Net.tls_connector = Cybertrain::Net::OpenSSLConnector.new
-  assert_equal "tls", got.kind
-  assert_includes got.text, "require \"cybertrain/net/tls\""
-  assert_equal "tls", wrapped.kind
-  assert_includes Cybertrain::Net.tls_connector.class.name.to_s, "OpenSSLConnector"
-end
-
 test "starttls to a server that does not offer it is a TLSError" do
   srv = SmtpScript.new(["> 220 ready", "<", "> 250-mail.test\r\n250 8BITMIME"]).start
   mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, from: "app@example.com", timeout: 2, deadline: 5)
@@ -355,13 +341,15 @@ test "starttls to a server that does not offer it is a TLSError" do
   assert_equal ["EHLO localhost"], srv.commands
 end
 
-test "bytes sent after the 220 to STARTTLS are refused" do
+test "bytes sent after the 220 to STARTTLS are never read as replies" do
   srv = SmtpScript.new(["> 220 ready", "<", "> 250-mail.test\r\n250 STARTTLS", "<", "> 220 go ahead\r\n250 injected"]).start
   mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, from: "app@example.com", timeout: 2, deadline: 5)
   got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
-  assert_equal "protocol", got.kind
-  assert_includes got.text, "sent data after its STARTTLS reply"
+  # Net::SMTP reads only through TLS after STARTTLS: the plain-text bytes
+  # go to the handshake, which fails, and no command follows.
+  assert_equal "tls", got.kind
+  assert_equal ["EHLO localhost", "STARTTLS"], srv.commands
 end
 
 test "STARTTLS then a server that answers the handshake in plain text" do
@@ -468,8 +456,6 @@ test "the message: headers, line endings, encodings, folding" do
   assert_equal "base64", Cybertrain::Mailer.body_encoding(text, false)
   assert_equal "7bit", Cybertrain::Mailer.body_encoding("#{"x" * 998}\r\n", true)
   assert_equal "base64", Cybertrain::Mailer.body_encoding("#{"x" * 999}\r\n", true)
-  assert_equal "Hello,\r\n..hidden\r\n...two\r\nend\r\n.\r\n",
-               Cybertrain::Mailer.dot_stuff(Cybertrain::Mailer.normalize_body("Hello,\n.hidden\r..two\r\nend"))
   assert_equal "To: aaaaaaaaaaaaaaaaaaaa@example.com, bbbbbbbbbbbbbbbbbbbbbbbbbbb@example.com,\r\n c@example.com\r\n",
                Cybertrain::Mailer.to_header(["aaaaaaaaaaaaaaaaaaaa@example.com", "bbbbbbbbbbbbbbbbbbbbbbbbbbb@example.com", "c@example.com"])
   assert_equal "Thu, 01 Jan 1970 00:00:00 +0000", Cybertrain::Mailer.date_header(Time.at(0))

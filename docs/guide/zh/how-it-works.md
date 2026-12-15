@@ -1,6 +1,6 @@
 ---
 description: CyberTrain 应用如何构建和运行（构建时代码生成、可选的子系统、解释执行的视图、HTTP 服务器、通过 FFI 使用 SQLite、开发循环），以及与 Rails 的差异。
-source_sha256: a90cfd15ea645d5c0ef51b0986343a8217dfd91e9e57e11f89e2ebd1c9abc6de
+source_sha256: 1d2c92e36a048790bd4013e94637c80f44cf6eae07b1d871717e3886e9b56370
 ---
 # 工作原理
 
@@ -40,7 +40,7 @@ Spinel 会编译程序 require 的每个文件里的每个方法，无论是否�
 | `require "cybertrain/jobs"` | `Job` 与作业类、`Scheduler`（`every`、`cron`）、`worker` 角色、`jobs` 命令和作业页面 |
 | `require "cybertrain/streams"` | `Stream.broadcast_*`、流端点（SSE 与 WebSocket）、`Controller#turbo_stream`，以及辅助方法 `turbo_stream_from`、`turbo_stream`、`signed_stream_name` 和 `stream_source_path` |
 | `require "cybertrain/feeds"` | `Background`、`feeds` 角色及其健康检查；`require "cybertrain/websocket"`（`WebSocket.subscribe`）会加载它 |
-| `require "cybertrain/mailer"` | `Mailer.deliver`；用 `starttls`（默认）或 `tls` 发送还需要 `require "cybertrain/net/tls"` |
+| `require "cybertrain/mailer"` | `Mailer.deliver`，通过 `starttls`（默认）、`tls` 或 `none` 发送；会链接系统的 libssl |
 | `require "cybertrain/mailer/later"` | `Mailer.deliver_later`；同时加载邮件发送器和作业 |
 | `require "cybertrain/cache"` | `Cache` |
 | `require "cybertrain/rate_limit"` | 控制器中的 `rate_limit`；同时加载缓存 |
@@ -51,7 +51,7 @@ Spinel 会编译程序 require 的每个文件里的每个方法，无论是否�
 
 `cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`。`cybertrain generate job` 向两者添加 `require "cybertrain/jobs"`，`generate mailer` 添加 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 添加其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；其余的行由你自己添加。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载所有子系统，所以生成器不会向它添加任何行（[配置中的“MySQL”](configuration.md#mysql)）。拆分之前编写的应用里是 `require "cybertrain"`，它仍然加载全部内容：应用照旧构建和运行；把这一行换成核心加上用到的行，构建才会变快。
 
-`cybertrain/net/tls` 是邮件发送器、`HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果用 `starttls` 或 `tls` 发送邮件，或者打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（[发送电子邮件](external-services.md#sending-e-mail)）。
+`cybertrain/net/tls` 是 `HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（邮件发送器不需要它）（[发送电子邮件](external-services.md#sending-e-mail)）。
 
 缺少的行会在应用运行之前被发现：
 

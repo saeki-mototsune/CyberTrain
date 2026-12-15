@@ -358,6 +358,23 @@ assigns `csrf`, as `cybertrain test` already did
 A test of your own that boots an `Application` in the test environment and
 expects the check assigns `c.csrf = true`. `cybertrain test` is unchanged.
 
+### From 0.5: mail
+
+The mailer speaks SMTP through Spinel's own `Net::SMTP` (the `net` package
+that ships with the compiler) instead of a client of its own
+([Sending e-mail](external-services.md#sending-e-mail)). The settings, the
+methods and the error classes are the same. Three things differ:
+
+- `require "cybertrain/mailer"` links the system libssl, and the `starttls`
+  and `tls` modes no longer need `require "cybertrain/net/tls"`. A program
+  that required it only for mail may drop the line; keeping it does no harm.
+- Bytes a server sends in plain text after its reply to `STARTTLS` end the
+  delivery with `Mailer::TLSError` (the handshake fails on them), where 0.5
+  raised `Mailer::ProtocolError`. A `rescue Mailer::Error` sees no change.
+- A server that lists PLAIN only in the old `AUTH=PLAIN` form, and not in
+  an `AUTH` line, is refused with `Mailer::ProtocolError` (`does not offer
+  AUTH PLAIN`).
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports

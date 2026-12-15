@@ -1,5 +1,5 @@
 ---
-source_sha256: 5bf2561cd32a99df7e4f851090ad752632bd93a4c40c26e5ccc0daaf46710752
+source_sha256: 056ddedadd3d54de4cc536448a53d4194534e0f32a0aa46d38b939f125953333
 ---
 # Mise à jour
 
@@ -268,6 +268,25 @@ Un serveur démarré avec `CYBERTRAIN_ENV=test` (`cybertrain server`, ou le
 Un test à vous qui démarre une `Application` dans l’environnement de test
 et attend la vérification règle `c.csrf = true`. `cybertrain test` ne change
 pas.
+
+### Depuis 0.5&nbsp;: e-mails
+
+Le mailer parle SMTP au moyen du `Net::SMTP` de Spinel (le paquet `net` livré
+avec le compilateur) au lieu d’un client à lui
+([Envoyer des e-mails](external-services.md#sending-e-mail)). Les réglages,
+les méthodes et les classes d’erreur sont les mêmes. Trois choses diffèrent&nbsp;:
+
+- `require "cybertrain/mailer"` lie la libssl du système, et les modes
+  `starttls` et `tls` ne demandent plus `require "cybertrain/net/tls"`. Un
+  programme qui ne le requérait que pour les e-mails peut retirer la
+  ligne&nbsp;; la garder ne nuit pas.
+- Les octets qu’un serveur envoie en clair après sa réponse à `STARTTLS`
+  terminent la remise par `Mailer::TLSError` (la poignée de main échoue
+  dessus), là où 0.5 levait `Mailer::ProtocolError`. Un
+  `rescue Mailer::Error` ne voit aucun changement.
+- Un serveur qui n’annonce PLAIN que sous l’ancienne forme `AUTH=PLAIN`, et
+  non dans une ligne `AUTH`, est refusé avec `Mailer::ProtocolError`
+  (`does not offer AUTH PLAIN`).
 
 ## De 0.5.0 à 0.5.1
 

@@ -10,9 +10,8 @@ ok   a failed AUTH names the code, never the password
 ok   a server that does not offer AUTH PLAIN is a ProtocolError
 ok   replies that are not SMTP, or stop half way, are ProtocolErrors
 ok   AUTH over tls none to a host that is not loopback is refused before connecting
-ok   starttls without cybertrain/net/tls says what to require, before connecting
 ok   starttls to a server that does not offer it is a TLSError
-ok   bytes sent after the 220 to STARTTLS are refused
+ok   bytes sent after the 220 to STARTTLS are never read as replies
 ok   STARTTLS then a server that answers the handshake in plain text
 ok   implicit tls to a plain server fails the handshake
 ok   a server that never greets is a timeout
@@ -28,4 +27,4 @@ ok   the boundary text inside both bodies: still two parts, each read back whole
 ok   Message.build refuses header injection, a bad boundary and invalid bodies
 ok   deliver without html: is the plain message of today
 ok   a UTF-8 body with a lone dot line survives base64
-30 tests, 172 assertions, 0 failures
+29 tests, 167 assertions, 0 failures

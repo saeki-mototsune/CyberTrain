@@ -1,5 +1,5 @@
 ---
-source_sha256: 5bf2561cd32a99df7e4f851090ad752632bd93a4c40c26e5ccc0daaf46710752
+source_sha256: 056ddedadd3d54de4cc536448a53d4194534e0f32a0aa46d38b939f125953333
 ---
 # アップグレード
 
@@ -190,6 +190,14 @@ json カラムは、行を読み込んだときではなく、そのリーダー
 ### 0.5 から：テスト
 
 `CYBERTRAIN_ENV=test` で起動したサーバー（`cybertrain server`、またはビルド済みバイナリの `server`）は、`config/app.rb` が `csrf` を設定しない限り、CSRF トークンを要求しなくなりました。`cybertrain test` はすでにそうしていました（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。テスト環境で `Application` を起動してこの検査を期待する独自のテストは、`c.csrf = true` を設定します。`cybertrain test` は変わりません。
+
+### 0.5 から：メール
+
+メーラーは、独自のクライアントではなく Spinel 自身の `Net::SMTP`（コンパイラに同梱の `net` パッケージ）で SMTP を話すようになりました（[メールを送る](external-services.md#sending-e-mail)）。設定、メソッド、エラークラスは変わりません。違いは三つです：
+
+- `require "cybertrain/mailer"` がシステムの libssl をリンクし、`starttls` と `tls` のモードに `require "cybertrain/net/tls"` は要らなくなりました。メールのためだけにそれを require していたプログラムは、その行を消してかまいません。残しても害はありません。
+- サーバーが `STARTTLS` への応答の後に平文で送ってきたバイトは、配信を `Mailer::TLSError` で終わらせます（ハンドシェイクがそこで失敗します）。0.5 では `Mailer::ProtocolError` でした。`rescue Mailer::Error` には違いはありません。
+- PLAIN を古い `AUTH=PLAIN` の形でだけ示し、`AUTH` の行に挙げないサーバーは、`Mailer::ProtocolError`（`does not offer AUTH PLAIN`）で拒否されます。
 
 ## 0.5.0 から 0.5.1 へ
 
