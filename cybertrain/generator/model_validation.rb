@@ -231,7 +231,8 @@ module Cybertrain
     # another model's counter_cache counts in.
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
-                  :custom_validations, :counter_columns, :secure_tokens, :enums
+                  :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
+                  :virtual_readers
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -246,6 +247,18 @@ module Cybertrain
         @counter_columns = counter_columns
         @secure_tokens = Array.new(0) { "" }
         @enums = ModelInfo.no_enums
+        @virtual_attributes = Array.new(0) { "" }
+        @virtual_readers = Array.new(0) { "" }
+      end
+
+      # The attributes `confirmation:` / `acceptance:` rules read that are
+      # no column (ModelValidation.virtual_attributes): own ones get an
+      # attr_accessor; readers are those the model file defines itself,
+      # which read_attribute calls.
+      def assign_virtual_attributes(own, readers)
+        @virtual_attributes = own
+        @virtual_readers = readers
+        nil
       end
 
       # The model's `enum` lines, checked (ModelValidation.enums_of).
@@ -329,6 +342,8 @@ module Cybertrain
                                        dispatched_view_methods(table, plans, view_methods),
                                        names, validations, counter_columns_on(table, definition, infos))
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
+        validated.assign_virtual_attributes(virtual_attributes(model, table, infos, plans, false),
+                                            virtual_attributes(model, table, infos, plans, true))
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
         validated
       end
@@ -448,6 +463,40 @@ module Cybertrain
             end
 
             out << name
+          end
+        end
+        out
+      end
+
+      # The virtual attributes of class_name's `confirmation:` /
+      # `acceptance:` rules (ModelInfo#virtual_attributes) that are neither
+      # a column nor an association: with defined false those gen writes an
+      # attr_accessor for, with defined true those the model file defines a
+      # reader for (`def password_confirmation`), read through it. A name
+      # the generated class cannot host raises ModelScan::Error.
+      def self.virtual_attributes(class_name, table, infos, plans, defined)
+        out = Array.new(0) { "" }
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          info.virtual_attributes.each_with_index do |name, i|
+            next if name == "id"
+            next if table.columns.any? { |c| c.name == name || ModelNaming.reader_name(c.name) == name }
+            next if plans.any? { |plan| plan.name == name }
+
+            reason = Ident.unusable_reason(name)
+            unless reason == ""
+              raise ModelScan::Error, "#{info.file}:#{info.virtual_lines[i]}: validates reads the attribute #{name}, " \
+                                      "a name the framework uses (#{reason}): rename the attribute"
+            end
+            # A model method of that name must be its public reader without
+            # parameters (view_methods): read_attribute calls it so.
+            if info.defined_methods.include?(name) && !info.view_methods.include?(name)
+              raise ModelScan::Error, "#{info.file}:#{info.virtual_lines[i]}: validates reads the attribute #{name}, " \
+                                      "and the model's `def #{name}` is private or takes parameters: make it a " \
+                                      "public reader without parameters, or remove it"
+            end
+            out << name if info.defined_methods.include?(name) == defined
           end
         end
         out

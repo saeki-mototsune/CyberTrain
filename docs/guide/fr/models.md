@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
+source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
 ---
 # Modèles et base de données
 
@@ -887,10 +887,75 @@ donne «&nbsp;Author&nbsp;»), et écrit seul un message sur `:base`.
   chiffrée.
 - `allow_nil:` et `allow_blank:` sautent une valeur nil ou vide pour chaque
   règle de leur ligne, `presence` comprise&nbsp;; `on: :create` ou
-  `on: :update` (un seul Symbol) n’exécute la ligne que pour un
-  enregistrement nouveau ou déjà enregistré.
+  `on: :update` n’exécute la ligne que pour un enregistrement nouveau ou
+  déjà enregistré (les autres contextes plus bas).
 - Une option inconnue ou une valeur du mauvais type lève `ArgumentError` au
   chargement du modèle.
+
+### Confirmation, acceptation, absence et comparaison
+
+```ruby
+class Signup
+  validates :email, confirmation: true
+  validates :terms_of_service, acceptance: true
+  validates :spam_trap, absence: true
+  validates :ends_on, comparison: { greater_than: :starts_on }
+  validates :seats, comparison: { greater_than: 0, less_than_or_equal_to: 10 }
+end
+```
+
+- `confirmation` compare la valeur avec `email_confirmation` et met
+  «&nbsp;doesn't match Email&nbsp;» sur `email_confirmation`. Une
+  confirmation nil n’est pas vérifiée, si bien que seuls les formulaires qui
+  envoient le champ la vérifient&nbsp;; `case_sensitive: false` ignore la
+  casse.
+- `acceptance` accepte `"1"` et `true` (`accept:` remplace la liste) et
+  saute nil sauf si `allow_nil: false` est donné&nbsp;: «&nbsp;must be
+  accepted&nbsp;».
+- `absence` refuse toute valeur que `presence` accepterait&nbsp;:
+  «&nbsp;must be blank&nbsp;».
+- `comparison` prend `greater_than`, `greater_than_or_equal_to`,
+  `equal_to`, `less_than`, `less_than_or_equal_to` et `other_than`, chacun
+  avec un autre attribut (un Symbol) ou une valeur littérale (un nombre, une
+  String, une Date ou un Time)&nbsp;: «&nbsp;must be greater than
+  2026-01-10&nbsp;». Une valeur vide donne «&nbsp;can't be blank&nbsp;», et
+  deux valeurs qui ne se comparent pas (une Date et nil) donnent le
+  «&nbsp;comparison of Date with nil failed&nbsp;» de Ruby, comme dans
+  Rails.
+
+Rails définit `email_confirmation`, et `terms_of_service` quand ce n’est
+pas une colonne, pendant que le programme tourne. Spinel ne le peut pas&nbsp;:
+`spin run gen` écrit donc pour eux un `attr_accessor` (une String ou nil,
+qu’atteignent `read_attribute`, `write_attribute` et
+`Signup.new(params)`), sauf si la table a la colonne ou si le fichier du
+modèle définit le lecteur. Comme pour les autres déclarations que gen lit,
+relancez-le après avoir changé une telle ligne. `comparison` ne prend pas
+de lambda, pour la même raison que `if:`.
+
+### Contextes de validation et règles strictes
+
+```ruby
+class User
+  validates :nickname, presence: true, on: :account_setup
+  validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
+  validates :name, presence: true, strict: true
+  validate :check_invite, on: :account_setup
+end
+
+user.valid?(:account_setup)        # the rules without on: and those listing :account_setup
+user.invalid?
+user.validate!                     # raises Cybertrain::RecordInvalid
+user.save(context: :account_setup)
+```
+
+`valid?` sans contexte valide en `:create` un enregistrement nouveau et en
+`:update` un enregistrement déjà sauvegardé. Un contexte donné par son nom
+exécute les règles sans `on:` et celles qui le citent, et saute celles de
+`:create` et `:update`, comme dans Rails. `on:` prend un contexte ou un
+Array de contextes, sur `validates` comme sur les lignes `validate`. Une
+règle `strict: true` lève `Cybertrain::StrictValidationFailed` avec le
+message complet («&nbsp;Name can't be blank&nbsp;») au lieu de l’ajouter à
+`errors`&nbsp;; elle ne prend que `true`, pas une classe d’exception.
 
 ### Validations personnalisées et conditions
 
@@ -913,8 +978,8 @@ la table `case` qui l’appelle plutôt que d’utiliser `send`, et refuse un no
 qui n’est aucun des trois. Une lambda,
 `:if => :x` et `"if": :x` arrêtent le générateur avec un message qui demande
 de nommer une méthode, tout comme un nom de `validate` que le fichier du
-modèle ne définit pas. `validates_with`, `validates_each`, `confirmation`,
-`acceptance` et `valid?(context)` ne sont pas disponibles.
+modèle ne définit pas. `validates_with`, `validates_each` et
+`validates_associated` ne sont pas disponibles.
 
 ## Suivi des modifications (dirty tracking)
 

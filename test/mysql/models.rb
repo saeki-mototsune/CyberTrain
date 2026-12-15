@@ -2781,13 +2781,33 @@ test "run_custom_validations runs after the declared rules with the context" do
   assert_equal ["Handle is root"], thing.errors.full_messages
 end
 
-test "an unknown option, a lambda condition and an on: other than :create or :update raise ArgumentError" do
+test "an unknown option, a lambda condition and an on: that is no context name raise ArgumentError" do
   assert_includes assert_raises("ArgumentError") { Thing.validates(:name, colour: true) }, "colour"
   assert_includes assert_raises("ArgumentError") { Thing.validates(:name, presence: true, if: -> { true }) },
                   "if: takes a Symbol method name"
-  assert_includes assert_raises("ArgumentError") { Thing.validates(:name, presence: true, on: :save) }, "on:"
+  assert_includes assert_raises("ArgumentError") { Thing.validates(:name, presence: true, on: "save") }, "on: takes a context name"
   assert_includes assert_raises("ArgumentError") { Thing.validates(:name, allow_nil: true) }, "at least one rule"
   assert_equal ["can't be blank", "is too short (minimum is 2 characters)"], messages_for(:name, { name: "" })
+end
+
+test "the rules of D145 refuse malformed options when declared" do
+  [
+    [{ absence: { x: 1 } }, "validates: absence: takes true or false"],
+    [{ comparison: true }, "validates: comparison: takes a Hash of options"],
+    [{ comparison: {} }, "validates: comparison: takes one of greater_than:"],
+    [{ comparison: { more_than: 1 } }, "validates: comparison: takes greater_than:"],
+    [{ comparison: { greater_than: [1] } }, "validates: comparison: greater_than: takes an attribute name"],
+    [{ confirmation: { case_sensitive: 1 } }, "validates: case_sensitive: takes true or false"],
+    [{ confirmation: { strict_case: true } }, "validates: confirmation: takes case_sensitive: (got strict_case:)"],
+    [{ acceptance: { accept: 1.5 } }, "validates: acceptance: accept: takes Strings"],
+    [{ acceptance: { accept: [] } }, "validates: acceptance: accept: takes at least one value"],
+    [{ acceptance: { allow: true } }, "validates: acceptance: takes accept: (got allow:)"],
+    [{ presence: true, strict: "yes" }, "validates: strict: takes true or false"],
+    [{ presence: true, on: [] }, "validates: on: takes at least one context"],
+    [{ presence: true, on: [:create, "x"] }, "validates: on: takes a context name"]
+  ].each do |options, text|
+    assert_includes assert_raises("ArgumentError") { Thing.validates(:name, options) }, text
+  end
 end
 
 # apply_list and listed? had a `when Time` arm first (spikes/NOTES.md rule
@@ -2940,6 +2960,16 @@ test "utf8mb4_and_nul_roundtrip" do
   assert post.save
   assert_equal emoji, Post.find(post.id).title
   assert_equal "#{emoji}\tend", Post.find(post.id).body
+end
+
+test "comparison orders Integers exactly and treats NaN as unordered" do
+  big = 9_007_199_254_740_993
+  assert_equal 1, Cybertrain::Validator.compare(big, big - 1)
+  assert_equal(-1, Cybertrain::Validator.compare(2, 2.5))
+  assert_equal 0, Cybertrain::Validator.compare(3.0, 3)
+  assert_equal Cybertrain::Validator::UNORDERED, Cybertrain::Validator.compare(Float::NAN, 1)
+  assert_equal Cybertrain::Validator::UNORDERED, Cybertrain::Validator.compare(1.5, Float::NAN)
+  assert_nil Cybertrain::Validator.compare(1, "1")
 end
 
 Cybertrain::Test.run!

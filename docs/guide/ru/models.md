@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 7d3fe2ee10753635659f1f323e1bb4171ee9177e3fe213526c00b97a5b0b7390
+source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
 ---
 # Модели и база данных
 
@@ -852,10 +852,72 @@ integer», «must be greater than or equal to 0», «has already been taken»,
   пределах `scope:`. На зашифрованном столбце её использовать нельзя.
 - `allow_nil:` и `allow_blank:` пропускают nil или пустое значение для
   каждого правила своей строки, включая `presence`; `on: :create` или
-  `on: :update` (один Symbol) выполняет строку только для новой или только
-  для сохранённой записи.
+  `on: :update` выполняет строку только для новой или только для
+  сохранённой записи (другие контексты — ниже).
 - Неизвестная опция или значение не того вида выбрасывает `ArgumentError`
   при загрузке модели.
+
+### Подтверждение, согласие, отсутствие и сравнение
+
+```ruby
+class Signup
+  validates :email, confirmation: true
+  validates :terms_of_service, acceptance: true
+  validates :spam_trap, absence: true
+  validates :ends_on, comparison: { greater_than: :starts_on }
+  validates :seats, comparison: { greater_than: 0, less_than_or_equal_to: 10 }
+end
+```
+
+- `confirmation` сравнивает значение с `email_confirmation` и при
+  расхождении ставит «doesn't match Email» на `email_confirmation`. Поле
+  подтверждения, равное nil, не проверяется, так что проверку проходят
+  только формы, которые его отправляют; `case_sensitive: false` не
+  различает регистр.
+- `acceptance` принимает `"1"` и `true` (`accept:` заменяет список) и
+  пропускает nil, если не задано `allow_nil: false`: «must be accepted».
+- `absence` отвергает любое значение, которое принял бы `presence`: «must
+  be blank».
+- `comparison` принимает `greater_than`, `greater_than_or_equal_to`,
+  `equal_to`, `less_than`, `less_than_or_equal_to` и `other_than`, каждое с
+  другим атрибутом (Symbol) или литералом (число, String, Date или Time):
+  «must be greater than 2026-01-10». Пустое значение даёт «can't be blank»,
+  а два несравнимых значения (Date и nil) — рубиновое «comparison of Date
+  with nil failed», как в Rails.
+
+Rails определяет `email_confirmation`, а также `terms_of_service`, если это
+не столбец, во время работы программы. Spinel так не умеет, поэтому
+`spin run gen` пишет для них `attr_accessor` (String или nil, доступный
+через `read_attribute`, `write_attribute` и `Signup.new(params)`), если в
+таблице нет такого столбца и файл модели не определяет читающий метод. Как
+и с другими объявлениями, которые читает gen, после изменения такой строки
+запустите его снова. `comparison` не принимает lambda по той же причине,
+что и `if:`.
+
+### Контексты валидации и строгие правила
+
+```ruby
+class User
+  validates :nickname, presence: true, on: :account_setup
+  validates :age, comparison: { greater_than: 12 }, on: [:create, :account_setup]
+  validates :name, presence: true, strict: true
+  validate :check_invite, on: :account_setup
+end
+
+user.valid?(:account_setup)        # the rules without on: and those listing :account_setup
+user.invalid?
+user.validate!                     # raises Cybertrain::RecordInvalid
+user.save(context: :account_setup)
+```
+
+`valid?` без контекста проверяет в `:create` новую запись и в `:update`
+сохранённую. Контекст, переданный по имени, выполняет правила без `on:` и
+правила, которые его перечисляют, и пропускает правила `:create` и
+`:update`, как в Rails. `on:` принимает один контекст или Array из них — и
+в `validates`, и в строках `validate`. Правило со `strict: true` вместо
+добавления в `errors` выбрасывает `Cybertrain::StrictValidationFailed` с
+полным сообщением («Name can't be blank»); оно принимает только `true`, а
+не класс исключения.
 
 ### Собственные валидации и условия
 
@@ -878,8 +940,7 @@ end
 из трёх. Лямбда, `:if => :x` и `"if": :x`
 останавливают генератор с сообщением, что нужно назвать метод, как и имя в
 `validate`, которое файл модели не определяет. `validates_with`,
-`validates_each`, `confirmation`, `acceptance` и `valid?(context)`
-недоступны.
+`validates_each` и `validates_associated` недоступны.
 
 ## Отслеживание изменений (dirty tracking)
 
