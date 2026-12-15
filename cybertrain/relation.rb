@@ -7,7 +7,8 @@ module Cybertrain
   # A lazily built SELECT over one table: nothing runs until a method that
   # needs rows ({#count}, {#exists?}, `to_a`, `first`, `each`, ...).
   #
-  # Each generated model gets its own subclass, `<Model>Relation`, which adds
+  # Each generated model gets its own subclass, `<Model>Relation`, which
+  # includes Cybertrain::TypedRelation (cybertrain/relation/typed.rb) for
   # the chainable query methods (`where`, `not`, `where_sql`, `where_like`,
   # `where_between`, `or`, `order`, `order_sql`, `limit`, `offset`,
   # `distinct`, `none`, `having_sql`, `includes`, `preload`), `dup`, and the
@@ -36,10 +37,11 @@ module Cybertrain
   #     approved = scope.dup.where(approved: true).count
   #     # scope is still only `article_id = ?`
   #
-  # Implementation: the subclass's chain methods wrap the setters below and
-  # return self, so `Post.where(...).first` is typed Post|nil: a base-class
-  # method that returned self would be typed as the base (spikes/NOTES.md
-  # rule 5), which is why these setters return nil.
+  # Implementation: TypedRelation's chain methods wrap the setters below and
+  # return self; Spinel compiles them once per generated subclass, so
+  # `Post.where(...).first` is typed Post|nil. A base-class method that
+  # returned self would be typed as the base (spikes/NOTES.md rule 5), which
+  # is why these setters return nil (docs/design.md D137).
   # @api public
   class Relation
     attr_reader :binds
@@ -751,6 +753,13 @@ module Cybertrain
       nil
     end
 
+    # Takes one checked `includes` path (the generated subclass's, for its
+    # model's associations; TypedRelation#includes calls it); here there are
+    # none.
+    def include_path(path)
+      nil
+    end
+
     # The SELECT this relation runs, with `?` placeholders (see `binds`).
     # Handy in a test or a log line.
     # @return [String]
@@ -1195,4 +1204,5 @@ module Cybertrain
 end
 
 require "cybertrain/relation/aggregates"
+require "cybertrain/relation/typed"
 require "cybertrain/key"

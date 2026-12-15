@@ -9,9 +9,14 @@ require "cybertrain/model"
 # Model#update_columns and Model.create!. SQLite is FFI, so the snapshot
 # comes from the compiled binary (spikes/NOTES.md rule 23).
 #
-# Event is hand-written in the shape the model generator emits
-# (cybertrain/generator/models_emitter.rb; test/gen_models.rb holds the
-# emitted text), so every method below is the one a generated model has.
+# Event is hand-written in the shape the model generator emitted before
+# docs/design.md D137: since then a generated Relation includes these
+# methods from Cybertrain::TypedRelation (cybertrain/relation/typed.rb) and
+# the model class extends Cybertrain::RelationDelegation. The bodies are the
+# same, so the base Relation's behaviour is tested here as it was;
+# test/gen_models.rb holds the emitted text, and the compiled tests of the
+# fixtures' gen/models (test/polymorphic.rb, test/nested_includes.rb, ...)
+# and examples/blog's tests run the module.
 
 class EventRelation < Cybertrain::Relation
   def column_type(name)
