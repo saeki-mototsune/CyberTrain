@@ -58,9 +58,12 @@ example() {
   # test` reuses this gen binary.
   SPIN_DEBUG=1 spin run gen
   local changed
-  changed=$(git status --porcelain --untracked-files=all -- gen/)
+  # --ignored: a file gen writes counts even if a .gitignore (the
+  # repository's or the example's) would hide it, so no ignore pattern can
+  # pass a stale gen/ (script/ci-changes runs no leg for a .gitignore).
+  changed=$(git status --porcelain --untracked-files=all --ignored=matching -- gen/)
   if [ -n "$changed" ]; then
-    echo "examples/$name/gen/ is not what \`spin run gen\` writes with $(spinel --version) (M changed, D gone, ?? never committed):"
+    echo "examples/$name/gen/ is not what \`spin run gen\` writes with $(spinel --version) (M changed, D gone, ?? never committed, !! ignored):"
     echo "$changed"
     git diff -- gen/
     fail "examples/$name/gen/ is stale"

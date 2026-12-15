@@ -25,6 +25,7 @@
 #          and script/spin_package_path.rb (beside it), script/test-mysql (the
 #          mysql-tests job runs it)
 #   false  what on.paths leaves out: site/**, **.md, script/**, .githooks/**,
+#          the root .gitignore and .editorconfig, .devcontainer/**,
 #          .github/workflows/** (in a change that started the workflow
 #          through another file)
 #   true   everything else
@@ -177,7 +178,7 @@ decide() {
       docs/api/* | script/api-docs | .yardopts) ;;
       .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb) legs=true ;;
-      site/* | *.md | script/* | .githooks/* | .github/workflows/*) ;;
+      site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/*) ;;
       test/fixtures/auth_04_app/* | test/fixtures/test_app/* | test/fixtures/test_app_extra/* | test/fixtures/test_app.expected/*) legs=true ;;
       test/*) ;;
       cybertrain/preview/* | cybertrain/preview.rb | cybertrain/cli/dev_server/* | cybertrain/cli/dev_server.rb) ;;
@@ -191,7 +192,7 @@ decide() {
       .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/ci-changes | script/auth-e2e | \
         script/test-command-e2e | script/generators-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
-      site/* | *.md | script/* | .githooks/* | .github/workflows/*) ;;
+      site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/*) ;;
       *) framework=true ;;
     esac
   done
@@ -242,6 +243,12 @@ if [ "${1:-}" = "--self-test" ]; then
   expect false script/api-docs .yardopts
   # With a page or a script on.paths leaves out, still none.
   expect false docs/api/README.md site/index.html README.md script/gate .githooks/pre-commit .github/workflows/pages.yml
+  # The repository's own git and editor settings, the dev container: none.
+  expect false .gitignore .editorconfig .devcontainer/devcontainer.json
+  expect false site/index.html .gitignore script/llms-txt docs/guide/ja/index.md
+  # An application's .gitignore is its own, not the repository's.
+  expect true examples/blog/.gitignore
+  expect true test/fixtures/test_app/.gitignore
   # Code, tests, the example, the actions, the pins: the tests run.
   expect true cybertrain/router.rb
   expect true docs/api/README.md cybertrain/router.rb
@@ -412,6 +419,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs false spikes/rechecks/run.sh bench/run playground/Dockerfile
   expect_legs false script/test-shard script/test-binaries script/preview-e2e script/preview-parity script/test-cruby
   expect_legs false docs/api/README.md script/api-docs .yardopts script/gate .githooks/pre-commit .github/workflows/pages.yml
+  expect_legs false .gitignore .editorconfig .devcontainer/devcontainer.json
   if [ "$failed" = 0 ]; then echo "script/ci-changes: self-test passed"; fi
   exit "$failed"
 fi
