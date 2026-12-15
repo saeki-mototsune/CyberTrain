@@ -1,5 +1,6 @@
 ---
-source_sha256: d8f6b167ed0ba97bd302167cd94317a48748cc298031785e10928d1a61a79a9f
+description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
+source_sha256: 9af623e103fa39d5d8be8c95bb3a0fa568147b92104f468df31475083cfe368c
 ---
 # Переход с Rails
 

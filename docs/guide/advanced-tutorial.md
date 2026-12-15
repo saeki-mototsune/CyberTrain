@@ -1,6 +1,6 @@
 ---
 title: "Advanced tutorial: taking the blog further"
-description: "Carry the Getting Started blog on with CyberTrain: a component and a helper, live comments with Turbo Streams, a background job, JSON, sign-in, an uploaded cover image and a build for deployment with cybertrain build."
+description: "Take the CyberTrain blog further: a component, live comments with Turbo Streams, a background job, JSON, sign-in, an uploaded image and a deployment build."
 og_title: "Advanced tutorial: taking the CyberTrain blog further"
 og_description: "Turbo, a background job, JSON, sign-in, uploads and a deployable build, added to the blog of CyberTrain's Getting Started."
 og_image: tutorial.png

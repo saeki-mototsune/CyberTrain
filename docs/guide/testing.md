@@ -1,3 +1,6 @@
+---
+description: "Testing a CyberTrain app: Rails-shaped test classes under test/, run by cybertrain test as one compiled program, plus outbound calls, jobs, logs and CI."
+---
 # Testing an app
 
 An application's tests are Rails-shaped classes under `test/`, and

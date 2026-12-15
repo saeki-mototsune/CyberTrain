@@ -93,7 +93,8 @@ jobs:
           shellcheck --version
           script/lint-workflows
 
-  # The guide pages' tests and a test build of docs/guide/ (script/guide-pages).
+  # The guide pages' tests and a test build of docs/guide/ (script/guide-pages)
+  # and of llms.txt (script/llms-txt).
   # A job of its own because they need gems (kramdown, kramdown-parser-gfm,
   # rouge) and script/gate promises CRuby with no gems.
   guide-pages:
@@ -115,3 +116,9 @@ jobs:
         run: for t in script/guide-pages.d/test/*_test.rb; do ruby -Iscript/guide-pages.d/lib "$t" || exit 1; done
       - name: Build the guides
         run: script/guide-pages --out "$RUNNER_TEMP/site"
+      # script/llms-txt reads the hand-written pages and the generated ones
+      # (the API reference's description is left out when it is not built).
+      - name: Build llms.txt and llms-full.txt
+        run: |
+          cp site/*.html "$RUNNER_TEMP/site/"
+          script/llms-txt --site "$RUNNER_TEMP/site"

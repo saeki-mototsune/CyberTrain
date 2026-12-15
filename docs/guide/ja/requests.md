@@ -1,5 +1,6 @@
 ---
-source_sha256: 17861eebcc4e187eb5a1abe350b830769374069b1057d668689d8535e73168da
+description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
+source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
 ---
 # リクエスト
 

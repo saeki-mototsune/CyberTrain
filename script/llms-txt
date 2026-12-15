@@ -1,0 +1,137 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Writes site/llms.txt and site/llms-full.txt (https://llmstxt.org/), the
+# plain-text entry points for language models and the tools that read the
+# site on their behalf. Not committed (.gitignore): the Pages workflow runs
+# it after script/guide-pages, as it reads the pages that script writes.
+#
+# llms.txt: the project in a few lines (README.md's introduction and status
+# line, the home page's description), then a link with a one-line
+# description for the tutorial and every guide, in the Guides index's order
+# (docs/guide/index.md), the deploy and playground pages and the API
+# reference. Nothing in it is written here: every sentence comes from
+# README.md, docs/guide/index.md or a page's <meta name="description">, so
+# it changes when they do.
+#
+# llms-full.txt: the English tutorial and guides themselves, in the same
+# order, as their Markdown (front matter and the page-component comments
+# removed), each under its page's URL, with every relative link made
+# absolute: other.md to the guide's page, site:path to the site page, any
+# other repository path to GitHub (script/guide-pages.d/lib/links.rb has
+# the same rules, for the HTML pages).
+#
+# usage: script/llms-txt [--site DIR]   (default: site/)
+
+require "cgi"
+
+ROOT = File.expand_path("..", __dir__)
+BASE = "https://www.cybertrain.dev/"
+GITHUB = "https://github.com/saeki-mototsune/CyberTrain/"
+GUIDE_DIR = File.join(ROOT, "docs/guide")
+
+site = File.join(ROOT, "site")
+if (i = ARGV.index("--site"))
+  site = File.expand_path(ARGV.fetch(i + 1))
+end
+
+# CGI.unescapeHTML decodes only &amp; &lt; &gt; &quot; &apos; and numeric
+# references; the pages also type these named ones.
+NAMED = { "nbsp" => "\u00A0", "mdash" => "\u2014", "ndash" => "\u2013", "rsquo" => "\u2019",
+          "lsquo" => "\u2018", "ldquo" => "\u201C", "rdquo" => "\u201D", "hellip" => "\u2026",
+          "rarr" => "\u2192", "larr" => "\u2190", "middot" => "\u00B7", "times" => "\u00D7" }.freeze
+
+def unescape(s) = CGI.unescapeHTML(s.to_s.gsub(/&(#{NAMED.keys.join("|")});/) { NAMED[Regexp.last_match(1)] })
+
+def read(path) = File.read(path, encoding: "UTF-8")
+
+# A page's <meta name="description">, "" when the page or the tag is missing.
+def meta_description(file)
+  return "" unless File.exist?(file)
+
+  unescape(read(file)[/<meta name="description" content="([^"]*)"/, 1].to_s)
+end
+
+def strip_front(text) = text.sub(/\A---\n.*?\n---\n/m, "")
+
+# The page a guide source becomes: tutorial.md sets path: tutorial.html.
+def page_url(name)
+  front = read(File.join(GUIDE_DIR, "#{name}.md"))[/\A---\n(.*?)\n---\n/m, 1].to_s
+  path = front[/^path:\s*(\S+)/, 1] || "guide/#{name}.html"
+  BASE + path
+end
+
+def absolute(target, here)
+  return target if target.match?(%r{\A[a-z][a-z0-9+.-]*://}i) || target.start_with?("/", "mailto:")
+
+  path, frag = target.split("#", 2)
+  frag = frag ? "##{frag}" : ""
+  return here + frag if path.empty?
+  return BASE + path.delete_prefix("site:") + frag if path.start_with?("site:")
+  return page_url(File.basename(path, ".md")) + frag if path.match?(%r{\A[\w-]+\.md\z})
+
+  repo = File.expand_path(path, GUIDE_DIR).delete_prefix("#{ROOT}/")
+  kind = File.directory?(File.join(ROOT, repo)) ? "tree" : "blob"
+  "#{GITHUB}#{kind}/main/#{repo}#{frag}"
+end
+
+# The Markdown links of a source, made absolute; code spans and fences left as written.
+def absolute_links(markdown, here)
+  fence = false
+  markdown.lines.map do |line|
+    fence = !fence if line.match?(/\A\s*(```|~~~)/)
+    next line if fence
+
+    line.split(/(`[^`]*`)/).map do |part|
+      next part if part.start_with?("`")
+
+      part.gsub(/\]\(([^)\s]+)\)/) { "](#{absolute(Regexp.last_match(1), here)})" }
+    end.join
+  end.join
+end
+
+# The Guides index's entries: [name, title, description], in order, the
+# index itself first.
+index_md = strip_front(read(File.join(GUIDE_DIR, "index.md")))
+entries = index_md.scan(/^- \[\*\*(.+?)\*\*\]\(([\w-]+)\.md\) — (.+)$/).map { |title, name, desc| [name, title, desc] }
+abort "script/llms-txt: no entries in docs/guide/index.md" if entries.empty?
+
+readme = read(File.join(ROOT, "README.md"))
+intro = readme[/^# cybertrain\n\n(.+?)\n\n/m, 1].to_s.split.join(" ")
+status = readme[/^## Status\n\n(.+?)\./m, 1].to_s.split.join(" ")
+license = readme[/^## License\n\n(\w+)/, 1]
+abort "script/llms-txt: README.md's introduction, status or license not found" if [intro, status, license].any? { |s| s.to_s.empty? }
+
+doc = ->(title, url, desc) { "- [#{title}](#{url}): #{absolute_links(desc, url).strip}" }
+
+llms = +"# CyberTrain\n\n"
+llms << "> #{meta_description(File.join(site, 'index.html'))}\n\n"
+llms << absolute_links(intro, BASE) << "\n\n"
+llms << "Status: #{status}. License: #{license}. Source: #{GITHUB.chomp('/')}\n\n"
+llms << "The site is also in Japanese (#{BASE}ja/), Simplified Chinese (#{BASE}zh/), " \
+        "Russian (#{BASE}ru/) and French (#{BASE}fr/), at the same paths.\n\n"
+llms << "## Docs\n\n"
+llms << doc.("Guides", page_url("index"), meta_description(File.join(site, "guide/index.html"))) << "\n"
+entries.each { |name, title, desc| llms << doc.(title, page_url(name), desc) << "\n" }
+llms << doc.("Deploy", "#{BASE}deploy.html", meta_description(File.join(site, "deploy.html"))) << "\n"
+llms << "\n## API\n\n"
+llms << doc.("API reference", "#{BASE}api/index.html",
+             meta_description(File.join(site, "api/index.html")).then { |d| d.empty? ? "The framework's public classes and methods." : d }) << "\n"
+llms << "\n## Optional\n\n"
+llms << doc.("Full text of the tutorial and guides", "#{BASE}llms-full.txt",
+             "this file's Docs pages as Markdown, in one file") << "\n"
+llms << doc.("Playground", "#{BASE}playground.html", meta_description(File.join(site, "playground.html"))) << "\n"
+
+full = +"# CyberTrain documentation\n\n"
+full << "> #{meta_description(File.join(site, 'index.html'))}\n\n"
+full << "The English tutorial and guides of #{BASE}, as Markdown, in the order of the Guides index.\n"
+entries.each do |name, _title, _desc|
+  url = page_url(name)
+  body = strip_front(read(File.join(GUIDE_DIR, "#{name}.md")))
+  body = body.gsub(/^<!--.*?-->\n/m, "")
+  full << "\n---\n\nSource: #{url}\n\n" << absolute_links(body, url).rstrip << "\n"
+end
+
+File.write(File.join(site, "llms.txt"), llms)
+File.write(File.join(site, "llms-full.txt"), full)
+puts "script/llms-txt: #{entries.size} guides written to #{File.join(site, 'llms.txt')} and llms-full.txt"

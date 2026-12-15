@@ -1,5 +1,6 @@
 ---
-source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
+description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
+source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
 ---
 # 测试应用
 

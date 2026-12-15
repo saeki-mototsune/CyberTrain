@@ -1,8 +1,8 @@
 ---
-source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
+source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
 path: tutorial.html
 title: "入门：博客"
-description: "用 CyberTrain 构建 Rails 入门指南中的博客（带评论的文章）：安装、生成脚手架、添加验证、执行迁移、把评论嵌套在文章之下，并用 cybertrain test 测试应用。"
+description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
 og_title: "CyberTrain 入门：博客"
 og_description: "对照 Rails 官方的入门指南：一个包含文章和评论的博客，在 Spinel 上用 CyberTrain 构建。"
 og_image: tutorial.png

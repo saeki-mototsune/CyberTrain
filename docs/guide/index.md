@@ -1,5 +1,6 @@
 ---
 title: Guides
+description: "CyberTrain's guides: the tutorial that builds a blog step by step, the advanced tutorial, and a guide for each area of the framework, from models to testing."
 ---
 # Guides
 

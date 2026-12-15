@@ -1,3 +1,6 @@
+---
+description: "Stylesheets, images and JavaScript in CyberTrain: digested into public/assets/ by spin run gen, linked by the tag helpers and import map, cached a year."
+---
 # Assets
 
 Stylesheets, images and JavaScript in Rails 8's layout: `spin run gen`

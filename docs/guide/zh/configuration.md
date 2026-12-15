@@ -1,5 +1,6 @@
 ---
-source_sha256: ab144a88f4c473c17b5e0a35a2df8e03b298ab44975ad143339fb315b9cc0ba1
+description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
+source_sha256: cb267449f6693c3be0f9d66e04f2eadc0c9a37f5628a06b1b8775b6398b13a37
 ---
 # 配置
 

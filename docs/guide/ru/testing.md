@@ -1,5 +1,6 @@
 ---
-source_sha256: 9d2b315759b4402bd150ed6636412af62d3d626ecd96330914d4e58b6c8638d0
+description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
+source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
 ---
 # Тестирование приложения
 

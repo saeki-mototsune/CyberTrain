@@ -6,6 +6,7 @@
 require "minitest/autorun"
 require "fileutils"
 require "tmpdir"
+require "json"
 require "build"
 
 class BuildTest < Minitest::Test
@@ -242,4 +243,37 @@ class BuildTest < Minitest::Test
   end
 
   def test_malformed_meta = (write("x.md", "---\nmeta:\n  - term: T\n---\n# X\n\nI.\n\n## A\n"); assert_equal ["docs/guide/x.md: meta must be a list of {term, text}"], build)
+
+  def json_ld(path)
+    JSON.parse(page(path)[%r{<script type="application/ld\+json">(.*?)</script>}m, 1])
+  end
+
+  def test_json_ld_article_and_breadcrumbs
+    built
+    graph = json_ld("ja/guide/install.html").fetch("@graph")
+    article, crumbs = graph
+    assert_equal "TechArticle", article["@type"]
+    assert_equal "#{BASE}ja/guide/install.html", article["url"]
+    assert_equal "ja", article["inLanguage"]
+    assert_equal({ "@id" => "#{BASE}#software" }, article["about"])
+    refute article.key?("dateModified") # the fixture is not in git
+    assert_equal ["#{BASE}ja/", "#{BASE}ja/guide/index.html", "#{BASE}ja/guide/install.html"],
+                 crumbs["itemListElement"].map { |i| i["item"] }
+    assert_equal "How to install it, & more.", json_ld("guide/install.html")["@graph"][0]["description"]
+    refute_includes page("guide/install.html")[%r{application/ld\+json">.*?</script>}m], "&"
+  end
+
+  def test_description_from_guides_index
+    write("index.md", "# Guides\n\nAll.\n\n- [**Config**](x.md) — `app.rb` & env\n")
+    write("x.md", "# Config\n\n## A\n\nText.\n")
+    built
+    assert_includes page("guide/x.html"), %(<meta name="description" content="Config: app.rb &amp; env">)
+    assert_equal "CollectionPage", json_ld("guide/index.html")["@graph"][0]["@type"]
+  end
+
+  def test_json_ld_decodes_named_entities
+    write("x.md", "# X\n\nTen&nbsp;MB &mdash; fast.\n\n## A\n")
+    built
+    assert_equal "Ten\u00A0MB \u2014 fast.", json_ld("guide/x.html")["@graph"][0]["description"]
+  end
 end

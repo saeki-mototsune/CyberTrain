@@ -1,0 +1,93 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Completes the <head> of the API reference YARD wrote into site/api/
+# (script/api-docs runs it last), for search engines and the tools that read
+# the site for language models, as the hand-written and generated pages
+# already have it:
+#   * <html lang="en"> (the reference is English only);
+#   * the <title> on one line ("Class: Cybertrain::Model — CyberTrain API"),
+#     and the front page's "Reference — CyberTrain API", not "File: README";
+#   * <link rel="canonical"> to the page's own URL (index.html as api/);
+#     api/file.README.html, the same page as api/index.html, points at api/;
+#   * <meta name="description">: the first paragraph of the page's
+#     description (the object's docstring, or docs/api/README.md for the
+#     front page), as plain text; a page without one gets none;
+#   * <meta name="robots" content="noindex"> on YARD's frame and search-list
+#     pages, which are navigation, not content (script/sitemap leaves them
+#     out of the sitemap too).
+#
+# usage: script/api-docs-head [--site DIR]   (default: site/)
+
+require "cgi"
+
+BASE = "https://www.cybertrain.dev/"
+NOINDEX = %w[frames.html class_list.html file_list.html method_list.html].freeze
+MAX = 160 # characters of description, as search results show; longer ones end at a sentence or a word
+
+site = File.expand_path("../site", __dir__)
+if (i = ARGV.index("--site"))
+  site = File.expand_path(ARGV.fetch(i + 1))
+end
+api = File.join(site, "api")
+abort "script/api-docs-head: #{api} not found; run script/api-docs" unless Dir.exist?(api)
+
+# CGI.unescapeHTML decodes only &amp; &lt; &gt; &quot; &apos; and numeric
+# references; the pages also type these named ones.
+NAMED = { "nbsp" => "\u00A0", "mdash" => "\u2014", "ndash" => "\u2013", "rsquo" => "\u2019",
+          "lsquo" => "\u2018", "ldquo" => "\u201C", "rdquo" => "\u201D", "hellip" => "\u2026",
+          "rarr" => "\u2192", "larr" => "\u2190", "middot" => "\u00B7", "times" => "\u00D7" }.freeze
+
+def unescape(s) = CGI.unescapeHTML(s.to_s.gsub(/&(#{NAMED.keys.join("|")});/) { NAMED[Regexp.last_match(1)] })
+
+def plain(html)
+  text = html.dup
+  text = text.gsub(/<[^>]*>/, "") while text.match?(/<[^>]*>/)
+  unescape(text).split.join(" ")
+end
+
+def shorten(text)
+  return text if text.length <= MAX
+
+  cut = text[0, MAX]
+  sentence = cut.rindex(/[.!?](\s|\z)/)
+  return cut[0..sentence] if sentence && sentence > MAX / 3
+
+  "#{cut[0, cut.rindex(' ') || MAX].rstrip}…"
+end
+
+count = 0
+Dir.glob("**/*.html", base: api).sort.each do |rel|
+  file = File.join(api, rel)
+  html = File.read(file, encoding: "UTF-8")
+  next if html.match?(/http-equiv="refresh"/i) # not YARD's
+
+  head_end = html.index("</head>") or next
+  head = html[0...head_end]
+  next if head.include?('rel="canonical"') # already done
+
+  html = html.sub(/<html\s*>/, '<html lang="en">')
+  html = html.sub(%r{<title>(.*?)</title>}m) do
+    title = Regexp.last_match(1).split.join(" ")
+    # The front page is docs/api/README.md: "File: README" says nothing.
+    title = title.sub(/\AFile: README /, "Reference ") if %w[index.html file.README.html].include?(rel)
+    "<title>#{title}</title>"
+  end
+
+  added = []
+  if NOINDEX.include?(rel)
+    added << %(<meta name="robots" content="noindex">)
+  else
+    url = rel == "file.README.html" ? "#{BASE}api/" : BASE + "api/" + rel.sub(/\Aindex\.html\z/, "")
+    added << %(<link rel="canonical" href="#{CGI.escapeHTML(url)}">)
+    body = html[head_end..]
+    para = body[%r{<div class="discussion">\s*<p>(.*?)</p>}m, 1] ||
+           body[%r{<div id=['"]filecontents['"]>.*?<p>(.*?)</p>}m, 1]
+    desc = para && shorten(plain(para))
+    added << %(<meta name="description" content="#{CGI.escapeHTML(desc)}">) if desc && !desc.empty?
+  end
+  html = html.sub(%r{(<meta charset="[^"]*">\n)}) { "#{Regexp.last_match(1)}#{added.join("\n")}\n" }
+  File.write(file, html)
+  count += 1
+end
+puts "script/api-docs-head: #{count} pages of #{api}"

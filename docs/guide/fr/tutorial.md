@@ -1,8 +1,8 @@
 ---
-source_sha256: 783bc7847f8523c53d01fa29bd0498ddd7b67cc9fbf3c717366139d172d4a27c
+source_sha256: 3a79bb3a94c6ba7a7c0b0ef4aa7a1f7a1d15605fa4c09a8685d946ac91d290c0
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
-description: "Construisez le blog du guide Getting Started de Rails, des articles avec commentaires, avec CyberTrain&nbsp;: installez, générez un scaffold, validez, migrez, imbriquez les commentaires sous les articles et testez l’application avec cybertrain test."
+description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
 og_title: "Premiers pas avec CyberTrain&nbsp;: le blog"
 og_description: "Calqué sur le Getting Started de Rails&nbsp;: un blog avec des articles et des commentaires, construit avec CyberTrain sur Spinel."
 og_image: tutorial.png

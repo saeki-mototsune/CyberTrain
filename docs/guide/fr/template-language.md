@@ -1,5 +1,6 @@
 ---
-source_sha256: b1378cda2869f1d991c7ec1881aabee9f31d136499ebf3a34ec32e536568b6d2
+description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
+source_sha256: c9146cd36512230d9deb8a9f1cc3b24a974aa68c48b1e6f53892e95690e92bc9
 ---
 # Référence du langage de templates de Cybertrain
 

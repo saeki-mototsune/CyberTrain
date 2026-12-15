@@ -1,5 +1,6 @@
 ---
-source_sha256: 85dcacb4ef3523602f5b0c6ab9202581f583f9e766a8488f866984cc9843f7f3
+description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、バックアップ、ヘルスチェック。"
+source_sha256: 247ab36a3a2aa372cca3da3112e490e4cdb45573d44fb84553009d6b88bcc095
 ---
 # バックグラウンド処理と運用
 

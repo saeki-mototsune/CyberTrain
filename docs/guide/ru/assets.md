@@ -1,5 +1,6 @@
 ---
-source_sha256: f1f14b5efdb8970156f28b53a3b58dc67c78b14727807b2afd0aa4d118895348
+description: "Стили, изображения и JavaScript в CyberTrain: spin run gen кладёт их с дайджестом в public/assets/, хелперы тегов и import map ссылаются на них, кэш на год."
+source_sha256: 4927281a5ecfe5187e4f933ad7e7c82c18fea9a848b1708fc9ad230a0b438901
 ---
 # Ассеты
 

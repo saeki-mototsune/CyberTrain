@@ -26,5 +26,7 @@ log/
 /site/*/tutorial.html
 /site/guide/
 /site/*/guide/
-# Built by script/sitemap in the Pages workflow.
+# Built by script/sitemap and script/llms-txt in the Pages workflow.
 /site/sitemap.xml
+/site/llms.txt
+/site/llms-full.txt
