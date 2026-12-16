@@ -408,7 +408,10 @@ test "starttls to a server that does not offer it is a TLSError" do
 end
 
 test "bytes sent after the 220 to STARTTLS are never read as replies" do
-  srv = SmtpScript.new(["> 220 ready", "<", "> 250-mail.test\r\n250 STARTTLS", "<", "> 220 go ahead\r\n250 injected"]).start
+  # "<any" keeps the socket open until the ClientHello arrives: closing right
+  # after the write raced the handshake, which then failed with a reset
+  # ("connect") instead of reading the plain bytes ("tls"), seen under CRuby.
+  srv = SmtpScript.new(["> 220 ready", "<", "> 250-mail.test\r\n250 STARTTLS", "<", "> 220 go ahead\r\n250 injected", "<any"]).start
   mailer = Cybertrain::Mailer.new(host: "127.0.0.1", port: srv.script_port, from: "app@example.com", timeout: 2, deadline: 5)
   got = outcome { mailer.deliver(to: "bob@example.org", subject: "s", body: "b") }
   srv.finish
