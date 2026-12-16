@@ -183,7 +183,7 @@ unless delegation_names == Cybertrain::Gen::ModelsEmitter::DELEGATED.sort
         "#{delegation_names.inspect}, ModelsEmitter::DELEGATED names #{Cybertrain::Gen::ModelsEmitter::DELEGATED.sort.inspect}; " \
         "make them the same"
 end
-scope_names.concat(source.scan(/^\s*def\s+self\.([a-z_][A-Za-z0-9_]*[?!]?)(?!=)/).flatten)
+scope_names.concat(source.scan(/^\s*def\s+self\.([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 scope_names = scope_names.uniq.sort
 scopes_missing = scope_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES
 

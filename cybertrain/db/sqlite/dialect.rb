@@ -251,6 +251,16 @@ module Cybertrain
         "-1"
       end
 
+      # The locking clause a relation's `lock` adds to its SELECT: none, as
+      # Rails' SQLite adapter (SQLite has no FOR UPDATE; Model#with_lock
+      # takes the database's write lock with BEGIN IMMEDIATE instead).
+      # MySQL: the clause itself (D147).
+      # @param clause [String] " FOR UPDATE", " FOR SHARE", ...
+      # @return [String]
+      def self.relation_lock(clause)
+        ""
+      end
+
       # What `id IN (...)` holds to name the ids of the windowed SELECT
       # `window` (update_all / delete_all with a limit or offset): the
       # SELECT itself. MySQL: "SELECT <id> FROM (<window>) AS

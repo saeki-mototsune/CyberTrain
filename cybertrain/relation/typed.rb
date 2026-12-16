@@ -52,6 +52,7 @@ module Cybertrain
     def limit(n) = (set_limit(n); self)
     def offset(n) = (set_offset(n); self)
     def distinct = (set_distinct; self)
+    def lock(value = true) = (set_lock(value); self)
     def none = (set_none; self)
     def having_sql(s, b = []) = (set_having_sql(s, b); self)
     # The records load these columns and id (issue #358, D122).
@@ -245,6 +246,7 @@ module Cybertrain
     def limit(...) = all.limit(...)
     def offset(...) = all.offset(...)
     def distinct(...) = all.distinct(...)
+    def lock(...) = all.lock(...)
     def none(...) = all.none(...)
     def select(...) = all.select(...)
     def ids(...) = all.ids(...)

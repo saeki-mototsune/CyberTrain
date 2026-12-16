@@ -179,6 +179,7 @@ module Cybertrain
         ["Cybertrain::RecordNotFound", "model"],
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
+        ["Cybertrain::StaleObjectError", "stale_object_error"],
         ["Cybertrain::StrictValidationFailed", "validator"],
         ["Cybertrain::Template::SyntaxError", "template/ast"],
         ["Cybertrain::Template::RuntimeError", "template/ast"],
@@ -210,7 +211,7 @@ module Cybertrain
       PRELOADED_FILES = [
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
-        "migration", "model", "params", "rendering", "session", "template/ast",
+        "migration", "model", "params", "rendering", "session", "stale_object_error", "template/ast",
         "template/engine", "template/interpreter", "validator", "views"
       ]
 

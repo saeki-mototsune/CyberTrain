@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
+source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
 ---
 # Modèles et base de données
 
@@ -652,6 +652,46 @@ Ce qui diffère de Rails :
 - `touch:` est refusé avec `polymorphic: true` (`cybertrain gen` lève une erreur).
 - Les erreurs sont des `ArgumentError` (Rails lève `ActiveRecordError`) ; une colonne de touch qui n'existe pas est refusée par `cybertrain gen` pour `belongs_to`, et à l'exécution pour `touch` et `increment!`.
 - `no_touching`, `touch_all` et `touch_later` ne sont pas disponibles.
+
+## Verrouillage
+
+### Verrouillage optimiste
+
+Une table qui a une colonne entière `lock_version` (`t.integer "lock_version", null: false, default: "0"`) se verrouille de façon optimiste, comme dans Rails : chaque mise à jour écrit `lock_version + 1` avec `WHERE id = ? AND lock_version = ?`, et si une autre écriture a fait avancer la ligne d'abord, aucune ligne ne correspond et la sauvegarde lève `Cybertrain::StaleObjectError` ("Attempted to update a stale object: Wallet.", avec `record` et `attempted_action`). `destroy` et `touch` vérifient de la même façon. La valeur vérifiée est celle que porte l'enregistrement, si bien qu'un formulaire d'édition qui transmet `lock_version` dans un champ caché détecte une sauvegarde faite depuis l'ouverture du formulaire.
+
+```ruby
+class Gadget
+  self.locking_column = :lock_gadget   # another integer column
+end
+
+begin
+  wallet.update(wallet_params)
+rescue Cybertrain::StaleObjectError
+  wallet.reload   # show the current values and ask again
+end
+```
+
+`increment!`, `decrement!` et les compteurs de classe font avancer le verrou sans le vérifier ; `update_columns` et `update_all` n'y touchent pas. Un verrou NULL refuse la sauvegarde avec le message de Rails. `Post.locking_column` et `Post.locking_enabled?` répondent comme dans Rails.
+
+### Verrouillage pessimiste
+
+```ruby
+Wallet.lock.where(owner: "ann").first      # SELECT ... FOR UPDATE (MySQL)
+wallet.lock!                               # re-read the row with FOR UPDATE
+wallet.with_lock do                        # a transaction, then lock!
+  wallet.balance -= 100
+  wallet.save!
+end
+```
+
+`lock` prend `true`, `false` ou une clause (`lock("FOR SHARE")`) ; `lock!` refuse, comme Rails, un enregistrement qui a des changements à sauvegarder. `with_lock` rejoint une transaction déjà ouverte.
+
+Ce qui diffère de Rails :
+
+- Le verrouillage est décidé par `cybertrain gen` à partir de db/schema.rb et du fichier du modèle : lancez-le après avoir ajouté la colonne (comme après toute migration). Une colonne de verrou non entière, ou un `self.locking_column` qui ne nomme aucune colonne, y est refusé. `lock_optimistically = false` n'est pas disponible.
+- SQLite n'a pas de `FOR UPDATE` : `lock` et `lock!` n'y ajoutent rien au SQL, comme l'adaptateur SQLite de Rails. À la place, `with_lock` commence sa transaction par `BEGIN IMMEDIATE`, si bien que les autres écritures attendent sa fin : c'est toute la base qui est verrouillée, pas une ligne.
+- Un `StaleObjectError` non rattrapé donne une 500, comme `RecordNotFound` (Rails répond 409 Conflict) ; utilisez `rescue_from Cybertrain::StaleObjectError` pour répondre autrement.
+- `with_lock` renvoie nil (comme `Cybertrain::DB.transaction`) et ne prend pas d'options de transaction.
 
 ## Associations
 

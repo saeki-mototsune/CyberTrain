@@ -1,0 +1,10 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   a lock_version column or self.locking_column turns optimistic locking on
+ok   an update of a stale copy raises StaleObjectError and puts the lock back
+ok   a lock_version assigned from a form is the one checked
+ok   destroy and touch of a stale copy raise; the row stays
+ok   increment! and the counters move the lock on unchecked; update_columns leaves it
+ok   a model's own locking_column; a NULL lock refuses the save; no lock, no check
+ok   lock adds nothing to SQLite's SELECT; lock! re-reads and refuses pending changes
+ok   with_lock runs the block in a transaction with the record re-read
+9 tests, 60 assertions, 0 failures

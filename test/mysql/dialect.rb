@@ -215,6 +215,10 @@ test "the relation pieces: a float total, a derived table's alias, LIKE's escape
   assert_equal 0.0, conn.execute("SELECT #{Dialect.relation_float_total("views")} AS n FROM posts")[0]["n"]
   conn.execute("INSERT INTO posts (title, views) VALUES ('a', 2), ('b', 3)")
   assert_equal 5.0, conn.execute("SELECT #{Dialect.relation_float_total("views")} AS n FROM posts")[0]["n"]
+  # lock / lock! (D147): the clause as given, which MySQL runs.
+  assert_equal " FOR UPDATE", Dialect.relation_lock(" FOR UPDATE")
+  assert_equal 2, conn.execute("SELECT `title` FROM posts#{Dialect.relation_lock(" FOR UPDATE")}").size
+  assert_equal 2, conn.execute("SELECT `title` FROM posts#{Dialect.relation_lock(" FOR SHARE")}").size
   conn.close
 end
 

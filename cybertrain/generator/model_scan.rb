@@ -34,7 +34,7 @@ module Cybertrain
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
-                  :virtual_attributes, :virtual_lines
+                  :virtual_attributes, :virtual_lines, :locking_column, :locking_line
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -62,6 +62,15 @@ module Cybertrain
         @enums = ModelInfo.no_enums
         @virtual_attributes = Array.new(0) { "" }
         @virtual_lines = Array.new(0) { 0 }
+        @locking_column = ""
+        @locking_line = 0
+      end
+
+      # The column of a `self.locking_column = :name` line (D147).
+      def assign_locking_column(name, line)
+        @locking_column = name
+        @locking_line = line
+        nil
       end
 
       # An attribute a `confirmation:` / `acceptance:` rule reads
@@ -263,6 +272,7 @@ module Cybertrain
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
         custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
+        set_lock take_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
@@ -324,6 +334,8 @@ module Cybertrain
         encrypted_lines = Array.new(0) { 0 }
         secure_tokens = Array.new(0) { "" }
         secure_token_lines = Array.new(0) { 0 }
+        locking_column = ""
+        locking_line = 0
         enums = ModelInfo.no_enums
         unique = Array.new(0) { "" }
         unique_lines = Array.new(0) { 0 }
@@ -417,6 +429,9 @@ module Cybertrain
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
+          elsif def_indent < 0 && locking_column_line?(line)
+            locking_column = locking_column_on(file, line, lineno)
+            locking_line = lineno
           elsif def_indent < 0 && EnumScan.enum_line?(line)
             enums << enum_on(file, line, lineno, enums)
           elsif def_indent < 0 && raw.match?(ControllerScan::INCLUDE_LINE)
@@ -483,6 +498,7 @@ module Cybertrain
         includes.each_with_index { |name, k| info.add_include(name, include_lines[k], include_validates[k]) }
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
+        info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         info
@@ -629,6 +645,24 @@ module Cybertrain
           raise Error, "#{info.enum_at} is already declared at #{e.enum_file}:#{e.enum_line}"
         end
         info
+      end
+
+      # A `self.locking_column = ...` line (Rails' optimistic locking
+      # column, D147).
+      def self.locking_column_line?(line)
+        line.start_with?("self.locking_column ") || line.start_with?("self.locking_column=")
+      end
+
+      # The column of `self.locking_column = :lock_person` (a Symbol or a
+      # String literal); anything else raises with the file and line.
+      def self.locking_column_on(file, line, lineno)
+        m = line.match(/\Aself\.locking_column\s*=\s*(?::([a-z_][a-z0-9_]*)|"([a-z_][a-z0-9_]*)")\s*\z/)
+        if m.nil?
+          raise Error, "#{file}:#{lineno}: self.locking_column takes a column name: self.locking_column = :lock_person"
+        end
+
+        sym = m[1].to_s
+        sym == "" ? m[2].to_s : sym
       end
 
       # A `has_secure_token` macro line: alone, or followed by a space or `(`.

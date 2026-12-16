@@ -73,6 +73,9 @@ module Cybertrain
       # select (issue #358): the SQL names of the columns the records load,
       # "id" first; empty loads every column (`SELECT *`).
       @select_columns = Array.new(0) { "" }
+      # lock (D147): the locking clause the record SELECT ends with, "" for
+      # none.
+      @lock = ""
     end
 
     # Table and column names are backtick-quoted in every generated fragment
@@ -260,6 +263,23 @@ module Cybertrain
       @distinct = true
       nil
     end
+
+    # lock / lock(true): `FOR UPDATE` on the SELECT that loads the records
+    # (MySQL; SQLite has none, D147); a String is the clause itself
+    # (`lock("FOR SHARE")`); false or nil takes it off.
+    def set_lock(value)
+      case value
+      when true then @lock = " FOR UPDATE"
+      when false, nil then @lock = ""
+      when String then @lock = " #{value.strip}"
+      else raise ArgumentError, "lock takes true, false or a locking clause String"
+      end
+      nil
+    end
+
+    # The optimistic locking column of the model (D147), "" when it has
+    # none; the generated subclass answers `lock_version` or its own.
+    def locking_column__lock = ""
 
     # having_sql("SUM(value) > ?", [2.0]): a HAVING clause, in parentheses,
     # for the grouped readers only (count_by, sum_int_by, average_by, ...);
@@ -653,6 +673,13 @@ module Cybertrain
       target.take_having(@having, @having_binds, @includes)
       target.take_nested_includes(@include_paths)
       target.take_select(@select_columns)
+      target.take_lock(@lock)
+      nil
+    end
+
+    # The rest of copy_chain_to: the locking clause (D147).
+    def take_lock(clause)
+      @lock = clause
       nil
     end
 
@@ -766,7 +793,10 @@ module Cybertrain
     # @return [String]
     # @api public
     def to_sql
-      select_sql(record_columns_sql, @order, @limit, @offset)
+      sql = select_sql(record_columns_sql, @order, @limit, @offset)
+      return sql if @lock == ""
+
+      sql + Cybertrain::DB::Dialect.relation_lock(@lock)
     end
 
     # The rows this relation selects, for Model.from_row: a DATETIME column is
@@ -1048,6 +1078,12 @@ module Cybertrain
       touched.each do |t|
         sets << "#{Relation.checked_column("update_counters", t)} = ?"
         binds << now
+      end
+      # As Rails: the counters move the optimistic lock on, unchecked.
+      lock = locking_column__lock
+      unless lock == ""
+        quoted_lock = Relation.quote_ident(lock)
+        sets << "#{quoted_lock} = COALESCE(#{quoted_lock}, 0) + 1"
       end
       table = Relation.quote_ident(@table)
       sql = +"UPDATE #{table} SET #{sets.join(", ")}"

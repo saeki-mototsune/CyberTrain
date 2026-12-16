@@ -376,19 +376,23 @@ class PasswordsControllerTest < ActionDispatch::IntegrationTest
   end; nil; end
 
   def test_POST__passwords_past_ten_requests_is_refused_for_a_while; begin
-    Cybertrain::RateLimit.reset_all!
-    count = 0
-    while count < 10
-      post "/passwords", params: { email_address: "nobody@example.com" }
-      assert_redirected_to "/session/new"
-      count += 1
+    # The counts live in windows aligned to the epoch: travel_to holds the
+    # clock still, so the requests share one window.
+    travel_to(Time.now) do
+      Cybertrain::RateLimit.reset_all!
+      count = 0
+      while count < 10
+        post "/passwords", params: { email_address: "nobody@example.com" }
+        assert_redirected_to "/session/new"
+        count += 1
+      end
+      post "/passwords", params: { email_address: "one@example.com" }
+      assert_redirected_to "/passwords/new"
+      follow_redirect!
+      assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
+      assert_no_enqueued_jobs "cybertrain mail"
+      Cybertrain::RateLimit.reset_all!
     end
-    post "/passwords", params: { email_address: "one@example.com" }
-    assert_redirected_to "/passwords/new"
-    follow_redirect!
-    assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
-    assert_no_enqueued_jobs "cybertrain mail"
-    Cybertrain::RateLimit.reset_all!
   end; nil; end
 
   private

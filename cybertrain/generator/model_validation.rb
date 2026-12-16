@@ -239,7 +239,7 @@ module Cybertrain
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
-                  :virtual_readers
+                  :virtual_readers, :locking_column
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -256,6 +256,14 @@ module Cybertrain
         @enums = ModelInfo.no_enums
         @virtual_attributes = Array.new(0) { "" }
         @virtual_readers = Array.new(0) { "" }
+        @locking_column = ""
+      end
+
+      # The optimistic locking column (ModelValidation.locking_column_of),
+      # "" for none.
+      def assign_locking_column(name)
+        @locking_column = name
+        nil
       end
 
       # The attributes `confirmation:` / `acceptance:` rules read that are
@@ -349,6 +357,7 @@ module Cybertrain
                                        dispatched_view_methods(table, plans, view_methods),
                                        names, validations, counter_columns_on(table, definition, infos))
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
+        validated.assign_locking_column(locking_column_of(model, table, infos))
         validated.assign_virtual_attributes(virtual_attributes(model, table, infos, plans, false),
                                             virtual_attributes(model, table, infos, plans, true))
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
@@ -450,6 +459,35 @@ module Cybertrain
           values << e.enum_values[k]
         end
         nil
+      end
+
+      # The optimistic locking column of `class_name` (D147): the model
+      # file's `self.locking_column = :name`, else `lock_version` when the
+      # table has it, else "". The column must exist (when named) and be an
+      # integer, else ModelScan::Error.
+      def self.locking_column_of(class_name, table, infos)
+        name = "lock_version"
+        at = ""
+        infos.each do |info|
+          next unless info.class_name == class_name
+          next if info.locking_column == ""
+
+          name = info.locking_column
+          at = "#{info.file}:#{info.locking_line}: self.locking_column = :#{name}"
+        end
+        type = :none
+        table.columns.each { |c| type = c.type if c.name == name }
+        if type == :none
+          raise ModelScan::Error, "#{at} names no column of #{table.name}" unless at == ""
+
+          return ""
+        end
+        unless type == :integer
+          where = at == "" ? "#{table.name}.#{name}" : at
+          raise ModelScan::Error, "#{where}: the optimistic locking column must be an integer column (#{name} is #{type})"
+        end
+
+        name
       end
 
       # The columns `class_name`'s model file declares `has_secure_token`
