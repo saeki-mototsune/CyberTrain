@@ -14,7 +14,7 @@ require "cybertrain/cache"
 # Each read of a title, so a test sees whether a block rendered.
 READS = Array.new(0) { "" }
 
-class Article < Cybertrain::Model
+class FragmentCacheArticle < Cybertrain::Model
   def initialize(id, title, updated_at)
     super()
     set_id(id)
@@ -69,16 +69,16 @@ teardown do
 end
 
 test "cache_key, cache_version and cache_key_with_version, as Rails'" do
-  a = Article.new(3, "x", Time.utc(2026, 12, 15, 9, 0, 0, 123456))
+  a = FragmentCacheArticle.new(3, "x", Time.utc(2026, 12, 15, 9, 0, 0, 123456))
   assert_equal "articles/3", a.cache_key
   assert_equal "20261215090000123456", a.cache_version
   assert_equal "articles/3-20261215090000123456", a.cache_key_with_version
-  assert_equal "articles/new", Article.new(0, "x", nil).cache_key
-  assert_equal "articles/new", Article.new(0, "x", nil).cache_key_with_version
+  assert_equal "articles/new", FragmentCacheArticle.new(0, "x", nil).cache_key
+  assert_equal "articles/new", FragmentCacheArticle.new(0, "x", nil).cache_key_with_version
 end
 
 test "cache renders once and answers the stored fragment while the record is unchanged" do
-  a = Article.new(1, "One", at(9))
+  a = FragmentCacheArticle.new(1, "One", at(9))
   src = "<% cache article do %><p><%= article.title %></p><% end %>"
   assert_equal "<p>One</p>", render(src, a)
   assert_equal "<p>One</p>", render(src, a)
@@ -89,7 +89,7 @@ test "cache renders once and answers the stored fragment while the record is unc
 end
 
 test "the key holds the template's name and digest: another template or an edit renders again" do
-  a = Article.new(2, "Two", at(9))
+  a = FragmentCacheArticle.new(2, "Two", at(9))
   render("<% cache article do %><%= article.title %><% end %>", a)
   render("<% cache article do %><%= article.title %><% end %>", a, "articles/index.html.erb")
   render("<% cache article do %><b><%= article.title %></b><% end %>", a)
@@ -100,7 +100,7 @@ test "the key holds the template's name and digest: another template or an edit 
 end
 
 test "Russian dolls: an outer fragment keyed on the parent holds inner ones" do
-  a = Article.new(4, "Four", at(9))
+  a = FragmentCacheArticle.new(4, "Four", at(9))
   src = "<% cache ['v1', article] do %>[<% cache article do %><%= article.title %><% end %>]<% end %>"
   assert_equal "[Four]", render(src, a)
   assert_equal "[Four]", render(src, a)
@@ -109,7 +109,7 @@ test "Russian dolls: an outer fragment keyed on the parent holds inner ones" do
 end
 
 test "cache_if, cache_unless, a String key, expires_in: and perform_caching off" do
-  a = Article.new(5, "Five", at(9))
+  a = FragmentCacheArticle.new(5, "Five", at(9))
   render("<% cache_if false, article do %><%= article.title %><% end %>", a)
   render("<% cache_if false, article do %><%= article.title %><% end %>", a)
   render("<% cache_unless true, article do %><%= article.title %><% end %>", a)
@@ -124,7 +124,7 @@ test "cache_if, cache_unless, a String key, expires_in: and perform_caching off"
 end
 
 test "cache without a block, with two keys or an unknown option raises" do
-  a = Article.new(6, "Six", at(9))
+  a = FragmentCacheArticle.new(6, "Six", at(9))
   error = "Cybertrain::Template::RuntimeError"
   assert_includes assert_raises(error) { render("<%= cache article %>", a) }, "cache takes a block"
   assert_includes assert_raises(error) { render("<% cache article, 1 do %>x<% end %>", a) }, "one key"

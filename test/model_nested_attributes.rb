@@ -127,3 +127,5 @@ test "update_only updates the existing bio in place, whatever id is given or not
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_nested fixture models (Post, Comment, Author), which other tests define differently (D143)

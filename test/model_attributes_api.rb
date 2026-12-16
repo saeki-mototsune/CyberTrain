@@ -91,3 +91,5 @@ test "store_accessor reads and writes keys of the json column" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_attributes fixture models (User), which associations defines differently (D143)

@@ -147,3 +147,5 @@ test "has_one :through reads the author's profile" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_through_writes fixture models (Post, Comment, Author, Note, Profile, Tag), which other tests define differently (D143)

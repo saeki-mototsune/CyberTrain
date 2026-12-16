@@ -10,7 +10,7 @@ require "cybertrain/http/query"
 # links SQLite through FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 
-class Event < Cybertrain::Model
+class ViewHelpersMoreEvent < Cybertrain::Model
   def initialize(id, title, starts_on, starts_at, tag_ids)
     super()
     set_id(id)
@@ -72,7 +72,7 @@ class Place < Cybertrain::Model
   end
 end
 
-class Tag < Cybertrain::Model
+class ViewHelpersMoreTag < Cybertrain::Model
   def initialize(id, name)
     super()
     set_id(id)
@@ -109,13 +109,13 @@ def render(src, event)
   env = {}
   env["event"] = event
   env["place"] = Place.new(4, "Kyoto & Nara")
-  env["tags"] = [Tag.new(1, "Ruby"), Tag.new(2, "C <3>")]
+  env["tags"] = [ViewHelpersMoreTag.new(1, "Ruby"), ViewHelpersMoreTag.new(2, "C <3>")]
   env["body"] = "One\ntwo\n\n<script>x</script><b onclick=\"y\">three</b>"
   template = Cybertrain::Template::Template.parse(src, "events/_form")
   Cybertrain::Template::Interpreter.new(helpers).render(template, env)
 end
 
-def event = Event.new(3, "Party", "2026-03-07", nil, ["2"])
+def event = ViewHelpersMoreEvent.new(3, "Party", "2026-03-07", nil, ["2"])
 
 FORM_OPEN = "<form action=\"/x\" method=\"get\">"
 
