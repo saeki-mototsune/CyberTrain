@@ -29,7 +29,7 @@ class RealmVaultController < Cybertrain::Controller
   def show = render plain: "staff"
 end
 
-class AccountsController < Cybertrain::Controller
+class BasicAccountsController < Cybertrain::Controller
   def whoami
     name = authenticate_with_http_basic { |n, p| p == "pw" ? n : nil }
     render plain: name.nil? ? "anonymous" : name
@@ -66,7 +66,7 @@ class LoggedController < Cybertrain::Controller
   def health = render plain: "ok"
 end
 
-class QuietController < LoggedController
+class BasicQuietController < LoggedController
   skip_after_action :log_after, only: [:health]
 end
 
@@ -75,16 +75,16 @@ def build_app
   router.add("GET", "/vault", "") { |ctx| VaultController.new(ctx).process(:show) { |c| c.show } }
   router.add("GET", "/vault/open", "") { |ctx| VaultController.new(ctx).process(:open) { |c| c.open } }
   router.add("GET", "/staff", "") { |ctx| RealmVaultController.new(ctx).process(:show) { |c| c.show } }
-  router.add("GET", "/whoami", "") { |ctx| AccountsController.new(ctx).process(:whoami) { |c| c.whoami } }
-  router.add("POST", "/account", "") { |ctx| AccountsController.new(ctx).process(:update) { |c| c.update } }
-  router.add("GET", "/back", "") { |ctx| AccountsController.new(ctx).process(:back) { |c| c.back } }
+  router.add("GET", "/whoami", "") { |ctx| BasicAccountsController.new(ctx).process(:whoami) { |c| c.whoami } }
+  router.add("POST", "/account", "") { |ctx| BasicAccountsController.new(ctx).process(:update) { |c| c.update } }
+  router.add("GET", "/back", "") { |ctx| BasicAccountsController.new(ctx).process(:back) { |c| c.back } }
   router.add("GET", "/back_anywhere", "") do |ctx|
-    AccountsController.new(ctx).process(:back_anywhere) { |c| c.back_anywhere }
+    BasicAccountsController.new(ctx).process(:back_anywhere) { |c| c.back_anywhere }
   end
-  router.add("GET", "/back_or", "") { |ctx| AccountsController.new(ctx).process(:back_or) { |c| c.back_or } }
+  router.add("GET", "/back_or", "") { |ctx| BasicAccountsController.new(ctx).process(:back_or) { |c| c.back_or } }
   router.add("GET", "/logged", "") { |ctx| LoggedController.new(ctx).process(:index) { |c| c.index } }
-  router.add("GET", "/quiet", "") { |ctx| QuietController.new(ctx).process(:index) { |c| c.index } }
-  router.add("GET", "/quiet/health", "") { |ctx| QuietController.new(ctx).process(:health) { |c| c.health } }
+  router.add("GET", "/quiet", "") { |ctx| BasicQuietController.new(ctx).process(:index) { |c| c.index } }
+  router.add("GET", "/quiet/health", "") { |ctx| BasicQuietController.new(ctx).process(:health) { |c| c.health } }
   Cybertrain::App.new(router, public_root: "test/no_such_public_dir", logging: false)
 end
 
