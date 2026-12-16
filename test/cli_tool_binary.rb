@@ -480,13 +480,13 @@ end
 # db is still built (only gen is interpreted), and a fresh gen binary runs
 # as it is.
 test "a stale gen runs with the interpreter when there is one, and is not built" do
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "no"
   runner.interpreter = "'/opt/fluxpinel' -I'/fw' bin/gen.rb"
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
   assert_equal ["fresh? gen", "'/opt/fluxpinel' -I'/fw' bin/gen.rb",
                 "fresh? db", "SPIN_DEBUG=1 spin build db", "./build/bin/db status"], runner.steps
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "yes"
   runner.interpreter = "'/opt/fluxpinel' -I'/fw' bin/gen.rb"
   assert Cybertrain::CLI::Build.run_tool(APP, "gen", "--embed-views", runner)

@@ -134,8 +134,9 @@ jobs:
           spinel-tag: ${{ needs.resolve.outputs.tag }}
           spinel-commit: ${{ needs.resolve.outputs.commit }}
 
-      # The test binaries' cache, named exactly as ci.yml's framework-tests
-      # names it (the prefix names the Spinel tag, here the candidate's).
+      # The test binaries' cache (the shard's bundle and its standalone
+      # programs), named and filled exactly as ci.yml's framework-tests
+      # does (the prefix names the Spinel tag, here the candidate's).
       # Run on main, the entries this saves are readable by every pull
       # request, so the Bump version pull request that pins this candidate
       # compiles only the programs the bump itself changes (those that load
@@ -147,7 +148,7 @@ jobs:
           SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-        run: echo "prefix=test-binaries-1-framework-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=test-bundle-1-framework-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
       - name: Restore the test binaries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -160,7 +161,7 @@ jobs:
         id: tests
         env:
           CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
-        run: script/test-shard ${{ matrix.shard }} ${{ strategy.job-total }}
+        run: script/test-bundle --fallback --shard ${{ matrix.shard }} ${{ strategy.job-total }}
 
       - name: Save the test binaries
         if: ${{ !cancelled() && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}

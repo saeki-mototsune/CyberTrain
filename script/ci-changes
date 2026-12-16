@@ -18,6 +18,7 @@
 #
 #   false  docs/api/**, script/api-docs, .yardopts (the API reference only)
 #   true   .github/workflows/ci.yml, script/test-shard, script/test-binaries,
+#          script/test-bundle,
 #          script/ci-changes, script/auth-e2e, script/test-command-e2e,
 #          script/generators-e2e, script/e2e-legs, script/e2e.d/**,
 #          script/spinel_http_path.rb (test/gen_jobs.rb and auth-e2e run
@@ -189,8 +190,8 @@ decide() {
     case "$path" in
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
-      .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/ci-changes | script/auth-e2e | \
-        script/test-command-e2e | script/generators-e2e | \
+      .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/test-bundle | script/ci-changes | \
+        script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/*) ;;
       *) framework=true ;;
@@ -259,6 +260,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true .github/workflows/ci.yml
   expect true script/test-shard
   expect true script/test-binaries
+  expect true script/test-bundle
   expect true script/test-mysql
   expect true script/ci-changes
   expect true script/auth-e2e

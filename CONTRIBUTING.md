@@ -160,10 +160,12 @@ in [.github/workflows/ci.yml](.github/workflows/ci.yml). macOS runs only the
 programs whose behaviour has differed between the systems (the CLI, the
 servers, sockets, SQLite, the job threads, OpenSSL: the `macos` rule of
 [script/ci-changes](script/ci-changes) names them), in two shards, the
-`framework-tests-macos` jobs. To reproduce a failing job `framework-tests (2)`,
-run its shard:
+`framework-tests-macos` jobs. The Ubuntu shards build their files as one
+program (`script/test-bundle`, [below](#one-program-for-many-tests)). To
+reproduce a failing job `framework-tests (2)`, run its shard, either way:
 
 ```sh
+script/test-bundle --fallback --shard 2 10   # as CI runs it: one program for the shard
 script/test-shard 2 10                 # the test/*.rb whose name hashes to shard 2 of 10
 script/test-shard --list 2 10          # which programs those are
 script/test-shard --list --macos 0 2   # framework-tests-macos (0)'s programs
@@ -229,8 +231,11 @@ front (`HttpClientGzipOutcome` in test/http_client_gzip.rb). A test that
 loads a fixture app other than gen_app, or reopens one of gen_app's classes,
 is marked standalone, as is one whose generated-shape model or controller
 must keep a name another test uses (the framework finds a model's callbacks
-by `model_name`, a controller's templates by its class's name). CI does not
-use it yet; `spin test` stays the way to run one test while you work.
+by `model_name`, a controller's templates by its class's name). CI's Linux
+framework-tests shards run `script/test-bundle --fallback --shard I 10`; a
+file that fails there is run again under `spin test`, whose verdict stands,
+and a note names a file that failed only in the bundle. `spin test` stays
+the way to run one test while you work.
 
 ### The MySQL tests
 

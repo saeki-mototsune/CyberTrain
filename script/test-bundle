@@ -17,9 +17,12 @@
 #     once (Spinel resolves requires for the whole program anyway);
 #   - a top-level class or module stays at the top level: two files that
 #     define one name would share it, so the set is refused (below);
-#   - a top-level `def` and constant assignment goes into
-#     `module CtF_NAME` (with `extend self`), so two files' helpers and
-#     constants never meet;
+#   - a top-level `def` goes into `module CtF_NAME` (with `extend self`),
+#     so two files' helpers never meet;
+#   - a top-level constant becomes a global, `$ctf_NAME_CONST`, set where
+#     the file set it (in ct_run, below) and read wherever the file read
+#     it; one that names a class (Struct.new, Data.define, a module's
+#     alias) stays a constant;
 #   - every other top-level statement (`test`, `setup`, `DB.connect`,
 #     `Cybertrain::Test.run!`, ...) goes into `CtF_NAME.ct_run`, which runs
 #     only when NAME is the program's argument.
@@ -50,6 +53,17 @@
 # generated program, kept beside it as <name>.key. Anything else compiles it
 # again, at spin test's -O 1.
 #
+# With CYBERTRAIN_TEST_BINARIES set to a directory (CI's framework-tests,
+# kept in actions/cache), the bundle is kept there instead, under the key of
+# its load graph without the generated program, beside each test file's
+# digest: a run that changed at most three of the set's test files (and
+# nothing else the program loads) runs the others from the kept bundle and
+# those few standalone. Standalone files reuse their binaries there through
+# script/test-binaries, as script/test-shard does, and `new=<count>` goes to
+# $GITHUB_OUTPUT. In any run, a bundled file that fails is run again under
+# spin test, whose verdict stands; a file that fails only in the bundle is
+# named in a note.
+#
 # usage:
 #   script/test-bundle [--fallback] [FILE...]          every test/*.rb, or FILE...
 #   script/test-bundle [--fallback] --shard I N        script/test-shard's shard I of N
@@ -68,6 +82,7 @@ require "prism"
 require "fileutils"
 require "open3"
 require "timeout"
+require "digest"
 
 ROOT = File.expand_path("..", __dir__)
 BUILD = "build/test-bundle"
@@ -75,6 +90,8 @@ MARKER = /\A#\s*cybertrain-test:\s*standalone\b(.*)\z/
 # A run still going after this many seconds is stopped and fails.
 RUN_LIMIT = Integer(ENV.fetch("CYBERTRAIN_TEST_BUNDLE_RUN_LIMIT", "600"))
 SKIP_STATUS = 77
+# How many changed test files a cached bundle runs around (cached_compile).
+CHANGED_LIMIT = 3
 REFUSED_GLOBALS = %i[$0 $PROGRAM_NAME].freeze
 REFUSED_TOP_CALLS = %i[include extend prepend using private public module_function].freeze
 # Libraries whose loading changes every test of the program it is in: they
@@ -569,24 +586,85 @@ def snapshot(test)
   RUBY_PLATFORM.include?("darwin") && File.file?(darwin) ? darwin : base
 end
 
+def binary_key(source, base: false)
+  args = ["ruby", "script/test-binaries", "key", "--build", BUILD]
+  args << "--base" if base
+  out, = Open3.capture2(*args, source, chdir: ROOT)
+  out.split(" ", 2)[1].to_s.strip
+end
+
+def spinel_compile(source, binary)
+  flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
+  return false unless status.success?
+
+  puts "test-bundle: compiling #{source}"
+  system("spinel", *flags.split, "-O", "1", source, "-o", binary, chdir: ROOT) && File.file?(File.join(ROOT, binary))
+end
+
+# A local build: the binary beside the program, reused while its key (every
+# file of the program's load graph, the program included) is unchanged.
 def compile(source, binary)
-  key_out, = Open3.capture2("ruby", "script/test-binaries", "key", "--build", BUILD, source, chdir: ROOT)
-  key = key_out.split(" ", 2)[1].to_s.strip
-  key_file = "#{binary}.key"
-  if !key.empty? && File.file?(binary) && File.file?(key_file) && File.read(key_file).strip == key
+  key = binary_key(source)
+  key_file = File.join(ROOT, "#{binary}.key")
+  if !key.empty? && File.file?(File.join(ROOT, binary)) && File.file?(key_file) && File.read(key_file).strip == key
     return :cached
   end
 
-  FileUtils.rm_f([binary, key_file])
-  flags, status = Open3.capture2("spin", "flags", chdir: ROOT)
-  return :failed unless status.success?
-
-  puts "test-bundle: compiling #{source}"
-  ok = system("spinel", *flags.split, "-O", "1", source, "-o", binary, chdir: ROOT)
-  return :failed unless ok && File.file?(binary)
+  FileUtils.rm_f([File.join(ROOT, binary), key_file])
+  return :failed unless spinel_compile(source, binary)
 
   File.write(key_file, "#{key}\n") unless key.empty?
   :compiled
+end
+
+# A piece's own digest: what the file puts into the program.
+def piece_digest(piece)
+  Digest::SHA256.hexdigest([piece.requires.join("\n"), piece.decls.map(&:last).join, piece.module_text].join("\0"))
+end
+
+# With a cache directory (CI's CYBERTRAIN_TEST_BINARIES): the bundle is kept
+# under <cache>/bundle/<name>-<base key>, the base key being the load
+# graph's without the generated program itself, beside a manifest of each
+# test file's digest. A cached bundle whose base key matches serves every
+# file it holds unchanged; when at most CHANGED_LIMIT files changed (or are
+# new), those run standalone and the rest from the cached bundle, so a pull
+# request that edits a test or two compiles only those. Otherwise the bundle
+# is compiled and stored. A file the manifest holds but the shard no
+# longer has (removed, or now standalone) counts as changed too: its old
+# code is still in the cached program. A cache that can't be read or
+# written is a miss: the bundle is compiled locally. Returns [status,
+# binary, changed pieces, stored?].
+def cached_compile(cache, name, source, binary, pieces)
+  cached_compile_in(cache, name, source, binary, pieces)
+rescue SystemCallError, IOError => e
+  warn "test-bundle: bundle cache unusable (#{e.message}); compiling locally"
+  [compile(source, binary), binary, [], false]
+end
+
+def cached_compile_in(cache, name, source, binary, pieces)
+  dir = File.join(cache, "bundle")
+  FileUtils.mkdir_p(dir)
+  base = binary_key(source, base: true)
+  digests = pieces.to_h { |p| [p.name, piece_digest(p)] }
+  return [compile(source, binary), binary, [], false] if base.empty?
+
+  entry = File.join(dir, "#{name}-#{base}")
+  manifest = "#{entry}.manifest"
+  if File.file?(entry) && File.file?(manifest)
+    held = File.readlines(manifest, chomp: true).to_h { |l| l.split(" ", 2) }
+    changed = pieces.reject { |p| held[p.name] == digests[p.name] }
+    gone = held.keys - digests.keys
+    if changed.size + gone.size <= CHANGED_LIMIT
+      puts "test-bundle: reusing the cached bundle#{changed.empty? ? '' : "; #{changed.size} changed file(s) run standalone"}"
+      return [:cached, entry, changed, false]
+    end
+  end
+  return [:failed, binary, [], false] unless spinel_compile(source, binary)
+
+  Dir.glob(File.join(dir, "#{name}-*")).each { |f| FileUtils.rm_f(f) }
+  FileUtils.cp(File.join(ROOT, binary), entry)
+  File.write(manifest, digests.map { |n, d| "#{n} #{d}\n" }.join)
+  [:compiled, entry, [], true]
 end
 
 def run_one(binary, test, out_file)
@@ -603,6 +681,22 @@ def run_one(binary, test, out_file)
   end
 end
 
+# `spin test` on files; with a cache, through script/test-binaries' reuse
+# under <cache>/spin. Returns [ok, binaries newly stored].
+def spin_test(files, cache)
+  return [true, 0] if files.empty?
+  return [system("spin", "test", *files, chdir: ROOT), 0] unless cache
+
+  dir = File.join(cache, "spin")
+  system("ruby", "script/test-binaries", "restore", dir, *files, chdir: ROOT) ||
+    warn("test-bundle: restoring binaries from #{dir} failed; compiling them all")
+  ok = system("spin", "test", *files, chdir: ROOT)
+  out, status = Open3.capture2({ "GITHUB_OUTPUT" => nil }, "ruby", "script/test-binaries", "store", dir, *files, chdir: ROOT)
+  print out
+  warn "test-bundle: storing binaries in #{dir} failed" unless status.success?
+  [ok, out[/(\d+) of them new/, 1].to_i]
+end
+
 def run(args, fallback:)
   files, name = test_files(args)
   begin
@@ -613,9 +707,16 @@ def run(args, fallback:)
     return 1
   end
   standalone.each { |file, why| puts "note #{File.basename(file)} runs standalone: #{why}" if why.start_with?("refused: ") }
+  cache = ENV["CYBERTRAIN_TEST_BINARIES"].to_s
+  cache = cache.empty? ? nil : File.expand_path(cache)
   failures = 0
   passed = 0
   skipped = 0
+  new_binaries = 0
+  # Bundled files that fail are run again under spin test, whose verdict
+  # stands: a failure of the bundle alone is reported, not counted.
+  recheck = []
+  bundle_only = []
   unless pieces.empty?
     FileUtils.mkdir_p(File.join(ROOT, BUILD, "out"))
     source = File.join(BUILD, "#{name}.rb")
@@ -623,16 +724,25 @@ def run(args, fallback:)
     text = program(pieces)
     path = File.join(ROOT, source)
     File.write(path, text) unless File.file?(path) && File.read(path) == text
-    built = compile(source, binary)
+    if cache
+      built, runnable, changed, stored = cached_compile(cache, name, source, binary, pieces)
+      new_binaries += 1 if stored
+    else
+      built = compile(source, binary)
+      runnable = File.join(ROOT, binary)
+      changed = []
+    end
+    if built == :failed
+      puts "note the bundle did not compile; its #{pieces.size} files run standalone"
+      recheck.concat(pieces.map { |p| "test/#{p.name}.rb" })
+      pieces = []
+    end
+    changed.each { |p| recheck << "test/#{p.name}.rb" }
+    pieces -= changed
     pieces.each do |piece|
       test = "#{piece.name}.rb"
-      if built == :failed
-        puts "FAIL #{test} (bundle build failed)"
-        failures += 1
-        next
-      end
       out_file = File.join(ROOT, BUILD, "out", "#{piece.name}.out")
-      status = run_one(File.join(ROOT, binary), piece.name, out_file)
+      status = run_one(runnable, piece.name, out_file)
       actual = File.read(out_file)
       if status != :timeout && status.exitstatus == SKIP_STATUS
         reason = actual.chomp
@@ -650,21 +760,25 @@ def run(args, fallback:)
             elsif status.exitstatus then status.success? ? "" : " (exit status #{status.exitstatus})"
             else " (signal #{status.termsig})"
             end
-      puts "FAIL #{test}#{how} (bundled)"
+      puts "FAIL #{test}#{how} (bundled; checked again under spin test below)"
       if actual != expected
         puts "--- expected"
         print expected
         puts "--- actual"
         print actual
       end
-      failures += 1
+      recheck << "test/#{test}"
+      bundle_only << test
     end
     puts "#{passed}/#{pieces.size - skipped} bundled passed" + (skipped.positive? ? ", #{skipped} skipped" : "")
   end
-  unless standalone.empty?
-    ok = system("spin", "test", *standalone.map(&:first), chdir: ROOT)
-    failures += 1 unless ok
+  ok, added = spin_test(standalone.map(&:first) + recheck, cache)
+  new_binaries += added
+  failures += 1 unless ok
+  if ok && !bundle_only.empty?
+    puts "note #{bundle_only.join(', ')} failed only in the bundle: mark it standalone, with why, or make it independent of what else the program loads"
   end
+  File.write(ENV["GITHUB_OUTPUT"], "new=#{new_binaries}\n", mode: "a") if cache && ENV["GITHUB_OUTPUT"].to_s != ""
   failures.positive? ? 1 : 0
 end
 
