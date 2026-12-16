@@ -239,34 +239,38 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   def test_PATCH__account_past_ten_requests_is_refused_for_a_while; begin
     ann = users(:one)
     sign_in_as ann
-    Cybertrain::RateLimit.reset_all!
-    count = 0
-    while count < 10
-      patch "/account", params: { user: { current_password: "wrong-password" } }
-      assert_response :unprocessable_entity
-      count += 1
+    # The counts live in windows aligned to the epoch: travel_to holds the
+    # clock still, so the requests share one window.
+    travel_to(Time.now) do
+      Cybertrain::RateLimit.reset_all!
+      count = 0
+      while count < 10
+        patch "/account", params: { user: { current_password: "wrong-password" } }
+        assert_response :unprocessable_entity
+        count += 1
+      end
+      # Wrong passwords here do not count toward the lockout, which guards
+      # signing in (a stolen session could lock the owner out).
+      assert_equal 0, User.find(ann.id).failed_attempts
+      assert_nil User.find(ann.id).locked_until
+      # The right password now gets the limit's answer and changes nothing;
+      # a deletion counts in the same window.
+      patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } }
+      assert_redirected_to "/account/edit"
+      follow_redirect!
+      assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
+      assert_equal "one@example.com", User.find(ann.id).email_address
+      delete "/account", params: { password: "password" }
+      assert_redirected_to "/account/edit"
+      refute User.find_by(id: ann.id).nil?
+      # Once the window is over (its counts forgotten), the same change passes.
+      Cybertrain::RateLimit.reset_all!
+      patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } }
+      assert_redirected_to "/account/edit"
+      confirm_new_address(ann)
+      assert_equal "one@new.example", User.find(ann.id).email_address
+      Cybertrain::RateLimit.reset_all!
     end
-    # Wrong passwords here do not count toward the lockout, which guards
-    # signing in (a stolen session could lock the owner out).
-    assert_equal 0, User.find(ann.id).failed_attempts
-    assert_nil User.find(ann.id).locked_until
-    # The right password now gets the limit's answer and changes nothing;
-    # a deletion counts in the same window.
-    patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } }
-    assert_redirected_to "/account/edit"
-    follow_redirect!
-    assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
-    assert_equal "one@example.com", User.find(ann.id).email_address
-    delete "/account", params: { password: "password" }
-    assert_redirected_to "/account/edit"
-    refute User.find_by(id: ann.id).nil?
-    # Once the window is over (its counts forgotten), the same change passes.
-    Cybertrain::RateLimit.reset_all!
-    patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } }
-    assert_redirected_to "/account/edit"
-    confirm_new_address(ann)
-    assert_equal "one@new.example", User.find(ann.id).email_address
-    Cybertrain::RateLimit.reset_all!
   end; nil; end
 
   # Each request of ann's comes from another address (REMOTE_ADDR, as in
@@ -276,32 +280,36 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     sign_in_as ann
     bobs = open_session
     bobs.sign_in_as users(:two)
-    Cybertrain::RateLimit.reset_all!
-    # Ten wrong guesses, each from another address: the per-address limit
-    # never fills.
-    count = 0
-    while count < 10
-      patch "/account", params: { user: { current_password: "wrong-password" } },
-                        headers: { "REMOTE_ADDR" => "203.0.113.#{count + 1}" }
-      assert_response :unprocessable_entity
-      count += 1
+    # The counts live in windows aligned to the epoch: travel_to holds the
+    # clock still, so the requests share one window.
+    travel_to(Time.now) do
+      Cybertrain::RateLimit.reset_all!
+      # Ten wrong guesses, each from another address: the per-address limit
+      # never fills.
+      count = 0
+      while count < 10
+        patch "/account", params: { user: { current_password: "wrong-password" } },
+                          headers: { "REMOTE_ADDR" => "203.0.113.#{count + 1}" }
+        assert_response :unprocessable_entity
+        count += 1
+      end
+      # The eleventh, from yet another address and with the right password:
+      # the per-user limit answers, and nothing changes.
+      patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } },
+                        headers: { "REMOTE_ADDR" => "203.0.113.99" }
+      assert_redirected_to "/account/edit"
+      follow_redirect!
+      assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
+      assert_equal "one@example.com", User.find(ann.id).email_address
+      # Another user, from that same address, is not held back by ann's count.
+      bobs.patch "/account", params: { user: { current_password: "password",
+                                               password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD } },
+                             headers: { "REMOTE_ADDR" => "203.0.113.99" }
+      bobs.assert_redirected_to "/account/edit"
+      bobs.follow_redirect!
+      assert_includes bobs.response.body, UPDATED
+      Cybertrain::RateLimit.reset_all!
     end
-    # The eleventh, from yet another address and with the right password:
-    # the per-user limit answers, and nothing changes.
-    patch "/account", params: { user: { current_password: "password", email_address: "one@new.example" } },
-                      headers: { "REMOTE_ADDR" => "203.0.113.99" }
-    assert_redirected_to "/account/edit"
-    follow_redirect!
-    assert_includes response.body, "<p class=\"alert\">Try again later.</p>"
-    assert_equal "one@example.com", User.find(ann.id).email_address
-    # Another user, from that same address, is not held back by ann's count.
-    bobs.patch "/account", params: { user: { current_password: "password",
-                                             password: NEW_PASSWORD, password_confirmation: NEW_PASSWORD } },
-                           headers: { "REMOTE_ADDR" => "203.0.113.99" }
-    bobs.assert_redirected_to "/account/edit"
-    bobs.follow_redirect!
-    assert_includes bobs.response.body, UPDATED
-    Cybertrain::RateLimit.reset_all!
   end; nil; end
 
   # users(:two) is not an admin, has no failed attempt and no lock.
