@@ -3,9 +3,11 @@ require "cybertrain/test"
 require "cybertrain/controller"
 
 # The order Controller#process runs things in (docs/design.md D70): the
-# before callbacks, the action, the implicit render, the after callbacks,
-# then `Vary: Accept`; an exception anywhere in that goes to the rescue_from
-# handler, skips whatever had not run yet, and still gets its Vary.
+# before callbacks, the action, the implicit render, the after callbacks;
+# an exception anywhere in that goes to the rescue_from handler and skips
+# whatever had not run yet. `Vary: Accept` is added by whatever renders (a
+# callback, the action, the implicit render, the handler), so the after
+# callbacks see it and can drop it (D159).
 # test/controller.rb covers the callbacks' own order (base class first,
 # only:/except:, skips) and what each rescue_from form answers; this program
 # pins what happens between the steps.
@@ -89,6 +91,7 @@ class OrderController < Cybertrain::Controller
 
   def fourth
     TRAIL << "fourth"
+    response.drop_header("Vary") if request.header("x-drop") == "1"
   end
 
   # A handler that answers nothing: no implicit render follows it.
@@ -111,7 +114,7 @@ Cybertrain::Views.configure("test/fixtures/views", cache: true)
 Cybertrain::Views.layout_name = "layouts/none"
 
 # `accept` makes the format come from the Accept header, so the response
-# gets `Vary: Accept` when (and only when) process reaches that step.
+# gets `Vary: Accept` when (and only when) something renders it.
 def build_ctx(extra_name, extra_value)
   headers = { "host" => "example.test", "accept" => "text/html" }
   headers[extra_name] = extra_value unless extra_name.empty?
@@ -135,7 +138,7 @@ def dispatch(action, extra_name = "", extra_value = "")
   c
 end
 
-test "before callbacks, the action, the implicit render, the after callbacks, then Vary" do
+test "before callbacks, the action, the implicit render with its Vary, the after callbacks" do
   c = dispatch(:quiet)
   assert_equal ["first", "second", "quiet performed=false", "third performed=true body=quiet page", "fourth"], TRAIL
   assert_equal "quiet page\n", c.response.body
@@ -155,8 +158,18 @@ test "a before callback that renders stops the later callbacks, the action, the 
   assert_equal ["first"], TRAIL
   assert_equal 403, c.response.status
   assert_equal "halted", c.response.body
-  # Vary is still added: it describes the response, whoever answered.
+  # The callback's render adds Vary: it describes the response, whoever answered.
   assert_equal "Accept", c.response.header("Vary")
+end
+
+test "an after callback sees the Vary the render added and can drop it" do
+  c = dispatch(:quiet, "x-drop", "1")
+  assert_equal ["first", "second", "quiet performed=false", "third performed=true body=quiet page", "fourth"], TRAIL
+  assert_equal "quiet page\n", c.response.body
+  assert_nil c.response.header("Vary")
+  c = dispatch(:loud, "x-drop", "1")
+  assert_equal "loud", c.response.body
+  assert_nil c.response.header("Vary")
 end
 
 test "an exception in the action goes to rescue_from: no implicit render, no after callbacks" do
@@ -196,7 +209,8 @@ test "a handler that renders nothing leaves the response unperformed: no implici
   assert_equal ["first", "second", "whisper", "hush quietly"], TRAIL
   refute c.performed?
   assert_equal "", c.response.body.to_s
-  assert_equal "Accept", c.response.header("Vary")
+  # Nothing rendered, so nothing added it.
+  assert_nil c.response.header("Vary")
 end
 
 test "an exception in the implicit render skips the after callbacks and propagates" do

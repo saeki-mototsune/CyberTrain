@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
+source_sha256: 5e5b50072e02b8a7199d5459ffda6270258cfc9d552d26fc3b42ce555cc89414
 ---
 # Обновление
 
@@ -329,6 +329,10 @@ end
 - Сервер, который указывает PLAIN только в старой форме `AUTH=PLAIN`, а не в
   строке `AUTH`, отвергается с `Mailer::ProtocolError` (`does not offer
   AUTH PLAIN`).
+
+### С 0.5: запросы
+
+`Vary: Accept` теперь добавляется при рендеринге ответа, как в Rails, а не после `after_action` ([Форматы и `respond_to`](requests.md#formats-and-respond_to)). `after_action` может снять его с помощью `response.drop_header("Vary")`. Ответ, данный через `head` или `redirect_to` либо обработчиком `rescue_from`, который ничего не рендерит, его больше не несёт. Тест, который ждал его там, меняется.
 
 ## С 0.5.0 на 0.5.1
 

@@ -998,6 +998,11 @@ module Cybertrain
     #
     # It does not end the action: a later `render` or `redirect_to`
     # replaces it.
+    #
+    # When the request's format came from its Accept header (no extension),
+    # it adds `Vary: Accept`, as Rails' `render` does; code that runs after
+    # it, such as an after_action, can drop it with
+    # `response.drop_header("Vary")`. {#head} and {#redirect_to} add none.
     # @example
     #   render :new, status: :unprocessable_entity
     #   render plain: "Not Found", status: :not_found
@@ -1061,6 +1066,7 @@ module Cybertrain
         render_template(Key.string_of(template), locals, layout: chosen, format: wanted)
       end
       @response.content_type = content_type unless content_type.nil?
+      HttpCache.add_vary_accept(@request, @response)
       @response.performed!
       nil
     end
@@ -1351,7 +1357,10 @@ module Cybertrain
     # @api public
     def fresh_when(etag: DEFAULT_VALIDATOR, last_modified: DEFAULT_VALIDATOR, public: false)
       HttpCache.set_validators(@request, @response, etag, last_modified, public, Rendering.accepts_html?(@request))
-      head :not_modified if HttpCache.validators_fresh?(@request, @response)
+      if HttpCache.validators_fresh?(@request, @response)
+        head :not_modified
+        HttpCache.add_vary_accept(@request, @response)
+      end
       nil
     end
 
@@ -1373,6 +1382,7 @@ module Cybertrain
       return true unless HttpCache.validators_fresh?(@request, @response)
 
       head :not_modified
+      HttpCache.add_vary_accept(@request, @response)
       false
     end
 
@@ -1490,7 +1500,6 @@ module Cybertrain
           default_render(action) unless performed?
           run_after_callbacks(chain, action)
         end
-        HttpCache.add_vary_accept(@request, @response)
       rescue StandardError => e
         # An action's bad JSON.parse goes through rescue_with_handler
         # like any other exception: a `rescue_from JSON::ParserError`
@@ -1499,7 +1508,6 @@ module Cybertrain
         # such a handler; spikes/rechecks/differing/rescue_from_json_error.rb
         # does, compiled (NOTES status 48).
         rescue_with_handler(e)
-        HttpCache.add_vary_accept(@request, @response)
       end
       nil
     end
@@ -1598,9 +1606,20 @@ module Cybertrain
       send_rendered(body, HTML_CONTENT_TYPE)
     end
 
+    # The render adds `Vary: Accept` when the request's format came from its
+    # Accept header (HttpCache.add_vary_accept decides), as Rails' `render`
+    # does (`_set_vary_header`): here (the implicit render, a template),
+    # at the end of `render`, in the 406 and in fresh_when's and stale?'s
+    # 304 (the Vary the 200 would have had, RFC 9110 15.4.5); `head`,
+    # `redirect_to`, `send_data` and `stream` add none. Code that runs
+    # later (the rest of the action, an after_action) can drop or change
+    # it (docs/design.md D159). Called in place, not through a helper of
+    # its own: a private method's name is one an application's controller
+    # could not use (script/check-reserved-names).
     def send_rendered(body, content_type)
       @response.body = body
       @response.content_type = content_type
+      HttpCache.add_vary_accept(@request, @response)
       @response.performed!
       nil
     end
@@ -1612,6 +1631,7 @@ module Cybertrain
       r.status = 406
       r.content_type = "text/plain; charset=utf-8"
       r.body = "Not Acceptable"
+      HttpCache.add_vary_accept(@request, @response)
       r.performed!
       nil
     end

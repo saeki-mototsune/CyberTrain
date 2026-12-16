@@ -93,6 +93,21 @@ class ArticlesController < Cybertrain::Controller
     render plain: "varied"
   end
 
+  # Vary comes with the render, so code after it can take it away.
+  def unvaried
+    render json: ControllerFormatsArticle.new(3, "Plain").as_json
+    response.drop_header("Vary")
+  end
+
+  # head and redirect_to render nothing: no Vary, as in Rails.
+  def gone
+    head :no_content
+  end
+
+  def away
+    redirect_to "/articles"
+  end
+
   # What gen/controllers.rb emits for this class.
   def view_assigns
     { "id" => @id, "title" => @title }
@@ -121,6 +136,9 @@ def build_app
   router.add("GET", "/articles/:id/peek", "") { |ctx| ArticlesController.new(ctx).process(:peek) { |c| c.peek } }
   router.add("GET", "/articles/:id/stream_show", "") { |ctx| ArticlesController.new(ctx).process(:stream_show) { |c| c.stream_show } }
   router.add("GET", "/varied", "") { |ctx| ArticlesController.new(ctx).process(:varied) { |c| c.varied } }
+  router.add("GET", "/unvaried", "") { |ctx| ArticlesController.new(ctx).process(:unvaried) { |c| c.unvaried } }
+  router.add("GET", "/gone", "") { |ctx| ArticlesController.new(ctx).process(:gone) { |c| c.gone } }
+  router.add("GET", "/away", "") { |ctx| ArticlesController.new(ctx).process(:away) { |c| c.away } }
   router.add("GET", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
   router.add("GET", "/notes/:id", "") { |ctx| NotesController.new(ctx).process(:show) { |c| c.show } }
   Cybertrain::App.new(router, public_root: "test/no_such_public_dir", logging: false)
@@ -277,6 +295,20 @@ test "a format chosen by Accept sends Vary: Accept" do
   # added to the action's own Vary, once
   assert_equal "Accept-Encoding, Accept", client.get("/varied", JSON_ACCEPT).header("Vary")
   assert_equal "Accept-Encoding", client.get("/varied").header("Vary")
+end
+
+test "Vary: Accept comes with the render: head and redirect_to add none, and the app can drop it" do
+  # a render json: outside respond_to adds it, as Rails' render does
+  assert_equal "Accept-Encoding, Accept", client.get("/varied", { "accept" => "*/*" }).header("Vary")
+  res = client.get("/unvaried", JSON_ACCEPT)
+  assert_equal "{\"id\":3,\"title\":\"Plain\"}", res.body
+  assert_nil res.header("Vary")
+  gone = client.get("/gone", JSON_ACCEPT)
+  assert_equal 204, gone.status
+  assert_nil gone.header("Vary")
+  away = client.get("/away", JSON_ACCEPT)
+  assert_equal 302, away.status
+  assert_nil away.header("Vary")
 end
 
 test "FormatCollector: the first matching arm, with or without a block" do

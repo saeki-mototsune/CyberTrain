@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: dd90368ffe6af2e56bfda660b209fd1be2c0bcb1a5ece6b52a1a90dcb6072a7b
+source_sha256: d72f0fc009ac18af1dec35e68c3c1d1a6ee7a0395d88da9453eb55d17114a1cc
 ---
 # リクエスト
 
@@ -91,7 +91,11 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 
 コレクター（`Cybertrain::FormatCollector`）には `html`、`json`、`turbo_stream`、`csv`、`xml`、`text`、`any` があります。最初にマッチした宣言がその場でブロックを実行するので、ブロックからアクションのインスタンス変数が見えます。ブロックのない宣言は、そのフォーマットのアクションのテンプレートを描画します（`show.html.erb` はレイアウトの中、`show.turbo_stream.erb` はレイアウトなし）。どれもマッチしなければ `406 Not Acceptable` を返します。`any` は `:unknown` 以外のどのフォーマットにもマッチします。Turbo はフォームを `text/vnd.turbo-stream.html, text/html` を求めて送ります。このリクエストのフォーマットは `:turbo_stream` で、`format.turbo_stream` のないアクションは Rails と同じく `format.html` で応えます（`.turbo_stream` の拡張子はそのフォーマットだけを求めます）。同じフォールバックは、html 以外のフォーマットと並べて `text/html` か `*/*` を挙げるどの `Accept` にも働きます。html のテンプレートしかないアクションに `application/json, text/plain, */*` を送るクライアントは、406 ではなく html を受け取ります。フォールバックはブロックを html のためにもう一度実行するので、`format.` の行以外の文はブロックの中で二度実行されます。ブロックには `format.` の行だけを書いてください。`q=0` の付いた項目はその型を拒否します。`application/json, text/html;q=0` には、`*/*` が並んでいてもいなくても html は返りません。
 
-フォーマットが `Accept` から決まった応答（拡張子がなく、`Accept` ヘッダーが送られたもの）には `Vary: Accept` が付きます。アクションが設定した `Vary` があればそこに統合されます。これで、ブラウザーやキャッシュが、ある URL の html を、その JSON や Turbo Stream を求めるリクエストに渡すことはなくなります。拡張子付きのパスには付きません。
+フォーマットが `Accept` から決まった応答（拡張子がなく、`Accept` ヘッダーが送られたもの）には `Vary: Accept` が付きます。アクションが設定した `Vary` があればそこに統合されます。これで、ブラウザーやキャッシュが、ある URL の html を、その JSON や Turbo Stream を求めるリクエストに渡すことはなくなります。拡張子付きのパスには付きません。このヘッダーは Rails と同じく描画のときに付きます：すべての `render`、暗黙の描画、`respond_to` とその 406、`fresh_when` の 304 です。`head` と `redirect_to` は付けません。描画の後に動くコードはこれを取り除けます。`Accept` にかかわらず 1 つのフォーマットで答えるコントローラー（JSON API）は `after_action` で外せ、`ApplicationController` に置けばアプリケーション全体で外れます：
+
+```ruby
+after_action { |c| c.response.drop_header("Vary") }
+```
 
 `respond_to` がなければ、アクションは `<action>.<format>.erb` があればそれを描画し（`create.turbo_stream.erb`、レイアウトなし、そのフォーマットの Content-Type）、なければ 406 を返します。html はこれまでどおりです。JSON にはテンプレートがありません。アクションは `render json:` で JSON を返します。ブロックの中の `render :edit` は、そのブロックがマッチしたフォーマットのテンプレートを描画します（`format.turbo_stream` の中なら `edit.turbo_stream.erb`）。
 
