@@ -18,22 +18,23 @@ DB = Cybertrain::DB
 Stream = Cybertrain::Stream
 Turbo = Cybertrain::Turbo
 
-class Article < Cybertrain::Model
+class TestBroadcastsArticle < Cybertrain::Model
   def self.table_name = "articles"
   def model_name = "Article"
 end
 
 # A record with an id, as Stream.name_for and dom_id read it.
 def saved_article(id)
-  article = Article.new
+  article = TestBroadcastsArticle.new
   article.set_id(id)
   article
 end
 
 # POST /articles/:article_id/comments broadcasts the comment to the
 # article's stream and answers a Turbo Stream, or text for HTML (the
-# blog's CommentsController#create in small).
-class CommentsController < Cybertrain::Controller
+# blog's TestBroadcastsCommentsController#create in small).
+class TestBroadcastsCommentsController < Cybertrain::Controller
+  def controller_path = "comments"
   def create
     article = saved_article(params[:article_id].to_i)
     body = params[:body].to_s
@@ -48,7 +49,7 @@ end
 def build_router
   router = Cybertrain::Router.new
   router.add("POST", "/articles/:article_id/comments", "article_comments") do |ctx|
-    CommentsController.new(ctx).process(:create) { |c| c.create }
+    TestBroadcastsCommentsController.new(ctx).process(:create) { |c| c.create }
   end
   router
 end
@@ -180,7 +181,7 @@ test "assert_broadcasts fails with the counts" do
   assert_equal "Expected 1 broadcast on \"articles:7\", got 0", message
   message = assert_raises("AssertionFailed") { assert_broadcasts("articles", 3) }
   assert_equal "Expected 3 broadcasts on \"articles\", got 1", message
-  message = assert_raises(ArgumentError) { assert_broadcasts(Article.new, 1) { nil } }
+  message = assert_raises(ArgumentError) { assert_broadcasts(TestBroadcastsArticle.new, 1) { nil } }
   assert_equal "Stream.name_for: the record is not saved (it has no id)", message
 end
 

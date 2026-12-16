@@ -16,3 +16,5 @@ test "an embedded build defaults CYBERTRAIN_ENV to production" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the embed_app fixture's generated Gen::Views, which embed_ctrl defines differently (D143)

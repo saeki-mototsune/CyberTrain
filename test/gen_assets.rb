@@ -396,3 +396,5 @@ test "gen --check compares gen/assets.rb only" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the assets_app fixture's generated Gen module, which other fixture apps also define (D143)

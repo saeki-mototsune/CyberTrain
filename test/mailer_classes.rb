@@ -219,3 +219,5 @@ test "a view the action lacks raises MissingTemplate naming both files" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_mailers fixture, whose Admin module gen_app defines as well (D143)

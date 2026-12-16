@@ -1042,3 +1042,5 @@ test "assign_attributes with String keys from Params#permit" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its models keep the generated shape, whose callbacks and validations are found by model_name, the class's own name; gen_app's fixture defines Post and Comment too (D143)

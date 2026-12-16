@@ -851,3 +851,5 @@ test "unique_value_taken? on an encrypted column raises, case-sensitive or not" 
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- reopens the gen_app fixture's Comment to add callbacks, which would run in every test that shares the fixture (D143)

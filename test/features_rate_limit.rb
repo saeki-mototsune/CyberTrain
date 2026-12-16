@@ -25,7 +25,8 @@ end
 LOG = StringIO.new
 Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
-class PagesController < Cybertrain::Controller
+class FeaturesRateLimitPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   rate_limit to: 2, within: 60, only: [:shared]
   rate_limit to: 1, within: 60, only: [:local], store: :memory, name: "local"
 
@@ -50,8 +51,8 @@ def build_config
 end
 
 ROUTER = Cybertrain::Router.new
-ROUTER.get("/shared", "shared") { |ctx| PagesController.new(ctx).process(:shared) { |c| c.shared } }
-ROUTER.get("/local", "local") { |ctx| PagesController.new(ctx).process(:local) { |c| c.local } }
+ROUTER.get("/shared", "shared") { |ctx| FeaturesRateLimitPagesController.new(ctx).process(:shared) { |c| c.shared } }
+ROUTER.get("/local", "local") { |ctx| FeaturesRateLimitPagesController.new(ctx).process(:local) { |c| c.local } }
 
 APP = Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { "/" }, config: build_config)
 APP.boot
@@ -76,3 +77,5 @@ test "the memory store lets one request through, then answers 429" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- it checks which features the program registers, and every bundled file's requires add theirs (D143)

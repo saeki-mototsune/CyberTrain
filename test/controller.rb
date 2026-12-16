@@ -20,7 +20,7 @@ Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
 # What the callbacks and actions did, in order; cleared by each dispatch.
 TRAIL = []
 
-class ApplicationController < Cybertrain::Controller
+class ControllerApplicationController < Cybertrain::Controller
   before_action :authenticate
   rescue_from(RuntimeError, with: :boom_handler)
   rescue_from(KeyError) { |c, e| c.render plain: "missing #{e.message}", status: :not_found }
@@ -45,12 +45,13 @@ class ApplicationController < Cybertrain::Controller
   end
 end
 
-module Billing
+module ControllerBilling
   class Invalid < StandardError
   end
 end
 
-class PostsController < ApplicationController
+class ControllerPostsController < ControllerApplicationController
+  def controller_path = "posts"
   before_action :set_post, only: [:show, :edit]
   before_action(except: [:index]) do |c|
     TRAIL << "block"
@@ -87,7 +88,7 @@ class PostsController < ApplicationController
   end
 
   def bill
-    raise Billing::Invalid, "card declined"
+    raise ControllerBilling::Invalid, "card declined"
   end
 
   def index
@@ -411,7 +412,7 @@ end
 # Plays the part of gen/routes.rb: literal action names, literal bodies.
 def dispatch(action, deny = false)
   TRAIL.clear
-  c = PostsController.new(build_ctx(deny))
+  c = ControllerPostsController.new(build_ctx(deny))
   case action
   when :index then c.process(:index) { |x| x.index }
   when :show then c.process(:show) { |x| x.show }
@@ -506,7 +507,7 @@ end
 
 test "render with a template name goes through render_template" do
   msg = assert_raises("MissingTemplate") { dispatch(:templated) }
-  assert_equal "no template show for PostsController", msg
+  assert_equal "no template show for ControllerPostsController", msg
 end
 
 test "render with two bodies is an ArgumentError" do
@@ -538,7 +539,7 @@ test "head refuses a location with CR or LF" do
 end
 
 test "head with an unknown status sets no Location" do
-  c = PostsController.new(build_ctx(false))
+  c = ControllerPostsController.new(build_ctx(false))
   assert_raises("ArgumentError") { c.process(:bad_status_location) { |x| x.bad_status_location } }
   assert c.response.header("Location").nil?
 end
@@ -585,7 +586,7 @@ end
 
 test "an action that renders nothing raises MissingTemplate" do
   msg = assert_raises("MissingTemplate") { dispatch(:silent) }
-  assert_includes msg, "PostsController#silent"
+  assert_includes msg, "ControllerPostsController#silent"
 end
 
 test "an unknown callback name raises UnknownCallback" do
@@ -602,7 +603,7 @@ def route(&handler)
   HANDLERS << handler
 end
 
-route { |ctx| PostsController.new(ctx).process(:show) { |c| c.show } }
+route { |ctx| ControllerPostsController.new(ctx).process(:show) { |c| c.show } }
 
 test "process runs from a stored route handler" do
   ctx = build_ctx(false)
@@ -613,12 +614,12 @@ test "process runs from a stored route handler" do
 end
 
 test "chain_for and rescues_for walk the class hierarchy" do
-  names = Cybertrain::Controller.chain_for(PostsController).map { |cb| cb.name.to_s }
+  names = Cybertrain::Controller.chain_for(ControllerPostsController).map { |cb| cb.name.to_s }
   assert_equal ["authenticate", "set_post", "", "stamp", ""], names
-  kinds = Cybertrain::Controller.chain_for(PostsController).map { |cb| cb.kind.to_s }
+  kinds = Cybertrain::Controller.chain_for(ControllerPostsController).map { |cb| cb.kind.to_s }
   assert_equal ["before", "before", "before", "after", "before"], kinds
   assert_equal 0, Cybertrain::Controller.chain_for(Cybertrain::Controller).size
-  handlers = Cybertrain::Controller.rescues_for(PostsController).map { |h| h.class_name }
+  handlers = Cybertrain::Controller.rescues_for(ControllerPostsController).map { |h| h.class_name }
   assert_equal ["RuntimeError", "KeyError"], handlers
 end
 
@@ -662,7 +663,7 @@ test "a subclass inherits its parent's skips" do
   assert_equal [], SKIPPED
   assert_equal 2, Cybertrain::Controller.skips_for(GuestSessionsController).size
   assert_equal 0, Cybertrain::Controller.skips_for(SecureController).size
-  assert_equal 0, Cybertrain::Controller.skips_for(PostsController).size
+  assert_equal 0, Cybertrain::Controller.skips_for(ControllerPostsController).size
 end
 
 test "skipped? matches by name and action, never a block callback" do
@@ -738,7 +739,7 @@ end
 test "a missing required param answers 400 Bad Request" do
   ctx = build_ctx(false)
   ctx.params.set_value("other", "1")
-  controller = PostsController.new(ctx)
+  controller = ControllerPostsController.new(ctx)
   controller.process(:require_post) { |c| c.require_post }
   assert_equal 400, ctx.response.status
   assert_includes ctx.response.body, "param is missing or the value is empty: post"
@@ -746,7 +747,7 @@ end
 
 test "a client fault raised in an action answers 400 with its message, like a missing param" do
   ctx = build_ctx(false)
-  controller = PostsController.new(ctx)
+  controller = ControllerPostsController.new(ctx)
   controller.process(:parse_body) { |c| c.parse_body }
   assert_equal 400, ctx.response.status
   assert_equal "too many parameters (limit 4096)", ctx.response.body
@@ -754,7 +755,7 @@ end
 
 test "a client fault after the action redirected drops only Location and Content-Disposition" do
   ctx = build_ctx(false)
-  controller = PostsController.new(ctx)
+  controller = ControllerPostsController.new(ctx)
   controller.process(:dirty_then_parse) { |c| c.dirty_then_parse }
   assert_equal 400, ctx.response.status
   assert_equal "too many parameters (limit 4096)", ctx.response.body
@@ -777,13 +778,13 @@ test "a client fault answered from an action logs one rejected-request line" do
   log = StringIO.new
   Cybertrain.logger = Cybertrain::Logger.new(log, :info)
   ctx = build_ctx(false)
-  controller = PostsController.new(ctx)
+  controller = ControllerPostsController.new(ctx)
   controller.process(:parse_body) { |c| c.parse_body }
   assert_equal 400, ctx.response.status
   assert_equal ["INFO rejected request (400 Bad Request): too many parameters (limit 4096)"], LogCapture.entries(log.string)
   ctx2 = build_ctx(false)
   ctx2.params.set_value("other", "1")
-  PostsController.new(ctx2).process(:require_post) { |c| c.require_post }
+  ControllerPostsController.new(ctx2).process(:require_post) { |c| c.require_post }
   assert_equal 400, ctx2.response.status
   assert_equal 2, log.string.lines.size
   assert_logged log.string, "INFO", "rejected request (400 Bad Request): param is missing or the value is empty: post"
@@ -794,7 +795,7 @@ test "an exception the controller re-raises is not logged by it (ErrorPages logs
   previous = Cybertrain.logger
   log = StringIO.new
   Cybertrain.logger = Cybertrain::Logger.new(log, :info)
-  controller = PostsController.new(build_ctx(false))
+  controller = ControllerPostsController.new(build_ctx(false))
   assert_raises("Invalid") { controller.process(:bill) { |c| c.bill } }
   assert_equal "", log.string
   Cybertrain.logger = previous
@@ -802,13 +803,13 @@ end
 
 test "an app exception sharing a bare name with a framework one is still raised (500 path)" do
   ctx = build_ctx(false)
-  controller = PostsController.new(ctx)
+  controller = ControllerPostsController.new(ctx)
   msg = assert_raises("Invalid") { controller.process(:bill) { |c| c.bill } }
   assert_equal "card declined", msg
 end
 
 test "local_path? and safe_redirect_path accept only an ordinary local path" do
-  controller = PostsController.new(build_ctx(false))
+  controller = ControllerPostsController.new(build_ctx(false))
   ["/", "/posts", "/posts/1?tab=details#title", "/posts//1", "/caf%C3%A9", "/" + "a" * 2047].each do |good|
     assert controller.local_path?(good), good
     assert_equal good, controller.safe_redirect_path(good, "/home")
@@ -876,7 +877,7 @@ end
 
 # The jobs page's controller as ControllersEmitter writes it for three
 # jobs_page forms (test/gen_controllers.rb pins those lines), under an
-# ApplicationController shaped like `generate authentication`'s:
+# ControllerApplicationController shaped like `generate authentication`'s:
 # resume_session then require_authentication (303 to sign in), and
 # require_admin (404 unless the user is an admin). The x-user header plays
 # the session: "" a visitor, "ann" a user, "admin" an admin.

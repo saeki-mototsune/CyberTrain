@@ -108,7 +108,8 @@ at [.githooks/](.githooks/), after which:
   `script/check-reserved-names`,
   `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
-  `script/ci-changes --self-test` and `script/test-bundle --self-test` pass, `cybertrain/locales/bundled.rb`
+  `script/ci-changes --self-test`, `script/test-bundle --self-test` and
+  `script/test-bundle --check-names --strict` pass, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
   lists exists, the CLI loads under CRuby, `playground/Dockerfile` and
   `examples/blog/Dockerfile` copy each of those files into their `cli-src`
@@ -214,13 +215,22 @@ script/test-bundle --check-names                 # class names two bundled tests
 
 A test that cannot share a program says so in a comment line of its own,
 `# cybertrain-test: standalone -- <why>` (a test that re-runs itself, one
-whose snapshot depends on which subsystems the program loads), and runs
-under `spin test` as before. The script refuses, with `path:line`, a file
-the move would change: one that reads `__FILE__`, `__dir__` or `$0`, a
-class that calls the file's top-level methods, a top-level class or module
-name another file of the set also defines; `--fallback` runs such a file
-standalone instead. CI does not use it yet; `spin test` stays the way to run
-one test while you work.
+whose snapshot depends on which subsystems the program loads), and runs under
+`spin test` as before. The script refuses, with `path:line`, a file the move
+would change: one that reads `__FILE__`, `__dir__` or `$0` or requires
+`cybertrain/test_help` (whose reset hooks would reach every test of the
+program), a class that calls the file's top-level methods or reads the
+file's constants outside its methods (a file's constants become globals its
+run sets in order), a top-level class or module name another file of the set
+also defines; `--fallback` runs such a file standalone instead. The gate
+runs `--check-names --strict`: a new test's classes need names no other
+bundled test (nor a fixture app it loads) uses, such as the file's name in
+front (`HttpClientGzipOutcome` in test/http_client_gzip.rb). A test that
+loads a fixture app other than gen_app, or reopens one of gen_app's classes,
+is marked standalone, as is one whose generated-shape model or controller
+must keep a name another test uses (the framework finds a model's callbacks
+by `model_name`, a controller's templates by its class's name). CI does not
+use it yet; `spin test` stays the way to run one test while you work.
 
 ### The MySQL tests
 

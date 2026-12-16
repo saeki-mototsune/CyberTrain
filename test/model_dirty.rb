@@ -272,3 +272,5 @@ test "update_columns leaves the column out of the last save's changes" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_dirty fixture models (Post), which gen_app defines differently (D143)

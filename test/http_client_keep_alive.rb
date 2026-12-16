@@ -150,7 +150,7 @@ end
 # What a request ended with: "ok <status>" or the error's kind, and the
 # message (rescue in a method taking the block as a Proc: NOTES rules 32,
 # 47).
-class Outcome
+class HttpClientKeepAliveOutcome
   attr_reader :kind, :text
 
   def initialize(kind, text)
@@ -162,19 +162,19 @@ end
 def outcome(&action)
   begin
     res = action.call
-    return Outcome.new("ok #{res.status}", res.body)
+    return HttpClientKeepAliveOutcome.new("ok #{res.status}", res.body)
   rescue Cybertrain::HttpClient::TimeoutError => e
-    return Outcome.new("timeout", e.message)
+    return HttpClientKeepAliveOutcome.new("timeout", e.message)
   rescue Cybertrain::HttpClient::RefusedError => e
-    return Outcome.new("refused", e.message)
+    return HttpClientKeepAliveOutcome.new("refused", e.message)
   rescue Cybertrain::HttpClient::TooLargeError => e
-    return Outcome.new("too large", e.message)
+    return HttpClientKeepAliveOutcome.new("too large", e.message)
   rescue Cybertrain::HttpClient::BadResponseError => e
-    return Outcome.new("bad response", e.message)
+    return HttpClientKeepAliveOutcome.new("bad response", e.message)
   rescue ArgumentError => e
-    return Outcome.new("argument", e.message)
+    return HttpClientKeepAliveOutcome.new("argument", e.message)
   end
-  Outcome.new("none", "")
+  HttpClientKeepAliveOutcome.new("none", "")
 end
 
 def keep_client(timeout = 2, deadline = 5, max_body = 1_048_576)

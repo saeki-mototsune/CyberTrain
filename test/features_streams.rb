@@ -27,7 +27,8 @@ end
 LOG = StringIO.new
 Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
-class PagesController < Cybertrain::Controller
+class FeaturesStreamsPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def remove
     render turbo_stream: turbo_stream.remove("notice")
   end
@@ -41,7 +42,7 @@ CONFIG.secret_key_base = "features-streams-secret"
 CONFIG.log_level = :info
 
 ROUTER = Cybertrain::Router.new
-ROUTER.get("/remove", "remove") { |ctx| PagesController.new(ctx).process(:remove) { |c| c.remove } }
+ROUTER.get("/remove", "remove") { |ctx| FeaturesStreamsPagesController.new(ctx).process(:remove) { |c| c.remove } }
 
 APP = Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { "/" })
 APP.boot
@@ -98,3 +99,5 @@ test "a controller's turbo_stream answers render turbo_stream:" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- it checks which features the program registers, and every bundled file's requires add theirs (D143)

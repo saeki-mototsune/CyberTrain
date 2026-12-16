@@ -18,7 +18,7 @@ TURBO_ACCEPT = { "accept" => "text/vnd.turbo-stream.html, text/html" }
 JSON_ACCEPT = { "accept" => "application/json" }
 
 # Stands in for a record: as_json is what a `format.json` block renders.
-class Article
+class ControllerFormatsArticle
   def initialize(id, title)
     @id = id
     @title = title
@@ -40,7 +40,7 @@ class ArticlesController < Cybertrain::Controller
   def show
     @id = 1
     @title = "Hello"
-    @article = Article.new(1, "Hello")
+    @article = ControllerFormatsArticle.new(1, "Hello")
     respond_to do |format|
       format.html
       format.json { render json: @article.as_json }
@@ -54,7 +54,7 @@ class ArticlesController < Cybertrain::Controller
   end
 
   def pick
-    @article = Article.new(1, "Hello")
+    @article = ControllerFormatsArticle.new(1, "Hello")
     respond_to do |format|
       format.json { render json: @article.as_json }
       format.any { render plain: "any" }
@@ -64,7 +64,7 @@ class ArticlesController < Cybertrain::Controller
   def edit
     respond_to do |format|
       format.html { render plain: "html arm" }
-      format.json { render json: Article.new(2, "Edit").as_json }
+      format.json { render json: ControllerFormatsArticle.new(2, "Edit").as_json }
     end
   end
 

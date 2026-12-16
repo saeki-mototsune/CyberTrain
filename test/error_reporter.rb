@@ -33,7 +33,7 @@ class Collect < Cybertrain::ErrorSubscriber
   end
 end
 
-class Raising < Cybertrain::ErrorSubscriber
+class ErrorReporterRaising < Cybertrain::ErrorSubscriber
   def report(event)
     raise "subscriber bug"
   end
@@ -375,13 +375,13 @@ test "report_unhandled and report_message" do
 end
 
 test "a raising subscriber is logged, the others still receive, nothing is reported for it" do
-  Cybertrain.error.subscribe(Raising.new)
+  Cybertrain.error.subscribe(ErrorReporterRaising.new)
   Cybertrain.error.subscribe(Collect.new)
   log = capture_log do
     report_runtime("x")
     Cybertrain.error.drain_reports(2.0)
   end
-  assert_logged log, "ERROR", "error subscriber Raising failed: RuntimeError: subscriber bug\n"
+  assert_logged log, "ERROR", "error subscriber ErrorReporterRaising failed: RuntimeError: subscriber bug\n"
   assert_equal 1, EVENTS.size
   assert_equal ["x"], BOOT_SEEN
 end

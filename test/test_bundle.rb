@@ -10,14 +10,14 @@ require "cybertrain/test/bundle"
 
 # One migration, as gen/migrations.rb registers them: boot migrates it
 # quietly (no progress lines in the output).
-class CreateNotes < Cybertrain::Migration::Base
+class TestBundleCreateNotes < Cybertrain::Migration::Base
   def change
     create_table "notes" do |t|
       t.string "title"
     end
   end
 end
-Cybertrain::Migration.register("20261112000000", CreateNotes.new)
+Cybertrain::Migration.register("20261112000000", TestBundleCreateNotes.new)
 
 OLD_RUNS = [0]
 ZONES_SEEN = Array.new(0) { "" }

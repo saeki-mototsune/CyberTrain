@@ -85,7 +85,7 @@ end
 
 # A Background service that records its start and stop (FeedsFeature starts
 # and stops the services).
-class ProbeService < Cybertrain::Background::Service
+class FeaturesOrderProbeService < Cybertrain::Background::Service
   def service_name
     "probe"
   end
@@ -109,7 +109,7 @@ class ProbeC < ProbeFeature; end
 class ProbeD < ProbeFeature; end
 
 Cybertrain::Job.handle("probe") { |payload| nil }
-Cybertrain::Background.register(ProbeService.new)
+Cybertrain::Background.register(FeaturesOrderProbeService.new)
 
 test "the features run in rank order, not in the requires' order" do
   assert_equal "jobs,feeds,streams,cache,rate_limit", Cybertrain::Features.feature_names.join(",")
@@ -169,3 +169,5 @@ test "the server role's starts and stops: poller, Scheduler, Job, Background; th
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- it checks the order of the features the program registers, and every bundled file's requires add theirs (D143)

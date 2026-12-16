@@ -9,7 +9,7 @@ require "cybertrain/session"
 # so this program cannot run under CRuby: its snapshot comes from the
 # compiled binary (spikes/NOTES.md rule 23).
 
-class Author < Cybertrain::Model
+class FormTagsAuthor < Cybertrain::Model
   def initialize(id, name)
     super()
     set_id(id)
@@ -47,7 +47,7 @@ end
 
 def render_inline(src)
   env = {}
-  env["authors"] = [Author.new(1, "Ann"), Author.new(2, "Bo <3>")]
+  env["authors"] = [FormTagsAuthor.new(1, "Ann"), FormTagsAuthor.new(2, "Bo <3>")]
   template = Cybertrain::Template::Template.parse(src, "search/index")
   Cybertrain::Template::Interpreter.new(helpers).render(template, env)
 end
@@ -142,7 +142,7 @@ T0 = Time.utc(2026, 9, 25, 14, 30, 5)
 
 def render_time(src)
   env = {}
-  env["authors"] = [Author.new(1, "Ann"), Author.new(2, "Bo <3>")]
+  env["authors"] = [FormTagsAuthor.new(1, "Ann"), FormTagsAuthor.new(2, "Bo <3>")]
   env["t"] = T0
   env["mixed"] = [T0, [1, 2], "s"]
   template = Cybertrain::Template::Template.parse(src, "search/index")

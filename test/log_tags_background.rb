@@ -57,7 +57,7 @@ def scope_text
     "context=#{pairs.join(",")}"
 end
 
-class WelcomeJob < Cybertrain::Job::Base
+class LogTagsBackgroundWelcomeJob < Cybertrain::Job::Base
   def self.job_kind
     "WelcomeJob"
   end
@@ -78,7 +78,7 @@ class WelcomeJob < Cybertrain::Job::Base
   end
 end
 
-class BoomJob < Cybertrain::Job::Base
+class LogTagsBackgroundBoomJob < Cybertrain::Job::Base
   def self.job_kind
     "BoomJob"
   end
@@ -117,13 +117,13 @@ class ParentJob < Cybertrain::Job::Base
   end
 
   def perform(args)
-    CHILDREN << WelcomeJob.perform_later("user_id" => 5)
+    CHILDREN << LogTagsBackgroundWelcomeJob.perform_later("user_id" => 5)
     nil
   end
 end
 
-Job.register("WelcomeJob") { |run| WelcomeJob.run_job(run) }
-Job.register("BoomJob") { |run| BoomJob.run_job(run) }
+Job.register("WelcomeJob") { |run| LogTagsBackgroundWelcomeJob.run_job(run) }
+Job.register("BoomJob") { |run| LogTagsBackgroundBoomJob.run_job(run) }
 Job.register("ParentJob") { |run| ParentJob.run_job(run) }
 Job.handle("welcome_mail") { |payload| Cybertrain.logger.info("mail #{payload}") }
 
@@ -186,7 +186,7 @@ test "a job enqueued in a request records its id, and the job's lines carry both
   fresh_db
   travel_to(NOON) do
     id = 0
-    with_scope(request_scope(RID)) { id = WelcomeJob.perform_later("user_id" => 1) }
+    with_scope(request_scope(RID)) { id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 1) }
     assert_equal RID, request_id_of(id)
     log = capture_log { perform_enqueued_jobs }
     assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] [#{RID}] welcome 1\n"
@@ -200,8 +200,8 @@ test "a failing job, then a job enqueued outside a request" do
   fresh_db
   travel_to(NOON) do
     failing = 0
-    with_scope(request_scope(RID)) { failing = BoomJob.perform_later }
-    quiet = WelcomeJob.perform_later("user_id" => 2)
+    with_scope(request_scope(RID)) { failing = LogTagsBackgroundBoomJob.perform_later }
+    quiet = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 2)
     log = capture_log { perform_enqueued_jobs }
     assert_includes log, "ERROR [BoomJob #{failing}] [#{RID}] job #{failing} (BoomJob) attempt 1 of 5 failed: RuntimeError: boom; retrying in "
     assert_includes log, "INFO [WelcomeJob #{quiet}] welcome 2\n"
@@ -214,8 +214,8 @@ end
 test "two jobs on one reused thread: the second starts from its own Scope, nothing of the first" do
   fresh_db
   failing = 0
-  with_scope(request_scope(RID)) { failing = BoomJob.perform_later }
-  quiet = WelcomeJob.perform_later("user_id" => 3)
+  with_scope(request_scope(RID)) { failing = LogTagsBackgroundBoomJob.perform_later }
+  quiet = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 3)
   after = Array.new(0) { "" }
   worker = Thread.new do
     Job.work_one(Time.now.to_i + 1)
@@ -246,10 +246,10 @@ test "a job enqueued by a job records the request id its parent carries" do
   assert no_scope?
 end
 
-# An action's work in a request: enqueues a WelcomeJob and answers its id.
+# An action's work in a request: enqueues a LogTagsBackgroundWelcomeJob and answers its id.
 class EnqueueInRequest < Cybertrain::Middleware
   def call(ctx)
-    id = WelcomeJob.perform_later("user_id" => 6)
+    id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 6)
     ctx.response.body = id.to_s
     nil
   end
@@ -300,7 +300,7 @@ test "log_tags without :request_id leaves the job's request tag off" do
   with_log_tags([]) do
     travel_to(NOON) do
       id = 0
-      with_scope(request_scope(RID)) { id = WelcomeJob.perform_later("user_id" => 1) }
+      with_scope(request_scope(RID)) { id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 1) }
       assert_equal RID, request_id_of(id)
       log = capture_log { perform_enqueued_jobs }
       assert_includes log, "2026-11-11T12:00:00.000Z INFO [WelcomeJob #{id}] welcome 1\n"
@@ -315,7 +315,7 @@ test "a JSON job line names the request id apart from the job's tag" do
   Cybertrain::Test.after_this_case(-> { Cybertrain::Logger.json_lines = false })
   travel_to(NOON) do
     id = 0
-    with_scope(request_scope(RID)) { id = WelcomeJob.perform_later("user_id" => 4) }
+    with_scope(request_scope(RID)) { id = LogTagsBackgroundWelcomeJob.perform_later("user_id" => 4) }
     log = capture_log { perform_enqueued_jobs }
     assert_includes log, "{\"time\":\"2026-11-11T12:00:00.000Z\",\"level\":\"INFO\",\"request_id\":\"#{RID}\"," \
                          "\"tags\":[\"WelcomeJob #{id}\"],\"message\":\"welcome 4\"}\n"

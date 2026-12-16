@@ -21,7 +21,8 @@ ENV["CYBERTRAIN_ENV"] = "test"
 LOG = StringIO.new
 Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
-class NotesController < Cybertrain::Controller
+class DrivenServerNotesController < Cybertrain::Controller
+  def controller_path = "notes"
   def create
     render plain: "created", status: :created
   end
@@ -32,8 +33,8 @@ class NotesController < Cybertrain::Controller
 end
 
 ROUTER = Cybertrain::Router.new
-ROUTER.post("/notes", "notes") { |ctx| NotesController.new(ctx).process(:create) { |c| c.create } }
-ROUTER.get("/now", "now") { |ctx| NotesController.new(ctx).process(:now) { |c| c.now } }
+ROUTER.post("/notes", "notes") { |ctx| DrivenServerNotesController.new(ctx).process(:create) { |c| c.create } }
+ROUTER.get("/now", "now") { |ctx| DrivenServerNotesController.new(ctx).process(:now) { |c| c.now } }
 
 def build_config(env)
   c = Cybertrain::Config.new

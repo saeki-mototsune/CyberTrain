@@ -12,7 +12,7 @@ require_relative "support/zone_swap"
 # url_resolver is a stub lambda standing in for Gen::Routes.path_for that
 # records every call it receives.
 
-class Post < Cybertrain::Model
+class HelpersPost < Cybertrain::Model
   def initialize(id, title)
     super()
     set_id(id)
@@ -90,7 +90,7 @@ end
 def new_env
   env = {}
   env["__template_dir"] = "posts"
-  env["post"] = Post.new(7, "Hello <World>")
+  env["post"] = HelpersPost.new(7, "Hello <World>")
   env["n"] = 1234567
   env
 end
@@ -315,7 +315,7 @@ end
 test "url_for names the route of an Array of one or three records" do
   install_routes
   env = new_env
-  env["draft"] = Post.new(0, "")
+  env["draft"] = HelpersPost.new(0, "")
   assert_equal "/posts/7|/posts", render_inline("<%= url_for([post]) %>|<%= url_for([draft]) %>", env)
   assert_equal ["post_path(7)", "posts_path()"], ROUTE_CALLS
   msg = assert_raises("RuntimeError") { render_inline("<%= url_for([post, post, post]) %>") }
