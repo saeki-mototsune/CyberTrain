@@ -582,6 +582,22 @@ module Cybertrain
     # @api public
     def self.locking_column = "lock_version"
 
+    # Rails' `config.active_record.partial_updates` (true by default): `save`
+    # of a persisted record UPDATEs only the columns that changed, and none
+    # (no UPDATE, `updated_at` and the locking column unmoved) when nothing
+    # did. Set it false in `config/app.rb` to UPDATE every column on each
+    # save, as CyberTrain did before 0.6 (D161).
+    # @return [Boolean]
+    # @api public
+    def self.partial_updates = Dirty.partial_updates
+
+    # @param on [Boolean]
+    # @return [Boolean]
+    # @api public
+    def self.partial_updates=(on)
+      Dirty.partial_updates = on
+    end
+
     # Rails' `self.locking_column = :lock_person`: `spin run gen` reads the
     # line from the model file, so it does nothing at run time.
     # @param name [Symbol, String]
@@ -1106,7 +1122,9 @@ module Cybertrain
     # the record-wide methods below), where the override is reached;
     # callback blocks call the generated per-column methods, which have no
     # stub here (spikes/NOTES.md rule 88).
-    def changed_names__dirty(saved) = Dirty.no_names
+    # A model without the generated hooks (one written by hand) answers
+    # Dirty::UNTRACKED, so {#save} writes every column of it (D161).
+    def changed_names__dirty(saved) = Dirty::UNTRACKED
     def change_pair__dirty(name, saved) = Dirty.pair_of(nil, nil)
     def changes_applied__dirty = nil
     def changes_rolled_back__dirty = nil
@@ -1389,8 +1407,10 @@ module Cybertrain
     #
     # A new record is INSERTed (`created_at` / `updated_at` are filled in when
     # the table has them and they are nil) and gets its {#id}; a persisted one
-    # is UPDATEd, every column, with `updated_at` set to now. Timestamps are
-    # UTC, to the second.
+    # is UPDATEd: the columns that changed (see {#changed}), with
+    # `updated_at` set to now, or nothing at all when none changed (Rails'
+    # partial updates; {Model.partial_updates} turns them off). Timestamps
+    # are UTC, to the second.
     #
     # @example
     #   @article = Article.new(article_params)
@@ -2171,8 +2191,18 @@ module Cybertrain
       nil
     end
 
+    # Partial updates (D161, Rails' default): only the changed columns are
+    # written, and a record with no change is not written at all, so
+    # neither `updated_at` nor the locking column moves. An `updated_at`
+    # the record changed itself is kept, as Rails keeps it.
+    # @return [Boolean] whether an UPDATE ran
     def update_row
-      write_attribute(:updated_at, Model.now_string) if column?("updated_at")
+      partial = Dirty.partial_updates
+      pending = changed_names__dirty(false)
+      partial = false if pending.equal?(Dirty::UNTRACKED)
+      return false if partial && pending.empty?
+
+      write_attribute(:updated_at, Model.now_string) if column?("updated_at") && !pending.include?("updated_at")
       # Optimistic locking (D147): the row must still hold the value this
       # record has (the loaded one, or one assigned from a form), and gets
       # it plus one.
@@ -2186,15 +2216,20 @@ module Cybertrain
       # A counter_cache column is the children's to change (Rails'
       # attr_readonly): this record's copy may be stale.
       skipped = counter_cache_columns
+      changed = partial ? changed_names__dirty(false) : pending
       sets = Array.new(0) { "" }
       binds = row.values
       binds.clear
       row.each do |k, v|
         next if skipped.include?(k) || attribute_missing?(k)
+        next if partial && !changed.include?(k)
 
         sets << "#{Cybertrain::DB::Dialect.quote_ident(k)} = ?"
         binds << v
       end
+      # Only counter_cache or unselected columns changed: nothing to write.
+      return false if sets.empty?
+
       sql = "UPDATE #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds << @id
       if lock == ""
@@ -2208,7 +2243,7 @@ module Cybertrain
         end
         stale_unless_one__lock(written, lock, was, "update")
       end
-      nil
+      true
     end
 
     # The locking column's value, which must be an Integer (Rails' error

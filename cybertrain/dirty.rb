@@ -3,6 +3,26 @@
 # their names reach neither a model's columns nor its scopes.
 module Cybertrain
   module Dirty
+    @partial_updates = true
+
+    # What Cybertrain::Model's stub of `changed_names__dirty` answers: no
+    # change, and, compared by identity, "not tracked", so that `save`
+    # writes every column of a model gen did not write (D161).
+    # @api private
+    UNTRACKED = Array.new(0) { "" }
+
+    # Whether `save` UPDATEs only the changed columns (Rails' partial
+    # updates, on by default since 0.6, D161). See Model.partial_updates.
+    # @api private
+    def self.partial_updates
+      @partial_updates
+    end
+
+    # @api private
+    def self.partial_updates=(on)
+      @partial_updates = on
+    end
+
     # The empty name list the dirty hooks fill.
     # @api private
     def self.no_names = Array.new(0) { "" }

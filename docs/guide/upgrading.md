@@ -352,6 +352,14 @@ column reader is now a method that checks the column was loaded, so a
 record's readers cost one comparison more; nothing else changes for a record
 loaded whole.
 
+`save` of a persisted record now writes only the columns that changed, and
+nothing at all when none did ([Dirty tracking](models.md#dirty-tracking)),
+where 0.5 wrote every column and moved `updated_at` on every save. Code
+that saved an unchanged record to bump `updated_at` should call `touch`
+instead. A String changed in place (`title << "!"`) is not seen as a change,
+so it is no longer saved: assign the new value. To keep 0.5's behaviour,
+set `Cybertrain::Model.partial_updates = false` in `config/app.rb`.
+
 ### From 0.5: testing
 
 A server booted with `CYBERTRAIN_ENV=test` (`cybertrain server`, or a built

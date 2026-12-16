@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
+source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
 ---
 # 模型与数据库
 
@@ -722,13 +722,14 @@ end
 
 与 Rails 5.1 及以后相同，`before_*` 回调看到的是待保存的变更（`title_changed?`）；`after_save`、`after_create`、`after_update` 回调看到的是已保存的变更：此时 `title_changed?` 为 false，`saved_change_to_title?` 为 true。`reload` 和 `update_columns` 对它们读取或写入的列不留下待保存的变更。
 
+已持久化记录的 `save` 只写入变更过的列以及 `updated_at`（Rails 的 partial updates）。什么都没变时什么都不写：回调照常运行，但不执行 UPDATE，`updated_at` 和 `lock_version` 列保持原样。因此，修改同一行不同列的两个请求不会再把对方的旧值写回去。记录自己赋值的 `updated_at` 会按所赋的值写入。若要像 0.6 之前的 CyberTrain 那样每次保存都写入所有列，请在 `config/app.rb` 中设置 `Cybertrain::Model.partial_updates = false`。新记录的 INSERT 与 Rails 7 相同，始终写入所有列。
+
 与 Rails 的不同：
 
-- 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String。请赋一个新的值。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
+- 就地修改的 String（`post.title << "!"`）不算变更：快照是同一个 String，所以 `save` 也不会写入它。请赋一个新的值（`post.title = post.title + "!"`）。就地修改 json 列的 Hash（`post.meta["k"] = 2`）则算变更，与 Rails 相同。
 - 没有 `title_changed?(from:, to:)` 和 `attribute_will_change!`。
 - 被回滚的保存（在 `transaction` 中抛出异常）会保留它已移入已保存变更的那些变更。
 - id 也会被追踪，新记录的 id 为 0：创建时 id 的已保存变更是 `[0, 5]`（Rails 中为 `[nil, 5]`）。`update_columns` 还会忘记它所写列的已保存变更。
-- 即使什么都没变，保存仍会写入所有列，包括 `updated_at`。
 - 与这些方法同名的列或关联保留自己的读取器，该方法不会生成。
 
 ## 加密列

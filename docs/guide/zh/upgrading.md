@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 5e5b50072e02b8a7199d5459ffda6270258cfc9d552d26fc3b42ce555cc89414
+source_sha256: 3aeb128766425e648b3eff35e3798a5cc1a6966c9de78c75dccfdbc83808a2b7
 ---
 # 升级
 
@@ -187,6 +187,8 @@ cybertrain build
 json 列现在在其读取方法第一次被调用时才解析，不再在加载行时解析（[JSON 列](models.md#json-columns)），因此 `app/models` 中读取 json 列 ivar（`@meta`）的代码在那之前看到的是一个占位值：请改用读取方法（`meta`）读取（对每个 json 列执行 `grep -rn '@meta' app/models`）。未读取该列就保存的记录会把存储的文本原样写回，而 0.5 会经 `JSON.generate` 重新写入（不是 JSON 对象的文本写成 `{}`）。
 
 新增了 `select(:a, :b)`（[条件与查找](models.md#conditions-and-finders)）：名为 `select` 的作用域现在会被 `spin run gen` 拒绝，请改名。每个列的读取方法现在都是一个检查该列是否已读取的方法，因此记录的读取方法多一次比较；对读取了全部列的记录，其他一切不变。
+
+已持久化记录的 `save` 现在只写入变更过的列，什么都没变时什么都不写（[变更追踪](models.md#dirty-tracking)），而 0.5 每次保存都写入所有列并更新 `updated_at`。为了更新 `updated_at` 而保存未变更记录的代码，请改为调用 `touch`。就地修改的 String（`title << "!"`）不被视为变更，因此不再被保存：请赋新值。若要保留 0.5 的行为，请在 `config/app.rb` 中设置 `Cybertrain::Model.partial_updates = false`。
 
 ### 从 0.5：测试
 

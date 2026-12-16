@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
+source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
 ---
 # モデルとデータベース
 
@@ -722,13 +722,14 @@ end
 
 Rails 5.1 以降と同じく、`before_*` コールバックは保存前の変更（`title_changed?`）を見ます。`after_save`、`after_create`、`after_update` のコールバックからは保存済みの変更として見え、そこでは `title_changed?` が false、`saved_change_to_title?` が true です。`reload` と `update_columns` は、読んだカラム、書いたカラムについて保存すべき変更を残しません。
 
+保存済みのレコードの `save` は、変わったカラムと `updated_at` だけを書きます（Rails の partial updates）。何も変わっていなければ何も書きません。コールバックは動きますが UPDATE は走らず、`updated_at` と `lock_version` カラムもそのままです。そのため、同じ行の別々のカラムを変える二つのリクエストが、互いの古い値を書き戻すことはなくなります。レコード自身が代入した `updated_at` は、代入したとおりに書かれます。0.6 より前の CyberTrain のように毎回すべてのカラムを書くには、`config/app.rb` で `Cybertrain::Model.partial_updates = false` にしてください。新しいレコードの INSERT は、Rails 7 と同じく常にすべてのカラムを書きます。
+
 Rails との違い：
 
-- その場で変えた String（`post.title << "!"`）は変更になりません。スナップショットが同じ String だからです。新しい String を代入してください。json カラムの Hash をその場で変えたもの（`post.meta["k"] = 2`）は、Rails と同じく変更になります。
+- その場で変えた String（`post.title << "!"`）は変更になりません。スナップショットが同じ String なので、`save` もそれを書きません。新しい String を代入してください（`post.title = post.title + "!"`）。json カラムの Hash をその場で変えたもの（`post.meta["k"] = 2`）は、Rails と同じく変更になります。
 - `title_changed?(from:, to:)` と `attribute_will_change!` はありません。
 - ロールバックされた保存（`transaction` の中での例外）は、保存済みの変更へ移した変更をそのまま残します。
 - id も追跡し、新しいレコードの id は 0 です。作成の保存済みの変更は `[0, 5]` になります（Rails では `[nil, 5]`）。`update_columns` は、書いたカラムの保存済みの変更も忘れます。
-- 何も変わっていなくても、保存は `updated_at` を含むすべてのカラムを書きます。
 - これらのメソッドと同じ名前のカラムや関連付けは自分のリーダーを保ち、そのメソッドは生成されません。
 
 ## 暗号化されたカラム

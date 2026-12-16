@@ -1274,10 +1274,21 @@ callback sees it as saved: there `title_changed?` is false and
 `saved_change_to_title?` true. `reload` and `update_columns` leave
 nothing to save for the columns they read or write.
 
+`save` of a persisted record writes only the columns that changed, plus
+`updated_at` (Rails' partial updates). When nothing changed it writes
+nothing: the callbacks run, but there is no UPDATE, and `updated_at` and
+the `lock_version` column stay as they were. So two requests that change
+different columns of one row no longer write each other's old values back.
+An `updated_at` the record assigned itself is written as assigned. To write
+every column on each save, as CyberTrain did before 0.6, set
+`Cybertrain::Model.partial_updates = false` in `config/app.rb`. A new
+record's INSERT always writes every column, as in Rails 7.
+
 What differs from Rails:
 
 - A String changed in place (`post.title << "!"`) is not a change: the
-  snapshot is the same String. Assign a new one. A json column's Hash
+  snapshot is the same String, so `save` does not write it. Assign a new
+  one (`post.title = post.title + "!"`). A json column's Hash
   changed in place is one (`post.meta["k"] = 2`), as in Rails.
 - `title_changed?(from:, to:)` and `attribute_will_change!` are not
   available.
@@ -1286,8 +1297,6 @@ What differs from Rails:
 - The id is tracked too, and a new record's is 0: a create's saved change
   of the id is `[0, 5]` (Rails: `[nil, 5]`). `update_columns` also forgets
   the saved change of the columns it writes.
-- A save still writes every column, `updated_at` included, when nothing
-  changed.
 - A column or an association named like one of these methods keeps its
   own reader, and the method is not generated.
 
