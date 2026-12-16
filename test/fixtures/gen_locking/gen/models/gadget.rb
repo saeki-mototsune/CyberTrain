@@ -116,6 +116,7 @@ class Gadget < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str_or_nil(value)
     when :lock_gadget then @lock_gadget = Cybertrain::Cast.int_or_nil(value)
     when :uses then @uses = Cybertrain::Cast.int_or_nil(value)

@@ -107,7 +107,10 @@ class Post < Cybertrain::Model
   def meta
     require_attribute!("meta")
     if @meta.equal?(Cybertrain::Cast::JSON_PENDING)
-      @meta = Cybertrain::Cast.hash_or_nil(@meta__json)
+      value = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
+      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+
+      @meta = value
       @meta__json = nil
     end
     @meta
@@ -131,6 +134,11 @@ class Post < Cybertrain::Model
   def updated_at
     require_attribute!("updated_at")
     @updated_at
+  end
+
+  def meta_before_type_cast
+    require_attribute!("meta")
+    Cybertrain::Cast.pending_json_text(@meta, @meta__json)
   end
 
   def status
@@ -292,6 +300,7 @@ class Post < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :views then @views = Cybertrain::Cast.int(value)
     when :published then @published = Cybertrain::Cast.bool(value)

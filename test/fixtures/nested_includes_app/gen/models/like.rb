@@ -169,6 +169,7 @@ class Like < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :comment_id then @comment_id = Cybertrain::Cast.int(value)
     when :who then @who = Cybertrain::Cast.str(value)
     end

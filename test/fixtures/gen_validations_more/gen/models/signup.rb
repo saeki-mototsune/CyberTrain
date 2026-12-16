@@ -224,6 +224,7 @@ class Signup < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :email then @email = Cybertrain::Cast.str_or_nil(value)
     when :code then @code = Cybertrain::Cast.str_or_nil(value)
     when :nickname then @nickname = Cybertrain::Cast.str_or_nil(value)

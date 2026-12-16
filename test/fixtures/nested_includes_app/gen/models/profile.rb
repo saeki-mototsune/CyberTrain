@@ -169,6 +169,7 @@ class Profile < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :author_id then @author_id = Cybertrain::Cast.int(value)
     when :bio then @bio = Cybertrain::Cast.str(value)
     end

@@ -250,6 +250,7 @@ class Boost < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :message_id then @message_id = Cybertrain::Cast.int(value)
     when :user_id then @user_id = Cybertrain::Cast.int(value)
     when :content then @content = Cybertrain::Cast.str(value)

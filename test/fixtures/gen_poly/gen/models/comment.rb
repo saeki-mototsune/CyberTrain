@@ -249,6 +249,7 @@ class Comment < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :body then @body = Cybertrain::Cast.str(value)
     when :commentable_type then @commentable_type = Cybertrain::Cast.str(value)
     when :commentable_id then @commentable_id = Cybertrain::Cast.int(value)

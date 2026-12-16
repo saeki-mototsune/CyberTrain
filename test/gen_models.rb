@@ -255,6 +255,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def write_attribute(name, value)
         attribute_written!(name)
         case name
+        when :id then set_id(Cybertrain::Cast.int(value))
         when :title then @title = Cybertrain::Cast.str(value)
         when :body then @body = Cybertrain::Cast.str_or_nil(value)
         when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
@@ -776,6 +777,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       def write_attribute(name, value)
         attribute_written!(name)
         case name
+        when :id then set_id(Cybertrain::Cast.int(value))
         when :post_id then @post_id = Cybertrain::Cast.int(value)
         when :author then @author = Cybertrain::Cast.str_or_nil(value)
         when :body then @body = Cybertrain::Cast.str(value)
@@ -1240,6 +1242,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       def write_attribute(name, value)
         attribute_written!(name)
         case name
+        when :id then set_id(Cybertrain::Cast.int(value))
         when :active then @active = Cybertrain::Cast.bool(value)
         when :score then @score = Cybertrain::Cast.float_or_nil(value)
         when :group then @group = Cybertrain::Cast.str_or_nil(value)
@@ -1709,7 +1712,10 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
     def meta
       require_attribute!("meta")
       if @meta.equal?(Cybertrain::Cast::JSON_PENDING)
-        @meta = Cybertrain::Cast.hash_or_nil(@meta__json)
+        value = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
+        return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+
+        @meta = value
         @meta__json = nil
       end
       @meta
@@ -1719,12 +1725,45 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
     def extras
       require_attribute!("extras")
       if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
-        @extras = Cybertrain::Cast.json_hash(@extras__json)
+        value = Cybertrain::Cast.lazy_json_hash(@extras__json)
+        return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+
+        @extras = value
         @extras__json = nil
       end
       @extras
     end
   RUBY
+end
+
+test "a json column has <column>_before_type_cast, and write_attribute sets the id (issue #368)" do
+  source = phase2_source
+  assert_includes source, indent_body(<<~'RUBY')
+    def meta_before_type_cast
+      require_attribute!("meta")
+      Cybertrain::Cast.pending_json_text(@meta, @meta__json)
+    end
+  RUBY
+  assert_includes source, indent_body(<<~'RUBY')
+    def extras_before_type_cast
+      require_attribute!("extras")
+      Cybertrain::Cast.pending_json_text(@extras, @extras__json)
+    end
+  RUBY
+  assert_lines(source, ["when :id then set_id(Cybertrain::Cast.int(value))"])
+  refute_line(source, "def title_before_type_cast")
+end
+
+test "a json column's before_type_cast reader is left out when a column has its name" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table "labels" do |t|
+      t.json "data"
+      t.string "data_before_type_cast"
+    end
+  end
+  source = Cybertrain::Gen::ModelsEmitter.emit(definition.table("labels"), definition, [], [])
+  assert_equal 1, source.scan("def data_before_type_cast\n").size
+  assert_includes source, "require_attribute!(\"data_before_type_cast\")"
 end
 
 test "read_attribute calls a json column's reader with self., so a column named name is not the parameter" do

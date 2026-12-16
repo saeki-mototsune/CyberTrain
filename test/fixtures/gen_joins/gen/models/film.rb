@@ -370,6 +370,7 @@ class Film < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :studio_id then @studio_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str(value)
     when :year then @year = Cybertrain::Cast.int_or_nil(value)
