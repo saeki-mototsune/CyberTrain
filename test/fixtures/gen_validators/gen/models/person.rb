@@ -244,6 +244,7 @@ class Person < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :first_name then @first_name = Cybertrain::Cast.str_or_nil(value)
     when :last_name then @last_name = Cybertrain::Cast.str_or_nil(value)
     when :email then @email = Cybertrain::Cast.str_or_nil(value)

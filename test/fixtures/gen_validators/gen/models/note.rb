@@ -169,6 +169,7 @@ class Note < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :person_id then @person_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
     end

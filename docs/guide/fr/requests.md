@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 0644aba7fdc366bfa34336deaccd4a758ecf48a0c2ef972308e8828ec444a167
+source_sha256: ef05382e5a5c5764cfe4e92940cb03ae18550f91c23ee41f21bb05edf856aade
 ---
 # Requêtes
 
@@ -169,7 +169,11 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 
 Le collecteur (`Cybertrain::FormatCollector`) a `html`, `json`, `turbo_stream`, `csv`, `xml`, `text` et `any`. La première déclaration qui correspond exécute son bloc aussitôt, si bien que le bloc voit les variables d’instance de l’action&nbsp;; une déclaration sans bloc rend le template de l’action pour ce format (`show.html.erb` dans le layout, `show.turbo_stream.erb` sans). Quand aucune ne correspond, la réponse est `406 Not Acceptable`. `any` correspond à tout format sauf `:unknown`. Turbo soumet un formulaire en demandant `text/vnd.turbo-stream.html, text/html`&nbsp;: une telle requête a le format `:turbo_stream`, et une action sans `format.turbo_stream` répond par son `format.html`, comme dans Rails (une extension `.turbo_stream` ne demande que ce format). Le même repli couvre tout `Accept` qui liste `text/html` ou `*/*` à côté d’un format autre que html&nbsp;: un client qui envoie `application/json, text/plain, */*` à une action qui n’a qu’un template html reçoit le html, pas une 406. Le repli exécute le bloc une seconde fois, pour html, donc une instruction du bloc autre que les lignes `format.` s’exécute deux fois&nbsp;: gardez dans le bloc les seules lignes `format.`. Une entrée avec `q=0` refuse son type&nbsp;: `application/json, text/html;q=0` ne reçoit pas de html, qu’il y ait `*/*` à côté ou non.
 
-Une réponse dont le format vient de `Accept` (pas d’extension, un en-tête `Accept` envoyé) porte `Vary: Accept`, fusionné dans le `Vary` que l’action a posé, pour qu’un navigateur ou un cache ne serve jamais le html d’une URL à une requête de son JSON ou de son Turbo Stream&nbsp;; un chemin avec extension n’en reçoit pas.
+Une réponse dont le format vient de `Accept` (pas d’extension, un en-tête `Accept` envoyé) porte `Vary: Accept`, fusionné dans le `Vary` que l’action a posé, pour qu’un navigateur ou un cache ne serve jamais le html d’une URL à une requête de son JSON ou de son Turbo Stream&nbsp;; un chemin avec extension n’en reçoit pas. L’en-tête vient avec le rendu, comme dans Rails&nbsp;: chaque `render`, le rendu implicite, `respond_to` et son 406, et le 304 de `fresh_when`&nbsp;; `head` et `redirect_to` n’en ajoutent pas. Le code qui s’exécute après le rendu peut le retirer. Un contrôleur dont les actions répondent dans un seul format quel que soit `Accept` (une API JSON) peut le supprimer dans un `after_action`, et un `after_action` dans `ApplicationController` le supprime pour toute l’application&nbsp;:
+
+```ruby
+after_action { |c| c.response.drop_header("Vary") }
+```
 
 Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; le html ne change pas. JSON n’a pas de templates&nbsp;: une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`).
 

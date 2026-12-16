@@ -193,6 +193,7 @@ class Post < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     end
     nil

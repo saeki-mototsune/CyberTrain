@@ -239,7 +239,17 @@ its type: `application/json, text/html;q=0` gets no html, with or without
 A response whose format came from `Accept` (no extension, an `Accept`
 header sent) carries `Vary: Accept`, merged into a `Vary` the action set,
 so a browser or cache never hands the html of a URL to a request for its
-JSON or Turbo Stream; a path with an extension gets none.
+JSON or Turbo Stream; a path with an extension gets none. The header comes
+with the render, as in Rails: every `render`, the implicit render,
+`respond_to` and its 406, and the 304 of `fresh_when`; `head` and
+`redirect_to` add none. Code that runs after the render can take it away.
+A controller whose actions answer one format whatever the `Accept` (a JSON
+API) can drop it in an `after_action`, and one in `ApplicationController`
+drops it for the whole application:
+
+```ruby
+after_action { |c| c.response.drop_header("Vary") }
+```
 
 Without `respond_to`, an action renders `<action>.<format>.erb` when it
 exists (`create.turbo_stream.erb`, no layout, the format's content type)

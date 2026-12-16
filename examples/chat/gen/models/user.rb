@@ -452,6 +452,7 @@ class User < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :email_address then @email_address = Cybertrain::Cast.str(value)
     when :password_digest then @password_digest = Cybertrain::Cast.str(value)
     when :failed_attempts then @failed_attempts = Cybertrain::Cast.int(value)

@@ -256,6 +256,7 @@ class Article < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
     when :author_id then @author_id = Cybertrain::Cast.int(value)

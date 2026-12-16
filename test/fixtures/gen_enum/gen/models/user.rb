@@ -249,6 +249,7 @@ class User < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :role then role__enum_assign(value)
     when :status then status__enum_assign(value)

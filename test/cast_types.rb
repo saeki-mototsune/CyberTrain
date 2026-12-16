@@ -160,4 +160,43 @@ test "Cast.date coexists with the schema DSL's t.date" do
   assert_equal 5, Cast.date_or_nil("2026-10-05").day
 end
 
+# Issue #368: Cast.time pairs with time_or_nil as Cast.date with
+# date_or_nil, the epoch for what time_or_nil answers nil.
+test "time answers time_or_nil's Time, and the epoch where it answers nil" do
+  assert_equal Time.utc(2026, 10, 5, 9, 0, 0), Cast.time("2026-10-05T09:00:00Z")
+  assert_equal Time.utc(2026, 10, 5, 9, 0, 0), Cast.time(Time.utc(2026, 10, 5, 9, 0, 0))
+  assert_equal Time.at(1_791_190_800).utc, Cast.time(1_791_190_800)
+  assert_equal Time.at(0).utc, Cast.time(nil)
+  assert_equal Time.at(0).utc, Cast.time("not a time")
+  assert_equal "1970-01-01 00:00:00", Cast.sql_datetime(Cast.time(""))
+end
+
+# Issue #368: a json column's stored value whatever its root, and the
+# reader's parse, which leaves a root that is not an object unread.
+test "json_value parses any root; lazy_json_hash keeps a root that is not an object pending" do
+  list = Cast.array(Cast.json_value('[1, "a"]'))
+  assert_equal 2, list.size
+  assert_equal 1, Cast.int(list[0])
+  assert_equal "a", Cast.str(list[1])
+  assert_equal "x", Cast.str(Cast.json_value('"x"'))
+  assert_equal 3, Cast.int(Cast.json_value("3"))
+  assert_equal 1, Cast.int(Cast.hash(Cast.json_value('{"n": 1}'))["n"])
+  assert_nil Cast.json_value(nil)
+  assert_nil Cast.json_value("")
+  assert_nil Cast.json_value("[1,")
+  assert_nil Cast.json_value("null")
+
+  assert_equal 1, Cast.int(Cast.lazy_json_hash('{"n": 1}')["n"])
+  assert Cast.lazy_json_hash("[1]").equal?(Cast::JSON_PENDING)
+  assert Cast.lazy_json_hash("3").equal?(Cast::JSON_PENDING)
+  assert Cast.lazy_json_hash("[1,").equal?(Cast::JSON_PENDING)
+  refute Cast.lazy_json_hash("").equal?(Cast::JSON_PENDING)
+  assert_equal({}, Cast.lazy_json_hash(""))
+  assert_equal({}, Cast.lazy_json_hash(nil))
+  assert_nil Cast.lazy_json_hash_or_nil(nil)
+  assert_nil Cast.lazy_json_hash_or_nil("")
+  assert Cast.lazy_json_hash_or_nil('"x"').equal?(Cast::JSON_PENDING)
+  assert_equal "y", Cast.str(Cast.lazy_json_hash_or_nil('{"x": "y"}')["x"])
+end
+
 Cybertrain::Test.run!

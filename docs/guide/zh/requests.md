@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 0644aba7fdc366bfa34336deaccd4a758ecf48a0c2ef972308e8828ec444a167
+source_sha256: ef05382e5a5c5764cfe4e92940cb03ae18550f91c23ee41f21bb05edf856aade
 ---
 # 请求
 
@@ -157,7 +157,11 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 
 收集器（`Cybertrain::FormatCollector`）有 `html`、`json`、`turbo_stream`、`csv`、`xml`、`text` 和 `any`。第一个匹配的声明会立即运行它的块，因此块能看到动作的实例变量；没有块的声明会渲染该格式的动作模板（`show.html.erb` 在布局中，`show.turbo_stream.erb` 不带布局）。一个都不匹配时，响应是 `406 Not Acceptable`。`any` 匹配除 `:unknown` 以外的任何格式。Turbo 提交表单时请求 `text/vnd.turbo-stream.html, text/html`：这样的请求格式是 `:turbo_stream`，没有 `format.turbo_stream` 的动作会像 Rails 那样通过它的 `format.html` 响应（`.turbo_stream` 扩展名只请求该格式）。同样的回退适用于任何在非 html 格式旁边列出 `text/html` 或 `*/*` 的 `Accept`：客户端向只有 html 模板的动作发送 `application/json, text/plain, */*`，得到的是 html，而不是 406。回退会为 html 把块再运行一次，所以块中 `format.` 行以外的语句会运行两次：块里只放 `format.` 行。带 `q=0` 的条目表示拒绝该类型：对 `application/json, text/html;q=0`，无论旁边有没有 `*/*`，都不会返回 html。
 
-格式来自 `Accept` 的响应（没有扩展名、发送了 `Accept` 头）带有 `Vary: Accept`，并与动作已设置的 `Vary` 合并，这样浏览器或缓存不会把某个 URL 的 html 交给请求其 JSON 或 Turbo Stream 的请求；带扩展名的路径则没有。
+格式来自 `Accept` 的响应（没有扩展名、发送了 `Accept` 头）带有 `Vary: Accept`，并与动作已设置的 `Vary` 合并，这样浏览器或缓存不会把某个 URL 的 html 交给请求其 JSON 或 Turbo Stream 的请求；带扩展名的路径则没有。和 Rails 一样，这个头随渲染而来：每次 `render`、隐式渲染、`respond_to` 及其 406，以及 `fresh_when` 的 304；`head` 和 `redirect_to` 不加。渲染之后运行的代码可以去掉它。无论 `Accept` 如何都只以一种格式应答的控制器（JSON API）可以在 `after_action` 中去掉它，放在 `ApplicationController` 中则对整个应用生效：
+
+```ruby
+after_action { |c| c.response.drop_header("Vary") }
+```
 
 没有 `respond_to` 时，动作在 `<action>.<format>.erb` 存在时渲染它（`create.turbo_stream.erb`，不带布局，使用该格式的内容类型），不存在时以 406 响应；html 和以前一样。JSON 没有模板：动作用 `render json:` 返回 JSON。在块中，`render :edit` 渲染该块所匹配格式的模板（`format.turbo_stream` 中是 `edit.turbo_stream.erb`）。
 

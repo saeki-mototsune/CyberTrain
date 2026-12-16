@@ -544,6 +544,14 @@ module Cybertrain
 
           src << (lazy_json?(c) ? lazy_json_reader(c) : column_reader(c))
         end
+        # A json column's text reader, unless a column reader or an
+        # association already has the name.
+        taken = dirty_taken_names(table, plans)
+        table.columns.each do |c|
+          next unless lazy_json?(c) && !taken.include?(before_type_cast_name(c))
+
+          src << before_type_cast_reader(c)
+        end
         enums.each { |e| src << EnumEmitter.enum_instance_source(model, e) }
         src << emit_date_presence(table)
         src << emit_decimal_range(table)
@@ -619,6 +627,8 @@ module Cybertrain
         src << "  def write_attribute(name, value)\n"
         src << "    attribute_written!(name)\n"
         src << "    case name\n"
+        # The id, as set_id sets it (issue #368).
+        src << "    when :id then set_id(Cybertrain::Cast.int(value))\n"
         table.columns.each do |c|
           if enum_names.include?(c.name)
             src << "    when #{attribute_keys(c.name)} then #{c.name}__enum_assign(value)\n"
@@ -954,17 +964,41 @@ module Cybertrain
         src
       end
 
-      # The reader of a json column (lazy_json?).
+      # The reader of a json column (lazy_json?). Stored text whose root is
+      # not an object (`[1]`, `"x"`, text that is not JSON) is left unread
+      # (D160): Cast.lazy_json_hash answers JSON_PENDING for it, and the
+      # reader answers a fresh `{}` (Cast.empty_hash) without keeping it,
+      # so `save` writes the text back and before_type_cast_reader answers
+      # it. Such a column is parsed on every call of the reader.
       def self.lazy_json_reader(column)
         ivar = ivar_name(column.name)
         text = json_text_ivar(column.name)
+        helper = column.null ? "lazy_json_hash_or_nil" : "lazy_json_hash"
         src = +"  def #{reader_name(column.name)}\n"
         src << "    require_attribute!(\"#{column.name}\")\n"
         src << "    if #{ivar}.equal?(Cybertrain::Cast::JSON_PENDING)\n"
-        src << "      #{ivar} = Cybertrain::Cast.#{cast_for(column)}(#{text})\n"
+        src << "      value = Cybertrain::Cast.#{helper}(#{text})\n"
+        src << "      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)\n"
+        src << "\n"
+        src << "      #{ivar} = value\n"
         src << "      #{text} = nil\n"
         src << "    end\n"
         src << "    #{ivar}\n"
+        src << "  end\n\n"
+        src
+      end
+
+      # `meta_before_type_cast`, a json column's JSON text (D160), as Rails'
+      # `<attribute>_before_type_cast` answers it for a loaded record: the
+      # stored text while the column is unread (whatever its root:
+      # Cast.json_value parses it), else the JSON of the value read or
+      # assigned (Cast.pending_json_text, what save writes); nil for NULL.
+      def self.before_type_cast_name(column) = reader_name(column.name) + "_before_type_cast"
+
+      def self.before_type_cast_reader(column)
+        src = +"  def #{before_type_cast_name(column)}\n"
+        src << "    require_attribute!(\"#{column.name}\")\n"
+        src << "    Cybertrain::Cast.pending_json_text(#{ivar_name(column.name)}, #{json_text_ivar(column.name)})\n"
         src << "  end\n\n"
         src
       end

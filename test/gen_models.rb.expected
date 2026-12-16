@@ -13,6 +13,8 @@ ok   attribute_or_method? answers the names the three readers answer, one when p
 ok   integer, float, boolean, date and datetime casts
 ok   decimal reads as Float, json as Hash and date as Date
 ok   a json column keeps its text in load_row and parses it on the reader's first call (issue #358)
+ok   a json column has <column>_before_type_cast, and write_attribute sets the id (issue #368)
+ok   a json column's before_type_cast reader is left out when a column has its name
 ok   read_attribute calls a json column's reader with self., so a column named name is not the parameter
 ok   a column whose ivar is a json column's text ivar is refused
 ok   to_row rounds a decimal to its scale, writes json as text and a date through to_sql
@@ -125,4 +127,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-127 tests, 1176 assertions, 0 failures
+129 tests, 1182 assertions, 0 failures

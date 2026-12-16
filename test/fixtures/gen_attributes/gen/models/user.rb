@@ -73,10 +73,18 @@ class User < Cybertrain::Model
   def settings
     require_attribute!("settings")
     if @settings.equal?(Cybertrain::Cast::JSON_PENDING)
-      @settings = Cybertrain::Cast.hash_or_nil(@settings__json)
+      value = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
+      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+
+      @settings = value
       @settings__json = nil
     end
     @settings
+  end
+
+  def settings_before_type_cast
+    require_attribute!("settings")
+    Cybertrain::Cast.pending_json_text(@settings, @settings__json)
   end
 
   def initialize(attrs = {})
@@ -149,6 +157,7 @@ class User < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :email then @email = User.normalize_email__norm(Cybertrain::Cast.str_or_nil(value))
     when :phone then @phone = User.normalize_phone__norm(Cybertrain::Cast.str_or_nil(value))
     when :name then @name = User.normalize_name__norm(Cybertrain::Cast.str_or_nil(value))

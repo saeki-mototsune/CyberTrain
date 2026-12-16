@@ -771,3 +771,5 @@ test "auth settings and their checks" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- prints the settings table, which lists every setting the program declares, other tests' included (D143)

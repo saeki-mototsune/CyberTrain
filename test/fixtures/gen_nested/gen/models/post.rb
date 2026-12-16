@@ -196,6 +196,7 @@ class Post < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :comments_attributes then assign_comments_attributes__nested(value)
     when :summary_attributes then assign_summary_attributes__nested(value)

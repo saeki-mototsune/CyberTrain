@@ -86,3 +86,5 @@ test "runner --check reports gen/migrations.rb stale after a new migration file 
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- gen writes extra files for the models and features other tests load, so its directory checks differ (D143)

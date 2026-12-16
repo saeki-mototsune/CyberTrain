@@ -326,6 +326,7 @@ class Room < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :kind then @kind = Cybertrain::Cast.str(value)
     when :messages_count then @messages_count = Cybertrain::Cast.int(value)

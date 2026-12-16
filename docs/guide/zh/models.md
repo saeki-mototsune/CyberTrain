@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 99870f05f77a6d05ee4934d294a775cd918c8f26a6b580638373fd47951332f5
+source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
 ---
 # 模型与数据库
 
@@ -113,7 +113,7 @@ end
 | `t.json :meta, default: "{}"` | `JSON` | 以 String 为键的 Hash |
 | `t.binary` | `BLOB` | 字节组成的 String（[二进制列](#binary-columns)） |
 
-允许 NULL 的列，其属性也可以是 nil。`new`、`update` 和 `write_attribute` 会转换传入的值（整数列中的 `"42"` 变成 `42`，日期列中的 `"2026-10-05"` 变成 Date）；直接的 writer `post.price = ...` 不转换。SQLite 的 INTEGER 是 64 位的，所以 `t.bigint` 只是换了名字的整数列。`t.datetime :x, precision: 6` 可以接受；每个 datetime 都保留微秒。
+允许 NULL 的列，其属性也可以是 nil。`new`、`update` 和 `write_attribute` 会转换传入的值（整数列中的 `"42"` 变成 `42`，日期列中的 `"2026-10-05"` 变成 Date）；直接的 writer `post.price = ...` 不转换。`write_attribute(:id, 5)`（以及 `Post.new(id: 5)`）像 `set_id` 一样设置 id，这样用 `pluck` 出的列手工组装的记录也有 id；新记录的 `save` 仍由数据库决定它的 id。SQLite 的 INTEGER 是 64 位的，所以 `t.bigint` 只是换了名字的整数列。`t.datetime :x, precision: 6` 可以接受；每个 datetime 都保留微秒。
 
 `default:` 是 SQL 字面量文本，与 `db/schema.rb` 的写法相同：`"0"`、`"false"`、`"'draft'"`，空字符串则是 `"''"`。空白的值（`default: ""`，Rails 中空字符串的写法）会被拒绝，抛出指明 `"''"` 的 `ArgumentError`，而不会写出数据库无法读取的 `DEFAULT`。
 
@@ -139,7 +139,17 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-赋入不合法的 JSON 文本会变成 `{}`。不支持以 Array 为根：把它存在 `text` 列中，用 `Cast.array` 读取。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
+赋入不合法的 JSON 文本会变成 `{}`。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
+
+根不是对象的存储值（由 Rails 或手工写入的 `[1, 2]`、`"x"`、`3`）通过 Hash reader 读作 `{}`，而 Rails 返回那个 Array 或标量。该列随后保持存储时的样子：保存记录时会把它的文本原样写回。`meta_before_type_cast` 无论根是什么都返回存储的文本（NULL 为 nil），`Cybertrain::Cast.json_value` 把它解析为其中的值：
+
+```ruby
+event.meta                                                  # => {}
+event.meta_before_type_cast                                 # => "[1, 2]"
+Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
+```
+
+一旦该列作为对象被读取或被赋值，`meta_before_type_cast` 返回那个 Hash 的 JSON，也就是 `save` 写入的内容（Rails 返回所赋的 Hash 本身）。只有 json 列有 `_before_type_cast` reader。不支持写入根不是对象的值：把这样的值存在 `text` 列中。
 
 json 列在其读取方法第一次被调用时才解析，而不是在加载行时，与 Rails 的反序列化方式相同：一个列表如果从不读取所加载行中的某个大 json 列（包括经由 `includes` 加载的行），就不必为解析它付出代价。保存一条既未读取也未赋值 json 列的记录时，会把存储的文本原样写回；该列上的验证会读取它，因而会解析它。`app/models` 中的代码通过读取方法（`meta`、`self.meta`）读取该列，而不是通过 ivar：在第一次读取或赋值之前，`@meta` 里是一个占位值。
 
@@ -164,7 +174,7 @@ done
 
 ### 解析时间
 
-`Time.iso8601(text)`、`Time.rfc2822(text)` 和 `Time.strptime(text, format)` 以 Ruby 的名字提供，遇到无法读取的文本都会抛出 `ArgumentError`。`strptime` 接受 `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%`（`%Z` 只接受 `UTC`、`GMT` 或 `Z`）。`Time.at(ms / 1000.0)` 把毫秒纪元转成 Time。反方向的 `time.iso8601`（要毫秒用 `iso8601(3)`）、`xmlschema`、`httpdate` 和 `rfc2822` 不需要 `require "time"`：框架已经加载了 Ruby 的 time 库。
+`Time.iso8601(text)`、`Time.rfc2822(text)` 和 `Time.strptime(text, format)` 以 Ruby 的名字提供，遇到无法读取的文本都会抛出 `ArgumentError`。`strptime` 接受 `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%`（`%Z` 只接受 `UTC`、`GMT` 或 `Z`）。`Time.at(ms / 1000.0)` 把毫秒纪元转成 Time。反方向的 `time.iso8601`（要毫秒用 `iso8601(3)`）、`xmlschema`、`httpdate` 和 `rfc2822` 不需要 `require "time"`：框架已经加载了 Ruby 的 time 库。`Cybertrain::Cast.time_or_nil(v)` 读取 Time、纪元秒数或上述文本而不抛出异常（其他情况为 nil），`Cast.time(v)` 是同样的读取，用于必须是 Time 的值：在 `time_or_nil` 返回 nil 的地方返回纪元 1970-01-01 00:00:00 UTC，就像 `Cast.date` 回退到 1970-01-01。
 
 ### 时间与时区
 

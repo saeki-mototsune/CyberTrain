@@ -290,6 +290,65 @@ test "a json column is parsed on its first read, not when the row is loaded" do
   assert_equal 4, Cybertrain::Cast.int(children[0].extras["w"])
 end
 
+# Issue #368: a json column whose stored root is not an object reads as
+# {} through its Hash reader, stays unread (so save writes its text back),
+# and its stored text and value are reached through
+# <column>_before_type_cast and Cast.json_value.
+test "a json column's before_type_cast answers its stored text whatever its root" do
+  reset_tables
+  post = Post.create(title: "Roots")
+  comment = Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "a")
+  Cybertrain::DB.with do |c|
+    c.execute("UPDATE comments SET extras = ? WHERE id = ?", ["[1, 2]", comment.id])
+    c.execute("UPDATE posts SET meta = ? WHERE id = ?", ['"x"', post.id])
+  end
+  read = Comment.find(comment.id)
+  assert_equal "[1, 2]", read.extras_before_type_cast
+  assert_equal({}, read.extras)
+  assert_equal "[1, 2]", read.extras_before_type_cast
+  list = Cybertrain::Cast.array(Cybertrain::Cast.json_value(read.extras_before_type_cast))
+  assert_equal 2, list.size
+  assert_equal 2, Cybertrain::Cast.int(list[1])
+  refute read.extras_changed?
+  read.commenter = "bea"
+  assert read.save
+  raw = Cybertrain::DB.with { |c| c.execute("SELECT extras FROM comments WHERE id = ?", [comment.id]) }
+  assert_equal "[1, 2]", Cybertrain::Cast.str(raw[0]["extras"])
+
+  meta = Post.find(post.id)
+  assert_equal '"x"', meta.meta_before_type_cast
+  assert_equal "x", Cybertrain::Cast.str(Cybertrain::Cast.json_value(meta.meta_before_type_cast))
+  assert_equal({}, meta.meta)
+
+  # An object root: the stored text until read, then the JSON of the value
+  # (what save writes); an assignment replaces it; NULL is nil.
+  Cybertrain::DB.with { |c| c.execute("UPDATE comments SET extras = ? WHERE id = ?", ['{"a": 1}', comment.id]) }
+  obj = Comment.find(comment.id)
+  assert_equal '{"a": 1}', obj.extras_before_type_cast
+  obj.extras["b"] = 2
+  assert_equal '{"a":1,"b":2}', obj.extras_before_type_cast
+  obj.extras = { "c" => 3 }
+  assert_equal '{"c":3}', obj.extras_before_type_cast
+  Cybertrain::DB.with { |c| c.execute("UPDATE posts SET meta = NULL WHERE id = ?", [post.id]) }
+  assert_nil Post.find(post.id).meta_before_type_cast
+  assert_raises(Cybertrain::MissingAttributeError) { Post.select(:title).find(post.id).meta_before_type_cast }
+end
+
+# Issue #368: write_attribute(:id, v) sets the id, as set_id does, so a
+# record built by hand from plucked columns has one.
+test "write_attribute(:id) and assign_attributes(id:) set the id" do
+  reset_tables
+  post = Post.create(title: "Plucked")
+  built = Post.new
+  built.write_attribute(:id, post.id)
+  assert_equal post.id, built.id
+  assert_equal post.id, built.read_attribute(:id)
+  built.write_attribute(:id, post.id.to_s)
+  assert_equal post.id, built.id
+  assert_equal 7, Post.new(id: 7, title: "x").id
+  assert_equal 0, Post.new(id: nil).id
+end
+
 # select (issue #358): the records load the named columns and id; a column
 # left out raises on read, is not in attributes / to_json, and is not
 # written by save; writing it through write_attribute (update) loads it.

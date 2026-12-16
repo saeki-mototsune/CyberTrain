@@ -212,6 +212,7 @@ class Casting < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :film_id then @film_id = Cybertrain::Cast.int(value)
     when :genre_id then @genre_id = Cybertrain::Cast.int(value)
     end

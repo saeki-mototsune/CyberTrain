@@ -264,6 +264,7 @@ class Membership < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :room_id then @room_id = Cybertrain::Cast.int(value)
     when :user_id then @user_id = Cybertrain::Cast.int(value)
     when :involvement then @involvement = Cybertrain::Cast.str(value)

@@ -252,6 +252,7 @@ class Article < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
     when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)

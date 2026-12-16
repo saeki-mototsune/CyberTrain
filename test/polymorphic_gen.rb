@@ -23,3 +23,5 @@ test "the checked-in gen/models files match the emitter (fixture stale otherwise
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- the gen model scan sees other tests' model classes, whose associations name columns its fixture lacks (D143)

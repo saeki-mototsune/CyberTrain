@@ -223,6 +223,7 @@ class Tag < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :post_ids then assign_post_ids__assoc(value)
     end

@@ -188,7 +188,9 @@ schema` writes `db/schema.rb` from the database without migrating
 A nullable column's attribute may also be nil. `new`, `update` and
 `write_attribute` cast what they are given (`"42"` into an integer column is
 `42`, `"2026-10-05"` into a date column is a Date); the plain writer
-`post.price = ...` does not. SQLite's INTEGER is 64-bit, so `t.bigint` is an
+`post.price = ...` does not. `write_attribute(:id, 5)` (and `Post.new(id: 5)`)
+sets the id, as `set_id` does, for a record built by hand from `pluck`ed
+columns; `save` of a new record still lets the database choose its id. SQLite's INTEGER is 64-bit, so `t.bigint` is an
 integer column under another name. `t.datetime :x, precision: 6` is accepted;
 every datetime keeps microseconds.
 
@@ -238,10 +240,27 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Assigned text that is not valid JSON becomes `{}`. An Array at the root is
-not supported: store it in a `text` column and read it with `Cast.array`.
-`where` on a json column raises `ArgumentError`, and `pluck` answers its
-stored text.
+Assigned text that is not valid JSON becomes `{}`. `where` on a json column
+raises `ArgumentError`, and `pluck` answers its stored text.
+
+A stored value whose root is not an object (`[1, 2]`, `"x"`, `3`, written by
+Rails or by hand) reads as `{}` through the Hash reader, where Rails answers
+the Array or the scalar. The column then stays as it was stored: saving the
+record writes its text back. `meta_before_type_cast` answers the stored text
+whatever its root (nil for NULL), and `Cybertrain::Cast.json_value` parses it
+into whatever value it holds:
+
+```ruby
+event.meta                                                  # => {}
+event.meta_before_type_cast                                 # => "[1, 2]"
+Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
+```
+
+Once the column has been read as an object or assigned, `meta_before_type_cast`
+answers the JSON of that Hash, what `save` writes (Rails answers the assigned
+Hash itself). Only json columns have the `_before_type_cast` reader. Writing
+a root that is not an object is not supported: store such a value in a `text`
+column.
 
 A json column is parsed the first time its reader is called, not when the
 row is loaded, as Rails deserializes it: a list that never reads a large
@@ -311,6 +330,10 @@ cannot read. `strptime` takes `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s
 millisecond epoch into a Time. The other way, `time.iso8601` (and
 `iso8601(3)` for milliseconds), `xmlschema`, `httpdate` and `rfc2822` need
 no `require "time"`: the framework requires Ruby's time library.
+`Cybertrain::Cast.time_or_nil(v)` reads a Time, epoch seconds or that text
+without raising (nil for anything else), and `Cast.time(v)` is the same for a
+value that must be a Time: the epoch, 1970-01-01 00:00:00 UTC, where
+`time_or_nil` answers nil, as `Cast.date` falls back to 1970-01-01.
 
 ### Times and the time zone
 

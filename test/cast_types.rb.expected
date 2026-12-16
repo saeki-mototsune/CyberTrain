@@ -12,4 +12,6 @@ ok   json_hash reads a json cell as a Hash, {} for anything it cannot
 ok   parse_json answers nil for a malformed document and for one nested too deeply
 ok   a Date binds as its text and reads back from a DATE column
 ok   Cast.date coexists with the schema DSL's t.date
-14 tests, 73 assertions, 0 failures
+ok   time answers time_or_nil's Time, and the epoch where it answers nil
+ok   json_value parses any root; lazy_json_hash keeps a root that is not an object pending
+16 tests, 100 assertions, 0 failures

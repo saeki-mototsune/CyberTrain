@@ -430,6 +430,16 @@ methods and the error classes are the same. Three things differ:
   an `AUTH` line, is refused with `Mailer::ProtocolError` (`does not offer
   AUTH PLAIN`).
 
+### From 0.5: requests
+
+`Vary: Accept` is now added when the response is rendered, as in Rails,
+and no longer after the `after_action`s
+([Formats and `respond_to`](requests.md#formats-and-respond_to)). An
+`after_action` can drop it with `response.drop_header("Vary")`. A response
+answered with `head` or `redirect_to`, or by a `rescue_from` handler that
+renders nothing, no longer carries it. A test that expected it there
+changes.
+
 ## From 0.5.0 to 0.5.1
 
 ### From 0.5.0: error reports

@@ -221,6 +221,7 @@ class Note < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
     when :notable_type then @notable_type = Cybertrain::Cast.str_or_nil(value)
     when :notable_id then @notable_id = Cybertrain::Cast.int_or_nil(value)

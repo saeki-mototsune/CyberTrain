@@ -184,6 +184,20 @@ module Cybertrain
       end
     end
 
+    # {Cast.time_or_nil} for a NOT NULL value: the Time it answers, or the
+    # epoch (`1970-01-01 00:00:00 UTC`) where it answers nil (nil, a String
+    # that is not a time, an Integer out of range), as {Cast.date} falls
+    # back to 1970-01-01 and {Cast.hash} to `{}`.
+    # @example
+    #   at = Cybertrain::Cast.time(args["at"])
+    # @param v [Time, Integer, String, nil]
+    # @return [Time]
+    # @api public
+    def self.time(v)
+      t = time_or_nil(v)
+      t.nil? ? Time.at(0).utc : t
+    end
+
     # The value to bind for a column: a Time in the storage format
     # ({Cast.sql_datetime}), a Date as `YYYY-MM-DD`, a Hash as its JSON
     # text ({Cast.json_text}), booleans as 1/0; nil, Integer, Float and
@@ -612,6 +626,63 @@ module Cybertrain
         text = v.to_s
         text.empty? ? nil : hash(parse_json(text))
       else hash(v)
+      end
+    end
+
+    # The JSON value `text` holds, whatever its root: a Hash, an Array, a
+    # String, an Integer, a Float, true, false or nil (JSON `null`); nil
+    # too for nil, `""` and text that is not JSON. The value is boxed, as
+    # every parsed JSON value is: narrow it with {Cast.array}, {Cast.hash},
+    # {Cast.int} or {Cast.str}. With a json column's `<column>_before_type_cast`
+    # it reads a stored value whose root is not an object (D160).
+    # @example
+    #   tags = Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
+    # @param text [String, nil]
+    # @return [Object]
+    # @api public
+    def self.json_value(text)
+      return nil if text.nil?
+
+      s = text.to_s
+      s.empty? ? nil : parse_json(s)
+    end
+
+    # What a json column's reader parses its stored text into (D160): the
+    # object's Hash ({Cast.hash}), `{}` for nil or `""`, and {JSON_PENDING}
+    # for text whose root is not an object (an Array, a scalar, text that
+    # is not JSON). The reader keeps such a column unread, so `save` writes
+    # its text back and `<column>_before_type_cast` answers it.
+    # @param text [String, nil]
+    # @return [Hash{String => Object}]
+    # @api private
+    def self.lazy_json_hash(text)
+      return empty_hash if text.nil?
+
+      s = text.to_s
+      return empty_hash if s.empty?
+
+      object_or_pending(parse_json(s))
+    end
+
+    # {Cast.lazy_json_hash} for a nullable column: nil for nil and `""`.
+    # @param text [String, nil]
+    # @return [Hash{String => Object}, nil]
+    # @api private
+    def self.lazy_json_hash_or_nil(text)
+      return nil if text.nil?
+
+      s = text.to_s
+      return nil if s.empty?
+
+      object_or_pending(parse_json(s))
+    end
+
+    # A parsed JSON value's Hash ({Cast.hash}), or {JSON_PENDING} when it
+    # is not a Hash.
+    def self.object_or_pending(v)
+      case v
+      when Hash then hash(v)
+      else JSON_PENDING
       end
     end
 

@@ -271,3 +271,5 @@ test "the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, 
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its ScriptedConnection subclasses the MySQL DB::Connection, whose initialize the SQLite driver other tests load redefines (D143)

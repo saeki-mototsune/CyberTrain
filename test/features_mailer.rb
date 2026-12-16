@@ -19,3 +19,5 @@ test "Mailer is defined and checks an address" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- checks that no feature hook is registered, but the subsystems other tests load register theirs (D143)
