@@ -1,5 +1,5 @@
 ---
-source_sha256: 1ea25ca144ffc809718f98bf0dd5f7febcfd2da2cd6d0d8aa02746d13f28347f
+source_sha256: c41892429c644cf02c1971fa2ce3355ef8a136d4477b3d3136520badd0491363
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -150,7 +150,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | Rails | CyberTrain |
 | --- | --- |
 | `rails console`、`rails dbconsole` | `./<app> console` はモデルに対してテンプレートの式言語を評価する（Spinel には `eval` がないので Ruby ではない）。`./<app> dbconsole` は `sqlite3`（MySQL では `mysql`）を開く（[コンソール](background-and-operations.md#the-console)）。開発環境では `cybertrain console` が Fluxpinel で動く IRB（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)） |
-| `rails runner`、`lib/tasks/*.rake` | `bin/<app>.rb` に `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }`：`./<app> name ARGS` でデータベースに接続した状態で実行される |
+| `rails runner`、`lib/tasks/*.rake` | Rake の DSL（`namespace`、`desc`、`task`）で書いた `lib/tasks/*.rake` をバイナリに組み込む：`./<app> ns:name ARGS` でデータベースに接続した状態でタスクを実行する（[タスク](background-and-operations.md#tasks)） |
 | `config/application.rb` がアプリの使う railtie を require する | `bin/<app>.rb` と `bin/db.rb` が `cybertrain/core` とアプリの使う[サブシステム](#subsystems)を require する。`require "cybertrain"` はそのすべて |
 | コードを編集すると、動いているアプリが取り込む | Ruby の変更は CRuby のプレビューからすぐに反映され、ビルドが終わるとコンパイル済みのバイナリがポートを引き継ぐ（`cybertrain server`） |
 | ビューを編集しても再読み込みは不要 | 同じ — 開発環境ではビューはリクエストごとにディスクからパースされる |

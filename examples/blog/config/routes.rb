@@ -13,7 +13,7 @@ Cybertrain::Routes.draw do
     articles.resources :comments, only: [:create, :destroy]
   end
 
-  # Under /admin, for admins only (User#admin?, set with `./blog user admin
+  # Under /admin, for admins only (User#admin?, set with `./blog user:admin
   # EMAIL`): the article list and its delete buttons
   # (Admin::ArticlesController, gated by the AdminGate concern, whose
   # before_action is the Authentication concern's require_admin) and the

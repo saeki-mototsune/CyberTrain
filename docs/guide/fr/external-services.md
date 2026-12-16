@@ -1,6 +1,6 @@
 ---
 description: "Les sorties de CyberTrain : HTTP avec HttpClient (flux, gzip, Server-Sent Events), flux WebSocket.subscribe et e-mail avec Mailer."
-source_sha256: 83bbd41df2943126a93994fe1e48c605df88b8c416ef727c4345d8ec7a9a92fe
+source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -310,7 +310,7 @@ l’`instance_exec` d’un bloc conservé (spikes/NOTES.md, règle 2).
 
 - **Quand ils s’exécutent.** Les flux démarrent quand le binaire sert, comme le
   scheduler ([Tâches de fond](background-and-operations.md#background-work))&nbsp;;
-  les commandes `migrate`, `db ...`, `Main.command` et
+  les commandes `migrate`, `db ...`, les [tâches](background-and-operations.md#tasks) et
   `Cybertrain::Test::Client` ne les démarrent jamais. `./<app> feeds [NAME...]`
   les fait tourner dans un processus à part, tous ou ceux nommés ([Rôles des
   processus](background-and-operations.md#process-roles)). Avec

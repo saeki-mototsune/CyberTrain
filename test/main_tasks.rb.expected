@@ -1,0 +1,101 @@
+ok   a task runs with the arguments after its name
+ok   the database is connected with a pool of one, then disconnected
+aborts: nothing to do
+ok   exit and abort in a task give the exit status
+broken failed: no such table: no_such_table (sql: SELECT * FROM no_such_table)
+backup failed: nothing to back up
+raises failed: a plain exception
+ok   an exception becomes an error line and exit 1
+ok   Rake's name[a,b] gives the arguments too
+ok   prerequisites run first, each once
+ok   a prerequisite gets the arguments it shares by name
+needs failed: key not found: :what
+ok   fetch without a default raises KeyError for a missing argument
+Circular dependency detected: TOP => loop:a => loop:b => loop:a
+ok   a cycle of prerequisites is an error
+raises failed: a plain exception
+ok   a failing prerequisite stops the task
+aborts: nothing to do
+Don't know how to build task 'no:such'
+ok   Tasks.invoke runs a task in this process, with the database already connected
+user failed: cannot open database no/such/dir/x.sqlite3: unable to open database file (rc 14)
+ok   a database that cannot be opened is a DB::Error too
+ok   a task can render a partial, path helpers included
+embedded_broken failed: _broken.html.erb:1: 'if' without a condition
+ok   in production a task parses embedded templates only when it renders them
+ok   a task runs in the configured time zone
+error: time_zone "Mars/Olympus_Mons" is not a known time zone
+error: time_zone "Mars/Olympus_Mons" is not a known time zone
+ok   an unknown time zone is refused before a task or console runs
+ok   a task logs in the configured format
+ok   a task logs at the configured level
+error: log_level must be :debug, :info, :warn, :error, :fatal or :none (got :verbose)
+error: log_level must be :debug, :info, :warn, :error, :fatal or :none (got :verbose)
+error: log_format must be :text or :json (got :xml)
+ok   an unknown log level or format is refused before a task or console runs
+ok   a task waits for the error reports it made before it returns
+error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/blog.rb
+error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/blog.rb
+ok   a telemetry DSN this program cannot send is refused before a task or console runs
+ok   server? is false for a task's name
+Usage:
+  ./blog [server [PORT]]   start the server
+  ./blog migrate           apply pending migrations
+  ./blog db COMMAND        migrate | rollback [N] | status | schema | schema:dump | create
+                           backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
+  ./blog console           evaluate expressions over the models (help inside)
+  ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
+  ./blog backup[path]         raise a DB::Error itself
+  ./blog broken               run SQL that fails
+  ./blog embedded_broken      render a partial that does not parse
+  ./blog embedded_greet[name] render an embedded partial
+  ./blog greet[name]          render a partial
+  ./blog log_line             log one line
+  ./blog report               report an error it rescued
+  ./blog report:all[format]   every report
+  ./blog report:two           the second report
+  ./blog status[code]         exit with CODE as the status
+  ./blog today                record Time.zone and Date.current
+  ./blog user[email]          create a user: EMAIL
+  ./blog help
+  ./blog backup[path]         raise a DB::Error itself
+  ./blog broken               run SQL that fails
+  ./blog embedded_broken      render a partial that does not parse
+  ./blog embedded_greet[name] render an embedded partial
+  ./blog greet[name]          render a partial
+  ./blog log_line             log one line
+  ./blog report               report an error it rescued
+  ./blog report:all[format]   every report
+  ./blog report:two           the second report
+  ./blog status[code]         exit with CODE as the status
+  ./blog today                record Time.zone and Date.current
+  ./blog user[email]          create a user: EMAIL
+ok   help and -T list the tasks that have a desc, sorted
+ok   built-in, numeric, empty and taken names are refused
+schema dump skipped (no db/ directory here)
+Status  Migration ID    Migration Name
+Unknown command 'frobnicate'
+Usage:
+  ./blog [server [PORT]]   start the server
+  ./blog migrate           apply pending migrations
+  ./blog db COMMAND        migrate | rollback [N] | status | schema | schema:dump | create
+                           backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
+  ./blog console           evaluate expressions over the models (help inside)
+  ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
+  ./blog backup[path]         raise a DB::Error itself
+  ./blog broken               run SQL that fails
+  ./blog embedded_broken      render a partial that does not parse
+  ./blog embedded_greet[name] render an embedded partial
+  ./blog greet[name]          render a partial
+  ./blog log_line             log one line
+  ./blog report               report an error it rescued
+  ./blog report:all[format]   every report
+  ./blog report:two           the second report
+  ./blog status[code]         exit with CODE as the status
+  ./blog today                record Time.zone and Date.current
+  ./blog user[email]          create a user: EMAIL
+  ./blog help
+ok   the built-ins still work next to the tasks
+25 tests, 102 assertions, 0 failures

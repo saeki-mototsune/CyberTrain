@@ -1,5 +1,5 @@
 ---
-source_sha256: 67b6ecaababb58fdb5fe241c4051593d6cb98aa5df50fbf14b83928a3ef73db0
+source_sha256: 5fb0d099028c0d27faaba256dd92ce7d9f2fa53c1710e97e732fb6630f0e8c59
 title: ガイド
 description: "CyberTrain のガイド一覧。ブログを一歩ずつ作るチュートリアル、応用チュートリアル、モデルからテストまでフレームワークの分野ごとのガイド。"
 ---
@@ -18,7 +18,7 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**アセット**](assets.md) — ダイジェスト付きのスタイルシート、画像、JavaScript、CSS の `url()`、ヘルパー、インポートマップ、配信と保持
 - [**国際化**](i18n.md) — `config/locales` の辞書、`t` と `l`、遅延ルックアップ、複数形、リクエストごとのロケールの選び方、翻訳されるバリデーションメッセージ、同梱の英語と日本語
 - [**設定**](configuration.md) — `config/app.rb`、環境変数、タイムゾーン
-- [**バックグラウンド処理と運用**](background-and-operations.md) — ジョブクラス、再試行、`every` と `cron` のタスク、ジョブページ、`worker` と `feeds` のプロセスの役割、キャッシュストア、コンソール、バックアップ、ヘルスチェック
+- [**バックグラウンド処理と運用**](background-and-operations.md) — ジョブクラス、再試行、`every` と `cron` のタスク、ジョブページ、`worker` と `feeds` のプロセスの役割、キャッシュストア、コンソール、`lib/tasks` の Rake タスク、バックアップ、ヘルスチェック
 - [**ログとエラー報告**](logs-and-errors.md) — ログの行、レベルと JSON 行、リクエスト ID とタグ、`Cybertrain.error`、サブスクライバーとフィルター、エラーコレクターへの送信
 - [**リアルタイム**](realtime.md) — Server-Sent Events または WebSocket の上の Turbo Streams、アクション・ジョブ・フィードからのブロードキャスト、署名付きストリーム名、フィードのヘルス
 - [**外向きの HTTP、WebSocket フィード、メール**](external-services.md) — ストリーミング・gzip・Server-Sent Events の `HttpClient`、タイマーと再起動の `WebSocket.subscribe`、HTML メールと `deliver_later` の `Mailer`

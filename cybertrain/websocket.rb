@@ -12,7 +12,7 @@
 # Requiring this file registers a Background service, so Application#serve
 # starts the feeds ({WebSocket.start!}) after the scheduler and stops them
 # ({WebSocket.stop!}) at shutdown; `./<app> migrate`, `db ...`,
-# Main.command and Test::Client never do. Each subscription gets one
+# a task and Test::Client never do. Each subscription gets one
 # thread, started through a method (spikes/NOTES.md rule 21), that:
 #
 # 1. connects ({Client.connect}) and calls `on_open` (an exception there is

@@ -375,7 +375,7 @@ An application made for SQLite moves by changing the line in both files
 - with authentication, by running `cybertrain generate authentication`
   again with the flags it was generated with (`--invite-only`,
   `--confirmable`) and `--force`. It rewrites the files whose MySQL form
-  differs: `app/commands/user_command.rb` and
+  differs: `lib/tasks/user.rake` and
   `test/integration/first_run_test.rb` (they connect to `database_url`, not
   `database_path`), `app/models/user.rb` (the lockout UPDATE, in MySQL's
   order of assignment, and with `--confirmable` the confirmation's
@@ -506,14 +506,15 @@ table) raises `Cybertrain::DB::Error` instead and commits nothing. The
 process that runs jobs creates `cybertrain_jobs` when it starts; for the
 others (or for jobs enqueued before that process first starts), create the
 tables once outside a transaction after the first `migrate`, for instance
-with an operational command:
+with a [task](background-and-operations.md#tasks) run as
+`./<app> install_tables`:
 
-```ruby bin/<app>.rb (excerpt)
-Cybertrain::Main.command("install_tables", "create the framework's tables") do |argv|
+```ruby lib/tasks/install_tables.rake
+desc "Create the framework's tables"
+task :install_tables do
   Cybertrain::Job.install!
   Cybertrain::Stream.install!
   Cybertrain::Cache.install!
-  0
 end
 ```
 
@@ -596,7 +597,7 @@ offset 0, which is every Time the framework hands out, is shown in the
 zone; a Time that carries another offset of its own
 (`time.getlocal("+05:30")`) keeps it unless `zone:` is given; a Date is
 shown as it is. Cron tasks without `tz:` follow the zone too, unless `scheduler_tz` is set. A
-registered command (`Main.command`), `./<app> jobs` and `./<app> console`
+task (`lib/tasks`), `./<app> jobs` and `./<app> console`
 install the zone before they run as well, and refuse an unknown one as boot
 does, with `error: time_zone "Mars/Base" is not a known time zone` and exit
 status 1, before the database is opened. In `cybertrain test` every test

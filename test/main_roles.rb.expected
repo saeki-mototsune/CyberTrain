@@ -12,6 +12,7 @@ Usage:
                            prune [--before DAYS]
   ./blog console           evaluate expressions over the models (help inside)
   ./blog dbconsole         open the sqlite3 shell on the database
+  ./blog -T                list the tasks (lib/tasks)
   ./blog help
 ok   help lists worker and feeds
 => test environment

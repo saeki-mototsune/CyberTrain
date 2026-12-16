@@ -6,7 +6,6 @@
 # in three minutes) would answer the eleventh attempt first, so every
 # attempt here forgets its counts (Cybertrain::RateLimit.reset_all!).
 require "test_helper"
-require_relative "../../app/commands/user_command"
 
 class LockoutTest < ActionDispatch::IntegrationTest
   WRONG = "<p class=\"alert\">Try another email address or password.</p>"
@@ -89,7 +88,7 @@ class LockoutTest < ActionDispatch::IntegrationTest
   test "./APP user EMAIL PASSWORD clears a lock" do
     lock_out("one@example.com")
     assert User.find(@user.id).locked?
-    assert_equal 0, UserCommand.run(["one@example.com", "an0ther-s3cr3t"])
+    assert_equal 0, Cybertrain::Tasks.invoke("user", ["one@example.com", "an0ther-s3cr3t"])
     assert_nil User.find(@user.id).locked_until
     assert_equal 0, User.find(@user.id).failed_attempts
     Cybertrain::RateLimit.reset_all!
@@ -99,7 +98,7 @@ class LockoutTest < ActionDispatch::IntegrationTest
     # Some failures, no lock: the count is cleared too.
     two = users(:two)
     3.times { attempt_sign_in("wrong-password", "two@example.com") }
-    assert_equal 0, UserCommand.run(["two@example.com", "an0ther-s3cr3t"])
+    assert_equal 0, Cybertrain::Tasks.invoke("user", ["two@example.com", "an0ther-s3cr3t"])
     assert_equal 0, User.find(two.id).failed_attempts
   end
 

@@ -102,7 +102,7 @@ def parity_engine(mode)
   when "test"
     Cybertrain::Views.configure(PARITY_ROOT, cache: true)
   else
-    # eager: false, as Main.command configures it: the table holds
+    # eager: false, as a task's runner (Main.run_task) configures it: the table holds
     # templates that do not parse, which an eager build refuses whole.
     Cybertrain::Views.configure_embedded(parity_sources, eager: false)
   end

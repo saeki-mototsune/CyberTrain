@@ -4,18 +4,15 @@ require_relative "../config/app"     # so it comes before the config
 require_relative "../gen/app"
 require_relative "../gen/migrations"
 
-# Operational commands: `./blog NAME ARGS...` runs the block with
-# Cybertrain::DB connected (pool of 1) and exits with its value;
-# `./blog help` lists them.
-#   Cybertrain::Main.command("prune", "delete old comments") do |argv|
-#     Cybertrain::DB.with { |c| c.execute("DELETE FROM comments WHERE created_at < date('now', '-30 days')") }
-#     0
-#   end
+# Tasks: lib/tasks/*.rake (Rake's namespace, desc and task; `cybertrain
+# generate task NAME ACTION` writes one), which gen/app.rb loads, run as
+# `./blog NAME ARGS...` with Cybertrain::DB connected (pool of 1);
+# `./blog -T` lists them.
 
 # A job, to see which process runs jobs (README, "Deploying with Kamal"):
-# `./blog touch 12` enqueues it from its own process, and `./blog worker`
-# (or `./blog server`, unless CYBERTRAIN_WORKER=0) runs it and logs the
-# article's title.
+# `./blog touch 12` (lib/tasks/touch.rake) enqueues it from its own
+# process, and `./blog worker` (or `./blog server`, unless
+# CYBERTRAIN_WORKER=0) runs it and logs the article's title.
 # A title is visitor-supplied text: a newline in it would start a line of
 # its own in the log, so control characters are shown as spaces.
 def log_text(text)
@@ -30,17 +27,8 @@ Cybertrain::Job.handle("touch") do |payload|
   Cybertrain.logger.info("touch: article #{payload}: #{title}")
 end
 
-Cybertrain::Main.command("touch", "enqueue a touch job for an article ID (run by the worker)") do |argv|
-  payload = argv.empty? ? "0" : argv[0].to_s
-  id = Cybertrain::Job.enqueue("touch", payload)
-  puts "enqueued touch job #{id} for article #{payload}"
-  0
-end
-
-# `./blog user EMAIL [PASSWORD]`, `./blog user admin EMAIL` and
-# `./blog user unadmin EMAIL`, and a WARN line at boot while no user exists
-# (cybertrain generate authentication --invite-only).
-require_relative "../app/commands/user_command"
+# A WARN line at boot while no user exists (cybertrain generate
+# authentication --invite-only; UserCommand is in lib/tasks/user.rake).
 UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV)
 
 exit(Cybertrain::Main.run("blog", ARGV,

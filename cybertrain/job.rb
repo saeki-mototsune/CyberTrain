@@ -65,7 +65,7 @@ module Cybertrain
   # @api public
   module Job
     # One registered handler. Distinctive accessor names and no #call
-    # (spikes/NOTES.md rules 10/34/40), like Main::Command.
+    # (spikes/NOTES.md rules 10/34/40), like Tasks::Task.
     class Handler
       # handler_run_block: the Proc that runs a job, given its {Job::Run}
       # ({Job.handle}'s payload block is wrapped in one).
@@ -390,7 +390,7 @@ module Cybertrain
     end
 
     # Adds a job: a `queued` row that the worker runs at or after `run_at`.
-    # Callable from an action, a {Main.command} block or a handler, in any
+    # Callable from an action, a task (lib/tasks) or a handler, in any
     # process connected to the database, whether or not it runs the worker.
     # Inside a {DB.transaction} block the row is part of the transaction, so
     # a job is only enqueued if the work that asked for it commits.
@@ -633,7 +633,7 @@ module Cybertrain
     end
 
     # Works through due jobs, at most `limit` of them, one after another on
-    # the calling thread (a {Main.command} that drains the queue, or a
+    # the calling thread (a task that drains the queue, or a
     # test). Returns how many it claimed.
     # @param now [Integer] epoch seconds
     # @param limit [Integer]

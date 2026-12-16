@@ -407,6 +407,11 @@ end
   ([Internationalization](i18n.md)).
 - Configuration: `config/app.rb` and environment variables, in place of
   `config/environments/*.rb` and credentials ([Configuration](configuration.md)).
+- Rake tasks: `lib/tasks/*.rake` keep their `namespace`, `desc` and `task`
+  lines, and a `rails runner` script becomes a task. Read an argument as
+  `args[:email]`, not `args.email`, keep the code outside the tasks to
+  `def`s, modules and constants, and run a task as `./<app> user:admin
+  EMAIL` ([Tasks](background-and-operations.md#tasks)).
 
 Run `cybertrain server` while porting: Ruby changes answer at once from a
 CRuby preview, and a change Spinel cannot compile shows its compiler output

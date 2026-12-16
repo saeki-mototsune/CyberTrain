@@ -44,6 +44,7 @@ module Cybertrain
           ["app/models/.keep", ""],
           ["app/helpers/.keep", ""],
           ["app/jobs/.keep", ""],
+          ["lib/tasks/.keep", ""],
           ["app/assets/stylesheets/application.css", Templates.style_css],
           ["app/assets/images/.keep", ""],
           ["app/javascript/application.js", Templates.application_js],

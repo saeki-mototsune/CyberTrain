@@ -245,7 +245,7 @@ generator wrote the `Authentication` concern
 (`app/controllers/concerns/authentication.rb`, included by
 `ApplicationController`), the `User` and `Session` models, their
 controllers and views (`app/views/sessions/`, `passwords/`, `accounts/`,
-`setup/`), the user command (`app/commands/user_command.rb`), the users
+`setup/`), the user command (`lib/tasks/user.rake`), the users
 fixtures (`test/fixtures/users.yml`), `sign_in_as`
 (`test/support/session_test_helper.rb`) and the tests
 `test/models/user_test.rb`, `test/controllers/sessions_controller_test.rb`,
@@ -279,15 +279,15 @@ fixtures (`test/fixtures/users.yml`), `sign_in_as`
   ```
 
 - **The admin.** Neither way makes the user an admin. Make them one with
-  `./blog user admin EMAIL` (`./blog user unadmin EMAIL` takes it back; a
+  `./blog user:admin EMAIL` (`./blog user:unadmin EMAIL` takes it back; a
   signed-in browser sees the change on its next request):
 
   ```sh
-  cybertrain spin run blog -- user admin ann@example.com
+  cybertrain spin run blog -- user:admin ann@example.com
   ```
 
   On Kamal, run the commands in the web container:
-  `kamal app exec --reuse "./blog user admin ann@example.com"`. More
+  `kamal app exec --reuse "./blog user:admin ann@example.com"`. More
   writers are made the same way, with `./blog user EMAIL`; only the ones you
   make admins see `/admin`.
 - **Mail.** The password reset mails a link (`deliver_later`, so the

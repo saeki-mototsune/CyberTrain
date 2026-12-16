@@ -55,7 +55,8 @@ with two names, and its `name` answers the real one
 | `db/migrate/*.rb` | {Cybertrain::Migration::Base}, {Cybertrain::Schema::TableDef} |
 | `Cybertrain::WebSocket.subscribe("trades", url).on_open { ... }.on_message { ... }` in `config/app.rb` | {Cybertrain::WebSocket} (`require "cybertrain/websocket"`): {Cybertrain::WebSocket.subscribe}, {Cybertrain::WebSocket::Subscription}, {Cybertrain::WebSocket::Connection}, {Cybertrain::WebSocket.feed_status}; one connection: {Cybertrain::WebSocket::Client}; {Cybertrain::Background} |
 | `config/app.rb` | {Cybertrain.configure}, {Cybertrain::Config} |
-| `exit(Cybertrain::Main.run(...))`, `Cybertrain::Main.command("name", "what it does") { ... }` in `bin/<app>.rb` | {Cybertrain::Main.run}, {Cybertrain::Main.command} |
+| `exit(Cybertrain::Main.run(...))` in `bin/<app>.rb` | {Cybertrain::Main.run} |
+| `task :admin, [:email] do \|t, args\| ... end` in `lib/tasks/*.rake`, `Cybertrain::Tasks.invoke("user:admin", [email])` in a test | {Cybertrain::Tasks.invoke}, {Cybertrain::Tasks::Task}, {Cybertrain::Tasks::Arguments} |
 | `class NotifyJob < Cybertrain::Job::Base`, `NotifyJob.perform_later(...)`, `Cybertrain::Scheduler.cron(...)` | {Cybertrain::Job::Base}, {WelcomeJob} (generated), {Cybertrain::Job}, {Cybertrain::Scheduler}, {Cybertrain::Cron} (`require "cybertrain/jobs"`) |
 | `Cybertrain::Cache.fetch(key, expires_in: 60) { ... }` | {Cybertrain::Cache} (`require "cybertrain/cache"`) |
 | `turbo_stream_from @article`, `Cybertrain::Stream.broadcast_append_to(...)` | {Cybertrain::Stream} (`require "cybertrain/streams"`) |

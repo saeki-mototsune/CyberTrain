@@ -104,7 +104,7 @@ test "a failed boot after a good one leaves the first Application's pool, and de
   refute Cybertrain::DB.connected?
 end
 
-# Test::Client, the console and Main.command go through #boot and #call and
+# Test::Client, the console and a task go through #boot and #call and
 # never through a role runner (D67), so they cannot start a service.
 test "booting and serving a request in-process starts no service and claims no role" do
   Cybertrain::Runtime.reset!

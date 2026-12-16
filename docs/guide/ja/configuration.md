@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 63ac16c39a1515045380e03288e4caf332b504a8a77df5cf67c0be2b687134c6
+source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
 ---
 # 設定
 
@@ -187,7 +187,7 @@ require "cybertrain/mysql"   # すべてのサブシステム。"cybertrain/core
 
 SQLite 向けに作ったアプリケーションは、2 つのファイルのこの行を変え（データは SQLite のファイルに残ります）、さらに次のようにして移ります：
 
-- 認証があれば、生成したときのフラグ（`--invite-only`、`--confirmable`）と `--force` を付けて `cybertrain generate authentication` をもう一度実行します。MySQL の形が違うファイルが書き直されます：`app/commands/user_command.rb` と `test/integration/first_run_test.rb`（`database_path` ではなく `database_url` に接続する）、`app/models/user.rb`（ロックアウトの UPDATE を MySQL の代入順で。`--confirmable` では、確認の重複をクラス `Cybertrain::DB::UniqueViolation` で rescue する）、`test/controllers/accounts_controller_test.rb`（テーブルの DDL と、拒否された削除のエラークラス）、`--invite-only` では `app/controllers/setup_controller.rb`（最初のユーザーの確認をロックする読み取りで行う：[モデルとデータベース](models.md#mysql)）、`--confirmable` では `test/controllers/confirmations_controller_test.rb`（競合を起こすトリガー）。その後に手を入れたファイルは差分を読んでください。
+- 認証があれば、生成したときのフラグ（`--invite-only`、`--confirmable`）と `--force` を付けて `cybertrain generate authentication` をもう一度実行します。MySQL の形が違うファイルが書き直されます：`lib/tasks/user.rake` と `test/integration/first_run_test.rb`（`database_path` ではなく `database_url` に接続する）、`app/models/user.rb`（ロックアウトの UPDATE を MySQL の代入順で。`--confirmable` では、確認の重複をクラス `Cybertrain::DB::UniqueViolation` で rescue する）、`test/controllers/accounts_controller_test.rb`（テーブルの DDL と、拒否された削除のエラークラス）、`--invite-only` では `app/controllers/setup_controller.rb`（最初のユーザーの確認をロックする読み取りで行う：[モデルとデータベース](models.md#mysql)）、`--confirmable` では `test/controllers/confirmations_controller_test.rb`（競合を起こすトリガー）。その後に手を入れたファイルは差分を読んでください。
 - `Dockerfile`、`config/deploy.yml`、`.kamal/secrets`、`.github/workflows/ci.yml` に、`new --database=mysql` と同じ変更を加えます：`DATABASE_URL` をシークレットとして渡す、CI に MySQL のサービスを置く、worker のロールをコメントのままにする（後述）。
 
 データベースは `DATABASE_URL` が指すものです（`database_url`。`config/app.rb` が実行される前に読まれます）：
@@ -216,14 +216,14 @@ export DATABASE_URL='mysql://app:PASSWORD@shop.abc123.ap-northeast-1.rds.amazona
 
 `cybertrain test` はテストの前に `DATABASE_URL` が指すデータベースを空にしてマイグレーションし直します。そのため、名前が `_test` で終わらないデータベース、`test` 以外の環境、テーブルはあるのに目印のテーブル `cybertrain_test_marker` がないデータベースは拒否します（目印は空のデータベースに作ります）。データベースを作ったり削除したりはしません。`NAME_test` を一度作り（その URL で `db create`、またはプロバイダーのコンソール）、テストの実行時にその URL を export してください。テストの合間にテーブルを空にしてフィクスチャを入れ直します。MySQL では、空にする処理がフィクスチャを入れる前にコミットされる（id のリセットが DDL だから）ので、読み込みに失敗したフィクスチャはテーブルを空のまま残します。`generate authentication --confirmable` を使うと、テスト用データベースのユーザーには `TRIGGER` 権限が必要です。確認のテストがトリガーを作るからです。
 
-フレームワークのテーブル（ジョブ、ストリーム、キャッシュ、リース、スケジューラの時刻表、フィードの状態）は `db/schema.rb` になく、`db migrate` も作りません。SQLite と同じく、それぞれの機能を最初に使ったときに作られます。MySQL ではトランザクションの中の CREATE TABLE がトランザクションを途中でコミットしてしまうので、`DB.transaction` の中での最初の使用（そのテーブルがまだないデータベースでの、トランザクション内の `Job.enqueue` や `broadcast_*`）は、代わりに `Cybertrain::DB::Error` を投げ、何もコミットしません。ジョブを実行するプロセスは起動時に `cybertrain_jobs` を作ります。ほかのテーブル（またはそのプロセスが初めて起動する前に登録されるジョブ）のために、最初の `migrate` の後、トランザクションの外で一度テーブルを作ってください。たとえば運用コマンドで：
+フレームワークのテーブル（ジョブ、ストリーム、キャッシュ、リース、スケジューラの時刻表、フィードの状態）は `db/schema.rb` になく、`db migrate` も作りません。SQLite と同じく、それぞれの機能を最初に使ったときに作られます。MySQL ではトランザクションの中の CREATE TABLE がトランザクションを途中でコミットしてしまうので、`DB.transaction` の中での最初の使用（そのテーブルがまだないデータベースでの、トランザクション内の `Job.enqueue` や `broadcast_*`）は、代わりに `Cybertrain::DB::Error` を投げ、何もコミットしません。ジョブを実行するプロセスは起動時に `cybertrain_jobs` を作ります。ほかのテーブル（またはそのプロセスが初めて起動する前に登録されるジョブ）のために、最初の `migrate` の後、トランザクションの外で一度テーブルを作ってください。たとえば `./<app> install_tables` として実行する[タスク](background-and-operations.md#tasks)で：
 
-```ruby bin/<app>.rb (excerpt)
-Cybertrain::Main.command("install_tables", "create the framework's tables") do |argv|
+```ruby lib/tasks/install_tables.rake
+desc "Create the framework's tables"
+task :install_tables do
   Cybertrain::Job.install!
   Cybertrain::Stream.install!
   Cybertrain::Cache.install!
-  0
 end
 ```
 
@@ -262,7 +262,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`c.time_zone` は IANA の名前を取り（「Tokyo」のような Rails 独自の名前は読みません）、システムにないゾーンでは起動が止まります。値は UTC の瞬間のままです：カラム、`Time.current`、カレンダーのメソッドは UTC の `Time` を返し、`time.hour` は UTC の時です。ゾーンが決めるのはカレンダー（`beginning_of_day` などや `Date.current`。[時刻とタイムゾーン](models.md#times-and-the-time-zone)）と表示です：`l(time)` と `time_tag(time)` は Time をそのゾーンで表示し（`%z` と `%Z` も含む）、`time_tag` の `datetime` はゾーンのオフセット付きの ISO 8601 です（`2026-11-12T05:00:00+09:00`）。`l(time, zone: "America/New_York")` と `time_tag(time, zone: "...")` は 1 つの値を別のゾーンで表示します。オフセット 0 の Time、つまりフレームワークが渡すすべての Time はそのゾーンで表示されます。自分自身の別のオフセットを持つ Time（`time.getlocal("+05:30")`）は、`zone:` を渡さない限りそのオフセットのままです。Date はそのまま表示されます。`tz:` のない cron のタスクも、`scheduler_tz` を設定しない限りこのゾーンに従います。登録されたコマンド（`Main.command`）、`./<app> jobs`、`./<app> console` も実行の前にゾーンを設定し、未知のゾーンは起動と同じく `error: time_zone "Mars/Base" is not a known time zone` を出して、データベースを開く前に終了ステータス 1 で拒否します。`cybertrain test` では、各テストは設定したゾーンで始まります。（`l` の書式は[日付と時刻](i18n.md#dates-and-times)にあります。）
+`c.time_zone` は IANA の名前を取り（「Tokyo」のような Rails 独自の名前は読みません）、システムにないゾーンでは起動が止まります。値は UTC の瞬間のままです：カラム、`Time.current`、カレンダーのメソッドは UTC の `Time` を返し、`time.hour` は UTC の時です。ゾーンが決めるのはカレンダー（`beginning_of_day` などや `Date.current`。[時刻とタイムゾーン](models.md#times-and-the-time-zone)）と表示です：`l(time)` と `time_tag(time)` は Time をそのゾーンで表示し（`%z` と `%Z` も含む）、`time_tag` の `datetime` はゾーンのオフセット付きの ISO 8601 です（`2026-11-12T05:00:00+09:00`）。`l(time, zone: "America/New_York")` と `time_tag(time, zone: "...")` は 1 つの値を別のゾーンで表示します。オフセット 0 の Time、つまりフレームワークが渡すすべての Time はそのゾーンで表示されます。自分自身の別のオフセットを持つ Time（`time.getlocal("+05:30")`）は、`zone:` を渡さない限りそのオフセットのままです。Date はそのまま表示されます。`tz:` のない cron のタスクも、`scheduler_tz` を設定しない限りこのゾーンに従います。タスク（`lib/tasks`）、`./<app> jobs`、`./<app> console` も実行の前にゾーンを設定し、未知のゾーンは起動と同じく `error: time_zone "Mars/Base" is not a known time zone` を出して、データベースを開く前に終了ステータス 1 で拒否します。`cybertrain test` では、各テストは設定したゾーンで始まります。（`l` の書式は[日付と時刻](i18n.md#dates-and-times)にあります。）
 
 ## アップグレード
 

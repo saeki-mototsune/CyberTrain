@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: d890975e9acc5a4795d68a7ab2861fb7338d05eaa1b736a57819e5a917b416c8
+source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
 ---
 # 认证
 
@@ -24,11 +24,11 @@ cybertrain db migrate
 | `app/controllers/concerns/authentication.rb` | `Authentication` 关注点，被包含进 `ApplicationController` |
 | `sessions_controller.rb`、`registrations_controller.rb`（或 `setup_controller.rb`）、`passwords_controller.rb`、`accounts_controller.rb`、`confirmations_controller.rb` | 登录、注册（或第一个用户的页面）、密码重置、账户页面、确认 |
 | `app/mailers/passwords_mailer.rb`、`confirmations_mailer.rb` | 邮件 |
-| `app/commands/user_command.rb` | `./<app> user ...`，由 `bin/<app>.rb` require |
+| `lib/tasks/user.rake` | 任务 `./<app> user ...`、`user:admin` 和 `user:unadmin`（[用户命令](#the-user-command)） |
 | `app/views/...` | 各个页面（每段文本都经过 `t()`）以及 `sessions/_nav` 局部模板 |
 | `test/fixtures/users.yml`、`test/support/session_test_helper.rb`、`test/models/`、`test/controllers/`、`test/integration/` | 夹具用户、`sign_in_as`，以及每个部分的测试（[测试](#testing)） |
 
-以及各进行一次的修改：在 `ApplicationController` 中加入 `include Authentication`、路由、作业页面那一行（[管理员用户](#admin-users-and-the-jobs-page)）、布局中的 nav 局部模板、`bin/<app>.rb` 中的用户命令、`config/app.rb` 中的 `base_url` 设置（[邮件中的链接](#links-in-mails)），以及在 `bin/<app>.rb` 和 `bin/db.rb` 中加入代码用到的子系统的行，除非 `require "cybertrain"` 已经加载了全部：`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`（[子系统](how-it-works.md#subsystems)）。它还会在 `test/test_helper.rb` 中 include `SessionTestHelper`，在已有的脚手架测试和附件测试开头登录 `users(:one)`（[测试](#testing)），并取消 `cybertrain new` 在 `config/deploy.yml` 中留下的 worker 角色的注释，因为邮件由作业线程发送。用相同的选项再次运行不会改变任何东西：已经做过的修改会被找到并跳过，已经与它要写的内容相同的文件保持不变。它会写得不同的文件（你编辑过的，或者旧版生成器或其他选项写的）在没有 `--force` 时绝不会被覆盖，而是打印出它的差异（[再次运行生成器](#running-the-generator-again)、[之后再开启确认](#turning-on-confirmation-later)）。
+以及各进行一次的修改：在 `ApplicationController` 中加入 `include Authentication`、路由、作业页面那一行（[管理员用户](#admin-users-and-the-jobs-page)）、布局中的 nav 局部模板、使用 `--invite-only` 时 `bin/<app>.rb` 中的首次运行警告、`config/app.rb` 中的 `base_url` 设置（[邮件中的链接](#links-in-mails)），以及在 `bin/<app>.rb` 和 `bin/db.rb` 中加入代码用到的子系统的行，除非 `require "cybertrain"` 已经加载了全部：`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`（[子系统](how-it-works.md#subsystems)）。它还会在 `test/test_helper.rb` 中 include `SessionTestHelper`，在已有的脚手架测试和附件测试开头登录 `users(:one)`（[测试](#testing)），并取消 `cybertrain new` 在 `config/deploy.yml` 中留下的 worker 角色的注释，因为邮件由作业线程发送。用相同的选项再次运行不会改变任何东西：已经做过的修改会被找到并跳过，已经与它要写的内容相同的文件保持不变。它会写得不同的文件（你编辑过的，或者旧版生成器或其他选项写的）在没有 `--force` 时绝不会被覆盖，而是打印出它的差异（[再次运行生成器](#running-the-generator-again)、[之后再开启确认](#turning-on-confirmation-later)）。
 
 生成的页面上的文本在框架的英语和日语词典中，使用各自的惰性查找键（`sessions.new.title`、`passwords.create.sent`）；应用可以在 `config/locales/` 中覆盖它们或添加一种语言（[国际化](i18n.md#the-bundled-dictionaries)）。
 
@@ -77,13 +77,13 @@ class ArticlesController < ApplicationController
 
 ## 用户命令
 
-两种模式都会写出 `./<app> user`：
+两种模式都会写出 `./<app> user`、`user:admin` 和 `user:unadmin`，它们是 `lib/tasks/user.rake` 中的[任务](background-and-operations.md#tasks)：
 
 ```shell 终端 — 生产主机
 ./blog user ann@example.com                       # 创建，或设置密码；密码从标准输入读取
 printf '%s' "$PASSWORD" | ./blog user ann@example.com
-./blog user admin ann@example.com                 # 设为管理员
-./blog user unadmin ann@example.com
+./blog user:admin ann@example.com                 # 设为管理员
+./blog user:unadmin ann@example.com
 ```
 
 没有密码参数时，它从标准输入读取一行（在终端上会显示提示；输入会回显），这样密码不会出现在 `ps` 和 shell 历史中。设置密码会让该用户的浏览器退出登录，并解除锁定。使用 `--confirmable` 时，它创建的用户是已确认的。它打印 `created`、`updated`、`admin` 或 `unadmin` 及地址并以 0 退出，或打印用法或错误并以 1 退出。
@@ -129,7 +129,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 
 ## 管理员用户与作业页面
 
-`users.admin`（false）用 `./<app> user admin EMAIL` 设置。除非已登录的用户是管理员，关注点的 `require_admin` 都回答 404：
+`users.admin`（false）用 `./<app> user:admin EMAIL` 设置。除非已登录的用户是管理员，关注点的 `require_admin` 都回答 404：
 
 ```ruby app/controllers/concerns/admin_gate.rb（节选，examples/blog）
 module AdminGate
@@ -153,7 +153,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 - 应用自己写的 `jobs_page` 行保持不变。已经带有 `skip_before_action: :require_authentication` 的行视为已绘制；对其他行，生成器会提示加上它。要得到 404，请把这一行写成 `jobs_page "...", before_action: :require_admin, skip_before_action: :require_authentication`（gen 会拒绝没有 `before_action:` 的跳过）。
 - 当 `ApplicationController` 自己定义了 `require_admin` 时，这个方法会在每个控制器中取代关注点的方法。生成器在插入 `include Authentication` 时会这样提示（`warn  app/controllers/application_controller.rb defines require_admin itself: ...`），并且不带跳过地绘制作业页面（`jobs_page "/admin/jobs", before_action: :require_admin`），这样那里也先运行 `require_authentication`。要使用关注点的方法，请删除它。
 - 失败或被丢弃的邮件作业会在其行中保留邮件，而作业页面会显示行的参数：管理员可以在链接有效期间在那里读到重置或确认链接。这个页面只对管理员开放，而管理员本来就可以操作任何账户。
-- `/setup` 和用户命令创建的是普通用户；用 `./<app> user admin EMAIL` 把第一个用户设为管理员。
+- `/setup` 和用户命令创建的是普通用户；用 `./<app> user:admin EMAIL` 把第一个用户设为管理员。
 
 ## 留给应用的部分
 
@@ -204,7 +204,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | `test/controllers/confirmations_controller_test.rb` | 确认（使用 `--confirmable` 时） |
 | `test/integration/remember_me_test.rb` | 第 15 天和第 30 天、空闲上限 |
 | `test/integration/lockout_test.rb` | 锁定和它的一小时 |
-| `test/integration/admin_test.rb` | `require_admin`、`user admin` |
+| `test/integration/admin_test.rb` | `require_admin`、`user:admin` |
 
 时间用 `travel_to` 和 `travel` 推进（不会把任何行往回改时间），邮件用 `assert_emails` 和 `perform_enqueued_jobs` 从 `Cybertrain::Mailer.deliveries` 中读取。在认证之后生成的脚手架会在其控制器测试开头登录 `users(:one)`；对于在认证之前生成的，生成器会把 `sign_in_as users(:one)` 插入该测试的 `setup`（`generate attachment` 的集成测试的 `setup` 也一样）；你改写过的 `setup` 保持不变，请自己在那里加上这一行。在一个由早先的生成器写过测试的应用中再次运行（`test/authentication.rb`、`admin.rb`、`remember_me.rb`、`lockout.rb`、`passwords.rb`、`accounts.rb`、`confirmations.rb`、`test/support/app_test.rb`、`test/support/authentication_helpers.rb`），生成器会指出每个文件以及替代它的文件；`--force` 会删除它们。
 

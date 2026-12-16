@@ -18,7 +18,7 @@ module Cybertrain
   # Application#serve calls {Background.start_all} right after
   # Scheduler.start! (the database is connected, the port bound and
   # `SPINEL_WORKERS` set: spikes/NOTES.md rule 22) and {Background.stop_all}
-  # right after Scheduler.stop!. `./<app> migrate`, `db ...`, Main.command
+  # right after Scheduler.stop!. `./<app> migrate`, `db ...`, a task (lib/tasks)
   # and Test::Client never start them. The same pattern as
   # Net.tls_connector: a do-nothing default here, the real one in the file
   # that is required only by the programs that use it (so a program that

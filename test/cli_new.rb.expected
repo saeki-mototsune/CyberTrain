@@ -13,6 +13,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -68,6 +69,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -107,6 +109,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -152,6 +155,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -192,6 +196,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -230,6 +235,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -270,6 +276,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -308,6 +315,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -351,6 +359,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -391,6 +400,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -469,8 +479,9 @@ Usage:
       SessionsController and RegistrationsController with their views
       (their texts in the bundled en and ja dictionaries), the routes,
       the jobs page behind require_admin, and tests. `./NAME user
-      EMAIL` creates a user (password from stdin), `./NAME user admin
-      EMAIL` makes one an admin, `user unadmin EMAIL` takes it back.
+      EMAIL` creates a user (password from stdin), `./NAME user:admin
+      EMAIL` makes one an admin, `user:unadmin EMAIL` takes it back
+      (lib/tasks/user.rake).
       --invite-only: no sign-up page. The first user is created with
       the user command, or at /setup, which answers only to this
       machine, only with the one-time token the server's boot warning
@@ -509,6 +520,11 @@ Usage:
       application mailer and mailer layouts when they are missing.
       Send with NameMailer.action.deliver_later once `spin run gen`
       has written gen/mailers.rb.
+  cybertrain generate task NAMESPACE [action ...] [--force]
+      Add tasks: lib/tasks/NAMESPACE.rake (Rake's namespace, desc and
+      task, one empty task per action) and a test running each. The
+      app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
+      lists them.
   cybertrain db migrate
       Generate, apply pending migrations (build/bin/db migrate,
       built like gen), generate again.
@@ -649,8 +665,9 @@ Usage:
       SessionsController and RegistrationsController with their views
       (their texts in the bundled en and ja dictionaries), the routes,
       the jobs page behind require_admin, and tests. `./NAME user
-      EMAIL` creates a user (password from stdin), `./NAME user admin
-      EMAIL` makes one an admin, `user unadmin EMAIL` takes it back.
+      EMAIL` creates a user (password from stdin), `./NAME user:admin
+      EMAIL` makes one an admin, `user:unadmin EMAIL` takes it back
+      (lib/tasks/user.rake).
       --invite-only: no sign-up page. The first user is created with
       the user command, or at /setup, which answers only to this
       machine, only with the one-time token the server's boot warning
@@ -689,6 +706,11 @@ Usage:
       application mailer and mailer layouts when they are missing.
       Send with NameMailer.action.deliver_later once `spin run gen`
       has written gen/mailers.rb.
+  cybertrain generate task NAMESPACE [action ...] [--force]
+      Add tasks: lib/tasks/NAMESPACE.rake (Rake's namespace, desc and
+      task, one empty task per action) and a test running each. The
+      app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
+      lists them.
   cybertrain db migrate
       Generate, apply pending migrations (build/bin/db migrate,
       built like gen), generate again.
@@ -828,8 +850,9 @@ Usage:
       SessionsController and RegistrationsController with their views
       (their texts in the bundled en and ja dictionaries), the routes,
       the jobs page behind require_admin, and tests. `./NAME user
-      EMAIL` creates a user (password from stdin), `./NAME user admin
-      EMAIL` makes one an admin, `user unadmin EMAIL` takes it back.
+      EMAIL` creates a user (password from stdin), `./NAME user:admin
+      EMAIL` makes one an admin, `user:unadmin EMAIL` takes it back
+      (lib/tasks/user.rake).
       --invite-only: no sign-up page. The first user is created with
       the user command, or at /setup, which answers only to this
       machine, only with the one-time token the server's boot warning
@@ -868,6 +891,11 @@ Usage:
       application mailer and mailer layouts when they are missing.
       Send with NameMailer.action.deliver_later once `spin run gen`
       has written gen/mailers.rb.
+  cybertrain generate task NAMESPACE [action ...] [--force]
+      Add tasks: lib/tasks/NAMESPACE.rake (Rake's namespace, desc and
+      task, one empty task per action) and a test running each. The
+      app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
+      lists them.
   cybertrain db migrate
       Generate, apply pending migrations (build/bin/db migrate,
       built like gen), generate again.
@@ -1026,4 +1054,4 @@ ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-33 tests, 722 assertions, 0 failures
+33 tests, 723 assertions, 0 failures

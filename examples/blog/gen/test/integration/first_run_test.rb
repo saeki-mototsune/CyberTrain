@@ -3,7 +3,6 @@
 # this machine and with the token the boot warning prints, while no user
 # exists; then `./blog user`.
 
-require_relative "../../../app/commands/user_command"
 
 class FirstRunTest < ActionDispatch::IntegrationTest; def setup; super; setup_first_run_test_1; nil; end
   # /setup answers only while no user exists: these tests start without

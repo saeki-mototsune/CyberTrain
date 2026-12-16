@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 9af623e103fa39d5d8be8c95bb3a0fa568147b92104f468df31475083cfe368c
+source_sha256: ff9ee639d98cd6d6b2199271aa43ef3297355a9bb5b129e477eafa063efce0e3
 ---
 # Переход с Rails
 
@@ -254,5 +254,6 @@ end
 - Ассеты: структура — как у Propshaft и importmap-rails, `cybertrain importmap pin` вместо `bin/importmap pin` ([Ассеты](assets.md)).
 - Переводы: `config/locales/*.yml` и `t(".title")` сохраняют свои ключи ([Интернационализация](i18n.md)).
 - Конфигурация: `config/app.rb` и переменные окружения вместо `config/environments/*.rb` и credentials ([Конфигурация](configuration.md)).
+- Задачи Rake: в `lib/tasks/*.rake` строки `namespace`, `desc` и `task` остаются как есть, а скрипт `rails runner` становится задачей. Читайте аргумент как `args[:email]`, а не `args.email`, ограничьте код вне задач `def`, модулями и константами и запускайте задачу как `./<app> user:admin EMAIL` ([Задачи Rake](background-and-operations.md#tasks)).
 
 Во время переноса держите запущенным `cybertrain server`: изменения Ruby сразу отвечают из предпросмотра на CRuby, а изменение, которое Spinel не может скомпилировать, показывает вывод компилятора на странице, пока предпросмотр продолжает отвечать ([Цикл разработки](how-it-works.md#the-development-loop)).
