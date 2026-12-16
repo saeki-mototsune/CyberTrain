@@ -115,6 +115,7 @@ class AuditEntry < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :request_id then @request_id = Cybertrain::Cast.str(value)
     when :release then @release = Cybertrain::Cast.str_or_nil(value)
     when :note then @note = Cybertrain::Cast.str(value)

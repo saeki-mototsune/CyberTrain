@@ -239,7 +239,10 @@ test "the ETag depends on the request's format: a Turbo or JSON fetch never reva
   res = CLIENT.get("/record", { "Accept" => "text/vnd.turbo-stream.html, text/html", "If-None-Match" => html })
   assert_equal 200, res.status
   assert_equal "Accept", res.header("Vary")
-  assert_equal 304, CLIENT.get("/record", { "Accept" => "text/html", "If-None-Match" => html }).status
+  not_modified = CLIENT.get("/record", { "Accept" => "text/html", "If-None-Match" => html })
+  assert_equal 304, not_modified.status
+  # the 304 carries the Vary the 200 would (RFC 9110 15.4.5)
+  assert_equal "Accept", not_modified.header("Vary")
 end
 
 test "a request that falls back to HTML does not share its ETag with one for the format alone" do

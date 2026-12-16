@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
+source_sha256: 5e5b50072e02b8a7199d5459ffda6270258cfc9d552d26fc3b42ce555cc89414
 ---
 # Mise à jour
 
@@ -341,6 +341,10 @@ les méthodes et les classes d’erreur sont les mêmes. Trois choses diffèrent
 - Un serveur qui n’annonce PLAIN que sous l’ancienne forme `AUTH=PLAIN`, et
   non dans une ligne `AUTH`, est refusé avec `Mailer::ProtocolError`
   (`does not offer AUTH PLAIN`).
+
+### Depuis 0.5&nbsp;: requêtes
+
+`Vary: Accept` est désormais ajouté au rendu de la réponse, comme dans Rails, et non plus après les `after_action` ([Formats et `respond_to`](requests.md#formats-and-respond_to)). Un `after_action` peut le retirer avec `response.drop_header("Vary")`. Une réponse donnée par `head` ou `redirect_to`, ou par un gestionnaire `rescue_from` qui ne rend rien, ne le porte plus. Un test qui l’attendait là change.
 
 ## De 0.5.0 à 0.5.1
 

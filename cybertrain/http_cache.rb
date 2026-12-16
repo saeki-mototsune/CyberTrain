@@ -4,7 +4,7 @@
 # (RFC 9110 section 13) and `Vary: Accept`.
 #
 # Controller is the facade (`fresh_when`, `stale?`, `expires_in`, and the
-# Vary it adds after every action); it hands its request and response here
+# Vary it adds when it renders, D159); it hands its request and response here
 # and answers the 304 itself. Nothing in this file names a controller, a
 # callback or a template (docs/design.md D70).
 #
@@ -90,8 +90,10 @@ module Cybertrain
     # (the path has no extension, and the request sent one): one URL answers
     # HTML, JSON or a Turbo Stream by Accept, so a cache must key on it, or
     # a browser hands a cached HTML page to a later fetch for JSON (Rails'
-    # should_apply_vary_header?). Added to a Vary the action set, unless
-    # that already lists Accept or is `*`.
+    # should_apply_vary_header?, which `render` asks). Added to a Vary the
+    # action set, unless that already lists Accept or is `*`; the controller
+    # calls it where it renders, so an after_action can still drop it
+    # (docs/design.md D159).
     # @param request [Request]
     # @param response [Response]
     # @return [nil]

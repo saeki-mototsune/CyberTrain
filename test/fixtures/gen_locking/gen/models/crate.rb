@@ -104,6 +104,7 @@ class Crate < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :label then @label = Cybertrain::Cast.str_or_nil(value)
     when :lock_version then @lock_version = Cybertrain::Cast.int_or_nil(value)
     end

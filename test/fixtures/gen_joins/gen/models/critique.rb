@@ -237,6 +237,7 @@ class Critique < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :film_id then @film_id = Cybertrain::Cast.int(value)
     when :critic_id then @critic_id = Cybertrain::Cast.int(value)
     when :stars then @stars = Cybertrain::Cast.int_or_nil(value)

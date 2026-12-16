@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
+source_sha256: e2555e7fc5dfa8af1a03e2530faf866227fd7b6aed7c795ccf0eecad37b77cb4
 ---
 # Modèles et base de données
 
@@ -197,7 +197,10 @@ Rails](#taking-over-a-database-rails-created)).
 L’attribut d’une colonne qui accepte NULL peut aussi valoir nil. `new`,
 `update` et `write_attribute` convertissent ce qu’on leur donne (`"42"` dans
 une colonne entière donne `42`, `"2026-10-05"` dans une colonne date donne une
-Date)&nbsp;; le simple writer `post.price = ...` ne convertit pas. L’INTEGER
+Date)&nbsp;; le simple writer `post.price = ...` ne convertit pas.
+`write_attribute(:id, 5)` (et `Post.new(id: 5)`) fixe l’id, comme `set_id`,
+pour un enregistrement construit à la main à partir de colonnes `pluck`ées&nbsp;;
+le `save` d’un nouvel enregistrement laisse toujours la base choisir son id. L’INTEGER
 de SQLite fait 64 bits, donc `t.bigint` est une colonne entière sous un autre
 nom. `t.datetime :x, precision: 6` est accepté&nbsp;; chaque datetime garde
 les microsecondes.
@@ -250,10 +253,27 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Un texte affecté qui n’est pas du JSON valide devient `{}`. Un Array à la
-racine n’est pas pris en charge&nbsp;: stockez-le dans une colonne `text` et
-lisez-le avec `Cast.array`. `where` sur une colonne json lève
-`ArgumentError`, et `pluck` répond son texte stocké.
+Un texte affecté qui n’est pas du JSON valide devient `{}`. `where` sur une
+colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
+
+Une valeur stockée dont la racine n’est pas un objet (`[1, 2]`, `"x"`, `3`,
+écrits par Rails ou à la main) se lit `{}` par le lecteur Hash, là où Rails
+répond l’Array ou le scalaire. La colonne reste alors telle qu’elle a été
+stockée&nbsp;: enregistrer le record réécrit son texte. `meta_before_type_cast`
+répond le texte stocké quelle que soit sa racine (nil pour NULL), et
+`Cybertrain::Cast.json_value` l’analyse en la valeur qu’il contient&nbsp;:
+
+```ruby
+event.meta                                                  # => {}
+event.meta_before_type_cast                                 # => "[1, 2]"
+Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
+```
+
+Une fois la colonne lue comme objet ou affectée, `meta_before_type_cast`
+répond le JSON de ce Hash, ce que `save` écrit (Rails répond le Hash affecté
+lui-même). Seules les colonnes json ont le lecteur `_before_type_cast`. Écrire
+une racine qui n’est pas un objet n’est pas pris en charge&nbsp;: stockez une
+telle valeur dans une colonne `text`.
 
 Une colonne json est analysée au premier appel de son lecteur, et non au
 chargement de la ligne, comme Rails la désérialise&nbsp;: une liste qui ne lit
@@ -331,7 +351,11 @@ qu’il ne sait pas lire. `strptime` accepte `%Y %m %d %H %M %S %L %z %Z %b %B
 transforme une époque en millisecondes en Time. Dans l’autre sens,
 `time.iso8601` (`iso8601(3)` pour les millisecondes), `xmlschema`, `httpdate`
 et `rfc2822` ne demandent pas de `require "time"`&nbsp;: le framework charge la
-bibliothèque time de Ruby.
+bibliothèque time de Ruby. `Cybertrain::Cast.time_or_nil(v)` lit une Time, des
+secondes d’époque ou ce texte sans lever d’exception (nil pour le reste), et
+`Cast.time(v)` fait de même pour une valeur qui doit être une Time&nbsp;:
+l’époque, 1970-01-01 00:00:00 UTC, là où `time_or_nil` répond nil, comme
+`Cast.date` se rabat sur 1970-01-01.
 
 ### Les heures et le fuseau horaire
 

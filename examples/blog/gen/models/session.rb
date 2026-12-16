@@ -229,6 +229,7 @@ class Session < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :user_id then @user_id = Cybertrain::Cast.int(value)
     when :ip_address then @ip_address = Cybertrain::Cast.str_or_nil(value)
     when :user_agent then @user_agent = Cybertrain::Cast.str_or_nil(value)

@@ -197,6 +197,7 @@ class Poster < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :url then @url = Cybertrain::Cast.str(value)
     when :showable_type then @showable_type = Cybertrain::Cast.str(value)
     when :showable_id then @showable_id = Cybertrain::Cast.int(value)

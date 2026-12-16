@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
+source_sha256: 5e5b50072e02b8a7199d5459ffda6270258cfc9d552d26fc3b42ce555cc89414
 ---
 # 升级
 
@@ -233,6 +233,10 @@ end
 - `require "cybertrain/mailer"` 会链接系统的 libssl，`starttls` 和 `tls` 模式不再需要 `require "cybertrain/net/tls"`。只为邮件而 require 它的程序可以删掉这一行；保留也无妨。
 - 服务器在其对 `STARTTLS` 的应答之后以明文发送的字节，会让投递以 `Mailer::TLSError` 结束（握手会因此失败），而 0.5 抛出的是 `Mailer::ProtocolError`。`rescue Mailer::Error` 看不到变化。
 - 只以旧的 `AUTH=PLAIN` 形式列出 PLAIN、而不在 `AUTH` 行中列出的服务器，会以 `Mailer::ProtocolError`（`does not offer AUTH PLAIN`）被拒绝。
+
+### 从 0.5：请求
+
+`Vary: Accept` 现在和 Rails 一样在渲染响应时加上，而不再在 `after_action` 之后加上（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。`after_action` 可以用 `response.drop_header("Vary")` 去掉它。用 `head` 或 `redirect_to` 应答的响应，以及由什么都不渲染的 `rescue_from` 处理器应答的响应，不再带有它。期望在那里看到它的测试需要修改。
 
 ## 从 0.5.0 到 0.5.1
 

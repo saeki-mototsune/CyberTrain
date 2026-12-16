@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
+source_sha256: 5e5b50072e02b8a7199d5459ffda6270258cfc9d552d26fc3b42ce555cc89414
 ---
 # アップグレード
 
@@ -233,6 +233,10 @@ end
 - `require "cybertrain/mailer"` がシステムの libssl をリンクし、`starttls` と `tls` のモードに `require "cybertrain/net/tls"` は要らなくなりました。メールのためだけにそれを require していたプログラムは、その行を消してかまいません。残しても害はありません。
 - サーバーが `STARTTLS` への応答の後に平文で送ってきたバイトは、配信を `Mailer::TLSError` で終わらせます（ハンドシェイクがそこで失敗します）。0.5 では `Mailer::ProtocolError` でした。`rescue Mailer::Error` には違いはありません。
 - PLAIN を古い `AUTH=PLAIN` の形でだけ示し、`AUTH` の行に挙げないサーバーは、`Mailer::ProtocolError`（`does not offer AUTH PLAIN`）で拒否されます。
+
+### 0.5 から：リクエスト
+
+`Vary: Accept` は、Rails と同じく応答を描画するときに付くようになり、`after_action` の後には付かなくなりました（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。`after_action` は `response.drop_header("Vary")` でこれを外せます。`head` や `redirect_to` で答えた応答や、何も描画しない `rescue_from` ハンドラーが答えた応答には、もう付きません。そこにこのヘッダーを期待していたテストは変わります。
 
 ## 0.5.0 から 0.5.1 へ
 

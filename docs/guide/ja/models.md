@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
+source_sha256: e2555e7fc5dfa8af1a03e2530faf866227fd7b6aed7c795ccf0eecad37b77cb4
 ---
 # モデルとデータベース
 
@@ -113,7 +113,7 @@ end
 | `t.json :meta, default: "{}"` | `JSON` | String のキーを持つ Hash |
 | `t.binary` | `BLOB` | バイト列の String（[バイナリのカラム](#binary-columns)） |
 
-NULL を許すカラムの属性は nil にもなります。`new`、`update`、`write_attribute` は渡された値を変換します（整数のカラムへの `"42"` は `42`、日付のカラムへの `"2026-10-05"` は Date）。素の writer の `post.price = ...` は変換しません。SQLite の INTEGER は 64 ビットなので、`t.bigint` は別名の整数カラムです。`t.datetime :x, precision: 6` は受け付けられ、どの datetime もマイクロ秒を保ちます。
+NULL を許すカラムの属性は nil にもなります。`new`、`update`、`write_attribute` は渡された値を変換します（整数のカラムへの `"42"` は `42`、日付のカラムへの `"2026-10-05"` は Date）。素の writer の `post.price = ...` は変換しません。`write_attribute(:id, 5)`（と `Post.new(id: 5)`）は `set_id` と同じく id を設定するので、`pluck` したカラムから手で組み立てたレコードにも id が付きます。新しいレコードの `save` では、id は今までどおりデータベースが決めます。SQLite の INTEGER は 64 ビットなので、`t.bigint` は別名の整数カラムです。`t.datetime :x, precision: 6` は受け付けられ、どの datetime もマイクロ秒を保ちます。
 
 `default:` は `db/schema.rb` が書くのと同じ SQL のリテラルの文字列です：`"0"`、`"false"`、`"'draft'"`、空文字列なら `"''"`。空白だけのもの（Rails で空文字列を書く `default: ""`）は、データベースが読めない `DEFAULT` を書くのではなく、`"''"` を示す `ArgumentError` で拒否されます。
 
@@ -139,7 +139,17 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-正しい JSON でないテキストを代入すると `{}` になります。ルートの Array には対応していません：`text` カラムに保存して `Cast.array` で読んでください。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+正しい JSON でないテキストを代入すると `{}` になります。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+
+ルートがオブジェクトでない保存値（Rails や手で書かれた `[1, 2]`、`"x"`、`3`）は、Hash の reader では `{}` と読まれます。Rails はその Array やスカラーを返します。そのカラムは保存されたままに残り、レコードを保存するとそのテキストが書き戻されます。`meta_before_type_cast` はルートが何であれ保存されたテキストを返し（NULL なら nil）、`Cybertrain::Cast.json_value` はそれを中身の値に解析します：
+
+```ruby
+event.meta                                                  # => {}
+event.meta_before_type_cast                                 # => "[1, 2]"
+Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
+```
+
+カラムがオブジェクトとして読まれたか代入されたあとは、`meta_before_type_cast` はその Hash の JSON、つまり `save` が書くものを返します（Rails は代入された Hash そのものを返します）。`_before_type_cast` の reader を持つのは json カラムだけです。オブジェクトでないルートを書き込むことには対応していません：そうした値は `text` カラムに保存してください。
 
 json カラムは、行を読み込んだときではなく、そのリーダーが初めて呼ばれたときにパースされます。Rails がデシリアライズするのと同じです：読み込んだ行の大きな json カラムを一度も読まない一覧は、`includes` を通した行も含めて、そのパースの代価を払いません。json カラムを読みも代入もせずにレコードを保存すると、保存されていたテキストをそのまま書き戻します。そのカラムのバリデーションはカラムを読むので、パースが走ります。`app/models` のコードはカラムを ivar ではなくリーダー（`meta`、`self.meta`）で読みます：初めて読むか代入するまで、`@meta` には仮の値が入っています。
 
@@ -164,7 +174,7 @@ done
 
 ### 時刻のパース
 
-`Time.iso8601(text)`、`Time.rfc2822(text)`、`Time.strptime(text, format)` が Ruby の名前のまま使え、読めないテキストにはそれぞれ `ArgumentError` を出します。`strptime` が受け付けるのは `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%` です（`%Z` は `UTC`、`GMT`、`Z` のみ）。ミリ秒のエポックは `Time.at(ms / 1000.0)` で Time になります。逆向きの `time.iso8601`（ミリ秒まで出すなら `iso8601(3)`）、`xmlschema`、`httpdate`、`rfc2822` には `require "time"` は要りません。フレームワークが Ruby の time ライブラリを読み込んでいます。
+`Time.iso8601(text)`、`Time.rfc2822(text)`、`Time.strptime(text, format)` が Ruby の名前のまま使え、読めないテキストにはそれぞれ `ArgumentError` を出します。`strptime` が受け付けるのは `%Y %m %d %H %M %S %L %z %Z %b %B %a %A %j %s %%` です（`%Z` は `UTC`、`GMT`、`Z` のみ）。ミリ秒のエポックは `Time.at(ms / 1000.0)` で Time になります。逆向きの `time.iso8601`（ミリ秒まで出すなら `iso8601(3)`）、`xmlschema`、`httpdate`、`rfc2822` には `require "time"` は要りません。フレームワークが Ruby の time ライブラリを読み込んでいます。`Cybertrain::Cast.time_or_nil(v)` は Time、エポック秒、そうしたテキストを例外なしに読み（それ以外は nil）、`Cast.time(v)` は Time でなければならない値のための同じものです：`time_or_nil` が nil を返すところでエポック 1970-01-01 00:00:00 UTC を返します。`Cast.date` が 1970-01-01 に戻るのと同じです。
 
 ### 時刻とタイムゾーン
 

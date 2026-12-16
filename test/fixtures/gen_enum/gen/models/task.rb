@@ -287,6 +287,7 @@ class Task < Cybertrain::Model
   def write_attribute(name, value)
     attribute_written!(name)
     case name
+    when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :state then state__enum_assign(value)
     when :priority then priority__enum_assign(value)

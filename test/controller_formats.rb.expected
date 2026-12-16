@@ -11,5 +11,6 @@ ok   any format from an Accept that lists */* falls back to html (axios)
 ok   text/html refused with q=0 is no fallback, with or without a wildcard
 ok   a low but non-zero q still takes html
 ok   a format chosen by Accept sends Vary: Accept
+ok   Vary: Accept comes with the render: head and redirect_to add none, and the app can drop it
 ok   FormatCollector: the first matching arm, with or without a block
-14 tests, 80 assertions, 0 failures
+15 tests, 87 assertions, 0 failures
