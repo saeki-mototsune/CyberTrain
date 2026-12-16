@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
+source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
 ---
 # Modèles et base de données
 
@@ -1261,13 +1261,14 @@ end
 
 Comme dans Rails 5.1 et après, un rappel `before_*` voit la modification en attente (`title_changed?`), et un rappel `after_save`, `after_create` ou `after_update` la voit comme sauvegardée&nbsp;: là, `title_changed?` est faux et `saved_change_to_title?` vrai. `reload` et `update_columns` ne laissent rien à sauvegarder pour les colonnes qu’ils lisent ou écrivent.
 
+`save` d’un enregistrement persisté n’écrit que les colonnes qui ont changé, plus `updated_at` (les partial updates de Rails). Quand rien n’a changé, il n’écrit rien&nbsp;: les rappels s’exécutent, mais aucun UPDATE n’a lieu, et `updated_at` et la colonne `lock_version` restent tels quels. Deux requêtes qui modifient des colonnes différentes d’une même ligne ne réécrivent donc plus les anciennes valeurs l’une de l’autre. Un `updated_at` que l’enregistrement a affecté lui-même est écrit tel qu’affecté. Pour écrire toutes les colonnes à chaque sauvegarde, comme CyberTrain avant 0.6, mettez `Cybertrain::Model.partial_updates = false` dans `config/app.rb`. L’INSERT d’un nouvel enregistrement écrit toujours toutes les colonnes, comme dans Rails 7.
+
 Ce qui diffère de Rails&nbsp;:
 
-- Une String modifiée sur place (`post.title << "!"`) n’est pas une modification&nbsp;: l’instantané est la même String. Affectez-en une nouvelle. Le Hash d’une colonne json modifié sur place (`post.meta["k"] = 2`) en est une, comme dans Rails.
+- Une String modifiée sur place (`post.title << "!"`) n’est pas une modification&nbsp;: l’instantané est la même String, donc `save` ne l’écrit pas non plus. Affectez-en une nouvelle (`post.title = post.title + "!"`). Le Hash d’une colonne json modifié sur place (`post.meta["k"] = 2`) en est une, comme dans Rails.
 - `title_changed?(from:, to:)` et `attribute_will_change!` ne sont pas disponibles.
 - Une sauvegarde annulée (une exception dans `transaction`) garde les modifications qu’elle avait déjà passées aux modifications sauvegardées.
 - L’id est suivi aussi, et celui d’un nouvel enregistrement vaut 0&nbsp;: la modification sauvegardée de l’id à la création est `[0, 5]` (Rails&nbsp;: `[nil, 5]`). `update_columns` oublie aussi la modification sauvegardée des colonnes qu’il écrit.
-- Une sauvegarde écrit toujours toutes les colonnes, `updated_at` compris, même quand rien n’a changé.
 - Une colonne ou une association nommée comme l’une de ces méthodes garde son propre lecteur, et la méthode n’est pas générée.
 
 ## Colonnes chiffrées

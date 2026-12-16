@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 5e5b50072e02b8a7199d5459ffda6270258cfc9d552d26fc3b42ce555cc89414
+source_sha256: 3aeb128766425e648b3eff35e3798a5cc1a6966c9de78c75dccfdbc83808a2b7
 ---
 # Mise à jour
 
@@ -259,6 +259,8 @@ renommez-le. Chaque lecteur de colonne est désormais une méthode qui vérifie
 que la colonne a été chargée, si bien que les lecteurs d’un enregistrement
 coûtent une comparaison de plus&nbsp;; rien d’autre ne change pour un
 enregistrement chargé en entier.
+
+`save` d’un enregistrement persisté n’écrit plus que les colonnes qui ont changé, et rien du tout quand aucune n’a changé ([Suivi des modifications](models.md#dirty-tracking)), là où 0.5 écrivait toutes les colonnes et avançait `updated_at` à chaque sauvegarde. Le code qui sauvegardait un enregistrement inchangé pour avancer `updated_at` doit appeler `touch` à la place. Une String modifiée sur place (`title << "!"`) n’est pas vue comme une modification, elle n’est donc plus sauvegardée&nbsp;: affectez la nouvelle valeur. Pour garder le comportement de 0.5, mettez `Cybertrain::Model.partial_updates = false` dans `config/app.rb`.
 
 ### Depuis 0.5&nbsp;: tests
 
