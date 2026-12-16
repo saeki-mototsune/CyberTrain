@@ -393,6 +393,16 @@ jobs:
   # pull request's own, else main's (a pull request cannot read another's,
   # and main never reads a pull request's). A release, a run on a tag,
   # neither restores nor saves: it compiles everything.
+  # Since D143 the shard's test files are built as one program
+  # (script/test-bundle --fallback --shard): Spinel analyses and compiles the
+  # framework once for the shard rather than once per file, and each file
+  # still runs in a process of its own against its snapshot. A file marked
+  # standalone, or one the script refuses, runs under spin test as before,
+  # its binary reused as above; a file that fails in the bundle is run again
+  # under spin test, whose verdict stands. The bundle is cached beside them:
+  # a run whose framework and support files are unchanged and that changed
+  # at most three of the shard's test files reuses it and compiles only
+  # those files.
   framework-tests:
     needs: changes
     if: needs.changes.outputs.framework == 'true'
@@ -422,7 +432,7 @@ jobs:
           SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-        run: echo "prefix=test-binaries-1-framework-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=test-bundle-1-framework-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
       - name: Restore the test binaries
         if: github.ref_type != 'tag'
@@ -438,10 +448,11 @@ jobs:
           CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
         run: |
           spinel --version
-          script/test-shard ${{ matrix.shard }} ${{ strategy.job-total }}
+          script/test-bundle --fallback --shard ${{ matrix.shard }} ${{ strategy.job-total }}
 
-      # `new` is what script/test-binaries store wrote: how many binaries
-      # this run compiled. A run that reused them all saves nothing.
+      # `new` is what script/test-bundle wrote: how many binaries (the
+      # bundle counting as one) this run compiled. A run that reused them
+      # all saves nothing.
       - name: Save the test binaries
         if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

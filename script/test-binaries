@@ -37,9 +37,11 @@
 #       keys, dated so that `spin test` takes them as up to date
 #       ("(cached)"), and record the keys; a program with none stored has
 #       its binary there deleted, so it is compiled
-#   script/test-binaries key [--build B] <file>...   print `<name>.rb <key>`
-#       for each program, as restore would compute it (script/test-bundle
-#       keys its one program with it)
+#   script/test-binaries key [--build B] [--base] <file>...   print
+#       `<name>.rb <key>` for each program, as restore would compute it;
+#       --base leaves the program's own file out (script/test-bundle keys
+#       its generated program so, and compares the test files it holds
+#       itself)
 #   script/test-binaries store [--build B] <dir> <file>...    replace <dir>
 #       with the binaries build/test/ (or B) holds for these programs under
 #       the keys restore recorded; prints how many are new, and writes
@@ -82,7 +84,7 @@ SALT = 13995
 def usage
   warn "usage: script/test-binaries shard <index> <total> < files"
   warn "       script/test-binaries restore|store [--build DIR] <dir> <file>..."
-  warn "       script/test-binaries key [--build DIR] <file>..."
+  warn "       script/test-binaries key [--build DIR] [--base] <file>..."
   exit 2
 end
 
@@ -131,7 +133,9 @@ def toolchain_digest(flags, memo)
 end
 
 # { "model.rb" => key or nil } for the given test files.
-def keys_for(files)
+# base: leave each program's own file out of its key (script/test-bundle
+# keys a generated program that way, comparing its parts on its own).
+def keys_for(files, base: false)
   flags = capture(%w[spin flags]) or return files.to_h { |f| [File.basename(f), nil] }
   flags = flags.strip
   memo = {}
@@ -139,6 +143,7 @@ def keys_for(files)
   files.to_h do |file|
     graph = base && capture(["spinel", File.join(ROOT, file), *flags.split, "--dump-load-graph"])
     loaded = graph&.scan(/^file \d+ (.+)$/)&.flatten
+    loaded = loaded.reject { |p| File.expand_path(p) == File.expand_path(file, ROOT) } if base && loaded
     key = nil
     if loaded && !loaded.empty?
       key = Digest::SHA256.hexdigest(([base] + loaded.map { |p| "#{p}\0#{file_digest(p, memo)}" }).join("\n"))
@@ -226,8 +231,10 @@ when "restore", "store", "key"
   end
   usage if args.empty? || args[0].empty?
   if ARGV[0] == "key"
+    base = !args.delete("--base").nil?
+    usage if args.empty?
     Dir.chdir(ROOT)
-    keys_for(args).each { |test, key| puts "#{test} #{key}" }
+    keys_for(args, base: base).each { |test, key| puts "#{test} #{key}" }
     exit 0
   end
   dir = File.expand_path(args[0])

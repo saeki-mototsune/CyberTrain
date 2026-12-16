@@ -118,3 +118,5 @@ test "validates refuses an unknown key of a model that has no such validator" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_validators fixture models (Note), which test/associations.rb defines differently (D143)
