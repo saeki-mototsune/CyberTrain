@@ -629,8 +629,19 @@ end
 # file it holds unchanged; when at most CHANGED_LIMIT files changed (or are
 # new), those run standalone and the rest from the cached bundle, so a pull
 # request that edits a test or two compiles only those. Otherwise the bundle
-# is compiled and stored. Returns [status, binary, changed pieces, stored?].
+# is compiled and stored. A file the manifest holds but the shard no
+# longer has (removed, or now standalone) counts as changed too: its old
+# code is still in the cached program. A cache that can't be read or
+# written is a miss: the bundle is compiled locally. Returns [status,
+# binary, changed pieces, stored?].
 def cached_compile(cache, name, source, binary, pieces)
+  cached_compile_in(cache, name, source, binary, pieces)
+rescue SystemCallError, IOError => e
+  warn "test-bundle: bundle cache unusable (#{e.message}); compiling locally"
+  [compile(source, binary), binary, [], false]
+end
+
+def cached_compile_in(cache, name, source, binary, pieces)
   dir = File.join(cache, "bundle")
   FileUtils.mkdir_p(dir)
   base = binary_key(source, base: true)
@@ -642,7 +653,8 @@ def cached_compile(cache, name, source, binary, pieces)
   if File.file?(entry) && File.file?(manifest)
     held = File.readlines(manifest, chomp: true).to_h { |l| l.split(" ", 2) }
     changed = pieces.reject { |p| held[p.name] == digests[p.name] }
-    if changed.size <= CHANGED_LIMIT
+    gone = held.keys - digests.keys
+    if changed.size + gone.size <= CHANGED_LIMIT
       puts "test-bundle: reusing the cached bundle#{changed.empty? ? '' : "; #{changed.size} changed file(s) run standalone"}"
       return [:cached, entry, changed, false]
     end
