@@ -85,6 +85,16 @@ test "a before_save change is written with the rest" do
   assert_equal "title was one", stored(post.id, "note").to_s
 end
 
+test "a change only to a column select left out moves nothing" do
+  post = stale_post("sel")
+  partial = Post.select(:id, :title).where(id: post.id).first
+  partial.note = "unseen"
+  # Validation would read the decimal column select left out.
+  partial.save(validate: false)
+  assert_equal 0, updates_run
+  assert_equal OLD_STAMP, stored(post.id, "updated_at").to_s
+end
+
 test "an updated_at the record set itself is kept" do
   post = stale_post("one")
   post.updated_at = Time.utc(2010, 5, 6, 7, 8, 9)
@@ -96,11 +106,13 @@ end
 test "an unread json column is not written back; a Hash changed in place is" do
   post = stale_post("json")
   Cybertrain::DB.with { |c| c.execute("UPDATE posts SET meta = ? WHERE id = ?", ["[1,2]", post.id]) }
-  Cybertrain::DB.with { |c| c.exec_script("DELETE FROM update_log;") }
   fresh = Post.find(post.id)
+  # Changed by another writer after the load: a save that wrote the unread
+  # column back would put "[1,2]" there again.
+  Cybertrain::DB.with { |c| c.execute("UPDATE posts SET meta = ? WHERE id = ?", ["[3]", post.id]) }
   fresh.views = 1
   fresh.save!
-  assert_equal "[1,2]", stored(post.id, "meta").to_s
+  assert_equal "[3]", stored(post.id, "meta").to_s
 
   hashed = stale_post("json2")
   hashed.meta = { "a" => 1 }
@@ -117,6 +129,15 @@ test "a String changed in place is not seen, so not written (assign instead)" do
   post.save!
   assert_equal 0, updates_run
   assert_equal "abc", stored(post.id, "title").to_s
+end
+
+test "partial_updates = false sets updated_at to now even when the record assigned it, as 0.5 did" do
+  Cybertrain::Model.partial_updates = false
+  post = stale_post("legacy")
+  post.updated_at = Time.utc(2010, 5, 6, 7, 8, 9)
+  post.save!
+  assert stored(post.id, "updated_at").to_s != "2010-05-06 07:08:09"
+  Cybertrain::Model.partial_updates = true
 end
 
 test "partial_updates = false writes every column on each save, as before 0.6" do

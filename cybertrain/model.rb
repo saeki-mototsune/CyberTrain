@@ -2200,9 +2200,21 @@ module Cybertrain
       partial = Dirty.partial_updates
       pending = changed_names__dirty(false)
       partial = false if pending.equal?(Dirty::UNTRACKED)
-      return false if partial && pending.empty?
+      # A counter_cache column is the children's to change (Rails'
+      # attr_readonly): this record's copy may be stale.
+      skipped = counter_cache_columns
+      if partial
+        # Only the changes the UPDATE would write count: one to the id, a
+        # counter_cache column or a column `select` left out moves neither
+        # updated_at nor the lock.
+        writable = 0
+        pending.each { |k| writable += 1 unless k == "id" || skipped.include?(k) || attribute_missing?(k) }
+        return false if writable == 0
+      end
 
-      write_attribute(:updated_at, Model.now_string) if column?("updated_at") && !pending.include?("updated_at")
+      # Rails keeps an updated_at the record changed itself; 0.5 (partial
+      # updates off) set it to now on every save.
+      write_attribute(:updated_at, Model.now_string) if column?("updated_at") && !(partial && pending.include?("updated_at"))
       # Optimistic locking (D147): the row must still hold the value this
       # record has (the loaded one, or one assigned from a form), and gets
       # it plus one.
@@ -2213,9 +2225,6 @@ module Cybertrain
         write_attribute(lock.to_sym, was + 1)
       end
       row = to_row
-      # A counter_cache column is the children's to change (Rails'
-      # attr_readonly): this record's copy may be stale.
-      skipped = counter_cache_columns
       changed = partial ? changed_names__dirty(false) : pending
       sets = Array.new(0) { "" }
       binds = row.values
@@ -2227,7 +2236,6 @@ module Cybertrain
         sets << "#{Cybertrain::DB::Dialect.quote_ident(k)} = ?"
         binds << v
       end
-      # Only counter_cache or unselected columns changed: nothing to write.
       return false if sets.empty?
 
       sql = "UPDATE #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"

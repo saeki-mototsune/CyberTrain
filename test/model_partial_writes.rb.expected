@@ -3,8 +3,10 @@ ok   a save with no change runs the callbacks but no UPDATE, and updated_at stay
 ok   assigning a column its own value is no change either
 ok   a change writes that column and updated_at only
 ok   a before_save change is written with the rest
+ok   a change only to a column select left out moves nothing
 ok   an updated_at the record set itself is kept
 ok   an unread json column is not written back; a Hash changed in place is
 ok   a String changed in place is not seen, so not written (assign instead)
+ok   partial_updates = false sets updated_at to now even when the record assigned it, as 0.5 did
 ok   partial_updates = false writes every column on each save, as before 0.6
-9 tests, 21 assertions, 0 failures
+11 tests, 24 assertions, 0 failures
