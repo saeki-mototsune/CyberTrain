@@ -406,19 +406,19 @@ REPORTED = Array.new(0) do
   Cybertrain::ErrorEvent.new("", "", "", "", "", "", "", "", false, no_report_context, Array.new(0) { "" }, Time.at(0).utc)
 end
 
-class ReportCollect < Cybertrain::ErrorSubscriber
+class RequestIdReportCollect < Cybertrain::ErrorSubscriber
   def report(event)
     REPORTED << event
     nil
   end
 end
 
-Cybertrain.error.subscribe(ReportCollect.new)
+Cybertrain.error.subscribe(RequestIdReportCollect.new)
 
 # The reporter's per-test reset (what cybertrain/test_help registers; this
 # program is core-only and does not load it): no dedupe carried over from
 # the tests above, which raise the same "boom".
-module ReportReset
+module RequestIdReportReset
   def self.hook
     -> {
       Cybertrain.error.reset!
@@ -427,7 +427,7 @@ module ReportReset
     }
   end
 end
-Cybertrain::Test.on_reset(ReportReset.hook)
+Cybertrain::Test.on_reset(RequestIdReportReset.hook)
 
 class Handled < StandardError
 end
@@ -580,7 +580,7 @@ PAST_DEDUPE = Cybertrain::ErrorReporter::DEDUPE_SECONDS + 1
 # when the request comes back out through it, raising or not: a
 # RequestId outside it that reported the same exception again would make
 # a second event, not one collapsed by dedupe.
-class ClockSkip < Cybertrain::Middleware
+class RequestIdClockSkip < Cybertrain::Middleware
   def call(ctx)
     nxt = @app
     nxt.call(ctx) unless nxt.nil?
@@ -595,8 +595,8 @@ NESTED_AT = Time.utc(2026, 11, 11, 12)
 test "RequestIds inside each other report once: the innermost, which saw the exception first" do
   # outer RequestId -> skip -> middle RequestId -> skip -> the app's stack,
   # whose own RequestId is innermost; nothing between them catches.
-  middle = Cybertrain::RequestId.new(ClockSkip.new(REPORT_APP.stack), [:request_id])
-  outer = Cybertrain::RequestId.new(ClockSkip.new(middle), [:request_id])
+  middle = Cybertrain::RequestId.new(RequestIdClockSkip.new(REPORT_APP.stack), [:request_id])
+  outer = Cybertrain::RequestId.new(RequestIdClockSkip.new(middle), [:request_id])
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/reports/boom", { "host" => "www.example.com" }, "", "127.0.0.1"))
   travel_to NESTED_AT
   assert_raises("RuntimeError") { outer.call(ctx) }

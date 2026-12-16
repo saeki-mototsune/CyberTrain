@@ -1,6 +1,6 @@
 ---
-description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, резервные копии, healthcheck."
-source_sha256: a93b01f400dff460e0c92cec63868778226f0f65ea1c4ed7e577b4857ed7c8cd
+description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, задачи Rake, резервные копии, healthcheck."
+source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
 ---
 # Фоновая работа и эксплуатация
 
@@ -46,7 +46,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
   запросы (`./<app>`, `./<app> server`) или работает как обработчик
   (`./<app> worker`, см. [Роли процессов](#process-roles)), после того как
   при запуске подключена база данных и задан `SPINEL_WORKERS`; команды
-  `migrate`, `db ...`, `jobs ...`, `console` и `Main.command` никогда их не
+  `migrate`, `db ...`, `jobs ...`, `console` и [задачи Rake](#tasks) никогда их не
   запускают, как и `Cybertrain::Test::Client`. Потоки задач запускаются,
   только когда зарегистрирован хотя бы один вид задач: класс задачи, блок
   `Job.handle` или собственная почтовая задача фреймворка, которую
@@ -581,6 +581,105 @@ irb(main):002> Article.first.update(title: "Hello again")
 команда `sqlite3`, её код выхода передаётся дальше. В MySQL она
 вместо этого открывает клиент `mysql` ([Конфигурация, «MySQL»](configuration.md#mysql)). Ни одна из этих команд
 не запускает планировщик, задачи или фиды.
+
+## Задачи Rake (lib/tasks)
+
+Разовая операция (сделать пользователя администратором, удалить старые
+строки, импортировать файл) — это задача Rake в `lib/tasks/`, написанная на
+DSL Rake, как в Rails. `spin run gen` компилирует каждый
+`lib/tasks/**/*.rake` в бинарный файл приложения, и тот выполняет задачу
+вместо сервера:
+
+```ruby lib/tasks/comments.rake
+namespace :comments do
+  desc "Delete the comments older than DAYS days (30)"
+  task :prune, [:days] => :environment do |t, args|
+    days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+    count = Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+    puts "#{t.name}: deleted #{count} comments"
+  end
+end
+```
+
+```console
+$ ./blog comments:prune 7
+comments:prune: deleted 12 comments
+$ ./blog -T
+  ./blog comments:prune[days] Delete the comments older than DAYS days (30)
+```
+
+`cybertrain generate task comments prune archive` пишет
+`lib/tasks/comments.rake` с `desc "TODO"` и пустой задачей на каждое
+действие и `test/tasks/comments_test.rb` с тестом на каждое действие.
+`cybertrain new` создаёт пустой каталог `lib/tasks/`.
+
+### Запуск и аргументы
+
+- **Имена.** Задача внутри `namespace :comments` называется
+  `comments:prune`; задача вне пространств имён сохраняет своё имя.
+  `./<app> -T` перечисляет задачи, у которых есть `desc`, по алфавиту, как
+  `rake -T`, а `./<app> help` — после встроенных команд.
+- **Аргументы.** Слова после имени задачи — её аргументы, они по порядку
+  достаются объявленным именам: `args[:days]` — String или nil, если в
+  командной строке его нет; `args.fetch(:days, "30")` даёт значение по
+  умолчанию (`args.fetch(:days)` без него бросает KeyError, как Hash#fetch), `args.to_a` — объявленные значения, `args.extras` — слова
+  сверх них. Форма Rake `./<app> comments:prune[7]` тоже работает.
+  `t.name` — полное имя, `t.comment` — `desc`.
+- **Предварительные задачи.** `task :report => [:prune]` или
+  `task :x, [:a] => [:prune]` сначала выполняет `prune`; каждая задача
+  выполняется один раз за вызов, а имена ищутся сначала в объемлющих
+  пространствах имён, как в Rake. Предварительная задача получает значения
+  аргументов с теми же именами, что у задачи, как в Rake; цикл gen
+  отвергает. `=> :environment` принимается и ничего не
+  делает: приложение загружено всегда.
+- **Код выхода.** 0, когда блок завершился; `exit(n)` даёт `n`;
+  `abort("message")` печатает сообщение и даёт 1; исключение печатает
+  `comments:prune failed: MESSAGE` и даёт 1.
+- **Что подготовлено.** `Cybertrain::DB` подключён с пулом из одного
+  соединения, действуют настроенные уровень и формат журнала и часовой пояс,
+  представления настроены (`render_partial` работает). Ни сервер, ни
+  планировщик, ни потоки задач, ни фиды не запускаются.
+
+`spin run gen` переписывает каждый файл `.rake` строка в строку в
+`gen/tasks/<path>.rb`, так что номер строки в ошибке — это номер строки
+файла `.rake`. `def`, модули, константы и комментарии файла копируются как
+есть. Он отвергает, с указанием файла и строки, задачу верхнего уровня с
+именем встроенной команды (`server`, `worker`, `feeds`, `migrate`, `db`,
+`jobs`, `console`, `dbconsole`, `help`) или числом, задачу, определённую
+дважды, неизвестную предварительную задачу, `desc` с интерполяцией или без
+задачи после него, блок `{ }` и блок с более чем двумя параметрами. `end`
+пространства имён или задачи — это первый `end` с отступом её открывающей
+строки, поэтому пишите файл с обычными отступами.
+
+### Тестирование задачи
+
+`Cybertrain::Tasks.invoke` выполняет задачу, сначала её предварительные
+задачи, в процессе теста (базу подключила тестовая обвязка) и возвращает её
+код выхода; `exit` и `abort` завершают задачу, а не тестовую программу:
+
+```ruby test/tasks/comments_test.rb
+require "test_helper"
+
+class CommentsTasksTest < ActiveSupport::TestCase
+  test "comments:prune" do
+    assert_equal 0, Cybertrain::Tasks.invoke("comments:prune", ["7"])
+  end
+end
+```
+
+### Отличия от Rake
+
+| Rake | CyberTrain |
+| --- | --- |
+| `args.email` | `args[:email]`: в Spinel нет `method_missing` |
+| `=> :environment` загружает приложение | Принимается и игнорируется: приложение загружено всегда |
+| `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c` или `./<app> user:admin[a@b.c]` |
+| `rake -T` | `./<app> -T` |
+| Файл `.rake` загружается при запуске Rake | Он компилируется в бинарный файл: код вне задач выполняется при каждом запуске, так что ограничьтесь `def`, модулями и константами |
+| Повторное определение задачи добавляет к ней действия | `spin run gen` отвергает его |
+| `Rake::Task["x"].invoke` из задачи | Предварительные задачи или `Cybertrain::Tasks.invoke("x")` |
+
+Проектное решение: `docs/design.md` D141.
 
 ## Эксплуатация: резервные копии, VACUUM, проверка работоспособности
 

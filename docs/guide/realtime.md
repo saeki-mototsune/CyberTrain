@@ -21,7 +21,7 @@ message within about a tenth of a second.
   itself in the application's database. Inside a `DB.transaction` the
   message goes out only if the transaction commits. Because it is a row, a
   broadcast works from any process that shares the database: a request, a
-  job in a `worker` process, a feed callback, a `Main.command`. On MySQL
+  job in a `worker` process, a feed callback, a task in `lib/tasks`. On MySQL
   a message id is taken at the INSERT and seen at the COMMIT. The poller
   of the process that broadcast waits for its own open transaction before
   it delivers anything later, so within one process messages arrive in id

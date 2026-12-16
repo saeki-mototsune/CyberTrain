@@ -11,7 +11,7 @@
 #                                                address or password, or
 #                                                the account deleted
 #   app/mailers/passwords_mailer.rb              its mail
-#   app/commands/user_command.rb                 `./<app> user ...`
+#   lib/tasks/user.rake                          `./<app> user ...`, user:admin, user:unadmin
 #   app/views/sessions/new.html.erb, _nav.html.erb, registrations/new.html.erb
 #   app/views/passwords/new.html.erb, edit.html.erb, mail/_password_reset.html.erb
 #   app/views/accounts/edit.html.erb
@@ -26,8 +26,8 @@
 # and these edits: `include Authentication` into
 # app/controllers/application_controller.rb, the routes into
 # config/routes.rb (and the jobs page's line, a comment until now, drawn
-# behind require_admin), the nav partial into the layout, the user command
-# into bin/<app>.rb, the base_url setting (<APP>_BASE_URL, where links in
+# behind require_admin), the nav partial into the layout (with
+# --invite-only, the first-run warning into bin/<app>.rb), the base_url setting (<APP>_BASE_URL, where links in
 # mails start) into config/app.rb (plus a sign-in in any
 # test/integration/*_attachment_test.rb, and in a scaffold's
 # test/controllers/*_controller_test.rb, written before it, which now
@@ -70,7 +70,7 @@
 # (Templates.enable_worker_role), as `generate job` does.
 #
 # Users have an admin flag (`users.admin`, User#admin?), which the
-# concern's require_admin asks for and `./<app> user admin EMAIL` sets.
+# concern's require_admin asks for and `./<app> user:admin EMAIL` sets.
 #
 # Lockout (users.failed_attempts, users.locked_until): auth_lockout_attempts
 # wrong passwords lock an account for auth_lockout_period, answered with the
@@ -171,12 +171,14 @@ module Cybertrain
       # The sign-in line (SessionTestHelper#sign_in_as of the fixture user
       # `one`); a test that has it signs in already.
       TEST_SIGN_IN_POST = "sign_in_as users(:one)"
-      # The edits bin/<app>.rb and config/app.rb get: the user command's file
-      # (and, with --invite-only, the boot warning) before this line, the
-      # setting (--invite-only) after this one.
+      # The edits bin/<app>.rb and config/app.rb get: with --invite-only, the
+      # boot warning before this line; the settings after this one.
       MAIN_RUN_LINE = "exit(Cybertrain::Main.run("
       CONFIGURE_LINE = "Cybertrain.configure do |c|"
-      COMMAND_REQUIRE = "require_relative \"../app/commands/user_command\""
+      WARNING_CALL = "UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV)"
+      # Where 0.5's generator wrote the user command (Main.command, gone in
+      # 0.6): lib/tasks/user.rake replaces it.
+      LEGACY_COMMAND_FILE = "app/commands/user_command.rb"
       # What ApplicationController gets right after its class line.
       INCLUDE_LINE = "include Authentication"
       # `cybertrain new`'s routes carry the jobs page as a comment of this
@@ -425,8 +427,9 @@ module Cybertrain
         record_file(result, root, "app/controllers/accounts_controller.rb", accounts_controller(confirmable), force)
         record_file(result, root, "app/mailers/passwords_mailer.rb", passwords_mailer, force)
         record_file(result, root, "app/mailers/confirmations_mailer.rb", confirmations_mailer, force) if confirmable
-        record_file(result, root, "app/commands/user_command.rb",
+        record_file(result, root, "lib/tasks/user.rake",
                     user_command(app, invite_only, confirmable, adapter), force)
+        legacy_command_note(root, app)
         record_file(result, root, "app/views/sessions/new.html.erb", sessions_new_view(invite_only, confirmable), force)
         record_file(result, root, "app/views/sessions/_nav.html.erb", nav_partial, force)
         if invite_only
@@ -481,7 +484,7 @@ module Cybertrain
         add_session_helper(result, root)
         add_sign_in_to_attachment_tests(root)
         add_sign_in_to_controller_tests(root)
-        add_command_to_bin(bin_path, app, invite_only)
+        add_warning_to_bin(bin_path, app) if invite_only
         add_setting_to_config(config_path, app, invite_only)
         Templates.add_requires(root, SUBSYSTEM_REQUIRES)
         # The mails go out from a job thread: config/deploy.yml's worker role,
@@ -965,20 +968,31 @@ module Cybertrain
         SourceEdit.insert_after_line(source, mark, "#{margin}#{route}\n")
       end
 
-      # Requires app/commands/user_command.rb (which registers the `user`
-      # command) and, with --invite-only, runs its boot warning, just before
-      # the Main.run line of bin/<app>.rb, once.
-      def self.add_command_to_bin(path, app, invite_only = false)
+      # --invite-only: runs the user tasks' boot warning (UserCommand, which
+      # lib/tasks/user.rake defines) just before the Main.run line of
+      # bin/<app>.rb, once.
+      def self.add_warning_to_bin(path, app)
         name = "bin/#{app}.rb"
         source = File.read(path)
-        unless source.index(COMMAND_REQUIRE).nil?
-          puts "identical #{name} (user command already required)"
+        unless source.index(WARNING_CALL).nil?
+          puts "identical #{name} (the first-run warning already there)"
           return false
         end
 
-        File.write(path, SourceEdit.insert_before_line(source, MAIN_RUN_LINE, bin_block(app, invite_only)))
-        puts invite_only ? "insert #{name} (./#{app} user, the first-run warning)" : "insert #{name} (./#{app} user)"
+        File.write(path, SourceEdit.insert_before_line(source, MAIN_RUN_LINE, bin_block(app)))
+        puts "insert #{name} (the first-run warning)"
         true
+      end
+
+      # An application a 0.5 generator wrote keeps app/commands/user_command.rb,
+      # which calls Main.command (gone in 0.6) and defines UserCommand a
+      # second time: says to delete it and its require line.
+      def self.legacy_command_note(root, app)
+        return nil unless File.exist?(File.join(root, LEGACY_COMMAND_FILE))
+
+        puts "IMPORTANT: delete #{LEGACY_COMMAND_FILE} and its require_relative line in bin/#{app}.rb: " \
+             "lib/tasks/user.rake replaces them (Main.command is gone in 0.6)"
+        nil
       end
 
       # Declares the base_url setting (both modes) and, with --invite-only,
@@ -1333,7 +1347,7 @@ module Cybertrain
             end
 
             # Whether this user may see the admin pages (the Authentication
-            # concern's require_admin): `./@APP@ user admin EMAIL` sets it.
+            # concern's require_admin): `./@APP@ user:admin EMAIL` sets it.
             def admin? = admin
 
             # Whether wrong passwords have locked the account for now
@@ -1683,8 +1697,8 @@ module Cybertrain
 
             # The before_action of the pages only admins may see: anyone but a
             # signed-in admin gets a 404, as if there were no such page. The user
-            # command makes a user an admin (`user admin EMAIL`,
-            # app/commands/user_command.rb). The jobs page (config/routes.rb)
+            # task makes a user an admin (`user:admin EMAIL`,
+            # lib/tasks/user.rake). The jobs page (config/routes.rb)
             # names it with `skip_before_action: :require_authentication`, so it
             # runs alone there and a visitor gets the 404 too; in a controller
             # that declares `before_action :require_admin` itself,
@@ -2731,7 +2745,7 @@ module Cybertrain
           # user exists, for a first run behind a proxy on another host; unset
           # it again afterwards. Anyone else gets a 404, as if there were no
           # such page. Later users are created with `./#{app} user EMAIL`
-          # (app/commands/user_command.rb).
+          # (lib/tasks/user.rake).
           class SetupController < ApplicationController
             allow_unauthenticated_access only: [:new, :create]
             before_action :require_first_run
@@ -2895,31 +2909,48 @@ module Cybertrain
         adapter == "mysql" ? "Cybertrain.config.database_url" : "Cybertrain.config.database_path"
       end
 
-      # app/commands/user_command.rb: the `user` command, required from
-      # bin/<app>.rb (and from the app's tests, which run it). With
-      # --invite-only it also holds the boot warning, which names /setup's
-      # token; a sign-up app has no SetupController to name.
-      # `adapter` ("sqlite" or "mysql") names the database the boot
-      # warning's question connects to: database_path, or database_url.
+      # lib/tasks/user.rake: the `user`, `user:admin` and `user:unadmin`
+      # tasks (docs/design.md D141), and UserCommand, which they call and the
+      # app's tests call too. With --invite-only UserCommand also holds the
+      # boot warning, which names /setup's token; a sign-up app has no
+      # SetupController to name. `adapter` ("sqlite" or "mysql") names the
+      # database the boot warning's question connects to: database_path, or
+      # database_url.
       def self.user_command(app, invite_only = false, confirmable = false, adapter = "sqlite")
         head = user_command_head(app, invite_only, confirmable)
         warning = invite_only ? user_command_warning(app, adapter) : ""
         tail = <<~RUBY
           end
 
-          Cybertrain::Main.command("user", "EMAIL [PASSWORD] | admin EMAIL | unadmin EMAIL: create a user or set its password, or grant or revoke admin") do |argv|
-            UserCommand.run(argv)
+          desc "Create the user with EMAIL, or set its password (read from standard input without PASSWORD)"
+          task :user, [:email, :password] do |_task, args|
+            status = UserCommand.set_password(args[:email], args[:password], args.extras)
+            exit(status) unless status.zero?
+          end
+
+          namespace :user do
+            desc "Make the user with EMAIL an admin"
+            task :admin, [:email] do |_task, args|
+              status = UserCommand.grant_admin(args[:email], args.extras, true)
+              exit(status) unless status.zero?
+            end
+
+            desc "Make the user with EMAIL an ordinary user again"
+            task :unadmin, [:email] do |_task, args|
+              status = UserCommand.grant_admin(args[:email], args.extras, false)
+              exit(status) unless status.zero?
+            end
           end
         RUBY
         join_three(head, warning, tail)
       end
 
-      # The command's file up to the end of its last method, in both modes;
+      # The file up to the end of UserCommand's last method, in both modes;
       # with `confirmable` a user it creates is confirmed, as nothing mails
       # them.
       def self.user_command_head(app, invite_only, confirmable = false)
         mode = invite_only ? " --invite-only" : ""
-        warned = invite_only ? ", which also calls UserCommand.warn_if_no_user before serving" : ""
+        warned = invite_only ? " bin/#{app}.rb calls UserCommand.warn_if_no_user before serving." : ""
         text = <<~RUBY
           # `./#{app} user EMAIL [PASSWORD]` (cybertrain generate authentication#{mode}):
           # creates the user with this address, or sets the password of the one
@@ -2932,38 +2963,32 @@ module Cybertrain
           #   ./#{app} user ann@example.com          # type it, then Enter (it is echoed)
           #   printf '%s' "$PASSWORD" | ./#{app} user ann@example.com
           #
-          # `./#{app} user admin EMAIL` makes that user an admin (User#admin?, which
+          # `./#{app} user:admin EMAIL` makes that user an admin (User#admin?, which
           # the Authentication concern's require_admin asks for: the jobs page),
-          # `./#{app} user unadmin EMAIL` makes them an ordinary user again.
+          # `./#{app} user:unadmin EMAIL` makes them an ordinary user again.
           #
-          # Registered with Cybertrain::Main.command, which connects the database
-          # first. Required by bin/#{app}.rb#{warned}.
+          # Rake's tasks: `spin run gen` compiles them into the app's binary, which
+          # connects the database before running one (`./#{app} -T` lists them).
+          # A test runs one with Cybertrain::Tasks.invoke("user:admin", [EMAIL]).#{warned}
           # Written by the generator; it is yours to change.
           module UserCommand
-            USAGE = "usage: ./#{app} user EMAIL [PASSWORD] (without PASSWORD, it is read from standard input) | ./#{app} user admin EMAIL | ./#{app} user unadmin EMAIL"
+            USAGE = "usage: ./#{app} user EMAIL [PASSWORD] (without PASSWORD, it is read from standard input)"
 
-            # The exit status: 0 when the user was created, updated or made an
-            # admin or not, 1 for bad arguments, an empty password, an unknown
-            # address (admin, unadmin) or a record that does not validate.
-            def self.run(argv)
-              if !argv.empty? && (argv[0] == "admin" || argv[0] == "unadmin")
-                if argv.size != 2
-                  puts USAGE
-                  return 1
-                end
-                return UserCommand.grant_admin(argv[1], argv[0] == "admin")
-              end
-              if argv.empty? || argv.size > 2 || argv[0].start_with?("-")
+            # `user EMAIL [PASSWORD]`. The exit status: 0 when the user was
+            # created or updated, 1 for bad arguments, an empty password or a
+            # record that does not validate.
+            def self.set_password(email, given_password, extras)
+              if email.nil? || email.start_with?("-") || !extras.empty?
                 puts USAGE
                 return 1
               end
-              password = argv.size == 2 ? argv[1] : UserCommand.read_password
+              password = given_password.nil? ? UserCommand.read_password : given_password
               if password.empty?
                 puts "error: the password is empty"
                 return 1
               end
 
-              address = User.normalize_email_address(argv[0])
+              address = User.normalize_email_address(email)
               found = User.find_by(email_address: address)
               created = found.nil?
               user = found.nil? ? User.new(email_address: address) : found
@@ -2978,9 +3003,14 @@ module Cybertrain
               0
             end
 
-            # `user admin EMAIL` (granted) or `user unadmin EMAIL`: prints what
-            # admin_change did and answers the exit status.
-            def self.grant_admin(email, granted)
+            # `user:admin EMAIL` (granted) or `user:unadmin EMAIL`: prints what
+            # admin_change did and answers the exit status (1 for bad
+            # arguments or an unknown address).
+            def self.grant_admin(email, extras, granted)
+              if email.nil? || !extras.empty?
+                puts "usage: ./#{app} user:\#{granted ? "admin" : "unadmin"} EMAIL"
+                return 1
+              end
               line = UserCommand.admin_change(email, granted)
               puts line
               line.start_with?("error: ") ? 1 : 0
@@ -3056,24 +3086,13 @@ module Cybertrain
         SourceEdit.indent(text)
       end
 
-      # Inserted before the Main.run line of bin/<app>.rb; with
-      # --invite-only it also runs the boot warning.
-      def self.bin_block(app, invite_only = false)
-        if invite_only
-          return <<~RUBY
-            # `./#{app} user EMAIL [PASSWORD]`, `./#{app} user admin EMAIL` and
-            # `./#{app} user unadmin EMAIL`, and a WARN line at boot while no user exists
-            # (cybertrain generate authentication --invite-only).
-            #{COMMAND_REQUIRE}
-            UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV)
-
-          RUBY
-        end
-
+      # Inserted before the Main.run line of bin/<app>.rb with --invite-only:
+      # the boot warning (UserCommand, lib/tasks/user.rake).
+      def self.bin_block(app)
         <<~RUBY
-          # `./#{app} user EMAIL [PASSWORD]`, `./#{app} user admin EMAIL` and
-          # `./#{app} user unadmin EMAIL` (cybertrain generate authentication).
-          #{COMMAND_REQUIRE}
+          # A WARN line at boot while no user exists (cybertrain generate
+          # authentication --invite-only; UserCommand is in lib/tasks/user.rake).
+          #{WARNING_CALL}
 
         RUBY
       end

@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 63ac16c39a1515045380e03288e4caf332b504a8a77df5cf67c0be2b687134c6
+source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
 ---
 # Configuration
 
@@ -365,7 +365,7 @@ require "cybertrain/mysql"   # tous les sous-systèmes ; "cybertrain/core/mysql"
 
 Une application créée pour SQLite passe à MySQL en changeant cette ligne dans les deux fichiers (ses données restent dans le fichier SQLite), puis&nbsp;:
 
-- avec l’authentification, en relançant `cybertrain generate authentication` avec les options de sa génération (`--invite-only`, `--confirmable`) et `--force`. Il réécrit les fichiers dont la forme MySQL diffère&nbsp;: `app/commands/user_command.rb` et `test/integration/first_run_test.rb` (ils se connectent à `database_url`, pas à `database_path`), `app/models/user.rb` (l’UPDATE du verrouillage, dans l’ordre d’affectation de MySQL, et avec `--confirmable` le doublon de la confirmation, rattrapé par sa classe, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (le DDL de sa table et la classe d’erreur de la suppression refusée), avec `--invite-only` `app/controllers/setup_controller.rb` (la vérification du premier utilisateur, une lecture verrouillante&nbsp;: [Modèles et base de données](models.md#mysql)), et avec `--confirmable` `test/controllers/confirmations_controller_test.rb` (son déclencheur de course). Lisez le diff de ceux que vous avez modifiés depuis&nbsp;;
+- avec l’authentification, en relançant `cybertrain generate authentication` avec les options de sa génération (`--invite-only`, `--confirmable`) et `--force`. Il réécrit les fichiers dont la forme MySQL diffère&nbsp;: `lib/tasks/user.rake` et `test/integration/first_run_test.rb` (ils se connectent à `database_url`, pas à `database_path`), `app/models/user.rb` (l’UPDATE du verrouillage, dans l’ordre d’affectation de MySQL, et avec `--confirmable` le doublon de la confirmation, rattrapé par sa classe, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (le DDL de sa table et la classe d’erreur de la suppression refusée), avec `--invite-only` `app/controllers/setup_controller.rb` (la vérification du premier utilisateur, une lecture verrouillante&nbsp;: [Modèles et base de données](models.md#mysql)), et avec `--confirmable` `test/controllers/confirmations_controller_test.rb` (son déclencheur de course). Lisez le diff de ceux que vous avez modifiés depuis&nbsp;;
 - en faisant dans le `Dockerfile`, `config/deploy.yml`, `.kamal/secrets` et `.github/workflows/ci.yml` les modifications que fait `new --database=mysql`&nbsp;: `DATABASE_URL` passée comme secret, un service MySQL dans la CI, et le rôle worker laissé en commentaire (plus bas).
 
 La base de données est celle que nomme `DATABASE_URL` (`database_url`, lue avant l’exécution de `config/app.rb`)&nbsp;:
@@ -394,14 +394,14 @@ Les commandes `db` prennent la même base&nbsp;: `db create` et `db drop` la cr�
 
 `cybertrain test` vide et migre à nouveau la base que nomme `DATABASE_URL` avant les tests&nbsp;; il refuse donc une base dont le nom ne finit pas par `_test`, un environnement autre que `test`, et une base qui a des tables mais pas la table repère `cybertrain_test_marker`, qu’il crée dans une base vide. Il ne crée ni ne supprime jamais de base&nbsp;: créez `NAME_test` une fois (`db create` avec cette URL, ou la console du fournisseur) et exportez son URL pour les tests. Entre les tests, les tables sont vidées et les fixtures insérées à nouveau&nbsp;; sur MySQL, le vidage est validé avant l’insertion des fixtures (remettre les id à zéro est du DDL), si bien qu’une fixture qui ne se charge pas laisse les tables vides. Avec `generate authentication --confirmable`, l’utilisateur de la base de test a besoin du privilège `TRIGGER`&nbsp;: le test de confirmation crée un déclencheur.
 
-Les tables du framework (jobs, flux, cache, baux, calendrier du planificateur, état des flux WebSocket) ne sont pas dans `db/schema.rb`, et `db migrate` ne les crée pas&nbsp;: chacune est créée à la première utilisation de sa fonctionnalité, comme sur SQLite. Sur MySQL, un CREATE TABLE dans une transaction validerait la transaction à mi-chemin&nbsp;; une première utilisation dans `DB.transaction` (un `Job.enqueue` ou un `broadcast_*` dans une transaction, sur une base qui n’a jamais eu la table) lève donc `Cybertrain::DB::Error` à la place et ne valide rien. Le processus qui exécute les jobs crée `cybertrain_jobs` à son démarrage&nbsp;; pour les autres (ou pour des jobs mis en file avant le premier démarrage de ce processus), créez les tables une fois hors transaction après le premier `migrate`, par exemple avec une commande d’exploitation&nbsp;:
+Les tables du framework (jobs, flux, cache, baux, calendrier du planificateur, état des flux WebSocket) ne sont pas dans `db/schema.rb`, et `db migrate` ne les crée pas&nbsp;: chacune est créée à la première utilisation de sa fonctionnalité, comme sur SQLite. Sur MySQL, un CREATE TABLE dans une transaction validerait la transaction à mi-chemin&nbsp;; une première utilisation dans `DB.transaction` (un `Job.enqueue` ou un `broadcast_*` dans une transaction, sur une base qui n’a jamais eu la table) lève donc `Cybertrain::DB::Error` à la place et ne valide rien. Le processus qui exécute les jobs crée `cybertrain_jobs` à son démarrage&nbsp;; pour les autres (ou pour des jobs mis en file avant le premier démarrage de ce processus), créez les tables une fois hors transaction après le premier `migrate`, par exemple avec une [tâche](background-and-operations.md#tasks) lancée par `./<app> install_tables`&nbsp;:
 
-```ruby bin/<app>.rb (excerpt)
-Cybertrain::Main.command("install_tables", "create the framework's tables") do |argv|
+```ruby lib/tasks/install_tables.rake
+desc "Create the framework's tables"
+task :install_tables do
   Cybertrain::Job.install!
   Cybertrain::Stream.install!
   Cybertrain::Cache.install!
-  0
 end
 ```
 
@@ -476,7 +476,7 @@ tout Time que le framework fournit, est montré dans le fuseau&nbsp;; un Time qu
 porte un autre décalage qui lui est propre (`time.getlocal("+05:30")`) le
 garde sauf si `zone:` est donné&nbsp;; une Date est montrée telle quelle. Les
 tâches cron sans `tz:` suivent aussi le fuseau, sauf si `scheduler_tz` est
-réglé. Une commande enregistrée (`Main.command`), `./<app> jobs` et
+réglé. Une tâche (`lib/tasks`), `./<app> jobs` et
 `./<app> console` installent aussi le fuseau avant de s’exécuter, et
 refusent un fuseau inconnu comme le démarrage, avec
 `error: time_zone "Mars/Base" is not a known time zone` et le code de

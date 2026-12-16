@@ -49,7 +49,7 @@ TOOL = Cybertrain::CLI::ToolBinary
 # writes the binary (`built` says whether one was on disk when it began);
 # `edit` is a file written while the build runs. `fresh` is "" for the real
 # answer, else "yes" or "no".
-class StubRunner < Cybertrain::CLI::Build::Runner
+class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
   attr_reader :steps, :had_binary
   attr_accessor :fail_build, :edit, :fresh, :interpreter
 
@@ -149,7 +149,7 @@ def write_later(path, text)
 end
 
 def build(tool)
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert TOOL.build(APP, tool, runner)
   runner
 end
@@ -408,7 +408,7 @@ test "a build whose record no longer holds starts without the binary; a first bu
 end
 
 test "a source edited while the tool was built is newer than the record" do
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.edit = "#{APP}/config/app.rb"
   assert TOOL.build(APP, "db", runner)
   refute TOOL.fresh?(APP, "db")
@@ -419,7 +419,7 @@ end
 test "a failed build leaves no record, and neither does a program whose sources are not known" do
   build("db")
   touch_later("#{APP}/config/app.rb")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fail_build = true
   refute TOOL.build(APP, "db", runner)
   refute File.exist?("#{APP}/build/bin/db.inputs")
@@ -443,33 +443,33 @@ test "a failed build leaves no record, and neither does a program whose sources 
 end
 
 test "db commands generate first, and again after migrate and rollback" do
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "yes"
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["migrate"], runner)
   assert_equal ["fresh? gen", "./build/bin/gen", "fresh? db", "./build/bin/db migrate", "fresh? gen", "./build/bin/gen"], runner.steps
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "yes"
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["rollback", "2"], runner)
   assert_equal ["fresh? gen", "./build/bin/gen", "fresh? db", "./build/bin/db rollback 2", "fresh? gen", "./build/bin/gen"], runner.steps
   ["status", "schema:dump"].each do |command|
-    runner = StubRunner.new
+    runner = CliToolBinaryStubRunner.new
     runner.fresh = "yes"
     assert_equal 0, Cybertrain::CLI::Build.run_db(APP, [command], runner)
     assert_equal ["fresh? gen", "./build/bin/gen", "fresh? db", "./build/bin/db #{command}"], runner.steps
   end
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "yes"
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["a b", ""], runner)
   assert_equal "./build/bin/db 'a b' ''", runner.steps[3]
 end
 
 test "a stale tool is built by spin in debug mode, then run; a failed build stops the command" do
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "no"
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen", "./build/bin/gen",
                 "fresh? db", "SPIN_DEBUG=1 spin build db", "./build/bin/db status"], runner.steps
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "no"
   runner.fail_build = true
   assert_equal 1, Cybertrain::CLI::Build.run_db(APP, ["migrate"], runner)
@@ -504,27 +504,27 @@ test "db status after db migrate builds nothing when the migration changed only 
   # builds both tools; its migration rewrites db/schema.rb (compiled into
   # gen, not into db) and gen then writes gen/**.
   FileTree.remove("#{APP}/build")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["migrate"], runner)
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen", "./build/bin/gen",
                 "fresh? db", "SPIN_DEBUG=1 spin build db", "./build/bin/db migrate",
                 "fresh? gen", "./build/bin/gen"], runner.steps
   write_later("#{APP}/gen/models/article.rb", "class Article\n  # written by gen\nend\n")
   write("#{APP}/gen/tests.rb", "# tests, again\n")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
   assert_equal ["fresh? gen", "./build/bin/gen", "fresh? db", "./build/bin/db status"], runner.steps
 
   # A migration that changes the schema: gen is built again for the second
   # generation, db is not; the next command builds nothing.
   write_later("#{APP}/db/schema.rb", "# schema 4\n")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen", "./build/bin/gen", "fresh? db", "./build/bin/db status"], runner.steps
 
   # An edit to what db is compiled from: db is built again, gen is not.
   touch_later("#{APP}/config/app.rb")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["status"], runner)
   assert_equal ["fresh? gen", "./build/bin/gen", "fresh? db", "SPIN_DEBUG=1 spin build db", "./build/bin/db status"], runner.steps
   refute runner.had_binary
@@ -537,14 +537,14 @@ end
 def build_test_server_steps
   write("#{APP}/build/bin/shop", "application")
   out = Array.new(0) { "" }
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run(APP, "shop", runner)
   out << runner.steps.join(", ")
   File.delete("#{APP}/build/bin/shop")
   tests = StubTestRunner.new
   assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, tests)
   out << tests.steps.join(", ")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_server(APP, "shop", "", runner)
   out << runner.steps.join(", ")
   FileTree.remove("#{APP}/dist")
@@ -554,7 +554,7 @@ end
 test "build, test and server after db migrate run gen as it is, until a file gen is compiled from changes" do
   write("#{APP}/test/models/article_test.rb", "require \"test_helper\"\n")
   FileTree.remove("#{APP}/build")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_db(APP, ["migrate"], runner)
   assert_equal "SPIN_DEBUG=1 spin build gen", runner.steps[1]
   # What the migration and the second generation wrote, and what every
@@ -581,7 +581,7 @@ test "build, test and server after db migrate run gen as it is, until a file gen
   assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, tests)
   assert_equal ["SPIN_DEBUG=1 spin build gen", "./build/bin/gen", "tests"], tests.steps
   touch_later("#{APP}/bin/gen.rb")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_server(APP, "shop", "4000", runner)
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen", "./build/bin/gen", "spin build shop -- --incremental", "spin run shop -- 4000"], runner.steps
   refute runner.had_binary
@@ -592,13 +592,13 @@ end
 # the first failure's.
 test "cybertrain build stops at a gen that cannot be built, and still restores gen/views.rb" do
   write("#{APP}/build/bin/shop", "application")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "no"
   runner.fail_build = true
   assert_equal 1, Cybertrain::CLI::Build.run(APP, "shop", runner)
   assert_equal ["fresh? gen", "SPIN_DEBUG=1 spin build gen", "fresh? gen", "SPIN_DEBUG=1 spin build gen"], runner.steps
   refute File.exist?("#{APP}/dist")
-  runner = StubRunner.new
+  runner = CliToolBinaryStubRunner.new
   runner.fresh = "no"
   runner.fail_build = true
   assert_equal 1, Cybertrain::CLI::Build.run_server(APP, "shop", "", runner)

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: ce9091e2fe103deca0e1c61541433b7ffe671c76dffce09e2f6829e566afabb3
+source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
 ---
 # Mise à jour
 
@@ -269,6 +269,59 @@ Un serveur démarré avec `CYBERTRAIN_ENV=test` (`cybertrain server`, ou le
 Un test à vous qui démarre une `Application` dans l’environnement de test
 et attend la vérification règle `c.csrf = true`. `cybertrain test` ne change
 pas.
+
+### Depuis 0.5&nbsp;: tâches
+
+`Cybertrain::Main.command` a disparu&nbsp;: une commande d’exploitation est
+désormais une tâche dans `lib/tasks/*.rake`, écrite avec le DSL de Rake
+([Tâches](background-and-operations.md#tasks)). Un appel resté dans
+`bin/<app>.rb` est une méthode non définie, et la compilation échoue dessus.
+Déplacez chaque bloc dans un fichier `.rake`. Les mots qui suivent le nom
+deviennent des arguments déclarés, et la valeur du bloc n’est plus le code
+de sortie&nbsp;: appelez `exit(n)` pour un autre que 0.
+
+```ruby bin/<app>.rb (0.5)
+Cybertrain::Main.command("prune", "delete old comments") do |argv|
+  days = argv.empty? ? 30 : Cybertrain::Cast.int(argv[0])
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+  0
+end
+```
+
+```ruby lib/tasks/prune.rake
+desc "Delete old comments"
+task :prune, [:days] do |t, args|
+  days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+end
+```
+
+La tâche se lance comme avant, `./<app> prune 7`. Créez `lib/tasks/` si
+l’application n’en a pas, puis lancez `spin run gen`, qui écrit
+`gen/tasks/prune.rb`.
+
+### Depuis 0.5&nbsp;: authentification
+
+La commande utilisateur est désormais trois tâches dans `lib/tasks/user.rake`
+([La commande utilisateur](authentication.md#the-user-command)), et deux de
+ses formes changent&nbsp;:
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `./<app> user EMAIL [PASSWORD]` | inchangée |
+| `./<app> user admin EMAIL` | `./<app> user:admin EMAIL` |
+| `./<app> user unadmin EMAIL` | `./<app> user:unadmin EMAIL` |
+
+Mettez à jour les scripts et procédures qui appellent les deux anciennes.
+Relancez ensuite `cybertrain generate authentication`
+([Relancer les générateurs](#run-the-generators-again))&nbsp;: il crée
+`lib/tasks/user.rake` et affiche une ligne `IMPORTANT:` demandant de
+supprimer `app/commands/user_command.rb` et sa ligne `require_relative` dans
+`bin/<app>.rb`, qui appellent `Main.command` et définissent `UserCommand`
+une seconde fois. Supprimez-les (reportez dans le nouveau fichier ce que
+vous aviez changé dans l’ancien), puis lancez `spin run gen`. Avec
+`--force`, le générateur réécrit aussi les autres fichiers que vous n’avez
+jamais modifiés.
 
 ### Depuis 0.5&nbsp;: e-mails
 

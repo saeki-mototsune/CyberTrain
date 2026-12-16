@@ -13,6 +13,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -51,6 +52,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -89,6 +91,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -147,6 +150,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -182,7 +186,7 @@ create app/controllers/confirmations_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
 create app/mailers/confirmations_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 create app/views/sessions/new.html.erb
 create app/views/sessions/_nav.html.erb
 create app/views/setup/new.html.erb
@@ -208,7 +212,7 @@ route resource :session, resources :passwords, resources :confirmations, resourc
 route jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :require_authentication
 insert app/views/layouts/application.html.erb (<%= render "sessions/nav" %>)
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/store.rb (./store user, the first-run warning)
+insert bin/store.rb (the first-run warning)
 insert config/app.rb (STORE_BASE_URL)
 insert config/app.rb (STORE_SETUP_OPEN)
 identical bin/store.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
@@ -230,6 +234,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -268,6 +273,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -306,6 +312,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -348,6 +355,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -401,6 +409,7 @@ create app/controllers/application_controller.rb
 create app/models/.keep
 create app/helpers/.keep
 create app/jobs/.keep
+create lib/tasks/.keep
 create app/assets/stylesheets/application.css
 create app/assets/images/.keep
 create app/javascript/application.js
@@ -425,4 +434,4 @@ create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
 ok   CLI new refuses a second --database and an option it does not have, writing nothing
-23 tests, 114 assertions, 0 failures
+23 tests, 115 assertions, 0 failures

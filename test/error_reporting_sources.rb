@@ -47,14 +47,14 @@ end
 
 EVENTS = Array.new(0) { blank_event }
 
-class Collect < Cybertrain::ErrorSubscriber
+class ErrorReportingSourcesCollect < Cybertrain::ErrorSubscriber
   def report(event)
     EVENTS << event
     nil
   end
 end
 
-Cybertrain.error.subscribe(Collect.new)
+Cybertrain.error.subscribe(ErrorReportingSourcesCollect.new)
 
 module EventsReset
   def self.hook
@@ -349,7 +349,7 @@ OPENED = Array.new(0) { "" }
 TICKED = Array.new(0) { "" }
 
 # Not a StandardError: it ends the feed's thread.
-class FeedCrash < Exception
+class ErrorReportingSourcesFeedCrash < Exception
 end
 
 def step(kind, data = "")
@@ -390,7 +390,7 @@ end
 def subscribe_crashy(url)
   WS.subscribe("crashy", url, allow_private: true)
     .on_message { |conn, data| conn.send_text(data) }
-    .on_tick(1) { |conn| raise FeedCrash, "crashy died" }
+    .on_tick(1) { |conn| raise ErrorReportingSourcesFeedCrash, "crashy died" }
 end
 
 def await_alive(name, alive, wait)
@@ -467,7 +467,7 @@ test "a feed thread's death and the supervisor giving up are reported, where fee
     assert await_alive("crashy", false, 4.0)
     died = await_events("feed:crashy", 1, 4.0)
     assert_equal 1, died.size
-    assert_equal ["FeedCrash", "crashy died"], [died[0].error_class, died[0].error_message]
+    assert_equal ["ErrorReportingSourcesFeedCrash", "crashy died"], [died[0].error_class, died[0].error_message]
     # The first pass schedules the restart, the second makes it; the
     # feed dies again, and the next pass gives up (one restart, limit 1).
     B.supervise_pass(config, 4000, 4000)

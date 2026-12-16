@@ -48,7 +48,8 @@ end
 LOG = StringIO.new
 Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
-class PagesController < Cybertrain::Controller
+class FeaturesCorePagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def index
     render plain: "home"
   end
@@ -66,7 +67,7 @@ def build_config
 end
 
 ROUTER = Cybertrain::Router.new
-ROUTER.get("/", "root") { |ctx| PagesController.new(ctx).process(:index) { |c| c.index } }
+ROUTER.get("/", "root") { |ctx| FeaturesCorePagesController.new(ctx).process(:index) { |c| c.index } }
 
 APP = Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { "/" }, config: build_config)
 APP.boot

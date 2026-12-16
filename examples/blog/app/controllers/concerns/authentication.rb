@@ -81,8 +81,8 @@ module Authentication
 
   # The before_action of the pages only admins may see: anyone but a
   # signed-in admin gets a 404, as if there were no such page. The user
-  # command makes a user an admin (`user admin EMAIL`,
-  # app/commands/user_command.rb). The jobs page (config/routes.rb)
+  # task makes a user an admin (`user:admin EMAIL`,
+  # lib/tasks/user.rake). The jobs page (config/routes.rb)
   # names it with `skip_before_action: :require_authentication`, so it
   # runs alone there and a visitor gets the 404 too; in a controller
   # that declares `before_action :require_admin` itself,

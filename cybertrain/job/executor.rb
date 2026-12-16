@@ -8,7 +8,7 @@ module Cybertrain
     # ({Job::RetryPolicy}) and have it written ({Job::Store.write_outcome}),
     # trying the write again when the database raises. It holds no SQL and
     # starts no thread: a job thread of {Job::Worker} calls work_one in a
-    # loop, and a test or a {Main.command} calls it directly. What it keeps
+    # loop, and a test or a task (lib/tasks) calls it directly. What it keeps
     # is the list of claims in flight here (row id and attempt number),
     # which the heartbeat reads.
     # The public entry points and their documentation are the `Job.*`
@@ -29,7 +29,7 @@ module Cybertrain
       IN_FLIGHT_ATTEMPTS = Array.new(0) { 0 }
 
       # The ticket of a claim made outside a pool ({Job.work_one} from a
-      # test or a {Main.command}): {Job.claim_open?} never refuses it.
+      # test or a task): {Job.claim_open?} never refuses it.
       NO_TICKET = -1
 
       # How many times an outcome write is tried before the row is left to

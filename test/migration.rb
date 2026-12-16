@@ -2,7 +2,7 @@ require "cybertrain/migration"
 require "cybertrain/db/sqlite_ddl"
 require "cybertrain/test"
 
-class CreatePosts < Cybertrain::Migration::Base
+class MigrationCreatePosts < Cybertrain::Migration::Base
   def change
     create_table "posts" do |t|
       t.string "title", null: false
@@ -29,7 +29,7 @@ class DropsATable < Cybertrain::Migration::Base
 end
 
 test "change records operations in call order" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.up
   kinds = migration.operations.map { |op| op.kind }
   assert_equal [:create_table, :add_index], kinds
@@ -100,7 +100,7 @@ test "add_reference and add_foreign_key inflect irregular and compound names thr
 end
 
 test "inverse of create_table is drop_table" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.up
   inverse = migration.inverse(migration.operations[0])
   assert_equal :drop_table, inverse.kind
@@ -108,7 +108,7 @@ test "inverse of create_table is drop_table" do
 end
 
 test "inverse of add_column is remove_column" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.add_column("posts", "views", :integer, default: "0")
   op = migration.operations[migration.operations.size - 1]
   inverse = migration.inverse(op)
@@ -118,7 +118,7 @@ test "inverse of add_column is remove_column" do
 end
 
 test "inverse of add_index is remove_index" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.up
   inverse = migration.inverse(migration.operations[1])
   assert_equal :remove_index, inverse.kind
@@ -127,7 +127,7 @@ test "inverse of add_index is remove_index" do
 end
 
 test "inverse of rename_column reverses the direction" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.rename_column("posts", "title", "headline")
   op = migration.operations[migration.operations.size - 1]
   inverse = migration.inverse(op)
@@ -138,7 +138,7 @@ test "inverse of rename_column reverses the direction" do
 end
 
 test "inverse raises IrreversibleMigration for a kind with no automatic down" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.remove_column("posts", "title")
   op = migration.operations[0]
   assert_equal :remove_column, op.kind
@@ -148,7 +148,7 @@ end
 test "register/all order migrations by version regardless of registration order" do
   Cybertrain::Migration.reset!
   later = AddCommentsTable.new
-  earlier = CreatePosts.new
+  earlier = MigrationCreatePosts.new
   Cybertrain::Migration.register("20260102000000", later)
   Cybertrain::Migration.register("20260101000000", earlier)
 
@@ -164,7 +164,7 @@ test "register/all order migrations by version regardless of registration order"
 end
 
 test "up resets operations, so calling it twice does not duplicate them" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.up
   migration.up
   kinds = migration.operations.map { |op| op.kind }
@@ -172,7 +172,7 @@ test "up resets operations, so calling it twice does not duplicate them" do
 end
 
 test "down on a change-only migration replays the inverse operations in reverse order" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.down
   kinds = migration.operations.map { |op| op.kind }
   assert_equal [:remove_index, :drop_table], kinds
@@ -186,7 +186,7 @@ test "down on a change-only migration replays the inverse operations in reverse 
 end
 
 test "down resets operations, so calling it twice does not duplicate them" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.down
   migration.down
   kinds = migration.operations.map { |op| op.kind }
@@ -199,21 +199,21 @@ test "down raises IrreversibleMigration when change recorded a non-invertible op
 end
 
 test "add_index accepts Symbol columns" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.add_index("posts", [:title, :slug])
   op = migration.operations[migration.operations.size - 1]
   assert_equal ["title", "slug"], op.columns
 end
 
 test "add_index name: overrides the derived name, for symmetry with Definition#add_index" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.add_index("posts", ["title"], name: "custom_name")
   op = migration.operations[migration.operations.size - 1]
   assert_equal "custom_name", op.name
 end
 
 test "add_column takes precision: and scale: for a decimal" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.add_column("posts", "price", :decimal, precision: 18, scale: 8)
   migration.add_column("posts", "meta", :json)
   migration.add_column("posts", "views", :integer, limit: 8, null: false, default: "0")
@@ -230,13 +230,13 @@ test "add_column takes precision: and scale: for a decimal" do
 end
 
 test "add_index takes where: for a partial index" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.add_index("posts", ["deleted_at"], where: "deleted_at IS NULL")
   op = migration.operations[0]
   assert_equal "deleted_at IS NULL", op.where
   assert_equal ["CREATE INDEX index_posts_on_deleted_at ON posts(deleted_at) WHERE deleted_at IS NULL"],
                Cybertrain::DB::SqliteDDL.statements(op)
-  plain = CreatePosts.new
+  plain = MigrationCreatePosts.new
   plain.add_index("posts", ["title"])
   assert_equal "", plain.operations[0].where
 end
@@ -259,7 +259,7 @@ test "add_reference and add_foreign_key take on_delete:" do
 end
 
 test "a create_table recorded by a migration writes DECIMAL(p,s) and ON DELETE RESTRICT" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   migration.create_table("trades") do |t|
     t.decimal "price", precision: 18, scale: 8
     t.references :post, on_delete: :restrict
@@ -271,13 +271,13 @@ test "a create_table recorded by a migration writes DECIMAL(p,s) and ON DELETE R
 end
 
 test "add_column raises ArgumentError for a scale without a precision" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   assert_raises("ArgumentError") { migration.add_column("posts", "price", :decimal, scale: 2) }
   assert_equal 0, migration.operations.size
 end
 
 test "a blank default: is refused with the SQL text an empty string takes" do
-  migration = CreatePosts.new
+  migration = MigrationCreatePosts.new
   message = assert_raises("ArgumentError") { migration.add_column("posts", "name", :string, null: false, default: "") }
   assert_equal %(default: "" for name is SQL literal text, not a value: an empty string is default: "''"), message
   assert_raises("ArgumentError") { migration.change_column("posts", "name", :string, default: " ") }
@@ -325,7 +325,7 @@ class ReversibleWithSchemaStep < Cybertrain::Migration::Base
 end
 
 test "the new kinds record one Operation each, with the fields they reuse" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.rename_table(:posts, :articles)
   m.change_column(:posts, :views, :decimal, null: false, default: "0", precision: 10, scale: 2)
   m.change_column_default(:posts, :views, from: "0", to: "1")
@@ -363,7 +363,7 @@ test "the new kinds record one Operation each, with the fields they reuse" do
 end
 
 test "change_column_default without from: is recorded as not knowing the previous default" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.change_column_default(:posts, :views, to: nil)
   op = m.operations[0]
   assert op.default.nil?
@@ -372,7 +372,7 @@ test "change_column_default without from: is recorded as not knowing the previou
 end
 
 test "change_column_null without a default backfills nothing" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.change_column_null(:posts, :title, false)
   op = m.operations[0]
   assert_equal "", op.exec_sql
@@ -380,7 +380,7 @@ test "change_column_null without a default backfills nothing" do
 end
 
 test "inverse of rename_table swaps the names" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.rename_table("posts", "articles")
   inverse = m.inverse(m.operations[0])
   assert_equal :rename_table, inverse.kind
@@ -390,7 +390,7 @@ test "inverse of rename_table swaps the names" do
 end
 
 test "inverse of change_column_default with from: and to: swaps them" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.change_column_default("posts", "views", from: nil, to: "5")
   inverse = m.inverse(m.operations[0])
   assert_equal :change_column_default, inverse.kind
@@ -401,7 +401,7 @@ test "inverse of change_column_default with from: and to: swaps them" do
 end
 
 test "inverse of change_column_null flips null when the previous state can be restored" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.change_column_null("posts", "title", false)
   m.change_column_null("posts", "body", true, "")
   m.change_column_null("posts", "summary", true)
@@ -418,7 +418,7 @@ test "inverse of change_column_null flips null when the previous state can be re
 end
 
 test "change_column, remove_reference and remove_foreign_key have no automatic inverse" do
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.change_column("posts", "views", :string)
   m.remove_reference("comments", "post")
   m.remove_foreign_key("comments", "posts")
@@ -506,7 +506,7 @@ test "table_after applies each rebuild kind to a copy of the table" do
     end
   end
   table = definition.table("comments")
-  m = CreatePosts.new
+  m = MigrationCreatePosts.new
   m.change_column("comments", "body", :text, null: false)
   m.change_column_default("comments", "body", to: "'y'")
   m.change_column_null("comments", "body", false)
@@ -533,7 +533,7 @@ test "table_after applies each rebuild kind to a copy of the table" do
   assert_equal 3, table.columns.size
   assert_equal 2, table.foreign_keys.size
 
-  missing = CreatePosts.new
+  missing = MigrationCreatePosts.new
   missing.change_column_null("comments", "nope", false)
   missing.remove_foreign_key("comments", "editors")
   assert_raises("ArgumentError") { Cybertrain::DB::SqliteDDL.table_after(table, missing.operations[0]) }

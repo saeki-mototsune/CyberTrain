@@ -9,12 +9,12 @@ require "cybertrain/model"
 # SQLite is FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 #
-# Reading is hand-written in the shape the model generator emits
+# PluckReading is hand-written in the shape the model generator emits
 # (cybertrain/generator/models_emitter.rb; test/gen_models.rb holds the
 # emitted text), trimmed to what these tests call: the rows are inserted
 # with SQL, so the model needs no attribute readers.
 
-class ReadingRelation < Cybertrain::Relation
+class PluckReadingRelation < Cybertrain::Relation
   def column_type(name)
     case name
     when "id", "views" then :integer
@@ -63,12 +63,12 @@ class ReadingRelation < Cybertrain::Relation
   def size = count
 end
 
-class Reading < Cybertrain::Model
+class PluckReading < Cybertrain::Model
   def self.table_name = "readings"
   def self.column_names = ["id", "kind", "value", "price", "flag", "observed_at", "day", "meta", "note", "views"]
   def model_name = "Reading"
 
-  def self.all = ReadingRelation.new("readings")
+  def self.all = PluckReadingRelation.new("readings")
   def self.where(...) = all.where(...)
   def self.order(...) = all.order(...)
   def self.limit(...) = all.limit(...)
@@ -144,9 +144,9 @@ D2 = Date.new(2026, 10, 2)
 
 test "pluck: a Time and a Float per row, in the relation's order" do
   seed_readings
-  assert_equal [[T0, 1.0], [T1, 2.0], [T2, 1.5]], Reading.order("id").pluck(:observed_at, :value)
-  assert_equal [[T2, 1.5], [T1, 2.0], [T0, 1.0]], Reading.order("id DESC").pluck(:observed_at, :value)
-  rows = Reading.order("id").pluck(:observed_at, :value)
+  assert_equal [[T0, 1.0], [T1, 2.0], [T2, 1.5]], PluckReading.order("id").pluck(:observed_at, :value)
+  assert_equal [[T2, 1.5], [T1, 2.0], [T0, 1.0]], PluckReading.order("id DESC").pluck(:observed_at, :value)
+  rows = PluckReading.order("id").pluck(:observed_at, :value)
   assert_equal 3, rows.size
   assert rows[0][0].is_a?(Time)
   assert rows[0][1].is_a?(Float)
@@ -154,7 +154,7 @@ end
 
 test "pluck: every column type cast, NULL as nil" do
   seed_readings
-  rows = Reading.order("id").pluck(:id, :kind, :value, :price, :flag, :observed_at, :day, :meta, :note, :views)
+  rows = PluckReading.order("id").pluck(:id, :kind, :value, :price, :flag, :observed_at, :day, :meta, :note, :views)
   assert_equal [1, "a", 1.0, 9.99, true, T0, D1, "{\"x\":1}", "first", 3], rows[0]
   assert_equal [2, "a", 2.0, 0.5, false, T1, D2, nil, nil, 3], rows[1]
   assert_equal [3, "b", 1.5, nil, nil, T2, nil, "[1,2]", "third", 7], rows[2]
@@ -167,42 +167,42 @@ end
 
 test "pluck: honours where, limit, offset and String column names" do
   seed_readings
-  assert_equal [[3, "b"]], Reading.where(kind: "b").pluck("id", "kind")
-  assert_equal [[2, "a"]], Reading.order("id").limit(1).offset(1).pluck(:id, :kind)
-  assert_equal 0, Reading.none.pluck(:id, :kind).size
-  assert_equal 0, Reading.where(kind: "z").pluck(:id, :kind).size
+  assert_equal [[3, "b"]], PluckReading.where(kind: "b").pluck("id", "kind")
+  assert_equal [[2, "a"]], PluckReading.order("id").limit(1).offset(1).pluck(:id, :kind)
+  assert_equal 0, PluckReading.none.pluck(:id, :kind).size
+  assert_equal 0, PluckReading.where(kind: "z").pluck(:id, :kind).size
 end
 
 test "pluck: one column or none raises, naming the typed readers" do
   seed_readings
-  message = assert_raises("ArgumentError") { Reading.pluck(:id) }
+  message = assert_raises("ArgumentError") { PluckReading.pluck(:id) }
   assert_includes message, "pluck_int"
   assert_equal "pluck takes two or more columns; use pluck_str, pluck_int, pluck_float or ids for one", message
-  empty = assert_raises("ArgumentError") { Reading.pluck }
+  empty = assert_raises("ArgumentError") { PluckReading.pluck }
   assert_includes empty, "two or more columns"
-  bad = assert_raises("ArgumentError") { Reading.pluck(:id, "value; DROP TABLE readings") }
+  bad = assert_raises("ArgumentError") { PluckReading.pluck(:id, "value; DROP TABLE readings") }
   assert_includes bad, "is not a column name"
 end
 
 test "distinct.pluck dedupes the rows" do
   seed_readings
-  assert_equal [["a", 3], ["b", 7]], Reading.distinct.order("kind").pluck(:kind, :views)
-  assert_equal 3, Reading.order("kind").pluck(:kind, :views).size
+  assert_equal [["a", 3], ["b", 7]], PluckReading.distinct.order("kind").pluck(:kind, :views)
+  assert_equal 3, PluckReading.order("kind").pluck(:kind, :views).size
 end
 
 test "pick: the first row's cells, nil when nothing matches" do
   seed_readings
-  assert_equal [1, 1.0], Reading.order("id").pick(:id, :value)
-  assert_equal [3, 1.5], Reading.order("id DESC").pick(:id, :value)
-  assert_equal [3, "b"], Reading.where(kind: "b").pick(:id, :kind)
-  assert_nil Reading.where(kind: "z").pick(:id, :value)
-  assert_nil Reading.none.pick(:id, :value)
-  assert_nil Reading.limit(0).pick(:id, :value)
+  assert_equal [1, 1.0], PluckReading.order("id").pick(:id, :value)
+  assert_equal [3, 1.5], PluckReading.order("id DESC").pick(:id, :value)
+  assert_equal [3, "b"], PluckReading.where(kind: "b").pick(:id, :kind)
+  assert_nil PluckReading.where(kind: "z").pick(:id, :value)
+  assert_nil PluckReading.none.pick(:id, :value)
+  assert_nil PluckReading.limit(0).pick(:id, :value)
   # pick does not leave a limit on the relation it was called on.
-  rel = Reading.order("id")
+  rel = PluckReading.order("id")
   assert_equal [1, "a"], rel.pick(:id, :kind)
   assert_equal 3, rel.pluck(:id, :kind).size
-  message = assert_raises("ArgumentError") { Reading.pick(:id) }
+  message = assert_raises("ArgumentError") { PluckReading.pick(:id) }
   assert_includes message, "pluck_int"
 end
 

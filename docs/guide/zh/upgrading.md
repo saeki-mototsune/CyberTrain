@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: ce9091e2fe103deca0e1c61541433b7ffe671c76dffce09e2f6829e566afabb3
+source_sha256: 53795d2520120694925a89e3dbdb9f3f06ddf3c5813fe1e70da7faca5f2e91de
 ---
 # 升级
 
@@ -191,6 +191,40 @@ json 列现在在其读取方法第一次被调用时才解析，不再在加载
 ### 从 0.5：测试
 
 以 `CYBERTRAIN_ENV=test` 启动的服务器（`cybertrain server`，或已构建二进制文件的 `server`）不再要求 CSRF 令牌，除非 `config/app.rb` 设置了 `csrf`，这与 `cybertrain test` 原有的做法一致（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。你自己的测试如果在测试环境中启动 `Application` 并期望这项检查，就设置 `c.csrf = true`。`cybertrain test` 没有变化。
+
+### 从 0.5：任务
+
+`Cybertrain::Main.command` 已被移除：运维命令现在是 `lib/tasks/*.rake` 中用 Rake 的 DSL 编写的任务（[任务](background-and-operations.md#tasks)）。留在 `bin/<app>.rb` 中的调用是未定义的方法，构建会因此失败。请把每个块移到 `.rake` 文件中。名称之后的词成为声明的参数，块的值也不再是退出状态：要以 0 以外的状态结束，请调用 `exit(n)`。
+
+```ruby bin/<app>.rb (0.5)
+Cybertrain::Main.command("prune", "delete old comments") do |argv|
+  days = argv.empty? ? 30 : Cybertrain::Cast.int(argv[0])
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+  0
+end
+```
+
+```ruby lib/tasks/prune.rake
+desc "Delete old comments"
+task :prune, [:days] do |t, args|
+  days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+  Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+end
+```
+
+任务的运行方式不变，仍是 `./<app> prune 7`。如果应用还没有 `lib/tasks/`，先创建它，然后运行 `spin run gen`，它会写出 `gen/tasks/prune.rb`。
+
+### 从 0.5：认证
+
+用户命令现在是 `lib/tasks/user.rake` 中的三个任务（[用户命令](authentication.md#the-user-command)），其中两个的写法变了：
+
+| 0.5 | 0.6 |
+| --- | --- |
+| `./<app> user EMAIL [PASSWORD]` | 不变 |
+| `./<app> user admin EMAIL` | `./<app> user:admin EMAIL` |
+| `./<app> user unadmin EMAIL` | `./<app> user:unadmin EMAIL` |
+
+请更新调用旧的两种写法的脚本和运维手册。然后再次运行 `cybertrain generate authentication`（[再次运行生成器](#run-the-generators-again)）：它会创建 `lib/tasks/user.rake`，并打印一行 `IMPORTANT:`，要求删除 `app/commands/user_command.rb` 以及 `bin/<app>.rb` 中引入它的 `require_relative` 行，因为它们调用 `Main.command`，并会第二次定义 `UserCommand`。删除它们（把你对旧文件做过的修改搬到新文件中），然后运行 `spin run gen`。加上 `--force` 时，生成器还会重写你从未编辑过的其他文件。
 
 ### 从 0.5：邮件
 

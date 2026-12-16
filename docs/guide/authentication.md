@@ -26,13 +26,13 @@ It writes, in the application:
 | `app/controllers/concerns/authentication.rb` | the `Authentication` concern, included into `ApplicationController` |
 | `sessions_controller.rb`, `registrations_controller.rb` (or `setup_controller.rb`), `passwords_controller.rb`, `accounts_controller.rb`, `confirmations_controller.rb` | sign-in, sign-up (or the first user's page), password reset, the account page, confirmation |
 | `app/mailers/passwords_mailer.rb`, `confirmations_mailer.rb` | the mails |
-| `app/commands/user_command.rb` | `./<app> user ...`, required from `bin/<app>.rb` |
+| `lib/tasks/user.rake` | the tasks `./<app> user ...`, `user:admin` and `user:unadmin` ([The user command](#the-user-command)) |
 | `app/views/...` | the screens, every text through `t()`, and the `sessions/_nav` partial |
 | `test/fixtures/users.yml`, `test/support/session_test_helper.rb`, `test/models/`, `test/controllers/`, `test/integration/` | the fixture users, `sign_in_as`, and tests for each part ([Testing](#testing)) |
 
 and edits, once each: `include Authentication` in `ApplicationController`,
 the routes, the jobs page's line ([Admin users](#admin-users-and-the-jobs-page)),
-the nav partial in the layout, the user command in `bin/<app>.rb`, the
+the nav partial in the layout, with `--invite-only` the first-run warning in `bin/<app>.rb`, the
 `base_url` setting in `config/app.rb` ([Links in mails](#links-in-mails)),
 and in `bin/<app>.rb` and `bin/db.rb` the lines of the subsystems the code
 uses, unless `require "cybertrain"` loads them all already:
@@ -159,13 +159,15 @@ signs them in:
 
 ## The user command
 
-`./<app> user` is written in both modes:
+`./<app> user`, `user:admin` and `user:unadmin` are
+[tasks](background-and-operations.md#tasks) in `lib/tasks/user.rake`,
+written in both modes:
 
 ```shell terminal — production host
 ./blog user ann@example.com                       # create, or set the password; it is read from stdin
 printf '%s' "$PASSWORD" | ./blog user ann@example.com
-./blog user admin ann@example.com                 # make an admin
-./blog user unadmin ann@example.com
+./blog user:admin ann@example.com                 # make an admin
+./blog user:unadmin ann@example.com
 ```
 
 Without a password argument it reads one line of standard input (prompting
@@ -279,7 +281,7 @@ and a wrong current password does not count toward lockout.
 
 ## Admin users and the jobs page
 
-`users.admin` (false) is set with `./<app> user admin EMAIL`. The concern's
+`users.admin` (false) is set with `./<app> user:admin EMAIL`. The concern's
 `require_admin` answers 404 unless the signed-in user is an admin:
 
 ```ruby app/controllers/concerns/admin_gate.rb (excerpt, examples/blog)
@@ -326,7 +328,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
   confirmation link there while it is valid. The page is for admins only,
   who can act on any account already.
 - `/setup` and the user command make ordinary users; make the first one an
-  admin with `./<app> user admin EMAIL`.
+  admin with `./<app> user:admin EMAIL`.
 
 ## What is left to the application
 
@@ -422,7 +424,7 @@ runs ([Testing an app](testing.md)):
 | `test/controllers/confirmations_controller_test.rb` | confirmation (with `--confirmable`) |
 | `test/integration/remember_me_test.rb` | day 15 and day 30, the idle limit |
 | `test/integration/lockout_test.rb` | the lock and its hour |
-| `test/integration/admin_test.rb` | `require_admin`, `user admin` |
+| `test/integration/admin_test.rb` | `require_admin`, `user:admin` |
 
 Time moves with `travel_to` and `travel` (no row is moved back in time),
 and mail is read from `Cybertrain::Mailer.deliveries` with `assert_emails`

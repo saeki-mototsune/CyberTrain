@@ -9,7 +9,7 @@ manual  app/controllers/registrations_controller.rb (diff below)
 create app/controllers/passwords_controller.rb
 create app/controllers/accounts_controller.rb
 create app/mailers/passwords_mailer.rb
-create app/commands/user_command.rb
+create lib/tasks/user.rake
 manual  app/views/sessions/new.html.erb (diff below)
 manual  app/views/sessions/_nav.html.erb (diff below)
 manual  app/views/registrations/new.html.erb (diff below)
@@ -35,7 +35,6 @@ manual  config/routes.rb (diff below)
 identical app/views/layouts/application.html.erb (nav already rendered)
 create test/test_helper.rb
 insert test/test_helper.rb (include SessionTestHelper)
-insert bin/shop.rb (./shop user)
 insert config/app.rb (SHOP_BASE_URL)
 identical bin/shop.rb (require "cybertrain" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
 identical bin/db.rb (require "cybertrain" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
@@ -224,7 +223,7 @@ manual  app/models/user.rb: apply this diff by hand, or re-run with --force to o
 +  end
 +
 +  # Whether this user may see the admin pages (the Authentication
-+  # concern's require_admin): `./shop user admin EMAIL` sets it.
++  # concern's require_admin): `./shop user:admin EMAIL` sets it.
 +  def admin? = admin
 +
 +  # Whether wrong passwords have locked the account for now

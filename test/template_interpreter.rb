@@ -8,7 +8,7 @@ require "cybertrain/template"
 # The models are hand-written Cybertrain::Model subclasses answering the
 # generated hooks from case tables; nothing touches a database.
 
-class Comment < Cybertrain::Model
+class TemplateInterpreterComment < Cybertrain::Model
   def initialize(author, body)
     super()
     @author = author
@@ -27,7 +27,7 @@ class Comment < Cybertrain::Model
   end
 end
 
-class Post < Cybertrain::Model
+class TemplateInterpreterPost < Cybertrain::Model
   def initialize(id, title, body, created_at, comments)
     super()
     set_id(id)
@@ -153,8 +153,8 @@ end
 T0 = Time.utc(2026, 9, 25, 14, 30, 5)
 
 def sample_post
-  comments = [Comment.new("ann", "First!"), Comment.new("bob", "<b>bold</b>")]
-  Post.new(7, "Spinel & Ruby", nil, T0, comments)
+  comments = [TemplateInterpreterComment.new("ann", "First!"), TemplateInterpreterComment.new("bob", "<b>bold</b>")]
+  TemplateInterpreterPost.new(7, "Spinel & Ruby", nil, T0, comments)
 end
 
 test "literals" do
@@ -325,7 +325,7 @@ end
 
 test "unknown method is a RuntimeError with the template line" do
   env = with(with(new_env, "post", sample_post), "s", "x")
-  assert_equal "posts/show:3: undefined method 'bogus' for Post", runtime_error("a\nb\n<%= post.bogus %>", env)
+  assert_equal "posts/show:3: undefined method 'bogus' for TemplateInterpreterPost", runtime_error("a\nb\n<%= post.bogus %>", env)
   assert_equal "posts/show:1: undefined method 'shout' for String", runtime_error("<%= s.shout %>", env)
   assert_equal "posts/show:2: undefined method 'upcase' for nil", runtime_error("\n<%= post.body.upcase %>", env)
   assert_equal "posts/show:1: undefined operation String + Integer", runtime_error("<%= s + 1 %>", env)

@@ -10,23 +10,23 @@ require "cybertrain/config"
 # This program links SQLite through FFI, so it cannot run under CRuby: its
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 #
-# Item/ItemRelation are hand-written in the shape the model generator emits
+# PaginationItem/PaginationItemRelation are hand-written in the shape the model generator emits
 # (test/model.rb is the full specification of that shape): Relation#page is
 # a base-class method, so a generated relation needs nothing new for it and
 # its to_a still returns typed Items.
 
-class ItemRelation < Cybertrain::Relation
+class PaginationItemRelation < Cybertrain::Relation
   def where(h) = (add_where(h); self)
   def order(o) = (set_order(o); self)
   def limit(n) = (set_limit(n); self)
   def offset(n) = (set_offset(n); self)
 
   def to_a
-    out = Array.new(0) { Item.new }
+    out = Array.new(0) { PaginationItem.new }
     found = rows
     i = 0
     while i < found.size
-      out << Item.from_row(found[i])
+      out << PaginationItem.from_row(found[i])
       i += 1
     end
     out
@@ -36,7 +36,7 @@ class ItemRelation < Cybertrain::Relation
   def size = count
 end
 
-class Item < Cybertrain::Model
+class PaginationItem < Cybertrain::Model
   def self.table_name = "items"
   def self.column_names = ["id", "name", "tag"]
   def model_name = "Item"
@@ -50,7 +50,7 @@ class Item < Cybertrain::Model
   end
 
   def self.from_row(row)
-    rec = Item.new(Cybertrain::Model::NO_ATTRIBUTES)
+    rec = PaginationItem.new(Cybertrain::Model::NO_ATTRIBUTES)
     rec.load_row(row)
     rec
   end
@@ -72,7 +72,7 @@ class Item < Cybertrain::Model
     end
   end
 
-  def self.all = ItemRelation.new("items")
+  def self.all = PaginationItemRelation.new("items")
 end
 
 Cybertrain::DB.connect(":memory:", size: 1)
@@ -90,7 +90,7 @@ def names(items)
 end
 
 test "page fetches one page of typed records and knows whether more follow" do
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   pg = rel.page(1, per: 10)
   items = rel.to_a
   assert_equal 10, items.size
@@ -107,7 +107,7 @@ test "page fetches one page of typed records and knows whether more follow" do
 end
 
 test "the middle and the last page" do
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   pg = rel.page(2, per: 10)
   assert_equal "item11,item12,item13,item14,item15,item16,item17,item18,item19,item20", names(rel.to_a)
   assert pg.next?
@@ -115,7 +115,7 @@ test "the middle and the last page" do
   assert_equal 10, pg.row_offset
   assert_equal "SELECT * FROM `items` ORDER BY `id` LIMIT 10 OFFSET 10", rel.to_sql
 
-  last = Item.all.order("id")
+  last = PaginationItem.all.order("id")
   lp = last.page(3, per: 10)
   assert_equal "item21,item22,item23,item24,item25", names(last.to_a)
   assert !lp.next?
@@ -124,17 +124,17 @@ test "the middle and the last page" do
 end
 
 test "an exactly full last page has no next page (per + 1 decides)" do
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   pg = rel.page(5, per: 5)
   assert_equal 5, rel.to_a.size
   assert !pg.next?
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   pg = rel.page(4, per: 5)
   assert pg.next?
 end
 
 test "a page past the last row is empty" do
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   pg = rel.page(9, per: 10)
   assert_equal 0, rel.to_a.size
   assert !pg.next?
@@ -143,7 +143,7 @@ test "a page past the last row is empty" do
 end
 
 test "page keeps where conditions and their binds, and replaces an earlier limit" do
-  rel = Item.all.where(tag: "even").order("id DESC").limit(2).offset(7)
+  rel = PaginationItem.all.where(tag: "even").order("id DESC").limit(2).offset(7)
   pg = rel.page(2, per: 5)
   assert_equal "item14,item12,item10,item8,item6", names(rel.to_a)
   assert pg.next?
@@ -151,13 +151,13 @@ test "page keeps where conditions and their binds, and replaces an earlier limit
 end
 
 test "the page number is clamped to 1..Params.max_page" do
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   assert_equal 1, rel.page(0, per: 10).number
   assert_equal "item1", rel.to_a[0].name
-  assert_equal 1, Item.all.page(-7, per: 10).number
+  assert_equal 1, PaginationItem.all.page(-7, per: 10).number
   saved = Cybertrain::Params.max_page
   Cybertrain::Params.max_page = 4
-  far = Item.all.order("id")
+  far = PaginationItem.all.order("id")
   fp = far.page(1_000_000_000, per: 3)
   assert_equal 4, fp.number
   # The offset ceiling: never past (max_page - 1) * per.
@@ -171,9 +171,9 @@ test "the page number is clamped to 1..Params.max_page" do
 end
 
 test "per outside 1..Page::MAX_PER is a programmer error" do
-  msg = assert_raises("ArgumentError") { Item.all.page(1, per: 0) }
+  msg = assert_raises("ArgumentError") { PaginationItem.all.page(1, per: 0) }
   assert_equal "page: per must be from 1 to 1000 (got 0)", msg
-  msg = assert_raises("ArgumentError") { Item.all.page(1, per: 1001) }
+  msg = assert_raises("ArgumentError") { PaginationItem.all.page(1, per: 1001) }
   assert_equal "page: per must be from 1 to 1000 (got 1001)", msg
 end
 
@@ -188,7 +188,7 @@ test "params.page_number reads ?page= safely" do
   # Spinel (NOTES rule 25); the bounded read gives the default instead.
   assert_equal 1, Cybertrain::Query.parse("page=99999999999999999999").page_number
   # The number read straight into Relation#page.
-  rel = Item.all.order("id")
+  rel = PaginationItem.all.order("id")
   pg = rel.page(Cybertrain::Query.parse("page=3").page_number, per: 10)
   assert_equal 3, pg.number
   assert_equal "item21", rel.to_a[0].name

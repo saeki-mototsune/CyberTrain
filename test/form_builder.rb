@@ -7,7 +7,7 @@ require "cybertrain/http/query"
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-class Post < Cybertrain::Model
+class FormBuilderPost < Cybertrain::Model
   def initialize(id, title, body, published)
     super()
     set_id(id)
@@ -42,7 +42,7 @@ class BlogComment < Cybertrain::Model
 end
 
 # The V-7 builder fields: statuses, tags, times, an author.
-class Article < Cybertrain::Model
+class FormBuilderArticle < Cybertrain::Model
   def initialize(id, title, status, author_id, published_at)
     super()
     set_id(id)
@@ -184,10 +184,10 @@ def field(article, src)
   html[FIELD_OPEN.length, html.length - FIELD_OPEN.length - 7]
 end
 
-def article(status) = Article.new(3, "Hi", status, 2, nil)
+def article(status) = FormBuilderArticle.new(3, "Hi", status, 2, nil)
 
-def new_post = Post.new(0, "", "", false)
-def saved_post = Post.new(7, "A \"quoted\" <title>", "Line one\n<b>two</b>", true)
+def new_post = FormBuilderPost.new(0, "", "", false)
+def saved_post = FormBuilderPost.new(7, "A \"quoted\" <title>", "Line one\n<b>two</b>", true)
 
 TOKEN = "<input type=\"hidden\" name=\"authenticity_token\" value=\"T0K\">"
 
@@ -396,7 +396,7 @@ test "radio_button, check_box include_hidden: false, the new input types" do
 end
 
 test "date, datetime-local and time fields write a Time as the browser reads it" do
-  a = Article.new(3, "Hi", nil, 2, Time.utc(2026, 11, 10, 9, 5, 7))
+  a = FormBuilderArticle.new(3, "Hi", nil, 2, Time.utc(2026, 11, 10, 9, 5, 7))
   assert_equal "<input type=\"datetime-local\" name=\"article[published_at]\" id=\"article_published_at\" value=\"2026-11-10T09:05:07\">", field(a, "f.datetime_local_field :published_at")
   assert_equal "<input type=\"date\" name=\"article[published_at]\" id=\"article_published_at\" value=\"2026-11-10\">", field(a, "f.date_field :published_at")
   assert_equal "<input type=\"time\" name=\"article[published_at]\" id=\"article_published_at\" value=\"09:05:07.000\">", field(a, "f.time_field :published_at")
@@ -408,7 +408,7 @@ test "form_with scope: and a namespaced model" do
   assert_equal "<form action=\"/search\" method=\"get\"><input type=\"text\" name=\"q[term]\" id=\"q_term\"></form>", html
   html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.text_field :title %><% end %>", article(nil))
   assert_equal "<form action=\"/admin/articles/3\" method=\"post\"><input type=\"hidden\" name=\"_method\" value=\"patch\">#{TOKEN}<input type=\"text\" name=\"article[title]\" id=\"article_title\" value=\"Hi\"></form>", html
-  html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.submit %><% end %>", Article.new(0, "", nil, 0, nil))
+  html = render_article("<%= form_with model: [:admin, article] do |f| %><%= f.submit %><% end %>", FormBuilderArticle.new(0, "", nil, 0, nil))
   assert_equal "<form action=\"/admin/articles\" method=\"post\">#{TOKEN}<input type=\"submit\" name=\"commit\" value=\"Create Article\"></form>", html
   # With model:, scope: replaces the model's prefix; the submit text still names the model.
   html = render_article("<%= form_with model: article, scope: 'post', local: true do |f| %><%= f.text_field :title %><%= f.submit %><% end %>", article(nil))

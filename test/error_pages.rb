@@ -143,7 +143,7 @@ REPORTED = Array.new(0) do
   Cybertrain::ErrorEvent.new("", "", "", "", "", "", "", "", false, no_report_context, Array.new(0) { "" }, Time.at(0).utc)
 end
 
-class ReportCollect < Cybertrain::ErrorSubscriber
+class ErrorPagesReportCollect < Cybertrain::ErrorSubscriber
   def report(event)
     REPORTED << event
     nil
@@ -151,11 +151,11 @@ class ReportCollect < Cybertrain::ErrorSubscriber
 end
 
 # Added before the first test, so the reporter's reset! keeps it.
-Cybertrain.error.subscribe(ReportCollect.new)
+Cybertrain.error.subscribe(ErrorPagesReportCollect.new)
 
 # The reporter's per-test reset (cybertrain/test_help's, which this
 # program does not load).
-module ReportReset
+module ErrorPagesReportReset
   def self.hook
     -> {
       Cybertrain.error.reset!
@@ -164,7 +164,7 @@ module ReportReset
     }
   end
 end
-Cybertrain::Test.on_reset(ReportReset.hook)
+Cybertrain::Test.on_reset(ErrorPagesReportReset.hook)
 
 def events_after_drain
   Cybertrain.error.drain_reports(2.0)
@@ -178,7 +178,7 @@ PAST_DEDUPE = Cybertrain::ErrorReporter::DEDUPE_SECONDS + 1
 # done, also when they raise: a second report of the same exception by the
 # RequestId outside it would then be a second event, not one collapsed by
 # the dedupe, so "reported once" holds by construction.
-class ClockSkip < Cybertrain::Middleware
+class ErrorPagesClockSkip < Cybertrain::Middleware
   def call(ctx)
     nxt = @app
     nxt.call(ctx) unless nxt.nil?
@@ -189,11 +189,11 @@ class ClockSkip < Cybertrain::Middleware
 end
 
 # The production stack's order (Application#build_stack): RequestId
-# outermost, ErrorPages inside it (a ClockSkip between them).
+# outermost, ErrorPages inside it (a ErrorPagesClockSkip between them).
 def production_get(path, log)
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", path, { "host" => "www.example.com" }, "", "127.0.0.1"))
   pages = Cybertrain::ErrorPages.new(endpoint, PAGES, Cybertrain::Logger.new(log, :info))
-  Cybertrain::RequestId.new(ClockSkip.new(pages), [:request_id]).call(ctx)
+  Cybertrain::RequestId.new(ErrorPagesClockSkip.new(pages), [:request_id]).call(ctx)
   ctx
 end
 

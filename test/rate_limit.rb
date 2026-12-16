@@ -82,7 +82,8 @@ class CountedController < Cybertrain::Controller
 end
 
 # Counted by a method's value: one bucket per user, whatever the address.
-class AccountsController < Cybertrain::Controller
+class RateLimitAccountsController < Cybertrain::Controller
+  def controller_path = "accounts"
   rate_limit to: 2, within: 60, by: :user_key
 
   def create
@@ -203,7 +204,7 @@ def build_app
   router.post("/alpha") { |ctx| AlphaController.new(ctx).process(:create) { |c| c.create } }
   router.post("/beta") { |ctx| BetaController.new(ctx).process(:create) { |c| c.create } }
   router.post("/counted") { |ctx| CountedController.new(ctx).process(:create) { |c| c.create } }
-  router.post("/accounts") { |ctx| AccountsController.new(ctx).process(:create) { |c| c.create } }
+  router.post("/accounts") { |ctx| RateLimitAccountsController.new(ctx).process(:create) { |c| c.create } }
   router.post("/slow") { |ctx| SlowController.new(ctx).process(:create) { |c| c.create } }
   router.post("/quiet") { |ctx| QuietController.new(ctx).process(:create) { |c| c.create } }
   router.post("/gated") { |ctx| ConditionalController.new(ctx).process(:create) { |c| c.create } }
@@ -531,7 +532,7 @@ end
 test "by: a method that answers an empty key is an error, not one bucket for everyone" do
   client = fresh_client(1000)
   msg = assert_raises("ArgumentError") { client.post("/accounts") }
-  assert_equal "rate_limit by: :user_key answered an empty key in AccountsController, which would count every client together", msg
+  assert_equal "rate_limit by: :user_key answered an empty key in RateLimitAccountsController, which would count every client together", msg
   assert_equal [], counted_rows
 end
 

@@ -325,3 +325,5 @@ test "raise_on_missing does not touch the fallbacks" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its Post keeps the generated shape, whose validations are found by model_name, the class's own name; gen_app's fixture defines Post too (D143)

@@ -9,7 +9,7 @@ require "cybertrain/controller"
 # Partials are test/fixtures/views/collections/**; the templates render
 # from pages/.
 
-class Comment < Cybertrain::Model
+class CollectionsComment < Cybertrain::Model
   def initialize(id, title)
     super()
     set_id(id)
@@ -36,8 +36,8 @@ def render_inline(src)
   env["__template_dir"] = "pages"
   env["items"] = ["a", "b"]
   env["none"] = Array.new(0) { "" }
-  env["comments"] = [Comment.new(1, "first"), Comment.new(2, "<second>")]
-  env["comment"] = Comment.new(5, "fifth")
+  env["comments"] = [CollectionsComment.new(1, "first"), CollectionsComment.new(2, "<second>")]
+  env["comment"] = CollectionsComment.new(5, "fifth")
   Cybertrain::Template::Interpreter.new(Cybertrain::Template::Helpers.new(nil)).render(template, env)
 end
 

@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: d890975e9acc5a4795d68a7ab2861fb7338d05eaa1b736a57819e5a917b416c8
+source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
 ---
 # Authentification
 
@@ -24,11 +24,11 @@ Il écrit, dans l’application&nbsp;:
 | `app/controllers/concerns/authentication.rb` | le concern `Authentication`, inclus dans `ApplicationController` |
 | `sessions_controller.rb`, `registrations_controller.rb` (ou `setup_controller.rb`), `passwords_controller.rb`, `accounts_controller.rb`, `confirmations_controller.rb` | connexion, inscription (ou la page du premier utilisateur), réinitialisation du mot de passe, page de compte, confirmation |
 | `app/mailers/passwords_mailer.rb`, `confirmations_mailer.rb` | les courriels |
-| `app/commands/user_command.rb` | `./<app> user ...`, requis depuis `bin/<app>.rb` |
+| `lib/tasks/user.rake` | les tâches `./<app> user ...`, `user:admin` et `user:unadmin` ([La commande utilisateur](#the-user-command)) |
 | `app/views/...` | les écrans, chaque texte passant par `t()`, et le partial `sessions/_nav` |
 | `test/fixtures/users.yml`, `test/support/session_test_helper.rb`, `test/models/`, `test/controllers/`, `test/integration/` | les utilisateurs de fixture, `sign_in_as`, et des tests pour chaque partie ([Tests](#testing)) |
 
-et des modifications, une fois chacune&nbsp;: `include Authentication` dans `ApplicationController`, les routes, la ligne de la page des jobs ([Administrateurs](#admin-users-and-the-jobs-page)), le partial de navigation dans le layout, la commande utilisateur dans `bin/<app>.rb`, le réglage `base_url` dans `config/app.rb` ([Liens dans les courriels](#links-in-mails)), et dans `bin/<app>.rb` et `bin/db.rb` les lignes des sous-systèmes que le code utilise, sauf si `require "cybertrain"` les charge déjà toutes&nbsp;: `cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` et `cybertrain/rate_limit` ([Sous-systèmes](how-it-works.md#subsystems)). Il inclut aussi `SessionTestHelper` dans `test/test_helper.rb`, connecte `users(:one)` en tête des tests de scaffold et de pièces jointes déjà présents ([Tests](#testing)), et décommente dans `config/deploy.yml` le rôle worker que `cybertrain new` a laissé en commentaire, puisque c’est un thread de jobs qui envoie les courriels. Le relancer avec les mêmes options ne change rien&nbsp;: une modification déjà faite est retrouvée et sautée, et un fichier déjà tel qu’il l’écrirait est laissé. Un fichier qu’il écrirait autrement (que vous avez modifié, ou qu’un générateur plus ancien ou d’autres options ont écrit) n’est jamais écrasé sans `--force`&nbsp;: son diff est affiché à la place ([Relancer le générateur](#running-the-generator-again), [Activer la confirmation plus tard](#turning-on-confirmation-later)).
+et des modifications, une fois chacune&nbsp;: `include Authentication` dans `ApplicationController`, les routes, la ligne de la page des jobs ([Administrateurs](#admin-users-and-the-jobs-page)), le partial de navigation dans le layout, avec `--invite-only` l’avertissement du premier lancement dans `bin/<app>.rb`, le réglage `base_url` dans `config/app.rb` ([Liens dans les courriels](#links-in-mails)), et dans `bin/<app>.rb` et `bin/db.rb` les lignes des sous-systèmes que le code utilise, sauf si `require "cybertrain"` les charge déjà toutes&nbsp;: `cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` et `cybertrain/rate_limit` ([Sous-systèmes](how-it-works.md#subsystems)). Il inclut aussi `SessionTestHelper` dans `test/test_helper.rb`, connecte `users(:one)` en tête des tests de scaffold et de pièces jointes déjà présents ([Tests](#testing)), et décommente dans `config/deploy.yml` le rôle worker que `cybertrain new` a laissé en commentaire, puisque c’est un thread de jobs qui envoie les courriels. Le relancer avec les mêmes options ne change rien&nbsp;: une modification déjà faite est retrouvée et sautée, et un fichier déjà tel qu’il l’écrirait est laissé. Un fichier qu’il écrirait autrement (que vous avez modifié, ou qu’un générateur plus ancien ou d’autres options ont écrit) n’est jamais écrasé sans `--force`&nbsp;: son diff est affiché à la place ([Relancer le générateur](#running-the-generator-again), [Activer la confirmation plus tard](#turning-on-confirmation-later)).
 
 Les textes des écrans générés sont dans les dictionnaires anglais et japonais du framework, sous leurs clés de recherche paresseuse (`sessions.new.title`, `passwords.create.sent`)&nbsp;; une application les surcharge, ou ajoute une langue, dans `config/locales/` ([Internationalisation](i18n.md#the-bundled-dictionaries)).
 
@@ -77,13 +77,15 @@ Chaque adresse que le code généré enregistre, depuis la page d’inscription,
 
 ## La commande utilisateur
 
-`./<app> user` est écrite dans les deux modes&nbsp;:
+`./<app> user`, `user:admin` et `user:unadmin` sont des
+[tâches](background-and-operations.md#tasks) de `lib/tasks/user.rake`,
+écrites dans les deux modes&nbsp;:
 
 ```shell terminal — hôte de production
 ./blog user ann@example.com                       # créer, ou changer le mot de passe ; il est lu sur stdin
 printf '%s' "$PASSWORD" | ./blog user ann@example.com
-./blog user admin ann@example.com                 # en faire un administrateur
-./blog user unadmin ann@example.com
+./blog user:admin ann@example.com                 # en faire un administrateur
+./blog user:unadmin ann@example.com
 ```
 
 Sans argument de mot de passe, elle lit une ligne de l’entrée standard (avec une invite sur un terminal&nbsp;; la saisie s’affiche), ce qui garde le mot de passe hors de `ps` et de l’historique du shell. Définir un mot de passe déconnecte les navigateurs de cet utilisateur et lève un verrouillage. Avec `--confirmable`, les utilisateurs qu’elle crée sont confirmés. Elle affiche `created`, `updated`, `admin` ou `unadmin` et l’adresse et sort avec 0, ou affiche l’usage ou une erreur et sort avec 1.
@@ -129,7 +131,7 @@ Une nouvelle adresse sur la page de compte attend dans `unconfirmed_email`, et p
 
 ## Les administrateurs et la page des jobs
 
-`users.admin` (false) se règle avec `./<app> user admin EMAIL`. Le `require_admin` du concern répond 404 sauf si l’utilisateur connecté est un administrateur&nbsp;:
+`users.admin` (false) se règle avec `./<app> user:admin EMAIL`. Le `require_admin` du concern répond 404 sauf si l’utilisateur connecté est un administrateur&nbsp;:
 
 ```ruby app/controllers/concerns/admin_gate.rb (extrait, examples/blog)
 module AdminGate
@@ -153,7 +155,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 - Une ligne `jobs_page` que l’application a écrite elle-même est laissée telle quelle. Une ligne qui a déjà `skip_before_action: :require_authentication` compte comme tracée&nbsp;; pour toute autre, le générateur dit de l’ajouter. Écrivez la ligne `jobs_page "...", before_action: :require_admin, skip_before_action: :require_authentication` pour le 404 (gen refuse le saut sans le `before_action:`).
 - Quand `ApplicationController` définit `require_admin` lui-même, cette méthode prend la place de celle du concern dans tous les contrôleurs. Le générateur le dit en insérant `include Authentication` (`warn  app/controllers/application_controller.rb defines require_admin itself: ...`), et trace la page des jobs sans le saut (`jobs_page "/admin/jobs", before_action: :require_admin`), si bien que `require_authentication` s’exécute avant elle là aussi. Supprimez la méthode pour utiliser celle du concern.
 - Un job de courriel en échec ou abandonné garde le courriel dans sa ligne, et la page des jobs montre les arguments de la ligne&nbsp;: un administrateur peut y lire un lien de réinitialisation ou de confirmation tant qu’il est valable. La page est réservée aux administrateurs, qui peuvent déjà agir sur n’importe quel compte.
-- `/setup` et la commande utilisateur créent des utilisateurs ordinaires&nbsp;; faites du premier un administrateur avec `./<app> user admin EMAIL`.
+- `/setup` et la commande utilisateur créent des utilisateurs ordinaires&nbsp;; faites du premier un administrateur avec `./<app> user:admin EMAIL`.
 
 ## Ce qui reste à l’application
 
@@ -224,7 +226,7 @@ exécute ([Tester une application](testing.md))&nbsp;:
 | `test/controllers/confirmations_controller_test.rb` | la confirmation (avec `--confirmable`) |
 | `test/integration/remember_me_test.rb` | le jour 15 et le jour 30, la limite d’inactivité |
 | `test/integration/lockout_test.rb` | le verrouillage et son heure |
-| `test/integration/admin_test.rb` | `require_admin`, `user admin` |
+| `test/integration/admin_test.rb` | `require_admin`, `user:admin` |
 
 Le temps avance avec `travel_to` et `travel` (aucune ligne n’est reculée
 dans le temps), et les courriels se lisent dans

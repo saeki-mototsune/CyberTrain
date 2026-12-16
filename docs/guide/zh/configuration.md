@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 63ac16c39a1515045380e03288e4caf332b504a8a77df5cf67c0be2b687134c6
+source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
 ---
 # 配置
 
@@ -187,7 +187,7 @@ require "cybertrain/mysql"   # 所有子系统；"cybertrain/core/mysql" 只有�
 
 为 SQLite 创建的应用程序，改掉两个文件中的这一行（数据留在 SQLite 文件中），然后：
 
-- 如果有认证，用生成时的标志（`--invite-only`、`--confirmable`）加上 `--force` 再运行一次 `cybertrain generate authentication`。它会重写 MySQL 形式不同的文件：`app/commands/user_command.rb` 和 `test/integration/first_run_test.rb`（它们连接 `database_url` 而不是 `database_path`）、`app/models/user.rb`（锁定的 UPDATE，按 MySQL 的赋值顺序；使用 `--confirmable` 时，确认的重复按其类 `Cybertrain::DB::UniqueViolation` 来 rescue）、`test/controllers/accounts_controller_test.rb`（其表的 DDL 和被拒绝删除的错误类）、使用 `--invite-only` 时的 `app/controllers/setup_controller.rb`（对第一个用户的检查是一次加锁读取：[模型与数据库](models.md#mysql)），以及使用 `--confirmable` 时的 `test/controllers/confirmations_controller_test.rb`（其制造竞争的触发器）。之后改过的文件请阅读差异。
+- 如果有认证，用生成时的标志（`--invite-only`、`--confirmable`）加上 `--force` 再运行一次 `cybertrain generate authentication`。它会重写 MySQL 形式不同的文件：`lib/tasks/user.rake` 和 `test/integration/first_run_test.rb`（它们连接 `database_url` 而不是 `database_path`）、`app/models/user.rb`（锁定的 UPDATE，按 MySQL 的赋值顺序；使用 `--confirmable` 时，确认的重复按其类 `Cybertrain::DB::UniqueViolation` 来 rescue）、`test/controllers/accounts_controller_test.rb`（其表的 DDL 和被拒绝删除的错误类）、使用 `--invite-only` 时的 `app/controllers/setup_controller.rb`（对第一个用户的检查是一次加锁读取：[模型与数据库](models.md#mysql)），以及使用 `--confirmable` 时的 `test/controllers/confirmations_controller_test.rb`（其制造竞争的触发器）。之后改过的文件请阅读差异。
 - 在 `Dockerfile`、`config/deploy.yml`、`.kamal/secrets` 和 `.github/workflows/ci.yml` 中做 `new --database=mysql` 所做的修改：把 `DATABASE_URL` 作为密钥传入、在 CI 中加入 MySQL 服务、让 worker 角色保持注释（见下文）。
 
 数据库是 `DATABASE_URL` 指定的那个（`database_url`，在 `config/app.rb` 运行之前读取）：
@@ -216,14 +216,14 @@ export DATABASE_URL='mysql://app:PASSWORD@shop.abc123.ap-northeast-1.rds.amazona
 
 `cybertrain test` 在测试之前清空 `DATABASE_URL` 指定的数据库并重新迁移，因此它会拒绝名称不以 `_test` 结尾的数据库、`test` 以外的环境，以及有表却没有标记表 `cybertrain_test_marker` 的数据库（它在空数据库中创建该标记表）。它从不创建或删除数据库：请先创建一次 `NAME_test`（用那个 URL 执行 `db create`，或在服务商的控制台中），并在运行测试时 export 它的 URL。在测试之间，表会被清空并重新插入 fixture；在 MySQL 上，清空会在插入 fixture 之前提交（重置 id 是 DDL），所以加载失败的 fixture 会让表保持为空。使用 `generate authentication --confirmable` 时，测试数据库的用户需要 `TRIGGER` 权限：确认的测试会创建一个触发器。
 
-框架的表（作业、流、缓存、租约、调度器的时刻表、feed 的状态）不在 `db/schema.rb` 中，`db migrate` 也不创建它们：与 SQLite 一样，每张表在其功能第一次使用时创建。在 MySQL 上，事务中的 CREATE TABLE 会把事务提交到一半，所以在 `DB.transaction` 中的第一次使用（在从未有过该表的数据库上，于事务中调用 `Job.enqueue` 或 `broadcast_*`）会改为抛出 `Cybertrain::DB::Error`，并且什么都不提交。运行作业的进程在启动时创建 `cybertrain_jobs`；对于其他表（或该进程首次启动之前就入队的作业），请在第一次 `migrate` 之后、在事务之外创建一次，例如用一个运维命令：
+框架的表（作业、流、缓存、租约、调度器的时刻表、feed 的状态）不在 `db/schema.rb` 中，`db migrate` 也不创建它们：与 SQLite 一样，每张表在其功能第一次使用时创建。在 MySQL 上，事务中的 CREATE TABLE 会把事务提交到一半，所以在 `DB.transaction` 中的第一次使用（在从未有过该表的数据库上，于事务中调用 `Job.enqueue` 或 `broadcast_*`）会改为抛出 `Cybertrain::DB::Error`，并且什么都不提交。运行作业的进程在启动时创建 `cybertrain_jobs`；对于其他表（或该进程首次启动之前就入队的作业），请在第一次 `migrate` 之后、在事务之外创建一次，例如用一个以 `./<app> install_tables` 运行的[任务](background-and-operations.md#tasks)：
 
-```ruby bin/<app>.rb (excerpt)
-Cybertrain::Main.command("install_tables", "create the framework's tables") do |argv|
+```ruby lib/tasks/install_tables.rake
+desc "Create the framework's tables"
+task :install_tables do
   Cybertrain::Job.install!
   Cybertrain::Stream.install!
   Cybertrain::Cache.install!
-  0
 end
 ```
 
@@ -262,7 +262,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-`c.time_zone` 接受 IANA 名称（不读取 Rails 自己的名称，比如 “Tokyo”），系统中没有的时区会让启动停止。值仍然是 UTC 瞬间：列、`Time.current` 和日历方法返回 UTC 的 `Time`，`time.hour` 是 UTC 的小时。时区决定日历（`beginning_of_day` 等以及 `Date.current`；[时间与时区](models.md#times-and-the-time-zone)）和显示：`l(time)` 和 `time_tag(time)` 在该时区显示 Time，包括 `%z` 和 `%Z`，`time_tag` 的 `datetime` 是带时区偏移的 ISO 8601（`2026-11-12T05:00:00+09:00`）。`l(time, zone: "America/New_York")` 和 `time_tag(time, zone: "...")` 在另一个时区显示一个值。偏移为 0 的 Time，也就是框架给出的所有 Time，在该时区显示；自己带着另一个偏移的 Time（`time.getlocal("+05:30")`）保持它的偏移，除非给出 `zone:`；Date 原样显示。没有 `tz:` 的 cron 任务也跟随这个时区，除非设置了 `scheduler_tz`。注册的命令（`Main.command`）、`./<app> jobs` 和 `./<app> console` 也会在运行前设置时区，并像启动时一样拒绝未知的时区：输出 `error: time_zone "Mars/Base" is not a known time zone`，在打开数据库之前以退出状态 1 结束。在 `cybertrain test` 中，每个测试都从配置的时区开始。（`l` 的格式见[日期和时间](i18n.md#dates-and-times)。）
+`c.time_zone` 接受 IANA 名称（不读取 Rails 自己的名称，比如 “Tokyo”），系统中没有的时区会让启动停止。值仍然是 UTC 瞬间：列、`Time.current` 和日历方法返回 UTC 的 `Time`，`time.hour` 是 UTC 的小时。时区决定日历（`beginning_of_day` 等以及 `Date.current`；[时间与时区](models.md#times-and-the-time-zone)）和显示：`l(time)` 和 `time_tag(time)` 在该时区显示 Time，包括 `%z` 和 `%Z`，`time_tag` 的 `datetime` 是带时区偏移的 ISO 8601（`2026-11-12T05:00:00+09:00`）。`l(time, zone: "America/New_York")` 和 `time_tag(time, zone: "...")` 在另一个时区显示一个值。偏移为 0 的 Time，也就是框架给出的所有 Time，在该时区显示；自己带着另一个偏移的 Time（`time.getlocal("+05:30")`）保持它的偏移，除非给出 `zone:`；Date 原样显示。没有 `tz:` 的 cron 任务也跟随这个时区，除非设置了 `scheduler_tz`。任务（`lib/tasks`）、`./<app> jobs` 和 `./<app> console` 也会在运行前设置时区，并像启动时一样拒绝未知的时区：输出 `error: time_zone "Mars/Base" is not a known time zone`，在打开数据库之前以退出状态 1 结束。在 `cybertrain test` 中，每个测试都从配置的时区开始。（`l` 的格式见[日期和时间](i18n.md#dates-and-times)。）
 
 ## 升级
 

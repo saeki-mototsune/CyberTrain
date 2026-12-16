@@ -14,7 +14,7 @@ require "cybertrain/test/client"
 # test/fixtures/views/turbo/**; the controller and its route are
 # hand-written in the shape gen/controllers.rb and gen/routes.rb emit.
 
-class Article < Cybertrain::Model
+class TurboHelpersArticle < Cybertrain::Model
   def initialize(id, title)
     super()
     set_id(id)
@@ -41,7 +41,7 @@ def render_inline(src)
   template = Cybertrain::Template::Template.parse(src, "articles/inline")
   env = { "__template_dir" => [nil, 0, 0.0, "", true][3] }
   env["__template_dir"] = "articles"
-  env["article"] = Article.new(3, "T & U")
+  env["article"] = TurboHelpersArticle.new(3, "T & U")
   Cybertrain::Template::Interpreter.new(Cybertrain::Template::Helpers.new(nil)).render(template, env)
 end
 
@@ -115,9 +115,10 @@ test "turbo_stream refuses a missing or doubled content, and unknown actions" do
                render_error("<%= turbo_stream.update \"x\", html: \"a\", locals: { a: 1 } %>")
 end
 
-class ArticlesController < Cybertrain::Controller
+class TurboHelpersArticlesController < Cybertrain::Controller
+  def controller_path = "articles"
   def show
-    @article = Article.new(3, "T & U")
+    @article = TurboHelpersArticle.new(3, "T & U")
     render turbo_stream: [
       turbo_stream.replace(@article, partial: "article", locals: { article: @article }),
       turbo_stream.update("count", html: "<2>"),
@@ -126,7 +127,7 @@ class ArticlesController < Cybertrain::Controller
   end
 
   def one
-    render turbo_stream: turbo_stream.append("list", partial: "articles/article", locals: { article: Article.new(4, "Four") }), status: :created
+    render turbo_stream: turbo_stream.append("list", partial: "articles/article", locals: { article: TurboHelpersArticle.new(4, "Four") }), status: :created
   end
 
   def plain
@@ -156,11 +157,11 @@ end
 
 def build_app
   router = Cybertrain::Router.new
-  router.add("GET", "/articles/one", "") { |ctx| ArticlesController.new(ctx).process(:one) { |c| c.one } }
-  router.add("GET", "/articles/plain", "") { |ctx| ArticlesController.new(ctx).process(:plain) { |c| c.plain } }
-  router.add("GET", "/articles/bad_locals", "") { |ctx| ArticlesController.new(ctx).process(:bad_locals) { |c| c.bad_locals } }
-  router.add("GET", "/articles/neither", "") { |ctx| ArticlesController.new(ctx).process(:neither) { |c| c.neither } }
-  router.add("GET", "/articles/:id", "") { |ctx| ArticlesController.new(ctx).process(:show) { |c| c.show } }
+  router.add("GET", "/articles/one", "") { |ctx| TurboHelpersArticlesController.new(ctx).process(:one) { |c| c.one } }
+  router.add("GET", "/articles/plain", "") { |ctx| TurboHelpersArticlesController.new(ctx).process(:plain) { |c| c.plain } }
+  router.add("GET", "/articles/bad_locals", "") { |ctx| TurboHelpersArticlesController.new(ctx).process(:bad_locals) { |c| c.bad_locals } }
+  router.add("GET", "/articles/neither", "") { |ctx| TurboHelpersArticlesController.new(ctx).process(:neither) { |c| c.neither } }
+  router.add("GET", "/articles/:id", "") { |ctx| TurboHelpersArticlesController.new(ctx).process(:show) { |c| c.show } }
   Cybertrain::App.new(router, public_root: "test/no_such_public_dir", logging: false)
 end
 
@@ -181,7 +182,7 @@ end
 
 def controller
   ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/articles/x", { "host" => "example.test" }, ""))
-  ArticlesController.new(ctx)
+  TurboHelpersArticlesController.new(ctx)
 end
 
 test "render turbo_stream: refuses a plain String; the controller builder checks its partial and content" do

@@ -374,7 +374,8 @@ end
 
 # ---- the Application, as Cybertrain::Main builds it for bin/<name>.rb -----
 
-class PagesController < Cybertrain::Controller
+class ApplicationPagesController < Cybertrain::Controller
+  def controller_path = "pages"
   def index
     Cybertrain::DB.with { |c| c.execute("SELECT 1 AS one") }
   end
@@ -405,13 +406,13 @@ class PagesController < Cybertrain::Controller
 end
 
 router = Cybertrain::Router.new
-router.get("/", "root") { |ctx| PagesController.new(ctx).process(:index) { |c| c.index } }
-router.get("/links", "links") { |ctx| PagesController.new(ctx).process(:links) { |c| c.links } }
-router.get("/visit", "visit") { |ctx| PagesController.new(ctx).process(:visit) { |c| c.visit } }
-router.post("/notes", "notes") { |ctx| PagesController.new(ctx).process(:create) { |c| c.create } }
-router.delete("/notes/:id", "note") { |ctx| PagesController.new(ctx).process(:destroy) { |c| c.destroy } }
-router.post("/api/notes", "api_notes") { |ctx| PagesController.new(ctx).process(:create) { |c| c.create } }
-router.post("/api/upload", "api_upload") { |ctx| PagesController.new(ctx).process(:upload) { |c| c.upload } }
+router.get("/", "root") { |ctx| ApplicationPagesController.new(ctx).process(:index) { |c| c.index } }
+router.get("/links", "links") { |ctx| ApplicationPagesController.new(ctx).process(:links) { |c| c.links } }
+router.get("/visit", "visit") { |ctx| ApplicationPagesController.new(ctx).process(:visit) { |c| c.visit } }
+router.post("/notes", "notes") { |ctx| ApplicationPagesController.new(ctx).process(:create) { |c| c.create } }
+router.delete("/notes/:id", "note") { |ctx| ApplicationPagesController.new(ctx).process(:destroy) { |c| c.destroy } }
+router.post("/api/notes", "api_notes") { |ctx| ApplicationPagesController.new(ctx).process(:create) { |c| c.create } }
+router.post("/api/upload", "api_upload") { |ctx| ApplicationPagesController.new(ctx).process(:upload) { |c| c.upload } }
 # A response made without a controller action (as a route miss or an error
 # page is): it shows the locale the request runs in.
 router.get("/locale", "locale") { |ctx| ctx.response.body = "#{I18n.locale} #{I18n.t("errors.messages.blank")}" }

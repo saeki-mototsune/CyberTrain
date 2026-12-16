@@ -3,6 +3,7 @@ require "cybertrain/db/cli"
 require "cybertrain/console"
 require "cybertrain/feature"
 require "cybertrain/feature_catalog"
+require "cybertrain/tasks"
 
 module Cybertrain
   # Cybertrain::Main -- what bin/<name>.rb runs, the one binary an app
@@ -24,106 +25,16 @@ module Cybertrain
   #   ./blog feeds status     each feed's health, from the status rows
   #   ./blog console      the expression console over the models (Console.run)
   #   ./blog dbconsole    the database's client (sqlite3, or mysql) on the configured database
-  #   ./blog user a@b.c   a command the application registered with Main.command
+  #   ./blog prune 7      a task of lib/tasks/*.rake (Cybertrain::Tasks)
+  #   ./blog -T           the tasks that have a desc
   #
   # `gen` stays a separate bin/gen.rb: it needs the generator and the
   # routes/schema DSL, none of which belong in the production binary.
   module Main
-    # One application command registered with {Main.command}. The accessors
-    # have distinctive names (spikes/NOTES.md rules 10/34: Callback#name and
-    # #block already exist with other types), and there is no #call (rule 40).
-    class Command
-      attr_reader :command_name, :command_description, :command_block
-
-      def initialize(command_name, command_description, command_block)
-        @command_name = command_name
-        @command_description = command_description
-        @command_block = command_block
-      end
-    end
-
-    # The registry: a constant, which Spinel roots for the collector (a
-    # class variable it does not: NOTES rule 64). Seeded with the element
-    # type and emptied (rule 9), as Controller::NO_SKIPS is.
-    COMMANDS = Array.new(0) { Command.new("", "", nil) }
-
-    # The words Main itself answers to; an application command may not take
-    # one (it would never run, or would hide the built-in). dev-address is
-    # `cybertrain server`'s, not listed in the usage.
-    BUILTIN_WORDS = ["server", "worker", "feeds", "migrate", "db", "jobs", "console", "dbconsole", "help", "--help", "-h",
-                     "dev-address"].freeze
-
-    # Registers an operational command for the application's binary:
-    # `./<name> NAME ARGS...` runs the block instead of the server, and
-    # `./<name> help` lists it. Call it in bin/<name>.rb before
-    # `Cybertrain::Main.run` (or in a file bin/<name>.rb requires).
-    #
-    # Before the block runs, `Cybertrain::DB` is connected to
-    # `Cybertrain.config.database_path` (on MySQL, `DATABASE_URL`) with a pool of one connection (and
-    # disconnected afterwards), the way `./<name> db ...` works, and the
-    # views and the URL resolver are configured as the server's boot does,
-    # so `Cybertrain::Views.render_partial`, `render_component` and the
-    # `Stream.broadcast_*_to(partial: / component:)` shortcuts work; no
-    # server, scheduler, threads or session secret are set up. A `Cybertrain::DB::Error` raised
-    # by the block (or by the connect) prints `NAME failed: MESSAGE` and
-    # exits 1. Any other exception is not rescued.
-    #
-    # The block receives the arguments after the command's name as its one
-    # argument (Spinel has no `instance_eval`, so there is no implicit
-    # receiver, like `before_action { |c| ... }`) and returns the exit
-    # status, an Integer.
-    # @example bin/blog.rb, before `exit(Cybertrain::Main.run(...))`
-    #   Cybertrain::Main.command("prune", "delete comments older than DAYS") do |argv|
-    #     days = argv.empty? ? 30 : argv[0].to_i
-    #     # The cut-off is computed here, not in SQL: SQLite's datetime('now', ...)
-    #     # is not MySQL's, and a bound timestamp reads the same on both.
-    #     cutoff = Cybertrain::Cast.sql_datetime(Cybertrain::Clock.now - days * 86_400)
-    #     Cybertrain::DB.with { |c| c.execute("DELETE FROM comments WHERE created_at < ?", [cutoff]) }
-    #     puts "pruned"
-    #     0
-    #   end
-    # @param name [String] the first command-line word; not a built-in one
-    #   (`server`, `worker`, `feeds`, `migrate`, `db`, `jobs`, `console`, `dbconsole`, `help`), not a
-    #   port number, not taken
-    # @param description [String] the line `help` prints next to it
-    # @yieldparam argv [Array<String>] the arguments after `name`
-    # @yieldreturn [Integer] the process's exit status
-    # @return [nil]
-    # @raise [ArgumentError] for a reserved, numeric, empty or taken name
-    # @api public
-    def self.command(name, description, &block)
-      problem = command_name_problem(name)
-      raise ArgumentError, "Main.command #{name.inspect}: #{problem}" unless problem.empty?
-
-      COMMANDS << Command.new(name, description, block)
-      nil
-    end
-
-    # "" when name can be registered, else why not.
-    def self.command_name_problem(name)
-      return "the name is empty" if name.empty?
-      return "#{name} is a built-in command" if BUILTIN_WORDS.include?(name)
-      return "a number is the server's port argument" if Cast.digits?(name)
-      return "already registered" if command_index(name) >= 0
-
-      ""
-    end
-
-    # The index of the command registered as word in COMMANDS, -1 when
-    # none (an Integer rather than a nullable Command: NOTES rules 11/56).
-    def self.command_index(word)
-      i = 0
-      while i < COMMANDS.size
-        return i if COMMANDS[i].command_name == word
-        i += 1
-      end
-      -1
-    end
-
     # What bin/<app>.rb ends with, `exit(Cybertrain::Main.run(...))`: runs what
-    # `argv` names and answers the exit status. A {Main.command}'s name runs
-    # its block; no argument, `server` or a port starts the server;
-    # `migrate`, `db ...`, `console`, `dbconsole` and `help` are built in;
+    # `argv` names and answers the exit status. A task's name (lib/tasks,
+    # Cybertrain::Tasks) runs it; no argument, `server` or a port starts the server;
+    # `migrate`, `db ...`, `console`, `dbconsole`, `help` and `-T` are built in;
     # `worker`, `feeds` and `jobs` belong to the subsystems the application
     # requires. Any other word prints the usage and answers 1.
     # @param name [String] the application's name, as in `./blog`
@@ -135,8 +46,8 @@ module Cybertrain
     # @api public
     def self.run(name, argv, router:, url_resolver:, views:)
       unless argv.empty?
-        index = command_index(argv[0])
-        return run_command(COMMANDS[index], argv[1, argv.size - 1], views, url_resolver, name) if index >= 0
+        index = Tasks.command_index(argv[0])
+        return run_task(Tasks::TASKS[index], Tasks.command_args(argv), views, url_resolver, name) if index >= 0
       end
       return serve(name, argv, router, url_resolver, views) if server?(argv)
 
@@ -157,6 +68,9 @@ module Cybertrain
         0
       when "help", "--help", "-h"
         puts usage(name)
+        0
+      when "-T"
+        print Tasks.usage_lines(name)
         0
       else
         run_other(name, argv, router, url_resolver, views)
@@ -192,7 +106,7 @@ module Cybertrain
       FeatureCatalog.missing_command_message(word, name)
     end
 
-    # A registered command, `jobs` and `console` run without
+    # A task, `jobs` and `console` run without
     # Application#boot, so each installs the configured log level and
     # format (Runtime.apply_logging), then the zone (Runtime.apply_zone),
     # and checks that a telemetry DSN has a sender (Application.sender_problem),
@@ -213,34 +127,37 @@ module Cybertrain
       Application.sender_problem(config, name)
     end
 
-    # A registered command with a pool of one: a one-shot process needs no
-    # more, and the server's pool_size of connections would only be opened
-    # and closed again. Views are configured as boot does
-    # (Application.configure_views), so the block can render a partial or a
-    # component; there is no server, scheduler or thread. The begin/rescue
-    # sits in this plain method, which calls the stored block rather than
-    # yielding (NOTES rules 32/45). The error reports queued while it ran
-    # are waited for, up to 2 seconds, before the database is closed
-    # (a subscriber may read it) and the process exits.
-    def self.run_command(command, args, views, url_resolver, name)
+    # A task (lib/tasks, Cybertrain::Tasks) with a pool of one: a one-shot
+    # process needs no more, and the server's pool_size of connections
+    # would only be opened and closed again. Views are configured as boot
+    # does (Application.configure_views), so the task can render a partial
+    # or a component; there is no server, scheduler or thread. Its
+    # prerequisites run first (Tasks.invoke). A task that raises prints
+    # `NAME failed: MESSAGE` and answers 1, as does a connect that fails.
+    # The error reports queued while it ran are waited for, up to 2
+    # seconds, before the database is closed (a subscriber may read it)
+    # and the process exits.
+    def self.run_task(task, args, views, url_resolver, name)
       problem = Main.one_shot_problem(name)
       return Roles.refuse(problem) unless problem.empty?
 
+      status = 0
       begin
         DB.connect(DB::Adapter.connect_target(Cybertrain.config), size: 1)
         Application.configure_views(Cybertrain.config, views, url_resolver, eager: false)
-        command.command_block.call(args)
+        status = Tasks.invoke(task.task_name, args)
       rescue DB::Error => e
-        puts "#{command.command_name} failed: #{e.message}"
-        1
+        puts "#{task.task_name} failed: #{e.message}"
+        status = 1
       ensure
         Cybertrain.error.drain_reports(2.0)
         DB.disconnect
       end
+      status
     end
 
     # `./<name> console`: Console.run on the terminal, with the database
-    # connected as for a registered command (a pool of one; no server, no
+    # connected as for a task (a pool of one; no server, no
     # scheduler), in the configured zone. The models reach the console
     # through the builders gen/console.rb sets. Returns the console's exit
     # status, or 1 when the zone is unknown or the database cannot be
@@ -321,10 +238,10 @@ module Cybertrain
     end
 
     # Whether {Main.run} starts the server for these arguments: [],
-    # ["server"], ["<port>"], ["server", "<port>"]; never a registered
-    # command's name, so whatever starts only for a server (the scheduler, a
-    # boot-time check) stays off for a one-shot command. Ask it after the
-    # commands are registered.
+    # ["server"], ["<port>"], ["server", "<port>"]; never a task's name, so
+    # whatever starts only for a server (the scheduler, a boot-time check)
+    # stays off for a one-shot task. Ask it after gen/app.rb is required
+    # (it defines the tasks).
     # @example bin/<name>.rb, before `exit(Cybertrain::Main.run(...))`
     #   UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV)
     # @param argv [Array<String>] the binary's ARGV
@@ -332,7 +249,7 @@ module Cybertrain
     # @api public
     def self.server?(argv)
       return true if argv.empty?
-      return false if command_index(argv[0]) >= 0
+      return false if Tasks.command_index(argv[0]) >= 0
       return true if argv[0] == "server"
 
       Application.port_argument(argv) > 0
@@ -372,8 +289,8 @@ module Cybertrain
       0
     end
 
-    # The built-in commands, then the application's (Main.command) in
-    # registration order with their names padded to the built-ins' column,
+    # The built-in commands, then the application's tasks that have a desc
+    # (Tasks.usage_lines, `-T`'s list),
     # then the settings config/app.rb declared (Config#setting_string and
     # its siblings) with their environment variables and defaults, when
     # there are any. A program that never configured anything has none, and
@@ -392,10 +309,8 @@ module Cybertrain
       text << Features.usage_text(name, "commands")
       text << "  ./#{name} #{"console".ljust(17)} evaluate expressions over the models (help inside)\n"
       text << "  ./#{name} #{"dbconsole".ljust(17)} #{DB::CLI.console_description}\n"
-      COMMANDS.each do |command|
-        word = command.command_name.ljust(17)
-        text << "  ./#{name} #{word} #{command.command_description}\n"
-      end
+      text << "  ./#{name} -T                list the tasks (lib/tasks)\n"
+      text << Tasks.usage_lines(name)
       text << "  ./#{name} help\n"
       return text unless Cybertrain.config_loaded?
 

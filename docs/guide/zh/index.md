@@ -1,5 +1,5 @@
 ---
-source_sha256: 67b6ecaababb58fdb5fe241c4051593d6cb98aa5df50fbf14b83928a3ef73db0
+source_sha256: 5fb0d099028c0d27faaba256dd92ce7d9f2fa53c1710e97e732fb6630f0e8c59
 title: 指南
 description: "CyberTrain 指南：逐步构建博客的教程、进阶教程，以及从模型到测试的框架各领域指南。"
 ---
@@ -18,7 +18,7 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**资源**](assets.md) — 带摘要的样式表、图片和 JavaScript、CSS 的 `url()`、辅助方法、import map、提供文件与保留
 - [**国际化**](i18n.md) — `config/locales` 中的词典、`t` 和 `l`、惰性查找、复数形式、为每个请求选择语言区域、翻译后的验证消息、捆绑的英语和日语
 - [**配置**](configuration.md) — `config/app.rb`、环境变量、时区
-- [**后台任务与运维**](background-and-operations.md) — 作业类、重试、`every` 与 `cron` 任务、作业页面、`worker` 与 `feeds` 进程角色、缓存存储、控制台、备份、健康检查
+- [**后台任务与运维**](background-and-operations.md) — 作业类、重试、`every` 与 `cron` 任务、作业页面、`worker` 与 `feeds` 进程角色、缓存存储、控制台、`lib/tasks` 中的 Rake 任务、备份、健康检查
 - [**日志与错误报告**](logs-and-errors.md) — 日志行、级别与 JSON 行、请求 ID 与标签、`Cybertrain.error`、订阅者与过滤器、发送到错误收集器
 - [**实时**](realtime.md) — 基于 Server-Sent Events 或 WebSocket 的 Turbo Streams，来自动作、作业和数据订阅的广播，签名的流名称，数据订阅的健康状况
 - [**出站 HTTP、WebSocket 订阅与电子邮件**](external-services.md) — 支持流式、gzip 和 Server-Sent Events 的 `HttpClient`，带定时器和重启的 `WebSocket.subscribe`，支持 HTML 邮件和 `deliver_later` 的 `Mailer`

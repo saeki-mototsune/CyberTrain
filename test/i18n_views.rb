@@ -9,7 +9,7 @@ require "cybertrain/controller"
 #
 # The templates are an embedded table (as gen/views.rb embeds them); the
 # application dictionary is the hand-written lookup below, installed as
-# gen/locales.rb installs Gen::Locales.
+# gen/locales.rb installs I18nViewsGen::Locales.
 #
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
@@ -54,7 +54,7 @@ end
 
 I18n.install_dictionary(ViewLocales.resolver, ViewLocales.list_resolver)
 
-class CardComponent < Cybertrain::Component
+class I18nViewsCardComponent < Cybertrain::Component
   def component_name
     "card"
   end
@@ -74,13 +74,13 @@ class AdminBadgeComponent < Cybertrain::Component
   end
 end
 
-module Gen
+module I18nViewsGen
   module Components
     def self.build(name, kwargs)
       case name
       when "card"
         Cybertrain::Component.check_keywords!(name, kwargs, Array.new(0) { "" }, 0)
-        ::CardComponent.new
+        ::I18nViewsCardComponent.new
       when "admin/badge"
         Cybertrain::Component.check_keywords!(name, kwargs, Array.new(0) { "" }, 0)
         ::AdminBadgeComponent.new
@@ -91,7 +91,7 @@ module Gen
   end
 end
 
-Cybertrain::Views.component_builder = ->(name, kwargs) { Gen::Components.build(name, kwargs) }
+Cybertrain::Views.component_builder = ->(name, kwargs) { I18nViewsGen::Components.build(name, kwargs) }
 
 SOURCES = {
   "layouts/application.html.erb" => "<title><%= t(\".title\") %></title>\n<%= yield %>",
@@ -112,7 +112,7 @@ SOURCES = {
 }
 Cybertrain::Views.configure_embedded(SOURCES)
 
-class PostsController < Cybertrain::Controller
+class I18nViewsPostsController < Cybertrain::Controller
   def controller_path = "posts"
 
   def index
@@ -144,7 +144,7 @@ class PostsController < Cybertrain::Controller
   end
 end
 
-class AdminPostsController < Cybertrain::Controller
+class I18nViewsAdminPostsController < Cybertrain::Controller
   def controller_path = "admin/posts"
 
   def notice
@@ -162,7 +162,7 @@ end
 
 # Plays the part of gen/routes.rb: literal action names, literal bodies.
 def dispatch(action)
-  c = PostsController.new(build_ctx)
+  c = I18nViewsPostsController.new(build_ctx)
   case action
   when :index then c.process(:index) { |x| x.index }
   when :create then c.process(:create) { |x| x.create }
@@ -263,7 +263,7 @@ end
 
 test "Controller#t resolves .key to controller.action" do
   reset_i18n
-  c = AdminPostsController.new(build_ctx)
+  c = I18nViewsAdminPostsController.new(build_ctx)
   c.process(:notice) { |x| x.notice }
   # admin/posts#notice: admin.posts.notice.done; the _html key escapes its
   # value and is still a String; an absolute key and a Symbol key as is.

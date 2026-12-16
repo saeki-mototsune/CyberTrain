@@ -317,3 +317,5 @@ test "script/bundle-locales --check exits 0 on a fresh tree and 1 after en.yml c
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the locales_app fixture's generated Gen module, which other fixture apps also define (D143)

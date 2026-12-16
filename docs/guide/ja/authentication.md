@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication が Rails 8 と同じくサインインをアプリのコードとして生成。Devise 相当のパスワード再設定、確認、ロック、管理者も。"
-source_sha256: d890975e9acc5a4795d68a7ab2861fb7338d05eaa1b736a57819e5a917b416c8
+source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
 ---
 # 認証
 
@@ -24,11 +24,11 @@ cybertrain db migrate
 | `app/controllers/concerns/authentication.rb` | `ApplicationController` にインクルードされる `Authentication` コンサーン |
 | `sessions_controller.rb`、`registrations_controller.rb`（または `setup_controller.rb`）、`passwords_controller.rb`、`accounts_controller.rb`、`confirmations_controller.rb` | サインイン、サインアップ（または最初のユーザーのページ）、パスワードリセット、アカウントページ、確認 |
 | `app/mailers/passwords_mailer.rb`、`confirmations_mailer.rb` | メール |
-| `app/commands/user_command.rb` | `./<app> user ...`。`bin/<app>.rb` から require される |
+| `lib/tasks/user.rake` | タスク `./<app> user ...`、`user:admin`、`user:unadmin`（[ユーザーコマンド](#the-user-command)） |
 | `app/views/...` | 画面（すべてのテキストは `t()` を通る）と `sessions/_nav` パーシャル |
 | `test/fixtures/users.yml`、`test/support/session_test_helper.rb`、`test/models/`、`test/controllers/`、`test/integration/` | フィクスチャのユーザー、`sign_in_as`、各部分のテスト（[テスト](#testing)） |
 
-そして次の編集を 1 回ずつ行います：`ApplicationController` への `include Authentication`、ルート、ジョブページの行（[管理者ユーザー](#admin-users-and-the-jobs-page)）、レイアウトへの nav パーシャル、`bin/<app>.rb` へのユーザーコマンド、`config/app.rb` への `base_url` 設定（[メール中のリンク](#links-in-mails)）、そして `bin/<app>.rb` と `bin/db.rb` への、コードが使うサブシステムの行（`require "cybertrain"` がすでにすべてを読み込む場合を除く）：`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`（[サブシステム](how-it-works.md#subsystems)）。さらに、`test/test_helper.rb` に `SessionTestHelper` を include し、すでにあるスキャフォールドと添付のテストの冒頭で `users(:one)` をサインインさせ（[テスト](#testing)）、`cybertrain new` が `config/deploy.yml` にコメントアウトして書いたワーカーのロールのコメントを外します。メールを送るのはジョブスレッドだからです。同じオプションでもう一度実行しても何も変わりません：すでに行った編集は見つけて飛ばし、書き出すとおりのファイルはそのままにします。違う内容で書き出すことになるファイル（自分で編集したもの、古いジェネレーターや別のオプションが書いたもの）は、`--force` なしでは決して上書きせず、代わりに差分を表示します（[ジェネレーターをもう一度実行する](#running-the-generator-again)、[あとから確認を有効にする](#turning-on-confirmation-later)）。
+そして次の編集を 1 回ずつ行います：`ApplicationController` への `include Authentication`、ルート、ジョブページの行（[管理者ユーザー](#admin-users-and-the-jobs-page)）、レイアウトへの nav パーシャル、`--invite-only` では `bin/<app>.rb` への初回の警告、`config/app.rb` への `base_url` 設定（[メール中のリンク](#links-in-mails)）、そして `bin/<app>.rb` と `bin/db.rb` への、コードが使うサブシステムの行（`require "cybertrain"` がすでにすべてを読み込む場合を除く）：`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`（[サブシステム](how-it-works.md#subsystems)）。さらに、`test/test_helper.rb` に `SessionTestHelper` を include し、すでにあるスキャフォールドと添付のテストの冒頭で `users(:one)` をサインインさせ（[テスト](#testing)）、`cybertrain new` が `config/deploy.yml` にコメントアウトして書いたワーカーのロールのコメントを外します。メールを送るのはジョブスレッドだからです。同じオプションでもう一度実行しても何も変わりません：すでに行った編集は見つけて飛ばし、書き出すとおりのファイルはそのままにします。違う内容で書き出すことになるファイル（自分で編集したもの、古いジェネレーターや別のオプションが書いたもの）は、`--force` なしでは決して上書きせず、代わりに差分を表示します（[ジェネレーターをもう一度実行する](#running-the-generator-again)、[あとから確認を有効にする](#turning-on-confirmation-later)）。
 
 生成される画面のテキストは、フレームワークの英語と日本語の辞書に、それぞれの遅延ルックアップのキー（`sessions.new.title`、`passwords.create.sent`）で入っています。アプリケーションは `config/locales/` でそれらを上書きしたり、言語を足したりできます（[国際化](i18n.md#the-bundled-dictionaries)）。
 
@@ -77,13 +77,13 @@ class ArticlesController < ApplicationController
 
 ## ユーザーコマンド
 
-`./<app> user` はどちらのモードでも書き出されます：
+`./<app> user`、`user:admin`、`user:unadmin` は `lib/tasks/user.rake` の[タスク](background-and-operations.md#tasks)で、どちらのモードでも書き出されます：
 
 ```shell ターミナル — 本番ホスト
 ./blog user ann@example.com                       # 作成、またはパスワードの設定。パスワードは標準入力から読む
 printf '%s' "$PASSWORD" | ./blog user ann@example.com
-./blog user admin ann@example.com                 # 管理者にする
-./blog user unadmin ann@example.com
+./blog user:admin ann@example.com                 # 管理者にする
+./blog user:unadmin ann@example.com
 ```
 
 パスワードの引数がなければ標準入力から 1 行読みます（端末ではプロンプトを出します。入力はエコーされます）。これでパスワードが `ps` やシェルの履歴に残りません。パスワードを設定すると、そのユーザーのブラウザーはサインアウトされ、ロックアウトも解除されます。`--confirmable` では、このコマンドが作るユーザーは確認済みになります。`created`、`updated`、`admin`、`unadmin` のいずれかとアドレスを表示して 0 で終了するか、使い方かエラーを表示して 1 で終了します。
@@ -129,7 +129,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 
 ## 管理者ユーザーとジョブページ
 
-`users.admin`（false）は `./<app> user admin EMAIL` で設定します。コンサーンの `require_admin` は、サインインしているユーザーが管理者でない限り 404 を返します：
+`users.admin`（false）は `./<app> user:admin EMAIL` で設定します。コンサーンの `require_admin` は、サインインしているユーザーが管理者でない限り 404 を返します：
 
 ```ruby app/controllers/concerns/admin_gate.rb（抜粋、examples/blog）
 module AdminGate
@@ -153,7 +153,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 - アプリケーションが自分で書いた `jobs_page` の行はそのままにされます。すでに `skip_before_action: :require_authentication` のある行は描かれたものとみなし、それ以外の行には、それを足すようにジェネレーターが伝えます。404 にするには、その行を `jobs_page "...", before_action: :require_admin, skip_before_action: :require_authentication` にしてください（gen は `before_action:` のないスキップを拒否します）。
 - `ApplicationController` が `require_admin` を自分で定義していると、そのメソッドがすべてのコントローラーでコンサーンのものの代わりになります。ジェネレーターは `include Authentication` を挿入するときにそう伝え（`warn  app/controllers/application_controller.rb defines require_admin itself: ...`）、ジョブページをスキップなしで描くので（`jobs_page "/admin/jobs", before_action: :require_admin`）、そこでも `require_authentication` が先に実行されます。コンサーンのものを使うには、そのメソッドを削除してください。
 - 失敗した、または破棄されたメールのジョブは、その行にメールを残し、ジョブページは行の引数を表示します：管理者は、有効な間はリセットや確認のリンクをそこで読めます。このページは管理者専用で、管理者はもともとどのアカウントにも手を出せます。
-- `/setup` とユーザーコマンドが作るのは普通のユーザーです。最初のユーザーは `./<app> user admin EMAIL` で管理者にしてください。
+- `/setup` とユーザーコマンドが作るのは普通のユーザーです。最初のユーザーは `./<app> user:admin EMAIL` で管理者にしてください。
 
 ## アプリケーションに残されること
 
@@ -204,7 +204,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 | `test/controllers/confirmations_controller_test.rb` | 確認（`--confirmable` のとき） |
 | `test/integration/remember_me_test.rb` | 15 日目と 30 日目、アイドルの上限 |
 | `test/integration/lockout_test.rb` | ロックとその 1 時間 |
-| `test/integration/admin_test.rb` | `require_admin`、`user admin` |
+| `test/integration/admin_test.rb` | `require_admin`、`user:admin` |
 
 時刻は `travel_to` と `travel` で進め（行を過去にずらすことはしません）、メールは `assert_emails` と `perform_enqueued_jobs` を使って `Cybertrain::Mailer.deliveries` から読みます。認証のあとに生成したスキャフォールドは、コントローラーのテストの冒頭で `users(:one)` をサインインさせます。認証の前に生成したものには、ジェネレーターがテストの `setup` に `sign_in_as users(:one)` を差し込みます（`generate attachment` の結合テストの `setup` にも同じです）。自分で書き直した `setup` はそのままにされるので、そこには自分でこの行を加えてください。以前のジェネレーターがテストを書いたアプリケーション（`test/authentication.rb`、`admin.rb`、`remember_me.rb`、`lockout.rb`、`passwords.rb`、`accounts.rb`、`confirmations.rb`、`test/support/app_test.rb`、`test/support/authentication_helpers.rb`）でもう一度実行すると、ジェネレーターはそれぞれを置き換えるファイルと一緒に示します。`--force` でそれらを削除します。
 

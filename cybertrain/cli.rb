@@ -8,6 +8,7 @@
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
+#   cybertrain generate task NAMESPACE [action ...] [--force]
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | build | spin ARGS...
 #   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
 #   cybertrain update [VERSION] [--skip-test]
@@ -33,6 +34,7 @@ require "cybertrain/cli/helper"
 require "cybertrain/cli/component"
 require "cybertrain/cli/job"
 require "cybertrain/cli/mailer"
+require "cybertrain/cli/task"
 require "cybertrain/cli/build"
 require "cybertrain/cli/toolchain"
 require "cybertrain/cli/framework_version"
@@ -88,8 +90,9 @@ module Cybertrain
             SessionsController and RegistrationsController with their views
             (their texts in the bundled en and ja dictionaries), the routes,
             the jobs page behind require_admin, and tests. `./NAME user
-            EMAIL` creates a user (password from stdin), `./NAME user admin
-            EMAIL` makes one an admin, `user unadmin EMAIL` takes it back.
+            EMAIL` creates a user (password from stdin), `./NAME user:admin
+            EMAIL` makes one an admin, `user:unadmin EMAIL` takes it back
+            (lib/tasks/user.rake).
             --invite-only: no sign-up page. The first user is created with
             the user command, or at /setup, which answers only to this
             machine, only with the one-time token the server's boot warning
@@ -128,6 +131,11 @@ module Cybertrain
             application mailer and mailer layouts when they are missing.
             Send with NameMailer.action.deliver_later once `spin run gen`
             has written gen/mailers.rb.
+        cybertrain generate task NAMESPACE [action ...] [--force]
+            Add tasks: lib/tasks/NAMESPACE.rake (Rake's namespace, desc and
+            task, one empty task per action) and a test running each. The
+            app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
+            lists them.
         cybertrain db migrate
             Generate, apply pending migrations (build/bin/db migrate,
             built like gen), generate again.
@@ -619,8 +627,19 @@ module Cybertrain
         puts "next:"
         puts "  spin run gen           # writes gen/mailers.rb (the class methods and with)"
         puts "  cybertrain test        # test/mailers/#{Inflector.underscore(args[0]).delete_suffix("_mailer")}_mailer_test.rb among the others"
+      when "task"
+        args = without_flag(argv[2, argv.size - 2], "--force")
+        raise InvalidArgument, Task::USAGE if args.empty? || args.any? { |a| a.start_with?("-") }
+
+        Task.generate(".", args[0], args[1, args.size - 1], argv.include?("--force"))
+        namespace = Inflector.underscore(args[0])
+        puts ""
+        puts "next:"
+        puts "  spin run gen           # writes gen/tasks/#{namespace}.rb"
+        puts "  cybertrain test        # test/tasks/#{namespace}_test.rb among the others"
       else
-        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, `generate component`, `generate job` and `generate mailer` are supported"
+        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, " \
+                               "`generate component`, `generate job`, `generate mailer` and `generate task` are supported"
       end
       0
     end

@@ -178,7 +178,7 @@ module Cybertrain
     end
 
     # A DSN with no sender to send it (the telemetry sender is its own line)
-    # is refused, not ignored: by boot, and by a registered command, `jobs`
+    # is refused, not ignored: by boot, and by a task (lib/tasks), `jobs`
     # and `console`, which run without boot and print it as boot does
     # (`error: ...`, exit status 1) before the database is opened. The
     # installed sender is asked its name ({ErrorReporter::Sender#sender_name}),
@@ -376,10 +376,10 @@ module Cybertrain
     # Views as a process renders them: the embedded templates in
     # production, the files under views_root otherwise (cached outside
     # development), the URL resolver and the layout. Boot calls it, and so
-    # does Main.command's runner, so a command renders partials and
+    # does a task's runner (Main.run_task), so a task renders partials and
     # components (a mail body, a broadcast) as an action does.
     # `eager: false` leaves the embedded templates to be parsed when first
-    # rendered: a registered command runs on one thread and may render
+    # rendered: a task (lib/tasks) runs on one thread and may render
     # nothing, so a template that does not parse must not stop it (the
     # server parses them all at boot and fails there instead).
     def self.configure_views(c, views, url_resolver, eager: true)

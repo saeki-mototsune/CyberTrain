@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 63ac16c39a1515045380e03288e4caf332b504a8a77df5cf67c0be2b687134c6
+source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
 ---
 # Конфигурация
 
@@ -346,7 +346,7 @@ require "cybertrain/mysql"   # все подсистемы; "cybertrain/core/mys
 
 Приложение, созданное для SQLite, переходит, если поменять эту строку в обоих файлах (данные остаются в файле SQLite), а затем:
 
-- с аутентификацией — запустить `cybertrain generate authentication` ещё раз с флагами, с которыми она была сгенерирована (`--invite-only`, `--confirmable`), и `--force`. Генератор перепишет файлы, чья форма для MySQL отличается: `app/commands/user_command.rb` и `test/integration/first_run_test.rb` (они подключаются к `database_url`, а не к `database_path`), `app/models/user.rb` (UPDATE блокировки в порядке присваивания MySQL, а с `--confirmable` ещё и дубликат при подтверждении, перехваченный по классу, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (DDL его таблицы и класс ошибки отклонённого удаления), с `--invite-only` — `app/controllers/setup_controller.rb` (проверка первого пользователя — блокирующее чтение: [Модели и база данных](models.md#mysql)) и с `--confirmable` — `test/controllers/confirmations_controller_test.rb` (его триггер гонки). Прочитайте diff тех из них, которые вы меняли;
+- с аутентификацией — запустить `cybertrain generate authentication` ещё раз с флагами, с которыми она была сгенерирована (`--invite-only`, `--confirmable`), и `--force`. Генератор перепишет файлы, чья форма для MySQL отличается: `lib/tasks/user.rake` и `test/integration/first_run_test.rb` (они подключаются к `database_url`, а не к `database_path`), `app/models/user.rb` (UPDATE блокировки в порядке присваивания MySQL, а с `--confirmable` ещё и дубликат при подтверждении, перехваченный по классу, `Cybertrain::DB::UniqueViolation`), `test/controllers/accounts_controller_test.rb` (DDL его таблицы и класс ошибки отклонённого удаления), с `--invite-only` — `app/controllers/setup_controller.rb` (проверка первого пользователя — блокирующее чтение: [Модели и база данных](models.md#mysql)) и с `--confirmable` — `test/controllers/confirmations_controller_test.rb` (его триггер гонки). Прочитайте diff тех из них, которые вы меняли;
 - внести в `Dockerfile`, `config/deploy.yml`, `.kamal/secrets` и `.github/workflows/ci.yml` правки, которые делает `new --database=mysql`: `DATABASE_URL` как секрет, сервис MySQL в CI и закомментированная роль worker (ниже).
 
 База данных — та, которую называет `DATABASE_URL` (`database_url`, читается до `config/app.rb`):
@@ -375,14 +375,14 @@ export DATABASE_URL='mysql://app:PASSWORD@shop.abc123.ap-northeast-1.rds.amazona
 
 `cybertrain test` перед тестами очищает базу, которую называет `DATABASE_URL`, и мигрирует её заново, поэтому отклоняет базу, имя которой не оканчивается на `_test`, окружение, отличное от `test`, и базу, в которой есть таблицы, но нет таблицы-метки `cybertrain_test_marker` (её он создаёт в пустой базе). Он никогда не создаёт и не удаляет базу: создайте `NAME_test` один раз (`db create` с этим URL или в консоли провайдера) и экспортируйте её URL для запуска тестов. Между тестами таблицы очищаются и фикстуры вставляются заново; на MySQL очистка фиксируется до вставки фикстур (сброс id — это DDL), поэтому фикстура, которая не загрузилась, оставляет таблицы пустыми. С `generate authentication --confirmable` пользователю тестовой базы нужна привилегия `TRIGGER`: тест подтверждения создаёт триггер.
 
-Таблиц фреймворка (задания, потоки, кэш, аренды, расписание планировщика, состояние фидов) нет в `db/schema.rb`, и `db migrate` их не создаёт: каждая создаётся при первом использовании своей функции, как на SQLite. На MySQL CREATE TABLE внутри транзакции зафиксировал бы транзакцию на полпути, поэтому первое использование внутри `DB.transaction` (`Job.enqueue` или `broadcast_*` в транзакции, на базе, где этой таблицы ещё не было) вместо этого выбрасывает `Cybertrain::DB::Error` и ничего не фиксирует. Процесс, который выполняет задания, создаёт `cybertrain_jobs` при старте; для остальных (или для заданий, поставленных в очередь до первого старта этого процесса) создайте таблицы один раз вне транзакции после первого `migrate`, например служебной командой:
+Таблиц фреймворка (задания, потоки, кэш, аренды, расписание планировщика, состояние фидов) нет в `db/schema.rb`, и `db migrate` их не создаёт: каждая создаётся при первом использовании своей функции, как на SQLite. На MySQL CREATE TABLE внутри транзакции зафиксировал бы транзакцию на полпути, поэтому первое использование внутри `DB.transaction` (`Job.enqueue` или `broadcast_*` в транзакции, на базе, где этой таблицы ещё не было) вместо этого выбрасывает `Cybertrain::DB::Error` и ничего не фиксирует. Процесс, который выполняет задания, создаёт `cybertrain_jobs` при старте; для остальных (или для заданий, поставленных в очередь до первого старта этого процесса) создайте таблицы один раз вне транзакции после первого `migrate`, например [задачей Rake](background-and-operations.md#tasks), запущенной как `./<app> install_tables`:
 
-```ruby bin/<app>.rb (excerpt)
-Cybertrain::Main.command("install_tables", "create the framework's tables") do |argv|
+```ruby lib/tasks/install_tables.rake
+desc "Create the framework's tables"
+task :install_tables do
   Cybertrain::Job.install!
   Cybertrain::Stream.install!
   Cybertrain::Cache.install!
-  0
 end
 ```
 
@@ -454,7 +454,7 @@ Time со смещением 0, то есть любой Time, который в
 показывается в поясе; Time, несущий собственное другое смещение
 (`time.getlocal("+05:30")`), сохраняет его, если не указан `zone:`; Date
 показывается как есть. Задачи cron без `tz:` тоже следуют этому поясу,
-если не задан `scheduler_tz`. Зарегистрированная команда (`Main.command`), `./<app> jobs` и
+если не задан `scheduler_tz`. Задача Rake (`lib/tasks`), `./<app> jobs` и
 `./<app> console` тоже устанавливают пояс перед запуском и отклоняют
 неизвестный, как загрузка: `error: time_zone "Mars/Base" is not a known
 time zone` и код выхода 1, до открытия базы. В `cybertrain test` каждый тест

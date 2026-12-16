@@ -9,7 +9,7 @@
 # user exists, for a first run behind a proxy on another host; unset
 # it again afterwards. Anyone else gets a 404, as if there were no
 # such page. Later users are created with `./blog user EMAIL`
-# (app/commands/user_command.rb).
+# (lib/tasks/user.rake).
 class SetupController < ApplicationController
   allow_unauthenticated_access only: [:new, :create]
   before_action :require_first_run

@@ -6,7 +6,7 @@ require "tmpdir"
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-class Post < Cybertrain::Model
+class TemplateEnginePost < Cybertrain::Model
   def initialize(title, comments)
     super()
     @title = title
@@ -40,7 +40,7 @@ def helpers = Cybertrain::Template::HelperBase.new
 def new_env
   env = {}
   env["n"] = 7
-  env["posts"] = [Post.new("First <post>", ["a", "b"]), Post.new("Second", [])]
+  env["posts"] = [TemplateEnginePost.new("First <post>", ["a", "b"]), TemplateEnginePost.new("Second", [])]
   env
 end
 
@@ -85,7 +85,7 @@ test "strict locals come from the line-1 comment" do
   refute engine.template("posts/index").strict_locals?
   assert_equal 0, engine.template("posts/index").locals.size
   env = new_env
-  env["post"] = Post.new("A \"quoted\" title", [])
+  env["post"] = TemplateEnginePost.new("A \"quoted\" title", [])
   assert_equal "<form><input name=\"post[title]\" value=\"A &quot;quoted&quot; title\"></form>\n", engine.render("posts/_form", env, helpers)
 end
 

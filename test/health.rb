@@ -53,7 +53,7 @@ Cybertrain::Background.register(ListedFeeds.new)
 # rule 64).
 TRAIL = Array.new(0) { "" }
 
-class ApplicationController < Cybertrain::Controller
+class HealthApplicationController < Cybertrain::Controller
   # The filter generated authentication puts here: everything redirects to
   # the sign-in page.
   before_action { |c| c.require_login }
@@ -64,7 +64,8 @@ class ApplicationController < Cybertrain::Controller
   end
 end
 
-class PagesController < ApplicationController
+class HealthPagesController < HealthApplicationController
+  def controller_path = "pages"
   def index
     render plain: "home"
   end
@@ -86,9 +87,9 @@ def build_config(health_path)
 end
 
 ROUTER = Cybertrain::Router.new
-ROUTER.get("/", "root") { |ctx| PagesController.new(ctx).process(:index) { |c| c.index } }
+ROUTER.get("/", "root") { |ctx| HealthPagesController.new(ctx).process(:index) { |c| c.index } }
 # A route on the health path too: the check answers before the router.
-ROUTER.get("/up", "up") { |ctx| PagesController.new(ctx).process(:index) { |c| c.index } }
+ROUTER.get("/up", "up") { |ctx| HealthPagesController.new(ctx).process(:index) { |c| c.index } }
 
 def build_app(config)
   Cybertrain::Application.new(router: ROUTER, url_resolver: ->(name, args, options) { "/" }, config: config)

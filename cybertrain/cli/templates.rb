@@ -412,11 +412,9 @@ module Cybertrain
                   ["  # gen/ is current and every view helper has its require line\n",
                    "  # gen/ is current\n"],
                   ["- `bin/#{package}.rb`: the program. Subsystem `require` lines,\n" \
-                   "  operational commands (`Cybertrain::Main.command`), job handlers.\n" \
-                   "  `bin/db.rb` must require the same subsystems.\n",
+                   "  job handlers. `bin/db.rb` must require the same subsystems.\n",
                    "- `bin/#{package}.rb`: the program. Its first line, `require\n" \
-                   "  \"cybertrain/mysql\"`, operational commands\n" \
-                   "  (`Cybertrain::Main.command`), job handlers. `bin/db.rb` starts\n" \
+                   "  \"cybertrain/mysql\"`, job handlers. `bin/db.rb` starts\n" \
                    "  with the same line.\n"]
                 ])
       end
@@ -491,8 +489,11 @@ module Cybertrain
           - `db/migrate/` (migrations you write) and `db/schema.rb` (written
             by `cybertrain db migrate`; do not edit it by hand).
           - `bin/#{package}.rb`: the program. Subsystem `require` lines,
-            operational commands (`Cybertrain::Main.command`), job handlers.
-            `bin/db.rb` must require the same subsystems.
+            job handlers. `bin/db.rb` must require the same subsystems.
+          - `lib/tasks/*.rake`: tasks in Rake's DSL (`namespace`, `desc`,
+            `task`; `cybertrain generate task NAME ACTION`), run as
+            `./#{package} NAME ARGS...`; `./#{package} -T` lists them. gen
+            rewrites them into `gen/tasks/`.
           - `gen/`: **generated, never edit by hand.** Change the source and
             run `SPIN_DEBUG=1 cybertrain spin run gen`. It is committed because
             `spin build` compiles what is checked in.
@@ -936,14 +937,8 @@ module Cybertrain
         RUBY
       end
 
-      # database "mysql": the example command's SQL is MySQL's.
       def self.bin_app(package, database = "sqlite")
-        text = sqlite_bin_app(package, database)
-        return text unless database == "mysql"
-
-        swapped(text, "bin/#{package}.rb", [
-                  ["created_at < date('now', '-30 days')", "created_at < NOW() - INTERVAL 30 DAY"]
-                ])
+        sqlite_bin_app(package, database)
       end
 
       def self.sqlite_bin_app(package, database)
@@ -953,13 +948,10 @@ module Cybertrain
           require_relative "../gen/app"
           require_relative "../gen/migrations"
 
-          # Operational commands: `./#{package} NAME ARGS...` runs the block with
-          # Cybertrain::DB connected (pool of 1) and exits with its value;
-          # `./#{package} help` lists them.
-          #   Cybertrain::Main.command("prune", "delete old comments") do |argv|
-          #     Cybertrain::DB.with { |c| c.execute("DELETE FROM comments WHERE created_at < date('now', '-30 days')") }
-          #     0
-          #   end
+          # Tasks: lib/tasks/*.rake (Rake's namespace, desc and task; `cybertrain
+          # generate task NAME ACTION` writes one), which gen/app.rb loads, run as
+          # `./#{package} NAME ARGS...` with Cybertrain::DB connected (pool of 1);
+          # `./#{package} -T` lists them.
 
           exit(Cybertrain::Main.run("#{package}", ARGV,
                                     router: Gen::Routes.build(Cybertrain::Router.new),

@@ -15,7 +15,7 @@
 #   test/controllers/confirmations_controller_test.rb   --confirmable
 #   test/integration/remember_me_test.rb            day 15 and day 30, the idle limit
 #   test/integration/lockout_test.rb                the lock and its hour
-#   test/integration/admin_test.rb                  require_admin, user admin
+#   test/integration/admin_test.rb                  require_admin, user:admin
 #
 # Time moves with travel_to and travel (no Session row is moved back in
 # time), and mail is read from Cybertrain::Mailer.deliveries (the test
@@ -854,7 +854,6 @@ module Cybertrain
           # this machine and with the token the boot warning prints, while no user
           # exists; then `./@APP@ user`.
           require "test_helper"
-          require_relative "../../app/commands/user_command"
 
           class FirstRunTest < ActionDispatch::IntegrationTest
             # /setup answers only while no user exists: these tests start without
@@ -1043,9 +1042,8 @@ module Cybertrain
         <<~'RUBY'.gsub("@APP@", app)
           # The admin flag (cybertrain generate authentication): User#admin?,
           # require_admin (the Authentication concern's before_action, which the
-          # jobs page in config/routes.rb names) and `./@APP@ user admin EMAIL`.
+          # jobs page in config/routes.rb names) and `./@APP@ user:admin EMAIL`.
           require "test_helper"
-          require_relative "../../app/commands/user_command"
 
           # require_admin is private (the Authentication concern's): a controller
           # made for this test calls it, as a before_action would.
@@ -1108,7 +1106,7 @@ module Cybertrain
             end
 
             # users(:two) is not an admin; users(:one) is, and stays so.
-            test "./@APP@ user admin and unadmin print what they did" do
+            test "./@APP@ user:admin and user:unadmin print what they did" do
               two = users(:two)
               assert_equal "admin two@example.com", UserCommand.admin_change("Two@Example.com", true)
               assert_equal true, User.find(two.id).admin?
@@ -1118,15 +1116,15 @@ module Cybertrain
               assert_equal 2, User.count
             end
 
-            test "./@APP@ user admin and unadmin set the flag of an existing user" do
+            test "./@APP@ user:admin and user:unadmin set the flag of an existing user" do
               two = users(:two)
-              assert_equal 0, UserCommand.run(["admin", "Two@Example.com"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user:admin", ["Two@Example.com"])
               assert_equal true, User.find(two.id).admin?
-              assert_equal 0, UserCommand.run(["unadmin", "two@example.com"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user:unadmin", ["two@example.com"])
               assert_equal false, User.find(two.id).admin?
-              assert_equal 1, UserCommand.run(["admin", "bob@example.com"])
-              assert_equal 1, UserCommand.run(["admin"])
-              assert_equal 1, UserCommand.run(["unadmin", "two@example.com", "extra"])
+              assert_equal 1, Cybertrain::Tasks.invoke("user:admin", ["bob@example.com"])
+              assert_equal 1, Cybertrain::Tasks.invoke("user:admin")
+              assert_equal 1, Cybertrain::Tasks.invoke("user:unadmin", ["two@example.com", "extra"])
               assert_equal 2, User.count
               assert_equal false, User.find(two.id).admin?
             end
@@ -1501,7 +1499,6 @@ module Cybertrain
           # in three minutes) would answer the eleventh attempt first, so every
           # attempt here forgets its counts (Cybertrain::RateLimit.reset_all!).
           require "test_helper"
-          require_relative "../../app/commands/user_command"
 
           class LockoutTest < ActionDispatch::IntegrationTest
             WRONG = "<p class=\"alert\">Try another email address or password.</p>"
@@ -1584,7 +1581,7 @@ module Cybertrain
             test "./APP user EMAIL PASSWORD clears a lock" do
               lock_out("one@example.com")
               assert User.find(@user.id).locked?
-              assert_equal 0, UserCommand.run(["one@example.com", "an0ther-s3cr3t"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user", ["one@example.com", "an0ther-s3cr3t"])
               assert_nil User.find(@user.id).locked_until
               assert_equal 0, User.find(@user.id).failed_attempts
               Cybertrain::RateLimit.reset_all!
@@ -1594,7 +1591,7 @@ module Cybertrain
               # Some failures, no lock: the count is cleared too.
               two = users(:two)
               3.times { attempt_sign_in("wrong-password", "two@example.com") }
-              assert_equal 0, UserCommand.run(["two@example.com", "an0ther-s3cr3t"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user", ["two@example.com", "an0ther-s3cr3t"])
               assert_equal 0, User.find(two.id).failed_attempts
             end
 
@@ -2755,7 +2752,6 @@ module Cybertrain
           # unconfirmed_user makes one who is not.
           require "stringio"
           require "test_helper"
-          require_relative "../../app/commands/user_command"
 
           # start_new_session_for is private (the Authentication concern's): a
           # controller made for these tests calls it, as any action could.
@@ -2783,7 +2779,7 @@ module Cybertrain
             @FIRST_USER_TEST@
 
             test "./@APP@ user makes a confirmed user, and mails nothing" do
-              assert_equal 0, UserCommand.run(["Dee@Example.com", "s3cr3t-s3cr3t"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user", ["Dee@Example.com", "s3cr3t-s3cr3t"])
               dee = User.find_by(email_address: "dee@example.com")
               refute dee.nil?
               assert_equal true, dee.confirmed?
@@ -2792,7 +2788,7 @@ module Cybertrain
               assert_redirected_to "/"
               # A new password for a user who exists leaves the confirmation as it was.
               ann = unconfirmed_user
-              assert_equal 0, UserCommand.run(["ann@example.com", "an0ther-s3cr3t"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user", ["ann@example.com", "an0ther-s3cr3t"])
               assert_equal false, User.find(ann.id).confirmed?
               post "/session", params: { email_address: "ann@example.com", password: "an0ther-s3cr3t" }
               assert_redirected_to "/session/new"
@@ -2985,9 +2981,9 @@ module Cybertrain
               # ann's account: the user command and the rehash a sign-in makes after
               # the cost was raised save, and leave it waiting (a password reset
               # saves too, below, and withdraws it).
-              assert_equal 0, UserCommand.run(["one@example.com", "an0ther-s3cr3t"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user", ["one@example.com", "an0ther-s3cr3t"])
               assert User.find(ann.id).authenticate("an0ther-s3cr3t")
-              assert_equal 0, UserCommand.run(["one@example.com", "password"])
+              assert_equal 0, Cybertrain::Tasks.invoke("user", ["one@example.com", "password"])
               assert User.find(ann.id).authenticate("password")
               assert_equal "carol@example.com", User.find(ann.id).unconfirmed_email
               digest = User.find(ann.id).password_digest

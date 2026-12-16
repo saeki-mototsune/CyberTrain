@@ -32,7 +32,7 @@ end
 
 # A model in the shape the generator writes (test/model.rb has the full
 # one), with only what save needs.
-class Note < Cybertrain::Model
+class DbTransactionApiNote < Cybertrain::Model
   def self.table_name = "notes"
   def self.column_names = ["id", "title"]
   def model_name = "Note"
@@ -169,14 +169,14 @@ end
 
 test "Model.transaction: a save joins it, and a raise rolls the save back" do
   connect_notes
-  Note.transaction do |c|
-    Note.new(title: "saved").save
+  DbTransactionApiNote.transaction do |c|
+    DbTransactionApiNote.new(title: "saved").save
     c.execute("INSERT INTO notes (title) VALUES (?)", ["sql"])
   end
   assert_equal 2, note_count
   model_message = assert_raises("RuntimeError") do
-    Note.transaction do |c|
-      Note.new(title: "unsaved").save
+    DbTransactionApiNote.transaction do |c|
+      DbTransactionApiNote.new(title: "unsaved").save
       raise "model boom"
     end
   end
@@ -327,7 +327,7 @@ test "durable: true syncs the commit (synchronous = FULL) and puts NORMAL back, 
   DB.transaction { |c| plain = sync_level(c) }
   assert_equal 1, plain
   modeled = 0
-  Note.transaction(durable: true) { |c| modeled = sync_level(c) }
+  DbTransactionApiNote.transaction(durable: true) { |c| modeled = sync_level(c) }
   assert_equal 2, modeled
   assert_equal 1, DB.with { |c| sync_level(c) }
   message = assert_raises("RuntimeError") do
@@ -399,7 +399,8 @@ test "durable: true on an in-memory database (already FULL) changes nothing" do
   DB.disconnect
 end
 
-class NotesController < Cybertrain::Controller
+class DbTransactionApiNotesController < Cybertrain::Controller
+  def controller_path = "notes"
   rescue_from(RuntimeError) { |c, e| c.render plain: "failed #{e.message}", status: :unprocessable_entity }
 
   # DB.with and DB.transaction in one action.
@@ -418,7 +419,7 @@ end
 
 def notes_client
   router = Cybertrain::Router.new
-  router.post("/notes", "notes") { |ctx| NotesController.new(ctx).process(:create) { |c| c.create } }
+  router.post("/notes", "notes") { |ctx| DbTransactionApiNotesController.new(ctx).process(:create) { |c| c.create } }
   Cybertrain::Test::Client.new(Cybertrain::App.new(router, logging: false))
 end
 

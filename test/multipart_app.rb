@@ -18,7 +18,8 @@ require "cybertrain/test/client"
 
 # ---- the application ---------------------------------------------------------
 
-class PostsController < Cybertrain::Controller
+class MultipartAppPostsController < Cybertrain::Controller
+  def controller_path = "posts"
   # The form page: only its layout matters, it carries the CSRF token.
   def index
   end
@@ -45,9 +46,9 @@ class PostsController < Cybertrain::Controller
 end
 
 router = Cybertrain::Router.new
-router.get("/", "root") { |ctx| PostsController.new(ctx).process(:index) { |c| c.index } }
-router.post("/posts", "posts") { |ctx| PostsController.new(ctx).process(:create) { |c| c.create } }
-router.patch("/posts/:id", "post") { |ctx| PostsController.new(ctx).process(:update) { |c| c.update } }
+router.get("/", "root") { |ctx| MultipartAppPostsController.new(ctx).process(:index) { |c| c.index } }
+router.post("/posts", "posts") { |ctx| MultipartAppPostsController.new(ctx).process(:create) { |c| c.create } }
+router.patch("/posts/:id", "post") { |ctx| MultipartAppPostsController.new(ctx).process(:update) { |c| c.update } }
 
 def embedded_views
   views = {}

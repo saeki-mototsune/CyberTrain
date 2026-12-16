@@ -6,7 +6,7 @@ require "cybertrain/test"
 
 Turbo = Cybertrain::Turbo
 
-class BlogPost < Cybertrain::Model
+class TurboBlogPost < Cybertrain::Model
   def self.table_name = "blog_posts"
   def model_name = "BlogPost"
 end
@@ -18,7 +18,7 @@ class AdminNote < Cybertrain::Model
 end
 
 def blog_post(id)
-  post = BlogPost.new
+  post = TurboBlogPost.new
   post.set_id(id)
   post
 end
@@ -54,7 +54,7 @@ test "a record target becomes its dom id" do
   note = AdminNote.new
   note.set_id(7)
   assert_equal "<turbo-stream action=\"remove\" target=\"admin_note_7\"></turbo-stream>", Turbo.remove(note).to_s
-  assert_equal "<turbo-stream action=\"remove\" target=\"new_blog_post\"></turbo-stream>", Turbo.remove(BlogPost.new).to_s
+  assert_equal "<turbo-stream action=\"remove\" target=\"new_blog_post\"></turbo-stream>", Turbo.remove(TurboBlogPost.new).to_s
 end
 
 test "plain text is escaped, a SafeString is not, and the target is escaped" do

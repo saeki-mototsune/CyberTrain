@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
-source_sha256: 605ff9e5ddf42c1d88cd4939a0c3b830cd8f27c4fae84b84511c18fbcec281c2
+source_sha256: ec036bd9e59012f291dc4fb7b2f6ed2fea58cf42ee8d76d050d1327170b6a797
 ---
 # ログとエラー報告
 
@@ -37,7 +37,7 @@ source_sha256: 605ff9e5ddf42c1d88cd4939a0c3b830cd8f27c4fae84b84511c18fbcec281c2
 
 `request_id` は、その行が ID を持ち（リクエストの中、またはリクエストがキューに入れたジョブの中）、`log_tags` がそれを表示するときだけ入ります。`tags` にはほかのタグが順に入ります。メッセージ（またはタグ）が UTF-8 として正しくないときは、その 0x80 以上のバイトがすべて、正しい文字のバイトも含めて、JSON ではエスケープ `\ufffd` として書かれます。正しくないバイトが 1 つあると、そのメッセージの ASCII 以外の文字がすべて置換文字になります。正しいメッセージはそのまま書かれ、テキストの行ではログに渡されたバイトのまま残ります。`:text` と `:json` 以外の形式では起動が止まります：`error: log_format must be :text or :json (got :xml)`。起動時の最初の行（テスト以外での `mail_delivery_method :test` の警告）は形式に従います。値が正しくないアプリケーション設定（`setting_int`、`setting_bool` がデフォルトに戻るとき）についての警告は、形式が決まる前の `config/app.rb` の実行中に出るので、常にテキストの行です。
 
-レベルと形式は `./<app> server`、`worker`、`feeds` に加えて、登録したコマンド、`jobs`、`console` にも効きます。これらは未知の値を同じメッセージで拒み、データベースを開く前に終了ステータス 1 で終わります。`migrate`、`db`、`dbconsole` には効きません。これらの行は `info` レベルのテキストです。
+レベルと形式は `./<app> server`、`worker`、`feeds` に加えて、タスク（`lib/tasks`）、`jobs`、`console` にも効きます。これらは未知の値を同じメッセージで拒み、データベースを開く前に終了ステータス 1 で終わります。`migrate`、`db`、`dbconsole` には効きません。これらの行は `info` レベルのテキストです。
 
 ### リクエスト ID
 
@@ -156,7 +156,7 @@ Cybertrain.error.add_filter(DropDeclinedCards.new)
 
 フィルターはレポーターのスレッドで、追加した順に、サブスクライバーと送信側より前に動きます。次のフィルター、サブスクライバー、送信側は、フィルターが変えた内容を見ます。1 つがイベントを捨てると、後のフィルターは動かず、誰もそのイベントを受け取りません（キューの破棄としては数えません）。例外を投げたフィルターはイベントを捨て（フィルターは何かが外に出ないようにするためにあるからです）、error レベルで `error filter failed: <Filter class>: <Class>: <message>` とログに出します。これは報告されません。重複除去はフィルターより前に、フィルター前のクラス、メッセージ、`where` で決まります。フィルターが書き換えても、どの報告がまとめられるかは変わらず、フィルターが捨てたイベントもその 1 分の枠を占めます。フレームワーク自身の `ERROR` のログ行はイベントができる前に書かれ、フィルタされません。フィルターだけでは報告はキューに入りません（サブスクライバーか DSN が要ります）。`config/app.rb` で追加したフィルターはすべてのテストで残り、テストで追加したものは次のテストの前に外れます。
 
-**配送。** 報告は 100 件のキューに入り、1 つのスレッドが届けます。同じクラス、メッセージ、`where`（ジョブの中ではジョブの ID も）の報告は 1 分に 1 回までしかキューに入らないので、訪問者全員に同じメッセージで失敗するページでも報告は 1 分に 1 件です（ID を含むメッセージ、`Couldn't find Article with id=5` なら、メッセージごとに 1 件です）。キューが満杯のときは報告を捨てて数え、`error reports dropped: <n>` を warn レベルで 1 分に 1 回まで出します。サブスクライバーも DSN もない間は、何もキューに入らず、スレッドも起動しません。失敗した配送は `error delivery failed: <Class>: <message>` とログに出し、前のスレッドが終わっていれば次の報告が新しいスレッドを起動します。サーバー、ワーカー、feeds プロセスは止まるとき、サービスを止めた後、キューの報告を最大 2 秒待ちます。残ったものは失われます。開発中の再ビルドも待ちます。登録したコマンド、`./<app> jobs`、`./<app> console` も、データベースを閉じて終了する前に待ちます。
+**配送。** 報告は 100 件のキューに入り、1 つのスレッドが届けます。同じクラス、メッセージ、`where`（ジョブの中ではジョブの ID も）の報告は 1 分に 1 回までしかキューに入らないので、訪問者全員に同じメッセージで失敗するページでも報告は 1 分に 1 件です（ID を含むメッセージ、`Couldn't find Article with id=5` なら、メッセージごとに 1 件です）。キューが満杯のときは報告を捨てて数え、`error reports dropped: <n>` を warn レベルで 1 分に 1 回まで出します。サブスクライバーも DSN もない間は、何もキューに入らず、スレッドも起動しません。失敗した配送は `error delivery failed: <Class>: <message>` とログに出し、前のスレッドが終わっていれば次の報告が新しいスレッドを起動します。サーバー、ワーカー、feeds プロセスは止まるとき、サービスを止めた後、キューの報告を最大 2 秒待ちます。残ったものは失われます。開発中の再ビルドも待ちます。タスク、`./<app> jobs`、`./<app> console` も、データベースを閉じて終了する前に待ちます。
 
 **コレクターに送る。** `bin/<app>.rb` にその行があれば、`CYBERTRAIN_TELEMETRY_DSN`（または `c.telemetry_dsn`）をコレクターのプロジェクトの DSN にすると、各報告をイベントとしてそこに送ります。エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）ならどれでも構いません。送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリです：
 
@@ -167,7 +167,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 任意：4 分の 1 を送る
 ```
 
 - DSN は `http[s]://<public key>[:<secret>]@<host>[:<port>][/<path>]/<project id>` の形です（secret、DSN の古い後半部分は無視します）。イベントは `<scheme>://<host>[:<port>][/<path>]/api/<project id>/envelope/` に送られます。キーを含むので、コミットするファイルではなくデプロイのシークレットに置いてください。読めない DSN では起動が止まり、どの部分かを示しますがキーは示しません：`error: telemetry_dsn must look like https://<public key>@<host>/<project id>: the project id must be digits`。
-- 送信側をリンクしていないプログラムで DSN を設定すると、起動が止まり、登録したコマンド、`jobs`、`console` もデータベースを開く前に拒否されます（終了ステータス 1）：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。自分で作った送信側のクラス（`Cybertrain::ErrorReporter::Sender` のサブクラス）は、空でない名前を返す `sender_name` を定義します。そうしないと同じ拒否に当たります。
+- 送信側をリンクしていないプログラムで DSN を設定すると、起動が止まり、タスク、`jobs`、`console` もデータベースを開く前に拒否されます（終了ステータス 1）：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。自分で作った送信側のクラス（`Cybertrain::ErrorReporter::Sender` のサブクラス）は、空でない名前を返す `sender_name` を定義します。そうしないと同じ拒否に当たります。
 - `CYBERTRAIN_ERROR_SAMPLE_RATE`（`c.error_sample_rate`、1.0）は送る報告の割合で、0.0〜1.0 です。サブスクライバーはすべての報告を受け取ります。変数は数字に任意の `.数字` が続く形でなければならず、そうでなければ起動が止まります：`error: error_sample_rate must be a number from 0.0 to 1.0 (got "x")`。
 - `CYBERTRAIN_RELEASE`（`c.release`。デフォルトは空）はバージョンかコミットを示します。検査はしません。
 - 1 回の送信は、ホスト名を解決した後は最大 5 秒待ち（名前解決は配送スレッドを止め、締め切りでは打ち切れないので、止まったリゾルバーは送信をそれ以上待たせることがあります）、再試行はしません。拒否は warn レベルで `error report not sent: the collector answered 429` とログに出し、接続の失敗も `error report not sent: <Class>: <message>` と出します。

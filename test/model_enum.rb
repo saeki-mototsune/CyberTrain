@@ -296,3 +296,5 @@ test "the scan refuses what it cannot read, and the validation what clashes" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_enum fixture models (Task, User), which other tests define differently (D143)

@@ -1,6 +1,6 @@
 ---
-description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、バックアップ、ヘルスチェック。"
-source_sha256: a93b01f400dff460e0c92cec63868778226f0f65ea1c4ed7e577b4857ed7c8cd
+description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
+source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
 ---
 # バックグラウンド処理と運用
 
@@ -33,7 +33,7 @@ Cybertrain::Scheduler.cron("0 4 * * *", "nightly digest", job: "DigestJob")
 Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 ```
 
-- **どこで実行されるか。** ジョブは `job_threads` 本のジョブスレッド（3、`CYBERTRAIN_JOB_THREADS`）で、定期タスクはそれ専用の 1 本のスケジューラーのスレッドで実行されるので、長いジョブがタスクを遅らせることはありません。どちらも、バイナリが配信を行うとき（`./<app>`、`./<app> server`）か、ワーカーとして動くとき（`./<app> worker`。[プロセスの役割](#process-roles)を参照）に、起動処理がデータベースに接続し `SPINEL_WORKERS` を設定した後で始まります。`migrate`、`db ...`、`jobs ...`、`console`、`Main.command` のコマンドでは決して始まらず、`Cybertrain::Test::Client` でも始まりません。ジョブスレッドが始まるのは、ジョブの種類が 1 つでも登録されているときだけです：ジョブクラス、`Job.handle` のブロック、またはフレームワーク自身のメールのジョブで、これは `require "cybertrain/mailer/later"`（したがって `require "cybertrain"` も）が登録します（[メールを送る](external-services.md#sending-e-mail)）。1 つもなければ、ログに `No job handler registered; job threads not started` と出て、定期タスクはそのまま実行されます。
+- **どこで実行されるか。** ジョブは `job_threads` 本のジョブスレッド（3、`CYBERTRAIN_JOB_THREADS`）で、定期タスクはそれ専用の 1 本のスケジューラーのスレッドで実行されるので、長いジョブがタスクを遅らせることはありません。どちらも、バイナリが配信を行うとき（`./<app>`、`./<app> server`）か、ワーカーとして動くとき（`./<app> worker`。[プロセスの役割](#process-roles)を参照）に、起動処理がデータベースに接続し `SPINEL_WORKERS` を設定した後で始まります。`migrate`、`db ...`、`jobs ...`、`console`、[タスク](#tasks)では決して始まらず、`Cybertrain::Test::Client` でも始まりません。ジョブスレッドが始まるのは、ジョブの種類が 1 つでも登録されているときだけです：ジョブクラス、`Job.handle` のブロック、またはフレームワーク自身のメールのジョブで、これは `require "cybertrain/mailer/later"`（したがって `require "cybertrain"` も）が登録します（[メールを送る](external-services.md#sending-e-mail)）。1 つもなければ、ログに `No job handler registered; job threads not started` と出て、定期タスクはそのまま実行されます。
 - **テーブル。** ジョブは `cybertrain_jobs` の行です。このテーブルはフレームワークが自分で作り（最初の使用時に `CREATE TABLE IF NOT EXISTS`）、`db/schema.rb` には含めません。`DB.transaction` の中では、行は他のものと一緒にコミットまたはロールバックされます。各ジョブスレッドは、期限の来た最も古い行を短いトランザクション（SQLite では `BEGIN IMMEDIATE`、MySQL では `SELECT ... FOR UPDATE`）で確保し、トランザクションの外で実行して、次を探します。期限の来たものがなければ `job_poll_interval` 秒（1）待つので、リクエストがキューに入れたジョブは 1 秒ほどで始まります。行の状態は `queued`、`running`、`done`、`failed`（再試行を使い切ったもの。調べられるように残ります）、`discarded`（`discard_on` が止めたもの）のどれかです。
 
 ### ジョブクラス
@@ -244,6 +244,68 @@ irb(main):002> Article.first.update(title: "Hello again")
 - 書き込みは、上と同じく本物です。
 
 `./<app> dbconsole` は、Rails の `dbconsole` と同じく、設定されたデータベース（`CYBERTRAIN_DATABASE`）で `sqlite3` のシェルを開きます。`sqlite3` コマンドがインストールされている必要があり、その終了ステータスをそのまま返します。MySQL では、代わりに `mysql` クライアントを開きます（[設定の「MySQL」](configuration.md#mysql)）。どちらのコマンドも、スケジューラー、ジョブ、フィードは始めません。
+
+## タスク
+
+一度きりの操作（ユーザーを管理者にする、古い行を消す、ファイルを取り込む）は、Rails と同じく `lib/tasks/` に Rake の DSL で書くタスクです。`spin run gen` がすべての `lib/tasks/**/*.rake` をアプリケーションのバイナリに組み込み、バイナリはサーバーの代わりにタスクを実行します：
+
+```ruby lib/tasks/comments.rake
+namespace :comments do
+  desc "Delete the comments older than DAYS days (30)"
+  task :prune, [:days] => :environment do |t, args|
+    days = Cybertrain::Cast.int(args.fetch(:days, "30"))
+    count = Comment.where("created_at < ?", Time.now - days * 86_400).delete_all
+    puts "#{t.name}: deleted #{count} comments"
+  end
+end
+```
+
+```console
+$ ./blog comments:prune 7
+comments:prune: deleted 12 comments
+$ ./blog -T
+  ./blog comments:prune[days] Delete the comments older than DAYS days (30)
+```
+
+`cybertrain generate task comments prune archive` は、アクションごとに `desc "TODO"` と空のタスクを並べた `lib/tasks/comments.rake` と、アクションごとにテストを 1 つ持つ `test/tasks/comments_test.rb` を書きます。`cybertrain new` は空の `lib/tasks/` を作ります。
+
+### 実行と引数
+
+- **名前。** `namespace :comments` の中のタスクは `comments:prune` です。どの名前空間にも入っていないタスクは、自分の名前のままです。`./<app> -T` は `rake -T` と同じく、`desc` のあるタスクを名前順に一覧にします。`./<app> help` も、組み込みのコマンドの後にそれらを並べます。
+- **引数。** タスク名の後の語がその引数で、宣言した名前に順に渡されます。`args[:days]` は String で、コマンドラインになければ nil です。`args.fetch(:days, "30")` はデフォルトを与え（`args.fetch(:days)` は、ないとき Hash#fetch と同じく KeyError を投げます）、`args.to_a` は宣言した分の値を、`args.extras` はそれを超えた語を返します。Rake の書き方 `./<app> comments:prune[7]` も使えます。`t.name` は完全な名前、`t.comment` は `desc` です。
+- **前提タスク。** `task :report => [:prune]` や `task :x, [:a] => [:prune]` は先に `prune` を実行します。1 回の呼び出しで各タスクは 1 回だけ実行され、名前は Rake と同じく、囲んでいる名前空間から先に探されます。前提タスクには、Rake と同じく、タスクと同じ名前の引数の値が渡されます。循環は gen が拒否します。`=> :environment` は受け付けますが、何もしません。アプリケーションは常に読み込まれているからです。
+- **終了ステータス。** ブロックが戻れば 0、`exit(n)` なら `n`、`abort("message")` はメッセージを出力して 1 です。例外が出ると `comments:prune failed: MESSAGE` を出力して 1 になります。
+- **用意されるもの。** `Cybertrain::DB` はプール 1 で接続され、設定したログのレベルと形式、タイムゾーンが効き、ビューも設定されます（`render_partial` が使えます）。サーバー、スケジューラー、ジョブスレッド、フィードはどれも始まりません。
+
+`spin run gen` は各 `.rake` ファイルを 1 行ずつ対応させて `gen/tasks/<path>.rb` に書き直すので、エラーの行番号は `.rake` ファイルの行番号です。ファイルの中の `def`、モジュール、定数、コメントはそのまま写されます。次のものは、ファイル名と行番号を添えて拒否されます：組み込みのコマンド（`server`、`worker`、`feeds`、`migrate`、`db`、`jobs`、`console`、`dbconsole`、`help`）と同じ名前、または数字の名前のトップレベルのタスク、2 回定義されたタスク、存在しない前提タスク、式展開を含む `desc` や後にタスクの続かない `desc`、`{ }` のブロック、3 つ以上の引数を取るブロック。名前空間やタスクの `end` は、開いた行と同じインデントにある最初の `end` なので、ファイルは普通のインデントで書いてください。
+
+### タスクのテスト
+
+`Cybertrain::Tasks.invoke` は、テストのプロセスの中で（データベースはテストのハーネスが接続済みです）タスクを前提タスクから順に実行し、その終了ステータスを返します。`exit` と `abort` が終わらせるのはタスクで、テストのプログラムではありません：
+
+```ruby test/tasks/comments_test.rb
+require "test_helper"
+
+class CommentsTasksTest < ActiveSupport::TestCase
+  test "comments:prune" do
+    assert_equal 0, Cybertrain::Tasks.invoke("comments:prune", ["7"])
+  end
+end
+```
+
+### Rake との違い
+
+| Rake | CyberTrain |
+| --- | --- |
+| `args.email` | `args[:email]`：Spinel には `method_missing` がありません |
+| `=> :environment` でアプリケーションを読み込む | 受け付けて無視します。アプリケーションは常に読み込まれています |
+| `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`、または `./<app> user:admin[a@b.c]` |
+| `rake -T` | `./<app> -T` |
+| `.rake` ファイルは Rake の実行時に読み込まれる | バイナリに組み込まれます。タスクの外のコードは起動のたびに実行されるので、`def`、モジュール、定数にとどめてください |
+| 同じタスクを再定義するとアクションが追加される | `spin run gen` が拒否します |
+| タスクから `Rake::Task["x"].invoke` | 前提タスク、または `Cybertrain::Tasks.invoke("x")` |
+
+設計：`docs/design.md` D141。
 
 ## 運用：バックアップ、VACUUM、ヘルスチェック
 

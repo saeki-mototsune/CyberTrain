@@ -311,3 +311,5 @@ test "a through over a polymorphic association, as its via or its source, fails 
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_through fixture models (Post, Comment, Author, Tag), which other fixture apps define differently (D143)

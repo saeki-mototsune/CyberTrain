@@ -17,7 +17,7 @@ require "cybertrain/db/cli"
 require "cybertrain/test"
 require "cybertrain/test/client"
 
-class CreateNotes < Cybertrain::Migration::Base
+class DbIntegrationCreateNotes < Cybertrain::Migration::Base
   def change
     create_table "notes" do |t|
       t.string "title", null: false
@@ -29,7 +29,7 @@ class CreateNotes < Cybertrain::Migration::Base
 end
 
 Cybertrain::Migration.reset!
-Cybertrain::Migration.register("20260101000000", CreateNotes.new)
+Cybertrain::Migration.register("20260101000000", DbIntegrationCreateNotes.new)
 
 ROOT = "tmp/db_integration_test"
 ENV["CYBERTRAIN_ENV"] = "test"
@@ -49,7 +49,8 @@ Dir.mkdir(ROOT)
 Dir.mkdir("#{ROOT}/db")
 at_exit { remove_app_root }
 
-class NotesController < Cybertrain::Controller
+class DbIntegrationNotesController < Cybertrain::Controller
+  def controller_path = "notes"
   before_action { |c| c.response.set_header("X-Before", "block") }
   rescue_from(KeyError) { |c, e| c.render plain: "missing #{e.message}", status: :not_found }
 
@@ -68,8 +69,8 @@ end
 
 def notes_client
   router = Cybertrain::Router.new
-  router.get("/notes", "notes") { |ctx| NotesController.new(ctx).process(:index) { |c| c.index } }
-  router.get("/missing", "missing") { |ctx| NotesController.new(ctx).process(:missing) { |c| c.missing } }
+  router.get("/notes", "notes") { |ctx| DbIntegrationNotesController.new(ctx).process(:index) { |c| c.index } }
+  router.get("/missing", "missing") { |ctx| DbIntegrationNotesController.new(ctx).process(:missing) { |c| c.missing } }
   Cybertrain::Test::Client.new(Cybertrain::App.new(router, logging: false))
 end
 
@@ -84,7 +85,7 @@ end
 test "the migrator reports status next to controllers and responses" do
   connection = Cybertrain::DB::Connection.new(Cybertrain::DB::CLI.resolved_path(ROOT))
   rows = Cybertrain::DB::Migrator.new(connection).status(Cybertrain::Migration.all)
-  assert_equal [["up", "20260101000000", "CreateNotes"]], rows
+  assert_equal [["up", "20260101000000", "DbIntegrationCreateNotes"]], rows
   definition = Cybertrain::DB::SchemaDumper.dump(connection)
   assert_equal "boolean", definition.table("notes").column("pinned").type.to_s
   connection.close

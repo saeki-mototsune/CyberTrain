@@ -6,7 +6,7 @@ require "cybertrain/test"
 # This program links SQLite through FFI, so it cannot run under CRuby: its
 # snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-class CreatePosts < Cybertrain::Migration::Base
+class SchemaDumperCreatePosts < Cybertrain::Migration::Base
   def change
     create_table "posts" do |t|
       t.string "title", null: false, limit: 120
@@ -22,7 +22,7 @@ class CreatePosts < Cybertrain::Migration::Base
   end
 end
 
-class CreateComments < Cybertrain::Migration::Base
+class SchemaDumperCreateComments < Cybertrain::Migration::Base
   def change
     create_table "comments" do |t|
       t.references :post
@@ -35,7 +35,7 @@ end
 
 def migrated_connection
   connection = Cybertrain::DB::Connection.new(":memory:")
-  migrations = [["20260101000000", CreatePosts.new], ["20260101000100", CreateComments.new]]
+  migrations = [["20260101000000", SchemaDumperCreatePosts.new], ["20260101000100", SchemaDumperCreateComments.new]]
   Cybertrain::DB::Migrator.new(connection).migrate(migrations)
   connection
 end
@@ -202,8 +202,8 @@ end
 
 test "migrated decimal, json, bigint, on_delete and partial indexes dump back" do
   connection = migrated_connection
-  Cybertrain::DB::Migrator.new(connection).migrate([["20260101000000", CreatePosts.new],
-                                                    ["20260101000100", CreateComments.new],
+  Cybertrain::DB::Migrator.new(connection).migrate([["20260101000000", SchemaDumperCreatePosts.new],
+                                                    ["20260101000100", SchemaDumperCreateComments.new],
                                                     ["20260101000200", CreateTrades.new]])
   ruby = Cybertrain::DB::SchemaDumper.dump_to_ruby(connection)
   assert_includes ruby, "  s.create_table \"trades\" do |t|\n" \

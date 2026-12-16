@@ -385,3 +385,5 @@ test "HttpClient (with the openssl package in the program) talks to the Server" 
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its Note keeps the generated shape, whose callbacks and validations are found by model_name, the class's own name, and its NotesController's templates are found by the class's name; other tests define both (D143)

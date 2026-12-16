@@ -136,7 +136,7 @@ module Cybertrain
           # The supervisor prints one banner for the whole session.
           print_boot_banner unless supervised
           # After boot connected the database and SPINEL_WORKERS is set;
-          # only here, so `migrate`, `db` and Main.command never start
+          # only here, so `migrate`, `db` and a task never start
           # them: the loaded subsystems' threads (with cybertrain/jobs, the
           # Scheduler and, when Config#worker, the job threads; with
           # cybertrain/feeds, the services files like cybertrain/websocket

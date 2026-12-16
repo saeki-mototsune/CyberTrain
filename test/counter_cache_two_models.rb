@@ -155,3 +155,5 @@ test "each model's callback blocks reach its own counter_cache hooks" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its Comment keeps the generated shape, whose callbacks are found by model_name, the class's own name; gen_app's fixture defines Comment too (D143)

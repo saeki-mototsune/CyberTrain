@@ -66,8 +66,10 @@ compiled binary serves it; its background build logs to
 - `db/migrate/` (migrations you write) and `db/schema.rb` (written
   by `cybertrain db migrate`; do not edit it by hand).
 - `bin/chat.rb`: the program. Subsystem `require` lines,
-  operational commands (`Cybertrain::Main.command`), job handlers.
-  `bin/db.rb` must require the same subsystems.
+  job handlers. `bin/db.rb` must require the same subsystems.
+- `lib/tasks/*.rake`: tasks in Rake's DSL (`user`, `user:admin`,
+  `user:unadmin`), run as `./chat NAME ARGS...`; `./chat -T` lists
+  them. gen rewrites them into `gen/tasks/`.
 - `gen/`: **generated, never edit by hand.** Change the source and
   run `SPIN_DEBUG=1 cybertrain spin run gen`. It is committed because
   `spin build` compiles what is checked in.

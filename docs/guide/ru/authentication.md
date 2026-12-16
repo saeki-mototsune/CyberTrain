@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication пишет вход в код приложения, как Rails 8, плюс то, что даёт Devise: сброс пароля, подтверждение, блокировку, админов."
-source_sha256: d890975e9acc5a4795d68a7ab2861fb7338d05eaa1b736a57819e5a917b416c8
+source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
 ---
 # Аутентификация
 
@@ -24,11 +24,11 @@ cybertrain db migrate
 | `app/controllers/concerns/authentication.rb` | concern `Authentication`, включённый в `ApplicationController` |
 | `sessions_controller.rb`, `registrations_controller.rb` (или `setup_controller.rb`), `passwords_controller.rb`, `accounts_controller.rb`, `confirmations_controller.rb` | вход, регистрация (или страница первого пользователя), сброс пароля, страница учётной записи, подтверждение |
 | `app/mailers/passwords_mailer.rb`, `confirmations_mailer.rb` | письма |
-| `app/commands/user_command.rb` | `./<app> user ...`, подключается из `bin/<app>.rb` |
+| `lib/tasks/user.rake` | задачи Rake `./<app> user ...`, `user:admin` и `user:unadmin` ([Команда пользователя](#the-user-command)) |
 | `app/views/...` | экраны, каждый текст через `t()`, и partial `sessions/_nav` |
 | `test/fixtures/users.yml`, `test/support/session_test_helper.rb`, `test/models/`, `test/controllers/`, `test/integration/` | пользователи из фикстур, `sign_in_as` и тесты каждой части ([Тестирование](#testing)) |
 
-и правки, каждую один раз: `include Authentication` в `ApplicationController`, маршруты, строку страницы заданий ([Администраторы](#admin-users-and-the-jobs-page)), partial навигации в макете, команду пользователя в `bin/<app>.rb`, настройку `base_url` в `config/app.rb` ([Ссылки в письмах](#links-in-mails)), а в `bin/<app>.rb` и `bin/db.rb` — строки подсистем, которые использует код, если `require "cybertrain"` ещё не загружает их все: `cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и `cybertrain/rate_limit` ([Подсистемы](how-it-works.md#subsystems)). Кроме того, он подключает `SessionTestHelper` в `test/test_helper.rb`, выполняет вход `users(:one)` в начале уже существующих тестов скаффолдов и вложений ([Тестирование](#testing)) и раскомментирует в `config/deploy.yml` роль worker, которую `cybertrain new` оставил закомментированной: письма отправляет поток заданий. Повторный запуск с теми же опциями ничего не меняет: уже сделанная правка находится и пропускается, а файл, который уже таков, каким генератор его напишет, остаётся. Файл, который он написал бы иначе (отредактированный вами, или написанный более старым генератором или с другими опциями), без `--force` никогда не перезаписывается: вместо этого печатается его diff ([Повторный запуск генератора](#running-the-generator-again), [Подтверждение адресов позже](#turning-on-confirmation-later)).
+и правки, каждую один раз: `include Authentication` в `ApplicationController`, маршруты, строку страницы заданий ([Администраторы](#admin-users-and-the-jobs-page)), partial навигации в макете, с `--invite-only` предупреждение первого запуска в `bin/<app>.rb`, настройку `base_url` в `config/app.rb` ([Ссылки в письмах](#links-in-mails)), а в `bin/<app>.rb` и `bin/db.rb` — строки подсистем, которые использует код, если `require "cybertrain"` ещё не загружает их все: `cybertrain/jobs`, `cybertrain/mailer`, `cybertrain/mailer/later` и `cybertrain/rate_limit` ([Подсистемы](how-it-works.md#subsystems)). Кроме того, он подключает `SessionTestHelper` в `test/test_helper.rb`, выполняет вход `users(:one)` в начале уже существующих тестов скаффолдов и вложений ([Тестирование](#testing)) и раскомментирует в `config/deploy.yml` роль worker, которую `cybertrain new` оставил закомментированной: письма отправляет поток заданий. Повторный запуск с теми же опциями ничего не меняет: уже сделанная правка находится и пропускается, а файл, который уже таков, каким генератор его напишет, остаётся. Файл, который он написал бы иначе (отредактированный вами, или написанный более старым генератором или с другими опциями), без `--force` никогда не перезаписывается: вместо этого печатается его diff ([Повторный запуск генератора](#running-the-generator-again), [Подтверждение адресов позже](#turning-on-confirmation-later)).
 
 Тексты сгенерированных экранов лежат в английском и японском словарях фреймворка под своими ключами ленивого поиска (`sessions.new.title`, `passwords.create.sent`); приложение переопределяет их или добавляет язык в `config/locales/` ([Интернационализация](i18n.md#the-bundled-dictionaries)).
 
@@ -77,13 +77,15 @@ class ArticlesController < ApplicationController
 
 ## Команда пользователя
 
-`./<app> user` пишется в обоих режимах:
+`./<app> user`, `user:admin` и `user:unadmin` — это
+[задачи Rake](background-and-operations.md#tasks) в `lib/tasks/user.rake`,
+они пишутся в обоих режимах:
 
 ```shell терминал — рабочий сервер
 ./blog user ann@example.com                       # создать или задать пароль; он читается из stdin
 printf '%s' "$PASSWORD" | ./blog user ann@example.com
-./blog user admin ann@example.com                 # сделать администратором
-./blog user unadmin ann@example.com
+./blog user:admin ann@example.com                 # сделать администратором
+./blog user:unadmin ann@example.com
 ```
 
 Без аргумента-пароля команда читает одну строку стандартного ввода (на терминале выводит приглашение; ввод отображается), так что пароль не попадает в `ps` и историю оболочки. Смена пароля завершает сеансы браузеров этого пользователя и снимает блокировку. С `--confirmable` создаваемые ею пользователи считаются подтверждёнными. Она печатает `created`, `updated`, `admin` или `unadmin` и адрес и завершается с кодом 0 либо печатает справку или ошибку и завершается с кодом 1.
@@ -129,7 +131,7 @@ printf '%s' "$PASSWORD" | ./blog user ann@example.com
 
 ## Администраторы и страница заданий
 
-`users.admin` (false) задаётся командой `./<app> user admin EMAIL`. `require_admin` из concern отвечает 404, если вошедший пользователь не администратор:
+`users.admin` (false) задаётся командой `./<app> user:admin EMAIL`. `require_admin` из concern отвечает 404, если вошедший пользователь не администратор:
 
 ```ruby app/controllers/concerns/admin_gate.rb (фрагмент, examples/blog)
 module AdminGate
@@ -153,7 +155,7 @@ jobs_page "/admin/jobs", before_action: :require_admin, skip_before_action: :req
 - Строка `jobs_page`, которую приложение написало само, остаётся как есть. Строка, в которой уже есть `skip_before_action: :require_authentication`, считается нарисованной; для любой другой генератор подскажет добавить его. Чтобы получить 404, сделайте строку такой: `jobs_page "...", before_action: :require_admin, skip_before_action: :require_authentication` (gen отвергает пропуск без `before_action:`).
 - Когда `ApplicationController` сам определяет `require_admin`, этот метод занимает место метода concern во всех контроллерах. Генератор сообщает об этом, вставляя `include Authentication` (`warn  app/controllers/application_controller.rb defines require_admin itself: ...`), и рисует страницу заданий без пропуска (`jobs_page "/admin/jobs", before_action: :require_admin`), так что и там `require_authentication` выполняется перед ним. Удалите метод, чтобы использовать метод concern.
 - Упавшее или отброшенное почтовое задание хранит письмо в своей строке, а страница заданий показывает аргументы строки: администратор может прочитать там ссылку сброса или подтверждения, пока она действует. Страница только для администраторов, которые и так могут действовать с любой учётной записью.
-- `/setup` и команда пользователя создают обычных пользователей; сделайте первого администратором командой `./<app> user admin EMAIL`.
+- `/setup` и команда пользователя создают обычных пользователей; сделайте первого администратором командой `./<app> user:admin EMAIL`.
 
 ## Что остаётся приложению
 
@@ -223,7 +225,7 @@ Rails](models.md#taking-over-a-database-rails-created)), входят со св�
 | `test/controllers/confirmations_controller_test.rb` | подтверждение (с `--confirmable`) |
 | `test/integration/remember_me_test.rb` | 15-й и 30-й день, предел бездействия |
 | `test/integration/lockout_test.rb` | блокировку и её час |
-| `test/integration/admin_test.rb` | `require_admin`, `user admin` |
+| `test/integration/admin_test.rb` | `require_admin`, `user:admin` |
 
 Время сдвигается через `travel_to` и `travel` (никакие строки не
 переносятся назад во времени), а письма читаются из

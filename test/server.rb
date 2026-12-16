@@ -298,7 +298,7 @@ end
 # request on the same keep-alive connection left behind.
 $probe_no_scope = Array.new(0) { false }
 
-class ScopeProbe < Cybertrain::Middleware
+class ServerScopeProbe < Cybertrain::Middleware
   def call(ctx)
     $probe_no_scope << Cybertrain::Logger.current_scope.equal?(Cybertrain::Logger::NO_SCOPE)
     nxt = @app
@@ -318,12 +318,12 @@ ensure
 end
 
 # A 500 and a 4xx on the bare path (no ErrorPages, no Dev::ErrorPage),
-# then a request on the same connection, through ScopeProbe; answers the
+# then a request on the same connection, through ServerScopeProbe; answers the
 # log and the two ids.
 def bare_path_lines
   log = StringIO.new
   $probe_no_scope = Array.new(0) { false }
-  app = ScopeProbe.new(Cybertrain::RequestId.new(ServerTestApp.new, [:request_id]))
+  app = ServerScopeProbe.new(Cybertrain::RequestId.new(ServerTestApp.new, [:request_id]))
   server = Cybertrain::Server.new(Cybertrain::ContextHandler.new(app), port: 0, logger: Cybertrain::Logger.new(log, :info))
   server.start
   c = RawClient.new(server.port)

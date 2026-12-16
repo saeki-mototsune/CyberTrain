@@ -364,7 +364,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Rails | CyberTrain |
 | --- | --- |
 | `rails console`, `rails dbconsole` | `./<app> console` evaluates the template expression language over the models (Spinel has no `eval`, so not Ruby); `./<app> dbconsole` opens `sqlite3` (or `mysql` on MySQL) ([The console](background-and-operations.md#the-console)); in development `cybertrain console` is IRB, run by Fluxpinel ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)) |
-| `rails runner`, `lib/tasks/*.rake` | `Cybertrain::Main.command("name", "description") { \|argv\| ...; 0 }` in `bin/<app>.rb`: `./<app> name ARGS` runs it with the database connected |
+| `rails runner`, `lib/tasks/*.rake` | `lib/tasks/*.rake` in Rake's DSL (`namespace`, `desc`, `task`), compiled into the binary: `./<app> ns:name ARGS` runs a task with the database connected ([Tasks](background-and-operations.md#tasks)) |
 | `config/application.rb` requires the railties the app uses | `bin/<app>.rb` and `bin/db.rb` require `cybertrain/core` and the [subsystems](#subsystems) the app uses; `require "cybertrain"` is all of them |
 | Edit code, the running app picks it up | Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (`cybertrain server`) |
 | Edit a view, no reload needed | Same — views are parsed from disk per request in development |

@@ -77,6 +77,9 @@ RUN_LIMIT = Integer(ENV.fetch("CYBERTRAIN_TEST_BUNDLE_RUN_LIMIT", "600"))
 SKIP_STATUS = 77
 REFUSED_GLOBALS = %i[$0 $PROGRAM_NAME].freeze
 REFUSED_TOP_CALLS = %i[include extend prepend using private public module_function].freeze
+# Libraries whose loading changes every test of the program it is in: they
+# register reset hooks that run before each test (cybertrain/test_help).
+PROGRAM_WIDE = { "cybertrain/test_help" => "registers reset hooks that would run before every bundled test" }.freeze
 
 class Refusal < StandardError
   attr_reader :path, :line
@@ -205,6 +208,81 @@ def call_named?(node, *names)
   node.is_a?(Prism::CallNode) && node.receiver.nil? && names.include?(node.name)
 end
 
+# A constant that names a class or module (`Point = Struct.new(...)`,
+# `DB = Cybertrain::DB`): Spinel needs it as a constant, and setting it has
+# no effect on other files, so it stays a constant.
+def type_constant?(value)
+  case value
+  when Prism::ConstantReadNode, Prism::ConstantPathNode then true
+  when Prism::CallNode
+    value.receiver.is_a?(Prism::ConstantReadNode) && %i[Struct Data Class Module].include?(value.receiver.name) &&
+      %i[new define].include?(value.name)
+  else false
+  end
+end
+
+# Rewrites the file's other top-level constants into globals,
+# `$ctf_NAME_CONST`, set where the file set them: the file's statements run
+# in CtF_NAME.ct_run, in their order and only in the file's own process, so
+# a value that builds an application, makes a directory or reads ENV is set
+# when the file would have set it, never as the program loads. Every read of
+# the constant (in a method, a block, a class's methods) reads the global; a
+# class body that reads one outside its methods is refused, since the class
+# is defined as the program loads. Lines stay where they were.
+def globalize(path, src, name)
+  result = Prism.parse(src, filepath: path)
+  return src unless result.success?
+
+  consts = result.value.statements.body.select { |n| n.is_a?(Prism::ConstantWriteNode) && !type_constant?(n.value) }.map(&:name).uniq
+  return src if consts.empty?
+
+  edits = []
+  global = ->(c) { "$ctf_#{name}_#{c}" }
+  result.value.statements.body.each do |n|
+    edits << [n.name_loc.start_offset, n.name_loc.end_offset, global.(n.name)] if n.is_a?(Prism::ConstantWriteNode) && consts.include?(n.name)
+  end
+  # shadow: constants the enclosing classes define; level: :load while the
+  # walk is in a class body outside any method or block.
+  walk = lambda do |n, shadow, level|
+    case n
+    when Prism::ConstantReadNode
+      if consts.include?(n.name) && !shadow.include?(n.name)
+        raise Refusal.new(path, n.location.start_line, "a class body reads #{n.name} as the program loads, before the file sets it") if level == :load
+        edits << [n.location.start_offset, n.location.end_offset, global.(n.name)]
+      end
+      return
+    when Prism::ConstantPathNode
+      child = n.respond_to?(:child) ? n.child : nil
+      cname = child ? child.name : n.name
+      if n.parent.nil? && consts.include?(cname)
+        raise Refusal.new(path, n.location.start_line, "a class body reads #{cname} as the program loads, before the file sets it") if level == :load
+        edits << [n.location.start_offset, n.location.end_offset, global.(cname)]
+        return
+      end
+      walk.(n.parent, shadow, level) if n.parent
+      return
+    when Prism::ClassNode, Prism::ModuleNode
+      inner = shadow + own_constants(n)
+      walk.(n.superclass, shadow, :load) if n.is_a?(Prism::ClassNode) && n.superclass
+      walk.(n.body, inner, :load) if n.body
+      return
+    when Prism::DefNode, Prism::BlockNode, Prism::LambdaNode
+      level = :run
+    end
+    n.compact_child_nodes.each { |c| walk.(c, shadow, level) }
+  end
+  result.value.statements.body.each do |n|
+    if n.is_a?(Prism::ConstantWriteNode)
+      walk.(n.value, [], :run)
+    else
+      walk.(n, [], :run)
+    end
+  end
+  bytes = src.b
+  edits.sort_by { |e| -e[0] }.uniq.each { |from, to, text| bytes[from...to] = text.b }
+  bytes.force_encoding("UTF-8")
+end
+
 # One test file cut into the program's three parts: requires, declarations
 # (top level) and the CtF_NAME module's text. Raises Refusal.
 Piece = Struct.new(:name, :requires, :decls, :module_text, :decl_names, :hoisted)
@@ -215,6 +293,8 @@ def cut(path, src, bundle_dir: BUILD)
 
   result = Prism.parse(src, filepath: path)
   raise Refusal.new(path, result.errors.first.location.start_line, result.errors.first.message) unless result.success?
+  src = globalize(path, src, name)
+  result = Prism.parse(src, filepath: path)
   if (end_line = src.each_line.find_index { |l| l.chomp == "__END__" })
     raise Refusal.new(path, end_line + 1, "__END__ cannot be carried into the bundle")
   end
@@ -252,6 +332,7 @@ def cut(path, src, bundle_dir: BUILD)
   mod = []
   run = []
   decl_names = {}
+  defined_defs = []
   nodes.each_with_index do |node, i|
     first = node.location.start_line
     last = i + 1 < nodes.size ? nodes[i + 1].location.start_line - 1 : lines.size
@@ -261,6 +342,9 @@ def cut(path, src, bundle_dir: BUILD)
       arg = node.arguments&.arguments&.first
       raise Refusal.new(path, first, "#{node.name} takes a string literal here") unless arg.is_a?(Prism::StringNode)
 
+      if node.name == :require && PROGRAM_WIDE.key?(arg.unescaped)
+        raise Refusal.new(path, first, "#{arg.unescaped} #{PROGRAM_WIDE[arg.unescaped]}")
+      end
       requires << if node.name == :require
                     "require #{arg.unescaped.inspect}"
                   else
@@ -281,10 +365,15 @@ def cut(path, src, bundle_dir: BUILD)
       decl_names[top_level_name(node)] = "#{path}:#{first}"
       decls << [nil, "# #{path}:#{first}\n#{text}"]
     elsif node.is_a?(Prism::ConstantWriteNode) && class_reads.include?(node.name)
+      check_hoistable(path, node, top_defs, ", which a class reads, moves to the program's top level")
       hoisted[node.name.to_s] = [first, node.slice]
       decls << [node.name.to_s, "# #{path}:#{first}\n#{text}"]
     elsif node.is_a?(Prism::DefNode) || node.is_a?(Prism::ConstantWriteNode)
       check_nested(path, node.is_a?(Prism::DefNode) ? node : node.value)
+      # CtF_NAME's body runs as the program loads, before ct_run: a constant
+      # there sees no local of the file and no method defined below it.
+      check_hoistable(path, node, top_defs - defined_defs, " is set as the program loads") if node.is_a?(Prism::ConstantWriteNode)
+      defined_defs << node.name if node.is_a?(Prism::DefNode)
       mod << text
     else
       check_nested(path, node)
@@ -295,6 +384,33 @@ def cut(path, src, bundle_dir: BUILD)
   module_text << mod.join << "\n" unless mod.empty?
   module_text << "  def self.ct_run\n" << run.join << "    nil\n  end\nend\n"
   Piece.new(name, requires, decls, module_text, decl_names, hoisted)
+end
+
+# A constant a class reads moves to the program's top level, out of reach of
+# the file's local variables and top-level methods, which stay in CtF_NAME;
+# any other constant is set in CtF_NAME's body as the program loads, before
+# the file's statements run. Either way its value may not read a local of the
+# file's top level, nor call one of unreachable (the file's methods it cannot
+# reach there).
+def check_hoistable(path, node, unreachable, why)
+  # blocks counts the blocks around n inside the value: a read whose depth
+  # reaches past them names a local of the file's top level.
+  walk = lambda do |n, blocks|
+    case n
+    when Prism::LocalVariableReadNode
+      if n.depth >= blocks
+        raise Refusal.new(path, n.location.start_line, "#{node.name}#{why}, so it cannot read the local variable #{n.name} in the bundle")
+      end
+    when Prism::CallNode
+      if n.receiver.nil? && unreachable.include?(n.name)
+        raise Refusal.new(path, n.location.start_line, "#{node.name}#{why}, so it cannot call #{n.name}, a top-level method of this file, in the bundle")
+      end
+    when Prism::DefNode then return
+    when Prism::BlockNode, Prism::LambdaNode then blocks += 1
+    end
+    n.compact_child_nodes.each { |c| walk.call(c, blocks) }
+  end
+  walk.call(node.value, 0)
 end
 
 def check_nested(path, node)
@@ -407,7 +523,7 @@ def plan(files, fallback:, bundle_dir: BUILD)
         next
       end
       piece = cut(file, src, bundle_dir: bundle_dir)
-      clash = piece.decl_names.find { |n, at| owners.key?(n) && owners[n].split(":").first != at.split(":").first }
+      clash = piece.decl_names.find { |n, at| owners.key?(n) && name_owner(owners[n]) != name_owner(at) }
       if clash
         name, at = clash
         line = at.start_with?("#{file}:") ? at.split(":").last.to_i : 1
@@ -563,6 +679,14 @@ rescue Refusal => e
   1
 end
 
+# Who owns a definition listed as "path:line[ (required by ...)]": the test
+# file, or for a fixture the app directory under test/fixtures/, whose files
+# load together and may reopen one module (Gen) between them.
+def name_owner(where)
+  path = where.split(":").first
+  path.start_with?("test/fixtures/") ? path.split("/")[0, 3].join("/") : path
+end
+
 def check_names(strict:)
   owners = Hash.new { |h, k| h[k] = [] }
   Dir.chdir(ROOT) { Dir.glob("test/*.rb").sort }.each do |file|
@@ -584,8 +708,10 @@ def check_names(strict:)
     end
     names.each { |name, at| owners[name] << "#{at} (required by #{file})" }
   end
-  owners.each_value(&:uniq!)
-  shared = owners.select { |_, where| where.map { |w| w.split(":").first }.uniq.size > 1 }
+  # A fixture that several tests require is loaded once in a bundle, so it
+  # counts once: list it with the first test that requires it.
+  owners.each_value { |where| where.uniq! { |w| w.split(" ").first } }
+  shared = owners.select { |_, where| where.map { |w| name_owner(w) }.uniq.size > 1 }
   shared.sort.each { |name, where| puts "#{name}: #{where.join(', ')}" }
   files = shared.values.flat_map { |w| w.map { |x| x.split(":").first } }.uniq.size
   puts "test-bundle: #{shared.size} top-level class or module names are defined by more than one bundled test (#{files} files)"
@@ -630,7 +756,8 @@ def self_test
   piece = cut("test/sample.rb", src)
   check.call("requires hoisted", piece.requires == ['require "cybertrain/test"', 'require_relative "../../test/support/helper"'])
   check.call("class stays at the top", piece.decls.any? { |_, t| t.include?("class Sample") } && piece.decl_names.key?("Sample"))
-  check.call("def and constant in the module", piece.module_text.include?("ROOT = \"x\"") && piece.module_text.include?("def helper = ROOT"))
+  check.call("def in the module, reading the constant's global", piece.module_text.include?("def helper = $ctf_sample_ROOT"))
+  check.call("constant set as a global in ct_run", piece.module_text.match?(/def self\.ct_run\n.*\$ctf_sample_ROOT = "x"/m))
   check.call("statements in ct_run", piece.module_text.match?(/def self\.ct_run\n.*test "it works".*Cybertrain::Test\.run!/m))
   check.call("heredoc body kept", piece.module_text.include?("  body\nTXT"))
   check.call("comment kept with the statement before", piece.module_text.include?("# The model."))
@@ -641,16 +768,26 @@ def self_test
   check.call("$0 refused", refused.call("puts $0\n", /\$0/))
   check.call("__END__ refused", refused.call("x = 1\n__END__\ndata\n", /__END__/))
   check.call("top-level include refused", refused.call("include Comparable\n", /include/))
-  hoist = cut("test/sample.rb", "LIMIT = 3\nOTHER = 4\nclass A\n  def x = LIMIT\nend\n")
-  check.call("a constant a class reads stays at the top", hoist.decls.any? { |c, t| c == "LIMIT" && t.include?("LIMIT = 3") } && !hoist.module_text.include?("LIMIT"))
-  check.call("other constants go into the module", hoist.module_text.include?("OTHER = 4"))
-  twice = program([hoist, cut("test/other.rb", "LIMIT = 3\nclass B\n  def x = LIMIT\nend\n")])
-  check.call("a constant two files assign alike is written once", twice.scan("LIMIT = 3").size == 1)
+  hoist = cut("test/sample.rb", "Pt = Struct.new(:x)\nOther = Struct.new(:y)\nLIMIT = 3\nclass A\n  def x = [Pt, LIMIT]\nend\n")
+  check.call("a class constant a class reads stays at the top", hoist.decls.any? { |c, t| c == "Pt" && t.include?("Pt = Struct.new(:x)") } && !hoist.module_text.include?("Pt ="))
+  check.call("other class constants go into the module", hoist.module_text.include?("Other = Struct.new(:y)"))
+  check.call("a class's methods read the global", hoist.decls.any? { |_, t| t.include?("def x = [Pt, $ctf_sample_LIMIT]") })
+  twice = program([hoist, cut("test/other.rb", "Pt = Struct.new(:x)\nclass B\n  def x = Pt\nend\n")])
+  check.call("a class constant two files assign alike is written once", twice.scan("Pt = Struct.new(:x)").size == 1)
+  check.call("a constant from a local is set in order", cut("test/sample.rb", "router = 1\nAPP = [router]\n").module_text.include?("$ctf_sample_APP = [router]"))
+  check.call("a class body reading a constant refused", refused.call("LIMIT = 3\nclass A\n  X = LIMIT\nend\n", /class body reads LIMIT/))
+  check.call("a class's own constant is not rewritten", cut("test/sample.rb", "class A\n  LIMIT = 3\n  def x = LIMIT\nend\nLIMIT = 4\n").decls.any? { |_, t| t.include?("def x = LIMIT\n") })
   check.call("class calling a file method refused", refused.call("def h = 1\nclass A\n  def x = h\nend\n", /\bh is a top-level method/))
   check.call("class's own constant allowed", !refused.call("class A\n  LIMIT = 3\n  def x = LIMIT\nend\nLIMIT = 4\n", /./))
   check.call("class's own method allowed", !refused.call("def h = 1\nclass A\n  def h = 2\n  def x = h\nend\n", /./))
   check.call("two statements on a line refused", refused.call("a = 1; b = 2\n", /one line/))
   check.call("class in a conditional refused", refused.call("if true\n  class A; end\nend\n", /class defined inside/))
+  check.call("hoisted class constant from a local refused", refused.call("r = :x\nPt = Struct.new(r)\nclass A\n  def x = Pt\nend\n", /read the local variable r/))
+  check.call("hoisted class constant from a file method refused", refused.call("def mk = :x\nPt = Struct.new(mk)\nclass A\n  def x = Pt\nend\n", /call mk/))
+  check.call("hoisted class constant with a block parameter allowed", !refused.call("Pt = Struct.new(:x) { def y = [1].map { |v| v } }\nclass A\n  def x = Pt\nend\n", /./))
+  check.call("module class constant from a local refused", refused.call("r = :x\nPt = Struct.new(r)\n", /Pt is set as the program loads, so it cannot read the local variable r/))
+  check.call("module class constant calling a later method refused", refused.call("Pt = Struct.new(mk)\ndef mk = :x\n", /cannot call mk/))
+  check.call("test_help refused", refused.call("require \"cybertrain/test_help\"\n", /reset hooks/))
   check.call("constant ||= refused", refused.call("LIMIT ||= 3\n", /constant assigned below/))
   check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
   check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))

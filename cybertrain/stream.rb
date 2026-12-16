@@ -23,7 +23,7 @@ module Cybertrain
   # Events or a WebSocket). So a broadcast from a job, a scheduled task, a
   # feed callback or another process reaches every page, in one order.
   #
-  #   # in an action, a job or a Main.command:
+  #   # in an action, a job or a task:
   #   Cybertrain::Stream.broadcast_append_to("alerts", target: "alerts", html: Cybertrain::Html.safe("<li>Hi</li>"))
   #
   #   <%# in a template: subscribes this page (Turbo picks the messages up) %>

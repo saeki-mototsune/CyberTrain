@@ -401,13 +401,13 @@ end
 
 # --- the template helpers ----------------------------------------------------
 
-class Article < Cybertrain::Model
+class StreamEndpointArticle < Cybertrain::Model
   def self.table_name = "articles"
   def model_name = "Article"
 end
 
 def article(id)
-  a = Article.new
+  a = StreamEndpointArticle.new
   a.set_id(id)
   a
 end

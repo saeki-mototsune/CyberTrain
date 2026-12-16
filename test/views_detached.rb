@@ -11,7 +11,7 @@ require "cybertrain/controller"
 # cybertrain/model links SQLite through FFI, so this program cannot run under
 # CRuby: its snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
 
-class Article < Cybertrain::Model
+class ViewsDetachedArticle < Cybertrain::Model
   def initialize(id, title)
     super()
     set_id(id)
@@ -30,7 +30,7 @@ class Article < Cybertrain::Model
   end
 end
 
-class CardComponent < Cybertrain::Component
+class ViewsDetachedCardComponent < Cybertrain::Component
   def initialize(title:)
     @title = title
   end
@@ -60,7 +60,7 @@ module WhereHelper
   end
 end
 
-class ApplicationHelpers < Cybertrain::Template::Helpers
+class ViewsDetachedApplicationHelpers < Cybertrain::Template::Helpers
   include ::WhereHelper
 
   def app_helper_call(name, args, kwargs, block, interp, env)
@@ -72,7 +72,7 @@ class ApplicationHelpers < Cybertrain::Template::Helpers
   end
 end
 
-Cybertrain::Views.helpers_builder = ->(controller) { ApplicationHelpers.new(controller) }
+Cybertrain::Views.helpers_builder = ->(controller) { ViewsDetachedApplicationHelpers.new(controller) }
 
 Cybertrain::Views.url_resolver = lambda do |name, args, options|
   case name
@@ -126,12 +126,12 @@ def outside_error(name)
 end
 
 test "render_partial returns the HTML, path helpers included" do
-  html = Cybertrain::Views.render_partial("articles/article", article: Article.new(12, "A & B"))
+  html = Cybertrain::Views.render_partial("articles/article", article: ViewsDetachedArticle.new(12, "A & B"))
   assert_equal "<a href=\"/articles/12\">A &amp; B</a>", html
 end
 
 test "a path helper's keywords work outside a request" do
-  assert_equal "/articles/12?page=2#x", Cybertrain::Views.render_partial("articles/paged", article: Article.new(12, "A"))
+  assert_equal "/articles/12?page=2#x", Cybertrain::Views.render_partial("articles/paged", article: ViewsDetachedArticle.new(12, "A"))
 end
 
 test "strict locals are checked" do
@@ -173,12 +173,12 @@ test "a form renders without the authenticity token" do
 end
 
 test "render_component returns the HTML with the content unescaped" do
-  assert_equal "<h3>x &lt;y&gt;</h3><b>c</b>", Cybertrain::Views.render_component(CardComponent.new(title: "x <y>"), "<b>c</b>")
-  assert_equal "<h3>x</h3>", Cybertrain::Views.render_component(CardComponent.new(title: "x"))
+  assert_equal "<h3>x &lt;y&gt;</h3><b>c</b>", Cybertrain::Views.render_component(ViewsDetachedCardComponent.new(title: "x <y>"), "<b>c</b>")
+  assert_equal "<h3>x</h3>", Cybertrain::Views.render_component(ViewsDetachedCardComponent.new(title: "x"))
 end
 
 test "Cybertrain::Test wraps both" do
-  assert_equal "<h3>t</h3><i>i</i>", Cybertrain::Test.render_component(CardComponent.new(title: "t"), content: "<i>i</i>")
+  assert_equal "<h3>t</h3><i>i</i>", Cybertrain::Test.render_component(ViewsDetachedCardComponent.new(title: "t"), content: "<i>i</i>")
   assert_equal "top 4", Cybertrain::Test.render_partial("top", n: 4)
 end
 

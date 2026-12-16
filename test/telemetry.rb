@@ -25,10 +25,10 @@ def no_context
   h
 end
 
-# What the Collect subscriber received, in order.
+# What the TelemetryCollect subscriber received, in order.
 EVENTS = Array.new(0) { "" }
 
-class Collect < Cybertrain::ErrorSubscriber
+class TelemetryCollect < Cybertrain::ErrorSubscriber
   def report(event)
     EVENTS << event.error_message
     nil
@@ -249,7 +249,7 @@ test "the sample rate thins what is sent, never what subscribers see" do
   draw = SpinelTelemetry::Client.sample_draw
   assert draw >= 0.0 && draw < 1.0
   receiver = collector("8", "")
-  Cybertrain.error.subscribe(Collect.new)
+  Cybertrain.error.subscribe(TelemetryCollect.new)
   Cybertrain.config.error_sample_rate = 0.0
   report_runtime("unsent")
   assert Cybertrain.error.drain_reports(2.0)
