@@ -10,6 +10,7 @@ class CrateRelation < Cybertrain::Relation
   def build_record(attrs) = Crate.new(attrs)
   def record_class_name = "Crate"
   def check_include(path) = CrateRelation.check_include_path(path)
+  def join_through(path, kind) = CrateRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -28,6 +29,11 @@ class CrateRelation < Cybertrain::Relation
   def self.check_include_path(path)
     raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Crate"
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Crate"
+    ""
   end
 
 end

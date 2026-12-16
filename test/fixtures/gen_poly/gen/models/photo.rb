@@ -10,6 +10,7 @@ class PhotoRelation < Cybertrain::Relation
   def build_record(attrs) = Photo.new(attrs)
   def record_class_name = "Photo"
   def check_include(path) = PhotoRelation.check_include_path(path)
+  def join_through(path, kind) = PhotoRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -41,6 +42,22 @@ class PhotoRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "comments"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "comments", Cybertrain::Relation.join_on("comments", "commentable_id", "photos", "id") + Cybertrain::Relation.join_type("comments", "commentable_type", "Photo"))
+      return joined if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
+    when "notes"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "notes", Cybertrain::Relation.join_on("notes", "notable_id", "photos", "id") + Cybertrain::Relation.join_type("notes", "notable_type", "Photo"))
+      return joined if rest == ""
+      return NoteRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Photo"
+    end
+    ""
   end
 
   def preload_association(name, records)

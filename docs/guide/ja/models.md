@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
+source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
 ---
 # モデルとデータベース
 
@@ -285,6 +285,32 @@ Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
 - `_sql` の式と `having_sql` は、`order_sql` と同じく信頼できる SQL です。
 - `distinct` のもとでは集計は重複のない入力を読みます（`AVG(DISTINCT x)`）。さらに limit があると、範囲は最初の n 個の重複のない値です。
 - 式とグループの両方にわたる集計や、二つのテーブルにわたる集計は `DB.with` で書きます。
+
+## テーブルの結合（joins）
+
+`joins` と `left_outer_joins` は Rails と同じく関連名を受け、関連から JOIN を組み立てます。`belongs_to`、`has_many` と `has_one`（`as:` なら型の条件も）、`through:` の関連（2 回の JOIN）に対応します。
+
+```ruby
+Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
+Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
+Film.joins(critiques: :critic)                 # nested, as includes takes them
+Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.left_outer_joins(:critiques).count        # left_joins too
+Film.where.missing(:critiques)                 # films without one
+Film.where.associated(:studio)                 # films with one
+Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
+```
+
+- 結合したリレーションは自分の列を修飾します（`films`.`title`）。両方のテーブルにある名前も曖昧になりません。`where(critiques: { stars: 4 })` は結合したテーブルへの条件（値、Array、nil）で、`where_sql` には任意の SQL を書けます。
+- `has_many` を結合すると一致ごとに 1 行になります。レコードを 1 回ずつにするには `distinct` を足してください。
+- `count`、`exists?`、`pluck_*`、`ids`、`page`、`find_each` と集計は結合の上で動きます。`update_all` と `delete_all` は Rails と同じく `id IN (SELECT ...)` で一致した行を書きます。
+
+Rails との違い:
+
+- 1 つのテーブルは 1 回だけ結合できます。自己参照の関連など、同じテーブルを 2 回結合すると `ArgumentError` になります（Rails は別名を付けます）。その場合は JOIN を文字列で書いてください。
+- ポリモーフィックな `belongs_to` は結合できません（Rails も拒否します）。
+- `where(critiques: { ... })` は値をそのまま渡します。結合したテーブルの列の型、json 列、暗号化列は検査しないので、そこで暗号化列を条件にしても一致しません。
+- `where(author: record)`、`merge(...)`、結合したテーブルの列を読むこと（`select("films.*, critiques.stars")` やそれらの `pluck`）はできません。
 
 ## 一括書き込み
 

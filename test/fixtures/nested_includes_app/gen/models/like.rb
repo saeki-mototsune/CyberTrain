@@ -10,6 +10,7 @@ class LikeRelation < Cybertrain::Relation
   def build_record(attrs) = Like.new(attrs)
   def record_class_name = "Like"
   def check_include(path) = LikeRelation.check_include_path(path)
+  def join_through(path, kind) = LikeRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -39,6 +40,18 @@ class LikeRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "comment"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "comments", Cybertrain::Relation.join_on("comments", "id", "likes", "comment_id"))
+      return joined if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Like"
+    end
+    ""
   end
 
   def preload_association(name, records)

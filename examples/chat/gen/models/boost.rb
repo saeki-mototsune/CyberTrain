@@ -10,6 +10,7 @@ class BoostRelation < Cybertrain::Relation
   def build_record(attrs) = Boost.new(attrs)
   def record_class_name = "Boost"
   def check_include(path) = BoostRelation.check_include_path(path)
+  def join_through(path, kind) = BoostRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -42,6 +43,22 @@ class BoostRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "message"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "messages", Cybertrain::Relation.join_on("messages", "id", "boosts", "message_id"))
+      return joined if rest == ""
+      return MessageRelation.join_path(rest, kind, joins, tables)
+    when "user"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "users", Cybertrain::Relation.join_on("users", "id", "boosts", "user_id"))
+      return joined if rest == ""
+      return UserRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Boost"
+    end
+    ""
   end
 
   def preload_association(name, records)

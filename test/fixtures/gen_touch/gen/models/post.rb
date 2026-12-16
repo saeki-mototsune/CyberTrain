@@ -10,6 +10,7 @@ class PostRelation < Cybertrain::Relation
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
   def check_include(path) = PostRelation.check_include_path(path)
+  def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -43,6 +44,22 @@ class PostRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "blog"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "blogs", Cybertrain::Relation.join_on("blogs", "id", "posts", "blog_id"))
+      return joined if rest == ""
+      return BlogRelation.join_path(rest, kind, joins, tables)
+    when "comments"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "comments", Cybertrain::Relation.join_on("comments", "post_id", "posts", "id"))
+      return joined if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Post"
+    end
+    ""
   end
 
   def preload_association(name, records)

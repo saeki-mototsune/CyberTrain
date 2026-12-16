@@ -10,6 +10,7 @@ class AuthorRelation < Cybertrain::Relation
   def build_record(attrs) = Author.new(attrs)
   def record_class_name = "Author"
   def check_include(path) = AuthorRelation.check_include_path(path)
+  def join_through(path, kind) = AuthorRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -43,6 +44,26 @@ class AuthorRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "profile"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "profiles", Cybertrain::Relation.join_on("profiles", "author_id", "authors", "id"))
+      return joined if rest == ""
+      return ProfileRelation.join_path(rest, kind, joins, tables)
+    when "articles"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "articles", Cybertrain::Relation.join_on("articles", "author_id", "authors", "id"))
+      return joined if rest == ""
+      return ArticleRelation.join_path(rest, kind, joins, tables)
+    when "comments"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "comments", Cybertrain::Relation.join_on("comments", "author_id", "authors", "id"))
+      return joined if rest == ""
+      return CommentRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Author"
+    end
+    ""
   end
 
   def preload_association(name, records)

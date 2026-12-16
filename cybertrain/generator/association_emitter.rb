@@ -143,6 +143,60 @@ module Cybertrain
         src
       end
 
+      # `join_path(path, kind, joins, tables)`, a class method (D148): the
+      # JOIN of the first name of a dotted path onto `table` (through
+      # Relation.add_join, which answers the joined table), the rest joined
+      # from the associated model's own; a through association is the
+      # path through its middle association. Answers the last joined
+      # table. A polymorphic belongs_to cannot be joined (its table is
+      # only known per row), as in Rails.
+      def self.emit_join_path(model, table, plans)
+        src = +"  def self.join_path(path, kind, joins, tables)\n"
+        unknown = "raise ArgumentError, \"joins: unknown association \#{Cybertrain::Relation.path_head(path)} for #{model}\""
+        if plans.empty?
+          src << "    #{unknown}\n"
+        else
+          src << "    rest = Cybertrain::Relation.path_rest(path)\n"
+          src << "    case Cybertrain::Relation.path_head(path)\n"
+          plans.each { |plan| src << join_branch(model, table, plan) }
+          src << "    else #{unknown}\n"
+          src << "    end\n"
+        end
+        src << "    \"\"\n"
+        src << "  end\n"
+        src << "\n"
+        src
+      end
+
+      # One `when` of join_path.
+      def self.join_branch(model, table, plan)
+        src = +"    when \"#{plan.name}\"\n"
+        if plan.polymorphic?
+          src << "      raise ArgumentError, \"joins: #{plan.name} is a polymorphic belongs_to of #{model} " \
+                 "(it cannot be joined)\"\n"
+          return src
+        end
+        if plan.through?
+          via = "#{plan.through_path.via}.#{plan.through_path.source_assoc}"
+          src << "      return #{model}Relation.join_path(rest == \"\" ? \"#{via}\" : \"#{via}.\" + rest, kind, joins, tables)\n"
+          return src
+        end
+        target = plan.target_table
+        on = if plan.kind == :belongs_to
+               "Cybertrain::Relation.join_on(\"#{target}\", \"id\", \"#{table.name}\", \"#{plan.foreign_key}\")"
+             else
+               "Cybertrain::Relation.join_on(\"#{target}\", \"#{plan.foreign_key}\", \"#{table.name}\", \"id\")"
+             end
+        unless plan.type_value == ""
+          type = "Cybertrain::Relation.join_type(\"#{target}\", \"#{plan.type_column}\", \"#{plan.type_value}\")"
+          on = "#{on} + #{type}"
+        end
+        src << "      joined = Cybertrain::Relation.add_join(joins, tables, kind, \"#{target}\", #{on})\n"
+        src << "      return joined if rest == \"\"\n"
+        src << "      return #{plan.model}Relation.join_path(rest, kind, joins, tables)\n"
+        src
+      end
+
       # `include_path(path)`: one path check_include_path accepted.
       def self.emit_include_path(plans)
         return "" if plans.empty?

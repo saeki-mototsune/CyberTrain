@@ -123,4 +123,4 @@ ok   a model without encrypts keeps the plain casts and the base encrypted_colum
 ok   encrypts of a missing or non-text column, an option or another shape raises with the file and line
 ok   uniqueness on a column the model encrypts is refused at generation, with the file and line
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
-125 tests, 1137 assertions, 0 failures
+125 tests, 1143 assertions, 0 failures

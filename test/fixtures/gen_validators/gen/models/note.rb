@@ -10,6 +10,7 @@ class NoteRelation < Cybertrain::Relation
   def build_record(attrs) = Note.new(attrs)
   def record_class_name = "Note"
   def check_include(path) = NoteRelation.check_include_path(path)
+  def join_through(path, kind) = NoteRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -39,6 +40,18 @@ class NoteRelation < Cybertrain::Relation
     end
     add_nested_include(path) if path.include?(".")
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    rest = Cybertrain::Relation.path_rest(path)
+    case Cybertrain::Relation.path_head(path)
+    when "person"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "people", Cybertrain::Relation.join_on("people", "id", "notes", "person_id"))
+      return joined if rest == ""
+      return PersonRelation.join_path(rest, kind, joins, tables)
+    else raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Note"
+    end
+    ""
   end
 
   def preload_association(name, records)

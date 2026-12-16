@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
+source_sha256: df2569e5356837276b96ebeb6d6eb8f6f2745eb9aaa5822fedadee98ecdf5b05
 ---
 # Модели и база данных
 
@@ -555,6 +555,32 @@ Array для одного столбца и вложенными для неск
   различающихся значений.
 - Агрегат по выражению *и* группе или по двум таблицам пишется через
   `DB.with`.
+
+## Соединение таблиц (joins)
+
+`joins` и `left_outer_joins` принимают имена ассоциаций, как в Rails, и строят JOIN по ассоциации: `belongs_to`, `has_many` и `has_one` (с `as:` — и условие на тип) и ассоциацию `through:` (два соединения).
+
+```ruby
+Film.joins(:critiques)                         # INNER JOIN critiques ON critiques.film_id = films.id
+Film.joins(:studio, :genres)                   # several; :genres joins castings, then genres
+Film.joins(critiques: :critic)                 # nested, as includes takes them
+Film.joins(:critiques).where(critiques: { approved: true }).distinct
+Film.left_outer_joins(:critiques).count        # left_joins too
+Film.where.missing(:critiques)                 # films without one
+Film.where.associated(:studio)                 # films with one
+Film.joins("LEFT JOIN studios s ON s.id = films.studio_id")
+```
+
+- Соединённое отношение уточняет свои столбцы (`films`.`title`), поэтому имя, которое есть в обеих таблицах, не становится неоднозначным; `where(critiques: { stars: 4 })` — условие на соединённую таблицу (значение, Array или nil), а `where_sql` принимает любой SQL.
+- Соединение `has_many` даёт строку на каждое совпадение: добавьте `distinct`, чтобы каждая запись шла один раз.
+- `count`, `exists?`, `pluck_*`, `ids`, `page`, `find_each` и агрегаты работают поверх соединения. `update_all` и `delete_all` пишут совпавшие строки через `id IN (SELECT ...)`, как Rails.
+
+Отличия от Rails:
+
+- Таблица соединяется один раз: повторное соединение той же таблицы, например самоссылающаяся ассоциация, выбрасывает `ArgumentError` (Rails даёт ей псевдоним). Напишите JOIN строкой.
+- Полиморфный `belongs_to` соединить нельзя (Rails тоже отказывает).
+- `where(critiques: { ... })` привязывает значение как есть: типы столбцов соединённой таблицы, json- и зашифрованные столбцы не проверяются, так что условие на зашифрованный столбец там ничего не находит.
+- `where(author: record)`, `merge(...)` и чтение столбцов соединённой таблицы (`select("films.*, critiques.stars")`, их `pluck`) недоступны.
 
 ## Массовые записи
 

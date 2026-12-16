@@ -10,6 +10,7 @@ class PostRelation < Cybertrain::Relation
   def build_record(attrs) = Post.new(attrs)
   def record_class_name = "Post"
   def check_include(path) = PostRelation.check_include_path(path)
+  def join_through(path, kind) = PostRelation.join_path(path, kind, join_fragments, join_table_names)
 
   def initialize(table)
     super(table)
@@ -38,6 +39,11 @@ class PostRelation < Cybertrain::Relation
   def self.check_include_path(path)
     raise ArgumentError, "unknown association #{Cybertrain::Relation.path_head(path)} for Post"
     nil
+  end
+
+  def self.join_path(path, kind, joins, tables)
+    raise ArgumentError, "joins: unknown association #{Cybertrain::Relation.path_head(path)} for Post"
+    ""
   end
 
 

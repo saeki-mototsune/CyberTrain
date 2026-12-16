@@ -317,6 +317,7 @@ module Cybertrain
         src << "  def locking_column__lock = \"#{locking}\"\n" unless locking == ""
         src << emit_encrypted_column(encrypted)
         src << emit_includes(model, plans)
+        src << emit_join_path(model, table, plans)
         src << emit_preload_association(plans)
         # The scopes, after a blank line (none: the file is unchanged).
         src << "\n" unless scopes.empty?
@@ -344,6 +345,7 @@ module Cybertrain
         src << "  def build_record(attrs) = #{model}.new(attrs)\n"
         src << "  def record_class_name = \"#{model}\"\n"
         src << "  def check_include(path) = #{model}Relation.check_include_path(path)\n"
+        src << "  def join_through(path, kind) = #{model}Relation.join_path(path, kind, join_fragments, join_table_names)\n"
         src << "\n"
         src
       end
@@ -649,7 +651,8 @@ module Cybertrain
                      maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                      maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                      sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
-                     where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock]
+                     where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock joins
+                     left_outer_joins left_joins]
 
       def self.emit_persistence(model, table, scopes, encrypted, enums = ModelInfo.no_enums)
         src = +""

@@ -114,7 +114,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def count_by(column)
-      found = grouped_cell("COUNT", Relation.checked_column("count_by", column), "*")
+      found = grouped_cell("COUNT", Relation.own_column("count_by", column), "*")
       name = Key.string_of(column)
       return int_totals(found) unless enum_column?(name)
 
@@ -387,7 +387,7 @@ module Cybertrain
     end
 
     def pluck_rows(method, column)
-      quoted = Relation.checked_column(method, column)
+      quoted = Relation.own_column(method, column)
       columns = "#{quoted} AS v"
       sql = select_sql(columns, @order, @limit, @offset)
       Relation.select_rows(sql, @binds)
@@ -396,7 +396,7 @@ module Cybertrain
     # One aggregate over one column: SUM(`col`), MIN(`col`), ... (see
     # aggregate_expr).
     def aggregate_cell(method, func, column)
-      aggregate_expr(func, Relation.checked_column(method, column))
+      aggregate_expr(func, Relation.own_column(method, column))
     end
 
     # One aggregate over a (quoted or trusted) SQL expression, over the
@@ -434,8 +434,8 @@ module Cybertrain
 
     # grouped_cell over two column names, both checked.
     def grouped_by(method, func, group, column)
-      key = Relation.checked_column(method, group)
-      value = Relation.checked_column(method, column)
+      key = Relation.own_column(method, group)
+      value = Relation.own_column(method, column)
       grouped_cell(func, key, value)
     end
 
@@ -548,7 +548,7 @@ module Cybertrain
       types = Array.new(0) { :unknown }
       i = 0
       while i < columns.size
-        quoted = Relation.checked_column(method, columns[i])
+        quoted = Relation.own_column(method, columns[i])
         key = "c#{i}"
         parts << "#{quoted} AS #{key}"
         keys << key
