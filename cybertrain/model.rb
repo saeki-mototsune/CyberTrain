@@ -565,6 +565,27 @@ module Cybertrain
       add_transaction_callback("after_rollback", Model.commit_actions(on), block)
     end
 
+    # The optimistic locking column (Rails' default name). A table with an
+    # integer `lock_version` column locks optimistically; the generated
+    # class answers its own column (D147).
+    # @return [String]
+    # @api public
+    def self.locking_column = "lock_version"
+
+    # Rails' `self.locking_column = :lock_person`: `spin run gen` reads the
+    # line from the model file, so it does nothing at run time.
+    # @param name [Symbol, String]
+    # @return [nil]
+    # @api public
+    def self.locking_column=(name)
+      nil
+    end
+
+    # Whether the model locks optimistically (D147).
+    # @return [Boolean]
+    # @api public
+    def self.locking_enabled? = false
+
     # The shortest token {.has_secure_token} makes, as Rails' MINIMUM_TOKEN_LENGTH.
     MINIMUM_TOKEN_LENGTH = 24
 
@@ -873,6 +894,9 @@ module Cybertrain
     end
     def counter_cached? = false
     def counter_cache_columns = Array.new(0) { "" }
+    # The optimistic locking column, "" when the model has none (the
+    # generated class answers it, D147).
+    def locking_column__lock = ""
     # Dirty tracking (docs/design.md D138): the generated model answers
     # these from the `__was` snapshots of its columns (DirtyEmitter). They
     # are called on implicit self only (from {#save}, {#update_columns} and
@@ -1279,11 +1303,23 @@ module Cybertrain
         binds << now
         write_attribute(t.to_sym, now)
       end
+      # As Rails: the optimistic lock moves on, unchecked (D147).
+      lock = locking_column__lock
+      unless lock == ""
+        quoted_lock = Cybertrain::DB::Dialect.quote_ident(lock)
+        sets << "#{quoted_lock} = COALESCE(#{quoted_lock}, 0) + 1"
+        current = read_attribute(lock.to_sym)
+        case current
+        when Integer then write_attribute(lock.to_sym, current + 1)
+        else write_attribute(lock.to_sym, 1)
+        end
+      end
       binds << @id
       sql = "UPDATE #{table} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       Cybertrain::DB.with { |c| c.execute(sql, binds) }
       clear_attribute_change__dirty(name)
       touched.each { |t| clear_attribute_change__dirty(t) }
+      clear_attribute_change__dirty(lock) unless lock == ""
       run_callbacks("after_touch") unless touched.empty?
       true
     end
@@ -1358,7 +1394,18 @@ module Cybertrain
       attrs = { "updated_at" => stamp }
       attrs.delete("updated_at")
       touched.each { |t| attrs[t] = stamp }
-      update_columns(attrs)
+      lock = locking_column__lock
+      if lock == ""
+        update_columns(attrs)
+      else
+        # As Rails: a touch moves the optimistic lock on, and checks it.
+        was = lock_value__lock(lock)
+        locked = { lock => was + 1 }
+        attrs.each { |k, v| locked[k] = v }
+        names = Array.new(0) { "" }
+        locked.each { |k, _v| names << k }
+        write_columns(locked, names, lock, was)
+      end
       note_write__transaction("update")
       run_callbacks("after_touch")
       nil
@@ -1403,6 +1450,13 @@ module Cybertrain
 
         names << name
       end
+      write_columns(attrs, names, "", 0)
+    end
+
+    # update_columns' write: `names` are the checked columns of attrs.
+    # With a locking column `lock` (touch, D147) the UPDATE also requires
+    # its value to still be `was`, else StaleObjectError.
+    def write_columns(attrs, names, lock, was)
       attrs.each { |key, value| write_attribute(Key.string_of(key).to_sym, value) }
       # to_row's expressions for those columns: the generated casts and
       # scale rounding, read off the values just written.
@@ -1418,7 +1472,17 @@ module Cybertrain
       id_column = Cybertrain::DB::Dialect.quote_ident("id")
       set_list = sets.join(", ")
       sql = "UPDATE #{table} SET #{set_list} WHERE #{id_column} = ?"
-      Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      if lock == ""
+        Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      else
+        sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
+        binds << was
+        written = Cybertrain::DB.with do |c|
+          c.execute(sql, binds)
+          c.changes
+        end
+        stale_unless_one__lock(written, lock, was, "touch")
+      end
       # The written columns are what the database holds now.
       names.each { |name| clear_attribute_change__dirty(name) }
       true
@@ -1459,7 +1523,58 @@ module Cybertrain
     # @raise [RecordNotFound] when the row is gone
     # @api public
     def reload
-      sql = "SELECT * FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
+      reload_row("")
+    end
+
+    # Re-reads the row as {#reload} does, with `SELECT ... FOR UPDATE` on
+    # MySQL (SQLite has no row lock; use {#with_lock}, which takes its
+    # write lock), inside the transaction you opened. A String is the
+    # locking clause itself (`lock!("FOR SHARE")`).
+    # @param clause [Boolean, String]
+    # @return [self]
+    # @raise [RuntimeError] when the record has changes to save, as Rails
+    # @raise [RecordNotFound] when the row is gone
+    # @api public
+    def lock!(clause = true)
+      if has_changes_to_save?
+        raise "Locking a record with unpersisted changes is not supported. Use `save` to persist the changes, " \
+              "or `reload` to discard them explicitly. Changed attributes: #{changed.join(", ")}."
+      end
+
+      case clause
+      when true then reload_row(Cybertrain::DB::Dialect.relation_lock(" FOR UPDATE"))
+      when String then reload_row(Cybertrain::DB::Dialect.relation_lock(" #{clause.strip}"))
+      else raise ArgumentError, "lock! takes true or a locking clause String"
+      end
+    end
+
+    # Opens a transaction (joining one already open), {#lock!}s the record
+    # and runs the block in it. On SQLite the transaction starts with
+    # BEGIN IMMEDIATE, so other writers wait for it (the whole database,
+    # not one row). Returns nil, as {DB.transaction} does (D147).
+    # @example
+    #   account.with_lock do
+    #     account.balance -= 100
+    #     account.save!
+    #   end
+    # @return [nil]
+    # @api public
+    def with_lock(&block)
+      run_with_lock__lock(block)
+    end
+
+    def run_with_lock__lock(block)
+      Cybertrain::DB.transaction(immediate: true) do |_c|
+        lock!
+        block.call
+      end
+      nil
+    end
+
+    # reload's SELECT, ending with `lock` (a locking clause or "").
+    def reload_row(lock)
+      sql = "SELECT * FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} " \
+            "WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?#{lock}"
       id = @id
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id]) }
       raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
@@ -1739,8 +1854,21 @@ module Cybertrain
       run_callbacks("before_destroy")
       destroy_dependents
       sql = "DELETE FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
-      id = @id
-      Cybertrain::DB.with { |c| c.execute(sql, [id]) }
+      binds = Cast.empty_binds
+      binds << @id
+      lock = locking_column__lock
+      if lock == ""
+        Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      else
+        was = lock_value__lock(lock)
+        sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
+        binds << was
+        deleted = Cybertrain::DB.with do |c|
+          c.execute(sql, binds)
+          c.changes
+        end
+        stale_unless_one__lock(deleted, lock, was, "destroy")
+      end
       @persisted = false
       note_write__transaction("destroy")
       run_callbacks("after_destroy")
@@ -1776,6 +1904,15 @@ module Cybertrain
 
     def update_row
       write_attribute(:updated_at, Model.now_string) if column?("updated_at")
+      # Optimistic locking (D147): the row must still hold the value this
+      # record has (the loaded one, or one assigned from a form), and gets
+      # it plus one.
+      lock = locking_column__lock
+      was = 0
+      unless lock == ""
+        was = lock_value__lock(lock)
+        write_attribute(lock.to_sym, was + 1)
+      end
       row = to_row
       # A counter_cache column is the children's to change (Rails'
       # attr_readonly): this record's copy may be stale.
@@ -1791,13 +1928,45 @@ module Cybertrain
       end
       sql = "UPDATE #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds << @id
-      Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      if lock == ""
+        Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      else
+        sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
+        binds << was
+        written = Cybertrain::DB.with do |c|
+          c.execute(sql, binds)
+          c.changes
+        end
+        stale_unless_one__lock(written, lock, was, "update")
+      end
       nil
+    end
+
+    # The locking column's value, which must be an Integer (Rails' error
+    # otherwise).
+    def lock_value__lock(lock)
+      value = read_attribute(lock.to_sym)
+      case value
+      when Integer then value
+      else
+        raise "For optimistic locking, locking_column ('#{lock}') can't be nil. " \
+              "Are you missing a default value or validation on '#{lock}'?"
+      end
+    end
+
+    # Raises StaleObjectError unless the write matched one row, putting the
+    # locking column back to `was`.
+    def stale_unless_one__lock(rows, lock, was, action)
+      return nil if rows == 1
+
+      write_attribute(lock.to_sym, was)
+      raise StaleObjectError.new(self, action)
     end
   end
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 
 Cybertrain::DB.after_transaction { |committed| Cybertrain::Model.run_transaction_callbacks(committed) }

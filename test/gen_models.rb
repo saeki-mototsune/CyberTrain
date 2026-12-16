@@ -1953,7 +1953,7 @@ test "the model class delegates every DELEGATED query method to all, and has cre
                   maximum_float maximum_time average minimum_int_by minimum_float_by minimum_time_by
                   maximum_int_by maximum_float_by maximum_time_by average_by sum_int_by sum_float_by
                   sum_float_sql minimum_float_sql maximum_float_sql average_sql having_sql includes preload
-                  where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment], names
+                  where_sql pluck_str pluck_int pluck_float count_by count_by_sql sum_int sum_float increment lock], names
   assert_lines(flag, ["extend Cybertrain::RelationDelegation", "def self.all = FlagRelation.new(\"flags\")",
                       "def self.create!(attrs = {})"])
   assert_lines(TYPED_RELATION, ["def having_sql(s, b = []) = (set_having_sql(s, b); self)"])
@@ -4015,6 +4015,50 @@ test "has_secure_token: the scan reads the attribute and the emitter writes rege
                "(created_at is datetime)", encrypts_error("has_secure_token :created_at")
   assert_equal "app/models/post.rb:2: has_secure_token takes the attribute as a Symbol: has_secure_token :name",
                encrypts_error("has_secure_token \"title\"")
+end
+
+# Optimistic locking (docs/design.md D147): a lock_version column, or the
+# model file's `self.locking_column = :name`, makes the emitter answer the
+# column; a missing or non-integer one is refused.
+def locking_schema(model)
+  Cybertrain::Schema.define(version: "1") do |s|
+    if model == "Box"
+      s.create_table "boxes" do |t|
+        t.string "lock_version"
+      end
+    else
+      s.create_table "widgets" do |t|
+        t.string "name"
+        t.integer "lock_version", null: false, default: "0"
+        t.integer "lock_widget"
+      end
+    end
+  end
+end
+
+def locking_outputs(model, line)
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/#{model.downcase}.rb", "class #{model}\n  #{line}\nend\n")
+  Cybertrain::Gen::ModelsEmitter.outputs(locking_schema(model), [info])
+end
+
+test "lock_version or self.locking_column turns optimistic locking on; a bad column is refused" do
+  info = Cybertrain::Gen::ModelScan.scan_source("w.rb", "class Widget\n  self.locking_column = \"lock_widget\"\nend\n")
+  assert_equal ["lock_widget", 2], [info.locking_column, info.locking_line]
+  plain = locking_outputs("Widget", "def x = 1")["gen/models/widget.rb"]
+  assert_lines(plain, ["def self.locking_column = \"lock_version\"", "def self.locking_enabled? = true",
+                       "def locking_column__lock = \"lock_version\""])
+  own = locking_outputs("Widget", "self.locking_column = :lock_widget")["gen/models/widget.rb"]
+  assert_lines(own, ["def self.locking_column = \"lock_widget\"", "def locking_column__lock = \"lock_widget\""])
+  refute emit_for("posts").include?("locking_column")
+  assert_equal "app/models/widget.rb:2: self.locking_column = :nope names no column of widgets",
+               assert_raises("ModelScan::Error") { locking_outputs("Widget", "self.locking_column = :nope") }
+  assert_equal "app/models/widget.rb:2: self.locking_column = :name: the optimistic locking column must be an " \
+               "integer column (name is string)",
+               assert_raises("ModelScan::Error") { locking_outputs("Widget", "self.locking_column = :name") }
+  assert_equal "boxes.lock_version: the optimistic locking column must be an integer column (lock_version is string)",
+               assert_raises("ModelScan::Error") { locking_outputs("Box", "def x = 1") }
+  assert_equal "app/models/widget.rb:2: self.locking_column takes a column name: self.locking_column = :lock_person",
+               assert_raises("ModelScan::Error") { locking_outputs("Widget", "self.locking_column = name_of") }
 end
 
 test "scan_source reads encrypts lines: the names in order, each once, with its line" do

@@ -336,6 +336,14 @@ module Cybertrain
         "18446744073709551615"
       end
 
+      # The locking clause a relation's `lock` adds to its SELECT, as given
+      # (" FOR UPDATE" for `lock` / `lock(true)`). SQLite: none (D147).
+      # @param clause [String]
+      # @return [String]
+      def self.relation_lock(clause)
+        clause
+      end
+
       # What `id IN (...)` holds to name the ids of the windowed SELECT
       # `window` (update_all / delete_all with a limit or offset): the
       # window as a derived table, since MySQL refuses a LIMIT in an IN

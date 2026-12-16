@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
+source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
 ---
 # Модели и база данных
 
@@ -627,6 +627,46 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - `touch:` нельзя сочетать с `polymorphic: true` (`cybertrain gen` выдаёт ошибку).
 - Ошибки — `ArgumentError` (Rails выбрасывает `ActiveRecordError`); несуществующий столбец touch отвергает `cybertrain gen` для `belongs_to` и проверка во время выполнения для `touch` и `increment!`.
 - `no_touching`, `touch_all` и `touch_later` недоступны.
+
+## Блокировки
+
+### Оптимистическая блокировка
+
+Таблица с целочисленным столбцом `lock_version` (`t.integer "lock_version", null: false, default: "0"`) блокируется оптимистически, как в Rails: каждое обновление пишет `lock_version + 1` с `WHERE id = ? AND lock_version = ?`, и если другая запись уже продвинула строку, ни одна строка не совпадает, и сохранение выбрасывает `Cybertrain::StaleObjectError` ("Attempted to update a stale object: Wallet." с `record` и `attempted_action`). `destroy` и `touch` проверяют так же. Проверяется значение, которое хранит запись, поэтому форма редактирования, передающая `lock_version` в скрытом поле, обнаруживает сохранение, сделанное после открытия формы.
+
+```ruby
+class Gadget
+  self.locking_column = :lock_gadget   # another integer column
+end
+
+begin
+  wallet.update(wallet_params)
+rescue Cybertrain::StaleObjectError
+  wallet.reload   # show the current values and ask again
+end
+```
+
+`increment!`, `decrement!` и счётчики класса продвигают блокировку без проверки; `update_columns` и `update_all` её не трогают. Блокировка NULL отвергает сохранение с сообщением Rails. `Post.locking_column` и `Post.locking_enabled?` отвечают как в Rails.
+
+### Пессимистическая блокировка
+
+```ruby
+Wallet.lock.where(owner: "ann").first      # SELECT ... FOR UPDATE (MySQL)
+wallet.lock!                               # re-read the row with FOR UPDATE
+wallet.with_lock do                        # a transaction, then lock!
+  wallet.balance -= 100
+  wallet.save!
+end
+```
+
+`lock` принимает `true`, `false` или выражение (`lock("FOR SHARE")`); `lock!`, как в Rails, отвергает запись с несохранёнными изменениями. `with_lock` присоединяется к уже открытой транзакции.
+
+Отличия от Rails:
+
+- Блокировку определяет `cybertrain gen` по db/schema.rb и файлу модели, поэтому запустите его после добавления столбца (как после любой миграции). Нецелочисленный столбец блокировки или `self.locking_column`, не называющий столбца, отвергаются там же. `lock_optimistically = false` недоступно.
+- В SQLite нет `FOR UPDATE`: `lock` и `lock!` там ничего не добавляют в SQL, как и адаптер SQLite в Rails. Вместо этого `with_lock` начинает транзакцию с `BEGIN IMMEDIATE`, и другие писатели ждут её окончания: блокируется вся база данных, а не одна строка.
+- Неперехваченный `StaleObjectError` даёт 500, как `RecordNotFound` (Rails отвечает 409 Conflict); чтобы ответить иначе, используйте `rescue_from Cybertrain::StaleObjectError`.
+- `with_lock` возвращает nil (как `Cybertrain::DB.transaction`) и не принимает параметров транзакции.
 
 ## Ассоциации
 

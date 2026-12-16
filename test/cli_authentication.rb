@@ -2105,11 +2105,11 @@ test "account pages: the generated test" do
   # CSRF, each with concrete values.
   assert_includes spec, "admin: \"1\", failed_attempts: \"7\""
   assert_includes spec, "    assert_equal false, changed.admin?\n    assert_equal 0, changed.failed_attempts\n"
-  assert_includes spec, "    assert_equal 0, User.find(ann.id).failed_attempts\n    assert_nil User.find(ann.id).locked_until\n"
+  assert_includes spec, "      assert_equal 0, User.find(ann.id).failed_attempts\n      assert_nil User.find(ann.id).locked_until\n"
   assert_includes spec, "    with_forgery_protection do\n      patch \"/account\", params: { user: { current_password: \"password\", email_address: \"eve@example.com\" } }\n" \
                         "      assert_response :forbidden\n"
   # M1: ten addresses, one user; M3: a table that refers to users.
-  assert_includes spec, "                        headers: { \"REMOTE_ADDR\" => \"203.0.113.\#{count + 1}\" }\n"
+  assert_includes spec, "                          headers: { \"REMOTE_ADDR\" => \"203.0.113.\#{count + 1}\" }\n"
   assert spec.index("peer_address").nil?
   assert_includes spec, "      c.execute(\"CREATE TABLE account_notes (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users (id))\")\n"
   assert_includes spec, "      assert_includes log.string, \" ERROR \"\n      assert_includes log.string, \"account not deleted: FOREIGN KEY constraint failed\"\n"

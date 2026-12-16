@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
+source_sha256: 9b8cf911caa74755d5bad2ffd08aa19793d4c542b8c1d2c8c49596e61a828fe6
 ---
 # 模型与数据库
 
@@ -336,6 +336,46 @@ Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
 - `touch:` 不能与 `polymorphic: true` 一起使用（`cybertrain gen` 会报错）。
 - 错误为 `ArgumentError`（Rails 抛出 `ActiveRecordError`）；不存在的 touch 列，`belongs_to` 由 `cybertrain gen` 拒绝，`touch` 和 `increment!` 在运行时拒绝。
 - 没有 `no_touching`、`touch_all` 和 `touch_later`。
+
+## 锁
+
+### 乐观锁
+
+带有整数列 `lock_version`（`t.integer "lock_version", null: false, default: "0"`）的表与 Rails 一样使用乐观锁：每次更新都用 `WHERE id = ? AND lock_version = ?` 写入 `lock_version + 1`；如果另一次写入先推进了该行，就没有行匹配，保存抛出 `Cybertrain::StaleObjectError`（"Attempted to update a stale object: Wallet."，带有 `record` 和 `attempted_action`）。`destroy` 和 `touch` 也同样检查。检查的是记录持有的值，所以在隐藏字段中携带 `lock_version` 的编辑表单能发现表单打开之后发生的保存。
+
+```ruby
+class Gadget
+  self.locking_column = :lock_gadget   # another integer column
+end
+
+begin
+  wallet.update(wallet_params)
+rescue Cybertrain::StaleObjectError
+  wallet.reload   # show the current values and ask again
+end
+```
+
+`increment!`、`decrement!` 和类上的计数器会推进锁但不检查；`update_columns` 和 `update_all` 不改动它。锁为 NULL 时以 Rails 的消息拒绝保存。`Post.locking_column` 和 `Post.locking_enabled?` 的回答与 Rails 相同。
+
+### 悲观锁
+
+```ruby
+Wallet.lock.where(owner: "ann").first      # SELECT ... FOR UPDATE (MySQL)
+wallet.lock!                               # re-read the row with FOR UPDATE
+wallet.with_lock do                        # a transaction, then lock!
+  wallet.balance -= 100
+  wallet.save!
+end
+```
+
+`lock` 接受 `true`、`false` 或一个子句（`lock("FOR SHARE")`）；`lock!` 与 Rails 一样拒绝有待保存变更的记录。`with_lock` 会加入已经打开的事务。
+
+与 Rails 的不同：
+
+- 是否加锁由 `cybertrain gen` 根据 db/schema.rb 和模型文件决定，所以添加该列后（与任何迁移之后一样）要运行它。非整数的锁列，或 `self.locking_column` 指向不存在的列，会在那里被拒绝。没有 `lock_optimistically = false`。
+- SQLite 没有 `FOR UPDATE`：与 Rails 的 SQLite 适配器一样，`lock` 和 `lock!` 不会在 SQL 中添加任何内容。作为替代，`with_lock` 以 `BEGIN IMMEDIATE` 开始事务，其他写入者会等到它结束：锁住的是整个数据库，而不是一行。
+- 未捕获的 `StaleObjectError` 与 `RecordNotFound` 一样是 500（Rails 返回 409 Conflict）；用 `rescue_from Cybertrain::StaleObjectError` 来给出别的响应。
+- `with_lock` 返回 nil（与 `Cybertrain::DB.transaction` 相同），且不接受事务选项。
 
 ## 关联
 
