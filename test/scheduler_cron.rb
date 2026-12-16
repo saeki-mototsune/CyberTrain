@@ -514,3 +514,5 @@ test "start! prunes the rows of names no longer registered" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- lists the registered job kinds, which include other tests' jobs (D143)
