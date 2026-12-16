@@ -1407,7 +1407,7 @@ module Cybertrain
     #
     # A new record is INSERTed (`created_at` / `updated_at` are filled in when
     # the table has them and they are nil) and gets its {#id}; a persisted one
-    # is UPDATEd: the columns that changed (see {#changed}), with
+    # is UPDATEd: the columns that changed (its `changed` names), with
     # `updated_at` set to now, or nothing at all when none changed (Rails'
     # partial updates; {Model.partial_updates} turns them off). Timestamps
     # are UTC, to the second.
