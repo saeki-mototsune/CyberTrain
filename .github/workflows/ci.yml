@@ -401,8 +401,11 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     runs-on: ubuntu-26.04
-    # Provisional until the first runs of ten shards are read (see above).
-    timeout-minutes: 45
+    # A shard whose test binaries are all cold (a change to a file every
+    # test requires, such as cybertrain/model.rb) was seen to pass 45
+    # minutes on 2026-12-15 (PRs #390, #393, #400, #402; a rerun with warm
+    # binaries passed), so the limit is the candidate workflow's 75.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -781,9 +784,11 @@ jobs:
       matrix:
         leg: ${{ fromJSON(needs.changes.outputs.e2e_legs) }}
     runs-on: ubuntu-26.04
-    # Provisional until the first runs of the legs are read: the legs are
-    # expected to take 10 to 25 minutes.
-    timeout-minutes: 45
+    # The test-command leg builds gen four times; with Spinel 16721's slower
+    # compile (2026-12-14) it took 35 minutes on 2026-12-15 and 53 once the
+    # generator grew (PR #403, gen builds 6 to 8 minutes each), so the limit
+    # is 75.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
