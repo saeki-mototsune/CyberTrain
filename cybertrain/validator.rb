@@ -9,6 +9,95 @@ module Cybertrain
   class StrictValidationFailed < StandardError
   end
 
+  # The base of an app's own record validator, Rails' ActiveModel::Validator
+  # (the name Cybertrain::Validator is taken by the rules below):
+  #
+  #     class GoodnessValidator < Cybertrain::RecordValidator
+  #       def validate(record)
+  #         record.errors.add(:base, "is evil") if record.read_attribute(:name) == "Evil"
+  #       end
+  #     end
+  #
+  #     class Person
+  #       validates_with GoodnessValidator, fields: [:first_name]
+  #     end
+  #
+  # gen reads the `validates_with` line and writes
+  # `GoodnessValidator.new({ fields: [:first_name] }).validate(self)` into the
+  # model's run_custom_validations: Spinel cannot find a class by name at run
+  # time. The options are copied as written, so they must be literals.
+  # @api public
+  class RecordValidator
+    # The options of the `validates_with` line (or of the rule, for an
+    # {EachValidator}), without on: / if: / unless:.
+    # @return [Hash{Symbol => Object}]
+    # @api public
+    attr_reader :options
+
+    # @param options [Hash{Symbol => Object}]
+    def initialize(options = {})
+      @options = options
+    end
+
+    # Adds to record.errors when the record is invalid. Override it.
+    # @param record [Cybertrain::Model]
+    # @return [nil]
+    # @api public
+    def validate(record) = nil
+  end
+
+  # The base of a validator for single attributes, Rails'
+  # ActiveModel::EachValidator: `validates :email, email: true` calls
+  # `EmailValidator#validate_each(record, :email, value)` (gen writes the
+  # call, as for {RecordValidator}). allow_nil: and allow_blank: on the line
+  # skip the value here, as in Rails.
+  # @api public
+  class EachValidator < RecordValidator
+    # The attributes of the `validates` line.
+    # @return [Array<Symbol>]
+    attr_reader :attributes
+
+    # @param options [Hash{Symbol => Object}] `attributes:` and the rest
+    def initialize(options = {})
+      attrs = Array.new(0) { :base }
+      rest = { attributes: [true, false, 0, 0.0, "", :x, nil][0] }
+      rest.delete(:attributes)
+      options.each do |key, value|
+        if key == :attributes
+          case value
+          when Array then value.each { |a| attrs << a.to_s.to_sym }
+          when Symbol then attrs << value
+          end
+        else
+          rest[key] = value
+        end
+      end
+      super(rest)
+      @attributes = attrs
+    end
+
+    # Calls {#validate_each} for each attribute, skipping nil with
+    # allow_nil: true and blank with allow_blank: true.
+    def validate(record)
+      @attributes.each do |attr|
+        value = record.read_attribute(attr)
+        next if value.nil? && options[:allow_nil] == true
+        next if Validator.blank?(value) && options[:allow_blank] == true
+
+        validate_each(record, attr, value)
+      end
+      nil
+    end
+
+    # Adds to record.errors when value is invalid. Override it.
+    # @param record [Cybertrain::Model]
+    # @param attribute [Symbol]
+    # @param value [Object]
+    # @return [nil]
+    # @api public
+    def validate_each(record, attribute, value) = nil
+  end
+
   # One validation rule, kept as data: Spinel cannot define validation
   # methods at runtime, so Model#valid? walks these instead. Model.validates
   # makes one per attribute and rule (Validator.build); the declared
@@ -82,6 +171,7 @@ module Cybertrain
       @allow_blank = false
       @on_list = Array.new(0) { :create }
       @strict = false
+      @each_index = -1
       @message = ""
       @condition_if = nil
       @condition_unless = nil
@@ -92,7 +182,7 @@ module Cybertrain
     # Hash). One Validator per attribute and rule, in the order written;
     # every option is checked before any is made, so a bad line raises
     # ArgumentError and declares nothing.
-    def self.build_all(args)
+    def self.build_all(args, custom = Array.new(0) { :base })
       attrs = Array.new(0) { :base }
       options = { presence: [true, false, 0, 0.0, "", :x, nil][0] }
       options.delete(:presence)
@@ -106,13 +196,16 @@ module Cybertrain
       end
       raise ArgumentError, "validates: no attribute given" if attrs.empty?
 
-      options.each_key do |key|
-        next if COMMON_OPTIONS.include?(key) || RULES.include?(key)
+      options.each do |key, value|
+        next if COMMON_OPTIONS.include?(key) || RULES.include?(key) || custom.include?(key)
+        # A key switched off (`email: false`) names no validator, as in
+        # Rails; gen leaves it out of custom_validation_keys.
+        next if value == false || value.nil?
 
         names = (RULES + COMMON_OPTIONS).map { |k| "#{k}:" }.join(", ")
         raise ArgumentError, "validates: unknown option #{key}: (it takes #{names})"
       end
-      if options.keys.select { |k| RULES.include?(k) }.empty?
+      if options.keys.select { |k| RULES.include?(k) || custom.include?(k) }.empty?
         names = RULES.map { |k| "#{k}:" }.join(", ")
         raise ArgumentError, "validates: give at least one rule (#{names})"
       end
@@ -128,6 +221,45 @@ module Cybertrain
         end
       end
       out
+    end
+
+    # The Validators of one `validates_each` call (kind :each, one per
+    # attribute): each calls the call's block, number `index` of the
+    # model's (Model#run_each_block). It takes allow_nil:, allow_blank:,
+    # on:, if: and unless:, as Rails' does.
+    def self.build_each(args, index)
+      attrs = Array.new(0) { :base }
+      options = { allow_nil: [true, false, 0, 0.0, "", :x, nil][0] }
+      options.delete(:allow_nil)
+      args.each do |a|
+        case a
+        when Symbol then attrs << a
+        when String then attrs << a.to_sym
+        when Hash then a.each { |k, v| options[k.to_s.to_sym] = v }
+        else raise ArgumentError, "validates_each takes attribute names, an options Hash and a block"
+        end
+      end
+      raise ArgumentError, "validates_each: no attribute given" if attrs.empty?
+
+      options.each_key do |key|
+        next if [:allow_nil, :allow_blank, :on, :if, :unless].include?(key)
+
+        raise ArgumentError, "validates_each: unknown option #{key}: (it takes allow_nil:, allow_blank:, on:, if:, unless:)"
+      end
+      out = Array.new(0) { Validator.new(:base, :presence) }
+      attrs.each do |attr|
+        v = Validator.new(attr, :each)
+        v.apply_common(options)
+        v.each_block(index)
+        out << v
+      end
+      out
+    end
+
+    # The `validates_each` block this rule calls.
+    def each_block(index)
+      @each_index = index
+      nil
     end
 
     # allow_nil:, allow_blank:, on:, message:, if:, unless: and strict: from the
@@ -462,6 +594,8 @@ module Cybertrain
       return nil if blank && @allow_blank
 
       case @kind
+      when :each
+        record.run_each_block(@each_index, @attr, value)
       when :presence
         add_message(record, :blank) if blank
       when :absence

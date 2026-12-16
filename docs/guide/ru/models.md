@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
+source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
 ---
 # Модели и база данных
 
@@ -939,8 +939,63 @@ end
 `case`, которая его вызывает, и отклоняет имя, не относящееся ни к одному
 из трёх. Лямбда, `:if => :x` и `"if": :x`
 останавливают генератор с сообщением, что нужно назвать метод, как и имя в
-`validate`, которое файл модели не определяет. `validates_with`,
-`validates_each` и `validates_associated` недоступны.
+`validate`, которое файл модели не определяет.
+
+### Собственные валидаторы
+
+```ruby
+# app/validators/goodness_validator.rb
+class GoodnessValidator < Cybertrain::RecordValidator
+  def validate(record)
+    if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
+      record.errors.add(:base, "This person is evil")
+    end
+  end
+end
+
+# app/validators/email_validator.rb
+class EmailValidator < Cybertrain::EachValidator
+  def validate_each(record, attribute, value)
+    record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
+  end
+end
+
+class Person
+  validates_with GoodnessValidator, fields: [:first_name, :last_name]
+  validates :email, presence: true, email: true
+  validates_each :first_name, :last_name do |record, attr, value|
+    record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
+  end
+  validates_associated :notes
+end
+```
+
+`Cybertrain::RecordValidator` и `Cybertrain::EachValidator` — это
+`ActiveModel::Validator` и `ActiveModel::EachValidator` из Rails (имя
+`Cybertrain::Validator` занято встроенными правилами). Spinel не умеет
+находить класс по имени во время работы программы, поэтому gen читает
+строки `validates_with` и ключи строк `validates`, не являющиеся
+встроенными правилами (`email:` означает `EmailValidator`), и пишет вызовы
+в сгенерированную модель: `EmailValidator.new({ attributes: [:email]
+}).validate(self)`. Опции копируются как написаны, поэтому должны быть
+литералами; значение-Array или Range становится `in:`, любое другое —
+`with:`, как в Rails. gen останавливается, если ни один файл
+`app/validators` или `app/models` не определяет класс; `app/validators`
+загружается раньше моделей. `on:`, `if:` и `unless:` работают в этих
+строках так же, как в строках `validate`, а `allow_nil:`, `allow_blank:` и
+`strict:` попадают в опции валидатора.
+
+`validates_each` принимает `allow_nil:`, `allow_blank:`, `on:`, `if:` и
+`unless:` и выполняется там, где объявлен, среди правил `validates`. Под
+Spinel `record` его блока типизирован как обычная модель: читайте значения
+через `value` или `record.read_attribute`, а не через собственные читающие
+методы модели. `validates_associated` добавляет ассоциации «is invalid»,
+если одна из её записей (каждая запись `has_many`) невалидна.
+
+Порядок отличается от Rails, где все валидации идут в порядке объявления:
+здесь сначала выполняются правила `validates` и блоки `validates_each`,
+затем методы `validate`, классы `validates_with`, ключи валидаторов и
+проверки `validates_associated`, каждая группа в порядке объявления.
 
 ## Отслеживание изменений (dirty tracking)
 

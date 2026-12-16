@@ -905,8 +905,61 @@ an association; the generator writes the `case` table that calls it rather
 than using `send`, and refuses a name that is none of the three. A lambda,
 `:if => :x` and `"if": :x` stop the generator with a message saying to name
 a method, and so does a `validate` name the model file does not define.
-`validates_with`, `validates_each` and `validates_associated` are not
-available.
+
+### Custom validators
+
+```ruby
+# app/validators/goodness_validator.rb
+class GoodnessValidator < Cybertrain::RecordValidator
+  def validate(record)
+    if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
+      record.errors.add(:base, "This person is evil")
+    end
+  end
+end
+
+# app/validators/email_validator.rb
+class EmailValidator < Cybertrain::EachValidator
+  def validate_each(record, attribute, value)
+    record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
+  end
+end
+
+class Person
+  validates_with GoodnessValidator, fields: [:first_name, :last_name]
+  validates :email, presence: true, email: true
+  validates_each :first_name, :last_name do |record, attr, value|
+    record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
+  end
+  validates_associated :notes
+end
+```
+
+`Cybertrain::RecordValidator` and `Cybertrain::EachValidator` are Rails'
+`ActiveModel::Validator` and `ActiveModel::EachValidator` (the name
+`Cybertrain::Validator` is taken by the built-in rules). Spinel cannot find
+a class by name while the program runs, so gen reads `validates_with` lines
+and the keys of `validates` lines that are no built-in rule (`email:`
+names `EmailValidator`), and writes the calls into the generated model:
+`EmailValidator.new({ attributes: [:email] }).validate(self)`. The options
+are copied as written, so they must be literals; an Array or Range value
+is `in:`, another value `with:`, as in Rails. gen stops when no file of
+`app/validators` or `app/models` defines the class, and `app/validators` is
+loaded before the models. `on:`, `if:` and `unless:` work on these lines as
+on `validate` lines, and `allow_nil:`, `allow_blank:` and `strict:` reach
+the validator's options.
+
+`validates_each` takes `allow_nil:`, `allow_blank:`, `on:`, `if:` and
+`unless:` and runs where it is declared, among the `validates` rules. Its
+block's `record` is typed as a plain model under Spinel: read values through
+`value` or `record.read_attribute`, not the model's own readers.
+`validates_associated` adds "is invalid" to the association when one of
+its records (every record of a `has_many`) is invalid.
+
+The order differs from Rails, which runs every validation in declaration
+order: here the `validates` rules and `validates_each` blocks run first,
+then the `validate` methods, `validates_with` classes, validator keys and
+`validates_associated` checks, each group in declaration order.
 
 ## Dirty tracking
 

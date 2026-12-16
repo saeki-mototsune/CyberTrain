@@ -120,16 +120,24 @@ module Cybertrain
     # One method of a `validate :a, :b, on: :update, if: :x, unless: :y`
     # line: `on` is the context names, space-separated ("create",
     # "create account_setup"), or "" (every context), `condition_if` / `condition_unless` a method name or "".
+    #
+    # kind is :method for a `validate` line; :with for each class of a
+    # `validates_with` line and :rule for a `validates` key naming an app's
+    # validator (`email: true`), name then the class ("EmailValidator") and
+    # options the Hash's contents as written ("attributes: [:email]");
+    # :associated for each name of a `validates_associated` line.
     class CustomValidationInfo
-      attr_reader :file, :name, :on, :condition_if, :condition_unless, :line
+      attr_reader :file, :name, :on, :condition_if, :condition_unless, :line, :kind, :options
 
-      def initialize(file, name, on, condition_if, condition_unless, line)
+      def initialize(file, name, on, condition_if, condition_unless, line, kind = :method, options = "")
         @file = file
         @name = name
         @on = on
         @condition_if = condition_if
         @condition_unless = condition_unless
         @line = line
+        @kind = kind
+        @options = options
       end
     end
 
@@ -245,7 +253,8 @@ module Cybertrain
         add_transaction_callback commit_actions commit_action_name transactional_model? enlist_transaction_record
         run_transaction_callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
-        model_concern_insert_at model_concern_insert_done
+        model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
+        custom_validation_keys
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
@@ -334,7 +343,7 @@ module Cybertrain
           if pending != "" && line != "" && SourceText.indent_of(raw) <= pending_indent && !line.start_with?(")") &&
              !line.start_with?("}") && !line.start_with?("]")
             collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
-                              virtuals, virtual_lines)
+                              virtuals, virtual_lines, validations)
             pending = +""
           end
           if pending != ""
@@ -342,7 +351,7 @@ module Cybertrain
             next if continued?(pending)
 
             collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
-                              virtuals, virtual_lines)
+                              virtuals, virtual_lines, validations)
             pending = +""
             next
           end
@@ -372,10 +381,24 @@ module Cybertrain
               pending_indent = indent
             else
               collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
-                                virtual_lines)
+                                virtual_lines, validations)
             end
           elsif def_indent < 0 && validate_line?(line)
             validate_on(file, line, lineno).each { |v| validations << v }
+          elsif def_indent < 0 && macro_line?(line, "validates_with")
+            validates_with_on(file, line, lineno).each { |v| validations << v }
+          elsif def_indent < 0 && macro_line?(line, "validates_associated")
+            validates_associated_on(file, line, lineno).each { |v| validations << v }
+          elsif def_indent < 0 && macro_line?(line, "validates_each")
+            if continued?(line)
+              raise Error, "#{file}:#{lineno}: validates_each must name its attributes and options on one line, " \
+                           "then its block"
+            end
+            head = line
+            at = head.index(" do")
+            at = head.index("{") if at.nil?
+            head = head[0, at] unless at.nil?
+            collect_conditions(file, head, lineno, conditions, condition_lines)
           elsif def_indent < 0 && encrypts_line?(line)
             encrypts_on(file, line, lineno).each do |name|
               next if encrypted.include?(name)
@@ -443,7 +466,7 @@ module Cybertrain
         end
         if pending != ""
           collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines, virtuals,
-                            virtual_lines)
+                            virtual_lines, validations)
         end
         return nil if class_name == ""
 
@@ -562,7 +585,7 @@ module Cybertrain
         end
         nil
       end
-
+      # A `validates :attr, ...` call (`validates(:attr` and `validates "attr"` too). The options
       # A `validates :attr, ...` call (`validates(:attr` too). The options
       # are Ruby that CRuby and Spinel evaluate at load (Model.validates);
       # the scan only reads their if: / unless: names.
@@ -571,7 +594,7 @@ module Cybertrain
 
         rest = line[9, line.size - 9].lstrip
         rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
-        rest.start_with?(":")
+        rest.start_with?(":") || rest.start_with?("\"")
       end
 
       # A `validate` macro line: `validate` then a Symbol, a block or a
@@ -704,8 +727,10 @@ module Cybertrain
       # A third read: the virtual attributes its `confirmation:` /
       # `acceptance:` rules need (virtual_attributes_of), added to virtuals
       # with their lines in virtual_lines.
-      def self.collect_validates(file, text, lineno, names, lines, unique, unique_lines, virtuals, virtual_lines)
+      def self.collect_validates(file, text, lineno, names, lines, unique, unique_lines, virtuals, virtual_lines,
+                                 validations)
         collect_conditions(file, text, lineno, names, lines)
+        custom_rules_on(file, text, lineno).each { |v| validations << v }
         collect_uniqueness(text, lineno, unique, unique_lines)
         virtual_attributes_of(text).each do |name|
           next if virtuals.include?(name)
@@ -742,7 +767,7 @@ module Cybertrain
         nil
       end
 
-      # The leading Symbols of a `validates :a, :b, ...` call when `key`
+      # The leading Symbols (or Strings) of a `validates :a, :b, ...` call when `key`
       # (`"uniqueness:"`) appears in it outside quoted text; else none.
       def self.attributes_with_key(text, key)
         names = Array.new(0) { "" }
@@ -776,12 +801,18 @@ module Cybertrain
 
         rest = text[9, text.size - 9].lstrip
         rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
-        while rest.start_with?(":")
+        # `:title` or `"title"` (Model.validates takes both).
+        while rest.start_with?(":") || rest.start_with?("\"")
           name = word_at(rest, 1)
-          break if name == "" || rest[name.size + 1, 1] == ":"
+          break if name == ""
+
+          quoted = rest.start_with?("\"")
+          after = rest[name.size + 1, 1]
+          break if quoted ? after != "\"" : after == ":"
 
           names << name unless names.include?(name)
-          rest = rest[name.size + 1, rest.size - name.size - 1].lstrip
+          used = quoted ? name.size + 2 : name.size + 1
+          rest = rest[used, rest.size - used].lstrip
           break unless rest.start_with?(",")
 
           rest = rest[1, rest.size - 1].lstrip
@@ -873,6 +904,215 @@ module Cybertrain
       # The CustomValidationInfo of each name on a `validate` line: Symbol
       # method names, then on: / if: / unless: with Symbol values, all on
       # one line. Raises Error for any other shape.
+      # The validator rules of a `validates` call (CustomValidationInfo
+      # kind :rule): each key that is no rule or option of Model.validates
+      # (VALIDATES_KEYS) names an app's validator class, Rails'
+      # `"#{key.camelize}Validator"`, called with the line's attributes,
+      # its allow_nil: / allow_blank: / strict:, and the key's options:
+      # a Hash's contents, an Array or Range as `in:`, any other value
+      # as `with:`, nothing for `true` (`false` turns the key off).
+      def self.custom_rules_on(file, text, lineno)
+        out = Array.new(0) { CustomValidationInfo.new("", "", "", "", "", 0) }
+        parts = call_parts(text, "validates")
+        attrs = Array.new(0) { "" }
+        shared = Array.new(0) { "" }
+        keys = Array.new(0) { "" }
+        values = Array.new(0) { "" }
+        on_value = ""
+        condition_if = ""
+        condition_unless = ""
+        parts.each do |part|
+          if part.start_with?(":")
+            attrs << part
+            next
+          end
+          if part.size > 2 && part.start_with?("\"") && part.end_with?("\"") && word_at(part, 1).size == part.size - 2
+            attrs << ":#{part[1, part.size - 2]}"
+            next
+          end
+          key = word_at(part, 0)
+          next if key == "" || part[key.size, 1] != ":"
+
+          value = part[key.size + 1, part.size - key.size - 1].strip
+          if key == "allow_nil" || key == "allow_blank" || key == "strict"
+            shared << "#{key}: #{value}"
+          elsif key == "on"
+            on_value = value
+          elsif key == "if"
+            condition_if = condition_value(file, lineno, value)
+          elsif key == "unless"
+            condition_unless = condition_value(file, lineno, value)
+          elsif !VALIDATES_KEYS.include?(key) && value != "false" && value != "nil"
+            keys << key
+            values << value
+          end
+        end
+        return out if keys.empty?
+
+        on = on_value == "" ? "" : context_value(file, lineno, on_value, "validates")
+        keys.each_with_index do |key, k|
+          value = values[k]
+          options = Array.new(0) { "" }
+          options << "attributes: [#{attrs.join(", ")}]"
+          shared.each { |x| options << x }
+          if value.start_with?("{") && value.end_with?("}")
+            inner = value[1, value.size - 2].strip
+            options << inner unless inner == ""
+          elsif value.start_with?("[") || (value.include?("..") && !quoted_or_pattern?(value))
+            options << "in: #{value}"
+          elsif value != "true"
+            options << "with: #{value}"
+          end
+          name = "#{key.split("_").map { |w| w[0, 1].upcase + w[1, w.size - 1] }.join}Validator"
+          out << CustomValidationInfo.new(file, name, on, condition_if, condition_unless, lineno, :rule,
+                                          options.join(", "))
+        end
+        out
+      end
+
+      # The keys Model.validates takes itself (Validator::RULES and
+      # COMMON_OPTIONS; test/gen_models.rb compares them): any other key
+      # of a `validates` line names an app's validator.
+      VALIDATES_KEYS = %w[presence absence length inclusion exclusion format numericality comparison confirmation
+                          acceptance uniqueness allow_nil allow_blank on message if unless strict]
+
+      # A `validates_with A, B, key: value, on: ..., if: ..., unless: ...`
+      # line: one CustomValidationInfo (kind :with) per class, with the
+      # options other than on: / if: / unless: as written.
+      def self.validates_with_on(file, line, lineno)
+        at = "#{file}:#{lineno}: "
+        out = Array.new(0) { CustomValidationInfo.new("", "", "", "", "", 0) }
+        raise Error, at + "validates_with must be one line: validates_with Klass, key: value" if continued?(line)
+
+        classes = Array.new(0) { "" }
+        options = Array.new(0) { "" }
+        on = ""
+        condition_if = ""
+        condition_unless = ""
+        call_parts(line, "validates_with").each do |part|
+          if options.empty? && on == "" && condition_if == "" && condition_unless == "" && constant_path?(part)
+            classes << part
+            next
+          end
+          key = word_at(part, 0)
+          if key == "" || part[key.size, 1] != ":"
+            raise Error, at + "validates_with takes validator classes, then literal options (got #{part})"
+          end
+
+          value = part[key.size + 1, part.size - key.size - 1].strip
+          if key == "on"
+            on = context_value(file, lineno, value, "validates_with")
+          elsif key == "if"
+            condition_if = condition_value(file, lineno, value)
+          elsif key == "unless"
+            condition_unless = condition_value(file, lineno, value)
+          else
+            options << part
+          end
+        end
+        raise Error, at + "validates_with takes a validator class: validates_with GoodnessValidator" if classes.empty?
+
+        classes.each do |name|
+          out << CustomValidationInfo.new(file, name, on, condition_if, condition_unless, lineno, :with,
+                                          options.join(", "))
+        end
+        out
+      end
+
+      # A `validates_associated :a, :b, on: ..., if: ..., unless: ...` line:
+      # one CustomValidationInfo (kind :associated) per name.
+      def self.validates_associated_on(file, line, lineno)
+        at = "#{file}:#{lineno}: "
+        out = Array.new(0) { CustomValidationInfo.new("", "", "", "", "", 0) }
+        raise Error, at + "validates_associated must be one line" if continued?(line)
+
+        names = Array.new(0) { "" }
+        on = ""
+        condition_if = ""
+        condition_unless = ""
+        call_parts(line, "validates_associated").each do |part|
+          if part.start_with?(":") && literal_size(part) == part.size
+            names << part[1, part.size - 1]
+            next
+          end
+          key = word_at(part, 0)
+          value = key == "" ? "" : part[key.size + 1, part.size - key.size - 1].to_s.strip
+          if key == "on" && part[2, 1] == ":"
+            on = context_value(file, lineno, value, "validates_associated")
+          elsif key == "if" && part[2, 1] == ":"
+            condition_if = condition_value(file, lineno, value)
+          elsif key == "unless" && part[6, 1] == ":"
+            condition_unless = condition_value(file, lineno, value)
+          else
+            raise Error, at + "validates_associated takes association names, then on:, if:, unless: (got #{part})"
+          end
+        end
+        raise Error, at + "validates_associated takes an association name" if names.empty?
+
+        names.each do |name|
+          out << CustomValidationInfo.new(file, name, on, condition_if, condition_unless, lineno, :associated, "")
+        end
+        out
+      end
+
+      # The space-separated context names of an on: value, raising Error
+      # (naming the macro) for anything but a Symbol or an Array of them.
+      def self.context_value(file, lineno, value, macro)
+        size = context_list_size(value)
+        if size <= 0 || size != value.size
+          raise Error, "#{file}:#{lineno}: #{macro}: on: takes a context name (a Symbol) or an Array of them " \
+                       "(got #{value})"
+        end
+        context_list_names(value)
+      end
+
+      # The arguments of a one-line call (`validates_with A, fields: [:a]`)
+      # split at its top-level commas, each stripped: quoted text and
+      # brackets are kept whole.
+      def self.call_parts(text, macro)
+        rest = text[macro.size, text.size - macro.size].to_s.strip
+        if rest.start_with?("(") && rest.end_with?(")")
+          rest = rest[1, rest.size - 2].to_s.strip
+        end
+        parts = Array.new(0) { "" }
+        depth = 0
+        quote = ""
+        escaped = false
+        current = +""
+        rest.each_char do |ch|
+          if quote != ""
+            if escaped
+              escaped = false
+            elsif ch == "\\"
+              escaped = true
+            elsif ch == quote
+              quote = ""
+            end
+          elsif ch == "\"" || ch == "'"
+            quote = ch
+          elsif ch == "(" || ch == "[" || ch == "{"
+            depth += 1
+          elsif ch == ")" || ch == "]" || ch == "}"
+            depth -= 1
+          elsif ch == "," && depth == 0
+            parts << current.strip
+            current = +""
+            next
+          end
+          current << ch
+        end
+        parts << current.strip unless current.strip == ""
+        parts
+      end
+
+      # "GoodnessValidator", "Checks::Goodness": constant names joined by ::.
+      def self.constant_path?(text)
+        return false if text == ""
+
+        text.split("::").each { |part| return false unless constant_name?(part) }
+        true
+      end
+
       def self.validate_on(file, line, lineno)
         at = "#{file}:#{lineno}: "
         shape = at + "validate must be one line of method names and literal options: " \
@@ -1345,6 +1585,55 @@ module Cybertrain
           infos << info unless info.nil?
         end
         infos
+      end
+
+      # The classes the files under each of dirs define (`class X` lines,
+      # any depth), each with the modules and classes it is nested in
+      # (`module Checks` / `class Goodness` is "Checks::Goodness"): the
+      # validator classes a model may name (D145).
+      def self.class_names_in(dirs)
+        names = Array.new(0) { "" }
+        dirs.each do |dir|
+          Dir.glob(dir + "/**/*.rb").sort.each do |path|
+            scopes = Array.new(0) { "" }
+            indents = Array.new(0) { 0 }
+            File.read(path).each_line do |raw|
+              line = raw.strip
+              name = class_name_in(line)
+              name = module_name_in(line) if name == ""
+              next if name == ""
+
+              indent = SourceText.indent_of(raw)
+              while !indents.empty? && indents.last >= indent
+                indents.pop
+                scopes.pop
+              end
+              full = (scopes + [name]).join("::")
+              names << full if line.start_with?("class ") && !names.include?(full)
+              scopes << name
+              indents << indent
+            end
+          end
+        end
+        names
+      end
+
+      # "module Checks" -> "Checks"; "" for any other line.
+      def self.module_name_in(line)
+        return "" unless line.start_with?("module ")
+
+        class_name_in("class " + line[7, line.size - 7].to_s)
+      end
+
+      # Whether line calls macro: `macro args` or `macro(args)`.
+      def self.macro_line?(line, macro)
+        line.start_with?("#{macro} ") || line.start_with?("#{macro}(")
+      end
+
+      # Whether a validates value is a String or a Regexp literal (whose
+      # ".." is text, not a Range).
+      def self.quoted_or_pattern?(value)
+        value.start_with?("\"") || value.start_with?("'") || value.start_with?("/") || value.start_with?("%r")
       end
 
       # "class Post < ApplicationRecord" -> "Post"; "" for any other line.

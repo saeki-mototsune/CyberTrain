@@ -41,7 +41,7 @@ module Cybertrain
       "counter_cache_destroyed", "counter_cache_was", "counter_cache_moved", "counter_cache_columns",
       # validations: the generated `validate :method` calls (unique_value_taken?
       # and validation_condition? end in `?` and need no entry)
-      "run_custom_validations",
+      "run_custom_validations", "run_each_block", "add_associated_error",
       # has_secure_token
       "fill_secure_token", "regenerate_secure_token",
       # select (issue #358): the left-out columns and the key-to-column

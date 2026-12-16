@@ -180,6 +180,8 @@ module Cybertrain
         else
           # Scan, then the semantic validation, then the emitter (D69): a
           # model that cannot be generated raises before anything is written.
+          ModelValidation.check_validator_classes(infos,
+                                                  ModelScan.class_names_in(["#{root}/app/validators", "#{root}/app/models"]))
           validated = ModelValidation.validate_all(schema, infos, SchemaPlaces.in_app(root))
           if File.directory?("#{root}/test")
             # No rows while the fixtures are refused (gen/tests.rb aborts).

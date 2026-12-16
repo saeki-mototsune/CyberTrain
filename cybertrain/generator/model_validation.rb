@@ -502,6 +502,25 @@ module Cybertrain
         out
       end
 
+      # Raises ModelScan::Error for a `validates_with` class or a
+      # `validates` key's validator (`email:` -> EmailValidator) that is
+      # none of `known` (the classes of app/validators and app/models): the
+      # generated call would not compile.
+      def self.check_validator_classes(infos, known)
+        infos.each do |info|
+          info.custom_validations.each do |v|
+            next unless v.kind == :with || v.kind == :rule
+            next if known.include?(v.name)
+
+            what = v.kind == :with ? "validates_with #{v.name}" : "validates: the rule needs #{v.name}"
+            raise ModelScan::Error, "#{info.file}:#{v.line}: #{what}, which no file of app/validators or " \
+                                    "app/models defines: define class #{v.name} < Cybertrain::" \
+                                    "#{v.kind == :with ? "RecordValidator" : "EachValidator"} in app/validators"
+          end
+        end
+        nil
+      end
+
       def self.no_plans
         Array.new(0) { AssociationPlan.new(:has_many, "", "", "", "", false, true, :none, true, false, "", false, []) }
       end
@@ -600,8 +619,13 @@ module Cybertrain
           i += 1
         end
         info.custom_validations.each do |v|
+          if v.kind == :associated && plans.none? { |plan| plan.name == v.name }
+            raise ModelScan::Error, "#{where}:#{v.line}: validates_associated :#{v.name} names no association of " \
+                                    "#{model}: declare it with has_many, has_one or belongs_to"
+          end
           [v.name, v.condition_if, v.condition_unless].each do |name|
             next if name == "" || known.include?(name)
+            next if name == v.name && v.kind != :method
 
             what = name == v.name ? "validate :#{name}" : "validate :#{v.name}: if: / unless: :#{name}"
             raise ModelScan::Error, "#{where}:#{v.line}: #{what} names no method of #{model}: define it in " \

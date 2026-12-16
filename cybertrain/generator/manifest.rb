@@ -10,7 +10,8 @@ module Cybertrain
     # Writes gen/app.rb, the one file an app's binaries require to load
     # everything: generated models, routes, assets and locales, the app's helpers and
     # components with their generated tables, the console tables, the
-    # generated controllers, then the app's own models, jobs
+    # generated controllers, then the app's validators (app/validators)
+    # and own models, jobs
     # (application_job first) with their generated half (gen/jobs.rb),
     # mailers (app/mailers, application_mailer first, then gen/mailers.rb
     # when there is a mailer class) and controllers (application_controller
@@ -58,6 +59,10 @@ module Cybertrain
         lines << "components"
         lines << "console"
         lines << "controllers"
+        # The app's validator classes (Rails' app/validators), which the
+        # generated models call by name (D145).
+        # A validator that subclasses another app validator loads after it.
+        validator_files(root).each { |f| lines << "../#{f}" }
         model_concerns = concern_files(root, "app/models")
         model_concerns.each { |f| lines << "concerns/#{f.delete_prefix("app/")}" }
         loose = loose_files(root, "app/models", model_concerns)
@@ -122,6 +127,50 @@ module Cybertrain
       # "app/models/post" for root/app/models/post.rb, sorted.
       def self.rb_files(root, dir)
         SourceText.ruby_files("#{root}/#{dir}").map { |path| relative(root, path) }
+      end
+
+      # The files of root/app/validators, sorted, each after the files
+      # that define the classes its classes subclass (`class A < B`).
+      def self.validator_files(root)
+        files = rb_files(root, "app/validators")
+        defines = Array.new(0) { "" }
+        parents = Array.new(0) { "" }
+        files.each do |f|
+          own = +""
+          up = +""
+          File.read("#{root}/#{f}.rb").each_line do |raw|
+            line = raw.strip
+            name = ModelScan.class_name_in(line)
+            next if name == ""
+
+            own << " #{name.split("::").last} "
+            at = line.index("<")
+            next if at.nil?
+
+            parent = ModelScan.class_name_in("class " + line[at + 1, line.size - at - 1].to_s.strip)
+            up << " #{parent.split("::").last} " unless parent == ""
+          end
+          defines << own
+          parents << up
+        end
+        ordered = Array.new(0) { "" }
+        until ordered.size == files.size
+          before = ordered.size
+          files.each_with_index do |f, i|
+            next if ordered.include?(f)
+
+            waiting = false
+            files.each_with_index do |g, j|
+              next if j == i || ordered.include?(g)
+
+              parents[i].split(" ").each { |p| waiting = true if defines[j].include?(" #{p} ") }
+            end
+            ordered << f unless waiting
+          end
+          # A cycle: the rest in name order.
+          files.each { |f| ordered << f unless ordered.include?(f) } if ordered.size == before
+        end
+        ordered
       end
 
       def self.relative(root, path)

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 7f15db4f6741f0dcd1364001e776959117b657c31bb6713b7030b448778c4731
+source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
 ---
 # モデルとデータベース
 
@@ -499,7 +499,42 @@ class Booking
 end
 ```
 
-`validate :method` の行は `validates` のルールのあとに順に実行されます。`if:` と `unless:`（どちらの行でも）は、モデルのメソッド、カラム、関連付けを名指しする Symbol を取ります。ジェネレーターは `send` を使わず、それを呼ぶ `case` の表を書き、この三つのどれでもない名前は拒否します。ラムダ、`:if => :x`、`"if": :x` は、メソッドを名指しするよう告げるメッセージでジェネレーターを止めます。モデルのファイルが定義していない `validate` の名前も同じです。`validates_with`、`validates_each`、`validates_associated` はありません。
+`validate :method` の行は `validates` のルールのあとに順に実行されます。`if:` と `unless:`（どちらの行でも）は、モデルのメソッド、カラム、関連付けを名指しする Symbol を取ります。ジェネレーターは `send` を使わず、それを呼ぶ `case` の表を書き、この三つのどれでもない名前は拒否します。ラムダ、`:if => :x`、`"if": :x` は、メソッドを名指しするよう告げるメッセージでジェネレーターを止めます。モデルのファイルが定義していない `validate` の名前も同じです。
+
+### 独自のバリデータ
+
+```ruby
+# app/validators/goodness_validator.rb
+class GoodnessValidator < Cybertrain::RecordValidator
+  def validate(record)
+    if options[:fields].any? { |f| record.read_attribute(f) == "Evil" }
+      record.errors.add(:base, "This person is evil")
+    end
+  end
+end
+
+# app/validators/email_validator.rb
+class EmailValidator < Cybertrain::EachValidator
+  def validate_each(record, attribute, value)
+    record.errors.add(attribute, options[:message] || "is not an email") unless value.to_s.include?("@")
+  end
+end
+
+class Person
+  validates_with GoodnessValidator, fields: [:first_name, :last_name]
+  validates :email, presence: true, email: true
+  validates_each :first_name, :last_name do |record, attr, value|
+    record.errors.add(attr, "must start with upper case") if value.to_s.match?(/\A[[:lower:]]/)
+  end
+  validates_associated :notes
+end
+```
+
+`Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は Rails の `ActiveModel::Validator` と `ActiveModel::EachValidator` に当たります（`Cybertrain::Validator` という名前は組み込みのルールが使っています）。Spinel ではプログラムの実行中にクラスを名前から引けないため、gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` はモデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
+
+`validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。Spinel ではブロックの `record` がただのモデルとして型付けされるので、値は `value` か `record.read_attribute` で読み、モデル自身のリーダーは使わないでください。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
+
+順序は Rails と違います。Rails はすべてのバリデーションを宣言順に実行しますが、ここでは `validates` のルールと `validates_each` のブロックが先に実行され、そのあとに `validate` のメソッド、`validates_with` のクラス、バリデータのキー、`validates_associated` の検査が、それぞれのグループの中では宣言順に実行されます。
 
 ## 変更の追跡（dirty tracking）
 
