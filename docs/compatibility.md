@@ -171,7 +171,11 @@ header, the stream protocol).
 1. **It is its own change.** An issue first, where the design is agreed;
    then a pull request that is not also a refactoring. A structural change
    and the behaviour change it enables are two commits at least, the
-   structural one first and behaviour-preserving (as D71 did).
+   structural one first and behaviour-preserving (as D71 did). A fix that
+   makes a wrong answer right (a comparison that missed rows Rails finds,
+   a stored text Rails would not write) may be merged before its issue
+   exists, as #353 was; the issue is then filed with the pull request and
+   records what is left to agree (#356 is the model).
 2. **It is recorded where it is decided.** The design.md decision has a
    "Compatibility" paragraph: what changes, who notices, how to find the
    affected code, what to do. The row on this page changes with it.
