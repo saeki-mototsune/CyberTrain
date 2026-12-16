@@ -3,6 +3,7 @@ require "cybertrain/config"
 require "cybertrain/cast"
 require "cybertrain/logger"
 require "cybertrain/router"
+require "cybertrain/current_attributes"
 require "cybertrain/middleware/request_id"
 require "cybertrain/middleware/test_clock"
 require "cybertrain/middleware/request_logger"
@@ -302,6 +303,7 @@ module Cybertrain
     # miss or an error page never sees the previous request's locale.
     def call(ctx)
       I18n.locale = nil
+      CurrentAttributes.reset_all
       stack.call(ctx)
       nil
     end

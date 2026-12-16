@@ -636,7 +636,10 @@ test "header injection and malformed addresses are refused before connecting" do
   injected = outcome { m.deliver(to: "bob@example.org\r\nRCPT TO:<evil@example.net>", subject: "s", body: "b") }
   assert_equal "argument", injected.kind
   assert_nil injected.text.index("evil")
-  assert_equal "argument", outcome { m.deliver(to: "Bob <bob@example.org>", subject: "s", body: "b") }.kind
+  # A display name is taken (D156); an unclosed one, or one with a line break, is not.
+  assert_equal "connect", outcome { m.deliver(to: "Bob <bob@example.org>", subject: "s", body: "b") }.kind
+  assert_equal "argument", outcome { m.deliver(to: "Bob <bob@example.org", subject: "s", body: "b") }.kind
+  assert_equal "argument", outcome { m.deliver(to: "Bob\r\nBcc: x <bob@example.org>", subject: "s", body: "b") }.kind
   assert_equal "argument", outcome { m.deliver(to: "bob@example.org", subject: "s", body: "b", from: "a@example.com>") }.kind
   assert_equal "argument", outcome { m.deliver(to: "", subject: "s", body: "b") }.kind
   assert_equal "argument", outcome { m.deliver(to: " , ", subject: "s", body: "b") }.kind

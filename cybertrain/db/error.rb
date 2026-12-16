@@ -21,6 +21,16 @@ module Cybertrain
     class Error < StandardError
     end
 
+    # Raised in a {Cybertrain::DB.transaction} block to roll it back
+    # without an error, as Rails' ActiveRecord::Rollback (docs/design.md
+    # D158): the outermost transaction (or a `requires_new: true` savepoint)
+    # rolls back, keeps the exception and answers nil. A transaction nested
+    # without `requires_new` keeps it too and rolls nothing back, as in
+    # Rails. Not an {Error}.
+    # @api public
+    class Rollback < StandardError
+    end
+
     # A unique or primary key constraint refused a statement (a duplicate).
     # The message is the database's own, as for {Error}. An {Error}, so
     # rescuing {Error} still catches it.

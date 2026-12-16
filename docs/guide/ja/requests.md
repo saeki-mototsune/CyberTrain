@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: d72f0fc009ac18af1dec35e68c3c1d1a6ee7a0395d88da9453eb55d17114a1cc
+source_sha256: ef05382e5a5c5764cfe4e92940cb03ae18550f91c23ee41f21bb05edf856aade
 ---
 # リクエスト
 
@@ -59,6 +59,79 @@ resources :indicators, param: :key  # /indicators/:key、params[:key]
 `get "/old", to: redirect("/new")` は 301 を返します（別のコードなら `redirect("/new", status: 302)`）。ターゲットの `%{name}` はセグメントの値をエスケープしたものになります：`get "/old-posts/:id", to: redirect("/posts/%{id}")`。リダイレクトのルートは、`as:` を書かない限りヘルパーを持ちません。`redirect` のブロック形式には対応していません。ターゲットを計算するのはコントローラーのアクションです。
 
 パスヘルパーのキーワード引数は、渡した順にエスケープしてクエリ文字列になります：`article_path(a, page: 2)` は `/articles/3?page=2` です。値が nil ならそのキーは省かれ、Array なら要素ごとに `key[]=v` になり、Hash の値は `ArgumentError` を発生させます。`format: :json` は拡張子を（`/articles/3.json`）、`anchor: "c4"` はフラグメントを（`#c4`、最後に）付けます。キーワードがパスのセグメントを埋めることはありません。セグメントは位置引数です（`post_path(id: 3)` ではなく `post_path(3)`）。`url_for("/x", format: :csv)` は同じオプションを String に付けます。
+
+`redirect_back(fallback_location: root_path)` はリクエストの `Referer` へリダイレクトし、Referer がなければ `fallback_location` へリダイレクトします。Rails 7 と同じく、別ホストの Referer も、`allow_other_host: true` と書かない限りフォールバックへ送ります。Referer がローカルのパスであるか、その `http://` / `https://` のホストとポートがリクエストの `Host` ヘッダーと同じなら、同じホストとみなします。`redirect_back_or_to(root_path)` はフォールバックを第一引数に取る同じメソッドで、どちらも `status:`（既定は 302）を取ります。設計：[docs/design.md](../design.md) D149。
+
+### グロブと制約
+
+```ruby
+get "/files/*path", to: "files#show"                  # /files/a/b/c なら params[:path] == "a/b/c"
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # 入れ子のリソースの :article_id にも効く
+constraints(subdomain: "admin") do |admin|            # subdomain: / domain: / host:、String か Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # matches?(request) に答えるオブジェクト
+  c.get "/ops", to: "ops#index"
+end
+```
+
+`*name` セグメントは 1 つ以上のセグメントを取り、"/" でつないで
+`params[:name]` に入れます。フォーマット付きの `/files/a/b.json` は Rails と
+同じく "a/b" と json になります。グロブはルートに 1 つで、パスのどこにでも
+置けます。ヘルパーは String を取ります（`files_path_path("a/b")`、各部分を
+エスケープ）。
+
+セグメントのパターンはセグメント全体に一致する必要があります（gen がアンカー
+を付け、パターン自身のアンカーは Rails と同じく拒否）。一致しないリクエストは
+次のルートへ進みます。`subdomain:`、`domain:`、`host:` は `Host` ヘッダーと
+比べます（`admin.example.com` なら `request.subdomain` は "admin"。
+`request.domain` と `request.host` はアクションからも使えます）。String は
+完全一致、Regexp はどこかに一致すれば通ります。`get`、`post`、`patch`、
+`put`、`delete`、`resources`、`resource` の `constraints:` オプションも同じ
+Hash かオブジェクトを取り、名前を挙げたセグメントはそのルートにある必要が
+あります。
+
+Rails との違い: `config/routes.rb` はサーバーではなく `spin run gen` の中で
+動くので、制約オブジェクトは持ち越せません。gen はクラス名を書き、サーバーは
+確認するリクエストごとに `new`（引数なし）で作ります。ラムダは拒否されます
+（`matches?` を持つクラスを書いてください）。リクエスト値は `subdomain:`、
+`domain:`、`host:` だけです。
+
+### ルーティングのコンサーン
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` はルートのブロックに名前を付けます。`concerns:`（名前か Array）と
+`concerns :name` は、その場所に（リソースの下に入れ子で）Rails と同じく
+描きます。コンサーンは最初に使う行より上で定義してください。
+
+### `direct` と `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` は `homepage_url` と `homepage_path` を定義し、ブロックの String
+（ヘルパーのオプション付き）を返します。`resolve` は、そのモデルに対して
+`url_for(basket)`、`link_to(..., basket)`、`form_with(model: basket)` が
+使うルートを名指しします。動的セグメントが 1 つのルートにはレコードが渡り
+ます。どちらのブロックも `spin run gen` の中で引数なしに一度だけ動きます。
+`direct` のブロックは String を、`resolve` のブロックはルート名（`:basket`
+か `[:basket]`）を返します。Rails は URL ごとにレコードとオプションを渡して
+呼びます。設計: [docs/design.md](../design.md) D155。
 
 ## フォーマットと `respond_to`
 
@@ -124,7 +197,7 @@ module AdminGate
 end
 ```
 
-`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。
+`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。
 
 Spinel は実行されることのない `included` と `class_methods` のブロックもコンパイルするので、gen が代わりに展開します：各コンサーンを、その二つのブロックを空行にして `gen/concerns/<app/ 以下のパス>` に書き（アプリのファイルはこのコピーを読み込みます）、`gen/concerns.rb` で include する各クラスを開き直して、差し込んだ宣言と、`class_methods` のメソッドごとの転送メソッドを書きます。`class_methods` のメソッドは、コンサーン、include するクラス、その祖先のインスタンスメソッドと同じ名前にできます：転送メソッドはクラスメソッドで、gen が書くコピーはその名前のインスタンスメソッドを定義しません。コンサーンでないモジュール（`include Comparable` や、`app/*/concerns` の下にファイルのない名前）の `include` は、そのまま Ruby に任されます。そのためコンサーン名の綴り間違いは、gen のメッセージではなく、アプリの読み込み時の `NameError` になります。gen は名前を Ruby と同じように、クラス自身のモジュールから先に探すので、`module Admin` の中の `include Gate` は `Admin::Gate` を取り込みます。どのコンサーンにも届かないのに最後の部分がコンサーンの名前と同じ名前（`Admin::Gate` しかないときの `include Gate`）では gen が止まります。Ruby は別のモジュールを include するか例外を出し、コンサーンの `included` ブロックが失われるからです。
 
@@ -225,6 +298,27 @@ end
 
 `c.log_tags` で各行に何を出すかを選びます。ジョブの行とエラー報告は、それをキューに入れたリクエストの ID を持ちます（[リクエスト ID](logs-and-errors.md#request-ids)）。
 
+## リクエストごとの状態：`Current`
+
+`app/models` のクラスで `Cybertrain::CurrentAttributes` を継承したものは、Rails の `ActiveSupport::CurrentAttributes` と同じく、リクエストの残りの間だけ値を持ちます：
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb（抜粋）
+before_action { Current.user = @current_user }
+```
+
+そのあとは、モデルやヘルパー、そのリクエストからエンキューされたジョブが `Current.user` を読めます。`spin run gen` が名前ごとのリーダーとライター（`gen/concerns.rb` の末尾）と `Current.reset` を書きます。値はスレッドのものなので、どのリクエストもどのジョブの実行も何も設定されていない状態で始まり、別のスレッドからは見えません。`Current` にはテーブルがなく、モデルのスキャンはこれを対象外にします。
+
+<!-- list: points -->
+- Rails との違い：属性はクラスメソッドだけです（`Current.user`。`Current.instance.user` はありません）。`default:` はありません（gen が拒否します。`before_action` で値を設定してください）。`resets` や `before_reset` のコールバック、`Current.set(...) { }` もありません。クラスは `class` の行で親として `Cybertrain::CurrentAttributes` を書く必要があります。([D157](../design.md))
+
 ## Content Security Policy、`force_ssl` とホスト
 
 ```ruby
@@ -289,6 +383,16 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic も同じように扱えます。コントローラーに `http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index` と書くと、リクエストの名前とパスワードがどちらも一致しない限り 401（`WWW-Authenticate: Basic realm="Application"`、本文 `HTTP Basic: Access denied.`）を返す before コールバックが加わります。`realm:`、`message:`、`only:`、`except:` を取り、コンサーンの `included` ブロックにも書けます。`authenticate_or_request_with_http_basic(realm, message) { |name, password| ... }` はデコードした名前とパスワード（パスワードには `:` を含められます）をブロックに渡し、資格情報がない場合やブロックが nil か false を返した場合は 401 を返します。`authenticate_with_http_basic` はブロックに渡し、資格情報がなければ nil を返します。`request_http_basic_authentication(realm, message)` は 401 だけを返します。名前とパスワードは定数時間で比較します。Digest 認証はありません。設計：[docs/design.md](../design.md) D149。
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` は、`skip_before_action` が before コールバックを外すのと同じように、名前付きの after コールバックを外します。
 
 ## クエリ文字列とボディ
 

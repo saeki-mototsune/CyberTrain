@@ -44,10 +44,10 @@ module Cybertrain
       # @return [String]
       # @raise [ArgumentError] for an address, subject, body or boundary refused
       # @api public
-      def self.build(from, to, subject, text, html, boundary)
+      def self.build(from, to, subject, text, html, boundary, headers = "")
         sender = from.to_s
-        Mailer.check_address(sender, "from")
-        recipients = Mailer.split_recipients(to.to_s)
+        Mailer.check_mailbox(sender, "from")
+        recipients = Mailer.mailboxes(to.to_s, "to")
         title = subject.to_s
         Mailer.check_subject(title)
         plain = Mailer.normalize_body(text.to_s)
@@ -57,8 +57,9 @@ module Cybertrain
         to_header = Mailer.to_header(recipients)
         subject_header = Mailer.subject_header(title)
         out = String.new
-        out << "From: " << sender << "\r\n"
+        out << "From: " << Mailer.header_mailbox(sender) << "\r\n"
         out << to_header
+        out << headers
         out << subject_header
         out << "MIME-Version: 1.0\r\n"
         # Folded before the parameter: no header line past 78 characters
@@ -134,13 +135,13 @@ module Cybertrain
       # @return [String]
       # @raise [ArgumentError] for an address, subject, body or boundary refused
       # @api public
-      def self.build_mime(from, to, subject, text, html, attachments, boundary)
+      def self.build_mime(from, to, subject, text, html, attachments, boundary, headers = "")
         markup = html.to_s
-        return Message.build(from, to, subject, text, markup, boundary) if attachments.empty?
+        return Message.build(from, to, subject, text, markup, boundary, headers) if attachments.empty?
 
         sender = from.to_s
-        Mailer.check_address(sender, "from")
-        recipients = Mailer.split_recipients(to.to_s)
+        Mailer.check_mailbox(sender, "from")
+        recipients = Mailer.mailboxes(to.to_s, "to")
         title = subject.to_s
         Mailer.check_subject(title)
         plain = Mailer.normalize_body(text.to_s)
@@ -158,8 +159,9 @@ module Cybertrain
           end
         end
         out = String.new
-        out << "From: " << sender << "\r\n"
+        out << "From: " << Mailer.header_mailbox(sender) << "\r\n"
         out << Mailer.to_header(recipients)
+        out << headers
         out << Mailer.subject_header(title)
         out << "MIME-Version: 1.0\r\n"
         out << "Content-Type: multipart/mixed;\r\n boundary=\"" << mark << "\"\r\n"

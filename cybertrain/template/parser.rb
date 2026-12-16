@@ -464,7 +464,7 @@ module Cybertrain
         error("'#{word}' is not supported in templates") if KEYWORDS.include?(word)
         t = peek
         no_receiver_block! if op_token?(t, "{")
-        if word == "yield" || (op_token?(t, "(") && !t.spaced) || command_arg_start?(t)
+        if word == "yield" || (op_token?(t, "(") && !t.spaced) || command_arg_start?(t) || cache_array_start?(word, t)
           return parse_call(nil, word, false)
         end
         LVar.new(word, @line)
@@ -515,6 +515,15 @@ module Cybertrain
         end
       end
 
+      # `cache [:v2, post] do` (D153): the fragment helpers' key may be an
+      # Array without parentheses, as in Rails. Only for them: `items [0]`
+      # elsewhere would read a local's element as a call.
+      def cache_array_start?(word, t)
+        return false unless t.spaced && @command_depth == 0 && op_token?(t, "[")
+
+        word == "cache" || word == "cache_if" || word == "cache_unless"
+      end
+
       def parse_call(recv, name, safe)
         args = Node.list
         kw_names = Array.new(0) { "" }
@@ -531,7 +540,7 @@ module Cybertrain
             expect_op(")")
           end
           @command_depth -= 1
-        elsif command_arg_start?(t)
+        elsif command_arg_start?(t) || (recv.nil? && cache_array_start?(name, t))
           @command_depth += 1
           loop do
             parse_argument(args, kw_names, kw_values)

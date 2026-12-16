@@ -1,0 +1,8 @@
+ok   the checked-in gen output matches CurrentScan, and ModelScan leaves the class out
+ok   attributes are set and read per thread, and reset clears them
+ok   CurrentScan refuses what it cannot generate
+ok   instrument answers the block's value and calls matching subscribers with an Event
+ok   an exception from the block reaches the payload and the subscribers, then is raised
+ok   subscribe refuses an empty name and a missing block
+ok   a request starts with no CurrentAttributes and publishes process_action.action_controller
+7 tests, 34 assertions, 0 failures

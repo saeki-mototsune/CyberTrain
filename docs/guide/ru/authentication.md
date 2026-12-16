@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication пишет вход в код приложения, как Rails 8, плюс то, что даёт Devise: сброс пароля, подтверждение, блокировку, админов."
-source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
+source_sha256: c3d8a06396abff1a39632b929807b43955fe7a4da930be76d93457700df9b078
 ---
 # Аутентификация
 
@@ -52,7 +52,7 @@ class ArticlesController < ApplicationController
   allow_unauthenticated_access only: [:index, :show]
 ```
 
-`allow_unauthenticated_access(only:, except:)` — метод `Cybertrain::Controller`, это `skip_before_action :require_authentication`. На открытых страницах `resume_session` всё равно выполняется, так что шаблон читает `@current_user` (и `@current_session`) или вызывает `authenticated?`. Объекта `Current` нет.
+`allow_unauthenticated_access(only:, except:)` — метод `Cybertrain::Controller`, это `skip_before_action :require_authentication`. На открытых страницах `resume_session` всё равно выполняется, так что шаблон читает `@current_user` (и `@current_session`) или вызывает `authenticated?`. Сгенерированный код не использует объект `Current`; чтобы он был, объявите его ([состояние запроса](requests.md#per-request-state-current)).
 
 <!-- list: points -->
 - `SessionsController` (`resource :session`): `GET /session/new`, `POST /session`, `DELETE /session`. Попытки входа ограничены десятью на адрес клиента каждые три минуты и считаются в кэше, так что все процессы считают вместе; за прокси настройте [доверенные прокси](requests.md#rate-limiting-and-the-client-address).

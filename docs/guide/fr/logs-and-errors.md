@@ -1,6 +1,6 @@
 ---
 description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
-source_sha256: ec036bd9e59012f291dc4fb7b2f6ed2fea58cf42ee8d76d050d1327170b6a797
+source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
 ---
 # Journaux et signalement des erreurs
 
@@ -160,6 +160,29 @@ commence sans, quelles que soient celles du thread qui l’a lancé. Le framewor
   flux, celles de ses callbacks comprises. Les lignes de redémarrage et
   d’abandon du superviseur, journalisées sur son propre thread, n’ont pas
   d’étiquette.
+
+## Notifications
+
+`Cybertrain::Notifications` est `ActiveSupport::Notifications` de Rails&nbsp;: `instrument` exécute un bloc, puis appelle chaque abonné du nom avec un événement&nbsp;; il renvoie la valeur du bloc.
+
+```ruby
+Cybertrain::Notifications.subscribe("charge.billing") do |event|
+  Cybertrain.logger.info("charged #{event.payload[:amount]} in #{event.duration.round(1)}ms")
+end
+
+Cybertrain::Notifications.instrument("charge.billing", { amount: 300 }) do
+  gateway.charge(300)
+end
+```
+
+`subscribe` prend un nom ou une Regexp (`/\.billing\z/`) et renvoie un abonné à passer à `unsubscribe` (qui prend aussi un nom). L’événement a `name`, `payload`, `time` et `end` (millisecondes sur l’horloge monotone) et `duration` (millisecondes). Les abonnés s’exécutent sur le thread qui instrumente, après le bloc, dans l’ordre où ils se sont abonnés. Quand le bloc lève une exception, le payload reçoit `:exception` (le nom de la classe et le message) et `:exception_object`, les abonnés s’exécutent, et l’exception continue.
+
+Le framework publie deux événements sous les noms de Rails, et ne fait aucun travail pour eux tant que personne n’y est abonné&nbsp;:
+
+<!-- list: points -->
+- `process_action.action_controller`, après chaque action de contrôleur&nbsp;: `:controller`, `:action`, `:method`, `:path`, `:status`. Une action dont l’exception n’est traitée par aucun `rescue_from` ne publie rien.
+- `perform.active_job`, après chaque tentative de job&nbsp;: `:job` (son type), `:id`, `:attempt` et `:error` (`""` en cas de succès).
+- Différences avec Rails&nbsp;: pas d’événements `sql.active_record`, `render_template` ni de mailer, pas de `monotonic_subscribe` ni de bloc `subscribed`, et un abonné est un bloc (pas un objet avec `start` / `finish`). ([D157](../design.md))
 
 ## Signalement des erreurs
 

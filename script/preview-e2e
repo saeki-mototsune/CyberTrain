@@ -25,8 +25,9 @@
 #
 #  1  `cybertrain server PORT` starts; GET /articles answers 200 from cruby
 #     (X-Cybertrain-Runtime) within 5 s.
-#  2  A response comes from spinel within 300 s of the start (the bound
-#     catches a hang: the first build of the blog takes about 100 s here),
+#  2  A response comes from spinel within 600 s of the start (the bound
+#     catches a hang: since Spinel 2026.12.14 the first build of the blog
+#     takes 190-300 s on GitHub-hosted runners),
 #     and the output has `=> spinel: ready`.
 #  3  (design goal 1) A POST /articles with a short body, accepted by the
 #     binary before the save, answers 422 from cruby within 1.5 s of the
@@ -113,9 +114,9 @@ require "cybertrain/cli/dev_server"
 
 # The bounds the steps check (seconds).
 FIRST_CRUBY = 5
-FIRST_SPINEL = 300
+FIRST_SPINEL = 600
 SAVE_TO_CRUBY = 1.5
-NEXT_SPINEL = 300
+NEXT_SPINEL = 600
 STREAM_HANDOVER = 12
 LOCK_QUIET = 2
 LOCK_RELEASE = 10
@@ -123,7 +124,7 @@ RESTART = 5
 UP_TO_DATE_SPINEL = 5
 SYNTAX_ERROR = 2
 SYNTAX_FIX = 5
-BUILD_FAILS = 300
+BUILD_FAILS = 600
 INT_EXIT = 12
 UP_INTERVAL = 0.05
 # How long after the binary's first response its `=> spinel: ready` line may

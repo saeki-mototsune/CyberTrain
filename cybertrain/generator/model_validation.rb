@@ -3,6 +3,7 @@ require "cybertrain/schema"
 require "cybertrain/generator/inflector"
 require "cybertrain/ident"
 require "cybertrain/generator/model_scan"
+require "cybertrain/generator/attributes_scan"
 require "cybertrain/generator/model_naming"
 
 module Cybertrain
@@ -52,6 +53,16 @@ module Cybertrain
         @target_tables = Array.new(0) { "" }
         @through_path = ThroughPath.none
         @touch = ""
+        @singular = false
+      end
+
+      # A `has_one ..., through:` (D152): a through plan whose reader
+      # answers the first record.
+      def singular? = @singular
+
+      def singular!
+        @singular = true
+        nil
       end
 
       # A belongs_to's `touch:` ("true" or the parent's column; "" without).
@@ -239,7 +250,7 @@ module Cybertrain
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
-                  :virtual_readers, :locking_column
+                  :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -256,7 +267,32 @@ module Cybertrain
         @enums = ModelInfo.no_enums
         @virtual_attributes = Array.new(0) { "" }
         @virtual_readers = Array.new(0) { "" }
+        @normalizes = AttributesScan.no_normalizes
+        @attribute_decls = AttributesScan.no_attributes
+        @store_accessors = AttributesScan.no_stores
         @locking_column = ""
+        @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+      end
+
+      # The `accepts_nested_attributes_for` associations
+      # (ModelValidation.nested_of).
+      def assign_nested(list)
+        @nested = list
+        nil
+      end
+
+      # The plan of a nested association's name.
+      def nested_plan(name)
+        @plans.each { |p| return p if p.name == name }
+        raise ArgumentError, "no association #{name}"
+      end
+
+      # The attributes API lines, checked (ModelValidation.attributes_api_of).
+      def assign_attributes_api(normalizes, attributes, stores)
+        @normalizes = normalizes
+        @attribute_decls = attributes
+        @store_accessors = stores
+        nil
       end
 
       # The optimistic locking column (ModelValidation.locking_column_of),
@@ -358,10 +394,74 @@ module Cybertrain
                                        names, validations, counter_columns_on(table, definition, infos))
         validated.assign_secure_tokens(secure_token_columns(model, table, infos))
         validated.assign_locking_column(locking_column_of(model, table, infos))
+        validated.assign_nested(nested_of(model, plans, infos))
         validated.assign_virtual_attributes(virtual_attributes(model, table, infos, plans, false),
                                             virtual_attributes(model, table, infos, plans, true))
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
+        attributes_api_of(model, table, infos, plans, validated)
         validated
+      end
+
+      # The `normalizes`, `attribute` and `store_accessor` lines of
+      # `class_name`'s model file (D154), checked: an `attribute` or a
+      # store key is a name no column, association, enum, other attribute
+      # or framework method has; a store is a json column; a normalized
+      # name is a column (not encrypted, json or binary) or an attribute.
+      # Each refusal is ModelScan::Error with the file and line.
+      def self.attributes_api_of(class_name, table, infos, plans, validated)
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          taken = owned_names(table)
+          plans.each { |p| taken << p.name }
+          validated.enums.each { |e| taken << e.enum_attr }
+          validated.virtual_attributes.each { |v| taken << v }
+          info.attribute_decls.each do |a|
+            at = "#{info.file}:#{a.line}: attribute :#{a.name}"
+            if table.columns.any? { |c| c.name == a.name }
+              raise ModelScan::Error, "#{at}: #{a.name} is a column; its type comes from db/schema.rb"
+            end
+            check_attribute_name(at, a.name, taken)
+            taken << a.name
+          end
+          info.store_accessors.each do |st|
+            at = "#{info.file}:#{st.line}: store_accessor :#{st.store}"
+            column = table.columns.find { |c| c.name == st.store }
+            if column.nil? || column.type != :json
+              raise ModelScan::Error, "#{at}: #{st.store} is not a json column of #{table.name}"
+            end
+
+            st.keys.each do |k|
+              check_attribute_name("#{at}: :#{k}", k, taken)
+              taken << k
+            end
+          end
+          info.normalizes.each do |n|
+            n.names.each do |name|
+              at = "#{info.file}:#{n.line}: normalizes :#{name}"
+              next if info.attribute_decls.any? { |a| a.name == name }
+
+              column = table.columns.find { |c| c.name == name }
+              raise ModelScan::Error, "#{at}: #{name} is neither a column nor an attribute" if column.nil?
+              if [:json, :binary].include?(column.type) || validated.encrypted_columns.include?(name)
+                raise ModelScan::Error, "#{at}: a json, binary or encrypted column cannot be normalized"
+              end
+              if info.normalizes.count { |o| o.names.include?(name) } > 1
+                raise ModelScan::Error, "#{at}: #{name} is normalized twice"
+              end
+            end
+          end
+          validated.assign_attributes_api(info.normalizes, info.attribute_decls, info.store_accessors)
+        end
+        nil
+      end
+
+      def self.check_attribute_name(at, name, taken)
+        if taken.include?(name) || Ident.reserved_column?(name) || !Ident.column?(name)
+          raise ModelScan::Error, "#{at}: #{name} is taken (a column, an association, an enum, another attribute, " \
+                                  "a Ruby keyword or a Cybertrain::Model method)"
+        end
+        nil
       end
 
       # The `enum` lines of `class_name`'s model file (docs/design.md D136),
@@ -459,6 +559,35 @@ module Cybertrain
           values << e.enum_values[k]
         end
         nil
+      end
+
+      # The `accepts_nested_attributes_for` associations of `class_name`
+      # (D151), checked: each names a has_many or has_one of the model that
+      # is neither through: nor polymorphic, else ModelScan::Error.
+      def self.nested_of(class_name, plans, infos)
+        out = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          info.nested.each do |n|
+            at = "#{info.file}:#{n.line}: accepts_nested_attributes_for :#{n.name}"
+            found = -1
+            plans.each_with_index { |p, k| found = k if p.declared && p.name == n.name }
+            raise ModelScan::Error, "#{at}: #{class_name} has no association #{n.name}" if found < 0
+
+            plan = plans[found]
+            if plan.kind == :belongs_to
+              raise ModelScan::Error, "#{at}: nested attributes are supported for has_many and has_one only"
+            end
+            raise ModelScan::Error, "#{at}: a through: association cannot take nested attributes" if plan.through?
+            if n.update_only && plan.kind == :has_many
+              raise ModelScan::Error, "#{at}: update_only: is for a has_one"
+            end
+
+            out << n
+          end
+        end
+        out
       end
 
       # The optimistic locking column of `class_name` (D147): the model
@@ -892,7 +1021,7 @@ module Cybertrain
         associations_for(ModelNaming.model_class_name(table.name), infos).each do |a|
           if a.through_name != ""
             if owned?(a.name, taken, assoc_names)
-              raise ModelScan::Error, "#{a.file}:#{a.line}: has_many :#{a.name}: the reader #{a.name} is taken (a " \
+              raise ModelScan::Error, "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: the reader #{a.name} is taken (a " \
                                       "column, another association, a Cybertrain::Model method or a Ruby keyword); " \
                                       "rename the association and set source:"
             end
@@ -972,7 +1101,7 @@ module Cybertrain
       # is a has_many over the source's model, with no foreign key of its
       # own (declared_key? never matches it); its path says how to read it.
       def self.through_plan(definition, infos, places, a, plans, direct, throughs)
-        at = "#{a.file}:#{a.line}: has_many :#{a.name}: "
+        at = "#{a.file}:#{a.line}: #{a.kind} :#{a.name}: "
         throughs.each do |t|
           next unless t.name == a.through_name
 
@@ -1047,6 +1176,7 @@ module Cybertrain
         plan = AssociationPlan.new(:has_many, a.name, source.model, source.target_table, "", false, true, :none, true,
                                    false, "", true, notes)
         plan.set_through_path(path)
+        plan.singular! if a.kind == :has_one
         plan
       end
 

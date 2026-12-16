@@ -1,5 +1,5 @@
 ---
-source_sha256: c41892429c644cf02c1971fa2ce3355ef8a136d4477b3d3136520badd0491363
+source_sha256: 9a81d0050784d363ab3d1072a01fb8618dfb5241fb34b1e8f2831c0a3d384d7e
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -159,7 +159,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | 例外時の完全なバックトレース | クラス、メッセージ、リクエスト行、テンプレート名と行 — Spinel はバックトレースを公開していない |
 | `def new` | `def new_action`：ルート `GET /posts/new` とビュー `new.html.erb` の名前はそのままで、メソッドの名前だけが変わる |
 | `before_action { do_thing }`（暗黙の `self`） | `before_action { \|c\| c.do_thing }` — 保存したブロックに対する `instance_exec` がないので、コールバックはコントローラーやレコードを明示的に受け取る |
-| `skip_before_action :x` | 名前付きの before コールバックについては同じ（ブロックのコールバックにはスキップする名前がない）。`skip_after_action` はない |
+| `skip_before_action :x` | 名前付きの before コールバックについては同じ（ブロックのコールバックにはスキップする名前がない）。名前付きの after コールバックには `skip_after_action :x` |
 | 実行時に include される `ActiveSupport::Concern` | `app/controllers/concerns` と `app/models/concerns` のコンサーンを、`spin run gen` が include するクラスに展開する。`include` はコンサーンを指し、モデルのコンサーンの `class_methods` のメソッド名は、そのモデルのスコープや、どのモデルにもあるクラスメソッドと同じにできない（[コンサーン](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — ネストしたブロックはマッパーを明示的に受け取る |
 | `resource :session` | `SessionsController` の同じ 6 つのアクション。ブロック（`do \|session\| ... end`）でメンバールートとネストしたリソースを追加する（[ルーティング](requests.md#routing)） |
@@ -170,7 +170,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | セッションはマーシャルされた任意のオブジェクトを保持する | セッションの値は String だけで、Rails の cookie store と同じく AES-256-GCM で暗号化した cookie に入る（[Cookie とセッション](requests.md#cookies-and-the-session)） |
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |
 | 多くのデータベースアダプター | FFI による SQLite か、フレームワーク自身のクライアントによる MySQL 8.0。ビルドごとに 1 つで、`bin/NAME.rb` が require するエントリーで選ばれる（[MySQL](models.md#mysql)） |
-| `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | `Article.transaction { \|c\| ... }` は接続を渡して nil を返す。抜けるには例外を出す。ネストした呼び出しは外側のトランザクションに合流し、セーブポイントはない（[トランザクション](models.md#transactions)） |
+| `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。`Cybertrain::DB::Rollback` を使い、ブロックには接続が渡される（[トランザクション](models.md#transactions)） |
 | `has_many :through`、enum、STI、ポリモーフィック関連 | STI は実装されていない。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか一行の宣言から作られ、`dependent:`、`counter_cache:`、読み取り専用で一段の `has_many ... through:`（`has_one :through` はない）、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](models.md#associations)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | Spinel のメソッドは戻り値の型がひとつなので、型付きの版になる：`pluck_int` とその仲間、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`。Time の範囲は `where_between`（[`where` を超えるクエリ](models.md#querying-beyond-where)） |
 | 任意のカラム名。関連付けが `errors` を覆い隠せる | ASCII の識別子のみ。フレームワークのメソッドや Ruby のキーワードと同じ名前のカラムは `<column>_column` として生成され、衝突する関連付けは代わりの名前で生成される（[カラム名](models.md#column-names)） |

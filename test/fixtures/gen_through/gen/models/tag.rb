@@ -189,6 +189,8 @@ class Tag < Cybertrain::Model
     @name__saved_was = @name__was
     @taggings_preloaded = nil
     @posts_preloaded = nil
+    @posts__ids_pending = Array.new(0) { 0 }
+    @posts__ids_replace = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -223,6 +225,7 @@ class Tag < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :post_ids then assign_post_ids__assoc(value)
     end
     nil
   end
@@ -385,6 +388,7 @@ class Tag < Cybertrain::Model
 
   def taggings
     rel = TaggingRelation.new("taggings").where(tag_id: @id)
+    rel.association_owner!(self, "taggings", false)
     return rel if @taggings_preloaded.nil?
 
     rel.preloaded(@taggings_preloaded)
@@ -398,6 +402,7 @@ class Tag < Cybertrain::Model
   # has_many :posts, through: :taggings, source: :post (Tagging#post)
   def posts
     rel = PostRelation.new("posts").where_sql("`posts`.`id` IN (SELECT `post_id` FROM `taggings` WHERE `tag_id` = ?)", [@id])
+    rel.association_owner!(self, "posts", true)
     return rel if @posts_preloaded.nil?
 
     rel.preloaded(@posts_preloaded)
@@ -448,5 +453,97 @@ class Tag < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/tag.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def tagging_ids = self.taggings.ids
+
+  def post_ids
+    return @posts__ids_pending.dup if @id == 0 || @posts__ids_replace
+
+    self.posts.ids
+  end
+
+  def post_ids=(value)
+    assign_post_ids__assoc(value)
+  end
+
+  def assign_post_ids__assoc(value)
+    wanted = Cybertrain::Model.collection_ids(value)
+    if @id == 0
+      @posts__ids_pending = wanted
+      @posts__ids_replace = true
+      return nil
+    end
+    if Cybertrain::DB.in_transaction?
+      replace_posts__assoc(wanted)
+    else
+      Cybertrain::DB.transaction { |_c| replace_posts__assoc(wanted) }
+    end
+    nil
+  end
+
+  def replace_posts__assoc(wanted)
+    current = TaggingRelation.new("taggings").where(tag_id: @id).pluck_int(:post_id)
+    gone = current.select { |x| !wanted.include?(x) }
+    TaggingRelation.new("taggings").where(tag_id: @id).where(post_id: gone).delete_all unless gone.empty?
+    wanted.each { |x| add_posts__assoc(x) unless current.include?(x) }
+    @posts_preloaded = nil
+    nil
+  end
+
+  def add_posts__assoc(id)
+    row = Tagging.new
+    row.write_attribute(:tag_id, @id)
+    row.write_attribute(:post_id, id)
+    row.save!
+    @posts_preloaded = nil
+    nil
+  end
+
+  def collection_add__assoc(name, id)
+    case name
+    when "posts"
+      if @id == 0
+        @posts__ids_pending << id unless @posts__ids_pending.include?(id)
+      else
+        add_posts__assoc(id)
+      end
+    else
+      raise ArgumentError, "#{model_name} cannot add to #{name}"
+    end
+    nil
+  end
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "taggings"
+      TaggingRelation.new("taggings").where(tag_id: @id).where(id: id).update_all(tag_id: nil)
+      @taggings_preloaded = nil
+    when "posts"
+      if @id == 0
+        @posts__ids_pending.delete(id)
+      else
+        TaggingRelation.new("taggings").where(tag_id: @id).where(post_id: id).delete_all
+      end
+      @posts_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
+  end
+
+  def collections_pending__assoc?
+    @posts__ids_replace || !@posts__ids_pending.empty?
+  end
+
+  def save_collections__assoc
+    if @posts__ids_replace
+      replace_posts__assoc(@posts__ids_pending)
+    else
+      @posts__ids_pending.each { |x| add_posts__assoc(x) }
+    end
+    @posts__ids_pending = Array.new(0) { 0 }
+    @posts__ids_replace = false
+    nil
   end
 end

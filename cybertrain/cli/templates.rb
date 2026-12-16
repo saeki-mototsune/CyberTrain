@@ -551,8 +551,9 @@ module Cybertrain
 
           - Relation methods change the receiver and return it. Branch from a
             shared base with `base.dup.where(...)`.
-          - `Model.transaction { |conn| ... }` returns nil; leave it by
-            raising. Nested calls join the outer transaction (no savepoints).
+          - `Model.transaction { |conn| ... }` returns the block's value;
+            `raise Cybertrain::DB::Rollback` rolls back quietly; nested calls
+            join the outer one unless `requires_new: true` (a savepoint).
           - Typed queries: `pluck_int`, `pluck_str`, `pluck_float`,
             `maximum_int`, `sum_float_by`, ... instead of `pluck`, `maximum`,
             `sum`.
@@ -1613,6 +1614,8 @@ module Cybertrain
         safe_redirect_path apply_validators validator_key validator_time strip_weak
         respond_to head_not_acceptable send_rendered format_template_path apply_vary_accept
         authenticate_with_http_token authenticate_or_request_with_http_token request_http_token_authentication
+        authenticate_with_http_basic authenticate_or_request_with_http_basic request_http_basic_authentication
+        http_basic_authenticate_or_request_with redirect_back redirect_back_or_to
 
         apply_rate_limit rate_limit_key
         record_not_found resume_session require_authentication require_admin

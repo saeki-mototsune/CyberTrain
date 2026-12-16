@@ -144,8 +144,9 @@ Models
 
 - Relation methods change the receiver and return it. Branch from a
   shared base with `base.dup.where(...)`.
-- `Model.transaction { |conn| ... }` returns nil; leave it by
-  raising. Nested calls join the outer transaction (no savepoints).
+- `Model.transaction { |conn| ... }` returns the block's value;
+  `raise Cybertrain::DB::Rollback` rolls back quietly; nested calls
+  join the outer one unless `requires_new: true` (a savepoint).
 - Typed queries: `pluck_int`, `pluck_str`, `pluck_float`,
   `maximum_int`, `sum_float_by`, ... instead of `pluck`, `maximum`,
   `sum`.

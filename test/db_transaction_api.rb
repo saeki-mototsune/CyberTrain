@@ -436,4 +436,89 @@ test "a controller action runs DB.with and DB.transaction; a raise in the action
   DB.disconnect
 end
 
+# D158: the block's value, Cybertrain::DB::Rollback and requires_new
+# savepoints.
+test "DB.transaction and Model.transaction answer the block's value" do
+  connect_notes
+  count = DB.transaction do |c|
+    add_note(c, "one")
+    41 + 1
+  end
+  assert_equal 42, count
+  title = DbTransactionApiNote.transaction { |c| "t-#{c.execute("SELECT COUNT(*) AS n FROM notes")[0]["n"]}" }
+  assert_equal "t-1", title
+  DB.disconnect
+end
+
+test "Rollback rolls the outermost transaction back quietly and answers nil" do
+  connect_notes
+  result = DB.transaction do |c|
+    add_note(c, "lost")
+    raise Cybertrain::DB::Rollback
+  end
+  assert_nil result
+  assert_equal 0, note_count
+  refute Cybertrain::DB::Rollback.new.is_a?(Cybertrain::DB::Error)
+  DB.transaction { |c| add_note(c, "after") }
+  assert_equal 1, note_count
+  DB.disconnect
+end
+
+test "Rollback in a nested call without requires_new rolls nothing back, as in Rails" do
+  connect_notes
+  answered = DB.transaction { |c| rollback_nested_plain(c) }
+  assert_equal "nil", answered
+  assert_equal 2, note_count
+  DB.disconnect
+end
+
+# The nested calls in a method, as nested_same_connection (NOTES rule 68):
+# what each savepoint answered, joined.
+def savepoint_steps(outer)
+  add_note(outer, "outer")
+  failed = begin
+    DB.transaction(requires_new: true) do |d|
+      add_note(d, "inner")
+      raise "boom"
+    end
+    "no raise"
+  rescue RuntimeError => e
+    e.message
+  end
+  kept = DB.transaction(requires_new: true) do |d|
+    add_note(d, "kept")
+    "kept"
+  end
+  quiet = DbTransactionApiNote.transaction(requires_new: true) do |d|
+    add_note(d, "quiet")
+    raise Cybertrain::DB::Rollback
+  end
+  "#{failed} #{kept} #{quiet.nil? ? "nil" : "value"}"
+end
+
+def rollback_nested_plain(outer)
+  add_note(outer, "outer")
+  inner = DB.transaction do |d|
+    add_note(d, "inner")
+    raise Cybertrain::DB::Rollback
+  end
+  inner.nil? ? "nil" : "value"
+end
+
+test "requires_new: true makes a savepoint: an exception rolls back to it, the outer part commits" do
+  connect_notes
+  steps = DB.transaction { |c| savepoint_steps(c) }
+  assert_equal "boom kept nil", steps
+  titles = DB.with { |c| c.execute("SELECT title FROM notes ORDER BY id").map { |r| r["title"].to_s } }
+  assert_equal ["outer", "kept"], titles
+  DB.disconnect
+end
+
+test "requires_new: true outermost is a plain transaction" do
+  connect_notes
+  DB.transaction(requires_new: true) { |c| add_note(c, "one") }
+  assert_equal 1, note_count
+  DB.disconnect
+end
+
 Cybertrain::Test.run!

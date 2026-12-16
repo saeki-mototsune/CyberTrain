@@ -1,0 +1,7 @@
+ok   email_address_with_name quotes or encodes the name
+ok   names with CR or LF, text after > and bad addresses are refused
+ok   cc, bcc and reply_to: the envelope has every recipient, the headers no Bcc
+ok   a Bcc-only message has no To header; an HTML message carries Cc too
+ok   interceptors change or stop a delivery, observers see what was delivered
+ok   previews: the scan, the registrations and the pages
+6 tests, 39 assertions, 0 failures

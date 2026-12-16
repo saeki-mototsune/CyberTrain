@@ -550,6 +550,7 @@ class Person < Cybertrain::Model
 
   def notes
     rel = NoteRelation.new("notes").where(person_id: @id)
+    rel.association_owner!(self, "notes", false)
     return rel if @notes_preloaded.nil?
 
     rel.preloaded(@notes_preloaded)
@@ -619,6 +620,19 @@ class Person < Cybertrain::Model
     end
     if self.check_related?
       add_associated_error(:mentor) if !self.mentor.nil? && !self.mentor.valid?
+    end
+    nil
+  end
+
+  def note_ids = self.notes.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "notes"
+      NoteRelation.new("notes").where(person_id: @id).where(id: id).update_all(person_id: nil)
+      @notes_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
     end
     nil
   end

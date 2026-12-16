@@ -28,7 +28,8 @@ module Cybertrain
       # RESERVED_CLASS_METHODS, which gen refuses (copied: the CLI loads
       # no generator file but the inflector; script/check-reserved-names
       # keeps the copy equal).
-      RESERVED = ["action_name", "attachments", "mail", "mailer_class_name", "mailer_default_from",
+      RESERVED = ["action_name", "attachments", "email_address_with_name", "mail", "mailer_class_name",
+                  "mailer_default_from",
                   "mailer_layout", "mailer_path", "mailer_result", "mailer_setup", "params", "view_assigns",
                   "default", "default_subject", "layout", "new", "with"]
 

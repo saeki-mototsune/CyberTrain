@@ -512,6 +512,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
 
       def comments
         rel = CommentRelation.new("comments").where(post_id: @id)
+        rel.association_owner!(self, "comments", false)
         return rel if @comments_preloaded.nil?
 
         rel.preloaded(@comments_preloaded)
@@ -566,6 +567,19 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       def validation_condition?(name)
         raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/post.rb declares (write if: :#{name} on the validates line)" unless name.nil?
         false
+      end
+
+      def comment_ids = self.comments.ids
+
+      def collection_delete__assoc(name, id)
+        case name
+        when "comments"
+          CommentRelation.new("comments").where(post_id: @id).where(id: id).update_all(post_id: nil)
+          @comments_preloaded = nil
+        else
+          raise ArgumentError, "#{model_name} cannot delete from #{name}"
+        end
+        nil
       end
     end
   RUBY
@@ -3148,12 +3162,12 @@ test "an association line that is not one line of literal options raises with th
 end
 
 test "an unknown option, a wrong value or a repeated association raises with the file and line" do
-  assert_equal "app/models/post.rb:3: has_one :cover: unknown option through: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, as:)", association_error("has_one :cover, through: :posts")
+  assert_equal "app/models/post.rb:3: has_one :cover: unknown option counter_cache: (has_one takes dependent:, " \
+               "class_name:, foreign_key:, through:, source:, as:)", association_error("has_one :cover, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_many :comments: unknown option counter_cache: (has_many takes " \
                "dependent:, class_name:, foreign_key:, through:, source:, as:)", association_error("has_many :comments, counter_cache: true")
   assert_equal "app/models/post.rb:3: has_one :cover: unknown option optional: (has_one takes dependent:, " \
-               "class_name:, foreign_key:, as:)", association_error("has_one :cover, optional: true")
+               "class_name:, foreign_key:, through:, source:, as:)", association_error("has_one :cover, optional: true")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option dependent: (belongs_to takes class_name:, " \
                "foreign_key:, optional:, counter_cache:, polymorphic:, touch:)", association_error("belongs_to :blog, dependent: :destroy")
   assert_equal "app/models/post.rb:3: belongs_to :blog: unknown option inverse_of: (belongs_to takes " \
@@ -3387,6 +3401,7 @@ test "a has_many reader is created preloaded from its cache; includes fills the 
   assert_includes user, indent_body(<<~'RUBY')
     def posts
       rel = PostRelation.new("posts").where(user_id: @id)
+      rel.association_owner!(self, "posts", false)
       return rel if @posts_preloaded.nil?
 
       rel.preloaded(@posts_preloaded)
@@ -4212,6 +4227,64 @@ test "unique_value_taken? of a model with encrypted columns raises on one before
       if case_sensitive || value.nil?
   RUBY
   refute emit_for("posts").include?("uniqueness on an encrypted column")
+end
+
+test "accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)" do
+  user = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n",
+                               "has_many :posts, dependent: :nullify\n  accepts_nested_attributes_for :posts, :profile\n")
+  source = assoc_emit("user", assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, user))
+  assert_includes source, "when :posts_attributes then assign_posts_attributes__nested(value)"
+  assert_includes source, "when :profile_attributes then assign_profile_attributes__nested(value)"
+  assert_includes source, "def save_nested__nested"
+  bad = ["accepts_nested_attributes_for :posts, limit: 3", "accepts_nested_attributes_for :posts, reject_if: :x"]
+  bad.each do |line|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", src) }
+    assert_includes msg, "accepts_nested_attributes_for takes"
+  end
+  refused = { "accepts_nested_attributes_for :nope" => "has no association nope",
+              "accepts_nested_attributes_for :posts, update_only: true" => "update_only: is for a has_one" }
+  refused.each do |line, want|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    infos = assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, src)
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(assoc_schema, infos) }
+    assert_includes msg, want
+  end
+  comment = ASSOC_COMMENT_SOURCE.sub("belongs_to :post, counter_cache: true\n",
+                                     "belongs_to :post, counter_cache: true\n  accepts_nested_attributes_for :post\n")
+  infos = assoc_infos(ASSOC_POST_SOURCE, comment, ASSOC_USER_SOURCE)
+  msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(assoc_schema, infos) }
+  assert_includes msg, "has_many and has_one only"
+end
+
+test "attributes API: the generated methods and the refused declarations (D154)" do
+  user = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n",
+                               "has_many :posts, dependent: :nullify\n  normalizes :name, with: -> n { n.strip }\n" \
+                               "  attribute :admin, :boolean, default: false\n")
+  source = assoc_emit("user", assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, user))
+  assert_includes source, "when :name then @name = User.normalize_name__norm(Cybertrain::Cast.str(value))"
+  assert_includes source, "def self.normalize_name__norm(n)"
+  assert_includes source, "@admin = Cybertrain::Cast.bool_or_nil(false)"
+  assert_includes source, "def normalize_where_value__norm(name, value)"
+  scan_refused = { "attribute :x, :money" => "the type is one of",
+                   "attribute :x, :integer, default: Time.now" => "default: takes a literal",
+                   "normalizes :name" => "normalizes takes attribute Symbols and with:",
+                   "store_accessor :settings" => "store_accessor takes the json column and at least one key" }
+  scan_refused.each do |line, want|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", src) }
+    assert_includes msg, want
+  end
+  refused = { "attribute :name, :string" => "name is a column",
+              "store_accessor :name, :theme" => "name is not a json column of users",
+              "normalizes :nope, with: -> v { v }" => "nope is neither a column nor an attribute",
+              "attribute :posts, :integer" => "posts is taken" }
+  refused.each do |line, want|
+    src = ASSOC_USER_SOURCE.sub("has_many :posts, dependent: :nullify\n", "has_many :posts, dependent: :nullify\n  #{line}\n")
+    infos = assoc_infos(ASSOC_POST_SOURCE, ASSOC_COMMENT_SOURCE, src)
+    msg = assert_raises("ModelScan::Error") { Cybertrain::Gen::ModelsEmitter.outputs(assoc_schema, infos) }
+    assert_includes msg, want
+  end
 end
 
 Cybertrain::Test.run!

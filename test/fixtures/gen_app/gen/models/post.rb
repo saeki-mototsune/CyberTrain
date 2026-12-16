@@ -832,6 +832,7 @@ class Post < Cybertrain::Model
 
   def comments
     rel = CommentRelation.new("comments").where(post_id: @id)
+    rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -902,6 +903,19 @@ class Post < Cybertrain::Model
 
   def run_custom_validations(context)
     self.title_not_reserved if self.published?
+    nil
+  end
+
+  def comment_ids = self.comments.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "comments"
+      CommentRelation.new("comments").where(post_id: @id).where(id: id).destroy_all
+      @comments_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
     nil
   end
 end

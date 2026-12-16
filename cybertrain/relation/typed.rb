@@ -187,6 +187,61 @@ module Cybertrain
       rec
     end
 
+    # A new record with this relation's `where` equality values and
+    # `attrs` (D152, Rails' scope_for_create): `post.comments.build(body:
+    # "x")` has its post_id.
+    def build(attrs = {})
+      h = Cybertrain::Cast.empty_hash
+      create_with_attrs.each { |k, v| h[k] = v }
+      attrs.each { |k, v| h[k.to_s] = v }
+      build_record(h)
+    end
+
+    # build, then save; a has_many :through also writes the middle row.
+    # Answers the record, saved or not (its errors say why).
+    def create(attrs = {})
+      rec = build(attrs)
+      association_owner.collection_add__assoc(association_name, rec.id) if rec.save && association_through?
+      rec
+    end
+
+    # build, then save!.
+    def create!(attrs = {})
+      rec = build(attrs)
+      rec.save!
+      association_owner.collection_add__assoc(association_name, rec.id) if association_through?
+      rec
+    end
+
+    # `post.comments << comment` (D152): sets the key (the relation's
+    # `where` values) and saves the record; `post.tags << tag` saves a new
+    # tag and writes the middle row (on the owner's save when the owner is
+    # new). Answers self.
+    def <<(rec)
+      owner = association_owner
+      if association_through?
+        rec.save! if rec.new_record?
+        owner.collection_add__assoc(association_name, rec.id)
+        return self
+      end
+      if owner.new_record?
+        raise ArgumentError, "#{association_name} <<: the #{owner.model_name} is not saved yet; save it first"
+      end
+
+      create_with_attrs.each { |k, v| rec.write_attribute(k.to_sym, v) }
+      rec.save
+      self
+    end
+
+    # `post.comments.delete(comment)` (D152): the owner's dependent:
+    # strategy for a has_many (destroy, delete, else the key set to NULL);
+    # the middle rows for a has_many :through. Answers nil (Rails answers
+    # the records; NOTES rule 34 keeps one return type per name).
+    def delete(rec)
+      association_owner.collection_delete__assoc(association_name, rec.id)
+      nil
+    end
+
     def find_or_create_by(h)
       rec = find_by(h)
       return rec unless rec.nil?

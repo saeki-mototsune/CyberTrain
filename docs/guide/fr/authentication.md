@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: ea319348531bb9b09c6bef6c76fcfc4e213c63d52864c1beff44f3f155e24790
+source_sha256: c3d8a06396abff1a39632b929807b43955fe7a4da930be76d93457700df9b078
 ---
 # Authentification
 
@@ -52,7 +52,7 @@ class ArticlesController < ApplicationController
   allow_unauthenticated_access only: [:index, :show]
 ```
 
-`allow_unauthenticated_access(only:, except:)` est une méthode de `Cybertrain::Controller`, un `skip_before_action :require_authentication`. `resume_session` s’exécute encore sur les pages ouvertes, si bien qu’un template lit `@current_user` (et `@current_session`), ou appelle `authenticated?`. Il n’y a pas d’objet `Current`.
+`allow_unauthenticated_access(only:, except:)` est une méthode de `Cybertrain::Controller`, un `skip_before_action :require_authentication`. `resume_session` s’exécute encore sur les pages ouvertes, si bien qu’un template lit `@current_user` (et `@current_session`), ou appelle `authenticated?`. Le code généré n’utilise pas d’objet `Current`&nbsp;; pour en avoir un, déclarez-le ([état par requête](requests.md#per-request-state-current)).
 
 <!-- list: points -->
 - `SessionsController` (`resource :session`)&nbsp;: `GET /session/new`, `POST /session`, `DELETE /session`. Les tentatives de connexion sont limitées à dix par adresse cliente toutes les trois minutes, comptées dans le cache, de sorte que tous les processus comptent ensemble&nbsp;; derrière un proxy, configurez les [proxys de confiance](requests.md#rate-limiting-and-the-client-address).

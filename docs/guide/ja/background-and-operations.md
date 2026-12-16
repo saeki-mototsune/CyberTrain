@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 3590554b9e7fb2d8590a415b258dbfcce1d1e79c45bde4c8de6060ecc7c8548d
+source_sha256: 13587215a66676bc437867407ac9668158cce2384b3b425c46a6f6531e3584d3
 ---
 # バックグラウンド処理と運用
 
@@ -204,6 +204,25 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 - **掃除。** ジョブが読み込まれていれば、このファイルを require すると、定期タスク `"cybertrain cache prune"` が登録されます。これは `cache_prune_interval` 秒（300、`CYBERTRAIN_CACHE_PRUNE_INTERVAL`）ごとに、期限の切れた行を 1 文あたり 1000 行ずつ消します。ジョブがなければキャッシュが自分で掃除します：プロセスの最初の書き込みと、`cache_prune_interval` ごとの最初の書き込みが、期限の切れた行を最大 1000 行消します。間隔はファイルを require したときに読まれます。環境変数を設定するか、require より前に実行される `Cybertrain.configure` のブロックで `c.cache_prune_interval` を設定してください。`Cache.prune(now)` はテスト用の入り口です。
 
 まだないもの：キャッシュ専用のデータベースファイル、サイズの上限、メモリ上のストア。設計：`docs/design.md` D54。
+
+### フラグメントキャッシュ
+
+テンプレートの `cache` ヘルパーは、Rails のフラグメントキャッシュと同じく、ブロックの HTML をこのキャッシュに保持します：
+
+```erb
+<% cache @article do %>
+  <h1><%= @article.title %></h1>
+  <% @article.comments.each do |comment| %>
+    <% cache comment do %>
+      <%= render "comments/comment", comment: comment %>
+    <% end %>
+  <% end %>
+<% end %>
+```
+
+キーは `views/<テンプレート>:<ダイジェスト>/<キー>` です。テンプレートの名前、そのソースのダイジェスト（編集したテンプレートが古いフラグメントを返さないように）、そしてキーで、キーはレコードなら `cache_key_with_version`（`articles/3-20261215090000123456`：テーブル、id、マイクロ秒までの `updated_at`。新しいレコードは `articles/new`）、Array なら各部分を `/` でつないだもの（`cache ["v2", @article]`）、String ならその文字列です。キーが変わらない間は保存した HTML を返し、ブロックは実行しません。レコードを保存すると `updated_at` が変わり、キーも変わります。コメントの `belongs_to :article, touch: true` はコメントが変わると記事を touch するので、外側のフラグメントは、まだ有効な内側のフラグメントを囲んでもう一度描画されます（ロシアンドールキャッシュ）。オプションは `expires_in:`（秒）と `skip_digest: true` です。`cache_if cond, key do` と `cache_unless` は条件が許すときだけキャッシュします。
+
+`perform_caching` は本番でオン、それ以外ではオフです（`CYBERTRAIN_PERFORM_CACHING=1` でオン）。オフのときブロックは毎回描画されます。Rails との違い：ダイジェストはテンプレート自身のソースだけを対象にし、描画するパーシャルは含みません（パーシャルだけを変えたときはキーを変えてください、`cache ["v2", @article]`）。コレクションのキャッシュ（`render collection:, cached: true`）はありません。フラグメントはほかの値と同じく `cybertrain_cache` に入ります（`docs/design.md` D153）。
 
 ## コンソール
 

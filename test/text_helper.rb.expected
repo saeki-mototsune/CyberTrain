@@ -1,0 +1,8 @@
+ok   sanitize keeps the allowed tags and attributes and drops the rest
+ok   sanitize drops URL attributes with other schemes
+ok   sanitize escapes stray markup and closes what is left open
+ok   strip_tags and strip_links
+ok   simple_format makes paragraphs and line breaks
+ok   highlight, excerpt and word_wrap
+ok   url_encode and cycle
+7 tests, 45 assertions, 0 failures

@@ -1,6 +1,6 @@
 ---
 description: "Исходящие соединения CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket.subscribe и почта через Mailer."
-source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
+source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -525,8 +525,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   в остальных случаях или когда строка длиннее 998 байт. `Message-ID` не
   добавляется (серверы отправки добавляют его сами).
 - **Что отвергается** с `ArgumentError` до подключения: адрес, который не
-  является голым ASCII `local@domain` (без отображаемого имени, без `<>`,
-  пробелов, запятых, кавычек, CR и LF; не более 254 байт), тема с CR, LF или
+  является ни голым ASCII `local@domain` (без `<>`, пробелов, запятых,
+  кавычек, CR и LF; не более 254 байт), ни `Name <local@domain>`
+  ([отображаемые имена](#cc-bcc-display-names-interceptors-and-previews)), тема с CR, LF или
   NUL (внедрение заголовков) или длиннее 998 байт, тело, которое не является
   допустимым UTF-8 или содержит NUL, больше 100 получателей. `to:` принимает
   один адрес или несколько, разделённых запятыми.
@@ -539,9 +540,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `cybertrain/mailer/later`. `cybertrain generate authentication` пишет два
   модуля ([Сброс пароля](authentication.md#password-reset)) и добавляет обе
   строки.
-- **Пока нет:** отображаемых имён, заголовков `Cc`/`Bcc`/`Reply-To` (вместо
-  этого отправляйте нескольким получателям), AUTH LOGIN/CRAM-MD5, адресов
-  SMTPUTF8, конвейеризации. `deliver` выполняется в вызывающем потоке —
+- **Пока нет:** AUTH LOGIN/CRAM-MD5, адресов SMTPUTF8, конвейеризации. `deliver` выполняется в вызывающем потоке —
   зелёном потоке, как запрос.
 
 ### HTML-письма
@@ -718,4 +717,62 @@ end
 считают письма в очереди через `assert_enqueued_emails`
 ([Тестирование почты](testing.md#testing-mail)).
 
-Проектное решение: [docs/design.md](../design.md) D27, D57 и D98.
+### Cc, Bcc, отображаемые имена, перехватчики и превью
+
+```ruby
+mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ada@example.com>"
+     cc: "team@example.com", bcc: "audit@example.com",
+     reply_to: "Help Desk <help@example.com>", subject: "Welcome")
+
+class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+  def self.delivering_email(message)
+    message.mail_to = "sandbox@example.com"
+    message.mail_cc = ""
+    message.mail_bcc = ""
+  end
+end
+Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+```
+
+- `cc:`, `bcc:` и `reply_to:` принимают `mail`, `Mailer.deliver`,
+  `deliver_later` и `MailMessage.new`, как `to:`: один адрес или несколько
+  через запятую. Каждый адрес To, Cc и Bcc получает `RCPT TO` (всего не
+  более 100); заголовки `Cc` и `Reply-To` пишутся, `Bcc` — никогда. У письма
+  могут быть только получатели Bcc (тогда у него нет заголовка `To`).
+- У любого адреса может быть отображаемое имя: `Ada Lovelace
+  <ada@example.com>` или `"Lovelace, Ada" <ada@example.com>`, когда в имени
+  есть запятая или другой спецсимвол. `email_address_with_name(address,
+  name)` (в мейлере и `Cybertrain::Mailer.email_address_with_name`) пишет
+  его, беря имя в кавычки при необходимости. Не-ASCII имя кодируется по
+  RFC 2047 в заголовке; в конверт SMTP идёт голый адрес. Имя не может
+  содержать CR, LF или NUL и быть длиннее 200 байт.
+- `Mailer.register_interceptor(klass)` вызывает
+  `klass.delivering_email(message)` перед каждой доставкой (`deliver_now`,
+  задача `deliver_later` и тестовые доставки), а `register_observer(klass)`
+  вызывает `klass.delivered_email(message)` после неё. Перехватчик может
+  менять `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to` и `mail_subject`
+  или выставить `mail_perform_deliveries = false`, чтобы ничего не
+  отправлять (`perform_deliveries` в Rails). Регистрируйте их один раз при
+  загрузке.
+- **Превью.** Класс в `test/mailers/previews`, чьи публичные методы
+  отвечают письмом, — это превью, как в Rails:
+
+  ```ruby
+  # test/mailers/previews/user_mailer_preview.rb
+  class UserMailerPreview < Cybertrain::MailerPreview
+    def welcome
+      UserMailer.welcome(User.first)
+    end
+  end
+  ```
+
+  В разработке `/cybertrain/mailers` перечисляет их, а
+  `/cybertrain/mailers/user_mailer/welcome` показывает заголовки, HTML-часть
+  и текстовую часть. Spinel не может перечислить методы класса во время
+  работы, поэтому `spin run gen` читает файлы (публичные методы без
+  параметров до `private`) и пишет регистрации в конец `gen/mailers.rb`.
+  Страницы отдаются только в разработке; в остальных средах этот путь —
+  обычный маршрут. Путь в Rails — `/rails/mailers`, и Rails ещё умеет
+  переключать части и выбирать локаль, чего на этой странице нет.
+
+Проектное решение: [docs/design.md](../design.md) D27, D57, D98 и D156.

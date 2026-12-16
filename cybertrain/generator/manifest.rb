@@ -5,6 +5,7 @@ require "cybertrain/generator/model_scan"
 require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
+require "cybertrain/generator/mailer_preview_scan"
 
 module Cybertrain
   module Gen
@@ -87,6 +88,9 @@ module Cybertrain
         lines << "../#{mailer_base}" if mailers.include?(mailer_base)
         mailers.each { |f| lines << "../#{f}" unless f == mailer_base }
         mailer_classes = !MailerScan.scan_dir("#{root}/app/mailers").empty?
+        # The mailer previews (test/mailers/previews, D156), whose
+        # registrations end gen/mailers.rb.
+        MailerPreviewScan.files(root).each { |f| lines << "../#{f}" } if mailer_classes
         lines << "mailers" if mailer_classes
         # The concerns before the classes that include them, each after
         # the concerns it includes.

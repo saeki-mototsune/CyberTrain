@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
+source_sha256: 245b6e6a7051d79af7dace572c37ee4fdbe52ca27acc3dc5c12004fb947552a1
 ---
 # 設定
 
@@ -49,6 +49,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`：アプリケーションのゾーン。`Asia/Tokyo` のような IANA の名前で、`Time.zone`、日と月の境界、`Date.current`、`l` と `time_tag` に使う（[タイムゾーン](#time-zones)を参照）。システムの zoneinfo にないゾーンでは起動が止まる |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | 設定しなければ `time_zone`：`tz:` のない `Scheduler.cron` のタスクを読むゾーン。IANA の名前（[タイムゾーン](#time-zones)を参照）。システムの zoneinfo にないゾーンでは起動が止まる |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`：[ジョブページ](background-and-operations.md#the-jobs-page-and-the-jobs-command)のリストごとの行数。1 以上 |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | 本番では `true`、それ以外では `false`。`1` か `true` でオン。テンプレートの `cache` ヘルパーが[フラグメント](background-and-operations.md#fragment-caching)を保存するかどうか。オフならブロックは毎回描画される |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`：[キャッシュ](background-and-operations.md#the-cache-store)の期限切れの行を掃除する間隔の秒数。1 以上。`cybertrain/jobs` があるときは、定期的な掃除のタスクが登録されるときに一度だけ読まれる。これは両方が require される時点で、`config/app.rb` の実行より前なので、変数で設定する。ジョブがないときはキャッシュへの書き込みのたびに読まれるので、`c.cache_prune_interval` も効く |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`：各 WebSocket フィードの状態の行を書く間隔の秒数（[フィードのヘルス](realtime.md#feed-health)を参照）。1 以上 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`：期間内のフィードのスレッドの再起動の回数。これを超えてまた死ぬと、`feeds` のプロセスは終了ステータス 1 で終わる（[WebSocket フィードを購読する](external-services.md#consuming-websocket-feeds)を参照）。1 以上 |

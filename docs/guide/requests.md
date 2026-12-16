@@ -96,6 +96,84 @@ Keywords never fill a path segment: segments are positional arguments
 (`post_path(3)`, not `post_path(id: 3)`). `url_for("/x", format: :csv)`
 appends the same options to a String.
 
+`redirect_back(fallback_location: root_path)` redirects to the request's
+`Referer`, or to `fallback_location` when there is none; as in Rails 7, a
+Referer on another host goes to the fallback too unless the call says
+`allow_other_host: true`. A Referer is on this host when it is a local path
+or its `http://` / `https://` host and port are the request's `Host` header.
+`redirect_back_or_to(root_path)` is the same with the fallback as its first
+argument, and both take `status:` (302 by default). Design:
+[docs/design.md](../design.md) D149.
+
+### Globs and constraints
+
+```ruby
+get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" for /files/a/b/c
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # also :article_id of nested resources
+constraints(subdomain: "admin") do |admin|            # subdomain:, domain: or host:, a String or a Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # an object answering matches?(request)
+  c.get "/ops", to: "ops#index"
+end
+```
+
+A `*name` segment takes one or more segments, joined with "/" in
+`params[:name]`; with a format, `/files/a/b.json` gives "a/b" and the json
+format, as in Rails. One glob per route, anywhere in the path; its helper
+takes the String (`files_path_path("a/b")`, each part escaped).
+
+A segment pattern must match the whole segment (gen anchors it, and
+refuses anchors of its own, as Rails does); a request that does not match
+goes on to the next route. `subdomain:`, `domain:` and `host:` compare the
+`Host` header (`request.subdomain` is "admin" for `admin.example.com`;
+`request.domain` and `request.host` are there for actions too); a String
+must be equal, a Regexp match anywhere. The `constraints:` option of
+`get`, `post`, `patch`, `put`, `delete`, `resources` and `resource` takes
+the same Hash or object, and a segment it names must be one of the route's.
+
+Differences from Rails: `config/routes.rb` runs in `spin run gen`, not in
+the server, so a constraint object is not kept: gen writes its class's
+name, and the server makes one with `new` (no arguments) for each request
+it checks. A lambda is refused (write a class with `matches?`), and the
+request values are `subdomain:`, `domain:` and `host:` only.
+
+### Concerns
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` names a block of routes; `concerns:` (a name or an Array) and
+`concerns :name` draw it where they stand, nested under the resource, as in
+Rails. A concern must be defined above its first use.
+
+### `direct` and `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` defines `homepage_url` and `homepage_path`, which answer the
+block's String (with a helper's options appended). `resolve` names the
+route that `url_for(basket)`, `link_to(..., basket)` and `form_with(model:
+basket)` use for the model; a route with one dynamic segment gets the
+record. Both blocks run once, in `spin run gen`, with no arguments: a
+`direct` block answers a String and a `resolve` block a route name (`:basket`
+or `[:basket]`). Rails calls them per URL with the record and options.
+Design: [docs/design.md](../design.md) D155.
+
 ## Formats and `respond_to`
 
 Every route matches an optional extension on its last segment:
@@ -209,7 +287,8 @@ end
 ```
 
 A controller that writes `include AdminGate` gets what the `included`
-block declares (`before_action`, `skip_before_action`, `after_action`,
+block declares (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`,
+`http_basic_authenticate_with`,
 `helper_method`, `rate_limit`, `rescue_from`, `layout`), at the place of the
 `include` and in the order written, and `self.class.per_page` works in its
 actions. Concerns may include concerns: gen expands them depth first, each
@@ -476,6 +555,39 @@ end
 reports carry the id of the request that enqueued it
 ([Request ids](logs-and-errors.md#request-ids)).
 
+## Per-request state: `Current`
+
+A class of `app/models` that inherits `Cybertrain::CurrentAttributes`
+holds values for the rest of the request, as Rails'
+`ActiveSupport::CurrentAttributes`:
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb (excerpt)
+before_action { Current.user = @current_user }
+```
+
+After that, a model, a helper or a job enqueued from the request reads
+`Current.user`. `spin run gen` writes the reader and the writer of each
+name (at the end of `gen/concerns.rb`) and `Current.reset`; the values
+belong to the thread, so every request and every job run starts with none
+set, and another thread never sees them. `Current` has no table: the model
+scan leaves it out.
+
+<!-- list: points -->
+- Differences from Rails: the attributes are class methods only
+  (`Current.user`, not `Current.instance.user`); there is no `default:`
+  (gen refuses it: set the value in a `before_action`), no `resets` or
+  `before_reset` callback, and no `Current.set(...) { }`. The class must
+  name `Cybertrain::CurrentAttributes` as its parent on the `class` line.
+  ([D157](../design.md))
+
 ## Content Security Policy, `force_ssl` and hosts
 
 ```ruby
@@ -590,6 +702,29 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic works the same way. `http_basic_authenticate_with name: "admin",
+password: ENV.fetch("ADMIN_PASSWORD"), except: :index` in a controller adds a
+before callback that answers 401 (`WWW-Authenticate: Basic
+realm="Application"`, the text `HTTP Basic: Access denied.`) unless the
+request's name and password both match; it takes `realm:`, `message:`,
+`only:` and `except:`, and a concern's `included` block may declare it.
+`authenticate_or_request_with_http_basic(realm, message) { |name, password|
+... }` yields the decoded name and password (a `:` may appear in the
+password) and answers 401 when there are none or the block answers nil or
+false; `authenticate_with_http_basic` yields and answers nil without
+credentials, and `request_http_basic_authentication(realm, message)` sends
+the 401 alone. Names and passwords are compared in constant time. Digest
+authentication is not provided. Design: [docs/design.md](../design.md) D149.
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` removes a named after
+callback the way `skip_before_action` removes a before callback.
 
 ## Query strings and bodies
 

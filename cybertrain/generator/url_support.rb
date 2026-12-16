@@ -40,6 +40,35 @@ module Cybertrain
       Router.escape_segment(param(value))
     end
 
+    # resolve("Basket") { [:basket] } in config/routes.rb (D155): the
+    # route url_for(record) and form_with(model:) use for a model key,
+    # registered by Gen::Routes.build.
+    @resolve_keys = Array.new(0) { "" }
+    @resolve_routes = Array.new(0) { "" }
+
+    def self.resolve_route(key, route)
+      i = @resolve_keys.index(key)
+      if i.nil?
+        @resolve_keys << key
+        @resolve_routes << route
+      else
+        @resolve_routes[i] = route
+      end
+      nil
+    end
+
+    # The route name resolved for a model key ("basket"), "" for none.
+    def self.resolved_route(key)
+      i = @resolve_keys.index(key)
+      i.nil? ? "" : @resolve_routes[i]
+    end
+
+    # A `*name` segment's argument (D155): param(value) with each
+    # "/"-separated part percent-encoded and the "/"s kept.
+    def self.glob_segment(value)
+      param(value).split("/").map { |part| Router.escape_segment(part) }.join("/")
+    end
+
     # A helper's path with its options (docs/design.md D58):
     # `format:` appended as an extension, every other key a query
     # parameter in the order given, then `anchor:` as the fragment.

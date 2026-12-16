@@ -1,0 +1,204 @@
+require "cybertrain/generator/model_scan"
+require "cybertrain/generator/model_validation"
+
+module Cybertrain
+  module Gen
+    # `accepts_nested_attributes_for` (docs/design.md D151): what gen writes
+    # into a model for each nested association. `<name>_attributes` is
+    # reached through write_attribute (so `Model.new(params)`,
+    # `assign_attributes` and `update` take it); the records it builds or
+    # changes wait in `@<name>__nested` (and those to remove in
+    # `@<name>__nested_destroy`) until the parent's save, which validates
+    # them with the parent and writes them in its transaction.
+    module NestedEmitter
+      # The pending lists' starting values, for `initialize`.
+      def self.ivars(nested, validated_plans)
+        src = +""
+        nested.each do |n|
+          plan = plan_of(n, validated_plans)
+          src << "    @#{n.name}__nested = Array.new(0) { #{plan.model}.new }\n"
+          src << "    @#{n.name}__nested_destroy = Array.new(0) { #{plan.model}.new }\n"
+          src << "    @#{n.name}__nested_replaced = Array.new(0) { #{plan.model}.new }\n" if plan.kind == :has_one
+        end
+        src
+      end
+
+      # write_attribute's arms: `comments_attributes` (either spelling).
+      def self.write_arms(nested)
+        src = +""
+        nested.each { |n| src << "    when :#{n.name}_attributes then assign_#{n.name}_attributes__nested(value)\n" }
+        src
+      end
+
+      # The methods: the assigners, and the hooks Model#valid? and
+      # Model#save call (validate_nested__nested, nested_pending__nested?,
+      # save_nested__nested) and FormBuilder#fields_for reads
+      # (nested_kind__nested, nested_records__nested).
+      def self.methods(model, nested, plans)
+        return "" if nested.empty?
+
+        src = +"\n"
+        nested.each do |n|
+          plan = plan_of(n, plans)
+          src << (plan.kind == :has_many ? many_assigner(model, n, plan) : one_assigner(model, n, plan))
+        end
+        src << "  def nested_pending__nested?\n"
+        checks = Array.new(0) { "" }
+        nested.each do |n|
+          checks << "!@#{n.name}__nested.empty?"
+          checks << "!@#{n.name}__nested_destroy.empty?"
+        end
+        src << "    #{checks.join(" || ")}\n"
+        src << "  end\n\n"
+        src << "  def validate_nested__nested(context)\n"
+        nested.each do |n|
+          src << "    @#{n.name}__nested.each { |rec| Cybertrain::Model.nested_errors(self, \"#{n.name}\", rec) " \
+                 "unless rec.valid? }\n"
+        end
+        src << "    nil\n"
+        src << "  end\n\n"
+        src << "  def save_nested__nested\n"
+        nested.each do |n|
+          plan = plan_of(n, plans)
+          src << save_lines(n, plan)
+        end
+        src << "    nil\n"
+        src << "  end\n\n"
+        src << "  def nested_kind__nested(name)\n"
+        src << "    case name\n"
+        nested.each do |n|
+          src << "    when \"#{n.name}\" then #{plan_of(n, plans).kind == :has_many ? 2 : 1}\n"
+        end
+        src << "    else 0\n"
+        src << "    end\n"
+        src << "  end\n\n"
+        src << "  def nested_records__nested(name)\n"
+        src << "    case name\n"
+        nested.each do |n|
+          plan = plan_of(n, plans)
+          saved = plan.kind == :has_many ? "self.#{n.name}.to_a" : "(@id == 0 ? @#{n.name}__nested : #{children_scope(plan)}.to_a)"
+          src << "    when \"#{n.name}\" then @#{n.name}__nested.empty? ? #{saved} : @#{n.name}__nested\n"
+        end
+        src << "    else nil\n"
+        src << "    end\n"
+        src << "  end\n"
+        src
+      end
+
+      # The children of this record, as a Relation expression.
+      def self.children_scope(plan)
+        cond = "#{plan.foreign_key}: @id"
+        cond += ", #{plan.type_column}: \"#{plan.type_value}\"" if plan.type_column != ""
+        "#{plan.model}Relation.new(\"#{plan.target_table}\").where(#{cond})"
+      end
+
+      # The child with id `id` of this record, else RecordNotFound.
+      def self.find_lines(model, plan, indent)
+        src = +""
+        src << "#{indent}found = @id == 0 ? Array.new(0) { #{plan.model}.new } : " \
+               "#{children_scope(plan)}.where(id: id).to_a\n"
+        src << "#{indent}Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", @id) if found.empty?\n"
+        src
+      end
+
+      def self.many_assigner(model, n, plan)
+        src = +"  def assign_#{n.name}_attributes__nested(value)\n"
+        src << "    Cybertrain::Model.nested_entries(value).each do |attrs|\n"
+        src << "      id = Cybertrain::Model.nested_id(attrs)\n"
+        src << "      if id == 0\n"
+        src << "        next if Cybertrain::Model.nested_all_blank?(attrs)\n" if n.reject_all_blank
+        src << "        next if Cybertrain::Model.nested_destroy?(attrs)\n"
+        src << "        rec = #{plan.model}.new(Cybertrain::Model.nested_assignable(attrs))\n"
+        src << "        rec.nested_owned__nested!\n"
+        src << "        @#{n.name}__nested << rec\n"
+        src << "      else\n"
+        src << find_lines(model, plan, "        ")
+        src << "        rec = found[0]\n"
+        if n.allow_destroy
+          src << "        if Cybertrain::Model.nested_destroy?(attrs)\n"
+          src << "          @#{n.name}__nested_destroy << rec\n"
+          src << "          next\n"
+          src << "        end\n"
+        end
+        src << "        rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))\n"
+        src << "        @#{n.name}__nested << rec\n"
+        src << "      end\n"
+        src << "    end\n"
+        src << "    nil\n"
+        src << "  end\n\n"
+        src
+      end
+
+      def self.one_assigner(model, n, plan)
+        src = +"  def assign_#{n.name}_attributes__nested(value)\n"
+        src << "    attrs = Cybertrain::Model.nested_single(value)\n"
+        src << "    id = Cybertrain::Model.nested_id(attrs)\n"
+        src << "    current = @id == 0 ? Array.new(0) { #{plan.model}.new } : #{children_scope(plan)}.to_a\n"
+        src << "    if id != 0\n"
+        src << "      if current.empty? || current[0].id != id\n"
+        src << "        Cybertrain::Model.nested_not_found!(\"#{plan.model}\", id, \"#{model}\", @id)\n"
+        src << "      end\n"
+        src << "      rec = current[0]\n"
+        if n.allow_destroy
+          src << "      if Cybertrain::Model.nested_destroy?(attrs)\n"
+          src << "        @#{n.name}__nested_destroy << rec\n"
+          src << "        return nil\n"
+          src << "      end\n"
+        end
+        src << "      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))\n"
+        src << "      @#{n.name}__nested.clear\n"
+        src << "      @#{n.name}__nested << rec\n"
+        src << "      return nil\n"
+        src << "    end\n"
+        src << "    return nil if Cybertrain::Model.nested_all_blank?(attrs)\n" if n.reject_all_blank
+        src << "    return nil if Cybertrain::Model.nested_destroy?(attrs)\n"
+        if n.update_only
+          src << "    unless current.empty?\n"
+          src << "      rec = current[0]\n"
+          src << "      rec.assign_attributes(Cybertrain::Model.nested_assignable(attrs))\n"
+          src << "      @#{n.name}__nested.clear\n"
+          src << "      @#{n.name}__nested << rec\n"
+          src << "      return nil\n"
+          src << "    end\n"
+        end
+        src << "    rec = #{plan.model}.new(Cybertrain::Model.nested_assignable(attrs))\n"
+        src << "    rec.nested_owned__nested!\n"
+        src << "    @#{n.name}__nested.clear\n"
+        src << "    @#{n.name}__nested << rec\n"
+        src << "    current.each { |old| @#{n.name}__nested_replaced << old }\n"
+        src << "    nil\n"
+        src << "  end\n\n"
+        src
+      end
+
+      # save_nested__nested's lines for one association: a replaced has_one
+      # child is unlinked (its key set to NULL when it may be, else
+      # destroyed), the children to remove destroyed, the others given this
+      # record's key and saved; then the lists are emptied.
+      def self.save_lines(n, plan)
+        src = +""
+        if plan.kind == :has_one
+          src << "    @#{n.name}__nested_replaced.each do |old|\n"
+          src << (plan.fk_null ? "      old.update_columns(#{plan.foreign_key}: nil)\n" : "      old.destroy\n")
+          src << "    end\n"
+          src << "    @#{n.name}__nested_replaced.clear\n"
+        end
+        src << "    @#{n.name}__nested_destroy.each { |rec| rec.destroy }\n"
+        src << "    @#{n.name}__nested_destroy.clear\n"
+        src << "    @#{n.name}__nested.each do |rec|\n"
+        src << "      rec.write_attribute(:#{plan.foreign_key}, @id)\n"
+        src << "      rec.write_attribute(:#{plan.type_column}, \"#{plan.type_value}\")\n" if plan.type_column != ""
+        src << "      rec.save!\n"
+        src << "    end\n"
+        src << "    @#{n.name}__nested.clear\n"
+        src << "    #{plan.kind == :has_many ? "@#{n.name}_preloaded = nil" : "@#{n.name}_loaded = false"}\n"
+        src
+      end
+
+      def self.plan_of(n, plans)
+        plans.each { |p| return p if p.declared && p.name == n.name }
+        raise ArgumentError, "no association #{n.name}"
+      end
+    end
+  end
+end

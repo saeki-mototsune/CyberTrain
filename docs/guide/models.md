@@ -775,6 +775,16 @@ end
   `@article.comments.where(approved: true).count`,
   `@article.comments.find(params[:id])`. Add `.to_a` for an Array; templates
   iterate it as one.
+- Writing a `has_many`, as Rails': `@article.comments.build(body: "x")`,
+  `create` and `create!` start from the article's key (from any relation's
+  `where` equality values: `Article.where(draft: true).build`);
+  `@article.comments << comment` sets the key and saves the comment;
+  `@article.comments.delete(comment)` destroys it with `dependent:
+  :destroy`, deletes it with `:delete_all` and sets its key to NULL
+  otherwise; `@article.comment_ids` reads the ids. Unlike Rails, `<<` on
+  an article not saved yet raises `ArgumentError` (Rails waits for its
+  save), `<<` answers the relation even when the comment is invalid, and
+  `delete` answers nil (`docs/design.md` D152).
 - `has_one` reads one child (the first by id when there are several), nil
   when there is none; it replaces the `has_many` the foreign key would give.
 - `belongs_to` reads the parent and keeps it until the foreign key changes
@@ -818,10 +828,36 @@ Rails, which joins, would repeat it. `includes(:tags)` loads the middle
 rows and then the targets, two more queries. Only one level: neither the
 association it goes through nor its source may be a through. It takes no
 `dependent:`, `class_name:` or `foreign_key:` (the key and the class come
-from the two associations), and it reads only: `@post.tags << tag` is not
-there, so create the middle record, `Tagging.create(post_id: @post.id,
-tag_id: tag.id)`, and destroy it to take one away. `has_one :through` is
-not available.
+from the two associations).
+
+A `has_many` through a `has_many` whose source is the middle model's
+`belongs_to` (Tagging's `belongs_to :tag` above) also writes, as Rails':
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` takes Integers or Strings and drops blank ones, so
+`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` with
+`permit(tag_ids: [])` saves the checked tags through `Post.new(post_params)`
+or `update`. For a saved post `tag_ids=` and `<<` write at once (in one
+transaction); for a new one they wait for its save, inside its transaction.
+Middle rows are removed with one DELETE (no callbacks, Rails' default for a
+through) and created with the middle model's `save!` (callbacks run).
+
+`has_one :author_profile, through: :author, source: :profile` reads one
+record the same way (the first of the through relation, nil when there is
+none), and `includes` preloads it in the same two queries; it does not
+write.
+
+Unlike Rails: no `tags=` (records), `clear`, `destroy(record)` or
+`replace`; `build` on a through builds the target without a tagging; a
+through over a `belongs_to` or to a `has_many` source reads only
+(`docs/design.md` D152).
 
 ### `dependent:` or `on_delete:`
 
@@ -960,6 +996,65 @@ any query; the check is at run time, not by the generator
 is one more query, and the path must be an association of every type the
 `as:` declarations name. A [through association](#through-associations)
 nests like any other, at two queries for its level.
+
+### Nested attributes
+
+`accepts_nested_attributes_for` lets one form save a record and its
+`has_many` or `has_one` children, as Rails':
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` and `post.update(post_params)` take
+`comments_attributes` as the form sends it (`{"0" => {...}, "1" => {...}}`,
+in key order) or as an Array of Hashes. An entry without an `id` builds a
+new comment; one with an `id` updates that comment, which must belong to
+this post (`Couldn't find Comment with ID=7 for Post with ID=3` otherwise,
+`Cybertrain::RecordNotFound`); with `allow_destroy: true`, a true
+`_destroy` deletes it. `reject_if: :all_blank` skips a new entry whose
+values are all blank. The post's `valid?` validates the children and copies
+their errors as `comments.body` (full message `Comments body can't be
+blank`); `save` writes the post and its children in one transaction, sets
+each child's key to the post's id, and on a failure leaves a new post new.
+For a `has_one`, a new entry replaces the current child, whose key is set to
+NULL when the column allows it and which is deleted otherwise;
+`update_only: true` updates the current child in place instead.
+
+`permit` takes the indexed form, each entry against the list given.
+`f.fields_for :comments` repeats its block for each comment (those being
+assigned, else the saved ones; or the records given as its second
+argument), names the fields `post[comments_attributes][0][body]`, and adds a
+hidden `id` field for a saved one.
+
+Unlike Rails: `belongs_to` and through associations are refused by the
+generator; `reject_if:` takes only `:all_blank` (no lambda or method name)
+and there is no `limit:`; whether a replaced `has_one` child is nullified or
+deleted follows its key column, not `dependent:`; there is no
+`marked_for_destruction?` (`docs/design.md` D151).
 
 ## Validations
 
@@ -1333,6 +1428,53 @@ Rails 8 removed, is refused, and so is an enum whose methods would take the
 name of a column, an association, a scope, a method the model defines or a
 query method: give it a prefix or a suffix.
 
+## Normalizing values, declared attributes and stores
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # normalized as the writer does
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false, not saved
+user.theme = "dark"                        # writes settings["theme"]
+```
+
+`normalizes` runs its lambda whenever the attribute is written: by the
+writer, `new`, `update`, `assign_attributes` and `write_attribute`, and on
+the scalar values of `where` and `find_by` (an Array or a Range is matched
+as given). nil is passed through unless `apply_to_nil: true`. The lambda
+gets the value already cast to the column's type. It may name a column or
+an `attribute`. A json, binary or encrypted column cannot be normalized,
+and neither can the same name twice.
+
+`attribute :name, :type, default:` declares a value that is no column:
+`:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date` or
+`:datetime`, cast like a column of that type, with a literal default. It
+has a reader and a writer, `new`, `update`, `read_attribute`,
+`write_attribute` and form params take it, and templates read it. It is
+never saved, so a record loaded from the database has the default again.
+
+`store_accessor :settings, :theme` reads and writes keys of a json column
+(the keys are Strings in the stored Hash). Writing one copies the Hash, so
+`settings_changed?` answers true and `save` writes the column.
+
+The lines are read as text, like `scope`: one line each, literal options.
+Differences from Rails: `attribute` takes only these types and does not
+override a column's type, and a declared attribute has no dirty tracking
+(`remember_me_changed?`); `store` (a text column serialized by the model)
+and the `prefix:` / `suffix:` options of `store_accessor` are not
+available, so use a json column. `normalizes` does not run on a value
+loaded from the database (as in Rails), so `User.normalize_value_for` is
+the way to normalize stored rows in a data step.
+
 ## Pagination
 
 A list page reads the page number from `?page=N`, windows the relation, and
@@ -1446,14 +1588,36 @@ effect: a `COMMIT` is flushed as the server's
 `innodb_flush_log_at_trx_commit` says, and its default (1) syncs every
 commit.
 
+As in Rails, the call answers the block's value. Raising
+`Cybertrain::DB::Rollback` rolls the transaction back without an error
+(the call answers nil); any other exception rolls it back and goes on. A
+`DB.transaction` nested in the block joins the outer one: only the
+outermost commits, and an exception that leaves the outer block rolls
+everything back. `requires_new: true` on the nested call makes a
+savepoint instead: an exception out of its block rolls back to the
+savepoint only.
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 Where it differs from Rails' `transaction`, and what to avoid:
 
-- It returns nil rather than the block's value.
-- It is left by raising, and the exception is re-raised after the rollback
-  (Rails leaves one with `raise ActiveRecord::Rollback`).
-- A `DB.transaction` nested in the block joins the outer one: only the
-  outermost commits, a raise anywhere rolls everything back, and there are
-  no savepoints (no `requires_new: true`).
+- The exception is `Cybertrain::DB::Rollback`, not
+  `ActiveRecord::Rollback`. As in Rails, raised in a nested call without
+  `requires_new: true` it is swallowed there and rolls nothing back.
+- A record saved inside a savepoint that rolled back still gets its
+  `after_commit` callbacks when the outer transaction commits.
 - `c.transaction { }` cannot be called on the yielded `c` under Spinel: nest
   `DB.transaction`, or use the block-free form below.
 - A `DB.transaction` called inside a `DB.with` block (which is not a

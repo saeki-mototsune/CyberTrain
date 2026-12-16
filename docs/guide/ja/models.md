@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: e2555e7fc5dfa8af1a03e2530faf866227fd7b6aed7c795ccf0eecad37b77cb4
+source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
 ---
 # モデルとデータベース
 
@@ -432,6 +432,7 @@ end
 ```
 
 - `has_many` は子のリレーションを返すので、つなげられます：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。Array が要るなら `.to_a` を付けます。テンプレートはそのまま Array として繰り返します。
+- Rails と同じく `has_many` に書き込めます：`@article.comments.build(body: "x")`、`create`、`create!` は記事のキーから始まります（どのリレーションでも `where` の等号の値から：`Article.where(draft: true).build`）。`@article.comments << comment` はキーを入れてコメントを保存します。`@article.comments.delete(comment)` は `dependent: :destroy` なら destroy、`:delete_all` なら delete し、それ以外はキーを NULL にします。`@article.comment_ids` は id を読みます。Rails との違い：まだ保存していない記事への `<<` は `ArgumentError` になり（Rails は保存を待ちます）、`<<` はコメントが不正でもリレーションを返し、`delete` は nil を返します（`docs/design.md` D152）。
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
 - `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。
 - `optional: true` のない宣言した `belongs_to` は、キーが nil、空、0 の間レコードを無効にするので（`article_id` に「can't be blank」。生成される `validates_foreign_key :article_id`）、データベースが行を拒む前に `save` が false を返します。外部キーだけから来る関連付けはバリデーションを足しません。
@@ -451,7 +452,23 @@ class Post
 end
 ```
 
-`through:` は同じモデルの別の関連付け（宣言したものでも外部キーから来たものでもよい `has_many`、`has_one`、`belongs_to`）を名指し、リーダーはそのモデルの関連付けがたどり着くレコードを返します。その関連付けは `source:` で名指し、なければリーダーの名前の単数形か複数形です（Tagging の `tag` か `tags`）。リーダーはサブクエリを持つ、ターゲットの上の一つのリレーションです（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`）。そのためほかのリレーションと同じようにつなげられ（`@post.tags.where(name: "ruby").order(:name)`、`.count`）、二つの tagging が同じタグにたどり着いても、各タグを一度だけ返します。結合する Rails なら繰り返します。`includes(:tags)` は中間の行を、続いてターゲットを読み込み、クエリは二回増えます。一段だけです：経由する関連付けもその source も through であってはいけません。`dependent:`、`class_name:`、`foreign_key:` は取らず（キーとクラスは二つの関連付けから来ます）、読み取り専用です：`@post.tags << tag` はないので、中間のレコードを作り（`Tagging.create(post_id: @post.id, tag_id: tag.id)`）、外すときはそれを destroy してください。`has_one :through` はありません。
+`through:` は同じモデルの別の関連付け（宣言したものでも外部キーから来たものでもよい `has_many`、`has_one`、`belongs_to`）を名指し、リーダーはそのモデルの関連付けがたどり着くレコードを返します。その関連付けは `source:` で名指し、なければリーダーの名前の単数形か複数形です（Tagging の `tag` か `tags`）。リーダーはサブクエリを持つ、ターゲットの上の一つのリレーションです（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`）。そのためほかのリレーションと同じようにつなげられ（`@post.tags.where(name: "ruby").order(:name)`、`.count`）、二つの tagging が同じタグにたどり着いても、各タグを一度だけ返します。結合する Rails なら繰り返します。`includes(:tags)` は中間の行を、続いてターゲットを読み込み、クエリは二回増えます。一段だけです：経由する関連付けもその source も through であってはいけません。`dependent:`、`class_name:`、`foreign_key:` は取らず（キーとクラスは二つの関連付けから来ます）。
+
+中間モデルへの `has_many` を通り、source が中間モデルの `belongs_to`（上の Tagging の `belongs_to :tag`）である `has_many` は、Rails と同じく書き込みもできます：
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` は Integer か String を受け取り空のものを捨てるので、`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` と `permit(tag_ids: [])` で、`Post.new(post_params)` や `update` を通してチェックしたタグを保存できます。保存済みの投稿では `tag_ids=` と `<<` はすぐに（一つのトランザクションで）書き、新しい投稿では保存を待ってそのトランザクションの中で書きます。中間の行は一つの DELETE で消し（コールバックなし、through での Rails の既定）、中間モデルの `save!` で作ります（コールバックが走ります）。
+
+`has_one :author_profile, through: :author, source: :profile` は同じやり方で一件を読み（through のリレーションの最初のもの、なければ nil）、`includes` は同じ二回のクエリで先読みします。書き込みはしません。
+
+Rails との違い：`tags=`（レコード）、`clear`、`destroy(record)`、`replace` はありません。through の `build` はターゲットを作りますが tagging は作りません。`belongs_to` を通る through や、source が `has_many` の through は読み取りだけです（`docs/design.md` D152）。
 
 ### `dependent:` か `on_delete:` か
 
@@ -530,6 +547,43 @@ Comment.preload(article: { author: :profile })             # 四回
 ```
 
 段ごとに、その上のレコードの数によらずクエリが一回増えます（SQLite が一つの文に束縛できる数より id が多い段では、id のかたまりごとに一回）。すべての記事のコメント、次にそのコメントすべての著者、という具合です。読み込むものがない段（コメントがない、親がすべて nil）はクエリを実行しません。同じリレーションへの二度目の `includes` は一度目に足されます。その段のモデルの関連付けでない名前は、`includes` を呼んだときに、どのクエリよりも前に `ArgumentError`（`unknown association nope for Comment`）になります。検査は実行時で、ジェネレーターは行いません（`docs/design.md` D95）。ポリモーフィックな `belongs_to` の下では親の型ごとにクエリが一回増え、その下の名前は `as:` で宣言したすべての型の関連付けでなければなりません。[through の関連付け](#through-associations)もほかと同じようにネストでき、その段はクエリ二回です。
+
+### ネストした属性
+
+`accepts_nested_attributes_for` を使うと、一つのフォームでレコードとその `has_many` や `has_one` の子をまとめて保存できます。Rails と同じです。
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` と `post.update(post_params)` は、`comments_attributes` をフォームが送る形（`{"0" => {...}, "1" => {...}}`、キーの順）でも Hash の Array でも受け取ります。`id` の無い項目は新しいコメントを作ります。`id` のある項目はそのコメントを更新し、そのコメントはこの投稿のものでなければなりません（そうでなければ `Cybertrain::RecordNotFound` の `Couldn't find Comment with ID=7 for Post with ID=3`）。`allow_destroy: true` なら、`_destroy` が真の項目は削除されます。`reject_if: :all_blank` は値がすべて空の新しい項目を飛ばします。投稿の `valid?` は子を検証し、子のエラーを `comments.body` として写します（全文メッセージは `Comments body can't be blank`）。`save` は投稿と子を一つのトランザクションで書き、各子のキーを投稿の id にし、失敗したときは新しい投稿を新しいままにします。`has_one` では、新しい項目が今の子を置き換えます。古い子はキーのカラムが NULL を許せばキーが NULL になり、許さなければ削除されます。`update_only: true` なら今の子をその場で更新します。
+
+`permit` は番号付きの形を受け取り、各項目を与えたリストで許可します。`f.fields_for :comments` はコメントごとにブロックを繰り返し（代入中のもの、無ければ保存済みのもの、または第二引数に渡したレコード）、フィールドを `post[comments_attributes][0][body]` と名付け、保存済みのものには隠し `id` フィールドを足します。
+
+Rails との違い：`belongs_to` と through 関連はジェネレータが拒否します。`reject_if:` は `:all_blank` だけで（ラムダやメソッド名は不可）、`limit:` はありません。置き換えられた `has_one` の子を NULL にするか削除するかは `dependent:` ではなくキーのカラムで決まります。`marked_for_destruction?` はありません（`docs/design.md` D151）。
 
 ## バリデーション
 
@@ -780,6 +834,53 @@ Hash ならその整数）か、string / text カラムの値（`{ active: "acti
 モデルで定義したメソッド、クエリメソッドの名前と重なる enum も受け付けないので、
 prefix か suffix を付けてください。
 
+## 値の正規化、宣言した属性、ストア
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # writer と同じく正規化して探す
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false（保存はしない）
+user.theme = "dark"                        # settings["theme"] に書く
+```
+
+`normalizes` のラムダは属性に書き込むたびに走ります。writer、`new`、
+`update`、`assign_attributes`、`write_attribute` のほか、`where` と
+`find_by` のスカラー値にも適用されます（Array と Range はそのまま照合）。
+nil は `apply_to_nil: true` のときだけラムダに渡ります。ラムダが受け取る値は
+カラムの型にキャスト済みです。対象はカラムか `attribute` で、json・
+binary・暗号化カラムと、同じ名前の二重指定は拒否されます。
+
+`attribute :name, :type, default:` はカラムではない値を宣言します。型は
+`:string`、`:integer`、`:float`、`:decimal`、`:boolean`、`:date`、
+`:datetime` のいずれかで、同じ型のカラムと同様にキャストされ、default は
+リテラルで書きます。reader と writer があり、`new`、`update`、
+`read_attribute`、`write_attribute`、フォームのパラメータで受け取れ、
+テンプレートからも読めます。保存はされないので、データベースから読み込んだ
+レコードでは default に戻ります。
+
+`store_accessor :settings, :theme` は json カラムのキーを読み書きします
+（保存される Hash のキーは String）。書き込むと Hash をコピーするので、
+`settings_changed?` が true になり、`save` がカラムを書きます。
+
+これらの行は `scope` と同じくテキストとして読まれます。1 行に 1 宣言で、
+オプションはリテラルです。Rails との違い: `attribute` が取る型は上記のみで、
+カラムの型を上書きできません。宣言した属性には dirty tracking
+（`remember_me_changed?`）がありません。`store`（モデルがシリアライズする
+text カラム）と `store_accessor` の `prefix:` / `suffix:` はないので、
+json カラムを使ってください。`normalizes` はデータベースから読み込んだ値には
+走りません（Rails と同じ）。保存済みの行を正規化するには、データ移行の中で
+`User.normalize_value_for` を使います。
+
 ## ページネーション
 
 一覧ページは `?page=N` からページ番号を読み、リレーションの範囲を絞り、リンクをレンダリングします：
@@ -833,11 +934,26 @@ end
 
 接続はプールに戻るときに `NORMAL` に戻ります。ブロックが例外を投げたときも同じで、その間ほかの接続やスレッドは `NORMAL` のままです。費用はそうしたコミットごとに WAL の `fsync` 1 回です。ローカルの SSD で 1 ミリ秒に満たない程度（0.3 ミリ秒前後）、ネットワークやクラウドのディスクではそれ以上かかり、待つ間スレッドのワーカーはほかに何も実行しません。必要なコミットだけに使ってください。付けないトランザクションは何も変わりません。いちばん外側のトランザクションに付けてください。SQLite はいちばん外側の `COMMIT` で同期し、トランザクションの中では設定を変えられないので、`durable: true` でないトランザクションの中に入れ子にした `durable: true` のトランザクションは、ブロックを実行する前に `Cybertrain::DB::Error` を投げます（`durable: true` のトランザクションの中なら、そのまま合流します）。MySQL では効果はありません。`COMMIT` はサーバーの `innodb_flush_log_at_trx_commit` に従って書き出され、その既定値（1）はコミットごとに同期します。
 
+Rails と同じく、呼び出しはブロックの値を返します。`Cybertrain::DB::Rollback` を出すと、エラーにならずにトランザクションがロールバックされます（呼び出しは nil を返します）。それ以外の例外はロールバックしてそのまま外へ出ます。ブロックの中でネストした `DB.transaction` は外側のものに合流します：コミットするのは最も外側だけで、外側のブロックから出た例外はすべてをロールバックします。ネストした呼び出しに `requires_new: true` を付けると代わりにセーブポイントを作り、そのブロックから出た例外はセーブポイントまでだけをロールバックします。
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 Rails の `transaction` と異なる点と、避けるべきこと：
 
-- ブロックの値ではなく nil を返します。
-- 抜けるには例外を出します。例外はロールバックの後に出し直されます（Rails では `raise ActiveRecord::Rollback` で抜けます）。
-- ブロックの中でネストした `DB.transaction` は外側のものに合流します：コミットするのは最も外側だけで、どこで例外が出てもすべてロールバックされ、セーブポイントはありません（`requires_new: true` はありません）。
+- 例外は `ActiveRecord::Rollback` ではなく `Cybertrain::DB::Rollback` です。Rails と同じく、`requires_new: true` なしのネストした呼び出しの中で出すと、そこで握りつぶされて何もロールバックされません。
+- ロールバックされたセーブポイントの中で保存したレコードも、外側のトランザクションがコミットすると `after_commit` コールバックが走ります。
 - Spinel では、渡された `c` に対して `c.transaction { }` は呼べません：`DB.transaction` をネストするか、下のブロックを使わない形を使ってください。
 - `DB.with` のブロック（これはトランザクションではありません）の中で呼んだ `DB.transaction` は、2 つ目の接続を借ります：接続が 1 つだけのプール（`:memory:` も含む）では、そのまま永遠に待ち続けます。先にトランザクションを開き、その中で処理を行ってください。
 - ブロックの中でデータベースのエラーを rescue して処理を続けないでください。「database or disk is full」や I/O エラー、ロック待ちのタイムアウトの後、SQLite はトランザクション全体を自分でロールバックすることがあります。そうなると、ブロック内のその後の文は単独でコミットされる代わりに `Cybertrain::DB::Error`（「the enclosing transaction is no longer open」）を出し、ブロックの終わりでトランザクションも例外を出します。エラーはブロックの外に出し、必要ならトランザクション全体をやり直してください。`c.exec_script("BEGIN")` で開いたトランザクションも、`COMMIT`、`END`、`ROLLBACK` で終えるまで同じ扱いになります。このときの `ROLLBACK` は、SQLite がすでにトランザクションをロールバックしているので、何もせずに成功します。

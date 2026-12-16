@@ -68,7 +68,8 @@ module Cybertrain
       # The instance methods Mailer::Base defines and gen/mailers.rb writes:
       # an action may not take one of these names (script/check-reserved-names
       # keeps the list in step with cybertrain/mailer/base.rb).
-      RESERVED_ACTIONS = ["action_name", "attachments", "mail", "mailer_class_name", "mailer_default_from",
+      RESERVED_ACTIONS = ["action_name", "attachments", "email_address_with_name", "mail", "mailer_class_name",
+                          "mailer_default_from",
                           "mailer_layout", "mailer_path", "mailer_result", "mailer_setup", "params", "view_assigns"]
 
       # The class methods gen/mailers.rb writes, Mailer::Base's macros, and

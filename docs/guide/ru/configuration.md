@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 6d12cb15db79a011012e263af7ab58c01a342aeda93a33ca967ff8f7985fa4eb
+source_sha256: 245b6e6a7051d79af7dace572c37ee4fdbe52ca27acc3dc5c12004fb947552a1
 ---
 # Конфигурация
 
@@ -49,6 +49,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`: пояс приложения, имя IANA вроде `Asia/Tokyo`, для `Time.zone`, границ дней и месяцев, `Date.current`, `l` и `time_tag` (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone`, если не задан: пояс, в котором читается задача `Scheduler.cron` без `tz:`, имя IANA (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`: строк в списке на [странице задач](background-and-operations.md#the-jobs-page-and-the-jobs-command); не меньше 1 |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `true` в production, `false` в остальных окружениях; `1` или `true` включает. Сохраняет ли помощник шаблонов `cache` [фрагменты](background-and-operations.md#fragment-caching); выключено — блок рисуется каждый раз |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`: секунд между очистками истёкших строк [кэша](background-and-operations.md#the-cache-store); не меньше 1. С `cybertrain/jobs` читается один раз, когда регистрируется плановая очистка, то есть при подключении обоих и до выполнения `config/app.rb`, поэтому задавайте переменную; без задач читается при каждой записи в кэш, так что работает и `c.cache_prune_interval` |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`: секунд между записями строки состояния каждого фида WebSocket (см. [Состояние фидов](realtime.md#feed-health)); не меньше 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`: перезапусков потока одного фида за окно, после которых процесс `feeds` завершается со статусом 1, когда фид снова умирает (см. [Потребление потоков WebSocket](external-services.md#consuming-websocket-feeds)); не меньше 1 |

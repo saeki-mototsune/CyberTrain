@@ -576,6 +576,7 @@ class User < Cybertrain::Model
 
   def sessions
     rel = SessionRelation.new("sessions").where(user_id: @id)
+    rel.association_owner!(self, "sessions", false)
     return rel if @sessions_preloaded.nil?
 
     rel.preloaded(@sessions_preloaded)
@@ -639,5 +640,18 @@ class User < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/user.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def session_ids = self.sessions.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "sessions"
+      SessionRelation.new("sessions").where(user_id: @id).where(id: id).update_all(user_id: nil)
+      @sessions_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

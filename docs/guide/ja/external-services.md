@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain から外へ。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket.subscribe のフィード、Mailer のメール。"
-source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
+source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -213,9 +213,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   as ..."`）。
 - **メッセージ：** `Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML のメッセージは下記）。ASCII 以外を含む件名は RFC 2047 でエンコードされます（`=?UTF-8?B?...?=`。文字の境界で分割されます）。本文の改行は CRLF になり、`.` で始まる行はドットスタッフィングされます。`Content-Transfer-Encoding` は、ASCII なら `7bit`、UTF-8 でサーバーが 8BITMIME を広告していれば `8bit`（`MAIL FROM
   ... BODY=8BITMIME` 付き）、それ以外や 998 バイトより長い行がある場合は `base64` です。`Message-ID` は追加しません（サブミッションサーバーが追加します）。
-- **拒否されるもの。** 接続する前に `ArgumentError` で：素の ASCII の `local@domain` でないアドレス（表示名、`<>`、空白、カンマ、引用符、CR、LF は不可。最大 254 バイト）、CR、LF、NUL を含む（ヘッダーインジェクション）または 998 バイトを超える件名、有効な UTF-8 でない、または NUL を含む本文、100 を超える受信者。`to:` は 1 つのアドレス、またはカンマで区切った複数のアドレスを受け取ります。
+- **拒否されるもの。** 接続する前に `ArgumentError` で：素の ASCII の `local@domain`（`<>`、空白、カンマ、引用符、CR、LF は不可。最大 254 バイト）でも `Name <local@domain>`（[表示名](#cc-bcc-display-names-interceptors-and-previews)）でもないアドレス、CR、LF、NUL を含む（ヘッダーインジェクション）または 998 バイトを超える件名、有効な UTF-8 でない、または NUL を含む本文、100 を超える受信者。`to:` は 1 つのアドレス、またはカンマで区切った複数のアドレスを受け取ります。
 - **メーラー：** `app/mailers` のメーラークラス（[メーラークラス](#mailer-classes)、下記）、またはメソッドが `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` を返すモジュール：どちらも Rails と同じように書けます。`PasswordsMailer.reset(user, url).deliver_later` はメールをキューに入れ、`deliver_now` はすぐに送ります。`cybertrain/mailer` が `MailMessage` を `deliver_now` とともに読み込み、`deliver_later` は `cybertrain/mailer/later` で加わります。`cybertrain generate authentication` は 2 つのモジュールを書き出し（[パスワードリセット](authentication.md#password-reset)）、両方の行を追加します。
-- **まだないもの：** 表示名、`Cc`/`Bcc`/`Reply-To` ヘッダー（代わりに複数の受信者に送ってください）、AUTH LOGIN/CRAM-MD5、SMTPUTF8 のアドレス、パイプライン。`deliver` は呼び出したスレッドで実行されます。これはリクエストと同じくグリーンスレッドです。
+- **まだないもの：** AUTH LOGIN/CRAM-MD5、SMTPUTF8 のアドレス、パイプライン。`deliver` は呼び出したスレッドで実行されます。これはリクエストと同じくグリーンスレッドです。
 
 ### HTML メール
 
@@ -299,4 +299,37 @@ end
 
 テストは `Mailer.deliveries`（`mail_attachments`）からメールのファイルを読み、キューに入ったメールを `assert_enqueued_emails` で数えます（[メールのテスト](testing.md#testing-mail)）。
 
-設計：[docs/design.md](../design.md) D27、D57、D98。
+### Cc、Bcc、表示名、インターセプタ、プレビュー
+
+```ruby
+mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ada@example.com>"
+     cc: "team@example.com", bcc: "audit@example.com",
+     reply_to: "Help Desk <help@example.com>", subject: "Welcome")
+
+class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+  def self.delivering_email(message)
+    message.mail_to = "sandbox@example.com"
+    message.mail_cc = ""
+    message.mail_bcc = ""
+  end
+end
+Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+```
+
+- `cc:`、`bcc:`、`reply_to:` は `to:` と同じく、`mail`、`Mailer.deliver`、`deliver_later`、`MailMessage.new` が受け取ります（1 つのアドレスか、カンマ区切りの複数）。To、Cc、Bcc のすべてのアドレスに `RCPT TO` を送り（合計 100 まで）、`Cc` と `Reply-To` ヘッダーは書きますが `Bcc` は決して書きません。Bcc だけのメッセージも送れます（そのとき `To` ヘッダーはありません）。
+- どのアドレスにも表示名を付けられます：`Ada Lovelace <ada@example.com>`、名前にカンマなどの特殊文字があれば `"Lovelace, Ada" <ada@example.com>`。`email_address_with_name(address, name)`（メーラー内、および `Cybertrain::Mailer.email_address_with_name`）は必要に応じて名前を引用して書きます。ASCII でない名前はヘッダーで RFC 2047 エンコードされ、SMTP のエンベロープには素のアドレスが渡ります。名前に CR、LF、NUL は使えず、200 バイトまでです。
+- `Mailer.register_interceptor(klass)` は配信のたび（`deliver_now`、`deliver_later` のジョブ、テストでの配信）の前に `klass.delivering_email(message)` を呼び、`register_observer(klass)` は後に `klass.delivered_email(message)` を呼びます。インターセプタは `mail_to`、`mail_cc`、`mail_bcc`、`mail_reply_to`、`mail_subject` を変えられ、`mail_perform_deliveries = false` で何も送らないようにできます（Rails の `perform_deliveries`）。起動時に一度だけ登録してください。
+- **プレビュー。** Rails と同じく、`test/mailers/previews` にあり、public メソッドがメールを返すクラスがプレビューです：
+
+  ```ruby
+  # test/mailers/previews/user_mailer_preview.rb
+  class UserMailerPreview < Cybertrain::MailerPreview
+    def welcome
+      UserMailer.welcome(User.first)
+    end
+  end
+  ```
+
+  開発環境では `/cybertrain/mailers` が一覧を、`/cybertrain/mailers/user_mailer/welcome` がヘッダー、HTML パート、テキストパートを表示します。Spinel は実行中にクラスのメソッドを列挙できないので、`spin run gen` がファイルを読み（`private` より前の引数なしの public メソッド）、`gen/mailers.rb` の末尾に登録を書きます。ページは開発環境でだけ配信され、それ以外ではこのパスは普通のルートです。Rails のパスは `/rails/mailers` で、Rails にはパートの切り替えやロケールの選択もありますが、このページにはありません。
+
+設計：[docs/design.md](../design.md) D27、D57、D98、D156。

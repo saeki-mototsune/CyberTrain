@@ -1,0 +1,7 @@
+ok   the checked-in gen/models file matches the emitter (fixture stale otherwise)
+ok   normalizes applies on the writer, on new and on update, and nil stays nil
+ok   apply_to_nil: true runs the normalizer on nil too
+ok   where and find_by normalize the value as the writer does
+ok   attribute declares a typed value with its default, never saved
+ok   store_accessor reads and writes keys of the json column
+6 tests, 31 assertions, 0 failures

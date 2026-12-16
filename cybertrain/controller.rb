@@ -8,12 +8,14 @@ require "cybertrain/logger"
 require "cybertrain/db/error"
 require "cybertrain/exception_lineage"
 require "cybertrain/callback"
+require "cybertrain/notifications"
 require "cybertrain/feature"
 require "cybertrain/views"
 require "cybertrain/key"
 require "cybertrain/rendering"
 require "cybertrain/http_cache"
 require "cybertrain/http_token"
+require "cybertrain/http_basic"
 require "cybertrain/format_collector"
 require "cybertrain/template/helpers"
 require "cybertrain/generator/inflector"
@@ -201,6 +203,40 @@ module Cybertrain
       add_callback(Callback.new(:after, name, block, only, except, -1))
     end
 
+    # Requires HTTP Basic credentials for every action (or `only:` /
+    # `except:` some), as Rails' `http_basic_authenticate_with`: a before
+    # callback that compares the request's name and password with these
+    # and answers 401 when they differ or are missing. Give the password
+    # from the environment, not the source (`password:
+    # ENV.fetch("ADMIN_PASSWORD")`).
+    # @example
+    #   class AdminController < ApplicationController
+    #     http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index
+    # @param name [String]
+    # @param password [String]
+    # @param realm [String, nil] the `WWW-Authenticate` realm ("Application")
+    # @param message [String, nil] the 401's body; nil for Rails' text
+    # @param only [Array<Symbol>, Symbol]
+    # @param except [Array<Symbol>, Symbol]
+    # @return [nil]
+    # @api public
+    def self.http_basic_authenticate_with(name:, password:, realm: nil, message: nil, only: [], except: [])
+      id = HttpBasic::ALL.size
+      HttpBasic::ALL << HttpBasic::Credential.new(name, password, realm.nil? ? "Application" : realm, message)
+      add_callback(Callback.new(:before, nil, nil, Controller.action_list(only), Controller.action_list(except), -1,
+                                id))
+    end
+
+    # only: / except: as an Array of Symbols (one Symbol is a list of one).
+    def self.action_list(value)
+      out = Array.new(0) { :x }
+      case value
+      when Symbol then out << value
+      when Array then value.each { |v| out << v }
+      end
+      out
+    end
+
     def self.add_callback(callback)
       list = (CALLBACKS[self.name] ||= [])
       list.insert(Controller.take_insert_index(CONCERN_CALLBACK_AT, self.name, list.size), callback)
@@ -361,6 +397,20 @@ module Cybertrain
       nil
     end
 
+    # {.skip_before_action} for a named after callback (Rails'
+    # skip_after_action, D149).
+    # @example
+    #   skip_after_action :log_response, only: :health
+    # @param name [Symbol]
+    # @param only [Array<Symbol>]
+    # @param except [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.skip_after_action(name, only: [], except: [])
+      (SKIPS[self.name] ||= []) << Callback.new(:skip_after, name, nil, only, except, -1)
+      nil
+    end
+
     # Opens actions to visitors who are not signed in, as Rails 8's
     # authentication concern does: `skip_before_action
     # :require_authentication` for every action, or for `only:` / `except:`
@@ -455,10 +505,13 @@ module Cybertrain
       name = cb.name
       return false if name.nil?
 
+      # A skip_before_action skips a before callback, a skip_after_action
+      # an after one.
+      kind = cb.kind == :after ? :skip_after : :skip
       i = 0
       while i < skips.size
         skip = skips[i]
-        return true if skip.name == name && skip.applies?(action)
+        return true if skip.kind == kind && skip.name == name && skip.applies?(action)
 
         i += 1
       end
@@ -716,9 +769,23 @@ module Cybertrain
     # Spinel inlines a method that yields at every call site with self typed
     # as the subclass, and both `yield self` and a `rescue => e` inside such
     # an inlined body produce C that does not compile.
+    #
+    # With a subscriber to `process_action.action_controller` (D157), the
+    # action publishes that event: controller, action, method, path and
+    # status, as Rails' payload names them.
     def process(action, &body)
+      return run_action(action, body) unless Notifications.notifying?(Controller::PROCESS_ACTION_EVENT)
+
+      start = Notifications.clock_ms
       run_action(action, body)
+      payload = { controller: self.class.name.to_s, action: Key.string_of(action), method: @request.method.to_s,
+                  path: @request.path.to_s, status: @response.status }
+      Notifications.publish(Controller::PROCESS_ACTION_EVENT, payload, start, Notifications.clock_ms)
+      nil
     end
+
+    # The event every action publishes, under Rails' name (D157).
+    PROCESS_ACTION_EVENT = "process_action.action_controller"
 
     def run_callback(name)
       raise UnknownCallback, "unknown callback :#{name} in #{self.class.name} (run `spin run gen`)"
@@ -1459,6 +1526,112 @@ module Cybertrain
       nil
     end
 
+    # Yields the request's HTTP Basic name and password and answers what
+    # the block answers; nil, without calling the block, when the request
+    # has no Basic credentials. Rails' `authenticate_with_http_basic`.
+    # @example
+    #   authenticate_with_http_basic { |name, password| User.authenticate_by(email_address: name, password: password) }
+    # @yieldparam name [String]
+    # @yieldparam password [String]
+    # @return [Object, nil] the block's value
+    # @api public
+    def authenticate_with_http_basic
+      header = @request.header("authorization").to_s
+      return nil unless HttpBasic.present?(header)
+
+      yield(HttpBasic.user_name(header), HttpBasic.password(header))
+    end
+
+    # Like {#authenticate_with_http_basic}, and when there are no
+    # credentials or the block answers nil or false, answers 401 through
+    # {#request_http_basic_authentication}, which stops a before_action
+    # chain. Rails' `authenticate_or_request_with_http_basic`.
+    # @param realm [String]
+    # @param message [String, nil]
+    # @yieldparam name [String]
+    # @yieldparam password [String]
+    # @return [Object, nil] the block's value, or nil after the 401
+    # @api public
+    def authenticate_or_request_with_http_basic(realm = "Application", message = nil)
+      header = @request.header("authorization").to_s
+      found = HttpBasic.present?(header) ? yield(HttpBasic.user_name(header), HttpBasic.password(header)) : nil
+      request_http_basic_authentication(realm, message) unless found
+      found
+    end
+
+    # Answers 401 with `WWW-Authenticate: Basic realm="<realm>"` and
+    # `message` (Rails' "HTTP Basic: Access denied." when nil) as plain
+    # text. Rails' `request_http_basic_authentication`.
+    # @param realm [String] `"` is dropped from it
+    # @param message [String, nil]
+    # @return [nil]
+    # @api public
+    def request_http_basic_authentication(realm = "Application", message = nil)
+      @response.set_header("WWW-Authenticate", HttpBasic.challenge(realm))
+      render plain: message.nil? ? HttpBasic::DENIED : message.to_s, status: :unauthorized
+      nil
+    end
+
+    # The check {.http_basic_authenticate_with} runs: 401 unless the name
+    # and the password both match (each compared in constant time, both
+    # always). Rails' `http_basic_authenticate_or_request_with`.
+    # @return [Boolean] whether they matched
+    # @api public
+    def http_basic_authenticate_or_request_with(name:, password:, realm: "Application", message: nil)
+      header = @request.header("authorization").to_s
+      ok = false
+      if HttpBasic.present?(header)
+        name_ok = HttpBasic.matches?(HttpBasic.user_name(header), name)
+        password_ok = HttpBasic.matches?(HttpBasic.password(header), password)
+        ok = name_ok && password_ok
+      end
+      request_http_basic_authentication(realm, message) unless ok
+      ok
+    end
+
+    # Redirects to the request's Referer, or to `fallback_location` when it
+    # has none or (unless `allow_other_host: true`) it names another host,
+    # as Rails 7's `redirect_back` (D149).
+    # @example
+    #   redirect_back(fallback_location: root_path)
+    # @param fallback_location [String]
+    # @param allow_other_host [Boolean]
+    # @param status [Symbol, Integer]
+    # @return [nil]
+    # @api public
+    def redirect_back(fallback_location:, allow_other_host: false, status: DEFAULT_REDIRECT_STATUS)
+      redirect_back_or_to(fallback_location, allow_other_host: allow_other_host, status: status)
+    end
+
+    # Rails 7's name for {#redirect_back}.
+    # @param fallback_location [String]
+    # @return [nil]
+    # @api public
+    def redirect_back_or_to(fallback_location, allow_other_host: false, status: DEFAULT_REDIRECT_STATUS)
+      referer = @request.header("referer").to_s
+      target = fallback_location
+      target = referer if !referer.empty? && (allow_other_host || Controller.same_host?(referer, @request))
+      redirect_to(target, status: status)
+    end
+
+    # Whether `url` is a local path or names the request's own host (and
+    # port, as the Host header gives it): `https://example.com/x` against
+    # Host `example.com`, as Rails compares the host.
+    def self.same_host?(url, request)
+      return Controller.local_path_text?(url) if url.start_with?("/")
+
+      host = request.header("host").to_s.downcase
+      return false if host.empty?
+
+      ["http://", "https://"].each do |prefix|
+        next unless url.downcase.start_with?(prefix + host)
+
+        rest = url.byteslice(prefix.bytesize + host.bytesize, url.bytesize - prefix.bytesize - host.bytesize).to_s
+        return true if rest.empty? || rest.start_with?("/") || rest.start_with?("?") || rest.start_with?("#")
+      end
+      false
+    end
+
     # @return [Boolean] true once this request has been rendered,
     #   redirected or answered with {#head}
     # @api public
@@ -1533,10 +1706,11 @@ module Cybertrain
     end
 
     def run_after_callbacks(chain, action)
+      skips = SKIPS.empty? ? NO_SKIPS : Controller.skips_for(self.class)
       i = 0
       while i < chain.size
         cb = chain[i]
-        run_one(cb) if cb.kind == :after && cb.applies?(action)
+        run_one(cb) if cb.kind == :after && cb.applies?(action) && !Controller.skipped?(skips, cb, action)
         i += 1
       end
       nil
@@ -1548,6 +1722,12 @@ module Cybertrain
         # A rate_limit declaration's callback (cybertrain/rate_limit,
         # through Feature#run_controller_limit).
         Features.run_controller_limit(self, limit_id)
+        return nil
+      end
+      basic_id = cb.basic_id
+      if basic_id >= 0
+        c = HttpBasic::ALL[basic_id]
+        http_basic_authenticate_or_request_with(name: c.name, password: c.password, realm: c.realm, message: c.message)
         return nil
       end
       name = cb.name

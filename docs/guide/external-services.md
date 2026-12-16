@@ -508,8 +508,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `base64` otherwise or when a line is longer than 998 bytes. No
   `Message-ID` is added (submission servers add one).
 - **What is refused** with an `ArgumentError`, before connecting: an
-  address that is not a bare ASCII `local@domain` (no display name, no
-  `<>`, spaces, commas, quotes, CR or LF; at most 254 bytes), a subject with
+  address that is not a bare ASCII `local@domain` (no `<>`, spaces,
+  commas, quotes, CR or LF; at most 254 bytes) or `Name <local@domain>`
+  ([display names](#cc-bcc-display-names-interceptors-and-previews)), a subject with
   CR, LF or NUL (header injection) or over 998 bytes, a body that is not
   valid UTF-8 or holds a NUL, more than 100 recipients. `to:` takes one
   address or several separated by commas.
@@ -522,9 +523,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `cybertrain/mailer/later`. `cybertrain generate authentication` writes
   two modules ([Password reset](authentication.md#password-reset)) and adds
   both lines.
-- **Not yet:** display names, `Cc`/`Bcc`/`Reply-To` headers (send to
-  several recipients instead), AUTH LOGIN/CRAM-MD5, SMTPUTF8 addresses,
-  pipelining. `deliver` runs on the calling thread, a green thread like a
+- **Not yet:** AUTH LOGIN/CRAM-MD5, SMTPUTF8 addresses, pipelining. `deliver` runs on the calling thread, a green thread like a
   request.
 
 ### HTML mail
@@ -693,4 +692,61 @@ Tests read a mail's files from `Mailer.deliveries` (`mail_attachments`) and
 count queued mail with `assert_enqueued_emails`
 ([Testing mail](testing.md#testing-mail)).
 
-The design: [docs/design.md](../design.md) D27, D57 and D98.
+### Cc, Bcc, display names, interceptors and previews
+
+```ruby
+mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ada@example.com>"
+     cc: "team@example.com", bcc: "audit@example.com",
+     reply_to: "Help Desk <help@example.com>", subject: "Welcome")
+
+class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+  def self.delivering_email(message)
+    message.mail_to = "sandbox@example.com"
+    message.mail_cc = ""
+    message.mail_bcc = ""
+  end
+end
+Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+```
+
+- `cc:`, `bcc:` and `reply_to:` are taken by `mail`, `Mailer.deliver`,
+  `deliver_later` and `MailMessage.new`, as `to:` is: one address or several
+  separated by commas. Every To, Cc and Bcc address gets a `RCPT TO` (100
+  at most in all); the `Cc` and `Reply-To` headers are written, `Bcc` never
+  is. A message may have only Bcc recipients (then it has no `To` header).
+- Any address may carry a display name: `Ada Lovelace <ada@example.com>`,
+  or `"Lovelace, Ada" <ada@example.com>` when the name has a comma or
+  another special. `email_address_with_name(address, name)` (in a mailer,
+  and `Cybertrain::Mailer.email_address_with_name`) writes one, quoting the
+  name when needed. A name that is not ASCII is RFC 2047-encoded in the
+  header; the SMTP envelope takes the bare address. A name may not hold CR,
+  LF or NUL, nor be longer than 200 bytes.
+- `Mailer.register_interceptor(klass)` calls `klass.delivering_email(message)`
+  before each delivery (`deliver_now`, the `deliver_later` job and test
+  deliveries), and `register_observer(klass)` calls
+  `klass.delivered_email(message)` after it. An interceptor may change
+  `mail_to`, `mail_cc`, `mail_bcc`, `mail_reply_to` and `mail_subject`, or
+  set `mail_perform_deliveries = false` to send nothing (Rails'
+  `perform_deliveries`). Register them once, at boot.
+- **Previews.** A class in `test/mailers/previews` whose public methods
+  answer a mail is a preview, as in Rails:
+
+  ```ruby
+  # test/mailers/previews/user_mailer_preview.rb
+  class UserMailerPreview < Cybertrain::MailerPreview
+    def welcome
+      UserMailer.welcome(User.first)
+    end
+  end
+  ```
+
+  In development, `/cybertrain/mailers` lists them and
+  `/cybertrain/mailers/user_mailer/welcome` shows the headers, the HTML part
+  and the text part. Spinel cannot list a class's methods while running,
+  so `spin run gen` reads the files (the public methods without parameters
+  before `private`) and writes the registrations at the end of
+  `gen/mailers.rb`. The pages are served only in development; elsewhere the
+  path is an ordinary route. Rails' path is `/rails/mailers`, and Rails also
+  offers a part switcher and locale selection, which this page has not.
+
+The design: [docs/design.md](../design.md) D27, D57, D98 and D156.

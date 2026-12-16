@@ -1,0 +1,6 @@
+ok   HttpBasic reads the name and the password; a colon belongs to the password
+ok   http_basic_authenticate_with lets the right name and password through and answers 401 otherwise
+ok   authenticate_with_http_basic and authenticate_or_request_with_http_basic
+ok   redirect_back goes to the Referer of this host, else to the fallback
+ok   skip_after_action leaves out a named after callback for the actions given
+5 tests, 40 assertions, 0 failures

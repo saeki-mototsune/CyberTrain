@@ -527,6 +527,7 @@ class Comment < Cybertrain::Model
   def thread_comments
     require_attribute!("post_id")
     rel = CommentRelation.new("comments").where_sql("`comments`.`post_id` IN (SELECT `id` FROM `posts` WHERE `id` = ?)", [@post_id])
+    rel.association_owner!(self, "thread_comments", false)
     return rel if @thread_comments_preloaded.nil?
 
     rel.preloaded(@thread_comments_preloaded)
@@ -541,6 +542,7 @@ class Comment < Cybertrain::Model
   def writers
     require_attribute!("post_id")
     rel = AuthorRelation.new("authors").where_sql("`authors`.`id` IN (SELECT `author_id` FROM `posts` WHERE `id` = ?)", [@post_id])
+    rel.association_owner!(self, "writers", false)
     return rel if @writers_preloaded.nil?
 
     rel.preloaded(@writers_preloaded)

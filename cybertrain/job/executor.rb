@@ -1,5 +1,7 @@
 # Required by cybertrain/job.rb, after the registry, RetryPolicy and Store.
 require "cybertrain/error_reporter"
+require "cybertrain/notifications"
+require "cybertrain/current_attributes"
 
 module Cybertrain
   module Job
@@ -272,7 +274,24 @@ module Cybertrain
       # Either arm reports the failed attempt (docs/design.md D88):
       # `where` the kind, the context the job Scope's.
       def self.run_handler(handler, run)
+        return run_handler_plain(handler, run) unless Notifications.notifying?(PERFORM_EVENT)
+
+        start = Notifications.clock_ms
+        outcome = run_handler_plain(handler, run)
+        payload = { job: run.run_kind, id: run.run_id, attempt: run.run_attempts, error: outcome }
+        Notifications.publish(PERFORM_EVENT, payload, start, Notifications.clock_ms)
+        outcome
+      end
+
+      # The event every job run publishes, under Rails' name (D157): its
+      # payload's :error is "" when the handler returned.
+      PERFORM_EVENT = "perform.active_job"
+
+      # run_handler without the event. A job run starts with no
+      # CurrentAttributes set, as a request does (D157).
+      def self.run_handler_plain(handler, run)
         I18n.locale = nil
+        CurrentAttributes.reset_all
         handler.handler_run_block.call(run)
         ""
       rescue StandardError => e

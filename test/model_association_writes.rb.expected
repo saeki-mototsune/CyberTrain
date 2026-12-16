@@ -1,0 +1,8 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   build and create on an association start from its key, and on any where its equality values
+ok   << on a has_many sets the key and saves; delete follows dependent:
+ok   tag_ids= on a saved post writes the taggings at once: removes, keeps, adds
+ok   a new post keeps tag_ids and << until its save, then writes them in its transaction
+ok   << on a through saves a new tag and writes the tagging; delete removes the tagging only
+ok   has_one :through reads the author's profile
+7 tests, 43 assertions, 0 failures

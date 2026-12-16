@@ -1,6 +1,6 @@
 ---
 description: "Что приложение CyberTrain пишет в лог (уровни, строки JSON, id запроса, теги) и как исключения доходят до подписчиков и сборщика ошибок."
-source_sha256: ec036bd9e59012f291dc4fb7b2f6ed2fea58cf42ee8d76d050d1327170b6a797
+source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
 ---
 # Журнал и отчёты об ошибках
 
@@ -151,6 +151,29 @@ end
 - **Фиды.** `[feed:<name>]` на каждой строке, которую пишет поток фида,
   включая его колбэки. Строки супервизора о перезапуске и отказе, записанные
   в его собственном потоке, тегов не несут.
+
+## Уведомления
+
+`Cybertrain::Notifications` — это `ActiveSupport::Notifications` из Rails: `instrument` выполняет блок, а затем вызывает каждого подписчика этого имени с событием; возвращает значение блока.
+
+```ruby
+Cybertrain::Notifications.subscribe("charge.billing") do |event|
+  Cybertrain.logger.info("charged #{event.payload[:amount]} in #{event.duration.round(1)}ms")
+end
+
+Cybertrain::Notifications.instrument("charge.billing", { amount: 300 }) do
+  gateway.charge(300)
+end
+```
+
+`subscribe` принимает имя или Regexp (`/\.billing\z/`) и возвращает подписчика, которого можно передать в `unsubscribe` (он принимает и имя). У события есть `name`, `payload`, `time` и `end` (миллисекунды по монотонным часам) и `duration` (миллисекунды). Подписчики выполняются в потоке, который измеряет, после блока, в порядке подписки. Если блок бросает исключение, payload получает `:exception` (имя класса и сообщение) и `:exception_object`, подписчики выполняются, и исключение идёт дальше.
+
+Фреймворк публикует два события под именами Rails и ничего для них не делает, пока на них никто не подписан:
+
+<!-- list: points -->
+- `process_action.action_controller`, после каждого действия контроллера: `:controller`, `:action`, `:method`, `:path`, `:status`. Действие, чьё исключение не обработал ни один `rescue_from`, ничего не публикует.
+- `perform.active_job`, после каждой попытки задачи: `:job` (её вид), `:id`, `:attempt` и `:error` (`""` при успехе).
+- Отличия от Rails: нет событий `sql.active_record`, `render_template` и почтовых, нет `monotonic_subscribe` и блока `subscribed`, а подписчик — это блок (не объект со `start` / `finish`). ([D157](../design.md))
 
 ## Отчёты об ошибках
 

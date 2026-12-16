@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: e2555e7fc5dfa8af1a03e2530faf866227fd7b6aed7c795ccf0eecad37b77cb4
+source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
 ---
 # Модели и база данных
 
@@ -742,6 +742,16 @@ end
   `@article.comments.where(approved: true).count`,
   `@article.comments.find(params[:id])`. Добавьте `.to_a`, чтобы получить
   Array; шаблоны перебирают его как Array.
+- Запись в `has_many`, как в Rails: `@article.comments.build(body: "x")`,
+  `create` и `create!` начинают с ключа статьи (у любого relation — со
+  значений равенств его `where`: `Article.where(draft: true).build`);
+  `@article.comments << comment` ставит ключ и сохраняет комментарий;
+  `@article.comments.delete(comment)` уничтожает его при `dependent:
+  :destroy`, удаляет при `:delete_all` и иначе ставит его ключ в NULL;
+  `@article.comment_ids` читает id. В отличие от Rails, `<<` для ещё не
+  сохранённой статьи бросает `ArgumentError` (Rails ждёт её сохранения),
+  `<<` возвращает relation, даже если комментарий невалиден, а `delete`
+  возвращает nil (`docs/design.md` D152).
 - `has_one` читает одного ребёнка (первого по id, если их несколько), nil,
   если его нет; он заменяет `has_many`, который дал бы внешний ключ.
 - `belongs_to` читает родителя и хранит его, пока не изменится внешний ключ
@@ -786,10 +796,35 @@ post_id = ?)`), так что он продолжает цепочку, как �
 строки, а затем целевые записи: ещё два запроса. Только один уровень: ни
 ассоциация, через которую идёт путь, ни её source не могут быть through.
 Опций `dependent:`, `class_name:` и `foreign_key:` нет (ключ и класс берутся
-из двух ассоциаций), и она только читает: `@post.tags << tag` нет, поэтому
-создайте промежуточную запись, `Tagging.create(post_id: @post.id,
-tag_id: tag.id)`, а чтобы убрать — удалите её. `has_one :through`
-недоступен.
+из двух ассоциаций).
+
+`has_many` через `has_many` к промежуточной модели, чей source — её
+`belongs_to` (`belongs_to :tag` у Tagging выше), ещё и пишет, как в Rails:
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` принимает Integer или String и отбрасывает пустые, так что
+`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` с
+`permit(tag_ids: [])` сохраняет отмеченные теги через `Post.new(post_params)`
+или `update`. Для сохранённого поста `tag_ids=` и `<<` пишут сразу (в одной
+транзакции); для нового — ждут его сохранения, внутри его транзакции.
+Промежуточные строки удаляются одним DELETE (без колбэков, как по умолчанию
+в Rails для through) и создаются `save!` промежуточной модели (колбэки
+выполняются).
+
+`has_one :author_profile, through: :author, source: :profile` так же читает
+одну запись (первую из through-relation, nil, если её нет), а `includes`
+предзагружает её теми же двумя запросами; она не пишет.
+
+В отличие от Rails: нет `tags=` (записей), `clear`, `destroy(record)` и
+`replace`; `build` у through строит цель без tagging; through через
+`belongs_to` или к source-`has_many` только читает (`docs/design.md` D152).
 
 ### `dependent:` или `on_delete:`
 
@@ -932,6 +967,43 @@ Comment.preload(article: { author: :profile })             # четыре
 родителя добавляет один запрос, и путь должен быть ассоциацией каждого типа,
 названного объявлениями `as:`. [Ассоциация through](#through-associations)
 вкладывается как любая другая, по два запроса на её уровень.
+
+### Вложенные атрибуты
+
+`accepts_nested_attributes_for` позволяет одной форме сохранить запись и её дочерние записи `has_many` или `has_one`, как в Rails:
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` и `post.update(post_params)` принимают `comments_attributes` в том виде, в каком их отправляет форма (`{"0" => {...}, "1" => {...}}`, в порядке ключей), или как Array из Hash. Элемент без `id` создаёт новый комментарий; элемент с `id` обновляет этот комментарий, который должен принадлежать этому посту (иначе `Cybertrain::RecordNotFound`: `Couldn't find Comment with ID=7 for Post with ID=3`); при `allow_destroy: true` истинный `_destroy` удаляет его. `reject_if: :all_blank` пропускает новый элемент, все значения которого пусты. `valid?` поста проверяет дочерние записи и копирует их ошибки как `comments.body` (полное сообщение `Comments body can't be blank`); `save` записывает пост и дочерние записи в одной транзакции, ставит ключ каждой дочерней записи равным id поста, а при сбое оставляет новый пост новым. Для `has_one` новый элемент заменяет текущую дочернюю запись: её ключ становится NULL, если столбец это допускает, иначе она удаляется; `update_only: true` вместо этого обновляет текущую запись на месте.
+
+`permit` принимает нумерованную форму, проверяя каждый элемент по данному списку. `f.fields_for :comments` повторяет свой блок для каждого комментария (присваиваемых, иначе сохранённых; или записей, переданных вторым аргументом), называет поля `post[comments_attributes][0][body]` и добавляет скрытое поле `id` для сохранённого.
+
+Отличия от Rails: генератор отказывает `belongs_to` и through-ассоциациям; `reject_if:` принимает только `:all_blank` (без lambda или имени метода), `limit:` нет; обнулить или удалить заменённую запись `has_one`, решает столбец ключа, а не `dependent:`; `marked_for_destruction?` нет (`docs/design.md` D151).
 
 ## Валидации
 
@@ -1290,6 +1362,54 @@ user.status_published?        # prefix: true ставит имя атрибут�
 столбца, ассоциации, скоупа, метода, который определяет модель, или метода
 запросов: дайте ему префикс или суффикс.
 
+## Нормализация значений, объявленные атрибуты и хранилища
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # нормализуется так же, как в writer
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false, не сохраняется
+user.theme = "dark"                        # пишет settings["theme"]
+```
+
+Лямбда `normalizes` выполняется при каждой записи атрибута: через writer,
+`new`, `update`, `assign_attributes` и `write_attribute`, а также для
+скалярных значений `where` и `find_by` (Array и Range сравниваются как
+есть). nil передаётся в лямбду только при `apply_to_nil: true`. Лямбда
+получает значение, уже приведённое к типу колонки. Нормализовать можно
+колонку или `attribute`; колонки json, binary и зашифрованные, а также
+повторное объявление для одного имени отклоняются.
+
+`attribute :name, :type, default:` объявляет значение, которое не является
+колонкой: `:string`, `:integer`, `:float`, `:decimal`, `:boolean`, `:date`
+или `:datetime`, с приведением как у колонки этого типа и литеральным
+значением по умолчанию. У него есть reader и writer, его принимают `new`,
+`update`, `read_attribute`, `write_attribute` и параметры форм, и его
+читают шаблоны. Оно никогда не сохраняется, поэтому у записи, загруженной
+из базы, снова значение по умолчанию.
+
+`store_accessor :settings, :theme` читает и пишет ключи json-колонки (в
+сохранённом Hash ключи — строки). Запись копирует Hash, поэтому
+`settings_changed?` отвечает true, а `save` записывает колонку.
+
+Эти строки читаются как текст, как `scope`: одно объявление на строку,
+литеральные опции. Отличия от Rails: `attribute` принимает только эти типы
+и не переопределяет тип колонки, а у объявленного атрибута нет dirty
+tracking (`remember_me_changed?`); нет `store` (text-колонки, которую
+сериализует модель) и опций `prefix:` / `suffix:` у `store_accessor`,
+используйте json-колонку. `normalizes` не применяется к значениям,
+загруженным из базы (как в Rails), поэтому сохранённые строки нормализуют
+через `User.normalize_value_for` в шаге данных.
+
 ## Постраничный вывод
 
 Страница списка читает номер страницы из `?page=N`, ограничивает relation окном
@@ -1410,11 +1530,26 @@ durable-транзакцию, она просто присоединяется �
 `innodb_flush_log_at_trx_commit`, а его значение по умолчанию (1)
 синхронизирует каждый коммит.
 
+Как и в Rails, вызов возвращает значение блока. `Cybertrain::DB::Rollback` откатывает транзакцию без ошибки (вызов возвращает nil); любое другое исключение откатывает её и идёт дальше. `DB.transaction`, вложенный в блок, присоединяется к внешней транзакции: фиксирует только самая внешняя, а исключение, покинувшее внешний блок, откатывает всё. `requires_new: true` во вложенном вызове вместо этого создаёт точку сохранения: исключение из его блока откатывает только до неё.
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 Чем она отличается от `transaction` в Rails и чего следует избегать:
 
-- Она возвращает nil, а не значение блока.
-- Из неё выходят, возбуждая исключение, и после отката оно возбуждается повторно (в Rails выходят через `raise ActiveRecord::Rollback`).
-- `DB.transaction`, вложенный в блок, присоединяется к внешней транзакции: фиксирует только самая внешняя, исключение в любом месте откатывает всё, а точек сохранения нет (нет `requires_new: true`).
+- Исключение называется `Cybertrain::DB::Rollback`, а не `ActiveRecord::Rollback`. Как и в Rails, возбуждённое во вложенном вызове без `requires_new: true`, оно там же поглощается и ничего не откатывает.
+- Запись, сохранённая внутри откатанной точки сохранения, всё равно получает колбэки `after_commit`, когда фиксируется внешняя транзакция.
 - `c.transaction { }` нельзя вызвать на переданном `c` под Spinel: вкладывайте `DB.transaction` или используйте форму без блока ниже.
 - `DB.transaction`, вызванный внутри блока `DB.with` (который транзакцией не является), берёт второе соединение: в пуле из одного соединения (включая `:memory:`) он после этого ждёт вечно. Сначала откройте транзакцию и выполняйте работу внутри неё.
 - Не перехватывайте ошибку базы данных внутри блока, чтобы продолжить работу. После «database or disk is full», ошибки ввода-вывода или тайм-аута ожидания блокировки SQLite может сама откатить всю транзакцию. Тогда каждый следующий оператор в блоке возбуждает `Cybertrain::DB::Error` («the enclosing transaction is no longer open») вместо того, чтобы зафиксироваться сам по себе, а в конце блока исключение возбуждает и транзакция. Дайте ошибке выйти из блока и при необходимости повторите всю транзакцию. С транзакцией, открытой через `c.exec_script("BEGIN")`, обращаются так же, пока её не завершат `COMMIT`, `END` или `ROLLBACK`; `ROLLBACK` в этом случае ничего не делает и завершается успешно, потому что SQLite уже откатила транзакцию.

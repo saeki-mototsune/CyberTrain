@@ -665,6 +665,7 @@ class Article < Cybertrain::Model
 
   def comments
     rel = CommentRelation.new("comments").where(article_id: @id)
+    rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -731,5 +732,18 @@ class Article < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/article.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def comment_ids = self.comments.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "comments"
+      CommentRelation.new("comments").where(article_id: @id).where(id: id).destroy_all
+      @comments_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

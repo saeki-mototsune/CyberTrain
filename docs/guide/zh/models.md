@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: e2555e7fc5dfa8af1a03e2530faf866227fd7b6aed7c795ccf0eecad37b77cb4
+source_sha256: c9fe80c3ca06162410a18ea2299b4ce375d8c02d426ad22acd29ea7511346493
 ---
 # 模型与数据库
 
@@ -432,6 +432,7 @@ end
 ```
 
 - `has_many` 返回子记录的 relation，因此可以串联：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。需要 Array 时加 `.to_a`；模板会把它当作 Array 迭代。
+- 与 Rails 一样可以写入 `has_many`：`@article.comments.build(body: "x")`、`create` 和 `create!` 从文章的键开始（对任何 relation 则取其 `where` 的等值条件：`Article.where(draft: true).build`）；`@article.comments << comment` 设置键并保存评论；`@article.comments.delete(comment)` 在 `dependent: :destroy` 时销毁它，`:delete_all` 时删除它，否则把它的键设为 NULL；`@article.comment_ids` 读取 id。与 Rails 的不同：对尚未保存的文章使用 `<<` 会抛出 `ArgumentError`（Rails 会等到它保存），评论无效时 `<<` 也返回 relation，`delete` 返回 nil（`docs/design.md` D152）。
 - `has_one` 读取一个子记录（有多个时取 id 最小的），没有时为 nil；它取代外键本来会产生的 `has_many`。
 - `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。
 - 没有 `optional: true` 的已声明 `belongs_to`，在其键为 nil、空白或 0 时让记录无效（`article_id` 上的 “can't be blank”，即生成的 `validates_foreign_key :article_id`），所以 `save` 会在数据库拒绝该行之前返回 false。仅来自外键的关联不添加校验。
@@ -451,7 +452,23 @@ class Post
 end
 ```
 
-`through:` 指定同一模型的另一个关联（`has_many`、`has_one` 或 `belongs_to`，声明的或来自外键的均可），读取器返回该模型的某个关联所指向的记录：由 `source:` 指定，否则取读取器名字的单数或复数（Tagging 上的 `tag` 或 `tags`）。读取器是目标上的一个带子查询的 relation（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`），所以它像其他 relation 一样可以串联（`@post.tags.where(name: "ruby").order(:name)`、`.count`），即使两个 tagging 指向同一个标签，每个标签也只返回一次；使用连接的 Rails 会重复它。`includes(:tags)` 先加载中间行，再加载目标，多两次查询。只支持一层：经由的关联及其 source 都不能是 through。它不接受 `dependent:`、`class_name:` 或 `foreign_key:`（键和类来自这两个关联），并且只读：没有 `@post.tags << tag`，请创建中间记录（`Tagging.create(post_id: @post.id, tag_id: tag.id)`），要移除时销毁它。不提供 `has_one :through`。
+`through:` 指定同一模型的另一个关联（`has_many`、`has_one` 或 `belongs_to`，声明的或来自外键的均可），读取器返回该模型的某个关联所指向的记录：由 `source:` 指定，否则取读取器名字的单数或复数（Tagging 上的 `tag` 或 `tags`）。读取器是目标上的一个带子查询的 relation（`tags.id IN (SELECT tag_id FROM taggings WHERE post_id = ?)`），所以它像其他 relation 一样可以串联（`@post.tags.where(name: "ruby").order(:name)`、`.count`），即使两个 tagging 指向同一个标签，每个标签也只返回一次；使用连接的 Rails 会重复它。`includes(:tags)` 先加载中间行，再加载目标，多两次查询。只支持一层：经由的关联及其 source 都不能是 through。它不接受 `dependent:`、`class_name:` 或 `foreign_key:`（键和类来自这两个关联）。
+
+经由一个指向中间模型的 `has_many`、且 source 是中间模型的 `belongs_to`（上面 Tagging 的 `belongs_to :tag`）的 `has_many`，也可以写入，与 Rails 相同：
+
+```ruby
+@post.tag_ids                  # [3, 5]
+@post.tag_ids = [3, 7]         # deletes the tagging of 5, creates one for 7
+@post.tags << tag              # saves a new tag, creates its tagging
+@post.tags.delete(tag)         # deletes the tagging; the tag stays
+@post.tags.create(name: "ruby")
+```
+
+`tag_ids=` 接受 Integer 或 String 并丢弃空值，因此 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` 加上 `permit(tag_ids: [])`，可以通过 `Post.new(post_params)` 或 `update` 保存勾选的标签。对已保存的帖子，`tag_ids=` 和 `<<` 立即写入（在一个事务中）；对新帖子，它们等到保存时在其事务中写入。中间行用一条 DELETE 删除（不运行回调，这是 Rails 对 through 的默认做法），用中间模型的 `save!` 创建（运行回调）。
+
+`has_one :author_profile, through: :author, source: :profile` 以同样的方式读取一条记录（through relation 的第一条，没有时为 nil），`includes` 用同样的两次查询预加载它；它不写入。
+
+与 Rails 的不同：没有 `tags=`（记录）、`clear`、`destroy(record)` 和 `replace`；through 上的 `build` 构建目标但不创建 tagging；经由 `belongs_to` 的 through 以及 source 为 `has_many` 的 through 只读（`docs/design.md` D152）。
 
 ### `dependent:` 还是 `on_delete:`
 
@@ -530,6 +547,43 @@ Comment.preload(article: { author: :profile })             # 四次
 ```
 
 每一层多一次查询，与上一层的记录数无关（若某层的 id 多于 SQLite 一条语句可绑定的数量，则每一批 id 一次）：先是所有文章的评论，再是这些评论的所有作者。没有可加载内容的层（没有评论，或父记录全为 nil）不执行查询。对同一个 relation 再次调用 `includes` 会追加到前一次之上。在该层模型中不是关联的名字，会在调用 `includes` 时、任何查询之前抛出 `ArgumentError`（`unknown association nope for Comment`）；检查发生在运行时，而不是由生成器进行（`docs/design.md` D95）。在多态 `belongs_to` 之下，每种父类型多一次查询，且路径必须是 `as:` 声明的每种类型的关联。[through 关联](#through-associations)与其他关联一样可以嵌套，该层为两次查询。
+
+### 嵌套属性
+
+`accepts_nested_attributes_for` 让一个表单同时保存一条记录及其 `has_many` 或 `has_one` 子记录，与 Rails 相同：
+
+```ruby
+# app/models/post.rb
+class Post < ApplicationRecord
+  has_many :comments
+  has_one :summary
+  accepts_nested_attributes_for :comments, allow_destroy: true, reject_if: :all_blank
+  accepts_nested_attributes_for :summary
+end
+```
+
+```ruby
+# app/controllers/posts_controller.rb
+def post_params
+  params.require(:post).permit(:title, comments_attributes: [:id, :body, :_destroy])
+end
+```
+
+```erb
+<%= form_with model: @post do |f| %>
+  <%= f.text_field :title %>
+  <%= f.fields_for :comments do |cf| %>
+    <%= cf.text_area :body %>
+    <%= cf.check_box :_destroy %>
+  <% end %>
+<% end %>
+```
+
+`Post.new(post_params)` 和 `post.update(post_params)` 接受表单发送的 `comments_attributes`（`{"0" => {...}, "1" => {...}}`，按键的顺序），也接受 Hash 的 Array。没有 `id` 的条目新建一条评论；带 `id` 的条目更新该评论，该评论必须属于这篇帖子（否则抛出 `Cybertrain::RecordNotFound`：`Couldn't find Comment with ID=7 for Post with ID=3`）；设置 `allow_destroy: true` 时，`_destroy` 为真的条目会被删除。`reject_if: :all_blank` 跳过所有值都为空的新条目。帖子的 `valid?` 会校验子记录，并把它们的错误复制为 `comments.body`（完整消息为 `Comments body can't be blank`）；`save` 在一个事务中写入帖子和子记录，把每条子记录的键设为帖子的 id，失败时新帖子保持为新记录。对于 `has_one`，新条目替换当前子记录：键列允许 NULL 时旧记录的键被设为 NULL，否则旧记录被删除；`update_only: true` 则就地更新当前子记录。
+
+`permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
+
+与 Rails 的不同：生成器拒绝 `belongs_to` 和 through 关联；`reject_if:` 只接受 `:all_blank`（不接受 lambda 或方法名），也没有 `limit:`；被替换的 `has_one` 子记录是置 NULL 还是删除，取决于其键列而不是 `dependent:`；没有 `marked_for_destruction?`（`docs/design.md` D151）。
 
 ## 校验
 
@@ -774,6 +828,48 @@ Symbol 或 String 形式的标签，或存储的值；空值（nil、false、"" 
 生成的方法会与列、关联、作用域、模型定义的方法或查询方法同名的枚举也会被拒绝：
 请给它加前缀或后缀。
 
+## 值的规范化、声明的属性与存储
+
+```ruby
+# app/models/user.rb
+class User
+  normalizes :email, with: -> email { email.strip.downcase }
+  normalizes :name, with: -> name { name.nil? ? "anonymous" : name.strip }, apply_to_nil: true
+  attribute :remember_me, :boolean, default: false
+  store_accessor :settings, :theme, :locale
+end
+
+user = User.new(email: " Ada@Example.COM ")
+user.email                                 # => "ada@example.com"
+User.find_by(email: "ADA@example.com")     # 与 writer 一样先规范化再查找
+User.normalize_value_for(:email, " X@Y ")  # => "x@y"
+user.remember_me                           # => false，不保存
+user.theme = "dark"                        # 写入 settings["theme"]
+```
+
+每次写入属性时都会运行 `normalizes` 的 lambda：writer、`new`、`update`、
+`assign_attributes`、`write_attribute`，以及 `where` 和 `find_by` 的标量值
+（Array 和 Range 按原样匹配）。只有 `apply_to_nil: true` 时 nil 才会传给
+lambda。lambda 收到的值已按列的类型转换。目标可以是列，也可以是
+`attribute`；json、binary、加密列以及对同一名称重复声明都会被拒绝。
+
+`attribute :name, :type, default:` 声明一个不是列的值：类型为 `:string`、
+`:integer`、`:float`、`:decimal`、`:boolean`、`:date` 或 `:datetime`，
+按同类型的列转换，default 写字面量。它有 reader 和 writer，`new`、
+`update`、`read_attribute`、`write_attribute` 和表单参数都接受它，模板也能
+读取。它从不保存，所以从数据库读出的记录会回到 default。
+
+`store_accessor :settings, :theme` 读写 json 列中的键（存储的 Hash 的键是
+String）。写入时会复制 Hash，因此 `settings_changed?` 为 true，`save`
+会写入该列。
+
+这些行与 `scope` 一样按文本读取：每个声明一行，选项为字面量。与 Rails 的
+差异：`attribute` 只接受上述类型，不能覆盖列的类型；声明的属性没有 dirty
+tracking（`remember_me_changed?`）；没有 `store`（由模型序列化的 text 列）
+以及 `store_accessor` 的 `prefix:` / `suffix:`，请使用 json 列。
+`normalizes` 不会作用于从数据库读出的值（与 Rails 相同），要规范化已保存的
+行，请在数据步骤中使用 `User.normalize_value_for`。
+
 ## 分页
 
 列表页面从 `?page=N` 读取页码，对 relation 取窗口，并渲染链接：
@@ -827,11 +923,26 @@ end
 
 连接回到池中时恢复为 `NORMAL`，块抛出异常时也是如此，在此期间其他连接和线程保持 `NORMAL`。代价是每次这样的提交对 WAL 做一次 `fsync`：在本地 SSD 上为零点几毫秒，在网络或云磁盘上更多，等待期间该线程的 worker 不运行其他任何东西。只在需要的提交上使用它；不带它的事务没有任何变化。请把它放在最外层的事务上：SQLite 在最外层的 `COMMIT` 时同步，且不能在事务内部更改级别，所以嵌套在非 durable 事务中的 `durable: true` 事务会在其块运行之前抛出 `Cybertrain::DB::Error`（嵌套在 durable 事务中时，它只是加入其中）。在 MySQL 上它没有效果：`COMMIT` 按服务器的 `innodb_flush_log_at_trx_commit` 写出，其默认值（1）每次提交都会同步。
 
+与 Rails 一样，调用返回块的值。抛出 `Cybertrain::DB::Rollback` 会不报错地回滚事务（调用返回 nil）；其他异常会回滚并继续抛出。嵌套在块中的 `DB.transaction` 会加入外层事务：只有最外层提交，离开外层块的异常会回滚全部内容。在嵌套调用上加 `requires_new: true` 则改为创建保存点：从其块中抛出的异常只回滚到该保存点。
+
+```ruby
+order = Order.transaction do
+  created = Order.create!(total: 300)
+  begin
+    Order.transaction(requires_new: true) do
+      Coupon.redeem!(code)            # raises: only this part is rolled back
+    end
+  rescue Coupon::Invalid
+  end
+  raise Cybertrain::DB::Rollback if created.total.zero?   # rolls everything back; nil
+  created
+end
+```
+
 它与 Rails 的 `transaction` 的不同之处，以及应避免的做法：
 
-- 它返回 nil，而不是块的值。
-- 通过抛出异常退出，回滚之后异常会被重新抛出（Rails 用 `raise ActiveRecord::Rollback` 退出）。
-- 嵌套在块中的 `DB.transaction` 会加入外层事务：只有最外层提交，任何地方抛出异常都会回滚全部内容，没有保存点（没有 `requires_new: true`）。
+- 异常是 `Cybertrain::DB::Rollback`，而不是 `ActiveRecord::Rollback`。与 Rails 一样，在没有 `requires_new: true` 的嵌套调用中抛出时，它会在那里被吞掉，什么也不回滚。
+- 在已回滚的保存点中保存的记录，在外层事务提交时仍会运行其 `after_commit` 回调。
 - 在 Spinel 下不能对传入的 `c` 调用 `c.transaction { }`：请嵌套 `DB.transaction`，或使用下面不带块的形式。
 - 在 `DB.with` 块（它不是事务）中调用的 `DB.transaction` 会取出第二个连接：在只有一个连接的连接池上（包括 `:memory:`），它会因此永远等待下去。请先开启事务，再在其中完成工作。
 - 不要在块中 rescue 数据库错误后继续执行。出现 “database or disk is full”、I/O 错误或锁等待超时后，SQLite 可能会自行回滚整个事务。此后块中的每条语句都会抛出 `Cybertrain::DB::Error`（“the enclosing transaction is no longer open”），而不是单独提交，块结束时事务也会抛出异常。请让错误离开块，需要时重试整个事务。用 `c.exec_script("BEGIN")` 开启的事务也同样处理，直到 `COMMIT`、`END` 或 `ROLLBACK` 结束它；此时的 `ROLLBACK` 什么也不做并直接成功，因为 SQLite 已经回滚了该事务。

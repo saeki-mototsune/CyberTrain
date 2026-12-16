@@ -8,6 +8,7 @@ require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
 require "cybertrain/active_support"
 require "cybertrain/generator/inflector"
+require "cybertrain/generator/inflector"
 
 module Cybertrain
   # Raised by `find` and {Model#reload} when no row has the id. Map it to a
@@ -313,6 +314,12 @@ module Cybertrain
     # @api public
     def self.scope(name, body) = nil
 
+    # The attributes API (D154): gen reads these lines; at run time they
+    # declare nothing.
+    def self.normalizes(*names, with:, apply_to_nil: false) = nil
+    def self.attribute(name, type, default: nil) = nil
+    def self.store_accessor(store, *keys) = nil
+
     # Declares that each record has many children: `has_many :comments`
     # reads the comments whose `<singular of this table>_id` is this
     # record's id. Like {.scope}, the generator reads the line as text and
@@ -373,9 +380,12 @@ module Cybertrain
     #   (inferred `<singular of this table>_id`)
     # @param as [Symbol, nil] the child's polymorphic {.belongs_to}, as
     #   {.has_many}'s
+    # @param through [Symbol, nil] reads the one record an association of
+    #   this model leads to (D152), as {.has_many}'s through:
+    # @param source [Symbol, nil] that association's name, with through:
     # @return [nil]
     # @api public
-    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, as: nil) = nil
+    def self.has_one(name, dependent: nil, class_name: nil, foreign_key: nil, through: nil, source: nil, as: nil) = nil
 
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
@@ -585,6 +595,167 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def self.locking_enabled? = false
+
+    # Rails' `accepts_nested_attributes_for :comments, allow_destroy: true,
+    # reject_if: :all_blank` (`update_only: true` for a has_one): `spin run
+    # gen` reads the line and writes `comments_attributes` handling into the
+    # model (D151), so it does nothing at run time. A has_many or has_one
+    # only; `reject_if:` takes only `:all_blank`.
+    # @param names [Array<Symbol>]
+    # @return [nil]
+    # @api public
+    def self.accepts_nested_attributes_for(*names, allow_destroy: false, reject_if: :none, update_only: false)
+      nil
+    end
+
+    # The ids `tag_ids=` takes (D152): Integers or Strings, blank ones (the
+    # hidden "" collection_check_boxes sends) and repeats dropped.
+    # @api private
+    def self.collection_ids(value)
+      out = Array.new(0) { 0 }
+      case value
+      when Array
+        value.each do |v|
+          id = case v
+               when Integer then v
+               when String then v.strip.empty? ? 0 : v.strip.to_i
+               else 0
+               end
+          out << id if id != 0 && !out.include?(id)
+        end
+      end
+      out
+    end
+
+    # The entries of a `<name>_attributes` value: a Hash of index => Hash
+    # (a form's `post[comments_attributes][0][body]`, in index order), an
+    # Array of Hashes, or one Hash of attributes; keys as Strings.
+    # @api private
+    def self.nested_entries(value)
+      out = Array.new(0) { Cast.empty_hash }
+      case value
+      when Array
+        value.each do |v|
+          case v
+          when Hash then out << Model.nested_string_keys(v)
+          end
+        end
+      when Hash
+        indexed = !value.empty?
+        value.each do |k, v|
+          case v
+          when Hash then nil
+          else indexed = false
+          end
+          indexed = false unless Model.nested_index?(k.to_s)
+        end
+        return [Model.nested_string_keys(value)] unless indexed
+
+        order = Array.new(0) { 0 }
+        value.each { |k, _v| order << k.to_s.to_i }
+        order.sort!
+        order.each do |want|
+          value.each do |k, v|
+            next unless k.to_s.to_i == want
+
+            case v
+            when Hash then out << Model.nested_string_keys(v)
+            end
+          end
+        end
+      end
+      out
+    end
+
+    # Whether k is an index (digits, maybe after a `-`).
+    # @api private
+    def self.nested_index?(k)
+      s = k.start_with?("-") ? k[1, k.size - 1].to_s : k
+      return false if s.empty?
+
+      s.each_byte { |b| return false if b < 48 || b > 57 }
+      true
+    end
+
+    # One Hash of attributes (a has_one's), keys as Strings.
+    # @api private
+    def self.nested_single(value)
+      case value
+      when Hash then return Model.nested_string_keys(value)
+      end
+      Cast.empty_hash
+    end
+
+    # @api private
+    def self.nested_string_keys(h)
+      out = Cast.empty_hash
+      h.each { |k, v| out[k.to_s] = v }
+      out
+    end
+
+    # The `id` of an entry; 0 for none.
+    # @api private
+    def self.nested_id(attrs)
+      v = attrs["id"]
+      case v
+      when Integer then v
+      when String then v.strip.empty? ? 0 : v.to_i
+      else 0
+      end
+    end
+
+    # Whether an entry's `_destroy` is true ("1", "true", true, 1), as
+    # Rails reads it.
+    # @api private
+    def self.nested_destroy?(attrs)
+      v = attrs["_destroy"]
+      case v
+      when true then true
+      when Integer then v == 1
+      when String then v == "1" || v == "true" || v == "t"
+      else false
+      end
+    end
+
+    # `reject_if: :all_blank`: every value but `_destroy` blank.
+    # @api private
+    def self.nested_all_blank?(attrs)
+      attrs.each do |k, v|
+        next if k == "_destroy"
+
+        case v
+        when nil then nil
+        when String then return false unless v.strip.empty?
+        when Array then return false unless v.empty?
+        when Hash then return false unless v.empty?
+        when false then nil
+        else return false
+        end
+      end
+      true
+    end
+
+    # The entry without `id` and `_destroy`, for assign_attributes.
+    # @api private
+    def self.nested_assignable(attrs)
+      out = Cast.empty_hash
+      attrs.each { |k, v| out[k] = v unless k == "id" || k == "_destroy" }
+      out
+    end
+
+    # Rails' message for an id that names no child of the record.
+    # @api private
+    def self.nested_not_found!(child, id, parent, parent_id)
+      msg = "Couldn't find #{child} with ID=#{id} for #{parent} with ID=#{parent_id}"
+      raise RecordNotFound, msg
+    end
+
+    # Copies a child's errors to the parent as `<name>.<attribute>`.
+    # @api private
+    def self.nested_errors(parent, name, child)
+      child.errors.each { |attr, message| parent.errors.add("#{name}.#{attr}".to_sym, message) }
+      nil
+    end
 
     # The shortest token {.has_secure_token} makes, as Rails' MINIMUM_TOKEN_LENGTH.
     MINIMUM_TOKEN_LENGTH = 24
@@ -800,9 +971,10 @@ module Cybertrain
     #
     # As with ActiveRecord, the transaction is the database's, not the
     # model's: `Article.transaction` and `Comment.transaction` are the same.
-    # Unlike ActiveRecord it returns nil rather than the block's value, a
-    # `save` returning false does not roll anything back (raise, or use
-    # `save!`), and there is no `ActiveRecord::Rollback`.
+    # It answers the block's value; `raise Cybertrain::DB::Rollback` rolls
+    # back without an error, and `requires_new: true` nests a savepoint
+    # (docs/design.md D158). As in ActiveRecord, a `save` returning false
+    # does not roll anything back (raise, or use `save!`).
     # @param immediate [Boolean] BEGIN IMMEDIATE instead of BEGIN (SQLite;
     #   ignored on MySQL, where it does not serialize a read-then-write
     #   block: see {Cybertrain::DB.transaction})
@@ -810,11 +982,12 @@ module Cybertrain
     #   that it survives a power loss or an OS crash (SQLite's
     #   `synchronous = FULL` for this transaction only; ignored on MySQL:
     #   see {Cybertrain::DB.transaction})
+    # @param requires_new [Boolean] a savepoint when nested
     # @yieldparam conn [Cybertrain::DB::Connection]
-    # @return [nil]
+    # @return [Object, nil] the block's value
     # @api public
-    def self.transaction(immediate: false, durable: false, &block)
-      Cybertrain::DB.transaction(immediate: immediate, durable: durable, &block)
+    def self.transaction(immediate: false, durable: false, requires_new: false, &block)
+      Cybertrain::DB.transaction(immediate: immediate, durable: durable, requires_new: requires_new, &block)
     end
 
     # --- hooks every generated subclass overrides ---------------------------
@@ -875,6 +1048,36 @@ module Cybertrain
     def unique_value_taken?(attr, value, scope_attr, scope_value, exclude_id, case_sensitive) = false
     def validation_condition?(name) = true
     def run_custom_validations(context) = nil
+    # The hooks gen writes for `accepts_nested_attributes_for` (D151);
+    # these answer for a model without it.
+    # @api private
+    def validate_nested__nested(context) = nil
+    # @api private
+    def nested_pending__nested? = false
+    # @api private
+    def save_nested__nested = nil
+    # @api private
+    # 0, or 1 for a nested has_one and 2 for a nested has_many.
+    def nested_kind__nested(name) = 0
+    # @api private
+    def nested_records__nested(name) = nil
+    # The hooks gen writes for writing associations (D152): `<<` and
+    # `delete` on an association's relation, and the middle rows a new
+    # record's has_many :through writes when it is saved.
+    # @api private
+    def collection_add__assoc(name, id)
+      raise ArgumentError, "#{model_name} has no association #{name} to add to"
+    end
+
+    # @api private
+    def collection_delete__assoc(name, id)
+      raise ArgumentError, "#{model_name} has no association #{name} to delete from"
+    end
+
+    # @api private
+    def collections_pending__assoc? = false
+    # @api private
+    def save_collections__assoc = nil
 
     # Calls block number index of the model's `validates_each` calls (the
     # :each Validator's rule).
@@ -994,7 +1197,21 @@ module Cybertrain
       # a new record when the transaction first wrote it.
       @action__transaction = ""
       @entered_new__transaction = false
+      # Built through a parent's nested attributes (D151): its foreign key
+      # is the parent's to fill in at the save.
+      @nested_owned__nested = false
     end
+
+    # Marks a record built through a parent's `<name>_attributes` (D151):
+    # validation leaves its foreign key to the parent's save.
+    # @api private
+    def nested_owned__nested!
+      @nested_owned__nested = true
+      nil
+    end
+
+    # @api private
+    def nested_owned__nested? = @nested_owned__nested
 
     # The empty column list a whole record holds (never written into).
     NO_COLUMNS = Array.new(0) { "" }
@@ -1095,6 +1312,41 @@ module Cybertrain
       @id.to_s
     end
 
+    # The record's cache key, as Rails': `"posts/3"`, `"posts/new"` for a
+    # new record (D153).
+    # @return [String]
+    # @api public
+    def cache_key
+      collection = Inflector.pluralize(Inflector.underscore(model_name))
+      @persisted ? "#{collection}/#{@id}" : "#{collection}/new"
+    end
+
+    # `updated_at` in UTC to the microsecond (`"20261215090000123456"`),
+    # "" when the model has no `updated_at` or it is nil (Rails answers
+    # nil).
+    # @return [String]
+    # @api public
+    def cache_version
+      return "" unless attribute_or_method?(:updated_at)
+
+      at = read_attribute(:updated_at)
+      case at
+      when Time
+        utc = at.utc
+        "#{utc.strftime("%Y%m%d%H%M%S")}#{utc.usec.to_s.rjust(6, "0")}"
+      else ""
+      end
+    end
+
+    # `"posts/3-20261215090000123456"`, the key the template `cache`
+    # helper uses for a record (D153); cache_key alone without a version.
+    # @return [String]
+    # @api public
+    def cache_key_with_version
+      version = cache_version
+      version.empty? ? cache_key : "#{cache_key}-#{version}"
+    end
+
     # Clears {#errors}, runs the {.before_validation} callbacks, then every
     # rule declared with {.validates}, then the {.validate} methods. The
     # context is the one given (`valid?(:account_setup)`), else `:create`
@@ -1110,6 +1362,7 @@ module Cybertrain
       ctx = context.nil? ? (new_record? ? :create : :update) : context
       Model.validators_for(model_name).each { |v| v.validate(self, ctx) }
       run_custom_validations(ctx)
+      validate_nested__nested(ctx)
       errors.empty?
     end
 
@@ -1161,6 +1414,20 @@ module Cybertrain
         # As Rails: a model with after_commit / after_rollback saves in a
         # transaction (D139), whose end runs them.
         Cybertrain::DB.transaction { |_c| save_valid__transaction }
+      elsif (nested_pending__nested? || collections_pending__assoc?) && !Cybertrain::DB.in_transaction?
+        # The nested records are written in the parent's transaction
+        # (D151): a child that fails rolls the parent's row back too.
+        was_new = !@persisted
+        begin
+          Cybertrain::DB.transaction { |_c| save_valid__transaction }
+        rescue StandardError => e
+          if was_new
+            @persisted = false
+            @id = 0
+            changes_rolled_back__dirty
+          end
+          raise e
+        end
       else
         save_valid__transaction
       end
@@ -1193,6 +1460,8 @@ module Cybertrain
       else
         create_with_callbacks
       end
+      save_nested__nested
+      save_collections__assoc
       run_callbacks("after_save")
       nil
     end

@@ -24,8 +24,11 @@ module Cybertrain
                     else
                       "Cybertrain::Router.redirect_to(ctx, #{quote(s.redirect_location)}, #{s.redirect_code})"
                     end
-          out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }\n"
+          check = s.request_check_source.empty? ? "" : ".check_request { |ctx| #{s.request_check_source} }"
+          out << "      router.add_action(\"#{s.verb}\", #{quote(s.pattern)}, \"#{s.name}\"#{takes}) { |ctx| #{handler} }" \
+                 "#{s.constraint_source}#{check}\n"
         end
+        resolves(named).each { |pair| out << "      Cybertrain::Gen.resolve_route(#{quote(pair[0])}, #{quote(pair[1])})\n" }
         out << "      router\n"
         out << "    end\n"
         out << "\n"
@@ -36,6 +39,10 @@ module Cybertrain
         named.each_with_index do |s, i|
           out << "\n" if i > 0
           out << helpers_source(s)
+        end
+        directs(named).each_with_index do |pair, i|
+          out << "\n" if i > 0 || !named.empty?
+          out << direct_source(pair[0], pair[1])
         end
         out << "  end\n"
         out << "end\n"
@@ -50,7 +57,7 @@ module Cybertrain
       # to a String received as an argument do not reach the caller's copy.
       def self.path_for_source(named)
         out = +""
-        if named.empty?
+        if named.empty? && Cybertrain::Routes.direct_names.empty?
           out << "    def self.path_for(name, args, options = {})\n"
           out << "      raise ArgumentError, \"unknown route helper '\#{name}'\"\n"
           out << "    end\n"
@@ -58,8 +65,10 @@ module Cybertrain
           return out
         end
 
-        example = named.last
-        out << "    # The helper named by a String, for templates: path_for(\"#{example.helper_name}_path\", [#{arg_names(example).join(", ")}], { \"page\" => 2 }).\n"
+        unless named.empty?
+          example = named.last
+          out << "    # The helper named by a String, for templates: path_for(\"#{example.helper_name}_path\", [#{arg_names(example).join(", ")}], { \"page\" => 2 }).\n"
+        end
         out << "    def self.path_for(name, args, options = {})\n"
         out << "      case name\n"
         named.each do |s|
@@ -69,10 +78,60 @@ module Cybertrain
           out << "      when \"#{s.helper_name}_path\" then #{path}\n"
           out << "      when \"#{s.helper_name}_url\" then Cybertrain.url_root + #{path}\n"
         end
+        directs(named).each do |pair|
+          out << "      when \"#{pair[0]}_path\", \"#{pair[0]}_url\" then Cybertrain::Gen.with_options(#{quote(pair[1])}, options)\n"
+        end
         out << "      else raise ArgumentError, \"unknown route helper '\#{name}'\"\n"
         out << "      end\n"
         out << "    end\n"
         out << url_resolver_source
+        out
+      end
+
+      # config/routes.rb's `direct` helpers as [name, url] pairs (D155); a
+      # name a route has is refused.
+      def self.directs(named)
+        pairs = Array.new(0) { ["", ""] }
+        names = Cybertrain::Routes.direct_names
+        urls = Cybertrain::Routes.direct_urls
+        names.each_with_index do |name, i|
+          named.each do |s|
+            raise ArgumentError, "direct :#{name}: a route is already named #{name}" if s.helper_name == name
+          end
+          pairs << [name, urls[i]]
+        end
+        pairs
+      end
+
+      # config/routes.rb's `resolve`s as [model key, route name] pairs; the
+      # route must be named.
+      def self.resolves(named)
+        pairs = Array.new(0) { ["", ""] }
+        keys = Cybertrain::Routes.resolve_keys
+        routes = Cybertrain::Routes.resolve_routes
+        keys.each_with_index do |key, i|
+          route = routes[i]
+          unless named.any? { |s| s.helper_name == route }
+            raise ArgumentError, "resolve: no route is named #{route} (resolve for #{key})"
+          end
+          if named.any? { |s| s.helper_name == route && s.helper_args.size > 1 }
+            raise ArgumentError, "resolve: route #{route} takes more than the record (resolve for #{key})"
+          end
+
+          pairs << [key, route]
+        end
+        pairs
+      end
+
+      def self.direct_source(name, url)
+        out = +""
+        out << "    def #{name}_path(options = {})\n"
+        out << "      Cybertrain::Gen.with_options(#{quote(url)}, options)\n"
+        out << "    end\n"
+        out << "\n"
+        out << "    def #{name}_url(options = {})\n"
+        out << "      #{name}_path(options)\n"
+        out << "    end\n"
         out
       end
 
@@ -128,6 +187,9 @@ module Cybertrain
           body << "/"
           if seg.start_with?(":")
             body << "\#{Cybertrain::Gen.segment(#{args[i]})}"
+            i += 1
+          elsif seg.start_with?("*")
+            body << "\#{Cybertrain::Gen.glob_segment(#{args[i]})}"
             i += 1
           else
             body << escape(seg)

@@ -1,6 +1,6 @@
 ---
 description: "Les sorties de CyberTrain : HTTP avec HttpClient (flux, gzip, Server-Sent Events), flux WebSocket.subscribe et e-mail avec Mailer."
-source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
+source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -550,9 +550,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `base64` sinon ou quand une ligne dépasse 998 octets. Aucun `Message-ID`
   n’est ajouté (les serveurs de soumission en ajoutent un).
 - **Ce qui est refusé** avec une `ArgumentError`, avant la connexion&nbsp;: une
-  adresse qui n’est pas un simple `local@domain` en ASCII (pas de nom affiché,
-  pas de `<>`, d’espaces, de virgules, de guillemets, de CR ni de LF&nbsp;; au
-  plus 254 octets), un sujet contenant CR, LF ou NUL (injection d’en-têtes) ou
+  adresse qui n’est ni un simple `local@domain` en ASCII (pas de `<>`,
+  d’espaces, de virgules, de guillemets, de CR ni de LF&nbsp;; au plus 254
+  octets) ni `Name <local@domain>` ([noms affichés](#cc-bcc-display-names-interceptors-and-previews)), un sujet contenant CR, LF ou NUL (injection d’en-têtes) ou
   de plus de 998 octets, un corps qui n’est pas de l’UTF-8 valide ou contient un
   NUL, plus de 100 destinataires. `to:` prend une adresse ou plusieurs séparées
   par des virgules.
@@ -565,9 +565,8 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `cybertrain/mailer/later`. `cybertrain generate authentication` écrit
   deux modules ([Réinitialisation du mot de passe](authentication.md#password-reset))
   et ajoute les deux lignes.
-- **Pas encore&nbsp;:** les noms affichés, les en-têtes `Cc`/`Bcc`/`Reply-To`
-  (envoyez plutôt à plusieurs destinataires), AUTH LOGIN/CRAM-MD5, les
-  adresses SMTPUTF8, le pipelining. `deliver` s’exécute sur le thread
+- **Pas encore&nbsp;:** AUTH LOGIN/CRAM-MD5, les adresses SMTPUTF8, le
+  pipelining. `deliver` s’exécute sur le thread
   appelant, un green thread comme une requête.
 
 ### Mail HTML
@@ -747,4 +746,65 @@ Les tests lisent les fichiers d’un courriel dans `Mailer.deliveries`
 (`mail_attachments`) et comptent les courriels en file avec
 `assert_enqueued_emails` ([Tester les courriels](testing.md#testing-mail)).
 
-La conception&nbsp;: [docs/design.md](../design.md) D27, D57 et D98.
+### Cc, Bcc, noms affichés, intercepteurs et aperçus
+
+```ruby
+mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ada@example.com>"
+     cc: "team@example.com", bcc: "audit@example.com",
+     reply_to: "Help Desk <help@example.com>", subject: "Welcome")
+
+class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+  def self.delivering_email(message)
+    message.mail_to = "sandbox@example.com"
+    message.mail_cc = ""
+    message.mail_bcc = ""
+  end
+end
+Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+```
+
+- `mail`, `Mailer.deliver`, `deliver_later` et `MailMessage.new` prennent
+  `cc:`, `bcc:` et `reply_to:` comme `to:`&nbsp;: une adresse ou plusieurs
+  séparées par des virgules. Chaque adresse To, Cc et Bcc reçoit un
+  `RCPT TO` (100 au plus en tout)&nbsp;; les en-têtes `Cc` et `Reply-To` sont
+  écrits, `Bcc` jamais. Un message peut n’avoir que des destinataires Bcc
+  (il n’a alors pas d’en-tête `To`).
+- Toute adresse peut porter un nom affiché&nbsp;: `Ada Lovelace
+  <ada@example.com>`, ou `"Lovelace, Ada" <ada@example.com>` quand le nom
+  contient une virgule ou un autre caractère spécial.
+  `email_address_with_name(address, name)` (dans un mailer, et
+  `Cybertrain::Mailer.email_address_with_name`) l’écrit en mettant le nom
+  entre guillemets si besoin. Un nom non ASCII est encodé RFC 2047 dans
+  l’en-tête&nbsp;; l’enveloppe SMTP prend l’adresse nue. Un nom ne peut
+  contenir ni CR, ni LF, ni NUL, ni dépasser 200 octets.
+- `Mailer.register_interceptor(klass)` appelle
+  `klass.delivering_email(message)` avant chaque envoi (`deliver_now`, la
+  tâche de `deliver_later` et les envois de test), et
+  `register_observer(klass)` appelle `klass.delivered_email(message)` après.
+  Un intercepteur peut changer `mail_to`, `mail_cc`, `mail_bcc`,
+  `mail_reply_to` et `mail_subject`, ou mettre `mail_perform_deliveries =
+  false` pour ne rien envoyer (le `perform_deliveries` de Rails).
+  Enregistrez-les une fois, au démarrage.
+- **Aperçus.** Une classe de `test/mailers/previews` dont les méthodes
+  publiques répondent un courriel est un aperçu, comme dans Rails&nbsp;:
+
+  ```ruby
+  # test/mailers/previews/user_mailer_preview.rb
+  class UserMailerPreview < Cybertrain::MailerPreview
+    def welcome
+      UserMailer.welcome(User.first)
+    end
+  end
+  ```
+
+  En développement, `/cybertrain/mailers` les liste et
+  `/cybertrain/mailers/user_mailer/welcome` montre les en-têtes, la partie
+  HTML et la partie texte. Spinel ne peut pas lister les méthodes d’une
+  classe à l’exécution&nbsp;: `spin run gen` lit donc les fichiers (les
+  méthodes publiques sans paramètres avant `private`) et écrit les
+  enregistrements à la fin de `gen/mailers.rb`. Les pages ne sont servies
+  qu’en développement&nbsp;; ailleurs le chemin est une route ordinaire. Le
+  chemin de Rails est `/rails/mailers`, et Rails propose aussi un sélecteur
+  de partie et de langue, que cette page n’a pas.
+
+La conception&nbsp;: [docs/design.md](../design.md) D27, D57, D98 et D156.

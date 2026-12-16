@@ -385,6 +385,7 @@ class Author < Cybertrain::Model
 
   def posts
     rel = PostRelation.new("posts").where(author_id: @id)
+    rel.association_owner!(self, "posts", false)
     return rel if @posts_preloaded.nil?
 
     rel.preloaded(@posts_preloaded)
@@ -398,6 +399,7 @@ class Author < Cybertrain::Model
   # has_many :comments, through: :posts, source: :comments (Post#comments)
   def comments
     rel = CommentRelation.new("comments").where_sql("`comments`.`post_id` IN (SELECT `id` FROM `posts` WHERE `author_id` = ?)", [@id])
+    rel.association_owner!(self, "comments", false)
     return rel if @comments_preloaded.nil?
 
     rel.preloaded(@comments_preloaded)
@@ -448,5 +450,18 @@ class Author < Cybertrain::Model
   def validation_condition?(name)
     raise ArgumentError, "validation_condition?: #{name} is not an if:/unless: name app/models/author.rb declares (write if: :#{name} on the validates line)" unless name.nil?
     false
+  end
+
+  def post_ids = self.posts.ids
+
+  def collection_delete__assoc(name, id)
+    case name
+    when "posts"
+      PostRelation.new("posts").where(author_id: @id).where(id: id).update_all(author_id: nil)
+      @posts_preloaded = nil
+    else
+      raise ArgumentError, "#{model_name} cannot delete from #{name}"
+    end
+    nil
   end
 end

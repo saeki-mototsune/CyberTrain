@@ -132,6 +132,7 @@ module Cybertrain
         ["Cybertrain::Component::Unknown", "template/interpreter"],
         ["Cybertrain::Console::UnknownModel", "console"],
         ["Cybertrain::DB::Error", "db/error"],
+        ["Cybertrain::DB::Rollback", "db/error"],
         ["Cybertrain::DB::UniqueViolation", "db/error"],
         ["Cybertrain::DB::ForeignKeyViolation", "db/error"],
         ["Cybertrain::DB::Deadlock", "db/error"],

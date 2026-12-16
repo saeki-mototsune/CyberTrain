@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: d72f0fc009ac18af1dec35e68c3c1d1a6ee7a0395d88da9453eb55d17114a1cc
+source_sha256: ef05382e5a5c5764cfe4e92940cb03ae18550f91c23ee41f21bb05edf856aade
 ---
 # Requêtes
 
@@ -59,6 +59,80 @@ resources :indicators, param: :key  # /indicators/:key, params[:key]
 `get "/old", to: redirect("/new")` répond 301 (`redirect("/new", status: 302)` pour un autre code)&nbsp;; `%{name}` dans la cible est la valeur du segment, échappée&nbsp;: `get "/old-posts/:id", to: redirect("/posts/%{id}")`. Une route de redirection n’a pas de helper sauf si elle indique `as:`. La forme à bloc de `redirect` n’est pas prise en charge&nbsp;; une action de contrôleur calcule une cible.
 
 Les arguments mot-clé d’un helper de chemin vont dans la chaîne de requête, dans l’ordre donné et échappés&nbsp;: `article_path(a, page: 2)` vaut `/articles/3?page=2`, une valeur nil omet sa clé, un Array donne `key[]=v` par élément et une valeur Hash lève `ArgumentError`. `format: :json` ajoute l’extension (`/articles/3.json`) et `anchor: "c4"` le fragment (`#c4`, en dernier). Les mots-clés ne remplissent jamais un segment de chemin&nbsp;: les segments sont des arguments positionnels (`post_path(3)`, pas `post_path(id: 3)`). `url_for("/x", format: :csv)` ajoute les mêmes options à une String.
+
+`redirect_back(fallback_location: root_path)` redirige vers le `Referer` de la requête, ou vers `fallback_location` quand il n’y en a pas&nbsp;; comme dans Rails 7, un Referer sur un autre hôte mène aussi au repli, sauf si l’appel dit `allow_other_host: true`. Un Referer est sur cet hôte quand c’est un chemin local ou quand son hôte et son port après `http://` / `https://` sont l’en-tête `Host` de la requête. `redirect_back_or_to(root_path)` est la même méthode avec le repli en premier argument, et toutes deux prennent `status:` (302 par défaut). Conception&nbsp;: [docs/design.md](../design.md) D149.
+
+### Globs et contraintes
+
+```ruby
+get "/files/*path", to: "files#show"                  # params[:path] == "a/b/c" pour /files/a/b/c
+get "/photos/:id", to: "photos#show", constraints: { id: /[A-Z]\d{5}/ }
+resources :articles, constraints: { id: /\d+/ }       # aussi :article_id des ressources imbriquées
+constraints(subdomain: "admin") do |admin|            # subdomain:, domain: ou host:, une String ou une Regexp
+  admin.resources :reports
+end
+constraints(AdminConstraint.new) do |c|               # un objet qui répond à matches?(request)
+  c.get "/ops", to: "ops#index"
+end
+```
+
+Un segment `*name` prend un ou plusieurs segments, joints par "/" dans
+`params[:name]` ; avec un format, `/files/a/b.json` donne "a/b" et le format
+json, comme dans Rails. Un glob par route, n'importe où dans le chemin ; son
+helper prend la String (`files_path_path("a/b")`, chaque partie échappée).
+
+Un motif de segment doit couvrir tout le segment (gen l'ancre et refuse ses
+propres ancres, comme Rails) ; une requête qui ne correspond pas passe à la
+route suivante. `subdomain:`, `domain:` et `host:` comparent l'en-tête `Host`
+(`request.subdomain` vaut "admin" pour `admin.example.com` ;
+`request.domain` et `request.host` servent aussi dans les actions) ; une
+String doit être égale, une Regexp correspondre n'importe où. L'option
+`constraints:` de `get`, `post`, `patch`, `put`, `delete`, `resources` et
+`resource` prend le même Hash ou objet, et un segment qu'elle nomme doit
+appartenir à la route.
+
+Différences avec Rails : `config/routes.rb` s'exécute dans `spin run gen`, pas
+dans le serveur, donc un objet de contrainte n'est pas conservé : gen écrit le
+nom de sa classe, et le serveur en crée un avec `new` (sans arguments) pour
+chaque requête vérifiée. Une lambda est refusée (écrivez une classe avec
+`matches?`), et les valeurs de requête se limitent à `subdomain:`, `domain:`
+et `host:`.
+
+### Concerns de routage
+
+```ruby
+concern :commentable do |c|
+  c.resources :comments
+end
+resources :messages, concerns: :commentable          # /messages/:message_id/comments
+resources :articles do |articles|
+  articles.concerns :commentable
+end
+```
+
+`concern` nomme un bloc de routes ; `concerns:` (un nom ou un Array) et
+`concerns :name` le dessinent là où ils se trouvent, imbriqué sous la
+ressource, comme dans Rails. Un concern doit être défini avant sa première
+utilisation.
+
+### `direct` et `resolve`
+
+```ruby
+direct :homepage do
+  "https://rubyonrails.org"
+end
+resource :basket
+resolve("Basket") { [:basket] }
+```
+
+`direct` définit `homepage_url` et `homepage_path`, qui répondent la String
+du bloc (avec les options du helper ajoutées). `resolve` nomme la route que
+`url_for(basket)`, `link_to(..., basket)` et `form_with(model: basket)`
+utilisent pour le modèle ; une route à un segment dynamique reçoit
+l'enregistrement. Les deux blocs s'exécutent une fois, dans `spin run gen`,
+sans arguments : un bloc `direct` répond une String et un bloc `resolve` un
+nom de route (`:basket` ou `[:basket]`). Rails les appelle à chaque URL avec
+l'enregistrement et les options. Conception : [docs/design.md](../design.md) D155.
 
 ## Formats et `respond_to`
 
@@ -128,7 +202,7 @@ module AdminGate
 end
 ```
 
-Un contrôleur qui écrit `include AdminGate` reçoit ce que déclare le bloc `included` (`before_action`, `skip_before_action`, `after_action`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), à la place de l’`include` et dans l’ordre écrit, et `self.class.per_page` fonctionne dans ses actions. Les concerns peuvent inclure des concerns&nbsp;: gen les développe en profondeur d’abord, chacun une fois, et refuse un cycle en le nommant (`concern cycle: A includes B includes A`). `include A, B` inclut B d’abord, comme Ruby, donc le bloc `included` et les callbacks de B passent avant ceux de A. `around_action` est refusé (il n’y a pas de callbacks around). Les affectations `@x =` dans les méthodes d’un concern sont des variables de vue du contrôleur.
+Un contrôleur qui écrit `include AdminGate` reçoit ce que déclare le bloc `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), à la place de l’`include` et dans l’ordre écrit, et `self.class.per_page` fonctionne dans ses actions. Les concerns peuvent inclure des concerns&nbsp;: gen les développe en profondeur d’abord, chacun une fois, et refuse un cycle en le nommant (`concern cycle: A includes B includes A`). `include A, B` inclut B d’abord, comme Ruby, donc le bloc `included` et les callbacks de B passent avant ceux de A. `around_action` est refusé (il n’y a pas de callbacks around). Les affectations `@x =` dans les méthodes d’un concern sont des variables de vue du contrôleur.
 
 Spinel compile les blocs `included` et `class_methods`, qui ne s’exécutent jamais, donc gen les développe lui-même&nbsp;: il écrit chaque concern dans `gen/concerns/<chemin sous app/>` avec ces deux blocs vidés (les fichiers de l’application chargent ces copies), et `gen/concerns.rb` rouvre chaque classe qui l’inclut avec les déclarations insérées et un renvoi par méthode de `class_methods`. Une telle méthode peut porter le nom d’une méthode d’instance du concern, d’une classe qui l’inclut ou de ses ancêtres&nbsp;: le renvoi est une méthode de classe, et la copie qu’écrit gen ne définit aucune méthode d’instance pour elle. Un `include` d’un module qui n’est pas un concern (`include Comparable`, un nom sans fichier sous `app/*/concerns`) est laissé tel quel à Ruby, si bien qu’un nom de concern mal orthographié est une `NameError` au chargement de l’application, pas un message de gen. gen cherche un nom comme Ruby, d’abord dans les modules de la classe elle-même&nbsp;: `include Gate` dans `module Admin` inclut donc `Admin::Gate`. Un nom qui n’atteint aucun concern mais se termine par le nom d’un concern (`include Gate` quand seul `Admin::Gate` existe) arrête gen&nbsp;: Ruby inclurait un autre module ou lèverait une erreur, et le bloc `included` du concern serait perdu.
 
@@ -277,6 +351,27 @@ end
 d’erreur d’un job portent l’identifiant de la requête qui l’a mis en file
 ([Identifiants de requête](logs-and-errors.md#request-ids)).
 
+## État par requête&nbsp;: `Current`
+
+Une classe de `app/models` qui hérite de `Cybertrain::CurrentAttributes` garde des valeurs pour le reste de la requête, comme `ActiveSupport::CurrentAttributes` de Rails&nbsp;:
+
+```ruby app/models/current.rb
+class Current < Cybertrain::CurrentAttributes
+  attribute :user, :request_id
+
+  def self.admin? = Current.user&.admin? == true
+end
+```
+
+```ruby app/controllers/application_controller.rb (extrait)
+before_action { Current.user = @current_user }
+```
+
+Ensuite, un modèle, un helper ou un job mis en file depuis la requête lit `Current.user`. `spin run gen` écrit le lecteur et l’écrivain de chaque nom (à la fin de `gen/concerns.rb`) et `Current.reset`&nbsp;; les valeurs appartiennent au thread, si bien que chaque requête et chaque exécution de job commence sans aucune, et qu’un autre thread ne les voit jamais. `Current` n’a pas de table&nbsp;: l’analyse des modèles l’ignore.
+
+<!-- list: points -->
+- Différences avec Rails&nbsp;: les attributs sont des méthodes de classe seulement (`Current.user`, pas `Current.instance.user`)&nbsp;; pas de `default:` (gen le refuse&nbsp;: donnez la valeur dans un `before_action`), pas de callback `resets` ni `before_reset`, et pas de `Current.set(...) { }`. La classe doit nommer `Cybertrain::CurrentAttributes` comme parent sur la ligne `class`. ([D157](../design.md))
+
 ## Content Security Policy, `force_ssl` et hôtes
 
 ```ruby
@@ -365,6 +460,16 @@ class Api::MessagesController < ApplicationController
   end
 end
 ```
+
+HTTP Basic fonctionne de la même façon. `http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD"), except: :index` dans un contrôleur ajoute un callback before qui répond 401 (`WWW-Authenticate: Basic realm="Application"`, le texte `HTTP Basic: Access denied.`) sauf si le nom et le mot de passe de la requête correspondent tous deux&nbsp;; il prend `realm:`, `message:`, `only:` et `except:`, et le bloc `included` d’un concern peut le déclarer. `authenticate_or_request_with_http_basic(realm, message) { |name, password| ... }` passe au bloc le nom et le mot de passe décodés (le mot de passe peut contenir `:`) et répond 401 quand il n’y en a pas ou que le bloc renvoie nil ou false&nbsp;; `authenticate_with_http_basic` les passe au bloc et renvoie nil sans identifiants, et `request_http_basic_authentication(realm, message)` envoie le 401 seul. Noms et mots de passe sont comparés en temps constant. L’authentification Digest n’est pas fournie. Conception&nbsp;: [docs/design.md](../design.md) D149.
+
+```ruby
+class AdminController < ApplicationController
+  http_basic_authenticate_with name: "admin", password: ENV.fetch("ADMIN_PASSWORD")
+end
+```
+
+`skip_after_action :log_response, only: :health` retire un callback after nommé comme `skip_before_action` retire un callback before.
 
 ## Chaînes de requête et corps
 

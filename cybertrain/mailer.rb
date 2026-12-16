@@ -403,8 +403,9 @@ module Cybertrain
     #   Mailer.deliveries"
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
-    def self.deliver(to:, subject:, body:, html: "", from: "")
-      Mailer.new.deliver(to: to, subject: subject, body: body, html: html, from: from)
+    def self.deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
+      Mailer.new.deliver(to: to, subject: subject, body: body, html: html, from: from, cc: cc, bcc: bcc,
+                         reply_to: reply_to)
     end
 
     # Sends one message.
@@ -420,9 +421,9 @@ module Cybertrain
     #   appended to {.deliveries} and the answer is {STORED_REPLY}
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
-    def deliver(to:, subject:, body:, html: "", from: "")
+    def deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
       deliver_message(MailMessage.new(to: to.to_s, subject: subject.to_s, body: body.to_s, html: html.to_s,
-                                      from: from.to_s))
+                                      from: from.to_s, cc: cc.to_s, bcc: bcc.to_s, reply_to: reply_to.to_s))
     end
 
     # Sends a {MailMessage} with the settings in {Config}: what
@@ -444,11 +445,18 @@ module Cybertrain
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
     def deliver_message(message)
+      # Rails' interceptors (D156): they may change the message or stop it.
+      Mailer.run_interceptors(message)
+      return "" unless message.mail_perform_deliveries
+
       given = message.mail_from
-      sender = given.empty? ? @mail_from : given
-      Mailer.check_address(sender, "from")
+      sender_item = given.empty? ? @mail_from : given
+      Mailer.check_mailbox(sender_item, "from")
+      sender = Mailer.bare_address(sender_item)
       to = message.mail_to
-      recipients = Mailer.split_recipients(to)
+      to_items = Mailer.mailboxes(to, "to")
+      recipients = Mailer.envelope_recipients(to, message.mail_cc, message.mail_bcc)
+      headers = Mailer.extra_headers(message.mail_cc, message.mail_reply_to)
       title = message.mail_subject
       Mailer.check_subject(title)
       text = Mailer.normalize_body(message.mail_body)
@@ -458,16 +466,22 @@ module Cybertrain
       unless markup.empty? && attachments.empty?
         boundary = String.new
         boundary << "=_cybertrain_" << Crypto.random_token(16)
-        built = Message.build_mime(sender, to, title, text, markup, attachments, boundary)
+        built = Message.build_mime(sender_item, to, title, text, markup, attachments, boundary, headers)
       end
       if @mail_delivery_method == :test
-        stored = MailMessage.new(to: to, subject: title, body: message.mail_body, html: markup, from: sender,
-                                 attachments: attachments)
+        stored = MailMessage.new(to: to, subject: title, body: message.mail_body, html: markup, from: sender_item,
+                                 attachments: attachments, cc: message.mail_cc, bcc: message.mail_bcc,
+                                 reply_to: message.mail_reply_to)
         stored.mark_origin(message.mail_mailer_name, message.mail_action)
-        return Mailer.store_delivery(stored)
+        reply = Mailer.store_delivery(stored)
+        Mailer.run_observers(stored)
+        return reply
       end
 
-      perform(sender, recipients, title, text, built)
+      head = MailHead.new(sender_item, to_items, headers)
+      reply = perform(sender, recipients, title, text, built, head)
+      Mailer.run_observers(message)
+      reply
     end
 
     # Every message delivered with the delivery method :test, oldest first
@@ -497,9 +511,9 @@ module Cybertrain
     # block (NOTES rules 32, 45), told apart by rescue clause (rule 47).
     # `built` is the multipart message ({Message.build}), "" for plain text
     # (built during the dialogue, its encoding depending on 8BITMIME).
-    def perform(sender, recipients, title, text, built)
+    def perform(sender, recipients, title, text, built, head)
       begin
-        exchange(sender, recipients, title, text, built)
+        exchange(sender, recipients, title, text, built, head)
       rescue Net::TimeoutError => e
         raise TimeoutError, e.message
       rescue Net::TlsError => e
@@ -516,7 +530,7 @@ module Cybertrain
       @mail_host.include?(":") ? "[#{@mail_host}]:#{@mail_port}" : "#{@mail_host}:#{@mail_port}"
     end
 
-    def exchange(sender, recipients, title, text, built)
+    def exchange(sender, recipients, title, text, built, head)
       label = mail_label
       timer = Net::Timer.new(label, @mail_timeout, @mail_deadline)
       endpoint = Net.resolve(@mail_host, @mail_port, label)
@@ -529,7 +543,7 @@ module Cybertrain
                                                       starttls: @mail_tls == "starttls" ? :always : false)
       client.mail_setup(tcp.tcp_socket, timer, label)
       begin
-        converse(client, sender, recipients, title, text, built)
+        converse(client, sender, recipients, title, text, built, head)
       rescue ::Net::SMTPUnsupportedCommand
         raise TLSError, "#{label}: the server does not offer STARTTLS; use tls \"tls\" (port 465) or \"none\""
       rescue ::Net::SMTPAuthenticationError, ::Net::SMTPServerBusy, ::Net::SMTPSyntaxError,
@@ -564,7 +578,7 @@ module Cybertrain
     # recipient, DATA, QUIT. Net::SMTP dot-stuffs the message. After
     # STARTTLS it reads only through the TLS stream, so bytes the server
     # sent in plain text after its 220 are never read as replies.
-    def converse(client, sender, recipients, title, text, built)
+    def converse(client, sender, recipients, title, text, built, head)
       if @mail_user.empty?
         client.start(helo: @helo_name)
       else
@@ -585,7 +599,8 @@ module Cybertrain
         i += 1
       end
       client.mail_step = "DATA" # "the message" once the server answers 354
-      accepted = client.data(Mailer.message_for(sender, recipients, title, text, built, encoding))
+      accepted = client.data(Mailer.message_for(head.head_from, head.head_to, title, text, built, encoding,
+                                                head.head_extra))
       Mailer.expect_reply(client, accepted, 250, 250)
       Mailer.quit_quietly(client)
       Mailer.reply_summary(accepted.string)
@@ -835,14 +850,15 @@ module Cybertrain
     # The whole message: headers, a blank line and the body, every line
     # ending CRLF (not yet dot-stuffed). `text` is normalize_body's.
     # @return [String]
-    def self.build_message(sender, recipients, subject, text, date, encoding)
+    def self.build_message(sender, recipients, subject, text, date, encoding, headers = "")
       to_header = Mailer.to_header(recipients)
       subject_header = Mailer.subject_header(subject)
       body = encoding == "base64" ? Mailer.base64_lines(text) : text
       out = String.new
       out << "Date: " << date << "\r\n"
-      out << "From: " << sender << "\r\n"
+      out << "From: " << Mailer.header_mailbox(sender) << "\r\n"
       out << to_header
+      out << headers
       out << subject_header
       out << "MIME-Version: 1.0\r\n"
       out << "Content-Type: text/plain; charset=UTF-8\r\n"
@@ -854,9 +870,9 @@ module Cybertrain
 
     # What goes after DATA (before dot-stuffing): the plain message, or the
     # multipart one `built` with the Date header in front.
-    def self.message_for(sender, recipients, title, text, built, encoding)
+    def self.message_for(sender, recipients, title, text, built, encoding, headers = "")
       date = Mailer.date_header(Clock.now)
-      return Mailer.build_message(sender, recipients, title, text, date, encoding) if built.empty?
+      return Mailer.build_message(sender, recipients, title, text, date, encoding, headers) if built.empty?
 
       out = String.new
       out << "Date: " << date << "\r\n"
@@ -867,27 +883,7 @@ module Cybertrain
     # "To: a@x, b@y\r\n", folded before an address that would take the
     # line past 78 characters.
     def self.to_header(recipients)
-      out = String.new
-      out << "To: "
-      width = 4
-      i = 0
-      while i < recipients.size
-        address = recipients[i]
-        if i > 0
-          if width + 2 + address.bytesize > 78
-            out << ",\r\n "
-            width = 1
-          else
-            out << ", "
-            width += 2
-          end
-        end
-        out << address
-        width += address.bytesize
-        i += 1
-      end
-      out << "\r\n"
-      out
+      Mailer.address_header("To", recipients)
     end
 
     # "Subject: text\r\n": the text as it is when it is printable ASCII
@@ -977,8 +973,10 @@ module Cybertrain
 end
 
 require "cybertrain/mailer/attachment"
+require "cybertrain/mailer/addresses"
 require "cybertrain/mailer/message"
 require "cybertrain/mailer/mail_message"
+require "cybertrain/mailer/previews"
 
 module Cybertrain
   class Mailer
@@ -986,5 +984,17 @@ module Cybertrain
     # once MailMessage is defined.
     @deliveries = Array.new(0) { MailMessage.new(to: "", subject: "", body: "") }
     DELIVERIES_LOCK = Mutex.new
+
+    # The header side of a delivery: the sender and To items as given
+    # (display names kept) and the Cc / Reply-To header lines (D156).
+    class MailHead
+      attr_reader :head_from, :head_to, :head_extra
+
+      def initialize(head_from, head_to, head_extra)
+        @head_from = head_from
+        @head_to = head_to
+        @head_extra = head_extra
+      end
+    end
   end
 end

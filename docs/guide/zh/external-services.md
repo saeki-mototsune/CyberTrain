@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的出站通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket.subscribe 订阅以及 Mailer 邮件。"
-source_sha256: 3ce8ba81d4d3dbf96c45a824749e590e191a12f8e22c109ffe9a7f661af5bb44
+source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -213,9 +213,9 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   as ..."`）。
 - **邮件内容**：`Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML 邮件见下文）。非 ASCII 的主题按 RFC 2047 编码（`=?UTF-8?B?...?=`，在字符之间拆分）。正文的行尾会变成 CRLF，以 `.` 开头的行会进行点填充。其 `Content-Transfer-Encoding` 对 ASCII 为 `7bit`，对 UTF-8 在服务器声明支持 8BITMIME 时为 `8bit`（配合 `MAIL FROM
   ... BODY=8BITMIME`），其他情况或某一行长于 998 字节时为 `base64`。不会添加 `Message-ID`（提交服务器会添加）。
-- **会被拒绝的内容**，在连接之前以 `ArgumentError` 拒绝：不是纯 ASCII `local@domain` 的地址（不能有显示名称，不能有 `<>`、空格、逗号、引号、CR 或 LF；最多 254 字节），含有 CR、LF 或 NUL（请求头注入）或超过 998 字节的主题，不是有效 UTF-8 或含有 NUL 的正文，超过 100 个收件人。`to:` 接收一个地址，或用逗号分隔的多个地址。
+- **会被拒绝的内容**，在连接之前以 `ArgumentError` 拒绝：既不是纯 ASCII `local@domain`（不能有 `<>`、空格、逗号、引号、CR 或 LF；最多 254 字节）也不是 `Name <local@domain>`（[显示名称](#cc-bcc-display-names-interceptors-and-previews)）的地址，含有 CR、LF 或 NUL（请求头注入）或超过 998 字节的主题，不是有效 UTF-8 或含有 NUL 的正文，超过 100 个收件人。`to:` 接收一个地址，或用逗号分隔的多个地址。
 - **邮件程序**：`app/mailers` 中的邮件程序类（见下文[邮件程序类](#mailer-classes)），或方法返回 `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` 的模块：两者的写法都与 Rails 相同，`PasswordsMailer.reset(user, url).deliver_later` 把邮件放入队列，`deliver_now` 立即发送。`cybertrain/mailer` 加载带 `deliver_now` 的 `MailMessage`；`deliver_later` 随 `cybertrain/mailer/later` 而来。`cybertrain generate authentication` 会写出两个模块（[密码重置](authentication.md#password-reset)），并添加这两行。
-- **尚未支持**：显示名称、`Cc`/`Bcc`/`Reply-To` 头（请改为发送给多个收件人）、AUTH LOGIN/CRAM-MD5、SMTPUTF8 地址、流水线。`deliver` 在调用它的线程上运行，那是一个绿色线程，与请求一样。
+- **尚未支持**：AUTH LOGIN/CRAM-MD5、SMTPUTF8 地址、流水线。`deliver` 在调用它的线程上运行，那是一个绿色线程，与请求一样。
 
 ### HTML 邮件
 
@@ -299,4 +299,37 @@ end
 
 测试从 `Mailer.deliveries` 读取邮件的文件（`mail_attachments`），并用 `assert_enqueued_emails` 统计入队的邮件（[测试邮件](testing.md#testing-mail)）。
 
-设计说明：[docs/design.md](../design.md) D27、D57 和 D98。
+### Cc、Bcc、显示名称、拦截器与预览
+
+```ruby
+mail(to: email_address_with_name(@user.email, @user.name),   # "Ada Lovelace <ada@example.com>"
+     cc: "team@example.com", bcc: "audit@example.com",
+     reply_to: "Help Desk <help@example.com>", subject: "Welcome")
+
+class SandboxEmailInterceptor          # config/initializers or bin/<app>.rb
+  def self.delivering_email(message)
+    message.mail_to = "sandbox@example.com"
+    message.mail_cc = ""
+    message.mail_bcc = ""
+  end
+end
+Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertrain.config.production?
+```
+
+- `mail`、`Mailer.deliver`、`deliver_later` 和 `MailMessage.new` 与 `to:` 一样接受 `cc:`、`bcc:` 和 `reply_to:`：一个地址，或用逗号分隔的多个地址。To、Cc 和 Bcc 的每个地址都会得到一条 `RCPT TO`（合计最多 100 个）；会写出 `Cc` 和 `Reply-To` 头，但从不写 `Bcc`。邮件可以只有 Bcc 收件人（此时没有 `To` 头）。
+- 任何地址都可以带显示名称：`Ada Lovelace <ada@example.com>`，名称含逗号等特殊字符时写作 `"Lovelace, Ada" <ada@example.com>`。`email_address_with_name(address, name)`（在邮件程序中，以及 `Cybertrain::Mailer.email_address_with_name`）会按需给名称加引号。非 ASCII 的名称在头中按 RFC 2047 编码；SMTP 信封使用纯地址。名称不能含 CR、LF 或 NUL，最长 200 字节。
+- `Mailer.register_interceptor(klass)` 在每次投递（`deliver_now`、`deliver_later` 的作业以及测试投递）之前调用 `klass.delivering_email(message)`，`register_observer(klass)` 在之后调用 `klass.delivered_email(message)`。拦截器可以修改 `mail_to`、`mail_cc`、`mail_bcc`、`mail_reply_to` 和 `mail_subject`，或设置 `mail_perform_deliveries = false` 以不发送（Rails 的 `perform_deliveries`）。请在启动时注册一次。
+- **预览。** 与 Rails 相同，`test/mailers/previews` 中其 public 方法返回邮件的类就是预览：
+
+  ```ruby
+  # test/mailers/previews/user_mailer_preview.rb
+  class UserMailerPreview < Cybertrain::MailerPreview
+    def welcome
+      UserMailer.welcome(User.first)
+    end
+  end
+  ```
+
+  在开发环境中，`/cybertrain/mailers` 列出它们，`/cybertrain/mailers/user_mailer/welcome` 显示头、HTML 部分和文本部分。Spinel 无法在运行时列出类的方法，因此 `spin run gen` 读取这些文件（`private` 之前不带参数的 public 方法），并在 `gen/mailers.rb` 末尾写出注册。页面只在开发环境中提供；在其他环境中该路径是普通路由。Rails 的路径是 `/rails/mailers`，Rails 还提供部分切换和语言选择，此页面没有。
+
+设计说明：[docs/design.md](../design.md) D27、D57、D98 和 D156。

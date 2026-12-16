@@ -1,0 +1,10 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   a new post saves the comments of an index-keyed hash, in key order, in its transaction
+ok   an Array of hashes works too, and a blank entry is skipped by reject_if: :all_blank
+ok   an entry with an id updates that comment; _destroy removes it (allow_destroy)
+ok   an id that is not a comment of this post raises RecordNotFound with Rails' message
+ok   an invalid comment makes the post invalid as comments.body, and nothing is written
+ok   a failure while saving the children rolls the parent back and leaves it new
+ok   a has_one is built, then replaced: the old one's key is set NULL
+ok   update_only updates the existing bio in place, whatever id is given or not
+9 tests, 29 assertions, 0 failures

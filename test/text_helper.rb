@@ -1,0 +1,76 @@
+require "cybertrain/test"
+require "cybertrain/text_helper"
+
+T = Cybertrain::TextHelper
+
+test "sanitize keeps the allowed tags and attributes and drops the rest" do
+  assert_equal "<b>Hi</b>", T.sanitize("<b onclick=\"x()\">Hi</b><script>alert(1)</script>")
+  assert_equal "<p class=\"a\">x <i>y</i></p>", T.sanitize("<p class=a style=\"color:red\">x <i>y</i></p>")
+  assert_equal "<div title=\"a&quot;b\">日本</div>ok",
+               T.sanitize("<STYLE>x</style><div title='a\"b'>日本</div><SCRIPT>bad</SCRIPT >ok")
+  assert_equal "keep text", T.sanitize("<blink>keep</blink> <form>text</form>")
+  assert_equal "<b>a</b>", T.sanitize("<b>a<!-- c --><!DOCTYPE x><?php x ?></b>")
+  assert_equal "<em>x</em>", T.sanitize("<em>x</b></em>")
+end
+
+test "sanitize drops URL attributes with other schemes" do
+  assert_equal "<a>x</a>", T.sanitize("<a href=\"javascript:alert(1)\">x</a>")
+  assert_equal "<a>x</a>", T.sanitize("<a href=\"java&#x09;script:alert(1)\">x</a>")
+  assert_equal "<a>x</a>", T.sanitize("<a href=\" JAVASCRIPT:1\">x</a>")
+  assert_equal "<a>x</a>", T.sanitize("<a href=\"javascript&colon;1\">x</a>")
+  assert_equal "<a>x</a>", T.sanitize("<a href=\"&#106;avascript:1\">x</a>")
+  assert_equal "<img>", T.sanitize("<img src=\"data:text/html;base64,xx\">")
+  assert_equal "<a href=\"/ok?a=1&amp;b=2\">y</a>", T.sanitize("<a href=\"/ok?a=1&b=2\">y</a>")
+  assert_equal "<a href=\"https://x.test/a:b\">y</a>", T.sanitize("<a href=\"https://x.test/a:b\">y</a>")
+  assert_equal "<a href=\"mailto:a@x.test\">m</a>", T.sanitize("<a href=\"mailto:a@x.test\">m</a>")
+end
+
+test "sanitize escapes stray markup and closes what is left open" do
+  assert_equal "<img src=\"x\"><p>unclosed <i>it</i></p> &amp; 1 &lt; 2 &gt; 0 &amp;",
+               T.sanitize("<img src=x onerror=alert(1)><p>unclosed <i>it</p> & 1 < 2 > 0 &amp;")
+  assert_equal "<ul><li>a</li></ul>", T.sanitize("<ul><li>a")
+  assert_equal "<b>x</b>", T.sanitize("<b>x", ["b"], ["title"])
+  assert_equal "x", T.sanitize("<i>x</i>", ["b"], ["title"])
+end
+
+test "strip_tags and strip_links" do
+  assert_equal "Fish &amp; chips", T.strip_tags("<p>Fish &amp; <b>chips</b></p><script>x</script>")
+  assert_equal "a &lt; b", T.strip_tags("a < b<!-- no -->")
+  assert_equal "link and <abbr>A</abbr>", T.strip_links("<a href=\"x\">link</a> and <abbr>A</abbr>")
+end
+
+test "simple_format makes paragraphs and line breaks" do
+  assert_equal "<p>Hi\n<br />there</p>\n\n<p>Next </p>", T.simple_format("Hi\nthere\n\n\nNext <script>x</script>")
+  assert_equal "<p></p>", T.simple_format("")
+  assert_equal "<div class=\"x\">a</div>", T.simple_format("a", " class=\"x\"", true, "div")
+  assert_equal "<p><u>a</u></p>", T.simple_format("<u>a</u>", "", false)
+  assert_equal "<p>a\n<br />b</p>", T.simple_format("a\r\nb\n\n")
+end
+
+test "highlight, excerpt and word_wrap" do
+  assert_equal "You searched for: <mark>rails</mark> and <mark>Rails</mark>", T.highlight("You searched for: rails and Rails", ["rails"])
+  assert_equal "<a href=\"/rails\"><mark>rails</mark></a>", T.highlight("<a href=\"/rails\">rails</a>", ["rails"])
+  assert_equal "<b>x</b> y", T.highlight("x y", ["x"], "<b>\\1</b>")
+  assert_equal "...s is an exam...", T.excerpt("This is an example", "an", 5)
+  assert_equal "...also an example", T.excerpt("This is also an example", "an", 1, "...", " ")
+  assert_equal "This is a...", T.excerpt("This is an example", "is", 5)
+  assert_nil T.excerpt("This is an example", "zz", 5)
+  assert_equal "Once\nupon\na\ntime", T.word_wrap("Once upon a time", 4)
+  assert_equal "Once\nupon a\ntime", T.word_wrap("Once upon a time", 8)
+  assert_equal "averyverylongword\nx", T.word_wrap("averyverylongword x", 5)
+  assert_equal "a b\n\nc", T.word_wrap("a b\n\nc", 10)
+end
+
+test "url_encode and cycle" do
+  assert_equal "a%20b%26c%3D%C3%A9", T.url_encode("a b&c=é")
+  c = Cybertrain::TextCycle.new(["odd", "even"])
+  assert_nil c.current_value
+  assert_equal "odd", c.next_value
+  assert_equal "even", c.next_value
+  assert_equal "odd", c.next_value
+  assert_equal "odd", c.current_value
+  c.restart
+  assert_equal "odd", c.next_value
+end
+
+Cybertrain::Test.run!
