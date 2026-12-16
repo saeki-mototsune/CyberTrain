@@ -499,7 +499,14 @@ end
 def program(pieces)
   out = +"# Written by script/test-bundle; do not edit. Runs one test file per\n"
   out << "# process: `<binary> <test name>` (docs/design.md D143).\n"
-  out << pieces.flat_map(&:requires).uniq.join("\n") << "\n\n"
+  requires = pieces.flat_map(&:requires).uniq
+  # The whole framework first when any file requires it: on Spinel
+  # 2026.12.14.16721, `require "cybertrain/generator"` before
+  # `require "cybertrain"` is refused (the `time` package's conditional
+  # Time#xmlschema), which no single test file does but a bundle can.
+  whole = 'require "cybertrain"'
+  requires = [whole] + (requires - [whole]) if requires.include?(whole)
+  out << requires.join("\n") << "\n\n"
   # A constant two files assign alike (plan refuses it otherwise) is
   # written once.
   written = {}

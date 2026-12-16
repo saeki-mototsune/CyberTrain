@@ -185,3 +185,5 @@ test "vacuum shrinks the file after deletes and checkpoints the WAL to empty" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- a failed backup's exit status differs when the program loads other tests' subsystems (D143)

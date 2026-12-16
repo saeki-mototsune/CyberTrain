@@ -149,3 +149,5 @@ test "every symbol has a reason phrase" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- Response::STATUS_TEXT is missing at run time in the bundled program (NameError), present when the file is its own program (D143)

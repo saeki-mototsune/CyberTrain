@@ -139,3 +139,5 @@ test "the runner writes gen/views.rb, empty by default and full with --embed-vie
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- gen writes extra files for the models other tests define, so its directory checks differ (D143)

@@ -93,3 +93,5 @@ test "a text request_id and a nullable binary release read as Strings beside the
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- the gen emitter scans every model class the program defines, so other tests' models change what it writes (D143)
