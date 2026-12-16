@@ -86,6 +86,7 @@
 #                test/main_roles*, test/runtime.rb, *.darwin,
 #                .github/actions/**, ci.yml, script/ci-changes,
 #                script/test-cruby, script/test-shard, script/test-binaries,
+#                script/test-bundle,
 #                script/auth-e2e, script/e2e-legs, script/e2e.d/**, and the path scripts
 #                script/test-cruby runs through (script/spin_package_path.rb,
 #                script/spinel_http_path.rb, script/spinel_mysql_path.rb)
@@ -163,7 +164,7 @@ decide() {
         test/db_sqlite* | test/job_threads* | test/http_client* | test/net_* | test/openssl* | \
         test/mailer* | test/websocket_* | test/logger_tls* | test/stream_endpoint* | \
         test/main_roles* | test/runtime.rb | *.darwin | .github/actions/* | .github/workflows/ci.yml | \
-        script/ci-changes | script/test-cruby | script/test-shard | script/test-binaries | \
+        script/ci-changes | script/test-cruby | script/test-shard | script/test-binaries | script/test-bundle | \
         script/auth-e2e | script/e2e-legs | \
         script/e2e.d/* | script/spin_package_path.rb | script/spinel_http_path.rb | script/spinel_mysql_path.rb | \
         \"*) macos=true ;;
@@ -356,6 +357,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_macos false script/generators-e2e script/test-command-e2e
   expect_macos true script/test-shard
   expect_macos true script/test-binaries
+  expect_macos true script/test-bundle
   expect_macos true test/openssl_dispatch.rb test/mailer.rb
   # What framework-tests-macos runs: the tests the rule names, and no other.
   macos_list=$(cd "$(dirname "$0")/.." && macos_tests)
