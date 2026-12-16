@@ -92,6 +92,8 @@ RUN_LIMIT = Integer(ENV.fetch("CYBERTRAIN_TEST_BUNDLE_RUN_LIMIT", "600"))
 SKIP_STATUS = 77
 # How many changed test files a cached bundle runs around (cached_compile).
 CHANGED_LIMIT = 3
+# The manifest line holding the digest of this script (no test file has the name).
+GENERATOR_KEY = "@generator"
 REFUSED_GLOBALS = %i[$0 $PROGRAM_NAME].freeze
 REFUSED_TOP_CALLS = %i[include extend prepend using private public module_function].freeze
 # Libraries whose loading changes every test of the program it is in: they
@@ -499,7 +501,14 @@ end
 def program(pieces)
   out = +"# Written by script/test-bundle; do not edit. Runs one test file per\n"
   out << "# process: `<binary> <test name>` (docs/design.md D143).\n"
-  out << pieces.flat_map(&:requires).uniq.join("\n") << "\n\n"
+  requires = pieces.flat_map(&:requires).uniq
+  # The whole framework first when any file requires it: on Spinel
+  # 2026.12.14.16721, `require "cybertrain/generator"` before
+  # `require "cybertrain"` is refused (the `time` package's conditional
+  # Time#xmlschema), which no single test file does but a bundle can.
+  whole = 'require "cybertrain"'
+  requires = [whole] + (requires - [whole]) if requires.include?(whole)
+  out << requires.join("\n") << "\n\n"
   # A constant two files assign alike (plan refuses it otherwise) is
   # written once.
   written = {}
@@ -629,9 +638,9 @@ end
 # file it holds unchanged; when at most CHANGED_LIMIT files changed (or are
 # new), those run standalone and the rest from the cached bundle, so a pull
 # request that edits a test or two compiles only those. Otherwise the bundle
-# is compiled and stored. A file the manifest holds but the shard no
-# longer has (removed, or now standalone) counts as changed too: its old
-# code is still in the cached program. A cache that can't be read or
+# is compiled and stored. It is compiled too when the manifest holds a
+# file the shard no longer bundles (removed, or now standalone: its code
+# is still in the kept program) or this script changed. A cache that can't be read or
 # written is a miss: the bundle is compiled locally. Returns [status,
 # binary, changed pieces, stored?].
 def cached_compile(cache, name, source, binary, pieces)
@@ -646,6 +655,9 @@ def cached_compile_in(cache, name, source, binary, pieces)
   FileUtils.mkdir_p(dir)
   base = binary_key(source, base: true)
   digests = pieces.to_h { |p| [p.name, piece_digest(p)] }
+  # This script's own digest: a change to how the program is written (the
+  # order of its requires, how a file is wrapped) rebuilds the bundle.
+  digests[GENERATOR_KEY] = Digest::SHA256.file(__FILE__).hexdigest
   return [compile(source, binary), binary, [], false] if base.empty?
 
   entry = File.join(dir, "#{name}-#{base}")
@@ -653,8 +665,11 @@ def cached_compile_in(cache, name, source, binary, pieces)
   if File.file?(entry) && File.file?(manifest)
     held = File.readlines(manifest, chomp: true).to_h { |l| l.split(" ", 2) }
     changed = pieces.reject { |p| held[p.name] == digests[p.name] }
+    # A file the kept program holds but the shard no longer bundles (gone,
+    # or marked standalone) would still load its requires and define its
+    # classes for every bundled test, which is what marking it prevents.
     gone = held.keys - digests.keys
-    if changed.size + gone.size <= CHANGED_LIMIT
+    if gone.empty? && held[GENERATOR_KEY] == digests[GENERATOR_KEY] && changed.size <= CHANGED_LIMIT
       puts "test-bundle: reusing the cached bundle#{changed.empty? ? '' : "; #{changed.size} changed file(s) run standalone"}"
       return [:cached, entry, changed, false]
     end

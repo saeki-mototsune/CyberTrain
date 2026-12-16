@@ -251,3 +251,5 @@ test "a source that could break the header is refused" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its default policy is program-wide, and other tests' requires and configuration change it (D143)

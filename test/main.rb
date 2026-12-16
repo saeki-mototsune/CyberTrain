@@ -78,3 +78,5 @@ test "dev-address prints the configured host and port and is not in the usage" d
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its usage text lists the commands of the features the program loads (jobs, feeds), which other tests load (D143)

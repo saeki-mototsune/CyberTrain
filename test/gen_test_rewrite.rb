@@ -585,3 +585,5 @@ test "a test class at the margin inside a module at the margin is refused" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its probe fixture reads PROBE_LOG and ProbeBase, which the file defines before requiring it; a bundle requires every file first (D143)

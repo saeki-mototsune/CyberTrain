@@ -377,3 +377,5 @@ test "start! starts the thread once; stop! asks it to end" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- counts the scheduled tasks, but the subsystems other tests load register theirs (D143)

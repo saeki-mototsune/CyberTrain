@@ -269,3 +269,5 @@ test "nothing is written to the upload root by receiving a file" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- boots an app that then requires CYBERTRAIN_ENCRYPTION_KEY, because other tests' models encrypt a column (D143)

@@ -238,3 +238,5 @@ test "runner --check reports stale files and writes nothing" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- the gen runner writes files for every model the program defines, other tests' included (D143)

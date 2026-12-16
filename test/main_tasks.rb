@@ -442,3 +442,5 @@ test "the built-ins still work next to the tasks" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- checks a program without the telemetry sender and the help text, but other tests link the sender and add commands (D143)

@@ -304,3 +304,5 @@ test "capture_log answers what Cybertrain.logger wrote, debug included, and puts
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- in shard 3's bundle Spinel 2026.12.14.16721 writes C that does not compile for line.encoding.name (const char * vs sp_String *) (D143)

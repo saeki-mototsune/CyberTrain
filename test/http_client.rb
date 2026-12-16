@@ -1156,3 +1156,5 @@ test "without cybertrain/http/gzip_ffi no Accept-Encoding is sent and a gzip bod
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- checks a program without cybertrain/http/gzip_ffi, which other tests load (D143)

@@ -102,3 +102,5 @@ test "/up with health_feeds: an unreadable status table is not stale, with one W
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- checks that feeds is the one registered feature and what help lists, but the subsystems other tests load register theirs (D143)
