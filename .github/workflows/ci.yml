@@ -497,7 +497,10 @@ jobs:
       - uses: ./.github/actions/setup-spinel
         id: spinel
 
-      # The binaries are reused as on Ubuntu (framework-tests, above).
+      # The shard's files are built as one program, and it and the
+      # standalone binaries are reused, as on Ubuntu (framework-tests, above;
+      # script/test-bundle --shard --macos takes script/test-shard --macos's
+      # share).
       - name: Name the test binaries' cache
         id: binaries
         env:
@@ -505,7 +508,7 @@ jobs:
           SPINEL: ${{ steps.spinel.outputs.spinel-tag }}
           SHARD: ${{ matrix.shard }}
           TOTAL: ${{ strategy.job-total }}
-        run: echo "prefix=test-binaries-1-macos-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
+        run: echo "prefix=test-bundle-1-macos-$RUNNER_OS-$RUNNER_ARCH-$IMAGE-$SPINEL-${SHARD}of$TOTAL" >> "$GITHUB_OUTPUT"
 
       - name: Restore the test binaries
         if: github.ref_type != 'tag'
@@ -521,8 +524,7 @@ jobs:
           CYBERTRAIN_TEST_BINARIES: ${{ runner.temp }}/test-binaries
         run: |
           spinel --version
-          script/test-shard --list --macos ${{ matrix.shard }} ${{ strategy.job-total }}
-          script/test-shard --macos ${{ matrix.shard }} ${{ strategy.job-total }}
+          script/test-bundle --fallback --shard --macos ${{ matrix.shard }} ${{ strategy.job-total }}
 
       - name: Save the test binaries
         if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}

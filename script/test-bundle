@@ -67,6 +67,7 @@
 # usage:
 #   script/test-bundle [--fallback] [FILE...]          every test/*.rb, or FILE...
 #   script/test-bundle [--fallback] --shard I N        script/test-shard's shard I of N
+#   script/test-bundle [--fallback] --shard --macos I N   the macOS share of it (script/test-shard --macos)
 #   script/test-bundle --list [--fallback] [...]       print each file as
 #                                                      `bundled` or `standalone`
 #   script/test-bundle --generate OUT FILE...          write the program only
@@ -113,7 +114,7 @@ class Refusal < StandardError
 end
 
 def usage
-  warn "usage: script/test-bundle [--list] [--fallback] [--shard I N | FILE...]"
+  warn "usage: script/test-bundle [--list] [--fallback] [--shard [--macos] I N | FILE...]"
   warn "       script/test-bundle --generate OUT FILE..."
   warn "       script/test-bundle --check-names [--strict]"
   warn "       script/test-bundle --self-test"
@@ -574,10 +575,12 @@ end
 
 def test_files(args)
   if args[0] == "--shard"
+    # --macos: script/test-shard's macOS share (the programs macOS runs).
+    macos = !args.delete("--macos").nil?
     usage unless args.size == 3 && args[1..].all? { |a| a.match?(/\A\d{1,9}\z/) } && args[1].to_i < args[2].to_i
-    out, status = Open3.capture2("script/test-shard", "--list", args[1], args[2], chdir: ROOT)
+    out, status = Open3.capture2("script/test-shard", "--list", *(macos ? ["--macos"] : []), args[1], args[2], chdir: ROOT)
     exit 2 unless status.success?
-    return [out.split("\n"), "shard#{args[1]}of#{args[2]}"]
+    return [out.split("\n"), "#{macos ? 'macos-' : ''}shard#{args[1]}of#{args[2]}"]
   end
   files = args.empty? ? Dir.chdir(ROOT) { Dir.glob("test/*.rb").sort } : args
   files.each do |f|
