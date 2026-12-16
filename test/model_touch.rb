@@ -199,3 +199,5 @@ test "the class counters update rows by id without loading them" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- loads the gen_touch fixture models (Post, Comment, Tag), which gen_app and error_reporter define differently (D143)
