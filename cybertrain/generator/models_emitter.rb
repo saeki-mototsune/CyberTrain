@@ -788,6 +788,7 @@ module Cybertrain
         src << emit_destroy_dependents(plans)
         src << emit_reset_association_caches(plans)
         src << emit_counter_cache(table, plans, dialect)
+        src << emit_touch(plans)
         src << emit_counter_cache_columns(counter_columns)
         src << emit_read_association(plans)
         src << "\n" unless plans.empty? && methods.empty?

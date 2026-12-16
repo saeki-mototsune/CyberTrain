@@ -2,6 +2,7 @@ require "cybertrain/cast"
 require "cybertrain/ident"
 require "cybertrain/db/base"
 require "cybertrain/pagination"
+require "cybertrain/clock"
 
 module Cybertrain
   # A lazily built SELECT over one table: nothing runs until a method that
@@ -1007,6 +1008,80 @@ module Cybertrain
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
       Relation.execute_write(sql, binds)
+    end
+
+    # Adds to counter columns of every matching row with one `UPDATE ...
+    # SET c = COALESCE(c, 0) + ?` (a NULL counts as 0), as Rails'
+    # update_counters: no model is loaded and no callback or validation
+    # runs. `touch:` true also sets `updated_at` (when the table has it) to
+    # now, a column name (or an Array of them) sets those as well.
+    # @example
+    #   Post.where(id: post.id).update_counters(views: 1, likes: -1, touch: true)
+    # @param counters [Hash{Symbol => Integer}] column => amount, and touch:
+    # @return [Integer] the number of rows updated
+    # @raise [ArgumentError] without a counter, for a name that is no column
+    #   name, a non-Integer amount or an encrypted column
+    # @api public
+    def update_counters(counters)
+      sets = Array.new(0) { "" }
+      binds = Cast.empty_binds
+      touched = Array.new(0) { "" }
+      counters.each do |key, value|
+        name = Key.string_of(key)
+        if name == "touch"
+          Relation.touch_names("update_counters", value).each { |t| touched << t unless touched.include?(t) }
+          next
+        end
+        quoted = Relation.checked_column("update_counters", key)
+        check_not_encrypted("update_counters", name)
+        case value
+        when Integer then binds << value
+        else raise ArgumentError, "update_counters: #{name}: takes an Integer amount"
+        end
+        sets << "#{quoted} = COALESCE(#{quoted}, 0) + ?"
+      end
+      raise ArgumentError, "update_counters: no counter given" if sets.empty?
+
+      touched.unshift("updated_at") if Relation.touch_all?(counters) && column_type("updated_at") != :unknown &&
+                                       !touched.include?("updated_at")
+      now = Cast.sql_datetime(Clock.now)
+      touched.each do |t|
+        sets << "#{Relation.checked_column("update_counters", t)} = ?"
+        binds << now
+      end
+      table = Relation.quote_ident(@table)
+      sql = +"UPDATE #{table} SET #{sets.join(", ")}"
+      sql << write_scope_sql
+      Relation.append_binds(binds, @binds)
+      Relation.execute_write(sql, binds)
+    end
+
+    # The columns a `touch:` option names beside `updated_at`: none for
+    # true, false or nil, the column of a Symbol or String, the columns of
+    # an Array of them.
+    def self.touch_names(method, value)
+      out = Array.new(0) { "" }
+      case value
+      when nil, true, false then nil
+      when Symbol, String then out << Key.string_of(value)
+      when Array then value.each { |v| out << Key.string_of(v) }
+      else raise ArgumentError, "#{method}: touch: takes true, a column name or an Array of them"
+      end
+      out
+    end
+
+    # Whether counters' touch: asks for any touching (anything but nil or
+    # false), so `updated_at` goes too.
+    def self.touch_all?(counters)
+      counters.each do |key, value|
+        next unless Key.string_of(key) == "touch"
+
+        case value
+        when nil, false then return false
+        else return true
+        end
+      end
+      false
     end
 
     # Sets columns by SQL in every matching row with one

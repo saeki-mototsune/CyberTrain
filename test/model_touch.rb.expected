@@ -1,0 +1,12 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   touch sets updated_at and named columns, runs after_touch, skips validation and save callbacks
+ok   touch refuses a new record and a name that is no column; nothing to write writes nothing
+ok   saving or destroying a comment touches its post's updated_at and last_comment_at, and so the blog
+ok   moving a comment to another post touches both
+ok   increment! and decrement! add in the database atomically and leave no change
+ok   increment! with touch: writes updated_at (and a named column) in the same UPDATE and runs after_touch
+ok   increment and decrement change memory only, nil counts as 0
+ok   toggle! and update_attribute save without validation, with the save callbacks
+ok   save(validate: false) skips validation; update_column writes one column
+ok   the class counters update rows by id without loading them
+11 tests, 59 assertions, 0 failures

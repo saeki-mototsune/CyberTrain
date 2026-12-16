@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
+source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
 ---
 # Modèles et base de données
 
@@ -621,6 +621,37 @@ bien que `.size` est le nombre de lignes écrites.
 - `RETURNING` demande SQLite 3.35.0 ou plus récent (la bibliothèque du
   système que lie CyberTrain)&nbsp;; une version plus ancienne refuse
   l’instruction avec sa propre erreur de syntaxe (`Cybertrain::DB::Error`).
+
+## Écrire une colonne, les compteurs et `touch`
+
+Les raccourcis de Rails pour écrire une ou deux colonnes sans `save` complet :
+
+```ruby
+post.update_column(:title, "Draft")    # update_columns of one column
+post.update_attribute(:title, "Hi")    # assign, then save(validate: false)
+post.save(validate: false)             # the callbacks run, validation does not
+post.increment!(:views)                # UPDATE posts SET views = COALESCE(views, 0) + 1
+post.decrement!(:likes, 2, touch: true)
+post.toggle!(:published)               # flip, then update_attribute
+post.touch                             # updated_at = now
+post.touch(:last_comment_at, time: Time.utc(2026, 1, 1))
+Post.increment_counter(:views, post.id)
+Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
+```
+
+- `increment(:views, by)` / `decrement` / `toggle` changent l'attribut en mémoire seulement et renvoient l'enregistrement ; un compteur nil compte pour 0, et `toggle` change nil en true.
+- `increment!` / `decrement!` additionnent en SQL, si bien que deux processus qui incrémentent en même temps comptent tous les deux, et mettent aussi l'attribut à jour en mémoire, sans laisser de changement en attente. Aucune validation ni callback ne s'exécute. `touch: true` met aussi `updated_at` dans le même UPDATE (un nom de colonne, ou un Array de noms, met aussi celles-ci) puis exécute `after_touch`.
+- `touch(*names, time: nil)` met `updated_at` (si la table l'a) et les colonnes nommées en un seul UPDATE, puis exécute `after_touch` ; aucune validation ni callback de save ne s'exécute. Sans rien à écrire, il n'écrit rien. Un enregistrement nouveau ou détruit lève `ArgumentError`.
+- `Post.update_counters(id, counters)` prend un id ou un Array d'ids et écrit tous les compteurs en un seul UPDATE sans charger d'enregistrement ; `increment_counter(:views, id, by: 1, touch: nil)` et `decrement_counter` sont les formes à une colonne. Chacun renvoie le nombre de lignes mises à jour. Une relation a aussi `update_counters(views: 1)`.
+
+`belongs_to :post, touch: true` fait un touch du parent après la création, la mise à jour, la destruction ou le touch de l'enfant ; `touch: :last_comment_at` met aussi cette colonne du parent. Un enfant déplacé vers un autre parent fait un touch des deux. Comme un parent touché exécute son propre `after_touch`, une chaîne de `belongs_to ..., touch: true` remonte jusqu'en haut, ce sur quoi reposent les caches de vues imbriqués. `after_touch { |post| ... }` se déclare comme `after_save`.
+
+Ce qui diffère de Rails :
+
+- Les heures sont en UTC à la seconde, comme `created_at` et `updated_at`, et `time:` ne prend qu'un Time.
+- `touch:` est refusé avec `polymorphic: true` (`cybertrain gen` lève une erreur).
+- Les erreurs sont des `ArgumentError` (Rails lève `ActiveRecordError`) ; une colonne de touch qui n'existe pas est refusée par `cybertrain gen` pour `belongs_to`, et à l'exécution pour `touch` et `increment!`.
+- `no_touching`, `touch_all` et `touch_later` ne sont pas disponibles.
 
 ## Associations
 

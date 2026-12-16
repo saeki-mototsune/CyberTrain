@@ -12,8 +12,9 @@ ok   a row saved through two instances runs the callbacks once, on the last one 
 ok   an instance that updates a row created by another in the transaction runs the create callbacks
 ok   an after_commit that raises propagates after the COMMIT
 ok   update_columns runs no transaction callback
+ok   touch runs the update commit callbacks, in a transaction of its own
 ok   on: refuses anything but :create, :update and :destroy
 ok   a record created and destroyed in a rolled-back transaction is new again
 ok   the instance that wrote a row last runs its callbacks, also when it wrote first
 ok   an after_commit that raises after a destroy leaves the record destroyed
-18 tests, 51 assertions, 0 failures
+19 tests, 52 assertions, 0 failures

@@ -28,7 +28,7 @@ module Cybertrain
     class AssociationPlan
       attr_reader :kind, :name, :model, :target_table, :foreign_key, :fk_null, :fk_integer, :dependent, :optional,
                   :counter_cache, :counter_column, :declared, :notes, :type_column, :type_null, :type_value, :targets,
-                  :target_tables
+                  :target_tables, :touch
 
       def initialize(kind, name, model, target_table, foreign_key, fk_null, fk_integer, dependent, optional,
                      counter_cache, counter_column, declared, notes)
@@ -51,6 +51,13 @@ module Cybertrain
         @targets = Array.new(0) { "" }
         @target_tables = Array.new(0) { "" }
         @through_path = ThroughPath.none
+        @touch = ""
+      end
+
+      # A belongs_to's `touch:` ("true" or the parent's column; "" without).
+      def set_touch(touch)
+        @touch = touch
+        nil
       end
 
       # Makes this a polymorphic association (D94): a belongs_to with its
@@ -1110,6 +1117,10 @@ module Cybertrain
         plan = AssociationPlan.new(a.kind, a.name, cls, target.name, fk, column.null,
                                    column.type == :integer, a.dependent,
                                    a.optional, a.counter_cache, counter, true, notes)
+        if a.touch != "" && a.touch != "true" && target.column(a.touch).nil?
+          raise ModelScan::Error, at + "touch: :#{a.touch} names no column of #{target.name}"
+        end
+        plan.set_touch(a.touch)
         return plan if a.as_name == ""
 
         # `as: :commentable`: the children's commentable_type holds this

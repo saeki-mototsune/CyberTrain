@@ -154,7 +154,7 @@ module Cybertrain
     # after construction.
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
-                  :polymorphic, :as_name, :through_name, :source_name
+                  :polymorphic, :as_name, :through_name, :source_name, :touch
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -170,6 +170,14 @@ module Cybertrain
         @source_name = ""
         @polymorphic = false
         @as_name = ""
+        @touch = ""
+      end
+
+      # A belongs_to's `touch:`: "true", or the parent's column to set as
+      # well; "" without it (docs/design.md D146).
+      def set_touch(touch)
+        @touch = touch
+        nil
       end
 
       def set_through(through_name, source_name)
@@ -254,7 +262,7 @@ module Cybertrain
         run_transaction_callbacks
         transaction upsert upsert_into scope encrypts refuse_encrypted has_many has_one belongs_to validates_foreign_key validate
         model_concern_insert_at model_concern_insert_done validates_with validates_associated validates_each
-        custom_validation_keys
+        custom_validation_keys after_touch update_counters increment_counter decrement_counter touch_names touch_all?
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key
@@ -1210,7 +1218,7 @@ module Cybertrain
 
       # The options each macro takes, in the order the messages list them.
       def self.association_options(kind)
-        return ["class_name", "foreign_key", "optional", "counter_cache", "polymorphic"] if kind == "belongs_to"
+        return ["class_name", "foreign_key", "optional", "counter_cache", "polymorphic", "touch"] if kind == "belongs_to"
 
         return ["dependent", "class_name", "foreign_key", "through", "source", "as"] if kind == "has_many"
 
@@ -1242,6 +1250,7 @@ module Cybertrain
         source_name = ""
         polymorphic = false
         as_name = ""
+        touch = ""
         seen = Array.new(0) { "" }
         while rest != ""
           raise Error, shape unless rest.start_with?(",")
@@ -1278,6 +1287,14 @@ module Cybertrain
             optional = value == "true" if key == "optional"
             counter_cache = value == "true" if key == "counter_cache"
             polymorphic = value == "true" if key == "polymorphic"
+          elsif key == "touch"
+            if value == "true" || value == "false"
+              touch = value == "true" ? "true" : ""
+            elsif (value.start_with?(":") || quoted_literal?(value)) && Ident.column?(text)
+              touch = text
+            else
+              raise Error, what + "touch: takes true, false or a column name of the parent (got #{value})"
+            end
           elsif key == "as"
             unless value.start_with?(":") && Ident.column?(text)
               raise Error, what + "as: takes the polymorphic belongs_to's name as a Symbol (got #{value})"
@@ -1325,7 +1342,7 @@ module Cybertrain
         # (what `t.references :name, polymorphic: true` creates), and its
         # parent's class is the type column's value (D94).
         if polymorphic
-          ["class_name", "foreign_key", "counter_cache"].each do |taken|
+          ["class_name", "foreign_key", "counter_cache", "touch"].each do |taken|
             raise Error, what + "#{taken}: is not taken with polymorphic: true" if seen.include?(taken)
           end
         end
@@ -1336,6 +1353,7 @@ module Cybertrain
                                    lineno)
         info.polymorphic!(polymorphic, as_name)
         info.set_through(through_name, source_name)
+        info.set_touch(touch)
         info
       end
 

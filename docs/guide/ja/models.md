@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: cbdb0984d3c1cb408aeca04126f5aa401ea988b555cd46c5b28b137e1b7274fc
+source_sha256: d0f5376e2b7818e18a80538482cadf74b8649b9e7821e9959363ab32db5a0a5a
 ---
 # モデルとデータベース
 
@@ -305,6 +305,37 @@ Article.upsert_all(rows, unique_by: [:slug], update_only: [:title], returning: [
 - 文は SQLite のバインドの上限に合わせて分けられ、一つのトランザクション（すでに開いているものがあればそれに合流）で実行されるので、失敗すると呼び出しの分は何も残りません。自分で開いたトランザクションの中では、そのロールバックが決めます。
 - バリデーションもコールバックも暗号化も行われません：行に暗号化されたカラムがあると `ArgumentError` です。Rails と同じく、飛ばした重複も id を一つ使います。
 - `RETURNING` には SQLite 3.35.0 以降（CyberTrain がリンクするシステムのライブラリ）が必要です。それより古いと、その文は SQLite 自身の構文エラーで拒まれます（`Cybertrain::DB::Error`）。
+
+## 1〜2 カラムの書き込み、カウンタ、`touch`
+
+`save` を通さずにカラムを書く Rails の近道です。
+
+```ruby
+post.update_column(:title, "Draft")    # update_columns of one column
+post.update_attribute(:title, "Hi")    # assign, then save(validate: false)
+post.save(validate: false)             # the callbacks run, validation does not
+post.increment!(:views)                # UPDATE posts SET views = COALESCE(views, 0) + 1
+post.decrement!(:likes, 2, touch: true)
+post.toggle!(:published)               # flip, then update_attribute
+post.touch                             # updated_at = now
+post.touch(:last_comment_at, time: Time.utc(2026, 1, 1))
+Post.increment_counter(:views, post.id)
+Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
+```
+
+- `increment(:views, by)` / `decrement` / `toggle` はメモリ上の属性だけを変え、レコードを返します。nil のカウンタは 0 として扱い、`toggle` は nil を true にします。
+- `increment!` / `decrement!` は SQL で加算するので、2 つのプロセスが同時に加算しても両方が数えられます。メモリ上の属性も合わせ、保存待ちの変更は残しません。バリデーションとコールバックは走りません。`touch: true` で同じ UPDATE に `updated_at` も入り（カラム名や名前の Array ならそれらも）、その後 `after_touch` が走ります。
+- `touch(*names, time: nil)` は `updated_at`（テーブルにあれば）と指定カラムを 1 回の UPDATE で書き、`after_touch` を走らせます。バリデーションと save 系コールバックは走りません。書くカラムがなければ何も書きません。新規または削除済みのレコードは `ArgumentError` です。
+- `Post.update_counters(id, counters)` は id か id の Array を取り、レコードを読み込まずに全カウンタを 1 回の UPDATE で書きます。`increment_counter(:views, id, by: 1, touch: nil)` と `decrement_counter` は 1 カラム版です。どれも更新した行数を返します。リレーションにも `update_counters(views: 1)` があります。
+
+`belongs_to :post, touch: true` は子の作成・更新・削除・touch の後に親を touch します。`touch: :last_comment_at` なら親のそのカラムも書きます。別の親に移った子は両方の親を touch します。touch された親は自分の `after_touch` を走らせるので、`belongs_to ..., touch: true` の連鎖は一番上まで届きます（入れ子のビューキャッシュはこれを前提にします）。`after_touch { |post| ... }` は `after_save` と同じ形で宣言します。
+
+Rails との違い:
+
+- 時刻は `created_at` / `updated_at` と同じく UTC・秒単位で、`time:` は Time だけを受けます。
+- `touch:` は `polymorphic: true` と一緒には使えません（`cybertrain gen` が例外を出します）。
+- エラーは `ArgumentError` です（Rails は `ActiveRecordError`）。存在しない touch 先のカラムは、`belongs_to` では `cybertrain gen` が、`touch` と `increment!` では実行時に拒否します。
+- `no_touching`、`touch_all`、`touch_later` はありません。
 
 ## 関連付け
 

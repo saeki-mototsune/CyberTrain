@@ -678,7 +678,46 @@ module Cybertrain
           src << "  before_destroy { |record| record.counter_cache_was }\n"
           src << "  after_destroy { |record| record.counter_cache_destroyed }\n"
         end
+        unless plans.select { |plan| plan.touch != "" }.empty?
+          src << "  after_save { |record| record.touch_parents__touch }\n"
+          src << "  after_update { |record| record.touch_moved__touch }\n"
+          src << "  after_destroy { |record| record.touch_parents__touch }\n"
+          src << "  after_touch { |record| record.touch_parents__touch }\n"
+        end
         src << "\n" unless src == ""
+        src
+      end
+
+      # `belongs_to ..., touch:` (docs/design.md D146): touch_parents__touch
+      # touches each parent the keys name now (after a save, a destroy or a
+      # touch), touch_moved__touch the one a key named before an update that
+      # changed it (its value before the save, the dirty snapshot). The
+      # parent is found by its key, so its own callbacks and its own
+      # touch: parents follow. "" without touch:.
+      def self.emit_touch(plans)
+        touched = plans.select { |plan| plan.touch != "" }
+        return "" if touched.empty?
+
+        src = +"  def touch_parents__touch\n"
+        touched.each { |plan| src << touch_block(plan, ivar_name(plan.foreign_key), "") }
+        src << "    nil\n  end\n\n"
+        src << "  def touch_moved__touch\n"
+        touched.each do |plan|
+          key = ivar_name(plan.foreign_key)
+          src << touch_block(plan, key + "__saved_was", " || #{key}__saved_was == #{key}")
+        end
+        src << "    nil\n  end\n\n"
+        src
+      end
+
+      # Touches the parent whose id is `key` (nothing for a nil key, or
+      # when `skip` holds).
+      def self.touch_block(plan, key, skip)
+        names = plan.touch == "true" ? "" : "(:#{plan.touch})"
+        src = +"    unless #{key}.nil?#{skip}\n"
+        src << "      parent = #{plan.model}.find_by(id: #{key})\n"
+        src << "      parent.touch#{names} unless parent.nil?\n"
+        src << "    end\n"
         src
       end
 

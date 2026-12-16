@@ -109,6 +109,8 @@ ok   malformed validates_with and validates_associated lines raise
 ok   the if: / unless: of a validates_each line join the condition table
 ok   parenthesized macros, a quoted attribute name and a quoted .. read as Rails reads them
 ok   a validates_each whose attributes go on past the line raises
+ok   belongs_to touch: true or a column touches the parent after save, update, destroy and touch
+ok   a malformed or impossible touch: raises
 ok   unique_value_taken? goes through where, where.not and exists?, with LOWER() when not case-sensitive
 ok   a model without conditions still gets a validation_condition? that raises; no run_custom_validations
 ok   the :if => and "if": spellings are refused, so no condition is missed silently
@@ -120,4 +122,4 @@ ok   a model without encrypts keeps the plain casts and the base encrypted_colum
 ok   encrypts of a missing or non-text column, an option or another shape raises with the file and line
 ok   uniqueness on a column the model encrypts is refused at generation, with the file and line
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
-122 tests, 1109 assertions, 0 failures
+124 tests, 1120 assertions, 0 failures

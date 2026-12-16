@@ -573,6 +573,58 @@ default `[{"id" => 3}, ...]`), cast by type, so `.size` is the number written.
   links); an older one refuses the statement with its own syntax error
   (`Cybertrain::DB::Error`).
 
+## Single-column writes, counters and `touch`
+
+Rails' shortcuts for writing a column or two without a full `save`:
+
+```ruby
+post.update_column(:title, "Draft")    # update_columns of one column
+post.update_attribute(:title, "Hi")    # assign, then save(validate: false)
+post.save(validate: false)             # the callbacks run, validation does not
+post.increment!(:views)                # UPDATE posts SET views = COALESCE(views, 0) + 1
+post.decrement!(:likes, 2, touch: true)
+post.toggle!(:published)               # flip, then update_attribute
+post.touch                             # updated_at = now
+post.touch(:last_comment_at, time: Time.utc(2026, 1, 1))
+Post.increment_counter(:views, post.id)
+Post.update_counters([1, 2], views: 1, likes: -1, touch: true)
+```
+
+- `increment(:views, by)` / `decrement` / `toggle` change the attribute in
+  memory only and return the record; a nil counter counts as 0, and
+  `toggle` turns nil into true.
+- `increment!` / `decrement!` add in SQL, so two processes incrementing at
+  once both count, and set the attribute in memory too, with no pending
+  change left. No validation or callback runs. `touch: true` also sets
+  `updated_at` in the same UPDATE (a column name, or an Array of names,
+  sets those as well) and then runs `after_touch`.
+- `touch(*names, time: nil)` sets `updated_at` (when the table has it) and
+  the named columns with one UPDATE, then runs `after_touch`; no validation
+  or save callback runs. With nothing to write it writes nothing. A new or
+  destroyed record raises `ArgumentError`.
+- `Post.update_counters(id, counters)` takes an id or an Array of ids and
+  writes every counter in one UPDATE without loading a record;
+  `increment_counter(:views, id, by: 1, touch: nil)` and
+  `decrement_counter` are the one-column forms. Each returns the number of
+  rows updated. A relation has `update_counters(views: 1)` too.
+
+`belongs_to :post, touch: true` touches the parent after the child is
+created, updated, destroyed or touched; `touch: :last_comment_at` sets that
+column of the parent as well. A child moved to another parent touches both.
+Since a touched parent runs its own `after_touch`, a chain of
+`belongs_to ..., touch: true` reaches the top, which is what nested view
+caches rely on. Declare `after_touch { |post| ... }` like `after_save`.
+
+What differs from Rails:
+
+- Times are UTC to the second, as `created_at` and `updated_at` are, and
+  `time:` takes a Time only.
+- `touch:` is refused with `polymorphic: true` (`cybertrain gen` raises).
+- The errors are `ArgumentError` (Rails raises `ActiveRecordError`), and a
+  touch: column that does not exist is refused by `cybertrain gen` for
+  `belongs_to` and at run time for `touch` and `increment!`.
+- `no_touching`, `touch_all` and `touch_later` are not available.
+
 ## Associations
 
 A foreign key gives both sides an association without a line of code
