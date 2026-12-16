@@ -168,3 +168,5 @@ test "with_lock runs the block in a transaction with the record re-read" do
 end
 
 Cybertrain::Test.run!
+
+# cybertrain-test: standalone -- its checked-in gen/models check scans every model class the program defines, other tests' included (D143)
