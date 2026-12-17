@@ -434,7 +434,7 @@ error: blog already exists
 error: 'Bad Name' is not a valid app name (lowercase letters, digits and _)
 error: usage: cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--database sqlite|mysql] [--skip-spin]
 ok   CLI new refuses an existing directory and a bad name
-cybertrain 0.5.3
+cybertrain 0.6.0
 Usage:
   cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--database sqlite|mysql] [--skip-spin]
       Create an application in NAME, then run `spin lock` and
@@ -445,7 +445,7 @@ Usage:
       new, db, server --spinel, build and test all generate this
       way. Its spin.toml
       depends on this cybertrain's release by default:
-        git tag v0.5.3 of https://github.com/saeki-mototsune/cybertrain
+        git tag v0.6.0 of https://github.com/saeki-mototsune/cybertrain
       --path DIR: the framework checkout at DIR (relative to the
       current directory; written as an absolute path).
       --version V: release V from the spin index, once cybertrain is
@@ -566,7 +566,7 @@ Usage:
       when a test failed, 2 for bad arguments.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
-      command's release of the framework, 0.5.3: the
+      command's release of the framework, 0.6.0: the
       cybertrain dependency in spin.toml names it (the tag for a git
       dependency, the release for an index one), the framework's
       tables leave spin.lock, and the Dockerfile and
@@ -631,7 +631,7 @@ Usage:
       new, db, server --spinel, build and test all generate this
       way. Its spin.toml
       depends on this cybertrain's release by default:
-        git tag v0.5.3 of https://github.com/saeki-mototsune/cybertrain
+        git tag v0.6.0 of https://github.com/saeki-mototsune/cybertrain
       --path DIR: the framework checkout at DIR (relative to the
       current directory; written as an absolute path).
       --version V: release V from the spin index, once cybertrain is
@@ -752,7 +752,7 @@ Usage:
       when a test failed, 2 for bad arguments.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
-      command's release of the framework, 0.5.3: the
+      command's release of the framework, 0.6.0: the
       cybertrain dependency in spin.toml names it (the tag for a git
       dependency, the release for an index one), the framework's
       tables leave spin.lock, and the Dockerfile and
@@ -816,7 +816,7 @@ Usage:
       new, db, server --spinel, build and test all generate this
       way. Its spin.toml
       depends on this cybertrain's release by default:
-        git tag v0.5.3 of https://github.com/saeki-mototsune/cybertrain
+        git tag v0.6.0 of https://github.com/saeki-mototsune/cybertrain
       --path DIR: the framework checkout at DIR (relative to the
       current directory; written as an absolute path).
       --version V: release V from the spin index, once cybertrain is
@@ -937,7 +937,7 @@ Usage:
       when a test failed, 2 for bad arguments.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
-      command's release of the framework, 0.5.3: the
+      command's release of the framework, 0.6.0: the
       cybertrain dependency in spin.toml names it (the tag for a git
       dependency, the release for an index one), the framework's
       tables leave spin.lock, and the Dockerfile and
