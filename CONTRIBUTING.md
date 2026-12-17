@@ -737,7 +737,7 @@ change in someone else's code arrives as a pull request, not as a surprise:
 | What | Pinned how | Updated by |
 |---|---|---|
 | Actions (`uses:` in `.github/workflows/` and `.github/actions/`) | A commit, with the release in a comment: `actions/checkout@<commit> # vX.Y.Z` | Dependabot ([.github/dependabot.yml](.github/dependabot.yml)): one pull request a week for all of them |
-| Spinel | `Cybertrain::SPINEL_TAG`, one release, equal to `SPINEL_TAG` in `ci.yml` | The Bump version workflow ([Releasing](#releasing)) |
+| Spinel | `Cybertrain::SPINEL_TAG`, one release, equal to `SPINEL_TAG` in `ci.yml` | The Spinel watch workflow, nightly: a pull request once a newer release of the fork passes the Spinel candidate run ([Releasing](#releasing)); or the Bump version workflow by hand |
 | spinel-http, the HTTP layer | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-http release ([Working on spinel-http](#working-on-spinel-http)) |
 | spinel-mysql, the MySQL driver | `ref` (a branch or a tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-mysql release ([spinel-mysql](#spinel-mysql)) |
 | spinel-telemetry, the error reports' sender | `ref` (a `vX.Y.Z` tag) in `spin.toml`, the commit in `spin.lock` | By hand, after a spinel-telemetry release ([spinel-telemetry](#spinel-telemetry)) |
@@ -920,6 +920,20 @@ before the gem is pushed:
    generated applications end to end, examples/blog and the compiler
    rechecks (`spikes/rechecks/run.sh`, informational) against that
    release, and CI's macOS jobs when asked.
+
+   Nobody has to remember this: the **Spinel watch** workflow
+   ([.github/workflows/spinel-watch.yml](.github/workflows/spinel-watch.yml))
+   runs every night at 03:00 JST. When the fork has a release newer than
+   `Cybertrain::SPINEL_TAG` that it has not tried, it runs the Spinel
+   candidate workflow on it, and only when that run passes it calls the
+   Bump version workflow with a blank version, which opens a pull request
+   "Pin Spinel TAG" on `release/spinel-TAG` that moves the pin alone
+   (`Cybertrain::VERSION` stays). Merge it when CI passes. A release whose
+   candidate run fails stays unpinned and is not tried again (the artifact
+   `spinel-tried-TAG` records the try); run the workflow by hand with the
+   tag to try it once more. So a cybertrain release never waits for Spinel:
+   it ships on the pin main has, and a Spinel release that passes reaches
+   main on its own.
 
    Before merging a minor release's bump, check that the release's upgrade
    notes are written: a section under "Notes by version" in
