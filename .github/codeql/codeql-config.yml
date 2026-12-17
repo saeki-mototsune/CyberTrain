@@ -1,0 +1,17 @@
+# The configuration of the Ruby analysis in .github/workflows/codeql.yml.
+# The other languages stay on GitHub's default setup (repository settings).
+#
+# rb/path-injection is left out: since #409 its path graph outgrows CodeQL's
+# 2 GiB result limit on a full analysis (every push to main failed with
+# "Result set is larger than the limit of 2GiB"; pull requests analyse only
+# their diff and passed). What sets it off is the `cycle` view helper keeping
+# template values in a Hash on Template::Helpers; the flows it reports are
+# two, `params` into Template::Engine's File.read (realpath-checked against
+# the views root) and TimeZone.load_file (zone name checked by
+# TimeZone.valid_name?). Put it back when a CodeQL release evaluates it
+# within the limit.
+name: CyberTrain Ruby
+
+query-filters:
+  - exclude:
+      id: rb/path-injection
