@@ -37,7 +37,10 @@ name: Required
 
 on:
   workflow_run:
-    workflows: [Gate, CI, Playground image, Blog image]
+    # CodeQL too: since it runs as a workflow on pull requests (#413), a
+    # pull request whose CodeQL run finished after the others kept
+    # `required` in progress for ever (#415).
+    workflows: [Gate, CI, Playground image, Blog image, CodeQL]
     # in_progress too: a re-run sends no `requested`, and the check must
     # leave success while it runs.
     types: [requested, in_progress, completed]

@@ -696,7 +696,7 @@ only when two checks have passed on its latest commit:
 - **`required`**, a check run that
   [.github/workflows/required.yml](.github/workflows/required.yml) writes on
   the commit. It covers every other workflow the pull request started (the
-  Gate, CI, the image workflows): in progress while one of them runs, green
+  Gate, CI, the image workflows, CodeQL): in progress while one of them runs, green
   only if each of them passed. CI and the image workflows start only for the
   paths they test, so their jobs cannot be required one by one: a
   documentation pull request would wait for ever for a job that never
