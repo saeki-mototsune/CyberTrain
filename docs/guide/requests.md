@@ -753,9 +753,15 @@ an array of scalars as a list (`params.list(:tags)`, `tags: []` in
 `permit`), and a root array under `_json`. `null` leaves its key out, and
 an object or array inside an array is left out, as a form cannot send one.
 The body's keys win over the query string's, and the route's segments
-(`:id`) over both. A body that is not JSON is a 400 (`QueryMalformed`), as
-is one past the nesting limit above or holding more than 4096 values (only
-the values it keeps count: not a `null`, nor what is left out).
+(`:id`) over both. A body that is not JSON (`QueryMalformed`), past the
+nesting limit above or holding more than 4096 values (only the values it
+keeps count: not a `null`, nor what is left out) leaves `params` with the
+query string and the route's segments, and reading `params` raises its
+`QueryInvalid`, as Rails raises its `ParseError` from `params`. A
+`rescue_from Cybertrain::QueryInvalid` answers it the way the application
+answers its other errors (a JSON API's error envelope); without one the
+request answers 400. An action that never reads `params` (one that parses
+`request.body` itself) runs as it would for any body.
 
 The request keeps no parameter tree of its own (the Router builds `params`,
 the middleware read one key); an app that wants the whole tree parses it

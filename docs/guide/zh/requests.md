@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: ef05382e5a5c5764cfe4e92940cb03ae18550f91c23ee41f21bb05edf856aade
+source_sha256: ddd54e32e85a5a01e62c2f8e81967ce5cd983e1ab5902e850c7604c731976c51
 ---
 # 请求
 
@@ -397,7 +397,7 @@ end
 
 `Cookies.parse` 则会原样保留这样的值。带有无效序列的路径（原始的，或某个路径段经百分号解码后出现的）同样返回 400；路径中格式错误的转义保持原样，因匹配不到而返回 404。请求参数最多嵌套 32 层、4096 对，超过则返回 400。
 
-以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的对象或数组被略去，因为表单也无法发送。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体是 400（`QueryMalformed`），超过上面的嵌套上限或含有超过 4096 个值的也是（只计算被放入的值：`null` 和被略去的内容不计）。
+以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的对象或数组被略去，因为表单也无法发送。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体（`QueryMalformed`）、超过上面的嵌套上限的，或含有超过 4096 个值的（只计算被放入的值：`null` 和被略去的内容不计），会让 `params` 只含查询字符串和路由的段，读取 `params` 时抛出它的 `QueryInvalid`，与 Rails 从 `params` 抛出 `ParseError` 相同。`rescue_from Cybertrain::QueryInvalid` 让应用以回答其他错误的方式回答它（例如 JSON API 的错误信封）；没有它时请求回答 400。从不读取 `params` 的动作（自己解析 `request.body` 的动作）照常运行，与任何请求体时一样。
 
 请求本身不保存参数树（路由器构建 `params`，中间件只读取一个键）；需要完整参数树的应用自己解析，`Query.parse(request.utf8_query_string)`，并自行管理结果。
 

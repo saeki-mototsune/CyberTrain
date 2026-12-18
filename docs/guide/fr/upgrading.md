@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 3aeb128766425e648b3eff35e3798a5cc1a6966c9de78c75dccfdbc83808a2b7
+source_sha256: 7c123ea7638b86e7ebf828a695f7d1070d633294b357764ecc48fead41f7d375
 ---
 # Mise à jour
 
@@ -345,6 +345,8 @@ les méthodes et les classes d’erreur sont les mêmes. Trois choses diffèrent
   (`does not offer AUTH PLAIN`).
 
 ### Depuis 0.5&nbsp;: requêtes
+
+Un corps `application/json` remplit désormais `params`, comme le fait l’analyseur de paramètres JSON de Rails ([Chaînes de requête et corps](requests.md#query-strings-and-bodies)). En 0.5, c’était laissé à l’action, qui lisait `request.body`. Un corps qui ne s’analyse pas n’est plus à la seule action d’y répondre&nbsp;: la lecture de `params` lève `Cybertrain::QueryInvalid` (`QueryMalformed`), auquel un `rescue_from` répond, sinon c’est un 400 en texte brut. Une API qui analyse `request.body` elle-même et répond à un corps cassé par sa propre erreur continue de le faire dans une action qui ne lit pas `params`&nbsp;; là où l’action lit `params` (le `:id` d’une route compris), ajoutez `rescue_from Cybertrain::QueryInvalid` pour garder cette réponse. Un `rescue_from StandardError` le prend aussi, comme il prend toute sous-classe.
 
 `Vary: Accept` est désormais ajouté au rendu de la réponse, comme dans Rails, et non plus après les `after_action` ([Formats et `respond_to`](requests.md#formats-and-respond_to)). Un `after_action` peut le retirer avec `response.drop_header("Vary")`. Une réponse donnée par `head` ou `redirect_to`, ou par un gestionnaire `rescue_from` qui ne rend rien, ne le porte plus. Un test qui l’attendait là change.
 

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 3aeb128766425e648b3eff35e3798a5cc1a6966c9de78c75dccfdbc83808a2b7
+source_sha256: 7c123ea7638b86e7ebf828a695f7d1070d633294b357764ecc48fead41f7d375
 ---
 # 升级
 
@@ -237,6 +237,8 @@ end
 - 只以旧的 `AUTH=PLAIN` 形式列出 PLAIN、而不在 `AUTH` 行中列出的服务器，会以 `Mailer::ProtocolError`（`does not offer AUTH PLAIN`）被拒绝。
 
 ### 从 0.5：请求
+
+`application/json` 请求体现在会填入 `params`，与 Rails 的 JSON 参数解析器相同（[查询字符串与请求体](requests.md#query-strings-and-bodies)）。在 0.5 中这留给动作，由动作读取 `request.body`。无法解析的请求体不再只由动作来回答：读取 `params` 会抛出 `Cybertrain::QueryInvalid`（`QueryMalformed`），有 `rescue_from` 时由它回答，否则是纯文本的 400。自己解析 `request.body` 并以自己的错误回答损坏请求体的 API，在不读取 `params` 的动作中照旧回答；在读取 `params` 的动作中（包括路由的 `:id`），请加上 `rescue_from Cybertrain::QueryInvalid` 以保持这个回答。`rescue_from StandardError` 也会接住它，就像它接住任何子类一样。
 
 `Vary: Accept` 现在和 Rails 一样在渲染响应时加上，而不再在 `after_action` 之后加上（[格式与 `respond_to`](requests.md#formats-and-respond_to)）。`after_action` 可以用 `response.drop_header("Vary")` 去掉它。用 `head` 或 `redirect_to` 应答的响应，以及由什么都不渲染的 `rescue_from` 处理器应答的响应，不再带有它。期望在那里看到它的测试需要修改。
 

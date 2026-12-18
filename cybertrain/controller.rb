@@ -689,14 +689,39 @@ module Cybertrain
     # @api public
     attr_reader :response
 
-    # The request parameters: the query string, a urlencoded form body and
-    # the route's `:id`-style segments (in that order, later ones winning).
+    # The request parameters: the query string, a urlencoded form, multipart
+    # or JSON body and the route's `:id`-style segments (in that order, later
+    # ones winning).
+    #
+    # A JSON body that does not parse (or nests too deep, or holds too many
+    # values) raises its {QueryInvalid} here, on each read, as Rails raises
+    # its ParseError from params: a `rescue_from Cybertrain::QueryInvalid`
+    # answers it, and without one the request answers 400. An action that
+    # never reads params is not stopped by such a body (docs/design.md D162).
     # @example
     #   params[:id]
     #   params.require(:article).permit(:title, :body)
     # @return [Params]
+    # @raise [QueryInvalid] for a JSON body the router could not take
     # @api public
-    attr_reader :params
+    def params
+      unless @ctx.params_error_class.empty?
+        Controller.raise_params_error(@ctx.params_error_class, @ctx.params_error_message)
+      end
+      @params
+    end
+
+    # Raises the JSON body's error the Router kept (Context#params_error_class),
+    # as its own class: one `when` a class (NOTES rules 47 and 54).
+    def self.raise_params_error(class_name, message)
+      case class_name
+      when "Cybertrain::QueryMalformed" then raise QueryMalformed, message
+      when "Cybertrain::QueryTooDeep" then raise QueryTooDeep, message
+      when "Cybertrain::QueryTooMany" then raise QueryTooMany, message
+      when "Cybertrain::QueryLimitExceeded" then raise QueryLimitExceeded, message
+      else raise QueryInvalid, message
+      end
+    end
 
     # The action being run, by its route name: `"show"`, and `"new"` for
     # `new_action`.
