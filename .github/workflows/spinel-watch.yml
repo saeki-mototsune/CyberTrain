@@ -1,0 +1,159 @@
+# Spinel watch: moves the Spinel pin without anyone waiting on it. Every
+# night it looks for a release of the Spinel fork (Cybertrain::SPINEL_REPOSITORY)
+# newer than Cybertrain::SPINEL_TAG that it has not tried yet, runs the Spinel
+# candidate workflow (spinel-candidate.yml) on it, and only when that whole
+# run passes, opens the pin's pull request through the Bump version workflow
+# (bump-version.yml, with a blank version: Cybertrain::VERSION stays, the
+# branch is release/spinel-<tag>). CI then runs on that pull request as on
+# any bump; merge it when CI passes. A release of cybertrain is never held for
+# a Spinel release: it ships on whatever pin main has.
+#
+# Only the newest release is tried: an older one it skipped is superseded.
+# A release is tried once. Each try leaves an artifact named
+# spinel-tried-<tag> (kept 90 days) with the candidate's result, and a later
+# night skips a tag that has one, or that already has a pull request. To try
+# a tag again (say, a failure that was the runner's, not Spinel's), run this
+# workflow by hand with the tag: a tag given by hand is always tried.
+#
+# Nights with nothing new cost one short job. A try is a cold candidate run
+# (about an hour, ten framework shards and the end-to-end legs); it runs on
+# main, so the test binaries it caches are the ones the bump's pull request
+# restores.
+name: Spinel watch
+
+on:
+  schedule:
+    # 03:00 in Japan.
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+    inputs:
+      spinel-tag:
+        description: "Try this Spinel tag of the fork even if it was tried (blank: the newest release, if untried)"
+        required: false
+        default: ""
+
+# One watch at a time; a second waits rather than starting the same try.
+concurrency:
+  group: spinel-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SPINEL_GIT: https://github.com/saeki-mototsune/spinel.git
+
+jobs:
+  # The tag to try, or none.
+  pick:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # The artifacts of earlier tries.
+      actions: read
+      # Whether the tag already has a pull request.
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+      pinned: ${{ steps.pick.outputs.pinned }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pick the release to try
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.spinel-tag }}
+        run: |
+          set -eu
+          repo=$(sed -n 's/^ *SPINEL_REPOSITORY = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
+          test "$repo.git" = "$SPINEL_GIT" \
+            || { echo "::error::SPINEL_GIT $SPINEL_GIT is not Cybertrain::SPINEL_REPOSITORY ($repo)"; exit 1; }
+          pinned=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
+          echo "pinned=$pinned" >> "$GITHUB_OUTPUT"
+          forced=$(printf '%s' "${INPUT_TAG:-}" | tr -d '[:space:]')
+          if [ -n "$forced" ]; then
+            echo "tag given by hand: $forced (the pin is $pinned)"
+            echo "tag=$forced" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          newest=$(git ls-remote --tags --refs "$SPINEL_GIT" \
+            | sed -n 's|.*refs/tags/\([0-9]\{4\}\.[0-9]\{2\}\.[0-9]\{2\}\(\.[0-9]*\)\{0,1\}\)$|\1|p' \
+            | sort -V | tail -n 1)
+          echo "pinned: $pinned; the fork's newest release: ${newest:-none}"
+          if [ -z "$newest" ] || [ "$newest" = "$pinned" ] \
+            || [ "$(printf '%s\n%s\n' "$pinned" "$newest" | sort -V | tail -n 1)" != "$newest" ]; then
+            echo "nothing newer than the pin"
+            exit 0
+          fi
+
+          tried=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=spinel-tried-$newest&per_page=1" --jq '.total_count')
+          if [ "$tried" != 0 ]; then
+            echo "$newest was tried already (artifact spinel-tried-$newest); run this workflow by hand with the tag to try it again"
+            exit 0
+          fi
+          prs=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=all&head=${GITHUB_REPOSITORY_OWNER}:release/spinel-$newest" --jq 'length')
+          if [ "$prs" != 0 ]; then
+            echo "release/spinel-$newest already has a pull request"
+            exit 0
+          fi
+          echo "trying $newest"
+          echo "tag=$newest" >> "$GITHUB_OUTPUT"
+
+  candidate:
+    needs: pick
+    if: needs.pick.outputs.tag != ''
+    uses: ./.github/workflows/spinel-candidate.yml
+    with:
+      spinel-tag: ${{ needs.pick.outputs.tag }}
+
+  # The try's record, read by `pick` on later nights. A cancelled run leaves
+  # none, so the tag is tried again.
+  record:
+    needs: [pick, candidate]
+    if: always() && needs.pick.outputs.tag != '' && (needs.candidate.result == 'success' || needs.candidate.result == 'failure')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Write the result
+        env:
+          TAG: ${{ needs.pick.outputs.tag }}
+          RESULT: ${{ needs.candidate.result }}
+        run: |
+          mkdir -p tried
+          printf 'spinel %s: %s (run %s)\n' "$TAG" "$RESULT" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | tee tried/result.txt
+          {
+            echo "## Spinel watch: $TAG"
+            echo
+            if [ "$RESULT" = success ]; then
+              echo "The candidate run passed: the pin's pull request is opened by the bump job."
+            else
+              echo "The candidate run did not pass: the pin stays. Later nights skip $TAG; run this workflow by hand with it to try again."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spinel-tried-${{ needs.pick.outputs.tag }}
+          path: tried/result.txt
+          retention-days: 90
+
+  # The pin's pull request, as a Bump version run with a blank version opens
+  # it: pushed with RELEASE_PR_TOKEN, so the Gate and CI run on it. Not for
+  # the pin itself (a tag given by hand can be it: that re-checks the pin).
+  bump:
+    needs: [pick, candidate]
+    if: needs.candidate.result == 'success' && needs.pick.outputs.tag != needs.pick.outputs.pinned
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+    uses: ./.github/workflows/bump-version.yml
+    with:
+      cybertrain_version: ""
+      spinel_tag: ${{ needs.pick.outputs.tag }}
+    secrets: inherit

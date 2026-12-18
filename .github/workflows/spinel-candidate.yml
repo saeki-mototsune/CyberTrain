@@ -2,6 +2,8 @@
 # (Cybertrain::SPINEL_REPOSITORY), before that release is pinned and before a
 # cybertrain release ships with it? Run by hand (Actions, "Spinel candidate",
 # Run workflow) with the Spinel tag, on the branch to check (normally main).
+# The Spinel watch workflow (spinel-watch.yml) also calls it every night for
+# the fork's newest release, and opens the pin's pull request when it passes.
 #
 # Nothing is committed or published. Every job points its checkout at the
 # candidate the way the Bump version workflow would (script/bump-version,
@@ -37,6 +39,7 @@
 # script/e2e-legs. What a bump also
 # re-checks by hand is in spikes/NOTES.md, "Workarounds that shape the design".
 name: Spinel candidate
+run-name: Spinel candidate ${{ inputs.spinel-tag }}
 
 on:
   workflow_dispatch:
@@ -46,6 +49,17 @@ on:
         required: true
       macos:
         description: "Also run the macOS jobs (the OS-sensitive tests and the sign-up end to end)"
+        type: boolean
+        required: false
+        default: false
+  # From spinel-watch.yml, with the same inputs. The run's result is the
+  # summary job's: it fails when a required job did not pass.
+  workflow_call:
+    inputs:
+      spinel-tag:
+        type: string
+        required: true
+      macos:
         type: boolean
         required: false
         default: false

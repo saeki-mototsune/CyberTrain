@@ -28,6 +28,11 @@
 # Gate and CI have started on the commit it pushed, and fails if they have
 # not within three minutes: the pull request is then open but unchecked, and
 # the error says so.
+#
+# The Spinel watch workflow (spinel-watch.yml) calls it with a blank version
+# and the Spinel tag its candidate run passed: that moves the pin alone, on
+# the branch release/spinel-<tag>, and keeps Cybertrain::VERSION (whose tag
+# may already exist). The next release's bump then carries the new pin.
 name: Bump version
 
 on:
@@ -41,6 +46,19 @@ on:
         description: "New Cybertrain::SPINEL_TAG (a tag of the Spinel fork; blank keeps the current one)"
         required: false
         type: string
+        default: ""
+  # From spinel-watch.yml: the same inputs, the version optional (blank
+  # keeps the current one, for a pin-only bump), and RELEASE_PR_TOKEN
+  # passed on (`secrets: inherit`).
+  workflow_call:
+    inputs:
+      cybertrain_version:
+        type: string
+        required: false
+        default: ""
+      spinel_tag:
+        type: string
+        required: false
         default: ""
 
 permissions:
@@ -94,14 +112,30 @@ jobs:
           version="${VERSION_INPUT#v}"
           version="$(printf '%s' "$version" | tr -d '[:space:]')"
           spinel="$(printf '%s' "$SPINEL_INPUT" | tr -d '[:space:]')"
+          current=$(sed -n 's/^ *VERSION = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
+          # Blank (only from a workflow_call, where it is optional): a
+          # pin-only bump, which needs a Spinel tag.
+          if [ -z "$version" ]; then
+            [ -n "$spinel" ] || { echo "::error::a blank cybertrain_version needs a spinel_tag"; exit 1; }
+            version="$current"
+          fi
           printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::cybertrain_version $VERSION_INPUT is not X.Y.Z"; exit 1; }
           if [ -n "$spinel" ]; then
             printf '%s' "$spinel" | grep -Eq '^[0-9A-Za-z][0-9A-Za-z._-]*$' || { echo "::error::spinel_tag $SPINEL_INPUT is not a tag name"; exit 1; }
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "spinel=$spinel" >> "$GITHUB_OUTPUT"
+          if [ "$version" = "$current" ]; then
+            echo "pin-only=true" >> "$GITHUB_OUTPUT"
+            echo "branch=release/spinel-$spinel" >> "$GITHUB_OUTPUT"
+          else
+            echo "pin-only=false" >> "$GITHUB_OUTPUT"
+            echo "branch=release/bump-v$version" >> "$GITHUB_OUTPUT"
+          fi
 
+      # A pin-only bump keeps the version, which may be released already.
       - name: The version has no tag yet
+        if: steps.inputs.outputs.pin-only != 'true'
         env:
           VERSION: ${{ steps.inputs.outputs.version }}
         run: |
@@ -147,13 +181,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PR_TOKEN }}
           VERSION: ${{ steps.inputs.outputs.version }}
-          BRANCH: release/bump-v${{ steps.inputs.outputs.version }}
+          BRANCH: ${{ steps.inputs.outputs.branch }}
+          PIN_ONLY: ${{ steps.inputs.outputs.pin-only }}
         run: |
           spinel=$(sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' cybertrain/version.rb | head -n 1)
           old_spinel=$(git show HEAD:cybertrain/version.rb | sed -n 's/^ *SPINEL_TAG = "\([^"]*\)".*/\1/p' | head -n 1)
           old_version=$(git show HEAD:cybertrain/version.rb | sed -n 's/^ *VERSION = "\([^"]*\)".*/\1/p' | head -n 1)
-          title="Bump to $VERSION"
-          if [ "$spinel" != "$old_spinel" ]; then title="$title (Spinel $spinel)"; fi
+          if [ "$PIN_ONLY" = true ]; then
+            title="Pin Spinel $spinel"
+          else
+            title="Bump to $VERSION"
+            if [ "$spinel" != "$old_spinel" ]; then title="$title (Spinel $spinel)"; fi
+          fi
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -165,12 +204,17 @@ jobs:
             exit 1
           fi
 
+          if [ "$PIN_ONLY" = true ]; then
+            next="Opened by the Spinel watch workflow: its Spinel candidate run passed on Spinel $spinel. \`Cybertrain::VERSION\` stays $VERSION; the next release's bump carries this pin. Merge when CI passes."
+          else
+            next="After merging, tag and push \`v$VERSION\` (CONTRIBUTING.md \"Releasing\", step 2)."
+          fi
           checks="The Gate and CI run on this pull request (its branch was pushed with RELEASE_PR_TOKEN, and the run that opened it waits until both have started)."
           body="Moves main from cybertrain $old_version (Spinel $old_spinel) to cybertrain $VERSION (Spinel $spinel), with \`script/bump-version\`: \`cybertrain/version.rb\`, \`spin.toml\`, \`SPINEL_TAG\` in \`.github/workflows/ci.yml\` and the numbers the tests expect.
 
           $checks
 
-          After merging, tag and push \`v$VERSION\` (CONTRIBUTING.md \"Releasing\", step 2).
+          $next
 
           From $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID."
 
