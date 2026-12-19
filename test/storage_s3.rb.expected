@@ -1,0 +1,8 @@
+ok   the signature of AWS's GET Object example
+ok   the presigned URL of AWS's example
+ok   the URLs: AWS virtual-hosted, an endpoint path style; a bad endpoint is refused
+ok   attach uploads to the bucket, signed, with the blob's service name
+ok   the blob endpoint redirects to a presigned GET; the proxy path sends the bytes
+ok   purge deletes the object; a missing object downloads as nothing
+ok   a refused request raises Storage::Error with S3's code, no URL
+7 tests, 29 assertions, 0 failures

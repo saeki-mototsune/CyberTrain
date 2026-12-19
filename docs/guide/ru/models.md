@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 0452667d3eb56a699f1b4f16002e0c9d24082443c5c44c3052a537814f18fe11
+source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
 ---
 # Модели и база данных
 
@@ -1874,8 +1874,8 @@ Rails](#taking-over-a-database-rails-created)), сохраняют свои фа
 - Сохраняемый тип содержимого — тот, что видно по байтам, если видно, иначе
   заявленный клиентом.
 - Нет (пока): вариантов и анализа (`metadata` содержит
-  `{"identified":true}`), прямых загрузок, других сервисов, кроме диска
-  (`service:` отклоняется), предзагрузки `with_attached_*`, присваивания
+  `{"identified":true}`), прямых загрузок, отдельного сервиса для вложения
+  (`service:` отклоняется; все blob хранит один сервис), предзагрузки `with_attached_*`, присваивания
   вложения через атрибуты `new` или `update` и файловых полей
   `multiple: true` (форма отправляет один файл на поле). Подписанные id — свои
   у фреймворка, не Rails (URL, созданный Rails, здесь не распознаётся). У
@@ -1883,6 +1883,43 @@ Rails](#taking-over-a-database-rails-created)), сохраняют свои фа
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   остаётся: он пишет пять столбцов в таблицу модели и код, которым владеет
   приложение.
+
+### S3-совместимое хранилище
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+Тогда blob сохраняются не на диск, а в S3-совместимый бакет (AWS S3, R2,
+MinIO); в моделях, представлениях и таблицах больше ничего не меняется.
+Ключи задаются `access_key_id:` и `secret_access_key:`, а без них берутся
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (и `AWS_SESSION_TOKEN`). Объект
+называется только ключом blob, как в S3-сервисе Rails, а новые blob
+записываются с именем сервиса `"amazon"` (`service_name:` меняет его), так
+что бакет и база данных, записанные Rails, читаются как есть.
+
+- Запросы подписываются Signature Version 4 и идут через
+  [`Cybertrain::HttpClient`](external-services.md), поэтому каждое ожидание
+  ограничено, а частный адрес отклоняется, если не включён
+  `c.http_allow_private`. Загрузка отправляет Content-MD5, так что хранилище
+  отклоняет байты, изменённые по дороге.
+- `url_for(user.avatar)` по-прежнему даёт путь перенаправления Rails;
+  приложение отвечает на него 302 на подписанный GET, действующий
+  `url_expires_in:` секунд (300), тип и disposition которого отдаёт
+  хранилище. Файл затем отдаётся с источника бакета. Путь `/proxy/`
+  отправляет байты через приложение, как режим прокси в Rails.
+- Статус, которым S3 отказывает, поднимает `Cybertrain::Storage::Error`
+  (операция, статус и код ошибки S3); сбой сети поднимает
+  `Cybertrain::HttpClient::Error`. Загруженный файл держится в памяти, до
+  `max_body:` (100 МиБ).
+- Нет: `config/storage.yml` из Rails (сервис задаётся на Ruby в
+  config/app.rb), зеркал и публичных (неподписанных) URL.
 
 ## Порядок
 
