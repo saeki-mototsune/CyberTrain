@@ -146,7 +146,7 @@ module Cybertrain
         # Only a CREATE outside a transaction is remembered: one inside a
         # transaction that rolls back is gone again
         # ({DB.outside_transaction?}).
-        @installed_generation = DB.generation if DB.outside_transaction?
+        @installed_generation = DB.generation if DB.install_lasts?
         nil
       end
 

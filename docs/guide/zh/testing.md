@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
+source_sha256: ce361a1e87732dc33ff2d1ac681be6b73c8a9e557f3c3f6a8e57ce5c12efc626
 ---
 # 测试应用
 
@@ -17,6 +17,7 @@ require "cybertrain/test_help"
 
 class ActiveSupport::TestCase
   fixtures :all
+  self.use_transactional_tests = true
 
   # 所有测试共用的辅助方法写在这里。
 end
@@ -62,14 +63,14 @@ end
 每个测试按以下顺序运行：
 
 1. 清空所有表，包括框架的表（作业、缓存、Turbo 消息、计划、订阅、租约），id 从 1 重新开始；
-2. 插入夹具（[夹具](#fixtures)）；
+2. 插入夹具（[夹具](#fixtures)）；使用[事务性测试](#transactional-tests)时，第 1、2 步只在数据库可能不恰好是夹具时才运行，并开启一个由第 7 步回滚的事务；
 3. 重置 `Mailer.deliveries`、限流计数器和 `I18n.locale`，时区回到 `config/app.rb` 配置的时区；
 4. `setup`（先运行父类的；多个 `setup do` 块按顺序运行）；
 5. 测试主体，前面没有任何失败时才运行；
 6. `teardown`，总会运行：在断言失败、异常或 setup 失败之后也会运行（多个 `teardown do` 块按相反顺序运行，然后是父类的）；
 7. 时钟回到真实时间，测试启动的每个接收器都会被停止。
 
-Rails 则是在一个事务中运行每个测试并回滚。这在这里行不通：在这个框架中 SQLite 没有保存点，所以测试自己的 `transaction` 会结束外层的事务；而作业线程使用别的连接，看不到测试写入的行。
+Rails 则是在一个事务中运行每个测试并回滚；这里对应的是 `use_transactional_tests`（[事务性测试](#transactional-tests)），`cybertrain new` 会打开它。
 
 ## 运行测试
 
@@ -152,6 +153,23 @@ two:
 - 夹具在 gen 运行时检查，但它的错误只会让测试运行停止：`spin run gen`（因此还有 `cybertrain db migrate`，脚手架的夹具会先于它出现）会继续，而 `cybertrain test` 输出 `test/fixtures/<table>.yml:<行>: ...` 并以 1 退出。
 - 和 Rails 一样，指向某个父行的夹具会让这个父行无法删除：一旦 `comments.yml` 中有 `article: one`，脚手架的 “should destroy article” 就会因外键而失败。请声明 `has_many :comments, dependent: :destroy`，或让子夹具指向另一行（`article: two`），或删除一个没有被引用的行。
 - 不提供：`fixtures :articles`（每个文件都会加载）、`articles(:one, :two)`、多态标签（`commentable: one (Article)`；请写出 `_id` 和 `_type` 列）、`has_and_belongs_to_many` 的标签，以及锚点和别名。
+
+### 事务性测试
+
+```ruby test/test_helper.rb
+class ActiveSupport::TestCase
+  fixtures :all
+  self.use_transactional_tests = true
+end
+```
+
+打开 `use_transactional_tests` 后，夹具只加载一次，每个测试像在 Rails 中一样在一个事务中运行，测试结束后回滚，而不是在每个测试前清空数据库再重新加载。`cybertrain new` 会写下这一行；没有它时该设置是关闭的，所以已有的应用在加上这一行之前仍使用清空的数据库。在别的测试类中设置时，它是那个类自己的设置：在那里写 `self.use_transactional_tests = false`，该类的测试就使用清空的数据库。
+
+- 集成测试的请求在测试的线程上、在测试的事务中运行，所以能看到夹具和测试写入的行。
+- 被测代码打开的 `transaction`（或 `save` 自己的事务）表现为最外层事务：`Cybertrain::DB::Rollback` 只撤销它自己的写入，`after_commit` 在它结束时运行，在它之外 `DB.in_transaction?` 为 false。
+- 结束测试事务的 COMMIT（手写的，或在 MySQL 上会提交的 `CREATE TABLE`）会把该测试的写入留在数据库中；下一个测试会清空数据库并重新加载夹具。
+- 自己连接连接池的代码（`Cybertrain::DB.connect`，例如在进程内运行的命令）会关闭测试的事务，并且在此之前看不到测试写入的行：像在 Rails 中一样，在该测试类中设置 `self.use_transactional_tests = false`。下一个测试会清空数据库并重新加载夹具。
+- 不提供：`uses_transaction`，以及按测试方法的设置。
 
 ## 集成测试
 

@@ -21,6 +21,11 @@ end
 # at a collector stand-in on 127.0.0.1 (Cybertrain::Test::TelemetryReceiver),
 # assigned in the test because `cybertrain test` ignores an exported DSN.
 class ErrorReportingTest < ActionDispatch::IntegrationTest
+  # The failures are made by renaming tables (ALTER TABLE), which commits
+  # MySQL's open transaction (script/test-mysql runs this file there too):
+  # these tests run on the emptied database instead.
+  self.use_transactional_tests = false
+
   setup do
     REPORTS_SEEN.clear
     @saved_dsn = Cybertrain.config.telemetry_dsn

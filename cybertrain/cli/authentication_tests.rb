@@ -856,6 +856,11 @@ module Cybertrain
           require "test_helper"
 
           class FirstRunTest < ActionDispatch::IntegrationTest
+            # `./@APP@ user` and the boot warning's check connect a pool of their own,
+            # which would not see a test transaction's rows: these tests run on the
+            # emptied database instead, as in Rails.
+            self.use_transactional_tests = false
+
             # /setup answers only while no user exists: these tests start without
             # the fixtures' users.
             setup do
@@ -2173,7 +2178,23 @@ module Cybertrain
                                                                  accounts_test_address_helpers, 2))
         text = SourceEdit.splice(text, "@FK_CHECK@", accounts_fk_check(adapter))
         text = SourceEdit.splice(text, "@NOTES_TABLE@", accounts_notes_table(adapter))
-        SourceEdit.splice(text, "@HELPERS@", with_config_helper)
+        text = SourceEdit.splice(text, "@HELPERS@", with_config_helper)
+        adapter == "mysql" ? ddl_test_class_mysql(text, "AccountsControllerTest") : text
+      end
+
+      # On MySQL a test class that runs a CREATE TABLE or CREATE TRIGGER
+      # (the account notes, the racing confirmation's trigger) turns
+      # transactional tests off: MySQL commits the open transaction at any
+      # DDL, so the test's transaction would end half way (as in Rails).
+      # SQLite's DDL joins the transaction and rolls back with it.
+      def self.ddl_test_class_mysql(text, class_name)
+        line = "class #{class_name} < ActionDispatch::IntegrationTest\n"
+        raise "authentication tests: no #{class_name} class line" unless text.include?(line)
+
+        text.sub(line, line +
+                       "  # Its DDL commits MySQL's open transaction: these tests run on the\n" \
+                       "  # emptied database instead (transactional tests off, as in Rails).\n" \
+                       "  self.use_transactional_tests = false\n\n")
       end
 
       # The lines that check the refused deletion was logged for the reason
@@ -2719,7 +2740,9 @@ module Cybertrain
         text = SourceEdit.splice(text, "@HELPERS@", with_config_helper)
         text = text.gsub(BASE_URL_ENV_MARK, base_url_env(app))
         text = text.gsub("@APP@", app)
-        adapter == "mysql" ? confirmations_race_trigger_mysql(text) : text
+        return text unless adapter == "mysql"
+
+        ddl_test_class_mysql(confirmations_race_trigger_mysql(text), "ConfirmationsControllerTest")
       end
 
       # The racing confirmation's trigger on MySQL. A MySQL trigger may not

@@ -5,6 +5,11 @@
 
 
 class FirstRunTest < ActionDispatch::IntegrationTest; def setup; super; setup_first_run_test_1; nil; end
+  # `./blog user` and the boot warning's check connect a pool of their own,
+  # which would not see a test transaction's rows: these tests run on the
+  # emptied database instead, as in Rails.
+  self.use_transactional_tests = false
+
   # /setup answers only while no user exists: these tests start without
   # the fixtures' users.
   def setup_first_run_test_1; begin

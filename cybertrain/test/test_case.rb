@@ -54,6 +54,24 @@ module Cybertrain
       DECLARED_INSIDE = "a test, setup or teardown declaration was reached inside a running test (gen did not convert it); " \
                         "declare it directly in the class body"
 
+      # `self.use_transactional_tests = false` in a test class's body:
+      # that class's tests empty the database instead of running in a
+      # rolled-back transaction (D165), or `true` for the opposite. Set on
+      # ActiveSupport::TestCase (or Cybertrain::Test::Base), it is the
+      # setting of every test ({Cybertrain::Test.use_transactional_tests=}).
+      # @param value [Boolean]
+      # @return [Boolean]
+      # @api public
+      def self.use_transactional_tests=(value)
+        name = self.name
+        if name == "ActiveSupport::TestCase" || name == "Cybertrain::Test::Base"
+          Cybertrain::Test.use_transactional_tests = value
+        else
+          Cybertrain::Test.set_class_transactional(name, value)
+        end
+        value
+      end
+
       # Runs before each test; an override calls `super` first. Given a
       # block, it is a declaration that gen did not convert: refused.
       # @return [nil]

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
+source_sha256: ce361a1e87732dc33ff2d1ac681be6b73c8a9e557f3c3f6a8e57ce5c12efc626
 ---
 # アプリをテストする
 
@@ -17,6 +17,7 @@ require "cybertrain/test_help"
 
 class ActiveSupport::TestCase
   fixtures :all
+  self.use_transactional_tests = true
 
   # すべてのテストで使うヘルパーメソッドはここに書く。
 end
@@ -62,14 +63,14 @@ end
 各テストは次の順序で動きます：
 
 1. すべてのテーブルが空になり（ジョブ、キャッシュ、Turbo のメッセージ、スケジュール、フィード、リースといったフレームワークのテーブルも含む）、id は 1 から振り直されます。
-2. フィクスチャが挿入されます（[フィクスチャ](#fixtures)）。
+2. フィクスチャが挿入されます（[フィクスチャ](#fixtures)）。[トランザクショナルテスト](#transactional-tests)では、1 と 2 はデータベースがフィクスチャそのままでないかもしれないときだけ行われ、手順 7 でロールバックされるトランザクションが始まります。
 3. `Mailer.deliveries`、レート制限のカウンター、`I18n.locale` がリセットされ、タイムゾーンは `config/app.rb` で設定したものに戻ります。
 4. `setup`（スーパークラスのものが先。複数の `setup do` ブロックは順番に）。
 5. テストの本体。それまでに何も失敗していなければ。
 6. `teardown`。必ず実行されます：アサーションの失敗、例外、setup の失敗のあとでも（複数の `teardown do` ブロックは逆順に、そのあとスーパークラスのもの）。
 7. 時計が実時間に戻り、テストが起動した受信者はすべて止められます。
 
-Rails は代わりに各テストをトランザクションでロールバックします。ここではそれが合いません：このフレームワークの SQLite にはセーブポイントがないので、テスト自身の `transaction` が外側のトランザクションを終わらせてしまいます。また、ジョブのスレッドは別の接続を使うので、テストの行が見えません。
+Rails は代わりに各テストをトランザクションでロールバックします。ここではそれが `use_transactional_tests` です（[トランザクショナルテスト](#transactional-tests)）。`cybertrain new` はこれをオンにします。
 
 ## テストを実行する
 
@@ -152,6 +153,23 @@ two:
 - フィクスチャは gen の実行時に検査されますが、そのエラーで止まるのはテストの実行だけです：`spin run gen` は先に進みます。スキャフォールドはマイグレーションより先にフィクスチャを書くので、`cybertrain db migrate`（先に gen を実行します）も止まりません。そして`cybertrain test` が `test/fixtures/<table>.yml:<行>: ...` を出して 1 で終わります。
 - Rails と同じく、親を指すフィクスチャがあると、その親は削除できません：`comments.yml` に `article: one` があると、スキャフォールドの「should destroy article」は外部キーで失敗します。`has_many :comments, dependent: :destroy` を宣言するか、子のフィクスチャを別の行に向けるか（`article: two`）、何からも参照されていない行を削除してください。
 - 提供しないもの：`fixtures :articles`（どのファイルも読み込まれます）、`articles(:one, :two)`、ポリモーフィックなラベル（`commentable: one (Article)`。`_id` と `_type` のカラムを書いてください）、`has_and_belongs_to_many` のラベル、アンカーとエイリアス。
+
+### トランザクショナルテスト
+
+```ruby test/test_helper.rb
+class ActiveSupport::TestCase
+  fixtures :all
+  self.use_transactional_tests = true
+end
+```
+
+`use_transactional_tests` がオンだと、フィクスチャは一度だけ読み込まれ、各テストは Rails と同じく終わった後にロールバックされるトランザクションの中で動きます。テストごとにデータベースを空にして読み込み直すことはしません。`cybertrain new` はこの行を書きます。この行がなければ設定はオフなので、既存のアプリケーションは行を足すまで、空にしたデータベースのままです。ほかのテストクラスで設定すると、そのクラスだけの設定になります：そこで `self.use_transactional_tests = false` と書くと、そのクラスのテストは空にしたデータベースで動きます。
+
+- 統合テストのリクエストはテストのスレッドで、テストのトランザクションの中で動くので、フィクスチャもテストが作った行も見えます。
+- テスト対象のコードが開く `transaction`（や `save` 自身のもの）は一番外側のトランザクションとして振る舞います：`Cybertrain::DB::Rollback` はその中の書き込みだけを取り消し、`after_commit` はその終わりに動き、その外では `DB.in_transaction?` は false です。
+- テストのトランザクションを終わらせる COMMIT（手で書いたもの、または MySQL では COMMIT を伴う `CREATE TABLE`）があると、そのテストの書き込みはデータベースに残ります。次のテストはデータベースを空にしてフィクスチャを読み込み直します。
+- 自分でプールを接続するコード（`Cybertrain::DB.connect`。プロセス内で動かすコマンドなど）はテストのトランザクションを閉じ、それまでのテストの行も見えません：Rails と同じく、そのテストクラスで `self.use_transactional_tests = false` としてください。次のテストはデータベースを空にしてフィクスチャを読み込み直します。
+- 提供しないもの：`uses_transaction`、テストメソッドごとの設定。
 
 ## 統合テスト
 
