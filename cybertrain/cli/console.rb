@@ -33,10 +33,11 @@ module Cybertrain
           puts USAGE
           return 1
         end
-        return 1 unless Build.run_tool(root, "gen", "", runner)
-
+        # Fluxpinel first: once it is installed it also runs a stale gen
+        # (D144), which run_tool would otherwise compile on the way here.
         fluxpinel = Toolchain.ensure_fluxpinel!
         return 1 if fluxpinel == ""
+        return 1 unless Build.run_tool(root, "gen", "", runner)
 
         flags = Toolchain.sh_read("cd #{Shell.quote(root)} && spin flags")
         dirs = load_path(flags)

@@ -127,8 +127,10 @@ step "cybertrain build"
 run_logged build cybertrain build
 test -x "$APP/dist/shop" || fail "no dist/shop"
 
-step "SPIN_DEBUG=1 spin run gen -- --check"
-SPIN_DEBUG=1 run_logged gen-check cybertrain spin run gen -- --check
+# The gen binary `cybertrain build` just ran, not `spin run gen`: spin would
+# compile gen again, gen/views.rb being newer than the binary.
+step "gen --check"
+run_logged gen-check ./build/bin/gen --check
 
 step "serve dist/shop: upload a post's cover and download it"
 DIST="$APP/dist"

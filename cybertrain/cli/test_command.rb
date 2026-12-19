@@ -22,11 +22,16 @@ module Cybertrain
       # The application's top-level directories whose files are no input of
       # the bundle: build output, the release, scratch files, data.
       SKIPPED = ["build", "dist", "tmp", "storage"].freeze
-      # The extensions of the files the bundle is built from: Ruby, YAML
-      # (fixtures, locales) and templates. A file of another kind that gen
-      # or the program reads at build time is not watched: none exists
-      # today; add its extension here when one does.
-      INPUTS = [".rb", ".yml", ".erb"].freeze
+      # The extension of the files the bundle is compiled from: Ruby alone.
+      # What gen reads of another kind reaches the compiler as Ruby that gen
+      # writes only when its content changes, and gen runs before the
+      # staleness check: fixtures as gen/test/data.rb, the dictionaries as
+      # gen/locales.rb, the assets' digests as gen/assets.rb. Templates are
+      # no input: gen/views.rb is the empty table here and the bundle reads
+      # app/views/ when it runs, so a saved view compiles nothing. A file of
+      # another kind that the compiler itself reads is not watched: none
+      # exists today; add its extension here when one does.
+      INPUTS = [".rb"].freeze
       # Beside the binary: what it was built from (TestCommand.compile_bundle).
       RECORD = ".inputs".freeze
 
@@ -183,7 +188,7 @@ module Cybertrain
       # Whether binary must be compiled again: it or its record
       # (binary + ".inputs", written by {compile_bundle}) is missing, the record
       # differs from {inputs_record} now, or an input is newer than the
-      # record (the compile's start): a *.rb, *.yml or *.erb of the
+      # record (the compile's start): a *.rb of the
       # application (outside build/, dist/, tmp/, storage/ and dot
       # directories), the framework's cybertrain.rb and cybertrain/**/*.rb
       # (the framework root is the `-I` of `spin flags` that is not the

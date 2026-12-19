@@ -196,8 +196,10 @@ rm "$APP/test/dup_a.rb" "$APP/test/dup_b.rb"
 # development server, db migrate and a build go on), the bundle is the
 # refused program, nothing is compiled.
 cp "$EXTRA/refused_test.rb" "$APP/test/refused_test.rb"
-(cd "$APP" && SPIN_DEBUG=1 cybertrain spin run gen) > "$WORK/refused-gen.log" 2>&1 ||
-  { tail -n 40 "$WORK/refused-gen.log" >&2; fail "refused: spin run gen failed on a refused test file"; }
+# The gen binary built above, run as the CLI runs it: `spin run gen` would
+# compile it again, the test files copied since being newer than it.
+(cd "$APP" && ./build/bin/gen) > "$WORK/refused-gen.log" 2>&1 ||
+  { tail -n 40 "$WORK/refused-gen.log" >&2; fail "refused: gen failed on a refused test file"; }
 run_variant refused 1
 same_binary refused
 rm "$APP/test/refused_test.rb"

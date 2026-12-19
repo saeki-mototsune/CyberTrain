@@ -12,7 +12,10 @@ module Cybertrain
 
     # Matched by WATCHED but never a reason to rebuild: gen/views.rb is the
     # empty table in development, and `cybertrain build` fills and restores
-    # it while a development server may be running.
-    IGNORED = ["gen/views.rb"]
+    # it while a development server may be running. gen/tests.rb and
+    # gen/test/ are the test bundle's (D83): `cybertrain test` beside a
+    # running server writes them, and no application binary loads them. An
+    # entry that ends in "/" stands for everything under that directory.
+    IGNORED = ["gen/views.rb", "gen/tests.rb", "gen/test/"]
   end
 end

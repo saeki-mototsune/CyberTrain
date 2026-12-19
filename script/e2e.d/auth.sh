@@ -71,9 +71,11 @@ build_check_test() {
   fi
   test -x dist/shop || fail "no dist/shop"
   step "gen --check"
-  if ! SPIN_DEBUG=1 cybertrain spin run gen -- --check > gen-check.log 2>&1; then
+  # The gen binary `cybertrain build` just ran, not `spin run gen`: spin
+  # would compile gen again, gen/views.rb being newer than the binary.
+  if ! ./build/bin/gen --check > gen-check.log 2>&1; then
     cat gen-check.log >&2
-    fail "spin run gen -- --check"
+    fail "gen --check"
   fi
   step "cybertrain test (the copy's)"
   bg_wait "$tests" || { grep -v '^  ok ' test.log | tail -n 60 >&2; fail "cybertrain test"; }

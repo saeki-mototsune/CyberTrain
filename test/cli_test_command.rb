@@ -244,16 +244,27 @@ test "an application without test files has 0 tests and runs no step" do
   assert_equal [], runner.steps
 end
 
-test "stale? after an edit to a test, a model, a fixture or the framework, not after a run" do
+test "stale? after an edit to a test, a model, gen's output or the framework, not after a run" do
   binary = "#{APP}/build/test/tests"
   FileTree.remove(binary)
   assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
-  ["test/models/article_test.rb", "app/models/article.rb", "test/fixtures/articles.yml"].each do |rel|
+  write("#{APP}/gen/test/data.rb", "# the fixture rows\n")
+  ["test/models/article_test.rb", "app/models/article.rb", "gen/test/data.rb"].each do |rel|
     build_binary
     refute Cybertrain::CLI::TestCommand.stale?(APP, binary)
     touch_later("#{APP}/#{rel}")
     assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
   end
+  # Not Ruby, so nothing the compiler reads: a fixture reaches it as
+  # gen/test/data.rb, which gen rewrites when the rows change, and a view is
+  # read when the bundle runs.
+  write("#{APP}/app/views/articles/stale_probe.html.erb", "<p>probe</p>\n")
+  build_binary
+  ["test/fixtures/articles.yml", "app/views/articles/stale_probe.html.erb"].each do |rel|
+    touch_later("#{APP}/#{rel}")
+    refute Cybertrain::CLI::TestCommand.stale?(APP, binary)
+  end
+  FileTree.remove("#{APP}/app/views/articles/stale_probe.html.erb")
   ["#{FRAMEWORK}/cybertrain/core.rb", "#{FRAMEWORK}/cybertrain.rb"].each do |path|
     build_binary
     refute Cybertrain::CLI::TestCommand.stale?(APP, binary)

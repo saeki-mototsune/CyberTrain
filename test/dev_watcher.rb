@@ -97,6 +97,33 @@ test "ignored paths never count as a change" do
   assert_equal ["#{ROOT}/gen/routes.rb"], w.changed_paths
 end
 
+test "an ignored entry ending in / covers everything under it, and no sibling" do
+  reset_root
+  Dir.mkdir("#{ROOT}/gen")
+  Dir.mkdir("#{ROOT}/gen/test")
+  Dir.mkdir("#{ROOT}/gen/test/models")
+  File.write("#{ROOT}/gen/tests.rb", "# the bundle\n")
+  File.write("#{ROOT}/gen/test/data.rb", "# fixtures\n")
+  File.write("#{ROOT}/gen/test/models/a_test.rb", "# a test\n")
+  File.write("#{ROOT}/gen/test_help.rb", "# a sibling\n")
+  ignored = ["#{ROOT}/gen/tests.rb", "#{ROOT}/gen/test/"]
+  w = Cybertrain::Dev::Watcher.new(["#{ROOT}/gen/**/*.rb"], 0.05, ["#{ROOT}/gen/"], ignored)
+  assert_equal ["#{ROOT}/gen/test_help.rb"], w.snapshot.keys
+  pause
+  File.write("#{ROOT}/gen/tests.rb", "# the bundle, again\n")
+  File.write("#{ROOT}/gen/test/data.rb", "# fixtures, again\n")
+  File.write("#{ROOT}/gen/test/models/b_test.rb", "# another\n")
+  refute w.changed?
+end
+
+test "the test bundle's generated files are ignored" do
+  assert Cybertrain::Dev::Watcher.ignored_path?("gen/tests.rb", Cybertrain::Dev::IGNORED)
+  assert Cybertrain::Dev::Watcher.ignored_path?("gen/test/models/a_test.rb", Cybertrain::Dev::IGNORED)
+  assert Cybertrain::Dev::Watcher.ignored_path?("gen/views.rb", Cybertrain::Dev::IGNORED)
+  refute Cybertrain::Dev::Watcher.ignored_path?("gen/routes.rb", Cybertrain::Dev::IGNORED)
+  refute Cybertrain::Dev::Watcher.ignored_path?("gen/test.rb", Cybertrain::Dev::IGNORED)
+end
+
 test "changed_paths lists what was added, modified and removed" do
   reset_root
   w = watcher

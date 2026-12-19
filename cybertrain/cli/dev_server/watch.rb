@@ -65,13 +65,19 @@ module Cybertrain
           stamps = {}
           @globs.each do |pattern|
             Dir.glob(pattern, base: @root).each do |path|
-              next if @ignored.include?(path) || Dev::Watcher.scratch_path?(path)
+              next if ignored_path?(path) || Dev::Watcher.scratch_path?(path)
 
               stamp = Dev::Watcher.mtime_stamp(File.join(@root, path))
               stamps[path] = stamp if stamp >= 0
             end
           end
           stamps
+        end
+
+        # Dev::Watcher.ignored_path?, spelled out here: the application's
+        # framework may be a release whose watcher lacks it.
+        def ignored_path?(path)
+          @ignored.any? { |entry| entry == path || (entry.end_with?("/") && path.start_with?(entry)) }
         end
 
         # Under the lock, so that between the new baseline and the queue

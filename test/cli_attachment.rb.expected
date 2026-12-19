@@ -2648,4 +2648,4 @@ create test/integration/item_set_post_attachment_test.rb
 note: uploaded files live in storage/uploads/; back it up (and mount it as a volume) together with the SQLite file
 ok   the scaffold refuses a duplicate column or a bad attachment name before writing
 ok   the callback line check keeps its verdicts and stays fast on pathological lines
-39 tests, 420 assertions, 0 failures
+39 tests, 421 assertions, 0 failures

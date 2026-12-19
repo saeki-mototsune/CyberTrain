@@ -242,7 +242,7 @@ jobs:
       - name: Framework tests (the programs macOS runs)
         run: |
           script/test-shard --list --macos ${{ matrix.shard }} ${{ strategy.job-total }}
-          script/test-shard --macos ${{ matrix.shard }} ${{ strategy.job-total }}
+          script/test-bundle --fallback --shard --macos ${{ matrix.shard }} ${{ strategy.job-total }}
 
   # ci.yml's e2e-macos: the sign-up leg through the installed gem.
   macos-e2e:

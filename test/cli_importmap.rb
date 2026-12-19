@@ -81,6 +81,15 @@ test "a name pinned twice keeps one pin, the new one" do
   assert_equal ["pin \"@hotwired/turbo\" # @8.0.12"], lines
 end
 
+test "a pin that is already what was asked leaves both files unwritten" do
+  assert_equal 0, importmap(["pin", "@hotwired/turbo", "--download"])
+  paths = ["shop/config/importmap.rb", "shop/vendor/javascript/@hotwired/turbo.js"]
+  before = paths.map { |path| Cybertrain::CLI::TestCommand.mtime_ns(path) }
+  sleep 0.02
+  assert_equal 0, importmap(["pin", "@hotwired/turbo", "--download"])
+  assert_equal before, paths.map { |path| Cybertrain::CLI::TestCommand.mtime_ns(path) }
+end
+
 test "a link in the path written is refused" do
   File.symlink(File.join(TMP, "elsewhere", "x.js"), "shop/vendor/javascript/lodash.js")
   publish("lodash", "latest", "4.17.21", "export default 1;\n")
