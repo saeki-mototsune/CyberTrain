@@ -856,6 +856,11 @@ module Cybertrain
           require "test_helper"
 
           class FirstRunTest < ActionDispatch::IntegrationTest
+            # `./@APP@ user` and the boot warning's check connect a pool of their own,
+            # which would not see a test transaction's rows: these tests run on the
+            # emptied database instead, as in Rails.
+            self.use_transactional_tests = false
+
             # /setup answers only while no user exists: these tests start without
             # the fixtures' users.
             setup do
