@@ -108,6 +108,27 @@ test "an exception from the inner app becomes a 500 HTML page" do
   assert res.body.index("boom <b>").nil?, "the message must be escaped"
 end
 
+test "the error page shows where the exception was raised" do
+  # Line 25 is Raiser's `raise "boom <b>"`. A Spinel release build's
+  # backtrace is that frame alone; CRuby's goes on through the stack.
+  res = request(plain_app, "/boom")
+  assert_includes res.body, "<pre class=\"backtrace\">"
+  start = res.body.index("<pre class=\"backtrace\">").to_i
+  first = res.body[start, res.body.size - start].split("\n").first.to_s
+  assert_includes first, "dev_error_page.rb:25:in "
+end
+
+test "backtrace_lines: none for an exception never raised, at most MAX_BACKTRACE_LINES" do
+  assert_equal 0, Cybertrain::Dev::ErrorPage.backtrace_lines(RuntimeError.new("never raised")).size
+  long = RuntimeError.new("deep")
+  frames = Array.new(0) { "" }
+  30.times { |i| frames << "app/models/post.rb:#{i + 1}:in 'Post#save'" }
+  long.set_backtrace(frames)
+  lines = Cybertrain::Dev::ErrorPage.backtrace_lines(long)
+  assert_equal Cybertrain::Dev::ErrorPage::MAX_BACKTRACE_LINES, lines.size
+  assert_equal "app/models/post.rb:1:in 'Post#save'", lines[0]
+end
+
 test "the diagnostics page and the plain 400 carry the request's id; no id, no header" do
   ctx = build_ctx("GET", "/boom")
   ctx.request.request_id = "abc-123" # what a RequestId inside the stack set

@@ -1,5 +1,5 @@
 ---
-source_sha256: 439b4f91db6ed8d2dcb19d3ba561215dc0ff063982da915f4c843b87fcfed0b7
+source_sha256: 897c3bb38d70d3e4469c4742ef62870ceac15396867ad6252c16994c381e64cd
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -156,7 +156,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | ビューを編集しても再読み込みは不要 | 同じ — 開発環境ではビューはリクエストごとにディスクからパースされる |
 | Rack、そのミドルウェア、`Gemfile` の任意の gem | Rack 互換性はない。小さな固定のミドルウェア群。Spinel 自身の `spin-index` で、その Ruby サブセットでコンパイルできるものに限られる |
 | minitest / RSpec | Rails 流のテストクラス（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）とフィクスチャ。`spin run gen` がそれらを 1 つのプログラムに書き換え、`cybertrain test` がコンパイルして実行する。リフレクションに基づくランナーは AOT では動かない（[アプリをテストする](testing.md)） |
-| 例外時の完全なバックトレース | クラス、メッセージ、リクエスト行、テンプレート名と行 — Spinel はバックトレースを公開していない |
+| 例外時の完全なバックトレース | クラス、メッセージ、raise した箇所（`file:line:in 'Class#method'`）、リクエスト行、テンプレート名と行 — Spinel のリリースビルドが残すのは raise した箇所のフレームだけで、組み込みメソッド自身のエラー（`nil.foo`）には何も残らない |
 | `def new` | `def new_action`：ルート `GET /posts/new` とビュー `new.html.erb` の名前はそのままで、メソッドの名前だけが変わる |
 | `before_action { do_thing }`（暗黙の `self`） | `before_action { \|c\| c.do_thing }` — 保存したブロックに対する `instance_exec` がないので、コールバックはコントローラーやレコードを明示的に受け取る |
 | `skip_before_action :x` | 名前付きの before コールバックについては同じ（ブロックのコールバックにはスキップする名前がない）。名前付きの after コールバックには `skip_after_action :x` |

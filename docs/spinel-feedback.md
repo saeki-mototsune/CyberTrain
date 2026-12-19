@@ -4567,6 +4567,15 @@ rate.
   of it (branch `fix/release-backtrace`, commit a31a8ac03). Also seen and not reduced
   further: `caller` inside a top-level `rescue` answers `[]` in every
   build mode, where CRuby answers one `<main>` frame.
+- Partly answered upstream (matz/spinel 0bfa57e3a2, 2026-12-08, in
+  2026.12.14.16721): a release build keeps the raise point's frame, stored
+  as static data and formatted only when `#backtrace` is read. On
+  2026.12.14.16721 (Linux x86_64, 2026-12-19) spikes/phase5/backtrace.rb's
+  release build prints one frame, `spikes/phase5/backtrace.rb:45:in
+  'Spike.inner'`, for the raise three methods deep, and none for
+  `Integer("x")`. The development error page shows it since
+  docs/design.md D163. The item stays open: the frames above the raise
+  point are still asked for.
 
 ### What the rest of phase 5a met (no new item)
 

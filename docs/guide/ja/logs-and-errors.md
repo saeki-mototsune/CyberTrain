@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
-source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
+source_sha256: 1106e0b15b9bac6ff69956540a50f846363fcb3bc981974507d4bfdacd8e1439
 ---
 # ログとエラー報告
 
@@ -139,7 +139,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 | `error_environment`、`error_release` | `Cybertrain.config.env` と `c.release` |
 | `error_handled` | `report` と `handle` では true、フレームワークが報告したものでは false |
 | `error_context` | `Hash{String => String}`。アプリケーションのコンテキストと、ジョブの中では `job.id`、`job.attempt`、`job.max_attempts` |
-| `error_backtrace` | `Array<String>`。`cybertrain build` のバイナリでは空（後述） |
+| `error_backtrace` | `Array<String>`。`cybertrain build` のバイナリでは raise した箇所のフレーム 1 つだけか、空（後述） |
 | `error_occurred_at` | `Time`。クロックから |
 
 **自分で何も書かなくても報告されるもの：**
@@ -197,7 +197,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 任意：4 分の 1 を送る
 - イベントには、クラスとメッセージ、トランザクションとしての `where`、環境、release、タグとしてのリクエスト ID、リクエストのメソッドとパス、`extra` としてのコンテキスト、そしてバックトレースがあればフレームが入ります。
 - 呼び出しは `Cybertrain::HttpClient` と、そのプライベートアドレスへの防御を通ります（[外向きの HTTP](external-services.md#outbound-http)）。プライベートネットワークや同じマシンの GlitchTip には `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1` が要り、これはアプリケーションのすべての外向きの呼び出しで防御を外します。
 
-**バックトレース。** `cybertrain build` のバイナリは Spinel のリリースビルドで、その例外はバックトレースを持ちません。報告にはクラス、メッセージ、`where` が入ります。`--debug` ビルドと CRuby では、フレームが付きます。
+**バックトレース。** `cybertrain build` のバイナリは Spinel のリリースビルドで、その例外が持つフレームは 1 つだけです。`raise` した箇所（`/build/blog/app/models/post.rb:12:in 'Post#publish!'`。require されたファイルは、バイナリをビルドしたマシン上のフルパスで示されます）と、`Hash#fetch` の KeyError の箇所です。ほかの組み込みメソッドが投げた例外（`nil.foo` の NoMethodError、`Array#fetch` の IndexError）はフレームを持たず、その報告にはクラス、メッセージ、`where` だけが入ります。`--debug` ビルドと CRuby では、すべてのフレームが付きます。
 
 `cybertrain test` はコレクターに何も送りません。`config/app.rb` が代入していない限り、エクスポートされた `CYBERTRAIN_TELEMETRY_DSN` を空にします。テストは代わりに DSN を `Test::TelemetryReceiver` に向けます（[ログとエラー報告のテスト](testing.md#testing-logs-and-error-reports)）。設計：[docs/design.md](../design.md) の D86 と D88。
 

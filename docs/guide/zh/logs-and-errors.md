@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
-source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
+source_sha256: 1106e0b15b9bac6ff69956540a50f846363fcb3bc981974507d4bfdacd8e1439
 ---
 # 日志与错误报告
 
@@ -139,7 +139,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 | `error_environment`、`error_release` | `Cybertrain.config.env` 和 `c.release` |
 | `error_handled` | `report` 和 `handle` 为 true，框架报告的为 false |
 | `error_context` | `Hash{String => String}`：应用的上下文，在作业中还有 `job.id`、`job.attempt`、`job.max_attempts` |
-| `error_backtrace` | `Array<String>`，在 `cybertrain build` 构建的二进制中为空（见下文） |
+| `error_backtrace` | `Array<String>`；在 `cybertrain build` 构建的二进制中只有 raise 位置的一帧，或为空（见下文） |
 | `error_occurred_at` | `Time`，来自时钟 |
 
 **不用你写一行就会报告的：**
@@ -197,7 +197,7 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # 可选：发送其中四分之
 - 事件包含类和消息、作为 transaction 的 `where`、环境、release、作为标签的请求 ID、请求的方法和路径、作为 `extra` 的上下文，以及有回溯时的帧。
 - 调用经过 `Cybertrain::HttpClient` 及其针对私有地址的防护（[出站 HTTP](external-services.md#outbound-http)）：在私有网络或同一台机器上的 GlitchTip 需要 `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`，这会为应用的每一个出站调用解除防护。
 
-**回溯。** `cybertrain build` 构建的二进制是 Spinel 的发布构建，其异常不带回溯：它的报告包含类、消息和 `where`。在 `--debug` 构建中以及在 CRuby 下，会附带帧。
+**回溯。** `cybertrain build` 构建的二进制是 Spinel 的发布构建，其异常只保留一帧：`raise` 的位置（`/build/blog/app/models/post.rb:12:in 'Post#publish!'`：被 require 的文件以构建该二进制的机器上的完整路径表示），以及 `Hash#fetch` 的 KeyError 的位置。其他内置方法抛出的异常（`nil.foo` 的 NoMethodError、`Array#fetch` 的 IndexError）不保留帧，其报告只包含类、消息和 `where`。在 `--debug` 构建中以及在 CRuby 下，会附带所有帧。
 
 `cybertrain test` 不向收集器发送任何东西：除非 `config/app.rb` 赋了值，它会清空导出的 `CYBERTRAIN_TELEMETRY_DSN`，测试改为把 DSN 指向 `Test::TelemetryReceiver`（[测试日志与错误报告](testing.md#testing-logs-and-error-reports)）。设计：[docs/design.md](../design.md) D86 和 D88。
 

@@ -1,6 +1,6 @@
 ---
 description: "Что приложение CyberTrain пишет в лог (уровни, строки JSON, id запроса, теги) и как исключения доходят до подписчиков и сборщика ошибок."
-source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
+source_sha256: 1106e0b15b9bac6ff69956540a50f846363fcb3bc981974507d4bfdacd8e1439
 ---
 # Журнал и отчёты об ошибках
 
@@ -247,7 +247,7 @@ Cybertrain.error.subscribe(AuditSubscriber.new)
 | `error_environment`, `error_release` | `Cybertrain.config.env` и `c.release` |
 | `error_handled` | true для `report` и `handle`, false для того, о чём сообщил фреймворк |
 | `error_context` | `Hash{String => String}`: контекст приложения, а в задаче `job.id`, `job.attempt`, `job.max_attempts` |
-| `error_backtrace` | `Array<String>`, пустой в бинарнике из `cybertrain build` (ниже) |
+| `error_backtrace` | `Array<String>`; в бинарнике из `cybertrain build` — только кадр места `raise` или пустой (ниже) |
 | `error_occurred_at` | `Time`, из часов |
 
 **О чём сообщается без единой вашей строки:**
@@ -420,9 +420,13 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # необязательно: о
   снимает защиту для каждого исходящего вызова приложения.
 
 **Обратные трассировки.** Бинарник из `cybertrain build` — это релизная
-сборка Spinel, исключения которой не несут обратной трассировки: её отчёты
-содержат класс, сообщение и `where`. В сборке `--debug` и под CRuby кадры
-прикладываются.
+сборка Spinel, исключения которой хранят один кадр: место `raise`
+(`/build/blog/app/models/post.rb:12:in 'Post#publish!'`: подключённый файл
+назван полным путём на машине, собравшей бинарник) и место KeyError из
+`Hash#fetch`. Исключение, которое бросил другой встроенный метод
+(NoMethodError из `nil.foo`, IndexError из `Array#fetch`), кадров не хранит, и
+его отчёт содержит только класс, сообщение и `where`. В сборке `--debug` и под
+CRuby прикладываются все кадры.
 
 `cybertrain test` ничего не отправляет в сборщик: он опустошает
 экспортированный `CYBERTRAIN_TELEMETRY_DSN`, если `config/app.rb` его не
