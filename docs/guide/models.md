@@ -795,7 +795,8 @@ end
   before the database refuses the row. Associations that come from a
   foreign key alone add no validation.
 - Options are literals: `class_name:` (a String or Symbol), `foreign_key:`,
-  `dependent:` (`has_many` and `has_one`), `optional:` and `counter_cache:`
+  `dependent:` (`has_many` and `has_one`; a `has_one` takes Rails' `:delete`
+  for one DELETE, as well as `:delete_all`), `optional:` and `counter_cache:`
   (`belongs_to`). Each macro is alone on its line, at class level, with no
   trailing comment; a model, column or option that does not exist stops the
   generator with the file and line.
