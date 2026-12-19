@@ -3127,6 +3127,12 @@ test "scan_source reads has_many, has_one and belongs_to lines with their litera
   assert_equal [], Cybertrain::Gen::ModelScan.scan_source("c.rb", "class Comment\nend\n").associations
 end
 
+test "a has_one's dependent: :delete is one DELETE, as Rails' (the same as :delete_all)" do
+  source = "class Post\n  has_one :cover, dependent: :delete\n  has_one :badge, dependent: :delete_all\nend\n"
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)
+  assert_equal [:delete_all, :delete_all], info.associations.map { |x| x.dependent }
+end
+
 test "an association macro inside a method body, or not followed by a Symbol, is plain code" do
   source = "class Post\n  def x\n    has_many :nope\n  end\n  has_many = 1\n  belongs_to.foo\n  has_one :cover\nend\n"
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source)
@@ -3177,6 +3183,10 @@ test "an unknown option, a wrong value or a repeated association raises with the
                "(got :restrict_with_error)", association_error("has_many :comments, dependent: :restrict_with_error")
   assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all or :nullify " \
                "(got \"destroy\")", association_error("has_many :comments, dependent: \"destroy\"")
+  assert_equal "app/models/post.rb:3: has_one :cover: dependent: takes :destroy, :delete or :nullify " \
+               "(got :restrict_with_error)", association_error("has_one :cover, dependent: :restrict_with_error")
+  assert_equal "app/models/post.rb:3: has_many :comments: dependent: takes :destroy, :delete_all or :nullify " \
+               "(got :delete)", association_error("has_many :comments, dependent: :delete")
   assert_equal "app/models/post.rb:3: belongs_to :blog: optional: takes true or false (got :yes)",
                association_error("belongs_to :blog, optional: :yes")
   assert_equal "app/models/post.rb:3: belongs_to :blog: counter_cache: takes true or false (got :blog_count)",

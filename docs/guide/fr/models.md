@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
+source_sha256: 53512f7a911a4fb6974fceaf45d4359f1fab2ba2d1e81f7a2fed4eab4634c787
 ---
 # Modèles et base de données
 
@@ -789,7 +789,8 @@ end
   que `save` renvoie false avant que la base refuse la ligne. Les
   associations issues d’une clé étrangère seule n’ajoutent aucune validation.
 - Les options sont des littéraux&nbsp;: `class_name:` (une String ou un
-  Symbol), `foreign_key:`, `dependent:` (`has_many` et `has_one`),
+  Symbol), `foreign_key:`, `dependent:` (`has_many` et `has_one` ; pour un seul DELETE, un `has_one`
+  prend le `:delete` de Rails comme `:delete_all`),
   `optional:` et `counter_cache:` (`belongs_to`). Chaque macro est seule sur
   sa ligne, au niveau de la classe, sans commentaire à la fin&nbsp;; un
   modèle, une colonne ou une option qui n’existe pas arrête le générateur

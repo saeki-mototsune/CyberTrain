@@ -189,7 +189,8 @@ module Cybertrain
     # One `has_many` / `has_one` / `belongs_to` line of a model file (spec
     # section 7.1). `kind` is :has_many, :has_one or :belongs_to; `class_name`
     # and `foreign_key` are "" when the line does not give them (the emitter
-    # infers them); `dependent` is :destroy, :delete_all, :nullify or :none;
+    # infers them); `dependent` is :destroy, :delete_all (a has_one's
+    # `dependent: :delete` too), :nullify or :none;
     # `optional` and `counter_cache` are belongs_to's (false elsewhere);
     # `through_name` and `source_name` are a has_many's `through:` and
     # `source:` ("" without them; docs/design.md D93), set after `new` by
@@ -1405,8 +1406,12 @@ module Cybertrain
           seen << key
           text = literal_text(value)
           if key == "dependent"
+            # A has_one's one DELETE is Rails' :delete (it has no
+            # :delete_all, which is kept here for the files that use it).
+            text = "delete_all" if kind == "has_one" && text == "delete" && value.start_with?(":")
             unless value.start_with?(":") && (text == "destroy" || text == "delete_all" || text == "nullify")
-              raise Error, what + "dependent: takes :destroy, :delete_all or :nullify (got #{value})"
+              takes = kind == "has_one" ? ":destroy, :delete or :nullify" : ":destroy, :delete_all or :nullify"
+              raise Error, what + "dependent: takes #{takes} (got #{value})"
             end
 
             dependent = text.to_sym

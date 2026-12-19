@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
+source_sha256: 53512f7a911a4fb6974fceaf45d4359f1fab2ba2d1e81f7a2fed4eab4634c787
 ---
 # Модели и база данных
 
@@ -762,7 +762,8 @@ end
   возвращает false раньше, чем база отвергнет строку. Ассоциации только из
   внешнего ключа валидаций не добавляют.
 - Опции — литералы: `class_name:` (String или Symbol), `foreign_key:`,
-  `dependent:` (`has_many` и `has_one`), `optional:` и `counter_cache:`
+  `dependent:` (`has_many` и `has_one`; для одного DELETE `has_one` принимает
+  и `:delete`, как Rails, и `:delete_all`), `optional:` и `counter_cache:`
   (`belongs_to`). Каждый макрос стоит один на своей строке, на уровне класса,
   без комментария в конце; несуществующая модель, столбец или опция
   останавливает генератор с указанием файла и строки.
