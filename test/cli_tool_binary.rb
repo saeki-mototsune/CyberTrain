@@ -345,6 +345,20 @@ test "gen is stale after a migration changed the schema, not after its own outpu
   refute TOOL.fresh?(APP, "gen")
 end
 
+test "a copy of the application with its times kept runs the tool it was copied with" do
+  build("gen")
+  copy = "#{ROOT}/copy"
+  assert system("cp -a #{APP} #{copy}")
+  assert_equal File.read("#{APP}/build/bin/gen.inputs"), TOOL.record_text(copy, "gen")
+  assert TOOL.fresh?(copy, "gen")
+  # A source that reads where it is ties the binary to its directory.
+  write_later("#{APP}/config/routes.rb", "# routes of __dir" + "__\n")
+  assert_includes TOOL.record_text(APP, "gen"), "\nroot: #{File.realpath(APP)}\n"
+  refute TOOL.record_text(copy, "gen").include?("\nroot: ")
+  write_later("#{APP}/config/routes.rb", "# routes\n")
+  FileTree.remove(copy)
+end
+
 test "a tool is stale when its record is missing or differs from what it would be built from now" do
   build("db")
   record = "#{APP}/build/bin/db.inputs"
@@ -354,6 +368,11 @@ test "a tool is stale when its record is missing or differs from what it would b
   assert_includes kept, "\nspin.toml:\n[package]\nname = \"shop\"\n"
   assert_includes kept, "\nspin.lock:\n"
   assert_includes kept, "\nsources:\n"
+  # The application's own directory is not in it: its sources from it, its
+  # -I as ".", the framework's as they are.
+  refute kept.include?(APP), "the record names the application's directory"
+  assert_includes kept, "\nbin/db.rb\n"
+  assert_includes kept.split("\n")[1], " -I ."
 
   # A new migration: gen/migrations.rb changes, and the list with it.
   write("#{APP}/db/migrate/2_add_body.rb", "# migration\n")
@@ -362,7 +381,7 @@ test "a tool is stale when its record is missing or differs from what it would b
   write_later("#{APP}/gen/migrations.rb", "require \"cybertrain/migration\"\nrequire_relative \"../db/migrate/1_create_articles\"\nrequire_relative \"../db/migrate/2_add_body\"\n")
   refute TOOL.fresh?(APP, "db")
   refute kept == TOOL.record_text(APP, "db")
-  assert_includes TOOL.record_text(APP, "db"), "/db/migrate/2_add_body.rb\n"
+  assert_includes TOOL.record_text(APP, "db"), "\ndb/migrate/2_add_body.rb\n"
   build("db")
   assert TOOL.fresh?(APP, "db")
 

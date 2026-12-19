@@ -334,7 +334,15 @@ module Cybertrain
       # What a tool's binary is built from besides its sources' contents:
       # the build command, the `spin flags` output (which framework
       # checkout and which load path), spin.toml and spin.lock as they
-      # are, and the paths of the sources. A different record (a repointed
+      # are, and the paths of the sources. The application's own directory
+      # is not named: its sources are listed from it and its `-I` is ".",
+      # so a copy of the application with the files' times kept (`cp -a`,
+      # as the end-to-end scripts copy one to test and build at once) runs
+      # the binary it was copied with, where the absolute paths made every
+      # copy build gen again. A tool does not depend on where it sits
+      # (bin/gen.rb runs in "."), unless a source of the application reads
+      # its own place, and then the record names the directory (`root:`).
+      # A different record (a repointed
       # dependency, a require added or removed, a required file that
       # appeared or went) means a build, whatever the files' times say.
       # @param root [String]
@@ -343,12 +351,36 @@ module Cybertrain
       # @param files [Array<String>] Sources#files
       # @return [String]
       def self.inputs_record(root, tool, flags, files)
-        out = +"build: #{build_command(tool)}\nflags: #{flags.strip}\n"
+        # Both spellings of the directory: spin prints real paths, and
+        # root may be reached through a link (/var and /private/var).
+        own = File.expand_path(root)
+        real = File.realpath(own)
+        words = flags.split.map { |word| word == own || word == real ? "." : word }
+        out = +"build: #{build_command(tool)}\nflags: #{words.join(" ")}\n"
         out << "spin.toml:\n" << file_text("#{root}/spin.toml")
         out << "spin.lock:\n" << file_text("#{root}/spin.lock")
+        placed = false
+        names = Array.new(0) { "" }
+        files.each do |path|
+          inside = path.start_with?("#{real}/") ? real : own
+          if path.start_with?("#{inside}/")
+            names << path[inside.size + 1, path.size - inside.size - 1].to_s
+            placed = true if !placed && names_its_place?(path)
+          else
+            names << path
+          end
+        end
+        out << "root: #{own}\n" if placed
         out << "sources:\n"
-        files.sort.each { |path| out << path << "\n" }
+        names.sort.each { |name| out << name << "\n" }
         out
+      end
+
+      # Whether the source at path reads where it is (`__dir__`,
+      # `__FILE__`): the compiler writes that place into the binary.
+      def self.names_its_place?(path)
+        text = File.read(path)
+        text.include?("__dir__") || text.include?("__FILE__")
       end
 
       # path's contents, or "(none)\n".
