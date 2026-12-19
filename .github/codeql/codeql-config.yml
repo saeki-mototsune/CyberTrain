@@ -14,3 +14,11 @@ name: CyberTrain
 query-filters:
   - exclude:
       id: rb/path-injection
+
+# Third-party JavaScript an example app vendored with `cybertrain importmap
+# pin --download` is the upstream file byte for byte (Turbo's uuid() uses
+# Math.random, which js/insecure-randomness flags). Patching it would make
+# it differ from the pinned release, so it is not analysed (Saeki chose
+# this on 2026-12-19, PR #418).
+paths-ignore:
+  - examples/*/vendor/javascript/**

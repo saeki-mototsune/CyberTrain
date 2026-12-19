@@ -6,6 +6,7 @@ module Gen
     # "logo.svg" -> "/assets/logo-1a2b3c4d.svg"; "" for a name that is not an asset.
     def self.digest_path(logical)
       case logical
+      when "@hotwired/turbo.js" then "/assets/@hotwired/turbo-4eb648f4.js"
       when "application.css" then "/assets/application-74b6a750.css"
       when "application.js" then "/assets/application-493948bc.js"
       when "logo.svg" then "/assets/logo-8177afd7.svg"
@@ -15,12 +16,12 @@ module Gen
 
     # The import map of config/importmap.rb, as compact JSON.
     def self.importmap_json
-      "{\"imports\":{\"application\":\"/assets/application-493948bc.js\",\"@hotwired/turbo\":\"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js\"}}"
+      "{\"imports\":{\"application\":\"/assets/application-493948bc.js\",\"@hotwired/turbo\":\"/assets/@hotwired/turbo-4eb648f4.js\"}}"
     end
 
     # The paths javascript_importmap_tags preloads, in pin order.
     def self.preload_paths
-      ["/assets/application-493948bc.js", "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"]
+      ["/assets/application-493948bc.js", "/assets/@hotwired/turbo-4eb648f4.js"]
     end
 
     def self.resolver = ->(name) { digest_path(name) }
@@ -28,4 +29,4 @@ module Gen
 end
 
 Cybertrain::Assets.install(Gen::Assets.resolver, Gen::Assets.importmap_json, Gen::Assets.preload_paths,
-                           "378e3b1c2c58de3e")
+                           "38dbc3d2fcd47aa7")
