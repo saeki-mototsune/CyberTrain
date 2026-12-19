@@ -293,6 +293,7 @@ test "new writes test_helper and the health test and no test/.keep" do
 
     class ActiveSupport::TestCase
       fixtures :all
+      self.use_transactional_tests = true
 
       # Helper methods used by all tests go here.
     end

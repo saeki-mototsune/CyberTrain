@@ -1544,6 +1544,7 @@ module Cybertrain
 
           class ActiveSupport::TestCase
             fixtures :all
+            self.use_transactional_tests = true
 
           #{TEST_HELPER_MARKER}
           end

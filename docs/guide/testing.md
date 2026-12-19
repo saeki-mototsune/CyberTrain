@@ -21,6 +21,7 @@ require "cybertrain/test_help"
 
 class ActiveSupport::TestCase
   fixtures :all
+  self.use_transactional_tests = true
 
   # Helper methods used by all tests go here.
 end
@@ -78,7 +79,10 @@ Every test runs in this order:
 
 1. every table is emptied, the framework's (jobs, cache, Turbo messages,
    schedules, feeds, leases) included, and ids start again at 1;
-2. the fixtures are inserted ([Fixtures](#fixtures));
+2. the fixtures are inserted ([Fixtures](#fixtures)); with
+   [transactional tests](#transactional-tests), steps 1 and 2 run only when
+   the database may not hold exactly the fixtures, and a transaction opens
+   that step 7 rolls back;
 3. `Mailer.deliveries`, the rate-limit counters and `I18n.locale` are reset,
    and the time zone is the one `config/app.rb` configured;
 4. `setup` (a superclass's first; several `setup do` blocks in order);
@@ -88,10 +92,9 @@ Every test runs in this order:
    superclass's);
 7. the clock is real again, and every receiver the test started is stopped.
 
-Rails rolls each test back in a transaction instead. That does not fit
-here: SQLite has no savepoints in this framework, so a test's own
-`transaction` would end the wrapping one, and job threads use other
-connections that would not see the test's rows.
+Rails rolls each test back in a transaction instead; here that is
+`use_transactional_tests` ([Transactional tests](#transactional-tests)),
+which `cybertrain new` turns on.
 
 ## Running the tests
 
@@ -297,6 +300,39 @@ is not a row, as in Rails.
   `articles(:one, :two)`, polymorphic labels (`commentable: one (Article)`;
   write the `_id` and `_type` columns), `has_and_belongs_to_many` labels,
   and anchors and aliases.
+
+### Transactional tests
+
+```ruby test/test_helper.rb
+class ActiveSupport::TestCase
+  fixtures :all
+  self.use_transactional_tests = true
+end
+```
+
+With `use_transactional_tests` on, the fixtures are loaded once and each
+test runs in a transaction rolled back after it, as in Rails, instead of
+the database being emptied and loaded again before every test. `cybertrain
+new` writes the line; without it the setting is off, so an existing
+application keeps the emptied database until it adds the line. Set in another test class, it is that class's own setting:
+`self.use_transactional_tests = false` there keeps its tests on the
+emptied database.
+
+- An integration test's requests run on the test's thread, inside its
+  transaction, so they see the fixtures and the rows the test made.
+- A `transaction` the code under test opens (or a `save`'s own) behaves as
+  an outermost one: `Cybertrain::DB::Rollback` undoes only its writes,
+  `after_commit` runs at its end, and `DB.in_transaction?` is false outside
+  it.
+- A COMMIT that ends the test's transaction (one written by hand, or on
+  MySQL a `CREATE TABLE`, which commits) leaves that test's writes in the
+  database; the next test empties it and loads the fixtures again.
+- Code that connects a pool of its own (`Cybertrain::DB.connect`, as a
+  command run in-process may) closes the test's transaction, and does not
+  see the test's rows before that: set `self.use_transactional_tests =
+  false` in that test class, as in Rails. The next test empties the
+  database and loads the fixtures again.
+- Not offered: `uses_transaction`, and a setting per test method.
 
 ## Integration tests
 

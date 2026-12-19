@@ -1,0 +1,13 @@
+ok   a test's writes are rolled back after it
+ok   the next test sees the fixtures alone, without a second load
+ok   a save runs after_commit at its own end, as outside a test
+ok   the application's transaction is a savepoint: a Rollback undoes its writes only
+ok   after_rollback runs when the application's transaction rolls back
+ok   a test that is not transactional changes the database for good
+ok   so the next transactional test clears and loads again
+ok   a COMMIT during the test leaves the writes, and the next test loads again
+ok   loaded again after the COMMIT
+ok   begin_test_transaction refuses a second one
+ok   a DB.connect during the test closes the test's transaction
+ok   so the next test loads again, on the new pool
+12 tests, 24 assertions, 0 failures

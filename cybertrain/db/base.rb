@@ -48,6 +48,94 @@ module Cybertrain
       !current.nil? && current.held_index < 0
     end
 
+    # Whether the calling thread is outside any transaction the
+    # application opened: {outside_transaction?}, except that a
+    # transactional test's own transaction (D165) does not count. What
+    # Model asks before it opens a transaction of its own for after_commit
+    # (D139), so that a save in a transactional test runs its callbacks as
+    # it would outside the test.
+    # @return [Boolean]
+    # @api private
+    def self.outside_app_transaction?
+      outside_transaction? || test_level?
+    end
+
+    # --- transactional tests (docs/design.md D165) ---------------------------
+    # The pool slot of the transactional test's connection (-1: none), and
+    # how many DB.transaction levels the application has opened on it.
+    @test_index = -1
+    @test_levels = 0
+    @test_pool = nil
+
+    # Opens the transaction a transactional test runs in, on a connection
+    # this thread holds until {rollback_test_transaction}: everything the
+    # test does on this thread joins it. A DB.transaction the application
+    # opens inside it is a SAVEPOINT that behaves as an outermost
+    # transaction (its Rollback undoes its own writes, its end runs the
+    # after_commit / after_rollback callbacks), as Rails' test transaction
+    # is not joinable.
+    # @return [nil]
+    # @raise [Cybertrain::DB::Error] when not connected, when one is already
+    #   open, or when this thread is inside a transaction
+    # @api private
+    def self.begin_test_transaction
+      current = @pool
+      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise Error, "begin_test_transaction: a test transaction is already open" if @test_index >= 0
+      raise Error, "begin_test_transaction: this thread is inside a transaction" if current.held_index >= 0
+
+      conn = current.checkout_transaction
+      begin
+        conn.begin!
+      rescue StandardError => e
+        current.checkin_transaction(conn)
+        raise e
+      end
+      @test_index = current.held_index
+      @test_levels = 0
+      @test_pool = current
+      nil
+    end
+
+    # Rolls the test's transaction back and returns its connection to the
+    # pool. Answers whether the transaction was still open: false when
+    # something committed it during the test (a COMMIT by hand, or on
+    # MySQL a CREATE TABLE, which commits), so the test's writes stayed
+    # and the caller must clear the database before the next test.
+    # @return [Boolean]
+    # @api private
+    def self.rollback_test_transaction
+      current = @test_pool
+      index = @test_index
+      @test_index = -1
+      @test_levels = 0
+      @test_pool = nil
+      # A DB.connect during the test closed the pool, and the transaction
+      # with it: what the test did on the new pool is not known, so the
+      # caller clears.
+      return false if current.nil? || index < 0 || !current.equal?(@pool)
+
+      conn = current.connection_at(index)
+      open = false
+      begin
+        open = conn.in_transaction?
+      rescue StandardError
+        open = false
+      end
+      conn.abandon_transaction!
+      current.checkin_transaction(conn)
+      open
+    end
+
+    # Whether this thread is in a transactional test's transaction and in
+    # no transaction the application opened inside it.
+    # @api private
+    def self.test_level?
+      current = @pool
+      @test_index >= 0 && @test_levels == 0 && !current.nil? && current.equal?(@test_pool) &&
+        current.held_index == @test_index
+    end
+
     def self.connected?
       !@pool.nil?
     end
@@ -99,6 +187,8 @@ module Cybertrain
     # @raise [Cybertrain::DB::Error] when not connected
     # @api public
     def self.in_transaction?
+      return false if test_level?
+
       with { |c| c.in_transaction? }
     end
 
@@ -184,6 +274,7 @@ module Cybertrain
     def self.transaction(immediate: false, durable: false, requires_new: false, &block)
       # Each takes the block straight from here: a Proc passed on twice
       # loses its parameter's class (spikes/NOTES.md rule 69).
+      return run_test_level(block) if DB.test_level?
       return run_savepoint(durable, block) if requires_new && DB.in_transaction_here?
 
       run_transaction(immediate, durable, block)
@@ -294,6 +385,44 @@ module Cybertrain
     end
 
     @savepoint_serial = 0
+
+    # A DB.transaction opened directly inside a transactional test's
+    # transaction (D165): a SAVEPOINT standing in for an outermost
+    # transaction. Its end runs the after_transaction hooks, with true when
+    # it was released and false when it was rolled back to; a Rollback
+    # undoes its writes quietly, another exception after undoing them goes
+    # on. Every DB.transaction nested in it joins it as usual. immediate:
+    # and durable: change nothing here (the test's transaction is open).
+    def self.run_test_level(block)
+      current = @pool
+      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+
+      conn = current.connection_at(current.held_index)
+      @savepoint_serial += 1
+      name = "cybertrain_sp_#{@savepoint_serial}"
+      value = nil
+      rolled_back = false
+      failure = nil
+      @test_levels += 1
+      begin
+        conn.exec_script("SAVEPOINT #{name}")
+        begin
+          value = block.call(conn)
+        rescue Rollback
+          rolled_back = true
+        rescue StandardError => e
+          failure = e
+        end
+        conn.exec_script("ROLLBACK TO SAVEPOINT #{name}") if rolled_back || !failure.nil?
+        conn.exec_script("RELEASE SAVEPOINT #{name}")
+      ensure
+        @test_levels -= 1
+      end
+      run_after_transaction_hooks(failure.nil? && !rolled_back)
+      raise failure unless failure.nil?
+
+      rolled_back ? nil : value
+    end
 
     # Registers a block that the outermost {DB.transaction} calls when it
     # ends, with true after its COMMIT and false after a ROLLBACK (or a

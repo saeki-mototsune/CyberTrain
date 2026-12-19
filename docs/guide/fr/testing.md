@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 35bc41ac77fdf0b1089015aa34e50025efb7b24780c01de13d5593f36c2c02ba
+source_sha256: ce361a1e87732dc33ff2d1ac681be6b73c8a9e557f3c3f6a8e57ce5c12efc626
 ---
 # Tester une application
 
@@ -23,6 +23,7 @@ require "cybertrain/test_help"
 
 class ActiveSupport::TestCase
   fixtures :all
+  self.use_transactional_tests = true
 
   # Les méthodes d’aide utilisées par tous les tests vont ici.
 end
@@ -82,7 +83,10 @@ Chaque test s’exécute dans cet ordre&nbsp;:
 1. toutes les tables sont vidées, y compris celles du framework (jobs,
    cache, messages Turbo, planifications, flux, baux), et les ids
    repartent de 1&nbsp;;
-2. les fixtures sont insérées ([Fixtures](#fixtures))&nbsp;;
+2. les fixtures sont insérées ([Fixtures](#fixtures))&nbsp;; avec les
+   [tests transactionnels](#transactional-tests), les étapes 1 et 2 n’ont
+   lieu que si la base peut ne pas contenir exactement les fixtures, et une
+   transaction s’ouvre, que l’étape 7 annule&nbsp;;
 3. `Mailer.deliveries`, les compteurs de limitation de débit et
    `I18n.locale` sont remis à zéro, et le fuseau horaire est celui que
    `config/app.rb` a configuré&nbsp;;
@@ -95,11 +99,9 @@ Chaque test s’exécute dans cet ordre&nbsp;:
 7. l’horloge redevient réelle, et chaque récepteur démarré par le test est
    arrêté.
 
-Rails annule plutôt chaque test dans une transaction. Cela ne convient pas
-ici&nbsp;: SQLite n’a pas de points de sauvegarde dans ce framework, donc la
-propre `transaction` d’un test terminerait celle qui l’englobe, et les
-threads de jobs utilisent d’autres connexions qui ne verraient pas les
-lignes du test.
+Rails annule plutôt chaque test dans une transaction&nbsp;; ici, c’est
+`use_transactional_tests` ([Tests transactionnels](#transactional-tests)),
+que `cybertrain new` active.
 
 ## Exécuter les tests
 
@@ -331,6 +333,41 @@ n’est pas une ligne, comme dans Rails.
   (`commentable: one (Article)`&nbsp;; écrivez les colonnes `_id` et
   `_type`), les étiquettes de `has_and_belongs_to_many`, les ancres et
   les alias.
+
+### Tests transactionnels
+
+```ruby test/test_helper.rb
+class ActiveSupport::TestCase
+  fixtures :all
+  self.use_transactional_tests = true
+end
+```
+
+Avec `use_transactional_tests` activé, les fixtures sont chargées une fois
+et chaque test s’exécute dans une transaction annulée après lui, comme
+dans Rails, au lieu que la base soit vidée et rechargée avant chaque test.
+`cybertrain new` écrit la ligne&nbsp;; sans elle, le réglage est désactivé,
+donc une application existante garde la base vidée jusqu’à ce qu’elle
+ajoute la ligne. Placé dans une autre classe de test, c’est le réglage de
+cette classe&nbsp;: `self.use_transactional_tests = false` y garde ses tests
+sur la base vidée.
+
+- Les requêtes d’un test d’intégration s’exécutent sur le thread du test,
+  dans sa transaction&nbsp;: elles voient les fixtures et les lignes que le
+  test a créées.
+- Une `transaction` qu’ouvre le code testé (ou celle d’un `save`) se
+  comporte comme la plus externe&nbsp;: `Cybertrain::DB::Rollback` n’annule
+  que ses écritures, `after_commit` s’exécute à sa fin, et en dehors
+  `DB.in_transaction?` vaut false.
+- Un COMMIT qui termine la transaction du test (écrit à la main, ou sur
+  MySQL un `CREATE TABLE`, qui valide) laisse les écritures de ce test dans
+  la base&nbsp;; le test suivant la vide et recharge les fixtures.
+- Du code qui connecte son propre pool (`Cybertrain::DB.connect`, comme
+  peut le faire une commande lancée dans le processus) ferme la transaction
+  du test, et ne voit pas avant cela les lignes du test&nbsp;: écrivez
+  `self.use_transactional_tests = false` dans cette classe de test, comme
+  dans Rails. Le test suivant vide la base et recharge les fixtures.
+- Non proposés&nbsp;: `uses_transaction`, et un réglage par méthode de test.
 
 ## Tests d’intégration
 
