@@ -464,6 +464,7 @@ module Cybertrain
       when :hidden_field then input_field("hidden", "hidden_field", args, kwargs)
       when :file_field then file_field(args, kwargs)
       when :text_area then text_area(args, kwargs)
+      when :rich_text_area, :rich_textarea then rich_text_area(args, kwargs)
       when :check_box then check_box(args, kwargs)
       when :radio_button then radio_button(args, kwargs)
       when :select then select_field(args, kwargs)
@@ -718,6 +719,30 @@ module Cybertrain
       attr = attribute_name(args, "text_area", "")
       sym = attribute_sym(args, attr)
       SafeString.of("<textarea name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{option_attrs(kwargs, NO_KEYS, errors_on?(sym))}>\n#{Html.escape(FormBuilder.value_text(read_value(sym)))}</textarea>")
+    end
+
+    # f.rich_text_area :content (has_rich_text, D168): Action Text's pair, a
+    # hidden input holding the stored HTML and a `<trix-editor>` that edits
+    # it. Trix itself is the application's (`cybertrain importmap pin
+    # trix`); without it the editor element shows nothing.
+    def rich_text_area(args, kwargs)
+      attr = attribute_name(args, "rich_text_area", "")
+      sym = attribute_sym(args, attr)
+      id = field_id(attr)
+      input = "#{id}_trix_input_#{@id_scope}"
+      html = ""
+      model = @model
+      unless model.nil?
+        value = model.call_view_method(sym)
+        if value.is_a?(Cybertrain::Model) && value.html_output__view?
+          html = FormBuilder.value_text(value.call_view_method(:body))
+        end
+      end
+      klass = kwargs["class"].nil? ? "trix-content" : "trix-content #{FormBuilder.value_text(kwargs["class"])}"
+      klass = "#{klass} #{ERROR_CLASS}" if errors_on?(sym)
+      SafeString.of("<input type=\"hidden\" name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(input)}\" " \
+                    "value=\"#{Html.escape(html)}\" autocomplete=\"off\"><trix-editor id=\"#{Html.escape(id)}\" " \
+                    "input=\"#{Html.escape(input)}\" class=\"#{Html.escape(klass)}\"></trix-editor>")
     end
 
     # The hidden "0" makes an unchecked box submit a value at all;

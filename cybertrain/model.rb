@@ -478,6 +478,20 @@ module Cybertrain
     # @api public
     def self.has_many_attached(name, dependent: :purge_later) = nil
 
+    # `has_rich_text :content` (docs/design.md D168): an HTML body kept in
+    # Rails' action_text_rich_texts table (`cybertrain generate
+    # action_text`), read as `post.content` (a Cybertrain::RichText) and
+    # written with `post.content = html` or through new / update
+    # attributes, saved with the record. The model file requires
+    # "cybertrain/rich_text" (gen adds it).
+    # @example
+    #   has_rich_text :content
+    #   post.update(content: params.require(:post)[:content])
+    # @param name [Symbol]
+    # @return [nil]
+    # @api public
+    def self.has_rich_text(name) = nil
+
     # The validation a declared {.belongs_to} adds to its generated class:
     # "can't be blank" on the foreign key while it is nil, blank or 0 (the
     # id of no saved record), so `save` returns false instead of the
@@ -1147,6 +1161,19 @@ module Cybertrain
     def purge_attachments__storage = nil
     # @api private
     def blob_path__storage(disposition) = ""
+    # The hooks gen writes for has_rich_text (cybertrain/rich_text, D168):
+    # the bodies assigned are written after the save, a destroy deletes
+    # the record's rows.
+    # @api private
+    def save_rich_texts__text = nil
+    # @api private
+    def delete_rich_texts__text = nil
+    # What `<%= value %>` prints for a record whose own HTML is its output
+    # (a RichText): Interpreter#to_output asks html_output__view? first.
+    # @api private
+    def html_output__view? = false
+    # @api private
+    def html_output__view = ""
     # @api private
     # 0, or 1 for a nested has_one and 2 for a nested has_many.
     def nested_kind__nested(name) = 0
@@ -1564,6 +1591,7 @@ module Cybertrain
       save_nested__nested
       save_collections__assoc
       save_attachments__storage
+      save_rich_texts__text
       run_callbacks("after_save")
       nil
     end
@@ -2249,6 +2277,7 @@ module Cybertrain
       end
       @persisted = false
       purge_attachments__storage
+      delete_rich_texts__text
       note_write__transaction("destroy")
       run_callbacks("after_destroy")
       nil

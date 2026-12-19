@@ -2031,6 +2031,68 @@ changes it), so a bucket and a database Rails wrote are read as they are.
 - Not offered: Rails' `config/storage.yml` (the service is Ruby in
   config/app.rb), mirrors, and public (unsigned) URLs.
 
+## Rich text
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` keeps the HTML in Rails' own table,
+`action_text_rich_texts` (one row per record and name), so a database Rails'
+Action Text wrote is read as it is ([Taking over a database Rails
+created](#taking-over-a-database-rails-created)).
+
+- `article.content` is a `Cybertrain::RichText`, read on first use. It is
+  assigned with `content=` or through `new`, `update` and
+  `assign_attributes`, and written after the record's own row when the
+  record saves (not when validation fails). A destroy deletes the rows.
+- `<%= article.content %>` prints the body sanitized with Action Text's
+  allowlist (Rails' safe list of tags and attributes plus `figure` and
+  `figcaption`) inside Rails' `<div class="trix-content">` layout, and
+  nothing for a blank body. The HTML is stored as the browser sent it and
+  sanitized every time it is shown.
+- `f.rich_text_area` (or `f.rich_textarea`) writes Action Text's pair: a
+  hidden input holding the stored HTML and a `<trix-editor>` bound to it.
+  No JavaScript ships with the framework; Trix comes from the import map
+  ([The import map](assets.md#the-import-map)), and its stylesheet
+  (`trix/dist/trix.css`) is the application's to add.
+- Not offered (yet): embedded attachments (images pasted into the editor
+  need direct uploads; `@rails/actiontext` is therefore not pinned),
+  `encrypted: true`, `store_if_blank: false`, `with_rich_text_*`
+  preloading, and `to_trix_html`. `to_plain_text` turns block ends and
+  `<br>` into line breaks and decodes the common character references; it
+  is close to Rails', not the same.
+
 ## Ordering
 
 Where Rails' `order` takes any SQL (`order("lower(title)")`,

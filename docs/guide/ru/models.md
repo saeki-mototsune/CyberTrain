@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
+source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
 ---
 # Модели и база данных
 
@@ -1920,6 +1920,68 @@ MinIO); в моделях, представлениях и таблицах бо
   `max_body:` (100 МиБ).
 - Нет: `config/storage.yml` из Rails (сервис задаётся на Ruby в
   config/app.rb), зеркал и публичных (неподписанных) URL.
+
+## Форматированный текст
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` хранит HTML в собственной таблице Rails,
+`action_text_rich_texts` (одна строка на запись и имя), так что база данных,
+записанная Action Text в Rails, читается как есть ([Перенос базы данных,
+созданной Rails](#taking-over-a-database-rails-created)).
+
+- `article.content` — это `Cybertrain::RichText`, читаемый при первом
+  обращении. Он присваивается через `content=` или через `new`, `update` и
+  `assign_attributes` и записывается после собственной строки записи при её
+  сохранении (не при неудачной валидации). Удаление записи удаляет строки.
+- `<%= article.content %>` выводит тело, очищенное по списку разрешённого
+  Action Text (безопасный список тегов и атрибутов Rails плюс `figure` и
+  `figcaption`), внутри разметки Rails `<div class="trix-content">`, и
+  ничего для пустого тела. HTML хранится так, как его прислал браузер, и
+  очищается при каждом показе.
+- `f.rich_text_area` (или `f.rich_textarea`) пишет пару Action Text:
+  скрытое поле с сохранённым HTML и привязанный к нему `<trix-editor>`.
+  Фреймворк не поставляет JavaScript; Trix берётся из import map
+  ([Import map](assets.md#the-import-map)), а его таблицу стилей
+  (`trix/dist/trix.css`) добавляет приложение.
+- Нет (пока): встроенных вложений (картинкам, вставленным в редактор,
+  нужны прямые загрузки, поэтому `@rails/actiontext` не подключается),
+  `encrypted: true`, `store_if_blank: false`, предзагрузки
+  `with_rich_text_*` и `to_trix_html`. `to_plain_text` превращает концы
+  блоков и `<br>` в переводы строк и декодирует распространённые ссылки на
+  символы; результат близок к Rails, но не тот же.
 
 ## Порядок
 

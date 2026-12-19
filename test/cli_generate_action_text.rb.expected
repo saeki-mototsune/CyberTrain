@@ -1,0 +1,54 @@
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/shop.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20260925120000_create_action_text_tables.rb
+
+next:
+  cybertrain db migrate  # then has_rich_text in a model
+  cybertrain importmap pin trix  # the editor, for f.rich_text_area
+ok   generate action_text writes Rails' table in one migration
+identical db/migrate/20260925120000_create_action_text_tables.rb
+
+next:
+  cybertrain db migrate  # then has_rich_text in a model
+  cybertrain importmap pin trix  # the editor, for f.rich_text_area
+ok   a second run leaves the migration as it is
+error: usage: cybertrain generate action_text
+ok   generate action_text takes no argument
+3 tests, 10 assertions, 0 failures
