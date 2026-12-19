@@ -13,6 +13,8 @@
 # `<root>/<key[0,2]>/<key[2,2]>/<key>` with a 28-character base36 key and
 # an MD5 checksum in base64, as Rails' Disk service writes them, so a Rails
 # application's database and `storage/` directory can be taken over.
+# That is DiskService; Storage.service may be an S3Service instead
+# (cybertrain/storage/s3.rb, D167).
 #
 #   Storage::Blob        a blob row (a plain class: the framework's SQL)
 #   Storage::Attachment  one attachment of a record, or the empty slot of a
@@ -52,9 +54,6 @@ module Cybertrain
     KEY_LENGTH = 28
     # The base36 alphabet of a key.
     KEY_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
-    # The service name every blob is written with (Rails' config/storage.yml
-    # calls the disk service "local").
-    SERVICE_NAME = "local"
     # The paths a blob is served at, as Rails' routes name them.
     REDIRECT_PREFIX = "/rails/active_storage/blobs/redirect/"
     PROXY_PREFIX = "/rails/active_storage/blobs/proxy/"
@@ -444,21 +443,22 @@ module Cybertrain
       def self.create_and_upload!(file)
         data = file.body_bytes
         key = Storage.new_key
-        Storage.write_file(key, data)
-        filename = file.original_filename.empty? ? "file" : file.original_filename
         type = Storage.content_type_of(file)
         sum = Storage.checksum(data)
+        service = Storage.service
+        service.upload_bytes(key, data, sum, type)
+        filename = file.original_filename.empty? ? "file" : file.original_filename
         id = 0
         begin
           id = DB.with do |c|
             c.execute("INSERT INTO active_storage_blobs (#{Storage.q("key")}, filename, content_type, metadata, " \
                       "service_name, byte_size, checksum, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                      Cast.binds(key, filename, type, "{\"identified\":true}", SERVICE_NAME, data.bytesize, sum,
+                      Cast.binds(key, filename, type, "{\"identified\":true}", service.service_name, data.bytesize, sum,
                                  Model.now_string))
             c.last_insert_id
           end
         rescue StandardError => e
-          Storage.delete_file(key)
+          service.delete_bytes(key)
           raise e
         end
         Blob.new(id, key, filename, type, data.bytesize, sum)
@@ -469,7 +469,7 @@ module Cybertrain
       def download
         return "".b if @id == 0
 
-        Storage.read_file(@key)
+        Storage.service.download_bytes(@key)
       end
 
       # Deletes the row and the file.
@@ -478,7 +478,7 @@ module Cybertrain
         return nil if @id == 0
 
         DB.with { |c| c.execute("DELETE FROM active_storage_blobs WHERE id = ?", Cast.binds(@id)) }
-        Storage.delete_file(@key)
+        Storage.service.delete_bytes(@key)
         nil
       end
 
@@ -492,5 +492,6 @@ module Cybertrain
   end
 end
 
+require "cybertrain/storage/service"
 require "cybertrain/storage/attachment"
 require "cybertrain/storage/endpoint"

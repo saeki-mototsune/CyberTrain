@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 0452667d3eb56a699f1b4f16002e0c9d24082443c5c44c3052a537814f18fe11
+source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
 ---
 # モデルとデータベース
 
@@ -1172,8 +1172,27 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
-- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、ダイレクトアップロード、ディスク以外のサービス(`service:` は拒否)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
+- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、ダイレクトアップロード、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
+
+### S3 互換ストレージ
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+こうすると blob はディスクではなく S3 互換のバケット(AWS S3、R2、MinIO)に保存されます。モデル、ビュー、テーブルはそれ以外何も変わりません。キーは `access_key_id:` と `secret_access_key:` で、省略すると `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`(と `AWS_SESSION_TOKEN`)を使います。オブジェクトは Rails の S3 サービスと同じく blob のキーだけで名付けられ、新しい blob はサービス名 `"amazon"` で書かれます(`service_name:` で変えられます)。Rails が書いたバケットとデータベースはそのまま読めます。
+
+- リクエストは Signature Version 4 で署名され、[`Cybertrain::HttpClient`](external-services.md) を通るので、待ち時間はすべて上限付きで、`c.http_allow_private` を有効にしない限りプライベートアドレスは拒否されます。アップロードは Content-MD5 を送るので、途中で変わったバイト列はストアが拒否します。
+- `url_for(user.avatar)` は引き続き Rails のリダイレクト用パスを返します。アプリケーションはそこに、`url_expires_in:` 秒(300)有効な署名付き GET への 302 で答え、型と disposition はストアが送ります。ファイルはそのあとバケットのオリジンから配信されます。`/proxy/` のパスは、Rails のプロキシモードと同じく、バイト列をアプリケーション経由で送ります。
+- S3 が拒否したステータスは `Cybertrain::Storage::Error`(操作、ステータス、S3 のエラーコード)を、ネットワークの失敗は `Cybertrain::HttpClient::Error` を発生させます。ダウンロードは `max_body:`(100 MiB)までメモリに保持されます。
+- 提供しないもの：Rails の `config/storage.yml`(サービスは config/app.rb に Ruby で書きます)、ミラー、公開(署名なし)URL。
 
 ## 並び順
 

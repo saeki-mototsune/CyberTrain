@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 0452667d3eb56a699f1b4f16002e0c9d24082443c5c44c3052a537814f18fe11
+source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
 ---
 # Modèles et base de données
 
@@ -1883,8 +1883,8 @@ fichiers.
 - Le type de contenu enregistré est celui que montrent les octets quand ils
   en montrent un, sinon celui du client.
 - Non proposés (pour l’instant)&nbsp;: les variantes et l’analyse (`metadata`
-  contient `{"identified":true}`), les envois directs, d’autres services que
-  le disque (`service:` est refusé), le préchargement `with_attached_*`, un
+  contient `{"identified":true}`), les envois directs, un service par
+  attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
   attachement affecté par les attributs de `new` ou `update`, et les champs
   de fichier `multiple: true` (un formulaire envoie un fichier par champ).
   Les id signés sont ceux du framework, pas ceux de Rails (une URL faite par
@@ -1893,6 +1893,46 @@ fichiers.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   reste&nbsp;: il écrit cinq colonnes sur la table du modèle et du code que
   l’application possède.
+
+### Stockage compatible S3
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+Les blobs vont alors dans un bucket compatible S3 (AWS S3, R2, MinIO) au
+lieu du disque&nbsp;; rien d’autre ne change dans les modèles, les vues ou
+les tables. Les clés sont `access_key_id:` et `secret_access_key:`, ou
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (et `AWS_SESSION_TOKEN`) quand
+elles ne sont pas données. Un objet est nommé par la seule clé du blob,
+comme le nomme le service S3 de Rails, et les nouveaux blobs sont écrits
+avec le nom de service `"amazon"` (`service_name:` le change)&nbsp;: un
+bucket et une base de données écrits par Rails se lisent tels quels.
+
+- Les requêtes sont signées en Signature Version 4 et passent par
+  [`Cybertrain::HttpClient`](external-services.md)&nbsp;: chaque attente est
+  bornée, et une adresse privée est refusée sauf si `c.http_allow_private`
+  est activé. Un envoi transmet Content-MD5, donc le stockage refuse des
+  octets modifiés en route.
+- `url_for(user.avatar)` donne toujours le chemin de redirection de
+  Rails&nbsp;; l’application y répond par un 302 vers un GET présigné valable
+  `url_expires_in:` secondes (300), dont le stockage envoie le type et la
+  disposition. Le fichier est alors servi depuis l’origine du bucket. Le
+  chemin `/proxy/` envoie les octets à travers l’application, comme le mode
+  proxy de Rails.
+- Un statut que S3 refuse lève `Cybertrain::Storage::Error` (l’opération,
+  le statut et le code d’erreur S3)&nbsp;; une panne réseau lève
+  `Cybertrain::HttpClient::Error`. Un téléchargement est gardé en mémoire,
+  jusqu’à `max_body:` (100 Mio).
+- Non proposés&nbsp;: le `config/storage.yml` de Rails (le service s’écrit
+  en Ruby dans config/app.rb), les miroirs et les URL publiques (non
+  signées).
 
 ## Tri
 

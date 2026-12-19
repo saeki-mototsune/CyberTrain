@@ -1985,8 +1985,8 @@ created](#taking-over-a-database-rails-created)) keep their files.
 - The stored content type is the one the bytes show when they show one,
   else the client's.
 - Not offered (yet): variants and analysis (`metadata` holds
-  `{"identified":true}`), direct uploads, other services than the disk
-  (`service:` is refused), `with_attached_*` preloading, an attachment
+  `{"identified":true}`), direct uploads, a service per attachment
+  (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
   assigned through `new` or `update` attributes, and `multiple: true` file
   fields (a form sends one file per field). Signed ids are this
   framework's, not Rails' (a URL Rails made does not resolve here). The
@@ -1994,6 +1994,42 @@ created](#taking-over-a-database-rails-created)) keep their files.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   stays: it writes five columns on the model's table and code the
   application owns.
+
+### S3-compatible storage
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+Blobs then go to an S3-compatible bucket (AWS S3, R2, MinIO) instead of
+the disk; nothing else in the models, views or tables changes. The keys
+are `access_key_id:` and `secret_access_key:`, or `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when not given. An object
+is named by the blob's key alone, as Rails' S3 service names it, and new
+blobs are written with the service name `"amazon"` (`service_name:`
+changes it), so a bucket and a database Rails wrote are read as they are.
+
+- The requests are signed with Signature Version 4 and go through
+  [`Cybertrain::HttpClient`](external-services.md), so every wait is bounded and
+  a private address is refused unless `c.http_allow_private` is on. An
+  upload sends Content-MD5, so the store refuses bytes changed on the way.
+- `url_for(user.avatar)` still gives Rails' redirect path; the application
+  answers it with a 302 to a presigned GET good for `url_expires_in:`
+  seconds (300), whose type and disposition the store sends. The file is
+  then served from the bucket's origin. The `/proxy/` path sends the bytes
+  through the application, as Rails' proxy mode does.
+- A status S3 refuses raises `Cybertrain::Storage::Error` (the operation,
+  the status and S3's error code); a network failure raises
+  `Cybertrain::HttpClient::Error`. A download is held in memory, up to
+  `max_body:` (100 MiB).
+- Not offered: Rails' `config/storage.yml` (the service is Ruby in
+  config/app.rb), mirrors, and public (unsigned) URLs.
 
 ## Ordering
 
