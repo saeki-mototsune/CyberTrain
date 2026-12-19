@@ -1,0 +1,13 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   new and create write the class name to type; the table model leaves it nil
+ok   the table model's queries build each row's class
+ok   a subclass's queries see its rows and its descendants'
+ok   callbacks run for the table model, then for the record's own classes
+ok   a subclass runs the table model's validations, then its own
+ok   the table model's associations work on a subclass
+ok   an unknown type is read as the table model
+ok   a subclass may not declare associations and the other declarations of the table's model
+ok   a subclass needs a type column, and cannot be a table's model
+ok   a class whose superclass is no model is left alone
+ok   delegated_type takes types: first, as a literal list, then dependent: :destroy and optional:
+12 tests, 62 assertions, 0 failures

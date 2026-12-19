@@ -40,7 +40,7 @@ Check these before either path:
   parts that need it in Rails.
 - What Rails has and CyberTrain leaves out is listed in
   [Differences from Rails](how-it-works.md#differences-from-rails): among
-  others, Rack middleware, `constraints` and `mount` in the routes, STI,
+  others, Rack middleware, `constraints` and `mount` in the routes,
   savepoints, Active Storage variants, mailer previews, and WebSocket
   through the cybertrain-rails proxy.
 
