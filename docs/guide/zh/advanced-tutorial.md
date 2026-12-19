@@ -1,5 +1,5 @@
 ---
-source_sha256: f7c0c1a9777967db3150401a9c93e0d82a06bd5679fd6fd03fcd1a63d76f8b06
+source_sha256: a2973836764d908be4436101ed5899b855de39cad23a7d8bd9701d5c085fb9cc
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -604,7 +604,7 @@ kamal deploy   # 之后的每次部署
 <!-- list: points know -->
 - 会话只能保存 String，存放在加密的 cookie 中。
 - 数据库是通过 Spinel 的 FFI 访问的 SQLite，或 MySQL 8.0；每次构建一种。
-- 没有回溯（backtrace）：错误只显示类、消息、请求行以及模板名/行号。
+- 回溯（backtrace）只有一帧：错误显示类、消息、`raise` 所在的行、请求行以及模板名/行号。
 - 视图中拼错的属性会抛出异常（`undefined method 'titel' for Article`）；值为 `nil` 的列则渲染为空。
 - 关联来自外键或一行声明，包括只读的一层 `has_many :through` 、多态 `belongs_to` 和单表继承；不支持 `has_one :through`。
 - 不支持 `constraints` 或 `mount`；JSON 用 `render json:` 返回（没有 JSON 模板）。

@@ -1,6 +1,6 @@
 ---
 description: "Ce qu’une app CyberTrain écrit dans son journal (niveaux, lignes JSON, id de requête, tags) et comment ses exceptions vont aux abonnés et collecteurs."
-source_sha256: 88045d5a66d827b3e1a2ea42b7ec8cb7c1480d78bdaf28aa652373173d760038
+source_sha256: 1106e0b15b9bac6ff69956540a50f846363fcb3bc981974507d4bfdacd8e1439
 ---
 # Journaux et signalement des erreurs
 
@@ -258,7 +258,7 @@ L’événement est une valeur faite de Strings&nbsp;:
 | `error_environment`, `error_release` | `Cybertrain.config.env` et `c.release` |
 | `error_handled` | vrai pour `report` et `handle`, faux pour ce que le framework a signalé |
 | `error_context` | un `Hash{String => String}`&nbsp;: le contexte de l’application, et `job.id`, `job.attempt`, `job.max_attempts` dans un job |
-| `error_backtrace` | un `Array<String>`, vide dans un binaire de `cybertrain build` (ci-dessous) |
+| `error_backtrace` | un `Array<String>`&nbsp;; dans un binaire de `cybertrain build`, la seule frame du point de levée, ou vide (ci-dessous) |
 | `error_occurred_at` | un `Time`, tiré de l’horloge |
 
 **Ce qui est signalé sans une ligne de votre part&nbsp;:**
@@ -439,9 +439,14 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # facultatif : en envoyer un qua
   sortant de l’application.
 
 **Piles d’appels.** Un binaire de `cybertrain build` est une version release
-de Spinel, dont les exceptions n’ont pas de pile d’appels&nbsp;: ses rapports
-ont la classe, le message et `where`. Dans une version `--debug`, et sous
-CRuby, les frames sont jointes.
+de Spinel, dont les exceptions gardent une seule frame&nbsp;: le point du
+`raise` (`/build/blog/app/models/post.rb:12:in 'Post#publish!'`&nbsp;: un
+fichier requis est nommé par son chemin complet sur la machine qui a construit
+le binaire), et celui de la KeyError de `Hash#fetch`. Une exception levée par
+une autre méthode intégrée (la NoMethodError de `nil.foo`, l’IndexError
+d’`Array#fetch`) n’en garde aucune, et son rapport n’a que la classe, le
+message et `where`. Dans une version `--debug`, et sous CRuby, toutes les
+frames sont jointes.
 
 `cybertrain test` n’envoie rien à un collecteur&nbsp;: il vide un
 `CYBERTRAIN_TELEMETRY_DSN` exporté sauf si `config/app.rb` en affecte un, et

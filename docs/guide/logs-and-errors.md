@@ -257,7 +257,7 @@ of Strings:
 | `error_environment`, `error_release` | `Cybertrain.config.env` and `c.release` |
 | `error_handled` | true for `report` and `handle`, false for what the framework reported |
 | `error_context` | a `Hash{String => String}`: the application's context, and `job.id`, `job.attempt`, `job.max_attempts` in a job |
-| `error_backtrace` | an `Array<String>`, empty in a binary from `cybertrain build` (below) |
+| `error_backtrace` | an `Array<String>`; in a binary from `cybertrain build`, the raise point's frame alone, or empty (below) |
 | `error_occurred_at` | a `Time`, from the clock |
 
 **What is reported without a line of yours:**
@@ -425,8 +425,13 @@ export CYBERTRAIN_ERROR_SAMPLE_RATE=0.25        # optional: send a quarter of th
   outbound call of the application.
 
 **Backtraces.** A binary from `cybertrain build` is a Spinel release build,
-whose exceptions carry no backtrace: its reports have the class, the message
-and `where`. In a `--debug` build, and under CRuby, the frames are attached.
+whose exceptions keep one frame: the point of the `raise`
+(`/build/blog/app/models/post.rb:12:in 'Post#publish!'`: a required file is
+named by its full path on the machine that built the binary), and of
+`Hash#fetch`'s KeyError. An exception that
+another builtin method raises (`nil.foo`'s NoMethodError, `Array#fetch`'s
+IndexError) keeps none, and its report has the class, the message and
+`where` only. In a `--debug` build, and under CRuby, every frame is attached.
 
 `cybertrain test` sends nothing to a collector: it empties an exported
 `CYBERTRAIN_TELEMETRY_DSN` unless `config/app.rb` assigns one, and a test

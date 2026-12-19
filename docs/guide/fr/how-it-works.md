@@ -1,5 +1,5 @@
 ---
-source_sha256: 439b4f91db6ed8d2dcb19d3ba561215dc0ff063982da915f4c843b87fcfed0b7
+source_sha256: 897c3bb38d70d3e4469c4742ef62870ceac15396867ad6252c16994c381e64cd
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -158,7 +158,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | Modifiez une vue, aucun rechargement nécessaire | Pareil — en développement, les vues sont analysées depuis le disque à chaque requête |
 | Rack, ses middlewares, et n’importe quelle gem d’un `Gemfile` | Pas de compatibilité Rack&nbsp;; un petit ensemble fixe de middlewares&nbsp;; le `spin-index` propre à Spinel, limité à ce qui compile avec son sous-ensemble de Ruby |
 | minitest / RSpec | Des classes de test à la Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) et des fixtures, que `spin run gen` réécrit en un seul programme que `cybertrain test` compile et exécute&nbsp;; les runners fondés sur la réflexion ne peuvent pas fonctionner avec une compilation AOT ([Tester une application](testing.md)) |
-| Backtrace complète lors d’une exception | Classe, message, ligne de requête, nom/ligne du template — Spinel n’expose pas de backtraces |
+| Backtrace complète lors d’une exception | Classe, message, point de levée (`file:line:in 'Class#method'`), ligne de requête, nom/ligne du template — une version release de Spinel ne garde que la frame du point de levée, et aucune pour l’erreur propre d’une méthode intégrée (`nil.foo`) |
 | `def new` | `def new_action`&nbsp;: la route `GET /posts/new` et la vue `new.html.erb` gardent leur nom, seule la méthode est renommée |
 | `before_action { do_thing }` (`self` implicite) | `before_action { \|c\| c.do_thing }` — pas d’`instance_exec` sur un bloc stocké, donc les callbacks reçoivent explicitement le contrôleur/l’enregistrement |
 | `skip_before_action :x` | Pareil, pour les callbacks before nommés (un callback sous forme de bloc n’a pas de nom à sauter)&nbsp;; `skip_after_action :x` de même pour les callbacks after nommés |
