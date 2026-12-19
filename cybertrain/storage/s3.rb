@@ -33,6 +33,7 @@
 # the operation, the status and S3's error code (never the URL's query or a
 # credential); a network failure raises HttpClient::Error.
 require "cybertrain/storage"
+require "cybertrain/clock"
 require "cybertrain/crypto"
 require "cybertrain/http_client"
 require "cybertrain/net/tls"
@@ -157,10 +158,10 @@ module Cybertrain
         "#{query}&X-Amz-Signature=#{SigV4.signature(secret, amz_date, region, canonical)}"
       end
 
-      # Now, as SigV4 writes it.
+      # Now ({Clock.now}, so travel_to moves it), as SigV4 writes it.
       # @return [String]
       def self.amz_now
-        Time.now.getutc.strftime("%Y%m%dT%H%M%SZ")
+        Cybertrain::Clock.now.strftime("%Y%m%dT%H%M%SZ")
       end
     end
 
