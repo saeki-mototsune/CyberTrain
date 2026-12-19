@@ -15,6 +15,7 @@ ok   file_field takes the field_with_errors class and rejects multiple: true
 ok   select with values, pairs, groups, blank, prompt, selected, disabled
 ok   select escapes text and values once, compares values as strings, takes html options
 ok   collection_select reads each record's attribute or view method
+ok   a field that is a view method of the model shows its value, as Rails' public_send
 ok   radio_button, check_box include_hidden: false, the new input types
 ok   date, datetime-local and time fields write a Time as the browser reads it
 ok   form_with scope: and a namespaced model
@@ -23,4 +24,4 @@ ok   a data: key is checked, a Hash for another attribute refused, a SafeString 
 ok   a SafeString attribute cannot close its quotes
 ok   nested and array field names round-trip through params.expect
 ok   form labels and submit text by locale
-25 tests, 128 assertions, 0 failures
+26 tests, 131 assertions, 0 failures
