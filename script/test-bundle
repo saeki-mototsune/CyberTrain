@@ -682,6 +682,12 @@ def cached_compile_in(cache, name, source, binary, pieces)
   Dir.glob(File.join(dir, "#{name}-*")).each { |f| FileUtils.rm_f(f) }
   FileUtils.cp(File.join(ROOT, binary), entry)
   File.write(manifest, digests.map { |n, d| "#{n} #{d}\n" }.join)
+  # Said now, not only on the script's last line (which says it again,
+  # with the count): a run cancelled or timed out after this point still
+  # has the bundle to save, the shard's longest compile. The entry counts
+  # only with its manifest, written last, so a run stopped mid-copy saves
+  # nothing that is used.
+  File.write(ENV["GITHUB_OUTPUT"], "new=1\n", mode: "a") if ENV["GITHUB_OUTPUT"].to_s != ""
   [:compiled, entry, [], true]
 end
 

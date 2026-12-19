@@ -249,12 +249,26 @@ test "stale? after an edit to a test, a model, gen's output or the framework, no
   FileTree.remove(binary)
   assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
   write("#{APP}/gen/test/data.rb", "# the fixture rows\n")
-  ["test/models/article_test.rb", "app/models/article.rb", "gen/test/data.rb"].each do |rel|
+  ["test/models/article_test.rb", "app/models/article.rb"].each do |rel|
     build_binary
     refute Cybertrain::CLI::TestCommand.stale?(APP, binary)
     touch_later("#{APP}/#{rel}")
     assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
   end
+  # gen's output counts by content: written again as it was (`cybertrain
+  # build` does that to gen/views.rb and gen/assets.rb) it is no reason to
+  # compile; changed, added or removed it is.
+  build_binary
+  touch_later("#{APP}/gen/test/data.rb")
+  refute Cybertrain::CLI::TestCommand.stale?(APP, binary)
+  File.write("#{APP}/gen/test/data.rb", "# other rows\n")
+  assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
+  build_binary
+  write("#{APP}/gen/locales.rb", "# a dictionary\n")
+  assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
+  build_binary
+  FileTree.remove("#{APP}/gen/locales.rb")
+  assert Cybertrain::CLI::TestCommand.stale?(APP, binary)
   # Not Ruby, so nothing the compiler reads: a fixture reaches it as
   # gen/test/data.rb, which gen rewrites when the rows change, and a view is
   # read when the bundle runs.
