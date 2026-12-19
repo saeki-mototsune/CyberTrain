@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
+source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
 ---
 # Modèles et base de données
 
@@ -1933,6 +1933,72 @@ bucket et une base de données écrits par Rails se lisent tels quels.
 - Non proposés&nbsp;: le `config/storage.yml` de Rails (le service s’écrit
   en Ruby dans config/app.rb), les miroirs et les URL publiques (non
   signées).
+
+## Texte enrichi
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` garde le HTML dans la table de Rails elle-même,
+`action_text_rich_texts` (une ligne par enregistrement et par nom)&nbsp;:
+une base de données écrite par l’Action Text de Rails se lit telle quelle
+([Reprendre une base de données créée par
+Rails](#taking-over-a-database-rails-created)).
+
+- `article.content` est un `Cybertrain::RichText`, lu au premier usage. Il
+  s’affecte avec `content=` ou par `new`, `update` et `assign_attributes`,
+  et s’écrit après la ligne de l’enregistrement quand celui-ci est
+  sauvegardé (pas quand la validation échoue). Une destruction supprime les
+  lignes.
+- `<%= article.content %>` affiche le corps nettoyé selon la liste
+  d’autorisation d’Action Text (la liste sûre de balises et d’attributs de
+  Rails, plus `figure` et `figcaption`) dans la mise en page
+  `<div class="trix-content">` de Rails, et rien pour un corps vide. Le
+  HTML est stocké tel que le navigateur l’a envoyé et nettoyé à chaque
+  affichage.
+- `f.rich_text_area` (ou `f.rich_textarea`) écrit la paire d’Action
+  Text&nbsp;: un champ caché qui porte le HTML stocké et un `<trix-editor>`
+  qui lui est lié. Le framework ne livre aucun JavaScript&nbsp;; Trix vient de
+  l’import map ([L’import map](assets.md#the-import-map)), et sa feuille
+  de style (`trix/dist/trix.css`) est à ajouter par l’application.
+- Non proposés (pour l’instant)&nbsp;: les pièces jointes intégrées (les
+  images collées dans l’éditeur demandent des envois directs, d’où
+  l’absence de `@rails/actiontext`), `encrypted: true`,
+  `store_if_blank: false`, le préchargement `with_rich_text_*` et
+  `to_trix_html`. `to_plain_text` change les fins de blocs et `<br>` en
+  sauts de ligne et décode les références de caractères courantes&nbsp;; le
+  résultat est proche de celui de Rails, sans être le même.
 
 ## Tri
 

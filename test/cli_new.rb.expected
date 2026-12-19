@@ -476,6 +476,10 @@ Usage:
       Write the migration of Rails' Active Storage tables, which
       has_one_attached and has_many_attached read and write (files in
       storage/, laid out as Rails' disk service lays them out).
+  cybertrain generate action_text
+      Write the migration of Rails' Action Text table, which
+      has_rich_text reads and writes. The editor is the application's:
+      cybertrain importmap pin trix.
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,
@@ -666,6 +670,10 @@ Usage:
       Write the migration of Rails' Active Storage tables, which
       has_one_attached and has_many_attached read and write (files in
       storage/, laid out as Rails' disk service lays them out).
+  cybertrain generate action_text
+      Write the migration of Rails' Action Text table, which
+      has_rich_text reads and writes. The editor is the application's:
+      cybertrain importmap pin trix.
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,
@@ -855,6 +863,10 @@ Usage:
       Write the migration of Rails' Active Storage tables, which
       has_one_attached and has_many_attached read and write (files in
       storage/, laid out as Rails' disk service lays them out).
+  cybertrain generate action_text
+      Write the migration of Rails' Action Text table, which
+      has_rich_text reads and writes. The editor is the application's:
+      cybertrain importmap pin trix.
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,

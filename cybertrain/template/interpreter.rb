@@ -189,6 +189,12 @@ module Cybertrain
         case v
         when nil then ""
         when SafeString then v.to_s
+        when Cybertrain::Model
+          # A RichText prints its sanitized HTML (D168).
+          return v.html_output__view if v.html_output__view?
+
+          text = to_s_value(v)
+          @escape ? escape_html(text) : text
         else
           text = to_s_value(v)
           @escape ? escape_html(text) : text

@@ -296,7 +296,7 @@ module Cybertrain
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
                   :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
-                  :sti_subclasses, :attachments
+                  :sti_subclasses, :attachments, :rich_texts
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -320,6 +320,14 @@ module Cybertrain
         @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
         @sti_subclasses = StiSubclass.none
         @attachments = AttachmentInfo.none
+        @rich_texts = AttachmentInfo.none
+      end
+
+      # The model's has_rich_text lines (D168), checked
+      # (ModelValidation.rich_texts_of).
+      def assign_rich_texts(list)
+        @rich_texts = list
+        nil
       end
 
       # The model's has_one_attached / has_many_attached lines (D166),
@@ -552,6 +560,7 @@ module Cybertrain
         what = "accepts_nested_attributes_for" if what == "" && !info.nested.empty?
         what = "self.locking_column" if what == "" && info.locking_column != ""
         what = "has_one_attached or has_many_attached" if what == "" && !info.attachments.empty?
+        what = "has_rich_text" if what == "" && !info.rich_texts.empty?
         if what == "" && !(info.normalizes.empty? && info.attribute_decls.empty? && info.store_accessors.empty?)
           what = "normalizes, attribute or store_accessor"
         end
@@ -600,6 +609,7 @@ module Cybertrain
         validated.assign_enums(enums_of(model, table, infos, plans, scopes, encrypted, validated.secure_tokens))
         attributes_api_of(model, table, infos, plans, validated)
         validated.assign_attachments(attachments_of(model, table, infos, plans, validated))
+        validated.assign_rich_texts(rich_texts_of(model, table, infos, plans, validated))
         validated
       end
 
@@ -622,6 +632,38 @@ module Cybertrain
             at = "#{info.file}:#{a.line}: #{macro} :#{a.name}"
             if taken.include?(a.name) || table.columns.any? { |c| c.name == a.name }
               raise ModelScan::Error, "#{at}: #{a.name} is already a column, association or attribute of #{class_name}"
+            end
+            if info.defined_methods.include?(a.name) || info.defined_methods.include?("#{a.name}=")
+              raise ModelScan::Error, "#{at}: the model file defines #{a.name} itself; gen writes the reader and writer"
+            end
+            unless Ident.column?(a.name)
+              raise ModelScan::Error, "#{at}: #{a.name} is not a name gen can write a method for"
+            end
+            list << a
+          end
+        end
+        list
+      end
+
+      # The has_rich_text lines of `class_name`'s model file (D168), each
+      # name free as an attachment's is (attachments_of), and not an
+      # attachment's either.
+      def self.rich_texts_of(class_name, table, infos, plans, validated)
+        list = AttachmentInfo.none
+        infos.each do |info|
+          next unless info.class_name == class_name
+
+          taken = owned_names(table)
+          plans.each { |p| taken << p.name }
+          validated.enums.each { |e| taken << e.enum_attr }
+          validated.virtual_attributes.each { |v| taken << v }
+          validated.attribute_decls.each { |a| taken << a.name }
+          validated.attachments.each { |a| taken << a.name }
+          info.rich_texts.each do |a|
+            at = "#{info.file}:#{a.line}: has_rich_text :#{a.name}"
+            if taken.include?(a.name) || table.columns.any? { |c| c.name == a.name }
+              raise ModelScan::Error, "#{at}: #{a.name} is already a column, association, attachment or attribute " \
+                                      "of #{class_name}"
             end
             if info.defined_methods.include?(a.name) || info.defined_methods.include?("#{a.name}=")
               raise ModelScan::Error, "#{at}: the model file defines #{a.name} itself; gen writes the reader and writer"

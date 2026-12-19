@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
+source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
 ---
 # 模型与数据库
 
@@ -1182,6 +1182,49 @@ Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
 - `url_for(user.avatar)` 仍然给出 Rails 的重定向路径；应用对它返回 302，指向一个在 `url_expires_in:` 秒（300）内有效的预签名 GET，类型和 disposition 由存储发送。之后文件从存储桶的源提供。`/proxy/` 路径则像 Rails 的代理模式一样，经由应用发送字节。
 - S3 拒绝的状态会抛出 `Cybertrain::Storage::Error`（操作、状态和 S3 的错误码）；网络失败会抛出 `Cybertrain::HttpClient::Error`。下载内容保存在内存中，最多 `max_body:`（100 MiB）。
 - 不提供：Rails 的 `config/storage.yml`（服务在 config/app.rb 中用 Ruby 写）、镜像，以及公开（未签名）URL。
+
+## 富文本
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` 把 HTML 保存在 Rails 自己的表 `action_text_rich_texts` 中（每条记录每个名字一行），所以 Rails 的 Action Text 写入的数据库可以原样读取（[接管 Rails 创建的数据库](#taking-over-a-database-rails-created)）。
+
+- `article.content` 是一个 `Cybertrain::RichText`，在第一次使用时读取。用 `content=` 或通过 `new`、`update` 和 `assign_attributes` 赋值，在记录保存时、记录自身的行之后写入（验证失败时不写入）。destroy 会删除这些行。
+- `<%= article.content %>` 用 Action Text 的允许列表（Rails 的安全标签和属性列表，加上 `figure` 和 `figcaption`）清理正文，放进 Rails 的 `<div class="trix-content">` 布局中输出；正文为空时什么也不输出。HTML 按浏览器发送的样子保存，每次显示时清理。
+- `f.rich_text_area`（或 `f.rich_textarea`）写出 Action Text 的一对元素：保存已存 HTML 的 hidden input，以及绑定到它的 `<trix-editor>`。框架不附带 JavaScript；Trix 来自 import map（[import map](assets.md#the-import-map)），其样式表（`trix/dist/trix.css`）由应用自行添加。
+- （暂）不提供：嵌入附件（粘贴到编辑器中的图片需要直接上传，因此不 pin `@rails/actiontext`）、`encrypted: true`、`store_if_blank: false`、`with_rich_text_*` 预加载，以及 `to_trix_html`。`to_plain_text` 把块的结尾和 `<br>` 变成换行，并解码常见的字符引用；它接近 Rails 的结果，但不完全相同。
 
 ## 排序
 

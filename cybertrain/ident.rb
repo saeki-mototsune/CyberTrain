@@ -48,6 +48,7 @@ module Cybertrain
       # single table inheritance (D164)
       "model_names__sti", "base_model_name__sti",
       "save_attachments__storage", "purge_attachments__storage", "blob_path__storage",
+      "save_rich_texts__text", "delete_rich_texts__text", "html_output__view?", "html_output__view",
       # fragment caching (D153)
       "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)

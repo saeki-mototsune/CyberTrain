@@ -28,10 +28,11 @@ module Cybertrain
       end
 
       # Rails' Active Storage tables (`active_storage_blobs` and the
-      # others): cybertrain/storage reads and writes them with its own SQL
-      # (D166), so gen writes no model for them, as Rails has none in app/.
+      # others) and Action Text's: cybertrain/storage and
+      # cybertrain/rich_text read and write them with their own SQL (D166,
+      # D168), so gen writes no model for them, as Rails has none in app/.
       def self.framework_table?(name)
-        name.start_with?("active_storage_")
+        name.start_with?("active_storage_") || name.start_with?("action_text_")
       end
 
       # The Ruby name a column's reader, writer and ivar carry: the column's

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: a7b3de64735ca541c24171db72d733ba3131458b5104edb7e4f807f7a88580b5
+source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
 ---
 # モデルとデータベース
 
@@ -1193,6 +1193,49 @@ Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
 - `url_for(user.avatar)` は引き続き Rails のリダイレクト用パスを返します。アプリケーションはそこに、`url_expires_in:` 秒(300)有効な署名付き GET への 302 で答え、型と disposition はストアが送ります。ファイルはそのあとバケットのオリジンから配信されます。`/proxy/` のパスは、Rails のプロキシモードと同じく、バイト列をアプリケーション経由で送ります。
 - S3 が拒否したステータスは `Cybertrain::Storage::Error`(操作、ステータス、S3 のエラーコード)を、ネットワークの失敗は `Cybertrain::HttpClient::Error` を発生させます。ダウンロードは `max_body:`(100 MiB)までメモリに保持されます。
 - 提供しないもの：Rails の `config/storage.yml`(サービスは config/app.rb に Ruby で書きます)、ミラー、公開(署名なし)URL。
+
+## リッチテキスト
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` は HTML を Rails 自身のテーブル `action_text_rich_texts`(レコードと名前ごとに 1 行)に保存します。Rails の Action Text が書いたデータベースはそのまま読めます([Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created))。
+
+- `article.content` は `Cybertrain::RichText` で、最初に使ったときに読み込まれます。`content=` か、`new`、`update`、`assign_attributes` で代入し、レコードの保存時にレコード自身の行のあとで書かれます(検証に失敗したときは書かれません)。destroy は行を削除します。
+- `<%= article.content %>` は、本文を Action Text の許可リスト(Rails の安全なタグと属性のリストに `figure` と `figcaption` を加えたもの)でサニタイズし、Rails の `<div class="trix-content">` レイアウトに入れて出力します。本文が空なら何も出力しません。HTML はブラウザが送ったとおりに保存され、表示のたびにサニタイズされます。
+- `f.rich_text_area`(または `f.rich_textarea`)は Action Text の組を書きます。保存された HTML を持つ hidden の input と、それに結び付いた `<trix-editor>` です。フレームワークは JavaScript を同梱しません。Trix はインポートマップから読み込み([インポートマップ](assets.md#the-import-map))、そのスタイルシート(`trix/dist/trix.css`)はアプリケーションが加えます。
+- (まだ)提供しないもの：埋め込み添付(エディタに貼った画像はダイレクトアップロードが要るため、`@rails/actiontext` は pin しません)、`encrypted: true`、`store_if_blank: false`、`with_rich_text_*` の先読み、`to_trix_html`。`to_plain_text` はブロックの終わりと `<br>` を改行にし、よく使う文字参照を戻します。Rails のものに近いですが、同じではありません。
 
 ## 並び順
 

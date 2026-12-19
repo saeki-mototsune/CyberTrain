@@ -70,7 +70,7 @@ module Cybertrain
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
-                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments
+                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments, :rich_texts
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -107,6 +107,14 @@ module Cybertrain
         @superclass = ""
         @class_line = 0
         @attachments = AttachmentInfo.none
+        @rich_texts = AttachmentInfo.none
+      end
+
+      # A `has_rich_text` line (D168), once each; an AttachmentInfo whose
+      # name and line are all that is read.
+      def add_rich_text(info)
+        @rich_texts.each { |a| return nil if a.name == info.name }
+        @rich_texts << info
       end
 
       # A `has_one_attached` / `has_many_attached` line (D166), once each.
@@ -369,7 +377,7 @@ module Cybertrain
         has_secure_token generate_unique_secure_token secure_token_length enum enum_stored enum_cell enum_column?
         accepts_nested_attributes_for nested_all_blank? nested_assignable nested_destroy? nested_entries nested_errors
         nested_id nested_index? nested_not_found! nested_single nested_string_keys
-        enum_rows enum_row has_one_attached has_many_attached
+        enum_rows enum_row has_one_attached has_many_attached has_rich_text
         hash inspect to_s then raise fail
       ]
 
@@ -429,6 +437,7 @@ module Cybertrain
         secure_tokens = Array.new(0) { "" }
         secure_token_lines = Array.new(0) { 0 }
         attachments = AttachmentInfo.none
+        rich_texts = AttachmentInfo.none
         locking_column = ""
         locking_line = 0
         nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
@@ -536,6 +545,8 @@ module Cybertrain
             end
           elsif def_indent < 0 && attachment_line?(line)
             attachments << attachment_on(file, line, lineno)
+          elsif def_indent < 0 && rich_text_line?(line)
+            rich_texts << rich_text_on(file, line, lineno)
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
@@ -613,6 +624,7 @@ module Cybertrain
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         attachments.each { |a| info.add_attachment(a) }
+        rich_texts.each { |a| info.add_rich_text(a) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         info.assign_superclass(superclass, class_line)
         nested.each { |n| info.add_nested(n) }
@@ -821,6 +833,26 @@ module Cybertrain
         out = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
         names.each { |n| out << NestedInfo.new(n, allow_destroy, reject, update_only, lineno) }
         out
+      end
+
+      # A `has_rich_text` macro line (D168).
+      def self.rich_text_line?(line)
+        line.start_with?("has_rich_text ") || line.start_with?("has_rich_text(")
+      end
+
+      # The name of `has_rich_text :content`; every option (encrypted:,
+      # store_if_blank:, strict_loading:) is refused.
+      def self.rich_text_on(file, line, lineno)
+        rest = line["has_rich_text".size, line.size - "has_rich_text".size].to_s.strip
+        rest = rest[1, rest.size - 1].to_s.strip if rest.start_with?("(")
+        rest = rest[0, rest.size - 1].to_s.strip if rest.end_with?(")")
+        usage = "#{file}:#{lineno}: has_rich_text takes a name as a Symbol and no option: has_rich_text :name"
+        raise Error, usage unless rest.start_with?(":")
+
+        name = word_at(rest, 1)
+        raise Error, usage if name == "" || rest.size != name.size + 1
+
+        AttachmentInfo.new(name, false, true, lineno)
       end
 
       # A `has_one_attached` / `has_many_attached` macro line.

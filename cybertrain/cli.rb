@@ -5,6 +5,7 @@
 #   cybertrain generate scaffold NAME field:type ... [parent:references] [--any]
 #   cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
 #   cybertrain generate active_storage
+#   cybertrain generate action_text
 #   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
@@ -32,6 +33,7 @@ require "cybertrain/cli/scaffold"
 require "cybertrain/cli/authentication"
 require "cybertrain/cli/attachment"
 require "cybertrain/cli/active_storage"
+require "cybertrain/cli/action_text"
 require "cybertrain/cli/helper"
 require "cybertrain/cli/component"
 require "cybertrain/cli/job"
@@ -89,6 +91,10 @@ module Cybertrain
             Write the migration of Rails' Active Storage tables, which
             has_one_attached and has_many_attached read and write (files in
             storage/, laid out as Rails' disk service lays them out).
+        cybertrain generate action_text
+            Write the migration of Rails' Action Text table, which
+            has_rich_text reads and writes. The editor is the application's:
+            cybertrain importmap pin trix.
         cybertrain generate authentication [--invite-only] [--confirmable] [--force]
             Add email-and-password sign-in to the application in the current
             directory: users and sessions tables, User and Session models,
@@ -592,6 +598,14 @@ module Cybertrain
         puts ""
         puts "next:"
         puts "  cybertrain db migrate  # then has_one_attached / has_many_attached in a model"
+      when "action_text"
+        raise InvalidArgument, "usage: cybertrain generate action_text" unless argv.size == 2
+
+        ActionText.generate(".")
+        puts ""
+        puts "next:"
+        puts "  cybertrain db migrate  # then has_rich_text in a model"
+        puts "  cybertrain importmap pin trix  # the editor, for f.rich_text_area"
       when "authentication"
         args = without_flag(without_flag(without_flag(argv[2, argv.size - 2], "--invite-only"), "--confirmable"), "--force")
         unless args.empty?
@@ -646,7 +660,7 @@ module Cybertrain
         puts "next:"
         puts "  cybertrain test        # test/tasks/#{namespace}_test.rb among the others"
       else
-        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate authentication`, `generate helper`, " \
+        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate authentication`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported"
       end
       0
