@@ -1,0 +1,184 @@
+require "cybertrain/test"
+require "cybertrain/db/base"
+require "cybertrain/db/mysql"
+require_relative "support/tables"
+require "cybertrain/model"
+require "cybertrain/schema"
+require "cybertrain/generator/model_scan"
+require "cybertrain/generator/model_validation"
+require "cybertrain/generator/models_emitter"
+
+# test/model_joins.rb on MySQL, against the server CYBERTRAIN_TEST_MYSQL_URL
+# names (script/test-mysql runs this program): joins, left_outer_joins and
+# where.missing / where.associated (docs/design.md D148) on the checked-in
+# generated models of test/fixtures/gen_joins, with the original's tests
+# and its snapshot (test/model_joins.rb.expected, copied). Where MySQL
+# differs it is in the SQL the framework builds, not in what the tests
+# see: update_all and delete_all over joins pick their rows through
+# Dialect.relation_window_ids (a derived table, since MySQL refuses a
+# subquery on the table it writes).
+#
+# What differs from the original: the database (the fixture schema's
+# tables as hand-written MySQL DDL, dropped first, foreign keys as table
+# constraints).
+require_relative "../fixtures/gen_joins/db/schema"
+require_relative "../fixtures/gen_joins/gen/models/casting"
+require_relative "../fixtures/gen_joins/gen/models/critic"
+require_relative "../fixtures/gen_joins/gen/models/critique"
+require_relative "../fixtures/gen_joins/gen/models/film"
+require_relative "../fixtures/gen_joins/gen/models/genre"
+require_relative "../fixtures/gen_joins/gen/models/poster"
+require_relative "../fixtures/gen_joins/gen/models/studio"
+require_relative "../fixtures/gen_joins/app/models/casting"
+require_relative "../fixtures/gen_joins/app/models/critic"
+require_relative "../fixtures/gen_joins/app/models/critique"
+require_relative "../fixtures/gen_joins/app/models/film"
+require_relative "../fixtures/gen_joins/app/models/genre"
+require_relative "../fixtures/gen_joins/app/models/poster"
+require_relative "../fixtures/gen_joins/app/models/studio"
+
+JOINS_FIXTURE = "test/fixtures/gen_joins"
+
+URL = ENV.fetch("CYBERTRAIN_TEST_MYSQL_URL", "")
+if URL.empty?
+  puts "skipped: CYBERTRAIN_TEST_MYSQL_URL is not set (script/mysql-dev starts a server)"
+  exit 2
+end
+
+TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
+CREATE_TABLES_SQL =
+  "CREATE TABLE studios (id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL)#{TABLE_OPTIONS};" \
+  "CREATE TABLE critics (id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL)#{TABLE_OPTIONS};" \
+  "CREATE TABLE films (id BIGINT AUTO_INCREMENT PRIMARY KEY, studio_id BIGINT, title VARCHAR(255) NOT NULL, " \
+  "year BIGINT, FOREIGN KEY (studio_id) REFERENCES studios(id))#{TABLE_OPTIONS};" \
+  "CREATE TABLE critiques (id BIGINT AUTO_INCREMENT PRIMARY KEY, film_id BIGINT NOT NULL, critic_id BIGINT NOT NULL, " \
+  "stars BIGINT, approved BOOLEAN NOT NULL DEFAULT 0, FOREIGN KEY (film_id) REFERENCES films(id), " \
+  "FOREIGN KEY (critic_id) REFERENCES critics(id))#{TABLE_OPTIONS};" \
+  "CREATE TABLE genres (id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255) NOT NULL)#{TABLE_OPTIONS};" \
+  "CREATE TABLE castings (id BIGINT AUTO_INCREMENT PRIMARY KEY, film_id BIGINT NOT NULL, genre_id BIGINT NOT NULL, " \
+  "FOREIGN KEY (film_id) REFERENCES films(id), FOREIGN KEY (genre_id) REFERENCES genres(id))#{TABLE_OPTIONS};" \
+  "CREATE TABLE posters (id BIGINT AUTO_INCREMENT PRIMARY KEY, url VARCHAR(255) NOT NULL, showable_id BIGINT NOT NULL, " \
+  "showable_type VARCHAR(255) NOT NULL)#{TABLE_OPTIONS};"
+Cybertrain::DB.connect(URL, size: 1)
+Cybertrain::DB.with do |c|
+  MySQLTestTables.drop(c, ["posters", "castings", "genres", "critiques", "films", "critics", "studios"])
+end
+Cybertrain::DB.with { |c| c.exec_script(CREATE_TABLES_SQL) }
+
+# Two studios, three films (Alpha and Beta by Acme, Gamma by none), two
+# critics; Alpha has two critiques (one approved), Beta one, Gamma none;
+# Alpha is a drama and a comedy, Beta a drama; Beta has a poster.
+def seed_films
+  acme = Studio.create!(name: "Acme")
+  Studio.create!(name: "Empty")
+  ann = Critic.create!(name: "Ann")
+  bob = Critic.create!(name: "Bob")
+  alpha = Film.create!(studio_id: acme.id, title: "Alpha", year: 2001)
+  beta = Film.create!(studio_id: acme.id, title: "Beta", year: 2002)
+  Film.create!(title: "Gamma", year: 2003)
+  Critique.create!(film_id: alpha.id, critic_id: ann.id, stars: 5, approved: true)
+  Critique.create!(film_id: alpha.id, critic_id: bob.id, stars: 2)
+  Critique.create!(film_id: beta.id, critic_id: bob.id, stars: 4)
+  drama = Genre.create!(name: "drama")
+  comedy = Genre.create!(name: "comedy")
+  Casting.create!(film_id: alpha.id, genre_id: drama.id)
+  Casting.create!(film_id: alpha.id, genre_id: comedy.id)
+  Casting.create!(film_id: beta.id, genre_id: drama.id)
+  Poster.create!(url: "b.png", showable_id: beta.id, showable_type: "Film")
+  Poster.create!(url: "x.png", showable_id: alpha.id, showable_type: "Other")
+  nil
+end
+
+def titles(rel)
+  rel.to_a.map { |f| f.title }
+end
+
+seed_films
+
+test "the checked-in gen/models files match the emitter (fixture stale otherwise)" do
+  infos = Cybertrain::Gen::ModelScan.scan_dir(JOINS_FIXTURE + "/app/models")
+  outputs = Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos)
+  outputs.each { |path, source| assert_equal File.read("#{JOINS_FIXTURE}/#{path}"), source }
+  assert_equal 7, outputs.size
+end
+
+test "joins a has_many with an INNER JOIN; its own columns are qualified, a plain relation's are not" do
+  assert_equal "SELECT `films`.* FROM `films` INNER JOIN `critiques` ON `critiques`.`film_id` = `films`.`id` " \
+               "WHERE `films`.`year` = ? ORDER BY `films`.`title` ASC",
+               Film.where(year: 2001).joins(:critiques).order(title: :asc).to_sql
+  assert_equal "SELECT * FROM `films` WHERE `year` = ? ORDER BY `title` ASC", Film.where(year: 2001).order(title: :asc).to_sql
+  assert_equal ["Alpha", "Alpha", "Beta"], titles(Film.joins(:critiques).order(:title))
+  assert_equal ["Alpha", "Beta"], titles(Film.joins(:critiques).distinct.order(:title))
+  assert_equal 2, Film.joins(:critiques).distinct.count
+end
+
+test "conditions on the joined table: a Hash per table, or SQL" do
+  assert_equal ["Alpha"], titles(Film.joins(:critiques).where(critiques: { approved: true }))
+  assert_equal ["Alpha", "Beta"], titles(Film.joins(:critiques).where(critiques: { stars: [4, 5] }).order(:title))
+  assert_equal ["Beta"], titles(Film.joins(:critiques).where_sql("critiques.stars = ?", [4]))
+  assert_equal ["Alpha", "Beta"], titles(Film.joins(:studio).where(studios: { name: "Acme" }).order(:title))
+end
+
+test "nested, through and as: joins" do
+  assert_equal ["Alpha"], titles(Film.joins(critiques: :critic).where(critics: { name: "Ann" }))
+  assert_equal ["Alpha", "Beta"], titles(Film.joins(:genres).where(genres: { name: "drama" }).order(:title))
+  assert_equal "SELECT `films`.* FROM `films` INNER JOIN `castings` ON `castings`.`film_id` = `films`.`id` " \
+               "INNER JOIN `genres` ON `genres`.`id` = `castings`.`genre_id`", Film.joins(:genres).to_sql
+  assert_equal ["Beta"], titles(Film.joins(:posters))
+  assert_equal ["Acme"], Studio.joins(films: [:critiques, :genres]).where(genres: { name: "comedy" }).distinct
+                               .to_a.map { |s| s.name }
+  assert_equal ["Acme"], Studio.joins(films: { critiques: :critic }).where(critics: { name: "Ann" }).to_a.map { |s| s.name }
+  assert_equal 3, Film.joins(:critiques, :studio).count
+end
+
+test "left_outer_joins keeps rows without a match; where.missing and where.associated" do
+  assert_equal 4, Film.left_outer_joins(:critiques).count
+  assert_equal 4, Film.left_joins(:critiques).count
+  assert Film.left_joins(:critiques).to_sql.include?(" LEFT OUTER JOIN `critiques` ON ")
+  assert_equal ["Gamma"], titles(Film.where.missing(:critiques))
+  assert_equal ["Gamma"], titles(Film.where.missing(:studio))
+  assert_equal ["Alpha", "Beta"], titles(Film.where.associated(:studio).order(:title))
+  assert_equal ["Empty"], Studio.where.missing(:films).to_a.map { |s| s.name }
+end
+
+test "the readers and writers work over joins" do
+  assert Film.joins(:critiques).where(critiques: { stars: 4 }).exists?
+  refute Film.joins(:critiques).where(critiques: { stars: 3 }).exists?
+  assert_equal [2001, 2001, 2002], Film.joins(:critiques).order(:year).pluck_int(:year)
+  assert_equal 1, Film.joins(:critiques).where(critiques: { stars: 4 }).ids.size
+  paged = Film.joins(:critiques).distinct
+  assert paged.page(1, per: 1).next?
+  assert_equal 1, paged.to_a.size
+  assert_equal 1, Film.joins(:critiques).where(critiques: { approved: true }).update_all(year: 1999)
+  assert_equal 1999, Film.find_by(title: "Alpha").year
+  assert_equal 1, Film.joins(:critiques).where(critiques: { approved: true }).update_all(year: 2001)
+  seen = Array.new(0) { "" }
+  Film.joins(:critiques).where(critiques: { stars: 2 }).find_each { |f| seen << f.title }
+  assert_equal ["Alpha"], seen
+  rel = Film.joins(:critiques).where(critiques: { stars: 5 })
+  assert_equal rel.to_sql, rel.dup.to_sql
+end
+
+test "delete_all over joins deletes the matched rows only" do
+  extra = Film.create!(title: "Delta", year: 2004)
+  Poster.create!(url: "d.png", showable_id: extra.id, showable_type: "Film")
+  assert_equal 1, Film.joins(:posters).where(posters: { url: "d.png" }).delete_all
+  refute Film.where(id: extra.id).exists?
+  assert Film.where(title: "Beta").exists?
+end
+
+test "a JOIN clause String is kept; an unknown, polymorphic or repeated table join raises" do
+  assert_equal "SELECT `films`.* FROM `films` LEFT JOIN studios s ON s.id = films.studio_id",
+               Film.joins("LEFT JOIN studios s ON s.id = films.studio_id").to_sql
+  msg = assert_raises("ArgumentError") { Film.joins(:nope) }
+  assert_equal "joins: unknown association nope for Film", msg
+  msg = assert_raises("ArgumentError") { Film.joins(critiques: :nope) }
+  assert_equal "joins: unknown association nope for Critique", msg
+  msg = assert_raises("ArgumentError") { Poster.joins(:showable) }
+  assert_equal "joins: showable is a polymorphic belongs_to of Poster (it cannot be joined)", msg
+  msg = assert_raises("ArgumentError") { Studio.joins(films: :studio) }
+  assert msg.start_with?("joins: studios is already in the query")
+  assert_equal Film.joins(:critiques).to_sql, Film.joins(:critiques).joins(:critiques).to_sql
+end
+
+Cybertrain::Test.run!

@@ -1,0 +1,9 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   joins a has_many with an INNER JOIN; its own columns are qualified, a plain relation's are not
+ok   conditions on the joined table: a Hash per table, or SQL
+ok   nested, through and as: joins
+ok   left_outer_joins keeps rows without a match; where.missing and where.associated
+ok   the readers and writers work over joins
+ok   delete_all over joins deletes the matched rows only
+ok   a JOIN clause String is kept; an unknown, polymorphic or repeated table join raises
+8 tests, 55 assertions, 0 failures
