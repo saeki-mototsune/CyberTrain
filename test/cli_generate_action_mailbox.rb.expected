@@ -1,0 +1,81 @@
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/shop.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+create db/migrate/20260925120000_create_action_mailbox_tables.rb
+create app/mailboxes/application_mailbox.rb
+
+next:
+  cybertrain generate active_storage  # unless done: the raw messages are blobs
+  cybertrain db migrate
+  cybertrain generate mailbox NAME    # then routing in app/mailboxes/application_mailbox.rb
+identical db/migrate/20260925120000_create_action_mailbox_tables.rb
+identical app/mailboxes/application_mailbox.rb
+
+next:
+  cybertrain generate active_storage  # unless done: the raw messages are blobs
+  cybertrain db migrate
+  cybertrain generate mailbox NAME    # then routing in app/mailboxes/application_mailbox.rb
+ok   generate action_mailbox writes Rails' table and ApplicationMailbox
+create app/mailboxes/bug_report_mailbox.rb
+
+next:
+  routing ... => :bug_report  # in app/mailboxes/application_mailbox.rb
+error: a mailbox name is lower-case letters, digits and _ (support, bug_report)
+error: usage: cybertrain generate mailbox NAME
+ok   generate mailbox writes a class; a bad name is refused
+wrote public/assets/application-e16a4b99.css
+wrote public/assets/application-61ad575d.js
+wrote public/assets/.manifest
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/mailboxes.rb
+wrote gen/test/integration/health_test.rb
+wrote gen/tests.rb
+wrote gen/migrations.rb
+wrote gen/console.rb
+wrote gen/app.rb
+ok   gen writes gen/mailboxes.rb and loads the mailboxes after ApplicationMailbox
+3 tests, 17 assertions, 0 failures

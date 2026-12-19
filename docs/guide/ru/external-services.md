@@ -1,6 +1,6 @@
 ---
 description: "Исходящие соединения CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket.subscribe и почта через Mailer."
-source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
+source_sha256: 4ca9cfbb1f0394ba3ab009c821a9c553bd460c9f569dd1d78c6c1d5e9edb7009
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -776,3 +776,85 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   переключать части и выбирать локаль, чего на этой странице нет.
 
 Проектное решение: [docs/design.md](../design.md) D27, D57, D98 и D156.
+
+## Получение электронной почты
+
+```sh
+cybertrain generate active_storage    # the raw messages are blobs
+cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
+cybertrain generate mailbox support
+cybertrain db migrate
+```
+
+```ruby
+# app/mailboxes/application_mailbox.rb
+class ApplicationMailbox < Cybertrain::Mailbox::Base
+  routing /^support@/i => :support
+  routing "billing@example.com" => :billing
+  routing all: :inbox
+end
+
+# app/mailboxes/support_mailbox.rb
+class SupportMailbox < ApplicationMailbox
+  before_processing :require_customer
+
+  def process
+    customer = Customer.find_by(email: mail.from.first)
+    Ticket.create!(customer_id: customer.id, title: mail.subject, body: mail.decoded)
+  end
+
+  def require_customer
+    return if Customer.where(email: mail.from.first).exists?
+
+    bounce_with Cybertrain::MailMessage.new(to: mail.from.first, from: "support@example.com",
+                                            subject: "Unknown sender", body: "Sign up first.")
+  end
+end
+```
+
+```ruby
+# test/mailboxes/support_mailbox_test.rb
+inbound = receive_inbound_email_from_mail(to: "support@example.com", from: "ann@example.com",
+                                          subject: "Help", body: "It broke.")
+assert inbound.delivered?
+```
+
+Поток Action Mailbox на таблице Rails `action_mailbox_inbound_emails`, с
+исходным письмом в её вложении Active Storage `raw_email`, так что база
+данных, записанная Action Mailbox в Rails, читается как есть:
+
+- Почтовый сервер передаёт каждое письмо на
+  `POST /rails/action_mailbox/relay/inbound_emails`, relay ingress Rails:
+  HTTP Basic `actionmailbox` и пароль из
+  `CYBERTRAIN_INBOUND_EMAIL_PASSWORD` (`c.inbound_email_password`), тело —
+  само письмо (`Content-Type: message/rfc822`). С ним работает команда relay
+  из Rails и любой MTA, умеющий отправить письмо POST-запросом (Postfix с
+  curl, сырая пересылка почтового сервиса). Без пароля путь отвечает 404.
+  Уже полученное письмо (тот же Message-ID и контрольная сумма) получает
+  ответ 204 и повторно не сохраняется.
+- Письмо сохраняется как `pending` и маршрутизируется задачей
+  (`./<app> worker` или потоки задач сервера): mailbox выбирает первая
+  строка `routing`, чей Regexp совпадает с одним из получателей (To, Cc,
+  Bcc, X-Original-To, Delivered-To), чья String равна одному из них без
+  учёта регистра, или `all:`. Выполняются её методы `before_processing`,
+  затем `process`, затем методы `after_processing`. Письмо заканчивает
+  как `delivered`; как `bounced` после `bounce_with` (ответ уходит позже)
+  или `bounced!`, что останавливает обработку, когда их вызывает колбэк;
+  как `failed`, если ни один маршрут не подошёл или что-то бросило
+  исключение.
+- `mail` — это `Cybertrain::InboundMail`: `from`, `to`, `cc`,
+  `recipients`, `subject`, `message_id`, `date`, `text_part`,
+  `html_part`, `attachments` (`filename`, `mime_type`, `decoded`),
+  `decoded`. Текстовые части будут UTF-8, если их кодировка UTF-8,
+  US-ASCII, ISO-8859-1 или windows-1252; любая другая (ISO-2022-JP,
+  Shift_JIS) остаётся байтами, и `converted?` отвечает false. Письмо — не
+  больше 25 МиБ.
+- `receive_inbound_email_from_mail` и `receive_inbound_email_from_source`
+  сразу сохраняют и маршрутизируют письмо в тесте, как помощники Rails с
+  выполненными задачами.
+- Нет (пока): маршрутизации лямбдой или именем метода, ingress для
+  SendGrid, Mailgun, Mandrill и Postmark, incineration (строки и исходные
+  письма остаются до удаления; `inbound_email.destroy` удаляет одно),
+  around_processing и страниц conductor.
+
+Проектное решение: [docs/design.md](../design.md) D169 и D170.

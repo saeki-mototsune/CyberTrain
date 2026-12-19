@@ -6,6 +6,7 @@ require "cybertrain/generator/job_scan"
 require "cybertrain/generator/mailer_scan"
 require "cybertrain/generator/task_scan"
 require "cybertrain/generator/mailer_preview_scan"
+require "cybertrain/generator/mailbox_scan"
 
 module Cybertrain
   module Gen
@@ -92,6 +93,14 @@ module Cybertrain
         # registrations end gen/mailers.rb.
         MailerPreviewScan.files(root).each { |f| lines << "../#{f}" } if mailer_classes
         lines << "mailers" if mailer_classes
+        # The mailboxes (app/mailboxes, D170), application_mailbox first,
+        # then gen/mailboxes.rb (their routing and callbacks).
+        mailbox_files = rb_files(root, "app/mailboxes")
+        mailbox_base = "app/mailboxes/application_mailbox"
+        lines << "../#{mailbox_base}" if mailbox_files.include?(mailbox_base)
+        mailbox_files.each { |f| lines << "../#{f}" unless f == mailbox_base }
+        mailboxes = !MailboxScan.scan_dir("#{root}/app/mailboxes").empty?
+        lines << "mailboxes" if mailboxes
         # The concerns before the classes that include them, each after
         # the concerns it includes.
         concerns = concern_files(root, "app/controllers")
@@ -124,6 +133,7 @@ module Cybertrain
         # Mailer classes inherit Cybertrain::Mailer::Base, which renders
         # views and so is not part of cybertrain/mailer (D98).
         out << "require \"cybertrain/mailer/base\"\n" if mailer_classes
+        out << "require \"cybertrain/mailbox\"\n" if mailboxes
 
         lines.each { |l| out << "require_relative \"#{l}\"\n" }
         out

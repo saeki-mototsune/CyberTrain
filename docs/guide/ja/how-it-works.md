@@ -1,5 +1,5 @@
 ---
-source_sha256: 52c3cdb76c9f5eac747e3b6a6f00e859c7f3e1365c73923b2c4c5727ea1d7b41
+source_sha256: 268b9daf57b30f1b736a903880c152136f4d1fc938eb4d8fa88c8dd8e642b904
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -184,6 +184,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | Action Text、`has_rich_text :content` | Rails の `action_text_rich_texts` テーブル上の `has_rich_text`。`f.rich_text_area` とインポートマップから読み込む Trix を使い、表示時にサニタイズする。埋め込み添付はない（[リッチテキスト](models.md#rich-text)） |
 | `Net::HTTP`、Faraday | Webhook や API には `Cybertrain::HttpClient`：すべての待ちに上限があり、公開されていない宛先はデフォルトで拒否され、リダイレクトは求められたときだけ、ストリーミングと gzip のレスポンス、Server-Sent Events のパーサーがあり、keep-alive は求められたときだけ（[外向きの HTTP](external-services.md#outbound-http) を参照）。Spinel の `Net::HTTP` は、相手が止まるとサーバー全体を止めてしまう |
 | Action Mailer（`deliver_later`、メーラークラス、ビュー） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` はプレーンテキスト、またはパーシャルからレンダーした HTML の部分（`Views.render_mail`）を持つ `multipart/alternative` を SMTP で送る（STARTTLS、暗黙の TLS、またはループバックへの平文。AUTH PLAIN。すべての待ちに上限がある）。`Mailer.deliver_later` は組み込みのジョブから送る。メーラークラス（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、ビュー `user_mailer/welcome.html.erb` と `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）が `gen/mailers.rb` を通して使え、アクションは、ジョブの中ではなく、呼ばれたときに実行されてレンダーされる。メソッドが `Cybertrain::MailMessage` を返すモジュールも使え、生成される `PasswordsMailer` がその例。添付ファイルとインライン添付（`multipart/mixed`、`multipart/related`）がある。`Cc`、`Bcc`、表示名、メーラープレビューはない（[メーラークラス](external-services.md#mailer-classes)を参照） |
+| Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base` に Regexp、String、`all:` のルーティング。mailbox は `process`、`before_processing` / `after_processing`、`bounce_with`。Rails の relay ingress とテーブル。lambda のルーティング、サービスごとの ingress、incineration はない（[メールを受け取る](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、定期タスク、Mission Control | `app/jobs` のジョブクラス（`< Cybertrain::Job::Base`、JSON の値の Hash を受け取る `perform(args)`、`perform_later`、`retry_on`、`discard_on`、キー付きの `limits_concurrency`）、短い形の `Job.handle(kind)`。タイムゾーンとデータベースに保存される時刻表を持つ `Scheduler.every` と `Scheduler.cron`。ジョブページ（ルートの `jobs_page`）と `./<app> jobs`。サーバーか `./<app> worker` のプロセスで、プロセスあたり `job_threads` 本のスレッド。少なくとも 1 回の配信（[バックグラウンド処理](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | アプリケーションのデータベースの `Cybertrain::Cache.fetch`。オプションは同じ。値は String で、それ以外は `fetch_hash`、`fetch_array`、`fetch_int`。メモリや Redis のストアはない（[キャッシュストア](background-and-operations.md#the-cache-store)） |
 | ActionCable クライアント、faye-websocket、websocket-client-simple | `Cybertrain::WebSocket.subscribe(name, url)` はサーバーの動作中、フィードを接続したまま保つ（再接続、ping、無音の検出）。同期的な 1 本の接続には `WebSocket::Client`。外向きのみ（[WebSocket フィードを購読する](external-services.md#consuming-websocket-feeds)） |

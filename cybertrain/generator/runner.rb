@@ -26,6 +26,7 @@ require "cybertrain/generator/tests_emitter"
 require "cybertrain/generator/test_data_emitter"
 require "cybertrain/generator/dialect"
 require "cybertrain/generator/task_scan"
+require "cybertrain/generator/mailbox_scan"
 
 module Cybertrain
   module Gen
@@ -135,6 +136,14 @@ module Cybertrain
         concern_files_of(controller_concerns, model_concerns).each do |rel, source|
           outputs << [rel, source]
           concern_files << rel
+        end
+        # gen/mailboxes.rb only while app/mailboxes has a class (D170).
+        mailboxes = MailboxScan.scan_dir("#{root}/app/mailboxes")
+        mailboxes_rb = "#{root}/#{MailboxesEmitter::PATH}"
+        if !mailboxes.empty?
+          outputs << [MailboxesEmitter::PATH, MailboxesEmitter.emit(mailboxes)]
+        elsif File.exist?(mailboxes_rb) && File.read(mailboxes_rb).start_with?(MailboxesEmitter::HEADER)
+          stale_mailers += remove_file(root, MailboxesEmitter::PATH, check)
         end
         stale = stale_mailers
         # The schema db/schema.rb loaded, nil without one: gen/test/data.rb

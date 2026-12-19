@@ -45,6 +45,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/attachment.rb",
     "cybertrain/cli/active_storage.rb",
     "cybertrain/cli/action_text.rb",
+    "cybertrain/cli/action_mailbox.rb",
     "cybertrain/cli/helper.rb",
     "cybertrain/cli/component.rb",
     "cybertrain/cli/job.rb",

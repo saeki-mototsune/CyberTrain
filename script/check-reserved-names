@@ -403,7 +403,7 @@ NAME_HOMES = {
   "generate" => %w[cybertrain/cli/helper.rb cybertrain/cli/job.rb cybertrain/cli/authentication.rb
                    cybertrain/cli/component.rb cybertrain/cli/scaffold.rb cybertrain/cli/attachment.rb
                    cybertrain/cli/mailer.rb cybertrain/cli/task.rb cybertrain/cli/active_storage.rb
-                   cybertrain/cli/action_text.rb],
+                   cybertrain/cli/action_text.rb cybertrain/cli/action_mailbox.rb],
   "issue" => %w[cybertrain/token.rb],
   "generate_with_result" => %w[cybertrain/cli/authentication.rb],
   # The Turbo Stream actions: Turbo.x (SafeString), TurboStreams#x

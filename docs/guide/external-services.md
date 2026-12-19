@@ -750,3 +750,83 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   offers a part switcher and locale selection, which this page has not.
 
 The design: [docs/design.md](../design.md) D27, D57, D98 and D156.
+
+## Receiving e-mail
+
+```sh
+cybertrain generate active_storage    # the raw messages are blobs
+cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
+cybertrain generate mailbox support
+cybertrain db migrate
+```
+
+```ruby
+# app/mailboxes/application_mailbox.rb
+class ApplicationMailbox < Cybertrain::Mailbox::Base
+  routing /^support@/i => :support
+  routing "billing@example.com" => :billing
+  routing all: :inbox
+end
+
+# app/mailboxes/support_mailbox.rb
+class SupportMailbox < ApplicationMailbox
+  before_processing :require_customer
+
+  def process
+    customer = Customer.find_by(email: mail.from.first)
+    Ticket.create!(customer_id: customer.id, title: mail.subject, body: mail.decoded)
+  end
+
+  def require_customer
+    return if Customer.where(email: mail.from.first).exists?
+
+    bounce_with Cybertrain::MailMessage.new(to: mail.from.first, from: "support@example.com",
+                                            subject: "Unknown sender", body: "Sign up first.")
+  end
+end
+```
+
+```ruby
+# test/mailboxes/support_mailbox_test.rb
+inbound = receive_inbound_email_from_mail(to: "support@example.com", from: "ann@example.com",
+                                          subject: "Help", body: "It broke.")
+assert inbound.delivered?
+```
+
+Action Mailbox's flow, on Rails' table `action_mailbox_inbound_emails`
+with the raw message as its Active Storage `raw_email`, so a database
+Rails' Action Mailbox wrote is read as it is:
+
+- A mail server relays each message to
+  `POST /rails/action_mailbox/relay/inbound_emails`, Rails' relay ingress:
+  HTTP Basic `actionmailbox` and the password in
+  `CYBERTRAIN_INBOUND_EMAIL_PASSWORD` (`c.inbound_email_password`), the body
+  the message (`Content-Type: message/rfc822`). Rails' relay command works
+  against it, as does any MTA that can POST a message (Postfix with
+  curl, a mail service's raw forward). Without a password the path is a
+  404. A message already received (the same Message-ID and checksum) is
+  answered 204 and not stored again.
+- The message is stored `pending` and routed by a job (`./<app> worker`,
+  or the server's job threads): the first `routing` line whose Regexp
+  matches one of its recipients (To, Cc, Bcc, X-Original-To,
+  Delivered-To), or whose String equals one without case, or `all:`,
+  names the mailbox. Its `before_processing` methods run, then `process`,
+  then its `after_processing` methods. The message ends `delivered`;
+  `bounced` after `bounce_with` (which sends the reply later) or
+  `bounced!`, which stops the processing when a callback calls it;
+  `failed` when no routing matches or anything raises.
+- `mail` is a `Cybertrain::InboundMail`: `from`, `to`, `cc`,
+  `recipients`, `subject`, `message_id`, `date`, `text_part`,
+  `html_part`, `attachments` (`filename`, `mime_type`, `decoded`),
+  `decoded`. Text parts are UTF-8 when their charset is UTF-8, US-ASCII,
+  ISO-8859-1 or windows-1252; any other (ISO-2022-JP, Shift_JIS) is kept
+  as bytes and `converted?` answers false. A message is at most 25 MiB.
+- `receive_inbound_email_from_mail` and `receive_inbound_email_from_source`
+  store and route a message at once, in the test, as Rails' helpers do
+  with their jobs performed.
+- Not offered (yet): routing by a lambda or a method name, the
+  SendGrid, Mailgun, Mandrill and Postmark ingresses, incineration (the
+  rows and raw messages stay until deleted; `inbound_email.destroy`
+  deletes one), around_processing, and the conductor pages.
+
+The design: [docs/design.md](../design.md) D169 and D170.

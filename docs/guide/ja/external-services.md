@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain から外へ。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket.subscribe のフィード、Mailer のメール。"
-source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
+source_sha256: 4ca9cfbb1f0394ba3ab009c821a9c553bd460c9f569dd1d78c6c1d5e9edb7009
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -333,3 +333,55 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   開発環境では `/cybertrain/mailers` が一覧を、`/cybertrain/mailers/user_mailer/welcome` がヘッダー、HTML パート、テキストパートを表示します。Spinel は実行中にクラスのメソッドを列挙できないので、`spin run gen` がファイルを読み（`private` より前の引数なしの public メソッド）、`gen/mailers.rb` の末尾に登録を書きます。ページは開発環境でだけ配信され、それ以外ではこのパスは普通のルートです。Rails のパスは `/rails/mailers` で、Rails にはパートの切り替えやロケールの選択もありますが、このページにはありません。
 
 設計：[docs/design.md](../design.md) D27、D57、D98、D156。
+
+## メールを受け取る
+
+```sh
+cybertrain generate active_storage    # the raw messages are blobs
+cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
+cybertrain generate mailbox support
+cybertrain db migrate
+```
+
+```ruby
+# app/mailboxes/application_mailbox.rb
+class ApplicationMailbox < Cybertrain::Mailbox::Base
+  routing /^support@/i => :support
+  routing "billing@example.com" => :billing
+  routing all: :inbox
+end
+
+# app/mailboxes/support_mailbox.rb
+class SupportMailbox < ApplicationMailbox
+  before_processing :require_customer
+
+  def process
+    customer = Customer.find_by(email: mail.from.first)
+    Ticket.create!(customer_id: customer.id, title: mail.subject, body: mail.decoded)
+  end
+
+  def require_customer
+    return if Customer.where(email: mail.from.first).exists?
+
+    bounce_with Cybertrain::MailMessage.new(to: mail.from.first, from: "support@example.com",
+                                            subject: "Unknown sender", body: "Sign up first.")
+  end
+end
+```
+
+```ruby
+# test/mailboxes/support_mailbox_test.rb
+inbound = receive_inbound_email_from_mail(to: "support@example.com", from: "ann@example.com",
+                                          subject: "Help", body: "It broke.")
+assert inbound.delivered?
+```
+
+Action Mailbox の流れです。Rails のテーブル `action_mailbox_inbound_emails` を使い、生のメッセージはその Active Storage の `raw_email` に置くので、Rails の Action Mailbox が書いたデータベースはそのまま読めます。
+
+- メールサーバーは各メッセージを Rails の relay ingress である `POST /rails/action_mailbox/relay/inbound_emails` に中継します。HTTP Basic の `actionmailbox` と `CYBERTRAIN_INBOUND_EMAIL_PASSWORD`(`c.inbound_email_password`)のパスワードを使い、本文はメッセージ(`Content-Type: message/rfc822`)です。Rails の relay コマンドもそのまま使え、メッセージを POST できる MTA(curl を使う Postfix、メールサービスの生メール転送)ならどれでも使えます。パスワードがなければこのパスは 404 です。受け取り済みのメッセージ(Message-ID とチェックサムが同じもの)には 204 を返し、もう一度保存はしません。
+- メッセージは `pending` で保存され、ジョブ(`./<app> worker` かサーバーのジョブスレッド)がルーティングします。受信者(To、Cc、Bcc、X-Original-To、Delivered-To)のどれかに Regexp が一致する、または String が大文字小文字を区別せずに一致する、または `all:` の、最初の `routing` 行が mailbox を決めます。その `before_processing` のメソッド、`process`、`after_processing` のメソッドの順に実行します。メッセージは `delivered` で終わります。`bounce_with`(返信はあとで送ります)か `bounced!` のあとは `bounced` で、コールバックがそれを呼ぶと処理は止まります。どのルーティングにも一致しないときや何かが例外を出したときは `failed` です。
+- `mail` は `Cybertrain::InboundMail` です：`from`、`to`、`cc`、`recipients`、`subject`、`message_id`、`date`、`text_part`、`html_part`、`attachments`(`filename`、`mime_type`、`decoded`)、`decoded`。テキストのパートは charset が UTF-8、US-ASCII、ISO-8859-1、windows-1252 なら UTF-8 になります。それ以外(ISO-2022-JP、Shift_JIS)はバイト列のまま残り、`converted?` は false を返します。メッセージは 25 MiB までです。
+- `receive_inbound_email_from_mail` と `receive_inbound_email_from_source` は、Rails のヘルパーがジョブを実行したときと同じく、テストの中でメッセージをすぐ保存してルーティングします。
+- (まだ)提供しないもの：lambda やメソッド名によるルーティング、SendGrid、Mailgun、Mandrill、Postmark の ingress、incineration(行と生のメッセージは削除するまで残ります。`inbound_email.destroy` で一件削除します)、around_processing、conductor のページ。
+
+設計：[docs/design.md](../design.md) D169、D170。
