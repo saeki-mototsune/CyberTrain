@@ -599,6 +599,14 @@ module Cybertrain
     # @api public
     attr_reader :storage_root
 
+    # The password of Action Mailbox's relay ingress (cybertrain/mailbox,
+    # D170): `POST /rails/action_mailbox/relay/inbound_emails` takes HTTP
+    # Basic `actionmailbox` and this. From CYBERTRAIN_INBOUND_EMAIL_PASSWORD;
+    # "" (the default) answers the path 404.
+    # @return [String]
+    # @api public
+    attr_accessor :inbound_email_password
+
     # Sets {#storage_root}, and records that it was given.
     # @param value [String]
     # @api public
@@ -1485,6 +1493,7 @@ module Cybertrain
       @upload_root = "storage/uploads"
       @upload_root_given = false
       @storage_root = "storage"
+      @inbound_email_password = ENV["CYBERTRAIN_INBOUND_EMAIL_PASSWORD"] || ""
       @storage_root_given = false
       @http_allow_private = Config.flag_text?(ENV["CYBERTRAIN_HTTP_ALLOW_PRIVATE"] || "")
       # TestClock's switch; test_clock_error refuses it outside test.

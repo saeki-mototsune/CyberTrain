@@ -1,0 +1,9 @@
+ok   the checked-in gen/mailboxes.rb matches the emitter
+ok   a message to support@ is routed, processed between its callbacks, delivered
+ok   a String route matches without case; Cc counts as a recipient
+ok   a before_processing callback that bounces stops the processing
+ok   no route, or an error in process, fails the message and raises
+ok   the same message twice is stored once
+ok   the relay ingress: 404 without a password, 401, 415, then 204 and a queued job
+ok   the scan refuses routing outside ApplicationMailbox and an unknown pattern
+8 tests, 37 assertions, 0 failures

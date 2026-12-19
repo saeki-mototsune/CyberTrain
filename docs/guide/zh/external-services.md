@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的出站通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket.subscribe 订阅以及 Mailer 邮件。"
-source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
+source_sha256: 4ca9cfbb1f0394ba3ab009c821a9c553bd460c9f569dd1d78c6c1d5e9edb7009
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -333,3 +333,55 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   在开发环境中，`/cybertrain/mailers` 列出它们，`/cybertrain/mailers/user_mailer/welcome` 显示头、HTML 部分和文本部分。Spinel 无法在运行时列出类的方法，因此 `spin run gen` 读取这些文件（`private` 之前不带参数的 public 方法），并在 `gen/mailers.rb` 末尾写出注册。页面只在开发环境中提供；在其他环境中该路径是普通路由。Rails 的路径是 `/rails/mailers`，Rails 还提供部分切换和语言选择，此页面没有。
 
 设计说明：[docs/design.md](../design.md) D27、D57、D98 和 D156。
+
+## 接收电子邮件
+
+```sh
+cybertrain generate active_storage    # the raw messages are blobs
+cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
+cybertrain generate mailbox support
+cybertrain db migrate
+```
+
+```ruby
+# app/mailboxes/application_mailbox.rb
+class ApplicationMailbox < Cybertrain::Mailbox::Base
+  routing /^support@/i => :support
+  routing "billing@example.com" => :billing
+  routing all: :inbox
+end
+
+# app/mailboxes/support_mailbox.rb
+class SupportMailbox < ApplicationMailbox
+  before_processing :require_customer
+
+  def process
+    customer = Customer.find_by(email: mail.from.first)
+    Ticket.create!(customer_id: customer.id, title: mail.subject, body: mail.decoded)
+  end
+
+  def require_customer
+    return if Customer.where(email: mail.from.first).exists?
+
+    bounce_with Cybertrain::MailMessage.new(to: mail.from.first, from: "support@example.com",
+                                            subject: "Unknown sender", body: "Sign up first.")
+  end
+end
+```
+
+```ruby
+# test/mailboxes/support_mailbox_test.rb
+inbound = receive_inbound_email_from_mail(to: "support@example.com", from: "ann@example.com",
+                                          subject: "Help", body: "It broke.")
+assert inbound.delivered?
+```
+
+这是 Action Mailbox 的流程，使用 Rails 的表 `action_mailbox_inbound_emails`，原始邮件作为它的 Active Storage `raw_email` 保存，因此 Rails 的 Action Mailbox 写入的数据库可以原样读取：
+
+- 邮件服务器把每封邮件转发到 Rails 的 relay ingress `POST /rails/action_mailbox/relay/inbound_emails`：HTTP Basic 使用 `actionmailbox` 和 `CYBERTRAIN_INBOUND_EMAIL_PASSWORD`（`c.inbound_email_password`）中的密码，正文是邮件本身（`Content-Type: message/rfc822`）。Rails 的 relay 命令可以直接使用，任何能 POST 邮件的 MTA（用 curl 的 Postfix、邮件服务的原始转发）也可以。没有密码时该路径返回 404。已经收到过的邮件（Message-ID 和校验和相同）返回 204，不再保存。
+- 邮件以 `pending` 状态保存，由作业（`./<app> worker` 或服务器的作业线程）路由：第一条 `routing` 行，如果其 Regexp 匹配某个收件人（To、Cc、Bcc、X-Original-To、Delivered-To），或其 String 与某个收件人不区分大小写相等，或者是 `all:`，就决定由哪个 mailbox 处理。依次运行它的 `before_processing` 方法、`process`、`after_processing` 方法。邮件最终为 `delivered`；调用 `bounce_with`（稍后发送回复）或 `bounced!` 之后为 `bounced`，回调调用它时处理会停止；没有路由匹配或发生任何异常时为 `failed`。
+- `mail` 是一个 `Cybertrain::InboundMail`：`from`、`to`、`cc`、`recipients`、`subject`、`message_id`、`date`、`text_part`、`html_part`、`attachments`（`filename`、`mime_type`、`decoded`）、`decoded`。charset 为 UTF-8、US-ASCII、ISO-8859-1 或 windows-1252 的文本部分会是 UTF-8；其他（ISO-2022-JP、Shift_JIS）保持为字节，`converted?` 返回 false。一封邮件最多 25 MiB。
+- `receive_inbound_email_from_mail` 和 `receive_inbound_email_from_source` 在测试中立即保存并路由一封邮件，与 Rails 的辅助方法在执行作业后的效果相同。
+- （暂）不提供：按 lambda 或方法名路由，SendGrid、Mailgun、Mandrill 和 Postmark 的 ingress，incineration（行和原始邮件会一直保留到被删除；`inbound_email.destroy` 删除一条），around_processing，以及 conductor 页面。
+
+设计说明：[docs/design.md](../design.md) D169 和 D170。

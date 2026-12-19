@@ -153,6 +153,7 @@ module Cybertrain
         ["Cybertrain::Mailer::TimeoutError", "mailer"],
         ["Cybertrain::Mailer::ConnectError", "mailer"],
         ["Cybertrain::Mailer::TLSError", "mailer"],
+        ["Cybertrain::Mailbox::RoutingError", "mailbox"],
         ["Cybertrain::Mailer::ProtocolError", "mailer"],
         ["Cybertrain::Mailer::InsecureError", "mailer"],
         ["Cybertrain::Mailer::RejectedError", "mailer"],

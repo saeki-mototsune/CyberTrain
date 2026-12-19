@@ -480,6 +480,12 @@ Usage:
       Write the migration of Rails' Action Text table, which
       has_rich_text reads and writes. The editor is the application's:
       cybertrain importmap pin trix.
+  cybertrain generate action_mailbox
+      Write the migration of Rails' Action Mailbox table and
+      app/mailboxes/application_mailbox.rb (needs generate
+      active_storage: the raw messages are blobs).
+  cybertrain generate mailbox NAME
+      Write app/mailboxes/NAME_mailbox.rb, a mailbox with process.
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,
@@ -674,6 +680,12 @@ Usage:
       Write the migration of Rails' Action Text table, which
       has_rich_text reads and writes. The editor is the application's:
       cybertrain importmap pin trix.
+  cybertrain generate action_mailbox
+      Write the migration of Rails' Action Mailbox table and
+      app/mailboxes/application_mailbox.rb (needs generate
+      active_storage: the raw messages are blobs).
+  cybertrain generate mailbox NAME
+      Write app/mailboxes/NAME_mailbox.rb, a mailbox with process.
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,
@@ -867,6 +879,12 @@ Usage:
       Write the migration of Rails' Action Text table, which
       has_rich_text reads and writes. The editor is the application's:
       cybertrain importmap pin trix.
+  cybertrain generate action_mailbox
+      Write the migration of Rails' Action Mailbox table and
+      app/mailboxes/application_mailbox.rb (needs generate
+      active_storage: the raw messages are blobs).
+  cybertrain generate mailbox NAME
+      Write app/mailboxes/NAME_mailbox.rb, a mailbox with process.
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,

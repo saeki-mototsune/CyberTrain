@@ -1,6 +1,6 @@
 ---
 description: "Les sorties de CyberTrain : HTTP avec HttpClient (flux, gzip, Server-Sent Events), flux WebSocket.subscribe et e-mail avec Mailer."
-source_sha256: 22d164db93e74617fc9c3ff865ca6f97fba1c4c93f80c31cf808206d8634fbd4
+source_sha256: 4ca9cfbb1f0394ba3ab009c821a9c553bd460c9f569dd1d78c6c1d5e9edb7009
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -808,3 +808,88 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   de partie et de langue, que cette page n’a pas.
 
 La conception&nbsp;: [docs/design.md](../design.md) D27, D57, D98 et D156.
+
+## Recevoir des e-mails
+
+```sh
+cybertrain generate active_storage    # the raw messages are blobs
+cybertrain generate action_mailbox    # Rails' table, app/mailboxes/application_mailbox.rb
+cybertrain generate mailbox support
+cybertrain db migrate
+```
+
+```ruby
+# app/mailboxes/application_mailbox.rb
+class ApplicationMailbox < Cybertrain::Mailbox::Base
+  routing /^support@/i => :support
+  routing "billing@example.com" => :billing
+  routing all: :inbox
+end
+
+# app/mailboxes/support_mailbox.rb
+class SupportMailbox < ApplicationMailbox
+  before_processing :require_customer
+
+  def process
+    customer = Customer.find_by(email: mail.from.first)
+    Ticket.create!(customer_id: customer.id, title: mail.subject, body: mail.decoded)
+  end
+
+  def require_customer
+    return if Customer.where(email: mail.from.first).exists?
+
+    bounce_with Cybertrain::MailMessage.new(to: mail.from.first, from: "support@example.com",
+                                            subject: "Unknown sender", body: "Sign up first.")
+  end
+end
+```
+
+```ruby
+# test/mailboxes/support_mailbox_test.rb
+inbound = receive_inbound_email_from_mail(to: "support@example.com", from: "ann@example.com",
+                                          subject: "Help", body: "It broke.")
+assert inbound.delivered?
+```
+
+Le parcours d’Action Mailbox, sur la table de Rails
+`action_mailbox_inbound_emails` avec le message brut dans sa pièce jointe
+Active Storage `raw_email`&nbsp;: une base de données écrite par l’Action
+Mailbox de Rails se lit telle quelle.
+
+- Un serveur de courrier relaie chaque message vers
+  `POST /rails/action_mailbox/relay/inbound_emails`, l’ingress relay de
+  Rails&nbsp;: HTTP Basic `actionmailbox` et le mot de passe de
+  `CYBERTRAIN_INBOUND_EMAIL_PASSWORD` (`c.inbound_email_password`), le corps
+  étant le message (`Content-Type: message/rfc822`). La commande relay de
+  Rails fonctionne avec lui, comme tout MTA capable de poster un message
+  (Postfix avec curl, le transfert brut d’un service de courrier). Sans
+  mot de passe, le chemin répond 404. Un message déjà reçu (même
+  Message-ID et même somme de contrôle) reçoit 204 sans être stocké de
+  nouveau.
+- Le message est stocké `pending` et routé par une tâche
+  (`./<app> worker`, ou les fils de tâches du serveur)&nbsp;: la première
+  ligne `routing` dont la Regexp correspond à l’un de ses destinataires
+  (To, Cc, Bcc, X-Original-To, Delivered-To), dont la String lui est égale
+  sans tenir compte de la casse, ou `all:`, désigne la mailbox. Ses
+  méthodes `before_processing` s’exécutent, puis `process`, puis ses
+  méthodes `after_processing`. Le message finit `delivered`&nbsp;; `bounced`
+  après `bounce_with` (qui envoie la réponse plus tard) ou `bounced!`, ce
+  qui arrête le traitement quand un callback l’appelle&nbsp;; `failed`
+  quand aucune route ne correspond ou que quelque chose lève une exception.
+- `mail` est un `Cybertrain::InboundMail`&nbsp;: `from`, `to`, `cc`,
+  `recipients`, `subject`, `message_id`, `date`, `text_part`,
+  `html_part`, `attachments` (`filename`, `mime_type`, `decoded`),
+  `decoded`. Les parties texte sont en UTF-8 quand leur charset est UTF-8,
+  US-ASCII, ISO-8859-1 ou windows-1252&nbsp;; tout autre (ISO-2022-JP,
+  Shift_JIS) reste en octets et `converted?` répond false. Un message fait
+  au plus 25 Mio.
+- `receive_inbound_email_from_mail` et `receive_inbound_email_from_source`
+  stockent et routent un message aussitôt, dans le test, comme les
+  helpers de Rails avec leurs tâches exécutées.
+- Non proposés (pour l’instant)&nbsp;: le routage par une lambda ou un nom
+  de méthode, les ingress SendGrid, Mailgun, Mandrill et Postmark,
+  l’incinération (les lignes et les messages bruts restent jusqu’à leur
+  suppression&nbsp;; `inbound_email.destroy` en supprime un),
+  around_processing et les pages du conductor.
+
+La conception&nbsp;: [docs/design.md](../design.md) D169 et D170.
