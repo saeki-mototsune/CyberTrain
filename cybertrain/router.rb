@@ -280,7 +280,7 @@ module Cybertrain
         end
         ctx.route_params = captured
         request.format_extension = route.matched_extension(segments)
-        ctx.params = assemble_params(request, captured)
+        ctx.params = assemble_params(ctx, request, captured)
         route.handler.call(ctx)
         return nil
       end
@@ -357,18 +357,48 @@ module Cybertrain
     # the parse at the Query limits (648 ms against 546 ms for MAX_PAIRS pairs
     # of MAX_DEPTH levels). The Query limits (QueryTooMany, QueryTooDeep)
     # apply per parse call: one for the query string, one for the form body.
-    def assemble_params(request, captured)
+    def assemble_params(ctx, request, captured)
       params = Params.new
       Query.parse_valid(params, request.utf8_query_string)
       Query.parse_valid(params, request.utf8_body) if request.form?
       Multipart.fill(params, request.multipart_form) if request.multipart?
-      JsonBody.fill(params, request) if request.json?
+      fill_json_body(ctx, params, request) if request.json?
       # NOTE(Spinel): not `captured.each { |k, v| ... }` -- captured comes from
       # the nullable Route#match, and with a user-defined #to_s in the program
       # (SafeString) the pair's key reaches Params#set_value as a boxed value
       # and the C build fails. Iterating the keys keeps them typed String.
       captured.each_key { |k| params.set_value(k, captured[k].to_s.dup) }
       params
+    end
+
+    # A JSON body that does not parse, nests too deep or holds too many
+    # values leaves params with the query string and the route's segments,
+    # and its QueryInvalid is kept on ctx for Controller#params to raise:
+    # as in Rails, where the ParseError comes from reading params, the
+    # action's rescue_from decides the answer, and one that never reads
+    # params (it parses request.body itself) runs as for any body. Without
+    # a handler the controller answers 400, as before (docs/design.md
+    # D162). The rescue sits in this method, which does not yield
+    # (spikes/NOTES.md rule 32), one clause a class (rule 47).
+    def fill_json_body(ctx, params, request)
+      JsonBody.fill(params, request)
+      nil
+    rescue QueryMalformed => e
+      Router.keep_params_error(ctx, "Cybertrain::QueryMalformed", e.message)
+    rescue QueryTooDeep => e
+      Router.keep_params_error(ctx, "Cybertrain::QueryTooDeep", e.message)
+    rescue QueryTooMany => e
+      Router.keep_params_error(ctx, "Cybertrain::QueryTooMany", e.message)
+    rescue QueryLimitExceeded => e
+      Router.keep_params_error(ctx, "Cybertrain::QueryLimitExceeded", e.message)
+    rescue QueryInvalid => e
+      Router.keep_params_error(ctx, "Cybertrain::QueryInvalid", e.message)
+    end
+
+    def self.keep_params_error(ctx, class_name, message)
+      ctx.params_error_class = class_name
+      ctx.params_error_message = message
+      nil
     end
 
     def not_found(response)

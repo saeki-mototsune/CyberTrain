@@ -32,6 +32,11 @@ module Cybertrain
     # Whether the request's CSRF token failed while a controller's
     # skip_forgery_protection made CsrfProtection pass the verdict on.
     attr_accessor :forgery_failed
+    # A JSON body that the Router could not take into params (JsonBody
+    # raised a QueryInvalid): the exception's class name and message, `""`
+    # when the body parsed or there was none. Controller#params raises it,
+    # where the action's rescue_from sees it (docs/design.md D162).
+    attr_accessor :params_error_class, :params_error_message
 
     def initialize(request)
       @request = request
@@ -46,6 +51,8 @@ module Cybertrain
       @controller_action = ""
       @error_reported = false
       @forgery_failed = false
+      @params_error_class = ""
+      @params_error_message = ""
     end
 
     # This request's CSP nonce: 16 bytes from SecureRandom, strict Base64,

@@ -4,5 +4,10 @@ ok   a root array goes under _json; a root scalar adds nothing
 ok   a body that is not JSON, too deep or too large is refused
 ok   the Router takes a JSON body into params, after the query string and before the route
 ok   a body of another type is not read as JSON
-ok   a JSON body that does not parse fails the request with QueryMalformed
-7 tests, 22 assertions, 0 failures
+ok   a JSON body that does not parse is routed, its QueryMalformed kept for the controller
+ok   a JSON body past the limits keeps its own class
+ok   an action reads a JSON body that parses through params
+ok   reading params with a body that does not parse answers 400 without a handler
+ok   rescue_from Cybertrain::QueryInvalid answers a body that does not parse
+ok   an action that does not read params runs with a body that does not parse
+12 tests, 34 assertions, 0 failures

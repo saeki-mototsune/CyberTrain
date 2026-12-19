@@ -1,7 +1,10 @@
 # An application/json request body in params (Cybertrain::JsonBody, the
 # Router's assemble_params): the shapes JSON values take as Params, the
-# order of the sources, and the faults that are a 400.
+# order of the sources, and the faults, which Controller#params raises
+# (docs/design.md D162).
 require "cybertrain/router"
+require "cybertrain/controller"
+require "stringio"
 require "cybertrain/test"
 
 def json_params(text)
@@ -91,15 +94,86 @@ test "a body of another type is not read as JSON" do
   assert_equal "room=3 body= page=", ctx.response.body
 end
 
-test "a JSON body that does not parse fails the request with QueryMalformed" do
-  ctx = build_ctx("POST", "/rooms/3/messages", "{", { "content-type" => "application/json" })
-  outcome = begin
-    json_router.call(ctx)
-    "routed"
-  rescue Cybertrain::QueryMalformed
-    "QueryMalformed"
+test "a JSON body that does not parse is routed, its QueryMalformed kept for the controller" do
+  ctx = build_ctx("POST", "/rooms/3/messages?page=q", "{", { "content-type" => "application/json" })
+  json_router.call(ctx)
+  assert_equal "room=3 body= page=q", ctx.response.body
+  assert_equal "Cybertrain::QueryMalformed", ctx.params_error_class
+  assert_equal "request body is not valid JSON", ctx.params_error_message
+end
+
+test "a JSON body past the limits keeps its own class" do
+  deep = +""
+  40.times { deep << "{\"a\":" }
+  deep << "1"
+  40.times { deep << "}" }
+  ctx = build_ctx("POST", "/rooms/3/messages", deep, { "content-type" => "application/json" })
+  json_router.call(ctx)
+  assert_equal "Cybertrain::QueryTooDeep", ctx.params_error_class
+end
+
+# A JSON API's controller: one action reads params, one reads only the body.
+class JsonBodyMessagesController < Cybertrain::Controller
+  def create
+    render plain: "body=#{params.nested(:message)[:body]}"
   end
-  assert_equal "QueryMalformed", outcome
+
+  def raw
+    render plain: "raw=#{request.body}", status: 422
+  end
+end
+
+# The same, with the application's own answer for a body it cannot read.
+class JsonBodyEnvelopeController < JsonBodyMessagesController
+  rescue_from(Cybertrain::QueryInvalid) { |c, e| c.render json: { "error" => e.message }, status: :bad_request }
+end
+
+def json_controller_router(controller)
+  router = Cybertrain::Router.new
+  router.post("/messages", "messages") do |ctx|
+    c = controller == "envelope" ? JsonBodyEnvelopeController.new(ctx) : JsonBodyMessagesController.new(ctx)
+    c.process(:create) { |x| x.create }
+  end
+  router.post("/raw", "raw") do |ctx|
+    c = JsonBodyMessagesController.new(ctx)
+    c.process(:raw) { |x| x.raw }
+  end
+  router
+end
+
+def post_json(controller, path, body)
+  ctx = build_ctx("POST", path, body, { "content-type" => "application/json" })
+  json_controller_router(controller).call(ctx)
+  ctx.response
+end
+
+test "an action reads a JSON body that parses through params" do
+  res = post_json("plain", "/messages", '{"message":{"body":"Hi"}}')
+  assert_equal 200, res.status
+  assert_equal "body=Hi", res.body
+end
+
+test "reading params with a body that does not parse answers 400 without a handler" do
+  saved = Cybertrain.logger
+  sink = StringIO.new
+  Cybertrain.logger = Cybertrain::Logger.new(sink)
+  res = post_json("plain", "/messages", "{")
+  Cybertrain.logger = saved
+  assert_equal 400, res.status
+  assert_includes res.body, "request body is not valid JSON"
+  assert_includes sink.string, "rejected request (400 Bad Request): request body is not valid JSON"
+end
+
+test "rescue_from Cybertrain::QueryInvalid answers a body that does not parse" do
+  res = post_json("envelope", "/messages", "{")
+  assert_equal 400, res.status
+  assert_equal "{\"error\":\"request body is not valid JSON\"}", res.body
+end
+
+test "an action that does not read params runs with a body that does not parse" do
+  res = post_json("plain", "/raw", "{")
+  assert_equal 422, res.status
+  assert_equal "raw={", res.body
 end
 
 Cybertrain::Test.run!

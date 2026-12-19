@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 3aeb128766425e648b3eff35e3798a5cc1a6966c9de78c75dccfdbc83808a2b7
+source_sha256: 7c123ea7638b86e7ebf828a695f7d1070d633294b357764ecc48fead41f7d375
 ---
 # アップグレード
 
@@ -237,6 +237,8 @@ end
 - PLAIN を古い `AUTH=PLAIN` の形でだけ示し、`AUTH` の行に挙げないサーバーは、`Mailer::ProtocolError`（`does not offer AUTH PLAIN`）で拒否されます。
 
 ### 0.5 から：リクエスト
+
+`application/json` のボディは、Rails の JSON パラメーターパーサーと同じく `params` を埋めるようになりました（[クエリ文字列とボディ](requests.md#query-strings-and-bodies)）。0.5 ではアクションに任されていて、アクションが `request.body` を読んでいました。解析できないボディは、もうアクションだけでは答えられません：`params` を読むと `Cybertrain::QueryInvalid`（`QueryMalformed`）が上がり、`rescue_from` があればそれが答え、無ければプレーンテキストの 400 です。`request.body` を自分で解析して壊れたボディに独自のエラーで答える API は、`params` を読まないアクションではそのまま答え続けます。`params` を読むアクション（ルートの `:id` も含む）では、その答えを保つために `rescue_from Cybertrain::QueryInvalid` を足してください。`rescue_from StandardError` も、どのサブクラスでも受けるのと同じくこれを受けます。
 
 `Vary: Accept` は、Rails と同じく応答を描画するときに付くようになり、`after_action` の後には付かなくなりました（[フォーマットと `respond_to`](requests.md#formats-and-respond_to)）。`after_action` は `response.drop_header("Vary")` でこれを外せます。`head` や `redirect_to` で答えた応答や、何も描画しない `rescue_from` ハンドラーが答えた応答には、もう付きません。そこにこのヘッダーを期待していたテストは変わります。
 

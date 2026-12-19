@@ -440,6 +440,18 @@ methods and the error classes are the same. Three things differ:
 
 ### From 0.5: requests
 
+An `application/json` body fills `params` now, as Rails' JSON parameter
+parser does ([Query strings and bodies](requests.md#query-strings-and-bodies)).
+In 0.5 it was left to the action, which read `request.body`. One that does
+not parse is no longer the action's to answer alone: reading `params`
+raises `Cybertrain::QueryInvalid` (`QueryMalformed`), which a `rescue_from`
+answers and is otherwise a 400 in plain text. An API that parses
+`request.body` itself and answers a broken body with its own error keeps
+doing so in an action that does not read `params`; where the action reads
+`params` (a route's `:id` included), add `rescue_from
+Cybertrain::QueryInvalid` to keep that answer. A `rescue_from StandardError`
+takes it too, as it takes any subclass.
+
 `Vary: Accept` is now added when the response is rendered, as in Rails,
 and no longer after the `after_action`s
 ([Formats and `respond_to`](requests.md#formats-and-respond_to)). An
