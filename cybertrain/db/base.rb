@@ -48,6 +48,19 @@ module Cybertrain
       !current.nil? && current.held_index < 0
     end
 
+    # Whether a framework table that {Dialect.framework_table_install}
+    # found or created now stays for this {generation}: outside a
+    # transaction, or on a dialect whose DDL is not transactional (MySQL,
+    # which refuses the CREATE inside a transaction, so the table was
+    # there already; inside a transactional test, D165, it was created
+    # before the test's BEGIN). What the framework's modules ask before
+    # they remember that their table is installed.
+    # @return [Boolean]
+    # @api private
+    def self.install_lasts?
+      outside_transaction? || !Dialect.transactional_ddl?
+    end
+
     # Whether the calling thread is outside any transaction the
     # application opened: {outside_transaction?}, except that a
     # transactional test's own transaction (D165) does not count. What

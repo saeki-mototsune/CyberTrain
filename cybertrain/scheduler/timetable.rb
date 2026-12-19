@@ -37,7 +37,7 @@ module Cybertrain
         DB.with { |c| DB::Dialect.framework_table_install(c, TABLE, DB::Dialect.timetable_table_sql) }
         # A CREATE inside a transaction that rolls back is undone, so only
         # one outside a transaction is remembered (as Job.install! does).
-        @installed_generation = DB.generation if DB.outside_transaction?
+        @installed_generation = DB.generation if DB.install_lasts?
         nil
       end
 
