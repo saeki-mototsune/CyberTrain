@@ -155,6 +155,46 @@ module Cybertrain
     # True inside `cybertrain test`'s program (Test.bundled!): run! at the
     # end of a top-level-form file then does nothing.
     @bundled = false
+    # Transactional tests (docs/design.md D165): the setting for every
+    # test, the settings of single test classes (`self.use_transactional_tests
+    # = false` in a class body), and the class of the test being run ("" for
+    # a top-level case).
+    @use_transactional_tests = false
+    @transactional_classes = { "" => false }
+    @transactional_classes.delete("")
+    @case_class = ""
+
+    # Whether each test runs in a transaction rolled back after it,
+    # instead of an emptied database (D165). Off by default; on for every
+    # test with `Cybertrain::Test.use_transactional_tests = true` (or
+    # `ActiveSupport::TestCase.use_transactional_tests = true`) in
+    # test/test_helper.rb, after `require "cybertrain/test_help"`.
+    # @return [Boolean]
+    # @api public
+    def self.use_transactional_tests = @use_transactional_tests
+
+    # @param value [Boolean]
+    # @return [Boolean]
+    # @api public
+    def self.use_transactional_tests=(value)
+      @use_transactional_tests = value
+    end
+
+    # One test class's setting (Test::Base.use_transactional_tests=).
+    # @api private
+    def self.set_class_transactional(name, value)
+      @transactional_classes[name] = value
+      nil
+    end
+
+    # Whether the test being run is transactional: its class's own
+    # setting, else {use_transactional_tests}.
+    # @api private
+    def self.transactional_case?
+      return @transactional_classes[@case_class] if @transactional_classes.key?(@case_class)
+
+      @use_transactional_tests
+    end
 
     # Marks this program as the bundle `cybertrain test` compiles (gen's
     # gen/tests.rb calls it before requiring the test files): {run!} then
@@ -365,6 +405,7 @@ module Cybertrain
     # @return [Boolean]
     # @api public
     def self.before_case(t)
+      @case_class = t.class.name
       return false unless case_begin
 
       t.setup
@@ -447,6 +488,7 @@ module Cybertrain
     # @return [nil]
     # @api private
     def self.run_top_level_case(c)
+      @case_class = ""
       if top_level_setup(c.top_file)
         run_body(c) { c.block.call }
       end

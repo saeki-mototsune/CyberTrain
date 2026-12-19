@@ -26,9 +26,12 @@
 # load. Without CYBERTRAIN_ENCRYPTION_KEY the load is refused, before the
 # database is touched, naming the columns and the variable.
 #
-# Not Rails' transactional tests: every table's rows are deleted instead
-# (docs/design.md D82 says why: no savepoints, other connections, and the
-# framework's CREATE TABLE IF NOT EXISTS would roll back). Each transaction is on one connection, with
+# By default not Rails' transactional tests: every table's rows are deleted
+# instead (docs/design.md D82 says why). With
+# Test.use_transactional_tests on (D165), the clear and the load run only
+# when the database may not hold exactly the fixtures, and each test then
+# runs in DB.begin_test_transaction's transaction, rolled back after it.
+# Each clear-and-load transaction is on one connection, with
 # `PRAGMA foreign_keys = OFF` around it (a no-op inside a transaction, so
 # it brackets the BEGIN and the COMMIT).
 #
@@ -157,10 +160,40 @@ module Cybertrain
       #   encrypted and CYBERTRAIN_ENCRYPTION_KEY is not set (nothing is
       #   deleted)
       def self.clear_and_load_fixtures!(tables, sql, counts, encrypted_counts, encrypted, columns)
-        Database.refuse_unless_test_database
-        payloads = Database.fixture_payloads(encrypted, columns)
-        now = Cybertrain::Model.now_string
-        DB.with { |c| Database.reset_on(c, true, tables, sql, counts, now, encrypted_counts, payloads) }
+        transactional = Cybertrain::Test.transactional_case?
+        unless transactional && @fixtures_clean
+          Database.refuse_unless_test_database
+          payloads = Database.fixture_payloads(encrypted, columns)
+          now = Cybertrain::Model.now_string
+          DB.with { |c| Database.reset_on(c, true, tables, sql, counts, now, encrypted_counts, payloads) }
+          @loads += 1
+        end
+        # A test that is not transactional changes the rows for good.
+        @fixtures_clean = transactional
+        return nil unless transactional
+
+        DB.begin_test_transaction
+        Cybertrain::Test.after_this_case(-> { Database.end_test_transaction })
+        nil
+      end
+
+      # Whether the database holds exactly the fixtures: true after a load
+      # that a transactional test then rolled back to (D165), so the next
+      # transactional test skips the clear and the load.
+      @fixtures_clean = false
+      @loads = 0
+
+      # How many times {clear_and_load_fixtures!} cleared and loaded.
+      # @api private
+      def self.loads = @loads
+
+      # The end of a transactional test (D165): its transaction rolled back.
+      # When something committed it during the test (a COMMIT by hand, a
+      # CREATE TABLE on MySQL), the next test clears and loads again.
+      # @return [nil]
+      # @api private
+      def self.end_test_transaction
+        @fixtures_clean = false unless DB.rollback_test_transaction
         nil
       end
 

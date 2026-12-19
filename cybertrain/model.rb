@@ -1716,7 +1716,7 @@ module Cybertrain
 
       # As Rails, a touch runs the transaction callbacks (D139): in a
       # transaction of its own when none is open.
-      if transactional_record__sti? && Cybertrain::DB.outside_transaction?
+      if transactional_record__sti? && Cybertrain::DB.outside_app_transaction?
         Cybertrain::DB.transaction { |_c| touch_columns__touch(touched, time) }
       else
         touch_columns__touch(touched, time)
@@ -2124,7 +2124,7 @@ module Cybertrain
     # BEGIN sent through Connection#begin! has no such end).
     def note_write__transaction(action)
       return nil unless transactional_record__sti?
-      return nil if Cybertrain::DB.outside_transaction?
+      return nil if Cybertrain::DB.outside_app_transaction?
 
       if @action__transaction == ""
         @action__transaction = action

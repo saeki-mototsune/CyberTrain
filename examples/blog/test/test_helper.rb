@@ -4,6 +4,7 @@ require "cybertrain/test_help"
 
 class ActiveSupport::TestCase
   fixtures :all
+  self.use_transactional_tests = true
 
   # Helper methods used by all tests go here.
 end
