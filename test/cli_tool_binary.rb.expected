@@ -6,6 +6,7 @@ ok   sources are not known past a require that cannot be followed, a missing ent
 ok   the framework's gen and db programs are ones whose sources are known
 ok   a tool is fresh after its build until a file it is compiled from changes
 ok   gen is stale after a migration changed the schema, not after its own output
+ok   a copy of the application with its times kept runs the tool it was copied with
 ok   a tool is stale when its record is missing or differs from what it would be built from now
 ok   a build whose record no longer holds starts without the binary; a first build keeps what spin has
 ok   a source edited while the tool was built is newer than the record
@@ -29,4 +30,4 @@ run:  cd dist && ./shop migrate && ./shop
 ok   build, test and server after db migrate run gen as it is, until a file gen is compiled from changes
 warning: gen/views.rb still holds the embedded views; run spin run gen
 ok   cybertrain build stops at a gen that cannot be built, and still restores gen/views.rb
-18 tests, 215 assertions, 0 failures
+19 tests, 224 assertions, 0 failures

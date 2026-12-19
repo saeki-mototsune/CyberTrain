@@ -49,7 +49,6 @@ insert bin/db.rb (require "cybertrain/mailer", require "cybertrain/mailer/later"
 insert config/deploy.yml (the worker role, uncommented)
 
 next:
-  spin run gen           # writes gen/mailers.rb (the class methods and with)
   cybertrain test        # test/mailers/user_mailer_test.rb among the others
 ok   generate mailer user welcome writes the class with one action ending in mail
 ok   the views, the application mailer and the layouts
@@ -70,7 +69,6 @@ identical bin/db.rb (require "cybertrain/mailer", require "cybertrain/mailer/lat
 identical config/deploy.yml (the worker role)
 
 next:
-  spin run gen           # writes gen/mailers.rb (the class methods and with)
   cybertrain test        # test/mailers/admin/notice_mailer_test.rb among the others
 ok   a second mailer leaves the application mailer and the layouts alone, a namespace nests
 error: 'params' is a method of every mailer: give the action another name
@@ -91,7 +89,6 @@ identical bin/db.rb (require "cybertrain/mailer", require "cybertrain/mailer/lat
 identical config/deploy.yml (the worker role)
 
 next:
-  spin run gen           # writes gen/mailers.rb (the class methods and with)
   cybertrain test        # test/mailers/user_mailer_test.rb among the others
 error: usage: cybertrain generate mailer NAME [action ...] [--force]
 ok   refusals: a reserved action, a bad name, an existing file without --force

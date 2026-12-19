@@ -41,7 +41,6 @@ create app/helpers/prices_helper.rb
 create test/helpers/prices_helper_test.rb
 
 next:
-  spin run gen           # includes the module into the app's helpers
   cybertrain test        # test/helpers/prices_helper_test.rb among the others
 ok   generate helper prices writes an empty PricesHelper and a test
 ok   the helper test is in the class form
@@ -50,7 +49,6 @@ create app/helpers/admin/users_helper.rb
 create test/helpers/admin/users_helper_test.rb
 
 next:
-  spin run gen           # includes the module into the app's helpers
   cybertrain test        # test/helpers/admin/users_helper_test.rb among the others
 ok   a namespaced helper is nested in its module
 error: app/helpers/prices_helper.rb already exists (pass --force to overwrite it)
@@ -58,13 +56,11 @@ force app/helpers/prices_helper.rb
 identical test/helpers/prices_helper_test.rb
 
 next:
-  spin run gen           # includes the module into the app's helpers
   cybertrain test        # test/helpers/prices_helper_test.rb among the others
 identical app/helpers/prices_helper.rb
 identical test/helpers/prices_helper_test.rb
 
 next:
-  spin run gen           # includes the module into the app's helpers
   cybertrain test        # test/helpers/prices_helper_test.rb among the others
 ok   an existing, different file is refused unless --force
 error: bad helper name '9lives'

@@ -1,5 +1,5 @@
 ---
-source_sha256: 2d333dda9d7db6901a3fc1bd63ff26bdcad3f1b3fe9cedd6a7b1faa6f528fb6d
+source_sha256: 94d60c09e877db144850e8d4f51f321ce35f54e8481ab15ed7f9d65d66b20501
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -906,8 +906,9 @@ et charge `config/deploy.yml` avec Kamal.
 <!-- list: points know -->
 - Les sessions ne contiennent que des String, dans un cookie chiffré.
 - SQLite via la FFI de Spinel, ou MySQL 8.0&nbsp;; une seule par build.
-- Pas de backtraces&nbsp;: les erreurs affichent la classe, le message, la
-  ligne de requête et le nom/la ligne du template.
+- Une seule frame de backtrace&nbsp;: les erreurs affichent la classe, le
+  message, la ligne du `raise`, la ligne de requête et le nom/la ligne du
+  template.
 - Un attribut mal orthographié dans une vue lève une erreur
   (`undefined method 'titel' for Article`)&nbsp;; une colonne qui contient
   `nil` s’affiche vide.

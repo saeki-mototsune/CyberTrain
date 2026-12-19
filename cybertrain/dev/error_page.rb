@@ -12,9 +12,11 @@ require "cybertrain/cast"
 module Cybertrain
   module Dev
     # Development-only diagnostics, outermost in the stack. An exception
-    # from the app becomes a 500 page naming its class, message, the request
-    # line and, for template errors ("posts/show.html.erb:12: ..."), the
-    # template and line, and the request's parameters (the params tree the
+    # from the app becomes a 500 page naming its class, message, where it
+    # was raised (its backtrace: the raise point's frame alone in a Spinel
+    # release build, every frame under CRuby and in a `--debug` build), the
+    # request line and, for template errors ("posts/show.html.erb:12: ..."),
+    # the template and line, and the request's parameters (the params tree the
     # Router built, and a JSON body), with the values of filtered names
     # (Config#filter_parameters) shown as "[FILTERED]". While the last
     # rebuild failed, every HTML response also carries a banner with the
@@ -36,6 +38,10 @@ module Cybertrain
 
       # The largest JSON body the page parses for its dump, 1 MiB.
       MAX_DUMP_BODY_BYTES = 1_048_576
+
+      # Frames of the backtrace the page shows; a CRuby backtrace through
+      # the middleware stack runs to dozens.
+      MAX_BACKTRACE_LINES = 20
 
       def initialize(app, rebuilder = nil, status = nil)
         super(app)
@@ -134,11 +140,11 @@ module Cybertrain
         response = ctx.response
         response.reset_to(500)
         response.content_type = "text/html; charset=utf-8"
-        response.body = error_html(ctx, error.class.name, error.message)
+        response.body = error_html(ctx, error.class.name, error.message, ErrorPage.backtrace_lines(error))
         nil
       end
 
-      def error_html(ctx, class_name, message)
+      def error_html(ctx, class_name, message, trace)
         request = ctx.request
         path = ParameterFilter.filter_path(request.path)
         target = request.query_string.empty? ? path : "#{path}?#{ParameterFilter.filter_query(request.query_string)}"
@@ -149,6 +155,7 @@ module Cybertrain
         html << "</head>\n<body>\n<main>\n"
         html << "<h1>" << Html.escape(class_name) << "</h1>\n"
         html << "<pre class=\"message\">" << Html.escape(message) << "</pre>\n"
+        html << "<pre class=\"backtrace\">" << Html.escape(trace.join("\n")) << "</pre>\n" unless trace.empty?
         html << "<p class=\"request\">" << Html.escape("#{request.method} #{target} #{request.http_version}") << "</p>\n"
         location = ErrorPage.template_location(message)
         unless location.empty?
@@ -162,6 +169,20 @@ module Cybertrain
         html << "<pre class=\"json\">JSON body: " << Html.escape(json) << "</pre>\n" unless json.empty?
         html << "</main>\n</body>\n</html>\n"
         html
+      end
+
+      # The first MAX_BACKTRACE_LINES lines of error's backtrace; empty when
+      # it has none (an exception a builtin method raised in a Spinel
+      # release build, whose backtrace is `[]`).
+      # @param error [StandardError]
+      # @return [Array<String>]
+      def self.backtrace_lines(error)
+        lines = Array.new(0) { "" }
+        trace = error.backtrace
+        return lines if trace.nil?
+
+        trace.each { |line| lines << line.to_s if lines.size < MAX_BACKTRACE_LINES }
+        lines
       end
 
       # The request's JSON body, parsed and dumped with filtered values
