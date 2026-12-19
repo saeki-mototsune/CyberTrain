@@ -28,9 +28,13 @@ class AssetsTest < ActionDispatch::IntegrationTest
   test "the import map pins Turbo and the application entry point, with the CSP nonce" do
     get "/articles"
     page = response
-    turbo = "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
-    assert_includes page.body, "\"@hotwired/turbo\":\"#{turbo}\""
+    digest = BlogTestHelper.text_after(page.body, "\"@hotwired/turbo\":\"/assets/@hotwired/turbo-", ".js\"")
+    assert BlogTestHelper.hex8?(digest), "expected Turbo served digested from vendor/javascript, got #{digest.inspect}"
+    turbo = "/assets/@hotwired/turbo-#{digest}.js"
     assert_includes page.body, "<link rel=\"modulepreload\" href=\"#{turbo}\""
+    get turbo
+    assert_response :ok
+    assert_includes response.body, "Turbo 8.0.12"
     app = BlogTestHelper.text_after(page.body, "\"application\":\"/assets/application-", ".js\"")
     assert BlogTestHelper.hex8?(app), "expected the application entry point digested, got #{app.inspect}"
     get "/assets/application-#{app}.js"
@@ -43,7 +47,7 @@ class AssetsTest < ActionDispatch::IntegrationTest
     assert_includes page.body, "<script type=\"module\" nonce=\"#{nonce}\">import \"application\"</script>"
     csp = page.header("Content-Security-Policy").to_s
     assert_includes csp, "default-src 'self'"
-    assert_includes csp, "script-src 'self' https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/ 'nonce-#{nonce}'"
+    assert_includes csp, "script-src 'self' 'nonce-#{nonce}'"
     assert_includes csp, "style-src 'self' 'nonce-#{nonce}'"
     assert_includes csp, "img-src 'self' data:"
 
