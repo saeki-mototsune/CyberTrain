@@ -42,7 +42,6 @@ create app/components/card_component.html.erb
 create test/components/card_component_test.rb
 
 next:
-  spin run gen           # writes gen/components.rb
   cybertrain test        # test/components/card_component_test.rb among the others
 ok   generate component card title value:integer writes the class with one keyword per attribute
 ok   the template prints each attribute, then the content
@@ -53,7 +52,6 @@ create app/components/admin/user_row_component.html.erb
 create test/components/admin/user_row_component_test.rb
 
 next:
-  spin run gen           # writes gen/components.rb
   cybertrain test        # test/components/admin/user_row_component_test.rb among the others
 ok   a namespaced component is nested in its module
 error: app/components/card_component.rb already exists (pass --force to overwrite it)
@@ -62,14 +60,12 @@ force app/components/card_component.html.erb
 force test/components/card_component_test.rb
 
 next:
-  spin run gen           # writes gen/components.rb
   cybertrain test        # test/components/card_component_test.rb among the others
 identical app/components/card_component.rb
 identical app/components/card_component.html.erb
 identical test/components/card_component_test.rb
 
 next:
-  spin run gen           # writes gen/components.rb
   cybertrain test        # test/components/card_component_test.rb among the others
 ok   an existing, different file is refused unless --force
 error: 'content' is a name Cybertrain::Component already uses; pick another attribute

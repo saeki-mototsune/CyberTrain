@@ -596,7 +596,6 @@ module Cybertrain
         Helper.generate(".", args[0], argv.include?("--force"))
         puts ""
         puts "next:"
-        puts "  spin run gen           # includes the module into the app's helpers"
         puts "  cybertrain test        # test/helpers/#{Inflector.underscore(args[0]).delete_suffix("_helper")}_helper_test.rb among the others"
       when "component"
         args = without_flag(argv[2, argv.size - 2], "--force")
@@ -605,7 +604,6 @@ module Cybertrain
         Component.generate(".", args[0], args[1, args.size - 1], argv.include?("--force"))
         puts ""
         puts "next:"
-        puts "  spin run gen           # writes gen/components.rb"
         puts "  cybertrain test        # test/components/#{Inflector.underscore(args[0]).delete_suffix("_component")}_component_test.rb among the others"
       when "job"
         rest = argv[2, argv.size - 2]
@@ -615,7 +613,6 @@ module Cybertrain
         Job.generate(".", args[0], Job.retry_specs(rest), argv.include?("--force"))
         puts ""
         puts "next:"
-        puts "  spin run gen           # writes gen/jobs.rb (perform_later and the retry arms)"
         puts "  cybertrain test        # test/jobs/#{Inflector.underscore(args[0]).delete_suffix("_job")}_job_test.rb among the others"
       when "mailer"
         rest = argv[2, argv.size - 2]
@@ -625,7 +622,6 @@ module Cybertrain
         Mailer.generate(".", args[0], args[1, args.size - 1], argv.include?("--force"))
         puts ""
         puts "next:"
-        puts "  spin run gen           # writes gen/mailers.rb (the class methods and with)"
         puts "  cybertrain test        # test/mailers/#{Inflector.underscore(args[0]).delete_suffix("_mailer")}_mailer_test.rb among the others"
       when "task"
         args = without_flag(argv[2, argv.size - 2], "--force")
@@ -635,7 +631,6 @@ module Cybertrain
         namespace = Inflector.underscore(args[0])
         puts ""
         puts "next:"
-        puts "  spin run gen           # writes gen/tasks/#{namespace}.rb"
         puts "  cybertrain test        # test/tasks/#{namespace}_test.rb among the others"
       else
         raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, " \

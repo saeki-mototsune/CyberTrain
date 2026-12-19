@@ -9,6 +9,7 @@
 # the test run's alone. Plain Ruby: runs under CRuby (the gem) and compiles
 # under Spinel (bin/cybertrain.rb).
 require "cybertrain/shell"
+require "cybertrain/crypto"
 require "cybertrain/test_files"
 require "cybertrain/test/args"
 require "cybertrain/cli/templates"
@@ -22,6 +23,9 @@ module Cybertrain
       # The application's top-level directories whose files are no input of
       # the bundle: build output, the release, scratch files, data.
       SKIPPED = ["build", "dist", "tmp", "storage"].freeze
+      # gen's output, at the application's top level: an input by content
+      # (the record holds each file's digest), not by mtime.
+      GENERATED = "gen".freeze
       # The extension of the files the bundle is compiled from: Ruby alone.
       # What gen reads of another kind reaches the compiler as Ruby that gen
       # writes only when its content changes, and gen runs before the
@@ -137,7 +141,13 @@ module Cybertrain
       # What a bundle is built from besides its sources' contents: the
       # compile command, the `spin flags` output (which framework checkout
       # and which load path), each framework root's cybertrain/version.rb,
-      # spin.toml and spin.lock as they are, and the paths of test/**/*.rb.
+      # spin.toml and spin.lock as they are, the paths of test/**/*.rb, and
+      # each gen/**/*.rb with the digest of its content. gen's output is
+      # compared by content, not by time: `cybertrain build` writes
+      # gen/views.rb and gen/assets.rb with the views embedded and then as
+      # they were, the same text with a new mtime, and the bundle would be
+      # compiled again after every build (gen runs before the check, so
+      # the files are what this run compiles).
       # A different record (another framework version or checkout, a
       # repointed dependency, a file under test/ added or deleted, which
       # no mtime shows: a test's `require_relative` of a deleted file must
@@ -157,7 +167,32 @@ module Cybertrain
         paths = Array.new(0) { "" }
         TestFiles.walk(root, "test", paths)
         paths.sort.each { |path| out << path << "\n" }
+        out << "gen files:\n"
+        generated = Array.new(0) { "" }
+        ruby_under(root, "gen", generated)
+        generated.sort.each do |path|
+          out << path << " " << Crypto.hex(Digest::SHA256.digest(File.read("#{root}/#{path}"))) << "\n"
+        end
         out
+      end
+
+      # Adds to out the *.rb files under root/rel, as paths from root; dot
+      # entries are passed over, as {newer_under?} passes them.
+      def self.ruby_under(root, rel, out)
+        dir = "#{root}/#{rel}"
+        return nil unless File.directory?(dir)
+
+        Dir.children(dir).each do |entry|
+          next if entry.start_with?(".")
+
+          child = "#{rel}/#{entry}"
+          if File.directory?("#{root}/#{child}")
+            ruby_under(root, child, out)
+          elsif entry.end_with?(".rb")
+            out << child
+          end
+        end
+        nil
       end
 
       # path's contents, or "(none)\n".
@@ -189,7 +224,8 @@ module Cybertrain
       # (binary + ".inputs", written by {compile_bundle}) is missing, the record
       # differs from {inputs_record} now, or an input is newer than the
       # record (the compile's start): a *.rb of the
-      # application (outside build/, dist/, tmp/, storage/ and dot
+      # application (outside build/, dist/, tmp/, storage/, gen/, whose
+      # files the record holds by content, and dot
       # directories), the framework's cybertrain.rb and cybertrain/**/*.rb
       # (the framework root is the `-I` of `spin flags` that is not the
       # application), or a toolchain file of `spin flags --deps`.
@@ -245,7 +281,7 @@ module Cybertrain
 
         Dir.children(dir).each do |entry|
           next if entry.start_with?(".")
-          next if top && SKIPPED.include?(entry)
+          next if top && (SKIPPED.include?(entry) || entry == GENERATED)
 
           child = rel.empty? ? entry : "#{rel}/#{entry}"
           path = "#{base}/#{child}"

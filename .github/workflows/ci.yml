@@ -165,6 +165,7 @@ jobs:
       framework: ${{ steps.decide.outputs.framework }}
       cruby_preview: ${{ steps.decide.outputs.cruby_preview }}
       preview_e2e: ${{ steps.decide.outputs.preview_e2e }}
+      mysql_blog: ${{ steps.decide.outputs.mysql_blog }}
       macos: ${{ steps.decide.outputs.macos }}
       setup_action: ${{ steps.decide.outputs.setup_action }}
       e2e: ${{ steps.decide.outputs.e2e }}
@@ -210,21 +211,28 @@ jobs:
           fi
           # A push to main is a merged pull request, whose own run already
           # ran the end-to-end legs on the same merge (pull/N/merge): they
-          # are not run again there. Every other job still runs on main
-          # (framework-tests saves the binaries pull requests restore).
+          # are not run again there. Nor are preview-e2e and mysql-blog,
+          # for the same reason: each compiles examples/blog in a scratch
+          # copy, keeps nothing a later run reads, and ran on the pull
+          # request under the same verdict (about 31 runner-minutes a
+          # merge). Every other job still runs on main (framework-tests and
+          # mysql-tests save the binaries pull requests restore).
           main_push=false
           if [ "$EVENT" = push ] && [ "$REF_NAME" = main ]; then main_push=true; fi
           if [ -z "$base" ]; then
             echo "no base commit to compare with: every job"
             e2e=true
+            scratch=true
             if [ "$main_push" = true ]; then
-              echo "a push to main: the end-to-end legs ran on the pull request"
+              echo "a push to main: the end-to-end legs, preview-e2e and mysql-blog ran on the pull request"
               e2e=false
+              scratch=false
             fi
             {
               echo "framework=true"
               echo "cruby_preview=true"
-              echo "preview_e2e=true"
+              echo "preview_e2e=$scratch"
+              echo "mysql_blog=$scratch"
               echo "macos=true"
               echo "setup_action=true"
               echo "e2e=$e2e"
@@ -240,8 +248,8 @@ jobs:
             framework=$(sed -n 's/^framework=//p' "$RUNNER_TEMP/decided")
             sed -i "s/^macos=.*/macos=true/; s/^setup_action=.*/setup_action=true/; s/^e2e=.*/e2e=$framework/" "$RUNNER_TEMP/decided"
             if [ "$main_push" = true ]; then
-              echo "a push to main: the end-to-end legs ran on the pull request"
-              sed -i 's/^e2e=.*/e2e=false/' "$RUNNER_TEMP/decided"
+              echo "a push to main: the end-to-end legs, preview-e2e and mysql-blog ran on the pull request"
+              sed -i 's/^e2e=.*/e2e=false/; s/^preview_e2e=.*/preview_e2e=false/' "$RUNNER_TEMP/decided"
             fi
           else
             if [ "$MACOS_LABEL" = true ]; then
@@ -253,6 +261,10 @@ jobs:
               sed -i 's/^e2e=.*/e2e=true/' "$RUNNER_TEMP/decided"
             fi
           fi
+          # mysql-blog runs when the framework's jobs do, but not on main.
+          mysql_blog=$(sed -n 's/^framework=//p' "$RUNNER_TEMP/decided")
+          if [ "$main_push" = true ]; then mysql_blog=false; fi
+          echo "mysql_blog=$mysql_blog" >> "$RUNNER_TEMP/decided"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/decided"
 
   # The API reference (YARD, published with the site) must build without
@@ -459,8 +471,10 @@ jobs:
       # `new` is what script/test-bundle wrote: how many binaries (the
       # bundle counting as one) this run compiled. A run that reused them
       # all saves nothing.
+      # always(): also for a run cancelled by a newer push, or timed out,
+      # once script/test-bundle has stored the bundle it compiled.
       - name: Save the test binaries
-        if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
@@ -526,8 +540,10 @@ jobs:
           spinel --version
           script/test-bundle --fallback --shard --macos ${{ matrix.shard }} ${{ strategy.job-total }}
 
+      # always(): also for a run cancelled by a newer push, or timed out,
+      # once script/test-bundle has stored the bundle it compiled.
       - name: Save the test binaries
-        if: ${{ !cancelled() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
+        if: ${{ always() && github.ref_type != 'tag' && steps.tests.outputs.new != '' && steps.tests.outputs.new != '0' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/test-binaries
@@ -667,7 +683,7 @@ jobs:
 
   mysql-blog:
     needs: changes
-    if: needs.changes.outputs.framework == 'true'
+    if: needs.changes.outputs.mysql_blog == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     services:
