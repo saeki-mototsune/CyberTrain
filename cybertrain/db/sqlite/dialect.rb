@@ -403,6 +403,16 @@ module Cybertrain
 
       # --- The framework's own tables -------------------------------------------
 
+      # Nothing: SQLite's CREATE TABLE joins the open transaction, so a
+      # framework table is created inside a test's transaction (D165) and
+      # rolled back with it. MySQL creates the missing ones first.
+      # @param conn [Cybertrain::DB::Connection]
+      # @return [nil]
+      # @api private
+      def self.prepare_test_transaction(conn)
+        nil
+      end
+
       # Creates a framework table (Job::Store, Cache, Lease, Stream,
       # Scheduler::Timetable, WebSocket::FeedTable call it from install!)
       # with `script`, its `<service>_table_sql`: CREATE ... IF NOT EXISTS

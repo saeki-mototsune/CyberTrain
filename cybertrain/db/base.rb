@@ -66,6 +66,9 @@ module Cybertrain
     @test_index = -1
     @test_levels = 0
     @test_pool = nil
+    # The connection generation whose framework tables were prepared for
+    # test transactions (Dialect.prepare_test_transaction; -1: none yet).
+    @test_tables_generation = -1
 
     # Opens the transaction a transactional test runs in, on a connection
     # this thread holds until {rollback_test_transaction}: everything the
@@ -84,6 +87,12 @@ module Cybertrain
       raise Error, "begin_test_transaction: a test transaction is already open" if @test_index >= 0
       raise Error, "begin_test_transaction: this thread is inside a transaction" if current.held_index >= 0
 
+      # MySQL: the framework's tables first, outside the transaction (once
+      # per connection generation).
+      if @test_tables_generation != @generation
+        with { |c| Dialect.prepare_test_transaction(c) }
+        @test_tables_generation = @generation
+      end
       conn = current.checkout_transaction
       begin
         conn.begin!

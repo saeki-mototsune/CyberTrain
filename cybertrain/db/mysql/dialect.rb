@@ -735,6 +735,25 @@ module Cybertrain
       # table that exists. docs/compatibility.md has the ALTER TABLE
       # statements that bring one up to date.
 
+      # Creates the framework's tables that are missing before a test's
+      # transaction begins (D165): a CREATE TABLE inside it would commit it,
+      # so {framework_table_install} refuses one there, and a feature first
+      # used during a transactional test (the cache's rate-limit rows that
+      # cybertrain/test_help clears before every test, a broadcast, a job)
+      # would fail.
+      # @param conn [Cybertrain::DB::Connection]
+      # @return [nil]
+      # @api private
+      def self.prepare_test_transaction(conn)
+        framework_table_install(conn, "cybertrain_jobs", job_table_sql)
+        framework_table_install(conn, "cybertrain_cache", cache_table_sql)
+        framework_table_install(conn, "cybertrain_leases", lease_table_sql)
+        framework_table_install(conn, "cybertrain_messages", stream_table_sql)
+        framework_table_install(conn, "cybertrain_schedules", timetable_table_sql)
+        framework_table_install(conn, "cybertrain_feeds", feed_table_table_sql)
+        nil
+      end
+
       # Creates a framework table from `script` (its `<service>_table_sql`)
       # when `table` is missing. A CREATE TABLE commits the open transaction
       # in MySQL, even IF NOT EXISTS on a table that is there, so nothing is
