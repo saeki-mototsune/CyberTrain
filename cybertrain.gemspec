@@ -43,6 +43,7 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/authentication_tests.rb",
     "cybertrain/cli/line_diff.rb",
     "cybertrain/cli/attachment.rb",
+    "cybertrain/cli/active_storage.rb",
     "cybertrain/cli/helper.rb",
     "cybertrain/cli/component.rb",
     "cybertrain/cli/job.rb",

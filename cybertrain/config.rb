@@ -589,6 +589,38 @@ module Cybertrain
       nil
     end
 
+    # The directory has_one_attached / has_many_attached keep their files
+    # in (cybertrain/storage, docs/design.md D166), `"storage"`, laid out as
+    # Rails' Disk service lays out its root (`storage/ab/cd/<key>`), so a
+    # Rails application's files can be taken over. `cybertrain test` gives
+    # its tests `tmp/test_storage`, emptied when the tests start, unless
+    # config/app.rb assigns it.
+    # @return [String]
+    # @api public
+    attr_reader :storage_root
+
+    # Sets {#storage_root}, and records that it was given.
+    # @param value [String]
+    # @api public
+    def storage_root=(value)
+      @storage_root = value
+      @storage_root_given = true
+    end
+
+    # Whether {#storage_root} was assigned.
+    # @return [Boolean]
+    # @api private
+    def storage_root_given? = @storage_root_given
+
+    # Sets {#storage_root} to `value` unless an assignment gave it.
+    # @param value [String]
+    # @return [nil]
+    # @api private
+    def storage_root_unless_given(value)
+      @storage_root = value unless @storage_root_given
+      nil
+    end
+
     # Whether {HttpClient} may connect to addresses that are not public
     # (loopback, private, link-local, CGNAT, multicast, ...; see
     # Net::Address), `false`, from `CYBERTRAIN_HTTP_ALLOW_PRIVATE` (`1` or
@@ -1452,6 +1484,8 @@ module Cybertrain
       @max_multipart_parts = 128
       @upload_root = "storage/uploads"
       @upload_root_given = false
+      @storage_root = "storage"
+      @storage_root_given = false
       @http_allow_private = Config.flag_text?(ENV["CYBERTRAIN_HTTP_ALLOW_PRIVATE"] || "")
       # TestClock's switch; test_clock_error refuses it outside test.
       @test_clock = Config.flag_text?(ENV["CYBERTRAIN_TEST_CLOCK"] || "")

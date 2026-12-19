@@ -1,0 +1,14 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   a record without an attachment answers an empty one
+ok   attach stores a blob as Rails does: key, checksum, disk layout
+ok   attaching again replaces the file and purges the old blob
+ok   an assigned file is attached at the save, for a new record too
+ok   has_many_attached keeps every file, and assignment replaces them
+ok   destroy purges the record's files; dependent: false keeps them
+ok   detach keeps the blob, purge removes it
+ok   the URL is Rails' redirect path with a signed id, and serves the file
+ok   a forged or unknown signed id is a 404; HTML is never served inline
+ok   a template reads the attachment as a record
+ok   has_one_attached is refused on a name the model already has
+ok   a template: attached?, url_for, image_tag, rails_blob_path and the photos
+13 tests, 61 assertions, 0 failures

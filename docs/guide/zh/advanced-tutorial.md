@@ -1,5 +1,5 @@
 ---
-source_sha256: f7c0c1a9777967db3150401a9c93e0d82a06bd5679fd6fd03fcd1a63d76f8b06
+source_sha256: 2d333dda9d7db6901a3fc1bd63ff26bdcad3f1b3fe9cedd6a7b1faa6f528fb6d
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -503,7 +503,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 > [!RULE] has_one_attached 被逐一写出
 > ### `has_one_attached` 被逐一写出
 >
-> 没有 `has_one_attached`，也没有共享的附件表：允许的类型、大小以及谁可以下载，每个应用都不一样，所以生成器把这些方法逐一写出，以字段命名，放在 `Article` 中，并把元数据放进 `articles` 的五个列里。这些列都是 `NOT NULL`，用 `""` 和 `0` 表示“没有附件”：可为空的列会让 Spinel 失去类型推断。SQLite 只保存元数据（文本值遇到 NUL 字节就会截断）；字节保存在文件里。
+> 生成器不写 `has_one_attached` 这一行，也不使用共享的附件表：允许的类型、大小以及谁可以下载，每个应用都不一样，所以生成器把这些方法逐一写出，以字段命名，放在 `Article` 中，并把元数据放进 `articles` 的五个列里。（对于任何持有 URL 的人都可以读取的文件，也有基于 Active Storage 表的 Rails 式 `has_one_attached`：[附加文件](models.md#attached-files)。）这些列都是 `NOT NULL`，用 `""` 和 `0` 表示“没有附件”：可为空的列会让 Spinel 失去类型推断。SQLite 只保存元数据（文本值遇到 NUL 字节就会截断）；字节保存在文件里。
 
 ### 文件如何提供
 

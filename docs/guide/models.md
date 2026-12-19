@@ -1921,6 +1921,80 @@ Photo.find(photo.id).thumbnail.bytesize   # the same bytes back
   a BLOB is read into memory whole with its row and makes every backup and
   the WAL larger.
 
+## Attached files
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` and `has_many_attached` keep their files in Rails'
+own tables, `active_storage_blobs` and `active_storage_attachments`, and on
+disk as Rails' disk service lays them out: under
+`c.storage_root` of config/app.rb (`storage` by default; `tmp/test_storage` in
+`cybertrain test`), at `<key[0,2]>/<key[2,2]>/<key>`, with Rails' 28-character
+keys and MD5 checksums. A database and a `storage/` directory taken over from
+a Rails application ([Taking over a database Rails
+created](#taking-over-a-database-rails-created)) keep their files.
+
+- `user.avatar` is a `Cybertrain::Storage::Attachment`: `attached?`,
+  `attach`, `detach` (the blob stays), `purge`, `filename`,
+  `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
+  `signed_id`, `url`. `user.photos` answers `attach`, `to_a`, `each`,
+  `count`, `attached?`, `blobs` and `purge`; in a template it is an Array
+  of attachments (`user.photos.size`, `.any?`, `.each`).
+- `attach` needs a saved record. `user.avatar = file` (or `= nil`) and
+  `user.photos = [files]` wait for the save, which replaces what was
+  attached, as in Rails; `User.new(avatar: file)` is not read.
+- A destroy purges the record's files (`dependent: false` keeps them).
+  The purge is immediate, not a job.
+- `url_for(attachment)`, `image_tag attachment` and
+  `rails_blob_path(attachment)` answer Rails' path,
+  `/rails/active_storage/blobs/redirect/<signed id>/<filename>`, which the
+  application serves itself from the file: anyone with the URL can read it,
+  as with Rails' default URLs; a file only some users may see is served by
+  a controller action that checks them (`send_blob`). The file is sent
+  inline only when its bytes are a PNG, JPEG, GIF or WebP image, with
+  `nosniff` and a sandboxing Content-Security-Policy, as `send_blob` sends.
+- The stored content type is the one the bytes show when they show one,
+  else the client's.
+- Not offered (yet): variants and analysis (`metadata` holds
+  `{"identified":true}`), direct uploads, other services than the disk
+  (`service:` is refused), `with_attached_*` preloading, an attachment
+  assigned through `new` or `update` attributes, and `multiple: true` file
+  fields (a form sends one file per field). Signed ids are this
+  framework's, not Rails' (a URL Rails made does not resolve here). The
+  migration has no foreign key on `blob_id`; one Rails created stays.
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
+  stays: it writes five columns on the model's table and code the
+  application owns.
+
 ## Ordering
 
 Where Rails' `order` takes any SQL (`order("lower(title)")`,

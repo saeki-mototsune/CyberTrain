@@ -1,0 +1,496 @@
+# cybertrain/storage: has_one_attached / has_many_attached on Rails' own
+# tables (docs/design.md D166), an optional subsystem. gen requires it at
+# the top of a model file that declares an attachment, so an application
+# without one compiles none of it.
+#
+#   active_storage_blobs        one stored file: key, filename, content
+#                               type, metadata, service name, size, checksum
+#   active_storage_attachments  which record (record_type, record_id) holds
+#                               which blob under which name
+#
+# The tables are Rails' (`cybertrain generate active_storage` writes Rails'
+# migration), and so is the disk layout: a blob's bytes are at
+# `<root>/<key[0,2]>/<key[2,2]>/<key>` with a 28-character base36 key and
+# an MD5 checksum in base64, as Rails' Disk service writes them, so a Rails
+# application's database and `storage/` directory can be taken over.
+#
+#   Storage::Blob        a blob row (a plain class: the framework's SQL)
+#   Storage::Attachment  one attachment of a record, or the empty slot of a
+#                        has_one_attached: a hand-written Model, so a
+#                        template reads `user.avatar.attached?` and
+#                        `url_for(user.avatar)` as it reads a record
+#   Storage::Endpoint    serves `/rails/active_storage/blobs/...` (the
+#                        paths Rails' url_for gives)
+#
+# What gen writes for `has_one_attached :avatar` calls Storage.one /
+# Storage.save_pending / Storage.purge_record; see
+# cybertrain/generator/attachment_emitter.rb.
+#
+# Spinel rules followed: module-level ivars (18), "" and 0 sentinels for
+# "none" rather than nil (5), typed empty Arrays (Array.new(0) { ... }),
+# one return type per method name (34), rescue of named errors (33).
+require "openssl"
+require "base64"
+require "securerandom"
+require "json"
+require "cybertrain/model"
+require "cybertrain/db/base"
+require "cybertrain/cast"
+require "cybertrain/crypto"
+require "cybertrain/config"
+require "cybertrain/feature"
+require "cybertrain/middleware"
+require "cybertrain/http/uploaded_file"
+require "cybertrain/blob_store"
+
+module Cybertrain
+  # The has_one_attached / has_many_attached subsystem (see the file comment).
+  # @api public
+  module Storage
+    # A blob's key, as Rails' has_secure_token makes it: 28 characters of
+    # base36 (0-9 and a-z).
+    KEY_LENGTH = 28
+    # The base36 alphabet of a key.
+    KEY_ALPHABET = "0123456789abcdefghijklmnopqrstuvwxyz"
+    # The service name every blob is written with (Rails' config/storage.yml
+    # calls the disk service "local").
+    SERVICE_NAME = "local"
+    # The paths a blob is served at, as Rails' routes name them.
+    REDIRECT_PREFIX = "/rails/active_storage/blobs/redirect/"
+    PROXY_PREFIX = "/rails/active_storage/blobs/proxy/"
+    # The label of the key that signs a blob id (Crypto.derive_key).
+    SIGN_LABEL = "cybertrain blob id"
+    # Hex digits of the signature.
+    SIGN_HEX = 64
+    # The digits of a percent-escape.
+    HEX_DIGITS = "0123456789ABCDEF"
+
+    # Raised by Storage::Blob.find and the endpoint's lookups for a blob
+    # that is not there, and by attach for something that cannot be stored.
+    # @api public
+    class Error < StandardError
+    end
+
+    # The directory blobs are stored under: Config#storage_root, read at
+    # each use so that a test or config/app.rb may change it at any time.
+    # @return [String]
+    # @api public
+    def self.root
+      Cybertrain.config.storage_root
+    end
+
+    # A new key: 28 base36 characters from SecureRandom.
+    # @return [String]
+    # @api private
+    def self.new_key
+      bytes = SecureRandom.random_bytes(KEY_LENGTH)
+      out = +""
+      i = 0
+      while i < KEY_LENGTH
+        out << KEY_ALPHABET[bytes.getbyte(i) % 36]
+        i += 1
+      end
+      out
+    end
+
+    # Whether `key` can name a blob on disk: 1 to 64 characters of
+    # lowercase letters and digits (Rails' own keys are 28; nothing that
+    # could leave the root or be hidden gets through).
+    # @param key [String]
+    # @return [Boolean]
+    # @api private
+    def self.valid_key?(key)
+      return false if key.empty? || key.bytesize > 64
+
+      i = 0
+      while i < key.bytesize
+        b = key.getbyte(i)
+        return false unless (b >= 48 && b <= 57) || (b >= 97 && b <= 122)
+
+        i += 1
+      end
+      true
+    end
+
+    # Where a key's bytes are: `<root>/ab/cd/abcd...`, Rails' Disk layout.
+    # @param key [String]
+    # @return [String]
+    # @raise [Storage::Error] for a key {valid_key?} refuses
+    # @api private
+    def self.path_for(key)
+      raise Error, "invalid blob key" unless valid_key?(key)
+
+      "#{Storage.root}/#{Storage.folder_for(key)}/#{key}"
+    end
+
+    # `ab/cd` for a key `abcd...` (a key of under four characters is padded
+    # with what it has, as Rails' slices are).
+    # @param key [String]
+    # @return [String]
+    # @api private
+    def self.folder_for(key)
+      "#{key[0, 2]}/#{key.length > 2 ? key[2, 2] : ""}"
+    end
+
+    # Writes `data` under `key`, through a temporary file renamed into
+    # place, the file 0600 and the directories 0700 (as BlobStore).
+    # @param key [String]
+    # @param data [String]
+    # @return [nil]
+    # @api private
+    def self.write_file(key, data)
+      final = path_for(key)
+      dir = File.dirname(final)
+      BlobStore.make_directory(dir)
+      tmp = "#{dir}/.#{key}.#{SecureRandom.hex(4)}.tmp"
+      f = File.open(tmp, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o600)
+      f.write(data)
+      f.close
+      File.rename(tmp, final)
+      nil
+    end
+
+    # A key's bytes, "" when the file is gone.
+    # @param key [String]
+    # @return [String]
+    # @api private
+    def self.read_file(key)
+      path = path_for(key)
+      return "".b unless File.file?(path) && !File.symlink?(path)
+
+      File.binread(path)
+    rescue Errno::ENOENT
+      "".b
+    end
+
+    # Deletes a key's file; false when it was not there.
+    # @param key [String]
+    # @return [Boolean]
+    # @api private
+    def self.delete_file(key)
+      return false unless valid_key?(key)
+
+      File.delete(path_for(key))
+      true
+    rescue Errno::ENOENT
+      false
+    end
+
+    # Rails' checksum: the MD5 of the bytes in strict base64.
+    # @param data [String]
+    # @return [String]
+    # @api private
+    def self.checksum(data)
+      Base64.strict_encode64(OpenSSL::Digest::MD5.digest(data))
+    end
+
+    # The content type a blob is stored with: the type the bytes show
+    # (UploadedFile#detected_content_type) when they show one, else the
+    # client's declared type when it is well formed, else
+    # application/octet-stream. What the blob is served as is decided again
+    # from the bytes (Endpoint).
+    # @param file [UploadedFile]
+    # @return [String]
+    # @api private
+    def self.content_type_of(file)
+      detected = file.detected_content_type
+      return detected unless detected.empty? || detected == "application/octet-stream"
+
+      declared = UploadedFile.sanitize_type(file.declared_content_type)
+      declared.empty? ? "application/octet-stream" : declared
+    end
+
+    # The key a blob id is signed with.
+    # @return [String]
+    # @api private
+    def self.sign_key
+      Crypto.derive_key(Cybertrain.config.secret_key_base, SIGN_LABEL)
+    end
+
+    # A blob id signed for a URL: `"<id>--<hmac hex>"`. It does not expire,
+    # as Rails' blob URLs do not; rotating secret_key_base ends them all.
+    # @param id [Integer]
+    # @return [String]
+    # @api public
+    def self.signed_id(id)
+      "#{id}--#{Crypto.hmac_hex(Storage.sign_key, "blob:#{id}")}"
+    end
+
+    # The id a signed id carries, or 0 when the signature does not match.
+    # @param signed [String]
+    # @return [Integer]
+    # @api public
+    def self.verified_id(signed)
+      cut = signed.index("--")
+      return 0 if cut.nil? || cut == 0 || cut > 18
+
+      digits = signed[0, cut]
+      i = 0
+      while i < digits.bytesize
+        b = digits.getbyte(i)
+        return 0 unless b >= 48 && b <= 57
+
+        i += 1
+      end
+      mac = signed[cut + 2, signed.length - cut - 2]
+      return 0 unless mac.bytesize == SIGN_HEX
+
+      id = digits.to_i
+      return 0 unless Crypto.secure_compare(Crypto.hmac_hex(Storage.sign_key, "blob:#{id}"), mac)
+
+      id
+    end
+
+    # The path a blob is served at: Rails' redirect path, its filename
+    # escaped; `disposition: "attachment"` adds the query that makes it a
+    # download.
+    # @param blob [Storage::Blob]
+    # @param disposition [String] "" or "attachment" (or "inline")
+    # @return [String]
+    # @api public
+    def self.blob_path(blob, disposition = "")
+      return "" if blob.id == 0
+
+      path = "#{REDIRECT_PREFIX}#{Storage.signed_id(blob.id)}/#{Storage.escape_segment(blob.filename)}"
+      disposition.empty? ? path : "#{path}?disposition=#{disposition}"
+    end
+
+    # Percent-encodes a path segment (unreserved characters stay).
+    # @param s [String]
+    # @return [String]
+    # @api private
+    def self.escape_segment(s)
+      out = +""
+      s.each_byte do |b|
+        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) ||
+           b == 45 || b == 46 || b == 95 || b == 126
+          out << b.chr
+        else
+          out << "%"
+          out << HEX_DIGITS[b >> 4]
+          out << HEX_DIGITS[b & 15]
+        end
+      end
+      out
+    end
+
+    # --- what gen's model code calls -----------------------------------------
+
+    # The attachment `name` of the record (record_type, id) holds, or an
+    # empty one ({Attachment#attached?} false) to attach to.
+    # @param record_type [String] the record's base model name
+    # @param record_id [Integer]
+    # @param name [String]
+    # @return [Storage::Attachment]
+    # @api private
+    def self.one(record_type, record_id, name)
+      found = Storage.attachments_of(record_type, record_id, name)
+      return found[0] unless found.empty?
+
+      Attachment.slot(record_type, record_id, name)
+    end
+
+    # Every attachment `name` of the record holds, oldest first.
+    # @return [Array<Storage::Attachment>]
+    # @api private
+    def self.attachments_of(record_type, record_id, name)
+      list = Array.new(0) { Attachment.none }
+      return list if record_id == 0
+
+      sql = "SELECT a.id AS attachment_id, b.id AS blob_id, b.#{q("key")} AS blob_key, b.filename, b.content_type, " \
+            "b.byte_size, b.checksum, b.created_at FROM active_storage_attachments a " \
+            "JOIN active_storage_blobs b ON b.id = a.blob_id " \
+            "WHERE a.record_type = ? AND a.record_id = ? AND a.name = ? ORDER BY a.id"
+      rows = DB.with { |c| c.execute(sql, Cast.binds(record_type, record_id, name)) }
+      rows.each do |row|
+        blob = Blob.new(Cast.int(row["blob_id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
+                        Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]))
+        list << Attachment.loaded(record_type, record_id, name, Cast.int(row["attachment_id"]), blob)
+      end
+      list
+    end
+
+    # What `avatar = file` keeps until the save: the file, or nothing
+    # (`avatar = nil` removes the attachment at the save).
+    # @param file [UploadedFile, nil]
+    # @return [Array<UploadedFile>]
+    # @api private
+    def self.pending_of(file)
+      list = Array.new(0) { UploadedFile.blank }
+      list << file unless file.nil?
+      list
+    end
+
+    # The same for a has_many_attached's `photos = files`.
+    # @param files [Array<UploadedFile>]
+    # @return [Array<UploadedFile>]
+    # @api private
+    def self.pending_list(files)
+      list = Array.new(0) { UploadedFile.blank }
+      files.each { |f| list << f }
+      list
+    end
+
+    # The save of a record with an assigned attachment: a has_one's old
+    # attachment is purged and the new file attached (none for `= nil`); a
+    # has_many's files replace the ones it had, as Rails' assignment does.
+    # @param record_type [String]
+    # @param record_id [Integer]
+    # @param name [String]
+    # @param files [Array<UploadedFile>]
+    # @return [nil]
+    # @api private
+    def self.save_pending(record_type, record_id, name, files)
+      Storage.attachments_of(record_type, record_id, name).each { |a| a.purge }
+      files.each { |f| Storage.attach_file(record_type, record_id, name, f) }
+      nil
+    end
+
+    # Stores `file` as a new blob and attaches it to the record.
+    # @return [Storage::Attachment]
+    # @api private
+    def self.attach_file(record_type, record_id, name, file)
+      raise Error, "cannot attach #{name} to a record that is not saved" if record_id == 0
+
+      blob = Blob.create_and_upload!(file)
+      now = Model.now_string
+      DB.with do |c|
+        c.execute("INSERT INTO active_storage_attachments (name, record_type, record_id, blob_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                  Cast.binds(name, record_type, record_id, blob.id, now))
+        Attachment.loaded(record_type, record_id, name, c.last_insert_id, blob)
+      end
+    end
+
+    # The destroy of a record: every attachment under `names` is purged.
+    # @param record_type [String]
+    # @param record_id [Integer]
+    # @param names [Array<String>]
+    # @return [nil]
+    # @api private
+    def self.purge_record(record_type, record_id, names)
+      names.each do |name|
+        Storage.attachments_of(record_type, record_id, name).each { |a| a.purge }
+      end
+      nil
+    end
+
+    # The dialect's quoted identifier (`key` is reserved on MySQL).
+    # @api private
+    def self.q(name)
+      DB::Dialect.quote_ident(name)
+    end
+
+    # One row of active_storage_blobs.
+    # @api public
+    class Blob
+      # @return [Integer]
+      attr_reader :id
+      # @return [String] where the bytes are, under Storage.root
+      attr_reader :key
+      # @return [String] the file's name, for display (never a path)
+      attr_reader :filename
+      # @return [String]
+      attr_reader :content_type
+      # @return [Integer]
+      attr_reader :byte_size
+      # @return [String] the MD5 of the bytes in base64
+      attr_reader :checksum
+
+      def initialize(id, key, filename, content_type, byte_size, checksum)
+        @id = id
+        @key = key
+        @filename = filename
+        @content_type = content_type
+        @byte_size = byte_size
+        @checksum = checksum
+      end
+
+      # The empty blob of an attachment slot with nothing attached.
+      # @return [Storage::Blob]
+      def self.none
+        Blob.new(0, "", "", "", 0, "")
+      end
+
+      # The blob of `id`.
+      # @param id [Integer]
+      # @return [Storage::Blob]
+      # @raise [Storage::Error] when there is no such blob
+      def self.find(id)
+        sql = "SELECT id, #{Storage.q("key")} AS blob_key, filename, content_type, byte_size, checksum " \
+              "FROM active_storage_blobs WHERE id = ?"
+        rows = DB.with { |c| c.execute(sql, Cast.binds(id)) }
+        raise Error, "no blob with id #{id}" if rows.empty?
+
+        row = rows[0]
+        Blob.new(Cast.int(row["id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
+                 Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]))
+      end
+
+      # The blob a signed id names, or {Blob.none}.
+      # @param signed [String]
+      # @return [Storage::Blob]
+      def self.find_signed(signed)
+        id = Storage.verified_id(signed)
+        return Blob.none if id == 0
+
+        Blob.find(id)
+      rescue Error
+        Blob.none
+      end
+
+      # Writes the file's bytes under a new key, then its row.
+      # @param file [UploadedFile]
+      # @return [Storage::Blob]
+      def self.create_and_upload!(file)
+        data = file.body_bytes
+        key = Storage.new_key
+        Storage.write_file(key, data)
+        filename = file.original_filename.empty? ? "file" : file.original_filename
+        type = Storage.content_type_of(file)
+        sum = Storage.checksum(data)
+        id = 0
+        begin
+          id = DB.with do |c|
+            c.execute("INSERT INTO active_storage_blobs (#{Storage.q("key")}, filename, content_type, metadata, " \
+                      "service_name, byte_size, checksum, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                      Cast.binds(key, filename, type, "{\"identified\":true}", SERVICE_NAME, data.bytesize, sum,
+                                 Model.now_string))
+            c.last_insert_id
+          end
+        rescue StandardError => e
+          Storage.delete_file(key)
+          raise e
+        end
+        Blob.new(id, key, filename, type, data.bytesize, sum)
+      end
+
+      # The stored bytes ("" when the file is gone).
+      # @return [String]
+      def download
+        return "".b if @id == 0
+
+        Storage.read_file(@key)
+      end
+
+      # Deletes the row and the file.
+      # @return [nil]
+      def purge
+        return nil if @id == 0
+
+        DB.with { |c| c.execute("DELETE FROM active_storage_blobs WHERE id = ?", Cast.binds(@id)) }
+        Storage.delete_file(@key)
+        nil
+      end
+
+      # @return [String] {Storage.signed_id}
+      def signed_id = Storage.signed_id(@id)
+
+      # Whether the blob's stored type is an image a browser shows inline.
+      # @return [Boolean]
+      def image? = UploadedFile.inline_safe?(@content_type)
+    end
+  end
+end
+
+require "cybertrain/storage/attachment"
+require "cybertrain/storage/endpoint"

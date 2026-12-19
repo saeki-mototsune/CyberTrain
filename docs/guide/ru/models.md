@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
+source_sha256: 0452667d3eb56a699f1b4f16002e0c9d24082443c5c44c3052a537814f18fe11
 ---
 # Модели и база данных
 
@@ -1808,6 +1808,81 @@ Photo.find(photo.id).thumbnail.bytesize   # те же байты обратно
   ([Добавление обложки](advanced-tutorial.md#attachments)) — это файл в `storage/uploads/`, а BLOB
   читается в память целиком вместе со строкой и увеличивает каждую
   резервную копию и WAL.
+
+## Прикреплённые файлы
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` и `has_many_attached` хранят файлы в собственных
+таблицах Rails, `active_storage_blobs` и `active_storage_attachments`, а на
+диске так, как их раскладывает дисковый сервис Rails: под `c.storage_root`
+из config/app.rb (`storage` по умолчанию; `tmp/test_storage` в
+`cybertrain test`), по пути `<key[0,2]>/<key[2,2]>/<key>`, с 28-символьными
+ключами и контрольными суммами MD5, как у Rails. База данных и каталог
+`storage/`, взятые у приложения Rails ([Как перенять базу данных, созданную
+Rails](#taking-over-a-database-rails-created)), сохраняют свои файлы.
+
+- `user.avatar` — это `Cybertrain::Storage::Attachment`: `attached?`,
+  `attach`, `detach` (blob остаётся), `purge`, `filename`,
+  `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
+  `signed_id`, `url`. `user.photos` отвечает на `attach`, `to_a`, `each`,
+  `count`, `attached?`, `blobs` и `purge`; в шаблоне это Array вложений
+  (`user.photos.size`, `.any?`, `.each`).
+- `attach` требует сохранённой записи. `user.avatar = file` (или `= nil`) и
+  `user.photos = [files]` ждут сохранения, которое заменяет прежние
+  вложения, как в Rails; `User.new(avatar: file)` не читается.
+- destroy удаляет файлы записи (`dependent: false` их оставляет). Удаление
+  происходит сразу, а не в задаче.
+- `url_for(attachment)`, `image_tag attachment` и
+  `rails_blob_path(attachment)` возвращают путь Rails,
+  `/rails/active_storage/blobs/redirect/<подписанный id>/<имя файла>`, который
+  приложение само отдаёт из файла: прочесть его может любой, у кого есть URL,
+  как и с URL Rails по умолчанию; файл, который видят лишь некоторые
+  пользователи, отдаёт действие контроллера, которое их проверяет
+  (`send_blob`). Файл отправляется inline, только если его байты — картинка
+  PNG, JPEG, GIF или WebP, с `nosniff` и изолирующей Content-Security-Policy,
+  как это делает `send_blob`.
+- Сохраняемый тип содержимого — тот, что видно по байтам, если видно, иначе
+  заявленный клиентом.
+- Нет (пока): вариантов и анализа (`metadata` содержит
+  `{"identified":true}`), прямых загрузок, других сервисов, кроме диска
+  (`service:` отклоняется), предзагрузки `with_attached_*`, присваивания
+  вложения через атрибуты `new` или `update` и файловых полей
+  `multiple: true` (форма отправляет один файл на поле). Подписанные id — свои
+  у фреймворка, не Rails (URL, созданный Rails, здесь не распознаётся). У
+  миграции нет внешнего ключа на `blob_id`; созданный Rails остаётся.
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
+  остаётся: он пишет пять столбцов в таблицу модели и код, которым владеет
+  приложение.
 
 ## Порядок
 

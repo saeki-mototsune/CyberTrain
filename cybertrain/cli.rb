@@ -4,6 +4,7 @@
 #   cybertrain new NAME [--path DIR | --version V | --git URL [--ref R]] [--database sqlite|mysql] [--skip-spin]
 #   cybertrain generate scaffold NAME field:type ... [parent:references] [--any]
 #   cybertrain generate attachment MODEL FIELD [--any] [--show-checks-nothing]
+#   cybertrain generate active_storage
 #   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
 #   cybertrain generate helper NAME [--force] | generate component NAME [attr[:type]...] [--force]
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
@@ -30,6 +31,7 @@ require "cybertrain/cli/new_app"
 require "cybertrain/cli/scaffold"
 require "cybertrain/cli/authentication"
 require "cybertrain/cli/attachment"
+require "cybertrain/cli/active_storage"
 require "cybertrain/cli/helper"
 require "cybertrain/cli/component"
 require "cybertrain/cli/job"
@@ -83,6 +85,10 @@ module Cybertrain
             callbacks but not show's own code, so a def show with code is
             refused, unless --show-checks-nothing says that code limits
             nobody (it builds a form object, picks a format).
+        cybertrain generate active_storage
+            Write the migration of Rails' Active Storage tables, which
+            has_one_attached and has_many_attached read and write (files in
+            storage/, laid out as Rails' disk service lays them out).
         cybertrain generate authentication [--invite-only] [--confirmable] [--force]
             Add email-and-password sign-in to the application in the current
             directory: users and sessions tables, User and Session models,
@@ -579,6 +585,13 @@ module Cybertrain
         puts "  cybertrain db migrate"
         puts "  cybertrain server"
         puts "  cybertrain test        # test/integration/*_attachment_test.rb among the others"
+      when "active_storage"
+        raise InvalidArgument, "usage: cybertrain generate active_storage" unless argv.size == 2
+
+        ActiveStorage.generate(".")
+        puts ""
+        puts "next:"
+        puts "  cybertrain db migrate  # then has_one_attached / has_many_attached in a model"
       when "authentication"
         args = without_flag(without_flag(without_flag(argv[2, argv.size - 2], "--invite-only"), "--confirmable"), "--force")
         unless args.empty?
@@ -638,7 +651,7 @@ module Cybertrain
         puts "  spin run gen           # writes gen/tasks/#{namespace}.rb"
         puts "  cybertrain test        # test/tasks/#{namespace}_test.rb among the others"
       else
-        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate authentication`, `generate helper`, " \
+        raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate authentication`, `generate helper`, " \
                                "`generate component`, `generate job`, `generate mailer` and `generate task` are supported"
       end
       0
