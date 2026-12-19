@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 7415afc57b2a4fbc3ff4c120d5aef2a22dad1f8f2468fa82b7a961b38903c3e5
+source_sha256: daca9c5a2d33b7e3b7f9aea87366a1c093d8f017310fa7795ac5a6564ac35c97
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -375,7 +375,7 @@ Chaque méthode renvoie une `SafeString`&nbsp;; une méthode non listée est une
 | `f.check_box :published` | un input caché `value="0"` puis la vraie case à cocher, de sorte qu’une case non cochée envoie quand même `"0"`&nbsp;; `include_hidden: false` omet l’input caché |
 | `f.submit` / `f.submit "Text"` | texte par défaut `"Create Post"`/`"Update Post"` (selon `persisted?`), ou `"Save changes"` sans modèle |
 
-Avec un modèle, les champs sont nommés `post[title]`/`id="post_title"` (avec `Inflector.underscore(model.model_name)` comme portée)&nbsp;; `form_with(..., scope: :q)` utilise plutôt `q[title]`/`id="q_title"`&nbsp;; avec `form_with(url: ...)` et sans modèle ni portée, le nom d’attribut nu est utilisé pour les deux. Chaque valeur d’attribut et chaque texte d’option est échappé une fois (une `SafeString` telle quelle, sauf que dans un attribut ses `"` deviennent `&quot;`, comme dans Rails, pour qu’elle ne puisse pas fermer les guillemets). Les arguments nommés supplémentaires deviennent des attributs HTML dans l’ordre donné&nbsp;: `true` → `attr="attr"`, `false`/`nil` omis, tout le reste → `attr="value"` (échappé), les tirets bas deviennent des traits d’union (`data_confirm: "Sure?"` → `data-confirm="Sure?"`), et `class:` est fusionné avec la classe automatique `field_with_errors` ajoutée quand `model.errors.key?(attr)`.
+Avec un modèle, la valeur d’un champ est la colonne du modèle de ce nom, ou à défaut sa méthode de vue (une méthode publique sans argument de `app/models/<model>.rb`, comme la trouverait le `public_send` de Rails). Les champs sont nommés `post[title]`/`id="post_title"` (avec `Inflector.underscore(model.model_name)` comme portée)&nbsp;; `form_with(..., scope: :q)` utilise plutôt `q[title]`/`id="q_title"`&nbsp;; avec `form_with(url: ...)` et sans modèle ni portée, le nom d’attribut nu est utilisé pour les deux. Chaque valeur d’attribut et chaque texte d’option est échappé une fois (une `SafeString` telle quelle, sauf que dans un attribut ses `"` deviennent `&quot;`, comme dans Rails, pour qu’elle ne puisse pas fermer les guillemets). Les arguments nommés supplémentaires deviennent des attributs HTML dans l’ordre donné&nbsp;: `true` → `attr="attr"`, `false`/`nil` omis, tout le reste → `attr="value"` (échappé), les tirets bas deviennent des traits d’union (`data_confirm: "Sure?"` → `data-confirm="Sure?"`), et `class:` est fusionné avec la classe automatique `field_with_errors` ajoutée quand `model.errors.key?(attr)`.
 
 ## Helpers de l’application
 

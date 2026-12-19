@@ -856,11 +856,18 @@ module Cybertrain
       @id_scope.empty? ? attr : "#{@id_scope}_#{attr}"
     end
 
+    # The field's value: the model's column, else its view method of that
+    # name (an arity-0 public method of app/models/<model>.rb, such as a
+    # reader of another record's column), as Rails' `public_send`; nil
+    # when it has neither.
     def read_value(sym)
       model = @model
       return nil if model.nil?
 
-      model.read_attribute(sym)
+      value = model.read_attribute(sym)
+      return value unless value.nil?
+
+      model.call_view_method(sym)
     end
 
     def errors_on?(sym)
