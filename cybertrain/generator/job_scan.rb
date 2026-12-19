@@ -181,6 +181,7 @@ module Cybertrain
         ["Cybertrain::Server::Rejected", "http/server"],
         ["Cybertrain::Session::CookieOverflow", "session"],
         ["Cybertrain::StaleObjectError", "stale_object_error"],
+        ["Cybertrain::Storage::Error", "storage"],
         ["Cybertrain::StrictValidationFailed", "validator"],
         ["Cybertrain::Template::SyntaxError", "template/ast"],
         ["Cybertrain::Template::RuntimeError", "template/ast"],

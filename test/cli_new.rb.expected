@@ -472,6 +472,10 @@ Usage:
       callbacks but not show's own code, so a def show with code is
       refused, unless --show-checks-nothing says that code limits
       nobody (it builds a form object, picks a format).
+  cybertrain generate active_storage
+      Write the migration of Rails' Active Storage tables, which
+      has_one_attached and has_many_attached read and write (files in
+      storage/, laid out as Rails' disk service lays them out).
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,
@@ -658,6 +662,10 @@ Usage:
       callbacks but not show's own code, so a def show with code is
       refused, unless --show-checks-nothing says that code limits
       nobody (it builds a form object, picks a format).
+  cybertrain generate active_storage
+      Write the migration of Rails' Active Storage tables, which
+      has_one_attached and has_many_attached read and write (files in
+      storage/, laid out as Rails' disk service lays them out).
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,
@@ -843,6 +851,10 @@ Usage:
       callbacks but not show's own code, so a def show with code is
       refused, unless --show-checks-nothing says that code limits
       nobody (it builds a form object, picks a format).
+  cybertrain generate active_storage
+      Write the migration of Rails' Active Storage tables, which
+      has_one_attached and has_many_attached read and write (files in
+      storage/, laid out as Rails' disk service lays them out).
   cybertrain generate authentication [--invite-only] [--confirmable] [--force]
       Add email-and-password sign-in to the application in the current
       directory: users and sessions tables, User and Session models,

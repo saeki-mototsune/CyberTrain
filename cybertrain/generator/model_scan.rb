@@ -45,13 +45,32 @@ module Cybertrain
       end
     end
 
+    # A `has_one_attached :avatar` or `has_many_attached :photos` line
+    # (docs/design.md D166): the name, whether it is a has_many, whether a
+    # destroy purges the files (`dependent: false` keeps them), the line.
+    class AttachmentInfo
+      attr_reader :name, :many, :purge, :line
+
+      def initialize(name, many, purge, line)
+        @name = name
+        @many = many
+        @purge = purge
+        @line = line
+      end
+
+      # A typed empty Array of AttachmentInfo.
+      def self.none
+        Array.new(0) { AttachmentInfo.new("", false, false, 0) }
+      end
+    end
+
     class ModelInfo
       attr_reader :file, :class_name, :view_methods, :scopes, :associations, :custom_validations,
                   :condition_methods, :condition_lines, :defined_methods, :encrypted, :encrypted_lines,
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
-                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line
+                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line, :attachments
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -87,6 +106,14 @@ module Cybertrain
         @store_accessors = AttributesScan.no_stores
         @superclass = ""
         @class_line = 0
+        @attachments = AttachmentInfo.none
+      end
+
+      # A `has_one_attached` / `has_many_attached` line (D166), once each.
+      def add_attachment(info)
+        @attachments.each { |a| return nil if a.name == info.name }
+        @attachments << info
+        nil
       end
 
       # The superclass the `class` line names (`class Admin < User` ->
@@ -342,7 +369,7 @@ module Cybertrain
         has_secure_token generate_unique_secure_token secure_token_length enum enum_stored enum_cell enum_column?
         accepts_nested_attributes_for nested_all_blank? nested_assignable nested_destroy? nested_entries nested_errors
         nested_id nested_index? nested_not_found! nested_single nested_string_keys
-        enum_rows enum_row
+        enum_rows enum_row has_one_attached has_many_attached
         hash inspect to_s then raise fail
       ]
 
@@ -401,6 +428,7 @@ module Cybertrain
         encrypted_lines = Array.new(0) { 0 }
         secure_tokens = Array.new(0) { "" }
         secure_token_lines = Array.new(0) { 0 }
+        attachments = AttachmentInfo.none
         locking_column = ""
         locking_line = 0
         nested = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
@@ -506,6 +534,8 @@ module Cybertrain
               encrypted << name
               encrypted_lines << lineno
             end
+          elsif def_indent < 0 && attachment_line?(line)
+            attachments << attachment_on(file, line, lineno)
           elsif def_indent < 0 && secure_token_line?(line)
             secure_tokens << secure_token_on(file, line, lineno)
             secure_token_lines << lineno
@@ -582,6 +612,7 @@ module Cybertrain
         includes.each_with_index { |name, k| info.add_include(name, include_lines[k], include_validates[k]) }
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
+        attachments.each { |a| info.add_attachment(a) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
         info.assign_superclass(superclass, class_line)
         nested.each { |n| info.add_nested(n) }
@@ -790,6 +821,47 @@ module Cybertrain
         out = Array.new(0) { NestedInfo.new("", false, false, false, 0) }
         names.each { |n| out << NestedInfo.new(n, allow_destroy, reject, update_only, lineno) }
         out
+      end
+
+      # A `has_one_attached` / `has_many_attached` macro line.
+      def self.attachment_line?(line)
+        line.start_with?("has_one_attached ") || line.start_with?("has_one_attached(") ||
+          line.start_with?("has_many_attached ") || line.start_with?("has_many_attached(")
+      end
+
+      # The AttachmentInfo of `has_one_attached :avatar, dependent: :purge`.
+      # Options: `dependent:` (`:purge_later` and `:purge` purge, `false`
+      # keeps the files); `service:` and `strict_loading:` are refused, as
+      # is any other.
+      def self.attachment_on(file, line, lineno)
+        many = line.start_with?("has_many_attached")
+        macro = many ? "has_many_attached" : "has_one_attached"
+        rest = line[macro.size, line.size - macro.size].to_s.strip
+        rest = rest[1, rest.size - 1].to_s.strip if rest.start_with?("(")
+        rest = rest[0, rest.size - 1].to_s.strip if rest.end_with?(")")
+        usage = "#{file}:#{lineno}: #{macro} takes a name as a Symbol: #{macro} :name"
+        raise Error, usage unless rest.start_with?(":")
+
+        name = word_at(rest, 1)
+        raise Error, usage if name == ""
+
+        purge = true
+        after = rest[name.size + 1, rest.size - name.size - 1].to_s.strip
+        unless after.empty?
+          raise Error, usage unless after.start_with?(",")
+
+          after[1, after.size - 1].to_s.split(",").each do |opt|
+            o = opt.strip
+            if o == "dependent: false"
+              purge = false
+            elsif o == "dependent: :purge_later" || o == "dependent: :purge"
+              purge = true
+            else
+              raise Error, "#{file}:#{lineno}: #{macro} takes only dependent: (:purge_later, :purge or false), not #{o}"
+            end
+          end
+        end
+        AttachmentInfo.new(name, many, purge, lineno)
       end
 
       # A `has_secure_token` macro line: alone, or followed by a space or `(`.

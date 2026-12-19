@@ -686,10 +686,13 @@ the image to the show page, right after the `<h1>`:
 > [!RULE] has_one_attached is written out
 > ### `has_one_attached` is written out
 >
-> There is no `has_one_attached` and no shared attachments table: allowed
+> The generator writes no `has_one_attached` line and uses no shared
+> attachments table: allowed
 > types, sizes and who may download differ per application, so the generator
 > spells the methods out, named after the field, in `Article`, and puts
-> the metadata in five columns of `articles`. They are `NOT NULL`, with `""` and
+> the metadata in five columns of `articles`. (Rails' own `has_one_attached`
+> on Active Storage's tables exists too, for files any holder of the URL may
+> read: [Attached files](models.md#attached-files).) They are `NOT NULL`, with `""` and
 > `0` meaning &ldquo;nothing attached&rdquo;: nullable columns cost Spinel its
 > type inference. SQLite holds the metadata only (a text value stops at a NUL
 > byte); the bytes are files.

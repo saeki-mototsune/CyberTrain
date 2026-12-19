@@ -455,6 +455,29 @@ module Cybertrain
     # @api public
     def self.delegated_type(name, types:, dependent: nil, optional: false) = nil
 
+    # `has_one_attached :avatar`: one file attached to each record, kept in
+    # Rails' Active Storage tables (docs/design.md D166, require
+    # "cybertrain/storage", which gen adds). `spin run gen` reads the line
+    # and writes `avatar` (a Cybertrain::Storage::Attachment), `avatar=`
+    # (attached at the save) and the purge on destroy.
+    # @example
+    #   has_one_attached :avatar
+    #   user.avatar.attach(params.upload(:avatar))
+    # @param name [Symbol]
+    # @param dependent [Symbol, false] `:purge_later` (Rails' default) or
+    #   `:purge` purge the file with the record; `false` keeps it
+    # @return [nil]
+    # @api public
+    def self.has_one_attached(name, dependent: :purge_later) = nil
+
+    # `has_many_attached :photos`: any number of files per record, as
+    # {.has_one_attached}; `photos` is a Cybertrain::Storage::Attachments.
+    # @param name [Symbol]
+    # @param dependent [Symbol, false]
+    # @return [nil]
+    # @api public
+    def self.has_many_attached(name, dependent: :purge_later) = nil
+
     # The validation a declared {.belongs_to} adds to its generated class:
     # "can't be blank" on the foreign key while it is nil, blank or 0 (the
     # id of no saved record), so `save` returns false instead of the
@@ -1114,6 +1137,16 @@ module Cybertrain
     def nested_pending__nested? = false
     # @api private
     def save_nested__nested = nil
+    # The hooks gen writes for has_one_attached / has_many_attached
+    # (cybertrain/storage, D166): the files assigned before a save are
+    # attached after it, a destroy purges the record's files, and
+    # url_for / image_tag of an attachment answer its path.
+    # @api private
+    def save_attachments__storage = nil
+    # @api private
+    def purge_attachments__storage = nil
+    # @api private
+    def blob_path__storage(disposition) = ""
     # @api private
     # 0, or 1 for a nested has_one and 2 for a nested has_many.
     def nested_kind__nested(name) = 0
@@ -1530,6 +1563,7 @@ module Cybertrain
       end
       save_nested__nested
       save_collections__assoc
+      save_attachments__storage
       run_callbacks("after_save")
       nil
     end
@@ -2214,6 +2248,7 @@ module Cybertrain
         stale_unless_one__lock(deleted, lock, was, "destroy")
       end
       @persisted = false
+      purge_attachments__storage
       note_write__transaction("destroy")
       run_callbacks("after_destroy")
       nil

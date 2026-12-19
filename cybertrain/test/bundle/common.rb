@@ -51,6 +51,8 @@ module Cybertrain
       # Where a test's uploads go when config/app.rb sets no
       # `upload_root`: emptied by every boot, never storage/uploads.
       TEST_UPLOADS = "tmp/test_uploads".freeze
+      # The same for has_one_attached's files (Config#storage_root).
+      TEST_STORAGE = "tmp/test_storage".freeze
 
       # Deletes what `dir` holds (files, symlinks and directories, the
       # latter emptied first; a symlink is removed, never followed), and
@@ -134,6 +136,10 @@ module Cybertrain
         unless c.upload_root_given?
           c.upload_root_unless_given(TEST_UPLOADS)
           Bundle.empty_directory(TEST_UPLOADS)
+        end
+        unless c.storage_root_given?
+          c.storage_root_unless_given(TEST_STORAGE)
+          Bundle.empty_directory(TEST_STORAGE)
         end
         Bundle.fresh_database
         app = Cybertrain::Application.new(router: router, url_resolver: url_resolver)

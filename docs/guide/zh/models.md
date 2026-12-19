@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
+source_sha256: 0452667d3eb56a699f1b4f16002e0c9d24082443c5c44c3052a537814f18fe11
 ---
 # 模型与数据库
 
@@ -1120,6 +1120,49 @@ Photo.find(photo.id).thumbnail.bytesize   # 读回的是同样的字节
 - 用原始 SQL 读出的 BLOB 单元格是由其字节组成的 String；`Cybertrain::Cast.binary(value)` 用于收窄它（`NULL` 时为 `""`）。
 - `db/schema.rb` 会把该列重新写成 `t.binary`，控制台把二进制值打印为 `<N bytes>`。
 - 不要把大文件放进数据库：上传的文件（[添加封面图片](advanced-tutorial.md#attachments)）是 `storage/uploads/` 下的一个文件，而 BLOB 会连同所在的行一起被整个读入内存，并让每次备份和 WAL 都变大。
+
+## 附加文件
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` 和 `has_many_attached` 把文件记录在 Rails 自己的表 `active_storage_blobs` 和 `active_storage_attachments` 中，并按 Rails 磁盘服务的布局存放在磁盘上：在 config/app.rb 的 `c.storage_root`（默认 `storage`；`cybertrain test` 中为 `tmp/test_storage`）下的 `<key[0,2]>/<key[2,2]>/<key>`，使用 Rails 的 28 字符键和 MD5 校验和。从 Rails 应用接手的数据库和 `storage/` 目录（[接手 Rails 创建的数据库](#taking-over-a-database-rails-created)）会保留它们的文件。
+
+- `user.avatar` 是一个 `Cybertrain::Storage::Attachment`：`attached?`、`attach`、`detach`（blob 保留）、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`。`user.photos` 响应 `attach`、`to_a`、`each`、`count`、`attached?`、`blobs` 和 `purge`；在模板中它是附件的 Array（`user.photos.size`、`.any?`、`.each`）。
+- `attach` 需要已保存的记录。`user.avatar = file`（或 `= nil`）和 `user.photos = [files]` 等到保存时才生效，并像 Rails 一样替换原有的附件；`User.new(avatar: file)` 不会被读取。
+- destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
+- `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
+- 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
+- （暂）不提供：变体和分析（`metadata` 为 `{"identified":true}`）、直接上传、磁盘以外的服务（`service:` 会被拒绝）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
 
 ## 排序
 

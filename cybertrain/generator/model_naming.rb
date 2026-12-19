@@ -24,7 +24,14 @@ module Cybertrain
       # join table, or a table a dump found without an id primary key),
       # which is reached with DB.with.
       def self.modelled_tables(definition)
-        definition.tables.reject { |t| t.without_id? }
+        definition.tables.reject { |t| t.without_id? || ModelNaming.framework_table?(t.name) }
+      end
+
+      # Rails' Active Storage tables (`active_storage_blobs` and the
+      # others): cybertrain/storage reads and writes them with its own SQL
+      # (D166), so gen writes no model for them, as Rails has none in app/.
+      def self.framework_table?(name)
+        name.start_with?("active_storage_")
       end
 
       # The Ruby name a column's reader, writer and ivar carry: the column's

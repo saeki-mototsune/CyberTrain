@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
+source_sha256: 0452667d3eb56a699f1b4f16002e0c9d24082443c5c44c3052a537814f18fe11
 ---
 # モデルとデータベース
 
@@ -1131,6 +1131,49 @@ Photo.find(photo.id).thumbnail.bytesize   # 同じバイト列が戻る
 - 生の SQL で読んだ BLOB のセルは、そのバイト列の String です。`Cybertrain::Cast.binary(value)` で絞り込めます（`NULL` なら `""`）。
 - `db/schema.rb` はこのカラムを `t.binary` として書き戻し、コンソールはバイナリの値を `<N bytes>` と表示します。
 - 大きなファイルはデータベースに入れないでください：アップロード（[カバー画像を追加する](advanced-tutorial.md#attachments)）は `storage/uploads/` の下のファイルですが、BLOB は行と一緒に丸ごとメモリーに読み込まれ、バックアップと WAL を大きくします。
+
+## 添付ファイル
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` と `has_many_attached` は、ファイルを Rails 自身のテーブル `active_storage_blobs` と `active_storage_attachments` に記録し、ディスクには Rails のディスクサービスと同じ配置で置きます：config/app.rb の `c.storage_root`(既定は `storage`、`cybertrain test` では `tmp/test_storage`)の下の `<key[0,2]>/<key[2,2]>/<key>` に、Rails と同じ 28 文字のキーと MD5 チェックサムで保存します。Rails アプリケーションから引き継いだデータベースと `storage/` ディレクトリ([Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created))は、そのままファイルを読めます。
+
+- `user.avatar` は `Cybertrain::Storage::Attachment` です：`attached?`、`attach`、`detach`(blob は残る)、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`。`user.photos` は `attach`、`to_a`、`each`、`count`、`attached?`、`blobs`、`purge` に答えます。テンプレートの中では添付の Array です(`user.photos.size`、`.any?`、`.each`)。
+- `attach` には保存済みのレコードが要ります。`user.avatar = file`(または `= nil`)と `user.photos = [files]` は保存まで待ち、Rails と同じく、それまでの添付を置き換えます。`User.new(avatar: file)` は読みません。
+- destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
+- `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
+- 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
+- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、ダイレクトアップロード、ディスク以外のサービス(`service:` は拒否)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
 
 ## 並び順
 

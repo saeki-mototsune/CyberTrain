@@ -1,5 +1,5 @@
 ---
-source_sha256: a2973836764d908be4436101ed5899b855de39cad23a7d8bd9701d5c085fb9cc
+source_sha256: 94d60c09e877db144850e8d4f51f321ce35f54e8481ab15ed7f9d65d66b20501
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -697,11 +697,14 @@ d’envoi, et l’image à la page d’affichage, juste après le `<h1>`&nbsp;:
 > [!RULE] has_one_attached est écrit en toutes lettres
 > ### `has_one_attached` est écrit en toutes lettres
 >
-> Il n’y a ni `has_one_attached` ni table d’attachements partagée&nbsp;: les
+> Le générateur n’écrit pas de ligne `has_one_attached` et n’utilise pas de
+> table d’attachements partagée&nbsp;: les
 > types admis, les tailles et qui peut télécharger diffèrent d’une application
 > à l’autre, donc le générateur écrit les méthodes en toutes lettres,
 > nommées d’après le champ, dans `Article`, et place les métadonnées dans cinq
-> colonnes de `articles`. Elles sont `NOT NULL`, avec `""` et `0` pour dire
+> colonnes de `articles`. (Le `has_one_attached` de Rails, sur les tables
+> d’Active Storage, existe aussi, pour des fichiers que tout détenteur de
+> l’URL peut lire&nbsp;: [Fichiers attachés](models.md#attached-files).) Elles sont `NOT NULL`, avec `""` et `0` pour dire
 > «&nbsp;rien d’attaché&nbsp;»&nbsp;: des colonnes nullables coûteraient à
 > Spinel son inférence de types. SQLite ne contient que les métadonnées (une
 > valeur texte s’arrête à un octet NUL)&nbsp;; les octets sont des fichiers.

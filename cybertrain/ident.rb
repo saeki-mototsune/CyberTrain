@@ -47,6 +47,7 @@ module Cybertrain
       "touched_columns", "touch_columns__touch",
       # single table inheritance (D164)
       "model_names__sti", "base_model_name__sti",
+      "save_attachments__storage", "purge_attachments__storage", "blob_path__storage",
       # fragment caching (D153)
       "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)

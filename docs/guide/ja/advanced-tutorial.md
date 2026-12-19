@@ -1,5 +1,5 @@
 ---
-source_sha256: a2973836764d908be4436101ed5899b855de39cad23a7d8bd9701d5c085fb9cc
+source_sha256: 94d60c09e877db144850e8d4f51f321ce35f54e8481ab15ed7f9d65d66b20501
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -503,7 +503,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 > [!RULE] has_one_attached は書き下される
 > ### `has_one_attached` は書き下される
 >
-> `has_one_attached` も、共有の添付テーブルもありません。許可する種類、サイズ、誰がダウンロードできるかはアプリケーションごとに違うので、ジェネレーターはフィールド名にちなんだメソッドを `Article` に書き下し、メタデータは `articles` の 5 つのカラムに入れます。これらは `NOT NULL` で、`""` と `0` が「添付なし」を表します。NULL を許すカラムでは Spinel の型推論が効かなくなるためです。SQLite に入るのはメタデータだけ（テキスト値は NUL バイトで途切れます）で、バイト列はファイルとして保存されます。
+> ジェネレーターは `has_one_attached` の行を書かず、共有の添付テーブルも使いません。許可する種類、サイズ、誰がダウンロードできるかはアプリケーションごとに違うので、ジェネレーターはフィールド名にちなんだメソッドを `Article` に書き下し、メタデータは `articles` の 5 つのカラムに入れます。（URL を持つ人なら誰でも読めるファイルには、Active Storage のテーブルの上の Rails と同じ `has_one_attached` もあります：[添付ファイル](models.md#attached-files)。）これらは `NOT NULL` で、`""` と `0` が「添付なし」を表します。NULL を許すカラムでは Spinel の型推論が効かなくなるためです。SQLite に入るのはメタデータだけ（テキスト値は NUL バイトで途切れます）で、バイト列はファイルとして保存されます。
 
 ### ファイルの配信方法
 

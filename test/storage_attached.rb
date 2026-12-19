@@ -1,0 +1,208 @@
+# cybertrain-test: standalone -- its fixture defines User, which other fixtures define too (D166)
+require "cybertrain/test"
+require "cybertrain/db"
+require "cybertrain/model"
+require "cybertrain/schema"
+require "cybertrain/context"
+require "cybertrain/template"
+require "cybertrain/controller"
+require "cybertrain/generator/model_scan"
+require "cybertrain/generator/model_validation"
+require "cybertrain/generator/models_emitter"
+require_relative "support/schema_tables"
+
+# has_one_attached / has_many_attached (docs/design.md D166) on the
+# checked-in gen/models files of test/fixtures/gen_attached: a User has an
+# avatar and photos, a Document a file kept after a destroy. The blobs and
+# attachments are Rails' tables, the files Rails' disk layout under
+# Config#storage_root.
+require_relative "fixtures/gen_attached/db/schema"
+require_relative "fixtures/gen_attached/gen/models/document"
+require_relative "fixtures/gen_attached/gen/models/user"
+require_relative "fixtures/gen_attached/app/models/document"
+require_relative "fixtures/gen_attached/app/models/user"
+
+ATTACHED_FIXTURE = "test/fixtures/gen_attached"
+STORAGE_ROOT = "tmp/test_storage_attached"
+PNG = "\x89PNG\r\n\x1A\n0000IHDR".b
+
+Cybertrain.config.secret_key_base = "s" * 64
+Cybertrain.config.storage_root = STORAGE_ROOT
+Cybertrain::DB.connect(":memory:", size: 1)
+Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+
+def blob_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_blobs") }[0]["n"].to_i
+def attachment_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_attachments") }[0]["n"].to_i
+
+def serve(path)
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", path, { "host" => "example.test" }, ""))
+  Cybertrain::Storage::Endpoint.new(nil).call(ctx)
+  ctx.response
+end
+
+test "the checked-in gen/models files match the emitter (fixture stale otherwise)" do
+  infos = Cybertrain::Gen::ModelScan.scan_dir(ATTACHED_FIXTURE + "/app/models")
+  outputs = Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, infos)
+  outputs.each { |path, source| assert_equal File.read("#{ATTACHED_FIXTURE}/#{path}"), source }
+  # No model for Rails' own tables.
+  assert_equal 2, outputs.size
+end
+
+test "a record without an attachment answers an empty one" do
+  user = User.create!(name: "ann")
+  refute user.avatar.attached?
+  assert_equal "", user.avatar.filename
+  assert_equal "", user.avatar.url
+  refute user.photos.attached?
+  assert_equal 0, user.photos.count
+end
+
+test "attach stores a blob as Rails does: key, checksum, disk layout" do
+  user = User.create!(name: "bob")
+  user.avatar.attach(io: PNG, filename: "me.png", content_type: "image/png")
+  avatar = user.avatar
+  assert avatar.attached?
+  assert_equal "me.png", avatar.filename
+  assert_equal "image/png", avatar.content_type
+  assert_equal PNG.bytesize, avatar.byte_size
+  assert_equal 28, avatar.key.size
+  assert_equal Base64.strict_encode64(OpenSSL::Digest::MD5.digest(PNG)), avatar.checksum
+  assert File.file?("#{STORAGE_ROOT}/#{avatar.key[0, 2]}/#{avatar.key[2, 2]}/#{avatar.key}")
+  assert_equal PNG, avatar.download
+  assert avatar.image?
+end
+
+test "attaching again replaces the file and purges the old blob" do
+  user = User.create!(name: "cy")
+  user.avatar.attach(io: "one", filename: "a.txt", content_type: "text/plain")
+  old_key = user.avatar.key
+  user.avatar.attach(io: "two", filename: "b.txt", content_type: "text/plain")
+  assert_equal "b.txt", user.avatar.filename
+  assert_equal "two", user.avatar.download
+  refute File.exist?("#{STORAGE_ROOT}/#{old_key[0, 2]}/#{old_key[2, 2]}/#{old_key}")
+  assert_equal 1, Cybertrain::Storage.attachments_of("User", user.id, "avatar").size
+end
+
+test "an assigned file is attached at the save, for a new record too" do
+  user = User.new(name: "di")
+  user.avatar = Cybertrain::UploadedFile.new("up.png", "image/png", PNG)
+  refute user.avatar.attached?
+  user.save!
+  assert_equal "up.png", user.avatar.filename
+  user.avatar = nil
+  user.save!
+  refute user.avatar.attached?
+end
+
+test "has_many_attached keeps every file, and assignment replaces them" do
+  user = User.create!(name: "ed")
+  user.photos.attach(io: "p1", filename: "1.txt")
+  user.photos.attach(io: "p2", filename: "2.txt")
+  assert_equal ["1.txt", "2.txt"], user.photos.to_a.map { |a| a.filename }
+  assert_equal 2, user.photos.count
+  user.photos = [Cybertrain::UploadedFile.new("3.txt", "text/plain", "p3".b)]
+  user.save!
+  assert_equal ["3.txt"], user.photos.to_a.map { |a| a.filename }
+end
+
+test "destroy purges the record's files; dependent: false keeps them" do
+  blobs = blob_count
+  user = User.create!(name: "fay")
+  user.avatar.attach(io: "x", filename: "x.txt")
+  user.photos.attach(io: "y", filename: "y.txt")
+  assert_equal blobs + 2, blob_count
+  user.destroy
+  assert_equal blobs, blob_count
+  doc = Document.create!(title: "kept")
+  doc.file.attach(io: "z", filename: "z.txt")
+  attachments = attachment_count
+  doc.destroy
+  assert_equal blobs + 1, blob_count
+  assert_equal attachments, attachment_count
+end
+
+test "detach keeps the blob, purge removes it" do
+  user = User.create!(name: "gus")
+  user.avatar.attach(io: "d", filename: "d.txt")
+  blobs = blob_count
+  user.avatar.detach
+  refute user.avatar.attached?
+  assert_equal blobs, blob_count
+  user.avatar.attach(io: "e", filename: "e.txt")
+  user.avatar.purge
+  assert_equal blobs, blob_count
+end
+
+test "the URL is Rails' redirect path with a signed id, and serves the file" do
+  user = User.create!(name: "hal")
+  user.avatar.attach(io: PNG, filename: "my photo.png", content_type: "image/png")
+  url = user.avatar.url
+  assert url.start_with?("/rails/active_storage/blobs/redirect/")
+  assert url.end_with?("/my%20photo.png")
+  response = serve(url)
+  assert_equal 200, response.status
+  assert_equal "image/png", response.header("Content-Type")
+  assert response.header("Content-Disposition").start_with?("inline")
+  assert_equal "nosniff", response.header("X-Content-Type-Options")
+  assert_equal PNG, response.body
+  download = serve(user.avatar.url("attachment"))
+  assert download.header("Content-Disposition").start_with?("attachment")
+end
+
+test "a forged or unknown signed id is a 404; HTML is never served inline" do
+  user = User.create!(name: "ivy")
+  user.avatar.attach(io: "<script>alert(1)</script>", filename: "x.html", content_type: "text/html")
+  signed = user.avatar.signed_id
+  forged = signed[0, signed.size - 1] + (signed.end_with?("0") ? "1" : "0")
+  assert_equal 404, serve("/rails/active_storage/blobs/redirect/#{forged}/x.html").status
+  assert_equal 404, serve("/rails/active_storage/blobs/redirect/999--#{"0" * 64}/x").status
+  response = serve(user.avatar.url)
+  assert_equal 200, response.status
+  assert_equal "application/octet-stream", response.header("Content-Type")
+  assert response.header("Content-Disposition").start_with?("attachment")
+end
+
+test "a template reads the attachment as a record" do
+  user = User.create!(name: "jo")
+  user.avatar.attach(io: "t", filename: "t.txt")
+  assert_equal true, user.call_view_method(:avatar).call_view_method(:attached?)
+  assert_equal "t.txt", user.call_view_method(:avatar).call_view_method(:filename)
+  assert user.attribute_or_method?(:photos)
+  assert_equal user.avatar.url, user.avatar.blob_path__storage("")
+end
+
+test "has_one_attached is refused on a name the model already has" do
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", "class User < ApplicationRecord\n  has_one_attached :name\nend\n")
+  message = assert_raises("Cybertrain::Gen::ModelScan::Error") do
+    Cybertrain::Gen::ModelsEmitter.outputs(Cybertrain::Schema.current, [info])
+  end
+  assert_includes message, "has_one_attached :name: name is already a column"
+  bad = assert_raises("Cybertrain::Gen::ModelScan::Error") do
+    Cybertrain::Gen::ModelScan.scan_source("app/models/user.rb", "class User < ApplicationRecord\n  has_one_attached :avatar, service: :s3\nend\n")
+  end
+  assert_includes bad, "takes only dependent:"
+end
+
+def render_with(user, src)
+  env = {}
+  env["__template_dir"] = "d"
+  env["user"] = user
+  template = Cybertrain::Template::Template.parse(src, "d/page")
+  Cybertrain::Template::Interpreter.new(Cybertrain::Template::Helpers.new(nil)).render(template, env)
+end
+
+test "a template: attached?, url_for, image_tag, rails_blob_path and the photos" do
+  user = User.create!(name: "kim")
+  assert_equal "none", render_with(user, "<% if user.avatar.attached? %>yes<% else %>none<% end %>")
+  user.avatar.attach(io: PNG, filename: "k.png", content_type: "image/png")
+  user.photos.attach(io: "a", filename: "a.txt")
+  user.photos.attach(io: "b", filename: "b.txt")
+  url = user.avatar.url
+  assert_equal url, render_with(user, "<%= url_for(user.avatar) %>")
+  assert_equal "<img src=\"#{url}\" alt=\"me\">", render_with(user, "<%= image_tag user.avatar, alt: \"me\" %>")
+  assert_equal "#{url}?disposition=attachment", render_with(user, "<%= rails_blob_path(user.avatar, disposition: \"attachment\") %>")
+  assert_equal "a.txt,b.txt,", render_with(user, "<% user.photos.each do |p| %><%= p.filename %>,<% end %>")
+  assert_equal "2", render_with(user, "<%= user.photos.size %>")
+end
+
+Cybertrain::Test.run!

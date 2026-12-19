@@ -174,6 +174,7 @@ module Cybertrain
         when "params" then params
         when "request_path" then request_path
         when "url_for" then url_for(arg(args, 0, name), kwargs)
+        when "rails_blob_path", "rails_blob_url" then blob_path(name, args, kwargs)
         when "paginate" then paginate(args)
         when "tag" then Html::TAG_BUILDER
         when "content_tag" then content_tag(args, kwargs, block, interp, env)
@@ -723,11 +724,27 @@ module Cybertrain
       # ("post_comment_path", or "post_comments_path" for a new child).
       # options (`format:`, `anchor:`, query keys) are appended as a path
       # helper appends them (`url_for("/x", format: :csv)` is "/x.csv").
+      # rails_blob_path(user.avatar, disposition: "attachment"): an
+      # attachment's path (cybertrain/storage, D166); "" for an empty one.
+      def blob_path(name, args, kwargs)
+        helper_arity!(name, args, 1, 1)
+        target = args[0]
+        raise ArgumentError, "#{name} takes an attachment" unless target.is_a?(Cybertrain::Model)
+
+        disposition = kwargs["disposition"].nil? ? "" : FormBuilder.value_text(kwargs["disposition"])
+        target.blob_path__storage(disposition)
+      end
+
       def url_for(target, options)
         case target
         when SafeString then string_url(target.to_s, options)
         when String then string_url(target, options)
-        when Cybertrain::Model then route("#{record_route(target)}_path", [target], options)
+        when Cybertrain::Model
+          # An attachment (cybertrain/storage) answers its blob's path.
+          blob = target.blob_path__storage("")
+          return blob unless blob.empty?
+
+          route("#{record_route(target)}_path", [target], options)
         when Array then nested_url(target, options)
         else raise ArgumentError, "url_for cannot build a URL from #{FormBuilder.value_text(target)}"
         end
@@ -2033,7 +2050,11 @@ module Cybertrain
       def image_tag(args, kwargs)
         helper_arity!("image_tag", args, 1, 1)
         helper_keywords!("image_tag", kwargs, IMAGE_TAG_KEYWORDS, 0)
-        src = asset_source(text_arg(args, 0, "image_tag"), "")
+        first = args[0]
+        # image_tag(user.avatar): an attachment (cybertrain/storage) is its
+        # blob's path.
+        blob = first.is_a?(Cybertrain::Model) ? first.blob_path__storage("") : ""
+        src = blob.empty? ? asset_source(text_arg(args, 0, "image_tag"), "") : blob
         out = +"<img"
         out << FormBuilder.attr_html("src", src)
         # alt: "" is written (a decorative image); an absent or nil alt: is not.
