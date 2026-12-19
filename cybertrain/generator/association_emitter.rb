@@ -35,9 +35,32 @@ module Cybertrain
       # answers nil. has_one: the preload cache when includes filled it,
       # else a query. A polymorphic belongs_to: polymorphic_reader, then
       # its writer.
+      # delegated_type's readers (D164), "" for any other belongs_to:
+      # `<role>_name` ("message" for a Message row), then per type
+      # `message?`, `message` (the record when the row is a Message, else
+      # nil) and `message_id`.
+      def self.delegated_methods(plan)
+        return "" unless plan.delegated?
+
+        n = plan.name
+        type = "@" + plan.type_column
+        src = +"\n  def #{n}_name\n    case #{type}\n"
+        plan.targets.each { |t| src << "    when \"#{t}\" then \"#{ModelValidation.delegated_singular(t)}\"\n" }
+        src << "    else \"\"\n    end\n  end\n"
+        plan.targets.each do |t|
+          one = ModelValidation.delegated_singular(t)
+          src << "\n  def #{one}? = #{type} == \"#{t}\"\n"
+          src << "\n  def #{one}\n    rec = #{one}? ? self.#{n} : nil\n    rec.is_a?(#{t}) ? rec : nil\n  end\n"
+          src << "\n  def #{one}_id = #{one}? ? @#{plan.foreign_key} : nil\n"
+        end
+        src
+      end
+
       def self.association_reader(plan)
         n = plan.name
-        return polymorphic_reader(plan) + "\n" + polymorphic_writer(plan) if plan.polymorphic?
+        if plan.polymorphic?
+          return polymorphic_reader(plan) + "\n" + polymorphic_writer(plan) + delegated_methods(plan)
+        end
 
         if plan.kind == :has_many
           rel = plan.through? ? through_relation(plan) : children_relation(plan)
@@ -687,6 +710,15 @@ module Cybertrain
       def self.emit_destroy_dependents(plans)
         body = +""
         plans.each do |plan|
+          # delegated_type's dependent: :destroy (D164): the record the
+          # belongs_to points to.
+          if plan.kind == :belongs_to
+            if plan.dependent == :destroy
+              body << "    rec__#{plan.name} = self.#{plan.name}\n"
+              body << "    rec__#{plan.name}.destroy unless rec__#{plan.name}.nil?\n"
+            end
+            next
+          end
           case plan.dependent
           when :destroy then body << "    #{children_relation(plan)}.destroy_all\n"
           when :delete_all then body << "    #{children_relation(plan)}.delete_all\n"

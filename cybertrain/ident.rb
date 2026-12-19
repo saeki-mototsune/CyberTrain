@@ -45,6 +45,8 @@ module Cybertrain
       # touch and counters (docs/design.md D146)
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
       "touched_columns", "touch_columns__touch",
+      # single table inheritance (D164)
+      "model_names__sti", "base_model_name__sti",
       # fragment caching (D153)
       "cache_key", "cache_version", "cache_key_with_version",
       # optimistic and pessimistic locking (D147)

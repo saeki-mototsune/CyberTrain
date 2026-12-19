@@ -22,7 +22,7 @@ class CommentBroadcastTest < ActionDispatch::IntegrationTest
     assert_equal "articles:#{article.id}", names[0]
     # The layout loads Turbo through the import map (config/importmap.rb),
     # which makes <turbo-stream-source> live.
-    assert_includes response.body, "\"@hotwired/turbo\":\"https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js\""
+    assert_includes response.body, "\"@hotwired/turbo\":\"/assets/@hotwired/turbo-"
     assert_includes response.body, "<script type=\"module\" nonce=\""
   end
 

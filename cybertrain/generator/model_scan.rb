@@ -51,7 +51,7 @@ module Cybertrain
                   :unique_columns, :unique_lines, :includes, :include_lines, :include_validates,
                   :concern_names, :concern_from, :secure_tokens, :secure_token_lines, :enums,
                   :virtual_attributes, :virtual_lines, :locking_column, :locking_line, :nested,
-                  :normalizes, :attribute_decls, :store_accessors
+                  :normalizes, :attribute_decls, :store_accessors, :superclass, :class_line
 
       def initialize(file, class_name, view_methods, scopes, associations, custom_validations,
                      condition_methods, condition_lines, defined_methods, encrypted, encrypted_lines,
@@ -85,6 +85,18 @@ module Cybertrain
         @normalizes = AttributesScan.no_normalizes
         @attribute_decls = AttributesScan.no_attributes
         @store_accessors = AttributesScan.no_stores
+        @superclass = ""
+        @class_line = 0
+      end
+
+      # The superclass the `class` line names (`class Admin < User` ->
+      # "User"), "" for none or the model base (ApplicationRecord,
+      # Cybertrain::Model, ActiveRecord::Base); line is the class line's
+      # number. A model class is an STI subclass of a model (D164).
+      def assign_superclass(name, line)
+        @superclass = name
+        @class_line = line
+        nil
       end
 
       # The attributes API lines (D154): normalizes, attribute, store_accessor.
@@ -189,7 +201,8 @@ module Cybertrain
     # One `has_many` / `has_one` / `belongs_to` line of a model file (spec
     # section 7.1). `kind` is :has_many, :has_one or :belongs_to; `class_name`
     # and `foreign_key` are "" when the line does not give them (the emitter
-    # infers them); `dependent` is :destroy, :delete_all, :nullify or :none;
+    # infers them); `dependent` is :destroy, :delete_all (a has_one's
+    # `dependent: :delete` too), :nullify or :none;
     # `optional` and `counter_cache` are belongs_to's (false elsewhere);
     # `through_name` and `source_name` are a has_many's `through:` and
     # `source:` ("" without them; docs/design.md D93), set after `new` by
@@ -199,7 +212,7 @@ module Cybertrain
     # after construction.
     class AssociationInfo
       attr_reader :file, :kind, :name, :class_name, :foreign_key, :dependent, :optional, :counter_cache, :line,
-                  :polymorphic, :as_name, :through_name, :source_name, :touch
+                  :polymorphic, :as_name, :through_name, :source_name, :touch, :delegated_types
 
       def initialize(file, kind, name, class_name, foreign_key, dependent, optional, counter_cache, line)
         @file = file
@@ -216,6 +229,16 @@ module Cybertrain
         @polymorphic = false
         @as_name = ""
         @touch = ""
+        @delegated_types = Array.new(0) { "" }
+      end
+
+      # A `delegated_type` line (D164): the polymorphic belongs_to answers
+      # these models, and `dependent: :destroy` destroys the record it
+      # points to with this one.
+      def delegated!(types, destroy)
+        @delegated_types = types
+        @dependent = :destroy if destroy
+        nil
       end
 
       # A belongs_to's `touch:`: "true", or the parent's column to set as
@@ -280,7 +303,7 @@ module Cybertrain
       # against those files; a column name is checked by the emitter
       # (ModelValidation.check_scope_names), which knows the schema.
       RESERVED_SCOPE_NAMES = %w[
-        association_name association_owner association_owner! association_through? build collection_ids
+        delegated_type association_name association_owner association_owner! association_through? build collection_ids
         attribute partial_updates create_with_attrs delete normalize_where_value__norm normalizes store_accessor
         initialize binds add_where add_where_not check_not_json where_term range_term add_where_between merge_or
         relation_shape condition_sql set_distinct set_none column_type decimal_scale binary_column? bind_for
@@ -359,6 +382,8 @@ module Cybertrain
       # `include` in one is expanded too; a cycle through them raises).
       def self.scan_source(file, source, concerns = ConcernScan.no_concern_infos, within = Array.new(0) { "" })
         class_name = ""
+        superclass = ""
+        class_line = 0
         class_indent = -1
         skip_indent = -1
         # The indent of the instance method whose body the scan is in (-1:
@@ -429,7 +454,11 @@ module Cybertrain
             return nil if CurrentScan.current_class_line?(line)
 
             class_name = class_name_in(line)
-            class_indent = indent if class_name != ""
+            if class_name != ""
+              class_indent = indent
+              superclass = superclass_in(line)
+              class_line = lineno
+            end
           elsif skip_indent >= 0
             skip_indent = -1 if indent == skip_indent && SourceText.closing_end?(line)
           elsif indent <= class_indent && SourceText.closing_end?(line)
@@ -442,6 +471,8 @@ module Cybertrain
             scopes << scope_on(file, line, lineno, scopes)
           elsif def_indent < 0 && association_kind(line) != ""
             associations << association_on(file, line, lineno, associations)
+          elsif def_indent < 0 && macro_line?(line, "delegated_type")
+            associations << delegated_type_on(file, line, lineno, associations)
           elsif def_indent < 0 && validates_line?(line)
             validates_calls += 1
             if continued?(line)
@@ -552,6 +583,7 @@ module Cybertrain
         concern_names.each_with_index { |name, k| info.add_concern(name, concern_from[k]) }
         secure_tokens.each_with_index { |name, k| info.add_secure_token(name, secure_token_lines[k]) }
         info.assign_locking_column(locking_column, locking_line) unless locking_column == ""
+        info.assign_superclass(superclass, class_line)
         nested.each { |n| info.add_nested(n) }
         info.assign_attributes_api(normalizes, attribute_decls, stores)
         enums.each { |e| info.add_enum(e) }
@@ -1405,8 +1437,12 @@ module Cybertrain
           seen << key
           text = literal_text(value)
           if key == "dependent"
+            # A has_one's one DELETE is Rails' :delete (it has no
+            # :delete_all, which is kept here for the files that use it).
+            text = "delete_all" if kind == "has_one" && text == "delete" && value.start_with?(":")
             unless value.start_with?(":") && (text == "destroy" || text == "delete_all" || text == "nullify")
-              raise Error, what + "dependent: takes :destroy, :delete_all or :nullify (got #{value})"
+              takes = kind == "has_one" ? ":destroy, :delete or :nullify" : ":destroy, :delete_all or :nullify"
+              raise Error, what + "dependent: takes #{takes} (got #{value})"
             end
 
             dependent = text.to_sym
@@ -1483,6 +1519,79 @@ module Cybertrain
         info.polymorphic!(polymorphic, as_name)
         info.set_through(through_name, source_name)
         info.set_touch(touch)
+        info
+      end
+
+      # `delegated_type :entryable, types: %w[Message Comment]` (D164),
+      # with `dependent: :destroy` and `optional: true` allowed after it:
+      # a polymorphic belongs_to (association_on reads the rest) whose
+      # reader answers the listed models. `types:` must be a %w[] or an
+      # Array of String literals naming at least one model.
+      def self.delegated_type_on(file, line, lineno, earlier)
+        at = "#{file}:#{lineno}: "
+        shape = at + "delegated_type must be one line: delegated_type :name, types: %w[Model ...] " \
+                     "(then dependent: :destroy, optional: true)"
+        rest = line[14, line.size - 14].to_s.lstrip
+        raise Error, shape unless rest.start_with?(":")
+
+        name = word_at(rest, 1)
+        raise Error, shape if name == ""
+
+        rest = rest[name.size + 1, rest.size - name.size - 1].to_s.lstrip
+        raise Error, shape unless rest.start_with?(",")
+
+        rest = rest[1, rest.size - 1].to_s.lstrip
+        raise Error, at + "delegated_type :#{name}: types: comes first, as %w[Model ...]" unless rest.start_with?("types:")
+
+        rest = rest[6, rest.size - 6].to_s.lstrip
+        close = rest.index("]")
+        raise Error, at + "delegated_type :#{name}: types: takes %w[Model ...] or [\"Model\", ...]" if close.nil?
+
+        types = Array.new(0) { "" }
+        if rest.start_with?("%w[")
+          rest[3, close - 3].to_s.split(" ").each { |t| types << t }
+        elsif rest.start_with?("[")
+          rest[1, close - 1].to_s.split(",").each do |part|
+            t = part.strip
+            unless quoted_literal?(t)
+              raise Error, at + "delegated_type :#{name}: types: takes %w[Model ...] or [\"Model\", ...] (got #{t})"
+            end
+            types << literal_text(t)
+          end
+        else
+          raise Error, at + "delegated_type :#{name}: types: takes %w[Model ...] or [\"Model\", ...]"
+        end
+        raise Error, at + "delegated_type :#{name}: types: names no model" if types.empty?
+
+        types.each do |t|
+          raise Error, at + "delegated_type :#{name}: types: #{t} is not a model name" unless constant_name?(t)
+        end
+        rest = rest[close + 1, rest.size - close - 1].to_s.lstrip
+        destroy = false
+        options = +""
+        while rest != ""
+          raise Error, shape unless rest.start_with?(",")
+
+          comma = rest.index(",", 1)
+          part = comma.nil? ? rest : rest[0, comma]
+          rest = comma.nil? ? "" : rest[comma, rest.size - comma]
+          option = part[1, part.size - 1].to_s.strip
+          if option.start_with?("dependent:")
+            value = option[10, option.size - 10].to_s.strip
+            unless value == ":destroy"
+              raise Error, at + "delegated_type :#{name}: dependent: takes :destroy (got #{value})"
+            end
+
+            destroy = true
+          elsif option.start_with?("optional:")
+            options << ", " << option
+          else
+            raise Error, at + "delegated_type :#{name}: unknown option #{option} (it takes types:, dependent: " \
+                              "and optional:)"
+          end
+        end
+        info = association_on(file, "belongs_to :#{name}, polymorphic: true#{options}", lineno, earlier)
+        info.delegated!(types, destroy)
         info
       end
 
@@ -1793,6 +1902,28 @@ module Cybertrain
           name << ch
         end
         name
+      end
+
+      # The superclasses a model file may name that make it no STI
+      # subclass (D164).
+      MODEL_BASES = ["ApplicationRecord", "Cybertrain::Model", "::Cybertrain::Model", "ActiveRecord::Base"].freeze
+
+      # "class Admin < User" -> "User"; "" without a superclass, for a
+      # MODEL_BASES one, and for any line that is not a `class` line.
+      def self.superclass_in(line)
+        name = class_name_in(line)
+        return "" if name == ""
+
+        rest = line[6, line.size - 6].lstrip
+        rest = rest[name.size, rest.size - name.size].to_s.lstrip
+        return "" unless rest.start_with?("<")
+
+        parent = +""
+        rest[1, rest.size - 1].to_s.lstrip.each_char do |ch|
+          break unless SourceText.word_char?(ch) || ch == ":"
+          parent << ch
+        end
+        MODEL_BASES.include?(parent) ? "" : parent
       end
 
       # "def summary = title[0, 3]" -> "summary"; "" when the line is not a

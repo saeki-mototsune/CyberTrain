@@ -59,15 +59,14 @@ as before.
   page loaded before a deploy still finds the stylesheet it names.
 - **Turbo** comes through the import map: `config/importmap.rb` pins
   `"application"` (`app/javascript/application.js`, which does `import
-  "@hotwired/turbo"`) and `"@hotwired/turbo"` to Turbo 8.0.12 on jsDelivr,
-  and the layout's `<%= javascript_importmap_tags %>` writes the map,
-  the `modulepreload` links and `import "application"`. Without Turbo the
-  article page's `<turbo-stream-source>` does nothing. To serve Turbo
-  yourself, copy `turbo.es2017-esm.js` into `vendor/javascript/` and pin
-  it with `to: "turbo.es2017-esm.js"`.
-- **A Content Security Policy** (`config/app.rb`): scripts from this
-  origin and `https://cdn.jsdelivr.net`, styles and images from this
-  origin (images also `data:`), with a fresh nonce per response in
+  "@hotwired/turbo"`) and `"@hotwired/turbo"` to Turbo 8.0.12, kept in
+  `vendor/javascript/@hotwired/turbo.js` and served digested from this
+  origin, and the layout's `<%= javascript_importmap_tags %>` writes the
+  map, the `modulepreload` links and `import "application"`. Without Turbo
+  the article page's `<turbo-stream-source>` does nothing. To update it,
+  run `cybertrain importmap pin @hotwired/turbo --download`.
+- **A Content Security Policy** (`config/app.rb`): scripts, styles and
+  images from this origin (images also `data:`), with a fresh nonce per response in
   `script-src` and `style-src`. The import map's inline scripts carry it,
   and `<%= csp_meta_tag %>` puts it in `<meta name="csp-nonce">` for
   scripts that add elements.

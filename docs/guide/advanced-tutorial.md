@@ -880,8 +880,8 @@ a clean stop and the database kept on its volume, and loads
 - A misspelled attribute in a view raises (`undefined method 'titel' for
   Article`); a column that holds `nil` renders empty.
 - Associations come from foreign keys or one-line declarations, including
-  read-only one-level `has_many :through` and polymorphic `belongs_to`; no
-  STI or `has_one :through`.
+  read-only one-level `has_many :through`, polymorphic `belongs_to` and
+  single table inheritance; no `has_one :through`.
 - No `constraints` or `mount`; JSON is answered with `render json:` (there
   are no JSON templates).
 - Only the first string field gets a default presence validation in a

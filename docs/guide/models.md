@@ -795,7 +795,8 @@ end
   before the database refuses the row. Associations that come from a
   foreign key alone add no validation.
 - Options are literals: `class_name:` (a String or Symbol), `foreign_key:`,
-  `dependent:` (`has_many` and `has_one`), `optional:` and `counter_cache:`
+  `dependent:` (`has_many` and `has_one`; a `has_one` takes Rails' `:delete`
+  for one DELETE, as well as `:delete_all`), `optional:` and `counter_cache:`
   (`belongs_to`). Each macro is alone on its line, at class level, with no
   trailing comment; a model, column or option that does not exist stops the
   generator with the file and line.
@@ -949,6 +950,51 @@ Comment.includes(:commentable).to_a  # one query per type found
   namespaced class names in the type column (`Admin::Post`), and a fixture
   label for the parent (`commentable: one (Post)`; set the two columns).
 
+### Delegated types
+
+`delegated_type` is a polymorphic `belongs_to` whose models are listed
+where it is declared, with a reader per model (Rails' delegated types):
+
+```ruby
+# db/schema.rb
+create_table "entries" do |t|
+  t.references :entryable, polymorphic: true
+  t.string "title", null: false
+end
+
+# app/models/entry.rb
+class Entry
+  delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
+end
+
+# app/models/message.rb
+class Message
+  has_one :entry, as: :entryable
+end
+```
+
+```ruby
+entry = Entry.create(title: "Hello", entryable: Message.create(subject: "Hi"))
+entry.entryable_name   # => "message"
+entry.message?         # => true
+entry.message.subject  # => "Hi"
+entry.comment          # => nil
+entry.message_id       # => the message's id (nil for a comment)
+Entry.messages         # => the entries whose entryable_type is "Message"
+```
+
+- The columns, the writer, the reader and `includes` are those of a
+  polymorphic `belongs_to` (above); the reader answers the `types:` models,
+  which need no `has_many` / `has_one ..., as:` of their own.
+- `types:` is a `%w[]` or an Array of String literals. `dependent:
+  :destroy` destroys the record an entry points to with the entry;
+  `optional: true` lets the columns be blank.
+- `<name>_name` is the type's underscored name, `""` while the type is
+  empty. A method or scope it would define that the model already has (a
+  column `message`, a scope `messages`) stops the generator.
+- Not available: `entryable_class` (it would answer a class) and
+  `build_entryable`.
+
 ### Preloading with `includes`
 
 ```ruby
@@ -1055,6 +1101,75 @@ generator; `reject_if:` takes only `:all_blank` (no lambda or method name)
 and there is no `limit:`; whether a replaced `has_one` child is nullified or
 deleted follows its key column, not `dependent:`; there is no
 `marked_for_destruction?` (`docs/design.md` D151).
+
+## Single table inheritance
+
+A class in `app/models` whose superclass is a model is a kind of that
+model, kept in the same table, told apart by a `type` column (Rails'
+single table inheritance):
+
+```ruby
+# db/schema.rb
+create_table "users" do |t|
+  t.string "type"
+  t.string "name", null: false
+end
+
+# app/models/user.rb
+class User
+  has_many :notes
+  validates :name, presence: true
+end
+
+# app/models/admin.rb
+class Admin < User
+  scope :named, ->(name) { where(name: name) }
+  before_save { |admin| admin.name = admin.name.strip }
+
+  def can_moderate? = true
+end
+
+# app/models/super_admin.rb
+class SuperAdmin < Admin
+end
+```
+
+```ruby
+Admin.create(name: "Ada").type  # => "Admin"
+Admin.all     # WHERE type IN ('Admin', 'SuperAdmin')
+User.all      # every row, each as its class: a User, an Admin, a SuperAdmin
+user = User.find(3)
+user.can_moderate? if user.is_a?(Admin)
+```
+
+- The table's model is the class named after the table (`users` ->
+  `User`); gen writes each subclass and its Relation into the table
+  model's `gen/models` file. The table needs a string column named `type`,
+  which a new record of a subclass starts with its class name. The
+  table's model leaves it nil.
+- A query of a subclass matches its own name and its descendants'
+  (`Admin` reads `SuperAdmin` rows too). A query of the table's model
+  reads each row as the class its `type` names; a type no subclass has,
+  and nil, read as the table's model (Rails raises
+  `ActiveRecord::SubclassNotFound` for an unknown one).
+- A subclass has the columns, associations, scopes, validations and
+  callbacks of the classes above it. In its own file it may add scopes,
+  callbacks, `validates` rules without `if:` / `unless:`, `validates_each`
+  and methods; callbacks run the table model's first, then each subclass's
+  down to the record's class, and so do validations. A method a template
+  or `as_json(methods:)` reads may be the subclass's own.
+- Everything else belongs in the table's model; in a subclass gen refuses
+  associations, `if:` / `unless:`, `validate`, `validates_with`,
+  `validates_associated`, uniqueness, confirmation and acceptance,
+  `encrypts`, `has_secure_token`, `enum`, nested attributes, the
+  attributes API and `self.locking_column`.
+- `model_name` is the subclass's name, so `dom_id` and `cache_key` are
+  the subclass's (`admin_3`, `admins/3`), as in Rails.
+- Not available: another column than `type` (`inheritance_column`),
+  `becomes`, `sti_name`, abstract classes (`self.abstract_class = true`)
+  and an association to a subclass (`has_many :admins`; use a scope of
+  the table's model). A class with a table of its own cannot be a
+  subclass of another model.
 
 ## Validations
 

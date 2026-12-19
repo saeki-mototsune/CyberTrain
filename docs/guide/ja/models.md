@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
+source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
 ---
 # モデルとデータベース
 
@@ -436,7 +436,7 @@ end
 - `has_one` は子を一つ読み（複数あれば id で最初のもの）、なければ nil です。外部キーが作るはずの `has_many` の代わりになります。
 - `belongs_to` は親を読み、外部キーが変わるか `reload` するまで覚えています。
 - `optional: true` のない宣言した `belongs_to` は、キーが nil、空、0 の間レコードを無効にするので（`article_id` に「can't be blank」。生成される `validates_foreign_key :article_id`）、データベースが行を拒む前に `save` が false を返します。外部キーだけから来る関連付けはバリデーションを足しません。
-- オプションはリテラルです：`class_name:`（String か Symbol）、`foreign_key:`、`dependent:`（`has_many` と `has_one`）、`optional:` と `counter_cache:`（`belongs_to`）。どのマクロもクラスの直下で一行に単独で書き、末尾にコメントを付けません。存在しないモデル、カラム、オプションはファイルと行を示してジェネレーターを止めます。
+- オプションはリテラルです：`class_name:`（String か Symbol）、`foreign_key:`、`dependent:`（`has_many` と `has_one`。`has_one` は一回の DELETE に Rails と同じ `:delete` も `:delete_all` も使えます）、`optional:` と `counter_cache:`（`belongs_to`）。どのマクロもクラスの直下で一行に単独で書き、末尾にコメントを付けません。存在しないモデル、カラム、オプションはファイルと行を示してジェネレーターを止めます。
 - ないもの：`has_many` のスコープのラムダ（返されたリレーションにつなげてください）、`inverse_of`、`dependent: :restrict_with_error`。
 
 ### through の関連付け
@@ -523,6 +523,43 @@ Comment.includes(:commentable).to_a  # one query per type found
 - `as:` 付きの `has_many` と `has_one` は、型がこのモデルの名前でキーがこのレコードの id である子を読みます。`dependent:` はそれらだけに働きます（`:nullify` は両方のカラムを NULL にするので、両方とも NULL を許す必要があります）。`includes` はどちら側も先読みします。
 - ないもの：`polymorphic: true` と一緒の `class_name:`、`foreign_key:`、`foreign_type:`、`counter_cache:`、`as:` と一緒の `foreign_key:`、型のカラムの名前空間付きクラス名（`Admin::Post`）、フィクスチャでの親のラベル（`commentable: one (Post)`。二つのカラムを設定してください）。
 
+### デリゲートタイプ
+
+`delegated_type` は、どのモデルを指すかを宣言の場所に並べるポリモーフィックな `belongs_to` で、モデルごとのリーダーが付きます（Rails の delegated types）：
+
+```ruby
+# db/schema.rb
+create_table "entries" do |t|
+  t.references :entryable, polymorphic: true
+  t.string "title", null: false
+end
+
+# app/models/entry.rb
+class Entry
+  delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
+end
+
+# app/models/message.rb
+class Message
+  has_one :entry, as: :entryable
+end
+```
+
+```ruby
+entry = Entry.create(title: "Hello", entryable: Message.create(subject: "Hi"))
+entry.entryable_name   # => "message"
+entry.message?         # => true
+entry.message.subject  # => "Hi"
+entry.comment          # => nil
+entry.message_id       # => the message's id (nil for a comment)
+Entry.messages         # => the entries whose entryable_type is "Message"
+```
+
+- カラム、ライター、リーダー、`includes` はポリモーフィックな `belongs_to`（上）と同じです。リーダーは `types:` のモデルを返し、それらのモデルに `has_many` / `has_one ..., as:` は要りません。
+- `types:` は `%w[]` か、文字列リテラルの配列です。`dependent: :destroy` はエントリーと一緒に、それが指すレコードを削除します。`optional: true` はカラムが空でもよいことにします。
+- `<name>_name` は型をアンダースコア形式にした名前で、型が空の間は `""` です。定義するメソッドやスコープが既にモデルにある（カラム `message`、スコープ `messages`）と、ジェネレーターは止まります。
+- ないもの：`entryable_class`（クラスを返すことになるため）と `build_entryable`。
+
 ### `includes` で先読みする
 
 ```ruby
@@ -584,6 +621,51 @@ end
 `permit` は番号付きの形を受け取り、各項目を与えたリストで許可します。`f.fields_for :comments` はコメントごとにブロックを繰り返し（代入中のもの、無ければ保存済みのもの、または第二引数に渡したレコード）、フィールドを `post[comments_attributes][0][body]` と名付け、保存済みのものには隠し `id` フィールドを足します。
 
 Rails との違い：`belongs_to` と through 関連はジェネレータが拒否します。`reject_if:` は `:all_blank` だけで（ラムダやメソッド名は不可）、`limit:` はありません。置き換えられた `has_one` の子を NULL にするか削除するかは `dependent:` ではなくキーのカラムで決まります。`marked_for_destruction?` はありません（`docs/design.md` D151）。
+
+## 単一テーブル継承
+
+`app/models` のクラスでスーパークラスがモデルのものは、そのモデルの一種として同じテーブルに入り、`type` カラムで見分けられます（Rails の単一テーブル継承）：
+
+```ruby
+# db/schema.rb
+create_table "users" do |t|
+  t.string "type"
+  t.string "name", null: false
+end
+
+# app/models/user.rb
+class User
+  has_many :notes
+  validates :name, presence: true
+end
+
+# app/models/admin.rb
+class Admin < User
+  scope :named, ->(name) { where(name: name) }
+  before_save { |admin| admin.name = admin.name.strip }
+
+  def can_moderate? = true
+end
+
+# app/models/super_admin.rb
+class SuperAdmin < Admin
+end
+```
+
+```ruby
+Admin.create(name: "Ada").type  # => "Admin"
+Admin.all     # WHERE type IN ('Admin', 'SuperAdmin')
+User.all      # every row, each as its class: a User, an Admin, a SuperAdmin
+user = User.find(3)
+user.can_moderate? if user.is_a?(Admin)
+```
+
+- テーブルのモデルは、テーブルの名前から決まるクラス（`users` -> `User`）です。gen は各サブクラスとその Relation を、テーブルのモデルの `gen/models` のファイルに書きます。テーブルには `type` という文字列カラムが要り、サブクラスの新しいレコードはそこに自分のクラス名を持って始まります。テーブルのモデルは nil のままにします。
+- サブクラスのクエリは、自分の名前と子孫の名前に一致します（`Admin` は `SuperAdmin` の行も読みます）。テーブルのモデルのクエリは、各行を `type` が名指すクラスとして読みます。どのサブクラスにもない型と nil は、テーブルのモデルとして読みます（Rails は未知の型に `ActiveRecord::SubclassNotFound` を上げます）。
+- サブクラスは、上のクラスのカラム、関連、スコープ、バリデーション、コールバックを持ちます。自分のファイルでは、スコープ、コールバック、`if:` / `unless:` のない `validates`、`validates_each`、メソッドを足せます。コールバックはテーブルのモデルのものを先に、続いてレコードのクラスまでの各サブクラスのものを実行し、バリデーションも同じ順です。テンプレートや `as_json(methods:)` が読むメソッドは、サブクラス自身のものでも構いません。
+- それ以外はテーブルのモデルに書きます。サブクラスでは、関連、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、一意性、確認と同意、`encrypts`、`has_secure_token`、`enum`、ネストした属性、属性 API、`self.locking_column` を gen が拒みます。
+- `model_name` はサブクラスの名前なので、`dom_id` と `cache_key` は Rails と同じくサブクラスのもの（`admin_3`、`admins/3`）です。
+- ないもの：`type` 以外のカラム（`inheritance_column`）、`becomes`、`sti_name`、抽象クラス（`self.abstract_class = true`）、サブクラスへの関連（`has_many :admins`。テーブルのモデルのスコープを使ってください）。自分のテーブルを持つクラスは、ほかのモデルのサブクラスになれません。
 
 ## バリデーション
 

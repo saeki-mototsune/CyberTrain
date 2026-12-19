@@ -103,6 +103,87 @@ module Cybertrain
         keys = emit_custom_validation_keys(validated.custom_validations)
         src << "\n" << keys unless keys == ""
         src << "end\n"
+        validated.sti_subclasses.each { |sub| src << emit_sti_subclass(validated, sub) }
+        src
+      end
+
+      # The `case` from_row opens with when the model has STI subclasses
+      # (D164): a row whose `type` names one is read as that class.
+      def self.emit_sti_dispatch(subs)
+        return "" if subs.empty?
+
+        src = +"    case row[\"type\"]\n"
+        subs.each { |sub| src << "    when \"#{sub.name}\" then return #{sub.name}.from_row(row)\n" }
+        src << "    end\n"
+        src
+      end
+
+      # An STI subclass (D164), after its parent in the table model's file:
+      # its Relation (the table's, answering its records, with its scopes),
+      # then the class. Its queries match its own `type` and its
+      # descendants'; a new record starts with its `type`; callbacks run
+      # for every class in `chain` (Model#model_names__sti).
+      def self.emit_sti_subclass(validated, sub)
+        table = validated.source_table
+        name = sub.name
+        src = +"\n"
+        src << emit_relation(name, table, sub.scopes, validated.plans, validated.encrypted_columns, validated.enums,
+                             validated.locking_column, validated.normalizes)
+        src << "\n"
+        src << "class #{name} < #{sub.parent}\n"
+        src << "  extend Cybertrain::RelationDelegation\n"
+        src << "\n"
+        src << "  def model_name = \"#{name}\"\n"
+        src << "  def model_names__sti = [#{sub.chain.map { |n| "\"#{n}\"" }.join(", ")}]\n"
+        src << "\n"
+        src << "  def initialize(attrs = {})\n"
+        src << "    super(Cybertrain::Model::NO_ATTRIBUTES)\n"
+        src << "    @type = \"#{name}\"\n"
+        src << "    assign_attributes(attrs) unless attrs.empty?\n"
+        src << "  end\n"
+        src << "\n"
+        src << "  def self.from_row(row)\n"
+        below = StiSubclass.none
+        validated.sti_subclasses.each { |other| below << other if other.chain.include?(name) && other.name != name }
+        src << emit_sti_dispatch(below)
+        src << "    rec = #{name}.new(Cybertrain::Model::NO_ATTRIBUTES)\n"
+        src << "    rec.load_row(row)\n"
+        src << "    rec\n"
+        src << "  end\n"
+        src << "\n"
+        types = sub.type_names.map { |n| "\"#{n}\"" }.join(", ")
+        src << "  def self.all = #{name}Relation.new(\"#{table.name}\").where(type: [#{types}])\n"
+        sub.scopes.each { |scope| src << scope_class_method(scope) }
+        src << EnumEmitter.enum_class_methods(name, validated.enums)
+        src << "\n"
+        src << "  def self.create(attrs = {})\n"
+        src << "    rec = #{name}.new(attrs)\n"
+        src << "    rec.save\n"
+        src << "    rec\n"
+        src << "  end\n"
+        src << "\n"
+        src << "  def self.create!(attrs = {})\n"
+        src << "    rec = #{name}.new(attrs)\n"
+        src << "    rec.save!\n"
+        src << "    rec\n"
+        src << "  end\n"
+        unless sub.view_methods.empty?
+          src << "\n"
+          src << "  def call_view_method(name)\n"
+          src << "    case name\n"
+          sub.view_methods.each { |m| src << "    when :#{m} then self.#{m}\n" }
+          src << "    else super(name)\n"
+          src << "    end\n"
+          src << "  end\n"
+          src << "\n"
+          src << "  def attribute_or_method?(name)\n"
+          src << "    case name\n"
+          src << "    when #{sub.view_methods.map { |m| ":" + m }.join(", ")} then true\n"
+          src << "    else super(name)\n"
+          src << "    end\n"
+          src << "  end\n"
+        end
+        src << "end\n"
         src
       end
 
@@ -581,6 +662,7 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src << "  def self.from_row(row)\n"
+        src << emit_sti_dispatch(validated.nil? ? StiSubclass.none : validated.sti_subclasses)
         # The shared empty Hash, not the `{}` default: one Hash less per row.
         src << "    rec = #{model}.new(Cybertrain::Model::NO_ATTRIBUTES)\n"
         src << "    rec.load_row(row)\n"

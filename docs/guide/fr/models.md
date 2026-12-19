@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 269aaf99903ac0ff74fb8b58ac5b4c27f0f890f4b3f0a6153f6839b5e675f242
+source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
 ---
 # Modèles et base de données
 
@@ -789,7 +789,8 @@ end
   que `save` renvoie false avant que la base refuse la ligne. Les
   associations issues d’une clé étrangère seule n’ajoutent aucune validation.
 - Les options sont des littéraux&nbsp;: `class_name:` (une String ou un
-  Symbol), `foreign_key:`, `dependent:` (`has_many` et `has_one`),
+  Symbol), `foreign_key:`, `dependent:` (`has_many` et `has_one` ; pour un seul DELETE, un `has_one`
+  prend le `:delete` de Rails comme `:delete_all`),
   `optional:` et `counter_cache:` (`belongs_to`). Chaque macro est seule sur
   sa ligne, au niveau de la classe, sans commentaire à la fin&nbsp;; un
   modèle, une colonne ou une option qui n’existe pas arrête le générateur
@@ -952,6 +953,53 @@ Comment.includes(:commentable).to_a  # one query per type found
   et une étiquette de fixture pour le parent (`commentable: one (Post)`&nbsp;;
   remplissez les deux colonnes).
 
+### Types délégués
+
+`delegated_type` est un `belongs_to` polymorphe dont les modèles sont
+listés là où il est déclaré, avec un lecteur par modèle (les delegated
+types de Rails) :
+
+```ruby
+# db/schema.rb
+create_table "entries" do |t|
+  t.references :entryable, polymorphic: true
+  t.string "title", null: false
+end
+
+# app/models/entry.rb
+class Entry
+  delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
+end
+
+# app/models/message.rb
+class Message
+  has_one :entry, as: :entryable
+end
+```
+
+```ruby
+entry = Entry.create(title: "Hello", entryable: Message.create(subject: "Hi"))
+entry.entryable_name   # => "message"
+entry.message?         # => true
+entry.message.subject  # => "Hi"
+entry.comment          # => nil
+entry.message_id       # => the message's id (nil for a comment)
+Entry.messages         # => the entries whose entryable_type is "Message"
+```
+
+- Les colonnes, l'écrivain, le lecteur et `includes` sont ceux d'un
+  `belongs_to` polymorphe (ci-dessus) ; le lecteur renvoie les modèles de
+  `types:`, qui n'ont pas besoin de leur propre `has_many` / `has_one ...,
+  as:`.
+- `types:` est un `%w[]` ou un Array de littéraux String. `dependent:
+  :destroy` détruit avec l'entrée l'enregistrement vers lequel elle
+  pointe ; `optional: true` permet que les colonnes soient vides.
+- `<name>_name` est le nom du type en snake_case, `""` tant que le type est
+  vide. Une méthode ou une portée qu'il définirait et que le modèle a déjà
+  (une colonne `message`, une portée `messages`) arrête le générateur.
+- Indisponible : `entryable_class` (il renverrait une classe) et
+  `build_entryable`.
+
 ### Précharger avec `includes`
 
 ```ruby
@@ -1039,6 +1087,80 @@ end
 `permit` accepte la forme indexée, chaque entrée selon la liste donnée. `f.fields_for :comments` répète son bloc pour chaque commentaire (ceux en cours d'affectation, sinon ceux enregistrés ; ou les enregistrements passés en second argument), nomme les champs `post[comments_attributes][0][body]` et ajoute un champ caché `id` pour un enregistrement sauvegardé.
 
 Différences avec Rails : le générateur refuse `belongs_to` et les associations through ; `reject_if:` n'accepte que `:all_blank` (ni lambda ni nom de méthode) et il n'y a pas de `limit:` ; qu'un enfant `has_one` remplacé soit mis à NULL ou supprimé dépend de sa colonne de clé, pas de `dependent:` ; il n'y a pas de `marked_for_destruction?` (`docs/design.md` D151).
+
+## Héritage à table unique
+
+Une classe de `app/models` dont la superclasse est un modèle est une sorte
+de ce modèle, rangée dans la même table et distinguée par une colonne
+`type` (l'héritage à table unique de Rails) :
+
+```ruby
+# db/schema.rb
+create_table "users" do |t|
+  t.string "type"
+  t.string "name", null: false
+end
+
+# app/models/user.rb
+class User
+  has_many :notes
+  validates :name, presence: true
+end
+
+# app/models/admin.rb
+class Admin < User
+  scope :named, ->(name) { where(name: name) }
+  before_save { |admin| admin.name = admin.name.strip }
+
+  def can_moderate? = true
+end
+
+# app/models/super_admin.rb
+class SuperAdmin < Admin
+end
+```
+
+```ruby
+Admin.create(name: "Ada").type  # => "Admin"
+Admin.all     # WHERE type IN ('Admin', 'SuperAdmin')
+User.all      # every row, each as its class: a User, an Admin, a SuperAdmin
+user = User.find(3)
+user.can_moderate? if user.is_a?(Admin)
+```
+
+- Le modèle de la table est la classe nommée d'après la table (`users` ->
+  `User`) ; gen écrit chaque sous-classe et sa Relation dans le fichier
+  `gen/models` du modèle de la table. La table a besoin d'une colonne
+  chaîne nommée `type`, dans laquelle un nouvel enregistrement d'une
+  sous-classe commence avec le nom de sa classe. Le modèle de la table la
+  laisse à nil.
+- Une requête d'une sous-classe correspond à son propre nom et à ceux de
+  ses descendants (`Admin` lit aussi les lignes `SuperAdmin`). Une requête
+  du modèle de la table lit chaque ligne comme la classe que nomme son
+  `type` ; un type qu'aucune sous-classe n'a, et nil, se lisent comme le
+  modèle de la table (Rails lève `ActiveRecord::SubclassNotFound` pour un
+  type inconnu).
+- Une sous-classe a les colonnes, associations, portées, validations et
+  callbacks des classes au-dessus d'elle. Dans son propre fichier, elle
+  peut ajouter des portées, des callbacks, des règles `validates` sans
+  `if:` / `unless:`, `validates_each` et des méthodes ; les callbacks
+  exécutent d'abord ceux du modèle de la table, puis ceux de chaque
+  sous-classe jusqu'à la classe de l'enregistrement, et les validations
+  de même. Une méthode que lit un gabarit ou `as_json(methods:)` peut être
+  propre à la sous-classe.
+- Tout le reste appartient au modèle de la table ; dans une sous-classe,
+  gen refuse les associations, `if:` / `unless:`, `validate`,
+  `validates_with`, `validates_associated`, l'unicité, la confirmation et
+  l'acceptation, `encrypts`, `has_secure_token`, `enum`, les attributs
+  imbriqués, l'API des attributs et `self.locking_column`.
+- `model_name` est le nom de la sous-classe, donc `dom_id` et `cache_key`
+  sont ceux de la sous-classe (`admin_3`, `admins/3`), comme dans Rails.
+- Indisponible : une autre colonne que `type` (`inheritance_column`),
+  `becomes`, `sti_name`, les classes abstraites
+  (`self.abstract_class = true`) et une association vers une sous-classe
+  (`has_many :admins` ; utilisez une portée du modèle de la table). Une
+  classe qui a sa propre table ne peut pas être une sous-classe d'un autre
+  modèle.
 
 ## Validations
 

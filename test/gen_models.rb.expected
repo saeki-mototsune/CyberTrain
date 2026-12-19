@@ -71,6 +71,7 @@ ok   def_opens_body? tells a method with a body from endless and one-line ones
 ok   a repeated scope raises
 ok   a scope named like a column raises
 ok   scan_source reads has_many, has_one and belongs_to lines with their literal options
+ok   a has_one's dependent: :delete is one DELETE, as Rails' (the same as :delete_all)
 ok   an association macro inside a method body, or not followed by a Symbol, is plain code
 ok   an association line that is not one line of literal options raises with the file and line
 ok   an unknown option, a wrong value or a repeated association raises with the file and line
@@ -127,4 +128,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-129 tests, 1182 assertions, 0 failures
+130 tests, 1187 assertions, 0 failures
