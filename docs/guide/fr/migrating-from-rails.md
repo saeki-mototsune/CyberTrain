@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: ff9ee639d98cd6d6b2199271aa43ef3297355a9bb5b129e477eafa063efce0e3
+source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
 ---
 # Migrer depuis Rails
 
@@ -27,7 +27,7 @@ Vérifiez ces points avant de choisir&nbsp;:
 <!-- list: points -->
 - Le code CyberTrain s’écrit dans le sous-ensemble de Ruby de Spinel, avec l’API de CyberTrain, et non du code Rails exécuté tel quel&nbsp;: pas d’`eval`, pas de `method_missing` ni de `define_method` à l’exécution, et aucune gem à l’exécution hormis les paquets propres à Spinel. Chaque contrôleur, modèle et vue est réécrit, le plus souvent ligne à ligne ([Porter le code](#porting-the-code)).
 - La base de données est SQLite ou MySQL 8.0. Une base PostgreSQL ne peut être ni partagée ni reprise&nbsp;: déplacez d’abord ses données vers l’une des deux, ou gardez dans Rails les parties qui en ont besoin.
-- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `constraints` et `mount` dans les routes, l’héritage à table unique (STI), les points de sauvegarde, les variantes d’Active Storage, les aperçus de mails, et le WebSocket à travers le proxy de cybertrain-rails.
+- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `constraints` et `mount` dans les routes, les points de sauvegarde, les variantes d’Active Storage, les aperçus de mails, et le WebSocket à travers le proxy de cybertrain-rails.
 
 ## Migration progressive
 

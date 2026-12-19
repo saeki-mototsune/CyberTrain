@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, связи, валидации, шифрованные столбцы, пагинация, транзакции и MySQL."
-source_sha256: 53512f7a911a4fb6974fceaf45d4359f1fab2ba2d1e81f7a2fed4eab4634c787
+source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
 ---
 # Модели и база данных
 
@@ -920,6 +920,52 @@ Comment.includes(:commentable).to_a  # one query per type found
   и метка родителя в фикстуре (`commentable: one (Post)`; заполните два
   столбца).
 
+### Делегированные типы
+
+`delegated_type` — полиморфный `belongs_to`, модели которого перечислены
+там, где он объявлен, с читателем для каждой модели (delegated types из
+Rails):
+
+```ruby
+# db/schema.rb
+create_table "entries" do |t|
+  t.references :entryable, polymorphic: true
+  t.string "title", null: false
+end
+
+# app/models/entry.rb
+class Entry
+  delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
+end
+
+# app/models/message.rb
+class Message
+  has_one :entry, as: :entryable
+end
+```
+
+```ruby
+entry = Entry.create(title: "Hello", entryable: Message.create(subject: "Hi"))
+entry.entryable_name   # => "message"
+entry.message?         # => true
+entry.message.subject  # => "Hi"
+entry.comment          # => nil
+entry.message_id       # => the message's id (nil for a comment)
+Entry.messages         # => the entries whose entryable_type is "Message"
+```
+
+- Столбцы, писатель, читатель и `includes` — те же, что у полиморфного
+  `belongs_to` (выше); читатель возвращает модели из `types:`, которым не
+  нужны собственные `has_many` / `has_one ..., as:`.
+- `types:` — это `%w[]` или Array строковых литералов. `dependent:
+  :destroy` удаляет вместе с записью ту, на которую она указывает;
+  `optional: true` разрешает пустые столбцы.
+- `<name>_name` — имя типа в snake_case, `""`, пока тип пуст. Метод или
+  scope, который он определил бы и который у модели уже есть (столбец
+  `message`, scope `messages`), останавливает генератор.
+- Недоступно: `entryable_class` (он возвращал бы класс) и
+  `build_entryable`.
+
 ### Предзагрузка через `includes`
 
 ```ruby
@@ -1005,6 +1051,73 @@ end
 `permit` принимает нумерованную форму, проверяя каждый элемент по данному списку. `f.fields_for :comments` повторяет свой блок для каждого комментария (присваиваемых, иначе сохранённых; или записей, переданных вторым аргументом), называет поля `post[comments_attributes][0][body]` и добавляет скрытое поле `id` для сохранённого.
 
 Отличия от Rails: генератор отказывает `belongs_to` и through-ассоциациям; `reject_if:` принимает только `:all_blank` (без lambda или имени метода), `limit:` нет; обнулить или удалить заменённую запись `has_one`, решает столбец ключа, а не `dependent:`; `marked_for_destruction?` нет (`docs/design.md` D151).
+
+## Наследование с одной таблицей
+
+Класс в `app/models`, суперкласс которого — модель, является разновидностью
+этой модели, хранится в той же таблице и различается по столбцу `type`
+(наследование с одной таблицей из Rails):
+
+```ruby
+# db/schema.rb
+create_table "users" do |t|
+  t.string "type"
+  t.string "name", null: false
+end
+
+# app/models/user.rb
+class User
+  has_many :notes
+  validates :name, presence: true
+end
+
+# app/models/admin.rb
+class Admin < User
+  scope :named, ->(name) { where(name: name) }
+  before_save { |admin| admin.name = admin.name.strip }
+
+  def can_moderate? = true
+end
+
+# app/models/super_admin.rb
+class SuperAdmin < Admin
+end
+```
+
+```ruby
+Admin.create(name: "Ada").type  # => "Admin"
+Admin.all     # WHERE type IN ('Admin', 'SuperAdmin')
+User.all      # every row, each as its class: a User, an Admin, a SuperAdmin
+user = User.find(3)
+user.can_moderate? if user.is_a?(Admin)
+```
+
+- Модель таблицы — класс, названный по таблице (`users` -> `User`); gen
+  пишет каждый подкласс и его Relation в файл `gen/models` модели таблицы.
+  Таблице нужен строковый столбец `type`, в котором новая запись подкласса
+  начинается с имени своего класса. Модель таблицы оставляет его nil.
+- Запрос подкласса совпадает с его собственным именем и именами его
+  потомков (`Admin` читает и строки `SuperAdmin`). Запрос модели таблицы
+  читает каждую строку как класс, который называет её `type`; тип, которого
+  нет ни у одного подкласса, и nil читаются как модель таблицы (Rails для
+  неизвестного типа поднимает `ActiveRecord::SubclassNotFound`).
+- У подкласса есть столбцы, ассоциации, scopes, валидации и колбэки
+  классов над ним. В своём файле он может добавить scopes, колбэки,
+  правила `validates` без `if:` / `unless:`, `validates_each` и методы;
+  колбэки сначала выполняются у модели таблицы, затем у каждого подкласса
+  вплоть до класса записи, и валидации так же. Метод, который читает
+  шаблон или `as_json(methods:)`, может быть собственным методом подкласса.
+- Всё остальное объявляется в модели таблицы; в подклассе gen отказывает
+  ассоциациям, `if:` / `unless:`, `validate`, `validates_with`,
+  `validates_associated`, уникальности, подтверждению и согласию,
+  `encrypts`, `has_secure_token`, `enum`, вложенным атрибутам, API
+  атрибутов и `self.locking_column`.
+- `model_name` — имя подкласса, поэтому `dom_id` и `cache_key` — подкласса
+  (`admin_3`, `admins/3`), как в Rails.
+- Недоступно: другой столбец вместо `type` (`inheritance_column`),
+  `becomes`, `sti_name`, абстрактные классы (`self.abstract_class = true`)
+  и ассоциация к подклассу (`has_many :admins`; используйте scope модели
+  таблицы). Класс со своей таблицей не может быть подклассом другой модели.
 
 ## Валидации
 

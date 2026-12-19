@@ -1,5 +1,5 @@
 ---
-source_sha256: 2b0fb65f84f1fb56afdf5d6df4a6e1f30ec7b5cb7adc08bb56945c8aa9c33b48
+source_sha256: f7c0c1a9777967db3150401a9c93e0d82a06bd5679fd6fd03fcd1a63d76f8b06
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -910,7 +910,7 @@ et charge `config/deploy.yml` avec Kamal.
   `nil` s’affiche vide.
 - Les associations viennent des clés étrangères ou de déclarations d’une
   ligne, y compris `has_many :through` en lecture seule sur un niveau et
-  `belongs_to` polymorphe&nbsp;; pas de STI ni de `has_one :through`.
+  `belongs_to` polymorphe et l’héritage à table unique&nbsp;; pas de `has_one :through`.
 - Pas de `constraints` ni de `mount`&nbsp;; on répond en JSON avec
   `render json:` (il n’y a pas de templates JSON).
 - Dans un modèle généré par scaffold, seul le premier champ string reçoit une

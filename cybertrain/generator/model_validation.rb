@@ -54,6 +54,7 @@ module Cybertrain
         @through_path = ThroughPath.none
         @touch = ""
         @singular = false
+        @delegated = false
       end
 
       # A `has_one ..., through:` (D152): a through plan whose reader
@@ -81,6 +82,15 @@ module Cybertrain
         @target_tables = target_tables
         nil
       end
+
+      # A delegated_type's belongs_to (D164): the reader gets a predicate
+      # and a reader per target (`message?`, `message`, `message_id`).
+      def delegated!
+        @delegated = true
+        nil
+      end
+
+      def delegated? = @delegated
 
       # A `belongs_to ..., polymorphic: true`.
       def polymorphic?
@@ -237,6 +247,41 @@ module Cybertrain
       end
     end
 
+    # A single table inheritance subclass of a table's model (D164):
+    # `class Admin < User` in app/models/admin.rb. `chain` is every class
+    # from the table's model down to this one ("User", "Admin"),
+    # `type_names` the `type` values its queries match (its own name and
+    # its descendants'), `scopes` the scopes its Relation answers (the
+    # ancestors' and its own, an own one replacing an inherited one of the
+    # same name) and `view_methods` the argless methods its own file adds,
+    # which call_view_method answers on its records.
+    class StiSubclass
+      attr_reader :name, :parent, :chain, :type_names, :scopes, :view_methods, :own_scopes
+
+      def initialize(name, parent, chain, scopes, own_scopes, view_methods)
+        @name = name
+        @parent = parent
+        @chain = chain
+        @type_names = [name]
+        @scopes = scopes
+        @own_scopes = own_scopes
+        @view_methods = view_methods
+      end
+
+      # A descendant's name, which its queries match too.
+      def add_type_name(name)
+        @type_names << name unless @type_names.include?(name)
+        nil
+      end
+
+      def self.none
+        Array.new(0) do
+          StiSubclass.new("", "", Array.new(0) { "" }, ModelValidation.no_scopes, ModelValidation.no_scopes,
+                          Array.new(0) { "" })
+        end
+      end
+    end
+
     # One model, validated: what ModelsEmitter emits gen/models/<model>.rb
     # from, with nothing left to check. `source_table` is its table and
     # `model` its class name; `plans` the associations, resolved against
@@ -250,7 +295,8 @@ module Cybertrain
     class ValidatedModel
       attr_reader :source_table, :model, :plans, :encrypted_columns, :scopes, :view_methods, :condition_methods,
                   :custom_validations, :counter_columns, :secure_tokens, :enums, :virtual_attributes,
-                  :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors
+                  :virtual_readers, :locking_column, :nested, :normalizes, :attribute_decls, :store_accessors,
+                  :sti_subclasses
 
       def initialize(table, model, plans, encrypted, scopes, view_methods, condition_methods, custom_validations,
                      counter_columns)
@@ -272,6 +318,14 @@ module Cybertrain
         @store_accessors = AttributesScan.no_stores
         @locking_column = ""
         @nested = Array.new(0) { ModelScan::NestedInfo.new("", false, false, false, 0) }
+        @sti_subclasses = StiSubclass.none
+      end
+
+      # The table's STI subclasses, each after its parent
+      # (ModelValidation.sti_subclasses_of).
+      def assign_sti_subclasses(list)
+        @sti_subclasses = list
+        nil
       end
 
       # The `accepts_nested_attributes_for` associations
@@ -359,10 +413,143 @@ module Cybertrain
         out = Array.new(0) { ValidatedModel.placeholder }
         ModelNaming.modelled_tables(definition).each do |table|
           model = ModelNaming.model_class_name(table.name)
-          out << validate_table(table, definition, view_methods_for(model, infos),
-                                scopes_for(model, infos), infos, places)
+          validated = validate_table(table, definition, view_methods_for(model, infos),
+                                     scopes_for(model, infos), infos, places)
+          validated.assign_sti_subclasses(sti_subclasses_of(validated, definition, infos, places))
+          out << validated
         end
         out
+      end
+
+      # A delegated_type's name for type `t` (D164): "Message" ->
+      # "message", "AccessToken" -> "access_token".
+      def self.delegated_singular(t)
+        Inflector.underscore(t).gsub("/", "_")
+      end
+
+      # The scopes a delegated_type adds (D164): `messages` for type
+      # Message, `where(entryable_type: "Message")`; refused when the
+      # model already has a scope of that name.
+      def self.delegated_scopes(plans, scopes)
+        out = no_scopes
+        plans.each do |plan|
+          next unless plan.delegated?
+
+          plan.targets.each do |t|
+            name = Inflector.pluralize(delegated_singular(t))
+            scopes.each do |sc|
+              next unless sc.name == name
+
+              raise ModelScan::Error, "#{sc.file}:#{sc.line}: scope :#{name}: delegated_type :#{plan.name} " \
+                                      "defines this scope for #{t}"
+            end
+            out << ScopeInfo.new("", name, "", "where(#{plan.type_column}: \"#{t}\")", 0)
+          end
+        end
+        out
+      end
+
+      # The STI subclasses of `validated`'s model (D164): every scanned
+      # class whose superclass is the model or one of its subclasses,
+      # parents before children. A class whose superclass is no model is
+      # left alone (it is no model either). Raises ModelScan::Error, with
+      # the subclass's file and class line, when the table has no `type`
+      # column, when the subclass has a table of its own, and for a
+      # declaration a subclass cannot make yet: it may add scopes,
+      # callbacks, `validates` rules without if: / unless: and methods;
+      # associations and every other declaration belong in the table's
+      # model.
+      def self.sti_subclasses_of(validated, definition, infos, places)
+        out = StiSubclass.none
+        table = validated.source_table
+        tables = Array.new(0) { "" }
+        ModelNaming.modelled_tables(definition).each { |t| tables << ModelNaming.model_class_name(t.name) }
+        parents = [validated.model]
+        while !parents.empty?
+          parent = parents.shift
+          chain = sti_chain_of(parent, validated.model, out)
+          infos.each do |info|
+            next unless info.superclass == parent
+
+            at = "#{info.file}:#{info.class_line}: class #{info.class_name} < #{parent}"
+            if tables.include?(info.class_name)
+              raise ModelScan::Error, "#{at}: #{info.class_name} is the model of a table of its own; " \
+                                      "a single table inheritance subclass keeps its rows in #{table.name}"
+            end
+            type = sti_type_column(table)
+            if type.nil?
+              raise ModelScan::Error, "#{at}: single table inheritance keeps the class name in a `type` " \
+                                      "column, and #{table.name} has none (add t.string \"type\")"
+            end
+            check_sti_declarations(info, at)
+            check_scope_names(table, info.scopes)
+            scopes = no_scopes
+            sti_scopes_of(chain, validated, out).each { |sc| scopes << sc }
+            info.scopes.each do |sc|
+              scopes.delete_if { |old| old.name == sc.name }
+              scopes << sc
+            end
+            names = chain.dup
+            names << info.class_name
+            inherited = Array.new(0) { "" }
+            validated.view_methods.each { |m| inherited << m }
+            out.each { |sub| sub.view_methods.each { |m| inherited << m } if chain.include?(sub.name) }
+            own = Array.new(0) { "" }
+            dispatched_view_methods(table, validated.plans, info.view_methods).each do |m|
+              own << m unless inherited.include?(m)
+            end
+            sub = StiSubclass.new(info.class_name, parent, names, scopes, info.scopes, own)
+            out.each { |earlier| earlier.add_type_name(info.class_name) if chain.include?(earlier.name) }
+            out << sub
+            parents << info.class_name
+          end
+        end
+        out
+      end
+
+      # The classes from the table's model down to `parent`.
+      def self.sti_chain_of(parent, model, subs)
+        return [model] if parent == model
+
+        subs.each { |sub| return sub.chain.dup if sub.name == parent }
+        [model]
+      end
+
+      # The scopes the class at the end of `chain` answers.
+      def self.sti_scopes_of(chain, validated, subs)
+        return validated.scopes if chain.size == 1
+
+        subs.each { |sub| return sub.scopes if sub.name == chain.last }
+        validated.scopes
+      end
+
+      # The table's `type` column, nil when it has none (or one that is
+      # not a string).
+      def self.sti_type_column(table)
+        table.columns.each { |c| return c if c.name == "type" && (c.type == :string || c.type == :text) }
+        nil
+      end
+
+      # Refuses what an STI subclass's file may not declare (D164).
+      def self.check_sti_declarations(info, at)
+        what = ""
+        what = "associations" unless info.associations.empty?
+        what = "if: / unless: on validates" if what == "" && !info.condition_methods.empty?
+        what = "validate, validates_with or validates_associated" if what == "" && !info.custom_validations.empty?
+        what = "uniqueness validations" if what == "" && !info.unique_columns.empty?
+        what = "confirmation: or acceptance:" if what == "" && !info.virtual_attributes.empty?
+        what = "encrypts" if what == "" && !info.encrypted.empty?
+        what = "has_secure_token" if what == "" && !info.secure_tokens.empty?
+        what = "enum" if what == "" && !info.enums.empty?
+        what = "accepts_nested_attributes_for" if what == "" && !info.nested.empty?
+        what = "self.locking_column" if what == "" && info.locking_column != ""
+        if what == "" && !(info.normalizes.empty? && info.attribute_decls.empty? && info.store_accessors.empty?)
+          what = "normalizes, attribute or store_accessor"
+        end
+        return nil if what == ""
+
+        raise ModelScan::Error, "#{at}: a single table inheritance subclass cannot declare #{what} yet; " \
+                                "declare it in #{info.superclass}'s table model (D164)"
       end
 
       # The ValidatedModel of `table`. `view_methods` and `scopes` are its
@@ -379,6 +566,10 @@ module Cybertrain
         plans = association_plans(table, definition, infos, places)
         check_association_ivars(table, plans, places)
         model = ModelNaming.model_class_name(table.name)
+        own_scopes = scopes
+        scopes = no_scopes
+        own_scopes.each { |sc| scopes << sc }
+        delegated_scopes(plans, own_scopes).each { |sc| scopes << sc }
         encrypted = encrypted_columns(model, table, infos)
         names = Array.new(0) { "" }
         validations = no_validations
@@ -1333,7 +1524,19 @@ module Cybertrain
         model = ModelNaming.model_class_name(table.name)
         targets = Array.new(0) { "" }
         target_tables = Array.new(0) { "" }
+        # delegated_type (D164): the models its types: lists.
+        a.delegated_types.each do |t|
+          parent = table_for_model(definition, t)
+          if parent.nil?
+            raise ModelScan::Error, "#{a.file}:#{a.line}: delegated_type :#{a.name}: types: #{t} is no model " \
+                                    "of a table in db/schema.rb"
+          end
+          targets << t unless targets.include?(t)
+          target_tables << parent.name if targets.size > target_tables.size
+        end
         infos.each do |info|
+          next unless a.delegated_types.empty?
+
           parent = table_for_model(definition, info.class_name)
           next if parent.nil?
 
@@ -1352,8 +1555,20 @@ module Cybertrain
         notes = Array.new(0) { "" }
         notes << ModelNaming.shadow_note("belongs_to reader", a.name) if Ident.shadowing_column?(a.name)
         plan = AssociationPlan.new(:belongs_to, a.name, "", "", id_column.name, id_column.null,
-                                   id_column.type == :integer, :none, a.optional, false, "", true, notes)
+                                   id_column.type == :integer, a.dependent, a.optional, false, "", true, notes)
         plan.polymorphic!(type_column.name, type_column.null, "", targets, target_tables)
+        unless a.delegated_types.empty?
+          plan.delegated!
+          a.delegated_types.each do |t|
+            one = delegated_singular(t)
+            [one, one + "?", one + "_id", a.name + "_name"].each do |m|
+              next unless owned?(m, taken, assoc_names)
+
+              raise ModelScan::Error, at.sub("belongs_to", "delegated_type") + "the method #{m} it defines is " \
+                                      "taken (a column, an association or a Cybertrain::Model method)"
+            end
+          end
+        end
         plan
       end
 

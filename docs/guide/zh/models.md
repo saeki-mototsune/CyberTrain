@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 53512f7a911a4fb6974fceaf45d4359f1fab2ba2d1e81f7a2fed4eab4634c787
+source_sha256: b373b8db59ad986f8874d02339e2cf50bbf1f7db16e5954133180a52927c108e
 ---
 # 模型与数据库
 
@@ -523,6 +523,43 @@ Comment.includes(:commentable).to_a  # one query per type found
 - 带 `as:` 的 `has_many` 和 `has_one` 读取类型为本模型名、键为本记录 id 的子记录；`dependent:` 只作用于它们（`:nullify` 把两列都设为 NULL，所以两列都必须可为空）。`includes` 可以预加载任一侧。
 - 不提供：与 `polymorphic: true` 一起的 `class_name:`、`foreign_key:`、`foreign_type:` 或 `counter_cache:`，与 `as:` 一起的 `foreign_key:`，类型列中带命名空间的类名（`Admin::Post`），以及夹具中父记录的标签（`commentable: one (Post)`；请设置两列）。
 
+### 委托类型
+
+`delegated_type` 是在声明处列出所指模型的多态 `belongs_to`，每个模型各有一个读方法（Rails 的 delegated types）：
+
+```ruby
+# db/schema.rb
+create_table "entries" do |t|
+  t.references :entryable, polymorphic: true
+  t.string "title", null: false
+end
+
+# app/models/entry.rb
+class Entry
+  delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
+end
+
+# app/models/message.rb
+class Message
+  has_one :entry, as: :entryable
+end
+```
+
+```ruby
+entry = Entry.create(title: "Hello", entryable: Message.create(subject: "Hi"))
+entry.entryable_name   # => "message"
+entry.message?         # => true
+entry.message.subject  # => "Hi"
+entry.comment          # => nil
+entry.message_id       # => the message's id (nil for a comment)
+Entry.messages         # => the entries whose entryable_type is "Message"
+```
+
+- 列、写方法、读方法和 `includes` 与多态 `belongs_to`（见上）相同；读方法返回 `types:` 中的模型，这些模型自己不需要 `has_many` / `has_one ..., as:`。
+- `types:` 是 `%w[]` 或字符串字面量组成的数组。`dependent: :destroy` 在删除条目时一并删除它所指的记录；`optional: true` 允许两列为空。
+- `<name>_name` 是类型的下划线形式名称，类型为空时为 `""`。若它要定义的方法或作用域在模型中已存在（列 `message`、作用域 `messages`），生成器会停止。
+- 不提供：`entryable_class`（它会返回一个类）和 `build_entryable`。
+
 ### 用 `includes` 预加载
 
 ```ruby
@@ -584,6 +621,51 @@ end
 `permit` 接受带编号的形式，按给定的列表许可每个条目。`f.fields_for :comments` 为每条评论重复其块（正在赋值的那些，否则为已保存的；或作为第二个参数传入的记录），把字段命名为 `post[comments_attributes][0][body]`，并为已保存的记录加上隐藏的 `id` 字段。
 
 与 Rails 的不同：生成器拒绝 `belongs_to` 和 through 关联；`reject_if:` 只接受 `:all_blank`（不接受 lambda 或方法名），也没有 `limit:`；被替换的 `has_one` 子记录是置 NULL 还是删除，取决于其键列而不是 `dependent:`；没有 `marked_for_destruction?`（`docs/design.md` D151）。
+
+## 单表继承
+
+`app/models` 中超类是某个模型的类，是该模型的一种，保存在同一张表里，用 `type` 列区分（Rails 的单表继承）：
+
+```ruby
+# db/schema.rb
+create_table "users" do |t|
+  t.string "type"
+  t.string "name", null: false
+end
+
+# app/models/user.rb
+class User
+  has_many :notes
+  validates :name, presence: true
+end
+
+# app/models/admin.rb
+class Admin < User
+  scope :named, ->(name) { where(name: name) }
+  before_save { |admin| admin.name = admin.name.strip }
+
+  def can_moderate? = true
+end
+
+# app/models/super_admin.rb
+class SuperAdmin < Admin
+end
+```
+
+```ruby
+Admin.create(name: "Ada").type  # => "Admin"
+Admin.all     # WHERE type IN ('Admin', 'SuperAdmin')
+User.all      # every row, each as its class: a User, an Admin, a SuperAdmin
+user = User.find(3)
+user.can_moderate? if user.is_a?(Admin)
+```
+
+- 表的模型是以表名命名的类（`users` -> `User`）；gen 把每个子类及其 Relation 写进表模型的 `gen/models` 文件。表需要一个名为 `type` 的字符串列，子类的新记录在其中以自己的类名开始；表的模型让它保持 nil。
+- 子类的查询匹配自己的名字和其后代的名字（`Admin` 也读取 `SuperAdmin` 的行）。表模型的查询按 `type` 所指的类读取每一行；没有对应子类的类型以及 nil 都作为表的模型读取（Rails 对未知类型抛出 `ActiveRecord::SubclassNotFound`）。
+- 子类拥有其上各类的列、关联、作用域、校验和回调。在自己的文件中可以添加作用域、回调、不带 `if:` / `unless:` 的 `validates`、`validates_each` 和方法；回调先运行表模型的，再依次运行直到记录所属类的各子类的，校验也是如此。模板或 `as_json(methods:)` 读取的方法可以是子类自己的。
+- 其余的都写在表的模型中；在子类中 gen 会拒绝关联、`if:` / `unless:`、`validate`、`validates_with`、`validates_associated`、唯一性、确认与接受、`encrypts`、`has_secure_token`、`enum`、嵌套属性、属性 API 和 `self.locking_column`。
+- `model_name` 是子类的名字，所以 `dom_id` 和 `cache_key` 与 Rails 一样是子类的（`admin_3`、`admins/3`）。
+- 不提供：`type` 以外的列（`inheritance_column`）、`becomes`、`sti_name`、抽象类（`self.abstract_class = true`），以及指向子类的关联（`has_many :admins`；请使用表模型的作用域）。拥有自己表的类不能成为另一个模型的子类。
 
 ## 校验
 

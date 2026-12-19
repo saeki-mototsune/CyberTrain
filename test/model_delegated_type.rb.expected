@@ -1,0 +1,6 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   the role's name, a predicate, a reader and an id per type
+ok   a scope per type
+ok   the polymorphic reader answers either type, and the type's has_one finds the entry
+ok   dependent: :destroy destroys the entry's message or comment with it
+5 tests, 23 assertions, 0 failures

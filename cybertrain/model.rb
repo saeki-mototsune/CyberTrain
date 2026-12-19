@@ -79,8 +79,9 @@ module Cybertrain
     # model name => the index its next validator goes to.
     MODEL_CONCERN_AT = {}
     CALLBACKS = {}    # "Post:before_save" => Array<Proc>; each block takes the record
-    # model name => the blocks of its `validates_each` calls, in order; each
-    # takes the record, the attribute and its value.
+    # "" => the blocks of every model's `validates_each` calls, in order
+    # (a :each Validator holds its block's index); each takes the record,
+    # the attribute and its value.
     EACH_BLOCKS = {}
     # model name => the keys of its `validates` lines that name an app's
     # validator (`email:` for EmailValidator), written by gen.
@@ -241,7 +242,9 @@ module Cybertrain
     def self.validates_each(*args, &block)
       raise ArgumentError, "validates_each takes a block" if block.nil?
 
-      blocks = (EACH_BLOCKS[self.name] ||= [])
+      # One list for every model: a block's index is its place in it, so an
+      # STI subclass's blocks (D164) are found from any record.
+      blocks = (EACH_BLOCKS[""] ||= [])
       built = Validator.build_each(args, blocks.size)
       blocks << block
       list = (VALIDATORS[self.name] ||= Array.new(0) { Validator.new(:base, :presence) })
@@ -433,6 +436,24 @@ module Cybertrain
     # @api public
     def self.belongs_to(name, class_name: nil, foreign_key: nil, optional: false, counter_cache: false,
                         polymorphic: false, touch: false) = nil
+
+    # A record that is one of several models (docs/design.md D164), as
+    # Rails' delegated_type: a polymorphic {.belongs_to} named `name`
+    # whose reader answers the `types:` models, plus `<name>_name`
+    # (`"message"`), and per type a predicate, a reader and an id
+    # (`message?`, `message`, `message_id`) and a class scope
+    # (`Entry.messages`). Read by `spin run gen`, like {.belongs_to}.
+    # @example
+    #   delegated_type :entryable, types: %w[Message Comment], dependent: :destroy
+    # @param name [Symbol] the role: the columns are `<name>_type` and
+    #   `<name>_id`
+    # @param types [Array<String>] the models (a %w[] literal)
+    # @param dependent [Symbol, nil] `:destroy` destroys the record it
+    #   points to with this one
+    # @param optional [Boolean] a record may point to none
+    # @return [nil]
+    # @api public
+    def self.delegated_type(name, types:, dependent: nil, optional: false) = nil
 
     # The validation a declared {.belongs_to} adds to its generated class:
     # "can't be blank" on the foreign key while it is nil, blank or 0 (the
@@ -1013,6 +1034,27 @@ module Cybertrain
     def self.table_name = ""
     def self.column_names = Array.new(0) { "" }
     def model_name = ""
+    # Single table inheritance (D164): the class names from the table's
+    # model down to this record's class ("User", "Admin"); a generated STI
+    # subclass overrides it. Callbacks and validations run for each name;
+    # secure tokens and the transaction row key are the table model's.
+    # @api private
+    def model_names__sti = [model_name]
+    # @api private
+    def base_model_name__sti = model_names__sti[0]
+    # Whether a class this record is an instance of declared after_commit
+    # or after_rollback (D139).
+    # @api private
+    def transactional_record__sti?
+      names = model_names__sti
+      i = 0
+      while i < names.size
+        return true if Model.transactional_model?(names[i])
+
+        i += 1
+      end
+      false
+    end
     def read_attribute(name) = nil
     def write_attribute(name, value) = nil
     def assign_attributes(attrs) = self
@@ -1099,7 +1141,7 @@ module Cybertrain
     # :each Validator's rule).
     # @api private
     def run_each_block(index, attr, value)
-      EACH_BLOCKS[model_name][index].call(self, attr, value)
+      EACH_BLOCKS[""][index].call(self, attr, value)
       nil
     end
 
@@ -1378,7 +1420,13 @@ module Cybertrain
       errors.clear
       run_callbacks("before_validation")
       ctx = context.nil? ? (new_record? ? :create : :update) : context
-      Model.validators_for(model_name).each { |v| v.validate(self, ctx) }
+      # The table model's rules, then each STI subclass's (D164).
+      names = model_names__sti
+      i = 0
+      while i < names.size
+        Model.validators_for(names[i]).each { |v| v.validate(self, ctx) }
+        i += 1
+      end
       run_custom_validations(ctx)
       validate_nested__nested(ctx)
       errors.empty?
@@ -1430,7 +1478,7 @@ module Cybertrain
     def save(context: nil, validate: true)
       return false if validate && !valid?(context)
 
-      if Model.transactional_model?(model_name) && !Cybertrain::DB.in_transaction?
+      if transactional_record__sti? && !Cybertrain::DB.in_transaction?
         # As Rails: a model with after_commit / after_rollback saves in a
         # transaction (D139), whose end runs them.
         Cybertrain::DB.transaction { |_c| save_valid__transaction }
@@ -1502,7 +1550,7 @@ module Cybertrain
     # @return [true]
     # @api public
     def regenerate_secure_token(attribute)
-      length = Model.secure_token_length(model_name, attribute.to_s)
+      length = Model.secure_token_length(base_model_name__sti, attribute.to_s)
       write_attribute(attribute.to_sym, Model.generate_unique_secure_token(length: length))
       save!
     end
@@ -1668,7 +1716,7 @@ module Cybertrain
 
       # As Rails, a touch runs the transaction callbacks (D139): in a
       # transaction of its own when none is open.
-      if Model.transactional_model?(model_name) && Cybertrain::DB.outside_transaction?
+      if transactional_record__sti? && Cybertrain::DB.outside_transaction?
         Cybertrain::DB.transaction { |_c| touch_columns__touch(touched, time) }
       else
         touch_columns__touch(touched, time)
@@ -1800,7 +1848,7 @@ module Cybertrain
         # A model with transaction callbacks is restored by its rollback
         # (D139), and stays destroyed when the raise came from an
         # after_commit, after the DELETE was committed.
-        @persisted = true unless Model.transactional_model?(model_name)
+        @persisted = true unless transactional_record__sti?
         raise e
       end
       true
@@ -2023,7 +2071,7 @@ module Cybertrain
 
     # "Post:5": the row a transaction record wrote.
     # @api private
-    def row_key__transaction = "#{model_name}:#{@id}"
+    def row_key__transaction = "#{base_model_name__sti}:#{@id}"
 
     # Takes "create" from an earlier instance of the same row, as Rails
     # moves _new_record_before_last_commit to the instance it runs on.
@@ -2075,7 +2123,7 @@ module Cybertrain
     # known; only inside DB.transaction, whose end runs the callbacks (a
     # BEGIN sent through Connection#begin! has no such end).
     def note_write__transaction(action)
-      return nil unless Model.transactional_model?(model_name)
+      return nil unless transactional_record__sti?
       return nil if Cybertrain::DB.outside_transaction?
 
       if @action__transaction == ""
@@ -2088,9 +2136,16 @@ module Cybertrain
       nil
     end
 
+    # The callbacks of every class from the table's model down to the
+    # record's own (D164): a Guest runs User's, then Guest's.
     def run_callbacks(kind)
-      list = Model.callbacks_for(model_name, kind)
-      list.each { |cb| cb.call(self) } unless list.nil?
+      names = model_names__sti
+      i = 0
+      while i < names.size
+        list = Model.callbacks_for(names[i], kind)
+        list.each { |cb| cb.call(self) } unless list.nil?
+        i += 1
+      end
       nil
     end
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 9a81d0050784d363ab3d1072a01fb8618dfb5241fb34b1e8f2831c0a3d384d7e
+source_sha256: 439b4f91db6ed8d2dcb19d3ba561215dc0ff063982da915f4c843b87fcfed0b7
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -171,7 +171,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | `config.filter_parameters += [:passw, /\Apin\z/, ->(k, v) { ... }]` | `config.filter_parameters` は String の Array で、大文字小文字を区別せず部分文字列で照合される（Regexp やラムダは使えない）。リクエストログと開発環境のエラーページに適用される（[フィルターされるパラメーター](configuration.md#configuration-and-environment-variables)） |
 | 多くのデータベースアダプター | FFI による SQLite か、フレームワーク自身のクライアントによる MySQL 8.0。ビルドごとに 1 つで、`bin/NAME.rb` が require するエントリーで選ばれる（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。`Cybertrain::DB::Rollback` を使い、ブロックには接続が渡される（[トランザクション](models.md#transactions)） |
-| `has_many :through`、enum、STI、ポリモーフィック関連 | STI は実装されていない。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか一行の宣言から作られ、`dependent:`、`counter_cache:`、読み取り専用で一段の `has_many ... through:`（`has_one :through` はない）、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](models.md#associations)） |
+| `has_many :through`、enum、STI、ポリモーフィック関連 | STI はテーブルの `type` カラムで見分けるモデルのサブクラス（[単一テーブル継承](models.md#single-table-inheritance)）。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか一行の宣言から作られ、`dependent:`、`counter_cache:`、読み取り専用で一段の `has_many ... through:`（`has_one :through` はない）、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](models.md#associations)） |
 | `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | Spinel のメソッドは戻り値の型がひとつなので、型付きの版になる：`pluck_int` とその仲間、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`。Time の範囲は `where_between`（[`where` を超えるクエリ](models.md#querying-beyond-where)） |
 | 任意のカラム名。関連付けが `errors` を覆い隠せる | ASCII の識別子のみ。フレームワークのメソッドや Ruby のキーワードと同じ名前のカラムは `<column>_column` として生成され、衝突する関連付けは代わりの名前で生成される（[カラム名](models.md#column-names)） |
 | `order("lower(title)")`、`order("posts.title")`、`order(params[:sort])` | `order` は `column [ASC\|DESC]` のリストだけを受け取る。リクエストのデータは許可リストを通し、生の SQL は `order_sql` を通す（[並び順](models.md#ordering)）。形式の壊れたパラメーターや深くネストしたパラメーターは 400（[クエリ文字列とボディ](requests.md#query-strings-and-bodies)） |
