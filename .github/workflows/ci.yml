@@ -838,7 +838,9 @@ jobs:
           test -f spin.lock
           cybertrain generate scaffold item name:string
           cybertrain db migrate
-          SPIN_DEBUG=1 cybertrain spin run gen -- --check
+          # The binary db migrate just ran: `spin run gen` would compile it
+          # again, the gen/ it wrote being newer.
+          ./build/bin/gen --check
 
   # The one end-to-end leg on macOS: script/auth-e2e's sign-up variant, the
   # whole toolchain path an application takes there (a new app, the
@@ -987,8 +989,10 @@ jobs:
           if [ "$ROUTE" = git ]; then cp spin.lock "$RUNNER_TEMP/spin.lock.given"; fi
           spin lock
           if [ "$ROUTE" = git ]; then diff "$RUNNER_TEMP/spin.lock.given" spin.lock; fi
-          spin run gen
-          spin run gen -- --check
+          # SPIN_DEBUG=1 as the generated workflow has it: the mode the CLI
+          # builds gen in, so the test step below reuses this binary.
+          SPIN_DEBUG=1 spin run gen
+          SPIN_DEBUG=1 spin run gen -- --check
 
       # The generated workflow's last step as it writes it: `cybertrain
       # test` through the CLI of the framework the action fetched (the

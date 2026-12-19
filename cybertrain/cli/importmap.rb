@@ -162,6 +162,10 @@ module Cybertrain
           walked = File.join(walked, part)
           raise InvalidArgument, "#{walked} is a symbolic link; not writing through it" if File.symlink?(walked)
         end
+        # An unchanged file keeps its mtime (config/importmap.rb is Ruby the
+        # application compiles; a newer one is a reason to build).
+        return nil if File.file?(path) && File.read(path) == text
+
         tmp = "#{path}.#{Cybertrain::Crypto.random_token(6)}.tmp"
         File.write(tmp, text)
         File.rename(tmp, path)

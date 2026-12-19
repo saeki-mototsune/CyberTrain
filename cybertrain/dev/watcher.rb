@@ -41,7 +41,7 @@ module Cybertrain
         stamps.delete("") # a typed empty Hash (spikes/NOTES.md rule 9)
         @globs.each do |pattern|
           Dir.glob(pattern).each do |path|
-            next if @ignored.include?(path) || Watcher.scratch_path?(path)
+            next if Watcher.ignored_path?(path, @ignored) || Watcher.scratch_path?(path)
 
             stamp = Watcher.mtime_stamp(path)
             stamps[path] = stamp if stamp >= 0
@@ -91,6 +91,16 @@ module Cybertrain
         thread.join unless thread.nil?
         @thread = nil
         nil
+      end
+
+      # Whether path is one of ignored, or under one of its entries that
+      # end in "/" (a directory and everything below it).
+      def self.ignored_path?(path, ignored)
+        ignored.each do |entry|
+          return true if entry == path
+          return true if entry.end_with?("/") && path.start_with?(entry)
+        end
+        false
       end
 
       # An editor's backup or lock file that a `**/*` pattern (the asset

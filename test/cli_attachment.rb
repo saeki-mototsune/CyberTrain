@@ -850,9 +850,14 @@ test "the scaffold with --any and with nothing but a file" do
   assert_includes keep, "update_secret(record, file_named(\"\", \"application/octet-stream\", \"\"))"
   # Nothing but a file: the scaffold's create test sends an empty Hash.
   assert_includes read("vault/test/controllers/secrets_controller_test.rb"), "post secrets_url, params: { secret: {} }\n"
-  # Run again: every file reports identical.
+  # Run again: every file reports identical, and the controller is not
+  # written (a newer *.rb would be a reason to compile).
+  controller = "vault/app/controllers/secrets_controller.rb"
+  written = Cybertrain::CLI::TestCommand.mtime_ns(controller)
+  sleep 0.02
   status = Dir.chdir("vault") { Cybertrain::CLI.run(["generate", "scaffold", "secret", "scan:attachment", "--any"]) }
   assert_equal 0, status
+  assert_equal written, Cybertrain::CLI::TestCommand.mtime_ns(controller)
   assert_equal 1, count_of(read("vault/app/models/secret.rb"), "# cybertrain:attachment scan -- ")
 end
 

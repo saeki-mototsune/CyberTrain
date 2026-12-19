@@ -564,6 +564,7 @@ module Cybertrain
         line = assignment_line(spec)
         s = spec.singular
         source = File.read(full)
+        original = source
         build = "@#{s} = #{spec.class_name}.new(#{s}_params)"
         updated = insert_line_after(source, line_start(source, build, "exact"), 0, line)
         if updated == ""
@@ -601,7 +602,9 @@ module Cybertrain
           puts "insert #{path} (#{s}_params reads params.nested(:#{s}): the form may send only files)"
         end
 
-        File.write(full, source)
+        # An unchanged controller keeps its mtime: a newer *.rb is a reason
+        # to compile for every staleness check there is.
+        File.write(full, source) unless source == original
         true
       end
 

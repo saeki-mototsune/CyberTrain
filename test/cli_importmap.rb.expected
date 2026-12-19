@@ -46,6 +46,9 @@ pin @hotwired/turbo 8.0.4 (vendor/javascript/@hotwired/turbo.js)
 ok   NAME@VERSION pins that release
 pin @hotwired/turbo 8.0.12 (vendor/javascript/@hotwired/turbo.js)
 ok   a name pinned twice keeps one pin, the new one
+pin @hotwired/turbo 8.0.12 (vendor/javascript/@hotwired/turbo.js)
+pin @hotwired/turbo 8.0.12 (vendor/javascript/@hotwired/turbo.js)
+ok   a pin that is already what was asked leaves both files unwritten
 error: ./vendor/javascript/lodash.js is a symbolic link; not writing through it
 ok   a link in the path written is refused
 error: needs-deps@1.0.0 imports other packages; pin it without --download
@@ -61,4 +64,4 @@ error: unknown option --vendor (usage: cybertrain importmap pin NAME[@VERSION] [
 error: usage: cybertrain importmap pin NAME[@VERSION] [--download]
 error: config/importmap.rb not found: run this inside a cybertrain app
 ok   bad names, versions and usage are rejected
-9 tests, 34 assertions, 0 failures
+10 tests, 37 assertions, 0 failures
