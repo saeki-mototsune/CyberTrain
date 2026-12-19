@@ -370,7 +370,7 @@ module Cybertrain
             names << path
           end
         end
-        out << "root: #{own}\n" if placed
+        out << "root: #{real}\n" if placed
         out << "sources:\n"
         names.sort.each { |name| out << name << "\n" }
         out
