@@ -46,10 +46,15 @@ module Gen
       router.add_action("PATCH", "/rooms/:room_id/:bot_key/messages/:id", "room_bot_message") { |ctx| Messages::ByBotsController.new(ctx).process(:update) { |c| c.update } }
       router.add_action("PUT", "/rooms/:room_id/:bot_key/messages/:id", "rooms_room_id_bot_key_messages_id") { |ctx| Messages::ByBotsController.new(ctx).process(:update) { |c| c.update } }
       router.add_action("DELETE", "/rooms/:room_id/:bot_key/messages/:id", "") { |ctx| Messages::ByBotsController.new(ctx).process(:destroy) { |c| c.destroy } }
+      router.add_action("POST", "/rooms/:room_id/:bot_key/messages/:message_id/boosts", "room_bot_message_boosts") { |ctx| Messages::Boosts::ByBotsController.new(ctx).process(:create) { |c| c.create } }
+      router.add_action("DELETE", "/rooms/:room_id/:bot_key/messages/:message_id/boosts/:id", "room_bot_message_boost") { |ctx| Messages::Boosts::ByBotsController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("PATCH", "/admin/bots/:id/key", "key_admin_bot") { |ctx| Admin::BotsController.new(ctx).process(:reset_key) { |c| c.reset_key } }
       router.add_action("GET", "/admin/bots", "admin_bots") { |ctx| Admin::BotsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("POST", "/admin/bots", "") { |ctx| Admin::BotsController.new(ctx).process(:create) { |c| c.create } }
-      router.add_action("DELETE", "/admin/bots/:id", "admin_bot") { |ctx| Admin::BotsController.new(ctx).process(:destroy) { |c| c.destroy } }
+      router.add_action("GET", "/admin/bots/:id/edit", "edit_admin_bot") { |ctx| Admin::BotsController.new(ctx).process(:edit) { |c| c.edit } }
+      router.add_action("PATCH", "/admin/bots/:id", "admin_bot") { |ctx| Admin::BotsController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("PUT", "/admin/bots/:id", "") { |ctx| Admin::BotsController.new(ctx).process(:update) { |c| c.update } }
+      router.add_action("DELETE", "/admin/bots/:id", "") { |ctx| Admin::BotsController.new(ctx).process(:destroy) { |c| c.destroy } }
       router.add_action("GET", "/admin/jobs", "") { |ctx| CybertrainJobsController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("POST", "/admin/jobs/retry_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:retry_all) { |c| c.retry_all_action } }
       router.add_action("POST", "/admin/jobs/discard_all", "") { |ctx| CybertrainJobsController.new(ctx).process(:discard_all_failed) { |c| c.discard_all_failed_action } }
@@ -118,10 +123,16 @@ module Gen
       when "room_bot_message_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
       when "rooms_room_id_bot_key_messages_id_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
       when "rooms_room_id_bot_key_messages_id_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}", options)
+      when "room_bot_message_boosts_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts", options)
+      when "room_bot_message_boosts_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts", options)
+      when "room_bot_message_boost_path" then Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts/#{Cybertrain::Gen.segment(args[3])}", options)
+      when "room_bot_message_boost_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(args[0])}/#{Cybertrain::Gen.segment(args[1])}/messages/#{Cybertrain::Gen.segment(args[2])}/boosts/#{Cybertrain::Gen.segment(args[3])}", options)
       when "key_admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options)
       when "key_admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/key", options)
       when "admin_bots_path" then Cybertrain::Gen.with_options("/admin/bots", options)
       when "admin_bots_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots", options)
+      when "edit_admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/edit", options)
+      when "edit_admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}/edit", options)
       when "admin_bot_path" then Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}", options)
       when "admin_bot_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(args[0])}", options)
       else raise ArgumentError, "unknown route helper '#{name}'"
@@ -359,6 +370,22 @@ module Gen
       Cybertrain.url_root + rooms_room_id_bot_key_messages_id_path(room, bot_key, message, options)
     end
 
+    def room_bot_message_boosts_path(room, bot_key, message, options = {})
+      Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(room)}/#{Cybertrain::Gen.segment(bot_key)}/messages/#{Cybertrain::Gen.segment(message)}/boosts", options)
+    end
+
+    def room_bot_message_boosts_url(room, bot_key, message, options = {})
+      Cybertrain.url_root + room_bot_message_boosts_path(room, bot_key, message, options)
+    end
+
+    def room_bot_message_boost_path(room, bot_key, message, boost, options = {})
+      Cybertrain::Gen.with_options("/rooms/#{Cybertrain::Gen.segment(room)}/#{Cybertrain::Gen.segment(bot_key)}/messages/#{Cybertrain::Gen.segment(message)}/boosts/#{Cybertrain::Gen.segment(boost)}", options)
+    end
+
+    def room_bot_message_boost_url(room, bot_key, message, boost, options = {})
+      Cybertrain.url_root + room_bot_message_boost_path(room, bot_key, message, boost, options)
+    end
+
     def key_admin_bot_path(bot, options = {})
       Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(bot)}/key", options)
     end
@@ -373,6 +400,14 @@ module Gen
 
     def admin_bots_url(options = {})
       Cybertrain.url_root + admin_bots_path(options)
+    end
+
+    def edit_admin_bot_path(bot, options = {})
+      Cybertrain::Gen.with_options("/admin/bots/#{Cybertrain::Gen.segment(bot)}/edit", options)
+    end
+
+    def edit_admin_bot_url(bot, options = {})
+      Cybertrain.url_root + edit_admin_bot_path(bot, options)
     end
 
     def admin_bot_path(bot, options = {})

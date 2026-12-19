@@ -30,6 +30,7 @@ class UserRelation < Cybertrain::Relation
     rest = Cybertrain::Relation.path_rest(path)
     case Cybertrain::Relation.path_head(path)
     when "memberships" then MembershipRelation.check_include_path(rest) unless rest == ""
+    when "webhook" then WebhookRelation.check_include_path(rest) unless rest == ""
     when "boosts" then BoostRelation.check_include_path(rest) unless rest == ""
     when "messages" then MessageRelation.check_include_path(rest) unless rest == ""
     when "sessions" then SessionRelation.check_include_path(rest) unless rest == ""
@@ -41,6 +42,7 @@ class UserRelation < Cybertrain::Relation
   def include_path(path)
     case Cybertrain::Relation.path_head(path)
     when "memberships" then add_include(:memberships)
+    when "webhook" then add_include(:webhook)
     when "boosts" then add_include(:boosts)
     when "messages" then add_include(:messages)
     when "sessions" then add_include(:sessions)
@@ -56,6 +58,10 @@ class UserRelation < Cybertrain::Relation
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "memberships", Cybertrain::Relation.join_on("memberships", "user_id", "users", "id"))
       return joined if rest == ""
       return MembershipRelation.join_path(rest, kind, joins, tables)
+    when "webhook"
+      joined = Cybertrain::Relation.add_join(joins, tables, kind, "webhooks", Cybertrain::Relation.join_on("webhooks", "user_id", "users", "id"))
+      return joined if rest == ""
+      return WebhookRelation.join_path(rest, kind, joins, tables)
     when "boosts"
       joined = Cybertrain::Relation.add_join(joins, tables, kind, "boosts", Cybertrain::Relation.join_on("boosts", "user_id", "users", "id"))
       return joined if rest == ""
@@ -111,6 +117,37 @@ class UserRelation < Cybertrain::Relation
       end
       subs = nested_include_paths("memberships")
       MembershipRelation.new("memberships").preload_nested(loaded, subs) unless subs.empty?
+    when :webhook
+      ids = Array.new(0) { 0 }
+      loaded = Array.new(0) { Webhook.new }
+      index = { 0 => Webhook.new }
+      index.delete(0)
+      i = 0
+      while i < records.size
+        ids << records[i].id
+        i += 1
+      end
+      start = 0
+      while start < ids.size
+        found = WebhookRelation.new("webhooks").where(user_id: ids[start, step]).order(id: :asc).to_a
+        j = 0
+        while j < found.size
+          key = found[j].user_id
+          unless index.key?(key)
+            index[key] = found[j]
+            loaded << found[j]
+          end
+          j += 1
+        end
+        start += step
+      end
+      i = 0
+      while i < records.size
+        records[i].webhook_preload!(index[records[i].id])
+        i += 1
+      end
+      subs = nested_include_paths("webhook")
+      WebhookRelation.new("webhooks").preload_nested(loaded, subs) unless subs.empty?
     when :boosts
       ids = Array.new(0) { 0 }
       loaded = Array.new(0) { Boost.new }
@@ -384,6 +421,8 @@ class User < Cybertrain::Model
     @role__was = @role
     @role__saved_was = @role__was
     @memberships_preloaded = nil
+    @webhook_loaded = false
+    @webhook_record = nil
     @boosts_preloaded = nil
     @messages_preloaded = nil
     @sessions_preloaded = nil
@@ -937,6 +976,18 @@ class User < Cybertrain::Model
     nil
   end
 
+  def webhook
+    return @webhook_record if @webhook_loaded
+
+    Webhook.find_by(user_id: @id)
+  end
+
+  def webhook_preload!(found)
+    @webhook_record = found
+    @webhook_loaded = true
+    nil
+  end
+
   def boosts
     rel = BoostRelation.new("boosts").where(user_id: @id)
     rel.association_owner!(self, "boosts", false)
@@ -978,11 +1029,14 @@ class User < Cybertrain::Model
 
   def destroy_dependents
     MembershipRelation.new("memberships").where(user_id: @id).delete_all
+    WebhookRelation.new("webhooks").where(user_id: @id).delete_all
     nil
   end
 
   def reset_association_caches
     @memberships_preloaded = nil
+    @webhook_loaded = false
+    @webhook_record = nil
     @boosts_preloaded = nil
     @messages_preloaded = nil
     @sessions_preloaded = nil
@@ -992,6 +1046,7 @@ class User < Cybertrain::Model
   def read_association(name)
     case name
     when :memberships then self.memberships.to_a
+    when :webhook then self.webhook
     when :boosts then self.boosts.to_a
     when :messages then self.messages.to_a
     when :sessions then self.sessions.to_a
@@ -1014,6 +1069,7 @@ class User < Cybertrain::Model
     when :initials then self.initials
     when :avatar_hue then self.avatar_hue
     when :join_open_rooms then self.join_open_rooms
+    when :webhook_url then self.webhook_url
     when :bot_key then self.bot_key
     when :reset_bot_key then self.reset_bot_key
     when :member? then self.member?
@@ -1026,8 +1082,8 @@ class User < Cybertrain::Model
   def attribute_or_method?(name)
     case name
     when :id, :email_address, :password_digest, :failed_attempts, :locked_until, :created_at, :updated_at, :name, :bot_token, :role then true
-    when :memberships, :boosts, :messages, :sessions then true
-    when :password, :password_confirmation, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :default_name, :initials, :avatar_hue, :join_open_rooms, :bot_key, :reset_bot_key, :member?, :administrator?, :bot? then true
+    when :memberships, :webhook, :boosts, :messages, :sessions then true
+    when :password, :password_confirmation, :locked?, :count_failed_attempt!, :clear_failed_attempts!, :password_reset_binding, :validate_email_address_format, :validate_email_address_taken, :validate_password, :default_name, :initials, :avatar_hue, :join_open_rooms, :webhook_url, :bot_key, :reset_bot_key, :member?, :administrator?, :bot? then true
     else false
     end
   end

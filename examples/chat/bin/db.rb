@@ -6,6 +6,8 @@ require "cybertrain/streams"
 require "cybertrain/mailer"
 require "cybertrain/mailer/later"
 require "cybertrain/rate_limit"
+require "cybertrain/http_client"  # bot webhooks (Webhook#deliver)
+require "cybertrain/net/tls"     # ... to https URLs
 require_relative "../config/app"
 require_relative "../gen/migrations"
 

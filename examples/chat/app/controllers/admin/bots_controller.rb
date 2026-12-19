@@ -1,6 +1,7 @@
 module Admin
   # Bots, for administrators: each is a user that posts through the bot
-  # API with its key (Messages::ByBotsController).
+  # API with its key (Messages::ByBotsController) and, with a webhook
+  # URL, is sent the messages that mention it (Webhook).
   class BotsController < ApplicationController
     before_action :require_admin
 
@@ -10,13 +11,30 @@ module Admin
     end
 
     def create
-      @bot = User.create_bot(params.expect(user: [:name])["name"].to_s)
+      attrs = params.expect(user: [:name, :webhook_url])
+      @bot = User.create_bot(attrs["name"].to_s, attrs["webhook_url"].to_s)
       if @bot.persisted?
         flash[:notice] = t(".created")
         redirect_to admin_bots_path, status: :see_other
       else
         @bots = User.bot.by_name.to_a
         render :index, status: :unprocessable_entity
+      end
+    end
+
+    def edit
+      @bot = User.bot.find(params[:id])
+    end
+
+    # A new name or webhook URL; a blank URL removes the webhook.
+    def update
+      @bot = User.bot.find(params[:id])
+      attrs = params.expect(user: [:name, :webhook_url])
+      if @bot.update_bot(attrs["name"].to_s, attrs["webhook_url"].to_s)
+        flash[:notice] = t(".updated")
+        redirect_to admin_bots_path, status: :see_other
+      else
+        render :edit, status: :unprocessable_entity
       end
     end
 

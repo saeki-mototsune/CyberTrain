@@ -8,7 +8,7 @@ module Messages
   # It sends no CSRF token: the key in its path is what authenticates
   # it. index answers the newest messages as JSON; create answers 201
   # with the message's Location; update and destroy work on the bot's
-  # own messages (204).
+  # own messages (204). Boosts by bots are Messages::Boosts::ByBotsController.
   class ByBotsController < ApplicationController
     allow_unauthenticated_access
     skip_forgery_protection
@@ -28,6 +28,7 @@ module Messages
       message = Message.new(room_id: @room.id, user_id: @bot.id, body: request.body.to_s.strip)
       if message.save
         RoomActivity.posted(message)
+        message.deliver_webhooks
         head :created, location: room_message_url(@room, message)
       else
         head :unprocessable_entity
@@ -65,10 +66,11 @@ module Messages
       message.as_json(only: [:id, :room_id, :body, :created_at], include: { user: { only: [:id, :name] } })
     end
 
-    # Bots post to any room but direct ones; they join it on the way.
+    # Bots post to any room but a direct one they are not in; they join
+    # it on the way.
     def set_room
       room = Room.find(params[:room_id])
-      raise Cybertrain::RecordNotFound, "room #{room.id}" if room.direct?
+      raise Cybertrain::RecordNotFound, "room #{room.id}" if room.direct? && !room.member?(@bot)
 
       room.add_member(@bot)
       @room = room

@@ -24,7 +24,7 @@ Cybertrain::Routes.draw do
 
   get "/search", to: "searches#index", as: "search"
 
-  # The bot API, at the original's paths: the bot's key
+  # The bot API, at the original's paths (messages, and boosts on them): the bot's key
   # ("<id>-<token>") in the path, outside CSRF
   # (skip_forgery_protection in Messages::ByBotsController).
   get "/rooms/:room_id/:bot_key/messages", to: "messages/by_bots#index", as: "room_bot_messages"
@@ -32,10 +32,14 @@ Cybertrain::Routes.draw do
   patch "/rooms/:room_id/:bot_key/messages/:id", to: "messages/by_bots#update", as: "room_bot_message"
   put "/rooms/:room_id/:bot_key/messages/:id", to: "messages/by_bots#update"
   delete "/rooms/:room_id/:bot_key/messages/:id", to: "messages/by_bots#destroy"
+  post "/rooms/:room_id/:bot_key/messages/:message_id/boosts", to: "messages/boosts/by_bots#create",
+                                                               as: "room_bot_message_boosts"
+  delete "/rooms/:room_id/:bot_key/messages/:message_id/boosts/:id", to: "messages/boosts/by_bots#destroy",
+                                                                     as: "room_bot_message_boost"
 
   # Administration: bots and the jobs page.
   namespace :admin do |admin|
-    admin.resources :bots, only: [:index, :create, :destroy] do |bots|
+    admin.resources :bots, only: [:index, :create, :edit, :update, :destroy] do |bots|
       bots.patch "key", to: "bots#reset_key", on: :member
     end
     admin.jobs_page "/jobs", before_action: :require_admin, skip_before_action: :require_authentication

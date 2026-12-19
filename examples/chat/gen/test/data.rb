@@ -12,7 +12,8 @@ module Gen
       "messages",
       "rooms",
       "sessions",
-      "users"
+      "users",
+      "webhooks"
     ].freeze
     FIXTURE_SQL = [
       "INSERT INTO \"boosts\" (\"id\", \"message_id\", \"user_id\", \"content\", \"created_at\", \"updated_at\") VALUES (160780002, 907060870, 298486374, '🎉', ?, ?)",

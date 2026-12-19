@@ -12,6 +12,7 @@ ja:
       message:
         body: "メッセージ"
       user:
+        webhook_url: "Webhook URL"
         name: "名前"
   layouts:
     application:
@@ -97,6 +98,18 @@ ja:
         new: "新しいボット"
         create: "ボットを作成"
         usage: "ボットとして投稿する"
+        webhook_url: "Webhook URL"
+        no_webhook: "なし"
+        edit: "編集"
+        webhook_hint: "任意。ボットへのメンションと、ボットとのダイレクトルームのすべてのメッセージがJSONでPOSTされます。text/plain か text/html の応答はボットの発言としてルームに投稿されます。"
+        webhook_usage: "メッセージを受け取る(Webhook)"
+        webhook_payload: "Webhookが受け取るJSON。room.path はボットがあとから返信するためのパスです。"
+      edit:
+        title: "ボットを編集"
+        save: "保存"
+        back: "ボット一覧に戻る"
+      update:
+        updated: "ボットを保存しました。"
       create:
         created: "ボットを作成しました。"
       reset_key:

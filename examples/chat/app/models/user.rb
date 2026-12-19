@@ -29,6 +29,10 @@ class User
 
   has_many :memberships, dependent: :delete_all
 
+  # A bot's webhook (Webhook), when it has one: the messages meant for
+  # the bot are POSTed there (deliver_webhook_later).
+  has_one :webhook, dependent: :delete
+
   # Normalizes the address, refuses one that is not a single address
   # or is taken, and checks the password on a new record or whenever
   # one was given. Errors added here make the record invalid
@@ -307,24 +311,81 @@ class User
   # A hue (0-359) from the id, so each avatar keeps its colour.
   def avatar_hue = (id * 47) % 360
 
+  # Bots too, as the original's: a bot in a room can be mentioned there
+  # (Message#webhook_recipients).
   def join_open_rooms
-    return nil if bot?
-
     Room.where(kind: "open").to_a.each { |room| room.add_member(self) }
     nil
   end
 
   # A new bot, as the original's User::Bot.create_bot!: the bot role, a
-  # random address and password it never signs in with, and a token of
-  # 12 letters and digits (generate_bot_token). Its requests carry
-  # bot_key.
-  def self.create_bot(name)
+  # random address and password it never signs in with, a token of 12
+  # letters and digits (generate_bot_token) and, when webhook_url is
+  # not blank, its Webhook. Its requests carry bot_key. Unsaved, with
+  # the errors, when the name or the URL is invalid.
+  def self.create_bot(name, webhook_url = "")
     bot = User.new(name: name.to_s.strip, role: :bot,
                    email_address: "bot-#{Cybertrain::Crypto.random_token(8)}@bots.invalid")
     bot.password = Cybertrain::Crypto.random_token(24)
     bot.bot_token = User.generate_bot_token
-    bot.save
+    url = webhook_url.to_s.strip
+    if !url.empty? && !Webhook.url?(url)
+      bot.errors.add(:webhook_url, I18n.error_message("user", :webhook_url, :invalid))
+      return bot
+    end
+    User.transaction do |c|
+      Webhook.create(user_id: bot.id, url: url) if bot.save && !url.empty?
+    end
     bot
+  end
+
+  # A new name and webhook URL for a bot, as the original's update_bot!:
+  # a blank URL removes the webhook. False, with the errors, when either
+  # is invalid; nothing is saved then.
+  def update_bot(name, webhook_url)
+    self.name = name.to_s.strip
+    url = webhook_url.to_s.strip
+    if !url.empty? && !Webhook.url?(url)
+      errors.add(:webhook_url, I18n.error_message("user", :webhook_url, :invalid))
+      return false
+    end
+    saved = false
+    User.transaction do |c|
+      saved = save
+      if saved
+        hook = webhook
+        if url.empty?
+          Webhook.where(user_id: id).delete_all
+        elsif hook.nil?
+          Webhook.create(user_id: id, url: url)
+        else
+          hook.update(url: url)
+        end
+      end
+    end
+    saved
+  end
+
+  # The bot's webhook URL, "" when it has none.
+  def webhook_url
+    hook = webhook
+    hook.nil? ? "" : hook.url.to_s
+  end
+
+  # Queues the message for the bot's webhook (BotWebhookJob), when the
+  # bot has one, as the original's.
+  def deliver_webhook_later(message)
+    return nil if webhook.nil?
+
+    BotWebhookJob.perform_later("bot_id" => id, "message_id" => message.id)
+    nil
+  end
+
+  # Sends the message to the bot's webhook now (BotWebhookJob).
+  def deliver_webhook(message)
+    hook = webhook
+    hook.deliver(message) unless hook.nil?
+    nil
   end
 
   # 12 random letters and digits, as the original's.

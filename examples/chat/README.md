@@ -34,7 +34,8 @@ second.
 | @mentions of a member's whole name, links, line breaks | `MessageFormat` |
 | Boosts: a short reaction, given or taken back with one click | `BoostsController`, `messages/_boosts` |
 | Search of the messages in your rooms | `SearchesController` (`where_like`) |
-| Bots that post, read, edit and delete with a key in the path | `Messages::ByBotsController`, `Admin::BotsController` |
+| Bots that post, read, edit, delete and boost with a key in the path | `Messages::ByBotsController`, `Messages::Boosts::ByBotsController`, `Admin::BotsController` |
+| Bot webhooks: a mention of a bot (or a direct message to it) is POSTed to it, and its reply posted | `Webhook`, `BotWebhookJob`, `Message#webhook_recipients` |
 | English and Japanese | `config/locales/en.yml`, `ja.yml` |
 
 Sign-in, sign-up, password reset, lockout and the account page are what
@@ -70,16 +71,41 @@ time zone. The server checks the author on every edit and delete.
 As in the original, an administrator creates a bot at `/admin/bots` and
 gets its key, `<id>-<token>` (a 12-character token; "Reset key" makes a
 new one). The bot puts the key in the path and sends the message as the
-request's whole body. It posts to any room but a direct one (joining it
-on the way), reads its last twenty messages, and edits or deletes its
-own:
+request's whole body. It posts to any room but a direct one it is not
+in (joining it on the way), reads its last twenty messages, edits or
+deletes its own, and boosts messages (an emoji or a word, up to 16
+characters) and takes its boosts back:
 
 ```sh
 curl --data "Deployed v1.2" http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages   # 201, Location
 curl http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages                          # JSON
 curl -X PUT --data "Deployed v1.3" http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42
 curl -X DELETE http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42
+curl --data "👀" http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42/boosts    # 201, the boost as JSON
+curl -X DELETE http://127.0.0.1:3000/rooms/1/$BOT_KEY/messages/42/boosts/7
 ```
+
+A bot can also have a webhook URL (set when it is made, or with "Edit"
+on `/admin/bots`). Bots join the open rooms as people do; a message that
+mentions a bot in its room (`@Deploy Bot status?`), and every message
+in a direct room with it (its profile page starts one), is POSTed to
+the URL as JSON by `BotWebhookJob`, as in the original:
+
+```json
+{"user":    {"id": 1, "name": "Ann Lee"},
+ "room":    {"id": 1, "name": "general", "path": "/rooms/1/<bot key>/messages"},
+ "message": {"id": 42, "body": {"html": "...", "plain": "status?"}, "path": "/rooms/1/messages/42"}}
+```
+
+`body.plain` leaves out the mention of the bot. A 200 answer whose body
+is `text/plain` or `text/html` is posted to the room as the bot (as
+text; an empty body posts nothing, for a bot that answers later through
+`room.path`). A bot that cannot be reached, or does not answer within 7
+seconds, gets a message saying so. The request goes through
+`Cybertrain::HttpClient`, with private addresses allowed as in the
+original: only an administrator sets the URL. Replies that are files
+(the original posts them as attachments) post nothing, as this chat has
+no attachments.
 
 A wrong key answers 404. The key is in the path, as in the original, so it can
 end up in access logs: treat logs as secret, and reset a key that may have
