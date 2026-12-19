@@ -148,6 +148,7 @@ module Cybertrain
         ["Cybertrain::HttpClient::TooManyRedirectsError", "http_client"],
         ["Cybertrain::HttpClient::BadResponseError", "http_client"],
         ["Cybertrain::HttpParser::ParseError", "http/parser"],
+        ["Cybertrain::InboundMail::TooLarge", "inbound_mail"],
         ["Cybertrain::Mailer::Error", "mailer"],
         ["Cybertrain::Mailer::TimeoutError", "mailer"],
         ["Cybertrain::Mailer::ConnectError", "mailer"],
