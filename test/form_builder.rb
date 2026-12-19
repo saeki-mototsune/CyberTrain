@@ -65,6 +65,14 @@ class FormBuilderArticle < Cybertrain::Model
     else nil
     end
   end
+
+  # A method of the model file, not a column (a webhook_url reader).
+  def call_view_method(name)
+    case name
+    when :link then "https://example.com/#{@id}"
+    else nil
+    end
+  end
 end
 
 class Author < Cybertrain::Model
@@ -369,6 +377,15 @@ test "collection_select reads each record's attribute or view method" do
   assert_equal "posts/_form:1: collection_select: Author has no attribute or view method 'nope'", msg
   msg = assert_raises("RuntimeError") { field(article(nil), "f.collection_select :author_id, 'x', :id, :name") }
   assert_equal "posts/_form:1: collection_select expects an Array of records, got x", msg
+end
+
+test "a field that is a view method of the model shows its value, as Rails' public_send" do
+  assert_equal "<input type=\"url\" name=\"article[link]\" id=\"article_link\" value=\"https://example.com/3\">",
+               field(article(nil), "f.url_field :link")
+  assert_equal "<textarea name=\"article[link]\" id=\"article_link\">\nhttps://example.com/3</textarea>",
+               field(article(nil), "f.text_area :link")
+  assert_equal "<input type=\"text\" name=\"article[nope]\" id=\"article_nope\">",
+               field(article(nil), "f.text_field :nope")
 end
 
 test "radio_button, check_box include_hidden: false, the new input types" do
