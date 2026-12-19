@@ -82,8 +82,9 @@ module Cybertrain
     # values as Strings.
     # @return [Hash{String => String}]
     attr_reader :error_context
-    # The exception's backtrace; empty when there is none (a release build
-    # under Spinel, spikes/NOTES.md rule 107).
+    # The exception's backtrace. A Spinel release build keeps the raise
+    # point's frame alone, and none for an exception a builtin method
+    # raised (`nil.foo`), whose backtrace is empty (docs/design.md D163).
     # @return [Array<String>]
     attr_reader :error_backtrace
     # When it was reported, from the Clock.

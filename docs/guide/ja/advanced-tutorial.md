@@ -1,5 +1,5 @@
 ---
-source_sha256: 2b0fb65f84f1fb56afdf5d6df4a6e1f30ec7b5cb7adc08bb56945c8aa9c33b48
+source_sha256: 6d92696bac2046ac0b35176ee1a75a7a99e18a0ed7f140b378493cc928ab2b7b
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -604,7 +604,7 @@ kamal deploy   # 以降のデプロイ
 <!-- list: points know -->
 - セッションに保持できるのは String のみで、暗号化した cookie に入ります。
 - データベースは Spinel の FFI を経由する SQLite か MySQL 8.0 で、ビルドごとに 1 つです。
-- バックトレースはありません：エラーにはクラス、メッセージ、リクエスト行、テンプレート名と行番号が表示されます。
+- バックトレースはフレーム 1 つだけです：エラーにはクラス、メッセージ、`raise` した行、リクエスト行、テンプレート名と行番号が表示されます。
 - ビュー内で属性名を書き間違えると例外になります（`undefined method 'titel' for Article`）。`nil` が入っているカラムは空としてレンダリングされます。
 - 関連付けは外部キーか一行の宣言から作られます。読み取り専用で一段の `has_many :through` とポリモーフィックな `belongs_to` も使えます。STI と `has_one :through` はありません。
 - `constraints` と `mount` はありません。JSON は `render json:` で返します（JSON のテンプレートはありません）。
