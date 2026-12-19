@@ -97,6 +97,24 @@ class InvolvementsController < ApplicationController
 end
 
 module Messages
+  module Boosts
+    class ByBotsController < ::ApplicationController
+      def view_assigns
+        { "current_session" => @current_session, "current_user" => @current_user, "sidebar_rooms" => @sidebar_rooms, "sidebar_directs" => @sidebar_directs, "sidebar_stream" => @sidebar_stream, "bot" => @bot, "message" => @message }
+      end
+
+      def run_callback(name)
+        case name
+        when :authenticate_bot then authenticate_bot
+        when :set_message then set_message
+        else super
+        end
+      end
+    end
+  end
+end
+
+module Messages
   class ByBotsController < ::ApplicationController
     def view_assigns
       { "current_session" => @current_session, "current_user" => @current_user, "sidebar_rooms" => @sidebar_rooms, "sidebar_directs" => @sidebar_directs, "sidebar_stream" => @sidebar_stream, "bot" => @bot, "room" => @room, "message" => @message }

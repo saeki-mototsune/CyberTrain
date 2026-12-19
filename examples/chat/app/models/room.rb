@@ -2,7 +2,7 @@
 # last_message_at), `memberships` and `messages` (from their foreign
 # keys) come from gen/models/room.rb.
 #
-# kind is "open" (every user is a member, and new users join it),
+# kind is "open" (every user, bots included, is a member, and new users join it),
 # "closed" (the members its creator picked) or "direct" (a conversation
 # between two or more people, named after them: see RoomsHelper#room_title).
 class Room
@@ -25,9 +25,10 @@ class Room
     errors.add(:name, I18n.error_message("room", :name, :blank)) if !direct? && name.to_s.strip.empty?
   end
 
-  # Makes every user a member (an open room), skipping those who are.
+  # Makes every user a member (an open room), bots too (so they can be
+  # mentioned there), skipping those who are.
   def add_all_users
-    User.not_bot.to_a.each { |user| add_member(user) }
+    User.all.to_a.each { |user| add_member(user) }
     nil
   end
 

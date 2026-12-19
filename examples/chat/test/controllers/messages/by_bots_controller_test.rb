@@ -87,4 +87,19 @@ class Messages::ByBotsControllerTest < ActionDispatch::IntegrationTest
     assert_equal before, Message.where(room_id: room.id).count
     refute room.member?(users(:deploy_bot))
   end
+
+  test "a bot posts into a direct room it is in" do
+    room = Room.direct_between([users(:one), users(:deploy_bot)])
+    post "/rooms/#{room.id}/#{key}/messages", params: "On it", headers: text
+    assert_response :created
+    assert_equal "On it", Message.where(room_id: room.id).order(id: :desc).first.body
+  end
+
+  test "a bot's message that mentions another bot goes to its webhook" do
+    other = User.create_bot("Echo", "https://example.com/echo")
+    post "/rooms/#{rooms(:general).id}/#{key}/messages", params: "@Echo hello", headers: text
+    assert_response :created
+    message = Message.where(room_id: rooms(:general).id).order(id: :desc).first
+    assert_enqueued_with "BotWebhookJob", { "bot_id" => other.id, "message_id" => message.id }
+  end
 end

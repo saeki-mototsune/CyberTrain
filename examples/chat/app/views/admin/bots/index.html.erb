@@ -3,12 +3,13 @@
   <h1><%= t(".title") %></h1>
   <p><%= t(".intro") %></p>
   <table>
-    <thead><tr><th><%= t(".name") %></th><th><%= t(".token") %></th><th></th></tr></thead>
+    <thead><tr><th><%= t(".name") %></th><th><%= t(".token") %></th><th><%= t(".webhook_url") %></th><th></th></tr></thead>
     <tbody>
       <% @bots.each do |bot| %>
         <tr>
           <td><%= avatar(bot) %> <%= bot.name %></td>
           <td><code><%= bot.bot_key %></code> <%= button_to t(".reset_key"), key_admin_bot_path(bot), method: :patch %></td>
+          <td><% if bot.webhook_url.empty? %><%= t(".no_webhook") %><% else %><code><%= bot.webhook_url %></code><% end %> <%= link_to t(".edit"), edit_admin_bot_path(bot) %></td>
           <td><%= button_to t(".delete"), admin_bot_path(bot), method: :delete, data: { turbo_confirm: t(".confirm_delete") } %></td>
         </tr>
       <% end %>
@@ -20,8 +21,16 @@
       <div id="error_explanation"><ul><% @bot.errors.full_messages.each do |text| %><li><%= text %></li><% end %></ul></div>
     <% end %>
     <div class="field"><%= f.label :name %><%= f.text_field :name, required: true %></div>
+    <div class="field"><%= f.label :webhook_url %><%= f.url_field :webhook_url, placeholder: "https://example.com/hook" %></div>
+    <p class="hint"><%= t(".webhook_hint") %></p>
     <div class="actions"><%= f.submit t(".create") %></div>
   <% end %>
   <h2><%= t(".usage") %></h2>
-  <pre class="code">curl --data "Deployed!" http://HOST/rooms/ROOM_ID/BOT_KEY/messages</pre>
+  <pre class="code">curl --data "Deployed!" http://HOST/rooms/ROOM_ID/BOT_KEY/messages
+curl --data "👀" http://HOST/rooms/ROOM_ID/BOT_KEY/messages/MESSAGE_ID/boosts</pre>
+  <h2><%= t(".webhook_usage") %></h2>
+  <p><%= t(".webhook_payload") %></p>
+  <pre class="code">{"user":{"id":1,"name":"Ann"},
+ "room":{"id":1,"name":"General","path":"/rooms/1/BOT_KEY/messages"},
+ "message":{"id":5,"body":{"html":"...","plain":"..."},"path":"/rooms/1/messages/5"}}</pre>
 </div>

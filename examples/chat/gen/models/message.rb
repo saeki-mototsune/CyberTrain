@@ -688,12 +688,19 @@ class Message < Cybertrain::Model
     end
   end
 
-  def call_view_method(name) = nil
+  def call_view_method(name)
+    case name
+    when :webhook_recipients then self.webhook_recipients
+    when :deliver_webhooks then self.deliver_webhooks
+    else nil
+    end
+  end
 
   def attribute_or_method?(name)
     case name
     when :id, :room_id, :user_id, :body, :created_at, :updated_at then true
     when :room, :user, :boosts then true
+    when :webhook_recipients, :deliver_webhooks then true
     else false
     end
   end

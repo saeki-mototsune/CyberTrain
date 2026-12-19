@@ -7,7 +7,7 @@ class RoomTest < ActiveSupport::TestCase
     assert_not Room.new(kind: "lobby", name: "x").save
   end; nil; end
 
-  def test_a_new_person_joins_every_open_room__a_bot_does_not; begin
+  def test_a_new_person_or_bot_joins_every_open_room; begin
     user = User.new(name: "Cy", email_address: "cy@example.com")
     user.password = "password123"
     assert user.save
@@ -17,7 +17,7 @@ class RoomTest < ActiveSupport::TestCase
     bot = User.create_bot("Builder")
     assert bot.persisted?
     assert bot.bot?
-    assert_not rooms(:general).member?(bot)
+    assert rooms(:general).member?(bot)
   end; nil; end
 
   def test_direct_between_finds_the_room_of_exactly_those_people__or_makes_it; begin

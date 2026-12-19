@@ -1,0 +1,13 @@
+<% content_for :title do %><%= t(".title") %><% end %>
+<div class="page">
+  <h1><%= t(".title") %></h1>
+  <%= form_with(model: @bot, url: admin_bot_path(@bot), method: :patch, scope: :user) do |f| %>
+    <% if @bot.errors.any? %>
+      <div id="error_explanation"><ul><% @bot.errors.full_messages.each do |text| %><li><%= text %></li><% end %></ul></div>
+    <% end %>
+    <div class="field"><%= f.label :name %><%= f.text_field :name, required: true %></div>
+    <div class="field"><%= f.label :webhook_url %><%= f.url_field :webhook_url, placeholder: "https://example.com/hook" %></div>
+    <p class="hint"><%= t("admin.bots.index.webhook_hint") %></p>
+    <div class="actions"><%= f.submit t(".save") %> <%= link_to t(".back"), admin_bots_path %></div>
+  <% end %>
+</div>
