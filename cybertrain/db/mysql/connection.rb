@@ -294,6 +294,14 @@ module Cybertrain
         @session.checked_out!
       end
 
+      # Pool#transaction_notes' question, asked only on SQLite (the slow
+      # lock wait report, DB.report_lock_wait): MySQL's lock waits happen
+      # in the server, which reports them itself.
+      # @api private
+      def transaction_note(index, now)
+        ""
+      end
+
       # The binds as the session sends them (Session.wire_binds): nil,
       # Integer, Float and String as they are; true and false as 1 and 0; a
       # DB::Blob as the driver's Blob; a Time as its UTC text

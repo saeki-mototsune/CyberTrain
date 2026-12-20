@@ -21,6 +21,11 @@ module Cybertrain
       # holder among them, meanwhile (spikes/NOTES.md rule 80).
       BUSY_WAIT_LIMIT = 5.0
 
+      # A lock wait this long (seconds) is logged once, with the
+      # transactions this process has open (DB.report_lock_wait,
+      # saeki-mototsune/CyberTrain#431).
+      LOCK_WAIT_REPORT_AFTER = 1.0
+
       # True for a path whose database lives only in its connection, so no
       # other connection can see it: ":memory:", "" (a private temporary
       # database) and, since Connection opens with OPEN_URI, a `file:` URI
@@ -68,15 +73,25 @@ module Cybertrain
         # Covers transactions opened with SQL too, which @transaction_depth
         # does not see.
         @transaction_lost = false
+        # For the slow lock wait report (#transaction_note,
+        # DB.report_lock_wait): the last statement this connection ran and
+        # when (monotonic seconds), when its #begin! transaction began (0.0:
+        # none open), and the object_id of the thread that checked it out
+        # last (0: none yet).
+        @last_sql = ""
+        @last_sql_at = 0.0
+        @begun_at = 0.0
+        @thread_id = 0
         # The `PRAGMA synchronous` level #durable! replaced, which
         # #restore_synchronous! puts back when the Pool takes the connection
         # back; -1 while nothing was replaced.
         @restore_synchronous = -1
         # The busy handler's slot (SQLite3.cybertrain_sqlite_set_busy_handler):
         # its limit, when the current wait started and how far that wait is
-        # counted in DB.busy_stats. Freed by #close, after sqlite3_close, the
+        # counted in DB.busy_stats, and the marks and switches of a wait in
+        # slices (#step_again). Freed by #close, after sqlite3_close, the
         # last call that could reach the handler.
-        @busy = SQLite3.malloc(24)
+        @busy = SQLite3.malloc(64)
         # SQL text => its prepared statement, kept for the life of the
         # connection: an app runs the same few queries on every request, and
         # preparing one (parsing the SQL against the schema) cost more than
@@ -141,7 +156,16 @@ module Cybertrain
             # of its time in five of them (docs/design.md D92). Only when
             # the switch to WAL took: in a rollback journal NORMAL is less
             # safe than this.
-            exec_script("PRAGMA synchronous=NORMAL") if journal_mode == "wal"
+            if journal_mode == "wal"
+              exec_script("PRAGMA synchronous=NORMAL")
+              # Lock waits in slices (#step_again): in WAL mode the busy
+              # handler only ever runs while a statement takes a lock and
+              # has changed nothing yet, so calling it again is safe. In a
+              # rollback journal it also runs at a commit and when a large
+              # transaction spills to the file, where SQLite answers BUSY
+              # after the statement did its work: there a wait stays whole.
+              SQLite3.cybertrain_sqlite_busy_switch(@busy, SQLite3::BUSY_SLICING, 1)
+            end
           end
           exec_script("PRAGMA foreign_keys=ON")
         rescue StandardError => e
@@ -201,11 +225,14 @@ module Cybertrain
         return rows if refuse_if_transaction_gone(sql)
 
         @statements_run += 1
+        @last_sql = sql
+        @last_sql_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         stmt = @statements[sql]
         cached = !stmt.nil?
         unless cached
           scratch = SQLite3.malloc(8)
           rc = SQLite3.sqlite3_prepare_v2(@db, sql, -1, scratch, nil)
+          rc = prepare_again(sql, scratch) if rc == SQLite3::BUSY
           stmt = SQLite3.read_ptr(scratch)
           SQLite3.free(scratch)
           raise Error, error_message(sql) if rc != SQLite3::OK
@@ -236,6 +263,7 @@ module Cybertrain
           in_transaction = SQLite3.sqlite3_get_autocommit(@db) == 0
           writes = SQLite3.sqlite3_stmt_readonly(stmt) == 0
           rc = SQLite3.cybertrain_sqlite_step_waiting(stmt)
+          rc = step_again(stmt, sql) if rc == SQLite3::BUSY
           columns = SQLite3.sqlite3_column_count(stmt)
           # The names once per SQL text (and the count must still match),
           # not once per row and column.
@@ -258,10 +286,16 @@ module Cybertrain
           end
           names = info.names
           flags = info.datetimes
+          # A write's later steps wait whole: one that gets SQLITE_BUSY has
+          # already handed its rows back (an INSERT ... RETURNING whose commit
+          # waits), and stepping it again would run the write again.
+          whole = writes && rc == SQLite3::ROW
+          SQLite3.cybertrain_sqlite_busy_switch(@busy, SQLite3::BUSY_WHOLE, 1) if whole
           while rc == SQLite3::ROW
             rows << read_row(stmt, names, flags, epoch)
             rc = writes ? SQLite3.cybertrain_sqlite_step_waiting(stmt) : SQLite3.sqlite3_step(stmt)
           end
+          SQLite3.cybertrain_sqlite_busy_switch(@busy, SQLite3::BUSY_WHOLE, 0) if whole
           if rc != SQLite3::DONE
             note_lost_transaction(in_transaction, sql)
             raise_failure(sql)
@@ -499,6 +533,7 @@ module Cybertrain
 
         exec_one(immediate ? "BEGIN IMMEDIATE" : "BEGIN")
         @transaction_depth = 1
+        @begun_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         nil
       end
 
@@ -520,6 +555,7 @@ module Cybertrain
         end
 
         @transaction_depth = 0
+        @begun_at = 0.0
         begin
           exec_one("COMMIT")
         rescue Error => e
@@ -573,6 +609,7 @@ module Cybertrain
         # holds it.
         @transaction_depth = 0
         @transaction_lost = false
+        @begun_at = 0.0
         return :clean if @closed
         return :clean if SQLite3.sqlite3_get_autocommit(@db) != 0
 
@@ -604,7 +641,20 @@ module Cybertrain
       # @return [nil]
       # @api private
       def checked_out!
+        @thread_id = Thread.current.object_id
         nil
+      end
+
+      # One line on the transaction this connection has open, for
+      # DB.report_lock_wait: "" when none was opened with #begin!. Read from
+      # another thread while this one runs, so only from Ruby fields (a
+      # SQLite call would wait for this connection's mutex).
+      # @api private
+      def transaction_note(index, now)
+        return "" if @begun_at == 0.0
+
+        "connection #{index} (thread #{@thread_id}): transaction open #{(now - @begun_at).round(3)} s, " \
+          "last statement #{(now - @last_sql_at).round(3)} s ago: #{@last_sql}"
       end
 
       # Remembered column names for one SQL text, and which of the columns
@@ -732,9 +782,80 @@ module Cybertrain
       def exec_one(sql)
         raise Error, "connection closed (sql: #{sql})" if @closed
         forget_names
+        @last_sql = sql
+        @last_sql_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         rc = SQLite3.sqlite3_exec(@db, sql, nil, nil, nil)
+        rc = exec_again(sql) if rc == SQLite3::BUSY
         raise_failure(sql) if rc != SQLite3::OK
         nil
+      end
+
+      # A lock wait is cut into slices (SQLite3's busy handler gives its pool
+      # thread back after about a millisecond, saeki-mototsune/CyberTrain#431):
+      # these call again while the handler says the wait goes on, and answer
+      # the last call's result code. Each new call joins the end of Spinel's
+      # offload queue, behind the call of the lock holder that was waiting
+      # for a pool thread. Only the slow path: a call that got its lock, or
+      # failed for any other reason, never comes here.
+      def step_again(stmt, sql)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        reported = false
+        rc = SQLite3::BUSY
+        while rc == SQLite3::BUSY && SQLite3.cybertrain_sqlite_busy_again(@busy) == 1
+          reported = note_long_wait(sql, started) unless reported
+          rc = SQLite3.cybertrain_sqlite_step_waiting(stmt)
+        end
+        SQLite3.cybertrain_sqlite_busy_end(@busy)
+        rc
+      end
+
+      def exec_again(sql)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        reported = false
+        rc = SQLite3::BUSY
+        while rc == SQLite3::BUSY && SQLite3.cybertrain_sqlite_busy_again(@busy) == 1
+          reported = note_long_wait(sql, started) unless reported
+          rc = SQLite3.sqlite3_exec(@db, sql, nil, nil, nil)
+        end
+        SQLite3.cybertrain_sqlite_busy_end(@busy)
+        rc
+      end
+
+      def prepare_again(sql, scratch)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        reported = false
+        rc = SQLite3::BUSY
+        while rc == SQLite3::BUSY && SQLite3.cybertrain_sqlite_busy_again(@busy) == 1
+          reported = note_long_wait(sql, started) unless reported
+          rc = SQLite3.sqlite3_prepare_v2(@db, sql, -1, scratch, nil)
+        end
+        SQLite3.cybertrain_sqlite_busy_end(@busy)
+        rc
+      end
+
+      # Logs once that this wait passed LOCK_WAIT_REPORT_AFTER, with what
+      # this process's pool has open (DB.report_lock_wait): true once it
+      # logged. The wait began a slice before `started`, so the line comes
+      # about a millisecond late, never early.
+      def note_long_wait(sql, started)
+        waited = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+        return false if waited < LOCK_WAIT_REPORT_AFTER
+
+        Cybertrain::DB.report_lock_wait(@thread_id, sql, waited)
+        true
+      end
+
+      # prepare_next's form: a negated result code for a failure.
+      def prepare_next_again(sql, offset, stmt_out)
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        reported = false
+        result = -SQLite3::BUSY
+        while result == -SQLite3::BUSY && SQLite3.cybertrain_sqlite_busy_again(@busy) == 1
+          reported = note_long_wait(sql, started) unless reported
+          result = prepare_next(sql, offset, stmt_out)
+        end
+        SQLite3.cybertrain_sqlite_busy_end(@busy)
+        result
       end
 
       # Raises instead of running sql when the application's transaction is
@@ -935,6 +1056,7 @@ module Cybertrain
           in_transaction = SQLite3.sqlite3_get_autocommit(@db) == 0
           scratch = SQLite3.malloc(8)
           next_offset = prepare_next(sql, offset, scratch)
+          next_offset = prepare_next_again(sql, offset, scratch) if next_offset == -SQLite3::BUSY
           stmt = SQLite3.read_ptr(scratch)
           SQLite3.free(scratch)
           return "" if next_offset == SQLite3::NO_STATEMENT
@@ -950,10 +1072,16 @@ module Cybertrain
           statement = sql.byteslice(offset, next_offset - offset).to_s
           offset = next_offset
           writes = SQLite3.sqlite3_stmt_readonly(stmt) == 0
+          @last_sql = statement
+          @last_sql_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           rc = SQLite3.cybertrain_sqlite_step_waiting(stmt)
+          rc = step_again(stmt, statement) if rc == SQLite3::BUSY
+          whole = writes && rc == SQLite3::ROW
+          SQLite3.cybertrain_sqlite_busy_switch(@busy, SQLite3::BUSY_WHOLE, 1) if whole
           while rc == SQLite3::ROW
             rc = writes ? SQLite3.cybertrain_sqlite_step_waiting(stmt) : SQLite3.sqlite3_step(stmt)
           end
+          SQLite3.cybertrain_sqlite_busy_switch(@busy, SQLite3::BUSY_WHOLE, 0) if whole
           if rc != SQLite3::DONE
             message = error_message(sql)
             @script_errcode = SQLite3.sqlite3_extended_errcode(@db)

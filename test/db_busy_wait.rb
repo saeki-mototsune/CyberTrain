@@ -12,7 +12,9 @@
 # it is set before anything else (spikes/NOTES.md rule 22).
 ENV["SPINEL_WORKERS"] = "1"
 
+require "stringio"
 require "cybertrain/db"
+require "cybertrain/logger"
 require "cybertrain/test"
 
 # This program links SQLite through FFI, so it cannot run under CRuby: its
@@ -126,6 +128,11 @@ test "a write gives up with database is locked after the wait limit" do
   wait_for_lock(log)
 
   DB.reset_busy_stats
+  # The wait passes Connection::LOCK_WAIT_REPORT_AFTER on the way: its
+  # warning (test/db_busy_wait_workers.rb) goes here, not into the output.
+  saved = Cybertrain.logger
+  out = StringIO.new
+  Cybertrain.logger = Cybertrain::Logger.new(out, :info)
   started = monotonic
   message = ""
   begin
@@ -135,6 +142,8 @@ test "a write gives up with database is locked after the wait limit" do
   end
   waited = monotonic - started
   holder.join
+  Cybertrain.logger = saved
+  assert_includes out.string, "SQLite lock wait passed"
 
   assert_includes message, "database is locked"
   assert waited >= DB::Connection::BUSY_WAIT_LIMIT, "gave up after #{waited.round(2)} s"
