@@ -50,7 +50,8 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
 - `user.avatar` is a `Cybertrain::Storage::Attachment`: `attached?`,
   `attach`, `detach` (the blob stays), `purge`, `filename`,
   `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
-  `signed_id`, `url`. `user.photos` answers `attach`, `to_a`, `each`,
+  `signed_id`, `url`, `variable?` and `variant` ([Image
+  variants](#image-variants)). `user.photos` answers `attach`, `to_a`, `each`,
   `count`, `attached?`, `blobs` and `purge`; in a template it is an Array
   of attachments (`user.photos.size`, `.any?`, `.each`).
 - `attach` needs a saved record. `user.avatar = file` (or `= nil`) and
@@ -68,7 +69,7 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   `nosniff` and a sandboxing Content-Security-Policy, as `send_blob` sends.
 - The stored content type is the one the bytes show when they show one,
   else the client's.
-- Not offered (yet): variants and analysis (`metadata` holds
+- Not offered (yet): analysis (`metadata` holds
   `{"identified":true}`), a service per attachment
   (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
   assigned through `new` or `update` attributes, and `multiple: true` file
@@ -78,6 +79,50 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   stays: it writes five columns on the model's table and code the
   application owns.
+
+## Image variants
+
+```erb
+<%= image_tag user.avatar.variant(resize_to_limit: [100, 100]) %>
+<%= image_tag user.avatar.variant(resize_to_fill: [64, 64], format: "webp"), alt: "" %>
+```
+
+```ruby
+thumb = user.avatar.variant(resize_to_limit: [300, 0]) # 0 (nil in a template): no bound on that side
+thumb.url        # "/rails/active_storage/representations/redirect/<signed id>/limit-300x0--<hmac>/me.png"
+thumb.processed  # makes it now (otherwise the first request does)
+thumb.download   # the variant's bytes
+```
+
+A variant is a resized copy of an attached image, made by
+[libvips](https://www.libvips.org/) the first time its URL is requested and
+kept as a blob of its own, recorded in Rails' `active_storage_variant_records`
+table with its `image` attachment, as Rails records it. Later requests
+serve that blob; purging the original purges its variants.
+
+- The options are Rails' image_processing names: `resize_to_limit:
+  [w, h]` (shrink to fit inside, never enlarge), `resize_to_fit:` (fit
+  inside, enlarging a smaller image), `resize_to_fill:` (cover the size,
+  then crop at the centre), one of them per variant, and `format:`
+  (`"png"`, `"jpg"`, `"webp"` or `"gif"`; the original's otherwise). Sizes
+  go up to 10000.
+- libvips is needed only where variants are processed, and only the
+  library: `apt install libvips42t64` (Debian, Ubuntu), `brew install vips`
+  (macOS). The application builds and runs without it; processing a variant
+  then raises `Cybertrain::Storage::Error` saying so.
+  `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` in
+  config/app.rb points at a copy elsewhere.
+- Only a PNG, JPEG, GIF or WebP original is variable (`variable?`);
+  `variant` raises for anything else, and the URL of one is a 404. An
+  original over `Cybertrain::Storage.variant_max_pixels` (40 million) is
+  refused before it is decoded. The EXIF orientation is applied and the
+  metadata dropped, so a photo's location does not reach the variant.
+- The URL is Rails' representation path; its variation key is signed, so
+  a client can ask only for the sizes your pages ask for. The variant is
+  served like its original (a redirect to the bucket with S3).
+- Not offered: named variants (`has_one_attached :avatar do |a| ...`;
+  a model method that calls `variant` does the same), `preview` of PDFs
+  and videos, transformations besides the three resizes and the format.
 
 ## S3-compatible storage
 

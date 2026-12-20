@@ -1161,6 +1161,10 @@ module Cybertrain
     def purge_attachments__storage = nil
     # @api private
     def blob_path__storage(disposition) = ""
+    # A template's `x.variant(...)`: an attachment's Storage::Variant; any
+    # other record answers itself, which Helpers refuses.
+    # @api private
+    def variant__storage(options) = self
     # The hooks gen writes for has_rich_text (cybertrain/rich_text, D168):
     # the bodies assigned are written after the save, a destroy deletes
     # the record's rows.

@@ -18,6 +18,10 @@ Cybertrain::Schema.define(version: "20261219140000") do |s|
     t.references :blob, null: false, foreign_key: false
     t.datetime "created_at", null: false
   end
+  s.create_table "active_storage_variant_records" do |t|
+    t.references :blob, null: false, index: false, foreign_key: false
+    t.string "variation_digest", null: false
+  end
   s.create_table "users" do |t|
     t.string "name", null: false
   end

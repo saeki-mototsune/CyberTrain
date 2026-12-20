@@ -512,6 +512,7 @@ module Cybertrain
       def purge
         return nil if @id == 0
 
+        Storage.purge_variants(@id)
         DB.with { |c| c.execute("DELETE FROM active_storage_blobs WHERE id = ?", Cast.binds(@id)) }
         Storage.service.delete_bytes(@key)
         nil
@@ -523,11 +524,17 @@ module Cybertrain
       # Whether the blob's stored type is an image a browser shows inline.
       # @return [Boolean]
       def image? = UploadedFile.inline_safe?(@content_type)
+
+      # Whether a variant can be made of it: its stored type is PNG, JPEG,
+      # GIF or WebP (Rails' variable?).
+      # @return [Boolean]
+      def variable? = @id != 0 && Storage.variable_type?(@content_type)
     end
   end
 end
 
 require "cybertrain/storage/service"
 require "cybertrain/storage/attachment"
+require "cybertrain/storage/variant"
 require "cybertrain/storage/endpoint"
 require "cybertrain/storage/direct_upload"

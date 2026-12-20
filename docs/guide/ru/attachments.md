@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
+source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -51,7 +51,8 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
 - `user.avatar` — это `Cybertrain::Storage::Attachment`: `attached?`,
   `attach`, `detach` (blob остаётся), `purge`, `filename`,
   `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
-  `signed_id`, `url`. `user.photos` отвечает на `attach`, `to_a`, `each`,
+  `signed_id`, `url`, `variable?` и `variant` ([Варианты
+  изображений](#image-variants)). `user.photos` отвечает на `attach`, `to_a`, `each`,
   `count`, `attached?`, `blobs` и `purge`; в шаблоне это Array вложений
   (`user.photos.size`, `.any?`, `.each`).
 - `attach` требует сохранённой записи. `user.avatar = file` (или `= nil`) и
@@ -70,7 +71,7 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   как это делает `send_blob`.
 - Сохраняемый тип содержимого — тот, что видно по байтам, если видно, иначе
   заявленный клиентом.
-- Нет (пока): вариантов и анализа (`metadata` содержит
+- Нет (пока): анализа (`metadata` содержит
   `{"identified":true}`), отдельного сервиса для вложения
   (`service:` отклоняется; все blob хранит один сервис), предзагрузки `with_attached_*`, присваивания
   вложения через атрибуты `new` или `update` и файловых полей
@@ -80,6 +81,52 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   остаётся: он пишет пять столбцов в таблицу модели и код, которым владеет
   приложение.
+
+## Варианты изображений
+
+```erb
+<%= image_tag user.avatar.variant(resize_to_limit: [100, 100]) %>
+<%= image_tag user.avatar.variant(resize_to_fill: [64, 64], format: "webp"), alt: "" %>
+```
+
+```ruby
+thumb = user.avatar.variant(resize_to_limit: [300, 0]) # 0 (nil in a template): no bound on that side
+thumb.url        # "/rails/active_storage/representations/redirect/<signed id>/limit-300x0--<hmac>/me.png"
+thumb.processed  # makes it now (otherwise the first request does)
+thumb.download   # the variant's bytes
+```
+
+Вариант — это копия прикреплённого изображения другого размера. Её делает
+[libvips](https://www.libvips.org/) при первом запросе её URL и хранит как
+отдельный blob, записанный, как это делает Rails, в таблицу Rails
+`active_storage_variant_records` с вложением `image`. Следующие запросы
+отдают этот blob; удаление (`purge`) оригинала удаляет и его варианты.
+
+- Опции называются как в image_processing у Rails: `resize_to_limit:
+  [w, h]` (уменьшить, чтобы поместилось, никогда не увеличивать),
+  `resize_to_fit:` (вписать, увеличивая меньшее изображение),
+  `resize_to_fill:` (покрыть размер и обрезать по центру) — одна на вариант,
+  и `format:` (`"png"`, `"jpg"`, `"webp"` или `"gif"`; иначе формат
+  оригинала). Размеры — до 10000.
+- libvips нужна только там, где делаются варианты, и только сама
+  библиотека: `apt install libvips42t64` (Debian, Ubuntu), `brew install
+  vips` (macOS). Без неё приложение собирается и работает; создание
+  варианта тогда выбрасывает `Cybertrain::Storage::Error` с объяснением.
+  `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` в
+  config/app.rb указывает на копию в другом месте.
+- Вариант можно сделать только из PNG, JPEG, GIF или WebP (`variable?`);
+  для остального `variant` выбрасывает исключение, а его URL отвечает 404.
+  Оригинал больше `Cybertrain::Storage.variant_max_pixels` (40 миллионов
+  пикселей) отклоняется до декодирования. Ориентация из EXIF применяется,
+  а метаданные отбрасываются, так что координаты снимка не попадают в
+  вариант.
+- URL — путь representation из Rails; ключ вариации подписан, поэтому
+  клиент может запросить только те размеры, которые используют ваши
+  страницы. Вариант отдаётся так же, как оригинал (с S3 — редиректом в
+  бакет).
+- Нет: именованных вариантов (`has_one_attached :avatar do |a| ...`;
+  то же делает метод модели, вызывающий `variant`), `preview` для PDF и
+  видео, преобразований, кроме трёх изменений размера и формата.
 
 ## S3-совместимое хранилище
 

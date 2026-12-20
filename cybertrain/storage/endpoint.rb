@@ -18,7 +18,12 @@
 #
 # With Storage.direct_uploads on, it also takes the disk service's PUT of a
 # direct upload at `/rails/active_storage/disk/<token>`
-# (cybertrain/storage/direct_upload.rb, D176).
+# (cybertrain/storage/direct_upload.rb, D176), and an image variant at
+# `/rails/active_storage/representations/redirect/<signed id>/<variation
+# key>/<filename>` (and `/proxy/`): the variant's blob, made on the first
+# request (cybertrain/storage/variant.rb, D177), served as a blob is. A
+# key that does not verify, or an original that is not a PNG, JPEG, GIF or
+# WebP, is a 404.
 require "cybertrain/middleware"
 
 module Cybertrain
@@ -33,17 +38,40 @@ module Cybertrain
           return Storage.receive_disk_upload(ctx, path[DISK_PREFIX.length, path.length - DISK_PREFIX.length])
         end
 
+        representation = path.start_with?(REPRESENTATION_REDIRECT_PREFIX) ||
+                         path.start_with?(REPRESENTATION_PROXY_PREFIX)
         prefix = ""
         prefix = REDIRECT_PREFIX if path.start_with?(REDIRECT_PREFIX)
         prefix = PROXY_PREFIX if path.start_with?(PROXY_PREFIX)
+        prefix = REPRESENTATION_REDIRECT_PREFIX if path.start_with?(REPRESENTATION_REDIRECT_PREFIX)
+        prefix = REPRESENTATION_PROXY_PREFIX if path.start_with?(REPRESENTATION_PROXY_PREFIX)
         return super if prefix.empty? || !(request.get? || request.head?)
 
         rest = path[prefix.length, path.length - prefix.length]
         slash = rest.index("/")
         signed = slash.nil? ? rest : rest[0, slash]
         blob = Blob.find_signed(signed)
+        redirect = prefix == REDIRECT_PREFIX || prefix == REPRESENTATION_REDIRECT_PREFIX
+        return Endpoint.send_file(ctx, blob, redirect) unless representation
+
+        # <signed blob id>/<variation key>/<filename>: the variant's image,
+        # made now when no request made it before (D177).
+        after = slash.nil? ? "" : rest[slash + 1, rest.length - slash - 1]
+        cut = after.index("/")
+        variation = Variation.from_key(cut.nil? ? after : after[0, cut])
+        return Endpoint.send_file(ctx, Blob.none, false) unless blob.variable? && variation.valid?
+
+        Endpoint.send_file(ctx, Storage.variant_image(blob, variation), redirect)
+      end
+
+      # Sends a blob's bytes, or a 302 to the service's own URL for it
+      # (redirect: the /redirect/ paths of a service that has URLs); a 404
+      # for Blob.none or a file that is gone.
+      # @api private
+      def self.send_file(ctx, blob, redirect)
+        request = ctx.request
         response = ctx.response
-        if blob.id != 0 && prefix == REDIRECT_PREFIX
+        if blob.id != 0 && redirect
           inline = blob.image? && request.query_value("disposition") != "attachment"
           url = Storage.service.redirect_url(blob, inline ? "inline" : "attachment",
                                              UploadedFile.sanitize_filename(blob.filename))

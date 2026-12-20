@@ -322,6 +322,35 @@ module Cybertrain
         button_to([text, path], string_keys_of(attrs))
       end
 
+      # The record methods a template calls with arguments: an attachment's
+      # `variant(...)`.
+      def model_call?(name_sym)
+        name_sym == :variant
+      end
+
+      # An attachment's variant from a template's options: each as text,
+      # an Array's elements joined with "," and nil read as 0 (no bound).
+      def model_variant(recv, kwargs)
+        options = { "" => "" }
+        options.clear
+        kwargs.each do |key, value|
+          if value.is_a?(Array)
+            parts = Array.new(0) { "" }
+            value.each do |v|
+              t = FormBuilder.value_text(v)
+              parts << (t.empty? ? "0" : t)
+            end
+            options[key] = parts.join(",")
+          else
+            options[key] = FormBuilder.value_text(value)
+          end
+        end
+        made = recv.variant__storage(options)
+        raise ArgumentError, "variant is an attached file's (#{recv.model_name} has none)" if made.equal?(recv)
+
+        made
+      end
+
       # The partial `name` (found as `render` finds it from this template)
       # with `locals` (String keys), checked against its strict locals: what
       # the template's turbo_stream builder renders for `partial:`.
@@ -357,6 +386,13 @@ module Cybertrain
 
           page_method(recv, name_sym, name_str)
         when Html::TagBuilder then tag_builder_call(name_str, args, kwargs, block, interp, env)
+        when Cybertrain::Model
+          # `user.avatar.variant(resize_to_limit: [100, 100])` (model_call?):
+          # an attachment's variant (cybertrain/storage, D177).
+          raise CallSyntaxError, "#{recv.model_name}##{name_str} takes no block" unless block.nil?
+          raise ArgumentError, "variant takes keyword options only (resize_to_limit: [100, 100])" unless args.empty?
+
+          model_variant(recv, kwargs)
         when HelperObject
           # A loaded subsystem's helper object (with cybertrain/streams,
           # the template's turbo_stream builder). The block renders at

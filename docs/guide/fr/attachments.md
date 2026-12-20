@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
+source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
 ---
 # Fichiers attachés et texte riche
 
@@ -52,7 +52,8 @@ fichiers.
 - `user.avatar` est un `Cybertrain::Storage::Attachment`&nbsp;: `attached?`,
   `attach`, `detach` (le blob reste), `purge`, `filename`,
   `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
-  `signed_id`, `url`. `user.photos` répond à `attach`, `to_a`, `each`,
+  `signed_id`, `url`, `variable?` et `variant` ([Variantes
+  d’images](#image-variants)). `user.photos` répond à `attach`, `to_a`, `each`,
   `count`, `attached?`, `blobs` et `purge`&nbsp;; dans un gabarit, c’est un
   Array d’attachements (`user.photos.size`, `.any?`, `.each`).
 - `attach` demande un enregistrement sauvegardé. `user.avatar = file` (ou
@@ -72,7 +73,7 @@ fichiers.
   Content-Security-Policy en bac à sable, comme l’envoie `send_blob`.
 - Le type de contenu enregistré est celui que montrent les octets quand ils
   en montrent un, sinon celui du client.
-- Non proposés (pour l’instant)&nbsp;: les variantes et l’analyse (`metadata`
+- Non proposés (pour l’instant)&nbsp;: l’analyse (`metadata`
   contient `{"identified":true}`), un service par
   attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
   attachement affecté par les attributs de `new` ou `update`, et les champs
@@ -83,6 +84,54 @@ fichiers.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   reste&nbsp;: il écrit cinq colonnes sur la table du modèle et du code que
   l’application possède.
+
+## Variantes d’images
+
+```erb
+<%= image_tag user.avatar.variant(resize_to_limit: [100, 100]) %>
+<%= image_tag user.avatar.variant(resize_to_fill: [64, 64], format: "webp"), alt: "" %>
+```
+
+```ruby
+thumb = user.avatar.variant(resize_to_limit: [300, 0]) # 0 (nil in a template): no bound on that side
+thumb.url        # "/rails/active_storage/representations/redirect/<signed id>/limit-300x0--<hmac>/me.png"
+thumb.processed  # makes it now (otherwise the first request does)
+thumb.download   # the variant's bytes
+```
+
+Une variante est une copie redimensionnée d’une image attachée, faite par
+[libvips](https://www.libvips.org/) à la première requête de son URL et
+gardée comme un blob à part, enregistrée comme Rails le fait&nbsp;: une ligne
+de la table `active_storage_variant_records` de Rails et son attachement
+`image`. Les requêtes suivantes servent ce blob&nbsp;; purger l’original purge
+ses variantes.
+
+- Les options portent les noms d’image_processing de Rails&nbsp;:
+  `resize_to_limit: [w, h]` (réduire pour tenir dedans, sans jamais
+  agrandir), `resize_to_fit:` (tenir dedans, en agrandissant une image plus
+  petite), `resize_to_fill:` (couvrir la taille, puis rogner au centre), une
+  seule par variante, et `format:` (`"png"`, `"jpg"`, `"webp"` ou `"gif"`&nbsp;;
+  sinon celui de l’original). Les tailles vont jusqu’à 10000.
+- libvips n’est nécessaire que là où les variantes sont produites, et
+  seulement la bibliothèque&nbsp;: `apt install libvips42t64` (Debian, Ubuntu),
+  `brew install vips` (macOS). L’application se compile et tourne sans
+  elle&nbsp;; produire une variante lève alors `Cybertrain::Storage::Error`,
+  qui le dit. `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"`
+  dans config/app.rb désigne une copie placée ailleurs.
+- Seul un original PNG, JPEG, GIF ou WebP admet des variantes
+  (`variable?`)&nbsp;; pour le reste, `variant` lève une exception et son URL
+  répond 404. Un original de plus de `Cybertrain::Storage.variant_max_pixels`
+  (40 millions de pixels) est refusé avant d’être décodé. L’orientation EXIF
+  est appliquée et les métadonnées supprimées, si bien que la position d’une
+  photo n’arrive pas dans la variante.
+- L’URL est le chemin representation de Rails&nbsp;; sa clé de variation est
+  signée, donc un client ne peut demander que les tailles que vos pages
+  demandent. La variante est servie comme son original (une redirection
+  vers le bucket avec S3).
+- Non proposés&nbsp;: les variantes nommées (`has_one_attached :avatar do |a|
+  ...`&nbsp;; une méthode du modèle qui appelle `variant` fait la même chose),
+  le `preview` des PDF et des vidéos, les transformations autres que les
+  trois redimensionnements et le format.
 
 ## Stockage compatible S3
 

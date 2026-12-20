@@ -49,7 +49,7 @@ module Cybertrain
       def model_call?(name_sym)
         case name_sym
         when :update, :destroy, :save, :save!, :reload, :valid?, :attributes then true
-        else false
+        else super(name_sym)
         end
       end
 
@@ -229,6 +229,7 @@ module Cybertrain
         when :reload then rec.reload
         when :valid? then rec.valid?
         when :attributes then rec.attributes
+        when :variant then model_variant(rec, kwargs)
         else raise Template::RuntimeError, "undefined method '#{name}' for #{rec.class.name}"
         end
       end

@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
+source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
 ---
 # 添付ファイルとリッチテキスト
 
@@ -41,13 +41,35 @@ user.avatar.purge            # the attachment, the blob and the file
 
 `has_one_attached` と `has_many_attached` は、ファイルを Rails 自身のテーブル `active_storage_blobs` と `active_storage_attachments` に記録し、ディスクには Rails のディスクサービスと同じ配置で置きます：config/app.rb の `c.storage_root`(既定は `storage`、`cybertrain test` では `tmp/test_storage`)の下の `<key[0,2]>/<key[2,2]>/<key>` に、Rails と同じ 28 文字のキーと MD5 チェックサムで保存します。Rails アプリケーションから引き継いだデータベースと `storage/` ディレクトリ([Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created))は、そのままファイルを読めます。
 
-- `user.avatar` は `Cybertrain::Storage::Attachment` です：`attached?`、`attach`、`detach`(blob は残る)、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`。`user.photos` は `attach`、`to_a`、`each`、`count`、`attached?`、`blobs`、`purge` に答えます。テンプレートの中では添付の Array です(`user.photos.size`、`.any?`、`.each`)。
+- `user.avatar` は `Cybertrain::Storage::Attachment` です：`attached?`、`attach`、`detach`(blob は残る)、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`、`variable?`、`variant`([画像バリアント](#image-variants))。`user.photos` は `attach`、`to_a`、`each`、`count`、`attached?`、`blobs`、`purge` に答えます。テンプレートの中では添付の Array です(`user.photos.size`、`.any?`、`.each`)。
 - `attach` には保存済みのレコードが要ります。`user.avatar = file`(または `= nil`)と `user.photos = [files]` は保存まで待ち、Rails と同じく、それまでの添付を置き換えます。`User.new(avatar: file)` は読みません。
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
-- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
+- (まだ)提供しないもの：解析(`metadata` は `{"identified":true}`)、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
+
+## 画像バリアント
+
+```erb
+<%= image_tag user.avatar.variant(resize_to_limit: [100, 100]) %>
+<%= image_tag user.avatar.variant(resize_to_fill: [64, 64], format: "webp"), alt: "" %>
+```
+
+```ruby
+thumb = user.avatar.variant(resize_to_limit: [300, 0]) # 0 (nil in a template): no bound on that side
+thumb.url        # "/rails/active_storage/representations/redirect/<signed id>/limit-300x0--<hmac>/me.png"
+thumb.processed  # makes it now (otherwise the first request does)
+thumb.download   # the variant's bytes
+```
+
+バリアントは添付された画像のサイズを変えた複製です。URL が最初にリクエストされたときに [libvips](https://www.libvips.org/) で作り、独立した blob として保存します。Rails と同じく、Rails の `active_storage_variant_records` テーブルの行と、その `image` 添付として記録します。以降のリクエストはその blob を返し、元の画像を purge するとバリアントも消えます。
+
+- オプションは Rails の image_processing と同じ名前です：`resize_to_limit: [w, h]`(枠に収まるまで縮小し、拡大はしない)、`resize_to_fit:`(枠に収める。小さい画像は拡大する)、`resize_to_fill:`(枠を覆う大きさにして中央で切り抜く)のどれか一つと、`format:`(`"png"`、`"jpg"`、`"webp"`、`"gif"`。省略すると元の形式)。サイズは 10000 までです。
+- libvips はバリアントを作る環境でだけ、ライブラリだけが要ります：`apt install libvips42t64`(Debian、Ubuntu)、`brew install vips`(macOS)。なくてもアプリケーションはビルドでき動きます。そのときバリアントを作ろうとすると `Cybertrain::Storage::Error` がその旨を伝えます。別の場所にあるものは config/app.rb で `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` と指定します。
+- バリアントを作れるのは PNG、JPEG、GIF、WebP の元画像だけです(`variable?`)。それ以外では `variant` が例外を上げ、その URL は 404 です。`Cybertrain::Storage.variant_max_pixels`(4000 万)を超える元画像は、デコードする前に拒否します。EXIF の向きを反映し、メタデータは捨てるので、写真の位置情報はバリアントに残りません。
+- URL は Rails の representation のパスです。variation key は署名付きなので、クライアントが求められるのはページが使うサイズだけです。バリアントは元の画像と同じように配信します(S3 ならバケットへのリダイレクト)。
+- 提供しないもの：名前付きバリアント(`has_one_attached :avatar do |a| ...`。`variant` を呼ぶモデルのメソッドで同じことができます)、PDF や動画の `preview`、3 つのリサイズと形式の変更以外の変換。
 
 ## S3 互換ストレージ
 
