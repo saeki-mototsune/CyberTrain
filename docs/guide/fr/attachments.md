@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
+source_sha256: 1ad9e1ce364323abf99f20505fd755a04681f451f7ece50852b4b3e18ead516c
 ---
 # Fichiers attachés et texte riche
 
@@ -26,6 +26,7 @@ user.avatar.attach(params.upload(:avatar))                        # an upload
 user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
 user.avatar = params.upload(:avatar)                              # attached when the record saves
 user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.photos = params.nested(:user).attachables(:photos)          # a multiple: true field, at the save
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
@@ -60,6 +61,15 @@ fichiers.
   `= nil`) et `user.photos = [files]` attendent la sauvegarde, qui remplace
   ce qui était attaché, comme dans Rails&nbsp;; `User.new(avatar: file)` n’est
   pas lu.
+- Un formulaire envoie plusieurs fichiers avec
+  `f.file_field :photos, multiple: true` (le nom `user[photos][]` de Rails,
+  après un champ caché vide sauf avec `include_hidden: false`).
+  `params.nested(:user).attachables(:photos)` les lit dans l’ordre d’envoi,
+  comme fichiers envoyés ou, avec `direct_upload: true`, comme id signés des
+  blobs&nbsp;; `uploads(:photos)` ne lit que les fichiers envoyés. Affecter la
+  liste remplace les fichiers attachés et, comme dans Rails, un formulaire
+  envoyé sans fichier choisi les détache tous&nbsp;: pour les garder,
+  n’affectez qu’une liste non vide, ou `attach` chaque fichier.
 - Un destroy purge les fichiers de l’enregistrement (`dependent: false` les
   garde). La purge est immédiate, pas un job.
 - `url_for(attachment)`, `image_tag attachment` et
@@ -76,8 +86,7 @@ fichiers.
 - Non proposés (pour l’instant)&nbsp;: l’analyse (`metadata`
   contient `{"identified":true}`), un service par
   attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
-  attachement affecté par les attributs de `new` ou `update`, et les champs
-  de fichier `multiple: true` (un formulaire envoie un fichier par champ).
+  attachement affecté par les attributs de `new` ou `update`.
   Les id signés sont ceux du framework, pas ceux de Rails (une URL faite par
   Rails ne se résout pas ici). La migration ne met pas de clé étrangère sur
   `blob_id`&nbsp;; celle que Rails a créée reste.

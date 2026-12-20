@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
+source_sha256: 1ad9e1ce364323abf99f20505fd755a04681f451f7ece50852b4b3e18ead516c
 ---
 # 附加文件与富文本
 
@@ -26,6 +26,7 @@ user.avatar.attach(params.upload(:avatar))                        # an upload
 user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
 user.avatar = params.upload(:avatar)                              # attached when the record saves
 user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.photos = params.nested(:user).attachables(:photos)          # a multiple: true field, at the save
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
@@ -43,10 +44,11 @@ user.avatar.purge            # the attachment, the blob and the file
 
 - `user.avatar` 是一个 `Cybertrain::Storage::Attachment`：`attached?`、`attach`、`detach`（blob 保留）、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`、`variable?` 和 `variant`（[图片变体](#image-variants)）。`user.photos` 响应 `attach`、`to_a`、`each`、`count`、`attached?`、`blobs` 和 `purge`；在模板中它是附件的 Array（`user.photos.size`、`.any?`、`.each`）。
 - `attach` 需要已保存的记录。`user.avatar = file`（或 `= nil`）和 `user.photos = [files]` 等到保存时才生效，并像 Rails 一样替换原有的附件；`User.new(avatar: file)` 不会被读取。
+- 表单用 `f.file_field :photos, multiple: true` 发送多个文件（与 Rails 相同的 `user[photos][]` 名称，除非 `include_hidden: false`，前面先写一个空的隐藏输入框）。`params.nested(:user).attachables(:photos)` 按发送顺序读取它们：上传的文件，或在 `direct_upload: true` 时为 blob 的签名 id；`uploads(:photos)` 只读取上传的文件。赋值该列表会替换已附加的文件，并且与 Rails 一样，未选择文件就提交的表单会移除全部附件：要保留它们，只在列表非空时赋值，或逐个 `attach`。
 - destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
 - `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
-- （暂）不提供：分析（`metadata` 为 `{"identified":true}`）、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
+- （暂）不提供：分析（`metadata` 为 `{"identified":true}`）、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、以及通过 `new` 或 `update` 的属性赋值附件。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
 
 ## 图片变体

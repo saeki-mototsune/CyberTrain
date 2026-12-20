@@ -306,13 +306,19 @@ test "file_field has no value, and accept and required pass through" do
   assert_includes html, "<input type=\"file\" name=\"doc\" id=\"doc\"></form>"
 end
 
-test "file_field takes the field_with_errors class and rejects multiple: true" do
+test "file_field takes the field_with_errors class; multiple: true names a list" do
   post = new_post
   post.errors.add(:cover, "is too large")
   html = render_inline("<%= form_with model: post, multipart: true do |f| %><%= f.file_field :cover %><% end %>", post)
   assert_includes html, "<input type=\"file\" name=\"post[cover]\" id=\"post_cover\" class=\"field_with_errors\"></form>"
-  msg = assert_raises("RuntimeError") { render_inline("<%= form_with model: post, multipart: true do |f| %>\n<%= f.file_field :cover, multiple: true %><% end %>", new_post) }
-  assert_equal "posts/_form:2: file_field multiple: true is not supported", msg
+  # multiple: true is Rails' (a 7.0+ default application's): post[photos][],
+  # multiple="multiple", a hidden "" first unless include_hidden: false.
+  html = render_inline("<%= form_with model: post, multipart: true do |f| %><%= f.file_field :photos, multiple: true %><% end %>", new_post)
+  assert_includes html, "<input type=\"hidden\" name=\"post[photos][]\" value=\"\" autocomplete=\"off\">" \
+                        "<input type=\"file\" name=\"post[photos][]\" id=\"post_photos\" multiple=\"multiple\"></form>"
+  html = render_inline("<%= form_with model: post, multipart: true do |f| %><%= f.file_field :photos, multiple: true, include_hidden: false, direct_upload: true, accept: 'image/*' %><% end %>", new_post)
+  assert_includes html, "<input type=\"file\" name=\"post[photos][]\" id=\"post_photos\" multiple=\"multiple\" " \
+                        "data-direct-upload-url=\"/rails/active_storage/direct_uploads\" accept=\"image/*\"></form>"
   msg = assert_raises("RuntimeError") { render_inline("<%= form_with model: post, multipart: true do |f| %>\n<%= f.file_field %><% end %>", new_post) }
   assert_equal "posts/_form:2: wrong number of arguments for 'file_field'", msg
 end

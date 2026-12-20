@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
+source_sha256: 1ad9e1ce364323abf99f20505fd755a04681f451f7ece50852b4b3e18ead516c
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -26,6 +26,7 @@ user.avatar.attach(params.upload(:avatar))                        # an upload
 user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
 user.avatar = params.upload(:avatar)                              # attached when the record saves
 user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.photos = params.nested(:user).attachables(:photos)          # a multiple: true field, at the save
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
@@ -58,6 +59,15 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
 - `attach` требует сохранённой записи. `user.avatar = file` (или `= nil`) и
   `user.photos = [files]` ждут сохранения, которое заменяет прежние
   вложения, как в Rails; `User.new(avatar: file)` не читается.
+- Несколько файлов форма отправляет через `f.file_field :photos, multiple: true`
+  (имя `user[photos][]`, как в Rails, после скрытого пустого поля, если не
+  указано `include_hidden: false`). `params.nested(:user).attachables(:photos)`
+  читает их в порядке отправки: как загруженные файлы или, с
+  `direct_upload: true`, как подписанные id blob; `uploads(:photos)` читает
+  только загруженные файлы. Присваивание списка заменяет вложения, и, как в
+  Rails, форма, отправленная без выбранного файла, снимает их все: чтобы
+  сохранить их, присваивайте только непустой список или вызывайте `attach`
+  для каждого файла.
 - destroy удаляет файлы записи (`dependent: false` их оставляет). Удаление
   происходит сразу, а не в задаче.
 - `url_for(attachment)`, `image_tag attachment` и
@@ -74,8 +84,7 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
 - Нет (пока): анализа (`metadata` содержит
   `{"identified":true}`), отдельного сервиса для вложения
   (`service:` отклоняется; все blob хранит один сервис), предзагрузки `with_attached_*`, присваивания
-  вложения через атрибуты `new` или `update` и файловых полей
-  `multiple: true` (форма отправляет один файл на поле). Подписанные id — свои
+  вложения через атрибуты `new` или `update`. Подписанные id — свои
   у фреймворка, не Rails (URL, созданный Rails, здесь не распознаётся). У
   миграции нет внешнего ключа на `blob_id`; созданный Rails остаётся.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)

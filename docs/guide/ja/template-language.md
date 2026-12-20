@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 98cb583038b653686ae81a3807dacd05c966d80dc724480321ef9b5f934a9770
+source_sha256: f68a96aa61cf1c5f22f875d181274cfdc62305baa9c3f2a22f5dc4c0b9418efd
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -370,7 +370,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | 空の隠しフィールド（`include_hidden: false` で省略）、次にレコードごとの `<input type="checkbox" name="post[tag_ids][]">`（または `radio`、`name="post[author_id]"`）と `<label>`。チェックされるのは `checked:`（値 1 つか Array）または属性の値。ブロック形式はありません |
 | `f.date_select :published_on`（`datetime_select`、`time_select` も） | `post[published_on(1i)]`（年）、`(2i)`（月。`use_month_numbers: true` でなければ英語の月名）、`(3i)`（日）、時刻には `(4i)`（時）と `(5i)`（分）の select。`start_year:`、`end_year:`（既定は値の前後 5 年）、`include_blank:`、`discard_day:`、`minute_step:`。`time_select` は日付を隠しフィールドに持ちます。`params.permit(:published_on)`（と `expect`）が各部分を `"2026-03-07"` や `"2026-03-07 09:30:00"` に組み立てます（日付の部分が空なら nil）。Rails ではモデルが代入するときに行います |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`。値が一致すればチェックされる（`checked:` が優先） |
-| `f.file_field :cover`（`accept: "image/*"`、`required: true` も） | `<input type="file" name="post[cover]" id="post_cover">` — `value=` は決して付かず、属性はカラムでなくてもよい。フォームは `form_with ..., multipart: true` でなければならない。`multiple: true` は `ArgumentError` を出す（フィールドごとにファイル 1 つ） |
+| `f.file_field :cover`（`accept: "image/*"`、`required: true` も） | `<input type="file" name="post[cover]" id="post_cover">` — `value=` は決して付かず、属性はカラムでなくてもよい。フォームは `form_with ..., multipart: true` でなければならない。`multiple: true` で名前は `post[cover][]` になり、`multiple="multiple"` が付き、先に空の hidden の input を書く（`include_hidden: false` で省く）。`attachables` で読む（[添付ファイル](attachments.md#attached-files)）。`direct_upload: true` は Rails の `data-direct-upload-url` を付ける |
 | `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>`（Rails と同じく先頭に `\n` — ブラウザーは最初の改行を食べる） |
 | `f.check_box :published` | hidden の `value="0"` の input の後に本物のチェックボックスが続くので、チェックしていないボックスも `"0"` を送信する。`include_hidden: false` なら hidden の input を書かない |
 | `f.submit` / `f.submit "Text"` | デフォルトのテキストは（`persisted?` によって）`"Create Post"`/`"Update Post"`、モデルがなければ `"Save changes"` |

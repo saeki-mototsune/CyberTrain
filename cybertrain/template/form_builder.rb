@@ -37,8 +37,8 @@ module Cybertrain
     ERROR_CLASS = "field_with_errors"
     # Keywords a field reads itself; they are never written as attributes.
     NO_KEYS = Array.new(0) { "" }
-    # The keyword file_field reads itself rather than writing out.
-    DIRECT_UPLOAD_KEYS = ["direct_upload"]
+    # The keywords file_field reads itself rather than writing out.
+    FILE_FIELD_KEYS = %w[direct_upload multiple include_hidden]
     SELECT_KEYS = %w[include_blank prompt selected disabled multiple include_hidden]
     CHECK_BOX_KEYS = %w[include_hidden]
     RADIO_KEYS = %w[checked]
@@ -705,17 +705,24 @@ module Cybertrain
     # `<input type="file">`. No value attribute (a browser never prefills
     # one) and no read_value: the attribute is a form field, not a column,
     # so read_attribute would not know it. accept:/required: pass through
-    # option_attrs. One file per field: a `multiple` input would need the
-    # parser to collect several parts under one name.
+    # option_attrs. multiple: true is Rails': the name gains `[]` (the
+    # files arrive as Params#uploads / #attachables), the input
+    # multiple="multiple", and a hidden empty input of the same name comes
+    # first (include_hidden: false leaves it out), as a Rails 7.0+ default
+    # application writes it, so a form sent with no file still names the
+    # field (D180).
     def file_field(args, kwargs)
-      raise ArgumentError, "file_field multiple: true is not supported" if kwargs["multiple"] == true
-
       attr = attribute_name(args, "file_field", "")
       sym = attribute_sym(args, attr)
+      multiple = kwargs["multiple"] == true
+      name = Html.escape(multiple ? "#{field_name(attr)}[]" : field_name(attr))
+      hidden = multiple && kwargs["include_hidden"] != false ? "<input type=\"hidden\" name=\"#{name}\" value=\"\" autocomplete=\"off\">" : ""
+      many = multiple ? " multiple=\"multiple\"" : ""
       # direct_upload: true is Rails': the URL @rails/activestorage posts
       # the blob's description to (Storage.direct_uploads, D176).
       direct = kwargs["direct_upload"] == true ? " data-direct-upload-url=\"/rails/active_storage/direct_uploads\"" : ""
-      SafeString.of("<input type=\"file\" name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{direct}#{option_attrs(kwargs, DIRECT_UPLOAD_KEYS, errors_on?(sym))}>")
+      attrs = option_attrs(kwargs, FILE_FIELD_KEYS, errors_on?(sym))
+      SafeString.of("#{hidden}<input type=\"file\" name=\"#{name}\" id=\"#{Html.escape(field_id(attr))}\"#{many}#{direct}#{attrs}>")
     end
 
     # The newline after the opening tag is Rails' too: browsers drop the

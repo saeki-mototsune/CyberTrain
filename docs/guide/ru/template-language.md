@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: 98cb583038b653686ae81a3807dacd05c966d80dc724480321ef9b5f934a9770
+source_sha256: f68a96aa61cf1c5f22f875d181274cfdc62305baa9c3f2a22f5dc4c0b9418efd
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -370,7 +370,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | пустое скрытое поле (`include_hidden: false` его убирает), затем на каждую запись `<input type="checkbox" name="post[tag_ids][]">` (или `radio`, `name="post[author_id]"`) и его `<label>`; отмечены значения из `checked:` (одно или Array) или атрибута; формы с блоком нет |
 | `f.date_select :published_on` (также `datetime_select`, `time_select`) | select-ы `post[published_on(1i)]` (год), `(2i)` (месяц, английские названия, если не `use_month_numbers: true`), `(3i)` (день), а для времени `(4i)` (час) и `(5i)` (минута); `start_year:`, `end_year:` (по умолчанию 5 лет вокруг значения), `include_blank:`, `discard_day:`, `minute_step:`; `time_select` держит дату в скрытых полях. `params.permit(:published_on)` (и `expect`) собирает части в `"2026-03-07"` или `"2026-03-07 09:30:00"` (nil, если часть даты пуста) — Rails делает это при присваивании в модели |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`, отмечен, когда значение совпадает (`checked:` имеет приоритет) |
-| `f.file_field :cover` (также `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — никогда не выводит `value=`, и атрибут не обязан быть столбцом; форма должна быть `form_with ..., multipart: true`; `multiple: true` возбуждает `ArgumentError` (один файл на поле) |
+| `f.file_field :cover` (также `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — никогда не выводит `value=`, и атрибут не обязан быть столбцом; форма должна быть `form_with ..., multipart: true`; `multiple: true` даёт имя `post[cover][]` и `multiple="multiple"` после скрытого пустого поля (`include_hidden: false` его убирает), читается через `attachables` ([Прикреплённые файлы](attachments.md#attached-files)); `direct_upload: true` добавляет `data-direct-upload-url` Rails |
 | `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>` (ведущий `\n`, как в Rails, — браузеры съедают первый перевод строки) |
 | `f.check_box :published` | скрытый input с `value="0"`, затем настоящий флажок, поэтому неотмеченный флажок всё равно отправляет `"0"`; `include_hidden: false` не пишет скрытый input |
 | `f.submit` / `f.submit "Text"` | текст по умолчанию `"Create Post"`/`"Update Post"` (по `persisted?`) или `"Save changes"` без модели |

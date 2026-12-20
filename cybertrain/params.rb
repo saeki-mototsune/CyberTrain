@@ -74,6 +74,26 @@ module Cybertrain
       UploadedFile.new(value, Cybertrain::SIGNED_BLOB_ID_TYPE, "".b)
     end
 
+    # The files a `multiple: true` file field sent under `key` for a
+    # has_many_attached, in the order sent: the uploaded files
+    # (`photos[]`, {#uploads}), or, from a direct upload, one file naming
+    # each blob whose signed id the form sent instead. `[]` when none came;
+    # the empty value of the field's hidden input is skipped.
+    # `user.photos = params.nested(:user).attachables(:photos)` replaces the
+    # attached files at the save, as Rails' assignment does (an empty list
+    # detaches them all).
+    # @param key [String, Symbol]
+    # @return [Array<UploadedFile>]
+    # @api public
+    def attachables(key)
+      files = uploads(key)
+      return files unless files.empty?
+
+      refs = Array.new(0) { UploadedFile.blank }
+      list(key).each { |id| refs << UploadedFile.new(id, Cybertrain::SIGNED_BLOB_ID_TYPE, "".b) unless id.empty? }
+      refs
+    end
+
     # The nested parameters under `key` (`article[...]`), which must be
     # present and non-empty. Only nested keys qualify: `require(:id)`
     # raises even when `id` was sent, since it is a String.

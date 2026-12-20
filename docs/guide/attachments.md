@@ -25,6 +25,7 @@ user.avatar.attach(params.upload(:avatar))                        # an upload
 user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
 user.avatar = params.upload(:avatar)                              # attached when the record saves
 user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.photos = params.nested(:user).attachables(:photos)          # a multiple: true field, at the save
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
@@ -57,6 +58,14 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
 - `attach` needs a saved record. `user.avatar = file` (or `= nil`) and
   `user.photos = [files]` wait for the save, which replaces what was
   attached, as in Rails; `User.new(avatar: file)` is not read.
+- A form sends several files with `f.file_field :photos, multiple: true`
+  (Rails' `user[photos][]`, after a hidden empty input unless
+  `include_hidden: false`). `params.nested(:user).attachables(:photos)`
+  reads them in the order sent, as uploaded files or, with
+  `direct_upload: true`, as the blobs' signed ids; `uploads(:photos)` reads
+  the uploaded files alone. Assigning the list replaces the attached files,
+  and, as in Rails, a form sent with no file chosen detaches them all: to
+  keep them, assign only a list that is not empty, or `attach` each file.
 - A destroy purges the record's files (`dependent: false` keeps them).
   The purge is immediate, not a job.
 - `url_for(attachment)`, `image_tag attachment` and
@@ -72,8 +81,7 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
 - Not offered (yet): analysis (`metadata` holds
   `{"identified":true}`), a service per attachment
   (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
-  assigned through `new` or `update` attributes, and `multiple: true` file
-  fields (a form sends one file per field). Signed ids are this
+  assigned through `new` or `update` attributes. Signed ids are this
   framework's, not Rails' (a URL Rails made does not resolve here). The
   migration has no foreign key on `blob_id`; one Rails created stays.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)

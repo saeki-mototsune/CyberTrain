@@ -80,6 +80,9 @@ def browser_body
   body << text_part(BOUNDARY, "empty", "")
   body << file_part(BOUNDARY, "post[cover]", "cover.png", "image/png", png)
   body << file_part(BOUNDARY, "post[avatar]", "", "application/octet-stream", "")
+  body << text_part(BOUNDARY, "post[photos][]", "")
+  body << file_part(BOUNDARY, "post[photos][]", "1.png", "image/png", png)
+  body << file_part(BOUNDARY, "post[photos][]", "2.png", "image/png", png)
   body << text_part(BOUNDARY, "commit", "Update Post")
   body << closing(BOUNDARY)
   body
@@ -102,6 +105,9 @@ test "fill: texts by set_path, files by set_upload_path" do
   assert_equal sha(png_with_nul_and_ff), up.sha256_hex
   refute post.upload?(:avatar), "the unselected file input is not in the params"
   assert_nil post.upload(:avatar)
+  # A multiple: true field: its hidden "" first, then the files, in order.
+  assert_equal ["1.png", "2.png"], post.uploads(:photos).map { |f| f.original_filename }
+  assert_equal ["1.png", "2.png"], post.attachables(:photos).map { |f| f.original_filename }
   puts "filled: post[cover] = #{up.original_filename}, #{up.byte_size} bytes, sha256 #{up.sha256_hex[0, 16]}"
 end
 
