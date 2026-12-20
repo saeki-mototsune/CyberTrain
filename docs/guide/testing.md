@@ -422,6 +422,75 @@ as in Rails. The address is that request's alone (it is not sent as a
 header, and the next request, a followed redirect too, comes from
 `127.0.0.1` again).
 
+## System tests
+
+`ActionDispatch::SystemTestCase` drives the application in a real browser,
+as Rails' system tests do. Chrome or Chromium must be installed (or
+`CYBERTRAIN_CHROME` set to its executable); no Selenium, chromedriver or gem
+is needed, because the test program speaks the Chrome DevTools Protocol
+itself.
+
+```ruby
+# test/application_system_test_case.rb
+require "test_helper"
+
+class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]
+end
+```
+
+```ruby
+# test/system/articles_test.rb
+require "application_system_test_case"
+
+class ArticlesTest < ApplicationSystemTestCase
+  test "creating an article" do
+    visit articles_path
+    click_on "New article"
+    fill_in "Title", with: "Hello"
+    click_on "Create Article"
+    assert_text "Article was successfully created"
+  end
+end
+```
+
+`cybertrain test` runs the files under `test/system/` only when they are
+named: `cybertrain test test/system` (Rails' `bin/rails test:system`), or one
+file. The application is served on `127.0.0.1` by a thread of the test
+program, so the page sees the fixtures and the records the test creates.
+A system test never runs in a rolled-back transaction, even with
+`use_transactional_tests`, since the server thread would not see its rows.
+
+- Pages: `visit` (a path, or a `*_url` of the app), `current_path`,
+  `current_url`, `go_back`, `page` (the test itself, for `page.accept_confirm`).
+- Forms: `fill_in(locator, with:)`, `check`, `uncheck`, `choose`,
+  `select(option_text, from: locator)`, `attach_file(locator, path)`. A
+  locator is a field's id, name or placeholder, or its label's text.
+- Clicks: `click_on` (a link or a button), `click_link`, `click_button`, by
+  text, id, title or value. A click that opens a page waits for it.
+- `within(css) { ... }` keeps the finders and assertions inside the first
+  visible element matching the selector.
+- Assertions: `assert_text` / `assert_no_text`, `assert_selector(css, text:,
+  count:)` / `assert_no_selector`, `assert_current_path` (with the query
+  when the expected path has one) and `assert_title`.
+- Dialogs: `accept_confirm { ... }`, `accept_alert { ... }` and
+  `dismiss_confirm { ... }` answer the dialog's message. Outside these blocks
+  a dialog is accepted.
+- `execute_script(js)` and `evaluate_script(js)`; the latter answers the
+  value as a String (Capybara answers the JavaScript value).
+- `take_screenshot` saves `tmp/screenshots/<test>.png`. A failed test saves
+  `tmp/screenshots/failures_<test>.png` and names it under the failure.
+
+Finders and assertions wait up to two seconds for the page to match, as
+Capybara does; `Cybertrain::Test::System.wait_time = 5` in
+`test/test_helper.rb` changes that. Nothing matching raises
+`Cybertrain::Test::ElementNotFound`, and two equal matches raise
+`Cybertrain::Test::AmbiguousMatch`. `driven_by` takes any of `:selenium`,
+`:cuprite` and `:chrome`, all meaning the built-in Chrome driver;
+`using: :chrome` shows the window. Not there: Firefox or Safari; `find`,
+`all` and the `has_*?` predicates; `unselect`; and generated system tests
+(`generate system_test`, scaffold).
+
 ## Assertions
 
 `assert`, `assert_not` (`refute`), `assert_equal`, `assert_not_equal`,

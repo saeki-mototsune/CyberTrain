@@ -1,4 +1,5 @@
 ok   file, directory and option arguments
+ok   the files of test/system/ run only when they are named
 ok   -n /TEXT/ with a regexp character, FILE:LINE and -- are answered for what they are
 ok   a test's method name: ASCII as Rails' rule, any other character as _u<hex>_
 ok   bad arguments print the usage and the reason, exit 2 and run no step
@@ -17,4 +18,4 @@ ok   the compile command
 ok   the run passes each argument as one word and answers the binary's status
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   cybertrain test outside an application
-18 tests, 122 assertions, 0 failures
+19 tests, 127 assertions, 0 failures

@@ -266,8 +266,11 @@ NAME_HOMES = {
   # includes, and RelationDelegation's `select(...)`, the model class's
   # (issue #358, docs/design.md D122, D137): both answer the Relation. Kernel's and Enumerable's select answer
   # other types (rule 34); the compiled tests and examples/blog are the
-  # check that they still compile beside it.
-  "select" => %w[cybertrain/relation/typed.rb],
+  # check that they still compile beside it. SystemTestCase#select (nil,
+  # Capybara's `select "Home", from: "Category"`, D179) compiled and ran
+  # beside Post.select(:title) in one program (2026-12-20, Spinel
+  # 2026.12.14.16721); test/system_test_case.rb keeps it compiled.
+  "select" => %w[cybertrain/relation/typed.rb cybertrain/test/system.rb],
   # cli/templates.rb's is `def self.layout` (the generated layout's text);
   # active_support.rb's, like the other declarations below, is the no-op
   # that lets a concern's never-run `included` block compile
@@ -490,7 +493,7 @@ NAME_HOMES = {
   # setup / teardown blocks; Test::Base#setup / #teardown (nil) beside the
   # class methods of the same name that refuse an unrewritten file (D9).
   "setup" => %w[cybertrain/cli/toolchain.rb cybertrain/test.rb cybertrain/test/test_case.rb],
-  "teardown" => %w[cybertrain/test.rb cybertrain/test/test_case.rb],
+  "teardown" => %w[cybertrain/test.rb cybertrain/test/test_case.rb cybertrain/test/system.rb],
   "test" => %w[cybertrain/test.rb cybertrain/test/test_case.rb],
   "fixtures" => %w[cybertrain/test/test_case.rb],
   # One method for the component and the partial form (rule 34); the

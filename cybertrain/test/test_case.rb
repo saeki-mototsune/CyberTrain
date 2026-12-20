@@ -99,6 +99,13 @@ module Cybertrain
         nil
       end
 
+      # Whether this test's requests reach the application through a
+      # server thread (a system test): such a test never runs in a
+      # rolled-back transaction (D179).
+      # @return [Boolean]
+      # @api private
+      def served_test? = false
+
       # A `test "name" do` reached inside a running test: refused (gen
       # converts every one it can place into a method).
       # @raise [ArgumentError]

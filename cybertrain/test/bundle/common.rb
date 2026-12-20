@@ -248,6 +248,7 @@ module Cybertrain
             if @case_file[i] == file && args.keep?(file, @case_name[i], @case_method[i])
               say(file) unless heading
               heading = true
+              Cybertrain::Test.current_case_method = @case_method[i]
               dispatch.call(i)
               tests += 1
               failures += 1 unless Cybertrain::Test.last_status == "ok"

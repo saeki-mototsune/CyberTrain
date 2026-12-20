@@ -163,6 +163,11 @@ module Cybertrain
     @transactional_classes = { "" => false }
     @transactional_classes.delete("")
     @case_class = ""
+    # Whether the test being run is a system test (its requests come from
+    # Chrome through a server thread: never transactional, D179), and the
+    # method name of the class-form test being run ("" when unknown).
+    @case_served = false
+    @case_method = ""
 
     # Whether each test runs in a transaction rolled back after it,
     # instead of an emptied database (D165). Off by default; on for every
@@ -191,6 +196,7 @@ module Cybertrain
     # setting, else {use_transactional_tests}.
     # @api private
     def self.transactional_case?
+      return false if @case_served
       return @transactional_classes[@case_class] if @transactional_classes.key?(@case_class)
 
       @use_transactional_tests
@@ -406,6 +412,7 @@ module Cybertrain
     # @api public
     def self.before_case(t)
       @case_class = t.class.name
+      @case_served = t.served_test?
       return false unless case_begin
 
       t.setup
@@ -419,6 +426,29 @@ module Cybertrain
     rescue NotImplementedError, SystemStackError, ScriptError => e
       step_failed("in setup", "#{e.class.name}: #{e.message}")
       false
+    end
+
+    # The method of the class-form test being run (`cybertrain test` sets
+    # it before each one), "" when unknown.
+    # @return [String]
+    # @api private
+    def self.current_case_method = @case_method
+
+    def self.current_case_method=(name)
+      @case_method = name
+    end
+
+    # Adds a line to the message of the case being run (a failed system
+    # test's screenshot path); nothing when the case passed so far.
+    # @param line [String]
+    # @return [nil]
+    # @api private
+    def self.add_case_note(line)
+      return nil if @status == "" || @status == "ok"
+
+      joined = "#{@message}\n#{line}"
+      @message = joined
+      nil
     end
 
     # Step 5: runs the body and records `ok`, `FAIL` (a failed assertion,

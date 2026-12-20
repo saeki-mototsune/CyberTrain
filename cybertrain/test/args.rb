@@ -276,6 +276,9 @@ module Cybertrain
       # @return [Boolean]
       def keep?(file, name, meth)
         return false unless @arg_files.empty? || @arg_files.include?(file)
+        # System tests run only when their files are named (D179;
+        # TestFiles::SYSTEM_DIR).
+        return false if @arg_files.empty? && file.start_with?("test/system/")
         return name == @arg_name || meth == @arg_name unless @arg_name.empty?
         return !name.index(@arg_pattern).nil? || !meth.index(@arg_pattern).nil? unless @arg_pattern.empty?
 

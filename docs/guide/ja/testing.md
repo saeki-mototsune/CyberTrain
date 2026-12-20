@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: ce361a1e87732dc33ff2d1ac681be6b73c8a9e557f3c3f6a8e57ce5c12efc626
+source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
 ---
 # アプリをテストする
 
@@ -202,6 +202,47 @@ end
 ブロックの中では、フォームにはテストがリクエストしたページの `authenticity_token` が必要です。ブロックが終わると、中のアサーションが失敗した場合でも、すべて元に戻ります。テスト自身が設定したもの（アップロードのルート、ゾーン、ロケール、ログレベル）はそのまま残ります。
 
 **サインイン。** `cybertrain generate authentication` は `test/support/session_test_helper.rb` を書き出し、これはどの統合テストにも include されます：`sign_in_as users(:one)`（フィクスチャのユーザーのパスワードは `"password"`。`remember: true` で「ログインしたままにする」にチェックが入ります）、`sign_out`、`authenticity_token_in(response.body)`（ページの最初のフォームのトークン。`with_forgery_protection` の中のリクエスト用）、そして自分のクッキーを持つ 2 つ目のブラウザーである `open_session`（`phone = open_session` のあと、`phone.sign_in_as users(:two)` や `phone.get ...`）。リクエストはどれも `127.0.0.1` から来ます。別のクライアントアドレスから来るべきリクエストは、Rails と同じく `headers: { "REMOTE_ADDR" => "203.0.113.7" }` でそう指定します。アドレスはそのリクエストだけのものです（ヘッダーとしては送られず、次のリクエストは、たどったリダイレクトも含めて、また `127.0.0.1` から来ます）。
+
+## システムテスト
+
+`ActionDispatch::SystemTestCase` は、Rails のシステムテストと同じく、本物のブラウザでアプリケーションを操作します。Chrome か Chromium が必要です（または `CYBERTRAIN_CHROME` に実行ファイルを指定します）。テストプログラム自身が Chrome DevTools Protocol を話すので、Selenium も chromedriver も gem も要りません。
+
+```ruby
+# test/application_system_test_case.rb
+require "test_helper"
+
+class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]
+end
+```
+
+```ruby
+# test/system/articles_test.rb
+require "application_system_test_case"
+
+class ArticlesTest < ApplicationSystemTestCase
+  test "creating an article" do
+    visit articles_path
+    click_on "New article"
+    fill_in "Title", with: "Hello"
+    click_on "Create Article"
+    assert_text "Article was successfully created"
+  end
+end
+```
+
+`cybertrain test` は `test/system/` 以下のファイルを、名前を指定したときだけ実行します。`cybertrain test test/system`（Rails の `bin/rails test:system`）か、ファイル 1 つを指定します。アプリケーションはテストプログラムのスレッドが `127.0.0.1` で配信するので、ページからもフィクスチャとテストが作ったレコードが見えます。システムテストは `use_transactional_tests` が有効でもロールバックされるトランザクションの中では動きません。サーバースレッドからはその行が見えないためです。
+
+- ページ: `visit`（パス、またはアプリの `*_url`）、`current_path`、`current_url`、`go_back`、`page`（テスト自身。`page.accept_confirm` のため）。
+- フォーム: `fill_in(locator, with:)`、`check`、`uncheck`、`choose`、`select(option_text, from: locator)`、`attach_file(locator, path)`。locator はフィールドの id、name、placeholder、またはラベルの文字です。
+- クリック: `click_on`（リンクかボタン）、`click_link`、`click_button`。文字、id、title、value で探します。ページを開くクリックは、その読み込みを待ちます。
+- `within(css) { ... }` は、セレクターに合う最初の見えている要素の中に検索とアサーションを限ります。
+- アサーション: `assert_text` / `assert_no_text`、`assert_selector(css, text:, count:)` / `assert_no_selector`、`assert_current_path`（期待するパスにクエリがあればクエリも比べます）、`assert_title`。
+- ダイアログ: `accept_confirm { ... }`、`accept_alert { ... }`、`dismiss_confirm { ... }` はダイアログのメッセージを返します。これらのブロックの外ではダイアログは受け入れられます。
+- `execute_script(js)` と `evaluate_script(js)`。後者は値を String で返します（Capybara は JavaScript の値を返します）。
+- `take_screenshot` は `tmp/screenshots/<test>.png` に保存します。失敗したテストは `tmp/screenshots/failures_<test>.png` を保存し、失敗の下にそのパスを書きます。
+
+検索とアサーションは、Capybara と同じくページが合うまで最大 2 秒待ちます。`test/test_helper.rb` で `Cybertrain::Test::System.wait_time = 5` とすれば変えられます。何も合わなければ `Cybertrain::Test::ElementNotFound`、同じくらい合う要素が 2 つあれば `Cybertrain::Test::AmbiguousMatch` になります。`driven_by` は `:selenium`、`:cuprite`、`:chrome` のどれでも受け付け、どれも組み込みの Chrome ドライバーを意味します。`using: :chrome` にするとウィンドウが表示されます。ないもの: Firefox と Safari、`find`、`all` と `has_*?` 述語、`unselect`、生成されるシステムテスト（`generate system_test`、scaffold）。
 
 ## アサーション
 
