@@ -8,22 +8,33 @@ module Gen
       h["en.activerecord.attributes.room.kind"] = "Kind"
       h["en.activerecord.attributes.room.name"] = "Name"
       h["en.activerecord.attributes.user.name"] = "Name"
+      h["en.activerecord.attributes.user.webhook_url"] = "Webhook URL"
       h["en.activerecord.models.message"] = "Message"
       h["en.activerecord.models.room"] = "Room"
       h["en.activerecord.models.user"] = "User"
       h["en.admin.bots.create.created"] = "Bot created."
       h["en.admin.bots.destroy.destroyed"] = "Bot deleted."
+      h["en.admin.bots.edit.back"] = "Back to bots"
+      h["en.admin.bots.edit.save"] = "Save"
+      h["en.admin.bots.edit.title"] = "Edit bot"
       h["en.admin.bots.index.confirm_delete"] = "Delete this bot and its messages?"
       h["en.admin.bots.index.create"] = "Create bot"
       h["en.admin.bots.index.delete"] = "Delete"
+      h["en.admin.bots.index.edit"] = "Edit"
       h["en.admin.bots.index.intro"] = "A bot posts to rooms through the bot API with its key."
       h["en.admin.bots.index.name"] = "Name"
       h["en.admin.bots.index.new"] = "New bot"
+      h["en.admin.bots.index.no_webhook"] = "None"
       h["en.admin.bots.index.reset_key"] = "Reset key"
       h["en.admin.bots.index.title"] = "Bots"
       h["en.admin.bots.index.token"] = "Key"
       h["en.admin.bots.index.usage"] = "Posting as a bot"
+      h["en.admin.bots.index.webhook_hint"] = "Optional. Messages that mention the bot, and every message in a direct room with it, are POSTed there as JSON; a text/plain or text/html reply is posted to the room as the bot."
+      h["en.admin.bots.index.webhook_payload"] = "The JSON a webhook receives; room.path is where the bot can answer later."
+      h["en.admin.bots.index.webhook_url"] = "Webhook URL"
+      h["en.admin.bots.index.webhook_usage"] = "Receiving messages (webhook)"
       h["en.admin.bots.reset_key.reset"] = "The bot has a new key; the old one no longer works."
+      h["en.admin.bots.update.updated"] = "Bot saved."
       h["en.involvements.update.updated"] = "Notification setting saved."
       h["en.layouts.application.account"] = "Account"
       h["en.layouts.application.bots"] = "Bots"
@@ -43,6 +54,10 @@ module Gen
       h["en.messages.edit.save"] = "Save"
       h["en.messages.edit.title"] = "Edit message"
       h["en.messages.message.confirm_delete"] = "Delete this message?"
+      nil
+    end
+
+    def self.fill_texts_01(h)
       h["en.messages.message.delete"] = "Delete"
       h["en.messages.message.edit"] = "Edit"
       h["en.messages.message.edited"] = "(edited)"
@@ -54,10 +69,6 @@ module Gen
       h["en.rooms.form.members_hint"] = "For a closed room. Everyone is in an open room."
       h["en.rooms.form.open"] = "Everyone (open room)"
       h["en.rooms.index.intro"] = "Start a room and invite people in."
-      nil
-    end
-
-    def self.fill_texts_01(h)
       h["en.rooms.index.new_room"] = "New room"
       h["en.rooms.index.title"] = "No rooms yet"
       h["en.rooms.new.title"] = "New room"
@@ -80,22 +91,37 @@ module Gen
       h["ja.activerecord.attributes.room.kind"] = "種類"
       h["ja.activerecord.attributes.room.name"] = "名前"
       h["ja.activerecord.attributes.user.name"] = "名前"
+      h["ja.activerecord.attributes.user.webhook_url"] = "Webhook URL"
       h["ja.activerecord.models.message"] = "メッセージ"
       h["ja.activerecord.models.room"] = "ルーム"
       h["ja.activerecord.models.user"] = "ユーザー"
       h["ja.admin.bots.create.created"] = "ボットを作成しました。"
       h["ja.admin.bots.destroy.destroyed"] = "ボットを削除しました。"
+      h["ja.admin.bots.edit.back"] = "ボット一覧に戻る"
+      h["ja.admin.bots.edit.save"] = "保存"
+      h["ja.admin.bots.edit.title"] = "ボットを編集"
       h["ja.admin.bots.index.confirm_delete"] = "このボットとそのメッセージを削除しますか?"
       h["ja.admin.bots.index.create"] = "ボットを作成"
       h["ja.admin.bots.index.delete"] = "削除"
+      h["ja.admin.bots.index.edit"] = "編集"
       h["ja.admin.bots.index.intro"] = "ボットはキーを使ってボットAPIからルームに投稿します。"
       h["ja.admin.bots.index.name"] = "名前"
       h["ja.admin.bots.index.new"] = "新しいボット"
+      h["ja.admin.bots.index.no_webhook"] = "なし"
+      nil
+    end
+
+    def self.fill_texts_02(h)
       h["ja.admin.bots.index.reset_key"] = "キーを再発行"
       h["ja.admin.bots.index.title"] = "ボット"
       h["ja.admin.bots.index.token"] = "キー"
       h["ja.admin.bots.index.usage"] = "ボットとして投稿する"
+      h["ja.admin.bots.index.webhook_hint"] = "任意。ボットへのメンションと、ボットとのダイレクトルームのすべてのメッセージがJSONでPOSTされます。text/plain か text/html の応答はボットの発言としてルームに投稿されます。"
+      h["ja.admin.bots.index.webhook_payload"] = "Webhookが受け取るJSON。room.path はボットがあとから返信するためのパスです。"
+      h["ja.admin.bots.index.webhook_url"] = "Webhook URL"
+      h["ja.admin.bots.index.webhook_usage"] = "メッセージを受け取る(Webhook)"
       h["ja.admin.bots.reset_key.reset"] = "ボットのキーを再発行しました。古いキーは使えません。"
+      h["ja.admin.bots.update.updated"] = "ボットを保存しました。"
       h["ja.involvements.update.updated"] = "通知設定を保存しました。"
       h["ja.layouts.application.account"] = "アカウント"
       h["ja.layouts.application.bots"] = "ボット"
@@ -108,10 +134,6 @@ module Gen
       h["ja.memberships.involvement.everything"] = "すべてのメッセージ"
       h["ja.memberships.involvement.invisible"] = "非表示"
       h["ja.memberships.involvement.mentions"] = "メンションのみ"
-      nil
-    end
-
-    def self.fill_texts_02(h)
       h["ja.memberships.involvement.nothing"] = "通知しない"
       h["ja.messages.composer.placeholder"] = "メッセージを入力。Enterで送信、Shift+Enterで改行。"
       h["ja.messages.composer.send"] = "送信"
@@ -140,6 +162,10 @@ module Gen
       h["ja.rooms.show.members.other"] = "メンバー%{count}人"
       h["ja.rooms.show.save_involvement"] = "保存"
       h["ja.searches.index.count.one"] = "「%{query}」を含むメッセージが1件あります。"
+      nil
+    end
+
+    def self.fill_texts_03(h)
       h["ja.searches.index.count.other"] = "「%{query}」を含むメッセージが%{count}件あります。"
       h["ja.searches.index.count.zero"] = "「%{query}」を含むメッセージはありません。"
       h["ja.searches.index.submit"] = "検索"
@@ -157,6 +183,7 @@ module Gen
       fill_texts_00(h)
       fill_texts_01(h)
       fill_texts_02(h)
+      fill_texts_03(h)
       h
     end
 

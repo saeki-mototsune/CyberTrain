@@ -20,6 +20,13 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert memberships(:one_general).reload.unread?
   end; nil; end
 
+  def test_mentioning_a_bot_sends_the_message_to_its_webhook__and_its_reply_is_posted; begin
+    bot = User.create_bot("Echo", "https://example.com/echo")
+    sign_in_as users(:two)
+    post room_messages_path(rooms(:general)), params: { message: { body: "@Echo ping" } }, headers: TURBO
+    assert_enqueued_with "BotWebhookJob", { "bot_id" => bot.id, "message_id" => Message.last.id }
+  end; nil; end
+
   def test_an_empty_message_is_not_saved; begin
     sign_in_as users(:two)
     assert_no_difference(-> { Message.count }) do

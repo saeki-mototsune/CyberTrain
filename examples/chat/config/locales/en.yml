@@ -13,6 +13,7 @@ en:
       message:
         body: "Message"
       user:
+        webhook_url: "Webhook URL"
         name: "Name"
   layouts:
     application:
@@ -98,6 +99,18 @@ en:
         new: "New bot"
         create: "Create bot"
         usage: "Posting as a bot"
+        webhook_url: "Webhook URL"
+        no_webhook: "None"
+        edit: "Edit"
+        webhook_hint: "Optional. Messages that mention the bot, and every message in a direct room with it, are POSTed there as JSON; a text/plain or text/html reply is posted to the room as the bot."
+        webhook_usage: "Receiving messages (webhook)"
+        webhook_payload: "The JSON a webhook receives; room.path is where the bot can answer later."
+      edit:
+        title: "Edit bot"
+        save: "Save"
+        back: "Back to bots"
+      update:
+        updated: "Bot saved."
       create:
         created: "Bot created."
       reset_key:

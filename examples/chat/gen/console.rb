@@ -3,7 +3,7 @@ require "cybertrain/console"
 
 module Gen
   module Console
-    MODEL_NAMES = ["Boost", "Membership", "Message", "Room", "Session", "User"]
+    MODEL_NAMES = ["Boost", "Membership", "Message", "Room", "Session", "User", "Webhook"]
 
     # Article -> Article.all, as a Cybertrain::Relation.
     def self.scope(name)
@@ -14,6 +14,7 @@ module Gen
       when "Room" then Room.all
       when "Session" then Session.all
       when "User" then User.all
+      when "Webhook" then Webhook.all
       else Cybertrain::Console.unknown_model(name)
       end
     end
@@ -28,6 +29,7 @@ module Gen
       when RoomRelation then relation.to_a.each { |r| out << r }
       when SessionRelation then relation.to_a.each { |r| out << r }
       when UserRelation then relation.to_a.each { |r| out << r }
+      when WebhookRelation then relation.to_a.each { |r| out << r }
       end
       out
     end
@@ -41,6 +43,7 @@ module Gen
       when "Room" then Room.create(attrs)
       when "Session" then Session.create(attrs)
       when "User" then User.create(attrs)
+      when "Webhook" then Webhook.create(attrs)
       else Cybertrain::Console.unknown_record(name)
       end
     end

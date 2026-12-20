@@ -12,6 +12,8 @@ require "cybertrain/streams"
 require "cybertrain/mailer"
 require "cybertrain/mailer/later"
 require "cybertrain/rate_limit"
+require "cybertrain/http_client"  # bot webhooks (Webhook#deliver)
+require "cybertrain/net/tls"     # ... to https URLs
 require_relative "../gen/views"      # embedded build: sets CYBERTRAIN_ENV=production by default
 require_relative "../config/app"     # so it comes before the config
 require_relative "../gen/app"

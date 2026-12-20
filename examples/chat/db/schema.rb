@@ -1,4 +1,4 @@
-Cybertrain::Schema.define(version: "20261211120000") do |s|
+Cybertrain::Schema.define(version: "20261219090000") do |s|
   s.create_table "boosts" do |t|
     t.integer "message_id", null: false
     t.integer "user_id", null: false
@@ -55,6 +55,13 @@ Cybertrain::Schema.define(version: "20261211120000") do |s|
     t.integer "role", null: false, default: "0"
   end
 
+  s.create_table "webhooks" do |t|
+    t.integer "user_id", null: false
+    t.string "url", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   s.add_index "boosts", ["message_id"], name: "index_boosts_on_message_id"
   s.add_index "boosts", ["user_id"], name: "index_boosts_on_user_id"
   s.add_index "memberships", ["room_id"], name: "index_memberships_on_room_id"
@@ -66,6 +73,7 @@ Cybertrain::Schema.define(version: "20261211120000") do |s|
   s.add_index "sessions", ["user_id"], name: "index_sessions_on_user_id"
   s.add_index "users", ["bot_token"], unique: true, name: "index_users_on_bot_token"
   s.add_index "users", ["email_address"], unique: true, name: "index_users_on_email_address"
+  s.add_index "webhooks", ["user_id"], name: "index_webhooks_on_user_id"
 
   s.add_foreign_key "boosts", "messages", column: "message_id", on_delete: :cascade
   s.add_foreign_key "boosts", "users", column: "user_id", on_delete: :cascade
@@ -74,4 +82,5 @@ Cybertrain::Schema.define(version: "20261211120000") do |s|
   s.add_foreign_key "messages", "rooms", column: "room_id", on_delete: :cascade
   s.add_foreign_key "messages", "users", column: "user_id"
   s.add_foreign_key "sessions", "users", column: "user_id"
+  s.add_foreign_key "webhooks", "users", column: "user_id", on_delete: :cascade
 end
