@@ -5,6 +5,7 @@ require "cybertrain/logger"
 require "cybertrain/cast"
 require "cybertrain/config"
 require "cybertrain/db/base"
+require "cybertrain/shared_clock"
 require "cybertrain/i18n"
 # The parts Job delegates to (each opens Cybertrain::Job and reads the
 # registry below only from inside its methods).
@@ -629,7 +630,7 @@ module Cybertrain
     # @return [Integer]
     # @api private
     def self.work_one_after_id(floor, kind = "")
-      Executor.work_one_after_id(floor, kind, Clock.now.to_i)
+      Executor.work_one_after_id(floor, kind, SharedClock.shared_seconds)
     end
 
     # Works through due jobs, at most `limit` of them, one after another on

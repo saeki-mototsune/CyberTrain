@@ -52,11 +52,15 @@ which every deploy does. That decides the database.
 
 Two limits apply to every row:
 
-- **Run one copy of the app.** On MySQL, jobs, streams, leases and
-  scheduled tasks are guaranteed within one process only
-  ([Models, "MySQL"](guide/models.md#mysql)), and on SQLite the file is on
-  one host. Keep Fargate's desired count and Cloud Run's maximum instances
-  at 1, and do not turn on autoscaling.
+- **Several copies need MySQL and shared uploads.** On MySQL any number of
+  copies can share the database: jobs, streams, leases and scheduled tasks
+  hold across them ([Models, "MySQL"](guide/models.md#mysql)). This guide
+  starts with one copy; to run more, raise Fargate's desired count or Cloud
+  Run's maximum instances, keep the copies times `pool_size` (4) under the
+  database's `max_connections`, keep uploads in S3-compatible storage
+  rather than `storage/`, and create the first user before you scale out
+  (the `--invite-only` setup token lives in one copy's memory). On SQLite
+  the file is on one host: keep one copy.
 - **The CPU of the build is the CPU of the server.** Spinel compiles inside
   the image, so building for another architecture under emulation is very
   slow. Build an x86-64 image on an x86-64 machine (or an arm64 image on
@@ -242,10 +246,11 @@ aws ecs create-service --cluster notes --service-name notes \
 
 - `--desired-count 1` with `minimumHealthyPercent=0,maximumPercent=100`
   stops the old task before the new one starts, so two copies never run
-  at once ([section 1](#1-choose-a-container-service-or-a-vm)). The price
-  is a short outage on every deploy, while the new task starts and passes
-  its health check. If the app has no jobs, streams or scheduled tasks,
-  the defaults (100 and 200) start the new task first and leave no gap.
+  at once. The price is a short outage on every deploy, while the new task
+  starts and passes its health check. Two copies at once are safe on MySQL
+  ([section 1](#1-choose-a-container-service-or-a-vm)), so the defaults
+  (100 and 200), which start the new task first and leave no gap, work too
+  once the old and the new release agree on the schema.
 - `assignPublicIp=ENABLED` lets a task in a public subnet pull its image
   and reach Secrets Manager; in private subnets, use a NAT gateway or VPC
   endpoints instead.
@@ -406,8 +411,9 @@ spec:
   runs the jobs and scheduled tasks too, which a throttled CPU would stall.
   One instance is then billed all the time, like a small VM. While a new
   revision starts, the old one keeps serving until the new one passes its
-  startup probe, so the two overlap for a moment: with jobs or scheduled
-  tasks, prefer a VM ([section 4](#4-google-cloud-compute-engine-and-kamal)).
+  startup probe, so the two overlap for a moment, which MySQL allows
+  ([section 1](#1-choose-a-container-service-or-a-vm)); raise `maxScale` to
+  run more instances.
 - `containerPort: 3000` is the port Cloud Run sends requests to, and sets
   `PORT` to it.
 - On `SIGTERM` Cloud Run allows 10 seconds, the server's own limit for the

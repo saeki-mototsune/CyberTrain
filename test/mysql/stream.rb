@@ -43,7 +43,8 @@ DB = Cybertrain::DB
 Stream = Cybertrain::Stream
 
 Cybertrain.config.secret_key_base = "s" * 64
-Cybertrain.logger = Cybertrain::Logger.new(StringIO.new)
+LOG = StringIO.new
+Cybertrain.logger = Cybertrain::Logger.new(LOG)
 
 class BlogPost < Cybertrain::Model
   def self.table_name = "blog_posts"
@@ -59,6 +60,7 @@ end
 def fresh_db
   MySQLServices.fresh_db(URL, Array.new(0) { "" })
   Stream::Poller.last_id = 0
+  Stream::Gaps.clear!
   nil
 end
 
@@ -627,6 +629,95 @@ test "the poller waits for an INSERT of this process that has no id yet" do
   Stream.finish_ticket(ticket, 0)
   assert_equal 1, Stream::Poller.run_once(hub)
   assert_equal ["seen"], payloads_of(sub)
+end
+
+# Another process's broadcast held open: a connection of its own, which
+# this process's Stream bookkeeping knows nothing of (D173).
+def other_open_broadcast(payload)
+  other = DB::Connection.new(URL)
+  other.begin!
+  other.execute("INSERT INTO cybertrain_messages (stream, payload, created_at) VALUES ('a', ?, 1000)", [payload])
+  other
+end
+
+test "another process's broadcast that commits after a later one is still delivered, in id order" do
+  fresh_db
+  Stream.install!
+  hub = Stream::Hub.new(1000)
+  sub = hub.subscribe(["a"])
+  other = other_open_broadcast("first")
+  Stream.broadcast("a", "second")
+  ticks = Array.new(0) { 0 }
+  ticks << Stream::Poller.run_once(hub)
+  other.commit!
+  other.close
+  ticks << Stream::Poller.run_once(hub)
+  assert_equal [0, 2], ticks
+  assert_equal ["first", "second"], payloads_of(sub)
+  assert_equal 2, Stream::Poller.last_id
+end
+
+test "another process's rolled-back broadcast holds the poller for the grace only" do
+  fresh_db
+  Stream.install!
+  Stream::Gaps.set_limits(0.2, 10.0)
+  hub = Stream::Hub.new(1000)
+  sub = hub.subscribe(["a"])
+  other = other_open_broadcast("gone")
+  Stream.broadcast("a", "second")
+  other.rollback!
+  other.close
+  ticks = Array.new(0) { 0 }
+  # Gone, but it may be an INSERT that has its id and not yet its row.
+  ticks << Stream::Poller.run_once(hub)
+  sleep 0.3
+  ticks << Stream::Poller.run_once(hub)
+  assert_equal [0, 1], ticks
+  assert_equal ["second"], payloads_of(sub)
+  assert_equal 2, Stream::Poller.last_id
+end
+
+test "a broadcast in flight past the wait is passed, then delivered late when it commits" do
+  fresh_db
+  Stream.install!
+  Stream::Gaps.set_limits(0.1, 0.3)
+  hub = Stream::Hub.new(1000)
+  sub = hub.subscribe(["a"])
+  other = other_open_broadcast("slow")
+  Stream.broadcast("a", "second")
+  ticks = Array.new(0) { 0 }
+  ticks << Stream::Poller.run_once(hub)
+  sleep 0.4
+  ticks << Stream::Poller.run_once(hub)
+  assert_equal ["second"], payloads_of(sub)
+  assert_equal [1], Stream::Gaps.late_ids
+  other.commit!
+  other.close
+  ticks << Stream::Poller.run_once(hub)
+  assert_equal [0, 1, 1], ticks
+  assert_equal ["slow"], payloads_of(sub)
+  assert Stream::Gaps.late_ids.empty?
+  assert_includes LOG.string, "message 1 is still uncommitted after 0.3s"
+  assert_includes LOG.string, "delivered message 1 late, out of order"
+end
+
+test "a late broadcast that rolls back is forgotten" do
+  fresh_db
+  Stream.install!
+  Stream::Gaps.set_limits(0.1, 0.2)
+  hub = Stream::Hub.new(1000)
+  sub = hub.subscribe(["a"])
+  other = other_open_broadcast("never")
+  Stream.broadcast("a", "second")
+  Stream::Poller.run_once(hub)
+  sleep 0.3
+  Stream::Poller.run_once(hub)
+  assert_equal [1], Stream::Gaps.late_ids
+  other.rollback!
+  other.close
+  assert_equal 0, Stream::Poller.run_once(hub)
+  assert Stream::Gaps.late_ids.empty?
+  assert_equal ["second"], payloads_of(sub)
 end
 
 Cybertrain::Test.run!

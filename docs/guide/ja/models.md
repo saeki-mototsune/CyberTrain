@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、関連、バリデーション、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
+source_sha256: b980a7dc5efc86b6f9ae25683628fed8917ada0df50b6b7d1aa7c76ade3c3411
 ---
 # モデルとデータベース
 
@@ -1291,7 +1291,7 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
 - **式インデックス。** MySQL は式をそれ専用の括弧の中でしか受け付けません：`execute "CREATE UNIQUE INDEX index_users_on_lower_email ON users ((LOWER(email)))"`。[マイグレーション](#migrations)の括弧 1 組の形は SQLite のもので、MySQL では構文エラー（1064）になります。`db/schema.rb` はこのインデックスを MySQL の綴りのまま ``"(lower(`email`))"`` とダンプします。
 - **スキーマ。** `db/schema.rb` は `information_schema` からダンプされます。examples/blog が使うカラムの型とオプションなら、同じマイグレーションから SQLite と同じファイルができます。それ以外は MySQL が保持する形でダンプされます：文字列の `limit: 255` は落ち、decimal の `scale: 0` は落ちるか付き、`*_id` という名前の `t.bigint` は `t.integer` になり、decimal の既定値には位取りが付き、式の既定値は括弧付きでダンプされ（`(rand())`）、式インデックスは MySQL のテキストになり、インデックスのない外部キーにはインデックスが付きます。そのため SQLite で書いた `db/schema.rb` は、MySQL での最初の `db migrate` で変わることがあります。一覧は `docs/compatibility.md` にあります。`db normalize`、`db backup`、`db vacuum` は SQLite のものです。
 - **`transaction(immediate: true)` はただの `BEGIN` です。** SQLite の書き込みロックのように、読んでから書く 2 つのブロックを順番に実行させることはしません。ブロックが読む行をロックする（`SELECT ... FOR UPDATE`）か、一意インデックスや条件付きの `UPDATE` に 2 つ目の書き込みを拒ませてください（[トランザクション](#transactions)）。
-- **1 プロセス。** ジョブ、ストリーム、リース、スケジュールされたタスクは 1 プロセスの中で保証されます。1 つのデータベースを使う複数のプロセスやホストでは、MySQL のロードマップの第 2 段まで保証されません（[設定の「MySQL」](configuration.md#mysql)）。
+- **複数のプロセスとサーバー。** ジョブ、ストリーム、リース、スケジュールされたタスクは、1 つのデータベースを使ういくつのプロセスやホストでも、データベースサーバーの時計の上で保証されます。接続数とアップロードの置き場所は計画しておいてください（[設定の「MySQL」](configuration.md#mysql)）。
 
 ## アップグレード
 

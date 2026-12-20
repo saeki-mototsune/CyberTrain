@@ -211,6 +211,15 @@ module Cybertrain
         "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY)"
       end
 
+      # Whether processes sharing this database may run on other hosts,
+      # so that the framework's times are read from the database server's
+      # clock (SharedClock, D171): no, a SQLite file has one host, whose
+      # clock every process reads. MySQL: true.
+      # @return [Boolean]
+      def self.shared_clock?
+        false
+      end
+
       # The current time as Integer epoch microseconds (UTC), in SQL.
       # MySQL: CAST(UNIX_TIMESTAMP(NOW(6)) * 1000000 AS SIGNED).
       # @return [String]
@@ -473,6 +482,42 @@ module Cybertrain
       # @return [String]
       def self.job_claim_lock
         ""
+      end
+
+      # Whether Job::Store claims one candidate at a time, each in its own
+      # transaction, waiting only on the slot row of the candidate's kind
+      # when the kind is limited (D172): no, BEGIN IMMEDIATE serialises
+      # every claim already. MySQL: true.
+      # @return [Boolean]
+      def self.job_claim_by_slot?
+        false
+      end
+
+      # Job::Store.install!: the table of the limited kinds' slot rows.
+      # Nothing: SQLite claims under one write lock. MySQL:
+      # cybertrain_job_slots.
+      # @param conn [Cybertrain::DB::Connection]
+      # @return [nil]
+      def self.job_slot_install(conn)
+        nil
+      end
+
+      # Creates the slot rows of `kinds`. Never called on SQLite
+      # (job_claim_by_slot? is false).
+      # @param conn [Cybertrain::DB::Connection]
+      # @param kinds [Array<String>]
+      # @return [nil]
+      def self.job_slot_rows(conn, kinds)
+        nil
+      end
+
+      # Locks the slot row of a limited `kind`. Never
+      # called on SQLite (job_claim_by_slot? is false).
+      # @param conn [Cybertrain::DB::Connection]
+      # @param kind [String]
+      # @return [nil]
+      def self.job_slot_lock(conn, kind)
+        nil
       end
 
       # Run first in a claim's transaction when concurrency limits apply,

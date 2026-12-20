@@ -56,6 +56,8 @@ require "json"
 require "cybertrain/logger"
 require "cybertrain/config"
 require "cybertrain/clock"
+require "cybertrain/shared_clock"
+require "cybertrain/lease"
 require "cybertrain/error_reporter"
 require "cybertrain/background"
 # The feeds subsystem: the server role starts the services, `./<app> feeds`
@@ -206,6 +208,44 @@ module Cybertrain
         # When the current connection opened (Net::Timer.now), -1.0 when
         # none is open: only the feed thread touches it.
         @connected_since = -1.0
+        # The feed's lease (D174): whether this process holds it, and when
+        # it is next renewed (Net::Timer.now); only the feed thread touches
+        # them. Standby (another process holds the lease) is guarded by
+        # LOCK: publish_status reads it.
+        @lease_held = false
+        @lease_next = 0.0
+        @standby = false
+      end
+
+      def sub_lease_held
+        @lease_held
+      end
+
+      def sub_lease_held!(held)
+        @lease_held = held
+        nil
+      end
+
+      def sub_lease_next
+        @lease_next
+      end
+
+      def sub_lease_next!(at)
+        @lease_next = at
+        nil
+      end
+
+      # Whether the feed waits while another process holds its lease: its
+      # status row is that process's to write.
+      def sub_standby?
+        standby = false
+        LOCK.synchronize { standby = @standby }
+        standby
+      end
+
+      def sub_standby!(standby)
+        LOCK.synchronize { @standby = standby }
+        nil
       end
 
       # @return [String] the name given to {WebSocket.subscribe}
@@ -431,6 +471,8 @@ module Cybertrain
     # "<hostname>:<pid>", the `process` of the status rows; "" until the
     # first publish_status.
     @process_label = ""
+    # The feeds' lease ttl (feed_lease_ttl=).
+    @feed_lease_ttl = 30
 
     # Registers a feed to keep connected while the server runs. Register
     # before the server starts; give it {Subscription#on_message} (and
@@ -579,7 +621,7 @@ module Cybertrain
       while i < SUBSCRIPTIONS.size
         sub = SUBSCRIPTIONS[i]
         started_at = sub.sub_started_at
-        if started_at > 0
+        if started_at > 0 && !sub.sub_standby?
           connected = sub_alive?(sub) && sub.sub_connected?
           last_activity_at = sub.sub_last_activity_at
           restarts = sub.sub_restarts
@@ -689,7 +731,7 @@ module Cybertrain
       @running = true
       @generation += 1
       generation = @generation
-      started_at = Clock.now.to_i
+      started_at = SharedClock.shared_seconds
       i = 0
       while i < SUBSCRIPTIONS.size
         sub = SUBSCRIPTIONS[i]
@@ -835,6 +877,8 @@ module Cybertrain
       sub.sub_tick_start!(Net::Timer.now)
       attempt = 0
       while feed_live?(generation)
+        break unless feed_lease_wait(sub, generation)
+
         failure = feed_session(sub, generation)
         # Closed and forgotten: the normal ways out of feed_session closed
         # it already (a second close does nothing); an error its rescue
@@ -861,6 +905,126 @@ module Cybertrain
         end
         feed_wait(sub, delay, generation)
       end
+      # A thread left from before a stop! and a new start! leaves the
+      # lease to the new generation's thread (the holder is the same).
+      feed_lease_release(sub) if !@running || @generation == generation
+      nil
+    end
+
+    # ---- the feed's lease (D174) ------------------------------------------
+
+    # Seconds a feed's lease lasts unless renewed; renewed every third.
+    FEED_LEASE_TTL = 30
+
+    # The feeds' lease ttl, FEED_LEASE_TTL (30) unless a test sets a
+    # shorter one (at least 1).
+    # @param seconds [Integer]
+    # @return [Integer]
+    # @api private
+    def self.feed_lease_ttl=(seconds)
+      @feed_lease_ttl = seconds < 1 ? 1 : seconds
+    end
+    # Seconds between attempts of a standby feed to take the lease.
+    FEED_STANDBY_RETRY = 5.0
+
+    # The lease that lets one process at a time run a feed: `feed:<name>`.
+    # @param sub [Subscription]
+    # @return [String]
+    # @api private
+    def self.feed_lease_name(sub)
+      "feed:#{sub.sub_name}"
+    end
+
+    # Takes the feed's lease, or waits for it while another process holds
+    # it (standby: no connection, no on_tick, no status row), trying every
+    # FEED_STANDBY_RETRY seconds. True once this process holds it, at once
+    # when it already does or no database is connected (a feed without one
+    # runs as before); false when stop! came first.
+    def self.feed_lease_wait(sub, generation)
+      return true if sub.sub_lease_held
+
+      name = sub.sub_name
+      while feed_live?(generation)
+        got = feed_lease_take(sub)
+        if got == 1
+          sub.sub_lease_held!(true)
+          sub.sub_lease_next!(Net::Timer.now + @feed_lease_ttl / 3.0)
+          if sub.sub_standby?
+            sub.sub_standby!(false)
+            Cybertrain.logger.info("WebSocket #{name.inspect} took over the feed")
+          end
+          return true
+        end
+        unless sub.sub_standby?
+          sub.sub_standby!(true)
+          Cybertrain.logger.info("WebSocket #{name.inspect} standby: #{feed_lease_holder(sub)} runs this feed")
+        end
+        standby_sleep(FEED_STANDBY_RETRY, generation)
+      end
+      false
+    end
+
+    # Renews the lease when due (every third of its ttl): false when
+    # another process took it over, which is logged (the caller ends the
+    # connection). A database error keeps the lease as held (logged): the
+    # next renewal tells.
+    def self.feed_lease_keep(sub)
+      return true unless sub.sub_lease_held
+
+      now = Net::Timer.now
+      return true if now < sub.sub_lease_next
+
+      sub.sub_lease_next!(now + @feed_lease_ttl / 3.0)
+      return true unless feed_lease_take(sub) == 0
+
+      sub.sub_lease_held!(false)
+      Cybertrain.logger.warn("WebSocket #{sub.sub_name.inspect} lost the feed to #{feed_lease_holder(sub)}; disconnecting")
+      false
+    end
+
+    # Lease.acquire of the feed's lease: 1 held, 0 another process holds
+    # it, -1 the database failed (logged). 1 when no database is
+    # connected. The rescue in a plain method (NOTES rules 32/45).
+    def self.feed_lease_take(sub)
+      return 1 unless DB.connected?
+
+      Lease.acquire(feed_lease_name(sub), status_process, SharedClock.shared_seconds, ttl: @feed_lease_ttl) ? 1 : 0
+    rescue StandardError => e
+      Cybertrain.logger.error("WebSocket #{sub.sub_name.inspect} lease: #{e.class.name}: #{e.message}")
+      -1
+    end
+
+    # Who holds the feed's lease, for the log lines ("another process"
+    # when it cannot be read).
+    def self.feed_lease_holder(sub)
+      holder = Lease.lease_holder(feed_lease_name(sub))
+      holder.empty? ? "another process" : holder
+    rescue StandardError
+      "another process"
+    end
+
+    # Hands the lease back when this process holds it, so a standby
+    # process takes the feed over without waiting out the ttl.
+    def self.feed_lease_release(sub)
+      return nil unless sub.sub_lease_held
+
+      sub.sub_lease_held!(false)
+      Lease.release(feed_lease_name(sub), status_process) if DB.connected?
+      nil
+    rescue StandardError => e
+      Cybertrain.logger.error("WebSocket #{sub.sub_name.inspect} lease release: #{e.class.name}: #{e.message}")
+      nil
+    end
+
+    # Sleeps `seconds`, a second at a time, ending early on stop!.
+    def self.standby_sleep(seconds, generation)
+      ends_at = Net::Timer.now + seconds
+      while feed_live?(generation)
+        left = ends_at - Net::Timer.now
+        return nil if left <= 0.0
+
+        sleep(left < 1.0 ? left : 1.0)
+      end
       nil
     end
 
@@ -870,6 +1034,7 @@ module Cybertrain
       ends_at = Net::Timer.now + seconds
       while feed_live?(generation)
         tick_if_due(sub, nil)
+        feed_lease_keep(sub)
         left = ends_at - Net::Timer.now
         return nil if left <= 0.0
 
@@ -924,14 +1089,18 @@ module Cybertrain
         msg = client.receive(1)
         unless msg.nil?
           conn.conn_opcode!(msg.ws_opcode)
-          sub.sub_message!(Clock.now.to_i)
+          sub.sub_message!(SharedClock.shared_seconds)
           run_message(sub, conn, msg.ws_data)
         end
         if client.ws_pongs != pongs
           pongs = client.ws_pongs
-          sub.sub_activity!(Clock.now.to_i)
+          sub.sub_activity!(SharedClock.shared_seconds)
         end
         tick_if_due(sub, conn)
+        unless feed_lease_keep(sub)
+          client.ws_close_within(STOP_CLOSE_SECONDS)
+          return ""
+        end
         now = Net::Timer.now
         activity = client.last_activity_at
         if now - activity >= stale

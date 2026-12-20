@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 13587215a66676bc437867407ac9668158cce2384b3b425c46a6f6531e3584d3
+source_sha256: f0164735527289f05d51fe1fd7c419fdd024291aaf6184f611124ff680a05ca0
 ---
 # Tâches de fond et exploitation
 
@@ -379,15 +379,13 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   processus partagent un bail dans la base (`cybertrain_leases`, renouvelé à
   chaque tick, `scheduler_lease_ttl` 30 s), et seul son détenteur exécute
   les tâches échues&nbsp;; un autre prend le relais quand il cesse de le
-  renouveler. Le bail est renouvelé avant chaque tâche, pas pendant qu’elle
-  s’exécute, si bien qu’une tâche plus longue que le ttl peut chevaucher
-  celle du détenteur suivant&nbsp;: gardez les tâches courtes et sûres à
-  répéter. Ainsi deux processus `worker`, ou un serveur et un worker,
-  peuvent partager une même base (sur SQLite, un même fichier&nbsp;; sur MySQL,
-  pas encore&nbsp;: les jobs, les flux, les baux et les tâches planifiées ne sont
-  garantis pour l’instant que dans un processus, et le poller d’un autre
-  processus peut sauter une diffusion faite dans une transaction, donc
-  diffusez après le COMMIT, voir
+  renouveler. Pendant qu’une tâche s’exécute, un thread renouvelle le bail tous les tiers
+  du ttl, si bien qu’une tâche longue ne laisse pas un autre processus lancer
+  les tâches suivantes à côté d’elle. Un détenteur qui meurt en pleine tâche
+  la laisse s’exécuter de nouveau au créneau suivant du détenteur
+  suivant&nbsp;: gardez les tâches sûres à répéter. Ainsi deux processus
+  `worker`, ou un serveur et un worker, peuvent partager une même base (sur
+  SQLite, un même fichier&nbsp;; sur MySQL, autant d’hôtes que voulu, voir
   [le contrat de compatibilité](../compatibility.md#the-same-application-on-sqlite-and-on-mysql))&nbsp;; `CYBERTRAIN_WORKER=0`
   désactive les jobs, les tâches et les flux dans un processus `server` qui
   ne doit servir que le HTTP.

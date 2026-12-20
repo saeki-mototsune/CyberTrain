@@ -36,6 +36,7 @@
 require "cybertrain/logger"
 require "cybertrain/config"
 require "cybertrain/clock"
+require "cybertrain/shared_clock"
 require "cybertrain/error_reporter"
 
 module Cybertrain
@@ -331,7 +332,7 @@ module Cybertrain
 
     def self.supervisor_loop(config, generation)
       while supervisor_live?(generation)
-        supervise_tick(config, Clock.now.to_i, monotonic_seconds, generation)
+        supervise_tick(config, SharedClock.shared_seconds, monotonic_seconds, generation)
         return nil if @feeds_failed
 
         supervisor_wait(generation)

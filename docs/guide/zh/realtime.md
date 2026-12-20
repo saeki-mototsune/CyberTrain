@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: 69fe7cb71ecc6b772a6d66b4226c2d67d20681e31e093bc9fd3d50e3b4755671
+source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
 ---
 # 实时：推送到浏览器的流
 
@@ -11,7 +11,7 @@ source_sha256: 69fe7cb71ecc6b772a6d66b4226c2d67d20681e31e093bc9fd3d50e3b4755671
 页面订阅一个或多个具名的流；应用中的任何部分都可以按名称向某个流广播；每个订阅了该流的页面大约在十分之一秒内收到消息。
 
 - **流有名称。** 名称可以是任意简短的文本（`"alerts"`），也可以是一条记录，其名称是它的表名和 id（`"articles:12"`，`Cybertrain::Stream.name_for(@article)`）。
-- **一次广播就是一行。** `Cybertrain::Stream.broadcast(name, payload)` 向 `cybertrain_messages` 插入一行，这张表由框架自己在应用的数据库中创建。在 `DB.transaction` 内部，只有事务提交时消息才会发出。因为它是一行，所以任何共享该数据库的进程都可以广播：请求、`worker` 进程中的作业、订阅回调、`lib/tasks` 中的任务。在 MySQL 上，消息 id 在 INSERT 时取得，在 COMMIT 时可见。发出广播的进程的轮询器会先等待本进程打开的事务，再投递之后的任何消息，所以在一个进程内消息与 SQLite 上一样按 id 顺序到达；请让发出广播的事务保持简短，因为之后的消息（所有流的）都要等它。另一个进程的轮询器不知道这个事务，可能跳过该消息：多个进程使用同一个 MySQL 数据库时，请在 COMMIT 之后广播（MySQL 路线图的第 2 步，[配置中的“MySQL”](configuration.md#mysql)）。
+- **一次广播就是一行。** `Cybertrain::Stream.broadcast(name, payload)` 向 `cybertrain_messages` 插入一行，这张表由框架自己在应用的数据库中创建。在 `DB.transaction` 内部，只有事务提交时消息才会发出。因为它是一行，所以任何共享该数据库的进程都可以广播：请求、`worker` 进程中的作业、订阅回调、`lib/tasks` 中的任务。在 MySQL 上，消息 id 在 INSERT 时取得，在 COMMIT 时可见。发出广播的进程的轮询器会先等待本进程打开的事务，再投递之后的任何消息，所以在一个进程内消息与 SQLite 上一样按 id 顺序到达；请让发出广播的事务保持简短，因为之后的消息（所有流的）都要等它。另一个进程的轮询器会等待它尚未见到的 id：对结果是已回滚的最多等 1 秒，对事务仍未结束的最多等 10 秒；超过之后它会继续前进，那条消息会晚到、不按 id 顺序，并附带一条警告（[配置中的“MySQL”](configuration.md#mysql)）。
 - **每个 Web 进程轮询这张表。** 每个 `server` 进程有一个线程（流轮询器），每 `stream_poll_ms`（100 毫秒）读取新行，并把每一行交给该进程持有的浏览器。它每分钟删除一次早于 `stream_retention`（60 秒）的行。
 - **浏览器连接到同一个端点** `/cybertrain/stream`，通过 Server-Sent Events（`EventSource`）或 WebSocket，并带上一个签名令牌，令牌指明它可以读取哪些流（[签名的流名称](#signed-stream-names)）。
 
@@ -245,7 +245,7 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
 ```
 
 <!-- list: points -->
-- 每一行只以订阅的名称为键：运行同一个订阅的两个进程会互相覆盖对方的行，这也是让每个订阅只在一个进程中运行的又一个理由。
+- 每一行只以订阅的名称为键。每个订阅每次只由一个进程运行，即租约 `feed:<name>` 的持有者；其他进程既不连接也不写这一行，只是等待，持有者死掉时大约 35 秒内（干净地停止时立即）会有一个进程接手。
 - 被干净地停止的 `feeds` 进程（TERM 或 INT：一次部署、一次缩容）会删除它写入的行，所以你有意停止的角色不再被计入。崩溃的进程，或在订阅反复死掉之后退出的进程，会留下这些行让它们过期，而这正是 `/up` 要报告的。
 - 你删除或改名的订阅会留下它的行，`/up` 会忽略它，`feeds status` 会把它标记为 `(not registered)`；你可以随时删除它（`./<app> dbconsole`，然后 `DELETE FROM cybertrain_feeds WHERE name = 'trades';`）。
 - `status` 不能用作订阅名称：`subscribe("status", ...)` 会抛出 ArgumentError，因为 `./<app> feeds status` 会打印这张表。

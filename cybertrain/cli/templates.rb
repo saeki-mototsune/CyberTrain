@@ -1187,17 +1187,17 @@ module Cybertrain
         path = File.join(root, rel)
         return nil unless File.exist?(path)
 
-        if mysql_app?(root, app)
-          puts "skip #{rel} (MySQL: the worker role stays commented; jobs in several processes " \
-               "are not guaranteed until step 2, see the configuration guide, \"MySQL\")"
-          return nil
-        end
-
         source = File.read(path)
         commented = worker_role(app, false)
         active = worker_role(app, true)
+        # A MySQL application made before step 2 of the roadmap (D174)
+        # has the role commented with a note saying to keep it so.
+        legacy = legacy_mysql_worker_role(app)
         if source.include?(commented)
           File.write(path, source.sub(commented, active))
+          puts "insert #{rel} (the worker role, uncommented)"
+        elsif source.include?(legacy)
+          File.write(path, source.sub(legacy, active))
           puts "insert #{rel} (the worker role, uncommented)"
         elsif source.include?(active)
           puts "identical #{rel} (the worker role)"
@@ -1207,9 +1207,6 @@ module Cybertrain
         nil
       end
 
-      # database "mysql": DATABASE_URL is a secret, and the comments say
-      # where the database is and what several hosts do not yet share
-      # safely (docs/design.md D96).
       # Whether bin/`app`.rb builds the application at `root` for MySQL
       # (Gen::Dialect.in_source, as gen reads it); false without the file.
       def self.mysql_app?(root, app)
@@ -1219,10 +1216,11 @@ module Cybertrain
         Gen::Dialect.in_source(File.read(bin)) == Gen::Dialect::MYSQL
       end
 
-      # config/deploy.yml's worker role on MySQL: commented, and saying why
-      # (several processes running jobs are step 2, docs/design.md D96);
-      # enable_worker_role leaves it so.
-      def self.mysql_worker_role(package)
+      # config/deploy.yml's worker role as `new --database=mysql` wrote it
+      # before step 2 of the MySQL roadmap (D174): commented, with a note to
+      # keep it so. enable_worker_role uncomments it as it does the current
+      # one.
+      def self.legacy_mysql_worker_role(package)
         text = worker_role(package, false)
         at = text.index("  # worker:")
         # Loud, as swapped is: from 0 the SQLite comment block would stay.
@@ -1241,6 +1239,9 @@ module Cybertrain
         out
       end
 
+      # database "mysql": DATABASE_URL is a secret, and the comments say
+      # where the database is and what several servers need (docs/design.md
+      # D96, D174).
       def self.deploy_yml(package, database = "sqlite")
         text = sqlite_deploy_yml(package)
         return text unless database == "mysql"
@@ -1248,12 +1249,11 @@ module Cybertrain
         swapped(text, "config/deploy.yml", [
                   ["# CHANGE ME: the server's address. One server: the database is a\n" \
                    "# SQLite file on that server's volume, which every role shares.\n",
-                   "# CHANGE ME: the server's address. The database is the MySQL server\n" \
-                   "# DATABASE_URL names (a secret, below). On MySQL, jobs, streams, leases\n" \
-                   "# and scheduled tasks are guaranteed within one process only until step 2\n" \
-                   "# of the roadmap (the configuration guide, \"MySQL\"): run the web role\n" \
-                   "# alone. The generators leave the worker role commented.\n"],
-                  [worker_role(package, false), mysql_worker_role(package)],
+                   "# CHANGE ME: the servers' addresses. The database is the MySQL server\n" \
+                   "# DATABASE_URL names (a secret, below), which every role shares: list\n" \
+                   "# more hosts under a role to run it on several servers (keep their\n" \
+                   "# clocks synchronised, and keep uploads in S3 rather than storage/;\n" \
+                   "# the configuration guide, \"MySQL\").\n"],
                   ["  secret:\n    - CYBERTRAIN_SECRET_KEY_BASE\n",
                    "  secret:\n    # mysql://USER:PASSWORD@HOST:3306/#{package}_production (config/app.rb);\n" \
                    "    # also listed in .kamal/secrets.\n    - DATABASE_URL\n    - CYBERTRAIN_SECRET_KEY_BASE\n"],

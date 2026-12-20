@@ -48,7 +48,7 @@ module Cybertrain
       # cybertrain_test_marker (MySQL: the table that says a database may be
       # emptied; never on SQLite, which marks the file instead), the
       # framework's own
-      # cybertrain_jobs, cybertrain_leases, cybertrain_messages,
+      # cybertrain_jobs, cybertrain_job_slots (MySQL), cybertrain_leases, cybertrain_messages,
       # cybertrain_schedules, cybertrain_cache and cybertrain_feeds (Job,
       # Lease, Stream, Scheduler::Timetable, Cache and WebSocket::FeedTable
       # create them at run time; in
@@ -61,6 +61,7 @@ module Cybertrain
           next if name == "schema_migrations" || name == "ar_internal_metadata" || name == "cybertrain_test_marker"
           next if name == "cybertrain_jobs" || name == "cybertrain_leases" || name == "cybertrain_messages"
           next if name == "cybertrain_schedules" || name == "cybertrain_cache" || name == "cybertrain_feeds"
+          next if name == "cybertrain_job_slots"
           names << name
         end
         names

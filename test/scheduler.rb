@@ -48,6 +48,18 @@ LOCALES = Array.new(0) { "" }
 I18n.available_locales = [:en, :ja]
 S.every(999_999, "in ja") { I18n.locale = :ja; LOCALES << "set #{I18n.locale}" }
 S.every(999_999, "locale") { LOCALES << "starts #{I18n.locale}" }
+# A task that outlasts a 3 s lease (never due in the ticks above; run
+# through run_task_leased): it records the lease's expiry once it is done,
+# and first hands the lease away when SLOW_STEAL is set.
+SLOW = Array.new(0) { 0 }
+SLOW_STEAL = Array.new(0) { "" }
+S.every(999_999, "slow") do
+  unless SLOW_STEAL.empty?
+    DB.with { |c| c.execute("UPDATE cybertrain_leases SET holder = 'thief:1:1:000000', expires_at = 9999999 WHERE name = 'scheduler'") }
+  end
+  sleep 2.5
+  SLOW << Lease.lease_expires_at("scheduler")
+end
 
 Job.handle("noop") { |payload| RUNS << "job" }
 
@@ -250,6 +262,32 @@ test "a leader that loses the lease during a tick runs no further task in it" do
   STEAL.pop
 end
 
+test "a task longer than the lease keeps it: a renewer renews it while the task runs" do
+  # A 3 s lease (start! copies the ttl; stop! hands the lease back).
+  config = Cybertrain::Config.new
+  config.scheduler_lease_ttl = 3
+  assert S.start!(config)
+  S.stop!
+  # The lease-loss test left the lease with its thief.
+  Lease.release("scheduler", "thief:1:1:000000")
+  assert Lease.acquire("scheduler", S.holder, 7000, ttl: 3)
+  assert S.run_task_leased(S::TASKS[S.task_index("slow")], 7000, Cybertrain::Clock.monotonic)
+  # Renewed each second on the tick's clock, last at 7002 (for 3 s).
+  assert SLOW[0] >= 7005
+  assert_equal S.holder, Lease.lease_holder("scheduler")
+  refute Lease.acquire("scheduler", "other:1:1", 7004, ttl: 3)
+end
+
+test "a renewer that finds the lease taken logs it, and the tick runs no further task" do
+  SLOW_STEAL << "on"
+  assert Lease.acquire("scheduler", S.holder, 8000, ttl: 3)
+  refute S.run_task_leased(S::TASKS[S.task_index("slow")], 8000, Cybertrain::Clock.monotonic)
+  assert_equal "thief:1:1:000000", Lease.lease_holder("scheduler")
+  assert_logged LOG.string, "WARN", "Scheduler lease lost while a task ran; another process may run the next tasks"
+  SLOW_STEAL.pop
+  Lease.release("scheduler", "thief:1:1:000000")
+end
+
 test "start! does nothing when the worker switch is off" do
   config = Cybertrain::Config.new
   config.worker = false
@@ -367,7 +405,7 @@ test "start! starts the thread once; stop! asks it to end" do
   sleep 0.3
   assert S.last_tick >= started
   assert_logged LOG.string, "INFO", "Scheduler started: tick ten every 10s, boom every 25s, thirty every 30s, steal every 999999s, after steal every 999999s, " \
-                                   "in ja every 999999s, locale every 999999s"
+                                   "in ja every 999999s, locale every 999999s, slow every 999999s"
   assert S.leader?
   S.stop!
   refute S.running?

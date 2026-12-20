@@ -1,0 +1,4 @@
+ok   on SQLite the shared time is the process's clock
+ok   a local instant is not moved on SQLite
+ok   a travel holds the shared time
+3 tests, 6 assertions, 0 failures

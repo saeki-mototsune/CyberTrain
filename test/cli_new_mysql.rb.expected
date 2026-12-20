@@ -122,10 +122,11 @@ ok   gen reads the app as MySQL, and the SQLite app as SQLite
 ok   config/app.rb explains DATABASE_URL
 ok   .env.example names the development database
 ok   the Dockerfile's run example passes DATABASE_URL; storage/ keeps the uploads
-ok   config/deploy.yml takes DATABASE_URL as a secret and says what one process guarantees
-skip config/deploy.yml (MySQL: the worker role stays commented; jobs in several processes are not guaranteed until step 2, see the configuration guide, "MySQL")
+ok   config/deploy.yml takes DATABASE_URL as a secret and says what several servers need
 insert config/deploy.yml (the worker role, uncommented)
-ok   generate job and generate authentication leave a MySQL app's worker role commented
+insert config/deploy.yml (the worker role, uncommented)
+insert config/deploy.yml (the worker role, uncommented)
+ok   generate job and generate authentication uncomment a MySQL app's worker role, as on SQLite
 ok   AGENTS.md says the application is on MySQL and requires cybertrain/mysql
 ok   README.md names DATABASE_URL and the cybertrain/mysql line, not SQLite's require lines
 ok   .kamal/secrets reads DATABASE_URL from the environment
@@ -217,7 +218,7 @@ insert config/app.rb (STORE_BASE_URL)
 insert config/app.rb (STORE_SETUP_OPEN)
 identical bin/store.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
 identical bin/db.rb (require "cybertrain/mysql" loads cybertrain/jobs, cybertrain/mailer, cybertrain/mailer/later, cybertrain/rate_limit)
-skip config/deploy.yml (MySQL: the worker role stays commented; jobs in several processes are not guaranteed until step 2, see the configuration guide, "MySQL")
+insert config/deploy.yml (the worker role, uncommented)
 ok   generate authentication --confirmable on MySQL: the duplicate by class, the race trigger, the first-run lock
 create spin.toml
 create .gitignore
@@ -434,4 +435,4 @@ create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
 ok   CLI new refuses a second --database and an option it does not have, writing nothing
-23 tests, 115 assertions, 0 failures
+23 tests, 117 assertions, 0 failures

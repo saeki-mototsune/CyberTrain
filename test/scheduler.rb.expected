@@ -8,6 +8,8 @@ ok   only the lease holder runs due tasks; another takes over once the lease exp
 ok   a tick that cannot reach the database runs nothing, logs, and leads again later
 ok   while job threads run, every tick (leader or not) recovers stale jobs, at most once a minute
 ok   a leader that loses the lease during a tick runs no further task in it
+ok   a task longer than the lease keeps it: a renewer renews it while the task runs
+ok   a renewer that finds the lease taken logs it, and the tick runs no further task
 ok   start! does nothing when the worker switch is off
 ok   config: the worker switch and the intervals have their defaults, and boot checks them
 ok   config: each job and lease setting must be at least 1, and stale more than the interval
@@ -16,4 +18,4 @@ ok   every continues from last_run_at after schedule_all
 ok   a task that never ran takes its current schedule when that is earlier than the stored next run
 ok   a task that sets the locale does not leave it for the next task on the same thread
 ok   start! starts the thread once; stop! asks it to end
-18 tests, 133 assertions, 0 failures
+20 tests, 143 assertions, 0 failures

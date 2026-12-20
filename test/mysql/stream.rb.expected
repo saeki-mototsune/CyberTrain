@@ -32,4 +32,8 @@ ok   broadcast_joins_transaction
 ok   a broadcast that commits after a later one is still delivered, in id order
 ok   a broadcast whose transaction rolls back does not hold the poller
 ok   the poller waits for an INSERT of this process that has no id yet
-34 tests, 130 assertions, 0 failures
+ok   another process's broadcast that commits after a later one is still delivered, in id order
+ok   another process's rolled-back broadcast holds the poller for the grace only
+ok   a broadcast in flight past the wait is passed, then delivered late when it commits
+ok   a late broadcast that rolls back is forgotten
+38 tests, 147 assertions, 0 failures

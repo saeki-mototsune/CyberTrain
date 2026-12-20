@@ -1002,22 +1002,59 @@ test "a limited claim waits for another's COMMIT before it counts the running jo
   Job.install!
   first = Job.enqueue("paid", "one", run_at: Time.at(1000))
   Job.enqueue("paid", "two", run_at: Time.at(1000))
-  # The first claim, as Store.claim makes it, held open on a connection of
-  # its own.
+  # The first claim, as Store.claim_by_slot makes it (D172), held open on a
+  # connection of its own: the kind's slot row locked, the row taken.
   claim = DB::Connection.new(URL)
+  DB.with { |c| DB::Dialect.job_slot_rows(c, ["paid"]) }
   claim.begin!
-  DB::Dialect.job_claim_serialize(claim, 2000)
+  DB::Dialect.job_slot_lock(claim, "paid")
   claim.execute("UPDATE cybertrain_jobs SET state = 'running', attempts = attempts + 1, claimed_by = 'host-a:1:1', " \
                 "heartbeat_at = 2000, updated_at = 2000 WHERE id = ? AND state = 'queued'", [first])
   other = Thread.new { LIMITED_CLAIM << (Job.work_one(2000) ? "claimed" : "none") }
   sleep 0.3
-  # Still waiting for the first claim's lock.
+  # Still waiting for the first claim's slot lock.
   assert LIMITED_CLAIM.empty?
   claim.commit!
   other.join
   assert_equal ["none"], LIMITED_CLAIM
   assert_equal 1, Job.running_count("paid")
   assert_equal 1, Job.state_count("queued")
+  claim.close
+end
+
+test "a claim skips a due row another claim holds and takes the next, without waiting" do
+  fresh_db
+  Job.install!
+  held = Job.enqueue("record", "held", run_at: Time.at(1000))
+  Job.enqueue("record", "next", run_at: Time.at(1001))
+  claim = DB::Connection.new(URL)
+  claim.begin!
+  claim.execute("SELECT id FROM cybertrain_jobs WHERE id = ? FOR UPDATE", [held])
+  started = Cybertrain::Clock.monotonic
+  assert Job.work_one(2000)
+  assert Cybertrain::Clock.monotonic - started < 1.0
+  assert_equal ["next"], SEEN
+  assert_equal "queued", job_state(held)
+  claim.rollback!
+  claim.close
+end
+
+test "a claim of an unlimited kind does not wait on a limited kind's slot" do
+  fresh_db
+  Job.install!
+  paid = Job.enqueue("paid", "one", run_at: Time.at(1000))
+  Job.enqueue("other", "free", run_at: Time.at(1001))
+  claim = DB::Connection.new(URL)
+  claim.begin!
+  # Another claim holds both the paid row and the paid slot.
+  claim.execute("SELECT id FROM cybertrain_jobs WHERE id = ? FOR UPDATE", [paid])
+  DB.with { |c| DB::Dialect.job_slot_rows(c, ["paid"]) }
+  DB::Dialect.job_slot_lock(claim, "paid")
+  started = Cybertrain::Clock.monotonic
+  assert Job.work_one(2000)
+  assert Cybertrain::Clock.monotonic - started < 1.0
+  assert_equal ["other free"], SEEN
+  claim.rollback!
   claim.close
 end
 

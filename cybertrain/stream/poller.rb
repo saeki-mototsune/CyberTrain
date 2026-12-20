@@ -22,6 +22,9 @@ module Cybertrain
       @generation = 0
       @last_id = 0
       @last_prune = 0
+      # Config#stream_retention, copied by start! (late ids are kept no
+      # longer than the rows).
+      @retention = 60
 
       # Starts the thread unless it runs; true when it started it.
       # @param config [Config]
@@ -48,6 +51,8 @@ module Cybertrain
 
         @last_id = head
         @last_prune = Clock.monotonic.to_i
+        @retention = config.stream_retention
+        Gaps.clear!
         Poller.spawn_loop(config.stream_poll_ms, config.stream_retention, generation)
         true
       end
@@ -77,6 +82,7 @@ module Cybertrain
       # @return [nil]
       def self.reset!
         @last_id = Stream.max_id
+        Gaps.clear!
         nil
       end
 
@@ -120,13 +126,15 @@ module Cybertrain
       # run_once where a lower id can become visible after a higher one
       # (MySQL): the rows above last_id, delivered only up to
       # Stream.delivery_bound, so the cursor never passes a broadcast of
-      # this process that may still commit. Pending ids are resolved first
-      # (Stream.resolve_pending). A read held back by an INSERT that has not
+      # this process that may still commit, and up to Gaps.bound, so it
+      # never passes another process's either (D173). Pending ids are
+      # resolved first (Stream.resolve_pending), and late ones delivered
+      # (Gaps.deliver_late). A read held back by an INSERT that has not
       # answered yet is tried again after 2 ms, at most three times in one
       # tick; the next tick goes on from there.
       def self.run_once_bounded(hub)
         attempt = 0
-        delivered = 0
+        delivered = Gaps.deliver_late(hub, @retention)
         while attempt < 3
           last = @last_id
           Stream.ensure_installed
@@ -135,6 +143,8 @@ module Cybertrain
 
           rows = Stream.messages_after(last, 1000)
           bound = Stream.delivery_bound(last)
+          gap = Gaps.bound(last, rows)
+          bound = gap if gap > 0 && (bound < 0 || gap < bound)
           i = 0
           while i < rows.size
             msg = rows[i]
@@ -177,7 +187,7 @@ module Cybertrain
         mono = Clock.monotonic.to_i
         if mono - @last_prune >= PRUNE_INTERVAL
           @last_prune = mono
-          Stream.prune(Clock.now.to_i - retention)
+          Stream.prune(SharedClock.shared_seconds - retention)
         end
         nil
       rescue StandardError => e

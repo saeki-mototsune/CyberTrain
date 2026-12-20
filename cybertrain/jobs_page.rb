@@ -6,6 +6,7 @@ require "cybertrain/cast"
 require "cybertrain/params"
 require "cybertrain/config"
 require "cybertrain/db/base"
+require "cybertrain/shared_clock"
 require "cybertrain/job"
 require "cybertrain/views"
 require "cybertrain/i18n"
@@ -67,7 +68,7 @@ module Cybertrain
     def self.index_html(page, per_page, path, helpers)
       per = per_page < 1 ? 1 : per_page
       number = page < 1 ? 1 : page
-      now = Clock.now.to_i
+      now = SharedClock.shared_seconds
       counts = Array.new(0) { 0 }
       STATES.each { |state| counts << Job.state_count(state) }
       parts = Array.new(0) { SafeString.of("") }
@@ -124,7 +125,7 @@ module Cybertrain
         rows = c.execute("SELECT kind, payload FROM cybertrain_jobs WHERE id = ? AND state IN ('failed', 'discarded')",
                          [id])
         unless rows.empty?
-          changed = requeue(c, id, Cast.str(rows[0]["kind"]), Cast.str(rows[0]["payload"]), Clock.now.to_i)
+          changed = requeue(c, id, Cast.str(rows[0]["kind"]), Cast.str(rows[0]["payload"]), SharedClock.shared_seconds)
         end
       end
       changed > 0
@@ -147,7 +148,7 @@ module Cybertrain
         # either order).
         c.execute("UPDATE cybertrain_jobs SET updated_at = CASE WHEN state = 'discarded' THEN updated_at ELSE ? END, " \
                   "state = 'discarded' " \
-                  "WHERE id = ? AND state IN ('failed', 'discarded')", Cast.binds(Clock.now.to_i, id))
+                  "WHERE id = ? AND state IN ('failed', 'discarded')", Cast.binds(SharedClock.shared_seconds, id))
         changed = c.changes
       end
       changed > 0
@@ -174,7 +175,7 @@ module Cybertrain
     # @api public
     def self.retry_all
       Job.ensure_installed
-      now = Clock.now.to_i
+      now = SharedClock.shared_seconds
       count = 0
       DB.transaction(immediate: true) do |c|
         rows = c.execute("SELECT id, kind, payload FROM cybertrain_jobs WHERE state = 'failed' ORDER BY id")
@@ -193,7 +194,7 @@ module Cybertrain
       count = 0
       DB.with do |c|
         c.execute("UPDATE cybertrain_jobs SET state = 'discarded', updated_at = ? WHERE state = 'failed'",
-                  [Clock.now.to_i])
+                  [SharedClock.shared_seconds])
         count = c.changes
       end
       count

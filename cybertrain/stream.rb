@@ -6,6 +6,7 @@ require "cybertrain/cast"
 require "cybertrain/config"
 require "cybertrain/crypto"
 require "cybertrain/db/base"
+require "cybertrain/shared_clock"
 require "cybertrain/html"
 require "cybertrain/model"
 require "cybertrain/views"
@@ -83,7 +84,7 @@ module Cybertrain
       raise ArgumentError, "Stream.broadcast: invalid stream name #{stream.inspect}" unless Stream.valid_name?(stream)
 
       ensure_installed
-      binds = Cast.binds(stream, payload.to_s, Clock.now.to_i)
+      binds = Cast.binds(stream, payload.to_s, SharedClock.shared_seconds)
       return Stream.insert_message(binds) if DB::Dialect.stream_ids_in_commit_order?
 
       Stream.insert_tracked(binds)
@@ -189,6 +190,9 @@ module Cybertrain
         if id > after
           state = DB.with { |c| DB::Dialect.stream_message_state(c, id) }
           break if state < 0
+
+          # Known gone (rolled back): Stream::Gaps need not wait to be sure.
+          Gaps.note_gone(id) if state == 0
         end
         done << id
         i += 1
@@ -208,6 +212,18 @@ module Cybertrain
         @pending = kept
       end
       nil
+    end
+
+    # Whether `id` is one of this process's broadcasts still pending (its
+    # transaction not yet seen to end): Stream::Gaps leaves those to
+    # {delivery_bound}.
+    # @param id [Integer]
+    # @return [Boolean]
+    # @api private
+    def self.pending_id?(id)
+      found = false
+      TRACK.synchronize { found = Stream.int_in?(@pending, id) }
+      found
     end
 
     def self.int_in?(list, value)
@@ -483,6 +499,20 @@ module Cybertrain
       Cast.int(rows[0]["m"])
     end
 
+    # The message with `id`, or one whose message_id is 0 when there is no
+    # such row (Stream::Gaps' late delivery).
+    # @param id [Integer]
+    # @return [Message]
+    # @api private
+    def self.message_by_id(id)
+      ensure_installed
+      rows = DB.with { |c| c.execute("SELECT id, stream, payload FROM cybertrain_messages WHERE id = ?", [id]) }
+      return Message.new(0, "", "") if rows.empty?
+
+      row = rows[0]
+      Message.new(Cast.int(row["id"]), Cast.str(row["stream"]), Cast.str(row["payload"]))
+    end
+
     # The messages of every stream after `cursor`, oldest first, at most
     # `limit`: what the poller reads, and the follow-up read of an SSE
     # loop an application writes itself (replay from
@@ -734,4 +764,5 @@ module Cybertrain
   end
 end
 
+require "cybertrain/stream/gaps"
 require "cybertrain/stream/poller"

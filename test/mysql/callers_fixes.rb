@@ -42,6 +42,8 @@ end
 
 SEEN = Array.new(0) { "" }
 Job.handle("record") { |payload| SEEN << payload }
+# A limited kind: its claims wait on the kind's slot row (D172).
+Job.handle("limited_record", concurrency: 1) { |payload| SEEN << payload }
 
 # ---- the console --------------------------------------------------------
 
@@ -258,13 +260,16 @@ def claim_on_thread(generation)
   Thread.new { CLAIMED << Job::Store.claim(2000, "host-b:1:1", generation).run_id }
 end
 
-# The worker is stopped while a claim waits for a row lock another
-# connection holds: once the lock is free the claim, asked again under it,
-# takes nothing (SQLite asks under its write lock at BEGIN IMMEDIATE; on
-# MySQL BEGIN takes no lock, and the wait is at the claim's SELECT).
+# The worker is stopped while a claim waits for a lock another connection
+# holds: once the lock is free the claim, asked again under it, takes
+# nothing (SQLite asks under its write lock at BEGIN IMMEDIATE; on MySQL
+# BEGIN takes no lock). A locked job row is skipped, not waited for
+# (`SKIP LOCKED`, test/mysql/jobs.rb), so the wait here is a limited
+# kind's, at its slot row.
 test "a claim that waited for its lock is asked again before it takes the row" do
   fresh_db
-  id = Job.enqueue("record", "late", run_at: Time.at(1000))
+  Job.enqueue("limited_record", "late", run_at: Time.at(1000))
+  Job::Store.ensure_slot_rows
   config = Cybertrain::Config.new
   config.job_threads = 0
   assert Job::Worker.start!(config)
@@ -272,7 +277,7 @@ test "a claim that waited for its lock is asked again before it takes the row" d
   generation += 1 until Job::Worker.pool_live?(generation) || generation > 100
   holder = DB::Connection.new(URL)
   holder.begin!
-  holder.execute("SELECT id FROM cybertrain_jobs WHERE id = ? FOR UPDATE", [id])
+  holder.execute("SELECT kind FROM cybertrain_job_slots WHERE kind = ? FOR UPDATE", ["limited_record"])
   claimer = claim_on_thread(generation)
   sleep 0.3
   waited = CLAIMED.empty?

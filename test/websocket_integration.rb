@@ -67,4 +67,82 @@ test "a feed runs through Background next to the whole framework" do
   rx.stop
 end
 
+# A second feed, for the lease tests: the first one's receiver is gone,
+# so these start only this one.
+QUOTES = Array.new(0) { "" }
+
+def subscribe_quotes(url)
+  Cybertrain::WebSocket.subscribe("quotes", url, allow_private: true)
+    .on_message { |conn, data| QUOTES << data }
+end
+
+def await_quotes(count, wait)
+  ends_at = mono_now + wait
+  while mono_now < ends_at
+    return true if QUOTES.size >= count
+
+    sleep(0.05)
+  end
+  QUOTES.size >= count
+end
+
+def await_connected(name, wait)
+  ends_at = mono_now + wait
+  while mono_now < ends_at
+    return true if Cybertrain::WebSocket.feed_status(name).connected?
+
+    sleep(0.05)
+  end
+  false
+end
+
+def await_log(text, wait)
+  ends_at = mono_now + wait
+  while mono_now < ends_at
+    return true if LOG.string.include?(text)
+
+    sleep(0.05)
+  end
+  LOG.string.include?(text)
+end
+
+test "one process at a time runs a feed: a standby takes it over, and a lost lease disconnects (D174)" do
+  Cybertrain::DB.connect(":memory:")
+  Cybertrain::WebSocket.feed_lease_ttl = 3
+  lease = Cybertrain::Lease
+  rx = Cybertrain::Test::WebSocketReceiver.new(max: 2, accept_window: 30.0, read_timeout: 10.0)
+  step = Cybertrain::Test::WsStep
+  rx.ws_script([step.new("accept"), step.new("send_text", "q1"), step.new("echo_until_close")])
+  rx.start
+  subscribe_quotes(rx.url("/quotes"))
+  # Another process runs the feed: this one waits, unconnected, and
+  # writes no status row.
+  assert lease.acquire("feed:quotes", "other:1", Cybertrain::SharedClock.shared_seconds, ttl: 60)
+  assert Cybertrain::WebSocket.start!(Cybertrain::Config.new, only: ["quotes"])
+  assert await_log("WebSocket \"quotes\" standby: other:1 runs this feed", 3.0)
+  sleep 1.0
+  assert_equal 0, rx.received_count
+  refute Cybertrain::WebSocket.feed_status("quotes").connected?
+  assert_equal 0, Cybertrain::WebSocket.publish_status(Cybertrain::SharedClock.shared_seconds)
+  # It hands the feed back: the standby takes the lease at its next try.
+  lease.release("feed:quotes", "other:1")
+  assert await_quotes(1, 8.0)
+  assert LOG.string.include?("WebSocket \"quotes\" took over the feed")
+  assert_equal Cybertrain::WebSocket.status_process, lease.lease_holder("feed:quotes")
+  # The lease passes to another process (this one's renewals were late):
+  # the next renewal, within a second, sees it and disconnects.
+  Cybertrain::DB.with { |c| c.execute("UPDATE cybertrain_leases SET holder = 'other:2' WHERE name = 'feed:quotes'") }
+  assert await_log("WebSocket \"quotes\" lost the feed to other:2; disconnecting", 3.0)
+  sleep 0.5
+  refute Cybertrain::WebSocket.feed_status("quotes").connected?
+  # Handed back again: the feed connects once more, and stop! hands its
+  # lease back, so a standby need not wait out the ttl.
+  lease.release("feed:quotes", "other:2")
+  assert await_connected("quotes", 12.0)
+  assert_equal Cybertrain::WebSocket.status_process, lease.lease_holder("feed:quotes")
+  assert_nil Cybertrain::WebSocket.stop!
+  assert_equal "", lease.lease_holder("feed:quotes")
+  rx.stop
+end
+
 Cybertrain::Test.run!
