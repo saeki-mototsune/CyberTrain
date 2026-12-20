@@ -30,6 +30,14 @@ module MultiProcess
   # @param count [Integer]
   # @return [nil]
   def self.run(count)
+    MultiProcess.wait_all(MultiProcess.start(count))
+  end
+
+  # Starts `count` children at once and answers their pids, for a parent
+  # that works while they run (and then calls wait_all).
+  # @param count [Integer]
+  # @return [Array<Integer>]
+  def self.start(count)
     pids = Array.new(0) { 0 }
     i = 0
     while i < count
@@ -38,6 +46,15 @@ module MultiProcess
       i += 1
     end
     ENV.delete(CHILD_FLAG)
+    pids
+  end
+
+  # Waits for every one of `pids`. Raises when one exited with a status
+  # other than 0.
+  # @param pids [Array<Integer>]
+  # @return [nil]
+  def self.wait_all(pids)
+    count = pids.size
     failed = 0
     pids.each do |pid|
       Process.wait(pid)
