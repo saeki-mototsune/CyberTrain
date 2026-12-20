@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
+source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 ---
 # Переход с Rails
 
@@ -27,7 +27,7 @@ source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
 <!-- list: points -->
 - Код CyberTrain пишется на подмножестве Ruby, которое понимает Spinel, под API CyberTrain; это не код Rails, запущенный как есть: нет `eval`, нет `method_missing` и `define_method` во время выполнения, и нет гемов во время выполнения, кроме собственных пакетов Spinel. Каждый контроллер, модель и представление переписывается, обычно строка в строку ([Перенос кода](#porting-the-code)).
 - База данных — SQLite или MySQL 8.0. Базу PostgreSQL нельзя ни разделить, ни забрать: сначала перенесите данные в одну из двух или оставьте в Rails те части, которым она нужна.
-- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `constraints` и `mount` в маршрутах, точки сохранения, варианты Active Storage, предпросмотр писем и WebSocket через прокси cybertrain-rails.
+- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `mount` в маршрутах, варианты и прямые загрузки Active Storage и WebSocket через прокси cybertrain-rails.
 
 ## Постепенный переход
 
@@ -73,6 +73,8 @@ end
 ```
 
 Путь пересылается без изменений, поэтому собственный `config/routes.rb` приложения CyberTrain описывает те же пути (`resources :articles`). Маршрут `cybertrain` — это маршрут Rails, поэтому он виден в `bin/rails routes`, у него есть хелпер пути (`articles_path`) для представлений Rails, которые на него ссылаются, и он работает внутри `scope` и `constraints` Rails.
+
+Проксированный ответ получает заголовки, которые Rails добавляет к ответу контроллера: каждый из `config.action_dispatch.default_headers` приложения, который сервер CyberTrain не отправил сам. Прокси передаёт тело потоком, поэтому у ответа нет `ETag`, если маршрут не объявлен с `etag: true` (`get "/api/v1/rates", etag: true` в блоке `cybertrain`): тогда Rails вычисляет дайджест тела размером до `config.cybertrain.etag_max_bytes` (1 МиБ) и отвечает 304 на совпадающий `If-None-Match`.
 
 ### Общая база данных
 
@@ -161,6 +163,8 @@ bin/rails ctrain:server     # dist/ctrain server на 127.0.0.1:3100
 
 Бинарный файл читает настройки из окружения ([Конфигурация](configuration.md)); `config.cybertrain.env` добавляет переменные и может вывести `CYBERTRAIN_SECRET_KEY_BASE` из собственного секрета Rails. Когда сервер недоступен, прокси поднимает 502 или 503 внутри Rails, а `config.cybertrain.on_unreachable` может ответить вместо этого или передать `GET` контроллеру Rails, объявленному после маршрута.
 
+При нескольких хостах Rails каждый запускает рядом свой сервер CyberTrain. На MySQL эти серверы делят задания, потоки, задачи по расписанию и фиды как одно приложение; на SQLite база данных — файл на одном хосте, так что оставайтесь на одном ([Несколько процессов и серверов](scaling.md)).
+
 ### Завершение перехода
 
 Когда последний путь направлен в CyberTrain, Rails только пересылает запросы и выполняет свои миграции. Чтобы остаться с одним CyberTrain:
@@ -205,6 +209,8 @@ cd shop
 - Рассылки Action Cable и Turbo Streams сохраняют имена хелперов и идут через Server-Sent Events или WebSocket ([Реальное время](realtime.md)).
 - Вызовы `Net::HTTP` и Faraday становятся `Cybertrain::HttpClient` ([Исходящий HTTP](external-services.md#outbound-http)).
 
+`has_one_attached`, `has_many_attached` и `has_rich_text` читают и пишут таблицы Active Storage и Action Text из Rails и файлы, которые сохранила дисковая служба или служба S3 Rails ([Прикреплённые файлы и форматированный текст](attachments.md)); почтовые ящики Action Mailbox и его relay-ingress переносятся на таблице Rails ([Приём почты](external-services.md#receiving-e-mail)).
+
 ### Тесты
 
 Классы minitest из Rails в основном переносятся: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, фикстуры, `assert_select` и путешествия во времени есть, а `cybertrain test` компилирует и запускает их ([Тестирование приложения](testing.md)). Переносите тесты моделей и интеграционные тесты вместе с кодом, который они покрывают; спеки RSpec переписываются как тестовые классы.
@@ -247,7 +253,7 @@ end
 ```
 
 <!-- list: points -->
-- Маршруты: вложенные блоки получают mapper, `resources :posts do |posts| posts.resources :comments end`; нет `constraints`, `mount` и glob-сегментов ([Маршрутизация](requests.md#routing)).
+- Маршруты: вложенные блоки получают mapper, `resources :posts do |posts| posts.resources :comments end`; ограничение — класс с `matches?`, а не лямбда, и нет `mount` ([Маршрутизация](requests.md#routing)).
 - Контроллеры: `def new` — это `def new_action`; блок колбэка получает контроллер, `before_action { |c| c.do_thing }`; concerns лежат в `app/controllers/concerns` и разворачиваются при сборке ([Concerns](requests.md#concerns-and-helper_method)).
 - Модели: колонки и связи по внешним ключам берутся из `db/schema.rb`, поэтому в файле модели — валидации, скоупы, колбэки и методы; `class Article` не нужен суперкласс. У запросов, возвращающих значение, есть типизированная форма, `pluck_int`, `maximum_int`, а диапазон Time — это `where_between` ([Запросы помимо `where`](models.md#querying-beyond-where)).
 - Представления: ERB интерпретируется против фиксированного набора методов, поэтому представление вызывает атрибуты моделей и хелперы, а не произвольный Ruby; переносите логику в хелперы или контроллер ([Отличия от ERB в Rails](template-language.md#differences-from-rails-erb)).

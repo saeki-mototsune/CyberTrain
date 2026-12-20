@@ -692,7 +692,7 @@ the image to the show page, right after the `<h1>`:
 > spells the methods out, named after the field, in `Article`, and puts
 > the metadata in five columns of `articles`. (Rails' own `has_one_attached`
 > on Active Storage's tables exists too, for files any holder of the URL may
-> read: [Attached files](models.md#attached-files).) They are `NOT NULL`, with `""` and
+> read: [Attached files](attachments.md#attached-files).) They are `NOT NULL`, with `""` and
 > `0` meaning &ldquo;nothing attached&rdquo;: nullable columns cost Spinel its
 > type inference. SQLite holds the metadata only (a text value stops at a NUL
 > byte); the bytes are files.
@@ -732,9 +732,12 @@ checks that a visitor can download the cover, and it fills the body with
 > Run `cybertrain test` as in [step 12](tutorial.md#test) (measured on 2026-11-13,
 > the tutorial's blog then runs 83 tests and 870 assertions). `examples/blog` has this
 > step too, and keeps the `cover_*` columns out of its JSON
-> (`Article#public_json`). Not built yet: several files per field, S3 or other remote
-> storage, image variants, and streaming large bodies to disk (the whole body
-> is read into memory, up to `max_body_bytes`).
+> (`Article#public_json`). This generator keeps one file
+> per field, on the disk; several files per field and S3-compatible storage
+> come with `has_many_attached` and a storage service
+> ([Attached files and rich text](attachments.md)). Not built yet: image
+> variants, and streaming large bodies to disk (the whole body is read into
+> memory, up to `max_body_bytes`).
 
 <!-- step 19 #ship stage: Run time · `dist/blog` -->
 ## Build for deployment
@@ -883,9 +886,9 @@ a clean stop and the database kept on its volume, and loads
 - A misspelled attribute in a view raises (`undefined method 'titel' for
   Article`); a column that holds `nil` renders empty.
 - Associations come from foreign keys or one-line declarations, including
-  read-only one-level `has_many :through`, polymorphic `belongs_to` and
-  single table inheritance; no `has_one :through`.
-- No `constraints` or `mount`; JSON is answered with `render json:` (there
+  one-level `has_many :through` and `has_one :through`, polymorphic
+  `belongs_to`, delegated types and single table inheritance.
+- No `mount`; JSON is answered with `render json:` (there
   are no JSON templates).
 - Only the first string field gets a default presence validation in a
   scaffolded model.

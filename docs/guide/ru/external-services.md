@@ -1,6 +1,6 @@
 ---
-description: "Исходящие соединения CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket.subscribe и почта через Mailer."
-source_sha256: 4ca9cfbb1f0394ba3ab009c821a9c553bd460c9f569dd1d78c6c1d5e9edb7009
+description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
+source_sha256: 506dc77da3f23868e319533f853cf0095aab8358b46522795a4fde3d872aa004
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 

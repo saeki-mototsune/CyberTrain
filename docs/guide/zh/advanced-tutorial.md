@@ -1,5 +1,5 @@
 ---
-source_sha256: 94d60c09e877db144850e8d4f51f321ce35f54e8481ab15ed7f9d65d66b20501
+source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -503,7 +503,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 > [!RULE] has_one_attached 被逐一写出
 > ### `has_one_attached` 被逐一写出
 >
-> 生成器不写 `has_one_attached` 这一行，也不使用共享的附件表：允许的类型、大小以及谁可以下载，每个应用都不一样，所以生成器把这些方法逐一写出，以字段命名，放在 `Article` 中，并把元数据放进 `articles` 的五个列里。（对于任何持有 URL 的人都可以读取的文件，也有基于 Active Storage 表的 Rails 式 `has_one_attached`：[附加文件](models.md#attached-files)。）这些列都是 `NOT NULL`，用 `""` 和 `0` 表示“没有附件”：可为空的列会让 Spinel 失去类型推断。SQLite 只保存元数据（文本值遇到 NUL 字节就会截断）；字节保存在文件里。
+> 生成器不写 `has_one_attached` 这一行，也不使用共享的附件表：允许的类型、大小以及谁可以下载，每个应用都不一样，所以生成器把这些方法逐一写出，以字段命名，放在 `Article` 中，并把元数据放进 `articles` 的五个列里。（对于任何持有 URL 的人都可以读取的文件，也有基于 Active Storage 表的 Rails 式 `has_one_attached`：[附加文件](attachments.md#attached-files)。）这些列都是 `NOT NULL`，用 `""` 和 `0` 表示“没有附件”：可为空的列会让 Spinel 失去类型推断。SQLite 只保存元数据（文本值遇到 NUL 字节就会截断）；字节保存在文件里。
 
 ### 文件如何提供
 
@@ -516,7 +516,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 启动服务器，编辑一篇文章并选择一张图片。生成器还写了 `test/integration/article_cover_attachment_test.rb` 和图片 `test/fixtures/files/cover.png`，它们测试整个流程，并且因为应用现在有了 `User`，会先登录。由于这里的 `:cover` 是公开的，它会检查访客能否下载封面；正文则填入 `"A article."`，长度补足到 [步骤 05](tutorial.md#validations) 要求的至少 10 个字符。
 
 > [!NOTE]
-> 和[步骤 12](tutorial.md#test) 一样用 `cybertrain test` 运行（2026-11-13 测得，教程的博客此时有 83 个测试、870 个断言）。`examples/blog` 也包含这一步，并且它的 JSON 不包含 `cover_*` 列（`Article#public_json`）。尚未实现：每个字段多个文件、S3 或其他远程存储、图片变体，以及把大请求体流式写入磁盘（整个请求体会读入内存，上限为 `max_body_bytes`）。
+> 和[步骤 12](tutorial.md#test) 一样用 `cybertrain test` 运行（2026-11-13 测得，教程的博客此时有 83 个测试、870 个断言）。`examples/blog` 也包含这一步，并且它的 JSON 不包含 `cover_*` 列（`Article#public_json`）。这个生成器每个字段保存一个文件，放在磁盘上；每个字段多个文件和 S3 兼容存储可以通过 `has_many_attached` 和存储服务实现（[附加文件与富文本](attachments.md)）。尚未实现：图片变体，以及把大请求体流式写入磁盘（整个请求体会读入内存，上限为 `max_body_bytes`）。
 
 <!-- step 19 #ship stage: 运行时 · `dist/blog` -->
 ## 为部署而构建
@@ -606,8 +606,8 @@ kamal deploy   # 之后的每次部署
 - 数据库是通过 Spinel 的 FFI 访问的 SQLite，或 MySQL 8.0；每次构建一种。
 - 回溯（backtrace）只有一帧：错误显示类、消息、`raise` 所在的行、请求行以及模板名/行号。
 - 视图中拼错的属性会抛出异常（`undefined method 'titel' for Article`）；值为 `nil` 的列则渲染为空。
-- 关联来自外键或一行声明，包括只读的一层 `has_many :through` 、多态 `belongs_to` 和单表继承；不支持 `has_one :through`。
-- 不支持 `constraints` 或 `mount`；JSON 用 `render json:` 返回（没有 JSON 模板）。
+- 关联来自外键或一行声明，包括一层的 `has_many :through` 和 `has_one :through`、多态 `belongs_to`、delegated type 和单表继承。
+- 不支持 `mount`；JSON 用 `render json:` 返回（没有 JSON 模板）。
 - 在脚手架生成的模型中，只有第一个字符串字段会获得默认的存在性验证。
 - 生成器对 `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/` 使用词法扫描（正则表达式），而不是解析器。
 - 作业至少运行一次；广播只会到达发送时打开着的页面，或在一分钟内重新连接的页面。

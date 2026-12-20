@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: daca9c5a2d33b7e3b7f9aea87366a1c093d8f017310fa7795ac5a6564ac35c97
+source_sha256: 98cb583038b653686ae81a3807dacd05c966d80dc724480321ef9b5f934a9770
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -366,7 +366,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `f.text_field :title` ( `email_field`, `password_field`, `number_field`, `date_field`, `datetime_local_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`。`password_field` は決して `value=` を出力しない。`telephone_field` は `type="tel"`。Time はブラウザーが読む形で書く（`2026-11-10`、`2026-11-10T12:00:00`、`12:00:00.000`） |
 | `f.select :status, ["draft", "published"]` ( `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | 選択肢ごとに `<option>` を持つ `<select name="post[status]" id="post_status">` で、現在の値が選ばれる。選択肢は値、`[text, value]` の組、`<optgroup>` 用の Hash か `[label, [choices]]` のグループ。`multiple: true` で名前は `post[status][]` になり、先に空の hidden の input を書く |
 | `f.collection_select :author_id, @authors, :id, :name` | レコードごとに 1 つの `<option>` を持つ `<select>`。値とテキストは二つのメソッドから読む |
-| `f.fields_for :address, record do \|af\| ... end` | 同じフォームで、フィールド名が `post[address][street]` / `id="post_address_street"` になり `record` を読む（省くと値なし）ビルダー。モデルが[ネストした属性](models.md#nested-attributes)を受け付ける関連では、フィールド名が `post[comments_attributes][0][body]` になり、ブロックはレコードごとに繰り返され、保存済みのレコードには隠し `id` フィールドが付きます |
+| `f.fields_for :address, record do \|af\| ... end` | 同じフォームで、フィールド名が `post[address][street]` / `id="post_address_street"` になり `record` を読む（省くと値なし）ビルダー。モデルが[ネストした属性](associations.md#nested-attributes)を受け付ける関連では、フィールド名が `post[comments_attributes][0][body]` になり、ブロックはレコードごとに繰り返され、保存済みのレコードには隠し `id` フィールドが付きます |
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | 空の隠しフィールド（`include_hidden: false` で省略）、次にレコードごとの `<input type="checkbox" name="post[tag_ids][]">`（または `radio`、`name="post[author_id]"`）と `<label>`。チェックされるのは `checked:`（値 1 つか Array）または属性の値。ブロック形式はありません |
 | `f.date_select :published_on`（`datetime_select`、`time_select` も） | `post[published_on(1i)]`（年）、`(2i)`（月。`use_month_numbers: true` でなければ英語の月名）、`(3i)`（日）、時刻には `(4i)`（時）と `(5i)`（分）の select。`start_year:`、`end_year:`（既定は値の前後 5 年）、`include_blank:`、`discard_day:`、`minute_step:`。`time_select` は日付を隠しフィールドに持ちます。`params.permit(:published_on)`（と `expect`）が各部分を `"2026-03-07"` や `"2026-03-07 09:30:00"` に組み立てます（日付の部分が空なら nil）。Rails ではモデルが代入するときに行います |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`。値が一致すればチェックされる（`checked:` が優先） |

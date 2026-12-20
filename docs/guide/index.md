@@ -11,16 +11,19 @@ Everything CyberTrain's documentation covers beyond the API reference: the tutor
 - [**Advanced tutorial**](advanced-tutorial.md) — Take the blog further: a component and a helper, live comments with Turbo, a background job, JSON, sign-in, an uploaded image, a build for deployment
 - [**Installing**](install.md) — Requirements, the `cybertrain` command, how Spinel and the framework are installed
 - [**How it works**](how-it-works.md) — Build-time code generation, the optional subsystems an app requires, interpreted views, the server, SQLite through FFI, the development loop, and a table of the differences from Rails
-- [**Models and the database**](models.md) — Migrations, column types, queries, associations, validations, encrypted columns, transactions, taking over a Rails database
-- [**Requests**](requests.md) — Routing, formats and `respond_to`, concerns, strong parameters, HTTP caching, cookies and the encrypted session, rate limiting, the Content Security Policy, `force_ssl` and host checks, headers, query strings and request bodies
+- [**Models and the database**](models.md) — Migrations, column types, queries, validations, dirty tracking, encrypted columns, transactions, taking over a Rails database, MySQL
+- [**Associations and inheritance**](associations.md) — `belongs_to`, `has_many` and `has_one` from foreign keys or declarations, through and polymorphic associations, delegated types, `includes`, nested attributes, single table inheritance
+- [**Attached files and rich text**](attachments.md) — `has_one_attached` and `has_many_attached` on Rails' Active Storage tables, the disk or S3-compatible storage, `has_rich_text` with Trix
+- [**Requests**](requests.md) — Routing, formats and `respond_to`, concerns, strong parameters, HTTP caching, cookies and the encrypted session, `Current`, HTTP Basic authentication, rate limiting, the Content Security Policy, `force_ssl` and host checks, headers, query strings and request bodies
 - [**Authentication**](authentication.md) — `generate authentication`: sign-in, sign-up or invite-only, password reset, confirmation, lockout, remember me, the account page, admin users
 - [**Assets**](assets.md) — Digested stylesheets, images and JavaScript, CSS `url()`, the helpers, the import map, serving and retention
 - [**Internationalization**](i18n.md) — Dictionaries in `config/locales`, `t` and `l`, lazy lookup, plural forms, choosing the locale per request, translated validation messages, the bundled English and Japanese
 - [**Configuration**](configuration.md) — `config/app.rb`, environment variables, time zones
 - [**Background work and operations**](background-and-operations.md) — Job classes, retries, `every` and `cron` tasks, the jobs page, the `worker` and `feeds` process roles, the cache store, the console, Rake tasks in `lib/tasks`, backups, the health check
-- [**Logs and error reporting**](logs-and-errors.md) — The log line, levels and JSON lines, request ids and tags, `Cybertrain.error`, subscribers and filters, sending to an error collector
+- [**Several processes and servers**](scaling.md) — The `server`, `worker` and `feeds` roles, more processes on one port, several servers on one MySQL database, and what to plan for
+- [**Logs and error reporting**](logs-and-errors.md) — The log line, levels and JSON lines, request ids and tags, `Cybertrain.error`, subscribers and filters, sending to an error collector, `Notifications`
 - [**Realtime**](realtime.md) — Turbo Streams over Server-Sent Events or WebSocket, broadcasts from actions, jobs and feeds, signed stream names, feed health
-- [**Outbound HTTP, WebSocket feeds and e-mail**](external-services.md) — `HttpClient` with streaming, gzip and Server-Sent Events, `WebSocket.subscribe` with timers and restarts, `Mailer` with HTML mail and `deliver_later`
+- [**Outbound HTTP, WebSocket feeds and e-mail**](external-services.md) — `HttpClient` with streaming, gzip and Server-Sent Events, `WebSocket.subscribe` with timers and restarts, `Mailer` with HTML mail and `deliver_later`, mailboxes for incoming mail
 - [**Testing**](testing.md) — Writing tests for an app, outbound calls, jobs, logs and error reports, CI
 - [**Migrating from Rails**](migrating-from-rails.md) — Moving a Rails application over, one route at a time with the cybertrain-rails gem or all at once, and what each file needs when it is ported
 - [**Upgrading**](upgrading.md) — Moving an application to a newer release: the procedure, step by step with its commands, and the notes of each release

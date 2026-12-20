@@ -263,7 +263,7 @@
     <ul class="points">
       <li><strong>SQLite には VM が要ります。</strong>タスクやインスタンスは空のディスクで始まり、SQLite のファイルはネットワークファイルシステム（EFS、Filestore、Cloud Storage のマウント）に置いてはいけません。アプリは SQLite を WAL モードで動かしますが、WAL はそこでは動かないからです。SQLite のアプリは、ステップ 03 のように Kamal で VM にデプロイします。Google Cloud なら Compute Engine のインスタンスです。</li>
       <li><strong>Fargate や Cloud Run では MySQL を使います。</strong><code>cybertrain new blog --database=mysql</code> で作り、<code>DATABASE_URL</code> を秘密情報として渡します。<a href="guide/configuration.html#mysql">MySQL</a>。</li>
-      <li><strong>動かすのは 1 つだけにします。</strong>MySQL では、ジョブ・ストリーム・リース・定期タスクの保証は 1 プロセスの中だけです。Fargate では必要数を 1 にし、<code>minimumHealthyPercent=0</code> で新しいタスクの起動前に古いタスクを止めます。Cloud Run ではインスタンスの最小と最大を 1 にし、CPU を常に割り当てます。Web プロセスがジョブも動かすからです。</li>
+      <li><strong>まずは 1 つ、MySQL なら増やせます。</strong>手順では 1 つだけ動かします。Fargate では必要数を 1 に、Cloud Run ではインスタンスの最小と最大を 1 にし、CPU を常に割り当てます。Web プロセスがジョブも動かすからです。MySQL では複数のコピーでデータベースを共有できます。接続数、アップロードされたファイル、最初のユーザーを計画してから数を増やしてください。<a href="guide/scaling.html">複数のプロセスとサーバー</a>。</li>
       <li><strong>ヘルスチェックはポート 3000 の <code>/up</code> です。</strong>ロードバランサーのターゲットグループにも、Cloud Run のスタートアッププローブにも使います。イメージは配信の前に <code>./blog migrate</code> を実行します。</li>
       <li><strong>サーバーと同じ CPU でビルドします。</strong>Cloud Run は x86-64 のイメージを動かします。Fargate は x86-64 と arm64 のどちらも動かせ、タスク定義で指定します。</li>
     </ul>

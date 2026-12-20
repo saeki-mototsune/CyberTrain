@@ -1,0 +1,112 @@
+---
+description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
+source_sha256: fb64185f1c0f2662844bdf8dbf39160403b04a1c493443448a2f1e1acabf9fe1
+---
+# 添付ファイルとリッチテキスト
+
+モデルの行のそばに置くファイルと書式付きテキストです。Rails の Active Storage と Action Text が使うテーブルに保存します：ディスクまたは S3 互換バケットに置く `has_one_attached` と `has_many_attached`、そして Trix エディタで編集する `has_rich_text`。アプリケーション自身のコード（5 つのカラムとそれを扱うメソッド）として書かれるファイルアップロードは、上級チュートリアルの[カバー画像を追加する](advanced-tutorial.md#attachments)にあります。
+
+## 添付ファイル
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` と `has_many_attached` は、ファイルを Rails 自身のテーブル `active_storage_blobs` と `active_storage_attachments` に記録し、ディスクには Rails のディスクサービスと同じ配置で置きます：config/app.rb の `c.storage_root`(既定は `storage`、`cybertrain test` では `tmp/test_storage`)の下の `<key[0,2]>/<key[2,2]>/<key>` に、Rails と同じ 28 文字のキーと MD5 チェックサムで保存します。Rails アプリケーションから引き継いだデータベースと `storage/` ディレクトリ([Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created))は、そのままファイルを読めます。
+
+- `user.avatar` は `Cybertrain::Storage::Attachment` です：`attached?`、`attach`、`detach`(blob は残る)、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`。`user.photos` は `attach`、`to_a`、`each`、`count`、`attached?`、`blobs`、`purge` に答えます。テンプレートの中では添付の Array です(`user.photos.size`、`.any?`、`.each`)。
+- `attach` には保存済みのレコードが要ります。`user.avatar = file`(または `= nil`)と `user.photos = [files]` は保存まで待ち、Rails と同じく、それまでの添付を置き換えます。`User.new(avatar: file)` は読みません。
+- destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
+- `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
+- 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
+- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、ダイレクトアップロード、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
+
+## S3 互換ストレージ
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+こうすると blob はディスクではなく S3 互換のバケット(AWS S3、R2、MinIO)に保存されます。モデル、ビュー、テーブルはそれ以外何も変わりません。キーは `access_key_id:` と `secret_access_key:` で、省略すると `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`(と `AWS_SESSION_TOKEN`)を使います。オブジェクトは Rails の S3 サービスと同じく blob のキーだけで名付けられ、新しい blob はサービス名 `"amazon"` で書かれます(`service_name:` で変えられます)。Rails が書いたバケットとデータベースはそのまま読めます。
+
+- リクエストは Signature Version 4 で署名され、[`Cybertrain::HttpClient`](external-services.md) を通るので、待ち時間はすべて上限付きで、`c.http_allow_private` を有効にしない限りプライベートアドレスは拒否されます。アップロードは Content-MD5 を送るので、途中で変わったバイト列はストアが拒否します。
+- `url_for(user.avatar)` は引き続き Rails のリダイレクト用パスを返します。アプリケーションはそこに、`url_expires_in:` 秒(300)有効な署名付き GET への 302 で答え、型と disposition はストアが送ります。ファイルはそのあとバケットのオリジンから配信されます。`/proxy/` のパスは、Rails のプロキシモードと同じく、バイト列をアプリケーション経由で送ります。
+- S3 が拒否したステータスは `Cybertrain::Storage::Error`(操作、ステータス、S3 のエラーコード)を、ネットワークの失敗は `Cybertrain::HttpClient::Error` を発生させます。ダウンロードは `max_body:`(100 MiB)までメモリに保持されます。
+- 提供しないもの：Rails の `config/storage.yml`(サービスは config/app.rb に Ruby で書きます)、ミラー、公開(署名なし)URL。
+
+## リッチテキスト
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` は HTML を Rails 自身のテーブル `action_text_rich_texts`(レコードと名前ごとに 1 行)に保存します。Rails の Action Text が書いたデータベースはそのまま読めます([Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created))。
+
+- `article.content` は `Cybertrain::RichText` で、最初に使ったときに読み込まれます。`content=` か、`new`、`update`、`assign_attributes` で代入し、レコードの保存時にレコード自身の行のあとで書かれます(検証に失敗したときは書かれません)。destroy は行を削除します。
+- `<%= article.content %>` は、本文を Action Text の許可リスト(Rails の安全なタグと属性のリストに `figure` と `figcaption` を加えたもの)でサニタイズし、Rails の `<div class="trix-content">` レイアウトに入れて出力します。本文が空なら何も出力しません。HTML はブラウザが送ったとおりに保存され、表示のたびにサニタイズされます。
+- `f.rich_text_area`(または `f.rich_textarea`)は Action Text の組を書きます。保存された HTML を持つ hidden の input と、それに結び付いた `<trix-editor>` です。フレームワークは JavaScript を同梱しません。Trix はインポートマップから読み込み([インポートマップ](assets.md#the-import-map))、そのスタイルシート(`trix/dist/trix.css`)はアプリケーションが加えます。
+- (まだ)提供しないもの：埋め込み添付(エディタに貼った画像はダイレクトアップロードが要るため、`@rails/actiontext` は pin しません)、`encrypted: true`、`store_if_blank: false`、`with_rich_text_*` の先読み、`to_trix_html`。`to_plain_text` はブロックの終わりと `<br>` を改行にし、よく使う文字参照を戻します。Rails のものに近いですが、同じではありません。

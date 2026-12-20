@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: d1e93e0b853f042e1c78bab4c334ff927fe5dcdf10e0bf81d7ab5449756772d3
+source_sha256: 7398aef4de5df83c0b91b5b17296c561c0cfdf4db2191b3fe9de4f15eed9af22
 ---
 # Configuration
 
@@ -409,7 +409,7 @@ end
 Une clé de `Cache` (et donc de `rate_limit`) et la clé de concurrence d’un job peuvent être aussi longues que sur SQLite. Une table qu’une version antérieure de l’adaptateur MySQL a créée les limite toujours à 255 caractères (erreur 1406 au-delà) et fonctionne sinon comme avant&nbsp;; `docs/compatibility.md` donne les instructions qui lèvent la limite.
 
 > [!NOTE]
-> Plusieurs processus et serveurs. Sur MySQL, un nombre quelconque de processus, sur un hôte ou sur plusieurs, peuvent partager la base. Chaque job est pris par un seul processus (`FOR UPDATE SKIP LOCKED`), et la limite `concurrency:` d’un type vaut pour tous à la fois. Les abonnés de chaque processus reçoivent chaque message d’un flux une fois et dans l’ordre des id, diffusion faite dans une transaction comprise. Un seul processus à la fois exécute les tâches planifiées, et un seul exécute chaque flux WebSocket (les autres attendent et prennent le relais quand il s’arrête). Les heures du framework (le `run_at` d’un job, les heartbeats, les baux, l’expiration du cache) viennent de l’horloge du serveur de base de données, que chaque processus mesure une fois par minute&nbsp;: un hôte dont l’horloge dérive ne les décale donc pas&nbsp;; gardez tout de même NTP, car un processus journalise un avertissement quand son horloge s’écarte de plus de 5 s. À prévoir&nbsp;: chaque processus ouvre jusqu’à `pool_size` (4) connexions, gardez donc le nombre de processus fois 4 sous le `max_connections` du serveur (151 par défaut). Les fichiers téléversés dans `storage/uploads/` restent sur le serveur qui les a reçus&nbsp;: avec plusieurs serveurs, gardez-les dans un [stockage compatible S3](models.md#s3-compatible-storage). Le jeton de configuration de `--invite-only` vit dans la mémoire du processus qui l’a affiché&nbsp;: créez le premier utilisateur avant d’ajouter des serveurs. Une diffusion dont la transaction reste ouverte plus de 10 s ne retient plus les flux des autres processus&nbsp;: elle est livrée en retard, hors de l’ordre des id, avec un avertissement. Un seul primaire&nbsp;: les réplicas et les grappes multi-primaires ne sont pas pris en charge.
+> Plusieurs processus et serveurs. Sur MySQL, un nombre quelconque de processus, sur un hôte ou sur plusieurs, peuvent partager la base&nbsp;: jobs, flux, baux et tâches planifiées valent pour tous à la fois, à l’horloge du serveur de base de données. Ce que cela garantit, et ce qu’il faut prévoir (connexions, fichiers téléversés, premier utilisateur, horloges), est dans [Plusieurs processus et serveurs](scaling.md#several-servers-on-mysql).
 
 ## Fuseaux horaires
 
