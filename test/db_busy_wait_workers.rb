@@ -106,7 +106,10 @@ test "mixed requests on two workers never wait out the busy limit" do
   writer.join
 
   assert_equal [], errors
-  assert slowest < 2.0, "the slowest request took #{slowest.round(3)} s"
+  # The stall waited out the busy handler's 5 s limit; a request that is
+  # only slow (the CRuby preview on a loaded runner took 2.1 s once) is
+  # not it.
+  assert slowest < 4.0, "the slowest request took #{slowest.round(3)} s"
   count = DB.with { |c| c.execute("SELECT count(*) AS n FROM events") }
   assert_equal 800, count[0]["n"].to_i
   log_db.close
