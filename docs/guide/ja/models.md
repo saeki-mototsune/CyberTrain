@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 45df9fd5273d689b90ce8894ab6e636194c26640185cf8de5490b855d525bac5
+source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
 ---
 # モデルとデータベース
 
@@ -933,6 +933,28 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
 - **スキーマ。** `db/schema.rb` は `information_schema` からダンプされます。examples/blog が使うカラムの型とオプションなら、同じマイグレーションから SQLite と同じファイルができます。それ以外は MySQL が保持する形でダンプされます：文字列の `limit: 255` は落ち、decimal の `scale: 0` は落ちるか付き、`*_id` という名前の `t.bigint` は `t.integer` になり、decimal の既定値には位取りが付き、式の既定値は括弧付きでダンプされ（`(rand())`）、式インデックスは MySQL のテキストになり、インデックスのない外部キーにはインデックスが付きます。そのため SQLite で書いた `db/schema.rb` は、MySQL での最初の `db migrate` で変わることがあります。一覧は `docs/compatibility.md` にあります。`db normalize`、`db backup`、`db vacuum` は SQLite のものです。
 - **`transaction(immediate: true)` はただの `BEGIN` です。** SQLite の書き込みロックのように、読んでから書く 2 つのブロックを順番に実行させることはしません。ブロックが読む行をロックする（`SELECT ... FOR UPDATE`）か、一意インデックスや条件付きの `UPDATE` に 2 つ目の書き込みを拒ませてください（[トランザクション](#transactions)）。
 - **複数のプロセスとサーバー。** ジョブ、ストリーム、リース、スケジュールされたタスクは、1 つのデータベースを使ういくつのプロセスやホストでも、データベースサーバーの時計の上で保証されます。接続数とアップロードの置き場所は計画しておいてください（[複数のプロセスとサーバー](scaling.md)）。
+
+## 読み取りレプリカ
+
+```ruby
+# config/app.rb
+c.database_replica_url = ENV.fetch("DATABASE_REPLICA_URL", "") # MySQL (DATABASE_REPLICA_URL is the default)
+c.database_replica_path = "/litefs/app.sqlite3"                # SQLite: a read-only copy of the file
+c.automatic_replica_reads = true                               # optional: GET and HEAD read the replica
+```
+
+```ruby
+Cybertrain::DB.connected_to(role: :reading) do
+  @posts = Post.order(created_at: :desc).limit(20).to_a       # read from the replica
+end
+```
+
+- レプリカを設定すると、アプリケーションは起動時にプライマリと同じアダプターで、そこへ `pool_size` 本の接続を持つ 2 つ目のプールを開きます。その接続は書き込みを拒みます(MySQL では `SET SESSION TRANSACTION READ ONLY`、SQLite では `PRAGMA query_only`)。
+- `Cybertrain::DB.connected_to(role: :reading) { ... }` は、モデルの読み取り(`where`、`find`、`find_by`、`count`、`pluck`、関連の SELECT)をレプリカに送ります。その中の `connected_to(role: :writing)` はプライマリに戻し、`DB.current_role` が今のロールを返します。レプリカがなければどちらのロールもプライマリを読むので、開発環境でも同じコードが動きます。
+- Rails と違い、reading ロールの中の書き込みは拒否されません：`save`、`update`、`destroy`、`DB.with` での生の SQL、`DB.transaction` とトランザクションの中のすべてのクエリはプライマリで実行され、フレームワーク自身のテーブル(ジョブ、キャッシュ、レート制限、ストリーム)と `lock`(`FOR UPDATE`)の読み取りもプライマリです。ロールに従う生の SQL は `DB.with_reading { |c| ... }` です。
+- `c.automatic_replica_reads = true` は Rails のデータベースセレクターです：GET と HEAD のリクエストは reading ロールで動きます。ただし同じセッションが `c.replica_read_delay` 秒(2.0)以内にほかのリクエスト(書き込み)をしていたらプライマリです。その時刻はセッションに `_last_write` として保存します。
+- レプリカはプライマリから遅れます：そこでの読み取りは、別のセッションが直前にした書き込みを見ないことがあります。
+- 提供しないもの：複数のデータベース(Rails の 2 つ以上の `connects_to`、シャード)、プライマリと別のアダプターのレプリカ、`prevent_writes`。
 
 ## アップグレード
 

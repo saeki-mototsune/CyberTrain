@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 45df9fd5273d689b90ce8894ab6e636194c26640185cf8de5490b855d525bac5
+source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
 ---
 # Modèles et base de données
 
@@ -1495,6 +1495,47 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
 - **Le schéma.** `db/schema.rb` est extrait de `information_schema`. Pour les types et les options de colonne qu’utilise examples/blog, les mêmes migrations écrivent le même fichier que sur SQLite&nbsp;; les autres sont écrits tels que MySQL les conserve&nbsp;: le `limit: 255` d’une chaîne disparaît, le `scale: 0` d’un décimal disparaît ou apparaît, un `t.bigint` nommé `*_id` est écrit `t.integer`, la valeur par défaut d’un décimal porte son échelle, une valeur par défaut qui est une expression est écrite entre parenthèses (`(rand())`), un index sur une expression est le texte de MySQL, et une clé étrangère sans index en reçoit un. Un `db/schema.rb` écrit sur SQLite peut donc changer au premier `db migrate` sur MySQL&nbsp;; `docs/compatibility.md` en donne la liste. `db normalize`, `db backup` et `db vacuum` sont propres à SQLite.
 - **`transaction(immediate: true)` est un simple `BEGIN`.** Il ne fait pas s’exécuter l’un après l’autre deux blocs qui lisent puis écrivent, comme le fait le verrou d’écriture de SQLite&nbsp;: verrouillez les lignes que lit le bloc (`SELECT ... FOR UPDATE`), ou laissez un index unique ou un `UPDATE` gardé refuser la seconde écriture ([Transactions](#transactions)).
 - **Plusieurs processus et serveurs.** Les jobs, les flux, les baux et les tâches planifiées tiennent entre un nombre quelconque de processus et d’hôtes sur une même base, à l’horloge du serveur de base de données&nbsp;; prévoyez les connexions et les fichiers téléversés ([Plusieurs processus et serveurs](scaling.md)).
+
+## Réplicas en lecture
+
+```ruby
+# config/app.rb
+c.database_replica_url = ENV.fetch("DATABASE_REPLICA_URL", "") # MySQL (DATABASE_REPLICA_URL is the default)
+c.database_replica_path = "/litefs/app.sqlite3"                # SQLite: a read-only copy of the file
+c.automatic_replica_reads = true                               # optional: GET and HEAD read the replica
+```
+
+```ruby
+Cybertrain::DB.connected_to(role: :reading) do
+  @posts = Post.order(created_at: :desc).limit(20).to_a       # read from the replica
+end
+```
+
+- Avec un réplica défini, l’application ouvre au démarrage un second pool
+  de `pool_size` connexions vers lui, sur l’adaptateur du primaire. Ses
+  connexions refusent les écritures (`SET SESSION TRANSACTION READ ONLY`
+  sur MySQL, `PRAGMA query_only` sur SQLite).
+- `Cybertrain::DB.connected_to(role: :reading) { ... }` envoie les
+  lectures des modèles (les SELECT de `where`, `find`, `find_by`, `count`,
+  `pluck`, des associations) au réplica&nbsp;; `connected_to(role: :writing)`
+  à l’intérieur revient au primaire&nbsp;; `DB.current_role` répond le rôle.
+  Sans réplica, les deux rôles lisent le primaire&nbsp;: le même code tourne
+  en développement.
+- Contrairement à Rails, une écriture dans le rôle reading n’est pas
+  refusée&nbsp;: `save`, `update`, `destroy`, le SQL brut de `DB.with`,
+  `DB.transaction` et chaque requête dans une transaction s’exécutent sur
+  le primaire, comme les tables du framework lui-même (jobs, cache,
+  limites de débit, flux) et les lectures avec `lock` (`FOR UPDATE`).
+  `DB.with_reading { |c| ... }` est du SQL brut qui suit le rôle.
+- `c.automatic_replica_reads = true` est le sélecteur de base de données
+  de Rails&nbsp;: une requête GET ou HEAD s’exécute dans le rôle reading, sauf
+  si la même session a fait une autre requête (une écriture) il y a moins
+  de `c.replica_read_delay` secondes (2.0)&nbsp;; l’heure est gardée dans la
+  session sous `_last_write`.
+- Un réplica est en retard sur son primaire&nbsp;: une lecture peut y manquer
+  une écriture qu’une autre session vient de faire.
+- Non proposés&nbsp;: plusieurs bases (plus d’un `connects_to` de Rails, des
+  shards), un réplica sur un autre adaptateur, `prevent_writes`.
 
 ## Mise à jour
 

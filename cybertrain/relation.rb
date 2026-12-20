@@ -973,6 +973,9 @@ module Cybertrain
     # Cast.time_or_nil takes either.
     def rows
       sql = to_sql
+      # A locking read (lock / FOR UPDATE) takes its lock on the primary.
+      return Cybertrain::DB.with { |c| c.execute_models(sql, @binds) } unless @lock.empty?
+
       Relation.select_models(sql, @binds)
     end
 
@@ -1110,14 +1113,15 @@ module Cybertrain
       nil
     end
 
-    # The rows of a SELECT as Hashes of raw cells.
+    # The rows of a SELECT as Hashes of raw cells. On the replica inside
+    # DB.connected_to(role: :reading) (DB.with_reading, D178).
     def self.select_rows(sql, binds)
-      Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      Cybertrain::DB.with_reading { |c| c.execute(sql, binds) }
     end
 
     # The rows of a SELECT for Model.from_row (Connection#execute_models).
     def self.select_models(sql, binds)
-      Cybertrain::DB.with { |c| c.execute_models(sql, binds) }
+      Cybertrain::DB.with_reading { |c| c.execute_models(sql, binds) }
     end
 
     # Runs an UPDATE, DELETE or INSERT and answers how many rows it changed.

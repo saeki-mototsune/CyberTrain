@@ -1,6 +1,6 @@
 ---
 description: "Faire tourner une application CyberTrain en plusieurs processus : rôles server, worker et feeds, processus sur un même port, serveurs sur MySQL."
-source_sha256: 8e39ba4e2e82abf6e48805730e8550c068cf95c5989e92019652cbe17890c0ec
+source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
 ---
 # Plusieurs processus et serveurs
 
@@ -107,8 +107,9 @@ serveur, avec autant de processus que ci-dessus.
   transaction reste ouverte plus de 10 s ne retient plus les flux des autres
   processus, et elle est livrée en retard, hors de l’ordre des id, avec un
   avertissement.
-- Un seul primaire&nbsp;: les réplicas et les grappes multi-primaires ne sont
-  pas pris en charge.
+- Un seul primaire&nbsp;: les grappes multi-primaires ne sont pas prises en
+  charge. Les réplicas en lecture le sont, pour les lectures des modèles
+  ([Réplicas en lecture](models.md#read-replicas)).
 
 Les réglages de MySQL eux-mêmes, `DATABASE_URL` et TLS compris, sont dans
 [Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql).

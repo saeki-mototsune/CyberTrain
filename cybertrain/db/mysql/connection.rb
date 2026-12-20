@@ -302,6 +302,18 @@ module Cybertrain
         ""
       end
 
+      # Makes the session refuse writes (SET SESSION TRANSACTION READ ONLY):
+      # a replica's (DB.connect_replica, docs/design.md D178). A session the
+      # driver reopens after a lost connection is not read-only again: the
+      # replica server's own read_only (or a user with SELECT only) is what
+      # holds then.
+      # @return [nil]
+      # @api private
+      def read_only!
+        exec_script("SET SESSION TRANSACTION READ ONLY")
+        nil
+      end
+
       # The binds as the session sends them (Session.wire_binds): nil,
       # Integer, Float and String as they are; true and false as 1 and 0; a
       # DB::Blob as the driver's Blob; a Time as its UTC text

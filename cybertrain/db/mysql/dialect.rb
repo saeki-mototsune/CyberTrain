@@ -35,6 +35,14 @@ module Cybertrain
 
         url
       end
+
+      # What DB.connect_replica opens: config.database_replica_url ("" for
+      # no replica).
+      # @param config [Cybertrain::Config]
+      # @return [String]
+      def self.replica_target(config)
+        config.database_replica_url
+      end
     end
 
     # Cybertrain::DB::Dialect (MySQL 8.0.19 or later: the upserts use the

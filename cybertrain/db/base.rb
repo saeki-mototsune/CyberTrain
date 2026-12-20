@@ -202,6 +202,105 @@ module Cybertrain
       current.with(&block)
     end
 
+    # DB.with for a read that may go to the replica: inside
+    # connected_to(role: :reading), with a replica connected and no
+    # transaction held by this thread, the block gets a replica connection
+    # (which refuses writes); otherwise this is DB.with. What Relation's
+    # SELECTs (Model.where, find, count, pluck ...) run through; DB.with
+    # itself, and so every write and the framework's own tables (jobs,
+    # cache, streams, leases), stays on the primary (docs/design.md D178).
+    # @yieldparam connection [DB::Connection]
+    # @return [Object] the block's value
+    # @api public
+    def self.with_reading(&block)
+      current = @pool
+      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      replica = @replica
+      return replica.with(&block) if !replica.nil? && DB.reading_role? && current.held_index < 0
+
+      current.with(&block)
+    end
+
+    # --- read replicas (docs/design.md D178) --------------------------------
+
+    @replica = nil
+
+    # The Thread.current key of the role connected_to set: 1 reading, 2
+    # writing, nil outside any connected_to (writing).
+    ROLE_KEY = :cybertrain_db_role
+
+    # Opens a pool on a read replica of the database (same adapter):
+    # connected_to(role: :reading) blocks read from it. Its connections
+    # refuse writes (Connection#read_only!). DB.connect and DB.disconnect
+    # close it.
+    # @param path [String] the SQLite file, or the MySQL URL, of the replica
+    # @param size [Integer]
+    # @return [DB::Pool]
+    # @api public
+    def self.connect_replica(path, size: 4)
+      disconnect_replica
+      made = Pool.new(path, size, true)
+      @replica = made
+      made
+    end
+
+    # Closes the replica's pool; reads go to the primary again.
+    # @return [nil]
+    # @api public
+    def self.disconnect_replica
+      replica = @replica
+      replica.close_all unless replica.nil?
+      @replica = nil
+      nil
+    end
+
+    # Whether a replica is connected.
+    # @return [Boolean]
+    # @api public
+    def self.replica_connected?
+      !@replica.nil?
+    end
+
+    # Runs the block with this thread in `role`, as Rails' connected_to:
+    # `:reading` sends model reads (Relation's SELECTs, DB.with_reading) to
+    # the replica, `:writing` back to the primary inside a reading block.
+    # Writes, DB.with and DB.transaction (and every query inside one) stay
+    # on the primary in either role; without a replica both roles use the
+    # primary. The block's value is answered.
+    # @param role [Symbol] :reading or :writing
+    # @return [Object] the block's value
+    # @raise [ArgumentError] for another role
+    # @api public
+    def self.connected_to(role: :writing)
+      unless role == :reading || role == :writing
+        raise ArgumentError, "connected_to takes role: :reading or :writing, not #{role.inspect}"
+      end
+
+      saved = Thread.current[ROLE_KEY]
+      Thread.current[ROLE_KEY] = role == :reading ? 1 : 2
+      begin
+        result = yield
+      ensure
+        Thread.current[ROLE_KEY] = saved
+      end
+      result
+    end
+
+    # Whether this thread is inside connected_to(role: :reading) (and not
+    # in a writing block nested in it).
+    # @return [Boolean]
+    # @api public
+    def self.reading_role?
+      Thread.current[ROLE_KEY] == 1
+    end
+
+    # :reading or :writing, as connected_to set it for this thread.
+    # @return [Symbol]
+    # @api public
+    def self.current_role
+      DB.reading_role? ? :reading : :writing
+    end
+
     # Whether the connection this thread's DB.with would use has a
     # transaction open: true inside a {DB.transaction} block (or after a
     # BEGIN run by hand in the same DB.with), false otherwise.
@@ -471,6 +570,7 @@ module Cybertrain
       current = @pool
       current.close_all unless current.nil?
       @pool = nil
+      disconnect_replica
     end
   end
 end

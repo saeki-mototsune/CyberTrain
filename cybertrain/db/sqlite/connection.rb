@@ -657,6 +657,16 @@ module Cybertrain
           "last statement #{(now - @last_sql_at).round(3)} s ago: #{@last_sql}"
       end
 
+      # Makes the connection refuse writes (`PRAGMA query_only`): a replica's
+      # (DB.connect_replica, docs/design.md D178). A write raises
+      # Cybertrain::DB::Error ("attempt to write a readonly database").
+      # @return [nil]
+      # @api private
+      def read_only!
+        exec_script("PRAGMA query_only = 1")
+        nil
+      end
+
       # Remembered column names for one SQL text, and which of the columns
       # are declared DATETIME (1) or not (0).
       class ColumnNames

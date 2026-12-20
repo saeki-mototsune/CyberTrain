@@ -1,6 +1,6 @@
 ---
 description: "以多个进程运行 CyberTrain 应用：server、worker 和 feeds 角色，一个端口上的多个进程，MySQL 上的多台服务器。"
-source_sha256: 8e39ba4e2e82abf6e48805730e8550c068cf95c5989e92019652cbe17890c0ec
+source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
 ---
 # 多个进程与服务器
 
@@ -53,7 +53,8 @@ systemd 单元见 [docs/deploy.en.md 的 “Running several processes”](../dep
 - 第一个用户：`--invite-only` 的设置令牌只存在于打印它的那个进程的内存中，所以请在增加服务器之前创建第一个用户（或运行 `./<app> user EMAIL`）。
 - 时钟：仍请开启 NTP；进程的时钟与数据库服务器的时钟偏差超过 5 秒时，会记录一条警告。
 - 进行广播的事务：请保持简短。事务保持打开超过 10 秒的广播不再阻挡其他进程的流，它会晚到、不按 id 顺序，并附带一条警告。
-- 一个主库：不支持副本和多主集群。
+- 一个主库：不支持多主集群。只读副本可用于模型读取
+  （[只读副本](models.md#read-replicas)）。
 
 MySQL 本身的设置（包括 `DATABASE_URL` 和 TLS）见[配置中的“MySQL”](configuration.md#mysql)。
 
