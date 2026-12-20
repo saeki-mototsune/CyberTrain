@@ -1,0 +1,7 @@
+ok   a server on this machine measures inside the dead band: the shared time is the process's
+ok   the measurement reads the server's clock
+ok   a measured offset moves the shared time and a local instant by the same seconds
+ok   an offset inside the dead band counts as none, in either direction
+ok   a travel holds the shared time whatever the offset
+ok   a lease taken on the shared clock holds for a host whose clock is ahead
+6 tests, 23 assertions, 0 failures

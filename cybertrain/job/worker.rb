@@ -1,5 +1,6 @@
 # Required by cybertrain/job.rb, after Store and Executor.
 require "cybertrain/error_reporter"
+require "cybertrain/shared_clock"
 
 module Cybertrain
   module Job
@@ -73,7 +74,7 @@ module Cybertrain
 
         Job.install!
         @heartbeat_stale = config.job_heartbeat_stale
-        now = Clock.now.to_i
+        now = SharedClock.shared_seconds
         requeued = Job.recover!(now, config.job_heartbeat_stale)
         Cybertrain.logger.warn("Requeued #{requeued} job(s) whose process stopped sending heartbeats") if requeued > 0
         keyed = Job.backfill_keys(now)
@@ -203,7 +204,7 @@ module Cybertrain
       def self.run_job_loop(index, generation)
         slice_from = Clock.monotonic
         while pool_live?(generation)
-          if claim_safely(Clock.now.to_i, index, generation)
+          if claim_safely(SharedClock.shared_seconds, index, generation)
             if Clock.monotonic - slice_from >= JOB_SLICE
               sleep JOB_YIELD
               slice_from = Clock.monotonic
@@ -267,7 +268,7 @@ module Cybertrain
       def self.run_heartbeat(generation)
         while pool_live?(generation)
           idle_wait(@heartbeat_interval, generation)
-          beat_safely(Clock.now.to_i) if pool_live?(generation)
+          beat_safely(SharedClock.shared_seconds) if pool_live?(generation)
         end
         # The heartbeat thread is never busy with a job, so it is the one
         # that notices a request_stop within WAIT_SLICE.

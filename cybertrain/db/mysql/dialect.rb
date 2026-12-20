@@ -296,6 +296,14 @@ module Cybertrain
           Cybertrain::DB::MySQL::DDL::TABLE_OPTIONS
       end
 
+      # Whether processes sharing this database may run on other hosts:
+      # yes, so SharedClock (D171) reads the server's clock, which every
+      # host then compares times with. SQLite: false.
+      # @return [Boolean]
+      def self.shared_clock?
+        true
+      end
+
       # The current time as Integer epoch microseconds (UTC), in SQL: the
       # session's time zone is +00:00, so UNIX_TIMESTAMP reads NOW(6) as UTC.
       # @return [String]

@@ -4,6 +4,7 @@ require "cybertrain/config"
 require "cybertrain/error_reporter"
 require "cybertrain/job"
 require "cybertrain/lease"
+require "cybertrain/shared_clock"
 require "cybertrain/time_zone"
 require "cybertrain/cron"
 require "cybertrain/i18n"
@@ -379,7 +380,7 @@ module Cybertrain
       return false if TASKS.empty? && !Job.handlers?
 
       prune_safely
-      schedule_all(Clock.now.to_i, config.scheduler_tz)
+      schedule_all(SharedClock.shared_seconds, config.scheduler_tz)
       # The thread's first tick that leads re-reads the table (run_due).
       @leader = false
       @lease_ttl = config.scheduler_lease_ttl
@@ -427,7 +428,7 @@ module Cybertrain
     end
 
     # Epoch seconds of the scheduler's last tick, 0 before the first. A
-    # health endpoint can compare it with `Clock.now.to_i`: a value older
+    # health endpoint can compare it with `SharedClock.shared_seconds`: a value older
     # than a few {Config#scheduler_interval}s means the loop is stuck in a
     # task (or not running).
     # @return [Integer]
@@ -814,7 +815,7 @@ module Cybertrain
 
     def self.run_loop(interval, generation)
       while @running && @generation == generation
-        run_due(Clock.now.to_i)
+        run_due(SharedClock.shared_seconds)
         sleep interval
       end
       nil

@@ -3,6 +3,7 @@ require "cybertrain/cast"
 require "cybertrain/clock"
 require "cybertrain/config"
 require "cybertrain/db/base"
+require "cybertrain/shared_clock"
 require "cybertrain/params"
 require "cybertrain/feature"
 
@@ -96,12 +97,14 @@ module Cybertrain
       nil
     end
 
-    # The current time as the cache sees it: {Clock.now} in epoch seconds,
-    # so a test moves it with `travel_to` / `travel` instead of sleeping.
+    # The current time as the cache sees it: {SharedClock.shared_seconds} in epoch
+    # seconds ({Clock.now} on SQLite and while a test travels), so a test
+    # moves it with `travel_to` / `travel` instead of sleeping, and hosts
+    # sharing a MySQL database agree on when an entry expires.
     # @return [Integer] epoch seconds
     # @api public
     def self.now
-      Clock.now.to_i
+      SharedClock.shared_seconds
     end
 
     # The value stored under `key`, or the block's value, which is then

@@ -62,8 +62,8 @@ module Cybertrain
       # the enqueuing thread's Scope: a request's, a parent job's, or "").
       def self.insert(kind, payload, run_at, key, request_id)
         ensure_installed
-        now = Clock.now.to_i
-        binds = Cast.binds(kind, payload, run_at, now, now, key, request_id)
+        now = SharedClock.shared_seconds
+        binds = Cast.binds(kind, payload, SharedClock.from_local(run_at), now, now, key, request_id)
         id = 0
         DB.with do |c|
           c.execute("INSERT INTO cybertrain_jobs (kind, payload, run_at, created_at, updated_at, concurrency_key, request_id) " \

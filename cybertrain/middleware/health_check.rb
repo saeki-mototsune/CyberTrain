@@ -1,5 +1,6 @@
 require "cybertrain/middleware"
 require "cybertrain/db/base"
+require "cybertrain/shared_clock"
 require "cybertrain/feature"
 
 module Cybertrain
@@ -72,7 +73,7 @@ module Cybertrain
       request = ctx.request
       return super unless request.path == @health_path && (request.get? || request.head?)
 
-      body = HealthCheck.problem(Clock.now.to_i, @worker_stale, @health_feeds, @feed_stale)
+      body = HealthCheck.problem(SharedClock.shared_seconds, @worker_stale, @health_feeds, @feed_stale)
       body = HealthCheck.app_problem(@health_checks, @check_timeout) if body.empty? && !@health_checks.empty?
       response = ctx.response
       response.status = body.empty? ? 200 : 503

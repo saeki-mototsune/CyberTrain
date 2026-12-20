@@ -6,6 +6,7 @@ require "cybertrain/cast"
 require "cybertrain/config"
 require "cybertrain/crypto"
 require "cybertrain/db/base"
+require "cybertrain/shared_clock"
 require "cybertrain/html"
 require "cybertrain/model"
 require "cybertrain/views"
@@ -83,7 +84,7 @@ module Cybertrain
       raise ArgumentError, "Stream.broadcast: invalid stream name #{stream.inspect}" unless Stream.valid_name?(stream)
 
       ensure_installed
-      binds = Cast.binds(stream, payload.to_s, Clock.now.to_i)
+      binds = Cast.binds(stream, payload.to_s, SharedClock.shared_seconds)
       return Stream.insert_message(binds) if DB::Dialect.stream_ids_in_commit_order?
 
       Stream.insert_tracked(binds)

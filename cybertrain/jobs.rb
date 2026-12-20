@@ -169,7 +169,7 @@ module Cybertrain
     # method) and calls Features.run_periodic, which calls the hook on the
     # Array element outside the block (NOTES rules 88 and 111).
     def self.every_periodic(index, task_name, interval)
-      Scheduler.every(interval, task_name) { Features.run_periodic(index, Clock.now.to_i) }
+      Scheduler.every(interval, task_name) { Features.run_periodic(index, SharedClock.shared_seconds) }
       nil
     end
   end

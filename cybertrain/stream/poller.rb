@@ -177,7 +177,7 @@ module Cybertrain
         mono = Clock.monotonic.to_i
         if mono - @last_prune >= PRUNE_INTERVAL
           @last_prune = mono
-          Stream.prune(Clock.now.to_i - retention)
+          Stream.prune(SharedClock.shared_seconds - retention)
         end
         nil
       rescue StandardError => e

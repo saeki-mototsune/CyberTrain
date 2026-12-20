@@ -211,6 +211,15 @@ module Cybertrain
         "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY)"
       end
 
+      # Whether processes sharing this database may run on other hosts,
+      # so that the framework's times are read from the database server's
+      # clock (SharedClock, D171): no, a SQLite file has one host, whose
+      # clock every process reads. MySQL: true.
+      # @return [Boolean]
+      def self.shared_clock?
+        false
+      end
+
       # The current time as Integer epoch microseconds (UTC), in SQL.
       # MySQL: CAST(UNIX_TIMESTAMP(NOW(6)) * 1000000 AS SIGNED).
       # @return [String]
