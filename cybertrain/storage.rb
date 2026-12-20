@@ -43,6 +43,7 @@ require "cybertrain/config"
 require "cybertrain/feature"
 require "cybertrain/middleware"
 require "cybertrain/http/uploaded_file"
+require "cybertrain/params"
 require "cybertrain/blob_store"
 
 module Cybertrain
@@ -340,9 +341,43 @@ module Cybertrain
     # @return [nil]
     # @api private
     def self.save_pending(record_type, record_id, name, files)
-      Storage.attachments_of(record_type, record_id, name).each { |a| a.purge }
-      files.each { |f| Storage.attach_file(record_type, record_id, name, f) }
+      # A blob a direct upload's signed id names again (an edit form that
+      # sends the attached blob's id back) is kept, not purged and attached.
+      kept = Array.new(0) { 0 }
+      files.each do |f|
+        kept << Storage.verified_id(f.original_filename) if Storage.blob_reference?(f)
+      end
+      Storage.attachments_of(record_type, record_id, name).each { |a| a.purge unless kept.include?(a.blob.id) }
+      held = Array.new(0) { 0 }
+      Storage.attachments_of(record_type, record_id, name).each { |a| held << a.blob.id }
+      files.each do |f|
+        next if Storage.blob_reference?(f) && held.include?(Storage.verified_id(f.original_filename))
+
+        Storage.attach_file(record_type, record_id, name, f)
+      end
       nil
+    end
+
+    # Whether `file` names a blob by its signed id (Params#attachable from
+    # a direct upload) instead of carrying bytes.
+    # @param file [UploadedFile]
+    # @return [Boolean]
+    # @api private
+    def self.blob_reference?(file)
+      file.declared_content_type == Cybertrain::SIGNED_BLOB_ID_TYPE && file.body_bytes.empty?
+    end
+
+    # The blob a reference names.
+    # @param file [UploadedFile]
+    # @return [Storage::Blob]
+    # @raise [Storage::Error] for a signed id that does not verify, or a
+    #   blob that is gone
+    # @api private
+    def self.referenced_blob(file)
+      blob = Blob.find_signed(file.original_filename)
+      raise Error, "the signed blob id does not verify or names no blob" if blob.id == 0
+
+      blob
     end
 
     # Stores `file` as a new blob and attaches it to the record.
@@ -351,7 +386,7 @@ module Cybertrain
     def self.attach_file(record_type, record_id, name, file)
       raise Error, "cannot attach #{name} to a record that is not saved" if record_id == 0
 
-      blob = Blob.create_and_upload!(file)
+      blob = Storage.blob_reference?(file) ? Storage.referenced_blob(file) : Blob.create_and_upload!(file)
       now = Model.now_string
       DB.with do |c|
         c.execute("INSERT INTO active_storage_attachments (name, record_type, record_id, blob_id, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -495,3 +530,4 @@ end
 require "cybertrain/storage/service"
 require "cybertrain/storage/attachment"
 require "cybertrain/storage/endpoint"
+require "cybertrain/storage/direct_upload"

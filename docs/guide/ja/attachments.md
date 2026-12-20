@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: fb64185f1c0f2662844bdf8dbf39160403b04a1c493443448a2f1e1acabf9fe1
+source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
 ---
 # 添付ファイルとリッチテキスト
 
@@ -46,7 +46,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
-- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、ダイレクトアップロード、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
+- (まだ)提供しないもの：variant と解析(`metadata` は `{"identified":true}`)、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入、`multiple: true` のファイルフィールド(フォームは 1 フィールドに 1 ファイル)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
 
 ## S3 互換ストレージ
@@ -67,6 +67,43 @@ Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
 - `url_for(user.avatar)` は引き続き Rails のリダイレクト用パスを返します。アプリケーションはそこに、`url_expires_in:` 秒(300)有効な署名付き GET への 302 で答え、型と disposition はストアが送ります。ファイルはそのあとバケットのオリジンから配信されます。`/proxy/` のパスは、Rails のプロキシモードと同じく、バイト列をアプリケーション経由で送ります。
 - S3 が拒否したステータスは `Cybertrain::Storage::Error`(操作、ステータス、S3 のエラーコード)を、ネットワークの失敗は `Cybertrain::HttpClient::Error` を発生させます。ダウンロードは `max_body:`(100 MiB)までメモリに保持されます。
 - 提供しないもの：Rails の `config/storage.yml`(サービスは config/app.rb に Ruby で書きます)、ミラー、公開(署名なし)URL。
+
+### ダイレクトアップロード
+
+```ruby
+# config/app.rb
+Cybertrain::Storage.direct_uploads = true
+```
+
+```sh
+cybertrain importmap pin @rails/activestorage
+```
+
+```js
+// app/javascript/application.js
+import * as ActiveStorage from "@rails/activestorage"
+ActiveStorage.start()
+```
+
+```erb
+<%= form_with model: @user do |f| %>
+  <%= f.file_field :avatar, direct_upload: true %>
+<% end %>
+```
+
+```ruby
+# コントローラー：フィールドには blob の署名付き ID が入る(JavaScript が無効ならファイル)
+@user.avatar = params.nested(:user).attachable(:avatar)
+@user.save
+```
+
+ダイレクトアップロードを有効にすると、Rails 自身の `@rails/activestorage` の JavaScript が、フォームの送信前に選ばれたファイルをストレージへ送り、フォームは新しい blob の署名付き ID だけを運びます。エンドポイントは Rails のものです。
+
+- `POST /rails/active_storage/direct_uploads` はファイルの名前、型、サイズ、MD5 を受け取って blob の行を作り、`signed_id` とバイト列の送り先を含む blob の JSON を返します。セッションと CSRF のチェックの後で動くので、リクエストにはページのトークンが要ります(JavaScript が `csrf_meta_tags` から送ります)。ファイル名がない、サイズが整数でないか `Cybertrain::Storage.direct_upload_max_bytes`(100 MiB)を超える、チェックサムが MD5 でない、のいずれかなら 422 で断ります。
+- ディスクのサービスでは、バイト列をアプリケーションの `/rails/active_storage/disk/<token>` に PUT します。トークンはその blob 用に署名され、5 分で切れます。本文は、blob を説明したときのサイズ、MD5、Content-Type と一致しなければならず(違えば 422)、`c.max_body_bytes` に収まる必要があります。保存される content type は、フォームからのアップロードと同じく、バイト列が示す型になります。
+- `S3Service` では、ブラウザは長さ、MD5、型を署名した署名付き URL(`url_expires_in:` の間有効)でバケットに PUT するので、バケットはそのバイト列しか受け付けません。バケットには、アプリケーションのオリジンからの PUT を `Content-Type` と `Content-MD5` ヘッダー付きで許す CORS ルールが要ります。
+- `params.attachable(:avatar)` は、アップロードされたファイルか、フォームが送った署名付き ID で blob を指すファイルを返します。保存時にバイト列をコピーせずに添付します。検証できない署名付き ID は保存時に `Cybertrain::Storage::Error` を投げます。そのまま送り返された場合(編集フォーム)、添付済みの blob はそのまま残ります。
+- Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま残り、未添付の blob を消す仕組みはまだありません。
 
 ## リッチテキスト
 

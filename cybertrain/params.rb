@@ -19,6 +19,12 @@ require "cybertrain/http/parameter_filter"
 require "cybertrain/http/extra_faults"
 
 module Cybertrain
+  # The declared content type of the file Params#attachable makes for a
+  # signed blob id: Storage reads such a file as a reference to the blob,
+  # not as bytes (docs/design.md D176). A module constant: one in the
+  # reopened Params class is not found under Spinel.
+  SIGNED_BLOB_ID_TYPE = "application/x-cybertrain-signed-blob-id"
+
   # The request parameters, {Controller#params} in an action and `params`
   # in a template. They come from the query string, a urlencoded form body
   # and the route's segments (`:id`, `:article_id`), later sources winning.
@@ -46,6 +52,26 @@ module Cybertrain
     # message as plain text.
     # @api public
     class ParameterMissing < StandardError
+    end
+
+    # The file a form sent under `key` for an attachment: the uploaded file,
+    # or, from a direct upload (`f.file_field :avatar, direct_upload: true`,
+    # where the browser sends the file to storage itself and the form only
+    # the blob's signed id), a file that names that blob. nil when neither
+    # came. `user.avatar = params.nested(:user).attachable(:avatar)` attaches
+    # either at the save. A signed id is checked when it is attached
+    # (Storage::Error for one that does not verify).
+    # @param key [String, Symbol]
+    # @return [UploadedFile, nil]
+    # @api public
+    def attachable(key)
+      file = upload(key)
+      return file unless file.nil?
+
+      value = self[key]
+      return nil if value.nil? || value.empty?
+
+      UploadedFile.new(value, Cybertrain::SIGNED_BLOB_ID_TYPE, "".b)
     end
 
     # The nested parameters under `key` (`article[...]`), which must be

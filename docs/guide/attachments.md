@@ -69,7 +69,7 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
 - The stored content type is the one the bytes show when they show one,
   else the client's.
 - Not offered (yet): variants and analysis (`metadata` holds
-  `{"identified":true}`), direct uploads, a service per attachment
+  `{"identified":true}`), a service per attachment
   (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
   assigned through `new` or `update` attributes, and `multiple: true` file
   fields (a form sends one file per field). Signed ids are this
@@ -114,6 +114,68 @@ changes it), so a bucket and a database Rails wrote are read as they are.
   `max_body:` (100 MiB).
 - Not offered: Rails' `config/storage.yml` (the service is Ruby in
   config/app.rb), mirrors, and public (unsigned) URLs.
+
+### Direct uploads
+
+```ruby
+# config/app.rb
+Cybertrain::Storage.direct_uploads = true
+```
+
+```sh
+cybertrain importmap pin @rails/activestorage
+```
+
+```js
+// app/javascript/application.js
+import * as ActiveStorage from "@rails/activestorage"
+ActiveStorage.start()
+```
+
+```erb
+<%= form_with model: @user do |f| %>
+  <%= f.file_field :avatar, direct_upload: true %>
+<% end %>
+```
+
+```ruby
+# the controller: the field holds the blob's signed id, or a file when JavaScript is off
+@user.avatar = params.nested(:user).attachable(:avatar)
+@user.save
+```
+
+With direct uploads on, Rails' own `@rails/activestorage` JavaScript sends
+the chosen file to storage before the form is submitted, and the form
+carries only the new blob's signed id. The endpoints are Rails':
+
+- `POST /rails/active_storage/direct_uploads` takes the file's name, type,
+  size and MD5, creates the blob row and answers its JSON with
+  `signed_id` and where to send the bytes. It runs after the session and
+  the CSRF check, so the request needs the page's token, which the
+  JavaScript sends from `csrf_meta_tags`. A description without a
+  filename, with a size that is not a whole number or over
+  `Cybertrain::Storage.direct_upload_max_bytes` (100 MiB), or with a
+  checksum that is not an MD5 is refused with 422.
+- With the disk service the bytes are PUT to the application at
+  `/rails/active_storage/disk/<token>`, a token signed for that blob that
+  expires after five minutes. The body must have the size, MD5 and
+  Content-Type the blob was described with (422 otherwise), and must fit in
+  `c.max_body_bytes`. The stored content type becomes the one the bytes
+  show, as for a form upload.
+- With `S3Service` the browser PUTs to the bucket with a presigned URL
+  (good for `url_expires_in:`) that signs the length, MD5 and type, so the
+  bucket takes only those bytes. The bucket needs a CORS rule that allows
+  PUT from the application's origin with the `Content-Type` and
+  `Content-MD5` headers.
+- `params.attachable(:avatar)` answers the uploaded file, or a file that
+  names the blob by the signed id the form sent; the save attaches it
+  without copying the bytes. A signed id that does not verify raises
+  `Cybertrain::Storage::Error` at the save. Sent back unchanged (an edit
+  form), the blob already attached stays.
+- The endpoints are off by default, unlike Rails, where the route is always
+  there: once on, anyone who can load a form can create blobs. A blob whose
+  form is never submitted stays unattached; nothing purges unattached blobs
+  yet.
 
 ## Rich text
 

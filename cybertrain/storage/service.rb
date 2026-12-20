@@ -50,6 +50,19 @@ module Cybertrain
       # @param filename [String] the sanitised name for Content-Disposition
       # @return [String]
       def redirect_url(blob, disposition, filename) = ""
+
+      # Where a browser sends a direct upload's bytes for `blob` (D176):
+      # "" when the service takes none.
+      # @param blob [Storage::Blob]
+      # @return [String]
+      def direct_upload_url(blob) = ""
+
+      # The headers the browser sends with those bytes.
+      # @param blob [Storage::Blob]
+      # @return [Hash{String => String}]
+      def direct_upload_headers(blob)
+        { "Content-Type" => blob.content_type }
+      end
     end
 
     # The disk: Rails' Disk service layout under Config#storage_root.
@@ -64,6 +77,13 @@ module Cybertrain
       def download_bytes(key) = Storage.read_file(key)
 
       def delete_bytes(key) = Storage.delete_file(key)
+
+      # The application's own PUT path with a signed token
+      # (Storage.receive_disk_upload), good for DIRECT_UPLOAD_EXPIRES_IN.
+      def direct_upload_url(blob)
+        expires = Cybertrain::Clock.now.to_i + DIRECT_UPLOAD_EXPIRES_IN
+        "#{DISK_PREFIX}#{Storage.disk_token(blob, expires)}"
+      end
     end
 
     @service = DiskService.new

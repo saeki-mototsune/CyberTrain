@@ -158,6 +158,26 @@ module Cybertrain
         "#{query}&X-Amz-Signature=#{SigV4.signature(secret, amz_date, region, canonical)}"
       end
 
+      # The query string of a presigned PUT for a direct upload: the
+      # browser's Content-Length, Content-MD5 and Content-Type are signed
+      # with the host, so the bucket takes only those bytes (D176).
+      # @return [String]
+      def self.presigned_put_query(access_key, secret, region, host, path, amz_date, expires, token,
+                                   content_type, byte_size, checksum)
+        pairs = Array.new(0) { Array.new(0) { "" } }
+        pairs << [+"X-Amz-Algorithm", +ALGORITHM]
+        pairs << [+"X-Amz-Credential", "#{access_key}/#{SigV4.credential_scope(amz_date, region)}"]
+        pairs << [+"X-Amz-Date", amz_date]
+        pairs << [+"X-Amz-Expires", expires.to_s]
+        pairs << [+"X-Amz-Security-Token", token] unless token.empty?
+        pairs << [+"X-Amz-SignedHeaders", +"content-length;content-md5;content-type;host"]
+        query = SigV4.canonical_query(pairs)
+        headers = [[+"content-length", byte_size.to_s], [+"content-md5", checksum], [+"content-type", content_type],
+                   [+"host", host]]
+        canonical = SigV4.canonical_request("PUT", path, query, headers, UNSIGNED_PAYLOAD)
+        "#{query}&X-Amz-Signature=#{SigV4.signature(secret, amz_date, region, canonical)}"
+      end
+
       # Now ({Clock.now}, so travel_to moves it), as SigV4 writes it.
       # @return [String]
       def self.amz_now
@@ -271,6 +291,19 @@ module Cybertrain
         extra = [[+"response-content-disposition", UploadedFile.content_disposition(disposition, filename)],
                  [+"response-content-type", type]]
         presigned_url(blob.key, extra, SigV4.amz_now)
+      end
+
+      # A presigned PUT of the blob's bytes, good for url_expires_in.
+      def direct_upload_url(blob)
+        path = object_path(blob.key)
+        query = SigV4.presigned_put_query(@access_key_id, @secret_access_key, @region, @host, path, SigV4.amz_now,
+                                          @url_expires_in, @session_token, blob.content_type, blob.byte_size,
+                                          blob.checksum)
+        "#{@endpoint}#{path}?#{query}"
+      end
+
+      def direct_upload_headers(blob)
+        { "Content-Type" => blob.content_type, "Content-MD5" => blob.checksum }
       end
 
       # A presigned GET URL of `key` signed at `amz_date`.

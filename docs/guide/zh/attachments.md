@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: fb64185f1c0f2662844bdf8dbf39160403b04a1c493443448a2f1e1acabf9fe1
+source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
 ---
 # 附加文件与富文本
 
@@ -46,7 +46,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
 - `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
-- （暂）不提供：变体和分析（`metadata` 为 `{"identified":true}`）、直接上传、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
+- （暂）不提供：变体和分析（`metadata` 为 `{"identified":true}`）、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
 
 ## 兼容 S3 的存储
@@ -67,6 +67,43 @@ Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
 - `url_for(user.avatar)` 仍然给出 Rails 的重定向路径；应用对它返回 302，指向一个在 `url_expires_in:` 秒（300）内有效的预签名 GET，类型和 disposition 由存储发送。之后文件从存储桶的源提供。`/proxy/` 路径则像 Rails 的代理模式一样，经由应用发送字节。
 - S3 拒绝的状态会抛出 `Cybertrain::Storage::Error`（操作、状态和 S3 的错误码）；网络失败会抛出 `Cybertrain::HttpClient::Error`。下载内容保存在内存中，最多 `max_body:`（100 MiB）。
 - 不提供：Rails 的 `config/storage.yml`（服务在 config/app.rb 中用 Ruby 写）、镜像，以及公开（未签名）URL。
+
+### 直接上传
+
+```ruby
+# config/app.rb
+Cybertrain::Storage.direct_uploads = true
+```
+
+```sh
+cybertrain importmap pin @rails/activestorage
+```
+
+```js
+// app/javascript/application.js
+import * as ActiveStorage from "@rails/activestorage"
+ActiveStorage.start()
+```
+
+```erb
+<%= form_with model: @user do |f| %>
+  <%= f.file_field :avatar, direct_upload: true %>
+<% end %>
+```
+
+```ruby
+# 控制器：字段中是 blob 的签名 id（JavaScript 关闭时是文件）
+@user.avatar = params.nested(:user).attachable(:avatar)
+@user.save
+```
+
+开启直接上传后，Rails 自己的 `@rails/activestorage` JavaScript 会在表单提交前把选中的文件发送到存储，表单只携带新 blob 的签名 id。端点与 Rails 相同：
+
+- `POST /rails/active_storage/direct_uploads` 接收文件的名称、类型、大小和 MD5，创建 blob 行，并返回包含 `signed_id` 和字节发送地址的 blob JSON。它在会话和 CSRF 检查之后运行，因此请求需要页面的令牌（JavaScript 从 `csrf_meta_tags` 读取并发送）。没有文件名、大小不是整数或超过 `Cybertrain::Storage.direct_upload_max_bytes`（100 MiB）、或校验和不是 MD5 的描述会以 422 拒绝。
+- 使用磁盘服务时，字节通过 PUT 发送到应用的 `/rails/active_storage/disk/<token>`，令牌为该 blob 签名，五分钟后过期。请求体的大小、MD5 和 Content-Type 必须与描述 blob 时一致（否则 422），并且必须在 `c.max_body_bytes` 之内。保存的内容类型与表单上传一样，取字节所显示的类型。
+- 使用 `S3Service` 时，浏览器用签名了长度、MD5 和类型的预签名 URL（在 `url_expires_in:` 期间有效）PUT 到存储桶，因此存储桶只接受这些字节。存储桶需要一条 CORS 规则，允许来自应用源的、带 `Content-Type` 和 `Content-MD5` 头的 PUT。
+- `params.attachable(:avatar)` 返回上传的文件，或一个通过表单发送的签名 id 指向 blob 的文件；保存时附加它而不复制字节。无法验证的签名 id 会在保存时抛出 `Cybertrain::Storage::Error`。原样发回时（编辑表单），已附加的 blob 保持不变。
+- 与路由始终存在的 Rails 不同，这些端点默认关闭：一旦开启，任何能打开表单的人都能创建 blob。表单从未提交的 blob 会一直保持未附加状态；目前还没有清除未附加 blob 的机制。
 
 ## 富文本
 

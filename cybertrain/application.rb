@@ -453,7 +453,10 @@ module Cybertrain
 
     def build_stack
       c = @config
-      app = @router
+      # A loaded subsystem's middleware that needs the session and the CSRF
+      # check (Features.wrap_router: with cybertrain/storage, the direct
+      # upload endpoint), innermost.
+      app = Features.wrap_router(@router, c)
       app = CsrfProtection.new(app, c.csrf_exempt_prefixes) if c.csrf
       app = SessionStore.new(app, secret: c.resolve_secret!, cookie_name: c.session_cookie_name,
                                   max_age: c.session_max_age, secure: c.secure_cookies?,
