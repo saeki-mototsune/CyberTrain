@@ -19,6 +19,12 @@ require "cybertrain/http/parameter_filter"
 require "cybertrain/http/extra_faults"
 
 module Cybertrain
+  # The declared content type of the file Params#attachable makes for a
+  # signed blob id: Storage reads such a file as a reference to the blob,
+  # not as bytes (docs/design.md D176). A module constant: one in the
+  # reopened Params class is not found under Spinel.
+  SIGNED_BLOB_ID_TYPE = "application/x-cybertrain-signed-blob-id"
+
   # The request parameters, {Controller#params} in an action and `params`
   # in a template. They come from the query string, a urlencoded form body
   # and the route's segments (`:id`, `:article_id`), later sources winning.
@@ -40,12 +46,6 @@ module Cybertrain
   #     params.require(:article).permit(:title, :body)
   #   end
   # @api public
-  # The declared content type of the file Params#attachable makes for a
-  # signed blob id: Storage reads such a file as a reference to the blob,
-  # not as bytes (docs/design.md D176). A module constant: one in the
-  # reopened Params class is not found under Spinel.
-  SIGNED_BLOB_ID_TYPE = "application/x-cybertrain-signed-blob-id"
-
   class Params
     # Raised by {Params#require} and {Params#expect}. Unless a
     # `rescue_from` handles it, the request is answered with 400 and the
