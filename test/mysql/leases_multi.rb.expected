@@ -1,0 +1,3 @@
+ok   a task longer than the scheduler's lease never runs in two processes at once
+ok   one process runs a feed; another takes it over once the first is killed
+2 tests, 7 assertions, 0 failures

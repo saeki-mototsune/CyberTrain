@@ -1,2 +1,3 @@
 ok   a feed runs through Background next to the whole framework
-1 tests, 8 assertions, 0 failures
+ok   one process at a time runs a feed: a standby takes it over, and a lost lease disconnects (D174)
+2 tests, 23 assertions, 0 failures

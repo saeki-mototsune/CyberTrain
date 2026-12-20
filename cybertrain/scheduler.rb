@@ -108,6 +108,11 @@ module Cybertrain
     @started_at = 0
     # Config#scheduler_lease_ttl, copied by start! (the default until then).
     @lease_ttl = 30
+    # Moves when a task starts and when it ends; the renewer thread of a
+    # task runs while it holds the value it started with.
+    @renew_token = 0
+    # Whether the running task's renewer found the lease taken.
+    @renew_lost = false
     # The `now` of the last tick that ran Job.recover!; 0 for none.
     @last_recovery = 0
 
@@ -504,7 +509,8 @@ module Cybertrain
             following = schedule_next(task, now)
             task.task_last_run = now
             task.task_next_run = following > 0 ? following : -1
-            run_task(task)
+            leader = run_task_leased(task, now, started)
+            @leader = leader
             record_safely(task, following > 0 ? following : due, now)
             ran += 1
           else
@@ -608,6 +614,67 @@ module Cybertrain
     rescue StandardError => e
       Cybertrain.logger.error("Job recovery: #{e.class.name}: #{e.message}")
       0
+    end
+
+    # run_task while a renewer thread keeps the lease (D174): a task that
+    # runs longer than the lease's ttl no longer lets another process take
+    # the lease over and start the next due task beside it. The renewer
+    # renews every third of the ttl and stops with the task. Answers
+    # whether this process still leads: false when a renewal found the
+    # lease taken (the database was unreachable for longer than the ttl),
+    # which is logged, so the tick runs no further task. Renewals use the
+    # tick's clock, as the renewal before each task does: `now` (the
+    # shared clock's, D171) plus the monotonic time since `started`.
+    def self.run_task_leased(task, now, started)
+      @renew_token += 1
+      token = @renew_token
+      @renew_lost = false
+      renewer = spawn_renewer(token, now, started)
+      begin
+        run_task(task)
+      ensure
+        @renew_token += 1
+        join_renewer(renewer)
+      end
+      !@renew_lost
+    end
+
+    # Through a method, so the closure captures the parameter (NOTES rule
+    # 21).
+    def self.spawn_renewer(token, now, started)
+      Thread.new { Scheduler.renew_loop(token, now, started) }
+    end
+
+    # Renews the lease every third of its ttl (at least each second) until
+    # the task ends ({@renew_token} moves), checking a fifth of a second
+    # at a time so the end is seen at once.
+    def self.renew_loop(token, now, started)
+      every = @lease_ttl / 3.0
+      every = 1.0 if every < 1.0
+      waited = 0.0
+      while @renew_token == token
+        sleep 0.2
+        waited += 0.2
+        next if waited < every
+
+        waited = 0.0
+        next if @renew_token != token
+        next if acquire_safely(now + (Clock.monotonic - started).to_i)
+
+        unless @renew_lost
+          @renew_lost = true
+          Cybertrain.logger.warn("Scheduler lease lost while a task ran; another process may run the next tasks")
+        end
+      end
+      nil
+    end
+
+    # Thread#join with its rescue in a plain method (NOTES rules 32/45).
+    def self.join_renewer(thread)
+      thread.join(2.0)
+      nil
+    rescue Exception
+      nil
     end
 
     # Runs one task (run_task_body) with the task's log Scope
