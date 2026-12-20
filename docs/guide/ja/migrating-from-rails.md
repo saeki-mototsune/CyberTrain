@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
+source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 ---
 # Rails からの移行
 
@@ -27,7 +27,7 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 <!-- list: points -->
 - CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行時の `method_missing` や `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
 - データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
-- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `constraints` と `mount`、セーブポイント、Active Storage のバリアント、メーラーのプレビュー、そして cybertrain-rails のプロキシ越しの WebSocket です。
+- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロード、そして cybertrain-rails のプロキシ越しの WebSocket です。
 
 ## 段階移行
 
@@ -73,6 +73,8 @@ end
 ```
 
 パスはそのまま転送されるので、CyberTrain アプリケーション自身の `config/routes.rb` は同じパスを書きます（`resources :articles`）。`cybertrain` のルートは Rails のルートなので、`bin/rails routes` に表示され、そこへリンクする Rails のビューのためのパスヘルパー（`articles_path`）があり、`scope` や Rails の `constraints` の中でも使えます。
+
+プロキシした応答にも、Rails がコントローラーの応答に加えるヘッダーが付きます：アプリケーションの `config.action_dispatch.default_headers` のうち、CyberTrain サーバーが自分では送らなかったものです。プロキシはボディをストリーミングするので、ルートを `etag: true` で書かない限り（`cybertrain` ブロックの中の `get "/api/v1/rates", etag: true`）応答に `ETag` はありません。書けば Rails が `config.cybertrain.etag_max_bytes`（1 MiB）までのボディからダイジェストを作り、一致する `If-None-Match` に 304 で答えます。
 
 ### データベースを共有する
 
@@ -161,6 +163,8 @@ bin/rails ctrain:server     # 127.0.0.1:3100 で dist/ctrain server
 
 バイナリは設定を環境変数から読みます（[設定](configuration.md)）。`config.cybertrain.env` は変数を追加でき、`CYBERTRAIN_SECRET_KEY_BASE` を Rails 自身のシークレットから導くこともできます。サーバーに届かないとき、プロキシは Rails の中で 502 か 503 を raise します。`config.cybertrain.on_unreachable` を使えば代わりに応答したり、`GET` をルートの後ろに書いた Rails のコントローラーに回したりできます。
 
+Rails のホストが複数あるときは、それぞれのホストが自分の CyberTrain サーバーを横で動かします。MySQL ならそれらのサーバーはジョブ、ストリーム、定期タスク、フィードを 1 つのアプリケーションとして共有します。SQLite ではデータベースは 1 つのホストの上のファイルなので、ホストは 1 つにしてください（[複数のプロセスとサーバー](scaling.md)）。
+
 ### 移行を終える
 
 最後のパスを CyberTrain に向けると、Rails はリクエストを転送し、マイグレーションを実行するだけになります。CyberTrain だけで終えるには：
@@ -205,6 +209,8 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 - Action Cable と Turbo Streams のブロードキャストは、ヘルパーの名前はそのままで、Server-Sent Events か WebSocket の上で動きます（[リアルタイム](realtime.md)）。
 - `Net::HTTP` と Faraday の呼び出しは `Cybertrain::HttpClient` になります（[外向きの HTTP](external-services.md#outbound-http)）。
 
+`has_one_attached`、`has_many_attached`、`has_rich_text` は Rails の Active Storage と Action Text のテーブル、そして Rails のディスクサービスや S3 サービスが保存したファイルをそのまま読み書きします（[添付ファイルとリッチテキスト](attachments.md)）。Action Mailbox のメールボックスとリレーのイングレスも Rails のテーブルのまま移せます（[メールを受け取る](external-services.md#receiving-e-mail)）。
+
 ### テスト
 
 Rails の minitest のクラスはおおむねそのまま持ち込めます。`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、フィクスチャ、`assert_select`、時間の移動があり、`cybertrain test` がそれらをコンパイルして実行します（[アプリのテスト](testing.md)）。モデルとインテグレーションのテストは、それが対象とするコードと一緒に移します。RSpec の spec はテストクラスとして書き直します。
@@ -247,7 +253,7 @@ end
 ```
 
 <!-- list: points -->
-- ルート：ネストしたブロックはマッパーを受け取ります（`resources :posts do |posts| posts.resources :comments end`）。`constraints`、`mount`、グロブセグメントはありません（[ルーティング](requests.md#routing)）。
+- ルート：ネストしたブロックはマッパーを受け取ります（`resources :posts do |posts| posts.resources :comments end`）。制約はラムダではなく `matches?` を持つクラスで書き、`mount` はありません（[ルーティング](requests.md#routing)）。
 - コントローラー：`def new` は `def new_action` です。コールバックのブロックはコントローラーを受け取ります（`before_action { |c| c.do_thing }`）。コンサーンは `app/controllers/concerns` に置き、ビルド時に展開されます（[コンサーン](requests.md#concerns-and-helper_method)）。
 - モデル：カラムと外部キーからの関連付けは `db/schema.rb` から来るので、モデルのファイルにはバリデーション、スコープ、コールバック、メソッドを書きます。`class Article` にスーパークラスは要りません。値を返すクエリには型付きの形（`pluck_int`、`maximum_int`）があり、Time の範囲は `where_between` です（[`where` の先のクエリ](models.md#querying-beyond-where)）。
 - ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。

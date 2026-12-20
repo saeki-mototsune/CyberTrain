@@ -263,7 +263,7 @@
     <ul class="points">
       <li><strong>SQLite 需要虚拟机。</strong>任务或实例启动时磁盘是空的，而 SQLite 文件不能放在网络文件系统上（EFS、Filestore、Cloud Storage 挂载）：应用以 WAL 模式运行 SQLite，WAL 在那里无法工作。用 Kamal 把 SQLite 应用部署到虚拟机上，如第 03 步所示；在 Google Cloud 上就是一台 Compute Engine 实例。</li>
       <li><strong>在 Fargate 或 Cloud Run 上使用 MySQL：</strong><code>cybertrain new blog --database=mysql</code>，并把 <code>DATABASE_URL</code> 作为密钥传入。<a href="guide/configuration.html#mysql">MySQL</a>。</li>
-      <li><strong>只运行一份。</strong>在 MySQL 上，作业、流、租约和定时任务只在一个进程内得到保证。在 Fargate 上，期望数量设为 1，并用 <code>minimumHealthyPercent=0</code> 让旧任务先停止、新任务再启动；在 Cloud Run 上，实例最小值和最大值都设为 1，并始终分配 CPU，因为 Web 进程也运行作业。</li>
+      <li><strong>先运行一份，MySQL 上可以增加。</strong>这些步骤只运行一份：在 Fargate 上期望数量设为 1，在 Cloud Run 上实例最小值和最大值都设为 1，并始终分配 CPU，因为 Web 进程也运行作业。在 MySQL 上，多份副本可以共享数据库：规划好连接数、上传的文件和第一个用户之后再增加数量。<a href="guide/scaling.html">多个进程与服务器</a>。</li>
       <li><strong>健康检查是端口 3000 上的 <code>/up</code>，</strong>用于负载均衡器的目标组和 Cloud Run 的启动探针。镜像在开始服务前运行 <code>./blog migrate</code>。</li>
       <li><strong>在与服务器相同的 CPU 上构建。</strong>Cloud Run 运行 x86-64 镜像；Fargate 接受 x86-64 或 arm64，由任务定义指定。</li>
     </ul>

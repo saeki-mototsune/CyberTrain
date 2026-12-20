@@ -1,6 +1,6 @@
 ---
-description: "Les sorties de CyberTrain : HTTP avec HttpClient (flux, gzip, Server-Sent Events), flux WebSocket.subscribe et e-mail avec Mailer."
-source_sha256: 4ca9cfbb1f0394ba3ab009c821a9c553bd460c9f569dd1d78c6c1d5e9edb7009
+description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
+source_sha256: 506dc77da3f23868e319533f853cf0095aab8358b46522795a4fde3d872aa004
 ---
 # HTTP sortant, flux WebSocket et e-mail
 

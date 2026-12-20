@@ -40,9 +40,8 @@ Check these before either path:
   parts that need it in Rails.
 - What Rails has and CyberTrain leaves out is listed in
   [Differences from Rails](how-it-works.md#differences-from-rails): among
-  others, Rack middleware, `constraints` and `mount` in the routes,
-  savepoints, Active Storage variants, mailer previews, and WebSocket
-  through the cybertrain-rails proxy.
+  others, Rack middleware, `mount` in the routes, Active Storage variants
+  and direct uploads, and WebSocket through the cybertrain-rails proxy.
 
 ## Incremental migration
 
@@ -109,6 +108,14 @@ The path is forwarded unchanged, so the CyberTrain application's own
 `cybertrain` route is a Rails route, it shows in `bin/rails routes`, has a
 path helper (`articles_path`) for the Rails views that link to it, and works
 inside `scope` and Rails' `constraints`.
+
+A proxied response gets the headers Rails adds to a controller's: each of
+the application's `config.action_dispatch.default_headers` that the
+CyberTrain server did not send itself. The proxy streams the body, so a
+response has no `ETag` unless its route is drawn with `etag: true`
+(`get "/api/v1/rates", etag: true` in a `cybertrain` block): Rails then
+digests a body up to `config.cybertrain.etag_max_bytes` (1 MiB) and
+answers a matching `If-None-Match` with a 304.
 
 ### Share the database
 
@@ -236,6 +243,11 @@ server cannot be reached, the proxy raises a 502 or 503 inside Rails, and
 `config.cybertrain.on_unreachable` can answer instead, or pass a `GET` on to
 the Rails controller drawn after the route.
 
+With several Rails hosts, each runs its own CyberTrain server beside it.
+On MySQL those servers share jobs, streams, scheduled tasks and feeds as one
+application; on SQLite the database is a file on one host, so keep to one
+([Several processes and servers](scaling.md)).
+
 ### Finish the move
 
 Once the last path is routed to CyberTrain, Rails only forwards requests and
@@ -326,6 +338,12 @@ Each of these is a subsystem the application requires in `bin/<app>.rb`
 - `Net::HTTP` and Faraday calls become `Cybertrain::HttpClient`
   ([Outbound HTTP](external-services.md#outbound-http)).
 
+`has_one_attached`, `has_many_attached` and `has_rich_text` read and
+write Rails' Active Storage and Action Text tables, and the files Rails'
+disk or S3 service stored ([Attached files and rich text](attachments.md));
+Action Mailbox's mailboxes and relay ingress carry over on Rails' table
+([Receiving e-mail](external-services.md#receiving-e-mail)).
+
 ### Tests
 
 Rails' minitest classes mostly carry over: `ActiveSupport::TestCase`,
@@ -385,9 +403,9 @@ end
 
 <!-- list: points -->
 - Routes: nested blocks take the mapper,
-  `resources :posts do |posts| posts.resources :comments end`; no
-  `constraints`, `mount` or glob segments
-  ([Routing](requests.md#routing)).
+  `resources :posts do |posts| posts.resources :comments end`; a
+  constraint is a class with `matches?`, not a lambda, and there is no
+  `mount` ([Routing](requests.md#routing)).
 - Controllers: `def new` is `def new_action`; a callback block takes the
   controller, `before_action { |c| c.do_thing }`; concerns live in
   `app/controllers/concerns` and are expanded at build time

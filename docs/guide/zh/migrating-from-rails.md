@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
+source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 ---
 # 从 Rails 迁移
 
@@ -27,7 +27,7 @@ source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
 <!-- list: points -->
 - CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，运行时没有 `method_missing` 或 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
 - 数据库是 SQLite 或 MySQL 8.0。PostgreSQL 数据库既不能共享也不能接管：先把数据迁到这两者之一，或者把需要它的部分留在 Rails 里。
-- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `constraints` 和 `mount`、保存点、Active Storage 的变体、邮件预览，以及经由 cybertrain-rails 代理的 WebSocket。
+- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `mount`、Active Storage 的变体和直接上传，以及经由 cybertrain-rails 代理的 WebSocket。
 
 ## 渐进迁移
 
@@ -73,6 +73,8 @@ end
 ```
 
 路径原样转发，所以 CyberTrain 应用自己的 `config/routes.rb` 写同样的路径（`resources :articles`）。由于 `cybertrain` 路由就是 Rails 路由，它会出现在 `bin/rails routes` 中，有供链接到它的 Rails 视图使用的路径辅助方法（`articles_path`），也能放在 `scope` 和 Rails 的 `constraints` 里。
+
+被代理的响应也会带上 Rails 加给控制器响应的那些头：应用的 `config.action_dispatch.default_headers` 中 CyberTrain 服务器自己没有发送的每一个。代理以流式传输响应体，所以除非路由写成 `etag: true`（在 `cybertrain` 块中写 `get "/api/v1/rates", etag: true`），响应没有 `ETag`；这样写之后，Rails 会对不超过 `config.cybertrain.etag_max_bytes`（1 MiB）的响应体计算摘要，并对匹配的 `If-None-Match` 回答 304。
 
 ### 共享数据库
 
@@ -161,6 +163,8 @@ bin/rails ctrain:server     # 在 127.0.0.1:3100 上运行 dist/ctrain server
 
 二进制文件从环境变量读取设置（[配置](configuration.md)）；`config.cybertrain.env` 可以添加变量，也可以从 Rails 自己的密钥派生出 `CYBERTRAIN_SECRET_KEY_BASE`。服务器无法访问时，代理会在 Rails 内部抛出 502 或 503，`config.cybertrain.on_unreachable` 可以代为应答，或者把 `GET` 交给定义在该路由之后的 Rails 控制器。
 
+有多台 Rails 主机时，每台主机都在旁边运行自己的 CyberTrain 服务器。在 MySQL 上，这些服务器作为一个应用共享作业、流、计划任务和数据订阅；在 SQLite 上，数据库是一台主机上的文件，所以请保持一台（[多个进程与服务器](scaling.md)）。
+
 ### 完成迁移
 
 最后一个路径交给 CyberTrain 之后，Rails 只负责转发请求和运行迁移。要最终只剩 CyberTrain：
@@ -205,6 +209,8 @@ cd shop
 - Action Cable 和 Turbo Streams 的广播保留辅助方法的名字，通过 Server-Sent Events 或 WebSocket 传送（[实时](realtime.md)）。
 - `Net::HTTP` 和 Faraday 的调用变成 `Cybertrain::HttpClient`（[出站 HTTP](external-services.md#outbound-http)）。
 
+`has_one_attached`、`has_many_attached` 和 `has_rich_text` 直接读写 Rails 的 Active Storage 与 Action Text 表，以及 Rails 的磁盘服务或 S3 服务保存的文件（[附加文件与富文本](attachments.md)）；Action Mailbox 的邮箱和中继入口也可以沿用 Rails 的表迁移过来（[接收电子邮件](external-services.md#receiving-e-mail)）。
+
 ### 测试
 
 Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、fixture、`assert_select` 和时间旅行都有，`cybertrain test` 会编译并运行它们（[测试应用](testing.md)）。把模型测试和集成测试连同它们覆盖的代码一起迁移；RSpec 的 spec 改写为测试类。
@@ -247,7 +253,7 @@ end
 ```
 
 <!-- list: points -->
-- 路由：嵌套的块接收 mapper，`resources :posts do |posts| posts.resources :comments end`；没有 `constraints`、`mount` 和通配段（[路由](requests.md#routing)）。
+- 路由：嵌套的块接收 mapper，`resources :posts do |posts| posts.resources :comments end`；约束用带 `matches?` 的类而不是 lambda 来写，没有 `mount`（[路由](requests.md#routing)）。
 - 控制器：`def new` 写作 `def new_action`；回调块接收控制器，`before_action { |c| c.do_thing }`；concern 放在 `app/controllers/concerns` 中，在构建时展开（[Concern](requests.md#concerns-and-helper_method)）。
 - 模型：列和来自外键的关联来自 `db/schema.rb`，所以模型文件里写的是验证、作用域、回调和方法；`class Article` 不需要父类。返回值的查询有带类型的形式，`pluck_int`、`maximum_int`，Time 范围用 `where_between`（[`where` 之外的查询](models.md#querying-beyond-where)）。
 - 视图：ERB 针对一组固定的方法解释执行，所以视图调用的是模型的属性和辅助方法，而不是任意 Ruby；把逻辑移到辅助方法或控制器中（[与 Rails ERB 的差异](template-language.md#differences-from-rails-erb)）。

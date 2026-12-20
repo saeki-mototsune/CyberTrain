@@ -1,0 +1,178 @@
+---
+description: "CyberTrain's attached files and rich text on Rails' Active Storage and Action Text tables: has_one_attached, has_many_attached, S3 storage, has_rich_text."
+---
+# Attached files and rich text
+
+Files and formatted text kept beside a model's rows, in the tables Rails' Active Storage and Action Text use: `has_one_attached` and `has_many_attached`, on the disk or in an S3-compatible bucket, and `has_rich_text` with the Trix editor. A file upload written as the application's own code, five columns and the methods around them, is the advanced tutorial's [Add a cover image](advanced-tutorial.md#attachments).
+
+## Attached files
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` and `has_many_attached` keep their files in Rails'
+own tables, `active_storage_blobs` and `active_storage_attachments`, and on
+disk as Rails' disk service lays them out: under
+`c.storage_root` of config/app.rb (`storage` by default; `tmp/test_storage` in
+`cybertrain test`), at `<key[0,2]>/<key[2,2]>/<key>`, with Rails' 28-character
+keys and MD5 checksums. A database and a `storage/` directory taken over from
+a Rails application ([Taking over a database Rails
+created](models.md#taking-over-a-database-rails-created)) keep their files.
+
+- `user.avatar` is a `Cybertrain::Storage::Attachment`: `attached?`,
+  `attach`, `detach` (the blob stays), `purge`, `filename`,
+  `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
+  `signed_id`, `url`. `user.photos` answers `attach`, `to_a`, `each`,
+  `count`, `attached?`, `blobs` and `purge`; in a template it is an Array
+  of attachments (`user.photos.size`, `.any?`, `.each`).
+- `attach` needs a saved record. `user.avatar = file` (or `= nil`) and
+  `user.photos = [files]` wait for the save, which replaces what was
+  attached, as in Rails; `User.new(avatar: file)` is not read.
+- A destroy purges the record's files (`dependent: false` keeps them).
+  The purge is immediate, not a job.
+- `url_for(attachment)`, `image_tag attachment` and
+  `rails_blob_path(attachment)` answer Rails' path,
+  `/rails/active_storage/blobs/redirect/<signed id>/<filename>`, which the
+  application serves itself from the file: anyone with the URL can read it,
+  as with Rails' default URLs; a file only some users may see is served by
+  a controller action that checks them (`send_blob`). The file is sent
+  inline only when its bytes are a PNG, JPEG, GIF or WebP image, with
+  `nosniff` and a sandboxing Content-Security-Policy, as `send_blob` sends.
+- The stored content type is the one the bytes show when they show one,
+  else the client's.
+- Not offered (yet): variants and analysis (`metadata` holds
+  `{"identified":true}`), direct uploads, a service per attachment
+  (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
+  assigned through `new` or `update` attributes, and `multiple: true` file
+  fields (a form sends one file per field). Signed ids are this
+  framework's, not Rails' (a URL Rails made does not resolve here). The
+  migration has no foreign key on `blob_id`; one Rails created stays.
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
+  stays: it writes five columns on the model's table and code the
+  application owns.
+
+## S3-compatible storage
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+Blobs then go to an S3-compatible bucket (AWS S3, R2, MinIO) instead of
+the disk; nothing else in the models, views or tables changes. The keys
+are `access_key_id:` and `secret_access_key:`, or `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`) when not given. An object
+is named by the blob's key alone, as Rails' S3 service names it, and new
+blobs are written with the service name `"amazon"` (`service_name:`
+changes it), so a bucket and a database Rails wrote are read as they are.
+
+- The requests are signed with Signature Version 4 and go through
+  [`Cybertrain::HttpClient`](external-services.md), so every wait is bounded and
+  a private address is refused unless `c.http_allow_private` is on. An
+  upload sends Content-MD5, so the store refuses bytes changed on the way.
+- `url_for(user.avatar)` still gives Rails' redirect path; the application
+  answers it with a 302 to a presigned GET good for `url_expires_in:`
+  seconds (300), whose type and disposition the store sends. The file is
+  then served from the bucket's origin. The `/proxy/` path sends the bytes
+  through the application, as Rails' proxy mode does.
+- A status S3 refuses raises `Cybertrain::Storage::Error` (the operation,
+  the status and S3's error code); a network failure raises
+  `Cybertrain::HttpClient::Error`. A download is held in memory, up to
+  `max_body:` (100 MiB).
+- Not offered: Rails' `config/storage.yml` (the service is Ruby in
+  config/app.rb), mirrors, and public (unsigned) URLs.
+
+## Rich text
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` keeps the HTML in Rails' own table,
+`action_text_rich_texts` (one row per record and name), so a database Rails'
+Action Text wrote is read as it is ([Taking over a database Rails
+created](models.md#taking-over-a-database-rails-created)).
+
+- `article.content` is a `Cybertrain::RichText`, read on first use. It is
+  assigned with `content=` or through `new`, `update` and
+  `assign_attributes`, and written after the record's own row when the
+  record saves (not when validation fails). A destroy deletes the rows.
+- `<%= article.content %>` prints the body sanitized with Action Text's
+  allowlist (Rails' safe list of tags and attributes plus `figure` and
+  `figcaption`) inside Rails' `<div class="trix-content">` layout, and
+  nothing for a blank body. The HTML is stored as the browser sent it and
+  sanitized every time it is shown.
+- `f.rich_text_area` (or `f.rich_textarea`) writes Action Text's pair: a
+  hidden input holding the stored HTML and a `<trix-editor>` bound to it.
+  No JavaScript ships with the framework; Trix comes from the import map
+  ([The import map](assets.md#the-import-map)), and its stylesheet
+  (`trix/dist/trix.css`) is the application's to add.
+- Not offered (yet): embedded attachments (images pasted into the editor
+  need direct uploads; `@rails/actiontext` is therefore not pinned),
+  `encrypted: true`, `store_if_blank: false`, `with_rich_text_*`
+  preloading, and `to_trix_html`. `to_plain_text` turns block ends and
+  `<br>` into line breaks and decodes the common character references; it
+  is close to Rails', not the same.

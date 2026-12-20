@@ -1,5 +1,5 @@
 ---
-source_sha256: 94d60c09e877db144850e8d4f51f321ce35f54e8481ab15ed7f9d65d66b20501
+source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -704,7 +704,7 @@ d’envoi, et l’image à la page d’affichage, juste après le `<h1>`&nbsp;:
 > nommées d’après le champ, dans `Article`, et place les métadonnées dans cinq
 > colonnes de `articles`. (Le `has_one_attached` de Rails, sur les tables
 > d’Active Storage, existe aussi, pour des fichiers que tout détenteur de
-> l’URL peut lire&nbsp;: [Fichiers attachés](models.md#attached-files).) Elles sont `NOT NULL`, avec `""` et `0` pour dire
+> l’URL peut lire&nbsp;: [Fichiers attachés](attachments.md#attached-files).) Elles sont `NOT NULL`, avec `""` et `0` pour dire
 > «&nbsp;rien d’attaché&nbsp;»&nbsp;: des colonnes nullables coûteraient à
 > Spinel son inférence de types. SQLite ne contient que les métadonnées (une
 > valeur texte s’arrête à un octet NUL)&nbsp;; les octets sont des fichiers.
@@ -745,10 +745,12 @@ et il remplit le corps avec `"A article."`, allongé jusqu’au minimum de
 > Lancez `cybertrain test` comme à l’[étape 12](tutorial.md#test) (mesuré le
 > 2026-11-13, le blog du tutoriel compte alors 83 tests et 870 assertions).
 > `examples/blog` comporte aussi cette étape, et son JSON n’inclut pas les
-> colonnes `cover_*` (`Article#public_json`). Pas encore pris en charge&nbsp;:
-> plusieurs fichiers par champ, S3 ou un autre stockage distant, les variantes
-> d’image, et l’envoi de gros corps en flux vers le disque (le corps entier
-> est lu en mémoire, jusqu’à `max_body_bytes`).
+> colonnes `cover_*` (`Article#public_json`). Ce générateur garde un
+> fichier par champ, sur le disque&nbsp;; plusieurs fichiers par champ et un
+> stockage compatible S3 viennent avec `has_many_attached` et un service de
+> stockage ([Fichiers attachés et texte riche](attachments.md)). Pas encore pris
+> en charge&nbsp;: les variantes d’image, et l’envoi de gros corps en flux vers le
+> disque (le corps entier est lu en mémoire, jusqu’à `max_body_bytes`).
 
 <!-- step 19 #ship stage: Exécution · `dist/blog` -->
 ## Compiler pour le déploiement
@@ -913,9 +915,9 @@ et charge `config/deploy.yml` avec Kamal.
   (`undefined method 'titel' for Article`)&nbsp;; une colonne qui contient
   `nil` s’affiche vide.
 - Les associations viennent des clés étrangères ou de déclarations d’une
-  ligne, y compris `has_many :through` en lecture seule sur un niveau et
-  `belongs_to` polymorphe et l’héritage à table unique&nbsp;; pas de `has_one :through`.
-- Pas de `constraints` ni de `mount`&nbsp;; on répond en JSON avec
+  ligne, y compris `has_many :through` et `has_one :through` sur un niveau,
+  `belongs_to` polymorphe, les delegated types et l’héritage à table unique.
+- Pas de `mount`&nbsp;; on répond en JSON avec
   `render json:` (il n’y a pas de templates JSON).
 - Dans un modèle généré par scaffold, seul le premier champ string reçoit une
   validation de présence par défaut.
