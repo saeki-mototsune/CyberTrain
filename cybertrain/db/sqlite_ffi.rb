@@ -50,7 +50,7 @@ module Cybertrain
       # until limit_ms have passed since SQLite first asked for this lock;
       # then SQLite returns SQLITE_BUSY ("database is locked"). The call is
       # offloaded, so the sleep holds a pool thread, not the worker. The
-      # per-connection slot (malloc(24), owned by the Connection) holds the
+      # per-connection slot (malloc(64), owned by the Connection) holds the
       # limit and when the current wait started, in nanoseconds on the
       # monotonic clock (milliseconds rounded a 5 s wait down to 4.999 s
       # as Ruby's clock saw it). SQLite's
@@ -59,6 +59,20 @@ module Cybertrain
       # more for a lock held for microseconds. SQLite calls the handler
       # only when waiting can help: a stale WAL snapshot still fails at
       # once.
+      #
+      # In slices: with BUSY_SLICING on (a WAL connection), the handler
+      # also gives up after CYBERTRAIN_BUSY_SLICE_NS (1 ms) of one call and
+      # marks the slot (word 3); the Connection then calls again
+      # (Connection#step_again) and the handler takes the new call as the
+      # same wait (word 4), keeping its start (word 1). Spinel adds an
+      # offload thread only when it counts none idle, and counts one it has
+      # just woken as idle, so a call can queue behind waits that hold every
+      # pool thread; when it is the lock holder's next statement, a whole
+      # wait kept it there for the full limit (saeki-mototsune/CyberTrain
+      # #431, docs/spinel-feedback.md BD). A call made again joins the end
+      # of the queue, behind it. BUSY_WHOLE (word 7) keeps one call's wait
+      # whole: a write's later steps, which must not run again. Word 5 is
+      # when the current call's slice began.
       #
       # The handler also keeps the process's lock-wait counters
       # (DB.busy_stats, docs/design.md D108), in C statics that every
@@ -96,17 +110,31 @@ module Cybertrain
                                               __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
           }
         }
+        /* How long one offloaded call may wait before it hands its pool
+           thread back: the slice (below). */
+        #define CYBERTRAIN_BUSY_SLICE_NS 1000000LL
         static int cybertrain_sqlite_busy(void *arg, int count) {
           long long *slot = (long long *)arg;
           long long now = cybertrain_now_ns();
           if (count == 0) {
-            slot[1] = now;
-            slot[2] = now;
-            cybertrain_busy_add(0, 1);
+            if (slot[4]) {
+              /* the same wait, called again after a slice: keep its start */
+              slot[4] = 0;
+            } else {
+              slot[1] = now;
+              slot[2] = now;
+              cybertrain_busy_add(0, 1);
+            }
+            slot[5] = now;
           }
           if (now - slot[1] >= slot[0]) {
             cybertrain_busy_note(slot, now);
             cybertrain_busy_add(4, 1);
+            return 0;
+          }
+          if (slot[6] && !slot[7] && now - slot[5] >= CYBERTRAIN_BUSY_SLICE_NS) {
+            cybertrain_busy_note(slot, now);
+            slot[3] = 1;
             return 0;
           }
           struct timespec ts = { 0, 100000 };
@@ -116,10 +144,42 @@ module Cybertrain
           return 1;
         }
         int cybertrain_sqlite_set_busy_handler(void *db, void *slot, long limit_ms) {
-          ((long long *)slot)[0] = (long long)limit_ms * 1000000LL;
-          ((long long *)slot)[1] = 0;
-          ((long long *)slot)[2] = 0;
+          long long *s = (long long *)slot;
+          s[0] = (long long)limit_ms * 1000000LL;
+          s[1] = 0;
+          s[2] = 0;
+          s[3] = 0;
+          s[4] = 0;
+          s[5] = 0;
+          s[6] = 0;
+          s[7] = 0;
           return sqlite3_busy_handler(db, cybertrain_sqlite_busy, slot);
+        }
+        /* After a call answered SQLITE_BUSY: 1 when the handler gave up only
+           because the slice ran out (the wait goes on: the caller calls
+           again, and the handler counts that call's wait as the same one),
+           0 when it gave up at the limit, or never ran. */
+        int cybertrain_sqlite_busy_again(void *slot) {
+          long long *s = (long long *)slot;
+          if (!s[3]) { s[4] = 0; return 0; }
+          s[3] = 0;
+          s[4] = 1;
+          return 1;
+        }
+        /* Sets the slot's switches: BUSY_SLICING (6), whether waits are cut
+           into slices at all, and BUSY_WHOLE (7), set around a call that
+           must wait whole. */
+        int cybertrain_sqlite_busy_switch(void *slot, int which, int on) {
+          ((long long *)slot)[which] = on ? 1 : 0;
+          return 0;
+        }
+        /* Ends a sliced wait (a call after busy_again that got its lock
+           without asking the handler leaves the mark set). */
+        int cybertrain_sqlite_busy_end(void *slot) {
+          long long *s = (long long *)slot;
+          s[3] = 0;
+          s[4] = 0;
+          return 0;
         }
         /* One counter (BUSY_STAT_*); the clear form sets it to 0 and answers
            what it held. */
@@ -131,6 +191,12 @@ module Cybertrain
         }
       C
       ffi_func :cybertrain_sqlite_set_busy_handler, [:ptr, :ptr, :long], :int
+      ffi_func :cybertrain_sqlite_busy_again, [:ptr], :int
+      ffi_func :cybertrain_sqlite_busy_end, [:ptr], :int
+      ffi_func :cybertrain_sqlite_busy_switch, [:ptr, :int, :int], :int
+      # The switches of cybertrain_sqlite_busy_switch.
+      ffi_const :BUSY_SLICING, 6
+      ffi_const :BUSY_WHOLE, 7
       ffi_func :cybertrain_sqlite_busy_stat, [:int], :long
       ffi_func :cybertrain_sqlite_busy_clear, [:int], :long
       # The counters' indexes (cybertrain_busy_counts).

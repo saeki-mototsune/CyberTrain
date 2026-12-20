@@ -164,6 +164,21 @@ module Cybertrain
         -1
       end
 
+      # One line per connection with a transaction open
+      # (Connection#transaction_note), joined with "; ": "" when none is.
+      # Read while other threads use the connections, for the slow lock
+      # wait report only (DB.report_lock_wait).
+      def transaction_notes(now)
+        notes = []
+        i = 0
+        while i < @connections.size
+          note = @connections[i].transaction_note(i, now)
+          notes << note unless note.empty?
+          i += 1
+        end
+        notes.join("; ")
+      end
+
       # The connection at a held_index.
       def connection_at(index)
         @connections[index]

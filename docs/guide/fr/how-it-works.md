@@ -1,5 +1,5 @@
 ---
-source_sha256: a4415846692f96e7f28fe6dfa74fb54652c3f4be5ed076dd6b476a260a23d701
+source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -95,7 +95,7 @@ Les modèles parlent à SQLite directement via `ffi_func`/`ffi_lib` de Spinel �
 Un pool (`SizedQueue`, 4 connexions par défaut) distribue des connexions avec&nbsp;:
 
 - WAL, avec `synchronous = NORMAL`&nbsp;: le WAL est synchronisé à un point de contrôle et non à chaque commit, si bien qu’un plantage du processus ne perd rien, mais une coupure de courant ou un plantage du système peut perdre les commits faits depuis le dernier point de contrôle (le fichier reste cohérent)&nbsp;;
-- un délai d’attente sur verrou d’environ cinq secondes, attendu dans un `sleep` de green thread (100&nbsp;µs d’abord, puis jusqu’à 1&nbsp;ms) pour que la connexion qui tient le verrou continue de tourner même avec un seul worker&nbsp;; un script de schéma attend dans SQLite (dont le `busy_timeout` dort une milliseconde ou plus)&nbsp;;
+- un délai d’attente sur verrou d’environ cinq secondes. L’attente se fait en C dans l’appel SQLite, avec un nouvel essai toutes les 100&nbsp;µs sur l’un des threads d’offload de Spinel plutôt que sur un worker, pour que la connexion qui tient le verrou continue de tourner même avec un seul worker. En mode WAL, l’attente rend son thread d’offload toutes les millisecondes puis reprend, si bien que l’instruction suivante du détenteur du verrou ne fait jamais la queue derrière elle. Une attente qui dépasse une seconde écrit un avertissement dans le journal, avec l’instruction en attente et les transactions ouvertes du pool (leur thread, leur âge et leur dernière instruction)&nbsp;;
 - jusqu’à 64 requêtes préparées en cache&nbsp;;
 - les clés étrangères activées.
 

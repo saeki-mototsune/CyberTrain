@@ -1,0 +1,4 @@
+ok   mixed requests on two workers never wait out the busy limit
+ok   a sliced wait counts as one wait
+ok   a long lock wait logs the transactions that are open
+3 tests, 12 assertions, 0 failures

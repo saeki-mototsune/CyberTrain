@@ -16,4 +16,4 @@ ok   Rollback rolls the outermost transaction back quietly and answers nil
 ok   Rollback in a nested call without requires_new rolls nothing back, as in Rails
 ok   requires_new: true makes a savepoint: an exception rolls back to it, the outer part commits
 ok   requires_new: true outermost is a plain transaction
-18 tests, 64 assertions, 0 failures
+18 tests, 65 assertions, 0 failures

@@ -218,10 +218,14 @@ A pool (`SizedQueue`, 4 connections by default) hands out connections with:
   every commit, so a crash of the process loses nothing but a power loss or an
   OS crash can lose the commits made since the last checkpoint (the file stays
   consistent);
-- a busy timeout of about five seconds, waited out in a green-thread `sleep`
-  (100 µs at first, then up to 1 ms) so the connection holding the lock keeps
-  running even on one worker; a schema script waits inside SQLite instead
-  (where SQLite's own `busy_timeout` sleeps a millisecond or more);
+- a busy timeout of about five seconds. The wait runs in C inside the SQLite
+  call, retrying every 100 µs on one of Spinel's offload threads rather than
+  on a worker, so the connection holding the lock keeps running even on one
+  worker. In WAL mode the wait hands its offload thread back every
+  millisecond and goes on, so the lock holder's next statement never queues
+  behind it. A wait that passes one second logs a warning with the waiting
+  statement and the transactions the pool has open (their thread, age and
+  last statement);
 - up to 64 cached prepared statements;
 - foreign keys on.
 
