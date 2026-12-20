@@ -70,6 +70,11 @@ example() {
   fi
   step "cybertrain test"
   cybertrain test
+  # The system tests (D179) run only when named; the same binary runs them.
+  if [ -d test/system ]; then
+    step "cybertrain test test/system"
+    cybertrain test test/system
+  fi
   step "gen --check"
   SPIN_DEBUG=1 spin run gen -- --check
   step "PASS"

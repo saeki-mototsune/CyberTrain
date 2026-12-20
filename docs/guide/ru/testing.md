@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: ce361a1e87732dc33ff2d1ac681be6b73c8a9e557f3c3f6a8e57ce5c12efc626
+source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
 ---
 # Тестирование приложения
 
@@ -447,6 +447,47 @@ end
 `headers: { "REMOTE_ADDR" => "203.0.113.7" }`, как в Rails. Адрес относится
 только к этому запросу (он не отправляется заголовком, и следующий запрос,
 в том числе пройденный редирект, снова приходит с `127.0.0.1`).
+
+## Системные тесты
+
+`ActionDispatch::SystemTestCase` управляет приложением в настоящем браузере, как системные тесты Rails. Нужен установленный Chrome или Chromium (или `CYBERTRAIN_CHROME`, указывающий на его исполняемый файл); Selenium, chromedriver и гемы не нужны: тестовая программа сама говорит по Chrome DevTools Protocol.
+
+```ruby
+# test/application_system_test_case.rb
+require "test_helper"
+
+class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]
+end
+```
+
+```ruby
+# test/system/articles_test.rb
+require "application_system_test_case"
+
+class ArticlesTest < ApplicationSystemTestCase
+  test "creating an article" do
+    visit articles_path
+    click_on "New article"
+    fill_in "Title", with: "Hello"
+    click_on "Create Article"
+    assert_text "Article was successfully created"
+  end
+end
+```
+
+`cybertrain test` запускает файлы из `test/system/`, только когда они названы: `cybertrain test test/system` (в Rails это `bin/rails test:system`) или один файл. Приложение обслуживает поток тестовой программы на `127.0.0.1`, поэтому страница видит фикстуры и записи, созданные тестом. Системный тест никогда не выполняется в откатываемой транзакции, даже при `use_transactional_tests`: поток сервера не увидел бы его строк.
+
+- Страницы: `visit` (путь или `*_url` приложения), `current_path`, `current_url`, `go_back`, `page` (сам тест, для `page.accept_confirm`).
+- Формы: `fill_in(locator, with:)`, `check`, `uncheck`, `choose`, `select(option_text, from: locator)`, `attach_file(locator, path)`. Локатор — это id, name или placeholder поля либо текст его метки.
+- Щелчки: `click_on` (ссылка или кнопка), `click_link`, `click_button` — по тексту, id, title или value. Щелчок, открывающий страницу, ждёт её загрузки.
+- `within(css) { ... }` ограничивает поиск и проверки первым видимым элементом, подходящим под селектор.
+- Проверки: `assert_text` / `assert_no_text`, `assert_selector(css, text:, count:)` / `assert_no_selector`, `assert_current_path` (с запросом, если он есть в ожидаемом пути) и `assert_title`.
+- Диалоги: `accept_confirm { ... }`, `accept_alert { ... }` и `dismiss_confirm { ... }` возвращают сообщение диалога. Вне этих блоков диалог принимается.
+- `execute_script(js)` и `evaluate_script(js)`; второй возвращает значение как String (Capybara возвращает значение JavaScript).
+- `take_screenshot` сохраняет `tmp/screenshots/<test>.png`. Упавший тест сохраняет `tmp/screenshots/failures_<test>.png` и указывает путь под сообщением об ошибке.
+
+Поиск и проверки ждут совпадения до двух секунд, как Capybara; `Cybertrain::Test::System.wait_time = 5` в `test/test_helper.rb` меняет это. Если ничего не найдено, возникает `Cybertrain::Test::ElementNotFound`, если два одинаково подходящих элемента — `Cybertrain::Test::AmbiguousMatch`. `driven_by` принимает `:selenium`, `:cuprite` и `:chrome`, все они означают встроенный драйвер Chrome; `using: :chrome` показывает окно. Нет: Firefox и Safari; `find`, `all` и предикатов `has_*?`; `unselect`; генерируемых системных тестов (`generate system_test`, scaffold).
 
 ## Проверки
 

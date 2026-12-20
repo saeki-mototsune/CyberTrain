@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: ce361a1e87732dc33ff2d1ac681be6b73c8a9e557f3c3f6a8e57ce5c12efc626
+source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
 ---
 # 测试应用
 
@@ -202,6 +202,47 @@ end
 在块中，表单需要测试请求过的某个页面中的 `authenticity_token`；块结束时一切都会恢复，即使块中的断言失败也是如此，而测试自己设置的东西（上传根目录、时区、语言区域、日志级别）会保留。
 
 **登录。** `cybertrain generate authentication` 会写出 `test/support/session_test_helper.rb`，它被包含进每个集成测试：`sign_in_as users(:one)`（夹具用户的密码是 `"password"`；`remember: true` 会勾选“保持登录”）、`sign_out`、`authenticity_token_in(response.body)`（页面中第一个表单的令牌，用于 `with_forgery_protection` 中的请求），以及 `open_session`，即有自己 Cookie 的第二个浏览器（`phone = open_session`，然后 `phone.sign_in_as users(:two)` 和 `phone.get ...`）。每个请求都来自 `127.0.0.1`；应当来自另一个客户端地址的请求，与 Rails 一样用 `headers: { "REMOTE_ADDR" => "203.0.113.7" }` 指明。这个地址只属于该请求（它不会作为请求头发送，下一个请求，包括跟随的重定向，又来自 `127.0.0.1`）。
+
+## 系统测试
+
+`ActionDispatch::SystemTestCase` 像 Rails 的系统测试一样，在真实的浏览器里操作应用程序。需要安装 Chrome 或 Chromium（或者把 `CYBERTRAIN_CHROME` 设为它的可执行文件）；测试程序自己说 Chrome DevTools Protocol，所以不需要 Selenium、chromedriver 或任何 gem。
+
+```ruby
+# test/application_system_test_case.rb
+require "test_helper"
+
+class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
+  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]
+end
+```
+
+```ruby
+# test/system/articles_test.rb
+require "application_system_test_case"
+
+class ArticlesTest < ApplicationSystemTestCase
+  test "creating an article" do
+    visit articles_path
+    click_on "New article"
+    fill_in "Title", with: "Hello"
+    click_on "Create Article"
+    assert_text "Article was successfully created"
+  end
+end
+```
+
+`cybertrain test` 只在指名时才运行 `test/system/` 下的文件：`cybertrain test test/system`（即 Rails 的 `bin/rails test:system`），或指定单个文件。应用程序由测试程序的一个线程在 `127.0.0.1` 上提供，所以页面能看到 fixtures 和测试创建的记录。即使开启了 `use_transactional_tests`，系统测试也从不在回滚的事务里运行，因为服务器线程看不到那些行。
+
+- 页面：`visit`（路径，或应用的 `*_url`）、`current_path`、`current_url`、`go_back`、`page`（测试本身，用于 `page.accept_confirm`）。
+- 表单：`fill_in(locator, with:)`、`check`、`uncheck`、`choose`、`select(option_text, from: locator)`、`attach_file(locator, path)`。locator 是字段的 id、name、placeholder 或其标签文字。
+- 点击：`click_on`（链接或按钮）、`click_link`、`click_button`，按文字、id、title 或 value 查找。打开页面的点击会等待页面加载完成。
+- `within(css) { ... }` 把查找和断言限制在第一个匹配选择器的可见元素内。
+- 断言：`assert_text` / `assert_no_text`、`assert_selector(css, text:, count:)` / `assert_no_selector`、`assert_current_path`（期望路径带查询时也比较查询）和 `assert_title`。
+- 对话框：`accept_confirm { ... }`、`accept_alert { ... }` 和 `dismiss_confirm { ... }` 返回对话框的消息。在这些块之外，对话框会被接受。
+- `execute_script(js)` 和 `evaluate_script(js)`；后者以 String 返回值（Capybara 返回 JavaScript 值）。
+- `take_screenshot` 保存到 `tmp/screenshots/<test>.png`。失败的测试保存 `tmp/screenshots/failures_<test>.png`，并在失败信息下写出路径。
+
+查找和断言像 Capybara 一样最多等待两秒让页面匹配；在 `test/test_helper.rb` 中写 `Cybertrain::Test::System.wait_time = 5` 可以修改。没有匹配时抛出 `Cybertrain::Test::ElementNotFound`，有两个同样匹配的元素时抛出 `Cybertrain::Test::AmbiguousMatch`。`driven_by` 接受 `:selenium`、`:cuprite` 和 `:chrome`，都表示内置的 Chrome 驱动；`using: :chrome` 会显示窗口。没有的：Firefox 和 Safari；`find`、`all` 和 `has_*?` 谓词；`unselect`；生成的系统测试（`generate system_test`、scaffold）。
 
 ## 断言
 

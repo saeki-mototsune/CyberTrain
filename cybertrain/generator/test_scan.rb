@@ -71,7 +71,7 @@ module Cybertrain
       # test/test_helper.rb or a file of test/support/: loaded by the
       # bundle before the tests, holding no tests of its own to run.
       def support_file?
-        @test_path == TestFiles::HELPER || @test_path.start_with?("test/support/")
+        @test_path == TestFiles::HELPER || @test_path == TestFiles::SYSTEM_BASE || @test_path.start_with?("test/support/")
       end
     end
 
@@ -120,7 +120,8 @@ module Cybertrain
       # The framework's test classes; an application class inheriting from
       # one of them (or from such a class, in any scanned file) is class
       # form too.
-      BASES = ["ActiveSupport::TestCase", "ActionDispatch::IntegrationTest", "ViewComponent::TestCase", "ActionMailer::TestCase"].freeze
+      BASES = ["ActiveSupport::TestCase", "ActionDispatch::IntegrationTest", "ViewComponent::TestCase", "ActionMailer::TestCase",
+               "ActionDispatch::SystemTestCase"].freeze
       # gen/test/data.rb is the fixtures' file (TestDataEmitter): no copy
       # may take its place.
       DATA_FILE = "gen/test/data.rb".freeze
@@ -1234,11 +1235,13 @@ module Cybertrain
         ch
       end
 
-      # `require "test_helper"` (the bundle requires the helper first); s
-      # without a comment.
+      # `require "test_helper"` or `require "application_system_test_case"`
+      # (the bundle requires both before the tests); s without a comment.
       def self.helper_require?(s)
         ["require \"test_helper\"", "require 'test_helper'", "require(\"test_helper\")",
-         "require('test_helper')"].include?(s)
+         "require('test_helper')", "require \"application_system_test_case\"",
+         "require 'application_system_test_case'", "require(\"application_system_test_case\")",
+         "require('application_system_test_case')"].include?(s)
       end
 
       # `require_relative "<target>"...` (s from the keyword on, no

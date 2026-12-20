@@ -113,6 +113,38 @@ test "the emitted program requires in order and has one method per class-form te
   refute src.include?("test/data")
 end
 
+test "system tests: the base file loads with the support files, its require goes, and the driver is required" do
+  refute emitted(app_with_tests).include?("cybertrain/test/system")
+  base = "require \"test_helper\"\n\nclass ApplicationSystemTestCase < ActionDispatch::SystemTestCase\n" \
+         "  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]\nend\n"
+  system_test = "require \"application_system_test_case\"\n\nclass ArticlesTest < ApplicationSystemTestCase\n" \
+                "  test \"visiting\" do\n    visit articles_path\n  end\nend\n"
+  root = app_with_tests("test/application_system_test_case.rb" => base, "test/system/articles_test.rb" => system_test)
+  files = Cybertrain::Gen::TestScan.scan(root)
+  assert_equal ["test/test_helper.rb", "test/support/helpers.rb", "test/application_system_test_case.rb", "test/legacy.rb",
+                "test/models/article_test.rb", "test/system/articles_test.rb"], files.map(&:test_path)
+  assert files[2].support_file?
+  src = Cybertrain::Gen::TestsEmitter.emit(root, files, false)
+  order = ["class ActionDispatch::IntegrationTest\n  include ::Gen::UrlHelpers\nend\n",
+           "require \"cybertrain/test/system\"\nclass ActionDispatch::SystemTestCase\n  include ::Gen::UrlHelpers\nend\n",
+           "require_relative \"../test/support/helpers\"\n", "require_relative \"test/application_system_test_case\"\n",
+           "Cybertrain::Test.begin_file(\"test/system/articles_test.rb\", Array.new(0) { \"\" }, Array.new(0) { 0 })\n" \
+           "require_relative \"test/system/articles_test\"\n"]
+  at = -1
+  order.each do |line|
+    found = src.index(line)
+    assert !found.nil?, "missing: #{line}"
+    assert found > at, "out of order: #{line}"
+    at = found
+  end
+  refute src.include?("Cybertrain::Test.begin_file(\"test/application_system_test_case.rb\"")
+  assert_includes src, "    CASE_METHOD = [\"test_title_must_be_present\", \"test_counts\", \"test_visiting\"].freeze\n"
+  copy = Cybertrain::Gen::TestScan.copies(root)["gen/test/system/articles_test.rb"]
+  assert copy.start_with?("\n\nclass ArticlesTest < ApplicationSystemTestCase\n")
+  assert_includes Cybertrain::Gen::TestScan.copies(root)["gen/test/application_system_test_case.rb"],
+                  "  driven_by :selenium, using: :headless_chrome, screen_size: [1400, 1400]\n"
+end
+
 test "with the fixtures' file, the bundle requires it and registers the clear and load" do
   src = emitted(app_with_tests, true)
   assert_includes src, "require_relative \"migrations\"\nrequire_relative \"test/data\"\nCybertrain::Test.bundled!\n"

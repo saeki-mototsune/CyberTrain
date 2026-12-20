@@ -110,6 +110,17 @@ test "file, directory and option arguments" do
   assert_equal "unknown option --seed", parse(["--seed", "1"]).arg_error
 end
 
+test "the files of test/system/ run only when they are named" do
+  list = ["test/models/article_test.rb", "test/system/articles_test.rb"]
+  all = Cybertrain::Test::Args.parse([], list, APP)
+  assert all.keep?("test/models/article_test.rb", "t", "test_t")
+  refute all.keep?("test/system/articles_test.rb", "t", "test_t")
+  refute Cybertrain::Test::Args.parse(["-n", "t"], list, APP).keep?("test/system/articles_test.rb", "t", "test_t")
+  named = Cybertrain::Test::Args.parse(["test/system/articles_test.rb"], list, APP)
+  assert_equal "", named.arg_error
+  assert named.keep?("test/system/articles_test.rb", "t", "test_t")
+end
+
 test "-n /TEXT/ with a regexp character, FILE:LINE and -- are answered for what they are" do
   assert_equal "-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp " \
                "(^ would be looked for as itself); write the text to look for (-n /test_create/)",

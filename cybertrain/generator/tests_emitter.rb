@@ -70,6 +70,12 @@ module Cybertrain
         # The application's path helpers in every integration test (spec
         # section 5.1), as gen/routes.rb gives them to controllers.
         out << "class ActionDispatch::IntegrationTest\n  include ::Gen::UrlHelpers\nend\n"
+        # System tests (D179): Chrome's driver and the server thread are
+        # compiled in only when a scanned file names the base class.
+        if system_tests?(root, files)
+          out << "require \"cybertrain/test/system\"\n"
+          out << "class ActionDispatch::SystemTestCase\n  include ::Gen::UrlHelpers\nend\n"
+        end
         files.each { |f| out << "require_relative \"#{required(f)}\"\n" if f.support_file? }
         files.each do |f|
           next if f.support_file?
@@ -88,6 +94,11 @@ module Cybertrain
         out << "Cybertrain::Test.before_each_bundled(Gen::Tests.fixtures_hook)\n" if data
         out << "exit(Cybertrain::Test::Bundle.run!(ARGV, Gen::Tests.dispatcher))\n"
         out
+      end
+
+      # Whether a scanned file names ActionDispatch::SystemTestCase.
+      def self.system_tests?(root, files)
+        files.any? { |f| File.read("#{root}/#{f.test_path}").include?("ActionDispatch::SystemTestCase") }
       end
 
       # The program written when the bundle is refused: it only aborts.
