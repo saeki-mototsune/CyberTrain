@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 884b13567c863fe47175a2284f8ceb38f19ec4b4446fb05061e4bacda0d57f36
+source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 ---
 # Migrer depuis Rails
 
@@ -27,7 +27,7 @@ Vérifiez ces points avant de choisir&nbsp;:
 <!-- list: points -->
 - Le code CyberTrain s’écrit dans le sous-ensemble de Ruby de Spinel, avec l’API de CyberTrain, et non du code Rails exécuté tel quel&nbsp;: pas d’`eval`, pas de `method_missing` ni de `define_method` à l’exécution, et aucune gem à l’exécution hormis les paquets propres à Spinel. Chaque contrôleur, modèle et vue est réécrit, le plus souvent ligne à ligne ([Porter le code](#porting-the-code)).
 - La base de données est SQLite ou MySQL 8.0. Une base PostgreSQL ne peut être ni partagée ni reprise&nbsp;: déplacez d’abord ses données vers l’une des deux, ou gardez dans Rails les parties qui en ont besoin.
-- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `constraints` et `mount` dans les routes, les points de sauvegarde, les variantes d’Active Storage, les aperçus de mails, et le WebSocket à travers le proxy de cybertrain-rails.
+- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `mount` dans les routes, les variantes et les envois directs d’Active Storage, et le WebSocket à travers le proxy de cybertrain-rails.
 
 ## Migration progressive
 
@@ -73,6 +73,8 @@ end
 ```
 
 Le chemin est transmis tel quel, donc le `config/routes.rb` de l’application CyberTrain déclare les mêmes chemins (`resources :articles`). Comme une route `cybertrain` est une route Rails, elle apparaît dans `bin/rails routes`, a un helper de chemin (`articles_path`) pour les vues Rails qui pointent vers elle, et fonctionne dans `scope` et dans les `constraints` de Rails.
+
+Une réponse relayée reçoit les en-têtes que Rails ajoute à celle d’un contrôleur&nbsp;: chacun des `config.action_dispatch.default_headers` de l’application que le serveur CyberTrain n’a pas envoyé lui-même. Le proxy transmet le corps en flux, si bien qu’une réponse n’a pas d’`ETag` à moins que sa route soit tracée avec `etag: true` (`get "/api/v1/rates", etag: true` dans un bloc `cybertrain`)&nbsp;: Rails calcule alors l’empreinte d’un corps jusqu’à `config.cybertrain.etag_max_bytes` (1 Mio) et répond 304 à un `If-None-Match` qui correspond.
 
 ### Partager la base de données
 
@@ -161,6 +163,8 @@ Ou laissez Puma le lancer&nbsp;: avec `plugin :cybertrain` dans `config/puma.rb`
 
 Le binaire lit ses réglages dans l’environnement ([Configuration](configuration.md))&nbsp;; `config.cybertrain.env` ajoute des variables, et peut dériver `CYBERTRAIN_SECRET_KEY_BASE` du secret propre à Rails. Quand le serveur est injoignable, le proxy lève une 502 ou une 503 dans Rails, et `config.cybertrain.on_unreachable` peut répondre à la place, ou passer un `GET` au contrôleur Rails déclaré après la route.
 
+Avec plusieurs hôtes Rails, chacun fait tourner son propre serveur CyberTrain à côté de lui. Sur MySQL, ces serveurs partagent jobs, flux, tâches planifiées et flux WebSocket comme une seule application&nbsp;; sur SQLite, la base est un fichier sur un seul hôte, restez donc sur un seul ([Plusieurs processus et serveurs](scaling.md)).
+
 ### Terminer la migration
 
 Une fois le dernier chemin dirigé vers CyberTrain, Rails ne fait plus que transmettre les requêtes et lancer ses migrations. Pour finir avec CyberTrain seul&nbsp;:
@@ -205,6 +209,8 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 - Les diffusions Action Cable et Turbo Streams gardent les noms de leurs helpers, sur Server-Sent Events ou WebSocket ([Temps réel](realtime.md)).
 - Les appels `Net::HTTP` et Faraday deviennent `Cybertrain::HttpClient` ([HTTP sortant](external-services.md#outbound-http)).
 
+`has_one_attached`, `has_many_attached` et `has_rich_text` lisent et écrivent les tables Active Storage et Action Text de Rails, et les fichiers que le service disque ou S3 de Rails a rangés ([Fichiers attachés et texte riche](attachments.md))&nbsp;; les boîtes aux lettres d’Action Mailbox et son ingress relay passent aussi, sur la table de Rails ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
+
 ### Tests
 
 Les classes minitest de Rails passent pour la plupart&nbsp;: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, les fixtures, `assert_select` et le voyage dans le temps sont là, et `cybertrain test` les compile et les lance ([Tester une application](testing.md)). Faites passer les tests de modèles et d’intégration avec le code qu’ils couvrent&nbsp;; les specs RSpec sont réécrites en classes de test.
@@ -247,7 +253,7 @@ end
 ```
 
 <!-- list: points -->
-- Routes&nbsp;: les blocs imbriqués reçoivent le mapper, `resources :posts do |posts| posts.resources :comments end`&nbsp;; pas de `constraints`, de `mount` ni de segments glob ([Routage](requests.md#routing)).
+- Routes&nbsp;: les blocs imbriqués reçoivent le mapper, `resources :posts do |posts| posts.resources :comments end`&nbsp;; une contrainte est une classe qui répond à `matches?`, pas une lambda, et il n’y a pas de `mount` ([Routage](requests.md#routing)).
 - Contrôleurs&nbsp;: `def new` devient `def new_action`&nbsp;; un bloc de callback reçoit le contrôleur, `before_action { |c| c.do_thing }`&nbsp;; les concerns vivent dans `app/controllers/concerns` et sont développées à la construction ([Concerns](requests.md#concerns-and-helper_method)).
 - Modèles&nbsp;: les colonnes et les associations issues des clés étrangères viennent de `db/schema.rb`, donc un fichier de modèle contient les validations, les scopes, les callbacks et les méthodes&nbsp;; `class Article` n’a pas besoin de superclasse. Les requêtes qui renvoient une valeur ont une forme typée, `pluck_int`, `maximum_int`, et un intervalle de Time s’écrit `where_between` ([Requêtes au-delà de `where`](models.md#querying-beyond-where)).
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).

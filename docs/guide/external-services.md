@@ -1,5 +1,5 @@
 ---
-description: "Outbound HTTP with HttpClient (streaming, gzip, Server-Sent Events), WebSocket feeds with WebSocket.subscribe, and e-mail with Mailer in CyberTrain."
+description: "Outbound HTTP with HttpClient (streaming, gzip, Server-Sent Events), WebSocket feeds, e-mail sent with Mailer and received by mailboxes in CyberTrain."
 ---
 # Outbound HTTP, WebSocket feeds and e-mail
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 5fb0d099028c0d27faaba256dd92ce7d9f2fa53c1710e97e732fb6630f0e8c59
+source_sha256: 14542e7ad6835cdfd364483342b9e51b3ea95348c3ba16d4eaf4b839a8fbaad7
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -12,16 +12,19 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Tutoriel avancé**](advanced-tutorial.md) — Pousser le blog plus loin&nbsp;: un composant et un helper, des commentaires en direct avec Turbo, un job d’arrière-plan, JSON, la connexion, une image envoyée, un build pour le déploiement
 - [**Installation**](install.md) — Prérequis, la commande `cybertrain`, comment Spinel et le framework sont installés
 - [**Fonctionnement**](how-it-works.md) — Génération de code à la compilation, les sous-systèmes optionnels qu’une application charge, vues interprétées, le serveur, SQLite via FFI, la boucle de développement et un tableau des différences avec Rails
-- [**Modèles et base de données**](models.md) — Migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, reprise d’une base Rails
-- [**Requêtes**](requests.md) — Routage, formats et `respond_to`, concerns, paramètres forts, cache HTTP, cookies et session chiffrée, limitation du débit, Content Security Policy, `force_ssl` et contrôle des hôtes, en-têtes, chaînes de requête et corps de requête
+- [**Modèles et base de données**](models.md) — Migrations, types de colonnes, requêtes, validations, suivi des modifications, colonnes chiffrées, transactions, reprise d’une base Rails, MySQL
+- [**Associations et héritage**](associations.md) — `belongs_to`, `has_many` et `has_one` par clé étrangère ou déclaration, associations through et polymorphes, delegated types, `includes`, attributs imbriqués, héritage à table unique
+- [**Fichiers attachés et texte riche**](attachments.md) — `has_one_attached` et `has_many_attached` sur les tables Active Storage de Rails, le disque ou un stockage compatible S3, `has_rich_text` avec Trix
+- [**Requêtes**](requests.md) — Routage, formats et `respond_to`, concerns, paramètres forts, cache HTTP, cookies et session chiffrée, `Current`, authentification HTTP Basic, limitation du débit, Content Security Policy, `force_ssl` et contrôle des hôtes, en-têtes, chaînes de requête et corps de requête
 - [**Authentification**](authentication.md) — `generate authentication`&nbsp;: connexion, inscription ou sur invitation, réinitialisation du mot de passe, confirmation, verrouillage, rester connecté, page de compte, administrateurs
 - [**Assets**](assets.md) — Feuilles de style, images et JavaScript avec empreinte, `url()` en CSS, les helpers, l’import map, le service et la conservation
 - [**Internationalisation**](i18n.md) — Dictionnaires dans `config/locales`, `t` et `l`, recherche paresseuse, pluriels, choix de la locale par requête, messages de validation traduits, l’anglais et le japonais fournis
 - [**Configuration**](configuration.md) — `config/app.rb`, variables d’environnement, fuseaux horaires
 - [**Tâches de fond et exploitation**](background-and-operations.md) — Classes de job, nouvelles tentatives, tâches `every` et `cron`, la page des jobs, les rôles de processus `worker` et `feeds`, le cache, la console, les tâches Rake de `lib/tasks`, sauvegardes, le contrôle de santé
-- [**Journaux et signalement des erreurs**](logs-and-errors.md) — La ligne de journal, les niveaux et les lignes JSON, identifiants de requête et étiquettes, `Cybertrain.error`, abonnés et filtres, l’envoi à un collecteur d’erreurs
+- [**Plusieurs processus et serveurs**](scaling.md) — Les rôles `server`, `worker` et `feeds`, plusieurs processus sur un port, plusieurs serveurs sur une base MySQL, et ce qu’il faut prévoir
+- [**Journaux et signalement des erreurs**](logs-and-errors.md) — La ligne de journal, les niveaux et les lignes JSON, identifiants de requête et étiquettes, `Cybertrain.error`, abonnés et filtres, l’envoi à un collecteur d’erreurs, `Notifications`
 - [**Temps réel**](realtime.md) — Turbo Streams sur Server-Sent Events ou WebSocket, diffusions depuis les actions, les jobs et les flux, noms de flux signés, santé des flux
-- [**HTTP sortant, flux WebSocket et e-mail**](external-services.md) — `HttpClient` avec flux, gzip et Server-Sent Events, `WebSocket.subscribe` avec minuteries et redémarrages, `Mailer` avec mail HTML et `deliver_later`
+- [**HTTP sortant, flux WebSocket et e-mail**](external-services.md) — `HttpClient` avec flux, gzip et Server-Sent Events, `WebSocket.subscribe` avec minuteries et redémarrages, `Mailer` avec mail HTML et `deliver_later`, boîtes aux lettres pour le courrier entrant
 - [**Tests**](testing.md) — Écrire les tests d’une application, appels sortants, jobs, journaux et rapports d’erreur, CI
 - [**Migrer depuis Rails**](migrating-from-rails.md) — Faire passer une application Rails, une route à la fois avec la gem cybertrain-rails ou d’un seul coup, et ce que demande chaque fichier une fois porté
 - [**Mise à jour**](upgrading.md) — Passer une application à une version plus récente&nbsp;: la procédure, étape par étape avec ses commandes, et les notes de chaque version

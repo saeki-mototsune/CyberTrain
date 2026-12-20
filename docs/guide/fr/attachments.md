@@ -1,0 +1,228 @@
+---
+description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
+source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
+---
+# Fichiers attachés et texte riche
+
+Des fichiers et du texte mis en forme gardés à côté des lignes d'un modèle, dans les tables qu'utilisent Active Storage et Action Text de Rails : `has_one_attached` et `has_many_attached`, sur le disque ou dans un bucket compatible S3, et `has_rich_text` avec l'éditeur Trix. Un envoi de fichier écrit comme code de l'application elle-même, cinq colonnes et les méthodes autour, est l'étape [Ajouter une image de couverture](advanced-tutorial.md#attachments) du tutoriel avancé.
+
+## Fichiers attachés
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` et `has_many_attached` gardent leurs fichiers dans les
+tables de Rails, `active_storage_blobs` et `active_storage_attachments`, et
+sur le disque comme les y range le service disque de Rails&nbsp;: sous
+`c.storage_root` de config/app.rb (`storage` par défaut&nbsp;; `tmp/test_storage`
+dans `cybertrain test`), à `<key[0,2]>/<key[2,2]>/<key>`, avec les clés de
+28 caractères et les sommes MD5 de Rails. Une base de données et un
+répertoire `storage/` repris d’une application Rails ([Reprendre une base
+créée par Rails](models.md#taking-over-a-database-rails-created)) gardent leurs
+fichiers.
+
+- `user.avatar` est un `Cybertrain::Storage::Attachment`&nbsp;: `attached?`,
+  `attach`, `detach` (le blob reste), `purge`, `filename`,
+  `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
+  `signed_id`, `url`. `user.photos` répond à `attach`, `to_a`, `each`,
+  `count`, `attached?`, `blobs` et `purge`&nbsp;; dans un gabarit, c’est un
+  Array d’attachements (`user.photos.size`, `.any?`, `.each`).
+- `attach` demande un enregistrement sauvegardé. `user.avatar = file` (ou
+  `= nil`) et `user.photos = [files]` attendent la sauvegarde, qui remplace
+  ce qui était attaché, comme dans Rails&nbsp;; `User.new(avatar: file)` n’est
+  pas lu.
+- Un destroy purge les fichiers de l’enregistrement (`dependent: false` les
+  garde). La purge est immédiate, pas un job.
+- `url_for(attachment)`, `image_tag attachment` et
+  `rails_blob_path(attachment)` donnent le chemin de Rails,
+  `/rails/active_storage/blobs/redirect/<id signé>/<nom du fichier>`, que
+  l’application sert elle-même depuis le fichier&nbsp;: quiconque a l’URL peut
+  le lire, comme avec les URL par défaut de Rails&nbsp;; un fichier que seuls
+  certains utilisateurs peuvent voir est servi par une action de contrôleur
+  qui les vérifie (`send_blob`). Le fichier n’est envoyé inline que si ses
+  octets sont une image PNG, JPEG, GIF ou WebP, avec `nosniff` et une
+  Content-Security-Policy en bac à sable, comme l’envoie `send_blob`.
+- Le type de contenu enregistré est celui que montrent les octets quand ils
+  en montrent un, sinon celui du client.
+- Non proposés (pour l’instant)&nbsp;: les variantes et l’analyse (`metadata`
+  contient `{"identified":true}`), un service par
+  attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
+  attachement affecté par les attributs de `new` ou `update`, et les champs
+  de fichier `multiple: true` (un formulaire envoie un fichier par champ).
+  Les id signés sont ceux du framework, pas ceux de Rails (une URL faite par
+  Rails ne se résout pas ici). La migration ne met pas de clé étrangère sur
+  `blob_id`&nbsp;; celle que Rails a créée reste.
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
+  reste&nbsp;: il écrit cinq colonnes sur la table du modèle et du code que
+  l’application possède.
+
+## Stockage compatible S3
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+Les blobs vont alors dans un bucket compatible S3 (AWS S3, R2, MinIO) au
+lieu du disque&nbsp;; rien d’autre ne change dans les modèles, les vues ou
+les tables. Les clés sont `access_key_id:` et `secret_access_key:`, ou
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` (et `AWS_SESSION_TOKEN`) quand
+elles ne sont pas données. Un objet est nommé par la seule clé du blob,
+comme le nomme le service S3 de Rails, et les nouveaux blobs sont écrits
+avec le nom de service `"amazon"` (`service_name:` le change)&nbsp;: un
+bucket et une base de données écrits par Rails se lisent tels quels.
+
+- Les requêtes sont signées en Signature Version 4 et passent par
+  [`Cybertrain::HttpClient`](external-services.md)&nbsp;: chaque attente est
+  bornée, et une adresse privée est refusée sauf si `c.http_allow_private`
+  est activé. Un envoi transmet Content-MD5, donc le stockage refuse des
+  octets modifiés en route.
+- `url_for(user.avatar)` donne toujours le chemin de redirection de
+  Rails&nbsp;; l’application y répond par un 302 vers un GET présigné valable
+  `url_expires_in:` secondes (300), dont le stockage envoie le type et la
+  disposition. Le fichier est alors servi depuis l’origine du bucket. Le
+  chemin `/proxy/` envoie les octets à travers l’application, comme le mode
+  proxy de Rails.
+- Un statut que S3 refuse lève `Cybertrain::Storage::Error` (l’opération,
+  le statut et le code d’erreur S3)&nbsp;; une panne réseau lève
+  `Cybertrain::HttpClient::Error`. Un téléchargement est gardé en mémoire,
+  jusqu’à `max_body:` (100 Mio).
+- Non proposés&nbsp;: le `config/storage.yml` de Rails (le service s’écrit
+  en Ruby dans config/app.rb), les miroirs et les URL publiques (non
+  signées).
+
+### Envois directs
+
+```ruby
+# config/app.rb
+Cybertrain::Storage.direct_uploads = true
+```
+
+```sh
+cybertrain importmap pin @rails/activestorage
+```
+
+```js
+// app/javascript/application.js
+import * as ActiveStorage from "@rails/activestorage"
+ActiveStorage.start()
+```
+
+```erb
+<%= form_with model: @user do |f| %>
+  <%= f.file_field :avatar, direct_upload: true %>
+<% end %>
+```
+
+```ruby
+# le contrôleur : le champ contient l’id signé du blob, ou un fichier sans JavaScript
+@user.avatar = params.nested(:user).attachable(:avatar)
+@user.save
+```
+
+Avec les envois directs activés, le JavaScript `@rails/activestorage` de Rails lui-même envoie le fichier choisi au stockage avant que le formulaire ne parte, et le formulaire ne transporte que l’id signé du nouveau blob. Les points d’accès sont ceux de Rails&nbsp;:
+
+- `POST /rails/active_storage/direct_uploads` prend le nom, le type, la taille et le MD5 du fichier, crée la ligne du blob et répond son JSON avec `signed_id` et l’adresse où envoyer les octets. Il passe après la session et la vérification CSRF&nbsp;: la requête a besoin du jeton de la page, que le JavaScript envoie depuis `csrf_meta_tags`. Une description sans nom de fichier, avec une taille qui n’est pas un entier ou qui dépasse `Cybertrain::Storage.direct_upload_max_bytes` (100&nbsp;Mio), ou avec une somme de contrôle qui n’est pas un MD5 est refusée avec 422.
+- Avec le service disque, les octets sont envoyés en PUT à l’application sur `/rails/active_storage/disk/<token>`, un jeton signé pour ce blob qui expire au bout de cinq minutes. Le corps doit avoir la taille, le MD5 et le Content-Type annoncés pour le blob (422 sinon) et tenir dans `c.max_body_bytes`. Le type de contenu enregistré devient celui que montrent les octets, comme pour un envoi par formulaire.
+- Avec `S3Service`, le navigateur fait un PUT vers le bucket avec une URL présignée (valable `url_expires_in:`) qui signe la longueur, le MD5 et le type&nbsp;: le bucket n’accepte que ces octets. Le bucket a besoin d’une règle CORS qui autorise le PUT depuis l’origine de l’application avec les en-têtes `Content-Type` et `Content-MD5`.
+- `params.attachable(:avatar)` répond le fichier envoyé, ou un fichier qui désigne le blob par l’id signé envoyé par le formulaire&nbsp;; l’enregistrement l’attache sans copier les octets. Un id signé qui ne se vérifie pas lève `Cybertrain::Storage::Error` à l’enregistrement. Renvoyé tel quel (un formulaire d’édition), le blob déjà attaché reste.
+- Les points d’accès sont désactivés par défaut, contrairement à Rails où la route existe toujours&nbsp;: une fois activés, quiconque peut ouvrir un formulaire peut créer des blobs. Un blob dont le formulaire n’est jamais envoyé reste non attaché&nbsp;; rien ne supprime encore les blobs non attachés.
+
+## Texte enrichi
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` garde le HTML dans la table de Rails elle-même,
+`action_text_rich_texts` (une ligne par enregistrement et par nom)&nbsp;:
+une base de données écrite par l’Action Text de Rails se lit telle quelle
+([Reprendre une base de données créée par
+Rails](models.md#taking-over-a-database-rails-created)).
+
+- `article.content` est un `Cybertrain::RichText`, lu au premier usage. Il
+  s’affecte avec `content=` ou par `new`, `update` et `assign_attributes`,
+  et s’écrit après la ligne de l’enregistrement quand celui-ci est
+  sauvegardé (pas quand la validation échoue). Une destruction supprime les
+  lignes.
+- `<%= article.content %>` affiche le corps nettoyé selon la liste
+  d’autorisation d’Action Text (la liste sûre de balises et d’attributs de
+  Rails, plus `figure` et `figcaption`) dans la mise en page
+  `<div class="trix-content">` de Rails, et rien pour un corps vide. Le
+  HTML est stocké tel que le navigateur l’a envoyé et nettoyé à chaque
+  affichage.
+- `f.rich_text_area` (ou `f.rich_textarea`) écrit la paire d’Action
+  Text&nbsp;: un champ caché qui porte le HTML stocké et un `<trix-editor>`
+  qui lui est lié. Le framework ne livre aucun JavaScript&nbsp;; Trix vient de
+  l’import map ([L’import map](assets.md#the-import-map)), et sa feuille
+  de style (`trix/dist/trix.css`) est à ajouter par l’application.
+- Non proposés (pour l’instant)&nbsp;: les pièces jointes intégrées (les
+  images collées dans l’éditeur demandent des envois directs, d’où
+  l’absence de `@rails/actiontext`), `encrypted: true`,
+  `store_if_blank: false`, le préchargement `with_rich_text_*` et
+  `to_trix_html`. `to_plain_text` change les fins de blocs et `<br>` en
+  sauts de ligne et décode les références de caractères courantes&nbsp;; le
+  résultat est proche de celui de Rails, sans être le même.

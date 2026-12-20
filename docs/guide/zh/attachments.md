@@ -1,0 +1,149 @@
+---
+description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
+source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
+---
+# 附加文件与富文本
+
+保存在模型记录旁边的文件和带格式文本，使用 Rails 的 Active Storage 与 Action Text 所用的表：存放在磁盘或 S3 兼容存储桶中的 `has_one_attached` 和 `has_many_attached`，以及配合 Trix 编辑器的 `has_rich_text`。以应用自己的代码（五个列及其相关方法）实现的文件上传，见进阶教程的[添加封面图片](advanced-tutorial.md#attachments)。
+
+## 附加文件
+
+```sh
+cybertrain generate active_storage   # Rails' Active Storage tables, in a migration
+cybertrain db migrate
+```
+
+```ruby
+# app/models/user.rb
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_many_attached :photos
+end
+```
+
+```ruby
+user.avatar.attach(params.upload(:avatar))                        # an upload
+user.avatar.attach(io: File.binread("me.png"), filename: "me.png", content_type: "image/png")
+user.avatar = params.upload(:avatar)                              # attached when the record saves
+user.photos.attach(io: bytes, filename: "1.jpg")                  # a has_many keeps the others
+user.avatar.attached?        # true
+user.avatar.filename         # "me.png"
+user.avatar.download         # the bytes
+user.avatar.purge            # the attachment, the blob and the file
+```
+
+```erb
+<% if user.avatar.attached? %><%= image_tag user.avatar, alt: "" %><% end %>
+<% user.photos.each do |photo| %>
+  <%= link_to photo.filename, rails_blob_path(photo, disposition: "attachment") %>
+<% end %>
+```
+
+`has_one_attached` 和 `has_many_attached` 把文件记录在 Rails 自己的表 `active_storage_blobs` 和 `active_storage_attachments` 中，并按 Rails 磁盘服务的布局存放在磁盘上：在 config/app.rb 的 `c.storage_root`（默认 `storage`；`cybertrain test` 中为 `tmp/test_storage`）下的 `<key[0,2]>/<key[2,2]>/<key>`，使用 Rails 的 28 字符键和 MD5 校验和。从 Rails 应用接手的数据库和 `storage/` 目录（[接手 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)）会保留它们的文件。
+
+- `user.avatar` 是一个 `Cybertrain::Storage::Attachment`：`attached?`、`attach`、`detach`（blob 保留）、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`。`user.photos` 响应 `attach`、`to_a`、`each`、`count`、`attached?`、`blobs` 和 `purge`；在模板中它是附件的 Array（`user.photos.size`、`.any?`、`.each`）。
+- `attach` 需要已保存的记录。`user.avatar = file`（或 `= nil`）和 `user.photos = [files]` 等到保存时才生效，并像 Rails 一样替换原有的附件；`User.new(avatar: file)` 不会被读取。
+- destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
+- `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
+- 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
+- （暂）不提供：变体和分析（`metadata` 为 `{"identified":true}`）、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
+
+## 兼容 S3 的存储
+
+```ruby
+# config/app.rb
+require "cybertrain/storage/s3"
+
+Cybertrain::Storage.service = Cybertrain::Storage::S3Service.new(
+  bucket: ENV.fetch("S3_BUCKET", ""), region: "us-east-1")
+# Cloudflare R2: region: "auto", endpoint: "https://<account id>.r2.cloudflarestorage.com"
+# MinIO:         endpoint: "http://127.0.0.1:9000" (with c.http_allow_private = true)
+```
+
+这样 blob 就保存到兼容 S3 的存储桶（AWS S3、R2、MinIO）而不是磁盘；模型、视图和表都不需要其他改动。密钥是 `access_key_id:` 和 `secret_access_key:`，省略时使用 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`（以及 `AWS_SESSION_TOKEN`）。对象只以 blob 的 key 命名，与 Rails 的 S3 服务相同；新的 blob 以服务名 `"amazon"` 写入（可用 `service_name:` 修改），因此 Rails 写入的存储桶和数据库可以原样读取。
+
+- 请求使用 Signature Version 4 签名，并经过 [`Cybertrain::HttpClient`](external-services.md)，所以每次等待都有上限，除非开启 `c.http_allow_private`，否则私有地址会被拒绝。上传会发送 Content-MD5，因此存储会拒绝传输途中被改变的字节。
+- `url_for(user.avatar)` 仍然给出 Rails 的重定向路径；应用对它返回 302，指向一个在 `url_expires_in:` 秒（300）内有效的预签名 GET，类型和 disposition 由存储发送。之后文件从存储桶的源提供。`/proxy/` 路径则像 Rails 的代理模式一样，经由应用发送字节。
+- S3 拒绝的状态会抛出 `Cybertrain::Storage::Error`（操作、状态和 S3 的错误码）；网络失败会抛出 `Cybertrain::HttpClient::Error`。下载内容保存在内存中，最多 `max_body:`（100 MiB）。
+- 不提供：Rails 的 `config/storage.yml`（服务在 config/app.rb 中用 Ruby 写）、镜像，以及公开（未签名）URL。
+
+### 直接上传
+
+```ruby
+# config/app.rb
+Cybertrain::Storage.direct_uploads = true
+```
+
+```sh
+cybertrain importmap pin @rails/activestorage
+```
+
+```js
+// app/javascript/application.js
+import * as ActiveStorage from "@rails/activestorage"
+ActiveStorage.start()
+```
+
+```erb
+<%= form_with model: @user do |f| %>
+  <%= f.file_field :avatar, direct_upload: true %>
+<% end %>
+```
+
+```ruby
+# 控制器：字段中是 blob 的签名 id（JavaScript 关闭时是文件）
+@user.avatar = params.nested(:user).attachable(:avatar)
+@user.save
+```
+
+开启直接上传后，Rails 自己的 `@rails/activestorage` JavaScript 会在表单提交前把选中的文件发送到存储，表单只携带新 blob 的签名 id。端点与 Rails 相同：
+
+- `POST /rails/active_storage/direct_uploads` 接收文件的名称、类型、大小和 MD5，创建 blob 行，并返回包含 `signed_id` 和字节发送地址的 blob JSON。它在会话和 CSRF 检查之后运行，因此请求需要页面的令牌（JavaScript 从 `csrf_meta_tags` 读取并发送）。没有文件名、大小不是整数或超过 `Cybertrain::Storage.direct_upload_max_bytes`（100 MiB）、或校验和不是 MD5 的描述会以 422 拒绝。
+- 使用磁盘服务时，字节通过 PUT 发送到应用的 `/rails/active_storage/disk/<token>`，令牌为该 blob 签名，五分钟后过期。请求体的大小、MD5 和 Content-Type 必须与描述 blob 时一致（否则 422），并且必须在 `c.max_body_bytes` 之内。保存的内容类型与表单上传一样，取字节所显示的类型。
+- 使用 `S3Service` 时，浏览器用签名了长度、MD5 和类型的预签名 URL（在 `url_expires_in:` 期间有效）PUT 到存储桶，因此存储桶只接受这些字节。存储桶需要一条 CORS 规则，允许来自应用源的、带 `Content-Type` 和 `Content-MD5` 头的 PUT。
+- `params.attachable(:avatar)` 返回上传的文件，或一个通过表单发送的签名 id 指向 blob 的文件；保存时附加它而不复制字节。无法验证的签名 id 会在保存时抛出 `Cybertrain::Storage::Error`。原样发回时（编辑表单），已附加的 blob 保持不变。
+- 与路由始终存在的 Rails 不同，这些端点默认关闭：一旦开启，任何能打开表单的人都能创建 blob。表单从未提交的 blob 会一直保持未附加状态；目前还没有清除未附加 blob 的机制。
+
+## 富文本
+
+```sh
+cybertrain generate action_text   # Rails' Action Text table, in a migration
+cybertrain db migrate
+cybertrain importmap pin trix     # the editor
+```
+
+```js
+// app/javascript/application.js
+import "trix"
+```
+
+```ruby
+# app/models/article.rb
+class Article < ApplicationRecord
+  has_rich_text :content
+end
+```
+
+```erb
+<%= form_with model: @article do |f| %>
+  <%= f.rich_text_area :content %>
+<% end %>
+
+<%= @article.content %>
+```
+
+```ruby
+params.require(:article).permit(:title, :content)   # as any attribute
+article.content = "<div>Hello</div>"                 # written at the save
+article.content.body            # the HTML as stored
+article.content.to_plain_text   # "Hello"
+article.content.blank?          # no text (`<div><br></div>` is blank)
+```
+
+`has_rich_text` 把 HTML 保存在 Rails 自己的表 `action_text_rich_texts` 中（每条记录每个名字一行），所以 Rails 的 Action Text 写入的数据库可以原样读取（[接管 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)）。
+
+- `article.content` 是一个 `Cybertrain::RichText`，在第一次使用时读取。用 `content=` 或通过 `new`、`update` 和 `assign_attributes` 赋值，在记录保存时、记录自身的行之后写入（验证失败时不写入）。destroy 会删除这些行。
+- `<%= article.content %>` 用 Action Text 的允许列表（Rails 的安全标签和属性列表，加上 `figure` 和 `figcaption`）清理正文，放进 Rails 的 `<div class="trix-content">` 布局中输出；正文为空时什么也不输出。HTML 按浏览器发送的样子保存，每次显示时清理。
+- `f.rich_text_area`（或 `f.rich_textarea`）写出 Action Text 的一对元素：保存已存 HTML 的 hidden input，以及绑定到它的 `<trix-editor>`。框架不附带 JavaScript；Trix 来自 import map（[import map](assets.md#the-import-map)），其样式表（`trix/dist/trix.css`）由应用自行添加。
+- （暂）不提供：嵌入附件（粘贴到编辑器中的图片需要直接上传，因此不 pin `@rails/actiontext`）、`encrypted: true`、`store_if_blank: false`、`with_rich_text_*` 预加载，以及 `to_trix_html`。`to_plain_text` 把块的结尾和 `<br>` 变成换行，并解码常见的字符引用；它接近 Rails 的结果，但不完全相同。

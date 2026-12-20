@@ -1,5 +1,5 @@
 ---
-source_sha256: 94d60c09e877db144850e8d4f51f321ce35f54e8481ab15ed7f9d65d66b20501
+source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -503,7 +503,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 > [!RULE] has_one_attached は書き下される
 > ### `has_one_attached` は書き下される
 >
-> ジェネレーターは `has_one_attached` の行を書かず、共有の添付テーブルも使いません。許可する種類、サイズ、誰がダウンロードできるかはアプリケーションごとに違うので、ジェネレーターはフィールド名にちなんだメソッドを `Article` に書き下し、メタデータは `articles` の 5 つのカラムに入れます。（URL を持つ人なら誰でも読めるファイルには、Active Storage のテーブルの上の Rails と同じ `has_one_attached` もあります：[添付ファイル](models.md#attached-files)。）これらは `NOT NULL` で、`""` と `0` が「添付なし」を表します。NULL を許すカラムでは Spinel の型推論が効かなくなるためです。SQLite に入るのはメタデータだけ（テキスト値は NUL バイトで途切れます）で、バイト列はファイルとして保存されます。
+> ジェネレーターは `has_one_attached` の行を書かず、共有の添付テーブルも使いません。許可する種類、サイズ、誰がダウンロードできるかはアプリケーションごとに違うので、ジェネレーターはフィールド名にちなんだメソッドを `Article` に書き下し、メタデータは `articles` の 5 つのカラムに入れます。（URL を持つ人なら誰でも読めるファイルには、Active Storage のテーブルの上の Rails と同じ `has_one_attached` もあります：[添付ファイル](attachments.md#attached-files)。）これらは `NOT NULL` で、`""` と `0` が「添付なし」を表します。NULL を許すカラムでは Spinel の型推論が効かなくなるためです。SQLite に入るのはメタデータだけ（テキスト値は NUL バイトで途切れます）で、バイト列はファイルとして保存されます。
 
 ### ファイルの配信方法
 
@@ -516,7 +516,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 サーバーを起動し、記事を編集して画像を選びます。ジェネレーターは `test/integration/article_cover_attachment_test.rb` と画像 `test/fixtures/files/cover.png` も書き出しています。このテストは一連の流れ全体を確かめ、アプリに `User` があるので最初にサインインします。ここでは `:cover` が公開されているので、訪問者がカバー画像をダウンロードできることを確かめます。本文には、[ステップ 05](tutorial.md#validations) の最小 10 文字に合わせて伸ばした `"A article."` を入れます。
 
 > [!NOTE]
-> [ステップ 12](tutorial.md#test) と同じく `cybertrain test` で実行します（2026-11-13 に測ったところ、チュートリアルのブログはこの時点で 83 テスト、870 アサーションです）。`examples/blog` にもこのステップが入っており、その JSON は `cover_*` のカラムを含みません（`Article#public_json`）。未対応のもの：1 つのフィールドに複数のファイル、S3 などのリモートストレージ、画像のバリアント、大きなボディをディスクへストリーミングすること（ボディ全体がメモリに読み込まれます。上限は `max_body_bytes`）。
+> [ステップ 12](tutorial.md#test) と同じく `cybertrain test` で実行します（2026-11-13 に測ったところ、チュートリアルのブログはこの時点で 83 テスト、870 アサーションです）。`examples/blog` にもこのステップが入っており、その JSON は `cover_*` のカラムを含みません（`Article#public_json`）。このジェネレーターは 1 つのフィールドに 1 つのファイルを、ディスクに置きます。1 つのフィールドに複数のファイルや S3 互換のストレージは、`has_many_attached` とストレージサービスで使えます（[添付ファイルとリッチテキスト](attachments.md)）。未対応のもの：画像のバリアント、大きなボディをディスクへストリーミングすること（ボディ全体がメモリに読み込まれます。上限は `max_body_bytes`）。
 
 <!-- step 19 #ship stage: 実行時 · `dist/blog` -->
 ## デプロイ用にビルドする
@@ -606,8 +606,8 @@ kamal deploy   # 以降のデプロイ
 - データベースは Spinel の FFI を経由する SQLite か MySQL 8.0 で、ビルドごとに 1 つです。
 - バックトレースはフレーム 1 つだけです：エラーにはクラス、メッセージ、`raise` した行、リクエスト行、テンプレート名と行番号が表示されます。
 - ビュー内で属性名を書き間違えると例外になります（`undefined method 'titel' for Article`）。`nil` が入っているカラムは空としてレンダリングされます。
-- 関連付けは外部キーか一行の宣言から作られます。読み取り専用で一段の `has_many :through` とポリモーフィックな `belongs_to`、単一テーブル継承も使えます。`has_one :through` はありません。
-- `constraints` と `mount` はありません。JSON は `render json:` で返します（JSON のテンプレートはありません）。
+- 関連付けは外部キーか一行の宣言から作られます。一段の `has_many :through` と `has_one :through`、ポリモーフィックな `belongs_to`、delegated type、単一テーブル継承も使えます。
+- `mount` はありません。JSON は `render json:` で返します（JSON のテンプレートはありません）。
 - スキャフォールドで生成したモデルでは、最初の string フィールドにだけデフォルトで presence バリデーションが付きます。
 - ジェネレーターは `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers`、`test/` に対して、パーサーではなく字句スキャン（正規表現）を使います。
 - ジョブは少なくとも 1 回実行されます。ブロードキャストが届くのは、送信の時点で開いているページか、1 分以内に再接続したページだけです。

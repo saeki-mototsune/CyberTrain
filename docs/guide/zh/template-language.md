@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: daca9c5a2d33b7e3b7f9aea87366a1c093d8f017310fa7795ac5a6564ac35c97
+source_sha256: 98cb583038b653686ae81a3807dacd05c966d80dc724480321ef9b5f934a9770
 ---
 # Cybertrain 模板语言参考
 
@@ -366,7 +366,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `f.text_field :title` (还有  `email_field`, `password_field`, `number_field`, `date_field`, `datetime_local_field`, `time_field`, `range_field`, `color_field`, `search_field`, `telephone_field`, `url_field`, `hidden_field`) | `<input type="..." name="post[title]" id="post_title" value="...">`；`password_field` 从不输出 `value=`；`telephone_field` 是 `type="tel"`；Time 按浏览器读取的格式写出（`2026-11-10`、`2026-11-10T12:00:00`、`12:00:00.000`） |
 | `f.select :status, ["draft", "published"]` (还有  `include_blank:`, `prompt:`, `selected:`, `disabled:`, `multiple:`) | `<select name="post[status]" id="post_status">`，每个选项一个 `<option>`，当前值被选中；选项可以是值、`[text, value]` 对，或用于 `<optgroup>` 的 Hash 或 `[label, [choices]]` 分组；`multiple: true` 把名称变为 `post[status][]` 并先写出一个空的隐藏输入框 |
 | `f.collection_select :author_id, @authors, :id, :name` | 一个 `<select>`，每条记录一个 `<option>`，其值和文本从两个方法读取 |
-| `f.fields_for :address, record do \|af\| ... end` | 同一表单中字段名为 `post[address][street]` / `id="post_address_street"`、读取 `record`（省略则无值）的构建器；对于模型[接受嵌套属性](models.md#nested-attributes)的关联，字段名为 `post[comments_attributes][0][body]`，块对每条记录重复一次，已保存的记录会加上隐藏的 `id` 字段 |
+| `f.fields_for :address, record do \|af\| ... end` | 同一表单中字段名为 `post[address][street]` / `id="post_address_street"`、读取 `record`（省略则无值）的构建器；对于模型[接受嵌套属性](associations.md#nested-attributes)的关联，字段名为 `post[comments_attributes][0][body]`，块对每条记录重复一次，已保存的记录会加上隐藏的 `id` 字段 |
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | 一个空的隐藏字段（`include_hidden: false` 省略），然后每条记录一个 `<input type="checkbox" name="post[tag_ids][]">`（或 `radio`、`name="post[author_id]"`）及其 `<label>`；选中的是 `checked:`（一个值或 Array）或属性的值；没有代码块形式 |
 | `f.date_select :published_on`（还有 `datetime_select`、`time_select`） | 名为 `post[published_on(1i)]`（年）、`(2i)`（月，除非 `use_month_numbers: true` 否则为英文月名）、`(3i)`（日），时间还有 `(4i)`（时）和 `(5i)`（分）的 select；`start_year:`、`end_year:`（默认值前后 5 年）、`include_blank:`、`discard_day:`、`minute_step:`；`time_select` 把日期放在隐藏字段中。`params.permit(:published_on)`（以及 `expect`）把各部分组合为 `"2026-03-07"` 或 `"2026-03-07 09:30:00"`（日期部分为空时为 nil）——Rails 在模型赋值时做这件事 |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`，值一致时被勾选（`checked:` 优先） |

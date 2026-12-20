@@ -49,25 +49,35 @@ reactions, search and a bot API, in one compiled binary.
   (`cybertrain new --database=mysql`, which several servers can share, see the
   [configuration guide](https://www.cybertrain.dev/guide/configuration.html#mysql)),
   with migrations; decimal, json, date and datetime columns;
-  declared associations, `has_many :through` (read-only) and polymorphic
-  ones, with nested `includes`; Rails' validators; model concerns;
-  encrypted columns; bulk inserts and typed aggregates.
+  declared associations, `has_many :through`, `has_one :through` and
+  polymorphic ones, with nested `includes`, delegated types and single
+  table inheritance ([guide](https://www.cybertrain.dev/guide/associations.html));
+  Rails' validators; model concerns; encrypted columns; locking; bulk
+  inserts and typed aggregates.
+- **Files and rich text** ([guide](https://www.cybertrain.dev/guide/attachments.html)):
+  `has_one_attached`, `has_many_attached` and `has_rich_text` on Rails'
+  Active Storage and Action Text tables, on the disk or in S3-compatible
+  storage.
 - **Authentication** ([guide](https://www.cybertrain.dev/guide/authentication.html)):
   `cybertrain generate authentication` writes sign-in, sign-up or
   invite-only, password reset, confirmation, lockout, remember me, an
   account page and admin users into the application.
 - **Other generators**: scaffold, file upload
   ([advanced tutorial](https://www.cybertrain.dev/guide/advanced-tutorial.html#attachments)),
-  helper, component, job and mailer.
+  helper, component, job, mailer, mailbox and task, and the migrations of
+  the Active Storage, Action Text and Action Mailbox tables.
 - **Background work** ([guide](https://www.cybertrain.dev/guide/background-and-operations.html)):
   job classes with retry policies, cron schedules, a jobs page, a cache
-  store.
+  store; several processes on one database, and on MySQL several servers
+  ([guide](https://www.cybertrain.dev/guide/scaling.html)).
 - **Realtime** ([guide](https://www.cybertrain.dev/guide/realtime.html)):
   Turbo Streams over Server-Sent Events or WebSocket.
 - **Outbound clients** ([guide](https://www.cybertrain.dev/guide/external-services.html)):
   HTTP (streamed, gzip and Server-Sent Events responses), SMTP (plain or
-  HTML mail with attachments, from Rails-style mailer classes, sent now or
-  from a job), WebSocket feeds.
+  HTML mail with attachments, Cc, Bcc and display names, from Rails-style
+  mailer classes with previews, sent now or from a job), WebSocket feeds;
+  incoming mail routed to mailboxes, as in Action Mailbox
+  ([receiving](https://www.cybertrain.dev/guide/external-services.html#receiving-e-mail)).
 - **Tests** ([guide](https://www.cybertrain.dev/guide/testing.html)):
   Rails' test classes (`ActiveSupport::TestCase`,
   `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`,
@@ -86,8 +96,8 @@ reactions, search and a bot API, in one compiled binary.
   service, through `require "cybertrain/telemetry"`), and a console
   over the models.
 
-Not built: `Cc`/`Bcc` and display names in mail, mailer previews
-([what differs from Rails](https://www.cybertrain.dev/guide/how-it-works.html#differences-from-rails)).
+What is left out, and what works differently from Rails:
+[Differences from Rails](https://www.cybertrain.dev/guide/how-it-works.html#differences-from-rails).
 
 Since 2026-11-05 porting an existing Rails application by hand is a goal
 ([design record](docs/design.md), D1). A port is a rewrite against
@@ -144,17 +154,21 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Advanced tutorial](https://www.cybertrain.dev/guide/advanced-tutorial.html) | Take the blog further: components, live comments with Turbo, a background job, JSON, authentication, uploads, deployment |
 | [Installing](https://www.cybertrain.dev/guide/install.html) | Requirements (Ruby with `fiddle` for the CRuby preview), the `cybertrain` command, how Spinel and the framework are installed |
 | [How it works](https://www.cybertrain.dev/guide/how-it-works.html) | Build-time code generation, interpreted views, the server, the development loop (the CRuby preview and the compiled binary that takes over), and a table of the differences from Rails |
-| [Models and the database](https://www.cybertrain.dev/guide/models.html) | Migrations, column types, queries, associations, validations, encrypted columns, transactions, taking over a Rails database |
+| [Models and the database](https://www.cybertrain.dev/guide/models.html) | Migrations, column types, queries, validations, encrypted columns, transactions, taking over a Rails database, MySQL |
+| [Associations and inheritance](https://www.cybertrain.dev/guide/associations.html) | `belongs_to`, `has_many`, `has_one`, through and polymorphic associations, delegated types, `includes`, nested attributes, single table inheritance |
+| [Attached files and rich text](https://www.cybertrain.dev/guide/attachments.html) | `has_one_attached` and `has_many_attached` on Rails' Active Storage tables, S3-compatible storage, `has_rich_text` |
 | [Requests](https://www.cybertrain.dev/guide/requests.html) | Routing, formats and `respond_to`, concerns, strong parameters, HTTP caching, cookies and the session, rate limiting, CSP, `force_ssl` and hosts, headers, query strings and request bodies |
 | [Authentication](https://www.cybertrain.dev/guide/authentication.html) | `generate authentication`: sign-in, sign-up or invite-only, password reset, confirmation, lockout, remember me, the account page, admin users |
 | [Assets](https://www.cybertrain.dev/guide/assets.html) | Digested stylesheets, images and JavaScript, CSS `url()`, the helpers, the import map, serving |
 | [Internationalization](https://www.cybertrain.dev/guide/i18n.html) | Dictionaries in `config/locales`, `t` and `l`, lazy lookup, plural forms, the locale per request, translated validation messages |
 | [Configuration](https://www.cybertrain.dev/guide/configuration.html) | `config/app.rb`, environment variables, time zones |
-| [Background work and operations](https://www.cybertrain.dev/guide/background-and-operations.html) | Job classes, retries and concurrency keys (delivered at least once, so make jobs idempotent), `every` and `cron` tasks, the jobs page, the `worker` and `feeds` process roles, the cache store, the console, backups, the health check |
+| [Background work and operations](https://www.cybertrain.dev/guide/background-and-operations.html) | Job classes, retries and concurrency keys (delivered at least once, so make jobs idempotent), `every` and `cron` tasks, the jobs page, the `worker` and `feeds` process roles, the cache store, the console, Rake tasks in `lib/tasks`, backups, the health check |
+| [Several processes and servers](https://www.cybertrain.dev/guide/scaling.html) | The `server`, `worker` and `feeds` roles, more processes on one port, several servers on one MySQL database |
 | [Logs and error reporting](https://www.cybertrain.dev/guide/logs-and-errors.html) | The log line, levels and JSON lines, request ids and tags, `Cybertrain.error`, subscribers and filters, sending to an error collector |
 | [Realtime](https://www.cybertrain.dev/guide/realtime.html) | Turbo Streams over Server-Sent Events or WebSocket, broadcasts from actions, jobs and feeds, signed stream names, feed health |
-| [Outbound HTTP, WebSocket feeds and e-mail](https://www.cybertrain.dev/guide/external-services.html) | `HttpClient` (streaming, gzip, redirects, Server-Sent Events), `WebSocket.subscribe` (timers, restarts), `Mailer` (HTML mail, `deliver_later`, mailer classes, attachments) |
+| [Outbound HTTP, WebSocket feeds and e-mail](https://www.cybertrain.dev/guide/external-services.html) | `HttpClient` (streaming, gzip, redirects, Server-Sent Events), `WebSocket.subscribe` (timers, restarts), `Mailer` (HTML mail, `deliver_later`, mailer classes, attachments, previews), mailboxes for incoming mail |
 | [Testing](https://www.cybertrain.dev/guide/testing.html) | Test classes, fixtures, `cybertrain test`, time travel, components and streams, mail, jobs, outbound calls, logs and error reports, CI |
+| [Migrating from Rails](https://www.cybertrain.dev/guide/migrating-from-rails.html) | Moving a Rails application over, one route at a time with the cybertrain-rails gem or all at once, and what each file needs when it is ported |
 | [Upgrading](https://www.cybertrain.dev/guide/upgrading.html) | Moving an application to a newer release: the procedure, step by step, and the notes of each release |
 | [Deploying](https://www.cybertrain.dev/deploy.html) | To a server with systemd, or with Kamal |
 | [API reference](https://www.cybertrain.dev/api/) | Every class and method an application uses; also [the template language](https://www.cybertrain.dev/guide/template-language.html) |
