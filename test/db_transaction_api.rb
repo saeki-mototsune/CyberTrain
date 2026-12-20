@@ -7,6 +7,7 @@
 #
 # It links SQLite through FFI, so it cannot run under CRuby: its snapshot
 # comes from the compiled binary (spikes/NOTES.md rule 23).
+require "stringio"
 require "cybertrain"
 require "cybertrain/test"
 require "cybertrain/test/client"
@@ -272,8 +273,16 @@ test "immediate: true issues BEGIN IMMEDIATE (the write lock is taken before any
   DB.transaction { |c| deferred = other_writer_error }
   assert_equal "", deferred
   immediate = ""
+  # The other writer waits out the busy limit, so the warning of a wait
+  # past Connection::LOCK_WAIT_REPORT_AFTER (docs/design.md D175) is
+  # logged: here, not into the output.
+  saved = Cybertrain.logger
+  out = StringIO.new
+  Cybertrain.logger = Cybertrain::Logger.new(out, :info)
   DB.transaction(immediate: true) { |c| immediate = other_writer_error }
+  Cybertrain.logger = saved
   assert_includes immediate, "database is locked"
+  assert_includes out.string, "SQLite lock wait passed"
   # Released at COMMIT.
   assert_equal "", other_writer_error
   DB.disconnect
