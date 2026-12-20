@@ -98,7 +98,9 @@ module Cybertrain
       # @return [String]
       def url(disposition = "") = Storage.blob_path(@blob, disposition)
 
-      # Attaches a file: an UploadedFile (`params.upload(:avatar)`), or the
+      # Attaches a file: an UploadedFile (`params.upload(:avatar)`, or
+      # `params.attachable(:avatar)`, which may name a direct upload's blob
+      # by its signed id), or the
       # bytes, name and type (`attach(io: File.binread(path), filename:
       # "a.png", content_type: "image/png")`). On a has_one slot the
       # file attached before is purged; the record must be saved.
@@ -110,6 +112,11 @@ module Cybertrain
       # @raise [Storage::Error] on a record that is not saved
       def attach(file = nil, io: "", filename: "", content_type: "")
         upload = file.nil? ? UploadedFile.new(UploadedFile.sanitize_filename(filename), content_type, io.b) : file
+        # The blob already attached here, named again by its signed id (a
+        # direct upload's): nothing to do.
+        return self if attached? && Storage.blob_reference?(upload) &&
+                       Storage.verified_id(upload.original_filename) == @blob.id
+
         purge if attached?
         made = Storage.attach_file(@record_type, @record_id, @name, upload)
         set_id(made.id)

@@ -37,6 +37,8 @@ module Cybertrain
     ERROR_CLASS = "field_with_errors"
     # Keywords a field reads itself; they are never written as attributes.
     NO_KEYS = Array.new(0) { "" }
+    # The keyword file_field reads itself rather than writing out.
+    DIRECT_UPLOAD_KEYS = ["direct_upload"]
     SELECT_KEYS = %w[include_blank prompt selected disabled multiple include_hidden]
     CHECK_BOX_KEYS = %w[include_hidden]
     RADIO_KEYS = %w[checked]
@@ -710,7 +712,10 @@ module Cybertrain
 
       attr = attribute_name(args, "file_field", "")
       sym = attribute_sym(args, attr)
-      SafeString.of("<input type=\"file\" name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{option_attrs(kwargs, NO_KEYS, errors_on?(sym))}>")
+      # direct_upload: true is Rails': the URL @rails/activestorage posts
+      # the blob's description to (Storage.direct_uploads, D176).
+      direct = kwargs["direct_upload"] == true ? " data-direct-upload-url=\"/rails/active_storage/direct_uploads\"" : ""
+      SafeString.of("<input type=\"file\" name=\"#{Html.escape(field_name(attr))}\" id=\"#{Html.escape(field_id(attr))}\"#{direct}#{option_attrs(kwargs, DIRECT_UPLOAD_KEYS, errors_on?(sym))}>")
     end
 
     # The newline after the opening tag is Rails' too: browsers drop the

@@ -15,6 +15,10 @@
 # The headers are Controller#send_blob's: the type the bytes show, inline
 # only for a PNG, JPEG, GIF or WebP (and not with `?disposition=attachment`),
 # nosniff, a sandboxing Content-Security-Policy, private caching.
+#
+# With Storage.direct_uploads on, it also takes the disk service's PUT of a
+# direct upload at `/rails/active_storage/disk/<token>`
+# (cybertrain/storage/direct_upload.rb, D176).
 require "cybertrain/middleware"
 
 module Cybertrain
@@ -25,6 +29,10 @@ module Cybertrain
       def call(ctx)
         request = ctx.request
         path = request.path
+        if request.put? && path.start_with?(DISK_PREFIX) && Storage.direct_uploads
+          return Storage.receive_disk_upload(ctx, path[DISK_PREFIX.length, path.length - DISK_PREFIX.length])
+        end
+
         prefix = ""
         prefix = REDIRECT_PREFIX if path.start_with?(REDIRECT_PREFIX)
         prefix = PROXY_PREFIX if path.start_with?(PROXY_PREFIX)
@@ -79,6 +87,10 @@ module Cybertrain
 
       def feature_middleware(app, config)
         Endpoint.new(app)
+      end
+
+      def feature_router_middleware(app, config)
+        DirectUploads.new(app)
       end
     end
   end

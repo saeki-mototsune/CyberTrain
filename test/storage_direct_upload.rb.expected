@@ -1,0 +1,10 @@
+ok   the endpoints are off until Storage.direct_uploads is set
+ok   a direct upload to the disk: describe, PUT the bytes, attach by signed id
+ok   the stored type is the one the bytes show
+ok   bytes that do not match the description are refused
+ok   a forged or expired token is a 404
+ok   a description that cannot be a file is refused with a reason
+ok   a signed id that does not verify is refused at the save
+ok   S3: a presigned PUT signing the length, MD5, type and host
+ok   file_field direct_upload: true carries Rails' data-direct-upload-url
+9 tests, 46 assertions, 0 failures

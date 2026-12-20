@@ -130,6 +130,17 @@ module Cybertrain
       nil
     end
 
+    # A middleware of the subsystem's that sees requests after the session
+    # and the CSRF check, just before the router (Application#build_stack):
+    # with cybertrain/storage, the direct upload endpoint (a POST from the
+    # page, so the authenticity token applies). nil to add none.
+    # @param app [Object] the stack so far (the router, or another feature's)
+    # @param config [Config]
+    # @return [Middleware, nil]
+    def feature_router_middleware(app, config)
+      nil
+    end
+
     # Answers a controller's rate_limit callback (Controller#run_one, for
     # a callback whose limit_id is not -1): with cybertrain/rate_limit,
     # counts the request and answers for the action past the limit.
@@ -413,6 +424,22 @@ module Cybertrain
       i = 0
       while i < ALL.size
         wrapped = ALL[ORDER[i]].feature_middleware(out, config)
+        out = wrapped unless wrapped.nil?
+        i += 1
+      end
+      out
+    end
+
+    # `app` (the router) wrapped in each feature's router middleware, in
+    # rank order (the last outermost); `app` itself when none adds one.
+    # @param app [Object]
+    # @param config [Config]
+    # @return [Object]
+    def self.wrap_router(app, config)
+      out = app
+      i = 0
+      while i < ALL.size
+        wrapped = ALL[ORDER[i]].feature_router_middleware(out, config)
         out = wrapped unless wrapped.nil?
         i += 1
       end

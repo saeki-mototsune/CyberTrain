@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: b980a7dc5efc86b6f9ae25683628fed8917ada0df50b6b7d1aa7c76ade3c3411
+source_sha256: 6dc5daf32d5e27eb8eb115bcde5cf585b545080f4136ca56a86c0969ccad2e7d
 ---
 # Modèles et base de données
 
@@ -1883,7 +1883,7 @@ fichiers.
 - Le type de contenu enregistré est celui que montrent les octets quand ils
   en montrent un, sinon celui du client.
 - Non proposés (pour l’instant)&nbsp;: les variantes et l’analyse (`metadata`
-  contient `{"identified":true}`), les envois directs, un service par
+  contient `{"identified":true}`), un service par
   attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
   attachement affecté par les attributs de `new` ou `update`, et les champs
   de fichier `multiple: true` (un formulaire envoie un fichier par champ).
@@ -1933,6 +1933,43 @@ bucket et une base de données écrits par Rails se lisent tels quels.
 - Non proposés&nbsp;: le `config/storage.yml` de Rails (le service s’écrit
   en Ruby dans config/app.rb), les miroirs et les URL publiques (non
   signées).
+
+### Envois directs
+
+```ruby
+# config/app.rb
+Cybertrain::Storage.direct_uploads = true
+```
+
+```sh
+cybertrain importmap pin @rails/activestorage
+```
+
+```js
+// app/javascript/application.js
+import * as ActiveStorage from "@rails/activestorage"
+ActiveStorage.start()
+```
+
+```erb
+<%= form_with model: @user do |f| %>
+  <%= f.file_field :avatar, direct_upload: true %>
+<% end %>
+```
+
+```ruby
+# le contrôleur : le champ contient l’id signé du blob, ou un fichier sans JavaScript
+@user.avatar = params.nested(:user).attachable(:avatar)
+@user.save
+```
+
+Avec les envois directs activés, le JavaScript `@rails/activestorage` de Rails lui-même envoie le fichier choisi au stockage avant que le formulaire ne parte, et le formulaire ne transporte que l’id signé du nouveau blob. Les points d’accès sont ceux de Rails&nbsp;:
+
+- `POST /rails/active_storage/direct_uploads` prend le nom, le type, la taille et le MD5 du fichier, crée la ligne du blob et répond son JSON avec `signed_id` et l’adresse où envoyer les octets. Il passe après la session et la vérification CSRF&nbsp;: la requête a besoin du jeton de la page, que le JavaScript envoie depuis `csrf_meta_tags`. Une description sans nom de fichier, avec une taille qui n’est pas un entier ou qui dépasse `Cybertrain::Storage.direct_upload_max_bytes` (100&nbsp;Mio), ou avec une somme de contrôle qui n’est pas un MD5 est refusée avec 422.
+- Avec le service disque, les octets sont envoyés en PUT à l’application sur `/rails/active_storage/disk/<token>`, un jeton signé pour ce blob qui expire au bout de cinq minutes. Le corps doit avoir la taille, le MD5 et le Content-Type annoncés pour le blob (422 sinon) et tenir dans `c.max_body_bytes`. Le type de contenu enregistré devient celui que montrent les octets, comme pour un envoi par formulaire.
+- Avec `S3Service`, le navigateur fait un PUT vers le bucket avec une URL présignée (valable `url_expires_in:`) qui signe la longueur, le MD5 et le type&nbsp;: le bucket n’accepte que ces octets. Le bucket a besoin d’une règle CORS qui autorise le PUT depuis l’origine de l’application avec les en-têtes `Content-Type` et `Content-MD5`.
+- `params.attachable(:avatar)` répond le fichier envoyé, ou un fichier qui désigne le blob par l’id signé envoyé par le formulaire&nbsp;; l’enregistrement l’attache sans copier les octets. Un id signé qui ne se vérifie pas lève `Cybertrain::Storage::Error` à l’enregistrement. Renvoyé tel quel (un formulaire d’édition), le blob déjà attaché reste.
+- Les points d’accès sont désactivés par défaut, contrairement à Rails où la route existe toujours&nbsp;: une fois activés, quiconque peut ouvrir un formulaire peut créer des blobs. Un blob dont le formulaire n’est jamais envoyé reste non attaché&nbsp;; rien ne supprime encore les blobs non attachés.
 
 ## Texte enrichi
 
