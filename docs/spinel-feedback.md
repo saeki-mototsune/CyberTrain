@@ -5554,3 +5554,53 @@ Spinel's analysis after 40 minutes, at one CPU.
   compiles (1 test) as does the rest (10 tests).
 - Not reduced; not reported upstream. To reproduce: check out 8719400b
   and run `spin test test/polymorphic.rb`. spikes/NOTES.md rule 127.
+
+## Found on 2026-12-20
+
+### BD. The offload pool counts a thread it has just woken as idle, so a burst of offloaded calls can queue one behind long calls
+
+Found on 2026-12-20 on 2026.12.14.16721, Linux x86_64 (4 cores), while
+chasing saeki-mototsune/CyberTrain#431: with `SPINEL_WORKERS=2` and
+concurrent SQLite writers, the whole server stalled for exactly 5 s.
+
+`sp_offload_call` (lib/sp_sched.c) adds a pool thread only when
+`g_off_idle` is 0. An idle thread increments `g_off_idle` before it
+waits on `g_off_cv` and decrements it only after it wakes up. A caller
+that queues a job signals the condition variable, but the thread it
+woke still counts as idle until it runs. A second caller that comes in
+that window sees `g_off_idle` > 0, adds no thread, and its job waits in
+the queue. With one idle thread and a burst of four calls, all four can
+end up on that one thread, one after another. When the calls are long
+(a SQLite lock wait that loops in its busy handler for up to 5 s) and a
+later one is the call that would end them (the lock holder's next
+statement), nothing moves until the long calls give up.
+
+spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb: four green
+threads start an offloaded C loop that waits up to 1 s for a gate, and
+the main thread opens the gate with another offloaded call. FFI, so
+there is no CRuby run. Expected `bad=0/30`.
+
+- On 2026.12.14.16721: `bad=0/30`, `0`, `2`, `2`, `0`, `1` in six runs.
+  Each bad iteration had the opener take 1.6 to 3.3 s and one to three
+  waiters time out; the first iteration, with a pool of one thread, is
+  the usual one.
+- matz/spinel master (fetched 2026-12-20) has the same code
+  (`if (!g_off_idle && g_off_threads < SP_OFFLOAD_MAX_THREADS && ...)`).
+- Through CyberTrain: 8 request threads (a thread per request, as
+  spinel-http starts one per connection), a pool of 4 connections,
+  reads, `BEGIN IMMEDIATE` upserts and a log writer thread on another
+  file: 2 of 300 short runs stalled for 5 s, each time with the holder
+  inside its transaction, three `BEGIN IMMEDIATE` waiting, and the rest
+  waiting for a pooled connection.
+- What CyberTrain does with it (docs/design.md D175): the busy handler
+  gives its pool thread back every millisecond and the Connection calls
+  again, at the end of the queue, so a queued holder waits about a
+  millisecond. 0 of 400 runs stalled after that.
+- Asked of Spinel (not built or tried here): count the jobs that are
+  queued and not yet taken, and add a thread when the idle threads are
+  all spoken for. In `sp_offload_call`, under `g_off_mu`, before the
+  job goes on the queue: spawn when `g_off_idle <= g_off_pending` (and
+  below the thread cap), then `g_off_pending++`; in `sp_offload_main`,
+  `g_off_pending--` when a thread takes a job off the queue; reset it in
+  `sp_offload_atfork_child`.
+- Not yet reported upstream.

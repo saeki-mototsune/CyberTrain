@@ -1,4 +1,5 @@
 require "cybertrain/db/sqlite_ffi"
+require "cybertrain/logger"
 
 module Cybertrain
   module DB
@@ -65,6 +66,28 @@ module Cybertrain
         SQLite3.cybertrain_sqlite_busy_stat(SQLite3::BUSY_STAT_MAX_WAIT_NS),
         SQLite3.cybertrain_sqlite_busy_stat(SQLite3::BUSY_STAT_TIMEOUTS)
       )
+    end
+
+    # Logs, as a warning, that a statement has waited `waited` seconds for
+    # SQLite's lock (Connection::LOCK_WAIT_REPORT_AFTER, once per wait):
+    # the waiting thread and statement, and every transaction this
+    # process's pool has open, with its thread, its age and its last
+    # statement; the one holding the write lock is among them, unless the
+    # holder is another process or a connection outside the pool
+    # (saeki-mototsune/CyberTrain#431). A logger that fails (EPIPE at
+    # shutdown) does not fail the statement.
+    # @api private
+    def self.report_lock_wait(thread_id, sql, waited)
+      current = @pool
+      notes = current.nil? ? "" : current.transaction_notes(Process.clock_gettime(Process::CLOCK_MONOTONIC))
+      notes = "none in this process's pool (another process or connection holds the lock)" if notes.empty?
+      begin
+        Cybertrain.logger.warn("SQLite lock wait passed #{waited.round(3)} s (thread #{thread_id}, sql: #{sql}); " \
+                               "open transactions: #{notes}")
+      rescue StandardError
+        nil
+      end
+      nil
     end
 
     # Sets every counter of {DB.busy_stats} back to zero. A wait under way
