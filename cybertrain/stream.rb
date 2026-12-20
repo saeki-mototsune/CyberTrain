@@ -499,6 +499,20 @@ module Cybertrain
       Cast.int(rows[0]["m"])
     end
 
+    # The message with `id`, or one whose message_id is 0 when there is no
+    # such row (Stream::Gaps' late delivery).
+    # @param id [Integer]
+    # @return [Message]
+    # @api private
+    def self.message_by_id(id)
+      ensure_installed
+      rows = DB.with { |c| c.execute("SELECT id, stream, payload FROM cybertrain_messages WHERE id = ?", [id]) }
+      return Message.new(0, "", "") if rows.empty?
+
+      row = rows[0]
+      Message.new(Cast.int(row["id"]), Cast.str(row["stream"]), Cast.str(row["payload"]))
+    end
+
     # The messages of every stream after `cursor`, oldest first, at most
     # `limit`: what the poller reads, and the follow-up read of an SSE
     # loop an application writes itself (replay from
@@ -514,20 +528,6 @@ module Cybertrain
     # @param limit [Integer]
     # @return [Array<Message>]
     # @api public
-    # The message with `id`, or one whose message_id is 0 when there is no
-    # such row (Stream::Gaps' late delivery).
-    # @param id [Integer]
-    # @return [Message]
-    # @api private
-    def self.message_by_id(id)
-      ensure_installed
-      rows = DB.with { |c| c.execute("SELECT id, stream, payload FROM cybertrain_messages WHERE id = ?", [id]) }
-      return Message.new(0, "", "") if rows.empty?
-
-      row = rows[0]
-      Message.new(Cast.int(row["id"]), Cast.str(row["stream"]), Cast.str(row["payload"]))
-    end
-
     def self.messages_after(cursor, limit = 100)
       ensure_installed
       rows = DB.with do |c|
