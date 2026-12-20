@@ -89,6 +89,46 @@ module Cybertrain
       def download = @blob.download
       # @return [Boolean] whether the stored type is an image shown inline
       def image? = @blob.image?
+
+      # Whether a variant can be made of the file (a PNG, JPEG, GIF or WebP).
+      # @return [Boolean]
+      def variable? = @blob.variable?
+
+      # A resized (or re-encoded) image of the file, made when first asked
+      # for (docs/design.md D177): `user.avatar.variant(resize_to_limit:
+      # [100, 100])`, `variant(resize_to_fill: [64, 64], format: "webp")`.
+      # A size of 0 leaves that side unbounded (Rails' nil).
+      # @param resize_to_limit [Array<Integer>] shrink to fit inside, never enlarge
+      # @param resize_to_fit [Array<Integer>] fit inside, enlarging if smaller
+      # @param resize_to_fill [Array<Integer>] cover, then crop at the centre
+      # @param format [String] "png", "jpg", "webp" or "gif"; "" keeps the original's
+      # @return [Storage::Variant]
+      # @raise [ArgumentError] for options a variant does not take
+      # @raise [Storage::Error] when nothing is attached or the file is not
+      #   a PNG, JPEG, GIF or WebP
+      def variant(resize_to_limit: NO_SIZE, resize_to_fit: NO_SIZE, resize_to_fill: NO_SIZE, format: "")
+        Variant.of(@blob, Variation.build(resize_to_limit, resize_to_fit, resize_to_fill, format.to_s))
+      end
+
+      # A template's `attachment.variant(...)`: the options as text
+      # (Helpers#model_variant), "100,100" for [100, 100].
+      # @api private
+      def variant__storage(options)
+        limit = NO_SIZE
+        fit = NO_SIZE
+        fill = NO_SIZE
+        format = ""
+        options.each do |name, text|
+          case name
+          when "resize_to_limit" then limit = Storage.size_from_text(name, text)
+          when "resize_to_fit" then fit = Storage.size_from_text(name, text)
+          when "resize_to_fill" then fill = Storage.size_from_text(name, text)
+          when "format" then format = text
+          else raise ArgumentError, "variant does not take #{name}: (it takes resize_to_limit, resize_to_fit, resize_to_fill and format)"
+          end
+        end
+        Variant.of(@blob, Variation.build(limit, fit, fill, format))
+      end
       # @return [String] "" when nothing is attached
       def signed_id = attached? ? @blob.signed_id : ""
 
@@ -159,6 +199,7 @@ module Cybertrain
         when :signed_id then signed_id
         when :url then url
         when :image? then image?
+        when :variable? then variable?
         when :name then @name
         else nil
         end
@@ -167,7 +208,7 @@ module Cybertrain
       def attribute_or_method?(name)
         case name
         when :attached?, :filename, :content_type, :byte_size, :checksum, :key, :signed_id, :url, :image?,
-             :name then true
+             :variable?, :name then true
         else false
         end
       end

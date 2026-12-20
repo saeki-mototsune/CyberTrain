@@ -4,4 +4,4 @@ ok   c_source: the prelude, then each fragment
 ok   files: package roots of the load path, the application's app/ and lib/, not tests or the preview
 ok   the framework's own fragments compile into one object per file, and their functions answer
 ok   the shim's files under this repository: every fragment it would compile has no escape
-6 tests, 19 assertions, 0 failures
+6 tests, 20 assertions, 0 failures

@@ -75,9 +75,9 @@ PREFIX="$CT_HOME/spinel/$SPINEL_TAG"
 STAMP="$PREFIX/.cybertrain-complete"
 
 # System packages: normally all present already, so apt runs only when
-# one is missing.
+# one is missing. libvips42t64 is for test/storage_variant.rb (D177).
 missing=()
-for pkg in build-essential git curl libsqlite3-dev zlib1g-dev libssl-dev sqlite3; do
+for pkg in build-essential git curl libsqlite3-dev zlib1g-dev libssl-dev sqlite3 libvips42t64; do
   dpkg -s "$pkg" > /dev/null 2>&1 || missing+=("$pkg")
 done
 if [ "${#missing[@]}" -gt 0 ]; then

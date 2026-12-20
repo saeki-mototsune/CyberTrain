@@ -33,11 +33,16 @@ runs:
 
     # The sqlite3 command too: the e2e legs write rows with it
     # (script/e2e.d/auth_upgrade04.sh). GitHub's image has it today; naming
-    # it keeps the legs from depending on that.
-    - name: Install SQLite headers and the sqlite3 command (Linux)
+    # it keeps the legs from depending on that. libvips (the library only,
+    # no headers: the framework dlopen()s it) is for test/storage_variant.rb
+    # (docs/design.md D177).
+    - name: Install SQLite headers, the sqlite3 command and libvips (Linux)
       if: runner.os == 'Linux'
       shell: bash
-      run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev sqlite3 zlib1g-dev libssl-dev
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libsqlite3-dev sqlite3 zlib1g-dev libssl-dev
+        sudo apt-get install -y --no-install-recommends libvips42t64
 
     # Spinel's openssl package links `-lssl -lcrypto` with no search path;
     # Homebrew's OpenSSL is keg-only, so a program that requires openssl

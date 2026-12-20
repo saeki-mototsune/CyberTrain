@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 6f125ff04c46a31c97cc2e0afb95feb7a306ff23e2fa65fdd0e44220c4cb834f
+source_sha256: 930e26d9c8f39d6c89da8738e1328073eab4c4ccb48bcda99ad57663982f063f
 ---
 # 附加文件与富文本
 
@@ -41,13 +41,35 @@ user.avatar.purge            # the attachment, the blob and the file
 
 `has_one_attached` 和 `has_many_attached` 把文件记录在 Rails 自己的表 `active_storage_blobs` 和 `active_storage_attachments` 中，并按 Rails 磁盘服务的布局存放在磁盘上：在 config/app.rb 的 `c.storage_root`（默认 `storage`；`cybertrain test` 中为 `tmp/test_storage`）下的 `<key[0,2]>/<key[2,2]>/<key>`，使用 Rails 的 28 字符键和 MD5 校验和。从 Rails 应用接手的数据库和 `storage/` 目录（[接手 Rails 创建的数据库](models.md#taking-over-a-database-rails-created)）会保留它们的文件。
 
-- `user.avatar` 是一个 `Cybertrain::Storage::Attachment`：`attached?`、`attach`、`detach`（blob 保留）、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`。`user.photos` 响应 `attach`、`to_a`、`each`、`count`、`attached?`、`blobs` 和 `purge`；在模板中它是附件的 Array（`user.photos.size`、`.any?`、`.each`）。
+- `user.avatar` 是一个 `Cybertrain::Storage::Attachment`：`attached?`、`attach`、`detach`（blob 保留）、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`、`variable?` 和 `variant`（[图片变体](#image-variants)）。`user.photos` 响应 `attach`、`to_a`、`each`、`count`、`attached?`、`blobs` 和 `purge`；在模板中它是附件的 Array（`user.photos.size`、`.any?`、`.each`）。
 - `attach` 需要已保存的记录。`user.avatar = file`（或 `= nil`）和 `user.photos = [files]` 等到保存时才生效，并像 Rails 一样替换原有的附件；`User.new(avatar: file)` 不会被读取。
 - destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
 - `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
-- （暂）不提供：变体和分析（`metadata` 为 `{"identified":true}`）、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
+- （暂）不提供：分析（`metadata` 为 `{"identified":true}`）、每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、通过 `new` 或 `update` 的属性赋值附件，以及 `multiple: true` 的文件字段（表单每个字段一个文件）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
+
+## 图片变体
+
+```erb
+<%= image_tag user.avatar.variant(resize_to_limit: [100, 100]) %>
+<%= image_tag user.avatar.variant(resize_to_fill: [64, 64], format: "webp"), alt: "" %>
+```
+
+```ruby
+thumb = user.avatar.variant(resize_to_limit: [300, 0]) # 0 (nil in a template): no bound on that side
+thumb.url        # "/rails/active_storage/representations/redirect/<signed id>/limit-300x0--<hmac>/me.png"
+thumb.processed  # makes it now (otherwise the first request does)
+thumb.download   # the variant's bytes
+```
+
+变体是附加图片的缩放副本，在其 URL 第一次被请求时由 [libvips](https://www.libvips.org/) 生成，并作为单独的 blob 保存；和 Rails 一样，记录在 Rails 的 `active_storage_variant_records` 表中，并带有 `image` 附件。之后的请求直接提供该 blob；清除原图会一并清除它的变体。
+
+- 选项使用 Rails image_processing 的名称：`resize_to_limit: [w, h]`（缩小到框内，从不放大）、`resize_to_fit:`（适应框内，较小的图片会放大）、`resize_to_fill:`（铺满尺寸后在中心裁剪），每个变体只能用其中一个；以及 `format:`（`"png"`、`"jpg"`、`"webp"` 或 `"gif"`；否则沿用原图格式）。尺寸最大 10000。
+- 只有处理变体的地方才需要 libvips，而且只需要库本身：`apt install libvips42t64`（Debian、Ubuntu）、`brew install vips`（macOS）。没有它应用也能构建和运行；此时处理变体会抛出 `Cybertrain::Storage::Error` 说明原因。库在其他位置时，在 config/app.rb 中写 `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"`。
+- 只有 PNG、JPEG、GIF 或 WebP 原图可以生成变体（`variable?`）；其他文件调用 `variant` 会抛出异常，其 URL 返回 404。超过 `Cybertrain::Storage.variant_max_pixels`（4000 万）像素的原图在解码前就会被拒绝。会应用 EXIF 方向并丢弃元数据，因此照片的位置信息不会进入变体。
+- URL 是 Rails 的 representation 路径；variation key 带签名，因此客户端只能请求页面用到的尺寸。变体的提供方式与原图相同（使用 S3 时重定向到存储桶）。
+- 不提供：命名变体（`has_one_attached :avatar do |a| ...`；调用 `variant` 的模型方法可以做到同样的事）、PDF 和视频的 `preview`、三种缩放和格式之外的变换。
 
 ## 兼容 S3 的存储
 

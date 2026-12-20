@@ -67,7 +67,10 @@ so that the pull request can be about the code.
 The requirements are the ones in
 [docs/guide/install.md](docs/guide/install.md#requirements): Ruby 3.2 or
 newer (with `fiddle`, for the CRuby preview and its tests), a C compiler,
-make, git, curl, and the SQLite, zlib and OpenSSL headers. Then:
+make, git, curl, and the SQLite, zlib and OpenSSL headers; and libvips
+(`apt install libvips42t64`, `brew install vips`; the library, no headers)
+for `test/storage_variant.rb`, the one test that makes image variants.
+Then:
 
 ```sh
 git clone https://github.com/saeki-mototsune/CyberTrain.git
