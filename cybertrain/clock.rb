@@ -71,6 +71,14 @@ module Cybertrain
       Time.at(us / 1_000_000, us % 1_000_000).utc
     end
 
+    # {real_now} in microseconds since the epoch, without building a Time
+    # (SharedClock's measurement of the database server's offset, D171).
+    # @return [Integer]
+    # @api public
+    def self.real_now_micros
+      Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond)
+    end
+
     # Seconds on the monotonic clock (`CLOCK_MONOTONIC`): for waiting and
     # measuring, which a travel never touches.
     # @return [Float]

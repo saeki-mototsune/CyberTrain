@@ -128,9 +128,9 @@ module Cybertrain
     # before, and is tried again after the interval.
     # @return [nil]
     def self.measure_offset
-      started = Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond)
+      started = Clock.real_now_micros
       rows = DB.with { |c| c.execute("SELECT #{DB::Dialect.now_epoch_usec_sql} AS n") }
-      finished = Process.clock_gettime(Process::CLOCK_REALTIME, :microsecond)
+      finished = Clock.real_now_micros
       server = Cast.int(rows[0]["n"])
       SharedClock.record_offset(server - (started + (finished - started) / 2))
       nil
