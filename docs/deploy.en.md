@@ -1081,10 +1081,12 @@ What to keep in mind:
 
 - **Only Linux balances.** macOS binds but does not distribute. The split is per
   connection, so a keep-alive connection Caddy holds stays on one process.
-- **`CYBERTRAIN_WORKER=0` on all but one process.** Without it every process
-  starts job threads and the `Background` services (WebSocket subscriptions
-  and the like), so each feed is received once per process. Scheduled tasks
-  run in one process only, the holder of the `cybertrain_leases` lease.
+- **`CYBERTRAIN_WORKER=0` where you want HTTP only.** Without it every
+  process starts job threads and the `Background` services (WebSocket
+  subscriptions and the like), which is safe: each job runs in one process,
+  and scheduled tasks and each feed run in one process at a time, the holder
+  of its `cybertrain_leases` lease, while the others wait. Set it on the
+  processes that should spend no thread on jobs.
 - **`rate_limit` counts are shared.** They are kept in the database
   (`Cybertrain::Cache`), so every process counts together and the sign-in
   limit `cybertrain generate authentication` writes (`rate_limit to: 10`)
@@ -1260,8 +1262,8 @@ dist/notes feeds status                       # each feed's last reported status
 - **This tutorial's database is SQLite.** It is meant to run on one server; it
   cannot be scaled out (for more processes on that server, see part 9).
   cybertrain also runs on MySQL 8.0, chosen when the app is built
-  ([MySQL](guide/configuration.md#mysql)), but jobs, streams, leases and
-  scheduled tasks are guaranteed in one process only for now.
+  ([MySQL](guide/configuration.md#mysql)), which several servers can
+  share.
 - **Connections fail for a few seconds during a restart (a deploy).** On
   SIGTERM the server stops accepting new connections and finishes answering
   the requests in flight before it exits, but connections that arrive before

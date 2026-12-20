@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, associations, validations, colonnes chiffrées, transactions, MySQL."
-source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
+source_sha256: b980a7dc5efc86b6f9ae25683628fed8917ada0df50b6b7d1aa7c76ade3c3411
 ---
 # Modèles et base de données
 
@@ -2097,7 +2097,7 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
 - **Index sur une expression.** MySQL n’accepte une expression qu’entre ses propres parenthèses&nbsp;: `execute "CREATE UNIQUE INDEX index_users_on_lower_email ON users ((LOWER(email)))"`. La forme à une seule paire de parenthèses de [Migrations](#migrations) est celle de SQLite, et une erreur de syntaxe (1064) sur MySQL. `db/schema.rb` écrit l’index comme MySQL l’épelle, ``"(lower(`email`))"``.
 - **Le schéma.** `db/schema.rb` est extrait de `information_schema`. Pour les types et les options de colonne qu’utilise examples/blog, les mêmes migrations écrivent le même fichier que sur SQLite&nbsp;; les autres sont écrits tels que MySQL les conserve&nbsp;: le `limit: 255` d’une chaîne disparaît, le `scale: 0` d’un décimal disparaît ou apparaît, un `t.bigint` nommé `*_id` est écrit `t.integer`, la valeur par défaut d’un décimal porte son échelle, une valeur par défaut qui est une expression est écrite entre parenthèses (`(rand())`), un index sur une expression est le texte de MySQL, et une clé étrangère sans index en reçoit un. Un `db/schema.rb` écrit sur SQLite peut donc changer au premier `db migrate` sur MySQL&nbsp;; `docs/compatibility.md` en donne la liste. `db normalize`, `db backup` et `db vacuum` sont propres à SQLite.
 - **`transaction(immediate: true)` est un simple `BEGIN`.** Il ne fait pas s’exécuter l’un après l’autre deux blocs qui lisent puis écrivent, comme le fait le verrou d’écriture de SQLite&nbsp;: verrouillez les lignes que lit le bloc (`SELECT ... FOR UPDATE`), ou laissez un index unique ou un `UPDATE` gardé refuser la seconde écriture ([Transactions](#transactions)).
-- **Un seul processus.** Les jobs, les flux, les baux et les tâches planifiées sont garantis dans un processus&nbsp;; entre plusieurs processus ou hôtes sur une même base, pas avant l’étape 2 de la feuille de route MySQL ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
+- **Plusieurs processus et serveurs.** Les jobs, les flux, les baux et les tâches planifiées tiennent entre un nombre quelconque de processus et d’hôtes sur une même base, à l’horloge du serveur de base de données&nbsp;; prévoyez les connexions et les fichiers téléversés ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
 
 ## Mise à jour
 

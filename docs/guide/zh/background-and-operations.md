@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 13587215a66676bc437867407ac9668158cce2384b3b425c46a6f6531e3584d3
+source_sha256: f0164735527289f05d51fe1fd7c419fdd024291aaf6184f611124ff680a05ca0
 ---
 # 后台任务与运维
 
@@ -154,7 +154,7 @@ end
 
 ### 多个 worker、至少一次、关闭
 
-- **每个数据库可以有多个 worker。** 每个运行作业的进程每隔 `job_heartbeat_interval`（30 秒）为它正在运行的作业写入心跳。心跳早于 `job_heartbeat_stale` 的 `running` 行（来自崩溃了或在作业中途被停止的进程）会由下一个检查的进程重新排队，检查发生在它启动时，之后每分钟一次；但如果那次尝试已是最后一次（`job_max_attempts` 与该类最大的 `attempts:` 中较大的那个），这一行会被标为 `failed`，`last_error` 为 `process stopped (heartbeat stale)`，这样会让进程崩溃的作业不会被无休止地重试。定时任务每次只在一个进程中运行：各进程在数据库中共享一个租约（`cybertrain_leases`，每次心跳续约，`scheduler_lease_ttl` 为 30 秒），只有租约持有者运行到期的任务；持有者停止续约后，另一个进程会接手。租约在每个任务之前续约，而不是在任务运行期间，所以比 ttl 更长的任务可能与下一个持有者的任务重叠：请让任务保持短小并且可以安全重复。因此，两个 `worker` 进程，或一个服务器和一个 worker，可以共享同一个数据库（在 SQLite 上即同一个文件；在 MySQL 上暂时还不行：作业、流、租约和定时任务目前只在一个进程内得到保证，在事务内发出的广播可能被另一个进程的轮询器跳过，因此请在 COMMIT 之后再广播，见[兼容性契约](../compatibility.md#the-same-application-on-sqlite-and-on-mysql)）；`CYBERTRAIN_WORKER=0` 会在只应提供 HTTP 的 `server` 进程中关闭作业、定时任务和数据订阅。
+- **每个数据库可以有多个 worker。** 每个运行作业的进程每隔 `job_heartbeat_interval`（30 秒）为它正在运行的作业写入心跳。心跳早于 `job_heartbeat_stale` 的 `running` 行（来自崩溃了或在作业中途被停止的进程）会由下一个检查的进程重新排队，检查发生在它启动时，之后每分钟一次；但如果那次尝试已是最后一次（`job_max_attempts` 与该类最大的 `attempts:` 中较大的那个），这一行会被标为 `failed`，`last_error` 为 `process stopped (heartbeat stale)`，这样会让进程崩溃的作业不会被无休止地重试。定时任务每次只在一个进程中运行：各进程在数据库中共享一个租约（`cybertrain_leases`，每次心跳续约，`scheduler_lease_ttl` 为 30 秒），只有租约持有者运行到期的任务；持有者停止续约后，另一个进程会接手。任务运行期间，一个线程每隔 ttl 的三分之一续约一次，所以长任务不会让另一个进程在它旁边开始接下来的任务。持有者在任务中途死掉时，该任务会在下一个持有者的下一个时段再运行一次：请让任务可以安全重复。因此，两个 `worker` 进程，或一个服务器和一个 worker，可以共享同一个数据库（在 SQLite 上即同一个文件；在 MySQL 上可以是任意多台主机，见[兼容性契约](../compatibility.md#the-same-application-on-sqlite-and-on-mysql)）；`CYBERTRAIN_WORKER=0` 会在只应提供 HTTP 的 `server` 进程中关闭作业、定时任务和数据订阅。
 - **至少一次。** 一个作业可能运行两次：被杀掉的进程，或停顿超过 `job_heartbeat_stale`（300 秒）的进程，在另一个进程收回这一行时可能仍在运行该作业。只有持有该行的认领所写入的结果才算数（较早认领迟到的结果会被丢弃），但作业的副作用已经发生了两次，所以请像使用任何作业队列一样，编写可以安全重复运行的作业（检查邮件是否已经发出，使用 upsert 而不是 insert）。出于同样的原因，定时任务在领导者更换前后也可能运行两次。
 - **关闭。** 收到 `SIGTERM` 时，作业线程停止认领新作业，进程最多等待 `job_drain_timeout`（10 秒）让进行中的作业完成。届时仍在运行的作业的行保持 `running`；它的心跳已经停止，所以一旦过期，另一个进程会再次运行它。
 - **测试。** `WelcomeJob.perform_now(args)` 运行一个作业，`Cybertrain::Scheduler.run_due(now)` 运行一次心跳，`Cybertrain::Job.work_one(now)` 运行一个排队的作业，时间是你选定的纪元时间，所以测试永远不必休眠；断言见[测试作业](testing.md#testing-jobs)。

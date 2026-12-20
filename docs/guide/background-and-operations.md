@@ -344,14 +344,12 @@ Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400) }`).
   Scheduled tasks run in one process at a time: the processes share a lease
   in the database (`cybertrain_leases`, renewed every tick,
   `scheduler_lease_ttl` 30 s), and only its holder runs due tasks; another
-  takes over when it stops renewing. The lease is renewed before each task,
-  not while one runs, so a task longer than the ttl can overlap with the
-  next holder's: keep tasks short and safe to repeat. So two `worker`
-  processes, or a server and a worker, can share one database (on SQLite,
-  one file; on MySQL, not yet: jobs, streams, leases and scheduled tasks
-  are guaranteed within one process for now, and another process's poller
-  can skip a broadcast made inside a transaction, so broadcast after the
-  COMMIT; see
+  takes over when it stops renewing. While a task runs, a thread renews the
+  lease every third of the ttl, so a long task does not let another process
+  start the next tasks beside it. A holder that dies mid-task leaves the
+  task to run again at the next holder's next slot: keep tasks safe to
+  repeat. So two `worker` processes, or a server and a worker, can share one
+  database (on SQLite, one file; on MySQL, any number of hosts; see
   [the compatibility contract](../compatibility.md#the-same-application-on-sqlite-and-on-mysql));
   `CYBERTRAIN_WORKER=0` turns jobs, tasks and feeds off in a `server` process
   that should only serve HTTP.

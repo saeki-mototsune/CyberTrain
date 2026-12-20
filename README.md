@@ -46,7 +46,7 @@ reactions, search and a bot API, in one compiled binary.
   bundled.
 - **Models** ([guide](https://www.cybertrain.dev/guide/models.html)):
   SQLite, or MySQL 8.0 chosen when the application is built
-  (`cybertrain new --database=mysql`; one process for now, see the
+  (`cybertrain new --database=mysql`, which several servers can share, see the
   [configuration guide](https://www.cybertrain.dev/guide/configuration.html#mysql)),
   with migrations; decimal, json, date and datetime columns;
   declared associations, `has_many :through` (read-only) and polymorphic

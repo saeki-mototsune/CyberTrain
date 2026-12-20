@@ -2262,9 +2262,9 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
   lock does: lock the rows the block reads (`SELECT ... FOR UPDATE`), or
   let a unique index or a guarded `UPDATE` refuse the second write
   ([Transactions](#transactions)).
-- **One process.** Jobs, streams, leases and scheduled tasks are
-  guaranteed within one process; across several processes or hosts on one
-  database they are not until step 2 of the MySQL roadmap
+- **Several processes and servers.** Jobs, streams, leases and scheduled
+  tasks hold across any number of processes and hosts on one database, on
+  the database server's clock; plan the connections and the uploads
   ([Configuration, "MySQL"](configuration.md#mysql)).
 
 ## Upgrading

@@ -7,8 +7,8 @@ require_relative "support/file_tree"
 # (bin/NAME.rb and bin/db.rb require "cybertrain/mysql", config/app.rb
 # explains DATABASE_URL, .env.example has its line; the Dockerfile,
 # config/deploy.yml, .kamal/secrets and the CI workflow pass DATABASE_URL,
-# the workflow with a MySQL service and the worker role commented on
-# purpose; AGENTS.md says MySQL), every other file as
+# the workflow with a MySQL service; the worker role is SQLite's, which
+# the generators uncomment; AGENTS.md says MySQL), every other file as
 # `cybertrain new` writes it for SQLite, and gen reading the app as MySQL
 # (Gen::Dialect.in_source). The CLI runs under CRuby; nothing here touches a
 # database.
@@ -142,18 +142,13 @@ test "the Dockerfile's run example passes DATABASE_URL; storage/ keeps the uploa
                 "# a volume there so it outlives the container."], gone
 end
 
-test "config/deploy.yml takes DATABASE_URL as a secret and says what one process guarantees" do
+test "config/deploy.yml takes DATABASE_URL as a secret and says what several servers need" do
   added, gone = line_diff("config/deploy.yml")
-  assert_equal ["# CHANGE ME: the server's address. The database is the MySQL server",
-                "# DATABASE_URL names (a secret, below). On MySQL, jobs, streams, leases",
-                "# and scheduled tasks are guaranteed within one process only until step 2",
-                "# of the roadmap (the configuration guide, \"MySQL\"): run the web role",
-                "# alone. The generators leave the worker role commented.",
-                "  # Jobs and scheduled tasks without HTTP, in a process of their own.",
-                "  # On MySQL keep it commented for now: jobs, streams and leases in",
-                "  # several processes sharing the database are not guaranteed until",
-                "  # step 2 of the MySQL roadmap (the configuration guide, \"MySQL\");",
-                "  # the web role runs the jobs.",
+  assert_equal ["# CHANGE ME: the servers' addresses. The database is the MySQL server",
+                "# DATABASE_URL names (a secret, below), which every role shares: list",
+                "# more hosts under a role to run it on several servers (keep their",
+                "# clocks synchronised, and keep uploads in S3 rather than storage/;",
+                "# the configuration guide, \"MySQL\").",
                 "    # mysql://USER:PASSWORD@HOST:3306/shop_production (config/app.rb);",
                 "    # also listed in .kamal/secrets.",
                 "    - DATABASE_URL",
@@ -161,23 +156,25 @@ test "config/deploy.yml takes DATABASE_URL as a secret and says what one process
                 "# deploys. The database is MySQL's: back it up there."], added
   assert_equal ["# CHANGE ME: the server's address. One server: the database is a",
                 "# SQLite file on that server's volume, which every role shares.",
-                "  # Jobs and scheduled tasks without HTTP. Several workers (and the",
-                "  # web role) may share the database: one at a time leads the",
-                "  # scheduled tasks, and the jobs of one that dies are picked up by",
-                "  # the others.",
-                "  # It needs require \"cybertrain/jobs\" in bin/shop.rb and bin/db.rb;",
-                "  # `cybertrain generate job` and `generate authentication` add that",
-                "  # line and uncomment this role.",
                 "# The SQLite database lives in storage/: keep it on the server across",
                 "# deploys. Back it up from there (docs/deploy.md)."], gone
   assert_includes read("shop/config/deploy.yml"), "  # worker:\n  #   hosts:\n"
 end
 
-test "generate job and generate authentication leave a MySQL app's worker role commented" do
-  # Each prints its status line (the MySQL one a skip naming step 2).
+test "generate job and generate authentication uncomment a MySQL app's worker role, as on SQLite" do
+  # Each prints its status line.
   before = read("shop/config/deploy.yml")
   Cybertrain::CLI::Templates.enable_worker_role("shop")
-  assert_equal before, read("shop/config/deploy.yml")
+  assert_includes read("shop/config/deploy.yml"), Cybertrain::CLI::Templates.worker_role("shop", true)
+  # The role a MySQL application made before step 2 (D174) has, commented
+  # with a note to keep it so, is uncommented too.
+  legacy = before.sub(Cybertrain::CLI::Templates.worker_role("shop", false),
+                      Cybertrain::CLI::Templates.legacy_mysql_worker_role("shop"))
+  assert before != legacy
+  File.write("shop/config/deploy.yml", legacy)
+  Cybertrain::CLI::Templates.enable_worker_role("shop")
+  assert_includes read("shop/config/deploy.yml"), Cybertrain::CLI::Templates.worker_role("shop", true)
+  File.write("shop/config/deploy.yml", before)
   sqlite = read("zebra/config/deploy.yml")
   Cybertrain::CLI::Templates.enable_worker_role("zebra")
   assert_includes read("zebra/config/deploy.yml"), Cybertrain::CLI::Templates.worker_role("zebra", true)

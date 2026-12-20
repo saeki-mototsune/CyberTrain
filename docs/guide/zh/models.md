@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、关联、校验、加密列、分页、事务和 MySQL。"
-source_sha256: 92b78d78682c65c7db51cf5fa57039c0be9b7ab559b4d74a0544e23cc7b22f45
+source_sha256: b980a7dc5efc86b6f9ae25683628fed8917ada0df50b6b7d1aa7c76ade3c3411
 ---
 # 模型与数据库
 
@@ -1280,7 +1280,7 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
 - **表达式索引。** MySQL 只接受放在它自己一对括号里的表达式：`execute "CREATE UNIQUE INDEX index_users_on_lower_email ON users ((LOWER(email)))"`。[迁移](#migrations)中只有一对括号的写法是 SQLite 的，在 MySQL 上是语法错误（1064）。`db/schema.rb` 按 MySQL 的写法转储该索引：``"(lower(`email`))"``。
 - **模式。** `db/schema.rb` 从 `information_schema` 转储。对于 examples/blog 使用的列类型和选项，相同的迁移会写出与 SQLite 上相同的文件；其余的按 MySQL 保存的样子转储：字符串的 `limit: 255` 会被去掉，decimal 的 `scale: 0` 会被去掉或加上，名为 `*_id` 的 `t.bigint` 转储为 `t.integer`，decimal 的默认值带上小数位数，表达式默认值带括号转储（`(rand())`），表达式索引是 MySQL 的文本，没有索引的外键会多出一个索引。因此在 SQLite 上写出的 `db/schema.rb` 可能在 MySQL 上第一次 `db migrate` 时改变；`docs/compatibility.md` 列出了这些情况。`db normalize`、`db backup` 和 `db vacuum` 属于 SQLite。
 - **`transaction(immediate: true)` 是普通的 `BEGIN`。** 它不会像 SQLite 的写锁那样让两个先读后写的块一个接一个地运行：请锁住块读取的行（`SELECT ... FOR UPDATE`），或让唯一索引或带条件的 `UPDATE` 拒绝第二次写入（[事务](#transactions)）。
-- **一个进程。** 作业、流、租约和计划任务在一个进程内得到保证；在使用同一数据库的多个进程或主机之间，直到 MySQL 路线图的第 2 步之前都不保证（[配置中的“MySQL”](configuration.md#mysql)）。
+- **多个进程和服务器。** 作业、流、租约和计划任务在使用同一数据库的任意数量的进程和主机之间都得到保证，时间以数据库服务器的时钟为准；请规划好连接数和上传文件的存放位置（[配置中的“MySQL”](configuration.md#mysql)）。
 
 ## 升级
 

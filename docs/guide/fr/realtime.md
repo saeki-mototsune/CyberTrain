@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 69fe7cb71ecc6b772a6d66b4226c2d67d20681e31e093bc9fd3d50e3b4755671
+source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -29,10 +29,11 @@ reçoit le message en un dixième de seconde environ.
   soit de plus récent&nbsp;: dans un processus, les messages arrivent donc
   dans l’ordre des id, comme sur SQLite&nbsp;; gardez courte une transaction
   qui diffuse, car les messages suivants (de tous les flux) l’attendent. Le
-  poller d’un autre processus ignore cette transaction et peut sauter le
-  message&nbsp;: avec plusieurs processus sur une même base MySQL, diffusez
-  après le COMMIT (étape 2 de la feuille de route MySQL,
-  [Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
+  poller d’un autre processus attend un id qu’il n’a pas encore vu, jusqu’à
+  1 s pour un id qui s’avère annulé et jusqu’à 10 s pour un id dont la
+  transaction est encore ouverte&nbsp;; au-delà, il passe et livre le message
+  en retard, hors de l’ordre des id, avec un avertissement
+  ([Configuration, «&nbsp;MySQL&nbsp;»](configuration.md#mysql)).
 - **Chaque processus web interroge la table.** Un thread par processus
   `server` (le poller des flux) lit les nouvelles lignes toutes les
   `stream_poll_ms` (100&nbsp;ms) et remet chacune aux navigateurs que ce
@@ -450,9 +451,11 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
 ```
 
 <!-- list: points -->
-- Une ligne a pour clé le seul nom du flux&nbsp;: deux processus qui exécutent
-  le même flux écrasent mutuellement leur ligne, raison de plus pour
-  exécuter chaque flux dans un seul processus.
+- Une ligne a pour clé le seul nom du flux. Un seul processus à la fois
+  exécute un flux, le détenteur du bail `feed:<name>`&nbsp;; les autres
+  attendent sans se connecter ni écrire la ligne, et l’un d’eux prend le
+  relais en 35 s environ quand le détenteur meurt (aussitôt quand il
+  s’arrête proprement).
 - Un processus `feeds` arrêté proprement (TERM ou INT&nbsp;: un
   déploiement, une réduction du nombre d’instances) supprime les lignes
   qu’il a écrites, si bien qu’un rôle arrêté exprès ne compte plus. Un

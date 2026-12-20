@@ -27,9 +27,10 @@ message within about a tenth of a second.
   it delivers anything later, so within one process messages arrive in id
   order as on SQLite; keep a transaction that broadcasts short, since
   later messages (of every stream) wait for it. Another process's poller
-  does not know about that transaction and can skip the message: with
-  several processes on one MySQL database, broadcast after the COMMIT
-  (step 2 of the MySQL roadmap, [Configuration, "MySQL"](configuration.md#mysql)).
+  waits for an id it has not seen yet, up to 1 s for one that turns out
+  rolled back and up to 10 s for one whose transaction is still open; past
+  that it moves on and delivers the message late, out of id order, with a
+  warning ([Configuration, "MySQL"](configuration.md#mysql)).
 - **Each web process polls the table.** One thread per `server` process (the
   stream poller) reads the new rows every `stream_poll_ms` (100 ms) and hands
   each one to the browsers that process holds. It deletes rows older than
@@ -423,9 +424,10 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
 ```
 
 <!-- list: points -->
-- A row is keyed by the feed's name only: two processes that run the same
-  feed overwrite each other's row, which is one more reason to run each
-  feed in one process.
+- A row is keyed by the feed's name only. One process at a time runs a
+  feed, the holder of the lease `feed:<name>`; the others wait without
+  connecting or writing the row, and one takes over within about 35 s when
+  the holder dies (at once when it stops cleanly).
 - A `feeds` process stopped cleanly (TERM or INT: a deploy, a scale-down)
   deletes the rows it wrote, so a role you stop on purpose stops counting.
   One that crashed, or exited after repeated feed deaths, leaves them to go

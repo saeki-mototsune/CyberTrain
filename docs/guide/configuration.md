@@ -525,17 +525,28 @@ created keeps them to 255 characters (error 1406 past it) and otherwise works
 as before; `docs/compatibility.md` has the statements that lift the limit.
 
 > [!NOTE]
-> One process, for now. On MySQL the jobs, streams, leases and scheduled
-> tasks are guaranteed within one process (they answer as on SQLite), not
-> yet across several processes or hosts sharing the database: that is
-> step 2 of the MySQL roadmap (a job's claim, a stream's order, a lease's
-> clock), not done yet. Run one container, the web role alone, until a
-> release says otherwise; on MySQL `generate job` and `generate
-> authentication` leave `config/deploy.yml`'s worker role commented.
-> Across processes, a stream broadcast made inside a transaction in one
-> process can be skipped by another process's poller when a broadcast with
-> a higher id commits first; broadcast after the COMMIT when several
-> processes share a MySQL database.
+> Several processes and servers. On MySQL any number of processes, on one
+> host or on several, can share the database. Each job is claimed by one
+> process (`FOR UPDATE SKIP LOCKED`), and a kind's `concurrency:` limit
+> holds across all of them. Every process's subscribers receive each
+> stream message once and in id order, a broadcast inside a transaction
+> included. One process at a time runs the scheduled tasks, and one runs
+> each WebSocket feed (the others wait and take over when it stops). The
+> framework's times (a job's `run_at`, heartbeats, leases, the cache's
+> expiry) come from the database server's clock, which each process
+> measures once a minute, so a host whose clock is off does not shift them;
+> keep NTP on all the same, since a process logs a warning when its clock
+> is more than 5 s off. What to plan for: each process opens up to
+> `pool_size` (4) connections, so keep the processes times 4 under the
+> server's `max_connections` (151 by default). Uploaded files in
+> `storage/uploads/` stay on the server that received them: with several
+> servers, keep them in [S3-compatible storage](models.md#s3-compatible-storage).
+> The `--invite-only` setup token lives in the memory of the process that
+> printed it, so create the first user before you add servers. A broadcast
+> whose transaction stays open for more than 10 s no longer holds the other
+> processes' streams: it is delivered late, out of id order, with a
+> warning. One primary only: replicas and multi-primary clusters are not
+> supported.
 
 ## Time zones
 
