@@ -120,7 +120,7 @@ def upload_named(name, data)
   Cybertrain::UploadedFile.new(name, "image/png", data.b)
 end
 
-test "set_upload_path nests like set_path and never appends" do
+test "set_upload_path nests like set_path; files[] appends to a list" do
   p = Cybertrain::Params.new
   p.set_upload_path(["avatar"], upload_named("top.png", "1"))
   p.set_upload_path(["post", "cover"], upload_named("cover.png", "22"))
@@ -131,11 +131,14 @@ test "set_upload_path nests like set_path and never appends" do
   assert_equal "hi", post["title"]
   assert_equal "cover.png", post.upload(:cover).original_filename
   assert_equal "deep.png", post.nested("deep").upload("img").original_filename
-  # files[] has no list form: the second file replaces the first.
+  # files[] (a multiple: true field) appends, in the order sent; the list is
+  # read with uploads, not upload or list.
   p.set_upload_path(["files", ""], upload_named("f1.png", "1"))
   p.set_upload_path(["files", ""], upload_named("f2.png", "1"))
-  assert_equal "f2.png", p.upload("files").original_filename
+  assert_equal ["f1.png", "f2.png"], p.uploads("files").map { |f| f.original_filename }
+  assert_nil p.upload("files")
   assert_equal [], p.list("files")
+  assert_equal [], p.uploads("avatar")
   # A file under a key that was a String turns it into a nested Params
   # hop's leaf: the String is evicted by child!.
   p.set_value("form", "str")

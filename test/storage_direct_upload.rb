@@ -167,6 +167,37 @@ test "a signed id that does not verify is refused at the save" do
   assert_nil Cybertrain::Params.new.attachable(:avatar)
 end
 
+test "a multiple: true field: attachables reads the files or the signed ids, in order" do
+  ids = Array.new(0) { "" }
+  ["1.png", "2.png"].each do |name|
+    response = post_blob(describe(name, "image/png", PNG))
+    assert_equal 204, put_bytes(upload_url(response.body), "image/png", PNG).status
+    ids << json_field(response.body, "signed_id")
+  end
+  # A direct upload sends the hidden "" and then one signed id per file.
+  params = Cybertrain::Params.new
+  params.add_list_value("photos", "")
+  ids.each { |id| params.add_list_value("photos", id) }
+  user = User.create!(name: "cy")
+  user.photos = params.attachables(:photos)
+  user.save!
+  assert_equal ["1.png", "2.png"], user.photos.to_a.map { |a| a.filename }
+  # Uploaded files (photos[] parts) replace them at the next save.
+  uploaded = Cybertrain::Params.new
+  uploaded.add_upload("photos", Cybertrain::UploadedFile.new("3.png", "image/png", PNG))
+  user.photos = uploaded.attachables(:photos)
+  user.save!
+  assert_equal ["3.png"], user.photos.to_a.map { |a| a.filename }
+  # The hidden "" alone (no file chosen) is an empty list: Rails' assignment
+  # then detaches them all.
+  empty = Cybertrain::Params.new
+  empty.add_list_value("photos", "")
+  assert_equal 0, empty.attachables(:photos).size
+  user.photos = empty.attachables(:photos)
+  user.save!
+  assert_equal 0, user.photos.count
+end
+
 test "S3: a presigned PUT signing the length, MD5, type and host" do
   service = Cybertrain::Storage::S3Service.new(bucket: "b", region: "us-east-1", access_key_id: "AK",
                                                secret_access_key: "SK")

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 98cb583038b653686ae81a3807dacd05c966d80dc724480321ef9b5f934a9770
+source_sha256: f68a96aa61cf1c5f22f875d181274cfdc62305baa9c3f2a22f5dc4c0b9418efd
 ---
 # Cybertrain 模板语言参考
 
@@ -370,7 +370,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | 一个空的隐藏字段（`include_hidden: false` 省略），然后每条记录一个 `<input type="checkbox" name="post[tag_ids][]">`（或 `radio`、`name="post[author_id]"`）及其 `<label>`；选中的是 `checked:`（一个值或 Array）或属性的值；没有代码块形式 |
 | `f.date_select :published_on`（还有 `datetime_select`、`time_select`） | 名为 `post[published_on(1i)]`（年）、`(2i)`（月，除非 `use_month_numbers: true` 否则为英文月名）、`(3i)`（日），时间还有 `(4i)`（时）和 `(5i)`（分）的 select；`start_year:`、`end_year:`（默认值前后 5 年）、`include_blank:`、`discard_day:`、`minute_step:`；`time_select` 把日期放在隐藏字段中。`params.permit(:published_on)`（以及 `expect`）把各部分组合为 `"2026-03-07"` 或 `"2026-03-07 09:30:00"`（日期部分为空时为 nil）——Rails 在模型赋值时做这件事 |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`，值一致时被勾选（`checked:` 优先） |
-| `f.file_field :cover`（还可以加 `accept: "image/*"`、`required: true`） | `<input type="file" name="post[cover]" id="post_cover">`——从不输出 `value=`，属性也不必是列；表单必须是 `form_with ..., multipart: true`；`multiple: true` 会抛出 `ArgumentError`（每个字段一个文件） |
+| `f.file_field :cover`（还可以加 `accept: "image/*"`、`required: true`） | `<input type="file" name="post[cover]" id="post_cover">`——从不输出 `value=`，属性也不必是列；表单必须是 `form_with ..., multipart: true`；`multiple: true` 把名称变为 `post[cover][]`，加上 `multiple="multiple"`，并先写出一个空的隐藏输入框（`include_hidden: false` 省略它），用 `attachables` 读取（[附加文件](attachments.md#attached-files)）；`direct_upload: true` 加上 Rails 的 `data-direct-upload-url` |
 | `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>`（开头有 `\n`，与 Rails 一样——浏览器会吞掉第一个换行符） |
 | `f.check_box :published` | 先是隐藏的 `value="0"` 输入框，然后是真正的复选框，所以未勾选的复选框仍会提交 `"0"`；`include_hidden: false` 不写出隐藏输入框 |
 | `f.submit` / `f.submit "Text"` | 默认文本为 `"Create Post"`/`"Update Post"`（根据 `persisted?`），没有模型时为 `"Save changes"` |

@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: 98cb583038b653686ae81a3807dacd05c966d80dc724480321ef9b5f934a9770
+source_sha256: f68a96aa61cf1c5f22f875d181274cfdc62305baa9c3f2a22f5dc4c0b9418efd
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -370,7 +370,7 @@ Chaque méthode renvoie une `SafeString`&nbsp;; une méthode non listée est une
 | `f.collection_check_boxes :tag_ids, @tags, :id, :name` / `f.collection_radio_buttons :author_id, @authors, :id, :name` | un champ caché vide (`include_hidden: false` l’omet), puis par enregistrement un `<input type="checkbox" name="post[tag_ids][]">` (ou `radio`, `name="post[author_id]"`) et son `<label>`&nbsp;; cochées sont les valeurs de `checked:` (une ou un Array) ou de l’attribut&nbsp;; pas de forme à bloc |
 | `f.date_select :published_on` (aussi `datetime_select`, `time_select`) | des select nommés `post[published_on(1i)]` (année), `(2i)` (mois, noms anglais sauf `use_month_numbers: true`), `(3i)` (jour), et pour l’heure `(4i)` (heure) et `(5i)` (minute)&nbsp;; `start_year:`, `end_year:` (5 ans autour de la valeur par défaut), `include_blank:`, `discard_day:`, `minute_step:`&nbsp;; `time_select` garde la date dans des champs cachés. `params.permit(:published_on)` (et `expect`) réassemble les parties en `"2026-03-07"` ou `"2026-03-07 09:30:00"` (nil quand une partie de la date est vide) — Rails le fait quand le modèle les affecte |
 | `f.radio_button :status, "draft"` | `<input type="radio" name="post[status]" id="post_status_draft" value="draft">`, coché quand la valeur correspond (`checked:` prend le dessus) |
-| `f.file_field :cover` (aussi `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — jamais de `value=`, et l’attribut n’a pas besoin d’être une colonne&nbsp;; le formulaire doit être `form_with ..., multipart: true`&nbsp;; `multiple: true` lève `ArgumentError` (un fichier par champ) |
+| `f.file_field :cover` (aussi `accept: "image/*"`, `required: true`) | `<input type="file" name="post[cover]" id="post_cover">` — jamais de `value=`, et l’attribut n’a pas besoin d’être une colonne&nbsp;; le formulaire doit être `form_with ..., multipart: true`&nbsp;; `multiple: true` le nomme `post[cover][]` avec `multiple="multiple"` après un champ caché vide (`include_hidden: false` l’omet), lu par `attachables` ([Fichiers attachés](attachments.md#attached-files))&nbsp;; `direct_upload: true` ajoute le `data-direct-upload-url` de Rails |
 | `f.text_area :body` | `<textarea name="post[body]" id="post_body">\n...</textarea>` (`\n` initial, comme le fait Rails — les navigateurs absorbent le premier saut de ligne) |
 | `f.check_box :published` | un input caché `value="0"` puis la vraie case à cocher, de sorte qu’une case non cochée envoie quand même `"0"`&nbsp;; `include_hidden: false` omet l’input caché |
 | `f.submit` / `f.submit "Text"` | texte par défaut `"Create Post"`/`"Update Post"` (selon `persisted?`), ou `"Save changes"` sans modèle |
