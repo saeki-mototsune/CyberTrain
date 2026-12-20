@@ -40,4 +40,6 @@ ok   schema dumps leave the jobs table out
 ok   enqueue_joins_transaction
 ok   a missing table is refused inside a transaction, not created by a DDL that would commit it
 ok   a limited claim waits for another's COMMIT before it counts the running jobs
-42 tests, 336 assertions, 0 failures
+ok   a claim skips a due row another claim holds and takes the next, without waiting
+ok   a claim of an unlimited kind does not wait on a limited kind's slot
+44 tests, 343 assertions, 0 failures

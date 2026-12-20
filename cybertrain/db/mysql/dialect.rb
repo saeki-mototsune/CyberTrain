@@ -754,6 +754,7 @@ module Cybertrain
       # @api private
       def self.prepare_test_transaction(conn)
         framework_table_install(conn, "cybertrain_jobs", job_table_sql)
+        framework_table_install(conn, "cybertrain_job_slots", job_slot_table_sql)
         framework_table_install(conn, "cybertrain_cache", cache_table_sql)
         framework_table_install(conn, "cybertrain_leases", lease_table_sql)
         framework_table_install(conn, "cybertrain_messages", stream_table_sql)
@@ -814,28 +815,82 @@ module Cybertrain
         nil
       end
 
-      # A locking read: the claimed row is read as committed and locked
-      # until the claim commits, so a second claimer waits for it and then
-      # finds it no longer queued. (SKIP LOCKED is a later stage's.)
+      # A locking read that skips the rows other claims hold (D172): the
+      # claimed row is read as committed and locked until the claim
+      # commits, and a second claimer takes the next due row instead of
+      # waiting for it, so claimers on several hosts claim side by side.
       # @return [String]
       def self.job_claim_lock
-        " FOR UPDATE"
+        " FOR UPDATE SKIP LOCKED"
       end
 
-      # A limited claim counts the running rows as a consistent read, which
-      # another claim's uncommitted claim is not in. So every limited claim
-      # first locks the oldest due row, the row they all read first: a
-      # second claim waits there for the first one's COMMIT, and its count
-      # (the transaction's first consistent read, so its snapshot) comes
-      # after it. Counting with FOR UPDATE instead would take gap locks on
-      # the running rows that the next claim's UPDATE then waits for, a
-      # deadlock between two claimers.
+      # Whether Job::Store claims one candidate at a time (D172): yes. Row
+      # locks with SKIP LOCKED let unlimited claims run side by side; a
+      # limited kind's claims wait for one another on its slot row only.
+      # SQLite: false.
+      # @return [Boolean]
+      def self.job_claim_by_slot?
+        true
+      end
+
+      # The slot rows' table: one row per limited kind, locked by every
+      # claim of that kind while it counts the kind's running rows, so no
+      # two claims, on any host, take the kind's last free slot.
+      # @return [String]
+      def self.job_slot_table_sql
+        "CREATE TABLE IF NOT EXISTS cybertrain_job_slots (" \
+          "kind VARCHAR(255) NOT NULL PRIMARY KEY)" +
+          Cybertrain::DB::MySQL::DDL::TABLE_OPTIONS
+      end
+
+      # Job::Store.install!: creates cybertrain_job_slots when missing.
+      # @param conn [Cybertrain::DB::Connection]
+      # @return [nil]
+      def self.job_slot_install(conn)
+        framework_table_install(conn, "cybertrain_job_slots", job_slot_table_sql)
+      end
+
+      # Creates the slot rows of `kinds` that are missing, each INSERT
+      # IGNORE its own statement, outside any transaction (Job::Store runs
+      # it before a claim's): inside one, two claims' INSERT IGNOREs of an
+      # existing row would each hold a shared lock that the FOR UPDATE of
+      # job_slot_lock must then upgrade, a deadlock between them.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param kinds [Array<String>]
+      # @return [nil]
+      def self.job_slot_rows(conn, kinds)
+        # A plain read first: an INSERT IGNORE of a row that exists takes a
+        # shared lock on it, so it would wait while a claim holds the slot.
+        present = Array.new(0) { "" }
+        conn.execute("SELECT kind FROM cybertrain_job_slots").each { |r| present << Cybertrain::Cast.str(r["kind"]) }
+        kinds.each do |kind|
+          next if present.include?(kind)
+
+          conn.execute("INSERT IGNORE INTO cybertrain_job_slots (kind) VALUES (?)", [kind])
+        end
+        nil
+      end
+
+      # Locks the slot row of `kind` (job_slot_rows created it) until the
+      # caller's transaction ends. A second claim of the kind waits here
+      # for the first one's COMMIT; its count of the running rows, the
+      # transaction's first consistent read, comes after it.
+      # @param conn [Cybertrain::DB::Connection]
+      # @param kind [String]
+      # @return [nil]
+      def self.job_slot_lock(conn, kind)
+        conn.execute("SELECT kind FROM cybertrain_job_slots WHERE kind = ? FOR UPDATE", [kind])
+        nil
+      end
+
+      # Not used on MySQL: job_claim_by_slot? is true, so Job::Store takes
+      # the slot path, where a limited kind's claims wait on its slot row
+      # (job_slot_lock). SQLite's claim calls it, and both adapters define
+      # the same methods.
       # @param conn [Cybertrain::DB::Connection]
       # @param now [Integer] epoch seconds
       # @return [nil]
       def self.job_claim_serialize(conn, now)
-        conn.execute("SELECT id FROM cybertrain_jobs WHERE state = 'queued' AND run_at <= ? " \
-                     "ORDER BY run_at, id LIMIT 1 FOR UPDATE", [now])
         nil
       end
 

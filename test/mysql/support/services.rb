@@ -15,7 +15,7 @@ module MySQLServices
   # The tables the framework creates itself (DB::SchemaDumper leaves them
   # out). test/mysql/dialect.rb makes its own, smaller, ones of the same
   # names, which must not be taken for the framework's.
-  FRAMEWORK_TABLES = ["cybertrain_jobs", "cybertrain_cache", "cybertrain_leases", "cybertrain_messages",
+  FRAMEWORK_TABLES = ["cybertrain_jobs", "cybertrain_job_slots", "cybertrain_cache", "cybertrain_leases", "cybertrain_messages",
                       "cybertrain_schedules", "cybertrain_feeds"].freeze
 
   # @param url [String] CYBERTRAIN_TEST_MYSQL_URL

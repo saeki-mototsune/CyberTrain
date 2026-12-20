@@ -92,7 +92,7 @@ module Cybertrain
     module Database
       # The framework's own tables (created on first use, not in
       # db/schema.rb), emptied with the application's when they exist.
-      FRAMEWORK_TABLES = %w[cybertrain_jobs cybertrain_cache cybertrain_messages cybertrain_schedules cybertrain_feeds cybertrain_leases].freeze
+      FRAMEWORK_TABLES = %w[cybertrain_jobs cybertrain_job_slots cybertrain_cache cybertrain_messages cybertrain_schedules cybertrain_feeds cybertrain_leases].freeze
 
       # The test database's file under the application.
       TEST_PATH = "storage/test.sqlite3".freeze
