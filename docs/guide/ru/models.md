@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 45df9fd5273d689b90ce8894ab6e636194c26640185cf8de5490b855d525bac5
+source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
 ---
 # Модели и база данных
 
@@ -1590,6 +1590,45 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
   запланированные задачи гарантированы для любого числа процессов и хостов
   с одной базой, по часам сервера базы данных; спланируйте соединения и
   загруженные файлы ([Несколько процессов и серверов](scaling.md)).
+
+## Реплики для чтения
+
+```ruby
+# config/app.rb
+c.database_replica_url = ENV.fetch("DATABASE_REPLICA_URL", "") # MySQL (DATABASE_REPLICA_URL is the default)
+c.database_replica_path = "/litefs/app.sqlite3"                # SQLite: a read-only copy of the file
+c.automatic_replica_reads = true                               # optional: GET and HEAD read the replica
+```
+
+```ruby
+Cybertrain::DB.connected_to(role: :reading) do
+  @posts = Post.order(created_at: :desc).limit(20).to_a       # read from the replica
+end
+```
+
+- Когда реплика задана, приложение при запуске открывает к ней второй пул
+  из `pool_size` соединений, на адаптере primary. Эти соединения
+  отказываются писать (`SET SESSION TRANSACTION READ ONLY` на MySQL,
+  `PRAGMA query_only` на SQLite).
+- `Cybertrain::DB.connected_to(role: :reading) { ... }` отправляет чтения
+  моделей (SELECT из `where`, `find`, `find_by`, `count`, `pluck`,
+  связей) на реплику; `connected_to(role: :writing)` внутри возвращает на
+  primary; `DB.current_role` отвечает, какая роль сейчас. Без реплики обе
+  роли читают primary, так что тот же код работает и в разработке.
+- В отличие от Rails, запись в роли reading не отклоняется: `save`,
+  `update`, `destroy`, сырой SQL через `DB.with`, `DB.transaction` и
+  каждый запрос внутри транзакции выполняются на primary, как и
+  собственные таблицы фреймворка (задания, кэш, ограничения частоты,
+  потоки) и чтения с `lock` (`FOR UPDATE`). Сырой SQL, который следует
+  роли, — это `DB.with_reading { |c| ... }`.
+- `c.automatic_replica_reads = true` — селектор базы данных Rails: запрос
+  GET или HEAD выполняется в роли reading, если только та же сессия не
+  сделала другой запрос (запись) меньше `c.replica_read_delay` секунд
+  (2.0) назад; это время хранится в сессии как `_last_write`.
+- Реплика отстаёт от primary: чтение там может не увидеть запись, которую
+  другая сессия сделала мгновением раньше.
+- Нет: нескольких баз данных (больше одного `connects_to` в Rails,
+  шардов), реплики на другом адаптере, `prevent_writes`.
 
 ## Обновление
 

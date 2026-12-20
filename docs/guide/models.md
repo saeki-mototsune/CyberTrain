@@ -1677,6 +1677,46 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
   the database server's clock; plan the connections and the uploads
   ([Several processes and servers](scaling.md)).
 
+## Read replicas
+
+```ruby
+# config/app.rb
+c.database_replica_url = ENV.fetch("DATABASE_REPLICA_URL", "") # MySQL (DATABASE_REPLICA_URL is the default)
+c.database_replica_path = "/litefs/app.sqlite3"                # SQLite: a read-only copy of the file
+c.automatic_replica_reads = true                               # optional: GET and HEAD read the replica
+```
+
+```ruby
+Cybertrain::DB.connected_to(role: :reading) do
+  @posts = Post.order(created_at: :desc).limit(20).to_a       # read from the replica
+end
+```
+
+- With a replica set, the application opens a second pool of `pool_size`
+  connections to it at boot, on the primary's adapter. Its connections
+  refuse writes (`SET SESSION TRANSACTION READ ONLY` on MySQL, `PRAGMA
+  query_only` on SQLite).
+- `Cybertrain::DB.connected_to(role: :reading) { ... }` sends model reads
+  (the SELECTs of `where`, `find`, `find_by`, `count`, `pluck`,
+  associations) to the replica; `connected_to(role: :writing)` inside it
+  goes back to the primary; `DB.current_role` answers the role. Without a
+  replica both roles read the primary, so the same code runs in
+  development.
+- Unlike Rails, a write in the reading role is not refused: `save`,
+  `update`, `destroy`, raw SQL through `DB.with`, `DB.transaction` and
+  every query inside a transaction run on the primary, and so do the
+  framework's own tables (jobs, cache, rate limits, streams) and `lock`
+  (`FOR UPDATE`) reads. `DB.with_reading { |c| ... }` is raw SQL that
+  follows the role.
+- `c.automatic_replica_reads = true` is Rails' database selector: a GET or
+  HEAD request runs in the reading role unless the same session made
+  another request (a write) less than `c.replica_read_delay` seconds (2.0)
+  ago; the time is kept in the session as `_last_write`.
+- A replica lags its primary: a read there may miss a write another
+  session made a moment before.
+- Not offered: several databases (Rails' `connects_to` with more than one,
+  shards), a replica on another adapter, `prevent_writes`.
+
 ## Upgrading
 
 What a release changes for models and the database is listed by version in

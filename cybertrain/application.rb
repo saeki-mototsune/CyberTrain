@@ -11,6 +11,7 @@ require "cybertrain/middleware/static"
 require "cybertrain/middleware/method_override"
 require "cybertrain/middleware/session_store"
 require "cybertrain/middleware/csrf_protection"
+require "cybertrain/middleware/replica_reads"
 require "cybertrain/middleware/error_pages"
 require "cybertrain/middleware/host_authorization"
 require "cybertrain/middleware/health_check"
@@ -216,6 +217,9 @@ module Cybertrain
       unless DB.connected?
         DB.connect(DB::Adapter.connect_target(c), size: c.pool_size)
         @database_generation = DB.generation
+        # A read replica (docs/design.md D178), with the primary it serves.
+        replica = DB::Adapter.replica_target(c)
+        DB.connect_replica(replica, size: c.pool_size) unless replica.empty?
       end
       nil
     end
@@ -457,6 +461,10 @@ module Cybertrain
       # check (Features.wrap_router: with cybertrain/storage, the direct
       # upload endpoint), innermost.
       app = Features.wrap_router(@router, c)
+      # Rails' database selector (D178): GET and HEAD read from the replica
+      # unless the session wrote within replica_read_delay. Inside the
+      # session, which carries the time of the last write.
+      app = ReplicaReads.new(app, c.replica_read_delay) if c.automatic_replica_reads && DB.replica_connected?
       app = CsrfProtection.new(app, c.csrf_exempt_prefixes) if c.csrf
       app = SessionStore.new(app, secret: c.resolve_secret!, cookie_name: c.session_cookie_name,
                                   max_age: c.session_max_age, secure: c.secure_cookies?,

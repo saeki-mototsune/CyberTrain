@@ -1,0 +1,3 @@
+ok   the replica's sessions are read-only: a write through them is refused
+ok   reads in the reading role go through the replica's pool; writes and DB.with stay on the primary
+2 tests, 4 assertions, 0 failures

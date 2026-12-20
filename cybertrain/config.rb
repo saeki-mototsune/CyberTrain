@@ -75,6 +75,35 @@ module Cybertrain
     # @api public
     attr_accessor :database_url
 
+    # A read replica of the SQLite database (a LiteFS or other read-only
+    # copy of the file), "" for none (the default). Reads run there inside
+    # `Cybertrain::DB.connected_to(role: :reading)` and, with
+    # {#automatic_replica_reads}, in GET and HEAD requests (docs/design.md
+    # D178). Not read on MySQL, which uses {#database_replica_url}.
+    # @return [String]
+    # @api public
+    attr_accessor :database_replica_path
+
+    # A read replica of the MySQL database, from `DATABASE_REPLICA_URL`; ""
+    # for none (the default). See {#database_replica_path}.
+    # @return [String]
+    # @api public
+    attr_accessor :database_replica_url
+
+    # Whether GET and HEAD requests read from the replica (Rails'
+    # database selector), unless the session wrote less than
+    # {#replica_read_delay} seconds ago. false by default; reads go to the
+    # replica only inside `DB.connected_to(role: :reading)` then.
+    # @return [Boolean]
+    # @api public
+    attr_accessor :automatic_replica_reads
+
+    # How long after a write the session keeps reading from the primary
+    # (2.0 seconds, Rails' default): the replica may not have the write yet.
+    # @return [Float]
+    # @api public
+    attr_accessor :replica_read_delay
+
     # The secret the session and cookie keys are derived from, from
     # `CYBERTRAIN_SECRET_KEY_BASE`. Required in production (boot fails without
     # it; `openssl rand -hex 32` makes one); development and test create one
@@ -1402,6 +1431,10 @@ module Cybertrain
       # $(cat ...), a quoted .env line) would become part of the database
       # name, and the server's "Unknown database" does not show it.
       @database_url = (ENV["DATABASE_URL"] || "").strip
+      @database_replica_path = ""
+      @database_replica_url = (ENV["DATABASE_REPLICA_URL"] || "").strip
+      @automatic_replica_reads = false
+      @replica_read_delay = 2.0
       @secret_key_base = ENV["CYBERTRAIN_SECRET_KEY_BASE"] || ""
       # Stripped, like the previous keys: a .env line's newline is not part of it.
       @encryption_key = (ENV["CYBERTRAIN_ENCRYPTION_KEY"] || "").strip

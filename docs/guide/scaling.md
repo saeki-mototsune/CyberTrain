@@ -97,7 +97,8 @@ many processes on it as above.
 - Transactions that broadcast: keep them short. A broadcast whose
   transaction stays open for more than 10 s no longer holds the other
   processes' streams, and is delivered late, out of id order, with a warning.
-- One primary: replicas and multi-primary clusters are not supported.
+- One primary: multi-primary clusters are not supported. Read replicas are,
+  for model reads ([Read replicas](models.md#read-replicas)).
 
 The MySQL settings themselves, `DATABASE_URL` and TLS among them, are in
 [Configuration, "MySQL"](configuration.md#mysql).

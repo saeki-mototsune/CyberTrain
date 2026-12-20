@@ -1,0 +1,9 @@
+ok   without a replica, the reading role reads the primary
+ok   with a replica, model reads in the reading role go there; writing nested in it goes back
+ok   writes, raw DB.with, locking reads and transactions stay on the primary
+ok   the replica's connections refuse writes
+ok   connected_to answers the block's value and refuses other roles
+ok   DB.connect and DB.disconnect close the replica's pool
+ok   ReplicaReads: GET reads the replica unless this session wrote within the delay
+ok   the configuration: a replica per adapter, off by default, Rails' two-second delay
+8 tests, 33 assertions, 0 failures

@@ -24,6 +24,14 @@ module Cybertrain
       def self.connect_target(config)
         config.database_path
       end
+
+      # What DB.connect_replica opens: config.database_replica_path ("" for
+      # no replica). MySQL: config.database_replica_url.
+      # @param config [Cybertrain::Config]
+      # @return [String]
+      def self.replica_target(config)
+        config.database_replica_path
+      end
     end
 
     # Cybertrain::DB::Dialect (SQLite) -- the SQL that differs between

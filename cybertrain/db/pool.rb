@@ -28,8 +28,11 @@ module Cybertrain
         "#<Cybertrain::DB::Pool #{Connection.target_label(@path)} size=#{@size}>"
       end
 
-      def initialize(path, size = 4)
+      # read_only: a replica's pool (DB.connect_replica): each connection,
+      # reopened ones too, is made read-only (Connection#read_only!).
+      def initialize(path, size = 4, read_only = false)
         @path = path
+        @read_only = read_only
         # What a private in-memory or temporary path means is decided in one
         # place, Connection.private_database? (Connection asks it too, for
         # WAL): its single connection *is* the database, so the pool holds
@@ -55,6 +58,7 @@ module Cybertrain
         begin
           @size.times do
             conn = Connection.new(path)
+            conn.read_only! if read_only
             @connections << conn
             @available << conn
           end
@@ -287,6 +291,7 @@ module Cybertrain
                        "reopening it would start an empty database"
         end
         fresh = Connection.new(@path)
+        fresh.read_only! if @read_only
         # Under the lock, so two threads reopening two slots at once cannot
         # both overwrite the same entry and strand one fresh connection
         # outside the list (unreachable by close_all).

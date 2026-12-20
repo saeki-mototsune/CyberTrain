@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 45df9fd5273d689b90ce8894ab6e636194c26640185cf8de5490b855d525bac5
+source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
 ---
 # 模型与数据库
 
@@ -922,6 +922,28 @@ Stat.upsert({ project_id: project.id, key: path, calls: 1, max_ms: ms, seen_at: 
 - **模式。** `db/schema.rb` 从 `information_schema` 转储。对于 examples/blog 使用的列类型和选项，相同的迁移会写出与 SQLite 上相同的文件；其余的按 MySQL 保存的样子转储：字符串的 `limit: 255` 会被去掉，decimal 的 `scale: 0` 会被去掉或加上，名为 `*_id` 的 `t.bigint` 转储为 `t.integer`，decimal 的默认值带上小数位数，表达式默认值带括号转储（`(rand())`），表达式索引是 MySQL 的文本，没有索引的外键会多出一个索引。因此在 SQLite 上写出的 `db/schema.rb` 可能在 MySQL 上第一次 `db migrate` 时改变；`docs/compatibility.md` 列出了这些情况。`db normalize`、`db backup` 和 `db vacuum` 属于 SQLite。
 - **`transaction(immediate: true)` 是普通的 `BEGIN`。** 它不会像 SQLite 的写锁那样让两个先读后写的块一个接一个地运行：请锁住块读取的行（`SELECT ... FOR UPDATE`），或让唯一索引或带条件的 `UPDATE` 拒绝第二次写入（[事务](#transactions)）。
 - **多个进程和服务器。** 作业、流、租约和计划任务在使用同一数据库的任意数量的进程和主机之间都得到保证，时间以数据库服务器的时钟为准；请规划好连接数和上传文件的存放位置（[多个进程与服务器](scaling.md)）。
+
+## 只读副本
+
+```ruby
+# config/app.rb
+c.database_replica_url = ENV.fetch("DATABASE_REPLICA_URL", "") # MySQL (DATABASE_REPLICA_URL is the default)
+c.database_replica_path = "/litefs/app.sqlite3"                # SQLite: a read-only copy of the file
+c.automatic_replica_reads = true                               # optional: GET and HEAD read the replica
+```
+
+```ruby
+Cybertrain::DB.connected_to(role: :reading) do
+  @posts = Post.order(created_at: :desc).limit(20).to_a       # read from the replica
+end
+```
+
+- 设置副本后，应用在启动时用与主库相同的适配器再打开一个有 `pool_size` 个连接的连接池。这些连接拒绝写入（MySQL 上是 `SET SESSION TRANSACTION READ ONLY`，SQLite 上是 `PRAGMA query_only`）。
+- `Cybertrain::DB.connected_to(role: :reading) { ... }` 把模型读取（`where`、`find`、`find_by`、`count`、`pluck` 和关联的 SELECT）发送到副本；其中的 `connected_to(role: :writing)` 回到主库；`DB.current_role` 返回当前角色。没有副本时两种角色都读主库，所以同样的代码在开发环境中也能运行。
+- 与 Rails 不同，reading 角色中的写入不会被拒绝：`save`、`update`、`destroy`、通过 `DB.with` 的原始 SQL、`DB.transaction` 以及事务中的每个查询都在主库上运行，框架自己的表（作业、缓存、速率限制、流）和 `lock`（`FOR UPDATE`）读取也一样。跟随角色的原始 SQL 用 `DB.with_reading { |c| ... }`。
+- `c.automatic_replica_reads = true` 是 Rails 的数据库选择器：GET 和 HEAD 请求在 reading 角色中运行，除非同一会话在 `c.replica_read_delay` 秒（2.0）内发出过其他请求（写入）；该时间以 `_last_write` 保存在会话中。
+- 副本落后于主库：在副本上的读取可能看不到另一个会话刚刚完成的写入。
+- 不提供：多个数据库（Rails 中多于一个的 `connects_to`、分片）、与主库适配器不同的副本、`prevent_writes`。
 
 ## 升级
 
