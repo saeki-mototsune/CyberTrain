@@ -33,7 +33,8 @@
 #     script/test-bundle --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
-#     what cybertrain/locales/*.yml give);
+#     what cybertrain/locales/*.yml give), and script/jis-table --check
+#     (cybertrain/inbound_mail/jis_table.rb is what CRuby's converters give);
 #   * every file cybertrain.gemspec lists exists, and the CLI loads under CRuby;
 #   * the cli-src stages of playground/Dockerfile and examples/blog/Dockerfile copy
 #     every file the gemspec lists, and the blog runs `cybertrain setup` on its own;
@@ -350,6 +351,7 @@ else
   run_check("test class names unique", "script/test-bundle --check-names --strict", "ruby", "script/test-bundle", "--check-names", "--strict")
 
   run_check("bundled dictionaries fresh", "script/bundle-locales --check", "ruby", "script/bundle-locales", "--check", note: "script/bundle-locales --check")
+  run_check("JIS table fresh", "script/jis-table --check", "ruby", "script/jis-table", "--check", note: "script/jis-table --check")
 
   spec_out, spec_status = Open3.capture2e("ruby", "-e", <<~'RB')
     spec = Gem::Specification.load("cybertrain.gemspec") or abort "cybertrain.gemspec does not load"

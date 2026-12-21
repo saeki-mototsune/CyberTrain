@@ -98,11 +98,30 @@ test "LF line ends, a missing Content-Type, and a header-only message" do
   assert_equal "", bare.message_id
 end
 
-test "a charset Spinel cannot convert is kept as bytes; bad UTF-8 is replaced" do
-  jis = "Content-Type: text/plain; charset=ISO-2022-JP\r\n\r\n\e$B$3$s\e(B".b
+test "Japanese charsets are converted; another charset is kept as bytes; bad UTF-8 is replaced" do
+  # ISO-2022-JP: JIS X 0208, half-width katakana (ESC ( I), a Windows-31J
+  # cell (NEC row 13's circled 1) and the wave dash as JIS reads it.
+  jis = "Content-Type: text/plain; charset=ISO-2022-JP\r\n\r\n\e$B$3$s$K$A$O!A-!\e(IC\e(B ok\r\n".b
   part = Cybertrain::InboundMail.parse(jis).root
-  refute part.converted?
-  assert_equal "\e$B$3$s\e(B".b, part.decoded
+  assert part.converted?
+  assert_equal "こんにちは〜①ﾃ ok\r\n", part.decoded
+  # The subject as an encoded word in ISO-2022-JP.
+  subject = "Subject: =?ISO-2022-JP?B?GyRCJUYlOSVIGyhC?=\r\n\r\n"
+  assert_equal "テスト", Cybertrain::InboundMail.parse(subject).subject
+  # Shift_JIS, read as Windows-31J: the wave dash is U+FF5E there.
+  sjis = "Content-Type: text/plain; charset=Shift_JIS\r\n\r\n\x93\xFA\x96\x7B\x81\x60\xB1\x87\x40".b
+  assert_equal "日本～ｱ①", Cybertrain::InboundMail.parse(sjis).decoded
+  # EUC-JP, with a half-width katakana and a JIS X 0212 character.
+  euc = "Content-Type: text/plain; charset=euc-jp\r\n\r\n\xC6\xFC\xCB\xDC\x8E\xB1\x8F\xB0\xA1".b
+  assert_equal "日本ｱ\uFFFD", Cybertrain::InboundMail.parse(euc).decoded
+  # A byte sequence the charset does not define, and windows-1252's 0x80..0x9F.
+  assert_equal "\uFFFDa", Cybertrain::InboundMail.parse("Content-Type: text/plain; charset=sjis\r\n\r\n\xFDa".b).decoded
+  assert_equal "\u20AC\u2019", Cybertrain::InboundMail.parse("Content-Type: text/plain; charset=windows-1252\r\n\r\n\x80\x92".b).decoded
+  # A charset with no converter stays bytes.
+  kr = "Content-Type: text/plain; charset=EUC-KR\r\n\r\n\xC7\xD1".b
+  other = Cybertrain::InboundMail.parse(kr).root
+  refute other.converted?
+  assert_equal "\xC7\xD1".b, other.decoded
   bad = Cybertrain::InboundMail.parse("Content-Type: text/plain; charset=utf-8\r\n\r\nok \xFF".b)
   assert_equal "ok \uFFFD", bad.decoded
   assert bad.root.converted?

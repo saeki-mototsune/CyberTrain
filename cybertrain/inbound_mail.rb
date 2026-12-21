@@ -16,9 +16,12 @@
 # encoded words (B and Q) and RFC 2231 parameters (filename*=), MIME
 # multipart bodies to any depth up to MAX_DEPTH, base64 and
 # quoted-printable. Text is UTF-8: a UTF-8 or US-ASCII part is checked
-# (invalid bytes become U+FFFD), ISO-8859-1 and windows-1252 are converted,
-# and any other charset (ISO-2022-JP, Shift_JIS, ...) is kept as its bytes,
-# flagged by Part#converted? = false: Spinel has no converter for them.
+# (invalid bytes become U+FFFD); ISO-8859-1, windows-1252, ISO-2022-JP,
+# Shift_JIS (read as Windows-31J) and EUC-JP are converted, the Japanese
+# ones through the table in inbound_mail/jis_table.rb (Spinel has no
+# String#encode for them; D181), a byte sequence the charset does not
+# define becoming U+FFFD; any other charset (GB2312, EUC-KR, ...) is kept
+# as its bytes, flagged by Part#converted? = false.
 #
 # Every bound is explicit, since the bytes come from anyone who can send
 # mail: MAX_BYTES of message, MAX_PARTS parts, MAX_DEPTH nesting, and
@@ -26,6 +29,7 @@
 # InboundMail::TooLarge; nothing else raises: malformed input is read as
 # well as it can be (a missing boundary leaves the body one part).
 require "base64"
+require "cybertrain/inbound_mail/jis_table"
 
 module Cybertrain
   # See the file comment.
@@ -672,7 +676,174 @@ module Cybertrain
 
     # @api private
     def self.known_charset?(charset)
-      ["", "utf-8", "utf8", "us-ascii", "ascii", "iso-8859-1", "latin1", "windows-1252", "cp1252"].include?(charset)
+      ["", "utf-8", "utf8", "us-ascii", "ascii", "iso-8859-1", "latin1", "windows-1252", "cp1252"].include?(charset) ||
+        ISO_2022_JP_NAMES.include?(charset) || SHIFT_JIS_NAMES.include?(charset) || EUC_JP_NAMES.include?(charset)
+    end
+
+    # The charset names read with the JIS table (lower case, as #charset).
+    ISO_2022_JP_NAMES = %w[iso-2022-jp csiso2022jp iso-2022-jp-ms cp50220 cp50221 cp50222].freeze
+    SHIFT_JIS_NAMES = %w[shift_jis shift-jis sjis x-sjis csshiftjis ms_kanji windows-31j cp932 ms932].freeze
+    EUC_JP_NAMES = %w[euc-jp x-euc-jp eucjp cseucpkdfmtjapanese eucjp-ms cp51932].freeze
+
+    # windows-1252's 0x80..0x9F (0: none, read as U+FFFD).
+    CP1252_HIGH = [0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+                   0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+                   0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+                   0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178].freeze
+
+    @jis_cells = Array.new(0) { 0 }
+
+    # JIS_TABLE's cells as code points, decoded at the first use.
+    # @api private
+    def self.jis_cells
+      if @jis_cells.empty?
+        raw = Base64.decode64(JIS_TABLE)
+        cells = Array.new(0) { 0 }
+        i = 0
+        while i + 1 < raw.bytesize
+          cells << ((raw.getbyte(i) << 8) | raw.getbyte(i + 1))
+          i += 2
+        end
+        @jis_cells = cells
+      end
+      @jis_cells
+    end
+
+    # The character at JIS row and cell (1-based), U+FFFD where none is;
+    # sjis: true reads it as Windows-31J does.
+    # @api private
+    def self.jis_char(row, cell, sjis)
+      cells = InboundMail.jis_cells
+      index = (row - 1) * 94 + (cell - 1)
+      cp = index >= 0 && index < cells.size ? cells[index] : 0
+      if sjis
+        over = SJIS_OVERRIDES[index]
+        cp = over unless over.nil?
+      end
+      cp.zero? ? "\uFFFD" : cp.chr(Encoding::UTF_8)
+    end
+
+    # ISO-2022-JP (RFC 1468, with CP50221's half-width katakana and the
+    # Windows-31J cells): the escape sequences switch between ASCII / JIS
+    # X 0201 Roman, JIS X 0208 and half-width katakana; JIS X 0212 (ESC $ ( D)
+    # reads as U+FFFD.
+    # @api private
+    def self.iso2022jp_to_utf8(bytes)
+      out = +""
+      mode = 0 # 0 ASCII, 1 JIS X 0208, 2 katakana, 3 JIS X 0212
+      i = 0
+      n = bytes.bytesize
+      while i < n
+        b = bytes.getbyte(i)
+        if b == 0x1B
+          rest = bytes.byteslice(i + 1, 3) || ""
+          if rest.start_with?("(B") || rest.start_with?("(J")
+            mode = 0
+            i += 3
+          elsif rest.start_with?("$@") || rest.start_with?("$B")
+            mode = 1
+            i += 3
+          elsif rest.start_with?("(I")
+            mode = 2
+            i += 3
+          elsif rest.start_with?("$(D")
+            mode = 3
+            i += 4
+          else
+            out << "\uFFFD"
+            i += 1
+          end
+        elsif b == 0x0A || b == 0x0D
+          out << b.chr
+          i += 1
+        elsif mode == 0
+          out << (b < 0x80 ? b.chr : "\uFFFD")
+          i += 1
+        elsif mode == 2
+          out << (b >= 0x21 && b <= 0x5F ? (0xFF40 + b).chr(Encoding::UTF_8) : "\uFFFD")
+          i += 1
+        elsif i + 1 < n
+          b2 = bytes.getbyte(i + 1)
+          ok = b >= 0x21 && b <= 0x7E && b2 >= 0x21 && b2 <= 0x7E
+          out << (ok && mode == 1 ? InboundMail.jis_char(b - 0x20, b2 - 0x20, false) : "\uFFFD")
+          i += 2
+        else
+          out << "\uFFFD"
+          i += 1
+        end
+      end
+      out
+    end
+
+    # Shift_JIS, read as Windows-31J (what mail labelled Shift_JIS is):
+    # half-width katakana in 0xA1..0xDF, two-byte characters for lead bytes
+    # 0x81..0x9F and 0xE0..0xFC.
+    # @api private
+    def self.sjis_to_utf8(bytes)
+      out = +""
+      i = 0
+      n = bytes.bytesize
+      while i < n
+        b = bytes.getbyte(i)
+        if b < 0x80
+          out << b.chr
+          i += 1
+        elsif b >= 0xA1 && b <= 0xDF
+          out << (0xFEC0 + b).chr(Encoding::UTF_8)
+          i += 1
+        elsif ((b >= 0x81 && b <= 0x9F) || (b >= 0xE0 && b <= 0xFC)) && i + 1 < n
+          t = bytes.getbyte(i + 1)
+          if t >= 0x40 && t <= 0xFC && t != 0x7F
+            row = (b <= 0x9F ? b - 0x81 : b - 0xC1) * 2 + 1
+            cell = 0
+            if t >= 0x9F
+              row += 1
+              cell = t - 0x9E
+            else
+              cell = t < 0x7F ? t - 0x3F : t - 0x40
+            end
+            out << InboundMail.jis_char(row, cell, true)
+            i += 2
+          else
+            out << "\uFFFD"
+            i += 1
+          end
+        else
+          out << "\uFFFD"
+          i += 1
+        end
+      end
+      out
+    end
+
+    # EUC-JP: JIS X 0208 in two bytes of 0xA1..0xFE, half-width katakana
+    # after 0x8E; JIS X 0212 (after 0x8F) reads as U+FFFD.
+    # @api private
+    def self.eucjp_to_utf8(bytes)
+      out = +""
+      i = 0
+      n = bytes.bytesize
+      while i < n
+        b = bytes.getbyte(i)
+        b2 = i + 1 < n ? bytes.getbyte(i + 1) : 0
+        if b < 0x80
+          out << b.chr
+          i += 1
+        elsif b == 0x8E && b2 >= 0xA1 && b2 <= 0xDF
+          out << (0xFEC0 + b2).chr(Encoding::UTF_8)
+          i += 2
+        elsif b == 0x8F && i + 2 < n
+          out << "\uFFFD"
+          i += 3
+        elsif b >= 0xA1 && b <= 0xFE && b2 >= 0xA1 && b2 <= 0xFE
+          out << InboundMail.jis_char(b - 0xA0, b2 - 0xA0, false)
+          i += 2
+        else
+          out << "\uFFFD"
+          i += 1
+        end
+      end
+      out
     end
 
     # Bytes in `charset` as UTF-8 (see the file comment).
@@ -680,12 +851,16 @@ module Cybertrain
     def self.to_utf8(bytes, charset)
       case charset
       when "iso-8859-1", "latin1", "windows-1252", "cp1252"
+        windows = charset == "windows-1252" || charset == "cp1252"
         out = +""
         i = 0
         while i < bytes.bytesize
           b = bytes.getbyte(i)
           if b < 128
             out << b.chr
+          elsif windows && b < 0xA0
+            cp = CP1252_HIGH[b - 0x80]
+            out << (cp.zero? ? "\uFFFD" : cp.chr(Encoding::UTF_8))
           else
             out << b.chr(Encoding::UTF_8)
           end
@@ -696,7 +871,15 @@ module Cybertrain
         text = bytes.dup.force_encoding("UTF-8")
         text.valid_encoding? ? text : text.scrub("\uFFFD")
       else
-        bytes.b
+        if ISO_2022_JP_NAMES.include?(charset)
+          InboundMail.iso2022jp_to_utf8(bytes)
+        elsif SHIFT_JIS_NAMES.include?(charset)
+          InboundMail.sjis_to_utf8(bytes)
+        elsif EUC_JP_NAMES.include?(charset)
+          InboundMail.eucjp_to_utf8(bytes)
+        else
+          bytes.b
+        end
       end
     end
   end

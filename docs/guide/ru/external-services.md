@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 506dc77da3f23868e319533f853cf0095aab8358b46522795a4fde3d872aa004
+source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -845,10 +845,10 @@ assert inbound.delivered?
 - `mail` — это `Cybertrain::InboundMail`: `from`, `to`, `cc`,
   `recipients`, `subject`, `message_id`, `date`, `text_part`,
   `html_part`, `attachments` (`filename`, `mime_type`, `decoded`),
-  `decoded`. Текстовые части будут UTF-8, если их кодировка UTF-8,
-  US-ASCII, ISO-8859-1 или windows-1252; любая другая (ISO-2022-JP,
-  Shift_JIS) остаётся байтами, и `converted?` отвечает false. Письмо — не
-  больше 25 МиБ.
+  `decoded`. Текстовые части и темы будут UTF-8, если их кодировка UTF-8,
+  US-ASCII, ISO-8859-1, windows-1252, ISO-2022-JP, Shift_JIS (читается как
+  Windows-31J) или EUC-JP; любая другая (EUC-KR, GB2312, ...) остаётся
+  байтами, и `converted?` отвечает false. Письмо — не больше 25 МиБ.
 - `receive_inbound_email_from_mail` и `receive_inbound_email_from_source`
   сразу сохраняют и маршрутизируют письмо в тесте, как помощники Rails с
   выполненными задачами.

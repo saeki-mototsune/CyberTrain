@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 506dc77da3f23868e319533f853cf0095aab8358b46522795a4fde3d872aa004
+source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -879,10 +879,11 @@ Mailbox de Rails se lit telle quelle.
 - `mail` est un `Cybertrain::InboundMail`&nbsp;: `from`, `to`, `cc`,
   `recipients`, `subject`, `message_id`, `date`, `text_part`,
   `html_part`, `attachments` (`filename`, `mime_type`, `decoded`),
-  `decoded`. Les parties texte sont en UTF-8 quand leur charset est UTF-8,
-  US-ASCII, ISO-8859-1 ou windows-1252&nbsp;; tout autre (ISO-2022-JP,
-  Shift_JIS) reste en octets et `converted?` répond false. Un message fait
-  au plus 25 Mio.
+  `decoded`. Les parties texte et les sujets sont en UTF-8 quand leur
+  charset est UTF-8, US-ASCII, ISO-8859-1, windows-1252, ISO-2022-JP,
+  Shift_JIS (lu comme Windows-31J) ou EUC-JP&nbsp;; tout autre (EUC-KR,
+  GB2312, ...) reste en octets et `converted?` répond false. Un message
+  fait au plus 25 Mio.
 - `receive_inbound_email_from_mail` et `receive_inbound_email_from_source`
   stockent et routent un message aussitôt, dans le test, comme les
   helpers de Rails avec leurs tâches exécutées.

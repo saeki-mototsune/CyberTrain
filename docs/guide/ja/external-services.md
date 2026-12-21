@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 506dc77da3f23868e319533f853cf0095aab8358b46522795a4fde3d872aa004
+source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -380,7 +380,7 @@ Action Mailbox の流れです。Rails のテーブル `action_mailbox_inbound_e
 
 - メールサーバーは各メッセージを Rails の relay ingress である `POST /rails/action_mailbox/relay/inbound_emails` に中継します。HTTP Basic の `actionmailbox` と `CYBERTRAIN_INBOUND_EMAIL_PASSWORD`(`c.inbound_email_password`)のパスワードを使い、本文はメッセージ(`Content-Type: message/rfc822`)です。Rails の relay コマンドもそのまま使え、メッセージを POST できる MTA(curl を使う Postfix、メールサービスの生メール転送)ならどれでも使えます。パスワードがなければこのパスは 404 です。受け取り済みのメッセージ(Message-ID とチェックサムが同じもの)には 204 を返し、もう一度保存はしません。
 - メッセージは `pending` で保存され、ジョブ(`./<app> worker` かサーバーのジョブスレッド)がルーティングします。受信者(To、Cc、Bcc、X-Original-To、Delivered-To)のどれかに Regexp が一致する、または String が大文字小文字を区別せずに一致する、または `all:` の、最初の `routing` 行が mailbox を決めます。その `before_processing` のメソッド、`process`、`after_processing` のメソッドの順に実行します。メッセージは `delivered` で終わります。`bounce_with`(返信はあとで送ります)か `bounced!` のあとは `bounced` で、コールバックがそれを呼ぶと処理は止まります。どのルーティングにも一致しないときや何かが例外を出したときは `failed` です。
-- `mail` は `Cybertrain::InboundMail` です：`from`、`to`、`cc`、`recipients`、`subject`、`message_id`、`date`、`text_part`、`html_part`、`attachments`(`filename`、`mime_type`、`decoded`)、`decoded`。テキストのパートは charset が UTF-8、US-ASCII、ISO-8859-1、windows-1252 なら UTF-8 になります。それ以外(ISO-2022-JP、Shift_JIS)はバイト列のまま残り、`converted?` は false を返します。メッセージは 25 MiB までです。
+- `mail` は `Cybertrain::InboundMail` です：`from`、`to`、`cc`、`recipients`、`subject`、`message_id`、`date`、`text_part`、`html_part`、`attachments`(`filename`、`mime_type`、`decoded`)、`decoded`。テキストのパートと件名は、charset が UTF-8、US-ASCII、ISO-8859-1、windows-1252、ISO-2022-JP、Shift_JIS(Windows-31J として読みます)、EUC-JP なら UTF-8 になります。それ以外(EUC-KR、GB2312 など)はバイト列のまま残り、`converted?` は false を返します。メッセージは 25 MiB までです。
 - `receive_inbound_email_from_mail` と `receive_inbound_email_from_source` は、Rails のヘルパーがジョブを実行したときと同じく、テストの中でメッセージをすぐ保存してルーティングします。
 - (まだ)提供しないもの：lambda やメソッド名によるルーティング、SendGrid、Mailgun、Mandrill、Postmark の ingress、incineration(行と生のメッセージは削除するまで残ります。`inbound_email.destroy` で一件削除します)、around_processing、conductor のページ。
 
