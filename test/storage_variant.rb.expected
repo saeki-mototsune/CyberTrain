@@ -7,4 +7,4 @@ ok   a forged key, an unknown blob or a file that is not an image is a 404
 ok   an original with more pixels than variant_max_pixels is refused before decoding
 ok   a template: image_tag of a variant, nil for no bound, and variant on a record that is no attachment
 ok   purging the original purges its variants
-9 tests, 57 assertions, 0 failures
+9 tests, 66 assertions, 0 failures

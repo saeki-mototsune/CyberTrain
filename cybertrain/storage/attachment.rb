@@ -89,6 +89,14 @@ module Cybertrain
       def download = @blob.download
       # @return [Boolean] whether the stored type is an image shown inline
       def image? = @blob.image?
+      # @return [String] the blob's metadata JSON ({Blob#metadata})
+      def metadata = @blob.metadata
+      # @return [Integer] the image's width, 0 when it is not an image ({Blob#width})
+      def width = @blob.width
+      # @return [Integer] the image's height ({Blob#height})
+      def height = @blob.height
+      # @return [Boolean] {Blob#analyzed?}
+      def analyzed? = @blob.analyzed?
 
       # Whether a variant can be made of the file (a PNG, JPEG, GIF or WebP).
       # @return [Boolean]
@@ -200,6 +208,9 @@ module Cybertrain
         when :url then url
         when :image? then image?
         when :variable? then variable?
+        when :width then width
+        when :height then height
+        when :analyzed? then analyzed?
         when :name then @name
         else nil
         end
@@ -208,7 +219,7 @@ module Cybertrain
       def attribute_or_method?(name)
         case name
         when :attached?, :filename, :content_type, :byte_size, :checksum, :key, :signed_id, :url, :image?,
-             :variable?, :name then true
+             :variable?, :width, :height, :analyzed?, :name then true
         else false
         end
       end

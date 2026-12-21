@@ -1,0 +1,89 @@
+require "cybertrain/test"
+require "cybertrain/db"
+require "cybertrain/storage"
+
+# Blob analysis (docs/design.md D183): the width and height Rails' image
+# analyzers store in active_storage_blobs.metadata, read here from the
+# header of a PNG, GIF, JPEG or WebP without decoding it. The samples are
+# real files (written by Pillow) or the heads of them; the analysis stops
+# at the frame header, so a JPEG's head is enough.
+
+# A 40 x 20 PNG's head: signature and IHDR.
+PNG_HEAD = "\x89\x50\x4E\x47\x0D\x0A\x1A\x0A\x00\x00\x00\x0D\x49\x48\x44\x52\x00\x00\x00\x28\x00\x00\x00\x14\x08\x02\x00".b
+# A 3 x 2 lossless WebP (VP8L).
+WEBP_LOSSLESS = "\x52\x49\x46\x46\x1C\x00\x00\x00\x57\x45\x42\x50\x56\x50\x38\x4C\x0F\x00\x00\x00\x2F\x02\x40\x00\x00\x07\x10" \
+  "\xFD\x8F\xFE\x07\x22\xA2\xFF\x01\x00".b
+# A 3 x 2 lossy WebP (VP8).
+WEBP_LOSSY = "\x52\x49\x46\x46\x38\x00\x00\x00\x57\x45\x42\x50\x56\x50\x38\x20\x2C\x00\x00\x00\x90\x01\x00\x9D\x01\x2A\x03" \
+  "\x00\x02\x00\x02\xC0\x4C\x25\xA0\x02\x74\xBA\x00\x03\x98\x00\xFE\xEE\x43\x1F\xEE\x6C\x73\x8B\x70\x57\xFF\x6D" \
+  "\x0F\xFF\x5A\x1F\xFE\xB4\x3F\xE9\x40\x00".b
+# A 3 x 2 lossy WebP with alpha (VP8X).
+WEBP_EXTENDED = "\x52\x49\x46\x46\x5A\x00\x00\x00\x57\x45\x42\x50\x56\x50\x38\x58\x0A\x00\x00\x00\x10\x00\x00\x00\x02\x00\x00" \
+  "\x01\x00\x00\x41\x4C\x50\x48\x07\x00\x00\x00\x00\x80\x80\x80\x80\x80\x80\x00\x56\x50\x38\x20\x2C\x00\x00\x00" \
+  "\x90\x01\x00\x9D\x01\x2A\x03\x00\x02\x00\x02\xC0\x4C\x25\xA0\x02\x74\xBA\x00\x03\x98\x00\xFE\xEE\x43\x1F\xEE" \
+  "\x6C\x73\x8B\x70\x57\xFF\x6D\x0F\xFF\x5A\x1F\xFE\xB4\x3F\xE9\x40\x00".b
+# A 3 x 2 GIF.
+GIF = "\x47\x49\x46\x38\x37\x61\x03\x00\x02\x00\x80\x00\x00\x00\x00\x00\x00\x00\x00\x2C\x00\x00\x00\x00\x03\x00\x02" \
+  "\x00\x00\x08\x06\x00\x01\x08\x1C\x18\x10\x00\x3B".b
+# The head of a 3 x 2 JPEG: JFIF, a table, the frame header.
+JPEG_PLAIN = "\xFF\xD8\xFF\xE0\x00\x10\x4A\x46\x49\x46\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xDB\x00\x04\x00\x00\xFF" \
+  "\xC0\x00\x11\x08\x00\x02\x00\x03\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01".b
+# The same with big-endian EXIF orientation 6 (turned a quarter: shown 2 x 3).
+JPEG_TURNED_MM = "\xFF\xD8\xFF\xE0\x00\x10\x4A\x46\x49\x46\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xE1\x00\x22\x45\x78\x69" \
+  "\x66\x00\x00\x4D\x4D\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00" \
+  "\x00\x00\xFF\xDB\x00\x04\x00\x00\xFF\xC0\x00\x11\x08\x00\x02\x00\x03\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01".b
+# Little-endian EXIF, orientation 8 after another tag.
+JPEG_TURNED_II = "\xFF\xD8\xFF\xE0\x00\x10\x4A\x46\x49\x46\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xE1\x00\x2E\x45\x78\x69" \
+  "\x66\x00\x00\x49\x49\x2A\x00\x08\x00\x00\x00\x02\x00\x0F\x01\x02\x00\x02\x00\x00\x00\x58\x00\x00\x00\x12\x01" \
+  "\x03\x00\x01\x00\x00\x00\x08\x00\x00\x00\x00\x00\x00\x00\xFF\xDB\x00\x04\x00\x00\xFF\xC0\x00\x11\x08\x00\x02" \
+  "\x00\x03\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01".b
+# Little-endian EXIF, orientation 3 (a half turn: still 3 x 2).
+JPEG_UPSIDE_DOWN = "\xFF\xD8\xFF\xE0\x00\x10\x4A\x46\x49\x46\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00\xFF\xE1\x00\x2E\x45\x78\x69" \
+  "\x66\x00\x00\x49\x49\x2A\x00\x08\x00\x00\x00\x02\x00\x0F\x01\x02\x00\x02\x00\x00\x00\x58\x00\x00\x00\x12\x01" \
+  "\x03\x00\x01\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\xFF\xDB\x00\x04\x00\x00\xFF\xC0\x00\x11\x08\x00\x02" \
+  "\x00\x03\x03\x01\x22\x00\x02\x11\x01\x03\x11\x01".b
+
+test "image_size reads PNG, GIF, JPEG and WebP headers" do
+  assert_equal [40, 20], Cybertrain::Storage.image_size(PNG_HEAD)
+  assert_equal [3, 2], Cybertrain::Storage.image_size(GIF)
+  assert_equal [3, 2], Cybertrain::Storage.image_size(JPEG_PLAIN)
+  assert_equal [3, 2], Cybertrain::Storage.image_size(WEBP_LOSSY)
+  assert_equal [3, 2], Cybertrain::Storage.image_size(WEBP_LOSSLESS)
+  assert_equal [3, 2], Cybertrain::Storage.image_size(WEBP_EXTENDED)
+end
+
+test "a JPEG turned a quarter by its EXIF orientation reports the size it is shown at" do
+  assert_equal [2, 3], Cybertrain::Storage.image_size(JPEG_TURNED_MM)
+  assert_equal [2, 3], Cybertrain::Storage.image_size(JPEG_TURNED_II)
+  assert_equal [3, 2], Cybertrain::Storage.image_size(JPEG_UPSIDE_DOWN)
+end
+
+test "a file that is no image, or a header cut short, has no size" do
+  assert_equal 0, Cybertrain::Storage.image_size("plain text").size
+  assert_equal 0, Cybertrain::Storage.image_size("").size
+  assert_equal 0, Cybertrain::Storage.image_size(PNG_HEAD.byteslice(0, 20)).size
+  assert_equal 0, Cybertrain::Storage.image_size(JPEG_PLAIN.byteslice(0, 30)).size
+  assert_equal 0, Cybertrain::Storage.image_size(WEBP_LOSSY.byteslice(0, 24)).size
+  assert_equal 0, Cybertrain::Storage.image_size("\xFF\xD8\xFF\xE0\x00\x01".b).size
+end
+
+test "analyze writes Rails' metadata JSON" do
+  assert_equal "{\"identified\":true,\"width\":40,\"height\":20,\"analyzed\":true}", Cybertrain::Storage.analyze(PNG_HEAD)
+  assert_equal "{\"identified\":true,\"width\":2,\"height\":3,\"analyzed\":true}", Cybertrain::Storage.analyze(JPEG_TURNED_MM)
+  assert_equal "{\"identified\":true,\"analyzed\":true}", Cybertrain::Storage.analyze("%PDF-1.7")
+end
+
+test "a blob reads its width, height and analyzed? from the metadata" do
+  blob = Cybertrain::Storage::Blob.new(1, "k", "a.png", "image/png", 4, "c", Cybertrain::Storage.analyze(PNG_HEAD))
+  assert_equal 40, blob.width
+  assert_equal 20, blob.height
+  assert blob.analyzed?
+  plain = Cybertrain::Storage::Blob.new(2, "k", "a.txt", "text/plain", 4, "c")
+  assert_equal "{}", plain.metadata
+  assert_equal 0, plain.width
+  refute plain.analyzed?
+  assert_equal 0, Cybertrain::Storage.metadata_int("{\"identified\":true}", "width")
+  assert_equal 1234, Cybertrain::Storage.metadata_int("{\"width\":1234,\"height\":5}", "width")
+end
+
+Cybertrain::Test.run!

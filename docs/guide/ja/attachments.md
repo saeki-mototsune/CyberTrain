@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 1ad9e1ce364323abf99f20505fd755a04681f451f7ece50852b4b3e18ead516c
+source_sha256: 745bbae139a53769c969ef7ad3f29e5abeaea68cd890403acf534cbbe55da0a5
 ---
 # 添付ファイルとリッチテキスト
 
@@ -30,6 +30,7 @@ user.photos = params.nested(:user).attachables(:photos)          # a multiple: t
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
+user.avatar.width            # 640 (and height): read from the image when it was stored
 user.avatar.purge            # the attachment, the blob and the file
 ```
 
@@ -42,13 +43,14 @@ user.avatar.purge            # the attachment, the blob and the file
 
 `has_one_attached` と `has_many_attached` は、ファイルを Rails 自身のテーブル `active_storage_blobs` と `active_storage_attachments` に記録し、ディスクには Rails のディスクサービスと同じ配置で置きます：config/app.rb の `c.storage_root`(既定は `storage`、`cybertrain test` では `tmp/test_storage`)の下の `<key[0,2]>/<key[2,2]>/<key>` に、Rails と同じ 28 文字のキーと MD5 チェックサムで保存します。Rails アプリケーションから引き継いだデータベースと `storage/` ディレクトリ([Rails が作ったデータベースを引き継ぐ](models.md#taking-over-a-database-rails-created))は、そのままファイルを読めます。
 
-- `user.avatar` は `Cybertrain::Storage::Attachment` です：`attached?`、`attach`、`detach`(blob は残る)、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`、`variable?`、`variant`([画像バリアント](#image-variants))。`user.photos` は `attach`、`to_a`、`each`、`count`、`attached?`、`blobs`、`purge` に答えます。テンプレートの中では添付の Array です(`user.photos.size`、`.any?`、`.each`)。
+- `user.avatar` は `Cybertrain::Storage::Attachment` です：`attached?`、`attach`、`detach`(blob は残る)、`purge`、`filename`、`content_type`、`byte_size`、`checksum`、`key`、`download`、`blob`、`signed_id`、`url`、`metadata`、`width`、`height`、`analyzed?`、`variable?`、`variant`([画像バリアント](#image-variants))。`user.photos` は `attach`、`to_a`、`each`、`count`、`attached?`、`blobs`、`purge` に答えます。テンプレートの中では添付の Array です(`user.photos.size`、`.any?`、`.each`)。
 - `attach` には保存済みのレコードが要ります。`user.avatar = file`(または `= nil`)と `user.photos = [files]` は保存まで待ち、Rails と同じく、それまでの添付を置き換えます。`User.new(avatar: file)` は読みません。
 - 複数のファイルは `f.file_field :photos, multiple: true` で送ります(Rails と同じ `user[photos][]` という名前で、`include_hidden: false` でなければ先に空の hidden の input を書きます)。`params.nested(:user).attachables(:photos)` は送られた順に、アップロードされたファイルとして、`direct_upload: true` なら blob の署名付き ID として読みます。`uploads(:photos)` はアップロードされたファイルだけを読みます。リストを代入すると添付は置き換わり、Rails と同じく、ファイルを選ばずに送ったフォームはすべての添付を外します。残したいときは空でないリストだけを代入するか、ファイルごとに `attach` してください。
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
-- (まだ)提供しないもの：解析(`metadata` は `{"identified":true}`)、添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
+- blob は Rails の解析と同じように解析されます：`metadata` は PNG、JPEG、GIF、WebP の画像なら `{"identified":true,"width":640,"height":480,"analyzed":true}`、それ以外のファイルなら `{"identified":true,"analyzed":true}` です。大きさはファイルを保存するときに画像のヘッダから読み、libvips は使いません。JPEG の EXIF の向きは反映されるので、縦長の写真は表示されるとおりの大きさになります。ダイレクトアップロードは添付したときに解析されます。`width` と `height` は Rails の `metadata[:width]` と `metadata[:height]` にあたり(画像でなければ 0)、`metadata` は JSON の文字列です。動画、音声、PDF の長さやページ数は取りません。
+- (まだ)提供しないもの：添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)、`with_attached_*` の先読み、`new` や `update` の属性での添付の代入。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
 
 ## 画像バリアント

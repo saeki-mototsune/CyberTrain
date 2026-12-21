@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 1ad9e1ce364323abf99f20505fd755a04681f451f7ece50852b4b3e18ead516c
+source_sha256: 745bbae139a53769c969ef7ad3f29e5abeaea68cd890403acf534cbbe55da0a5
 ---
 # Fichiers attachés et texte riche
 
@@ -30,6 +30,7 @@ user.photos = params.nested(:user).attachables(:photos)          # a multiple: t
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
+user.avatar.width            # 640 (and height): read from the image when it was stored
 user.avatar.purge            # the attachment, the blob and the file
 ```
 
@@ -53,8 +54,8 @@ fichiers.
 - `user.avatar` est un `Cybertrain::Storage::Attachment`&nbsp;: `attached?`,
   `attach`, `detach` (le blob reste), `purge`, `filename`,
   `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
-  `signed_id`, `url`, `variable?` et `variant` ([Variantes
-  d’images](#image-variants)). `user.photos` répond à `attach`, `to_a`, `each`,
+  `signed_id`, `url`, `metadata`, `width`, `height`, `analyzed?`,
+  `variable?` et `variant` ([Variantes d’images](#image-variants)). `user.photos` répond à `attach`, `to_a`, `each`,
   `count`, `attached?`, `blobs` et `purge`&nbsp;; dans un gabarit, c’est un
   Array d’attachements (`user.photos.size`, `.any?`, `.each`).
 - `attach` demande un enregistrement sauvegardé. `user.avatar = file` (ou
@@ -83,8 +84,17 @@ fichiers.
   Content-Security-Policy en bac à sable, comme l’envoie `send_blob`.
 - Le type de contenu enregistré est celui que montrent les octets quand ils
   en montrent un, sinon celui du client.
-- Non proposés (pour l’instant)&nbsp;: l’analyse (`metadata`
-  contient `{"identified":true}`), un service par
+- Un blob est analysé comme le font les analyseurs de Rails&nbsp;: `metadata`
+  contient `{"identified":true,"width":640,"height":480,"analyzed":true}`
+  pour une image PNG, JPEG, GIF ou WebP et `{"identified":true,"analyzed":true}`
+  pour tout autre fichier. La taille est lue dans l’en-tête de l’image quand
+  le fichier est enregistré, sans libvips&nbsp;; l’orientation EXIF d’un JPEG
+  est appliquée, si bien qu’une photo en portrait a la taille sous laquelle
+  elle s’affiche. Un envoi direct est analysé quand il est attaché. `width`
+  et `height` sont `metadata[:width]` et `metadata[:height]` de Rails (0 si
+  ce n’est pas une image)&nbsp;; `metadata` est le texte JSON. Les vidéos, les
+  sons et les PDF n’ont ni durée ni nombre de pages.
+- Non proposés (pour l’instant)&nbsp;: un service par
   attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
   attachement affecté par les attributs de `new` ou `update`.
   Les id signés sont ceux du framework, pas ceux de Rails (une URL faite par

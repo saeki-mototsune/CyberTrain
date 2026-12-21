@@ -11,4 +11,4 @@ ok   a forged or unknown signed id is a 404; HTML is never served inline
 ok   a template reads the attachment as a record
 ok   has_one_attached is refused on a name the model already has
 ok   a template: attached?, url_for, image_tag, rails_blob_path and the photos
-13 tests, 61 assertions, 0 failures
+13 tests, 64 assertions, 0 failures

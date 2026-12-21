@@ -70,6 +70,12 @@ test "attach stores a blob as Rails does: key, checksum, disk layout" do
   assert File.file?("#{STORAGE_ROOT}/#{avatar.key[0, 2]}/#{avatar.key[2, 2]}/#{avatar.key}")
   assert_equal PNG, avatar.download
   assert avatar.image?
+  # Analyzed (D183); a header cut short has no size.
+  assert avatar.analyzed?
+  assert_equal 0, avatar.width
+  text = User.create!(name: "bo")
+  text.avatar.attach(io: "words", filename: "a.txt", content_type: "text/plain")
+  assert_equal "{\"identified\":true,\"analyzed\":true}", text.avatar.metadata
 end
 
 test "attaching again replaces the file and purges the old blob" do

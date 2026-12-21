@@ -298,13 +298,14 @@ module Cybertrain
       return list if record_id == 0
 
       sql = "SELECT a.id AS attachment_id, b.id AS blob_id, b.#{q("key")} AS blob_key, b.filename, b.content_type, " \
-            "b.byte_size, b.checksum, b.created_at FROM active_storage_attachments a " \
+            "b.byte_size, b.checksum, b.metadata, b.created_at FROM active_storage_attachments a " \
             "JOIN active_storage_blobs b ON b.id = a.blob_id " \
             "WHERE a.record_type = ? AND a.record_id = ? AND a.name = ? ORDER BY a.id"
       rows = DB.with { |c| c.execute(sql, Cast.binds(record_type, record_id, name)) }
       rows.each do |row|
         blob = Blob.new(Cast.int(row["blob_id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
-                        Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]))
+                        Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
+                        Cast.str(row["metadata"]))
         list << Attachment.loaded(record_type, record_id, name, Cast.int(row["attachment_id"]), blob)
       end
       list
@@ -387,6 +388,7 @@ module Cybertrain
       raise Error, "cannot attach #{name} to a record that is not saved" if record_id == 0
 
       blob = Storage.blob_reference?(file) ? Storage.referenced_blob(file) : Blob.create_and_upload!(file)
+      blob.analyze
       now = Model.now_string
       DB.with do |c|
         c.execute("INSERT INTO active_storage_attachments (name, record_type, record_id, blob_id, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -429,14 +431,42 @@ module Cybertrain
       attr_reader :byte_size
       # @return [String] the MD5 of the bytes in base64
       attr_reader :checksum
+      # @return [String] the metadata column's JSON, as Rails' analyzers
+      #   write it (Storage.analyze): `{"identified":true,"width":640,
+      #   "height":480,"analyzed":true}` for an image
+      attr_reader :metadata
 
-      def initialize(id, key, filename, content_type, byte_size, checksum)
+      def initialize(id, key, filename, content_type, byte_size, checksum, metadata = "{}")
         @id = id
         @key = key
         @filename = filename
         @content_type = content_type
         @byte_size = byte_size
         @checksum = checksum
+        @metadata = metadata
+      end
+
+      # The image's width in pixels as it is shown (its EXIF orientation
+      # applied), 0 when it is not an analyzed image (Rails'
+      # `metadata[:width]`).
+      # @return [Integer]
+      def width = Storage.metadata_int(@metadata, "width")
+
+      # The image's height, as {#width}.
+      # @return [Integer]
+      def height = Storage.metadata_int(@metadata, "height")
+
+      # Whether the blob was analyzed (Rails' `analyzed?`): every blob
+      # stored through a form or `attach` is; a direct upload's is once it
+      # is attached.
+      # @return [Boolean]
+      def analyzed? = Storage.metadata_flag?(@metadata, "analyzed")
+
+      # Analyzes the blob now if it is not analyzed yet (Rails' `analyze`).
+      # @return [nil]
+      def analyze
+        @metadata = Storage.analyze_blob(self)
+        nil
       end
 
       # The empty blob of an attachment slot with nothing attached.
@@ -450,14 +480,15 @@ module Cybertrain
       # @return [Storage::Blob]
       # @raise [Storage::Error] when there is no such blob
       def self.find(id)
-        sql = "SELECT id, #{Storage.q("key")} AS blob_key, filename, content_type, byte_size, checksum " \
+        sql = "SELECT id, #{Storage.q("key")} AS blob_key, filename, content_type, byte_size, checksum, metadata " \
               "FROM active_storage_blobs WHERE id = ?"
         rows = DB.with { |c| c.execute(sql, Cast.binds(id)) }
         raise Error, "no blob with id #{id}" if rows.empty?
 
         row = rows[0]
         Blob.new(Cast.int(row["id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
-                 Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]))
+                 Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
+                 Cast.str(row["metadata"]))
       end
 
       # The blob a signed id names, or {Blob.none}.
@@ -472,7 +503,8 @@ module Cybertrain
         Blob.none
       end
 
-      # Writes the file's bytes under a new key, then its row.
+      # Writes the file's bytes under a new key, then its row, with the
+      # metadata Storage.analyze reads from them.
       # @param file [UploadedFile]
       # @return [Storage::Blob]
       def self.create_and_upload!(file)
@@ -483,12 +515,13 @@ module Cybertrain
         service = Storage.service
         service.upload_bytes(key, data, sum, type)
         filename = file.original_filename.empty? ? "file" : file.original_filename
+        metadata = Storage.analyze(data)
         id = 0
         begin
           id = DB.with do |c|
             c.execute("INSERT INTO active_storage_blobs (#{Storage.q("key")}, filename, content_type, metadata, " \
                       "service_name, byte_size, checksum, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                      Cast.binds(key, filename, type, "{\"identified\":true}", service.service_name, data.bytesize, sum,
+                      Cast.binds(key, filename, type, metadata, service.service_name, data.bytesize, sum,
                                  Model.now_string))
             c.last_insert_id
           end
@@ -496,7 +529,7 @@ module Cybertrain
           service.delete_bytes(key)
           raise e
         end
-        Blob.new(id, key, filename, type, data.bytesize, sum)
+        Blob.new(id, key, filename, type, data.bytesize, sum, metadata)
       end
 
       # The stored bytes ("" when the file is gone).
@@ -534,6 +567,7 @@ module Cybertrain
 end
 
 require "cybertrain/storage/service"
+require "cybertrain/storage/analyzer"
 require "cybertrain/storage/attachment"
 require "cybertrain/storage/variant"
 require "cybertrain/storage/endpoint"
