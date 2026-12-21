@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: e3f84d2dbf3db19026adcd6a7e72080d46178527ef8e1e79edf8140b164ef5e6
+source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
 ---
 # 添付ファイルとリッチテキスト
 
@@ -47,6 +47,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - `attach` には保存済みのレコードが要ります。`user.avatar = file`(または `= nil`)と `user.photos = [files]` は保存まで待ち、Rails と同じく、それまでの添付を置き換えます。`new`、`create`、`update`、`assign_attributes` の属性も同じです：`User.create(params.require(:user).permit(:name, :avatar, photos: []))` はフォームが送ったファイル(ダイレクトアップロードの署名付き ID も)を添付し、`update(avatar: nil)` はファイルを外します。ファイル、署名付き ID、それらのリスト、nil 以外は ArgumentError です。
 - 複数のファイルは `f.file_field :photos, multiple: true` で送ります(Rails と同じ `user[photos][]` という名前で、`include_hidden: false` でなければ先に空の hidden の input を書きます)。`params.nested(:user).attachables(:photos)` は送られた順に、アップロードされたファイルとして、`direct_upload: true` なら blob の署名付き ID として読みます。`uploads(:photos)` はアップロードされたファイルだけを読みます。リストを代入すると添付は置き換わり、Rails と同じく、ファイルを選ばずに送ったフォームはすべての添付を外します。残したいときは空でないリストだけを代入するか、ファイルごとに `attach` してください。
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
+- どのレコードも持たない blob(フォームが送られなかったダイレクトアップロード、detach したファイル)は、消すまで残ります。`Cybertrain::Storage::Blob.unattached` がそれを一覧し(Rails の `unattached`)、`Cybertrain::Storage.purge_unattached(older_than: 172_800)` は作られてから 2 日を過ぎたものを消して、消した数を返します。Rails のアプリケーションと同じく config/app.rb で定期実行にしてください：`Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") { Cybertrain::Storage.purge_unattached }`([ジョブと定期タスク](background-and-operations.md))。バリアントの画像はバリアントのレコードが持つので、対象になりません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
 - blob は Rails の解析と同じように解析されます：`metadata` は PNG、JPEG、GIF、WebP の画像なら `{"identified":true,"width":640,"height":480,"analyzed":true}`、それ以外のファイルなら `{"identified":true,"analyzed":true}` です。大きさはファイルを保存するときに画像のヘッダから読み、libvips は使いません。JPEG の EXIF の向きは反映されるので、縦長の写真は表示されるとおりの大きさになります。ダイレクトアップロードは添付したときに解析されます。`width` と `height` は Rails の `metadata[:width]` と `metadata[:height]` にあたり(画像でなければ 0)、`metadata` は JSON の文字列です。動画、音声、PDF の長さやページ数は取りません。

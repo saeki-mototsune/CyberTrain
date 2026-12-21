@@ -501,6 +501,28 @@ module Cybertrain
       nil
     end
 
+    # Purges every blob no record holds that was created more than
+    # `older_than` seconds ago (D186): a direct upload whose form was never
+    # sent, a blob detached rather than purged. The age keeps a direct
+    # upload whose form is still being filled. Rails leaves this to the
+    # application (`ActiveStorage::Blob.unattached.where(created_at:
+    # ..2.days.ago).find_each(&:purge_later)`); schedule it:
+    #
+    #   Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") do
+    #     Cybertrain::Storage.purge_unattached
+    #   end
+    # @param older_than [Integer] seconds (two days unless given)
+    # @return [Integer] how many were purged
+    # @api public
+    def self.purge_unattached(older_than: 172_800)
+      purged = 0
+      Blob.unattached(older_than: older_than).each do |blob|
+        blob.purge
+        purged += 1
+      end
+      purged
+    end
+
     # The dialect's quoted identifier (`key` is reserved on MySQL).
     # @api private
     def self.q(name)
@@ -580,6 +602,28 @@ module Cybertrain
         Blob.new(Cast.int(row["id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
                  Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
                  Cast.str(row["metadata"]))
+      end
+
+      # The blobs no attachment row names (Rails' `unattached` scope),
+      # oldest first, created more than `older_than` seconds ago (0: any).
+      # A variant's image is held by its variant record, so it is never
+      # among them.
+      # @param older_than [Integer] seconds
+      # @return [Array<Storage::Blob>]
+      def self.unattached(older_than: 0)
+        before = Cast.sql_datetime(Cybertrain::Clock.now - older_than)
+        sql = "SELECT b.id, b.#{Storage.q("key")} AS blob_key, b.filename, b.content_type, b.byte_size, b.checksum, " \
+              "b.metadata FROM active_storage_blobs b " \
+              "LEFT OUTER JOIN active_storage_attachments a ON a.blob_id = b.id " \
+              "WHERE a.id IS NULL AND b.created_at <= ? ORDER BY b.id"
+        rows = DB.with { |c| c.execute(sql, Cast.binds(before)) }
+        list = Array.new(0) { Blob.none }
+        rows.each do |row|
+          list << Blob.new(Cast.int(row["id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
+                           Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
+                           Cast.str(row["metadata"]))
+        end
+        list
       end
 
       # The blob a signed id names, or {Blob.none}.

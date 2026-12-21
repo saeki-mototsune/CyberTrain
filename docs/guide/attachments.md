@@ -74,6 +74,16 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   keep them, assign only a list that is not empty, or `attach` each file.
 - A destroy purges the record's files (`dependent: false` keeps them).
   The purge is immediate, not a job.
+- A blob no record holds (a direct upload whose form was never sent, a
+  detached file) stays until it is purged:
+  `Cybertrain::Storage::Blob.unattached` lists them (Rails' `unattached`),
+  and `Cybertrain::Storage.purge_unattached(older_than: 172_800)` purges
+  those created more than two days ago and answers how many. Schedule it in
+  config/app.rb, as Rails applications schedule theirs:
+  `Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") {
+  Cybertrain::Storage.purge_unattached }`
+  ([Jobs and scheduled tasks](background-and-operations.md)). A variant's
+  image is held by its variant record and is not touched.
 - `url_for(attachment)`, `image_tag attachment` and
   `rails_blob_path(attachment)` answer Rails' path,
   `/rails/active_storage/blobs/redirect/<signed id>/<filename>`, which the

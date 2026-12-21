@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: e3f84d2dbf3db19026adcd6a7e72080d46178527ef8e1e79edf8140b164ef5e6
+source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
 ---
 # Fichiers attachés et texte riche
 
@@ -78,6 +78,17 @@ fichiers.
   n’affectez qu’une liste non vide, ou `attach` chaque fichier.
 - Un destroy purge les fichiers de l’enregistrement (`dependent: false` les
   garde). La purge est immédiate, pas un job.
+- Un blob qu’aucun enregistrement ne tient (un envoi direct dont le
+  formulaire n’a jamais été envoyé, un fichier détaché) reste jusqu’à sa
+  purge&nbsp;: `Cybertrain::Storage::Blob.unattached` les liste (le
+  `unattached` de Rails), et `Cybertrain::Storage.purge_unattached(older_than:
+  172_800)` purge ceux créés il y a plus de deux jours et répond combien.
+  Planifiez-le dans config/app.rb, comme les applications Rails planifient
+  le leur&nbsp;: `Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached
+  blobs") { Cybertrain::Storage.purge_unattached }`
+  ([Jobs et tâches planifiées](background-and-operations.md)). L’image d’une
+  variante est tenue par son enregistrement de variante et n’est pas
+  touchée.
 - `url_for(attachment)`, `image_tag attachment` et
   `rails_blob_path(attachment)` donnent le chemin de Rails,
   `/rails/active_storage/blobs/redirect/<id signé>/<nom du fichier>`, que

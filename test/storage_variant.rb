@@ -180,6 +180,14 @@ test "a template: image_tag of a variant, nil for no bound, and variant on a rec
   assert_includes odd, "does not take rotate"
 end
 
+test "a variant's image is held by its record: purge_unattached leaves it (D186)" do
+  user = user_with_image("vu")
+  user.avatar.variant(resize_to_limit: [20, 20]).processed
+  assert_equal 0, Cybertrain::Storage::Blob.unattached.size
+  assert_equal 0, Cybertrain::Storage.purge_unattached(older_than: 0)
+  assert_equal "20x10", png_size(user.avatar.variant(resize_to_limit: [20, 20]).download)
+end
+
 test "purging the original purges its variants" do
   user = user_with_image("gus")
   user.avatar.variant(resize_to_limit: [20, 20]).processed

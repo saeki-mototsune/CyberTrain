@@ -2490,7 +2490,7 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
   - A generated DirectUploadsController in the application: it would need a route and a file in every app (and a re-run of the generator for existing ones) for code that is the same everywhere.
   - Checking the CSRF token in the endpoint before the session: it would decode the session cookie a second time.
   - Overriding spinel-http's `Params#upload` to answer the reference: the method is the package's; a new name leaves `upload` meaning "a file came".
-- Not done: analysis and variants (variants since done: D177; analysis: D183), a job that purges unattached blobs, the `attachable_sgid` field (Action Text's embedded attachments are not offered), `multiple: true` (since done: D180).
+- Not done: analysis and variants (variants since done: D177; analysis: D183), a job that purges unattached blobs (since done: D186), the `attachable_sgid` field (Action Text's embedded attachments are not offered), `multiple: true` (since done: D180).
 - Verification (2026-12-20, Spinel 2026.12.14.16721): test/storage_direct_upload.rb (new; CRuby preview and compiled): off by default; describe, PUT and attach by signed id on the disk, sending it back keeps the blob; the stored type from the bytes; size, MD5 and type mismatches are 422; a forged or expired token is 404; refused descriptions with their reasons; a signed id that does not verify raises at the save; the S3 presigned PUT and its signature at a fixed time; `file_field direct_upload: true`. Unchanged snapshots: storage_attached.rb, storage_s3.rb, application.rb, form_builder.rb, features_feeds.rb.
 
 ### D177. Image variants: libvips opened at run time, Rails' representation paths and variant records (2026-12-20)
@@ -2610,6 +2610,13 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
   - `permit` (and so `expect`) returns the file uploaded under a listed key, and the files of a `multiple: true` field under `key: []`, as Rails permits an `UploadedFile`. The earlier rule kept files out of mass assignment when nothing in a model took one; listing the key is the same opt-in Rails asks for, and an unlisted file stays out. The five-column attachment of `cybertrain generate attachment` is unaffected: its controller does not permit the field.
 - Rejected: a separate `permit_files` (one more name to learn, and Rails' controllers would need changing when ported); taking files in permit only for models with attachments (permit does not know the model).
 - Verification (2026-12-21, Spinel 2026.12.14.16721): test/params.rb (a listed file and `photos: []` files permitted, an unlisted one not; expect), test/storage_attached.rb (gen_attached regenerated: new, create, update, assign_attributes with files, lists, `[""]`, nil, a signed id, an Integer refused; `User.create!(params.require(:user).permit(:name, :avatar, photos: []))`), compiled and under the CRuby preview.
+
+### D186. Purging unattached blobs (2026-12-21)
+
+- Context: a blob no attachment row names stays forever: a direct upload (D176) whose form was never sent, a file detached rather than purged. Rails has the `ActiveStorage::Blob.unattached` scope and leaves the sweep to the application (the guide's `unattached.where(created_at: ..2.days.ago).find_each(&:purge_later)`).
+- Decision: `Storage::Blob.unattached(older_than: 0)` answers those blobs (a LEFT OUTER JOIN on active_storage_attachments, `created_at` at least `older_than` seconds before `Clock.now`), oldest first; `Storage.purge_unattached(older_than: 172_800)` purges each (row, file, variants) and answers the count. The default of two days is Rails' guide's, and keeps a direct upload whose form is still being filled. The guide schedules it with `Scheduler.cron` in config/app.rb; the framework schedules nothing itself, as Rails does not. A variant's image is attached to its variant record (D177), so it is never unattached.
+- Rejected: a framework job registered when cybertrain/storage loads (it would run in every application with attachments, at a time the application did not choose, and register a job kind in programs that use none); a Relation for blobs (Blob is a plain class over the framework's SQL, D166).
+- Verification (2026-12-21, Spinel 2026.12.14.16721): test/storage_attached.rb (a detached blob listed, kept under the age, purged with `older_than: 0`, its file gone, the attached one kept), test/storage_variant.rb (a processed variant's image is not unattached), compiled and under the CRuby preview.
 
 ## 5. Request flow
 
