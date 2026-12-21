@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
+source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
 ---
 # Tester une application
 
@@ -485,16 +485,18 @@ end
 
 `cybertrain test` n’exécute les fichiers de `test/system/` que lorsqu’ils sont nommés : `cybertrain test test/system` (le `bin/rails test:system` de Rails), ou un seul fichier. L’application est servie sur `127.0.0.1` par un thread du programme de test, si bien que la page voit les fixtures et les enregistrements créés par le test. Un test système ne s’exécute jamais dans une transaction annulée, même avec `use_transactional_tests` : le thread du serveur ne verrait pas ses lignes.
 
-- Pages : `visit` (un chemin, ou un `*_url` de l’application), `current_path`, `current_url`, `go_back`, `page` (le test lui-même, pour `page.accept_confirm`).
+- Pages : `visit` (un chemin, ou un `*_url` de l’application), `current_path`, `current_url`, `go_back`, `go_forward`, `refresh`, `page` (le test lui-même, pour `page.accept_confirm`).
 - Formulaires : `fill_in(locator, with:)`, `check`, `uncheck`, `choose`, `select(option_text, from: locator)`, `attach_file(locator, path)`. Un localisateur est l’id, le name ou le placeholder d’un champ, ou le texte de son label.
 - Clics : `click_on` (un lien ou un bouton), `click_link`, `click_button`, par texte, id, title ou value. Un clic qui ouvre une page attend son chargement.
 - `within(css) { ... }` restreint les recherches et assertions au premier élément visible correspondant au sélecteur.
-- Assertions : `assert_text` / `assert_no_text`, `assert_selector(css, text:, count:)` / `assert_no_selector`, `assert_current_path` (avec la requête quand le chemin attendu en a une) et `assert_title`.
+- Recherche : `find(css, text:)`, `first(css)` et `all(css)` (qui attend au moins une correspondance, comme Capybara 3), `find_field(locator, with:)`, `find_button` et `find_link` renvoient des `Cybertrain::Test::Element` : `text`, `value`, `element[:attr]`, `tag_name`, `visible?`, `checked?`, `selected?`, `disabled?`, `click`, `set(value)` (`true` / `false` pour une case à cocher), `select_option` sur une option, et `find` / `all` à l’intérieur. Un élément utilisé après le départ de sa page lève `ElementNotFound`.
+- Prédicats, qui attendent comme les assertions et répondent true ou false : `has_selector?` / `has_css?` (`text:`, `count:`), `has_text?` / `has_content?`, `has_field?(locator, with:)`, `has_button?`, `has_link?(locator, href:)`, `has_checked_field?`, `has_unchecked_field?`, et les formes `has_no_*?`.
+- Assertions : `assert_text` / `assert_no_text`, `assert_selector(css, text:, count:)` / `assert_no_selector`, `assert_current_path` (avec la requête quand le chemin attendu en a une), `assert_title`, `assert_field` / `assert_no_field` (`with:`), `assert_button` / `assert_no_button`, `assert_link` / `assert_no_link` (`href:`), `assert_checked_field` et `assert_unchecked_field`.
 - Dialogues : `accept_confirm { ... }`, `accept_alert { ... }` et `dismiss_confirm { ... }` renvoient le message du dialogue. Hors de ces blocs, un dialogue est accepté.
 - `execute_script(js)` et `evaluate_script(js)` ; ce dernier renvoie la valeur sous forme de String (Capybara renvoie la valeur JavaScript).
 - `take_screenshot` enregistre `tmp/screenshots/<test>.png`. Un test en échec enregistre `tmp/screenshots/failures_<test>.png` et en donne le chemin sous l’échec.
 
-Les recherches et assertions attendent jusqu’à deux secondes que la page corresponde, comme Capybara ; `Cybertrain::Test::System.wait_time = 5` dans `test/test_helper.rb` change cela. Rien ne correspond : `Cybertrain::Test::ElementNotFound` ; deux correspondances équivalentes : `Cybertrain::Test::AmbiguousMatch`. `driven_by` accepte `:selenium`, `:cuprite` et `:chrome`, qui désignent tous le pilote Chrome intégré ; `using: :chrome` affiche la fenêtre. Absents : Firefox et Safari ; `find`, `all` et les prédicats `has_*?` ; `unselect` ; les tests système générés (`generate system_test`, scaffold).
+Les recherches et assertions attendent jusqu’à deux secondes que la page corresponde, comme Capybara ; `Cybertrain::Test::System.wait_time = 5` dans `test/test_helper.rb` change cela. Rien ne correspond : `Cybertrain::Test::ElementNotFound` ; deux correspondances équivalentes : `Cybertrain::Test::AmbiguousMatch`. `driven_by` accepte `:selenium`, `:cuprite` et `:chrome`, qui désignent tous le pilote Chrome intégré ; `using: :chrome` affiche la fenêtre. Absents : Firefox et Safari ; `within` avec un élément (`within(element.selector)` le fait) ; le survol, le glisser-déposer et `send_keys` ; `unselect` ; les tests système générés (`generate system_test`, scaffold).
 
 ## Assertions
 

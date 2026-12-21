@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
+source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
 ---
 # 测试应用
 
@@ -233,16 +233,18 @@ end
 
 `cybertrain test` 只在指名时才运行 `test/system/` 下的文件：`cybertrain test test/system`（即 Rails 的 `bin/rails test:system`），或指定单个文件。应用程序由测试程序的一个线程在 `127.0.0.1` 上提供，所以页面能看到 fixtures 和测试创建的记录。即使开启了 `use_transactional_tests`，系统测试也从不在回滚的事务里运行，因为服务器线程看不到那些行。
 
-- 页面：`visit`（路径，或应用的 `*_url`）、`current_path`、`current_url`、`go_back`、`page`（测试本身，用于 `page.accept_confirm`）。
+- 页面：`visit`（路径，或应用的 `*_url`）、`current_path`、`current_url`、`go_back`、`go_forward`、`refresh`、`page`（测试本身，用于 `page.accept_confirm`）。
 - 表单：`fill_in(locator, with:)`、`check`、`uncheck`、`choose`、`select(option_text, from: locator)`、`attach_file(locator, path)`。locator 是字段的 id、name、placeholder 或其标签文字。
 - 点击：`click_on`（链接或按钮）、`click_link`、`click_button`，按文字、id、title 或 value 查找。打开页面的点击会等待页面加载完成。
 - `within(css) { ... }` 把查找和断言限制在第一个匹配选择器的可见元素内。
-- 断言：`assert_text` / `assert_no_text`、`assert_selector(css, text:, count:)` / `assert_no_selector`、`assert_current_path`（期望路径带查询时也比较查询）和 `assert_title`。
+- 查找：`find(css, text:)`、`first(css)`、`all(css)`（像 Capybara 3 一样等待至少一个匹配）、`find_field(locator, with:)`、`find_button` 和 `find_link` 返回 `Cybertrain::Test::Element`：`text`、`value`、`element[:attr]`、`tag_name`、`visible?`、`checked?`、`selected?`、`disabled?`、`click`、`set(value)`（复选框用 `true` / `false`）、option 的 `select_option`，以及在其内部的 `find` / `all`。页面离开后再使用元素会抛出 `ElementNotFound`。
+- 谓词：像断言一样等待，返回 true 或 false：`has_selector?` / `has_css?`（`text:`、`count:`）、`has_text?` / `has_content?`、`has_field?(locator, with:)`、`has_button?`、`has_link?(locator, href:)`、`has_checked_field?`、`has_unchecked_field?`，以及对应的 `has_no_*?`。
+- 断言：`assert_text` / `assert_no_text`、`assert_selector(css, text:, count:)` / `assert_no_selector`、`assert_current_path`（期望路径带查询时也比较查询）、`assert_title`、`assert_field` / `assert_no_field`（`with:`）、`assert_button` / `assert_no_button`、`assert_link` / `assert_no_link`（`href:`）、`assert_checked_field` 和 `assert_unchecked_field`。
 - 对话框：`accept_confirm { ... }`、`accept_alert { ... }` 和 `dismiss_confirm { ... }` 返回对话框的消息。在这些块之外，对话框会被接受。
 - `execute_script(js)` 和 `evaluate_script(js)`；后者以 String 返回值（Capybara 返回 JavaScript 值）。
 - `take_screenshot` 保存到 `tmp/screenshots/<test>.png`。失败的测试保存 `tmp/screenshots/failures_<test>.png`，并在失败信息下写出路径。
 
-查找和断言像 Capybara 一样最多等待两秒让页面匹配；在 `test/test_helper.rb` 中写 `Cybertrain::Test::System.wait_time = 5` 可以修改。没有匹配时抛出 `Cybertrain::Test::ElementNotFound`，有两个同样匹配的元素时抛出 `Cybertrain::Test::AmbiguousMatch`。`driven_by` 接受 `:selenium`、`:cuprite` 和 `:chrome`，都表示内置的 Chrome 驱动；`using: :chrome` 会显示窗口。没有的：Firefox 和 Safari；`find`、`all` 和 `has_*?` 谓词；`unselect`；生成的系统测试（`generate system_test`、scaffold）。
+查找和断言像 Capybara 一样最多等待两秒让页面匹配；在 `test/test_helper.rb` 中写 `Cybertrain::Test::System.wait_time = 5` 可以修改。没有匹配时抛出 `Cybertrain::Test::ElementNotFound`，有两个同样匹配的元素时抛出 `Cybertrain::Test::AmbiguousMatch`。`driven_by` 接受 `:selenium`、`:cuprite` 和 `:chrome`，都表示内置的 Chrome 驱动；`using: :chrome` 会显示窗口。没有的：Firefox 和 Safari；以元素为参数的 `within`（用 `within(element.selector)` 代替）；悬停、拖拽和 `send_keys`；`unselect`；生成的系统测试（`generate system_test`、scaffold）。
 
 ## 断言
 

@@ -319,7 +319,12 @@ NAME_HOMES = {
   # indicator's line, a String, as theirs), a class method called on its
   # class; compiled beside FormatCollector#text in examples/blog (its
   # controllers answer formats, its server role loads cybertrain/dev).
+  # test/system.rb's is Cybertrain::Test::Element#text (a String, D182),
+  # called on an Element; compiled and run beside FormatCollector#text and
+  # TextNode#text in test/system_test_case.rb (2026-12-21, Spinel
+  # 2026.12.14.16721), which keeps it compiled.
   "text" => %w[cybertrain/format_collector.rb cybertrain/schema/table.rb cybertrain/template/ast.rb cybertrain/template/lexer.rb
+               cybertrain/test/system.rb
                cybertrain/dev/indicator.rb],
   # cli/attachment.rb's and cli/scaffold.rb's are the --any option
   # (attr_reader, a Boolean) of the generators' name records.

@@ -106,6 +106,8 @@ module Cybertrain
           function norm(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
           function visible(el) {
             if (!el || !el.isConnected) return false;
+            // an option shows when its select box does, as in Capybara
+            if (el.tagName === 'OPTION' || el.tagName === 'OPTGROUP') return visible(el.closest('select'));
             var st = getComputedStyle(el);
             if (st.visibility === 'hidden' || st.display === 'none') return false;
             return el.getClientRects().length > 0;
@@ -175,6 +177,57 @@ module Cybertrain
             el.dispatchEvent(new Event('change', { bubbles: true }));
           }
           function toggle(el, want) { if (el.checked !== want) el.click(); }
+          // Elements handed to Ruby (Element) carry data-cybertrain-el, a
+          // number unique on the page.
+          function mark(els) {
+            var ids = [];
+            els.forEach(function (el) {
+              var id = el.getAttribute('data-cybertrain-el');
+              if (!id) {
+                window.__ctSeq = (window.__ctSeq || 0) + 1;
+                id = String(window.__ctSeq);
+                el.setAttribute('data-cybertrain-el', id);
+              }
+              ids.push(id);
+            });
+            return 'ok' + ids.join(',');
+          }
+          function hasText(el, want) { return want === '' || norm(el.innerText || '').indexOf(want) >= 0; }
+          // value '' or '=<text>': the field's value must be text.
+          function withValue(els, value) {
+            if (value === '') return els;
+            var want = value.slice(1);
+            return els.filter(function (el) { return el.value === want; });
+          }
+          var ANY_FIELD = 'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]), ' +
+                          'textarea, select';
+          function el(op, id, value) {
+            var e = document.querySelector('[data-cybertrain-el="' + id + '"]');
+            if (!e) return 'stale:The element is no longer on the page';
+            switch (op) {
+              case 'text': return 'ok' + norm(e.innerText || '');
+              case 'value': return 'ok' + (e.value == null ? '' : String(e.value));
+              case 'attr': { var a = e.getAttribute(value); return a == null ? 'nil' : 'ok' + a; }
+              case 'tag': return 'ok' + e.tagName.toLowerCase();
+              case 'visible': return 'ok' + visible(e);
+              case 'checked': return 'ok' + !!e.checked;
+              case 'selected': return 'ok' + !!e.selected;
+              case 'disabled': return 'ok' + !!e.disabled;
+              case 'click': e.scrollIntoView({ block: 'center' }); e.click(); return 'ok';
+              case 'set':
+                if (e.type === 'checkbox' || e.type === 'radio') toggle(e, value === 'true'); else setValue(e, value);
+                return 'ok';
+              case 'select_option': {
+                var sel = e.closest('select');
+                if (!sel) return 'error:select_option on an element that is not an option';
+                if (!sel.multiple) sel.value = e.value; else e.selected = true;
+                sel.dispatchEvent(new Event('input', { bubbles: true }));
+                sel.dispatchEvent(new Event('change', { bubbles: true }));
+                return 'ok';
+              }
+            }
+            return 'error:unknown element operation ' + op;
+          }
           function run(op, scopes, loc, value) {
             var r = root(scopes);
             if (!r) return 'none:Unable to find the element of within ' + JSON.stringify(scopes[scopes.length - 1]);
@@ -234,12 +287,25 @@ module Cybertrain
                 list(r, loc).forEach(function (e) { if (visible(e) && (want === '' || norm(e.innerText).indexOf(want) >= 0)) n++; });
                 return 'ok' + n;
               }
+              case 'find':
+                return mark(list(r, loc).filter(function (e) { return visible(e) && hasText(e, norm(value)); }));
+              case 'find_field': {
+                var fs = list(r, ANY_FIELD).filter(visible);
+                return mark(withValue(pick(fs, loc, function (e) { return [e.id, e.getAttribute('name'), e.getAttribute('placeholder')]; }, labels), value));
+              }
+              case 'checked_field': case 'unchecked_field': {
+                var boxes = list(r, 'input[type=checkbox], input[type=radio]');
+                var found = loc === '' ? boxes : pick(boxes, loc, function (e) { return [e.id, e.getAttribute('name')]; }, labels);
+                return mark(found.filter(function (e) { return e.checked === (op === 'checked_field'); }));
+              }
+              case 'find_button': return mark(buttons(r, loc));
+              case 'find_link': return mark(links(r, loc).filter(function (e) { return value === '' || e.getAttribute('href') === value; }));
               case 'url': return 'ok' + location.href;
               case 'title': return 'ok' + document.title;
             }
             return 'error:unknown operation ' + op;
           }
-          return { run: run };
+          return { run: run, el: el };
         })();
       JS
     end
@@ -596,6 +662,244 @@ module ActionDispatch
       system_screenshot(name.empty? ? system_case_name : name, false)
     end
 
+    # Goes forward in the page's history.
+    # @return [nil]
+    # @api public
+    def go_forward
+      system_navigation { Cybertrain::Test::Browser.evaluate(system_page, "history.forward(), ''") }
+    end
+
+    # Loads the page again.
+    # @return [nil]
+    # @api public
+    def refresh
+      system_navigation { Cybertrain::Test::Browser.evaluate(system_page, "location.reload(), ''") }
+    end
+
+    # The one visible element matching the CSS selector (with `text:` in
+    # it), waiting up to the wait time for it to appear.
+    # @param selector [String]
+    # @param text [String]
+    # @return [Cybertrain::Test::Element]
+    # @raise [Cybertrain::Test::ElementNotFound] when none appears
+    # @raise [Cybertrain::Test::AmbiguousMatch] when more than one matches
+    # @api public
+    def find(selector, text: "")
+      system_one(system_ids("find", selector.to_s, text.to_s, ""), "css #{selector.to_s.inspect}#{system_text_part(text.to_s)}")
+    end
+
+    # The first visible element matching the selector, waiting for one.
+    # @param selector [String]
+    # @param text [String]
+    # @return [Cybertrain::Test::Element]
+    # @raise [Cybertrain::Test::ElementNotFound] when none appears
+    # @api public
+    def first(selector, text: "")
+      ids = system_ids("find", selector.to_s, text.to_s, "")
+      if ids.empty?
+        raise Cybertrain::Test::ElementNotFound, "Unable to find css #{selector.to_s.inspect}#{system_text_part(text.to_s)}"
+      end
+
+      Cybertrain::Test::Element.new(self, ids[0])
+    end
+
+    # Every visible element matching the selector, in page order, after
+    # waiting up to the wait time for at least one (as Capybara 3's `all`).
+    # @param selector [String]
+    # @param text [String]
+    # @return [Array<Cybertrain::Test::Element>]
+    # @api public
+    def all(selector, text: "")
+      system_elements(system_ids("find", selector.to_s, text.to_s, ""))
+    end
+
+    # The field (text input, textarea or select) labelled, named, id'd or
+    # placeholdered `locator`; `with:` its value.
+    # @param locator [String]
+    # @param with [String, nil]
+    # @return [Cybertrain::Test::Element]
+    # @raise [Cybertrain::Test::ElementNotFound], [Cybertrain::Test::AmbiguousMatch]
+    # @api public
+    def find_field(locator, with: nil)
+      ids = system_ids("find_field", locator.to_s, system_with(with), "")
+      system_one(ids, "field #{locator.to_s.inspect}#{system_with_part(with)}")
+    end
+
+    # The button `locator` (its text, id, name, title or value).
+    # @param locator [String]
+    # @return [Cybertrain::Test::Element]
+    # @api public
+    def find_button(locator)
+      system_one(system_ids("find_button", locator.to_s, "", ""), "button #{locator.to_s.inspect}")
+    end
+
+    # The link `locator` (its text, id or title).
+    # @param locator [String]
+    # @return [Cybertrain::Test::Element]
+    # @api public
+    def find_link(locator)
+      system_one(system_ids("find_link", locator.to_s, "", ""), "link #{locator.to_s.inspect}")
+    end
+
+    # Whether the page has visible elements matching the selector (count:
+    # of them exactly, when given), waiting up to the wait time for them.
+    # @param selector [String]
+    # @param text [String]
+    # @param count [Integer]
+    # @return [Boolean]
+    # @api public
+    def has_selector?(selector, text: "", count: -1)
+      n = system_count_until(selector.to_s, text.to_s) { |k| count.negative? ? k.positive? : k == count }
+      count.negative? ? n.positive? : n == count
+    end
+
+    # Whether no visible element matches the selector, waiting for them
+    # to go.
+    # @param selector [String]
+    # @param text [String]
+    # @return [Boolean]
+    # @api public
+    def has_no_selector?(selector, text: "")
+      system_count_until(selector.to_s, text.to_s, &:zero?).zero?
+    end
+
+    # {#has_selector?}, Capybara's name for CSS.
+    # @return [Boolean]
+    # @api public
+    def has_css?(selector, text: "", count: -1) = has_selector?(selector, text: text, count: count)
+
+    # {#has_no_selector?}.
+    # @return [Boolean]
+    # @api public
+    def has_no_css?(selector, text: "") = has_no_selector?(selector, text: text)
+
+    # Whether the page (or the within element) shows text, waiting for it.
+    # @param text [String]
+    # @return [Boolean]
+    # @api public
+    def has_text?(text)
+      want = Cybertrain::Test::System.normalize(text.to_s)
+      system_until { |t| t.include?(want) }.include?(want)
+    end
+
+    # Whether the page does not show text, waiting for it to go.
+    # @param text [String]
+    # @return [Boolean]
+    # @api public
+    def has_no_text?(text)
+      want = Cybertrain::Test::System.normalize(text.to_s)
+      !system_until { |t| !t.include?(want) }.include?(want)
+    end
+
+    # {#has_text?}.
+    # @return [Boolean]
+    # @api public
+    def has_content?(text) = has_text?(text)
+
+    # {#has_no_text?}.
+    # @return [Boolean]
+    # @api public
+    def has_no_content?(text) = has_no_text?(text)
+
+    # Whether the page has the field `locator` (with the value `with:`).
+    # @return [Boolean]
+    # @api public
+    def has_field?(locator, with: nil) = !system_ids("find_field", locator.to_s, system_with(with), "").empty?
+
+    # Whether the page has no field `locator` (with the value `with:`),
+    # waiting for it to go.
+    # @return [Boolean]
+    # @api public
+    def has_no_field?(locator, with: nil) = system_gone("find_field", locator.to_s, system_with(with))
+
+    # Whether the page has the button `locator`.
+    # @return [Boolean]
+    # @api public
+    def has_button?(locator) = !system_ids("find_button", locator.to_s, "", "").empty?
+
+    # Whether the page has no button `locator`.
+    # @return [Boolean]
+    # @api public
+    def has_no_button?(locator) = system_gone("find_button", locator.to_s, "")
+
+    # Whether the page has the link `locator` (to `href:`, when given).
+    # @return [Boolean]
+    # @api public
+    def has_link?(locator, href: "") = !system_ids("find_link", locator.to_s, href.to_s, "").empty?
+
+    # Whether the page has no link `locator`.
+    # @return [Boolean]
+    # @api public
+    def has_no_link?(locator, href: "") = system_gone("find_link", locator.to_s, href.to_s)
+
+    # Whether the checkbox or radio button `locator` is there and ticked.
+    # @return [Boolean]
+    # @api public
+    def has_checked_field?(locator) = !system_ids("checked_field", locator.to_s, "", "").empty?
+
+    # Whether the checkbox or radio button `locator` is there and not ticked.
+    # @return [Boolean]
+    # @api public
+    def has_unchecked_field?(locator) = !system_ids("unchecked_field", locator.to_s, "", "").empty?
+
+    # Passes when the page has the field `locator` (with the value `with:`).
+    # @param locator [String]
+    # @param with [String, nil]
+    # @return [nil]
+    # @api public
+    def assert_field(locator, with: nil)
+      system_assert(has_field?(locator, with: with), "expected to find field #{locator.to_s.inspect}#{system_with_part(with)}")
+    end
+
+    # Passes when the page has no field `locator` (with the value `with:`).
+    # @return [nil]
+    # @api public
+    def assert_no_field(locator, with: nil)
+      system_assert(has_no_field?(locator, with: with), "expected not to find field #{locator.to_s.inspect}#{system_with_part(with)}")
+    end
+
+    # Passes when the page has the button `locator`.
+    # @return [nil]
+    # @api public
+    def assert_button(locator)
+      system_assert(has_button?(locator), "expected to find button #{locator.to_s.inspect}")
+    end
+
+    # Passes when the page has no button `locator`.
+    # @return [nil]
+    # @api public
+    def assert_no_button(locator)
+      system_assert(has_no_button?(locator), "expected not to find button #{locator.to_s.inspect}")
+    end
+
+    # Passes when the page has the link `locator` (to `href:`).
+    # @return [nil]
+    # @api public
+    def assert_link(locator, href: "")
+      system_assert(has_link?(locator, href: href), "expected to find link #{locator.to_s.inspect}#{href.to_s.empty? ? "" : " with href #{href.to_s.inspect}"}")
+    end
+
+    # Passes when the page has no link `locator`.
+    # @return [nil]
+    # @api public
+    def assert_no_link(locator, href: "")
+      system_assert(has_no_link?(locator, href: href), "expected not to find link #{locator.to_s.inspect}")
+    end
+
+    # Passes when the checkbox or radio button `locator` is ticked.
+    # @return [nil]
+    # @api public
+    def assert_checked_field(locator)
+      system_assert(has_checked_field?(locator), "expected to find checked field #{locator.to_s.inspect}")
+    end
+
+    # Passes when the checkbox or radio button `locator` is not ticked.
+    # @return [nil]
+    # @api public
+    def assert_unchecked_field(locator)
+      system_assert(has_unchecked_field?(locator), "expected to find unchecked field #{locator.to_s.inspect}")
+    end
+
     # ---- the machinery ----
 
     # The test's page (opened on first use) by its session id.
@@ -612,11 +916,97 @@ module ActionDispatch
     # CT.run(op, scopes, loc, value) in the page.
     # @api private
     def system_run(op, loc, value)
+      system_run_in(op, loc, value, "")
+    end
+
+    # CT.run with one more scope after the within ones (an Element's own
+    # selector for its find and all; "" for none).
+    # @api private
+    def system_run_in(op, loc, value, extra)
       b = Cybertrain::Test::Browser
       scopes = Array.new(0) { "" }
       @system_scopes.each { |s| scopes << b.js(s) }
+      scopes << b.js(extra) unless extra.empty?
       expr = "#{Cybertrain::Test::System::JS}\nCT.run(#{b.js(op)}, [#{scopes.join(",")}], #{b.js(loc)}, #{b.js(value)})"
       b.evaluate(system_page, expr)
+    end
+
+    # CT.el(op, id, value) on an Element of the page: "ok..." or "nil";
+    # raises for an element gone from the page.
+    # @api private
+    def system_el(op, id, value)
+      b = Cybertrain::Test::Browser
+      got = b.evaluate(system_page, "#{Cybertrain::Test::System::JS}\nCT.el(#{b.js(op)}, #{b.js(id)}, #{b.js(value)})")
+      raise Cybertrain::Test::ElementNotFound, got.delete_prefix("stale:") if got.start_with?("stale:")
+      raise Cybertrain::Test::BrowserError, got.delete_prefix("error:") if got.start_with?("error:")
+
+      got
+    end
+
+    # The ids of the elements an op finds, read again until there is one
+    # or the wait time ends.
+    # @api private
+    def system_ids(op, loc, value, extra)
+      deadline = Cybertrain::Clock.monotonic + Cybertrain::Test::System.wait_time
+      while true
+        got = system_run_in(op, loc, value, extra)
+        raise Cybertrain::Test::ElementNotFound, got.delete_prefix("none:") if got.start_with?("none:")
+        raise Cybertrain::Test::BrowserError, got.delete_prefix("error:") unless got.start_with?("ok")
+
+        ids = Array.new(0) { "" }
+        got.delete_prefix("ok").split(",").each { |id| ids << id unless id.empty? }
+        return ids if !ids.empty? || Cybertrain::Clock.monotonic >= deadline
+
+        sleep 0.05
+      end
+    end
+
+    # Whether an op finds nothing, read again until it does or the wait
+    # time ends.
+    # @api private
+    def system_gone(op, loc, value)
+      deadline = Cybertrain::Clock.monotonic + Cybertrain::Test::System.wait_time
+      while true
+        got = system_run(op, loc, value)
+        return true if got == "ok"
+        return false if Cybertrain::Clock.monotonic >= deadline
+
+        sleep 0.05
+      end
+    end
+
+    # The one Element of ids, raising for none or several.
+    # @api private
+    def system_one(ids, what)
+      raise Cybertrain::Test::ElementNotFound, "Unable to find #{what}" if ids.empty?
+      if ids.size > 1
+        raise Cybertrain::Test::AmbiguousMatch, "Ambiguous match, found #{ids.size} elements matching #{what}"
+      end
+
+      Cybertrain::Test::Element.new(self, ids[0])
+    end
+
+    # @api private
+    def system_elements(ids)
+      out = Array.new(0) { Cybertrain::Test::Element.new(self, "") }
+      ids.each { |id| out << Cybertrain::Test::Element.new(self, id) }
+      out
+    end
+
+    # The with: filter as CT.run takes it: "" for none, "=<value>".
+    # @api private
+    def system_with(with) = with.nil? ? "" : "=#{with}"
+
+    # @api private
+    def system_with_part(with) = with.nil? ? "" : " with value #{with.inspect}"
+
+    # Counts one assertion; fails with message unless ok.
+    # @api private
+    def system_assert(ok, message)
+      Cybertrain::Test.count_assertion
+      return nil if ok
+
+      Cybertrain::Test.fail_with(message)
     end
 
     # An action, retried while nothing matches, up to the wait time.
@@ -771,6 +1161,129 @@ module Cybertrain
       def self.excerpt(text)
         text.size > 200 ? "#{text[0, 200]}..." : text
       end
+    end
+  end
+end
+
+module Cybertrain
+  module Test
+    # An element of the page that {ActionDispatch::SystemTestCase#find},
+    # `#all`, `#first`, `#find_field`, `#find_button` and `#find_link`
+    # answer, as Capybara's Node::Element. It is marked in the page
+    # (data-cybertrain-el); once the page leaves, using it raises
+    # ElementNotFound.
+    # @example
+    #   row = find("tr", text: "Hello")
+    #   row.find("a", text: "Edit").click
+    #   all("li.item").map(&:text)          # => ["One", "Two"]
+    #   find_field("Title").value           # => "Hello"
+    # @api public
+    class Element
+      # @api private
+      def initialize(test, id)
+        @test = test
+        @id = id
+      end
+
+      # The CSS selector that names this element in the page.
+      # @return [String]
+      # @api public
+      def selector = "[data-cybertrain-el=\"#{@id}\"]"
+
+      # Its shown text, whitespace collapsed ("" for a field: read #value).
+      # @return [String]
+      # @api public
+      def text = @test.system_el("text", @id, "").delete_prefix("ok")
+
+      # A field's value (a select's chosen option's value).
+      # @return [String]
+      # @api public
+      def value = @test.system_el("value", @id, "").delete_prefix("ok")
+
+      # The attribute `name`, nil when the element has none.
+      # @param name [String, Symbol]
+      # @return [String, nil]
+      # @api public
+      def [](name)
+        got = @test.system_el("attr", @id, name.to_s)
+        got == "nil" ? nil : got.delete_prefix("ok")
+      end
+
+      # The tag name, lower case ("a", "input").
+      # @return [String]
+      # @api public
+      def tag_name = @test.system_el("tag", @id, "").delete_prefix("ok")
+
+      # @return [Boolean]
+      # @api public
+      def visible? = @test.system_el("visible", @id, "") == "oktrue"
+
+      # @return [Boolean] whether a checkbox or radio button is ticked
+      # @api public
+      def checked? = @test.system_el("checked", @id, "") == "oktrue"
+
+      # @return [Boolean] whether an option is selected
+      # @api public
+      def selected? = @test.system_el("selected", @id, "") == "oktrue"
+
+      # @return [Boolean]
+      # @api public
+      def disabled? = @test.system_el("disabled", @id, "") == "oktrue"
+
+      # Clicks it and waits for the page it opens, if it opens one.
+      # @return [nil]
+      # @api public
+      def click
+        @test.system_navigation { @test.system_el("click", @id, "") }
+        nil
+      end
+
+      # Types value into a field; for a checkbox or radio button, "true"
+      # (or true) ticks it and anything else unticks it.
+      # @param value [String, Boolean]
+      # @return [nil]
+      # @api public
+      def set(value)
+        @test.system_el("set", @id, value.to_s)
+        nil
+      end
+
+      # Selects this option of its select box.
+      # @return [nil]
+      # @api public
+      def select_option
+        @test.system_el("select_option", @id, "")
+        nil
+      end
+
+      # The one visible element inside this one matching the selector.
+      # @param css [String]
+      # @param text [String]
+      # @return [Element]
+      # @api public
+      def find(css, text: "")
+        ids = @test.system_ids("find", css.to_s, text.to_s, selector)
+        @test.system_one(ids, "css #{css.to_s.inspect}#{@test.system_text_part(text.to_s)}")
+      end
+
+      # Every visible element inside this one matching the selector.
+      # @param css [String]
+      # @param text [String]
+      # @return [Array<Element>]
+      # @api public
+      def all(css, text: "")
+        @test.system_elements(@test.system_ids("find", css.to_s, text.to_s, selector))
+      end
+
+      # Whether its text includes text (no waiting).
+      # @param text [String]
+      # @return [Boolean]
+      # @api public
+      def has_text?(text) = self.text.include?(Cybertrain::Test::System.normalize(text.to_s))
+
+      # @return [String]
+      # @api public
+      def inspect = "#<Cybertrain::Test::Element #{selector}>"
     end
   end
 end

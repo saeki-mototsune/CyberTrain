@@ -2544,7 +2544,7 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
   - Selenium WebDriver through chromedriver: a second program to install and keep in step with Chrome, and an HTTP protocol that adds nothing the DevTools Protocol lacks.
   - A Rack::Test-like driver without a browser: that is what IntegrationTest already is.
   - Element objects (`find(...)` answering a node to call methods on): every finder would need a handle kept across calls; the action methods cover what generated and typical system tests write.
-- Not done: Firefox and Safari; `find`, `all`, `has_*?` predicates and matchers on elements; `fill_in` without a locator; `unselect`; generators (`generate system_test`, scaffold system tests); a `test:system` command (the directory argument does it).
+- Not done: Firefox and Safari; `find`, `all`, `has_*?` predicates and matchers on elements (since done: D182); `fill_in` without a locator; `unselect`; generators (`generate system_test`, scaffold system tests); a `test:system` command (the directory argument does it).
 - Verification (2026-12-20, Spinel 2026.12.14.16721, Chrome for Testing 158 headless): test/system_test_case.rb (new; compiled and CRuby preview): a form filled with every field kind and submitted (multipart with a file), links in `within`, text that appears 400 ms late, go_back, accepted and dismissed confirms, scripts, cookies not carried to the next test, unmatched and ambiguous locators, a missing dialog, and the failure screenshot (a PNG). test/gen_tests_bundle.rb: the base file's place, the removed require, the conditional require. test/cli_test_command.rb: test/system/ kept only when named.
 
 ### D180. Several files per field: `file_field multiple: true` and `Params#attachables` (2026-12-20)
@@ -2568,6 +2568,18 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Rejected: asking Spinel for `String#encode` with these encodings (the right home in the end, but a converter set is a large change to propose and the mail reader needs only decoding); a Ruby source table of Integer literals (about 11,000 literals in the compiled program's data for each user of InboundMail, against one String).
 - Not done: EUC-KR, GB2312/GBK, Big5 and other charsets still stay bytes (`converted?` false); JIS X 0212 characters read as U+FFFD.
 - Verification (2026-12-21, Spinel 2026.12.14.16721): test/inbound_mail.rb, compiled and under the CRuby preview (ISO-2022-JP with katakana, a Windows-31J cell and the wave dash, an ISO-2022-JP encoded-word subject, Shift_JIS, EUC-JP with SS2 and SS3, an undefined Shift_JIS byte, windows-1252, EUC-KR kept as bytes).
+
+### D182. System tests: element objects, the `has_*?` predicates and the field assertions (2026-12-21)
+
+- Context: D179's SystemTestCase acted on locators only; Capybara's `find` / `all` and their elements, the `has_*?` predicates and `assert_field` and the like were listed as not done.
+- Decision:
+  - `find(css, text:)`, `first`, `all`, `find_field(locator, with:)`, `find_button` and `find_link` answer `Cybertrain::Test::Element`. An element is marked in the page with a `data-cybertrain-el` number when found, and every element operation (`text`, `value`, `[]`, `tag_name`, `visible?`, `checked?`, `selected?`, `disabled?`, `click`, `set`, `select_option`) looks it up by that mark; a mark that is gone (another page) raises ElementNotFound, Capybara's stale element. `Element#find` / `#all` run with the element's selector as one more `within` scope, so they reuse the page's finders.
+  - Waiting is Capybara 3's: `find` and `first` wait for a match and raise ElementNotFound after the wait time; `all` waits for at least one match and then answers what it found (`[]` after the wait); `find` raises AmbiguousMatch for more than one. The predicates wait as the assertions do (`has_*?` for the thing to appear, `has_no_*?` for it to go) and answer a Boolean; the new assertions (`assert_field`, `assert_button`, `assert_link`, `assert_checked_field`, `assert_unchecked_field` and the `no` forms) are those predicates counted as assertions.
+  - An `<option>` counts as visible when its select box is (browsers give a closed select's options no boxes), so `find("option", text: "Home").select_option` works as in Capybara.
+  - `go_forward` and `refresh` join `go_back`.
+- Rejected: holding a DevTools remote object id per element (`Runtime.callFunctionOn`): ids die with their execution context like marks do, and every operation would need a second protocol shape beside CT.run's string answers.
+- Not done: `within(element)` (`within(element.selector)` does it), hovering, dragging, `send_keys`, `unselect`, Capybara's selector types beyond CSS (`:xpath`, `:field` filters other than `with:`).
+- Verification (2026-12-21, Spinel 2026.12.14.16721, Chrome): test/system_test_case.rb's test_elements, compiled and under the CRuby preview: all/first/find with text, attributes and tag names, finds inside an element, the predicates both ways, field values and `with:`, checked fields, an option selected through its element, a checkbox set through its element, a click on a found button, refresh, go_back / go_forward, ambiguity, and a stale element.
 
 ## 5. Request flow
 
