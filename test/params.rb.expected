@@ -9,13 +9,13 @@ ok   expect with a list spec answers the list in a one-entry Hash
 ok   a filter that is not an Array, or an Array among the filters, is an ArgumentError
 ok   expect drops an unlisted key inside a nested level
 ok   expect takes a spec of exactly one key
-ok   expect never returns an uploaded file
+ok   expect returns a listed uploaded file, as permit does (D185)
 ok   require(...).permit gains the nested and array forms
 ok   a list sent where a scalar is permitted is dropped, not coerced
 ok   set_upload_path nests like set_path; files[] appends to a list
 ok   require succeeds for a form that sent only a file
-ok   permit never returns a file
+ok   permit returns a listed file, and a multiple: true field's files; an unlisted file stays out (D185)
 ok   a file's bytes survive the Params unchanged (NUL and high bytes)
 ok   permit puts date_select's parts back together
 ok   permit takes a form's indexed records under a nested key
-20 tests, 71 assertions, 0 failures
+20 tests, 78 assertions, 0 failures

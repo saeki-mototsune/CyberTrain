@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: ddd54e32e85a5a01e62c2f8e81967ce5cd983e1ab5902e850c7604c731976c51
+source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
 ---
 # リクエスト
 
@@ -214,7 +214,7 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` も同じ形を受け取ります：キーは String を、`key: []` は String のリストを、`key: [...]` は入れ子の階層を許可します。Array でないフィルター（`permit(meta: :source)`、`expect(article: :title)`）や、Array を含むフィルター（`[[:title]]`）は `ArgumentError` を発生させます。これは不正なリクエストではなくコードの誤りなので、400 にはなりません。種類の違う値、列挙していないキー、アップロードされたファイルは捨てられます。`expect` はただ一つのキーの下の階層を返し、そのキーがない、種類が違う、何も許可しないときは `Params::ParameterMissing`（400 で応答）を発生させます。`params.expect(:id)` は String を一つ読んで `{"id" => "3"}` を返し、`params.expect(tags: [])` は空でないリストを同じ形で返します。どちらも `Hash{String => Object}` を返します：値は String、String の Array、入れ子の Hash のどれかなので、String のメソッドを呼ぶ前に `Cybertrain::Cast.str`（または `.to_s`）で型を絞ってください。
+`permit` も同じ形を受け取ります：キーは String を、`key: []` は String のリストを、`key: [...]` は入れ子の階層を許可します。Array でないフィルター（`permit(meta: :source)`、`expect(article: :title)`）や、Array を含むフィルター（`[[:title]]`）は `ArgumentError` を発生させます。これは不正なリクエストではなくコードの誤りなので、400 にはなりません。種類の違う値と列挙していないキーは捨てられます。列挙したキーはその下にアップロードされたファイルを許可し(`key: []` は `multiple: true` のフィールドのファイル)、属性で代入する [has_one_attached](attachments.md) に渡せます。`expect` はただ一つのキーの下の階層を返し、そのキーがない、種類が違う、何も許可しないときは `Params::ParameterMissing`（400 で応答）を発生させます。`params.expect(:id)` は String を一つ読んで `{"id" => "3"}` を返し、`params.expect(tags: [])` は空でないリストを同じ形で返します。どちらも `Hash{String => Object}` を返します：値は String、String の Array、入れ子の Hash、列挙したアップロードファイルのどれかなので、String のメソッドを呼ぶ前に `Cybertrain::Cast.str`（または `.to_s`）で型を絞ってください。
 
 ## ダウンロード、HTTP キャッシュ、ステータスコード
 

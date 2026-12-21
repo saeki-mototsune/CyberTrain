@@ -257,4 +257,38 @@ test "a preloaded record sees what is attached, assigned or purged after the pre
   assert_equal "g.txt", other.reload.avatar.filename
 end
 
+test "new, create, update and assign_attributes assign attachments, kept until the save (D185)" do
+  user = User.new(name: "na", avatar: Cybertrain::UploadedFile.new("n.txt", "text/plain", "nn"))
+  refute user.avatar.attached?
+  user.save!
+  assert_equal "n.txt", user.avatar.filename
+  made = User.create!(name: "nb", photos: [Cybertrain::UploadedFile.new("1.txt", "", "1"),
+                                           Cybertrain::UploadedFile.new("2.txt", "", "2")])
+  assert_equal ["1.txt", "2.txt"], made.photos.to_a.map { |p| p.filename }
+  assert made.update(photos: [""])
+  assert_equal 0, made.photos.count
+  assert user.update(avatar: nil)
+  refute user.avatar.attached?
+  # A blob's signed id, as a direct upload's form sends it.
+  other = User.create!(name: "nc", avatar: Cybertrain::UploadedFile.new("o.txt", "", "o"))
+  assert user.update(avatar: other.avatar.signed_id)
+  assert_equal "o.txt", user.avatar.filename
+  user.assign_attributes(avatar: Cybertrain::UploadedFile.new("as.txt", "", "a"))
+  user.save!
+  assert_equal "as.txt", user.avatar.filename
+  msg = assert_raises("ArgumentError") { User.new(avatar: 3) }
+  assert msg.include?("uploaded file or a signed blob id")
+end
+
+test "a permitted params Hash carries the files: User.create(params.require(:user).permit(...))" do
+  params = Cybertrain::Params.new
+  params.set_path(["user", "name"], "pp")
+  params.set_upload_path(["user", "avatar"], Cybertrain::UploadedFile.new("me.png", "image/png", PNG))
+  params.set_upload_path(["user", "photos", ""], Cybertrain::UploadedFile.new("p.txt", "text/plain", "p"))
+  user = User.create!(params.require(:user).permit(:name, :avatar, photos: []))
+  assert_equal "pp", user.name
+  assert_equal "me.png", user.avatar.filename
+  assert_equal ["p.txt"], user.photos.to_a.map { |p| p.filename }
+end
+
 Cybertrain::Test.run!

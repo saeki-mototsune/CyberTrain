@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: ddd54e32e85a5a01e62c2f8e81967ce5cd983e1ab5902e850c7604c731976c51
+source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
 ---
 # 请求
 
@@ -207,7 +207,7 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` 接受同样的形式：一个键允许一个 String，`key: []` 允许 String 的列表，`key: [...]` 允许一层嵌套。不是 Array 的过滤器（`permit(meta: :source)`、`expect(article: :title)`）或含有 Array 的过滤器（`[[:title]]`）会抛出 `ArgumentError`：这是代码里的错误，不是错误的请求，所以不是 400。类型不对的值、未列出的键和上传的文件都会被丢弃。`expect` 返回其唯一键之下的那一层，当该键不存在、类型不对或什么都不允许时，抛出 `Params::ParameterMissing`（以 400 响应）。`params.expect(:id)` 读取一个 String 并返回 `{"id" => "3"}`；`params.expect(tags: [])` 同样返回一个非空列表。两者都返回 `Hash{String => Object}`：值是 String、String 的 Array 或嵌套的 Hash，所以在对值调用 String 方法之前，先用 `Cybertrain::Cast.str`（或 `.to_s`）收窄它。
+`permit` 接受同样的形式：一个键允许一个 String，`key: []` 允许 String 的列表，`key: [...]` 允许一层嵌套。不是 Array 的过滤器（`permit(meta: :source)`、`expect(article: :title)`）或含有 Array 的过滤器（`[[:title]]`）会抛出 `ArgumentError`：这是代码里的错误，不是错误的请求，所以不是 400。类型不对的值和未列出的键会被丢弃；列出的键允许其下上传的文件（`key: []` 允许 `multiple: true` 字段的文件），以便通过属性赋值给 [has_one_attached](attachments.md)。`expect` 返回其唯一键之下的那一层，当该键不存在、类型不对或什么都不允许时，抛出 `Params::ParameterMissing`（以 400 响应）。`params.expect(:id)` 读取一个 String 并返回 `{"id" => "3"}`；`params.expect(tags: [])` 同样返回一个非空列表。两者都返回 `Hash{String => Object}`：值是 String、String 的 Array、嵌套的 Hash 或列出的上传文件，所以在对值调用 String 方法之前，先用 `Cybertrain::Cast.str`（或 `.to_s`）收窄它。
 
 ## 下载、HTTP 缓存与状态码
 

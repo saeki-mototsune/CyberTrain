@@ -13,4 +13,6 @@ ok   has_one_attached is refused on a name the model already has
 ok   a template: attached?, url_for, image_tag, rails_blob_path and the photos
 ok   with_attached_* preloads every record's attachments in one statement per name (D184)
 ok   a preloaded record sees what is attached, assigned or purged after the preload
-15 tests, 80 assertions, 0 failures
+ok   new, create, update and assign_attributes assign attachments, kept until the save (D185)
+ok   a permitted params Hash carries the files: User.create(params.require(:user).permit(...))
+17 tests, 95 assertions, 0 failures

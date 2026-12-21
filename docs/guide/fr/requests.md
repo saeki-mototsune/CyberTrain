@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: ddd54e32e85a5a01e62c2f8e81967ce5cd983e1ab5902e850c7604c731976c51
+source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
 ---
 # Requêtes
 
@@ -219,7 +219,7 @@ end
 # => {"title" => "Hi", "body" => "...", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
 ```
 
-`permit` prend les mêmes formes&nbsp;: une clé autorise une String, `key: []` une liste de Strings et `key: [...]` un niveau imbriqué. Un filtre qui n’est pas un Array (`permit(meta: :source)`, `expect(article: :title)`) ou qui contient un Array (`[[:title]]`) lève `ArgumentError`&nbsp;: c’est une erreur dans le code, pas une mauvaise requête, donc pas une 400. Une valeur du mauvais genre, une clé non listée et un fichier envoyé sont écartés. `expect` renvoie le niveau sous son unique clé, et lève `Params::ParameterMissing` (répondu 400) quand cette clé est absente, du mauvais genre, ou n’autorise rien. `params.expect(:id)` lit une String et répond `{"id" => "3"}`&nbsp;; `params.expect(tags: [])` répond de même une liste non vide. Les deux renvoient `Hash{String => Object}`&nbsp;: les valeurs sont des Strings, des Arrays de Strings ou des Hash imbriqués, donc restreignez une valeur avec `Cybertrain::Cast.str` (ou `.to_s`) avant d’appeler des méthodes de String dessus.
+`permit` prend les mêmes formes&nbsp;: une clé autorise une String, `key: []` une liste de Strings et `key: [...]` un niveau imbriqué. Un filtre qui n’est pas un Array (`permit(meta: :source)`, `expect(article: :title)`) ou qui contient un Array (`[[:title]]`) lève `ArgumentError`&nbsp;: c’est une erreur dans le code, pas une mauvaise requête, donc pas une 400. Une valeur du mauvais genre et une clé non listée sont écartées&nbsp;; une clé listée autorise le fichier envoyé sous elle (`key: []` les fichiers d’un champ `multiple: true`), pour un [has_one_attached](attachments.md) affecté par les attributs. `expect` renvoie le niveau sous son unique clé, et lève `Params::ParameterMissing` (répondu 400) quand cette clé est absente, du mauvais genre, ou n’autorise rien. `params.expect(:id)` lit une String et répond `{"id" => "3"}`&nbsp;; `params.expect(tags: [])` répond de même une liste non vide. Les deux renvoient `Hash{String => Object}`&nbsp;: les valeurs sont des Strings, des Arrays de Strings, des Hash imbriqués ou des fichiers envoyés listés, donc restreignez une valeur avec `Cybertrain::Cast.str` (ou `.to_s`) avant d’appeler des méthodes de String dessus.
 
 ## Téléchargements, cache HTTP et codes de statut
 

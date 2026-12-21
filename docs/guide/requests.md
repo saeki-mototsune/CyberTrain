@@ -347,13 +347,16 @@ end
 Strings and `key: [...]` a nested level. A filter that is not an Array
 (`permit(meta: :source)`, `expect(article: :title)`) or that holds an Array
 (`[[:title]]`) raises `ArgumentError`: it is a mistake in the code, not a
-bad request, so it is not a 400. A value of the wrong kind, an
-unlisted key and an upload are dropped. `expect` returns the level under
+bad request, so it is not a 400. A value of the wrong kind and an
+unlisted key are dropped; a listed key permits the file uploaded under it
+(`key: []` the files of a `multiple: true` field), for a
+[has_one_attached](attachments.md) assigned through the attributes. `expect` returns the level under
 its one key, and raises `Params::ParameterMissing` (answered 400) when that
 key is absent, of the wrong kind, or permits nothing. `params.expect(:id)`
 reads one String and answers `{"id" => "3"}`; `params.expect(tags: [])`
 answers a non-empty list the same way. Both return `Hash{String =>
-Object}`: values are Strings, Arrays of Strings or nested Hashes, so
+Object}`: values are Strings, Arrays of Strings, nested Hashes or listed
+uploaded files, so
 narrow a value with `Cybertrain::Cast.str` (or `.to_s`) before calling
 String methods on it.
 

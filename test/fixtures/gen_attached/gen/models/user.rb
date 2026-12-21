@@ -128,6 +128,8 @@ class User < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
+    when :avatar then self.avatar = Cybertrain::Storage.attachable_of(value)
+    when :photos then self.photos = Cybertrain::Storage.attachables_of(value)
     end
     nil
   end
