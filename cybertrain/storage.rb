@@ -363,6 +363,45 @@ module Cybertrain
       list[0]
     end
 
+    # What an attribute Hash's value assigns to a has_one_attached
+    # (`User.new(avatar: file)`, D185): an uploaded file, a direct
+    # upload's signed id (a String, as a permitted form sends it), or nil
+    # for nil and "" (the attachment is removed at the save, as Rails'
+    # assignment of nil or "" does).
+    # @param value [UploadedFile, String, nil]
+    # @return [UploadedFile, nil]
+    # @raise [ArgumentError] for anything else
+    # @api private
+    def self.attachable_of(value)
+      case value
+      when UploadedFile then value
+      when String
+        value.empty? ? nil : UploadedFile.new(value, Cybertrain::SIGNED_BLOB_ID_TYPE, "".b)
+      when nil then nil
+      else raise ArgumentError, "an attachment is assigned an uploaded file or a signed blob id, not #{value.class}"
+      end
+    end
+
+    # The same for a has_many_attached: a list of them (an empty one, or
+    # one holding only "", removes every file at the save), or one.
+    # @param value [Array, UploadedFile, String, nil]
+    # @return [Array<UploadedFile>]
+    # @api private
+    def self.attachables_of(value)
+      list = Array.new(0) { UploadedFile.blank }
+      case value
+      when Array
+        value.each do |v|
+          file = Storage.attachable_of(v)
+          list << file unless file.nil?
+        end
+      else
+        file = Storage.attachable_of(value)
+        list << file unless file.nil?
+      end
+      list
+    end
+
     # What `avatar = file` keeps until the save: the file, or nothing
     # (`avatar = nil` removes the attachment at the save).
     # @param file [UploadedFile, nil]

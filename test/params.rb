@@ -96,15 +96,17 @@ test "expect takes a spec of exactly one key" do
   assert_equal "expect takes a spec of one key, got 2", msg
 end
 
-test "expect never returns an uploaded file" do
+test "expect returns a listed uploaded file, as permit does (D185)" do
   p = params_from("article[title]=Hi")
   p.set_upload_path(["article", "cover"], upload_named("c.png", "1"))
-  h = p.expect(article: [:title, :cover])
-  assert_equal({ "title" => "Hi" }, h)
-  # a level that holds only the file permits nothing: missing
+  assert_equal ["title", "cover"], p.expect(article: [:title, :cover]).keys
+  assert_equal({ "title" => "Hi" }, p.expect(article: [:title]))
+  # a level that holds only the file permits it
   q = Cybertrain::Params.new
   q.set_upload_path(["article", "cover"], upload_named("c.png", "1"))
-  assert_raises("ParameterMissing") { q.expect(article: [:cover]) }
+  assert_equal ["cover"], q.expect(article: [:cover]).keys
+  # and one holding only an unlisted file permits nothing: missing
+  assert_raises("ParameterMissing") { q.expect(article: [:title]) }
 end
 
 test "require(...).permit gains the nested and array forms" do
@@ -155,12 +157,26 @@ test "require succeeds for a form that sent only a file" do
   refute p.require(:post).empty?
 end
 
-test "permit never returns a file" do
+test "permit returns a listed file, and a multiple: true field's files; an unlisted file stays out (D185)" do
   p = Cybertrain::Params.new
   p.set_value("title", "hi")
   p.set_upload("cover", upload_named("c.png", "1"))
-  permitted = p.permit("title", "cover")
-  assert_equal({ "title" => "hi" }, permitted)
+  p.set_upload("other", upload_named("o.png", "2"))
+  p.add_upload("photos", upload_named("p1.png", "3"))
+  p.add_upload("photos", upload_named("p2.png", "4"))
+  permitted = p.permit("title", "cover", photos: [])
+  assert_equal ["title", "cover", "photos"], permitted.keys
+  assert_equal "hi", permitted["title"]
+  cover = permitted["cover"]
+  assert cover.is_a?(Cybertrain::UploadedFile)
+  assert_equal "c.png", cover.is_a?(Cybertrain::UploadedFile) ? cover.original_filename : ""
+  photos = permitted["photos"]
+  names = Array.new(0) { "" }
+  if photos.is_a?(Array)
+    photos.each { |f| names << f.original_filename if f.is_a?(Cybertrain::UploadedFile) }
+  end
+  assert_equal ["p1.png", "p2.png"], names
+  assert_equal({ "title" => "hi" }, p.permit("title"))
   assert_equal({ "title" => "hi" }, p.to_h)
 end
 

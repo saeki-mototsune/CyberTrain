@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 3ab499481dcd61cd5e569ea2220778560b918806cd4c47d1a236e021e829c969
+source_sha256: e3f84d2dbf3db19026adcd6a7e72080d46178527ef8e1e79edf8140b164ef5e6
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -59,7 +59,11 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   (`user.photos.size`, `.any?`, `.each`).
 - `attach` требует сохранённой записи. `user.avatar = file` (или `= nil`) и
   `user.photos = [files]` ждут сохранения, которое заменяет прежние
-  вложения, как в Rails; `User.new(avatar: file)` не читается.
+  вложения, как в Rails. То же делают атрибуты `new`, `create`, `update` и
+  `assign_attributes`: `User.create(params.require(:user).permit(:name,
+  :avatar, photos: []))` прикрепляет файлы, отправленные формой (и
+  подписанный id прямой загрузки), а `update(avatar: nil)` убирает файл.
+  Всё, кроме файла, подписанного id, их списка или nil, — ArgumentError.
 - Несколько файлов форма отправляет через `f.file_field :photos, multiple: true`
   (имя `user[photos][]`, как в Rails, после скрытого пустого поля, если не
   указано `include_hidden: false`). `params.nested(:user).attachables(:photos)`
@@ -101,8 +105,7 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   используйте `with_attached_*`. Прикрепление, присваивание или удаление
   после этого обновляют предзагруженный список; `reload` его сбрасывает.
 - Нет (пока): отдельного сервиса для вложения
-  (`service:` отклоняется; все blob хранит один сервис), присваивания
-  вложения через атрибуты `new` или `update`. Подписанные id — свои
+  (`service:` отклоняется; все blob хранит один сервис). Подписанные id — свои
   у фреймворка, не Rails (URL, созданный Rails, здесь не распознаётся). У
   миграции нет внешнего ключа на `blob_id`; созданный Rails остаётся.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)

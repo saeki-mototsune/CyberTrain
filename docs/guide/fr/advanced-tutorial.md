@@ -1,5 +1,5 @@
 ---
-source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
+source_sha256: 0f010244de0069bf2197f4a04a32fc632f720416a9fce584aba4c634cb6bebc8
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -726,8 +726,8 @@ d’envoi, et l’image à la page d’affichage, juste après le `<h1>`&nbsp;:
   porte `X-Content-Type-Options: nosniff` et
   `Content-Security-Policy: default-src 'none'; sandbox`.
 - **Paramètres.** `params.nested(:article).upload(:cover)` est un
-  `Cybertrain::UploadedFile`, ou nil si aucun fichier n’a été choisi. `permit`
-  ne renvoie jamais de fichiers, donc un fichier ne peut arriver que par cette
+  `Cybertrain::UploadedFile`, ou nil si aucun fichier n’a été choisi. Le `permit`
+  généré ne liste pas `cover`, donc un fichier ne peut arriver que par cette
   ligne explicite. Le jeton CSRF est lu dans les corps multipart comme dans
   ceux de n’importe quel formulaire. Un corps cassé ou trop gros donne une
   400&nbsp;; `max_upload_bytes` et `max_multipart_parts` dans `config/app.rb`

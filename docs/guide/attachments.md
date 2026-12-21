@@ -58,7 +58,12 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   of attachments (`user.photos.size`, `.any?`, `.each`).
 - `attach` needs a saved record. `user.avatar = file` (or `= nil`) and
   `user.photos = [files]` wait for the save, which replaces what was
-  attached, as in Rails; `User.new(avatar: file)` is not read.
+  attached, as in Rails. So do the attributes of `new`, `create`, `update`
+  and `assign_attributes`: `User.create(params.require(:user).permit(:name,
+  :avatar, photos: []))` attaches the files the form sent (a direct
+  upload's signed id too), and `update(avatar: nil)` removes the file.
+  Anything but a file, a signed id, a list of them or nil is an
+  ArgumentError.
 - A form sends several files with `f.file_field :photos, multiple: true`
   (Rails' `user[photos][]`, after a hidden empty input unless
   `include_hidden: false`). `params.nested(:user).attachables(:photos)`
@@ -97,8 +102,7 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   Attaching, assigning or purging afterwards updates the preloaded list;
   `reload` drops it.
 - Not offered (yet): a service per attachment
-  (`service:` is refused; one service holds every blob), an attachment
-  assigned through `new` or `update` attributes. Signed ids are this
+  (`service:` is refused; one service holds every blob). Signed ids are this
   framework's, not Rails' (a URL Rails made does not resolve here). The
   migration has no foreign key on `blob_id`; one Rails created stays.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)

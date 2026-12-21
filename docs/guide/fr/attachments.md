@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 3ab499481dcd61cd5e569ea2220778560b918806cd4c47d1a236e021e829c969
+source_sha256: e3f84d2dbf3db19026adcd6a7e72080d46178527ef8e1e79edf8140b164ef5e6
 ---
 # Fichiers attachés et texte riche
 
@@ -60,8 +60,13 @@ fichiers.
   Array d’attachements (`user.photos.size`, `.any?`, `.each`).
 - `attach` demande un enregistrement sauvegardé. `user.avatar = file` (ou
   `= nil`) et `user.photos = [files]` attendent la sauvegarde, qui remplace
-  ce qui était attaché, comme dans Rails&nbsp;; `User.new(avatar: file)` n’est
-  pas lu.
+  ce qui était attaché, comme dans Rails. Les attributs de `new`, `create`,
+  `update` et `assign_attributes` font de même&nbsp;:
+  `User.create(params.require(:user).permit(:name, :avatar, photos: []))`
+  attache les fichiers envoyés par le formulaire (l’id signé d’un envoi
+  direct aussi), et `update(avatar: nil)` retire le fichier. Autre chose
+  qu’un fichier, un id signé, une liste de ceux-ci ou nil est une
+  ArgumentError.
 - Un formulaire envoie plusieurs fichiers avec
   `f.file_field :photos, multiple: true` (le nom `user[photos][]` de Rails,
   après un champ caché vide sauf avec `include_hidden: false`).
@@ -104,8 +109,7 @@ fichiers.
   `with_attached_*`. Attacher, affecter ou purger ensuite met à jour la
   liste préchargée&nbsp;; `reload` l’abandonne.
 - Non proposés (pour l’instant)&nbsp;: un service par
-  attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), un
-  attachement affecté par les attributs de `new` ou `update`.
+  attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs).
   Les id signés sont ceux du framework, pas ceux de Rails (une URL faite par
   Rails ne se résout pas ici). La migration ne met pas de clé étrangère sur
   `blob_id`&nbsp;; celle que Rails a créée reste.

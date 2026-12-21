@@ -117,7 +117,10 @@ module Cybertrain
     # nested level by the same rules, as a nested Hash. A value of another
     # kind than the one permitted (a list sent where a String is permitted,
     # a String where a nested level is) is dropped, not coerced, and so are
-    # unlisted keys and uploaded files: read a file with {#upload}.
+    # unlisted keys. A listed key permits the file uploaded under it, and
+    # `key: []` the files of a `multiple: true` field (D185), as Rails
+    # permits an uploaded file: what a has_one_attached or
+    # has_many_attached assigned through the attributes takes.
     #
     # A filter is a key or a Hash of key => Array: `permit(meta: :source)`
     # (the nested level's filters not in an Array) and an Array among the
@@ -129,7 +132,7 @@ module Cybertrain
     #   # => {"title" => "Hi", "tags" => ["a", "b"], "meta" => {"source" => "rss"}}
     # @param keys [Array<String, Symbol, Hash{Symbol => Array}>]
     # @return [Hash{String => Object}] values are Strings, Arrays of
-    #   Strings, or nested Hashes of the same
+    #   Strings, nested Hashes of the same, uploaded files or Arrays of them
     # @raise [ArgumentError] for a filter of another shape (see above)
     # @api public
     def permit(*keys)
@@ -333,6 +336,18 @@ module Cybertrain
       copy
     end
 
+    # A new Array holding the files of arr (a permitted `photos: []` list
+    # of a `multiple: true` file field, D185).
+    def self.copy_files(arr)
+      copy = Array.new(0) { UploadedFile.blank }
+      i = 0
+      while i < arr.length
+        copy << arr[i]
+        i += 1
+      end
+      copy
+    end
+
     protected
 
     # #permit's work, on the filters as one Array (Symbols, Strings and
@@ -357,7 +372,12 @@ module Cybertrain
             when Array
               if inner.empty?
                 list = @lists[k]
-                out[k] = Params.copy_strings(list) unless list.nil?
+                files = @upload_lists[k]
+                if !files.nil? && !files.empty?
+                  out[k] = Params.copy_files(files)
+                elsif !list.nil?
+                  out[k] = Params.copy_strings(list)
+                end
               else
                 child = @children[k]
                 unless child.nil?
@@ -375,6 +395,8 @@ module Cybertrain
           k = Key.string_of(f)
           if @values.key?(k)
             out[k] = @values[k]
+          elsif @uploads.key?(k)
+            out[k] = @uploads[k]
           elsif @values.key?("#{k}(1i)")
             out[k] = Params.multiparameter(@values, k)
           end

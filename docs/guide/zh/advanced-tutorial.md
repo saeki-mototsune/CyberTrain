@@ -1,5 +1,5 @@
 ---
-source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
+source_sha256: 0f010244de0069bf2197f4a04a32fc632f720416a9fce584aba4c634cb6bebc8
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -511,7 +511,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 - **类型。** 默认只接受不超过 2 MB 的 PNG、JPEG、GIF 和 WebP（`COVER_TYPES` and `COVER_MAX_BYTES` 在模型中；`--any` 则接受任何类型）。类型由文件的前几个字节检测，绝不采用浏览器给出的值。
 - **存储。** 字节保存到 `storage/uploads/<2 hex>/<32 hex key>`（`Cybertrain::BlobStore`，权限 0600）。替换文件会删除旧文件，销毁文章会删除它的文件。请把 `storage/uploads/` 和 SQLite 文件一起备份。
 - **提供。** 文件通过控制器中的 `send_blob` 发出，绝不从 `public/` 提供。四种图片类型内联显示；其他类型一律作为下载（`application/octet-stream`）。每个响应都带有 `X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: default-src 'none'; sandbox`。
-- **参数。** `params.nested(:article).upload(:cover)` 是一个 `Cybertrain::UploadedFile`，没有选择文件时为 nil。`permit` 从不返回文件，所以文件只能通过那一行显式的代码进入。CSRF 令牌和普通表单一样，从 multipart 请求体中读取。损坏或过大的请求体会得到 400；限制由 `config/app.rb` 中的 `max_upload_bytes` 和 `max_multipart_parts` 设置，存放目录由 `upload_root` 设置。
+- **参数。** `params.nested(:article).upload(:cover)` 是一个 `Cybertrain::UploadedFile`，没有选择文件时为 nil。生成的 `permit` 没有列出 `cover`，所以文件只能通过那一行显式的代码进入。CSRF 令牌和普通表单一样，从 multipart 请求体中读取。损坏或过大的请求体会得到 400；限制由 `config/app.rb` 中的 `max_upload_bytes` 和 `max_multipart_parts` 设置，存放目录由 `upload_root` 设置。
 
 启动服务器，编辑一篇文章并选择一张图片。生成器还写了 `test/integration/article_cover_attachment_test.rb` 和图片 `test/fixtures/files/cover.png`，它们测试整个流程，并且因为应用现在有了 `User`，会先登录。由于这里的 `:cover` 是公开的，它会检查访客能否下载封面；正文则填入 `"A article."`，长度补足到 [步骤 05](tutorial.md#validations) 要求的至少 10 个字符。
 

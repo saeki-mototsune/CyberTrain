@@ -1,5 +1,5 @@
 ---
-source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
+source_sha256: 0f010244de0069bf2197f4a04a32fc632f720416a9fce584aba4c634cb6bebc8
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -511,7 +511,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 - **種類。**既定では 2 MB までの PNG、JPEG、GIF、WebP だけを受け付けます（モデルの `COVER_TYPES` と `COVER_MAX_BYTES`。`--any` を付けるとどの種類も受け付けます）。種類はファイルの先頭バイトから判定し、ブラウザーが送ってきた値は使いません。
 - **保存。**バイト列は `storage/uploads/<2 hex>/<32 hex key>` に書き込まれます（`Cybertrain::BlobStore`、パーミッション 0600）。ファイルを差し替えると古いファイルは削除され、記事を削除するとそのファイルも削除されます。`storage/uploads/` は SQLite のファイルと一緒にバックアップしてください。
 - **配信。**ファイルはコントローラーの `send_blob` 経由で返し、`public/` からは返しません。4 種類の画像はそのまま表示され、それ以外はダウンロードになります（`application/octet-stream`）。すべてのレスポンスに `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` が付きます。
-- **パラメーター。**`params.nested(:article).upload(:cover)` は `Cybertrain::UploadedFile` を返し、ファイルが選ばれていなければ nil です。`permit` はファイルを返さないので、ファイルはこの明示的な 1 行を通ってしか入ってきません。CSRF トークンは、通常のフォームと同じように multipart のボディからも読み取られます。壊れたボディやサイズ超過のボディは 400 になります。上限は `config/app.rb` の `max_upload_bytes` と `max_multipart_parts` で、保存先のディレクトリは `upload_root` で設定します。
+- **パラメーター。**`params.nested(:article).upload(:cover)` は `Cybertrain::UploadedFile` を返し、ファイルが選ばれていなければ nil です。生成された `permit` は `cover` を列挙しないので、ファイルはこの明示的な 1 行を通ってしか入ってきません。CSRF トークンは、通常のフォームと同じように multipart のボディからも読み取られます。壊れたボディやサイズ超過のボディは 400 になります。上限は `config/app.rb` の `max_upload_bytes` と `max_multipart_parts` で、保存先のディレクトリは `upload_root` で設定します。
 
 サーバーを起動し、記事を編集して画像を選びます。ジェネレーターは `test/integration/article_cover_attachment_test.rb` と画像 `test/fixtures/files/cover.png` も書き出しています。このテストは一連の流れ全体を確かめ、アプリに `User` があるので最初にサインインします。ここでは `:cover` が公開されているので、訪問者がカバー画像をダウンロードできることを確かめます。本文には、[ステップ 05](tutorial.md#validations) の最小 10 文字に合わせて伸ばした `"A article."` を入れます。
 

@@ -714,8 +714,9 @@ the image to the show page, right after the `<h1>`:
   `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: default-src 'none'; sandbox`.
 - **Params.** `params.nested(:article).upload(:cover)` is a
-  `Cybertrain::UploadedFile`, or nil when no file was chosen. `permit` never
-  returns files, so a file can only arrive through that explicit line. The
+  `Cybertrain::UploadedFile`, or nil when no file was chosen. The generated
+  `permit` does not list `cover`, so a file can only arrive through that
+  explicit line. The
   CSRF token is read from multipart bodies like any form&rsquo;s. A broken or
   oversize body is a 400; `max_upload_bytes` and `max_multipart_parts` in
   `config/app.rb` set the limits, and `upload_root` the directory.

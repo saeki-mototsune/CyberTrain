@@ -65,6 +65,19 @@ module Cybertrain
         src
       end
 
+      # The arms of write_attribute (D185): `User.new(avatar: file)`,
+      # `user.update(photos: files)`, a permitted params Hash holding the
+      # upload or a direct upload's signed id; kept until the save as the
+      # writer keeps it.
+      def self.write_arms(list)
+        src = +""
+        list.each do |a|
+          cast = a.many ? "attachables_of" : "attachable_of"
+          src << "    when :#{a.name} then self.#{a.name} = Cybertrain::Storage.#{cast}(value)\n"
+        end
+        src
+      end
+
       # The readers, writers and the two hooks.
       def self.methods(list)
         return "" if list.empty?

@@ -741,6 +741,7 @@ module Cybertrain
         src << CollectionEmitter.write_arms(table, plans)
         src << AttributesEmitter.write_arms(model, attribute_decls, stores, normalizes)
         src << RichTextEmitter.write_arms(validated.rich_texts) unless validated.nil?
+        src << AttachmentEmitter.write_arms(validated.attachments) unless validated.nil?
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"

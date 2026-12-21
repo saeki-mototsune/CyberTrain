@@ -1,5 +1,5 @@
 ---
-source_sha256: e49c88c867d27400cf6e885d4f8e98cee0e0a9b53157ed5c99c4231a22059aa5
+source_sha256: 0f010244de0069bf2197f4a04a32fc632f720416a9fce584aba4c634cb6bebc8
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -710,9 +710,9 @@ if @article.draft?`), место такой проверки — `before_action`
   `X-Content-Type-Options: nosniff` и
   `Content-Security-Policy: default-src 'none'; sandbox`.
 - **Параметры.** `params.nested(:article).upload(:cover)` — это
-  `Cybertrain::UploadedFile` или nil, если файл не выбран. `permit` никогда не
-  возвращает файлы, поэтому файл может попасть в модель только через эту явную
-  строку. Токен CSRF читается из multipart-тел так же, как из любой формы.
+  `Cybertrain::UploadedFile` или nil, если файл не выбран. Сгенерированный
+  `permit` не перечисляет `cover`, поэтому файл может попасть в модель только
+  через эту явную строку. Токен CSRF читается из multipart-тел так же, как из любой формы.
   Повреждённое или слишком большое тело даёт 400; пределы задают
   `max_upload_bytes` и `max_multipart_parts` в `config/app.rb`, а каталог —
   `upload_root`.
