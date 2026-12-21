@@ -90,6 +90,10 @@ end
 test "variant answers Rails' representation path; the first request makes and stores the image" do
   user = user_with_image("ana")
   assert user.avatar.variable?
+  # Analyzed when stored (D183), as Rails' analyzer reports it.
+  assert_equal 40, user.avatar.width
+  assert_equal 20, user.avatar.height
+  assert_equal "{\"identified\":true,\"width\":40,\"height\":20,\"analyzed\":true}", user.avatar.blob.metadata
   variant = user.avatar.variant(resize_to_limit: [20, 20])
   url = variant.url
   assert_equal "/rails/active_storage/representations/redirect/#{user.avatar.signed_id}/#{variant.key}/me.png", url
@@ -101,6 +105,8 @@ test "variant answers Rails' representation path; the first request makes and st
   assert_equal "20x10", png_size(response.body)
   assert_equal blobs + 1, count_of("active_storage_blobs")
   assert variant.processed?
+  assert_equal 20, variant.image.width
+  assert_equal 10, User.find(user.id).avatar.variant(resize_to_limit: [20, 20]).image.height
   row = Cybertrain::DB.with { |c| c.execute("SELECT blob_id, variation_digest FROM active_storage_variant_records") }[0]
   assert_equal user.avatar.blob.id, row["blob_id"].to_i
   assert_equal "limit-20x20", row["variation_digest"].to_s
@@ -131,6 +137,11 @@ test "format: writes another format, and the filename follows it" do
   assert_equal "image/webp", response.header("Content-Type")
   assert_equal "image/jpeg", Cybertrain::UploadedFile.sniff(user.avatar.variant(format: "jpg").download)
   assert_equal "image/gif", Cybertrain::UploadedFile.sniff(user.avatar.variant(resize_to_fill: [4, 4], format: "gif").download)
+  # The analysis reads each format libvips writes.
+  assert_equal [20, 10], Cybertrain::Storage.image_size(webp.download)
+  assert_equal [40, 20], Cybertrain::Storage.image_size(user.avatar.variant(format: "jpg").download)
+  assert_equal [4, 4], Cybertrain::Storage.image_size(user.avatar.variant(resize_to_fill: [4, 4], format: "gif").download)
+  assert_equal 4, user.avatar.variant(resize_to_fill: [4, 4], format: "gif").image.width
 end
 
 test "a forged key, an unknown blob or a file that is not an image is a 404" do

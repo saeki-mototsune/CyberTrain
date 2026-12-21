@@ -1,0 +1,6 @@
+ok   image_size reads PNG, GIF, JPEG and WebP headers
+ok   a JPEG turned a quarter by its EXIF orientation reports the size it is shown at
+ok   a file that is no image, or a header cut short, has no size
+ok   analyze writes Rails' metadata JSON
+ok   a blob reads its width, height and analyzed? from the metadata
+5 tests, 26 assertions, 0 failures

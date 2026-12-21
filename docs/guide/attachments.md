@@ -29,6 +29,7 @@ user.photos = params.nested(:user).attachables(:photos)          # a multiple: t
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
+user.avatar.width            # 640 (and height): read from the image when it was stored
 user.avatar.purge            # the attachment, the blob and the file
 ```
 
@@ -51,8 +52,8 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
 - `user.avatar` is a `Cybertrain::Storage::Attachment`: `attached?`,
   `attach`, `detach` (the blob stays), `purge`, `filename`,
   `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
-  `signed_id`, `url`, `variable?` and `variant` ([Image
-  variants](#image-variants)). `user.photos` answers `attach`, `to_a`, `each`,
+  `signed_id`, `url`, `metadata`, `width`, `height`, `analyzed?`,
+  `variable?` and `variant` ([Image variants](#image-variants)). `user.photos` answers `attach`, `to_a`, `each`,
   `count`, `attached?`, `blobs` and `purge`; in a template it is an Array
   of attachments (`user.photos.size`, `.any?`, `.each`).
 - `attach` needs a saved record. `user.avatar = file` (or `= nil`) and
@@ -78,8 +79,16 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   `nosniff` and a sandboxing Content-Security-Policy, as `send_blob` sends.
 - The stored content type is the one the bytes show when they show one,
   else the client's.
-- Not offered (yet): analysis (`metadata` holds
-  `{"identified":true}`), a service per attachment
+- A blob is analyzed as Rails' analyzers do: `metadata` holds
+  `{"identified":true,"width":640,"height":480,"analyzed":true}` for a PNG,
+  JPEG, GIF or WebP image and `{"identified":true,"analyzed":true}` for any
+  other file. The size is read from the image's header when the file is
+  stored, without libvips; a JPEG's EXIF orientation is applied, so a
+  portrait photo is reported as shown. A direct upload is analyzed when it
+  is attached. `width` and `height` are Rails' `metadata[:width]` and
+  `metadata[:height]` (0 when not an image); `metadata` is the JSON text.
+  Videos, audio and PDFs get no duration or page count.
+- Not offered (yet): a service per attachment
   (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
   assigned through `new` or `update` attributes. Signed ids are this
   framework's, not Rails' (a URL Rails made does not resolve here). The

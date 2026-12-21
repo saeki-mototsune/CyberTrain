@@ -8,4 +8,4 @@ ok   a signed id that does not verify is refused at the save
 ok   a multiple: true field: attachables reads the files or the signed ids, in order
 ok   S3: a presigned PUT signing the length, MD5, type and host
 ok   file_field direct_upload: true carries Rails' data-direct-upload-url
-10 tests, 52 assertions, 0 failures
+10 tests, 55 assertions, 0 failures

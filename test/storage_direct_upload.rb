@@ -95,6 +95,8 @@ test "a direct upload to the disk: describe, PUT the bytes, attach by signed id"
 
   stored = put_bytes(url, "image/png", PNG)
   assert_equal 204, stored.status
+  pending = Cybertrain::Storage::Blob.find_signed(json_field(response.body, "signed_id"))
+  refute pending.analyzed?
   signed = json_field(response.body, "signed_id")
   params = Cybertrain::Params.new
   params.set_value("avatar", signed)
@@ -104,6 +106,9 @@ test "a direct upload to the disk: describe, PUT the bytes, attach by signed id"
   assert user.avatar.attached?
   assert_equal "me.png", user.avatar.filename
   assert_equal PNG, user.avatar.download
+  # Analyzed when attached (its bytes came after its row).
+  assert user.avatar.analyzed?
+  assert Cybertrain::Storage::Blob.find(user.avatar.blob.id).analyzed?
   assert_equal before + 1, blob_count
 
   # Sent back unchanged (an edit form), the same blob stays attached.

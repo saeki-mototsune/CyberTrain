@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 1ad9e1ce364323abf99f20505fd755a04681f451f7ece50852b4b3e18ead516c
+source_sha256: 745bbae139a53769c969ef7ad3f29e5abeaea68cd890403acf534cbbe55da0a5
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -30,6 +30,7 @@ user.photos = params.nested(:user).attachables(:photos)          # a multiple: t
 user.avatar.attached?        # true
 user.avatar.filename         # "me.png"
 user.avatar.download         # the bytes
+user.avatar.width            # 640 (and height): read from the image when it was stored
 user.avatar.purge            # the attachment, the blob and the file
 ```
 
@@ -52,8 +53,8 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
 - `user.avatar` — это `Cybertrain::Storage::Attachment`: `attached?`,
   `attach`, `detach` (blob остаётся), `purge`, `filename`,
   `content_type`, `byte_size`, `checksum`, `key`, `download`, `blob`,
-  `signed_id`, `url`, `variable?` и `variant` ([Варианты
-  изображений](#image-variants)). `user.photos` отвечает на `attach`, `to_a`, `each`,
+  `signed_id`, `url`, `metadata`, `width`, `height`, `analyzed?`,
+  `variable?` и `variant` ([Варианты изображений](#image-variants)). `user.photos` отвечает на `attach`, `to_a`, `each`,
   `count`, `attached?`, `blobs` и `purge`; в шаблоне это Array вложений
   (`user.photos.size`, `.any?`, `.each`).
 - `attach` требует сохранённой записи. `user.avatar = file` (или `= nil`) и
@@ -81,8 +82,17 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   как это делает `send_blob`.
 - Сохраняемый тип содержимого — тот, что видно по байтам, если видно, иначе
   заявленный клиентом.
-- Нет (пока): анализа (`metadata` содержит
-  `{"identified":true}`), отдельного сервиса для вложения
+- Blob анализируется так же, как это делают анализаторы Rails: `metadata`
+  содержит `{"identified":true,"width":640,"height":480,"analyzed":true}`
+  для изображения PNG, JPEG, GIF или WebP и `{"identified":true,"analyzed":true}`
+  для любого другого файла. Размер читается из заголовка изображения при
+  сохранении файла, без libvips; ориентация EXIF у JPEG учитывается, так что
+  вертикальная фотография получает размер, в котором она показывается.
+  Прямая загрузка анализируется при прикреплении. `width` и `height` — это
+  `metadata[:width]` и `metadata[:height]` в Rails (0, если это не
+  изображение); `metadata` — текст JSON. Длительность видео и аудио и число
+  страниц PDF не определяются.
+- Нет (пока): отдельного сервиса для вложения
   (`service:` отклоняется; все blob хранит один сервис), предзагрузки `with_attached_*`, присваивания
   вложения через атрибуты `new` или `update`. Подписанные id — свои
   у фреймворка, не Rails (URL, созданный Rails, здесь не распознаётся). У

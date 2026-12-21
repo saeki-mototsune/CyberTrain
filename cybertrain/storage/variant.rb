@@ -392,7 +392,7 @@ module Cybertrain
     # The stored image of a variant, Blob.none when there is none yet.
     # @api private
     def self.stored_variant(blob_id, spec)
-      sql = "SELECT b.id, b.#{q("key")} AS blob_key, b.filename, b.content_type, b.byte_size, b.checksum " \
+      sql = "SELECT b.id, b.#{q("key")} AS blob_key, b.filename, b.content_type, b.byte_size, b.checksum, b.metadata " \
             "FROM active_storage_variant_records v " \
             "JOIN active_storage_attachments a ON a.record_type = ? AND a.record_id = v.id AND a.name = 'image' " \
             "JOIN active_storage_blobs b ON b.id = a.blob_id " \
@@ -402,7 +402,8 @@ module Cybertrain
 
       row = rows[0]
       Blob.new(Cast.int(row["id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
-               Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]))
+               Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
+               Cast.str(row["metadata"]))
     end
 
     # The variant's image: the stored one, else made now and stored (the
