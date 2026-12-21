@@ -16,7 +16,8 @@ Resources:
       Runtime: provided.al2023
       Architectures: [arm64]
       MemorySize: 512
-      Timeout: 30
+      Timeout: 10
+      ReservedConcurrentExecutions: 2
       Layers:
         - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerArm64:30
       Environment:
@@ -30,7 +31,7 @@ Resources:
           CYBERTRAIN_SECRET_KEY_BASE: !Ref SecretKeyBase
           SPINEL_GC_FULL_INTERVAL: '8'
       FunctionUrlConfig:
-        AuthType: NONE
+        AuthType: AWS_IAM
 
 Outputs:
   Url:

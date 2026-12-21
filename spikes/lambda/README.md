@@ -19,7 +19,7 @@ sam deploy --guided --parameter-overrides SecretKeyBase=$(openssl rand -hex 32)
   forwards each invocation to port 8080. The database is copied to `/tmp`,
   so its rows last only as long as the execution environment (demo only).
 - `template.yaml` is the SAM template: one arm64 function (build on an
-  arm64 machine, or change both lines to x86_64), a Function URL, the
+  arm64 machine, or change both lines to x86_64), a Function URL that takes only signed requests (`AWS_IAM`), at most two concurrent executions, the
   adapter layer, `CYBERTRAIN_WORKER=0`. The measured run created the same
   function with `aws lambda create-function` and an `AWS_IAM` Function URL
   instead; the template itself has not been deployed.
