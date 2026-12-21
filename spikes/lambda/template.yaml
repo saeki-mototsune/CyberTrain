@@ -1,0 +1,37 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Spike - CyberTrain example blog on Lambda through the Lambda Web Adapter
+
+Parameters:
+  SecretKeyBase:
+    Type: String
+    NoEcho: true
+
+Resources:
+  Blog:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: out/lambda.zip
+      Handler: run.sh
+      Runtime: provided.al2023
+      Architectures: [x86_64]
+      MemorySize: 512
+      Timeout: 30
+      Layers:
+        - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerX86:30
+      Environment:
+        Variables:
+          AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
+          AWS_LWA_PORT: '8080'
+          AWS_LWA_READINESS_CHECK_PATH: /up
+          PORT: '8080'
+          CYBERTRAIN_ENV: production
+          CYBERTRAIN_WORKER: '0'
+          CYBERTRAIN_SECRET_KEY_BASE: !Ref SecretKeyBase
+          SPINEL_GC_FULL_INTERVAL: '8'
+      FunctionUrlConfig:
+        AuthType: NONE
+
+Outputs:
+  Url:
+    Value: !GetAtt BlogUrl.FunctionUrl
