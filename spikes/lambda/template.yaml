@@ -14,11 +14,11 @@ Resources:
       CodeUri: out/lambda.zip
       Handler: run.sh
       Runtime: provided.al2023
-      Architectures: [x86_64]
+      Architectures: [arm64]
       MemorySize: 512
       Timeout: 30
       Layers:
-        - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerX86:30
+        - !Sub arn:aws:lambda:${AWS::Region}:753240598075:layer:LambdaAdapterLayerArm64:30
       Environment:
         Variables:
           AWS_LAMBDA_EXEC_WRAPPER: /opt/bootstrap
