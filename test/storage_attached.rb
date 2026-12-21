@@ -291,4 +291,20 @@ test "a permitted params Hash carries the files: User.create(params.require(:use
   assert_equal ["p.txt"], user.photos.to_a.map { |p| p.filename }
 end
 
+test "purge_unattached purges the blobs no record holds, older than the age given (D186)" do
+  Cybertrain::Storage.purge_unattached(older_than: 0)
+  user = User.create!(name: "pu")
+  user.avatar.attach(io: "kept", filename: "k.txt")
+  user.photos.attach(io: "loose", filename: "l.txt")
+  loose = user.photos.to_a[0].blob
+  user.photos.to_a[0].detach
+  assert_equal [loose.id], Cybertrain::Storage::Blob.unattached.map { |b| b.id }
+  assert_equal 0, Cybertrain::Storage.purge_unattached
+  assert_equal 1, Cybertrain::Storage::Blob.unattached.size
+  assert_equal 1, Cybertrain::Storage.purge_unattached(older_than: 0)
+  assert_equal 0, Cybertrain::Storage::Blob.unattached.size
+  refute File.exist?("#{STORAGE_ROOT}/#{loose.key[0, 2]}/#{loose.key[2, 2]}/#{loose.key}")
+  assert_equal "kept", User.find(user.id).avatar.download
+end
+
 Cybertrain::Test.run!

@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: e3f84d2dbf3db19026adcd6a7e72080d46178527ef8e1e79edf8140b164ef5e6
+source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -75,6 +75,16 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   для каждого файла.
 - destroy удаляет файлы записи (`dependent: false` их оставляет). Удаление
   происходит сразу, а не в задаче.
+- Blob, который не держит ни одна запись (прямая загрузка, форма которой
+  так и не была отправлена, открепленный файл), остаётся, пока его не
+  удалят: `Cybertrain::Storage::Blob.unattached` перечисляет такие (как
+  `unattached` в Rails), а `Cybertrain::Storage.purge_unattached(older_than:
+  172_800)` удаляет созданные больше двух дней назад и отвечает, сколько
+  удалено. Запускайте его по расписанию в config/app.rb, как это делают
+  приложения Rails: `Cybertrain::Scheduler.cron("0 3 * * *", "purge
+  unattached blobs") { Cybertrain::Storage.purge_unattached }`
+  ([Задачи и расписание](background-and-operations.md)). Изображение
+  варианта держит запись варианта, и оно не затрагивается.
 - `url_for(attachment)`, `image_tag attachment` и
   `rails_blob_path(attachment)` возвращают путь Rails,
   `/rails/active_storage/blobs/redirect/<подписанный id>/<имя файла>`, который
