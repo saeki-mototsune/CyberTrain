@@ -36,6 +36,32 @@ class UserRelation < Cybertrain::Relation
     ""
   end
 
+  def preload_association(name, records)
+    return nil if records.empty?
+
+    case name
+    when :avatar_attachment
+      ids = Array.new(0) { 0 }
+      records.each { |r| ids << r.id }
+      found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "avatar")
+      records.each do |r|
+        list = found[r.id]
+        r.avatar_attachment_preload!(list) unless list.nil?
+      end
+    when :photos_attachments
+      ids = Array.new(0) { 0 }
+      records.each { |r| ids << r.id }
+      found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "photos")
+      records.each do |r|
+        list = found[r.id]
+        r.photos_attachments_preload!(list) unless list.nil?
+      end
+    end
+    nil
+  end
+
+  def with_attached_avatar = (add_include(:avatar_attachment); self)
+  def with_attached_photos = (add_include(:photos_attachments); self)
 end
 
 class User < Cybertrain::Model
@@ -62,8 +88,12 @@ class User < Cybertrain::Model
     @name__saved_was = @name__was
     @avatar__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @avatar__assigned = false
+    @avatar__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @avatar__is_preloaded = false
     @photos__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @photos__assigned = false
+    @photos__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @photos__is_preloaded = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -258,6 +288,12 @@ class User < Cybertrain::Model
                                   ENCRYPTED_COLUMNS)
   end
 
+  def reset_association_caches
+    @avatar__is_preloaded = false
+    @photos__is_preloaded = false
+    nil
+  end
+
   def read_association(name) = nil
 
   def call_view_method(name)
@@ -294,29 +330,59 @@ class User < Cybertrain::Model
     false
   end
 
-  def avatar = Cybertrain::Storage.one(base_model_name__sti, id, "avatar")
+  def avatar
+    if @avatar__is_preloaded
+      return Cybertrain::Storage.preloaded_one(base_model_name__sti, id, "avatar", @avatar__preloaded)
+    end
+
+    Cybertrain::Storage.one(base_model_name__sti, id, "avatar")
+  end
 
   def avatar=(file)
     @avatar__attached = Cybertrain::Storage.pending_of(file)
     @avatar__assigned = true
   end
 
-  def photos = Cybertrain::Storage::Attachments.new(base_model_name__sti, id, "photos")
+  def avatar_attachment_preload!(list)
+    @avatar__preloaded = list
+    @avatar__is_preloaded = true
+    nil
+  end
+
+  def self.with_attached_avatar = all.with_attached_avatar
+
+  def photos
+    if @photos__is_preloaded
+      return Cybertrain::Storage::Attachments.preloaded(base_model_name__sti, id, "photos", @photos__preloaded)
+    end
+
+    Cybertrain::Storage::Attachments.new(base_model_name__sti, id, "photos")
+  end
 
   def photos=(files)
     @photos__attached = Cybertrain::Storage.pending_list(files)
     @photos__assigned = true
   end
 
+  def photos_attachments_preload!(list)
+    @photos__preloaded = list
+    @photos__is_preloaded = true
+    nil
+  end
+
+  def self.with_attached_photos = all.with_attached_photos
+
   def save_attachments__storage
     if @avatar__assigned
       @avatar__assigned = false
       Cybertrain::Storage.save_pending(base_model_name__sti, id, "avatar", @avatar__attached)
+      @avatar__is_preloaded = false
       @avatar__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     end
     if @photos__assigned
       @photos__assigned = false
       Cybertrain::Storage.save_pending(base_model_name__sti, id, "photos", @photos__attached)
+      @photos__is_preloaded = false
       @photos__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     end
     nil

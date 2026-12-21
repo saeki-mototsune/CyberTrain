@@ -88,8 +88,16 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   is attached. `width` and `height` are Rails' `metadata[:width]` and
   `metadata[:height]` (0 when not an image); `metadata` is the JSON text.
   Videos, audio and PDFs get no duration or page count.
+- `User.with_attached_avatar` (and `with_attached_photos`, on a relation
+  too: `User.where(...).with_attached_photos`) loads the attachments and
+  blobs of every record in one more query, so a page listing users with
+  their avatars does not query once per user. It preloads where an
+  `includes` does (`to_a`, `each`), not in `first` or `find`, and
+  `includes(avatar_attachment: :blob)` is not read: use `with_attached_*`.
+  Attaching, assigning or purging afterwards updates the preloaded list;
+  `reload` drops it.
 - Not offered (yet): a service per attachment
-  (`service:` is refused; one service holds every blob), `with_attached_*` preloading, an attachment
+  (`service:` is refused; one service holds every blob), an attachment
   assigned through `new` or `update` attributes. Signed ids are this
   framework's, not Rails' (a URL Rails made does not resolve here). The
   migration has no foreign key on `blob_id`; one Rails created stays.

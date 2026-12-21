@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 745bbae139a53769c969ef7ad3f29e5abeaea68cd890403acf534cbbe55da0a5
+source_sha256: 3ab499481dcd61cd5e569ea2220778560b918806cd4c47d1a236e021e829c969
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -92,8 +92,16 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   `metadata[:width]` и `metadata[:height]` в Rails (0, если это не
   изображение); `metadata` — текст JSON. Длительность видео и аудио и число
   страниц PDF не определяются.
+- `User.with_attached_avatar` (и `with_attached_photos`, также на
+  отношении: `User.where(...).with_attached_photos`) загружает вложения и
+  blob всех записей одним дополнительным запросом, так что страница со
+  списком пользователей и их аватарами не делает запрос на каждого. Он
+  предзагружает там же, где `includes` (`to_a`, `each`), но не в `first` или
+  `find`, а `includes(avatar_attachment: :blob)` не распознаётся:
+  используйте `with_attached_*`. Прикрепление, присваивание или удаление
+  после этого обновляют предзагруженный список; `reload` его сбрасывает.
 - Нет (пока): отдельного сервиса для вложения
-  (`service:` отклоняется; все blob хранит один сервис), предзагрузки `with_attached_*`, присваивания
+  (`service:` отклоняется; все blob хранит один сервис), присваивания
   вложения через атрибуты `new` или `update`. Подписанные id — свои
   у фреймворка, не Rails (URL, созданный Rails, здесь не распознаётся). У
   миграции нет внешнего ключа на `blob_id`; созданный Rails остаётся.

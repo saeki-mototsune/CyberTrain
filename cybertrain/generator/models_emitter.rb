@@ -92,13 +92,14 @@ module Cybertrain
         src << AttachmentEmitter.require_line(validated.attachments)
         src << RichTextEmitter.require_line(validated.rich_texts)
         src << emit_relation(model, table, scopes, plans, encrypted, enums, validated.locking_column,
-                             validated.normalizes)
+                             validated.normalizes, validated.attachments)
         src << "\n"
         src << emit_model_head(model, table, plans, encrypted, enums, validated.virtual_attributes,
                                validated.virtual_readers, validated.nested, validated)
         src << emit_persistence(model, table, scopes, encrypted, enums)
         src << emit_dispatch(table, plans, methods, validated.counter_columns, dialect,
-                             AttachmentEmitter.many_names(validated.attachments))
+                             AttachmentEmitter.many_names(validated.attachments),
+                             AttachmentEmitter.reset_lines(validated.attachments))
         src << emit_validations(model, table, validated.condition_methods, validated.custom_validations, encrypted,
                                 enums, plans)
         src << emit_secure_tokens(validated.secure_tokens)
@@ -137,7 +138,7 @@ module Cybertrain
         name = sub.name
         src = +"\n"
         src << emit_relation(name, table, sub.scopes, validated.plans, validated.encrypted_columns, validated.enums,
-                             validated.locking_column, validated.normalizes)
+                             validated.locking_column, validated.normalizes, validated.attachments)
         src << "\n"
         src << "class #{name} < #{sub.parent}\n"
         src << "  extend Cybertrain::RelationDelegation\n"
@@ -403,7 +404,7 @@ module Cybertrain
       end
 
       def self.emit_relation(model, table, scopes, plans, encrypted, enums = ModelInfo.no_enums, locking = "",
-                             normalizes = AttributesScan.no_normalizes)
+                             normalizes = AttributesScan.no_normalizes, attachments = AttachmentInfo.none)
         src = +""
         src << "class #{model}Relation < Cybertrain::Relation\n"
         src << emit_typed_relation_hooks(model)
@@ -421,7 +422,8 @@ module Cybertrain
         src << emit_encrypted_column(encrypted)
         src << emit_includes(model, plans)
         src << emit_join_path(model, table, plans)
-        src << emit_preload_association(plans)
+        src << emit_preload_association(plans, AttachmentEmitter.preload_branches(attachments))
+        src << AttachmentEmitter.relation_methods(attachments)
         # The scopes, after a blank line (none: the file is unchanged).
         src << "\n" unless scopes.empty?
         scopes.each { |scope| src << scope_relation_method(scope) }
@@ -923,7 +925,8 @@ module Cybertrain
       # interpreter dispatches through by name. `methods` are the view
       # methods left to call_view_method, `counter_columns` the columns
       # another model's counter_cache counts in (both from ModelValidation).
-      def self.emit_dispatch(table, plans, methods, counter_columns, dialect, many = Array.new(0) { "" })
+      def self.emit_dispatch(table, plans, methods, counter_columns, dialect, many = Array.new(0) { "" },
+                             attachment_resets = "")
         src = +""
         # Each reader, with the method includes fills its cache through,
         # then a blank line.
@@ -935,7 +938,7 @@ module Cybertrain
           src << "\n"
         end
         src << emit_destroy_dependents(plans)
-        src << emit_reset_association_caches(plans)
+        src << emit_reset_association_caches(plans, attachment_resets)
         src << emit_counter_cache(table, plans, dialect)
         src << emit_touch(plans)
         src << emit_counter_cache_columns(counter_columns)

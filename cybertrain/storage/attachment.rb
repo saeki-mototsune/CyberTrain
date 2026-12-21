@@ -236,10 +236,35 @@ module Cybertrain
         @record_type = record_type
         @record_id = record_id
         @name = name
+        @list = Array.new(0) { Attachment.none }
+        @loaded = false
+      end
+
+      # The attachments of a record whose list was preloaded
+      # (`with_attached_photos`, D184): read from `list`, which `attach`
+      # and `purge` keep current.
+      # @api private
+      def self.preloaded(record_type, record_id, name, list)
+        a = Attachments.new(record_type, record_id, name)
+        a.use_list__storage(list)
+        a
+      end
+
+      # @api private
+      def use_list__storage(list)
+        @list = list
+        @loaded = true
+        nil
       end
 
       # @return [Array<Storage::Attachment>] oldest first
-      def to_a = Storage.attachments_of(@record_type, @record_id, @name)
+      def to_a
+        return Storage.attachments_of(@record_type, @record_id, @name) unless @loaded
+
+        copy = Array.new(0) { Attachment.none }
+        @list.each { |a| copy << a }
+        copy
+      end
 
       # @return [Array<Storage::Blob>]
       def blobs = to_a.map { |a| a.blob }
@@ -262,13 +287,16 @@ module Cybertrain
       # @return [Storage::Attachment]
       def attach(file = nil, io: "", filename: "", content_type: "")
         slot = Attachment.slot(@record_type, @record_id, @name)
-        slot.attach(file, io: io, filename: filename, content_type: content_type)
+        made = slot.attach(file, io: io, filename: filename, content_type: content_type)
+        @list << made if @loaded
+        made
       end
 
       # Purges every attachment.
       # @return [nil]
       def purge
         to_a.each { |a| a.purge }
+        @list.clear
         nil
       end
     end
