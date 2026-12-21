@@ -462,7 +462,8 @@ A system test never runs in a rolled-back transaction, even with
 `use_transactional_tests`, since the server thread would not see its rows.
 
 - Pages: `visit` (a path, or a `*_url` of the app), `current_path`,
-  `current_url`, `go_back`, `page` (the test itself, for `page.accept_confirm`).
+  `current_url`, `go_back`, `go_forward`, `refresh`, `page` (the test
+  itself, for `page.accept_confirm`).
 - Forms: `fill_in(locator, with:)`, `check`, `uncheck`, `choose`,
   `select(option_text, from: locator)`, `attach_file(locator, path)`. A
   locator is a field's id, name or placeholder, or its label's text.
@@ -470,9 +471,24 @@ A system test never runs in a rolled-back transaction, even with
   text, id, title or value. A click that opens a page waits for it.
 - `within(css) { ... }` keeps the finders and assertions inside the first
   visible element matching the selector.
+- Finders: `find(css, text:)`, `first(css)` and `all(css)` (which waits
+  for at least one match, as in Capybara 3), `find_field(locator, with:)`,
+  `find_button` and `find_link` answer `Cybertrain::Test::Element`s:
+  `text`, `value`, `element[:attr]`, `tag_name`, `visible?`, `checked?`,
+  `selected?`, `disabled?`, `click`, `set(value)` (`true` / `false` for a
+  checkbox), `select_option` on an option, and `find` / `all` inside it.
+  An element used after its page has gone raises `ElementNotFound`.
+- Predicates, which wait as the assertions do and answer true or false:
+  `has_selector?` / `has_css?` (`text:`, `count:`), `has_text?` /
+  `has_content?`, `has_field?(locator, with:)`, `has_button?`,
+  `has_link?(locator, href:)`, `has_checked_field?`,
+  `has_unchecked_field?`, and the `has_no_*?` forms.
 - Assertions: `assert_text` / `assert_no_text`, `assert_selector(css, text:,
   count:)` / `assert_no_selector`, `assert_current_path` (with the query
-  when the expected path has one) and `assert_title`.
+  when the expected path has one), `assert_title`, `assert_field` /
+  `assert_no_field` (`with:`), `assert_button` / `assert_no_button`,
+  `assert_link` / `assert_no_link` (`href:`), `assert_checked_field` and
+  `assert_unchecked_field`.
 - Dialogs: `accept_confirm { ... }`, `accept_alert { ... }` and
   `dismiss_confirm { ... }` answer the dialog's message. Outside these blocks
   a dialog is accepted.
@@ -487,8 +503,9 @@ Capybara does; `Cybertrain::Test::System.wait_time = 5` in
 `Cybertrain::Test::ElementNotFound`, and two equal matches raise
 `Cybertrain::Test::AmbiguousMatch`. `driven_by` takes any of `:selenium`,
 `:cuprite` and `:chrome`, all meaning the built-in Chrome driver;
-`using: :chrome` shows the window. Not there: Firefox or Safari; `find`,
-`all` and the `has_*?` predicates; `unselect`; and generated system tests
+`using: :chrome` shows the window. Not there: Firefox or Safari;
+`within` an element (`within(element.selector)` does it); hovering,
+dragging and `send_keys`; `unselect`; and generated system tests
 (`generate system_test`, scaffold).
 
 ## Assertions

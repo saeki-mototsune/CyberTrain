@@ -149,6 +149,64 @@ class NotesTest < ApplicationSystemTestCase
     nil
   end
 
+  def test_elements
+    begin
+      visit "/links"
+      items = all("li.item")
+      assert_equal ["One", "Two"], items.map { |e| e.text }
+      assert_equal "li", items[0].tag_name
+      assert_equal "item", items[1][:class]
+      assert_nil items[1]["data-none"]
+      assert_equal "One", first("li.item").text
+      second = find("#second")
+      assert_equal "Open", second.find("a").text
+      assert_equal 1, second.all("a").size
+      assert second.has_text?("Open")
+      assert has_selector?("li.item", count: 2)
+      assert has_no_selector?("li.item", text: "Three")
+      assert has_css?("#plain")
+      assert has_text?("Next page")
+      assert has_no_text?("Invisible words")
+      assert has_link?("Next page", href: "/next")
+      assert has_no_link?("Nowhere")
+      assert has_button?("Ask")
+      assert_button "Later"
+      assert_link "Go on"
+      assert_no_link "Nowhere"
+      error = assert_raises(Cybertrain::Test::AmbiguousMatch) { find("li.item") }
+      assert_equal "Ambiguous match, found 2 elements matching css \"li.item\"", error
+      find_link("Next page").click
+      assert_current_path "/next"
+      visit "/form"
+      title = find_field("Title")
+      title.set("Set by element")
+      assert_equal "Set by element", title.value
+      assert has_field?("Title", with: "Set by element")
+      assert has_no_field?("Title", with: "Other")
+      assert_field "Tag"
+      assert_no_field "Nope"
+      assert_checked_field "Pinned"
+      assert_unchecked_field "Published"
+      find_field("Category").find("option", text: "Home").select_option
+      assert_equal "h", find_field("Category").value
+      box = find("input[name='note[published]']")
+      box.set(true)
+      assert box.checked?
+      assert_checked_field "Published"
+      find_button("Save note").click
+      assert_text "title=Set by element"
+      assert_text "published=1"
+      refresh
+      assert_text "title=Set by element"
+      go_back
+      go_forward
+      assert_selector "#saved"
+      error = assert_raises(Cybertrain::Test::ElementNotFound) { box.value }
+      assert_equal "The element is no longer on the page", error
+    end
+    nil
+  end
+
   def test_remember
     begin
       visit "/remember"
@@ -260,6 +318,11 @@ end
 test "links, within, waiting for text, go_back, confirm dialogs and scripts" do
   t = NotesTest.new
   assert_equal "ok", run_system(t, "test_links") { t.test_links }
+end
+
+test "find, all, first and the element they answer; the has_ predicates and field assertions" do
+  t = NotesTest.new
+  assert_equal "ok", run_system(t, "test_elements") { t.test_elements }
 end
 
 test "each test has a page of its own: cookies do not carry over" do

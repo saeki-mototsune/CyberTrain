@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
+source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
 ---
 # Тестирование приложения
 
@@ -478,16 +478,18 @@ end
 
 `cybertrain test` запускает файлы из `test/system/`, только когда они названы: `cybertrain test test/system` (в Rails это `bin/rails test:system`) или один файл. Приложение обслуживает поток тестовой программы на `127.0.0.1`, поэтому страница видит фикстуры и записи, созданные тестом. Системный тест никогда не выполняется в откатываемой транзакции, даже при `use_transactional_tests`: поток сервера не увидел бы его строк.
 
-- Страницы: `visit` (путь или `*_url` приложения), `current_path`, `current_url`, `go_back`, `page` (сам тест, для `page.accept_confirm`).
+- Страницы: `visit` (путь или `*_url` приложения), `current_path`, `current_url`, `go_back`, `go_forward`, `refresh`, `page` (сам тест, для `page.accept_confirm`).
 - Формы: `fill_in(locator, with:)`, `check`, `uncheck`, `choose`, `select(option_text, from: locator)`, `attach_file(locator, path)`. Локатор — это id, name или placeholder поля либо текст его метки.
 - Щелчки: `click_on` (ссылка или кнопка), `click_link`, `click_button` — по тексту, id, title или value. Щелчок, открывающий страницу, ждёт её загрузки.
 - `within(css) { ... }` ограничивает поиск и проверки первым видимым элементом, подходящим под селектор.
-- Проверки: `assert_text` / `assert_no_text`, `assert_selector(css, text:, count:)` / `assert_no_selector`, `assert_current_path` (с запросом, если он есть в ожидаемом пути) и `assert_title`.
+- Поиск: `find(css, text:)`, `first(css)` и `all(css)` (ждёт хотя бы одного совпадения, как в Capybara 3), `find_field(locator, with:)`, `find_button` и `find_link` возвращают `Cybertrain::Test::Element`: `text`, `value`, `element[:attr]`, `tag_name`, `visible?`, `checked?`, `selected?`, `disabled?`, `click`, `set(value)` (`true` / `false` для флажка), `select_option` у option и `find` / `all` внутри элемента. Элемент, использованный после ухода со страницы, возбуждает `ElementNotFound`.
+- Предикаты ждут, как проверки, и отвечают true или false: `has_selector?` / `has_css?` (`text:`, `count:`), `has_text?` / `has_content?`, `has_field?(locator, with:)`, `has_button?`, `has_link?(locator, href:)`, `has_checked_field?`, `has_unchecked_field?` и формы `has_no_*?`.
+- Проверки: `assert_text` / `assert_no_text`, `assert_selector(css, text:, count:)` / `assert_no_selector`, `assert_current_path` (с запросом, если он есть в ожидаемом пути), `assert_title`, `assert_field` / `assert_no_field` (`with:`), `assert_button` / `assert_no_button`, `assert_link` / `assert_no_link` (`href:`), `assert_checked_field` и `assert_unchecked_field`.
 - Диалоги: `accept_confirm { ... }`, `accept_alert { ... }` и `dismiss_confirm { ... }` возвращают сообщение диалога. Вне этих блоков диалог принимается.
 - `execute_script(js)` и `evaluate_script(js)`; второй возвращает значение как String (Capybara возвращает значение JavaScript).
 - `take_screenshot` сохраняет `tmp/screenshots/<test>.png`. Упавший тест сохраняет `tmp/screenshots/failures_<test>.png` и указывает путь под сообщением об ошибке.
 
-Поиск и проверки ждут совпадения до двух секунд, как Capybara; `Cybertrain::Test::System.wait_time = 5` в `test/test_helper.rb` меняет это. Если ничего не найдено, возникает `Cybertrain::Test::ElementNotFound`, если два одинаково подходящих элемента — `Cybertrain::Test::AmbiguousMatch`. `driven_by` принимает `:selenium`, `:cuprite` и `:chrome`, все они означают встроенный драйвер Chrome; `using: :chrome` показывает окно. Нет: Firefox и Safari; `find`, `all` и предикатов `has_*?`; `unselect`; генерируемых системных тестов (`generate system_test`, scaffold).
+Поиск и проверки ждут совпадения до двух секунд, как Capybara; `Cybertrain::Test::System.wait_time = 5` в `test/test_helper.rb` меняет это. Если ничего не найдено, возникает `Cybertrain::Test::ElementNotFound`, если два одинаково подходящих элемента — `Cybertrain::Test::AmbiguousMatch`. `driven_by` принимает `:selenium`, `:cuprite` и `:chrome`, все они означают встроенный драйвер Chrome; `using: :chrome` показывает окно. Нет: Firefox и Safari; `within` с элементом (то же делает `within(element.selector)`); наведения, перетаскивания и `send_keys`; `unselect`; генерируемых системных тестов (`generate system_test`, scaffold).
 
 ## Проверки
 

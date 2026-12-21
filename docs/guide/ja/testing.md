@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 6cc8c5dd9c0805a0f6d46b811098e98c3cd60801eeb91bebe1b51001c523776a
+source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
 ---
 # アプリをテストする
 
@@ -233,16 +233,18 @@ end
 
 `cybertrain test` は `test/system/` 以下のファイルを、名前を指定したときだけ実行します。`cybertrain test test/system`（Rails の `bin/rails test:system`）か、ファイル 1 つを指定します。アプリケーションはテストプログラムのスレッドが `127.0.0.1` で配信するので、ページからもフィクスチャとテストが作ったレコードが見えます。システムテストは `use_transactional_tests` が有効でもロールバックされるトランザクションの中では動きません。サーバースレッドからはその行が見えないためです。
 
-- ページ: `visit`（パス、またはアプリの `*_url`）、`current_path`、`current_url`、`go_back`、`page`（テスト自身。`page.accept_confirm` のため）。
+- ページ: `visit`（パス、またはアプリの `*_url`）、`current_path`、`current_url`、`go_back`、`go_forward`、`refresh`、`page`（テスト自身。`page.accept_confirm` のため）。
 - フォーム: `fill_in(locator, with:)`、`check`、`uncheck`、`choose`、`select(option_text, from: locator)`、`attach_file(locator, path)`。locator はフィールドの id、name、placeholder、またはラベルの文字です。
 - クリック: `click_on`（リンクかボタン）、`click_link`、`click_button`。文字、id、title、value で探します。ページを開くクリックは、その読み込みを待ちます。
 - `within(css) { ... }` は、セレクターに合う最初の見えている要素の中に検索とアサーションを限ります。
-- アサーション: `assert_text` / `assert_no_text`、`assert_selector(css, text:, count:)` / `assert_no_selector`、`assert_current_path`（期待するパスにクエリがあればクエリも比べます）、`assert_title`。
+- 検索: `find(css, text:)`、`first(css)`、`all(css)`（Capybara 3 と同じく、少なくとも 1 つ合うまで待ちます）、`find_field(locator, with:)`、`find_button`、`find_link` は `Cybertrain::Test::Element` を返します。要素には `text`、`value`、`element[:attr]`、`tag_name`、`visible?`、`checked?`、`selected?`、`disabled?`、`click`、`set(value)`（チェックボックスには `true` / `false`）、option の `select_option`、その中での `find` / `all` があります。ページが離れた後に要素を使うと `ElementNotFound` になります。
+- 述語: アサーションと同じように待ち、true か false を返します。`has_selector?` / `has_css?`（`text:`、`count:`）、`has_text?` / `has_content?`、`has_field?(locator, with:)`、`has_button?`、`has_link?(locator, href:)`、`has_checked_field?`、`has_unchecked_field?`、それぞれの `has_no_*?`。
+- アサーション: `assert_text` / `assert_no_text`、`assert_selector(css, text:, count:)` / `assert_no_selector`、`assert_current_path`（期待するパスにクエリがあればクエリも比べます）、`assert_title`、`assert_field` / `assert_no_field`（`with:`）、`assert_button` / `assert_no_button`、`assert_link` / `assert_no_link`（`href:`）、`assert_checked_field`、`assert_unchecked_field`。
 - ダイアログ: `accept_confirm { ... }`、`accept_alert { ... }`、`dismiss_confirm { ... }` はダイアログのメッセージを返します。これらのブロックの外ではダイアログは受け入れられます。
 - `execute_script(js)` と `evaluate_script(js)`。後者は値を String で返します（Capybara は JavaScript の値を返します）。
 - `take_screenshot` は `tmp/screenshots/<test>.png` に保存します。失敗したテストは `tmp/screenshots/failures_<test>.png` を保存し、失敗の下にそのパスを書きます。
 
-検索とアサーションは、Capybara と同じくページが合うまで最大 2 秒待ちます。`test/test_helper.rb` で `Cybertrain::Test::System.wait_time = 5` とすれば変えられます。何も合わなければ `Cybertrain::Test::ElementNotFound`、同じくらい合う要素が 2 つあれば `Cybertrain::Test::AmbiguousMatch` になります。`driven_by` は `:selenium`、`:cuprite`、`:chrome` のどれでも受け付け、どれも組み込みの Chrome ドライバーを意味します。`using: :chrome` にするとウィンドウが表示されます。ないもの: Firefox と Safari、`find`、`all` と `has_*?` 述語、`unselect`、生成されるシステムテスト（`generate system_test`、scaffold）。
+検索とアサーションは、Capybara と同じくページが合うまで最大 2 秒待ちます。`test/test_helper.rb` で `Cybertrain::Test::System.wait_time = 5` とすれば変えられます。何も合わなければ `Cybertrain::Test::ElementNotFound`、同じくらい合う要素が 2 つあれば `Cybertrain::Test::AmbiguousMatch` になります。`driven_by` は `:selenium`、`:cuprite`、`:chrome` のどれでも受け付け、どれも組み込みの Chrome ドライバーを意味します。`using: :chrome` にするとウィンドウが表示されます。ないもの: Firefox と Safari、要素を渡す `within`（`within(element.selector)` で同じことができます）、ホバー、ドラッグ、`send_keys`、`unselect`、生成されるシステムテスト（`generate system_test`、scaffold）。
 
 ## アサーション
 
