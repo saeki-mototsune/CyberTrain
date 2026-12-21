@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 506dc77da3f23868e319533f853cf0095aab8358b46522795a4fde3d872aa004
+source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -380,7 +380,7 @@ assert inbound.delivered?
 
 - 邮件服务器把每封邮件转发到 Rails 的 relay ingress `POST /rails/action_mailbox/relay/inbound_emails`：HTTP Basic 使用 `actionmailbox` 和 `CYBERTRAIN_INBOUND_EMAIL_PASSWORD`（`c.inbound_email_password`）中的密码，正文是邮件本身（`Content-Type: message/rfc822`）。Rails 的 relay 命令可以直接使用，任何能 POST 邮件的 MTA（用 curl 的 Postfix、邮件服务的原始转发）也可以。没有密码时该路径返回 404。已经收到过的邮件（Message-ID 和校验和相同）返回 204，不再保存。
 - 邮件以 `pending` 状态保存，由作业（`./<app> worker` 或服务器的作业线程）路由：第一条 `routing` 行，如果其 Regexp 匹配某个收件人（To、Cc、Bcc、X-Original-To、Delivered-To），或其 String 与某个收件人不区分大小写相等，或者是 `all:`，就决定由哪个 mailbox 处理。依次运行它的 `before_processing` 方法、`process`、`after_processing` 方法。邮件最终为 `delivered`；调用 `bounce_with`（稍后发送回复）或 `bounced!` 之后为 `bounced`，回调调用它时处理会停止；没有路由匹配或发生任何异常时为 `failed`。
-- `mail` 是一个 `Cybertrain::InboundMail`：`from`、`to`、`cc`、`recipients`、`subject`、`message_id`、`date`、`text_part`、`html_part`、`attachments`（`filename`、`mime_type`、`decoded`）、`decoded`。charset 为 UTF-8、US-ASCII、ISO-8859-1 或 windows-1252 的文本部分会是 UTF-8；其他（ISO-2022-JP、Shift_JIS）保持为字节，`converted?` 返回 false。一封邮件最多 25 MiB。
+- `mail` 是一个 `Cybertrain::InboundMail`：`from`、`to`、`cc`、`recipients`、`subject`、`message_id`、`date`、`text_part`、`html_part`、`attachments`（`filename`、`mime_type`、`decoded`）、`decoded`。charset 为 UTF-8、US-ASCII、ISO-8859-1、windows-1252、ISO-2022-JP、Shift_JIS（按 Windows-31J 读取）或 EUC-JP 的文本部分和主题会是 UTF-8；其他（EUC-KR、GB2312 等）保持为字节，`converted?` 返回 false。一封邮件最多 25 MiB。
 - `receive_inbound_email_from_mail` 和 `receive_inbound_email_from_source` 在测试中立即保存并路由一封邮件，与 Rails 的辅助方法在执行作业后的效果相同。
 - （暂）不提供：按 lambda 或方法名路由，SendGrid、Mailgun、Mandrill 和 Postmark 的 ingress，incineration（行和原始邮件会一直保留到被删除；`inbound_email.destroy` 删除一条），around_processing，以及 conductor 页面。
 

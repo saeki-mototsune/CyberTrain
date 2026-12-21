@@ -818,9 +818,10 @@ Rails' Action Mailbox wrote is read as it is:
 - `mail` is a `Cybertrain::InboundMail`: `from`, `to`, `cc`,
   `recipients`, `subject`, `message_id`, `date`, `text_part`,
   `html_part`, `attachments` (`filename`, `mime_type`, `decoded`),
-  `decoded`. Text parts are UTF-8 when their charset is UTF-8, US-ASCII,
-  ISO-8859-1 or windows-1252; any other (ISO-2022-JP, Shift_JIS) is kept
-  as bytes and `converted?` answers false. A message is at most 25 MiB.
+  `decoded`. Text parts and subjects are UTF-8 when their charset is
+  UTF-8, US-ASCII, ISO-8859-1, windows-1252, ISO-2022-JP, Shift_JIS (read
+  as Windows-31J) or EUC-JP; any other (EUC-KR, GB2312, ...) is kept as
+  bytes and `converted?` answers false. A message is at most 25 MiB.
 - `receive_inbound_email_from_mail` and `receive_inbound_email_from_source`
   store and route a message at once, in the test, as Rails' helpers do
   with their jobs performed.

@@ -1,7 +1,7 @@
 ok   addresses, subject words, ids and recipients
 ok   a multipart message: text, html, attachments, encodings
 ok   LF line ends, a missing Content-Type, and a header-only message
-ok   a charset Spinel cannot convert is kept as bytes; bad UTF-8 is replaced
+ok   Japanese charsets are converted; another charset is kept as bytes; bad UTF-8 is replaced
 ok   a multipart without its boundary is one part; bounds raise TooLarge
 ok   fields: raw and decoded, every one of a name, parameters
-6 tests, 40 assertions, 0 failures
+6 tests, 47 assertions, 0 failures
