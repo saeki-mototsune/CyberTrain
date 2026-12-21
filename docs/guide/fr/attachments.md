@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 745bbae139a53769c969ef7ad3f29e5abeaea68cd890403acf534cbbe55da0a5
+source_sha256: 3ab499481dcd61cd5e569ea2220778560b918806cd4c47d1a236e021e829c969
 ---
 # Fichiers attachés et texte riche
 
@@ -94,8 +94,17 @@ fichiers.
   et `height` sont `metadata[:width]` et `metadata[:height]` de Rails (0 si
   ce n’est pas une image)&nbsp;; `metadata` est le texte JSON. Les vidéos, les
   sons et les PDF n’ont ni durée ni nombre de pages.
+- `User.with_attached_avatar` (et `with_attached_photos`, aussi sur une
+  relation&nbsp;: `User.where(...).with_attached_photos`) charge les
+  attachements et les blobs de tous les enregistrements en une requête de
+  plus, si bien qu’une page qui liste des utilisateurs avec leur avatar ne
+  fait pas une requête par utilisateur. Il précharge là où un `includes` le
+  fait (`to_a`, `each`), pas dans `first` ni `find`, et
+  `includes(avatar_attachment: :blob)` n’est pas lu&nbsp;: utilisez
+  `with_attached_*`. Attacher, affecter ou purger ensuite met à jour la
+  liste préchargée&nbsp;; `reload` l’abandonne.
 - Non proposés (pour l’instant)&nbsp;: un service par
-  attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), le préchargement `with_attached_*`, un
+  attachement (`service:` est refusé&nbsp;; un seul service garde tous les blobs), un
   attachement affecté par les attributs de `new` ou `update`.
   Les id signés sont ceux du framework, pas ceux de Rails (une URL faite par
   Rails ne se résout pas ici). La migration ne met pas de clé étrangère sur

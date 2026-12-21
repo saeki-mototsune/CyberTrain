@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 745bbae139a53769c969ef7ad3f29e5abeaea68cd890403acf534cbbe55da0a5
+source_sha256: 3ab499481dcd61cd5e569ea2220778560b918806cd4c47d1a236e021e829c969
 ---
 # 附加文件与富文本
 
@@ -50,7 +50,8 @@ user.avatar.purge            # the attachment, the blob and the file
 - `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
 - blob 会像 Rails 的分析器那样被分析：PNG、JPEG、GIF 或 WebP 图片的 `metadata` 为 `{"identified":true,"width":640,"height":480,"analyzed":true}`，其他文件为 `{"identified":true,"analyzed":true}`。尺寸在保存文件时从图片头部读取，不需要 libvips；JPEG 的 EXIF 方向会被应用，所以竖拍的照片按显示的样子报告尺寸。直接上传的文件在附加时分析。`width` 和 `height` 对应 Rails 的 `metadata[:width]` 和 `metadata[:height]`（不是图片时为 0）；`metadata` 是 JSON 文本。视频、音频和 PDF 不读取时长或页数。
-- （暂）不提供：每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、`with_attached_*` 预加载、以及通过 `new` 或 `update` 的属性赋值附件。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
+- `User.with_attached_avatar`（以及 `with_attached_photos`，也可用于关系：`User.where(...).with_attached_photos`）多用一次查询就加载所有记录的附件和 blob，因此列出带头像的用户的页面不会每个用户查询一次。它在 `includes` 预加载的地方预加载（`to_a`、`each`），不在 `first` 或 `find` 中；`includes(avatar_attachment: :blob)` 不被识别，请使用 `with_attached_*`。之后附加、赋值或清除会更新预加载的列表；`reload` 会丢弃它。
+- （暂）不提供：每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）、以及通过 `new` 或 `update` 的属性赋值附件。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
 
 ## 图片变体

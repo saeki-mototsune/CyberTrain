@@ -311,6 +311,58 @@ module Cybertrain
       list
     end
 
+    # The attachments `name` of every record in `ids` holds, by record id,
+    # oldest first: what `with_attached_avatar` (or `includes(:avatar_attachment)`)
+    # preloads (docs/design.md D184), one query per chunk of ids. Every id
+    # is a key, an empty Array for a record with none.
+    # @param record_type [String]
+    # @param ids [Array<Integer>]
+    # @param name [String]
+    # @return [Hash{Integer => Array<Storage::Attachment>}]
+    # @api private
+    def self.attachments_by_record(record_type, ids, name)
+      out = { 0 => Array.new(0) { Attachment.none } }
+      out.delete(0)
+      ids.each { |id| out[id] = Array.new(0) { Attachment.none } unless out.key?(id) }
+      step = DB.with { |c| c.variable_limit } - 2
+      step = 1 if step < 1
+      at = 0
+      while at < ids.size
+        chunk = ids[at, step]
+        at += step
+        marks = Array.new(chunk.size) { "?" }.join(", ")
+        sql = "SELECT a.id AS attachment_id, a.record_id, b.id AS blob_id, b.#{q("key")} AS blob_key, b.filename, " \
+              "b.content_type, b.byte_size, b.checksum, b.metadata FROM active_storage_attachments a " \
+              "JOIN active_storage_blobs b ON b.id = a.blob_id " \
+              "WHERE a.record_type = ? AND a.name = ? AND a.record_id IN (#{marks}) ORDER BY a.id"
+        binds = Cast.binds(record_type, name)
+        chunk.each { |id| binds << id }
+        rows = DB.with { |c| c.execute(sql, binds) }
+        rows.each do |row|
+          record_id = Cast.int(row["record_id"])
+          list = out[record_id]
+          next if list.nil?
+
+          blob = Blob.new(Cast.int(row["blob_id"]), Cast.str(row["blob_key"]), Cast.str(row["filename"]),
+                          Cast.str(row["content_type"]), Cast.int(row["byte_size"]), Cast.str(row["checksum"]),
+                          Cast.str(row["metadata"]))
+          list << Attachment.loaded(record_type, record_id, name, Cast.int(row["attachment_id"]), blob)
+        end
+      end
+      out
+    end
+
+    # The has_one_attached reader of a record whose attachment was
+    # preloaded: the one attachment, or an empty slot kept in the list, so
+    # that `attach` on it is seen by the next read.
+    # @param list [Array<Storage::Attachment>] the record's preloaded list
+    # @return [Storage::Attachment]
+    # @api private
+    def self.preloaded_one(record_type, record_id, name, list)
+      list << Attachment.slot(record_type, record_id, name) if list.empty?
+      list[0]
+    end
+
     # What `avatar = file` keeps until the save: the file, or nothing
     # (`avatar = nil` removes the attachment at the save).
     # @param file [UploadedFile, nil]

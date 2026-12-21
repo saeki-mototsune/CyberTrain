@@ -4,6 +4,10 @@
 # assignment (`avatar = file`) is kept until the save, which attaches it
 # (Model#save_attachments__storage), and a destroy purges the files
 # (Model#purge_attachments__storage) unless `dependent: false`.
+# `with_attached_avatar` (D184) preloads the attachments of every record a
+# relation loads, as `includes(:avatar_attachment)` does in Rails: the
+# Relation's preload_association fills each record's list through
+# `avatar_attachment_preload!`, which the reader then answers from.
 module Cybertrain
   module Gen
     module AttachmentEmitter
@@ -18,7 +22,46 @@ module Cybertrain
         list.each do |a|
           src << "    @#{a.name}__attached = Array.new(0) { Cybertrain::UploadedFile.blank }\n"
           src << "    @#{a.name}__assigned = false\n"
+          src << "    @#{a.name}__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }\n"
+          src << "    @#{a.name}__is_preloaded = false\n"
         end
+        src
+      end
+
+      # Rails' association name behind an attachment: `avatar_attachment`,
+      # `photos_attachments`.
+      def self.association_name(a) = a.many ? "#{a.name}_attachments" : "#{a.name}_attachment"
+
+      # The Relation's `with_attached_<name>` chain methods.
+      def self.relation_methods(list)
+        src = +""
+        src << "\n" unless list.empty?
+        list.each { |a| src << "  def with_attached_#{a.name} = (add_include(:#{association_name(a)}); self)\n" }
+        src
+      end
+
+      # The `when` arms of the Relation's preload_association: one query
+      # per chunk of ids (Storage.attachments_by_record), each record given
+      # its list.
+      def self.preload_branches(list)
+        src = +""
+        list.each do |a|
+          src << "    when :#{association_name(a)}\n"
+          src << "      ids = Array.new(0) { 0 }\n"
+          src << "      records.each { |r| ids << r.id }\n"
+          src << "      found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, \"#{a.name}\")\n"
+          src << "      records.each do |r|\n"
+          src << "        list = found[r.id]\n"
+          src << "        r.#{association_name(a)}_preload!(list) unless list.nil?\n"
+          src << "      end\n"
+        end
+        src
+      end
+
+      # The lines reset_association_caches (Model#reload) runs.
+      def self.reset_lines(list)
+        src = +""
+        list.each { |a| src << "    @#{a.name}__is_preloaded = false\n" }
         src
       end
 
@@ -29,12 +72,26 @@ module Cybertrain
         src = +"\n"
         list.each do |a|
           if a.many
-            src << "  def #{a.name} = Cybertrain::Storage::Attachments.new(base_model_name__sti, id, \"#{a.name}\")\n"
+            src << "  def #{a.name}\n"
+            src << "    if @#{a.name}__is_preloaded\n"
+            src << "      return Cybertrain::Storage::Attachments.preloaded(base_model_name__sti, id, \"#{a.name}\", " \
+                   "@#{a.name}__preloaded)\n"
+            src << "    end\n"
+            src << "\n"
+            src << "    Cybertrain::Storage::Attachments.new(base_model_name__sti, id, \"#{a.name}\")\n"
+            src << "  end\n"
             src << "\n"
             src << "  def #{a.name}=(files)\n"
             src << "    @#{a.name}__attached = Cybertrain::Storage.pending_list(files)\n"
           else
-            src << "  def #{a.name} = Cybertrain::Storage.one(base_model_name__sti, id, \"#{a.name}\")\n"
+            src << "  def #{a.name}\n"
+            src << "    if @#{a.name}__is_preloaded\n"
+            src << "      return Cybertrain::Storage.preloaded_one(base_model_name__sti, id, \"#{a.name}\", " \
+                   "@#{a.name}__preloaded)\n"
+            src << "    end\n"
+            src << "\n"
+            src << "    Cybertrain::Storage.one(base_model_name__sti, id, \"#{a.name}\")\n"
+            src << "  end\n"
             src << "\n"
             src << "  def #{a.name}=(file)\n"
             src << "    @#{a.name}__attached = Cybertrain::Storage.pending_of(file)\n"
@@ -42,12 +99,21 @@ module Cybertrain
           src << "    @#{a.name}__assigned = true\n"
           src << "  end\n"
           src << "\n"
+          src << "  def #{association_name(a)}_preload!(list)\n"
+          src << "    @#{a.name}__preloaded = list\n"
+          src << "    @#{a.name}__is_preloaded = true\n"
+          src << "    nil\n"
+          src << "  end\n"
+          src << "\n"
+          src << "  def self.with_attached_#{a.name} = all.with_attached_#{a.name}\n"
+          src << "\n"
         end
         src << "  def save_attachments__storage\n"
         list.each do |a|
           src << "    if @#{a.name}__assigned\n"
           src << "      @#{a.name}__assigned = false\n"
           src << "      Cybertrain::Storage.save_pending(base_model_name__sti, id, \"#{a.name}\", @#{a.name}__attached)\n"
+          src << "      @#{a.name}__is_preloaded = false\n"
           src << "      @#{a.name}__attached = Array.new(0) { Cybertrain::UploadedFile.blank }\n"
           src << "    end\n"
         end

@@ -211,4 +211,50 @@ test "a template: attached?, url_for, image_tag, rails_blob_path and the photos"
   assert_equal "2", render_with(user, "<%= user.photos.size %>")
 end
 
+def statements = Cybertrain::DB.with { |c| c.statements_run }
+
+test "with_attached_* preloads every record's attachments in one statement per name (D184)" do
+  Cybertrain::DB.with { |c| c.exec_script("DELETE FROM active_storage_attachments; DELETE FROM users;") }
+  ann = User.create!(name: "pa")
+  ann.avatar.attach(io: "a", filename: "a.txt")
+  ann.photos.attach(io: "p1", filename: "1.txt")
+  ann.photos.attach(io: "p2", filename: "2.txt")
+  User.create!(name: "pb")
+  before = statements
+  users = User.with_attached_avatar.with_attached_photos.order(id: :asc).to_a
+  assert_equal 3, statements - before
+  before = statements
+  assert_equal ["a.txt", ""], users.map { |u| u.avatar.filename }
+  assert_equal [true, false], users.map { |u| u.avatar.attached? }
+  assert_equal [2, 0], users.map { |u| u.photos.count }
+  assert_equal ["1.txt", "2.txt"], users[0].photos.to_a.map { |p| p.filename }
+  assert_equal "p2", users[0].photos.blobs[1].download
+  assert_equal 0, statements - before
+  # A where on the relation keeps the preload.
+  assert_equal 1, User.where(name: "pa").with_attached_avatar.first.avatar.byte_size
+end
+
+test "a preloaded record sees what is attached, assigned or purged after the preload" do
+  Cybertrain::DB.with { |c| c.exec_script("DELETE FROM active_storage_attachments; DELETE FROM users;") }
+  User.create!(name: "pc")
+  user = User.with_attached_avatar.with_attached_photos.to_a[0]
+  refute user.avatar.attached?
+  user.avatar.attach(io: "new", filename: "n.txt")
+  assert_equal "n.txt", user.avatar.filename
+  user.photos.attach(io: "x", filename: "x.txt")
+  assert_equal 1, user.photos.count
+  user.photos.purge
+  assert_equal 0, user.photos.count
+  user.avatar = Cybertrain::UploadedFile.new("up.txt", "text/plain", "up")
+  user.save!
+  assert_equal "up.txt", user.avatar.filename
+  user.avatar.purge
+  refute user.avatar.attached?
+  # reload reads the rows again.
+  other = User.with_attached_avatar.where(id: user.id).to_a[0]
+  user.avatar.attach(io: "again", filename: "g.txt")
+  refute other.avatar.attached?
+  assert_equal "g.txt", other.reload.avatar.filename
+end
+
 Cybertrain::Test.run!

@@ -36,6 +36,23 @@ class DocumentRelation < Cybertrain::Relation
     ""
   end
 
+  def preload_association(name, records)
+    return nil if records.empty?
+
+    case name
+    when :file_attachment
+      ids = Array.new(0) { 0 }
+      records.each { |r| ids << r.id }
+      found = Cybertrain::Storage.attachments_by_record(records[0].base_model_name__sti, ids, "file")
+      records.each do |r|
+        list = found[r.id]
+        r.file_attachment_preload!(list) unless list.nil?
+      end
+    end
+    nil
+  end
+
+  def with_attached_file = (add_include(:file_attachment); self)
 end
 
 class Document < Cybertrain::Model
@@ -62,6 +79,8 @@ class Document < Cybertrain::Model
     @title__saved_was = @title__was
     @file__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     @file__assigned = false
+    @file__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
+    @file__is_preloaded = false
     assign_attributes(attrs) unless attrs.empty?
   end
 
@@ -256,6 +275,11 @@ class Document < Cybertrain::Model
                                   ENCRYPTED_COLUMNS)
   end
 
+  def reset_association_caches
+    @file__is_preloaded = false
+    nil
+  end
+
   def read_association(name) = nil
 
   def call_view_method(name)
@@ -291,17 +315,32 @@ class Document < Cybertrain::Model
     false
   end
 
-  def file = Cybertrain::Storage.one(base_model_name__sti, id, "file")
+  def file
+    if @file__is_preloaded
+      return Cybertrain::Storage.preloaded_one(base_model_name__sti, id, "file", @file__preloaded)
+    end
+
+    Cybertrain::Storage.one(base_model_name__sti, id, "file")
+  end
 
   def file=(file)
     @file__attached = Cybertrain::Storage.pending_of(file)
     @file__assigned = true
   end
 
+  def file_attachment_preload!(list)
+    @file__preloaded = list
+    @file__is_preloaded = true
+    nil
+  end
+
+  def self.with_attached_file = all.with_attached_file
+
   def save_attachments__storage
     if @file__assigned
       @file__assigned = false
       Cybertrain::Storage.save_pending(base_model_name__sti, id, "file", @file__attached)
+      @file__is_preloaded = false
       @file__attached = Array.new(0) { Cybertrain::UploadedFile.blank }
     end
     nil

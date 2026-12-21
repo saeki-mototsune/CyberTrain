@@ -271,13 +271,13 @@ module Cybertrain
       # (nested includes, D95: preload_nested_tail). No statement for no
       # records. The Hashes are seeded with the concrete types (NOTES rule
       # 9). "" without associations (the base stub).
-      def self.emit_preload_association(plans)
-        return "" if plans.empty?
+      def self.emit_preload_association(plans, attachment_branches = "")
+        return "" if plans.empty? && attachment_branches.empty?
 
         src = +"  def preload_association(name, records)\n"
         src << "    return nil if records.empty?\n"
         src << "\n"
-        src << "    step = Cybertrain::DB.with { |c| c.variable_limit }\n"
+        src << "    step = Cybertrain::DB.with { |c| c.variable_limit }\n" unless plans.empty?
         src << "    case name\n"
         plans.each do |plan|
           src << "    when :#{plan.name}\n"
@@ -289,6 +289,7 @@ module Cybertrain
             src << (plan.kind == :belongs_to ? preload_parents(plan) : preload_children(plan))
           end
         end
+        src << attachment_branches
         src << "    end\n"
         src << "    nil\n"
         src << "  end\n"
@@ -734,8 +735,8 @@ module Cybertrain
 
       # `reset_association_caches`, which Model#reload calls: every cache
       # back to empty. "" without associations (the base method's nil).
-      def self.emit_reset_association_caches(plans)
-        return "" if plans.empty?
+      def self.emit_reset_association_caches(plans, attachment_lines = "")
+        return "" if plans.empty? && attachment_lines.empty?
 
         src = +"  def reset_association_caches\n"
         plans.each do |plan|
@@ -746,6 +747,7 @@ module Cybertrain
             src << "    #{n}_loaded = false\n    #{n}_record = nil\n"
           end
         end
+        src << attachment_lines
         src << "    nil\n  end\n\n"
         src
       end
