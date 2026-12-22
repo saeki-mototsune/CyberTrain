@@ -44,7 +44,7 @@ module Cybertrain
     class ControllerInfo
       attr_reader :file, :class_name, :superclass_name, :ivars, :callbacks,
                   :includes, :include_positions, :rescue_positions, :include_lines,
-                  :method_names, :module_prefix, :helper_methods, :defs, :def_errors, :layouts,
+                  :method_names, :module_prefix, :helper_methods, :helper_method_lines, :defs, :def_errors, :layouts,
                   :rate_limit_refs
 
       # includes: the module names of the class's `include` lines, in the
@@ -57,7 +57,8 @@ module Cybertrain
       # class's instance `def`s. module_prefix: the modules around the
       # class line ("Admin"; "" at the top level).
       # helper_methods: the names of the class's `helper_method` lines,
-      # in order; defs: a HelperDef per instance `def` (its
+      # in order, each once, and helper_method_lines the line of each;
+      # defs: a HelperDef per instance `def` (its
       # parameters when HelperScan.parse_def reads them, else the name and
       # line); def_errors: per def, HelperScan's message when it could not
       # read the parameters ("" when it could), so a helper_method naming
@@ -80,6 +81,7 @@ module Cybertrain
         @method_names = method_names
         @module_prefix = module_prefix
         @helper_methods = Array.new(0) { "" }
+        @helper_method_lines = Array.new(0) { 0 }
         @defs = HelperScan.no_helper_defs
         @def_errors = Array.new(0) { "" }
         @layouts = ControllerScan.no_layout_decls
@@ -173,6 +175,7 @@ module Cybertrain
         include_lines = Array.new(0) { 0 }
         method_names = Array.new(0) { "" }
         helper_methods = Array.new(0) { "" }
+        helper_method_lines = Array.new(0) { 0 }
         defs = HelperScan.no_helper_defs
         def_errors = Array.new(0) { "" }
         layouts = ControllerScan.no_layout_decls
@@ -226,6 +229,7 @@ module Cybertrain
               include_lines = Array.new(0) { 0 }
               method_names = Array.new(0) { "" }
               helper_methods = Array.new(0) { "" }
+              helper_method_lines = Array.new(0) { 0 }
               defs = HelperScan.no_helper_defs
               def_errors = Array.new(0) { "" }
               layouts = ControllerScan.no_layout_decls
@@ -253,7 +257,12 @@ module Cybertrain
               method_names << dm[1].to_s
               defs << def_at(file, lines, number, def_errors)
             end
-            helper_method_names(line).each { |n| helper_methods << n unless helper_methods.include?(n) }
+            helper_method_names(line).each do |n|
+              next if helper_methods.include?(n)
+
+              helper_methods << n
+              helper_method_lines << number
+            end
             rate_limit_refs_at(file, lines, number).each do |ref|
               rate_limit_refs << ref
               n = ref.rate_limit_method
@@ -278,6 +287,7 @@ module Cybertrain
         info = ControllerInfo.new(file, class_name, superclass_name, ivars, callbacks, includes, include_positions,
                                   rescue_positions, include_lines, method_names, prefix)
         helper_methods.each { |n| info.helper_methods << n }
+        helper_method_lines.each { |n| info.helper_method_lines << n }
         defs.each { |d| info.defs << d }
         def_errors.each { |e| info.def_errors << e }
         layouts.each { |d| info.layouts << d }
@@ -559,6 +569,22 @@ module Cybertrain
           rest = rest[s.end(0), rest.size - s.end(0)].to_s
         end
         names
+      end
+
+      # Keeps file order but moves each class after its superclass, so the
+      # file is loadable top to bottom (CRuby needs the superclass defined).
+      def self.parents_first(infos)
+        pending = infos.dup
+        ordered = []
+        until pending.empty?
+          ready = pending.select { |i| ConcernScan.controller_named(pending, i.superclass_name).nil? }
+          ready = pending.dup if ready.empty?   # a cycle: give up on ordering
+          ready.each do |i|
+            ordered << i
+            pending.delete(i)
+          end
+        end
+        ordered
       end
     end
   end

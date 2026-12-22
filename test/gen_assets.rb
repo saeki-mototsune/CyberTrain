@@ -270,6 +270,17 @@ test "an asset that goes back to an older digest reuses or rewrites that file" d
   Cybertrain::Gen::AssetsEmitter.sync_public(TMP, scan_now).each { |line| puts line }
 end
 
+test "an asset whose path would leave public/assets is refused before anything is written" do
+  files = [Cybertrain::Gen::AssetFile.new("new.txt", "app/assets/images/new.txt", ""),
+           Cybertrain::Gen::AssetFile.new("../escaped.txt", "app/assets/images/../escaped.txt", "")]
+  files.each { |f| f.assign_body("new\n") }
+  before = public_snapshot
+  message = assert_raises("ArgumentError") { Cybertrain::Gen::AssetsEmitter.sync_public(TMP, files) }
+  assert_equal "asset app/assets/images/../escaped.txt: refusing to write outside public/assets", message
+  # new.txt, which comes first in the list, was not written either.
+  assert_equal before, public_snapshot
+end
+
 test "a manifest line naming a path outside public/assets deletes nothing" do
   File.write("#{TMP}/outside.txt", "keep me\n")
   Cybertrain::Gen::AssetsEmitter.sync_public(TMP, scan_now).each { |line| puts line }
@@ -347,7 +358,7 @@ test "the build digest changes with an asset, the import map or the embedded vie
   refute base == Cybertrain::Gen::AssetsEmitter.build_digest_of(files, fewer, "")
   refute base == Cybertrain::Gen::AssetsEmitter.build_digest_of(files[1, files.size - 1].to_a, pins, "")
   # an --embed-views run hands its gen/views.rb to the digest
-  refute Cybertrain::Gen::Runner.assets_output(TMP, true, "embedded views") == Cybertrain::Gen::Runner.assets_source(TMP)
+  refute Cybertrain::Gen::Runner.assets_output(TMP, files, "embedded views") == Cybertrain::Gen::Runner.assets_source(TMP)
 end
 
 test "an application with no assets gets an empty table" do

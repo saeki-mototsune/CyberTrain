@@ -201,12 +201,12 @@ end
 
 test "a model concern's class_methods name may not be a scope or a model class method; an instance method's is fine" do
   scoped = Cybertrain::Gen::ModelScan.scan_source("app/models/doc.rb", "class Doc\n  include Paged\n  scope :recent, -> { order(id: :desc) }\nend\n", tmp_concerns)
-  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ConcernsEmitter.emit_models([scoped], tmp_concerns) }
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ConcernValidation.check_model_concerns([scoped], tmp_concerns) }
   assert_equal "app/models/concerns/paged.rb:5: class_methods def recent: Doc, which includes Paged, has scope :recent " \
                "(app/models/doc.rb:3), and both would define Doc.recent; rename one", msg
   # Without the scope, `where` is the next name refused: every model has it.
   plain = Cybertrain::Gen::ModelScan.scan_source("app/models/doc.rb", "class Doc\n  include Paged\nend\n", tmp_concerns)
-  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ConcernsEmitter.emit_models([plain], tmp_concerns) }
+  msg = assert_raises("ArgumentError") { Cybertrain::Gen::ConcernValidation.check_model_concerns([plain], tmp_concerns) }
   assert_equal "app/models/concerns/paged.rb:6: class_methods def where: every model and Relation already has where " \
                "(Cybertrain::Model, Cybertrain::Relation); a forwarder would replace it in Doc, so rename it", msg
   info = Cybertrain::Gen::ModelScan.scan_source("app/models/doc.rb", "class Doc\n  include Tracked\n\n  def recent = 0\nend\n", tmp_concerns)
@@ -214,9 +214,9 @@ test "a model concern's class_methods name may not be a scope or a model class m
   # Doc#recent, and slug_sane, an instance method of its concern Tracked.
   assert_includes info.defined_methods, "recent"
   assert_includes info.defined_methods, "slug_sane"
-  assert_nil Cybertrain::Gen::ConcernsEmitter.check_model_class_method(info, paged, "recent", 5)
-  assert_nil Cybertrain::Gen::ConcernsEmitter.check_model_class_method(info, paged, "slug_sane", 5)
-  assert_nil Cybertrain::Gen::ConcernsEmitter.check_model_class_method(info, paged, "per_page", 7)
+  assert_nil Cybertrain::Gen::ConcernValidation.check_model_class_method(info, paged, "recent", 5)
+  assert_nil Cybertrain::Gen::ConcernValidation.check_model_class_method(info, paged, "slug_sane", 5)
+  assert_nil Cybertrain::Gen::ConcernValidation.check_model_class_method(info, paged, "per_page", 7)
   # Compiled, on the fixture: Visible's class_methods has summary, which
   # Post defines as an instance method.
   assert_equal "posts", Post.summary

@@ -126,7 +126,7 @@ test "nested concerns expand depth first; a cycle is refused by name" do
   a = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/a.rb", "module A\n  extend ActiveSupport::Concern\n  include B\nend\n")
   b = Cybertrain::Gen::ConcernScan.scan_source("app/controllers/concerns/b.rb", "module B\n  extend ActiveSupport::Concern\n  include A\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ConcernScan.expand(["A"], [a, b]) }
-  assert_equal "concern cycle: A includes B includes A", msg
+  assert_equal "app/controllers/concerns/b.rb:3: concern cycle: A includes B includes A", msg
 end
 
 test "a concern included by an ancestor and again is expanded once" do
@@ -192,7 +192,7 @@ test "include A, B splices B first, as Ruby includes B first" do
                        "  before_action :from_b\n  concern_insert_done\n  # A (include A at app/controllers/both_controller.rb:2)\n" \
                        "  concern_insert_at(1, 0)\n  before_action :from_a\n  concern_insert_done\nend\n"
   # A's shared is on line 8, B's on line 9.
-  assert_equal 8, Cybertrain::Gen::ControllersEmitter.helper_def(both, [app, both], [a, b], "shared").line
+  assert_equal 8, Cybertrain::Gen::ControllerValidation.helper_def(both, [app, both], [a, b], "shared").line
 end
 
 test "prepend_before_action is not a callback declaration" do
