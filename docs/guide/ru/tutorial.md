@@ -1,5 +1,5 @@
 ---
-source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
+source_sha256: 097a775d9bda63023a0db03ec6dedd78f35d4ed250e24125d7b22000713fec2d
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -311,9 +311,10 @@ end
 > [!RULE] Правило Spinel: колбэки
 > ### Колбэки получают контроллер явно
 >
-> Для сохранённого блока нет `instance_exec`, поэтому колбэк-блок получает
-> контроллер (или запись) как аргумент: `before_action { |c| c.do_thing }`, а не
-> `before_action { do_thing }`. Действия и колбэки вызываются по их буквальному
+> Колбэк-блок получает контроллер (или запись) как аргумент:
+> `before_action { |c| c.do_thing }`, а не `before_action { do_thing }`. Rails
+> выполняет блок от имени контроллера через `instance_exec`; под Spinel
+> `@article` в таком блоке читался бы как nil, без ошибки. Действия и колбэки вызываются по их буквальному
 > имени, никогда через `send`.
 
 Скаффолд создаёт полный контроллер, включая также `index`, `show`, `edit`,
@@ -638,7 +639,8 @@ end
 >
 > В представлении `article.comments.size` отвечает по предзагруженным
 > комментариям. Рельсовый `where(created_at: from..)` здесь пишется как
-> `where_between`, потому что Spinel не строит Range из Time ([Условия и
+> `where_between`, потому что Range в Hash для `where` принимает концы
+> Integer ([Условия и
 > поиск](models.md#conditions-and-finders)).
 
 <!-- step 12 #test stage: Сборка · `cybertrain test` -->

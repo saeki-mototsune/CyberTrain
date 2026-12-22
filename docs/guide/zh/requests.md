@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 724ff5b3b0f90c3b09f4b280e148c2093a38123c5bfedbf12733ac012e5bd833
+source_sha256: 90b6bf3c6095f6ac83b041fd58c51e16b1e3d41bb752cbc912d9cdba72051184
 ---
 # 请求
 
@@ -8,7 +8,7 @@ source_sha256: 724ff5b3b0f90c3b09f4b280e148c2093a38123c5bfedbf12733ac012e5bd833
 
 ## 路由
 
-`config/routes.rb` 使用 Rails 的路由 DSL；`spin run gen` 执行它并写出 `gen/routes.rb`（路由表、分发器和 `*_path` / `*_url` 辅助方法）。顶层的调用不需要接收者；嵌套的块要写出传给它的接收者，因为 Spinel 只会在没有接收者的情况下执行 `Routes.draw` 的顶层：
+`config/routes.rb` 使用 Rails 的路由 DSL；`spin run gen` 执行它并写出 `gen/routes.rb`（路由表、分发器和 `*_path` / `*_url` 辅助方法）。顶层的调用不需要接收者；嵌套的块要写出传给它的接收者，因为只有 `Routes.draw` 的顶层以映射器作为 `self` 运行：
 
 ```ruby
 Cybertrain::Routes.draw do

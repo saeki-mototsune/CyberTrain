@@ -103,8 +103,8 @@ writes a class file and a test for it.
   Anything else, a class of the test harness included, stops `spin run
   gen`, as in
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`:
-  under Spinel a `rescue` naming a class the program does not define can
-  swallow every exception. examples/blog's `NotifyCommentJob` discards a
+  left to run, such a line is a `NameError` when the job first fails.
+  examples/blog's `NotifyCommentJob` discards a
   job whose comment was deleted and retries anything else:
 
   ```ruby
@@ -270,10 +270,11 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   time; each run is wrapped in a rescue that logs `ERROR [schedule:name]
   Scheduled task "name" failed: ...`, reports it, and the loop goes on. The
   block takes no arguments, and `self` in it is not the scheduler: the
-  scheduler calls the block it stored, and Spinel refuses `instance_exec` of
-  a stored block (spikes/NOTES.md rule 2). A SQLite call holds its OS worker until it
-  returns: with `SPINEL_WORKERS=1` (the default) a long query stalls every
-  request, and every other thread, for as long. Give a task with real work a
+  scheduler calls the block it stored without changing its `self`. Reading
+  the rows of a SQLite query after the first holds the OS worker: with
+  `SPINEL_WORKERS=1` (the default) a query slow to produce them stalls every
+  request, and every other thread, for as long (a write, or the wait for the
+  first row, does not). Give a task with real work a
   job (`job:`, or `Job.enqueue` from the block), and batch big work (a
   thousand rows per run, one job per item). `Cybertrain::Scheduler.last_tick`
   is the epoch second of the last tick, for a health check of your own.
@@ -656,7 +657,7 @@ end
 
 | Rake | CyberTrain |
 | --- | --- |
-| `args.email` | `args[:email]`: Spinel has no `method_missing` |
+| `args.email` | `args[:email]`: there is no reader per argument |
 | `=> :environment` loads the application | Accepted and ignored: the application is always loaded |
 | `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`, or `./<app> user:admin[a@b.c]` |
 | `rake -T` | `./<app> -T` |
@@ -709,10 +710,9 @@ is emptied; it prints the size on disk (database plus WAL) before and after.
 run it when the application is quiet. If a reader keeps the checkpoint from
 finishing it says so, and the WAL shrinks at a later checkpoint.
 
-**Run backups outside the server.** A SQLite call holds its OS worker until
-it returns, so a large `VACUUM INTO` on a `Scheduler` task would stall
-requests (with `SPINEL_WORKERS=1`, all of them) for as long as the copy
-takes. Run the command from cron or a systemd timer instead, as a separate
+**Run backups outside the server.** A large `VACUUM INTO` on a `Scheduler` task
+would hold one of the pool's connections, and the thread every other
+scheduled task runs on, for as long as the copy takes. Run the command from cron or a systemd timer instead, as a separate
 process:
 
 ```sh

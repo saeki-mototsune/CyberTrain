@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
+source_sha256: 3b5c7f30fd2061f7dd216f88844735523e6948b03049b50f132832f559b26154
 ---
 # Модели и база данных
 
@@ -416,16 +416,12 @@ Time.current.in_time_zone.hour       # => час в Time.zone
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | То же |
 
-- Range в Hash для `where` принимает концы Integer. При компиляции
-  закреплённой версией Spinel Range из Time или Date вызывает `TypeError`
-  там, где он строится, а Range из Float не распознаётся как Range
-  (сокращённые программы; spikes/NOTES.md, правило 86), поэтому такие
-  границы идут через `where_between`, чьи границы Time и Date сравниваются
+- Range в Hash для `where` принимает концы Integer. Границы
+  Time, Date, Float и String идут через `where_between`, чьи границы Time и
+  Date сравниваются
   как хранимый текст (который упорядочен так же, как моменты времени, и
   совпадает с текстом, который хранит Rails:
   [Дата-время и `db normalize`](#datetimes-and-db-normalize)).
-  Range из String в тех же программах распознаётся, но `where` написан для
-  концов Integer: границы String тоже передавайте в `where_between`.
 - Строковое условие заключается в скобки, так что `OR` в нём остаётся
   внутри. Его binds — скаляры: `where("id IN (?)", ids)` выбрасывает
   исключение; пишите `where(id: ids)`.
@@ -512,8 +508,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # также sum_float
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- Каждый из них типизирован, потому что у метода Spinel один тип возвращаемого
-  значения: `pluck_str` / `pluck_int` / `pluck_float` читают только один
+- Имя каждого из них называет тип ответа: `pluck_str` / `pluck_int` / `pluck_float` читают только один
   столбец, `sum_int` / `sum_float` суммируют один, а `count_by` возвращает
   `Hash{String => Integer}`.
 - Значения `update` у `upsert` и выражение `count_by_sql` — это текст SQL, как
@@ -795,8 +790,8 @@ end
   with nil failed», как в Rails.
 
 Rails определяет `email_confirmation`, а также `terms_of_service`, если это
-не столбец, во время работы программы. Spinel так не умеет, поэтому
-`spin run gen` пишет для них `attr_accessor` (String или nil, доступный
+не столбец, во время работы программы. Здесь
+`spin run gen` заранее пишет для них `attr_accessor` (String или nil, доступный
 через `read_attribute`, `write_attribute` и `Signup.new(params)`), если в
 таблице нет такого столбца и файл модели не определяет читающий метод. Как
 и с другими объявлениями, которые читает gen, после изменения такой строки
@@ -881,8 +876,8 @@ end
 
 `Cybertrain::RecordValidator` и `Cybertrain::EachValidator` — это
 `ActiveModel::Validator` и `ActiveModel::EachValidator` из Rails (имя
-`Cybertrain::Validator` занято встроенными правилами). Spinel не умеет
-находить класс по имени во время работы программы, поэтому gen читает
+`Cybertrain::Validator` занято встроенными правилами). Rails находит
+класс по имени во время работы программы; здесь gen читает
 строки `validates_with` и ключи строк `validates`, не являющиеся
 встроенными правилами (`email:` означает `EmailValidator`), и пишет вызовы
 в сгенерированную модель: `EmailValidator.new({ attributes: [:email]
@@ -1267,7 +1262,7 @@ end
 
 - Исключение называется `Cybertrain::DB::Rollback`, а не `ActiveRecord::Rollback`. Как и в Rails, возбуждённое во вложенном вызове без `requires_new: true`, оно там же поглощается и ничего не откатывает.
 - Запись, сохранённая внутри откатанной точки сохранения, всё равно получает колбэки `after_commit`, когда фиксируется внешняя транзакция.
-- `c.transaction { }` нельзя вызвать на переданном `c` под Spinel: вкладывайте `DB.transaction` или используйте форму без блока ниже.
+- `c.transaction { }` на переданном `c` возвращает nil, а не значение блока, и выпускает `Cybertrain::DB::Rollback` наружу: вкладывайте `DB.transaction` или используйте форму без блока ниже.
 - `DB.transaction`, вызванный внутри блока `DB.with` (который транзакцией не является), берёт второе соединение: в пуле из одного соединения (включая `:memory:`) он после этого ждёт вечно. Сначала откройте транзакцию и выполняйте работу внутри неё.
 - Не перехватывайте ошибку базы данных внутри блока, чтобы продолжить работу. После «database or disk is full», ошибки ввода-вывода или тайм-аута ожидания блокировки SQLite может сама откатить всю транзакцию. Тогда каждый следующий оператор в блоке возбуждает `Cybertrain::DB::Error` («the enclosing transaction is no longer open») вместо того, чтобы зафиксироваться сам по себе, а в конце блока исключение возбуждает и транзакция. Дайте ошибке выйти из блока и при необходимости повторите всю транзакцию. С транзакцией, открытой через `c.exec_script("BEGIN")`, обращаются так же, пока её не завершат `COMMIT`, `END` или `ROLLBACK`; `ROLLBACK` в этом случае ничего не делает и завершается успешно, потому что SQLite уже откатила транзакцию.
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
+source_sha256: 36b4d178c0d5df91a366d85c82c4110dd70d5b43ca9cd245921e4975127db960
 ---
 # アプリをテストする
 
@@ -100,7 +100,7 @@ test/models/article_test.rb
 3 tests, 6 assertions, 1 failure
 ```
 
-ファイルごとに見出し、テストごとに 1 行、最後に合計を出し、所要時間は出しません。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムにはバックトレースがないので、失敗したアサーションの行はわかりません。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。Spinel では、本当のスタックオーバーフローは今もセグメンテーション違反でプロセスを終わらせます：ランナーに届くのは、コード自身が発生させた `SystemStackError` だけです。
+ファイルごとに見出し、テストごとに 1 行、最後に合計を出し、所要時間は出しません。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムのバックトレースには例外を発生させたフレームしか残らず、それはアサーションの中なので、失敗したアサーションの行はわかりません。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。本当のスタックオーバーフローも、コンパイルしたプログラムで CRuby と同じく `SystemStackError` を発生させます。
 
 引数：`-n NAME` はその名前またはメソッド名のテストを残し、`-n /TEXT/` は名前またはメソッド名に TEXT を素の文字列として含むテストを残します（`.`、`?`、`()` は文字そのものです）。`^ $ \ * + [ ] { } |` のどれかを含む TEXT は正規表現ではないので、終了ステータス 2 で拒否されます：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。ファイルやディレクトリはそのテストを残します。`FILE:LINE` は拒否され（`line filters are not supported; give the file, and -n for the name`）、`--` でオプションが終わります。どのテストも残らない絞り込みは、合計の前に `no test matched the filter` を出して 0 で終わります。`test/` 以下のファイルを加えたり消したりすると、プログラムはコンパイルし直されます。
 
@@ -261,7 +261,7 @@ message = assert_raises(Cybertrain::RecordNotFound) { Article.find(999) }
 assert_includes message, "999"
 ```
 
-- `assert_raises` はクラス（Minitest と同じくサブクラスも一致します）、String としてのクラス名の一部（`assert_raises("RecordNotFound")`）、または何も取らず（どの StandardError でも）、例外ではなく例外の**メッセージ**を返します：Rails で `error = assert_raises(X) { }` と書いて `error.message` を使うところでは、返ってくる String を使ってください。Spinel ではメソッドは 1 つの型しか返せず、テストが読むのはメッセージだからです。
+- `assert_raises` はクラス（Minitest と同じくサブクラスも一致します）、String としてのクラス名の一部（`assert_raises("RecordNotFound")`）、または何も取らず（どの StandardError でも）、例外ではなく例外の**メッセージ**を返します：Rails で `error = assert_raises(X) { }` と書いて `error.message` を使うところでは、返ってくる String を使ってください。
 - ブロックのアサーションはブロックの値ではなく nil を返します。
 - 提供しないもの：`assert_predicate`（計算された `send` が要ります：`assert article.valid?` と書いてください）、`assert_difference` の String の式（`eval` が要ります）、式の Array や Hash、ほかのアサーションのメッセージの引数。Minitest の `refute_*` の名前のうちあるのは `refute` だけです：`assert_not_equal`、`assert_not_nil` などの `assert_not_*` の形を書いてください。`refute_equal` を呼ぶと、定義しているものがないので、テストプログラムのビルドが止まります。
 
@@ -523,7 +523,7 @@ end
 
 ## ログとエラー報告のテスト
 
-レスポンスの `X-Request-Id` がリクエストの ID です。ログの行を読むには、テストが見たい処理の間だけ `Cybertrain.logger` に `StringIO` を渡し、後で `ensure` の中でロガーを戻します。これはブロックを取らない専用のヘルパーメソッドの中で行います（フレームワークは `rescue` と `ensure` を、yield するメソッドには置きません：spikes/NOTES.md のルール 45 と 50 で、以前の Spinel で記録されたものであり、ピン留めされたリリースでは確かめ直していません）：
+レスポンスの `X-Request-Id` がリクエストの ID です。ログの行を読むには、テストが見たい処理の間だけ `Cybertrain.logger` に `StringIO` を渡し、後で `ensure` の中でロガーを戻します。これはブロックを取らない専用のヘルパーメソッドの中で行います（フレームワークは `rescue` と `ensure` を、yield するメソッドには置きません：spikes/NOTES.md のルール 45 と 50 で、以前の Spinel で記録されたものです。縮小したプログラムは、ピン留めされたリリースでは CRuby と同じく動きます）：
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
+source_sha256: 593c47345e7e48b946dec413cfc413d150d5881cd72739fbeb7b5d12a92a989d
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -28,10 +28,10 @@ res.header("ETag")      # 名前の大文字小文字は問わない。res.heade
 res.body                # バイト列。チャンク形式は取り除かれている
 ```
 
-これがある理由：Spinel の `Net::HTTP` は、TLS ハンドシェイクと最初のバイト以降のすべての読み取りを、ブロッキングする C の呼び出しとして行います。そのそれぞれが、止まったエンドポイントが望むだけ長く OS のワーカーを占有し、デフォルトの `SPINEL_WORKERS=1` ではそれが Web サーバー全体です。`HttpClient` がネットワークでワーカーをブロックすることは決してありません：
+これがある理由：`Net::HTTP` は待ちのひとつひとつには上限を付けますが、リクエスト全体には付けず、URL が指すどのアドレスにも接続します。`HttpClient` はデッドラインを加え、公開されていない宛先を拒否します：
 
-- **すべての待ちに上限がある。** 接続（ノンブロッキングの connect。Spinel の `TCPSocket.new` は `connect_timeout:` を無視します）、TLS ハンドシェイクの各手順、各読み取り、各書き込みは最大 `timeout` 秒（デフォルトは 5）待ち、リクエスト全体では最大 `deadline` 秒（デフォルトは 15）待ちます。どちらかを過ぎると `HttpClient::TimeoutError` です。読み取りは `read_nonblock` で満たされるバイトバッファーを通るので、すでに受け取ったバイトを待つことはありません。
-- **名前解決はブロックする。** ランタイムには `getaddrinfo` のノンブロッキング版がありません：リクエストを行うスレッドは DNS を待ちます（通常は数ミリ秒ですが、リゾルバーが死んでいるとシステムのタイムアウト、1 回の試行につき約 5 秒かかることがあります）。デッドラインはその時間も数えますが、中断はできません。
+- **すべての待ちに上限がある。** 接続、TLS ハンドシェイクの各手順、各読み取り、各書き込みは最大 `timeout` 秒（デフォルトは 5）待ち、リクエスト全体では最大 `deadline` 秒（デフォルトは 15）待ちます。どちらかを過ぎると `HttpClient::TimeoutError` です。読み取りは `read_nonblock` で満たされるバイトバッファーを通るので、すでに受け取ったバイトを待つことはありません。
+- **名前解決は途中で打ち切られない。** リクエストを行うスレッドは DNS を待ちます（通常は数ミリ秒ですが、リゾルバーが死んでいるとシステムのタイムアウト、1 回の試行につき約 5 秒かかることがあります）。その間もほかのスレッドは動き続けます。デッドラインはその時間も数えますが、中断はできません。
 - **公開されていない宛先は拒否される。** 何かを送る前に：ループバック（`127.0.0.0/8`、`::1`）、プライベート（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）、リンクローカル（クラウドのメタデータサービスを含む `169.254/16`、`fe80::/10`）、未指定（`0.0.0.0/8`、`::`）、マルチキャスト、ブロードキャスト、CGNAT（`100.64/10`）、ドキュメント用とベンチマーク用の範囲、そしてそれらの IPv4 射影、NAT64、6to4 の形式です（`Cybertrain::Net::Address.blocked_reason`）。ホスト名は一度だけ解決され、解決されたアドレスがそのまま検査され、接続先になります（再び問い合わせることはありません）。そのため、プライベートなアドレスに解決される名前（`/etc/hosts` のエントリー、DNS リバインディング）も、リテラルと同じように拒否されます。TLS 証明書は引き続き名前に対して検証されます。検査はアドレスごとです：拒否されたアドレスはスキップされ、すべてのアドレスが拒否されたときにだけリクエストが失敗します。`HttpClient::BlockedAddressError` がその理由を伝えます。自分のネットワーク上のサービスや、テストでローカルのサーバーを呼び出すには、`config/app.rb` で `c.http_allow_private =
   true` を設定する（または `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`）か、`HttpClient.new` に `allow_private: true` を渡します。URL がユーザーから来る可能性があるときは、常に無効のままにしてください。
 - **解決されたすべてのアドレスを試す。** リゾルバーが返した順に、IPv6 も IPv4 も同じように試します：あるアドレスが拒否する、到達できない、リセットする、`timeout` 以内に応答しない場合は次のアドレスに接続し、そのすべてを `deadline` 以内に行います。すべてが失敗すると、最後のアドレスのエラーを出します。これによって macOS の `localhost` が動きます。macOS では `localhost` はまず `::1` に解決され、`127.0.0.1` で待ち受けているサーバーはそれを拒否するからです。`Cybertrain::Mailer` も同じ方法で接続します。
@@ -126,7 +126,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   .on_message { |conn, text| Cybertrain::DB.with { |c| c.execute("INSERT INTO trades(raw) VALUES (?)", [text]) } }
 ```
 
-`cybertrain/websocket` を require すると、フィードが `Cybertrain::Background` に登録されます。`Application#serve` がスケジューラーの後にこれを開始し、シャットダウン時に停止するので、呼び出すものは何もありません。購読ごとに 1 本のスレッドが付きます。スレッドは接続し、`on_open` を実行し（購読のメッセージはここで送ってください：再接続のたびに再び実行されます）、その後、各メッセージを `Connection`（`send_text`、`send_binary`、`close`、そして `:text` か `:binary` の `last_opcode`）とともに `on_message` に渡します。ブロックは引数を受け取り、`self` を購読として使うことはできません。フィードは保存しておいたブロックを呼び出しますが、Spinel は保存したブロックの `instance_exec` を拒むためです（spikes/NOTES.md のルール 2）。
+`cybertrain/websocket` を require すると、フィードが `Cybertrain::Background` に登録されます。`Application#serve` がスケジューラーの後にこれを開始し、シャットダウン時に停止するので、呼び出すものは何もありません。購読ごとに 1 本のスレッドが付きます。スレッドは接続し、`on_open` を実行し（購読のメッセージはここで送ってください：再接続のたびに再び実行されます）、その後、各メッセージを `Connection`（`send_text`、`send_binary`、`close`、そして `:text` か `:binary` の `last_opcode`）とともに `on_message` に渡します。ブロックは引数を受け取り、`self` を購読として使うことはできません。フィードは保存しておいたブロックを、`self` を変えずに呼び出すからです。
 
 - **いつ実行されるか。** フィードは、スケジューラーと同じく、バイナリが配信を行うときに始まります（[バックグラウンド処理](background-and-operations.md#background-work)）。`migrate`、`db ...`、[タスク](background-and-operations.md#tasks)、`Cybertrain::Test::Client` では決して始まりません。`./<app> feeds [NAME...]` は、それらのすべて、または名前を挙げたものを専用のプロセスで動かします（[プロセスの役割](background-and-operations.md#process-roles)）。`CYBERTRAIN_WORKER=0`（`config.worker = false`）では、そのプロセスでは動きません（単に始まらないだけです。唯一の知らせはスケジューラーの「run elsewhere」の行で、`WebSocket.start!` を直接呼んだ場合は自分でログを出します）：複数のプロセスが配信する場合は、1 つを除いてすべてで無効にしてください。そうしないと、それぞれがフィード全体を受信します。`subscribe` はサーバーが始まる前に呼ぶ必要があります。動作中にフィードを追加したり削除したりすることはできません。名前は一意で（`ArgumentError`）、`on_message` のないフィードは、ポートをバインドする前に起動を失敗させます（`error: WebSocket subscription "trades" has no on_message`、終了コード 1）。
 - **オプション。** `headers:`（ハンドシェイクに追加するヘッダー）、`timeout:`（接続中の各待ちと各書き込みに 5 秒）、`max_message:`（1 MiB。それより大きいメッセージは 1009 で接続を閉じます）、`ping_interval:`（15）と `stale_after:`（45）、そして `allow_private:`（下記の `HttpClient` と同じ）。
@@ -156,8 +156,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   パスとクエリがログやエラーメッセージに出ることは決してありません：トークンを含んでいることが多いからです。最初の行以外はフィードのスレッドで出るので、`[feed:trades]` のタグが付きます。例外を投げたブロック、スレッドの終わり、`feeds` プロセスのあきらめは[報告](logs-and-errors.md#error-reporting)もされます。
 - **エラー。** すべて `Cybertrain::WebSocket::Error` で、メッセージにはホストとポートだけが含まれます。ハンドシェイクが済んだ後は、失われた接続やサーバーによるクローズは `ClosedError`（`close_code`、`close_reason`。リセットやクローズフレームなしの終了は 1006）です。タイムアウトした書き込みや TLS で失敗した書き込みは、引き続き `TimeoutError` や `TLSError` です。接続中は `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（公開されていないアドレスで、[外向きの HTTP](#outbound-http) とまったく同じくデフォルトで拒否され、同じ `allow_private:` と `http_allow_private` の設定を持ちます）、または `HandshakeError`（101 でない、`Sec-WebSocket-Accept` が誤っている、またはサーバーが拡張やサブプロトコルで応答した）です。`ProtocolError`（サーバーがフレーミングを壊した。クライアントは 1002 を送ります）と `TooLargeError` はいつでも起こりえます。どのエラーも `HttpClient::Error` と同じ `stage` と `sent?` を持ちます（[外向きの HTTP](#outbound-http)）：`Client.connect` ではハンドシェイクがリクエストにあたり（送っている間は `:write`、101 を待っている間は `:read`）、書き込みに失敗した `send_text`、`send_binary`、`send_ping` は `:write` かつ `sent?`（フレームの一部が出たかもしれない）、すでに閉じた接続でのそれは `:connect` の `ClosedError` で、未送信です。`receive` が出すものは `:read` です。
 - **ヘルス。** `Cybertrain::WebSocket.feed_status("trades")` は `Status` を返します：`connected?`、`last_message_at`（エポック秒。最初のメッセージの前は 0）、`reconnects`、`restarts`（監視スレッドによるもの）、`thread_alive?`。これらは 1 つのスナップショットとしてではなく順に読まれ、`connected?` は接続ができた時点、`on_open` の実行前に true になります。監視スレッドは各フィードの状態を `feed_status_interval` 秒（10）ごとにデータベースにも書き、それをこのプロセスやほかのプロセスの `GET /up` と `./<app> feeds status` が読みます：[フィードのヘルス](realtime.md#feed-health)。
-- **`on_message` は短く保つ。** スレッドは `wait_readable` か `sleep` で待つので、止まったフィードが待っている間 OS のワーカーを占有することはありません。占有するものは 2 つあります：各接続の試行はブロッキングする `getaddrinfo` でホスト名を解決します（[外向きの
-  HTTP](#outbound-http) の「名前解決はブロックする」を参照。`SPINEL_WORKERS=1` では、死んだリゾルバーがフィードごと・試行ごとに 1 回、リゾルバーのタイムアウトの間すべてのリクエストを止めます。URL に IP アドレスを書けば問い合わせを避けられます）。そして `on_message` の中の SQLite の呼び出しは、定期タスクと同じく戻るまで占有します（[バックグラウンド処理](background-and-operations.md#background-work)）：`SPINEL_WORKERS=1` では、長い書き込みがすべてのリクエストを止めます。忙しいフィードでは小さな行を 1 つ挿入するか、メッセージをメモリーに集めて `Scheduler.every` のタスクからまとめて書き込んでください。
+- **`on_message` は短く保つ。** スレッドは `wait_readable` か `sleep` で待つので、止まったフィードが待っている間 OS のワーカーを占有することはありません。リゾルバーが死んでいるときも同じです（[外向きの HTTP](#outbound-http) の「名前解決は途中で打ち切られない」を参照）。`on_message` の中の SQLite のクエリは、定期タスクと同じく、2 行目以降を読む間に占有することがあります（[バックグラウンド処理](background-and-operations.md#background-work)）。フィードのメッセージは一度に 1 つずつ処理されるので、遅いメッセージは後ろのメッセージを遅らせます。忙しいフィードでは小さな行を 1 つ挿入するか、メッセージをメモリーに集めて `Scheduler.every` のタスクからまとめて書き込んでください。
 - **作られていないもの。** 拡張（`permessage-deflate`）とサブプロトコルはネゴシエートされません。プロキシ、リダイレクト、cookie のサポートも、メッセージの自動保存もありません（ブラウザーには専用のエンドポイントがあります：[リアルタイム](realtime.md)）。テキストフレームが有効な UTF-8 かは検査されません（RFC 6455 の 8.1 節からの逸脱）：バイト列は届いたまま渡されます。`Connection` が有効なのはコールバックの間だけです。リクエストやタスクから送信することはサポートされていません。
 
 再接続のループなしの 1 本の接続（スクリプト、1 回だけの読み取り）には、同期的なクライアントを使います：
@@ -277,7 +276,7 @@ UserMailer.welcome(user).deliver_now
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 件名を省くと、辞書の `user_mailer.welcome.subject`、なければアクション名を人間向けにしたもの（"Welcome"）になります。送信者を省くと、クラスの `default from:`（1 行、継承される）、なければ `CYBERTRAIN_SMTP_FROM` になります。`body:` はテキストを与え、ビューは読みません。
 - **メッセージはアクションを呼んだときに作られる。** `UserMailer.welcome(user)` はアクションを実行してすぐにレンダーし、`Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）を返します。`deliver_later` はそのできあがったメッセージをキューに入れるので、ジョブにはレコードもビューも要りません。Rails は代わりに、シリアライズした引数からジョブの中でレンダーします。`mail` の前で戻るアクションは、`deliver_now` と `deliver_later` が送らないメッセージを返します（`mail_skipped?`）。
 - **`with(params)`** はアクションに `params`（Symbol をキーにした Hash：`params[:user]`）を渡します。アクションの引数は、デフォルト値とキーワードを持てる名前付きのものです（`def welcome(user, greeting = "Hi", copy: false)`）。`*`、`**`、`&` は、gen がそれらを渡していくクラスメソッドを書くため、拒否されます。
-- **gen がすること。** Spinel には `method_missing` がないので、`spin run gen` は `app/mailers` をテキストとして読み、`gen/mailers.rb` を書きます：クラスごとに、クラスメソッド `UserMailer.welcome(...)` と `UserMailer.with(...)`、ビューのディレクトリ、レイアウト、送信者、ビューが読むインスタンス変数です。アクションには `Cybertrain::Mailer::Base` のメソッド（`mail`、`params`、`attachments` など。どれかは gen が教えます）と同じ名前を付けられません。生成される `PasswordsMailer` のようなメーラーモジュールは、これまでどおり読み込まれます。
+- **gen がすること。** Rails は `UserMailer.welcome` に `method_missing` で応えますが、ここでは `spin run gen` が `app/mailers` をテキストとして読み、`gen/mailers.rb` を書きます：クラスごとに、クラスメソッド `UserMailer.welcome(...)` と `UserMailer.with(...)`、ビューのディレクトリ、レイアウト、送信者、ビューが読むインスタンス変数です。アクションには `Cybertrain::Mailer::Base` のメソッド（`mail`、`params`、`attachments` など。どれかは gen が教えます）と同じ名前を付けられません。生成される `PasswordsMailer` のようなメーラーモジュールは、これまでどおり読み込まれます。
 
 ### 添付ファイル
 
@@ -330,7 +329,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   end
   ```
 
-  開発環境では `/cybertrain/mailers` が一覧を、`/cybertrain/mailers/user_mailer/welcome` がヘッダー、HTML パート、テキストパートを表示します。Spinel は実行中にクラスのメソッドを列挙できないので、`spin run gen` がファイルを読み（`private` より前の引数なしの public メソッド）、`gen/mailers.rb` の末尾に登録を書きます。ページは開発環境でだけ配信され、それ以外ではこのパスは普通のルートです。Rails のパスは `/rails/mailers` で、Rails にはパートの切り替えやロケールの選択もありますが、このページにはありません。
+  開発環境では `/cybertrain/mailers` が一覧を、`/cybertrain/mailers/user_mailer/welcome` がヘッダー、HTML パート、テキストパートを表示します。`spin run gen` がファイルを読み（`private` より前の引数なしの public メソッド）、`gen/mailers.rb` の末尾に登録を書きます。ページは開発環境でだけ配信され、それ以外ではこのパスは普通のルートです。Rails のパスは `/rails/mailers` で、Rails にはパートの切り替えやロケールの選択もありますが、このページにはありません。
 
 設計：[docs/design.md](../design.md) D27、D57、D98、D156。
 

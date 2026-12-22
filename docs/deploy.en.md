@@ -1040,8 +1040,8 @@ Kamal the same roles are in [deploy-kamal.md](deploy-kamal.md), 8-2.
 
 On a server with more than one CPU, several processes can share the port. With
 `CYBERTRAIN_REUSE_PORT=1` each one listens with `SO_REUSEPORT` and the Linux
-kernel splits the connections between them. Spinel has no `fork`, so no parent
-starts children: systemd runs independent processes. On `examples/blog`'s
+kernel splits the connections between them. The binary does not start
+children as a parent would: systemd runs independent processes. On `examples/blog`'s
 article page one process gave about 9,100 req/s, two about 16,000 and four about
 27,600 (Linux arm64, wrk with 32 connections; D35 in `docs/design.md`).
 
