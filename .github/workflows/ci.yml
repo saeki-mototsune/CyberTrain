@@ -16,7 +16,12 @@ name: CI
 # left out). Nor do the repository's own .gitignore and .editorconfig (git's
 # and editors' settings: no job reads them, and script/e2e-legs's check of
 # gen/ lists ignored files too, so an ignore pattern cannot hide a stale
-# file there) or .devcontainer/ (the Playground image workflow's). A change
+# file there) or .devcontainer/ and playground/ (the Playground image
+# workflow's). Nor do .claude/ (Claude Code's skills and settings), bench/,
+# spikes/ and GitHub's own settings under .github/ (issue forms, rulesets,
+# CodeQL's and Dependabot's configuration, actionlint's): no job below reads
+# them. An .rbs file starts the tests wherever it is: spin passes every one
+# in the package to Spinel. A change
 # that also touches anything else runs the tests. `paths`
 # with negations rather than `paths-ignore`, since only `paths` can bring
 # files back in (a later pattern wins).
@@ -38,7 +43,17 @@ on:
       - "!.gitignore"
       - "!.editorconfig"
       - "!.devcontainer/**"
+      - "!.claude/**"
+      - "!bench/**"
+      - "!spikes/**"
+      - "!playground/**"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/rulesets/**"
+      - "!.github/codeql/**"
+      - "!.github/dependabot.yml"
+      - "!.github/actionlint.yaml"
       - "!.github/workflows/**"
+      - "**.rbs"
       - ".github/workflows/ci.yml"
       - "docs/api/**"
       - "script/api-docs"
@@ -73,7 +88,17 @@ on:
       - "!.gitignore"
       - "!.editorconfig"
       - "!.devcontainer/**"
+      - "!.claude/**"
+      - "!bench/**"
+      - "!spikes/**"
+      - "!playground/**"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/rulesets/**"
+      - "!.github/codeql/**"
+      - "!.github/dependabot.yml"
+      - "!.github/actionlint.yaml"
       - "!.github/workflows/**"
+      - "**.rbs"
       - ".github/workflows/ci.yml"
       - "docs/api/**"
       - "script/api-docs"

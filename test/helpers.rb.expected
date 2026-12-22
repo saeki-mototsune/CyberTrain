@@ -26,6 +26,8 @@ ok   an unknown helper is a RuntimeError
 ok   paginate renders Newer / Older around Page N, keeping the query minus page
 ok   paginate leaves out a link to a page that does not exist
 ok   paginate escapes what it is given and takes a path's own query string
+ok   paginate a KeysetPage: First and Older, keeping the query minus after
+ok   a template reads the KeysetPage
 ok   a template reads the Page
 ok   time_tag for Time, Date, text and format:
 ok   time_tag format: Strings take flags, widths and composites; an unknown directive raises
@@ -43,4 +45,4 @@ ok   time_ago_in_words and distance_of_time_in_words in en and ja
 ok   pluralize leaves a word alone outside English
 ok   paginate in ja, and an application's pager text escaped
 ok   time_tag's format names go through I18n.l: a ja page gets ja dates
-45 tests, 279 assertions, 0 failures
+47 tests, 287 assertions, 0 failures
