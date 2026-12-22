@@ -570,7 +570,7 @@ module Cybertrain
       # the outermost one, exactly as a raise out of a nested `transaction`
       # block does: re-raise after it, so the outer level rolls back too
       # (a nested rollback! followed by a normal end commits the nested
-      # writes along with the outer ones: there are no savepoints). Never
+      # writes along with the outer ones: begin! sets no savepoint). Never
       # raises, so a rescue clause can call it without masking the exception
       # it is about to re-raise; on a connection with nothing open it does
       # nothing.
