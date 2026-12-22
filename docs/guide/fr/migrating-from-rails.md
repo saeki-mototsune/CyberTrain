@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: af89102bc5a2d5c747787f146f18eff5de4ba1b3e015460b90435baaffb52a77
+source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 ---
 # Migrer depuis Rails
 
@@ -16,7 +16,7 @@ Il y a deux façons de migrer, et la première peut aboutir à la seconde&nbsp;:
 | Ce qui part en premier | Un chemin, comme `/articles` ou `/api/v2`, Rails gardant le reste | Toute l’application, basculée en une journée |
 | La base de données | Celle de Rails, partagée&nbsp;; les migrations de Rails restent la source du schéma | Reprise par la nouvelle application, qui écrit ses migrations à partir de là |
 | Les utilisateurs connectés | Rails les connecte et transmet l’utilisateur dans un en-tête | La nouvelle application les connecte, avec les mots de passe qu’ils ont |
-| Les tests | Les request specs et system specs de Rails, lancées contre le nouveau code | Réécrits en classes de test CyberTrain |
+| Les tests | Les tests d’intégration et tests système de Rails, passant par les routes `cybertrain` | Réécrits en classes de test CyberTrain |
 
 Migrez progressivement quand l’application est grande, quand une partie dépend de gems sans équivalent dans CyberTrain, ou quand vous voulez chaque étape en production avant la suivante. Migrez d’un coup quand l’application est petite, ou quand ce qu’elle utilise est déjà couvert par les guides.
 
@@ -74,8 +74,6 @@ end
 
 Le chemin est transmis tel quel, donc le `config/routes.rb` de l’application CyberTrain déclare les mêmes chemins (`resources :articles`). Comme une route `cybertrain` est une route Rails, elle apparaît dans `bin/rails routes`, a un helper de chemin (`articles_path`) pour les vues Rails qui pointent vers elle, et fonctionne dans `scope` et dans les `constraints` de Rails.
 
-Une réponse relayée reçoit les en-têtes que Rails ajoute à celle d’un contrôleur&nbsp;: chacun des `config.action_dispatch.default_headers` de l’application que le serveur CyberTrain n’a pas envoyé lui-même. Le proxy transmet le corps en flux, si bien qu’une réponse n’a pas d’`ETag` à moins que sa route soit tracée avec `etag: true` (`get "/api/v1/rates", etag: true` dans un bloc `cybertrain`)&nbsp;: Rails calcule alors l’empreinte d’un corps jusqu’à `config.cybertrain.etag_max_bytes` (1 Mio) et répond 304 à un `If-None-Match` qui correspond.
-
 ### Partager la base de données
 
 Avec `config.cybertrain.database = :primary` (le générateur l’écrit), le serveur CyberTrain et les tâches rake de la gem utilisent la base du `config/database.yml` de Rails. Rails garde le schéma&nbsp;: écrivez les migrations dans Rails comme avant, et laissez CyberTrain lire le résultat.
@@ -122,32 +120,6 @@ user_id = request.header("x-user-id").to_s   # "" quand Rails n'en a pas envoyé
 ```
 
 Le proxy écarte un en-tête de ce nom envoyé par le navigateur, donc la valeur est bien celle de Rails, tant que rien d’autre que Rails n’atteint le port de CyberTrain (il écoute sur 127.0.0.1). Ne lancez pas `cybertrain generate authentication` dans `app/ctrain` tant que la base est partagée&nbsp;: les tables `users` et `sessions` de Rails sont déjà là.
-
-### Lancer les mêmes specs contre les deux
-
-Les request specs et system specs écrites pour le contrôleur Rails vérifient, sans modification, le code CyberTrain qui l’a remplacé. Marquez-les `cybertrain: true`&nbsp;:
-
-```ruby spec/rails_helper.rb (extrait)
-require "rspec/rails"
-require "cybertrain/rails/rspec"
-
-RSpec.configure do |config|
-  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
-    metadata[:cybertrain] = true
-  end
-end
-```
-
-Un exemple marqué démarre un serveur CyberTrain dans l’environnement de test (une fois par processus) et s’exécute hors de la transaction, pour que ce qu’il crée, enregistrements FactoryBot compris, soit validé là où CyberTrain le voit&nbsp;; les tables sont vidées ensuite. `travel_to` et `freeze_time` atteignent le serveur ([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite)).
-
-Pendant la migration, gardez la route Rails déclarée après la route `cybertrain`, et lancez les specs deux fois&nbsp;:
-
-```shell terminal — le répertoire de l’application Rails
-CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # le contrôleur de Rails
-bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
-```
-
-`CYBERTRAIN_ROUTES=off` passe chaque route `cybertrain` aux routes déclarées après elle. Les attentes qui regardent à l’intérieur du traitement de Rails (`assigns`, `session[...]`, `have_enqueued_job` pour les jobs que CyberTrain met en file) ne peuvent pas passer contre CyberTrain&nbsp;; le README de la gem montre comment ne les lancer que dans le passage sur Rails. Les tests propres à l’application CyberTrain se lancent avec `bin/rails ctrain:test`.
 
 ### Déployer les deux
 
@@ -215,7 +187,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 
 Les classes minitest de Rails passent pour la plupart&nbsp;: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, les fixtures, `assert_select` et le voyage dans le temps sont là, et `cybertrain test` les compile et les lance ([Tester une application](testing.md)). Faites passer les tests de modèles et d’intégration avec le code qu’ils couvrent&nbsp;; les specs RSpec sont réécrites en classes de test.
 
-Avant la bascule, les request specs de l’application Rails peuvent aussi vérifier la nouvelle de l’extérieur&nbsp;: ajoutez cybertrain-rails à l’application Rails avec la nouvelle comme `app/ctrain`, et lancez-les comme le montre [Lancer les mêmes specs contre les deux](#run-the-same-specs-against-both).
+Avant la bascule, les tests d’intégration et tests système de l’application Rails peuvent aussi vérifier la nouvelle de l’extérieur&nbsp;: ajoutez cybertrain-rails à l’application Rails avec la nouvelle comme `app/ctrain`, et incluez `Cybertrain::Rails::TestHelper` dans les classes de test, qui démarre le serveur CyberTrain dans l’environnement de test une fois par processus de test ([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite)).
 
 ### Déployer
 

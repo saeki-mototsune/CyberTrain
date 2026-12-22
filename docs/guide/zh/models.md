@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: d841b4e46b57a68bc873508b2d144407b1a8880cae361aa78fd65f44f2afad52
+source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
 ---
 # 模型与数据库
 
@@ -149,7 +149,7 @@ event.meta_before_type_cast                                 # => "[1, 2]"
 Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
 ```
 
-一旦该列作为对象被读取或被赋值，`meta_before_type_cast` 返回那个 Hash 的 JSON，也就是 `save` 写入的内容（Rails 返回所赋的 Hash 本身）。只有 json 列有 `_before_type_cast` reader。不支持写入根不是对象的值：把这样的值存在 `text` 列中。
+一旦该列作为对象被读取或被赋值，`meta_before_type_cast` 返回那个 Hash 的 JSON，也就是 `save` 写入的内容（Rails 返回所赋的 Hash 本身）。只有 json 列和 enum 属性有 `_before_type_cast` reader。不支持写入根不是对象的值：把这样的值存在 `text` 列中。
 
 json 列在其读取方法第一次被调用时才解析，而不是在加载行时，与 Rails 的反序列化方式相同：一个列表如果从不读取所加载行中的某个大 json 列（包括经由 `includes` 加载的行），就不必为解析它付出代价。保存一条既未读取也未赋值 json 列的记录时，会把存储的文本原样写回；该列上的验证会读取它，因而会解析它。`app/models` 中的代码通过读取方法（`meta`、`self.meta`）读取该列，而不是通过 ivar：在第一次读取或赋值之前，`@meta` 里是一个占位值。
 

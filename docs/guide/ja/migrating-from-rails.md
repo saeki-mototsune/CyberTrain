@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: af89102bc5a2d5c747787f146f18eff5de4ba1b3e015460b90435baaffb52a77
+source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 ---
 # Rails からの移行
 
@@ -16,7 +16,7 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 | 最初に移るもの | `/articles` や `/api/v2` のような 1 つのパス。残りは Rails が受け持つ | アプリケーション全体を、ある日に切り替える |
 | データベース | Rails のものを共有する。スキーマの元は Rails のマイグレーションのまま | 新しいアプリケーションが引き継ぎ、それ以降のマイグレーションはそちらで書く |
 | サインインしたユーザー | Rails がサインインさせ、ユーザーをヘッダーで渡す | 新しいアプリケーションが、今のパスワードのままサインインさせる |
-| テスト | Rails の request spec と system spec を新しいコードに対して実行する | CyberTrain のテストクラスとして書き直す |
+| テスト | Rails のインテグレーションテストとシステムテストを、`cybertrain` のルートを通して実行する | CyberTrain のテストクラスとして書き直す |
 
 アプリケーションが大きいとき、一部が CyberTrain に相当するもののない gem に頼っているとき、あるいは各ステップを本番に出してから次に進みたいときは、段階的に移します。アプリケーションが小さいとき、または使っているものがすでにガイドで扱われているときは、一度に移します。
 
@@ -74,8 +74,6 @@ end
 
 パスはそのまま転送されるので、CyberTrain アプリケーション自身の `config/routes.rb` は同じパスを書きます（`resources :articles`）。`cybertrain` のルートは Rails のルートなので、`bin/rails routes` に表示され、そこへリンクする Rails のビューのためのパスヘルパー（`articles_path`）があり、`scope` や Rails の `constraints` の中でも使えます。
 
-プロキシした応答にも、Rails がコントローラーの応答に加えるヘッダーが付きます：アプリケーションの `config.action_dispatch.default_headers` のうち、CyberTrain サーバーが自分では送らなかったものです。プロキシはボディをストリーミングするので、ルートを `etag: true` で書かない限り（`cybertrain` ブロックの中の `get "/api/v1/rates", etag: true`）応答に `ETag` はありません。書けば Rails が `config.cybertrain.etag_max_bytes`（1 MiB）までのボディからダイジェストを作り、一致する `If-None-Match` に 304 で答えます。
-
 ### データベースを共有する
 
 `config.cybertrain.database = :primary`（ジェネレーターが書きます）があると、CyberTrain のサーバーと gem の rake タスクは Rails の `config/database.yml` のデータベースを使います。スキーマは Rails が持ちます。マイグレーションはこれまでどおり Rails で書き、CyberTrain はその結果を読みます。
@@ -122,32 +120,6 @@ user_id = request.header("x-user-id").to_s   # Rails が送らなかったとき
 ```
 
 プロキシはブラウザーが送った同じ名前のヘッダーを捨てるので、値は Rails 自身のものです。ただしそれは、CyberTrain のポートに届くのが Rails だけである間に限ります（ポートは 127.0.0.1 で待ち受けます）。データベースを共有している間は、`app/ctrain` で `cybertrain generate authentication` を実行しないでください。Rails の `users` と `sessions` のテーブルがすでにあります。
-
-### 同じ spec を両方に対して実行する
-
-Rails のコントローラー用に書いた request spec と system spec は、それを置き換えた CyberTrain のコードを、手を加えずに確かめられます。`cybertrain: true` のタグを付けます：
-
-```ruby spec/rails_helper.rb（抜粋）
-require "rspec/rails"
-require "cybertrain/rails/rspec"
-
-RSpec.configure do |config|
-  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
-    metadata[:cybertrain] = true
-  end
-end
-```
-
-タグの付いた example は、テスト環境の CyberTrain サーバーを（プロセスごとに 1 回）起動し、トランザクションの外で実行されます。そのため FactoryBot のレコードを含め、作ったものはコミットされて CyberTrain から見え、終わるとテーブルは空にされます。`travel_to` と `freeze_time` はサーバーにも届きます（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。
-
-移行の途中は、Rails のルートを `cybertrain` のルートの後ろに残しておき、spec を 2 回実行します：
-
-```shell ターミナル — Rails アプリケーションのディレクトリ
-CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # Rails のコントローラー
-bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
-```
-
-`CYBERTRAIN_ROUTES=off` は、すべての `cybertrain` のルートを、その後ろに書かれたルートに渡します。Rails の処理の内側を見る expectation（`assigns`、`session[...]`、CyberTrain がキューに入れるジョブに対する `have_enqueued_job`）は、CyberTrain に対しては通りません。それらを Rails の実行でだけ動かす方法は gem の README にあります。CyberTrain アプリケーション自身のテストは `bin/rails ctrain:test` で実行します。
 
 ### 両方をデプロイする
 
@@ -215,7 +187,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 
 Rails の minitest のクラスはおおむねそのまま持ち込めます。`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、フィクスチャ、`assert_select`、時間の移動があり、`cybertrain test` がそれらをコンパイルして実行します（[アプリのテスト](testing.md)）。モデルとインテグレーションのテストは、それが対象とするコードと一緒に移します。RSpec の spec はテストクラスとして書き直します。
 
-切り替えの前には、Rails アプリケーションの request spec で、新しいアプリケーションを外側から確かめることもできます。Rails アプリケーションに cybertrain-rails を追加して新しいアプリケーションをその `app/ctrain` にし、[同じ spec を両方に対して実行する](#run-the-same-specs-against-both) のとおりに実行します。
+切り替えの前には、Rails アプリケーションのインテグレーションテストとシステムテストで、新しいアプリケーションを外側から確かめることもできます。Rails アプリケーションに cybertrain-rails を追加して新しいアプリケーションをその `app/ctrain` にし、テストクラスに `Cybertrain::Rails::TestHelper` を include します。これがテスト環境の CyberTrain サーバーをテストプロセスごとに 1 回起動します（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。
 
 ### デプロイ
 

@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: d841b4e46b57a68bc873508b2d144407b1a8880cae361aa78fd65f44f2afad52
+source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
 ---
 # モデルとデータベース
 
@@ -149,7 +149,7 @@ event.meta_before_type_cast                                 # => "[1, 2]"
 Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
 ```
 
-カラムがオブジェクトとして読まれたか代入されたあとは、`meta_before_type_cast` はその Hash の JSON、つまり `save` が書くものを返します（Rails は代入された Hash そのものを返します）。`_before_type_cast` の reader を持つのは json カラムだけです。オブジェクトでないルートを書き込むことには対応していません：そうした値は `text` カラムに保存してください。
+カラムがオブジェクトとして読まれたか代入されたあとは、`meta_before_type_cast` はその Hash の JSON、つまり `save` が書くものを返します（Rails は代入された Hash そのものを返します）。`_before_type_cast` の reader を持つのは json カラムと enum 属性だけです。オブジェクトでないルートを書き込むことには対応していません：そうした値は `text` カラムに保存してください。
 
 json カラムは、行を読み込んだときではなく、そのリーダーが初めて呼ばれたときにパースされます。Rails がデシリアライズするのと同じです：読み込んだ行の大きな json カラムを一度も読まない一覧は、`includes` を通した行も含めて、そのパースの代価を払いません。json カラムを読みも代入もせずにレコードを保存すると、保存されていたテキストをそのまま書き戻します。そのカラムのバリデーションはカラムを読むので、パースが走ります。`app/models` のコードはカラムを ivar ではなくリーダー（`meta`、`self.meta`）で読みます：初めて読むか代入するまで、`@meta` には仮の値が入っています。
 

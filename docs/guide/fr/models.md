@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: d841b4e46b57a68bc873508b2d144407b1a8880cae361aa78fd65f44f2afad52
+source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
 ---
 # Modèles et base de données
 
@@ -271,7 +271,7 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 
 Une fois la colonne lue comme objet ou affectée, `meta_before_type_cast`
 répond le JSON de ce Hash, ce que `save` écrit (Rails répond le Hash affecté
-lui-même). Seules les colonnes json ont le lecteur `_before_type_cast`. Écrire
+lui-même). Seules les colonnes json et les attributs enum ont le lecteur `_before_type_cast`. Écrire
 une racine qui n’est pas un objet n’est pas pris en charge&nbsp;: stockez une
 telle valeur dans une colonne `text`.
 

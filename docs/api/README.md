@@ -83,7 +83,9 @@ with two names, and its `name` answers the real one
 | `ArgumentError` | `order` with anything but `column [ASC\|DESC]`, `render` with the wrong options | 500 |
 | {Cybertrain::DB::Error} | SQLite or MySQL refusing a query (a NOT NULL or foreign key constraint, a missing column) | 500 |
 
-{Cybertrain::Controller.rescue_from} matches the exception's class exactly.
+{Cybertrain::Controller.rescue_from} takes the named class and its subclasses,
+the nearest class's handler first; `exact: true` limits a handler to the class
+itself.
 In production a bare error response is replaced by `public/<status>.html`
 when that file exists; in development a 500 shows the exception's class,
 message and template line.

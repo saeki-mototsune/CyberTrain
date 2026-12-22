@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
+source_sha256: 9c546db4987a065dabae5691df4bbdda92277ab641b1273232199144ea22da70
 ---
 # Installer cybertrain
 
@@ -69,9 +69,9 @@ quand même, compilé).
   `cybertrain new` écrit en commentaire. Mesurez-le sur votre propre
   application avant de vous y fier en production&nbsp;: sur examples/blog, la
   mesure du 2026-10-09 donnait de 1,3 à 1,4 fois plus de requêtes par seconde
-  sur les pages dynamiques, et la dernière un écart de quelques pour cent sur
-  les pages (18&nbsp;% de plus pour le POST, sur un cœur)
-  ([docs/benchmark.md](../benchmark.md)).
+  sur les pages dynamiques, et la dernière (2026-11-24) un écart de quelques pour cent sur
+  les pages&nbsp;; une mesure antérieure, celle du 2026-11-05, donnait un POST
+  plus rapide de 18&nbsp;% sur un cœur ([docs/benchmark.md](../benchmark.md)).
 
 </details>
 
@@ -142,6 +142,21 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   manquent, et `require "cybertrain/mailer"` et `require
   "cybertrain/mailer/later"` à `bin/<app>.rb` et `bin/db.rb`
   ([Classes de mailer](external-services.md#mailer-classes)).
+- `cybertrain generate task NAMESPACE [action ...] [--force]` ajoute
+  `lib/tasks/NAMESPACE.rake`, avec une tâche vide par action, et un test qui
+  les exécute chacune ([Tâches](background-and-operations.md#tasks)).
+- `cybertrain generate active_storage` écrit la migration des tables d’Active
+  Storage de Rails, que `has_one_attached` et `has_many_attached` lisent et
+  écrivent ([Fichiers attachés](attachments.md#attached-files)).
+- `cybertrain generate action_text` écrit la migration de la table d’Action
+  Text de Rails, que `has_rich_text` lit et écrit
+  ([Texte enrichi](attachments.md#rich-text)).
+- `cybertrain generate action_mailbox` écrit la migration de la table
+  d’Action Mailbox de Rails et `app/mailboxes/application_mailbox.rb`&nbsp;;
+  il faut d’abord `generate active_storage`, car les messages bruts sont des
+  blobs. `cybertrain generate mailbox NAME` ajoute
+  `app/mailboxes/NAME_mailbox.rb`, une boîte aux lettres avec `process`
+  ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
 - `cybertrain db migrate` génère, applique les migrations en attente, puis
   génère à nouveau (`./build/bin/gen; ./build/bin/db migrate;
   ./build/bin/gen`, chacun compilé d’abord comme ci-dessus)&nbsp;;
@@ -180,6 +195,10 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   tests&nbsp;; `--skip-test` ne fait que les modifications, et `VERSION`
   désigne une autre version vers laquelle passer
   ([Mise à jour](upgrading.md#change-the-version)).
+- `cybertrain importmap pin NAME[@VERSION] [--download]` épingle le paquet npm
+  NAME dans `config/importmap.rb`, depuis jsDelivr&nbsp;; avec `--download`,
+  le fichier est enregistré sous `vendor/javascript/NAME.js` et c’est lui qui
+  est épinglé ([L’import map](assets.md#the-import-map)).
 - `cybertrain spin ARGS...` lance `spin` avec le Spinel épinglé, depuis
   n’importe quel répertoire (`cybertrain spin test`,
   `cybertrain spin run gen -- --check`).
@@ -239,8 +258,9 @@ utilisée, la ligne reste donc valable après un changement de version&nbsp;;
 
 Deux variables d’environnement remplacent tout cela&nbsp;:
 
-- `CYBERTRAIN_HOME` remplace `~/.cybertrain` (un chemin sans espaces,
-  guillemets, `$` ni `:`, que le Makefile de Spinel et le `PATH` ne
+- `CYBERTRAIN_HOME` remplace `~/.cybertrain` (un chemin sans espaces ni
+  autres blancs, guillemets, apostrophes inversées, `$`, barres obliques inverses, `:` ni
+  caractères du shell `; & | < > ( ) * ?`, que le Makefile de Spinel et le `PATH` ne
   supportent pas).
 - `CYBERTRAIN_SPINEL_HOME=PREFIX` impose une installation existante&nbsp;:
   `cybertrain` utilise alors le `spinel` et le `spin` de `PREFIX/bin` (ou de

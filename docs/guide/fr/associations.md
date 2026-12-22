@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 7614d16ff7805c918084ea172340db3021a6fd31e531aeb68eade5c8a0e8d203
+source_sha256: 50c4c95320ebe07507e4ee58553474c1199bb455ce503991c308f1fd4f5543e9
 ---
 # Associations et héritage
 
@@ -68,7 +68,7 @@ end
 # app/models/post.rb
 class Post
   has_many :taggings
-  has_many :tags, through: :taggings                 # le tag de chaque Tagging
+  has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
   belongs_to :author
   has_many :co_posts, through: :author, source: :posts
@@ -106,7 +106,7 @@ ci-dessus) écrit aussi, comme dans Rails&nbsp;:
 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` avec
 `permit(tag_ids: [])` enregistre les tags cochés via `Post.new(post_params)`
 ou `update`. Pour un billet enregistré, `tag_ids=` et `<<` écrivent tout de
-suite (dans une transaction)&nbsp;; pour un nouveau, ils attendent son
+suite (`tag_ids=` dans une transaction)&nbsp;; pour un nouveau, ils attendent son
 enregistrement, dans sa transaction. Les lignes intermédiaires sont
 supprimées par un seul DELETE (sans callbacks, le défaut de Rails pour un
 through) et créées par le `save!` du modèle intermédiaire (les callbacks
@@ -288,7 +288,8 @@ dans l’ordre des id)&nbsp;; `count` et `exists?` interrogent toujours la
 base, et une méthode de chaînage (`where`, `order`, ...) abandonne le
 préchargement et interroge comme d’habitude. Un enfant préchargé n’a pas
 son parent renseigné (`comment.article` le lit, ou préchargez-le aussi,
-ci-dessous). `eager_load` et `joins` ne sont pas disponibles.
+ci-dessous). `eager_load` n’est pas disponible (`joins` l’est, voir
+[Modèles et base de données](models.md)).
 
 Les associations imbriquées prennent les formes Hash et Array de Rails, à
 n’importe quelle profondeur&nbsp;:

@@ -260,7 +260,7 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 
 Once the column has been read as an object or assigned, `meta_before_type_cast`
 answers the JSON of that Hash, what `save` writes (Rails answers the assigned
-Hash itself). Only json columns have the `_before_type_cast` reader. Writing
+Hash itself). Only json columns and enum attributes have the `_before_type_cast` reader. Writing
 a root that is not an object is not supported: store such a value in a `text`
 column.
 

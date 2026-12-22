@@ -1,12 +1,12 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: 8202f1237fb8a9ea9be88d247d0c49fffca06de465fe912d8ae4235a3bb80839
+source_sha256: c16f062f8090edb726456ed1966b7a014d1ee1c9d084617cdad80c29e6d287ad
 ---
 # Cybertrain テンプレート言語リファレンス
 
 Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のように見えますが、Ruby ではありません：実行時に読み込まれ（開発環境とテスト環境ではディスク上の `app/views/` から、本番用のバイナリでは `cybertrain build` が `gen/views.rb` 経由で埋め込む文字列テーブルから）、トークンに分割されて AST にパースされ、一度だけフラットなノードツリーにコンパイルされ、木を辿るインタープリターによって実行されます。
 
-この文書は、このパイプラインが何を受け付け、何を実行するかを正確に説明します。`docs/design.md` の 7 節（当初の仕様の草案）や Rails の開発者が期待するものと食い違う場合はコードが正しく、この文書はその旨を記しています（「**As built**」（実装の実態）で検索してください）。
+この文書は、このパイプラインが何を受け付け、何を実行するかを正確に説明します。`docs/design.md`（D9、テンプレートに関する決定）や Rails の開発者が期待するものと食い違う場合はコードが正しく、この文書はその旨を記しています（「**As built**」（実装の実態）で検索してください）。
 
 ## ここで Ruby であるもの、そうでないもの
 
@@ -51,7 +51,7 @@ Cybertrain のビュー（`app/views/**/*.html.erb`）は Rails の ERB のよ�
 
 ### strict locals のコメント
 
-内容が `locals:` で始まり、**かつファイルの最初のタグで 1 行目にある**コメントタグは、テンプレート（ほとんどの場合パーシャル）が受け付ける唯一のローカル変数を宣言します：
+内容が `locals:` で始まり、**かつ 1 行目にある**コメントタグは、テンプレート（ほとんどの場合パーシャル）が受け付ける唯一のローカル変数を宣言します：
 
 ```erb
 <%# locals: (post:, comment:) %>
@@ -145,7 +145,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 <% end %>
 ```
 
-- 対象は 1 回だけ評価されます。各 `when` の値（1 つ以上、カンマ区切り）は、順にテンプレートの `==` で比較され、等しい値を持つ最初の分岐が実行されます。数値は値で比較されます（`1` は `1.0` に一致します）。String と Symbol は値と型で比較されます（`"a"` は `:a` に一致しません）。レコードは `==` と同じく（クラスと `id`）、Array と Hash も `==` と同じく（値で、要素ごとに）比較されます。同じテキストの `SafeString` と `String` は等しくなります。`===` はありません：`when` の後に範囲、クラス、正規表現は書けません。
+- 対象は 1 回だけ評価されます。各 `when` の値（1 つ以上、カンマ区切り）は、順にテンプレートの `==` で比較され、等しい値を持つ最初の分岐が実行されます。数値は値で比較されます（`1` は `1.0` に一致します）。String と Symbol は値と型で比較されます（`"a"` は `:a` に一致しません）。レコードは `==` と同じく（モデル名と `id` による。保存済みのレコードのみ）、Array と Hash も `==` と同じく（値で、要素ごとに）比較されます。同じテキストの `SafeString` と `String` は等しくなります。`===` はありません：`when` の後に範囲、クラス、正規表現は書けません。
 - `else` は、どの値も一致しなかったときに実行されます。`else` がなく一致もしなければ、何も出力されません。
 - `case` と最初の `when` の間に置けるのは空白のテキスト（インデント、改行）だけで、それは捨てられます。それ以外のものがあると `SyntaxError`（`"text between 'case' and its first 'when'"`）です。
 - `case` の外の `when`（`"'when' without 'case'"`）、対象や `when` のない `case`、値のない `when` や `else` の後の `when`、`end` で閉じられない `case` は、行を示す `SyntaxError` です。`then` は予約されたままです：`<% when :a then x %>` は `SyntaxError` です。
@@ -259,11 +259,11 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 <%= post.errors.full_messages.join(", ") %>
 ```
 
-4 つすべてが `nil` を返した場合は、`attribute_or_method?(:name)` が、それがたまたま `nil` を保持している正当な名前なのか（`nil` を返す）、タイプミスなのか（`"undefined method 'bogus' for Post"`）を判断します。
+2 から 4 の 3 つの検索がすべて `nil` を返した場合は、`attribute_or_method?(:name)` が、それがたまたま `nil` を保持している正当な名前なのか（`nil` を返す）、タイプミスなのか（`"undefined method 'bogus' for Post"`）を判断します。
 
-**生成されたモデルはスキーマからこれに答えます。** `spin run gen` はすべてのモデルに `attribute_or_method?` を、そのカラム（名前を変えたカラムは両方の名前）、関連、公開されたビューメソッドに対する `case` として出力します。そのため、生成されたモデルに対する `<%= post.titel %>` は `"posts/show:3: undefined method 'titel' for Post"` になり、`nil` を保持しているカラムは空としてレンダリングされます。*基底の* `Cybertrain::Model#attribute_or_method?`（`model.rb`）は今も `true` を返します：これをオーバーライドしていない手書きの `Cybertrain::Model` サブクラスは、未知の名前を空としてレンダリングします。アップグレード時の注意：モデルに存在しない名前を読んでいたテンプレートは、これまでは空としてレンダリングされていましたが、次の `spin run gen` 以降は例外を出します（docs/design.md D71）。
+**生成されたモデルはスキーマからこれに答えます。** `spin run gen` はすべてのモデルに `attribute_or_method?` を、そのカラム（名前を変えたカラムは両方の名前）、関連、公開されたビューメソッドに対する `case` として出力します。そのため、生成されたモデルに対する `<%= post.titel %>` は `"posts/show:3: undefined method 'titel' for Post"` になり、`nil` を保持しているカラムは空としてレンダリングされます。*基底の* `Cybertrain::Model#attribute_or_method?`（`model.rb`）は今も `true` を返します：これをオーバーライドしていない手書きの `Cybertrain::Model` サブクラスは、未知の名前を空としてレンダリングします。
 
-2 つのモデルは、クラスと `id` によって `==` で比較されます（`Model#==`）。これは普通の `==` 演算子として使えます（`call_method` ではなく、ネイティブの等価性のディスパッチです）。
+保存済みの 2 つのモデルは、モデル名と `id` によって `==` で比較されます（`Model#==`）。保存されていないレコード（id 0）は、自分自身を含め何とも等しくありません。これは普通の `==` 演算子として使えます（`call_method` ではなく、ネイティブの等価性のディスパッチです）。
 
 ## ヘルパーとフォームビルダー
 
@@ -483,7 +483,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`layout "admin"` だけなら、すべてのアクションに一つのレイアウトを指定します。`spin run gen` は `layout` の行（引用符付きの名前、`false`、メソッドの Symbol に、`only:` / `except:`）を読み、コントローラーの `controller_layout(action)` を書きます。宣言は順に試され、**最初に当てはまったものが勝ちます**（Rails では後の宣言が前のものを置き換えます）。コンサーンの行はその `include` の位置で数えます。`render layout: "x"` はその呼び出しだけ `layouts/x` を使い、`render layout: false` はレイアウトなしです。先頭の `layouts/` は受け付けます（`layout "layouts/x"` は `layouts/x` です）。存在しないレイアウトを指す `layout` の行や `render layout:` は `MissingTemplate` を発生させます。省略できるのは既定の `application` レイアウトだけです（そのときアクションはレイアウトなしで描画されます）。レイアウトの中にレンダリングされるのは html だけで、ほかのフォーマットのテンプレートはレイアウトなしです。それ以外の `layout` の引数（`nil`、ラムダ、定数）は gen が拒否します。
+`layout "admin"` だけなら、すべてのアクションに一つのレイアウトを指定します。`spin run gen` は `layout` の行（引用符付きの名前、`false`、メソッドの Symbol に、`only:` / `except:`）を読み、コントローラーの `controller_layout(action)` を書きます。宣言は順に試され、**最初に当てはまったものが勝ちます**（Rails では後の宣言が前のものを置き換えます）。コンサーンの行はその `include` の位置で数えます。`render layout: "x"` はその呼び出しだけ `layouts/x` を使い、`render layout: false` はレイアウトなしです。先頭の `layouts/` は受け付けます（`layout "layouts/x"` は `layouts/x` です）。存在しないレイアウトを指す `layout` の行や `render layout:` は `Cybertrain::MissingTemplate`（`"missing layout layouts/x for AdminController"`。`Cybertrain::Template::MissingTemplate` とは別のクラスです）を発生させます。省略できるのは既定の `application` レイアウトだけです（そのときアクションはレイアウトなしで描画されます）。レイアウトの中にレンダリングされるのは html だけで、ほかのフォーマットのテンプレートはレイアウトなしです。それ以外の `layout` の引数（`nil`、ラムダ、定数）は gen が拒否します。
 
 ### パーシャルと `render`
 
@@ -528,7 +528,7 @@ end
 
 `Cybertrain::Views::OutsideRequest` と `Cybertrain::Component::Unknown` も、包まれずにクラスを保ったまま伝わるので、`Views.render_partial` の呼び出し元はそれらを rescue できます。
 
-`MissingTemplate`（`StandardError`、`engine.rb`）は、トップレベルの `Engine#template`/`#render`/`#render_with_layout` の呼び出し（例えば、存在しないアクションのテンプレートやレイアウトをレンダリングするコントローラー）からは、**包まれずに**、`template:line` の接頭辞なしで出されます：`"Missing template <path>"`。同じ例外でも、`render` ヘルパーのパーシャル検索によってテンプレートの*中で*出されたものは、代わりに再配置を経て `RuntimeError` として出てきます：`"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`。
+`MissingTemplate`（`StandardError`、`engine.rb`）は、トップレベルの `Engine#template`/`#render`/`#render_with_layout` の呼び出し（例えば、存在しないアクションのテンプレートをレンダリングするコントローラー）からは、**包まれずに**、`template:line` の接頭辞なしで出されます：`"Missing template <path>"`。同じ例外でも、`render` ヘルパーのパーシャル検索によってテンプレートの*中で*出されたものは、代わりに再配置を経て `RuntimeError` として出てきます：`"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`。
 
 ## Rails の ERB との違い
 
