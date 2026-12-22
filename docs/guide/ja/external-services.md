@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: a755187c3ef3076105fb0704b44c7dd8bbfbfd7df8394a7cf726c549d0d290c2
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -35,7 +35,7 @@ res.body                # バイト列。チャンク形式は取り除かれて
 - **公開されていない宛先は拒否される。** 何かを送る前に：ループバック（`127.0.0.0/8`、`::1`）、プライベート（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）、リンクローカル（クラウドのメタデータサービスを含む `169.254/16`、`fe80::/10`）、未指定（`0.0.0.0/8`、`::`）、マルチキャスト、ブロードキャスト、CGNAT（`100.64/10`）、ドキュメント用とベンチマーク用の範囲、そしてそれらの IPv4 射影、NAT64、6to4 の形式です（`Cybertrain::Net::Address.blocked_reason`）。ホスト名は一度だけ解決され、解決されたアドレスがそのまま検査され、接続先になります（再び問い合わせることはありません）。そのため、プライベートなアドレスに解決される名前（`/etc/hosts` のエントリー、DNS リバインディング）も、リテラルと同じように拒否されます。TLS 証明書は引き続き名前に対して検証されます。検査はアドレスごとです：拒否されたアドレスはスキップされ、すべてのアドレスが拒否されたときにだけリクエストが失敗します。`HttpClient::BlockedAddressError` がその理由を伝えます。自分のネットワーク上のサービスや、テストでローカルのサーバーを呼び出すには、`config/app.rb` で `c.http_allow_private =
   true` を設定する（または `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`）か、`HttpClient.new` に `allow_private: true` を渡します。URL がユーザーから来る可能性があるときは、常に無効のままにしてください。
 - **解決されたすべてのアドレスを試す。** リゾルバーが返した順に、IPv6 も IPv4 も同じように試します：あるアドレスが拒否する、到達できない、リセットする、`timeout` 以内に応答しない場合は次のアドレスに接続し、そのすべてを `deadline` 以内に行います。すべてが失敗すると、最後のアドレスのエラーを出します。これによって macOS の `localhost` が動きます。macOS では `localhost` はまず `::1` に解決され、`127.0.0.1` で待ち受けているサーバーはそれを拒否するからです。`Cybertrain::Mailer` も同じ方法で接続します。
-- **TLS** は openssl パッケージのものです：オペレーティングシステムの信頼ストアに対する `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` で別の場所を指せます。パッケージにはカスタムのストアのための `X509::Store` がありません）、ホスト名の検査、SNI、TLS 1.2 以降。https の URL にはホスト名が必要です：IP アドレスは証明書の名前に一致しません。`require
+- **TLS** は openssl パッケージのものです：オペレーティングシステムの信頼ストアに対する `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` で別の場所を指せます。クライアントに独自のストアは渡せません）、ホスト名の検査、SNI、TLS 1.2 以降。https の URL にはホスト名が必要です：IP アドレスは証明書の名前に一致しません。`require
   "cybertrain/net/tls"` がないと、https のリクエストはその旨を伝える `HttpClient::TLSError` を出します。`cybertrain/http_client` だけでは libssl をリンクすることはありません。
 - **ブラウザーではなく、通知と API のためのクライアント：** `Connection:
   close` 付きの HTTP/1.1 で、keep-alive を求めない限りリクエストごとに接続は 1 つ（下記）、リダイレクトは求められたときだけ（下記）、プロキシなし、cookie なしです。レスポンスは `Content-Length`、チャンク形式、または接続が閉じるまでの読み取りのいずれでもかまいません。ヘッダーは 64 KiB かつ 100 行、ボディは `max_body`（デフォルトは 1 MiB）が上限で、それを超えると `HttpClient::TooLargeError` です。HTTP/1.x でない、または途中で終わるレスポンスは `HttpClient::BadResponseError`、拒否された・リセットされた接続や、解決できない名前は `HttpClient::RefusedError` です。TLS ハンドシェイク中にリセットされた・閉じられた接続（TLS を話さないサーバー）は、OpenSSL が拒否したハンドシェイクと同じく、どのプラットフォームでも `HttpClient::TLSError`（「TLS handshake failed」）です。これらはすべて `HttpClient::Error` です。
