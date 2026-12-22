@@ -675,6 +675,8 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    The `required` check waits for all of them and is what `main` asks for
    (see [Branch rules](#branch-rules)). A failure you believe is unrelated
    to your change is still worth a sentence in the pull request.
+   Runs nobody waits for are cancelled: those of an earlier commit when you
+   push a new one, and all of a pull request's when it is merged or closed.
 5. A maintainer reviews it. Expect questions about the design and requests
    for tests; answer on the thread and push follow-up commits (do not
    force-push over commits a reviewer has already read). Approved pull

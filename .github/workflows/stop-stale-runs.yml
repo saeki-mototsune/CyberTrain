@@ -1,0 +1,73 @@
+# Cancels the runs of a pull request that nobody waits for any more: those of
+# an earlier commit when a new one is pushed, and all of them when the pull
+# request is merged or closed. The account has 20 concurrent runners for
+# every pull request, and one run of CI queues more than 30 jobs.
+#
+# Each workflow's own `concurrency` already cancels the run for the previous
+# commit, but only when the new commit starts that same workflow. A push that
+# leaves nothing for CI to do (#493, whose files stopped being CI's) starts
+# no CI run, and so does a merge; the old run then went on to its end.
+#
+# What it cancels: unfinished runs of the event `pull_request` on the pull
+# request's branch whose commit is not the head of an open pull request from
+# that branch. So a push to main, a release, a scheduled or a manual run is
+# never touched, nor is a new pull request opened from the same branch after
+# the merge. It does not matter how late this job starts: it reads the state
+# as it is then.
+#
+# The job needs a runner itself, and may wait for one behind the very jobs it
+# is to stop. So that a merge frees them at once, it joins CI's concurrency
+# group of the pull request when that is closed: GitHub then cancels the CI
+# run before any runner is involved. (Not on a push: the new commit's own CI
+# run is in that group.)
+#
+# `pull_request_target` runs this file as it is on the default branch, with a
+# token that can cancel runs, for a pull request from a fork and for one with
+# a merge conflict too. It checks out nothing and runs nothing from the pull
+# request: the branch's name and owner are the only things it reads from it,
+# as environment variables.
+name: Stop stale runs
+
+on:
+  pull_request_target:
+    types: [synchronize, closed]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  stop:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    concurrency:
+      # The first is ci.yml's group (`ci-` and github.ref) for this pull request.
+      group: ${{ github.event.action == 'closed' && format('ci-refs/pull/{0}/merge', github.event.number) || format('stop-stale-runs-{0}', github.event.number) }}
+      cancel-in-progress: true
+    steps:
+      - name: Cancel the runs of commits that are no open pull request's head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_OWNER: ${{ github.event.pull_request.head.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          set -euo pipefail
+          # The runs first and the heads after: a commit pushed in between is
+          # then a head whose runs are not in the list, never the reverse.
+          runs=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+            -f branch="$HEAD_REF" -f event=pull_request -F per_page=100 \
+            --jq '.workflow_runs[] | select(.status != "completed" and .head_repository.owner.login == env.HEAD_OWNER) | [.id, .head_sha, .name] | @tsv')
+          heads=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f head="$HEAD_OWNER:$HEAD_REF" --jq '.[].head.sha')
+          echo "heads of open pull requests from $HEAD_OWNER:$HEAD_REF: ${heads:-none}"
+          while IFS=$'\t' read -r id sha name; do
+            if [ -z "$id" ]; then continue; fi
+            if printf '%s\n' "$heads" | grep -qxF "$sha"; then
+              echo "keep    $name $id ($sha)"
+            # A run can end between the list and here; that is not a failure.
+            elif gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel" > /dev/null; then
+              echo "cancel  $name $id ($sha)"
+            else
+              echo "::warning::could not cancel $name $id ($sha)"
+            fi
+          done <<< "$runs"
