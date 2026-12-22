@@ -429,6 +429,12 @@ writing another copy into a test:
   `spin.lock` pins, for a test that starts a CRuby of its own on the
   framework.
 
+`test/fixtures/rails_takeover` holds a SQLite file that a real Rails
+application wrote, with its migrations, models and seeds.
+[script/rails-takeover-fixture](script/rails-takeover-fixture) makes it again
+(it installs Rails into a scratch directory and names the exact version);
+nothing runs it for you, and `test/rails_takeover.rb` needs only the file.
+
 ### The example application
 
 The example application is a test too, and so is
