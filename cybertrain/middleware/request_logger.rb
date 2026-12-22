@@ -4,6 +4,7 @@ require "cybertrain/logger"
 require "cybertrain/clock"
 require "cybertrain/http/client_error"
 require "cybertrain/http/parameter_filter"
+require "cybertrain/request_format"
 require "cybertrain/trace_sink"
 
 module Cybertrain
@@ -55,15 +56,17 @@ module Cybertrain
         # fault, 500 otherwise (a name lookup, nothing is re-raised, so both
         # sites always agree) -- so log that status (as Rails does) and let
         # it propagate.
-        log_completed(ClientError.status_for(e), started, observed)
+        log_completed(ClientError.status_for(e), started, observed, request)
         raise e
       rescue Exception => e
         # Not an error page's (an interrupt, an exit): no Completed line,
         # but the trace ends, so its profile stops being sampled.
-        sink.request_finished(500, ((Clock.monotonic - started) * 1_000_000).to_i) if observed
+        if observed
+          sink.request_completed(500, format_name(request), ((Clock.monotonic - started) * 1_000_000).to_i)
+        end
         raise e
       end
-      log_completed(ctx.response.status, started, observed)
+      log_completed(ctx.response.status, started, observed, request)
       nil
     end
 
@@ -124,12 +127,24 @@ module Cybertrain
       quoted[1, quoted.size - 2]
     end
 
-    def log_completed(status, started, observed)
+    def log_completed(status, started, observed, request)
       seconds = Clock.monotonic - started
       elapsed = (seconds * 1000).to_i
       @logger.info("Completed #{status} in #{elapsed}ms")
-      Cybertrain.trace_sink.request_finished(status.to_i, (seconds * 1_000_000).to_i) if observed
+      if observed
+        Cybertrain.trace_sink.request_completed(status.to_i, format_name(request), (seconds * 1_000_000).to_i)
+      end
       nil
+    end
+
+    # The format the request asked for, for the sink: `""` for an extension
+    # that is not registered, or an Accept header that cannot be read
+    # (invalid UTF-8), which must not fail a request already answered.
+    def format_name(request)
+      name = request.format.to_s
+      name == "unknown" ? "" : name
+    rescue StandardError
+      ""
     end
   end
 end

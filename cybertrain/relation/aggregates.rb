@@ -390,7 +390,7 @@ module Cybertrain
       quoted = Relation.own_column(method, column)
       columns = "#{quoted} AS v"
       sql = select_sql(columns, @order, @limit, @offset)
-      Relation.select_rows(sql, @binds)
+      Relation.select_rows(sql, @binds, statement_name__sql("Pluck"))
     end
 
     # One aggregate over one column: SUM(`col`), MIN(`col`), ... (see
@@ -416,7 +416,7 @@ module Cybertrain
               call = Relation.aggregate_call(func, arg)
               select_sql("#{call} AS n", "", -1, 0)
             end
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql(Relation.aggregate_name(func)))
       found[0]["n"]
     end
 
@@ -425,6 +425,18 @@ module Cybertrain
       return Cybertrain::DB::Dialect.relation_float_total(arg) if func == FLOAT_TOTAL
 
       "#{func}(#{arg})"
+    end
+
+    # The function in a statement's name (`Article Sum`), as ActiveRecord
+    # names it.
+    def self.aggregate_name(func)
+      case func
+      when "COUNT" then "Count"
+      when "MIN" then "Minimum"
+      when "MAX" then "Maximum"
+      when "AVG" then "Average"
+      else "Sum"
+      end
     end
 
     # The function's argument: `DISTINCT expr` under distinct (not for `*`).
@@ -467,7 +479,7 @@ module Cybertrain
       binds = Cast.empty_binds
       Relation.append_binds(binds, @binds)
       Relation.append_binds(binds, @having_binds)
-      Relation.select_rows(sql, binds)
+      Relation.select_rows(sql, binds, statement_name__sql(Relation.aggregate_name(func)))
     end
 
     # Grouped rows as Integers through Cast.int; the NULL and `""` groups,
@@ -557,7 +569,7 @@ module Cybertrain
       end
       list = parts.join(", ")
       sql = select_sql(list, @order, limit, @offset)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Pluck"))
       # Seeded with a row (rule 9) so the outer Array holds polymorphic rows.
       out = [Relation.empty_cells]
       out.clear

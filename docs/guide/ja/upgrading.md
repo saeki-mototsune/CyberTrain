@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 51809d2676a57f02240727c4334ebb5e82dd0773305a140a8de2fc7efe4d4005
 ---
 # アップグレード
 
@@ -181,6 +181,10 @@ git grep -in sentry
 - いちばん注意が要るのは変数です。古い変数を拒否するものがないからです：`CYBERTRAIN_SENTRY_DSN` だけが設定されていると、アプリケーションは起動し、エラー報告を何も送りません。本番が読むところすべてで名前を変えてください：デプロイのシークレット（`config/deploy.yml` の `env: secret:` と `.kamal/secrets`）、ホスト自身の環境変数、`.env` です。`git grep` では後の 2 つは見つかりません。
 - 0.7 では、test 環境以外で、古い変数が設定されていて `telemetry_dsn` が空のとき、起動時に警告をログに書きます：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。値はログに書きません。この警告を残すのはマイナーリリース 1 つの間だけです。
 - Ruby の名前のうち、ビルドが止まるのは取り除かれた `require` だけです。メソッドと定数はコンパイルでき、それを使う行が実行されたときに `NoMethodError` か `NameError` が発生します：`config/app.rb` の `c.sentry_dsn = ...` なら、アプリケーションの起動時です。エラーを待たずに検索してください。
+
+### 0.6 から：コレクターのログの SQL 文
+
+`c.telemetry_logs` を設定しているアプリケーションが対象です。モデルが実行した文のログレコードは、これまで `Database query` でしたが、Rails の SDK と同じく、文の名前が後ろに付いて `Database query: Article Load` になりました。名前は属性 `statement_name` にも入ります。自分で実行する SQL、`insert_all`、`upsert_all`、`upsert` は `Database query` のままです。本文全体の一致で探している保存済みの検索やアラートは、先頭の `Database query` で探すように変えてください（[ログ、トレース、プロファイル](logs-and-errors.md#logs-traces-and-profiles)）。
 
 ## 0.5 から 0.6 へ
 

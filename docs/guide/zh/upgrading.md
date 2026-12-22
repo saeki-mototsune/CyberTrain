@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 51809d2676a57f02240727c4334ebb5e82dd0773305a140a8de2fc7efe4d4005
 ---
 # 升级
 
@@ -181,6 +181,10 @@ git grep -in sentry
 - 最需要留意的是环境变量，因为没有任何东西会拒绝旧变量：只设置了 `CYBERTRAIN_SENTRY_DSN` 时，应用照常启动，但不发送任何错误报告。请在生产环境读取它的每个地方改名：部署的机密（`config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）、主机自身的环境，以及 `.env`。`git grep` 看不到后两处。
 - 在 0.7 中，当旧变量已设置而 `telemetry_dsn` 为空时，除 test 环境外，启动时会在日志中写一条警告：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。日志不会写出变量的值。这条警告只保留一个次版本。
 - 在 Ruby 的名字中，只有已移除的 `require` 会使构建停止。方法和常量可以通过编译，使用它们的那一行在执行时抛出 `NoMethodError` 或 `NameError`：对 `config/app.rb` 中的 `c.sentry_dsn = ...` 来说，就是应用启动时。请直接搜索它们，不要等到出错。
+
+### 从 0.6：收集端日志中的 SQL 语句
+
+只涉及设置了 `c.telemetry_logs` 的应用。模型执行的语句，其日志记录原来是 `Database query`，现在与 Rails 的 SDK 一样，末尾带上语句的名称：`Database query: Article Load`。名称也在属性 `statement_name` 中。你自己执行的 SQL、`insert_all`、`upsert_all` 和 `upsert` 仍是 `Database query`。如果已保存的搜索或告警比较的是整段正文，请改为匹配开头的 `Database query`（[日志、追踪与性能剖析](logs-and-errors.md#logs-traces-and-profiles)）。
 
 ## 从 0.5 到 0.6
 

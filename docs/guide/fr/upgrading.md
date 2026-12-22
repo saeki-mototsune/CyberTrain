@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 51809d2676a57f02240727c4334ebb5e82dd0773305a140a8de2fc7efe4d4005
 ---
 # Mise à jour
 
@@ -204,6 +204,10 @@ git grep -in sentry
 - C’est la variable qui demande le plus d’attention, car rien ne refuse l’ancienne&nbsp;: avec `CYBERTRAIN_SENTRY_DSN` seule, l’application démarre et n’envoie aucun rapport d’erreur. Renommez-la partout où la production la lit&nbsp;: les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`), l’environnement de l’hôte lui-même et `.env`. `git grep` ne voit pas les deux derniers.
 - Dans 0.7, le démarrage journalise un avertissement quand l’ancienne variable est définie et que `telemetry_dsn` est vide, hors de l’environnement de test&nbsp;: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. La valeur n’est pas journalisée. L’avertissement n’est gardé que pour une version mineure.
 - Parmi les noms Ruby, seul un `require` retiré arrête la compilation. Les méthodes et les constantes compilent, et une ligne qui en utilise une lève `NoMethodError` ou `NameError` quand elle s’exécute&nbsp;: pour `c.sentry_dsn = ...` dans `config/app.rb`, c’est au démarrage de l’application. Cherchez-les plutôt que d’attendre une erreur.
+
+### Depuis 0.6&nbsp;: instructions SQL dans les journaux du collecteur
+
+Ceci concerne une application qui définit `c.telemetry_logs`. L’enregistrement d’une instruction qu’exécute un modèle était `Database query` et se termine maintenant par le nom de l’instruction, comme l’écrit le SDK pour Rails&nbsp;: `Database query: Article Load`. Le nom est aussi un attribut, `statement_name`. Le SQL que vous exécutez vous-même, `insert_all`, `upsert_all` et `upsert` restent `Database query`. Modifiez une recherche enregistrée ou une alerte qui compare le texte entier pour qu’elle cherche le début, `Database query` ([Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)).
 
 ## De 0.5 à 0.6
 

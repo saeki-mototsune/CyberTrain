@@ -252,6 +252,12 @@ test "a URL that does not parse is a DB::Error naming the fault, without the pas
   assert !got.include?("s3cret-pw"), got
 end
 
+test "a log record names the URL's database, and nothing for a URL without one or that does not parse" do
+  assert_equal "shop", Cybertrain::DB::Connection.database_label(URL_TEXT)
+  assert_equal "", Cybertrain::DB::Connection.database_label("mysql://app@db.internal")
+  assert_equal "", Cybertrain::DB::Connection.database_label("mysql://app:s3cret-pw@db.internal:99999/shop")
+end
+
 def blob_bytes_of(value)
   case value
   when SpinelMysql::Blob then value.blob_bytes

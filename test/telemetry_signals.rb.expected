@@ -1,7 +1,11 @@
 ok   logs: each line, the request's summary and its SQL, with the request's trace
+ok   a model's statement carries its name and every statement the database's
+ok   a SQLite database is named by its file, without the directories or a URI's parameters
+ok   a request's summary carries the format it asked for, and none for one that is not known
+ok   a sink that defines only request_finished and sql_ran is still called
 ok   a request's summary is logged at warn for a 4xx and error for a 5xx
 ok   a request id that is no UUID gives a trace id derived from it, the same each time
 ok   traces: the request as a transaction, a span per statement, its profile beside it
 ok   traces at 0.0 and logs off: nothing is observed, nothing sent
 ok   a trace or profile rate outside 0.0 to 1.0 stops the boot
-6 tests, 70 assertions, 0 failures
+10 tests, 97 assertions, 0 failures

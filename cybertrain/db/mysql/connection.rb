@@ -55,6 +55,17 @@ module Cybertrain
         "the MySQL database"
       end
 
+      # The name of the database the URL selects, `""` for none or for a
+      # URL that does not parse (#initialize then refuses it).
+      # @param target [String]
+      # @return [String]
+      # @api private
+      def self.database_label(target)
+        SpinelMysql::Url.parse(target.to_s).database.to_s
+      rescue ArgumentError
+        ""
+      end
+
       # Connects to the server the URL names, authenticates and sets the
       # session.
       # @param target [String] mysql://USER[:PASSWORD]@HOST[:PORT][/DATABASE][?...]
@@ -63,6 +74,8 @@ module Cybertrain
       #   session setting; DB::ConnectionLost when the server cannot be
       #   reached (refused, unreachable, timed out, TLS failed)
       def initialize(target, create: true)
+        # The database's name on a statement's log record (docs/design.md D221).
+        @db_name = Connection.database_label(target)
         @session = open_mysql_session(target.to_s)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -84,12 +97,14 @@ module Cybertrain
       # @param binds [Array<Object>] one value per `?` (build them with
       #   {Cast.binds}): nil, true / false (1 / 0), Integer, Float, Time (UTC
       #   text), Date, DB::Blob (its bytes), anything else as its to_s
+      # @param statement_name [String] what a log record calls it, `""` for
+      #   none (the models' own: `Article Load`)
       # @return [Array<Hash{String => Object}>]
       # @raise [Cybertrain::DB::Error] when the statement fails, or the
       #   connection is closed
       # @api public
-      def execute(sql, binds = [])
-        run_statement(sql, binds, false)
+      def execute(sql, binds = [], statement_name = "")
+        run_statement(sql, binds, false, statement_name)
       end
 
       # execute for the ORM: a DATETIME or TIMESTAMP column comes back as a
@@ -97,13 +112,13 @@ module Cybertrain
       # instead of its text, before 1970 too; a value that does not read as
       # one (a zero date) stays text. Relation reads its rows through this; execute
       # keeps returning the text.
-      def execute_models(sql, binds = [])
-        run_statement(sql, binds, true)
+      def execute_models(sql, binds = [], statement_name = "")
+        run_statement(sql, binds, true, statement_name)
       end
 
       # {run_statement_now}, timed for the telemetry sink when it observes
       # SQL (docs/design.md D119): one question to the sink otherwise.
-      def run_statement(sql, binds, epoch)
+      def run_statement(sql, binds, epoch, statement_name)
         sink = Cybertrain.trace_sink
         return run_statement_now(sql, binds, epoch) unless sink.observes_sql?
 
@@ -115,10 +130,12 @@ module Cybertrain
         begin
           rows = run_statement_now(sql, binds, epoch)
         rescue StandardError => e
-          sink.sql_ran(sql, "mysql", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
+          elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono
+          sink.statement_ran(sql, statement_name, "mysql", @db_name, started, elapsed)
           raise e
         end
-        sink.sql_ran(sql, "mysql", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono
+        sink.statement_ran(sql, statement_name, "mysql", @db_name, started, elapsed)
         rows
       end
 
