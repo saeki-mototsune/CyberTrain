@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # Rails からの移行
 
@@ -103,7 +103,7 @@ bin/rails db:schema:dump
 
 ### サインインしたユーザーを渡す
 
-CyberTrain アプリケーションは自分の Cookie とシークレットを持つので、Rails のセッションは読めません。ほかの Rails のルートと同じようにルートを Rails で守り、CyberTrain が誰として動くべきかをヘッダーで送ります：
+CyberTrain アプリケーションは自分の Cookie とシークレットを持つので、Rails のセッション Cookie は開けません。ほかの Rails のルートと同じようにルートを Rails で守り、CyberTrain が誰として動くべきかをヘッダーで送ります：
 
 ```ruby config/routes.rb（抜粋）
 authenticate :user do                   # Devise。または constraints ブロック
@@ -121,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # Rails が送らなかったときは ""
 ```
 
-プロキシはブラウザーが送った同じ名前のヘッダーを捨てるので、値は Rails 自身のものです。ただしそれは、CyberTrain のポートに届くのが Rails だけである間に限ります（ポートは 127.0.0.1 で待ち受けます）。データベースを共有している間は、`app/ctrain` で `cybertrain generate authentication` を実行しないでください。Rails の `users` と `sessions` のテーブルがすでにあります。
+プロキシはブラウザーが送った同じ名前のヘッダーを捨てるので、値は Rails 自身のものです。ただしそれは、CyberTrain のポートに届くのが Rails だけである間に限ります（ポートは 127.0.0.1 で待ち受けます）。
+
+移すコードがセッションの値をいくつも読むとき、または Rails 以外のものもそのポートに届くときは、セッションのキーそのものを渡します。Rails が値に署名し、gem のジェネレーターが `app/ctrain` に書く concern `RailsSession` は、Rails が署名したものだけを読みます：
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb（抜粋）
+include RailsSession                    # クラスの本体に書く
+
+user_id = rails_session["user_id"]      # アクションの中で。Rails が送らなかったときは ""
+```
+
+値は読み取り専用の String で、送られるのは並べたキーだけです。Devise のユーザー id のように Rails が計算する値と、自分で起動するサーバーに必要な鍵については、gem の README にあります。
+
+データベースを共有している間は、`app/ctrain` で `cybertrain generate authentication` を実行しないでください。Rails の `users` と `sessions` のテーブルがすでにあります。
 
 ### 両方をデプロイする
 

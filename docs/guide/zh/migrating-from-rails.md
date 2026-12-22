@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # 从 Rails 迁移
 
@@ -103,7 +103,7 @@ bin/rails db:schema:dump
 
 ### 传递已登录用户
 
-CyberTrain 应用有自己的 Cookie 和密钥，所以读不到 Rails 的会话。像保护其他 Rails 路由一样在 Rails 中保护这条路由，并通过请求头告诉 CyberTrain 它应代表哪个用户行事：
+CyberTrain 应用有自己的 Cookie 和密钥，所以打不开 Rails 的会话 Cookie。像保护其他 Rails 路由一样在 Rails 中保护这条路由，并通过请求头告诉 CyberTrain 它应代表哪个用户行事：
 
 ```ruby config/routes.rb（节选）
 authenticate :user do                   # Devise；或者一个 constraints 块
@@ -121,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # Rails 没有发送时为 ""
 ```
 
-代理会丢弃浏览器发送的同名请求头，所以这个值来自 Rails 本身，前提是只有 Rails 能访问 CyberTrain 的端口（它监听 127.0.0.1）。共享数据库期间，不要在 `app/ctrain` 中运行 `cybertrain generate authentication`：Rails 的 `users` 和 `sessions` 表已经存在。
+代理会丢弃浏览器发送的同名请求头，所以这个值来自 Rails 本身，前提是只有 Rails 能访问 CyberTrain 的端口（它监听 127.0.0.1）。
+
+如果要迁移的代码读取多个会话值，或者 Rails 以外的程序也能访问该端口，就直接转发会话的键。Rails 会为这些值签名，而 gem 的生成器写入 `app/ctrain` 的 concern `RailsSession` 只读取 Rails 签过名的内容：
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb（节选）
+include RailsSession                    # 写在类体中
+
+user_id = rails_session["user_id"]      # 在 action 中；Rails 没有发送时为 ""
+```
+
+这些值是只读的 String，并且只发送你列出的键。由 Rails 计算的值（例如 Devise 的用户 id），以及你自行启动的服务器所需的密钥，见 gem 的 README。
+
+共享数据库期间，不要在 `app/ctrain` 中运行 `cybertrain generate authentication`：Rails 的 `users` 和 `sessions` 表已经存在。
 
 ### 部署两者
 

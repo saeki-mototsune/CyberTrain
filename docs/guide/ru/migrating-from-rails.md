@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # Переход с Rails
 
@@ -103,7 +103,7 @@ bin/rails db:schema:dump
 
 ### Передать вошедшего пользователя
 
-У приложения CyberTrain свои cookie и секреты, поэтому сессию Rails оно прочитать не может. Защитите маршрут в Rails, как защищается любой маршрут Rails, и передайте в заголовке пользователя, от имени которого должен действовать CyberTrain:
+У приложения CyberTrain свои cookie и секреты, поэтому сессионную cookie Rails оно открыть не может. Защитите маршрут в Rails, как защищается любой маршрут Rails, и передайте в заголовке пользователя, от имени которого должен действовать CyberTrain:
 
 ```ruby config/routes.rb (фрагмент)
 authenticate :user do                   # Devise; или блок constraints
@@ -121,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # "", если Rails его не прислал
 ```
 
-Прокси отбрасывает заголовок с таким именем, присланный браузером, поэтому значение — собственное значение Rails, пока до порта CyberTrain не добирается ничто, кроме Rails (он слушает 127.0.0.1). Не запускайте `cybertrain generate authentication` в `app/ctrain`, пока база общая: таблицы `users` и `sessions` Rails уже есть.
+Прокси отбрасывает заголовок с таким именем, присланный браузером, поэтому значение — собственное значение Rails, пока до порта CyberTrain не добирается ничто, кроме Rails (он слушает 127.0.0.1).
+
+Если переносимый код читает несколько значений сессии или до этого порта может добраться не только Rails, передавайте сами ключи сессии. Rails подписывает значения, а concern `RailsSession`, который генератор гема записывает в `app/ctrain`, читает только то, что подписал Rails:
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (фрагмент)
+include RailsSession                    # в теле класса
+
+user_id = rails_session["user_id"]      # в экшене; "", если Rails его не прислал
+```
+
+Значения — строки (String), доступные только для чтения, и передаются лишь перечисленные ключи. Значения, которые вычисляет Rails, например id пользователя Devise, и ключ, нужный серверу, который вы запускаете сами, описаны в README гема.
+
+Не запускайте `cybertrain generate authentication` в `app/ctrain`, пока база общая: таблицы `users` и `sessions` Rails уже есть.
 
 ### Развёртывание обоих
 
