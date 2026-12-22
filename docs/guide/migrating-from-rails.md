@@ -40,8 +40,8 @@ Check these before either path:
   parts that need it in Rails.
 - What Rails has and CyberTrain leaves out is listed in
   [Differences from Rails](how-it-works.md#differences-from-rails): among
-  others, Rack middleware, `mount` in the routes, Active Storage variants
-  and direct uploads, and WebSocket through the cybertrain-rails proxy.
+  others, Rack middleware, `mount` in the routes, and Active Storage variants
+  and direct uploads.
 
 ## Incremental migration
 
@@ -108,6 +108,13 @@ The path is forwarded unchanged, so the CyberTrain application's own
 `cybertrain` route is a Rails route, it shows in `bin/rails routes`, has a
 path helper (`articles_path`) for the Rails views that link to it, and works
 inside `scope` and Rails' `constraints`.
+
+Pages that listen for live updates ([Realtime](realtime.md)) need the stream
+endpoint routed too: `cybertrain "/cybertrain/stream"`. The proxy streams
+Server-Sent Events through and relays WebSocket connections (on Puma and
+other servers with `rack.hijack`). An open `EventSource` keeps one of the
+Rails server's threads for as long as the page is open; an open WebSocket
+keeps none.
 
 ### Share the database
 

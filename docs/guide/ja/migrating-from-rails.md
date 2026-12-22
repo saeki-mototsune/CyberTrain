@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
 ---
 # Rails からの移行
 
@@ -27,7 +27,7 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 <!-- list: points -->
 - CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行中のメソッドから呼ぶ `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
 - データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
-- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロード、そして cybertrain-rails のプロキシ越しの WebSocket です。
+- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロードです。
 
 ## 段階移行
 
@@ -73,6 +73,8 @@ end
 ```
 
 パスはそのまま転送されるので、CyberTrain アプリケーション自身の `config/routes.rb` は同じパスを書きます（`resources :articles`）。`cybertrain` のルートは Rails のルートなので、`bin/rails routes` に表示され、そこへリンクする Rails のビューのためのパスヘルパー（`articles_path`）があり、`scope` や Rails の `constraints` の中でも使えます。
+
+ライブ更新を受け取るページ（[リアルタイム](realtime.md)）には、ストリームのエンドポイントのルートも必要です：`cybertrain "/cybertrain/stream"`。プロキシは Server-Sent Events をそのままストリームで通し、WebSocket の接続を中継します（Puma など `rack.hijack` に対応したサーバーの場合）。開いている `EventSource` は、ページが開いている間 Rails サーバーのスレッドを 1 つ占有しますが、開いている WebSocket は占有しません。
 
 ### データベースを共有する
 
