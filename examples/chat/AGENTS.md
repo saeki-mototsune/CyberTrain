@@ -79,30 +79,23 @@ compiled binary serves it; its background build logs to
 
 ## Ruby that Spinel compiles
 
-- No `eval`, `define_method`, `method_missing`, `instance_exec`,
-  `instance_eval`, `instance_variable_get`, `respond_to?`, and no
-  `send` / `public_send` with a computed name. Dispatch on a name
-  with `case name when "a" then ... end`.
+- No `eval`, and no `define_method` called from an instance method
+  (one in a class body compiles).
+- Dispatch on a name with `case name when "a" then ... end`. A `send`
+  or `public_send` with a computed name compiles into a call to every
+  method the name could mean.
 - Blocks receive their receiver explicitly:
   `before_action { |c| c.require_admin }`,
-  `before_save { |record| record.normalize }`.
-- A method returns one type. Do not return a String from one branch
-  and nil or an Integer from another; return `""`, `-1` or `false`
-  as the "none" value, or split the method.
-- A variable keeps one type: start a local as `""` or `0`, not
-  `nil`, if it later holds a String or an Integer.
-- Seed empty containers with their element type:
-  `Array.new(0) { "" }`; a typed empty Hash is
-  `h = { "" => 0 }; h.delete("")`. Read nullable values through
-  `Cybertrain::Cast.time_or_nil` / `date_or_nil`.
+  `before_save { |record| record.normalize }`. `self` in them is not
+  the controller or the record, so an `@x` there reads nil without
+  an error; `instance_exec` of a stored block does not change that.
+- Values from parsed JSON or a raw SQL row are untyped: read them
+  through `Cybertrain::Cast` (`int`, `str`, `time_or_nil`,
+  `date_or_nil`, ...).
 - String literals are frozen: build text in `+""` or `String.new`.
-- Index the Array of a split (`parts = s.split("=", 2); k = parts[0]`)
-  instead of `k, v = s.split(...)`.
-- Write `rescue JSON::ParserError, StandardError`: under Spinel a
-  JSON error is not a `StandardError`. Errors carry no backtrace,
-  so raise with messages that say what and where.
-- Process-wide state lives in a module's instance variables with
-  `def self.x` accessors, not `@@class_variables`.
+- In a built binary an error's backtrace holds only the line that
+  raised, and a builtin's own error (`nil.foo`) has none, so raise
+  with messages that say what and where.
 - Gems cannot be used. Use the framework (`Cybertrain::HttpClient`,
   `Cybertrain::Mailer`, `Cybertrain::Cache`, ...) and the standard
   library Spinel supports.
@@ -111,8 +104,8 @@ compiled binary serves it; its background build logs to
 
 Controllers and routes
 
-- The `new` action is `def new_action` (`new` would shadow the
-  constructor); the route and the view are still `new`.
+- The `new` action is `def new_action` (the generated routes
+  call it by that name); the route and the view are still `new`.
 - Nested routes take the mapper:
   `resources :posts do |posts| posts.resources :comments end`.
   No `constraints`, `mount` or glob segments.

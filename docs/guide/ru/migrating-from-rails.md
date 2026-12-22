@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
+source_sha256: af89102bc5a2d5c747787f146f18eff5de4ba1b3e015460b90435baaffb52a77
 ---
 # Переход с Rails
 
@@ -25,7 +25,7 @@ source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 Проверьте это до того, как выбрать путь:
 
 <!-- list: points -->
-- Код CyberTrain пишется на подмножестве Ruby, которое понимает Spinel, под API CyberTrain; это не код Rails, запущенный как есть: нет `eval`, нет `method_missing` и `define_method` во время выполнения, и нет гемов во время выполнения, кроме собственных пакетов Spinel. Каждый контроллер, модель и представление переписывается, обычно строка в строку ([Перенос кода](#porting-the-code)).
+- Код CyberTrain пишется на подмножестве Ruby, которое понимает Spinel, под API CyberTrain; это не код Rails, запущенный как есть: нет `eval`, нет `define_method`, вызываемого из работающего метода, и нет гемов во время выполнения, кроме собственных пакетов Spinel. Каждый контроллер, модель и представление переписывается, обычно строка в строку ([Перенос кода](#porting-the-code)).
 - База данных — SQLite или MySQL 8.0. Базу PostgreSQL нельзя ни разделить, ни забрать: сначала перенесите данные в одну из двух или оставьте в Rails те части, которым она нужна.
 - Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `mount` в маршрутах, варианты и прямые загрузки Active Storage и WebSocket через прокси cybertrain-rails.
 

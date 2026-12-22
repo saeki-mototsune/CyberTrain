@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
+source_sha256: 51186eefa987f3321cbdec3cb39ed6e5c4eef2c50d53340d7b85f654f0e34c77
 ---
 # Запросы
 
@@ -8,7 +8,7 @@ source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
 
 ## Маршрутизация
 
-`config/routes.rb` использует DSL маршрутизации Rails; `spin run gen` выполняет его и пишет `gen/routes.rb` (таблицу маршрутов, диспетчер и хелперы `*_path` / `*_url`). На верхнем уровне вызову не нужен получатель; вложенный блок называет получатель, который ему передан, потому что Spinel выполняет без получателя только верхний уровень `Routes.draw`:
+`config/routes.rb` использует DSL маршрутизации Rails; `spin run gen` выполняет его и пишет `gen/routes.rb` (таблицу маршрутов, диспетчер и хелперы `*_path` / `*_url`). На верхнем уровне вызову не нужен получатель; вложенный блок называет получатель, который ему передан, потому что с маппером в роли `self` выполняется только верхний уровень `Routes.draw`:
 
 ```ruby
 Cybertrain::Routes.draw do

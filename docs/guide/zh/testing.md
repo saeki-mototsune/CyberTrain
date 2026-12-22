@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
+source_sha256: 36b4d178c0d5df91a366d85c82c4110dd70d5b43ca9cd245921e4975127db960
 ---
 # 测试应用
 
@@ -100,7 +100,7 @@ test/models/article_test.rb
 3 tests, 6 assertions, 1 failure
 ```
 
-每个文件一个标题，每个测试一行，最后是合计，不显示耗时。给出的行号是测试的 `test "..."` 所在的行：编译后的程序没有回溯，所以不知道失败的断言在哪一行。有测试失败时退出状态为 1，否则为 0，参数不被接受时为 2。被测代码自己输出的内容（比如某个命令的输出行）会出现在测试行之间。测试、setup、teardown 或钩子抛出 `NotImplementedError`、其他 `ScriptError` 或 `SystemStackError` 时，和其他异常一样记为 `ERR`，运行继续；只有 `Interrupt`、`SystemExit` 和 `NoMemoryError` 会结束运行。在 Spinel 下，真正的栈溢出仍会以段错误结束进程：只有代码自己抛出的 `SystemStackError` 才会到达运行器。
+每个文件一个标题，每个测试一行，最后是合计，不显示耗时。给出的行号是测试的 `test "..."` 所在的行：编译后的程序的回溯只保留抛出异常的那一帧，而它在断言内部，所以不知道失败的断言在哪一行。有测试失败时退出状态为 1，否则为 0，参数不被接受时为 2。被测代码自己输出的内容（比如某个命令的输出行）会出现在测试行之间。测试、setup、teardown 或钩子抛出 `NotImplementedError`、其他 `ScriptError` 或 `SystemStackError` 时，和其他异常一样记为 `ERR`，运行继续；只有 `Interrupt`、`SystemExit` 和 `NoMemoryError` 会结束运行。真正的栈溢出在编译后的程序中也和 CRuby 一样抛出 `SystemStackError`。
 
 参数：`-n NAME` 保留名称或方法名为 NAME 的测试，`-n /TEXT/` 保留名称或方法名中以纯文本形式包含 TEXT 的测试（`.`、`?` 和 `()` 就是它们自己）。包含 `^ $ \ * + [ ] { } |` 之一的 TEXT 不是正则表达式，会以退出状态 2 被拒绝：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。文件或目录保留其中的测试；`FILE:LINE` 会被拒绝（`line filters are not supported; give the file, and -n for the name`）；`--` 结束选项。一个测试都没保留的筛选会在合计之前输出 `no test matched the filter`，并以 0 退出。在 `test/` 下添加或删除文件会重新编译程序。
 
@@ -261,7 +261,7 @@ message = assert_raises(Cybertrain::RecordNotFound) { Article.find(999) }
 assert_includes message, "999"
 ```
 
-- `assert_raises` 接受一个类（和 Minitest 一样，子类也匹配）、作为 String 的类名的一部分（`assert_raises("RecordNotFound")`），或什么都不传（任何 StandardError），并返回异常的**消息**，而不是异常：在 Rails 写 `error = assert_raises(X) { }` 再用 `error.message` 的地方，请直接使用它返回的 String。在 Spinel 下一个方法只返回一种类型，而测试读取的正是消息。
+- `assert_raises` 接受一个类（和 Minitest 一样，子类也匹配）、作为 String 的类名的一部分（`assert_raises("RecordNotFound")`），或什么都不传（任何 StandardError），并返回异常的**消息**，而不是异常：在 Rails 写 `error = assert_raises(X) { }` 再用 `error.message` 的地方，请直接使用它返回的 String。
 - 块断言返回 nil，而不是块的值。
 - 不提供：`assert_predicate`（它需要计算出的 `send`：请写 `assert article.valid?`）、`assert_difference` 中的 String 表达式（需要 `eval`）、表达式的 Array 或 Hash，以及其他断言的消息参数。Minitest 的 `refute_*` 名字中只有 `refute`：请写 `assert_not_equal`、`assert_not_nil` 等 `assert_not_*` 形式；调用 `refute_equal` 会让测试程序的构建停止，因为没有任何地方定义它。
 
@@ -523,7 +523,7 @@ end
 
 ## 测试日志与错误报告
 
-响应的 `X-Request-Id` 就是请求的 ID。要读取日志行，测试在它观察的工作期间把一个 `StringIO` 交给 `Cybertrain.logger`，之后在 `ensure` 中把日志器放回去，这在一个不接收块的专门辅助方法中完成（框架不把 `rescue` 和 `ensure` 写进会 yield 的方法：spikes/NOTES.md 规则 45 和 50，记录于较早的 Spinel，在固定的发行版上没有重新检查）：
+响应的 `X-Request-Id` 就是请求的 ID。要读取日志行，测试在它观察的工作期间把一个 `StringIO` 交给 `Cybertrain.logger`，之后在 `ensure` 中把日志器放回去，这在一个不接收块的专门辅助方法中完成（框架不把 `rescue` 和 `ensure` 写进会 yield 的方法：spikes/NOTES.md 规则 45 和 50，记录于较早的 Spinel；其精简程序在固定的发行版上的运行结果与 CRuby 相同）：
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"

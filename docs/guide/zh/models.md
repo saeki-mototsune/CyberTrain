@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
+source_sha256: 3b5c7f30fd2061f7dd216f88844735523e6948b03049b50f132832f559b26154
 ---
 # 模型与数据库
 
@@ -214,7 +214,7 @@ Time.current.in_time_zone.hour       # => Time.zone 中的小时
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 相同 |
 
-- `where` 的 Hash 中的 Range 只接受 Integer 端点。用固定的 Spinel 版本编译时，Time 或 Date 的 Range 在构造处抛出 `TypeError`，Float 的 Range 不会被识别为 Range（精简程序的结果；spikes/NOTES.md 规则 86），所以这些边界走 `where_between`，其 Time 和 Date 边界按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。String 的 Range 在同样的程序中能被识别，但 `where` 是为 Integer 端点写的：String 边界也请交给 `where_between`。
+- `where` 的 Hash 中的 Range 只接受 Integer 端点。Time、Date、Float 和 String 边界走 `where_between`，其 Time 和 Date 边界按存储文本比较（文本的顺序与时刻的顺序一致，也正是 Rails 存储的文本：[日期时间与 `db normalize`](#datetimes-and-db-normalize)）。
 - String 条件会被加上括弧，所以其中的 `OR` 不会外溢。它的绑定值是标量：`where("id IN (?)", ids)` 会抛出异常；请写 `where(id: ids)`。
 - `a.or(b)` 是 `((a) OR (b))`；两者的排序、limit、offset 和 `distinct` 必须一致。
 - 对 json 列或加密列用 `where` 会抛出 `ArgumentError`。
@@ -260,7 +260,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # 另有 sum_float
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- 每个方法都带类型，因为 Spinel 的方法只有一种返回类型：`pluck_str` / `pluck_int` / `pluck_float` 只读取一列，`sum_int` / `sum_float` 只对一列求和，`count_by` 返回 `Hash{String => Integer}`。
+- 每个方法的名字都写明它返回的类型：`pluck_str` / `pluck_int` / `pluck_float` 只读取一列，`sum_int` / `sum_float` 只对一列求和，`count_by` 返回 `Hash{String => Integer}`。
 - `upsert` 的 `update` 值和 `count_by_sql` 的表达式都是 SQL 文本，与 `order_sql` 一样：绝不要用请求数据来构造它们。空的 `update` 相当于 `DO NOTHING`。`upsert` 和 `increment` 不加载模型，不运行验证或回调，也不填写时间戳；`upsert` 对每个值做与 `save` 存储时相同的转换。
 - `count_by` 的键是 String（经由 `Cast.str`），按升序排列；NULL 和 `""` 共用键 `""`。带有 `limit` / `offset` 时，`count_by`、`sum_*` 和 `increment` 作用于那个窗口，与 `count` 和 `delete_all`（通过子查询）一样。
 - `where_like` 会替你转义文本中的 `\`、`%` 和 `_`，并且是子串匹配（对 ASCII 不区分大小写，与 SQLite 的 LIKE 相同）。前缀搜索需要自己写模式：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
@@ -454,7 +454,7 @@ end
 - `absence` 拒绝 `presence` 会接受的任何值：「must be blank」。
 - `comparison` 接受 `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to` 和 `other_than`，每个都取另一个属性（Symbol）或字面值（数字、String、Date 或 Time）：「must be greater than 2026-01-10」。空白值得到「can't be blank」，无法比较的两个值（Date 与 nil）得到 Ruby 的「comparison of Date with nil failed」，与 Rails 相同。
 
-Rails 在程序运行时定义 `email_confirmation`，以及不是列时的 `terms_of_service`。Spinel 做不到，所以除非表中有该列或模型文件定义了读取方法，`spin run gen` 会为它们写出 `attr_accessor`（String 或 nil，可通过 `read_attribute`、`write_attribute` 和 `Signup.new(params)` 访问）。与 gen 读取的其他声明一样，修改这类行后请重新运行它。`comparison` 不能接受 lambda，原因与 `if:` 相同。
+Rails 在程序运行时定义 `email_confirmation`，以及不是列时的 `terms_of_service`。在这里，除非表中有该列或模型文件定义了读取方法，`spin run gen` 会为它们写出 `attr_accessor`（String 或 nil，可通过 `read_attribute`、`write_attribute` 和 `Signup.new(params)` 访问）。与 gen 读取的其他声明一样，修改这类行后请重新运行它。`comparison` 不能接受 lambda，原因与 `if:` 相同。
 
 ### 校验上下文与 strict 规则
 
@@ -519,7 +519,7 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 对应 Rails 的 `ActiveModel::Validator` 和 `ActiveModel::EachValidator`（`Cybertrain::Validator` 这个名字已被内置规则占用）。Spinel 无法在程序运行时按名字查找类，所以 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
+`Cybertrain::RecordValidator` 和 `Cybertrain::EachValidator` 对应 Rails 的 `ActiveModel::Validator` 和 `ActiveModel::EachValidator`（`Cybertrain::Validator` 这个名字已被内置规则占用）。Rails 在程序运行时按名字查找类；在这里由 gen 读取 `validates_with` 行以及 `validates` 行中不是内置规则的键（`email:` 指 `EmailValidator`），并把调用写进生成的模型：`EmailValidator.new({ attributes: [:email] }).validate(self)`。选项按原样复制，因此必须是字面量；与 Rails 相同，Array 或 Range 值作为 `in:`，其他值作为 `with:`。若 `app/validators` 和 `app/models` 中没有文件定义该类，gen 会停下；`app/validators` 在模型之前加载。这些行上的 `on:`、`if:` 和 `unless:` 与 `validate` 行上的作用相同，`allow_nil:`、`allow_blank:` 和 `strict:` 会传入校验器的选项。
 
 `validates_each` 接受 `allow_nil:`、`allow_blank:`、`on:`、`if:` 和 `unless:`，并在声明的位置与 `validates` 规则一起运行。在 Spinel 下，其块中的 `record` 被类型化为普通模型：请通过 `value` 或 `record.read_attribute` 读取值，而不要用模型自己的读取方法。`validates_associated` 在关联的某条记录（`has_many` 则为每一条）无效时，给该关联加上「is invalid」。
 
@@ -772,7 +772,7 @@ end
 
 - 异常是 `Cybertrain::DB::Rollback`，而不是 `ActiveRecord::Rollback`。与 Rails 一样，在没有 `requires_new: true` 的嵌套调用中抛出时，它会在那里被吞掉，什么也不回滚。
 - 在已回滚的保存点中保存的记录，在外层事务提交时仍会运行其 `after_commit` 回调。
-- 在 Spinel 下不能对传入的 `c` 调用 `c.transaction { }`：请嵌套 `DB.transaction`，或使用下面不带块的形式。
+- 对传入的 `c` 调用 `c.transaction { }` 返回 nil 而不是块的值，并且会让 `Cybertrain::DB::Rollback` 传到外面：请嵌套 `DB.transaction`，或使用下面不带块的形式。
 - 在 `DB.with` 块（它不是事务）中调用的 `DB.transaction` 会取出第二个连接：在只有一个连接的连接池上（包括 `:memory:`），它会因此永远等待下去。请先开启事务，再在其中完成工作。
 - 不要在块中 rescue 数据库错误后继续执行。出现 “database or disk is full”、I/O 错误或锁等待超时后，SQLite 可能会自行回滚整个事务。此后块中的每条语句都会抛出 `Cybertrain::DB::Error`（“the enclosing transaction is no longer open”），而不是单独提交，块结束时事务也会抛出异常。请让错误离开块，需要时重试整个事务。用 `c.exec_script("BEGIN")` 开启的事务也同样处理，直到 `COMMIT`、`END` 或 `ROLLBACK` 结束它；此时的 `ROLLBACK` 什么也不做并直接成功，因为 SQLite 已经回滚了该事务。
 
