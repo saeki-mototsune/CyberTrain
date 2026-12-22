@@ -118,6 +118,8 @@ end
 
 class Shop < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "shops"
   def self.column_names = ["id", "name", "code", "nickname", "notes", "balance", "fee", "reserve", "ratio", "rating", "visits", "settings", "extra", "active", "verified", "opened_on", "opens_at", "last_sale_at", "archived_at", "badge", "created_at", "updated_at"]
@@ -334,12 +336,6 @@ class Shop < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Shop.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])
@@ -469,11 +465,6 @@ class Shop < Cybertrain::Model
     when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -1169,18 +1160,6 @@ class Shop < Cybertrain::Model
   end
 
   def self.all = ShopRelation.new("shops")
-
-  def self.create(attrs = {})
-    rec = Shop.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Shop.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,
