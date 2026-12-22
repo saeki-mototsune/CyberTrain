@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: c6374c630f61a86cde4a84f0f43c45ea46d41841372f7a6cfd737879ccdee41f
+source_sha256: c16f062f8090edb726456ed1966b7a014d1ee1c9d084617cdad80c29e6d287ad
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -318,7 +318,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `request_path` | | текущий путь, `""` без контроллера |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` как есть, `Model` → маршрут элемента, `[parent, child]` → вложенный маршрут, `[:admin, record]` → маршрут в пространстве имён; именованные аргументы добавляются так же, как их добавляет хелпер пути (`url_for("/x", format: :csv)` → `/x.csv`) |
 | `current_page?` | `current_page?(path)` | относится ли этот GET- или HEAD-запрос к `path` (без учёта завершающего слеша; если в `path` есть query, она тоже должна совпасть); запись или массив проходит через `url_for`; false для любого другого метода; нужен запрос |
-| `paginate` | `paginate(page, path)` | `page` — это `Cybertrain::Page` (из `Relation#page`); выводит `<nav class="pager">` с «Newer» (`rel="prev"`), `<span class="pager-current">Page N</span>` и «Older» (`rel="next"`); ссылка опускается, если такой страницы нет. Каждая ссылка — это `path` плюс строка запроса текущего запроса с заменённым `page` (для страницы 1 он убирается), заново закодированная и HTML-экранированная; `path` с собственным `?query` использует вместо этого его. `Page` в шаблоне также отвечает на `number`, `per`, `row_offset`, `next?`, `prev?`, `next_number`, `prev_number` (`<% if @page.next? %>`) |
+| `paginate` | `paginate(page, path)` | `page` — это `Cybertrain::Page` (из `Relation#page`); выводит `<nav class="pager">` с «Newer» (`rel="prev"`), `<span class="pager-current">Page N</span>` и «Older» (`rel="next"`); ссылка опускается, если такой страницы нет. Каждая ссылка — это `path` плюс строка запроса текущего запроса с заменённым `page` (для страницы 1 он убирается), заново закодированная и HTML-экранированная; `path` с собственным `?query` использует вместо этого его. `Page` в шаблоне также отвечает на `number`, `per`, `row_offset`, `next?`, `prev?`, `next_number`, `prev_number` (`<% if @page.next? %>`). Для `Cybertrain::KeysetPage` (из `Relation#keyset_page`) выводятся «First», кроме первой страницы, и «Older» с `after` вместо `page`; он отвечает на `per`, `next?`, `next_cursor` и `first?` |
 | `*_path` / `*_url` | например, `post_path(post)`, `posts_path(page: 2, format: :json)` | генерируются приложением, разрешаются через `Cybertrain::Views.url_resolver`; именованные аргументы уходят в строку запроса, `format:` добавляет расширение, а `anchor:` — фрагмент ([Редиректы и строки запроса](requests.md#redirects-and-query-strings)) |
 | `tag` | `tag.div(content, attrs) do ... end` | построитель tag: см. [Построитель tag](#the-tag-builder) |
 | `content_tag` | `content_tag(name, content = nil, attrs)` или с блоком `do` | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`; те же правила, что у `tag` |

@@ -1,0 +1,47 @@
+#!/usr/bin/env ruby
+# Saves a track's whole result. A workflow's completion notice shows only the
+# start of what the script returned; the rest is in the output file the
+# notice names. The later tracks (stale, workarounds) read the earlier
+# tracks' results from the files this writes.
+#
+#   result OUTPUT_FILE DEST.json
+#
+# Writes the result as JSON to DEST.json and prints a short summary of it:
+# the task, its quality counts, what failed, and how many notes it carries.
+
+Encoding.default_external = Encoding::UTF_8 # the sandboxed shell's locale is C
+
+require "json"
+
+abort "usage: result OUTPUT_FILE DEST.json" unless ARGV.size == 2
+text = File.read(ARGV[0])
+data = begin
+  JSON.parse(text)
+rescue JSON::ParserError
+  # The file may wrap the JSON in other text: take the outermost object.
+  start = text.index('{"task"') or abort "#{ARGV[0]}: no result found"
+  JSON.parse(text[start..text.rindex("}")])
+end
+data = data["result"] if data.is_a?(Hash) && data["result"].is_a?(Hash)
+data = JSON.parse(data["result"]) if data.is_a?(Hash) && data["result"].is_a?(String)
+abort "#{ARGV[0]}: not a track's result" unless data.is_a?(Hash) && data["task"]
+
+File.write(ARGV[1], JSON.pretty_generate(data) + "\n")
+
+notes = (data["unresolved"] || []).size
+notes += (data.dig("reconciled", "unresolved") || []).size if data["reconciled"].is_a?(Hash)
+(data["changed"] || []).each { |c| notes += (c["unresolved"] || []).size }
+puts "task: #{data['task']}"
+puts "quality: #{data['quality'].to_json}" if data["quality"]
+puts "redone: #{data['redone'].join(', ')}" if data["redone"] && !data["redone"].empty?
+puts "failed: #{data['failed'].inspect}" if data.key?("failed")
+puts "proposeDelete: #{data['proposeDelete'].to_json}" if data["proposeDelete"] && !data["proposeDelete"].empty?
+if data["status"]
+  rows = data["status"]
+  puts "items: #{rows.size}; upstream #{rows.map { |r| r['upstream'] }.tally.to_json}"
+  ready = rows.count { |r| r["upstream"] == "fixed" && r["inPin"] == "yes" && r["workaround"] == "in place" }
+  puts "fixed in the pin with the workaround still in place: #{ready}"
+end
+puts "tally: #{data['tally'].to_json}" if data["tally"]
+puts "notes: #{notes}"
+puts "saved: #{ARGV[1]}"

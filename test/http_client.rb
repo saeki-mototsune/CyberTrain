@@ -7,9 +7,10 @@
 #
 # The TLS layer is in the program (cybertrain/net/tls requires Spinel's
 # openssl package), so the snapshot comes from the compiled binary
-# (spikes/NOTES.md rule 23). No certificate can be made here (the package
-# has no X509), so TLS is tested up to the handshake: against a plain HTTP
-# server (the handshake fails) and against a silent one (it times out).
+# (spikes/NOTES.md rule 23). TLS is tested up to the handshake here:
+# against a plain HTTP server (the handshake fails) and against a silent
+# one (it times out). test/receivers_tls.rb has verified exchanges, and
+# test/websocket_tls.rb the certificate checks.
 require "socket"
 require "stringio"
 require "tmpdir"
