@@ -77,7 +77,7 @@ module Cybertrain
   # - A block callback takes the controller as its argument
   #   (`before_action { |c| ... }`), so it can call public methods only.
   # - `skip_before_action :name, only: [...]` leaves out a named callback a
-  #   parent declared; there is no `skip_after_action`.
+  #   parent declared; `skip_after_action` does the same for an after one.
   # - `render` and `redirect_to` do not end the action, and a second one
   #   replaces the first; `return` after them when more code follows.
   # - Every controller also has the route helpers (`article_path(...)`,

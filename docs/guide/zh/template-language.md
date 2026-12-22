@@ -1,12 +1,12 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: f68a96aa61cf1c5f22f875d181274cfdc62305baa9c3f2a22f5dc4c0b9418efd
+source_sha256: c6374c630f61a86cde4a84f0f43c45ea46d41841372f7a6cfd737879ccdee41f
 ---
 # Cybertrain 模板语言参考
 
 Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，但并不是 Ruby：它们在运行时被解析（在开发和测试环境中从磁盘上的 `app/views/` 读取；在生产环境的二进制文件中则来自 `cybertrain build` 通过 `gen/views.rb` 嵌入的字符串表），经过分词并解析为 AST，一次性编译为扁平的节点树，再由一个遍历树的解释器执行。
 
-本文档准确描述这条流水线接受和执行的内容。凡是它与 `docs/design.md` 第 7 节（最初的规格草案）或 Rails 开发者的预期不一致的地方，都以代码为准，本文档也会指出（搜索“**实际实现**”）。
+本文档准确描述这条流水线接受和执行的内容。凡是它与 `docs/design.md`（D9，即模板决策）或 Rails 开发者的预期不一致的地方，都以代码为准，本文档也会指出（搜索“**实际实现**”）。
 
 ## 这里什么是 Ruby，什么不是
 
@@ -51,7 +51,7 @@ Cybertrain 的视图（`app/views/**/*.html.erb`）看起来像 Rails 的 ERB，
 
 ### 严格局部变量注释
 
-如果一个注释标签的内容以 `locals:` 开头，**并且它是文件中的第一个标签、位于第 1 行**，它就声明了模板（几乎总是局部模板）所接受的全部局部变量：
+如果一个注释标签的内容以 `locals:` 开头，**并且位于第 1 行**，它就声明了模板（几乎总是局部模板）所接受的全部局部变量：
 
 ```erb
 <%# locals: (post:, comment:) %>
@@ -145,7 +145,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 <% end %>
 ```
 
-- 主体只求值一次；每个 `when` 的值（一个或多个，用逗号分隔）按顺序用模板的 `==` 比较，第一个值相等的分支运行。数字按值比较（`1` 匹配 `1.0`）；String 和 Symbol 按值和类型比较（`"a"` 不匹配 `:a`）；记录按 `==` 的方式比较（类和 `id`）；Array 和 Hash 也按 `==` 的方式比较（按值，逐个元素）；文本相同的 `SafeString` 和 `String` 相等。没有 `===`：`when` 之后不能写范围、类或正则表达式。
+- 主体只求值一次；每个 `when` 的值（一个或多个，用逗号分隔）按顺序用模板的 `==` 比较，第一个值相等的分支运行。数字按值比较（`1` 匹配 `1.0`）；String 和 Symbol 按值和类型比较（`"a"` 不匹配 `:a`）；记录按 `==` 的方式比较（按模型名和 `id`，仅限已保存的记录）；Array 和 Hash 也按 `==` 的方式比较（按值，逐个元素）；文本相同的 `SafeString` 和 `String` 相等。没有 `===`：`when` 之后不能写范围、类或正则表达式。
 - 没有值匹配时运行 `else`；既没有 `else` 也没有匹配时，什么都不输出。
 - `case` 与其第一个 `when` 之间只能有空白文本（缩进、换行），它会被丢弃。那里出现其他任何内容都是 `SyntaxError`（`"text between 'case' and its first 'when'"`）。
 - `case` 之外的 `when`（`"'when' without 'case'"`）、没有主体或没有 `when` 的 `case`、没有值或位于 `else` 之后的 `when`，以及始终没有用 `end` 关闭的 `case`，都是指明行号的 `SyntaxError`。`then` 仍是保留字：`<% when :a then x %>` 是 `SyntaxError`。
@@ -259,11 +259,11 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 <%= post.errors.full_messages.join(", ") %>
 ```
 
-如果四者都返回 `nil`，就由 `attribute_or_method?(:name)` 判断这是一个只是值为 `nil` 的合法名称（返回 `nil`），还是一个拼写错误（`"undefined method 'bogus' for Post"`）。
+如果这三种查找（第 2 到 4 项）都返回 `nil`，就由 `attribute_or_method?(:name)` 判断这是一个只是值为 `nil` 的合法名称（返回 `nil`），还是一个拼写错误（`"undefined method 'bogus' for Post"`）。
 
-**生成的模型根据其 schema 来回答。** `spin run gen` 会在每个模型中生成 `attribute_or_method?`，它是一个针对该模型的列（重命名的列以两个名称出现）、关联和公开视图方法的 `case`。因此，对生成的模型写 `<%= post.titel %>` 会得到 `"posts/show:3: undefined method 'titel' for Post"`，而值为 `nil` 的列则渲染为空。*基类* `Cybertrain::Model#attribute_or_method?`（位于 `model.rb`）仍然返回 `true`：没有覆盖它的手写 `Cybertrain::Model` 子类会把未知名称渲染为空。升级说明：读取模型从未拥有的名称的模板，此前会渲染为空，在下一次 `spin run gen` 之后会抛出异常（docs/design.md D71）。
+**生成的模型根据其 schema 来回答。** `spin run gen` 会在每个模型中生成 `attribute_or_method?`，它是一个针对该模型的列（重命名的列以两个名称出现）、关联和公开视图方法的 `case`。因此，对生成的模型写 `<%= post.titel %>` 会得到 `"posts/show:3: undefined method 'titel' for Post"`，而值为 `nil` 的列则渲染为空。*基类* `Cybertrain::Model#attribute_or_method?`（位于 `model.rb`）仍然返回 `true`：没有覆盖它的手写 `Cybertrain::Model` 子类会把未知名称渲染为空。
 
-两个模型用 `==` 按类和 `id` 比较（`Model#==`），通过普通的 `==` 运算符即可使用（原生的相等分派，而不是 `call_method`）。
+两个已保存的模型用 `==` 按模型名和 `id` 比较（`Model#==`）；未保存的记录（id 为 0）与任何对象都不相等，包括它自己。该运算符通过普通的 `==` 运算符即可使用（原生的相等分派，而不是 `call_method`）。
 
 ## 辅助方法与表单构建器
 
@@ -483,7 +483,7 @@ class AdminController < ApplicationController
 end
 ```
 
-单独的 `layout "admin"` 为所有动作指定一个布局。`spin run gen` 读取 `layout` 行（带引号的名称、`false` 或方法的 Symbol，可带 `only:` / `except:`），并写出控制器的 `controller_layout(action)`。声明按顺序尝试，**第一个适用的胜出**（Rails 中后面的声明会替换前面的）；concern 的行在其 `include` 处计入。`render layout: "x"` 在一次调用中使用 `layouts/x`，`render layout: false` 则不用布局；开头的 `layouts/` 是被接受的（`layout "layouts/x"` 就是 `layouts/x`）。指向不存在布局的 `layout` 行或 `render layout:` 会抛出 `MissingTemplate`；只有默认的 `application` 布局是可选的（此时动作不带布局渲染）。只有 html 在布局中渲染；其他格式的模板不带布局渲染。其他任何 `layout` 参数（`nil`、lambda、常量）都会被 gen 拒绝。
+单独的 `layout "admin"` 为所有动作指定一个布局。`spin run gen` 读取 `layout` 行（带引号的名称、`false` 或方法的 Symbol，可带 `only:` / `except:`），并写出控制器的 `controller_layout(action)`。声明按顺序尝试，**第一个适用的胜出**（Rails 中后面的声明会替换前面的）；concern 的行在其 `include` 处计入。`render layout: "x"` 在一次调用中使用 `layouts/x`，`render layout: false` 则不用布局；开头的 `layouts/` 是被接受的（`layout "layouts/x"` 就是 `layouts/x`）。指向不存在布局的 `layout` 行或 `render layout:` 会抛出 `Cybertrain::MissingTemplate`（`"missing layout layouts/x for AdminController"`，与 `Cybertrain::Template::MissingTemplate` 是不同的类）；只有默认的 `application` 布局是可选的（此时动作不带布局渲染）。只有 html 在布局中渲染；其他格式的模板不带布局渲染。其他任何 `layout` 参数（`nil`、lambda、常量）都会被 gen 拒绝。
 
 ### 局部模板与 `render`
 
@@ -528,7 +528,7 @@ end
 
 `Cybertrain::Views::OutsideRequest` 和 `Cybertrain::Component::Unknown` 同样不经包装、保留各自的类传递出去，所以 `Views.render_partial` 的调用者可以 rescue 它们。
 
-`MissingTemplate`（`StandardError`，`engine.rb`）从顶层的 `Engine#template`/`#render`/`#render_with_layout` 调用中（例如控制器渲染缺失的动作模板或布局）**不经包装**地抛出，不带 `template:line` 前缀：`"Missing template <path>"`。同一个异常如果是在模板*内部*通过 `render` 辅助方法查找局部模板时抛出的，则会经过重新定位，最终成为 `RuntimeError`：`"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`。
+`MissingTemplate`（`StandardError`，`engine.rb`）从顶层的 `Engine#template`/`#render`/`#render_with_layout` 调用中（例如控制器渲染缺失的动作模板）**不经包装**地抛出，不带 `template:line` 前缀：`"Missing template <path>"`。同一个异常如果是在模板*内部*通过 `render` 辅助方法查找局部模板时抛出的，则会经过重新定位，最终成为 `RuntimeError`：`"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`。
 
 ## 与 Rails ERB 的差异
 

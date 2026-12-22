@@ -142,7 +142,9 @@ The helper's test passes as it was generated. Run them as in
 
 ### Load Turbo
 
-`cybertrain new` left both lines commented out; uncomment them:
+`cybertrain new` wrote `config/importmap.rb` with the `application` pin only
+and left `import "@hotwired/turbo"` commented in
+`app/javascript/application.js`. Add the Turbo pin and uncomment the import:
 
 ```ruby config/importmap.rb
 pin "application"
@@ -717,9 +719,10 @@ the image to the show page, right after the `<h1>`:
   `Cybertrain::UploadedFile`, or nil when no file was chosen. The generated
   `permit` does not list `cover`, so a file can only arrive through that
   explicit line. The
-  CSRF token is read from multipart bodies like any form&rsquo;s. A broken or
-  oversize body is a 400; `max_upload_bytes` and `max_multipart_parts` in
-  `config/app.rb` set the limits, and `upload_root` the directory.
+  CSRF token is read from multipart bodies like any form&rsquo;s. A broken body,
+  a file over `max_upload_bytes` or more than `max_multipart_parts` parts is a
+  400, and a body over `max_body_bytes` is a 413; `config/app.rb` sets the
+  limits, and `upload_root` the directory.
 
 Start the server, edit an article and choose an image. The generator also
 wrote `test/integration/article_cover_attachment_test.rb` and the image
@@ -736,8 +739,9 @@ checks that a visitor can download the cover, and it fills the body with
 > (`Article#public_json`). This generator keeps one file
 > per field, on the disk; several files per field and S3-compatible storage
 > come with `has_many_attached` and a storage service
-> ([Attached files and rich text](attachments.md)). Not built yet: image
-> variants, and streaming large bodies to disk (the whole body is read into
+> ([Attached files and rich text](attachments.md)). Image variants come with
+> `has_one_attached` ([Image variants](attachments.md#image-variants)). Not
+> built yet: streaming large bodies to disk (the whole body is read into
 > memory, up to `max_body_bytes`).
 
 <!-- step 19 #ship stage: Run time · `dist/blog` -->
@@ -754,8 +758,10 @@ cybertrain build
 This writes `dist/`: the app binary with every view embedded, plus the files
 it uses beside it. It runs `./build/bin/gen --embed-views`, `spin build blog`
 and `./build/bin/gen` again (which puts the committed, empty `gen/views.rb`
-back, even after a failure or Ctrl-C), then assembles. gen is built first
-(`SPIN_DEBUG=1 spin build gen`) only when a file it is compiled from changed:
+back, even after a failure or Ctrl-C), then assembles. Each gen step runs the compiled
+`./build/bin/gen` when it is up to date; otherwise it runs gen through
+fluxpinel when one is installed, or builds it first
+(`SPIN_DEBUG=1 spin build gen`):
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>the compiled framework, controllers, models and template interpreter, with every view embedded</span></li>

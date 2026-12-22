@@ -24,9 +24,9 @@ require_relative "support/services"
 #   MySQLServices.fresh_db (the framework tables dropped, so the next use
 #   creates them); cybertrain_cache is the framework's own MySQL DDL
 #   (DB::Dialect.cache_table_sql).
-# - the program: the original requires the whole framework ("cybertrain"),
-#   which does not compile on MySQL yet (cybertrain/mysql: the plan's Task
-#   14), so it is the database layer, the scheduler and the cache. Without
+# - the program: the original requires the whole framework ("cybertrain");
+#   this program requires only
+#   the database layer, the scheduler and the cache. Without
 #   cybertrain/jobs no feature runs periodic work, and the cache prunes on
 #   its writes instead of registering its scheduled task; "exception: no
 #   jobs" marks the assertions on that task, which check here that none is

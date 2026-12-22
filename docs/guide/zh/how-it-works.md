@@ -1,10 +1,10 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
+source_sha256: 7a587c9cbcc6993d493992c6879f3938450a4f45c2bd3221d1a16fc91e59898b
 ---
 # 工作原理
 
-本页说明 CyberTrain 应用如何构建和运行：构建时生成的代码、应用 require 的子系统、请求时解释执行的视图、HTTP 服务器、通过 FFI 使用 SQLite 以及开发循环，然后是一张与 Rails 的差异表。首页的[性能一节](site:index.html#performance)把结果与用 Rails 8.1 编写的同一个博客作了对比。测量方法、全部数字以及如何重新测量，见 [docs/benchmark.md](../benchmark.md)。
+本页说明 CyberTrain 应用如何构建和运行：构建时生成的代码、应用 require 的子系统、请求时解释执行的视图、HTTP 服务器、通过 FFI 使用 SQLite 以及开发循环，然后是一张与 Rails 的差异表。首页的[性能一节](site:index.html#performance)把 `cybertrain new` 生成的应用加上文章脚手架，与 Rails 8.1 中同样的脚手架作了对比。测量方法、全部数字以及如何重新测量，见 [docs/benchmark.md](../benchmark.md)。
 
 ## 构建时代码生成
 
@@ -32,7 +32,7 @@ source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
 
 ## 子系统
 
-Spinel 会编译程序 require 的每个文件里的每个方法，无论是否被调用，而它对整个程序的分析占了每次构建的大部分时间。所以应用可能用不到的框架部分是分开的，由 `bin/<app>.rb` 指明应用用到哪些，就像 Rails 的 `config/application.rb` 列出 railtie 一样：
+Spinel 会分析程序 require 的每个文件，而这种对整个程序的分析占了每次构建的大部分时间。所以应用可能用不到的框架部分是分开的，由 `bin/<app>.rb` 指明应用用到哪些，就像 Rails 的 `config/application.rb` 列出 railtie 一样：
 
 | 行 | 加载的内容 |
 | --- | --- |
@@ -49,7 +49,7 @@ Spinel 会编译程序 require 的每个文件里的每个方法，无论是否�
 
 每一行都写在 `require "cybertrain/core"` 之后（`cybertrain/jobs` 和 `cybertrain/feeds` 会自己加载核心，其他行不会），行的顺序无关紧要：框架按自己的固定顺序启动和停止各子系统。在一个用脚手架生成的应用上，只用核心时编译 2,205 个方法而不是 2,767 个，分析用 38 秒而不是 52 秒；完整构建用 83 秒而不是 108 秒，修改一次控制器约 47 秒而不是约 65 秒（[docs/performance-next.md](../performance-next.md)）。
 
-`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`。`cybertrain generate job` 向两者添加 `require "cybertrain/jobs"`，`generate mailer` 添加 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 添加其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；其余的行由你自己添加。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载所有子系统，所以生成器不会向它添加任何行（[配置中的“MySQL”](configuration.md#mysql)）。拆分之前编写的应用里是 `require "cybertrain"`，它仍然加载全部内容：应用照旧构建和运行；把这一行换成核心加上用到的行，构建才会变快。
+`cybertrain new` 在 `bin/<app>.rb` 和 `bin/db.rb`（它加载 `config/app.rb`，所以需要相同的行）中写入 `require "cybertrain/core"`。`cybertrain generate job` 向两者添加 `require "cybertrain/jobs"`，`generate mailer` 添加 `cybertrain/mailer` 和 `cybertrain/mailer/later`，`generate authentication` 添加其代码用到的四行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later` 和 `cybertrain/rate_limit`：作业页面、用 `deliver_later` 发送的邮件、有速率限制的登录）；其余的行由你自己添加。用 `cybertrain new --database=mysql` 创建的应用改为 require `cybertrain/mysql`，它会加载所有子系统，所以生成器不会向它添加任何行（[配置中的“MySQL”](configuration.md#mysql)）。`bin/<app>.rb` 中有 `require "cybertrain"` 的应用会加载全部内容；把这一行换成核心加上用到的行，构建就会变快。
 
 `cybertrain/net/tls` 是 `HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（邮件发送器不需要它）（[发送电子邮件](external-services.md#sending-e-mail)）。
 
@@ -64,7 +64,7 @@ Spinel 会编译程序 require 的每个文件里的每个方法，无论是否�
 
 gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require "cybertrain"` 和 `require "cybertrain/..."` 行：把它们移到 `bin/<app>.rb` 用 `require_relative` 加载的文件里，gen 就会拒绝本来能用的辅助方法。请把它们留在 `bin/<app>.rb` 中。
 
-没有作业时，缓存自己清除过期的行：进程的第一次写入，以及每过 `cache_prune_interval` 后的第一次写入，最多删除一千行。有作业时，仍由计划任务 `"cybertrain cache prune"` 完成（[缓存存储](background-and-operations.md#the-cache-store)）。
+没有作业时，缓存自己清除过期的行：进程的第一次写入，以及每过 `cache_prune_interval` 后的第一次写入，最多删除一千行。有作业时，由计划任务 `"cybertrain cache prune"` 完成（[缓存存储](background-and-operations.md#the-cache-store)）。
 
 有两种情况 gen 不会发现：没有 `cybertrain/jobs` 时在 `config/routes.rb` 中写了 `jobs_page` 行，会成为生成的控制器的编译错误，而不是 gen 的提示；`retry_on` 或 `discard_on` 引用了 `Cybertrain::Mailer` 错误的作业，会让生成的 `gen/app.rb` 自己 require `cybertrain/mailer`。
 
@@ -88,7 +88,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 ## 通过 FFI 使用 SQLite
 
-模型直接通过 Spinel 的 `ffi_func`/`ffi_lib` 与 SQLite 通信——没有 C 扩展，也没有 gem。每个查询都使用绑定参数，从不做字符串插值。SQLite 是默认适配器；另一个是 MySQL 8.0，在构建应用时选定（[MySQL](models.md#mysql)）。通过 `libpq` FFI 支持 PostgreSQL 被记为未来可能的工作。
+模型直接通过 Spinel 的 `ffi_func`/`ffi_lib` 与 SQLite 通信——没有 C 扩展，也没有 gem。条件中的值和模型写入的行中的值使用绑定参数，从不插值到 SQL 文本中。SQLite 是默认适配器；另一个是 MySQL 8.0，在构建应用时选定（[MySQL](models.md#mysql)）。
 
 一个连接池（`SizedQueue`，默认 4 个连接）分发连接，这些连接带有：
 
@@ -101,7 +101,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 ## 开发循环
 
-在 `development` 模式下（默认的 `CYBERTRAIN_ENV`，`cybertrain build` 构建的二进制文件除外），`cybertrain server` 是一个监管进程。它运行在 CRuby 上，也就是运行 `cybertrain` 命令的那个 Ruby，自己持有监听套接字，并在上面一次只运行一个子进程：改动之后立刻是 CRuby 上的应用，等 Spinel 在后台构建完成后则是编译好的二进制文件。Ruby 的修改会立即由 CRuby 预览响应（在 examples/blog 上不到一秒），随后编译好的程序会接管端口，你什么都不用做。
+在 `development` 模式下（默认的 `CYBERTRAIN_ENV`，`cybertrain build` 构建的二进制文件除外），`cybertrain server` 是一个监管进程。它运行在 CRuby 上，也就是运行 `cybertrain` 命令的那个 Ruby，自己持有监听套接字，并在上面一次只运行一个子进程：改动之后立刻是 CRuby 上的应用，等 Spinel 在后台构建完成后则是编译好的二进制文件。Ruby 的修改会立即由 CRuby 预览响应（在 examples/blog 上约一秒；`script/preview-e2e` 超过 1.5 秒即判失败），随后编译好的程序会接管端口，你什么都不用做。
 
 启动时，监管进程用 CRuby 运行 gen（`ruby bin/gen.rb`，写出的 `gen/` 与 `spin run gen` 相同），用 CRuby 启动应用（`ruby -r cybertrain/preview bin/NAME.rb`），并开始构建。两者都由 `PATH` 上的 `ruby` 运行，也就是 `cybertrain doctor` 检查能否加载 `fiddle` 的那个 Ruby，它可能与运行 `cybertrain` 命令的 Ruby 不是同一个。预览通过 Ruby 的 `fiddle` 之上的一层垫片为框架提供 FFI（SQLite、zlib），这层垫片把二进制文件所用的同一份 C 代码一次性编译到 `tmp/cybertrain-dev/ffi/`。第一次构建是 `spin build NAME`，所以自二进制文件构建以来没有改动过的应用什么都不编译，二进制文件在一秒内就开始响应。当二进制文件比某个 Ruby 文件旧时的第一次构建，以及之后的每一次构建，都是 `spin build NAME -- --incremental`：Spinel 的增量构建，只重新编译这次编辑改动了的 C 单元。不支持 `--incremental` 的 Spinel 版本会拒绝这个参数，此时构建不带它进行。输出写入 `tmp/rebuild.log`。
 
@@ -131,7 +131,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 CLI 和这个循环以 spin 的调试模式（`SPIN_DEBUG=1`，`-O0`）构建 gen，CLI 还以同样的模式构建 `bin/db.rb`：它们只运行几毫秒，而 gen 的编译时间只是 `-O2` 时的一小部分。应用本身始终是发布构建。
 
-gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或执行迁移会让它的二进制文件过时，重新编译需要几分钟。如果有 Fluxpinel（Spinel 的 Ruby 解释器：`CYBERTRAIN_FLUXPINEL`、`PATH` 上 `spinel` 旁边的那个，或 `cybertrain setup --fluxpinel` 安装的副本），过时的 gen 不会重新编译：CLI 改为运行 `fluxpinel -I... bin/gen.rb`，几秒内写出相同的文件，`cybertrain server` 也把这条命令交给二进制文件的重新构建。仍然新鲜的 gen 二进制文件照常运行。`CYBERTRAIN_GEN=compiled` 可以关闭此行为。
+gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或执行迁移会让它的二进制文件过时，重新编译需要几分钟。如果有 Fluxpinel（Spinel 的 Ruby 解释器：`CYBERTRAIN_FLUXPINEL`、`PATH` 上 `spinel` 旁边的那个，或 `cybertrain setup --fluxpinel` 安装的副本），过时的 gen 不会重新编译：CLI 改为运行 `fluxpinel -I... bin/gen.rb`，几秒内写出相同的文件，`cybertrain server` 也把这条命令交给二进制文件的重新构建。仍然新鲜的 gen 二进制文件则直接运行。`CYBERTRAIN_GEN=compiled` 可以关闭此行为。
 
 预览无法运行时，`cybertrain server` 会输出一行以 `preview unavailable:` 开头的信息，然后运行编译版的循环。这一行给出以下情况中最先成立的一个：
 
@@ -158,7 +158,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | minitest / RSpec | Rails 风格的测试类（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）和夹具，`spin run gen` 把它们改写成一个程序，由 `cybertrain test` 编译并运行；基于反射的运行器无法在提前编译下工作（[测试应用](testing.md)） |
 | 异常时的完整回溯 | 类名、消息、raise 的位置（`file:line:in 'Class#method'`）、请求行、模板名和行号——Spinel 的发布构建只保留 raise 位置的一帧，内置方法自身的错误（`nil.foo`）则没有 |
 | `def new` | `def new_action`：路由 `GET /posts/new` 和视图 `new.html.erb` 保持原名，只有方法改了名 |
-| `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——无法对存储的块使用 `instance_exec`，所以回调显式接收控制器或记录 |
+| `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——回调显式接收控制器或记录：在 Spinel 下，用 `instance_exec` 运行存储的块时，其中的 `@x` 会读出 nil，而且不报错 |
 | `skip_before_action :x` | 相同，适用于有名称的 before 回调（块形式的回调没有可供跳过的名称）；有名称的 after 回调用 `skip_after_action :x` |
 | 在运行时包含的 `ActiveSupport::Concern` | `app/controllers/concerns` 和 `app/models/concerns` 中的 concern 由 `spin run gen` 展开到包含它们的类中；`include` 指向 concern，模型 concern 的 `class_methods` 方法名不能是该模型的 scope，也不能是每个模型都有的类方法（[Concern](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end`——嵌套块显式接收 mapper |
@@ -172,7 +172,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |
 | `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或一行声明，支持 `dependent:`、`counter_cache:`、可经由中间模型写入的一层 `has_many ... through:` 和只读的 `has_one ... through:`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)） |
-| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 带类型的版本，因为 Spinel 的方法只有一种返回类型：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`；Time 的范围写作 `where_between`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
+| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 带类型的版本：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`；Time 的范围写作 `where_between`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |
 | `order("lower(title)")`、`order("posts.title")`、`order(params[:sort])` | `order` 只接受 `column [ASC\|DESC]` 列表；请求数据要先经过允许列表，原始 SQL 则通过 `order_sql`（[排序](models.md#ordering)）。格式错误或嵌套过深的参数返回 400（[查询字符串与请求体](requests.md#query-strings-and-bodies)） |
 | ERB 编译为方法；任意对象、任意方法 | 按固定的语法和分派表解释执行（[模板语言](template-language.md)） |
@@ -180,10 +180,10 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | Rails 的 i18n、rails-i18n 的词典、`I18n.t`、`t(".title")` | 相同的 API 和键，捆绑英语和日语；`config/locales/*.yml` 由 `spin run gen` 从一个 YAML 子集（没有锚点、别名或标签）编译进程序，列表通过 `I18n.translate_list` 获取（[国际化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 相同的辅助方法名称，基于签名的流，从应用数据库中的一张表通过 Server-Sent Events 或 WebSocket 投递；没有频道类（[实时](realtime.md)） |
 | `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` 写出同样的结构，外加一个注册页面；密码使用 PBKDF2-HMAC-SHA256（bcrypt 需要 C 库，而 macOS 上的 `String#crypt` 不支持它）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
-| Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，没有变体，也没有直接上传（[附加文件](attachments.md#attached-files)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
+| Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，有 `variant` 和直接上传（[附加文件](attachments.md#attached-files)、[图像变体](attachments.md#image-variants)、[直接上传](attachments.md#direct-uploads)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | 基于 Rails 的 `action_text_rich_texts` 表的 `has_rich_text`，配合 `f.rich_text_area` 和来自 import map 的 Trix，显示时清理；没有嵌入附件（[富文本](attachments.md#rich-text)） |
-| `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；Spinel 的 `Net::HTTP` 遇到停滞的对端会阻塞整个服务器 |
-| Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或对环回地址使用明文；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）通过 `gen/mailers.rb` 工作，动作在被调用时运行并渲染，而不是在作业中；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
+| `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |
+| Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或明文，明文不会向非环回地址发送凭据；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）通过 `gen/mailers.rb` 工作，动作在被调用时运行并渲染，而不是在作业中；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base`，支持 Regexp、String 和 `all:` 路由，mailbox 有 `process`、`before_processing` / `after_processing` 和 `bounce_with`，使用 Rails 的 relay ingress 和表；没有 lambda 路由、各服务的 ingress 和 incineration（[接收电子邮件](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、周期性任务、Mission Control | `app/jobs` 中的作业类（`< Cybertrain::Job::Base`，`perform(args)` 接收由 JSON 值组成的 Hash，`perform_later`、`retry_on`、`discard_on`、带键的 `limits_concurrency`），`Job.handle(kind)` 作为简短形式；带时区和保存在数据库中的时间表的 `Scheduler.every` 与 `Scheduler.cron`；作业页面（路由中的 `jobs_page`）和 `./<app> jobs`；每个进程 `job_threads` 个线程，在服务器或 `./<app> worker` 进程中运行，至少投递一次（[后台任务](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | 应用数据库中的 `Cybertrain::Cache.fetch`，选项相同；值是 String，其他类型用 `fetch_hash`、`fetch_array` 和 `fetch_int`；没有内存或 Redis 存储（[缓存存储](background-and-operations.md#the-cache-store)） |

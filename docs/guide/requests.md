@@ -15,8 +15,8 @@ headers, and how query strings and request bodies are parsed and bounded.
 `config/routes.rb` uses Rails' routing DSL; `spin run gen` evaluates it and
 writes `gen/routes.rb` (the route table, the dispatcher and the `*_path` /
 `*_url` helpers). At the top level a call needs no receiver; a nested block
-names the receiver it is given, because Spinel evaluates only the top level
-of `Routes.draw` without one:
+names the receiver it is given, because only the top level of `Routes.draw`
+runs with the mapper as `self`:
 
 ```ruby
 Cybertrain::Routes.draw do
@@ -76,8 +76,9 @@ and `collection` blocks do; a singular resource has no collection.
 `param: :key` names the member segment (`params[:key]`), and nested
 resources under it use `:indicator_key`; `indicator_path(ind)` still reads
 `ind.to_param`, which the model overrides to return the key. A custom
-route's `:id` and `:x_id` segments keep their earlier helper argument names
-(`get "/users/:id"` gives `user_path(user)`).
+route's `:x_id` segment is the helper argument `x`, and its `:id` segment the
+singular of the literal segment before it (`get "/users/:id"` gives
+`user_path(user)`).
 
 ### Redirects and query strings
 
@@ -253,10 +254,10 @@ after_action { |c| c.response.drop_header("Vary") }
 
 Without `respond_to`, an action renders `<action>.<format>.erb` when it
 exists (`create.turbo_stream.erb`, no layout, the format's content type)
-and answers 406 when it does not; html is as before. JSON has no templates:
-an action answers JSON with `render json:`. Inside a block, `render :edit`
-renders the template of the format that block matched (`edit.turbo_stream.erb`
-in `format.turbo_stream`).
+and answers 406 when it does not; for html it renders `<action>.html.erb` in
+the layout. An action answers JSON with `render json:`. Inside a block,
+`render :edit` renders the template of the format that block matched
+(`edit.turbo_stream.erb` in `format.turbo_stream`).
 
 A controller builds Turbo Stream answers with `turbo_stream` (turbo-rails'
 builder: `replace`, `update`, `append`, `prepend`, `before`, `after`, each
@@ -448,7 +449,7 @@ changed, foreign or older signed one) loads as an empty session, and so
 does one over 4096 bytes; a session whose cookie would pass 4096 bytes, or a
 jar cookie whose `name=value` does, raises `Session::CookieOverflow` when it
 is written. Values stay Strings.
-Rotating `secret_key_base` signs everyone out, as before.
+Rotating `secret_key_base` signs everyone out.
 
 ## Rate limiting and the client address
 
@@ -487,7 +488,7 @@ seconds and `only:`/`except:` take Arrays.
 The counts live in `Cybertrain::Cache`, in the application's database, so
 every process serving the app counts together and the counts survive a
 restart; the windows are fixed and aligned to the clock (`now / within`).
-`store: :memory` keeps the old per-process counter: each process counts on
+`store: :memory` keeps a per-process counter: each process counts on
 its own, in a table of at most 10,000 keys (when it is full, expired
 windows and then the oldest ones make room), lost on restart, with a
 window that opens with a key's first request and a lock taken by every
@@ -576,7 +577,7 @@ end
 before_action { Current.user = @current_user }
 ```
 
-After that, a model, a helper or a job enqueued from the request reads
+After that, a model or a helper called during the request reads
 `Current.user`. `spin run gen` writes the reader and the writer of each
 name (at the end of `gen/concerns.rb`) and `Current.reset`; the values
 belong to the thread, so every request and every job run starts with none
@@ -647,7 +648,7 @@ The redirect takes its host from a well-formed `Host` (a malformed one is a
 Host checks extend the development guard: `CYBERTRAIN_HOSTS`
 (comma-separated host names, no scheme, port or wildcard) is appended to
 `allowed_hosts`, after the loopback names, in every environment.
-Development checks as before; production and test check only when
+Development always checks; production and test check only when
 `CYBERTRAIN_HOSTS` is set. A refused `Host` answers 403 `Blocked host` and
 is logged; a GET or HEAD of the health path passes whatever the Host, so a
 load balancer probing by address still reaches the health check.
@@ -681,8 +682,7 @@ leading scheme word (`Digest`, `Bearer`) is not a parameter:
 that is missing or longer than 8 KiB gives `{}`. Values are the bytes as sent,
 never percent-decoded and possibly not valid UTF-8. A `Bearer <token>` or
 `Basic <base64>` credential is not a parameter: check the scheme, then read
-the credential from `request.header("authorization")`. Design:
-[docs/design.md](../design.md) D31.
+the credential from `request.header("authorization")`.
 
 For a token, the controller reads it as Rails does.
 `authenticate_or_request_with_http_token { |token, options| ... }` yields the
@@ -744,8 +744,9 @@ answered 400, on:
 
 `Cookies.parse` keeps such a value raw instead. A path with an invalid
 sequence (raw, or percent-decoded in a segment) is a 400 as well; a
-malformed escape in a path stays literal, a 404 by non-match. Request
-parameters nest at most 32 levels and 4096 pairs, and are a 400 past that.
+malformed escape in a path stays literal, a 404 by non-match. The
+query string, a form body and a JSON body each nest at most 32 levels and
+hold at most 4096 pairs (values, for JSON), and are a 400 past that.
 
 A body sent as `application/json` (an API client, `fetch`, a bot) fills
 `params` too, as Rails' JSON parameter parser does: `{"message": {"body":

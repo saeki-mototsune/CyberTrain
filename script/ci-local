@@ -6,8 +6,9 @@
 # origin/main, and what a change needs is not decided here: the script reads
 # ci.yml's `paths` (does CI start?), its jobs' `if:` lines and what
 # script/ci-changes prints (which jobs run?), and calls the scripts those
-# jobs call. The last line says what passed and which CI jobs did not run
-# here: a pass is never CI's.
+# jobs call. A file changed in comments alone counts as unchanged, as on a
+# pull request (script/code-changes). The last line says what passed and
+# which CI jobs did not run here: a pass is never CI's.
 #
 # usage: script/ci-local                quick: the gate and the tests closest to the change
 #        script/ci-local --full         what CI runs on Linux for this change (hours when compiled cold)
@@ -210,6 +211,14 @@ def changed_files(base, working_tree)
   (tracked.lines(chomp: true) + untracked.lines(chomp: true)).uniq
 end
 
+# Those of +paths+ that changed in more than their comments, as CI's
+# `changes` job reads a pull request. It compares commits, so with the
+# working tree counted every file stays.
+def code_changes(paths, base)
+  out = capture("script/code-changes", base, "HEAD", stdin: paths.map { |path| "#{path}\n" }.join)
+  out ? out.lines(chomp: true) : refuse("script/code-changes failed")
+end
+
 def uncommitted = capture("git", "status", "--porcelain").to_s.lines.size
 
 def installed_spinel
@@ -365,6 +374,9 @@ def main(options)
   end
 
   counted = changed.any? { |path| path_counts?(path, ci_paths) }
+  all = changed.size
+  changed = code_changes(changed, base) unless options[:working_tree]
+  say "#{all - changed.size} of them changed in comments alone: they start no job that compiles" if changed.size < all
   jobs = counted ? jobs_for(ci_workflow["jobs"], ci_changes(changed)) : []
   mode = options[:full] ? "full" : "quick"
   if options[:full] || !options[:e2e].empty?

@@ -19,9 +19,9 @@ an ahead-of-time Ruby compiler. That shapes everything about working on it:
   development `cybertrain server` also runs the framework and the
   application under CRuby, as a preview, with Spinel's FFI DSL implemented
   over Ruby's `fiddle` (`cybertrain/preview/`, which Spinel never
-  compiles); that preview is never the program that ships. Things
-  Ruby programmers take for granted (`method_missing`, `define_method`,
-  `instance_variable_get`, `eval`) do not exist. [spikes/NOTES.md](spikes/NOTES.md)
+  compiles); that preview is never the program that ships. Some things
+  Ruby programmers take for granted (`eval`, `ripper`, `define_method` called
+  from an instance method) do not exist. [spikes/NOTES.md](spikes/NOTES.md)
   has the rules the code follows because of the compiler and how it works
   around each behaviour; [docs/spinel-feedback.md](docs/spinel-feedback.md)
   is the one record of the behaviours themselves: what Spinel does on which
@@ -111,7 +111,8 @@ at [.githooks/](.githooks/), after which:
   `script/check-reserved-names`,
   `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
-  `script/ci-changes --self-test`, `script/ci-local --self-test`,
+  `script/ci-changes --self-test`, `script/code-changes --self-test`,
+  `script/ci-local --self-test`,
   `script/test-bundle --self-test` and
   `script/test-bundle --check-names --strict` pass, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
@@ -202,9 +203,7 @@ package is newer than the binaries, a test file included: with the pinned
 Spinel release, touching one test of a two-test package recompiled both.
 Only a run with nothing changed is quick. So while working, run the programs
 you touched (`spin test test/<name>.rb` compiles that one) and leave the
-whole suite to one run before the pull request. The suite is one program per `test/*.rb` (`ls test/*.rb` lists them);
-the last recorded local time is 14 minutes for 82 programs on 4 cores
-([docs/design.md](docs/design.md), D34), so allow several times that.
+whole suite to one run before the pull request. The suite is one program per `test/*.rb` (`ls test/*.rb` lists them).
 
 On Ubuntu, CI divides the programs into ten shards, the `framework-tests` jobs
 in [.github/workflows/ci.yml](.github/workflows/ci.yml). macOS runs only the
@@ -573,7 +572,8 @@ way; the script or workflow step that checks it says so in its comment.
   `cybertrain/core.rb` requires, directly or not, may be a subsystem's file
   or name its classes (`Job`, `Scheduler`, ...) or call a method a
   subsystem adds to a core class (`run_worker`, `apply_rate_limit`, ...):
-  Spinel compiles every method a program requires, so one reference puts
+  Spinel analyses every file a program requires and compiles what the
+  program can reach, so one reference puts
   the subsystem back into every application. The core reaches a subsystem
   through the hooks of `Cybertrain::Feature` (`script/check-core-closure`,
   whose `--self-test` checks its own lexing).
@@ -716,6 +716,11 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    `ci:macos` to run macOS anyway, or `ci:e2e` to run the end-to-end legs
    anyway, even for a change that needs no compiling (a label is read when
    CI starts: push, or close and reopen).
+   A file whose change is in comments alone counts as unchanged on a pull
+   request, for CI and for the image workflows, so one that only rewrites
+   comments compiles nothing ([script/code-changes](script/code-changes)
+   has the rule: Ruby outside `examples/` and `test/fixtures/`, and the
+   workflows).
    The `required` check waits for all of them and is what `main` asks for
    (see [Branch rules](#branch-rules)). A failure you believe is unrelated
    to your change is still worth a sentence in the pull request.
