@@ -15,15 +15,15 @@ require "cybertrain/model"
 #
 # What differs from test/bulk_writes.rb is marked where it is:
 # - the database: the tables are created here by hand-written MySQL DDL
-#   (the types of the design's type table), dropped first; the plan's Task
-#   10 (MySQL DDL from the schema DSL) replaces this. reset_items empties
+#   (MySQL's column types), dropped first.
+#   reset_items empties
 #   the table and sets AUTO_INCREMENT back to 1 (DDL, outside any
 #   transaction).
 # - stored_type: SQLite's typeof() has no MySQL form; MySQL stores a value
 #   in its column's type, so the helper answers the storage class SQLite's
 #   typeof names for that column type ("null" for NULL).
-# - the design's allowed exceptions (docs/superpowers/specs/2026-11-27-
-#   mysql-adapter-design.md, "テストと受け入れ"): JSON normalisation (MySQL
+# - the exceptions:
+#   JSON normalisation (MySQL
 #   stores {"k": [1, 2]} for {"k":[1,2]}) and the error messages' wording
 #   (MySQL's "Duplicate entry", "cannot be null"), each marked
 #   "exception: JSON normalisation" or "exception: error-message wording".
@@ -157,8 +157,8 @@ if URL.empty?
   exit 2
 end
 
-# MySQL: hand-written DDL in the design's types (Task 10 generates it from
-# the schema DSL), outside any transaction (DDL commits on MySQL).
+# MySQL: hand-written DDL in MySQL's column types, outside any
+# transaction (DDL commits on MySQL).
 TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
 Cybertrain::DB.connect(URL, size: 1)
 # This program's own tables are dropped first, by name, with any table of

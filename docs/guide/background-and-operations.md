@@ -453,8 +453,8 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
   name). `read(key)` (a String, or nil),
   `write(key, value, expires_in:, unless_exist:)`, `delete`, `exist?`,
   `increment(key, by: 1, expires_in:)` (one statement; an expired counter
-  starts again from `by`, and `expires_in:` sets the expiry only when the
-  counter starts, so a counter for a minute counts that minute) and `clear`
+  starts again from `by`, and `expires_in:` sets the expiry only on a new or
+  expired row or one that has none, so a counter for a minute counts that minute) and `clear`
   are the rest.
 - **Expiry.** `expires_in:` is seconds; `0`, the default, never expires
   (so does a negative value). `race_condition_ttl: n`: when a row has
@@ -510,6 +510,8 @@ without blocks), plus model names. In development, run it with
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -554,7 +556,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 ```
 
 - The first run builds Fluxpinel from the pinned Spinel release into
-  `~/.cybertrain` (about a minute, after Spinel itself); `cybertrain setup
+  `~/.cybertrain` (a few minutes, after Spinel itself); `cybertrain setup
   --fluxpinel` does it ahead of time. `CYBERTRAIN_FLUXPINEL` names another
   fluxpinel binary.
 - It needs the application's sources, so it is a development tool; the
@@ -686,10 +688,10 @@ before it runs again.
 configured database (`CYBERTRAIN_DATABASE`) while the server keeps running:
 SQLite's `VACUUM INTO` (3.27 or newer; the binary checks) reads one snapshot,
 and under WAL the server's writes go on meanwhile. The copy is written to a
-temporary file next to `PATH`, created exclusively with mode 0600 (the file
+temporary directory next to `PATH` (mode 0700), set to mode 0600 (the file
 holds password digests and session tokens), fsynced, and only then renamed
 to `PATH`, so a failed or interrupted copy never leaves a partial file under
-the real name (the temporary one is deleted). An existing `PATH` is refused
+the real name (the temporary directory is deleted). An existing `PATH` is refused
 unless you pass `--force`; the database itself never is a target, nor is a
 `:memory:` database a source.
 

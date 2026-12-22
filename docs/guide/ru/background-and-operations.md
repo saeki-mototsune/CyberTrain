@@ -1,6 +1,6 @@
 ---
 description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, задачи Rake, резервные копии, healthcheck."
-source_sha256: 1484efe0cfc8e6d36859444f5bfc1a0aaf80a7d30220611f5dc6f04f9f11b31c
+source_sha256: db9164212cfc7d5665cacaff87c6d512395b9e758ddaf1a24ed60725c88af0ed
 ---
 # Фоновая работа и эксплуатация
 
@@ -478,7 +478,7 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
   `read(key)` (String или nil), `write(key, value, expires_in:,
   unless_exist:)`, `delete`, `exist?`, `increment(key, by: 1, expires_in:)`
   (одна инструкция; истёкший счётчик начинается заново с `by`, а
-  `expires_in:` задаёт срок только при запуске счётчика, так что счётчик на
+  `expires_in:` задаёт срок только новой или истёкшей строке либо строке без срока, так что счётчик на
   минуту считает именно эту минуту) и `clear`.
 - **Срок жизни.** `expires_in:` задаётся в секундах; `0`, значение по
   умолчанию, никогда не истекает (отрицательное значение тоже).
@@ -537,6 +537,8 @@ Spinel нет `eval`, поэтому Ruby она не выполняет: она
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -583,7 +585,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 ```
 
 - Первый запуск собирает Fluxpinel из закреплённого релиза Spinel в
-  `~/.cybertrain` (около минуты после самого Spinel); `cybertrain setup
+  `~/.cybertrain` (несколько минут, после самого Spinel); `cybertrain setup
   --fluxpinel` делает это заранее. `CYBERTRAIN_FLUXPINEL` указывает другой
   бинарный файл fluxpinel.
 - Ей нужны исходники приложения, поэтому это инструмент разработки;
@@ -718,11 +720,11 @@ end
 настроенной базы данных (`CYBERTRAIN_DATABASE`), пока сервер продолжает работать:
 `VACUUM INTO` SQLite (3.27 или новее; бинарный файл это проверяет) читает один
 снимок, а при WAL записи сервера тем временем продолжаются. Копия пишется во
-временный файл рядом с `PATH`, создаваемый эксклюзивно с режимом 0600 (в файле
+временный каталог рядом с `PATH` (режим 0700), а файлу задаётся режим 0600 (в файле
 хранятся дайджесты паролей и токены сессий), сбрасывается на диск через fsync и
 только затем переименовывается в `PATH`, поэтому неудачное или прерванное
 копирование никогда не оставляет неполный файл под настоящим именем (временный
-удаляется). Существующий `PATH` отвергается, если не передан `--force`; сама база
+каталог удаляется). Существующий `PATH` отвергается, если не передан `--force`; сама база
 данных никогда не бывает целью, а база данных `:memory:` — источником.
 
 ```sh

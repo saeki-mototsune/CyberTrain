@@ -13,8 +13,8 @@ module Cybertrain
       # DB::Dialect.migrator_rebuild run on MySQL (cybertrain/db/sqlite_ddl.rb
       # is SQLite's). Every name is quoted with backticks.
       #
-      # The types (docs/superpowers/specs/2026-11-27-mysql-adapter-design.md,
-      # the type table): string VARCHAR(255) (or VARCHAR(limit)), text
+      # The types, each schema type before its MySQL type:
+      # string VARCHAR(255) (or VARCHAR(limit)), text
       # MEDIUMTEXT, integer INT, an integer with limit 8 BIGINT, float DOUBLE,
       # decimal DECIMAL(p,s), boolean TINYINT(1), datetime DATETIME(6), date
       # DATE, json JSON, binary LONGBLOB. The id is BIGINT NOT NULL

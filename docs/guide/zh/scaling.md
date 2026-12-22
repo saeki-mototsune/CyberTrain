@@ -1,6 +1,6 @@
 ---
 description: "以多个进程运行 CyberTrain 应用：server、worker 和 feeds 角色，一个端口上的多个进程，MySQL 上的多台服务器。"
-source_sha256: dae79f1c43d05b97003759432beddf91cfd773d3189a359ef4aedc97ba76600a
+source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
 ---
 # 多个进程与服务器
 
@@ -64,4 +64,3 @@ MySQL 本身的设置（包括 `DATABASE_URL` 和 TLS）见[配置中的“MySQL
 - **Kamal。** 在 `config/deploy.yml` 的某个角色下列出更多主机；每个角色都运行同一个镜像（[docs/deploy-kamal.md](../deploy-kamal.md)）。
 - **AWS Fargate 和 Cloud Run。** 规划好上面各点之后，提高服务的期望任务数或最大实例数（[docs/deploy-cloud.md](../deploy-cloud.md)）。
 - **systemd。** [docs/deploy.en.md](../deploy.en.md) 的 Part 9 讲解如何在一台服务器上增加进程并拆分角色。
-- **与 Rails 并列。** 使用 cybertrain-rails 时，每台 Rails 主机都在旁边运行自己的 CyberTrain 服务器；在 MySQL 上，它们作为一个应用共享作业、流、计划任务和数据订阅（[部署两者](migrating-from-rails.md#deploy-both)）。

@@ -1,12 +1,12 @@
 # Cybertrain::HttpClient -- outbound HTTP/1.1 requests with every wait
 # bounded: a webhook, a Slack incoming webhook, a third-party API.
 #
-# Spinel's Net::HTTP does the TLS handshake and every read after the first
-# byte as blocking C calls, each holding an OS worker (with the default
-# SPINEL_WORKERS=1, the whole web server) for as long as a stalled peer
-# likes. This client is built on cybertrain/net/socket.rb instead, where
-# connect, each TLS step, each read and each write waits at most `timeout`
-# seconds and the whole request at most `deadline` seconds.
+# This client is built on cybertrain/net/socket.rb, not on Net::HTTP: the
+# handshake and the reads are its own, so that connect, each TLS step, each
+# read and each write waits at most `timeout` seconds and the whole request
+# at most `deadline` seconds. A stalled peer cannot hold the worker (with
+# the default SPINEL_WORKERS=1, the whole web server) for longer than
+# that.
 #
 # Deliberately small, a notification and API client and not a browser:
 # HTTP/1.1 with `Connection: close` (one connection per request) unless the
@@ -30,8 +30,9 @@
 # name that resolves to a private address is refused like the literal.
 # Every redirect hop is checked the same way, and a hop from https to http
 # is refused. Resolution itself
-# (getaddrinfo) blocks the calling thread and cannot be cut short; the
-# deadline is checked after it.
+# (getaddrinfo) waits on the calling thread, off the worker, and cannot be
+# cut short: `timeout` does not bound it, and the deadline is checked after
+# it.
 #
 # Errors name the host and port, never the path or the query: a webhook
 # URL carries its secret there.

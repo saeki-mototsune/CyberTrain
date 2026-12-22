@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 1484efe0cfc8e6d36859444f5bfc1a0aaf80a7d30220611f5dc6f04f9f11b31c
+source_sha256: db9164212cfc7d5665cacaff87c6d512395b9e758ddaf1a24ed60725c88af0ed
 ---
 # バックグラウンド処理と運用
 
@@ -198,7 +198,7 @@ count = Cybertrain::Cache.fetch_int("articles/count", expires_in: 60) { Article.
 Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)   # 書いたときに true
 ```
 
-- **値は String。** `fetch(key, expires_in:, race_condition_ttl:) { String }` は有効な値を返すか、ブロックを実行してその戻り値を保存します。`fetch_hash`、`fetch_array`、`fetch_int` は JSON か Integer のテキストを保存し、取り出すときに解釈するので、壊れたセルは期限が切れてブロックがもう一度実行されるまで `{}`、`[]`、`0` として読まれます（セルに入るのはテキストで、`Marshal` のダンプではありません。キャッシュが返す型ごとに、別の名前のメソッドがあります）。残りは `read(key)`（String か nil）、`write(key, value, expires_in:, unless_exist:)`、`delete`、`exist?`、`increment(key, by: 1, expires_in:)`（1 つの文。期限の切れたカウンターは `by` からやり直します。`expires_in:` はカウンターの開始時にだけ期限を決めるので、1 分間のカウンターはその 1 分を数えます）、`clear` です。
+- **値は String。** `fetch(key, expires_in:, race_condition_ttl:) { String }` は有効な値を返すか、ブロックを実行してその戻り値を保存します。`fetch_hash`、`fetch_array`、`fetch_int` は JSON か Integer のテキストを保存し、取り出すときに解釈するので、壊れたセルは期限が切れてブロックがもう一度実行されるまで `{}`、`[]`、`0` として読まれます（セルに入るのはテキストで、`Marshal` のダンプではありません。キャッシュが返す型ごとに、別の名前のメソッドがあります）。残りは `read(key)`（String か nil）、`write(key, value, expires_in:, unless_exist:)`、`delete`、`exist?`、`increment(key, by: 1, expires_in:)`（1 つの文。期限の切れたカウンターは `by` からやり直します。`expires_in:` は新しい行、期限の切れた行、期限のない行にだけ期限を決めるので、1 分間のカウンターはその 1 分を数えます）、`clear` です。
 - **期限。** `expires_in:` は秒数です。デフォルトの `0` は期限切れになりません（負の値も同じです）。`race_condition_ttl: n`：行の期限が切れていると、最初の呼び出し元がそれを `n` 秒延ばして新しい値を計算し、その間ほかの呼び出し元は古い値を読み続けます。Rails と同じです。これがなければ、期限の切れたキーの呼び出し元が全員計算します。例外を出したブロックは何も書きません。
 - **保存先。** 行は `cybertrain_cache` にあります。このテーブルはフレームワークが最初の使用時に作り、`db/schema.rb` には含めません。メモリには何も保持しません。読み出しはどれも SELECT で、SQLite はそのページキャッシュから答えます。書き込みはどれもデータベースの書き込みロックを取り、自分の行を書くリクエストはそれを待ちます。忙しいリクエストの経路で書くのではなく、ジョブが作るものや、変わるよりはるかに頻繁に読まれる値をキャッシュしてください。
 - **掃除。** ジョブが読み込まれていれば、このファイルを require すると、定期タスク `"cybertrain cache prune"` が登録されます。これは `cache_prune_interval` 秒（300、`CYBERTRAIN_CACHE_PRUNE_INTERVAL`）ごとに、期限の切れた行を 1 文あたり 1000 行ずつ消します。ジョブがなければキャッシュが自分で掃除します：プロセスの最初の書き込みと、`cache_prune_interval` ごとの最初の書き込みが、期限の切れた行を最大 1000 行消します。間隔はファイルを require したときに読まれます。環境変数を設定するか、require より前に実行される `Cybertrain.configure` のブロックで `c.cache_prune_interval` を設定してください。`Cache.prune(now)` はテスト用の入り口です。
@@ -230,6 +230,8 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -257,7 +259,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 => true
 ```
 
-- 初回は、固定された Spinel のリリースから Fluxpinel を `~/.cybertrain` にビルドします（Spinel 自体のあとで 1 分ほど）。`cybertrain setup --fluxpinel` で前もってビルドしておけます。`CYBERTRAIN_FLUXPINEL` で別の fluxpinel バイナリを指定できます。
+- 初回は、固定された Spinel のリリースから Fluxpinel を `~/.cybertrain` にビルドします（Spinel 自体のあとで数分ほど）。`cybertrain setup --fluxpinel` で前もってビルドしておけます。`CYBERTRAIN_FLUXPINEL` で別の fluxpinel バイナリを指定できます。
 - アプリケーションのソースが必要なので、開発用のツールです。デプロイしたバイナリのコンソールは、引き続き上のコンパイル済みの `./<app> console` です。
 - コードはインタープリターで実行されます：基準はコンパイル済みのプログラムで、インタープリターが対応していないメソッドは、バイナリでは起きない例外を出します。
 - 書き込みは、上と同じく本物です。
@@ -330,7 +332,7 @@ end
 
 デプロイしたアプリケーションのデータは 1 つの SQLite ファイルなので、バイナリはそうしたアプリケーションに必要な 3 つの運用ツールを備えています。この節は SQLite のものです：MySQL では、`db backup` と `db vacuum` はステータス 2 で終了し（`mysqldump` かプロバイダーのスナップショットを使ってください）、ヘルスチェックはサーバーで `SELECT 1` を実行します（[設定の「MySQL」](configuration.md#mysql)）。ファイルアップロードのあるアプリケーションは、そのバイト列もアップロードのルート（`upload_root`。デフォルトは `storage/uploads/`）の下に置きます：このディレクトリもデータベースと一緒にバックアップ・復元してください。そうしないと、復元したレコードが存在しないファイルを指すことになります（[カバー画像を追加する](advanced-tutorial.md#attachments)）。[`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to) から見ると、復元したバックアップより後にアップロードされたファイルは参照のないファイルです：次に実行される前に、両方を復元してください。
 
-**バックアップ。** `./<app> db backup PATH` は、サーバーを動かしたまま、設定されたデータベース（`CYBERTRAIN_DATABASE`）の一貫したコピーを書き出します：SQLite の `VACUUM INTO`（3.27 以降。バイナリが確認します）が 1 つのスナップショットを読み、WAL のもとでは、その間もサーバーの書き込みは続きます。コピーは `PATH` の隣の一時ファイルに書き込まれ、そのファイルはモード 0600 で排他的に作成され（ファイルにはパスワードのダイジェストとセッションのトークンが含まれます）、fsync された後にはじめて `PATH` にリネームされます。そのため、失敗したり中断したりしたコピーが本来の名前で不完全なファイルを残すことはありません（一時ファイルは削除されます）。既存の `PATH` は、`--force` を渡さない限り拒否されます。データベース自体が書き込み先になることは決してなく、`:memory:` のデータベースがコピー元になることもありません。
+**バックアップ。** `./<app> db backup PATH` は、サーバーを動かしたまま、設定されたデータベース（`CYBERTRAIN_DATABASE`）の一貫したコピーを書き出します：SQLite の `VACUUM INTO`（3.27 以降。バイナリが確認します）が 1 つのスナップショットを読み、WAL のもとでは、その間もサーバーの書き込みは続きます。コピーは `PATH` の隣の一時ディレクトリ（モード 0700）に書き込まれ、そのファイルはモード 0600 に設定され（ファイルにはパスワードのダイジェストとセッションのトークンが含まれます）、fsync された後にはじめて `PATH` にリネームされます。そのため、失敗したり中断したりしたコピーが本来の名前で不完全なファイルを残すことはありません（一時ディレクトリは削除されます）。既存の `PATH` は、`--force` を渡さない限り拒否されます。データベース自体が書き込み先になることは決してなく、`:memory:` のデータベースがコピー元になることもありません。
 
 ```sh
 ./blog db backup /srv/blog/backups/before-upgrade.sqlite3

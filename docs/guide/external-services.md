@@ -290,8 +290,13 @@ feed calls the blocks it stored without changing their `self`.
   With `CYBERTRAIN_WORKER=0` (`config.worker = false`) they do not run in
   that process (they simply do not start; the only notice is the
   scheduler's "run elsewhere" line, and `WebSocket.start!` called directly
-  logs its own): turn it off in all but one when
-  several processes serve, or each one receives the whole feed.
+  logs its own). With a database connected, a feed runs in one
+  process at a time: the processes share a lease per feed (`feed:<name>` in
+  `cybertrain_leases`, 30 s, renewed every third of that), and a process that
+  does not hold it waits (no connection, no `on_tick`, no status row) and
+  takes the feed over when the holder stops or loses it. Without a connected
+  database every process that runs feeds runs each of them. Turn the feeds
+  off with `CYBERTRAIN_WORKER=0` in a process that must not run them.
   `subscribe` must be called before the server starts; there is no adding or
   removing a feed while it runs. A name is unique (`ArgumentError`), and a
   feed without `on_message` fails the boot before the port is bound
@@ -513,8 +518,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   queues the mail and `deliver_now` sends it at once. `cybertrain/mailer`
   loads `MailMessage` with `deliver_now`; `deliver_later` comes with
   `cybertrain/mailer/later`. `cybertrain generate authentication` writes
-  two modules ([Password reset](authentication.md#password-reset)) and adds
-  both lines.
+  the `PasswordsMailer` module ([Password reset](authentication.md#password-reset);
+  with `--confirmable` also `ConfirmationsMailer`) and adds the
+  `cybertrain/mailer` and `cybertrain/mailer/later` lines, with
+  `cybertrain/jobs` and `cybertrain/rate_limit`, to `bin/<app>.rb` and
+  `bin/db.rb`.
 - **Not yet:** AUTH LOGIN/CRAM-MD5, SMTPUTF8 addresses, pipelining. `deliver` runs on the calling thread, a green thread like a
   request.
 
@@ -619,9 +627,10 @@ UserMailer.welcome(user).deliver_now
   and `mailer.text.erb`, each when it exists; `layout false` for none). A
   `.text.erb` view and layout print `<%= %>` unescaped, as Rails treats
   text/plain; the HTML ones escape. The views render outside a request:
-  path helpers work, `*_url` helpers and `request` do not, so build links
-  from a setting (the generated `PasswordsMailer` takes the URL as an
-  argument). `t(".greeting")` in a view reads `user_mailer.welcome.greeting`.
+  path helpers work; the request-bound helpers (the `*_url` helpers,
+  `params`, `flash`, `current_page?`, `csrf_meta_tags`, ...) raise
+  `Views::OutsideRequest`, so build links from a setting (the generated
+  `PasswordsMailer` takes the URL as an argument). `t(".greeting")` in a view reads `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   A subject left out is the dictionary's `user_mailer.welcome.subject`, else
   the action's name humanized ("Welcome"). A sender left out is the

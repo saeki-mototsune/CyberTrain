@@ -260,8 +260,8 @@ carries only the new blob's signed id. The endpoints are Rails':
   form), the blob already attached stays.
 - The endpoints are off by default, unlike Rails, where the route is always
   there: once on, anyone who can load a form can create blobs. A blob whose
-  form is never submitted stays unattached; nothing purges unattached blobs
-  yet.
+  form is never submitted stays unattached until it is purged ([Attached
+  files](#attached-files) shows `Cybertrain::Storage.purge_unattached`).
 
 ## Rich text
 

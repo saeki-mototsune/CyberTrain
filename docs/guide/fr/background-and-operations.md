@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 1484efe0cfc8e6d36859444f5bfc1a0aaf80a7d30220611f5dc6f04f9f11b31c
+source_sha256: db9164212cfc7d5665cacaff87c6d512395b9e758ddaf1a24ed60725c88af0ed
 ---
 # Tâches de fond et exploitation
 
@@ -497,7 +497,7 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
   `write(key, value, expires_in:, unless_exist:)`, `delete`, `exist?`,
   `increment(key, by: 1, expires_in:)` (une seule instruction&nbsp;; un
   compteur expiré repart de `by`, et `expires_in:` ne fixe l’expiration
-  qu’au départ du compteur, si bien qu’un compteur d’une minute compte cette
+  que d’une ligne neuve, expirée ou sans expiration, si bien qu’un compteur d’une minute compte cette
   minute) et `clear` complètent l’ensemble.
 - **Expiration.** `expires_in:` est en secondes&nbsp;; `0`, la valeur par
   défaut, n’expire jamais (une valeur négative non plus).
@@ -558,6 +558,8 @@ modèles. En développement, lancez-la avec
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -606,7 +608,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 ```
 
 - Le premier lancement compile Fluxpinel depuis la version épinglée de Spinel
-  dans `~/.cybertrain` (environ une minute, après Spinel lui-même)&nbsp;;
+  dans `~/.cybertrain` (quelques minutes, après Spinel lui-même)&nbsp;;
   `cybertrain setup --fluxpinel` le fait à l’avance. `CYBERTRAIN_FLUXPINEL`
   désigne un autre binaire fluxpinel.
 - Elle a besoin des sources de l’application&nbsp;: c’est un outil de
@@ -747,12 +749,12 @@ enregistrement&nbsp;: restaurez les deux avant sa prochaine exécution.
 de données configurée (`CYBERTRAIN_DATABASE`) pendant que le serveur continue de
 tourner&nbsp;: le `VACUUM INTO` de SQLite (3.27 ou plus récent&nbsp;; le binaire
 le vérifie) lit un seul instantané, et sous WAL les écritures du serveur se
-poursuivent pendant ce temps. La copie est écrite dans un fichier temporaire à
-côté de `PATH`, créé de façon exclusive avec le mode 0600 (le fichier contient
+poursuivent pendant ce temps. La copie est écrite dans un répertoire temporaire à
+côté de `PATH` (mode 0700), le fichier recevant le mode 0600 (il contient
 des condensats de mots de passe et des jetons de session), synchronisé sur
 disque (fsync), et seulement ensuite renommé en `PATH`, de sorte qu’une copie
 échouée ou interrompue ne laisse jamais de fichier partiel sous le vrai nom (le
-fichier temporaire est supprimé). Un `PATH` existant est refusé sauf si vous
+répertoire temporaire est supprimé). Un `PATH` existant est refusé sauf si vous
 passez `--force`&nbsp;; la base de données elle-même n’est jamais une cible, et
 une base `:memory:` n’est jamais une source.
 

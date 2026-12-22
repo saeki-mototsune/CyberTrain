@@ -62,12 +62,13 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-There are four base classes, Rails' own: `ActiveSupport::TestCase` (models,
+There are five base classes, Rails' own: `ActiveSupport::TestCase` (models,
 jobs, mailers, anything without a request), `ActionDispatch::IntegrationTest`
 (requests, [Integration tests](#integration-tests)),
 `ViewComponent::TestCase` (`render_inline`,
-[Testing streams and components](#testing-streams-and-components)) and
-`ActionMailer::TestCase` (mailer classes, [Testing mail](#testing-mail)). An
+[Testing streams and components](#testing-streams-and-components)),
+`ActionMailer::TestCase` (mailer classes, [Testing mail](#testing-mail)) and
+`ActionDispatch::SystemTestCase` (a real browser, [System tests](#system-tests)). An
 application may put a base class of its own in `test/test_helper.rb` or
 `test/support/` and inherit from it. Helper methods, constants and
 `private` go in the class body as in Rails; each test runs on a new
@@ -107,16 +108,21 @@ cybertrain test -n test_creates_an_article              # or by its method name
 cybertrain test -n /article/                            # the tests whose name contains "article"
 ```
 
-`cybertrain test` runs `./build/bin/gen` (built first with `SPIN_DEBUG=1 spin
-build gen`, in spin's debug mode, only when a file it is compiled from
-changed, as every command of the CLI that runs `build/bin/gen` builds it;
-`cybertrain server`'s CRuby preview runs `bin/gen.rb` under CRuby instead), which writes `gen/tests.rb` (the
+`cybertrain test` runs `./build/bin/gen` while that binary is fresh. When a
+file it is compiled from changed, it runs `bin/gen.rb` under Fluxpinel
+instead if it is installed (`cybertrain setup --fluxpinel`, or
+`CYBERTRAIN_FLUXPINEL`), leaving the binary as it is; otherwise it builds gen
+first with `SPIN_DEBUG=1 spin build gen`, in spin's debug mode, as every
+command of the CLI that runs `build/bin/gen` does (`CYBERTRAIN_GEN=compiled`
+always takes this path). `cybertrain server`'s CRuby preview runs
+`bin/gen.rb` under CRuby instead. gen writes `gen/tests.rb` (the
 program) and a rewritten copy of each test class under `gen/test/`, both
 committed with the rest of `gen/`; it then compiles `gen/tests.rb` into
 `build/test/tests` (a release build, as `cybertrain build` compiles the
 application) when any input is newer than that binary, and runs it. Every
 `test/**/*_test.rb` and every other `test/*.rb` but
-`test/test_helper.rb` is in it; `test/support/` (required by the helper) and
+`test/test_helper.rb` and `test/application_system_test_case.rb` is in it;
+`test/support/` (which `gen/tests.rb` requires before the tests) and
 `test/fixtures/` hold no tests. The program deletes `storage/test.sqlite3`,
 migrates a new one and boots the application on it before the first test (no
 job, scheduler or feed threads: a test runs jobs itself).
@@ -927,8 +933,8 @@ A response's `X-Request-Id` is the request's id. To read log lines, a test
 gives `Cybertrain.logger` a `StringIO` for the work it watches and puts the
 logger back afterwards in an `ensure`, in a helper method of its own that
 takes no block (the framework keeps `rescue` and `ensure` out of methods that
-yield: spikes/NOTES.md rules 45 and 50, recorded on an earlier Spinel; their
-reduced programs run as in CRuby on the pinned one):
+yield, following spikes/NOTES.md rules 45 and 50, whose reduced programs run
+as in CRuby on the pinned Spinel):
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"
@@ -1094,8 +1100,8 @@ its class body raises "class-form tests run with `cybertrain test FILE`".
 
 ## The top-level form
 
-The earlier shape, `test` blocks at the top of a file, keeps working, in
-`cybertrain test` (as here, with the bundle's application and fixtures) and
+A test file may also hold `test` blocks at its top level; such a file
+runs in `cybertrain test` (as here, with the bundle's application and fixtures) and
 under `cybertrain spin test`:
 
 ```ruby test/legacy.rb
@@ -1126,8 +1132,7 @@ has no clear and no fixtures (they need gen's table list), and
 `Cybertrain::Test.run!` runs the file's tests. In `cybertrain test` the
 file's tests run with the others, after the clear and the fixtures, and
 `run!` does nothing. Under `spin test` nothing boots the application for
-the file, so such a file boots it itself, as 0.4's support files
-(`AppTest.boot`, `BlogTest.boot`) did, and uses no fixtures.
+the file, so such a file boots it itself and uses no fixtures.
 `Cybertrain::Test::Client` drives the application
 with a cookie jar, CSRF included (`client.get`, `client.post(path, fields,
 headers)`, `client.follow_redirect!`, `client.response`, and the two-argument
@@ -1140,8 +1145,7 @@ snapshot whose test touches SQLite comes from the compiled binary:
 
 A server booted in the test environment (`CYBERTRAIN_ENV=test cybertrain
 server`, or a built binary's `server` with the same variable) can be driven
-by a test suite in another process, such as a Rails application's request
-and system specs reaching it through cybertrain-rails' proxy. Two things
+by a test suite in another process. Two things
 differ from the other environments for that.
 
 **Forgery protection** is off unless `config/app.rb` assigns `csrf`, as in

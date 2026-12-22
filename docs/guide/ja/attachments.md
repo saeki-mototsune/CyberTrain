@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 0b430a45bf76f0f945d19768ca863948778bce1aa84092bdbeea5cbca800c39f
+source_sha256: 7dcc4c503a753d38ba5a29e8b0250f8a239defc28a306397be24da737ec30734
 ---
 # 添付ファイルとリッチテキスト
 
@@ -131,7 +131,7 @@ ActiveStorage.start()
 - ディスクのサービスでは、バイト列をアプリケーションの `/rails/active_storage/disk/<token>` に PUT します。トークンはその blob 用に署名され、5 分で切れます。本文は、blob を説明したときのサイズ、MD5、Content-Type と一致しなければならず(違えば 422)、`c.max_body_bytes` に収まる必要があります。保存される content type は、フォームからのアップロードと同じく、バイト列が示す型になります。
 - `S3Service` では、ブラウザは長さ、MD5、型を署名した署名付き URL(`url_expires_in:` の間有効)でバケットに PUT するので、バケットはそのバイト列しか受け付けません。バケットには、アプリケーションのオリジンからの PUT を `Content-Type` と `Content-MD5` ヘッダー付きで許す CORS ルールが要ります。
 - `params.attachable(:avatar)` は、アップロードされたファイルか、フォームが送った署名付き ID で blob を指すファイルを返します。保存時にバイト列をコピーせずに添付します。検証できない署名付き ID は保存時に `Cybertrain::Storage::Error` を投げます。そのまま送り返された場合(編集フォーム)、添付済みの blob はそのまま残ります。
-- Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま残り、未添付の blob を消す仕組みはまだありません。
+- Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま、消されるまで残ります([添付ファイル](#attached-files)が `Cybertrain::Storage.purge_unattached` を示します)。
 
 ## リッチテキスト
 

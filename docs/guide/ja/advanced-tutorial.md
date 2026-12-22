@@ -1,5 +1,5 @@
 ---
-source_sha256: 745de02e2717c356731ad21da29339740fd120b6748bf7f0b2fb5041d5026523
+source_sha256: 21913fa7c8665ff6d5be28e8e275ef285f048a93d485e5c9493722d6acb60dd3
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -111,7 +111,7 @@ end
 
 ### Turbo を読み込む
 
-`cybertrain new` はどちらの行もコメントアウトした状態で書き出しています。コメントを外してください：
+`cybertrain new` は `config/importmap.rb` に `application` のピンだけを書き出し、`app/javascript/application.js` の `import "@hotwired/turbo"` はコメントアウトのままにしています。Turbo のピンを追加し、import のコメントを外してください：
 
 ```ruby config/importmap.rb
 pin "application"
@@ -511,12 +511,12 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 - **種類。**既定では 2 MB までの PNG、JPEG、GIF、WebP だけを受け付けます（モデルの `COVER_TYPES` と `COVER_MAX_BYTES`。`--any` を付けるとどの種類も受け付けます）。種類はファイルの先頭バイトから判定し、ブラウザーが送ってきた値は使いません。
 - **保存。**バイト列は `storage/uploads/<2 hex>/<32 hex key>` に書き込まれます（`Cybertrain::BlobStore`、パーミッション 0600）。ファイルを差し替えると古いファイルは削除され、記事を削除するとそのファイルも削除されます。`storage/uploads/` は SQLite のファイルと一緒にバックアップしてください。
 - **配信。**ファイルはコントローラーの `send_blob` 経由で返し、`public/` からは返しません。4 種類の画像はそのまま表示され、それ以外はダウンロードになります（`application/octet-stream`）。すべてのレスポンスに `X-Content-Type-Options: nosniff` と `Content-Security-Policy: default-src 'none'; sandbox` が付きます。
-- **パラメーター。**`params.nested(:article).upload(:cover)` は `Cybertrain::UploadedFile` を返し、ファイルが選ばれていなければ nil です。生成された `permit` は `cover` を列挙しないので、ファイルはこの明示的な 1 行を通ってしか入ってきません。CSRF トークンは、通常のフォームと同じように multipart のボディからも読み取られます。壊れたボディやサイズ超過のボディは 400 になります。上限は `config/app.rb` の `max_upload_bytes` と `max_multipart_parts` で、保存先のディレクトリは `upload_root` で設定します。
+- **パラメーター。**`params.nested(:article).upload(:cover)` は `Cybertrain::UploadedFile` を返し、ファイルが選ばれていなければ nil です。生成された `permit` は `cover` を列挙しないので、ファイルはこの明示的な 1 行を通ってしか入ってきません。CSRF トークンは、通常のフォームと同じように multipart のボディからも読み取られます。壊れたボディ、`max_upload_bytes` を超えるファイル、`max_multipart_parts` を超える数のパートは 400 になり、`max_body_bytes` を超えるボディは 413 になります。上限は `config/app.rb` で、保存先のディレクトリは `upload_root` で設定します。
 
 サーバーを起動し、記事を編集して画像を選びます。ジェネレーターは `test/integration/article_cover_attachment_test.rb` と画像 `test/fixtures/files/cover.png` も書き出しています。このテストは一連の流れ全体を確かめ、アプリに `User` があるので最初にサインインします。ここでは `:cover` が公開されているので、訪問者がカバー画像をダウンロードできることを確かめます。本文には、[ステップ 05](tutorial.md#validations) の最小 10 文字に合わせて伸ばした `"A article."` を入れます。
 
 > [!NOTE]
-> [ステップ 12](tutorial.md#test) と同じく `cybertrain test` で実行します（2026-11-13 に測ったところ、チュートリアルのブログはこの時点で 83 テスト、870 アサーションです）。`examples/blog` にもこのステップが入っており、その JSON は `cover_*` のカラムを含みません（`Article#public_json`）。このジェネレーターは 1 つのフィールドに 1 つのファイルを、ディスクに置きます。1 つのフィールドに複数のファイルや S3 互換のストレージは、`has_many_attached` とストレージサービスで使えます（[添付ファイルとリッチテキスト](attachments.md)）。未対応のもの：画像のバリアント、大きなボディをディスクへストリーミングすること（ボディ全体がメモリに読み込まれます。上限は `max_body_bytes`）。
+> [ステップ 12](tutorial.md#test) と同じく `cybertrain test` で実行します（2026-11-13 に測ったところ、チュートリアルのブログはこの時点で 83 テスト、870 アサーションです）。`examples/blog` にもこのステップが入っており、その JSON は `cover_*` のカラムを含みません（`Article#public_json`）。このジェネレーターは 1 つのフィールドに 1 つのファイルを、ディスクに置きます。1 つのフィールドに複数のファイルや S3 互換のストレージは、`has_many_attached` とストレージサービスで使えます（[添付ファイルとリッチテキスト](attachments.md)）。画像のバリアントは `has_one_attached` で使えます（[画像バリアント](attachments.md#image-variants)）。未対応のもの：大きなボディをディスクへストリーミングすること（ボディ全体がメモリに読み込まれます。上限は `max_body_bytes`）。
 
 ### どのレコードも参照しないファイル
 
@@ -564,7 +564,7 @@ end
 cybertrain build
 ```
 
-これは `dist/` を書き出します：すべてのビューを埋め込んだアプリのバイナリと、その横に置かれる、バイナリが使うファイルです。`./build/bin/gen --embed-views`、`spin build blog`、もう一度 `./build/bin/gen`（失敗や Ctrl-C の後でも、コミット済みの空の `gen/views.rb` を元に戻します）を実行してから、次のものを組み立てます。gen は、そのコンパイル元のファイルが変わったときだけ先にビルドされます（`SPIN_DEBUG=1 spin build gen`）：
+これは `dist/` を書き出します：すべてのビューを埋め込んだアプリのバイナリと、その横に置かれる、バイナリが使うファイルです。`./build/bin/gen --embed-views`、`spin build blog`、もう一度 `./build/bin/gen`（失敗や Ctrl-C の後でも、コミット済みの空の `gen/views.rb` を元に戻します）を実行してから、次のものを組み立てます。gen の各ステップは、コンパイル済みの `./build/bin/gen` が最新ならそれを実行し、そうでなければ fluxpinel があるときは fluxpinel で gen を実行し、なければ先にビルドします（`SPIN_DEBUG=1 spin build gen`）：
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>コンパイルされたフレームワーク、コントローラー、モデル、テンプレートインタプリタ。すべてのビューを埋め込み済み</span></li>

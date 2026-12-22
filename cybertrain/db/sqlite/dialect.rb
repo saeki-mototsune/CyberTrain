@@ -38,9 +38,9 @@ module Cybertrain
     # adapters, so that the framework's files send none of their own. Every
     # method answers one type, the same on every adapter. The methods named
     # `<service>_<operation>` hold one service's statement that the general
-    # operations cannot express (docs/superpowers/plans/2026-11-27-mysql-
-    # adapter.md, Task 2, lists them). Each method's MySQL form is written
-    # beside it, for the MySQL Dialect to implement.
+    # operations cannot express (the methods so named, below). Each
+    # method's MySQL form is written beside it, for the MySQL Dialect to
+    # implement.
     #
     # A `conn` is a Cybertrain::DB::Connection, typed (Connection.new's) or
     # the boxed one a DB.with block receives: only its plain methods are

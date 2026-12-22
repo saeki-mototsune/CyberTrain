@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 51186eefa987f3321cbdec3cb39ed6e5c4eef2c50d53340d7b85f654f0e34c77
+source_sha256: dffc6b6441f4b1bdc97a0385a70679ff9d2ef7e0adad0508f9e8e1870f43f690
 ---
 # 请求
 
@@ -52,7 +52,7 @@ end
 resources :indicators, param: :key  # /indicators/:key，params[:key]
 ```
 
-`on: :member` 和 `on: :collection` 把自定义路由放到 `member` 块和 `collection` 块所放的位置；单数资源没有集合。`param: :key` 为成员段命名（`params[:key]`），其下的嵌套资源使用 `:indicator_key`；`indicator_path(ind)` 仍然读取 `ind.to_param`，由模型重写它来返回键。自定义路由的 `:id` 和 `:x_id` 段保留原来的辅助方法参数名（`get "/users/:id"` 得到 `user_path(user)`）。
+`on: :member` 和 `on: :collection` 把自定义路由放到 `member` 块和 `collection` 块所放的位置；单数资源没有集合。`param: :key` 为成员段命名（`params[:key]`），其下的嵌套资源使用 `:indicator_key`；`indicator_path(ind)` 仍然读取 `ind.to_param`，由模型重写它来返回键。自定义路由的 `:x_id` 段对应辅助方法参数 `x`，其 `:id` 段对应前一个字面段的单数形式（`get "/users/:id"` 得到 `user_path(user)`）。
 
 ### 重定向与查询字符串
 
@@ -163,7 +163,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-没有 `respond_to` 时，动作在 `<action>.<format>.erb` 存在时渲染它（`create.turbo_stream.erb`，不带布局，使用该格式的内容类型），不存在时以 406 响应；html 和以前一样。JSON 没有模板：动作用 `render json:` 返回 JSON。在块中，`render :edit` 渲染该块所匹配格式的模板（`format.turbo_stream` 中是 `edit.turbo_stream.erb`）。
+没有 `respond_to` 时，动作在 `<action>.<format>.erb` 存在时渲染它（`create.turbo_stream.erb`，不带布局，使用该格式的内容类型），不存在时以 406 响应；对 html 则在布局中渲染 `<action>.html.erb`。动作用 `render json:` 返回 JSON。在块中，`render :edit` 渲染该块所匹配格式的模板（`format.turbo_stream` 中是 `edit.turbo_stream.erb`）。
 
 控制器用 `turbo_stream` 构建 Turbo Stream 响应（turbo-rails 的构建器：`replace`、`update`、`append`、`prepend`、`before`、`after` 各接受一个目标以及带 `locals:` 的 `partial:` 或 `html:` 之一，还有 `remove`）：
 
@@ -246,7 +246,7 @@ cookies.delete(:theme)
 
 写入接受一个 String，或一个带 `value:`、`expires:`（Time）、`max_age:`、`path:`、`httponly:`、`secure:` 和 `same_site:` 的 Hash。cookie 写入时带 `Path=/`、`HttpOnly` 和 `SameSite=Lax`，会话 cookie 带 `Secure` 时（生产环境中，或开启 `force_ssl` 时）也带 `Secure`，除非写入时另有指定。`permanent` 写入 20 年的 `Max-Age`。签名的值是用从 `secret_key_base` 派生的密钥计算的 HMAC-SHA256；加密的值是用另一个密钥的 AES-256-GCM；两者都绑定到各自 cookie 的名称，因此换一个名称既无法验证也无法解密，被改过的值读出来是 nil。同一请求中写入后再读取，得到的是写入的值。在 jar 之下，`Cybertrain::Cookies.serialize(name, value, expires: time)` 构造一个 `Set-Cookie` 值；省略 `expires:`（它的默认值是 `Cybertrain::Cookies::NO_EXPIRES` 而不是 nil，这是出于 Spinel 的原因：见 spikes/NOTES.md 第 109 条规则）或传入 nil 都不会写出 `Expires`。
 
-会话 cookie 与 Rails 的 cookie store 一样，用 AES-256-GCM 加密并认证，使用从 `secret_key_base` 派生的专用密钥：客户端既不能读取也不能修改它。无法解密的 cookie（被改过的、来自别处的或旧的签名 cookie）会作为空会话加载，超过 4096 字节的 cookie 也是如此；cookie 会超过 4096 字节的会话，或 `name=value` 超过 4096 字节的 jar cookie，在写入时抛出 `Session::CookieOverflow`。值仍然是 String。和以前一样，更换 `secret_key_base` 会让所有人退出登录。
+会话 cookie 与 Rails 的 cookie store 一样，用 AES-256-GCM 加密并认证，使用从 `secret_key_base` 派生的专用密钥：客户端既不能读取也不能修改它。无法解密的 cookie（被改过的、来自别处的或旧的签名 cookie）会作为空会话加载，超过 4096 字节的 cookie 也是如此；cookie 会超过 4096 字节的会话，或 `name=value` 超过 4096 字节的 jar cookie，在写入时抛出 `Session::CookieOverflow`。值仍然是 String。更换 `secret_key_base` 会让所有人退出登录。
 
 ## 限流与客户端地址
 
@@ -267,7 +267,7 @@ end
 
 每条声明针对每个客户端和控制器，在每个 `within` 秒的窗口内最多计 `to` 个请求，之后以 429 和 `Retry-After` 响应头（窗口剩余的秒数）作答；如果给出了 `redirect_to:`，则改为重定向。其他选项指向控制器方法：`by:` 是键（默认 `:client_ip`，`:remote_addr` 表示连接的对端，或者像 `account_key` 这样的方法，它返回 nil 或 `""` 时会抛出异常，而不是把所有客户端算在一起），`with:` 是改为返回的响应（它什么都没渲染时，随后仍返回 429），`if:` / `unless:` 决定限制何时生效（被跳过的请求不计数）。有两个限制的控制器要为每个限制取不同的 `name:`（gen 会拒绝同一控制器中（包括其父类的）同名的第二个限制，以及含有 `:` 的名称）。`within:` 以秒为单位，`only:`/`except:` 接收数组。
 
-计数保存在应用数据库中的 `Cybertrain::Cache` 里，所以服务该应用的所有进程一起计数，重启后计数仍然保留；窗口是固定的，并与时钟对齐（`now / within`）。`store: :memory` 保留原来的按进程计数：每个进程各自计数，存放在一张最多容纳 10,000 个键的表里（表满时，先清除已过期的窗口，再清除最旧的窗口来腾出空间），重启后丢失，窗口从某个键的第一个请求开始，并且对受限动作的每个请求都会获取一次锁（请用 `only:` 指明动作）。在测试中，`Cybertrain::RateLimit.reset_all!` 会清除所有计数（内存中的表和缓存中的限流行；`cybertrain test` 在每个测试之前都会这样做），两种存储都读取框架的时钟，所以 `travel 1.minute` 或 `travel_to` 可以让测试越过一个窗口（[时间旅行](testing.md#time-travel)）。
+计数保存在应用数据库中的 `Cybertrain::Cache` 里，所以服务该应用的所有进程一起计数，重启后计数仍然保留；窗口是固定的，并与时钟对齐（`now / within`）。`store: :memory` 按进程计数：每个进程各自计数，存放在一张最多容纳 10,000 个键的表里（表满时，先清除已过期的窗口，再清除最旧的窗口来腾出空间），重启后丢失，窗口从某个键的第一个请求开始，并且对受限动作的每个请求都会获取一次锁（请用 `only:` 指明动作）。在测试中，`Cybertrain::RateLimit.reset_all!` 会清除所有计数（内存中的表和缓存中的限流行；`cybertrain test` 在每个测试之前都会这样做），两种存储都读取框架的时钟，所以 `travel 1.minute` 或 `travel_to` 可以让测试越过一个窗口（[时间旅行](testing.md#time-travel)）。
 
 ### 代理背后的客户端地址
 
@@ -307,7 +307,7 @@ end
 before_action { Current.user = @current_user }
 ```
 
-此后，模型、helper 或由该请求入队的任务都可以读取 `Current.user`。`spin run gen` 为每个名字写出读取器和写入器（在 `gen/concerns.rb` 末尾）以及 `Current.reset`；这些值属于线程，所以每个请求、每次任务运行开始时都没有设置任何值，其他线程也看不到它们。`Current` 没有表：模型扫描会跳过它。
+此后，请求期间调用的模型或 helper 都可以读取 `Current.user`。`spin run gen` 为每个名字写出读取器和写入器（在 `gen/concerns.rb` 末尾）以及 `Current.reset`；这些值属于线程，所以每个请求、每次任务运行开始时都没有设置任何值，其他线程也看不到它们。`Current` 没有表：模型扫描会跳过它。
 
 <!-- list: points -->
 - 与 Rails 的区别：属性只是类方法（`Current.user`，没有 `Current.instance.user`）；没有 `default:`（gen 会拒绝：请在 `before_action` 中设置值），没有 `resets` 或 `before_reset` 回调，也没有 `Current.set(...) { }`。类必须在 `class` 行上写明父类 `Cybertrain::CurrentAttributes`。([D157](../design.md))
@@ -341,7 +341,7 @@ end
 
 `CYBERTRAIN_FORCE_SSL=1`（`config.force_ssl`）把 http 重定向到 https，GET 和 HEAD 用 301，其余用 307，并给 https 响应加上 `Strict-Transport-Security: max-age=63072000; includeSubDomains`。在终止 TLS 的代理之后，请求带有 `X-Forwarded-Proto: https` 时即为 https；无论 `trusted_proxy` 如何设置都会读取这个头（伪造它的客户端只会跳过自己的重定向）。`request.base_url` 只相信来自受信任代理的这个头，所以还要设置 `CYBERTRAIN_TRUSTED_PROXY` 或 `CYBERTRAIN_TRUSTED_PROXIES`，否则应用生成的 URL 仍是 http。重定向从格式正确的 `Host` 中取主机（格式不对时为 400），对健康检查路径的 http GET 或 HEAD 请求从不重定向。开启 `force_ssl` 后，会话和 cookie jar 写入带 `Secure` 的 cookie。
 
-主机检查扩展了开发环境中的防护：`CYBERTRAIN_HOSTS`（逗号分隔的主机名，不带协议、端口或通配符）在所有环境中都会追加到 `allowed_hosts`，排在回环名称之后。开发环境照旧检查；生产和测试环境只在设置了 `CYBERTRAIN_HOSTS` 时检查。被拒绝的 `Host` 得到 403 `Blocked host` 并记入日志；对健康检查路径的 GET 或 HEAD 请求无论 Host 为何都会通过，所以按地址探测的负载均衡器仍能到达健康检查。
+主机检查扩展了开发环境中的防护：`CYBERTRAIN_HOSTS`（逗号分隔的主机名，不带协议、端口或通配符）在所有环境中都会追加到 `allowed_hosts`，排在回环名称之后。开发环境总是检查；生产和测试环境只在设置了 `CYBERTRAIN_HOSTS` 时检查。被拒绝的 `Host` 得到 403 `Blocked host` 并记入日志；对健康检查路径的 GET 或 HEAD 请求无论 Host 为何都会通过，所以按地址探测的负载均衡器仍能到达健康检查。
 
 ## 参数化的请求头
 
@@ -361,7 +361,7 @@ request.header_params("forwarded")["proto"]   # => "https"
 request.header_params("prefer").key?("respond-async")   # => true
 ```
 
-`,` 和 `;` 都用于分隔参数，同名参数以第一次出现的为准；带引号的值会去掉引号（还原 `\"` 和 `\\`），不带引号的值会去掉两侧的空格，没有 `=` 的名称映射为 `""`。开头的方案词（`Digest`、`Bearer`）不是参数：`request.header_scheme(name)` 返回它（没有时返回 `""`）。缺失或长于 8 KiB 的请求头得到 `{}`。值是发送时的原始字节，从不进行百分号解码，也可能不是有效的 UTF-8。`Bearer <token>` 或 `Basic <base64>` 凭据不是参数：先检查方案，再从 `request.header("authorization")` 读取凭据。设计说明：[docs/design.md](../design.md) D31。
+`,` 和 `;` 都用于分隔参数，同名参数以第一次出现的为准；带引号的值会去掉引号（还原 `\"` 和 `\\`），不带引号的值会去掉两侧的空格，没有 `=` 的名称映射为 `""`。开头的方案词（`Digest`、`Bearer`）不是参数：`request.header_scheme(name)` 返回它（没有时返回 `""`）。缺失或长于 8 KiB 的请求头得到 `{}`。值是发送时的原始字节，从不进行百分号解码，也可能不是有效的 UTF-8。`Bearer <token>` 或 `Basic <base64>` 凭据不是参数：先检查方案，再从 `request.header("authorization")` 读取凭据。
 
 令牌由控制器像 Rails 一样读取。`authenticate_or_request_with_http_token { |token, options| ... }` 把 `Authorization: Bearer <token>`（或 `Token token="<token>", k="v"`，`k` 放在 `options` 中）的令牌传给代码块，并返回代码块的值；没有令牌，或代码块返回 nil 或 false 时，它返回带 `WWW-Authenticate: Token realm="Application"` 的 401，`before_action` 链就此停止。`authenticate_with_http_token` 以同样方式传递令牌，没有令牌时返回 nil；`request_http_token_authentication(realm, message)` 只发送 401。设计说明：[docs/design.md](../design.md) D132。
 
@@ -395,7 +395,7 @@ end
 - 无效的 UTF-8 字节序列，无论是原始字节（不管 String 带什么编码标记）还是百分号编码的（Rails 同样会对参数编码无效的请求返回 400）；
 - 只有加上转义才能补全的原始字节（`a=\xC3%A9`）。
 
-`Cookies.parse` 则会原样保留这样的值。带有无效序列的路径（原始的，或某个路径段经百分号解码后出现的）同样返回 400；路径中格式错误的转义保持原样，因匹配不到而返回 404。请求参数最多嵌套 32 层、4096 对，超过则返回 400。
+`Cookies.parse` 则会原样保留这样的值。带有无效序列的路径（原始的，或某个路径段经百分号解码后出现的）同样返回 400；路径中格式错误的转义保持原样，因匹配不到而返回 404。查询字符串、表单正文和 JSON 正文各自最多嵌套 32 层、最多容纳 4096 对（JSON 则按值计），超过则返回 400。
 
 以 `application/json` 发送的请求体（API 客户端、`fetch`、机器人）也会填入 `params`，与 Rails 的 JSON 参数解析器相同：`{"message": {"body": "Hi"}}` 可以用 `params.expect(message: [:body])` 读取。它的值采用表单值的形状：字符串保持原样，数字为其文本（`"12"`），`true` 和 `false` 为 `"true"` 和 `"false"`，对象为嵌套的一层，标量数组为列表（`params.list(:tags)`，`permit` 中的 `tags: []`），根数组放在 `_json` 下。`null` 不放入它的键，数组中的对象或数组被略去，因为表单也无法发送。请求体的键优先于查询字符串，路由的段（`:id`）优先于两者。不是 JSON 的请求体（`QueryMalformed`）、超过上面的嵌套上限的，或含有超过 4096 个值的（只计算被放入的值：`null` 和被略去的内容不计），会让 `params` 只含查询字符串和路由的段，读取 `params` 时抛出它的 `QueryInvalid`，与 Rails 从 `params` 抛出 `ParseError` 相同。`rescue_from Cybertrain::QueryInvalid` 让应用以回答其他错误的方式回答它（例如 JSON API 的错误信封）；没有它时请求回答 400。从不读取 `params` 的动作（自己解析 `request.body` 的动作）照常运行，与任何请求体时一样。
 

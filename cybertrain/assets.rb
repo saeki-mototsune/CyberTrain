@@ -1,5 +1,5 @@
-# Cybertrain::Assets -- the asset manifest an application runs with (spec
-# section 7). `spin run gen` digests app/assets, app/javascript and
+# Cybertrain::Assets -- the asset manifest an application runs with
+# (docs/design.md D63). `spin run gen` digests app/assets, app/javascript and
 # vendor/javascript into public/assets and writes gen/assets.rb, whose last
 # line installs its tables here:
 #

@@ -3,8 +3,8 @@
 # helper that puts them on disk.
 #
 # The scaffold templates take a Cybertrain::CLI::Resource (cli/scaffold.rb).
-# Generated views stay inside the template language of docs/design.md
-# section 7: literals, @ivars, locals, helper calls, `if` and `each do`.
+# Generated views stay inside the template language (docs/design.md D9,
+# docs/guide/template-language.md): literals, @ivars, locals, helper calls, `if` and `each do`.
 require "cybertrain/ident"
 require "cybertrain/shell"
 require "cybertrain/version"

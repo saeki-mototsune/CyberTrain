@@ -8,8 +8,8 @@
 #   script/mysql-dev stop          # removes the container
 #
 # The server runs with --default-time-zone=+09:00 on purpose: datetimes must
-# round-trip in UTC on a server whose zone is not UTC (the plan's Review
-# Focus 4, test/mysql/connection.rb's datetime_utc_on_non_utc_server). A
+# round-trip in UTC on a server whose zone is not UTC (test/mysql/connection.rb's
+# datetime_utc_on_non_utc_server). A
 # container that is reused is checked for that zone and for the pinned
 # image, so a server started some other way, or from an earlier pin, is not
 # mistaken for this one. Its character set and
