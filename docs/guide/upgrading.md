@@ -88,7 +88,7 @@ at that release's tag. For a release other than the command's, the tests
 after the relock are run by that release's own command, the
 `exe/cybertrain` of the framework package spin fetched, run with `ruby`:
 it installs its Spinel and generates, compiles and runs the tests as its
-`cybertrain test` does (a release from 0.4.3 on, which has that command).
+`cybertrain test` does (a release from 0.4.2 on, which has that command).
 Afterwards this command refuses the application; install the new
 release's with `gem install cybertrain -v VERSION`. RubyGems runs the newest
 installed release of a command, so after moving to an older one, name it
@@ -267,10 +267,8 @@ release does not need them. Each one says so itself:
 | Apply the notes | the release has no section below |
 | Tests, deploy | never |
 
-A patch release (`X.Y.Z` to `X.Y.Z+1`) carries no compatibility change and
-has no notes, with one exception: the patch release after 0.5.0 carries the
-renames in its section below. A minor release (`X.Y` to `X.Y+1`) may carry
-them, and then it has a section below
+A minor release (`X.Y` to `X.Y+1`) may carry compatibility changes, and
+then it has a section below
 ([the compatibility contract](../compatibility.md#changing-a-contract)).
 
 ## Notes by version
@@ -547,8 +545,8 @@ What changes for an application written for 0.4:
   SessionStore::SESSION_KEY_LABEL)`; the raw secret raises
   `Encryptor::Error`.
 - Every application links OpenSSL ([Installing](install.md#requirements));
-  a Dockerfile `cybertrain new` wrote earlier needs `libssl-dev` in its
-  build stage and `libssl3t64` in its runtime stage.
+  a Dockerfile written by `cybertrain new` in 0.4.0 or 0.4.1 needs
+  `libssl-dev` in its build stage and `libssl3t64` in its runtime stage.
 - A dynamic segment no longer captures a `.` in a route that takes a
   format: an id with dots needs `format: false` on its route.
 - A hand-written `url_resolver` lambda takes three arguments, `->(name,
@@ -686,14 +684,12 @@ is the whole output for a sign-up application 0.4 generated.
 
 ### From 0.4: configuration
 
-Two defaults changed after 0.4
+A default changed after 0.4
 ([Configuration and environment variables](configuration.md#configuration-and-environment-variables)):
 
-- Render nesting was unlimited and is now capped by `max_render_depth`, 12 by
-  default. An application with a deeper tree of partials (threaded comments, a
-  category menu) gets a template error until it raises the setting.
-- `job_poll_interval` was 5 seconds and is now 1: jobs run on their own
-  threads, and an idle one looks for work every second.
+- `job_poll_interval` was 5 seconds in 0.4.0 and 0.4.1 and is 1 from 0.4.2 on,
+  so this applies only to an application coming from 0.4.0 or 0.4.1: jobs run
+  on their own threads, and an idle one looks for work every second.
 
 ### From 0.4: jobs
 

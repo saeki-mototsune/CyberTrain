@@ -2,8 +2,8 @@
 # Phase 5a spike, item 6: the framework's own top-level-
 # form test programs (test/*.rb) concatenated into one program, to see how
 # many compile together, what stops the rest (rules 41, 63, duplicate
-# top-level names), and the compile time and binary size against D34's
-# 14-minute full compile. A record, not a test; nothing in phase 5 depends
+# top-level names), and the compile time and binary size of the bundle.
+# A record, not a test; nothing in phase 5 depends
 # on the number.
 #
 # Each file's `Cybertrain::Test.run!` line is dropped, its
@@ -41,7 +41,7 @@
 # was killed by the kernel's OOM killer both times, with other builds
 # holding most of the machine's memory. So no compile time or binary size
 # was measured; whether rules 41 / 63 stop the 186 is not known. A
-# dedicated machine is needed for the figure (D34's full compile: 14 min).
+# dedicated machine is needed for the figure.
 set -u
 root=$(pwd)
 out=${1:-${TMPDIR:-/tmp}/bundle}

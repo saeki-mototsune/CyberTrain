@@ -38,8 +38,8 @@ the `worker` one commented out until `cybertrain generate job` or
 <!-- list: points -->
 - **One port.** With `CYBERTRAIN_REUSE_PORT=1` each process listens with
   `SO_REUSEPORT`, and the Linux kernel splits the connections between them
-  (macOS binds but does not distribute). Spinel has no `fork`, so systemd or
-  the container runtime starts each process. On `examples/blog`'s article
+  (macOS binds but does not distribute). The binary does not start other
+  processes itself: systemd or the container runtime starts each one. On `examples/blog`'s article
   page one process gave about 9,100 requests per second, two about 16,000
   and four about 27,600.
 - **One SQLite file.** The processes on the server share it. SQLite has one
@@ -113,6 +113,3 @@ The MySQL settings themselves, `DATABASE_URL` and TLS among them, are in
   ([docs/deploy-cloud.md](../deploy-cloud.md)).
 - **systemd.** Part 9 of [docs/deploy.en.md](../deploy.en.md) adds processes
   on one server and splits the roles.
-- **Beside Rails.** With cybertrain-rails, each Rails host runs its own
-  CyberTrain server beside it; on MySQL they share jobs, streams, scheduled
-  tasks and feeds as one application ([Deploy both](migrating-from-rails.md#deploy-both)).

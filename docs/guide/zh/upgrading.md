@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 00ce64df4438fb2d72fcbef3334410ac96233ae57f1af84da274d6c6f084061b
+source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
 ---
 # 升级
 
@@ -49,7 +49,7 @@ cybertrain update
 
 它为每个改动的文件打印 `update` 和路径，然后运行 `cybertrain spin lock`，并像 `cybertrain test` 那样运行测试：gen、用新框架和新 Spinel 编译、运行。加上 `--skip-test` 时只做修改，重新锁定和测试由你自己运行；在一次中途停下的运行之后再运行，会从重新锁定处继续。路径依赖，以及所在发布版本比命令更新的应用，会在改动任何文件之前被拒绝。指向分支的 git `ref` 会保留不变，只重新锁定：如果该分支不在新发布版本上，请先把它改成新标签。本节其余部分说明它做了什么，供手动操作时参考。
 
-`cybertrain update VERSION`（`X.Y.Z` 或 `vX.Y.Z`）会把应用迁移到指定的发布版本，旧版本也可以，并把指向分支的 `ref` 固定为该版本的标签。指定的版本与命令不同时，重新锁定之后的测试由该版本自己的命令运行，即用 `ruby` 运行 spin 取得的框架包中的 `exe/cybertrain`：它会安装自己的 Spinel，并像它的 `cybertrain test` 那样生成、编译并运行测试（适用于有该命令的 0.4.3 及以后的版本）。之后本命令会拒绝该应用，请用 `gem install cybertrain -v VERSION` 安装新版本的命令。RubyGems 会运行已安装的最新版本的命令，所以迁移到旧版本之后，请在每条命令前指定版本，如 `cybertrain _VERSION_ db migrate`，或者卸载较新的版本。
+`cybertrain update VERSION`（`X.Y.Z` 或 `vX.Y.Z`）会把应用迁移到指定的发布版本，旧版本也可以，并把指向分支的 `ref` 固定为该版本的标签。指定的版本与命令不同时，重新锁定之后的测试由该版本自己的命令运行，即用 `ruby` 运行 spin 取得的框架包中的 `exe/cybertrain`：它会安装自己的 Spinel，并像它的 `cybertrain test` 那样生成、编译并运行测试（适用于有该命令的 0.4.2 及以后的版本）。之后本命令会拒绝该应用，请用 `gem install cybertrain -v VERSION` 安装新版本的命令。RubyGems 会运行已安装的最新版本的命令，所以迁移到旧版本之后，请在每条命令前指定版本，如 `cybertrain _VERSION_ db migrate`，或者卸载较新的版本。
 
 `cybertrain` 命令会拒绝框架版本与自己不同的应用（[把应用迁移到新版本](install.md#moving-an-app-to-a-new-release)）。所以应用要在两个文件中跟上命令：
 
@@ -152,7 +152,7 @@ cybertrain build
 | 应用说明 | 下面没有该版本的一节 |
 | 测试、部署 | 没有 |
 
-补丁版本（`X.Y.Z` 到 `X.Y.Z+1`）不含兼容性变更，也没有说明，只有一个例外：0.5.0 之后的那个补丁版本包含下面它那一节中的改名。次版本（`X.Y` 到 `X.Y+1`）可能包含，这时下面会有它的一节（[兼容性契约](../compatibility.md#changing-a-contract)）。
+次版本（`X.Y` 到 `X.Y+1`）可能包含兼容性变更，这时下面会有它的一节（[兼容性契约](../compatibility.md#changing-a-contract)）。
 
 ## 各版本说明
 
@@ -294,7 +294,7 @@ end
 为 0.4 编写的应用需要注意的变化：
 
 - 每个会话都会结束一次：加密的 cookie 不读取旧的签名 cookie，所以用户需要重新登录。调用 `Session.load` 或 `Session.dump` 的代码要传入派生的密钥 `Crypto.derive_key(secret, SessionStore::SESSION_KEY_LABEL)`；传入原始密钥会抛出 `Encryptor::Error`。
-- 每个应用都链接 OpenSSL（[安装](install.md#requirements)）；以前由 `cybertrain new` 写出的 Dockerfile 需要在构建阶段加入 `libssl-dev`，在运行阶段加入 `libssl3t64`。
+- 每个应用都链接 OpenSSL（[安装](install.md#requirements)）；0.4.0 或 0.4.1 中由 `cybertrain new` 写出的 Dockerfile 需要在构建阶段加入 `libssl-dev`，在运行阶段加入 `libssl3t64`。
 - 在接受格式的路由中，动态段不再捕获 `.`：含点号的 id 需要在其路由上写 `format: false`。
 - 手写的 `url_resolver` lambda 接受三个参数 `->(name, args, options)`；传入 `Gen::Routes.url_resolver` 的应用只需运行 `spin run gen`。
 - `params.permit` 返回 `Hash{String => Object}`：把值当作 String 使用之前，先对它调用 `Cast.str` 或 `.to_s`。
@@ -340,10 +340,9 @@ end
 
 ### 从 0.4：配置
 
-有两个默认值在 0.4 之后发生了变化（[配置与环境变量](configuration.md#configuration-and-environment-variables)）：
+有一个默认值在 0.4 之后发生了变化（[配置与环境变量](configuration.md#configuration-and-environment-variables)）：
 
-- 渲染嵌套以前没有限制，现在由 `max_render_depth` 限制，默认为 12。局部模板树更深的应用（分层评论、分类菜单）在调高这个设置之前会得到模板错误。
-- `job_poll_interval` 以前是 5 秒，现在是 1 秒：作业在自己的线程上运行，空闲的线程每秒查找一次工作。
+- `job_poll_interval` 在 0.4.0 和 0.4.1 中是 5 秒，从 0.4.2 起是 1 秒，所以这只适用于从 0.4.0 或 0.4.1 迁移的应用：作业在自己的线程上运行，空闲的线程每秒查找一次工作。
 
 ### 从 0.4：作业
 

@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication écrit la connexion dans l’app comme Rails 8, plus l’apport de Devise : mot de passe oublié, confirmation, verrouillage."
-source_sha256: c3d8a06396abff1a39632b929807b43955fe7a4da930be76d93457700df9b078
+source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
 ---
 # Authentification
 
@@ -62,7 +62,7 @@ class ArticlesController < ApplicationController
 
 ## Inscription, ou sur invitation
 
-Par défaut le générateur écrit `RegistrationsController` (`/sign_up`), qui crée un utilisateur et le connecte. Le générateur de Rails n’a pas de page d’inscription et laisse le premier utilisateur à `rails console`&nbsp;; la console de CyberTrain n’est pas une invite Ruby ([La console](background-and-operations.md#the-console)), le générateur en écrit donc une. Les inscriptions sont limitées à dix par adresse cliente toutes les trois minutes, comme les connexions&nbsp;: chacune calcule un hachage de mot de passe, peut envoyer un lien, et son "has already been taken" dit si une adresse est inscrite.
+Par défaut le générateur écrit `RegistrationsController` (`/sign_up`), qui crée un utilisateur et le connecte. Le générateur de Rails n’a pas de page d’inscription et laisse le premier utilisateur à `rails console`&nbsp;; la console d’un binaire CyberTrain déployé n’est pas une invite Ruby ([La console](background-and-operations.md#the-console)), le générateur en écrit donc une. Les inscriptions sont limitées à dix par adresse cliente toutes les trois minutes, comme les connexions&nbsp;: chacune calcule un hachage de mot de passe, peut envoyer un lien, et son "has already been taken" dit si une adresse est inscrite.
 
 Chaque adresse que le code généré enregistre, depuis la page d’inscription, `/setup`, la page de compte ou la commande utilisateur, doit être une seule adresse&nbsp;: `User.email_address_format?` exige exactement un `@` avec du texte de part et d’autre, et aucune virgule, aucun blanc, aucun chevron ni caractère de contrôle. Le mailer lit `ann@example.com,eve@evil.example` comme deux destinataires&nbsp;; sans ce contrôle, un compte pourrait avoir deux boîtes aux lettres, recevoir son lien de réinitialisation dans les deux et, avec `--confirmable`, être confirmé par l’une ou l’autre. L’adresse doit aussi passer le contrôle du mailer lui-même (`Cybertrain::Mailer.address_problem`)&nbsp;: de l’ASCII seulement (donc aucun blanc ni caractère de contrôle Unicode non plus), aucun de `( ) [ ] ; : \ "`, une partie locale d’au plus 64&nbsp;octets et au plus 254&nbsp;octets en tout. Une adresse que le mailer refuserait pourrait être enregistrée mais ne recevrait jamais de courrier&nbsp;; elle est donc refusée dès la saisie. Certaines adresses que les normes du courrier admettent sont refusées aussi (une partie locale entre guillemets contenant un espace ou une virgule, une adresse non ASCII)&nbsp;; la méthode est à l’application de la changer. Une adresse enregistrée avant ce contrôle n’est pas contrôlée de nouveau, si bien que son compte peut toujours être réinitialisé et utilisé pour se connecter.
 

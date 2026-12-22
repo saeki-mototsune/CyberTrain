@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 00ce64df4438fb2d72fcbef3334410ac96233ae57f1af84da274d6c6f084061b
+source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
 ---
 # Mise à jour
 
@@ -67,7 +67,7 @@ commande, les tests après le reverrouillage sont lancés par la commande de
 cette version, l’`exe/cybertrain` du paquet du framework que spin a
 récupéré, exécuté avec `ruby`&nbsp;: elle installe son Spinel, puis
 génère, compile et lance les tests comme son `cybertrain test` (une
-version à partir de 0.4.3, qui a cette commande). Ensuite, cette commande
+version à partir de 0.4.2, qui a cette commande). Ensuite, cette commande
 refuse l’application&nbsp;; installez celle de la nouvelle version avec
 `gem install cybertrain -v VERSION`. RubyGems lance la version installée
 la plus récente d’une commande&nbsp;: après le passage à une version plus
@@ -175,7 +175,7 @@ Chaque étape s’exécute pour chaque version&nbsp;; la plupart se terminent au
 | Appliquer les notes | la version n’a pas de section ci-dessous |
 | Tests, déploiement | jamais |
 
-Une version corrective (de `X.Y.Z` à `X.Y.Z+1`) ne contient aucun changement de compatibilité et n’a pas de notes, à une exception près&nbsp;: la version corrective qui suit 0.5.0 contient les renommages de sa section ci-dessous. Une version mineure (de `X.Y` à `X.Y+1`) peut en contenir, et elle a alors une section ci-dessous ([le contrat de compatibilité](../compatibility.md#changing-a-contract)).
+Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compatibilité, et elle a alors une section ci-dessous ([le contrat de compatibilité](../compatibility.md#changing-a-contract)).
 
 ## Notes par version
 
@@ -402,7 +402,7 @@ L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-tel
 Ce qui change pour une application écrite pour 0.4&nbsp;:
 
 - Chaque session prend fin une fois&nbsp;: le cookie chiffré ne lit pas l’ancien cookie signé, donc les utilisateurs se reconnectent. Le code qui appelle `Session.load` ou `Session.dump` passe la clé dérivée, `Crypto.derive_key(secret, SessionStore::SESSION_KEY_LABEL)`&nbsp;; le secret brut lève `Encryptor::Error`.
-- Chaque application est liée à OpenSSL ([Installation](install.md#requirements))&nbsp;; un Dockerfile écrit auparavant par `cybertrain new` a besoin de `libssl-dev` dans son étape de build et de `libssl3t64` dans son étape d’exécution.
+- Chaque application est liée à OpenSSL ([Installation](install.md#requirements))&nbsp;; un Dockerfile écrit par `cybertrain new` en 0.4.0 ou 0.4.1 a besoin de `libssl-dev` dans son étape de build et de `libssl3t64` dans son étape d’exécution.
 - Un segment dynamique ne capture plus de `.` dans une route qui prend un format&nbsp;: un identifiant contenant des points a besoin de `format: false` sur sa route.
 - Une lambda `url_resolver` écrite à la main prend trois arguments, `->(name, args, options)`&nbsp;; une application qui passe `Gen::Routes.url_resolver` n’a besoin que de `spin run gen`.
 - `params.permit` renvoie `Hash{String => Object}`&nbsp;: appelez `Cast.str` ou `.to_s` sur une valeur avant de l’utiliser comme String.
@@ -469,16 +469,13 @@ Relancez `cybertrain generate authentication` dans l’application que 0.4 a gé
 
 ### Depuis 0.4&nbsp;: configuration
 
-Deux valeurs par défaut ont changé après 0.4
+Une valeur par défaut a changé après 0.4
 ([Configuration et variables d’environnement](configuration.md#configuration-and-environment-variables))&nbsp;:
 
-- L’imbrication des rendus était illimitée&nbsp;; elle est désormais plafonnée
-  par `max_render_depth`, 12 par défaut. Une application dont l’arbre de
-  partiels est plus profond (commentaires en fil, menu de catégories) obtient
-  une erreur de template tant qu’elle n’augmente pas ce réglage.
-- `job_poll_interval` valait 5 secondes et vaut maintenant 1&nbsp;: les jobs
-  s’exécutent sur leurs propres threads, et un thread inoccupé cherche du
-  travail chaque seconde.
+- `job_poll_interval` valait 5 secondes en 0.4.0 et 0.4.1 et vaut 1 à partir
+  de 0.4.2, donc cela ne concerne qu’une application qui vient de 0.4.0 ou
+  0.4.1&nbsp;: les jobs s’exécutent sur leurs propres threads, et un thread
+  inoccupé cherche du travail chaque seconde.
 
 ### Depuis 0.4&nbsp;: jobs
 

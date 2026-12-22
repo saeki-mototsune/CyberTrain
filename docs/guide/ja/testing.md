@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
+source_sha256: 29e38c33d4af6318155bcaa9a6c1cc00cdd63b7cabdf101541eba608c30a65a0
 ---
 # アプリをテストする
 
@@ -58,7 +58,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-基底クラスは Rails と同じ 4 つです：`ActiveSupport::TestCase`（モデル、ジョブ、メーラーなど、リクエストを伴わないもの）、`ActionDispatch::IntegrationTest`（リクエスト。[統合テスト](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`。[ストリームとコンポーネントのテスト](#testing-streams-and-components)）、`ActionMailer::TestCase`（メーラークラス。[メールのテスト](#testing-mail)）。アプリケーションは自分の基底クラスを `test/test_helper.rb` か `test/support/` に置き、それを継承できます。ヘルパーメソッド、定数、`private` は Rails と同じくクラス本体に書きます。各テストは新しいインスタンスの上で動くので、`setup` で設定したインスタンス変数はそのテストのものです。`fixtures :all` と `require "test_helper"` は受け付けられますが、それ自体は何もしません：フィクスチャはどのテストにもすべて読み込まれます。
+基底クラスは Rails と同じ 5 つです：`ActiveSupport::TestCase`（モデル、ジョブ、メーラーなど、リクエストを伴わないもの）、`ActionDispatch::IntegrationTest`（リクエスト。[統合テスト](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`。[ストリームとコンポーネントのテスト](#testing-streams-and-components)）、`ActionMailer::TestCase`（メーラークラス。[メールのテスト](#testing-mail)）、`ActionDispatch::SystemTestCase`（本物のブラウザー。[システムテスト](#system-tests)）。アプリケーションは自分の基底クラスを `test/test_helper.rb` か `test/support/` に置き、それを継承できます。ヘルパーメソッド、定数、`private` は Rails と同じくクラス本体に書きます。各テストは新しいインスタンスの上で動くので、`setup` で設定したインスタンス変数はそのテストのものです。`fixtures :all` と `require "test_helper"` は受け付けられますが、それ自体は何もしません：フィクスチャはどのテストにもすべて読み込まれます。
 
 各テストは次の順序で動きます：
 
@@ -83,7 +83,7 @@ cybertrain test -n test_creates_an_article              # またはメソッド�
 cybertrain test -n /article/                            # 名前に "article" を含むテスト
 ```
 
-`cybertrain test` は `./build/bin/gen` を実行します（`build/bin/gen` を実行する CLI のどのコマンドとも同じく、gen は、そのコンパイル元のファイルが変わったときだけ、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によってビルドされます。`cybertrain server` の CRuby プレビューは、代わりに `bin/gen.rb` を CRuby で実行します）。これが `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（ヘルパーが読み込む）と `test/fixtures/` にはテストはありません。プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
+`cybertrain test` は、`./build/bin/gen` が最新であるあいだはそれを実行します。そのコンパイル元のファイルが変わったときは、Fluxpinel が入っていれば（`cybertrain setup --fluxpinel`、または `CYBERTRAIN_FLUXPINEL`）、代わりに `bin/gen.rb` を Fluxpinel で実行し、バイナリはそのままにします。入っていなければ、`build/bin/gen` を実行する CLI のどのコマンドとも同じく、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によって gen をビルドします（`CYBERTRAIN_GEN=compiled` なら常にこちらです）。`cybertrain server` の CRuby プレビューは、代わりに `bin/gen.rb` を CRuby で実行します。gen が `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` と `test/application_system_test_case.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（`gen/tests.rb` がテストより前に読み込む）と `test/fixtures/` にはテストはありません。プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
 
 テストのプログラムは、`bin/<app>.rb` が何を require していても、`cybertrain`、つまりすべてのサブシステムを require します。そのため `perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver` は `cybertrain/core` のアプリケーションでも動きます。一方、サブシステムをその行なしで名指しするコードは、テストには通り、`spin build` で止まります（[サブシステム](how-it-works.md#subsystems)）。
 
@@ -100,7 +100,7 @@ test/models/article_test.rb
 3 tests, 6 assertions, 1 failure
 ```
 
-ファイルごとに見出し、テストごとに 1 行、最後に合計を出し、所要時間は出しません。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムにはバックトレースがないので、失敗したアサーションの行はわかりません。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。Spinel では、本当のスタックオーバーフローは今もセグメンテーション違反でプロセスを終わらせます：ランナーに届くのは、コード自身が発生させた `SystemStackError` だけです。
+ファイルごとに見出し、テストごとに 1 行、最後に合計を出し、所要時間は出しません。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムのバックトレースには例外を発生させたフレームしか残らず、それはアサーションの中なので、失敗したアサーションの行はわかりません。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。本当のスタックオーバーフローも、コンパイルしたプログラムで CRuby と同じく `SystemStackError` を発生させます。
 
 引数：`-n NAME` はその名前またはメソッド名のテストを残し、`-n /TEXT/` は名前またはメソッド名に TEXT を素の文字列として含むテストを残します（`.`、`?`、`()` は文字そのものです）。`^ $ \ * + [ ] { } |` のどれかを含む TEXT は正規表現ではないので、終了ステータス 2 で拒否されます：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。ファイルやディレクトリはそのテストを残します。`FILE:LINE` は拒否され（`line filters are not supported; give the file, and -n for the name`）、`--` でオプションが終わります。どのテストも残らない絞り込みは、合計の前に `no test matched the filter` を出して 0 で終わります。`test/` 以下のファイルを加えたり消したりすると、プログラムはコンパイルし直されます。
 
@@ -261,7 +261,7 @@ message = assert_raises(Cybertrain::RecordNotFound) { Article.find(999) }
 assert_includes message, "999"
 ```
 
-- `assert_raises` はクラス（Minitest と同じくサブクラスも一致します）、String としてのクラス名の一部（`assert_raises("RecordNotFound")`）、または何も取らず（どの StandardError でも）、例外ではなく例外の**メッセージ**を返します：Rails で `error = assert_raises(X) { }` と書いて `error.message` を使うところでは、返ってくる String を使ってください。Spinel ではメソッドは 1 つの型しか返せず、テストが読むのはメッセージだからです。
+- `assert_raises` はクラス（Minitest と同じくサブクラスも一致します）、String としてのクラス名の一部（`assert_raises("RecordNotFound")`）、または何も取らず（どの StandardError でも）、例外ではなく例外の**メッセージ**を返します：Rails で `error = assert_raises(X) { }` と書いて `error.message` を使うところでは、返ってくる String を使ってください。
 - ブロックのアサーションはブロックの値ではなく nil を返します。
 - 提供しないもの：`assert_predicate`（計算された `send` が要ります：`assert article.valid?` と書いてください）、`assert_difference` の String の式（`eval` が要ります）、式の Array や Hash、ほかのアサーションのメッセージの引数。Minitest の `refute_*` の名前のうちあるのは `refute` だけです：`assert_not_equal`、`assert_not_nil` などの `assert_not_*` の形を書いてください。`refute_equal` を呼ぶと、定義しているものがないので、テストプログラムのビルドが止まります。
 
@@ -523,7 +523,7 @@ end
 
 ## ログとエラー報告のテスト
 
-レスポンスの `X-Request-Id` がリクエストの ID です。ログの行を読むには、テストが見たい処理の間だけ `Cybertrain.logger` に `StringIO` を渡し、後で `ensure` の中でロガーを戻します。これはブロックを取らない専用のヘルパーメソッドの中で行います（フレームワークは `rescue` と `ensure` を、yield するメソッドには置きません：spikes/NOTES.md のルール 45 と 50 で、以前の Spinel で記録されたものであり、ピン留めされたリリースでは確かめ直していません）：
+レスポンスの `X-Request-Id` がリクエストの ID です。ログの行を読むには、テストが見たい処理の間だけ `Cybertrain.logger` に `StringIO` を渡し、後で `ensure` の中でロガーを戻します。これはブロックを取らない専用のヘルパーメソッドの中で行います（フレームワークは spikes/NOTES.md のルール 45 と 50 に従い、`rescue` と `ensure` を yield するメソッドには置きません。これらのルールの縮小したプログラムは、ピン留めされた Spinel では CRuby と同じく動きます）：
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"
@@ -623,7 +623,7 @@ gen はテストクラスをメソッドに書き換えます：`test "shows it"
 
 ## トップレベルの形
 
-以前の形、つまりファイルのトップレベルに書いた `test` ブロックはそのまま動きます。`cybertrain test`（ここでのように、プログラムのアプリケーションとフィクスチャを使って）でも、`cybertrain spin test` でも動きます：
+テストファイルには、トップレベルに `test` ブロックを書くこともできます。そのようなファイルは `cybertrain test`（ここでのように、プログラムのアプリケーションとフィクスチャを使って）でも、`cybertrain spin test` でも動きます：
 
 ```ruby test/legacy.rb
 require "test_helper"
@@ -646,11 +646,11 @@ end
 Cybertrain::Test.run!
 ```
 
-トップレベルの `setup do` と `teardown do` は、そのファイルの各テストの前後に実行されます。`cybertrain spin test` は各 `test/*.rb` を別々のプログラムにコンパイルし、出力を `test/<name>.rb.expected` と比べます。そこではテーブルを空にすることもフィクスチャもなく（どちらも gen のテーブルの一覧が要ります）、`Cybertrain::Test.run!` がファイルのテストを実行します。`cybertrain test` では、ファイルのテストはテーブルを空にしてフィクスチャを入れたあとにほかのテストと一緒に実行され、`run!` は何もしません。`spin test` ではそのファイルのためにアプリケーションを起動するものがないので、そのようなファイルは 0.4 のサポートファイル（`AppTest.boot`、`BlogTest.boot`）がしていたように自分で起動し、フィクスチャは使いません。`Cybertrain::Test::Client` は cookie jar を持ち、CSRF も含めてアプリケーションを操作します（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`、引数 2 つの `assert_response res, :ok` と `assert_redirected_to res, path`）。SQLite に触れるテストのスナップショットはコンパイル済みのバイナリから取ります：フレームワークのチェックアウトでは `script/regen-snapshot test/<name>.rb`、または `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
+トップレベルの `setup do` と `teardown do` は、そのファイルの各テストの前後に実行されます。`cybertrain spin test` は各 `test/*.rb` を別々のプログラムにコンパイルし、出力を `test/<name>.rb.expected` と比べます。そこではテーブルを空にすることもフィクスチャもなく（どちらも gen のテーブルの一覧が要ります）、`Cybertrain::Test.run!` がファイルのテストを実行します。`cybertrain test` では、ファイルのテストはテーブルを空にしてフィクスチャを入れたあとにほかのテストと一緒に実行され、`run!` は何もしません。`spin test` ではそのファイルのためにアプリケーションを起動するものがないので、そのようなファイルは自分で起動し、フィクスチャは使いません。`Cybertrain::Test::Client` は cookie jar を持ち、CSRF も含めてアプリケーションを操作します（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`、引数 2 つの `assert_response res, :ok` と `assert_redirected_to res, path`）。SQLite に触れるテストのスナップショットはコンパイル済みのバイナリから取ります：フレームワークのチェックアウトでは `script/regen-snapshot test/<name>.rb`、または `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
 
 ## 別のテストスイートからサーバーを動かす
 
-テスト環境で起動したサーバー（`CYBERTRAIN_ENV=test cybertrain server`、または同じ変数を付けたビルド済みバイナリの `server`）は、別のプロセスのテストスイートから動かせます。たとえば Rails アプリケーションの request spec や system spec が、cybertrain-rails のプロキシを通してこのサーバーに届く場合です。そのために、ほかの環境と違う点が 2 つあります。
+テスト環境で起動したサーバー（`CYBERTRAIN_ENV=test cybertrain server`、または同じ変数を付けたビルド済みバイナリの `server`）は、別のプロセスのテストスイートから動かせます。そのために、ほかの環境と違う点が 2 つあります。
 
 **リクエスト偽造対策**は、`cybertrain test` や Rails のテスト環境と同じく、`config/app.rb` が `csrf` を設定しない限り無効です。そのため spec の `post` はトークンがなくても拒否されません。`c.csrf = true` を設定したアプリケーションは、どの環境でも検査を保ちます。
 

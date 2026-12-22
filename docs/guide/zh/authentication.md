@@ -1,6 +1,6 @@
 ---
 description: "cybertrain generate authentication 像 Rails 8 一样把登录写进应用代码，另含 Devise 式的密码重置、确认、锁定和管理员用户。"
-source_sha256: c3d8a06396abff1a39632b929807b43955fe7a4da930be76d93457700df9b078
+source_sha256: 3a45e83cbfd04c97da60ef02e823a9c8056b0e38fda3a1b14109ea45970a5ab3
 ---
 # 认证
 
@@ -62,7 +62,7 @@ class ArticlesController < ApplicationController
 
 ## 开放注册，或仅限邀请
 
-默认情况下，生成器写出 `RegistrationsController`（`/sign_up`），它创建用户并让其登录。Rails 的生成器没有注册页面，把第一个用户留给 `rails console`；CyberTrain 的控制台不是 Ruby 提示符（[控制台](background-and-operations.md#the-console)），所以生成器写出了这个页面。注册和登录一样，按客户端地址限制为每三分钟十次：每次注册都要计算一次密码哈希，可能发送一封带链接的邮件，而它的 "has already been taken" 会说出某个地址是否已注册。
+默认情况下，生成器写出 `RegistrationsController`（`/sign_up`），它创建用户并让其登录。Rails 的生成器没有注册页面，把第一个用户留给 `rails console`；已部署的 CyberTrain 二进制文件的控制台不是 Ruby 提示符（[控制台](background-and-operations.md#the-console)），所以生成器写出了这个页面。注册和登录一样，按客户端地址限制为每三分钟十次：每次注册都要计算一次密码哈希，可能发送一封带链接的邮件，而它的 "has already been taken" 会说出某个地址是否已注册。
 
 生成的代码保存的每个地址，无论来自注册页面、`/setup`、账户页面还是用户命令，都必须是一个地址：`User.email_address_format?` 要求恰好一个两边都有文字的 `@`，并且没有逗号、空白、尖括号或控制字符。邮件发送器把 `ann@example.com,eve@evil.example` 读作两个收件人，所以没有这项检查，一个账户就可能拥有两个邮箱，重置链接会发给两者，而在 `--confirmable` 下任一邮箱都能完成确认。地址还必须通过邮件发送器自己的检查（`Cybertrain::Mailer.address_problem`）：只能是 ASCII（因此也不能有 Unicode 空白或控制字符），不含 `( ) [ ] ; : \ "` 中的任何一个，本地部分最多 64 字节，整体最多 254 字节。邮件发送器拒绝的地址即使保存下来也永远收不到邮件，所以在输入时就被拒绝。邮件标准允许的一些地址也会被拒绝（带空格或逗号的加引号本地部分、含非 ASCII 字符的地址）；这个方法由应用自行修改。检查出现之前保存的地址不会再次检查，所以该账户仍然可以重置密码和登录。
 

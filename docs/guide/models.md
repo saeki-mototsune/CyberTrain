@@ -260,7 +260,7 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 
 Once the column has been read as an object or assigned, `meta_before_type_cast`
 answers the JSON of that Hash, what `save` writes (Rails answers the assigned
-Hash itself). Only json columns have the `_before_type_cast` reader. Writing
+Hash itself). Only json columns and enum attributes have the `_before_type_cast` reader. Writing
 a root that is not an object is not supported: store such a value in a `text`
 column.
 
@@ -401,15 +401,11 @@ The query methods of the generated relation are class methods too (all but
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | The same |
 
-- A Range in a `where` Hash takes Integer ends. Compiled with the pinned
-  Spinel, a Range of Times or Dates raises `TypeError` where it is built and
-  a Float Range is not recognized as a Range (reduced programs;
-  spikes/NOTES.md rule 86), so those bounds go through `where_between`,
-  whose Time and Date bounds are compared as the stored text (which orders
-  as the instant does, and is the text Rails stores:
-  [Datetimes and `db normalize`](#datetimes-and-db-normalize)). A String Range is recognized in the same programs,
-  but `where` is written for Integer ends: give String bounds to
-  `where_between` too.
+- A Range in a `where` Hash takes Integer ends. Time, Date, Float and
+  String bounds go through `where_between`, whose Time and Date bounds are
+  compared as the stored text (which orders as the instant does, and is the
+  text Rails stores:
+  [Datetimes and `db normalize`](#datetimes-and-db-normalize)).
 - A String condition is wrapped in parentheses, so an `OR` in it stays inside.
   Its binds are scalars: `where("id IN (?)", ids)` raises; write
   `where(id: ids)`.
@@ -492,7 +488,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # also sum_float
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- Each is typed, because a Spinel method has one return type: `pluck_str` /
+- Each names the type it answers: `pluck_str` /
   `pluck_int` / `pluck_float` read one column only, `sum_int` / `sum_float`
   sum one, and `count_by` returns a `Hash{String => Integer}`.
 - `upsert`'s `update` values and `count_by_sql`'s expression are SQL text, like
@@ -823,7 +819,7 @@ end
   give Ruby's "comparison of Date with nil failed", as in Rails.
 
 Rails defines `email_confirmation`, and `terms_of_service` when it is no
-column, while the program runs. Spinel cannot, so `spin run gen` writes an
+column, while the program runs. Here `spin run gen` writes an
 `attr_accessor` for them (a String or nil, which `read_attribute`,
 `write_attribute` and `Signup.new(params)` reach) unless the table has the
 column or the model file defines the reader. As with the other
@@ -907,8 +903,8 @@ end
 
 `Cybertrain::RecordValidator` and `Cybertrain::EachValidator` are Rails'
 `ActiveModel::Validator` and `ActiveModel::EachValidator` (the name
-`Cybertrain::Validator` is taken by the built-in rules). Spinel cannot find
-a class by name while the program runs, so gen reads `validates_with` lines
+`Cybertrain::Validator` is taken by the built-in rules). Rails finds
+the class by its name while the program runs; here gen reads `validates_with` lines
 and the keys of `validates` lines that are no built-in rule (`email:`
 names `EmailValidator`), and writes the calls into the generated model:
 `EmailValidator.new({ attributes: [:email] }).validate(self)`. The options
@@ -1225,8 +1221,8 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
-Offset pagination only: keyset
-pagination (`after: id`) for very large tables is not built yet. The scaffold's
+Offset pagination only: `page` takes a
+page number and `per:`, with no keyset (`after: id`) form. The scaffold's
 index view lists every record; add the three lines above to page it.
 
 ## Transactions
@@ -1324,8 +1320,9 @@ Where it differs from Rails' `transaction`, and what to avoid:
   `requires_new: true` it is swallowed there and rolls nothing back.
 - A record saved inside a savepoint that rolled back still gets its
   `after_commit` callbacks when the outer transaction commits.
-- `c.transaction { }` cannot be called on the yielded `c` under Spinel: nest
-  `DB.transaction`, or use the block-free form below.
+- `c.transaction { }` on the yielded `c` answers nil, not the block's value,
+  and lets a `Cybertrain::DB::Rollback` out: nest `DB.transaction`, or use
+  the block-free form below.
 - A `DB.transaction` called inside a `DB.with` block (which is not a
   transaction) checks out a second connection: on a one-connection pool
   (`:memory:` included) it then waits forever. Open the transaction first and

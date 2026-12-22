@@ -1,6 +1,6 @@
 ---
 description: "以多个进程运行 CyberTrain 应用：server、worker 和 feeds 角色，一个端口上的多个进程，MySQL 上的多台服务器。"
-source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
+source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
 ---
 # 多个进程与服务器
 
@@ -25,7 +25,7 @@ source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
 ## 在一台服务器上增加进程
 
 <!-- list: points -->
-- **一个端口。** 设置 `CYBERTRAIN_REUSE_PORT=1` 后，每个进程都以 `SO_REUSEPORT` 监听，由 Linux 内核在它们之间分配连接（macOS 可以绑定但不会分配）。Spinel 没有 `fork`，所以每个进程由 systemd 或容器运行时启动。在 `examples/blog` 的文章页面上，一个进程约为每秒 9,100 个请求，两个约 16,000，四个约 27,600。
+- **一个端口。** 设置 `CYBERTRAIN_REUSE_PORT=1` 后，每个进程都以 `SO_REUSEPORT` 监听，由 Linux 内核在它们之间分配连接（macOS 可以绑定但不会分配）。二进制文件不会自己启动其他进程：每个进程由 systemd 或容器运行时启动。在 `examples/blog` 的文章页面上，一个进程约为每秒 9,100 个请求，两个约 16,000，四个约 27,600。
 - **一个 SQLite 文件。** 这台服务器上的进程共享它。SQLite 只有一个写入者，所以读取随进程数增长，写入则不会。
 - **作业、任务和数据订阅只运行一次。** 每个作业只由一个进程领取，计划任务和每个数据订阅每次只在一个进程中运行，即持有 `cybertrain_leases` 中租约的那个进程；其他进程等待，在它停止时接手（[多个 worker、至少一次、停止](background-and-operations.md#several-workers-at-least-once-shutting-down)）。
 - **速率限制是共享的。** `rate_limit` 在数据库中计数，所以所有进程一起计数；只有用 `store: :memory` 声明的限制按进程计数。
@@ -64,4 +64,3 @@ MySQL 本身的设置（包括 `DATABASE_URL` 和 TLS）见[配置中的“MySQL
 - **Kamal。** 在 `config/deploy.yml` 的某个角色下列出更多主机；每个角色都运行同一个镜像（[docs/deploy-kamal.md](../deploy-kamal.md)）。
 - **AWS Fargate 和 Cloud Run。** 规划好上面各点之后，提高服务的期望任务数或最大实例数（[docs/deploy-cloud.md](../deploy-cloud.md)）。
 - **systemd。** [docs/deploy.en.md](../deploy.en.md) 的 Part 9 讲解如何在一台服务器上增加进程并拆分角色。
-- **与 Rails 并列。** 使用 cybertrain-rails 时，每台 Rails 主机都在旁边运行自己的 CyberTrain 服务器；在 MySQL 上，它们作为一个应用共享作业、流、计划任务和数据订阅（[部署两者](migrating-from-rails.md#deploy-both)）。

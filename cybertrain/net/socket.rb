@@ -6,7 +6,7 @@
 # SPINEL_WORKERS=1 that is the whole web server, so nothing here blocks:
 #
 # - connect is Socket#connect_nonblock + wait_writable(timeout), then
-#   SO_ERROR (TCPSocket.new ignores connect_timeout: under Spinel);
+#   SO_ERROR, so that the wait is cut to the request's deadline;
 # - every read is read_nonblock first and wait_readable(timeout) only when
 #   it answers :wait_readable, so bytes already buffered (stdio's, or the TLS
 #   record layer's) are never waited for (IO#gets buffers bytes a later
@@ -15,8 +15,9 @@
 # - every wait is bounded by the per-wait timeout and by the overall
 #   deadline of the request ({Timer}).
 #
-# Name resolution (Socket.getaddrinfo) is the one blocking call left: the
-# runtime has no asynchronous resolver. It is done once per request, and the
+# Name resolution (Socket.getaddrinfo) is the one wait without a bound: the
+# calling thread waits for the resolver, off the worker, and the deadline
+# cannot cut it short. It is done once per request, and the
 # addresses it answers are the ones dialled, in its order, never looked up
 # again (see {Net.resolve} and {TcpStream.connect_to}).
 #
@@ -167,8 +168,8 @@ module Cybertrain
     end
 
     # Resolves `host` (a name or an IP literal, without brackets) once, to
-    # all of its stream addresses. Blocking: getaddrinfo has no non-blocking
-    # form in the runtime. Raises ConnectError when nothing resolves.
+    # all of its stream addresses. The calling thread waits for the
+    # resolver, with no limit of its own. Raises ConnectError when nothing resolves.
     # @return [Endpoint]
     def self.resolve(host, port, label)
       found = Endpoint.new

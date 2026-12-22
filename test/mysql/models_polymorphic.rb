@@ -15,10 +15,10 @@ require "cybertrain/generator/models_emitter"
 # their own.
 #
 # What differs from the original is marked where it is: the database (the
-# fixture schema's tables as hand-written MySQL DDL in the design's types,
-# foreign keys as table constraints, dropped first; the plan's Task 10
-# replaces this with DDL from the schema, as test/support/schema_tables.rb
-# derives SQLite's), and the ids set back to 1 by ALTER TABLE where SQLite
+# fixture schema's tables as hand-written MySQL DDL in MySQL's column types,
+# foreign keys as table constraints, dropped first; SQLite's tables are
+# derived from the schema by
+# test/support/schema_tables.rb), and the ids set back to 1 by ALTER TABLE where SQLite
 # empties sqlite_sequence. The original's description:
 #
 # Polymorphic associations as the model generator writes them
@@ -46,7 +46,7 @@ if URL.empty?
 end
 
 # MySQL: the fixture schema (test/fixtures/gen_poly/db/schema.rb) as hand-written DDL
-# in the design's types (Task 10 generates it; SQLite's comes from
+# in MySQL's column types (SQLite's comes from
 # test/support/schema_tables.rb), outside any transaction.
 TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
 CREATE_TABLES_SQL =

@@ -1,12 +1,12 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: f68a96aa61cf1c5f22f875d181274cfdc62305baa9c3f2a22f5dc4c0b9418efd
+source_sha256: c6374c630f61a86cde4a84f0f43c45ea46d41841372f7a6cfd737879ccdee41f
 ---
 # Référence du langage de templates de Cybertrain
 
 Les vues de Cybertrain (`app/views/**/*.html.erb`) ressemblent à de l’ERB de Rails, mais ne sont pas du Ruby&nbsp;: elles sont analysées à l’exécution (depuis `app/views/` sur le disque en développement et en test&nbsp;; dans un binaire de production, depuis la table de chaînes que `cybertrain build` intègre via `gen/views.rb`), découpées en lexèmes et analysées en un AST, compilées une fois en un arbre de nœuds plat, puis parcourues par un interpréteur qui parcourt l’arbre.
 
-Ce document décrit exactement ce que ce pipeline accepte et exécute. Là où il diverge de la section 7 de `docs/design.md` (le projet de spécification initial) ou de ce qu’attendrait un développeur Rails, c’est le code qui a raison, et ce document le dit (cherchez «&nbsp;**Tel qu’implémenté**&nbsp;»).
+Ce document décrit exactement ce que ce pipeline accepte et exécute. Là où il diverge de `docs/design.md` (D9, la décision sur les templates) ou de ce qu’attendrait un développeur Rails, c’est le code qui a raison, et ce document le dit (cherchez «&nbsp;**Tel qu’implémenté**&nbsp;»).
 
 ## Ce qui est du Ruby ici, et ce qui n’en est pas
 
@@ -51,7 +51,7 @@ Contrôle des espaces (`Lexer.tokenize`)&nbsp;:
 
 ### Le commentaire de locals stricts
 
-Une balise de commentaire dont le contenu commence par `locals:` **et qui est la toute première balise du fichier, sur la ligne 1**, déclare les seules variables locales qu’accepte un template (presque toujours un partiel)&nbsp;:
+Une balise de commentaire dont le contenu commence par `locals:` **et qui se trouve sur la ligne 1**, déclare les seules variables locales qu’accepte un template (presque toujours un partiel)&nbsp;:
 
 ```erb
 <%# locals: (post:, comment:) %>
@@ -145,7 +145,7 @@ Une balise `<% %>` contient exactement une instruction&nbsp;: une affectation, o
 <% end %>
 ```
 
-- Le sujet est évalué une fois&nbsp;; les valeurs de chaque `when` (une ou plusieurs, séparées par des virgules) sont comparées dans l’ordre avec le `==` du template, et la première branche qui a une valeur égale s’exécute. Les nombres se comparent par valeur (`1` correspond à `1.0`)&nbsp;; les Strings et les Symbols par valeur et par type (`"a"` ne correspond pas à `:a`)&nbsp;; les enregistrements comme le fait `==` (classe et `id`)&nbsp;; les Arrays et les Hashs comme le fait `==` (par valeur, élément par élément)&nbsp;; une `SafeString` et une `String` de même texte sont égales. Il n’y a pas de `===`&nbsp;: ni intervalles, ni classes, ni regex après `when`.
+- Le sujet est évalué une fois&nbsp;; les valeurs de chaque `when` (une ou plusieurs, séparées par des virgules) sont comparées dans l’ordre avec le `==` du template, et la première branche qui a une valeur égale s’exécute. Les nombres se comparent par valeur (`1` correspond à `1.0`)&nbsp;; les Strings et les Symbols par valeur et par type (`"a"` ne correspond pas à `:a`)&nbsp;; les enregistrements comme le fait `==` (nom du modèle et `id`, enregistrements sauvegardés seulement)&nbsp;; les Arrays et les Hashs comme le fait `==` (par valeur, élément par élément)&nbsp;; une `SafeString` et une `String` de même texte sont égales. Il n’y a pas de `===`&nbsp;: ni intervalles, ni classes, ni regex après `when`.
 - `else` s’exécute quand aucune valeur n’a correspondu&nbsp;; sans `else` et sans correspondance, rien n’est affiché.
 - Seul du texte blanc (indentation, retours à la ligne) peut se trouver entre `case` et son premier `when`&nbsp;; il est ignoré. Tout autre chose à cet endroit est une `SyntaxError` (`"text between 'case' and its first 'when'"`).
 - Un `when` hors d’un `case` (`"'when' without 'case'"`), un `case` sans sujet ou sans `when`, un `when` sans valeur ou après `else`, et un `case` jamais fermé par `end` sont des `SyntaxError` qui nomment la ligne. `then` reste réservé&nbsp;: `<% when :a then x %>` est une `SyntaxError`.
@@ -259,11 +259,11 @@ Une sous-classe de `Cybertrain::Model` (un `Post`, un `Note` générés, ...) r�
 <%= post.errors.full_messages.join(", ") %>
 ```
 
-Si les quatre répondent `nil`, `attribute_or_method?(:name)` décide s’il s’agissait d’un nom légitime qui contient simplement `nil` (renvoie le `nil`) ou d’une faute de frappe (`"undefined method 'bogus' for Post"`).
+Si les trois recherches (2 à 4) répondent toutes `nil`, `attribute_or_method?(:name)` décide s’il s’agissait d’un nom légitime qui contient simplement `nil` (renvoie le `nil`) ou d’une faute de frappe (`"undefined method 'bogus' for Post"`).
 
-**Les modèles générés y répondent d’après leur schéma.** `spin run gen` émet `attribute_or_method?` dans chaque modèle sous la forme d’un `case` sur ses colonnes (une colonne renommée sous ses deux noms), ses associations et ses méthodes de vue publiques&nbsp;: `<%= post.titel %>` sur un modèle généré donne donc `"posts/show:3: undefined method 'titel' for Post"`, tandis qu’une colonne qui contient `nil` s’affiche vide. Le `Cybertrain::Model#attribute_or_method?` *de base* (dans `model.rb`) renvoie toujours `true`&nbsp;: une sous-classe de `Cybertrain::Model` écrite à la main qui ne le redéfinit pas affiche un nom inconnu comme vide. Note de mise à niveau&nbsp;: un template qui lisait un nom que son modèle n’a jamais eu s’affichait vide jusqu’ici et lève une erreur après le prochain `spin run gen` (docs/design.md D71).
+**Les modèles générés y répondent d’après leur schéma.** `spin run gen` émet `attribute_or_method?` dans chaque modèle sous la forme d’un `case` sur ses colonnes (une colonne renommée sous ses deux noms), ses associations et ses méthodes de vue publiques&nbsp;: `<%= post.titel %>` sur un modèle généré donne donc `"posts/show:3: undefined method 'titel' for Post"`, tandis qu’une colonne qui contient `nil` s’affiche vide. Le `Cybertrain::Model#attribute_or_method?` *de base* (dans `model.rb`) renvoie toujours `true`&nbsp;: une sous-classe de `Cybertrain::Model` écrite à la main qui ne le redéfinit pas affiche un nom inconnu comme vide.
 
-Deux modèles se comparent avec `==` par classe et par `id` (`Model#==`), accessible via l’opérateur `==` ordinaire (dispatch natif de l’égalité, pas `call_method`).
+Deux modèles sauvegardés se comparent avec `==` par nom de modèle et par `id` (`Model#==`)&nbsp;; un enregistrement non sauvegardé (id 0) n’est égal à rien, lui-même compris. L’opérateur est accessible via l’opérateur `==` ordinaire (dispatch natif de l’égalité, pas `call_method`).
 
 ## Helpers et constructeur de formulaires
 
@@ -483,7 +483,7 @@ class AdminController < ApplicationController
 end
 ```
 
-`layout "admin"` seul nomme un layout pour toutes les actions. `spin run gen` lit les lignes `layout` (un nom entre guillemets, `false`, ou le Symbol d’une méthode, avec `only:` / `except:`) et écrit le `controller_layout(action)` du contrôleur. Les déclarations sont essayées dans l’ordre et **la première qui s’applique l’emporte** (Rails laisse une déclaration ultérieure remplacer une antérieure)&nbsp;; les lignes d’un concern comptent à son `include`. `render layout: "x"` utilise `layouts/x` pour un appel et `render layout: false` aucun&nbsp;; un `layouts/` initial est accepté (`layout "layouts/x"` vaut `layouts/x`). Une ligne `layout` ou un `render layout:` qui nomme un layout inexistant lève `MissingTemplate`&nbsp;; seul le layout `application` par défaut est facultatif (l’action se rend alors sans layout). Seul le html est rendu dans un layout&nbsp;; le template d’un autre format se rend sans. Tout autre argument de `layout` (`nil`, une lambda, une constante) est refusé par gen.
+`layout "admin"` seul nomme un layout pour toutes les actions. `spin run gen` lit les lignes `layout` (un nom entre guillemets, `false`, ou le Symbol d’une méthode, avec `only:` / `except:`) et écrit le `controller_layout(action)` du contrôleur. Les déclarations sont essayées dans l’ordre et **la première qui s’applique l’emporte** (Rails laisse une déclaration ultérieure remplacer une antérieure)&nbsp;; les lignes d’un concern comptent à son `include`. `render layout: "x"` utilise `layouts/x` pour un appel et `render layout: false` aucun&nbsp;; un `layouts/` initial est accepté (`layout "layouts/x"` vaut `layouts/x`). Une ligne `layout` ou un `render layout:` qui nomme un layout inexistant lève `Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`, une classe distincte de `Cybertrain::Template::MissingTemplate`)&nbsp;; seul le layout `application` par défaut est facultatif (l’action se rend alors sans layout). Seul le html est rendu dans un layout&nbsp;; le template d’un autre format se rend sans. Tout autre argument de `layout` (`nil`, une lambda, une constante) est refusé par gen.
 
 ### Partiels et `render`
 
@@ -528,7 +528,7 @@ Toute `StandardError` ordinaire venant d’un helper ou d’un appel de méthode
 
 `Cybertrain::Views::OutsideRequest` et `Cybertrain::Component::Unknown` passent aussi sans être enveloppées, en gardant leur classe, pour que l’appelant de `Views.render_partial` puisse les rattraper.
 
-`MissingTemplate` (`StandardError`, `engine.rb`) est levée **sans emballage**, sans préfixe `template:line`, depuis un appel de premier niveau à `Engine#template`/`#render`/`#render_with_layout` (par ex. un contrôleur qui rend un template d’action ou un layout absent)&nbsp;: `"Missing template <path>"`. La même exception levée *à l’intérieur* d’un template via la recherche de partiel du helper `render` passe au contraire par la relocalisation et en ressort comme une `RuntimeError`&nbsp;: `"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`.
+`MissingTemplate` (`StandardError`, `engine.rb`) est levée **sans emballage**, sans préfixe `template:line`, depuis un appel de premier niveau à `Engine#template`/`#render`/`#render_with_layout` (par ex. un contrôleur qui rend un template d’action absent)&nbsp;: `"Missing template <path>"`. La même exception levée *à l’intérieur* d’un template via la recherche de partiel du helper `render` passe au contraire par la relocalisation et en ressort comme une `RuntimeError`&nbsp;: `"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`.
 
 ## Différences avec l’ERB de Rails
 

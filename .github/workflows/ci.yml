@@ -16,7 +16,12 @@ name: CI
 # left out). Nor do the repository's own .gitignore and .editorconfig (git's
 # and editors' settings: no job reads them, and script/e2e-legs's check of
 # gen/ lists ignored files too, so an ignore pattern cannot hide a stale
-# file there) or .devcontainer/ (the Playground image workflow's). A change
+# file there) or .devcontainer/ and playground/ (the Playground image
+# workflow's). Nor do .claude/ (Claude Code's skills and settings), bench/,
+# spikes/ and GitHub's own settings under .github/ (issue forms, rulesets,
+# CodeQL's and Dependabot's configuration, actionlint's): no job below reads
+# them. An .rbs file starts the tests wherever it is: spin passes every one
+# in the package to Spinel. A change
 # that also touches anything else runs the tests. `paths`
 # with negations rather than `paths-ignore`, since only `paths` can bring
 # files back in (a later pattern wins).
@@ -38,7 +43,17 @@ on:
       - "!.gitignore"
       - "!.editorconfig"
       - "!.devcontainer/**"
+      - "!.claude/**"
+      - "!bench/**"
+      - "!spikes/**"
+      - "!playground/**"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/rulesets/**"
+      - "!.github/codeql/**"
+      - "!.github/dependabot.yml"
+      - "!.github/actionlint.yaml"
       - "!.github/workflows/**"
+      - "**.rbs"
       - ".github/workflows/ci.yml"
       - "docs/api/**"
       - "script/api-docs"
@@ -73,7 +88,17 @@ on:
       - "!.gitignore"
       - "!.editorconfig"
       - "!.devcontainer/**"
+      - "!.claude/**"
+      - "!bench/**"
+      - "!spikes/**"
+      - "!playground/**"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "!.github/rulesets/**"
+      - "!.github/codeql/**"
+      - "!.github/dependabot.yml"
+      - "!.github/actionlint.yaml"
       - "!.github/workflows/**"
+      - "**.rbs"
       - ".github/workflows/ci.yml"
       - "docs/api/**"
       - "script/api-docs"
@@ -93,8 +118,7 @@ on:
       - "script/spin_package_path.rb"
       - "script/preview-e2e"
       - "script/test-mysql"
-  # For a merge queue on main, which is not turned on (docs/design.md, D34,
-  # the status of 2026-11-11, has what turning it on takes): the queue waits
+  # For a merge queue on main, which is not turned on: the queue waits
   # for the required checks on a `merge_group` event, and a workflow without
   # this trigger never reports there. `merge_group` takes no `paths`, so
   # every group starts this workflow and the `changes` job skips the jobs
@@ -129,11 +153,7 @@ env:
 
 # Every job has a timeout-minutes, so that a hung compile or a server that
 # never answers ends the job instead of running to GitHub's limit of six
-# hours. Each is roughly twice the longest the job was seen to take, or more; the
-# measurements are in docs/design.md (D34, the statuses of 2026-11-11 and
-# 2026-11-23). The jobs split on 2026-11-23 (framework-tests in ten,
-# framework-tests-macos, e2e, e2e-macos) have provisional limits, set from
-# the time each is expected to take, until their first runs are read.
+# hours. Each is roughly twice the longest the job was seen to take, or more.
 # Raise a limit when the suite has grown into it, not when one run was slow.
 # Every job should end within 30 minutes.
 jobs:
@@ -155,6 +175,11 @@ jobs:
   # preview alone; script/ci-changes prints it true only with `framework`,
   # so the e2e jobs read `e2e` alone and the label runs the legs even when
   # `framework` is false.
+  # On a pull request a file whose change is in comments alone (a Ruby file,
+  # a workflow; script/code-changes has the rule) counts as unchanged, so a
+  # pull request that only rewrites comments runs the api-docs job and
+  # nothing that compiles, unless a label asks for it. main still runs what
+  # the changed files name.
   # A release run (a run on a tag: this file's own push runs only on main)
   # runs everything, and so does a run whose changed files cannot be listed.
   changes:
@@ -179,6 +204,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+
+      # script/code-changes parses Ruby with Prism, in Ruby since 3.3.
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        if: github.event_name == 'pull_request'
+        with:
+          ruby-version: "3.3"
 
       - name: List the end-to-end legs
         id: legs
@@ -242,6 +273,14 @@ jobs:
           git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
           echo "changed since $base:"
           sed 's/^/  /' "$RUNNER_TEMP/changed"
+          if [ "$EVENT" = pull_request ]; then
+            # A file changed in its comments alone needs no job.
+            if script/code-changes "$base" HEAD < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/code"; then
+              mv "$RUNNER_TEMP/code" "$RUNNER_TEMP/changed"
+            else
+              echo "script/code-changes failed: every changed file counts"
+            fi
+          fi
           script/ci-changes < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/decided"
           if [ "$EVENT" != pull_request ]; then
             echo "not a pull request: the macOS legs and setup-cybertrain run whatever changed, the end-to-end legs whenever framework does"
@@ -781,7 +820,7 @@ jobs:
   #   test-command script/test-command-e2e (`cybertrain test`'s filters,
   #                failures and exits on test/fixtures/test_app, two
   #                compiles: the failing and the telemetry test share the
-  #                second since 2026-11-24), then the framework as a git
+  #                second), then the framework as a git
   #                dependency (the step below, this workflow's alone).
   #                About 12 minutes.
   #   blog         examples/blog: gen/ fresh, its tests, gen --check. About
@@ -790,8 +829,7 @@ jobs:
   #                test` always does: gen writes one small method per test,
   #                so no C function holds every test (6m09s for the whole
   #                leg locally, 4 cores, 7033, where one run_case holding
-  #                them all took gcc 31 minutes; docs/design.md, D34, the
-  #                statuses of 2026-11-24).
+  #                them all took gcc 31 minutes).
   #   chat         examples/chat, the group chat, as blog: gen/ fresh, its
   #                tests, gen --check.
   #

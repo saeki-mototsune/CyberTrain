@@ -1,5 +1,5 @@
 ---
-source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
+source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -74,7 +74,7 @@ cd blog
 
 `cybertrain new` はアプリケーションを書き出します。その `spin.toml` は CLI と一致するリリースを指しています（X.Y.Z は `cybertrain version` が表示するもの）：
 
-```toml spin.toml
+```toml spin.toml（抜粋）
 [package]
 name = "blog"
 version = "0.1.0"
@@ -83,7 +83,7 @@ version = "0.1.0"
 cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }
 ```
 
-次に Spinel がインストールされていることを確認し（初回は固定された Spinel のリリースを `~/.cybertrain` にビルドします：数分、初回のみ。[ステップ 00](#requirements) を参照）、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `./build/bin/gen`（先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によってビルドされます）を実行します。`rails new` が `bundle install` を実行するのと同じようなもので、これで `cybertrain server` がすぐに動きます。最後に次の手順を表示して終わります。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。
+次に Spinel がインストールされていることを確認し（初回は固定された Spinel のリリースを `~/.cybertrain` にビルドします：数分、初回のみ。[ステップ 00](#requirements) を参照）、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `./build/bin/gen`（先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によってビルドされます。Fluxpinel がインストールされているときは、新しくない gen はコンパイルされず、Fluxpinel がそのソースから実行します）を実行します。`rails new` が `bundle install` を実行するのと同じようなもので、これで `cybertrain server` がすぐに動きます。最後に次の手順を表示して終わります。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。
 
 > [!NOTE]
 > Spinel のインストールか、2 つの `spin` ステップのいずれかが失敗した場合、ファイルは残したまま `new` は終了コード 1 で終了し、原因を解消した後に実行すべきコマンドを表示します（Spinel の場合：`cybertrain setup` を実行し、続いて新しいディレクトリで `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。`--skip-spin` はファイルを書き出すだけです。`--path DIR` は代わりにローカルのチェックアウトに依存し、`--git URL [--ref R]` は URL にあるフレームワーク（ブランチまたはタグ R）に、`--version V` は `cybertrain` が `spin-index` に登録された後、インデックスのバージョンに依存します。
@@ -219,9 +219,9 @@ end
 > [!RULE] Spinel のルール：コールバック
 > ### コールバックはコントローラーを明示的に受け取る
 >
-> 保存したブロックに対する `instance_exec` がないため、ブロックのコールバックはコントローラー（またはレコード）を引数として受け取ります：`before_action { |c| c.do_thing }` と書き、`before_action { do_thing }` とは書きません。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
+> ブロックのコールバックはコントローラー（またはレコード）を引数として受け取ります：`before_action { |c| c.do_thing }` と書き、`before_action { do_thing }` とは書きません。Rails は `instance_exec` でブロックをコントローラー自身として実行しますが、Spinel ではそうしたブロックの中の `@article` が、エラーも出さずに nil になります。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
 
-スキャフォールドは `index`、`show`、`edit`、`update`、`destroy` も含めたコントローラー全体を書き出しますが、上の抜粋では省略しています。`index` では `@articles = Article.all.to_a` と書きます：この `.to_a` は必須です。
+スキャフォールドは `index`、`show`、`edit`、`update`、`destroy` も含めたコントローラー全体を書き出しますが、上の抜粋では省略しています。`index` では、スキャフォールドが `@articles = Article.all.to_a` と書きます。
 
 > [!NOTE]
 > インスタンス変数は `@ivar =` の字句スキャンで見つけるため、追加したら `cybertrain spin run gen` を再実行してください。開発サーバーはこれを自動で行います。
@@ -237,7 +237,7 @@ cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen（
 cybertrain server        # http://127.0.0.1:3000。Ruby の編集はまず CRuby ですぐに反映され、その後コンパイル版に。ビューはどちらも不要
 ```
 
-gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/schema.rb` と `config/routes.rb` を読み、`app/` をスキャンして `gen/` を書き出します。`build/bin/db migrate`（`bin/db.rb` からコンパイルされる）は `db/migrate/*.rb` を適用して `db/schema.rb` を書き換えます。CLI はこの 2 つのバイナリを自分で実行し、そのコンパイル元のファイルが変わったときだけ、spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。順序が重要です：1 回目の gen の実行は新しいマイグレーションを `gen/migrations.rb` に入れ（これを `bin/db.rb` が require します）、2 回目は書き換えられた `db/schema.rb` からモデルを構築します。
+gen（`bin/gen.rb` からコンパイルされる `build/bin/gen`）は `db/schema.rb` と `config/routes.rb` を読み、`app/` をスキャンして `gen/` を書き出します。`build/bin/db migrate`（`bin/db.rb` からコンパイルされる）は `db/migrate/*.rb` を適用して `db/schema.rb` を書き換えます。CLI はこの 2 つのバイナリを自分で実行し、そのコンパイル元のファイルが変わったときだけ、spin にビルドさせます（`SPIN_DEBUG=1 spin build gen`。spin のデバッグモードです）。Fluxpinel がインストールされている場合（`cybertrain setup --fluxpinel`）、新しくない gen はコンパイルされず、Fluxpinel がそのソースから実行します（`CYBERTRAIN_GEN=compiled` でこれをオフにできます）。順序が重要です：1 回目の gen の実行は新しいマイグレーションを `gen/migrations.rb` に入れ（これを `bin/db.rb` が require します）、2 回目は書き換えられた `db/schema.rb` からモデルを構築します。
 
 `cybertrain server` は 1 秒以内に CRuby からアプリを配信し、バックグラウンドで Spinel によるビルドを行います。最初のビルドはアプリ全体をコンパイルするので数分かかります。それが終わるまでは CRuby のプレビューが応答し、どのページも右下隅でそのことを示します：
 
@@ -291,7 +291,7 @@ cybertrain db migrate    # スキャフォールドが comments テーブルの�
 スキャフォールドは独立した `resources :comments` の行を挿入しますが、これは次のステップで置き換えます。
 
 > [!NOTE]
-> `cybertrain server` を動かしたままにしていると、スキャフォールドが書き出したファイルを、まだテーブルがないうちにすぐ取り込みます。新しい `Comment` モデルのカラムは `gen/models/comment.rb` から来ますが、gen はテーブルが `db/schema.rb` に入って初めてこのファイルを書くので、CRuby のプレビューはモデルを読み込めません（`NoMethodError`）：サーバーはエラーを示す自前の 503 のページで応答し、Spinel のビルドも失敗します。`cybertrain db migrate` が `db/schema.rb` を書き換えると、サーバーは再び応答するようになります。
+> `cybertrain server` を動かしたままにしていると、スキャフォールドが書き出したファイルを、まだテーブルがないうちにすぐ取り込みます。新しい `Comment` モデルのカラムは `gen/models/comment.rb` から来ますが、gen はテーブルが `db/schema.rb` に入って初めてこのファイルを書くので、`cybertrain db migrate` が `db/schema.rb` を書き換えるまで、サーバーはアプリを提供できません：エラーを示す自前の 503 のページで応答し、そのあとは再び提供します。
 
 > [!EXAMPLE] コメントのある記事を削除する
 > ### コメントのある記事を削除する
@@ -463,7 +463,7 @@ end
 >   end
 > ```
 >
-> ビューの `article.comments.size` は先読みしたコメントから答えます。Rails の `where(created_at: from..)` はここでは `where_between` です。Spinel は Time の Range を作れないからです（[条件と検索](models.md#conditions-and-finders)）。
+> ビューの `article.comments.size` は先読みしたコメントから答えます。Rails の `where(created_at: from..)` はここでは `where_between` です。`where` の Hash の中の Range は Integer の端を取るからです（[条件と検索](models.md#conditions-and-finders)）。
 
 <!-- step 12 #test stage: ビルド時 · `cybertrain test` -->
 ## テストする
@@ -546,7 +546,7 @@ cybertrain test -n /comment/
 最初の実行はすべてのテストを 1 つのプログラムにコンパイルするので、数分かかります（examples/blog のテストは、2026-11-13 の計測時点で 149 個あり、4 vCPU のクラウドマシンで約 9 分）。何も変えていなければ、次の実行でテストのプログラムはコンパイルし直されません。gen を 1 回ビルドし直すことはあり（`build gen`、数秒）、そのあとは 1 秒よりずっと短い時間で始まります。ファイルや `-n` はどのテストを実行するかを選ぶもので、何をコンパイルするかは変えません：どのテストを編集しても、プログラムはコンパイルし直されます。ファイルごとに見出し、テストごとに 1 行（`ok`、または `FAIL` と `ERR` にテストの行とメッセージ）、最後に合計が出ます。その間には、テスト対象のコードが自分で出力したもの（たとえばコマンドの出力行）も混じります。失敗したテストがあれば終了ステータスは 1 です。このステップでのブログのテストは 12 個です。
 
 > [!NOTE]
-> 各テストの前にすべてのテーブルが空になり、フィクスチャが入れ直されるので、テストはお互いに依存しません。`gen/tests.rb` と `gen/test/` は生成されるもので、`gen/` のほかの部分と一緒にコミットします。
+> 生成された `test/test_helper.rb` は `use_transactional_tests` をオンにします：各テストはトランザクション内で実行されて後でロールバックされるので、テストはお互いに依存しません（[トランザクショナルテスト](testing.md#transactional-tests)）。`gen/tests.rb` と `gen/test/` は生成されるもので、`gen/` のほかの部分と一緒にコミットします。
 
 <!-- step → #where-next -->
 ## 次に読むもの

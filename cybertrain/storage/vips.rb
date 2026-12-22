@@ -30,7 +30,7 @@
 # The call is offloaded (docs/design.md D175's pool): resizing takes
 # milliseconds of CPU, and the worker's other green threads run
 # meanwhile. libvips is thread-safe. The FFI rule of spikes/NOTES.md
-# (rule 19) applies: the out-parameter is a fresh malloc(8) per call.
+# (rule 15) applies: the out-parameter is a fresh malloc(8) per call.
 module Cybertrain
   module Storage
     # See the file comment.
