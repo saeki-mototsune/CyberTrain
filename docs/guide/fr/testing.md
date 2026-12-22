@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: acfd109a2967feef22bb46b453ea6b030e8c35241f93d9d656296ed08d1bc5e6
+source_sha256: 1a4b3aaa05061d1af44d47d8ef29669488eddea10c2746c66feba1faf51584ab
 ---
 # Tester une application
 
@@ -164,17 +164,17 @@ test/models/article_test.rb
 ```
 
 Un titre par fichier, une ligne par test, puis les totaux, sans durées. La
-ligne indiquée est celle du `test "..."` du test&nbsp;: un programme compilé
-n’a pas de trace d’appels, donc la ligne de l’assertion en échec n’est pas
+ligne indiquée est celle du `test "..."` du test&nbsp;: la trace d’appels
+d’un programme compilé ne garde que l’appel qui a levé l’exception, à
+l’intérieur de l’assertion, donc la ligne de l’assertion en échec n’est pas
 connue. Le code de sortie vaut 1 quand un test a échoué, 0 sinon, et 2 pour des arguments qu’il n’accepte pas. Ce que le code testé
 affiche lui-même (la ligne de sortie d’une commande) apparaît entre les
 lignes des tests. Un test, un setup, un teardown ou un hook qui lève
 `NotImplementedError`, une autre `ScriptError` ou `SystemStackError` est
 un `ERR` comme toute autre exception, et l’exécution continue&nbsp;; seuls
-`Interrupt`, `SystemExit` et `NoMemoryError` l’arrêtent. Sous Spinel, un
-vrai débordement de pile arrête encore le processus par une erreur de
-segmentation&nbsp;: seule une `SystemStackError` levée par le code lui-même
-atteint le runner.
+`Interrupt`, `SystemExit` et `NoMemoryError` l’arrêtent. Un vrai
+débordement de pile lève aussi `SystemStackError`, une fois compilé comme sous
+CRuby.
 
 Les arguments&nbsp;: `-n NAME` garde le test de ce nom ou de ce nom de
 méthode, et `-n /TEXT/` les tests dont le nom ou le nom de méthode
@@ -529,8 +529,7 @@ assert_includes message, "999"
   (`assert_raises("RecordNotFound")`), ou rien (toute StandardError), et
   renvoie le **message** de l’exception, pas l’exception&nbsp;: là où Rails
   écrit `error = assert_raises(X) { }` puis `error.message`, utilisez la
-  String qu’il renvoie. Sous Spinel une méthode renvoie un seul type, et
-  c’est le message que les tests lisent.
+  String qu’il renvoie.
 - Les assertions à bloc renvoient nil, pas la valeur du bloc.
 - Non proposés&nbsp;: `assert_predicate` (il faudrait un `send` calculé&nbsp;:
   écrivez `assert article.valid?`), les expressions en String dans
@@ -951,8 +950,8 @@ lignes de journal, un test donne à `Cybertrain.logger` un `StringIO` pour le
 travail qu’il observe et remet le logger en place ensuite dans un `ensure`,
 dans une méthode utilitaire à part qui ne prend pas de bloc (le framework
 garde `rescue` et `ensure` hors des méthodes qui font `yield`&nbsp;:
-spikes/NOTES.md, règles 45 et 50, consignées sur un Spinel antérieur et non
-revérifiées sur la version épinglée)&nbsp;:
+spikes/NOTES.md, règles 45 et 50, consignées sur un Spinel antérieur&nbsp;; leurs
+programmes réduits tournent comme sous CRuby sur la version épinglée)&nbsp;:
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"

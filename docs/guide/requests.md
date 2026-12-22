@@ -15,8 +15,8 @@ headers, and how query strings and request bodies are parsed and bounded.
 `config/routes.rb` uses Rails' routing DSL; `spin run gen` evaluates it and
 writes `gen/routes.rb` (the route table, the dispatcher and the `*_path` /
 `*_url` helpers). At the top level a call needs no receiver; a nested block
-names the receiver it is given, because Spinel evaluates only the top level
-of `Routes.draw` without one:
+names the receiver it is given, because only the top level of `Routes.draw`
+runs with the mapper as `self`:
 
 ```ruby
 Cybertrain::Routes.draw do

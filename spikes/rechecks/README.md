@@ -52,6 +52,7 @@ none of them.
 | `differing/socket_bytes.rb` | AW | 27 | AW is closed |
 | `differing/raising_helper_beside_lambda.rb` | AY | 124 | AY is closed |
 | `differing/json_parse_nesting.rb` | AX | none | AX is closed |
+| `2026.12.21.20492/be_instance_exec_ivar.rb` | BE | 2 | BE is closed |
 
 ## The first four programs, 2026-11-11
 

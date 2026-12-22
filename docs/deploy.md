@@ -1174,7 +1174,7 @@ https://notes.example.com を開いて確かめます。
 
 CPU が複数あるサーバーでは、同じポートで複数のプロセスを動かせます。`CYBERTRAIN_REUSE_PORT=1`
 にすると各プロセスが `SO_REUSEPORT` で listen し、Linux のカーネルが接続を振り分けます。
-Spinel に `fork` はないので、親が子を起動するのではなく、独立したプロセスを systemd で並べます。
+バイナリは親として子を起動しないので、独立したプロセスを systemd で並べます。
 `examples/blog` の記事ページでは、1 プロセスで約 9,100 req/s、2 プロセスで約 16,000、4 プロセスで
 約 27,600 でした（Linux arm64、wrk 32 接続。`docs/design.md` の D35）。
 

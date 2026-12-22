@@ -1,0 +1,289 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Leaves out of a list of changed files the ones whose change is in comments
+# alone, so that a pull request that only rewrites comments does not start
+# the jobs that compile (docs/design.md, D34, the status of 2026-12-22). The
+# `changes` job of .github/workflows/ci.yml puts it before script/ci-changes,
+# and the image workflows ask it whether to build. On pull requests only:
+# main runs what it always ran.
+#
+# A file is left out when it exists on both sides with the same mode and is
+#
+#   Ruby      a .rb or .gemspec file, or one with a ruby shebang, under
+#             cybertrain/, exe/, bin/, script/ or test/ (or cybertrain.rb,
+#             cybertrain.gemspec), whose two versions are the same once
+#             comments and blank lines are taken out. Text in a heredoc or a
+#             string is code, and so is what follows __END__.
+#   a workflow or a local action (.github/workflows/*.yml,
+#             .github/actions/*/action.yml) whose two versions are the same
+#             YAML. A `#` line inside a `run: |` block is part of the block.
+#
+# Every other file stays in the list. So do, though their change may be in
+# comments alone:
+#
+#   * test/fixtures/** and examples/**: applications the generator and the
+#     end-to-end legs read as text (gen/ records the lines of app/ files, the
+#     upgrade legs compare whole files);
+#   * a change to a comment that something reads: Ruby's magic comments
+#     (frozen_string_literal, ...), Spinel's `# spinel:`,
+#     script/test-bundle's `# cybertrain-test:`; and any change to a file
+#     that has an inline RBS annotation (`#: T`, `# @rbs`), which Spinel
+#     compiles, that declares its encoding, or that reads __LINE__;
+#   * a shell script, a Dockerfile, spin.toml, ...: nothing here parses them.
+#
+# A comment that moves the lines below it can still change what a program
+# prints (a backtrace); main, which runs every framework test, is what
+# would show it.
+#
+# usage: git diff --name-only BASE HEAD | script/code-changes BASE HEAD
+#            the paths of the list whose change is more than comments (a
+#            path git printed quoted always is); the others go to stderr
+#        script/code-changes --workflow FILE
+#            on a pull request's merge commit: `run=false` when no path that
+#            FILE's on.pull_request.paths names changed in more than its
+#            comments, else `run=true` (also when that cannot be decided)
+#        script/code-changes --self-test
+require "open3"
+require "prism"
+require "ripper"
+require "yaml"
+
+module CodeChanges
+  RUBY_PATH = %r{\A(?:cybertrain/|exe/|bin/|script/|test/(?!fixtures/)|cybertrain\.rb\z|cybertrain\.gemspec\z)}
+  YAML_PATH = %r{\A\.github/(?:workflows/[^/]+|actions/[^/]+/action)\.ya?ml\z}
+
+  # Comments that something reads. They stay in the text that is compared.
+  DIRECTIVE = /
+    \A\#!
+    | \b(?:frozen[_-]string[_-]literal | warn[_-]indent | shareable[_-]constant[_-]value
+        | typed | spinel | rbs[_-]inline | cybertrain-test)\s*[:=]
+  /xi
+  # Ruby reads this one on a file's first two lines only.
+  ENCODING = /coding\s*[:=]/i
+  INLINE_RBS = /\A#(?::|\s*@rbs\b)/
+
+  module_function
+
+  # Whether the change from before to after (the file's two texts) is in
+  # comments alone. False when in doubt.
+  def comments_only?(path, before, after)
+    if path.match?(YAML_PATH)
+      yaml(before) == yaml(after)
+    elsif path.match?(RUBY_PATH) && ruby?(path, before) && ruby?(path, after)
+      # A shebang counts on the first line only.
+      return false if before.start_with?("#!") != after.start_with?("#!")
+
+      a = ruby(before)
+      b = ruby(after)
+      !a.nil? && !b.nil? && (a == b || tokens(a) == tokens(b))
+    else
+      false
+    end
+  rescue StandardError, Psych::Exception => e
+    warn "script/code-changes: #{path}: #{e.message}: it counts as changed"
+    false
+  end
+
+  def ruby?(path, text)
+    path.end_with?(".rb", ".gemspec") || text.b.match?(/\A#!.*\bruby\b/n)
+  end
+
+  def yaml(text)
+    Psych.parse_stream(text).to_yaml
+  end
+
+  # The source without its comments, a line that held nothing else included;
+  # nil when it cannot be compared so.
+  def ruby(text)
+    result = Prism.parse(text)
+    return nil unless result.errors.empty?
+
+    src = text.b
+    out = +"".b
+    from = 0
+    result.comments.sort_by { |c| c.location.start_offset }.each do |comment|
+      first = comment.location.start_offset
+      last = comment.location.end_offset
+      body = src.byteslice(first, last - first)
+      return nil if body.match?(INLINE_RBS)
+      return nil if comment.location.start_line <= 2 && body.match?(ENCODING)
+      next if body.match?(DIRECTIVE)
+
+      line = (src.rindex("\n", first - 1) || -1) + 1 if first.positive?
+      line ||= 0
+      if src.byteslice(line, first - line).match?(/\A[ \t]*\z/n)
+        first = line
+        last += 1 if !body.end_with?("\n") && src.getbyte(last) == 10
+      else
+        first -= 1 while [32, 9].include?(src.getbyte(first - 1))
+      end
+      out << src.byteslice(from, first - from)
+      from = last
+    end
+    out << src.byteslice(from, src.bytesize - from)
+    out.force_encoding(text.encoding)
+    lexed = Ripper.lex(out)
+    return nil if lexed.any? { |t| t[1] == :on_kw && t[2] == "__LINE__" }
+
+    out
+  end
+
+  # The tokens of what #ruby returned, blank lines left out. An object equal
+  # to no other for a file with an __END__ section, which the lexer does not
+  # read (blank lines count there).
+  def tokens(source)
+    kept = []
+    line_start = true
+    Ripper.lex(source).each do |_, type, text, _|
+      return Object.new if type == :on___end__
+
+      kept << [type, text] unless line_start && type == :on_ignored_nl
+      line_start = text.end_with?("\n")
+    end
+    kept
+  end
+
+  # [mode, text] of a regular file in a commit, else nil.
+  def blob(commit, path)
+    out = git("ls-tree", "-z", commit, "--", ":(literal)#{path}")
+    m = out.match(/\A(100644|100755) blob (\h+)\t/)
+    m && [m[1], git("cat-file", "blob", m[2]).force_encoding(Encoding::UTF_8)]
+  end
+
+  def git(*args)
+    out, status = Open3.capture2("git", *args, binmode: true)
+    raise "git #{args.first} failed" unless status.success?
+
+    out
+  end
+
+  def filter(paths, base, head)
+    paths.reject do |path|
+      next false unless path.match?(RUBY_PATH) || path.match?(YAML_PATH)
+
+      before = blob(base, path)
+      after = blob(head, path)
+      next false unless before && after && before[0] == after[0]
+      next false unless comments_only?(path, before[1], after[1])
+
+      warn "comments only: #{path}"
+      true
+    end
+  end
+
+  # Whether GitHub's `paths` patterns name the path: the last that matches
+  # decides. `**` and `*` alike cross a `/` here, so a pattern can name more
+  # than GitHub's would.
+  def named?(patterns, path)
+    named = false
+    patterns.each do |pattern|
+      glob = pattern.delete_prefix("!")
+      named = !pattern.start_with?("!") if File.fnmatch(glob, path, File::FNM_DOTMATCH)
+    end
+    named
+  end
+
+  # Whether a pull request's run of the workflow is needed.
+  def run_needed?(workflow)
+    # HEAD is the merge of the pull request into its base, HEAD^1.
+    return true if git("rev-list", "--parents", "-n", "1", "HEAD").split.size != 3
+
+    doc = YAML.safe_load(File.read(workflow, encoding: Encoding::UTF_8), aliases: true)
+    # `on` is true in YAML 1.1.
+    patterns = (doc["on"] || doc[true]).fetch("pull_request").fetch("paths")
+    paths = git("diff", "--name-only", "HEAD^1", "HEAD").force_encoding(Encoding::UTF_8).split("\n")
+    left = filter(paths, "HEAD^1", "HEAD")
+    left.any? { |path| path.start_with?('"') || named?(patterns, path) }
+  end
+end
+
+def self_test
+  failed = false
+  check = lambda do |name, want, got|
+    next if want == got
+
+    failed = true
+    warn "script/code-changes: #{name} gave #{got.inspect}, expected #{want.inspect}"
+  end
+  same = lambda do |name, before, after, path = "cybertrain/a.rb"|
+    check.call(name, true, CodeChanges.comments_only?(path, before, after))
+    check.call("#{name} (reversed)", true, CodeChanges.comments_only?(path, after, before))
+  end
+  differs = lambda do |name, before, after, path = "cybertrain/a.rb"|
+    check.call(name, false, CodeChanges.comments_only?(path, before, after))
+    check.call("#{name} (reversed)", false, CodeChanges.comments_only?(path, after, before))
+  end
+
+  same.call("a comment line reworded", "# a\nx = 1\n", "# b\nx = 1\n")
+  same.call("comment lines added", "def a\n  1\nend\n", "# A.\n#\n# B.\ndef a\n  # one\n  1\nend\n")
+  same.call("a paragraph and a blank line added", "x = 1\ny = 2\n", "x = 1\n\n# About y.\n\ny = 2\n")
+  same.call("a trailing comment", "x = 1\n", "x = 1 # one\n")
+  same.call("a comment with other characters", "x = \"é\" # é\n", "x = \"é\" # 日本語\n")
+  same.call("a comment in a call chain", "a\n  .b\n  .c\n", "a\n  .b\n  # then\n  .c # d\n")
+  same.call("a comment in an array", "a = [\n  1,\n  2\n]\n", "a = [\n  1, # one\n  # two\n  2\n]\n")
+  same.call("=begin and =end", "x = 1\n", "=begin\nx = 2\n=end\nx = 1\n")
+  same.call("beside a heredoc", "x = <<~A\n  # b\nA\n", "x = <<~A # why\n  # b\nA\n# end\n")
+  same.call("the last line without a newline", "x = 1\n", "x = 1\n# end")
+  same.call("before __END__", "x = 1\n__END__\n# d\n", "# c\nx = 1\n__END__\n# d\n")
+  same.call("under a magic comment", "# frozen_string_literal: true\nx = 1\n", "# frozen_string_literal: true\n# a\nx = 1\n")
+  same.call("an encoding that is prose", "# a\n# b\n# content-encoding: gzip\nx = 1\n", "# a\n# c\n# content-encoding: gzip\nx = 1\n")
+  same.call("a Ruby script", "#!/usr/bin/env ruby\n# a\nx = 1\n", "#!/usr/bin/env ruby\n# b\nx = 1\n", "exe/cybertrain")
+  same.call("a test", "# a\ntest(\"a\") {}\n", "test(\"a\") {}\n", "test/router.rb")
+
+  differs.call("code", "x = 1\n", "x = 2\n")
+  differs.call("code and a comment", "# a\nx = 1\n", "# b\nx = 2\n")
+  differs.call("a line commented out", "x = 1\ny = 2\n", "x = 1\n# y = 2\n")
+  differs.call("a # line of a heredoc", "x = <<~A\n  # b\nA\n", "x = <<~A\n  # c\nA\n")
+  differs.call("a blank line of a heredoc", "x = <<~A\n  b\nA\n", "x = <<~A\n\n  b\nA\n")
+  differs.call("a # in a string", "x = \"# a\"\n", "x = \"# b\"\n")
+  differs.call("a space that changes the call", "a [1]\n", "a[1]\n")
+  differs.call("a # line after __END__", "x = 1\n__END__\n# d\n", "x = 1\n__END__\n# e\n")
+  differs.call("a blank line after __END__", "x = 1\n__END__\nd\n", "x = 1\n__END__\n\nd\n")
+  differs.call("frozen_string_literal", "x = 1\n", "# frozen_string_literal: true\nx = 1\n")
+  differs.call("an encoding", "x = 1\n", "# encoding: ascii\nx = 1\n")
+  differs.call("a magic comment moved below code", "# frozen_string_literal: true\nx = 1\n", "x = 1\n# frozen_string_literal: true\n")
+  differs.call("cybertrain-test: standalone", "x = 1\n", "# cybertrain-test: standalone -- why\nx = 1\n", "test/a.rb")
+  differs.call("inline RBS", "#: () -> Integer\ndef a = 1\n", "#: () -> String\ndef a = 1\n")
+  differs.call("an RBS annotation at the end of a line", "attr_reader :a\n", "attr_reader :a #: Integer\n")
+  differs.call("a file that reads __LINE__", "x = __LINE__\n", "# a\nx = __LINE__\n")
+  differs.call("a comment above the shebang", "#!/usr/bin/env ruby\nx = 1\n", "# a\n#!/usr/bin/env ruby\nx = 1\n")
+  differs.call("a file that does not parse", "x = (\n", "# a\nx = (\n")
+  differs.call("a fixture", "# a\nx = 1\n", "# b\nx = 1\n", "test/fixtures/test_app/app/models/a.rb")
+  differs.call("the example", "# a\nx = 1\n", "# b\nx = 1\n", "examples/blog/app/models/article.rb")
+  differs.call("a shell script", "#!/bin/sh\n# a\n", "#!/bin/sh\n# b\n", "script/ci-changes")
+
+  yml = ".github/workflows/ci.yml"
+  same.call("a workflow's comment", "a: 1 # b\n", "# c\n\na: 1\n", yml)
+  same.call("an action's comment", "a: 1\n", "a: 1 # c\n", ".github/actions/setup-spinel/action.yml")
+  differs.call("a workflow's value", "a: 1\n", "a: 2\n", yml)
+  differs.call("a workflow's quoting", "a: 1\n", "a: \"1\"\n", yml)
+  differs.call("a # line of a run block", "run: |\n  # a\n  b\n", "run: |\n  # c\n  b\n", yml)
+  differs.call("a workflow that does not load", "a: [\n", "# a\na: [\n", yml)
+  differs.call("another YAML file", "a: 1\n", "a: 1 # b\n", "cybertrain/locales/en.yml")
+
+  patterns = ["playground/**", "!playground/README.md", "cybertrain/cli.rb", "exe/**"]
+  check.call("a path under a pattern", true, CodeChanges.named?(patterns, "playground/a/b"))
+  check.call("a negated path", false, CodeChanges.named?(patterns, "playground/README.md"))
+  check.call("a file's own pattern", true, CodeChanges.named?(patterns, "cybertrain/cli.rb"))
+  check.call("a path no pattern names", false, CodeChanges.named?(patterns, "cybertrain/router.rb"))
+
+  puts "script/code-changes: self-test passed" unless failed
+  exit(failed ? 1 : 0)
+end
+
+if ARGV == ["--self-test"]
+  self_test
+elsif ARGV.size == 2 && ARGV[0] == "--workflow"
+  begin
+    puts "run=#{CodeChanges.run_needed?(ARGV[1])}"
+  rescue StandardError => e
+    warn "script/code-changes: #{e.message}: the run is needed"
+    puts "run=true"
+  end
+elsif ARGV.size == 2 && ARGV.none? { |a| a.start_with?("-") }
+  puts CodeChanges.filter($stdin.read.force_encoding(Encoding::UTF_8).split("\n"), *ARGV)
+else
+  warn File.read(__FILE__, encoding: Encoding::UTF_8)[/^# usage:.*?(?=^require)/m].gsub(/^# ?/, "")
+  exit 2
+end

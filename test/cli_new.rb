@@ -200,7 +200,8 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
   assert_includes agents, "`def new_action`"
   assert_includes agents, "`before_action { |c| c.require_admin }`"
   assert_includes agents, "`base.dup.where(...)`"
-  assert_includes agents, "`rescue JSON::ParserError, StandardError`"
+    assert_includes agents, "`instance_exec` of a stored block"
+
   assert_includes agents, "use `button_to`"
   assert_includes agents, "both** files"
   assert_equal "@AGENTS.md\n", read("blog/CLAUDE.md")
