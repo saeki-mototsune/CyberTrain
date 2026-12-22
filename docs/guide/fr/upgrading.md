@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 4e249c1662525bff025fd1c5b361d9c5dae8c139c016a987f1633046bc714d4e
 ---
 # Mise à jour
 
@@ -204,6 +204,24 @@ git grep -in sentry
 - C’est la variable qui demande le plus d’attention, car rien ne refuse l’ancienne&nbsp;: avec `CYBERTRAIN_SENTRY_DSN` seule, l’application démarre et n’envoie aucun rapport d’erreur. Renommez-la partout où la production la lit&nbsp;: les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`), l’environnement de l’hôte lui-même et `.env`. `git grep` ne voit pas les deux derniers.
 - Dans 0.7, le démarrage journalise un avertissement quand l’ancienne variable est définie et que `telemetry_dsn` est vide, hors de l’environnement de test&nbsp;: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. La valeur n’est pas journalisée. L’avertissement n’est gardé que pour une version mineure.
 - Parmi les noms Ruby, seul un `require` retiré arrête la compilation. Les méthodes et les constantes compilent, et une ligne qui en utilise une lève `NoMethodError` ou `NameError` quand elle s’exécute&nbsp;: pour `c.sentry_dsn = ...` dans `config/app.rb`, c’est au démarrage de l’application. Cherchez-les plutôt que d’attendre une erreur.
+
+### Depuis 0.6&nbsp;: tests
+
+Le programme de test ne requiert plus que les sous-systèmes que requiert
+`bin/<app>.rb`, alors que celui de 0.6 les requérait tous. Sur
+`cybertrain/core`, un test qui atteint un sous-système sans sa ligne échoue
+désormais avec un `NameError`, et gen refuse celui qui utilise ses aides de
+test&nbsp;: ajoutez la ligne à `bin/<app>.rb` et à `bin/db.rb`
+si l’application l’utilise. Une application sur `cybertrain`, comme
+`test/test_helper.rb`, n’a rien à changer
+([Exécuter les tests](testing.md#running-the-tests)). Un fichier lancé par
+`cybertrain spin test` qui utilise les aides des jobs, du courrier, des
+diffusions ou de la télémétrie ajoute `require "cybertrain/test_help/all"`.
+
+gen refuse aussi une ligne `rate_limit` d’un contrôleur quand
+`bin/<app>.rb` n’a pas `require "cybertrain/rate_limit"`&nbsp;:
+l’application compilée n’y limitait rien. Ajoutez la ligne à
+`bin/<app>.rb` et à `bin/db.rb`.
 
 ## De 0.5 à 0.6
 

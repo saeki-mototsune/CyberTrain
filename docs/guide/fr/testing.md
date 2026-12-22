@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 40dcfad613bd85500772466f3b60757ae60b92e8d6c6d43bf84a9647248e14c2
+source_sha256: 922384391e422e5ec2e4eb83d73450c34c382551b4a3d3f135fe3f8b194ed0e0
 ---
 # Tester une application
 
@@ -136,12 +136,29 @@ le premier test (sans threads de jobs, de planificateur ni de flux&nbsp;: un
 test exécute lui-même les jobs). [La base de test](#the-test-database) donne
 les règles pour ce fichier.
 
-Le programme de test requiert `cybertrain`, donc tous les sous-systèmes, quoi
-que requière `bin/<app>.rb`&nbsp;: `perform_enqueued_jobs`, `assert_emails`,
-`assert_broadcasts` et `Test::TelemetryReceiver` fonctionnent dans une
-application sur `cybertrain/core`, et du code qui nomme un sous-système sans
-sa ligne passe ses tests et s’arrête à `spin build`
-([Sous-systèmes](how-it-works.md#subsystems)).
+Le programme de test requiert du framework ce que requiert
+`bin/<app>.rb`&nbsp;: il ne compile donc aucun sous-système que
+l’application n’utilise pas, et un test qui atteint du code nommant un
+sous-système sans sa ligne échoue avec un `NameError`, comme le ferait
+l’application ([Sous-systèmes](how-it-works.md#subsystems)). Le code
+qu’aucun test n’atteint ne reçoit que l’avertissement du compilateur. Les aides de test d’un
+sous-système viennent avec sa ligne, sans rien ajouter à
+`test/test_helper.rb`&nbsp;:
+
+| Ligne de `bin/<app>.rb` | Aides de test |
+| --- | --- |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | celles des deux lignes ci-dessus, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/telemetry` | `Test::TelemetryReceiver` |
+
+Un test qui en utilise une sans la ligne est refusé avant toute
+compilation&nbsp;:
+`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`.
+Une application sur `cybertrain` les a toutes, de même que celle dont
+`bin/<app>.rb` ne contient aucune ligne d’entrée du framework que gen
+puisse lire.
 
 Le programme prépare l’environnement de test comme celui de Rails, sauf si
 `config/app.rb` règle lui-même la même chose&nbsp;: protection contre la
@@ -1062,7 +1079,7 @@ d’un job qui échoue est écrite quand même&nbsp;; un test qui exécute un jo
 des tests.
 
 Les rapports d’erreur vont à `Cybertrain::Test::TelemetryReceiver`, un collecteur sur
-`127.0.0.1` que charge `cybertrain/test_help`. `cybertrain test` ignore un DSN
+`127.0.0.1` qui vient avec la ligne `cybertrain/telemetry`. `cybertrain test` ignore un DSN
 exporté&nbsp;: un test en affecte donc un et le remet ensuite. L’exemple
 exécute le `NotifyCommentJob` d’examples/blog, qui cherche son commentaire
 avec `Comment.find` et abandonne le job sur `Cybertrain::RecordNotFound`
@@ -1237,7 +1254,8 @@ tests du fichier. Dans `cybertrain test`, les tests du fichier s’exécutent
 avec les autres, après le vidage et les fixtures, et `run!` ne fait rien.
 Sous `spin test`, rien ne démarre l’application pour le fichier&nbsp;: un tel
 fichier la démarre donc lui-même et n’utilise pas de
-fixtures. `Cybertrain::Test::Client` pilote l’application avec une
+fixtures&nbsp;; les aides des sous-systèmes n’y sont pas chargées non plus,
+et un fichier qui les utilise ajoute `require "cybertrain/test_help/all"`. `Cybertrain::Test::Client` pilote l’application avec une
 cookie jar, CSRF compris (`client.get`, `client.post(path, fields, headers)`,
 `client.follow_redirect!`, `client.response`, et les formes à deux
 arguments `assert_response res, :ok` et `assert_redirected_to res, path`).

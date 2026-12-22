@@ -5,7 +5,7 @@
 # refusal of a database that is not the test one. Application#boot links
 # SQLite through FFI, so this runs compiled only (spikes/NOTES.md rule 23).
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/bundle"
 
 # One migration, as gen/migrations.rb registers them: boot migrates it

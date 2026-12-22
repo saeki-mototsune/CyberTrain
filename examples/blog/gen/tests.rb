@@ -5,6 +5,7 @@ ENV.delete("CYBERTRAIN_DATABASE")
 ENV["CYBERTRAIN_DATABASE"] = ENV["CYBERTRAIN_TEST_DATABASE"].to_s unless ENV["CYBERTRAIN_TEST_DATABASE"].to_s.empty?
 require "cybertrain"
 require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/bundle"
 require_relative "../config/app"
 Cybertrain::Test::Bundle.check_database!

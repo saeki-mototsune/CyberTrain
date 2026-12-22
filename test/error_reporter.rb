@@ -1,6 +1,6 @@
 require "json"
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require_relative "support/log_capture"
 
 # Cybertrain.error (docs/design.md D88): report, handle and subscribe, the event of

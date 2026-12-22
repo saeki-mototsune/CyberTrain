@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 4e249c1662525bff025fd1c5b361d9c5dae8c139c016a987f1633046bc714d4e
 ---
 # アップグレード
 
@@ -181,6 +181,12 @@ git grep -in sentry
 - いちばん注意が要るのは変数です。古い変数を拒否するものがないからです：`CYBERTRAIN_SENTRY_DSN` だけが設定されていると、アプリケーションは起動し、エラー報告を何も送りません。本番が読むところすべてで名前を変えてください：デプロイのシークレット（`config/deploy.yml` の `env: secret:` と `.kamal/secrets`）、ホスト自身の環境変数、`.env` です。`git grep` では後の 2 つは見つかりません。
 - 0.7 では、test 環境以外で、古い変数が設定されていて `telemetry_dsn` が空のとき、起動時に警告をログに書きます：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。値はログに書きません。この警告を残すのはマイナーリリース 1 つの間だけです。
 - Ruby の名前のうち、ビルドが止まるのは取り除かれた `require` だけです。メソッドと定数はコンパイルでき、それを使う行が実行されたときに `NoMethodError` か `NameError` が発生します：`config/app.rb` の `c.sentry_dsn = ...` なら、アプリケーションの起動時です。エラーを待たずに検索してください。
+
+### 0.6 から：テスト
+
+テストのプログラムは、`bin/<app>.rb` が require しているサブシステムだけを require するようになりました。0.6 ではすべてを require していました。`cybertrain/core` のアプリケーションでは、行のないサブシステムに届くテストは `NameError` で失敗し、そのテストヘルパーを使うテストは gen が拒否します。アプリケーションがそれを使うなら、`bin/<app>.rb` と `bin/db.rb` に行を足してください。`cybertrain` のアプリケーションと `test/test_helper.rb` に変更は要りません（[テストを実行する](testing.md#running-the-tests)）。`cybertrain spin test` で実行し、ジョブ、メール、ブロードキャスト、テレメトリーのヘルパーを使うファイルは `require "cybertrain/test_help/all"` を足します。
+
+gen は、`bin/<app>.rb` に `require "cybertrain/rate_limit"` がないときのコントローラーの `rate_limit` の行も拒否します。コンパイルしたアプリケーションは、そこで何も制限していませんでした。`bin/<app>.rb` と `bin/db.rb` に行を足してください。
 
 ## 0.5 から 0.6 へ
 

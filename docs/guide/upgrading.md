@@ -318,6 +318,22 @@ git grep -in sentry
   that is when the application starts. Search for them rather than wait for
   an error.
 
+### From 0.6: testing
+
+The test program now requires the subsystems `bin/<app>.rb` requires, where
+0.6's required them all. On `cybertrain/core`, a test that reaches a
+subsystem the application has no line for now fails with a `NameError`, and
+one that uses its test helpers is refused by gen: add the line to
+`bin/<app>.rb` and `bin/db.rb` when the application uses it. An application
+on `cybertrain`, and `test/test_helper.rb`, need no change
+([Running the tests](testing.md#running-the-tests)). A file you run with
+`cybertrain spin test` that uses the job, mail, broadcast or telemetry
+helpers adds `require "cybertrain/test_help/all"`.
+
+gen also refuses a controller's `rate_limit` line when `bin/<app>.rb` lacks
+`require "cybertrain/rate_limit"`: the compiled application limited nothing
+there. Add the line to `bin/<app>.rb` and `bin/db.rb`.
+
 ## From 0.5 to 0.6
 
 ### From 0.5: models and the database

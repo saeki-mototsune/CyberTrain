@@ -9,7 +9,7 @@
 # second test counts its own broadcast and not the first's. Links
 # SQLite through FFI, so this runs compiled only (spikes/NOTES.md rule 23).
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/bundle"
 require "cybertrain/db/sqlite_ddl"
 require_relative "fixtures/gen_app/db/schema"
