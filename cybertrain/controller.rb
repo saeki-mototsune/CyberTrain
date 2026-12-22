@@ -14,6 +14,7 @@ require "cybertrain/views"
 require "cybertrain/key"
 require "cybertrain/rendering"
 require "cybertrain/http_cache"
+require "cybertrain/file_response"
 require "cybertrain/http_token"
 require "cybertrain/http_basic"
 require "cybertrain/format_collector"
@@ -1342,6 +1343,12 @@ module Cybertrain
     #   SAMEORIGIN` are also the defaults of every response; the header
     #   set here is the one sent, not a second copy.)
     #
+    # The response has an ETag made from the bytes, the type and the name
+    # (unless the action set one, with {#stale?}) and `Accept-Ranges:
+    # bytes`: an `If-None-Match` that lists it is answered 304, and a GET's
+    # `Range` of one byte range 206 with that part (416 when it lies past
+    # the end), so a browser can seek and a download can resume.
+    #
     # HEAD works as for any action: the Server leaves the body out.
     # @example
     #   def show
@@ -1356,17 +1363,16 @@ module Cybertrain
     # @return [nil]
     # @api public
     def send_blob(data, filename:, content_type:)
-      inline = UploadedFile.inline_safe?(content_type)
       r = @response
-      r.status = 200
-      r.content_type = inline ? content_type : "application/octet-stream"
-      r.set_header("Content-Disposition",
-                   UploadedFile.content_disposition(inline ? "inline" : "attachment",
-                                                    UploadedFile.sanitize_filename(filename)))
-      r.set_header("X-Content-Type-Options", "nosniff")
-      r.set_header("Content-Security-Policy", "default-src 'none'; sandbox")
-      r.set_header("Cache-Control", "private, max-age=3600")
-      r.body = data
+      inline_type = UploadedFile.inline_safe?(content_type) ? content_type : ""
+      # An ETag the action set (stale?) stays; it is what the action's own
+      # check compares the next request with.
+      etag = r.header("ETag").to_s
+      if etag.empty?
+        shown = FileResponse.file_disposition(inline_type, filename)
+        etag = FileResponse.strong_etag("#{Digest::SHA256.hexdigest(data)}\0#{inline_type}\0#{shown}")
+      end
+      FileResponse.send_file_bytes(@request, r, data, inline_type: inline_type, filename: filename, etag: etag)
       r.performed!
       nil
     end

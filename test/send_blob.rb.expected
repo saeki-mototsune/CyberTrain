@@ -27,7 +27,7 @@ csp default-src 'none'; sandbox
 cache private, max-age=3600
 ok   a type with parameters is not on the inline list
 disposition inline; filename="abSet-Cookie x_1caf__.png"; filename*=UTF-8''abSet-Cookie%20x%3D1caf%C3%A9.png
-header lines 9
+header lines 11
 ok   a hostile stored filename makes a safe ASCII header
 disposition inline; filename="caf__ ______.png"; filename*=UTF-8''caf%C3%A9%20%E6%97%A5%E6%9C%AC.png
 ok   a non-ASCII filename gets an ASCII fallback and a percent-encoded name
@@ -41,4 +41,46 @@ head only bytes after blank line 0
 ok   HEAD answers the same headers and Content-Length without the body
 nosniff lines 1
 ok   send_blob sends exactly one nosniff next to the global defaults
-10 tests, 61 assertions, 0 failures
+HTTP/1.1 206 Partial Content
+ETag: "6df14bf8d07ca4501d8df44f68babc46"
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'none'; sandbox
+Cache-Control: private, max-age=3600
+Accept-Ranges: bytes
+Content-Type: image/png
+Content-Disposition: inline; filename="photo.png"; filename*=UTF-8''photo.png
+Content-Range: bytes 100-109/264
+X-Frame-Options: SAMEORIGIN
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Content-Length: 10
+ok   one byte range is answered 206 with exactly those bytes
+ok   a slice of a file that is not an image stays an attachment
+HTTP/1.1 416 Range Not Satisfiable
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'none'; sandbox
+Cache-Control: private, no-store
+Accept-Ranges: bytes
+Content-Range: bytes */264
+Content-Type: text/plain; charset=utf-8
+X-Frame-Options: SAMEORIGIN
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Content-Length: 0
+ok   a range past the end is answered 416 with the size and no bytes
+ok   positions past 2**63-1 do not raise
+ok   a malformed range, another unit and several ranges get the whole file
+ok   Range is for GET alone
+etag "6df14bf8d07ca4501d8df44f68babc46"
+ok   the ETag is strong and changes with the bytes, the type and the name
+HTTP/1.1 304 Not Modified
+ETag: "6df14bf8d07ca4501d8df44f68babc46"
+X-Content-Type-Options: nosniff
+Content-Security-Policy: default-src 'none'; sandbox
+Cache-Control: private, max-age=3600
+Accept-Ranges: bytes
+X-Frame-Options: SAMEORIGIN
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+ok   If-None-Match is answered 304 without a body, before Range is looked at
+ok   If-Range keeps the range only for the same strong ETag
+ok   an ETag the action set with stale? is kept
+ok   the error pages leave 206, 304 and a 416 without a page alone
+21 tests, 557 assertions, 0 failures

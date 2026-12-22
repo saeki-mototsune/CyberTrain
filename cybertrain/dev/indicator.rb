@@ -219,7 +219,8 @@ module Cybertrain
       # reach the application with this child's suffix removed from each
       # tag and everything else as sent (Indicator.unsuffixed_list): a tag
       # of another runtime or generation keeps its suffix, so it does not
-      # match. If-Match loses the suffix on GET and HEAD too.
+      # match. If-Match loses the suffix on GET and HEAD too, and so does
+      # If-Range (one tag or a date), or no range of a file would be honoured.
       # @param request [Request]
       # @param suffix [String] this child's, "-dev-<runtime>-<generation>"
       # @return [nil]
@@ -232,6 +233,13 @@ module Cybertrain
           restored = Indicator.unsuffixed_list(match.to_s, suffix) # NOTES rule 62
           Indicator.drop_request_header(headers, "If-Match")
           headers["if-match"] = restored
+        end
+        range_tag = request.header("If-Range")
+        unless range_tag.nil?
+          text = range_tag.to_s # NOTES rule 62
+          stripped = Indicator.unsuffixed_tag(text.strip, suffix)
+          Indicator.drop_request_header(headers, "If-Range")
+          headers["if-range"] = stripped.empty? ? text : stripped
         end
         listed = request.header("If-None-Match")
         return nil if listed.nil?

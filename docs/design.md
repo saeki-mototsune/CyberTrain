@@ -330,7 +330,7 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
     - Metadata such as EXIF is stored as is.
     - With `SPINEL_WORKERS=1`, the worker stalls during the disk write.
     - Delivery is same-origin.
-  - Cleaning up orphan files, ETag / Range, and delivery from a separate origin are follow-up work.
+  - Cleaning up orphan files, ETag / Range (since done: D193), and delivery from a separate origin are follow-up work.
 
 ### D17. Application-defined settings: typed declarations on `Config` (2026-10-25, issue #69)
 
@@ -2617,6 +2617,19 @@ Each item is written as "Decision / Reason / Rejected alternatives / Consequence
 - Decision: `Storage::Blob.unattached(older_than: 0)` answers those blobs (a LEFT OUTER JOIN on active_storage_attachments, `created_at` at least `older_than` seconds before `Clock.now`), oldest first; `Storage.purge_unattached(older_than: 172_800)` purges each (row, file, variants) and answers the count. The default of two days is Rails' guide's, and keeps a direct upload whose form is still being filled. The guide schedules it with `Scheduler.cron` in config/app.rb; the framework schedules nothing itself, as Rails does not. A variant's image is attached to its variant record (D177), so it is never unattached.
 - Rejected: a framework job registered when cybertrain/storage loads (it would run in every application with attachments, at a time the application did not choose, and register a job kind in programs that use none); a Relation for blobs (Blob is a plain class over the framework's SQL, D166).
 - Verification (2026-12-21, Spinel 2026.12.14.16721): test/storage_attached.rb (a detached blob listed, kept under the age, purged with `older_than: 0`, its file gone, the attached one kept), test/storage_variant.rb (a processed variant's image is not unattached), compiled and under the CRuby preview.
+
+### D193. ETag and byte ranges for stored files (2026-12-22)
+
+- Context: `send_blob` (D16) and the Storage endpoint (D166, D177) always answered 200 with the whole file and no validator. A browser could not seek in a video, a stopped download started over, and a file past its `max-age` was sent again though it had not changed.
+- Decision, one implementation: `Cybertrain::FileResponse` (cybertrain/file_response.rb), module functions over a Request and a Response. `send_file_bytes(request, response, data, inline_type:, filename:, etag:)` writes the whole answer: 304, 206, 416 or 200, with nosniff, the sandboxing Content-Security-Policy, `Accept-Ranges: bytes` and `Cache-Control` on each. Both entry points call it, and it leaves headers it does not write alone, so another way of serving a file can add its own.
+- Decision, the ETag is strong, since If-Range needs a strong one. For a blob it is a digest of the key, the checksum and the size: a key's bytes never change, so a request that lists the tag is answered 304 without reading the file (also when the file has gone from the disk: the client's copy is still right; every other request for it stays a 404, `If-None-Match: *` included). For `send_blob` it is a digest of the bytes, the type and the Content-Disposition, so a renamed file is sent again with its new name. An ETag the action set (`stale?(etag:)` before `send_blob`) is kept, or the action's own check would never match; it is weak, so ranges work but If-Range does not.
+- Decision, the order and the cases of RFC 9110: If-None-Match before Range (13.2.2), compared weakly by HttpCache; Range on GET only. `bytes=a-b`, `bytes=a-` and `bytes=-n` are honoured, an end past the size cut to it. A range with none of the file's bytes (any range of an empty file, `bytes=-0`) is a 416. A malformed Range, another unit and several ranges are ignored, which 14.2 allows. If-Range is compared strongly; a date never matches, as no Last-Modified is sent. A position of more than 18 digits counts as past any file, because `String#to_i` raises past 2**63-1 (NOTES rule 25).
+- Decision, the type and the disposition come from the whole file's bytes: a slice of an HTML file that starts with a PNG signature is still an octet-stream attachment.
+- Decision, a 416 is `Cache-Control: private, no-store`, not the file's `max-age=3600`: a cache keys on the URL, not on Range, so a stored 416 could answer a request for the whole file. It carries no ETag and no Content-Disposition.
+- Dev::Indicator adds its suffix to every ETag in development; it now takes it off If-Range too, as off If-Match, or no conditional range would be honoured there.
+- Rejected: `multipart/byteranges` (browsers and download tools ask for one range; many small ranges are a known way to make a server do work); reading only the slice from the disk (`Service#download_bytes` answers whole files, the type is decided from the file, and an application's own Service would need the new method: the slice is cut in memory, so a 206 saves bandwidth, not memory); Last-Modified beside the ETag (a second validator that says less).
+- Not changed: the redirect path of S3 (the bucket answers ranges and validators itself), and its proxy path downloads the whole object before the slice is cut, though a 304 needs no download.
+- Verification (2026-12-22, Spinel 2026.12.21.20494): test/send_blob.rb, test/storage_attached.rb, test/storage_variant.rb and test/dev_indicator.rb, compiled and under the CRuby preview.
 
 ## 5. Request flow
 

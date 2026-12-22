@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
+source_sha256: 2f535d84f1fa5972fb8e806b19c9623dd54ce823d5765882271377b0f76e3983
 ---
 # Fichiers attachés et texte riche
 
@@ -98,6 +98,15 @@ fichiers.
   qui les vérifie (`send_blob`). Le fichier n’est envoyé inline que si ses
   octets sont une image PNG, JPEG, GIF ou WebP, avec `nosniff` et une
   Content-Security-Policy en bac à sable, comme l’envoie `send_blob`.
+- Un fichier que l’application envoie elle-même (ces chemins, celui d’une
+  variante et `send_blob`) porte un `ETag` fort et `Accept-Ranges: bytes`. Une
+  requête dont le `If-None-Match` contient ce tag reçoit une `304`&nbsp;; un
+  GET avec un `Range` d’une seule plage d’octets reçoit une `206` avec ces
+  octets, si bien qu’un navigateur peut se déplacer dans une vidéo et qu’un
+  téléchargement interrompu peut reprendre, et une `416` quand la plage est
+  au-delà de la fin. `If-Range` est respecté avec l’`ETag`. Plusieurs plages
+  dans une même requête reçoivent le fichier entier. Le fichier est toujours
+  lu en entier en mémoire pour chaque `200` ou `206`.
 - Le type de contenu enregistré est celui que montrent les octets quand ils
   en montrent un, sinon celui du client.
 - Un blob est analysé comme le font les analyseurs de Rails&nbsp;: `metadata`
