@@ -299,7 +299,7 @@ Each entry describes what the framework does about its subject and the invariant
 - Errors: under `HttpClient::Error` are `TimeoutError`, `RefusedError` (refused, unreachable, name not resolved, reset), `TLSError`, `BlockedAddressError`, `TooLargeError`, `BadResponseError` and `TooManyRedirectsError`. Messages contain only `host:port`, never the path or query (a webhook URL carries its secret there); an invalid URL or header is an `ArgumentError` that does not repeat the URL. Every `Error` carries `stage` and `sent?`. The Net layer raises its own `Net::Error` subclasses and `HttpClient#perform_once` maps them in rescue clauses of a method that takes no block (spikes/NOTES.md rules 32, 45, 47).
 - Name resolution is not cut short: the calling thread waits for `getaddrinfo`, off the OS worker, so the other threads run on (docs/spinel-feedback.md AB); the deadline counts that time but cannot interrupt it.
 - `http_client.rb` and `net/socket.rb` do not require openssl themselves, so a program that requires only them does not link libssl. The openssl package defines `getbyte` / `read` / `write` / `close` / `<<`, so Net's methods have distinctive names (`stream_read`) (spikes/NOTES.md rule 62).
-- Tests: `test/http_client.rb` (including the handshake failure against a plain HTTP server and timeouts against a silent server), `test/http_client_keep_alive.rb`, `test/http_client_gzip.rb`, `test/http_client_stage.rb`, `test/net_reader.rb`, `test/openssl_dispatch.rb`. The package has no X509, so there is no end-to-end TLS test with a certificate.
+- Tests: `test/http_client.rb` (including the handshake failure against a plain HTTP server and timeouts against a silent server), `test/http_client_keep_alive.rb`, `test/http_client_gzip.rb`, `test/http_client_stage.rb`, `test/net_reader.rb`, `test/openssl_dispatch.rb`. No test makes an https request over a verified connection; the certificate checks of `cybertrain/net/tls.rb` are tested over `wss` (D201).
 
 ### D25. Login policy in the framework: serialized verification, dummy verification, session revoke on password change, test-time iteration count, absolute expiry, safe return-to location
 
@@ -1904,6 +1904,18 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - The framework schedules nothing itself (cybertrain/storage.rb registers no job); an application calls `Storage.purge_unattached`, from `Scheduler.cron` for instance (cybertrain/scheduler.rb).
 - A variant's image is attached to its variant record (D177), so it is never unattached (test/storage_variant.rb).
 - Tests: test/storage_attached.rb.
+
+### D201. `wss` tested end to end, against a TLS server in the test program
+
+- `test/websocket_tls.rb` runs `WebSocket::Client` and a `WebSocket.subscribe` feed against a TLS WebSocket server written in the test. It covers what the TLS layer can change; the protocol's own cases are tested over `ws` (`test/websocket_client.rb`, `test/websocket_subscription.rb`).
+  - Data: messages longer than a TLS record (16 KiB) both ways; several frames in one record, also in the record that carries the 101, received with a wait of 0; a `receive` that times out inside a frame and goes on; pings both ways.
+  - The end: a close from either side; no close frame, with `close_notify`, without it and inside a frame (`ClosedError` 1006 each time); a feed the server closes, which reconnects.
+  - Certificates: one for another name and one from an untrusted authority are a `TLSError`, with no request sent.
+- The server writes each scripted piece as one record and waits for the client's next frame between pieces, so no check depends on timing.
+- `test/support/tls_test_ca.rb` holds the test CA and the server certificates, shared with `test/mailer.rb`. A test trusts the CA through `SSL_CERT_FILE`, set before openssl loads (CRuby's default store reads it then). The authorities' private keys are not kept: changing a certificate means making all of them again, with the commands in the file.
+- The tests check `certificate verify failed` only, since the compiled program's message does not say which check failed, as CRuby's does. That only the name was wrong is shown by the same certificate being accepted for its own name.
+- Rejected: marking the test standalone because `SSL_CERT_FILE` is the process's; a test bundle runs each file in a process of its own (D143).
+- Tests: `test/websocket_tls.rb`, `test/mailer.rb`.
 
 ## 5. Request flow
 
