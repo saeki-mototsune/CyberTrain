@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # Migrer depuis Rails
 
@@ -103,7 +103,7 @@ Ce scaffold lance `cybertrain generate scaffold` dans `app/ctrain` et ajoute `cy
 
 ### Transmettre l’utilisateur connecté
 
-L’application CyberTrain a ses propres cookies et secrets, elle ne peut donc pas lire la session de Rails. Protégez la route dans Rails, comme toute route Rails, et envoyez dans un en-tête l’utilisateur pour lequel CyberTrain doit agir&nbsp;:
+L’application CyberTrain a ses propres cookies et secrets, elle ne peut donc pas ouvrir le cookie de session de Rails. Protégez la route dans Rails, comme toute route Rails, et envoyez dans un en-tête l’utilisateur pour lequel CyberTrain doit agir&nbsp;:
 
 ```ruby config/routes.rb (extrait)
 authenticate :user do                   # Devise ; ou un bloc constraints
@@ -121,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # "" quand Rails n'en a pas envoyé
 ```
 
-Le proxy écarte un en-tête de ce nom envoyé par le navigateur, donc la valeur est bien celle de Rails, tant que rien d’autre que Rails n’atteint le port de CyberTrain (il écoute sur 127.0.0.1). Ne lancez pas `cybertrain generate authentication` dans `app/ctrain` tant que la base est partagée&nbsp;: les tables `users` et `sessions` de Rails sont déjà là.
+Le proxy écarte un en-tête de ce nom envoyé par le navigateur, donc la valeur est bien celle de Rails, tant que rien d’autre que Rails n’atteint le port de CyberTrain (il écoute sur 127.0.0.1).
+
+Quand le code à migrer lit plusieurs valeurs de la session, ou quand autre chose que Rails peut atteindre ce port, transmettez les clés de session elles-mêmes. Rails signe les valeurs, et le concern `RailsSession`, que le générateur de la gem écrit dans `app/ctrain`, ne lit que ce que Rails a signé&nbsp;:
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (extrait)
+include RailsSession                    # dans le corps de la classe
+
+user_id = rails_session["user_id"]      # dans une action ; "" quand Rails n'en a pas envoyé
+```
+
+Les valeurs sont des String en lecture seule, et seules les clés que vous listez sont envoyées. Le README de la gem décrit les valeurs que Rails calcule, comme l’id de l’utilisateur Devise, et la clé dont a besoin un serveur que vous démarrez vous-même.
+
+Ne lancez pas `cybertrain generate authentication` dans `app/ctrain` tant que la base est partagée&nbsp;: les tables `users` et `sessions` de Rails sont déjà là.
 
 ### Déployer les deux
 
