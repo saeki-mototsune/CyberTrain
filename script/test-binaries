@@ -42,6 +42,12 @@
 #       --base leaves the program's own file out (script/test-bundle keys
 #       its generated program so, and compares the test files it holds
 #       itself)
+#   script/test-binaries loads [<file>...]   print `<file>\t<path>` for
+#       every file of each program's load graph, the program itself first,
+#       a path inside this checkout written relative to it (default: every
+#       test/*.rb; script/ci-local finds with it the tests a changed file
+#       reaches). A program whose graph cannot be read is named with itself
+#       alone
 #   script/test-binaries store [--build B] <dir> <file>...    replace <dir>
 #       with the binaries build/test/ (or B) holds for these programs under
 #       the keys restore recorded; prints how many are new, and writes
@@ -64,6 +70,7 @@
 # Exit status 2 for a bad argument; otherwise 0.
 
 require "digest"
+require "etc"
 require "fileutils"
 require "zlib"
 
@@ -85,6 +92,7 @@ def usage
   warn "usage: script/test-binaries shard <index> <total> < files"
   warn "       script/test-binaries restore|store [--build DIR] <dir> <file>..."
   warn "       script/test-binaries key [--build DIR] [--base] <file>..."
+  warn "       script/test-binaries loads [<file>...]"
   exit 2
 end
 
@@ -132,6 +140,33 @@ def toolchain_digest(flags, memo)
   Digest::SHA256.hexdigest(parts.join("\n"))
 end
 
+# The paths of the program's load graph, or nil when Spinel cannot read it.
+def load_graph(file, flags)
+  graph = capture(["spinel", File.join(ROOT, file), *flags.split, "--dump-load-graph"])
+  graph&.scan(/^file \d+ (.+)$/)&.flatten
+end
+
+# One spinel per core at a time: it reads the sources only, so a graph takes
+# a fraction of a second, but there are hundreds.
+def loads(files)
+  flags = capture(%w[spin flags]) or abort "test-binaries: `spin flags` failed"
+  queue = Queue.new
+  files.each { |file| queue << file }
+  queue.close
+  graphs = {}
+  Array.new(Etc.nprocessors) do
+    Thread.new do
+      while (file = queue.pop)
+        graphs[file] = load_graph(file, flags) || []
+      end
+    end
+  end.each(&:join)
+  files.each do |file|
+    paths = graphs[file].map { |p| File.expand_path(p).delete_prefix("#{ROOT}/") }
+    [file, *paths].uniq.each { |p| puts "#{file}\t#{p}" }
+  end
+end
+
 # { "model.rb" => key or nil } for the given test files.
 # exclude_program: leave each program's own file out of its key (script/test-bundle
 # keys a generated program that way, comparing its parts on its own).
@@ -141,8 +176,7 @@ def keys_for(files, exclude_program: false)
   memo = {}
   base = toolchain_digest(flags, memo)
   files.to_h do |file|
-    graph = base && capture(["spinel", File.join(ROOT, file), *flags.split, "--dump-load-graph"])
-    loaded = graph&.scan(/^file \d+ (.+)$/)&.flatten
+    loaded = base && load_graph(file, flags)
     loaded = loaded.reject { |p| File.expand_path(p) == File.expand_path(file, ROOT) } if exclude_program && loaded
     key = nil
     if loaded && !loaded.empty?
@@ -220,6 +254,9 @@ when "shard"
   total = ARGV[2].to_i
   usage unless index < total
   shard(index, total)
+when "loads"
+  Dir.chdir(ROOT)
+  loads(ARGV.size > 1 ? ARGV[1..] : Dir.glob("test/*.rb").sort)
 when "restore", "store", "key"
   args = ARGV[1..]
   $build_rel = "build/test"

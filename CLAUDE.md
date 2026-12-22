@@ -29,3 +29,13 @@ Compiling is the bottleneck on a small container (the whole suite takes
 hours on 4 cores while agents are also compiling): have each agent run the
 gate and the few test programs that exercise what it touched, and leave the
 whole suite to CI.
+
+## Before pushing
+
+Run `script/ci-local` (the pre-push hook runs it): the gate and the few
+compiled tests closest to the change. Add `--e2e LEG` when the change reaches
+the CLI, the generator or the templates. Compile one thing at a time: do not
+run it while another agent compiles. Paste its last line into the pull
+request: it says what ran and what is left to CI, and it is not a full pass.
+Do not skip the hook to get past a failure; if a failure is not yours, name
+the test and the reason in the pull request.
