@@ -1,5 +1,5 @@
 ---
-source_sha256: 7a587c9cbcc6993d493992c6879f3938450a4f45c2bd3221d1a16fc91e59898b
+source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -179,7 +179,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | Propshaft、importmap-rails | 同じ配置（`app/assets`、`app/javascript`、`vendor/javascript`、`config/importmap.rb`）で、`spin run gen` がダイジェストを付けて `public/assets/` に書く。`bin/importmap pin` の代わりに `cybertrain importmap pin [--download]` があり、Turbo は同梱しない（[アセット](assets.md)） |
 | Rails の i18n、rails-i18n の辞書、`I18n.t`、`t(".title")` | 同じ API とキーで、英語と日本語を同梱。`config/locales/*.yml` は YAML のサブセット（アンカー、エイリアス、タグはなし）から `spin run gen` が組み込む。リストは `I18n.translate_list` で引く（[国際化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 同じヘルパー名で、アプリケーションのデータベースの 1 つのテーブルから Server-Sent Events か WebSocket で配信される署名付きストリーム。チャンネルのクラスはない（[リアルタイム](realtime.md)） |
-| `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` は同じ形に加えてサインアップのページを書き出す。パスワードには PBKDF2-HMAC-SHA256 を使う（bcrypt は C ライブラリを必要とし、macOS の `String#crypt` には bcrypt がない）。パスワードリセット、確認、ロックアウト、ログインしたままにする機能も、Devise が加えるように生成される（[認証](authentication.md)） |
+| `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` は同じ形に加えてサインアップのページを書き出す。パスワードには PBKDF2-HMAC-SHA256 を使う（Rails が書いた bcrypt のダイジェストは検証され、サインイン時に置き換えられる）。パスワードリセット、確認、ロックアウト、ログインしたままにする機能も、Devise が加えるように生成される（[認証](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | Rails のテーブルとディスク配置の上の `has_one_attached` / `has_many_attached`。保存先はディスクか S3 互換のバケットで、`variant` とダイレクトアップロードがある（[添付ファイル](attachments.md#attached-files)、[画像のバリアント](attachments.md#image-variants)、[ダイレクトアップロード](attachments.md#direct-uploads)）。または `cybertrain generate attachment` が 5 つの `cover_*` カラムとアプリが所有するモデルのメソッドを書き、`send_blob` で配信する（[カバー画像を追加する](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | Rails の `action_text_rich_texts` テーブル上の `has_rich_text`。`f.rich_text_area` とインポートマップから読み込む Trix を使い、表示時にサニタイズする。埋め込み添付はない（[リッチテキスト](attachments.md#rich-text)） |
 | `Net::HTTP`、Faraday | Webhook や API には `Cybertrain::HttpClient`：すべての待ちに上限があり、公開されていない宛先はデフォルトで拒否され、リダイレクトは求められたときだけ、ストリーミングと gzip のレスポンス、Server-Sent Events のパーサーがあり、keep-alive は求められたときだけ（[外向きの HTTP](external-services.md#outbound-http) を参照）。`Net::HTTP` もコンパイルできるが、リクエスト全体の上限はない |
