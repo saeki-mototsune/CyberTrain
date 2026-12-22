@@ -23,7 +23,7 @@
 # process's TraceSink (docs/design.md D119): with the DSN set,
 # `c.telemetry_logs` sends the logger's lines, each request's summary and
 # each SQL statement as log records, `c.traces_sample_rate` that share of
-# requests as transactions with their SQL spans, and
+# requests as transactions with their SQL and template spans, and
 # `c.profiles_sample_rate` a share of those with a profile.
 require "spinel-telemetry"
 require "cybertrain/trace_sink"
@@ -157,9 +157,9 @@ module Cybertrain
     # Sends what Cybertrain::TraceSink observes (docs/design.md D119), as
     # a Rails application's SDK sends it: with `c.telemetry_logs`, each
     # logger line, a summary of each request (its action, status,
-    # duration and database time) and each SQL statement as log records;
+    # duration, view time and database time) and each SQL statement as log records;
     # with `c.traces_sample_rate`, that share of requests as transactions
-    # with a span per SQL statement; with `c.profiles_sample_rate`, that
+    # with a span per SQL statement and per template rendered; with `c.profiles_sample_rate`, that
     # share of the traced ones with a profile. A release build has no
     # stack to sample (spikes/NOTES.md rule 107), so the profile samples
     # what the request is doing every 10 ms: the SQL statement running,
@@ -181,6 +181,10 @@ module Cybertrain
       TRANSACTION_LIMIT = 100
       # The most spans one transaction keeps (the protocol's own bound).
       SPAN_LIMIT = 1000
+      # The most of those that nested templates (partials, components) may
+      # take: a page of a thousand partials leaves room for its layout and
+      # its statements (docs/design.md D220).
+      NESTED_TEMPLATE_LIMIT = 200
       # The Thread.current key of the request's trace (spikes/NOTES.md rule
       # 102, beside the log Scope's).
       TRACE_KEY = :cybertrain_request_trace
@@ -192,13 +196,16 @@ module Cybertrain
       HEX_DIGITS = "0123456789abcdef"
 
       # What one request on one thread has gathered: its start, its trace,
-      # its spans, the database time, and, when it is profiled, its profile
+      # its spans, the database time, the templates open and the time spent
+      # in them, and, when it is profiled, its profile
       # and what it is doing (read by the sampling thread under {#lock}).
       # @api private
       class RequestTrace
         attr_reader :trace_scope, :trace_method, :trace_path, :trace_started_micros, :trace_id,
-                    :trace_span_id, :trace_spans, :trace_profile, :trace_lock, :trace_started_mono
-        attr_accessor :trace_sent, :trace_profiled, :trace_sql_micros, :trace_sql_frame, :trace_finished
+                    :trace_span_id, :trace_spans, :trace_profile, :trace_lock, :trace_started_mono,
+                    :trace_open_spans, :trace_open_starts
+        attr_accessor :trace_sent, :trace_profiled, :trace_sql_micros, :trace_sql_frame, :trace_finished,
+                      :trace_view_micros, :trace_view_sql_mark, :trace_rendered, :trace_nested_templates
 
         def initialize(scope, request_method, path, micros, trace_id, span_id, profile)
           @trace_scope = scope
@@ -219,6 +226,17 @@ module Cybertrain
           @trace_started_mono = (Clock.monotonic * 1_000_000).to_i
           @trace_sql_micros = 0
           @trace_sql_frame = ""
+          # The renders open on the thread, outermost first: where each
+          # one's span is in trace_spans (-1: it has none) and when it
+          # started. No other thread reads them.
+          @trace_open_spans = Array.new(0) { 0 }
+          @trace_open_starts = Array.new(0) { 0 }
+          # The time in templates without the SQL they ran, and the
+          # database time when the outermost open render started.
+          @trace_view_micros = 0
+          @trace_view_sql_mark = 0
+          @trace_rendered = false
+          @trace_nested_templates = 0
           started = TelemetrySink.time_at(micros)
           @trace_spans = Array.new(0) { SpinelTelemetry::Span.new("", "", "", "", "", "", started, started) }
         end
@@ -352,11 +370,72 @@ module Cybertrain
         statement_ran(sql, "", db_system, "", started_micros, elapsed_micros)
       end
 
+      # Whether this thread is in a request it observes: a template
+      # rendered outside one (a job's mail, a broadcast) has no trace to
+      # join.
+      # @return [Boolean]
+      # @api public
+      def observes_renders?
+        !Thread.current[TRACE_KEY].nil?
+      end
+
+      # Opens a render: in a sampled request, a span whose parent is the
+      # template it nests in.
+      # @api public
+      def render_started(template_name, started_micros)
+        trace = Thread.current[TRACE_KEY]
+        return nil if trace.nil?
+
+        if trace.trace_open_spans.empty?
+          trace.trace_rendered = true
+          trace.trace_view_sql_mark = trace.trace_sql_micros
+        end
+        at = trace.trace_sent ? open_template_span(trace, template_name, started_micros) : -1
+        trace.trace_open_spans << at
+        trace.trace_open_starts << started_micros
+        nil
+      end
+
+      # Closes the innermost open render. Only the outermost adds to the
+      # request's view time, so a partial's is counted once, in its page's;
+      # the SQL that ran inside is left out, as Rails' `view_runtime`
+      # leaves it to `db_runtime`.
+      # @api public
+      def render_finished(elapsed_micros)
+        trace = Thread.current[TRACE_KEY]
+        return nil if trace.nil? || trace.trace_open_spans.empty?
+
+        at = trace.trace_open_spans[trace.trace_open_spans.size - 1]
+        started = trace.trace_open_starts[trace.trace_open_starts.size - 1]
+        trace.trace_open_spans.pop
+        trace.trace_open_starts.pop
+        close_template_span(trace, at, started + elapsed_micros) if at >= 0
+        if trace.trace_open_spans.empty?
+          own = elapsed_micros - (trace.trace_sql_micros - trace.trace_view_sql_mark)
+          trace.trace_view_micros += own if own > 0
+        end
+        nil
+      end
+
       # Marks the statement as running on this thread, for its profile's
       # samples (`SQL SELECT`, its first word).
       # @api public
       def sql_started(sql)
         mark_sql(TelemetrySink.sql_frame_text(sql))
+      end
+
+      # A template span's op: the SDK's `template.render_template.action_view`
+      # (`template.` and Rails' event), and Rails' own events for a partial
+      # and a layout, which the SDK does not send.
+      # @api private
+      def self.template_op(template_name)
+        name = template_name.to_s # spikes/NOTES.md rule 62
+        slash = name.rindex("/")
+        first = slash.nil? ? 0 : slash + 1
+        return "template.render_partial.action_view" if name.getbyte(first) == 95 # "_"
+        return "template.render_layout.action_view" if name.start_with?("layouts/")
+
+        "template.render_template.action_view"
       end
 
       # `SQL <first word>`, a profile's frame for a statement.
@@ -617,6 +696,7 @@ module Cybertrain
         attrs.set_text("path", trace.trace_path)
         attrs.set_text("format", format_name) unless format_name.empty?
         attrs.set_integer("status", status)
+        attrs.set_double("view_runtime_ms", trace.trace_view_micros / 1000.0) if trace.trace_rendered
         attrs.set_double("db_runtime_ms", trace.trace_sql_micros / 1000.0)
         request_id = trace.trace_scope.scope_request_id
         attrs.set_text("request_id", request_id) unless request_id.empty?
@@ -642,10 +722,53 @@ module Cybertrain
         queue_record("info", body, started_micros + elapsed_micros, scope, attrs)
       end
 
+      # The span what runs now is inside: the innermost open template that
+      # has one, else the transaction's.
+      def parent_span_id(trace)
+        i = trace.trace_open_spans.size - 1
+        while i >= 0
+          at = trace.trace_open_spans[i]
+          return trace.trace_spans[at].span_id if at >= 0
+
+          i -= 1
+        end
+        trace.trace_span_id
+      end
+
+      # Adds the template's span as it starts, so that it is there before
+      # the spans inside it, and answers its place in trace_spans; -1 when
+      # the trace holds its most.
+      def open_template_span(trace, template_name, started_micros)
+        return -1 if trace.trace_spans.size >= SPAN_LIMIT
+
+        unless trace.trace_open_spans.empty?
+          return -1 if trace.trace_nested_templates >= NESTED_TEMPLATE_LIMIT
+
+          trace.trace_nested_templates += 1
+        end
+        started = TelemetrySink.time_at(started_micros)
+        trace.trace_spans << SpinelTelemetry::Span.new(
+          trace.trace_id, SpinelTelemetry::Client.new_span_id, parent_span_id(trace),
+          TelemetrySink.template_op(template_name), template_name, "auto.template.cybertrain", started, started
+        )
+        trace.trace_spans.size - 1
+      end
+
+      # Puts the span with its end in the open one's place (a Span's times
+      # are given when it is made).
+      def close_template_span(trace, at, finished_micros)
+        span = trace.trace_spans[at]
+        trace.trace_spans[at] = SpinelTelemetry::Span.new(
+          span.span_trace_id, span.span_id, span.span_parent_id, span.span_op, span.span_description,
+          span.span_origin, span.span_started_at, TelemetrySink.time_at(finished_micros)
+        )
+        nil
+      end
+
       def add_sql_span(trace, sql, db_system, started_micros, elapsed_micros)
         return nil if trace.trace_spans.size >= SPAN_LIMIT
 
-        span = SpinelTelemetry::Span.new(trace.trace_id, SpinelTelemetry::Client.new_span_id, trace.trace_span_id,
+        span = SpinelTelemetry::Span.new(trace.trace_id, SpinelTelemetry::Client.new_span_id, parent_span_id(trace),
                                          "db.sql.query", sql, "auto.db.cybertrain",
                                          TelemetrySink.time_at(started_micros),
                                          TelemetrySink.time_at(started_micros + elapsed_micros))

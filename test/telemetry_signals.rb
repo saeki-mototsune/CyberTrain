@@ -5,6 +5,8 @@ require "cybertrain/telemetry"
 require "cybertrain/test"
 require "cybertrain/test/telemetry_receiver"
 require "cybertrain/middleware/request_logger"
+require "cybertrain/views"
+require "cybertrain/template/helpers"
 require_relative "support/log_capture"
 require_relative "support/schema_tables"
 require_relative "fixtures/gen_app/db/schema"
@@ -21,7 +23,8 @@ require_relative "fixtures/gen_app/app/models/post"
 # statement; with `profiles_sample_rate`, its profile in the same
 # envelope; and nothing at all while they are off. The request runs
 # through the sink's hooks, as Cybertrain::RequestLogger calls them, and
-# its SQL through a real SQLite connection. The envelopes' own shape is
+# its SQL through a real SQLite connection. The templates are an embedded
+# table's, rendered as a controller and a mailer render them (D220). The envelopes' own shape is
 # spinel-telemetry's, tested there. It links TLS (openssl) and SQLite
 # through FFI, so its snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
@@ -293,6 +296,207 @@ test "a sink that defines only request_finished and sql_ran is still called" do
   sink.request_completed(200, "html", 5)
   sink.statement_ran("SELECT 1", "Post Load", "sqlite", "app.sqlite3", 7, 9)
   assert_equal ["request 200 5", "sqlite SELECT 1 7 9"], sink.plain_seen
+end
+
+VIEW_SOURCES = {
+  "layouts/application.html.erb" => "<main><%= yield %></main>",
+  "posts/show.html.erb" => "<h1><%= post.title %></h1><%= render partial: 'comment', collection: post.comments %>",
+  "posts/_comment.html.erb" => "<p><%= comment.body %><%= render 'badge' %></p>",
+  "posts/_badge.html.erb" => "*",
+  "posts/broken.html.erb" => "<%= render 'fails' %>",
+  "posts/_fails.html.erb" => "<%= no_such_helper(1) %>",
+  "posts/many.html.erb" => "<%= render partial: 'item', collection: items %>",
+  "posts/_item.html.erb" => "<%= item %>",
+  "mailer/hello.text.erb" => "hello"
+}
+
+def connect_posts
+  DB.connect(":memory:")
+  DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+  Cybertrain::Views.configure_embedded(VIEW_SOURCES)
+  nil
+end
+
+def view_env
+  env = Cybertrain::Cast.empty_hash
+  env["__template_dir"] = "posts"
+  env
+end
+
+def render_page(name, env)
+  helpers = Cybertrain::Views.detached_helpers
+  Cybertrain::Views.configured_engine.render_with_layout(name, "layouts/application", env, helpers).to_s
+end
+
+# A post with two comments, as a request that finds it before it renders.
+def seeded_post
+  post = Post.create(title: "T", body: "b")
+  Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "a1")
+  Comment.create(post_id: post.id, seen_on: "2026-10-05", commenter: "bob", body: "a2")
+  post
+end
+
+# The sampled spans, "<op> <description> < <the parent's description>",
+# the transaction the parent `-`.
+def span_tree(envs)
+  env = transaction_envelope(envs)
+  names = { env.envelope_item_field(0, "contexts.trace.span_id") => "-" }
+  out = Array.new(0) { "" }
+  i = 0
+  while true
+    op = env.envelope_item_field(0, "spans.#{i}.op")
+    break if op.empty?
+
+    text = env.envelope_item_field(0, "spans.#{i}.description")
+    text = "sql" if op == "db.sql.query"
+    names[env.envelope_item_field(0, "spans.#{i}.span_id")] = text
+    parent = env.envelope_item_field(0, "spans.#{i}.parent_span_id")
+    out << "#{op} #{text} < #{names.key?(parent) ? names[parent] : "missing"}"
+    i += 1
+  end
+  out
+end
+
+def request_rendering_post
+  sink = Cybertrain.trace_sink
+  post = seeded_post
+  sink.request_started("GET", "/posts/1", sink.sink_micros)
+  env = view_env
+  env["post"] = post
+  html = render_page("posts/show", env)
+  Cybertrain::Views.render_mailer_view("mailer/hello.text.erb", Cybertrain::Cast.empty_hash, "")
+  sink.request_finished(200, 12_000)
+  html
+end
+
+test "traces: a span per template, inside the template that rendered it, with its SQL inside it" do
+  receiver = collector
+  connect_posts
+  Cybertrain.config.traces_sample_rate = 1.0
+  LogCapture.during do
+    LogCapture.scoped(request_scope) do
+      assert_equal "<main><h1>T</h1><p>a1*</p><p>a2*</p></main>", request_rendering_post
+    end
+  end
+  envs = arrived(receiver, 1.0)
+  assert_equal [
+    "template.render_template.action_view posts/show.html.erb < -",
+    "db.sql.query sql < posts/show.html.erb",
+    "template.render_partial.action_view posts/_comment.html.erb < posts/show.html.erb",
+    "template.render_partial.action_view posts/_badge.html.erb < posts/_comment.html.erb",
+    "template.render_partial.action_view posts/_comment.html.erb < posts/show.html.erb",
+    "template.render_partial.action_view posts/_badge.html.erb < posts/_comment.html.erb",
+    "template.render_layout.action_view layouts/application.html.erb < -",
+    "template.render_template.action_view mailer/hello.text.erb < -"
+  ], span_tree(envs)
+  env = transaction_envelope(envs)
+  assert_equal "auto.template.cybertrain", env.envelope_item_field(0, "spans.0.origin")
+  assert_equal "auto.db.cybertrain", env.envelope_item_field(0, "spans.1.origin")
+end
+
+def request_breaking
+  sink = Cybertrain.trace_sink
+  sink.request_started("GET", "/broken", sink.sink_micros)
+  got = ""
+  begin
+    render_page("posts/broken", view_env)
+  rescue Cybertrain::Template::RuntimeError => e
+    got = e.class.name
+  end
+  DB.with { |c| c.execute("SELECT 1 AS one") }
+  sink.request_finished(500, 12_000)
+  got
+end
+
+test "a template that raises closes its spans: what runs after is the request's again" do
+  receiver = collector
+  connect_posts
+  Cybertrain.config.traces_sample_rate = 1.0
+  LogCapture.during do
+    LogCapture.scoped(request_scope) do
+      assert_equal "Cybertrain::Template::RuntimeError", request_breaking
+    end
+  end
+  assert_equal [
+    "template.render_template.action_view posts/broken.html.erb < -",
+    "template.render_partial.action_view posts/_fails.html.erb < posts/broken.html.erb",
+    "db.sql.query sql < -"
+  ], span_tree(arrived(receiver, 1.0))
+end
+
+def request_with_many
+  sink = Cybertrain.trace_sink
+  items = Array.new(0) { [nil, 0, 0.0, "", true][0] }
+  i = 0
+  while i < 300
+    items << i
+    i += 1
+  end
+  sink.request_started("GET", "/many", sink.sink_micros)
+  env = view_env
+  env["items"] = items
+  render_page("posts/many", env)
+  DB.with { |c| c.execute("SELECT 1 AS one") }
+  sink.request_finished(200, 12_000)
+  nil
+end
+
+test "a large collection takes at most 200 of a trace's spans, and its layout and SQL keep theirs" do
+  receiver = collector
+  connect_posts
+  Cybertrain.config.traces_sample_rate = 1.0
+  LogCapture.during { LogCapture.scoped(request_scope) { request_with_many } }
+  tree = span_tree(arrived(receiver, 1.0))
+  assert_equal 203, tree.size
+  assert_equal "template.render_partial.action_view posts/_item.html.erb < posts/many.html.erb", tree[200]
+  assert_equal "template.render_layout.action_view layouts/application.html.erb < -", tree[201]
+  assert_equal "db.sql.query sql < -", tree[202]
+end
+
+# A page of 100 ms holding a partial of 60 ms, whose statement took 50,
+# and a layout of 7, through the hooks, as the interpreter calls them.
+def request_with_times
+  sink = Cybertrain.trace_sink
+  sink.request_started("GET", "/", 0)
+  sink.statement_ran("SELECT 0", "", "sqlite", "", 0, 3_000)
+  sink.render_started("posts/show.html.erb", 0)
+  sink.render_started("posts/_comment.html.erb", 0)
+  sink.statement_ran("SELECT 1", "", "sqlite", "", 0, 50_000)
+  sink.render_finished(60_000)
+  sink.render_finished(100_000)
+  sink.render_started("layouts/application.html.erb", 0)
+  sink.render_finished(7_000)
+  sink.request_finished(200, 120_000)
+  nil
+end
+
+def summary_of(receiver)
+  Cybertrain.config.telemetry_logs = true
+  LogCapture.during { LogCapture.scoped(request_scope) { yield } }
+  arrived(receiver, 1.0)
+end
+
+test "view_runtime_ms counts a nested template once and leaves its SQL to db_runtime_ms" do
+  receiver = collector
+  envs = summary_of(receiver) { request_with_times }
+  assert_equal "57", record_field(envs, "request", "attributes.view_runtime_ms.value")
+  assert_equal "double", record_field(envs, "request", "attributes.view_runtime_ms.type")
+  assert_equal "53", record_field(envs, "request", "attributes.db_runtime_ms.value")
+end
+
+test "a request that renders no template has no view_runtime_ms, and a render outside one is not observed" do
+  receiver = collector
+  connect_posts
+  Cybertrain.config.telemetry_logs = true
+  refute Cybertrain.trace_sink.observes_renders?
+  assert_equal "*", Cybertrain::Views.render_partial("posts/badge")
+  envs = summary_of(receiver) do
+    sink = Cybertrain.trace_sink
+    sink.request_started("GET", "/", sink.sink_micros)
+    sink.request_finished(200, 1_000)
+  end
+  assert_equal "200", record_field(envs, "request", "attributes.status.value")
+  assert_equal "", record_field(envs, "request", "attributes.view_runtime_ms.type")
 end
 
 test "a request's summary is logged at warn for a 4xx and error for a 5xx" do

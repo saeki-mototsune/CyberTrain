@@ -9,6 +9,7 @@ require "cybertrain/html"
 require "cybertrain/errors"
 require "cybertrain/params"
 require "cybertrain/model"
+require "cybertrain/trace_sink"
 require "cybertrain/template/ast"
 require "cybertrain/template/inode"
 require "cybertrain/template/limits"
@@ -107,7 +108,11 @@ module Cybertrain
       end
 
       # Renders template into a fresh String. Re-entrant: a helper rendering
-      # a partial calls render again on the same interpreter.
+      # a partial calls render again on the same interpreter. Every
+      # template a program renders comes through here (pages, layouts,
+      # partials, components, mailer views), so this is where the telemetry
+      # sink is told of them (docs/design.md D220): one question to it when
+      # it observes none.
       def render(template, env)
         # Checked before anything is saved or changed, so the raise leaves
         # @depth/@name/@out untouched. @name is still the calling template
@@ -125,10 +130,18 @@ module Cybertrain
         @out = String.new
         @escape = !template.name.end_with?(".text.erb")
         @depth = @depth + 1
+        sink = Cybertrain.trace_sink
+        observed = sink.observes_renders?
+        mono = 0
+        if observed
+          sink.render_started(template.name, sink.sink_micros)
+          mono = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond)
+        end
         begin
           exec_nodes(template.nodes, env)
           result = @out
         ensure
+          sink.render_finished(Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono) if observed
           @depth = @depth - 1
           @name = saved_name
           @digest = saved_digest
