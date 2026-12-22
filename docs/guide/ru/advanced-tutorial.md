@@ -1,5 +1,5 @@
 ---
-source_sha256: 21913fa7c8665ff6d5be28e8e275ef285f048a93d485e5c9493722d6acb60dd3
+source_sha256: 9948840bad9480b1e18083196c5bbcdd70fab65ebd75bfa1becc545dd9183b10
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -521,8 +521,8 @@ class ArticlesController < ApplicationController
 > `password=`, `authenticate` и
 > `User.authenticate_by(email_address:, password:)`. Пароли
 > хеширует `Cybertrain::Password` — PBKDF2-HMAC-SHA256 на Ruby, по умолчанию 100
-> 000 итераций (около 0,2 с в скомпилированном виде): для bcrypt бинарнику
-> пришлось бы линковать C-библиотеку. Стоимость повышается строкой
+> 000 итераций (около 0,2 с в скомпилированном виде): дайджесты bcrypt,
+> записанные приложением Rails, тоже проверяются, но новые не создаются. Стоимость повышается строкой
 > `Cybertrain::Password.iterations = 600_000` в `config/app.rb`;
 > `User#authenticate` заново хеширует пароль каждого пользователя при его входе.
 

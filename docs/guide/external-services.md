@@ -71,7 +71,7 @@ deadline and refuses destinations that are not public:
   `Cybertrain::Mailer` dials the same way.
 - **TLS** is the openssl package's: `VERIFY_PEER` against the operating
   system's trust store (`SSL_CERT_FILE` / `SSL_CERT_DIR` point it
-  elsewhere; the package has no `X509::Store` for a custom one), host-name
+  elsewhere; the client takes no store of its own), host-name
   checking, SNI, TLS 1.2 or newer. An https URL needs a host name: an IP
   address does not match a certificate's name. Without `require
   "cybertrain/net/tls"`, an https request raises `HttpClient::TLSError`

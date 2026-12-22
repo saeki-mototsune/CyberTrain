@@ -49,9 +49,19 @@ an ahead-of-time Ruby compiler. That shapes everything about working on it:
   passing (`cybertrain test` there). Say in the pull request which compiled
   tests you ran.
 - **Every design decision is written down.** [docs/design.md](docs/design.md)
-  records what was decided, what was rejected and why. Read the
-  relevant section before changing a behaviour, and update it when a
-  decision changes. [README.md](README.md) explains the framework to its
+  records how the framework behaves now. Read the relevant section before
+  changing a behaviour, and keep to these when you write in it:
+  - An entry describes the present: what the framework does, the files that
+    do it and the tests that pin it. Dates, measurements, rejected
+    alternatives and plans go in the pull request.
+  - A change edits every entry it overtakes, in the same pull request,
+    instead of adding a later entry that contradicts an earlier one. The
+    same goes for a comment or a guide that says something is not available.
+  - A compiler limit links to its item in
+    [docs/spinel-feedback.md](docs/spinel-feedback.md), or to its rule in
+    `spikes/NOTES.md`, instead of restating the limit as permanent.
+
+  [README.md](README.md) explains the framework to its
   users and [docs/guide/template-language.md](docs/guide/template-language.md) the
   template grammar.
 - **Generated code is committed.** `spin` has no build hooks, so

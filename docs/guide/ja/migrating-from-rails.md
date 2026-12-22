@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # Rails からの移行
 
@@ -27,7 +27,7 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 <!-- list: points -->
 - CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行中のメソッドから呼ぶ `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
 - データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
-- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロード、そして cybertrain-rails のプロキシ越しの WebSocket です。
+- Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロードです。
 
 ## 段階移行
 
@@ -74,6 +74,8 @@ end
 
 パスはそのまま転送されるので、CyberTrain アプリケーション自身の `config/routes.rb` は同じパスを書きます（`resources :articles`）。`cybertrain` のルートは Rails のルートなので、`bin/rails routes` に表示され、そこへリンクする Rails のビューのためのパスヘルパー（`articles_path`）があり、`scope` や Rails の `constraints` の中でも使えます。
 
+ライブ更新を受け取るページ（[リアルタイム](realtime.md)）には、ストリームのエンドポイントのルートも必要です：`cybertrain "/cybertrain/stream"`。プロキシは Server-Sent Events をそのままストリームで通し、WebSocket の接続を中継します（Puma など `rack.hijack` に対応したサーバーの場合）。開いている `EventSource` は、ページが開いている間 Rails サーバーのスレッドを 1 つ占有しますが、開いている WebSocket は占有しません。
+
 ### データベースを共有する
 
 `config.cybertrain.database = :primary`（ジェネレーターが書きます）があると、CyberTrain のサーバーと gem の rake タスクは Rails の `config/database.yml` のデータベースを使います。スキーマは Rails が持ちます。マイグレーションはこれまでどおり Rails で書き、CyberTrain はその結果を読みます。
@@ -101,7 +103,7 @@ bin/rails db:schema:dump
 
 ### サインインしたユーザーを渡す
 
-CyberTrain アプリケーションは自分の Cookie とシークレットを持つので、Rails のセッションは読めません。ほかの Rails のルートと同じようにルートを Rails で守り、CyberTrain が誰として動くべきかをヘッダーで送ります：
+CyberTrain アプリケーションは自分の Cookie とシークレットを持つので、Rails のセッション Cookie は開けません。ほかの Rails のルートと同じようにルートを Rails で守り、CyberTrain が誰として動くべきかをヘッダーで送ります：
 
 ```ruby config/routes.rb（抜粋）
 authenticate :user do                   # Devise。または constraints ブロック
@@ -119,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # Rails が送らなかったときは ""
 ```
 
-プロキシはブラウザーが送った同じ名前のヘッダーを捨てるので、値は Rails 自身のものです。ただしそれは、CyberTrain のポートに届くのが Rails だけである間に限ります（ポートは 127.0.0.1 で待ち受けます）。データベースを共有している間は、`app/ctrain` で `cybertrain generate authentication` を実行しないでください。Rails の `users` と `sessions` のテーブルがすでにあります。
+プロキシはブラウザーが送った同じ名前のヘッダーを捨てるので、値は Rails 自身のものです。ただしそれは、CyberTrain のポートに届くのが Rails だけである間に限ります（ポートは 127.0.0.1 で待ち受けます）。
+
+移すコードがセッションの値をいくつも読むとき、または Rails 以外のものもそのポートに届くときは、セッションのキーそのものを渡します。Rails が値に署名し、gem のジェネレーターが `app/ctrain` に書く concern `RailsSession` は、Rails が署名したものだけを読みます：
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb（抜粋）
+include RailsSession                    # クラスの本体に書く
+
+user_id = rails_session["user_id"]      # アクションの中で。Rails が送らなかったときは ""
+```
+
+値は読み取り専用の String で、送られるのは並べたキーだけです。Devise のユーザー id のように Rails が計算する値と、自分で起動するサーバーに必要な鍵については、gem の README にあります。
+
+データベースを共有している間は、`app/ctrain` で `cybertrain generate authentication` を実行しないでください。Rails の `users` と `sessions` のテーブルがすでにあります。
 
 ### 両方をデプロイする
 

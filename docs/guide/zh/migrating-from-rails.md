@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # 从 Rails 迁移
 
@@ -27,7 +27,7 @@ source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 <!-- list: points -->
 - CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，不能在运行中的方法里调用 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
 - 数据库是 SQLite 或 MySQL 8.0。PostgreSQL 数据库既不能共享也不能接管：先把数据迁到这两者之一，或者把需要它的部分留在 Rails 里。
-- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `mount`、Active Storage 的变体和直接上传，以及经由 cybertrain-rails 代理的 WebSocket。
+- Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `mount`，以及 Active Storage 的变体和直接上传。
 
 ## 渐进迁移
 
@@ -74,6 +74,8 @@ end
 
 路径原样转发，所以 CyberTrain 应用自己的 `config/routes.rb` 写同样的路径（`resources :articles`）。由于 `cybertrain` 路由就是 Rails 路由，它会出现在 `bin/rails routes` 中，有供链接到它的 Rails 视图使用的路径辅助方法（`articles_path`），也能放在 `scope` 和 Rails 的 `constraints` 里。
 
+接收实时更新的页面（[实时](realtime.md)）还需要为流端点声明路由：`cybertrain "/cybertrain/stream"`。代理以流的方式传递 Server-Sent Events，并中继 WebSocket 连接（在 Puma 和其他支持 `rack.hijack` 的服务器上）。打开的 `EventSource` 在页面打开期间一直占用 Rails 服务器的一个线程；打开的 WebSocket 不占用线程。
+
 ### 共享数据库
 
 有了 `config.cybertrain.database = :primary`（生成器会写入），CyberTrain 服务器和 gem 的 rake 任务就使用 Rails 的 `config/database.yml` 中的数据库。schema 由 Rails 负责：照旧在 Rails 中编写迁移，让 CyberTrain 读取结果。
@@ -101,7 +103,7 @@ bin/rails db:schema:dump
 
 ### 传递已登录用户
 
-CyberTrain 应用有自己的 Cookie 和密钥，所以读不到 Rails 的会话。像保护其他 Rails 路由一样在 Rails 中保护这条路由，并通过请求头告诉 CyberTrain 它应代表哪个用户行事：
+CyberTrain 应用有自己的 Cookie 和密钥，所以打不开 Rails 的会话 Cookie。像保护其他 Rails 路由一样在 Rails 中保护这条路由，并通过请求头告诉 CyberTrain 它应代表哪个用户行事：
 
 ```ruby config/routes.rb（节选）
 authenticate :user do                   # Devise；或者一个 constraints 块
@@ -119,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # Rails 没有发送时为 ""
 ```
 
-代理会丢弃浏览器发送的同名请求头，所以这个值来自 Rails 本身，前提是只有 Rails 能访问 CyberTrain 的端口（它监听 127.0.0.1）。共享数据库期间，不要在 `app/ctrain` 中运行 `cybertrain generate authentication`：Rails 的 `users` 和 `sessions` 表已经存在。
+代理会丢弃浏览器发送的同名请求头，所以这个值来自 Rails 本身，前提是只有 Rails 能访问 CyberTrain 的端口（它监听 127.0.0.1）。
+
+如果要迁移的代码读取多个会话值，或者 Rails 以外的程序也能访问该端口，就直接转发会话的键。Rails 会为这些值签名，而 gem 的生成器写入 `app/ctrain` 的 concern `RailsSession` 只读取 Rails 签过名的内容：
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb（节选）
+include RailsSession                    # 写在类体中
+
+user_id = rails_session["user_id"]      # 在 action 中；Rails 没有发送时为 ""
+```
+
+这些值是只读的 String，并且只发送你列出的键。由 Rails 计算的值（例如 Devise 的用户 id），以及你自行启动的服务器所需的密钥，见 gem 的 README。
+
+共享数据库期间，不要在 `app/ctrain` 中运行 `cybertrain generate authentication`：Rails 的 `users` 和 `sessions` 表已经存在。
 
 ### 部署两者
 
