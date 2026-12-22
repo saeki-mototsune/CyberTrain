@@ -1,5 +1,7 @@
 require "cybertrain/feature_catalog"
+require "cybertrain/generator/code_view"
 require "cybertrain/generator/dialect"
+require "cybertrain/generator/source_text"
 
 module Cybertrain
   module Gen
@@ -23,6 +25,11 @@ module Cybertrain
     # a helper counts where Ruby would call it: a bare name (not after `.`,
     # `::`, `@` or `:`, nor a `name:` key), outside string literals and `#`
     # comments; inside a "#{...}" interpolation it counts.
+    #
+    # A `rate_limit` line of a controller or a controller concern is refused
+    # the same way without cybertrain/rate_limit (docs/design.md D219):
+    # Spinel compiles it against the no-op of ActiveSupport::Concern, with
+    # no warning, and the binary would limit nothing.
     module ViewRequires
       # Every refusal for the application at `root`, in file and line
       # order; empty when the views need nothing bin/NAME.rb lacks.
@@ -37,6 +44,7 @@ module Cybertrain
         return out unless File.file?(bin)
 
         loaded = loaded_subsystems(File.read(bin))
+        rate_limit_problems(root, name, out) unless loaded.include?("rate_limit")
         missing = Array.new(0) { "" }
         FeatureCatalog.view_helpers.each do |helper|
           missing << helper unless loaded.include?(FeatureCatalog.helper_subsystem(helper))
@@ -50,6 +58,22 @@ module Cybertrain
           end
         end
         out
+      end
+
+      # Appends a refusal for each `rate_limit` line under app/controllers.
+      # @return [nil]
+      def self.rate_limit_problems(root, name, out)
+        needs = FeatureCatalog.require_line("rate_limit")
+        SourceText.ruby_files("#{root}/app/controllers").each do |path|
+          CodeView.new(File.read(path)).codes.each_with_index do |code, i|
+            words = code.strip
+            next unless words.start_with?("rate_limit ") || words.start_with?("rate_limit(")
+
+            rel = path[root.length + 1, path.length].to_s
+            out << "#{rel}:#{i + 1}: rate_limit needs require \"#{needs}\" in bin/#{name}.rb"
+          end
+        end
+        nil
       end
 
       # spin.toml's [package] name; "" without one.

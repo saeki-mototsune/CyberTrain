@@ -1,7 +1,7 @@
 require "stringio"
 require "tmpdir"
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/db/sqlite_ddl"
 
 # Steps 1 and 2 of a bundled test (docs/design.md D82 and D83):

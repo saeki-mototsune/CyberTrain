@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: 29e38c33d4af6318155bcaa9a6c1cc00cdd63b7cabdf101541eba608c30a65a0
+source_sha256: f52365d76531956c17dc5e58f772c4d6936bd20c5ca67b60ab73790e7a8480a4
 ---
 # Тестирование приложения
 
@@ -133,12 +133,29 @@ cybertrain test -n /article/                            # тесты, в име�
 тест выполняет сам). Правила для этого файла — в разделе
 [Тестовая база данных](#the-test-database).
 
-Тестовая программа подключает `cybertrain`, то есть все подсистемы, что бы ни
-подключал `bin/<app>.rb`: `perform_enqueued_jobs`, `assert_emails`,
-`assert_broadcasts` и `Test::TelemetryReceiver` работают и в приложении на
-`cybertrain/core`, а код, который называет подсистему без её строки, проходит
-тесты и останавливается на `spin build`
-([Подсистемы](how-it-works.md#subsystems)).
+Тестовая программа подключает из фреймворка то же, что `bin/<app>.rb`,
+поэтому не компилирует подсистемы, которыми приложение не пользуется, а
+тест, дошедший до кода, который называет подсистему без её строки, падает
+с `NameError`, как упало бы приложение
+([Подсистемы](how-it-works.md#subsystems)). Код, до которого не доходит ни
+один тест, получает только предупреждение компилятора.
+Тестовые помощники подсистемы приходят вместе с её строкой, в
+`test/test_helper.rb` добавлять ничего не нужно:
+
+| Строка в `bin/<app>.rb` | Тестовые помощники |
+| --- | --- |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | помощники двух строк выше, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/telemetry` | `Test::TelemetryReceiver` |
+
+Тест, который использует помощник без этой строки, отклоняется до всякой
+компиляции:
+`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`.
+У приложения на `cybertrain` есть все помощники, как и у приложения, в
+`bin/<app>.rb` которого нет ни одной входной строки фреймворка, которую
+gen мог бы прочитать.
 
 Программа готовит тестовое окружение, как в Rails, если только
 `config/app.rb` не задаёт то же самое сам: защита от подделки запросов
@@ -967,7 +984,7 @@ end
 строка появится среди строк тестов.
 
 Отчёты об ошибках идут в `Cybertrain::Test::TelemetryReceiver` — сборщик на
-`127.0.0.1`, который загружает `cybertrain/test_help`. `cybertrain test`
+`127.0.0.1`, который приходит со строкой `cybertrain/telemetry`. `cybertrain test`
 игнорирует экспортированный DSN, поэтому тест присваивает его сам и потом
 возвращает прежний. Пример запускает `NotifyCommentJob` из examples/blog,
 который ищет комментарий через `Comment.find` и отбрасывает задачу по
@@ -1139,7 +1156,8 @@ Cybertrain::Test.run!
 `cybertrain test` тесты файла выполняются вместе с остальными, после
 очистки и фикстур, а `run!` ничего не делает. Под `spin test` никто не
 загружает приложение для файла, поэтому такой файл загружает его сам и
-фикстур не использует. `Cybertrain::Test::Client` управляет приложением с
+фикстур не использует; помощники подсистем там тоже не загружаются, поэтому
+файл, которому они нужны, добавляет `require "cybertrain/test_help/all"`. `Cybertrain::Test::Client` управляет приложением с
 хранилищем cookie, включая CSRF (`client.get`, `client.post(path, fields,
 headers)`, `client.follow_redirect!`, `client.response` и формы с двумя
 аргументами `assert_response res, :ok` и `assert_redirected_to res, path`).

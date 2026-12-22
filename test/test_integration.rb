@@ -14,7 +14,7 @@
 # `get "/remember"`) booted the way gen/tests.rb boots one. Application#boot
 # links SQLite through FFI, so this runs compiled only (NOTES rule 23).
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/bundle"
 
 # The articles' titles and bodies; an article's id is its index + 1.

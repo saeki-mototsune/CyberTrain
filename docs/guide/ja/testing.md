@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 29e38c33d4af6318155bcaa9a6c1cc00cdd63b7cabdf101541eba608c30a65a0
+source_sha256: f52365d76531956c17dc5e58f772c4d6936bd20c5ca67b60ab73790e7a8480a4
 ---
 # アプリをテストする
 
@@ -85,7 +85,17 @@ cybertrain test -n /article/                            # 名前に "article" �
 
 `cybertrain test` は、`./build/bin/gen` が最新であるあいだはそれを実行します。そのコンパイル元のファイルが変わったときは、Fluxpinel が入っていれば（`cybertrain setup --fluxpinel`、または `CYBERTRAIN_FLUXPINEL`）、代わりに `bin/gen.rb` を Fluxpinel で実行し、バイナリはそのままにします。入っていなければ、`build/bin/gen` を実行する CLI のどのコマンドとも同じく、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によって gen をビルドします（`CYBERTRAIN_GEN=compiled` なら常にこちらです）。`cybertrain server` の CRuby プレビューは、代わりに `bin/gen.rb` を CRuby で実行します。gen が `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` と `test/application_system_test_case.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（`gen/tests.rb` がテストより前に読み込む）と `test/fixtures/` にはテストはありません。プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
 
-テストのプログラムは、`bin/<app>.rb` が何を require していても、`cybertrain`、つまりすべてのサブシステムを require します。そのため `perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver` は `cybertrain/core` のアプリケーションでも動きます。一方、サブシステムをその行なしで名指しするコードは、テストには通り、`spin build` で止まります（[サブシステム](how-it-works.md#subsystems)）。
+テストのプログラムは、`bin/<app>.rb` がフレームワークから require しているものを require します。そのため、アプリケーションが使わないサブシステムはコンパイルされず、サブシステムをその行なしで名指しするコードに届いたテストは、アプリケーションと同じく `NameError` で失敗します（[サブシステム](how-it-works.md#subsystems)）。どのテストも届かないコードには、コンパイラーの警告だけが出ます。サブシステムのテストヘルパーはその行と一緒に入り、`test/test_helper.rb` に足すものはありません：
+
+| `bin/<app>.rb` の行 | テストヘルパー |
+| --- | --- |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | 上の 2 行のものと `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/telemetry` | `Test::TelemetryReceiver` |
+
+行のないヘルパーを使うテストは、何かをコンパイルする前に拒否されます：`test/models/user_test.rb:9: assert_emails needs require "cybertrain/mailer" in bin/blog.rb`。`cybertrain` のアプリケーションにはすべてのヘルパーがあり、gen が読めるフレームワークのエントリーの行が `bin/<app>.rb` にないアプリケーションも同じです。
 
 プログラムは、`config/app.rb` が自分で同じことを設定していない限り、Rails と同じようにテスト環境を整えます：リクエスト偽造対策は無効、リクエストのログは出さず（レベル `:none`。エラーの行は出ます）、ログの行はテキスト（エクスポートされた `CYBERTRAIN_LOG_FORMAT` は読みません）、エラー報告はコレクターに送らず（エクスポートされた `CYBERTRAIN_TELEMETRY_DSN` は空にします）、メールは `Mailer.deliveries` に保持し（`:test`）、`force_ssl` は無効（テストでは変数 `CYBERTRAIN_MAIL_DELIVERY_METHOD` と `CYBERTRAIN_FORCE_SSL` は、不正な値でも読まれません）、アップロードは `tmp/test_uploads/` に書かれて実行のたびに空になり、ホストの検査は行いません（`CYBERTRAIN_HOSTS` を export しても有効になりません）。`*_url` ヘルパーのホストである `www.example.com` は常に許可されたホストです。
 
@@ -552,7 +562,7 @@ end
 
 行頭の時刻は実行のたびに変わるので（比べるなら `freeze_time` で止めます）、その後ろ、つまりレベル、タグ、メッセージを比べます。アプリケーションのリクエストログはテストでは出ませんが（`log_level :none`）、失敗したジョブの `ERROR` の行はそれでも書かれます。失敗するジョブを実行するテストは上のようにロガーを捕まえます。そうしないと、その行がテストの行の間に出ます。
 
-エラー報告は `Cybertrain::Test::TelemetryReceiver` に届きます。これは `cybertrain/test_help` が読み込む `127.0.0.1` 上のコレクターです。`cybertrain test` はエクスポートされた DSN を無視するので、テストが DSN を代入し、後で戻します。この例は examples/blog の `NotifyCommentJob` を動かします。これはコメントを `Comment.find` で探し、コメントがなくなっていると `Cybertrain::RecordNotFound` でジョブを破棄します（[Retries and discards](background-and-operations.md#retries-and-discards)）。チュートリアルのジョブはログを出すだけなので、先にその `Comment.find` と `discard_on Cybertrain::RecordNotFound` を足してください：
+エラー報告は `Cybertrain::Test::TelemetryReceiver` に届きます。これは `cybertrain/telemetry` の行と一緒に入る `127.0.0.1` 上のコレクターです。`cybertrain test` はエクスポートされた DSN を無視するので、テストが DSN を代入し、後で戻します。この例は examples/blog の `NotifyCommentJob` を動かします。これはコメントを `Comment.find` で探し、コメントがなくなっていると `Cybertrain::RecordNotFound` でジョブを破棄します（[Retries and discards](background-and-operations.md#retries-and-discards)）。チュートリアルのジョブはログを出すだけなので、先にその `Comment.find` と `discard_on Cybertrain::RecordNotFound` を足してください：
 
 ```ruby test/integration/error_reporting_test.rb
 require "test_helper"
@@ -646,7 +656,7 @@ end
 Cybertrain::Test.run!
 ```
 
-トップレベルの `setup do` と `teardown do` は、そのファイルの各テストの前後に実行されます。`cybertrain spin test` は各 `test/*.rb` を別々のプログラムにコンパイルし、出力を `test/<name>.rb.expected` と比べます。そこではテーブルを空にすることもフィクスチャもなく（どちらも gen のテーブルの一覧が要ります）、`Cybertrain::Test.run!` がファイルのテストを実行します。`cybertrain test` では、ファイルのテストはテーブルを空にしてフィクスチャを入れたあとにほかのテストと一緒に実行され、`run!` は何もしません。`spin test` ではそのファイルのためにアプリケーションを起動するものがないので、そのようなファイルは自分で起動し、フィクスチャは使いません。`Cybertrain::Test::Client` は cookie jar を持ち、CSRF も含めてアプリケーションを操作します（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`、引数 2 つの `assert_response res, :ok` と `assert_redirected_to res, path`）。SQLite に触れるテストのスナップショットはコンパイル済みのバイナリから取ります：フレームワークのチェックアウトでは `script/regen-snapshot test/<name>.rb`、または `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
+トップレベルの `setup do` と `teardown do` は、そのファイルの各テストの前後に実行されます。`cybertrain spin test` は各 `test/*.rb` を別々のプログラムにコンパイルし、出力を `test/<name>.rb.expected` と比べます。そこではテーブルを空にすることもフィクスチャもなく（どちらも gen のテーブルの一覧が要ります）、`Cybertrain::Test.run!` がファイルのテストを実行します。`cybertrain test` では、ファイルのテストはテーブルを空にしてフィクスチャを入れたあとにほかのテストと一緒に実行され、`run!` は何もしません。`spin test` ではそのファイルのためにアプリケーションを起動するものがないので、そのようなファイルは 自分で起動し、フィクスチャは使いません。サブシステムのヘルパーも読み込まれないので、そこで使うファイルは `require "cybertrain/test_help/all"` を足します。`Cybertrain::Test::Client` は cookie jar を持ち、CSRF も含めてアプリケーションを操作します（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`、引数 2 つの `assert_response res, :ok` と `assert_redirected_to res, path`）。SQLite に触れるテストのスナップショットはコンパイル済みのバイナリから取ります：フレームワークのチェックアウトでは `script/regen-snapshot test/<name>.rb`、または `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
 
 ## 別のテストスイートからサーバーを動かす
 

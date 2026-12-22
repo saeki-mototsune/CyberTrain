@@ -7,7 +7,7 @@
 # Needs Chrome or Chromium (CYBERTRAIN_CHROME, or on PATH). Application#boot
 # links SQLite through FFI, so this runs compiled only (NOTES rule 23).
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/bundle"
 require "cybertrain/test/system"
 

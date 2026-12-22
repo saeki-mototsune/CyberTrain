@@ -1,0 +1,164 @@
+require "cybertrain/feature_catalog"
+require "cybertrain/generator/code_view"
+require "cybertrain/generator/dialect"
+require "cybertrain/generator/manifest"
+require "cybertrain/generator/source_text"
+require "cybertrain/generator/view_requires"
+
+module Cybertrain
+  module Gen
+    # What gen/tests.rb requires of the framework (docs/design.md D219):
+    # the lines of bin/NAME.rb, so that the test program compiles what the
+    # application compiles and a missing subsystem line fails the test that
+    # reaches the subsystem, and the test helpers of the subsystems those lines load
+    # (cybertrain/test_help/<line>). A require cannot depend on another at
+    # run time under Spinel, so gen writes each line.
+    #
+    # bin/NAME.rb is read as Dialect reads it. Without the file, or
+    # with none of the four entries in it (its requires are in a file it
+    # loads), gen cannot tell what the application compiles: the
+    # program requires everything, as every one did before.
+    module TestRequires
+      # The subsystems that have test helpers, in the order their files are
+      # required: [name, what a test names of them, the other files that
+      # define those].
+      HELPERS = [
+        ["rate_limit", "", ""],
+        ["jobs", "assert_enqueued_jobs assert_no_enqueued_jobs assert_enqueued_with perform_enqueued_jobs clear_enqueued_jobs",
+         "cybertrain/test/jobs cybertrain/test/mail cybertrain/test/mail/later"],
+        ["mailer", "assert_emails assert_no_emails ActionMailer::TestCase",
+         "cybertrain/test/mail cybertrain/test/mail/deliveries cybertrain/test/mail/later"],
+        ["mailer/later", "assert_enqueued_emails assert_no_enqueued_emails assert_enqueued_email_with",
+         "cybertrain/test/mail cybertrain/test/mail/later"],
+        ["streams", "assert_broadcasts assert_no_broadcasts assert_turbo_stream", "cybertrain/test/broadcasts"],
+        ["telemetry", "TelemetryReceiver", "cybertrain/test/telemetry_receiver"]
+      ].freeze
+
+      HELP = "cybertrain/test_help".freeze
+
+      # The specs gen/tests.rb requires, in order: the framework's, then
+      # cybertrain/test_help and the subsystems' helpers.
+      # @param root [String]
+      # @param dialect [Cybertrain::Gen::Dialect::Spec]
+      # @return [Array<String>]
+      def self.program_specs(root, dialect)
+        out = bin_specs(root)
+        whole = out.empty? || out.include?(FeatureCatalog::EVERYTHING) || out.include?(FeatureCatalog::EVERYTHING_MYSQL)
+        out << dialect.entry if out.empty?
+        out << HELP
+        if whole
+          out << "#{HELP}/all"
+          return out
+        end
+        loaded = loaded_names(root, out)
+        HELPERS.each { |row| out << "#{HELP}/#{row[0]}" if loaded.include?(row[0]) }
+        out
+      end
+
+      # What bin/NAME.rb requires of the framework; empty when it is
+      # missing or requires no entry.
+      # @return [Array<String>]
+      def self.bin_specs(root)
+        none = Array.new(0) { "" }
+        name = ViewRequires.package_name(root)
+        return none if name.empty?
+
+        bin = "#{root}/bin/#{name}.rb"
+        return none unless File.file?(bin)
+
+        specs = Dialect.framework_requires(File.read(bin))
+        specs.any? { |spec| Dialect.entry?(spec) } ? specs : none
+      end
+
+      # The subsystems the application has: those bin/NAME.rb's `specs`
+      # load, and those gen/app.rb's own requires do.
+      # @return [Array<String>]
+      def self.loaded_names(root, specs)
+        out = Array.new(0) { "" }
+        specs.each { |spec| FeatureCatalog.loaded_by(spec).each { |s| out << s } }
+        Manifest.framework_specs(root).each { |spec| FeatureCatalog.loaded_by(spec).each { |s| out << s } }
+        out
+      end
+
+      # The first use, in a test file, of a helper whose subsystem the
+      # application does not load, as a refusal: `test/a_test.rb:4:
+      # assert_emails needs require "cybertrain/mailer" in bin/shop.rb`. ""
+      # for none. A helper the tests define themselves, or whose file they
+      # require, is theirs.
+      # @param root [String]
+      # @param files [Array<Cybertrain::Gen::TestFile>]
+      # @return [String]
+      def self.missing_helper(root, files)
+        specs = bin_specs(root)
+        return "" if specs.empty?
+
+        loaded = loaded_names(root, specs)
+        rows = Array.new(0) { ["", "", ""] }
+        HELPERS.each { |row| rows << row unless row[1].empty? || loaded.include?(row[0]) }
+        return "" if rows.empty?
+
+        views = Array.new(0) { CodeView.new("") }
+        required = Array.new(0) { "" }
+        files.each do |f|
+          text = File.read("#{root}/#{f.test_path}")
+          views << CodeView.new(text)
+          Dialect.framework_requires(text).each { |spec| required << spec }
+        end
+        words = Array.new(0) { "" }
+        needs = Array.new(0) { "" }
+        rows.each do |row|
+          next if row[2].split(" ").any? { |file| required.include?(file) }
+          next if required.include?("#{HELP}/#{row[0]}") || required.include?("#{HELP}/all")
+
+          row[1].split(" ").each do |word|
+            next if defined_in?(views, word)
+
+            words << word
+            needs << FeatureCatalog.require_line(row[0])
+          end
+        end
+        files.each_with_index do |f, k|
+          views[k].codes.each_with_index do |code, i|
+            words.each_with_index do |word, w|
+              next unless names?(code, word)
+
+              bin = "bin/#{ViewRequires.package_name(root)}.rb"
+              return "#{f.test_path}:#{i + 1}: #{word} needs require \"#{needs[w]}\" in #{bin}"
+            end
+          end
+        end
+        ""
+      end
+
+      # Whether a test file defines the method `word`.
+      # @param views [Array<Cybertrain::Gen::CodeView>]
+      # @return [Boolean]
+      def self.defined_in?(views, word)
+        views.any? do |view|
+          view.codes.any? { |code| code.strip.start_with?("def ") && names?(code, word) }
+        end
+      end
+
+      # Whether a line of code names `word`: whole, and for a method not
+      # after a `.` or as a symbol or a key.
+      # @return [Boolean]
+      def self.names?(code, word)
+        constant = word[0] >= "A" && word[0] <= "Z"
+        from = 0
+        while from < code.length
+          at = code.index(word, from)
+          return false if at.nil?
+
+          before = at.zero? ? " " : code[at - 1].to_s
+          stop = at + word.length
+          after = stop < code.length ? code[stop].to_s : " "
+          from = stop
+          next if SourceText.word_char?(before) || SourceText.word_char?(after)
+          return true if constant
+          return true unless ".:@$".include?(before) || after == ":" || after == "?" || after == "!"
+        end
+        false
+      end
+    end
+  end
+end

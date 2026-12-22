@@ -1,5 +1,5 @@
 require "cybertrain/mysql"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/bundle_mysql"
 require_relative "support/tables"
 

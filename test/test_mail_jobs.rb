@@ -2,7 +2,7 @@ ENV["CYBERTRAIN_ENV"] = "test"
 ENV.delete("CYBERTRAIN_MAIL_DELIVERY_METHOD")
 require "stringio"
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/smtp_receiver"
 
 # Mail and jobs in tests (docs/design.md D84):

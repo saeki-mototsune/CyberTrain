@@ -2,7 +2,7 @@ require "json"
 require "stringio"
 require "cybertrain"
 require "cybertrain/websocket"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/websocket_receiver"
 require_relative "support/log_capture"
 

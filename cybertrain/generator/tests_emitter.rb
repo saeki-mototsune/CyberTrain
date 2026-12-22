@@ -3,6 +3,7 @@ require "cybertrain/generator/code_view"
 require "cybertrain/generator/test_scan"
 require "cybertrain/generator/models_emitter"
 require "cybertrain/generator/dialect"
+require "cybertrain/generator/test_requires"
 
 module Cybertrain
   module Gen
@@ -22,8 +23,9 @@ module Cybertrain
     # `spin test` keep working and `cybertrain test` fails with it: a
     # top-level `def` or constant defined in two bundled files (they would
     # merge into one in one program), a top-level `def render_inline` that
-    # would replace the framework's, and the block forms that are not
-    # offered.
+    # would replace the framework's, the block forms that are not
+    # offered, and a test helper of a subsystem bin/NAME.rb does not
+    # require (TestRequires.missing_helper).
     module TestsEmitter
       PATH = "gen/tests.rb".freeze
       HEADER = "# gen/tests.rb: every test of the application in one program, compiled and run by\n" \
@@ -52,12 +54,8 @@ module Cybertrain
         out << "ENV[\"CYBERTRAIN_ENV\"] = \"test\"\n"
         out << "ENV.delete(\"CYBERTRAIN_DATABASE\")\n"
         out << "ENV[\"CYBERTRAIN_DATABASE\"] = ENV[\"CYBERTRAIN_TEST_DATABASE\"].to_s unless ENV[\"CYBERTRAIN_TEST_DATABASE\"].to_s.empty?\n"
-        # Every subsystem, whatever bin/<app>.rb requires: the test helpers
-        # of jobs, mail and streams (cybertrain/test_help) need theirs, and
-        # an application on cybertrain/core runs its tests unchanged
-        # (docs/design.md D85).
-        out << "require \"#{dialect.entry}\"\n"
-        out << "require \"cybertrain/test_help\"\n"
+        # What bin/<app>.rb requires, and the test helpers of its subsystems.
+        TestRequires.program_specs(root, dialect).each { |spec| out << "require \"#{spec}\"\n" }
         out << "require \"#{dialect.test_bundle}\"\n"
         out << "require_relative \"../config/app\"\n"
         # D19's guard before anything of the application's tests loads (a
@@ -232,7 +230,8 @@ module Cybertrain
 
       # Why the bundle cannot be built ("" when it can): a top-level `def`
       # or constant defined in two bundled files, then a block form that is
-      # not offered, each as "<path>:<line>: ...".
+      # not offered, then a helper of a subsystem the application lacks,
+      # each as "<path>:<line>: ...".
       # @return [String]
       def self.refusal(root, files)
         problem = duplicate(files)
@@ -253,7 +252,7 @@ module Cybertrain
 
           k += 1
         end
-        ""
+        TestRequires.missing_helper(root, files)
       end
 
       # A top-level `test`, `setup` or `teardown` in the helper or a support

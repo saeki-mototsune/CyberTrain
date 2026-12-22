@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 4e249c1662525bff025fd1c5b361d9c5dae8c139c016a987f1633046bc714d4e
 ---
 # 升级
 
@@ -181,6 +181,12 @@ git grep -in sentry
 - 最需要留意的是环境变量，因为没有任何东西会拒绝旧变量：只设置了 `CYBERTRAIN_SENTRY_DSN` 时，应用照常启动，但不发送任何错误报告。请在生产环境读取它的每个地方改名：部署的机密（`config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）、主机自身的环境，以及 `.env`。`git grep` 看不到后两处。
 - 在 0.7 中，当旧变量已设置而 `telemetry_dsn` 为空时，除 test 环境外，启动时会在日志中写一条警告：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。日志不会写出变量的值。这条警告只保留一个次版本。
 - 在 Ruby 的名字中，只有已移除的 `require` 会使构建停止。方法和常量可以通过编译，使用它们的那一行在执行时抛出 `NoMethodError` 或 `NameError`：对 `config/app.rb` 中的 `c.sentry_dsn = ...` 来说，就是应用启动时。请直接搜索它们，不要等到出错。
+
+### 从 0.6：测试
+
+测试程序现在只 require `bin/<app>.rb` 所 require 的子系统，而 0.6 的测试程序 require 全部子系统。在基于 `cybertrain/core` 的应用中，如果测试执行到应用没有写那一行的子系统，现在会以 `NameError` 失败，使用其测试辅助方法的测试则会被 gen 拒绝：应用确实用到它时，请把那一行加到 `bin/<app>.rb` 和 `bin/db.rb`。基于 `cybertrain` 的应用以及 `test/test_helper.rb` 都无需改动（[运行测试](testing.md#running-the-tests)）。用 `cybertrain spin test` 运行、并用到作业、邮件、广播或遥测辅助方法的文件，要加上 `require "cybertrain/test_help/all"`。
+
+当 `bin/<app>.rb` 缺少 `require "cybertrain/rate_limit"` 时，gen 还会拒绝控制器中的 `rate_limit` 行：编译后的应用在那里什么也没有限制。请把这一行加到 `bin/<app>.rb` 和 `bin/db.rb`。
 
 ## 从 0.5 到 0.6
 

@@ -88,7 +88,7 @@ module Cybertrain
         mailer_base = "app/mailers/application_mailer"
         lines << "../#{mailer_base}" if mailers.include?(mailer_base)
         mailers.each { |f| lines << "../#{f}" unless f == mailer_base }
-        mailer_classes = !MailerScan.scan_dir("#{root}/app/mailers").empty?
+        mailer_classes = mailer_classes?(root)
         # The mailer previews (test/mailers/previews, D156), whose
         # registrations end gen/mailers.rb.
         MailerPreviewScan.files(root).each { |f| lines << "../#{f}" } if mailer_classes
@@ -99,8 +99,7 @@ module Cybertrain
         mailbox_base = "app/mailboxes/application_mailbox"
         lines << "../#{mailbox_base}" if mailbox_files.include?(mailbox_base)
         mailbox_files.each { |f| lines << "../#{f}" unless f == mailbox_base }
-        mailboxes = !MailboxScan.scan_dir("#{root}/app/mailboxes").empty?
-        lines << "mailboxes" if mailboxes
+        lines << "mailboxes" if mailbox_classes?(root)
         # The concerns before the classes that include them, each after
         # the concerns it includes.
         concerns = concern_files(root, "app/controllers")
@@ -127,17 +126,30 @@ module Cybertrain
           out << "# A model declares `encrypts`: boot requires CYBERTRAIN_ENCRYPTION_KEY.\n"
           out << "Cybertrain::Config.encryption_required = true\n"
         end
-        JobScan.framework_files(JobScan.scan_dir("#{root}/app/jobs")).each do |file|
-          out << "require \"cybertrain/#{file}\"\n"
-        end
-        # Mailer classes inherit Cybertrain::Mailer::Base, which renders
-        # views and so is not part of cybertrain/mailer (D98).
-        out << "require \"cybertrain/mailer/base\"\n" if mailer_classes
-        out << "require \"cybertrain/mailbox\"\n" if mailboxes
+        framework_specs(root).each { |spec| out << "require \"#{spec}\"\n" }
 
         lines.each { |l| out << "require_relative \"#{l}\"\n" }
         out
       end
+
+      # The framework files gen/app.rb requires, whatever bin/NAME.rb does:
+      # the jobs' exception classes', the mailer classes' base and the
+      # mailboxes'.
+      # @param root [String]
+      # @return [Array<String>]
+      def self.framework_specs(root)
+        out = Array.new(0) { "" }
+        JobScan.framework_files(JobScan.scan_dir("#{root}/app/jobs")).each { |file| out << "cybertrain/#{file}" }
+        # Mailer classes inherit Cybertrain::Mailer::Base, which renders
+        # views and so is not part of cybertrain/mailer (D98).
+        out << "cybertrain/mailer/base" if mailer_classes?(root)
+        out << "cybertrain/mailbox" if mailbox_classes?(root)
+        out
+      end
+
+      def self.mailer_classes?(root) = !MailerScan.scan_dir("#{root}/app/mailers").empty?
+
+      def self.mailbox_classes?(root) = !MailboxScan.scan_dir("#{root}/app/mailboxes").empty?
 
       # Whether a file of root/app/models has an `encrypts` line.
       def self.encrypts_declared?(root)
