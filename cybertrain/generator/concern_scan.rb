@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/helper_scan"
 
@@ -42,14 +43,16 @@ module Cybertrain
     # `included` body (its line number in the concern's file);
     # concern_rate_limit_refs: a RateLimitRef per method the body's
     # `rate_limit` lines name with by:, with:, if: or unless: (the with:
-    # names are in concern_callbacks too).
+    # names are in concern_callbacks too); concern_unread_includes: the
+    # module's `include`s of another shape (ControllerInfo#unread_includes).
     class ConcernInfo
       attr_reader :concern_file, :concern_name, :concern_line, :included_body,
                   :included_line_numbers, :class_method_lines,
                   :class_method_names, :class_method_line_numbers, :concern_includes, :include_line_numbers,
                   :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :callback_count,
                   :rescue_count,
-                  :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs
+                  :block_starts, :block_ends, :concern_layouts, :concern_rate_limit_refs,
+                  :concern_unread_includes
 
       def initialize(concern_file, concern_name, concern_line)
         @concern_file = concern_file
@@ -72,6 +75,7 @@ module Cybertrain
         @block_ends = Array.new(0) { 0 }
         @concern_layouts = ControllerScan.no_layout_decls
         @concern_rate_limit_refs = ControllerScan.no_rate_limit_refs
+        @concern_unread_includes = Array.new(0) { "" }
       end
 
       def count_callback
@@ -87,11 +91,15 @@ module Cybertrain
 
     # Reads an application's concerns line by line, as ControllerScan reads
     # its controllers (no parsing: a block ends at the `end` of its own
-    # indentation), and expands `include` lines into the concerns they
+    # indentation; what it cannot read is refused, D190), and expands `include` lines into the concerns they
     # bring in (Gen::ConcernsEmitter writes the result).
     module ConcernScan
       INCLUDED_OPEN = /\A\s*included\s+do\s*(?:\|\s*\w*\s*\|)?\s*(?:#.*)?\z/
       CLASS_METHODS_OPEN = /\A\s*class_methods\s+do\s*(?:#.*)?\z/
+      # The blocks of ActiveSupport::Concern, in any spelling.
+      BLOCKS = %w[included class_methods prepended].freeze
+      CONCERN_LINE = /\A\s*extend\s+(?:::)?ActiveSupport::Concern\b/
+      CLASS_METHODS_MODULE = /\A\s*module\s+ClassMethods\b/
       AROUND = /\A\s*around_action\b/
 
       # An empty list of concerns (a new Array each call): the one place
@@ -125,6 +133,7 @@ module Cybertrain
         infos.each do |info|
           nesting = lookup_nesting(info.concern_name, enclosing(info.concern_name))
           place = ControllerScan.app_path(info.concern_file)
+          info.concern_unread_includes.each { |t| refuse_unread_include(t, infos, place) }
           info.concern_includes.each_with_index do |name, k|
             info.concern_includes[k] = resolve_include(name, nesting, infos, "#{place}:#{info.include_line_numbers[k]}: ")
           end
@@ -190,6 +199,33 @@ module Cybertrain
         raise ArgumentError, msg
       end
 
+      # Raises ArgumentError when an `include` gen cannot read ("LINE CODE",
+      # ControllerInfo#unread_includes) names a concern, whose `included`
+      # block would be lost; any other module's is plain Ruby. `place` is
+      # the file.
+      def self.refuse_unread_include(text, concerns, place)
+        at = text.index(" ").to_i
+        code = text[at + 1, text.size - at - 1].to_s
+        words = Array.new(0) { "" }
+        word = +""
+        "#{code} ".each_char do |ch|
+          if SourceText.word_char?(ch)
+            word << ch
+          else
+            words << word unless word == ""
+            word = +""
+          end
+        end
+        concerns.each do |c|
+          next unless words.include?(c.concern_name.split("::").last.to_s)
+
+          msg = "#{place}:#{text[0, at]}: #{code} -- gen reads the include of a concern (#{c.concern_name}) only as " \
+                "`include Name` or `include Name, Other`, on a line of its own"
+          raise ArgumentError, msg
+        end
+        nil
+      end
+
       # The `include` names of each controller rewritten to the concerns'
       # full names (resolve_include), so `include Gate` inside `module
       # Admin` brings in Admin::Gate.
@@ -197,6 +233,7 @@ module Cybertrain
         infos.each do |info|
           nesting = lookup_nesting(info.class_name, info.module_prefix)
           place = ControllerScan.app_path(info.file)
+          info.unread_includes.each { |t| refuse_unread_include(t, concerns, place) }
           info.includes.each_with_index do |name, k|
             info.includes[k] = resolve_include(name, nesting, concerns, "#{place}:#{info.include_lines[k]}: ")
           end
@@ -209,7 +246,9 @@ module Cybertrain
       # is Admin::Gate; a file of empty modules names its innermost one). A
       # class in its body is skipped whole, and so is a module nested in it.
       def self.scan_source(file, source)
-        lines = source.lines
+        view = SourceView.of(ControllerScan.app_path(file), source)
+        lines = view.lines
+        is_concern = false
         modules = Array.new(0) { "" }
         indents = Array.new(0) { 0 }
         module_lines = Array.new(0) { 0 }
@@ -231,6 +270,11 @@ module Cybertrain
             module_lines.pop
             next
           end
+          if raw.match?(CLASS_METHODS_MODULE) && is_concern
+            msg = "#{ControllerScan.app_path(file)}:#{i}: gen does not read a concern's module ClassMethods; write its " \
+                  "methods in class_methods do ... end"
+            raise ArgumentError, msg
+          end
           mm = raw.match(ControllerScan::MODULE_LINE)
           if mm
             modules << (modules.empty? ? mm[1].to_s : "#{modules.last}::#{mm[1]}")
@@ -251,22 +295,24 @@ module Cybertrain
           # Only the concern's own body.
           next unless modules.last == info.concern_name
 
+          is_concern = true if raw.match?(CONCERN_LINE)
           if line.start_with?("class ") || line.start_with?("class<<")
             i = skip_block(lines, i, indent) unless line.include?(";")
             next
           end
           if raw.match?(INCLUDED_OPEN)
             info.block_starts << i
-            i = read_included(file, info, lines, i, indent)
+            i = read_included(file, info, view, source.lines, i, indent)
             info.block_ends << i
             next
           end
           if raw.match?(CLASS_METHODS_OPEN)
             info.block_starts << i
-            i = read_class_methods(info, lines, i, indent)
+            i = read_class_methods(info, view, source.lines, i, indent)
             info.block_ends << i
             next
           end
+          refuse_block(file, i, view.codes[i - 1].to_s.strip)
           im = raw.match(ControllerScan::INCLUDE_LINE)
           if im
             # Module#include takes its arguments last to first.
@@ -276,6 +322,10 @@ module Cybertrain
             end
             next
           end
+          if Unread.include_line?(view.codes[i - 1].to_s.strip)
+            info.concern_unread_includes << "#{i} #{view.code_of(i - 1, view.statement_end(i - 1))}"
+          end
+          line = line.sub(ControllerScan::VISIBILITY, "")
           if line.start_with?("def ")
             start = i
             text = line
@@ -285,13 +335,13 @@ module Cybertrain
             end
             one_line = HelperScan.endless?(text) || (line.include?(";") && (HelperScan.strip_comment(line).end_with?(" end") || HelperScan.strip_comment(line).end_with?(";end")))
             i = skip_block(lines, i, indent) unless one_line
-            add_ivars(info, lines, start - 1, i)
+            add_ivars(info, view, start - 1, i)
             unless line.start_with?("def self.") || HelperScan.setter?(text) || text.match(HelperScan::DEF_LINE).nil?
               info.concern_defs << def_of(file, start, text, info.concern_def_errors)
             end
             next
           end
-          ControllerScan.ivar_names(raw).each { |n| info.concern_ivars << n unless info.concern_ivars.include?(n) }
+          add_ivars(info, view, i - 1, i)
         end
         return nil if innermost == ""
 
@@ -313,15 +363,32 @@ module Cybertrain
         j
       end
 
-      # The ivars assigned on lines[from...to].
-      def self.add_ivars(info, lines, from, to)
-        j = from
-        while j < to && j < lines.size
-          raw = lines[j]
-          j += 1
-          next if raw.strip.start_with?("#")
+      # Raises ArgumentError for an `included`, `class_methods` or
+      # `prepended` block of a shape gen does not read (`included { ... }`,
+      # one on a single line): `code` is line `number`, stripped.
+      def self.refuse_block(file, number, code)
+        BLOCKS.each do |name|
+          next unless code.start_with?(name)
 
-          ControllerScan.ivar_names(raw).each { |n| info.concern_ivars << n unless info.concern_ivars.include?(n) }
+          rest = code[name.size, code.size - name.size].to_s.strip
+          next unless rest.start_with?("{") || SourceText.word_at(rest, 0) == "do"
+
+          why = name == "prepended" ? "a concern's prepended block is not supported" : "write the block as `#{name} do`, its " \
+                "body on the lines below and `end` on a line of its own at the indentation of `#{name}`"
+          msg = "#{ControllerScan.app_path(file)}:#{number}: #{why}"
+          raise ArgumentError, msg
+        end
+        nil
+      end
+
+      # The ivars assigned on lines from...to of view.
+      def self.add_ivars(info, view, from, to)
+        j = from
+        while j < to && j < view.lines.size
+          ControllerScan.ivar_names(view.assignment_code(j)).each do |n|
+            info.concern_ivars << n unless info.concern_ivars.include?(n)
+          end
+          j += 1
         end
         nil
       end
@@ -343,52 +410,71 @@ module Cybertrain
         parsed
       end
 
-      # Reads the `included do` body opened just before lines[from];
-      # returns the index after its `end`.
-      def self.read_included(file, info, lines, from, indent)
+      # Reads the `included do` body opened just before line `from` (an
+      # index) of view, copying `raws`, the source's own lines; returns the
+      # index after its `end`.
+      def self.read_included(file, info, view, raws, from, indent)
+        lines = view.lines
+        def_indent = -1
         j = from
         while j < lines.size
-          raw = lines[j]
+          line = lines[j].to_s
+          stripped = line.strip
           j += 1
-          line = raw.strip
-          return j if SourceText.indent_of(raw) <= indent && SourceText.closing_end?(line)
+          return j if SourceText.indent_of(line) <= indent && SourceText.closing_end?(stripped)
 
-          if raw.match?(AROUND)
+          if line.match?(AROUND)
             msg = "#{ControllerScan.app_path(file)}:#{j}: around_action is not supported (no around callbacks in Cybertrain::Controller)"
             raise ArgumentError, msg
           end
-          info.included_body << raw
+          info.included_body << raws[j - 1].to_s
           info.included_line_numbers << j
-          next if line.start_with?("#")
+          next if stripped == ""
 
-          info.count_callback if raw.match?(ControllerScan::CALLBACK_DECLARATION)
-          info.count_rescue if raw.match?(ControllerScan::RESCUE_DECLARATION)
-          ControllerScan.callback_names(raw).each do |n|
-            info.concern_callbacks << n unless info.concern_callbacks.include?(n)
-          end
+          ControllerScan.refuse_unread(file, view, j, def_indent)
+          info.count_callback if line.match?(ControllerScan::CALLBACK_DECLARATION)
+          info.count_rescue if line.match?(ControllerScan::RESCUE_DECLARATION)
+          statement = ControllerScan.statement_at(view, j)
+          add_callbacks(info, statement)
           ControllerScan.rate_limit_refs_at(file, lines, j).each do |ref|
             info.concern_rate_limit_refs << ref
             n = ref.rate_limit_method
             info.concern_callbacks << n if ref.rate_limit_option == "with" && !info.concern_callbacks.include?(n)
           end
-          decl = ControllerScan.layout_decl(file, j, raw)
+          if def_indent >= 0
+            def_indent = -1 if SourceText.indent_of(line) <= def_indent && SourceText.closing_end?(stripped)
+            next
+          end
+          if stripped.match?(ControllerScan::DEF_OPEN)
+            def_indent = SourceText.indent_of(line) unless ControllerScan.one_line_def?(lines, j)
+            next
+          end
+          decl = ControllerScan.layout_decl(file, j, statement)
           info.concern_layouts << decl unless decl.nil?
         end
         j
       end
 
-      # Reads the `class_methods do` body opened just before lines[from];
-      # returns the index after its `end`.
-      def self.read_class_methods(info, lines, from, indent)
-        j = from
-        while j < lines.size
-          raw = lines[j]
-          j += 1
-          line = raw.strip
-          return j if SourceText.indent_of(raw) <= indent && SourceText.closing_end?(line)
+      def self.add_callbacks(info, statement)
+        ControllerScan.callback_names(statement).each do |n|
+          info.concern_callbacks << n unless info.concern_callbacks.include?(n)
+        end
+        nil
+      end
 
-          info.class_method_lines << raw
-          dm = raw.match(ControllerScan::DEF_NAME)
+      # Reads the `class_methods do` body opened just before line `from` as
+      # read_included does; a callback one of its methods declares
+      # (`before_action :gate, only: names`) needs its arm too.
+      def self.read_class_methods(info, view, raws, from, indent)
+        j = from
+        while j < view.lines.size
+          line = view.lines[j].to_s
+          j += 1
+          return j if SourceText.indent_of(line) <= indent && SourceText.closing_end?(line.strip)
+
+          info.class_method_lines << raws[j - 1].to_s
+          add_callbacks(info, ControllerScan.statement_at(view, j))
+          dm = line.match(ControllerScan::DEF_NAME)
           if dm
             info.class_method_names << dm[1].to_s
             info.class_method_line_numbers << j

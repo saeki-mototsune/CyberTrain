@@ -999,7 +999,9 @@ module Cybertrain
         definition.replace_table(Cybertrain::DB::SqliteDDL.table_after(table, op))
         triggers = Dialect.rebuild_table_triggers(conn, table_name)
         sequence = Dialect.rebuild_table_sequence(conn, table_name)
-        conn.execute(op.exec_sql, op.exec_binds) if op.kind == :change_column_null && !op.null && op.exec_sql != ""
+        if op.kind == :change_column_null && !op.null && op.exec_sql != ""
+          conn.execute(op.exec_sql, Cybertrain::DB::SqliteDDL.backfill_binds(table, op))
+        end
         rename = Cybertrain::DB::SqliteDDL.rename_new_sql(table_name)
         Cybertrain::DB::SqliteDDL.rebuild_table(definition, table_name, triggers, sequence).each do |sql|
           if sql == rename

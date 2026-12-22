@@ -319,6 +319,7 @@ class Tagging < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "post_id"
       @post_id = @post_id__was

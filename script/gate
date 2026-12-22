@@ -30,7 +30,8 @@
 #   * script/check-reserved-names, check-client-faults, check-core-closure and
 #     check-db-adapter pass (they read spinel-http's source from the checkout spin.lock pins,
 #     script/spinel_http_path.rb), script/ci-changes --self-test,
-#     script/code-changes --self-test, script/ci-local --self-test and
+#     script/code-changes --self-test, script/ci-evidence --self-test,
+#     script/ci-local --self-test and
 #     script/test-bundle --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
@@ -347,6 +348,10 @@ else
   run_check("script/ci-changes --self-test", "script/ci-changes --self-test", "sh", "script/ci-changes", "--self-test")
   # Which changed files changed in more than their comments (the same job).
   run_check("script/code-changes --self-test", "script/code-changes --self-test", "ruby", "script/code-changes", "--self-test")
+
+  # What a push to main may skip (the same job): the rule on fixture answers
+  # of the API, and ci.yml and its callers against what the rule assumes.
+  run_check("script/ci-evidence --self-test", "script/ci-evidence --self-test", "ruby", "script/ci-evidence", "--self-test")
 
   # What script/ci-local (the pre-push hook) runs for a change, and that
   # ci.yml still has the jobs it names.

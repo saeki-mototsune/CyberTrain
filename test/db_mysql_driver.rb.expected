@@ -4,4 +4,5 @@ ok   each of the driver's errors is raised as cybertrain's class of the same nam
 ok   a URL that does not parse is a DB::Error naming the fault, without the password
 ok   a log record names the URL's database, and nothing for a URL without one or that does not parse
 ok   the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, true and false as 1 and 0
-6 tests, 29 assertions, 0 failures
+ok   an exact_decimal column is refused by the MySQL DDL
+7 tests, 31 assertions, 0 failures

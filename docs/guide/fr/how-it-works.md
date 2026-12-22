@@ -1,5 +1,5 @@
 ---
-source_sha256: eadf6c3b60604c5072ea7d08e9ce80048b476d58b6b8f2953a4ec1f5f70e9690
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -31,6 +31,79 @@ Cette page explique comment une application CyberTrain est construite et exécut
   tables et les fixtures ([Tester une application](testing.md#running-the-tests)).
 
 `gen/` est versionné, pas ignoré par git&nbsp;: `spin build` et `spin test` n’ont pas de hook pour générer d’abord, donc la sortie versionnée doit déjà être ce qui compile. Le workflow de CI qu’écrit `cybertrain new` lance `spin run gen -- --check`, qui n’écrit rien et échoue en nommant chaque fichier périmé&nbsp;: du code généré périmé ne peut donc pas être fusionné.
+
+### Ce que lit le générateur
+
+gen lit les fichiers de l’application comme du texte et ne les exécute jamais. Il
+y cherche les déclarations du tableau ci-dessous&nbsp;; tout le reste est du Ruby
+ordinaire, que Spinel compile et auquel gen ne touche pas. Rien de ce qui se
+trouve dans un commentaire, une String, une Regexp ou un heredoc n’est une
+déclaration.
+
+| Où | Ce que gen lit | Sur plusieurs lignes |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, l’`include` d’un concern, et chaque `@x =` dans une méthode, y compris chaque cible d’une affectation multiple | oui, sauf `include` |
+| `app/controllers/concerns`, `app/models/concerns` | le bloc `included do`, avec les déclarations de la classe qui l’inclut, le bloc `class_methods do` et les méthodes | comme dans la classe |
+| `app/models/*.rb` | les associations, `scope`, `enum`, `validates` et ses semblables, `attribute` et les autres macros de niveau classe, et les `def` publics sans paramètre | `validates` seulement |
+| `app/models/current.rb` | `attribute` | oui |
+| `app/helpers/**/*.rb` | les `def` publics et leurs paramètres | la liste des paramètres |
+| `app/components/**/*.rb` | la ligne de classe (une sous-classe directe de `Cybertrain::Component` ou d’`ApplicationComponent`), les `def` publics, les mots-clés d’`initialize` et `@x =` | la liste des paramètres |
+| `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | non |
+| `app/mailers/**/*.rb` | `default from:`, `layout`, les `def` publics et `@x =` | non |
+| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing`, dans une classe de premier niveau, indentés de deux espaces | non |
+
+Une déclaration s’écrit ainsi&nbsp;:
+
+- Elle commence une ligne à elle dans le corps de la classe&nbsp;: ni après un
+  `;`, ni sur la ligne `class`, ni dans le bloc d’un `each`. Un commentaire
+  peut la suivre.
+- Ses noms sont écrits en toutes lettres, en Symbol&nbsp;: ni String, ni
+  constante, ni `*NAMES`, ni `%i[...]` à leur place. `validates` les accepte
+  aussi, sauf quand gen a besoin du nom de l’attribut (`uniqueness:`,
+  `confirmation:`, `acceptance:`).
+- Là où le tableau le permet, elle continue à la ligne suivante si elle finit
+  par une virgule ou laisse une parenthèse ouverte.
+- Le code autour est indenté comme d’habitude. Pour gen, une classe, un module ou
+  une méthode finit au premier `end` à l’indentation de la ligne qui l’a ouvert.
+- Un fichier contient un contrôleur, un composant ou un modèle, et les modèles
+  sont dans `app/models` même, pas dans un répertoire en dessous. Des classes qui
+  ne déclarent rien peuvent se trouver à côté.
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # un commentaire peut suivre
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+`spin run gen` s’arrête à une déclaration écrite autrement, et dit où elle se
+trouve et quoi écrire&nbsp;:
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+Certains codes Ruby sont valides et veulent dire plus que ce que gen peut voir.
+Ils ne sont pas signalés&nbsp;:
+
+- Une déclaration sous un `if`, ou suivie d’un `if`, est lue quelle que soit la
+  condition.
+- `private :name` après un `def` ne cache pas la méthode aux vues&nbsp;;
+  `private def name`, ou `private` sur une ligne au-dessus, la cache.
+- Une variable d’instance définie sans affectation à `@x`
+  (`instance_variable_set`, un `attr_writer`) n’arrive pas à la vue.
+- `helper_method` ou `layout` appelés depuis une méthode de classe à vous ne font
+  rien.
 
 ## Sous-systèmes
 

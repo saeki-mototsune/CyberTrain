@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: 2394e291f2dfdb32e8c4f0ea72836d57d4646d95d7d29e5af0a2a0c98bdf18df
+source_sha256: 56fbdd482ddc9cdb9d32651b40bcda934e0adba913015e44698f3aa15b1d87ca
 ---
 # Cybertrain 模板语言参考
 
@@ -400,7 +400,7 @@ end
 <%= panel "Totals" do %><p><%= @total %></p><% end %>
 ```
 
-- **生成的分派。** 模板不能 `send`，所以 `spin run gen` 把 `app/helpers/**/*.rb` 当作文本读取，并写出 `gen/helpers.rb`：一个 include 了每个模块（以及路由辅助方法）的 `ApplicationHelpers` 类，和一个按辅助方法名称分派的 `case`。添加辅助方法或修改其签名后，下一次构建会重新生成它（开发服务器两件事都会做）。`cybertrain generate helper prices` 会写出一个空的 `PricesHelper` 和一个测试。
+- **生成的分派。** 模板不能 `send`，所以 `spin run gen` 把 `app/helpers/**/*.rb` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），并写出 `gen/helpers.rb`：一个 include 了每个模块（以及路由辅助方法）的 `ApplicationHelpers` 类，和一个按辅助方法名称分派的 `case`。添加辅助方法或修改其签名后，下一次构建会重新生成它（开发服务器两件事都会做）。`cybertrain generate helper prices` 会写出一个空的 `PricesHelper` 和一个测试。
 - **什么是辅助方法。** `module` 的公开实例方法（`def self.x`、setter 以及 `private` 或 `protected` 之后的一切都不算），不论在哪个文件中。模板按位置或关键字传值，所以每个参数都必须有名称：`*rest`、`**opts`、`...` 是生成器错误，可选参数之后的必需参数也是。一个辅助方法最多有三个可选参数（生成的 `case` 对每种给出的组合有一个分支，因此省略的关键字会得到方法自身的默认值）。错误的调用在渲染时是 `ArgumentError`：`"wrong number of arguments for 'price' (given 0, expected 1)"`、`"unknown keyword 'cur' for 'price' (known: unit, precision)"`。
 - **保留的名称。** 辅助方法不能使用框架辅助方法的名称（`link_to`、`render`、`tag`、`dom_id`、`params`、`content` 等）、`Cybertrain::Template::Helpers` 的方法名（无论公开还是私有：`include` 会连框架的那个方法也一起替换掉）、`yield`，也不能以 `_path` / `_url` 结尾（这些由路由辅助方法回答）；同一个名称出现在两个模块中也是错误。`spin run gen` 会停下来，指出文件、行号和原因。
 - **值。** 参数以模板中的值（String、Integer、Float、`nil`、记录、Array、Hash）传入；做算术之前，请用 `Cybertrain::Cast`（`Cast.str`、`Cast.int`、`Cast.float`）收窄类型。辅助方法的返回值像其他值一样输出：`String` 会被转义，`SafeString` 不会，因此请用 `Cybertrain::Html.tag(name, attrs, content)`、`Html.safe_join`、`Html.class_names`、`Html.dom_id`、`Html.escape`、`Cybertrain::SafeString.of`，或链接辅助方法的 Ruby 形式 `link_to_path(text, path, attrs)` 和 `button_to_path(text, path, attrs)`（`method:` 放在 `attrs` 中）构造 HTML。

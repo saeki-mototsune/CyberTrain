@@ -3,13 +3,15 @@
 # yields. Everything here is pure in-memory data: no database, no SQL
 # generation (that belongs to cybertrain/db/sqlite_ddl.rb).
 require "cybertrain/generator/inflector"
+require "cybertrain/decimal_units"
 
 module Cybertrain
   module Schema
     class Column
       attr_reader :name, :type, :null, :default, :limit, :precision, :scale
 
-      # type: Symbol (:string, :text, :integer, :float, :decimal, :boolean,
+      # type: Symbol (:string, :text, :integer, :float, :decimal,
+      # :exact_decimal, :boolean,
       # :datetime, :date, :binary, :json). default: String|nil holding the SQL
       # literal text exactly as written in the DSL (e.g. "0", "'x'",
       # "false"), never a Ruby value. limit: a string's VARCHAR length, or 8
@@ -49,6 +51,22 @@ module Cybertrain
         if scale >= 0 && precision <= 0
           raise ArgumentError, "scale: #{scale} needs a precision: (DECIMAL(precision,scale))"
         end
+        nil
+      end
+
+      # check_decimal's rules, and an :exact_decimal's own (docs/design.md
+      # D187): 1 to 18 digits, no more places than digits, and a default
+      # that is a number of the declared size. Shared by TableDef and
+      # Migration::Base.
+      def self.check_exact_decimal(name, precision, scale, default)
+        if precision < 1 || precision > DecimalUnits::MAX_PRECISION
+          raise ArgumentError, "exact_decimal #{name} needs a precision: from 1 to #{DecimalUnits::MAX_PRECISION} " \
+                               "(got #{precision})"
+        end
+        if scale < 0 || scale > precision
+          raise ArgumentError, "exact_decimal #{name} needs a scale: from 0 to its precision #{precision} (got #{scale})"
+        end
+        DecimalUnits.default_sql(name, default, precision, scale) unless default.nil?
         nil
       end
     end
@@ -315,6 +333,25 @@ module Cybertrain
         Cybertrain::Schema::Column.check_decimal(precision, scale)
         Cybertrain::Schema::Column.check_default(name, default)
         @table.add_column(Column.new(name, :decimal, null, default, 0, precision, scale))
+      end
+
+      # An exact decimal, a BigDecimal in the model: the value is stored as
+      # an integer count of its last decimal place (`19.99` is 1999), so no
+      # digit is lost on the way to the database and back. SQLite only.
+      # @example
+      #   t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+      # @param name [String, Symbol]
+      # @param precision [Integer] total digits, 1 to 18
+      # @param scale [Integer] digits after the point, 0 to `precision`
+      # @param null [Boolean] false adds NOT NULL
+      # @param default [String, nil] the number as text: `"0"`, `"19.99"`
+      # @return [nil]
+      # @raise [ArgumentError] for a precision, scale or default out of range
+      # @api public
+      def exact_decimal(name, precision:, scale:, null: true, default: nil)
+        Cybertrain::Schema::Column.check_default(name, default)
+        Cybertrain::Schema::Column.check_exact_decimal(name, precision, scale, default)
+        @table.add_column(Column.new(name, :exact_decimal, null, default, 0, precision, scale))
       end
 
       # A `JSON` column, as Rails declares one on SQLite (the text of the

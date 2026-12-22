@@ -22,4 +22,4 @@ ok   a job's superclass must load before it; < ApplicationJob needs application_
 ok   framework errors: those require "cybertrain" loads need no require line, the mailer's do
 ok   a framework exception class not named ...Error: retry_on and discard_on Cybertrain::RecordNotFound
 ok   FRAMEWORK_ERRORS names every exception class under cybertrain/, and PRELOADED_FILES are those cybertrain/core.rb loads
-24 tests, 155 assertions, 0 failures
+24 tests, 154 assertions, 0 failures

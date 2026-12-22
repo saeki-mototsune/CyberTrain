@@ -288,7 +288,9 @@ class Comment < Cybertrain::Model
     @subject_type = Cybertrain::Cast.str_or_nil(row["subject_type"])
     @subject_id = Cybertrain::Cast.int_or_nil(row["subject_id"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @body__was = @body
@@ -333,8 +335,12 @@ class Comment < Cybertrain::Model
     when :commentable_id then @commentable_id = Cybertrain::Cast.int(value)
     when :subject_type then @subject_type = Cybertrain::Cast.str_or_nil(value)
     when :subject_id then @subject_id = Cybertrain::Cast.int_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :commentable then self.commentable = value
     when :subject then self.subject = value
     end
@@ -575,6 +581,7 @@ class Comment < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "body"
       @body = @body__was

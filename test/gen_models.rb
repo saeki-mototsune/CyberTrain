@@ -223,7 +223,9 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         @title = Cybertrain::Cast.str(row["title"])
         @body = Cybertrain::Cast.str_or_nil(row["body"])
         @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+        unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
         @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+        unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
         @id__was = @id
         @id__saved_was = @id__was
         @title__was = @title
@@ -256,8 +258,12 @@ EXPECTED_POST = HEADER + <<~'RUBY'
         when :id then set_id(Cybertrain::Cast.int(value))
         when :title then @title = Cybertrain::Cast.str(value)
         when :body then @body = Cybertrain::Cast.str_or_nil(value)
-        when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-        when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+        when :created_at
+          @created_at = Cybertrain::Cast.time_or_nil(value)
+          malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+        when :updated_at
+          @updated_at = Cybertrain::Cast.time_or_nil(value)
+          malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
         end
         nil
       end
@@ -418,6 +424,7 @@ EXPECTED_POST = HEADER + <<~'RUBY'
       end
 
       def restore_attribute__dirty(name)
+        malformed_input__cast(name, false)
         case name
         when "title"
           @title = @title__was
@@ -735,7 +742,9 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         @author = Cybertrain::Cast.str_or_nil(row["author"])
         @body = Cybertrain::Cast.str(row["body"])
         @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+        unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
         @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+        unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
         @id__was = @id
         @id__saved_was = @id__was
         @post_id__was = @post_id
@@ -772,8 +781,12 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         when :post_id then @post_id = Cybertrain::Cast.int(value)
         when :author then @author = Cybertrain::Cast.str_or_nil(value)
         when :body then @body = Cybertrain::Cast.str(value)
-        when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-        when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+        when :created_at
+          @created_at = Cybertrain::Cast.time_or_nil(value)
+          malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+        when :updated_at
+          @updated_at = Cybertrain::Cast.time_or_nil(value)
+          malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
         end
         nil
       end
@@ -960,6 +973,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
       end
 
       def restore_attribute__dirty(name)
+        malformed_input__cast(name, false)
         case name
         when "post_id"
           @post_id = @post_id__was
@@ -1350,6 +1364,7 @@ EXPECTED_FLAG = HEADER + <<~'RUBY'
       end
 
       def restore_attribute__dirty(name)
+        malformed_input__cast(name, false)
         case name
         when "active"
           @active = @active__was
@@ -1593,8 +1608,14 @@ test "integer, float, boolean, date and datetime casts" do
     '@draft = Cybertrain::Cast.bool_or_nil(row["draft"])',
     '@starts_on = Cybertrain::Cast.date_or_nil(row["starts_on"])',
     '@published_at = Cybertrain::Cast.time_or_nil(row["published_at"])',
-    'when :starts_on then @starts_on = Cybertrain::Cast.date_or_nil(value)',
-    'when :published_at then @published_at = Cybertrain::Cast.time_or_nil(value)'
+    'unreadable_cell__cast("starts_on", row["starts_on"]) if @starts_on.nil?',
+    'unreadable_cell__cast("published_at", row["published_at"]) if @published_at.nil?',
+    'when :starts_on',
+    '@starts_on = Cybertrain::Cast.date_or_nil(value)',
+    'malformed_input__cast("starts_on", @starts_on.nil? && Cybertrain::Cast.malformed_date?(value))',
+    'when :published_at',
+    '@published_at = Cybertrain::Cast.time_or_nil(value)',
+    'malformed_input__cast("published_at", @published_at.nil? && Cybertrain::Cast.malformed_time?(value))'
   ])
 end
 
@@ -1633,21 +1654,25 @@ test "decimal reads as Float, json as Hash and date as Date" do
     '@price = Cybertrain::Cast.float_or_nil(row["price"])',
     '@amount = Cybertrain::Cast.float(row["amount"])',
     '@day = Cybertrain::Cast.date_or_nil(row["day"])',
-    '@due_on = Cybertrain::Cast.date(row["due_on"])',
+    '@due_on = Cybertrain::Cast.date_or_nil(row["due_on"])',
+    'unreadable_cell__cast("due_on", row["due_on"])',
+    '@due_on = Cybertrain::Cast.date(nil)',
     'when :price then @price = Cybertrain::Cast.float_or_nil(value)',
     'when :amount then @amount = Cybertrain::Cast.float(value)',
-    'when :meta then @meta = Cybertrain::Cast.hash_or_nil(value)',
-    'when :extras then @extras = Cybertrain::Cast.json_hash(value)',
-    'when :day then @day = Cybertrain::Cast.date_or_nil(value)',
-    'when :due_on then @due_on = Cybertrain::Cast.date_or_nil(value)',
+    '@meta = Cybertrain::Cast.hash_or_nil(value)',
+    'malformed_input__cast("meta", (@meta.nil? || @meta.empty?) && Cybertrain::Cast.malformed_json?(value))',
+    '@extras = Cybertrain::Cast.json_hash(value)',
+    'malformed_input__cast("extras", @extras.empty? && Cybertrain::Cast.malformed_json?(value))',
+    '@day = Cybertrain::Cast.date_or_nil(value)',
+    '@due_on = Cybertrain::Cast.date_or_nil(value)',
     # A nullable binary column keeps nil and unwraps an assigned DB::Blob.
     '@data = Cybertrain::Cast.binary_or_nil(row["data"])',
     'when :data then @data = Cybertrain::Cast.binary_or_nil(value)'
   ])
-  # A NOT NULL date: Cast.date reads a stored cell (a corrupt one is the
-  # epoch), date_or_nil casts an assignment (invalid input stays nil, so
-  # the NOT NULL constraint refuses the save).
-  refute_line(phase2_source, 'when :due_on then @due_on = Cybertrain::Cast.date(value)')
+  # A NOT NULL date: a corrupt stored cell is noted and reads as the epoch;
+  # date_or_nil casts an assignment (invalid input stays nil and is
+  # refused as malformed, D188).
+  refute_line(phase2_source, '@due_on = Cybertrain::Cast.date(value)')
 end
 
 test "a json column keeps its text in load_row and parses it on the reader's first call (issue #358)" do
@@ -1666,7 +1691,10 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
       require_attribute!("meta")
       if @meta.equal?(Cybertrain::Cast::JSON_PENDING)
         value = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
-        return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        if value.equal?(Cybertrain::Cast::JSON_PENDING)
+          unreadable_json__cast("meta", @meta__json)
+          return Cybertrain::Cast.empty_hash
+        end
 
         @meta = value
         @meta__json = nil
@@ -1679,7 +1707,10 @@ test "a json column keeps its text in load_row and parses it on the reader's fir
       require_attribute!("extras")
       if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
         value = Cybertrain::Cast.lazy_json_hash(@extras__json)
-        return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        if value.equal?(Cybertrain::Cast::JSON_PENDING)
+          unreadable_json__cast("extras", @extras__json)
+          return Cybertrain::Cast.empty_hash
+        end
 
         @extras = value
         @extras__json = nil
@@ -2326,7 +2357,8 @@ test "a keyword column generates under <column>_column with a note that says key
     '@class_column = Cybertrain::Cast.str_or_nil(row["class"])',
     "when :end, :end_column then @end_column",
     "when :class, :class_column then @class_column",
-    "when :end, :end_column then @end_column = Cybertrain::Cast.time_or_nil(value)",
+    "when :end, :end_column",
+    "@end_column = Cybertrain::Cast.time_or_nil(value)",
     "when :defined then @defined",
     '"begin" => Cybertrain::Cast.to_sql(@begin_column),',
     '"end" => Cybertrain::Cast.to_sql(@end_column),',
@@ -2876,8 +2908,6 @@ test "a scope that is not a one-line lambda raises" do
     "scope :recent",
     "scope(:recent, -> { order(\"id\") })",
     "scope :recent, -> { }",
-    "scope :recent, -> { order(\"id\") } # newest first",
-    "scope :recent, -> { order(\"id\") } # see {}",
     "scope :recent, -> { order(\"id\") }; scope :old, -> { order(\"id\") }",
     "scope :recent, -> { where(\"a = '}'\") } }",
     "scope :recent, -> { where(x: { a: 1 }) ",
@@ -2891,6 +2921,9 @@ test "a scope that is not a one-line lambda raises" do
   ].each do |line|
     assert_equal ONE_LINE_MESSAGE, scope_error(line)
   end
+  # A comment is no part of the line (D190).
+  source = "class Post\n  scope :recent, -> { order(\"id\") } # see {}\nend\n"
+  assert_equal "order(\"id\")", Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).scopes[0].body
 end
 
 test "a scope named like a Relation method raises" do
@@ -3093,7 +3126,6 @@ test "an association line that is not one line of literal options raises with th
     "has_many :comments," => "has_many",
     "has_many :comments, dependent:" => "has_many",
     "has_many :comments, class_name:, foreign_key: :x" => "has_many",
-    "has_many :comments, dependent: :destroy # newest first" => "has_many",
     "has_many :comments, class_name: KLASS" => "has_many",
     "has_many :comments, class_name: \"C\#{x}\"" => "has_many",
     "has_many :comments do" => "has_many",
@@ -3702,10 +3734,12 @@ end
 test "a validate line of any other shape raises" do
   shape = "app/models/post.rb:3: validate must be one line of method names and literal options: " \
           "validate :name, ..., on: :create, if: :method, unless: :method"
-  ["validate :check,", "validate :check, :other # why", "validate :check; validate :x", "validate(:check)",
+  ["validate :check,", "validate :check; validate :x", "validate(:check)",
    "validate :check, on:", "validate :1x"].each do |line|
     assert_equal shape, validation_error(line)
   end
+  source = "class Post\n  validate :check # why\n  def check = nil\nend\n"
+  assert_equal 1, Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).custom_validations.size
   assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
                "be called by name under Spinel)", validation_error("validate do |r| r.errors.add(:base, \"x\") end")
   assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \

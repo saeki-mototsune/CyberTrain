@@ -118,6 +118,10 @@ module Cybertrain
           when :decimal
             t.decimal(name, precision: decimal_precision(declared), scale: decimal_scale(declared),
                             null: null, default: default)
+          when :exact_decimal
+            scale = decimal_scale(declared)
+            default = Cybertrain::DecimalUnits.default_text(default.to_s, scale) unless default.nil?
+            t.exact_decimal(name, precision: decimal_precision(declared), scale: scale, null: null, default: default)
           when :json then t.json(name, null: null, default: default)
           when :boolean then t.boolean(name, null: null, default: default)
           when :datetime then t.datetime(name, null: null, default: default)
@@ -216,6 +220,7 @@ module Cybertrain
         when "INTEGER", "INT", "BIGINT" then :integer
         when "REAL", "FLOAT", "DOUBLE" then :float
         when "DECIMAL", "NUMERIC" then :decimal
+        when Cybertrain::DecimalUnits::SQL_TYPE then :exact_decimal
         when "JSON" then :json
         when "BOOLEAN" then :boolean
         when "DATETIME", "TIMESTAMP" then :datetime

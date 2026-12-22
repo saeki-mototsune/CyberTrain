@@ -394,8 +394,8 @@ module Cybertrain
       # @param table [String, Symbol]
       # @param name [String, Symbol]
       # @param type [Symbol] `:string`, `:text`, `:integer`, `:float`,
-      #   `:decimal`, `:boolean`, `:datetime`, `:date`, `:binary` (BLOB) or
-      #   `:json`
+      #   `:decimal`, `:exact_decimal`, `:boolean`, `:datetime`, `:date`,
+      #   `:binary` (BLOB) or `:json`
       # @param null [Boolean]
       # @param default [String, nil] SQL literal text
       # @param limit [Integer] `VARCHAR(n)` for a string when positive;
@@ -408,6 +408,7 @@ module Cybertrain
       def add_column(table, name, type, null: true, default: nil, limit: 0, precision: 0, scale: -1)
         Cybertrain::Schema::Column.check_decimal(precision, scale)
         Cybertrain::Schema::Column.check_default(name, default)
+        Cybertrain::Schema::Column.check_exact_decimal(name, precision, scale, default) if type == :exact_decimal
         @operations << Operation.for_add_column(table.to_s, name.to_s, type, null, default, limit, precision, scale)
         nil
       end
@@ -617,6 +618,7 @@ module Cybertrain
       def change_column(table, column, type, null: true, default: nil, limit: 0, precision: 0, scale: -1)
         Cybertrain::Schema::Column.check_decimal(precision, scale)
         Cybertrain::Schema::Column.check_default(column, default)
+        Cybertrain::Schema::Column.check_exact_decimal(column, precision, scale, default) if type == :exact_decimal
         kind = type
         size = limit
         if type == :bigint

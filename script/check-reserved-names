@@ -27,6 +27,8 @@
 # JobScan::RESERVED_CLASS_METHODS against jobs_emitter.rb (see below),
 # MailerScan::RESERVED_ACTIONS and RESERVED_CLASS_METHODS against
 # cybertrain/mailer/base.rb and mailers_emitter.rb, and
+# compares ModelScan::MACROS with the macros model.rb defines as doing
+# nothing (gen alone gives them a meaning), and
 # keeps each method name of NAME_HOMES defined only in the files its row
 # lists, and every framework method named like a typed column name
 # (Ident::FRAMEWORK_METHOD_TYPES) answering that type (see
@@ -186,6 +188,13 @@ end
 scope_names.concat(source.scan(/^\s*def\s+self\.([a-z_][A-Za-z0-9_]*[?!]?)(?![A-Za-z0-9_=])/).flatten)
 scope_names = scope_names.uniq.sort
 scopes_missing = scope_names - Cybertrain::Gen::ModelScan::RESERVED_SCOPE_NAMES
+
+# A macro of model.rb that does nothing (`def self.scope(name, body) = nil`)
+# means only what gen reads from its line, so Gen::ModelScan::MACROS must
+# name it: gen refuses a call of one it cannot read (docs/design.md D190).
+model_macros = source.scan(/^    def self\.([a-z_]+)\((?:[^()]|\([^()]*\))*\) = nil$/).flatten.uniq.sort
+abort "check-reserved-names: model.rb defines no `def self.x(...) = nil` macro" if model_macros.empty?
+macros_missing = model_macros - Cybertrain::Gen::ModelScan::MACROS
 
 # gen/jobs.rb writes class methods into every job class, so
 # Gen::JobScan::RESERVED_CLASS_METHODS must name every `def self.x`
@@ -718,7 +727,7 @@ program_files.each do |file, rel|
 end
 
 if typed_wrong.empty? && typed_problems.empty? && missing.empty? && twice.empty? && hooks_missing.empty? && actions_missing.empty? && helpers_missing.empty? && scopes_missing.empty? &&
-   jobs_missing.empty? && mailers_missing.empty? && homeless.empty? && home_rows_missing.empty? && fixtures_missing.empty?
+   macros_missing.empty? && jobs_missing.empty? && mailers_missing.empty? && homeless.empty? && home_rows_missing.empty? && fixtures_missing.empty?
   puts "check-reserved-names: #{names.size} Model names, all reserved or noted (#{advisory.size} advisory Object names, #{private_hooks.size} private hooks reserved); #{action_names.size} controller methods refused as attachment names; #{helper_names.size} template helper names refused as app helper names; #{scope_names.size} Relation and model class methods refused as scope names; #{job_names.size} generated job class methods refused as job class methods; #{mailer_instance.size + mailer_class.size} mailer methods refused as action names; #{NAME_HOMES.size} shared method names defined only in their homes; #{fixture_taken.size} test harness names refused as fixture accessors; #{typed.size} column names typed like their framework methods"
 else
   homeless.each do |rel, number, name, homes|
@@ -740,6 +749,11 @@ else
          "(cybertrain/mailer/base.rb or what cybertrain/generator/mailers_emitter.rb writes) but " \
          "Cybertrain::Gen::MailerScan::RESERVED_ACTIONS / RESERVED_CLASS_METHODS (cybertrain/generator/mailer_scan.rb) " \
          "does not refuse it as an action's name; add it"
+  end
+  unless macros_missing.empty?
+    warn "check-reserved-names: cybertrain/model.rb defines #{macros_missing.map(&:inspect).join(", ")} as doing nothing at run time " \
+         "but Cybertrain::Gen::ModelScan::MACROS (cybertrain/generator/model_scan.rb) does not name it, so a call gen cannot " \
+         "read would be lost without a word; add it (and its line in MACRO_USAGE)"
   end
   unless jobs_missing.empty?
     warn "check-reserved-names: gen/jobs.rb defines #{jobs_missing.map(&:inspect).join(", ")} on every job class " \

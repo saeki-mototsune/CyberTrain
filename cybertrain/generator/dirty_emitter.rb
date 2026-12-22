@@ -74,6 +74,7 @@ module Cybertrain
           helper = c.null ? "round_scale_or_nil" : "round_scale"
           return "Cybertrain::Cast.#{helper}(#{ivar(c)}, #{c.scale})"
         end
+        return "Cybertrain::ExactDecimal.cast(#{ivar(c)}, #{c.scale})" if c.type == :exact_decimal
         return ivar(c) unless json?(c)
 
         "Cybertrain::Cast.pending_json_text(#{ivar(c)}, #{json_text_ivar(c)})"
@@ -215,6 +216,7 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src << "  def restore_attribute__dirty(name)\n"
+        src << "    malformed_input__cast(name, false)\n"
         src << "    case name\n"
         table.columns.each do |c|
           src << "    when \"#{c.name}\"\n"

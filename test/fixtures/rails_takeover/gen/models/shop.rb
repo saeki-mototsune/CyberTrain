@@ -182,7 +182,10 @@ class Shop < Cybertrain::Model
     require_attribute!("settings")
     if @settings.equal?(Cybertrain::Cast::JSON_PENDING)
       value = Cybertrain::Cast.lazy_json_hash(@settings__json)
-      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+      if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        unreadable_json__cast("settings", @settings__json)
+        return Cybertrain::Cast.empty_hash
+      end
 
       @settings = value
       @settings__json = nil
@@ -194,7 +197,10 @@ class Shop < Cybertrain::Model
     require_attribute!("extra")
     if @extra.equal?(Cybertrain::Cast::JSON_PENDING)
       value = Cybertrain::Cast.lazy_json_hash_or_nil(@extra__json)
-      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+      if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        unreadable_json__cast("extra", @extra__json)
+        return Cybertrain::Cast.empty_hash
+      end
 
       @extra = value
       @extra__json = nil
@@ -355,12 +361,17 @@ class Shop < Cybertrain::Model
     @active = Cybertrain::Cast.bool(row["active"])
     @verified = Cybertrain::Cast.bool_or_nil(row["verified"])
     @opened_on = Cybertrain::Cast.date_or_nil(row["opened_on"])
+    unreadable_cell__cast("opened_on", row["opened_on"]) if @opened_on.nil?
     @opens_at = Cybertrain::Cast.str_or_nil(row["opens_at"])
     @last_sale_at = Cybertrain::Cast.time_or_nil(row["last_sale_at"])
+    unreadable_cell__cast("last_sale_at", row["last_sale_at"]) if @last_sale_at.nil?
     @archived_at = Cybertrain::Cast.time_or_nil(row["archived_at"])
+    unreadable_cell__cast("archived_at", row["archived_at"]) if @archived_at.nil?
     @badge = Cybertrain::Cast.binary_or_nil(row["badge"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @name__was = @name
@@ -452,17 +463,31 @@ class Shop < Cybertrain::Model
     when :ratio then @ratio = Cybertrain::Cast.float_or_nil(value)
     when :rating then @rating = Cybertrain::Cast.float_or_nil(value)
     when :visits then @visits = Cybertrain::Cast.int(value)
-    when :settings then @settings = Cybertrain::Cast.json_hash(value)
-    when :extra then @extra = Cybertrain::Cast.hash_or_nil(value)
+    when :settings
+      @settings = Cybertrain::Cast.json_hash(value)
+      malformed_input__cast("settings", @settings.empty? && Cybertrain::Cast.malformed_json?(value))
+    when :extra
+      @extra = Cybertrain::Cast.hash_or_nil(value)
+      malformed_input__cast("extra", (@extra.nil? || @extra.empty?) && Cybertrain::Cast.malformed_json?(value))
     when :active then @active = Cybertrain::Cast.bool(value)
     when :verified then @verified = Cybertrain::Cast.bool_or_nil(value)
-    when :opened_on then @opened_on = Cybertrain::Cast.date_or_nil(value)
+    when :opened_on
+      @opened_on = Cybertrain::Cast.date_or_nil(value)
+      malformed_input__cast("opened_on", @opened_on.nil? && Cybertrain::Cast.malformed_date?(value))
     when :opens_at then @opens_at = Cybertrain::Cast.str_or_nil(value)
-    when :last_sale_at then @last_sale_at = Cybertrain::Cast.time_or_nil(value)
-    when :archived_at then @archived_at = Cybertrain::Cast.time_or_nil(value)
+    when :last_sale_at
+      @last_sale_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("last_sale_at", @last_sale_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :archived_at
+      @archived_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("archived_at", @archived_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :badge then @badge = Cybertrain::Cast.binary_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     end
     nil
   end
@@ -1065,6 +1090,7 @@ class Shop < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "name"
       @name = @name__was
@@ -1131,6 +1157,12 @@ class Shop < Cybertrain::Model
     out = Cybertrain::Dirty.no_changes
     changed_names__dirty(saved).each { |n| out[n] = change_pair__dirty(n, saved) }
     out
+  end
+
+  def non_finite_columns__cast
+    names = Cybertrain::Dirty.no_names
+    names << "ratio" if !@ratio.nil? && !@ratio.finite? && @ratio != @ratio__was
+    names
   end
 
   def to_row

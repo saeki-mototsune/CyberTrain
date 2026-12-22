@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 50c4c95320ebe07507e4ee58553474c1199bb455ce503991c308f1fd4f5543e9
+source_sha256: 1a1d00acb1883e44f15805aa8d4b4ed1c2f0c2e57c2d09d12674218c7780484e
 ---
 # Associations et héritage
 
@@ -55,7 +55,7 @@ end
   Symbol), `foreign_key:`, `dependent:` (`has_many` et `has_one` ; pour un seul DELETE, un `has_one`
   prend le `:delete` de Rails comme `:delete_all`),
   `optional:` et `counter_cache:` (`belongs_to`). Chaque macro est seule sur
-  sa ligne, au niveau de la classe, sans commentaire à la fin&nbsp;; un
+  sa ligne, au niveau de la classe (un commentaire peut suivre)&nbsp;; un
   modèle, une colonne ou une option qui n’existe pas arrête le générateur
   avec le fichier et la ligne.
 - Non disponibles&nbsp;: une lambda de

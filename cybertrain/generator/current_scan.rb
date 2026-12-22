@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 
 module Cybertrain
   module Gen
@@ -51,7 +52,8 @@ module Cybertrain
         klass = ""
         names = Array.new(0) { "" }
         lineno = 0
-        source.each_line do |raw|
+        view = ModelScan.model_view(file, source)
+        view.lines.each do |raw|
           lineno += 1
           line = raw.strip
           if klass.empty?
@@ -59,7 +61,8 @@ module Cybertrain
 
             klass = line[6, line.size - 6].to_s.split("<", 2)[0].to_s.strip
           elsif line.start_with?("attribute ") || line.start_with?("attribute(")
-            CurrentScan.attribute_names(file, lineno, line).each do |name|
+            whole = view.text_of(lineno - 1, view.statement_end(lineno - 1))
+            CurrentScan.attribute_names(file, lineno, whole).each do |name|
               CurrentScan.refuse(file, lineno, "attribute :#{name} is declared twice") if names.include?(name)
               names << name
             end

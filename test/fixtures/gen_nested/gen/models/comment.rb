@@ -20,6 +20,7 @@ class CommentRelation < Cybertrain::Relation
   def column_type(name)
     case name
     when "id", "post_id" then :integer
+    when "written_on" then :date
     when "body" then :string
     else :unknown
     end
@@ -104,11 +105,11 @@ class Comment < Cybertrain::Model
   extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "comments"
-  def self.column_names = ["id", "post_id", "body"]
+  def self.column_names = ["id", "post_id", "body", "written_on"]
   def model_name = "Comment"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("comment", attr)
 
-  attr_writer :post_id, :body
+  attr_writer :post_id, :body, :written_on
 
   def post_id
     require_attribute!("post_id")
@@ -120,18 +121,26 @@ class Comment < Cybertrain::Model
     @body
   end
 
+  def written_on
+    require_attribute!("written_on")
+    @written_on
+  end
+
   validates_foreign_key :post_id
 
   def initialize(attrs = {})
     super()
     @post_id = 0
     @body = nil
+    @written_on = nil
     @id__was = @id
     @id__saved_was = @id__was
     @post_id__was = @post_id
     @post_id__saved_was = @post_id__was
     @body__was = @body
     @body__saved_was = @body__was
+    @written_on__was = @written_on
+    @written_on__saved_was = @written_on__was
     @post_loaded = false
     @post_loaded_key = 0
     @post_record = nil
@@ -142,12 +151,16 @@ class Comment < Cybertrain::Model
     set_id(Cybertrain::Cast.int(row["id"]))
     @post_id = Cybertrain::Cast.int(row["post_id"])
     @body = Cybertrain::Cast.str_or_nil(row["body"])
+    @written_on = Cybertrain::Cast.date_or_nil(row["written_on"])
+    unreadable_cell__cast("written_on", row["written_on"]) if @written_on.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @post_id__was = @post_id
     @post_id__saved_was = @post_id__was
     @body__was = @body
     @body__saved_was = @body__was
+    @written_on__was = @written_on
+    @written_on__saved_was = @written_on__was
     mark_persisted!
     nil
   end
@@ -158,6 +171,7 @@ class Comment < Cybertrain::Model
     when :id then @id
     when :post_id then @post_id
     when :body then @body
+    when :written_on then @written_on
     else nil
     end
   end
@@ -168,6 +182,9 @@ class Comment < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :post_id then @post_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
+    when :written_on
+      @written_on = Cybertrain::Cast.date_or_nil(value)
+      malformed_input__cast("written_on", @written_on.nil? && Cybertrain::Cast.malformed_date?(value))
     end
     nil
   end
@@ -216,11 +233,28 @@ class Comment < Cybertrain::Model
     nil
   end
 
+  def written_on_changed? = @written_on != @written_on__was
+  def written_on_was = @written_on__was
+  def written_on_in_database = @written_on__was
+  def written_on_change = written_on_changed? ? [@written_on__was, written_on] : nil
+  def written_on_change_to_be_saved = written_on_changed? ? [@written_on__was, written_on] : nil
+  def will_save_change_to_written_on? = @written_on != @written_on__was
+  def saved_change_to_written_on? = @written_on__was != @written_on__saved_was
+  def saved_change_to_written_on = saved_change_to_written_on? ? [@written_on__saved_was, @written_on__was] : nil
+  def written_on_before_last_save = @written_on__saved_was
+  def written_on_previously_changed? = @written_on__was != @written_on__saved_was
+  def written_on_previously_was = @written_on__saved_was
+  def restore_written_on!
+    restore_attribute__dirty("written_on")
+    nil
+  end
+
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
     names << "post_id" if saved ? @post_id__was != @post_id__saved_was : @post_id != @post_id__was
     names << "body" if saved ? @body__was != @body__saved_was : @body != @body__was
+    names << "written_on" if saved ? @written_on__was != @written_on__saved_was : @written_on != @written_on__was
     names
   end
 
@@ -229,6 +263,7 @@ class Comment < Cybertrain::Model
     when "id" then [saved ? @id__saved_was : @id__was, saved ? @id__was : self.id]
     when "post_id" then [saved ? @post_id__saved_was : @post_id__was, saved ? @post_id__was : self.post_id]
     when "body" then [saved ? @body__saved_was : @body__was, saved ? @body__was : self.body]
+    when "written_on" then [saved ? @written_on__saved_was : @written_on__was, saved ? @written_on__was : self.written_on]
     else Cybertrain::Dirty.pair_of(nil, nil)
     end
   end
@@ -240,6 +275,8 @@ class Comment < Cybertrain::Model
     @post_id__was = @post_id
     @body__saved_was = @body__was
     @body__was = @body
+    @written_on__saved_was = @written_on__was
+    @written_on__was = @written_on
     nil
   end
 
@@ -247,6 +284,7 @@ class Comment < Cybertrain::Model
     @id__was = @id__saved_was
     @post_id__was = @post_id__saved_was
     @body__was = @body__saved_was
+    @written_on__was = @written_on__saved_was
     nil
   end
 
@@ -257,6 +295,8 @@ class Comment < Cybertrain::Model
     @post_id__saved_was = @post_id__was
     @body__was = @body
     @body__saved_was = @body__was
+    @written_on__was = @written_on
+    @written_on__saved_was = @written_on__was
     nil
   end
 
@@ -271,16 +311,22 @@ class Comment < Cybertrain::Model
     when "body"
       @body__was = @body
       @body__saved_was = @body__was
+    when "written_on"
+      @written_on__was = @written_on
+      @written_on__saved_was = @written_on__was
     end
     nil
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "post_id"
       @post_id = @post_id__was
     when "body"
       @body = @body__was
+    when "written_on"
+      @written_on = @written_on__was
     end
     nil
   end
@@ -307,7 +353,8 @@ class Comment < Cybertrain::Model
   def to_row
     {
       "post_id" => Cybertrain::Cast.to_sql(@post_id),
-      "body" => Cybertrain::Cast.to_sql(@body)
+      "body" => Cybertrain::Cast.to_sql(@body),
+      "written_on" => Cybertrain::Cast.to_sql(@written_on)
     }
   end
 
@@ -316,7 +363,8 @@ class Comment < Cybertrain::Model
   COLUMN_TYPES = {
     "id" => :integer,
     "post_id" => :integer,
-    "body" => :string
+    "body" => :string,
+    "written_on" => :date
   }
   DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
@@ -375,7 +423,7 @@ class Comment < Cybertrain::Model
 
   def attribute_or_method?(name)
     case name
-    when :id, :post_id, :body then true
+    when :id, :post_id, :body, :written_on then true
     when :post then true
     else false
     end

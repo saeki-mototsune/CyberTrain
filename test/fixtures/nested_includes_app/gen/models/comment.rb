@@ -399,6 +399,7 @@ class Comment < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "article_id"
       @article_id = @article_id__was

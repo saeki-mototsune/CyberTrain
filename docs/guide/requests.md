@@ -297,7 +297,8 @@ once, and refuses a cycle by name (`concern cycle: A includes B includes
 A`). `include A, B` includes B first, as Ruby does, so B's `included` block
 and callbacks come before A's. `around_action` is refused (there are no around callbacks). The
 `@x =` assignments in a concern's methods are the controller's view
-variables.
+variables. The forms gen takes are in
+[What the generator reads](how-it-works.md#what-the-generator-reads).
 
 Spinel compiles the never-run `included` and `class_methods` blocks, so
 gen expands them itself instead: it writes each concern to

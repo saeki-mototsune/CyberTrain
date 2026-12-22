@@ -51,8 +51,8 @@ end
 - Options are literals: `class_name:` (a String or Symbol), `foreign_key:`,
   `dependent:` (`has_many` and `has_one`; a `has_one` takes Rails' `:delete`
   for one DELETE, as well as `:delete_all`), `optional:` and `counter_cache:`
-  (`belongs_to`). Each macro is alone on its line, at class level, with no
-  trailing comment; a model, column or option that does not exist stops the
+  (`belongs_to`). Each macro is alone on its line, at class level (a comment
+  may follow); a model, column or option that does not exist stops the
   generator with the file and line.
 - Not available: a scope lambda on `has_many`
   (chain on the relation it returns), `inverse_of`,

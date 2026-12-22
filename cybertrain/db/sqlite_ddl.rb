@@ -138,7 +138,11 @@ module Cybertrain
         i = 0
         while i < tokens.size
           case tokens[i].upcase
-          when "CHECK" then return "a CHECK constraint"
+          when "CHECK"
+            own = exact_check_size(tokens, i)
+            return "a CHECK constraint" if own == 0
+            # An exact_decimal column's own, which the rebuild writes again.
+            i += own - 1
           when "UNIQUE" then return "a UNIQUE constraint"
           when "COLLATE" then return "a COLLATE clause"
           when "GENERATED" then return "a generated column"
@@ -160,6 +164,24 @@ module Cybertrain
           i += 1
         end
         refused_definition(tokens)
+      end
+
+      # How many tokens the CHECK at `at` has when it is the one column_def
+      # writes for an exact_decimal column (DecimalUnits.check_sql), else 0.
+      def self.exact_check_size(tokens, at)
+        limit_at = at + 17
+        return 0 if limit_at >= tokens.size
+
+        name = identifier_text(tokens[at + 2])
+        expected = sql_tokens(Cybertrain::DecimalUnits.check_sql(name, tokens[limit_at].size))
+        return 0 if at + expected.size > tokens.size
+
+        j = 0
+        while j < expected.size
+          return 0 unless identifier_text(tokens[at + j]) == expected[j]
+          j += 1
+        end
+        expected.size
       end
 
       # "a foreign key to t(col)" when the REFERENCES at `at` names a
@@ -297,6 +319,19 @@ module Cybertrain
         Cybertrain::DB::DDLText.table_after(table, op)
       end
 
+      # The bind of a change_column_null's backfill: the value given, or the
+      # count an exact_decimal column stores for it.
+      def self.backfill_binds(table, op)
+        column = table.column(op.name)
+        return op.exec_binds if column.nil? || column.type != :exact_decimal
+
+        out = Cybertrain::Cast.empty_binds
+        op.exec_binds.each do |v|
+          out << Cybertrain::DecimalUnits.exactly(v, column.scale, "change_column_null: #{op.name}")
+        end
+        out
+      end
+
       def self.create_table_statements(op)
         stmts = Array.new(0) { "" }
         table = op.table
@@ -362,7 +397,9 @@ module Cybertrain
         "DROP INDEX #{name}"
       end
 
-      # precision/scale: a decimal's DECIMAL(p,s); 0 and -1 mean none.
+      # precision/scale: a decimal's DECIMAL(p,s); 0 and -1 mean none. An
+      # exact_decimal's default is written as the count it is stored as,
+      # and the column carries its CHECK (docs/design.md D187).
       def self.column_def(name, type, null, default, limit, precision = 0, scale = -1)
         buf = +""
         buf << name.to_s << " " << sql_type(type, limit)
@@ -370,8 +407,14 @@ module Cybertrain
         if type == :decimal && precision > 0
           buf << (scale >= 0 ? "(#{precision},#{scale})" : "(#{precision})")
         end
+        exact = type == :exact_decimal
+        buf << "(#{precision},#{scale})" if exact
         buf << " NOT NULL" unless null
-        buf << " DEFAULT #{default}" unless default.nil?
+        unless default.nil?
+          text = exact ? Cybertrain::DecimalUnits.default_sql(name.to_s, default.to_s, precision, scale) : default.to_s
+          buf << " DEFAULT " << text
+        end
+        buf << " " << Cybertrain::DecimalUnits.check_sql(name.to_s, precision) if exact
         buf
       end
 
@@ -382,6 +425,7 @@ module Cybertrain
         when :integer then limit == 8 ? "BIGINT" : "INTEGER"
         when :float then "REAL"
         when :decimal then "DECIMAL"
+        when :exact_decimal then Cybertrain::DecimalUnits::SQL_TYPE
         when :json then "JSON"
         when :boolean then "BOOLEAN"
         when :datetime then "DATETIME"

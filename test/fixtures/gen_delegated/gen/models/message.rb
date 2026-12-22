@@ -232,6 +232,7 @@ class Message < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "subject"
       @subject = @subject__was

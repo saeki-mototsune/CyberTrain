@@ -27,6 +27,7 @@ class UserRelation < Cybertrain::Relation
   def column_type(name)
     case name
     when "id" then :integer
+    when "credit" then :decimal
     when "settings" then :json
     when "email", "phone", "name" then :string
     else :unknown
@@ -51,11 +52,11 @@ class User < Cybertrain::Model
   extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "users"
-  def self.column_names = ["id", "email", "phone", "name", "settings"]
+  def self.column_names = ["id", "email", "phone", "name", "settings", "credit"]
   def model_name = "User"
   def self.human_attribute_name(attr, options = {}) = I18n.human_attribute_name("user", attr)
 
-  attr_writer :settings
+  attr_writer :settings, :credit
 
   def email
     require_attribute!("email")
@@ -76,12 +77,20 @@ class User < Cybertrain::Model
     require_attribute!("settings")
     if @settings.equal?(Cybertrain::Cast::JSON_PENDING)
       value = Cybertrain::Cast.lazy_json_hash_or_nil(@settings__json)
-      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+      if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        unreadable_json__cast("settings", @settings__json)
+        return Cybertrain::Cast.empty_hash
+      end
 
       @settings = value
       @settings__json = nil
     end
     @settings
+  end
+
+  def credit
+    require_attribute!("credit")
+    @credit
   end
 
   def settings_before_type_cast
@@ -96,6 +105,7 @@ class User < Cybertrain::Model
     @name = nil
     @settings = nil
     @settings__json = nil
+    @credit = nil
     @id__was = @id
     @id__saved_was = @id__was
     @email__was = @email
@@ -106,6 +116,8 @@ class User < Cybertrain::Model
     @name__saved_was = @name__was
     @settings__was_json = Cybertrain::Cast.json_text(@settings)
     @settings__saved_was_json = @settings__was_json
+    @credit__was = @credit
+    @credit__saved_was = @credit__was
     @remember = Cybertrain::Cast.bool_or_nil(false)
     @retries = Cybertrain::Cast.int_or_nil(3)
     @note = nil
@@ -119,6 +131,7 @@ class User < Cybertrain::Model
     @name = Cybertrain::Cast.str_or_nil(row["name"])
     @settings__json = Cybertrain::Cast.str_or_nil(row["settings"])
     @settings = Cybertrain::Cast::JSON_PENDING
+    @credit = Cybertrain::Cast.float_or_nil(row["credit"])
     @id__was = @id
     @id__saved_was = @id__was
     @email__was = @email
@@ -129,6 +142,8 @@ class User < Cybertrain::Model
     @name__saved_was = @name__was
     @settings__was_json = @settings__json
     @settings__saved_was_json = @settings__was_json
+    @credit__was = @credit
+    @credit__saved_was = @credit__was
     mark_persisted!
     nil
   end
@@ -141,6 +156,7 @@ class User < Cybertrain::Model
     when :phone then @phone
     when :name then @name
     when :settings then self.settings
+    when :credit then @credit
     when :remember then @remember
     when :retries then @retries
     when :note then @note
@@ -157,7 +173,10 @@ class User < Cybertrain::Model
     when :email then @email = User.normalize_email__norm(Cybertrain::Cast.str_or_nil(value))
     when :phone then @phone = User.normalize_phone__norm(Cybertrain::Cast.str_or_nil(value))
     when :name then @name = User.normalize_name__norm(Cybertrain::Cast.str_or_nil(value))
-    when :settings then @settings = Cybertrain::Cast.hash_or_nil(value)
+    when :settings
+      @settings = Cybertrain::Cast.hash_or_nil(value)
+      malformed_input__cast("settings", (@settings.nil? || @settings.empty?) && Cybertrain::Cast.malformed_json?(value))
+    when :credit then @credit = Cybertrain::Cast.float_or_nil(value)
     when :remember then @remember = Cybertrain::Cast.bool_or_nil(value)
     when :retries then @retries = Cybertrain::Cast.int_or_nil(value)
     when :note then @note = Cybertrain::Cast.str_or_nil(value)
@@ -243,6 +262,22 @@ class User < Cybertrain::Model
     nil
   end
 
+  def credit_changed? = @credit != @credit__was
+  def credit_was = @credit__was
+  def credit_in_database = @credit__was
+  def credit_change = credit_changed? ? [@credit__was, credit] : nil
+  def credit_change_to_be_saved = credit_changed? ? [@credit__was, credit] : nil
+  def will_save_change_to_credit? = @credit != @credit__was
+  def saved_change_to_credit? = @credit__was != @credit__saved_was
+  def saved_change_to_credit = saved_change_to_credit? ? [@credit__saved_was, @credit__was] : nil
+  def credit_before_last_save = @credit__saved_was
+  def credit_previously_changed? = @credit__was != @credit__saved_was
+  def credit_previously_was = @credit__saved_was
+  def restore_credit!
+    restore_attribute__dirty("credit")
+    nil
+  end
+
   def changed_names__dirty(saved)
     names = Cybertrain::Dirty.no_names
     names << "id" if saved ? @id__was != @id__saved_was : @id != @id__was
@@ -250,6 +285,7 @@ class User < Cybertrain::Model
     names << "phone" if saved ? @phone__was != @phone__saved_was : @phone != @phone__was
     names << "name" if saved ? @name__was != @name__saved_was : @name != @name__was
     names << "settings" if saved ? Cybertrain::Dirty.json_text_changed?(@settings__was_json, @settings__saved_was_json) : Cybertrain::Dirty.json_changed?(@settings, @settings__was_json)
+    names << "credit" if saved ? @credit__was != @credit__saved_was : @credit != @credit__was
     names
   end
 
@@ -260,6 +296,7 @@ class User < Cybertrain::Model
     when "phone" then [saved ? @phone__saved_was : @phone__was, saved ? @phone__was : self.phone]
     when "name" then [saved ? @name__saved_was : @name__was, saved ? @name__was : self.name]
     when "settings" then [saved ? Cybertrain::Cast.hash_or_nil(@settings__saved_was_json) : Cybertrain::Cast.hash_or_nil(@settings__was_json), saved ? Cybertrain::Cast.hash_or_nil(@settings__was_json) : self.settings]
+    when "credit" then [saved ? @credit__saved_was : @credit__was, saved ? @credit__was : self.credit]
     else Cybertrain::Dirty.pair_of(nil, nil)
     end
   end
@@ -275,6 +312,8 @@ class User < Cybertrain::Model
     @name__was = @name
     @settings__saved_was_json = @settings__was_json
     @settings__was_json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+    @credit__saved_was = @credit__was
+    @credit__was = @credit
     nil
   end
 
@@ -284,6 +323,7 @@ class User < Cybertrain::Model
     @phone__was = @phone__saved_was
     @name__was = @name__saved_was
     @settings__was_json = @settings__saved_was_json
+    @credit__was = @credit__saved_was
     nil
   end
 
@@ -298,6 +338,8 @@ class User < Cybertrain::Model
     @name__saved_was = @name__was
     @settings__was_json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
     @settings__saved_was_json = @settings__was_json
+    @credit__was = @credit
+    @credit__saved_was = @credit__was
     nil
   end
 
@@ -318,11 +360,15 @@ class User < Cybertrain::Model
     when "settings"
       @settings__was_json = Cybertrain::Cast.pending_json_text(@settings, @settings__json)
       @settings__saved_was_json = @settings__was_json
+    when "credit"
+      @credit__was = @credit
+      @credit__saved_was = @credit__was
     end
     nil
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "email"
       @email = @email__was
@@ -333,6 +379,8 @@ class User < Cybertrain::Model
     when "settings"
       @settings = Cybertrain::Cast::JSON_PENDING
       @settings__json = @settings__was_json
+    when "credit"
+      @credit = @credit__was
     end
     nil
   end
@@ -356,12 +404,19 @@ class User < Cybertrain::Model
     out
   end
 
+  def non_finite_columns__cast
+    names = Cybertrain::Dirty.no_names
+    names << "credit" if !@credit.nil? && !@credit.finite? && @credit != @credit__was
+    names
+  end
+
   def to_row
     {
       "email" => Cybertrain::Cast.to_sql(@email),
       "phone" => Cybertrain::Cast.to_sql(@phone),
       "name" => Cybertrain::Cast.to_sql(@name),
-      "settings" => Cybertrain::Cast.pending_json_text(@settings, @settings__json)
+      "settings" => Cybertrain::Cast.pending_json_text(@settings, @settings__json),
+      "credit" => Cybertrain::Cast.to_sql(@credit)
     }
   end
 
@@ -372,7 +427,8 @@ class User < Cybertrain::Model
     "email" => :string,
     "phone" => :string,
     "name" => :string,
-    "settings" => :json
+    "settings" => :json,
+    "credit" => :decimal
   }
   DECIMAL_SCALES = Cybertrain::Model.no_decimal_scales
   ENCRYPTED_COLUMNS = Cybertrain::Model.no_encrypted_columns
@@ -412,7 +468,7 @@ class User < Cybertrain::Model
 
   def attribute_or_method?(name)
     case name
-    when :id, :email, :phone, :name, :settings then true
+    when :id, :email, :phone, :name, :settings, :credit then true
     when :remember, :retries, :note, :theme, :locale then true
     else false
     end
@@ -474,6 +530,8 @@ class User < Cybertrain::Model
   def theme=(value)
     store = Cybertrain::Cast.empty_hash
     old = self.settings
+    return malformed_input__cast("settings", true) if @settings.equal?(Cybertrain::Cast::JSON_PENDING)
+
     old.each { |key, v| store[key] = v } unless old.nil?
     store["theme"] = value
     write_attribute(:settings, store)
@@ -487,6 +545,8 @@ class User < Cybertrain::Model
   def locale=(value)
     store = Cybertrain::Cast.empty_hash
     old = self.settings
+    return malformed_input__cast("settings", true) if @settings.equal?(Cybertrain::Cast::JSON_PENDING)
+
     old.each { |key, v| store[key] = v } unless old.nil?
     store["locale"] = value
     write_attribute(:settings, store)

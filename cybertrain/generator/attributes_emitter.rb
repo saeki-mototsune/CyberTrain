@@ -98,6 +98,12 @@ module Cybertrain
             src << "  def #{k}=(value)\n"
             src << "    store = Cybertrain::Cast.empty_hash\n"
             src << "    old = self.#{st.store}\n"
+            # Still unread after its reader: the stored text is no object,
+            # and writing one key would replace all of it. The save is
+            # refused instead (D188); assigning the column replaces it.
+            pending = "#{ModelsEmitter.ivar_name(st.store)}.equal?(Cybertrain::Cast::JSON_PENDING)"
+            src << "    return malformed_input__cast(\"#{st.store}\", true) if #{pending}\n"
+            src << "\n"
             src << "    old.each { |key, v| store[key] = v } unless old.nil?\n"
             src << "    store[\"#{k}\"] = value\n"
             src << "    write_attribute(:#{st.store}, store)\n"

@@ -276,6 +276,7 @@ class Like < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "comment_id"
       @comment_id = @comment_id__was
