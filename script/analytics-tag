@@ -1,0 +1,44 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Puts the Goyodomay analytics tag at the end of the <head> of every page
+# under site/. The Pages workflow runs it once every page is built, so the
+# hand-written pages, the generated guides and YARD's API reference all get
+# it from here and no source carries a copy; a page added later needs nothing.
+#
+# Left out, because each would count a second view for one visit:
+#   * the redirects from old URLs (a meta refresh): the page they lead to
+#     counts the visit;
+#   * YARD's api/frames.html (a redirect too) and its search lists, which
+#     every API page loads in an <iframe>.
+#
+# Any other page without a </head> fails the run, so none is missed silently.
+# Running it again adds nothing. It edits the pages in place, the committed
+# ones too: to try it locally, give it a copy of site/.
+#
+# usage: script/analytics-tag [--site DIR]   (default: site/)
+
+TAG = '<script defer src="https://www.goyodomay.com/g.js" data-site="02f89dcbbb30ac92"></script>'
+SKIP = %w[api/frames.html api/class_list.html api/file_list.html api/method_list.html].freeze
+
+site = File.expand_path("../site", __dir__)
+if (i = ARGV.index("--site"))
+  site = File.expand_path(ARGV.fetch(i + 1))
+end
+
+count = 0
+Dir.glob("**/*.html", base: site).sort.each do |rel|
+  next if SKIP.include?(rel)
+
+  file = File.join(site, rel)
+  html = File.read(file, encoding: "UTF-8")
+  head_end = html.index("</head>")
+  next if html[0...head_end].match?(/http-equiv="refresh"/i)
+
+  abort "script/analytics-tag: #{rel} has no </head>" unless head_end
+  count += 1
+  File.write(file, html.insert(head_end, "#{TAG}\n")) unless html[0...head_end].include?(TAG)
+end
+abort "script/analytics-tag: no pages found under #{site}" if count.zero?
+
+puts "script/analytics-tag: #{count} pages of #{site}"
