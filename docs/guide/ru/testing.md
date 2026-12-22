@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: 29e38c33d4af6318155bcaa9a6c1cc00cdd63b7cabdf101541eba608c30a65a0
+source_sha256: c603e70474d1338ba9ff52234d555a0735561cb83377e297eb9fab1a2680f555
 ---
 # Тестирование приложения
 
@@ -825,7 +825,11 @@ EHLO (с 8BITMIME, если не `eight_bit_mime: false`, и с AUTH PLAIN пр�
 ответом. У `ReceivedMessage` есть `envelope_from`, `envelope_recipients`,
 `message_data` (с отменённым dot-stuffing), `message_header(name)`,
 `message_body` и `transcript` команд; для HTML-письма `message_parts`
-декодирует его в `"subject"`, `"text"` и `"html"`. Оба принимают одно
+декодирует его в `"subject"`, `"text"` и `"html"`. Если клиент отправляет
+несколько писем по одному соединению, каждому соответствует свой
+`ReceivedMessage` (его начинает каждая команда MAIL, в том числе у
+отклонённой доставки); все они записываются вместе, когда соединение
+завершается. Оба принимают одно
 соединение, если `max:` не указывает больше (`received_requests` /
 `received_messages` возвращают все). Каждое ожидание ограничено: приёмник
 сдаётся после `accept_window:` (10 с) без соединения, молчащий клиент

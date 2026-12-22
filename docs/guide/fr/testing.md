@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 29e38c33d4af6318155bcaa9a6c1cc00cdd63b7cabdf101541eba608c30a65a0
+source_sha256: c603e70474d1338ba9ff52234d555a0735561cb83377e297eb9fab1a2680f555
 ---
 # Tester une application
 
@@ -845,7 +845,10 @@ ou `:message` avec la réponse donnée. Un `ReceivedMessage` a
 `envelope_from`, `envelope_recipients`, `message_data` (le dot-stuffing
 défait), `message_header(name)`, `message_body` et la `transcript` des
 commandes&nbsp;; pour un message HTML, `message_parts` le décode en
-`"subject"`, `"text"` et `"html"`. Les deux acceptent une connexion sauf si
+`"subject"`, `"text"` et `"html"`. Un client qui envoie plusieurs messages sur
+une même connexion donne un `ReceivedMessage` pour chacun (chaque MAIL en
+commence un, y compris pour une livraison refusée), enregistrés ensemble à
+la fin de la connexion. Les deux acceptent une connexion sauf si
 `max:` en indique davantage (`received_requests` / `received_messages` les
 renvoient toutes). Chaque attente est bornée&nbsp;: un récepteur abandonne après
 `accept_window:` (10 s) sans connexion et un client muet après

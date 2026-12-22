@@ -9,7 +9,8 @@ require "cybertrain/mailer"
 
 module Cybertrain
   module Test
-    # What one SMTP connection carried.
+    # One delivery: what one MAIL command of an SMTP connection began, up to
+    # the next MAIL or the connection's end.
     # @api public
     class ReceivedMessage
       # @return [String] the MAIL FROM address, without the angle brackets
@@ -26,9 +27,12 @@ module Cybertrain
       # @api public
       attr_reader :message_data
 
-      # @return [Array<String>] every command line the client sent, in order
+      # @return [Array<String>] the command lines the client sent, in order
       #   ("EHLO localhost", "MAIL FROM:<a@example.com>", ..., "QUIT"); the
-      #   message itself is in {#message_data}, not here
+      #   message itself is in {#message_data}, not here. When a connection
+      #   carried several messages, each has its own lines: from its MAIL to
+      #   the line before the next MAIL, the first with the lines before its
+      #   MAIL (EHLO, AUTH), the last with the QUIT
       # @api public
       attr_reader :transcript
 
@@ -106,8 +110,11 @@ module Cybertrain
 
     # A receiver for e-mail in a test: `start` binds a port on 127.0.0.1,
     # the application delivers to it with `tls: "none"`, {#received_message} returns
-    # what arrived. It accepts `max` connections (1 by default), one
-    # {ReceivedMessage} each.
+    # what arrived. It accepts `max` connections (1 by default). Each message
+    # of a connection is a {ReceivedMessage} of its own: every MAIL command
+    # begins one, so a delivery that was refused is one too, and a connection
+    # without a MAIL is one that carried nothing. They are recorded together
+    # when the connection ends.
     #
     # `reject:` makes a step fail with the reply given, to test how the
     # application handles a refused delivery. Its keys are `:greeting`,
@@ -128,6 +135,9 @@ module Cybertrain
     #   end
     # @example a refused recipient
     #   smtp = Cybertrain::Test::SmtpReceiver.new(reject: { rcpt: "550 5.1.1 no such user" })
+    # @example two messages on one connection
+    #   mails = smtp.received_messages(2)   # after the connection has ended
+    #   assert_equal "Second", mails[1].message_header("Subject")
     # @api public
     class SmtpReceiver < Receiver
       # The largest message the receiver reads.
@@ -144,12 +154,18 @@ module Cybertrain
         h
       end
 
+      # A typed empty Array of messages (spikes/NOTES.md rule 9).
+      def self.no_messages
+        Array.new(0) { ReceivedMessage.new("", Array.new(0) { "" }, "", Array.new(0) { "" }) }
+      end
+
       # @param reject [Hash{Symbol => String}] steps to refuse, each with the
       #   whole reply line to send ("550 5.1.1 no such user")
       # @param eight_bit_mime [Boolean] offer 8BITMIME in the EHLO reply
       # @param auth [Boolean] offer AUTH PLAIN and accept any credentials
       #   (the AUTH line, credentials included, is in the transcript)
-      # @param max [Integer] how many connections (one message each) to accept
+      # @param max [Integer] how many connections to accept, however many
+      #   messages each carries
       # @param accept_window [Numeric] seconds to wait for each connection
       #   before the receiver gives up and closes its port
       # @param read_timeout [Numeric] seconds of silence that end a connection
@@ -167,9 +183,14 @@ module Cybertrain
         @eight_bit_mime = eight_bit_mime ? true : false
         @offer_auth = auth ? true : false
         @server_name = name.to_s
-        @messages = Array.new(0) { ReceivedMessage.new("", Array.new(0) { "" }, "", Array.new(0) { "" }) }
+        @messages = SmtpReceiver.no_messages
+        @connections_ended = 0
         @lock = Mutex.new
-        # The connection in progress (one at a time, on the receiver's thread).
+        # The connection in progress (one at a time, on the receiver's
+        # thread): the messages before the current one, then the current one.
+        @earlier = SmtpReceiver.no_messages
+        @mail_seen = false # the current message's MAIL has come
+        @mail_open = false # it was accepted, and neither a message nor RSET ended it
         @from = ""
         @recipients = Array.new(0) { "" }
         @data = ""
@@ -188,14 +209,19 @@ module Cybertrain
       end
 
       # The messages that arrived, waiting at most `wait` seconds for `count`
-      # of them (0: the receiver's `max`). Fewer when the time ran out.
+      # of them (0: for `max` connections to end). Fewer when the time ran
+      # out; more when the connections carried more.
       # @param count [Integer]
       # @param wait [Numeric]
       # @return [Array<ReceivedMessage>]
       # @api public
       def received_messages(count = 0, wait = 5.0)
-        await_count(count > 0 ? count : @max, wait)
-        out = Array.new(0) { ReceivedMessage.new("", Array.new(0) { "" }, "", Array.new(0) { "" }) }
+        if count > 0
+          await_count(count, wait)
+        else
+          rx_await_connections(wait)
+        end
+        out = SmtpReceiver.no_messages
         n = received_count
         i = 0
         while i < n
@@ -211,16 +237,68 @@ module Cybertrain
         n
       end
 
+      # Waits until `max` connections have ended, `wait` seconds have passed
+      # or the thread has ended.
+      def rx_await_connections(wait)
+        ends_at = Receiver.now + wait.to_f
+        while rx_connections_ended < @max && @serving && Receiver.now < ends_at
+          sleep(0.01)
+        end
+        nil
+      end
+
+      def rx_connections_ended
+        n = 0
+        @lock.synchronize { n = @connections_ended }
+        n
+      end
+
       # One connection: the dialogue until QUIT, the client going away or
-      # going silent; then the record of it.
+      # going silent; then the record of its messages, all at once, so that
+      # a message's transcript is complete once it can be read and a test
+      # that waits for the connection sees every message of it.
       def serve_connection(sock)
+        @earlier = SmtpReceiver.no_messages
+        rx_new_message
+        rx_converse_to_end(sock)
+        last = ReceivedMessage.new(@from, @recipients, @data, @commands)
+        done = @earlier
+        done << last
+        @lock.synchronize do
+          done.each { |m| @messages << m }
+          @connections_ended += 1
+        end
+        nil
+      end
+
+      # A connection the client resets ends like one it closes: what it
+      # carried until then is still recorded.
+      def rx_converse_to_end(sock)
+        rx_converse(sock)
+        nil
+      rescue IOError, SystemCallError
+        nil
+      end
+
+      def rx_new_message
         @from = ""
         @recipients = Array.new(0) { "" }
         @data = ""
         @commands = Array.new(0) { "" }
-        rx_converse(sock)
-        record = ReceivedMessage.new(@from, @recipients, @data, @commands)
-        @lock.synchronize { @messages << record }
+        @mail_seen = false
+        @mail_open = false
+        nil
+      end
+
+      # A MAIL command: the connection's first belongs to the message in
+      # progress (with the EHLO before it), a later one ends that message
+      # and begins the next.
+      def rx_begin_message
+        if @mail_seen
+          @earlier << ReceivedMessage.new(@from, @recipients, @data, @commands)
+          rx_new_message
+        end
+        @mail_seen = true
         nil
       end
 
@@ -232,6 +310,7 @@ module Cybertrain
         end
         while marker_ready?(sock, "\r\n", MAX_COMMAND_BYTES)
           line = cut_to("\r\n")
+          rx_begin_message if SmtpReceiver.verb_of(line) == "MAIL"
           @commands << line
           break unless answer_command(sock, line)
         end
@@ -247,13 +326,15 @@ module Cybertrain
         when "MAIL"
           if @reject_mail.empty?
             @from = SmtpReceiver.address_in(line)
-            @recipients = Array.new(0) { "" }
+            @mail_open = true
             reply(sock, "250 2.1.0 Ok")
           else
             reply(sock, @reject_mail)
           end
         when "RCPT"
-          if @reject_rcpt.empty?
+          if !@mail_open
+            reply(sock, "503 5.5.1 Need MAIL command")
+          elsif @reject_rcpt.empty?
             @recipients << SmtpReceiver.address_in(line)
             reply(sock, "250 2.1.5 Ok")
           else
@@ -265,8 +346,8 @@ module Cybertrain
         when "AUTH"
           reply(sock, @offer_auth ? "235 2.7.0 Authentication successful" : "502 5.5.1 AUTH not available")
         when "RSET"
-          @from = ""
-          @recipients = Array.new(0) { "" }
+          # The record keeps the envelope; the next message needs a MAIL.
+          @mail_open = false
           reply(sock, "250 2.0.0 Ok")
         when "NOOP"
           reply(sock, "250 2.0.0 Ok")
@@ -285,6 +366,10 @@ module Cybertrain
       # "." line, then the 250 (or the rejection). False when the message
       # never ended.
       def answer_data(sock)
+        unless @mail_open
+          reply(sock, "503 5.5.1 Need MAIL command")
+          return true
+        end
         if @recipients.empty?
           reply(sock, "554 5.5.1 No valid recipients")
           return true
@@ -303,6 +388,7 @@ module Cybertrain
 
           payload = cut_to("\r\n.\r\n")
         end
+        @mail_open = false
         if @reject_message.empty?
           @data = SmtpReceiver.unstuff(payload)
           reply(sock, "250 2.0.0 Ok: queued")

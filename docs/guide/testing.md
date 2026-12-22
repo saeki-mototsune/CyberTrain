@@ -831,7 +831,9 @@ or `:message` with the reply given. A `ReceivedMessage` has the
 `envelope_from`, `envelope_recipients`, the `message_data` (dot-stuffing
 undone), `message_header(name)`, `message_body` and the `transcript` of
 commands; for an HTML message, `message_parts` decodes it into
-`"subject"`, `"text"` and `"html"`. Both accept one connection unless `max:` says more
+`"subject"`, `"text"` and `"html"`. A client that sends several messages on
+one connection gives one `ReceivedMessage` for each (every MAIL begins one, a
+refused delivery included), recorded together when the connection ends. Both accept one connection unless `max:` says more
 (`received_requests` / `received_messages` return them all). Every wait is
 bounded: a receiver gives up after `accept_window:` (10 s) without a
 connection and a silent client after `read_timeout:` (5 s), and `stop` (safe
