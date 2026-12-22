@@ -7,7 +7,7 @@
 # compiles everything an application's test helper loads.
 require "cybertrain/db"
 require "cybertrain/db/sqlite/cli"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require "cybertrain/test/http_receiver"
 
 LOG = Array.new(0) { "" }

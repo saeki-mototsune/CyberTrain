@@ -81,6 +81,19 @@ test "callbacks run for the table model, then for the record's own classes" do
   Guest.where(name: "Gil").delete_all
 end
 
+# A subclass's create is its own, not the table model's overridden one, and
+# answers the subclass (D222).
+test "create overridden on the table model reaches the generated one with super, and leaves the subclasses' alone" do
+  STI_LOG.clear
+  assert_equal "user Ulf", User.create(name: "Ulf").title
+  assert_equal ["User.create", "User before_save Ulf"], STI_LOG
+  STI_LOG.clear
+  assert Admin.create(name: "Alf", level: 2).can_moderate?
+  assert_equal ["User before_save Alf", "Admin before_save Alf"], STI_LOG
+  assert Admin.new(name: "Alf").assign_attributes(level: 2).is_a?(Admin)
+  User.where(name: %w[Ulf Alf]).delete_all
+end
+
 test "a subclass runs the table model's validations, then its own" do
   a = Admin.new
   refute a.valid?

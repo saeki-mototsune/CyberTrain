@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
+source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
 ---
 # モデルとデータベース
 
@@ -127,7 +127,19 @@ Rails は `decimal` カラムを BigDecimal として読みますが、ここで
 - **範囲外はバリデーションエラーです。** precision のある decimal カラムに対して `spin run gen` は `numericality` のバリデーションを書くので、精度を超える値、Infinity、NaN に対して `save` は保存せずに false を返します。
 - **合計は Float の合計です。** 合計は端で `Cybertrain::Cast.round_scale(total, 2)` で丸めてください。`total.round(2)` ではありません。
 
-金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` で読み、`number_to_currency(price_cents / 100.0)` で表示します。 あるいは、カラムを `t.exact_decimal` で宣言します。
+金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `Cast.minor_units` で読み、`minor_units:` を付けて表示します。どちらも Float を経由しないので、64 ビットに収まる金額はすべて正確です：
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+`2` は通貨の小数の桁数です：円なら 0、クウェート・ディナールなら 3 です（三桁すべてを表示するには `precision: 3` も必要です）。`minor_units` は 0 から遠い方へ四捨五入し（`"1.005"` は 101）、フォームから送られた値で例外を発生させることはありません：空の項目、全体が一つの数値ではないテキスト（`"1,999"`、`"12.5 dollars"`）、64 ビットを超える金額は nil です。`new` と `update` は NOT NULL の整数カラムへの nil を 0 にするので、カラムを null 許可にして presence を検証するか、先に nil を確かめてください。
+
+SQLite では、次に説明する `t.exact_decimal` でカラムを宣言することもできます。
 
 ### 正確な decimal
 
@@ -202,7 +214,7 @@ json カラムは、行を読み込んだときではなく、そのリーダー
 
 ### 日時と `db normalize`
 
-datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
+datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます（例外は Rails の `insert_all` が自分で埋めるタイムスタンプです：[Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created)）。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
 
 `db normalize` は、以前のリリースが別の形で保存したセルを書き直します：`2026-10-05T09:00:00Z`（日付に関係なく Rails の形の値すべてより後ろに並びます）と、小数 0 を付けて書かれた秒ちょうどの時刻 `2026-10-05 09:00:00.000000`（その時刻の Time とは等しくならず、それより後ろに並びます）です。そうしたリリースから更新したあとで一度実行してください（[アップグレード](upgrading.md#notes-by-version)）：
 
@@ -984,11 +996,12 @@ ORDER BY の生のテキストは `order_sql`（`Post.order_sql("lower(title)")`
 
 Rails 8 のアプリケーションが作った SQLite のファイルは、そのまま読めます：
 
-1. アプリケーションのデータベースのパスにコピーします。デフォルトは `storage/development.sqlite3` です（`storage/<env>.sqlite3`、または `CYBERTRAIN_DATABASE` が指す場所）。
+1. アプリケーションのデータベースのパスにコピーします。デフォルトは `storage/development.sqlite3` です（`storage/<env>.sqlite3`、または `CYBERTRAIN_DATABASE` が指す場所）。Rails を止めてからコピーするか、`sqlite3 FILE ".backup COPY"` を使います：Rails が動いている間は、コミット済みの行がまだ隣の `-wal` ファイルにあるかもしれません。
 2. `cybertrain db schema`（ビルドしたバイナリなら `./<app> db schema`）を実行します。`db migrate` が使うのと同じダンパーでデータベースから `db/schema.rb` を書き、`wrote .../db/schema.rb from <path>` と表示し、ほかには何もしません。そのあと `cybertrain db migrate` は適用するものを見つけず、モデルを生成します。
 3. Rails の `db/migrate/*.rb` はコピーしません：新しいマイグレーションはここから始めます。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンにはここにファイルがないので、マイグレーターはそれを実行もロールバックもせず、`db status` は `applied (no file)` と一覧します。
-4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`、古い `t` / `f`）、decimal（Rails は REAL の値を書くので Float として読めます）、json（TEXT で、Hash として読めます）、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
-5. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
+4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
+5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
+6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
 
 そのうえで、Rails のモデルにあったバリデーション、関連付け、スコープを、このページの形で `app/models/*.rb` に書きます。
 

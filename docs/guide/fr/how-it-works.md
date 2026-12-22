@@ -1,5 +1,5 @@
 ---
-source_sha256: 84cb304e1424f2e8a6f48a270468a48b09b0ad4327a9b4c137cc40e20759421c
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -128,11 +128,11 @@ Chaque ligne se place après `require "cybertrain/core"` (`cybertrain/jobs` et `
 
 `cybertrain/net/tls`, la couche TLS de `HttpClient` et de `WebSocket`, n’est pas dans le tableau, et aucun générateur ne l’ajoute. `require "cybertrain"` la charge&nbsp;; une application sur `cybertrain/core` qui ouvre une URL `https://` ou `wss://` ajoute elle-même la ligne à `bin/<app>.rb` (le mailer n’en a pas besoin) ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 
-Une ligne manquante est détectée avant que l’application ne tourne&nbsp;:
+Ce que fait une ligne manquante&nbsp;:
 
 <!-- list: points -->
-- Du code Ruby qui nomme un sous-système manquant (`ReportJob.perform_later`, `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`, `rate_limit to:`) ne compile pas&nbsp;; l’erreur nomme la constante ou la méthode, et le tableau ci-dessus nomme sa ligne.
-- Une vue qui appelle un helper d’un sous-système arrête `spin run gen` (et `spin run gen -- --check`) avec le code de sortie 1&nbsp;: `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`. Un template rendu malgré tout lève `undefined helper 'turbo_stream_from'`.
+- Du code Ruby qui nomme un sous-système manquant (`ReportJob.perform_later`, `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`) compile, et lève `NameError` quand il est atteint&nbsp;; le compilateur affiche aussi `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`. Les deux nomment la constante, et le tableau ci-dessus nomme sa ligne.
+- Une vue qui appelle un helper d’un sous-système arrête `spin run gen` (et `spin run gen -- --check`) avec le code de sortie 1&nbsp;: `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`. Un template rendu malgré tout lève `undefined helper 'turbo_stream_from'`. Une ligne `rate_limit` d’un contrôleur sans `cybertrain/rate_limit` arrête gen de la même façon.
 - `./<app> worker`, `./<app> jobs` et `./<app> feeds` affichent par exemple `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` et sortent avec 1.
 - `/up` ne rend compte que de ce qui est chargé&nbsp;: pas de worker figé sans les jobs, pas de flux figé sans les feeds.
 - Un DSN défini sans la ligne de l’envoyeur de télémétrie fait refuser le démarrage&nbsp;: `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`. Le rapporteur d’erreurs lui-même, ses abonnés et les identifiants de requête du journal sont dans le cœur.
@@ -143,7 +143,7 @@ Sans les jobs, le cache purge lui-même ses lignes expirées&nbsp;: la première
 
 Deux cas ne sont pas détectés par gen&nbsp;: une ligne `jobs_page` dans `config/routes.rb` sans `cybertrain/jobs` est une erreur de compilation du contrôleur généré plutôt que le message de gen, et un job dont le `retry_on` ou le `discard_on` nomme une erreur de `Cybertrain::Mailer` fait requérir `cybertrain/mailer` par le `gen/app.rb` généré lui-même.
 
-Les tests ne sont pas réduits par ces lignes&nbsp;: le programme que compile `cybertrain test` (`gen/tests.rb`) requiert `cybertrain`, tous les sous-systèmes, quoi que requière `bin/<app>.rb`, et l’envoyeur de télémétrie avec eux. Ainsi `perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` et `Test::TelemetryReceiver` fonctionnent dans toute application, une application sur `cybertrain/core` compile ses tests avec tous les sous-systèmes, et du code qui nomme un sous-système sans sa ligne passe ses tests et s'arrête à `spin build` ([Tester une application](testing.md)).
+Les tests sont réduits par les mêmes lignes&nbsp;: le programme que compile `cybertrain test` (`gen/tests.rb`) requiert ce que requiert `bin/<app>.rb`, et les aides de test de ces sous-systèmes (`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Un test qui atteint du code nommant un sous-système sans sa ligne échoue, et une aide de test sans sa ligne est refusée par son nom ([Exécuter les tests](testing.md#running-the-tests)).
 
 ## Les vues sont interprétées
 

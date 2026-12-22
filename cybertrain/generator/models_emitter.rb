@@ -146,11 +146,29 @@ module Cybertrain
         src
       end
 
+      # The from_row of a table model with STI subclasses, in place of
+      # Cybertrain::TypedRecord's: it opens with their dispatch (D222). ""
+      # without subclasses.
+      def self.emit_sti_from_row(model, subs)
+        return "" if subs.empty?
+
+        src = +"  def self.from_row(row)\n"
+        src << emit_sti_dispatch(subs)
+        src << "    rec = #{model}.new(Cybertrain::Model::NO_ATTRIBUTES)\n"
+        src << "    rec.load_row(row)\n"
+        src << "    rec\n"
+        src << "  end\n"
+        src << "\n"
+        src
+      end
+
       # An STI subclass (D164), after its parent in the table model's file:
       # its Relation (the table's, answering its records, with its scopes),
-      # then the class. Its queries match its own `type` and its
-      # descendants'; a new record starts with its `type`; callbacks run
-      # for every class in `chain` (Model#model_names__sti).
+      # then the class, with create, create! and from_row written out
+      # (Cybertrain::TypedRecord::ClassMethods says why). Its queries match
+      # its own `type` and its descendants'; a new record starts with its
+      # `type`; callbacks run for every class in `chain`
+      # (Model#model_names__sti).
       def self.emit_sti_subclass(validated, sub)
         table = validated.source_table
         name = sub.name
@@ -618,6 +636,9 @@ module Cybertrain
         # The class's query methods, `Article.where(...)` as
         # `Article.all.where(...)` (DELEGATED, D43, D137).
         src << "  extend Cybertrain::RelationDelegation\n"
+        # assign_attributes, then create, create! and from_row (D222).
+        src << "  include Cybertrain::TypedRecord\n"
+        src << "  extend Cybertrain::TypedRecord::ClassMethods\n"
         src << "  extend Cybertrain::ExactDecimal::Delegation\n" unless exact_columns(table).empty?
         src << "\n"
         src << "  def self.table_name = \"#{table.name}\"\n"
@@ -700,14 +721,7 @@ module Cybertrain
         src << "    assign_attributes(attrs) unless attrs.empty?\n"
         src << "  end\n"
         src << "\n"
-        src << "  def self.from_row(row)\n"
-        src << emit_sti_dispatch(validated.nil? ? StiSubclass.none : validated.sti_subclasses)
-        # The shared empty Hash, not the `{}` default: one Hash less per row.
-        src << "    rec = #{model}.new(Cybertrain::Model::NO_ATTRIBUTES)\n"
-        src << "    rec.load_row(row)\n"
-        src << "    rec\n"
-        src << "  end\n"
-        src << "\n"
+        src << emit_sti_from_row(model, validated.sti_subclasses) unless validated.nil?
         src << "  def load_row(row)\n"
         src << "    set_id(Cybertrain::Cast.int(row[\"id\"]))\n"
         table.columns.each do |c|
@@ -781,11 +795,6 @@ module Cybertrain
         src << "    nil\n"
         src << "  end\n"
         src << "\n"
-        src << "  def assign_attributes(attrs)\n"
-        src << "    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }\n"
-        src << "    self\n"
-        src << "  end\n"
-        src << "\n"
         src << DirtyEmitter.methods_source(model, table, enums, dirty_taken_names(table, plans))
         src << emit_non_finite_columns(table)
         src << "  def to_row\n"
@@ -831,18 +840,6 @@ module Cybertrain
         src << "  def self.all = #{model}Relation.new(\"#{table.name}\")\n"
         scopes.each { |scope| src << scope_class_method(scope) }
         src << EnumEmitter.enum_class_methods(model, enums)
-        src << "\n"
-        src << "  def self.create(attrs = {})\n"
-        src << "    rec = #{model}.new(attrs)\n"
-        src << "    rec.save\n"
-        src << "    rec\n"
-        src << "  end\n"
-        src << "\n"
-        src << "  def self.create!(attrs = {})\n"
-        src << "    rec = #{model}.new(attrs)\n"
-        src << "    rec.save!\n"
-        src << "    rec\n"
-        src << "  end\n"
         src << "\n"
         src << emit_bulk_writes(model, table, encrypted, enums)
         src

@@ -304,10 +304,11 @@ module Cybertrain
       # after " ON " and its matching ")", and the predicate after a WHERE
       # that follows it ("" when there is none). Quoted text ('...', "...",
       # `...`, [...]) is skipped, so a parenthesis inside a string literal
-      # or a quoted name does not count. Byte-level on a `to_s` local
-      # (spikes/NOTES.md rule 62). ["", ""] when the text has no key.
+      # or a quoted name does not count; comments are dropped first.
+      # Byte-level on a `to_s` local (spikes/NOTES.md rule 62). ["", ""]
+      # when the text has no key.
       def self.index_key_and_where(text)
-        s = text.to_s
+        s = without_comments(text)
         n = s.bytesize
         i = 0
         quote = 0
@@ -346,6 +347,46 @@ module Cybertrain
         where = ""
         where = rest.byteslice(5, rest.bytesize - 5).strip if rest.upcase.start_with?("WHERE")
         [key, where]
+      end
+
+      # SQL text with a space for each comment (`/* ... */`, `-- ...`)
+      # outside quoted text. sqlite_master keeps a CREATE INDEX as it was
+      # sent, and a Rails application with query log tags on (new ones have
+      # them in development) sends each statement with
+      # `/*application='App'*/` behind it, which is no part of the index
+      # (docs/design.md D223).
+      def self.without_comments(text)
+        s = text.to_s
+        n = s.bytesize
+        out = +""
+        kept = 0
+        i = 0
+        quote = 0
+        while i < n
+          b = s.getbyte(i)
+          following = i + 1 < n ? s.getbyte(i + 1) : 0
+          if quote != 0
+            quote = 0 if b == quote
+          elsif b == 39 || b == 34 || b == 96
+            quote = b
+          elsif b == 91
+            quote = 93
+          elsif (b == 47 && following == 42) || (b == 45 && following == 45)
+            out << s.byteslice(kept, i - kept) << " "
+            i += 2
+            if b == 47
+              i += 1 while i < n && !(s.getbyte(i) == 42 && i + 1 < n && s.getbyte(i + 1) == 47)
+              i += 2
+            else
+              i += 1 while i < n && s.getbyte(i) != 10
+            end
+            kept = i
+            next
+          end
+          i += 1
+        end
+        out << s.byteslice(kept, n - kept) if kept < n
+        out
       end
 
       # True when an index key is a comma list of column names, bare or

@@ -183,17 +183,20 @@ application on `cybertrain/core` that opens an `https://` or `wss://` URL
 adds the line to `bin/<app>.rb` itself (the mailer does not need it)
 ([Sending e-mail](external-services.md#sending-e-mail)).
 
-A missing line is caught before the application runs:
+What a missing line does:
 
 <!-- list: points -->
 - Ruby code that names a missing subsystem (`ReportJob.perform_later`,
-  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`,
-  `rate_limit to:`) does not compile; the error names the constant or the
-  method, and the table above names its line.
+  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`)
+  compiles, and raises `NameError` when it is reached; the compiler also prints
+  `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`.
+  Both name the constant, and the table above names its line.
 - A view calling a subsystem's helper stops `spin run gen` (and `spin run
   gen -- --check`) with exit status 1:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`.
   A template rendered anyway raises `undefined helper 'turbo_stream_from'`.
+  A controller's `rate_limit` line without `cybertrain/rate_limit` stops gen the
+  same way.
 - `./<app> worker`, `./<app> jobs` and `./<app> feeds` print, for example,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` and
   exit with 1.
@@ -220,14 +223,13 @@ rather than gen's message, and a job whose `retry_on` or `discard_on`
 names a `Cybertrain::Mailer` error makes the generated `gen/app.rb`
 require `cybertrain/mailer` itself.
 
-Tests are not cut by these lines: the program `cybertrain test` compiles
-(`gen/tests.rb`) requires `cybertrain`, every subsystem, whatever
-`bin/<app>.rb` requires, and the telemetry sender with them. So
-`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` and
-`Test::TelemetryReceiver` work in any application, an application on
-`cybertrain/core` compiles its tests with every subsystem, and code that
-names a subsystem without its line passes its tests and stops at
-`spin build` ([Testing an app](testing.md)).
+Tests are cut by the same lines: the program `cybertrain test` compiles
+(`gen/tests.rb`) requires what `bin/<app>.rb` requires, and the test helpers
+of those subsystems (`perform_enqueued_jobs`, `assert_emails`,
+`assert_broadcasts`, `Test::TelemetryReceiver`). A test that reaches code
+naming a subsystem without its line fails, and a test helper without its line
+is refused by name
+([Running the tests](testing.md#running-the-tests)).
 
 ## Views are interpreted
 

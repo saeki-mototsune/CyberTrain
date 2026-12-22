@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: a0982c1195031584b13c8ddc8cfbf98be81d2f100f095e116c72ea55093987f6
+source_sha256: 56fbdd482ddc9cdb9d32651b40bcda934e0adba913015e44698f3aa15b1d87ca
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -296,11 +296,11 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 | `cycle`, `current_cycle`, `reset_cycle` | `cycle("odd", "even", name: "default")` | следующее значение при каждом вызове в пределах одной отрисовки; другие значения начинают цикл заново |
 | `link_to_if`, `link_to_unless`, `link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | ссылка или одно имя (экранированное); формы с блоком нет |
 | `fields_for` | `fields_for(:person, record) do \|f\| ... end` | построитель с полями `person[...]` вне `form_with` |
-| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`; `-1000` → `"-1,000"`; `1234.5` → `"1,234.5"` |
-| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`; `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`; `units: { thousand: "K" }` заменяет название единицы (`unit`, `thousand` … `quadrillion`) |
+| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`; `-1000` → `"-1,000"`; `1234.5` → `"1,234.5"` |
+| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`; `precision: 0` → `"111"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`; `units: { thousand: "K" }` заменяет название единицы (`unit`, `thousand` … `quadrillion`) |
 | `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n")` | `1234.5` → `"$1,234.50"`; отрицательное число пишет `-` перед форматом |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`; `1999` с `minor_units: 2` → `"$19.99"`; отрицательное число пишет `-` перед форматом |
 | `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (основание 1024); `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | интервалы в стиле Rails, без точности до секунд: `"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`, из `datetime.distance_in_words` локали (по-японски `"2分"`) |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from_time, to_time)` (без именованных аргументов) | те же интервалы между двумя Time, в любом порядке: два часа разницы → `"about 2 hours"` |
@@ -335,7 +335,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 Каждый текстовый аргумент хелпера следует одному правилу: `SafeString` проходит без экранирования, всё остальное экранируется — `link_to raw('<b>raw</b>'), post` выводит тег жирного шрифта буквально, а `link_to post.title, post` его экранирует.
 
-Шесть числовых хелперов — это хелперы `Cybertrain::NumberHelper`, которые код на Ruby вызывает как функции модуля с теми же именованными аргументами (`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`). Они принимают Integer, Float или числовую String (десятичные столбцы — Float) и округляют половину вверх по цифрам её десятичного текста, поэтому результат одинаков в обоих рантаймах; любое другое значение вызывает `ArgumentError` (`"number_with_delimiter: \"abc\" is not a number"`), как и точность вне диапазона от 0 до 100. В шаблоне `nil` даёт `""` (десятичный столбец, допускающий null, выводится пустым, как в Rails); `Cybertrain::NumberHelper`, вызванный из Ruby, по-прежнему вызывает `ArgumentError` для `nil` (`"number_with_delimiter: nil is not a number"`). В шаблоне значения по умолчанию берутся из локали запроса (`number.*` в словарях: японский `number_to_currency(1234)` — `"1,234円"`), а переданный ключевой аргумент побеждает; из Ruby это английские значения, показанные выше.
+Шесть числовых хелперов — это хелперы `Cybertrain::NumberHelper`, которые код на Ruby вызывает как функции модуля с теми же именованными аргументами (`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`). Они принимают Integer, Float или числовую String (десятичные столбцы — Float) и округляют половину вверх по цифрам её десятичного текста, поэтому результат одинаков в обоих рантаймах; любое другое значение вызывает `ArgumentError` (`"number_with_delimiter: \"abc\" is not a number"`), как и точность вне диапазона от 0 до 100. В шаблоне `nil` даёт `""` (десятичный столбец, допускающий null, выводится пустым, как в Rails); `Cybertrain::NumberHelper`, вызванный из Ruby, по-прежнему вызывает `ArgumentError` для `nil` (`"number_with_delimiter: nil is not a number"`). В шаблоне значения по умолчанию берутся из локали запроса (`number.*` в словарях: японский `number_to_currency(1234)` — `"1,234円"`), а переданный ключевой аргумент побеждает; из Ruby это английские значения, показанные выше. Четыре из них, `number_with_delimiter`, `number_with_precision`, `number_to_human` и `number_to_currency`, принимают ещё и `minor_units: n` для числа, которое считает центы и подобные единицы: десятичная точка сдвигается на `n` цифр влево прямо в записи числа, поэтому Integer любой величины выводится точно. Больше ничего не меняется: у `precision:` остаётся своё значение по умолчанию, так что в локали, где у валюты нет дробной части (ja), долларам нужен ещё и `precision: 2`.
 
 ### Построитель tag
 

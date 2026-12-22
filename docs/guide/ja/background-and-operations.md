@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 414b92af41c0febf6530274353cf7c3ea91e09fde501b885d58241356735895a
+source_sha256: 3fb8a0dd6b78d0e66549898bf1dd6b73e4917a840868c7025b4a9d08765ad5a5
 ---
 # バックグラウンド処理と運用
 
@@ -244,7 +244,26 @@ true
 - モデル名はそのリレーション（`Article`）で、`where`、`where_like`、`order`、`limit`、`offset`、`page`、`first`、`last`、`find`、`find_by`、`to_a`、`count`、`exists?`、`pluck_str` / `pluck_int` / `pluck_float`、`sum_int`、`count_by`、`delete_all`、`to_sql`、`create` が使えます。レコードには属性とメソッド、`update`、`save`、`destroy`、`reload`、`valid?`、`errors`、`attributes` があります。`help` がすべてを一覧にします。
 - `x = expr` は値を後の行のために取っておき、`_` は直前の値です。`sql "..."` は SQL を実行して行を表として出力し（セルの制御文字は `\e` や `\n` とエスケープするので、データが端末にエスケープシーケンスを送ることも表を崩すこともありません。NUL バイトを含む TEXT の値は、生の SQL で読むときと同じく、読み出しの時点で NUL のところで切れます。BLOB はすべてのバイトを保ちます）、`tables` はテーブルを一覧にし、`exit`、`quit`、Ctrl-D で終わります。
 - パースできない行はそのエラーを、例外を出した行は `Class: message` を出力し、プロンプトに戻ります。バイナリの値は `<N bytes>` と表示されます。
-- 書き込みは本物です。本番では、コンソールは最初にバナーでそう告げます。
+- 書き込みは本物で、本番では、コンソールは最初にバナーでそう告げます。[`--sandbox`](#the-sandbox) を付けると、終了時にロールバックします。
+
+### サンドボックス
+
+`--sandbox`（または `-s`）を付けると、Rails のコンソールと同じく、`./<app> console` と `cybertrain console` は 1 つのデータベーストランザクションの中で動きます。トランザクションは最初の行から最後の行まで開いたままで、終わるときにロールバックされます。`exit`、Ctrl-D、Ctrl-C で抜けた場合も、プロセスが強制終了された場合も同じです。
+
+```console
+$ ./blog console --sandbox
+Cybertrain console (production, sandbox). Type help for commands, exit to quit.
+Any modifications you make will be rolled back on exit.
+>> Article.find(1).update(title: "Only a try")
+true
+>> sql "COMMIT"
+Cybertrain::DB::Error: refused in the console's sandbox: it would end the transaction that is rolled back on exit (sql: COMMIT)
+```
+
+- その中の `transaction` はセーブポイントです。`DB::Rollback` はその中の書き込みだけを取り消し、`after_commit` コールバックは、サンドボックスの外と同じくその終わりに実行されます。例外を出した行があっても、サンドボックスは開いたままです。
+- トランザクションを終わらせるものは拒否します：`COMMIT`、`ROLLBACK`、2 つ目の `DB.connect`、別のスレッドからのクエリです。MySQL は DDL をはじめ多くの文で自動的にコミットするので、MySQL のサンドボックスが実行するのは、クエリ、`INSERT`、`UPDATE`、`DELETE`、`REPLACE`、セーブポイントだけです。データベース自身がトランザクションをロールバックした場合（デッドロック、ディスクの空き不足）や接続が失われた場合は、何もコミットされておらず、以後のクエリはすべて例外になります。コンソールを起動し直してください。
+- **保護されるのは、アプリケーションのデータベース接続だけです。** その場で送るメール、HTTP リクエスト、ファイル（添付ファイルの保存や削除）、`perform_now` で実行したジョブは本物です。`perform_later` で登録したジョブと `deliver_later` のメールは、トランザクションとともに消え、実行されません。Ruby コンソールから起動したプログラムと、自分で開いた接続（`DB::Connection.new`）は実際に書き込みます。トランザクションのないエンジン（MyISAM）の MySQL のテーブルも同じです。
+- ロックは終わるまで保持されます。SQLite では、最初の書き込みの後、ほかのプロセスの書き込みはすべて `database is locked` で失敗するので、動いているサーバーの横で開いたままにしないでください。サンドボックスの最初の読み込みと最初の書き込みの間に別のプロセスが書き込むと、その書き込みは同じメッセージで失敗します。抜けて起動し直してください。MySQL では、変更した行はほかの書き込みに対して、読んだテーブルは `ALTER TABLE` に対して、ロックされたままになります。
 
 ### 開発環境の Ruby コンソール
 
@@ -262,7 +281,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 - 初回は、固定された Spinel のリリースから Fluxpinel を `~/.cybertrain` にビルドします（Spinel 自体のあとで数分ほど）。`cybertrain setup --fluxpinel` で前もってビルドしておけます。`CYBERTRAIN_FLUXPINEL` で別の fluxpinel バイナリを指定できます。
 - アプリケーションのソースが必要なので、開発用のツールです。デプロイしたバイナリのコンソールは、引き続き上のコンパイル済みの `./<app> console` です。
 - コードはインタープリターで実行されます：基準はコンパイル済みのプログラムで、インタープリターが対応していないメソッドは、バイナリでは起きない例外を出します。
-- 書き込みは、上と同じく本物です。
+- [`--sandbox`](#the-sandbox) を付けて起動しない限り、書き込みは上と同じく本物です。
 
 `./<app> dbconsole` は、Rails の `dbconsole` と同じく、設定されたデータベース（`CYBERTRAIN_DATABASE`）で `sqlite3` のシェルを開きます。`sqlite3` コマンドがインストールされている必要があり、その終了ステータスをそのまま返します。MySQL では、代わりに `mysql` クライアントを開きます（[設定の「MySQL」](configuration.md#mysql)）。どちらのコマンドも、スケジューラー、ジョブ、フィードは始めません。
 

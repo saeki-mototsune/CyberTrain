@@ -25,7 +25,8 @@ module Cybertrain
     #     end
     #
     # included_body: the lines between `included do` and its `end`, as
-    # written; class_method_lines: those of `class_methods do`, and
+    # written, and included_line_numbers the line number of each;
+    # class_method_lines: those of `class_methods do`, and
     # class_method_names / class_method_line_numbers its `def`s;
     # concern_includes / include_line_numbers: the module's own `include`
     # lines; concern_ivars: the `@x =` of its methods; concern_callbacks: the
@@ -45,7 +46,8 @@ module Cybertrain
     # names are in concern_callbacks too); concern_unread_includes: the
     # module's `include`s of another shape (ControllerInfo#unread_includes).
     class ConcernInfo
-      attr_reader :concern_file, :concern_name, :concern_line, :included_body, :class_method_lines,
+      attr_reader :concern_file, :concern_name, :concern_line, :included_body,
+                  :included_line_numbers, :class_method_lines,
                   :class_method_names, :class_method_line_numbers, :concern_includes, :include_line_numbers,
                   :concern_ivars, :concern_callbacks, :concern_defs, :concern_def_errors, :callback_count,
                   :rescue_count,
@@ -57,6 +59,7 @@ module Cybertrain
         @concern_name = concern_name
         @concern_line = concern_line
         @included_body = Array.new(0) { "" }
+        @included_line_numbers = Array.new(0) { 0 }
         @class_method_lines = Array.new(0) { "" }
         @class_method_names = Array.new(0) { "" }
         @class_method_line_numbers = Array.new(0) { 0 }
@@ -425,6 +428,7 @@ module Cybertrain
             raise ArgumentError, msg
           end
           info.included_body << raws[j - 1].to_s
+          info.included_line_numbers << j
           next if stripped == ""
 
           ControllerScan.refuse_unread(file, view, j, def_indent)
@@ -504,7 +508,7 @@ module Cybertrain
             chain << s if started
           end
           chain << name
-          msg = "concern cycle: #{chain.join(" includes ")}"
+          msg = "#{include_place(find(concerns, stack.last), name)}concern cycle: #{chain.join(" includes ")}"
           raise ArgumentError, msg
         end
         out.each { |c| return nil if c.concern_name == name }
@@ -521,6 +525,24 @@ module Cybertrain
         concern.concern_includes.each { |sub| visit(sub, concerns, inner, out) }
         out << concern
         nil
+      end
+
+      # "file:line: " of the concern's `include` that brings in name.
+      def self.include_place(concern, name)
+        return "" if concern.nil?
+
+        k = concern.concern_includes.index(name).to_i
+        "#{ControllerScan.app_path(concern.concern_file)}:#{concern.include_line_numbers[k]}: "
+      end
+
+      # The concerns `names` name, in that order; one that is none is left out.
+      def self.concerns_named(names, concerns)
+        out = ConcernScan.no_concern_infos
+        names.each do |name|
+          c = find(concerns, name)
+          out << c unless c.nil?
+        end
+        out
       end
 
       # The concerns a controller brings in that its scanned ancestors have

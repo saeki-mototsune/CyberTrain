@@ -539,6 +539,13 @@ Usage:
       task, one empty task per action) and a test running each. The
       app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
       lists them.
+  cybertrain generate NAME ...
+      Run the generator NAME of an installed gem, one that holds
+      cybertrain/generators/NAME_generator.rb. Only the cybertrain
+      that Ruby runs (gem install cybertrain, or a checkout's
+      exe/cybertrain) loads gems, not the one `spin install` builds.
+  cybertrain generate --help
+      List the generators, those of the installed gems included.
   cybertrain db migrate
       Generate, apply pending migrations (build/bin/db migrate,
       built like gen), generate again.
@@ -559,13 +566,14 @@ Usage:
       when a Ruby file is newer than build/bin/NAME; spin run NAME
       [-- PORT]). The native CLI that `spin install` builds always
       runs this one.
-  cybertrain console
+  cybertrain console [--sandbox]
       IRB over the application in the current directory, as Rails'
       console: generate, then Fluxpinel (Spinel's Ruby interpreter)
       runs bin/NAME.rb's console command from the sources, with IRB
       in place of the compiled console's expressions. Nothing is
       compiled; the first run builds Fluxpinel under ~/.cybertrain
-      (CYBERTRAIN_FLUXPINEL names another one).
+      (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
+      every change to the database back on exit.
   cybertrain build
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
@@ -739,6 +747,13 @@ Usage:
       task, one empty task per action) and a test running each. The
       app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
       lists them.
+  cybertrain generate NAME ...
+      Run the generator NAME of an installed gem, one that holds
+      cybertrain/generators/NAME_generator.rb. Only the cybertrain
+      that Ruby runs (gem install cybertrain, or a checkout's
+      exe/cybertrain) loads gems, not the one `spin install` builds.
+  cybertrain generate --help
+      List the generators, those of the installed gems included.
   cybertrain db migrate
       Generate, apply pending migrations (build/bin/db migrate,
       built like gen), generate again.
@@ -759,13 +774,14 @@ Usage:
       when a Ruby file is newer than build/bin/NAME; spin run NAME
       [-- PORT]). The native CLI that `spin install` builds always
       runs this one.
-  cybertrain console
+  cybertrain console [--sandbox]
       IRB over the application in the current directory, as Rails'
       console: generate, then Fluxpinel (Spinel's Ruby interpreter)
       runs bin/NAME.rb's console command from the sources, with IRB
       in place of the compiled console's expressions. Nothing is
       compiled; the first run builds Fluxpinel under ~/.cybertrain
-      (CYBERTRAIN_FLUXPINEL names another one).
+      (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
+      every change to the database back on exit.
   cybertrain build
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
@@ -938,6 +954,13 @@ Usage:
       task, one empty task per action) and a test running each. The
       app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
       lists them.
+  cybertrain generate NAME ...
+      Run the generator NAME of an installed gem, one that holds
+      cybertrain/generators/NAME_generator.rb. Only the cybertrain
+      that Ruby runs (gem install cybertrain, or a checkout's
+      exe/cybertrain) loads gems, not the one `spin install` builds.
+  cybertrain generate --help
+      List the generators, those of the installed gems included.
   cybertrain db migrate
       Generate, apply pending migrations (build/bin/db migrate,
       built like gen), generate again.
@@ -958,13 +981,14 @@ Usage:
       when a Ruby file is newer than build/bin/NAME; spin run NAME
       [-- PORT]). The native CLI that `spin install` builds always
       runs this one.
-  cybertrain console
+  cybertrain console [--sandbox]
       IRB over the application in the current directory, as Rails'
       console: generate, then Fluxpinel (Spinel's Ruby interpreter)
       runs bin/NAME.rb's console command from the sources, with IRB
       in place of the compiled console's expressions. Nothing is
       compiled; the first run builds Fluxpinel under ~/.cybertrain
-      (CYBERTRAIN_FLUXPINEL names another one).
+      (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
+      every change to the database back on exit.
   cybertrain build
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/

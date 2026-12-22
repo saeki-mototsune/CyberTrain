@@ -55,6 +55,17 @@ module Cybertrain
         "the MySQL database"
       end
 
+      # The name of the database the URL selects, `""` for none or for a
+      # URL that does not parse (#initialize then refuses it).
+      # @param target [String]
+      # @return [String]
+      # @api private
+      def self.database_label(target)
+        SpinelMysql::Url.parse(target.to_s).database.to_s
+      rescue ArgumentError
+        ""
+      end
+
       # Connects to the server the URL names, authenticates and sets the
       # session.
       # @param target [String] mysql://USER[:PASSWORD]@HOST[:PORT][/DATABASE][?...]
@@ -63,6 +74,12 @@ module Cybertrain
       #   session setting; DB::ConnectionLost when the server cannot be
       #   reached (refused, unreachable, timed out, TLS failed)
       def initialize(target, create: true)
+        # The console's sandbox (#enter_sandbox!), and how many #begin!
+        # levels are open inside its transaction.
+        @sandboxed = false
+        @sandbox_levels = 0
+        # The database's name on a statement's log record (docs/design.md D221).
+        @db_name = Connection.database_label(target)
         @session = open_mysql_session(target.to_s)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -84,12 +101,14 @@ module Cybertrain
       # @param binds [Array<Object>] one value per `?` (build them with
       #   {Cast.binds}): nil, true / false (1 / 0), Integer, Float, Time (UTC
       #   text), Date, DB::Blob (its bytes), anything else as its to_s
+      # @param statement_name [String] what a log record calls it, `""` for
+      #   none (the models' own: `Article Load`)
       # @return [Array<Hash{String => Object}>]
       # @raise [Cybertrain::DB::Error] when the statement fails, or the
       #   connection is closed
       # @api public
-      def execute(sql, binds = [])
-        run_statement(sql, binds, false)
+      def execute(sql, binds = [], statement_name = "")
+        run_statement(sql, binds, false, statement_name)
       end
 
       # execute for the ORM: a DATETIME or TIMESTAMP column comes back as a
@@ -97,13 +116,13 @@ module Cybertrain
       # instead of its text, before 1970 too; a value that does not read as
       # one (a zero date) stays text. Relation reads its rows through this; execute
       # keeps returning the text.
-      def execute_models(sql, binds = [])
-        run_statement(sql, binds, true)
+      def execute_models(sql, binds = [], statement_name = "")
+        run_statement(sql, binds, true, statement_name)
       end
 
       # {run_statement_now}, timed for the telemetry sink when it observes
       # SQL (docs/design.md D119): one question to the sink otherwise.
-      def run_statement(sql, binds, epoch)
+      def run_statement(sql, binds, epoch, statement_name)
         sink = Cybertrain.trace_sink
         return run_statement_now(sql, binds, epoch) unless sink.observes_sql?
 
@@ -115,10 +134,12 @@ module Cybertrain
         begin
           rows = run_statement_now(sql, binds, epoch)
         rescue StandardError => e
-          sink.sql_ran(sql, "mysql", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
+          elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono
+          sink.statement_ran(sql, statement_name, "mysql", @db_name, started, elapsed)
           raise e
         end
-        sink.sql_ran(sql, "mysql", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono
+        sink.statement_ran(sql, statement_name, "mysql", @db_name, started, elapsed)
         rows
       end
 
@@ -126,6 +147,7 @@ module Cybertrain
         # Before the binds are made into the wire list, as the old
         # Connection checked it: a bind whose to_s raises must not hide it.
         raise Cybertrain::DB::Error, "connection closed (sql: #{sql})" if @session.closed?
+        refuse_in_sandbox(sql) if @sandboxed
         @session.run_statement(sql, Connection.wire_binds(binds), epoch)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -136,6 +158,7 @@ module Cybertrain
       # rows. COM_QUERY with multi-statements: the script stops at the
       # first statement that fails, as SQLite's exec does.
       def exec_script(sql)
+        refuse_in_sandbox(sql) if @sandboxed
         @session.exec_script(sql)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -219,6 +242,8 @@ module Cybertrain
       # @api public
       def begin!(immediate: false)
         @session.begin!
+        @sandbox_levels += 1 if @sandboxed
+        nil
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
@@ -234,6 +259,11 @@ module Cybertrain
       #   COMMIT fails
       # @api public
       def commit!
+        if @sandboxed
+          raise Cybertrain::DB::Error, SANDBOX_REFUSAL if @sandbox_levels == 0
+
+          @sandbox_levels -= 1
+        end
         @session.commit!
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -241,10 +271,16 @@ module Cybertrain
       end
 
       # Ends one level opened by {#begin!} after an error: the outermost
-      # level ROLLBACKs, a nested one only counts down. Never raises.
+      # level ROLLBACKs, a nested one only counts down. Never raises. The
+      # console sandbox's own transaction is left alone.
       # @return [nil]
       # @api public
       def rollback!
+        if @sandboxed
+          return nil if @sandbox_levels == 0
+
+          @sandbox_levels -= 1
+        end
         @session.rollback!
       end
 
@@ -312,6 +348,86 @@ module Cybertrain
       def read_only!
         exec_script("SET SESSION TRANSACTION READ ONLY")
         nil
+      end
+
+      # What a statement that would end the console sandbox's transaction
+      # raises.
+      SANDBOX_REFUSAL = "refused in the console's sandbox: it would end the transaction " \
+                        "that is rolled back on exit"
+
+      # Makes this connection, inside the transaction {#begin!} opened,
+      # refuse to end it until {#leave_sandbox!} (DB.begin_sandbox,
+      # docs/design.md D217). MySQL commits the open transaction by itself
+      # at most statements that are not a query or a row write (every DDL
+      # statement, SET autocommit, LOCK TABLES, GRANT ...), so the sandbox
+      # runs the ones it knows ({.sandbox_statement?}) and refuses the
+      # rest; and once the server has no transaction open (a deadlock
+      # rolled it back) it refuses every one.
+      # @return [nil]
+      # @api private
+      def enter_sandbox!
+        @sandboxed = true
+        @sandbox_levels = 0
+        nil
+      end
+
+      # Ends {#enter_sandbox!}: the transaction may be rolled back.
+      # @return [nil]
+      # @api private
+      def leave_sandbox!
+        @sandboxed = false
+        nil
+      end
+
+      # @api private
+      def refuse_in_sandbox(sql)
+        unless Connection.sandbox_script?(sql)
+          raise Cybertrain::DB::Error, "refused in the console's sandbox, which runs queries, INSERT, UPDATE, " \
+                                       "DELETE, REPLACE and savepoints only: MySQL commits the transaction at " \
+                                       "most other statements (sql: #{sql})"
+        end
+        return nil if @session.closed? || @session.in_transaction?
+
+        raise Cybertrain::DB::Error, "the sandbox's transaction is gone (MySQL rolled it back after an error): " \
+                                     "nothing was committed; leave the console and start it again (not run: #{sql})"
+      end
+
+      # Whether every statement of sql is one the sandbox runs. An
+      # executable comment (`/*! ... */`) is refused whatever it holds:
+      # which of them run depends on the server's version.
+      # @param sql [String]
+      # @return [Boolean]
+      # @api private
+      def self.sandbox_script?(sql)
+        return false if sql.include?("/*!")
+
+        SpinelMysql::Session.statement_starts(sql, -1).each do |at|
+          words = SpinelMysql::Session.words_at(sql, at, 3, -1)
+          # `(SELECT ...) UNION (SELECT ...)`: only a query starts with "(".
+          return false unless sql.getbyte(at) == 40 || Connection.sandbox_statement?(words)
+        end
+        true
+      end
+
+      # A statement's first words, upcased: a query, a row write, or a
+      # savepoint's. Not CALL (a procedure may COMMIT), nor PREPARE.
+      # @param words [Array<String>]
+      # @return [Boolean]
+      # @api private
+      def self.sandbox_statement?(words)
+        return false if words.empty?
+
+        case words[0]
+        when "SELECT", "WITH", "TABLE", "VALUES", "SHOW", "EXPLAIN", "DESCRIBE", "DESC",
+             "INSERT", "UPDATE", "DELETE", "REPLACE", "SAVEPOINT"
+          true
+        when "RELEASE"
+          words.size > 1 && words[1] == "SAVEPOINT"
+        when "ROLLBACK"
+          words.include?("TO")
+        else
+          false
+        end
       end
 
       # The binds as the session sends them (Session.wire_binds): nil,

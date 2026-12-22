@@ -1,5 +1,5 @@
 ---
-source_sha256: 84cb304e1424f2e8a6f48a270468a48b09b0ad4327a9b4c137cc40e20759421c
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -107,11 +107,11 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 
 `HttpClient` と `WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで `https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（メーラーには不要です）（[メールを送る](external-services.md#sending-e-mail)）。
 
-足りない行は、アプリが動く前に見つかります：
+行が足りないと次のようになります：
 
 <!-- list: points -->
-- 足りないサブシステムを名指しする Ruby コード（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`、`rate_limit to:`）はコンパイルできません。エラーは定数またはメソッドを名指しし、上の表がその行を示します。
-- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。
+- 足りないサブシステムを名指しする Ruby コード（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）はコンパイルでき、そこに届いたときに `NameError` を発生させます。コンパイラーも `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)` と表示します。どちらも定数を名指しし、上の表がその行を示します。
+- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。`cybertrain/rate_limit` のないコントローラーの `rate_limit` の行も、同じように gen を止めます。
 - `./<app> worker`、`./<app> jobs`、`./<app> feeds` は、たとえば `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` と表示して 1 で終了します。
 - `/up` は読み込まれたものについてだけ報告します：ジョブがなければワーカーの停滞を、フィードがなければフィードの停滞を見ません。
 - テレメトリーの送信側の行がないまま DSN を設定すると、起動を拒みます：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。エラーレポーター自体、そのサブスクライバー、ログのリクエスト ID はコアにあります。
@@ -122,7 +122,7 @@ gen は `bin/<app>.rb` をテキストとして読み、そこに書かれた `r
 
 gen が見つけないケースが 2 つあります：`cybertrain/jobs` なしで `config/routes.rb` に書いた `jobs_page` の行は、gen のメッセージではなく生成されたコントローラーのコンパイルエラーになります。また、`retry_on` や `discard_on` が `Cybertrain::Mailer` のエラーを名指しするジョブがあると、生成される `gen/app.rb` が自分で `cybertrain/mailer` を require します。
 
-テストはこれらの行では削られません：`cybertrain test` がコンパイルするプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が何を require していても `cybertrain`、つまりすべてのサブシステムとテレメトリーの送信側を require します。そのため `perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver` はどのアプリケーションでも使え、`cybertrain/core` のアプリケーションはすべてのサブシステムとともにテストをコンパイルし、行のないサブシステムを名指しするコードはテストを通って `spin build` で止まります（[アプリをテストする](testing.md)）。
+テストも同じ行で削られます：`cybertrain test` がコンパイルするプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が require しているものと、そのサブシステムのテストヘルパー（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）を require します。行のないサブシステムを名指しするコードに届いたテストは失敗し、行のないテストヘルパーは名前を挙げて拒否されます（[テストを実行する](testing.md#running-the-tests)）。
 
 ## ビューは解釈される
 

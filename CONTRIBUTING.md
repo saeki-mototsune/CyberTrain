@@ -432,6 +432,12 @@ writing another copy into a test:
   `localhost`, one for another name, one from an untrusted CA), for a test
   that runs a TLS server inside its program.
 
+`test/fixtures/rails_takeover` holds a SQLite file that a real Rails
+application wrote, with its migrations, models and seeds.
+[script/rails-takeover-fixture](script/rails-takeover-fixture) makes it again
+(it installs Rails into a scratch directory and names the exact version);
+nothing runs it for you, and `test/rails_takeover.rb` needs only the file.
+
 ### The example application
 
 The example application is a test too, and so is

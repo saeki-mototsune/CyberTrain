@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: fa89bc19ed366be48b0d61f7a40b60499a5222780efd3ff1d95feb46d69f1bab
+source_sha256: 11c519c6209fbab0889c9016d1d94af465020f14c27bc7d1377b83432ea3cc58
 ---
 # Requêtes
 
@@ -208,7 +208,7 @@ Spinel compile les blocs `included` et `class_methods`, qui ne s’exécutent ja
 
 Les concerns de modèle vivent dans `app/models/concerns/` et fonctionnent de la même façon&nbsp;: leur bloc `included` peut contenir toutes les déclarations de niveau classe du modèle (`validates`, `validate`, `scope`, `belongs_to`, `has_many`, `has_one`, `encrypts`, callbacks), traitées comme écrites dans le modèle à l’`include`. Les callbacks d’un concern s’exécutent après ceux du modèle du même type, et un `include` dans le bloc `included` d’un concern de modèle fait entrer ce concern. Le nom d’une méthode de `class_methods` d’un concern de modèle ne peut être ni un scope du modèle ni une méthode de classe que tout modèle a (`recent` à côté de `scope :recent`, `where`)&nbsp;; gen la refuse.
 
-`helper_method :current_user, :admin?` dans un contrôleur, ou dans le bloc `included` d’un concern, rend ces méthodes du contrôleur appelables depuis les templates de ce contrôleur, et depuis les composants et partiels qu’ils rendent, avec leurs arguments. gen refuse un nom qui est un helper du framework, finit par `_path` ou `_url`, est défini par un module de `app/helpers`, n’a pas de `def` dans le contrôleur, ses parents ou ses concerns, ou dont un template ne peut pas passer les paramètres (`*rest`, `**opts`, `...`).
+`helper_method :current_user, :admin?` dans un contrôleur, ou dans le bloc `included` d’un concern, rend ces méthodes du contrôleur appelables depuis les templates de ce contrôleur, et depuis les composants et partiels qu’ils rendent, avec leurs arguments. gen refuse un nom qui est un helper du framework, finit par `_path` ou `_url`, est défini par un module de `app/helpers`, n’a pas de `def` dans le contrôleur, ses parents ou ses concerns, ou dont un template ne peut pas passer les paramètres (`*rest`, `**opts`, `...`). L’erreur commence par le fichier et la ligne du `helper_method`, et gen n’a rien écrit.
 
 ## Paramètres&nbsp;: `params.expect` et `permit` imbriqué
 

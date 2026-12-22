@@ -129,8 +129,10 @@ module Cybertrain
       # whose asset is gone is kept as it is; a malformed line (a path that
       # could leave public/assets, a digest that is not 8 hex characters)
       # is dropped and deletes nothing. Nothing else under public/assets is
-      # touched. Returns the log lines.
+      # touched. Returns the log lines. An asset whose path
+      # would leave public/assets is refused before the first write.
       def self.sync_public(root, files)
+        AssetScan.refuse_escaping(files)
         log = Array.new(0) { "" }
         dir = "#{root}/public/assets"
         manifest_path = "#{dir}/#{MANIFEST}"
@@ -139,10 +141,6 @@ module Cybertrain
 
         kept = had_manifest ? AssetManifest.read_kept(File.read(manifest_path)) : AssetManifest.empty_kept
         files.each do |f|
-          unless AssetManifest.safe_logical?(f.logical_path)
-            message = "asset #{f.source_path}: refusing to write outside public/assets"
-            raise ArgumentError, message
-          end
           target = "#{dir}/#{f.digested_path}"
           unless File.exist?(target)
             write_new(target, f.asset_body)

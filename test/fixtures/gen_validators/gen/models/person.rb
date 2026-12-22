@@ -140,6 +140,8 @@ end
 
 class Person < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "people"
   def self.column_names = ["id", "first_name", "last_name", "email", "nickname", "mentor_id"]
@@ -199,12 +201,6 @@ class Person < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Person.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @first_name = Cybertrain::Cast.str_or_nil(row["first_name"])
@@ -252,11 +248,6 @@ class Person < Cybertrain::Model
     when :mentor_id then @mentor_id = Cybertrain::Cast.int_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -487,18 +478,6 @@ class Person < Cybertrain::Model
   end
 
   def self.all = PersonRelation.new("people")
-
-  def self.create(attrs = {})
-    rec = Person.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Person.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

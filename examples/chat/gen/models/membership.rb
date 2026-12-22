@@ -143,6 +143,8 @@ end
 
 class Membership < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "memberships"
   def self.column_names = ["id", "room_id", "user_id", "involvement", "unread_at", "created_at", "updated_at"]
@@ -215,12 +217,6 @@ class Membership < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Membership.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @room_id = Cybertrain::Cast.int(row["room_id"])
@@ -282,11 +278,6 @@ class Membership < Cybertrain::Model
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -547,18 +538,6 @@ class Membership < Cybertrain::Model
 
   def self.all = MembershipRelation.new("memberships")
   def self.visible = all.visible
-
-  def self.create(attrs = {})
-    rec = Membership.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Membership.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

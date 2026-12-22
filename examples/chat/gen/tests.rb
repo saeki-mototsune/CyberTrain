@@ -3,8 +3,20 @@
 ENV["CYBERTRAIN_ENV"] = "test"
 ENV.delete("CYBERTRAIN_DATABASE")
 ENV["CYBERTRAIN_DATABASE"] = ENV["CYBERTRAIN_TEST_DATABASE"].to_s unless ENV["CYBERTRAIN_TEST_DATABASE"].to_s.empty?
-require "cybertrain"
+require "cybertrain/core"
+require "cybertrain/jobs"
+require "cybertrain/streams"
+require "cybertrain/mailer"
+require "cybertrain/mailer/later"
+require "cybertrain/rate_limit"
+require "cybertrain/http_client"
+require "cybertrain/net/tls"
 require "cybertrain/test_help"
+require "cybertrain/test_help/rate_limit"
+require "cybertrain/test_help/jobs"
+require "cybertrain/test_help/mailer"
+require "cybertrain/test_help/mailer/later"
+require "cybertrain/test_help/streams"
 require "cybertrain/test/bundle"
 require_relative "../config/app"
 Cybertrain::Test::Bundle.check_database!

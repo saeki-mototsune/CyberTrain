@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
+source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
 ---
 # Модели и база данных
 
@@ -234,9 +234,27 @@ Rails читает столбец `decimal` как BigDecimal; здесь это
 
 Храните деньги в минимальных единицах в целочисленном столбце
 (`price_cents`): арифметика Integer и `sum_int` точны. Читайте поле формы
-через `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` и
-показывайте через `number_to_currency(price_cents / 100.0)`. Или объявите
-столбец как `t.exact_decimal`.
+через `Cast.minor_units` и показывайте с `minor_units:`; ни то ни другое не
+проходит через Float, поэтому любая сумма в пределах 64 бит точна:
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+`2` — число десятичных знаков валюты: 0 для иены, 3 для кувейтского динара
+(которому нужен ещё и `precision: 3`, чтобы показать все три). `minor_units`
+округляет половину от нуля (`"1.005"` — это 101) и никогда не вызывает
+исключения из-за того, что прислала форма: пустое поле, текст, который не
+является целиком одним числом (`"1,999"`, `"12.5 dollars"`), и сумма за
+пределами 64 бит дают nil. `new` и `update` превращают nil для целочисленного
+столбца NOT NULL в 0, поэтому сделайте столбец допускающим null и проверяйте
+его presence либо сначала проверяйте значение на nil.
+
+В SQLite столбец можно также объявить как `t.exact_decimal`, о нём ниже.
 
 ### Точные десятичные числа
 
@@ -375,7 +393,8 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 хранимый текст, и Time в `where`, `find_by`, `where.not` или
 `where_between` привязывается тем же текстом: он равен ячейке, которую
 CyberTrain или Rails записали для этого момента, а обе ширины сортируются
-по времени. JSON (`as_json`, `to_json`) пишет форму отображения Rails,
+по времени (исключение — метки времени, которые `insert_all` в Rails
+заполняет сам: [Перенос базы данных, созданной Rails](#taking-over-a-database-rails-created)). JSON (`as_json`, `to_json`) пишет форму отображения Rails,
 `2026-10-05T09:00:00.000Z`. В написанном вручную SQL
 `Cybertrain::Cast.sql_datetime(time)` даёт хранимый текст, а
 `Cast.iso8601(time)` — текст для отображения.
@@ -1600,7 +1619,9 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 
 1. Скопируйте его по пути базы приложения, по умолчанию
    `storage/development.sqlite3` (`storage/<env>.sqlite3` или туда, куда
-   указывает `CYBERTRAIN_DATABASE`).
+   указывает `CYBERTRAIN_DATABASE`), остановив Rails или командой
+   `sqlite3 FILE ".backup COPY"`: пока Rails работает, зафиксированные строки
+   могут ещё лежать в соседнем файле `-wal`.
 2. Запустите `cybertrain db schema` (`./<app> db schema` для собранного
    бинарника). Команда пишет `db/schema.rb` по базе тем же дампером, что и
    `db migrate`, печатает `wrote .../db/schema.rb from <path>` и больше
@@ -1611,12 +1632,22 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
    и та же таблица), здесь нет файлов, поэтому мигратор их не выполняет и не
    откатывает, а `db status` показывает их как `applied (no file)`.
 4. Что не требует преобразования: дата-время (формат Rails и есть хранимый),
-   логические значения (`1` / `0` и старые `t` / `f`), десятичные числа (Rails
-   пишет значения REAL; они читаются как Float), json (TEXT, читается как
-   Hash) и имена типов, которые пишет Rails (`datetime(6)`, `decimal(18,8)`,
+   логические значения (`1` / `0`), десятичные числа (ячейки REAL, а для целых
+   значений INTEGER; и те и другие читаются как Float, а значение длиннее 15
+   значащих цифр Rails округлил до Float ещё при сохранении), json (TEXT,
+   читается как Hash), полиморфные пары и имена типов, которые пишет Rails (`datetime(6)`, `decimal(18,8)`,
    `varchar`, `bigint`, `json`). Частичные индексы, индексы по выражениям и
    действия `ON DELETE` тоже выгружаются.
-5. Ограничения: таблица, чей первичный ключ — не столбец `id` (таблица
+5. Что читается верно, но требует одного шага, прежде чем его найдёт условие
+   (в Rails так же): метки времени, которые `insert_all` и `upsert_all` в Rails
+   заполняют сами, имеют три цифры дробной части (`2026-03-01 09:00:00.250`),
+   и им не равен ни один Time в `where`, поэтому запустите один раз
+   `cybertrain db normalize`; логические значения, которые старый Rails сохранил
+   как `t` / `f`, `where(active: true)` пропускает — перепишите их через SQL
+   (`UPDATE shops SET active = 1 WHERE active = 't'`, и так же для `f`).
+   Столбец `time` выгружается как `t.text` и читается как строка, которую
+   сохранил Rails, `2000-01-01 09:30:00`.
+6. Ограничения: таблица, чей первичный ключ — не столбец `id` (таблица
    связей), выгружается как `create_table "articles_tags", id: false` и не
    получает модели (`spin run gen` печатает
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`);

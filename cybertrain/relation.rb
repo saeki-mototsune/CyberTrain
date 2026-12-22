@@ -4,6 +4,7 @@ require "cybertrain/ident"
 require "cybertrain/db/base"
 require "cybertrain/pagination"
 require "cybertrain/clock"
+require "cybertrain/trace_sink"
 
 module Cybertrain
   # A lazily built SELECT over one table: nothing runs until a method that
@@ -1122,9 +1123,10 @@ module Cybertrain
     def rows
       sql = to_sql
       # A locking read (lock / FOR UPDATE) takes its lock on the primary.
-      return Cybertrain::DB.with { |c| c.execute_models(sql, @binds) } unless @lock.empty?
+      name = statement_name__sql("Load")
+      return Cybertrain::DB.with { |c| c.execute_models(sql, @binds, name) } unless @lock.empty?
 
-      Relation.select_models(sql, @binds)
+      Relation.select_models(sql, @binds, name)
     end
 
     # Counts the rows the relation would return: with a limit or offset the
@@ -1149,7 +1151,7 @@ module Cybertrain
             else
               select_sql("COUNT(*) AS n", "", -1, 0)
             end
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Count"))
       Cast.int(found[0]["n"])
     end
 
@@ -1164,7 +1166,7 @@ module Cybertrain
       # skip past every match: probe whole rows, as page does.
       probe = @distinct ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", 1, @offset)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       !found.empty?
     end
 
@@ -1183,7 +1185,7 @@ module Cybertrain
 
       sql = +"DELETE FROM #{Relation.quote_ident(@table)}"
       sql << write_scope_sql
-      Relation.execute_write(sql, @binds)
+      Relation.execute_write(sql, @binds, statement_name__sql("Delete All"))
     end
 
     # The first row by the relation's order (by id when it has none), from
@@ -1203,7 +1205,7 @@ module Cybertrain
       order = order_or_id
       if windowed?
         sql = select_sql(record_columns_sql, order, @limit, @offset)
-        found = Relation.select_rows(sql, @binds)
+        found = Relation.select_rows(sql, @binds, statement_name__sql("Load"))
         return found.empty? ? nil : found[found.size - 1]
       end
       pick_row(Relation.reverse_order(order), 0)
@@ -1240,7 +1242,7 @@ module Cybertrain
       # Under distinct, `SELECT DISTINCT 1` would be one row.
       probe = @distinct ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", per + 1, skip)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       @limit = per
       @offset = skip
       Page.new(n, per, found.size > per)
@@ -1261,21 +1263,33 @@ module Cybertrain
       nil
     end
 
+    # The model's class name; the generated subclass answers its own
+    # (TypedRelation).
+    # @api private
+    def record_class_name = ""
+
+    # What this relation's statement is called in a log record
+    # ({TraceSink.statement_name}): `Article Load`.
+    # @api private
+    def statement_name__sql(operation)
+      TraceSink.statement_name(record_class_name, operation)
+    end
+
     # The rows of a SELECT as Hashes of raw cells. On the replica inside
     # DB.connected_to(role: :reading) (DB.with_reading, D178).
-    def self.select_rows(sql, binds)
-      Cybertrain::DB.with_reading { |c| c.execute(sql, binds) }
+    def self.select_rows(sql, binds, statement_name)
+      Cybertrain::DB.with_reading { |c| c.execute(sql, binds, statement_name) }
     end
 
     # The rows of a SELECT for Model.from_row (Connection#execute_models).
-    def self.select_models(sql, binds)
-      Cybertrain::DB.with_reading { |c| c.execute_models(sql, binds) }
+    def self.select_models(sql, binds, statement_name)
+      Cybertrain::DB.with_reading { |c| c.execute_models(sql, binds, statement_name) }
     end
 
     # Runs an UPDATE, DELETE or INSERT and answers how many rows it changed.
-    def self.execute_write(sql, binds)
+    def self.execute_write(sql, binds, statement_name)
       Cybertrain::DB.with do |c|
-        c.execute(sql, binds)
+        c.execute(sql, binds, statement_name)
         c.changes
       end
     end
@@ -1366,7 +1380,7 @@ module Cybertrain
       binds << (scale >= 0 ? DecimalUnits.exactly(by, scale, "increment: by:") : Cast.to_sql(by))
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
-      Relation.execute_write(sql, binds)
+      Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
     # Adds to counter columns of every matching row with one `UPDATE ...
@@ -1420,7 +1434,7 @@ module Cybertrain
       sql = +"UPDATE #{table} SET #{sets.join(", ")}"
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
-      Relation.execute_write(sql, binds)
+      Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
     # The columns a `touch:` option names beside `updated_at`: none for
@@ -1488,7 +1502,7 @@ module Cybertrain
       text = +"UPDATE #{table} SET #{sql}"
       text << write_scope_sql
       Relation.append_binds(all, @binds)
-      Relation.execute_write(text, all)
+      Relation.execute_write(text, all, statement_name__sql("Update All"))
     end
 
     # Sets each column to its value in every matching row with one
@@ -1538,7 +1552,7 @@ module Cybertrain
       sql = +"UPDATE #{table} SET #{set_list}"
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
-      Relation.execute_write(sql, binds)
+      Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
     # The ids of the matching rows, in the relation's order (by id when it
@@ -1551,7 +1565,7 @@ module Cybertrain
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Ids"))
       out = Array.new(0) { 0 }
       i = 0
       while i < found.size
@@ -1576,7 +1590,7 @@ module Cybertrain
       binds = Cast.empty_binds
       Relation.append_binds(binds, @binds)
       binds << after_id
-      Relation.select_models(sql, binds)
+      Relation.select_models(sql, binds, statement_name__sql("Load"))
     end
 
     private
@@ -1595,7 +1609,7 @@ module Cybertrain
 
     def pick_row(order, offset)
       sql = select_sql(record_columns_sql, order, 1, offset)
-      found = Relation.select_models(sql, @binds)
+      found = Relation.select_models(sql, @binds, statement_name__sql("Load"))
       found.empty? ? nil : found[0]
     end
 

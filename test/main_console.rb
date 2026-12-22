@@ -23,6 +23,7 @@ def run(argv)
 end
 
 exit(run(["console"])) if ENV["MAIN_CONSOLE_CHILD"] == "1"
+exit(run(["console", ENV["MAIN_CONSOLE_OPTION"].to_s])) if ENV["MAIN_CONSOLE_CHILD"] == "2"
 
 SELF = File.expand_path($0)
 TMP = Dir.mktmpdir("cybertrain-main-console")
@@ -33,9 +34,9 @@ ENV["CYBERTRAIN_DATABASE"] = "#{TMP}/console.sqlite3"
 at_exit { FileTree.remove(TMP) }
 
 # The child's output for `input` on its standard input, and its status.
-def console_child(input)
+def console_child(input, env = "MAIN_CONSOLE_CHILD=1")
   out = "#{TMP}/console.out"
-  script = "printf '%s' \"$2\" | MAIN_CONSOLE_CHILD=1 \"$0\" > \"$1\" 2>&1"
+  script = "printf '%s' \"$2\" | #{env} \"$0\" > \"$1\" 2>&1"
   system("sh", "-c", script, SELF, out, input)
   status = $?.nil? ? -1 : $?.exitstatus
   "#{status}|#{File.read(out)}"
@@ -52,11 +53,39 @@ test "console ends with status 0 at the end of its input" do
   assert_equal "0|#{BANNER}>> 3\n>> \n", console_child("1 + 2\n")
 end
 
+SANDBOX_BANNER = "Cybertrain console (test, sandbox). Type help for commands, exit to quit.\n" \
+                 "Any modifications you make will be rolled back on exit.\n"
+
+test "console --sandbox rolls back at exit, at the end of input and when killed" do
+  assert_equal "0|#{BANNER}>> (0 rows)\n>> \n", console_child("sql \"CREATE TABLE kept (n INTEGER)\"\n")
+  insert = "sql \"INSERT INTO kept VALUES (1)\"\n"
+  count = "sql \"SELECT COUNT(*) AS n FROM kept\"\n"
+  ["--sandbox", "-s"].each do |option|
+    env = "MAIN_CONSOLE_CHILD=2 MAIN_CONSOLE_OPTION=#{option}"
+    assert_equal "0|#{SANDBOX_BANNER}>> (0 rows)\n>> n\n-\n1\n(1 row)\n>> ", console_child("#{insert}#{count}exit\n", env)
+    assert_equal "0|#{SANDBOX_BANNER}>> (0 rows)\n>> \n", console_child(insert, env)
+  end
+  # Ctrl-C at the prompt: SIGINT once the INSERT has answered.
+  script = "{ printf '%s' \"$2\"; while ! grep -q rows \"$1\"; do sleep 0.05; done; " \
+           "sleep 0.2; kill -INT $(cat \"$1.pid\"); sleep 0.2; } | " \
+           "sh -c 'echo $$ > \"$1.pid\"; exec env MAIN_CONSOLE_CHILD=2 MAIN_CONSOLE_OPTION=--sandbox \"$0\" > \"$1\" 2>&1' \"$0\" \"$1\""
+  out = "#{TMP}/interrupted.out"
+  File.write(out, "")
+  system("sh", "-c", script, SELF, out, insert)
+  assert_includes File.read(out), "#{SANDBOX_BANNER}>> (0 rows)\n"
+  assert_equal "0|#{BANNER}>> n\n-\n0\n(1 row)\n>> \n", console_child(count)
+end
+
+test "console refuses another word: a misspelt --sandbox opens nothing" do
+  assert_equal "1|usage: ./blog console [--sandbox]\n",
+               console_child("1 + 2\n", "MAIN_CONSOLE_CHILD=2 MAIN_CONSOLE_OPTION=--sandobx")
+end
+
 test "console and dbconsole are built-in words, not server words" do
   refute Cybertrain::Main.server?(["console"])
   refute Cybertrain::Main.server?(["dbconsole"])
   usage = Cybertrain::Main.usage("blog")
-  assert_includes usage, "  ./blog console           evaluate expressions over the models (help inside)\n"
+  assert_includes usage, "  ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)\n"
   assert_includes usage, "  ./blog dbconsole         open the sqlite3 shell on the database\n"
   message = assert_raises("ArgumentError") { Cybertrain::Tasks.define("console", "x", [], []) { |_t, _a| nil } }
   assert_equal "task \"console\": console is a built-in command", message

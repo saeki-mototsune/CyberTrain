@@ -43,6 +43,8 @@ end
 
 class Signup < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "signups"
   def self.column_names = ["id", "email", "code", "nickname", "spam_trap", "newsletter", "starts_on", "ends_on", "opens_at", "closes_at", "seats", "price"]
@@ -151,12 +153,6 @@ class Signup < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Signup.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @email = Cybertrain::Cast.str_or_nil(row["email"])
@@ -254,11 +250,6 @@ class Signup < Cybertrain::Model
     when :eula then @eula = Cybertrain::Cast.str_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -663,18 +654,6 @@ class Signup < Cybertrain::Model
   end
 
   def self.all = SignupRelation.new("signups")
-
-  def self.create(attrs = {})
-    rec = Signup.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Signup.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

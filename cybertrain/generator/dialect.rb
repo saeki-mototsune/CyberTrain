@@ -123,14 +123,41 @@ module Cybertrain
       end
 
       # The 1-based numbers of the lines of `source` that require an entry
-      # (SQLITE_ENTRIES, MYSQL_ENTRIES), among the lines that are code: a
+      # (SQLITE_ENTRIES, MYSQL_ENTRIES), among its framework_lines.
+      # @param source [String]
+      # @return [Array<Integer>]
+      def self.entry_lines(source)
+        raws = source.split("\n")
+        found = Array.new(0) { 0 }
+        framework_lines(source).each { |n| found << n if entry?(required_spec(raws[n - 1].strip)) }
+        found
+      end
+
+      # Whether `spec` is an entry, of either adapter.
+      # @param spec [String]
+      # @return [Boolean]
+      def self.entry?(spec) = SQLITE_ENTRIES.include?(spec) || MYSQL_ENTRIES.include?(spec)
+
+      # What `source` (bin/NAME.rb) requires of the framework, in order:
+      # "cybertrain/core", "cybertrain/jobs", ...
+      # @param source [String]
+      # @return [Array<String>]
+      def self.framework_requires(source)
+        raws = source.split("\n")
+        specs = Array.new(0) { "" }
+        framework_lines(source).each { |n| specs << required_spec(raws[n - 1].strip) }
+        specs
+      end
+
+      # The 1-based numbers of the lines of `source` that require a file of
+      # the framework, among the lines that are code: a
       # heredoc's body, an =begin ... =end block or the text after __END__
       # that holds such a line (a command's help text) is not a require.
       # Heredocs are found as Ruby opens them (`<<~ID`, `<<-ID`, `<<ID` with
       # ID uppercase, or a quoted ID) outside string literals and comments.
       # @param source [String]
       # @return [Array<Integer>]
-      def self.entry_lines(source)
+      def self.framework_lines(source)
         raws = source.split("\n")
         found = Array.new(0) { 0 }
         # The heredocs still to be read: their IDs, and whether the closing
@@ -155,7 +182,7 @@ module Cybertrain
             return found
           else
             spec = required_spec(raw.strip)
-            found << i + 1 if SQLITE_ENTRIES.include?(spec) || MYSQL_ENTRIES.include?(spec)
+            found << i + 1 if spec == "cybertrain" || spec.start_with?("cybertrain/")
             heredoc_openers(code_of(raw), tags, indented)
           end
           i += 1

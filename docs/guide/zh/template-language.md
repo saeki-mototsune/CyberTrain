@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: a0982c1195031584b13c8ddc8cfbf98be81d2f100f095e116c72ea55093987f6
+source_sha256: 56fbdd482ddc9cdb9d32651b40bcda934e0adba913015e44698f3aa15b1d87ca
 ---
 # Cybertrain 模板语言参考
 
@@ -296,11 +296,11 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `cycle`、`current_cycle`、`reset_cycle` | `cycle("odd", "even", name: "default")` | 一次渲染中每次调用返回下一个值；换了值则从头开始 |
 | `link_to_if`、`link_to_unless`、`link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | 链接，或只有名称（转义）；没有代码块形式 |
 | `fields_for` | `fields_for(:person, record) do \|f\| ... end` | 在 `form_with` 之外，字段名为 `person[...]` 的构建器 |
-| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`； `-1000` → `"-1,000"`； `1234.5` → `"1,234.5"` |
-| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`； `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
+| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`； `-1000` → `"-1,000"`； `1234.5` → `"1,234.5"` |
+| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`； `precision: 0` → `"111"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
 | `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n")` | `1234.5` → `"$1,234.50"`； 负数会在格式前写出 `-` |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`； `1999` 加 `minor_units: 2` → `"$19.99"`； 负数会在格式前写出 `-` |
 | `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (以 1024 为底)； `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Rails 风格的区间，不精确到秒：`"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`，取自语言区域的 `datetime.distance_in_words`（日语为 `"2分"`） |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from_time, to_time)`（不接受关键字参数） | 两个 Time 之间的同一套区间，顺序不限：相隔两小时 → `"about 2 hours"` |
@@ -335,7 +335,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 每个辅助方法的文本参数都遵循同一条规则：`SafeString` 不经转义直接通过，其他任何内容都会被转义——`link_to raw('<b>raw</b>'), post` 会原样输出加粗标签，而 `link_to post.title, post` 会转义它。
 
-六个数字辅助方法来自 `Cybertrain::NumberHelper`，Ruby 代码可以用相同的关键字把它们作为模块函数调用（`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`）。它们接受 Integer、Float 或数字 String（decimal 列是 Float），并按其十进制文本的数字四舍五入，所以两种运行时的结果相同；其他任何值都会抛出 `ArgumentError`（`"number_with_delimiter: \"abc\" is not a number"`），超出 0 到 100 的精度也一样。在模板中，`nil` 渲染为 `""`（可为空的 decimal 列显示为空，和 Rails 一样）；从 Ruby 调用的 `Cybertrain::NumberHelper` 对 `nil` 仍会抛出 `ArgumentError`（`"number_with_delimiter: nil is not a number"`）。在模板中，默认值来自请求的语言区域（词典中的 `number.*`：日语的 `number_to_currency(1234)` 是 `"1,234円"`），给出的关键字参数优先；从 Ruby 调用时则是上面所示的英语默认值。
+六个数字辅助方法来自 `Cybertrain::NumberHelper`，Ruby 代码可以用相同的关键字把它们作为模块函数调用（`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`）。它们接受 Integer、Float 或数字 String（decimal 列是 Float），并按其十进制文本的数字四舍五入，所以两种运行时的结果相同；其他任何值都会抛出 `ArgumentError`（`"number_with_delimiter: \"abc\" is not a number"`），超出 0 到 100 的精度也一样。在模板中，`nil` 渲染为 `""`（可为空的 decimal 列显示为空，和 Rails 一样）；从 Ruby 调用的 `Cybertrain::NumberHelper` 对 `nil` 仍会抛出 `ArgumentError`（`"number_with_delimiter: nil is not a number"`）。在模板中，默认值来自请求的语言区域（词典中的 `number.*`：日语的 `number_to_currency(1234)` 是 `"1,234円"`），给出的关键字参数优先；从 Ruby 调用时则是上面所示的英语默认值。其中四个，`number_with_delimiter`、`number_with_precision`、`number_to_human` 和 `number_to_currency`，还接受 `minor_units: n`，用于以分等最小单位计数的数字：小数点直接在数字上左移 `n` 位，所以任意大小的 Integer 都能精确显示。它不改变其他任何设置：`precision:` 保持自己的默认值，因此在货币没有小数的语言区域（ja）中显示美元还需要 `precision: 2`。
 
 ### tag 构建器
 

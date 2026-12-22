@@ -26,5 +26,7 @@ ok   tail, jobs, quoting and hints
 ok   fluxpinel: CYBERTRAIN_FLUXPINEL, else one beside the spinel on PATH, else the managed copy
 ok   fluxpinel: IRB's libraries are fetched before make install, which only copies them
 '/opt/fluxpinel' -I'/fw' -I'/pkgs/spinel-http-0.3.0' -I'/app' -r cybertrain/console/fluxpinel 'bin/blog.rb' console
+'/opt/fluxpinel' -I'/fw' -I'/pkgs/spinel-http-0.3.0' -I'/app' -r cybertrain/console/fluxpinel 'bin/blog.rb' console --sandbox
+usage: cybertrain console [--sandbox]
 ok   console: the -I directories of spin flags, and the fluxpinel command line
-21 tests, 166 assertions, 0 failures
+21 tests, 167 assertions, 0 failures

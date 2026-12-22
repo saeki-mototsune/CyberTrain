@@ -8,7 +8,8 @@
 # own names, and every job class the same class methods. Keep the signatures
 # in step with cybertrain/generator/models_emitter.rb and
 # cybertrain/relation/typed.rb (the methods every generated Relation includes
-# and every model class extends), routes_emitter.rb,
+# and every model class extends), cybertrain/model/typed.rb (create, create!,
+# from_row and assign_attributes), routes_emitter.rb,
 # controllers_emitter.rb (the jobs page's controller, helper methods),
 # concerns_emitter.rb, jobs_emitter.rb, association_emitter.rb,
 # assets_emitter.rb, locales_emitter.rb, test_data_emitter.rb and

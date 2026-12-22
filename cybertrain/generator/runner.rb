@@ -2,6 +2,7 @@ require "cybertrain/generator/source_text"
 require "cybertrain/generator/routes_dsl"
 require "cybertrain/generator/routes_emitter"
 require "cybertrain/generator/controller_scan"
+require "cybertrain/generator/controller_validation"
 require "cybertrain/generator/controllers_emitter"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/concerns_emitter"
@@ -100,23 +101,28 @@ module Cybertrain
         warning = ControllersEmitter.jobs_page_warning(jobs_page)
         puts warning unless warning.empty?
         views = ViewsEmitter.emit(root, embed)
+        # Written to public/assets only with the outputs, below, so a
+        # refusal in between leaves that directory alone too (D218).
+        asset_files = AssetScan.scan(root)
         outputs = [
           ["gen/routes.rb", RoutesEmitter.emit(Cybertrain::Routes.specs)],
           # An embedded build's views go into its build digest (the ETags).
-          ["gen/assets.rb", assets_output(root, check, embed ? views : "")],
+          ["gen/assets.rb", assets_output(root, asset_files, embed ? views : "")],
           ["gen/locales.rb", Runner.locales_source(root)]
         ]
         # Each tree is scanned once, right before the first emitter that
-        # reads it, so a refusal is reported at the point it always was
-        # (after public/assets is brought up to date). The helper modules go
-        # to the controllers too: a helper_method may not shadow one.
+        # reads it, and validated before that emitter runs (D218). The helper
+        # modules go to the controllers too: a helper_method may not shadow one.
         controllers = ControllerScan.scan_dir("#{root}/app/controllers")
         controller_concerns = ConcernScan.scan_dir("#{root}/app/controllers")
         helper_modules = HelperScan.scan_dir("#{root}/app/helpers")
+        validated_controllers =
+          ControllerValidation.validate_controllers(controllers, controller_concerns, helper_modules)
         outputs << ["gen/controllers.rb",
-                    ControllersEmitter.emit(controllers, jobs_page, controller_concerns, helper_modules)]
+                    ControllersEmitter.emit_validated(validated_controllers, jobs_page, controller_concerns)]
         infos = ModelScan.scan_dir("#{root}/app/models")
         model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        ConcernValidation.check_model_concerns(infos, model_concerns)
         outputs << ["gen/concerns.rb", ConcernsEmitter.emit(controllers, controller_concerns, infos, model_concerns,
                                                             CurrentScan.scan_dir("#{root}/app/models"))]
         outputs << ["gen/views.rb", views]
@@ -198,6 +204,7 @@ module Cybertrain
         stale += sweep_test_copies(root, test_copies, test_problem, check)
         if schema.nil?
           outputs << ["gen/console.rb", ConsoleEmitter.emit(Array.new(0) { "" })]
+          sync_assets(root, asset_files, check)
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           stale += sync_file(root, "gen/app.rb", Manifest.emit(root), check)
         else
@@ -222,6 +229,7 @@ module Cybertrain
             puts "skipped #{t.name}: no id column, so no model (reach it with Cybertrain::DB.with)" if t.without_id?
           end
           outputs << ["gen/console.rb", ConsoleEmitter.emit(names.sort)]
+          sync_assets(root, asset_files, check)
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           stale += sweep_models(root, models, check)
           # The manifest lists the models the schema calls for, not the
@@ -354,18 +362,28 @@ module Cybertrain
       # one output.
       def self.concerns_source(root)
         ControllerScan.use_root(root)
+        infos = ModelScan.scan_dir("#{root}/app/models")
+        model_concerns = ConcernScan.scan_dir("#{root}/app/models")
+        ConcernValidation.check_model_concerns(infos, model_concerns)
         ConcernsEmitter.emit(ControllerScan.scan_dir("#{root}/app/controllers"), ConcernScan.scan_dir("#{root}/app/controllers"),
-                             ModelScan.scan_dir("#{root}/app/models"), ConcernScan.scan_dir("#{root}/app/models"),
+                             infos, model_concerns,
                              CurrentScan.scan_dir("#{root}/app/models"))
       end
 
-      # gen/assets.rb's source; without check, public/assets is brought up to
-      # date first (its log lines printed). `views` is the embedded
-      # gen/views.rb of an --embed-views run, "" otherwise.
-      def self.assets_output(root, check, views)
-        files = AssetScan.scan(root)
-        AssetsEmitter.sync_public(root, files).each { |line| puts line } unless check
+      # gen/assets.rb's source from root's scanned assets; public/assets is
+      # left alone (sync_assets). `views` is the embedded gen/views.rb of an
+      # --embed-views run, "" otherwise.
+      def self.assets_output(root, files, views)
         AssetsEmitter.emit(files, importmap_pins(root, files), views)
+      end
+
+      # Without check, brings public/assets up to date, its log lines
+      # printed.
+      def self.sync_assets(root, files, check)
+        return nil if check
+
+        AssetsEmitter.sync_public(root, files).each { |line| puts line }
+        nil
       end
 
       # gen/locales.rb's source: root/config/locales merged.
@@ -375,7 +393,7 @@ module Cybertrain
 
       # gen/assets.rb's source, public/assets left alone.
       def self.assets_source(root)
-        assets_output(root, true, "")
+        assets_output(root, AssetScan.scan(root), "")
       end
 
       # The pins of root/config/importmap.rb (none without the file).

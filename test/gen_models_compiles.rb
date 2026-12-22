@@ -72,6 +72,33 @@ test "create and find through the generated classes" do
   assert_equal "Couldn't find Post with id=0", assert_raises("RecordNotFound") { Post.find(0) }
 end
 
+# The methods are Cybertrain::TypedRecord's (docs/design.md D222), typed for
+# each model: the calls on the answers are String#upcase, Integer#+ and the
+# model file's own methods.
+test "create, create!, from_row and assign_attributes answer the model, typed" do
+  reset_tables
+  post = Post.create(title: "Typed", views: "3")
+  assert_equal "TYPED", post.title.upcase
+  assert_equal 4, post.views + 1
+  assert_equal post.summary, Post.create!("title" => "Typo").summary
+  assert_equal "AGAIN", post.assign_attributes("title" => "again", views: 8).title.upcase
+  assert_equal 9, post.views + 1
+  assert post.title_changed?
+  assert_equal "Typed", post.title_was
+  row = Post.new(title: "Row", views: 5).to_row
+  row["id"] = 41
+  read = Post.from_row(row)
+  assert read.persisted?
+  refute read.changed?
+  assert_equal "ROW", read.title.upcase
+  assert_equal 47, read.id + read.views + 1
+  comment = Comment.create!(post_id: post.id, seen_on: "2026-10-05", commenter: "ann", body: "c")
+  assert_equal "ANN", comment.commenter.to_s.upcase
+  assert_equal "BOB", comment.assign_attributes(commenter: "bob").commenter.to_s.upcase
+  refute Post.create(title: "").persisted?
+  assert_equal "Validation failed: Title can't be blank", assert_raises("RecordInvalid") { Post.create!(title: "") }
+end
+
 test "column defaults become initial values and reach the database" do
   reset_tables
   post = Post.create(title: "Defaults")

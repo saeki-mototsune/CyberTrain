@@ -70,6 +70,7 @@ with two names, and its `name` answers the real one
 | `test/*.rb` | {Cybertrain::Test}, {Cybertrain::Test::Client}, and the assertions below |
 | `app/views/**/*.html.erb` | {https://www.cybertrain.dev/guide/template-language.html Template language}: helpers (`link_to`, `form_with`, ...), the form builder and what a template may call |
 | HTML from Ruby | {Cybertrain::Html}, {Cybertrain::SafeString} |
+| `class Cybertrain::Generators::PaymentsGenerator < Cybertrain::Generators::Base` (in a gem, run by `cybertrain generate payments`) | {Cybertrain::Generators::Base}: `create_files`, `add_route`, `add_package`, `migration_path`, `usage` |
 
 ## Exceptions you will meet
 
@@ -137,7 +138,7 @@ answer the HTML and keep it for `assert_select`; a component test
 inherits `ViewComponent::TestCase`.
 
 `assert_broadcasts(stream, count) { }` (`require "cybertrain/test/broadcasts"`,
-which `cybertrain/test_help` loads) counts the rows written to
+which comes with `cybertrain/streams` in an application's tests) counts the rows written to
 `cybertrain_messages` for a stream name or a record ({Cybertrain::Stream.name_for})
 while the block runs, or since the test began without a block, and answers
 their payloads; `assert_no_broadcasts(stream)` expects none.
@@ -147,7 +148,8 @@ render of the test for that `<turbo-stream>` element; a response must be
 `text/vnd.turbo-stream.html` (turbo-rails' status check is left to
 `assert_response`).
 
-The job helpers come with `require "cybertrain/test/jobs"`:
+The job helpers come with `cybertrain/jobs` in an application's tests
+(`require "cybertrain/test/jobs"` elsewhere):
 `assert_enqueued_jobs(count, kind = "")`, `assert_no_enqueued_jobs(kind = "")`,
 `assert_enqueued_with(kind, args = {})` (args compared as strings, so
 `"user_id" => 1` matches a JSON 1), `perform_enqueued_jobs(now = Time.current)`
@@ -160,7 +162,9 @@ a delivery is checked and stored in `Cybertrain::Mailer.deliveries` (emptied
 before every test) instead of connecting. `assert_emails(count) { ... }`
 counts the mail the block delivered, `deliver_later` included (its jobs are
 performed first), and `assert_no_emails { ... }` is `assert_emails(0)`; both
-come with `cybertrain/test_help` (`require "cybertrain/test/mail"`), as do
+come with `cybertrain/mailer` in an application's tests
+(`require "cybertrain/test/mail"` elsewhere), and with
+`cybertrain/mailer/later` come
 `assert_enqueued_emails(count) { ... }`, `assert_no_enqueued_emails { ... }`
 and `assert_enqueued_email_with(mailer, action, to: "")`, which check the
 mail `deliver_later` queued without delivering it. A test
@@ -172,8 +176,8 @@ and {Cybertrain::Test::SmtpReceiver} (`require "cybertrain/test/smtp_receiver"`)
 also over TLS (`require "cybertrain/test/tls"`, {Cybertrain::Test::Receiver#start});
 a WebSocket feed it consumes is played by {Cybertrain::Test::WebSocketReceiver}
 (`require "cybertrain/test/websocket_receiver"`), and the error reports it
-sends to a collector by {Cybertrain::Test::TelemetryReceiver} (loaded by
-`cybertrain/test_help`), whose envelopes are
+sends to a collector by {Cybertrain::Test::TelemetryReceiver} (it comes
+with `cybertrain/telemetry` in an application's tests), whose envelopes are
 {Cybertrain::Test::TelemetryEnvelope}s.
 
 ## Conventions on these pages

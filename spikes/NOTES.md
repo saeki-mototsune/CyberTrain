@@ -289,7 +289,7 @@ retire them, and they are not re-checked on an update.
 | Callbacks and nested DSL blocks take their receiver (`before_action { \|c\| ... }`, `resources ... do \|r\|`); names dispatch through generated `case` tables | no `instance_exec` of a stored block, no computed `send` (rules 1, 2) | D4, D8, D38 | test/gen_controllers.rb, test/gen_helpers.rb, test/controller.rb |
 | Models, relations, routes, helpers, components, jobs and concerns are generated Ruby, not metaprogramming | no `method_missing` or `eval`, and no method defined while the program runs (rules 1, 92, 93; for `define_method` see the note under this table) | D3, D4, D60 | test/gen_*_compiles.rb, test/gen_concerns.rb; examples/blog's `gen/` freshness in CI |
 | One return type per method: `pluck_int`, `maximum_int`, `sum_float_by`, `Cache.fetch_hash`; `DB.transaction` and `Model.transaction` return nil | a method has one static return type (rules 5, 90) | D20, D22, D44, D45 | test/pluck.rb, test/aggregates.rb, test/db_transaction_api.rb |
-| A per-model Relation subclass whose chain methods wrap base setters and return `self`; since D137 they are one module, `Cybertrain::TypedRelation`, which every generated Relation includes (Spinel compiles an included module's methods per class, typed for it) | a base method returning `self` is typed as the base (rule 5) | D10, D43, D72, D137 | test/gen_models_compiles.rb, test/relation_where.rb, test/relation_dup.rb |
+| A per-model Relation subclass whose chain methods wrap base setters and return `self`; since D137 they are one module, `Cybertrain::TypedRelation`, which every generated Relation includes (Spinel compiles an included module's methods per class, typed for it), and since D222 a model's `assign_attributes`, `create`, `create!` and `from_row` are `Cybertrain::TypedRecord`, the same way | a base method returning `self` is typed as the base (rule 5) | D10, D43, D72, D137, D222 | test/gen_models_compiles.rb, test/relation_where.rb, test/relation_dup.rb |
 | Templates are a language of their own, interpreted over fixed dispatch tables | no `eval`, no run-time method lookup (verdict 3) | D9 | test/template_*.rb, docs/compatibility.md |
 | The console evaluates template expressions, not Ruby | the same | D41 | test/console.rb, test/main_console.rb |
 | Tests are programs compared with a snapshot, not minitest | no reflection to discover test methods (rule 23) | D13 | test/harness.rb |
@@ -2496,6 +2496,19 @@ decision, and 77 explicitly retires a workaround.
      that requires the generator does not finish compiling in a few
      minutes, split it the same way before looking further.
      Kept until docs/spinel-feedback.md BC is closed.
+
+128. A class method that calls `super` into a method of a module its class
+     extends must not be reached through a subclass: on 2026.12.21.20494
+     the module's method runs for the superclass. With `module Creates;
+     def create = new; end` and `class Base; extend Creates; def
+     self.create = super; end`, a subclass that extends Creates again gets
+     a Base from `create`, and one that does not gets its own instance
+     typed as a Base (a method only the subclass has is NoMethodError).
+     Without the `super`, or without Base's `create`, the subclass's class
+     and type are kept (found 2026-12-22;
+     rechecks/differing/super_into_extended_method.rb). So a generated STI
+     subclass defines `create`, `create!` and `from_row` itself (D222).
+     Kept until docs/spinel-feedback.md BF is closed.
 
 ## Historical measurements (not performance budgets)
 

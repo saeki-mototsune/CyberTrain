@@ -68,6 +68,8 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/update.rb",
     "cybertrain/cli/importmap.rb",
     "cybertrain/cli/console.rb",
+    "cybertrain/cli/generator_base.rb",
+    "cybertrain/cli/generator_gems.rb",
     "cybertrain/test_files.rb",
     "cybertrain/test/args.rb",
     "cybertrain/generator/inflector.rb",

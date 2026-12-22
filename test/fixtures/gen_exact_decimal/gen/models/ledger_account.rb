@@ -111,6 +111,8 @@ end
 
 class LedgerAccount < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
   extend Cybertrain::ExactDecimal::Delegation
 
   def self.table_name = "ledger_accounts"
@@ -148,12 +150,6 @@ class LedgerAccount < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = LedgerAccount.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])
@@ -188,11 +184,6 @@ class LedgerAccount < Cybertrain::Model
       malformed_input__cast("balance", @balance.nil? && !Cybertrain::Cast.absent?(value))
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -336,18 +327,6 @@ class LedgerAccount < Cybertrain::Model
   end
 
   def self.all = LedgerAccountRelation.new("ledger_accounts")
-
-  def self.create(attrs = {})
-    rec = LedgerAccount.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = LedgerAccount.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

@@ -103,6 +103,8 @@ end
 
 class Article < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "articles"
   def self.column_names = ["id", "title", "body", "created_at", "updated_at", "cover_key", "cover_filename", "cover_content_type", "cover_byte_size", "cover_checksum"]
@@ -191,12 +193,6 @@ class Article < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Article.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str_or_nil(row["title"])
@@ -270,11 +266,6 @@ class Article < Cybertrain::Model
     when :cover_checksum then @cover_checksum = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -622,18 +613,6 @@ class Article < Cybertrain::Model
 
   def self.all = ArticleRelation.new("articles")
   def self.recent = all.recent
-
-  def self.create(attrs = {})
-    rec = Article.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Article.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

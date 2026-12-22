@@ -1,6 +1,7 @@
 require "json"
 require "cybertrain/cast"
 require "cybertrain/db/base"
+require "cybertrain/trace_sink"
 require "cybertrain/errors"
 require "cybertrain/crypto"
 require "cybertrain/http/extra_faults"
@@ -1084,6 +1085,10 @@ module Cybertrain
     def self.table_name = ""
     def self.column_names = Array.new(0) { "" }
     def model_name = ""
+    # What a statement this record runs is called in a log record
+    # ({TraceSink.statement_name}): `Article Update`.
+    # @api private
+    def statement_name__sql(operation) = TraceSink.statement_name(model_name, operation)
     # Single table inheritance (D164): the class names from the table's
     # model down to this record's class ("User", "Admin"); a generated STI
     # subclass overrides it. Callbacks and validations run for each name;
@@ -1897,7 +1902,8 @@ module Cybertrain
       end
       binds << @id
       sql = "UPDATE #{table} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
-      Cybertrain::DB.with { |c| c.execute(sql, binds) }
+      statement = statement_name__sql("Update All")
+      Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       clear_attribute_change__dirty(name)
       touched.each { |t| clear_attribute_change__dirty(t) }
       clear_attribute_change__dirty(lock) unless lock == ""
@@ -2053,13 +2059,14 @@ module Cybertrain
       id_column = Cybertrain::DB::Dialect.quote_ident("id")
       set_list = sets.join(", ")
       sql = "UPDATE #{table} SET #{set_list} WHERE #{id_column} = ?"
+      statement = statement_name__sql("Update")
       if lock == ""
-        Cybertrain::DB.with { |c| c.execute(sql, binds) }
+        Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       else
         sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
         binds << was
         written = Cybertrain::DB.with do |c|
-          c.execute(sql, binds)
+          c.execute(sql, binds, statement)
           c.changes
         end
         stale_unless_one__lock(written, lock, was, "touch")
@@ -2160,7 +2167,8 @@ module Cybertrain
       sql = "SELECT * FROM #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} " \
             "WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?#{lock}"
       id = @id
-      found = Cybertrain::DB.with { |c| c.execute_models(sql, [id]) }
+      statement = statement_name__sql("Load")
+      found = Cybertrain::DB.with { |c| c.execute_models(sql, [id], statement) }
       raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
       @malformed_names__cast = Model::NO_COLUMNS
       @unreadable_names__cast = Model::NO_COLUMNS
@@ -2458,14 +2466,15 @@ module Cybertrain
       binds = Cast.empty_binds
       binds << @id
       lock = locking_column__lock
+      statement = statement_name__sql("Destroy")
       if lock == ""
-        Cybertrain::DB.with { |c| c.execute(sql, binds) }
+        Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       else
         was = lock_value__lock(lock)
         sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
         binds << was
         deleted = Cybertrain::DB.with do |c|
-          c.execute(sql, binds)
+          c.execute(sql, binds, statement)
           c.changes
         end
         stale_unless_one__lock(deleted, lock, was, "destroy")
@@ -2495,9 +2504,10 @@ module Cybertrain
       # of its previous INSERT, so that a later update wrote WHERE id = that
       # row's. The record then keeps 0, no id. A no-op on SQLite, where
       # every rowid INSERT sets the id.
+      statement = statement_name__sql("Create")
       new_id = Cybertrain::DB.with do |c|
         c.forget_last_insert_id
-        c.execute(sql, binds)
+        c.execute(sql, binds, statement)
         c.last_insert_id
       end
       @id = new_id
@@ -2560,13 +2570,14 @@ module Cybertrain
 
       sql = "UPDATE #{Cybertrain::DB::Dialect.quote_ident(self.class.table_name)} SET #{sets.join(", ")} WHERE #{Cybertrain::DB::Dialect.quote_ident("id")} = ?"
       binds << @id
+      statement = statement_name__sql("Update")
       if lock == ""
-        Cybertrain::DB.with { |c| c.execute(sql, binds) }
+        Cybertrain::DB.with { |c| c.execute(sql, binds, statement) }
       else
         sql += " AND #{Cybertrain::DB::Dialect.quote_ident(lock)} = ?"
         binds << was
         written = Cybertrain::DB.with do |c|
-          c.execute(sql, binds)
+          c.execute(sql, binds, statement)
           c.changes
         end
         stale_unless_one__lock(written, lock, was, "update")
@@ -2599,6 +2610,7 @@ module Cybertrain
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/model/typed"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 

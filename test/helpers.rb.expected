@@ -10,6 +10,7 @@ ok   truncate shortens long text with an ellipsis
 ok   number_with_delimiter groups thousands
 ok   number helpers from a template
 ok   number helpers render nil as an empty string
+ok   minor_units: shifts the digits of an Integer; the other settings stay the locale's
 ok   number helpers check their arguments
 ok   time_ago_in_words buckets
 ok   render a partial with strict locals
@@ -45,4 +46,4 @@ ok   time_ago_in_words and distance_of_time_in_words in en and ja
 ok   pluralize leaves a word alone outside English
 ok   paginate in ja, and an application's pager text escaped
 ok   time_tag's format names go through I18n.l: a ja page gets ja dates
-47 tests, 287 assertions, 0 failures
+48 tests, 296 assertions, 0 failures

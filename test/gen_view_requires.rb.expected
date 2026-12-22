@@ -7,5 +7,7 @@ ok   gen refuses before writing anything, and so does --check
 ok   require "cybertrain/streams" accepts the views
 ok   require "cybertrain" accepts the views
 ok   a commented-out line does not count
+app/controllers/sessions_controller.rb:3: rate_limit needs require "cybertrain/rate_limit" in bin/shop.rb
+ok   a controller's rate_limit without cybertrain/rate_limit is refused
 ok   with no bin/NAME.rb nothing is refused
-6 tests, 8 assertions, 0 failures
+7 tests, 11 assertions, 0 failures

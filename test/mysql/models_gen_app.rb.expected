@@ -27,4 +27,4 @@ ok   sum_float, average, minimum_float and maximum_float answer Floats
 ok   a rounded sum of many prices equals the sum of their cents
 ok   to_json writes the decimal as a JSON number
 ok   minor units in an integer column are exact: parse, store, sum, display
-29 tests, 186 assertions, 0 failures
+29 tests, 187 assertions, 0 failures

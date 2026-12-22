@@ -100,6 +100,8 @@ end
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "users"
   def self.column_names = ["id", "name", "email", "created_at", "updated_at"]
@@ -146,12 +148,6 @@ class User < Cybertrain::Model
     @updated_at__saved_was = @updated_at__was
     @articles_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = User.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -202,11 +198,6 @@ class User < Cybertrain::Model
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -408,18 +399,6 @@ class User < Cybertrain::Model
   end
 
   def self.all = UserRelation.new("users")
-
-  def self.create(attrs = {})
-    rec = User.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = User.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

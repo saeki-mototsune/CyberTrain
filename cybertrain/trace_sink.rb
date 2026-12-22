@@ -1,7 +1,7 @@
 # Cybertrain::TraceSink -- where the framework hands what it observes
 # beyond errors (docs/design.md D119): each line the logger writes, each
-# request's start and end, each SQL statement. The core holds a sink that
-# takes nothing; `require "cybertrain/telemetry"` installs one that sends
+# request's start and end, each SQL statement, each template's render. The
+# core holds a sink that takes nothing; `require "cybertrain/telemetry"` installs one that sends
 # them as log records, transactions with their spans and profiles
 # (Cybertrain::ErrorReporter::TelemetrySink). It requires nothing, so the
 # logger, the request log and the database adapters call it without
@@ -59,6 +59,21 @@ module Cybertrain
       nil
     end
 
+    # {#request_finished} with the format the request asked for
+    # (`Request#format`: `html`, `json`; `""` when it is not known): what
+    # the request log calls. The base passes the rest on to
+    # {#request_finished}, so a sink that defines only that one still
+    # sees every request.
+    # @param status [Integer]
+    # @param format_name [String]
+    # @param elapsed_micros [Integer]
+    # @return [nil]
+    # @api public
+    def request_completed(status, format_name, elapsed_micros)
+      request_finished(status, elapsed_micros)
+      nil
+    end
+
     # Whether {#sql_ran} wants statements.
     # @return [Boolean]
     # @api public
@@ -86,6 +101,52 @@ module Cybertrain
     def sql_ran(sql, db_system, started_micros, elapsed_micros)
       nil
     end
+
+    # {#sql_ran} with what a model called the statement
+    # ({TraceSink.statement_name}: `Article Load`; `""` for SQL run by
+    # hand) and the database's name: what the connections call. The base
+    # passes the rest on to {#sql_ran}, so a sink that defines only that
+    # one still sees every statement.
+    # @param sql [String]
+    # @param statement_name [String]
+    # @param db_system [String]
+    # @param db_name [String]
+    # @param started_micros [Integer]
+    # @param elapsed_micros [Integer]
+    # @return [nil]
+    # @api public
+    def statement_ran(sql, statement_name, db_system, db_name, started_micros, elapsed_micros)
+      sql_ran(sql, db_system, started_micros, elapsed_micros)
+      nil
+    end
+
+    # Whether {#render_started} and {#render_finished} want the templates
+    # this thread renders. Asked once per render, a partial's included.
+    # @return [Boolean]
+    # @api public
+    def observes_renders?
+      false
+    end
+
+    # A template starts rendering on this thread: a page, a layout, a
+    # partial (once per item of a collection), a component or a mailer's
+    # view. Renders nest: a partial starts inside its page.
+    # @param template_name [String] `articles/index.html.erb`
+    # @param started_micros [Integer] microseconds since the epoch
+    # @return [nil]
+    # @api public
+    def render_started(template_name, started_micros)
+      nil
+    end
+
+    # The render this thread started last, of those not finished yet,
+    # ends; called for one that raised too.
+    # @param elapsed_micros [Integer]
+    # @return [nil]
+    # @api public
+    def render_finished(elapsed_micros)
+      nil
+    end
   end
 
   class TraceSink
@@ -110,6 +171,22 @@ module Cybertrain
     # @api public
     def drain_sink(seconds)
       true
+    end
+  end
+
+  class TraceSink
+    # A model's name for the statement it is about to run, as ActiveRecord
+    # writes it: `Article Load`, `Article Create`. `""` when the sink
+    # observes no SQL, so that no String is built for it, or when `model`
+    # is `""` (a Relation no model generated).
+    # @param model [String] the class's name
+    # @param operation [String] `Load`, `Count`, `Create`, `Update All`
+    # @return [String]
+    # @api private
+    def self.statement_name(model, operation)
+      return "" if model.empty? || !Cybertrain.trace_sink.observes_sql?
+
+      "#{model} #{operation}"
     end
   end
 

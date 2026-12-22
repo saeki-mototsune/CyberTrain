@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 84cb304e1424f2e8a6f48a270468a48b09b0ad4327a9b4c137cc40e20759421c
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 ---
 
 # Как это работает
@@ -173,17 +173,21 @@ Spinel анализирует каждый файл, который требуе
 не нужна)
 ([Отправка электронной почты](external-services.md#sending-e-mail)).
 
-Недостающая строка обнаруживается до запуска приложения:
+Что происходит, когда строки не хватает:
 
 <!-- list: points -->
 - Код на Ruby, который называет недостающую подсистему (`ReportJob.perform_later`,
-  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`,
-  `rate_limit to:`), не компилируется; ошибка называет константу или метод,
-  а таблица выше — нужную строку.
+  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`),
+  компилируется и вызывает `NameError`, когда до него доходит выполнение;
+  компилятор ещё и печатает
+  `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`.
+  Оба сообщения называют константу, а таблица выше — нужную строку.
 - Представление, вызывающее хелпер подсистемы, останавливает `spin run gen`
   (и `spin run gen -- --check`) с кодом выхода 1:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`.
   Шаблон, отрисованный несмотря на это, выбрасывает `undefined helper 'turbo_stream_from'`.
+  Строка `rate_limit` в контроллере без `cybertrain/rate_limit` останавливает
+  gen так же.
 - `./<app> worker`, `./<app> jobs` и `./<app> feeds` печатают, например,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` и
   завершаются с кодом 1.
@@ -210,14 +214,13 @@ prune"` ([Хранилище кэша](background-and-operations.md#the-cache-st
 `Cybertrain::Mailer`, заставляет сгенерированный `gen/app.rb` самому требовать
 `cybertrain/mailer`.
 
-Тесты этими строками не урезаются: программа, которую компилирует
-`cybertrain test` (`gen/tests.rb`), требует `cybertrain`, все подсистемы,
-что бы ни требовал `bin/<app>.rb`, и с ними отправитель телеметрии. Поэтому
-`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` и
-`Test::TelemetryReceiver` работают в любом приложении,
-приложение на `cybertrain/core` компилирует свои тесты со всеми
-подсистемами, а код, который называет подсистему без её строки, проходит
-тесты и останавливается на `spin build` ([Тестирование приложения](testing.md)).
+Тесты урезаются теми же строками: программа, которую компилирует
+`cybertrain test` (`gen/tests.rb`), требует то же, что `bin/<app>.rb`, и
+тестовые помощники этих подсистем (`perform_enqueued_jobs`,
+`assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Тест,
+дошедший до кода, который называет подсистему без её строки, падает,
+а тестовый помощник без строки отклоняется с указанием имени
+([Запуск тестов](testing.md#running-the-tests)).
 
 ## Представления интерпретируются
 

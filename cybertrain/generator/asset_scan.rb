@@ -133,6 +133,19 @@ module Cybertrain
         nil
       end
 
+      # Refuses, naming the file, an asset whose copy would be written
+      # outside public/assets. scan's add_file refuses each of these names
+      # already; this is for whoever hands sync_public its own list.
+      def self.refuse_escaping(files)
+        files.each do |f|
+          next if AssetManifest.safe_logical?(f.logical_path)
+
+          message = "asset #{f.source_path}: refusing to write outside public/assets"
+          raise ArgumentError, message
+        end
+        nil
+      end
+
       # A symlinked file is read only when it resolves inside the tree it
       # was found in (app/assets, app/javascript or vendor/javascript), as
       # symlinked directories are never followed at all; one leading
