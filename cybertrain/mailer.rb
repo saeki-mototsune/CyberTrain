@@ -109,27 +109,6 @@ module Cybertrain
       end
     end
 
-    # The TLS socket Net::SMTP reads through: Spinel's SSLSocket with the two
-    # members of CRuby's that Net::BufferedIO needs and Spinel's openssl
-    # package lacks (Spinel 2026.12.14): `read_nonblock` with a buffer as its
-    # second argument (rbuf_fill passes one), and `closed?` (asked before
-    # QUIT). Without them every delivery over TLS fails with an
-    # ArgumentError. Proposed upstream; remove once the pinned Spinel has
-    # them. Internal.
-    class TlsSocket < OpenSSL::SSL::SSLSocket
-      def read_nonblock(maxlen, buf = nil, exception: true)
-        got = super(maxlen, exception: exception)
-        return got if buf.nil? || !got.is_a?(String)
-
-        buf.replace(got)
-        buf
-      end
-
-      def closed?
-        to_io.closed?
-      end
-    end
-
     # Spinel's Net::SMTP (ruby/net-smtp, the `net` package that ships with
     # the compiler) with the waits the Mailer bounds: it dials over a socket
     # the Mailer connected ({Net::TcpStream}, every address in order, the
@@ -200,10 +179,6 @@ module Cybertrain
       # The socket the Mailer connected, not a second connection.
       def tcp_socket(_address, _port)
         @mail_tcp
-      end
-
-      def ssl_socket(socket, context)
-        TlsSocket.new(socket, context)
       end
 
       # A reply: at most MAX_REPLY_LINES lines of at most
