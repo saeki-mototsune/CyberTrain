@@ -1,0 +1,11 @@
+ok   the id alone: the cursor is the id
+ok   after nil or empty is the first page; an exactly full last page has no next
+ok   every column type, both directions, ties and NULLs: each row once, in order
+ok   several columns, mixed directions, the id among them
+ok   a 64-bit Integer value comes back whole
+ok   rows inserted or deleted between pages neither repeat nor hide another
+ok   where, or, distinct and joins keep their conditions
+ok   a page seeks by the index on its order; the last one asks for the NULLs too
+ok   a cursor that is not one of the order's is a client fault
+ok   what a programmer gets wrong is an ArgumentError
+10 tests, 238 assertions, 0 failures

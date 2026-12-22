@@ -5,8 +5,9 @@
 #
 # What it adds is the `ffi_*` DSL on Module (cybertrain/preview/ffi.rb), which
 # Spinel provides natively and which the SQLite, gzip and re-exec files use,
-# the C compiler step behind it (ffi_library.rb), and the failure file the dev
-# supervisor reads (failure.rb).
+# the C compiler step behind it (ffi_library.rb), the failure file the dev
+# supervisor reads (failure.rb), and SSL_CERT_FILE read as the compiled program
+# reads it (trust_store.rb).
 
 begin
   require "fiddle"
@@ -31,5 +32,6 @@ end
 require "cybertrain/preview/ffi_library"
 require "cybertrain/preview/ffi"
 require "cybertrain/preview/failure"
+require "cybertrain/preview/trust_store"
 
 Cybertrain::Preview::Failure.install!
