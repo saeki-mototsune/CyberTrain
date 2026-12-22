@@ -56,15 +56,15 @@ module Cybertrain
   # Associations come from the schema's foreign keys and from
   # {.has_many} / {.has_one} / {.belongs_to} lines in the app/models file.
   #
-  # Not available (compared with ActiveRecord): STI,
-  # `has_one :through`, `eager_load`,
-  # `select`, a one-column `pluck` (relations have `pluck_str` /
+  # Not available (compared with ActiveRecord): `eager_load`
+  # (`includes` and `joins` are), `inverse_of`, around callbacks,
+  # a one-column `pluck` (relations have `pluck_str` /
   # `pluck_int` / `pluck_float`; `pluck` takes two or more columns), a
   # polymorphic `sum` / `minimum` / `maximum` (they come typed: `sum_int`,
   # `minimum_time`, ...), a `where` over a Range with other than Integer
-  # ends (use `where_between`), deterministic encryption, dirty tracking,
-  # transactions around `save` (except a counter_cache child's update),
-  # STI. Enums are {.enum}'s.
+  # ends (use `where_between`), deterministic encryption, a transaction
+  # around every `save` (only one that needs it opens one: a counter cache,
+  # nested or pending associated records, a commit callback).
   #
   # Implementation: validations and callbacks are runtime data keyed by model
   # name, since Spinel cannot define methods at runtime.
@@ -353,8 +353,8 @@ module Cybertrain
     # Relation over Tag, with a subquery, so each tag comes once and it
     # chains like any other. It takes no `dependent:`, `class_name:` or
     # `foreign_key:`, goes one level deep (neither association may be a
-    # through), and is read-only: create the middle record to add one
-    # (docs/design.md D93). No scope lambda, `inverse_of` or
+    # through), and writes (`tag_ids=`, `<<`) through a has_many of join
+    # records only (docs/design.md D152). No scope lambda, `inverse_of` or
     # `counter_cache:` (that goes on the {.belongs_to}).
     # @example
     #   has_many :comments, dependent: :destroy

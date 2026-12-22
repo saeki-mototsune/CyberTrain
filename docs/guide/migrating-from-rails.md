@@ -40,8 +40,8 @@ Check these before either path:
   parts that need it in Rails.
 - What Rails has and CyberTrain leaves out is listed in
   [Differences from Rails](how-it-works.md#differences-from-rails): among
-  others, Rack middleware, `mount` in the routes, Active Storage variants
-  and direct uploads, and WebSocket through the cybertrain-rails proxy.
+  others, Rack middleware, `mount` in the routes, and Active Storage variants
+  and direct uploads.
 
 ## Incremental migration
 
@@ -109,6 +109,13 @@ The path is forwarded unchanged, so the CyberTrain application's own
 path helper (`articles_path`) for the Rails views that link to it, and works
 inside `scope` and Rails' `constraints`.
 
+Pages that listen for live updates ([Realtime](realtime.md)) need the stream
+endpoint routed too: `cybertrain "/cybertrain/stream"`. The proxy streams
+Server-Sent Events through and relays WebSocket connections (on Puma and
+other servers with `rack.hijack`). An open `EventSource` keeps one of the
+Rails server's threads for as long as the page is open; an open WebSocket
+keeps none.
+
 ### Share the database
 
 With `config.cybertrain.database = :primary` (the generator writes it), the
@@ -151,9 +158,9 @@ table to Rails' `db/schema.rb`.
 
 ### Pass the signed-in user along
 
-The CyberTrain application has its own cookies and secrets, so it cannot read
-Rails' session. Guard the route in Rails, as any Rails route is guarded, and
-send the user CyberTrain should act for in a header:
+The CyberTrain application has its own cookies and secrets, so it cannot open
+Rails' session cookie. Guard the route in Rails, as any Rails route is
+guarded, and send the user CyberTrain should act for in a header:
 
 ```ruby config/routes.rb (excerpt)
 authenticate :user do                   # Devise; or a constraints block
@@ -173,9 +180,29 @@ user_id = request.header("x-user-id").to_s   # "" when Rails sent none
 
 The proxy drops a header of that name that the browser sent, so the value is
 Rails' own, as long as nothing but Rails reaches the CyberTrain port (it
-listens on 127.0.0.1). Do not run `cybertrain generate authentication` in
-`app/ctrain` while the database is shared: Rails' `users` and `sessions`
-tables are already there.
+listens on 127.0.0.1).
+
+When the code being moved reads several session values, or something besides
+Rails can reach that port, forward the session keys themselves. Rails signs
+them, and the `RailsSession` concern, which the gem's generator writes into
+`app/ctrain`, reads only what Rails signed:
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (excerpt)
+include RailsSession                    # in the class body
+
+user_id = rails_session["user_id"]      # in an action; "" when Rails sent none
+```
+
+The values are read-only Strings, and only the keys you list are sent. The
+gem's README covers values Rails computes, such as Devise's user id, and the
+key a server you start yourself needs.
+
+Do not run `cybertrain generate authentication` in `app/ctrain` while the
+database is shared: Rails' `users` and `sessions` tables are already there.
 
 ### Deploy both
 
