@@ -239,4 +239,33 @@ test "permit takes a form's indexed records under a nested key" do
   assert_equal({ "meta" => {} }, odd.permit(meta: [:source]))
 end
 
+# docs/compatibility.md's `params.expect` row: where the answer is not
+# Rails 8.1's. (Two keys in one call and `[[:title]]` or `article: :title`
+# raising ArgumentError are pinned above.)
+test "expect differs from Rails: a Hash with String keys, a bare key's entry, no lone file" do
+  h = params_from("article[title]=Hi").expect(article: [:title])
+  assert h.is_a?(Hash)
+  assert_equal ["title"], h.keys
+  refute h.key?(:title)
+  # Rails answers "3" and ["a"] themselves
+  assert_equal "3", params_from("id=3").expect(:id).fetch("id")
+  assert_equal ["a"], params_from("tags[]=a").expect(tags: []).fetch("tags")
+  # Rails answers a file, or the files of a list, asked for by its own key;
+  # here only a level holding it does, and `upload` / `uploads` read it.
+  p = Cybertrain::Params.new
+  p.set_upload("avatar", upload_named("a.png", "1"))
+  p.add_upload("photos", upload_named("p1.png", "2"))
+  assert_raises("ParameterMissing") { p.expect(:avatar) }
+  assert_raises("ParameterMissing") { p.expect(photos: []) }
+  assert_equal "a.png", p.upload(:avatar).original_filename
+  assert_equal ["p1.png"], p.uploads(:photos).map { |f| f.original_filename }
+end
+
+test "expect takes a form's indexed records with one pair of brackets, where Rails needs two" do
+  text = "post[comments_attributes][0][body]=a&post[comments_attributes][0][evil]=x&post[comments_attributes][1][body]=b"
+  assert_equal({ "comments_attributes" => { "0" => { "body" => "a" }, "1" => { "body" => "b" } } },
+               params_from(text).expect(post: [comments_attributes: [:body]]))
+  assert_raises("ArgumentError") { params_from(text).expect(post: [comments_attributes: [[:body]]]) }
+end
+
 Cybertrain::Test.run!

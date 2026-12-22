@@ -4,8 +4,9 @@ The CyberTrain homepage (`index.html`), the deploy page (`deploy.html`: how an
 app runs in production, Kamal or systemd behind Caddy, and on AWS Fargate or
 Google Cloud) and the playground page
 (`playground.html`, the way into the GitHub Codespaces playground) are written
-by hand: static HTML and CSS with no build step, no framework and no
-third-party requests. The getting-started tutorial (`tutorial.html`) and the
+by hand: static HTML and CSS with no build step, no framework and, as
+committed, no third-party requests (the deploy adds one, the [analytics
+tag](#analytics)). The getting-started tutorial (`tutorial.html`) and the
 guides (`guide/`) are generated from Markdown (see [Generated
 pages](#generated-pages)) into the same page shell. `assets/site.js` only adds
 copy buttons, turns the home page's code panels into file tabs, marks the
@@ -97,6 +98,14 @@ all five languages, and the bar widths (`--f`, each bar's share of the
 longest bar in its row) with them. That covers both figures, the requests
 per second and the memory after the load runs (RSS, with the PSS figures in
 the note under it), and the four numbers under them.
+
+## Analytics
+
+The Pages workflow runs `script/analytics-tag` last, which puts the Goyodomay
+script (`https://www.goyodomay.com/g.js`) in the `<head>` of every page it
+deploys: the hand-written ones, the guides and the API reference. Do not add
+the tag to a page or a template. Redirects from old URLs and the lists YARD
+loads in an `<iframe>` go without, since they would count a visit twice.
 
 ## Social cards
 

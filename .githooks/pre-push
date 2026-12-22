@@ -1,0 +1,18 @@
+#!/bin/sh
+# Checks what is about to be pushed with script/ci-local --pre-push: the
+# gate, and the few compiled tests closest to the change (minutes, unlike
+# the pre-commit gate; script/ci-local says how it chooses, and prints what
+# is left to CI). It does nothing for a deletion, for a push of commits
+# origin/main has, or for a commit other than the one checked out, and it
+# leaves the tests to CI on a machine without the pinned Spinel. Installed
+# by script/install-hooks. Skip once with `git push --no-verify` or
+# `CYBERTRAIN_SKIP_PREPUSH=1 git push`.
+if [ -n "${CYBERTRAIN_SKIP_PREPUSH:-}" ]; then
+  echo "pre-push: skipped (CYBERTRAIN_SKIP_PREPUSH is set); CI runs the checks"
+  exit 0
+fi
+root=$(git rev-parse --show-toplevel) || exit 1
+# git exports GIT_DIR and the like to a hook; a test that makes a
+# repository of its own must not work on this one.
+unset $(git rev-parse --local-env-vars)
+exec "$root/script/ci-local" --pre-push
