@@ -12,6 +12,10 @@ ok   a client ping is answered with a pong
 ok   the server pings after the ping interval
 ok   a bad token is closed with 1008 after the handshake
 ok   a message above stream_max_message is closed with 1009
+ok   a text message that is not UTF-8 is closed with 1007 in both modes
+ok   a fragmented text message is checked once it is complete
+ok   a binary message is not checked
+ok   a close reason that is not UTF-8 is closed with 1007
 ok   a wrong WebSocket version is a 400
 ok   stopping the server closes the WebSocket with 1000
-16 tests, 56 assertions, 0 failures
+20 tests, 67 assertions, 0 failures

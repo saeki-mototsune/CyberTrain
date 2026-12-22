@@ -1,0 +1,14 @@
+ok   connects over wss and exchanges text and binary
+ok   messages larger than one TLS record, both ways
+ok   several frames in one TLS record are received without waiting
+ok   frames in the record that carries the 101 are not lost
+ok   the record layer's bytes are read when the socket has none
+ok   a receive that times out goes on where it stopped
+ok   pings are answered both ways
+ok   a close from the server is answered and raises its code
+ok   the end without a close frame is 1006, with and without close_notify
+ok   a certificate for another name is refused
+ok   only the name was wrong: the same certificate is taken for its own
+ok   a certificate from an authority that is not trusted is refused
+ok   a wss subscription receives, reconnects and closes
+13 tests, 71 assertions, 0 failures

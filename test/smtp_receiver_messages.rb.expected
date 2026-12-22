@@ -1,0 +1,9 @@
+ok   each message of a connection is a ReceivedMessage with its own envelope, data and transcript
+ok   max counts connections: received_messages waits for them to end and answers every message
+ok   RSET between messages keeps the envelope of the message before it
+ok   a message abandoned with RSET, or by a second MAIL, is one that was not delivered
+ok   a refused delivery is a message of its own, whatever step refused it
+ok   RCPT and DATA without a MAIL are refused and leave the message before them alone
+ok   a disconnect between messages adds nothing; one inside a message leaves it undelivered
+ok   a client that goes silent, and stop, end the connection with its messages recorded
+8 tests, 105 assertions, 0 failures

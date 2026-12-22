@@ -14,27 +14,12 @@
 # test CA and certificate (below), and are also tested up to the handshake
 # against servers that answer it in plain text.
 #
-# A CA made for these tests (P-256, valid to 2126), which signed the
-# certificate for "localhost" the TLS tests below serve. The client trusts it
-# through SSL_CERT_FILE, as it would the operating system's store; the file
-# and the variable come before openssl loads, since CRuby's default store
-# reads them then.
-TEST_CA_PEM = <<~PEM
------BEGIN CERTIFICATE-----
-MIIBoDCCAUegAwIBAgIUW1rGi0Cq73FP32JrZ5WQWdVWvZswCgYIKoZIzj0EAwIw
-HTEbMBkGA1UEAwwSQ3liZXJUcmFpbiBUZXN0IENBMCAXDTI2MTIxNTA3MDMxNloY
-DzIxMjYxMTIxMDcwMzE2WjAdMRswGQYDVQQDDBJDeWJlclRyYWluIFRlc3QgQ0Ew
-WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAR7SvxgyRrqu9v2NrtL2Ogt4qMEG3Y/
-VsZ4sUSgdKTaWgcg1zx1sg7Rg5mKeY/9QyQJvQkJXStSK3FHQsUxTzsqo2MwYTAd
-BgNVHQ4EFgQUSrWatUY/yo98YpIncXNQ7iQXIiUwHwYDVR0jBBgwFoAUSrWatUY/
-yo98YpIncXNQ7iQXIiUwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYw
-CgYIKoZIzj0EAwIDRwAwRAIgX4lxA1+U+wStrOZEAms8wPpZZFdJUjzw1BHageVP
-bIkCIFs7zFTO36RjYTTiZfqDkDGwIfCVNmOdKNpVAWAeJI0f
------END CERTIFICATE-----
-PEM
-TEST_CA_FILE = "/tmp/cybertrain-mailer-test-ca-#{Process.pid}.pem"
-File.write(TEST_CA_FILE, TEST_CA_PEM)
-ENV["SSL_CERT_FILE"] = TEST_CA_FILE
+# The test CA is test/support/tls_test_ca.rb's. The client trusts it through
+# SSL_CERT_FILE, as it would the operating system's store; the file and the
+# variable come before openssl loads, since CRuby's default store reads them
+# then.
+require_relative "support/tls_test_ca"
+ENV["SSL_CERT_FILE"] = TlsTestCa.write_ca_file("mailer")
 require "socket"
 require "cybertrain/mailer"
 require "cybertrain/net/tls"
@@ -443,31 +428,9 @@ end
 
 # ---- over TLS, against a server with a test certificate ---------------------
 
-# The certificate for "localhost", signed by TEST_CA_PEM (top of the file).
-LOCALHOST_CERT_PEM = <<~PEM
------BEGIN CERTIFICATE-----
-MIIBrjCCAVOgAwIBAgIUV4VLtbXgEgE8cztHvQDX4MlhWTUwCgYIKoZIzj0EAwIw
-HTEbMBkGA1UEAwwSQ3liZXJUcmFpbiBUZXN0IENBMCAXDTI2MTIxNTA3MDMxNloY
-DzIxMjYxMTIxMDcwMzE2WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjO
-PQIBBggqhkjOPQMBBwNCAATlG3PzL6TQGac4rfA5ewAdZWxFak+tjl1fD0nqB4CY
-O4VcpPRBV/v45ILe7Zh+FPcxnXRX0YOYvVwt0qoSAW0No3gwdjAUBgNVHREEDTAL
-gglsb2NhbGhvc3QwCQYDVR0TBAIwADATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNV
-HQ4EFgQUUWBF5+o1XqqqlKUm6rwXtjIkPacwHwYDVR0jBBgwFoAUSrWatUY/yo98
-YpIncXNQ7iQXIiUwCgYIKoZIzj0EAwIDSQAwRgIhAKwwwEtBmso/W6LyP+N5fUvG
-foOwlGSDEU3wq279eDq8AiEA5l/sByhapW2MwDZ/GfsYK6g5fjEsgyqcOosoLqkW
-nVk=
------END CERTIFICATE-----
-PEM
-LOCALHOST_KEY_PEM = <<~PEM
------BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQglvdfM6wBHDa+QfjA
-g8f9MG9rrAUDbRIUx4SJhfCQRLChRANCAATlG3PzL6TQGac4rfA5ewAdZWxFak+t
-jl1fD0nqB4CYO4VcpPRBV/v45ILe7Zh+FPcxnXRX0YOYvVwt0qoSAW0N
------END PRIVATE KEY-----
-PEM
-
 TLS_CONTEXT = OpenSSL::SSL::SSLContext.new
-TLS_CONTEXT.add_certificate(OpenSSL::X509::Certificate.new(LOCALHOST_CERT_PEM), OpenSSL::PKey.read(LOCALHOST_KEY_PEM))
+TLS_CONTEXT.add_certificate(OpenSSL::X509::Certificate.new(TlsTestCa::LOCALHOST_CERT_PEM),
+                            OpenSSL::PKey.read(TlsTestCa::LOCALHOST_KEY_PEM))
 
 # One SMTP connection over TLS: STARTTLS (offered in plain text, AUTH PLAIN
 # offered only over TLS) or implicit TLS. Each command is recorded with the

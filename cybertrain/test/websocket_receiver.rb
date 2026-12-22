@@ -120,12 +120,13 @@ module Cybertrain
         @finished_count = 0
       end
 
-      # "ws://127.0.0.1:<port><path>", once started.
+      # "ws://127.0.0.1:<port><path>", once started; "wss://..." after
+      # `start(tls: "tls")`.
       # @param path [String]
       # @return [String]
       # @api public
       def url(path = "/")
-        "ws://127.0.0.1:#{@port}#{path}"
+        "#{rx_scheme("ws", "wss")}://127.0.0.1:#{@port}#{path}"
       end
 
       # The script of the next connection that has none yet.

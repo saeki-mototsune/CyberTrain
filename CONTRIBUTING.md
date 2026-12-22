@@ -428,6 +428,9 @@ writing another copy into a test:
 - `spinel_http.rb`: `SpinelHttpDir.path`, the spinel-http checkout
   `spin.lock` pins, for a test that starts a CRuby of its own on the
   framework.
+- `tls_test_ca.rb`: `TlsTestCa`, a test CA and server certificates (one for
+  `localhost`, one for another name, one from an untrusted CA), for a test
+  that runs a TLS server inside its program.
 
 ### The example application
 

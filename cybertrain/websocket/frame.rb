@@ -5,7 +5,8 @@
 # Nothing here reads or writes a socket. The client feeds it bytes and gets
 # headers, payloads and messages back. Everything works on bytes (getbyte /
 # setbyte), never on characters, so a binary payload and a multi-byte UTF-8
-# one are treated alike.
+# one are treated alike; only a completed text message and a close reason are
+# checked to be UTF-8 (Frame.check_text, RFC 6455 8.1).
 require "digest"
 require "base64"
 
@@ -24,7 +25,9 @@ module Cybertrain
       # (Client.connect only), `:write` (the handshake request, or the frame
       # a send writes) or `:read` (the handshake's answer, or a receive). A
       # send or a receive on a connection that is already closed is
-      # `:connect`: there is no connection to write to.
+      # `:connect`: there is no connection to write to. `:queue` is a send
+      # from outside a feed's callbacks ({WebSocket.send_text}) that was
+      # given up before the feed's thread began to write it.
       # @return [Symbol]
       # @api public
       attr_reader :stage
@@ -39,7 +42,8 @@ module Cybertrain
       end
 
       # Whether any byte of the handshake or of the frame being sent may
-      # have been written: false only at `:resolve`, `:connect` and `:tls`.
+      # have been written: false only at `:resolve`, `:connect`, `:tls` and
+      # `:queue`.
       # @return [Boolean]
       # @api public
       def sent?
@@ -62,6 +66,12 @@ module Cybertrain
     class TLSError < Error
     end
 
+    # Too many messages from outside the callbacks wait for the feed's thread
+    # already ({WebSocket.send_text}); this one was not sent.
+    # @api public
+    class OutboxFullError < Error
+    end
+
     # The destination is not a public address and private ones are not allowed.
     # @api public
     class BlockedAddressError < Error
@@ -75,6 +85,12 @@ module Cybertrain
     # The peer broke the framing rules of RFC 6455.
     # @api public
     class ProtocolError < Error
+    end
+
+    # A text message, or the reason of a close frame, was not valid UTF-8
+    # (RFC 6455 8.1): the {ProtocolError} answered with close 1007, not 1002.
+    # @api public
+    class InvalidTextError < ProtocolError
     end
 
     # A message grew past `max_message` bytes.
@@ -111,7 +127,8 @@ module Cybertrain
       # @return [Symbol] :text or :binary
       # @api public
       attr_reader :ws_opcode
-      # @return [String] the payload bytes
+      # @return [String] the payload bytes, tagged binary; those of a :text
+      #   message a peer sent are valid UTF-8
       # @api public
       attr_reader :ws_data
 
@@ -207,17 +224,19 @@ module Cybertrain
           @active
         end
 
-        # Takes the completed message and resets.
+        # Takes the completed message and resets. A text message is checked
+        # here, whole: a character may be split over two fragments.
         # @return [Message]
+        # @raise [InvalidTextError] a text message that is not UTF-8
         def take_message
           sym = @opcode == OP_TEXT ? :text : :binary
           # .b: under Spinel a String.new buffer is not tagged binary, and a
           # payload with a byte >= 0x80 then compares unequal to the same
           # bytes tagged binary. A local first (NOTES rule 58).
           data = @buffer.b
-          msg = Message.new(sym, data)
           clear_message
-          msg
+          Frame.check_text(data, "text message") if sym == :text
+          Message.new(sym, data)
         end
 
         private
@@ -231,6 +250,32 @@ module Cybertrain
           @active = false
           nil
         end
+      end
+
+      # Whether the bytes are valid UTF-8, whatever the String's encoding
+      # tag: no overlong form, no surrogate (U+D800..U+DFFF), nothing above
+      # U+10FFFF, no sequence cut short.
+      # @param bytes [String]
+      # @return [Boolean]
+      # @api public
+      def self.valid_text?(bytes)
+        # A String tagged binary is always "valid" as such, so a copy is
+        # tagged UTF-8 for the check (NOTES rule 52).
+        text = bytes.encoding.to_s == "UTF-8" ? bytes : bytes.dup.force_encoding("UTF-8")
+        text.valid_encoding?
+      end
+
+      # Raises InvalidTextError unless the bytes are valid UTF-8. The message
+      # names `what`, never the bytes.
+      # @param bytes [String]
+      # @param what [String]
+      # @return [nil]
+      # @raise [InvalidTextError]
+      # @api private
+      def self.check_text(bytes, what)
+        raise InvalidTextError, "#{what} is not valid UTF-8" unless valid_text?(bytes)
+
+        nil
       end
 
       # The Sec-WebSocket-Accept value for a Sec-WebSocket-Key.
@@ -407,6 +452,20 @@ module Cybertrain
                 (code >= 3000 && code <= 4999)
         raise ProtocolError, "invalid close code #{code}" unless valid
 
+        code
+      end
+
+      # The code of a close frame a peer sent, its reason checked too (the
+      # code first).
+      # @param payload [String]
+      # @return [Integer] as {Frame.close_code}
+      # @raise [ProtocolError] as {Frame.close_code}
+      # @raise [InvalidTextError] a reason that is not UTF-8
+      # @api private
+      def self.check_close(payload)
+        code = close_code(payload)
+        n = payload.bytesize
+        check_text(payload.byteslice(2, n - 2), "close reason") if n > 2
         code
       end
 

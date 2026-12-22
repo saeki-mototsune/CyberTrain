@@ -237,7 +237,8 @@ message; one that still reads no stream after 15 seconds is closed (code
 add `&after=<the last id you saw>` to the URL. The server pings every 15
 seconds of silence and answers pings; binary frames from the page are
 ignored. Close codes: 1000 when the server stops, 1002 for a malformed
-frame, 1008 for a bad token (and for a page with more than 64 of its
+frame, 1007 for a text message that is not valid UTF-8, 1008 for a bad
+token (and for a page with more than 64 of its
 messages, pings and binary frames included, queued and not yet handled), 1009 for a message over
 `stream_max_message`, 1013 when the process is full or the page fell too
 far behind.
@@ -434,8 +435,13 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
   deletes the rows it wrote, so a role you stop on purpose stops counting.
   One that crashed, or exited after repeated feed deaths, leaves them to go
   stale, which is what `/up` is there to report.
-- A feed you remove or rename leaves its row, which `/up` ignores and
-  `feeds status` marks `(not registered)`; delete it when you like
+- A feed added while the application runs (`start_feed`) is checked by the
+  `server` processes that subscribe its name too: `subscribe` without
+  `start_feed` is enough. In the others `/up` ignores its row, and `feeds
+  status` marks it `(not registered)`. `unsubscribe` deletes the row its
+  process wrote.
+- A feed you remove from the code or rename leaves its row, which `/up`
+  ignores and `feeds status` marks `(not registered)`; delete it when you like
   (`./<app> dbconsole`, then `DELETE FROM cybertrain_feeds WHERE name =
   'trades';`).
 - `status` is not a feed name: `subscribe("status", ...)` raises

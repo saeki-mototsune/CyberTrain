@@ -14,4 +14,8 @@ ok   after stop! nothing is restarted
 ok   a pass of a stopped supervisor restarts nothing
 ok   a failing status write leaves the supervisor and the feeds running
 ok   a feeds process gives up when a feed dies after feed_restart_limit restarts in the window
-16 tests, 96 assertions, 0 failures
+ok   start_all supervises a process with no feed yet, for the feeds added later
+ok   a removed feed is not restarted, and a new one of its name starts afresh
+ok   a feed removed while its status row is being written leaves no row
+ok   unsubscribe deletes this process's row only, and /up counts registered feeds
+20 tests, 139 assertions, 0 failures

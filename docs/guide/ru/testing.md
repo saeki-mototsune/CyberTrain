@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: 29e38c33d4af6318155bcaa9a6c1cc00cdd63b7cabdf101541eba608c30a65a0
+source_sha256: 40dcfad613bd85500772466f3b60757ae60b92e8d6c6d43bf84a9647248e14c2
 ---
 # Тестирование приложения
 
@@ -825,7 +825,11 @@ EHLO (с 8BITMIME, если не `eight_bit_mime: false`, и с AUTH PLAIN пр�
 ответом. У `ReceivedMessage` есть `envelope_from`, `envelope_recipients`,
 `message_data` (с отменённым dot-stuffing), `message_header(name)`,
 `message_body` и `transcript` команд; для HTML-письма `message_parts`
-декодирует его в `"subject"`, `"text"` и `"html"`. Оба принимают одно
+декодирует его в `"subject"`, `"text"` и `"html"`. Если клиент отправляет
+несколько писем по одному соединению, каждому соответствует свой
+`ReceivedMessage` (его начинает каждая команда MAIL, в том числе у
+отклонённой доставки); все они записываются вместе, когда соединение
+завершается. Оба принимают одно
 соединение, если `max:` не указывает больше (`received_requests` /
 `received_messages` возвращают все). Каждое ожидание ограничено: приёмник
 сдаётся после `accept_window:` (10 с) без соединения, молчащий клиент
@@ -833,6 +837,75 @@ EHLO (с 8BITMIME, если не `eight_bit_mime: false`, и с AUTH PLAIN пр�
 дважды) завершает поток и закрывает порт, так что приёмник никогда не
 заберёт соединение более позднего теста. Приёмник, запущенный вне теста
 (в начале файла), за вас не останавливается.
+
+`HttpReceiver.new(keep_alive: true)` отвечает и на следующие запросы по
+тому же соединению: для кода, который использует [клиент с `keep_alive:
+true`](external-services.md#outbound-http). `max:` по-прежнему считает
+соединения, поэтому укажите, сколько запросов ждать
+(`received_requests(2)`); два запроса с одинаковым `http_connection` (1 у
+первого соединения) пришли по одному соединению. Сохранённое соединение
+завершается, когда `read_timeout:` прошёл без запроса или после ответа, в
+заготовленных `headers:` которого есть `"Connection" => "close"`. Приёмник
+обслуживает одно соединение за раз: он закрывает простаивающее, когда ждёт
+другой клиент, если только оно не последнее из `max:`.
+
+Чтобы принимать по TLS, подключите в файле теста `cybertrain/test/tls` и
+передайте `start` аргумент `tls:`: `"tls"` для URL https (`wss` у
+`WebSocketReceiver` ниже) или SMTP поверх TLS, `"starttls"` для
+`SmtpReceiver`, который переходит на TLS и до этого не принимает почту:
+
+```ruby test/integration/tls_hook_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+require "cybertrain/test/smtp_receiver"
+require "cybertrain/test/tls"
+
+class TlsHookTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+    Cybertrain.config.mail_delivery_method = :test
+  end
+
+  test "the webhook goes over https" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls")
+    SignupHook.post(hook.url("/hooks/signup"), "ann@example.com")   # https://127.0.0.1:<port>/hooks/signup
+    assert_equal "/hooks/signup", hook.received_request.http_target
+  end
+
+  test "the mail is sent after STARTTLS" do
+    Cybertrain.config.mail_delivery_method = :smtp
+    smtp = Cybertrain::Test::SmtpReceiver.new
+    port = smtp.start(tls: "starttls")
+    mailer = Cybertrain::Mailer.new(host: "localhost", port: port, tls: "starttls", from: "app@example.com")
+    mailer.deliver(to: "ann@example.org", subject: "Hi", body: "Hello\n")
+    assert_equal ["EHLO localhost", "STARTTLS", "EHLO localhost"], smtp.received_message.transcript.first(3)
+  end
+
+  test "a certificate for another host is refused" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls", certificate: :wrong_name)
+    assert_raises("TLSError") { Cybertrain::HttpClient.new.get(hook.url) }
+  end
+end
+```
+
+Приёмник предъявляет сертификат для `localhost` и `127.0.0.1`, который
+поставляется с фреймворком, и проверяемый код проверяет его как любой другой:
+ослаблять в приложении ничего не нужно. Для этого `start` записывает тестовый
+CA во временный файл и направляет на него `SSL_CERT_FILE` (сертификаты из
+файла, на который переменная указывала раньше, идут там первыми), а `stop`
+последнего такого приёмника возвращает переменную. В промежутке соединение с
+настоящим хостом может не пройти проверку. `certificate: :wrong_name` и
+`certificate: :untrusted` предъявляют сертификат, который клиент обязан
+отвергнуть. Для URL https по-прежнему нужен собственный
+`require "cybertrain/net/tls"` приложения; файл теста его не подключает.
+Закрытый ключ этих сертификатов общедоступен: никогда не доверяйте тестовому
+CA вне теста.
 
 Приёмник может и нарочно вести себя плохо, чтобы проверить, что делает
 код, когда другая сторона не отвечает. `respond_with(mode:)` принимает
