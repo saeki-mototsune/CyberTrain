@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: c48dbbf7b97fa0094b5e4ce21a9a6b27824fab9dcb8dc6159f934b7216f55aed
+source_sha256: d841b4e46b57a68bc873508b2d144407b1a8880cae361aa78fd65f44f2afad52
 ---
 # モデルとデータベース
 
@@ -214,7 +214,7 @@ Time.current.in_time_zone.hour       # => Time.zone での時
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | 同じ |
 
-- `where` の Hash の中の Range は Integer の端を取ります。固定している Spinel でコンパイルすると、Time や Date の Range は作る時点で `TypeError` になり、Float の Range は Range として認識されません（縮小したプログラムでの結果です。spikes/NOTES.md のルール 86）。そのため、そうした端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。String の Range は同じプログラムでは認識されますが、`where` は Integer の端のために書かれているので、String の端も `where_between` に渡してください。
+- `where` の Hash の中の Range は Integer の端を取ります。Time、Date、Float、String の端は `where_between` を通します。その Time と Date の端は、保存されたテキストとして比べられます（テキストの順は時刻の順と同じで、Rails が保存するテキストでもあります：[日時と `db normalize`](#datetimes-and-db-normalize)）。
 - String の条件は括弧で囲まれるので、その中の `OR` は中に留まります。バインドはスカラーです：`where("id IN (?)", ids)` は例外を出します。`where(id: ids)` と書いてください。
 - `a.or(b)` は `((a) OR (b))` です。二つは並び順、limit、offset、`distinct` がそろっている必要があります。
 - json か暗号化されたカラムへの `where` は `ArgumentError` を出します。
@@ -260,7 +260,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # sum_float もある
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- どれも型付きです。Spinel のメソッドは戻り値の型がひとつだからです：`pluck_str` / `pluck_int` / `pluck_float` は 1 カラムだけを読み、`sum_int` / `sum_float` は 1 カラムを合計し、`count_by` は `Hash{String => Integer}` を返します。
+- どれも、返す値の型を名前で示します：`pluck_str` / `pluck_int` / `pluck_float` は 1 カラムだけを読み、`sum_int` / `sum_float` は 1 カラムを合計し、`count_by` は `Hash{String => Integer}` を返します。
 - `upsert` の `update` の値と `count_by_sql` の式は、`order_sql` と同じく SQL テキストです：決してリクエストのデータから組み立てないでください。空の `update` は `DO NOTHING` です。`upsert` と `increment` はモデルを読み込まず、バリデーションもコールバックも実行せず、タイムスタンプも埋めません。`upsert` は各値を `save` が保存するのと同じく変換します。
 - `count_by` のキーは String（`Cast.str` を通したもの）で、昇順です。NULL と `""` はキー `""` を共有します。`limit` / `offset` がある場合、`count_by`、`sum_*`、`increment` は、`count` や `delete_all`（サブセレクトを通して）と同じく、その範囲に対して働きます。
 - `where_like` はテキスト中の `\`、`%`、`_` をエスケープしてくれ、部分文字列の一致です（SQLite の LIKE と同じく、ASCII については大文字小文字を区別しません）。前方一致の検索では自分でパターンを書きます：`Article.all.where_sql("title LIKE ? ESCAPE '\\'", [Cybertrain::Cast.like_escape(q) + "%"])`。
@@ -454,7 +454,7 @@ end
 - `absence` は `presence` が通す値をすべて拒否します：「must be blank」。
 - `comparison` は `greater_than`、`greater_than_or_equal_to`、`equal_to`、`less_than`、`less_than_or_equal_to`、`other_than` を取り、それぞれに別の属性（Symbol）かリテラル値（数値、String、Date、Time）を渡します：「must be greater than 2026-01-10」。空の値は「can't be blank」になり、比べられない二つの値（Date と nil）は Rails と同じく Ruby の「comparison of Date with nil failed」になります。
 
-Rails は `email_confirmation` と、カラムでないときの `terms_of_service` をプログラムの実行中に定義します。Spinel ではそれができないため、テーブルにそのカラムがなく、モデルのファイルがリーダーを定義していなければ、`spin run gen` がそれらの `attr_accessor`（String か nil。`read_attribute`、`write_attribute`、`Signup.new(params)` から届きます）を書きます。gen が読むほかの宣言と同じく、こうした行を変えたら gen をもう一度実行してください。`comparison` には `if:` と同じ理由でラムダを渡せません。
+Rails は `email_confirmation` と、カラムでないときの `terms_of_service` をプログラムの実行中に定義します。ここでは、テーブルにそのカラムがなく、モデルのファイルがリーダーを定義していなければ、`spin run gen` がそれらの `attr_accessor`（String か nil。`read_attribute`、`write_attribute`、`Signup.new(params)` から届きます）を書きます。gen が読むほかの宣言と同じく、こうした行を変えたら gen をもう一度実行してください。`comparison` には `if:` と同じ理由でラムダを渡せません。
 
 ### バリデーションのコンテキストと strict なルール
 
@@ -519,7 +519,7 @@ class Person
 end
 ```
 
-`Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は Rails の `ActiveModel::Validator` と `ActiveModel::EachValidator` に当たります（`Cybertrain::Validator` という名前は組み込みのルールが使っています）。Spinel ではプログラムの実行中にクラスを名前から引けないため、gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` はモデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
+`Cybertrain::RecordValidator` と `Cybertrain::EachValidator` は Rails の `ActiveModel::Validator` と `ActiveModel::EachValidator` に当たります（`Cybertrain::Validator` という名前は組み込みのルールが使っています）。Rails はプログラムの実行中にクラスを名前から引きますが、ここでは gen が `validates_with` の行と、`validates` の行の組み込みルールでないキー（`email:` は `EmailValidator` を指します）を読み、生成モデルに呼び出しを書きます：`EmailValidator.new({ attributes: [:email] }).validate(self)`。オプションは書かれたとおりに写すので、リテラルで書いてください。Rails と同じく、Array や Range の値は `in:`、それ以外の値は `with:` になります。`app/validators` と `app/models` のどのファイルもそのクラスを定義していなければ gen は止まります。`app/validators` はモデルより先に読み込まれます。これらの行でも `on:`、`if:`、`unless:` は `validate` の行と同じく働き、`allow_nil:`、`allow_blank:`、`strict:` はバリデータのオプションに渡ります。
 
 `validates_each` は `allow_nil:`、`allow_blank:`、`on:`、`if:`、`unless:` を取り、宣言された位置で `validates` のルールに混じって実行されます。Spinel ではブロックの `record` がただのモデルとして型付けされるので、値は `value` か `record.read_attribute` で読み、モデル自身のリーダーは使わないでください。`validates_associated` は、関連先のレコード（`has_many` なら全件）のどれかが無効なら、その関連に「is invalid」を付けます。
 
@@ -802,7 +802,7 @@ Rails の `transaction` と異なる点と、避けるべきこと：
 
 - 例外は `ActiveRecord::Rollback` ではなく `Cybertrain::DB::Rollback` です。Rails と同じく、`requires_new: true` なしのネストした呼び出しの中で出すと、そこで握りつぶされて何もロールバックされません。
 - ロールバックされたセーブポイントの中で保存したレコードも、外側のトランザクションがコミットすると `after_commit` コールバックが走ります。
-- Spinel では、渡された `c` に対して `c.transaction { }` は呼べません：`DB.transaction` をネストするか、下のブロックを使わない形を使ってください。
+- 渡された `c` に対する `c.transaction { }` は、ブロックの値ではなく nil を返し、`Cybertrain::DB::Rollback` を外へ通します：`DB.transaction` をネストするか、下のブロックを使わない形を使ってください。
 - `DB.with` のブロック（これはトランザクションではありません）の中で呼んだ `DB.transaction` は、2 つ目の接続を借ります：接続が 1 つだけのプール（`:memory:` も含む）では、そのまま永遠に待ち続けます。先にトランザクションを開き、その中で処理を行ってください。
 - ブロックの中でデータベースのエラーを rescue して処理を続けないでください。「database or disk is full」や I/O エラー、ロック待ちのタイムアウトの後、SQLite はトランザクション全体を自分でロールバックすることがあります。そうなると、ブロック内のその後の文は単独でコミットされる代わりに `Cybertrain::DB::Error`（「the enclosing transaction is no longer open」）を出し、ブロックの終わりでトランザクションも例外を出します。エラーはブロックの外に出し、必要ならトランザクション全体をやり直してください。`c.exec_script("BEGIN")` で開いたトランザクションも、`COMMIT`、`END`、`ROLLBACK` で終えるまで同じ扱いになります。このときの `ROLLBACK` は、SQLite がすでにトランザクションをロールバックしているので、何もせずに成功します。
 

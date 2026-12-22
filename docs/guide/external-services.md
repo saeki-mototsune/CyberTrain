@@ -32,22 +32,18 @@ res.header("ETag")      # names in any case; res.headers has them lowercase
 res.body                # the bytes, chunked coding removed
 ```
 
-Why it exists: Spinel's `Net::HTTP` does the TLS handshake and every read
-after the first byte as blocking C calls, and each one holds an OS worker,
-which with the default `SPINEL_WORKERS=1` is the whole web server, for as
-long as a stalled endpoint likes. `HttpClient` never blocks a worker on the
-network:
+Why it exists: `Net::HTTP` bounds each wait on its own but not the request as
+a whole, and connects to whatever address a URL names. `HttpClient` adds a
+deadline and refuses destinations that are not public:
 
-- **Every wait is bounded.** Connecting (a non-blocking connect; Spinel's
-  `TCPSocket.new` ignores `connect_timeout:`), each TLS handshake step, each
+- **Every wait is bounded.** Connecting, each TLS handshake step, each
   read and each write waits at most `timeout` seconds (default 5), and the
   whole request at most `deadline` seconds (default 15). Past either,
   `HttpClient::TimeoutError`. Reads go through a byte buffer fed by
   `read_nonblock`, so bytes already received are never waited for.
-- **Name resolution blocks.** `getaddrinfo` has no non-blocking form in the
-  runtime: the thread making the request waits for DNS (usually
-  milliseconds, but a dead resolver can take the system's timeout, about 5 s
-  per attempt). The deadline counts that time but cannot interrupt it.
+- **Name resolution is not cut short.** The thread making the request waits
+  for DNS (usually milliseconds, but a dead resolver can take the system's
+  timeout, about 5 s per attempt) while the other threads run on. The deadline counts that time but cannot interrupt it.
 - **Non-public destinations are refused** before anything is sent:
   loopback (`127.0.0.0/8`, `::1`), private (`10/8`, `172.16/12`,
   `192.168/16`, `fc00::/7`), link-local (`169.254/16`, which includes cloud
@@ -284,8 +280,7 @@ subscribe message there: it runs again after every reconnect), then hands
 each message to `on_message` with the `Connection` (`send_text`,
 `send_binary`, `close`, and `last_opcode`, `:text` or `:binary`). The
 blocks take their arguments, and `self` in them is not the subscription: the
-feed calls the blocks it stored, and Spinel refuses `instance_exec` of a
-stored block (spikes/NOTES.md rule 2).
+feed calls the blocks it stored without changing their `self`.
 
 - **When it runs.** The feeds start when the binary serves, like the
   scheduler ([Background work](background-and-operations.md#background-work)); `migrate`, `db ...`,
@@ -398,15 +393,12 @@ stored block (spikes/NOTES.md rule 2).
   feeds status` read, in this process or any other: [Feed
   health](realtime.md#feed-health).
 - **Keep `on_message` short.** The thread waits with `wait_readable` or
-  `sleep`, so a stalled feed does not hold an OS worker while it waits. Two
-  things do hold one: each connect attempt resolves the host name with a
-  blocking `getaddrinfo` (see "Name resolution blocks" in [Outbound
-  HTTP](#outbound-http); with `SPINEL_WORKERS=1` a dead resolver stalls
-  every request for the resolver's timeout, once per attempt per feed, and
-  an IP address in the URL avoids the lookup), and a SQLite call inside
-  `on_message` until it returns, as in a scheduled task ([Background
-  work](background-and-operations.md#background-work)): with `SPINEL_WORKERS=1` a long write stalls every
-  request. For a busy feed insert one small row, or collect messages in
+  `sleep`, so a stalled feed does not hold an OS worker while it waits, and
+  neither does a dead resolver ("Name resolution is not cut short" in
+  [Outbound HTTP](#outbound-http)). A SQLite query inside `on_message` can,
+  while its later rows are read, as in a scheduled task ([Background
+  work](background-and-operations.md#background-work)). The feed's messages are
+  handled one at a time, so a slow one delays those behind it. For a busy feed insert one small row, or collect messages in
   memory and write them in batches from a `Scheduler.every` task.
 - **Not built.** Extensions (`permessage-deflate`) and subprotocols are not
   negotiated. There is no proxy, redirect or cookie support, no automatic
@@ -648,8 +640,8 @@ UserMailer.welcome(user).deliver_now
   and keywords (`def welcome(user, greeting = "Hi", copy: false)`); `*`,
   `**` and `&` are refused, since gen writes the class methods that pass
   them on.
-- **What gen does.** Spinel has no `method_missing`, so `spin run gen`
-  reads `app/mailers` as text and writes `gen/mailers.rb`: per class the
+- **What gen does.** Rails answers `UserMailer.welcome` through
+  `method_missing`; here `spin run gen` reads `app/mailers` as text and writes `gen/mailers.rb`: per class the
   class methods `UserMailer.welcome(...)` and `UserMailer.with(...)`, the
   view directory, the layout, the sender and the instance variables the
   views read. An action may not be named after a method of
@@ -742,8 +734,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
   In development, `/cybertrain/mailers` lists them and
   `/cybertrain/mailers/user_mailer/welcome` shows the headers, the HTML part
-  and the text part. Spinel cannot list a class's methods while running,
-  so `spin run gen` reads the files (the public methods without parameters
+  and the text part. `spin run gen` reads the files (the public methods without parameters
   before `private`) and writes the registrations at the end of
   `gen/mailers.rb`. The pages are served only in development; elsewhere the
   path is an ordinary route. Rails' path is `/rails/mailers`, and Rails also

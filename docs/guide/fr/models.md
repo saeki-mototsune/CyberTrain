@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: c48dbbf7b97fa0094b5e4ce21a9a6b27824fab9dcb8dc6159f934b7216f55aed
+source_sha256: d841b4e46b57a68bc873508b2d144407b1a8880cae361aa78fd65f44f2afad52
 ---
 # Modèles et base de données
 
@@ -424,16 +424,11 @@ Rails fonctionne telle quelle&nbsp;: `Article.where.not(body: nil)`,
 | `update_all`, `destroy_all`, `find_each(batch_size: 500)` | `update_all`, `destroy_all`, `find_each(batch: 500)` |
 | `create!`, `record.update_columns(views: 0)` | La même chose |
 
-- Une Range dans un Hash de `where` prend des bornes Integer. Compilée avec
-  la version épinglée de Spinel, une Range de Time ou de Date lève
-  `TypeError` là où elle est construite, et une Range de Float n’est pas
-  reconnue comme une Range (programmes réduits&nbsp;; spikes/NOTES.md
-  règle 86)&nbsp;; ces bornes passent donc par `where_between`, dont les
+- Une Range dans un Hash de `where` prend des bornes Integer. Les
+  bornes Time, Date, Float et String passent par `where_between`, dont les
   bornes Time et Date sont comparées comme le texte stocké (qui se trie
   comme l’instant, et qui est le texte que Rails stocke&nbsp;:
-  [Dates-heures et `db normalize`](#datetimes-and-db-normalize)). Une Range de String est reconnue dans les mêmes
-  programmes, mais `where` est écrit pour des bornes Integer&nbsp;: donnez
-  aussi les bornes String à `where_between`.
+  [Dates-heures et `db normalize`](#datetimes-and-db-normalize)).
 - Une condition String est mise entre parenthèses, si bien qu’un `OR` qu’elle
   contient reste à l’intérieur. Ses binds sont des scalaires&nbsp;:
   `where("id IN (?)", ids)` lève une erreur&nbsp;; écrivez `where(id: ids)`.
@@ -524,7 +519,7 @@ Stat.where(project_id: 1).sum_int(:calls)                 # existe aussi : sum_f
 Article.where_like(:title, params[:q].to_s)               # `title` LIKE '%...%' ESCAPE '\'
 ```
 
-- Chacune est typée, car une méthode Spinel a un seul type de retour&nbsp;:
+- Le nom de chacune dit le type qu’elle renvoie&nbsp;:
   `pluck_str` / `pluck_int` / `pluck_float` ne lisent qu’une seule colonne,
   `sum_int` / `sum_float` en additionnent une, et `count_by` renvoie un
   `Hash{String => Integer}`.
@@ -824,8 +819,8 @@ end
   Rails.
 
 Rails définit `email_confirmation`, et `terms_of_service` quand ce n’est
-pas une colonne, pendant que le programme tourne. Spinel ne le peut pas&nbsp;:
-`spin run gen` écrit donc pour eux un `attr_accessor` (une String ou nil,
+pas une colonne, pendant que le programme tourne. Ici,
+`spin run gen` écrit pour eux un `attr_accessor` (une String ou nil,
 qu’atteignent `read_attribute`, `write_attribute` et
 `Signup.new(params)`), sauf si la table a la colonne ou si le fichier du
 modèle définit le lecteur. Comme pour les autres déclarations que gen lit,
@@ -911,9 +906,9 @@ end
 
 `Cybertrain::RecordValidator` et `Cybertrain::EachValidator` sont
 `ActiveModel::Validator` et `ActiveModel::EachValidator` de Rails (le nom
-`Cybertrain::Validator` est pris par les règles intégrées). Spinel ne sait
-pas trouver une classe par son nom pendant que le programme tourne&nbsp;:
-gen lit donc les lignes `validates_with` et les clés des lignes
+`Cybertrain::Validator` est pris par les règles intégrées). Rails trouve
+la classe par son nom pendant que le programme tourne&nbsp;; ici,
+gen lit les lignes `validates_with` et les clés des lignes
 `validates` qui ne sont pas une règle intégrée (`email:` désigne
 `EmailValidator`), et écrit les appels dans le modèle généré&nbsp;:
 `EmailValidator.new({ attributes: [:email] }).validate(self)`. Les options
@@ -1315,7 +1310,7 @@ En quoi elle diffère du `transaction` de Rails, et ce qu’il faut éviter&nbsp
 
 - L’exception est `Cybertrain::DB::Rollback`, pas `ActiveRecord::Rollback`. Comme dans Rails, levée dans un appel imbriqué sans `requires_new: true`, elle y est absorbée et n’annule rien.
 - Un enregistrement sauvegardé dans un savepoint annulé reçoit quand même ses callbacks `after_commit` quand la transaction externe fait son commit.
-- `c.transaction { }` ne peut pas être appelé sur le `c` passé au bloc sous Spinel&nbsp;: imbriquez `DB.transaction`, ou utilisez la forme sans bloc ci-dessous.
+- `c.transaction { }` sur le `c` passé au bloc renvoie nil, pas la valeur du bloc, et laisse sortir `Cybertrain::DB::Rollback`&nbsp;: imbriquez `DB.transaction`, ou utilisez la forme sans bloc ci-dessous.
 - Un `DB.transaction` appelé dans un bloc `DB.with` (qui n’est pas une transaction) emprunte une seconde connexion&nbsp;: avec un pool d’une seule connexion (`:memory:` compris), il attend alors indéfiniment. Ouvrez d’abord la transaction et faites le travail à l’intérieur.
 - Ne rattrapez pas une erreur de base de données dans le bloc pour continuer. Après «&nbsp;database or disk is full&nbsp;», une erreur d’E/S ou un délai d’attente de verrou dépassé, SQLite peut annuler toute la transaction de lui-même. Chaque instruction suivante du bloc lève alors `Cybertrain::DB::Error` («&nbsp;the enclosing transaction is no longer open&nbsp;») au lieu d’être validée seule, et la transaction lève une exception à la fin du bloc. Laissez l’erreur sortir du bloc et, si besoin, recommencez toute la transaction. Une transaction ouverte avec `c.exec_script("BEGIN")` est traitée de la même façon jusqu’à ce que `COMMIT`, `END` ou `ROLLBACK` la termine&nbsp;; ce `ROLLBACK` réussit alors sans rien faire, puisque SQLite a déjà annulé la transaction.
 

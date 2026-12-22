@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: f0164735527289f05d51fe1fd7c419fdd024291aaf6184f611124ff680a05ca0
+source_sha256: dcd627cc945d9b4511baf78b5611d929e973eb9358c44ee53fbd4ab7fc93be7c
 ---
 # 后台任务与运维
 
@@ -43,7 +43,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 - **`args`** 是传给 `perform_later` 的 Hash，以 JSON 形式保存，读回时是 `Hash<String, Object>`：用 `Cybertrain::Cast.int(args["user_id"])`、`Cast.str`、`Cast.hash`、`Cast.array` 收窄其中的值。一个作业只接收这一个 Hash；请传递 id，而不是记录（这也是 Rails 的建议）。`perform_later` 对任何不是 Hash 的参数抛出 `ArgumentError`，不带参数时发送 `{}`。
 - **入队。** `perform_later(args)`、`perform_at(time, args)` 和 `perform_in(seconds, args)` 返回该行的 id；该行的种类就是类名（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(args)` 在调用它的线程上运行 `perform`，没有队列、没有重试策略、也没有 rescue，并返回 `nil`：这正是测试需要的形式。
 - **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的，每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes`、哈希火箭写法或行尾注释都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
-- **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb`、作业自己文件中该行之上，或在 `config/app.rb` 加载的文件中（见下文）定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：在 Spinel 下，一个指定了程序未定义的类的 `rescue` 可能会吞掉所有异常。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
+- **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb`、作业自己文件中该行之上，或在 `config/app.rb` 加载的文件中（见下文）定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：如果放任它运行，这样的行会在作业第一次失败时变成 `NameError`。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
 
   ```ruby
   class NotifyCommentJob < Cybertrain::Job::Base
@@ -123,7 +123,7 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
 - **时区。** `tz:` 指定一个 IANA 时区（[时区](configuration.md#time-zones)）；没有它时，任务按 `scheduler_tz`（`CYBERTRAIN_SCHEDULER_TZ`，未设置时跟随应用的 `time_zone`）读取。夏令时跳过的墙上时间当天不会运行。在秋季切换时重复的那一小时里，时字段以 `*` 开头的表达式在两次出现时都会运行，固定小时的表达式只运行一次，与 Vixie cron 一样。
 - **`job:`** 指定一个作业种类（String 形式的类名，或 `Job.handle` 的种类），`args:` 指定它的参数：此时任务只负责把它入队，有实际工作的任务就应该这样做。未知的种类会让启动停止，并列出已注册的种类。
 - **时间表**保存在数据库中（`cybertrain_schedules`，不写入 `db/schema.rb`）：每个任务上次运行和下次运行的时间。重启，或者另一个进程接过领导权，都会从它继续。一个 `every` 任务的时间如果在没有任何进程运行时过去了，会在启动时运行一次；在没有任何进程运行时错过的 `cron` 时段会被跳过（cron 的规则），除非任务写了 `catch_up: true`，这时它会在启动时运行一次。在进程都在运行、但没有领导者运行它的期间到期的时段（租约易手时），会在接手时运行一次。你改名或删除的任务会保留它的行，直到下次启动。一个还没有运行过的任务，如果它当前的计划比之前的版本保存的下次运行时间更早，就按当前的计划运行（在第一次运行之前从每周改为每小时的任务，会在一小时之内运行）。
-- **任务如何运行。** 块在调度器线程上运行，一次一个任务；每次运行都包在一个 rescue 中，它会记录 `ERROR [schedule:name] Scheduled task "name" failed: ...` 并报告，然后循环继续。块不接收参数，块中的 `self` 也不是调度器：调度器调用的是它保存下来的块，而 Spinel 拒绝对保存下来的块做 `instance_exec`（spikes/NOTES.md 规则 2）。一次 SQLite 调用会占用它的操作系统工作线程直到返回：在 `SPINEL_WORKERS=1`（默认值）时，一个耗时的查询会让所有请求和所有其他线程停顿同样长的时间。把有实际工作的任务交给作业（`job:`，或在块中 `Job.enqueue`），并把大量工作分批进行（每次运行一千行，每个条目一个作业）。`Cybertrain::Scheduler.last_tick` 是最后一次心跳的纪元秒数，可用于你自己的健康检查。
+- **任务如何运行。** 块在调度器线程上运行，一次一个任务；每次运行都包在一个 rescue 中，它会记录 `ERROR [schedule:name] Scheduled task "name" failed: ...` 并报告，然后循环继续。块不接收参数，块中的 `self` 也不是调度器：调度器调用它保存下来的块时，不会改变块的 `self`。读取 SQLite 查询第一行之后的行时会占用操作系统工作线程：在 `SPINEL_WORKERS=1`（默认值）时，一个产生这些行很慢的查询会让所有请求和所有其他线程停顿同样长的时间（写入和等待第一行则不会）。把有实际工作的任务交给作业（`job:`，或在块中 `Job.enqueue`），并把大量工作分批进行（每次运行一千行，每个条目一个作业）。`Cybertrain::Scheduler.last_tick` 是最后一次心跳的纪元秒数，可用于你自己的健康检查。
 
 ### 作业页面和 `jobs` 命令
 
@@ -316,7 +316,7 @@ end
 
 | Rake | CyberTrain |
 | --- | --- |
-| `args.email` | `args[:email]`：Spinel 没有 `method_missing` |
+| `args.email` | `args[:email]`：没有按参数生成的读取方法 |
 | `=> :environment` 加载应用 | 接受但忽略：应用总是已经加载 |
 | `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`，或 `./<app> user:admin[a@b.c]` |
 | `rake -T` | `./<app> -T` |
@@ -341,7 +341,7 @@ end
 
 **VACUUM。** 删除行会在文件中留下空闲页。`./<app> db vacuum` 运行 `VACUUM`，然后运行 `PRAGMA wal_checkpoint(TRUNCATE)`，这样重建后的页面会写入数据库文件，文件被截断为新的大小，WAL 也被清空；它会打印前后在磁盘上占用的大小（数据库加 WAL）。`VACUUM` 会重写整个文件，并在此期间持有写锁，所以请在应用空闲时运行它。如果某个读取者让检查点无法完成，它会说明这一点，WAL 会在之后的某次检查点时缩小。
 
-**在服务器之外运行备份。** 一次 SQLite 调用会占用它的操作系统工作线程直到返回，所以在 `Scheduler` 任务中执行大型 `VACUUM INTO` 会让请求（在 `SPINEL_WORKERS=1` 时是所有请求）在复制期间一直停顿。请改为从 cron 或 systemd 定时器中，以单独进程的方式运行这条命令：
+**在服务器之外运行备份。** 在 `Scheduler` 任务中执行大型 `VACUUM INTO`，会在整个复制期间占用连接池中的一个连接，以及其他所有定时任务共用的那个线程。请改为从 cron 或 systemd 定时器中，以单独进程的方式运行这条命令：
 
 ```sh
 # 应用所属用户的 crontab：每晚 03:15，保留两周

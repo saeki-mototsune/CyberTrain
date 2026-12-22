@@ -31,8 +31,8 @@ Check these before either path:
 
 <!-- list: points -->
 - CyberTrain code is Spinel's Ruby subset against CyberTrain's API, not Rails
-  code run unchanged: no `eval`, no `method_missing` or `define_method` at run
-  time, and no gems at run time beyond Spinel's own packages. Each controller,
+  code run unchanged: no `eval`, no `define_method` called from a running
+  method, and no gems at run time beyond Spinel's own packages. Each controller,
   model and view is rewritten, usually line for line
   ([Porting the code](#porting-the-code)).
 - The database is SQLite or MySQL 8.0. A PostgreSQL database can be neither

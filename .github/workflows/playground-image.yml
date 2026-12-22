@@ -21,7 +21,7 @@
 name: Playground image
 
 on:
-  # A draft pull request builds nothing (the image job skips it), as in
+  # A draft pull request builds nothing (the changes job skips it, and the image job needs it), as in
   # ci.yml; marking it ready for review starts the build.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -106,8 +106,36 @@ env:
   IMAGE: ghcr.io/saeki-mototsune/cybertrain-playground
 
 jobs:
-  image:
+  # Whether a pull request needs the image: not when the files `paths` names
+  # changed in their comments alone (script/code-changes). Every other event
+  # builds it.
+  changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      image: ${{ github.event_name != 'pull_request' || steps.decide.outputs.run == 'true' }}
+    steps:
+      # Two commits: the merge commit and its parent on the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        if: github.event_name == 'pull_request'
+        with:
+          ruby-version: "3.3"
+
+      - name: Decide from the changed files
+        id: decide
+        if: github.event_name == 'pull_request'
+        run: script/code-changes --workflow .github/workflows/playground-image.yml | tee -a "$GITHUB_OUTPUT"
+
+  image:
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     outputs:
