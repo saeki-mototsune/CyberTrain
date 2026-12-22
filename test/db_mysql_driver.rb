@@ -252,6 +252,12 @@ test "a URL that does not parse is a DB::Error naming the fault, without the pas
   assert !got.include?("s3cret-pw"), got
 end
 
+test "a log record names the URL's database, and nothing for a URL without one or that does not parse" do
+  assert_equal "shop", Cybertrain::DB::Connection.database_label(URL_TEXT)
+  assert_equal "", Cybertrain::DB::Connection.database_label("mysql://app@db.internal")
+  assert_equal "", Cybertrain::DB::Connection.database_label("mysql://app:s3cret-pw@db.internal:99999/shop")
+end
+
 def blob_bytes_of(value)
   case value
   when SpinelMysql::Blob then value.blob_bytes
@@ -268,6 +274,16 @@ test "the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, 
   assert_equal [1, 0], [wire[2], wire[3]]
   assert_nil wire[4]
   assert_equal [7, 1.5, "s"], [wire[5], wire[6], wire[7]]
+end
+
+# The driver answers a DECIMAL as a Float, and the server compares a text
+# parameter with one as doubles, so the column is refused until both are
+# dealt with (docs/design.md D187).
+test "an exact_decimal column is refused by the MySQL DDL" do
+  message = assert_raises("ArgumentError") do
+    DB::MySQL::DDL.column_sql("total", :exact_decimal, false, nil, 0, 18, 2)
+  end
+  assert_includes message, "total: exact_decimal columns are SQLite only"
 end
 
 Cybertrain::Test.run!

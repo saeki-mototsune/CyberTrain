@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 5090bec5fcc4685fc85a566f18d746f45399fa3b63a77edfe1fb2f2bef5b8850
+source_sha256: 11c519c6209fbab0889c9016d1d94af465020f14c27bc7d1377b83432ea3cc58
 ---
 # リクエスト
 
@@ -197,13 +197,13 @@ module AdminGate
 end
 ```
 
-`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。
+`include AdminGate` と書いたコントローラーは、`included` ブロックが宣言するもの（`before_action`、`skip_before_action`、`after_action`、`skip_after_action`、`http_basic_authenticate_with`、`helper_method`、`rate_limit`、`rescue_from`、`layout`）を、`include` の位置に、書いた順で受け取り、アクションの中で `self.class.per_page` が使えます。コンサーンはコンサーンを include できます：gen はそれらを深さ優先で、それぞれ一度だけ展開し、循環は名前を挙げて拒否します（`concern cycle: A includes B includes A`）。`include A, B` は Ruby と同じく B を先に include するので、B の `included` ブロックとコールバックが A のものより先に来ます。`around_action` は拒否されます（around コールバックはありません）。コンサーンのメソッドの中の `@x =` の代入は、コントローラーのビュー変数になります。gen が受け付ける書き方は[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)にあります。
 
 Spinel は実行されることのない `included` と `class_methods` のブロックもコンパイルするので、gen が代わりに展開します：各コンサーンを、その二つのブロックを空行にして `gen/concerns/<app/ 以下のパス>` に書き（アプリのファイルはこのコピーを読み込みます）、`gen/concerns.rb` で include する各クラスを開き直して、差し込んだ宣言と、`class_methods` のメソッドごとの転送メソッドを書きます。`class_methods` のメソッドは、コンサーン、include するクラス、その祖先のインスタンスメソッドと同じ名前にできます：転送メソッドはクラスメソッドで、gen が書くコピーはその名前のインスタンスメソッドを定義しません。コンサーンでないモジュール（`include Comparable` や、`app/*/concerns` の下にファイルのない名前）の `include` は、そのまま Ruby に任されます。そのためコンサーン名の綴り間違いは、gen のメッセージではなく、アプリの読み込み時の `NameError` になります。gen は名前を Ruby と同じように、クラス自身のモジュールから先に探すので、`module Admin` の中の `include Gate` は `Admin::Gate` を取り込みます。どのコンサーンにも届かないのに最後の部分がコンサーンの名前と同じ名前（`Admin::Gate` しかないときの `include Gate`）では gen が止まります。Ruby は別のモジュールを include するか例外を出し、コンサーンの `included` ブロックが失われるからです。
 
 モデルのコンサーンは `app/models/concerns/` に置き、同じように働きます：`included` ブロックには、モデルのクラスレベルの宣言（`validates`、`validate`、`scope`、`belongs_to`、`has_many`、`has_one`、`encrypts`、コールバック）をどれでも書け、`include` の位置でモデルに書いたものとして扱われます。コンサーンのコールバックは、同じ種類のモデル自身のコールバックの後に実行され、モデルのコンサーンの `included` ブロックの中の `include` は、そのコンサーンを取り込みます。モデルのコンサーンの `class_methods` のメソッド名は、そのモデルのスコープや、どのモデルにもあるクラスメソッドと同じにはできません（`scope :recent` と並べた `recent` や `where`）。gen はそれを拒否します。
 
-コントローラー、またはコンサーンの `included` ブロックに `helper_method :current_user, :admin?` と書くと、そのコントローラーのメソッドを、そのコントローラーのテンプレートと、そこから描画するコンポーネントとパーシャルから、引数付きで呼べるようになります。フレームワークのヘルパーの名前、`_path` や `_url` で終わる名前、`app/helpers` のモジュールが定義する名前、コントローラー・その親・そのコンサーンに `def` がない名前、テンプレートから引数を渡せない（`*rest`、`**opts`、`...`）名前は、gen が拒否します。
+コントローラー、またはコンサーンの `included` ブロックに `helper_method :current_user, :admin?` と書くと、そのコントローラーのメソッドを、そのコントローラーのテンプレートと、そこから描画するコンポーネントとパーシャルから、引数付きで呼べるようになります。フレームワークのヘルパーの名前、`_path` や `_url` で終わる名前、`app/helpers` のモジュールが定義する名前、コントローラー・その親・そのコンサーンに `def` がない名前、テンプレートから引数を渡せない（`*rest`、`**opts`、`...`）名前は、gen が拒否します。エラーは `helper_method` のファイルと行番号で始まり、gen は何も書きません。
 
 ## パラメーター：`params.expect` と入れ子の `permit`
 

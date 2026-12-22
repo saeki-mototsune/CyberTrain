@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_scan"
 
@@ -127,6 +128,7 @@ module Cybertrain
       FRAMEWORK_ERRORS = [
         ["Cybertrain::Assets::UnknownAsset", "assets"],
         ["Cybertrain::BlobKeyInvalid", "blob_store"],
+        ["Cybertrain::BlobStore::PurgeRefused", "blob_store/orphans"],
         ["Cybertrain::BodyTooLarge", "http/request"],
         ["Cybertrain::BodyUndecodable", "http/request"],
         ["Cybertrain::Component::Unknown", "template/interpreter"],
@@ -159,6 +161,7 @@ module Cybertrain
         ["Cybertrain::Mailer::InsecureError", "mailer"],
         ["Cybertrain::Mailer::RejectedError", "mailer"],
         ["Cybertrain::Migration::IrreversibleMigration", "migration"],
+        ["Cybertrain::MalformedInput", "model"],
         ["Cybertrain::MissingAttributeError", "model"],
         ["Cybertrain::MissingTemplate", "rendering"],
         ["Cybertrain::MultipartHeaderTooLarge", "http/multipart_form"],
@@ -278,9 +281,10 @@ module Cybertrain
           check_parent(d, spans, parents[i], ordered)
           next if parents[i] == ""
 
-          lines = File.read(d.defined_file).lines
+          lines = job_view(d.defined_file, File.read(d.defined_file)).lines
           infos << scan_body(d, lines, parents[i], defined, early, base_file)
         end
+        ordered.each { |path| refuse_outside(path, job_view(path, File.read(path))) }
         infos.each do |info|
           next if info.class_name == "ApplicationJob" || inherits_perform?(info, infos)
 
@@ -289,6 +293,28 @@ module Cybertrain
           raise Error, message
         end
         infos
+      end
+
+      # SourceView's refusal as an Error of this scan.
+      def self.job_view(file, source)
+        SourceView.of(file, source)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # Raises Error for a macro outside every class of a job file, where
+      # scan_body does not look, and for one on a `class` line (D190).
+      def self.refuse_outside(file, view)
+        spans = Unread.class_spans(view)
+        at = Unread.outside_line(view, MACROS, spans)
+        unless at == 0
+          raise Error, "#{file}:#{at}: " + Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+        end
+        spans.each do |span|
+          hidden = Unread.hidden_macro(view.codes[span.span_first - 1].to_s.strip, MACROS, false)
+          raise Error, "#{file}:#{span.span_first}: " + Unread.hidden_text(hidden) if hidden != ""
+        end
+        nil
       end
 
       # Whether the job or one of its ancestors defines perform.
@@ -492,9 +518,15 @@ module Cybertrain
           break if indent <= class_indent && SourceText.closing_end?(line)
 
           if def_indent >= 0
+            name = macro_name(line)
+            raise Error, "#{file}:#{lineno}: " + Unread.swallowed_text(name) if name != "" && indent <= def_indent
+
             def_indent = -1 if indent == def_indent && SourceText.closing_end?(line)
             next
           end
+          hidden = macro_name(line) == "" ? Unread.hidden_macro(SourceText.blank_quoted(line), MACROS, true) : ""
+          raise Error, "#{file}:#{lineno}: " + Unread.hidden_text(hidden) if hidden != ""
+
           if SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
             next
@@ -613,8 +645,8 @@ module Cybertrain
       # values into `names` / `values` (each name once), returning the
       # class as written ("" for limits_concurrency). A value is digits, a
       # Symbol, a String without escapes or interpolation, true or false;
-      # anything else (a block, a lambda, `5.minutes`, `:wait => 5`, a
-      # trailing comment, a line continued on the next) is the shape Error.
+      # anything else (a block, a lambda, `5.minutes`, `:wait => 5`, a line
+      # continued on the next) is the shape Error.
       def self.macro_options(file, line, lineno, macro, names, values)
         bad = shape(file, line, lineno)
         text = line.strip
@@ -668,16 +700,7 @@ module Cybertrain
         ModelScan.literal_size(text)
       end
 
-      # The constant path at the start of text ("Cybertrain::Mailer::TimeoutError").
-      def self.constant_path_at(text)
-        out = +""
-        text.each_char do |ch|
-          break unless SourceText.word_char?(ch) || ch == ":"
-
-          out << ch
-        end
-        out
-      end
+      def self.constant_path_at(text) = SourceText.constant_path_at(text)
 
       # "A::B" or "::A": segments that are constant names.
       def self.constant_path?(text)
@@ -739,10 +762,10 @@ module Cybertrain
         keywords = Array.new(0) { "" }
         indents = Array.new(0) { 0 }
         lineno = 0
-        source.each_line do |raw|
+        CodeView.of(source).codes.each do |raw|
           lineno += 1
           line = raw.strip
-          next if line == "" || line.start_with?("#")
+          next if line == ""
 
           indent = SourceText.indent_of(raw)
           if !indents.empty? && indent <= indents.last && SourceText.closing_end?(line)

@@ -64,6 +64,75 @@ The CI workflow `cybertrain new` writes runs `spin run gen -- --check`, which
 writes nothing and fails naming each file that is out of date, so stale
 generated code can't merge.
 
+### What the generator reads
+
+gen reads the application's files as text and never runs them. In each it
+looks for the declarations of the table below; everything else is plain
+Ruby, which Spinel compiles and gen leaves alone. Nothing inside a comment,
+a String, a Regexp or a heredoc is a declaration.
+
+| In | gen reads | Over several lines |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, the `include` of a concern, and every `@x =` in a method, each target of a multiple assignment included | yes, but for `include` |
+| `app/controllers/concerns`, `app/models/concerns` | the `included do` block, with the declarations of the including class, the `class_methods do` block and the methods | as in the class |
+| `app/models/*.rb` | the associations, `scope`, `enum`, `validates` and its kin, `attribute` and the other class-level macros, and the public `def`s without parameters | `validates` only |
+| `app/models/current.rb` | `attribute` | yes |
+| `app/helpers/**/*.rb` | the public `def`s and their parameters | the parameter list |
+| `app/components/**/*.rb` | the class line (a direct subclass of `Cybertrain::Component` or `ApplicationComponent`), the public `def`s, the keywords of `initialize`, and `@x =` | the parameter list |
+| `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | no |
+| `app/mailers/**/*.rb` | `default from:`, `layout`, the public `def`s and `@x =` | no |
+| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing`, in a top-level class indented by two spaces | no |
+
+A declaration is written this way:
+
+- It starts a line of its own in the class body: not after a `;`, not on the
+  `class` line, not in the block of an `each`. A comment may follow it.
+- Its names are written out as Symbols: no String, constant, `*NAMES` or
+  `%i[...]` in their place. `validates` takes those too, except where gen
+  needs the attribute's name (`uniqueness:`, `confirmation:`, `acceptance:`).
+- It goes on to the next line, where the table allows it, by ending in a
+  comma or leaving a parenthesis open.
+- The code around it is indented as usual. gen ends a class, a module or a
+  method at the first `end` at the indentation of the line that opened it.
+- A file holds one controller, one component or one model, and the models are
+  in `app/models` itself, not in a directory below it. Classes that declare
+  nothing may stand beside them.
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # a comment may follow
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+`spin run gen` stops at a declaration written another way, and says where it
+is and what to write:
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+Some Ruby is valid and means more than gen can see. It is not reported:
+
+- A declaration under an `if`, or with one behind it, is read whatever the
+  condition says.
+- `private :name` after a `def` does not hide the method from the views;
+  `private def name`, or `private` on a line above, does.
+- An instance variable set without an assignment to `@x`
+  (`instance_variable_set`, an `attr_writer`) does not reach the view.
+- `helper_method` or `layout` called from a class method of your own does
+  nothing.
+
 ## Subsystems
 
 Spinel analyses every file a program requires, and that analysis of the
@@ -114,17 +183,20 @@ application on `cybertrain/core` that opens an `https://` or `wss://` URL
 adds the line to `bin/<app>.rb` itself (the mailer does not need it)
 ([Sending e-mail](external-services.md#sending-e-mail)).
 
-A missing line is caught before the application runs:
+What a missing line does:
 
 <!-- list: points -->
 - Ruby code that names a missing subsystem (`ReportJob.perform_later`,
-  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`,
-  `rate_limit to:`) does not compile; the error names the constant or the
-  method, and the table above names its line.
+  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`)
+  compiles, and raises `NameError` when it is reached; the compiler also prints
+  `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`.
+  Both name the constant, and the table above names its line.
 - A view calling a subsystem's helper stops `spin run gen` (and `spin run
   gen -- --check`) with exit status 1:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`.
   A template rendered anyway raises `undefined helper 'turbo_stream_from'`.
+  A controller's `rate_limit` line without `cybertrain/rate_limit` stops gen the
+  same way.
 - `./<app> worker`, `./<app> jobs` and `./<app> feeds` print, for example,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` and
   exit with 1.
@@ -151,14 +223,13 @@ rather than gen's message, and a job whose `retry_on` or `discard_on`
 names a `Cybertrain::Mailer` error makes the generated `gen/app.rb`
 require `cybertrain/mailer` itself.
 
-Tests are not cut by these lines: the program `cybertrain test` compiles
-(`gen/tests.rb`) requires `cybertrain`, every subsystem, whatever
-`bin/<app>.rb` requires, and the telemetry sender with them. So
-`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` and
-`Test::TelemetryReceiver` work in any application, an application on
-`cybertrain/core` compiles its tests with every subsystem, and code that
-names a subsystem without its line passes its tests and stops at
-`spin build` ([Testing an app](testing.md)).
+Tests are cut by the same lines: the program `cybertrain test` compiles
+(`gen/tests.rb`) requires what `bin/<app>.rb` requires, and the test helpers
+of those subsystems (`perform_enqueued_jobs`, `assert_emails`,
+`assert_broadcasts`, `Test::TelemetryReceiver`). A test that reaches code
+naming a subsystem without its line fails, and a test helper without its line
+is refused by name
+([Running the tests](testing.md#running-the-tests)).
 
 ## Views are interpreted
 

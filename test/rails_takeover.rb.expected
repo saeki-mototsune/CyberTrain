@@ -1,0 +1,35 @@
+wrote tmp/rails_takeover_test/db/schema.rb from tmp/rails_takeover_test/storage/development.sqlite3
+ok   db schema writes the schema the models were generated from
+Status  Migration ID    Migration Name
+    up  20260301090000  applied (no file)
+    up  20260301090100  applied (no file)
+    up  20260301090200  applied (no file)
+ok   the migrator finds nothing to apply in Rails' schema_migrations
+ok   text, numbers, booleans and dates Rails saved read back
+ok   a decimal past 15 digits was a Float before CyberTrain read it
+ok   a whole decimal is an INTEGER cell and reads as a Float
+ok   NULLs read as nil and the columns' defaults as Rails wrote them
+ok   rows insert_all wrote as SQL literals read back
+ok   json Rails wrote reads as a Hash, or as its text when the root is not an object
+ok   datetimes compare as instants: where, where_between and order
+normalized ar_internal_metadata.created_at: 0 rows (0 unreadable left alone)
+normalized ar_internal_metadata.updated_at: 0 rows (0 unreadable left alone)
+normalized comments.created_at: 0 rows (0 unreadable left alone)
+normalized comments.updated_at: 0 rows (0 unreadable left alone)
+normalized photos.created_at: 0 rows (0 unreadable left alone)
+normalized photos.updated_at: 0 rows (0 unreadable left alone)
+normalized posts.created_at: 0 rows (0 unreadable left alone)
+normalized posts.updated_at: 0 rows (0 unreadable left alone)
+normalized shops.last_sale_at: 0 rows (0 unreadable left alone)
+normalized shops.archived_at: 0 rows (0 unreadable left alone)
+normalized shops.created_at: 2 rows (0 unreadable left alone)
+normalized shops.updated_at: 2 rows (0 unreadable left alone)
+done
+ok   an insert_all timestamp has three fraction digits until db normalize
+ok   a time column is text, the date Rails gives it included
+ok   polymorphic rows Rails wrote read, preload and filter
+ok   a join table has no model and is read through DB.with
+ok   a record CyberTrain writes from the same values stores the cells Rails stored
+ok   a row Rails wrote is updated in place
+ok   the partial unique index Rails made still binds
+16 tests, 119 assertions, 0 failures

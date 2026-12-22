@@ -10,7 +10,9 @@
 # from cybertrain/core/common.rb (the core without its database adapter; cybertrain/core.rb is it plus the SQLite adapter entry) to the files under cybertrain/ they name, and the
 # `require "spinel-http/..."` calls into spinel-http's source (the HTTP
 # layer, docs/design.md D91: the checkout spin.lock pins, found by
-# script/spinel_http_path.rb, its files listed as spinel-http/NAME.rb), and
+# script/spinel_http_path.rb, its files listed as spinel-http/NAME.rb),
+# and does the same from the files a core application's test program loads
+# (TEST_ENTRIES), and
 # fails, listing each, when
 #   (a) a file of a subsystem in SUBSYSTEMS is in that closure (with the
 #       chain of requires that brings it in), or
@@ -40,6 +42,11 @@ require_relative "spinel_http_path"
 
 ROOT = File.expand_path("..", __dir__)
 ENTRY = "cybertrain/core/common.rb"
+# The files the test program of an application on the core alone requires
+# besides (docs/design.md D219); the subsystems' helpers are in
+# cybertrain/test_help/<line>.
+TEST_ENTRIES = %w[cybertrain/test_help.rb cybertrain/test/bundle/common.rb
+                  cybertrain/test/bundle/sqlite.rb cybertrain/test/bundle/mysql.rb].freeze
 
 # The subsystems the core must not reach: file patterns (File.fnmatch,
 # relative to the repository root) and the constants that name them, one
@@ -52,7 +59,7 @@ SUBSYSTEMS = {
     files: %w[
       cybertrain/jobs.rb cybertrain/job.rb cybertrain/job/** cybertrain/jobs_page.rb
       cybertrain/scheduler.rb cybertrain/scheduler/** cybertrain/lease.rb cybertrain/cron.rb
-      cybertrain/roles/worker.rb cybertrain/test/jobs.rb
+      cybertrain/roles/worker.rb cybertrain/test/jobs.rb cybertrain/test_help/jobs.rb
     ],
     constants: %w[Job Scheduler Lease Cron JobsPage JobsFeature WorkerRunner],
     # Application#run_worker, Main.run_jobs, JobsFeature.every_periodic.
@@ -62,7 +69,7 @@ SUBSYSTEMS = {
     files: %w[
       cybertrain/streams.rb cybertrain/stream.rb cybertrain/stream/** cybertrain/turbo.rb
       cybertrain/turbo_stream_renderer.rb cybertrain/template/turbo_stream_builder.rb cybertrain/http/sse.rb
-      spinel-http/sse.rb cybertrain/test/broadcasts.rb
+      spinel-http/sse.rb cybertrain/test/broadcasts.rb cybertrain/test_help/streams.rb
     ],
     constants: %w[Stream Turbo TurboStreams TurboStreamBuilder StreamsFeature SSE SSEWriter WsReader WebSocketWriter StreamRequest],
     # Controller#turbo_stream (cybertrain/streams.rb) and the helpers
@@ -82,7 +89,8 @@ SUBSYSTEMS = {
   },
   "mailer" => {
     files: %w[cybertrain/mailer.rb cybertrain/mailer/** cybertrain/net/** cybertrain/mail_message.rb
-              cybertrain/test/mail.rb cybertrain/test/smtp_receiver.rb],
+              cybertrain/test/mail.rb cybertrain/test/mail/** cybertrain/test/smtp_receiver.rb
+              cybertrain/test_help/mailer.rb cybertrain/test_help/mailer/**],
     constants: %w[Mailer MailMessage Net],
     # Mailer.deliver_later (cybertrain/mailer/later.rb).
     methods: %w[deliver_later]
@@ -93,14 +101,14 @@ SUBSYSTEMS = {
     methods: %w[]
   },
   "rate_limit" => {
-    files: %w[cybertrain/rate_limit.rb],
+    files: %w[cybertrain/rate_limit.rb cybertrain/test_help/rate_limit.rb],
     constants: %w[RateLimit RateLimitFeature],
     # Controller.rate_limit, .rate_limit_named?, #apply_rate_limit.
     methods: %w[rate_limit rate_limit_named? apply_rate_limit]
   },
   # The error reporter's telemetry sender: the core reaches it only through ErrorReporter::Sender#sender_name.
   "telemetry" => {
-    files: %w[cybertrain/telemetry.rb],
+    files: %w[cybertrain/telemetry.rb cybertrain/test/telemetry_receiver.rb cybertrain/test_help/telemetry.rb],
     constants: %w[TelemetrySender],
     methods: %w[]
   }
@@ -111,8 +119,9 @@ SUBSYSTEMS = {
 # cybertrain/locales/*.yml, one `h["key"] = "text"` per line, and a
 # translation such as "Job %{id} was deleted." (the jobs page's, kept in
 # the core's dictionary with the rest) names no constant. Outside their
-# literals they are checked as any other file.
-TEXT_FILES = %w[cybertrain/locales/bundled.rb].freeze
+# literals they are checked as any other file. cybertrain/test/assertions.rb
+# holds a list of class names, as Strings (assert_raises' messages).
+TEXT_FILES = %w[cybertrain/locales/bundled.rb cybertrain/test/assertions.rb].freeze
 
 def source_path(spec, from)
   return File.join(SpinelHttpPath.root, "#{spec}.rb") if spinel_http?(spec)
@@ -396,12 +405,12 @@ if ARGV.include?("--self-test")
   exit 0
 end
 
-entry = File.join(ROOT, ENTRY)
-abort "check-core-closure: #{ENTRY} is missing" unless File.file?(entry)
+entries = [ENTRY, *TEST_ENTRIES].map { |file| File.join(ROOT, file) }
+entries.each { |entry| abort "check-core-closure: #{relative(entry)} is missing" unless File.file?(entry) }
 
 # Breadth first, remembering who required each file (for the chain).
-parent = { entry => nil }
-queue = [entry]
+parent = entries.to_h { |entry| [entry, nil] }
+queue = entries.dup
 missing = []
 until queue.empty?
   file = queue.shift
@@ -472,12 +481,12 @@ closure.each do |file|
 end
 
 if ARGV.include?("--list")
-  puts "the closure of #{ENTRY} (#{closure.size} files):"
+  puts "the closure of #{ENTRY} and the test files (#{closure.size} files):"
   closure.each { |f| puts "  #{f}" }
 end
 
 if failures.empty?
-  puts "check-core-closure: #{closure.size} files from #{ENTRY}; no file, constant or method of #{SUBSYSTEMS.keys.join(", ")}"
+  puts "check-core-closure: #{closure.size} files from #{ENTRY} and #{TEST_ENTRIES.size} test files; no file, constant or method of #{SUBSYSTEMS.keys.join(", ")}"
 else
   puts "check-core-closure: the core reaches an optional subsystem (#{failures.size}):"
   failures.each { |f| puts "  #{f}" }

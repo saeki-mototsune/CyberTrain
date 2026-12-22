@@ -91,6 +91,7 @@ module Cybertrain
           raise ArgumentError, message
         end
 
+        Model.check_exact_update(name, expr.to_s) if column_types.key?(name) && column_types[name] == :exact_decimal
         set_cols << name
         set_exprs << expr.to_s
       end
@@ -108,6 +109,17 @@ module Cybertrain
         sql = "INSERT INTO #{quoted_table} (#{column_list}) VALUES (#{mark_list})#{tail}"
         Cybertrain::DB::Dialect.bulk_writes_upsert_count(c, sql, binds, skips)
       end
+    end
+
+    # An upsert's SQL for an exact_decimal column (D187) may only be the
+    # inserted value or the stored one: a number in the text would be taken
+    # as a count of the last decimal place.
+    def self.check_exact_update(name, expr)
+      return nil if expr.strip == "excluded.#{name}" || expr.strip == name
+      return nil if expr.delete(" ") == "#{name}+excluded.#{name}"
+
+      raise ArgumentError, "upsert: update: #{name} is an exact_decimal column, stored as a count of its last decimal " \
+                           "place: the SQL may be \"excluded.#{name}\" or \"#{name} + excluded.#{name}\""
     end
 
     # --- bulk writes (insert_all, insert_all!, upsert_all) ------------------
@@ -209,6 +221,11 @@ module Cybertrain
       Model.refuse_encrypted(caller_name, "update_only: ", only, encrypted)
       if on_conflict == :update && targets.empty?
         raise ArgumentError, "#{caller_name}: unique_by names no column"
+      end
+      returned.each do |name|
+        next unless column_types[name] == :exact_decimal
+
+        raise ArgumentError, "#{caller_name}: returning: #{name} is an exact_decimal column; read it with pluck_decimal"
       end
       return out if rows.empty?
 

@@ -122,8 +122,14 @@ jobs:
     needs: version
     uses: ./.github/workflows/gate.yml
 
+  # actions: read is what ci.yml's `changes` job asks for (on main it reads
+  # the merged pull request's run; here it skips nothing): a called workflow
+  # that asks for more than its caller grants keeps the run from starting.
   ci:
     needs: version
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/ci.yml
 
   # A check only: blog-image.yml pushes nothing. It saves the image that

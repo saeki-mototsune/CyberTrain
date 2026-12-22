@@ -30,7 +30,12 @@ module Cybertrain
     # Other framework files whose require loads a subsystem: [require
     # line, subsystem].
     ALSO_LOADED_BY = [
-      ["cybertrain/websocket", "feeds"]
+      ["cybertrain/websocket", "feeds"],
+      # gen/app.rb's, for an application with mailer classes or mailboxes.
+      ["cybertrain/mailer/base", "mailer"],
+      ["cybertrain/mailbox", "jobs"],
+      ["cybertrain/mailbox", "mailer"],
+      ["cybertrain/mailbox", "mailer/later"]
     ].freeze
 
     # The line that loads every subsystem.

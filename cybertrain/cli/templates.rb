@@ -468,10 +468,11 @@ module Cybertrain
              the behaviour you changed.
           2. `SPIN_DEBUG=1 cybertrain spin run gen -- --check` passes, and `gen/` is
              committed along with the change that produced it.
-          3. `cybertrain build` succeeds when the change uses a subsystem
-             (jobs, streams, mail, the cache, ...): the test program links
-             every subsystem, so a missing `require` line in
-             `bin/#{package}.rb` passes the tests and fails only here.
+          3. `cybertrain build` succeeds when the change touches
+             `bin/#{package}.rb`: the test program requires the subsystems that file
+             requires, so a missing `require` line fails a test that reaches
+             the subsystem, but the rest of the file (job handlers) is
+             compiled only here.
 
           A page that works in `cybertrain server` is not proof: right after
           an edit it is served by a CRuby preview, which accepts Ruby that
@@ -1602,7 +1603,7 @@ module Cybertrain
         index show new new_action edit create update destroy
         ctx request response params action_name rescued_exception session flash
         initialize process run_callback call_helper_method default_render view_assigns view_env
-        controller_path controller_layout render_template render redirect_to head send_blob send_data fresh_when expires_in stream
+        controller_path controller_layout render_template render redirect_to head send_blob redirect_to_blob send_data fresh_when expires_in stream
         run_action run_before_callbacks run_after_callbacks run_one
         rescue_with_handler render_partial send_html string_keys json_body
         safe_redirect_path apply_validators validator_key validator_time strip_weak

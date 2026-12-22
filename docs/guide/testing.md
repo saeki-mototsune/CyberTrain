@@ -128,11 +128,26 @@ migrates a new one and boots the application on it before the first test (no
 job, scheduler or feed threads: a test runs jobs itself).
 [The test database](#the-test-database) has the rules for that file.
 
-The test program requires `cybertrain`, every subsystem, whatever
-`bin/<app>.rb` requires: `perform_enqueued_jobs`, `assert_emails`,
-`assert_broadcasts` and `Test::TelemetryReceiver` work in an application on
-`cybertrain/core`, and code that names a subsystem without its line passes its
-tests and stops at `spin build` ([Subsystems](how-it-works.md#subsystems)).
+The test program requires what `bin/<app>.rb` requires of the framework, so
+it compiles no subsystem the application does not use, and a test that
+reaches code naming a subsystem without its line fails with a `NameError`, as
+the application would ([Subsystems](how-it-works.md#subsystems)). Code no
+test reaches gets only the compiler's warning. The test helpers of a subsystem
+come with its line, with nothing to add to `test/test_helper.rb`:
+
+| Line in `bin/<app>.rb` | Test helpers |
+| --- | --- |
+| `cybertrain/jobs` | `perform_enqueued_jobs`, `clear_enqueued_jobs`, `assert_enqueued_jobs`, `assert_no_enqueued_jobs`, `assert_enqueued_with` |
+| `cybertrain/mailer` | `assert_emails`, `assert_no_emails`, `ActionMailer::TestCase` |
+| `cybertrain/mailer/later` | those of the two above, `assert_enqueued_emails`, `assert_no_enqueued_emails`, `assert_enqueued_email_with` |
+| `cybertrain/streams` | `assert_broadcasts`, `assert_no_broadcasts`, `assert_turbo_stream` |
+| `cybertrain/telemetry` | `Test::TelemetryReceiver` |
+
+A test that uses one without the line is refused before anything is
+compiled: `test/models/user_test.rb:9: assert_emails needs require
+"cybertrain/mailer" in bin/blog.rb`. An application on `cybertrain` has them
+all, and so has one whose `bin/<app>.rb` holds none of the framework's
+entry lines for gen to read.
 
 The program sets up the test environment as Rails' does, unless
 `config/app.rb` sets the same thing itself: forgery protection off, the
@@ -143,7 +158,8 @@ is emptied), mail kept in `Mailer.deliveries` (`:test`) and
 `force_ssl` off (the variables `CYBERTRAIN_MAIL_DELIVERY_METHOD` and
 `CYBERTRAIN_FORCE_SSL` are not read for the tests, even when invalid),
 uploads written to `tmp/test_uploads/`, emptied at every run, and no host
-check (an exported `CYBERTRAIN_HOSTS` does not turn it on). `www.example.com`,
+check and no files origin (an exported `CYBERTRAIN_HOSTS` or
+`CYBERTRAIN_FILES_ORIGIN` does not turn them on). `www.example.com`,
 the host of the `*_url` helpers, is always an allowed host.
 
 ```text output — cybertrain test
@@ -1038,7 +1054,7 @@ a test that performs a failing job captures the logger as above, or the
 line appears among the test lines.
 
 Error reports go to `Cybertrain::Test::TelemetryReceiver`, a collector on
-`127.0.0.1` that `cybertrain/test_help` loads. `cybertrain test` ignores an
+`127.0.0.1` that comes with `cybertrain/telemetry`. `cybertrain test` ignores an
 exported DSN, so a test assigns one and puts it back. The example runs
 examples/blog's `NotifyCommentJob`, which looks its comment up with
 `Comment.find` and discards the job on `Cybertrain::RecordNotFound` when the
@@ -1201,7 +1217,9 @@ has no clear and no fixtures (they need gen's table list), and
 `Cybertrain::Test.run!` runs the file's tests. In `cybertrain test` the
 file's tests run with the others, after the clear and the fixtures, and
 `run!` does nothing. Under `spin test` nothing boots the application for
-the file, so such a file boots it itself and uses no fixtures.
+the file, so such a file boots it itself and uses no fixtures; the helpers of
+the subsystems are not loaded either, so a file that uses them there adds
+`require "cybertrain/test_help/all"`.
 `Cybertrain::Test::Client` drives the application
 with a cookie jar, CSRF included (`client.get`, `client.post(path, fields,
 headers)`, `client.follow_redirect!`, `client.response`, and the two-argument

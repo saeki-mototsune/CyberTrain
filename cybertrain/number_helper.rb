@@ -7,6 +7,13 @@
 # the digits of Integer#to_s or Float#to_s, rounded half up on those digits
 # (what Rails gets from BigDecimal(value.to_s)); Float#round is never used,
 # so the output is the same under CRuby and Spinel.
+#
+# `minor_units: n` on number_with_precision, number_with_delimiter,
+# number_to_human and number_to_currency says that the number counts units
+# of 10**-n (cents: 2, yen: 0): its decimal point moves n digits to the
+# left before anything else, on the digits, so an Integer of any size prints
+# exactly. Every other option means what it means without it; the precision
+# in particular is not taken from n (docs/design.md D224).
 module Cybertrain
   module NumberHelper
     UNIT_KEYS = [:unit, :thousand, :million, :billion, :trillion, :quadrillion]
@@ -35,20 +42,21 @@ module Cybertrain
     # 111.2345 -> "111.235"
     # @api public
     def self.number_with_precision(number, precision: 3, delimiter: "", separator: ".",
-                                   strip_insignificant_zeros: false)
-      d = NumberHelper.parse_number(number, "number_with_precision")
+                                   strip_insignificant_zeros: false, minor_units: 0)
+      d = NumberHelper.parse_minor_units(number, minor_units, "number_with_precision")
       NumberHelper.check_precision(precision)
       places = precision
       r = NumberHelper.round_places(d, places)
       NumberHelper.render_fixed(r, places, delimiter, separator, strip_insignificant_zeros)
     end
 
-    # 12345678 -> "12,345,678"; the fraction is kept as given.
+    # 12345678 -> "12,345,678"; the fraction is kept as given, and
+    # minor_units: 2 makes it two digits longer ("123,456.78").
     # @api public
-    def self.number_with_delimiter(number, delimiter: ",", separator: ".")
-      return number.to_s if NumberHelper.ungrouped_integer?(number)
+    def self.number_with_delimiter(number, delimiter: ",", separator: ".", minor_units: 0)
+      return number.to_s if minor_units == 0 && NumberHelper.ungrouped_integer?(number)
 
-      d = NumberHelper.parse_number(number, "number_with_delimiter")
+      d = NumberHelper.parse_minor_units(number, minor_units, "number_with_delimiter")
       NumberHelper.render_fixed(d, d.places, delimiter, separator, false)
     end
 
@@ -58,7 +66,8 @@ module Cybertrain
     # number (%n) and the unit (%u), the result stripped as Rails strips
     # it ("123" for a number below a thousand).
     # @api public
-    def self.number_to_human(number, precision: 3, units: {}, format: "%n %u", delimiter: "", separator: ".")
+    def self.number_to_human(number, precision: 3, units: {}, format: "%n %u", delimiter: "", separator: ".",
+                             minor_units: 0)
       names = UNIT_NAMES.dup
       i = 0
       while i < UNIT_KEYS.length
@@ -66,13 +75,13 @@ module Cybertrain
         names[i] = custom.to_s unless custom.nil?
         i += 1
       end
-      NumberHelper.human_text(number, precision, names, format, delimiter, separator)
+      NumberHelper.human_text(number, precision, names, format, delimiter, separator, minor_units)
     end
 
     # number_to_human over the six unit names (unit, thousand .. quadrillion);
     # the template helper builds them from its own Hash and the locale.
-    def self.human_text(number, precision, names, format, delimiter, separator)
-      d = NumberHelper.parse_number(number, "number_to_human")
+    def self.human_text(number, precision, names, format, delimiter, separator, minor_units)
+      d = NumberHelper.parse_minor_units(number, minor_units, "number_to_human")
       NumberHelper.check_precision(precision)
       sig = precision < 1 ? 1 : precision
       r = NumberHelper.round_to_k(d, sig)
@@ -99,9 +108,11 @@ module Cybertrain
     end
 
     # 1234.5 -> "$1,234.50"; a negative number takes "-" before the format.
+    # An Integer of cents: number_to_currency(1999, minor_units: 2) -> "$19.99".
     # @api public
-    def self.number_to_currency(number, unit: "$", precision: 2, format: "%u%n", delimiter: ",", separator: ".")
-      d = NumberHelper.parse_number(number, "number_to_currency")
+    def self.number_to_currency(number, unit: "$", precision: 2, format: "%u%n", delimiter: ",", separator: ".",
+                                minor_units: 0)
+      d = NumberHelper.parse_minor_units(number, minor_units, "number_to_currency")
       NumberHelper.check_precision(precision)
       places = precision
       r = NumberHelper.round_places(d, places)
@@ -196,6 +207,8 @@ module Cybertrain
       when Integer then text = number.to_s
       when Float then text = number.to_s
       when String then text = number
+      # A BigDecimal (an exact_decimal attribute, D187).
+      when Numeric then text = number.to_s
       end
       parsed = text.nil? ? nil : NumberHelper.parse_text(text)
       if parsed.nil?
@@ -207,11 +220,27 @@ module Cybertrain
       parsed
     end
 
+    # parse_number of a number that counts units of 10**-minor_units: the
+    # decimal point moved that many digits to the left.
+    def self.parse_minor_units(number, minor_units, fname)
+      d = NumberHelper.parse_number(number, fname)
+      return d if minor_units == 0
+
+      NumberHelper.check_places("minor_units", minor_units)
+      Decimal.new(d.negative, d.digits, d.point - minor_units, d.places + minor_units)
+    end
+
     # ArgumentError for a precision outside 0..MAX_PRECISION.
     def self.check_precision(precision)
-      return nil if precision >= 0 && precision <= MAX_PRECISION
+      NumberHelper.check_places("precision", precision)
+    end
 
-      msg = "precision must be between 0 and #{MAX_PRECISION}, got #{precision}"
+    # ArgumentError, naming the option, for a count of fractional digits
+    # outside 0..MAX_PRECISION.
+    def self.check_places(name, places)
+      return nil if places >= 0 && places <= MAX_PRECISION
+
+      msg = "#{name} must be between 0 and #{MAX_PRECISION}, got #{places}"
       raise ArgumentError, msg
     end
 

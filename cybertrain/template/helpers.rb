@@ -1487,19 +1487,23 @@ module Cybertrain
       # other non-number raises in both.
       def number_with_delimiter(args, kwargs)
         helper_arity!("number_with_delimiter", args, 1, 1)
-        helper_keywords!("number_with_delimiter", kwargs, ["delimiter", "separator"], 0)
+        helper_keywords!("number_with_delimiter", kwargs, ["delimiter", "separator", "minor_units"], 0)
         return "" if args[0].nil?
+
+        minor_units = Helpers.number_minor_units(kwargs)
         # Neither setting is read for a number they cannot change.
-        return args[0].to_s if NumberHelper.ungrouped_integer?(args[0])
+        return args[0].to_s if minor_units == 0 && NumberHelper.ungrouped_integer?(args[0])
 
         delimiter = Helpers.number_keyword(kwargs, "delimiter", "")
         separator = Helpers.number_keyword(kwargs, "separator", "")
-        NumberHelper.number_with_delimiter(args[0], delimiter: delimiter, separator: separator)
+        NumberHelper.number_with_delimiter(args[0], delimiter: delimiter, separator: separator,
+                                           minor_units: minor_units)
       end
 
       def number_with_precision(args, kwargs)
         helper_arity!("number_with_precision", args, 1, 1)
-        helper_keywords!("number_with_precision", kwargs, ["precision", "delimiter", "separator", "strip_insignificant_zeros"], 0)
+        known = ["precision", "delimiter", "separator", "strip_insignificant_zeros", "minor_units"]
+        helper_keywords!("number_with_precision", kwargs, known, 0)
         return "" if args[0].nil?
 
         precision = Helpers.number_precision(kwargs, "precision", 3)
@@ -1508,14 +1512,15 @@ module Cybertrain
         given = kwargs["strip_insignificant_zeros"]
         strip = given.nil? ? Helpers.number_setting("precision", "strip_insignificant_zeros") == "true" : given == true
         NumberHelper.number_with_precision(args[0], precision: precision, delimiter: delimiter, separator: separator,
-                                           strip_insignificant_zeros: strip)
+                                           strip_insignificant_zeros: strip,
+                                           minor_units: Helpers.number_minor_units(kwargs))
       end
 
       # units: { thousand: "lt" } is a template Hash (String keys); the
       # other names are number.human.decimal_units.units.*.
       def number_to_human(args, kwargs)
         helper_arity!("number_to_human", args, 1, 1)
-        helper_keywords!("number_to_human", kwargs, ["precision", "units"], 0)
+        helper_keywords!("number_to_human", kwargs, ["precision", "units", "minor_units"], 0)
         return "" if args[0].nil?
 
         precision = Helpers.number_precision(kwargs, "human", 3)
@@ -1541,7 +1546,8 @@ module Cybertrain
         format = Helpers.number_text("number.human.decimal_units.format", false, 0)
         delimiter = Helpers.number_setting("human", "delimiter")
         separator = Helpers.number_setting("human", "separator")
-        NumberHelper.human_text(args[0], precision, names, format, delimiter, separator)
+        NumberHelper.human_text(args[0], precision, names, format, delimiter, separator,
+                                Helpers.number_minor_units(kwargs))
       end
 
       def number_to_percentage(args, kwargs)
@@ -1559,7 +1565,7 @@ module Cybertrain
 
       def number_to_currency(args, kwargs)
         helper_arity!("number_to_currency", args, 1, 1)
-        helper_keywords!("number_to_currency", kwargs, ["unit", "precision", "format"], 0)
+        helper_keywords!("number_to_currency", kwargs, ["unit", "precision", "format", "minor_units"], 0)
         return "" if args[0].nil?
 
         unit = Helpers.number_keyword(kwargs, "unit", "currency")
@@ -1568,7 +1574,7 @@ module Cybertrain
         delimiter = Helpers.number_setting("currency", "delimiter")
         separator = Helpers.number_setting("currency", "separator")
         NumberHelper.number_to_currency(args[0], unit: unit, precision: precision, format: fmt, delimiter: delimiter,
-                                        separator: separator)
+                                        separator: separator, minor_units: Helpers.number_minor_units(kwargs))
       end
 
       # The byte name is number.human.storage_units.units.byte with count:
@@ -1606,6 +1612,19 @@ module Cybertrain
         return FormBuilder.value_text(given).to_i unless given.nil?
 
         Params.parse_int(Helpers.number_setting(namespace, "precision"), fallback)
+      end
+
+      # The minor_units: keyword, 0 when it is not given or nil. Not read
+      # from a text as precision: is: "abc" as 0 would print cents as
+      # dollars.
+      # @return [Integer]
+      def self.number_minor_units(kwargs)
+        given = kwargs["minor_units"]
+        case given
+        when nil then 0
+        when Integer then given
+        else raise ArgumentError, "minor_units: must be an Integer"
+        end
       end
 
       # A number setting of the current locale, merged as Rails merges

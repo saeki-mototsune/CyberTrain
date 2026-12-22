@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
 
 module Cybertrain
@@ -46,12 +47,15 @@ module Cybertrain
     # lines at the class's own level are read, anything else is left to
     # Ruby. Refused (MailboxScan::Error, with the file and line): a routing
     # line outside ApplicationMailbox, a pattern that is not a Regexp
-    # literal, a String or `all:`, a callback that is not a Symbol.
+    # literal, a String or `all:`, a callback that is not a Symbol, one of
+    # these at another indentation than the class's two spaces or behind
+    # another statement (D190).
     module MailboxScan
       class Error < StandardError
       end
 
       BASE = "Cybertrain::Mailbox::Base"
+      MACROS = ["routing", "before_processing", "after_processing"].freeze
 
       def self.scan_dir(dir)
         out = Array.new(0) { MailboxInfo.new("", "", "") }
@@ -62,9 +66,11 @@ module Cybertrain
       def self.scan_file(file, source, out)
         current = MailboxInfo.new("", "", "")
         lineno = 0
-        source.each_line do |raw|
+        view = mailbox_view(file, source)
+        view.lines.each do |raw|
           lineno += 1
           line = raw.strip
+          code = view.codes[lineno - 1].to_s.strip
           indent = SourceText.indent_of(raw)
           if indent == 0 && line.start_with?("class ")
             head = line["class ".size, line.size - 6].to_s
@@ -73,12 +79,26 @@ module Cybertrain
             sup = lt.nil? ? "" : head[lt + 1, head.size - lt - 1].to_s.strip
             semi = sup.index(";")
             sup = sup[0, semi].strip unless semi.nil?
+            hidden = Unread.hidden_macro(code, MACROS, false)
+            raise Error, "#{file}:#{lineno}: " + Unread.hidden_text(hidden) if hidden != ""
+
             current = MailboxInfo.new(file, name, sup)
             out << current
             next
           end
+          macro = Unread.macro_at(code, MACROS)
+          if macro == ""
+            hidden = Unread.hidden_macro(code, MACROS, true)
+            raise Error, "#{file}:#{lineno}: " + Unread.hidden_text(hidden) if hidden != ""
+          elsif current.class_name.empty? || indent != 2
+            raise Error, "#{file}:#{lineno}: gen reads #{macro} only in the body of a top-level class, indented by two spaces"
+          end
           next if current.class_name.empty? || indent != 2
 
+          # `routing(all: :inbox)` as `routing all: :inbox`.
+          if macro != "" && line.start_with?("#{macro}(") && line.end_with?(")")
+            line = "#{macro} #{line[macro.size + 1, line.size - macro.size - 2]}"
+          end
           if line.start_with?("routing ")
             current.routes << MailboxScan.route_on(file, current.class_name, line, lineno)
           elsif line.start_with?("before_processing ")
@@ -90,6 +110,13 @@ module Cybertrain
           end
         end
         nil
+      end
+
+      # SourceView's refusal as an Error of this scan.
+      def self.mailbox_view(file, source)
+        SourceView.of(file, source)
+      rescue ArgumentError => e
+        raise Error, e.message
       end
 
       # `routing /^support@/i => :support`, `routing "a@b.c" => :x`,

@@ -1,6 +1,7 @@
 ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
 ok   scan_dir finds Comment and Post, Post's summary view method and both declarations
 ok   create and find through the generated classes
+ok   create, create!, from_row and assign_attributes answer the model, typed
 ok   column defaults become initial values and reach the database
 ok   validations from app/models/post.rb apply to the generated class
 ok   uniqueness from app/models/post.rb: a taken title fails on create and on update, not the record's own
@@ -42,4 +43,4 @@ ok   upsert and increment refuse an encrypted column; upsert casts by column typ
 ok   a nullable binary column stores the bytes of a Blob or a String, and nil as NULL
 ok   a stored payload made with another key raises Encryptor::Error on read
 ok   unique_value_taken? on an encrypted column raises, case-sensitive or not
-44 tests, 387 assertions, 0 failures
+45 tests, 405 assertions, 0 failures

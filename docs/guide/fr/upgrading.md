@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 2d7e9159fcec3b7ae6d160b3163a53ea4b563010849d9f7b7c903c9813ff4c45
 ---
 # Mise à jour
 
@@ -183,6 +183,75 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 
 ## De 0.6 à 0.7
 
+### Depuis 0.6&nbsp;: modèles et base de données
+
+Une valeur qu’une colonne `date`, `datetime` ou `json` ne sait pas lire fait
+désormais refuser l’enregistrement avec «&nbsp;is invalid&nbsp;»
+([Valeurs malformées et valeurs vides](models.md#malformed-and-empty-values)).
+0.6 stockait NULL pour une date ou une heure malformée et `{}` pour du JSON
+malformé, par-dessus la valeur de la ligne. Les valeurs vides (nil, `""`)
+gardent leur sens. À vérifier&nbsp;:
+
+1. Les formulaires et clients d’API qui envoient un autre format
+   (`05/10/2026`), une Time affectée à une colonne date ou une Date à une
+   colonne datetime&nbsp;: `save` renvoie désormais false, et `save!` et
+   `create!` lèvent `Cybertrain::MalformedInput`, une `RecordInvalid`. Vos
+   tests les trouvent. Pour garder le résultat de 0.6 sur un attribut,
+   convertissez d’abord la valeur (`Cast.time_or_nil` et `Cast.hash_or_nil`
+   font de même pour les deux autres types)&nbsp;:
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. Les tests qui attendent «&nbsp;can't be blank&nbsp;» pour une date NOT NULL
+   ayant reçu un texte qui n’est pas une date&nbsp;: le message est désormais
+   «&nbsp;is invalid&nbsp;». Pour une valeur vide, il ne change pas.
+3. Une colonne decimal sans précision refuse Infinity et NaN avec «&nbsp;is not
+   a number&nbsp;».
+
+Une colonne datetime lit désormais un texte sans secondes (`2026-10-05T09:00`,
+ce qu’un navigateur envoie pour une minute entière) et une date seule&nbsp;;
+0.6 stockait NULL pour les deux.
+
+Les cellules stockées illisibles se lisent comme avant, et sont désormais
+journalisées une fois par colonne sur une ligne `WARN`. Pour les trouver
+toutes, sur SQLite, une requête par colonne date et json&nbsp;:
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+`save` ne remplace plus une telle cellule quand les mises à jour partielles
+sont désactivées (`Cybertrain::Model.partial_updates = false`), et écrire une
+clé `store_accessor` par-dessus un texte json qui n’est pas un objet est
+refusé&nbsp;; 0.6 remplaçait le texte.
+
+### Depuis 0.6&nbsp;: les déclarations que gen refuse
+
+`spin run gen` s’arrête désormais, avec le fichier et la ligne, à une déclaration
+qu’il ne sait pas lire&nbsp;; 0.6 en sautait beaucoup en silence, si bien que le
+callback, le scope ou l’association manquait dans `gen/`. Le message dit quoi
+écrire, et les formes acceptées sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
+Celles qu’une application a le plus de chances de contenir&nbsp;:
+
+- un nom donné comme String, constante ou `%i[...]` (`helper_method "page"`)&nbsp;;
+- une deuxième déclaration après un `;`, ou une déclaration dans un bloc
+  `each`&nbsp;;
+- `include(Gate)` ou `include Gate if ...` d’un concern, `included { ... }` et
+  `module ClassMethods` dans un concern&nbsp;;
+- un deuxième contrôleur, composant ou modèle avec des déclarations dans un même
+  fichier, et un modèle avec des déclarations dans un répertoire sous
+  `app/models`&nbsp;;
+- une déclaration sous un `end` dont l’indentation n’est pas celle de la ligne
+  ouvrante.
+
+Une déclaration que 0.6 perdait prend effet dès qu’elle est écrite de façon que
+gen la lise&nbsp;: regardez le diff de `gen/`. Deux lectures ont changé sans
+message. Un `@x = 1` dans une String, un commentaire ou un heredoc n’est plus une
+variable de vue, et chaque variable de `@a, (@b, @c) = ...` en est une.
+
 ### Depuis 0.6&nbsp;: rapports d’erreur
 
 Les noms dépréciés dans 0.5.1, quand l’envoyeur des rapports d’erreur est devenu spinel-telemetry ([Depuis 0.5.0&nbsp;: rapports d’erreur](#from-050-error-reports)), ont disparu. Une application qui les a changés à ce moment-là n’a rien à faire. Cherchez ce qui reste&nbsp;:
@@ -204,6 +273,28 @@ git grep -in sentry
 - C’est la variable qui demande le plus d’attention, car rien ne refuse l’ancienne&nbsp;: avec `CYBERTRAIN_SENTRY_DSN` seule, l’application démarre et n’envoie aucun rapport d’erreur. Renommez-la partout où la production la lit&nbsp;: les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`), l’environnement de l’hôte lui-même et `.env`. `git grep` ne voit pas les deux derniers.
 - Dans 0.7, le démarrage journalise un avertissement quand l’ancienne variable est définie et que `telemetry_dsn` est vide, hors de l’environnement de test&nbsp;: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. La valeur n’est pas journalisée. L’avertissement n’est gardé que pour une version mineure.
 - Parmi les noms Ruby, seul un `require` retiré arrête la compilation. Les méthodes et les constantes compilent, et une ligne qui en utilise une lève `NoMethodError` ou `NameError` quand elle s’exécute&nbsp;: pour `c.sentry_dsn = ...` dans `config/app.rb`, c’est au démarrage de l’application. Cherchez-les plutôt que d’attendre une erreur.
+
+### Depuis 0.6&nbsp;: tests
+
+Le programme de test ne requiert plus que les sous-systèmes que requiert
+`bin/<app>.rb`, alors que celui de 0.6 les requérait tous. Sur
+`cybertrain/core`, un test qui atteint un sous-système sans sa ligne échoue
+désormais avec un `NameError`, et gen refuse celui qui utilise ses aides de
+test&nbsp;: ajoutez la ligne à `bin/<app>.rb` et à `bin/db.rb`
+si l’application l’utilise. Une application sur `cybertrain`, comme
+`test/test_helper.rb`, n’a rien à changer
+([Exécuter les tests](testing.md#running-the-tests)). Un fichier lancé par
+`cybertrain spin test` qui utilise les aides des jobs, du courrier, des
+diffusions ou de la télémétrie ajoute `require "cybertrain/test_help/all"`.
+
+gen refuse aussi une ligne `rate_limit` d’un contrôleur quand
+`bin/<app>.rb` n’a pas `require "cybertrain/rate_limit"`&nbsp;:
+l’application compilée n’y limitait rien. Ajoutez la ligne à
+`bin/<app>.rb` et à `bin/db.rb`.
+
+### Depuis 0.6&nbsp;: instructions SQL dans les journaux du collecteur
+
+Ceci concerne une application qui définit `c.telemetry_logs`. L’enregistrement d’une instruction qu’exécute un modèle était `Database query` et se termine maintenant par le nom de l’instruction, comme l’écrit le SDK pour Rails&nbsp;: `Database query: Article Load`. Le nom est aussi un attribut, `statement_name`. Le SQL que vous exécutez vous-même, `insert_all`, `upsert_all` et `upsert` restent `Database query`. Modifiez une recherche enregistrée ou une alerte qui compare le texte entier pour qu’elle cherche le début, `Database query` ([Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)).
 
 ## De 0.5 à 0.6
 

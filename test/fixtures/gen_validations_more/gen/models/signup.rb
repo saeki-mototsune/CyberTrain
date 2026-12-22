@@ -43,6 +43,8 @@ end
 
 class Signup < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "signups"
   def self.column_names = ["id", "email", "code", "nickname", "spam_trap", "newsletter", "starts_on", "ends_on", "opens_at", "closes_at", "seats", "price"]
@@ -151,12 +153,6 @@ class Signup < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Signup.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @email = Cybertrain::Cast.str_or_nil(row["email"])
@@ -165,9 +161,13 @@ class Signup < Cybertrain::Model
     @spam_trap = Cybertrain::Cast.str_or_nil(row["spam_trap"])
     @newsletter = Cybertrain::Cast.bool_or_nil(row["newsletter"])
     @starts_on = Cybertrain::Cast.date_or_nil(row["starts_on"])
+    unreadable_cell__cast("starts_on", row["starts_on"]) if @starts_on.nil?
     @ends_on = Cybertrain::Cast.date_or_nil(row["ends_on"])
+    unreadable_cell__cast("ends_on", row["ends_on"]) if @ends_on.nil?
     @opens_at = Cybertrain::Cast.time_or_nil(row["opens_at"])
+    unreadable_cell__cast("opens_at", row["opens_at"]) if @opens_at.nil?
     @closes_at = Cybertrain::Cast.time_or_nil(row["closes_at"])
+    unreadable_cell__cast("closes_at", row["closes_at"]) if @closes_at.nil?
     @seats = Cybertrain::Cast.int_or_nil(row["seats"])
     @price = Cybertrain::Cast.float_or_nil(row["price"])
     @id__was = @id
@@ -230,10 +230,18 @@ class Signup < Cybertrain::Model
     when :nickname then @nickname = Cybertrain::Cast.str_or_nil(value)
     when :spam_trap then @spam_trap = Cybertrain::Cast.str_or_nil(value)
     when :newsletter then @newsletter = Cybertrain::Cast.bool_or_nil(value)
-    when :starts_on then @starts_on = Cybertrain::Cast.date_or_nil(value)
-    when :ends_on then @ends_on = Cybertrain::Cast.date_or_nil(value)
-    when :opens_at then @opens_at = Cybertrain::Cast.time_or_nil(value)
-    when :closes_at then @closes_at = Cybertrain::Cast.time_or_nil(value)
+    when :starts_on
+      @starts_on = Cybertrain::Cast.date_or_nil(value)
+      malformed_input__cast("starts_on", @starts_on.nil? && Cybertrain::Cast.malformed_date?(value))
+    when :ends_on
+      @ends_on = Cybertrain::Cast.date_or_nil(value)
+      malformed_input__cast("ends_on", @ends_on.nil? && Cybertrain::Cast.malformed_date?(value))
+    when :opens_at
+      @opens_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("opens_at", @opens_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :closes_at
+      @closes_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("closes_at", @closes_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :seats then @seats = Cybertrain::Cast.int_or_nil(value)
     when :price then @price = Cybertrain::Cast.float_or_nil(value)
     when :email_confirmation then @email_confirmation = Cybertrain::Cast.str_or_nil(value)
@@ -242,11 +250,6 @@ class Signup < Cybertrain::Model
     when :eula then @eula = Cybertrain::Cast.str_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -587,6 +590,7 @@ class Signup < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "email"
       @email = @email__was
@@ -650,18 +654,6 @@ class Signup < Cybertrain::Model
   end
 
   def self.all = SignupRelation.new("signups")
-
-  def self.create(attrs = {})
-    rec = Signup.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Signup.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

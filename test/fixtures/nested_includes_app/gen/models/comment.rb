@@ -180,6 +180,8 @@ end
 
 class Comment < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "comments"
   def self.column_names = ["id", "article_id", "author_id", "body"]
@@ -228,12 +230,6 @@ class Comment < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Comment.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @article_id = Cybertrain::Cast.int(row["article_id"])
@@ -271,11 +267,6 @@ class Comment < Cybertrain::Model
     when :body then @body = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -408,6 +399,7 @@ class Comment < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "article_id"
       @article_id = @article_id__was
@@ -447,18 +439,6 @@ class Comment < Cybertrain::Model
   end
 
   def self.all = CommentRelation.new("comments")
-
-  def self.create(attrs = {})
-    rec = Comment.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Comment.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

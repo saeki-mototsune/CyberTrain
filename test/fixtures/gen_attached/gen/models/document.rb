@@ -57,6 +57,8 @@ end
 
 class Document < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "documents"
   def self.column_names = ["id", "title"]
@@ -82,12 +84,6 @@ class Document < Cybertrain::Model
     @file__preloaded = Array.new(0) { Cybertrain::Storage::Attachment.none }
     @file__is_preloaded = false
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Document.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -118,11 +114,6 @@ class Document < Cybertrain::Model
     when :file then self.file = Cybertrain::Storage.attachable_of(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -203,6 +194,7 @@ class Document < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "title"
       @title = @title__was
@@ -236,18 +228,6 @@ class Document < Cybertrain::Model
   end
 
   def self.all = DocumentRelation.new("documents")
-
-  def self.create(attrs = {})
-    rec = Document.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Document.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

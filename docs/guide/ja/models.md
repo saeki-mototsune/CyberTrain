@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: 0790b10105c57bbc5a40f2f5e9c572e698c132b1bde00106b483fac35793d28d
 ---
 # モデルとデータベース
 
@@ -107,6 +107,7 @@ end
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float。保存時に scale に丸められ、有効数字 15 桁まで正確 |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`（整数） | BigDecimal（[正確な decimal](#exact-decimals)） |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time（UTC、マイクロ秒） |
 | `t.date` | `DATE` | Date |
@@ -126,7 +127,65 @@ Rails は `decimal` カラムを BigDecimal として読みますが、ここで
 - **範囲外はバリデーションエラーです。** precision のある decimal カラムに対して `spin run gen` は `numericality` のバリデーションを書くので、精度を超える値、Infinity、NaN に対して `save` は保存せずに false を返します。
 - **合計は Float の合計です。** 合計は端で `Cybertrain::Cast.round_scale(total, 2)` で丸めてください。`total.round(2)` ではありません。
 
-金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` で読み、`number_to_currency(price_cents / 100.0)` で表示します。
+金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `Cast.minor_units` で読み、`minor_units:` を付けて表示します。どちらも Float を経由しないので、64 ビットに収まる金額はすべて正確です：
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+`2` は通貨の小数の桁数です：円なら 0、クウェート・ディナールなら 3 です（三桁すべてを表示するには `precision: 3` も必要です）。`minor_units` は 0 から遠い方へ四捨五入し（`"1.005"` は 101）、フォームから送られた値で例外を発生させることはありません：空の項目、全体が一つの数値ではないテキスト（`"1,999"`、`"12.5 dollars"`）、64 ビットを超える金額は nil です。`new` と `update` は NOT NULL の整数カラムへの nil を 0 にするので、カラムを null 許可にして presence を検証するか、先に nil を確かめてください。
+
+SQLite では、次に説明する `t.exact_decimal` でカラムを宣言することもできます。
+
+### 正確な decimal
+
+`t.exact_decimal` は、属性が BigDecimal で、宣言した桁がすべて保存され、そのまま読み出される decimal カラムです（`docs/design.md` D187）：
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+カラムが持つのは整数、つまり小数の最後の位を単位とした個数です：scale 2 の 19.99 は `1999` として保存されます。そのため SQL の `=`、`<`、`ORDER BY`、`MIN`、`MAX`、`SUM` は整数の演算になり、正確です。
+
+- **precision と scale はどちらも必須です。** precision は 1 から 18（64 ビット整数に収まる桁数）、scale は 0 から precision までです。
+- **代入のときに scale に丸められます。** 十進の桁の上で、0 から遠い方への四捨五入です（`new`、`update`、`write_attribute`）。素の writer（`invoice.total = ...`）は渡された値を保存まで保ちます。渡せるのは BigDecimal か nil です。
+- **範囲外は拒否され、範囲内に丸められることはありません。** `save` は `numericality` のエラーで false を返します。バリデーションを通らない書き込みは `Cybertrain::DB::Error`（カラムの `CHECK` 制約）を、18 桁を超えるときは `RangeError` を投げます。
+- **空の項目は nil で**、NULL として保存されます。NOT NULL のカラムは、`t.decimal` なら 0.0 を保存するところで "is not a number" を報告します。数値でないテキストは、どちらのカラムでも同じメッセージで拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。
+- **条件は正確な値を比べます。** scale 2 での `where(total: "19.995")` はどの行にも一致せず、丸められません。範囲には `where_between` を使います。
+- **JSON** には、Rails と同じく桁が String（`"19.99"`）で入ります。テンプレートでは `19.99` と表示され、数値のヘルパーにも渡せます。テンプレートの演算子は BigDecimal を受け付けないので、計算と比較はモデルで行ってください。
+
+読み出しは `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by`、`pluck_decimal` です。`pluck` と `pick` も BigDecimal を返します。保存された個数を値と取り違えるものは `ArgumentError` になります：`_int` と `_float` の読み出し、`average`（`sum_decimal` を `count` で割ってください）、`where_like`、そしてカラムを名指しする SQL の断片（`where("total > 10")`、`order_sql("total * 2")`）です。`DB.with` で自分で実行する SQL では、カラムは個数です：`Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）と `Cybertrain::ExactDecimal.from_units(1999, 2)` で変換します。断片は、自分のテーブルとそれより前に結合したテーブルに対して検査されるので、`joins` を先に書いてください。
+
+SQLite が必要です：MySQL でこのカラムを宣言するマイグレーションは拒否されます。
+
+**`t.decimal` のカラムを移す。** 既存のカラムを変換するものはなく、`change_column` も拒否します。カラムを追加し、コピーし、確かめ、アプリケーションを切り替えてから古いカラムを消します（ここでは scale 2 の `price`）：
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price` は 0 を返すはずです。数えられた行は一つずつ確かめてください。コピーの正確さは元の Float までです：15 桁を超える桁は値を保存したときに失われており、元のデータから取り直す必要があります。Rails が作ったデータベースも同じ Float を保存しているので、同じ手順が使えます。
 
 ### JSON のカラム
 
@@ -139,7 +198,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-正しい JSON でないテキストを代入すると `{}` になります。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+JSON のオブジェクトでないテキストを代入すると、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
 
 ルートがオブジェクトでない保存値（Rails や手で書かれた `[1, 2]`、`"x"`、`3`）は、Hash の reader では `{}` と読まれます。Rails はその Array やスカラーを返します。そのカラムは保存されたままに残り、レコードを保存するとそのテキストが書き戻されます。`meta_before_type_cast` はルートが何であれ保存されたテキストを返し（NULL なら nil）、`Cybertrain::Cast.json_value` はそれを中身の値に解析します：
 
@@ -155,7 +214,7 @@ json カラムは、行を読み込んだときではなく、そのリーダー
 
 ### 日時と `db normalize`
 
-datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
+datetime は Rails が SQLite に保存するのと同じ形で保存されます：秒ちょうどの時刻は `2026-10-05 09:00:00`、それ以外の時刻は `2026-10-05 09:00:00.123456` です（UTC、空白、小数六桁は小数が 0 でないときだけ）。`T` でも空白でも、どの小数でも、`Z` でもオフセットでも読めます。SQLite は datetime を保存されたテキストとして比べ、`where`、`find_by`、`where.not`、`where_between` に渡した Time も同じテキストでバインドされます：その時刻について CyberTrain や Rails が書いたセルと等しくなり、二つの幅は時刻の順に並びます（例外は Rails の `insert_all` が自分で埋めるタイムスタンプです：[Rails が作ったデータベースを引き継ぐ](#taking-over-a-database-rails-created)）。JSON（`as_json`、`to_json`）は Rails の表示用の形、`2026-10-05T09:00:00.000Z` を書きます。手書きの SQL では、`Cybertrain::Cast.sql_datetime(time)` が保存用のテキストを、`Cast.iso8601(time)` が表示用のテキストを返します。
 
 `db normalize` は、以前のリリースが別の形で保存したセルを書き直します：`2026-10-05T09:00:00Z`（日付に関係なく Rails の形の値すべてより後ろに並びます）と、小数 0 を付けて書かれた秒ちょうどの時刻 `2026-10-05 09:00:00.000000`（その時刻の Time とは等しくならず、それより後ろに並びます）です。そうしたリリースから更新したあとで一度実行してください（[アップグレード](upgrading.md#notes-by-version)）：
 
@@ -170,7 +229,29 @@ done
 
 ### 日付
 
-`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外（や空）は nil として読み戻されます。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外は nil として読み戻され、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+
+### 不正な値と空の値
+
+渡されたのに読めない値は、値がないこととは違います。`date`、`datetime`、`json` のカラムでは、`new`、`update`、`write_attribute` がこの 2 つを区別します：
+
+| 代入した値 | NULL を許すカラム | NOT NULL のカラム |
+| --- | --- | --- |
+| nil、`""`、空白だけ | nil。NULL として保存 | json：`{}`。date：「can't be blank」。datetime：nil で、バリデーションがなければデータベースが拒む |
+| 型が読めない値（`"2026-02-30"`、`"{"`、`"[1]"`） | `save` が「is invalid」付きで false を返す | 同じ |
+
+行は元の値のままです。datetime は、`datetime-local` と `date` の入力欄が送る `2026-10-05T09:00` と `2026-10-05` も読みます。precision のない decimal カラムは、Infinity と NaN に「is not a number」を返します。`save!` は `RecordInvalid` の一種である `Cybertrain::MalformedInput` を出します。アクションがこれを rescue しなければ、応答は 500 ではなく 400 です。
+
+バリデーションを通らない書き込み（`update_columns`、`update_all`、一括書き込み、`save(validate: false)`）は、そのような値に NULL か `{}` を保存します。不正な値を代入したあとに属性を空にするには、`update` か `write_attribute` を使ってください。素の writer に nil や `{}` を渡しても、エラーは残ります。
+
+保存されているセルが読めない場合（ほかのプログラムが書いたもの）、例外は出ません。reader は nil、NOT NULL の日付なら 1970-01-01、json なら `{}` を返します。ログにはカラムごとに 1 行の `WARN` が、カラム名と最初に見つかった行の id 付きで出ます。値が代わりのものかどうかは、レコードに聞けます：
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+ほかの属性を変えて `save` しても、そのセルは元のままです。直すには値を代入します。NULL を許すカラムを空にするには `update_columns(held_on: nil)` を使います。オブジェクトでない json テキストの上に `store_accessor` のキーが書かれることはなく、保存が拒まれます。
 
 ### 時刻のパース
 
@@ -238,9 +319,9 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-ジェネレーターは各 `scope` の行をテキストとして読み、ラムダの引数と本体をモデルのリレーションのメソッド（`def since(time) = (where("created_at > ?", time))`）と、それに委ねるクラスメソッドにコピーします。そのためスコープは普通のクエリと同じようにつなげられます。生成時には何も評価されません：リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
+ジェネレーターは各 `scope` の行をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、ラムダの引数と本体をモデルのリレーションのメソッド（`def since(time) = (where("created_at > ?", time))`）と、それに委ねるクラスメソッドにコピーします。そのためスコープは普通のクエリと同じようにつなげられます。生成時には何も評価されません：リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
 
-スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとには何も書かず（コメントも不可）、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`first`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
+スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとにはコメントのほか何も書かず、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`first`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
 
 ## `where` を超えるクエリ
 
@@ -282,6 +363,7 @@ Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int`（`Integer` か nil） |
 | float か decimal の `maximum(:price)` | `minimum_float`, `maximum_float` |
+| [正確な decimal](#exact-decimals) の `sum(:total)`、`maximum(:total)` | `sum_decimal`, `minimum_decimal`, `maximum_decimal`（`BigDecimal`）、`sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time`（UTC の Time か nil） |
 | `average(:value)` | `average(:value)`（Float か nil） |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)`（`sum_int_by` もある） |
@@ -914,11 +996,12 @@ ORDER BY の生のテキストは `order_sql`（`Post.order_sql("lower(title)")`
 
 Rails 8 のアプリケーションが作った SQLite のファイルは、そのまま読めます：
 
-1. アプリケーションのデータベースのパスにコピーします。デフォルトは `storage/development.sqlite3` です（`storage/<env>.sqlite3`、または `CYBERTRAIN_DATABASE` が指す場所）。
+1. アプリケーションのデータベースのパスにコピーします。デフォルトは `storage/development.sqlite3` です（`storage/<env>.sqlite3`、または `CYBERTRAIN_DATABASE` が指す場所）。Rails を止めてからコピーするか、`sqlite3 FILE ".backup COPY"` を使います：Rails が動いている間は、コミット済みの行がまだ隣の `-wal` ファイルにあるかもしれません。
 2. `cybertrain db schema`（ビルドしたバイナリなら `./<app> db schema`）を実行します。`db migrate` が使うのと同じダンパーでデータベースから `db/schema.rb` を書き、`wrote .../db/schema.rb from <path>` と表示し、ほかには何もしません。そのあと `cybertrain db migrate` は適用するものを見つけず、モデルを生成します。
 3. Rails の `db/migrate/*.rb` はコピーしません：新しいマイグレーションはここから始めます。`schema_migrations`（どちらでも同じテーブル）にすでにある Rails のバージョンにはここにファイルがないので、マイグレーターはそれを実行もロールバックもせず、`db status` は `applied (no file)` と一覧します。
-4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`、古い `t` / `f`）、decimal（Rails は REAL の値を書くので Float として読めます）、json（TEXT で、Hash として読めます）、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
-5. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
+4. 変換が要らないもの：日時（Rails の形が保存用の形です）、真偽値（`1` / `0`）、decimal（REAL のセル、整数値なら INTEGER のセルで、どちらも Float として読めます。有効数字 15 桁を超える値は、Rails が保存した時点ですでに Float に丸められています）、json（TEXT で、Hash として読めます）、ポリモーフィックのカラムの組、Rails が書く型名（`datetime(6)`、`decimal(18,8)`、`varchar`、`bigint`、`json`）。部分インデックス、式インデックス、`ON DELETE` の動作もダンプされます。
+5. 正しく読めるものの、条件で見つけるには一手間が要るもの（Rails でも同じです）：Rails の `insert_all` と `upsert_all` が自分で埋めるタイムスタンプは小数が三桁で（`2026-03-01 09:00:00.250`）、`where` に渡したどの Time とも等しくならないので、`cybertrain db normalize` を一度実行します。古い Rails が `t` / `f` として保存した真偽値は `where(active: true)` では見つからないので、SQL で書き直します（`UPDATE shops SET active = 1 WHERE active = 't'`、`f` も同様）。`time` カラムは `t.text` としてダンプされ、Rails が保存した文字列 `2000-01-01 09:30:00` として読めます。
+6. 制限：主キーが `id` カラムでないテーブル（結合テーブル）は `create_table "articles_tags", id: false` としてダンプされ、モデルはありません（`spin run gen` が `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)` と表示します）。整数でない `id` 主キー（Rails の `id: :uuid` や `id: :string`）も同じようにダンプされ、`id` は PRIMARY KEY のない普通のカラムとして残ります。`ar_internal_metadata` はそのままにします。スキーマが表せないものを `CREATE TABLE` に含むテーブルは、作り直すヘルパーでは変えられません（[テーブルを変える](#changing-a-table)）。Rails が暗号化したカラムは暗号化し直します（[すでにテキストのあるカラムを暗号化する](#encrypting-a-column-that-already-holds-text)）。
 
 そのうえで、Rails のモデルにあったバリデーション、関連付け、スコープを、このページの形で `app/models/*.rb` に書きます。
 
@@ -933,6 +1016,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 - **JSON は正規化されます。** サーバーは `{"k":[1,2]}` を `{"k": [1, 2]}` として保存します。属性が読む Hash は同じですが、保存されたテキスト（`execute`、ダンプ、`ORDER BY`）は違います。
 - **範囲外の decimal は拒否されます。** 接続の厳格な `sql_mode` は、カラムの精度を超える値を拒否します（`Out of range value for column 'price'`、エラー 1264）。SQLite は Float を保存します。これは、`save` が実行するバリデーションを飛ばす `update_columns`、`update_all`、一括書き込みにも及びます（[decimal は Float](#decimals-are-floats)）。有限でない Float（`Infinity`、`NaN`）は、どのカラムでもバインドする値として `Cybertrain::DB::Error` で拒否され、文は送られません。SQLite は無限大を保存し、NaN は NULL として保存します。
 - **decimal のテキスト。** `DECIMAL(p,s)` のカラムをテキストとして読むと（`execute`）、MySQL では位取りが付き、SQLite が `"9.5"` と答えるところで `"9.50"` になります。モデルの decimal 属性はどちらでも同じ Float です。
+- **`t.exact_decimal` はありません。** マイグレーションは拒否されます。ドライバーは `DECIMAL` を Float として読み、整数の形の検査は SQLite のものだからです。最小単位を `t.bigint` に持ってください。
 - **エラー。** 制約の違反は、どちらでも同じクラスを投げます（`Cybertrain::DB::UniqueViolation`、`ForeignKeyViolation`。MySQL ではさらに `Deadlock`、`LockTimeout`、`ConnectionLost`）。メッセージはサーバーのもの（`Duplicate entry 'x' for key ... (MySQL 1062, 23000)`）なので、文言ではなくクラスで照合してください。
 - **`upsert` の `update:`。** 新しい行はどちらでも `excluded` ですが、MySQL ではテーブルを付けないカラム名はあいまいです（エラー 1052）。テーブル自身のカラムには名前を付け、SQLite の 2 引数の `MAX` / `MIN` には `GREATEST` / `LEAST` を使います：
 

@@ -169,7 +169,8 @@ module Cybertrain
     # {EPOCH_MAX} (years 0 to 9999, what the storage format holds; compiled,
     # Time.at of 2**62 answered a garbage `1900-01-00`); a String through
     # {Cast.parse_time} (ISO 8601 with `T` or a space, a fraction, `Z` or an
-    # offset; RFC 2822); anything else is nil.
+    # offset; RFC 2822), or one that ends at the minute or the day, as a
+    # form's datetime-local and date inputs send it; anything else is nil.
     # @param v [Time, Integer, String, nil]
     # @return [Time, nil]
     # @api public
@@ -179,8 +180,78 @@ module Cybertrain
       when Integer then v < EPOCH_MIN || v > EPOCH_MAX ? nil : Time.at(v).utc
       # v.to_s so parse_time's parameter is a String, not the polymorphic
       # v: its byte reads are then plain C (see Html.escape).
-      when String then parse_time(v.to_s)
+      when String then parse_time(full_datetime(v.to_s))
       else nil
+      end
+    end
+
+    # A datetime text that ends at the minute or the day, with its seconds:
+    # a browser's datetime-local input sends `2026-10-05T09:00` when the
+    # seconds are zero, and a date input on a datetime column `2026-10-05`
+    # (both UTC, as every text without an offset is). Any other text comes
+    # back as it is; {Cast.parse_time} judges the result (D188).
+    def self.full_datetime(text)
+      s = text.to_s # NOTES rule 62, as in parse_time
+      n = s.bytesize
+      return s + ":00" if n == 16 && s.getbyte(4) == 45 && s.getbyte(13) == 58
+      return s + " 00:00:00" if n == 10 && s.getbyte(4) == 45 && s.getbyte(7) == 45
+
+      s
+    end
+
+    # --- malformed input versus absent input (docs/design.md D188) ----------
+
+    # Whether an assigned value stands for "no value" in a date, datetime,
+    # json or exact_decimal column: nil, `""`, and text of ASCII whitespace only. Bytes, so
+    # text that is not valid UTF-8 answers false instead of raising.
+    # @api private
+    def self.absent?(v)
+      case v
+      when nil then true
+      when String then blank_text?(v.to_s)
+      else false
+      end
+    end
+
+    def self.blank_text?(text)
+      s = text.to_s # NOTES rule 62
+      i = 0
+      n = s.bytesize
+      while i < n
+        b = s.getbyte(i)
+        return false unless b == 32 || (b >= 9 && b <= 13)
+        i += 1
+      end
+      true
+    end
+
+    # Whether an assigned value was given and is no date
+    # ({Cast.date_or_nil} answers nil for it).
+    # @api private
+    def self.malformed_date?(v) = !absent?(v) && date_or_nil(v).nil?
+
+    # Whether an assigned value was given and is no time
+    # ({Cast.time_or_nil} answers nil for it).
+    # @api private
+    def self.malformed_time?(v) = !absent?(v) && time_or_nil(v).nil?
+
+    # Whether an assigned value was given and is no JSON object: text that
+    # does not parse or whose root is something else (`[1]`, `null`), or a
+    # value that is not a Hash.
+    # @api private
+    def self.malformed_json?(v)
+      case v
+      when Hash then false
+      when String then !blank_text?(v.to_s) && !object_text?(v.to_s)
+      else !v.nil?
+      end
+    end
+
+    # Whether `text` is a JSON object.
+    def self.object_text?(text)
+      case parse_json(text)
+      when Hash then true
+      else false
       end
     end
 
@@ -610,7 +681,7 @@ module Cybertrain
       out
     end
 
-    # {Cast.hash} for a nullable json column: nil for nil and `""`; a
+    # {Cast.hash} for a nullable json column: nil for nil and blank text; a
     # String is JSON text, parsed and then narrowed by {Cast.hash} (a
     # non-object root or invalid JSON is `{}`, no exception); any other
     # value goes to {Cast.hash} as it is.
@@ -624,7 +695,7 @@ module Cybertrain
       when nil then nil
       when String
         text = v.to_s
-        text.empty? ? nil : hash(parse_json(text))
+        blank_text?(text) ? nil : hash(parse_json(text))
       else hash(v)
       end
     end
@@ -768,6 +839,80 @@ module Cybertrain
       return f if d.nil? || d.places <= scale
 
       NumberHelper.render_fixed(NumberHelper.round_places(d, scale), scale, "", ".", false).to_f
+    end
+
+    # The longest text {Cast.minor_units} reads, in bytes: far above any
+    # amount, and a bound on the work a request's text can ask for.
+    MAX_AMOUNT_BYTES = 100
+
+    # 2**63 - 1, the largest amount {Cast.minor_units} answers, as text.
+    MAX_INTEGER_TEXT = "9223372036854775807"
+
+    # An amount as an Integer of minor units, `scale` decimal digits below
+    # the major unit (dollars 2, yen 0, dinars 3): what a form field holds
+    # for an integer money column. It works on the decimal digits of the
+    # text (a Float's or an Integer's `to_s`), never on a Float, and rounds
+    # as {Cast.round_scale} does, half away from zero.
+    #
+    # nil when `v` is no such amount, so that request input never raises and
+    # never becomes a wrong one: nil, `""`, text that is not one number as a
+    # whole (`"abc"`, `"1,999"`, `"12.5 dollars"`; ASCII space around it and
+    # an exponent are accepted) or is longer than 100 bytes, NaN,
+    # Infinity, any other type, and an amount whose minor units do not fit
+    # in 64 bits (docs/design.md D224).
+    # @example
+    #   Cast.minor_units("19.99", 2)  # => 1999
+    #   Cast.minor_units("1980", 0)   # => 1980
+    #   Cast.minor_units("1,999", 2)  # => nil
+    # @param v [String, Integer, Float, nil]
+    # @param scale [Integer] 0 to 100
+    # @return [Integer, nil]
+    # @raise [ArgumentError] when scale is out of range (a programmer error)
+    # @api public
+    def self.minor_units(v, scale)
+      NumberHelper.check_places("scale", scale)
+      text = ""
+      case v
+      when Integer then text = v.to_s
+      when Float then text = v.to_s
+      when String then text = trim_ascii_space(v.to_s)
+      end
+      return nil if text.empty? || text.bytesize > MAX_AMOUNT_BYTES
+
+      d = NumberHelper.parse_text(text)
+      return nil if d.nil?
+
+      minor_units_integer(NumberHelper.round_places(d, scale), scale)
+    end
+
+    # The Integer `d` is once its decimal point is moved `scale` digits to
+    # the right (`d` has no digit beyond that), nil past 2**63 - 1 either
+    # side of zero: `to_i` raises there (NOTES rule 25).
+    def self.minor_units_integer(d, scale)
+      return 0 if d.digits.empty?
+
+      width = d.point + scale
+      return nil if width > MAX_INTEGER_TEXT.length
+
+      text = d.digits.ljust(width, "0")
+      return nil if width == MAX_INTEGER_TEXT.length && text > MAX_INTEGER_TEXT
+
+      n = text.to_i
+      d.negative ? -n : n
+    end
+
+    # `text` without the ASCII space, tab, CR and LF around it, on bytes:
+    # CRuby's `strip` raises on some text that is not valid UTF-8.
+    def self.trim_ascii_space(text)
+      first = 0
+      last = text.bytesize
+      first += 1 while first < last && ascii_space?(text.getbyte(first))
+      last -= 1 while last > first && ascii_space?(text.getbyte(last - 1))
+      text.byteslice(first, last - first)
+    end
+
+    def self.ascii_space?(byte)
+      byte == 32 || byte == 9 || byte == 10 || byte == 13
     end
 
     # A NOT NULL json column's value as a Hash: a Hash's pairs (keys

@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 0019042d938cbbd4be2de35c156d0599edec4504440d6b98b3e0ecac153635c8
+source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
 ---
 # 添付ファイルとリッチテキスト
 
@@ -49,12 +49,12 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
 - どのレコードも持たない blob(フォームが送られなかったダイレクトアップロード、detach したファイル)は、消すまで残ります。`Cybertrain::Storage::Blob.unattached` がそれを一覧し(Rails の `unattached`)、`Cybertrain::Storage.purge_unattached(older_than: 172_800)` は作られてから 2 日を過ぎたものを消して、消した数を返します。Rails のアプリケーションと同じく config/app.rb で定期実行にしてください：`Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") { Cybertrain::Storage.purge_unattached }`([ジョブと定期タスク](background-and-operations.md))。バリアントの画像はバリアントのレコードが持つので、対象になりません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
-- アプリケーションが送るファイル(これらのパス、バリアントのパス、`send_blob`)には強い `ETag` と `Accept-Ranges: bytes` が付きます。`If-None-Match` にそのタグがあるリクエストには `304` を返します。1 つのバイト範囲を指定した `Range` 付きの GET には、その部分だけを `206` で返すので、ブラウザは動画をシークでき、中断したダウンロードも再開できます。範囲がファイルの末尾より後ろなら `416` です。`If-Range` は `ETag` で判定します。1 つのリクエストに複数の範囲があれば、ファイル全体を返します。`200` と `206` のたびに、ファイルは全体がメモリに読み込まれます。
+- アプリケーションが送るファイル(これらのパス、バリアントのパス、`send_blob`、[ファイル専用のオリジン](#files-on-an-origin-of-their-own)の署名付き URL)には強い `ETag` と `Accept-Ranges: bytes` が付きます。`If-None-Match` にそのタグがあるリクエストには `304` を返します。1 つのバイト範囲を指定した `Range` 付きの GET には、その部分だけを `206` で返すので、ブラウザは動画をシークでき、中断したダウンロードも再開できます。範囲がファイルの末尾より後ろなら `416` です。`If-Range` は `ETag` で判定します。1 つのリクエストに複数の範囲があれば、ファイル全体を返します。`200` と `206` のたびに、ファイルは全体がメモリに読み込まれます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
 - blob は Rails の解析と同じように解析されます：`metadata` は PNG、JPEG、GIF、WebP の画像なら `{"identified":true,"width":640,"height":480,"analyzed":true}`、それ以外のファイルなら `{"identified":true,"analyzed":true}` です。大きさはファイルを保存するときに画像のヘッダから読み、libvips は使いません。JPEG の EXIF の向きは反映されるので、縦長の写真は表示されるとおりの大きさになります。ダイレクトアップロードは添付したときに解析されます。`width` と `height` は Rails の `metadata[:width]` と `metadata[:height]` にあたり(画像でなければ 0)、`metadata` は JSON の文字列です。動画、音声、PDF の長さやページ数は取りません。
 - `User.with_attached_avatar`(`with_attached_photos` も。リレーションにも使えます：`User.where(...).with_attached_photos`)は、全レコードの添付と blob をクエリ一回の追加で読み込みます。ユーザーをアバター付きで並べるページが、ユーザーごとにクエリを出すことはありません。先読みするのは `includes` と同じ場面(`to_a`、`each`)で、`first` や `find` ではしません。`includes(avatar_attachment: :blob)` は読まないので、`with_attached_*` を使ってください。先読みの後で添付、代入、削除をすると先読みした一覧も更新され、`reload` で捨てられます。
 - (まだ)提供しないもの：添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
-- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。どのレコードも参照しなくなったファイルは `Cybertrain::BlobStore.purge_orphans` が削除します（[どのレコードも参照しないファイル](advanced-tutorial.md#files-no-record-refers-to)）。
 
 ## 画像バリアント
 
@@ -133,6 +133,48 @@ ActiveStorage.start()
 - `S3Service` では、ブラウザは長さ、MD5、型を署名した署名付き URL(`url_expires_in:` の間有効)でバケットに PUT するので、バケットはそのバイト列しか受け付けません。バケットには、アプリケーションのオリジンからの PUT を `Content-Type` と `Content-MD5` ヘッダー付きで許す CORS ルールが要ります。
 - `params.attachable(:avatar)` は、アップロードされたファイルか、フォームが送った署名付き ID で blob を指すファイルを返します。保存時にバイト列をコピーせずに添付します。検証できない署名付き ID は保存時に `Cybertrain::Storage::Error` を投げます。そのまま送り返された場合(編集フォーム)、添付済みの blob はそのまま残ります。
 - Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま、消されるまで残ります([添付ファイル](#attached-files)が `Cybertrain::Storage.purge_unattached` を示します)。
+
+## ファイル専用のオリジン
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.files_origin = "https://files.example-usercontent.com" if c.production?
+end
+```
+
+利用者がアップロードしたファイルを、同じアプリケーションの 2 つ目のホスト名から配信できます。ブラウザはオリジンごとに分けて扱うので、万一ファイルがページとして実行されても、そこにはセッションの Cookie もアプリケーションのページもありません。`c.files_origin` か `CYBERTRAIN_FILES_ORIGIN` に `https://host` または `https://host:port` を設定します。設定しなければ何も変わりません。
+
+- `url_for(user.avatar)` とバリアントの URL は、これまでどおりアプリケーションのオリジンのままです。アプリケーションはそこに、`<ファイルのオリジン>/rails/active_storage/disk/<トークン>/<ファイル名>` への 302 で答えます。この URL はそのファイル用に署名され、5 分間有効です。期限が切れたものや書き換えられたものは 404 です。有効な間は、URL を持つ人は誰でもファイルを開けます。`/proxy/` のパスは、これまでどおりアプリケーションがバイト列を送ります。
+- ファイル用のホスト名でアプリケーションが答えるのは、この URL とヘルスチェックのパスへの GET と HEAD だけで、それ以外はすべて 404 です。ページも静的ファイルもセッションもありません。署名付き URL は、ほかのホスト名では答えません。リクエストのログでは、トークンは `[FILTERED]` と書かれます。
+- ファイルに付くヘッダーは、オリジンを設定しないときと同じです。型はバイト列から決まり、inline で表示されるのは PNG、JPEG、GIF、WebP だけで、`nosniff` とサンドボックスの Content-Security-Policy が付きます。
+- `<img>` とリンクは、アプリケーションのページからそのまま使えます。独自の [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) を持つアプリケーションは、`img-src` にこのオリジンを足してください(`p.img_src :self, "https://files.example-usercontent.com"`)。CORS のヘッダーは送らないので、ページのスクリプトからファイルの中身は読めません。
+- S3 互換のバケットのファイルはもともとバケットのオリジンから配信され、ダイレクトアップロードの PUT はこれまでどおりアプリケーションに送られます。どちらもこの設定を使いません。
+
+[`cybertrain generate attachment`](advanced-tutorial.md#attachments) の 5 カラムの添付ファイルは、`send_blob` でファイルを送ります。ファイル用のオリジンから配信するには、その呼び出しを `redirect_to_blob` に変えます。
+
+```ruby
+# app/controllers/articles_controller.rb
+def cover
+  redirect_to_blob @article.cover_key, filename: @article.cover_filename, content_type: @article.cover_content_type
+end
+```
+
+誰に見せるかは引き続きアクションが決め、そのあと署名付き URL へリダイレクトします。`files_origin` がなければ `send_blob` と同じくアプリケーションがファイルを送り、ファイルのないキーはどちらの場合も 404 なので、開発環境でもそのまま動きます。
+
+デプロイでは、2 つ目のホスト名を専用の証明書付きで同じサーバーに向け、`Host` ヘッダーを変えずにリクエストをアプリケーションへ渡します。
+
+```text
+# Caddyfile
+app.example.com, files.example-usercontent.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+- アプリケーションのサブドメインではなく、別に登録したドメイン(`example-usercontent.com`)を使ってください。サブドメインは別のオリジンですが同じサイトで、そこのページは親ドメインの Cookie を設定できます。
+- アプリケーションはホスト名を `Host` だけから読み、`X-Forwarded-Host` は読みません。Caddy は `Host` をそのまま渡し、nginx では `proxy_set_header Host $host` が要ります。プロキシが `public/` を直接返している場合、ファイル用のホスト名ではそれを外してください。
+- `CYBERTRAIN_HOSTS` にファイル用のホスト名を書く必要はなく、書いてはいけません。アプリケーション自身のホスト名のオリジンは起動時に拒否されます。`force_ssl` が有効ならオリジンは `https` でなければならず、そこへの http のリクエストはほかと同じくリダイレクトされます。
+- 開発環境で試すには、`CYBERTRAIN_FILES_ORIGIN=http://127.0.0.1:3000` を設定し、アプリケーションを `http://localhost:3000` で開きます。`cybertrain test` では、`config/app.rb` が代入しない限り未設定です。
 
 ## リッチテキスト
 

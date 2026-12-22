@@ -1,5 +1,5 @@
 ---
-source_sha256: 14542e7ad6835cdfd364483342b9e51b3ea95348c3ba16d4eaf4b839a8fbaad7
+source_sha256: 05da6e16d21720a0b879d7ba22301ecd267e98663cbaf987fab2d547160574c6
 title: ガイド
 description: "CyberTrain のガイド一覧。ブログを一歩ずつ作るチュートリアル、応用チュートリアル、モデルからテストまでフレームワークの分野ごとのガイド。"
 ---
@@ -28,4 +28,5 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**テスト**](testing.md) — アプリのテストの書き方、外向きの呼び出し、ジョブ、ログとエラー報告、CI
 - [**Rails からの移行**](migrating-from-rails.md) — Rails アプリケーションを移す：cybertrain-rails gem で 1 ルートずつ、または一度に全部。移植のときに各ファイルに必要な書き換え
 - [**アップグレード**](upgrading.md) — アプリケーションを新しいリリースに移す：コマンド付きのステップごとの手順と、各リリースの注意点
+- [**gem のジェネレータ**](generator-gems.md) — インストールした gem が `cybertrain generate` に加えるジェネレータの使い方と書き方：spin パッケージと組にする gem
 - [**テンプレート言語**](template-language.md) — ヘルパー、コンポーネント、フォームビルダー、`app/views/**/*.html.erb` のテンプレートが呼び出せるもの

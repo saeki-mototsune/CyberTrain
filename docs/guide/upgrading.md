@@ -281,6 +281,71 @@ the framework as it is, and the procedure above names no release.
 
 ## From 0.6 to 0.7
 
+### From 0.6: models and the database
+
+A value a `date`, `datetime` or `json` column cannot read now refuses the
+save with "is invalid"
+([Malformed and empty values](models.md#malformed-and-empty-values)). 0.6
+stored NULL for a malformed date or time and `{}` for malformed JSON, over
+the value the row held. Blank values (nil, `""`) mean what they meant. What
+to look for:
+
+1. Forms and API clients that send another format (`05/10/2026`), a Time
+   assigned to a date column or a Date to a datetime column: `save` now
+   returns false, and `save!` and `create!` raise `Cybertrain::MalformedInput`,
+   a `RecordInvalid`. Your tests find these. To keep 0.6's result for one
+   attribute, cast the value first (`Cast.time_or_nil` and `Cast.hash_or_nil`
+   do the same for the other two types):
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. Tests that expect "can't be blank" for a NOT NULL date given text that is
+   not a date: the message is now "is invalid". For a blank value it is
+   unchanged.
+3. A decimal column without a precision refuses Infinity and NaN with
+   "is not a number".
+
+A datetime column now reads text without seconds (`2026-10-05T09:00`, what a
+browser sends for a whole minute) and a bare date; 0.6 stored NULL for both.
+
+Stored cells that cannot be read are read as before, and now logged once per
+column as a `WARN` line. To find them all, on SQLite, with a query for each
+date and json column:
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+`save` no longer replaces such a cell when partial updates are off
+(`Cybertrain::Model.partial_updates = false`), and writing a `store_accessor`
+key over json text that is not an object is refused; 0.6 replaced the text.
+
+### From 0.6: declarations gen refuses
+
+`spin run gen` now stops, with the file and line, at a declaration it cannot
+read; 0.6 passed over many of them in silence, so the callback, the scope or
+the association was missing from `gen/`. The message says what to write, and
+the accepted forms are in
+[What the generator reads](how-it-works.md#what-the-generator-reads). The ones an application is likeliest to
+hold:
+
+- a name given as a String, a constant or `%i[...]` (`helper_method "page"`);
+- a second declaration after a `;`, or one inside an `each` block;
+- `include(Gate)` or `include Gate if ...` of a concern, `included { ... }`,
+  and `module ClassMethods` in a concern;
+- a second controller, component or model with declarations in one file, and a
+  model with declarations in a directory below `app/models`;
+- a declaration below an `end` whose indentation does not match its opening
+  line.
+
+A declaration 0.6 dropped takes effect once it is written so that gen reads
+it: look at the diff of `gen/`. Two readings changed without a message. An
+`@x = 1` inside a String, a comment or a heredoc is no longer a view
+variable, and every variable of `@a, (@b, @c) = ...` now is.
+
 ### From 0.6: error reports
 
 The names deprecated in 0.5.1, when the error reports' sender became
@@ -317,6 +382,33 @@ git grep -in sentry
   `NameError` when it runs: for `c.sentry_dsn = ...` in `config/app.rb`,
   that is when the application starts. Search for them rather than wait for
   an error.
+
+### From 0.6: testing
+
+The test program now requires the subsystems `bin/<app>.rb` requires, where
+0.6's required them all. On `cybertrain/core`, a test that reaches a
+subsystem the application has no line for now fails with a `NameError`, and
+one that uses its test helpers is refused by gen: add the line to
+`bin/<app>.rb` and `bin/db.rb` when the application uses it. An application
+on `cybertrain`, and `test/test_helper.rb`, need no change
+([Running the tests](testing.md#running-the-tests)). A file you run with
+`cybertrain spin test` that uses the job, mail, broadcast or telemetry
+helpers adds `require "cybertrain/test_help/all"`.
+
+gen also refuses a controller's `rate_limit` line when `bin/<app>.rb` lacks
+`require "cybertrain/rate_limit"`: the compiled application limited nothing
+there. Add the line to `bin/<app>.rb` and `bin/db.rb`.
+
+### From 0.6: SQL statements in the collector's logs
+
+This concerns an application that sets `c.telemetry_logs`. The log record of
+a statement a model runs was `Database query` and now ends in the
+statement's name, as the Rails SDK writes it: `Database query: Article Load`.
+The name is also an attribute, `statement_name`. SQL you run yourself,
+`insert_all`, `upsert_all` and `upsert` are still `Database query`. Change a
+saved search or an alert that compares the whole text so that it looks for
+the beginning, `Database query`
+([Logs, traces and profiles](logs-and-errors.md#logs-traces-and-profiles)).
 
 ## From 0.5 to 0.6
 

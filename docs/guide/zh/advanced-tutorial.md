@@ -1,5 +1,5 @@
 ---
-source_sha256: 51f8389c9c1f5e70bc2c656780efc5bf4c0573541109da506fb234844a7c914a
+source_sha256: 9948840bad9480b1e18083196c5bbcdd70fab65ebd75bfa1becc545dd9183b10
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -517,6 +517,42 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 
 > [!NOTE]
 > 和[步骤 12](tutorial.md#test) 一样用 `cybertrain test` 运行（2026-11-13 测得，教程的博客此时有 83 个测试、870 个断言）。`examples/blog` 也包含这一步，并且它的 JSON 不包含 `cover_*` 列（`Article#public_json`）。这个生成器每个字段保存一个文件，放在磁盘上；每个字段多个文件和 S3 兼容存储可以通过 `has_many_attached` 和存储服务实现（[附加文件与富文本](attachments.md)）。图片变体可通过 `has_one_attached` 使用（[图片变体](attachments.md#image-variants)）。尚未实现：把大请求体流式写入磁盘（整个请求体会读入内存，上限为 `max_body_bytes`）。
+
+### 没有记录引用的文件
+
+模型在保存行之前写入文件，所以之后保存失败时，会留下没有任何记录引用的文件；不运行回调的 `delete_all` 也会留下这样的文件。`Cybertrain::BlobStore.purge_orphans` 删除这些文件并返回删除的数量。在 `config/app.rb` 中定时运行它：
+
+```ruby config/app.rb
+require "cybertrain/blob_store/orphans"
+
+Cybertrain::Scheduler.cron("30 3 * * *", "purge orphaned uploads") do
+  Cybertrain::BlobStore.purge_orphans
+end
+```
+
+或者作为[任务](background-and-operations.md#tasks)手动运行；`uploads:orphans` 列出 `uploads:purge` 将会删除的文件：
+
+```ruby lib/tasks/uploads.rake
+require "cybertrain/blob_store/orphans"
+
+namespace :uploads do
+  desc "List the uploaded files no record refers to"
+  task :orphans do |t, args|
+    Cybertrain::BlobStore.orphans.each { |path| puts path }
+  end
+
+  desc "Remove the uploaded files no record refers to"
+  task :purge do |t, args|
+    puts "#{t.name}: removed #{Cybertrain::BlobStore.purge_orphans} files"
+  end
+end
+```
+
+<!-- list: points -->
+- **保留什么。** 最近两天内写入的文件（它的行可能还没有提交；`older_than:` 可指定其他秒数），以及其键是任一表中某个 string 或 text 列的值的文件，软删除的行也算在内。列取自数据库本身；以 `_key` 结尾的列（生成器的命名方式）先读取。
+- **使用其他名称的键。** `columns: ["photos.token"]` 把一个列加入先读取的列。如果没有以 `_key` 结尾的列，也没有指定任何列，则不删除任何文件，并引发 `Cybertrain::BlobStore::PurgeRefused`；在事务中也是如此。
+- **看不到什么。** 位于较长文本（JSON、HTML）中、二进制列中或加密属性（`encrypts`）中的键。如果您把键放在那里，请不要使用它；两个应用或数据库共用一个 `upload_root` 时也不要使用：它们会互相删除对方的文件。
+- **开销。** 对于大表，在 `_key` 列上建索引可以让查找保持简短。在任何 `_key` 列中都找不到的键，会到其他文本列中查找，这需要读取整个表；此时在 SQLite 上请优先使用任务，它在自己的进程中运行。
 
 <!-- step 19 #ship stage: 运行时 · `dist/blog` -->
 ## 为部署而构建

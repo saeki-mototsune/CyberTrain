@@ -1,0 +1,479 @@
+#!/usr/bin/env ruby
+# Which CI jobs a push to main need not run again, because the merged pull
+# request's own run already passed them on the same tree. The `changes` job
+# of .github/workflows/ci.yml runs it on a push to main and nowhere else;
+# docs/design.md, D191, has the decision. CRuby only, no gems; the API is
+# read through `gh` (GH_TOKEN with contents: read and actions: read).
+#
+# It prints `skip_<job>=true|false` for each job of JOBS on stdout and the
+# reasons on stderr. `true` needs proof of every line below; anything
+# missing, failed, cancelled, skipped, unfinished, too old or unreadable is
+# `false`, and the job runs:
+#
+#   * this is a push to refs/heads/main (a release runs ci.yml on a tag, a
+#     merge group and a pull request on refs of their own: never skipped);
+#   * the pushed commit names its pull request, N, in its subject. That is a
+#     hint for the lookup only: N's head (refs/pull/N/head, which GitHub
+#     writes) is what the runs are looked up by, and the commit itself is
+#     compared with what they tested, below;
+#   * for that head, started by `pull_request` from a branch of this
+#     repository (never a fork), the newest run of each workflow is complete
+#     and none failed: what the required check `required` asks
+#     (required.yml). The newest runs of CI and the Gate exist and are
+#     `success`;
+#   * the commit that CI run tested has the pushed commit's tree. A pull
+#     request's run tests refs/pull/N/merge, not the head, and the API's run
+#     does not say which merge that was. So the `changes` job carries it in
+#     its name, `changes (<github.sha>)`, which GitHub evaluates; the commit
+#     is then read from the API: its tree must equal the pushed commit's,
+#     and its parents must be the pushed commit's first parent and N's head.
+#     The pushed commit is then what was tested, whatever its subject says;
+#   * that run has every leg of the job, once each, `success`, finished less
+#     than MAX_AGE ago (the tree fixes the workflow, the scripts, the pins
+#     and the runner labels; the runner image, apt's and RubyGems' packages
+#     are not in it, and the limit bounds how far they can have moved).
+#
+# Jobs not in JOBS always run: framework-tests, framework-tests-macos and
+# mysql-tests save on main the binaries later pull requests restore (a pull
+# request's caches are its own), so skipping them would move their compiling
+# to every later pull request.
+#
+# setup-cybertrain saves the toolchain, which is new when the pin moves: it
+# runs when cybertrain/version.rb is among the changed files, or they are
+# not known (--changed).
+#
+# usage: script/ci-evidence [--changed FILE]   (FILE: changed paths, one a line)
+#            with GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_REPOSITORY, GITHUB_SHA
+#        script/ci-evidence --self-test   offline: the rule on fixture answers,
+#            and ci.yml against what the rule assumes of it
+require "json"
+require "open3"
+require "time"
+
+module CiEvidence
+  # The jobs of ci.yml that may be skipped, with the names of every leg a
+  # push to main runs. --self-test compares them with ci.yml's matrices.
+  JOBS = {
+    "api-docs" => ["api-docs"],
+    "cruby-preview" => ["cruby-preview (ubuntu-26.04)", "cruby-preview (macos-latest)"],
+    "setup-cybertrain" => ["setup-cybertrain (ubuntu-26.04, git)", "setup-cybertrain (ubuntu-26.04, framework-path)",
+                           "setup-cybertrain (macos-latest, git)"],
+  }.freeze
+  MAX_AGE = 24 * 60 * 60
+  CI = ".github/workflows/ci.yml"
+  GATE = ".github/workflows/gate.yml"
+  PIN = "cybertrain/version.rb"
+  SHA = /\A\h{40}\z/
+  TESTED = /\Achanges \((\h{40})\)\z/
+
+  # Why nothing (or one job) can be skipped.
+  class NoEvidence < StandardError; end
+
+  def self.output(job)
+    "skip_#{job.tr("-", "_")}"
+  end
+
+  # GET repos/<repository>/<path> as parsed JSON.
+  class Api
+    def initialize(repository)
+      @repository = repository
+    end
+
+    def get(path)
+      out, err, status = Open3.capture3("gh", "api", "repos/#{@repository}/#{path}")
+      raise NoEvidence, "GET #{path}: #{err.strip}" unless status.success?
+
+      JSON.parse(out)
+    end
+  end
+
+  class Decision
+    def initialize(api:, event:, ref:, sha:, repository:, changed:, now:, log: $stderr)
+      @api = api
+      @event = event
+      @ref = ref
+      @sha = sha
+      @repository = repository
+      @changed = changed
+      @now = now
+      @log = log
+    end
+
+    # {job => true when it need not run}. Never raises: an answer of an
+    # unexpected shape is no evidence either.
+    def skips
+      jobs = evidence
+      JOBS.to_h { |job, legs| [job, proven?(job, legs, jobs)] }
+    rescue StandardError => e
+      @log.puts "every job runs: #{e.message.lines.first.to_s.strip}"
+      JOBS.transform_values { false }
+    end
+
+    private
+
+    def need(condition, why)
+      raise NoEvidence, why unless condition
+    end
+
+    # The jobs of the pull request's CI run that tested the pushed tree.
+    def evidence
+      need(@event == "push" && @ref == "refs/heads/main", "not a push to main (#{@event}, #{@ref})")
+      need(SHA.match?(@sha), "no commit")
+      pushed = commit(@sha)
+      number = pull_number(pushed["message"])
+      need(number, "the commit's subject names no pull request")
+      head = @api.get("git/ref/pull/#{number}/head").fetch("object").fetch("sha")
+      need(SHA.match?(head), "##{number} has no head")
+
+      run = ci_run(head)
+      jobs = jobs_of(run)
+      tested = commit(tested_sha(jobs))
+      need(tested["tree"] == pushed["tree"],
+           "##{number}'s run #{run["id"]} tested tree #{tested["tree"]}, this is #{pushed["tree"]}")
+      need(tested["parents"] == [pushed["parents"].first, head],
+           "##{number}'s run #{run["id"]} tested another merge (#{tested["parents"].join(" ")})")
+      need(pushed["parents"].size == 1 || pushed["parents"] == tested["parents"],
+           "the pushed commit merges something else than ##{number}'s head")
+      @log.puts "##{number}: run #{run["id"]} tested this tree (#{pushed["tree"]}) as #{tested["sha"]}"
+      jobs.select { |job| job["head_sha"] == head }
+    end
+
+    def commit(sha)
+      answer = @api.get("git/commits/#{sha}")
+      need(answer.fetch("sha") == sha, "the API answered another commit for #{sha}")
+      tree = answer.fetch("tree").fetch("sha")
+      need(SHA.match?(tree), "commit #{sha} has no tree")
+      { "sha" => sha, "tree" => tree, "parents" => answer.fetch("parents").map { |parent| parent.fetch("sha") },
+        "message" => answer.fetch("message") }
+    end
+
+    # What GitHub writes: "Merge pull request #N from ..." or "Title (#N)".
+    def pull_number(message)
+      subject = message.lines.first.to_s.strip
+      subject[/\AMerge pull request #(\d+) from /, 1] || subject[/\(#(\d+)\)\z/, 1]
+    end
+
+    def ci_run(head)
+      answer = @api.get("actions/runs?head_sha=#{head}&event=pull_request&per_page=100")
+      runs = answer.fetch("workflow_runs")
+      need(answer.fetch("total_count") == runs.size, "more runs for #{head} than one page")
+      runs.each do |run|
+        need(run["head_sha"] == head && run["event"] == "pull_request", "run #{run["id"]} is not #{head}'s")
+        need(run.fetch("repository").fetch("full_name").casecmp?(@repository) &&
+             run["head_repository"] && run["head_repository"]["id"] == run["repository"].fetch("id"),
+             "run #{run["id"]} is not from a branch of this repository")
+      end
+      newest = runs.group_by { |run| run.fetch("path") }.transform_values { |of| of.max_by { |run| run.fetch("id") } }
+      [CI, GATE].each { |path| need(newest.key?(path), "no run of #{path} for #{head}") }
+      newest.each do |path, run|
+        passed = [CI, GATE].include?(path) ? %w[success] : %w[success skipped neutral]
+        need(run["status"] == "completed" && passed.include?(run["conclusion"]),
+             "#{path}'s run #{run["id"]} is #{run["conclusion"] || run["status"]}")
+      end
+      newest.fetch(CI)
+    end
+
+    # The jobs of the run's latest attempt (one re-run in part lists the
+    # jobs it kept too; one it does not list is a leg missing).
+    def jobs_of(run)
+      answer = @api.get("actions/runs/#{run.fetch("id")}/jobs?filter=latest&per_page=100")
+      jobs = answer.fetch("jobs")
+      need(answer.fetch("total_count") == jobs.size, "more jobs in run #{run["id"]} than one page")
+      jobs
+    end
+
+    def tested_sha(jobs)
+      named = jobs.select { |job| TESTED.match?(job.fetch("name")) }
+      need(named.size == 1 && named.first["conclusion"] == "success", "the run does not say which merge it tested")
+      named.first["name"][TESTED, 1]
+    end
+
+    def proven?(job, legs, jobs)
+      if job == "setup-cybertrain"
+        need(@changed, "the changed files are not known, and it saves a new pin's toolchain")
+        need(!@changed.include?(PIN), "#{PIN} changed, and it saves a new pin's toolchain")
+      end
+      legs.each do |leg|
+        runs = jobs.select { |ran| ran["name"] == leg }
+        need(runs.size == 1, "#{leg} ran #{runs.size} times on the pull request")
+        ran = runs.first
+        need(ran["status"] == "completed" && ran["conclusion"] == "success",
+             "#{leg} was #{ran["conclusion"] || ran["status"]} on the pull request")
+        age = @now - Time.parse(ran.fetch("completed_at"))
+        need(age.between?(0, MAX_AGE), "#{leg} passed #{(age / 3600).round} hours ago")
+      end
+      @log.puts "#{job}: skipped, passed on the pull request"
+      true
+    rescue StandardError => e
+      @log.puts "#{job}: runs: #{e.message.lines.first.to_s.strip}"
+      false
+    end
+  end
+
+  def self.main(argv)
+    changed = nil
+    if argv.first == "--changed" && argv.size == 2
+      changed = File.readlines(argv[1], chomp: true) if File.file?(argv[1])
+    elsif !argv.empty?
+      warn "usage: script/ci-evidence [--changed FILE] | --self-test"
+      return 2
+    end
+    repository = ENV.fetch("GITHUB_REPOSITORY", "")
+    decision = Decision.new(api: Api.new(repository), event: ENV.fetch("GITHUB_EVENT_NAME", ""),
+                            ref: ENV.fetch("GITHUB_REF", ""), sha: ENV.fetch("GITHUB_SHA", ""),
+                            repository: repository, changed: changed, now: Time.now)
+    decision.skips.each { |job, skip| puts "#{output(job)}=#{skip}" }
+    0
+  end
+
+  # --- --self-test ------------------------------------------------------------
+
+  # The API's answers from a Hash of path => answer; anything else is a 404.
+  class FixtureApi
+    def initialize(answers)
+      @answers = answers
+    end
+
+    def get(path)
+      @answers.fetch(path) { raise NoEvidence, "GET #{path}: HTTP 404" }
+    end
+  end
+
+  class SelfTest
+    FIXTURE = File.expand_path("ci-evidence.d/merged.json", __dir__)
+    ALL = JOBS.keys.freeze
+
+    def initialize
+      @failures = []
+      @cases = 0
+    end
+
+    def run
+      rule
+      workflow
+      puts @failures.empty? ? "ci-evidence: #{@cases} cases" : @failures
+      @failures.empty?
+    end
+
+    private
+
+    # The fixture's world, changed by the block, decided: the jobs skipped
+    # must be +want+.
+    def expect(what, want)
+      @cases += 1
+      world = JSON.parse(File.read(FIXTURE))
+      yield world if block_given?
+      skips = Decision.new(api: FixtureApi.new(world["api"]), event: world["event"], ref: world["ref"],
+                           sha: world["sha"], repository: world["repository"], changed: world["changed"],
+                           now: Time.parse(world["now"]), log: File.open(File::NULL, "w")).skips
+      got = skips.select { |_, skip| skip }.keys
+      @failures << "ci-evidence: #{what}: skipped #{got.inspect}, expected #{want.inspect}" unless got == want
+    end
+
+    def answer(world, part)
+      world["api"].find { |path, _| path.include?(part) }.last
+    end
+
+    def runs(world)
+      answer(world, "actions/runs?")["workflow_runs"]
+    end
+
+    def ci(world)
+      runs(world).find { |run| run["path"] == CI }
+    end
+
+    def jobs(world)
+      answer(world, "/jobs?")["jobs"]
+    end
+
+    def job(world, name)
+      jobs(world).find { |ran| ran["name"].start_with?(name) }
+    end
+
+    def add(answer, key, item)
+      answer[key] << item
+      answer["total_count"] += 1
+    end
+
+    def pushed(world)
+      world["api"]["git/commits/#{world["sha"]}"]
+    end
+
+    def tested(world)
+      world["api"]["git/commits/#{job(world, "changes")["name"][TESTED, 1]}"]
+    end
+
+    def rule
+      other = "f" * 40
+      expect("the same tree, everything passed", ALL)
+      expect("a merge commit", ALL) do |w|
+        pushed(w).merge!("message" => "Merge pull request #7 from o/b\n\nT", "parents" => tested(w)["parents"])
+      end
+      expect("GitHub's spelling of the repository", ALL) { |w| w["repository"] = w["repository"].upcase }
+
+      # Not a push to main.
+      expect("a release (a tag)", []) { |w| w["ref"] = "refs/tags/v1.0.0" }
+      expect("a manual run", []) { |w| w["event"] = "workflow_dispatch" }
+      expect("a pull request", []) { |w| w["event"] = "pull_request" }
+      expect("a merge group", []) { |w| w["event"] = "merge_group" }
+      expect("another branch", []) { |w| w["ref"] = "refs/heads/topic" }
+
+      # Another tree, or another commit than the pull request's.
+      expect("main moved: another tree", []) { |w| tested(w)["tree"]["sha"] = other }
+      expect("another base", []) { |w| tested(w)["parents"][0]["sha"] = other }
+      expect("another head", []) { |w| tested(w)["parents"][1]["sha"] = other }
+      expect("the tested commit is the head, not a merge", []) { |w| tested(w)["parents"].pop }
+      expect("a merge of something else", []) { |w| pushed(w)["parents"] << { "sha" => other } }
+      expect("no pull request in the subject", []) { |w| pushed(w)["message"] = "T\n\n(#7)" }
+      expect("a pull request that does not exist", []) { |w| pushed(w)["message"] = "T (#8)" }
+      expect("the tested commit unreadable", []) { |w| w["api"].delete("git/commits/#{tested(w)["sha"]}") }
+
+      # The run does not say what it tested.
+      expect("no sha in the name (a run of before)", []) { |w| job(w, "changes")["name"] = "changes" }
+      expect("two shas", []) { |w| add(answer(w, "/jobs?"), "jobs", job(w, "changes").dup) }
+      expect("changes failed", []) { |w| job(w, "changes")["conclusion"] = "failure" }
+
+      # The runs of the head: all of them passed, none forged.
+      expect("no answer for the runs", []) { |w| w["api"].delete_if { |path, _| path.start_with?("actions/runs?") } }
+      expect("no runs", []) { |w| answer(w, "actions/runs?").merge!("workflow_runs" => [], "total_count" => 0) }
+      expect("a page missing", []) { |w| answer(w, "actions/runs?")["total_count"] += 1 }
+      expect("a fork", []) { |w| ci(w)["head_repository"] = { "id" => 2 } }
+      expect("a deleted fork", []) { |w| ci(w)["head_repository"] = nil }
+      expect("another repository", []) { |w| ci(w)["repository"]["full_name"] = "x/y" }
+      expect("another event", []) { |w| ci(w)["event"] = "workflow_dispatch" }
+      expect("another head's run", []) { |w| ci(w)["head_sha"] = other }
+      expect("a workflow only named CI", []) { |w| ci(w)["path"] = ".github/workflows/fake.yml" }
+      %w[failure cancelled skipped timed_out action_required neutral].each do |conclusion|
+        expect("CI #{conclusion}", []) { |w| ci(w)["conclusion"] = conclusion }
+      end
+      expect("CI still running", []) { |w| ci(w).merge!("status" => "in_progress", "conclusion" => nil) }
+      expect("a newer CI run cancelled", []) do |w|
+        add(answer(w, "actions/runs?"), "workflow_runs", ci(w).merge("id" => ci(w)["id"] + 1, "conclusion" => "cancelled"))
+      end
+      expect("an older CI run cancelled", ALL) do |w|
+        add(answer(w, "actions/runs?"), "workflow_runs", ci(w).merge("id" => 1, "conclusion" => "cancelled"))
+      end
+      gate = ->(w) { runs(w).find { |run| run["path"] == GATE } }
+      expect("the Gate failed", []) { |w| gate[w]["conclusion"] = "failure" }
+      expect("no Gate", []) { |w| gate[w]["path"] = ".github/workflows/codeql.yml" }
+      image = ->(w) { runs(w).find { |run| run["path"].include?("image") } }
+      expect("an image workflow failed", []) { |w| image[w]["conclusion"] = "failure" }
+      expect("an image workflow skipped", ALL) { |w| image[w]["conclusion"] = "skipped" }
+
+      # One job's evidence.
+      expect("no answer for the jobs", []) { |w| w["api"].delete_if { |path, _| path.include?("/jobs?") } }
+      expect("jobs on another page", []) { |w| answer(w, "/jobs?")["total_count"] += 1 }
+      expect("no macOS leg on the pull request", %w[api-docs]) do |w|
+        kept = jobs(w).reject { |ran| ran["name"].include?("macos-latest") }
+        answer(w, "/jobs?").merge!("jobs" => kept, "total_count" => kept.size)
+      end
+      expect("a job skipped whole (its matrix not expanded)", %w[api-docs cruby-preview]) do |w|
+        kept = jobs(w).reject { |ran| ran["name"].start_with?("setup-cybertrain") }
+        kept << job(w, "api-docs").merge("name" => "setup-cybertrain", "conclusion" => "skipped")
+        answer(w, "/jobs?").merge!("jobs" => kept, "total_count" => kept.size)
+      end
+      # script/code-changes leaves the files out on a pull request, so its
+      # run is `success` with every job that compiles skipped, and main's is
+      # the first to run them.
+      expect("a pull request that changes comments alone", %w[api-docs]) do |w|
+        w["changed"] = ["cybertrain/cli/toolchain.rb"]
+        ran = jobs(w).select { |one| one["name"].start_with?("changes (") || one["name"] == "api-docs" }
+        ["cruby-preview", "framework-tests", "framework-tests-macos", "mysql-tests", "mysql-blog", "preview-e2e",
+         "e2e (${{ matrix.leg }})", "e2e-macos", "setup-cybertrain (${{ matrix.os }}, ${{ matrix.route }})"].each do |name|
+          ran << job(w, "api-docs").merge("name" => name, "conclusion" => "skipped")
+        end
+        answer(w, "/jobs?").merge!("jobs" => ran, "total_count" => ran.size)
+        raise "the fixture's CI run is not success" unless ci(w)["conclusion"] == "success"
+      end
+      # The same with the matrix expanded: skipped legs are no evidence.
+      expect("every leg of the compiling jobs skipped", %w[api-docs]) do |w|
+        jobs(w).each { |one| one["conclusion"] = "skipped" unless one["name"].match?(/\A(changes|api-docs)/) }
+      end
+      %w[failure cancelled skipped].each do |conclusion|
+        expect("one leg #{conclusion}", %w[api-docs setup-cybertrain]) do |w|
+          job(w, "cruby-preview (macos")["conclusion"] = conclusion
+        end
+      end
+      expect("one leg listed twice", %w[cruby-preview setup-cybertrain]) do |w|
+        add(answer(w, "/jobs?"), "jobs", job(w, "api-docs").dup)
+      end
+      expect("a job of another head", %w[cruby-preview setup-cybertrain]) { |w| job(w, "api-docs")["head_sha"] = other }
+      expect("a job more than a day old", %w[cruby-preview setup-cybertrain]) do |w|
+        job(w, "api-docs")["completed_at"] = "2026-12-20T09:00:00Z"
+      end
+      expect("a job without a time", %w[cruby-preview setup-cybertrain]) { |w| job(w, "api-docs")["completed_at"] = nil }
+      expect("a new pin", %w[api-docs cruby-preview]) { |w| w["changed"] << PIN }
+      expect("the changed files unknown", %w[api-docs cruby-preview]) { |w| w["changed"] = nil }
+    end
+
+    def check(condition, message)
+      @cases += 1
+      @failures << "ci-evidence: #{message}" unless condition
+    end
+
+    # What the rule assumes of the workflows.
+    def workflow
+      require "yaml"
+      root = File.expand_path("..", __dir__)
+      load = ->(path) { YAML.safe_load(File.read(path), aliases: true) }
+      all = load.call(File.join(root, CI)).fetch("jobs")
+      check(all["changes"]["name"] == "changes (${{ github.sha }})", "ci.yml's changes job must be named `changes (${{ github.sha }})`")
+      check(all["changes"]["permissions"] == { "contents" => "read", "actions" => "read" },
+            "ci.yml's changes job needs contents: read and actions: read, and no more")
+      step = all["changes"]["steps"].find { |s| s["run"].to_s.include?("script/ci-evidence") }
+      check(step && step["if"] == "github.event_name == 'push' && github.ref == 'refs/heads/main'",
+            "ci.yml must run script/ci-evidence on a push to main only")
+
+      JOBS.each do |name, legs|
+        check(leg_names(name, all[name]).sort == legs.sort,
+              "#{name}'s legs on main are #{leg_names(name, all[name]).inspect}, JOBS has #{legs.inspect}")
+        check(all[name]["if"].to_s.include?("needs.changes.outputs.#{CiEvidence.output(name)} != 'true'"),
+              "ci.yml's #{name} does not read #{CiEvidence.output(name)}")
+        check(all["changes"]["outputs"].key?(CiEvidence.output(name)), "changes has no output #{CiEvidence.output(name)}")
+        # Neither is part of the tree, so the evidence would not cover it.
+        check(!all[name].to_s.match?(/\b(secrets|vars)\./), "#{name} reads a secret or a variable: its evidence does not cover it")
+      end
+      (all.keys - JOBS.keys - %w[changes]).each do |name|
+        check(!all[name].to_s.include?("outputs.skip_"), "#{name} reads a skip output and is not in JOBS")
+      end
+
+      # A called workflow cannot ask for more than its caller grants: the
+      # run would not start.
+      Dir[File.join(root, ".github/workflows/*.yml")].each do |file|
+        (load.call(file)["jobs"] || {}).each do |name, job|
+          next unless job["uses"] == "./#{CI}"
+
+          check(job["permissions"] == { "contents" => "read", "actions" => "read" },
+                "#{File.basename(file)}'s #{name} calls ci.yml without contents: read and actions: read")
+        end
+      end
+    end
+
+    # The names of a job's legs as GitHub writes them, a matrix list that
+    # is an expression taken at its first list (the one for macos == 'true').
+    def leg_names(key, job)
+      matrix = (job.dig("strategy", "matrix") || {}).dup
+      exclude = matrix.delete("exclude") || []
+      return [job["name"] || key] if matrix.empty?
+
+      lists = matrix.map do |axis, list|
+        if list.is_a?(String)
+          list = list.match?(/outputs\.macos == 'true' && '\[/) ? JSON.parse(list[/'(\[.*?\])'/, 1]) : []
+        end
+        list.map { |value| [axis, value] }
+      end
+      legs = lists.first.product(*lists.drop(1)).map(&:to_h)
+      legs.reject! { |leg| exclude.any? { |out| out.all? { |axis, value| leg[axis] == value } } }
+      legs.map do |leg|
+        next "#{key} (#{leg.values.join(", ")})" unless job["name"]
+
+        job["name"].gsub(/\$\{\{ matrix\.(\w+) \}\}/) { leg[Regexp.last_match(1)] }
+      end
+    end
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  exit(CiEvidence::SelfTest.new.run ? 0 : 1) if ARGV == ["--self-test"]
+  exit CiEvidence.main(ARGV)
+end

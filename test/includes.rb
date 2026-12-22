@@ -202,11 +202,11 @@ test "preloaded first and last are the queried ones: children come in id order" 
   Cybertrain::DB.with do |c|
     c.exec_script("CREATE INDEX IF NOT EXISTS comments_post_commenter ON comments (post_id, commenter DESC)")
     c.execute("INSERT INTO comments (id, post_id, commenter, body, extras, seen_on, due_on, created_at, updated_at) " \
-              "VALUES (3, ?, 'z', 'three', '{}', '2026-10-05', '2026-10-05', 'now', 'now')", [pid])
+              "VALUES (3, ?, 'z', 'three', '{}', '2026-10-05', '2026-10-05', '2026-10-05 09:00:00', '2026-10-05 09:00:00')", [pid])
     c.execute("INSERT INTO comments (id, post_id, commenter, body, extras, seen_on, due_on, created_at, updated_at) " \
-              "VALUES (1, ?, 'x', 'one', '{}', '2026-10-05', '2026-10-05', 'now', 'now')", [pid])
+              "VALUES (1, ?, 'x', 'one', '{}', '2026-10-05', '2026-10-05', '2026-10-05 09:00:00', '2026-10-05 09:00:00')", [pid])
     c.execute("INSERT INTO comments (id, post_id, commenter, body, extras, seen_on, due_on, created_at, updated_at) " \
-              "VALUES (2, ?, 'y', 'two', '{}', '2026-10-05', '2026-10-05', 'now', 'now')", [pid])
+              "VALUES (2, ?, 'y', 'two', '{}', '2026-10-05', '2026-10-05', '2026-10-05 09:00:00', '2026-10-05 09:00:00')", [pid])
   end
   queried = Post.find(pid)
   preloaded = Post.where(id: pid).includes(:comments).to_a[0]

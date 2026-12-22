@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的 ERB 风格视图不是 Ruby，而是在运行时解析和解释。辅助方法、组件、表单构建器以及模板可调用的内容。"
-source_sha256: c16f062f8090edb726456ed1966b7a014d1ee1c9d084617cdad80c29e6d287ad
+source_sha256: 56fbdd482ddc9cdb9d32651b40bcda934e0adba913015e44698f3aa15b1d87ca
 ---
 # Cybertrain 模板语言参考
 
@@ -296,11 +296,11 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 | `cycle`、`current_cycle`、`reset_cycle` | `cycle("odd", "even", name: "default")` | 一次渲染中每次调用返回下一个值；换了值则从头开始 |
 | `link_to_if`、`link_to_unless`、`link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | 链接，或只有名称（转义）；没有代码块形式 |
 | `fields_for` | `fields_for(:person, record) do \|f\| ... end` | 在 `form_with` 之外，字段名为 `person[...]` 的构建器 |
-| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`； `-1000` → `"-1,000"`； `1234.5` → `"1,234.5"` |
-| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`； `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
+| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`； `-1000` → `"-1,000"`； `1234.5` → `"1,234.5"` |
+| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`； `precision: 0` → `"111"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`； `units: { thousand: "K" }` 替换单位的名称（`unit`、`thousand` … `quadrillion`） |
 | `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n")` | `1234.5` → `"$1,234.50"`； 负数会在格式前写出 `-` |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`； `1999` 加 `minor_units: 2` → `"$19.99"`； 负数会在格式前写出 `-` |
 | `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (以 1024 为底)； `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Rails 风格的区间，不精确到秒：`"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`，取自语言区域的 `datetime.distance_in_words`（日语为 `"2分"`） |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from_time, to_time)`（不接受关键字参数） | 两个 Time 之间的同一套区间，顺序不限：相隔两小时 → `"about 2 hours"` |
@@ -335,7 +335,7 @@ method arg1, key: value  # 同一个调用，不带括号（“命令”语法�
 
 每个辅助方法的文本参数都遵循同一条规则：`SafeString` 不经转义直接通过，其他任何内容都会被转义——`link_to raw('<b>raw</b>'), post` 会原样输出加粗标签，而 `link_to post.title, post` 会转义它。
 
-六个数字辅助方法来自 `Cybertrain::NumberHelper`，Ruby 代码可以用相同的关键字把它们作为模块函数调用（`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`）。它们接受 Integer、Float 或数字 String（decimal 列是 Float），并按其十进制文本的数字四舍五入，所以两种运行时的结果相同；其他任何值都会抛出 `ArgumentError`（`"number_with_delimiter: \"abc\" is not a number"`），超出 0 到 100 的精度也一样。在模板中，`nil` 渲染为 `""`（可为空的 decimal 列显示为空，和 Rails 一样）；从 Ruby 调用的 `Cybertrain::NumberHelper` 对 `nil` 仍会抛出 `ArgumentError`（`"number_with_delimiter: nil is not a number"`）。在模板中，默认值来自请求的语言区域（词典中的 `number.*`：日语的 `number_to_currency(1234)` 是 `"1,234円"`），给出的关键字参数优先；从 Ruby 调用时则是上面所示的英语默认值。
+六个数字辅助方法来自 `Cybertrain::NumberHelper`，Ruby 代码可以用相同的关键字把它们作为模块函数调用（`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`）。它们接受 Integer、Float 或数字 String（decimal 列是 Float），并按其十进制文本的数字四舍五入，所以两种运行时的结果相同；其他任何值都会抛出 `ArgumentError`（`"number_with_delimiter: \"abc\" is not a number"`），超出 0 到 100 的精度也一样。在模板中，`nil` 渲染为 `""`（可为空的 decimal 列显示为空，和 Rails 一样）；从 Ruby 调用的 `Cybertrain::NumberHelper` 对 `nil` 仍会抛出 `ArgumentError`（`"number_with_delimiter: nil is not a number"`）。在模板中，默认值来自请求的语言区域（词典中的 `number.*`：日语的 `number_to_currency(1234)` 是 `"1,234円"`），给出的关键字参数优先；从 Ruby 调用时则是上面所示的英语默认值。其中四个，`number_with_delimiter`、`number_with_precision`、`number_to_human` 和 `number_to_currency`，还接受 `minor_units: n`，用于以分等最小单位计数的数字：小数点直接在数字上左移 `n` 位，所以任意大小的 Integer 都能精确显示。它不改变其他任何设置：`precision:` 保持自己的默认值，因此在货币没有小数的语言区域（ja）中显示美元还需要 `precision: 2`。
 
 ### tag 构建器
 
@@ -400,7 +400,7 @@ end
 <%= panel "Totals" do %><p><%= @total %></p><% end %>
 ```
 
-- **生成的分派。** 模板不能 `send`，所以 `spin run gen` 把 `app/helpers/**/*.rb` 当作文本读取，并写出 `gen/helpers.rb`：一个 include 了每个模块（以及路由辅助方法）的 `ApplicationHelpers` 类，和一个按辅助方法名称分派的 `case`。添加辅助方法或修改其签名后，下一次构建会重新生成它（开发服务器两件事都会做）。`cybertrain generate helper prices` 会写出一个空的 `PricesHelper` 和一个测试。
+- **生成的分派。** 模板不能 `send`，所以 `spin run gen` 把 `app/helpers/**/*.rb` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），并写出 `gen/helpers.rb`：一个 include 了每个模块（以及路由辅助方法）的 `ApplicationHelpers` 类，和一个按辅助方法名称分派的 `case`。添加辅助方法或修改其签名后，下一次构建会重新生成它（开发服务器两件事都会做）。`cybertrain generate helper prices` 会写出一个空的 `PricesHelper` 和一个测试。
 - **什么是辅助方法。** `module` 的公开实例方法（`def self.x`、setter 以及 `private` 或 `protected` 之后的一切都不算），不论在哪个文件中。模板按位置或关键字传值，所以每个参数都必须有名称：`*rest`、`**opts`、`...` 是生成器错误，可选参数之后的必需参数也是。一个辅助方法最多有三个可选参数（生成的 `case` 对每种给出的组合有一个分支，因此省略的关键字会得到方法自身的默认值）。错误的调用在渲染时是 `ArgumentError`：`"wrong number of arguments for 'price' (given 0, expected 1)"`、`"unknown keyword 'cur' for 'price' (known: unit, precision)"`。
 - **保留的名称。** 辅助方法不能使用框架辅助方法的名称（`link_to`、`render`、`tag`、`dom_id`、`params`、`content` 等）、`Cybertrain::Template::Helpers` 的方法名（无论公开还是私有：`include` 会连框架的那个方法也一起替换掉）、`yield`，也不能以 `_path` / `_url` 结尾（这些由路由辅助方法回答）；同一个名称出现在两个模块中也是错误。`spin run gen` 会停下来，指出文件、行号和原因。
 - **值。** 参数以模板中的值（String、Integer、Float、`nil`、记录、Array、Hash）传入；做算术之前，请用 `Cybertrain::Cast`（`Cast.str`、`Cast.int`、`Cast.float`）收窄类型。辅助方法的返回值像其他值一样输出：`String` 会被转义，`SafeString` 不会，因此请用 `Cybertrain::Html.tag(name, attrs, content)`、`Html.safe_join`、`Html.class_names`、`Html.dom_id`、`Html.escape`、`Cybertrain::SafeString.of`，或链接辅助方法的 Ruby 形式 `link_to_path(text, path, attrs)` 和 `button_to_path(text, path, attrs)`（`method:` 放在 `attrs` 中）构造 HTML。

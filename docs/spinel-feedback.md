@@ -211,6 +211,7 @@ States:
 | BC | bug | 127 | upstream unknown, not reduced: compiling test/polymorphic.rb with the generator's enum scanner (cybertrain/generator/enum_scan.rb) reachable never ends; analysis loops in `settle_mixin_aliases` (2026.12.07.16714). Not reported upstream, and nothing in matz/spinel's history names it; not run on the pin. The generator check is in test/polymorphic_gen.rb |  |
 | BD | bug |  | open: spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb, run, prints `bad=2/150` (matz/spinel master e4afaf5d4: `bad=2/210`). Read: the offload pool adds a thread only when no thread is idle, and a woken thread stays counted idle until it runs (lib/sp_sched.c). A fix is sent as matz/spinel#17177 (2448feed0c), not in a67486ba6e. CyberTrain's busy handler hands its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, cybertrain/db/sqlite/connection.rb; design.md D175); no rule |  |
 | BE | bug | 2 | open: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run: an instance variable in a stored block run with `instance_exec` reads nil, without an error, where a method or a reader called in the block reaches the receiver. Not reported upstream. Blocks take their receiver as an argument (rule 2) |  |
+| BF | bug | 128 | open: spikes/rechecks/differing/super_into_extended_method.rb, run on the pin: a class method that calls `super` into an extended module's method runs it for the superclass when it is called on a subclass. Not reported. A generated STI subclass defines its own `create`, `create!` and `from_row` (design.md D222) |  |
 | BG | bug | 129 | open: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run on the pin: type inference runs all of its 128 rounds, with a warning, over a parameter whose default is `{}`, when its method writes values of two types into it under Symbol keys and hands it to a method also given a Hash with keys of two types. Not reported upstream. `Notifications.instrument` writes through a method of its own (rule 129) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
@@ -375,6 +376,7 @@ not run in order through the document.
 | AS (rule 123) | `ENV[name]` with a key held in a variable answers the key in a program that requires two framework files | No new read with such a key is added; `ENV[name]` in config.rb is unguarded | Passes (run): rechecks/differing/env_nonliteral_key.rb, built with the framework, prints `set: 0.0.0.0`; the side channel the item's C showed is removed by d509dadcc2 (#12115), and no test covers the shape |
 | BC (rule 127) | Not reduced | test/polymorphic.rb leaves the generator check to test/polymorphic_gen.rb | Not found |
 | BD | A pool thread woken for an offloaded call stays counted idle until it runs, so the pool adds a thread only when none is idle | The busy handler hands its pool thread back after `CYBERTRAIN_BUSY_SLICE_NS` (1 ms) and the Connection calls again (db/sqlite_ffi.rb, db/sqlite/connection.rb) | Still there (run): bd_offload_idle_count.rb prints `bad=2/150`; read in lib/sp_sched.c; a fix is sent as #17177, not merged |
+| BF (rule 128) | A class method's `super` into an extended module's method, called on a subclass, answers the superclass | A generated STI subclass defines its own `create`, `create!` and `from_row` (generator/models_emitter.rb) | Still there (run): rechecks/differing/super_into_extended_method.rb; not reported |
 
 #### 1.2 Rules kept as written
 
@@ -543,6 +545,7 @@ closed as "Item register" defines it; a pass does not close an item.
 | AX | Run: rechecks/differing/json_parse_nesting.rb still differs. Spinel's JSON parser returns an empty Array or Object before its nesting check (packages/json/sp_json.c), and no upstream test covers that case. Not reported. The framework has no workaround. |
 | BD | Run: rechecks/2026.12.14.16721/bd_offload_idle_count.rb prints `bad=2/150` (e4afaf5d4: `bad=2/210`). The offload pool adds a thread only when `g_off_idle` is 0, and a woken thread stays counted idle until it runs (lib/sp_sched.c). A fix is sent as #17177, not merged. CyberTrain's busy handler gives its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175). |
 | BE | An instance variable in a stored block run with `instance_exec` reads nil, without an error (spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run; the same on e4afaf5d4). Not reported. Blocks take their receiver as an argument (rule 2). |
+| BF | Run: rechecks/differing/super_into_extended_method.rb differs on the pin: a class method's `super` into an extended module's method, called on a subclass, builds or types the superclass. Not reported. Generated STI subclasses define the methods themselves (rule 128). |
 | AL | Half fixed: the pin's spin leaves test/ out of an executable's inputs (6885b32279, tools/spin_e2e.sh `testedit`). gen's own outputs such as gen/tests.rb still make build/bin/gen stale (tools/spin.rb), and CyberTrain checks the binary's freshness itself (`ToolBinary.fresh?`, rule 108). |
 | rule 114 | `sp_sleep` in lib/sp_cold.c returns at once for `sleep 0` and parks the thread only for a positive time, so test/logger_scope.rb meets through Queues and test/logger_threads.rb sleeps 2 ms. Permanent. |
 
@@ -801,6 +804,11 @@ no fix that names it.
 - **BE**: an instance variable in a stored block run with `instance_exec`
   reads nil, without an error (spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb,
   run). Not reported. Blocks take their receiver (rule 2).
+- **BF**: a class method's `super` into an extended module's method,
+  called on a subclass, builds or types the superclass
+  (rechecks/differing/super_into_extended_method.rb, run on the pin). Not
+  reported. Generated STI subclasses define the methods themselves
+  (rule 128).
 
 ### 3. No upstream outcome found, not reduced or not confirmed
 
@@ -957,6 +965,7 @@ fixed or passing item whose workaround is still in the framework keeps
 | AS | none (nothing guards the reads; rule 123) | Passes (run): spikes/rechecks/differing/env_nonliteral_key.rb, built with the framework, prints `set: 0.0.0.0`. The side channel the item's generated C showed (`sp_strbuf_read_pub` setting `_sp_ret_strbuf`) is removed upstream by d509dadcc2 (matz/spinel#12115), in the pin; no test covers the shape |
 | BD | the busy handler's hand-back of its pool thread every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175) | Sent as matz/spinel#17177 (2448feed0c): spawn a pool thread when the idle threads are all spoken for; not merged, and not in a67486ba6e |
 | BE | none: blocks take their receiver as an argument (rule 2) | Not reported: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb is the program a report would carry |
+| BF | a generated STI subclass's own `create`, `create!` and `from_row` (cybertrain/generator/models_emitter.rb, rule 128, design.md D222; Ruby's own lookup needs them there for `from_row` too) | Not reported: spikes/rechecks/differing/super_into_extended_method.rb is the program a report would carry |
 
 The other rules of spikes/NOTES.md are in one of the tables of "Everything
 on main, in one place".
@@ -1047,6 +1056,7 @@ it.
 | BC. Compiling test/polymorphic.rb beside the generator's enum scanner never ends | Read, upstream unknown: not reduced and not reported, and nothing in matz/spinel's history names the shape; test/polymorphic.rb leaves the generator check to test/polymorphic_gen.rb (rule 127). |
 | BD. The offload pool counts a thread it has just woken as idle | Open: spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb, run, prints `bad=2/150` (e4afaf5d4: `bad=2/210`). lib/sp_sched.c at the pin and on origin/HEAD adds a pool thread only when `g_off_idle` is 0; a fix is sent as matz/spinel #17177, not merged. CyberTrain's busy handler gives its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, design.md D175). |
 | BE. An instance variable in a stored block run with `instance_exec` reads nil | Open: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run, prints `ivar: nil` where CRuby prints `ivar: "ann"`, without an error; a method or a reader called in the block reaches the receiver. The same on e4afaf5d4. Not reported upstream. Blocks take their receiver (rule 2). |
+| BF. A class method's `super` into an extended module's method runs for the superclass when called on a subclass | Open: spikes/rechecks/differing/super_into_extended_method.rb, run on the pin, prints `base` and a NoMethodError where CRuby prints the subclass's lines. Not reported upstream. Generated STI subclasses define the methods themselves (rule 128). |
 
 ## Status by rule
 
@@ -1237,6 +1247,7 @@ items' sections say what each result means for its rule or item.
 | AX | **Still there (run)**: rechecks/differing/json_parse_nesting.rb. |
 | BD | **Still there (run)**: rechecks/2026.12.14.16721/bd_offload_idle_count.rb prints `bad=2/150` (e4afaf5d4: `bad=2/210`). |
 | BE | **Still there (run)**: rechecks/2026.12.21.20492/be_instance_exec_ivar.rb prints `ivar: nil`. |
+| 128 (BF) | **Still there (run)**, on the pin, 2026.12.21.20494, only: rechecks/differing/super_into_extended_method.rb. |
 | `fork`, a stack overflow | Not rules: `fork` with `Process.wait` works, also with a second thread running; endless recursion raises SystemStackError on the main thread and on another (rule 46). |
 | `rescue` of an undefined constant | NameError from the arm, as under CRuby (rules 81 and 89). |
 | computed `send`, `respond_to?`, `instance_variable_get`, `const_get`, `method_missing` | Match CRuby in small programs (rule 1, a policy, stands). `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. |
@@ -3955,6 +3966,29 @@ blocks in a class body and runs them on an instance:
 - What CyberTrain does with it: nothing new. Callbacks and DSL blocks take
   their receiver as an argument (rule 2), and the guides say why.
 - Not reported upstream.
+
+### BF. A class method's `super` into an extended module's method runs for the superclass when called on a subclass
+
+Found on 2026-12-22 on 2026.12.21.20494 (cb807c61), Linux x86_64 (gcc
+13.3.0), while moving the models' `create` into a module the model extends
+(docs/design.md D222).
+
+`module Creates; def create = new; end`, `class Base; extend Creates; def
+self.create = super; end`, and a subclass
+(spikes/rechecks/differing/super_into_extended_method.rb):
+
+- A subclass that extends Creates again: `Again.create` answers a Base
+  instance (CRuby: an Again), so its own methods are NoMethodError.
+- A subclass that does not: `Plain.create` answers a Plain, which runs
+  Plain's overrides, but a method only Plain defines is NoMethodError
+  ("undefined method 'only_plain' for an instance of Plain").
+- With `def self.create = new` on Base in place of the `super`, or with no
+  `create` on Base, both answer as under CRuby.
+- What CyberTrain does with it: an STI subclass's `create`, `create!` and
+  `from_row` are generated in the subclass, so an application's `def
+  self.create(attrs = {}) ... super` on the table model is not what its
+  subclasses run (test/model_sti.rb). spikes/NOTES.md rule 128.
+- Status: open (run). Not reported upstream.
 
 ### BG. A `{}` default written under Symbol keys keeps type inference from settling
 

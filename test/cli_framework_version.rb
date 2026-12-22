@@ -273,6 +273,13 @@ test "no warning for the pinned commit, an unknown commit, another release or no
   assert_equal "", FrameworkVersion.drift(".", "1.2.3", "/src/cybertrain", OTHER)
 end
 
+# This CLI has no gems (exe/cybertrain adds their generators); no
+# application is needed, and none is checked.
+test "generate --help lists the command's own generators" do
+  app(git_dep("v0.0.1"), "")
+  assert_equal 0, Cybertrain::CLI.run(["generate", "--help"])
+end
+
 test "the application commands warn and go on; --unpinned, after the command, silences them" do
   app(git_dep("v#{Cybertrain::VERSION}"), git_lock(Cybertrain::VERSION))
   FileTree.make_dirs("vendor/packages/cybertrain-#{Cybertrain::VERSION}/exe")

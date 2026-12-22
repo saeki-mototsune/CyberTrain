@@ -38,6 +38,15 @@ module Cybertrain
       nil
     end
 
+    # Puts one message in place of whatever the attribute has: what a
+    # malformed assigned value says instead of the messages about the empty
+    # value it was cast to (Model#add_malformed_errors__cast, D188).
+    # @api private
+    def replace_messages__cast(attr, message)
+      @messages[attr] = [message]
+      nil
+    end
+
     # @param attr [Symbol]
     # @return [Array<String>] the messages for that attribute, `[]` if none
     # @api public

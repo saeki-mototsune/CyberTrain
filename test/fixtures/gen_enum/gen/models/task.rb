@@ -75,6 +75,8 @@ end
 
 class Task < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "tasks"
   def self.column_names = ["id", "title", "state", "priority", "kind"]
@@ -243,12 +245,6 @@ class Task < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Task.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @title = Cybertrain::Cast.str(row["title"])
@@ -294,11 +290,6 @@ class Task < Cybertrain::Model
     when :kind then kind__enum_assign(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -457,6 +448,7 @@ class Task < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "title"
       @title = @title__was
@@ -600,18 +592,6 @@ class Task < Cybertrain::Model
     when "f" then "feature"
     else nil
     end
-  end
-
-  def self.create(attrs = {})
-    rec = Task.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Task.new(attrs)
-    rec.save!
-    rec
   end
 
   COLUMN_TYPES = {

@@ -191,6 +191,25 @@ module Cybertrain
         }
       C
       ffi_func :cybertrain_sqlite_set_busy_handler, [:ptr, :ptr, :long], :int
+
+      # The console's sandbox (docs/design.md D217): with `on`, preparing a
+      # COMMIT, an END or a ROLLBACK (not ROLLBACK TO a savepoint, which is
+      # SQLITE_SAVEPOINT) fails with SQLITE_AUTH. SQLite's own parser tells
+      # them apart, so no spelling gets past it, and statements prepared
+      # before are prepared again. 22 is SQLITE_TRANSACTION, 1 SQLITE_DENY.
+      ffi_source <<~C
+        extern int sqlite3_set_authorizer(void *db,
+          int (*cb)(void *, int, const char *, const char *, const char *, const char *), void *arg);
+        static int cybertrain_sandbox_authorizer(void *arg, int action, const char *a, const char *b,
+                                                 const char *c, const char *d) {
+          (void)arg; (void)b; (void)c; (void)d;
+          return action == 22 && a && (a[0] == 'C' || a[0] == 'R') ? 1 : 0;
+        }
+        int cybertrain_sqlite_sandbox(void *db, int on) {
+          return sqlite3_set_authorizer(db, on ? cybertrain_sandbox_authorizer : 0, 0);
+        }
+      C
+      ffi_func :cybertrain_sqlite_sandbox, [:ptr, :int], :int
       ffi_func :cybertrain_sqlite_busy_again, [:ptr], :int
       ffi_func :cybertrain_sqlite_busy_end, [:ptr], :int
       ffi_func :cybertrain_sqlite_busy_switch, [:ptr, :int, :int], :int
@@ -352,6 +371,7 @@ module Cybertrain
 
       ffi_const :OK, 0
       ffi_const :BUSY, 5
+      ffi_const :AUTH, 23 # an authorizer refused the statement
       ffi_const :ROW, 100
       ffi_const :DONE, 101
       # Extended result codes of SQLITE_CONSTRAINT (19): code | (n << 8).

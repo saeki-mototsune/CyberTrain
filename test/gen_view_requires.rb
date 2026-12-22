@@ -10,10 +10,11 @@ require "cybertrain/generator"
 # a `<%# %>` tag, after a receiver or as a `name:` key is not a call.
 
 ROOT = Dir.mktmpdir("cybertrain-gen-view-requires")
-DIRS = ["bin", "app", "app/views", "app/views/articles", "app/components"]
+DIRS = ["bin", "app", "app/views", "app/views/articles", "app/components", "app/controllers"]
 DIRS.each { |d| Dir.mkdir("#{ROOT}/#{d}") }
 FILES = ["spin.toml", "bin/shop.rb", "app/views/articles/show.html.erb", "app/views/articles/index.html.erb",
-         "app/components/feed_component.html.erb"]
+         "app/components/feed_component.html.erb",
+         "app/controllers/sessions_controller.rb"]
 
 at_exit do
   FILES.each { |f| File.delete("#{ROOT}/#{f}") if File.exist?("#{ROOT}/#{f}") }
@@ -67,6 +68,18 @@ end
 test "a commented-out line does not count" do
   write_bin("require \"cybertrain/core\"\n# require \"cybertrain/streams\"\n")
   assert_equal 2, Cybertrain::Gen::ViewRequires.problems(ROOT).size
+end
+
+test "a controller's rate_limit without cybertrain/rate_limit is refused" do
+  write_bin("require \"cybertrain/core\"\nrequire \"cybertrain/streams\"\n")
+  File.write("#{ROOT}/app/controllers/sessions_controller.rb",
+             "class SessionsController < ApplicationController\n  # rate_limit to: 1, within: 1\n" \
+             "  rate_limit to: 10, within: 180, only: :create\n\n  def rate_limit_text = \"rate_limit to: 1\"\nend\n")
+  assert_equal "app/controllers/sessions_controller.rb:3: rate_limit needs require \"cybertrain/rate_limit\" in bin/shop.rb",
+               Cybertrain::Gen::ViewRequires.problems(ROOT).join("\n")
+  assert_equal 1, Cybertrain::Gen::Runner.run(ROOT, [])
+  write_bin("require \"cybertrain/core\"\nrequire \"cybertrain/streams\"\nrequire \"cybertrain/rate_limit\"\n")
+  assert_equal 0, Cybertrain::Gen::ViewRequires.problems(ROOT).size
 end
 
 test "with no bin/NAME.rb nothing is refused" do

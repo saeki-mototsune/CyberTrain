@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: ffb2c7356d9ee2b35bfd8f4e9b261c169982ceb357c3fa0939f548e268b7aa0b
+source_sha256: 7858c69dfa7bb78d4b33d892e04ae349a825f93fb7fe51a74d3836a840f0acd5
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -735,7 +735,7 @@ UserMailer.welcome(user).deliver_now
   передают их дальше.
 - **Что делает gen.** Rails отвечает на `UserMailer.welcome` через
   `method_missing`; здесь `spin run gen`
-  читает `app/mailers` как текст и пишет `gen/mailers.rb`: для каждого класса
+  читает `app/mailers` как текст ([Что читает генератор](how-it-works.md#what-the-generator-reads)) и пишет `gen/mailers.rb`: для каждого класса
   методы класса `UserMailer.welcome(...)` и `UserMailer.with(...)`,
   каталог представлений, макет, отправителя и переменные экземпляра, которые
   читают представления. Действие не может называться так же, как метод

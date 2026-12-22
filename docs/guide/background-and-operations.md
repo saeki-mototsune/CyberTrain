@@ -86,10 +86,10 @@ writes a class file and a test for it.
   no retry policy and no rescue, and returns `nil`: a test's shape.
 - **The class body.** Every job class defines `perform(args)` (the generator
   refuses one that neither defines nor inherits it). `retry_on`,
-  `discard_on` and `limits_concurrency` are read as text, one per line with
+  `discard_on` and `limits_concurrency` are read as text ([What the generator reads](how-it-works.md#what-the-generator-reads)), one per line with
   literal values (an Integer or `:polynomially_longer` for `wait:`, an
   Integer for `attempts:` and `to:`, a quoted String for `key:`); a block,
-  a lambda, `5.minutes`, a hashrocket or a trailing comment stops `spin run
+  a lambda, `5.minutes` or a hashrocket stops `spin run
   gen` with the file, the line and what to write instead.
 - **Which exception classes.** A `retry_on` or `discard_on` names a class
   the program defines before the job: a core class (`ArgumentError`,
@@ -536,7 +536,49 @@ true
 - A line that does not parse prints its error, a line that raises prints
   `Class: message`, and the prompt comes back. A binary value prints as
   `<N bytes>`.
-- Writes are real. In production the console says so in a banner first.
+- Writes are real, and in production the console says so in a banner first;
+  [`--sandbox`](#the-sandbox) rolls them back on exit.
+
+### The sandbox
+
+With `--sandbox` (or `-s`), as Rails' console has it, `./<app> console` and
+`cybertrain console` run in one database transaction, held open from the
+first line to the last and rolled back when you leave: with `exit`, Ctrl-D or
+Ctrl-C, or because the process was killed.
+
+```console
+$ ./blog console --sandbox
+Cybertrain console (production, sandbox). Type help for commands, exit to quit.
+Any modifications you make will be rolled back on exit.
+>> Article.find(1).update(title: "Only a try")
+true
+>> sql "COMMIT"
+Cybertrain::DB::Error: refused in the console's sandbox: it would end the transaction that is rolled back on exit (sql: COMMIT)
+```
+
+- A `transaction` inside it is a savepoint: `DB::Rollback` undoes its writes
+  only, and `after_commit` callbacks run at its end, as they do outside a
+  sandbox. A line that raises leaves the sandbox open.
+- What would end the transaction is refused: `COMMIT`, `ROLLBACK`, a second
+  `DB.connect`, a query from another thread. MySQL commits by itself at DDL
+  and many other statements, so there the sandbox runs only queries,
+  `INSERT`, `UPDATE`, `DELETE`, `REPLACE` and savepoints. If the database rolls
+  the transaction back itself (a deadlock, a full disk) or the connection is
+  lost, nothing was committed and every later query raises; start the console
+  again.
+- **Only the application's database connection is protected.** Mail sent at
+  once, HTTP requests, files (an attachment stored or purged) and a job run
+  with `perform_now` are real. A job enqueued with `perform_later`, or mail
+  with `deliver_later`, goes away with the transaction and never runs. A
+  program you start from the Ruby console, and a connection you open yourself
+  (`DB::Connection.new`), write for real, and so do MySQL tables whose engine
+  has no transactions (MyISAM).
+- It holds its locks until you leave. On SQLite, after its first write, every
+  other process's writes fail with `database is locked`, so do not leave one
+  open beside a running server. If another process writes between the
+  sandbox's first read and its first write, that write fails with the same
+  message: leave and start again. On MySQL, the rows it changed stay locked
+  against other writes, and the tables it read against `ALTER TABLE`.
 
 ### A Ruby console in development
 
@@ -563,7 +605,8 @@ irb(main):002> Article.first.update(title: "Hello again")
   compiled `./<app> console` above stays the console of a deployed binary.
 - The code is interpreted: the compiled program is the reference, and a
   method the interpreter does not support raises where the binary would not.
-- Writes are real, as above.
+- Writes are real, as above, unless you start it with
+  [`--sandbox`](#the-sandbox).
 
 `./<app> dbconsole` opens the `sqlite3` shell on the configured database
 (`CYBERTRAIN_DATABASE`), as Rails' `dbconsole` does; it needs the `sqlite3`
@@ -679,7 +722,10 @@ SQLite's: on MySQL, `db backup` and `db vacuum` exit with status 2 (use
 file uploads also keeps their bytes under its upload root
 (`upload_root`, `storage/uploads/` by default): back that directory up and
 restore it together with the database, or restored records point at missing
-files ([Add a cover image](advanced-tutorial.md#attachments)).
+files ([Add a cover image](advanced-tutorial.md#attachments)). To
+[`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to), the
+files uploaded after a restored backup was made are orphans: restore both
+before it runs again.
 
 **Backups.** `./<app> db backup PATH` writes a consistent copy of the
 configured database (`CYBERTRAIN_DATABASE`) while the server keeps running:

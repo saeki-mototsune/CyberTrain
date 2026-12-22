@@ -1,0 +1,12 @@
+ok   no origin by default; CYBERTRAIN_FILES_ORIGIN sets one and its host is accepted
+ok   an origin that is not http(s)://host[:port] stops the boot
+ok   an origin on a host of the application, or http under force_ssl, stops the boot
+ok   a token round-trips, and a changed or expired one does not verify
+ok   redirect_to_blob without an origin sends the file, as send_blob
+ok   redirect_to_blob with an origin answers a signed URL there, good for five minutes
+ok   the bytes decide the type: a page stored as an image is a download
+ok   a file there has an ETag and byte ranges, as send_blob's (D193)
+ok   the files host answers nothing of the application, and never a cookie
+ok   the host check accepts the files host, and force_ssl redirects it to https
+ok   a token does not reach the request log
+11 tests, 189 assertions, 0 failures

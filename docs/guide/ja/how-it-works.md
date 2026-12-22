@@ -1,5 +1,5 @@
 ---
-source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -30,6 +30,60 @@ description: "CyberTrain のアプリがどうビルドされ動くか。ビル�
 
 `gen/` は gitignore せずにコミットします：`spin build` と `spin test` には先に生成を行うフックがないため、チェックインされた出力がそのままコンパイルできるものでなければなりません。`cybertrain new` が書き出す CI のワークフローは `spin run gen -- --check` を実行します。これは何も書き込まず、古くなっているファイルをひとつずつ挙げて失敗するので、古い生成コードがマージされることはありません。
 
+### ジェネレーターが読むもの
+
+gen はアプリケーションのファイルをテキストとして読み、実行はしません。各ファイルで探すのは下の表の宣言です。それ以外は普通の Ruby で、Spinel がコンパイルし、gen は手を触れません。コメント、String、Regexp、ヒアドキュメントの中にあるものは宣言ではありません。
+
+| 場所 | gen が読むもの | 複数行にわたれるか |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`、`after_action`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、コンサーンの `include`、メソッドの中のすべての `@x =`（多重代入の各変数を含む） | `include` 以外は可 |
+| `app/controllers/concerns`、`app/models/concerns` | include する側のクラスの宣言を書いた `included do` ブロック、`class_methods do` ブロック、メソッド | クラスの場合と同じ |
+| `app/models/*.rb` | 関連付け、`scope`、`enum`、`validates` とその仲間、`attribute` などクラスの直下のマクロ、引数のない公開の `def` | `validates` のみ可 |
+| `app/models/current.rb` | `attribute` | 可 |
+| `app/helpers/**/*.rb` | 公開の `def` とその引数 | 引数リストは可 |
+| `app/components/**/*.rb` | クラスの行（`Cybertrain::Component` か `ApplicationComponent` を直接継承するもの）、公開の `def`、`initialize` のキーワード、`@x =` | 引数リストは可 |
+| `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不可 |
+| `app/mailers/**/*.rb` | `default from:`、`layout`、公開の `def`、`@x =` | 不可 |
+| `app/mailboxes/**/*.rb` | トップレベルのクラスの中に 2 つの空白で字下げした `routing`、`before_processing`、`after_processing` | 不可 |
+
+宣言は次のように書きます：
+
+- クラスの直下で、独立した行の先頭から始めます。`;` のあと、`class` の行、`each` のブロックの中には書けません。うしろにコメントを付けられます。
+- 名前は Symbol でそのまま書きます。String、定数、`*NAMES`、`%i[...]` で代えることはできません。`validates` はそれらも受け付けますが、gen が属性の名前を必要とする場合（`uniqueness:`、`confirmation:`、`acceptance:`）は除きます。
+- 表で許されているものは、行をカンマで終えるか括弧を開いたままにすると、次の行に続けられます。
+- まわりのコードは普段どおりに字下げします。gen は、クラス、モジュール、メソッドを開いた行と同じ字下げにある最初の `end` を、その終わりとみなします。
+- 1 つのファイルに置くコントローラー、コンポーネント、モデルは 1 つです。モデルは `app/models` の直下に置き、その下のディレクトリには置きません。何も宣言しないクラスは同じファイルに並べられます。
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # コメントを付けられる
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+別の書き方をした宣言があると `spin run gen` は止まり、その場所と、どう書くかを示します：
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+正しい Ruby でも、gen に見える以上の意味を持つものがあります。次のものは報告されません：
+
+- `if` の中の宣言や、うしろに `if` を付けた宣言は、条件にかかわらず読まれます。
+- `def` のあとの `private :name` は、メソッドをビューから隠しません。`private def name` か、上の行に置いた `private` なら隠れます。
+- `@x` への代入によらずに設定したインスタンス変数（`instance_variable_set`、`attr_writer`）は、ビューに届きません。
+- 自分で書いたクラスメソッドから呼んだ `helper_method` や `layout` は、何もしません。
+
 ## サブシステム
 
 Spinel は、プログラムが require したすべてのファイルを解析し、このプログラム全体の解析がどのビルドでも大部分を占めます。そのため、アプリが使わないかもしれないフレームワークの部分は分かれていて、Rails の `config/application.rb` が railtie を並べるように、`bin/<app>.rb` が使うものを指定します：
@@ -53,11 +107,11 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 
 `HttpClient` と `WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで `https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（メーラーには不要です）（[メールを送る](external-services.md#sending-e-mail)）。
 
-足りない行は、アプリが動く前に見つかります：
+行が足りないと次のようになります：
 
 <!-- list: points -->
-- 足りないサブシステムを名指しする Ruby コード（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`、`rate_limit to:`）はコンパイルできません。エラーは定数またはメソッドを名指しし、上の表がその行を示します。
-- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。
+- 足りないサブシステムを名指しする Ruby コード（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）はコンパイルでき、そこに届いたときに `NameError` を発生させます。コンパイラーも `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)` と表示します。どちらも定数を名指しし、上の表がその行を示します。
+- サブシステムのヘルパーを呼ぶビューは、`spin run gen`（と `spin run gen -- --check`）を終了ステータス 1 で止めます：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。それでもレンダリングされたテンプレートは `undefined helper 'turbo_stream_from'` を発生させます。`cybertrain/rate_limit` のないコントローラーの `rate_limit` の行も、同じように gen を止めます。
 - `./<app> worker`、`./<app> jobs`、`./<app> feeds` は、たとえば `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` と表示して 1 で終了します。
 - `/up` は読み込まれたものについてだけ報告します：ジョブがなければワーカーの停滞を、フィードがなければフィードの停滞を見ません。
 - テレメトリーの送信側の行がないまま DSN を設定すると、起動を拒みます：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。エラーレポーター自体、そのサブスクライバー、ログのリクエスト ID はコアにあります。
@@ -68,7 +122,7 @@ gen は `bin/<app>.rb` をテキストとして読み、そこに書かれた `r
 
 gen が見つけないケースが 2 つあります：`cybertrain/jobs` なしで `config/routes.rb` に書いた `jobs_page` の行は、gen のメッセージではなく生成されたコントローラーのコンパイルエラーになります。また、`retry_on` や `discard_on` が `Cybertrain::Mailer` のエラーを名指しするジョブがあると、生成される `gen/app.rb` が自分で `cybertrain/mailer` を require します。
 
-テストはこれらの行では削られません：`cybertrain test` がコンパイルするプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が何を require していても `cybertrain`、つまりすべてのサブシステムとテレメトリーの送信側を require します。そのため `perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver` はどのアプリケーションでも使え、`cybertrain/core` のアプリケーションはすべてのサブシステムとともにテストをコンパイルし、行のないサブシステムを名指しするコードはテストを通って `spin build` で止まります（[アプリをテストする](testing.md)）。
+テストも同じ行で削られます：`cybertrain test` がコンパイルするプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が require しているものと、そのサブシステムのテストヘルパー（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）を require します。行のないサブシステムを名指しするコードに届いたテストは失敗し、行のないテストヘルパーは名前を挙げて拒否されます（[テストを実行する](testing.md#running-the-tests)）。
 
 ## ビューは解釈される
 

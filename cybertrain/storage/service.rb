@@ -10,7 +10,9 @@
 #
 # A service answers upload_bytes / download_bytes / delete_bytes for a key, the service_name written
 # to a new blob's service_name, and the URL the blob endpoint redirects to
-# ("" when the application serves the bytes itself, as from the disk).
+# ("" when the application serves the bytes itself, as from the disk without
+# a Config#files_origin).
+require "cybertrain/file_url"
 
 module Cybertrain
   module Storage
@@ -77,6 +79,12 @@ module Cybertrain
       def download_bytes(key) = Storage.read_file(key)
 
       def delete_bytes(key) = Storage.delete_file(key)
+
+      # A signed URL on Config#files_origin (FileUrl, D195), good for five
+      # minutes; "" without one, and the application sends the bytes.
+      def redirect_url(blob, disposition, filename)
+        FileUrl.signed_url("storage", blob.key, disposition, filename)
+      end
 
       # The application's own PUT path with a signed token
       # (Storage.receive_disk_upload), good for DIRECT_UPLOAD_EXPIRES_IN.

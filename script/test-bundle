@@ -98,8 +98,9 @@ GENERATOR_KEY = "@generator"
 REFUSED_GLOBALS = %i[$0 $PROGRAM_NAME].freeze
 REFUSED_TOP_CALLS = %i[include extend prepend using private public module_function].freeze
 # Libraries whose loading changes every test of the program it is in: they
-# register reset hooks that run before each test (cybertrain/test_help).
-PROGRAM_WIDE = { "cybertrain/test_help" => "registers reset hooks that would run before every bundled test" }.freeze
+# register reset hooks that run before each test (cybertrain/test_help and
+# the subsystems' cybertrain/test_help/<line>).
+PROGRAM_WIDE = %r{\Acybertrain/test_help(/|\z)}
 
 class Refusal < StandardError
   attr_reader :path, :line
@@ -362,8 +363,8 @@ def cut(path, src, bundle_dir: BUILD)
       arg = node.arguments&.arguments&.first
       raise Refusal.new(path, first, "#{node.name} takes a string literal here") unless arg.is_a?(Prism::StringNode)
 
-      if node.name == :require && PROGRAM_WIDE.key?(arg.unescaped)
-        raise Refusal.new(path, first, "#{arg.unescaped} #{PROGRAM_WIDE[arg.unescaped]}")
+      if node.name == :require && arg.unescaped.match?(PROGRAM_WIDE)
+        raise Refusal.new(path, first, "#{arg.unescaped} registers reset hooks that would run before every bundled test")
       end
       requires << if node.name == :require
                     "require #{arg.unescaped.inspect}"
@@ -926,6 +927,7 @@ def self_test
   check.call("module class constant from a local refused", refused.call("r = :x\nPt = Struct.new(r)\n", /Pt is set as the program loads, so it cannot read the local variable r/))
   check.call("module class constant calling a later method refused", refused.call("Pt = Struct.new(mk)\ndef mk = :x\n", /cannot call mk/))
   check.call("test_help refused", refused.call("require \"cybertrain/test_help\"\n", /reset hooks/))
+  check.call("test_help/all refused", refused.call("require \"cybertrain/test_help/all\"\n", /reset hooks/))
   check.call("constant ||= refused", refused.call("LIMIT ||= 3\n", /constant assigned below/))
   check.call("constant in a block refused", refused.call("[1].each { X = 1 }\n", /constant assigned below/))
   check.call("nested require_relative refused", refused.call("if true\n  require_relative \"x\"\nend\n", /require_relative below/))

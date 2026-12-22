@@ -114,6 +114,8 @@ end
 
 class Poster < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "posters"
   def self.column_names = ["id", "url", "showable_type", "showable_id"]
@@ -160,12 +162,6 @@ class Poster < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Poster.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @url = Cybertrain::Cast.str(row["url"])
@@ -204,11 +200,6 @@ class Poster < Cybertrain::Model
     when :showable then self.showable = value
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -341,6 +332,7 @@ class Poster < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "url"
       @url = @url__was
@@ -380,18 +372,6 @@ class Poster < Cybertrain::Model
   end
 
   def self.all = PosterRelation.new("posters")
-
-  def self.create(attrs = {})
-    rec = Poster.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Poster.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

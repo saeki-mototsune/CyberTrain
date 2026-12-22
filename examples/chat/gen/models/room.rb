@@ -209,6 +209,8 @@ end
 
 class Room < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "rooms"
   def self.column_names = ["id", "name", "kind", "messages_count", "last_message_at", "created_at", "updated_at"]
@@ -277,20 +279,17 @@ class Room < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Room.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str(row["name"])
     @kind = Cybertrain::Cast.str(row["kind"])
     @messages_count = Cybertrain::Cast.int(row["messages_count"])
     @last_message_at = Cybertrain::Cast.time_or_nil(row["last_message_at"])
+    unreadable_cell__cast("last_message_at", row["last_message_at"]) if @last_message_at.nil?
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @name__was = @name
@@ -330,17 +329,18 @@ class Room < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str(value)
     when :kind then @kind = Cybertrain::Cast.str(value)
     when :messages_count then @messages_count = Cybertrain::Cast.int(value)
-    when :last_message_at then @last_message_at = Cybertrain::Cast.time_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :last_message_at
+      @last_message_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("last_message_at", @last_message_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :user_ids then assign_user_ids__assoc(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -551,6 +551,7 @@ class Room < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "name"
       @name = @name__was
@@ -600,18 +601,6 @@ class Room < Cybertrain::Model
 
   def self.all = RoomRelation.new("rooms")
   def self.ordered = all.ordered
-
-  def self.create(attrs = {})
-    rec = Room.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Room.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

@@ -21,15 +21,16 @@ require "cybertrain/cli/toolchain"
 module Cybertrain
   module CLI
     module Console
-      USAGE = "usage: cybertrain console"
+      USAGE = "usage: cybertrain console [--sandbox]"
 
       # The file Fluxpinel requires before bin/NAME.rb.
       BOOT = "cybertrain/console/fluxpinel"
 
       # Runs the console for the application `name` in root; the exit code.
-      # args are the words after `console`, which take none.
+      # args are the words after `console`: nothing, or --sandbox (-s),
+      # which bin/NAME.rb's console command takes (Main.run_console).
       def self.run(root, name, args, runner = Build::Runner.new)
-        unless args.empty?
+        unless args.all? { |arg| arg == "--sandbox" || arg == "-s" }
           puts USAGE
           return 1
         end
@@ -45,7 +46,7 @@ module Cybertrain
           puts "error: `spin flags` named no directory for the framework"
           return 1
         end
-        command = "cd #{Shell.quote(root)} && #{command_line(fluxpinel, dirs, name)}"
+        command = "cd #{Shell.quote(root)} && #{command_line(fluxpinel, dirs, name, !args.empty?)}"
         pid = Process.spawn("/bin/sh", "-c", command)
         Process.wait(pid)
         TestCommand.exit_code($?)
@@ -80,8 +81,9 @@ module Cybertrain
       # @param fluxpinel [String]
       # @param dirs [Array<String>]
       # @param name [String]
+      # @param sandbox [Boolean]
       # @return [String]
-      def self.command_line(fluxpinel, dirs, name)
+      def self.command_line(fluxpinel, dirs, name, sandbox = false)
         words = Array.new(0) { "" }
         words << Shell.quote(fluxpinel)
         dirs.each { |dir| words << "-I#{Shell.quote(dir)}" }
@@ -89,6 +91,7 @@ module Cybertrain
         words << BOOT
         words << Shell.quote("bin/#{name}.rb")
         words << "console"
+        words << "--sandbox" if sandbox
         words.join(" ")
       end
     end

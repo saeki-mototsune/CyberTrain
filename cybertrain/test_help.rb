@@ -1,43 +1,34 @@
 # cybertrain/test_help -- what an application's test/test_helper.rb
 # requires (as Rails' rails/test_help): the harness and its assertions,
-# the request client, the job helpers, the views helper, the receivers'
-# base and the telemetry receiver (with its deprecated 0.5 names), the test base classes and the Time.now
-# override, and the reset hooks every test runs before its setup (step 3
-# of the order in cybertrain/test.rb).
+# the request client, the views helper, the HTTP receiver, the test base
+# classes and the Time.now override, and the reset hooks every test runs
+# before its setup (step 3 of the order in cybertrain/test.rb).
 #
-# It loads the helpers of every subsystem too (cybertrain/test/jobs,
-# test/mail, test/broadcasts, and rate_limit's reset), each in that
-# subsystem's file: the program that requires it, gen/tests.rb, requires
-# all of cybertrain whatever bin/<app>.rb requires (docs/design.md D85).
+# It names no optional subsystem (script/check-core-closure): the helpers
+# that need one are in cybertrain/test_help/<line>, one file for each
+# require line of bin/<app>.rb that has any, and gen/tests.rb requires those
+# of the lines the application has (Gen::TestRequires, docs/design.md
+# D219). A program that is not gen/tests.rb requires them itself, or
+# cybertrain/test_help/all.
 #
-# The reset hooks run before each test's setup in the order registered
-# below.
+# The reset hooks run before each test's setup in the order registered.
 require "cybertrain/test"
 require "cybertrain/test/client"
-require "cybertrain/test/jobs"
 require "cybertrain/test/views"
-require "cybertrain/test/receiver"
-require "cybertrain/test/telemetry_receiver"
+require "cybertrain/test/http_receiver"
 require "cybertrain/test/test_case"
 require "cybertrain/test/time_now"
-require "cybertrain/rate_limit"
 require "cybertrain/i18n"
 require "cybertrain/test/integration"
 require "cybertrain/error_reporter"
 require "cybertrain/test/database"
 require "cybertrain/test/select"
-require "cybertrain/test/mail"
-require "cybertrain/test/broadcasts"
 
 module Cybertrain
   module Test
     # The framework's reset hooks, each a lambda created in a method (rule
     # 82) and registered once with Test.on_reset.
     module Help
-      # The in-memory rate-limit counters (and the cache's rate-limit rows
-      # when a limiter counts there).
-      def self.rate_limit_reset = -> { Cybertrain::RateLimit.reset_all! }
-
       # Every test starts at the default locale. (An assignment answers its
       # right-hand side, so the lambda ends in nil as the other hooks do.)
       def self.locale_reset
@@ -56,22 +47,9 @@ module Cybertrain
           nil
         }
       end
-
-      # The mail stored by the delivery method :test (Mailer.deliveries).
-      def self.deliveries_reset
-        -> {
-          Cybertrain::Mailer.deliveries.clear
-          nil
-        }
-      end
     end
   end
 end
 
-Cybertrain::Test.on_reset(Cybertrain::Test::Help.rate_limit_reset)
 Cybertrain::Test.on_reset(Cybertrain::Test::Help.locale_reset)
 Cybertrain::Test.on_reset(Cybertrain::Test::Help.error_reporter_reset)
-Cybertrain::Test.on_reset(Cybertrain::Test::Help.deliveries_reset)
-# The messages table's largest id when each test begins (what
-# assert_broadcasts without a block counts from).
-Cybertrain::Test.on_reset(Cybertrain::Test::Broadcasts.floor_reset)

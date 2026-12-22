@@ -20,6 +20,9 @@ module Cybertrain
     @generation = 0
 
     def self.connect(path, size: 4)
+      # Another pool would write outside the sandbox's transaction.
+      raise Error, "DB.connect is refused in the console's sandbox" if @sandbox
+
       disconnect
       @generation += 1
       @pool = Pool.new(path, size)
@@ -106,6 +109,16 @@ module Cybertrain
         with { |c| Dialect.prepare_test_transaction(c) }
         @test_tables_generation = @generation
       end
+      open_test_level(current)
+    end
+
+    # The held transaction itself: a connection of `current` checked out for
+    # this thread, a BEGIN on it, and the level the application's
+    # transactions are savepoints of. {begin_test_transaction}'s and
+    # {begin_sandbox}'s.
+    # @return [nil]
+    # @api private
+    def self.open_test_level(current)
       conn = current.checkout_transaction
       begin
         conn.begin!
@@ -147,6 +160,56 @@ module Cybertrain
       conn.abandon_transaction!
       current.checkin_transaction(conn)
       open
+    end
+
+    # --- the console's sandbox (docs/design.md D217) --------------------------
+    @sandbox = false
+
+    # Opens the transaction `console --sandbox` runs in: a transactional
+    # test's (D165), held by this thread until {end_sandbox}, and guarded,
+    # so that nothing this process sends to the database outlives it. The
+    # connection refuses what would end it (Connection#enter_sandbox!), the
+    # pool every other checkout (Pool#reserve!: another thread, or this one
+    # once the connection is lost), and {connect} a second pool. Unlike a
+    # test's, it does not first create the framework tables MySQL would
+    # commit: a sandbox leaves nothing behind.
+    # @return [nil]
+    # @raise [Cybertrain::DB::Error] when not connected, or when this thread
+    #   is inside a transaction
+    # @api private
+    def self.begin_sandbox
+      current = @pool
+      raise Error, "not connected: call Cybertrain::DB.connect first" if current.nil?
+      raise Error, "begin_sandbox: a transaction is already open" if @test_index >= 0 || current.held_index >= 0
+
+      open_test_level(current)
+      current.connection_at(@test_index).enter_sandbox!
+      current.reserve!
+      @sandbox = true
+      nil
+    end
+
+    # Rolls the sandbox's transaction back. The pool stays reserved, so what
+    # still runs until {disconnect} cannot write either.
+    # @return [nil]
+    # @api private
+    def self.end_sandbox
+      return nil unless @sandbox
+
+      current = @test_pool
+      unless current.nil? || @test_index < 0
+        current.connection_at(@test_index).leave_sandbox!
+        rollback_test_transaction
+      end
+      @sandbox = false
+      nil
+    end
+
+    # Whether the console's sandbox is on.
+    # @return [Boolean]
+    # @api private
+    def self.sandbox?
+      @sandbox
     end
 
     # Whether this thread is in a transactional test's transaction and in

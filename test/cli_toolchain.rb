@@ -479,6 +479,9 @@ test "console: the -I directories of spin flags, and the fluxpinel command line"
   assert_equal [], Cybertrain::CLI::Console.load_path("")
   assert_equal ["/home/a b/fw", "/app"], Cybertrain::CLI::Console.load_path("-I /home/a b/fw -O2 -I/app")
   puts Cybertrain::CLI::Console.command_line("/opt/fluxpinel", dirs, "blog")
+  puts Cybertrain::CLI::Console.command_line("/opt/fluxpinel", dirs, "blog", true)
+  # Any other word is refused before a fluxpinel is looked for.
+  assert_equal 1, Cybertrain::CLI::Console.run(".", "blog", ["--sandobx"])
 end
 
 Cybertrain::Test.run!

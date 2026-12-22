@@ -183,10 +183,11 @@ test "gen/tests.rb requires the adapter's entry and test bundle" do
   root = app_with_bin("require \"cybertrain\"\n")
   files = Cybertrain::Gen::TestScan.scan(root)
   sqlite = Cybertrain::Gen::TestsEmitter.emit(root, files, false)
-  assert_includes sqlite, "require \"cybertrain\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test/bundle\"\n"
+  assert_includes sqlite, "require \"cybertrain\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test_help/all\"\nrequire \"cybertrain/test/bundle\"\n"
   assert_nil sqlite.index("bundle_mysql")
+  root = app_with_bin("require \"cybertrain/mysql\"\n")
   mysql = Cybertrain::Gen::TestsEmitter.emit(root, files, false, Cybertrain::Gen::Dialect.for("mysql"))
-  assert_includes mysql, "require \"cybertrain/mysql\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test/bundle_mysql\"\n"
+  assert_includes mysql, "require \"cybertrain/mysql\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test_help/all\"\nrequire \"cybertrain/test/bundle_mysql\"\n"
   assert_nil mysql.index("require \"cybertrain\"\n")
 end
 
@@ -204,7 +205,7 @@ test "gen on a MySQL app writes its models, fixtures and test program for MySQL"
   assert_includes File.read("#{root}/gen/models/comment.rb"), "SELECT `post_id` FROM `comments` WHERE `id` = ?"
   assert_includes File.read("#{root}/gen/test/data.rb"), "INSERT INTO `posts` (`id`, `title`)"
   tests = File.read("#{root}/gen/tests.rb")
-  assert_includes tests, "require \"cybertrain/mysql\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test/bundle_mysql\"\n"
+  assert_includes tests, "require \"cybertrain/mysql\"\nrequire \"cybertrain/test_help\"\nrequire \"cybertrain/test_help/all\"\nrequire \"cybertrain/test/bundle_mysql\"\n"
 end
 
 test "the generated account test checks the refused deletion by the adapter's own error" do

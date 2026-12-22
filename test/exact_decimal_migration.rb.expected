@@ -1,0 +1,48 @@
+== 20261222000001 CreateExactInvoices: migrating
+done
+ok   create_table writes counts and a CHECK, and the dump declares the same columns
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 AddExactTax: migrating
+done
+== 20261222000002 AddExactTax: reverting
+done
+ok   add_column adds it to a table with rows, and rolls back
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 RenameExactFee: migrating
+done
+== 20261222000003 ExactTotalDefault: migrating
+done
+ok   rename_column keeps the CHECK, and a later rebuild knows it
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 ExactTotalDefault: migrating
+done
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 ExactFeeNotNull: migrating
+done
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 WidenExactFee: migrating
+done
+ok   a rebuild keeps the counts and the CHECKs: a default, a backfill, a wider precision
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 RescaleExactFee: migrating
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 DecimalToExact: migrating
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 ExactToInteger: migrating
+ok   a change that would read the stored numbers as others is refused, and changes nothing
+ok   a CHECK of the application's own still refuses a rebuild
+== 20261222000001 CreateExactInvoices: migrating
+done
+== 20261222000002 PriceToExact: migrating
+done
+ok   the guide's way from a decimal column: a new column, an UPDATE, a check
+ok   a cell that is not a count raises instead of being read as another value
+8 tests, 49 assertions, 0 failures

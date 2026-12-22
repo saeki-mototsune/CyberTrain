@@ -1,8 +1,10 @@
 require "cybertrain/cast"
+require "cybertrain/decimal_units"
 require "cybertrain/ident"
 require "cybertrain/db/base"
 require "cybertrain/pagination"
 require "cybertrain/clock"
+require "cybertrain/trace_sink"
 
 module Cybertrain
   # A lazily built SELECT over one table: nothing runs until a method that
@@ -182,18 +184,135 @@ module Cybertrain
       end
 
       column = "#{Relation.quote_ident(table)}.#{Relation.quote_ident(name)}"
+      scale = Relation.exact_scale_of(table, name)
       case value
       when nil then "#{column} IS NULL"
       when Array
         return "1 = 0" if value.empty?
 
-        value.each { |v| @binds << Cast.to_sql(v) }
+        value.each { |v| @binds << (scale >= 0 ? DecimalUnits.equal_bind(v, scale) : Cast.to_sql(v)) }
         "#{column} IN (#{Array.new(value.size) { "?" }.join(", ")})"
       when Hash then raise ArgumentError, "where: #{table}.#{name} takes a value, not a Hash"
       else
-        @binds << Cast.to_sql(value)
+        @binds << (scale >= 0 ? DecimalUnits.equal_bind(value, scale) : Cast.to_sql(value))
         "#{column} = ?"
       end
+    end
+
+    # The exact_decimal columns of every generated model (docs/design.md
+    # D187): "table.column" => scale. A registry, not a method of the
+    # generated class, because a condition can name a joined table's column.
+    # Filled while the model files load, read-only after.
+    EXACT_SCALES = { "" => 0 }
+    EXACT_SCALES.delete("")
+
+    # The line gen writes under a Relation for each exact_decimal column.
+    # @api private
+    def self.exact_decimal_column(table, name, scale)
+      EXACT_SCALES["#{table}.#{name}"] = scale
+      nil
+    end
+
+    # The scale of the exact_decimal column `name` of `table`, -1 when it
+    # is not one.
+    def self.exact_scale_of(table, name)
+      return -1 if EXACT_SCALES.empty?
+
+      key = "#{table}.#{name}"
+      EXACT_SCALES.key?(key) ? EXACT_SCALES[key].to_i : -1
+    end
+
+    # exact_scale_of a column of this relation's own table.
+    def exact_scale(name) = Relation.exact_scale_of(@table, name)
+
+    # exact_scale of a column that must be one.
+    def exact_scale!(method, column)
+      name = Key.string_of(column)
+      scale = exact_scale(name)
+      raise ArgumentError, "#{method}: #{name} is not an exact_decimal column of #{@table}" if scale < 0
+
+      scale
+    end
+
+    # Refuses `method` on an exact_decimal column: its cells are counts of
+    # the last decimal place, which the caller would read as the value.
+    def check_not_exact(method, name)
+      return nil if exact_scale(name) < 0
+
+      raise ArgumentError, "#{method} on an exact_decimal column (#{name}) is not supported: use where, where_between, " \
+                           "sum_decimal, minimum_decimal, maximum_decimal, sum_decimal_by or pluck_decimal"
+    end
+
+    # Refuses SQL text that names an exact_decimal column of this table or
+    # of one joined so far: `price > 10` would compare counts of the last
+    # decimal place with 10. Such SQL goes through Connection#execute, with
+    # ExactDecimal.to_units for its values.
+    def check_exact_sql(method, sql)
+      return nil if EXACT_SCALES.empty?
+
+      EXACT_SCALES.each_key do |key|
+        dot = key.index(".").to_i
+        table = key[0, dot].to_s
+        next unless table == @table || @join_tables.include?(table)
+
+        name = key[dot + 1, key.size - dot - 1].to_s
+        next unless Relation.sql_names?(sql, name)
+
+        raise ArgumentError, "#{method}: the SQL names #{key}, an exact_decimal column stored as a count of its last " \
+                             "decimal place; use where(#{name}: value) or where_between(:#{name}, from, to), or run " \
+                             "your own statement with Cybertrain::ExactDecimal.to_units"
+      end
+      nil
+    end
+
+    # Whether `name` stands in `sql` as a whole word, in any case (SQL
+    # names have none).
+    def self.sql_names?(sql, name)
+      text = sql.downcase
+      word = name.downcase
+      from = 0
+      while from < text.size
+        at = text.index(word, from)
+        return false if at.nil?
+
+        after = at + word.size
+        before_ok = at == 0 || !Relation.word_char?(text[at - 1, 1].to_s)
+        return true if before_ok && (after >= text.size || !Relation.word_char?(text[after, 1].to_s))
+
+        from = at + 1
+      end
+      false
+    end
+
+    def self.word_char?(ch)
+      (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9") || ch == "_"
+    end
+
+    # An ORDER BY text may name an exact_decimal column as a term of its
+    # own (`price DESC`): the counts sort as the values do. In an
+    # expression it is refused, as check_exact_sql does.
+    def check_exact_order(sql)
+      return nil if EXACT_SCALES.empty?
+
+      rest = Array.new(0) { "" }
+      sql.split(",").each { |term| rest << term unless Relation.plain_order_term?(term) }
+      check_exact_sql("order_sql", rest.join(","))
+    end
+
+    # `price`, `products.price DESC`, `` `price` ASC NULLS LAST ``.
+    def self.plain_order_term?(term)
+      words = term.strip.split(" ")
+      return false if words.empty?
+
+      column = words[0].to_s.delete("`").split(".").last.to_s
+      return false unless Ident.column?(column)
+
+      i = 1
+      while i < words.size
+        return false unless ["ASC", "DESC", "NULLS", "FIRST", "LAST"].include?(words[i].to_s.upcase)
+        i += 1
+      end
+      true
     end
 
     # where.not(hash): the terms add_where would write, ANDed and negated
@@ -269,13 +388,13 @@ module Cybertrain
 
       upper = exclude_end ? "<" : "<="
       if from.nil?
-        @binds << bind_for(name, to)
+        @binds << upper_bind(name, to, exclude_end)
         return "#{column} #{upper} ?"
       end
-      @binds << bind_for(name, from)
+      @binds << lower_bind(name, from)
       return "#{column} >= ?" if to.nil?
 
-      @binds << bind_for(name, to)
+      @binds << upper_bind(name, to, exclude_end)
       return "#{column} >= ? AND #{column} < ?" if exclude_end
 
       "#{column} BETWEEN ? AND ?"
@@ -301,12 +420,12 @@ module Cybertrain
       name = Key.string_of(column)
       unless from.nil?
         @wheres << "#{quoted} >= ?"
-        @binds << bind_for(name, from)
+        @binds << lower_bind(name, from)
       end
       unless to.nil?
         op = exclude_end ? "<" : "<="
         @wheres << "#{quoted} #{op} ?"
-        @binds << bind_for(name, to)
+        @binds << upper_bind(name, to, exclude_end)
       end
       nil
     end
@@ -449,6 +568,7 @@ module Cybertrain
     # developer's SQL, never request data; its values go in `binds`.
     def set_having_sql(sql, binds)
       drop_preloaded
+      check_exact_sql("having_sql", sql)
       @having = @having == "" ? "(#{sql})" : "#{@having} AND (#{sql})"
       binds.each do |v|
         case v
@@ -470,8 +590,8 @@ module Cybertrain
     end
 
     # The type of the column `name` (its SQL name, a String): one of
-    # `:integer`, `:float`, `:decimal`, `:boolean`, `:datetime`, `:date`,
-    # `:json`, `:binary`, `:string`, `:text`, or `:unknown` for a name that
+    # `:integer`, `:float`, `:decimal`, `:exact_decimal`, `:boolean`,
+    # `:datetime`, `:date`, `:json`, `:binary`, `:string`, `:text`, or `:unknown` for a name that
     # is not a column. The generated subclass answers from db/schema.rb;
     # here every name is unknown.
     # @param name [String]
@@ -534,11 +654,28 @@ module Cybertrain
       cell
     end
 
+    # The bind of `column >= ?`: bind_for's, except for an exact_decimal
+    # column, whose bound is rounded so that the same rows match
+    # (DecimalUnits.range_bind).
+    def lower_bind(name, value)
+      scale = exact_scale(name)
+      scale >= 0 ? DecimalUnits.range_bind(value, scale, :ceil) : bind_for(name, value)
+    end
+
+    # lower_bind for `column <= ?`, or `column < ?` with exclude_end.
+    def upper_bind(name, value, exclude_end)
+      scale = exact_scale(name)
+      scale >= 0 ? DecimalUnits.range_bind(value, scale, exclude_end ? :ceil : :floor) : bind_for(name, value)
+    end
+
     # The bind for `column = value`: the bytes of a binary column wrapped
     # in a {DB::Blob}, so SQLite compares BLOB to BLOB (a TEXT bind never
-    # equals the stored BLOB); a Blob as it is; anything else as
-    # {Cast.to_sql} writes it.
+    # equals the stored BLOB); a Blob as it is; an exact_decimal's count
+    # (DecimalUnits.equal_bind); anything else as {Cast.to_sql} writes it.
     def bind_for(column, value)
+      scale = exact_scale(column)
+      return DecimalUnits.equal_bind(value, scale) if scale >= 0
+
       value = enum_stored(column, value) if enum_column?(column)
       case value
       when DB::Blob then value
@@ -571,6 +708,7 @@ module Cybertrain
       when :integer then Cast.int_or_nil(v)
       when :float then Cast.float_or_nil(v)
       when :decimal then Cast.round_scale_or_nil(v, scale)
+      when :exact_decimal then DecimalUnits.stored(v, scale)
       when :boolean then Cast.to_sql(Cast.bool_or_nil(v))
       when :datetime then Cast.to_sql(Cast.time_or_nil(v))
       when :date then Cast.to_sql(Cast.date_or_nil(v))
@@ -594,6 +732,7 @@ module Cybertrain
           raise ArgumentError, "where: an Array bind is not expanded; use where(column: [...])"
         end
       end
+      check_exact_sql("where", sql)
       @wheres << "(#{sql})"
       binds.each { |v| @binds << Cast.to_sql(v) }
       nil
@@ -670,6 +809,7 @@ module Cybertrain
     # (`COALESCE(a, b)`); call `order_sql` with the reversed text yourself then.
     def add_order_sql(sql)
       drop_preloaded
+      check_exact_order(sql)
       @order = sql
       nil
     end
@@ -983,9 +1123,10 @@ module Cybertrain
     def rows
       sql = to_sql
       # A locking read (lock / FOR UPDATE) takes its lock on the primary.
-      return Cybertrain::DB.with { |c| c.execute_models(sql, @binds) } unless @lock.empty?
+      name = statement_name__sql("Load")
+      return Cybertrain::DB.with { |c| c.execute_models(sql, @binds, name) } unless @lock.empty?
 
-      Relation.select_models(sql, @binds)
+      Relation.select_models(sql, @binds, name)
     end
 
     # Counts the rows the relation would return: with a limit or offset the
@@ -1010,7 +1151,7 @@ module Cybertrain
             else
               select_sql("COUNT(*) AS n", "", -1, 0)
             end
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Count"))
       Cast.int(found[0]["n"])
     end
 
@@ -1025,7 +1166,7 @@ module Cybertrain
       # skip past every match: probe whole rows, as page does.
       probe = @distinct ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", 1, @offset)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       !found.empty?
     end
 
@@ -1044,7 +1185,7 @@ module Cybertrain
 
       sql = +"DELETE FROM #{Relation.quote_ident(@table)}"
       sql << write_scope_sql
-      Relation.execute_write(sql, @binds)
+      Relation.execute_write(sql, @binds, statement_name__sql("Delete All"))
     end
 
     # The first row by the relation's order (by id when it has none), from
@@ -1064,7 +1205,7 @@ module Cybertrain
       order = order_or_id
       if windowed?
         sql = select_sql(record_columns_sql, order, @limit, @offset)
-        found = Relation.select_rows(sql, @binds)
+        found = Relation.select_rows(sql, @binds, statement_name__sql("Load"))
         return found.empty? ? nil : found[found.size - 1]
       end
       pick_row(Relation.reverse_order(order), 0)
@@ -1101,7 +1242,7 @@ module Cybertrain
       # Under distinct, `SELECT DISTINCT 1` would be one row.
       probe = @distinct ? "#{OWN}*" : "1 AS one"
       sql = select_sql(probe, "", per + 1, skip)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Exists?"))
       @limit = per
       @offset = skip
       Page.new(n, per, found.size > per)
@@ -1122,21 +1263,33 @@ module Cybertrain
       nil
     end
 
+    # The model's class name; the generated subclass answers its own
+    # (TypedRelation).
+    # @api private
+    def record_class_name = ""
+
+    # What this relation's statement is called in a log record
+    # ({TraceSink.statement_name}): `Article Load`.
+    # @api private
+    def statement_name__sql(operation)
+      TraceSink.statement_name(record_class_name, operation)
+    end
+
     # The rows of a SELECT as Hashes of raw cells. On the replica inside
     # DB.connected_to(role: :reading) (DB.with_reading, D178).
-    def self.select_rows(sql, binds)
-      Cybertrain::DB.with_reading { |c| c.execute(sql, binds) }
+    def self.select_rows(sql, binds, statement_name)
+      Cybertrain::DB.with_reading { |c| c.execute(sql, binds, statement_name) }
     end
 
     # The rows of a SELECT for Model.from_row (Connection#execute_models).
-    def self.select_models(sql, binds)
-      Cybertrain::DB.with_reading { |c| c.execute_models(sql, binds) }
+    def self.select_models(sql, binds, statement_name)
+      Cybertrain::DB.with_reading { |c| c.execute_models(sql, binds, statement_name) }
     end
 
     # Runs an UPDATE, DELETE or INSERT and answers how many rows it changed.
-    def self.execute_write(sql, binds)
+    def self.execute_write(sql, binds, statement_name)
       Cybertrain::DB.with do |c|
-        c.execute(sql, binds)
+        c.execute(sql, binds, statement_name)
         c.changes
       end
     end
@@ -1194,6 +1347,7 @@ module Cybertrain
       drop_preloaded
       quoted = Relation.own_column("where_like", column)
       check_not_encrypted("where_like", Key.string_of(column))
+      check_not_exact("where_like", Key.string_of(column))
       escape = Cybertrain::DB::Dialect.relation_like_escape
       @wheres << "#{quoted} LIKE ?#{escape}"
       escaped = Cast.like_escape(text)
@@ -1222,10 +1376,11 @@ module Cybertrain
       table = Relation.quote_ident(@table)
       sql = +"UPDATE #{table} SET #{quoted} = #{quoted} + ?"
       binds = Cast.empty_binds
-      binds << Cast.to_sql(by)
+      scale = exact_scale(Key.string_of(column))
+      binds << (scale >= 0 ? DecimalUnits.exactly(by, scale, "increment: by:") : Cast.to_sql(by))
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
-      Relation.execute_write(sql, binds)
+      Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
     # Adds to counter columns of every matching row with one `UPDATE ...
@@ -1253,7 +1408,9 @@ module Cybertrain
         quoted = Relation.checked_column("update_counters", key)
         check_not_encrypted("update_counters", name)
         case value
-        when Integer then binds << value
+        when Integer
+          scale = exact_scale(name)
+          binds << (scale >= 0 ? DecimalUnits.exactly(value, scale, "update_counters") : value)
         else raise ArgumentError, "update_counters: #{name}: takes an Integer amount"
         end
         sets << "#{quoted} = COALESCE(#{quoted}, 0) + ?"
@@ -1277,7 +1434,7 @@ module Cybertrain
       sql = +"UPDATE #{table} SET #{sets.join(", ")}"
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
-      Relation.execute_write(sql, binds)
+      Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
     # The columns a `touch:` option names beside `updated_at`: none for
@@ -1329,6 +1486,8 @@ module Cybertrain
     def update_all_sql(sql, binds = [])
       raise ArgumentError, "update_all_sql: no SET list" if sql.strip.empty?
 
+      check_exact_sql("update_all_sql", sql)
+
       all = Cast.empty_binds
       binds.each do |v|
         case v
@@ -1343,7 +1502,7 @@ module Cybertrain
       text = +"UPDATE #{table} SET #{sql}"
       text << write_scope_sql
       Relation.append_binds(all, @binds)
-      Relation.execute_write(text, all)
+      Relation.execute_write(text, all, statement_name__sql("Update All"))
     end
 
     # Sets each column to its value in every matching row with one
@@ -1393,7 +1552,7 @@ module Cybertrain
       sql = +"UPDATE #{table} SET #{set_list}"
       sql << write_scope_sql
       Relation.append_binds(binds, @binds)
-      Relation.execute_write(sql, binds)
+      Relation.execute_write(sql, binds, statement_name__sql("Update All"))
     end
 
     # The ids of the matching rows, in the relation's order (by id when it
@@ -1406,7 +1565,7 @@ module Cybertrain
       id = OWN + Relation.quote_ident("id")
       columns = "#{id} AS v"
       sql = select_sql(columns, order_or_id, @limit, @offset)
-      found = Relation.select_rows(sql, @binds)
+      found = Relation.select_rows(sql, @binds, statement_name__sql("Ids"))
       out = Array.new(0) { 0 }
       i = 0
       while i < found.size
@@ -1431,7 +1590,7 @@ module Cybertrain
       binds = Cast.empty_binds
       Relation.append_binds(binds, @binds)
       binds << after_id
-      Relation.select_models(sql, binds)
+      Relation.select_models(sql, binds, statement_name__sql("Load"))
     end
 
     private
@@ -1450,7 +1609,7 @@ module Cybertrain
 
     def pick_row(order, offset)
       sql = select_sql(record_columns_sql, order, 1, offset)
-      found = Relation.select_models(sql, @binds)
+      found = Relation.select_models(sql, @binds, statement_name__sql("Load"))
       found.empty? ? nil : found[0]
     end
 

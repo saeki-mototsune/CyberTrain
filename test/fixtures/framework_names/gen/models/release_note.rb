@@ -42,6 +42,8 @@ end
 
 class ReleaseNote < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "release_notes"
   def self.column_names = ["id", "request_id", "release"]
@@ -71,12 +73,6 @@ class ReleaseNote < Cybertrain::Model
     @release__was = @release
     @release__saved_was = @release__was
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = ReleaseNote.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -111,11 +107,6 @@ class ReleaseNote < Cybertrain::Model
     when :release then @release = Cybertrain::Cast.binary_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -222,6 +213,7 @@ class ReleaseNote < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "request_id"
       @request_id = @request_id__was
@@ -258,18 +250,6 @@ class ReleaseNote < Cybertrain::Model
   end
 
   def self.all = ReleaseNoteRelation.new("release_notes")
-
-  def self.create(attrs = {})
-    rec = ReleaseNote.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = ReleaseNote.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

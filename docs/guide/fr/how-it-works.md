@@ -1,5 +1,5 @@
 ---
-source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -32,6 +32,79 @@ Cette page explique comment une application CyberTrain est construite et exécut
 
 `gen/` est versionné, pas ignoré par git&nbsp;: `spin build` et `spin test` n’ont pas de hook pour générer d’abord, donc la sortie versionnée doit déjà être ce qui compile. Le workflow de CI qu’écrit `cybertrain new` lance `spin run gen -- --check`, qui n’écrit rien et échoue en nommant chaque fichier périmé&nbsp;: du code généré périmé ne peut donc pas être fusionné.
 
+### Ce que lit le générateur
+
+gen lit les fichiers de l’application comme du texte et ne les exécute jamais. Il
+y cherche les déclarations du tableau ci-dessous&nbsp;; tout le reste est du Ruby
+ordinaire, que Spinel compile et auquel gen ne touche pas. Rien de ce qui se
+trouve dans un commentaire, une String, une Regexp ou un heredoc n’est une
+déclaration.
+
+| Où | Ce que gen lit | Sur plusieurs lignes |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, l’`include` d’un concern, et chaque `@x =` dans une méthode, y compris chaque cible d’une affectation multiple | oui, sauf `include` |
+| `app/controllers/concerns`, `app/models/concerns` | le bloc `included do`, avec les déclarations de la classe qui l’inclut, le bloc `class_methods do` et les méthodes | comme dans la classe |
+| `app/models/*.rb` | les associations, `scope`, `enum`, `validates` et ses semblables, `attribute` et les autres macros de niveau classe, et les `def` publics sans paramètre | `validates` seulement |
+| `app/models/current.rb` | `attribute` | oui |
+| `app/helpers/**/*.rb` | les `def` publics et leurs paramètres | la liste des paramètres |
+| `app/components/**/*.rb` | la ligne de classe (une sous-classe directe de `Cybertrain::Component` ou d’`ApplicationComponent`), les `def` publics, les mots-clés d’`initialize` et `@x =` | la liste des paramètres |
+| `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | non |
+| `app/mailers/**/*.rb` | `default from:`, `layout`, les `def` publics et `@x =` | non |
+| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing`, dans une classe de premier niveau, indentés de deux espaces | non |
+
+Une déclaration s’écrit ainsi&nbsp;:
+
+- Elle commence une ligne à elle dans le corps de la classe&nbsp;: ni après un
+  `;`, ni sur la ligne `class`, ni dans le bloc d’un `each`. Un commentaire
+  peut la suivre.
+- Ses noms sont écrits en toutes lettres, en Symbol&nbsp;: ni String, ni
+  constante, ni `*NAMES`, ni `%i[...]` à leur place. `validates` les accepte
+  aussi, sauf quand gen a besoin du nom de l’attribut (`uniqueness:`,
+  `confirmation:`, `acceptance:`).
+- Là où le tableau le permet, elle continue à la ligne suivante si elle finit
+  par une virgule ou laisse une parenthèse ouverte.
+- Le code autour est indenté comme d’habitude. Pour gen, une classe, un module ou
+  une méthode finit au premier `end` à l’indentation de la ligne qui l’a ouvert.
+- Un fichier contient un contrôleur, un composant ou un modèle, et les modèles
+  sont dans `app/models` même, pas dans un répertoire en dessous. Des classes qui
+  ne déclarent rien peuvent se trouver à côté.
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # un commentaire peut suivre
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+`spin run gen` s’arrête à une déclaration écrite autrement, et dit où elle se
+trouve et quoi écrire&nbsp;:
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+Certains codes Ruby sont valides et veulent dire plus que ce que gen peut voir.
+Ils ne sont pas signalés&nbsp;:
+
+- Une déclaration sous un `if`, ou suivie d’un `if`, est lue quelle que soit la
+  condition.
+- `private :name` après un `def` ne cache pas la méthode aux vues&nbsp;;
+  `private def name`, ou `private` sur une ligne au-dessus, la cache.
+- Une variable d’instance définie sans affectation à `@x`
+  (`instance_variable_set`, un `attr_writer`) n’arrive pas à la vue.
+- `helper_method` ou `layout` appelés depuis une méthode de classe à vous ne font
+  rien.
+
 ## Sous-systèmes
 
 Spinel analyse chaque fichier qu’un programme requiert, et cette analyse du programme entier représente l’essentiel de chaque build. Les parties du framework qu’une application peut ne pas utiliser sont donc séparées, et `bin/<app>.rb` nomme celles qu’elle utilise, comme le `config/application.rb` de Rails liste les railties&nbsp;:
@@ -55,11 +128,11 @@ Chaque ligne se place après `require "cybertrain/core"` (`cybertrain/jobs` et `
 
 `cybertrain/net/tls`, la couche TLS de `HttpClient` et de `WebSocket`, n’est pas dans le tableau, et aucun générateur ne l’ajoute. `require "cybertrain"` la charge&nbsp;; une application sur `cybertrain/core` qui ouvre une URL `https://` ou `wss://` ajoute elle-même la ligne à `bin/<app>.rb` (le mailer n’en a pas besoin) ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 
-Une ligne manquante est détectée avant que l’application ne tourne&nbsp;:
+Ce que fait une ligne manquante&nbsp;:
 
 <!-- list: points -->
-- Du code Ruby qui nomme un sous-système manquant (`ReportJob.perform_later`, `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`, `rate_limit to:`) ne compile pas&nbsp;; l’erreur nomme la constante ou la méthode, et le tableau ci-dessus nomme sa ligne.
-- Une vue qui appelle un helper d’un sous-système arrête `spin run gen` (et `spin run gen -- --check`) avec le code de sortie 1&nbsp;: `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`. Un template rendu malgré tout lève `undefined helper 'turbo_stream_from'`.
+- Du code Ruby qui nomme un sous-système manquant (`ReportJob.perform_later`, `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`) compile, et lève `NameError` quand il est atteint&nbsp;; le compilateur affiche aussi `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`. Les deux nomment la constante, et le tableau ci-dessus nomme sa ligne.
+- Une vue qui appelle un helper d’un sous-système arrête `spin run gen` (et `spin run gen -- --check`) avec le code de sortie 1&nbsp;: `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`. Un template rendu malgré tout lève `undefined helper 'turbo_stream_from'`. Une ligne `rate_limit` d’un contrôleur sans `cybertrain/rate_limit` arrête gen de la même façon.
 - `./<app> worker`, `./<app> jobs` et `./<app> feeds` affichent par exemple `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` et sortent avec 1.
 - `/up` ne rend compte que de ce qui est chargé&nbsp;: pas de worker figé sans les jobs, pas de flux figé sans les feeds.
 - Un DSN défini sans la ligne de l’envoyeur de télémétrie fait refuser le démarrage&nbsp;: `error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`. Le rapporteur d’erreurs lui-même, ses abonnés et les identifiants de requête du journal sont dans le cœur.
@@ -70,7 +143,7 @@ Sans les jobs, le cache purge lui-même ses lignes expirées&nbsp;: la première
 
 Deux cas ne sont pas détectés par gen&nbsp;: une ligne `jobs_page` dans `config/routes.rb` sans `cybertrain/jobs` est une erreur de compilation du contrôleur généré plutôt que le message de gen, et un job dont le `retry_on` ou le `discard_on` nomme une erreur de `Cybertrain::Mailer` fait requérir `cybertrain/mailer` par le `gen/app.rb` généré lui-même.
 
-Les tests ne sont pas réduits par ces lignes&nbsp;: le programme que compile `cybertrain test` (`gen/tests.rb`) requiert `cybertrain`, tous les sous-systèmes, quoi que requière `bin/<app>.rb`, et l’envoyeur de télémétrie avec eux. Ainsi `perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` et `Test::TelemetryReceiver` fonctionnent dans toute application, une application sur `cybertrain/core` compile ses tests avec tous les sous-systèmes, et du code qui nomme un sous-système sans sa ligne passe ses tests et s'arrête à `spin build` ([Tester une application](testing.md)).
+Les tests sont réduits par les mêmes lignes&nbsp;: le programme que compile `cybertrain test` (`gen/tests.rb`) requiert ce que requiert `bin/<app>.rb`, et les aides de test de ces sous-systèmes (`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Un test qui atteint du code nommant un sous-système sans sa ligne échoue, et une aide de test sans sa ligne est refusée par son nom ([Exécuter les tests](testing.md#running-the-tests)).
 
 ## Les vues sont interprétées
 

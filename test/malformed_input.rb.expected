@@ -1,0 +1,14 @@
+ok   absent is nil, the empty string and white space; false, 0 and bad bytes are given
+ok   malformed_date?, malformed_time? and malformed_json? answer false for absent and for good values
+ok   a nullable column: a malformed value refuses the save and the row keeps its value
+ok   a nullable column: nil, the empty string and white space are NULL, as before
+ok   a NOT NULL column: blank is {} for json and can't be blank for a date; malformed is invalid
+ok   what is assigned next settles it: a value, a blank, the plain writer, restore and reload
+ok   save! raises MalformedInput, which rescue RecordInvalid takes; other failures stay RecordInvalid
+ok   the writes that skip validation store what they stored before
+ok   malformed request data is a 422 from save and a 400, not a 500, from create!
+ok   an unreadable cell reads as before, is named by unreadable_attribute? and logged once a column
+ok   NULL, a blank cell and a JSON array are not reported as damage
+ok   a save of another attribute leaves unreadable cells as they are, with partial updates and without
+ok   assigning a value repairs the cell; update_columns(nil) clears a nullable one
+13 tests, 138 assertions, 0 failures

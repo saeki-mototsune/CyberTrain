@@ -101,6 +101,8 @@ end
 
 class Note < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "notes"
   def self.column_names = ["id", "post_id", "text"]
@@ -135,12 +137,6 @@ class Note < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Note.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @post_id = Cybertrain::Cast.int_or_nil(row["post_id"])
@@ -173,11 +169,6 @@ class Note < Cybertrain::Model
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -284,6 +275,7 @@ class Note < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "post_id"
       @post_id = @post_id__was
@@ -320,18 +312,6 @@ class Note < Cybertrain::Model
   end
 
   def self.all = NoteRelation.new("notes")
-
-  def self.create(attrs = {})
-    rec = Note.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Note.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

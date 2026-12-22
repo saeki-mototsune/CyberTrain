@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 2d7e9159fcec3b7ae6d160b3163a53ea4b563010849d9f7b7c903c9813ff4c45
 ---
 # 升级
 
@@ -160,6 +160,42 @@ cybertrain build
 
 ## 从 0.6 到 0.7
 
+### 从 0.6：模型与数据库
+
+`date`、`datetime` 或 `json` 列无法读取的值，现在会以 “is invalid” 拒绝保存（[格式错误的值与空值](models.md#malformed-and-empty-values)）。0.6 对格式错误的日期或时间存入 NULL，对格式错误的 JSON 存入 `{}`，覆盖该行原来的值。空值（nil、`""`）的含义不变。需要检查的地方：
+
+1. 发送其他格式（`05/10/2026`）的表单和 API 客户端、赋给 date 列的 Time、赋给 datetime 列的 Date：`save` 现在返回 false，`save!` 和 `create!` 抛出 `Cybertrain::MalformedInput`，它是一种 `RecordInvalid`。你的测试会发现它们。要让某个属性保持 0.6 的结果，先转换该值（另外两种类型用 `Cast.time_or_nil` 和 `Cast.hash_or_nil`，作用相同）：
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. 对 NOT NULL 日期赋入不是日期的文本并期望 “can't be blank” 的测试：消息现在是 “is invalid”。空值时不变。
+3. 没有 precision 的 decimal 列以 “is not a number” 拒绝 Infinity 和 NaN。
+
+datetime 列现在能读取没有秒的文本（`2026-10-05T09:00`，整分钟时浏览器发送的形式）以及只有日期的文本；0.6 对两者都存入 NULL。
+
+无法读取的已存单元格仍像以前那样读取，现在每列会在日志中记录一行 `WARN`。要在 SQLite 上找出全部，对每个 date 和 json 列各运行一条查询：
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+关闭部分更新时（`Cybertrain::Model.partial_updates = false`），`save` 也不再替换这样的单元格；在不是对象的 json 文本上写入 `store_accessor` 的键会被拒绝，而 0.6 会替换该文本。
+
+### 从 0.6：gen 拒绝的声明
+
+`spin run gen` 现在遇到读不懂的声明会停下，并给出文件和行号；0.6 默默跳过了其中许多声明，于是回调、scope 或关联在 `gen/` 中缺失。消息会说明应该怎么写，接受的写法见[生成器读取什么](how-it-works.md#what-the-generator-reads)。应用中最可能出现的有：
+
+- 用 String、常量或 `%i[...]` 写的名称（`helper_method "page"`）；
+- `;` 之后的第二个声明，或 `each` 块里的声明；
+- 对 concern 写的 `include(Gate)` 或 `include Gate if ...`，以及 concern 中的 `included { ... }` 和 `module ClassMethods`；
+- 同一个文件中带有声明的第二个控制器、组件或模型，以及放在 `app/models` 下级目录中带有声明的模型；
+- 位于缩进与开始行不一致的 `end` 之后的声明。
+
+0.6 丢掉的声明，改写成 gen 能读取的形式后就会生效：请查看 `gen/` 的差异。有两处读取方式的变化没有消息：String、注释或 heredoc 里的 `@x = 1` 不再是视图变量，而 `@a, (@b, @c) = ...` 中的每个变量现在都是。
+
 ### 从 0.6：错误报告
 
 在 0.5.1 中，错误报告的发送器改为 spinel-telemetry，当时弃用的名字（[从 0.5.0：错误报告](#from-050-error-reports)）现在已被移除。当时就改掉它们的应用无需做任何事。查找还剩下的：
@@ -181,6 +217,16 @@ git grep -in sentry
 - 最需要留意的是环境变量，因为没有任何东西会拒绝旧变量：只设置了 `CYBERTRAIN_SENTRY_DSN` 时，应用照常启动，但不发送任何错误报告。请在生产环境读取它的每个地方改名：部署的机密（`config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）、主机自身的环境，以及 `.env`。`git grep` 看不到后两处。
 - 在 0.7 中，当旧变量已设置而 `telemetry_dsn` 为空时，除 test 环境外，启动时会在日志中写一条警告：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。日志不会写出变量的值。这条警告只保留一个次版本。
 - 在 Ruby 的名字中，只有已移除的 `require` 会使构建停止。方法和常量可以通过编译，使用它们的那一行在执行时抛出 `NoMethodError` 或 `NameError`：对 `config/app.rb` 中的 `c.sentry_dsn = ...` 来说，就是应用启动时。请直接搜索它们，不要等到出错。
+
+### 从 0.6：测试
+
+测试程序现在只 require `bin/<app>.rb` 所 require 的子系统，而 0.6 的测试程序 require 全部子系统。在基于 `cybertrain/core` 的应用中，如果测试执行到应用没有写那一行的子系统，现在会以 `NameError` 失败，使用其测试辅助方法的测试则会被 gen 拒绝：应用确实用到它时，请把那一行加到 `bin/<app>.rb` 和 `bin/db.rb`。基于 `cybertrain` 的应用以及 `test/test_helper.rb` 都无需改动（[运行测试](testing.md#running-the-tests)）。用 `cybertrain spin test` 运行、并用到作业、邮件、广播或遥测辅助方法的文件，要加上 `require "cybertrain/test_help/all"`。
+
+当 `bin/<app>.rb` 缺少 `require "cybertrain/rate_limit"` 时，gen 还会拒绝控制器中的 `rate_limit` 行：编译后的应用在那里什么也没有限制。请把这一行加到 `bin/<app>.rb` 和 `bin/db.rb`。
+
+### 从 0.6：收集端日志中的 SQL 语句
+
+只涉及设置了 `c.telemetry_logs` 的应用。模型执行的语句，其日志记录原来是 `Database query`，现在与 Rails 的 SDK 一样，末尾带上语句的名称：`Database query: Article Load`。名称也在属性 `statement_name` 中。你自己执行的 SQL、`insert_all`、`upsert_all` 和 `upsert` 仍是 `Database query`。如果已保存的搜索或告警比较的是整段正文，请改为匹配开头的 `Database query`（[日志、追踪与性能剖析](logs-and-errors.md#logs-traces-and-profiles)）。
 
 ## 从 0.5 到 0.6
 

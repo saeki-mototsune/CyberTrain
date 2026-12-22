@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のジョブと運用。再試行、every と cron のタスク、ジョブページ、worker と feeds のプロセス、キャッシュ、コンソール、Rake タスク、バックアップ、ヘルスチェック。"
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: 3fb8a0dd6b78d0e66549898bf1dd6b73e4917a840868c7025b4a9d08765ad5a5
 ---
 # バックグラウンド処理と運用
 
@@ -42,7 +42,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 - **`args`** は `perform_later` に渡した Hash で、JSON として保存され、`Hash<String, Object>` として読み戻されます。値は `Cybertrain::Cast.int(args["user_id"])`、`Cast.str`、`Cast.hash`、`Cast.array` で絞り込んでください。ジョブが受け取るのはこの Hash 1 つです。レコードではなく id を渡してください（Rails の勧めでもあります）。`perform_later` は Hash でないものには `ArgumentError` を出し、引数なしなら `{}` を送ります。
 - **キューに入れる。** `perform_later(args)`、`perform_at(time, args)`、`perform_in(seconds, args)` は行の id を返します。行の種類はクラス名です（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(args)` は、キューも再試行ポリシーも rescue もなしに、呼び出したスレッドで `perform` を実行し、`nil` を返します。テストに向いた形です。
-- **クラスの本体。** ジョブクラスはどれも `perform(args)` を定義します（定義も継承もしていないクラスはジェネレーターが拒否します）。`retry_on`、`discard_on`、`limits_concurrency` はテキストとして読まれ、1 行に 1 つ、リテラルの値で書きます（`wait:` には Integer か `:polynomially_longer`、`attempts:` と `to:` には Integer、`key:` には引用符で囲んだ String）。ブロック、ラムダ、`5.minutes`、ハッシュロケット、行末のコメントがあると、`spin run gen` はファイル、行、代わりに書くべきものを示して止まります。
+- **クラスの本体。** ジョブクラスはどれも `perform(args)` を定義します（定義も継承もしていないクラスはジェネレーターが拒否します）。`retry_on`、`discard_on`、`limits_concurrency` はテキストとして読まれ（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、1 行に 1 つ、リテラルの値で書きます（`wait:` には Integer か `:polynomially_longer`、`attempts:` と `to:` には Integer、`key:` には引用符で囲んだ String）。ブロック、ラムダ、`5.minutes`、ハッシュロケットがあると、`spin run gen` はファイル、行、代わりに書くべきものを示して止まります。
 - **どの例外クラスか。** `retry_on` や `discard_on` が挙げるのは、ジョブより前にプログラムが定義するクラスです：コアのクラス（`ArgumentError`、`KeyError` など）、名前を問わずフレームワークのどの例外クラスでも（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` など。一覧は `Gen::JobScan::FRAMEWORK_ERRORS` で、コアの外のものにはジェネレーターが必要な require を足します）、または `app/models/`、`app/jobs/application_job.rb`、ジョブ自身のファイルの行より上、あるいは `config/app.rb` が読み込むファイル（後述）で定義したアプリケーションのクラス。それ以外は、テストハーネスのクラスも含めて `spin run gen` を止めます。たとえば `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)` です：そのまま動かすと、こうした行はジョブが初めて失敗したときに `NameError` になるからです。examples/blog の `NotifyCommentJob` は、コメントが消えたジョブを破棄し、それ以外は再試行します：
 
   ```ruby
@@ -244,7 +244,26 @@ true
 - モデル名はそのリレーション（`Article`）で、`where`、`where_like`、`order`、`limit`、`offset`、`page`、`first`、`last`、`find`、`find_by`、`to_a`、`count`、`exists?`、`pluck_str` / `pluck_int` / `pluck_float`、`sum_int`、`count_by`、`delete_all`、`to_sql`、`create` が使えます。レコードには属性とメソッド、`update`、`save`、`destroy`、`reload`、`valid?`、`errors`、`attributes` があります。`help` がすべてを一覧にします。
 - `x = expr` は値を後の行のために取っておき、`_` は直前の値です。`sql "..."` は SQL を実行して行を表として出力し（セルの制御文字は `\e` や `\n` とエスケープするので、データが端末にエスケープシーケンスを送ることも表を崩すこともありません。NUL バイトを含む TEXT の値は、生の SQL で読むときと同じく、読み出しの時点で NUL のところで切れます。BLOB はすべてのバイトを保ちます）、`tables` はテーブルを一覧にし、`exit`、`quit`、Ctrl-D で終わります。
 - パースできない行はそのエラーを、例外を出した行は `Class: message` を出力し、プロンプトに戻ります。バイナリの値は `<N bytes>` と表示されます。
-- 書き込みは本物です。本番では、コンソールは最初にバナーでそう告げます。
+- 書き込みは本物で、本番では、コンソールは最初にバナーでそう告げます。[`--sandbox`](#the-sandbox) を付けると、終了時にロールバックします。
+
+### サンドボックス
+
+`--sandbox`（または `-s`）を付けると、Rails のコンソールと同じく、`./<app> console` と `cybertrain console` は 1 つのデータベーストランザクションの中で動きます。トランザクションは最初の行から最後の行まで開いたままで、終わるときにロールバックされます。`exit`、Ctrl-D、Ctrl-C で抜けた場合も、プロセスが強制終了された場合も同じです。
+
+```console
+$ ./blog console --sandbox
+Cybertrain console (production, sandbox). Type help for commands, exit to quit.
+Any modifications you make will be rolled back on exit.
+>> Article.find(1).update(title: "Only a try")
+true
+>> sql "COMMIT"
+Cybertrain::DB::Error: refused in the console's sandbox: it would end the transaction that is rolled back on exit (sql: COMMIT)
+```
+
+- その中の `transaction` はセーブポイントです。`DB::Rollback` はその中の書き込みだけを取り消し、`after_commit` コールバックは、サンドボックスの外と同じくその終わりに実行されます。例外を出した行があっても、サンドボックスは開いたままです。
+- トランザクションを終わらせるものは拒否します：`COMMIT`、`ROLLBACK`、2 つ目の `DB.connect`、別のスレッドからのクエリです。MySQL は DDL をはじめ多くの文で自動的にコミットするので、MySQL のサンドボックスが実行するのは、クエリ、`INSERT`、`UPDATE`、`DELETE`、`REPLACE`、セーブポイントだけです。データベース自身がトランザクションをロールバックした場合（デッドロック、ディスクの空き不足）や接続が失われた場合は、何もコミットされておらず、以後のクエリはすべて例外になります。コンソールを起動し直してください。
+- **保護されるのは、アプリケーションのデータベース接続だけです。** その場で送るメール、HTTP リクエスト、ファイル（添付ファイルの保存や削除）、`perform_now` で実行したジョブは本物です。`perform_later` で登録したジョブと `deliver_later` のメールは、トランザクションとともに消え、実行されません。Ruby コンソールから起動したプログラムと、自分で開いた接続（`DB::Connection.new`）は実際に書き込みます。トランザクションのないエンジン（MyISAM）の MySQL のテーブルも同じです。
+- ロックは終わるまで保持されます。SQLite では、最初の書き込みの後、ほかのプロセスの書き込みはすべて `database is locked` で失敗するので、動いているサーバーの横で開いたままにしないでください。サンドボックスの最初の読み込みと最初の書き込みの間に別のプロセスが書き込むと、その書き込みは同じメッセージで失敗します。抜けて起動し直してください。MySQL では、変更した行はほかの書き込みに対して、読んだテーブルは `ALTER TABLE` に対して、ロックされたままになります。
 
 ### 開発環境の Ruby コンソール
 
@@ -262,7 +281,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 - 初回は、固定された Spinel のリリースから Fluxpinel を `~/.cybertrain` にビルドします（Spinel 自体のあとで数分ほど）。`cybertrain setup --fluxpinel` で前もってビルドしておけます。`CYBERTRAIN_FLUXPINEL` で別の fluxpinel バイナリを指定できます。
 - アプリケーションのソースが必要なので、開発用のツールです。デプロイしたバイナリのコンソールは、引き続き上のコンパイル済みの `./<app> console` です。
 - コードはインタープリターで実行されます：基準はコンパイル済みのプログラムで、インタープリターが対応していないメソッドは、バイナリでは起きない例外を出します。
-- 書き込みは、上と同じく本物です。
+- [`--sandbox`](#the-sandbox) を付けて起動しない限り、書き込みは上と同じく本物です。
 
 `./<app> dbconsole` は、Rails の `dbconsole` と同じく、設定されたデータベース（`CYBERTRAIN_DATABASE`）で `sqlite3` のシェルを開きます。`sqlite3` コマンドがインストールされている必要があり、その終了ステータスをそのまま返します。MySQL では、代わりに `mysql` クライアントを開きます（[設定の「MySQL」](configuration.md#mysql)）。どちらのコマンドも、スケジューラー、ジョブ、フィードは始めません。
 
@@ -330,7 +349,7 @@ end
 
 ## 運用：バックアップ、VACUUM、ヘルスチェック
 
-デプロイしたアプリケーションのデータは 1 つの SQLite ファイルなので、バイナリはそうしたアプリケーションに必要な 3 つの運用ツールを備えています。この節は SQLite のものです：MySQL では、`db backup` と `db vacuum` はステータス 2 で終了し（`mysqldump` かプロバイダーのスナップショットを使ってください）、ヘルスチェックはサーバーで `SELECT 1` を実行します（[設定の「MySQL」](configuration.md#mysql)）。ファイルアップロードのあるアプリケーションは、そのバイト列もアップロードのルート（`upload_root`。デフォルトは `storage/uploads/`）の下に置きます：このディレクトリもデータベースと一緒にバックアップ・復元してください。そうしないと、復元したレコードが存在しないファイルを指すことになります（[カバー画像を追加する](advanced-tutorial.md#attachments)）。
+デプロイしたアプリケーションのデータは 1 つの SQLite ファイルなので、バイナリはそうしたアプリケーションに必要な 3 つの運用ツールを備えています。この節は SQLite のものです：MySQL では、`db backup` と `db vacuum` はステータス 2 で終了し（`mysqldump` かプロバイダーのスナップショットを使ってください）、ヘルスチェックはサーバーで `SELECT 1` を実行します（[設定の「MySQL」](configuration.md#mysql)）。ファイルアップロードのあるアプリケーションは、そのバイト列もアップロードのルート（`upload_root`。デフォルトは `storage/uploads/`）の下に置きます：このディレクトリもデータベースと一緒にバックアップ・復元してください。そうしないと、復元したレコードが存在しないファイルを指すことになります（[カバー画像を追加する](advanced-tutorial.md#attachments)）。[`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to) から見ると、復元したバックアップより後にアップロードされたファイルは参照のないファイルです：次に実行される前に、両方を復元してください。
 
 **バックアップ。** `./<app> db backup PATH` は、サーバーを動かしたまま、設定されたデータベース（`CYBERTRAIN_DATABASE`）の一貫したコピーを書き出します：SQLite の `VACUUM INTO`（3.27 以降。バイナリが確認します）が 1 つのスナップショットを読み、WAL のもとでは、その間もサーバーの書き込みは続きます。コピーは `PATH` の隣の一時ディレクトリ（モード 0700）に書き込まれ、そのファイルはモード 0600 に設定され（ファイルにはパスワードのダイジェストとセッションのトークンが含まれます）、fsync された後にはじめて `PATH` にリネームされます。そのため、失敗したり中断したりしたコピーが本来の名前で不完全なファイルを残すことはありません（一時ディレクトリは削除されます）。既存の `PATH` は、`--force` を渡さない限り拒否されます。データベース自体が書き込み先になることは決してなく、`:memory:` のデータベースがコピー元になることもありません。
 

@@ -280,8 +280,9 @@ change: 6. Explained and worked around: 10. Held: 11.
     The environment stays a Hash of polymorphic values, because what a template reads is decided by the
     controller, so generated code would not get fixed types. It would also
     add a second way of running a template beside the one development uses.
-    Reopen it if a new profile puts the interpreter's own share well above
-    what candidates 1 to 7 could recover.
+    Measured with a prototype and decided 2026-12-22: not introduced
+    ([design.md](design.md) D225, which has the conditions to revisit). The
+    share above missed the dispatch of helper names, candidate 21.
 12. **`includes`, a bulk `WHERE fk IN (...)` load (not objects): done
     2026-11-06 as a feature.** The article page ran 2 queries, not one per
     comment, so examples/blog did not have the N+1 this removes, and it was
@@ -359,7 +360,8 @@ change: 6. Explained and worked around: 10. Held: 11.
     6.10 on the article page with 20 comments (17 and 28% less); with 200
     articles and 100 comments, 55.8 to 45.9 and 32.7 to 22.5 (18 and 31%).
     Rendering alone takes 32 to 37% less. The pages are the same bytes,
-    nonce and CSRF token aside. The generated `Gen::Routes.path_for` has
+    nonce and CSRF token aside. Found while measuring compiled templates
+    ([spikes/compiled_views/](../spikes/compiled_views/README.md)). The generated `Gen::Routes.path_for` has
     the same shape and is left: about 5%.
 
 Looked at on 2026-11-28 and left:

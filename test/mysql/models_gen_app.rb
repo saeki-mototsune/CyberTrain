@@ -578,16 +578,20 @@ end
 
 test "minor units in an integer column are exact: parse, store, sum, display" do
   reset_tables
-  cents = ["19.99", "0.07", "1234567.89", "0.10", "0.20"].map { |text| (Cast.round_scale(text, 2) * 100).round }
+  cents = ["19.99", "0.07", "1234567.89", "0.10", "0.20"].map { |text| Cast.minor_units(text, 2) || 0 }
   assert_equal [1999, 7, 123456789, 10, 20], cents
   cents.each_with_index { |c, i| Post.create(title: "m#{i}", views: c) }
   total = Post.sum_int(:views)
   assert_equal 123458825, total
   assert_equal "Integer", total.class.to_s
-  assert_equal "$1,234,588.25", NH.number_to_currency(total / 100.0)
-  assert_equal "0.30", NH.number_with_precision((10 + 20) / 100.0, precision: 2)
-  assert_equal "$0.07", NH.number_to_currency(7 / 100.0)
-  assert_equal "$99,999,999,999,999.99", NH.number_to_currency(9_999_999_999_999_999.to_s.insert(-3, "."))
+  assert_equal "$1,234,588.25", NH.number_to_currency(total, minor_units: 2)
+  assert_equal "0.30", NH.number_with_precision(10 + 20, precision: 2, minor_units: 2)
+  assert_equal "$0.07", NH.number_to_currency(7, minor_units: 2)
+  assert_equal "$99,999,999,999,999.99", NH.number_to_currency(9_999_999_999_999_999, minor_units: 2)
+  # No amount is nil, which a NOT NULL integer attribute reads as 0.
+  Post.create(title: "blank", views: Cast.minor_units("", 2))
+  blank = Post.find_by(title: "blank")
+  assert_equal 0, blank.nil? ? -1 : blank.views
 end
 
 Cybertrain::Test.run!

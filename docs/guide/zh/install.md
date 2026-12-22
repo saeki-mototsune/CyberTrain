@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 9c546db4987a065dabae5691df4bbdda92277ab641b1273232199144ea22da70
+source_sha256: 9dfb320dfecccbb7c3cfbd14c5883d8ca9d79c3e70b1a09b24c24e91a9f3d301
 ---
 # 安装
 
@@ -55,6 +55,7 @@ cybertrain doctor
 - `cybertrain generate active_storage` 写入 Rails 的 Active Storage 表的迁移，`has_one_attached` 和 `has_many_attached` 读写这些表（[附件](attachments.md#attached-files)）。
 - `cybertrain generate action_text` 写入 Rails 的 Action Text 表的迁移，`has_rich_text` 读写该表（[富文本](attachments.md#rich-text)）。
 - `cybertrain generate action_mailbox` 写入 Rails 的 Action Mailbox 表的迁移和 `app/mailboxes/application_mailbox.rb`；原始邮件是 blob，因此需要先运行 `generate active_storage`。`cybertrain generate mailbox NAME` 添加 `app/mailboxes/NAME_mailbox.rb`，一个带有 `process` 的邮箱（[接收邮件](external-services.md#receiving-e-mail)）。
+- 使用其他名称的 `cybertrain generate NAME ...` 运行已安装的 gem 的生成器；`cybertrain generate --help` 列出全部生成器（[来自 gem 的生成器](generator-gems.md)）。
 - `cybertrain db migrate` 先生成代码，再执行待处理的迁移，然后再次生成（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`，每一个都如上所述先行构建）；`cybertrain migration` 作为别名保留。
 - `cybertrain db COMMAND...` 在生成之后运行其他任意数据库命令（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump` 和 `create`；在 SQLite 上还有 `backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)），在 MySQL 上还有 `drop`（[配置中的“MySQL”](configuration.md#mysql)）。
 - `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`./build/bin/gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。

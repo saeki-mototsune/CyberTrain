@@ -8,4 +8,5 @@ ok   an original with more pixels than variant_max_pixels is refused before deco
 ok   a template: image_tag of a variant, nil for no bound, and variant on a record that is no attachment
 ok   a variant's image is held by its record: purge_unattached leaves it (D186)
 ok   purging the original purges its variants
-10 tests, 75 assertions, 0 failures
+ok   with a files origin a variant's redirect goes to a signed URL there
+11 tests, 80 assertions, 0 failures

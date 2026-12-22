@@ -199,9 +199,29 @@ module Cybertrain
       text.dup.force_encoding("UTF-8").valid_encoding?
     end
 
+    # What a sandbox's banner says, Rails' line.
+    SANDBOX_NOTE = "Any modifications you make will be rolled back on exit.\n"
+
+    # The option of `./<app> console` and of `cybertrain console`, as Rails'
+    # `--sandbox` / `-s`: 1 with it, 0 without a word, -1 for any other word
+    # (a misspelt --sandbox must not open a console whose writes are real).
+    # @param args [Array<String>] the words after `console`
+    # @return [Integer]
+    # @api private
+    def self.sandbox_option(args)
+      return 0 if args.empty?
+
+      args.all? { |arg| arg == "--sandbox" || arg == "-s" } ? 1 : -1
+    end
+
     # The lines printed before the first prompt.
     def self.banner_text(config)
       text = +""
+      if DB.sandbox?
+        text << "Cybertrain console (#{config.env}, sandbox). Type help for commands, exit to quit.\n"
+        text << SANDBOX_NOTE
+        return text
+      end
       if config.production?
         text << "WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).\n"
         text << "Writes are real: update, destroy, delete_all and sql change data at once.\n"

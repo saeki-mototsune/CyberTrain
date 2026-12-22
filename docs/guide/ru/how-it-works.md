@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 ---
 
 # Как это работает
@@ -55,6 +55,74 @@ DSL `Routes.draw` из `config/routes.rb`, чтобы получить *данн
 устаревший файл, так что устаревший сгенерированный код не может попасть
 в основную ветку.
 
+### Что читает генератор
+
+gen читает файлы приложения как текст и никогда их не выполняет. В каждом он
+ищет объявления из таблицы ниже; всё остальное — обычный Ruby, который
+компилирует Spinel и который gen не трогает. Ничто внутри комментария, String,
+Regexp или heredoc объявлением не является.
+
+| Где | Что читает gen | На нескольких строках |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `include` concern’а и каждое `@x =` в методе, включая каждую цель множественного присваивания | да, кроме `include` |
+| `app/controllers/concerns`, `app/models/concerns` | блок `included do` с объявлениями включающего класса, блок `class_methods do` и методы | как в классе |
+| `app/models/*.rb` | ассоциации, `scope`, `enum`, `validates` и родственные ему, `attribute` и другие макросы уровня класса, а также публичные `def` без параметров | только `validates` |
+| `app/models/current.rb` | `attribute` | да |
+| `app/helpers/**/*.rb` | публичные `def` и их параметры | список параметров |
+| `app/components/**/*.rb` | строка класса (прямой наследник `Cybertrain::Component` или `ApplicationComponent`), публичные `def`, именованные параметры `initialize` и `@x =` | список параметров |
+| `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | нет |
+| `app/mailers/**/*.rb` | `default from:`, `layout`, публичные `def` и `@x =` | нет |
+| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing` в классе верхнего уровня, с отступом в два пробела | нет |
+
+Объявление пишется так:
+
+- Оно начинает отдельную строку в теле класса: не после `;`, не в строке
+  `class`, не в блоке `each`. После него может идти комментарий.
+- Его имена записаны явно, как Symbol: на их месте не может быть String,
+  константы, `*NAMES` или `%i[...]`. `validates` принимает и их, кроме случаев,
+  когда gen нужно имя атрибута (`uniqueness:`, `confirmation:`, `acceptance:`).
+- Там, где таблица это разрешает, оно продолжается на следующей строке, если
+  заканчивается запятой или оставляет скобку открытой.
+- Код вокруг него имеет обычные отступы. Концом класса, модуля или метода gen
+  считает первый `end` с отступом той строки, которая его открыла.
+- В файле один контроллер, один компонент или одна модель, и модели лежат в
+  самом `app/models`, а не в каталоге под ним. Классы, которые ничего не
+  объявляют, могут стоять рядом.
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # после может идти комментарий
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+На объявлении, записанном иначе, `spin run gen` останавливается и говорит, где
+оно и что написать:
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+Некоторый Ruby корректен, но значит больше, чем видит gen. О нём не сообщается:
+
+- Объявление под `if` или с `if` после него читается независимо от условия.
+- `private :name` после `def` не скрывает метод от представлений; `private def
+  name` или `private` строкой выше — скрывает.
+- Переменная экземпляра, установленная без присваивания `@x`
+  (`instance_variable_set`, `attr_writer`), до представления не доходит.
+- `helper_method` или `layout`, вызванные из вашего собственного метода класса,
+  ничего не делают.
+
 ## Подсистемы
 
 Spinel анализирует каждый файл, который требует программа, и этот анализ всей
@@ -105,17 +173,21 @@ Spinel анализирует каждый файл, который требуе
 не нужна)
 ([Отправка электронной почты](external-services.md#sending-e-mail)).
 
-Недостающая строка обнаруживается до запуска приложения:
+Что происходит, когда строки не хватает:
 
 <!-- list: points -->
 - Код на Ruby, который называет недостающую подсистему (`ReportJob.perform_later`,
-  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`,
-  `rate_limit to:`), не компилируется; ошибка называет константу или метод,
-  а таблица выше — нужную строку.
+  `Cybertrain::Stream.broadcast_append_to`, `Cybertrain::Mailer.deliver`),
+  компилируется и вызывает `NameError`, когда до него доходит выполнение;
+  компилятор ещё и печатает
+  `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`.
+  Оба сообщения называют константу, а таблица выше — нужную строку.
 - Представление, вызывающее хелпер подсистемы, останавливает `spin run gen`
   (и `spin run gen -- --check`) с кодом выхода 1:
   `app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`.
   Шаблон, отрисованный несмотря на это, выбрасывает `undefined helper 'turbo_stream_from'`.
+  Строка `rate_limit` в контроллере без `cybertrain/rate_limit` останавливает
+  gen так же.
 - `./<app> worker`, `./<app> jobs` и `./<app> feeds` печатают, например,
   `the worker role needs require "cybertrain/jobs" in bin/<app>.rb` и
   завершаются с кодом 1.
@@ -142,14 +214,13 @@ prune"` ([Хранилище кэша](background-and-operations.md#the-cache-st
 `Cybertrain::Mailer`, заставляет сгенерированный `gen/app.rb` самому требовать
 `cybertrain/mailer`.
 
-Тесты этими строками не урезаются: программа, которую компилирует
-`cybertrain test` (`gen/tests.rb`), требует `cybertrain`, все подсистемы,
-что бы ни требовал `bin/<app>.rb`, и с ними отправитель телеметрии. Поэтому
-`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts` и
-`Test::TelemetryReceiver` работают в любом приложении,
-приложение на `cybertrain/core` компилирует свои тесты со всеми
-подсистемами, а код, который называет подсистему без её строки, проходит
-тесты и останавливается на `spin build` ([Тестирование приложения](testing.md)).
+Тесты урезаются теми же строками: программа, которую компилирует
+`cybertrain test` (`gen/tests.rb`), требует то же, что `bin/<app>.rb`, и
+тестовые помощники этих подсистем (`perform_enqueued_jobs`,
+`assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Тест,
+дошедший до кода, который называет подсистему без её строки, падает,
+а тестовый помощник без строки отклоняется с указанием имени
+([Запуск тестов](testing.md#running-the-tests)).
 
 ## Представления интерпретируются
 

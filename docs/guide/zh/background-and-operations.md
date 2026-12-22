@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: 3fb8a0dd6b78d0e66549898bf1dd6b73e4917a840868c7025b4a9d08765ad5a5
 ---
 # 后台任务与运维
 
@@ -42,7 +42,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 - **`args`** 是传给 `perform_later` 的 Hash，以 JSON 形式保存，读回时是 `Hash<String, Object>`：用 `Cybertrain::Cast.int(args["user_id"])`、`Cast.str`、`Cast.hash`、`Cast.array` 收窄其中的值。一个作业只接收这一个 Hash；请传递 id，而不是记录（这也是 Rails 的建议）。`perform_later` 对任何不是 Hash 的参数抛出 `ArgumentError`，不带参数时发送 `{}`。
 - **入队。** `perform_later(args)`、`perform_at(time, args)` 和 `perform_in(seconds, args)` 返回该行的 id；该行的种类就是类名（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(args)` 在调用它的线程上运行 `perform`，没有队列、没有重试策略、也没有 rescue，并返回 `nil`：这正是测试需要的形式。
-- **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的，每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes`、哈希火箭写法或行尾注释都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
+- **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的（[生成器读取什么](how-it-works.md#what-the-generator-reads)），每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes` 或哈希火箭写法都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
 - **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb`、作业自己文件中该行之上，或在 `config/app.rb` 加载的文件中（见下文）定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：如果放任它运行，这样的行会在作业第一次失败时变成 `NameError`。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
 
   ```ruby
@@ -244,7 +244,26 @@ true
 - 模型名称就是它的关系（`Article`），可以使用 `where`、`where_like`、`order`、`limit`、`offset`、`page`、`first`、`last`、`find`、`find_by`、`to_a`、`count`、`exists?`、`pluck_str` / `pluck_int` / `pluck_float`、`sum_int`、`count_by`、`delete_all`、`to_sql` 和 `create`。记录有它的属性和方法，以及 `update`、`save`、`destroy`、`reload`、`valid?`、`errors` 和 `attributes`。`help` 会把它们全部列出来。
 - `x = expr` 把一个值留给后面的行使用，`_` 是上一个值。`sql "..."` 执行 SQL 并以表格形式打印各行，单元格中的控制字符会被转义（`\e`、`\n`），因此数据既不能向终端发送转义序列，也不会打乱表格（含有 NUL 字节的 TEXT 值在读取时会在 NUL 处被截断，与所有原始 SQL 读取一样；BLOB 保留每一个字节）；`tables` 列出所有表；`exit`、`quit` 或 Ctrl-D 退出。
 - 无法解析的行会打印它的错误，抛出异常的行会打印 `Class: message`，然后提示符回来。二进制值打印为 `<N bytes>`。
-- 写入是真实的。在生产环境中，控制台会先用一条横幅说明这一点。
+- 写入是真实的，在生产环境中，控制台会先用一条横幅说明这一点；[`--sandbox`](#the-sandbox) 会在退出时回滚它们。
+
+### 沙盒
+
+加上 `--sandbox`（或 `-s`）后，与 Rails 的控制台一样，`./<app> console` 和 `cybertrain console` 在一个数据库事务中运行。这个事务从第一行到最后一行一直打开，并在你离开时回滚：无论是用 `exit`、Ctrl-D 或 Ctrl-C 离开，还是进程被杀死。
+
+```console
+$ ./blog console --sandbox
+Cybertrain console (production, sandbox). Type help for commands, exit to quit.
+Any modifications you make will be rolled back on exit.
+>> Article.find(1).update(title: "Only a try")
+true
+>> sql "COMMIT"
+Cybertrain::DB::Error: refused in the console's sandbox: it would end the transaction that is rolled back on exit (sql: COMMIT)
+```
+
+- 其中的 `transaction` 是一个保存点：`DB::Rollback` 只撤销它自己的写入，`after_commit` 回调在它结束时运行，与沙盒之外一样。抛出异常的行不会关闭沙盒。
+- 会结束事务的操作会被拒绝：`COMMIT`、`ROLLBACK`、第二次 `DB.connect`、来自其他线程的查询。MySQL 遇到 DDL 和许多其他语句时会自行提交，所以在 MySQL 上，沙盒只运行查询、`INSERT`、`UPDATE`、`DELETE`、`REPLACE` 和保存点。如果数据库自己回滚了事务（死锁、磁盘已满）或连接丢失，则什么都没有提交，之后的每个查询都会抛出异常；请重新启动控制台。
+- **受保护的只有应用的数据库连接。** 立即发送的邮件、HTTP 请求、文件（保存或清除附件）以及用 `perform_now` 运行的作业都是真实的。用 `perform_later` 入队的作业和用 `deliver_later` 发送的邮件会随事务一起消失，永远不会运行。从 Ruby 控制台启动的程序和你自己打开的连接（`DB::Connection.new`）会真实写入，使用不支持事务的引擎（MyISAM）的 MySQL 表也是如此。
+- 它持有的锁直到你离开才释放。在 SQLite 上，第一次写入之后，其他进程的所有写入都会以 `database is locked` 失败，所以不要在运行中的服务器旁边让它一直开着。如果在沙盒的第一次读取和第一次写入之间有其他进程写入，沙盒的这次写入会以同样的消息失败：请离开并重新启动。在 MySQL 上，它修改过的行对其他写入保持锁定，它读过的表对 `ALTER TABLE` 保持锁定。
 
 ### 开发环境中的 Ruby 控制台
 
@@ -262,7 +281,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 - 第一次运行时，会从固定的 Spinel 版本把 Fluxpinel 构建到 `~/.cybertrain`（在 Spinel 本身之后几分钟）；`cybertrain setup --fluxpinel` 可以提前完成。`CYBERTRAIN_FLUXPINEL` 可以指定另一个 fluxpinel 二进制文件。
 - 它需要应用的源代码，所以是开发工具；部署后的二进制文件的控制台仍是上面编译好的 `./<app> console`。
 - 代码是解释执行的：以编译后的程序为准，解释器不支持的方法会抛出异常，而二进制文件不会。
-- 与上面一样，写入是真实的。
+- 与上面一样，写入是真实的，除非用 [`--sandbox`](#the-sandbox) 启动。
 
 `./<app> dbconsole` 在配置的数据库（`CYBERTRAIN_DATABASE`）上打开 `sqlite3` shell，与 Rails 的 `dbconsole` 一样；它需要安装 `sqlite3` 命令，并原样传回其退出状态。在 MySQL 上，它改为打开 `mysql` 客户端（[配置中的“MySQL”](configuration.md#mysql)）。这两个命令都不会启动调度器、作业或数据订阅。
 
@@ -330,7 +349,7 @@ end
 
 ## 运维：备份、VACUUM、健康检查
 
-已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。本节讲的是 SQLite：在 MySQL 上，`db backup` 和 `db vacuum` 以状态 2 退出（请使用 `mysqldump` 或服务商的快照），健康检查则在服务器上运行 `SELECT 1`（[配置中的“MySQL”](configuration.md#mysql)）。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。
+已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。本节讲的是 SQLite：在 MySQL 上，`db backup` 和 `db vacuum` 以状态 2 退出（请使用 `mysqldump` 或服务商的快照），健康检查则在服务器上运行 `SELECT 1`（[配置中的“MySQL”](configuration.md#mysql)）。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。对 [`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to) 来说，在所恢复的备份之后上传的文件都没有记录引用：请在它再次运行之前把两者都恢复好。
 
 **备份。** `./<app> db backup PATH` 在服务器继续运行的同时写出所配置数据库（`CYBERTRAIN_DATABASE`）的一致副本：SQLite 的 `VACUUM INTO`（3.27 或更新版本；二进制文件会检查）读取一个快照，而在 WAL 模式下，服务器的写入在此期间照常进行。副本先写入 `PATH` 旁边的一个临时目录（权限 0700），文件的权限设为 0600（文件中含有密码摘要和会话令牌），经过 fsync，然后才重命名为 `PATH`，所以失败或中断的复制永远不会在真实名称下留下不完整的文件（临时目录会被删除）。已存在的 `PATH` 会被拒绝，除非你传入 `--force`；数据库本身永远不能作为目标，`:memory:` 数据库也不能作为来源。
 

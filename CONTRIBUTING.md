@@ -122,7 +122,7 @@ at [.githooks/](.githooks/), after which:
   `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
   `script/ci-changes --self-test`, `script/code-changes --self-test`,
-  `script/ci-local --self-test`,
+  `script/ci-evidence --self-test`, `script/ci-local --self-test`,
   `script/test-bundle --self-test` and
   `script/test-bundle --check-names --strict` pass, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
@@ -432,6 +432,12 @@ writing another copy into a test:
   `localhost`, one for another name, one from an untrusted CA), for a test
   that runs a TLS server inside its program.
 
+`test/fixtures/rails_takeover` holds a SQLite file that a real Rails
+application wrote, with its migrations, models and seeds.
+[script/rails-takeover-fixture](script/rails-takeover-fixture) makes it again
+(it installs Rails into a scratch directory and names the exact version);
+nothing runs it for you, and `test/rails_takeover.rb` needs only the file.
+
 ### The example application
 
 The example application is a test too, and so is
@@ -521,6 +527,20 @@ applications use in their own CI
 ([.github/actions/setup-cybertrain](.github/actions/setup-cybertrain/action.yml))
 on a newly generated application, so a change to that action is tested like
 any other.
+
+A push to `main` does not run again what the merged pull request's own run
+proved on the same tree. `api-docs`, `cruby-preview` and `setup-cybertrain` are
+skipped one by one, each only when
+[script/ci-evidence](script/ci-evidence) finds that every leg `main` would
+run succeeded on the pull request within the last day, that the merge that
+run tested has the pushed tree, and that every required check passed; a job
+the pull request did not run, or any doubt, and it runs. The `changes` job's
+log says why for each. (The end-to-end legs, `preview-e2e` and `mysql-blog`
+never run on `main`, whatever the pull request tested.) The test shards
+always run on `main`, because pull requests restore the binaries they save
+there, and a release runs everything ([docs/design.md](docs/design.md),
+D191). A job added to that list goes into the script's `JOBS`;
+`script/ci-evidence --self-test`, which the gate runs, compares it with ci.yml.
 
 The HTTP layer is [spinel-http](https://github.com/saeki-mototsune/spinel-http)
 (docs/design.md D91), whose own CI builds and tests it under upstream
@@ -725,7 +745,9 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    tests or serves: not for a change to the framework's own test programs
    and their snapshots (`test/*.rb`), the CRuby preview or the
    documentation alone (`e2e` in the same script has the rule); `main` runs
-   all of them after every merge that needs compiling. Add the label
+   the macOS and `setup-cybertrain` jobs after every merge that needs
+   compiling, unless the pull request already passed them on the same tree
+   ([What CI runs](#what-ci-runs)). Add the label
    `ci:macos` to run macOS anyway, or `ci:e2e` to run the end-to-end legs
    anyway, even for a change that needs no compiling. Add `ci:images` to
    build and smoke-test the Playground and Blog images, without pushing

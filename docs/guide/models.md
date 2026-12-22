@@ -181,6 +181,7 @@ schema` writes `db/schema.rb` from the database without migrating
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, rounded to the scale when stored, exact to 15 significant digits |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`, an integer | BigDecimal ([Exact decimals](#exact-decimals)) |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time (UTC, microseconds) |
 | `t.date` | `DATE` | Date |
@@ -225,8 +226,104 @@ Rails reads a `decimal` column as a BigDecimal; here it is a Float in a
 
 Keep money in minor units in an integer column (`price_cents`): Integer
 arithmetic and `sum_int` are exact. Read a form field with
-`(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` and show it
-with `number_to_currency(price_cents / 100.0)`.
+`Cast.minor_units` and show it with `minor_units:`; neither goes through a
+Float, so every 64-bit amount is exact:
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+The `2` is the currency's number of decimal digits: 0 for yen, 3 for a
+Kuwaiti dinar (which also needs `precision: 3` to show all three).
+`minor_units` rounds half away from zero (`"1.005"` is 101) and never raises
+for what a form sends: a blank field, text that is not one number
+(`"1,999"`, `"12.5 dollars"`) and an amount past 64 bits are nil. `new`
+and `update` turn a nil for a NOT NULL integer column into 0, so make the
+column nullable and validate its presence, or check for nil first.
+
+On SQLite you can also declare the column `t.exact_decimal`, next.
+
+### Exact decimals
+
+`t.exact_decimal` is a decimal column whose attribute is a BigDecimal and
+whose every declared digit is stored and read back (`docs/design.md` D187):
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+The column holds an integer, the count of its last decimal place: 19.99 at
+scale 2 is stored as `1999`. So SQL's `=`, `<`, `ORDER BY`, `MIN`, `MAX` and
+`SUM` are integer operations and exact.
+
+- **Precision and scale are both required**: a precision of 1 to 18, which is
+  what a 64-bit integer holds, and a scale from 0 to the precision.
+- **Rounded to the scale on assignment**, half away from zero on the decimal
+  digits, by `new`, `update` and `write_attribute`; the plain writer
+  (`invoice.total = ...`) keeps the value it is given, which must be a
+  BigDecimal or nil, until it is stored.
+- **Out of range is refused, never rounded into range.** `save` answers false
+  with a `numericality` error; the writers that skip validations raise
+  `Cybertrain::DB::Error` (a `CHECK` constraint on the column), or
+  `RangeError` past 18 digits.
+- **An empty field is nil**, stored as NULL; a NOT NULL column reports "is not
+  a number" where `t.decimal` stores 0.0. Text that is not a number is refused
+  with the same message in either kind of column
+  ([Malformed and empty values](#malformed-and-empty-values)).
+- **Conditions compare the exact value.** `where(total: "19.995")` at scale 2
+  matches no row; it is not rounded. Take ranges with `where_between`.
+- **JSON** holds the digits as a String (`"19.99"`), as Rails does. In a
+  template the value prints as `19.99` and the number helpers take it;
+  compute and compare in the model, since a template's operators do not take
+  a BigDecimal.
+
+The readers are `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
+`sum_decimal_by` and `pluck_decimal`; `pluck` and `pick` answer BigDecimals
+too. What would take the stored count for the value raises `ArgumentError`:
+the `_int` and `_float` readers, `average` (divide `sum_decimal` by `count`),
+`where_like`, and a SQL fragment that names the column (`where("total > 10")`,
+`order_sql("total * 2")`). In SQL you run yourself through `DB.with` the
+column is the count: convert with `Cybertrain::ExactDecimal.to_units("19.99", 2)`
+(1999) and `Cybertrain::ExactDecimal.from_units(1999, 2)`. A fragment is
+checked against its own table and the tables joined before it, so add
+`joins` first.
+
+It needs SQLite: a migration that declares one on MySQL is refused.
+
+**Moving a `t.decimal` column over.** Nothing converts an existing column, and
+`change_column` refuses to. Add a column, copy, check, and move the
+application before you drop the old one (here `price`, at scale 2):
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price`
+must answer 0; look at each row it counts. The copy is as exact as the Float
+was: digits past the fifteenth were lost when the value was stored, and
+have to come from their source. A database Rails created stores the same
+Floats, so the same steps apply.
 
 ### JSON columns
 
@@ -242,8 +339,9 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Assigned text that is not valid JSON becomes `{}`. `where` on a json column
-raises `ArgumentError`, and `pluck` answers its stored text.
+Assigned text that is not a JSON object refuses the save
+([Malformed and empty values](#malformed-and-empty-values)). `where` on a json
+column raises `ArgumentError`, and `pluck` answers its stored text.
 
 A stored value whose root is not an object (`[1, 2]`, `"x"`, `3`, written by
 Rails or by hand) reads as `{}` through the Hash reader, where Rails answers
@@ -281,7 +379,9 @@ space, and six fraction digits only when the fraction is not zero). It reads
 with a `T` or a space, any fraction, and `Z` or an offset. SQLite compares a
 datetime as its stored text, and a Time in `where`, `find_by`, `where.not`
 or `where_between` is bound as that same text: it equals the cell CyberTrain
-or Rails wrote for the instant, and the two widths sort in time order. JSON
+or Rails wrote for the instant, and the two widths sort in time order (the
+timestamps Rails' `insert_all` fills in are the exception:
+[Taking over a database Rails created](#taking-over-a-database-rails-created)). JSON
 (`as_json`, `to_json`) writes Rails' display form,
 `2026-10-05T09:00:00.000Z`. In raw SQL, `Cybertrain::Cast.sql_datetime(time)`
 gives the stored text and `Cast.iso8601(time)` the display text.
@@ -317,11 +417,49 @@ binaries ([deploying the upgrade](../deploy.en.md#upgrading-the-framework)).
 
 A `date` column is a `Date` (`Date.new(2026, 10, 5)`), stored as
 `2026-10-05`; `where(day: date)` binds it as that text. Assigned text must be
-`YYYY-MM-DD`: anything else (or blank) reads back nil. A NOT NULL date column
+`YYYY-MM-DD`: anything else reads back nil and refuses the save
+([Malformed and empty values](#malformed-and-empty-values)). A NOT NULL date column
 gets a generated presence validation, so `save` returns false with "can't be
 blank" instead of the database refusing the row; one with a default starts
 with it. `Cybertrain::Cast.date_or_nil(params[:from])` reads a date parameter
 the same way.
+
+### Malformed and empty values
+
+A value that was given but cannot be read is not the same as no value. For a
+`date`, `datetime` or `json` column, `new`, `update` and `write_attribute`
+tell the two apart:
+
+| Assigned | Nullable column | NOT NULL column |
+| --- | --- | --- |
+| nil, `""` or only white space | nil, stored as NULL | json: `{}`; date: "can't be blank"; datetime: nil, which the database refuses unless a validation does |
+| a value the type cannot read (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` returns false with "is invalid" | the same |
+
+The row keeps what it held. A datetime also reads `2026-10-05T09:00` and
+`2026-10-05`, which `datetime-local` and `date` inputs send. A decimal column
+without a precision answers "is not a number" for Infinity and NaN. `save!`
+raises `Cybertrain::MalformedInput`, a `RecordInvalid`; in an action that does
+not rescue it the answer is 400, not 500.
+
+The writes that skip validation (`update_columns`, `update_all`, the bulk
+writes, `save(validate: false)`) store NULL or `{}` for such a value. After a
+malformed value, clear the attribute with `update` or `write_attribute`: the
+plain writer given nil or `{}` leaves the error in place.
+
+A stored cell that cannot be read (another program wrote it) does not raise:
+the reader answers nil, 1970-01-01 for a NOT NULL date, or `{}`. The log gets
+one `WARN` line per column, with the column and the id of the first such row,
+and the record tells you which value is a stand-in:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` leaves such a cell as it is when you change other attributes. Assign a
+value to repair it, or empty a nullable one with
+`update_columns(held_on: nil)`. A `store_accessor` key is not written over
+json text that is not an object: the save is refused.
 
 ### Parsing times
 
@@ -453,7 +591,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-The generator reads each `scope` line as text and copies the lambda's
+The generator reads each `scope` line as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and copies the lambda's
 parameters and body into a method of the model's relation (`def since(time) =
 (where("created_at > ?", time))`) and a class method that delegates to it, so
 scopes chain like any query. Nothing is evaluated at generation time: a body
@@ -461,7 +599,7 @@ that names something the relation lacks fails when Spinel compiles
 `gen/models`, at the generated line.
 
 A scope is one line at class level: a `->` lambda with plain or defaulted
-positional parameters, nothing after its closing `}` (not even a comment),
+positional parameters, nothing after its closing `}` but a comment,
 and no parentheses or commas in a default value. A scope named like a column,
 another scope, a query method (`where`, `count`, `first`) or an `Object`
 method (`hash`, `then`, `raise`) stops the generator with the file, line and
@@ -535,6 +673,7 @@ through `DB.with`.
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` or nil) |
 | `maximum(:price)` on a float or decimal | `minimum_float`, `maximum_float` |
+| `sum(:total)`, `maximum(:total)` on an [exact decimal](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time` (a UTC Time or nil) |
 | `average(:value)` | `average(:value)` (a Float or nil) |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (also `sum_int_by`) |
@@ -1569,7 +1708,8 @@ A SQLite file that a Rails 8 application created can be read as it is:
 
 1. Copy it to the application's database path, `storage/development.sqlite3`
    by default (`storage/<env>.sqlite3`, or wherever `CYBERTRAIN_DATABASE`
-   points).
+   points), with Rails stopped or with `sqlite3 FILE ".backup COPY"`: while
+   Rails runs, committed rows may still be in the `-wal` file beside it.
 2. Run `cybertrain db schema` (`./<app> db schema` with a built binary). It
    writes `db/schema.rb` from the database, with the dumper `db migrate`
    uses, prints `wrote .../db/schema.rb from <path>`, and does nothing else.
@@ -1580,12 +1720,22 @@ A SQLite file that a Rails 8 application created can be read as it is:
    have no file here, so the migrator neither runs nor rolls them back, and
    `db status` lists them as `applied (no file)`.
 4. What needs no conversion: datetimes (Rails' format is the stored one),
-   booleans (`1` / `0`, and older `t` / `f`), decimals (Rails writes REAL
-   values; they read as Floats), json (TEXT, read as a Hash), and the type
-   names Rails writes (`datetime(6)`, `decimal(18,8)`, `varchar`, `bigint`,
-   `json`). Partial and expression indexes and `ON DELETE` actions are dumped
-   too.
-5. Limits: a table whose primary key is not an `id` column (a join table) is
+   booleans (`1` / `0`), decimals (REAL cells, or INTEGER ones for whole
+   values; both read as Floats, and Rails had already rounded a value past 15
+   significant digits to a Float when it stored it), json (TEXT, read as a
+   Hash), polymorphic pairs, and the type names Rails writes (`datetime(6)`,
+   `decimal(18,8)`, `varchar`, `bigint`, `json`). Partial and expression
+   indexes and `ON DELETE` actions are dumped too.
+5. What reads correctly but needs a step before a condition finds it, in
+   Rails as here: the timestamps Rails' `insert_all` and `upsert_all` fill in
+   themselves have three fraction digits (`2026-03-01 09:00:00.250`), which
+   no Time in a `where` equals, so run `cybertrain db normalize` once; and
+   booleans an old Rails stored as `t` / `f`, which `where(active: true)`
+   misses, are rewritten with SQL
+   (`UPDATE shops SET active = 1 WHERE active = 't'`, and the same for `f`).
+   A `time` column is dumped as `t.text` and reads as the String Rails
+   stored, `2000-01-01 09:30:00`.
+6. Limits: a table whose primary key is not an `id` column (a join table) is
    dumped as `create_table "articles_tags", id: false` and gets no model
    (`spin run gen` prints
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`).
@@ -1645,6 +1795,9 @@ pin them. What a model's code meets:
 - **Decimal text.** A `DECIMAL(p,s)` column read as text (`execute`)
   carries its scale on MySQL, `"9.50"` where SQLite answers `"9.5"`; a
   model's decimal attribute is the same Float on both.
+- **No `t.exact_decimal`.** The migration is refused: the driver reads a
+  `DECIMAL` as a Float, and the integer form's checks are SQLite's. Keep
+  minor units in a `t.bigint`.
 - **Errors.** A constraint failure raises the same classes on both
   (`Cybertrain::DB::UniqueViolation`, `ForeignKeyViolation`; `Deadlock`,
   `LockTimeout` and `ConnectionLost` on MySQL); the message is the

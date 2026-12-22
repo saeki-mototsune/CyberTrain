@@ -1,6 +1,6 @@
 require "stringio"
 require "cybertrain"
-require "cybertrain/test_help"
+require "cybertrain/test_help/all"
 require_relative "support/schema_tables"
 
 # Transactional tests (docs/design.md D165): with

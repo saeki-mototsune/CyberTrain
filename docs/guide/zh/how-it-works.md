@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
+source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
 ---
 # 工作原理
 
@@ -30,6 +30,60 @@ source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
 
 `gen/` 要提交，而不是加入 gitignore：`spin build`/`spin test` 没有先运行生成的钩子，所以签入的输出必须已经是可以编译的代码。`cybertrain new` 写出的 CI 工作流运行 `spin run gen -- --check`：它什么也不写，列出每个过时的文件并失败，因此过时的生成代码无法合并。
 
+### 生成器读取什么
+
+gen 把应用的文件当作文本读取，从不运行它们。它在每个文件中寻找下表所列的声明；其余都是普通的 Ruby，由 Spinel 编译，gen 不去处理。注释、String、Regexp 或 heredoc 里的内容都不是声明。
+
+| 位置 | gen 读取的内容 | 能否跨多行 |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`、`after_action`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、concern 的 `include`，以及方法中的每个 `@x =`（包括多重赋值的每个目标） | 能，`include` 除外 |
+| `app/controllers/concerns`、`app/models/concerns` | 写有包含类声明的 `included do` 块、`class_methods do` 块以及方法 | 与类中相同 |
+| `app/models/*.rb` | 关联、`scope`、`enum`、`validates` 及其同类、`attribute` 和其他类层级的宏，以及不带参数的公开 `def` | 只有 `validates` 能 |
+| `app/models/current.rb` | `attribute` | 能 |
+| `app/helpers/**/*.rb` | 公开的 `def` 及其参数 | 参数列表能 |
+| `app/components/**/*.rb` | 类定义行（直接继承 `Cybertrain::Component` 或 `ApplicationComponent`）、公开的 `def`、`initialize` 的关键字和 `@x =` | 参数列表能 |
+| `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不能 |
+| `app/mailers/**/*.rb` | `default from:`、`layout`、公开的 `def` 和 `@x =` | 不能 |
+| `app/mailboxes/**/*.rb` | 顶层类中缩进两个空格的 `routing`、`before_processing`、`after_processing` | 不能 |
+
+声明这样书写：
+
+- 在类层级从单独一行的开头写起：不能写在 `;` 之后、`class` 那一行上，也不能写在 `each` 的块里。后面可以带注释。
+- 名称直接写成 Symbol：不能用 String、常量、`*NAMES` 或 `%i[...]` 代替。`validates` 也接受这些写法，但 gen 需要属性名的情况（`uniqueness:`、`confirmation:`、`acceptance:`）除外。
+- 在表中允许的地方，以逗号结尾或让括号保持打开，就可以续到下一行。
+- 周围的代码按通常方式缩进。类、模块或方法，gen 以与开始那一行缩进相同的第一个 `end` 作为结尾。
+- 一个文件只放一个控制器、一个组件或一个模型；模型直接放在 `app/models` 中，不放在它下面的目录里。不含声明的类可以放在同一个文件中。
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # 后面可以带注释
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+遇到其他写法的声明，`spin run gen` 会停下，指出它在哪里以及应该怎么写：
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+有些 Ruby 是合法的，但含义超出了 gen 能看到的范围。下列情况不会报告：
+
+- `if` 里面的声明，或后面带 `if` 的声明，无论条件如何都会被读取。
+- `def` 之后的 `private :name` 不会对视图隐藏该方法；`private def name` 或写在上面一行的 `private` 会。
+- 不经过对 `@x` 的赋值而设置的实例变量（`instance_variable_set`、`attr_writer`）不会传到视图。
+- 在你自己的类方法中调用 `helper_method` 或 `layout` 不起任何作用。
+
 ## 子系统
 
 Spinel 会分析程序 require 的每个文件，而这种对整个程序的分析占了每次构建的大部分时间。所以应用可能用不到的框架部分是分开的，由 `bin/<app>.rb` 指明应用用到哪些，就像 Rails 的 `config/application.rb` 列出 railtie 一样：
@@ -53,11 +107,11 @@ Spinel 会分析程序 require 的每个文件，而这种对整个程序的分�
 
 `cybertrain/net/tls` 是 `HttpClient` 和 `WebSocket` 的 TLS 层，它不在这张表里，也没有哪个生成器会添加它。`require "cybertrain"` 会加载它；基于 `cybertrain/core` 的应用如果打开 `https://` 或 `wss://` 的 URL，就要自己把这一行加到 `bin/<app>.rb` 中（邮件发送器不需要它）（[发送电子邮件](external-services.md#sending-e-mail)）。
 
-缺少的行会在应用运行之前被发现：
+缺少一行时会发生什么：
 
 <!-- list: points -->
-- 引用了缺失子系统的 Ruby 代码（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`、`rate_limit to:`）无法编译；错误会指出常量或方法，上表给出对应的行。
-- 调用子系统辅助方法的视图会让 `spin run gen`（以及 `spin run gen -- --check`）以退出状态 1 停止：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。如果模板仍被渲染，会抛出 `undefined helper 'turbo_stream_from'`。
+- 引用了缺失子系统的 Ruby 代码（`ReportJob.perform_later`、`Cybertrain::Stream.broadcast_append_to`、`Cybertrain::Mailer.deliver`）可以编译，执行到时抛出 `NameError`；编译器还会打印 `warning: uninitialized constant Cybertrain::Cache: defined nowhere in the program (raises NameError when reached)`。两者都会指出常量，上表给出对应的行。
+- 调用子系统辅助方法的视图会让 `spin run gen`（以及 `spin run gen -- --check`）以退出状态 1 停止：`app/views/articles/show.html.erb:3: turbo_stream_from needs require "cybertrain/streams" in bin/blog.rb`。如果模板仍被渲染，会抛出 `undefined helper 'turbo_stream_from'`。控制器中的 `rate_limit` 行缺少 `cybertrain/rate_limit` 时，也会同样让 gen 停止。
 - `./<app> worker`、`./<app> jobs` 和 `./<app> feeds` 会打印例如 `the worker role needs require "cybertrain/jobs" in bin/<app>.rb`，并以 1 退出。
 - `/up` 只报告已加载的部分：没有作业就不检查 worker 是否停滞，没有 feed 就不检查 feed 是否停滞。
 - 设置了 DSN 却没有遥测发送器的那一行，会拒绝启动：`error: CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<app>.rb`。错误报告器本身、它的订阅者以及日志的请求 ID 都在核心中。
@@ -68,7 +122,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 有两种情况 gen 不会发现：没有 `cybertrain/jobs` 时在 `config/routes.rb` 中写了 `jobs_page` 行，会成为生成的控制器的编译错误，而不是 gen 的提示；`retry_on` 或 `discard_on` 引用了 `Cybertrain::Mailer` 错误的作业，会让生成的 `gen/app.rb` 自己 require `cybertrain/mailer`。
 
-测试不受这些行的裁剪：`cybertrain test` 编译的程序（`gen/tests.rb`）无论 `bin/<app>.rb` require 了什么，都会 require `cybertrain`，即所有子系统，以及遥测发送器。因此 `perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts` 和 `Test::TelemetryReceiver` 在任何应用中都可用，基于 `cybertrain/core` 的应用会连同所有子系统一起编译其测试，而引用了某个子系统却没有其 require 行的代码会通过测试，在 `spin build` 时才停下（[测试应用](testing.md)）。
+测试也按这些行裁剪：`cybertrain test` 编译的程序（`gen/tests.rb`）require `bin/<app>.rb` 所 require 的内容，以及这些子系统的测试辅助方法（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）。测试执行到引用了某个子系统却没有其 require 行的代码时会失败，而缺少相应行的测试辅助方法会被点名拒绝（[运行测试](testing.md#running-the-tests)）。
 
 ## 视图是解释执行的
 

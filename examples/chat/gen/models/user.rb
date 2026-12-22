@@ -284,6 +284,8 @@ end
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "users"
   def self.column_names = ["id", "email_address", "password_digest", "failed_attempts", "locked_until", "created_at", "updated_at", "name", "bot_token", "role"]
@@ -429,20 +431,17 @@ class User < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = User.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @email_address = Cybertrain::Cast.str(row["email_address"])
     @password_digest = Cybertrain::Cast.str(row["password_digest"])
     @failed_attempts = Cybertrain::Cast.int(row["failed_attempts"])
     @locked_until = Cybertrain::Cast.time_or_nil(row["locked_until"])
+    unreadable_cell__cast("locked_until", row["locked_until"]) if @locked_until.nil?
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @name = Cybertrain::Cast.str(row["name"])
     @bot_token = Cybertrain::Cast.str_or_nil(row["bot_token"])
     @role = Cybertrain::Cast.int_or_nil(row["role"])
@@ -495,19 +494,20 @@ class User < Cybertrain::Model
     when :email_address then @email_address = Cybertrain::Cast.str(value)
     when :password_digest then @password_digest = Cybertrain::Cast.str(value)
     when :failed_attempts then @failed_attempts = Cybertrain::Cast.int(value)
-    when :locked_until then @locked_until = Cybertrain::Cast.time_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :locked_until
+      @locked_until = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("locked_until", @locked_until.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :name then @name = Cybertrain::Cast.str(value)
     when :bot_token then @bot_token = Cybertrain::Cast.str_or_nil(value)
     when :role then role__enum_assign(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -796,6 +796,7 @@ class User < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "email_address"
       @email_address = @email_address__was
@@ -895,18 +896,6 @@ class User < Cybertrain::Model
     when 2 then "bot"
     else nil
     end
-  end
-
-  def self.create(attrs = {})
-    rec = User.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = User.new(attrs)
-    rec.save!
-    rec
   end
 
   COLUMN_TYPES = {

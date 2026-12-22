@@ -122,6 +122,29 @@ test "a numeric column without precision and a quoted expression read back" do
   connection.close
 end
 
+# SQLite keeps a CREATE INDEX as it was sent, the comment a Rails
+# application with query log tags on puts behind it included (D223).
+test "a comment in an index's statement is not part of its key or predicate" do
+  connection = Cybertrain::DB::Connection.new(":memory:")
+  connection.exec_script(<<~SQL)
+    CREATE TABLE "drafts" ("id" integer PRIMARY KEY AUTOINCREMENT NOT NULL, "code" varchar, "note" varchar);
+    CREATE UNIQUE INDEX "index_drafts_on_code" ON "drafts" ("code") WHERE note IS NULL /*application='App',job='it''s (x'*/;
+    CREATE INDEX "index_drafts_on_note" ON "drafts" /* before */ ("note" -- a ) here
+    ) /*application='App'*/;
+    CREATE INDEX "index_drafts_on_marks" ON "drafts" ("code") WHERE note <> '/* kept */' AND code <> '--';
+  SQL
+  drafts = Cybertrain::DB::SchemaDumper.dump(connection).table("drafts")
+  code = drafts.indexes.select { |i| i.name == "index_drafts_on_code" }[0]
+  assert_equal ["code"], code.columns
+  assert_equal "note IS NULL", code.where
+  note = drafts.indexes.select { |i| i.name == "index_drafts_on_note" }[0]
+  assert_equal ["note"], note.columns
+  assert_equal "", note.where
+  marks = drafts.indexes.select { |i| i.name == "index_drafts_on_marks" }[0]
+  assert_equal "note <> '/* kept */' AND code <> '--'", marks.where
+  connection.close
+end
+
 test "the dump describes the same schema as the DSL written from it" do
   connection = rails_connection
   dumped = Cybertrain::DB::SchemaDumper.dump(connection)

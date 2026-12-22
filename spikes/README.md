@@ -26,6 +26,8 @@ each pin goes only to docs/spinel-feedback.md, "Status by rule".
   reduced programs written when that build was checked.
 - [bcrypt/](bcrypt/README.md): the programs that compared the framework's
   bcrypt verifier with roundhouse's bcrypt package (docs/design.md D97).
+- [compiled_views/](compiled_views/README.md): templates compiled to Ruby
+  methods measured against the interpreter (docs/design.md D225).
 - `decimal/`, `phase4b/`, `phase5/`, `phase6/`: programs written while a
   part of the framework was designed, kept because a rule of NOTES.md, an
   item of docs/spinel-feedback.md or a comment in the code cites them.
@@ -53,7 +55,9 @@ not evidence for a Spinel item stays while the file named cites it.
 | `decimal/float_round.rb` | AF, AH | 100 | AF and AH are closed |
 | `decimal/exact_types.rb` | not a Spinel item: what the exact number types offer (docs/design.md D73) | 100 | while NOTES.md rule 100 cites it |
 | `decimal/float_contract.rb` | not a Spinel item: the measurements behind docs/design.md D73 | | while test/decimal_contract.rb cites it |
-| `decimal/spin.toml` | the package file the three programs are built with (`spin flags`) | | the last of them goes |
+| `decimal/bigdecimal_model.rb` | not a Spinel item: BigDecimal in the shapes of a generated model (docs/design.md D187) | 100 | while NOTES.md rule 100 cites it |
+| `decimal/exact_storage.rb` | not a Spinel item: what SQLite does to an exact decimal in each declared type (docs/design.md D187) | | while D187 cites it |
+| `decimal/spin.toml` | the package file these programs are built with (`spin flags`) | | the last of them goes |
 | `phase4b/make_keys.rb`, `phase4b/locale_case.rb`, `phase4b/locale_hash.rb`, `phase4b/locale_hash_split.rb` | AI | 101 | AI is closed |
 | `phase4b/thread_locale.rb` | rule 102 (a record: a form that works) | 102 | while NOTES.md rule 102 cites it |
 | `phase4b/dictionary_lambda.rb` | rule 103 (a record: a form that works) | 103 | while NOTES.md rule 103 cites it |

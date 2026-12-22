@@ -46,7 +46,7 @@ module Cybertrain
       "touch", "update_column", "update_attribute", "increment", "decrement", "toggle",
       "touched_columns", "touch_columns__touch",
       # single table inheritance (D164)
-      "model_names__sti", "base_model_name__sti",
+      "model_names__sti", "base_model_name__sti", "statement_name__sql",
       "save_attachments__storage", "purge_attachments__storage", "blob_path__storage", "variant__storage",
       "save_rich_texts__text", "delete_rich_texts__text", "html_output__view?", "html_output__view",
       # fragment caching (D153)
@@ -67,6 +67,11 @@ module Cybertrain
       # overrides
       "changed_names__dirty", "change_pair__dirty", "changes_applied__dirty",
       "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
+      # malformed input and unreadable cells (docs/design.md D188)
+      "malformed_input__cast", "malformed_names__cast", "malformed_rejected__cast", "malformed_nested__cast",
+      "add_malformed_errors__cast", "fallback_value__cast", "non_finite_columns__cast", "raise_invalid__cast",
+      "unreadable_cell__cast", "unreadable_json__cast", "unreadable_names__cast", "note_unreadable__cast",
+      "cell_written__cast",
       # after_commit / after_rollback (docs/design.md D139)
       "save_valid__transaction", "action__transaction", "row_key__transaction",
       "inherit_create__transaction", "end__transaction", "restore__transaction",
@@ -241,13 +246,15 @@ module Cybertrain
     # (a Symbol: :string, :integer, ...) answers, as the refusals spell it:
     # the type of the Cast helper the model reads it through
     # (Gen::ModelsEmitter.cast_for), with " or nil" when `null` and for every
-    # datetime column (time_or_nil). A binary column is a String of bytes;
+    # datetime (time_or_nil) and exact_decimal column. A binary column is a String of bytes;
     # an encrypted one is a string or text column, a String.
     def self.reader_type(type, null)
       base = if type == :integer
                "Integer"
              elsif type == :float || type == :decimal
                "Float"
+             elsif type == :exact_decimal
+               "BigDecimal"
              elsif type == :boolean
                "true or false"
              elsif type == :datetime
@@ -259,7 +266,7 @@ module Cybertrain
              else
                "String"
              end
-      null || type == :datetime ? base + " or nil" : base
+      null || type == :datetime || type == :exact_decimal ? base + " or nil" : base
     end
 
     # The type a reader named `name` must answer because a framework method
