@@ -138,6 +138,9 @@
 # true, and so does one git printed quoted (an unusual character in the
 # name): the jobs run when in doubt.
 #
+# On a pull request the `changes` job first takes out of the list the files
+# whose change is in comments alone (script/code-changes).
+#
 # usage: git diff --name-only BASE HEAD | script/ci-changes
 #        script/ci-changes --self-test    check the rule against known cases
 #        script/ci-changes --macos-tests  the test/*.rb the macos rule names, one a line

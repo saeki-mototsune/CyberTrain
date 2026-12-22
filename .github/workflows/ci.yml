@@ -150,6 +150,11 @@ jobs:
   # preview alone; script/ci-changes prints it true only with `framework`,
   # so the e2e jobs read `e2e` alone and the label runs the legs even when
   # `framework` is false.
+  # On a pull request a file whose change is in comments alone (a Ruby file,
+  # a workflow; script/code-changes has the rule) counts as unchanged, so a
+  # pull request that only rewrites comments runs the api-docs job and
+  # nothing that compiles, unless a label asks for it. main still runs what
+  # the changed files name.
   # A release run (a run on a tag: this file's own push runs only on main)
   # runs everything, and so does a run whose changed files cannot be listed.
   changes:
@@ -174,6 +179,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+
+      # script/code-changes parses Ruby with Prism, in Ruby since 3.3.
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        if: github.event_name == 'pull_request'
+        with:
+          ruby-version: "3.3"
 
       - name: List the end-to-end legs
         id: legs
@@ -237,6 +248,14 @@ jobs:
           git diff --name-only "$base" HEAD > "$RUNNER_TEMP/changed"
           echo "changed since $base:"
           sed 's/^/  /' "$RUNNER_TEMP/changed"
+          if [ "$EVENT" = pull_request ]; then
+            # A file changed in its comments alone needs no job.
+            if script/code-changes "$base" HEAD < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/code"; then
+              mv "$RUNNER_TEMP/code" "$RUNNER_TEMP/changed"
+            else
+              echo "script/code-changes failed: every changed file counts"
+            fi
+          fi
           script/ci-changes < "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/decided"
           if [ "$EVENT" != pull_request ]; then
             echo "not a pull request: the macOS legs and setup-cybertrain run whatever changed, the end-to-end legs whenever framework does"

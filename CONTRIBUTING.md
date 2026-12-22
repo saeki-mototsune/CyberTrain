@@ -111,7 +111,8 @@ at [.githooks/](.githooks/), after which:
   `script/check-reserved-names`,
   `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
-  `script/ci-changes --self-test`, `script/test-bundle --self-test` and
+  `script/ci-changes --self-test`, `script/code-changes --self-test`,
+  `script/test-bundle --self-test` and
   `script/test-bundle --check-names --strict` pass, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
   lists exists, the CLI loads under CRuby, `playground/Dockerfile` and
@@ -666,6 +667,11 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    `ci:macos` to run macOS anyway, or `ci:e2e` to run the end-to-end legs
    anyway, even for a change that needs no compiling (a label is read when
    CI starts: push, or close and reopen).
+   A file whose change is in comments alone counts as unchanged on a pull
+   request, for CI and for the image workflows, so one that only rewrites
+   comments compiles nothing ([script/code-changes](script/code-changes)
+   has the rule: Ruby outside `examples/` and `test/fixtures/`, and the
+   workflows).
    The `required` check waits for all of them and is what `main` asks for
    (see [Branch rules](#branch-rules)). A failure you believe is unrelated
    to your change is still worth a sentence in the pull request.

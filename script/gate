@@ -29,8 +29,8 @@
 #     rewrites by text spells the current VERSION or SPINEL_TAG);
 #   * script/check-reserved-names, check-client-faults, check-core-closure and
 #     check-db-adapter pass (they read spinel-http's source from the checkout spin.lock pins,
-#     script/spinel_http_path.rb), script/ci-changes --self-test and
-#     script/test-bundle --self-test, and script/test-bundle --check-names
+#     script/spinel_http_path.rb), script/ci-changes --self-test,
+#     script/code-changes --self-test and script/test-bundle --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
 #     what cybertrain/locales/*.yml give), and script/jis-table --check
@@ -344,6 +344,8 @@ else
 
   # Which CI jobs a change needs (ci.yml's `changes` job): the rule's own cases.
   run_check("script/ci-changes --self-test", "script/ci-changes --self-test", "sh", "script/ci-changes", "--self-test")
+  # Which changed files changed in more than their comments (the same job).
+  run_check("script/code-changes --self-test", "script/code-changes --self-test", "ruby", "script/code-changes", "--self-test")
 
   # How script/test-bundle carries a test file into one program (D143), and
   # no two bundled tests defining one top-level class or module name.
