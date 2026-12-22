@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 54a4831d9a3e2aaa3130190e6da80cbe007f3efc061ecc0801bd4695c881d5c8
+source_sha256: 1f8c92124a9192f7f6cc288b5144c30ac178c44dc0fb911edaeca9495e241919
 ---
 # Mise à jour
 
@@ -180,6 +180,32 @@ Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compa
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
+
+## De 0.6 à 0.7
+
+### Depuis 0.6&nbsp;: les déclarations que gen refuse
+
+`spin run gen` s’arrête désormais, avec le fichier et la ligne, à une déclaration
+qu’il ne sait pas lire&nbsp;; 0.6 en sautait beaucoup en silence, si bien que le
+callback, le scope ou l’association manquait dans `gen/`. Le message dit quoi
+écrire, et les formes acceptées sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
+Celles qu’une application a le plus de chances de contenir&nbsp;:
+
+- un nom donné comme String, constante ou `%i[...]` (`helper_method "page"`)&nbsp;;
+- une deuxième déclaration après un `;`, ou une déclaration dans un bloc
+  `each`&nbsp;;
+- `include(Gate)` ou `include Gate if ...` d’un concern, `included { ... }` et
+  `module ClassMethods` dans un concern&nbsp;;
+- un deuxième contrôleur, composant ou modèle avec des déclarations dans un même
+  fichier, et un modèle avec des déclarations dans un répertoire sous
+  `app/models`&nbsp;;
+- une déclaration sous un `end` dont l’indentation n’est pas celle de la ligne
+  ouvrante.
+
+Une déclaration que 0.6 perdait prend effet dès qu’elle est écrite de façon que
+gen la lise&nbsp;: regardez le diff de `gen/`. Deux lectures ont changé sans
+message. Un `@x = 1` dans une String, un commentaire ou un heredoc n’est plus une
+variable de vue, et chaque variable de `@a, (@b, @c) = ...` en est une.
 
 ## De 0.5 à 0.6
 

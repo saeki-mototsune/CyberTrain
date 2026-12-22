@@ -650,7 +650,7 @@ UserMailer.welcome(user).deliver_now
   `**` and `&` are refused, since gen writes the class methods that pass
   them on.
 - **What gen does.** Rails answers `UserMailer.welcome` through
-  `method_missing`; here `spin run gen` reads `app/mailers` as text and writes `gen/mailers.rb`: per class the
+  `method_missing`; here `spin run gen` reads `app/mailers` as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and writes `gen/mailers.rb`: per class the
   class methods `UserMailer.welcome(...)` and `UserMailer.with(...)`, the
   view directory, the layout, the sender and the instance variables the
   views read. An action may not be named after a method of

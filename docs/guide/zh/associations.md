@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 50c4c95320ebe07507e4ee58553474c1199bb455ce503991c308f1fd4f5543e9
+source_sha256: 1a1d00acb1883e44f15805aa8d4b4ed1c2f0c2e57c2d09d12674218c7780484e
 ---
 # 关联与继承
 
@@ -29,7 +29,7 @@ end
 - `has_one` 读取一个子记录（有多个时取 id 最小的），没有时为 nil；它取代外键本来会产生的 `has_many`。
 - `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。
 - 没有 `optional: true` 的已声明 `belongs_to`，在其键为 nil、空白或 0 时让记录无效（`article_id` 上的 “can't be blank”，即生成的 `validates_foreign_key :article_id`），所以 `save` 会在数据库拒绝该行之前返回 false。仅来自外键的关联不添加校验。
-- 选项都是字面量：`class_name:`（String 或 Symbol）、`foreign_key:`、`dependent:`（`has_many` 和 `has_one`；`has_one` 的一次 DELETE 既可写 Rails 的 `:delete`，也可写 `:delete_all`）、`optional:` 和 `counter_cache:`（`belongs_to`）。每个宏独占一行，写在类层级，行尾不带注释；不存在的模型、列或选项会让生成器停下，并给出文件和行号。
+- 选项都是字面量：`class_name:`（String 或 Symbol）、`foreign_key:`、`dependent:`（`has_many` 和 `has_one`；`has_one` 的一次 DELETE 既可写 Rails 的 `:delete`，也可写 `:delete_all`）、`optional:` 和 `counter_cache:`（`belongs_to`）。每个宏独占一行，写在类层级（行尾可以带注释）；不存在的模型、列或选项会让生成器停下，并给出文件和行号。
 - 不提供：`has_many` 上的 scope lambda（请在它返回的 relation 上串联）、`inverse_of`、`dependent: :restrict_with_error`。
 
 ## through 关联

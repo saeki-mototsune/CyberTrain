@@ -279,6 +279,31 @@ between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
+## From 0.6 to 0.7
+
+### From 0.6: declarations gen refuses
+
+`spin run gen` now stops, with the file and line, at a declaration it cannot
+read; 0.6 passed over many of them in silence, so the callback, the scope or
+the association was missing from `gen/`. The message says what to write, and
+the accepted forms are in
+[What the generator reads](how-it-works.md#what-the-generator-reads). The ones an application is likeliest to
+hold:
+
+- a name given as a String, a constant or `%i[...]` (`helper_method "page"`);
+- a second declaration after a `;`, or one inside an `each` block;
+- `include(Gate)` or `include Gate if ...` of a concern, `included { ... }`,
+  and `module ClassMethods` in a concern;
+- a second controller, component or model with declarations in one file, and a
+  model with declarations in a directory below `app/models`;
+- a declaration below an `end` whose indentation does not match its opening
+  line.
+
+A declaration 0.6 dropped takes effect once it is written so that gen reads
+it: look at the diff of `gen/`. Two readings changed without a message. An
+`@x = 1` inside a String, a comment or a heredoc is no longer a view
+variable, and every variable of `@a, (@b, @c) = ...` now is.
+
 ## From 0.5 to 0.6
 
 ### From 0.5: models and the database

@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: d694892f3a15c97c4197c828b59713b484804f9ad77aac4b64db84185a3b8dcb
 ---
 # 模型与数据库
 
@@ -238,9 +238,9 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-生成器把每一行 `scope` 当作文本读取，把 lambda 的参数和主体复制到模型 relation 的一个方法（`def since(time) = (where("created_at > ?", time))`）以及委托给它的类方法中，所以 scope 可以像任何查询一样串联。生成时不求值任何东西：主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
+生成器把每一行 `scope` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），把 lambda 的参数和主体复制到模型 relation 的一个方法（`def since(time) = (where("created_at > ?", time))`）以及委托给它的类方法中，所以 scope 可以像任何查询一样串联。生成时不求值任何东西：主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
 
-scope 是类层级的一行：一个 `->` lambda，带普通的或有默认值的位置参数，结尾的 `}` 之后什么都不能有（注释也不行），默认值中不能有括号或逗号。与列、另一个 scope、查询方法（`where`、`count`、`first`）或 `Object` 的方法（`hash`、`then`、`raise`）同名的 scope 会让生成器停下，并给出文件、行号和原因。
+scope 是类层级的一行：一个 `->` lambda，带普通的或有默认值的位置参数，结尾的 `}` 之后除注释外什么都不能有，默认值中不能有括号或逗号。与列、另一个 scope、查询方法（`where`、`count`、`first`）或 `Object` 的方法（`hash`、`then`、`raise`）同名的 scope 会让生成器停下，并给出文件、行号和原因。
 
 ## `where` 之外的查询
 

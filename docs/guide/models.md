@@ -453,7 +453,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-The generator reads each `scope` line as text and copies the lambda's
+The generator reads each `scope` line as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and copies the lambda's
 parameters and body into a method of the model's relation (`def since(time) =
 (where("created_at > ?", time))`) and a class method that delegates to it, so
 scopes chain like any query. Nothing is evaluated at generation time: a body
@@ -461,7 +461,7 @@ that names something the relation lacks fails when Spinel compiles
 `gen/models`, at the generated line.
 
 A scope is one line at class level: a `->` lambda with plain or defaulted
-positional parameters, nothing after its closing `}` (not even a comment),
+positional parameters, nothing after its closing `}` but a comment,
 and no parentheses or commas in a default value. A scope named like a column,
 another scope, a query method (`where`, `count`, `first`) or an `Object`
 method (`hash`, `then`, `raise`) stops the generator with the file, line and

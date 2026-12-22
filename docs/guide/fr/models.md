@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: d694892f3a15c97c4197c828b59713b484804f9ad77aac4b64db84185a3b8dcb
 ---
 # Modèles et base de données
 
@@ -481,7 +481,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-Le générateur lit chaque ligne `scope` comme du texte et recopie les
+Le générateur lit chaque ligne `scope` comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)) et recopie les
 paramètres et le corps de la lambda dans une méthode de la relation du modèle
 (`def since(time) = (where("created_at > ?", time))`) et dans une méthode de
 classe qui lui délègue, si bien que les scopes s’enchaînent comme n’importe
@@ -491,7 +491,7 @@ quelque chose que la relation n’a pas échoue quand Spinel compile
 
 Un scope tient sur une ligne au niveau de la classe&nbsp;: une lambda `->`
 avec des paramètres positionnels simples ou avec valeur par défaut, rien
-après son `}` fermant (pas même un commentaire), et ni parenthèses ni
+d’autre qu’un commentaire après son `}` fermant, et ni parenthèses ni
 virgules dans une valeur par défaut. Un scope nommé comme une colonne, un
 autre scope, une méthode de requête (`where`, `count`, `first`) ou une
 méthode d’`Object` (`hash`, `then`, `raise`) arrête le générateur avec le
