@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 54a4831d9a3e2aaa3130190e6da80cbe007f3efc061ecc0801bd4695c881d5c8
+source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
 ---
 # Mise à jour
 
@@ -181,6 +181,30 @@ Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compa
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
 
+## De 0.6 à 0.7
+
+### Depuis 0.6&nbsp;: rapports d’erreur
+
+Les noms dépréciés dans 0.5.1, quand l’envoyeur des rapports d’erreur est devenu spinel-telemetry ([Depuis 0.5.0&nbsp;: rapports d’erreur](#from-050-error-reports)), ont disparu. Une application qui les a changés à ce moment-là n’a rien à faire. Cherchez ce qui reste&nbsp;:
+
+```shell terminal — le répertoire de l’application
+git grep -in sentry
+```
+
+| 0.6 | 0.7 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `require "cybertrain/error_reporter/sentry"` dans `bin/<app>.rb` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `require "cybertrain/sentry_dsn"`, `Cybertrain::SentryDsn` | `require "spinel-telemetry/dsn"`, `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver`, `Cybertrain::Test::SentryEnvelope` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver`, `Cybertrain::Test::TelemetryEnvelope` |
+| les méthodes `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` d’une enveloppe | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- C’est la variable qui demande le plus d’attention, car rien ne refuse l’ancienne&nbsp;: avec `CYBERTRAIN_SENTRY_DSN` seule, l’application démarre et n’envoie aucun rapport d’erreur. Renommez-la partout où la production la lit&nbsp;: les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`), l’environnement de l’hôte lui-même et `.env`. `git grep` ne voit pas les deux derniers.
+- Dans 0.7, le démarrage journalise un avertissement quand l’ancienne variable est définie et que `telemetry_dsn` est vide, hors de l’environnement de test&nbsp;: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. La valeur n’est pas journalisée. L’avertissement n’est gardé que pour une version mineure.
+- Parmi les noms Ruby, seul un `require` retiré arrête la compilation. Les méthodes et les constantes compilent, et une ligne qui en utilise une lève `NoMethodError` ou `NameError` quand elle s’exécute&nbsp;: pour `c.sentry_dsn = ...` dans `config/app.rb`, c’est au démarrage de l’application. Cherchez-les plutôt que d’attendre une erreur.
+
 ## De 0.5 à 0.6
 
 ### Depuis 0.5&nbsp;: modèles et base de données
@@ -354,11 +378,11 @@ Un corps `application/json` remplit désormais `params`, comme le fait l’analy
 
 ### Depuis 0.5.0&nbsp;: rapports d’erreur
 
-L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Ce changement est arrivé dans une version corrective&nbsp;; les noms de 0.5.0 fonctionnent encore et seront retirés dans une version mineure ultérieure&nbsp;; changez-les lors de la mise à jour&nbsp;:
+L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Ce changement est arrivé dans une version corrective&nbsp;; les noms de 0.5.0 fonctionnaient encore et ont été retirés dans 0.7 ([Depuis 0.6&nbsp;: rapports d’erreur](#from-06-error-reports))&nbsp;; changez-les lors de la mise à jour&nbsp;:
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (l’ancienne variable est lue quand la nouvelle n’est pas définie) |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (jusqu’à 0.7, l’ancienne variable est lue quand la nouvelle n’est pas définie) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `require "cybertrain/error_reporter/sentry"` dans `bin/<app>.rb` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -366,7 +390,7 @@ L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-tel
 | `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
 | les méthodes `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` d’une enveloppe | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
-- Renommez la variable dans les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`, tels que `cybertrain new` les écrit désormais) et dans `.env.example`. Tant que ce n’est pas fait, l’ancienne continue d’envoyer.
+- Renommez la variable dans les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`, tels que `cybertrain new` les écrit désormais) et dans `.env.example`. Jusqu’à 0.7, l’ancienne continue d’envoyer.
 - Ce qui change même avec les anciens noms&nbsp;: les refus au démarrage et les lignes de journal disent `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` et `error report not sent: the collector answered <status>`, et le `sender_name` de l’envoyeur est `"telemetry"`. Une alerte ou un test qui comparait l’ancien texte compare désormais le nouveau.
 - Le `spin.lock` de chaque application gagne une table `[lock.spinel-telemetry]`, qu’écrit le reverrouillage de [Changer la version](#change-the-version).
 - Ce qui est envoyé ne change pas&nbsp;: la même enveloppe, vers le même point d’accès, avec le même en-tête.

@@ -108,8 +108,7 @@ module Cybertrain
       # config/app.rb set `log_format` (whatever CYBERTRAIN_LOG_FORMAT says;
       # tests read captured log text), sends no error report unless
       # config/app.rb set `telemetry_dsn` (whatever CYBERTRAIN_TELEMETRY_DSN
-      # or CYBERTRAIN_SENTRY_DSN says),
-      # gives mail the sender
+      # says), gives mail the sender
       # {DEFAULT_SENDER} unless CYBERTRAIN_SMTP_FROM or config/app.rb set
       # `smtp_from`, makes the test database afresh (Bundle.fresh_database:
       # on SQLite deletes the database and its -wal / -shm, creates it

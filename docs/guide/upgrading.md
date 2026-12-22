@@ -279,6 +279,45 @@ between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
+## From 0.6 to 0.7
+
+### From 0.6: error reports
+
+The names deprecated in 0.5.1, when the error reports' sender became
+spinel-telemetry
+([From 0.5.0: error reports](#from-050-error-reports)), are gone. An
+application that changed them then has nothing to do. Find what is left:
+
+```shell terminal — the app's directory
+git grep -in sentry
+```
+
+| 0.6 | 0.7 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `require "cybertrain/error_reporter/sentry"` in `bin/<app>.rb` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `require "cybertrain/sentry_dsn"`, `Cybertrain::SentryDsn` | `require "spinel-telemetry/dsn"`, `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver`, `Cybertrain::Test::SentryEnvelope` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver`, `Cybertrain::Test::TelemetryEnvelope` |
+| an envelope's `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- The variable needs the most care, because nothing refuses the old one:
+  with only `CYBERTRAIN_SENTRY_DSN` set, the application boots and sends no
+  error report. Rename it wherever production reads it: the deploy's secrets
+  (`config/deploy.yml`'s `env: secret:` and `.kamal/secrets`), the host's
+  own environment, and `.env`. `git grep` does not see the last two.
+- In 0.7 the boot logs a warning when the old variable is set and
+  `telemetry_dsn` is empty, outside the test environment:
+  `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is
+  sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. The value is not logged.
+  The warning is kept for one minor release only.
+- Of the Ruby names, only a removed `require` stops the build. The methods
+  and constants compile, and a line that uses one raises `NoMethodError` or
+  `NameError` when it runs: for `c.sentry_dsn = ...` in `config/app.rb`,
+  that is when the application starts. Search for them rather than wait for
+  an error.
+
 ## From 0.5 to 0.6
 
 ### From 0.5: models and the database
@@ -465,12 +504,13 @@ changes.
 The error reports' sender is now the
 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
 library, and its names say telemetry. This came in a patch release; the
-0.5.0 names still work, and will be removed in a later minor release.
-Change them when you upgrade:
+0.5.0 names still worked, and were removed in 0.7
+([From 0.6: error reports](#from-06-error-reports)). Change them when you
+upgrade:
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (the old variable is read when the new one is unset) |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (until 0.7 the old variable is read when the new one is unset) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `require "cybertrain/error_reporter/sentry"` in `bin/<app>.rb` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -480,7 +520,7 @@ Change them when you upgrade:
 
 - Rename the variable in your deploy's secrets (`config/deploy.yml`'s
   `env: secret:` and `.kamal/secrets`, as `cybertrain new` writes them
-  now) and in `.env.example`. Until you do, the old one keeps sending.
+  now) and in `.env.example`. Until 0.7 the old one keeps sending.
 - What changes even with the old names: the boot refusals and the log
   lines say `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is
   set, but this program does not link the telemetry sender: add require
