@@ -30,9 +30,7 @@ module Cybertrain
     # Other framework files whose require loads a subsystem: [require
     # line, subsystem].
     ALSO_LOADED_BY = [
-      ["cybertrain/websocket", "feeds"],
-      # The telemetry sender's 0.5 line, deprecated (docs/design.md D117).
-      ["cybertrain/error_reporter/sentry", "telemetry"]
+      ["cybertrain/websocket", "feeds"]
     ].freeze
 
     # The line that loads every subsystem.

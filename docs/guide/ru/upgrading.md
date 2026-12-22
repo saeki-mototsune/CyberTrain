@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 7c123ea7638b86e7ebf828a695f7d1070d633294b357764ecc48fead41f7d375
+source_sha256: 00ce64df4438fb2d72fcbef3334410ac96233ae57f1af84da274d6c6f084061b
 ---
 # Обновление
 
@@ -178,6 +178,30 @@ cybertrain build
 
 Разделы после этого содержат то, что каждый релиз требует сверх порядка действий, от новых к старым. Раздел назван по двум релизам, между которыми он лежит, и разделён по темам. Заметки релиза пишутся здесь и больше нигде: руководство по теме описывает фреймворк таким, какой он есть, а порядок действий выше не называет ни одного релиза.
 
+## С 0.6 на 0.7
+
+### С 0.6: отчёты об ошибках
+
+Имён, устаревших в 0.5.1, когда отправителем отчётов об ошибках стала spinel-telemetry ([С 0.5.0: отчёты об ошибках](#from-050-error-reports)), больше нет. Приложению, которое сменило их тогда, делать ничего не нужно. Найдите то, что осталось:
+
+```shell терминал — каталог приложения
+git grep -in sentry
+```
+
+| 0.6 | 0.7 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `require "cybertrain/error_reporter/sentry"` в `bin/<app>.rb` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `require "cybertrain/sentry_dsn"`, `Cybertrain::SentryDsn` | `require "spinel-telemetry/dsn"`, `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver`, `Cybertrain::Test::SentryEnvelope` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver`, `Cybertrain::Test::TelemetryEnvelope` |
+| `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` у конверта | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- Больше всего внимания требует переменная, потому что старую ничто не отвергает: если задана только `CYBERTRAIN_SENTRY_DSN`, приложение загружается и не отправляет ни одного отчёта об ошибке. Переименуйте её везде, откуда её читает production: в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`), в окружении самого хоста и в `.env`. Последние два места `git grep` не видит.
+- В 0.7 загрузка пишет в журнал предупреждение, когда старая переменная задана, а `telemetry_dsn` пуст, вне тестового окружения: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. Значение в журнал не пишется. Предупреждение сохраняется только на один минорный релиз.
+- Из имён Ruby сборку останавливает только удалённый `require`. Методы и константы компилируются, а строка, которая их использует, вызывает `NoMethodError` или `NameError` при выполнении: для `c.sentry_dsn = ...` в `config/app.rb` это запуск приложения. Найдите их поиском, не дожидаясь ошибки.
+
 ## С 0.5 на 0.6
 
 ### С 0.5: модели и база данных
@@ -352,11 +376,11 @@ StandardError` тоже его принимает, как принимает л�
 
 ### С 0.5.0: отчёты об ошибках
 
-Отправитель отчётов об ошибках теперь библиотека [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), и его имена говорят telemetry. Это пришло в патч-релизе; имена 0.5.0 ещё работают и будут удалены в одном из следующих минорных релизов; смените их при обновлении:
+Отправитель отчётов об ошибках теперь библиотека [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), и его имена говорят telemetry. Это пришло в патч-релизе; имена 0.5.0 ещё работали и были удалены в 0.7 ([С 0.6: отчёты об ошибках](#from-06-error-reports)); смените их при обновлении:
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (старая переменная читается, когда новая не задана) |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (до 0.7 старая переменная читается, когда новая не задана) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `require "cybertrain/error_reporter/sentry"` в `bin/<app>.rb` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -364,7 +388,7 @@ StandardError` тоже его принимает, как принимает л�
 | `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
 | `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` у конверта | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
-- Переименуйте переменную в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`, как их теперь пишет `cybertrain new`) и в `.env.example`. Пока вы этого не сделали, отправка идёт по старой.
+- Переименуйте переменную в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`, как их теперь пишет `cybertrain new`) и в `.env.example`. До 0.7 отправка идёт и по старой.
 - Что меняется даже со старыми именами: отказы при загрузке и строки журнала говорят `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` и `error report not sent: the collector answered <status>`, а `sender_name` отправителя — `"telemetry"`. Оповещение или тест, сверявшие старый текст, должны сверять новый.
 - В `spin.lock` каждого приложения появляется таблица `[lock.spinel-telemetry]`; её записывает повторная фиксация из раздела [Смените версию](#change-the-version).
 - То, что отправляется, не меняется: тот же конверт, на ту же конечную точку, с тем же заголовком.

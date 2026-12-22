@@ -886,9 +886,8 @@ the `spinel-telemetry` line and `rm spin.lock && spin lock`), and the same
 temporary `path` dependency for working on both. Its own tests (the DSN,
 the envelope, the client) are spinel-telemetry's; this repository keeps
 `test/telemetry.rb`, which tests the adapter (`cybertrain/telemetry.rb`)
-against `Test::TelemetryReceiver`, and `test/telemetry_compat.rb`, which
-tests the 0.5 names kept as deprecated aliases. Scripts that load it under
-CRuby find its checkout with
+against `Test::TelemetryReceiver`. Scripts that load it under CRuby find
+its checkout with
 `ruby script/spin_package_path.rb spinel-telemetry`.
 
 ## Releasing
