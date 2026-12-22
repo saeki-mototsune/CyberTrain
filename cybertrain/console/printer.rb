@@ -60,6 +60,8 @@ module Cybertrain
         when Hash then cut(hash_text(value))
         when Cybertrain::Errors then cut("#<Errors #{inline(value.full_messages)}>")
         when Cybertrain::Page then "#<Page number: #{value.number}, per: #{value.per}, next: #{value.next?}>"
+        when Cybertrain::KeysetPage
+          "#<KeysetPage per: #{value.per}, next_cursor: #{value.next_cursor.inspect}>"
         when Cybertrain::Model then cut(record_text(value))
         when Cybertrain::Relation then cut("#<#{value.class.name} #{value.to_sql}>")
         else "#<#{value.class.name}>"
