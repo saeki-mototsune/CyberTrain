@@ -740,8 +740,11 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    compiling, unless the pull request already passed them on the same tree
    ([What CI runs](#what-ci-runs)). Add the label
    `ci:macos` to run macOS anyway, or `ci:e2e` to run the end-to-end legs
-   anyway, even for a change that needs no compiling (a label is read when
-   CI starts: push, or close and reopen).
+   anyway, even for a change that needs no compiling. Add `ci:images` to
+   build and smoke-test the Playground and Blog images, without pushing
+   them, when the change does not start their own workflows; the Gate
+   workflow then builds them, so it takes as long as they do. (A label is
+   read when the workflow starts: push, or close and reopen.)
    A file whose change is in comments alone counts as unchanged on a pull
    request, for CI and for the image workflows, so one that only rewrites
    comments compiles nothing ([script/code-changes](script/code-changes)
