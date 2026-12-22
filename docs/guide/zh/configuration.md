@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 63019f702b478c0ea2609ffaff7a564053ce05feb700c56be20adf7fb2e52987
+source_sha256: bbf4eaf6ba523166a081571ef658f4d1ff726de19f713ba909944632d63353a3
 ---
 # 配置
 
@@ -143,7 +143,7 @@ Cybertrain.config.bool_setting(:worker)
 Cybertrain.config.int_setting(:prune_interval)
 ```
 
-每个值只在启动时运行 `config/app.rb` 时读取一次。变量为空或未设置时取默认值。布尔值接受 `1`/`true` 或 `0`/`false`；整数接受 `min..max`（两者都可选）范围内的十进制数字（可带前导 `-`）。其他任何值都会退回默认值，并记录一行 `WARN` 加以说明（这时 `config/app.rb` 仍在运行，所以不论 `log_format` 是什么，都是文本行）。读取未声明的名称，或以其他类型声明的名称，会抛出 `ArgumentError`，重复声明同一名称也是如此。测试中可以用 `set_string_setting`、`set_int_setting` 和 `set_bool_setting` 修改值。`./NAME help` 会列出每个已声明的设置及其变量和默认值，启动横幅会打印当前值（`=> Settings: base_url="" worker=true ...`）；`secret: true` 的设置在这两处都只显示名称，值为 `[FILTERED]`。没有 `Cybertrain.config.base_url` 这样的访问器：设置是通过对配置对象的调用来声明的，而 Spinel 能编译类体中的 `define_method`，却拒绝从实例方法中调用的 `define_method`，所以读取方法是接收名称的带类型方法。
+每个值只在启动时运行 `config/app.rb` 时读取一次。变量为空或未设置时取默认值。布尔值接受 `1`/`true` 或 `0`/`false`；整数接受 `min..max`（两者都可选）范围内的十进制数字（可带前导 `-`）。其他任何值都会退回默认值，并记录一行 `WARN` 加以说明（这时 `config/app.rb` 仍在运行，所以不论 `log_format` 是什么，都是文本行）。读取未声明的名称，或以其他类型声明的名称，会抛出 `ArgumentError`，重复声明同一名称也是如此。测试中可以用 `set_string_setting`、`set_int_setting` 和 `set_bool_setting` 修改值。`./NAME help` 会列出每个已声明的设置及其变量和默认值，启动横幅会打印当前值（`=> Settings: base_url="" worker=true ...`）；`secret: true` 的设置在 `./NAME help` 中列为“string, secret”，不显示值；启动横幅中它的值显示为 `[FILTERED]`。没有 `Cybertrain.config.base_url` 这样的访问器：设置是通过对配置对象的调用来声明的，而 Spinel 能编译类体中的 `define_method`，却拒绝从实例方法中调用的 `define_method`，所以读取方法是接收名称的带类型方法。
 
 ### 语言区域
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 097a775d9bda63023a0db03ec6dedd78f35d4ed250e24125d7b22000713fec2d
+source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -74,7 +74,7 @@ cd blog
 
 `cybertrain new` 会写出应用，其 `spin.toml` 指向与 CLI 相匹配的版本（X.Y.Z 即 `cybertrain version` 打印的版本）：
 
-```toml spin.toml
+```toml spin.toml（节选）
 [package]
 name = "blog"
 version = "0.1.0"
@@ -83,7 +83,7 @@ version = "0.1.0"
 cybertrain = { git = "https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }
 ```
 
-然后它会确保 Spinel 已安装（第一次时，这意味着要把锁定版本的 Spinel 构建到 `~/.cybertrain` 中：需要几分钟，仅一次；参见[第 00 步](#requirements)），并运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `./build/bin/gen`（先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建），就像 `rails new` 会运行 `bundle install` 一样，所以 `cybertrain server` 可以立即使用。最后它会打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。
+然后它会确保 Spinel 已安装（第一次时，这意味着要把锁定版本的 Spinel 构建到 `~/.cybertrain` 中：需要几分钟，仅一次；参见[第 00 步](#requirements)），并运行 `spin lock`（spin 会把框架拉取到其缓存 `~/.cache/spin/packages/` 中，并在 `spin.lock` 中锁定提交）和 `./build/bin/gen`（先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建；安装了 Fluxpinel 时，不是最新的 gen 不会被编译，而是由 Fluxpinel 从源码运行），就像 `rails new` 会运行 `bundle install` 一样，所以 `cybertrain server` 可以立即使用。最后它会打印接下来的步骤。框架的任何部分都不会被复制到应用中；请提交 `spin.toml` 和 `spin.lock`。
 
 > [!NOTE]
 > 如果 Spinel 或两个 `spin` 步骤之一失败，已写出的文件会保留，`new` 以状态码 1 退出，并打印排除原因后需要运行的命令（对于 Spinel：先运行 `cybertrain setup`，再在新目录中运行 `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。`--skip-spin` 只写出文件；`--path DIR` 改为依赖本地检出的代码，`--git URL [--ref R]` 依赖位于 URL 的框架（分支或标签 R），`--version V` 则在 `cybertrain` 进入 `spin-index` 后依赖索引中的版本。
@@ -221,7 +221,7 @@ end
 >
 > 块形式的回调以参数形式接收控制器（或记录）：写 `before_action { |c| c.do_thing }`，而不是 `before_action { do_thing }`。Rails 用 `instance_exec` 让块以控制器自身的身份运行；在 Spinel 下，这样的块里的 `@article` 会读出 nil，而且不报错。动作和回调都按字面名称调用，从不使用 `send`。
 
-脚手架写出的完整控制器还包含 `index`、`show`、`edit`、`update` 和 `destroy`；上面的节选省略了它们。在 `index` 中写的是 `@articles = Article.all.to_a`：其中的 `.to_a` 是必需的。
+脚手架写出的完整控制器还包含 `index`、`show`、`edit`、`update` 和 `destroy`；上面的节选省略了它们。在 `index` 中，脚手架写的是 `@articles = Article.all.to_a`。
 
 > [!NOTE]
 > 实例变量是通过对 `@ivar =` 的词法扫描找到的，所以新增实例变量后要重新运行 `cybertrain spin run gen`；开发服务器会替你完成这一步。
@@ -237,7 +237,7 @@ cybertrain db migrate    # build/bin/gen; build/bin/db migrate; build/bin/gen（
 cybertrain server        # http://127.0.0.1:3000；修改 Ruby 后立即由 CRuby 反映，随后换成编译版；视图两者都不需要
 ```
 
-gen（`build/bin/gen`，由 `bin/gen.rb` 编译而来）读取 `db/schema.rb` 和 `config/routes.rb`，扫描 `app/` 并写入 `gen/`；`build/bin/db migrate`（由 `bin/db.rb` 编译而来）执行 `db/migrate/*.rb` 并重写 `db/schema.rb`。CLI 自己运行这两个二进制文件，只有当某个源文件变了时，才让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）。顺序很重要：第一次运行 gen 会把新迁移放进 `gen/migrations.rb`（`bin/db.rb` 会 require 它），第二次则根据重写后的 `db/schema.rb` 构建模型。
+gen（`build/bin/gen`，由 `bin/gen.rb` 编译而来）读取 `db/schema.rb` 和 `config/routes.rb`，扫描 `app/` 并写入 `gen/`；`build/bin/db migrate`（由 `bin/db.rb` 编译而来）执行 `db/migrate/*.rb` 并重写 `db/schema.rb`。CLI 自己运行这两个二进制文件，只有当某个源文件变了时，才让 spin 构建它（`SPIN_DEBUG=1 spin build gen`，使用 spin 的调试模式）。安装了 Fluxpinel 时（`cybertrain setup --fluxpinel`），不是最新的 gen 不会被编译，而是由 Fluxpinel 从源码运行（`CYBERTRAIN_GEN=compiled` 可关闭这一点）。顺序很重要：第一次运行 gen 会把新迁移放进 `gen/migrations.rb`（`bin/db.rb` 会 require 它），第二次则根据重写后的 `db/schema.rb` 构建模型。
 
 `cybertrain server` 在一秒内就从 CRuby 提供应用，并在后台用 Spinel 构建它。第一次构建要编译整个应用，需要几分钟；在它完成之前由 CRuby 预览响应，每个页面的右下角都会说明这一点：
 
@@ -291,7 +291,7 @@ cybertrain db migrate    # 脚手架已为 comments 表写好了迁移
 脚手架会插入一行独立的 `resources :comments`，下一步会替换它。
 
 > [!NOTE]
-> 如果 `cybertrain server` 一直开着，脚手架一写出文件它就会立刻接手，而此时表还不存在。新的 `Comment` 模型的列来自 `gen/models/comment.rb`，而 gen 要等表出现在 `db/schema.rb` 中才会写出这个文件，所以 CRuby 预览无法加载这个模型（`NoMethodError`）：服务器会用它自己的、写明错误的 503 页面响应，Spinel 的构建也会失败。等 `cybertrain db migrate` 重写了 `db/schema.rb`，服务器就会恢复响应。
+> 如果 `cybertrain server` 一直开着，脚手架一写出文件它就会立刻接手，而此时表还不存在。新的 `Comment` 模型的列来自 `gen/models/comment.rb`，而 gen 要等表出现在 `db/schema.rb` 中才会写出这个文件，所以在 `cybertrain db migrate` 重写 `db/schema.rb` 之前，服务器无法提供这个应用：它会用自己的、显示错误的 503 页面响应，之后再恢复提供。
 
 > [!EXAMPLE] 删除带评论的文章
 > ### 删除带评论的文章
@@ -546,7 +546,7 @@ cybertrain test -n /comment/
 第一次运行会把所有测试编译成一个程序，需要几分钟（examples/blog 的测试在 2026-11-13 测量时有 149 个，在一台 4 vCPU 的云机器上用了大约九分钟）；没有改动时再次运行不会重新编译测试程序：它可能会重新构建一次 gen（`build gen`，几秒钟），之后不到一秒就开始。文件或 `-n` 选择运行哪些测试，而不是编译什么：修改任何测试都会重新编译程序。每个文件输出一个标题，每个测试一行（`ok`，或带着测试的行号和消息的 `FAIL` 和 `ERR`），最后是合计，其间还夹着被测代码自己输出的内容（例如某个命令的输出行）；有测试失败时退出状态为 1。在这一步，博客共有十二个测试。
 
 > [!NOTE]
-> 每个测试之前所有表都会被清空并重新插入夹具，所以测试之间互不依赖。`gen/tests.rb` 和 `gen/test/` 是生成的：和 `gen/` 的其余部分一起提交。
+> 生成的 `test/test_helper.rb` 打开了 `use_transactional_tests`：每个测试都在事务中运行并在之后回滚，所以测试之间互不依赖（[事务性测试](testing.md#transactional-tests)）。`gen/tests.rb` 和 `gen/test/` 是生成的：和 `gen/` 的其余部分一起提交。
 
 <!-- step → #where-next -->
 ## 下一步

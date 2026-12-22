@@ -20,9 +20,9 @@ require_relative "support/services"
 # poller, an INSERT with no id yet holds it.
 #
 # What differs from the original is marked where it is:
-# - the program: the original requires the whole framework ("cybertrain"),
-#   which does not compile on MySQL yet (cybertrain/mysql: the plan's Task
-#   14), so it is the database layer, the session and the streams
+# - the program: the original requires the whole framework ("cybertrain");
+#   this program requires only
+#   the database layer, the session and the streams
 #   subsystem (cybertrain/streams: the stream, its endpoint and the
 #   helpers its partials render with).
 # - the database: each DB.connect(":memory:") of the original is

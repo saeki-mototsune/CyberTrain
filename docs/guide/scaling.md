@@ -113,6 +113,3 @@ The MySQL settings themselves, `DATABASE_URL` and TLS among them, are in
   ([docs/deploy-cloud.md](../deploy-cloud.md)).
 - **systemd.** Part 9 of [docs/deploy.en.md](../deploy.en.md) adds processes
   on one server and splits the roles.
-- **Beside Rails.** With cybertrain-rails, each Rails host runs its own
-  CyberTrain server beside it; on MySQL they share jobs, streams, scheduled
-  tasks and feeds as one application ([Deploy both](migrating-from-rails.md#deploy-both)).

@@ -11,18 +11,18 @@ require "cybertrain/model"
 # as they are, one summary line for all of them), so where, order, limit,
 # the aggregates, pluck and pick answer on MySQL what they answer on SQLite.
 # One test is MySQL's own, last: LIKE is case-sensitive here
-# (utf8mb4_0900_bin; SQLite's LIKE ignores ASCII case), the design's LIKE
-# exception.
+# (utf8mb4_0900_bin; SQLite's LIKE ignores ASCII case), marked
+# "exception: LIKE".
 #
 # What differs from the originals is marked where it is:
 # - the database: both tables are created here by hand-written MySQL DDL
-#   (the types of the design's type table), dropped first; the plan's Task
-#   10 (MySQL DDL from the schema DSL) replaces this. The seeds empty a
+#   (MySQL's column types), dropped first.
+#   The seeds empty a
 #   table and set AUTO_INCREMENT back to 1 (DDL, outside any transaction)
 #   where SQLite empties sqlite_sequence.
-# - the design's allowed exceptions (docs/superpowers/specs/2026-11-27-
-#   mysql-adapter-design.md, "テストと受け入れ"), each marked "exception:
-#   <name>" where it changes an assertion's value; no output line changes.
+# - the exceptions (JSON normalisation, LIKE's case sensitivity),
+#   each marked "exception: <name>" where it changes an assertion's
+#   value.
 #
 # test/relation_where.rb:
 # The fuller query API on Relation and the model class (docs/design.md D43) --
@@ -378,8 +378,8 @@ if URL.empty?
   exit 2
 end
 
-# MySQL: hand-written DDL in the design's types (Task 10 generates it from
-# the schema DSL), outside any transaction (DDL commits on MySQL). SQLite's
+# MySQL: hand-written DDL in MySQL's column types, outside any
+# transaction (DDL commits on MySQL). SQLite's
 # `at datetime(6)` is DATETIME(6), its REAL a DOUBLE, its boolean a
 # TINYINT(1).
 TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"

@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
+source_sha256: 7aca3042bbc3c4330ba61ef43e05bdd36fcc63c562f7d3d8b63cd7b9f23381df
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -19,11 +19,11 @@ source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
 
 ## Turbo Streams
 
-[Turbo](https://turbo.hotwired.dev) は、Rails 8 のアプリケーションと同じように、`<turbo-stream action="append" target="comments">` 要素からページを更新します。Turbo はインポートマップを通じて読み込みます：`config/importmap.rb` の `@hotwired/turbo` の pin と、`app/javascript/application.js` の `import "@hotwired/turbo"` のコメントを外してください。どちらも `cybertrain new` が書き出したものです（[インポートマップ](assets.md#the-import-map)）。そして `turbo_stream_from` でページを購読させます。ブロードキャスト、ストリームエンドポイント、ストリームのヘルパーには、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/streams"` が必要です。ないと、`spin run gen` は最初の `turbo_stream_from` で止まり、その行を示します（[サブシステム](how-it-works.md#subsystems)）：
+[Turbo](https://turbo.hotwired.dev) は、Rails 8 のアプリケーションと同じように、`<turbo-stream action="append" target="comments">` 要素からページを更新します。Turbo はインポートマップを通じて読み込みます：`cybertrain importmap pin @hotwired/turbo` で pin し（または `config/importmap.rb` に `pin` の行を自分で書き）、`app/javascript/application.js` の `import "@hotwired/turbo"` のコメントを外してください。`application.js` は `cybertrain new` がその行をコメントアウトした状態で書き出します（[インポートマップ](assets.md#the-import-map)）。そして `turbo_stream_from` でページを購読させます。ブロードキャスト、ストリームエンドポイント、ストリームのヘルパーには、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/streams"` が必要です。ないと、`spin run gen` は最初の `turbo_stream_from` で止まり、その行を示します（[サブシステム](how-it-works.md#subsystems)）：
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -39,7 +39,7 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` は String とレコードをいくつでも受け取り、そのすべてに 1 つのトークンを持つ URL の `<turbo-stream-source>` 要素を 1 つ書き出します。Turbo はそれを `EventSource` として開きます。`turbo_stream_from @article, ws: true` とすると代わりに `ws://` の URL（HTTPS の後ろでは `wss://`）になり、Turbo はそれを WebSocket として開きます。どちらの場合も、ページにあなたの JavaScript は要りません。ただし Turbo は、失った WebSocket（ネットワークの切断、サーバーの再起動）を開き直しません。そのページは再読み込みされるまで更新を受け取れなくなります。`EventSource` なら自分で再接続し、見逃した分を再送してもらえます。WebSocket が必要でなければデフォルトのままにするか、自分の JavaScript で再接続してください（後述の `&after=`）。
+`turbo_stream_from` は String とレコードを最大 16 個まで受け取り、そのすべてに 1 つのトークンを持つ URL の `<turbo-stream-source>` 要素を 1 つ書き出します。Turbo はそれを `EventSource` として開きます。`turbo_stream_from @article, ws: true` とすると代わりに `ws://` の URL（HTTPS の後ろでは `wss://`）になり、Turbo はそれを WebSocket として開きます。どちらの場合も、ページにあなたの JavaScript は要りません。ただし Turbo は、失った WebSocket（ネットワークの切断、サーバーの再起動）を開き直しません。そのページは再読み込みされるまで更新を受け取れなくなります。`EventSource` なら自分で再接続し、見逃した分を再送してもらえます。WebSocket が必要でなければデフォルトのままにするか、自分の JavaScript で再接続してください（後述の `&after=`）。
 
 あとは、何かを変えたアクションからブロードキャストします：
 
@@ -142,7 +142,7 @@ Turbo が駆動しないページ（チャート、ティッカー）では、�
 | トークンの名前を接続のストリームに足すと 64 を超える購読（すでに読んでいるストリームも数えられます） | `{"error":"too many streams"}`。何も追加されません |
 | それ以外 | `{"error":"bad message"}` |
 
-`mode=json` の接続は、トークンなしで開いてメッセージで購読することもできます。15 秒たってもストリームを 1 つも読んでいない接続は閉じられます（コード 1008）。WebSocket には `Last-Event-ID` がありません：再接続の後に追いつくには、URL に `&after=<the last id you saw>` を加えます。サーバーは 15 秒間何もなければ ping を送り、ping には応答します。ページからのバイナリフレームは無視されます。クローズコード：サーバーが止まるときは 1000、不正な形式のフレームには 1002、トークンが不正なら 1008（ping やバイナリフレームも含め、キューに入ってまだ処理されていないメッセージが 64 個より多いページにも 1008）、`stream_max_message` を超えるフレームには 1009、プロセスが満杯のときやページが遅れすぎたときは 1013 です。
+`mode=json` の接続は、トークンなしで開いてメッセージで購読することもできます。15 秒たってもストリームを 1 つも読んでいない接続は閉じられます（コード 1008）。WebSocket には `Last-Event-ID` がありません：再接続の後に追いつくには、URL に `&after=<the last id you saw>` を加えます。サーバーは 15 秒間何もなければ ping を送り、ping には応答します。ページからのバイナリフレームは無視されます。クローズコード：サーバーが止まるときは 1000、不正な形式のフレームには 1002、トークンが不正なら 1008（ping やバイナリフレームも含め、キューに入ってまだ処理されていないメッセージが 64 個より多いページにも 1008）、`stream_max_message` を超えるメッセージには 1009、プロセスが満杯のときやページが遅れすぎたときは 1013 です。
 
 ## アクションからストリーミングする
 
@@ -199,7 +199,7 @@ end
 <!-- list: points -->
 - 1 人のユーザーのためのストリームは、そのユーザーのレコードにちなんで名付けたストリーム `turbo_stream_from @user`（`"users:7"`）で、そのユーザーのページにだけレンダリングします。トークンを手に入れた人は誰でも、シークレットが変わらない限りそのストリームを読めます。
 - トークンは URL に載るので、リバースプロキシのアクセスログに記録されます。フレームワーク自身のリクエストログは `[FILTERED]` と書きます。`/cybertrain/stream` についてはプロキシのログを止めるか、そのログをストリームと同じくらい非公開にしてください。
-- トークンが不正か欠けていると、SSE では 403、WebSocket ではハンドシェイク直後の 1008 によるクローズになります。
+- トークンが不正か欠けていると、SSE では 403 です。WebSocket ではトークンが不正ならハンドシェイク直後に 1008 で閉じ、欠けている場合も `mode=json` でなければ同じです。`mode=json` の接続はメッセージで購読できます。
 - 名前は 1〜200 バイトで、制御文字とカンマを含みません。トークン 1 つには最大 16 個、接続 1 つには最大 64 個の名前が入ります。
 
 ## 上限と設定
@@ -213,7 +213,7 @@ end
 | `stream_retention` | `60` | メッセージがテーブルに残る秒数。つまり再接続がどこまで追いつけるか |
 | `stream_ping_interval` | `15` | ping までの無音の秒数。クライアントへの 1 回の書き込みが待てる時間でもあります |
 | `stream_max_connections` | `1000` | プロセスあたりの開いたストリームの数。超えると SSE は 503、WebSocket は 1013 で閉じられます |
-| `stream_max_message` | `65536` | ページからの WebSocket フレーム 1 つのバイト数（超えると 1009 で閉じます） |
+| `stream_max_message` | `65536` | ページからの WebSocket メッセージ 1 つのバイト数、断片は合算（超えると 1009 で閉じます） |
 | `stream_max_backlog` | `1000` | 遅いクライアント 1 つのために待つメッセージ数。超えると切り離されます（再接続して再送を受けます） |
 
 開いたストリームは、ページが開いている間、接続 1 つとそのグリーンスレッドを占有します。nginx の後ろでは、レスポンスの `X-Accel-Buffering: no` ヘッダーがバッファリングを止めます。WebSocket では、プロキシが `Upgrade` と `Connection` を通す必要があります（Caddy と kamal-proxy は通します）。

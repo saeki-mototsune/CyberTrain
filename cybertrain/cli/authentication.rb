@@ -98,8 +98,8 @@
 #
 # What it leaves out, and why: a `Current` object (templates read `@current_user` instead, an ivar
 # `resume_session` sets on every controller). What it adds that Rails'
-# does not: a sign-up page, because there is no console to create the first
-# user in (Spinel has no `eval`), and the user command.
+# does not: a sign-up page, so the first user signs up in the browser rather
+# than in the console, and the user command.
 #
 # `--invite-only` (docs/design.md D29) writes no sign-up page. Instead:
 #
