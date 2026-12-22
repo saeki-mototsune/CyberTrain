@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # Переход с Rails
 
@@ -27,7 +27,7 @@ source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 <!-- list: points -->
 - Код CyberTrain пишется на подмножестве Ruby, которое понимает Spinel, под API CyberTrain; это не код Rails, запущенный как есть: нет `eval`, нет `define_method`, вызываемого из работающего метода, и нет гемов во время выполнения, кроме собственных пакетов Spinel. Каждый контроллер, модель и представление переписывается, обычно строка в строку ([Перенос кода](#porting-the-code)).
 - База данных — SQLite или MySQL 8.0. Базу PostgreSQL нельзя ни разделить, ни забрать: сначала перенесите данные в одну из двух или оставьте в Rails те части, которым она нужна.
-- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `mount` в маршрутах, варианты и прямые загрузки Active Storage и WebSocket через прокси cybertrain-rails.
+- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `mount` в маршрутах, варианты и прямые загрузки Active Storage.
 
 ## Постепенный переход
 
@@ -74,6 +74,8 @@ end
 
 Путь пересылается без изменений, поэтому собственный `config/routes.rb` приложения CyberTrain описывает те же пути (`resources :articles`). Маршрут `cybertrain` — это маршрут Rails, поэтому он виден в `bin/rails routes`, у него есть хелпер пути (`articles_path`) для представлений Rails, которые на него ссылаются, и он работает внутри `scope` и `constraints` Rails.
 
+Страницам, которые получают живые обновления ([Реальное время](realtime.md)), нужен и маршрут к конечной точке потоков: `cybertrain "/cybertrain/stream"`. Прокси потоком пропускает Server-Sent Events и ретранслирует соединения WebSocket (на Puma и других серверах с `rack.hijack`). Открытый `EventSource` занимает один поток сервера Rails, пока открыта страница; открытый WebSocket не занимает ни одного.
+
 ### Общая база данных
 
 С `config.cybertrain.database = :primary` (её пишет генератор) сервер CyberTrain и rake-задачи гема используют базу данных из `config/database.yml` Rails. Схемой владеет Rails: пишите миграции в Rails, как раньше, и пусть CyberTrain читает результат.
@@ -101,7 +103,7 @@ bin/rails db:schema:dump
 
 ### Передать вошедшего пользователя
 
-У приложения CyberTrain свои cookie и секреты, поэтому сессию Rails оно прочитать не может. Защитите маршрут в Rails, как защищается любой маршрут Rails, и передайте в заголовке пользователя, от имени которого должен действовать CyberTrain:
+У приложения CyberTrain свои cookie и секреты, поэтому сессионную cookie Rails оно открыть не может. Защитите маршрут в Rails, как защищается любой маршрут Rails, и передайте в заголовке пользователя, от имени которого должен действовать CyberTrain:
 
 ```ruby config/routes.rb (фрагмент)
 authenticate :user do                   # Devise; или блок constraints
@@ -119,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # "", если Rails его не прислал
 ```
 
-Прокси отбрасывает заголовок с таким именем, присланный браузером, поэтому значение — собственное значение Rails, пока до порта CyberTrain не добирается ничто, кроме Rails (он слушает 127.0.0.1). Не запускайте `cybertrain generate authentication` в `app/ctrain`, пока база общая: таблицы `users` и `sessions` Rails уже есть.
+Прокси отбрасывает заголовок с таким именем, присланный браузером, поэтому значение — собственное значение Rails, пока до порта CyberTrain не добирается ничто, кроме Rails (он слушает 127.0.0.1).
+
+Если переносимый код читает несколько значений сессии или до этого порта может добраться не только Rails, передавайте сами ключи сессии. Rails подписывает значения, а concern `RailsSession`, который генератор гема записывает в `app/ctrain`, читает только то, что подписал Rails:
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (фрагмент)
+include RailsSession                    # в теле класса
+
+user_id = rails_session["user_id"]      # в экшене; "", если Rails его не прислал
+```
+
+Значения — строки (String), доступные только для чтения, и передаются лишь перечисленные ключи. Значения, которые вычисляет Rails, например id пользователя Devise, и ключ, нужный серверу, который вы запускаете сами, описаны в README гема.
+
+Не запускайте `cybertrain generate authentication` в `app/ctrain`, пока база общая: таблицы `users` и `sessions` Rails уже есть.
 
 ### Развёртывание обоих
 
