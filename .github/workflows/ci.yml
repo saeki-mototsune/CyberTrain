@@ -120,9 +120,10 @@ on:
       - "script/spin_package_path.rb"
       - "script/preview-e2e"
       - "script/test-mysql"
-  # For a merge queue on main, which is not turned on: the queue waits
-  # for the required checks on a `merge_group` event, and a workflow without
-  # this trigger never reports there. `merge_group` takes no `paths`, so
+  # For a merge queue on main, which is not turned on (docs/design.md,
+  # D34): the queue waits for the required checks on a `merge_group` event,
+  # and a workflow without this trigger never reports there. `merge_group`
+  # takes no `paths`, so
   # every group starts this workflow and the `changes` job skips the jobs
   # the group does not need. Until the queue is on, nothing sends the event.
   merge_group:
