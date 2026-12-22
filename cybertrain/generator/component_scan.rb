@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
 require "cybertrain/generator/controller_scan"
 require "cybertrain/generator/model_scan"
@@ -84,6 +85,13 @@ module Cybertrain
         infos
       end
 
+      # SourceView's refusal as an Error of this scan.
+      def self.component_view(file, source)
+        SourceView.of(file, source)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
       # Raises when `line` (line `line_no` of `file`) assigns @content.
       def self.reserved_ivar!(file, line_no, line)
         return nil unless ControllerScan.ivar_names(line.strip).include?(RESERVED_NAME)
@@ -93,11 +101,35 @@ module Cybertrain
 
       # The @content check over the lines from index `from` on (the body of
       # ApplicationComponent, which is scanned for nothing else).
-      def self.check_reserved_ivars(file, lines, from)
+      def self.check_reserved_ivars(file, view, from)
         j = from
-        while j < lines.size
-          reserved_ivar!(file, j + 1, lines[j])
+        while j < view.codes.size
+          reserved_ivar!(file, j + 1, view.assignment_code(j))
           j += 1
+        end
+        nil
+      end
+
+      # The index after the `end` that closes the class whose body starts at
+      # index `from`, its `class` line indented by `indent`.
+      def self.class_end(view, from, indent)
+        j = from
+        while j < view.codes.size
+          code = view.codes[j].to_s
+          j += 1
+          break if SourceText.indent_of(code) <= indent && SourceText.closing_end?(code.strip)
+        end
+        j
+      end
+
+      # Raises for a component below line `from`, where the file's own ends:
+      # its template would have no name, and no arm would construct it.
+      def self.refuse_second(file, view, from)
+        Unread.class_spans(view).each do |span|
+          next unless span.span_first > from && BASES.include?(span.span_super)
+
+          raise Error, "#{file}:#{span.span_first}: gen reads one component a file; move #{span.span_name} " \
+                       "to a file named after it, beside its template"
         end
         nil
       end
@@ -116,7 +148,8 @@ module Cybertrain
         kw_required = Array.new(0) { "" }
         kw_optional = Array.new(0) { "" }
         arg_methods = HelperScan.no_helper_defs
-        lines = source.lines
+        view = component_view(file, source)
+        lines = view.lines
         i = 0
         while i < lines.size
           raw = lines[i]
@@ -141,17 +174,23 @@ module Cybertrain
             next if cm.nil?
 
             full = (modules + [cm[1].to_s]).join("::")
-            return nil unless BASES.include?(cm[2].to_s)
+            unless BASES.include?(cm[2].to_s)
+              # A class the component uses, an error of its own say.
+              i = class_end(view, i, indent) unless SourceText.one_line_block?(line)
+              next
+            end
             if full == "ApplicationComponent"
               # Not a component itself, but its methods run in every child:
               # one assigning @content would be overwritten at render time.
-              check_reserved_ivars(file, lines, i)
+              check_reserved_ivars(file, view, i)
+              refuse_second(file, view, i)
               return nil
             end
 
             class_name = full
             superclass = cm[2].to_s
             class_indent = indent
+            break if SourceText.one_line_block?(line)
             next
           end
           if skip_indent >= 0
@@ -163,8 +202,14 @@ module Cybertrain
           if line.match?(WITH_COLLECTION_DEF)
             raise Error, "#{file}:#{i}: 'self.with_collection' is written by `spin run gen` (gen/components.rb) for a component whose only required keyword is named after it; remove this definition (render component: \"x\", collection: items, or X.with_collection(items))"
           end
-          names = ControllerScan.ivar_names(line)
-          reserved_ivar!(file, i, line)
+          assigned = view.assignment_code(i - 1)
+          names = ControllerScan.ivar_names(assigned)
+          reserved_ivar!(file, i, assigned)
+          hidden_def = false
+          if line.match?(ControllerScan::VISIBILITY)
+            hidden_def = !line.start_with?("public")
+            line = line.sub(ControllerScan::VISIBILITY, "")
+          end
           names.each { |n| ivars << n unless ivars.include?(n) }
           if SourceText.opens_block?(line)
             skip_indent = indent unless SourceText.one_line_block?(line)
@@ -178,7 +223,7 @@ module Cybertrain
             while HelperScan.open_parens(text) > 0 && i < lines.size
               # A default such as `body: (@content = "x")` on a continued
               # line is an assignment too.
-              reserved_ivar!(file, i + 1, lines[i])
+              reserved_ivar!(file, i + 1, view.codes[i].to_s)
               text = "#{text} #{lines[i].strip}"
               i += 1
             end
@@ -191,7 +236,7 @@ module Cybertrain
             end
             d.keywords_required.each { |k| kw_required << k }
             d.keywords_optional.each { |k| kw_optional << k }
-          elsif !in_private
+          elsif !in_private && !hidden_def
             name = ModelScan.view_method_name(line)
             if name != ""
               methods << name unless methods.include?(name)
@@ -208,6 +253,8 @@ module Cybertrain
           end
         end
         return nil if class_name == ""
+
+        refuse_second(file, view, i)
         if kw_optional.size > HelperScan::MAX_OPTIONAL
           raise Error, "#{file}: #{class_name}#initialize has #{kw_optional.size} optional keywords (at most #{HelperScan::MAX_OPTIONAL}: each one doubles the construction arms); give some of them no default"
         end
