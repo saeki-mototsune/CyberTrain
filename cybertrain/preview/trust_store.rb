@@ -26,4 +26,6 @@ module Cybertrain
   end
 end
 
-OpenSSL::SSL::SSLContext.prepend(Cybertrain::Preview::TrustStore)
+# Through public_send: YARD (script/api-docs) warns about a mixin into a class
+# it has not read.
+OpenSSL::SSL::SSLContext.public_send(:prepend, Cybertrain::Preview::TrustStore)
