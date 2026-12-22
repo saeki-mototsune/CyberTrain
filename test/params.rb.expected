@@ -18,4 +18,6 @@ ok   permit returns a listed file, and a multiple: true field's files; an unlist
 ok   a file's bytes survive the Params unchanged (NUL and high bytes)
 ok   permit puts date_select's parts back together
 ok   permit takes a form's indexed records under a nested key
-20 tests, 78 assertions, 0 failures
+ok   expect differs from Rails: a Hash with String keys, a bare key's entry, no lone file
+ok   expect takes a form's indexed records with one pair of brackets, where Rails needs two
+22 tests, 89 assertions, 0 failures
