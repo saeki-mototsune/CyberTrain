@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: d694892f3a15c97c4197c828b59713b484804f9ad77aac4b64db84185a3b8dcb
+source_sha256: 9d1aea00161288079c80f6827ff0d3de0f2f4cf725dd8067b4dd8a14918fde2e
 ---
 # Modèles et base de données
 
@@ -1213,10 +1213,58 @@ remplaçant `page` (la page 1 le supprime), réencodée et échappée, de sorte
 qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
-Pagination
-par offset uniquement&nbsp;: `page` prend un numéro de page et `per:`, sans forme
-par clé (`after: id`). La vue index du scaffold liste tous
-les enregistrements&nbsp;; ajoutez les trois lignes ci-dessus pour la paginer.
+La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
+lignes ci-dessus pour la paginer.
+
+### Pagination par clé
+
+Avec `page`, la base de données lit et écarte toutes les lignes qui précèdent la
+page&nbsp;: la page 5000 d’une grande table est donc lente, et une ligne insérée
+entre deux requêtes décale les autres, si bien qu’un lecteur en voit une deux
+fois. `keyset_page` demande plutôt les lignes qui suivent la dernière
+affichée&nbsp;:
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **Laquelle choisir.** Utilisez `page` pour les pages numérotées d’une liste de
+  taille ordinaire. Utilisez `keyset_page` pour une table grande ou qui grossit
+  vite, un fil d’actualité ou le curseur d’une API&nbsp;: chaque page coûte ce que
+  coûte la première, et les lignes insérées ou supprimées entre deux requêtes n’en
+  répètent ni n’en masquent aucune autre. Elle ne va que vers l’avant et n’a pas
+  de numéro de page.
+- **La page.** `keyset_page(after: "", per: 50)` restreint la relation à une page,
+  comme `page` (appelez-la en dernier&nbsp;; `per` va de 1 à 1000), et renvoie un
+  `Cybertrain::KeysetPage`&nbsp;: `per`, `next?`, `next_cursor` (ce que prend
+  `after:` pour la page suivante, `""` sur la dernière) et `first?`. Un `after:`
+  nil ou `""` est la première page. `paginate @page, articles_path` rend un lien
+  «&nbsp;First&nbsp;», sauf sur la première page, et un lien
+  «&nbsp;Older&nbsp;» avec `after=` s’il y a une page suivante, en conservant le
+  reste de la chaîne de requête.
+- **L’ordre.** Les colonnes propres à la relation, chacune croissante ou
+  décroissante (`order("views DESC, title")`), par id quand il n’y en a pas. L’id
+  est ajouté en dernière colonne, dans le sens de celle qui le précède, de sorte
+  que les lignes de valeurs égales gardent un même ordre d’une page à l’autre.
+  NULL vient avant toute valeur, dans les deux bases de données. Un `order_sql`,
+  et une colonne json, binaire ou chiffrée, est une `ArgumentError`. Une jointure
+  qui répète une ligne a besoin de `distinct`.
+- **L’index.** Ajoutez-en un sur les colonnes de l’ordre, après les colonnes que
+  compare `where`&nbsp;: `add_index :articles, [:user_id, :created_at]` pour
+  `where(user_id: id).order("created_at DESC")`. L’id n’a pas besoin d’y figurer.
+- **Le curseur.** Pour un ordre par id seul, c’est l’id, donc `?after=42`
+  fonctionne. Pour tout autre ordre, c’est un texte qui contient les valeurs des
+  colonnes de l’ordre dans la dernière ligne et son id&nbsp;: il fonctionne donc
+  encore une fois cette ligne supprimée. Il est encodé, ni signé ni
+  chiffré&nbsp;: ne triez pas par une colonne dont le client ne doit pas voir les
+  valeurs, ni par un texte long, qui donne une longue URL.
+- **Un mauvais curseur.** Un curseur qui ne se décode pas, ou qui a été fait pour
+  un autre ordre, lève `Cybertrain::CursorInvalid`, qui reçoit une réponse
+  400&nbsp;; un lien qui change le tri doit donc retirer `after`.
 
 ## Transactions
 

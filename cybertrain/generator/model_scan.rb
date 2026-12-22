@@ -372,6 +372,8 @@ module Cybertrain
         set_lock take_lock locking_column__lock locking_column locking_column= locking_enabled? with_lock lock! lock
         joins left_outer_joins left_joins missing associated add_join_specs add_presence_joins join_through
         join_fragments join_table_names add_join join_on join_type take_joins joined_term own_column qualify join_path
+        keyset_page take_keyset keyset_cursor_text keyset_terms check_keyset_column check_keyset_values keyset_values
+        keyset_ids_term keyset_rows keyset_beyond keyset_select
         insert_all insert_all! upsert_all insert_all_into no_decimal_scales no_column_types no_encrypted_columns bulk_method_name
         bulk_empty_row bulk_column bulk_columns bulk_cells typed_bind bulk_conflict_sql bulk_returned_row
         bulk_updated_columns bulk_write_and_select bulk_key_rows bulk_key_index bulk_found_row bulk_index_rows bulk_row_key bulk_unique_key

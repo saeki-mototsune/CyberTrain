@@ -83,6 +83,7 @@ module Cybertrain
       h["en.cybertrain.jobs_page.tabs.failed"] = "Failed (%{count})"
       h["en.cybertrain.jobs_page.tabs.running"] = "Running (%{count})"
       h["en.cybertrain.jobs_page.title"] = "Jobs"
+      h["en.cybertrain.pager.first"] = "First"
       h["en.cybertrain.pager.newer"] = "Newer"
       h["en.cybertrain.pager.older"] = "Older"
       h["en.cybertrain.pager.page"] = "Page %{page}"
@@ -106,11 +107,11 @@ module Cybertrain
       h["en.datetime.distance_in_words.over_x_years.other"] = "over %{count} years"
       h["en.datetime.distance_in_words.x_days.one"] = "%{count} day"
       h["en.datetime.distance_in_words.x_days.other"] = "%{count} days"
-      h["en.datetime.distance_in_words.x_minutes.one"] = "%{count} minute"
       nil
     end
 
     def self.fill_texts_02(h)
+      h["en.datetime.distance_in_words.x_minutes.one"] = "%{count} minute"
       h["en.datetime.distance_in_words.x_minutes.other"] = "%{count} minutes"
       h["en.datetime.distance_in_words.x_months.one"] = "%{count} month"
       h["en.datetime.distance_in_words.x_months.other"] = "%{count} months"
@@ -160,11 +161,11 @@ module Cybertrain
       h["en.mail.confirmation.link"] = "Confirm my email address"
       h["en.mail.password_reset.greeting"] = "Hello %{email_address},"
       h["en.mail.password_reset.ignore"] = "If you did not ask for this, ignore this mail: your password stays as it is."
-      h["en.mail.password_reset.intro"] = "You can choose a new password within the next 15 minutes at this address:"
       nil
     end
 
     def self.fill_texts_03(h)
+      h["en.mail.password_reset.intro"] = "You can choose a new password within the next 15 minutes at this address:"
       h["en.mail.password_reset.link"] = "Choose a new password"
       h["en.number.currency.format.delimiter"] = ","
       h["en.number.currency.format.format"] = "%u%n"
@@ -214,11 +215,11 @@ module Cybertrain
       h["en.passwords.new.title"] = "Forgot your password?"
       h["en.passwords.update.updated"] = "Your password has been reset. Sign in with the new one."
       h["en.passwords_mailer.reset.subject"] = "Reset your password"
-      h["en.registrations.create.confirm"] = "Welcome! A link to confirm your email address was sent to it. Open it, then sign in."
       nil
     end
 
     def self.fill_texts_04(h)
+      h["en.registrations.create.confirm"] = "Welcome! A link to confirm your email address was sent to it. Open it, then sign in."
       h["en.registrations.create.rate_limited"] = "Try again later."
       h["en.registrations.create.welcome"] = "Welcome! You have signed up."
       h["en.registrations.new.model"] = "account"
@@ -268,11 +269,11 @@ module Cybertrain
       h["ja.accounts.edit.submit"] = "変更を保存"
       h["ja.accounts.edit.title"] = "アカウント"
       h["ja.accounts.update.confirm"] = "新しいメールアドレスに確認用のリンクを送りました。リンクを開くと、メールアドレスが変わります。"
-      h["ja.accounts.update.rate_limited"] = "しばらくしてからもう一度お試しください。"
       nil
     end
 
     def self.fill_texts_05(h)
+      h["ja.accounts.update.rate_limited"] = "しばらくしてからもう一度お試しください。"
       h["ja.accounts.update.updated"] = "アカウントを更新しました。"
       h["ja.accounts.update.wrong_password"] = "現在のパスワードが違います。"
       h["ja.activerecord.attributes.user.current_password"] = "現在のパスワード"
@@ -322,11 +323,11 @@ module Cybertrain
       h["ja.cybertrain.jobs_page.notices.not_retried"] = "ジョブ %{id} は再実行できません。失敗または破棄済みの状態ではありません。"
       h["ja.cybertrain.jobs_page.notices.retried"] = "ジョブ %{id} を再びキューに入れました。"
       h["ja.cybertrain.jobs_page.notices.retried_all"] = "失敗したジョブ %{count}件を再びキューに入れました。"
-      h["ja.cybertrain.jobs_page.queued.next"] = "待機中 %{count}件。次の実行予定は %{time} です。"
       nil
     end
 
     def self.fill_texts_06(h)
+      h["ja.cybertrain.jobs_page.queued.next"] = "待機中 %{count}件。次の実行予定は %{time} です。"
       h["ja.cybertrain.jobs_page.queued.none"] = "待機中のジョブはありません。"
       h["ja.cybertrain.jobs_page.states.discarded"] = "破棄済み"
       h["ja.cybertrain.jobs_page.states.done"] = "完了"
@@ -337,6 +338,7 @@ module Cybertrain
       h["ja.cybertrain.jobs_page.tabs.failed"] = "失敗 (%{count})"
       h["ja.cybertrain.jobs_page.tabs.running"] = "実行中 (%{count})"
       h["ja.cybertrain.jobs_page.title"] = "ジョブ"
+      h["ja.cybertrain.pager.first"] = "最初へ"
       h["ja.cybertrain.pager.newer"] = "前へ"
       h["ja.cybertrain.pager.older"] = "次へ"
       h["ja.cybertrain.pager.page"] = "%{page}ページ"
@@ -375,12 +377,12 @@ module Cybertrain
       h["ja.errors.messages.not_a_number"] = "は数値で入力してください"
       h["ja.errors.messages.not_an_integer"] = "は整数で入力してください"
       h["ja.errors.messages.odd"] = "は奇数にしてください"
-      h["ja.errors.messages.other_than"] = "は%{count}以外の値にしてください"
-      h["ja.errors.messages.password_too_long"] = "が長すぎます"
       nil
     end
 
     def self.fill_texts_07(h)
+      h["ja.errors.messages.other_than"] = "は%{count}以外の値にしてください"
+      h["ja.errors.messages.password_too_long"] = "が長すぎます"
       h["ja.errors.messages.present"] = "は入力しないでください"
       h["ja.errors.messages.required"] = "を入力してください"
       h["ja.errors.messages.taken"] = "はすでに存在します"
@@ -429,12 +431,12 @@ module Cybertrain
       h["ja.number.human.storage_units.units.byte"] = "バイト"
       h["ja.number.human.storage_units.units.eb"] = "EB"
       h["ja.number.human.storage_units.units.gb"] = "GB"
-      h["ja.number.human.storage_units.units.kb"] = "KB"
-      h["ja.number.human.storage_units.units.mb"] = "MB"
       nil
     end
 
     def self.fill_texts_08(h)
+      h["ja.number.human.storage_units.units.kb"] = "KB"
+      h["ja.number.human.storage_units.units.mb"] = "MB"
       h["ja.number.human.storage_units.units.pb"] = "PB"
       h["ja.number.human.storage_units.units.tb"] = "TB"
       h["ja.number.human.storage_units.units.zb"] = "ZB"
@@ -483,12 +485,12 @@ module Cybertrain
       h["ja.support.array.words_connector"] = "、"
       h["ja.time.am"] = "午前"
       h["ja.time.formats.default"] = "%Y年%m月%d日(%a) %H時%M分%S秒 %z"
-      h["ja.time.formats.long"] = "%Y/%m/%d %H:%M"
-      h["ja.time.formats.short"] = "%m/%d %H:%M"
       nil
     end
 
     def self.fill_texts_09(h)
+      h["ja.time.formats.long"] = "%Y/%m/%d %H:%M"
+      h["ja.time.formats.short"] = "%m/%d %H:%M"
       h["ja.time.pm"] = "午後"
       nil
     end

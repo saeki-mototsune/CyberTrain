@@ -91,7 +91,8 @@ module Cybertrain
         lower_text model_key nested_url number_to_currency number_to_human
         number_to_human_size number_to_percentage number_with_delimiter
         number_with_precision
-        outside_request! page_method pager_href pager_html paginate params
+        keyset_page_method keyset_pager_html
+        outside_request! page_method pager_base pager_href pager_html pager_rest paginate params
         partial_file pluralize raw render
         render_component_helper render_helper request_bound! request_path
         request_query_string route route_key_of safe_join session_csrf_token
