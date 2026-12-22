@@ -665,8 +665,11 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    documentation alone (`e2e` in the same script has the rule); `main` runs
    all of them after every merge that needs compiling. Add the label
    `ci:macos` to run macOS anyway, or `ci:e2e` to run the end-to-end legs
-   anyway, even for a change that needs no compiling (a label is read when
-   CI starts: push, or close and reopen).
+   anyway, even for a change that needs no compiling. Add `ci:images` to
+   build and smoke-test the Playground and Blog images, without pushing
+   them, when the change does not start their own workflows; the Gate
+   workflow then builds them, so it takes as long as they do. (A label is
+   read when the workflow starts: push, or close and reopen.)
    The `required` check waits for all of them and is what `main` asks for
    (see [Branch rules](#branch-rules)). A failure you believe is unrelated
    to your change is still worth a sentence in the pull request.

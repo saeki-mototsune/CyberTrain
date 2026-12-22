@@ -17,6 +17,9 @@
 #     Dependabot (.github/dependabot.yml) reads and moves with the commit.
 #   * Every `gem install` names a version (`-v "~> X.Y"`), or installs a
 #     file built in the job (`--local`).
+#   * The Gate's label-playground-image job (gate.yml) has the steps of
+#     playground-image.yml's image job that run on a pull request, unchanged
+#     but for the release's checkout `ref` and the image's labels.
 #
 # usage: script/check-workflows [FILE...]   (default: every workflow and local action)
 require "yaml"
@@ -76,6 +79,27 @@ files.each do |file|
   end
 rescue Psych::Exception => e
   problems << "#{file}: #{e.message.lines.first.strip}"
+end
+
+# The steps to compare: without those that carry an `if:` (a release's or a
+# manual run's), the one that computes the pushed image's tags and labels,
+# and the two inputs that read a release's values.
+def pull_request_steps(file, job)
+  YAML.safe_load(File.read(file), aliases: true).dig("jobs", job, "steps").to_a
+      .reject { |step| step.key?("if") || step["id"] == "meta" }
+      .map { |step| step["with"] ? step.merge("with" => step["with"].except("ref", "labels")) : step }
+rescue Psych::Exception
+  [] # reported above
+end
+
+pair = %w[.github/workflows/gate.yml .github/workflows/playground-image.yml]
+if files.intersect?(pair)
+  copy, original = pull_request_steps(pair[0], "label-playground-image"), pull_request_steps(pair[1], "image")
+  if original.empty? || copy != original
+    names = (copy - original | original - copy).map { |step| step["name"] || step["uses"] }.uniq
+    problems << "#{pair[0]}: label-playground-image does not have the steps of #{pair[1]}'s image job " \
+                "(#{names.empty? ? "another order" : names.join(", ")})"
+  end
 end
 
 if problems.empty?

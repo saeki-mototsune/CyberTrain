@@ -284,7 +284,10 @@ built with: the CLI's files, `cybertrain.gemspec`, `cybertrain/version.rb`,
 and the CRuby preview (`cybertrain/preview.rb`, `cybertrain/preview/`,
 `cybertrain/dev/`), which the image warms and the smoke test drives. It
 does not push there. A change to the rest of the framework alone does not
-run it. Pushes to `main` do not run it. It
+run it; on a pull request with the label `ci:images` the Gate workflow
+([.github/workflows/gate.yml](../.github/workflows/gate.yml)) runs the same
+build and smoke test for such a change, and pushes nothing (add the label,
+then push, or close and reopen). Pushes to `main` do not run it. It
 also runs from the Release workflow
 ([.github/workflows/release.yml](../.github/workflows/release.yml)), which
 calls it for a tag `vX.Y.Z` beside the Gate, CI and the blog image, and by
