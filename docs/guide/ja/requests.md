@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 51186eefa987f3321cbdec3cb39ed6e5c4eef2c50d53340d7b85f654f0e34c77
+source_sha256: dffc6b6441f4b1bdc97a0385a70679ff9d2ef7e0adad0508f9e8e1870f43f690
 ---
 # リクエスト
 
@@ -52,7 +52,7 @@ end
 resources :indicators, param: :key  # /indicators/:key、params[:key]
 ```
 
-`on: :member` と `on: :collection` は、`member` ブロックや `collection` ブロックと同じ位置にカスタムルートを置きます。単数リソースにコレクションはありません。`param: :key` はメンバーのセグメントの名前（`params[:key]`）を決め、その下の入れ子のリソースは `:indicator_key` を使います。`indicator_path(ind)` は変わらず `ind.to_param` を読むので、モデルはキーを返すようにそれを上書きします。カスタムルートの `:id` と `:x_id` のセグメントは、これまでのヘルパー引数名のままです（`get "/users/:id"` なら `user_path(user)`）。
+`on: :member` と `on: :collection` は、`member` ブロックや `collection` ブロックと同じ位置にカスタムルートを置きます。単数リソースにコレクションはありません。`param: :key` はメンバーのセグメントの名前（`params[:key]`）を決め、その下の入れ子のリソースは `:indicator_key` を使います。`indicator_path(ind)` は変わらず `ind.to_param` を読むので、モデルはキーを返すようにそれを上書きします。カスタムルートの `:x_id` のセグメントはヘルパー引数 `x` になり、`:id` のセグメントはその前のリテラルのセグメントの単数形になります（`get "/users/:id"` なら `user_path(user)`）。
 
 ### リダイレクトとクエリ文字列
 
@@ -170,7 +170,7 @@ render json: @message.as_json(only: [:id, :body], methods: :edited,
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-`respond_to` がなければ、アクションは `<action>.<format>.erb` があればそれを描画し（`create.turbo_stream.erb`、レイアウトなし、そのフォーマットの Content-Type）、なければ 406 を返します。html はこれまでどおりです。JSON にはテンプレートがありません。アクションは `render json:` で JSON を返します。ブロックの中の `render :edit` は、そのブロックがマッチしたフォーマットのテンプレートを描画します（`format.turbo_stream` の中なら `edit.turbo_stream.erb`）。
+`respond_to` がなければ、アクションは `<action>.<format>.erb` があればそれを描画し（`create.turbo_stream.erb`、レイアウトなし、そのフォーマットの Content-Type）、なければ 406 を返します。html では `<action>.html.erb` をレイアウトの中で描画します。アクションは `render json:` で JSON を返します。ブロックの中の `render :edit` は、そのブロックがマッチしたフォーマットのテンプレートを描画します（`format.turbo_stream` の中なら `edit.turbo_stream.erb`）。
 
 コントローラーは `turbo_stream` で Turbo Stream の応答を組み立てます（turbo-rails のビルダー：`replace`、`update`、`append`、`prepend`、`before`、`after` はそれぞれターゲットと、`locals:` 付きの `partial:` か `html:` のどちらかを取り、`remove` もあります）：
 
@@ -253,7 +253,7 @@ cookies.delete(:theme)
 
 書き込みには String か、`value:`、`expires:`（Time）、`max_age:`、`path:`、`httponly:`、`secure:`、`same_site:` を持つ Hash を渡します。Cookie は `Path=/`、`HttpOnly`、`SameSite=Lax` で書かれ、セッション Cookie が `Secure` のとき（本番、または `force_ssl` のとき）は `Secure` も付きます。書き込みで別の指定をすればそちらが使われます。`permanent` は 20 年の `Max-Age` を書きます。署名付きの値は `secret_key_base` から導いた鍵での HMAC-SHA256、暗号化した値は別の鍵での AES-256-GCM です。どちらもその Cookie の名前に結び付いているので、別の名前では検証も復号もできず、書き換えられた値は nil として読まれます。同じリクエストの中で書いた後に読むと、書いた値が返ります。jar の下では、`Cybertrain::Cookies.serialize(name, value, expires: time)` が `Set-Cookie` の値を 1 つ作ります。`expires:` を省く（既定値は nil ではなく `Cybertrain::Cookies::NO_EXPIRES` で、Spinel の事情によります：spikes/NOTES.md のルール 109 を参照）か nil を渡すと、`Expires` は書かれません。
 
-セッション Cookie は、Rails の cookie store と同じく AES-256-GCM で暗号化・認証され、`secret_key_base` から導いた専用の鍵を使います：クライアントは読むことも書き換えることもできません。復号できない Cookie（書き換えられたもの、別のアプリのもの、以前の署名付きのもの）は空のセッションとして読み込まれ、4096 バイトを超えるものも同じです。Cookie が 4096 バイトを超えるセッション、または `name=value` が 4096 バイトを超えるジャーの Cookie は、書き込むときに `Session::CookieOverflow` を発生させます。値は String のままです。`secret_key_base` を変えると、これまでどおり全員がサインアウトします。
+セッション Cookie は、Rails の cookie store と同じく AES-256-GCM で暗号化・認証され、`secret_key_base` から導いた専用の鍵を使います：クライアントは読むことも書き換えることもできません。復号できない Cookie（書き換えられたもの、別のアプリのもの、以前の署名付きのもの）は空のセッションとして読み込まれ、4096 バイトを超えるものも同じです。Cookie が 4096 バイトを超えるセッション、または `name=value` が 4096 バイトを超えるジャーの Cookie は、書き込むときに `Session::CookieOverflow` を発生させます。値は String のままです。`secret_key_base` を変えると、全員がサインアウトします。
 
 ## レート制限とクライアントのアドレス
 
@@ -274,7 +274,7 @@ end
 
 各宣言は、クライアントとコントローラーごとに、`within` 秒の時間枠あたり最大 `to` 件のリクエストを数え、それを超えると `Retry-After` ヘッダー（時間枠の残りの秒数）付きで 429 を返すか、`redirect_to:` が指定されていればリダイレクトします。ほかのオプションはコントローラーのメソッドを指します：`by:` はキー（既定は `:client_ip`、接続の相手なら `:remote_addr`、または `account_key` のようなメソッド。その値が nil か `""` なら、全クライアントをまとめて数える代わりに例外を発生させます）、`with:` は代わりに返す応答（何も描画しなければ 429 が続きます）、`if:` / `unless:` は制限をかける条件です（除外されたリクエストは数えません）。制限を二つ持つコントローラーは、それぞれに別の `name:` を付けます（一つのコントローラーの中で、親のものも含めて同じ名前の二つ目の制限と、`:` を含む名前は gen が拒否します）。`within:` は秒単位で、`only:`/`except:` は Array を受け取ります。
 
-カウントはアプリのデータベースの `Cybertrain::Cache` にあるので、アプリを動かすすべてのプロセスがまとめて数え、再起動してもカウントは残ります。時間枠は固定で、時計にそろえてあります（`now / within`）。`store: :memory` は以前のプロセスごとのカウンターです：各プロセスがそれぞれ、最大 10,000 キーのテーブルで数え（満杯になると、期限切れの時間枠、次に最も古いものが場所を空けます）、再起動で失われ、時間枠はキーの最初のリクエストで始まり、制限されたアクションへのリクエストはどれもロックを 1 回取ります（アクションは `only:` で指定してください）。テストでは、`Cybertrain::RateLimit.reset_all!` がすべてのカウント（メモリのテーブルと、キャッシュのレート制限の行）を忘れます（`cybertrain test` は各テストの前にこれを行います）。どちらのストアもフレームワークの時計を読むので、`travel 1.minute` や `travel_to` でテストを時間枠の先に進められます（[タイムトラベル](testing.md#time-travel)）。
+カウントはアプリのデータベースの `Cybertrain::Cache` にあるので、アプリを動かすすべてのプロセスがまとめて数え、再起動してもカウントは残ります。時間枠は固定で、時計にそろえてあります（`now / within`）。`store: :memory` はプロセスごとのカウンターです：各プロセスがそれぞれ、最大 10,000 キーのテーブルで数え（満杯になると、期限切れの時間枠、次に最も古いものが場所を空けます）、再起動で失われ、時間枠はキーの最初のリクエストで始まり、制限されたアクションへのリクエストはどれもロックを 1 回取ります（アクションは `only:` で指定してください）。テストでは、`Cybertrain::RateLimit.reset_all!` がすべてのカウント（メモリのテーブルと、キャッシュのレート制限の行）を忘れます（`cybertrain test` は各テストの前にこれを行います）。どちらのストアもフレームワークの時計を読むので、`travel 1.minute` や `travel_to` でテストを時間枠の先に進められます（[タイムトラベル](testing.md#time-travel)）。
 
 ### プロキシの後ろにいるクライアントのアドレス
 
@@ -314,7 +314,7 @@ end
 before_action { Current.user = @current_user }
 ```
 
-そのあとは、モデルやヘルパー、そのリクエストからエンキューされたジョブが `Current.user` を読めます。`spin run gen` が名前ごとのリーダーとライター（`gen/concerns.rb` の末尾）と `Current.reset` を書きます。値はスレッドのものなので、どのリクエストもどのジョブの実行も何も設定されていない状態で始まり、別のスレッドからは見えません。`Current` にはテーブルがなく、モデルのスキャンはこれを対象外にします。
+そのあとは、リクエスト中に呼ばれるモデルやヘルパーが `Current.user` を読めます。`spin run gen` が名前ごとのリーダーとライター（`gen/concerns.rb` の末尾）と `Current.reset` を書きます。値はスレッドのものなので、どのリクエストもどのジョブの実行も何も設定されていない状態で始まり、別のスレッドからは見えません。`Current` にはテーブルがなく、モデルのスキャンはこれを対象外にします。
 
 <!-- list: points -->
 - Rails との違い：属性はクラスメソッドだけです（`Current.user`。`Current.instance.user` はありません）。`default:` はありません（gen が拒否します。`before_action` で値を設定してください）。`resets` や `before_reset` のコールバック、`Current.set(...) { }` もありません。クラスは `class` の行で親として `Cybertrain::CurrentAttributes` を書く必要があります。([D157](../design.md))
@@ -348,7 +348,7 @@ end
 
 `CYBERTRAIN_FORCE_SSL=1`（`config.force_ssl`）は http を https にリダイレクトし（GET と HEAD は 301、それ以外は 307）、https の応答に `Strict-Transport-Security: max-age=63072000; includeSubDomains` を付けます。TLS を終端するプロキシの後ろでは、`X-Forwarded-Proto: https` と書かれたリクエストが https です。このヘッダーは `trusted_proxy` の設定にかかわらず読みます（偽造したクライアントは自分のリダイレクトを飛ばすだけです）。`request.base_url` は信頼するプロキシからのときだけこれを信じるので、`CYBERTRAIN_TRUSTED_PROXY` か `CYBERTRAIN_TRUSTED_PROXIES` も設定してください。しないと、アプリが組み立てる URL は http のままです。リダイレクト先のホストは正しい形の `Host` から取り（形が正しくなければ 400）、ヘルスチェックのパスへの http の GET と HEAD はリダイレクトしません。`force_ssl` が有効なら、セッションと Cookie jar は `Secure` の Cookie を書きます。
 
-ホストの確認は開発時のガードを広げたものです：`CYBERTRAIN_HOSTS`（カンマ区切りのホスト名。スキーム、ポート、ワイルドカードは不可）は、どの環境でも、ループバックの名前の後に `allowed_hosts` に足されます。開発ではこれまでどおり確認し、本番とテストでは `CYBERTRAIN_HOSTS` が設定されているときだけ確認します。拒否した `Host` には 403 `Blocked host` を返してログに残します。ヘルスチェックのパスへの GET と HEAD は Host にかかわらず通るので、アドレスで調べるロードバランサーもヘルスチェックに届きます。
+ホストの確認は開発時のガードを広げたものです：`CYBERTRAIN_HOSTS`（カンマ区切りのホスト名。スキーム、ポート、ワイルドカードは不可）は、どの環境でも、ループバックの名前の後に `allowed_hosts` に足されます。開発では常に確認し、本番とテストでは `CYBERTRAIN_HOSTS` が設定されているときだけ確認します。拒否した `Host` には 403 `Blocked host` を返してログに残します。ヘルスチェックのパスへの GET と HEAD は Host にかかわらず通るので、アドレスで調べるロードバランサーもヘルスチェックに届きます。
 
 ## パラメーター付きヘッダー
 
@@ -368,7 +368,7 @@ request.header_params("forwarded")["proto"]   # => "https"
 request.header_params("prefer").key?("respond-async")   # => true
 ```
 
-`,` と `;` はどちらもパラメーターを区切り、同じ名前が複数あれば最初のものが優先されます。引用符で囲まれた値は引用符が外され（`\"` と `\\` も元に戻されます）、囲まれていない値は前後の空白が取り除かれ、`=` のない名前は `""` に対応します。先頭のスキームの単語（`Digest`、`Bearer`）はパラメーターではありません：`request.header_scheme(name)` がそれを返します（ない場合は `""`）。ヘッダーがない、または 8 KiB より長い場合は `{}` になります。値は送られたままのバイト列で、パーセントデコードされることはなく、有効な UTF-8 でない場合もあります。`Bearer <token>` や `Basic <base64>` の資格情報はパラメーターではありません：スキームを確認してから、`request.header("authorization")` から資格情報を読んでください。設計：[docs/design.md](../design.md) D31。
+`,` と `;` はどちらもパラメーターを区切り、同じ名前が複数あれば最初のものが優先されます。引用符で囲まれた値は引用符が外され（`\"` と `\\` も元に戻されます）、囲まれていない値は前後の空白が取り除かれ、`=` のない名前は `""` に対応します。先頭のスキームの単語（`Digest`、`Bearer`）はパラメーターではありません：`request.header_scheme(name)` がそれを返します（ない場合は `""`）。ヘッダーがない、または 8 KiB より長い場合は `{}` になります。値は送られたままのバイト列で、パーセントデコードされることはなく、有効な UTF-8 でない場合もあります。`Bearer <token>` や `Basic <base64>` の資格情報はパラメーターではありません：スキームを確認してから、`request.header("authorization")` から資格情報を読んでください。
 
 トークンは、コントローラが Rails と同じように読みます。`authenticate_or_request_with_http_token { |token, options| ... }` は `Authorization: Bearer <token>`（または `Token token="<token>", k="v"`。`k` は `options` に入ります）のトークンをブロックに渡し、ブロックの値を返します。トークンがない場合や、ブロックが nil か false を返した場合は、`WWW-Authenticate: Token realm="Application"` を付けて 401 を返し、`before_action` の連鎖はそこで止まります。`authenticate_with_http_token` も同じようにブロックに渡し、トークンがなければ nil を返します。`request_http_token_authentication(realm, message)` は 401 だけを返します。設計：[docs/design.md](../design.md) D132。
 
@@ -402,7 +402,7 @@ end
 - 不正な UTF-8 のバイト列。生のもの（String のタグにかかわらず）でも、パーセントエンコードされたものでも（Rails も不正なパラメーターのエンコーディングには 400 を返します）
 - エスケープによってしか完成しない生のバイト（`a=\xC3%A9`）
 
-`Cookies.parse` はそうした値を代わりに生のまま保持します。不正なバイト列を含むパス（生のもの、またはセグメント内でパーセントデコードされたもの）も 400 になります。パス内の形式の壊れたエスケープは文字どおりに扱われ、一致しないので 404 です。リクエストパラメーターのネストは最大 32 階層、4096 ペアで、それを超えると 400 です。
+`Cookies.parse` はそうした値を代わりに生のまま保持します。不正なバイト列を含むパス（生のもの、またはセグメント内でパーセントデコードされたもの）も 400 になります。パス内の形式の壊れたエスケープは文字どおりに扱われ、一致しないので 404 です。クエリ文字列、フォームのボディ、JSON のボディは、それぞれネストは最大 32 階層、ペアは最大 4096 個（JSON では値の数）までで、それを超えると 400 です。
 
 `application/json` で送られたボディ（API クライアント、`fetch`、ボット）も、Rails の JSON パラメーターパーサーと同じく `params` を埋めます：`{"message": {"body": "Hi"}}` は `params.expect(message: [:body])` で読めます。値はフォームの値と同じ形になります：文字列はそのまま、数値はその文字列（`"12"`）、`true` と `false` は `"true"` と `"false"`、オブジェクトは入れ子の階層、スカラーの配列はリスト（`params.list(:tags)`、`permit` では `tags: []`）、ルートの配列は `_json` の下に入ります。`null` はそのキーを入れず、配列の中のオブジェクトや配列は、フォームが送れないのと同じく取り込みません。ボディのキーはクエリ文字列に勝ち、ルートのセグメント（`:id`）はその両方に勝ちます。JSON でないボディ（`QueryMalformed`）、上の入れ子の上限を超えるもの、値が 4096 個より多いもの（数えるのは取り込む値だけで、`null` や取り込まないものは数えません）は、`params` をクエリ文字列とルートのセグメントだけにし、`params` を読むとその `QueryInvalid` が上がります。Rails が `ParseError` を `params` から上げるのと同じです。`rescue_from Cybertrain::QueryInvalid` があれば、アプリケーションが他のエラーと同じ形（JSON API のエラーの封筒など）で答えられ、無ければ 400 になります。`params` を読まないアクション（`request.body` を自分で解析するもの）は、他のボディのときと同じく実行されます。
 

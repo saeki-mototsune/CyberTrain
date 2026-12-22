@@ -13,8 +13,8 @@ require "cybertrain/params"
 # line for all of them), so CRUD, callbacks, validations, JSON, dates and
 # datetimes, associations and includes answer on MySQL what they answer on
 # SQLite. MySQL's own tests come last: uniqueness over "a" / "a " / "A",
-# blob_17mb_roundtrip and utf8mb4_and_nul_roundtrip (the plan's Review
-# Focus 2 and 3).
+# blob_17mb_roundtrip and utf8mb4_and_nul_roundtrip, each
+# described above its test.
 #
 # The fixture-app tests (generated models of test/fixtures/*: includes,
 # nested includes, has_many :through, polymorphic, encrypted columns and
@@ -24,15 +24,15 @@ require "cybertrain/params"
 #
 # What differs from the originals is marked where it is:
 # - the database: the tables are created here by hand-written MySQL DDL
-#   (the types of the design's type table; a foreign key as a table
+#   (MySQL's column types; a foreign key as a table
 #   constraint, which MySQL enforces, where SQLite took a column's
-#   REFERENCES), dropped first; the plan's Task 10 (MySQL DDL from the
-#   schema DSL) replaces this. One connection, as there.
+#   REFERENCES), dropped first.
+#   One connection, as there.
 # - test/associations.rb's reset_tables is reset_association_tables here
 #   (test/model.rb has a reset_tables of its own).
-# - the design's allowed exceptions (docs/superpowers/specs/2026-11-27-
-#   mysql-adapter-design.md, "テストと受け入れ"), each marked "exception:
-#   <name>" where it changes an assertion's value; no output line changes.
+# - MySQL's own tests (uniqueness over "a" / "a ", blob_17mb_roundtrip,
+#   utf8mb4_and_nul_roundtrip) come last; reset_mysql_tables empties the
+#   images and members tables they use.
 #
 # test/model.rb:
 #
@@ -1794,8 +1794,8 @@ if URL.empty?
   exit 2
 end
 
-# MySQL: hand-written DDL in the design's types (Task 10 generates it from
-# the schema DSL), outside any transaction (DDL commits on MySQL). The
+# MySQL: hand-written DDL in MySQL's column types, outside any
+# transaction (DDL commits on MySQL). The
 # originals' TEXT timestamps are DATETIME(6); their boolean INTEGER a
 # TINYINT(1).
 TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
@@ -2917,7 +2917,7 @@ test "uniqueness: \"a\" and \"a \" are different values, and so are \"A\" and \"
   assert Member.find(first.id).valid?
 end
 
-# Review Focus 2: a row bigger than one MySQL packet (0xFFFFFF bytes) goes
+# A row bigger than one MySQL packet (0xFFFFFF bytes) goes
 # out and comes back split into packets, byte for byte, through the model.
 test "blob_17mb_roundtrip" do
   reset_mysql_tables
@@ -2935,7 +2935,7 @@ test "blob_17mb_roundtrip" do
   assert_equal size, length[0]["n"]
 end
 
-# Review Focus 3: 4-byte UTF-8 in a VARCHAR and a TEXT column, and NUL and
+# 4-byte UTF-8 in a VARCHAR and a TEXT column, and NUL and
 # invalid UTF-8 in a BLOB, round trip unchanged.
 test "utf8mb4_and_nul_roundtrip" do
   reset_mysql_tables

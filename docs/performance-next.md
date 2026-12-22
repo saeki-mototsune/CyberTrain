@@ -4,11 +4,11 @@ Where CyberTrain's request path stands after the work in
 [benchmark.md](benchmark.md), and what could still be done, with the
 measurement behind each item so nobody has to repeat it. The request-path
 sections ("Where it stands now", the candidates) were last reviewed on
-2026-11-05 against cybertrain 0.4.1 (dade561) and the pinned Spinel
+2026-11-05 against cybertrain 0.4.1 (dade561) and Spinel
 2026.11.04.7026, before phases 1 to 5b changed the framework and
 examples/blog's pages ([benchmark.md](benchmark.md#the-apps-today)); the
 development-flow section is of 2026-11-12 and 2026-11-13. The object counts
-were taken again on 2026-11-28 at cybertrain 0.4.3 (1fb44e2) on the pinned
+were taken again on 2026-11-28 at cybertrain 0.4.3 (1fb44e2) on
 Spinel 2026.11.27.7037, and candidates 15 to 20 come from that count. Every
 number says which build it is from, and a number from an older build has not
 been re-measured unless it says so.
@@ -35,7 +35,7 @@ the first):
 | cybertrain 0.4.3 (1fb44e2), Spinel 2026.11.27.7037, counted on 2026-11-28 (Linux x86-64) | 2,446 | 5,123 |
 | the same with candidates 15 to 20 done, counted on 2026-11-28 (Linux x86-64) | 1,937 | 2,632 |
 
-At dade561 the pinned build allocated more than three times the objects of
+At dade561 the build allocated more than three times the objects of
 the build this page was first written for; with candidate 9 done it is a
 little over twice. The second row is there to show that the
 count of 2026-11-05 (another machine, Ruby's Net::HTTP as the client) gives
@@ -116,7 +116,7 @@ objects, which is what the candidates below are, and
 examples/blog's and the environment file in [deploy.en.md](deploy.en.md)
 set since 2026-10-30.
 
-A profile of the pinned build, at dade561 and so before candidate 9: macOS
+A profile of the build at dade561 and so before candidate 9: macOS
 `sample` on an article page, 2,897 on-CPU samples, no `Set-Cookie` on the
 responses. These are macOS shares on arm64, not comparable to the perf table
 above:
@@ -168,7 +168,7 @@ change: 6. Explained and worked around: 10. Held: 11.
    14, `path_for` 13, `nested_url` 11 and the generated URL resolver 11.
 3. **`Time` for every DATETIME column, about 22 (4% on 2026.09.12; 22 on
    2026.11.04.7026 too, and 60 on the list page).** The text is no longer
-   copied (epoch seconds are read in C), but `Time.at(...)` still boxes a
+   copied (epoch microseconds are read in C), but `Time.at(...)` still boxes a
    Time per column. A model that kept the epoch Integer and made the Time on
    first read would remove it. Measured upper bound with the whole parse
    skipped: +1.5% (list) and +0.6% (article) in requests per second, before
@@ -213,7 +213,7 @@ change: 6. Explained and worked around: 10. Held: 11.
    each text value is two allocations, a String and its bytes: 44 on the
    article page (22 values), 120 on the list page.
 8. **Idle keep-alive connections, CPU at rest (not objects): done
-   2026-10-30.** Between requests `Server#head_readable?` waited in
+   2026-10-30.** Between requests the server's wait for the next request head went in
    `ACCEPT_POLL` (0.1 s) slices so that a connection noticed `#stop`, and
    each slice was a park, a timer and a monitor turn. It now parks once for
    `read_timeout`, and the drain shuts the read side of the idle
@@ -286,9 +286,7 @@ change: 6. Explained and worked around: 10. Held: 11.
     2026-11-06 as a feature.** The article page ran 2 queries, not one per
     comment, so examples/blog did not have the N+1 this removes, and it was
     held as a performance item. It shipped as a feature: `includes` /
-    `preload` on the generated Relation (phase 2 data layer spec, section 8;
-    design.md D47), the records kept in the per-model Relation and the
-    readers' cache ivars.
+    `preload` on the generated Relation (design.md D47).
 13. **Several processes on one port (not objects): done 2026-11-05.**
     In the run of 2026-11-05 `SPINEL_WORKERS=2` added nothing to the pages
     (candidate 10, since explained), and processes did. `CYBERTRAIN_REUSE_PORT` lets N processes share a port on Linux
@@ -304,8 +302,8 @@ change: 6. Explained and worked around: 10. Held: 11.
     about 11% of the CPU on a page that writes the session on every response
     in a macOS profile. `Cookies.serialize` now skips it for a value of
     unreserved bytes (`Query.plain?`), and `Session.dump` no longer pads
-    base64, which is what kept 2 of 3 session lengths on the slow path. Old
-    cookies still load. Dump and serialize together went from 15.6 to 2.1 µs
+    base64, which is what kept 2 of 3 session lengths on the slow path. A
+    padded cookie of the sealed form still loads. Dump and serialize together went from 15.6 to 2.1 µs
     for a value of about 205 bytes. On a page that writes one such cookie, six
     alternated rounds gave a median of 1.24 times the requests against 1.03 for
     the control (Linux arm64 in Docker on a Mac). The gain on a real session
@@ -428,14 +426,6 @@ are the compiler's and spin's).
   such an application; and leaving `config/app.rb` out would make
   `DB::CLI` fall back to the default database path of the environment and
   ignore a `database_path` the application configures.
-- Also open: the next steps `generate helper`, `component`, `job` and
-  `mailer` print begin with a bare `spin run gen`, as the guide pages do. Typed as
-  printed that builds a release gen (38 s, or 18 s when its C is split),
-  which the next `cybertrain` command replaces with the debug one (8.5 s;
-  D12 of docs/design.md). The hints' second line, `cybertrain test`, runs
-  gen itself in debug mode, so the first is not needed there; elsewhere a
-  `cybertrain gen` command, or the `SPIN_DEBUG=1` prefix in what is
-  printed, would keep one mode.
 
 ### Optional subsystems (2026-11-13)
 
@@ -619,7 +609,7 @@ up as issues, is [spinel-feedback.md](spinel-feedback.md).
   (every Spinel that carries 3282ca43f, the pin included) the layout of
   `sp_Fiber` depends on that flag. The two sides then disagree by 32
   bytes, and a threaded program reports memory errors that are not there.
-  That was J (spinel-feedback.md J, "What J turned out to be"). On
+  That was J (spinel-feedback.md J). On
   2026.09.12 the two layouts agreed and the old recipe was sound. The
   matched build, in a checkout of the pinned tag (`Cybertrain::SPINEL_TAG`
   of `Cybertrain::SPINEL_REPOSITORY`), with `spinel` the pin's own:

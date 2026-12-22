@@ -46,9 +46,10 @@ endpoint. `config.stream_path = ""` turns the whole feature off.
 
 [Turbo](https://turbo.hotwired.dev) updates a page from
 `<turbo-stream action="append" target="comments">` elements, the way Rails 8
-applications do. Load Turbo through the import map: uncomment the
-`@hotwired/turbo` pin in `config/importmap.rb` and `import "@hotwired/turbo"`
-in `app/javascript/application.js`, both written by `cybertrain new`
+applications do. Load Turbo through the import map: pin it with
+`cybertrain importmap pin @hotwired/turbo` (or add the `pin` line to
+`config/importmap.rb` yourself) and uncomment `import "@hotwired/turbo"` in
+`app/javascript/application.js`, which `cybertrain new` writes commented out
 ([The import map](assets.md#the-import-map)), and subscribe a page with
 `turbo_stream_from`.
 Broadcasts, the stream endpoint and the stream helpers need
@@ -58,7 +59,7 @@ line ([Subsystems](how-it-works.md#subsystems)):
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -74,7 +75,7 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` takes Strings and records, any number of them, and
+`turbo_stream_from` takes Strings and records, up to 16 of them, and
 writes one `<turbo-stream-source>` element whose URL carries one token for
 all of them. Turbo opens it as an `EventSource`; `turbo_stream_from @article,
 ws: true` gives a `ws://` URL (`wss://` behind HTTPS) instead, which Turbo
@@ -237,7 +238,7 @@ add `&after=<the last id you saw>` to the URL. The server pings every 15
 seconds of silence and answers pings; binary frames from the page are
 ignored. Close codes: 1000 when the server stops, 1002 for a malformed
 frame, 1008 for a bad token (and for a page with more than 64 of its
-messages, pings and binary frames included, queued and not yet handled), 1009 for a frame over
+messages, pings and binary frames included, queued and not yet handled), 1009 for a message over
 `stream_max_message`, 1013 when the process is full or the page fell too
 far behind.
 
@@ -344,8 +345,9 @@ treats the 403 as final) until it is reloaded.
   The framework's own request log writes it as `[FILTERED]`; turn the
   proxy's logging off for `/cybertrain/stream`, or keep those logs as private
   as the streams.
-- A bad or missing token is a 403 over SSE, and a close with 1008 right after
-  the handshake over WebSocket.
+- A bad or missing token is a 403 over SSE. Over WebSocket a bad token closes
+  with 1008 right after the handshake, and so does a missing one unless the
+  connection is `mode=json`, which may subscribe by message.
 - A name is 1 to 200 bytes with no control character and no comma; a token
   carries at most 16 names, a connection at most 64.
 
@@ -361,7 +363,7 @@ with a message for a value out of range.
 | `stream_retention` | `60` | Seconds a message stays in the table, and so how far a reconnect can catch up |
 | `stream_ping_interval` | `15` | Seconds of silence before a ping; also how long one write to a client may wait |
 | `stream_max_connections` | `1000` | Open streams per process; past it SSE gets 503 and WebSocket a close with 1013 |
-| `stream_max_message` | `65536` | Bytes in one WebSocket frame from the page (close 1009 past it) |
+| `stream_max_message` | `65536` | Bytes in one WebSocket message from the page, fragments added up (close 1009 past it) |
 | `stream_max_backlog` | `1000` | Messages waiting for one slow client before it is dropped (it reconnects and replays) |
 
 Each open stream holds one connection, and its green thread, for as long as

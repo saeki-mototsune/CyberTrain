@@ -1,6 +1,6 @@
 # The views `cybertrain new` and `generate scaffold` write must parse with
 # the framework's template engine: they may only use the template language
-# subset (docs/design.md section 7), never arbitrary Ruby.
+# subset (docs/design.md D9; grammar in docs/guide/template-language.md), never arbitrary Ruby.
 require "tmpdir"
 require "cybertrain/db"
 require "cybertrain/cli"

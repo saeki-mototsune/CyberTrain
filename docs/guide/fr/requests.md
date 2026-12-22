@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 51186eefa987f3321cbdec3cb39ed6e5c4eef2c50d53340d7b85f654f0e34c77
+source_sha256: dffc6b6441f4b1bdc97a0385a70679ff9d2ef7e0adad0508f9e8e1870f43f690
 ---
 # Requêtes
 
@@ -52,7 +52,7 @@ end
 resources :indicators, param: :key  # /indicators/:key, params[:key]
 ```
 
-`on: :member` et `on: :collection` placent une route personnalisée comme le font les blocs `member` et `collection`&nbsp;; une ressource singulière n’a pas de collection. `param: :key` nomme le segment de membre (`params[:key]`), et les ressources imbriquées en dessous utilisent `:indicator_key`&nbsp;; `indicator_path(ind)` lit toujours `ind.to_param`, que le modèle redéfinit pour renvoyer la clé. Les segments `:id` et `:x_id` d’une route personnalisée gardent leurs anciens noms d’argument de helper (`get "/users/:id"` donne `user_path(user)`).
+`on: :member` et `on: :collection` placent une route personnalisée comme le font les blocs `member` et `collection`&nbsp;; une ressource singulière n’a pas de collection. `param: :key` nomme le segment de membre (`params[:key]`), et les ressources imbriquées en dessous utilisent `:indicator_key`&nbsp;; `indicator_path(ind)` lit toujours `ind.to_param`, que le modèle redéfinit pour renvoyer la clé. Le segment `:x_id` d’une route personnalisée est l’argument de helper `x`, et son segment `:id` le singulier du segment littéral qui le précède (`get "/users/:id"` donne `user_path(user)`).
 
 ### Redirections et chaînes de requête
 
@@ -175,7 +175,7 @@ Une réponse dont le format vient de `Accept` (pas d’extension, un en-tête `A
 after_action { |c| c.response.drop_header("Vary") }
 ```
 
-Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; le html ne change pas. JSON n’a pas de templates&nbsp;: une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`).
+Sans `respond_to`, une action rend `<action>.<format>.erb` quand il existe (`create.turbo_stream.erb`, sans layout, avec le type de contenu du format) et répond 406 sinon&nbsp;; pour le html, elle rend `<action>.html.erb` dans le layout. Une action répond en JSON avec `render json:`. Dans un bloc, `render :edit` rend le template du format que ce bloc a retenu (`edit.turbo_stream.erb` dans `format.turbo_stream`).
 
 Un contrôleur construit des réponses Turbo Stream avec `turbo_stream` (le constructeur de turbo-rails&nbsp;: `replace`, `update`, `append`, `prepend`, `before`, `after`, chacun avec une cible et l’un de `partial:` avec `locals:` ou `html:`, et `remove`)&nbsp;:
 
@@ -258,7 +258,7 @@ cookies.delete(:theme)
 
 Une écriture prend une String, ou un Hash avec `value:`, `expires:` (un Time), `max_age:`, `path:`, `httponly:`, `secure:` et `same_site:`. Les cookies sont écrits `Path=/`, `HttpOnly` et `SameSite=Lax`, et `Secure` quand le cookie de session l’est (en production, ou avec `force_ssl`), sauf si l’écriture dit autre chose. `permanent` écrit un `Max-Age` de 20 ans. Une valeur signée est un HMAC-SHA256 sous une clé dérivée de `secret_key_base`&nbsp;; une valeur chiffrée est de l’AES-256-GCM sous une autre&nbsp;; chacune est liée au nom de son cookie, si bien qu’elle ne se vérifie ni ne s’ouvre sous un autre nom, et une valeur modifiée se lit nil. Une valeur lue après une écriture dans la même requête est celle écrite. Sous la jar, `Cybertrain::Cookies.serialize(name, value, expires: time)` construit une valeur `Set-Cookie`&nbsp;; omettre `expires:` (sa valeur par défaut est `Cybertrain::Cookies::NO_EXPIRES`, pas nil, pour une raison propre à Spinel&nbsp;: voir la règle 109 de spikes/NOTES.md) ou passer nil n’écrit pas d’`Expires`.
 
-Le cookie de session est chiffré et authentifié en AES-256-GCM, comme le cookie store de Rails, sous sa propre clé dérivée de `secret_key_base`&nbsp;: le client ne peut ni le lire ni le modifier. Un cookie qui ne se déchiffre pas (modifié, étranger ou un ancien cookie signé) se charge comme une session vide, de même qu’un cookie de plus de 4096 octets&nbsp;; une session dont le cookie dépasserait 4096 octets, ou un cookie du jar dont le `name=value` les dépasse, lève `Session::CookieOverflow` à l’écriture. Les valeurs restent des Strings. Changer `secret_key_base` déconnecte tout le monde, comme avant.
+Le cookie de session est chiffré et authentifié en AES-256-GCM, comme le cookie store de Rails, sous sa propre clé dérivée de `secret_key_base`&nbsp;: le client ne peut ni le lire ni le modifier. Un cookie qui ne se déchiffre pas (modifié, étranger ou un ancien cookie signé) se charge comme une session vide, de même qu’un cookie de plus de 4096 octets&nbsp;; une session dont le cookie dépasserait 4096 octets, ou un cookie du jar dont le `name=value` les dépasse, lève `Session::CookieOverflow` à l’écriture. Les valeurs restent des Strings. Changer `secret_key_base` déconnecte tout le monde.
 
 ## Limitation du débit et adresse du client
 
@@ -282,7 +282,7 @@ end
 
 Chaque déclaration compte au plus `to` requêtes par fenêtre de `within` secondes pour chaque client et chaque contrôleur, puis répond 429 avec un en-tête `Retry-After` (les secondes restantes de la fenêtre), ou redirige quand `redirect_to:` est fourni. Les autres options nomment des méthodes du contrôleur&nbsp;: `by:` la clé (`:client_ip` par défaut, `:remote_addr` pour le pair de la connexion, ou une méthode comme `account_key`, dont un nil ou un `""` lève une erreur plutôt que de compter tous les clients ensemble), `with:` ce qu’il faut répondre à la place (quand elle ne rend rien, la 429 suit), `if:` / `unless:` quand la limite s’applique (une requête écartée n’est pas comptée). Un contrôleur avec deux limites donne à chacune son propre `name:` (gen refuse une seconde limite du même nom dans un contrôleur, ceux de ses parents compris, et un nom contenant `:`). `within:` est en secondes et `only:`/`except:` prennent des Array.
 
-Les compteurs vivent dans `Cybertrain::Cache`, dans la base de données de l’application, si bien que tous les processus qui servent l’application comptent ensemble et que les compteurs survivent à un redémarrage&nbsp;; les fenêtres sont fixes et alignées sur l’horloge (`now / within`). `store: :memory` garde l’ancien compteur par processus&nbsp;: chaque processus compte de son côté, dans une table d’au plus 10&nbsp;000 clés (quand elle est pleine, les fenêtres expirées puis les plus anciennes font de la place), perdue au redémarrage, avec une fenêtre qui s’ouvre à la première requête d’une clé et un verrou pris par chaque requête vers une action limitée (nommez les actions avec `only:`). Dans un test, `Cybertrain::RateLimit.reset_all!` oublie tous les compteurs (les tables en mémoire et les lignes de limitation du cache&nbsp;; `cybertrain test` le fait avant chaque test), et les deux stores lisent l’horloge du framework, si bien que `travel 1.minute` ou `travel_to` fait passer un test au-delà d’une fenêtre ([Voyager dans le temps](testing.md#time-travel)).
+Les compteurs vivent dans `Cybertrain::Cache`, dans la base de données de l’application, si bien que tous les processus qui servent l’application comptent ensemble et que les compteurs survivent à un redémarrage&nbsp;; les fenêtres sont fixes et alignées sur l’horloge (`now / within`). `store: :memory` garde un compteur par processus&nbsp;: chaque processus compte de son côté, dans une table d’au plus 10&nbsp;000 clés (quand elle est pleine, les fenêtres expirées puis les plus anciennes font de la place), perdue au redémarrage, avec une fenêtre qui s’ouvre à la première requête d’une clé et un verrou pris par chaque requête vers une action limitée (nommez les actions avec `only:`). Dans un test, `Cybertrain::RateLimit.reset_all!` oublie tous les compteurs (les tables en mémoire et les lignes de limitation du cache&nbsp;; `cybertrain test` le fait avant chaque test), et les deux stores lisent l’horloge du framework, si bien que `travel 1.minute` ou `travel_to` fait passer un test au-delà d’une fenêtre ([Voyager dans le temps](testing.md#time-travel)).
 
 ### L’adresse du client derrière un proxy
 
@@ -367,7 +367,7 @@ end
 before_action { Current.user = @current_user }
 ```
 
-Ensuite, un modèle, un helper ou un job mis en file depuis la requête lit `Current.user`. `spin run gen` écrit le lecteur et l’écrivain de chaque nom (à la fin de `gen/concerns.rb`) et `Current.reset`&nbsp;; les valeurs appartiennent au thread, si bien que chaque requête et chaque exécution de job commence sans aucune, et qu’un autre thread ne les voit jamais. `Current` n’a pas de table&nbsp;: l’analyse des modèles l’ignore.
+Ensuite, un modèle ou un helper appelé pendant la requête lit `Current.user`. `spin run gen` écrit le lecteur et l’écrivain de chaque nom (à la fin de `gen/concerns.rb`) et `Current.reset`&nbsp;; les valeurs appartiennent au thread, si bien que chaque requête et chaque exécution de job commence sans aucune, et qu’un autre thread ne les voit jamais. `Current` n’a pas de table&nbsp;: l’analyse des modèles l’ignore.
 
 <!-- list: points -->
 - Différences avec Rails&nbsp;: les attributs sont des méthodes de classe seulement (`Current.user`, pas `Current.instance.user`)&nbsp;; pas de `default:` (gen le refuse&nbsp;: donnez la valeur dans un `before_action`), pas de callback `resets` ni `before_reset`, et pas de `Current.set(...) { }`. La classe doit nommer `Cybertrain::CurrentAttributes` comme parent sur la ligne `class`. ([D157](../design.md))
@@ -401,7 +401,7 @@ Chaque réponse porte aussi `Permissions-Policy: camera=(), microphone=(), geolo
 
 `CYBERTRAIN_FORCE_SSL=1` (`config.force_ssl`) redirige http vers https, en 301 pour GET et HEAD et en 307 pour le reste, et ajoute `Strict-Transport-Security: max-age=63072000; includeSubDomains` aux réponses https. Derrière un proxy qui termine TLS, une requête est https quand elle dit `X-Forwarded-Proto: https`, un en-tête lu quoi que dise `trusted_proxy` (un client qui le falsifie ne saute que sa propre redirection). `request.base_url` ne le croit que d’un proxy de confiance&nbsp;: définissez donc aussi `CYBERTRAIN_TRUSTED_PROXY` ou `CYBERTRAIN_TRUSTED_PROXIES`, sinon les URL que l’application construit restent en http. La redirection prend son hôte dans un `Host` bien formé (un `Host` mal formé donne une 400), et un GET ou HEAD http du chemin de santé n’est jamais redirigé. Avec `force_ssl`, la session et le cookie jar écrivent des cookies `Secure`.
 
-Le contrôle des hôtes étend la garde de développement&nbsp;: `CYBERTRAIN_HOSTS` (des noms d’hôte séparés par des virgules, sans schéma, port ni joker) est ajouté à `allowed_hosts`, après les noms du loopback, dans tous les environnements. Le développement contrôle comme avant&nbsp;; la production et les tests ne contrôlent que si `CYBERTRAIN_HOSTS` est défini. Un `Host` refusé répond 403 `Blocked host` et est journalisé&nbsp;; un GET ou HEAD du chemin de santé passe quel que soit le Host, si bien qu’un répartiteur de charge qui sonde par adresse atteint toujours le contrôle de santé.
+Le contrôle des hôtes étend la garde de développement&nbsp;: `CYBERTRAIN_HOSTS` (des noms d’hôte séparés par des virgules, sans schéma, port ni joker) est ajouté à `allowed_hosts`, après les noms du loopback, dans tous les environnements. Le développement contrôle toujours&nbsp;; la production et les tests ne contrôlent que si `CYBERTRAIN_HOSTS` est défini. Un `Host` refusé répond 403 `Blocked host` et est journalisé&nbsp;; un GET ou HEAD du chemin de santé passe quel que soit le Host, si bien qu’un répartiteur de charge qui sonde par adresse atteint toujours le contrôle de santé.
 
 ## En-têtes paramétrés
 
@@ -435,8 +435,7 @@ absent ou plus long que 8&nbsp;Kio donne `{}`. Les valeurs sont les octets tels
 qu’envoyés, jamais décodés depuis le pourcent et pas forcément de l’UTF-8
 valide. Un identifiant `Bearer <token>` ou `Basic <base64>` n’est pas un
 paramètre&nbsp;: vérifiez le schéma, puis lisez l’identifiant dans
-`request.header("authorization")`. Conception&nbsp;:
-[docs/design.md](../design.md) D31.
+`request.header("authorization")`.
 
 Un jeton, le contrôleur le lit comme Rails.
 `authenticate_or_request_with_http_token { |token, options| ... }` passe au
@@ -479,7 +478,7 @@ Les paramètres d’une requête sont décodés avant que son action s’exécut
 - une séquence d’octets UTF-8 invalide, brute (quel que soit le tag de la String) ou encodée en pourcent (Rails répond de même 400 pour un encodage de paramètre invalide)&nbsp;;
 - un octet brut que seul un échappement compléterait (`a=\xC3%A9`).
 
-`Cookies.parse` garde plutôt une telle valeur brute. Un chemin avec une séquence invalide (brute, ou décodée depuis le pourcent dans un segment) donne aussi une 400&nbsp;; un échappement mal formé dans un chemin reste littéral, une 404 faute de correspondance. Les paramètres de requête s’imbriquent sur 32 niveaux et 4096 paires au plus, et donnent une 400 au-delà.
+`Cookies.parse` garde plutôt une telle valeur brute. Un chemin avec une séquence invalide (brute, ou décodée depuis le pourcent dans un segment) donne aussi une 400&nbsp;; un échappement mal formé dans un chemin reste littéral, une 404 faute de correspondance. La chaîne de requête, un corps de formulaire et un corps JSON s’imbriquent chacun sur 32 niveaux au plus et contiennent 4096 paires au plus (valeurs, pour le JSON), et donnent une 400 au-delà.
 
 Un corps envoyé en `application/json` (un client d’API, `fetch`, un bot) remplit aussi `params`, comme le fait l’analyseur de paramètres JSON de Rails&nbsp;: `{"message": {"body": "Hi"}}` se lit par `params.expect(message: [:body])`. Ses valeurs prennent la forme de celles d’un formulaire&nbsp;: une chaîne telle quelle, un nombre par son texte (`"12"`), `true` et `false` en `"true"` et `"false"`, un objet en niveau imbriqué, un tableau de scalaires en liste (`params.list(:tags)`, `tags: []` dans `permit`), et un tableau racine sous `_json`. `null` laisse sa clé de côté, et un objet ou un tableau dans un tableau est laissé de côté, comme un formulaire ne peut pas en envoyer. Les clés du corps l’emportent sur celles de la chaîne de requête, et les segments de la route (`:id`) sur les deux. Un corps qui n’est pas du JSON (`QueryMalformed`), qui dépasse la limite d’imbrication ci-dessus ou qui contient plus de 4096&nbsp;valeurs (seules comptent les valeurs gardées&nbsp;: ni un `null`, ni ce qui est laissé de côté) laisse `params` avec la chaîne de requête et les segments de la route, et la lecture de `params` lève son `QueryInvalid`, comme Rails lève son `ParseError` depuis `params`. Un `rescue_from Cybertrain::QueryInvalid` y répond comme l’application répond à ses autres erreurs (l’enveloppe d’erreur d’une API JSON)&nbsp;; sans lui, la requête répond 400. Une action qui ne lit jamais `params` (une qui analyse `request.body` elle-même) s’exécute comme pour tout autre corps.
 

@@ -8,8 +8,8 @@ module Cybertrain
     # How many renders may be nested (page -> partial -> partial ...). A
     # partial that renders itself, or two that render each other, would
     # otherwise recurse until the native stack is gone: SystemStackError is
-    # not a StandardError (every rescue misses it) and under Spinel it is a
-    # SIGSEGV of the whole process. Past the limit render raises a located
+    # not a StandardError (every rescue misses it), and Spinel raises it on a
+    # thread as on the main thread. Past the limit render raises a located
     # Template::RuntimeError like any other template error. Real pages nest
     # a handful of levels (page, a partial or two). The limit is
     # low on purpose: a render costs about 14 frames under CRuby and more
@@ -17,7 +17,7 @@ module Cybertrain
     # already overflowed one in CI (macOS and Linux, test/template_partial_depth.rb;
     # NOTES rule 46). 12 is therefore a measured choice, not a guess: the
     # headroom is somewhere under 50, and 12 keeps a wide margin below it.
-    # A generous default would trade a clean template error for a SIGSEGV.
+    # A generous default would trade a clean template error for a SystemStackError.
     # An app whose partials legitimately recurse deeper (threaded comments, a
     # category tree) raises it through Config#max_render_depth /
     # Views.configure(root, max_render_depth: n): the error past the limit

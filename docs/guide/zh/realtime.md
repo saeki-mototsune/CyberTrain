@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
+source_sha256: 7aca3042bbc3c4330ba61ef43e05bdd36fcc63c562f7d3d8b63cd7b9f23381df
 ---
 # 实时：推送到浏览器的流
 
@@ -19,11 +19,11 @@ source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
 
 ## Turbo Streams
 
-[Turbo](https://turbo.hotwired.dev) 根据 `<turbo-stream action="append" target="comments">` 元素更新页面，就像 Rails 8 应用那样。通过 import map 加载 Turbo：取消 `config/importmap.rb` 中 `@hotwired/turbo` 的 pin 和 `app/javascript/application.js` 中 `import "@hotwired/turbo"` 的注释，这两行都是 `cybertrain new` 写出的（[Import map](assets.md#the-import-map)），然后用 `turbo_stream_from` 让页面订阅。广播、流端点和流辅助方法需要在 `bin/<app>.rb` 和 `bin/db.rb` 中写 `require "cybertrain/streams"`；缺少它时，`spin run gen` 会停在第一个 `turbo_stream_from` 处并指出那一行（[子系统](how-it-works.md#subsystems)）：
+[Turbo](https://turbo.hotwired.dev) 根据 `<turbo-stream action="append" target="comments">` 元素更新页面，就像 Rails 8 应用那样。通过 import map 加载 Turbo：用 `cybertrain importmap pin @hotwired/turbo` 固定它（或自己在 `config/importmap.rb` 中加上 `pin` 行），并取消 `app/javascript/application.js` 中 `import "@hotwired/turbo"` 的注释，后者由 `cybertrain new` 以注释状态写出（[Import map](assets.md#the-import-map)），然后用 `turbo_stream_from` 让页面订阅。广播、流端点和流辅助方法需要在 `bin/<app>.rb` 和 `bin/db.rb` 中写 `require "cybertrain/streams"`；缺少它时，`spin run gen` 会停在第一个 `turbo_stream_from` 处并指出那一行（[子系统](how-it-works.md#subsystems)）：
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -39,7 +39,7 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` 接受任意数量的 String 和记录，并输出一个 `<turbo-stream-source>` 元素，其 URL 为它们全部携带一个令牌。Turbo 把它作为 `EventSource` 打开；`turbo_stream_from @article, ws: true` 则改为给出一个 `ws://` URL（在 HTTPS 之后为 `wss://`），Turbo 把它作为 WebSocket 打开。无论哪种方式，页面都不需要你写任何 JavaScript。不过 Turbo 不会重新打开丢失的 WebSocket（网络中断、服务器重启）：那个页面在重新加载之前收不到更多更新，而 `EventSource` 会自行重连并重放错过的内容。除非确实需要 WebSocket，否则请保留默认方式，或者用你自己的 JavaScript 重连（见下文的 `&after=`）。
+`turbo_stream_from` 最多接受 16 个 String 和记录，并输出一个 `<turbo-stream-source>` 元素，其 URL 为它们全部携带一个令牌。Turbo 把它作为 `EventSource` 打开；`turbo_stream_from @article, ws: true` 则改为给出一个 `ws://` URL（在 HTTPS 之后为 `wss://`），Turbo 把它作为 WebSocket 打开。无论哪种方式，页面都不需要你写任何 JavaScript。不过 Turbo 不会重新打开丢失的 WebSocket（网络中断、服务器重启）：那个页面在重新加载之前收不到更多更新，而 `EventSource` 会自行重连并重放错过的内容。除非确实需要 WebSocket，否则请保留默认方式，或者用你自己的 JavaScript 重连（见下文的 `&after=`）。
 
 然后在改变了数据的动作中广播：
 
@@ -142,7 +142,7 @@ partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情
 | 令牌中的名称加上连接已有的流超过 64 个的订阅（已在读取的流也会再计一次） | `{"error":"too many streams"}`，并且不添加任何流 |
 | 其他任何内容 | `{"error":"bad message"}` |
 
-`mode=json` 的连接也可以不带令牌打开，然后通过消息订阅；15 秒后仍未读取任何流的连接会被关闭（代码 1008）。WebSocket 没有 `Last-Event-ID`：要在重连后补上错过的内容，请在 URL 上加上 `&after=<the last id you saw>`。服务器在每次静默 15 秒后发送 ping，并回应 ping；来自页面的二进制帧会被忽略。关闭代码：服务器停止时为 1000，帧格式错误时为 1002，令牌无效时为 1008（页面排队等待处理的消息超过 64 条时也是 1008，ping 和二进制帧也计算在内），帧超过 `stream_max_message` 时为 1009，进程已满或页面落后太多时为 1013。
+`mode=json` 的连接也可以不带令牌打开，然后通过消息订阅；15 秒后仍未读取任何流的连接会被关闭（代码 1008）。WebSocket 没有 `Last-Event-ID`：要在重连后补上错过的内容，请在 URL 上加上 `&after=<the last id you saw>`。服务器在每次静默 15 秒后发送 ping，并回应 ping；来自页面的二进制帧会被忽略。关闭代码：服务器停止时为 1000，帧格式错误时为 1002，令牌无效时为 1008（页面排队等待处理的消息超过 64 条时也是 1008，ping 和二进制帧也计算在内），消息超过 `stream_max_message` 时为 1009，进程已满或页面落后太多时为 1013。
 
 ## 从动作中流式输出
 
@@ -199,7 +199,7 @@ end
 <!-- list: points -->
 - 专属于某个用户的流，是以该用户的记录命名的流 `turbo_stream_from @user`（`"users:7"`），只在该用户的页面上渲染。任何拿到该令牌的人，只要密钥不变，都能读取这个流。
 - 令牌放在 URL 中传递，因此反向代理的访问日志会记录它。框架自己的请求日志把它写成 `[FILTERED]`；请为 `/cybertrain/stream` 关闭代理的日志，或者让这些日志与流本身同样保密。
-- 无效或缺失的令牌在 SSE 下是 403，在 WebSocket 下则是握手之后立即以 1008 关闭。
+- 无效或缺失的令牌在 SSE 下是 403。在 WebSocket 下，无效的令牌会在握手之后立即以 1008 关闭，缺失的令牌也一样，除非连接是 `mode=json`，它可以通过消息订阅。
 - 名称为 1 到 200 字节，不含控制字符和逗号；一个令牌最多携带 16 个名称，一个连接最多 64 个。
 
 ## 限制与设置
@@ -213,7 +213,7 @@ end
 | `stream_retention` | `60` | 消息在表中保留的秒数，也就是重连最多能补回多久 |
 | `stream_ping_interval` | `15` | 发送 ping 之前的静默秒数；也是对客户端的一次写入最多可以等待的时间 |
 | `stream_max_connections` | `1000` | 每个进程打开的流数量；超过后 SSE 得到 503，WebSocket 以 1013 关闭 |
-| `stream_max_message` | `65536` | 来自页面的单个 WebSocket 帧的字节数（超过则以 1009 关闭） |
+| `stream_max_message` | `65536` | 来自页面的单条 WebSocket 消息的字节数，分片累加（超过则以 1009 关闭） |
 | `stream_max_backlog` | `1000` | 为一个慢客户端积压的消息数，超过后将其断开（它会重连并获得重发） |
 
 每个打开的流在页面打开期间占用一个连接及其绿色线程。在 nginx 之后，响应的 `X-Accel-Buffering: no` 头会关闭缓冲；对于 WebSocket，代理必须传递 `Upgrade` 和 `Connection`（Caddy 和 kamal-proxy 都会）。
