@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: a755187c3ef3076105fb0704b44c7dd8bbfbfd7df8394a7cf726c549d0d290c2
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -75,7 +75,7 @@ res.body                # байты, с удалённым chunked-кодиро
   соединение отвергает. `Cybertrain::Mailer` подключается так же.
 - **TLS** берётся из пакета openssl: `VERIFY_PEER` по хранилищу доверенных
   сертификатов операционной системы (`SSL_CERT_FILE` / `SSL_CERT_DIR`
-  указывают на другое; у пакета нет `X509::Store` для собственного), проверка
+  указывают на другое; собственное клиенту не передать), проверка
   имени хоста, SNI, TLS 1.2 или новее. URL https нужно имя хоста: IP-адрес не
   совпадает с именем в сертификате. Без `require
   "cybertrain/net/tls"` запрос https возбуждает `HttpClient::TLSError`, который
