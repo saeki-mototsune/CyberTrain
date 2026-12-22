@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Makes test/fixtures/rails_takeover/storage/development.sqlite3, the database
+# test/rails_takeover.rb takes over (docs/design.md D223): a new Rails
+# application gets the fixture's migrations and models, and Rails itself
+# migrates it and writes the rows of rails/seeds.rb.
+#
+#   script/rails-takeover-fixture [DIR]
+#
+# DIR (default: a new directory under the system's temporary one) holds the
+# gems and the application, and is kept, so that the Rails application can be
+# used afterwards. It needs network access to rubygems.org and a C compiler;
+# nothing in the repository's own checks runs it. After it, run `cybertrain
+# db schema` on a copy of the file if a migration changed, regenerate the
+# fixture's gen/models and read the difference.
+set -euo pipefail
+
+RAILS_VERSION=8.1.4.1
+SQLITE3_VERSION=2.10.2
+
+fixture="$(cd "$(dirname "$0")/.." && pwd)/test/fixtures/rails_takeover"
+dir="${1:-$(mktemp -d)}"
+mkdir -p "$dir"
+dir="$(cd "$dir" && pwd)"
+app="$dir/app"
+if [ -e "$app" ]; then
+  echo "$app exists: give another directory" >&2
+  exit 1
+fi
+
+export GEM_HOME="$dir/gems" GEM_PATH="$dir/gems" PATH="$dir/gems/bin:$PATH"
+unset RAILS_ENV DATABASE_URL BUNDLE_GEMFILE RUBYOPT
+gem install --no-document rails -v "$RAILS_VERSION"
+gem install --no-document sqlite3 -v "$SQLITE3_VERSION"
+
+rails "_${RAILS_VERSION}_" new "$app" --minimal --skip-asset-pipeline --skip-git --skip-bundle
+cd "$app"
+printf 'source "https://rubygems.org"\ngem "rails", "%s"\ngem "sqlite3", "%s"\n' \
+  "$RAILS_VERSION" "$SQLITE3_VERSION" > Gemfile
+bundle install
+mkdir -p db/migrate
+cp "$fixture"/rails/migrate/*.rb db/migrate/
+cp "$fixture"/rails/models/*.rb app/models/
+cp "$fixture"/rails/seeds.rb db/seeds.rb
+bin/rails db:migrate db:seed
+
+# Rails keeps the file in WAL mode: fold the log into it before copying.
+bin/rails runner 'ActiveRecord::Base.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")'
+cp storage/development.sqlite3 "$fixture/storage/development.sqlite3"
+echo "wrote $fixture/storage/development.sqlite3 (Rails $RAILS_VERSION, sqlite3 $SQLITE3_VERSION; application: $app)"

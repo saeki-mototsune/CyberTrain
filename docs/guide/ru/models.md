@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: 459b099d5e570f99ed6c1a7bc140b5de92c364db386aadc5b97158f735dda347
 ---
 # Модели и база данных
 
@@ -292,7 +292,8 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 хранимый текст, и Time в `where`, `find_by`, `where.not` или
 `where_between` привязывается тем же текстом: он равен ячейке, которую
 CyberTrain или Rails записали для этого момента, а обе ширины сортируются
-по времени. JSON (`as_json`, `to_json`) пишет форму отображения Rails,
+по времени (исключение — метки времени, которые `insert_all` в Rails
+заполняет сам: [Перенос базы данных, созданной Rails](#taking-over-a-database-rails-created)). JSON (`as_json`, `to_json`) пишет форму отображения Rails,
 `2026-10-05T09:00:00.000Z`. В написанном вручную SQL
 `Cybertrain::Cast.sql_datetime(time)` даёт хранимый текст, а
 `Cast.iso8601(time)` — текст для отображения.
@@ -1478,7 +1479,9 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 
 1. Скопируйте его по пути базы приложения, по умолчанию
    `storage/development.sqlite3` (`storage/<env>.sqlite3` или туда, куда
-   указывает `CYBERTRAIN_DATABASE`).
+   указывает `CYBERTRAIN_DATABASE`), остановив Rails или командой
+   `sqlite3 FILE ".backup COPY"`: пока Rails работает, зафиксированные строки
+   могут ещё лежать в соседнем файле `-wal`.
 2. Запустите `cybertrain db schema` (`./<app> db schema` для собранного
    бинарника). Команда пишет `db/schema.rb` по базе тем же дампером, что и
    `db migrate`, печатает `wrote .../db/schema.rb from <path>` и больше
@@ -1489,12 +1492,22 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
    и та же таблица), здесь нет файлов, поэтому мигратор их не выполняет и не
    откатывает, а `db status` показывает их как `applied (no file)`.
 4. Что не требует преобразования: дата-время (формат Rails и есть хранимый),
-   логические значения (`1` / `0` и старые `t` / `f`), десятичные числа (Rails
-   пишет значения REAL; они читаются как Float), json (TEXT, читается как
-   Hash) и имена типов, которые пишет Rails (`datetime(6)`, `decimal(18,8)`,
+   логические значения (`1` / `0`), десятичные числа (ячейки REAL, а для целых
+   значений INTEGER; и те и другие читаются как Float, а значение длиннее 15
+   значащих цифр Rails округлил до Float ещё при сохранении), json (TEXT,
+   читается как Hash), полиморфные пары и имена типов, которые пишет Rails (`datetime(6)`, `decimal(18,8)`,
    `varchar`, `bigint`, `json`). Частичные индексы, индексы по выражениям и
    действия `ON DELETE` тоже выгружаются.
-5. Ограничения: таблица, чей первичный ключ — не столбец `id` (таблица
+5. Что читается верно, но требует одного шага, прежде чем его найдёт условие
+   (в Rails так же): метки времени, которые `insert_all` и `upsert_all` в Rails
+   заполняют сами, имеют три цифры дробной части (`2026-03-01 09:00:00.250`),
+   и им не равен ни один Time в `where`, поэтому запустите один раз
+   `cybertrain db normalize`; логические значения, которые старый Rails сохранил
+   как `t` / `f`, `where(active: true)` пропускает — перепишите их через SQL
+   (`UPDATE shops SET active = 1 WHERE active = 't'`, и так же для `f`).
+   Столбец `time` выгружается как `t.text` и читается как строка, которую
+   сохранил Rails, `2000-01-01 09:30:00`.
+6. Ограничения: таблица, чей первичный ключ — не столбец `id` (таблица
    связей), выгружается как `create_table "articles_tags", id: false` и не
    получает модели (`spin run gen` печатает
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`);

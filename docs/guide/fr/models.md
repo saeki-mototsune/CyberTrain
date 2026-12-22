@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: 459b099d5e570f99ed6c1a7bc140b5de92c364db386aadc5b97158f735dda347
 ---
 # Modèles et base de données
 
@@ -295,7 +295,9 @@ espace, n’importe quelle fraction, et `Z` ou un décalage. SQLite compare une
 datetime comme son texte stocké, et un Time dans `where`, `find_by`,
 `where.not` ou `where_between` est lié sous ce même texte&nbsp;: il est égal
 à la cellule que CyberTrain ou Rails a écrite pour cet instant, et les deux
-largeurs se trient dans l’ordre du temps. Le JSON (`as_json`, `to_json`)
+largeurs se trient dans l’ordre du temps (à l’exception des horodatages que
+`insert_all` de Rails remplit lui-même&nbsp;:
+[Reprendre une base de données créée par Rails](#taking-over-a-database-rails-created)). Le JSON (`as_json`, `to_json`)
 écrit la forme d’affichage de Rails, `2026-10-05T09:00:00.000Z`. En SQL écrit à la main,
 `Cybertrain::Cast.sql_datetime(time)` donne le texte stocké et
 `Cast.iso8601(time)` le texte d’affichage.
@@ -1459,7 +1461,9 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
 
 1. Copiez-le au chemin de la base de l’application,
    `storage/development.sqlite3` par défaut (`storage/<env>.sqlite3`, ou là
-   où pointe `CYBERTRAIN_DATABASE`).
+   où pointe `CYBERTRAIN_DATABASE`), Rails arrêté ou avec
+   `sqlite3 FILE ".backup COPY"`&nbsp;: tant que Rails tourne, des lignes
+   validées peuvent être encore dans le fichier `-wal` voisin.
 2. Lancez `cybertrain db schema` (`./<app> db schema` avec un binaire
    construit). Il écrit `db/schema.rb` à partir de la base, avec le dumper
    qu’utilise `db migrate`, affiche `wrote .../db/schema.rb from <path>`, et
@@ -1471,13 +1475,24 @@ Un fichier SQLite créé par une application Rails 8 se lit tel quel&nbsp;:
    ici, donc le migrateur ne les exécute ni ne les annule, et `db status` les
    liste comme `applied (no file)`.
 4. Ce qui ne demande aucune conversion&nbsp;: les dates-heures (le format de
-   Rails est celui qui est stocké), les booléens (`1` / `0`, et les anciens
-   `t` / `f`), les décimaux (Rails écrit des valeurs REAL&nbsp;; elles se
-   lisent comme des Float), le json (TEXT, lu comme un Hash), et les noms de
-   types qu’écrit Rails (`datetime(6)`, `decimal(18,8)`, `varchar`,
+   Rails est celui qui est stocké), les booléens (`1` / `0`), les
+   décimaux (des cellules REAL, ou INTEGER pour les valeurs entières&nbsp;;
+   les deux se lisent comme des Float, et Rails avait déjà arrondi à un Float,
+   en la stockant, une valeur de plus de 15 chiffres significatifs), le json
+   (TEXT, lu comme un Hash), les paires polymorphes, et les noms de types
+   qu’écrit Rails (`datetime(6)`, `decimal(18,8)`, `varchar`,
    `bigint`, `json`). Les index partiels et d’expression et les actions
    `ON DELETE` sont exportés aussi.
-5. Limites&nbsp;: une table dont la clé primaire n’est pas une colonne `id`
+5. Ce qui se lit correctement mais demande une étape avant qu’une condition le
+   trouve, dans Rails comme ici&nbsp;: les horodatages que `insert_all` et
+   `upsert_all` de Rails remplissent eux-mêmes ont trois chiffres de fraction
+   (`2026-03-01 09:00:00.250`), auxquels aucun Time d’un `where` n’est égal,
+   lancez donc une fois `cybertrain db normalize`&nbsp;; et les booléens qu’un
+   ancien Rails a stockés en `t` / `f`, que `where(active: true)` manque, se
+   réécrivent en SQL (`UPDATE shops SET active = 1 WHERE active = 't'`, et de
+   même pour `f`). Une colonne `time` est exportée en `t.text` et se lit comme
+   la String que Rails a stockée, `2000-01-01 09:30:00`.
+6. Limites&nbsp;: une table dont la clé primaire n’est pas une colonne `id`
    (une table de jointure) est exportée en `create_table "articles_tags",
    id: false` et n’a pas de modèle (`spin run gen` affiche
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`)&nbsp;;

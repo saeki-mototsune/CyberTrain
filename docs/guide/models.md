@@ -281,7 +281,9 @@ space, and six fraction digits only when the fraction is not zero). It reads
 with a `T` or a space, any fraction, and `Z` or an offset. SQLite compares a
 datetime as its stored text, and a Time in `where`, `find_by`, `where.not`
 or `where_between` is bound as that same text: it equals the cell CyberTrain
-or Rails wrote for the instant, and the two widths sort in time order. JSON
+or Rails wrote for the instant, and the two widths sort in time order (the
+timestamps Rails' `insert_all` fills in are the exception:
+[Taking over a database Rails created](#taking-over-a-database-rails-created)). JSON
 (`as_json`, `to_json`) writes Rails' display form,
 `2026-10-05T09:00:00.000Z`. In raw SQL, `Cybertrain::Cast.sql_datetime(time)`
 gives the stored text and `Cast.iso8601(time)` the display text.
@@ -1569,7 +1571,8 @@ A SQLite file that a Rails 8 application created can be read as it is:
 
 1. Copy it to the application's database path, `storage/development.sqlite3`
    by default (`storage/<env>.sqlite3`, or wherever `CYBERTRAIN_DATABASE`
-   points).
+   points), with Rails stopped or with `sqlite3 FILE ".backup COPY"`: while
+   Rails runs, committed rows may still be in the `-wal` file beside it.
 2. Run `cybertrain db schema` (`./<app> db schema` with a built binary). It
    writes `db/schema.rb` from the database, with the dumper `db migrate`
    uses, prints `wrote .../db/schema.rb from <path>`, and does nothing else.
@@ -1580,12 +1583,22 @@ A SQLite file that a Rails 8 application created can be read as it is:
    have no file here, so the migrator neither runs nor rolls them back, and
    `db status` lists them as `applied (no file)`.
 4. What needs no conversion: datetimes (Rails' format is the stored one),
-   booleans (`1` / `0`, and older `t` / `f`), decimals (Rails writes REAL
-   values; they read as Floats), json (TEXT, read as a Hash), and the type
-   names Rails writes (`datetime(6)`, `decimal(18,8)`, `varchar`, `bigint`,
-   `json`). Partial and expression indexes and `ON DELETE` actions are dumped
-   too.
-5. Limits: a table whose primary key is not an `id` column (a join table) is
+   booleans (`1` / `0`), decimals (REAL cells, or INTEGER ones for whole
+   values; both read as Floats, and Rails had already rounded a value past 15
+   significant digits to a Float when it stored it), json (TEXT, read as a
+   Hash), polymorphic pairs, and the type names Rails writes (`datetime(6)`,
+   `decimal(18,8)`, `varchar`, `bigint`, `json`). Partial and expression
+   indexes and `ON DELETE` actions are dumped too.
+5. What reads correctly but needs a step before a condition finds it, in
+   Rails as here: the timestamps Rails' `insert_all` and `upsert_all` fill in
+   themselves have three fraction digits (`2026-03-01 09:00:00.250`), which
+   no Time in a `where` equals, so run `cybertrain db normalize` once; and
+   booleans an old Rails stored as `t` / `f`, which `where(active: true)`
+   misses, are rewritten with SQL
+   (`UPDATE shops SET active = 1 WHERE active = 't'`, and the same for `f`).
+   A `time` column is dumped as `t.text` and reads as the String Rails
+   stored, `2000-01-01 09:30:00`.
+6. Limits: a table whose primary key is not an `id` column (a join table) is
    dumped as `create_table "articles_tags", id: false` and gets no model
    (`spin run gen` prints
    `skipped articles_tags: no id column, so no model (reach it with Cybertrain::DB.with)`).
