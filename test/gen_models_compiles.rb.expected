@@ -36,9 +36,10 @@ ok   two loaded copies of one comment moved to different posts leave every count
 ok   destroy decrements the post the row points to, not a stale or unsaved in-memory key
 ok   a move whose save raises inside the transaction leaves the counts and the row as they were
 ok   an encrypted column is stored as a payload and read back as the text; nil stays NULL
+ok   an encrypted column holding text raises on read, an empty one reads empty, and no filter is added
 ok   where, update_all and the bulk writes refuse an encrypted column
 ok   upsert and increment refuse an encrypted column; upsert casts by column type
 ok   a nullable binary column stores the bytes of a Blob or a String, and nil as NULL
 ok   a stored payload made with another key raises Encryptor::Error on read
 ok   unique_value_taken? on an encrypted column raises, case-sensitive or not
-43 tests, 384 assertions, 0 failures
+44 tests, 389 assertions, 0 failures

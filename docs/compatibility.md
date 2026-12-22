@@ -17,34 +17,394 @@ of those lines are contracts and how each is held.
 
 ## APIs whose meaning differs from Rails
 
-"Pinned by" is the compiled test that fails if the behaviour changes.
+"Pinned by" is the compiled test that fails if the behaviour changes. Each
+row links its [migration example](#migration-examples), the Rails code and
+what to write instead.
 
 | Name | In Rails | Here | Explained in | Pinned by |
 | --- | --- | --- | --- | --- |
-| `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; a record saved in a savepoint that rolled back still gets `after_commit` when the outer transaction commits; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158 | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
-| `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74 | test/db_transaction_api.rb, test/jobs.rb |
-| Relation chaining (`where`, `order`, `limit`, `includes`, ...) | every call returns a new relation; the receiver is unchanged | every call changes the receiver and returns it. Branch from a shared base with `base.dup.where(...)`, which copies the whole chain state | D43, D72 | test/relation_dup.rb, test/relation_where.rb |
-| `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73 | test/cast_types.rb and the tests D73 names |
-| A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188 | test/malformed_input.rb |
-| `pluck`, `maximum`, `sum`, `group(...).sum` | one method, any type | the type is in the name: `pluck_int`, `maximum_int`, `sum_float_by` | models guide, "Querying beyond `where`"; D44, D45 | test/pluck.rb, test/aggregates.rb |
-| An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; `sum_decimal` and its kin for the aggregates; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187 | test/exact_decimal.rb, test/exact_decimal_migration.rb |
-| STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164 | test/model_sti.rb |
-| `where(col: a..b)` | any Range | Integer Ranges; a Time or Date range is `where_between` | D43 | test/relation_where.rb |
-| `order(...)` | any SQL string | `column [ASC\|DESC]` lists only; raw SQL is `order_sql`, request data goes through an allowlist | models guide, "Ordering" | test/query_extras.rb |
-| `before_action { ... }`, `before_save { ... }` | the block runs with `self` as the controller or record | the block takes it: `before_action { \|c\| c.authenticate }` | how-it-works; D8 | test/controller.rb, test/controller_order.rb, test/model.rb |
-| `def new` in a controller | an action | `def new_action` (the generated routes call the action by that name) | how-it-works | test/gen_routes.rb, test/controller.rb |
-| `layout "x"` declared twice | the last wins | the first declaration that applies wins | template language, "Per-controller layouts" | test/controller_views.rb |
-| `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session" | test/session.rb |
-| `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively | configuration guide | test/middleware.rb |
-| `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54 | test/cache.rb |
-| `perform_later(args)` | any serializable arguments, GlobalID | one Hash of JSON values; delivered at least once | operations guide; D28, D51, D68 | test/jobs.rb, test/job_threads.rb |
-| `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98 | test/mailer_classes.rb |
-| Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60 | test/gen_concerns.rb, test/gen_model_concerns.rb |
-| System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names; `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179 | test/system_test_case.rb |
-| ERB | Ruby | a template language with ERB's tags (below) | template language reference; D9 | test/template_*.rb |
+| `Model.transaction`, `DB.transaction` | returns the block's value; `raise ActiveRecord::Rollback` leaves quietly; `requires_new:` makes a savepoint | the same, with `Cybertrain::DB::Rollback`; the block gets the connection; a record saved in a savepoint that rolled back still gets `after_commit` when the outer transaction commits; do not `break` or `return` out of the block | models guide, "Transactions"; D20, D158; [example](#transactions) | test/db_transaction_api.rb, test/db_transaction.rb, test/db_rolled_back_transaction.rb |
+| `DB.with` inside `DB.transaction` | n/a | uses the transaction's connection on the same thread, so a `save`, a `Job.enqueue`, a `Stream.broadcast` and a `Cache.write` in the block commit or roll back with it | D20, D74; [example](#sql-in-a-transaction) | test/db_transaction_api.rb, test/jobs.rb |
+| Relation chaining (`where`, `order`, `limit`, `includes`, ...) | every call returns a new relation; the receiver is unchanged | every call changes the receiver and returns it. Branch from a shared base with `base.dup.where(...)`, which copies the whole chain state | D43, D72; [example](#relation-chaining) | test/relation_dup.rb, test/relation_where.rb |
+| `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
+| An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; `sum_decimal` and its kin for the aggregates; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
+| A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
+| `pluck`, `maximum`, `sum`, `group(...).sum` | one method, any type | the type is in the name: `pluck_int`, `maximum_int`, `sum_float_by` | models guide, "Querying beyond `where`"; D44, D45; [example](#typed-readers) | test/pluck.rb, test/aggregates.rb |
+| STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
+| `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, and `pluck` answers the stored payload; an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb |
+| `where(col: a..b)` | any Range | Integer Ranges; a Time or Date range is `where_between` | D43; [example](#ranges) | test/relation_where.rb |
+| `order(...)` | any SQL string | `column [ASC\|DESC]` lists only; raw SQL is `order_sql`, request data goes through an allowlist | models guide, "Ordering"; [example](#order) | test/query_extras.rb |
+| `before_action { ... }`, `before_save { ... }` | the block runs with `self` as the controller or record | the block takes it: `before_action { \|c\| c.authenticate }` | how-it-works; D8; [example](#callback-blocks) | test/controller.rb, test/controller_order.rb, test/model.rb |
+| `def new` in a controller | an action | `def new_action` (the generated routes call the action by that name) | how-it-works; [example](#the-new-action) | test/gen_routes.rb, test/controller.rb |
+| `layout "x"` declared twice | the last wins | the first declaration that applies wins | template language, "Per-controller layouts"; [example](#layouts) | test/controller_views.rb |
+| `params.expect` | the value itself for `expect(:id)` and `expect(tags: [])`, `Parameters` for a level, an Array for several keys; `[[:body]]` for a list of records; a file by its own key | one key a call; a `Hash` with String keys, also for a bare key (`{"id" => "3"}`) and a list; a form's indexed records take single brackets (`[:body]`), and `[[:body]]`, `article: :title` and a second key raise `ArgumentError`; a file by its own key is read with `params.upload` (`expect` answers 400 for it). No `expect!` | requests guide, "Parameters: `params.expect` and nested `permit`"; [example](#paramsexpect) | test/params.rb |
+| `session[:key] = value` | any marshalled object | Strings only | requests guide, "Cookies and the session"; [example](#the-session) | test/session.rb |
+| `config.filter_parameters` | Symbols, Regexps, lambdas | Strings matched by substring, case-insensitively | configuration guide; [example](#filtered-parameters) | test/middleware.rb |
+| `Rails.cache.fetch` | any object | Strings; `fetch_hash`, `fetch_array`, `fetch_int` for the rest | operations guide, "The cache store"; D54; [example](#the-cache) | test/cache.rb |
+| `perform_later(args)` | any serializable arguments, GlobalID | one Hash of JSON values; delivered at least once | operations guide; D28, D51, D68; [example](#job-arguments) | test/jobs.rb, test/job_threads.rb |
+| `UserMailer.welcome(user)`, `.with(...).welcome`, `deliver_later` | a lazy `MessageDelivery`: the action runs and renders in the job, from serialised arguments (GlobalID) | the action runs and renders when it is called and answers the `MailMessage`; `deliver_later` queues that finished message, attachments included; an action that returns before `mail` answers a message that sends nothing | external services guide, "Mailer classes"; D98; [example](#mailers) | test/mailer_classes.rb |
+| Concerns | included at run time | expanded by `spin run gen` into the including classes | requests guide, "Concerns and `helper_method`"; D60; [example](#concerns) | test/gen_concerns.rb, test/gen_model_concerns.rb |
+| System tests (`ActionDispatch::SystemTestCase`) | Capybara, through Selenium or another driver | Chrome or Chromium over the DevTools Protocol, with no gem; Capybara's action, finder (`find`, `all`), predicate (`has_*?`) and assertion names, with a CSS selector only for `find`, `all` and `within` (no `:xpath`, no element); `evaluate_script` answers a String; `test/system/` runs only when named | testing guide, "System tests"; D179, D182; [example](#system-tests) | test/system_test_case.rb |
+| ERB | Ruby | a template language with ERB's tags (below) | template language reference; D9; [example](#templates) | test/template_*.rb |
 
 A row is added when a new API takes a Rails name with a different meaning,
-in the pull request that adds the API.
+in the pull request that adds the API, with its example below.
+
+## Migration examples
+
+One per row above, in its order: the Rails code, then the same thing here.
+A `Cybertrain::Cast` reader (`int`, `bool`, `hash`, ...) narrows a value
+whose type the compiler cannot know.
+
+### Transactions
+
+```ruby
+# Rails
+order = Order.transaction do
+  created = Order.create!(order_params)
+  raise ActiveRecord::Rollback unless created.payable?
+  created
+end
+
+# CyberTrain: the exception's name; end the block with its value, never `return` or `break`
+order = Order.transaction do
+  created = Order.create!(order_params)
+  raise Cybertrain::DB::Rollback unless created.payable?
+  created
+end
+```
+
+### SQL in a transaction
+
+```ruby
+# Rails
+Order.transaction do
+  order.save!
+  Order.connection.exec_update("UPDATE products SET stock = stock - 1 WHERE id = ?", "Stock", [order.product_id])
+end
+ReceiptJob.perform_later(order)
+
+# CyberTrain: the block's connection; a job enqueued inside commits with the rows
+Order.transaction do |c|
+  order.save!
+  c.execute("UPDATE products SET stock = stock - 1 WHERE id = ?", [order.product_id])
+  ReceiptJob.perform_later("order_id" => order.id)
+end
+```
+
+### Relation chaining
+
+```ruby
+# Rails
+open_orders = Order.where(status: "open")
+large = open_orders.where("total_cents > ?", 500)
+open_orders.count                                   # every open order
+
+# CyberTrain: without dup, open_orders would be narrowed too
+open_orders = Order.where(status: "open")
+large = open_orders.dup.where("total_cents > ?", 500)
+open_orders.count                                   # every open order
+```
+
+### Decimal columns
+
+```ruby
+# Rails: t.decimal :total, precision: 10, scale: 2
+order.total = params[:total]
+Order.sum(:total)
+
+# CyberTrain: t.integer :total_cents, null: false, default: "0"
+order.total_cents = (Cybertrain::Cast.round_scale(params[:total], 2) * 100).round
+Order.sum_int(:total_cents)
+```
+
+### Exact decimals
+
+```ruby
+# Rails: t.decimal :total, precision: 18, scale: 2
+Invoice.where(paid: true).sum(:total)          # => a BigDecimal
+
+# CyberTrain: t.exact_decimal :total, precision: 18, scale: 2
+Invoice.where(paid: true).sum_decimal(:total)  # => a BigDecimal
+```
+
+### Malformed values
+
+```ruby
+# Rails: text that is no date is saved as NULL
+event.update(held_on: params[:held_on])
+
+# CyberTrain: update answers false for such text ("Held on is invalid"); cast it first to store NULL
+event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))
+```
+
+### Typed readers
+
+```ruby
+# Rails
+Order.pluck(:title)
+Order.maximum(:total_cents)
+Order.group(:status).sum(:total_cents)       # => {"open" => 350}
+
+# CyberTrain
+Order.all.pluck_str(:title)
+Order.maximum_int(:total_cents)
+Order.all.sum_int_by(:status, :total_cents)  # => {"open" => 350}
+```
+
+### An unknown STI type
+
+```ruby
+# Rails
+begin
+  user = User.find(id)
+rescue ActiveRecord::SubclassNotFound
+  user = nil
+end
+
+# CyberTrain: such a row is a plain User that still holds its type
+user = User.find(id)
+user = nil if user.instance_of?(User) && !user.type.nil?
+```
+
+### Encrypted columns
+
+```ruby
+# Rails
+class User < ApplicationRecord
+  encrypts :api_key, deterministic: true
+end
+User.find_by(api_key: key)
+User.pluck(:api_key)
+
+# CyberTrain: look the row up by a digest in a column of its own
+class User
+  encrypts :api_key
+  before_save { |user| user.api_key_digest = User.digest(user.api_key) }
+
+  def self.digest(key) = Digest::SHA256.hexdigest(key.to_s)
+end
+User.find_by(api_key_digest: User.digest(key))
+User.all.to_a.map(&:api_key)
+```
+
+An unkeyed digest is for long random values such as an API key; that of an
+e-mail address can be guessed. Moving a column across: decrypt it in the
+Rails application first (`user.decrypt`), then run a migration here with
+`encrypt_column :users, :api_key`, and add a name the default list does not
+cover to `filter_parameters`.
+
+### Ranges
+
+```ruby
+# Rails
+Order.where(total_cents: 200..300)
+Order.where(created_at: from...to)
+
+# CyberTrain
+Order.where(total_cents: 200..300)
+Order.where_between(:created_at, from, to, exclude_end: true)
+```
+
+### Order
+
+```ruby
+# Rails
+Order.order("lower(title)")
+Order.order(params[:sort])
+
+# CyberTrain
+SORTS = { "title" => "title", "newest" => "created_at DESC" }
+
+Order.order_sql("lower(title)")
+Order.order(SORTS.fetch(params[:sort].to_s, "id"))
+```
+
+### Callback blocks
+
+```ruby
+# Rails
+before_action(only: [:show]) { set_order }
+before_save { self.title = title.strip }
+
+# CyberTrain: a method the block calls on `c` must be public
+before_action(only: [:show]) { |c| c.set_order }
+before_save { |order| order.title = order.title.strip }
+```
+
+A callback named by a Symbol (`before_action :set_order`) is written as in
+Rails, and the method may stay private.
+
+### The `new` action
+
+```ruby
+# Rails
+def new
+  @order = Order.new
+end
+
+# CyberTrain: the route, the view and `render :new` keep the name
+def new_action
+  @order = Order.new
+end
+```
+
+### Layouts
+
+```ruby
+# Rails: the last line replaces the first
+layout "application"
+layout "admin"
+
+# CyberTrain: keep the line that won
+layout "admin"
+```
+
+Lines with conditions add up here, so the narrow one goes first:
+`layout "print", only: [:receipt]`, then `layout "admin"`.
+
+### The session
+
+```ruby
+# Rails
+session[:order_id] = order.id
+session[:cart] = { "ids" => [1, 2] }
+ids = session[:cart]["ids"]
+
+# CyberTrain
+session[:order_id] = order.id.to_s                # read with .to_i
+session[:cart] = JSON.generate({ "ids" => [1, 2] })
+cart = Cybertrain::Cast.hash(JSON.parse(session[:cart] || "{}"))
+ids = Cybertrain::Cast.array(cart["ids"])
+```
+
+### `params.expect`
+
+```ruby
+# Rails
+order = Order.find(params.expect(:id))
+ids = params.expect(ids: [])
+title, attributes = params.expect(:title, order: [:note, line_items_attributes: [[:id, :name]]])
+attributes[:note]
+avatar = params.expect(:avatar)                   # an uploaded file
+
+# CyberTrain
+order = Order.find(params.expect(:id)["id"])      # or params[:id]
+ids = params.expect(ids: [])["ids"]
+title = params.expect(:title)["title"]
+attributes = params.expect(order: [:note, line_items_attributes: [:id, :name]])
+attributes["note"]
+avatar = params.upload(:avatar)                   # nil when none was sent
+```
+
+### Filtered parameters
+
+```ruby
+# Rails
+config.filter_parameters += [:one_time_pin, /\Acard_number\z/]
+
+# CyberTrain (config/app.rb): a String matches anywhere in the name
+c.filter_parameters = c.filter_parameters + ["one_time_pin", "card_number"]
+```
+
+### The cache
+
+```ruby
+# Rails
+Rails.cache.fetch("orders/count", expires_in: 1.minute) { Order.count }
+Rails.cache.fetch("rates", expires_in: 1.hour) { { "usd" => 1.5 } }
+
+# CyberTrain
+Cybertrain::Cache.fetch_int("orders/count", expires_in: 60) { Order.count }
+rates = Cybertrain::Cache.fetch_hash("rates", expires_in: 3600) { { "usd" => 1.5 } }
+Cybertrain::Cast.float(rates["usd"])
+```
+
+### Job arguments
+
+```ruby
+# Rails
+class ReceiptJob < ApplicationJob
+  def perform(order, notify: false)
+    order.note_receipt if notify
+  end
+end
+ReceiptJob.perform_later(order, notify: true)
+
+# CyberTrain: ids in one Hash; the job may run twice, so make it safe to repeat
+class ReceiptJob < Cybertrain::Job::Base
+  def perform(args)
+    order = Order.find(Cybertrain::Cast.int(args["order_id"]))
+    order.note_receipt if Cybertrain::Cast.bool(args["notify"])
+  end
+end
+ReceiptJob.perform_later("order_id" => order.id, "notify" => true)
+```
+
+### Mailers
+
+```ruby
+# Rails: the job renders, and reads the name saved by then
+UserMailer.welcome(user).deliver_later
+user.update(name: "Later")
+
+# CyberTrain: `welcome` renders where it is called, so change the record first
+user.update(name: "Later")
+UserMailer.welcome(user).deliver_later
+```
+
+### Concerns
+
+```ruby
+# Rails: any module, also one included at run time
+OrdersController.include(AdminGate) if Rails.configuration.x.gated
+
+# CyberTrain: `include` in the class body, for `spin run gen` to read;
+# a condition goes into the callback
+class OrdersController < ApplicationController
+  include AdminGate                 # app/controllers/concerns/admin_gate.rb
+end
+```
+
+The concern's file (`extend ActiveSupport::Concern`, `included do`,
+`class_methods do`) is written as in Rails. Run `spin run gen` after editing
+one.
+
+### System tests
+
+```ruby
+# Rails
+assert_equal 2, evaluate_script("document.querySelectorAll('.status').length")
+within(find("#cart")) { click_on "New order" }
+assert_equal "New order", find(:xpath, "//h1").text
+
+# CyberTrain
+assert_equal 2, evaluate_script("document.querySelectorAll('.status').length").to_i
+within("#cart") { click_on "New order" }
+assert_equal "New order", find("h1").text
+```
+
+### Templates
+
+```erb
+<%# Rails %>
+<% if @orders.any? and not @orders.empty? %>
+  <%= number_to_currency(@orders.sum(&:total_cents) / 100.0) %>
+<% end %>
+<% Order::STATUSES.each do |status| %><%= status %><% end %>
+
+<%# CyberTrain: operators, and what Ruby computes comes from the controller %>
+<% if @orders.any? && !@orders.empty? %>
+  <%= number_to_currency(@total / 100.0) %>
+<% end %>
+<% @statuses.each do |status| %><%= status %><% end %>
+```
+
+```ruby
+# the CyberTrain controller
+@total = @orders.sum(&:total_cents)
+@statuses = Order::STATUSES
+```
 
 ## The same application on SQLite and on MySQL
 

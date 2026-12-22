@@ -15,9 +15,9 @@ on:
   # pull request that starts nothing else (documentation only).
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-  # For a merge queue on main, which is not turned on (docs/design.md, D34,
-  # the status of 2026-11-11): the queue waits for the required checks on a
-  # `merge_group` event. Until it is on, nothing sends the event.
+  # For a merge queue on main, which is not turned on (docs/design.md, D34):
+  # the queue waits for the required checks on a `merge_group` event. Until
+  # it is on, nothing sends the event.
   merge_group:
   # release.yml runs this file on the tag before it creates a release, in
   # the tag's own run: the checkouts below take the commit that run started
@@ -37,8 +37,8 @@ concurrency:
   group: gate-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The whole run takes 20 to 30 seconds (docs/design.md, D34, the status of
-# 2026-11-11); ten minutes is for a slow gem install, not for the checks.
+# The whole run takes 20 to 30 seconds; ten minutes is for a slow gem
+# install, not for the checks.
 jobs:
   gate:
     runs-on: ubuntu-26.04

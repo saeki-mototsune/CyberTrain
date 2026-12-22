@@ -463,6 +463,15 @@ test "fluxpinel: CYBERTRAIN_FLUXPINEL, else one beside the spinel on PATH, else 
   reset_env
 end
 
+test "fluxpinel: IRB's libraries are fetched before make install, which only copies them" do
+  reset_env
+  ENV["CYBERTRAIN_HOME"] = "home"
+  steps = Toolchain.fluxpinel_steps("/src")
+  assert_equal ["libs", "install"], steps.map { |step| step[0] }
+  assert_equal "cd '/src'/fluxpinel && LANG=C.UTF-8 LC_ALL=C.UTF-8 make libs", steps[0][1]
+  assert steps[1][1].end_with?(" make install PREFIX='#{here("home/spinel/#{TAG}/fluxpinel")}'")
+end
+
 test "console: the -I directories of spin flags, and the fluxpinel command line" do
   flags = "-I /fw -I/pkgs/spinel-http-0.3.0 -O2 -I /app\n"
   dirs = Cybertrain::CLI::Console.load_path(flags)
