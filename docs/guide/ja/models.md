@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
 ---
 # モデルとデータベース
 
@@ -107,6 +107,7 @@ end
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float。保存時に scale に丸められ、有効数字 15 桁まで正確 |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`（整数） | BigDecimal（[正確な decimal](#exact-decimals)） |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time（UTC、マイクロ秒） |
 | `t.date` | `DATE` | Date |
@@ -126,7 +127,53 @@ Rails は `decimal` カラムを BigDecimal として読みますが、ここで
 - **範囲外はバリデーションエラーです。** precision のある decimal カラムに対して `spin run gen` は `numericality` のバリデーションを書くので、精度を超える値、Infinity、NaN に対して `save` は保存せずに false を返します。
 - **合計は Float の合計です。** 合計は端で `Cybertrain::Cast.round_scale(total, 2)` で丸めてください。`total.round(2)` ではありません。
 
-金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` で読み、`number_to_currency(price_cents / 100.0)` で表示します。
+金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` で読み、`number_to_currency(price_cents / 100.0)` で表示します。 あるいは、カラムを `t.exact_decimal` で宣言します。
+
+### 正確な decimal
+
+`t.exact_decimal` は、属性が BigDecimal で、宣言した桁がすべて保存され、そのまま読み出される decimal カラムです（`docs/design.md` D187）：
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+カラムが持つのは整数、つまり小数の最後の位を単位とした個数です：scale 2 の 19.99 は `1999` として保存されます。そのため SQL の `=`、`<`、`ORDER BY`、`MIN`、`MAX`、`SUM` は整数の演算になり、正確です。
+
+- **precision と scale はどちらも必須です。** precision は 1 から 18（64 ビット整数に収まる桁数）、scale は 0 から precision までです。
+- **代入のときに scale に丸められます。** 十進の桁の上で、0 から遠い方への四捨五入です（`new`、`update`、`write_attribute`）。素の writer（`invoice.total = ...`）は渡された値を保存まで保ちます。渡せるのは BigDecimal か nil です。
+- **範囲外は拒否され、範囲内に丸められることはありません。** `save` は `numericality` のエラーで false を返します。バリデーションを通らない書き込みは `Cybertrain::DB::Error`（カラムの `CHECK` 制約）を、18 桁を超えるときは `RangeError` を投げます。
+- **空の項目と、数値でないテキストは nil です。** そのため NOT NULL のカラムは、`t.decimal` なら 0.0 を保存するところで "is not a number" を報告します。
+- **条件は正確な値を比べます。** scale 2 での `where(total: "19.995")` はどの行にも一致せず、丸められません。範囲には `where_between` を使います。
+- **JSON** には、Rails と同じく桁が String（`"19.99"`）で入ります。テンプレートでは `19.99` と表示され、数値のヘルパーにも渡せます。テンプレートの演算子は BigDecimal を受け付けないので、計算と比較はモデルで行ってください。
+
+読み出しは `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by`、`pluck_decimal` です。`pluck` と `pick` も BigDecimal を返します。保存された個数を値と取り違えるものは `ArgumentError` になります：`_int` と `_float` の読み出し、`average`（`sum_decimal` を `count` で割ってください）、`where_like`、そしてカラムを名指しする SQL の断片（`where("total > 10")`、`order_sql("total * 2")`）です。`DB.with` で自分で実行する SQL では、カラムは個数です：`Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）と `Cybertrain::ExactDecimal.from_units(1999, 2)` で変換します。断片は、自分のテーブルとそれより前に結合したテーブルに対して検査されるので、`joins` を先に書いてください。
+
+SQLite が必要です：MySQL でこのカラムを宣言するマイグレーションは拒否されます。
+
+**`t.decimal` のカラムを移す。** 既存のカラムを変換するものはなく、`change_column` も拒否します。カラムを追加し、コピーし、確かめ、アプリケーションを切り替えてから古いカラムを消します（ここでは scale 2 の `price`）：
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price` は 0 を返すはずです。数えられた行は一つずつ確かめてください。コピーの正確さは元の Float までです：15 桁を超える桁は値を保存したときに失われており、元のデータから取り直す必要があります。Rails が作ったデータベースも同じ Float を保存しているので、同じ手順が使えます。
 
 ### JSON のカラム
 
@@ -282,6 +329,7 @@ Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int`（`Integer` か nil） |
 | float か decimal の `maximum(:price)` | `minimum_float`, `maximum_float` |
+| [正確な decimal](#exact-decimals) の `sum(:total)`、`maximum(:total)` | `sum_decimal`, `minimum_decimal`, `maximum_decimal`（`BigDecimal`）、`sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time`（UTC の Time か nil） |
 | `average(:value)` | `average(:value)`（Float か nil） |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)`（`sum_int_by` もある） |
@@ -914,6 +962,7 @@ Rails 8 のアプリケーションが作った SQLite のファイルは、そ�
 - **JSON は正規化されます。** サーバーは `{"k":[1,2]}` を `{"k": [1, 2]}` として保存します。属性が読む Hash は同じですが、保存されたテキスト（`execute`、ダンプ、`ORDER BY`）は違います。
 - **範囲外の decimal は拒否されます。** 接続の厳格な `sql_mode` は、カラムの精度を超える値を拒否します（`Out of range value for column 'price'`、エラー 1264）。SQLite は Float を保存します。これは、`save` が実行するバリデーションを飛ばす `update_columns`、`update_all`、一括書き込みにも及びます（[decimal は Float](#decimals-are-floats)）。有限でない Float（`Infinity`、`NaN`）は、どのカラムでもバインドする値として `Cybertrain::DB::Error` で拒否され、文は送られません。SQLite は無限大を保存し、NaN は NULL として保存します。
 - **decimal のテキスト。** `DECIMAL(p,s)` のカラムをテキストとして読むと（`execute`）、MySQL では位取りが付き、SQLite が `"9.5"` と答えるところで `"9.50"` になります。モデルの decimal 属性はどちらでも同じ Float です。
+- **`t.exact_decimal` はありません。** マイグレーションは拒否されます。ドライバーは `DECIMAL` を Float として読み、整数の形の検査は SQLite のものだからです。最小単位を `t.bigint` に持ってください。
 - **エラー。** 制約の違反は、どちらでも同じクラスを投げます（`Cybertrain::DB::UniqueViolation`、`ForeignKeyViolation`。MySQL ではさらに `Deadlock`、`LockTimeout`、`ConnectionLost`）。メッセージはサーバーのもの（`Duplicate entry 'x' for key ... (MySQL 1062, 23000)`）なので、文言ではなくクラスで照合してください。
 - **`upsert` の `update:`。** 新しい行はどちらでも `excluded` ですが、MySQL ではテーブルを付けないカラム名はあいまいです（エラー 1052）。テーブル自身のカラムには名前を付け、SQLite の 2 引数の `MAX` / `MIN` には `GREATEST` / `LEAST` を使います：
 

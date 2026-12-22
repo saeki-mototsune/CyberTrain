@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
 ---
 # Модели и база данных
 
@@ -188,6 +188,7 @@ Rails](#taking-over-a-database-rails-created)).
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, округлённый до scale при записи, точный до 15 значащих цифр |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`, целое число | BigDecimal ([Точные десятичные числа](#exact-decimals)) |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time (UTC, микросекунды) |
 | `t.date` | `DATE` | Date |
@@ -234,7 +235,87 @@ Rails читает столбец `decimal` как BigDecimal; здесь это
 Храните деньги в минимальных единицах в целочисленном столбце
 (`price_cents`): арифметика Integer и `sum_int` точны. Читайте поле формы
 через `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` и
-показывайте через `number_to_currency(price_cents / 100.0)`.
+показывайте через `number_to_currency(price_cents / 100.0)`. Или объявите
+столбец как `t.exact_decimal`.
+
+### Точные десятичные числа
+
+`t.exact_decimal` — это десятичный столбец, атрибут которого — BigDecimal, а
+каждая объявленная цифра сохраняется и читается обратно (`docs/design.md`
+D187):
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+Столбец хранит целое число — количество единиц последнего десятичного
+разряда: 19.99 при scale 2 хранится как `1999`. Поэтому `=`, `<`, `ORDER BY`,
+`MIN`, `MAX` и `SUM` в SQL — целочисленные операции, и они точны.
+
+- **Обязательны и precision, и scale**: precision от 1 до 18 (столько цифр
+  вмещает 64-битное целое), scale от 0 до precision.
+- **Округляется до scale при присваивании**, от нуля, по десятичным цифрам, в
+  `new`, `update` и `write_attribute`; простой writer (`invoice.total = ...`)
+  хранит переданное значение, а это должен быть BigDecimal или nil, до записи.
+- **Выход за диапазон отклоняется и никогда не подгоняется под диапазон.**
+  `save` отвечает false с ошибкой `numericality`; методы записи, минующие
+  валидации, выбрасывают `Cybertrain::DB::Error` (ограничение `CHECK` на
+  столбце) или, после 18 цифр, `RangeError`.
+- **Пустое поле и текст, который не является числом, — это nil**, поэтому
+  столбец NOT NULL сообщает "is not a number" там, где `t.decimal` сохраняет
+  0.0.
+- **Условия сравнивают точное значение.** `where(total: "19.995")` при scale 2
+  не находит ни одной строки; значение не округляется. Диапазоны задавайте
+  через `where_between`.
+- **JSON** содержит цифры как String (`"19.99"`), как в Rails. В шаблоне
+  значение выводится как `19.99`, и числовые хелперы его принимают; вычисляйте
+  и сравнивайте в модели, потому что операторы шаблона не принимают
+  BigDecimal.
+
+Методы чтения — `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
+`sum_decimal_by` и `pluck_decimal`; `pluck` и `pick` тоже отвечают BigDecimal.
+Всё, что приняло бы хранимое количество за значение, выбрасывает
+`ArgumentError`: методы `_int` и `_float`, `average` (делите `sum_decimal` на
+`count`), `where_like` и фрагмент SQL, в котором назван столбец
+(`where("total > 10")`, `order_sql("total * 2")`). В SQL, который вы
+выполняете сами через `DB.with`, столбец — это количество: переводите через
+`Cybertrain::ExactDecimal.to_units("19.99", 2)` (1999) и
+`Cybertrain::ExactDecimal.from_units(1999, 2)`. Фрагмент проверяется по своей
+таблице и по таблицам, присоединённым до него, поэтому сначала пишите `joins`.
+
+Нужен SQLite: миграция, объявляющая такой столбец на MySQL, отклоняется.
+
+**Перенос столбца `t.decimal`.** Существующий столбец ничто не преобразует, и
+`change_column` это делать отказывается. Добавьте столбец, скопируйте,
+проверьте и переведите приложение, прежде чем удалять старый (здесь `price`
+при scale 2):
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price`
+должен ответить 0; просмотрите каждую посчитанную строку. Копия точна
+настолько, насколько был точен Float: цифры после пятнадцатой потеряны при
+записи значения, и взять их можно только из источника. База данных, созданная
+Rails, хранит те же Float, поэтому шаги те же.
 
 ### Столбцы JSON
 
@@ -556,6 +637,7 @@ Array для одного столбца и вложенными для неск
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` или nil) |
 | `maximum(:price)` по float или decimal | `minimum_float`, `maximum_float` |
+| `sum(:total)`, `maximum(:total)` по [точному decimal](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time` (Time в UTC или nil) |
 | `average(:value)` | `average(:value)` (Float или nil) |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (также `sum_int_by`) |
@@ -1509,6 +1591,9 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 - **Текст decimal.** Столбец `DECIMAL(p,s)`, прочитанный как текст
   (`execute`), на MySQL несёт свой масштаб: `"9.50"` там, где SQLite
   отвечает `"9.5"`; атрибут decimal модели — один и тот же Float на обеих.
+- **Нет `t.exact_decimal`.** Миграция отклоняется: драйвер читает `DECIMAL`
+  как Float, а проверки целочисленной формы принадлежат SQLite. Храните
+  минимальные единицы в `t.bigint`.
 - **Ошибки.** Нарушение ограничения выбрасывает одни и те же классы на
   обеих базах (`Cybertrain::DB::UniqueViolation`, `ForeignKeyViolation`;
   на MySQL также `Deadlock`, `LockTimeout` и `ConnectionLost`); сообщение —

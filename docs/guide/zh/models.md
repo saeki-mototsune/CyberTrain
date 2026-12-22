@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
 ---
 # 模型与数据库
 
@@ -107,6 +107,7 @@ end
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float，存储时按 scale 舍入，精确到 15 位有效数字 |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`，一个整数 | BigDecimal（[精确的 decimal](#exact-decimals)） |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time（UTC，微秒） |
 | `t.date` | `DATE` | Date |
@@ -126,7 +127,53 @@ Rails 把 `decimal` 列读成 BigDecimal；这里它是存放在 `DECIMAL(p,s)` 
 - **超出范围是验证错误。** 对于带 precision 的 decimal 列，`spin run gen` 会写出一条 `numericality` 验证，因此对超出精度的值、Infinity 和 NaN，`save` 返回 false 而不会存储。
 - **求和是 Float 求和。** 在边界处用 `Cybertrain::Cast.round_scale(total, 2)` 对总数舍入，而不是 `total.round(2)`。
 
-把金额以最小单位存在整数列中（`price_cents`）：Integer 运算和 `sum_int` 是精确的。用 `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` 读取表单字段，用 `number_to_currency(price_cents / 100.0)` 显示。
+把金额以最小单位存在整数列中（`price_cents`）：Integer 运算和 `sum_int` 是精确的。用 `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` 读取表单字段，用 `number_to_currency(price_cents / 100.0)` 显示。或者把列声明为 `t.exact_decimal`。
+
+### 精确的 decimal
+
+`t.exact_decimal` 是这样的 decimal 列：它的属性是 BigDecimal，声明的每一位数字都会存储并原样读回（`docs/design.md` D187）：
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+列中保存的是一个整数，即以最后一位小数为单位的个数：scale 为 2 时，19.99 存为 `1999`。因此 SQL 的 `=`、`<`、`ORDER BY`、`MIN`、`MAX` 和 `SUM` 都是整数运算，是精确的。
+
+- **precision 和 scale 都必须给出**：precision 为 1 到 18，即 64 位整数能容纳的位数；scale 为 0 到 precision。
+- **赋值时按 scale 舍入**，在十进制数位上按远离零的方向四舍五入（`new`、`update` 和 `write_attribute`）；直接的 writer（`invoice.total = ...`）会把传入的值保留到存储时，传入的值必须是 BigDecimal 或 nil。
+- **超出范围会被拒绝，绝不会舍入到范围之内。** `save` 返回 false 并给出 `numericality` 错误；跳过验证的写入方法抛出 `Cybertrain::DB::Error`（列上的 `CHECK` 约束），超过 18 位时抛出 `RangeError`。
+- **空字段和不是数字的文本是 nil**，因此 NOT NULL 列会报告 "is not a number"，而 `t.decimal` 在此会存储 0.0。
+- **条件比较的是精确值。** scale 为 2 时，`where(total: "19.995")` 不匹配任何行，也不会被舍入。范围请用 `where_between`。
+- **JSON** 以 String 保存各位数字（`"19.99"`），与 Rails 相同。在模板中它显示为 `19.99`，数字辅助方法也接受它；模板的运算符不接受 BigDecimal，所以请在模型中计算和比较。
+
+读取方法是 `sum_decimal`、`minimum_decimal`、`maximum_decimal`、`sum_decimal_by` 和 `pluck_decimal`；`pluck` 和 `pick` 也返回 BigDecimal。会把存储的个数当成值的用法都抛出 `ArgumentError`：`_int` 和 `_float` 读取方法、`average`（请用 `sum_decimal` 除以 `count`）、`where_like`，以及写有该列名的 SQL 片段（`where("total > 10")`、`order_sql("total * 2")`）。在你自己通过 `DB.with` 执行的 SQL 中，列就是个数：用 `Cybertrain::ExactDecimal.to_units("19.99", 2)`（1999）和 `Cybertrain::ExactDecimal.from_units(1999, 2)` 转换。片段只对照自己的表和在它之前连接的表检查，所以请先写 `joins`。
+
+它需要 SQLite：在 MySQL 上声明这种列的迁移会被拒绝。
+
+**把 `t.decimal` 列迁移过来。** 没有任何东西会转换已有的列，`change_column` 也会拒绝。请添加一列、复制、检查，并在切换应用之后再删除旧列（这里是 scale 为 2 的 `price`）：
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price` 必须返回 0；请逐一查看它数出的行。副本的精确程度与原来的 Float 相同：第十五位之后的数字在存储时就已丢失，必须从数据来源取回。Rails 创建的数据库存储的是同样的 Float，所以步骤相同。
 
 ### JSON 列
 
@@ -282,6 +329,7 @@ Reading.order(:id).pick(:id, :value)             # => [1, 1.0], or nil
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int`（`Integer` 或 nil） |
 | 对 float 或 decimal 的 `maximum(:price)` | `minimum_float`, `maximum_float` |
+| 对[精确的 decimal](#exact-decimals) 的 `sum(:total)`、`maximum(:total)` | `sum_decimal`, `minimum_decimal`, `maximum_decimal`（`BigDecimal`）、`sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time`（UTC 的 Time 或 nil） |
 | `average(:value)` | `average(:value)`（Float 或 nil） |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)`（还有 `sum_int_by`） |
@@ -903,6 +951,7 @@ Rails 8 应用创建的 SQLite 文件可以直接读取：
 - **JSON 会被规范化。** 服务器把 `{"k":[1,2]}` 存为 `{"k": [1, 2]}`：属性读到的 Hash 相同，存储的文本（在 `execute`、转储、`ORDER BY` 中）不同。
 - **超出范围的 decimal 会被拒绝。** 连接的严格 `sql_mode` 会拒绝超出列精度的值（`Out of range value for column 'price'`，错误 1264），而 SQLite 会存储该 Float；这也适用于跳过 `save` 所运行校验的 `update_columns`、`update_all` 和批量写入（[decimal 是 Float](#decimals-are-floats)）。非有限的 Float（`Infinity`、`NaN`）作为绑定值在任何列中都会被拒绝，抛出 `Cybertrain::DB::Error`，语句不会发送；SQLite 会存储无穷大，并把 NaN 存为 NULL。
 - **decimal 的文本。** 以文本读取 `DECIMAL(p,s)` 列时（`execute`），MySQL 上带有小数位数，SQLite 回答 `"9.5"` 的地方是 `"9.50"`；模型的 decimal 属性在两者上是同一个 Float。
+- **没有 `t.exact_decimal`。** 迁移会被拒绝：驱动把 `DECIMAL` 读成 Float，而整数形式的检查是 SQLite 的。请把最小单位存在 `t.bigint` 中。
 - **错误。** 约束失败在两者上抛出相同的类（`Cybertrain::DB::UniqueViolation`、`ForeignKeyViolation`；在 MySQL 上还有 `Deadlock`、`LockTimeout` 和 `ConnectionLost`）；消息是服务器的（`Duplicate entry 'x' for key ... (MySQL 1062, 23000)`），所以请匹配类，而不是文本。
 - **`upsert` 的 `update:`。** 新行在两者上都是 `excluded`，但在 MySQL 上不带表名的列名有歧义（错误 1052）：请给表自己的列加上表名，并用 `GREATEST` / `LEAST` 代替 SQLite 的两参数 `MAX` / `MIN`：
 

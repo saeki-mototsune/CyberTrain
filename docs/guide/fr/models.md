@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
 ---
 # Modèles et base de données
 
@@ -188,6 +188,7 @@ Rails](#taking-over-a-database-rails-created)).
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, arrondi à l’échelle à l’enregistrement, exact jusqu’à 15 chiffres significatifs |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`, un entier | BigDecimal ([Décimaux exacts](#exact-decimals)) |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time (UTC, microsecondes) |
 | `t.date` | `DATE` | Date |
@@ -236,7 +237,91 @@ Gardez l’argent en unités mineures dans une colonne entière
 (`price_cents`)&nbsp;: l’arithmétique Integer et `sum_int` sont exactes.
 Lisez un champ de formulaire avec
 `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` et
-affichez-le avec `number_to_currency(price_cents / 100.0)`.
+affichez-le avec `number_to_currency(price_cents / 100.0)`. Ou déclarez
+la colonne `t.exact_decimal`.
+
+### Décimaux exacts
+
+`t.exact_decimal` est une colonne décimale dont l’attribut est un BigDecimal
+et dont chaque chiffre déclaré est stocké et relu (`docs/design.md`
+D187)&nbsp;:
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+La colonne contient un entier, le nombre d’unités de sa dernière
+décimale&nbsp;: 19.99 à l’échelle 2 est stocké `1999`. Les `=`, `<`,
+`ORDER BY`, `MIN`, `MAX` et `SUM` de SQL sont donc des opérations entières, et
+exactes.
+
+- **La précision et l’échelle sont toutes deux obligatoires**&nbsp;: une
+  précision de 1 à 18, ce que contient un entier de 64 bits, et une échelle de
+  0 à la précision.
+- **Arrondi à l’échelle à l’affectation**, en s’éloignant de zéro, sur les
+  chiffres décimaux, par `new`, `update` et `write_attribute`&nbsp;; le writer
+  simple (`invoice.total = ...`) garde jusqu’à l’enregistrement la valeur
+  reçue, qui doit être un BigDecimal ou nil.
+- **Hors plage, la valeur est refusée, jamais ramenée dans la plage.** `save`
+  répond false avec une erreur `numericality`&nbsp;; les écritures qui sautent
+  les validations lèvent `Cybertrain::DB::Error` (une contrainte `CHECK` sur
+  la colonne), ou `RangeError` au-delà de 18 chiffres.
+- **Un champ vide, et un texte qui n’est pas un nombre, valent nil**, si bien
+  qu’une colonne NOT NULL signale "is not a number" là où `t.decimal` stocke
+  0.0.
+- **Les conditions comparent la valeur exacte.** `where(total: "19.995")` à
+  l’échelle 2 ne trouve aucune ligne&nbsp;; rien n’est arrondi. Pour un
+  intervalle, prenez `where_between`.
+- **JSON** contient les chiffres dans une String (`"19.99"`), comme Rails.
+  Dans un template, la valeur s’affiche `19.99` et les helpers de nombres
+  l’acceptent&nbsp;; calculez et comparez dans le modèle, car les opérateurs
+  d’un template n’acceptent pas un BigDecimal.
+
+Les lecteurs sont `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
+`sum_decimal_by` et `pluck_decimal`&nbsp;; `pluck` et `pick` répondent aussi
+des BigDecimal. Ce qui prendrait le nombre stocké pour la valeur lève
+`ArgumentError`&nbsp;: les lecteurs `_int` et `_float`, `average` (divisez
+`sum_decimal` par `count`), `where_like`, et un fragment SQL qui nomme la
+colonne (`where("total > 10")`, `order_sql("total * 2")`). Dans le SQL que
+vous exécutez vous-même avec `DB.with`, la colonne est ce nombre&nbsp;:
+convertissez avec `Cybertrain::ExactDecimal.to_units("19.99", 2)` (1999) et
+`Cybertrain::ExactDecimal.from_units(1999, 2)`. Un fragment est vérifié pour
+sa propre table et les tables jointes avant lui&nbsp;: écrivez donc `joins`
+d’abord.
+
+Il faut SQLite&nbsp;: une migration qui en déclare une sur MySQL est refusée.
+
+**Faire passer une colonne `t.decimal`.** Rien ne convertit une colonne
+existante, et `change_column` s’y refuse. Ajoutez une colonne, copiez,
+vérifiez, et basculez l’application avant de supprimer l’ancienne (ici
+`price`, à l’échelle 2)&nbsp;:
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price`
+doit répondre 0&nbsp;; examinez chaque ligne comptée. La copie est aussi exacte
+que l’était le Float&nbsp;: les chiffres au-delà du quinzième ont été perdus
+quand la valeur a été stockée, et doivent être repris à leur source. Une base
+créée par Rails stocke les mêmes Float&nbsp;: les étapes sont les mêmes.
 
 ### Colonnes JSON
 
@@ -572,6 +657,7 @@ colonnes sont acceptés&nbsp;; une expression passe par `DB.with`.
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` ou nil) |
 | `maximum(:price)` sur un float ou un decimal | `minimum_float`, `maximum_float` |
+| `sum(:total)`, `maximum(:total)` sur un [décimal exact](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time` (un Time UTC ou nil) |
 | `average(:value)` | `average(:value)` (un Float ou nil) |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (aussi `sum_int_by`) |
@@ -1471,6 +1557,7 @@ Une application compilée avec `require "cybertrain/mysql"` ([Configuration, «&
 - **Le JSON est normalisé.** Le serveur stocke `{"k": [1, 2]}` pour `{"k":[1,2]}`&nbsp;: le Hash que lit l’attribut est le même, le texte stocké (dans `execute`, un dump, un `ORDER BY`) ne l’est pas.
 - **Les décimaux hors limites sont refusés.** Le `sql_mode` strict de la connexion refuse une valeur hors de la précision de la colonne (`Out of range value for column 'price'`, erreur 1264) là où SQLite stocke le Float&nbsp;; cela touche `update_columns`, `update_all` et les écritures en masse, qui sautent la validation que fait `save` ([Les décimaux sont des Floats](#decimals-are-floats)). Un Float non fini (`Infinity`, `NaN`) est refusé comme valeur liée, dans toute colonne, avec `Cybertrain::DB::Error` avant l’envoi de l’instruction&nbsp;; SQLite stocke les infinis, et stocke NaN comme NULL.
 - **Le texte d’un décimal.** Une colonne `DECIMAL(p,s)` lue comme texte (`execute`) porte son échelle sur MySQL, `"9.50"` là où SQLite répond `"9.5"`&nbsp;; l’attribut décimal d’un modèle est le même Float sur les deux.
+- **Pas de `t.exact_decimal`.** La migration est refusée&nbsp;: le pilote lit un `DECIMAL` comme un Float, et les contrôles de la forme entière sont ceux de SQLite. Gardez les unités mineures dans un `t.bigint`.
 - **Erreurs.** Une violation de contrainte lève les mêmes classes sur les deux (`Cybertrain::DB::UniqueViolation`, `ForeignKeyViolation`&nbsp;; sur MySQL aussi `Deadlock`, `LockTimeout` et `ConnectionLost`)&nbsp;; le message est celui du serveur (`Duplicate entry 'x' for key ... (MySQL 1062, 23000)`)&nbsp;: comparez la classe, pas le texte.
 - **Le `update:` de `upsert`.** La nouvelle ligne est `excluded` sur les deux, mais un nom de colonne nu est ambigu sur MySQL (erreur 1052)&nbsp;: qualifiez les colonnes de la table, et utilisez `GREATEST` / `LEAST` pour le `MAX` / `MIN` à deux arguments de SQLite&nbsp;:
 

@@ -181,6 +181,7 @@ schema` writes `db/schema.rb` from the database without migrating
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, rounded to the scale when stored, exact to 15 significant digits |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`, an integer | BigDecimal ([Exact decimals](#exact-decimals)) |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time (UTC, microseconds) |
 | `t.date` | `DATE` | Date |
@@ -226,7 +227,84 @@ Rails reads a `decimal` column as a BigDecimal; here it is a Float in a
 Keep money in minor units in an integer column (`price_cents`): Integer
 arithmetic and `sum_int` are exact. Read a form field with
 `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` and show it
-with `number_to_currency(price_cents / 100.0)`.
+with `number_to_currency(price_cents / 100.0)`. Or declare the column
+`t.exact_decimal`.
+
+### Exact decimals
+
+`t.exact_decimal` is a decimal column whose attribute is a BigDecimal and
+whose every declared digit is stored and read back (`docs/design.md` D187):
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+The column holds an integer, the count of its last decimal place: 19.99 at
+scale 2 is stored as `1999`. So SQL's `=`, `<`, `ORDER BY`, `MIN`, `MAX` and
+`SUM` are integer operations and exact.
+
+- **Precision and scale are both required**: a precision of 1 to 18, which is
+  what a 64-bit integer holds, and a scale from 0 to the precision.
+- **Rounded to the scale on assignment**, half away from zero on the decimal
+  digits, by `new`, `update` and `write_attribute`; the plain writer
+  (`invoice.total = ...`) keeps the value it is given, which must be a
+  BigDecimal or nil, until it is stored.
+- **Out of range is refused, never rounded into range.** `save` answers false
+  with a `numericality` error; the writers that skip validations raise
+  `Cybertrain::DB::Error` (a `CHECK` constraint on the column), or
+  `RangeError` past 18 digits.
+- **An empty field, and text that is not a number, is nil**, so a NOT NULL
+  column reports "is not a number" where `t.decimal` stores 0.0.
+- **Conditions compare the exact value.** `where(total: "19.995")` at scale 2
+  matches no row; it is not rounded. Take ranges with `where_between`.
+- **JSON** holds the digits as a String (`"19.99"`), as Rails does. In a
+  template the value prints as `19.99` and the number helpers take it;
+  compute and compare in the model, since a template's operators do not take
+  a BigDecimal.
+
+The readers are `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
+`sum_decimal_by` and `pluck_decimal`; `pluck` and `pick` answer BigDecimals
+too. What would take the stored count for the value raises `ArgumentError`:
+the `_int` and `_float` readers, `average` (divide `sum_decimal` by `count`),
+`where_like`, and a SQL fragment that names the column (`where("total > 10")`,
+`order_sql("total * 2")`). In SQL you run yourself through `DB.with` the
+column is the count: convert with `Cybertrain::ExactDecimal.to_units("19.99", 2)`
+(1999) and `Cybertrain::ExactDecimal.from_units(1999, 2)`. A fragment is
+checked against its own table and the tables joined before it, so add
+`joins` first.
+
+It needs SQLite: a migration that declares one on MySQL is refused.
+
+**Moving a `t.decimal` column over.** Nothing converts an existing column, and
+`change_column` refuses to. Add a column, copy, check, and move the
+application before you drop the old one (here `price`, at scale 2):
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price`
+must answer 0; look at each row it counts. The copy is as exact as the Float
+was: digits past the fifteenth were lost when the value was stored, and
+have to come from their source. A database Rails created stores the same
+Floats, so the same steps apply.
 
 ### JSON columns
 
@@ -535,6 +613,7 @@ through `DB.with`.
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` or nil) |
 | `maximum(:price)` on a float or decimal | `minimum_float`, `maximum_float` |
+| `sum(:total)`, `maximum(:total)` on an [exact decimal](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time` (a UTC Time or nil) |
 | `average(:value)` | `average(:value)` (a Float or nil) |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (also `sum_int_by`) |
@@ -1601,6 +1680,9 @@ pin them. What a model's code meets:
 - **Decimal text.** A `DECIMAL(p,s)` column read as text (`execute`)
   carries its scale on MySQL, `"9.50"` where SQLite answers `"9.5"`; a
   model's decimal attribute is the same Float on both.
+- **No `t.exact_decimal`.** The migration is refused: the driver reads a
+  `DECIMAL` as a Float, and the integer form's checks are SQLite's. Keep
+  minor units in a `t.bigint`.
 - **Errors.** A constraint failure raises the same classes on both
   (`Cybertrain::DB::UniqueViolation`, `ForeignKeyViolation`; `Deadlock`,
   `LockTimeout` and `ConnectionLost` on MySQL); the message is the
