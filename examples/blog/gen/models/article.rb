@@ -202,7 +202,9 @@ class Article < Cybertrain::Model
     @title = Cybertrain::Cast.str_or_nil(row["title"])
     @body = Cybertrain::Cast.str_or_nil(row["body"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @cover_key = Cybertrain::Cast.str(row["cover_key"])
     @cover_filename = Cybertrain::Cast.str(row["cover_filename"])
     @cover_content_type = Cybertrain::Cast.str(row["cover_content_type"])
@@ -255,8 +257,12 @@ class Article < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str_or_nil(value)
     when :body then @body = Cybertrain::Cast.str_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     when :cover_key then @cover_key = Cybertrain::Cast.str(value)
     when :cover_filename then @cover_filename = Cybertrain::Cast.str(value)
     when :cover_content_type then @cover_content_type = Cybertrain::Cast.str(value)
@@ -557,6 +563,7 @@ class Article < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "title"
       @title = @title__was

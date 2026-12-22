@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
 ---
 # Modèles et base de données
 
@@ -188,6 +188,7 @@ Rails](#taking-over-a-database-rails-created)).
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, arrondi à l’échelle à l’enregistrement, exact jusqu’à 15 chiffres significatifs |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`, un entier | BigDecimal ([Décimaux exacts](#exact-decimals)) |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time (UTC, microsecondes) |
 | `t.date` | `DATE` | Date |
@@ -236,7 +237,92 @@ Gardez l’argent en unités mineures dans une colonne entière
 (`price_cents`)&nbsp;: l’arithmétique Integer et `sum_int` sont exactes.
 Lisez un champ de formulaire avec
 `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` et
-affichez-le avec `number_to_currency(price_cents / 100.0)`.
+affichez-le avec `number_to_currency(price_cents / 100.0)`. Ou déclarez
+la colonne `t.exact_decimal`.
+
+### Décimaux exacts
+
+`t.exact_decimal` est une colonne décimale dont l’attribut est un BigDecimal
+et dont chaque chiffre déclaré est stocké et relu (`docs/design.md`
+D187)&nbsp;:
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+La colonne contient un entier, le nombre d’unités de sa dernière
+décimale&nbsp;: 19.99 à l’échelle 2 est stocké `1999`. Les `=`, `<`,
+`ORDER BY`, `MIN`, `MAX` et `SUM` de SQL sont donc des opérations entières, et
+exactes.
+
+- **La précision et l’échelle sont toutes deux obligatoires**&nbsp;: une
+  précision de 1 à 18, ce que contient un entier de 64 bits, et une échelle de
+  0 à la précision.
+- **Arrondi à l’échelle à l’affectation**, en s’éloignant de zéro, sur les
+  chiffres décimaux, par `new`, `update` et `write_attribute`&nbsp;; le writer
+  simple (`invoice.total = ...`) garde jusqu’à l’enregistrement la valeur
+  reçue, qui doit être un BigDecimal ou nil.
+- **Hors plage, la valeur est refusée, jamais ramenée dans la plage.** `save`
+  répond false avec une erreur `numericality`&nbsp;; les écritures qui sautent
+  les validations lèvent `Cybertrain::DB::Error` (une contrainte `CHECK` sur
+  la colonne), ou `RangeError` au-delà de 18 chiffres.
+- **Un champ vide vaut nil**, stocké comme NULL&nbsp;; une colonne NOT NULL
+  signale "is not a number" là où `t.decimal` stocke 0.0. Un texte qui n’est
+  pas un nombre est refusé avec le même message dans les deux sortes de colonne
+  ([Valeurs malformées et valeurs vides](#malformed-and-empty-values)).
+- **Les conditions comparent la valeur exacte.** `where(total: "19.995")` à
+  l’échelle 2 ne trouve aucune ligne&nbsp;; rien n’est arrondi. Pour un
+  intervalle, prenez `where_between`.
+- **JSON** contient les chiffres dans une String (`"19.99"`), comme Rails.
+  Dans un template, la valeur s’affiche `19.99` et les helpers de nombres
+  l’acceptent&nbsp;; calculez et comparez dans le modèle, car les opérateurs
+  d’un template n’acceptent pas un BigDecimal.
+
+Les lecteurs sont `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
+`sum_decimal_by` et `pluck_decimal`&nbsp;; `pluck` et `pick` répondent aussi
+des BigDecimal. Ce qui prendrait le nombre stocké pour la valeur lève
+`ArgumentError`&nbsp;: les lecteurs `_int` et `_float`, `average` (divisez
+`sum_decimal` par `count`), `where_like`, et un fragment SQL qui nomme la
+colonne (`where("total > 10")`, `order_sql("total * 2")`). Dans le SQL que
+vous exécutez vous-même avec `DB.with`, la colonne est ce nombre&nbsp;:
+convertissez avec `Cybertrain::ExactDecimal.to_units("19.99", 2)` (1999) et
+`Cybertrain::ExactDecimal.from_units(1999, 2)`. Un fragment est vérifié pour
+sa propre table et les tables jointes avant lui&nbsp;: écrivez donc `joins`
+d’abord.
+
+Il faut SQLite&nbsp;: une migration qui en déclare une sur MySQL est refusée.
+
+**Faire passer une colonne `t.decimal`.** Rien ne convertit une colonne
+existante, et `change_column` s’y refuse. Ajoutez une colonne, copiez,
+vérifiez, et basculez l’application avant de supprimer l’ancienne (ici
+`price`, à l’échelle 2)&nbsp;:
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price`
+doit répondre 0&nbsp;; examinez chaque ligne comptée. La copie est aussi exacte
+que l’était le Float&nbsp;: les chiffres au-delà du quinzième ont été perdus
+quand la valeur a été stockée, et doivent être repris à leur source. Une base
+créée par Rails stocke les mêmes Float&nbsp;: les étapes sont les mêmes.
 
 ### Colonnes JSON
 
@@ -253,8 +339,9 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Un texte affecté qui n’est pas du JSON valide devient `{}`. `where` sur une
-colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
+Un texte affecté qui n’est pas un objet JSON fait refuser l’enregistrement
+([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). `where`
+sur une colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
 
 Une valeur stockée dont la racine n’est pas un objet (`[1, 2]`, `"x"`, `3`,
 écrits par Rails ou à la main) se lit `{}` par le lecteur Hash, là où Rails
@@ -335,12 +422,54 @@ nouveaux binaires ([déployer la mise à jour](../deploy.en.md#upgrading-the-fra
 
 Une colonne `date` est une `Date` (`Date.new(2026, 10, 5)`), stockée sous la
 forme `2026-10-05`&nbsp;; `where(day: date)` la lie sous ce texte. Le texte
-affecté doit être `YYYY-MM-DD`&nbsp;: tout le reste (ou un blanc) se relit
-comme nil. Une colonne date NOT NULL reçoit une validation de présence
+affecté doit être `YYYY-MM-DD`&nbsp;: tout le reste se relit comme nil et fait
+refuser l’enregistrement
+([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). Une colonne date NOT NULL reçoit une validation de présence
 générée, si bien que `save` renvoie false avec «&nbsp;can't be blank&nbsp;»
 au lieu que la base refuse la ligne&nbsp;; une colonne avec une valeur par
 défaut commence avec celle-ci. `Cybertrain::Cast.date_or_nil(params[:from])`
 lit un paramètre date de la même façon.
+
+### Valeurs malformées et valeurs vides
+
+Une valeur donnée mais illisible n’est pas une absence de valeur. Pour une
+colonne `date`, `datetime` ou `json`, `new`, `update` et `write_attribute`
+distinguent les deux&nbsp;:
+
+| Valeur affectée | Colonne acceptant NULL | Colonne NOT NULL |
+| --- | --- | --- |
+| nil, `""` ou seulement des espaces | nil, stocké comme NULL | json&nbsp;: `{}`&nbsp;; date&nbsp;: «&nbsp;can't be blank&nbsp;»&nbsp;; datetime&nbsp;: nil, que la base refuse si aucune validation ne le fait |
+| une valeur que le type ne sait pas lire (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` renvoie false avec «&nbsp;is invalid&nbsp;» | idem |
+
+La ligne garde ce qu’elle contenait. Une colonne datetime lit aussi
+`2026-10-05T09:00` et `2026-10-05`, que les champs `datetime-local` et `date`
+envoient. Une colonne decimal sans précision répond «&nbsp;is not a
+number&nbsp;» pour Infinity et NaN. `save!` lève `Cybertrain::MalformedInput`,
+une `RecordInvalid`&nbsp;; si l’action ne la rattrape pas, la réponse est 400,
+pas 500.
+
+Les écritures qui sautent la validation (`update_columns`, `update_all`, les
+écritures en masse, `save(validate: false)`) stockent NULL ou `{}` pour une
+telle valeur. Après une valeur malformée, videz l’attribut avec `update` ou
+`write_attribute`&nbsp;: le simple writer qui reçoit nil ou `{}` laisse
+l’erreur en place.
+
+Une cellule stockée illisible (un autre programme l’a écrite) ne lève
+rien&nbsp;: le lecteur répond nil, 1970-01-01 pour une date NOT NULL, ou `{}`.
+Le journal reçoit une ligne `WARN` par colonne, avec la colonne et l’id de la
+première ligne concernée, et l’enregistrement vous dit quelle valeur est une
+valeur de remplacement&nbsp;:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` laisse une telle cellule telle quelle quand vous changez d’autres
+attributs. Affectez une valeur pour la réparer, ou videz une colonne acceptant
+NULL avec `update_columns(held_on: nil)`. Une clé `store_accessor` n’est pas
+écrite par-dessus un texte json qui n’est pas un objet&nbsp;: l’enregistrement
+est refusé.
 
 ### Analyser des heures
 
@@ -481,7 +610,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-Le générateur lit chaque ligne `scope` comme du texte et recopie les
+Le générateur lit chaque ligne `scope` comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)) et recopie les
 paramètres et le corps de la lambda dans une méthode de la relation du modèle
 (`def since(time) = (where("created_at > ?", time))`) et dans une méthode de
 classe qui lui délègue, si bien que les scopes s’enchaînent comme n’importe
@@ -491,7 +620,7 @@ quelque chose que la relation n’a pas échoue quand Spinel compile
 
 Un scope tient sur une ligne au niveau de la classe&nbsp;: une lambda `->`
 avec des paramètres positionnels simples ou avec valeur par défaut, rien
-après son `}` fermant (pas même un commentaire), et ni parenthèses ni
+d’autre qu’un commentaire après son `}` fermant, et ni parenthèses ni
 virgules dans une valeur par défaut. Un scope nommé comme une colonne, un
 autre scope, une méthode de requête (`where`, `count`, `first`) ou une
 méthode d’`Object` (`hash`, `then`, `raise`) arrête le générateur avec le
@@ -572,6 +701,7 @@ colonnes sont acceptés&nbsp;; une expression passe par `DB.with`.
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` ou nil) |
 | `maximum(:price)` sur un float ou un decimal | `minimum_float`, `maximum_float` |
+| `sum(:total)`, `maximum(:total)` sur un [décimal exact](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time` (un Time UTC ou nil) |
 | `average(:value)` | `average(:value)` (un Float ou nil) |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (aussi `sum_int_by`) |
@@ -1519,6 +1649,7 @@ Une application compilée avec `require "cybertrain/mysql"` ([Configuration, «&
 - **Le JSON est normalisé.** Le serveur stocke `{"k": [1, 2]}` pour `{"k":[1,2]}`&nbsp;: le Hash que lit l’attribut est le même, le texte stocké (dans `execute`, un dump, un `ORDER BY`) ne l’est pas.
 - **Les décimaux hors limites sont refusés.** Le `sql_mode` strict de la connexion refuse une valeur hors de la précision de la colonne (`Out of range value for column 'price'`, erreur 1264) là où SQLite stocke le Float&nbsp;; cela touche `update_columns`, `update_all` et les écritures en masse, qui sautent la validation que fait `save` ([Les décimaux sont des Floats](#decimals-are-floats)). Un Float non fini (`Infinity`, `NaN`) est refusé comme valeur liée, dans toute colonne, avec `Cybertrain::DB::Error` avant l’envoi de l’instruction&nbsp;; SQLite stocke les infinis, et stocke NaN comme NULL.
 - **Le texte d’un décimal.** Une colonne `DECIMAL(p,s)` lue comme texte (`execute`) porte son échelle sur MySQL, `"9.50"` là où SQLite répond `"9.5"`&nbsp;; l’attribut décimal d’un modèle est le même Float sur les deux.
+- **Pas de `t.exact_decimal`.** La migration est refusée&nbsp;: le pilote lit un `DECIMAL` comme un Float, et les contrôles de la forme entière sont ceux de SQLite. Gardez les unités mineures dans un `t.bigint`.
 - **Erreurs.** Une violation de contrainte lève les mêmes classes sur les deux (`Cybertrain::DB::UniqueViolation`, `ForeignKeyViolation`&nbsp;; sur MySQL aussi `Deadlock`, `LockTimeout` et `ConnectionLost`)&nbsp;; le message est celui du serveur (`Duplicate entry 'x' for key ... (MySQL 1062, 23000)`)&nbsp;: comparez la classe, pas le texte.
 - **Le `update:` de `upsert`.** La nouvelle ligne est `excluded` sur les deux, mais un nom de colonne nu est ambigu sur MySQL (erreur 1052)&nbsp;: qualifiez les colonnes de la table, et utilisez `GREATEST` / `LEAST` pour le `MAX` / `MIN` à deux arguments de SQLite&nbsp;:
 

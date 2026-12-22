@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/model_scan"
@@ -64,6 +65,7 @@ module Cybertrain
       end
 
       BASE = "Cybertrain::Mailer::Base"
+      MACROS = ["default", "layout"].freeze
 
       # The instance methods Mailer::Base defines and gen/mailers.rb writes:
       # an action may not take one of these names (script/check-reserved-names
@@ -102,9 +104,43 @@ module Cybertrain
           next if parents[i] == ""
 
           check_parent(d, spans, parents[i], ordered)
-          infos << scan_body(d, File.read(d.defined_file).lines, parents[i])
+          infos << scan_body(d, mailer_view(d.defined_file, File.read(d.defined_file)), parents[i])
         end
         infos
+      end
+
+      # SourceView's refusal as an Error of this scan.
+      def self.mailer_view(file, source)
+        SourceView.of(file, source)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # Raises Error for a macro of a mailer's file outside every class,
+      # where scan_body does not look (D190).
+      def self.refuse_outside(file, view)
+        at = Unread.outside_line(view, MACROS, Unread.class_spans(view))
+        return nil if at == 0
+
+        raise Error, "#{file}:#{at}: " + Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+      end
+
+      # Raises Error for a macro of line `number` that scan_body passes over:
+      # behind another statement, or below an `end` that is not aligned with
+      # its `def` (def_indent, -1 outside a method).
+      def self.refuse_unread(file, view, number, def_indent)
+        raw = view.codes[number - 1].to_s
+        code = raw.strip
+        macro = Unread.macro_at(code, MACROS)
+        if def_indent >= 0
+          return nil if macro == "" || SourceText.indent_of(raw) > def_indent
+
+          raise Error, "#{file}:#{number}: " + Unread.swallowed_text(macro)
+        end
+        hidden = Unread.hidden_macro(code, MACROS, macro == "")
+        raise Error, "#{file}:#{number}: " + Unread.hidden_text(hidden) if hidden != ""
+
+        nil
       end
 
       # Per span, its superclass's full name when it is a mailer class (BASE
@@ -168,8 +204,11 @@ module Cybertrain
       # The body of mailer class `d`: its actions, macros and ivars, with
       # nested classes and modules skipped (a nested mailer is a span of
       # its own) and method bodies read for ivars only.
-      def self.scan_body(d, lines, parent)
+      def self.scan_body(d, view, parent)
         file = d.defined_file
+        lines = view.lines
+        refuse_outside(file, view)
+        refuse_unread(file, view, d.defined_line, -1)
         class_indent = d.defined_indent
         skip_indent = -1
         def_indent = -1
@@ -193,7 +232,8 @@ module Cybertrain
           end
           break if indent <= class_indent && SourceText.closing_end?(line)
 
-          ControllerScan.ivar_names(raw).each { |n| ivars << n unless ivars.include?(n) }
+          ControllerScan.ivar_names(view.assignment_code(lineno - 1)).each { |n| ivars << n unless ivars.include?(n) }
+          refuse_unread(file, view, lineno, def_indent)
           if def_indent >= 0
             def_indent = -1 if indent <= def_indent && SourceText.closing_end?(line)
             next

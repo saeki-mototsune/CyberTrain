@@ -169,7 +169,8 @@ module Cybertrain
     # {EPOCH_MAX} (years 0 to 9999, what the storage format holds; compiled,
     # Time.at of 2**62 answered a garbage `1900-01-00`); a String through
     # {Cast.parse_time} (ISO 8601 with `T` or a space, a fraction, `Z` or an
-    # offset; RFC 2822); anything else is nil.
+    # offset; RFC 2822), or one that ends at the minute or the day, as a
+    # form's datetime-local and date inputs send it; anything else is nil.
     # @param v [Time, Integer, String, nil]
     # @return [Time, nil]
     # @api public
@@ -179,8 +180,78 @@ module Cybertrain
       when Integer then v < EPOCH_MIN || v > EPOCH_MAX ? nil : Time.at(v).utc
       # v.to_s so parse_time's parameter is a String, not the polymorphic
       # v: its byte reads are then plain C (see Html.escape).
-      when String then parse_time(v.to_s)
+      when String then parse_time(full_datetime(v.to_s))
       else nil
+      end
+    end
+
+    # A datetime text that ends at the minute or the day, with its seconds:
+    # a browser's datetime-local input sends `2026-10-05T09:00` when the
+    # seconds are zero, and a date input on a datetime column `2026-10-05`
+    # (both UTC, as every text without an offset is). Any other text comes
+    # back as it is; {Cast.parse_time} judges the result (D188).
+    def self.full_datetime(text)
+      s = text.to_s # NOTES rule 62, as in parse_time
+      n = s.bytesize
+      return s + ":00" if n == 16 && s.getbyte(4) == 45 && s.getbyte(13) == 58
+      return s + " 00:00:00" if n == 10 && s.getbyte(4) == 45 && s.getbyte(7) == 45
+
+      s
+    end
+
+    # --- malformed input versus absent input (docs/design.md D188) ----------
+
+    # Whether an assigned value stands for "no value" in a date, datetime,
+    # json or exact_decimal column: nil, `""`, and text of ASCII whitespace only. Bytes, so
+    # text that is not valid UTF-8 answers false instead of raising.
+    # @api private
+    def self.absent?(v)
+      case v
+      when nil then true
+      when String then blank_text?(v.to_s)
+      else false
+      end
+    end
+
+    def self.blank_text?(text)
+      s = text.to_s # NOTES rule 62
+      i = 0
+      n = s.bytesize
+      while i < n
+        b = s.getbyte(i)
+        return false unless b == 32 || (b >= 9 && b <= 13)
+        i += 1
+      end
+      true
+    end
+
+    # Whether an assigned value was given and is no date
+    # ({Cast.date_or_nil} answers nil for it).
+    # @api private
+    def self.malformed_date?(v) = !absent?(v) && date_or_nil(v).nil?
+
+    # Whether an assigned value was given and is no time
+    # ({Cast.time_or_nil} answers nil for it).
+    # @api private
+    def self.malformed_time?(v) = !absent?(v) && time_or_nil(v).nil?
+
+    # Whether an assigned value was given and is no JSON object: text that
+    # does not parse or whose root is something else (`[1]`, `null`), or a
+    # value that is not a Hash.
+    # @api private
+    def self.malformed_json?(v)
+      case v
+      when Hash then false
+      when String then !blank_text?(v.to_s) && !object_text?(v.to_s)
+      else !v.nil?
+      end
+    end
+
+    # Whether `text` is a JSON object.
+    def self.object_text?(text)
+      case parse_json(text)
+      when Hash then true
+      else false
       end
     end
 
@@ -610,7 +681,7 @@ module Cybertrain
       out
     end
 
-    # {Cast.hash} for a nullable json column: nil for nil and `""`; a
+    # {Cast.hash} for a nullable json column: nil for nil and blank text; a
     # String is JSON text, parsed and then narrowed by {Cast.hash} (a
     # non-object root or invalid JSON is `{}`, no exception); any other
     # value goes to {Cast.hash} as it is.
@@ -624,7 +695,7 @@ module Cybertrain
       when nil then nil
       when String
         text = v.to_s
-        text.empty? ? nil : hash(parse_json(text))
+        blank_text?(text) ? nil : hash(parse_json(text))
       else hash(v)
       end
     end

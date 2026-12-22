@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
+source_sha256: 84cb304e1424f2e8a6f48a270468a48b09b0ad4327a9b4c137cc40e20759421c
 ---
 
 # Как это работает
@@ -54,6 +54,74 @@ DSL `Routes.draw` из `config/routes.rb`, чтобы получить *данн
 `spin run gen -- --check`: он ничего не записывает и падает, называя каждый
 устаревший файл, так что устаревший сгенерированный код не может попасть
 в основную ветку.
+
+### Что читает генератор
+
+gen читает файлы приложения как текст и никогда их не выполняет. В каждом он
+ищет объявления из таблицы ниже; всё остальное — обычный Ruby, который
+компилирует Spinel и который gen не трогает. Ничто внутри комментария, String,
+Regexp или heredoc объявлением не является.
+
+| Где | Что читает gen | На нескольких строках |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`, `after_action`, `rescue_from`, `helper_method`, `layout`, `rate_limit`, `include` concern’а и каждое `@x =` в методе, включая каждую цель множественного присваивания | да, кроме `include` |
+| `app/controllers/concerns`, `app/models/concerns` | блок `included do` с объявлениями включающего класса, блок `class_methods do` и методы | как в классе |
+| `app/models/*.rb` | ассоциации, `scope`, `enum`, `validates` и родственные ему, `attribute` и другие макросы уровня класса, а также публичные `def` без параметров | только `validates` |
+| `app/models/current.rb` | `attribute` | да |
+| `app/helpers/**/*.rb` | публичные `def` и их параметры | список параметров |
+| `app/components/**/*.rb` | строка класса (прямой наследник `Cybertrain::Component` или `ApplicationComponent`), публичные `def`, именованные параметры `initialize` и `@x =` | список параметров |
+| `app/jobs/**/*.rb` | `retry_on`, `discard_on`, `limits_concurrency` | нет |
+| `app/mailers/**/*.rb` | `default from:`, `layout`, публичные `def` и `@x =` | нет |
+| `app/mailboxes/**/*.rb` | `routing`, `before_processing`, `after_processing` в классе верхнего уровня, с отступом в два пробела | нет |
+
+Объявление пишется так:
+
+- Оно начинает отдельную строку в теле класса: не после `;`, не в строке
+  `class`, не в блоке `each`. После него может идти комментарий.
+- Его имена записаны явно, как Symbol: на их месте не может быть String,
+  константы, `*NAMES` или `%i[...]`. `validates` принимает и их, кроме случаев,
+  когда gen нужно имя атрибута (`uniqueness:`, `confirmation:`, `acceptance:`).
+- Там, где таблица это разрешает, оно продолжается на следующей строке, если
+  заканчивается запятой или оставляет скобку открытой.
+- Код вокруг него имеет обычные отступы. Концом класса, модуля или метода gen
+  считает первый `end` с отступом той строки, которая его открыла.
+- В файле один контроллер, один компонент или одна модель, и модели лежат в
+  самом `app/models`, а не в каталоге под ним. Классы, которые ничего не
+  объявляют, могут стоять рядом.
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # после может идти комментарий
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+На объявлении, записанном иначе, `spin run gen` останавливается и говорит, где
+оно и что написать:
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+Некоторый Ruby корректен, но значит больше, чем видит gen. О нём не сообщается:
+
+- Объявление под `if` или с `if` после него читается независимо от условия.
+- `private :name` после `def` не скрывает метод от представлений; `private def
+  name` или `private` строкой выше — скрывает.
+- Переменная экземпляра, установленная без присваивания `@x`
+  (`instance_variable_set`, `attr_writer`), до представления не доходит.
+- `helper_method` или `layout`, вызванные из вашего собственного метода класса,
+  ничего не делают.
 
 ## Подсистемы
 

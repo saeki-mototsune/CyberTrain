@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/ident"
 require "cybertrain/generator/concern_scan"
 require "cybertrain/generator/enum_scan"
@@ -380,8 +381,42 @@ module Cybertrain
         accepts_nested_attributes_for nested_all_blank? nested_assignable nested_destroy? nested_entries nested_errors
         nested_id nested_index? nested_not_found! nested_single nested_string_keys
         enum_rows enum_row has_one_attached has_many_attached has_rich_text
+        sum_decimal minimum_decimal maximum_decimal sum_decimal_by pluck_decimal exact_scale exact_scale!
+        exact_scale_of exact_decimal_column exact_cell exact_keys grouped_exact check_not_exact check_exact_sql
+        check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
         hash inspect to_s then raise fail
       ]
+
+      # The macros of Cybertrain::Model gen reads; most do nothing at run
+      # time, so one the scan passed over would be lost without a word.
+      # script/check-reserved-names compares it with model.rb.
+      MACROS = %w[accepts_nested_attributes_for attribute belongs_to delegated_type encrypts enum has_many
+                  has_many_attached has_one has_one_attached has_rich_text has_secure_token normalizes scope
+                  store_accessor validate validates validates_associated validates_each validates_with].freeze
+
+      # How each is written, for the refusal of one gen cannot read.
+      MACRO_USAGE = {
+        "accepts_nested_attributes_for" => "accepts_nested_attributes_for :name, allow_destroy: true",
+        "attribute" => "attribute :name, :integer, default: 0",
+        "belongs_to" => "belongs_to :name, option: value",
+        "delegated_type" => "delegated_type :name, types: %w[Model Other]",
+        "encrypts" => "encrypts :name",
+        "enum" => "enum :name, [:one, :other]",
+        "has_many" => "has_many :name, option: value",
+        "has_many_attached" => "has_many_attached :name",
+        "has_one" => "has_one :name, option: value",
+        "has_one_attached" => "has_one_attached :name",
+        "has_rich_text" => "has_rich_text :name",
+        "has_secure_token" => "has_secure_token :name",
+        "normalizes" => "normalizes :name, with: -> value { value.strip }",
+        "scope" => "scope :name, ->(args) { ... }",
+        "store_accessor" => "store_accessor :column, :key",
+        "validate" => "validate :method",
+        "validates" => "validates :name, presence: true",
+        "validates_associated" => "validates_associated :name",
+        "validates_each" => "validates_each :name do |record, attr, value|",
+        "validates_with" => "validates_with NameValidator"
+      }.freeze
 
       # Whether a scope may not be called `name`: RESERVED_SCOPE_NAMES, an
       # Object method (Ident::SHADOWING_COLUMN_NAMES) or a Ruby keyword.
@@ -392,6 +427,10 @@ module Cybertrain
       # -> ModelInfo, or nil when the source has no `class X` line.
       # view_methods are the public `def name` methods without parameters,
       # in source order; class methods (`def self.x`) are ignored.
+      #
+      # The class is the one named after the file, else the first with a
+      # model base for its superclass, else the first (class_line_of). The
+      # lines are SourceView's: no comments, no heredoc bodies.
       #
       # The scan is line based and uses indentation to see block structure:
       # it stops at the `end` that closes the model class (so a second class
@@ -409,6 +448,9 @@ module Cybertrain
       # `belongs_to` lines, in source order (association_on): one line each,
       # literal options only; any other shape raises Error with the file and
       # line.
+      #
+      # A macro (MACROS) the scan would pass over is an Error too (D190,
+      # refuse_unread, refuse_outside).
       #
       # An `include` line brings in the concerns it names from `concerns`
       # (ConcernScan.expand: depth first, each once per model), each read by
@@ -462,35 +504,53 @@ module Cybertrain
         pending = +""
         pending_line = 0
         pending_indent = 0
+        pending_code = +""
         in_private = false
         lineno = 0
-        source.each_line do |raw|
+        view = model_view(file, source)
+        first_line = class_line_of(file, view, within)
+        view.lines.each do |raw|
           lineno += 1
           line = raw.strip
+          code = view.codes[lineno - 1].to_s.strip
           # A line back at the call's own indent (or left of it) that does
           # not close a bracket is the next statement: an unbalanced
           # bracket inside a Regexp literal cannot swallow the class.
           if pending != "" && line != "" && SourceText.indent_of(raw) <= pending_indent && !line.start_with?(")") &&
              !line.start_with?("}") && !line.start_with?("]")
             collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
-                              virtuals, virtual_lines, validations)
+                              virtuals, virtual_lines, validations, pending_code)
             pending = +""
           end
           if pending != ""
+            next if line == ""
+
             pending << " " << line
-            next if continued?(pending)
+            pending_code << " " << code
+            next if continued?(pending_code)
 
             collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines,
-                              virtuals, virtual_lines, validations)
+                              virtuals, virtual_lines, validations, pending_code)
             pending = +""
             next
           end
           next if line == ""
 
           indent = SourceText.indent_of(raw)
+          # `private def x`: x is a method of the class, called by no template.
+          hidden_def = false
+          if line.match?(ControllerScan::VISIBILITY)
+            hidden_def = !line.start_with?("public")
+            line = line.sub(ControllerScan::VISIBILITY, "")
+          end
+          if class_name != "" && indent > class_indent
+            refuse_unread(file, view, lineno, def_indent, skip_indent, def_indent >= 0 ? def_indent : class_indent)
+          end
           if class_name == ""
             # A CurrentAttributes class has no table (CurrentScan, D157).
             return nil if CurrentScan.current_class_line?(line)
+
+            next if lineno < first_line
 
             class_name = class_name_in(line)
             if class_name != ""
@@ -514,13 +574,15 @@ module Cybertrain
             associations << delegated_type_on(file, line, lineno, associations)
           elsif def_indent < 0 && validates_line?(line)
             validates_calls += 1
-            if continued?(line)
+            if continued?(code)
               pending << line
+              pending_code = +""
+              pending_code << code
               pending_line = lineno
               pending_indent = indent
             else
               collect_validates(file, line, lineno, conditions, condition_lines, unique, unique_lines, virtuals,
-                                virtual_lines, validations)
+                                virtual_lines, validations, code)
             end
           elsif def_indent < 0 && validate_line?(line)
             validate_on(file, line, lineno).each { |v| validations << v }
@@ -537,7 +599,7 @@ module Cybertrain
             at = head.index(" do")
             at = head.index("{") if at.nil?
             head = head[0, at] unless at.nil?
-            collect_conditions(file, head, lineno, conditions, condition_lines)
+            collect_conditions(file, head, lineno, conditions, condition_lines, code[0, head.size].to_s)
           elsif def_indent < 0 && encrypts_line?(line)
             encrypts_on(file, line, lineno).each do |name|
               next if encrypted.include?(name)
@@ -607,7 +669,11 @@ module Cybertrain
           else
             defined_name = def_name(line)
             defined << defined_name if def_indent < 0 && defined_name != "" && !defined.include?(defined_name)
-            unless in_private
+            if Unread.include_line?(code)
+              ConcernScan.refuse_unread_include("#{lineno} #{view.code_of(lineno - 1, view.statement_end(lineno - 1))}",
+                                                concerns, ControllerScan.app_path(file))
+            end
+            unless in_private || hidden_def
               name = view_method_name(line)
               methods << name if name != "" && !methods.include?(name)
             end
@@ -616,9 +682,11 @@ module Cybertrain
         end
         if pending != ""
           collect_validates(file, pending, pending_line, conditions, condition_lines, unique, unique_lines, virtuals,
-                            virtual_lines, validations)
+                            virtual_lines, validations, pending_code)
         end
         return nil if class_name == ""
+
+        refuse_outside(file, view, class_line, class_name)
 
         info = ModelInfo.new(file, class_name, methods, scopes, associations, validations, conditions, condition_lines,
                              defined, encrypted, encrypted_lines, unique, unique_lines)
@@ -634,6 +702,105 @@ module Cybertrain
         enums.each { |e| info.add_enum(e) }
         virtuals.each_with_index { |name, k| info.add_virtual_attribute(name, virtual_lines[k]) }
         info
+      end
+
+      # SourceView's refusal as an Error of this scan.
+      def self.model_view(file, source)
+        SourceView.of(file, source)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # The line (1-based) of the class a model file is read for: the one
+      # named after the file (post.rb -> Post), else the first whose
+      # superclass is a model base, else the first; 0 without a class, and
+      # for a concern read as a model (within).
+      def self.class_line_of(file, view, within)
+        return 0 unless within.empty?
+
+        spans = Unread.class_spans(view)
+        expected = Inflector.camelize(File.basename(file, ".rb"))
+        spans.each { |s| return s.span_first if s.span_name.split("::").last.to_s == expected }
+        spans.each { |s| return s.span_first if MODEL_BASES.include?(s.span_super) }
+        spans.empty? ? 0 : spans[0].span_first
+      end
+
+      # Raises Error for a macro of the class body that scan_source passes
+      # over: a spelling none of its readers takes (`has_many "posts"`), one
+      # behind another statement or in a block, one in a method or nested
+      # class (def_indent, skip_indent; -1 for none) whose `end` is not
+      # aligned.
+      def self.refuse_unread(file, view, lineno, def_indent, skip_indent, open_indent)
+        raw = view.codes[lineno - 1].to_s
+        code = raw.strip
+        macro = Unread.macro_at(code, MACROS)
+        why = ""
+        if def_indent >= 0 || skip_indent >= 0
+          open = skip_indent >= 0 ? skip_indent : open_indent
+          why = Unread.swallowed_text(macro) if macro != "" && SourceText.indent_of(raw) <= open
+        else
+          # The readers of these refuse what follows them on the line.
+          whole = ["scope", "has_many", "has_one", "belongs_to", "validate"].include?(macro)
+          hidden = whole ? "" : Unread.hidden_macro(code, MACROS, macro == "" && !code.start_with?("def "))
+          if hidden != ""
+            why = Unread.hidden_text(hidden)
+          elsif macro != "" && !macro_read?(view.lines[lineno - 1].to_s.strip, macro)
+            why = "gen cannot read this #{macro}; write it as #{MACRO_USAGE[macro]}"
+          end
+        end
+        return nil if why == ""
+
+        raise Error, "#{file}:#{lineno}: #{why}"
+      end
+
+      # Whether one of scan_source's readers takes `line`, a call of macro
+      # (and reads it, or refuses it with a message of its own).
+      def self.macro_read?(line, macro)
+        case macro
+        when "scope" then scope_line?(line)
+        when "has_many", "has_one", "belongs_to" then association_kind(line) == macro
+        when "validates" then validates_line?(line)
+        when "validate" then validate_line?(line)
+        when "encrypts" then encrypts_line?(line)
+        when "enum" then EnumScan.enum_line?(line)
+        else !line.start_with?("self.")
+        end
+      end
+
+      # Raises Error for a macro outside the model class gen reads: outside
+      # every class, on a `class` line, or in another model of the file.
+      def self.refuse_outside(file, view, class_line, class_name)
+        spans = Unread.class_spans(view)
+        at = Unread.outside_line(view, MACROS, spans)
+        why = at == 0 ? "" : Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+        spans.each do |span|
+          next unless why == ""
+
+          other = span.span_first != class_line
+          next if other && !MODEL_BASES.include?(span.span_super) && span.span_super != class_name
+
+          at = span.span_first
+          hidden = Unread.hidden_macro(view.codes[at - 1].to_s.strip, MACROS, false)
+          if hidden != ""
+            why = Unread.hidden_text(hidden)
+          elsif other && declares?(view, span)
+            why = "gen reads one model a file; move #{span.span_name} to a file named after it in app/models"
+          end
+        end
+        return nil if why == ""
+
+        raise Error, "#{file}:#{at}: #{why}"
+      end
+
+      # Whether the class of span calls one of MACROS.
+      def self.declares?(view, span)
+        i = span.span_first
+        while i < span.span_last
+          return true if Unread.macro_at(view.codes[i].to_s.strip, MACROS) != ""
+
+          i += 1
+        end
+        false
       end
 
       # What a model concern declares, read as a model: concern_source of
@@ -741,16 +908,14 @@ module Cybertrain
         end
         nil
       end
-      # A `validates :attr, ...` call (`validates(:attr` and `validates "attr"` too). The options
-      # A `validates :attr, ...` call (`validates(:attr` too). The options
+      # A `validates :attr, ...` call (`validates(:attr`, `validates "attr"`
+      # and a list, `validates(*NAMES`, too). The options
       # are Ruby that CRuby and Spinel evaluate at load (Model.validates);
       # the scan only reads their if: / unless: names.
       def self.validates_line?(line)
         return false unless line.start_with?("validates ") || line.start_with?("validates(")
 
-        rest = line[9, line.size - 9].lstrip
-        rest = rest[1, rest.size - 1].lstrip if rest.start_with?("(")
-        rest.start_with?(":") || rest.start_with?("\"")
+        Unread.macro_at(line, ["validates"]) != ""
       end
 
       # A `validate` macro line: `validate` then a Symbol, a block or a
@@ -1003,11 +1168,12 @@ module Cybertrain
       # `acceptance:` rules need (virtual_attributes_of), added to virtuals
       # with their lines in virtual_lines.
       def self.collect_validates(file, text, lineno, names, lines, unique, unique_lines, virtuals, virtual_lines,
-                                 validations)
-        collect_conditions(file, text, lineno, names, lines)
-        custom_rules_on(file, text, lineno).each { |v| validations << v }
-        collect_uniqueness(text, lineno, unique, unique_lines)
-        virtual_attributes_of(text).each do |name|
+                                 validations, code)
+        refuse_unnamed(file, text, lineno, code)
+        collect_conditions(file, text, lineno, names, lines, code)
+        custom_rules_on(file, text, lineno, code).each { |v| validations << v }
+        collect_uniqueness(text, lineno, unique, unique_lines, code)
+        virtual_attributes_of(text, code).each do |name|
           next if virtuals.include?(name)
 
           virtuals << name
@@ -1016,15 +1182,38 @@ module Cybertrain
         nil
       end
 
+      # Raises Error for a `validates` whose attributes are not written out
+      # (`validates(*NAMES, email: true)`) when a rule of it needs them by
+      # name: a confirmation, an acceptance, an application's validator.
+      def self.refuse_unnamed(file, text, lineno, code)
+        named = true
+        needs = ""
+        call_parts(text, "validates", code).each do |part|
+          key = word_at(part, 0)
+          if key != "" && part[key.size, 1] == ":" && part[key.size + 1, 1] != ":"
+            value = part[key.size + 1, part.size - key.size - 1].to_s.strip
+            next if value == "false" || value == "nil"
+
+            needs = key if key == "confirmation" || key == "acceptance" || !VALIDATES_KEYS.include?(key)
+          elsif !part.start_with?(":") && !part.start_with?("\"") && !part.start_with?("'") && !part.start_with?("**")
+            named = false
+          end
+        end
+        return nil if named || needs == ""
+
+        raise Error, "#{file}:#{lineno}: gen needs the attributes of #{needs}: by name; write them as Symbols: " \
+                     "validates :name, :other, #{needs}: true"
+      end
+
       # The attributes a `validates` call reads that may be no column, so
       # gen writes an attr_accessor for them unless the table or the model
       # file has one: `<attr>_confirmation` for each attribute of a
       # `confirmation:` rule, the attribute itself for `acceptance:`
       # (`terms_of_service`), as Rails defines them at run time.
-      def self.virtual_attributes_of(text)
+      def self.virtual_attributes_of(text, code)
         out = Array.new(0) { "" }
-        attributes_with_key(text, "confirmation:").each { |name| out << "#{name}_confirmation" }
-        attributes_with_key(text, "acceptance:").each { |name| out << name unless out.include?(name) }
+        attributes_with_key(text, "confirmation:", code).each { |name| out << "#{name}_confirmation" }
+        attributes_with_key(text, "acceptance:", code).each { |name| out << name unless out.include?(name) }
         out
       end
 
@@ -1032,8 +1221,8 @@ module Cybertrain
       # call to `names` (first-seen order, `lines` gets the line of each):
       # the leading Symbols, when a `uniqueness:` key appears outside quoted
       # text. Any other call adds nothing.
-      def self.collect_uniqueness(text, lineno, names, lines)
-        attributes_with_key(text, "uniqueness:").each do |name|
+      def self.collect_uniqueness(text, lineno, names, lines, code)
+        attributes_with_key(text, "uniqueness:", code).each do |name|
           next if names.include?(name)
 
           names << name
@@ -1043,28 +1232,14 @@ module Cybertrain
       end
 
       # The leading Symbols (or Strings) of a `validates :a, :b, ...` call when `key`
-      # (`"uniqueness:"`) appears in it outside quoted text; else none.
-      def self.attributes_with_key(text, key)
+      # (`"uniqueness:"`) appears in its code (SourceView#codes, where no
+      # String or Regexp has text); else none.
+      def self.attributes_with_key(text, key, code)
         names = Array.new(0) { "" }
-        quote = ""
-        escaped = false
         found = false
         i = 0
-        while i < text.size && !found
-          ch = text[i, 1]
-          if quote != ""
-            if escaped
-              escaped = false
-            elsif ch == "\\"
-              escaped = true
-            elsif ch == quote
-              quote = ""
-            end
-          elsif ch == "\"" || ch == "'"
-            quote = ch
-          elsif (i == 0 || !SourceText.word_char?(text[i - 1, 1])) && text[i, key.size] == key
-            found = true
-          end
+        while i < code.size && !found
+          found = true if (i == 0 || !SourceText.word_char?(code[i - 1, 1])) && code[i, key.size] == key
           i += 1
         end
         return names unless found
@@ -1095,29 +1270,24 @@ module Cybertrain
         names
       end
 
-      def self.collect_conditions(file, text, lineno, names, lines)
+      def self.collect_conditions(file, text, lineno, names, lines, code)
         quote = ""
-        escaped = false
         i = 0
-        while i < text.size
-          ch = text[i, 1]
+        while i < code.size
+          # In code a literal's inside is blank, so its closing quote is the
+          # next one.
+          ch = code[i, 1]
           if quote != ""
-            if escaped
-              escaped = false
-            elsif ch == "\\"
-              escaped = true
-            elsif ch == quote
-              quote = ""
-            end
+            quote = "" if ch == quote
           elsif ch == "\"" || ch == "'"
             refuse_condition_spelling(file, lineno, text[i + 1, text.size - i - 1], ch)
             quote = ch
-          elsif ch == ":" && (i == 0 || !SourceText.word_char?(text[i - 1, 1]))
+          elsif ch == ":" && (i == 0 || !SourceText.word_char?(code[i - 1, 1]))
             refuse_condition_spelling(file, lineno, text[i + 1, text.size - i - 1], "")
             i += 1
-          elsif (i == 0 || !SourceText.word_char?(text[i - 1, 1])) &&
-                (text[i, 3] == "if:" || text[i, 7] == "unless:")
-            key_size = text[i, 3] == "if:" ? 3 : 7
+          elsif (i == 0 || !SourceText.word_char?(code[i - 1, 1])) &&
+                (code[i, 3] == "if:" || code[i, 7] == "unless:")
+            key_size = code[i, 3] == "if:" ? 3 : 7
             rest = text[i + key_size, text.size - i - key_size].lstrip
             name = condition_value(file, lineno, rest)
             unless names.include?(name)
@@ -1186,9 +1356,9 @@ module Cybertrain
       # its allow_nil: / allow_blank: / strict:, and the key's options:
       # a Hash's contents, an Array or Range as `in:`, any other value
       # as `with:`, nothing for `true` (`false` turns the key off).
-      def self.custom_rules_on(file, text, lineno)
+      def self.custom_rules_on(file, text, lineno, code)
         out = Array.new(0) { CustomValidationInfo.new("", "", "", "", "", 0) }
-        parts = call_parts(text, "validates")
+        parts = call_parts(text, "validates", code)
         attrs = Array.new(0) { "" }
         shared = Array.new(0) { "" }
         keys = Array.new(0) { "" }
@@ -1341,40 +1511,37 @@ module Cybertrain
         context_list_names(value)
       end
 
-      # The arguments of a one-line call (`validates_with A, fields: [:a]`)
-      # split at its top-level commas, each stripped: quoted text and
-      # brackets are kept whole.
-      def self.call_parts(text, macro)
-        rest = text[macro.size, text.size - macro.size].to_s.strip
-        if rest.start_with?("(") && rest.end_with?(")")
-          rest = rest[1, rest.size - 2].to_s.strip
+      # The arguments of a call (`validates_with A, fields: [:a]`) split at
+      # its top-level commas, each stripped: quoted text and brackets are
+      # kept whole. `code` is the text with its literals blanked (a line of
+      # SourceView#codes), the quoted Strings alone when not given.
+      def self.call_parts(text, macro, code = "")
+        code = SourceText.blank_quoted(text) if code == ""
+        from = macro.size
+        to = text.size
+        from += 1 while from < to && text[from, 1] == " "
+        if text[from, 1] == "(" && text.end_with?(")")
+          from += 1
+          to -= 1
         end
         parts = Array.new(0) { "" }
         depth = 0
-        quote = ""
-        escaped = false
         current = +""
-        rest.each_char do |ch|
-          if quote != ""
-            if escaped
-              escaped = false
-            elsif ch == "\\"
-              escaped = true
-            elsif ch == quote
-              quote = ""
-            end
-          elsif ch == "\"" || ch == "'"
-            quote = ch
-          elsif ch == "(" || ch == "[" || ch == "{"
+        i = from
+        while i < to
+          ch = code[i, 1]
+          if ch == "(" || ch == "[" || ch == "{"
             depth += 1
           elsif ch == ")" || ch == "]" || ch == "}"
             depth -= 1
           elsif ch == "," && depth == 0
             parts << current.strip
             current = +""
+            i += 1
             next
           end
-          current << ch
+          current << text[i, 1].to_s
+          i += 1
         end
         parts << current.strip unless current.strip == ""
         parts
@@ -1701,19 +1868,8 @@ module Cybertrain
         info
       end
 
-      # The identifier (word characters) of `text` from index `from`.
-      def self.word_at(text, from)
-        name = +""
-        i = from
-        while i < text.size
-          ch = text[i, 1]
-          break unless SourceText.word_char?(ch)
-
-          name << ch
-          i += 1
-        end
-        name
-      end
+      # SourceText's, by the name its other callers use.
+      def self.word_at(text, from) = SourceText.word_at(text, from)
 
       # The length of the literal option value at the start of `text`: a
       # Symbol (`:word`), a String without escapes or interpolation
@@ -1802,61 +1958,11 @@ module Cybertrain
         rest.start_with?(":")
       end
 
-      # A `def` line whose body runs to an `end` at its indent: not an
-      # endless `def x = ...` / `def x(a) = ...`, nor `def x; ...; end`.
-      def self.def_opens_body?(line)
-        return false unless line.start_with?("def ")
-        return false if SourceText.one_line_block?(line)
+      # SourceText's, by the name its other callers use.
+      def self.def_opens_body?(line) = SourceText.def_opens_body?(line)
 
-        rest = line[4, line.size - 4].lstrip
-        i = 0
-        # The name: up to a space or "(" (an operator name such as `==`
-        # starts with "=", so "=" ends a name only after its first char).
-        while i < rest.size
-          ch = rest[i, 1]
-          break if ch == " " || ch == "(" || (ch == "=" && i > 0 && SourceText.word_char?(rest[i - 1, 1]))
-          i += 1
-        end
-        tail = rest[i, rest.size - i].lstrip
-        if tail.start_with?("(")
-          close = matching_close(tail, "(", ")")
-          return true if close < 0
-
-          tail = tail[close + 1, tail.size - close - 1].lstrip
-        end
-        !(tail.start_with?("=") && !tail.start_with?("=="))
-      end
-
-      # The index of the `close` that balances the `open` at text[0], with
-      # String literals ("...", '...', backslash escapes) skipped; -1 when
-      # there is none.
-      def self.matching_close(text, open, close)
-        depth = 0
-        quote = ""
-        escaped = false
-        i = 0
-        while i < text.size
-          ch = text[i, 1]
-          if quote != ""
-            if escaped
-              escaped = false
-            elsif ch == "\\"
-              escaped = true
-            elsif ch == quote
-              quote = ""
-            end
-          elsif ch == "\"" || ch == "'"
-            quote = ch
-          elsif ch == open
-            depth += 1
-          elsif ch == close
-            depth -= 1
-            return i if depth == 0
-          end
-          i += 1
-        end
-        -1
-      end
+      # SourceText's, by the name its other callers use.
+      def self.matching_close(text, open, close) = SourceText.matching_close(text, open, close)
 
       # The ScopeInfo of a `scope` line; raises Error unless it is
       # `scope :name, -> { body }` or `scope :name, ->(params) { body }` on
@@ -1946,7 +2052,25 @@ module Cybertrain
           info = scan_source(path, File.read(path), concerns)
           infos << info unless info.nil?
         end
+        refuse_nested_files(dir)
         infos
+      end
+
+      # Raises Error for a model with declarations in a directory under dir:
+      # gen writes a model per table from dir/*.rb alone.
+      def self.refuse_nested_files(dir)
+        SourceText.ruby_files(dir).each do |path|
+          next if File.dirname(path) == dir || path.start_with?("#{dir}/concerns/")
+
+          view = model_view(path, File.read(path))
+          Unread.class_spans(view).each do |span|
+            next unless MODEL_BASES.include?(span.span_super) && declares?(view, span)
+
+            raise Error, "#{path}:#{span.span_first}: gen reads the models of app/models/*.rb, not of its " \
+                         "directories; move #{span.span_name} to app/models"
+          end
+        end
+        nil
       end
 
       # The classes the files under each of dirs define (`class X` lines,
@@ -1998,17 +2122,8 @@ module Cybertrain
         value.start_with?("\"") || value.start_with?("'") || value.start_with?("/") || value.start_with?("%r")
       end
 
-      # "class Post < ApplicationRecord" -> "Post"; "" for any other line.
-      def self.class_name_in(line)
-        return "" unless line.start_with?("class ")
-
-        name = +""
-        line[6, line.size - 6].lstrip.each_char do |ch|
-          break unless SourceText.word_char?(ch) || ch == ":"
-          name << ch
-        end
-        name
-      end
+      # SourceText's, by the name its other callers use.
+      def self.class_name_in(line) = SourceText.class_name_in(line)
 
       # The superclasses a model file may name that make it no STI
       # subclass (D164).

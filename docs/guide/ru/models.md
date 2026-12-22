@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
 ---
 # Модели и база данных
 
@@ -188,6 +188,7 @@ Rails](#taking-over-a-database-rails-created)).
 | `t.integer`, `t.bigint`, `t.references` | `INTEGER`, `BIGINT` | Integer |
 | `t.float` | `REAL` | Float |
 | `t.decimal :price, precision: 18, scale: 8` | `DECIMAL(18,8)` | Float, округлённый до scale при записи, точный до 15 значащих цифр |
+| `t.exact_decimal :price, precision: 18, scale: 8` | `EXACT_DECIMAL_INT(18,8)`, целое число | BigDecimal ([Точные десятичные числа](#exact-decimals)) |
 | `t.boolean` | `BOOLEAN` | true / false |
 | `t.datetime` | `DATETIME` | Time (UTC, микросекунды) |
 | `t.date` | `DATE` | Date |
@@ -234,7 +235,88 @@ Rails читает столбец `decimal` как BigDecimal; здесь это
 Храните деньги в минимальных единицах в целочисленном столбце
 (`price_cents`): арифметика Integer и `sum_int` точны. Читайте поле формы
 через `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` и
-показывайте через `number_to_currency(price_cents / 100.0)`.
+показывайте через `number_to_currency(price_cents / 100.0)`. Или объявите
+столбец как `t.exact_decimal`.
+
+### Точные десятичные числа
+
+`t.exact_decimal` — это десятичный столбец, атрибут которого — BigDecimal, а
+каждая объявленная цифра сохраняется и читается обратно (`docs/design.md`
+D187):
+
+```ruby
+create_table "invoices" do |t|
+  t.exact_decimal "total", precision: 18, scale: 2, null: false, default: "0"
+end
+```
+
+```ruby
+invoice = Invoice.create!(total: "9999999999999999.99")
+Invoice.find(invoice.id).total                    # => a BigDecimal, 9999999999999999.99
+Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
+```
+
+Столбец хранит целое число — количество единиц последнего десятичного
+разряда: 19.99 при scale 2 хранится как `1999`. Поэтому `=`, `<`, `ORDER BY`,
+`MIN`, `MAX` и `SUM` в SQL — целочисленные операции, и они точны.
+
+- **Обязательны и precision, и scale**: precision от 1 до 18 (столько цифр
+  вмещает 64-битное целое), scale от 0 до precision.
+- **Округляется до scale при присваивании**, от нуля, по десятичным цифрам, в
+  `new`, `update` и `write_attribute`; простой writer (`invoice.total = ...`)
+  хранит переданное значение, а это должен быть BigDecimal или nil, до записи.
+- **Выход за диапазон отклоняется и никогда не подгоняется под диапазон.**
+  `save` отвечает false с ошибкой `numericality`; методы записи, минующие
+  валидации, выбрасывают `Cybertrain::DB::Error` (ограничение `CHECK` на
+  столбце) или, после 18 цифр, `RangeError`.
+- **Пустое поле — это nil**, в базе NULL; столбец NOT NULL сообщает "is not a
+  number" там, где `t.decimal` сохраняет 0.0. Текст, который не является
+  числом, отклоняется с тем же сообщением в столбце любого из двух видов
+  ([Некорректные и пустые значения](#malformed-and-empty-values)).
+- **Условия сравнивают точное значение.** `where(total: "19.995")` при scale 2
+  не находит ни одной строки; значение не округляется. Диапазоны задавайте
+  через `where_between`.
+- **JSON** содержит цифры как String (`"19.99"`), как в Rails. В шаблоне
+  значение выводится как `19.99`, и числовые хелперы его принимают; вычисляйте
+  и сравнивайте в модели, потому что операторы шаблона не принимают
+  BigDecimal.
+
+Методы чтения — `sum_decimal`, `minimum_decimal`, `maximum_decimal`,
+`sum_decimal_by` и `pluck_decimal`; `pluck` и `pick` тоже отвечают BigDecimal.
+Всё, что приняло бы хранимое количество за значение, выбрасывает
+`ArgumentError`: методы `_int` и `_float`, `average` (делите `sum_decimal` на
+`count`), `where_like` и фрагмент SQL, в котором назван столбец
+(`where("total > 10")`, `order_sql("total * 2")`). В SQL, который вы
+выполняете сами через `DB.with`, столбец — это количество: переводите через
+`Cybertrain::ExactDecimal.to_units("19.99", 2)` (1999) и
+`Cybertrain::ExactDecimal.from_units(1999, 2)`. Фрагмент проверяется по своей
+таблице и по таблицам, присоединённым до него, поэтому сначала пишите `joins`.
+
+Нужен SQLite: миграция, объявляющая такой столбец на MySQL, отклоняется.
+
+**Перенос столбца `t.decimal`.** Существующий столбец ничто не преобразует, и
+`change_column` это делать отказывается. Добавьте столбец, скопируйте,
+проверьте и переведите приложение, прежде чем удалять старый (здесь `price`
+при scale 2):
+
+```ruby
+class AddExactPriceToProducts < Cybertrain::Migration::Base
+  def up
+    add_column "products", "exact_price", :exact_decimal, precision: 18, scale: 2
+    execute "UPDATE products SET exact_price = CAST(ROUND(price * 100) AS INTEGER) WHERE price IS NOT NULL"
+  end
+
+  def down
+    remove_column "products", "exact_price"
+  end
+end
+```
+
+`SELECT count(*) FROM products WHERE price IS NOT NULL AND exact_price / 100.0 <> price`
+должен ответить 0; просмотрите каждую посчитанную строку. Копия точна
+настолько, насколько был точен Float: цифры после пятнадцатой потеряны при
+записи значения, и взять их можно только из источника. База данных, созданная
+Rails, хранит те же Float, поэтому шаги те же.
 
 ### Столбцы JSON
 
@@ -250,7 +332,8 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Присвоенный текст, который не является корректным JSON, становится `{}`.
+Присвоенный текст, который не является объектом JSON, не даёт сохранить запись
+([Некорректные и пустые значения](#malformed-and-empty-values)).
 `where` по столбцу json выбрасывает `ArgumentError`, а `pluck` отвечает
 сохранённым текстом.
 
@@ -330,11 +413,49 @@ done
 
 Столбец `date` — это `Date` (`Date.new(2026, 10, 5)`), хранимая как
 `2026-10-05`; `where(day: date)` привязывает её этим текстом. Присваиваемый
-текст должен быть `YYYY-MM-DD`: всё прочее (или пустое) читается обратно как
-nil. Столбец даты NOT NULL получает сгенерированную проверку присутствия, так
+текст должен быть `YYYY-MM-DD`: всё прочее читается обратно как nil и не даёт
+сохранить запись ([Некорректные и пустые значения](#malformed-and-empty-values)).
+Столбец даты NOT NULL получает сгенерированную проверку присутствия, так
 что `save` возвращает false с «can't be blank», а не база отвергает строку;
 столбец со значением по умолчанию начинает с него.
 `Cybertrain::Cast.date_or_nil(params[:from])` так же читает параметр даты.
+
+### Некорректные и пустые значения
+
+Значение, которое передали, но нельзя прочитать, — не то же, что отсутствие
+значения. Для столбцов `date`, `datetime` и `json` методы `new`, `update` и
+`write_attribute` их различают:
+
+| Присвоено | Столбец, допускающий NULL | Столбец NOT NULL |
+| --- | --- | --- |
+| nil, `""` или только пробельные символы | nil, хранится как NULL | json: `{}`; date: «can't be blank»; datetime: nil, который отвергает база, если этого не сделала валидация |
+| значение, которое тип не читает (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` возвращает false с «is invalid» | то же |
+
+Строка сохраняет прежнее значение. Столбец datetime читает также
+`2026-10-05T09:00` и `2026-10-05`, которые отправляют поля `datetime-local` и
+`date`. Столбец decimal без precision отвечает «is not a number» на Infinity и
+NaN. `save!` выбрасывает `Cybertrain::MalformedInput`, разновидность
+`RecordInvalid`; если действие его не перехватывает, ответ — 400, а не 500.
+
+Записи в обход валидации (`update_columns`, `update_all`, массовые записи,
+`save(validate: false)`) сохраняют для такого значения NULL или `{}`. После
+некорректного значения очищайте атрибут через `update` или `write_attribute`:
+простой writer, получив nil или `{}`, оставляет ошибку на месте.
+
+Ячейка в базе, которую нельзя прочитать (её записала другая программа),
+исключения не вызывает: reader отвечает nil, 1970-01-01 для даты NOT NULL или
+`{}`. В журнал попадает одна строка `WARN` на столбец, с именем столбца и id
+первой такой строки, а запись скажет, какое значение подставлено:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` оставляет такую ячейку как есть, когда вы меняете другие атрибуты.
+Чтобы исправить её, присвойте значение; столбец, допускающий NULL, очищает
+`update_columns(held_on: nil)`. Ключ `store_accessor` не записывается поверх
+текста json, который не является объектом: сохранение отклоняется.
 
 ### Разбор времени
 
@@ -472,7 +593,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-Генератор читает каждую строку `scope` как текст и копирует параметры и тело
+Генератор читает каждую строку `scope` как текст ([Что читает генератор](how-it-works.md#what-the-generator-reads)) и копирует параметры и тело
 лямбды в метод relation модели (`def since(time) = (where("created_at > ?",
 time))`) и в метод класса, который ему делегирует, так что скоупы
 выстраиваются в цепочку, как любой запрос. При генерации ничего не
@@ -480,8 +601,8 @@ time))`) и в метод класса, который ему делегируе
 Spinel компилирует `gen/models`, на сгенерированной строке.
 
 Скоуп — одна строка на уровне класса: лямбда `->` с простыми или имеющими
-значение по умолчанию позиционными параметрами, ничего после закрывающей `}`
-(даже комментария) и без скобок или запятых в значении по умолчанию. Скоуп,
+значение по умолчанию позиционными параметрами, ничего, кроме комментария,
+после закрывающей `}` и без скобок или запятых в значении по умолчанию. Скоуп,
 названный как столбец, другой скоуп, метод запроса (`where`, `count`,
 `first`) или метод `Object` (`hash`, `then`, `raise`), останавливает
 генератор с указанием файла, строки и причины.
@@ -556,6 +677,7 @@ Array для одного столбца и вложенными для неск
 | --- | --- |
 | `minimum(:views)`, `maximum(:views)` | `minimum_int`, `maximum_int` (`Integer` или nil) |
 | `maximum(:price)` по float или decimal | `minimum_float`, `maximum_float` |
+| `sum(:total)`, `maximum(:total)` по [точному decimal](#exact-decimals) | `sum_decimal`, `minimum_decimal`, `maximum_decimal` (`BigDecimal`), `sum_decimal_by` |
 | `maximum(:created_at)` | `minimum_time`, `maximum_time` (Time в UTC или nil) |
 | `average(:value)` | `average(:value)` (Float или nil) |
 | `group(:kind).sum(:value)` | `sum_float_by(:kind, :value)` (также `sum_int_by`) |
@@ -1556,6 +1678,9 @@ Post.order(SORTS.fetch(params[:sort].to_s, "id"))
 - **Текст decimal.** Столбец `DECIMAL(p,s)`, прочитанный как текст
   (`execute`), на MySQL несёт свой масштаб: `"9.50"` там, где SQLite
   отвечает `"9.5"`; атрибут decimal модели — один и тот же Float на обеих.
+- **Нет `t.exact_decimal`.** Миграция отклоняется: драйвер читает `DECIMAL`
+  как Float, а проверки целочисленной формы принадлежат SQLite. Храните
+  минимальные единицы в `t.bigint`.
 - **Ошибки.** Нарушение ограничения выбрасывает одни и те же классы на
   обеих базах (`Cybertrain::DB::UniqueViolation`, `ForeignKeyViolation`;
   на MySQL также `Deadlock`, `LockTimeout` и `ConnectionLost`); сообщение —

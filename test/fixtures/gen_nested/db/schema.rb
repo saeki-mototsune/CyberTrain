@@ -9,6 +9,7 @@ Cybertrain::Schema.define(version: "20261215160000") do |s|
   s.create_table "comments" do |t|
     t.references :post
     t.string "body"
+    t.date "written_on"
   end
   s.create_table "summaries" do |t|
     t.integer "post_id"

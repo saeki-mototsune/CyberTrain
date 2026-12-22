@@ -6,6 +6,7 @@ require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
 require_relative "support/schema_tables"
+require "stringio"
 
 # The attributes API (docs/design.md D154): normalizes, attribute and
 # store_accessor, on the checked-in gen/models file of
@@ -88,6 +89,40 @@ test "store_accessor reads and writes keys of the json column" do
   assert_equal "ja", again.locale
   assert_equal "dark", again.theme
   assert_equal "ja", again.settings["locale"]
+end
+
+# Malformed input (docs/design.md D188).
+test "a store key is not written over stored text that is no object" do
+  Cybertrain.logger = Cybertrain::Logger.new(StringIO.new) # the unreadable cell's warning
+  user = User.create!(name: "store")
+  ["{\"theme\":", "[1]"].each do |text|
+    Cybertrain::DB.with { |c| c.execute("UPDATE users SET settings = ? WHERE id = ?", [text, user.id]) }
+    user.reload
+    assert_nil user.theme
+    refute user.update(theme: "dark")
+    assert_equal ["is invalid"], user.errors[:settings]
+    user.reload
+    assert_equal text, user.settings_before_type_cast
+    assert user.update(name: "other", settings: { "theme" => "dark" })
+    assert_equal "dark", Cybertrain::Cast.str(User.find(user.id).theme)
+  end
+end
+
+test "a decimal without a precision refuses Infinity and NaN, and an unrelated save leaves a stored Infinity" do
+  user = User.new(name: "credit", credit: "1e999")
+  refute user.save
+  assert_equal ["is not a number"], user.errors[:credit]
+  user.credit = 0.0 / 0.0
+  refute user.save
+  user.credit = 1.5
+  assert user.save
+  assert user.update(credit: "")
+  assert_nil user.credit
+  Cybertrain::DB.with { |c| c.execute("UPDATE users SET credit = 9e999 WHERE id = ?", [user.id]) }
+  found = User.find(user.id)
+  assert found.update(name: "renamed")
+  refute found.credit.nil?
+  refute User.find(user.id).credit.finite?
 end
 
 Cybertrain::Test.run!

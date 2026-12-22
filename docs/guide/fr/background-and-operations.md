@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: db9164212cfc7d5665cacaff87c6d512395b9e758ddaf1a24ed60725c88af0ed
+source_sha256: 414b92af41c0febf6530274353cf7c3ea91e09fde501b885d58241356735895a
 ---
 # Tâches de fond et exploitation
 
@@ -93,11 +93,11 @@ de classe et un test pour elle.
   `nil`&nbsp;: la forme qu’attend un test.
 - **Le corps de la classe.** Chaque classe de job définit `perform(args)`
   (le générateur refuse une classe qui ne le définit ni n’en hérite).
-  `retry_on`, `discard_on` et `limits_concurrency` sont lus comme du texte,
+  `retry_on`, `discard_on` et `limits_concurrency` sont lus comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)),
   un par ligne avec des valeurs littérales (un Integer ou
   `:polynomially_longer` pour `wait:`, un Integer pour `attempts:` et `to:`,
   une String entre guillemets pour `key:`)&nbsp;; un bloc, une lambda,
-  `5.minutes`, une flèche `=>` ou un commentaire en fin de ligne arrête
+  `5.minutes` ou une flèche `=>` arrête
   `spin run gen` avec le fichier, la ligne et ce qu’il faut écrire à la
   place.
 - **Quelles classes d’exception.** Un `retry_on` ou un `discard_on` nomme

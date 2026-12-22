@@ -42,4 +42,4 @@ ok   upsert and increment refuse an encrypted column; upsert casts by column typ
 ok   a nullable binary column stores the bytes of a Blob or a String, and nil as NULL
 ok   a stored payload made with another key raises Encryptor::Error on read
 ok   unique_value_taken? on an encrypted column raises, case-sensitive or not
-44 tests, 387 assertions, 0 failures
+44 tests, 389 assertions, 0 failures

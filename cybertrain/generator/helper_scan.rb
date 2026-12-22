@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 
 module Cybertrain
   module Gen
@@ -55,9 +56,10 @@ module Cybertrain
     # Being lexical, the scan follows indentation: a `def` body is skipped
     # up to the `end` at the def's own indent, a `class` (also
     # `class << self`, `class<<self`) up to its `end`, and a module ends at
-    # the `end` at its indent. A heredoc whose text holds a line shaped like
-    # `def x` or `end` at the wrong indent is an accepted limit (as for
-    # ControllerScan and ModelScan).
+    # the `end` at its indent. Comments and heredoc bodies are not read
+    # (SourceView). A `def` the scan would pass over (behind another
+    # statement, in a one-line module, below an `end` that is not aligned)
+    # is an error (D190).
     module HelperScan
       class Error < StandardError
       end
@@ -137,7 +139,8 @@ module Cybertrain
       # an innermost module is kept even when it defines nothing yet (it is
       # still included, as Rails includes every helper module).
       def self.scan_source(file, source)
-        lines = source.lines
+        view = helper_view(file, source)
+        lines = view.lines
         # Parallel stacks: the open modules' full names, their indents, and
         # whether each one holds another module.
         names = Array.new(0) { "" }
@@ -155,6 +158,9 @@ module Cybertrain
 
           indent = SourceText.indent_of(raw)
           if skip_indent >= 0
+            if indent <= skip_indent && line.start_with?("def ")
+              raise Error, "#{file}:#{i}: " + Unread.swallowed_text("def")
+            end
             skip_indent = -1 if indent == skip_indent && SourceText.closing_end?(line)
             next
           end
@@ -176,6 +182,9 @@ module Cybertrain
             wraps[wraps.size - 1] = true unless wraps.empty?
             full = names.empty? ? m[1].to_s : "#{names.last}::#{m[1]}"
             if SourceText.one_line_block?(line)
+              if second_def?(view.codes[i - 1].to_s.strip)
+                raise Error, "#{file}:#{i}: gen reads a helper only when its def starts a line of its own"
+              end
               found << HelperModule.new(full, file, HelperScan.no_helper_defs)
               wraps << false
               next
@@ -197,8 +206,16 @@ module Cybertrain
             in_private = false
             next
           end
+          hidden_def = in_private
+          if line.match?(/\A(?:private|protected|public)\s+def\s/)
+            hidden_def = !line.start_with?("public")
+            line = line.sub(/\A[a-z]+\s+/, "")
+          end
           next unless line.start_with?("def ")
 
+          if endless?(line) && second_def?(view.codes[i - 1].to_s.strip)
+            raise Error, "#{file}:#{i}: gen reads a helper only when its def starts a line of its own"
+          end
           # A parameter list may run over several lines: join them until
           # the parentheses balance.
           text = line
@@ -217,7 +234,7 @@ module Cybertrain
           # `def params` would still replace the framework's.
           next if setter?(text) || line.start_with?("def self.")
 
-          if in_private
+          if hidden_def
             # Only the name: a template cannot call a private method, so its
             # parameters (`*parts`, a block) are its own business.
             check_name(file, HelperDef.new(def_name(file, start_line, text), start_line, [], [], [], [], ""))
@@ -235,6 +252,16 @@ module Cybertrain
         end
         kept
       end
+
+      # SourceView's refusal as an Error of this scan.
+      def self.helper_view(file, source)
+        SourceView.of(file, source)
+      rescue ArgumentError => e
+        raise Error, e.message
+      end
+
+      # Whether a `def` follows a `;` in the line of code.
+      def self.second_def?(code) = code.match?(/;\s*(?:(?:private|protected|public)\s+)?def\s/)
 
       # A helper the framework would answer first, or whose `include`
       # would replace a framework method.
@@ -279,25 +306,7 @@ module Cybertrain
         rest.start_with?("=") && !rest.start_with?("==") && !rest.start_with?("=~") && !rest.start_with?("=>")
       end
 
-      # text without a trailing `# comment` (a `#` outside string literals).
-      def self.strip_comment(text)
-        quote = ""
-        i = 0
-        while i < text.size
-          ch = text[i].to_s
-          if quote != "" && ch == "\\"
-            i += 1 # an escaped character inside a String ("a\"#b")
-          elsif quote != ""
-            quote = "" if ch == quote
-          elsif ch == "\"" || ch == "'"
-            quote = ch
-          elsif ch == "#"
-            return text[0, i].to_s.rstrip
-          end
-          i += 1
-        end
-        text
-      end
+      def self.strip_comment(text) = SourceText.strip_comment(text)
 
       def self.found_named(found, name)
         found.each { |mod| return mod if mod.name == name }

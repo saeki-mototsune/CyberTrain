@@ -12,6 +12,10 @@ module Cybertrain
     # inside such a construct. `error_line` (1-based; 0 when the file reads
     # through) is where a construct opened that never closes, and
     # `error_text` says which ("the heredoc <<~RUBY is not closed").
+    # `unclosed` and `unclosed_line` are that fault without its advice (""
+    # and 0 when every construct closes); `misread` is the lines (1-based)
+    # where a `/` or a `%` taken for a literal's opener did not close on the
+    # line, a fault of its own in `error_text` but no open construct.
     #
     # A lexical approximation of Ruby's grammar, not a parser: a `/` or a
     # `%` is a literal's opener where an operand is expected (after an
@@ -20,7 +24,8 @@ module Cybertrain
     # itself guesses; `<<~X`, `<<-X` and `<<X` (X uppercase or quoted) open
     # heredocs.
     class CodeView
-      attr_reader :codes, :code_start, :commented, :error_line, :error_text
+      attr_reader :codes, :code_start, :commented, :error_line, :error_text, :unclosed, :unclosed_line,
+                  :misread
 
       KEYWORDS = %w[if unless when and or not return elsif while until puts p in then do].freeze
       OPERATORS = "(,=[{;|&!:+-*<>?~%^".freeze
@@ -33,6 +38,11 @@ module Cybertrain
         @commented = Array.new(0) { false }
         @error_line = 0
         @error_text = ""
+        @unclosed = ""
+        @unclosed_line = 0
+        @misread = Array.new(0) { 0 }
+        # Read ahead for the line that closes an undashed `<<TAG`.
+        @source_lines = text.lines
         # The open literals, innermost last: kind 1 a string-like literal
         # (closer, opener for nesting, depth, interpolating), kind 2 the
         # code of an interpolation `#{` inside one (depth counts braces).
@@ -51,6 +61,17 @@ module Cybertrain
         @tag_lines = Array.new(0) { 0 }
         @tag_texts = Array.new(0) { "" }
         scan_text(text)
+      end
+
+      # The view of `text`, read once: one run of gen has several scans read
+      # the same file.
+      def self.of(text)
+        found = @read[text]
+        return found unless found.nil?
+
+        view = CodeView.new(text)
+        @read[text] = view
+        view
       end
 
       def self.blank(raw)
@@ -99,13 +120,19 @@ module Cybertrain
           heredoc_reading = !@tags.empty?
         end
         if in_doc > 0
-          fail_at(in_doc, "=begin is not closed; gen cannot tell where this test class ends")
+          not_closed(in_doc, "=begin is not closed")
         elsif !@tags.empty?
-          fail_at(@tag_lines[0], "the heredoc #{@tag_texts[0]} is not closed; gen cannot tell where this test class ends")
+          not_closed(@tag_lines[0], "the heredoc #{@tag_texts[0]} is not closed")
         elsif !@kinds.empty?
-          fail_at(@opened_at[0], "the string opened here is not closed; gen cannot tell where this test class ends")
+          not_closed(@opened_at[0], "the string opened here is not closed")
         end
         nil
+      end
+
+      def not_closed(line, text)
+        @unclosed = text
+        @unclosed_line = line
+        fail_at(line, "#{text}; gen cannot tell where this test class ends")
       end
 
       def fail_at(line, text)
@@ -145,8 +172,16 @@ module Cybertrain
         nil
       end
 
+      # Whether nothing in the line opens a literal or a comment.
+      def plain?(raw)
+        !raw.include?("\"") && !raw.include?("'") && !raw.include?("#") && !raw.include?("/") &&
+          !raw.include?("%") && !raw.include?("`") && !raw.include?("<<")
+      end
+
       # One line in its code form; the open literals carry over.
       def read_line(raw, number)
+        return raw if @kinds.empty? && plain?(raw)
+
         cs = raw.chars
         out = Array.new(0) { "" }
         i = 0
@@ -221,7 +256,15 @@ module Cybertrain
             i += 2
             next
           end
-          if ch == "?" && (nxt == "\"" || nxt == "'" || nxt == "`" || nxt == "#") && after_space?(out)
+          # `reduce(:/)`, `:%`: an operator's Symbol, not a literal's opener.
+          if ch == ":" && (nxt == "/" || nxt == "%") && symbol_ends?(cs[i + 2].to_s)
+            out << ch
+            out << nxt
+            i += 2
+            next
+          end
+          if ch == "?" && (nxt == "\"" || nxt == "'" || nxt == "`" || nxt == "#" || nxt == "/" || nxt == "%") &&
+             after_space?(out)
             out << ch
             out << " "
             i += 2
@@ -231,6 +274,7 @@ module Cybertrain
           i += 1
         end
         if !@kinds.empty? && @kinds.last == 1 && @guessed.last
+          @misread << number
           if @opens.last == "/"
             fail_at(number, "the `/` here reads as a regexp that does not close on this line; " \
                             "write division with a space after `/` (x / y) or keep the regexp on one line")
@@ -241,6 +285,11 @@ module Cybertrain
           pop
         end
         out.join
+      end
+
+      # Whether `ch`, after `:/` or `:%`, leaves the Symbol whole.
+      def symbol_ends?(ch)
+        ch == "" || ch == ")" || ch == "," || ch == " " || ch == "]" || ch == "}" || ch == "\n" || ch == "\r"
       end
 
       # A character inside a string-like literal; answers the next index.
@@ -345,6 +394,8 @@ module Cybertrain
             tag << cs[k].to_s
             k += 1
           end
+          # `LIST <<ITEM` with no line `ITEM` below is a shift.
+          return 0 unless dashed || line_below?(tag, number)
         end
         @tags << tag
         @indented << dashed
@@ -354,6 +405,17 @@ module Cybertrain
         @tag_texts << opener
         (i...k).each { |m| out << cs[m].to_s }
         k - i
+      end
+
+      # Whether a line after line `number` (1-based) is `tag` alone.
+      def line_below?(tag, number)
+        k = number
+        while k < @source_lines.size
+          return true if @source_lines[k].to_s.chomp == tag
+
+          k += 1
+        end
+        false
       end
 
       # Whether a `/` or `%` here opens a literal: an operand is expected
@@ -397,6 +459,9 @@ module Cybertrain
       def word_char?(ch)
         word_start?(ch) || (ch >= "0" && ch <= "9")
       end
+
+      # CodeView.of's views by their text.
+      @read = { "" => CodeView.new("") }
     end
   end
 end

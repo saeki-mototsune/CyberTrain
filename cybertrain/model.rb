@@ -3,6 +3,8 @@ require "cybertrain/cast"
 require "cybertrain/db/base"
 require "cybertrain/errors"
 require "cybertrain/crypto"
+require "cybertrain/http/extra_faults"
+require "cybertrain/logger"
 require "cybertrain/validator"
 require "cybertrain/relation"
 # A model concern (app/models/concerns) extends ActiveSupport::Concern.
@@ -31,6 +33,17 @@ module Cybertrain
   # @api public
   class RecordInvalid < StandardError
   end
+
+  # The {RecordInvalid} {Model#save!} raises when the record was given a
+  # value its column cannot read: a date that is not one, text that is not
+  # a JSON object (docs/design.md D188). Such a value comes from a request
+  # nearly every time, so one nothing rescues in an action answers 400, not
+  # 500; `rescue` and `rescue_from` for RecordInvalid take it too.
+  # @api public
+  class MalformedInput < RecordInvalid
+  end
+
+  ClientError.extra_faults = ClientError.extra_faults + ["Cybertrain::MalformedInput"]
 
   # Base class of every model.
   #
@@ -334,8 +347,8 @@ module Cybertrain
     # declaration; a declaration names it, or adds `dependent:`.
     #
     # The macro is alone on its line, at class level, with literal options
-    # only (a trailing comment, a `;` or a parenthesised call stops the
-    # generator): `class_name:` (a String or Symbol;
+    # only (a `;` or a parenthesised call stops the generator; a comment
+    # may follow): `class_name:` (a String or Symbol;
     # inferred from the name, `comments` -> Comment), `foreign_key:` (the
     # children's column; inferred `post_id`) and `dependent:` -- `:destroy`
     # (each child is loaded and destroyed, so its callbacks and its own
@@ -371,7 +384,7 @@ module Cybertrain
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
     # text by the generator, like {.has_many}: alone on its line, literal
-    # options only (a trailing comment is refused), the same options; a
+    # options only, the same options; a
     # has_one on a foreign key replaces the has_many the key would give.
     # @example
     #   has_one :profile, dependent: :destroy
@@ -393,8 +406,7 @@ module Cybertrain
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
     # changes or {#reload}. Read as text by the generator, like {.has_many}:
-    # alone on its line, literal options only (a trailing comment is
-    # refused).
+    # alone on its line, literal options only.
     #
     # Unless `optional: true`, the record is invalid while the key is nil
     # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}).
@@ -827,6 +839,7 @@ module Cybertrain
     # Copies a child's errors to the parent as `<name>.<attribute>`.
     # @api private
     def self.nested_errors(parent, name, child)
+      parent.malformed_nested__cast! if child.malformed_rejected__cast?
       child.errors.each { |attr, message| parent.errors.add("#{name}.#{attr}".to_sym, message) }
       nil
     end
@@ -1324,6 +1337,11 @@ module Cybertrain
       # Built through a parent's nested attributes (D151): its foreign key
       # is the parent's to fill in at the save.
       @nested_owned__nested = false
+      # The columns whose last assigned value was malformed, and those whose
+      # stored cell could not be read (D188).
+      @malformed_names__cast = Model::NO_COLUMNS
+      @malformed_rejected__cast = false
+      @unreadable_names__cast = Model::NO_COLUMNS
     end
 
     # Marks a record built through a parent's `<name>_attributes` (D151):
@@ -1405,6 +1423,161 @@ module Cybertrain
       nil
     end
 
+    # The first MAX_LOGGED_UNREADABLE columns whose unreadable cells were
+    # logged: one line per column and process, not one per row of every
+    # page that lists them. Guarded: Spinel has no GVL.
+    MAX_LOGGED_UNREADABLE = 100
+    UNREADABLE_LOCK = Mutex.new
+    UNREADABLE_LOGGED = { "" => true }
+
+    # Whether the stored cell of the column `name` (its SQL name) holds
+    # something its type cannot read: text that is no date in a date or
+    # datetime column, text that is no JSON in a json column. The reader
+    # then answers what stands in for it (nil, 1970-01-01 for a NOT NULL
+    # date, `{}`), and {#save} leaves the cell as it is unless the attribute
+    # is given another value (docs/design.md D188).
+    # @example
+    #   event.unreadable_attribute?("held_on")  # => true: not 1970-01-01, damaged
+    # @param name [Symbol, String]
+    # @return [Boolean]
+    # @api public
+    def unreadable_attribute?(name)
+      # A json column finds out when it is read.
+      read_attribute(Key.string_of(name).to_sym)
+      @unreadable_names__cast.include?(attribute_column_of(name))
+    end
+
+    # load_row's call for a date or datetime cell that was cast to nil:
+    # nothing for NULL. Blank text is kept from being overwritten like any
+    # other text, but it is no damage, so it is not logged.
+    # @api private
+    def unreadable_cell__cast(column, cell)
+      return nil if cell.nil?
+
+      note_unreadable__cast(column, !Cast.absent?(cell))
+    end
+
+    # A json reader's call for stored text whose root is not an object:
+    # only text that is not JSON is damage (`[1]` is what Rails wrote, D160).
+    # @api private
+    def unreadable_json__cast(column, text)
+      return nil if @unreadable_names__cast.include?(column)
+
+      s = text.to_s
+      return nil if s.strip == "null" || !Cast.parse_json(s).nil?
+
+      note_unreadable__cast(column, true)
+    end
+
+    # @api private
+    def note_unreadable__cast(column, log)
+      kept = Array.new(0) { "" }
+      @unreadable_names__cast.each { |c| kept << c unless c == column }
+      kept << column
+      @unreadable_names__cast = kept
+      return nil unless log
+
+      key = "#{base_model_name__sti}.#{column}"
+      first = false
+      UNREADABLE_LOCK.synchronize do
+        if !UNREADABLE_LOGGED.key?(key) && UNREADABLE_LOGGED.size <= MAX_LOGGED_UNREADABLE
+          UNREADABLE_LOGGED[key] = true
+          first = true
+        end
+      end
+      # The id, never the cell: it may hold what must not be logged.
+      if first
+        Cybertrain.logger.warn("#{key}: the stored value of id=#{@id} cannot be read as the column's type; " \
+                               "the reader answers an empty value and save leaves the cell alone " \
+                               "(logged once per column)")
+      end
+      nil
+    end
+
+    # The generated write_attribute's call after a date, datetime, json or
+    # exact_decimal column is written: remembers a malformed value, forgets it when the
+    # column is written again.
+    # @api private
+    def malformed_input__cast(column, malformed)
+      return nil if !malformed && @malformed_names__cast.empty?
+
+      kept = Array.new(0) { "" }
+      @malformed_names__cast.each { |c| kept << c unless c == column }
+      kept << column if malformed
+      @malformed_names__cast = kept
+      nil
+    end
+
+    # Whether an attribute still holds what a malformed value was cast to:
+    # false once the plain writer (`post.held_on = date`) or a callback gave
+    # it a value.
+    def fallback_value__cast(column)
+      value = read_attribute(column.to_sym)
+      case value
+      when nil then true
+      when Hash then value.empty?
+      else false
+      end
+    end
+
+    # The decimal columns without a precision (one with a precision has a
+    # range validation, D73) whose changed value is not finite; the
+    # generated model overrides it.
+    # @api private
+    def non_finite_columns__cast = Model::NO_COLUMNS
+
+    # valid?'s last step: "is invalid" ("is not a number" in an
+    # exact_decimal column) for each malformed value, in place of messages
+    # such as "can't be blank" about the empty value it became.
+    def add_malformed_errors__cast
+      @malformed_names__cast.each do |column|
+        next unless fallback_value__cast(column)
+
+        key = Relation.exact_scale_of(self.class.table_name, column) >= 0 ? :not_a_number : :invalid
+        text = I18n.error_message(errors.model_key, column.to_sym, key, {}, "")
+        errors.replace_messages__cast(column.to_sym, text)
+        @malformed_rejected__cast = true
+      end
+      non_finite_columns__cast.each do |column|
+        text = I18n.error_message(errors.model_key, column.to_sym, :not_a_number, {}, "")
+        errors.replace_messages__cast(column.to_sym, text)
+        @malformed_rejected__cast = true
+      end
+      nil
+    end
+
+    # Whether the last valid? refused a malformed value, a nested child's
+    # included.
+    # @api private
+    def malformed_rejected__cast? = @malformed_rejected__cast
+
+    # @api private
+    def malformed_nested__cast!
+      @malformed_rejected__cast = true
+      nil
+    end
+
+    # save! / validate!'s exception.
+    def raise_invalid__cast
+      message = "Validation failed: #{errors.full_messages.join(", ")}"
+      raise MalformedInput, message if @malformed_rejected__cast
+
+      raise RecordInvalid, message
+    end
+
+    # A column whose cell was just written: readable, and what was assigned
+    # to it is settled.
+    # @api private
+    def cell_written__cast(column)
+      malformed_input__cast(column, false)
+      return nil if @unreadable_names__cast.empty?
+
+      kept = Array.new(0) { "" }
+      @unreadable_names__cast.each { |c| kept << c unless c == column }
+      @unreadable_names__cast = kept
+      nil
+    end
+
     def set_id(v)
       @id = v
       nil
@@ -1482,6 +1655,7 @@ module Cybertrain
     # @api public
     def valid?(context = nil)
       errors.clear
+      @malformed_rejected__cast = false
       run_callbacks("before_validation")
       ctx = context.nil? ? (new_record? ? :create : :update) : context
       # The table model's rules, then each STI subclass's (D164).
@@ -1493,6 +1667,7 @@ module Cybertrain
       end
       run_custom_validations(ctx)
       validate_nested__nested(ctx)
+      add_malformed_errors__cast
       errors.empty?
     end
 
@@ -1505,10 +1680,11 @@ module Cybertrain
     # {#valid?}, raising {RecordInvalid} instead of returning false.
     # @param context [Symbol, nil]
     # @return [true]
-    # @raise [RecordInvalid]
+    # @raise [RecordInvalid] a {MalformedInput} for a value that could not
+    #   be read
     # @api public
     def validate!(context = nil)
-      raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}" unless valid?(context)
+      raise_invalid__cast unless valid?(context)
 
       true
     end
@@ -1627,9 +1803,7 @@ module Cybertrain
     # @raise [RecordInvalid] when validation fails
     # @api public
     def save!(context: nil, validate: true)
-      unless save(context: context, validate: validate)
-        raise RecordInvalid, "Validation failed: #{errors.full_messages.join(", ")}"
-      end
+      raise_invalid__cast unless save(context: context, validate: validate)
 
       true
     end
@@ -1662,6 +1836,10 @@ module Cybertrain
     # @api public
     def increment(attr, by = 1)
       key = Key.string_of(attr).to_sym
+      if Relation.exact_scale_of(self.class.table_name, Key.string_of(attr)) >= 0
+        raise ArgumentError, "increment: #{key} is an exact_decimal column: assign the BigDecimal sum, or add in the " \
+                             "database with the relation's increment(:#{key}, by: amount)"
+      end
       value = read_attribute(key)
       case value
       when Integer then write_attribute(key, value + by)
@@ -1887,7 +2065,10 @@ module Cybertrain
         stale_unless_one__lock(written, lock, was, "touch")
       end
       # The written columns are what the database holds now.
-      names.each { |name| clear_attribute_change__dirty(name) }
+      names.each do |name|
+        clear_attribute_change__dirty(name)
+        cell_written__cast(name)
+      end
       true
     end
 
@@ -1981,6 +2162,8 @@ module Cybertrain
       id = @id
       found = Cybertrain::DB.with { |c| c.execute_models(sql, [id]) }
       raise RecordNotFound, "Couldn't find #{model_name} with id=#{id}" if found.empty?
+      @malformed_names__cast = Model::NO_COLUMNS
+      @unreadable_names__cast = Model::NO_COLUMNS
       load_row(found[0])
       @missing_columns = Model::NO_COLUMNS
       reset_association_caches
@@ -2077,6 +2260,10 @@ module Cybertrain
 
         out[k] = case v
                  when Time then Cast.iso8601(v)
+                 when Integer, Float then v
+                 # A BigDecimal as Rails writes it, a String: a JSON number
+                 # would lose digits in most readers (D187).
+                 when Numeric then v.to_s
                  else v
                  end
       end
@@ -2088,6 +2275,8 @@ module Cybertrain
         value = call_view_method(name.to_sym)
         out[name] = case value
                     when Time then Cast.iso8601(value)
+                    when Integer, Float then value
+                    when Numeric then value.to_s
                     else value
                     end
       end
@@ -2254,6 +2443,8 @@ module Cybertrain
     def update_with_callbacks
       run_callbacks("before_update")
       update_row
+      # `validate: false`: saved as it was cast.
+      @malformed_names__cast = Model::NO_COLUMNS
       changes_applied__dirty
       note_write__transaction("update")
       run_callbacks("after_update")
@@ -2311,6 +2502,7 @@ module Cybertrain
       end
       @id = new_id
       @persisted = true
+      @malformed_names__cast = Model::NO_COLUMNS
       nil
     end
 
@@ -2348,13 +2540,18 @@ module Cybertrain
         write_attribute(lock.to_sym, was + 1)
       end
       row = to_row
-      changed = partial ? changed_names__dirty(false) : pending
+      # An unreadable cell is written only when its attribute was changed,
+      # with partial updates off too: the reader's stand-in must not
+      # replace what is stored (D188).
+      unreadable = @unreadable_names__cast
+      changed = partial || !unreadable.empty? ? changed_names__dirty(false) : pending
       sets = Array.new(0) { "" }
       binds = row.values
       binds.clear
       row.each do |k, v|
         next if skipped.include?(k) || attribute_missing?(k)
         next if partial && !changed.include?(k)
+        next if unreadable.include?(k) && !changed.include?(k)
 
         sets << "#{Cybertrain::DB::Dialect.quote_ident(k)} = ?"
         binds << v
@@ -2374,6 +2571,7 @@ module Cybertrain
         end
         stale_unless_one__lock(written, lock, was, "update")
       end
+      changed.each { |k| cell_written__cast(k) } unless unreadable.empty?
       true
     end
 

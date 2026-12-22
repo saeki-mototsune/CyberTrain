@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
+source_sha256: 84cb304e1424f2e8a6f48a270468a48b09b0ad4327a9b4c137cc40e20759421c
 ---
 # 工作原理
 
@@ -29,6 +29,60 @@ source_sha256: 89ba846363a826f3003275de6657c72f21f3dde429ebb4537bffe6fb939713b2
 - `gen/tests.rb` 和 `gen/test/**`：把 `test/` 的所有测试合成一个程序，每个测试类改写成方法，`gen/test/data.rb` 中是表和夹具（[测试应用](testing.md#running-the-tests)）。
 
 `gen/` 要提交，而不是加入 gitignore：`spin build`/`spin test` 没有先运行生成的钩子，所以签入的输出必须已经是可以编译的代码。`cybertrain new` 写出的 CI 工作流运行 `spin run gen -- --check`：它什么也不写，列出每个过时的文件并失败，因此过时的生成代码无法合并。
+
+### 生成器读取什么
+
+gen 把应用的文件当作文本读取，从不运行它们。它在每个文件中寻找下表所列的声明；其余都是普通的 Ruby，由 Spinel 编译，gen 不去处理。注释、String、Regexp 或 heredoc 里的内容都不是声明。
+
+| 位置 | gen 读取的内容 | 能否跨多行 |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`、`after_action`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、concern 的 `include`，以及方法中的每个 `@x =`（包括多重赋值的每个目标） | 能，`include` 除外 |
+| `app/controllers/concerns`、`app/models/concerns` | 写有包含类声明的 `included do` 块、`class_methods do` 块以及方法 | 与类中相同 |
+| `app/models/*.rb` | 关联、`scope`、`enum`、`validates` 及其同类、`attribute` 和其他类层级的宏，以及不带参数的公开 `def` | 只有 `validates` 能 |
+| `app/models/current.rb` | `attribute` | 能 |
+| `app/helpers/**/*.rb` | 公开的 `def` 及其参数 | 参数列表能 |
+| `app/components/**/*.rb` | 类定义行（直接继承 `Cybertrain::Component` 或 `ApplicationComponent`）、公开的 `def`、`initialize` 的关键字和 `@x =` | 参数列表能 |
+| `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不能 |
+| `app/mailers/**/*.rb` | `default from:`、`layout`、公开的 `def` 和 `@x =` | 不能 |
+| `app/mailboxes/**/*.rb` | 顶层类中缩进两个空格的 `routing`、`before_processing`、`after_processing` | 不能 |
+
+声明这样书写：
+
+- 在类层级从单独一行的开头写起：不能写在 `;` 之后、`class` 那一行上，也不能写在 `each` 的块里。后面可以带注释。
+- 名称直接写成 Symbol：不能用 String、常量、`*NAMES` 或 `%i[...]` 代替。`validates` 也接受这些写法，但 gen 需要属性名的情况（`uniqueness:`、`confirmation:`、`acceptance:`）除外。
+- 在表中允许的地方，以逗号结尾或让括号保持打开，就可以续到下一行。
+- 周围的代码按通常方式缩进。类、模块或方法，gen 以与开始那一行缩进相同的第一个 `end` 作为结尾。
+- 一个文件只放一个控制器、一个组件或一个模型；模型直接放在 `app/models` 中，不放在它下面的目录里。不含声明的类可以放在同一个文件中。
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # 后面可以带注释
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+遇到其他写法的声明，`spin run gen` 会停下，指出它在哪里以及应该怎么写：
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+有些 Ruby 是合法的，但含义超出了 gen 能看到的范围。下列情况不会报告：
+
+- `if` 里面的声明，或后面带 `if` 的声明，无论条件如何都会被读取。
+- `def` 之后的 `private :name` 不会对视图隐藏该方法；`private def name` 或写在上面一行的 `private` 会。
+- 不经过对 `@x` 的赋值而设置的实例变量（`instance_variable_set`、`attr_writer`）不会传到视图。
+- 在你自己的类方法中调用 `helper_method` 或 `layout` 不起任何作用。
 
 ## 子系统
 

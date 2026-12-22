@@ -160,6 +160,9 @@ module Cybertrain
             else
               "DECIMAL(#{precision})"
             end
+          when :exact_decimal
+            raise ArgumentError, "#{name}: exact_decimal columns are SQLite only (docs/design.md D187); " \
+                                 "keep the amount in a t.bigint of minor units on MySQL"
           when :json then "JSON"
           when :boolean then "TINYINT(1)"
           when :datetime then "DATETIME(6)"

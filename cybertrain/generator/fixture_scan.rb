@@ -282,7 +282,7 @@ module Cybertrain
           elsif !k.entry_null && !FixtureScan.enum_named(info, name).nil?
             literal = FixtureScan.enum_literal(path, k, table.name, FixtureScan.enum_named(info, name))
           else
-            literal = FixtureScan.sql_literal(path, k, table.name, column.type) unless k.entry_null
+            literal = FixtureScan.column_literal(path, k, table.name, column) unless k.entry_null
             if !k.entry_null && FixtureScan.encrypts_column?(info, name)
               # Checked as the column's type above; bound at load time to
               # its payload (Test::Database, D110).
@@ -331,6 +331,21 @@ module Cybertrain
           i += 1
         end
         nil
+      end
+
+      # sql_literal, and for an exact_decimal column the count it stores
+      # (docs/design.md D187): a value of more places than the scale, or
+      # past the precision, is refused.
+      def self.column_literal(path, key, table_name, column)
+        return FixtureScan.sql_literal(path, key, table_name, column.type) unless column.type == :exact_decimal
+
+        text = key.entry_text
+        d = FixtureScan.number_text?(text) ? DecimalUnits.digits_of(text) : nil
+        what = "a number of at most #{column.precision} digits, #{column.scale} of them decimal places"
+        fits = !d.nil? && DecimalUnits.fits?(d, column.scale)
+        n = d.nil? ? 0 : DecimalUnits.units_of(d, column.scale, :half)
+        FixtureScan.refuse_type(path, key, table_name, what) unless fits && n.abs.to_s.size <= column.precision
+        n.to_s
       end
 
       # The SQL literal for a value of a column of `type`.

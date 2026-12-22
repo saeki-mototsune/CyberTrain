@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 1dbd51bd042759de9156cd3faebd4aff046af44081c1c35f3824955f9bcfa860
 ---
 # Mise à jour
 
@@ -182,6 +182,75 @@ Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compa
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
 
 ## De 0.6 à 0.7
+
+### Depuis 0.6&nbsp;: modèles et base de données
+
+Une valeur qu’une colonne `date`, `datetime` ou `json` ne sait pas lire fait
+désormais refuser l’enregistrement avec «&nbsp;is invalid&nbsp;»
+([Valeurs malformées et valeurs vides](models.md#malformed-and-empty-values)).
+0.6 stockait NULL pour une date ou une heure malformée et `{}` pour du JSON
+malformé, par-dessus la valeur de la ligne. Les valeurs vides (nil, `""`)
+gardent leur sens. À vérifier&nbsp;:
+
+1. Les formulaires et clients d’API qui envoient un autre format
+   (`05/10/2026`), une Time affectée à une colonne date ou une Date à une
+   colonne datetime&nbsp;: `save` renvoie désormais false, et `save!` et
+   `create!` lèvent `Cybertrain::MalformedInput`, une `RecordInvalid`. Vos
+   tests les trouvent. Pour garder le résultat de 0.6 sur un attribut,
+   convertissez d’abord la valeur (`Cast.time_or_nil` et `Cast.hash_or_nil`
+   font de même pour les deux autres types)&nbsp;:
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. Les tests qui attendent «&nbsp;can't be blank&nbsp;» pour une date NOT NULL
+   ayant reçu un texte qui n’est pas une date&nbsp;: le message est désormais
+   «&nbsp;is invalid&nbsp;». Pour une valeur vide, il ne change pas.
+3. Une colonne decimal sans précision refuse Infinity et NaN avec «&nbsp;is not
+   a number&nbsp;».
+
+Une colonne datetime lit désormais un texte sans secondes (`2026-10-05T09:00`,
+ce qu’un navigateur envoie pour une minute entière) et une date seule&nbsp;;
+0.6 stockait NULL pour les deux.
+
+Les cellules stockées illisibles se lisent comme avant, et sont désormais
+journalisées une fois par colonne sur une ligne `WARN`. Pour les trouver
+toutes, sur SQLite, une requête par colonne date et json&nbsp;:
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+`save` ne remplace plus une telle cellule quand les mises à jour partielles
+sont désactivées (`Cybertrain::Model.partial_updates = false`), et écrire une
+clé `store_accessor` par-dessus un texte json qui n’est pas un objet est
+refusé&nbsp;; 0.6 remplaçait le texte.
+
+### Depuis 0.6&nbsp;: les déclarations que gen refuse
+
+`spin run gen` s’arrête désormais, avec le fichier et la ligne, à une déclaration
+qu’il ne sait pas lire&nbsp;; 0.6 en sautait beaucoup en silence, si bien que le
+callback, le scope ou l’association manquait dans `gen/`. Le message dit quoi
+écrire, et les formes acceptées sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
+Celles qu’une application a le plus de chances de contenir&nbsp;:
+
+- un nom donné comme String, constante ou `%i[...]` (`helper_method "page"`)&nbsp;;
+- une deuxième déclaration après un `;`, ou une déclaration dans un bloc
+  `each`&nbsp;;
+- `include(Gate)` ou `include Gate if ...` d’un concern, `included { ... }` et
+  `module ClassMethods` dans un concern&nbsp;;
+- un deuxième contrôleur, composant ou modèle avec des déclarations dans un même
+  fichier, et un modèle avec des déclarations dans un répertoire sous
+  `app/models`&nbsp;;
+- une déclaration sous un `end` dont l’indentation n’est pas celle de la ligne
+  ouvrante.
+
+Une déclaration que 0.6 perdait prend effet dès qu’elle est écrite de façon que
+gen la lise&nbsp;: regardez le diff de `gen/`. Deux lectures ont changé sans
+message. Un `@x = 1` dans une String, un commentaire ou un heredoc n’est plus une
+variable de vue, et chaque variable de `@a, (@b, @c) = ...` en est une.
 
 ### Depuis 0.6&nbsp;: rapports d’erreur
 

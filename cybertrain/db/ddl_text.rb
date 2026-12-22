@@ -26,6 +26,7 @@ module Cybertrain
             found = true
             case op.kind
             when :change_column
+              check_exact_change(table.name, c, op)
               result.add_column(Cybertrain::Schema::Column.new(c.name, op.type, op.null, op.default, op.limit,
                                                                op.precision, op.scale))
             when :change_column_default
@@ -64,6 +65,19 @@ module Cybertrain
           raise ArgumentError, message
         end
         result
+      end
+
+      # Raises for a change_column that would copy an exact_decimal's
+      # counts into a column that reads them as something else, or the
+      # other way round (19.99 is stored as 1999; docs/design.md D187).
+      def self.check_exact_change(table_name, column, op)
+        return nil unless column.type == :exact_decimal || op.type == :exact_decimal
+        return nil if column.type == op.type && column.scale == op.scale
+
+        message = "change_column: #{table_name}.#{column.name} cannot be changed in place from #{column.type} to " \
+                  "#{op.type}: an exact_decimal is stored as a count of its last decimal place. Add a new " \
+                  "column, fill it with an UPDATE and remove the old one (guide: models, \"Exact decimals\")"
+        raise ArgumentError, message
       end
 
       # The ON DELETE clause for a foreign key's action, with its leading

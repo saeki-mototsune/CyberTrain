@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
+source_sha256: 1dbd51bd042759de9156cd3faebd4aff046af44081c1c35f3824955f9bcfa860
 ---
 # アップグレード
 
@@ -159,6 +159,42 @@ cybertrain build
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
 
 ## 0.6 から 0.7 へ
+
+### 0.6 から：モデルとデータベース
+
+`date`、`datetime`、`json` のカラムが読めない値は、「is invalid」で保存を拒むようになりました（[不正な値と空の値](models.md#malformed-and-empty-values)）。0.6 は、不正な日付や時刻には NULL を、不正な JSON には `{}` を、行が持っていた値の上に保存していました。空の値（nil、`""`）の意味は変わりません。確かめること：
+
+1. 別の形式（`05/10/2026`）を送るフォームや API クライアント、date カラムへの Time の代入、datetime カラムへの Date の代入：`save` は false を返し、`save!` と `create!` は `RecordInvalid` の一種である `Cybertrain::MalformedInput` を出します。テストで見つかります。ある属性だけ 0.6 の結果を保つには、先に値を変換します（ほかの 2 つの型には `Cast.time_or_nil` と `Cast.hash_or_nil` が同じ働きをします）：
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. 日付でないテキストを渡した NOT NULL の日付に「can't be blank」を期待するテスト：メッセージは「is invalid」になりました。空の値のときは変わりません。
+3. precision のない decimal カラムは、Infinity と NaN を「is not a number」で拒みます。
+
+datetime カラムは、秒のないテキスト（`2026-10-05T09:00`。ちょうどの分のときにブラウザーが送る形）と日付だけのテキストを読むようになりました。0.6 はどちらにも NULL を保存していました。
+
+読めない保存済みのセルは、これまでと同じように読まれ、カラムごとに 1 回 `WARN` の行がログに出るようになりました。SQLite ですべて見つけるには、date と json のカラムごとに問い合わせます：
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+部分更新を切っていても（`Cybertrain::Model.partial_updates = false`）、`save` はそのようなセルを置き換えなくなりました。オブジェクトでない json テキストの上に `store_accessor` のキーを書くことは拒まれます。0.6 はテキストを置き換えていました。
+
+### 0.6 から：gen が拒否する宣言
+
+`spin run gen` は、読めない宣言があるとファイルと行を示して止まるようになりました。0.6 はその多くを黙って読み飛ばしていたので、コールバック、スコープ、関連付けが `gen/` から抜けていました。どう書くかはメッセージが示し、受け付ける書き方は[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)にあります。アプリケーションにありそうなものは次のとおりです：
+
+- String、定数、`%i[...]` で書いた名前（`helper_method "page"`）
+- `;` のあとの 2 つ目の宣言、`each` のブロックの中の宣言
+- コンサーンの `include(Gate)` や `include Gate if ...`、コンサーンの中の `included { ... }` と `module ClassMethods`
+- 1 つのファイルにある、宣言を持つ 2 つ目のコントローラー、コンポーネント、モデルと、`app/models` の下のディレクトリにある、宣言を持つモデル
+- 開いた行と字下げが合わない `end` より下にある宣言
+
+0.6 が落としていた宣言は、gen が読める形に直すと効くようになります。`gen/` の差分を確かめてください。メッセージなしに変わった読み方が 2 つあります。String、コメント、ヒアドキュメントの中の `@x = 1` はビューの変数でなくなり、`@a, (@b, @c) = ...` の変数はすべてビューの変数になりました。
 
 ### 0.6 から：エラー報告
 

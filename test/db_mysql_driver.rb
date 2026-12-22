@@ -270,6 +270,16 @@ test "the adapter's binds: a DB::Blob as the driver's Blob, a Time as UTC text, 
   assert_equal [7, 1.5, "s"], [wire[5], wire[6], wire[7]]
 end
 
+# The driver answers a DECIMAL as a Float, and the server compares a text
+# parameter with one as doubles, so the column is refused until both are
+# dealt with (docs/design.md D187).
+test "an exact_decimal column is refused by the MySQL DDL" do
+  message = assert_raises("ArgumentError") do
+    DB::MySQL::DDL.column_sql("total", :exact_decimal, false, nil, 0, 18, 2)
+  end
+  assert_includes message, "total: exact_decimal columns are SQLite only"
+end
+
 Cybertrain::Test.run!
 
 # cybertrain-test: standalone -- its ScriptedConnection subclasses the MySQL DB::Connection, whose initialize the SQLite driver other tests load redefines (D143)

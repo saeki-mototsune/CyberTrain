@@ -328,6 +328,7 @@ class Casting < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "film_id"
       @film_id = @film_id__was

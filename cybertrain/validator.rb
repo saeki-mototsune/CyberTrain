@@ -1,4 +1,5 @@
 require "cybertrain/cast"
+require "cybertrain/decimal_units"
 require "cybertrain/i18n"
 
 module Cybertrain
@@ -726,7 +727,12 @@ module Cybertrain
     # Times), UNORDERED when a number is NaN (every comparison false, as
     # Ruby's), nil when they do not compare. Integers compare as Integers,
     # never through Float (two large ones stay apart).
+    # A BigDecimal (an exact_decimal attribute) compares with any number by
+    # the decimal digits of both (D187).
     def self.compare(a, b)
+      return DecimalUnits.compare_digits(a, b) if DecimalUnits.other_number?(a) && !b.nil? && Validator.number?(b)
+      return DecimalUnits.compare_digits(a, b) if DecimalUnits.other_number?(b) && !a.nil? && Validator.number?(a)
+
       case a
       when Time
         case b
@@ -763,6 +769,14 @@ module Cybertrain
       nil
     end
 
+    # An Integer, a Float or a BigDecimal.
+    def self.number?(value)
+      case value
+      when Integer, Float then true
+      else DecimalUnits.other_number?(value)
+      end
+    end
+
     # compare's answer for NaN: only other_than passes against it.
     UNORDERED = 2
 
@@ -784,6 +798,7 @@ module Cybertrain
       when Date then "Date"
       when true then "true"
       when false then "false"
+      when Numeric then "BigDecimal"
       else "Object"
       end
     end
@@ -807,7 +822,7 @@ module Cybertrain
         case value
         when Integer then number = value.to_f
         when Float then number = value
-        else return false
+        else return DecimalUnits.other_number?(value) && exact_listed?(value)
         end
         return false if @range_has_min && number < @range_min.to_f
         return false if @range_has_max && @range_exclusive && number >= @range_max.to_f
@@ -828,6 +843,15 @@ module Cybertrain
         end
       end
       false
+    end
+
+    # listed? of a BigDecimal in a Range, by its decimal digits.
+    def exact_listed?(value)
+      return false if @range_has_min && DecimalUnits.compare_digits(value, @range_min) == -1
+      return true unless @range_has_max
+
+      order = DecimalUnits.compare_digits(value, @range_max)
+      @range_exclusive ? order == -1 : order != 1
     end
 
     # with: must match and without: must not, on the value as a String; a
@@ -860,6 +884,8 @@ module Cybertrain
     # number (" 12 ", "-3", "1.5e2"); only_integer takes an Integer or an
     # integer String ("12", "-3"), so a Float fails it as Rails' does.
     def check_number(record, value)
+      return check_exact_number(record, value) if DecimalUnits.other_number?(value)
+
       unless Validator.numeric?(value)
         add_message(record, :not_a_number)
         return nil
@@ -889,6 +915,41 @@ module Cybertrain
       add_message(record, :other_than, { count_text: @limit_texts[:other_than] }) if !limit.nil? && number == limit
       nil
     end
+
+    # check_number of a BigDecimal (an exact_decimal attribute, D187): each
+    # limit is compared by its decimal text, so none is rounded to a Float.
+    # A NaN or an Infinity is not a number.
+    def check_exact_number(record, value)
+      d = DecimalUnits.digits_of(value)
+      if d.nil?
+        add_message(record, :not_a_number)
+        return nil
+      end
+      if @only_integer && !DecimalUnits.fits?(d, 0)
+        add_message(record, :not_an_integer)
+        return nil
+      end
+      NUMBER_LIMITS.each do |check|
+        next unless @limit_texts.key?(check)
+
+        text = @limit_texts[check]
+        order = DecimalUnits.compare_digits(value, text)
+        failed = case check
+                 when :greater_than then order != 1
+                 when :greater_than_or_equal_to then order == -1
+                 when :equal_to then order != 0
+                 when :less_than then order != -1
+                 when :less_than_or_equal_to then order == 1
+                 else order == 0
+                 end
+        add_message(record, check, { count_text: text }) if failed
+      end
+      nil
+    end
+
+    # The limits in the order check_number tests them.
+    NUMBER_LIMITS = [:greater_than, :greater_than_or_equal_to, :equal_to, :less_than, :less_than_or_equal_to,
+                     :other_than].freeze
 
     def self.numeric?(value)
       case value
