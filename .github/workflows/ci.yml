@@ -93,8 +93,7 @@ on:
       - "script/spin_package_path.rb"
       - "script/preview-e2e"
       - "script/test-mysql"
-  # For a merge queue on main, which is not turned on (docs/design.md, D34,
-  # the status of 2026-11-11, has what turning it on takes): the queue waits
+  # For a merge queue on main, which is not turned on: the queue waits
   # for the required checks on a `merge_group` event, and a workflow without
   # this trigger never reports there. `merge_group` takes no `paths`, so
   # every group starts this workflow and the `changes` job skips the jobs
@@ -129,11 +128,7 @@ env:
 
 # Every job has a timeout-minutes, so that a hung compile or a server that
 # never answers ends the job instead of running to GitHub's limit of six
-# hours. Each is roughly twice the longest the job was seen to take, or more; the
-# measurements are in docs/design.md (D34, the statuses of 2026-11-11 and
-# 2026-11-23). The jobs split on 2026-11-23 (framework-tests in ten,
-# framework-tests-macos, e2e, e2e-macos) have provisional limits, set from
-# the time each is expected to take, until their first runs are read.
+# hours. Each is roughly twice the longest the job was seen to take, or more.
 # Raise a limit when the suite has grown into it, not when one run was slow.
 # Every job should end within 30 minutes.
 jobs:
@@ -781,7 +776,7 @@ jobs:
   #   test-command script/test-command-e2e (`cybertrain test`'s filters,
   #                failures and exits on test/fixtures/test_app, two
   #                compiles: the failing and the telemetry test share the
-  #                second since 2026-11-24), then the framework as a git
+  #                second), then the framework as a git
   #                dependency (the step below, this workflow's alone).
   #                About 12 minutes.
   #   blog         examples/blog: gen/ fresh, its tests, gen --check. About
@@ -790,8 +785,7 @@ jobs:
   #                test` always does: gen writes one small method per test,
   #                so no C function holds every test (6m09s for the whole
   #                leg locally, 4 cores, 7033, where one run_case holding
-  #                them all took gcc 31 minutes; docs/design.md, D34, the
-  #                statuses of 2026-11-24).
+  #                them all took gcc 31 minutes).
   #   chat         examples/chat, the group chat, as blog: gen/ fresh, its
   #                tests, gen --check.
   #
