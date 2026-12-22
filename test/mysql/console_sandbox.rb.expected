@@ -1,0 +1,5 @@
+ok   writes and nested transactions are rolled back at the end
+ok   what MySQL would commit the transaction at is refused
+ok   after the server ended the session nothing is written
+ok   after a deadlock rolled it back nothing is written
+4 tests, 60 assertions, 0 failures

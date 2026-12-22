@@ -36,6 +36,11 @@ module Cybertrain
     # The lines printed before IRB's first prompt.
     def self.irb_banner_text(config)
       text = +""
+      if DB.sandbox?
+        text << "Cybertrain console (#{config.env}, sandbox, Ruby on Fluxpinel). exit or Ctrl-D quits.\n"
+        text << SANDBOX_NOTE
+        return text
+      end
       if config.production?
         text << "WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).\n"
         text << "Writes are real: a create, update or destroy changes data at once.\n"

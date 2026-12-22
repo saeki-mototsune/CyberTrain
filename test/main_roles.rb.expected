@@ -10,7 +10,7 @@ Usage:
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
   ./blog jobs COMMAND      list [STATE] | retry ID | retry --all | discard ID | delete ID
                            prune [--before DAYS]
-  ./blog console           evaluate expressions over the models (help inside)
+  ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
   ./blog help
