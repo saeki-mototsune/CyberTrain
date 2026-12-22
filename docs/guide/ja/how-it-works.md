@@ -1,5 +1,5 @@
 ---
-source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
+source_sha256: 044531663e79df0fefeda9157ee30d477f72987570f0927d5e764fa21a3d3fce
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -32,7 +32,7 @@ description: "CyberTrain のアプリがどうビルドされ動くか。ビル�
 
 ## サブシステム
 
-Spinel は、プログラムが require したすべてのファイルのすべてのメソッドを、呼ばれるかどうかにかかわらずコンパイルし、プログラム全体の解析がどのビルドでも大部分を占めます。そのため、アプリが使わないかもしれないフレームワークの部分は分かれていて、Rails の `config/application.rb` が railtie を並べるように、`bin/<app>.rb` が使うものを指定します：
+Spinel は、プログラムが require したすべてのファイルを解析し、このプログラム全体の解析がどのビルドでも大部分を占めます。そのため、アプリが使わないかもしれないフレームワークの部分は分かれていて、Rails の `config/application.rb` が railtie を並べるように、`bin/<app>.rb` が使うものを指定します：
 
 | 行 | 読み込むもの |
 | --- | --- |
@@ -158,7 +158,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | minitest / RSpec | Rails 流のテストクラス（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）とフィクスチャ。`spin run gen` がそれらを 1 つのプログラムに書き換え、`cybertrain test` がコンパイルして実行する。リフレクションに基づくランナーは AOT では動かない（[アプリをテストする](testing.md)） |
 | 例外時の完全なバックトレース | クラス、メッセージ、raise した箇所（`file:line:in 'Class#method'`）、リクエスト行、テンプレート名と行 — Spinel のリリースビルドが残すのは raise した箇所のフレームだけで、組み込みメソッド自身のエラー（`nil.foo`）には何も残らない |
 | `def new` | `def new_action`：ルート `GET /posts/new` とビュー `new.html.erb` の名前はそのままで、メソッドの名前だけが変わる |
-| `before_action { do_thing }`（暗黙の `self`） | `before_action { \|c\| c.do_thing }` — 保存したブロックに対する `instance_exec` がないので、コールバックはコントローラーやレコードを明示的に受け取る |
+| `before_action { do_thing }`（暗黙の `self`） | `before_action { \|c\| c.do_thing }` — コールバックはコントローラーやレコードを明示的に受け取る。Spinel では、保存したブロックを `instance_exec` で実行すると、その中の `@x` がエラーも出さずに nil になる |
 | `skip_before_action :x` | 名前付きの before コールバックについては同じ（ブロックのコールバックにはスキップする名前がない）。名前付きの after コールバックには `skip_after_action :x` |
 | 実行時に include される `ActiveSupport::Concern` | `app/controllers/concerns` と `app/models/concerns` のコンサーンを、`spin run gen` が include するクラスに展開する。`include` はコンサーンを指し、モデルのコンサーンの `class_methods` のメソッド名は、そのモデルのスコープや、どのモデルにもあるクラスメソッドと同じにできない（[コンサーン](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end` — ネストしたブロックはマッパーを明示的に受け取る |
@@ -172,7 +172,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | 多くのデータベースアダプター | FFI による SQLite か、フレームワーク自身のクライアントによる MySQL 8.0。ビルドごとに 1 つで、`bin/NAME.rb` が require するエントリーで選ばれる（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` はブロックの値を返す。`raise ActiveRecord::Rollback`。`requires_new: true` のセーブポイント | 同じ。`Cybertrain::DB::Rollback` を使い、ブロックには接続が渡される（[トランザクション](models.md#transactions)） |
 | `has_many :through`、enum、STI、ポリモーフィック関連 | STI はテーブルの `type` カラムで見分けるモデルのサブクラス（[単一テーブル継承](associations.md#single-table-inheritance)）。enum は `enum :role, %i[...]` で、Rails のオプションが使える（[列挙型](models.md#enums)）。`has_many`、`has_one`、`belongs_to` は外部キーか一行の宣言から作られ、`dependent:`、`counter_cache:`、中間モデルを通して書き込める一段の `has_many ... through:` と読み取りの `has_one ... through:`、`delegated_type`、ポリモーフィックな `belongs_to ... polymorphic: true` と `has_many ... as:`、入れ子の `includes` がある（[関連付け](associations.md)） |
-| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | Spinel のメソッドは戻り値の型がひとつなので、型付きの版になる：`pluck_int` とその仲間、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`。Time の範囲は `where_between`（[`where` を超えるクエリ](models.md#querying-beyond-where)） |
+| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 型付きの版になる：`pluck_int` とその仲間、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`。Time の範囲は `where_between`（[`where` を超えるクエリ](models.md#querying-beyond-where)） |
 | 任意のカラム名。関連付けが `errors` を覆い隠せる | ASCII の識別子のみ。フレームワークのメソッドや Ruby のキーワードと同じ名前のカラムは `<column>_column` として生成され、衝突する関連付けは代わりの名前で生成される（[カラム名](models.md#column-names)） |
 | `order("lower(title)")`、`order("posts.title")`、`order(params[:sort])` | `order` は `column [ASC\|DESC]` のリストだけを受け取る。リクエストのデータは許可リストを通し、生の SQL は `order_sql` を通す（[並び順](models.md#ordering)）。形式の壊れたパラメーターや深くネストしたパラメーターは 400（[クエリ文字列とボディ](requests.md#query-strings-and-bodies)） |
 | ERB はメソッドにコンパイルされる。どんなオブジェクトの、どんなメソッドでも呼べる | 固定の文法とディスパッチテーブルに対して解釈される（[テンプレート言語](template-language.md)） |
@@ -182,7 +182,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` は同じ形に加えてサインアップのページを書き出す。パスワードには PBKDF2-HMAC-SHA256 を使う（bcrypt は C ライブラリを必要とし、macOS の `String#crypt` には bcrypt がない）。パスワードリセット、確認、ロックアウト、ログインしたままにする機能も、Devise が加えるように生成される（[認証](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | Rails のテーブルとディスク配置の上の `has_one_attached` / `has_many_attached`。保存先はディスクか S3 互換のバケットで、バリアントやダイレクトアップロードはない（[添付ファイル](attachments.md#attached-files)）。または `cybertrain generate attachment` が 5 つの `cover_*` カラムとアプリが所有するモデルのメソッドを書き、`send_blob` で配信する（[カバー画像を追加する](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | Rails の `action_text_rich_texts` テーブル上の `has_rich_text`。`f.rich_text_area` とインポートマップから読み込む Trix を使い、表示時にサニタイズする。埋め込み添付はない（[リッチテキスト](attachments.md#rich-text)） |
-| `Net::HTTP`、Faraday | Webhook や API には `Cybertrain::HttpClient`：すべての待ちに上限があり、公開されていない宛先はデフォルトで拒否され、リダイレクトは求められたときだけ、ストリーミングと gzip のレスポンス、Server-Sent Events のパーサーがあり、keep-alive は求められたときだけ（[外向きの HTTP](external-services.md#outbound-http) を参照）。Spinel の `Net::HTTP` は、相手が止まるとサーバー全体を止めてしまう |
+| `Net::HTTP`、Faraday | Webhook や API には `Cybertrain::HttpClient`：すべての待ちに上限があり、公開されていない宛先はデフォルトで拒否され、リダイレクトは求められたときだけ、ストリーミングと gzip のレスポンス、Server-Sent Events のパーサーがあり、keep-alive は求められたときだけ（[外向きの HTTP](external-services.md#outbound-http) を参照）。`Net::HTTP` もコンパイルできるが、リクエスト全体の上限はない |
 | Action Mailer（`deliver_later`、メーラークラス、ビュー） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` はプレーンテキスト、またはパーシャルからレンダーした HTML の部分（`Views.render_mail`）を持つ `multipart/alternative` を SMTP で送る（STARTTLS、暗黙の TLS、またはループバックへの平文。AUTH PLAIN。すべての待ちに上限がある）。`Mailer.deliver_later` は組み込みのジョブから送る。メーラークラス（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、ビュー `user_mailer/welcome.html.erb` と `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）が `gen/mailers.rb` を通して使え、アクションは、ジョブの中ではなく、呼ばれたときに実行されてレンダーされる。メソッドが `Cybertrain::MailMessage` を返すモジュールも使え、生成される `PasswordsMailer` がその例。添付ファイルとインライン添付（`multipart/mixed`、`multipart/related`）がある。`cc:`、`bcc:`、`reply_to:`、表示名、インターセプター、プレビューがある（[メーラークラス](external-services.md#mailer-classes)と[Cc、Bcc、表示名、インターセプター、プレビュー](external-services.md#cc-bcc-display-names-interceptors-and-previews)を参照） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base` に Regexp、String、`all:` のルーティング。mailbox は `process`、`before_processing` / `after_processing`、`bounce_with`。Rails の relay ingress とテーブル。lambda のルーティング、サービスごとの ingress、incineration はない（[メールを受け取る](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、定期タスク、Mission Control | `app/jobs` のジョブクラス（`< Cybertrain::Job::Base`、JSON の値の Hash を受け取る `perform(args)`、`perform_later`、`retry_on`、`discard_on`、キー付きの `limits_concurrency`）、短い形の `Job.handle(kind)`。タイムゾーンとデータベースに保存される時刻表を持つ `Scheduler.every` と `Scheduler.cron`。ジョブページ（ルートの `jobs_page`）と `./<app> jobs`。サーバーか `./<app> worker` のプロセスで、プロセスあたり `job_threads` 本のスレッド。少なくとも 1 回の配信（[バックグラウンド処理](background-and-operations.md#background-work)） |

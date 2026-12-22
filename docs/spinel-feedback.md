@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what it did on each build tried, what is asked of
 Spinel, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BC so far; the
-next is BD) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BE so far; the next
+is BF) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -18,20 +18,20 @@ code are the authority, and the "What CyberTrain does" columns here are a
 summary for a reader upstream, as of their section's date. For what Spinel
 does on a build, this document is the authority, and NOTES points here.
 
-The present pin is 2026.12.04.16712 (`Cybertrain::SPINEL_TAG` since
-CyberTrain 0.5.0; 2026.11.30.7038 was pinned on 2026-11-30, between
-releases). This document was last brought up to date on 2026.11.27.7037,
-the pin from 0.4.3: only the five programs named in its bullet below were
-run on that one; nothing in this document was re-checked on 2026.11.30.7038
-or 2026.12.04.16712, and "Status by rule" has no table for any of the
-three.
+The present pin is 2026.12.21.20492 (`Cybertrain::SPINEL_TAG` since
+2026-12-21). This document was last brought up to date on it, on
+2026-12-22: "Status by rule", "On 2026.12.21.20492", and the register rows
+that name it. The table before that one is of 2026.11.15.7033: only the
+five programs named in its bullet below were run on 2026.11.27.7037, and
+nothing here was re-checked on 2026.11.30.7038 or 2026.12.04.16712.
 
 "The pin" means 2026.11.15.7033, the pin from 2026-11-15 to 2026-11-23,
 in three places: "Item register", the "On 2026.11.15.7033" table of
 "Status by rule" and "Written up on 2026-11-21". A register row that says
 "on the pin" gives what was seen on 2026.11.15.7033 and was not re-checked
 on 2026.11.27.7037, unless the row names 2026.11.27.7037 itself (AT, AU,
-AV, AW and AY do). Everywhere else "the pin" is the pin of the time the
+AV, AW and AY do). A state that begins "On 2026.12.21.20492:" is the newest,
+and what follows "Before:" in it is the state it replaced. Everywhere else "the pin" is the pin of the time the
 passage was written, and for everything written from 2026-11-04 to
 2026-11-20 that is 2026.11.04.7026, the passages dated 2026-11-15 to
 2026-11-20 included: the pin moved on 2026-11-15, but the runs those
@@ -177,6 +177,18 @@ These builds are covered, and the source of one more was read:
   does not, AM is documented behaviour, and AQ and BA are still there.
   CyberTrain was not
   built with it.
+- **2026.12.21.20492** (f649a5507), the fork's release tag CyberTrain
+  pins since 2026-12-21 (saeki-mototsune/cybertrain#439). On 2026-12-22,
+  on Linux x86_64 (gcc 13.3.0, `-O 0`) beside CRuby 3.3.6, the saved
+  programs under spikes/ that need nothing else on the load path were run,
+  with small programs for what the documents say of Spinel and three that
+  load the framework: "Status by rule", "On 2026.12.21.20492". The
+  previous pin was not built as a control, so a pass there says how this
+  build behaves and not which build changed it.
+- **matz/spinel master e4afaf5d4** (2026-12-22), built from source and run
+  beside 2026.12.21.20492 on the same programs, except those that load the
+  framework: nothing differed between the two. CyberTrain was not built
+  with it.
 
 2026.11.04.7026, the pin at the time, was used once more on 2026-11-13,
 for the inventory below: forty small programs built with it on Linux x86_64
@@ -270,7 +282,13 @@ AV, AW and AY, whose rows name it. A row that says "Sent" names the pull
 request this project sent and matz/spinel merged (brought up to date on
 2026-11-27); every one of them is in 2026.11.15.7033.
 
-| Item | Kind | Rules | State on 2026.11.15.7033 (not re-checked on 2026.11.27.7037 unless the row says so) | Closed by |
+On 2026-12-22 the rows whose state changed, or had not been known on a
+recent pin, got the state on 2026.12.21.20492 in front. The other rows
+that name a program of rechecks/ or of rechecks/2026.11.15.7033/ were
+re-run too, except AH, BA and M's under a pty, and still print what the
+row says; the table "On 2026.12.21.20492" lists them. Nothing was closed.
+
+| Item | Kind | Rules | State on 2026.11.15.7033, unless the row names a newer build | Closed by |
 | --- | --- | --- | --- | --- |
 | 1 | constraint | 58, 65 | settled: accepted on 2026-10-28 ("Accepted as Spinel constraints"); not re-checked on the pin |  |
 | 2 | bug | 56 | closed; the callers' `x.to_s` stays as rule 56's guidance for speed | 2026.10.27.7020: `Html.escape`'s `case` is dropped; 106 of 106 tests and examples/blog pass without it |
@@ -293,9 +311,9 @@ request this project sent and matz/spinel merged (brought up to date on
 | K | bug | 78 | passes on the pin, workaround kept (status 78) |  |
 | L | constraint | 22 | settled: documented upstream (da4485a5) |  |
 | M | bug | 83 | passes on the pin, workaround kept (status 83) |  |
-| N | bug |  | not re-checked on the pin (last: fails on 2026.11.04.7026; fixed on matz/spinel master, #11184 and #11219); no workaround in the framework (Daicho's `n.to_i`) |  |
-| O | bug | 72 | not re-checked on the pin (last: `connect_timeout:` ignored on 2026.11.04.7026, 2026-11-19; fixed on matz/spinel master, #11183) |  |
-| P | bug |  | not re-checked on the pin (last: does not return on 2026.11.04.7026; fixed on matz/spinel master, dcc46945c) |  |
+| N | bug |  | On 2026.12.21.20492: its program prints CRuby's result; no workaround in the framework (Daicho's `n.to_i`). Before: not re-checked on the pin (last: fails on 2026.11.04.7026; fixed on matz/spinel master, #11184 and #11219); no workaround in the framework (Daicho's `n.to_i`) |  |
+| O | bug | 72 | On 2026.12.21.20492: `connect_timeout:` raises IO::TimeoutError when the time is up; the framework still connects with `connect_nonblock`, which it needs for its deadline under both runtimes. Before: not re-checked on the pin (last: `connect_timeout:` ignored on 2026.11.04.7026, 2026-11-19; fixed on matz/spinel master, #11183) |  |
+| P | bug |  | On 2026.12.21.20492: a peer that accepts and never answers the handshake, or stops during a read, ends in the timeout set, and other threads run meanwhile at `SPINEL_WORKERS=1`. Before: not re-checked on the pin (last: does not return on 2026.11.04.7026; fixed on matz/spinel master, dcc46945c) |  |
 | Q | bug | 86 | passes on the pin, workaround kept (status 86) |  |
 | R | bug | 70, 81, 89 | passes on the pin for 81 and 89, workaround kept (status 81 and 89); 70's aliased name was not re-run |  |
 | S | bug | 90 | passes on the pin, workaround kept (status 90) |  |
@@ -307,36 +325,38 @@ request this project sent and matz/spinel merged (brought up to date on
 | Y | bug | 82 | passes on the pin, workaround kept (status 82). Sent and merged as matz/spinel#11800 (2026-11-14) |  |
 | Z | bug | 88 (111 narrows it) | passes on the pin, workaround kept (status 88). Not sent from this project; the upstream commit that fixed it was not identified |  |
 | AA | cost |  | not re-checked on the pin (last: in the generated C of main on 2026.11.04.7026, 2026-11-13; not reduced). Sent, in part: matz/spinel#11802 (2026-11-14) makes the cells past the guards that open a method's body, with #11861 (2026-11-15) for the slot that held a value past that point; a cell made at entry in a method with no such guard is not covered |  |
-| AB | bug | 80 | open (status 80: `blocking: true` and no option still hold the worker; the pin adds `offload: true`, and since 2026-11-27 CyberTrain's SQLite calls that wait use it, so the busy-handler workaround is gone; `Socket.getaddrinfo` is Spinel's own and still holds the worker until matz/spinel#12712). Sent: docs/FFI.md says that a `blocking: true` call holds its worker's other threads, matz/spinel#11803 (2026-11-14), refined by #11857 (2026-11-15). matz/spinel#12657 (another contributor, 2026-11-27, in 2026.11.27.7037) hands a blocking helper's unstarted threads back; AB's program was not run with it |  |
+| AB | bug | 80 | On 2026.12.21.20492: `blocking: true` and no option still hold the worker; `offload: true` does not; `Socket.getaddrinfo` no longer does (other threads ran through a 1.5 s lookup at `SPINEL_WORKERS=1`). In the framework, a read's steps after the first are a plain call by choice, and slow ones hold the worker. Before: open (status 80: `blocking: true` and no option still hold the worker; the pin adds `offload: true`, and since 2026-11-27 CyberTrain's SQLite calls that wait use it, so the busy-handler workaround is gone; `Socket.getaddrinfo` is Spinel's own and still holds the worker until matz/spinel#12712). Sent: docs/FFI.md says that a `blocking: true` call holds its worker's other threads, matz/spinel#11803 (2026-11-14), refined by #11857 (2026-11-15). matz/spinel#12657 (another contributor, 2026-11-27, in 2026.11.27.7037) hands a blocking helper's unstarted threads back; AB's program was not run with it |  |
 | AC | bug | 49 | passes on the pin, workaround kept (status 49). Sent and merged as matz/spinel#11786 (2026-11-14) |  |
 | AD | bug | 52 | passes on the pin, workaround kept (status 52: `byteindex`; `strip` is AU). Sent and merged as matz/spinel#11787 (2026-11-14) |  |
 | AE | bug | 47, 53, 54 | passes on the pin, workaround kept (status 54; 47 and 53 match in rechecks/exception_shapes.rb) |  |
 | AF | bug | 100 | passes on the pin, workaround kept (status 100). Sent and merged as matz/spinel#11770 (2026-11-14) |  |
-| AG | bug |  | not re-checked on the pin (last: fails on 2026.11.04.7026, 2026-11-13). Fixed upstream, in the pin: 69fb73d00 (matz/spinel#11353, merged 2026-11-08, not from this project), first in 2026.11.14.7031, so in 2026.11.15.7033 and 2026.11.27.7037; its program prints `Errno::EADDRINUSE` on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), not run on the pin's own build. Workaround kept (`Server#bind_listener`) |  |
+| AG | bug |  | On 2026.12.21.20492: its program prints `Errno::EADDRINUSE`, workaround kept; a privileged port was not tried. Before: not re-checked on the pin (last: fails on 2026.11.04.7026, 2026-11-13). Fixed upstream, in the pin: 69fb73d00 (matz/spinel#11353, merged 2026-11-08, not from this project), first in 2026.11.14.7031, so in 2026.11.15.7033 and 2026.11.27.7037; its program prints `Errno::EADDRINUSE` on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), not run on the pin's own build. Workaround kept (`Server#bind_listener`) |  |
 | AH | bug |  | no workaround and no rule; not re-checked on the pin as a program; the difference recorded was with CRuby 3.3, and CRuby 4.0.7 writes these Floats as Spinel does (status 100) |  |
-| AI | cost | 101 | open (status 101: still one C function; the time was not reproduced on macOS) |  |
+| AI | cost | 101 | On 2026.12.21.20492: spikes/phase4b/locale_hash.rb compiles in 3.1 s and locale_hash_split.rb in 6.6 s, so the split no longer pays there; not measured in an application. Before: open (status 101: still one C function; the time was not reproduced on macOS) |  |
 | AJ | bug | 104 | passes on the pin, workaround kept (status 104) |  |
 | AK | cost |  | not re-checked on the pin (last: seen on 2026.11.04.7026, 2026-11-12) |  |
 | AL | cost | 108 | not re-checked on the pin (last: seen on 2026.11.04.7026, 2026-11-12) |  |
-| AM | constraint | 107 | settled as documented behaviour (found 2026-11-27): Spinel's docs/limitations.md says `Exception#backtrace` and `caller` answer `[]` in a release build, and `-g` is the opt-in. A request stands: a `-g` backtrace at a cost a server can carry (see AM). Status 107 is the run on 2026.11.15.7033 |  |
+| AM | constraint | 107 | On 2026.12.21.20492: a release build keeps the frame that raised (`file:line:in 'Class#method'`, `Hash#fetch` included), and none for `nil.foo`, `Array#fetch` or `Integer()`; see design.md D163. Before: settled as documented behaviour (found 2026-11-27): Spinel's docs/limitations.md says `Exception#backtrace` and `caller` answer `[]` in a release build, and `-g` is the opt-in. A request stands: a `-g` backtrace at a cost a server can carry (see AM). Status 107 is the run on 2026.11.15.7033 |  |
 | AN | bug | 109 | passes on the pin, workaround kept (status 109) |  |
-| AO | bug | 110 | open on 2026.11.15.7033 (status 110). Fixed upstream, in the pin: matz/spinel#12334 (5f9e81dfc, another contributor, merged 2026-11-21), in 2026.11.23.7035 and 2026.11.27.7037; its program prints CRuby's result on matz/spinel master 6f27d4e99 (2026-11-27), and was not run on the pin's own build. Workaround kept (rule 110) |  |
+| AO | bug | 110 | On 2026.12.21.20492: its program compiles and prints CRuby's result, workaround kept. Before: open on 2026.11.15.7033 (status 110). Fixed upstream, in the pin: matz/spinel#12334 (5f9e81dfc, another contributor, merged 2026-11-21), in 2026.11.23.7035 and 2026.11.27.7037; its program prints CRuby's result on matz/spinel master 6f27d4e99 (2026-11-27), and was not run on the pin's own build. Workaround kept (rule 110) |  |
 | AP | bug | 117 | passes on the pin, workaround kept (status 117) |  |
-| AQ | bug | 116 | open (status 116); still on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), 5 runs of 6 abort. A fix, matz/spinel#12783, was merged on 2026-11-28 (4a0610290), not yet in the pin (see AQ) |  |
-| AR | bug | 122 | open on 2026.11.15.7033 (status 122). Fixed upstream, in the pin: a9c356b7f ("--load-model=graph is the default", 2026-11-21, first in 2026.11.23.7035) makes it go, and 1151b431d ("The --load-model flag goes", 2026-11-25, first in 2026.11.27.7037) removes the inline load model. The two-line program and the other literal shapes compile with `--strict-require` and keep the literal on matz/spinel master 6f27d4e99 and on 2026.11.23.7035 (2026-11-27); not run on the pin's own build. Workaround kept (test/gen_jobs.rb, rule 122): a candidate for a closing pull request |  |
-| AS | bug | 123 | open, not reduced (status 123); upstream 2026.10.25 the same, seen there with cybertrain/http/query and cybertrain/config required together. Not worked around: cybertrain/context.rb, not cybertrain/params.rb, registers ParameterMissing with ClientError, so the programs that load Config without the rest do not load Query |  |
+| AQ | bug | 116 | On 2026.12.21.20492: its program prints CRuby's result in six runs of six, workaround kept. Before: open (status 116); still on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), 5 runs of 6 abort. A fix, matz/spinel#12783, was merged on 2026-11-28 (4a0610290), not yet in the pin (see AQ) |  |
+| AR | bug | 122 | On 2026.12.21.20492: differing/require_in_regex.rb prints CRuby's result. Before: open on 2026.11.15.7033 (status 122). Fixed upstream, in the pin: a9c356b7f ("--load-model=graph is the default", 2026-11-21, first in 2026.11.23.7035) makes it go, and 1151b431d ("The --load-model flag goes", 2026-11-25, first in 2026.11.27.7037) removes the inline load model. The two-line program and the other literal shapes compile with `--strict-require` and keep the literal on matz/spinel master 6f27d4e99 and on 2026.11.23.7035 (2026-11-27); not run on the pin's own build. Workaround kept (test/gen_jobs.rb, rule 122): a candidate for a closing pull request |  |
+| AS | bug | 123 | On 2026.12.21.20492: differing/env_nonliteral_key.rb, built with the framework, prints `set: 0.0.0.0` as expected. Before: open, not reduced (status 123); upstream 2026.10.25 the same, seen there with cybertrain/http/query and cybertrain/config required together. Not worked around: cybertrain/context.rb, not cybertrain/params.rb, registers ParameterMissing with ClientError, so the programs that load Config without the rest do not load Query |  |
 | AT | bug | 112 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12626). spikes/phase5/flock_fstat.rb prints CRuby's lines on it, "a.stat names the old file" included ("2026.11.27.7037" in the list of builds). `CLI::BuildLock#same_file?` (cybertrain/cli/build_lock.rb) takes `f.stat` under both runtimes, with no `IO.for_fd`; test/cli_build.rb's cases "a taker that opened the file before its holder released it ends up on the path's file" and "releasing the build lock leaves a lock another taker holds at the path" pass compiled |
 | AU | bug | 52 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12625); never had a workaround. rechecks/differing/invalid_utf8.rb's `strip` line raises Encoding::CompatibilityError on it as under CRuby, and its `byteindex` lines and rechecks/invalid_utf8_shapes.rb match too ("2026.11.27.7037" in the list of builds). Rule 52 stays for AD |
 | AV | bug | 17 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12630); never had a workaround. rechecks/differing/class_before_definition.rb prints `NameError: uninitialized constant Later` on it as under CRuby, and rechecks/constant_order.rb still matches ("2026.11.27.7037" in the list of builds). Rule 17's advice, an order CRuby accepts, is how the framework is written anyway |
 | AW | bug | 27 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12629); never had a workaround. Both lines of rechecks/differing/socket_bytes.rb print CRuby's result on it, `gets: ASCII-8BIT 13 13` and `append: Encoding::CompatibilityError`, and rechecks/socket_shapes.rb still matches ("2026.11.27.7037" in the list of builds). Framing by byte stays in rule 27 as advice |
-| AX | bug |  | open ("Status by rule", row AX): `JSON.parse` does not count an innermost empty Array or Object against the nesting limit, so 101 nested Arrays with nothing inside parse where CRuby raises JSON::NestingError, and one level deeper with `max_nesting:` too (rechecks/differing/json_parse_nesting.rb). Documents that hold a value raise at the depth and with the class and message CRuby gives. No workaround and no rule: nothing in the framework depends on where the limit falls |  |
+| AX | bug |  | On 2026.12.21.20492: still there, rechecks/differing/json_parse_nesting.rb. Before: open ("Status by rule", row AX): `JSON.parse` does not count an innermost empty Array or Object against the nesting limit, so 101 nested Arrays with nothing inside parse where CRuby raises JSON::NestingError, and one level deeper with `max_nesting:` too (rechecks/differing/json_parse_nesting.rb). Documents that hold a value raise at the depth and with the class and message CRuby gives. No workaround and no rule: nothing in the framework depends on where the limit falls |  |
 | AY | bug | 124 | closed | 2026-11-27, by the change that set this row: 2026.11.27.7037 (matz/spinel#12628). rechecks/differing/raising_helper_beside_lambda.rb builds and prints CRuby's line on it ("2026.11.27.7037" in the list of builds). The typed values after the `raise` are gone from `Console.unknown_model` and `unknown_record` (cybertrain/console.rb), and test/console.rb's case "an unknown model or record raises through a rescuing caller" passes compiled without them |
-| AZ | cost | 125 | open on 2026.11.15.7033 (the run in AZ, 2026-11-21). Half fixed upstream, in the pin: `Symbol#to_s` (37c296601, matz/spinel#12115) and `.freeze` of a String made at run time (6e08d6934, #12166), both first in 2026.11.23.7035; their programs stay near 2.4 MB of peak RSS on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), not run on the pin's own build. `String#clone` of a frozen String, and `clone(freeze: true)`, still grow there; a fix, matz/spinel#12784, was merged on 2026-11-28 (df2cee405), not yet in the pin. Workaround kept (`Cybertrain::Key.string_of`) |  |
+| AZ | cost | 125 | On 2026.12.21.20492: passes: the programs stay near 4 MB of peak RSS, the `clone` shape included. Before: open on 2026.11.15.7033 (the run in AZ, 2026-11-21). Half fixed upstream, in the pin: `Symbol#to_s` (37c296601, matz/spinel#12115) and `.freeze` of a String made at run time (6e08d6934, #12166), both first in 2026.11.23.7035; their programs stay near 2.4 MB of peak RSS on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27), not run on the pin's own build. `String#clone` of a frozen String, and `clone(freeze: true)`, still grow there; a fix, matz/spinel#12784, was merged on 2026-11-28 (df2cee405), not yet in the pin. Workaround kept (`Cybertrain::Key.string_of`) |  |
 | BA | bug |  | open ("Status by rule", row BA): `Thread.new` passes the program's file name to `sp_Thread_spawn_fiber_at` as a bare C literal, which that function roots as a String, so a collection inside the thread record's allocation reads the byte in front of the literal (`sp_mark_string`'s `s[-1]`). Seen only under AddressSanitizer (rechecks/2026.11.15.7033/ba_thread_birth_file.rb, with `SPINEL_GC_THRESHOLD_KB=1`); a plain build reads a byte it then ignores. No workaround and no rule: nothing in the framework can avoid it short of not calling `Thread.new`. Still on matz/spinel master 6f27d4e99 (macOS arm64, 2026-11-27); a fix, matz/spinel#12782, was merged on 2026-11-28 (1a0ca2563), not yet in the pin (see BA) |  |
-| BB | bug | 80 | open: an `offload: true` call that ends before its caller first looks at it leaves its wake byte in the pipe, and the next call on that pipe holds the worker for as long as it runs (spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb). The same on matz/spinel master 150da6dca. A four-line fix tried on the pin; sent with that fix and a test as matz/spinel#12929, merged on 2026-11-30 (6d13736c1); not yet in the pin. CyberTrain's SQLite waits depend on it (rule 80) |  |
+| BB | bug | 80 | On 2026.12.21.20492: its program leaves no pipe holding a byte (1,000,000 instant calls; it was stopped at its time limit). Before: open: an `offload: true` call that ends before its caller first looks at it leaves its wake byte in the pipe, and the next call on that pipe holds the worker for as long as it runs (spikes/rechecks/2026.11.15.7033/bb_offload_stale_byte.rb). The same on matz/spinel master 150da6dca. A four-line fix tried on the pin; sent with that fix and a test as matz/spinel#12929, merged on 2026-11-30 (6d13736c1); not yet in the pin. CyberTrain's SQLite waits depend on it (rule 80) |  |
 | BC | bug | 127 | open, not reduced: compiling test/polymorphic.rb with the generator's enum scanner (cybertrain/generator/enum_scan.rb) reachable never ends; analysis loops in `settle_mixin_aliases` (2026.12.07.16714). Worked around by moving that test's generator check to test/polymorphic_gen.rb |  |
+| BD | bug |  | On 2026.12.21.20492: still there (`bad=2/150`; matz/spinel master e4afaf5d4 `2/210`). Fix sent as matz/spinel#17177, not merged on 2026-12-22. Worked around in the busy handler (design.md D175) |  |
+| BE | bug | 2 | On 2026.12.21.20492: open: `instance_exec` of a stored block reads an ivar as nil, without an error (spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb); the same on matz/spinel master e4afaf5d4. Not reported upstream. Blocks take their receiver (rule 2) |  |
 | rule 1 | constraint | 1 | settled (1.4: no run-time code); the probes of a computed `send` and of reflection with a non-literal name match on the pin (rechecks/dispatch_shapes.rb) |  |
-| rule 2 | constraint | 2 | settled (1.4); a stored block handed to `instance_exec` still raises when reached on the pin (status 2) |  |
+| rule 2 | constraint | 2 | On 2026.12.21.20492: the stored block now compiles and its calls reach the receiver, but an ivar in it reads nil: BE. The rule stands. Before: settled (1.4); a stored block handed to `instance_exec` still raises when reached on the pin (status 2) |  |
 | rule 3 | bug | 3 | probe matches on the pin (rechecks/dispatch_shapes.rb), workaround kept |  |
 | rule 4 | bug | 4 | probe matches on the pin (rechecks/dispatch_shapes.rb), workaround kept |  |
 | rule 5 | constraint | 5 | settled (1.4: one static return type per method) |  |
@@ -386,16 +406,16 @@ request this project sent and matz/spinel merged (brought up to date on
 | rule 60 | bug | 60 | probe matches on the pin (rechecks/value_shapes.rb), workaround kept |  |
 | rule 61 | bug | 61 | closed (status 61) | 2026-11-21, by the change that set this row: no rescue under `cybertrain/` names `JSON::NestingError`; test/server.rb's `/deep` case, test/json_rescue_background.rb and test/cast_types.rb (`parse_json`) raise a `JSON::NestingError` into a plain `rescue StandardError` and pass compiled on 2026.11.15.7033. The body of rule 61 is not cut: cybertrain/error_reporter.rb, test/server.rb and test/json_rescue_background.rb cite it |
 | rule 62 | bug | 62 | probe matches on the pin (rechecks/openssl_dispatch.rb), workaround kept |  |
-| rule 63 | bug | 63 | not re-checked on the pin (last: seen on 2026.09.12 and not tried since) |  |
+| rule 63 | bug | 63 | On 2026.12.21.20492: its reduced program prints CRuby's result, workaround kept. Before: not re-checked on the pin (last: seen on 2026.09.12 and not tried since) |  |
 | rule 64 | bug | 64 | not re-checked on the pin (last: marked as a GC root on 2026.11.04.7026 in the shape checked) |  |
-| rule 66 | bug | 66 | not re-checked on the pin (last: the buffer-append program passes on 2026.11.04.7026; the `name` collision was not re-checked) |  |
-| rule 67 | bug | 67 | not re-checked on the pin (last: probe passes on 2026.11.04.7026) |  |
-| rule 68 | bug | 68 | not re-checked on the pin (last: probe passes on 2026.11.04.7026) |  |
+| rule 66 | bug | 66 | On 2026.12.21.20492: its reduced program prints CRuby's result, workaround kept. Before: not re-checked on the pin (last: the buffer-append program passes on 2026.11.04.7026; the `name` collision was not re-checked) |  |
+| rule 67 | bug | 67 | On 2026.12.21.20492: its reduced program prints CRuby's result, workaround kept. Before: not re-checked on the pin (last: probe passes on 2026.11.04.7026) |  |
+| rule 68 | bug | 68 | On 2026.12.21.20492: its reduced program prints CRuby's result, workaround kept. Before: not re-checked on the pin (last: probe passes on 2026.11.04.7026) |  |
 | rule 69 | bug | 69 | probe matches on the pin (rechecks/block_call_shapes.rb), workaround kept |  |
 | rule 71 | bug | 71 | not re-checked on the pin (last: as recorded on 2026.11.04.7026, 2026-11-15: an inference fact, not a miscompile) |  |
 | rule 72 | bug | 72 | probe matches on the pin for the parts in rechecks/outbound_socket_shapes.rb (Linux), workaround kept; `Socket#bind(sockaddr)` and the openssl package notes were not tried since 2026.09.12; `connect_timeout:` is O |  |
-| rule 73 | bug | 73 | not re-checked on the pin (last: reduced program passes on 2026.11.04.7026) |  |
-| rule 74 | bug | 74 | not re-checked on the pin (last: reduced program passes on 2026.11.04.7026) |  |
+| rule 73 | bug | 73 | On 2026.12.21.20492: its reduced program prints CRuby's result, workaround kept. Before: not re-checked on the pin (last: reduced program passes on 2026.11.04.7026) |  |
+| rule 74 | bug | 74 | On 2026.12.21.20492: its reduced program prints CRuby's result, workaround kept. Before: not re-checked on the pin (last: reduced program passes on 2026.11.04.7026) |  |
 | rule 75 | bug | 75 | closed | 2026.11.04.7026: `Process.spawn` and `Process.wait` work; test/rate_limit_store.rb uses them. The body of rule 75 was cut on 2026-11-21, and what it held is under "Rule 75" |
 | rule 76 | constraint | 76 | settled (1.4: a constant resolves as in CRuby) |  |
 | rule 79 | bug | 79 | closed (status 79) | 2026-11-21, by the change that set this row, with 99505559 before it on the same branch. rechecks/2026.11.15.7033/r79_raise_block.rb prints `["b"]` on 2026.11.15.7033 as under CRuby. The one workaround that was rule 79's went in 99505559: test/test_lifecycle.rb's three bodies that appended a step before they raised only raise now. The rule's shape written the plain way passes compiled on 2026.11.15.7033 in test/console.rb, "an unknown model or record raises through a rescuing caller": `out << message_raised { raise "a block that only raises" }` and, with a method none of whose blocks has a value, `out << message_of_raise { raise "nothing but a raise" }`. Both tests build with 2026.11.04.7026 too, where the reduced program does not, so the program is kept as the one that shows the failure. The typed value after the `raise` in cybertrain/console.rb, which cited rule 79, is AY's (rule 124), and "Tied to a build" no longer names rule 79 beside rules 32, 45, 67 and 69. The body of rule 79 is not cut: rules 32 and 103 of spikes/NOTES.md, spikes/phase4b/dictionary_lambda.rb and spikes/rechecks/rescue_shapes.rb cite it |
@@ -1058,9 +1078,8 @@ rule".
 ## Status by rule
 
 What each rule's program did on a build: one table per pin, the newest
-first. 2026.11.27.7037, the present pin, has no table: the five programs
-run on it are named in its bullet at the top of this document, and no
-rule's program was run on it for this section (2026-11-27). The numbers are the rules of [spikes/NOTES.md](../spikes/NOTES.md);
+first. 2026.11.27.7037 has no table: the five programs run on it are named
+in its bullet at the top of this document. The numbers are the rules of [spikes/NOTES.md](../spikes/NOTES.md);
 "Item register" says which item a rule belongs to. "Status N", in a
 comment or a document of this repository, means row N of the tables here:
 read the newest first; each row says what its build did. Paths that begin
@@ -1085,6 +1104,38 @@ a passing subcase does not clear the rest. See spikes/NOTES.md,
 "Maintaining this inventory", for the evidence needed to change a status.
 Every workaround of "Tied to a build" there stays in place on
 2026.11.15.7033.
+
+### On 2026.12.21.20492
+
+Run on 2026-12-22 on Linux x86_64 (gcc 13.3.0, `-O 0`) beside CRuby 3.3.6,
+with the pinned 2026.12.21.20492 (f649a5507) and with matz/spinel master
+e4afaf5d4, which gave the same result in every row it was used for. No
+previous pin was built as a control. Rows marked "framework" were built on
+the pin only, with the framework at 2a57d20 or later.
+
+| Rule | On 2026.12.21.20492 |
+| --- | --- |
+| rechecks/run.sh's programs | **Probe passes**: every `.rb` file of rechecks/ prints CRuby's output. |
+| 49, 52, 54, 78, 79, 81, 82, 86, 88, 89, 90, 91, 93, 100, 104 | Reduced program passes: the programs of rechecks/2026.11.15.7033/ print CRuby's result (49 decodes in 1, 2 and 4 ms). |
+| 109, 110, 112, 116, 117 | Reduced program passes: spikes/phase5/nil_default_time.rb, case_nullable_temp.rb, flock_fstat.rb, stringio_threads.rb (six runs of six) and queue_in_array.rb. For 110 and 116 this is new since the last table. |
+| 17, 27, 52, 122, 124 | Reduced program passes: rechecks/differing/class_before_definition.rb, socket_bytes.rb, invalid_utf8.rb, require_in_regex.rb and raising_helper_beside_lambda.rb. They were not moved out of differing/. |
+| 48, 123 | Passes (framework): rescue_from_json_error.rb prints its five lines, env_nonliteral_key.rb `set: 0.0.0.0`. |
+| 63, 66, 67, 68, 73, 74 | Reduced program passes, from a small program of the shape each rule describes. |
+| 2 | **Changed**: r02_instance_exec_stored.rb compiles and prints `7`, but an ivar in the block reads nil (BE). |
+| 25 | **Still there**, by design: `to_i` past 2**63-1 raises RangeError. |
+| 80 | **Still there** for `blocking: true` and for no option: `ticks=1` at `SPINEL_WORKERS=1` in three runs of three, `ticks=10` at 2. `offload: true` prints `ticks=10` at both. |
+| 92 | **Split**, as before: the program that keeps its `included` block is refused, the one that drops it builds. |
+| 101 | Compile time only: locale_hash.rb 3.1 s, locale_hash_split.rb 6.6 s. |
+| 107 | **Changed**: a release build keeps the frame that raised, and has none for a builtin's own error such as `nil.foo`; `Hash#fetch` has one. A small program, not spikes/phase5/backtrace.rb. |
+| N, O, P, AG, AZ, BB (no rule or not above) | Pass: see their register rows. |
+| AX | **Still there**. |
+| BD | **Still there**: `bad=2/150`. |
+| `fork`, a stack overflow | Not rules: `fork` with `Process.wait` works, also with a second thread running; endless recursion raises SystemStackError on the main thread and on another. |
+| `rescue` of an undefined constant | NameError from the arm, as under CRuby. |
+| computed `send`, `respond_to?`, `instance_variable_get`, `const_get`, `method_missing` | Match CRuby in small programs (rule 1, a policy, stands). `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. |
+| SQLite calls (framework) | At `SPINEL_WORKERS=1` an aggregate, `CREATE TABLE ... AS` and `VACUUM INTO` left other threads running; a read whose later rows are slow stopped them. |
+| AGENTS.md's dropped rules (framework) | A controller with a method answering nil, a String or an Integer, a local starting as nil, unseeded `[]` and `{}`, `k, v = split`, `@@hits` and `rescue StandardError` around `JSON.parse("{")` compiles and answers what CRuby would. |
+| 5 (a), 6, 7, 11, 15, 36, 37, 71, 83 (under a pty), 94, 96, 97, 127, E, AA, AK, AL, BA (under AddressSanitizer) | Not re-checked. Nothing was run on macOS. |
 
 ### On 2026.11.15.7033
 
@@ -5603,4 +5654,31 @@ there is no CRuby run. Expected `bad=0/30`.
   below the thread cap), then `g_off_pending++`; in `sp_offload_main`,
   `g_off_pending--` when a thread takes a job off the queue; reset it in
   `sp_offload_atfork_child`.
-- Not yet reported upstream.
+- Sent on 2026-12-21 as matz/spinel#17177, not merged on 2026-12-22.
+
+## Found on 2026-12-22
+
+### BE. An instance variable in a stored block run with `instance_exec` reads nil
+
+Found on 2026-12-22 on 2026.12.21.20492, Linux x86_64 (gcc 13.3.0, `-O 0`),
+while checking what rule 2 still says. Up to 2026.11.15.7033 a stored block
+handed to `instance_exec` raised NotImplementedError when reached; now it
+compiles, and a method or a reader called in it reaches the receiver. An
+instance variable in a block registered in a class body does not: it reads
+nil, with no error.
+
+spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb registers three
+blocks in a class body and runs them on an instance:
+
+| | CRuby 3.3.6 | 2026.12.21.20492 |
+| --- | --- | --- |
+| `{ puts "ivar: #{@user.inspect}" }` | `ivar: "ann"` | `ivar: nil` |
+| `{ puts "reader: #{user.inspect}" }` | `reader: "ann"` | `reader: "ann"` |
+| `{ \|page\| puts "argument: #{page.user.inspect}" }` | `argument: "ann"` | `argument: "ann"` |
+
+- matz/spinel master e4afaf5d4 prints the same as the pin.
+- rechecks/2026.11.15.7033/r02_instance_exec_stored.rb calls only a method,
+  so it passes and does not show this.
+- What CyberTrain does with it: nothing new. Callbacks and DSL blocks take
+  their receiver as an argument (rule 2), and the guides say why.
+- Not reported upstream.

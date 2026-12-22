@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
+source_sha256: 51186eefa987f3321cbdec3cb39ed6e5c4eef2c50d53340d7b85f654f0e34c77
 ---
 # リクエスト
 
@@ -8,7 +8,7 @@ source_sha256: 5ff2ef2dd9862caa47dd65f93862cbe0b66cf09ebe73d08195ef7acbb3cd0834
 
 ## ルーティング
 
-`config/routes.rb` は Rails のルーティング DSL を使います。`spin run gen` がそれを評価し、`gen/routes.rb`（ルート表、ディスパッチャー、`*_path` / `*_url` ヘルパー）を書きます。トップレベルの呼び出しにはレシーバーが要りませんが、入れ子のブロックでは渡されたレシーバーを書きます。Spinel がレシーバーなしで評価するのは `Routes.draw` のトップレベルだけだからです：
+`config/routes.rb` は Rails のルーティング DSL を使います。`spin run gen` がそれを評価し、`gen/routes.rb`（ルート表、ディスパッチャー、`*_path` / `*_url` ヘルパー）を書きます。トップレベルの呼び出しにはレシーバーが要りませんが、入れ子のブロックでは渡されたレシーバーを書きます。マッパーを `self` として実行されるのは `Routes.draw` のトップレベルだけだからです：
 
 ```ruby
 Cybertrain::Routes.draw do
