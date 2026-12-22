@@ -237,7 +237,7 @@ module Cybertrain
       binds = Cast.empty_binds
       Relation.append_binds(binds, @binds)
       Relation.append_binds(binds, clause_binds)
-      Relation.select_rows(qualify(sql), binds)
+      Relation.select_rows(qualify(sql), binds, statement_name__sql("Pluck"))
     end
   end
 end

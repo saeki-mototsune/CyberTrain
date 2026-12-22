@@ -455,10 +455,15 @@ export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # half of those with a profile
   `tags` as attributes (origin `auto.log.cybertrain.logger`); a summary
   of each request, named by its action (`ArticlesController#index`) at
   info, warn for a 4xx and error for a 5xx, with `controller`, `action`,
-  `duration_ms`, `method`, `path`, `status` and `db_runtime_ms`; and each
-  SQL statement as `Database query`, with `sql`, `duration_ms`, `cached`
-  and `db_system` (not a `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
-  `RELEASE`, `PRAGMA` or `SET`). Every record carries the environment,
+  `duration_ms`, `method`, `path`, `format` (the one the request asked
+  for, `html` or `json`), `status` and `db_runtime_ms`; and each
+  SQL statement as `Database query`, with `sql`, `duration_ms`, `cached`,
+  `db_system` and `db_name` (a SQLite database's file name, a MySQL
+  database's name), not a `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
+  `RELEASE`, `PRAGMA` or `SET`. A statement a model runs is named as
+  ActiveRecord names it, in `statement_name` and in the record's text
+  (`Database query: Article Load`); SQL you run yourself, `insert_all`,
+  `upsert_all` and `upsert` have no name. Every record carries the environment,
   the release, `sentry.sdk.name` `cybertrain` and its version, and
   `server.address` from `HOSTNAME`. A request's records carry its trace:
   the request id's 32 hex digits, or, for an id a proxy sent that is no

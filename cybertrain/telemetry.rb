@@ -306,34 +306,50 @@ module Cybertrain
 
       # Ends this thread's request trace: the request's summary as a log
       # record (Rails' `process_action`) when logs are on, the transaction
-      # (and its profile) when it was sampled.
+      # (and its profile) when it was sampled. `format_name` is the
+      # summary's `format`, left out when it is `""`.
       # @api public
-      def request_finished(status, elapsed_micros)
+      def request_completed(status, format_name, elapsed_micros)
         trace = Thread.current[TRACE_KEY]
         return nil if trace.nil?
 
         Thread.current[TRACE_KEY] = nil
         stop_profile(trace) if trace.trace_profiled
         finished = trace.trace_started_micros + elapsed_micros
-        summarize_request(trace, status, elapsed_micros, finished) if Cybertrain.config.telemetry_logs
+        summarize_request(trace, status, format_name, elapsed_micros, finished) if Cybertrain.config.telemetry_logs
         queue_transaction(trace, status, finished) if trace.trace_sent
         nil
       end
 
+      # {#request_completed} without a format.
+      # @api public
+      def request_finished(status, elapsed_micros)
+        request_completed(status, "", elapsed_micros)
+      end
+
       # Records a statement: a span of this thread's sampled request, its
       # time in the request's database time, and, when logs are on, a
-      # `Database query` log record (Rails' `sql.active_record`) unless it
-      # is a transaction's own statement.
+      # `Database query` log record (Rails' `sql.active_record`), with
+      # `statement_name` and `db_name` when they are not `""`, unless it is
+      # a transaction's own statement.
       # @api public
-      def sql_ran(sql, db_system, started_micros, elapsed_micros)
+      def statement_ran(sql, statement_name, db_system, db_name, started_micros, elapsed_micros)
         mark_sql("")
         trace = Thread.current[TRACE_KEY]
         unless trace.nil?
           trace.trace_sql_micros += elapsed_micros
           add_sql_span(trace, sql, db_system, started_micros, elapsed_micros) if trace.trace_sent
         end
-        log_sql(sql, db_system, started_micros, elapsed_micros) if Cybertrain.config.telemetry_logs
+        if Cybertrain.config.telemetry_logs
+          log_sql(sql, statement_name, db_system, db_name, started_micros, elapsed_micros)
+        end
         nil
+      end
+
+      # {#statement_ran} without the two names.
+      # @api public
+      def sql_ran(sql, db_system, started_micros, elapsed_micros)
+        statement_ran(sql, "", db_system, "", started_micros, elapsed_micros)
       end
 
       # Marks the statement as running on this thread, for its profile's
@@ -587,7 +603,7 @@ module Cybertrain
         nil
       end
 
-      def summarize_request(trace, status, elapsed_micros, finished)
+      def summarize_request(trace, status, format_name, elapsed_micros, finished)
         where = trace.trace_scope.scope_where
         attrs = SpinelTelemetry::Attributes.new
         attrs.set_text(SpinelTelemetry::LogRecord::ORIGIN_ATTRIBUTE, "auto.log.cybertrain.request")
@@ -599,6 +615,7 @@ module Cybertrain
         attrs.set_double("duration_ms", elapsed_micros / 1000.0)
         attrs.set_text("method", trace.trace_method)
         attrs.set_text("path", trace.trace_path)
+        attrs.set_text("format", format_name) unless format_name.empty?
         attrs.set_integer("status", status)
         attrs.set_double("db_runtime_ms", trace.trace_sql_micros / 1000.0)
         request_id = trace.trace_scope.scope_request_id
@@ -607,7 +624,7 @@ module Cybertrain
         queue_record(TelemetrySink.level_for_status(status), body, finished, trace.trace_scope, attrs)
       end
 
-      def log_sql(sql, db_system, started_micros, elapsed_micros)
+      def log_sql(sql, statement_name, db_system, db_name, started_micros, elapsed_micros)
         return nil if TelemetrySink.bookkeeping_sql?(sql)
 
         attrs = SpinelTelemetry::Attributes.new
@@ -615,11 +632,14 @@ module Cybertrain
         attrs.set_text("sql", sql)
         attrs.set_double("duration_ms", elapsed_micros / 1000.0)
         attrs.set_boolean("cached", false)
+        attrs.set_text("statement_name", statement_name) unless statement_name.empty?
         attrs.set_text("db_system", db_system)
+        attrs.set_text("db_name", db_name) unless db_name.empty?
         scope = Logger.current_scope
         request_id = scope.scope_request_id
         attrs.set_text("request_id", request_id) unless request_id.empty?
-        queue_record("info", "Database query", started_micros + elapsed_micros, scope, attrs)
+        body = statement_name.empty? ? "Database query" : "Database query: #{statement_name}"
+        queue_record("info", body, started_micros + elapsed_micros, scope, attrs)
       end
 
       def add_sql_span(trace, sql, db_system, started_micros, elapsed_micros)

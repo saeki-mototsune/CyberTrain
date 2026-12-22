@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 4e249c1662525bff025fd1c5b361d9c5dae8c139c016a987f1633046bc714d4e
+source_sha256: 0909f678754265b6e650099d0ba596169ab4fe70a6c9c05369abb268639a245d
 ---
 # Mise à jour
 
@@ -222,6 +222,10 @@ gen refuse aussi une ligne `rate_limit` d’un contrôleur quand
 `bin/<app>.rb` n’a pas `require "cybertrain/rate_limit"`&nbsp;:
 l’application compilée n’y limitait rien. Ajoutez la ligne à
 `bin/<app>.rb` et à `bin/db.rb`.
+
+### Depuis 0.6&nbsp;: instructions SQL dans les journaux du collecteur
+
+Ceci concerne une application qui définit `c.telemetry_logs`. L’enregistrement d’une instruction qu’exécute un modèle était `Database query` et se termine maintenant par le nom de l’instruction, comme l’écrit le SDK pour Rails&nbsp;: `Database query: Article Load`. Le nom est aussi un attribut, `statement_name`. Le SQL que vous exécutez vous-même, `insert_all`, `upsert_all` et `upsert` restent `Database query`. Modifiez une recherche enregistrée ou une alerte qui compare le texte entier pour qu’elle cherche le début, `Database query` ([Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)).
 
 ## De 0.5 à 0.6
 

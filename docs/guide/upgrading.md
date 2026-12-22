@@ -334,6 +334,17 @@ gen also refuses a controller's `rate_limit` line when `bin/<app>.rb` lacks
 `require "cybertrain/rate_limit"`: the compiled application limited nothing
 there. Add the line to `bin/<app>.rb` and `bin/db.rb`.
 
+### From 0.6: SQL statements in the collector's logs
+
+This concerns an application that sets `c.telemetry_logs`. The log record of
+a statement a model runs was `Database query` and now ends in the
+statement's name, as the Rails SDK writes it: `Database query: Article Load`.
+The name is also an attribute, `statement_name`. SQL you run yourself,
+`insert_all`, `upsert_all` and `upsert` are still `Database query`. Change a
+saved search or an alert that compares the whole text so that it looks for
+the beginning, `Database query`
+([Logs, traces and profiles](logs-and-errors.md#logs-traces-and-profiles)).
+
 ## From 0.5 to 0.6
 
 ### From 0.5: models and the database

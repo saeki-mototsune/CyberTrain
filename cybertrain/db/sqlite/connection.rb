@@ -55,12 +55,30 @@ module Cybertrain
         path.to_s
       end
 
+      # The database's name in a log record: the file's name without its
+      # directories (`app.sqlite3`), `:memory:` as it is, a `file:` URI's
+      # path the same way, without its parameters.
+      # @param path [String]
+      # @return [String]
+      # @api private
+      def self.database_label(path)
+        text = path.to_s # NOTES rule 62
+        if text.start_with?("file:")
+          text = text[5, text.size - 5].to_s
+          mark = text.index("?")
+          text = text[0, mark].to_s unless mark.nil?
+        end
+        text.include?("/") ? File.basename(text) : text
+      end
+
       # path is a file name, ":memory:" or a "file:" URI (OPEN_URI makes
       # SQLite read the URI form whether or not the library was compiled
       # with SQLITE_USE_URI). With create: false a missing file is refused
       # by SQLite itself (SQLITE_CANTOPEN -> DB::Error) instead of created.
       def initialize(path, create: true)
         @closed = false
+        # The database's name on a statement's log record (docs/design.md D221).
+        @db_name = Connection.database_label(path)
         @script_errcode = 0
         @transaction_depth = 0
         # SQLITE_LIMIT_VARIABLE_NUMBER, read on the first #variable_limit.
@@ -181,12 +199,14 @@ module Cybertrain
       # @param sql [String]
       # @param binds [Array<Object>] one value per `?` (build them with
       #   {Cast.binds})
+      # @param statement_name [String] what a log record calls it, `""` for
+      #   none (the models' own: `Article Load`)
       # @return [Array<Hash{String => Object}>]
       # @raise [Cybertrain::DB::Error] when the statement fails, or the
       #   connection is closed
       # @api public
-      def execute(sql, binds = [])
-        run_statement(sql, binds, false)
+      def execute(sql, binds = [], statement_name = "")
+        run_statement(sql, binds, false, statement_name)
       end
 
       # execute for the ORM: a DATETIME column comes back as a UTC Time (with
@@ -194,13 +214,13 @@ module Cybertrain
       # parsed in C without a Ruby String; a value that is not a
       # timestamp stays text. Relation reads its rows through this; execute
       # keeps returning the text SQLite stores.
-      def execute_models(sql, binds = [])
-        run_statement(sql, binds, true)
+      def execute_models(sql, binds = [], statement_name = "")
+        run_statement(sql, binds, true, statement_name)
       end
 
       # {run_statement_now}, timed for the telemetry sink when it observes
       # SQL (docs/design.md D119): one question to the sink otherwise.
-      def run_statement(sql, binds, epoch)
+      def run_statement(sql, binds, epoch, statement_name)
         sink = Cybertrain.trace_sink
         return run_statement_now(sql, binds, epoch) unless sink.observes_sql?
 
@@ -212,10 +232,12 @@ module Cybertrain
         begin
           rows = run_statement_now(sql, binds, epoch)
         rescue StandardError => e
-          sink.sql_ran(sql, "sqlite", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
+          elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono
+          sink.statement_ran(sql, statement_name, "sqlite", @db_name, started, elapsed)
           raise e
         end
-        sink.sql_ran(sql, "sqlite", started, Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono)
+        elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - mono
+        sink.statement_ran(sql, statement_name, "sqlite", @db_name, started, elapsed)
         rows
       end
 

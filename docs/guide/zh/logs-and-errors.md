@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用写入日志的内容（级别、JSON 行、请求 ID、标签），以及异常如何送达订阅者和错误收集服务。"
-source_sha256: 1106e0b15b9bac6ff69956540a50f846363fcb3bc981974507d4bfdacd8e1439
+source_sha256: ae478f32fed63b3512e629cf67fddfae92f540196bdc752f2cef630fbcee45ec
 ---
 # 日志与错误报告
 
@@ -211,7 +211,7 @@ export CYBERTRAIN_TRACES_SAMPLE_RATE=0.1         # 十分之一的请求作为�
 export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # 其中一半带上性能剖析
 ```
 
-- **日志**（`c.telemetry_logs`，关闭）。`Cybertrain.logger` 写下的每一行，按写下时的级别发送，`request_id` 和其他 `tags` 作为属性（origin 为 `auto.log.cybertrain.logger`）；每个请求的摘要，以其动作命名（`ArticlesController#index`），级别为 info，4xx 为 warn，5xx 为 error，带 `controller`、`action`、`duration_ms`、`method`、`path`、`status` 和 `db_runtime_ms`；每条 SQL 语句作为 `Database query`，带 `sql`、`duration_ms`、`cached` 和 `db_system`（不发送 `BEGIN`、`COMMIT`、`ROLLBACK`、`SAVEPOINT`、`RELEASE`、`PRAGMA` 或 `SET`）。每条记录都带有环境、发布版本、`sentry.sdk.name` 为 `cybertrain` 及其版本，以及来自 `HOSTNAME` 的 `server.address`。请求的记录带有它的追踪：请求 ID 的 32 位十六进制数字；代理发来的不是 UUID 的 ID（`X-Request-Id: request-123`）则是由它导出的 32 位十六进制数字。
+- **日志**（`c.telemetry_logs`，关闭）。`Cybertrain.logger` 写下的每一行，按写下时的级别发送，`request_id` 和其他 `tags` 作为属性（origin 为 `auto.log.cybertrain.logger`）；每个请求的摘要，以其动作命名（`ArticlesController#index`），级别为 info，4xx 为 warn，5xx 为 error，带 `controller`、`action`、`duration_ms`、`method`、`path`、`format`（请求要求的格式，如 `html` 或 `json`）、`status` 和 `db_runtime_ms`；每条 SQL 语句作为 `Database query`，带 `sql`、`duration_ms`、`cached`、`db_system` 和 `db_name`（SQLite 为数据库的文件名，MySQL 为数据库名）（不发送 `BEGIN`、`COMMIT`、`ROLLBACK`、`SAVEPOINT`、`RELEASE`、`PRAGMA` 或 `SET`）。模型执行的语句按 ActiveRecord 的方式命名，名称在 `statement_name` 和记录的正文中（`Database query: Article Load`）；你自己执行的 SQL、`insert_all`、`upsert_all` 和 `upsert` 没有名称。每条记录都带有环境、发布版本、`sentry.sdk.name` 为 `cybertrain` 及其版本，以及来自 `HOSTNAME` 的 `server.address`。请求的记录带有它的追踪：请求 ID 的 32 位十六进制数字；代理发来的不是 UUID 的 ID（`X-Request-Id: request-123`）则是由它导出的 32 位十六进制数字。
 - **追踪**（`c.traces_sample_rate`，0.0）。这个比例的请求作为事务发送（`http.server`，以动作命名，没有运行动作时以路径命名；`http.response.status_code`，状态取自 HTTP 状态），每条语句一个 `db.sql.query` span（SQL 和 `db.system`），最多 1000 个。
 - **性能剖析**（`c.profiles_sample_rate`，0.0，被追踪请求中的比例）。每 10 ms 对请求采样一次，剖析与其事务一起发送。`cybertrain build` 构建的二进制没有可读的栈，所以样本是请求正在做的事：语句运行时的 `SQL SELECT`，外面是动作，再外面是 `Cybertrain request`。短到不足三个样本的请求只发送事务。
 - 两个比例的写法与 `CYBERTRAIN_ERROR_SAMPLE_RATE` 相同，也以同样的方式让启动停止：`error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`。

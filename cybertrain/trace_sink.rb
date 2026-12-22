@@ -59,6 +59,21 @@ module Cybertrain
       nil
     end
 
+    # {#request_finished} with the format the request asked for
+    # (`Request#format`: `html`, `json`; `""` when it is not known): what
+    # the request log calls. The base passes the rest on to
+    # {#request_finished}, so a sink that defines only that one still
+    # sees every request.
+    # @param status [Integer]
+    # @param format_name [String]
+    # @param elapsed_micros [Integer]
+    # @return [nil]
+    # @api public
+    def request_completed(status, format_name, elapsed_micros)
+      request_finished(status, elapsed_micros)
+      nil
+    end
+
     # Whether {#sql_ran} wants statements.
     # @return [Boolean]
     # @api public
@@ -86,6 +101,24 @@ module Cybertrain
     def sql_ran(sql, db_system, started_micros, elapsed_micros)
       nil
     end
+
+    # {#sql_ran} with what a model called the statement
+    # ({TraceSink.statement_name}: `Article Load`; `""` for SQL run by
+    # hand) and the database's name: what the connections call. The base
+    # passes the rest on to {#sql_ran}, so a sink that defines only that
+    # one still sees every statement.
+    # @param sql [String]
+    # @param statement_name [String]
+    # @param db_system [String]
+    # @param db_name [String]
+    # @param started_micros [Integer]
+    # @param elapsed_micros [Integer]
+    # @return [nil]
+    # @api public
+    def statement_ran(sql, statement_name, db_system, db_name, started_micros, elapsed_micros)
+      sql_ran(sql, db_system, started_micros, elapsed_micros)
+      nil
+    end
   end
 
   class TraceSink
@@ -110,6 +143,22 @@ module Cybertrain
     # @api public
     def drain_sink(seconds)
       true
+    end
+  end
+
+  class TraceSink
+    # A model's name for the statement it is about to run, as ActiveRecord
+    # writes it: `Article Load`, `Article Create`. `""` when the sink
+    # observes no SQL, so that no String is built for it, or when `model`
+    # is `""` (a Relation no model generated).
+    # @param model [String] the class's name
+    # @param operation [String] `Load`, `Count`, `Create`, `Update All`
+    # @return [String]
+    # @api private
+    def self.statement_name(model, operation)
+      return "" if model.empty? || !Cybertrain.trace_sink.observes_sql?
+
+      "#{model} #{operation}"
     end
   end
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのログ（レベル、JSON 行、リクエスト ID、タグ）と、例外がサブスクライバーやエラー収集サービスに届く仕組み。"
-source_sha256: 1106e0b15b9bac6ff69956540a50f846363fcb3bc981974507d4bfdacd8e1439
+source_sha256: ae478f32fed63b3512e629cf67fddfae92f540196bdc752f2cef630fbcee45ec
 ---
 # ログとエラー報告
 
@@ -211,7 +211,7 @@ export CYBERTRAIN_TRACES_SAMPLE_RATE=0.1         # リクエストの 10 分の 
 export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # そのうち半分をプロファイル付きで
 ```
 
-- **ログ**（`c.telemetry_logs`、オフ）。`Cybertrain.logger` が書くすべての行を、書いたときのレベルで、`request_id` とほかの `tags` を属性に付けて送ります（origin は `auto.log.cybertrain.logger`）。各リクエストの要約は、そのアクション名（`ArticlesController#index`）で、info（4xx は warn、5xx は error）として、`controller`、`action`、`duration_ms`、`method`、`path`、`status`、`db_runtime_ms` を付けて送ります。各 SQL 文は `Database query` として、`sql`、`duration_ms`、`cached`、`db_system` を付けて送ります（`BEGIN`、`COMMIT`、`ROLLBACK`、`SAVEPOINT`、`RELEASE`、`PRAGMA`、`SET` は送りません）。どのレコードにも環境、リリース、`sentry.sdk.name` の `cybertrain` とそのバージョン、`HOSTNAME` からの `server.address` が付きます。リクエストのレコードにはそのトレース（リクエスト ID の 16 進 32 桁。プロキシが送った UUID でない ID（`X-Request-Id: request-123`）なら、そこから導いた 16 進 32 桁）が付きます。
+- **ログ**（`c.telemetry_logs`、オフ）。`Cybertrain.logger` が書くすべての行を、書いたときのレベルで、`request_id` とほかの `tags` を属性に付けて送ります（origin は `auto.log.cybertrain.logger`）。各リクエストの要約は、そのアクション名（`ArticlesController#index`）で、info（4xx は warn、5xx は error）として、`controller`、`action`、`duration_ms`、`method`、`path`、`format`（リクエストが求めた形式。`html` や `json`）、`status`、`db_runtime_ms` を付けて送ります。各 SQL 文は `Database query` として、`sql`、`duration_ms`、`cached`、`db_system`、`db_name`（SQLite はデータベースのファイル名、MySQL はデータベース名）を付けて送ります（`BEGIN`、`COMMIT`、`ROLLBACK`、`SAVEPOINT`、`RELEASE`、`PRAGMA`、`SET` は送りません）。モデルが実行する文には ActiveRecord と同じ名前が、`statement_name` とレコードの本文（`Database query: Article Load`）に付きます。自分で実行する SQL、`insert_all`、`upsert_all`、`upsert` には名前がありません。どのレコードにも環境、リリース、`sentry.sdk.name` の `cybertrain` とそのバージョン、`HOSTNAME` からの `server.address` が付きます。リクエストのレコードにはそのトレース（リクエスト ID の 16 進 32 桁。プロキシが送った UUID でない ID（`X-Request-Id: request-123`）なら、そこから導いた 16 進 32 桁）が付きます。
 - **トレース**（`c.traces_sample_rate`、0.0）。その割合のリクエストを、トランザクション（`http.server`、アクション名、アクションが動かなかったときはパスで命名。`http.response.status_code` と、HTTP ステータスから決まる status）として、各 SQL 文の `db.sql.query` スパン（SQL と `db.system`、最大 1000 個）と一緒に送ります。
 - **プロファイル**（`c.profiles_sample_rate`、0.0、トレースするリクエストのうちの割合）。リクエストを 10 ms ごとにサンプリングし、プロファイルをそのトランザクションと一緒に送ります。`cybertrain build` のバイナリには読めるスタックがないので、サンプルはリクエストがしていること、つまり文の実行中の `SQL SELECT`、その外側のアクション、さらに外側の `Cybertrain request` です。サンプルが 3 つに満たない短いリクエストはトランザクションだけを送ります。
 - どちらの割合も `CYBERTRAIN_ERROR_SAMPLE_RATE` と同じ形を取り、同じように起動を止めます：`error: traces_sample_rate must be a number from 0.0 to 1.0 (got "x")`。

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 4e249c1662525bff025fd1c5b361d9c5dae8c139c016a987f1633046bc714d4e
+source_sha256: 0909f678754265b6e650099d0ba596169ab4fe70a6c9c05369abb268639a245d
 ---
 # アップグレード
 
@@ -187,6 +187,10 @@ git grep -in sentry
 テストのプログラムは、`bin/<app>.rb` が require しているサブシステムだけを require するようになりました。0.6 ではすべてを require していました。`cybertrain/core` のアプリケーションでは、行のないサブシステムに届くテストは `NameError` で失敗し、そのテストヘルパーを使うテストは gen が拒否します。アプリケーションがそれを使うなら、`bin/<app>.rb` と `bin/db.rb` に行を足してください。`cybertrain` のアプリケーションと `test/test_helper.rb` に変更は要りません（[テストを実行する](testing.md#running-the-tests)）。`cybertrain spin test` で実行し、ジョブ、メール、ブロードキャスト、テレメトリーのヘルパーを使うファイルは `require "cybertrain/test_help/all"` を足します。
 
 gen は、`bin/<app>.rb` に `require "cybertrain/rate_limit"` がないときのコントローラーの `rate_limit` の行も拒否します。コンパイルしたアプリケーションは、そこで何も制限していませんでした。`bin/<app>.rb` と `bin/db.rb` に行を足してください。
+
+### 0.6 から：コレクターのログの SQL 文
+
+`c.telemetry_logs` を設定しているアプリケーションが対象です。モデルが実行した文のログレコードは、これまで `Database query` でしたが、Rails の SDK と同じく、文の名前が後ろに付いて `Database query: Article Load` になりました。名前は属性 `statement_name` にも入ります。自分で実行する SQL、`insert_all`、`upsert_all`、`upsert` は `Database query` のままです。本文全体の一致で探している保存済みの検索やアラートは、先頭の `Database query` で探すように変えてください（[ログ、トレース、プロファイル](logs-and-errors.md#logs-traces-and-profiles)）。
 
 ## 0.5 から 0.6 へ
 

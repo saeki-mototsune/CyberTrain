@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 4e249c1662525bff025fd1c5b361d9c5dae8c139c016a987f1633046bc714d4e
+source_sha256: 0909f678754265b6e650099d0ba596169ab4fe70a6c9c05369abb268639a245d
 ---
 # 升级
 
@@ -187,6 +187,10 @@ git grep -in sentry
 测试程序现在只 require `bin/<app>.rb` 所 require 的子系统，而 0.6 的测试程序 require 全部子系统。在基于 `cybertrain/core` 的应用中，如果测试执行到应用没有写那一行的子系统，现在会以 `NameError` 失败，使用其测试辅助方法的测试则会被 gen 拒绝：应用确实用到它时，请把那一行加到 `bin/<app>.rb` 和 `bin/db.rb`。基于 `cybertrain` 的应用以及 `test/test_helper.rb` 都无需改动（[运行测试](testing.md#running-the-tests)）。用 `cybertrain spin test` 运行、并用到作业、邮件、广播或遥测辅助方法的文件，要加上 `require "cybertrain/test_help/all"`。
 
 当 `bin/<app>.rb` 缺少 `require "cybertrain/rate_limit"` 时，gen 还会拒绝控制器中的 `rate_limit` 行：编译后的应用在那里什么也没有限制。请把这一行加到 `bin/<app>.rb` 和 `bin/db.rb`。
+
+### 从 0.6：收集端日志中的 SQL 语句
+
+只涉及设置了 `c.telemetry_logs` 的应用。模型执行的语句，其日志记录原来是 `Database query`，现在与 Rails 的 SDK 一样，末尾带上语句的名称：`Database query: Article Load`。名称也在属性 `statement_name` 中。你自己执行的 SQL、`insert_all`、`upsert_all` 和 `upsert` 仍是 `Database query`。如果已保存的搜索或告警比较的是整段正文，请改为匹配开头的 `Database query`（[日志、追踪与性能剖析](logs-and-errors.md#logs-traces-and-profiles)）。
 
 ## 从 0.5 到 0.6
 

@@ -4,7 +4,15 @@ require "cybertrain/db"
 require "cybertrain/telemetry"
 require "cybertrain/test"
 require "cybertrain/test/telemetry_receiver"
+require "cybertrain/middleware/request_logger"
 require_relative "support/log_capture"
+require_relative "support/schema_tables"
+require_relative "fixtures/gen_app/db/schema"
+require_relative "fixtures/gen_app/gen/models/comment"
+require_relative "fixtures/gen_app/gen/models/post"
+require_relative "fixtures/gen_app/gen/concerns/models/concerns/visible"
+require_relative "fixtures/gen_app/app/models/comment"
+require_relative "fixtures/gen_app/app/models/post"
 
 # The telemetry sink (docs/design.md D119) against
 # Cybertrain::Test::TelemetryReceiver: with `telemetry_logs`, the
@@ -172,6 +180,119 @@ test "logs: each line, the request's summary and its SQL, with the request's tra
   assert_equal "false", record_field(envs, "Database query", "attributes.cached.value")
   assert_equal "INSERT INTO articles (title) VALUES (?)", record_field(envs, "Database query", "attributes.sql.value")
   assert_equal "", transaction_envelope(envs).envelope_body
+end
+
+# The bodies of the `Database query` records, in order.
+def query_bodies(envs)
+  log_lines(envs).select { |line| line.start_with?("info Database query") }.map { |line| line[5, line.size - 5].to_s }
+end
+
+def run_model_statements
+  post = Post.create(title: "a", body: "b")
+  post.update(title: "c")
+  Post.where(title: "c").to_a
+  Post.where(title: "c").count
+  Post.where(title: "c").exists?
+  Post.where(title: "c").pluck_str(:title)
+  Post.all.order("title").keyset_page(per: 5)
+  Post.where(title: "c").maximum_int(:id)
+  Post.where(title: "c").update_all(body: "d")
+  post.reload
+  post.destroy
+  Post.where(title: "c").delete_all
+  DB.with { |c| c.execute("SELECT 1 AS one") }
+  nil
+end
+
+test "a model's statement carries its name and every statement the database's" do
+  receiver = collector
+  DB.connect(":memory:")
+  DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Schema.current)) }
+  Cybertrain.config.telemetry_logs = true
+  LogCapture.during { run_model_statements }
+  envs = arrived(receiver, 1.0)
+  expected = [
+    "Post Create", "Post Update", "Post Load", "Post Count", "Post Exists?", "Post Pluck", "Post Maximum",
+    "Post Update All", "Post Load", "Post Destroy", "Post Delete All"
+  ]
+  bodies = query_bodies(envs)
+  expected.each { |name| assert_includes bodies, "Database query: #{name}" }
+  assert_equal 2, bodies.count { |body| body == "Database query: Post Pluck" } # pluck_str and keyset_page
+  assert_equal "Database query", bodies[bodies.size - 1]
+  assert_equal "Post Count", record_field(envs, "Database query: Post Count", "attributes.statement_name.value")
+  assert_equal ":memory:", record_field(envs, "Database query: Post Count", "attributes.db_name.value")
+  assert_equal "", record_field(envs, "Database query", "attributes.statement_name.value")
+  assert_equal ":memory:", record_field(envs, "Database query", "attributes.db_name.value")
+  Cybertrain.config.telemetry_logs = false
+  assert_equal "", Cybertrain::TraceSink.statement_name("Post", "Load")
+end
+
+test "a SQLite database is named by its file, without the directories or a URI's parameters" do
+  assert_equal "app.sqlite3", DB::Connection.database_label("/srv/app/storage/app.sqlite3")
+  assert_equal "app.sqlite3", DB::Connection.database_label("app.sqlite3")
+  assert_equal "app.sqlite3", DB::Connection.database_label("file:/srv/app.sqlite3?mode=ro&cache=shared")
+  assert_equal "memdb", DB::Connection.database_label("file:memdb?mode=memory")
+end
+
+class TelemetrySignalsAnswer < Cybertrain::Middleware
+  def initialize; end
+
+  def call(ctx)
+    ctx.response.status = 200
+    nil
+  end
+end
+
+# One GET through the request log's middleware, `accept` its header and
+# `extension` what a router split off its path.
+def logged_get(path, accept, extension)
+  request = Cybertrain::Request.new("GET", path, { "accept" => accept }, "", "")
+  request.format_extension = extension
+  LogCapture.scoped(request_scope) do
+    Cybertrain::RequestLogger.new(TelemetrySignalsAnswer.new).call(Cybertrain::Context.new(request))
+  end
+  nil
+end
+
+# The `format` of the request summary sent for one GET.
+def summary_format(path, accept, extension)
+  receiver = collector
+  Cybertrain.config.telemetry_logs = true
+  LogCapture.during { logged_get(path, accept, extension) }
+  record_field(arrived(receiver, 1.0), "request", "attributes.format.value")
+end
+
+test "a request's summary carries the format it asked for, and none for one that is not known" do
+  assert_equal "html", summary_format("/articles", "*/*", "")
+  assert_equal "json", summary_format("/articles", "application/json", "")
+  assert_equal "csv", summary_format("/articles.csv", "*/*", "csv")
+  assert_equal "", summary_format("/articles.zzz", "*/*", "zzz")
+end
+
+# A sink written before the hooks that carry the names (D221).
+class TelemetrySignalsPlainSink < Cybertrain::TraceSink
+  attr_reader :plain_seen
+
+  def initialize
+    @plain_seen = Array.new(0) { "" }
+  end
+
+  def request_finished(status, elapsed_micros)
+    @plain_seen << "request #{status} #{elapsed_micros}"
+    nil
+  end
+
+  def sql_ran(sql, db_system, started_micros, elapsed_micros)
+    @plain_seen << "#{db_system} #{sql} #{started_micros} #{elapsed_micros}"
+    nil
+  end
+end
+
+test "a sink that defines only request_finished and sql_ran is still called" do
+  sink = TelemetrySignalsPlainSink.new
+  sink.request_completed(200, "html", 5)
+  sink.statement_ran("SELECT 1", "Post Load", "sqlite", "app.sqlite3", 7, 9)
+  assert_equal ["request 200 5", "sqlite SELECT 1 7 9"], sink.plain_seen
 end
 
 test "a request's summary is logged at warn for a 4xx and error for a 5xx" do
