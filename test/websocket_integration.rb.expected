@@ -2,4 +2,4 @@ ok   a feed runs through Background next to the whole framework
 ok   one process at a time runs a feed: a standby takes it over, and a lost lease disconnects (D174)
 ok   unsubscribe hands the lease back, and leaves another process's alone (D198)
 ok   a feed still ending and a new one of its name never run together (D198)
-4 tests, 55 assertions, 0 failures
+4 tests, 62 assertions, 0 failures

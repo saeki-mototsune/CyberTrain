@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
+source_sha256: 469f8a5be9b447626d87619a645529ddedf7d08708cb26bf6d68453060c7f4db
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -152,6 +152,20 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
     .on_message { |conn, text| BUFFER << text }
     .on_tick(1) { |conn| Trades.flush(BUFFER) }   # 应用的代码：一次 INSERT 整批数据，然后 BUFFER.clear
   ```
+- **从别处发送。** `Connection` 只在回调期间有效。作业、请求或定时任务用 `Cybertrain::WebSocket.send_text(name, text, wait: 5)` 或 `send_binary` 发送。只有数据流的线程使用该连接，所以这个调用会唤醒它，把消息交给它，并最多等待 `wait` 秒；调用返回时，帧已经写入连接，但这并不说明服务器已经读取或接受了它。在数据流自己的回调中，它会立即写入。
+
+  ```ruby
+  # app/jobs/place_order_job.rb
+  class PlaceOrderJob < Cybertrain::Job::Base
+    retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
+
+    def perform(args)
+      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    end
+  end
+  ```
+
+  它只在运行该数据流的进程中有效：`CYBERTRAIN_WORKER=0` 的 `server` 中的请求无法到达 `feeds` 进程中的数据流。数据流未连接或不在这里运行时，它会立即引发 `ClosedError`，并说明是哪种情况。不会为下一个连接保留任何东西，因为迟到的订单可能比错误更糟；若要在重新连接后再次发送，请自己保存并从 `on_open` 发送。`sent?` 为 false 的错误（`stage` 为 `:connect` 或 `:queue`）保证消息没有发送，以后也不会发送：数据流没能及时处理它（`TimeoutError`）、连接先结束了或数据流被移除了（`ClosedError`），或者已有 64 条消息在等待（`OutboxFullError`）。`sent?` 为 true 时写入已经开始，服务器可能已收到消息，所以再次发送之前请先向服务器确认。回调互相发送的两个数据流会一直等到 `wait` 用尽，而事务中的调用会在此期间让事务保持打开。
 - **重启。** 一个监督线程每秒检查每个数据流的线程是否还活着。仍然结束了的线程（一个不是 `StandardError` 的异常，或者被运行时杀掉）会被记录（`ERROR [feed:trades] WebSocket "trades" thread ended: ...`），并在 `min(30, 2 ** restarts)` 秒后重新启动，同时记录一条 `WARN`；它打开的连接会先被关闭。重启次数永不清零，所以重启五次之后等待时间一直是 30 秒。在 `feeds` 进程中，一个在 `feed_restart_window` 秒（600，`CYBERTRAIN_FEED_RESTART_WINDOW`）内重启了 `feed_restart_limit` 次（10，`CYBERTRAIN_FEED_RESTART_LIMIT`）之后又死掉的数据流会结束整个进程：记录 `FATAL feed trades restarted 10 times in 600 s; exiting`，然后停止所有数据流，进程以状态 1 退出，好让 Docker 的 `restart: unless-stopped` 或 systemd 的 `Restart=always` 启动一个新进程。运行数据流的 `server` 永远不会因为它们而退出：它会持续重启它们，并由 `/up` 报告 `feed stale`。监督线程自身的错误（写状态行时数据库不见了）会被记录，监督继续进行。
 - **记录的内容。**
 
@@ -168,7 +182,7 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
 - **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）、它的子类 `InvalidTextError`（文本消息或关闭原因不是有效的 UTF-8；客户端会发送 1007）和 `TooLargeError` 随时可能出现。每个错误都像 `HttpClient::Error` 一样带有 `stage` 和 `sent?`（[出站 HTTP](#outbound-http)）：对 `Client.connect` 而言，握手就是请求（发送时为 `:write`，等待 101 时为 `:read`）；写入失败的 `send_text`、`send_binary` 或 `send_ping` 为 `:write` 且 `sent?`（帧的一部分可能已经发出），而在已关闭的连接上调用它们是 `:connect` 的 `ClosedError`，未发送。`receive` 抛出的错误为 `:read`。向 `send_text` 传入不是有效 UTF-8 的字节会引发 `ArgumentError`：什么都不会发送，连接保持不变（`send_binary` 可以发送任意字节）。如果服务器发送的文本不是 UTF-8（Latin-1、Shift_JIS），该订阅每次都会以 1007 断开并重新连接；这样的服务器必须改为发送二进制消息。
 - **健康状况。** `Cybertrain::WebSocket.feed_status("trades")` 返回一个 `Status`：`connected?`、`last_message_at`（纪元秒数，收到第一条消息之前为 0）、`reconnects`、`restarts`（由监督线程重启的次数）和 `thread_alive?`，它们是依次读取的，而不是作为一个快照；`connected?` 在连接建立时就变为 true，早于 `on_open` 运行。监督线程还会每隔 `feed_status_interval` 秒（10）把每个数据流的状态写入数据库，本进程或任何其他进程中的 `GET /up` 和 `./<app> feeds status` 会读取它：[数据订阅的健康状况](realtime.md#feed-health)。
 - **让 `on_message` 保持简短。** 线程用 `wait_readable` 或 `sleep` 等待，所以停滞的数据流在等待期间不会占用操作系统工作线程，失效的解析器也不会（参见[出站 HTTP](#outbound-http) 中的“域名解析不会被中途打断”）。`on_message` 中的 SQLite 查询在读取第一行之后的行时可能会占用，与定时任务中一样（[后台任务](background-and-operations.md#background-work)）。一个订阅的消息逐条处理，所以处理得慢的消息会拖延后面的消息。对于繁忙的数据流，请只插入一个小行，或者把消息收集在内存中，再从 `Scheduler.every` 任务中分批写入。
-- **未实现。** 不协商扩展（`permessage-deflate`）和子协议。不支持代理、重定向或 cookie，不会自动保存消息（浏览器有自己的端点：[实时](realtime.md)）。`Connection` 只在回调期间有效；不支持从请求或任务中发送。
+- **未实现。** 不协商扩展（`permessage-deflate`）和子协议。不支持代理、重定向或 cookie，不会自动保存消息（浏览器有自己的端点：[实时](realtime.md)）。不能在另一个进程运行的数据流上发送。
 
 对于不需要重连循环的单个连接（脚本、一次性读取），请使用同步客户端：
 

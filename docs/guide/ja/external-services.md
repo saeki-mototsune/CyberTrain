@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
+source_sha256: 469f8a5be9b447626d87619a645529ddedf7d08708cb26bf6d68453060c7f4db
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -152,6 +152,20 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
     .on_message { |conn, text| BUFFER << text }
     .on_tick(1) { |conn| Trades.flush(BUFFER) }   # アプリのコード：まとめて 1 回 INSERT し、BUFFER.clear
   ```
+- **ほかの場所からの送信。** `Connection` が有効なのはコールバックの間だけです。ジョブ、リクエスト、定期タスクからは `Cybertrain::WebSocket.send_text(name, text, wait: 5)` または `send_binary` で送ります。接続を使うのはフィードのスレッドだけなので、この呼び出しはそのスレッドを起こしてメッセージを渡し、最大 `wait` 秒待ちます。戻ったときには、フレームは接続に書き込まれています。サーバーがそれを読んだ、または受け入れたという意味ではありません。フィード自身のコールバックの中では、その場で書き込みます。
+
+  ```ruby
+  # app/jobs/place_order_job.rb
+  class PlaceOrderJob < Cybertrain::Job::Base
+    retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
+
+    def perform(args)
+      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    end
+  end
+  ```
+
+  動くのは、そのフィードを動かしているプロセスの中だけです。`CYBERTRAIN_WORKER=0` の `server` のリクエストから、`feeds` のプロセスのフィードには届きません。フィードが接続していないとき、またはここで動いていないときは、どちらなのかを示す `ClosedError` がすぐに発生します。次の接続のために取っておかれるものはありません。遅れて届く注文は、エラーより悪いことがあるからです。再接続の後に送り直したいものは、自分で保持して `on_open` から送ってください。`sent?` が false のエラー（`stage` は `:connect` か `:queue`）は、メッセージが送られておらず、今後も送られないという保証です：フィードが時間内に取りかかれなかった（`TimeoutError`）、先に接続が終わったか、フィードが取り除かれた（`ClosedError`）、すでに 64 件が待っている（`OutboxFullError`）のいずれかです。`sent?` が true なら書き込みは始まっていて、サーバーがメッセージを受け取っているかもしれないので、送り直す前にサーバーに確かめてください。コールバックが互いに送り合う 2 つのフィードは `wait` が尽きるまで待ち、トランザクションの中の呼び出しは、その間トランザクションを開いたままにします。
 - **再起動。** 監視スレッドが、各フィードのスレッドが生きているかを毎秒確かめます。それでも終わってしまったスレッド（`StandardError` でない例外、またはランタイムが殺したもの）はログに出され（`ERROR [feed:trades] WebSocket "trades" thread ended: ...`）、`min(30, 2 ** restarts)` 秒後に `WARN` の行とともに再起動されます。開いていた接続は先に閉じられます。再起動の回数は決してリセットされないので、5 回再起動した後は待ちが 30 秒のままです。`feeds` のプロセスでは、`feed_restart_window` 秒（600、`CYBERTRAIN_FEED_RESTART_WINDOW`）のうちに `feed_restart_limit` 回（10、`CYBERTRAIN_FEED_RESTART_LIMIT`）再起動した後でまた死んだフィードは、プロセスを終わらせます。`FATAL feed trades restarted 10 times in 600 s; exiting` を出し、すべてのフィードを止めてから、終了ステータス 1 で終わります。Docker の `restart: unless-stopped` や systemd の `Restart=always` が新しいプロセスを起動するためです。フィードを動かす `server` は、フィードのために終了することはありません。再起動を続け、`/up` が `feed stale` を報告します。監視スレッド自身のエラー（状態の行を書いている間にデータベースがなくなった）はログに出され、監視は続きます。
 - **ログに出るもの。**
 
@@ -168,7 +182,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 - **エラー。** すべて `Cybertrain::WebSocket::Error` で、メッセージにはホストとポートだけが含まれます。ハンドシェイクが済んだ後は、失われた接続やサーバーによるクローズは `ClosedError`（`close_code`、`close_reason`。リセットやクローズフレームなしの終了は 1006）です。タイムアウトした書き込みや TLS で失敗した書き込みは、引き続き `TimeoutError` や `TLSError` です。接続中は `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（公開されていないアドレスで、[外向きの HTTP](#outbound-http) とまったく同じくデフォルトで拒否され、同じ `allow_private:` と `http_allow_private` の設定を持ちます）、または `HandshakeError`（101 でない、`Sec-WebSocket-Accept` が誤っている、またはサーバーが拡張やサブプロトコルで応答した）です。`ProtocolError`（サーバーがフレーミングを壊した。クライアントは 1002 を送ります）、そのサブクラスの `InvalidTextError`（テキストメッセージまたはクローズの理由が有効な UTF-8 でない。クライアントは 1007 を送ります）、`TooLargeError` はいつでも起こりえます。どのエラーも `HttpClient::Error` と同じ `stage` と `sent?` を持ちます（[外向きの HTTP](#outbound-http)）：`Client.connect` ではハンドシェイクがリクエストにあたり（送っている間は `:write`、101 を待っている間は `:read`）、書き込みに失敗した `send_text`、`send_binary`、`send_ping` は `:write` かつ `sent?`（フレームの一部が出たかもしれない）、すでに閉じた接続でのそれは `:connect` の `ClosedError` で、未送信です。`receive` が出すものは `:read` です。有効な UTF-8 でないバイト列を `send_text` に渡すと `ArgumentError` です：何も送られず、接続は保たれます（`send_binary` はどんなバイト列でも送ります）。UTF-8 でないテキスト（Latin-1、Shift_JIS）をサーバーが送るフィードは、そのたびに 1007 で切断されて再接続します。そのようなサーバーはバイナリメッセージで送る必要があります。
 - **ヘルス。** `Cybertrain::WebSocket.feed_status("trades")` は `Status` を返します：`connected?`、`last_message_at`（エポック秒。最初のメッセージの前は 0）、`reconnects`、`restarts`（監視スレッドによるもの）、`thread_alive?`。これらは 1 つのスナップショットとしてではなく順に読まれ、`connected?` は接続ができた時点、`on_open` の実行前に true になります。監視スレッドは各フィードの状態を `feed_status_interval` 秒（10）ごとにデータベースにも書き、それをこのプロセスやほかのプロセスの `GET /up` と `./<app> feeds status` が読みます：[フィードのヘルス](realtime.md#feed-health)。
 - **`on_message` は短く保つ。** スレッドは `wait_readable` か `sleep` で待つので、止まったフィードが待っている間 OS のワーカーを占有することはありません。リゾルバーが死んでいるときも同じです（[外向きの HTTP](#outbound-http) の「名前解決は途中で打ち切られない」を参照）。`on_message` の中の SQLite のクエリは、定期タスクと同じく、2 行目以降を読む間に占有することがあります（[バックグラウンド処理](background-and-operations.md#background-work)）。フィードのメッセージは一度に 1 つずつ処理されるので、遅いメッセージは後ろのメッセージを遅らせます。忙しいフィードでは小さな行を 1 つ挿入するか、メッセージをメモリーに集めて `Scheduler.every` のタスクからまとめて書き込んでください。
-- **作られていないもの。** 拡張（`permessage-deflate`）とサブプロトコルはネゴシエートされません。プロキシ、リダイレクト、cookie のサポートも、メッセージの自動保存もありません（ブラウザーには専用のエンドポイントがあります：[リアルタイム](realtime.md)）。`Connection` が有効なのはコールバックの間だけです。リクエストやタスクから送信することはサポートされていません。
+- **作られていないもの。** 拡張（`permessage-deflate`）とサブプロトコルはネゴシエートされません。プロキシ、リダイレクト、cookie のサポートも、メッセージの自動保存もありません（ブラウザーには専用のエンドポイントがあります：[リアルタイム](realtime.md)）。別のプロセスが動かしているフィードで送信することはできません。
 
 再接続のループなしの 1 本の接続（スクリプト、1 回だけの読み取り）には、同期的なクライアントを使います：
 

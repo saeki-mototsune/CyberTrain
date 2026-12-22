@@ -59,11 +59,17 @@ test "a feed runs through Background next to the whole framework" do
   assert await_got(1, 5.0)
   assert_equal ["text:tick"], GOT
   assert Cybertrain::WebSocket.feed_status("trades").connected?
+  # From outside the callbacks, on the feed's connection (D199).
+  assert_nil Cybertrain::WebSocket.send_text("trades", "order")
+  assert_nil Cybertrain::WebSocket.send_binary("trades", "bytes", wait: 2)
+  assert await_got(3, 5.0)
   assert_nil Cybertrain::Background.stop_all
   refute Cybertrain::WebSocket.running?
   refute Cybertrain::WebSocket.feed_status("trades").connected?
   frames = rx.ws_received(0.0)
   assert_equal "subscribe", frames[0].rec_data
+  assert_equal "order", frames[1].rec_data
+  assert_equal "bytes", frames[2].rec_data
   rx.stop
 end
 
@@ -124,6 +130,10 @@ test "one process at a time runs a feed: a standby takes it over, and a lost lea
   assert_equal 0, rx.received_count
   refute Cybertrain::WebSocket.feed_status("quotes").connected?
   assert_equal 0, Cybertrain::WebSocket.publish_status(Cybertrain::SharedClock.shared_seconds)
+  # Nor can it send for the feed (D199).
+  assert_equal "WebSocket send to \"quotes\": another process runs the feed (this one is on standby); " \
+               "the message was not sent",
+               assert_raises("Cybertrain::WebSocket::ClosedError") { Cybertrain::WebSocket.send_text("quotes", "x") }
   # It hands the feed back: the standby takes the lease at its next try.
   lease.release("feed:quotes", "other:1")
   assert await_quotes(1, 8.0)

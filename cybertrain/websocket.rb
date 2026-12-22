@@ -20,7 +20,9 @@
 #    no use);
 # 2. calls `receive(1)` in a loop, so it looks at {WebSocket.stop!} and the
 #    clock every second, and hands each message to `on_message` (an
-#    exception there is logged; the connection stays);
+#    exception there is logged; the connection stays). A message another
+#    thread sends ({WebSocket.send_text}) wakes it and is written then;
+#    stop! and unsubscribe wake it too;
 # 3. sends a ping once nothing has arrived for `ping_interval` seconds (and
 #    then once per `ping_interval`);
 # 4. after `stale_after` seconds without any frame, closes the connection
@@ -51,8 +53,11 @@
 # and write them from a Scheduler task. A feed is added while the feeds
 # run with {WebSocket.subscribe} and {WebSocket.start_feed}, and removed with
 # {WebSocket.unsubscribe}, each in this process only (docs/design.md D198).
-# Not built: sending from outside the callbacks (the Connection they receive
-# is valid only during the call).
+#
+# The Connection a callback receives is valid only during the call. A job, a
+# request or any other thread sends with {WebSocket.send_text} and
+# {WebSocket.send_binary}, which hand the message to the feed's thread
+# (cybertrain/websocket/outbox.rb) and wait for it to be written.
 require "json"
 require "cybertrain/logger"
 require "cybertrain/config"
@@ -67,6 +72,7 @@ require "cybertrain/feeds"
 require "cybertrain/http_client"
 require "cybertrain/websocket/frame"
 require "cybertrain/websocket/client"
+require "cybertrain/websocket/outbox"
 require "cybertrain/websocket/status_writer"
 
 module Cybertrain
@@ -218,6 +224,9 @@ module Cybertrain
         @lease_held = false
         @lease_next = 0.0
         @standby = false
+        # The Outbox of the connection that is open, or was last (then
+        # ended), nil before the first; guarded by LOCK.
+        @outbox = nil
         # What tells this subscription's lease holder from that of an
         # earlier one of the same name: "" until this process removed a
         # subscription, then "#1", "#2", ... (D198).
@@ -241,6 +250,19 @@ module Cybertrain
 
       def sub_removed!
         LOCK.synchronize { @removed = true }
+        nil
+      end
+
+      # The Outbox senders outside the callbacks use, nil before the first
+      # connection.
+      def sub_outbox
+        outbox = nil
+        LOCK.synchronize { outbox = @outbox }
+        outbox
+      end
+
+      def sub_outbox!(outbox)
+        LOCK.synchronize { @outbox = outbox }
         nil
       end
 
@@ -487,7 +509,8 @@ module Cybertrain
     # start a feed's thread (so a feed never gets two). Held for a lookup,
     # a change or a Thread.new, never during a join, a database call or a
     # callback: everything that walks the feeds walks a copy
-    # ({subscriptions_now}). LOCK may be taken inside it, not the reverse.
+    # ({subscriptions_now}). LOCK and an Outbox's lock may be taken inside
+    # it, not the reverse (nothing is locked inside an Outbox's lock).
     REGISTRY_LOCK = Mutex.new
 
     # A connection that lasted this long resets the retry delay to 1 s.
@@ -648,6 +671,7 @@ module Cybertrain
 
       sub = found[0]
       Cybertrain.logger.info("WebSocket removed: #{label}")
+      feed_outbox_stop(sub)
       Background.forget_feed(label)
       thread = sub.sub_thread
       unless thread.nil?
@@ -659,7 +683,11 @@ module Cybertrain
       end
       sub.sub_disconnected!
       # A thread that still runs hands the lease back itself.
-      feed_lease_release(sub) unless sub_alive?(sub)
+      unless sub_alive?(sub)
+        outbox = sub.sub_outbox
+        outbox.outbox_end unless outbox.nil?
+        feed_lease_release(sub)
+      end
       feed_status_forget(sub)
       true
     end
@@ -768,6 +796,49 @@ module Cybertrain
       -1
     end
 
+    # Sends a text message on the connection of the feed named `name`, from
+    # any thread: a job, a request, a scheduler task. Hands it to the feed's
+    # own thread and waits until the frame is written to the connection;
+    # that says nothing about whether the server has read or accepted it.
+    # In one of the feed's own callbacks it writes at once, as
+    # {Connection#send_text} does.
+    #
+    # Works only in the process that runs the feed and only while it is
+    # connected. Otherwise it raises at once: nothing is kept for the next
+    # connection, where a late message could do harm. A message that raised
+    # with {Error#sent?} false was not sent and will not be. With `sent?`
+    # true the write had begun: the server may have it, or may still get it.
+    # @example
+    #   Cybertrain::WebSocket.send_text("orders", JSON.generate(order), wait: 2)
+    # @param name [String] the name given to {WebSocket.subscribe}
+    # @param text [String] valid UTF-8
+    # @param wait [Numeric] seconds to wait for the write, more than 0
+    # @return [nil]
+    # @raise [ArgumentError] no feed has that name, `wait` is not positive, or
+    #   the text is not UTF-8 (nothing is sent, and the connection stays)
+    # @raise [ClosedError] this process does not run the feed, it is not
+    #   connected (the message says why), or the connection ended first
+    # @raise [TimeoutError] not written within `wait` seconds, or the write
+    #   timed out (the feed reconnects)
+    # @raise [OutboxFullError] too many messages wait already
+    # @raise [TLSError] the write failed (the feed reconnects)
+    # @api public
+    def self.send_text(name, text, wait: 5)
+      feed_send(name.to_s, false, text.to_s, wait.to_f)
+    end
+
+    # Sends a binary message on the connection of the feed named `name`, as
+    # {WebSocket.send_text} does a text one.
+    # @param name [String] the name given to {WebSocket.subscribe}
+    # @param data [String]
+    # @param wait [Numeric] seconds to wait for the write, more than 0
+    # @return [nil]
+    # @raise (see WebSocket.send_text)
+    # @api public
+    def self.send_binary(name, data, wait: 5)
+      feed_send(name.to_s, true, data.to_s, wait.to_f)
+    end
+
     # The state of the feed named `name`. Not part of `/up`: an
     # application's own health check can use it.
     # @param name [String]
@@ -841,6 +912,9 @@ module Cybertrain
       REGISTRY_LOCK.synchronize do
         if @running && sub.sub_started_at > 0 && !sub.sub_removed? && !sub_alive?(sub)
           sub.sub_disconnected!
+          # Ended by its thread, unless the runtime killed that.
+          outbox = sub.sub_outbox
+          outbox.outbox_end unless outbox.nil?
           count = sub.sub_restarted!
           Cybertrain.logger.info("WebSocket restarted: #{sub.sub_name} (restart #{count})")
           sub.sub_thread!(spawn_feed(sub, @generation))
@@ -1027,6 +1101,7 @@ module Cybertrain
 
       ends_at = Net::Timer.now + STOP_JOIN_SECONDS
       subs = subscriptions_now
+      subs.each { |sub| feed_outbox_stop(sub) }
       i = 0
       while i < subs.size
         thread = subs[i].sub_thread
@@ -1181,6 +1256,131 @@ module Cybertrain
       feed_lease_release(sub) if !@running || @generation == generation
       feed_retire(sub)
       nil
+    end
+
+    # ---- sending from outside the callbacks (D199) -------------------------
+
+    def self.feed_send(name, binary, data, wait)
+      found = subscriptions_named(name)
+      raise ArgumentError, "WebSocket send: no subscription named #{name.inspect}" if found.empty?
+      unless wait > 0.0 && wait.finite?
+        raise ArgumentError, "WebSocket send to #{name.inspect}: wait must be a positive number of seconds"
+      end
+
+      # Checked here, on the caller's thread: on the feed's, a refusal by
+      # Client#send_text would end the connection.
+      unless binary || Frame.valid_text?(data)
+        raise ArgumentError, "WebSocket send to #{name.inspect}: a text message must be valid UTF-8 " \
+                             "(send_binary sends any bytes)"
+      end
+
+      sub = found[0]
+      outbox = sub.sub_outbox
+      # In the feed's own callback: waiting for its thread would be waiting
+      # for this very call to return.
+      return feed_write(outbox.outbox_client, binary, data) if !outbox.nil? && outbox.outbox_own_thread?
+
+      problem = feed_send_problem(sub)
+      problem = "the feed is not connected" if problem.empty? && outbox.nil?
+      feed_send_refuse(name, problem) unless problem.empty?
+      feed_send_through(name, outbox, OutboxItem.new(binary, data), wait)
+    end
+
+    # Why the feed cannot send now, "" when it is connected.
+    def self.feed_send_problem(sub)
+      return "the feed was removed" if sub.sub_removed?
+      return "the feeds do not run in this process" unless @running
+      return "this process does not run the feed" if sub.sub_started_at == 0
+      return "another process runs the feed (this one is on standby)" if sub.sub_standby?
+      return "the feed's thread has ended (it is started again)" unless sub_alive?(sub)
+      return "" if sub.sub_connected?
+
+      "the feed is not connected (connecting, or waiting to reconnect)"
+    end
+
+    # The feed was told to end (feed_live? is false): the sends that wait
+    # fail now, and its thread leaves its receive to see it.
+    def self.feed_outbox_stop(sub)
+      outbox = sub.sub_outbox
+      outbox.outbox_stop unless outbox.nil?
+      nil
+    end
+
+    def self.feed_send_refuse(name, problem)
+      message = "WebSocket send to #{name.inspect}: #{problem}; the message was not sent"
+      raise Cybertrain::WebSocket::ClosedError.new(message, 1006, "", :connect, false)
+    end
+
+    # Puts the item in the Outbox, waits and raises what became of it.
+    def self.feed_send_through(name, outbox, item, wait)
+      offered = outbox.outbox_offer(item)
+      feed_send_refuse(name, "the connection has just ended") if offered == :ended
+      lead = "WebSocket send to #{name.inspect}"
+      if offered == :full
+        message = "#{lead}: #{Outbox::OUTBOX_LIMIT} messages wait for the feed already; the message was not sent"
+        raise Cybertrain::WebSocket::OutboxFullError.new(message, :queue, false)
+      end
+
+      item.item_done.pop(timeout: wait)
+      state = outbox.outbox_settle(item)
+      return nil if state == :written
+
+      seconds = Net::Timer.format_seconds(wait)
+      if state == :waiting
+        message = "#{lead}: the feed did not get to it within #{seconds}; the message was not sent"
+        raise Cybertrain::WebSocket::TimeoutError.new(message, :queue, false)
+      end
+      if state == :writing
+        message = "#{lead}: the write had not finished after #{seconds}; the message may have been sent, or still be"
+        raise Cybertrain::WebSocket::TimeoutError.new(message, :write, true)
+      end
+      message = "#{lead}: #{item.item_message}; the message #{item.item_sent ? 'may have been sent' : 'was not sent'}"
+      stage = item.item_stage
+      sent = item.item_sent
+      raise Cybertrain::WebSocket::TimeoutError.new(message, stage, sent) if state == :timeout
+      raise Cybertrain::WebSocket::TLSError.new(message, stage, sent) if state == :tls
+
+      raise Cybertrain::WebSocket::ClosedError.new(message, item.item_close_code, "", stage, sent)
+    end
+
+    def self.feed_write(client, binary, data)
+      if binary
+        client.send_binary(data)
+      else
+        client.send_text(data)
+      end
+      nil
+    end
+
+    # On the feed's thread, between two receives: writes the oldest message
+    # that waits. One at a time, so that a stream of sends holds up neither
+    # what arrives nor the timers.
+    def self.feed_send_next(outbox, client)
+      item = outbox.outbox_take
+      feed_send_item(outbox, client, item) unless item.nil?
+      nil
+    end
+
+    # Writes the item and tells its sender. A failure closes the connection
+    # (Client#ws_write), so it is raised again here, to end the session with
+    # its cause in the log. The rescue ladder in a method that takes no block
+    # (NOTES rules 32/45), full names in the clauses (rule 70); Exception, so
+    # that no sender is left waiting when the thread is about to end.
+    def self.feed_send_item(outbox, client, item)
+      feed_write(client, item.item_binary, item.item_data)
+      outbox.outbox_written(item)
+    rescue Cybertrain::WebSocket::TimeoutError => e
+      outbox.outbox_failed(item, :timeout, e.message, e.stage, e.sent?, 1006)
+      raise e
+    rescue Cybertrain::WebSocket::TLSError => e
+      outbox.outbox_failed(item, :tls, e.message, e.stage, e.sent?, 1006)
+      raise e
+    rescue Cybertrain::WebSocket::ClosedError => e
+      outbox.outbox_failed(item, :closed, e.message, e.stage, e.sent?, e.close_code)
+      raise e
+    rescue Exception => e
+      outbox.outbox_failed(item, :closed, "#{e.class.name}: #{e.message}", :write, true, 1006)
+      raise e
     end
 
     # ---- the feed's lease (D174) ------------------------------------------
@@ -1351,17 +1551,32 @@ module Cybertrain
       "#{e.class.name}: #{e.message}"
     end
 
-    # Steps 1 to 4 on an open connection.
+    # Steps 1 to 4 on an open connection, with its Outbox, which ends when
+    # they do, however that is.
     def self.feed_connected(sub, client, generation)
-      name = sub.sub_name
       unless feed_live?(sub, generation)
         client.ws_close_within(STOP_CLOSE_SECONDS)
         return ""
       end
+      outbox = Outbox.new(client)
+      begin
+        client.ws_waker = outbox.outbox_waker
+        sub.sub_outbox!(outbox)
+        feed_exchange(sub, client, outbox, generation)
+      ensure
+        outbox.outbox_end
+      end
+    end
+
+    # The Outbox ends before each wait for the server's close, so that no
+    # sender waits for that.
+    def self.feed_exchange(sub, client, outbox, generation)
+      name = sub.sub_name
       Cybertrain.logger.info("WebSocket #{name.inspect} connected to #{client.ws_label}")
       sub.sub_connected!(Net::Timer.now)
       conn = Connection.new(client)
       unless run_open(sub, conn)
+        outbox.outbox_end
         client.close
         return ""
       end
@@ -1371,6 +1586,7 @@ module Cybertrain
       pinged_at = client.last_activity_at
       pongs = client.ws_pongs
       while feed_live?(sub, generation)
+        feed_send_next(outbox, client)
         msg = client.receive(1)
         unless msg.nil?
           conn.conn_opcode!(msg.ws_opcode)
@@ -1383,6 +1599,7 @@ module Cybertrain
         end
         tick_if_due(sub, conn)
         unless feed_lease_keep(sub)
+          outbox.outbox_end
           client.ws_close_within(STOP_CLOSE_SECONDS)
           return ""
         end
@@ -1390,6 +1607,7 @@ module Cybertrain
         activity = client.last_activity_at
         if now - activity >= stale
           Cybertrain.logger.warn("WebSocket #{name.inspect} silent for #{sub.sub_stale_after}s; reconnecting")
+          outbox.outbox_end
           client.close
           return ""
         end
@@ -1399,6 +1617,7 @@ module Cybertrain
           pinged_at = now
         end
       end
+      outbox.outbox_end
       client.ws_close_within(STOP_CLOSE_SECONDS)
       ""
     end

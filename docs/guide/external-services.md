@@ -359,6 +359,38 @@ feed calls the blocks it stored without changing their `self`.
     .on_message { |conn, text| BUFFER << text }
     .on_tick(1) { |conn| Trades.flush(BUFFER) }   # the app's code: one INSERT of the batch, then BUFFER.clear
   ```
+- **Sending from elsewhere.** The `Connection` is valid only during the
+  callback. A job, a request or a scheduled task sends with
+  `Cybertrain::WebSocket.send_text(name, text, wait: 5)` or `send_binary`.
+  Only the feed's thread uses the connection, so the call wakes it, hands it
+  the message and waits at most `wait` seconds; when it returns, the frame
+  has been written to the connection, which does not say that the server has
+  read or accepted it. In the feed's own callbacks it writes at once.
+
+  ```ruby
+  # app/jobs/place_order_job.rb
+  class PlaceOrderJob < Cybertrain::Job::Base
+    retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
+
+    def perform(args)
+      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    end
+  end
+  ```
+
+  It works only in the process that runs the feed: a request in a `server`
+  with `CYBERTRAIN_WORKER=0` cannot reach a feed in a `feeds` process. When
+  the feed is not connected, or not run here, it raises a `ClosedError` at
+  once that says which. Nothing is kept for the next connection, because a
+  late order can be worse than an error; to send something again after a
+  reconnect, keep it yourself and send it from `on_open`. An error with
+  `sent?` false (`stage` `:connect` or `:queue`) is a guarantee that the
+  message was not sent and will not be: the feed did not get to it in time
+  (`TimeoutError`), the connection ended first or the feed was removed
+  (`ClosedError`), or 64 messages wait already (`OutboxFullError`). With `sent?` true the write had
+  begun and the server may have the message, so ask it before sending again.
+  Two feeds whose callbacks send to each other wait until `wait` runs out,
+  and a call inside a transaction keeps it open meanwhile.
 - **Restarts.** A supervisor thread checks every second that each feed's
   thread is alive. A thread that ended anyway (an exception that is not a
   `StandardError`, or the runtime killing it) is logged (`ERROR
@@ -437,8 +469,8 @@ feed calls the blocks it stored without changing their `self`.
 - **Not built.** Extensions (`permessage-deflate`) and subprotocols are not
   negotiated. There is no proxy, redirect or cookie support, no automatic
   saving of messages (browsers have an endpoint of their own:
-  [Realtime](realtime.md)). The `Connection` is valid only during
-  the callback; sending from a request or a task is not supported.
+  [Realtime](realtime.md)). There is no sending from one process
+  on a feed that another one runs.
 
 For one connection without the reconnect loop (a script, a one-shot read)
 use the synchronous client:

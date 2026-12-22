@@ -187,6 +187,14 @@ module Cybertrain
         @frame_payload = ""
         # When the current receive's wait ends (Net::Timer.now).
         @receive_ends_at = 0.0
+        @ws_waker = nil
+      end
+
+      # A Net::Waker another thread rings to end a {#receive} that waits
+      # (nil, as when its wait ends; what has arrived is kept); nil for none.
+      # @api private
+      def ws_waker=(waker)
+        @ws_waker = waker
       end
 
       # @return [Boolean] false once the connection is closed (by #close, by
@@ -271,7 +279,9 @@ module Cybertrain
         ws_require_open
         seconds = wait.to_f
         @receive_ends_at = Net::Timer.now + seconds
-        @reader.reader_timer = Net::Timer.new(@label, seconds, seconds)
+        timer = Net::Timer.new(@label, seconds, seconds)
+        timer.timer_waker = @ws_waker
+        @reader.reader_timer = timer
         ws_receive_guarded
       end
 
@@ -395,9 +405,14 @@ module Cybertrain
           end
           # A control frame or a fragment after the wait: nil, the
           # assembly kept for the next receive.
-          return nil if Net::Timer.now >= @receive_ends_at
+          return nil if Net::Timer.now >= @receive_ends_at || ws_woken?
         end
         nil
+      end
+
+      def ws_woken?
+        waker = @ws_waker
+        !waker.nil? && waker.waker_rung?
       end
 
       # Reads one whole frame and consumes it; its payload (unmasked) goes

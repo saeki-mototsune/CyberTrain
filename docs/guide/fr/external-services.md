@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
+source_sha256: 469f8a5be9b447626d87619a645529ddedf7d08708cb26bf6d68453060c7f4db
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -392,6 +392,41 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
     .on_message { |conn, text| BUFFER << text }
     .on_tick(1) { |conn| Trades.flush(BUFFER) }   # le code de l’app : un INSERT du lot, puis BUFFER.clear
   ```
+- **Envoyer depuis ailleurs.** La `Connection` n’est valide que pendant le
+  callback. Un job, une requête ou une tâche planifiée envoie avec
+  `Cybertrain::WebSocket.send_text(name, text, wait: 5)` ou `send_binary`.
+  Seul le thread du flux utilise la connexion&nbsp;: l’appel le réveille, lui
+  remet le message et attend au plus `wait` secondes&nbsp;; quand il revient,
+  la trame a été écrite sur la connexion, ce qui ne dit pas que le serveur
+  l’a lue ou acceptée. Dans les callbacks du flux lui-même, l’écriture est
+  immédiate.
+
+  ```ruby
+  # app/jobs/place_order_job.rb
+  class PlaceOrderJob < Cybertrain::Job::Base
+    retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
+
+    def perform(args)
+      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    end
+  end
+  ```
+
+  Cela ne marche que dans le processus qui fait tourner le flux&nbsp;: une
+  requête dans un `server` avec `CYBERTRAIN_WORKER=0` n’atteint pas un flux
+  d’un processus `feeds`. Quand le flux n’est pas connecté, ou ne tourne pas
+  ici, une `ClosedError` est levée aussitôt et dit lequel des deux. Rien n’est
+  gardé pour la connexion suivante, car un ordre en retard peut être pire
+  qu’une erreur&nbsp;; pour renvoyer quelque chose après une reconnexion,
+  gardez-le vous-même et envoyez-le depuis `on_open`. Une erreur dont `sent?`
+  est faux (`stage` `:connect` ou `:queue`) garantit que le message n’a pas
+  été envoyé et ne le sera pas&nbsp;: le flux n’y est pas arrivé à temps
+  (`TimeoutError`), la connexion s’est terminée avant ou le flux a été retiré
+  (`ClosedError`), ou 64 messages attendent déjà (`OutboxFullError`). Si `sent?` est vrai, l’écriture
+  avait commencé et le serveur a peut-être le message&nbsp;: demandez-le-lui
+  avant de renvoyer. Deux flux dont les callbacks s’envoient des messages
+  l’un à l’autre attendent jusqu’à épuisement de `wait`, et un appel dans une
+  transaction la garde ouverte pendant ce temps.
 - **Redémarrages.** Un thread superviseur vérifie chaque seconde que le
   thread de chaque flux est vivant. Un thread qui s’est terminé malgré tout
   (une exception qui n’est pas une `StandardError`, ou le runtime qui l’a
@@ -478,9 +513,8 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
 - **Non développé.** Les extensions (`permessage-deflate`) et les
   sous-protocoles ne sont pas négociés. Il n’y a ni proxy, ni redirections, ni
   cookies, ni enregistrement automatique des messages (les navigateurs ont
-  leur propre point d’entrée&nbsp;: [Temps réel](realtime.md)). La `Connection` n’est valide que pendant
-  le callback&nbsp;; envoyer depuis une requête ou une tâche n’est pas pris en
-  charge.
+  leur propre point d’entrée&nbsp;: [Temps réel](realtime.md)). On ne peut pas envoyer depuis un
+  processus sur un flux qu’un autre fait tourner.
 
 Pour une seule connexion sans la boucle de reconnexion (un script, une lecture
 ponctuelle), utilisez le client synchrone&nbsp;:

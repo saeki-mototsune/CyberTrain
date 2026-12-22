@@ -25,7 +25,9 @@ module Cybertrain
       # (Client.connect only), `:write` (the handshake request, or the frame
       # a send writes) or `:read` (the handshake's answer, or a receive). A
       # send or a receive on a connection that is already closed is
-      # `:connect`: there is no connection to write to.
+      # `:connect`: there is no connection to write to. `:queue` is a send
+      # from outside a feed's callbacks ({WebSocket.send_text}) that was
+      # given up before the feed's thread began to write it.
       # @return [Symbol]
       # @api public
       attr_reader :stage
@@ -40,7 +42,8 @@ module Cybertrain
       end
 
       # Whether any byte of the handshake or of the frame being sent may
-      # have been written: false only at `:resolve`, `:connect` and `:tls`.
+      # have been written: false only at `:resolve`, `:connect`, `:tls` and
+      # `:queue`.
       # @return [Boolean]
       # @api public
       def sent?
@@ -61,6 +64,12 @@ module Cybertrain
     # The TLS handshake or certificate check failed.
     # @api public
     class TLSError < Error
+    end
+
+    # Too many messages from outside the callbacks wait for the feed's thread
+    # already ({WebSocket.send_text}); this one was not sent.
+    # @api public
+    class OutboxFullError < Error
     end
 
     # The destination is not a public address and private ones are not allowed.
