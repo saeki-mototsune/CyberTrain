@@ -9,4 +9,4 @@ ok   a template: image_tag of a variant, nil for no bound, and variant on a reco
 ok   a variant's image is held by its record: purge_unattached leaves it (D186)
 ok   purging the original purges its variants
 ok   with a files origin a variant's redirect goes to a signed URL there
-11 tests, 74 assertions, 0 failures
+11 tests, 80 assertions, 0 failures

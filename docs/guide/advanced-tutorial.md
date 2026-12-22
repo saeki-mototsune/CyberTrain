@@ -744,6 +744,59 @@ checks that a visitor can download the cover, and it fills the body with
 > built yet: streaming large bodies to disk (the whole body is read into
 > memory, up to `max_body_bytes`).
 
+### Files no record refers to
+
+The model writes the file before the row is saved, so a save that then fails
+leaves a file nothing refers to; `delete_all`, which runs no callbacks, leaves
+one too. `Cybertrain::BlobStore.purge_orphans` removes such files and answers
+how many. Run it on a schedule, from `config/app.rb`:
+
+```ruby config/app.rb
+require "cybertrain/blob_store/orphans"
+
+Cybertrain::Scheduler.cron("30 3 * * *", "purge orphaned uploads") do
+  Cybertrain::BlobStore.purge_orphans
+end
+```
+
+or by hand, as a [task](background-and-operations.md#tasks); its
+`uploads:orphans` lists what `uploads:purge` would remove:
+
+```ruby lib/tasks/uploads.rake
+require "cybertrain/blob_store/orphans"
+
+namespace :uploads do
+  desc "List the uploaded files no record refers to"
+  task :orphans do |t, args|
+    Cybertrain::BlobStore.orphans.each { |path| puts path }
+  end
+
+  desc "Remove the uploaded files no record refers to"
+  task :purge do |t, args|
+    puts "#{t.name}: removed #{Cybertrain::BlobStore.purge_orphans} files"
+  end
+end
+```
+
+<!-- list: points -->
+- **What is kept.** Any file written in the last two days (its row may not be
+  committed yet; `older_than:` takes other seconds), and any file whose key is
+  the value of a string or text column of any table, soft-deleted rows
+  included. The columns come from the database itself; those ending in `_key`,
+  as the generator names them, are read first.
+- **Keys under another name.** `columns: ["photos.token"]` adds a column to
+  those read first. If no column ends in `_key` and none is given, nothing is
+  removed and `Cybertrain::BlobStore::PurgeRefused` is raised; so it is inside
+  a transaction.
+- **What it cannot see.** A key inside a longer text (JSON, HTML), in a
+  binary column or in an encrypted attribute (`encrypts`). Do not use it if you keep keys there, nor when
+  two applications or databases share one `upload_root`: each would remove
+  the other's files.
+- **Cost.** On a large table, an index on the `_key` column keeps the lookup
+  short. A key found in no `_key` column is looked for in the other text
+  columns, which reads whole tables; on SQLite prefer the task then, which
+  runs in a process of its own.
+
 <!-- step 19 #ship stage: Run time · `dist/blog` -->
 ## Build for deployment
 

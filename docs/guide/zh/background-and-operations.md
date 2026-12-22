@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: db9164212cfc7d5665cacaff87c6d512395b9e758ddaf1a24ed60725c88af0ed
 ---
 # 后台任务与运维
 
@@ -330,7 +330,7 @@ end
 
 ## 运维：备份、VACUUM、健康检查
 
-已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。本节讲的是 SQLite：在 MySQL 上，`db backup` 和 `db vacuum` 以状态 2 退出（请使用 `mysqldump` 或服务商的快照），健康检查则在服务器上运行 `SELECT 1`（[配置中的“MySQL”](configuration.md#mysql)）。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。
+已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。本节讲的是 SQLite：在 MySQL 上，`db backup` 和 `db vacuum` 以状态 2 退出（请使用 `mysqldump` 或服务商的快照），健康检查则在服务器上运行 `SELECT 1`（[配置中的“MySQL”](configuration.md#mysql)）。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。对 [`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to) 来说，在所恢复的备份之后上传的文件都没有记录引用：请在它再次运行之前把两者都恢复好。
 
 **备份。** `./<app> db backup PATH` 在服务器继续运行的同时写出所配置数据库（`CYBERTRAIN_DATABASE`）的一致副本：SQLite 的 `VACUUM INTO`（3.27 或更新版本；二进制文件会检查）读取一个快照，而在 WAL 模式下，服务器的写入在此期间照常进行。副本先写入 `PATH` 旁边的一个临时目录（权限 0700），文件的权限设为 0600（文件中含有密码摘要和会话令牌），经过 fsync，然后才重命名为 `PATH`，所以失败或中断的复制永远不会在真实名称下留下不完整的文件（临时目录会被删除）。已存在的 `PATH` 会被拒绝，除非你传入 `--force`；数据库本身永远不能作为目标，`:memory:` 数据库也不能作为来源。
 

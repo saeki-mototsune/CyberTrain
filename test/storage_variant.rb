@@ -33,8 +33,10 @@ Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Sche
 
 def count_of(table) = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM #{table}") }[0]["n"].to_i
 
-def serve(path)
-  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", path, { "host" => "example.test" }, ""))
+def serve(path, headers = {})
+  sent = { "host" => "example.test" }
+  headers.each { |k, v| sent[k] = v }
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", path, sent, ""))
   Cybertrain::Storage::Endpoint.new(nil).call(ctx)
   ctx.response
 end
@@ -117,6 +119,15 @@ test "variant answers Rails' representation path; the first request makes and st
   again = serve(url.sub("/redirect/", "/proxy/"))
   assert_equal 200, again.status
   assert_equal response.body, again.body
+  # A variant has validators and ranges of its own, as a blob is served (D193).
+  tag = again.header("ETag").to_s
+  assert_equal response.header("ETag"), tag
+  refute serve(user.avatar.url).header("ETag").to_s == tag
+  assert_equal 304, serve(url, { "if-none-match" => tag }).status
+  part = serve(url, { "range" => "bytes=-4" })
+  assert_equal 206, part.status
+  assert_equal "image/png", part.header("Content-Type")
+  assert_equal response.body.byteslice(response.body.bytesize - 4, 4), part.body
   assert_equal blobs + 1, count_of("active_storage_blobs")
 end
 

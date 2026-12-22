@@ -1,5 +1,5 @@
 ---
-source_sha256: bf123007c06a73a8c74b41e693decb91263d3b2c05071175a7546ce70bdc444b
+source_sha256: 21913fa7c8665ff6d5be28e8e275ef285f048a93d485e5c9493722d6acb60dd3
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -517,6 +517,42 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 
 > [!NOTE]
 > [ステップ 12](tutorial.md#test) と同じく `cybertrain test` で実行します（2026-11-13 に測ったところ、チュートリアルのブログはこの時点で 83 テスト、870 アサーションです）。`examples/blog` にもこのステップが入っており、その JSON は `cover_*` のカラムを含みません（`Article#public_json`）。このジェネレーターは 1 つのフィールドに 1 つのファイルを、ディスクに置きます。1 つのフィールドに複数のファイルや S3 互換のストレージは、`has_many_attached` とストレージサービスで使えます（[添付ファイルとリッチテキスト](attachments.md)）。画像のバリアントは `has_one_attached` で使えます（[画像バリアント](attachments.md#image-variants)）。未対応のもの：大きなボディをディスクへストリーミングすること（ボディ全体がメモリに読み込まれます。上限は `max_body_bytes`）。
+
+### どのレコードも参照しないファイル
+
+モデルは行を保存する前にファイルを書くので、そのあと保存に失敗すると、何も参照しないファイルが残ります。コールバックを実行しない `delete_all` でも残ります。`Cybertrain::BlobStore.purge_orphans` はそうしたファイルを削除し、その数を返します。`config/app.rb` で定期実行します：
+
+```ruby config/app.rb
+require "cybertrain/blob_store/orphans"
+
+Cybertrain::Scheduler.cron("30 3 * * *", "purge orphaned uploads") do
+  Cybertrain::BlobStore.purge_orphans
+end
+```
+
+または[タスク](background-and-operations.md#tasks)として手で実行します。`uploads:orphans` は、`uploads:purge` が削除するファイルを一覧します：
+
+```ruby lib/tasks/uploads.rake
+require "cybertrain/blob_store/orphans"
+
+namespace :uploads do
+  desc "List the uploaded files no record refers to"
+  task :orphans do |t, args|
+    Cybertrain::BlobStore.orphans.each { |path| puts path }
+  end
+
+  desc "Remove the uploaded files no record refers to"
+  task :purge do |t, args|
+    puts "#{t.name}: removed #{Cybertrain::BlobStore.purge_orphans} files"
+  end
+end
+```
+
+<!-- list: points -->
+- **残すもの。**この 2 日以内に書かれたファイル（行がまだコミットされていないかもしれません。`older_than:` で別の秒数を指定できます）と、いずれかのテーブルの string か text のカラムの値がそのキーであるファイルです。論理削除した行も含みます。カラムはデータベース自身から読み取り、ジェネレーターの付ける名前である `_key` で終わるものを先に調べます。
+- **別の名前のキー。**`columns: ["photos.token"]` は、先に調べるカラムを追加します。`_key` で終わるカラムがなく、指定もなければ、何も削除せずに `Cybertrain::BlobStore::PurgeRefused` を発生させます。トランザクションの中でも同じです。
+- **見つけられないもの。**長いテキスト（JSON、HTML）の中、バイナリのカラム、暗号化した属性（`encrypts`）にあるキーです。そこにキーを置いているなら使わないでください。2 つのアプリケーションやデータベースが 1 つの `upload_root` を共有しているときも使わないでください：互いに相手のファイルを削除します。
+- **コスト。**大きなテーブルでは、`_key` のカラムにインデックスがあると検索が短く済みます。どの `_key` カラムにもないキーは他のテキストのカラムで探すので、テーブル全体を読みます。その場合、SQLite では、別のプロセスで動くタスクのほうを使ってください。
 
 <!-- step 19 #ship stage: 実行時 · `dist/blog` -->
 ## デプロイ用にビルドする

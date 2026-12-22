@@ -121,6 +121,7 @@ ja:
         running: 実行中 (%{count})
       title: ジョブ
     pager:
+      first: 最初へ
       newer: 前へ
       older: 次へ
       page: "%{page}ページ"

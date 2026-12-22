@@ -127,10 +127,12 @@ module Cybertrain
       FRAMEWORK_ERRORS = [
         ["Cybertrain::Assets::UnknownAsset", "assets"],
         ["Cybertrain::BlobKeyInvalid", "blob_store"],
+        ["Cybertrain::BlobStore::PurgeRefused", "blob_store/orphans"],
         ["Cybertrain::BodyTooLarge", "http/request"],
         ["Cybertrain::BodyUndecodable", "http/request"],
         ["Cybertrain::Component::Unknown", "template/interpreter"],
         ["Cybertrain::Console::UnknownModel", "console"],
+        ["Cybertrain::CursorInvalid", "pagination"],
         ["Cybertrain::DB::Error", "db/error"],
         ["Cybertrain::DB::Rollback", "db/error"],
         ["Cybertrain::DB::UniqueViolation", "db/error"],
@@ -215,7 +217,7 @@ module Cybertrain
       PRELOADED_FILES = [
         "assets", "blob_store", "console", "controller", "db/error", "encryptor",
         "http/multipart_form", "http/parser", "http/query", "http/request", "http/server", "i18n",
-        "migration", "model", "params", "rendering", "session", "stale_object_error", "template/ast",
+        "migration", "model", "pagination", "params", "rendering", "session", "stale_object_error", "template/ast",
         "template/engine", "template/interpreter", "validator", "views"
       ]
 

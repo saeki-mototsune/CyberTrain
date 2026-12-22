@@ -1,5 +1,5 @@
 ---
-source_sha256: bf123007c06a73a8c74b41e693decb91263d3b2c05071175a7546ce70bdc444b
+source_sha256: 21913fa7c8665ff6d5be28e8e275ef285f048a93d485e5c9493722d6acb60dd3
 title: "Продвинутый учебник: развиваем блог дальше"
 description: "Блог на CyberTrain дальше: компонент, живые комментарии через Turbo Streams, фоновая задача, JSON, вход, загрузка изображения и сборка для деплоя."
 og_title: "Продвинутый учебник: развиваем блог на CyberTrain дальше"
@@ -738,6 +738,61 @@ if @article.draft?`), место такой проверки — `before_action`
 > `has_one_attached` ([Варианты изображений](attachments.md#image-variants)).
 > Пока не сделано: потоковая запись больших тел на диск (тело читается в
 > память целиком, до `max_body_bytes`).
+
+### Файлы, на которые не ссылается ни одна запись
+
+Модель пишет файл до сохранения строки, поэтому, если сохранение затем не
+удалось, остаётся файл, на который ничто не ссылается; его оставляет и
+`delete_all`, который не запускает колбэки.
+`Cybertrain::BlobStore.purge_orphans` удаляет такие файлы и отвечает, сколько
+их было. Запускайте его по расписанию из `config/app.rb`:
+
+```ruby config/app.rb
+require "cybertrain/blob_store/orphans"
+
+Cybertrain::Scheduler.cron("30 3 * * *", "purge orphaned uploads") do
+  Cybertrain::BlobStore.purge_orphans
+end
+```
+
+или вручную, как [задачу](background-and-operations.md#tasks);
+`uploads:orphans` перечисляет то, что удалит `uploads:purge`:
+
+```ruby lib/tasks/uploads.rake
+require "cybertrain/blob_store/orphans"
+
+namespace :uploads do
+  desc "List the uploaded files no record refers to"
+  task :orphans do |t, args|
+    Cybertrain::BlobStore.orphans.each { |path| puts path }
+  end
+
+  desc "Remove the uploaded files no record refers to"
+  task :purge do |t, args|
+    puts "#{t.name}: removed #{Cybertrain::BlobStore.purge_orphans} files"
+  end
+end
+```
+
+<!-- list: points -->
+- **Что остаётся.** Любой файл, записанный за последние два дня (его строка
+  может быть ещё не зафиксирована; `older_than:` задаёт другое число секунд),
+  и любой файл, ключ которого является значением столбца string или text
+  любой таблицы, включая мягко удалённые строки. Столбцы берутся из самой
+  базы данных; первыми читаются те, что оканчиваются на `_key`, как их
+  называет генератор.
+- **Ключи под другим именем.** `columns: ["photos.token"]` добавляет столбец
+  к читаемым первыми. Если ни один столбец не оканчивается на `_key` и ни
+  один не указан, ничего не удаляется и возникает
+  `Cybertrain::BlobStore::PurgeRefused`; то же происходит внутри транзакции.
+- **Чего он не видит.** Ключ внутри более длинного текста (JSON, HTML), в
+  двоичном столбце или в зашифрованном атрибуте (`encrypts`). Не используйте его, если храните ключи там, а также если
+  два приложения или две базы данных делят один `upload_root`: каждое удалит
+  файлы другого.
+- **Стоимость.** В большой таблице индекс по столбцу `_key` сокращает поиск.
+  Ключ, которого нет ни в одном столбце `_key`, ищется в остальных текстовых
+  столбцах, а для этого таблицы читаются целиком; на SQLite в таком случае
+  предпочтите задачу, которая работает в отдельном процессе.
 
 <!-- step 19 #ship stage: Запуск · `dist/blog` -->
 ## Сборка для развёртывания
