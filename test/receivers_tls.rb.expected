@@ -1,0 +1,20 @@
+ok   without cybertrain/test/tls, start(tls:) says what to require
+ok   another tls:, certificate:, or starttls on an HTTP receiver is an ArgumentError
+ok   an https POST: verified by address and by name, recorded, answered
+ok   large bodies cross whole both ways
+ok   the misbehaving modes behave the same over TLS
+ok   a certificate for another name, or signed by nobody, is refused before the request
+ok   a client that does not speak TLS uses up its connection, and the next is served
+ok   keep_alive over TLS: two requests on one connection, and an idle one gives way
+ok   a WebSocketReceiver's url is wss, and its frames cross TLS
+ok   starttls: AUTH only after TLS, and the transcript holds both halves
+ok   one STARTTLS connection: a MAIL before TLS is refused, then two messages, each recorded once
+ok   a client that vanishes after STARTTLS leaves one set of messages
+ok   implicit tls, and a refused recipient over it
+ok   a mailer that does not use TLS is told to, and nothing is accepted
+ok   a wrong certificate after STARTTLS stops the delivery before AUTH
+ok   commands sent in plain text after STARTTLS are never read
+ok   the CA is trusted from the first start to the last stop, beside the bundle set before
+ok   once stopped, the certificate is not trusted: a plain server with it is refused
+ok   stop ends a silent connection and one that never shakes hands; port and descriptors are free
+19 tests, 91 assertions, 0 failures

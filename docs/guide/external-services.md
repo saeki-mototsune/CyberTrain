@@ -72,8 +72,8 @@ deadline and refuses destinations that are not public:
 - **TLS** is the openssl package's: `VERIFY_PEER` against the operating
   system's trust store (`SSL_CERT_FILE` / `SSL_CERT_DIR` point it
   elsewhere; the client takes no store of its own), host-name
-  checking, SNI, TLS 1.2 or newer. An https URL needs a host name: an IP
-  address does not match a certificate's name. Without `require
+  checking, SNI, TLS 1.2 or newer. An https URL needs a name (or an IP
+  address) the certificate lists; few list an address. Without `require
   "cybertrain/net/tls"`, an https request raises `HttpClient::TLSError`
   saying so; `cybertrain/http_client` alone never links libssl.
 - **A notification and API client, not a browser:** HTTP/1.1 with
@@ -297,10 +297,31 @@ feed calls the blocks it stored without changing their `self`.
   takes the feed over when the holder stops or loses it. Without a connected
   database every process that runs feeds runs each of them. Turn the feeds
   off with `CYBERTRAIN_WORKER=0` in a process that must not run them.
-  `subscribe` must be called before the server starts; there is no adding or
-  removing a feed while it runs. A name is unique (`ArgumentError`), and a
-  feed without `on_message` fails the boot before the port is bound
+  A name is unique (`ArgumentError`), and a feed registered at boot without
+  `on_message` fails the boot before the port is bound
   (`error: WebSocket subscription "trades" has no on_message`, exit 1).
+- **Adding and removing while it runs.** From a request, a job or a feed's
+  callback, in a process whose feeds run:
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` starts a feed subscribed after the server started. It answers
+  `false`, and starts nothing, when the feed was started already or the
+  feeds do not run in this process (`CYBERTRAIN_WORKER=0`, a task, a test
+  before `start!`), and raises `ArgumentError` for an unknown name or a feed
+  without `on_message`. `unsubscribe` closes the connection (1000), waits at
+  most 2 seconds for the feed's thread, hands the feed's lease to a waiting
+  process, deletes its status row and frees the name; it answers `false`
+  when no feed has the name. Called in the feed's own callback it returns at
+  once, and the feed ends after that callback. Do not call it inside a
+  database transaction. Both change this process only: to add or remove a
+  feed everywhere, call them in every process that runs feeds (an `on_tick`
+  that reads the list of feeds from a table, for instance).
 - **Options.** `headers:` (extra handshake headers), `timeout:` (5 seconds
   per wait while connecting and per write), `max_message:` (1 MiB; a larger
   message closes the connection with 1009), `ping_interval:` (15) and
@@ -338,6 +359,38 @@ feed calls the blocks it stored without changing their `self`.
     .on_message { |conn, text| BUFFER << text }
     .on_tick(1) { |conn| Trades.flush(BUFFER) }   # the app's code: one INSERT of the batch, then BUFFER.clear
   ```
+- **Sending from elsewhere.** The `Connection` is valid only during the
+  callback. A job, a request or a scheduled task sends with
+  `Cybertrain::WebSocket.send_text(name, text, wait: 5)` or `send_binary`.
+  Only the feed's thread uses the connection, so the call wakes it, hands it
+  the message and waits at most `wait` seconds; when it returns, the frame
+  has been written to the connection, which does not say that the server has
+  read or accepted it. In the feed's own callbacks it writes at once.
+
+  ```ruby
+  # app/jobs/place_order_job.rb
+  class PlaceOrderJob < Cybertrain::Job::Base
+    retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
+
+    def perform(args)
+      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    end
+  end
+  ```
+
+  It works only in the process that runs the feed: a request in a `server`
+  with `CYBERTRAIN_WORKER=0` cannot reach a feed in a `feeds` process. When
+  the feed is not connected, or not run here, it raises a `ClosedError` at
+  once that says which. Nothing is kept for the next connection, because a
+  late order can be worse than an error; to send something again after a
+  reconnect, keep it yourself and send it from `on_open`. An error with
+  `sent?` false (`stage` `:connect` or `:queue`) is a guarantee that the
+  message was not sent and will not be: the feed did not get to it in time
+  (`TimeoutError`), the connection ended first or the feed was removed
+  (`ClosedError`), or 64 messages wait already (`OutboxFullError`). With `sent?` true the write had
+  begun and the server may have the message, so ask it before sending again.
+  Two feeds whose callbacks send to each other wait until `wait` runs out,
+  and a call inside a transaction keeps it open meanwhile.
 - **Restarts.** A supervisor thread checks every second that each feed's
   thread is alive. A thread that ended anyway (an exception that is not a
   `StandardError`, or the runtime killing it) is logged (`ERROR
@@ -360,13 +413,14 @@ feed calls the blocks it stored without changing their `self`.
   | When | Level | Line |
   | --- | --- | --- |
   | start | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | removed | INFO | `WebSocket removed: trades` |
   | connected | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | disconnected | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | silent | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
   | a block raised | ERROR | `WebSocket "trades" on_message failed: KeyError: ...` (or `on_open`) |
 
   The path and the query are never logged or put in an error message: they
-  often carry a token. Every line but the first is logged on the feed's
+  often carry a token. Every line but the first two is logged on the feed's
   thread and carries the tag `[feed:trades]`; a block that raises, the
   thread's end and the `feeds` process giving up are also
   [reported](logs-and-errors.md#error-reporting).
@@ -380,14 +434,21 @@ feed calls the blocks it stored without changing their `self`.
   the same `allow_private:` and `http_allow_private` setting) or
   `HandshakeError` (not a 101, a wrong `Sec-WebSocket-Accept`, or the
   server answering with an extension or subprotocol). `ProtocolError`
-  (the server broke the framing; the client sends 1002) and
-  `TooLargeError` can come at any time. Each has `stage` and `sent?` as
+  (the server broke the framing; the client sends 1002), its subclass
+  `InvalidTextError` (a text message, or the reason of a close, that is not
+  valid UTF-8; the client sends 1007) and `TooLargeError` can come at any
+  time. Each has `stage` and `sent?` as
   `HttpClient::Error`s do ([Outbound HTTP](#outbound-http)): for
   `Client.connect` the handshake is the request (`:write` while sending it,
   `:read` while waiting for the 101); a `send_text`, `send_binary` or
   `send_ping` whose write fails is `:write` and `sent?` (part of the frame
   may have gone), and one on a connection already closed is a `ClosedError`
   at `:connect`, not sent. What `receive` raises is `:read`.
+  `send_text` with bytes that are not valid UTF-8 is an `ArgumentError`:
+  nothing is sent and the connection stays (`send_binary` sends any bytes).
+  A feed whose server sends text that is not UTF-8 (Latin-1, Shift_JIS) is
+  disconnected with 1007 and reconnects, each time; such a server has to
+  send binary messages.
 - **Health.** `Cybertrain::WebSocket.feed_status("trades")` answers a
   `Status`: `connected?`, `last_message_at` (epoch seconds, 0 before the
   first message), `reconnects`, `restarts` (by the supervisor) and
@@ -408,10 +469,8 @@ feed calls the blocks it stored without changing their `self`.
 - **Not built.** Extensions (`permessage-deflate`) and subprotocols are not
   negotiated. There is no proxy, redirect or cookie support, no automatic
   saving of messages (browsers have an endpoint of their own:
-  [Realtime](realtime.md)). Text frames are
-  not checked for valid UTF-8 (a departure from RFC 6455 section 8.1): the
-  bytes are passed on as they came. The `Connection` is valid only during
-  the callback; sending from a request or a task is not supported.
+  [Realtime](realtime.md)). There is no sending from one process
+  on a feed that another one runs.
 
 For one connection without the reconnect loop (a script, a one-shot read)
 use the synchronous client:

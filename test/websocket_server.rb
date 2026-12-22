@@ -3,7 +3,7 @@
 # framework's own WebSocket::Client connecting to it. The handshake, the
 # JSON envelope and raw payloads, subscribe / unsubscribe messages, ping and
 # pong both ways, close 1008 for a bad token, 1009 for a message too large,
-# 1000 when the server stops, 400 for a wrong version, and the connection
+# 1007 for a text message or a close reason that is not UTF-8, 1000 when the server stops, 400 for a wrong version, and the connection
 # count. The whole framework is in the program (NOTES rule 41); SQLite
 # through FFI, so the snapshot comes from the compiled binary. Ports, ids
 # and timings are never printed.
@@ -93,6 +93,39 @@ def raw_status(headers)
   line = sock.gets.to_s.strip unless sock.wait_readable(3).nil?
   sock.close
   line
+end
+
+# Sends `frames` (masked by the caller) on a raw connection and answers the
+# code of the first close frame that comes back; -1 when none does within
+# 3 s. What WebSocket::Client refuses to send.
+def raw_close_code(query, frames)
+  sock = TCPSocket.new("127.0.0.1", SERVER.port)
+  sock.write("GET /cybertrain/stream?#{query} HTTP/1.1\r\nHost: t\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" \
+             "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+  timer = Cybertrain::Net::Timer.new("raw", 3.0, 3.0)
+  reader = Cybertrain::Net::Reader.new(Cybertrain::Net::TcpStream.new(sock, "raw"), timer)
+  line = "-"
+  line = reader.read_line(8192) until line.empty?
+  sock.write(frames)
+  code = -1
+  while code < 0
+    head = reader.read_exact(2)
+    body = reader.read_exact(head.getbyte(1) & 0x7f)
+    code = WS::Frame.close_code(body) if (head.getbyte(0) & 0x0f) == WS::Frame::OP_CLOSE
+  end
+  # The answer to the server's close, so it does not wait for one.
+  sock.write(client_frame(WS::Frame::OP_CLOSE, WS::Frame.close_payload(1000, "")))
+  sock.close
+  code
+rescue Cybertrain::Net::Error
+  -1
+end
+
+# A client's (masked) frame; without FIN when `fin` is false.
+def client_frame(opcode, data, fin = true)
+  frame = WS::Frame.encode(opcode, data, "abcd")
+  frame.setbyte(0, opcode) unless fin
+  frame
 end
 
 test "the handshake succeeds and a broadcast arrives as the JSON envelope" do
@@ -239,6 +272,42 @@ test "a message above stream_max_message is closed with 1009" do
   ws = connect("s=#{token("a")}&mode=json")
   ws.send_text("x" * 70_000)
   assert_equal 1009, closed_code(ws)
+  assert subscribers_reach(0)
+end
+
+test "a text message that is not UTF-8 is closed with 1007 in both modes" do
+  bad = client_frame(1, "{\"subscribe\":\"\xff\"}".b)
+  assert_equal 1007, raw_close_code("s=#{token("a")}&mode=json", bad)
+  assert_equal 1007, raw_close_code("s=#{token("a")}", bad)
+  assert subscribers_reach(0)
+end
+
+test "a fragmented text message is checked once it is complete" do
+  # U+3042 cut after its first byte: valid when the rest comes (the server
+  # goes on, to the client's close 1000), not when the message ends there.
+  whole = String.new
+  whole << client_frame(1, "\xe3".b, false)
+  whole << client_frame(0, "\x81\x82".b)
+  whole << client_frame(8, WS::Frame.close_payload(1000, ""))
+  assert_equal 1000, raw_close_code("s=#{token("a")}", whole)
+  cut = String.new
+  cut << client_frame(1, "\xe3".b, false)
+  cut << client_frame(0, "\x81".b)
+  assert_equal 1007, raw_close_code("s=#{token("a")}", cut)
+  assert subscribers_reach(0)
+end
+
+test "a binary message is not checked" do
+  frames = String.new
+  frames << client_frame(2, "\xff\xfe".b)
+  frames << client_frame(8, WS::Frame.close_payload(1000, ""))
+  assert_equal 1000, raw_close_code("s=#{token("a")}", frames)
+  assert subscribers_reach(0)
+end
+
+test "a close reason that is not UTF-8 is closed with 1007" do
+  assert_equal 1007, raw_close_code("s=#{token("a")}", client_frame(8, WS::Frame.close_payload(1000, "\xc0\x80".b)))
+  assert_equal 1001, raw_close_code("s=#{token("a")}", client_frame(8, WS::Frame.close_payload(1001, "さようなら")))
   assert subscribers_reach(0)
 end
 

@@ -203,8 +203,10 @@ module Cybertrain
         ["Cybertrain::WebSocket::BlockedAddressError", "websocket/frame"],
         ["Cybertrain::WebSocket::HandshakeError", "websocket/frame"],
         ["Cybertrain::WebSocket::ProtocolError", "websocket/frame"],
+        ["Cybertrain::WebSocket::InvalidTextError", "websocket/frame"],
         ["Cybertrain::WebSocket::TooLargeError", "websocket/frame"],
         ["Cybertrain::WebSocket::ClosedError", "websocket/frame"],
+        ["Cybertrain::WebSocket::OutboxFullError", "websocket/frame"],
         ["I18n::InvalidLocale", "i18n"],
         ["I18n::MissingInterpolationArgument", "i18n"],
         ["I18n::MissingTranslationData", "i18n"]

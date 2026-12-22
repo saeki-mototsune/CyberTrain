@@ -11,6 +11,7 @@ ok   the service is registered with Background
 ok   messages reach on_message and status follows
 ok   on_open runs again after every reconnect
 ok   an exception in on_message keeps the connection
+ok   a text message that is not UTF-8 is logged and the feed reconnects
 ok   a silent feed is pinged, then reconnected
 ok   stop! ends a thread waiting to reconnect
 ok   stop! is bounded when servers ignore the close
@@ -20,4 +21,14 @@ ok   an exception in on_tick is logged and the loop continues
 ok   an exception in on_tick while connected is logged and keeps the connection
 ok   a pong refreshes the feed's activity, not its last message
 ok   an error inside a feed session closes the connection it had open
-22 tests, 138 assertions, 0 failures
+ok   start_feed and unsubscribe before the feeds run
+ok   start! with nothing subscribed starts no thread, and a feed can be added
+ok   start_feed does nothing when the worker is off
+ok   a feed that start! was not asked for can be started
+ok   unsubscribe ends a feed that waits to reconnect
+ok   a feed can unsubscribe itself from its own callback
+ok   a feed can replace itself from its own callback
+ok   two feeds can unsubscribe each other from their callbacks
+ok   unsubscribe returns after 2 s when a callback still runs
+ok   threads add and remove feeds while others walk them
+33 tests, 228 assertions, 0 failures

@@ -1,0 +1,17 @@
+ok   a ringing Waker ends receive early and loses nothing
+ok   a closed Outbox leaves no descriptor open and takes nothing more
+ok   a send to an unknown feed or with a bad wait is an ArgumentError
+ok   a send where the feeds do not run says so
+ok   a send while disconnected raises at once and is not kept for the next connection
+ok   a send wakes the feed, and text and binary arrive as sent
+ok   many threads send at once: each message goes out once, in its thread's order
+ok   a feed's own callbacks send without waiting for themselves
+ok   text that is not UTF-8 is refused on the caller's thread, and nothing else is touched
+ok   a send whose wait runs out is never sent, and a full Outbox refuses
+ok   messages that wait when the connection ends are refused, and the next connection does not get them
+ok   a write the server does not take ends in an error that says it may have been sent
+ok   a wait that ends during the write says the message may still be sent
+ok   unsubscribe fails the sends that wait at once, while the callback still runs
+ok   a feed that removes itself fails the sends of others and still sends on its connection
+ok   stop! and unsubscribe wake a feed that waits for a message
+16 tests, 281 assertions, 0 failures

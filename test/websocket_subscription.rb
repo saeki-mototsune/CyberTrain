@@ -46,6 +46,7 @@ WS.random_source = -> { 0.5 }
 TICKS = Array.new(0) { "" }
 FLAKY = Array.new(0) { "" }
 OPENS = Array.new(0) { "" }
+GARBLED = Array.new(0) { "" }
 TICKS_OFF = Array.new(0) { "" }
 TICKS_ON = Array.new(0) { "" }
 TICKS_BAD = Array.new(0) { "" }
@@ -176,6 +177,11 @@ def subscribe_flaky(url)
     end
 end
 
+def subscribe_garbled(url)
+  WS.subscribe("garbled", url, allow_private: true)
+    .on_message { |conn, data| GARBLED << data }
+end
+
 def subscribe_quiet(url)
   WS.subscribe("quiet", url, timeout: 2, ping_interval: 1, stale_after: 2, allow_private: true)
     .on_message { |conn, data| conn.send_text(data) }
@@ -244,6 +250,86 @@ end
 def subscribe_pongy(url)
   WS.subscribe("pongy", url, timeout: 2, ping_interval: 1, stale_after: 4, allow_private: true)
     .on_message { |conn, data| conn.send_text(data) }
+end
+
+# What the feeds added or removed at run time recorded.
+ADDED = Array.new(0) { "" }
+LEFT = Array.new(0) { "" }
+AGAIN = Array.new(0) { "" }
+BUSY = Array.new(0) { "" }
+CHAIN = Array.new(0) { "" }
+
+def subscribe_added(url)
+  WS.subscribe("added", url, allow_private: true)
+    .on_message { |conn, data| ADDED << data }
+end
+
+# Removes itself at its first message; its tick must not run after that.
+def subscribe_leaver(url)
+  WS.subscribe("leaver", url, allow_private: true)
+    .on_message { |conn, data| LEFT << "unsubscribe #{WS.unsubscribe("leaver")}, again #{WS.unsubscribe("leaver")}" }
+    .on_tick(1) { |conn| LEFT << "tick" if WS.subscription_index("leaver") < 0 }
+end
+
+# Replaces itself, from its own callback, with a feed of the same name.
+def subscribe_again(url, next_url)
+  WS.subscribe("again", url, allow_private: true)
+    .on_message do |conn, data|
+      AGAIN << data
+      WS.unsubscribe("again")
+      subscribe_again_next(next_url)
+      AGAIN << "started #{WS.start_feed("again")}"
+    end
+end
+
+def subscribe_again_next(url)
+  WS.subscribe("again", url, allow_private: true).on_message { |conn, data| AGAIN << data }
+end
+
+# Its callback outlasts unsubscribe's wait.
+def subscribe_busy(url)
+  WS.subscribe("busy", url, allow_private: true)
+    .on_message do |conn, data|
+      BUSY << "begin"
+      sleep(3.5)
+      BUSY << "end"
+    end
+end
+
+# Two feeds that remove each other from their callbacks.
+def subscribe_mutual(name, other, url)
+  WS.subscribe(name, url, allow_private: true)
+    .on_message { |conn, data| CHAIN << "#{name} #{WS.unsubscribe(other)}" }
+end
+
+def subscribe_churn(name, url)
+  WS.subscribe(name, url, allow_private: true).on_message { |conn, data| conn.send_text(data) }
+end
+
+CHURN_ERRORS = Array.new(0) { "" }
+CHURN_DONE = Queue.new
+
+def churn_loop(name, url, cycles)
+  n = 0
+  while n < cycles
+    subscribe_churn(name, url)
+    CHURN_ERRORS << "#{name} not started" unless WS.start_feed(name)
+    CHURN_ERRORS << "#{name} not removed" unless WS.unsubscribe(name)
+    n += 1
+  end
+rescue StandardError => e
+  CHURN_ERRORS << "#{e.class.name}: #{e.message}"
+ensure
+  CHURN_DONE << name
+end
+
+def spawn_churn(name, url, cycles)
+  Thread.new { churn_loop(name, url, cycles) }
+end
+
+def remove_all_feeds
+  WS.feed_names.each { |name| WS.unsubscribe(name) }
+  nil
 end
 
 # A port nothing listens on any more.
@@ -405,6 +491,20 @@ test "an exception in on_message keeps the connection" do
   rx.stop
 end
 
+test "a text message that is not UTF-8 is logged and the feed reconnects" do
+  rx = receiver_for(2, [[step("accept"), step("send_text", "\xff".b), step("expect")],
+                        [step("accept"), step("send_text", "fine"), step("echo_until_close")]])
+  subscribe_garbled(rx.url("/garbled"))
+  assert WS.start!(Cybertrain::Config.new)
+  arrived = await_size(GARBLED, 1, 5.0)
+  WS.stop!
+  rx.stop
+  assert arrived
+  assert_equal ["fine"], GARBLED
+  assert_includes LOG.string, "WebSocket \"garbled\" disconnected: Cybertrain::WebSocket::InvalidTextError: " \
+                              "127.0.0.1:#{rx.port}: text message is not valid UTF-8 (retry in 1s)"
+end
+
 test "a silent feed is pinged, then reconnected" do
   # The first connection reads the ping and then says nothing for 5 s
   # (the receiver serves one connection at a time, so the second
@@ -540,6 +640,199 @@ test "an error inside a feed session closes the connection it had open" do
   assert_equal 1000, (closes[0].getbyte(0) << 8) | closes[0].getbyte(1)
   WS.stop!
   rx.stop
+end
+
+# ---- adding and removing feeds while they run (D198) ------------------------
+
+test "start_feed and unsubscribe before the feeds run" do
+  remove_all_feeds
+  assert_equal 0, WS.feed_names.size
+  subscribe_churn("early", dead_url("/early"))
+  # start! takes it.
+  refute WS.start_feed("early")
+  refute WS.thread_alive?("early")
+  assert WS.unsubscribe("early")
+  refute WS.unsubscribe("early")
+  assert_includes assert_raises("ArgumentError") { WS.start_feed("early") }, "no subscription named \"early\""
+  assert_includes assert_raises("ArgumentError") { WS.feed_status("early") }, "\"early\""
+end
+
+test "start! with nothing subscribed starts no thread, and a feed can be added" do
+  remove_all_feeds
+  refute WS.start!(Cybertrain::Config.new)
+  assert WS.running?
+  rx = receiver_for(1, [[step("accept"), step("send_text", "one"), step("echo_until_close")]])
+  sub = WS.subscribe("added", rx.url("/added"), allow_private: true)
+  # Registered without its callbacks: nothing runs, dies or publishes.
+  assert_includes assert_raises("ArgumentError") { WS.start_feed("added") }, "\"added\" has no on_message"
+  assert_equal 0, WS.dead_feeds.size
+  assert_equal 0, WS.publish_status(1000)
+  refute WS.restart_feed("added")
+  sub.on_message { |conn, data| ADDED << data }
+  refute WS.thread_alive?("added")
+  assert WS.start_feed("added")
+  refute WS.start_feed("added")
+  assert await_size(ADDED, 1, 5.0)
+  assert_equal ["one"], ADDED
+  assert WS.feed_status("added").connected?
+  assert_logged LOG.string, "INFO", "WebSocket started: added (ws://127.0.0.1:"
+  # Removed: closed with 1000, and gone.
+  started = mono_now
+  assert WS.unsubscribe("added")
+  assert mono_now - started < 3.0
+  assert_logged LOG.string, "INFO", "WebSocket removed: added"
+  refute sub.sub_connected?
+  refute WS.sub_alive?(sub)
+  closes = frames_of(rx, 8)
+  assert_equal 1, closes.size
+  assert_equal 1000, (closes[0].getbyte(0) << 8) | closes[0].getbyte(1)
+  assert_equal 0, WS.feed_names.size
+  assert_equal 0, WS.dead_feeds.size
+  refute WS.restart_feed("added")
+  assert WS.running?
+  rx.stop
+  # The name is free again, with a status of its own.
+  rx2 = receiver_for(1, [[step("accept"), step("send_text", "two"), step("echo_until_close")]])
+  subscribe_added(rx2.url("/added"))
+  assert_equal 0, WS.feed_status("added").last_message_at
+  assert WS.start_feed("added")
+  assert await_size(ADDED, 2, 5.0)
+  assert_equal ["one", "two"], ADDED
+  WS.stop!
+  refute WS.start_feed("added")
+  assert WS.unsubscribe("added")
+  rx2.stop
+end
+
+test "start_feed does nothing when the worker is off" do
+  remove_all_feeds
+  config = Cybertrain::Config.new
+  config.worker = false
+  refute WS.start!(config)
+  subscribe_churn("offed", dead_url("/offed"))
+  refute WS.start_feed("offed")
+  refute WS.thread_alive?("offed")
+  assert WS.unsubscribe("offed")
+end
+
+test "a feed that start! was not asked for can be started" do
+  remove_all_feeds
+  subscribe_churn("named", dead_url("/named"))
+  subscribe_churn("unnamed", dead_url("/unnamed"))
+  assert WS.start!(Cybertrain::Config.new, only: ["named"])
+  refute WS.thread_alive?("unnamed")
+  refute WS.start_feed("named")
+  assert WS.start_feed("unnamed")
+  assert WS.thread_alive?("unnamed")
+  WS.stop!
+end
+
+test "unsubscribe ends a feed that waits to reconnect" do
+  remove_all_feeds
+  subscribe_churn("waiter", dead_url("/waiter"))
+  assert WS.start!(Cybertrain::Config.new)
+  assert await_log("WebSocket \"waiter\" disconnected: Cybertrain::WebSocket::RefusedError:", 2, 8.0)
+  started = mono_now
+  assert WS.unsubscribe("waiter")
+  assert mono_now - started < 3.0
+  seen = count_of(LOG.string, "WebSocket \"waiter\" disconnected")
+  sleep(2.5)
+  assert_equal seen, count_of(LOG.string, "WebSocket \"waiter\" disconnected")
+  WS.stop!
+end
+
+test "a feed can unsubscribe itself from its own callback" do
+  remove_all_feeds
+  rx = receiver_for(1, [[step("accept"), step("send_text", "x"), step("echo_until_close")]])
+  sub = subscribe_leaver(rx.url("/leaver"))
+  assert WS.start!(Cybertrain::Config.new)
+  assert await_size(LEFT, 1, 5.0)
+  # It closes with 1000 and its thread ends once the callback returned.
+  assert await_frames(rx, 8, 1, 3.0)
+  thread = sub.sub_thread
+  WS.join_feed(thread, 3.0)
+  refute WS.sub_alive?(sub)
+  refute sub.sub_connected?
+  assert_equal ["unsubscribe true, again false"], LEFT
+  assert_equal 0, WS.dead_feeds.size
+  WS.stop!
+  rx.stop
+end
+
+test "a feed can replace itself from its own callback" do
+  remove_all_feeds
+  rx = receiver_for(1, [[step("accept"), step("send_text", "old"), step("echo_until_close")]])
+  rx2 = receiver_for(1, [[step("accept"), step("send_text", "new"), step("echo_until_close")]])
+  subscribe_again(rx.url("/again"), rx2.url("/again"))
+  assert WS.start!(Cybertrain::Config.new)
+  assert await_size(AGAIN, 3, 8.0)
+  assert_equal ["old", "started true", "new"], AGAIN
+  assert await_frames(rx, 8, 1, 3.0)
+  # The old thread's end left the new feed's status alone.
+  assert WS.feed_status("again").connected?
+  assert WS.thread_alive?("again")
+  assert_equal ["again"], WS.feed_names
+  WS.stop!
+  rx.stop
+  rx2.stop
+end
+
+test "two feeds can unsubscribe each other from their callbacks" do
+  remove_all_feeds
+  rx = receiver_for(1, [[step("accept"), step("send_text", "x"), step("echo_until_close")]])
+  rx2 = receiver_for(1, [[step("accept"), step("send_text", "x"), step("echo_until_close")]])
+  subscribe_mutual("left", "right", rx.url("/left"))
+  subscribe_mutual("right", "left", rx2.url("/right"))
+  assert WS.start!(Cybertrain::Config.new)
+  # Each call waits at most 2 s for the other's thread. One feed may be
+  # gone before its message arrives.
+  assert await_size(CHAIN, 1, 8.0)
+  assert CHAIN[0].end_with?(" true")
+  WS.stop!
+  rx.stop
+  rx2.stop
+end
+
+test "unsubscribe returns after 2 s when a callback still runs" do
+  remove_all_feeds
+  rx = receiver_for(1, [[step("accept"), step("send_text", "x"), step("echo_until_close")]])
+  sub = subscribe_busy(rx.url("/busy"))
+  assert WS.start!(Cybertrain::Config.new)
+  assert await_size(BUSY, 1, 5.0)
+  started = mono_now
+  assert WS.unsubscribe("busy")
+  assert mono_now - started < 3.0
+  refute sub.sub_connected?
+  assert_equal 0, WS.feed_names.size
+  assert await_size(BUSY, 2, 5.0)
+  assert await_frames(rx, 8, 1, 3.0)
+  assert_equal ["begin", "end"], BUSY
+  WS.stop!
+  rx.stop
+end
+
+test "threads add and remove feeds while others walk them" do
+  remove_all_feeds
+  subscribe_churn("stable", dead_url("/stable"))
+  assert WS.start!(Cybertrain::Config.new)
+  url = dead_url("/churn")
+  spawn_churn("churn1", url, 3)
+  spawn_churn("churn2", url, 3)
+  spawn_churn("churn3", url, 3)
+  walks = 0
+  ends_at = mono_now + 30.0
+  while CHURN_DONE.size < 3 && mono_now < ends_at
+    WS.dead_feeds.each { |name| WS.restart_feed(name) }
+    WS.publish_status(1000)
+    walks += 1 if WS.feed_names.include?("stable") && WS.subscriptions_problem.size >= 0
+    sleep(0.005)
+  end
+  assert_equal 3, CHURN_DONE.size
+  assert_equal Array.new(0) { "" }, CHURN_ERRORS
+  assert walks > 0
+  assert_equal ["stable"], WS.feed_names
+  assert WS.thread_alive?("stable")
+  WS.stop!
 end
 
 Cybertrain::Test.run!

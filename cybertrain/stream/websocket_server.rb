@@ -16,7 +16,8 @@ module Cybertrain
     # each into a control message on the subscriber's queue: "text" and
     # "binary" (a whole message), "ping", "pong", "close" (its payload),
     # "eof" (the stream ended, also when the server shut the read side to
-    # stop), "protocol" (a framing error) and "toobig" (past max_message).
+    # stop), "protocol" (a framing error), "badtext" (a text message or a
+    # close reason that is not UTF-8) and "toobig" (past max_message).
     # Every read is preceded by wait_readable (spikes/NOTES.md rule 20). The
     # buffer is an ivar filled with << and consumed by an offset, so a NUL
     # byte in a masked payload is never lost to a strlen copy (rule 60).
@@ -85,6 +86,10 @@ module Cybertrain
       rescue Cybertrain::WebSocket::TooLargeError
         reader_push("toobig", "")
         false
+      rescue Cybertrain::WebSocket::InvalidTextError
+        # Before ProtocolError, its superclass.
+        reader_push("badtext", "")
+        false
       rescue Cybertrain::WebSocket::ProtocolError
         reader_push("protocol", "")
         false
@@ -113,8 +118,9 @@ module Cybertrain
         elsif op == WebSocket::Frame::OP_PONG
           reader_push("pong", "")
         elsif op == WebSocket::Frame::OP_CLOSE
-          # A close code a peer may not send is a framing error (1002).
-          WebSocket::Frame.close_code(payload)
+          # A close code a peer may not send is a framing error (1002), a
+          # reason that is not UTF-8 a "badtext" (1007).
+          WebSocket::Frame.check_close(payload)
           reader_push("close", payload)
           return -1
         else
@@ -157,7 +163,8 @@ module Cybertrain
     # (`Frame.encode(op, payload, "")`). Close codes: 1000 when the server
     # stops (the reader sees the read side shut), 1008 for a bad token at
     # connect, 1009 for a message past {Config#stream_max_message}, 1002
-    # for a framing error, 1013 past {Config#stream_max_connections} and
+    # for a framing error, 1007 for a text message (in either mode) or a
+    # close reason that is not UTF-8, 1013 past {Config#stream_max_connections} and
     # for a subscriber dropped for its backlog.
     class WebSocketWriter < SessionWriter
       SLICE = 1.0
@@ -293,7 +300,7 @@ module Cybertrain
         when "text"
           ws_client_text(sink, sub, payload) if @json
         when "close"
-          # The reader validated it (Frame.close_code); answered with the
+          # The reader validated it (Frame.check_close); answered with the
           # client's code, none for an empty close, never its raw bytes.
           code = WebSocket::Frame.close_code(payload)
           answer = code == 1005 ? "" : WebSocket::Frame.close_payload(code, "")
@@ -309,6 +316,9 @@ module Cybertrain
           return false
         when "toobig"
           ws_close(sink, sub, 1009)
+          return false
+        when "badtext"
+          ws_close(sink, sub, 1007)
           return false
         when "protocol"
           ws_close(sink, sub, 1002)
@@ -376,7 +386,7 @@ module Cybertrain
           next unless msg.message_id == CONTROL_ID
 
           kind = msg.message_stream
-          break if kind == "close" || kind == "eof" || kind == "protocol" || kind == "toobig"
+          break if kind == "close" || kind == "eof" || kind == "protocol" || kind == "badtext" || kind == "toobig"
         end
         nil
       end

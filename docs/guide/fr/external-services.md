@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: ae5d065e7c295a7e5533d74864b7c34028e1494f6e6020dcc4d8d3e20f7cb665
+source_sha256: 7858c69dfa7bb78d4b33d892e04ae349a825f93fb7fe51a74d3836a840f0acd5
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -80,8 +80,8 @@ publiques&nbsp;:
   magasin de certificats du système d’exploitation (`SSL_CERT_FILE` /
   `SSL_CERT_DIR` le redirigent ailleurs&nbsp;; le client
   n’accepte pas de magasin personnalisé), vérification du nom d’hôte, SNI,
-  TLS 1.2 ou plus récent. Une URL https demande un nom d’hôte&nbsp;: une adresse
-  IP ne correspond pas au nom d’un certificat. Sans `require
+  TLS 1.2 ou plus récent. Une URL https demande un nom (ou une adresse
+  IP) que le certificat mentionne&nbsp;; peu mentionnent une adresse. Sans `require
   "cybertrain/net/tls"`, une requête https lève `HttpClient::TLSError` qui le
   signale&nbsp;; `cybertrain/http_client` seul ne lie jamais libssl.
 - **Un client de notification et d’API, pas un navigateur&nbsp;:** HTTP/1.1
@@ -323,12 +323,34 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   chaque processus qui fait tourner des flux les fait tous tourner. Coupez les
   flux avec `CYBERTRAIN_WORKER=0` dans un processus qui ne doit pas les faire
   tourner.
-  `subscribe` doit être appelé avant le démarrage du serveur&nbsp;; on ne peut
-  ni ajouter ni retirer un flux pendant qu’il tourne. Un nom est unique
-  (`ArgumentError`), et un flux sans `on_message` fait échouer le démarrage
+  Un nom est unique (`ArgumentError`), et un flux enregistré au démarrage sans
+  `on_message` fait échouer le démarrage
   avant que le port soit lié
   (`error: WebSocket subscription "trades" has no on_message`, code de
   sortie 1).
+- **Ajouter et retirer en cours d’exécution.** Depuis une requête, un job ou un
+  callback de flux, dans un processus où les flux tournent&nbsp;:
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` démarre un flux abonné après le démarrage du serveur. Il répond
+  `false`, sans rien démarrer, quand le flux a déjà été démarré ou que les flux
+  ne tournent pas dans ce processus (`CYBERTRAIN_WORKER=0`, une tâche, un test
+  avant `start!`), et lève `ArgumentError` pour un nom inconnu ou un flux sans
+  `on_message`. `unsubscribe` ferme la connexion (1000), attend au plus 2
+  secondes le thread du flux, remet le bail du flux à un processus en attente,
+  supprime sa ligne d’état et libère le nom&nbsp;; il répond `false` quand aucun
+  flux ne porte ce nom. Appelé dans un callback du flux lui-même, il rend la main
+  aussitôt, et le flux se termine après ce callback. Ne l’appelez pas dans une
+  transaction de base de données. Les deux ne changent que ce processus&nbsp;:
+  pour ajouter ou retirer un flux partout, appelez-les dans chaque processus qui
+  fait tourner des flux (par exemple un `on_tick` qui lit la liste des flux dans
+  une table).
 - **Options.** `headers:` (en-têtes supplémentaires de la poignée de main),
   `timeout:` (5 secondes par attente pendant la connexion et par écriture),
   `max_message:` (1&nbsp;Mio&nbsp;; un message plus grand ferme la connexion
@@ -370,6 +392,41 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
     .on_message { |conn, text| BUFFER << text }
     .on_tick(1) { |conn| Trades.flush(BUFFER) }   # le code de l’app : un INSERT du lot, puis BUFFER.clear
   ```
+- **Envoyer depuis ailleurs.** La `Connection` n’est valide que pendant le
+  callback. Un job, une requête ou une tâche planifiée envoie avec
+  `Cybertrain::WebSocket.send_text(name, text, wait: 5)` ou `send_binary`.
+  Seul le thread du flux utilise la connexion&nbsp;: l’appel le réveille, lui
+  remet le message et attend au plus `wait` secondes&nbsp;; quand il revient,
+  la trame a été écrite sur la connexion, ce qui ne dit pas que le serveur
+  l’a lue ou acceptée. Dans les callbacks du flux lui-même, l’écriture est
+  immédiate.
+
+  ```ruby
+  # app/jobs/place_order_job.rb
+  class PlaceOrderJob < Cybertrain::Job::Base
+    retry_on Cybertrain::WebSocket::OutboxFullError, wait: 5, attempts: 3
+
+    def perform(args)
+      Cybertrain::WebSocket.send_text("orders", args["message"], wait: 3)
+    end
+  end
+  ```
+
+  Cela ne marche que dans le processus qui fait tourner le flux&nbsp;: une
+  requête dans un `server` avec `CYBERTRAIN_WORKER=0` n’atteint pas un flux
+  d’un processus `feeds`. Quand le flux n’est pas connecté, ou ne tourne pas
+  ici, une `ClosedError` est levée aussitôt et dit lequel des deux. Rien n’est
+  gardé pour la connexion suivante, car un ordre en retard peut être pire
+  qu’une erreur&nbsp;; pour renvoyer quelque chose après une reconnexion,
+  gardez-le vous-même et envoyez-le depuis `on_open`. Une erreur dont `sent?`
+  est faux (`stage` `:connect` ou `:queue`) garantit que le message n’a pas
+  été envoyé et ne le sera pas&nbsp;: le flux n’y est pas arrivé à temps
+  (`TimeoutError`), la connexion s’est terminée avant ou le flux a été retiré
+  (`ClosedError`), ou 64 messages attendent déjà (`OutboxFullError`). Si `sent?` est vrai, l’écriture
+  avait commencé et le serveur a peut-être le message&nbsp;: demandez-le-lui
+  avant de renvoyer. Deux flux dont les callbacks s’envoient des messages
+  l’un à l’autre attendent jusqu’à épuisement de `wait`, et un appel dans une
+  transaction la garde ouverte pendant ce temps.
 - **Redémarrages.** Un thread superviseur vérifie chaque seconde que le
   thread de chaque flux est vivant. Un thread qui s’est terminé malgré tout
   (une exception qui n’est pas une `StandardError`, ou le runtime qui l’a
@@ -394,6 +451,7 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   | Quand | Niveau | Ligne |
   | --- | --- | --- |
   | démarrage | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | retrait | INFO | `WebSocket removed: trades` |
   | connecté | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | déconnecté | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | silencieux | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
@@ -401,7 +459,7 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
 
   Le chemin et la chaîne de requête ne sont jamais journalisés ni placés dans
   un message d’erreur&nbsp;: ils portent souvent un jeton. Toutes les lignes
-  sauf la première sont journalisées sur le thread du flux et portent
+  sauf les deux premières sont journalisées sur le thread du flux et portent
   l’étiquette `[feed:trades]`&nbsp;; un bloc qui lève, la fin du thread et
   l’abandon du processus `feeds` sont aussi
   [signalés](logs-and-errors.md#error-reporting).
@@ -417,7 +475,9 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   `http_allow_private`) ou `HandshakeError` (pas une 101, un
   `Sec-WebSocket-Accept` erroné, ou un serveur qui répond avec une extension ou
   un sous-protocole). `ProtocolError` (le serveur a enfreint le format des
-  trames&nbsp;; le client envoie 1002) et `TooLargeError` peuvent survenir à
+  trames&nbsp;; le client envoie 1002), sa sous-classe `InvalidTextError` (un
+  message texte, ou le motif d’une fermeture, n’est pas de l’UTF-8
+  valide&nbsp;; le client envoie 1007) et `TooLargeError` peuvent survenir à
   tout moment. Chacune a `stage` et `sent?` comme les `HttpClient::Error`
   ([HTTP sortant](#outbound-http))&nbsp;: pour `Client.connect`, la poignée de
   main tient lieu de requête (`:write` pendant son envoi, `:read` pendant
@@ -425,6 +485,12 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   dont l’écriture échoue est `:write` et `sent?` (une partie de la trame a pu
   partir), et un appel sur une connexion déjà fermée est une `ClosedError` à
   `:connect`, non envoyée. Ce que lève `receive` est `:read`.
+  `send_text` avec des octets qui ne sont pas de l’UTF-8 valide lève
+  `ArgumentError`&nbsp;: rien n’est envoyé et la connexion reste ouverte
+  (`send_binary` envoie n’importe quels octets). Un flux dont le serveur envoie
+  du texte qui n’est pas de l’UTF-8 (Latin-1, Shift_JIS) est déconnecté avec
+  1007 et se reconnecte, à chaque fois&nbsp;; un tel serveur doit envoyer des
+  messages binaires.
 - **Santé.** `Cybertrain::WebSocket.feed_status("trades")` renvoie un
   `Status`&nbsp;: `connected?`, `last_message_at` (secondes epoch, 0 avant le
   premier message), `reconnects`, `restarts` (par le superviseur) et
@@ -447,11 +513,8 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
 - **Non développé.** Les extensions (`permessage-deflate`) et les
   sous-protocoles ne sont pas négociés. Il n’y a ni proxy, ni redirections, ni
   cookies, ni enregistrement automatique des messages (les navigateurs ont
-  leur propre point d’entrée&nbsp;: [Temps réel](realtime.md)). La validité UTF-8 des trames texte n’est pas vérifiée (un
-  écart par rapport à la section 8.1 de la RFC 6455)&nbsp;: les octets sont
-  transmis tels qu’ils sont arrivés. La `Connection` n’est valide que pendant
-  le callback&nbsp;; envoyer depuis une requête ou une tâche n’est pas pris en
-  charge.
+  leur propre point d’entrée&nbsp;: [Temps réel](realtime.md)). On ne peut pas envoyer depuis un
+  processus sur un flux qu’un autre fait tourner.
 
 Pour une seule connexion sans la boucle de reconnexion (un script, une lecture
 ponctuelle), utilisez le client synchrone&nbsp;:

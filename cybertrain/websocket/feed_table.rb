@@ -107,6 +107,23 @@ module Cybertrain
         end
         removed
       end
+
+      # Deletes the row of the feed `name` if `process` published it (a
+      # process that took the feed over keeps its row).
+      # @param name [String] the subscription's name
+      # @param process [String] "<hostname>:<pid>"
+      # @return [Integer] how many rows were deleted
+      # @raise [Cybertrain::DB::Error] when the database is not reachable
+      # @api public
+      def self.delete_feed(name, process)
+        ensure_installed
+        removed = 0
+        DB.with do |c|
+          c.execute("DELETE FROM cybertrain_feeds WHERE name = ? AND process = ?", [name, process])
+          removed = c.changes
+        end
+        removed
+      end
     end
 
     # The {StatusWriter} that writes `cybertrain_feeds` rows, when a
@@ -134,6 +151,15 @@ module Cybertrain
       rescue StandardError => e
         Cybertrain.logger.warn("feeds: could not delete this process's status rows: #{e.class.name}: #{e.message}")
         0
+      end
+
+      # (see StatusWriter#status_forget)
+      # @raise [Cybertrain::DB::Error] when the database is not reachable
+      # @api public
+      def status_forget(name, process)
+        return 0 unless DB.connected?
+
+        FeedTable.delete_feed(name, process)
       end
     end
   end

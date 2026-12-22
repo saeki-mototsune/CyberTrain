@@ -80,7 +80,14 @@ module Cybertrain
         @per_wait = per_wait.to_f
         @deadline_seconds = deadline.to_f
         @ends_at = Timer.now + @deadline_seconds
+        @timer_waker = nil
       end
+
+      # A {Waker} that ends this Timer's waits for the peer's bytes early
+      # (as a TimeoutError: nothing was consumed), nil for none. Waits to
+      # write, and to connect, run on.
+      # @return [Waker, nil]
+      attr_accessor :timer_waker
 
       def self.now
         Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -117,6 +124,61 @@ module Cybertrain
         return "#{whole}s" if value == whole.to_f
 
         "#{value.round(3)}s"
+      end
+    end
+
+    # Ends one thread's wait for a socket from another thread: a pipe the
+    # wait watches beside the socket. The waiting thread makes it, passes it
+    # in its {Timer} and closes it (two descriptors). waker_ring, waker_hush
+    # and waker_close must not run at the same time: the owner holds one lock
+    # for all three (a byte written after the close could land in a descriptor
+    # opened since).
+    class Waker
+      def initialize
+        reader, writer = IO.pipe
+        @waker_reader = reader
+        @waker_writer = writer
+        @waker_rung = false
+        @waker_open = true
+      end
+
+      # Wakes the waiting thread, or its next wait, until waker_hush. At most
+      # one byte is ever in the pipe, so the write never waits.
+      def waker_ring
+        return nil if @waker_rung || !@waker_open
+
+        @waker_rung = true
+        @waker_writer.write_nonblock("!", exception: false)
+        nil
+      end
+
+      def waker_rung?
+        @waker_rung
+      end
+
+      # Takes the ring back: waits wait again.
+      def waker_hush
+        return nil if !@waker_rung || !@waker_open
+
+        @waker_reader.read_nonblock(1, exception: false)
+        @waker_rung = false
+        nil
+      end
+
+      # Parks until `sock` is readable or the Waker rings, at most `limit`
+      # seconds. False when neither happened.
+      def waker_wait(sock, limit)
+        !IO.select([sock, @waker_reader], nil, nil, limit).nil?
+      end
+
+      # Closes the pipe; safe to call twice.
+      def waker_close
+        return nil unless @waker_open
+
+        @waker_open = false
+        @waker_reader.close
+        @waker_writer.close
+        nil
       end
     end
 
@@ -326,9 +388,17 @@ module Cybertrain
         nil
       end
 
-      # Parks until the socket is readable, at most the timer's next limit.
+      # Parks until the socket is readable, at most the timer's next limit,
+      # or until the timer's Waker rings (then a TimeoutError too).
       def await_readable(timer, step)
         limit = timer.wait_limit(step)
+        waker = timer.timer_waker
+        unless waker.nil?
+          timer.timed_out!(step, limit) unless waker.waker_wait(@tcp_socket, limit)
+          raise TimeoutError, "#{@label}: woken while #{step}" if waker.waker_rung?
+
+          return nil
+        end
         timer.timed_out!(step, limit) if @tcp_socket.wait_readable(limit).nil?
         nil
       end
