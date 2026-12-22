@@ -92,6 +92,14 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   a controller action that checks them (`send_blob`). The file is sent
   inline only when its bytes are a PNG, JPEG, GIF or WebP image, with
   `nosniff` and a sandboxing Content-Security-Policy, as `send_blob` sends.
+- A file the application sends (these paths, a variant's, and `send_blob`)
+  has a strong `ETag` and `Accept-Ranges: bytes`. A request whose
+  `If-None-Match` lists the tag gets a `304`; a GET with a `Range` of one
+  byte range gets a `206` with those bytes, so a browser can seek in a video
+  and a stopped download can resume, and a `416` when the range lies past
+  the end. `If-Range` is honoured with the `ETag`. Several ranges in one
+  request get the whole file. The file is still read whole into memory for
+  each `200` or `206`.
 - The stored content type is the one the bytes show when they show one,
   else the client's.
 - A blob is analyzed as Rails' analyzers do: `metadata` holds

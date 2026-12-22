@@ -1911,6 +1911,17 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - A variant's image is attached to its variant record (D177), so it is never unattached (test/storage_variant.rb).
 - Tests: test/storage_attached.rb.
 
+### D193. ETag and byte ranges for stored files
+
+- `Cybertrain::FileResponse.send_file_bytes` (cybertrain/file_response.rb) writes the whole answer about a stored file, 304, 206, 416 or 200, for `Controller#send_blob` (D16) and the Storage endpoint (D166, variants included, D177). nosniff, the sandboxing Content-Security-Policy, `Accept-Ranges: bytes` and `Cache-Control` are on each of them; headers it does not write are left alone.
+- The ETag is strong, since If-Range needs a strong one. A blob's is a digest of its key, checksum and size: a key's bytes never change, so a request that lists the tag is answered 304 without reading the file, also when the file has gone from the disk (every other request for it is a 404, `If-None-Match: *` included). `send_blob`'s is a digest of the bytes, the type and the Content-Disposition, so a renamed file is sent again. An ETag the action set (`stale?(etag:)`) is kept, or the action's own check would never match; it is weak, so ranges work and If-Range does not.
+- If-None-Match is evaluated before Range (RFC 9110 13.2.2); Range on GET only. `bytes=a-b`, `bytes=a-` and `bytes=-n` are honoured, an end past the size cut to it; a range with none of the file's bytes is a 416; a malformed Range, another unit and several ranges get the whole file (14.2 allows it, and many small ranges are a way to make a server do work). If-Range is compared strongly; a date never matches, as no Last-Modified is sent. A position of more than 18 digits counts as past any file (NOTES rule 25).
+- The type and the disposition come from the whole file's bytes, never from the slice.
+- A 416 is `Cache-Control: private, no-store`: a cache keys on the URL, not on Range, so a stored 416 could answer a request for the whole file. It carries no ETag and no Content-Disposition.
+- The slice is cut in memory (`Service#download_bytes` answers whole files), so a 206 saves bandwidth, not memory. The redirect path of S3 is unchanged: the bucket answers ranges and validators itself.
+- `Dev::Indicator` takes its ETag suffix off If-Range too, as off If-Match, or no conditional range would be honoured in development.
+- Tests: test/send_blob.rb, test/storage_attached.rb, test/storage_variant.rb, test/dev_indicator.rb.
+
 ### D196. Keyset pagination: `Relation#keyset_page`, `KeysetPage` and `CursorInvalid`
 
 - `Relation#keyset_page(after:, per: 50)` (cybertrain/relation/keyset.rb) narrows the relation to the rows after a cursor, where `page` (D23) makes the database read and drop every row before the page, and answers a `Cybertrain::KeysetPage` (`per`, `next?`, `next_cursor`, `first?`). It is a method of its own because one method name has one return type (NOTES rule 34); for the same reason the reader is not `next_after` (`Cron.next_after`). `paginate` takes either page: First and Older, with `after` replaced in the query string. It only goes forward.

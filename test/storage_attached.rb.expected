@@ -16,4 +16,7 @@ ok   a preloaded record sees what is attached, assigned or purged after the prel
 ok   new, create, update and assign_attributes assign attachments, kept until the save (D185)
 ok   a permitted params Hash carries the files: User.create(params.require(:user).permit(...))
 ok   purge_unattached purges the blobs no record holds, older than the age given (D186)
-18 tests, 102 assertions, 0 failures
+ok   a blob is served in ranges: 206, 416, or whole when the Range is ignored (D193)
+ok   a slice that starts like an image is not shown as one (D193)
+ok   a blob's ETag answers If-None-Match without the file, and If-Range (D193)
+21 tests, 332 assertions, 0 failures
