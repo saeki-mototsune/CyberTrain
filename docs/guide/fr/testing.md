@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 922384391e422e5ec2e4eb83d73450c34c382551b4a3d3f135fe3f8b194ed0e0
+source_sha256: 51f11ad9b9d94294e86eb31247b2efc79d9418aec6b736042ed6f5105fc0dc45
 ---
 # Tester une application
 
@@ -169,7 +169,8 @@ un collecteur (un `CYBERTRAIN_TELEMETRY_DSN` exporté est vidé), courriels gard
 `Mailer.deliveries` (`:test`) et `force_ssl` désactivé (les variables
 `CYBERTRAIN_MAIL_DELIVERY_METHOD` et `CYBERTRAIN_FORCE_SSL` ne sont pas lues pour les tests, même invalides),
 fichiers envoyés écrits dans `tmp/test_uploads/`, vidé à chaque exécution,
-et pas de contrôle d’hôte (un `CYBERTRAIN_HOSTS` exporté ne l’active pas). `www.example.com`, l’hôte des helpers `*_url`, est
+et ni contrôle d’hôte ni origine des fichiers (un `CYBERTRAIN_HOSTS` ou un
+`CYBERTRAIN_FILES_ORIGIN` exporté ne les active pas). `www.example.com`, l’hôte des helpers `*_url`, est
 toujours un hôte autorisé.
 
 ```text sortie — cybertrain test

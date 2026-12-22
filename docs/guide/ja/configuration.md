@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: bbf4eaf6ba523166a081571ef658f4d1ff726de19f713ba909944632d63353a3
+source_sha256: 2ad21c2a78add5580b3df30f3270e37cf48b1b0932ede4d8e55a69bccc18856d
 ---
 # 設定
 
@@ -30,6 +30,7 @@ end
 | `CYBERTRAIN_ALLOWED_HOSTS` | `allowed_hosts` | 開発環境は `localhost`、`127.0.0.1`、`[::1]` を受け付ける。カンマ区切りの完全なホスト名でこのリストを拡張できる（スキーム、ポート、ワイルドカードは不可）。その他のホストには、静的ファイル、セッション、ルーティング、診断の前に 403 を返す。これは待ち受けアドレスとは別のもので、本番環境とテスト環境がこのリストを使うのは、`CYBERTRAIN_HOSTS` が確認を有効にしたときだけ |
 | `CYBERTRAIN_HOSTS` | `hosts_from_env`（`allowed_hosts` に追加） | `[]`。カンマ区切りの完全なホスト名（IPv6 アドレスは角かっこで囲む。スキーム、パス、ポート、ワイルドカードは不可で、あれば起動に失敗する）で、どの環境でもループバックの名前の後に追加される。設定すると本番とテストでもホストを確認し、ほかの `Host` には 403 `Blocked host` を返してログに残す。ヘルスチェックのパスへの GET と HEAD は Host にかかわらず通る（[ホスト](requests.md#content-security-policy-force_ssl-and-hosts)を参照） |
 | `CYBERTRAIN_FORCE_SSL` | `force_ssl` | `false`。`1` か `true` で http を https にリダイレクトし（GET と HEAD は 301、それ以外は 307。プロキシの後ろでは `X-Forwarded-Proto` で判断）、`Strict-Transport-Security: max-age=63072000; includeSubDomains` を送り、すべての Cookie を `Secure` で書く。ヘルスチェックのパスはリダイレクトしない。`1`、`true`、`0`、`false`、空以外の値なら起動が止まる。プロキシの後ろでは `CYBERTRAIN_TRUSTED_PROXY` か `CYBERTRAIN_TRUSTED_PROXIES` も設定する。しないと、アプリが組み立てる URL は http のまま |
+| `CYBERTRAIN_FILES_ORIGIN` | `files_origin` | `""`。アップロードされたファイルを配信するオリジンで、このアプリケーションの 2 つ目のホスト名（`https://files.example-usercontent.com`）。ディスクの添付ファイルと `redirect_to_blob` は、そこの 5 分間有効な署名付き URL へリダイレクトし、そのホスト名はほかに何も答えない（[ファイル専用のオリジン](attachments.md#files-on-an-origin-of-their-own)）。`http(s)://host[:port]` 以外の値、アプリケーション自身のホスト、`force_ssl` のときの `http` は起動時に拒否される |
 | `CYBERTRAIN_SESSION_SAME_SITE` | `session_same_site` | `"Lax"`。`Strict` や `None` も可（`None` は常に `Secure` を追加する）。それ以外の値ではサーバーが起動時に停止する |
 | `CYBERTRAIN_SESSION_PARTITIONED` | `session_partitioned` | `false`。`1` または `true` で `Partitioned`（と `Secure`）を追加する |
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`。`1` または `true` にすると、同じホスト上のリバースプロキシのために、ループバックからの接続の `request.client_ip`（`rate_limit` が数えるもの）を `X-Forwarded-For` の最後のアドレスにする（[レート制限](requests.md#rate-limiting-and-the-client-address)を参照）。`CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` の省略形 |
@@ -75,7 +76,7 @@ end
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000`（30 日）：「ログインしたままにする」サインインが続く秒数。1 以上 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800`（7 日）：リクエストがないままサインインが終わるまでの秒数。`0` で無効 |
 
-`cybertrain test` は、`config/app.rb` が代入しない限り、このうちのいくつかにテスト用の独自の値を与えます。その旨を書いた 4 つの行のほかに、`force_ssl` は無効になり、`CYBERTRAIN_HOSTS` は空になります（どちらも変数が何であっても）。`csrf` は無効、`upload_root` は `tmp/test_uploads` になり、`smtp_from` は `CYBERTRAIN_SMTP_FROM` が設定されていなければ `"from@example.com"` になります（[テストを実行する](testing.md#running-the-tests)）。
+`cybertrain test` は、`config/app.rb` が代入しない限り、このうちのいくつかにテスト用の独自の値を与えます。その旨を書いた 4 つの行のほかに、`force_ssl` は無効になり、`CYBERTRAIN_HOSTS` と `files_origin` は空になります（どれも変数が何であっても）。`csrf` は無効、`upload_root` は `tmp/test_uploads` になり、`smtp_from` は `CYBERTRAIN_SMTP_FROM` が設定されていなければ `"from@example.com"` になります（[テストを実行する](testing.md#running-the-tests)）。
 
 `None` を（`CYBERTRAIN_SESSION_PARTITIONED=1` とともに）使うのは、別のサイトのフレーム内に表示されるアプリだけにしてください。ブラウザーは HTTPS でアプリに到達する必要があります。
 

@@ -210,4 +210,20 @@ test "purging the original purges its variants" do
   assert_equal blobs - 3, count_of("active_storage_blobs")
 end
 
+test "with a files origin a variant's redirect goes to a signed URL there" do
+  user = user_with_image("origin")
+  url = user.avatar.variant(resize_to_limit: [10, 10]).url
+  Cybertrain.config.files_origin = "https://files.example-usercontent.com"
+  res = serve(url)
+  Cybertrain.config.files_origin = ""
+  assert_equal 302, res.status
+  location = res.header("Location").to_s
+  assert location.start_with?("https://files.example-usercontent.com/rails/active_storage/disk/")
+  assert location.end_with?("/me.png")
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", "/", {}, ""))
+  Cybertrain::FileUrl.answer_file(ctx, location[location.index("/disk/") + 6, location.size])
+  assert_equal 200, ctx.response.status
+  assert_equal "10x5", png_size(ctx.response.body)
+end
+
 Cybertrain::Test.run!

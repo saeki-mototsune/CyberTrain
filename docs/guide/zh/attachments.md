@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 0019042d938cbbd4be2de35c156d0599edec4504440d6b98b3e0ecac153635c8
+source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
 ---
 # 附加文件与富文本
 
@@ -49,12 +49,12 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
 - 没有记录持有的 blob（表单从未提交的直接上传、被 detach 的文件）会一直保留到被清除。`Cybertrain::Storage::Blob.unattached` 列出它们（Rails 的 `unattached`），`Cybertrain::Storage.purge_unattached(older_than: 172_800)` 清除创建超过两天的 blob 并返回清除的数量。像 Rails 应用那样在 config/app.rb 中定时运行它：`Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") { Cybertrain::Storage.purge_unattached }`（[作业与定时任务](background-and-operations.md)）。变体的图片由其变体记录持有，不会被清除。
 - `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
-- 应用自己发送的文件（这些路径、变体的路径以及 `send_blob`）带有强 `ETag` 和 `Accept-Ranges: bytes`。`If-None-Match` 列出该标签的请求得到 `304`；带有单个字节范围 `Range` 的 GET 得到只含这些字节的 `206`，因此浏览器可以在视频中跳转，中断的下载也可以续传；范围超出文件末尾时为 `416`。`If-Range` 按 `ETag` 判断。一个请求中有多个范围时返回整个文件。每次 `200` 或 `206` 仍会把整个文件读入内存。
+- 应用自己发送的文件（这些路径、变体的路径、`send_blob` 以及[文件专用的源](#files-on-an-origin-of-their-own)的签名 URL）带有强 `ETag` 和 `Accept-Ranges: bytes`。`If-None-Match` 列出该标签的请求得到 `304`；带有单个字节范围 `Range` 的 GET 得到只含这些字节的 `206`，因此浏览器可以在视频中跳转，中断的下载也可以续传；范围超出文件末尾时为 `416`。`If-Range` 按 `ETag` 判断。一个请求中有多个范围时返回整个文件。每次 `200` 或 `206` 仍会把整个文件读入内存。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
 - blob 会像 Rails 的分析器那样被分析：PNG、JPEG、GIF 或 WebP 图片的 `metadata` 为 `{"identified":true,"width":640,"height":480,"analyzed":true}`，其他文件为 `{"identified":true,"analyzed":true}`。尺寸在保存文件时从图片头部读取，不需要 libvips；JPEG 的 EXIF 方向会被应用，所以竖拍的照片按显示的样子报告尺寸。直接上传的文件在附加时分析。`width` 和 `height` 对应 Rails 的 `metadata[:width]` 和 `metadata[:height]`（不是图片时为 0）；`metadata` 是 JSON 文本。视频、音频和 PDF 不读取时长或页数。
 - `User.with_attached_avatar`（以及 `with_attached_photos`，也可用于关系：`User.where(...).with_attached_photos`）多用一次查询就加载所有记录的附件和 blob，因此列出带头像的用户的页面不会每个用户查询一次。它在 `includes` 预加载的地方预加载（`to_a`、`each`），不在 `first` 或 `find` 中；`includes(avatar_attachment: :blob)` 不被识别，请使用 `with_attached_*`。之后附加、赋值或清除会更新预加载的列表；`reload` 会丢弃它。
 - （暂）不提供：每个附件单独的服务（`service:` 会被拒绝；所有 blob 由同一个服务保存）。签名 id 是本框架自己的，不是 Rails 的（Rails 生成的 URL 在这里无法解析）。迁移不给 `blob_id` 加外键；Rails 创建的外键会保留。
-- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) 仍然保留：它在模型的表上写五个列，以及归应用所有的代码。`Cybertrain::BlobStore.purge_orphans` 删除其记录不再引用的文件（[没有记录引用的文件](advanced-tutorial.md#files-no-record-refers-to)）。
 
 ## 图片变体
 
@@ -133,6 +133,48 @@ ActiveStorage.start()
 - 使用 `S3Service` 时，浏览器用签名了长度、MD5 和类型的预签名 URL（在 `url_expires_in:` 期间有效）PUT 到存储桶，因此存储桶只接受这些字节。存储桶需要一条 CORS 规则，允许来自应用源的、带 `Content-Type` 和 `Content-MD5` 头的 PUT。
 - `params.attachable(:avatar)` 返回上传的文件，或一个通过表单发送的签名 id 指向 blob 的文件；保存时附加它而不复制字节。无法验证的签名 id 会在保存时抛出 `Cybertrain::Storage::Error`。原样发回时（编辑表单），已附加的 blob 保持不变。
 - 与路由始终存在的 Rails 不同，这些端点默认关闭：一旦开启，任何能打开表单的人都能创建 blob。表单从未提交的 blob 会一直保持未附加状态，直到被清除（[附加文件](#attached-files)介绍 `Cybertrain::Storage.purge_unattached`）。
+
+## 文件专用的源
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.files_origin = "https://files.example-usercontent.com" if c.production?
+end
+```
+
+用户上传的文件可以从同一个应用的第二个主机名提供。浏览器把不同的源隔开，所以即使某个文件被当作页面运行，那里也没有会话 cookie，也没有应用的页面。把 `c.files_origin` 或 `CYBERTRAIN_FILES_ORIGIN` 设为 `https://host` 或 `https://host:port`；不设置则一切不变。
+
+- `url_for(user.avatar)` 和变体的 URL 保持不变，仍在应用的源上。应用对它们返回 302，指向 `<文件的源>/rails/active_storage/disk/<令牌>/<文件名>`：这个 URL 专为该文件签名，五分钟内有效；过期或被改动的 URL 得到 404。在有效期内，持有它的任何人都能打开文件。`/proxy/` 路径仍由应用发送字节。
+- 在文件的主机名上，应用只回答对这些 URL 和健康检查路径的 GET 或 HEAD，其他一律 404：没有页面，没有静态文件，也没有会话。签名的 URL 在其他主机名上不起作用。请求日志把其中的令牌写成 `[FILTERED]`。
+- 文件的响应头与不设置源时相同：类型由字节决定，只有 PNG、JPEG、GIF 或 WebP 内联显示，并带有 `nosniff` 和沙箱化的 Content-Security-Policy。
+- 应用页面中的 `<img>` 和链接照常工作。有自己的[内容安全策略](requests.md#content-security-policy-force_ssl-and-hosts)的应用要把这个源加入 `img-src`（`p.img_src :self, "https://files.example-usercontent.com"`）。不发送 CORS 头，所以页面上的脚本读不到文件内容。
+- 兼容 S3 的存储桶中的文件本来就从存储桶的源提供，直接上传仍然 PUT 到应用：两者都不使用这个设置。
+
+[`cybertrain generate attachment`](advanced-tutorial.md#attachments) 的五列附件用 `send_blob` 发送文件。要从文件的源提供它，把该调用改为 `redirect_to_blob`：
+
+```ruby
+# app/controllers/articles_controller.rb
+def cover
+  redirect_to_blob @article.cover_key, filename: @article.cover_filename, content_type: @article.cover_content_type
+end
+```
+
+谁能看到文件仍由动作决定，之后它重定向到签名的 URL。没有设置 `files_origin` 时，它像 `send_blob` 一样自己发送文件；没有文件的 key 在两种情况下都是 404，所以这个调用在开发环境中同样可用。
+
+部署时，把第二个主机名指向同一台服务器，给它自己的证书，并在不改变 `Host` 头的情况下把请求交给应用：
+
+```text
+# Caddyfile
+app.example.com, files.example-usercontent.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+- 使用与应用分开注册的域名（`example-usercontent.com`），不要用应用的子域名：子域名是另一个源，但属于同一个站点，那里的页面可以为父域名设置 cookie。
+- 应用只从 `Host` 读取主机名，从不读取 `X-Forwarded-Host`；Caddy 会保留它，nginx 需要 `proxy_set_header Host $host`。如果代理自己提供 `public/`，请不要对文件的主机名这样做。
+- `CYBERTRAIN_HOSTS` 不需要列出文件的主机名，也不能列出：源使用应用自己的主机名时，启动会被拒绝。开启 `force_ssl` 时源必须是 `https`，对它的 http 请求与其他请求一样被重定向。
+- 要在开发环境中试用，设置 `CYBERTRAIN_FILES_ORIGIN=http://127.0.0.1:3000`，并在 `http://localhost:3000` 打开应用。`cybertrain test` 中它不被设置，除非 `config/app.rb` 对它赋值。
 
 ## 富文本
 
