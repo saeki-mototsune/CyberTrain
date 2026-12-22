@@ -125,6 +125,10 @@ module Cybertrain
         when :page
           rel.page(int_arg_at(args, 0, name), per: per_kwarg(kwargs, name))
           rel
+        # The page itself, not the relation as `page` answers: its
+        # next_cursor is what the next call needs.
+        when :keyset_page
+          rel.keyset_page(after: kwargs["after"], per: per_kwarg(kwargs, name))
         when :first then record_at(rel, rel.first_row)
         when :last then record_at(rel, rel.last_row)
         when :find then find_record(rel, args, name)
@@ -257,7 +261,7 @@ module Cybertrain
         text << "  Article.find(1), Article.find_by(title: \"x\"), Article.first, Article.last\n"
         text << "  Article.create(title: \"x\"), Article.find(1).update(title: \"y\"), Article.find(1).destroy\n"
         text << "  relation: where where_sql where_like order order_sql limit offset page first last find\n"
-        text << "            find_by to_a count exists? pluck_str pluck_int pluck_float sum_int sum_float\n"
+        text << "            keyset_page find_by to_a count exists? pluck_str pluck_int pluck_float sum_int sum_float\n"
         text << "            count_by delete_all to_sql create\n"
         text << "  record:   its attributes and view methods, update save destroy reload valid? errors attributes\n"
         text << "  x = expr  keeps a value for later lines; _ is the last value\n"

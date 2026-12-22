@@ -385,6 +385,10 @@ module Cybertrain
           raise CallSyntaxError, "Page##{name_str} takes no block" unless block.nil?
 
           page_method(recv, name_sym, name_str)
+        when Cybertrain::KeysetPage
+          raise CallSyntaxError, "KeysetPage##{name_str} takes no block" unless block.nil?
+
+          keyset_page_method(recv, name_sym, name_str)
         when Html::TagBuilder then tag_builder_call(name_str, args, kwargs, block, interp, env)
         when Cybertrain::Model
           # `user.avatar.variant(resize_to_limit: [100, 100])` (model_call?):
@@ -916,46 +920,88 @@ module Cybertrain
       # instead. A link is left out when there is no such page. Everything
       # is escaped (the href by Html.escape, the query re-encoded by
       # Query.without_key).
+      #
+      # A KeysetPage (Relation#keyset_page) has no number and no page before
+      # it to name: a link to the first page (cybertrain.pager.first) on any
+      # other page, and Older with `after` instead of `page`.
       def paginate(args)
         page = arg(args, 0, "paginate")
         path = url_for(arg(args, 1, "paginate"), @no_url_options)
         case page
         when Cybertrain::Page then pager_html(page, path)
-        else raise ArgumentError, "paginate expects a Page (from Relation#page), got #{FormBuilder.value_text(page)}"
+        when Cybertrain::KeysetPage then keyset_pager_html(page, path)
+        else
+          raise ArgumentError, "paginate expects a Page (from Relation#page) or a KeysetPage " \
+                               "(from Relation#keyset_page), got #{FormBuilder.value_text(page)}"
         end
       end
 
       def pager_html(page, path)
-        q = path.index("?")
-        base = q.nil? ? path : path[0, q].to_s
-        # The current query string when there is a request; a pager in a
-        # broadcast partial (no request) carries only the path's own query.
-        query = q.nil? ? current_query_string : path[(q + 1)..-1].to_s
-        rest = Query.without_key(query, "page")
+        base = pager_base(path)
+        rest = pager_rest(path, "page")
         buf = +"<nav class=\"pager\">"
         if page.prev?
-          href = Html.escape(pager_href(base, rest, page.prev_number))
+          # Page 1 is the path without `page`.
+          prev = page.prev_number > 1 ? "page=#{page.prev_number}" : ""
+          href = Html.escape(pager_href(base, rest, prev))
           buf << "<a href=\"" << href << "\" rel=\"prev\">" << Html.escape(I18n.t("cybertrain.pager.newer")) << "</a> "
         end
         current = I18n.t("cybertrain.pager.page", { page: page.number.to_s })
         buf << "<span class=\"pager-current\">" << Html.escape(current) << "</span>"
         if page.next?
-          href = Html.escape(pager_href(base, rest, page.next_number))
+          href = Html.escape(pager_href(base, rest, "page=#{page.next_number}"))
           buf << " <a href=\"" << href << "\" rel=\"next\">" << Html.escape(I18n.t("cybertrain.pager.older")) << "</a>"
         end
         buf << "</nav>"
         SafeString.of(buf)
       end
 
-      # base?rest&page=n, without page= for page 1 and without "?" when
-      # nothing is left.
-      def pager_href(base, rest, n)
-        query = rest
-        if n > 1
-          number = "page=#{n}"
-          query = rest.empty? ? number : "#{rest}&#{number}"
+      def keyset_pager_html(page, path)
+        base = pager_base(path)
+        rest = pager_rest(path, "after")
+        links = Array.new(0) { "" }
+        unless page.first?
+          href = Html.escape(pager_href(base, rest, ""))
+          links << "<a href=\"#{href}\">#{Html.escape(I18n.t("cybertrain.pager.first"))}</a>"
         end
+        if page.next?
+          # A cursor is URL-safe Base64 or an id: nothing in it to encode.
+          href = Html.escape(pager_href(base, rest, "after=#{page.next_cursor}"))
+          links << "<a href=\"#{href}\" rel=\"next\">#{Html.escape(I18n.t("cybertrain.pager.older"))}</a>"
+        end
+        SafeString.of("<nav class=\"pager\">#{links.join(" ")}</nav>")
+      end
+
+      # The path a pager's links go to, without its query string.
+      def pager_base(path)
+        q = path.index("?")
+        q.nil? ? path : path[0, q].to_s
+      end
+
+      # The query string a pager's links keep, without `key`: the path's own,
+      # else the current request's (a pager in a broadcast partial has no
+      # request, so only the path's).
+      def pager_rest(path, key)
+        q = path.index("?")
+        Query.without_key(q.nil? ? current_query_string : path[(q + 1)..-1].to_s, key)
+      end
+
+      # base?rest&pair, without "?" when both are empty.
+      def pager_href(base, rest, pair)
+        query = rest
+        query = rest.empty? ? pair : "#{rest}&#{pair}" unless pair.empty?
         query.empty? ? base : "#{base}?#{query}"
+      end
+
+      # `@page.next_cursor` and the other KeysetPage readers in a template.
+      def keyset_page_method(page, sym, name)
+        case sym
+        when :per then page.per
+        when :next? then page.next?
+        when :next_cursor then page.next_cursor
+        when :first? then page.first?
+        else raise ArgumentError, "undefined method '#{name}' for KeysetPage"
+        end
       end
 
       # `@page.next?` and the other Page readers in a template.

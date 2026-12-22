@@ -24,12 +24,83 @@
 # running; one started outside a test is stopped only by its owner.
 # Nothing here requires openssl or the rest of the framework (only Ruby's
 # socket library and the harness), so a test program pays for no more
-# than it uses.
+# than it uses. A receiver that speaks TLS (`start(tls: "tls")`) needs
+# `require "cybertrain/test/tls"`, which installs {Test.receiver_tls} the
+# way cybertrain/net/tls installs {Net.tls_connector}.
 require "socket"
 require "cybertrain/test"
 
 module Cybertrain
   module Test
+    # One connection's TLS side: the handshake a step at a time, then a
+    # thread that passes the decrypted bytes to and from a plain loopback
+    # connection the receiver serves. This base only gives the methods their
+    # types; the one that works is in cybertrain/test/tls.rb.
+    # @api private
+    class ReceiverFront
+      # What {#front_step} answers.
+      DONE = 0
+      WANTS_READ = 1
+      WANTS_WRITE = 2
+      FAILED = 3
+
+      # One non-blocking step of the server's handshake.
+      def front_step
+        FAILED
+      end
+
+      # Connects to 127.0.0.1:`port` and starts passing bytes. `patience` is
+      # how many seconds a side may take nothing of what waits for it.
+      def front_run(port, patience)
+        nil
+      end
+
+      # Waits for the thread to end (it ends once the receiver has closed
+      # its side), at most `patience` more seconds. The client's socket is
+      # the receiver's to close.
+      def front_finish(patience)
+        nil
+      end
+    end
+
+    # Where a receiver gets its TLS: refuses, until
+    # `require "cybertrain/test/tls"` installs the one that works.
+    # @api private
+    class ReceiverTls
+      def tls_ready?
+        false
+      end
+
+      # Makes this process trust the test CA, until as many calls of
+      # {#tls_distrust}.
+      def tls_trust
+        nil
+      end
+
+      def tls_distrust
+        nil
+      end
+
+      # @return [ReceiverFront] for a connection just accepted
+      def tls_front(sock, certificate)
+        ReceiverFront.new
+      end
+    end
+
+    # Module-level ivar, not a class variable (spikes/NOTES.md rules 18, 64).
+    @receiver_tls = ReceiverTls.new
+
+    # @return [ReceiverTls]
+    # @api private
+    def self.receiver_tls
+      @receiver_tls
+    end
+
+    # @api private
+    def self.receiver_tls=(tls)
+      @receiver_tls = tls
+    end
+
     # The base of {HttpReceiver} and {SmtpReceiver}.
     # @api public
     class Receiver
@@ -52,11 +123,18 @@ module Cybertrain
         @thread = nil
         @stopping = false
         @serving = false
+        @tls_mode = "none"
+        @tls_certificate = :trusted
+        @tls_trusting = false
+        # Whether the connection in progress went over to TLS (STARTTLS).
+        @tls_upgraded = false
         # The connection's bytes: a buffer and a read offset into it, as
         # Net::Reader keeps them. String.new, not +"": binary under CRuby,
         # so byteindex never meets a character boundary check (rule 52).
         @inbuf = String.new
         @inpos = 0
+        # Whether the connection in progress is the last of the `max`.
+        @rx_last_connection = false
         raise ArgumentError, "max must be at least 1" if @max < 1
         raise ArgumentError, "accept_window must be positive" unless @accept_window > 0.0
         raise ArgumentError, "read_timeout must be positive" unless @read_timeout > 0.0
@@ -69,22 +147,85 @@ module Cybertrain
       # Binds 127.0.0.1:`port` (0 for any free port) and starts the thread
       # that accepts the connections. Returns once listening. Inside a test
       # the harness calls {#stop} after the test's teardown.
+      #
+      # `tls:` makes the receiver speak TLS, once the test file requires
+      # "cybertrain/test/tls". It serves a certificate for `localhost` and
+      # `127.0.0.1`, and from here to {#stop} the process trusts the CA that
+      # signed it (see the testing guide), so the
+      # code under test verifies the certificate as it does in production.
+      # A connection whose handshake fails counts as one of the `max`.
+      # @example an application that calls an https URL
+      #   require "cybertrain/test/tls"
+      #
+      #   hook = Cybertrain::Test::HttpReceiver.new
+      #   hook.start(tls: "tls")
+      #   hook.url("/hooks")   # => "https://127.0.0.1:<port>/hooks"
       # @param port [Integer]
+      # @param tls [String] "none", "tls" (from the first byte: https, wss,
+      #   SMTP on port 465) or "starttls" ({SmtpReceiver} only), as the
+      #   Mailer's `tls:`
+      # @param certificate [Symbol] which certificate TLS serves: `:trusted`,
+      #   or one the client must refuse: `:wrong_name` (the trusted CA's, for
+      #   another host) or `:untrusted` (the right names, signed by nobody)
       # @return [Integer] the bound port
-      # @raise [ArgumentError] when already started
+      # @raise [ArgumentError] when already started, for another `tls:` or
+      #   `certificate:`, or for TLS without "cybertrain/test/tls"
       # @api public
-      def start(port: 0)
+      def start(port: 0, tls: "none", certificate: :trusted)
         raise ArgumentError, "the receiver is already started" if @serving
+
+        rx_choose_tls(tls.to_s, certificate)
 
         # spikes/NOTES.md rule 22: before the first Thread.new.
         ENV["SPINEL_WORKERS"] = "1" unless ENV["SPINEL_WORKERS"]
         listener = TCPServer.new("127.0.0.1", port.to_i)
+        rx_trust(listener) if @tls_mode != "none" && !@tls_trusting
         @port = listener.addr[1].to_i
         @stopping = false
         @serving = true
         @thread = rx_spawn(listener)
         Cybertrain::Test.after_this_case(rx_stopper) if Cybertrain::Test.in_case?
         @port
+      end
+
+      # Checks and keeps what {#start} was told about TLS.
+      def rx_choose_tls(mode, certificate)
+        unless ["none", "tls", "starttls"].include?(mode)
+          raise ArgumentError, "tls must be \"none\", \"tls\" or \"starttls\""
+        end
+        unless certificate == :trusted || certificate == :wrong_name || certificate == :untrusted
+          raise ArgumentError, "certificate must be :trusted, :wrong_name or :untrusted"
+        end
+        raise ArgumentError, "tls \"starttls\" is for SmtpReceiver" if mode == "starttls" && !rx_starttls?
+        if mode != "none" && !Test.receiver_tls.tls_ready?
+          raise ArgumentError, "a receiver over TLS needs require \"cybertrain/test/tls\""
+        end
+
+        @tls_mode = mode
+        @tls_certificate = certificate
+        nil
+      end
+
+      # Whether this receiver's protocol has STARTTLS.
+      def rx_starttls?
+        false
+      end
+
+      # The test CA trusted until {#stop}. The port is not left bound when
+      # that fails (the CA's file could not be written).
+      def rx_trust(listener)
+        trusted = false
+        Test.receiver_tls.tls_trust
+        trusted = true
+        @tls_trusting = true
+        nil
+      ensure
+        listener.close unless trusted
+      end
+
+      # The scheme of this receiver's URL.
+      def rx_scheme(plain, secure)
+        @tls_mode == "none" ? plain : secure
       end
 
       # The callable the harness keeps until the test ends: created in a
@@ -104,6 +245,10 @@ module Cybertrain
         thread = @thread
         thread.join(@read_timeout + 1.0) unless thread.nil?
         @thread = nil
+        if @tls_trusting
+          @tls_trusting = false
+          Test.receiver_tls.tls_distrust
+        end
         nil
       end
 
@@ -117,6 +262,12 @@ module Cybertrain
       # The hook a receiver implements: one accepted connection, read and
       # answered. The socket is closed by the caller.
       def serve_connection(sock)
+        nil
+      end
+
+      # The same for a connection that went over to TLS in band: what follows
+      # the handshake.
+      def serve_upgraded(sock)
         nil
       end
 
@@ -135,11 +286,13 @@ module Cybertrain
       # `accept_window` seconds to arrive. Closes the listener when done.
       def rx_accept_loop(listener)
         served = 0
+        @rx_listener = listener
         waiting_since = Receiver.now
         while served < @max && !@stopping
           break if Receiver.now - waiting_since >= @accept_window
 
           unless listener.wait_readable(POLL).nil?
+            @rx_last_connection = served + 1 >= @max
             accept_and_serve(listener)
             served += 1
             waiting_since = Receiver.now
@@ -158,19 +311,86 @@ module Cybertrain
       # does not dispatch: rule 21's failure).
       def accept_and_serve(listener)
         sock = listener.accept
-        serve_and_close(sock)
+        @tls_upgraded = false
+        if @tls_mode == "tls"
+          rx_secure_and_close(sock)
+        else
+          serve_and_close(sock)
+        end
         nil
       end
 
       def serve_and_close(sock)
         @inbuf = String.new
         @inpos = 0
-        serve_connection(sock)
+        if @tls_upgraded
+          serve_upgraded(sock)
+        else
+          serve_connection(sock)
+        end
         nil
       rescue EOFError, IOError, SystemCallError
         nil
       ensure
         sock.close unless sock.closed?
+      end
+
+      # Whether another client waits to be accepted, and would be once the
+      # connection in progress ends. For the receiver's thread only, while
+      # it serves: @rx_listener is the loop's, set there and not in
+      # #initialize, so it stays a typed TCPServer (rule 21).
+      def rx_client_waiting?
+        return false if @rx_last_connection
+
+        !@rx_listener.wait_readable(0).nil?
+      end
+
+      def rx_secure_and_close(sock)
+        rx_secure(sock)
+        nil
+      rescue IOError, SystemCallError
+        nil
+      ensure
+        sock.close unless sock.closed?
+      end
+
+      # The rest of the connection over TLS: the handshake here, then a
+      # {ReceiverFront} between the client and a loopback connection, whose
+      # accepted end is served as any other (a typed TCPSocket, and no
+      # change to the reads: rule 21). Nothing is served when the handshake
+      # fails. The caller closes `sock`.
+      def rx_secure(sock)
+        front = Test.receiver_tls.tls_front(sock, @tls_certificate)
+        return nil unless rx_handshake(sock, front)
+
+        link = TCPServer.new("127.0.0.1", 0)
+        begin
+          front.front_run(link.addr[1].to_i, @read_timeout)
+          inner = link.accept # front_run connected: it is queued
+        ensure
+          link.close
+        end
+        serve_and_close(inner)
+        nil
+      ensure
+        # What is already written goes out; a receiver that is stopping gives
+        # a client that does not read less time.
+        front.front_finish(@stopping && @read_timeout > 0.5 ? 0.5 : @read_timeout) unless front.nil?
+      end
+
+      # The server's handshake, in POLL slices, at most `read_timeout`
+      # seconds in all. False when it fails or the receiver is stopping.
+      def rx_handshake(sock, front)
+        started = Receiver.now
+        while !@stopping && Receiver.now - started < @read_timeout
+          case front.front_step
+          when ReceiverFront::DONE then return true
+          when ReceiverFront::WANTS_READ then sock.wait_readable(POLL)
+          when ReceiverFront::WANTS_WRITE then sock.wait_writable(POLL)
+          else return false
+          end
+        end
+        false
       end
 
       # Waits until `count` results are recorded: true, or false once
