@@ -73,6 +73,8 @@ module Cybertrain
         # Covers transactions opened with SQL too, which @transaction_depth
         # does not see.
         @transaction_lost = false
+        # Whether this is the console sandbox's connection (#enter_sandbox!).
+        @sandboxed = false
         # For the slow lock wait report (#transaction_note,
         # DB.report_lock_wait): the last statement this connection ran and
         # when (monotonic seconds), when its #begin! transaction began (0.0:
@@ -549,6 +551,7 @@ module Cybertrain
       def commit!
         raise Error, "connection closed (commit!)" if @closed
         raise Error, "commit!: no transaction is open on this connection" if @transaction_depth == 0
+        raise Error, SANDBOX_REFUSAL if @sandboxed && @transaction_depth == 1
         if @transaction_depth > 1
           @transaction_depth -= 1
           return nil
@@ -573,10 +576,12 @@ module Cybertrain
       # writes along with the outer ones: begin! sets no savepoint). Never
       # raises, so a rescue clause can call it without masking the exception
       # it is about to re-raise; on a connection with nothing open it does
-      # nothing.
+      # nothing, as on the console sandbox's own transaction.
       # @return [nil]
       # @api public
       def rollback!
+        return nil if @sandboxed && @transaction_depth <= 1
+
         if @transaction_depth > 1
           @transaction_depth -= 1
           return nil
@@ -664,6 +669,38 @@ module Cybertrain
       # @api private
       def read_only!
         exec_script("PRAGMA query_only = 1")
+        nil
+      end
+
+      # What a statement that would end the console sandbox's transaction
+      # raises.
+      SANDBOX_REFUSAL = "refused in the console's sandbox: it would end the transaction " \
+                        "that is rolled back on exit"
+
+      # Makes this connection, inside the transaction {#begin!} opened,
+      # refuse to end it until {#leave_sandbox!} (DB.begin_sandbox,
+      # docs/design.md D217): a COMMIT, an END or a ROLLBACK raises, and
+      # once SQLite has rolled the transaction back on its own (a disk
+      # error, `INSERT OR ROLLBACK`) every statement does, where it would
+      # commit by itself. BEGIN SQLite refuses inside a transaction.
+      # @return [nil]
+      # @raise [Cybertrain::DB::Error] when SQLite does not take the
+      #   authorizer
+      # @api private
+      def enter_sandbox!
+        rc = SQLite3.cybertrain_sqlite_sandbox(@db, 1)
+        raise Error, error_message("sqlite3_set_authorizer") if rc != SQLite3::OK
+
+        @sandboxed = true
+        nil
+      end
+
+      # Ends {#enter_sandbox!}: the transaction may be rolled back.
+      # @return [nil]
+      # @api private
+      def leave_sandbox!
+        SQLite3.cybertrain_sqlite_sandbox(@db, 0) unless @closed
+        @sandboxed = false
         nil
       end
 
@@ -888,6 +925,10 @@ module Cybertrain
       # both, so the connection works again afterwards. Returns false when
       # sql may run.
       def refuse_if_transaction_gone(sql)
+        if @sandboxed && SQLite3.sqlite3_get_autocommit(@db) != 0
+          raise Error, "the sandbox's transaction is gone (SQLite rolled it back after an error): nothing " \
+                       "was committed; leave the console and start it again (not run: #{sql})"
+        end
         if @transaction_lost
           if Connection.ends_transaction?(sql)
             @transaction_lost = false
@@ -1117,6 +1158,10 @@ module Cybertrain
       end
 
       def error_message(sql)
+        if @sandboxed && SQLite3.sqlite3_extended_errcode(@db) == SQLite3::AUTH
+          return "#{SANDBOX_REFUSAL} (sql: #{sql})"
+        end
+
         "#{SQLite3.sqlite3_errmsg(@db)} (sql: #{sql})"
       end
 

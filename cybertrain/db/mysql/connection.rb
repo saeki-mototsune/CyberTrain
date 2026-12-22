@@ -63,6 +63,10 @@ module Cybertrain
       #   session setting; DB::ConnectionLost when the server cannot be
       #   reached (refused, unreachable, timed out, TLS failed)
       def initialize(target, create: true)
+        # The console's sandbox (#enter_sandbox!), and how many #begin!
+        # levels are open inside its transaction.
+        @sandboxed = false
+        @sandbox_levels = 0
         @session = open_mysql_session(target.to_s)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -126,6 +130,7 @@ module Cybertrain
         # Before the binds are made into the wire list, as the old
         # Connection checked it: a bind whose to_s raises must not hide it.
         raise Cybertrain::DB::Error, "connection closed (sql: #{sql})" if @session.closed?
+        refuse_in_sandbox(sql) if @sandboxed
         @session.run_statement(sql, Connection.wire_binds(binds), epoch)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -136,6 +141,7 @@ module Cybertrain
       # rows. COM_QUERY with multi-statements: the script stops at the
       # first statement that fails, as SQLite's exec does.
       def exec_script(sql)
+        refuse_in_sandbox(sql) if @sandboxed
         @session.exec_script(sql)
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -219,6 +225,8 @@ module Cybertrain
       # @api public
       def begin!(immediate: false)
         @session.begin!
+        @sandbox_levels += 1 if @sandboxed
+        nil
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
         raise e # not reached
@@ -234,6 +242,11 @@ module Cybertrain
       #   COMMIT fails
       # @api public
       def commit!
+        if @sandboxed
+          raise Cybertrain::DB::Error, SANDBOX_REFUSAL if @sandbox_levels == 0
+
+          @sandbox_levels -= 1
+        end
         @session.commit!
       rescue SpinelMysql::Error => e
         Connection.raise_as_db(e)
@@ -241,10 +254,16 @@ module Cybertrain
       end
 
       # Ends one level opened by {#begin!} after an error: the outermost
-      # level ROLLBACKs, a nested one only counts down. Never raises.
+      # level ROLLBACKs, a nested one only counts down. Never raises. The
+      # console sandbox's own transaction is left alone.
       # @return [nil]
       # @api public
       def rollback!
+        if @sandboxed
+          return nil if @sandbox_levels == 0
+
+          @sandbox_levels -= 1
+        end
         @session.rollback!
       end
 
@@ -312,6 +331,86 @@ module Cybertrain
       def read_only!
         exec_script("SET SESSION TRANSACTION READ ONLY")
         nil
+      end
+
+      # What a statement that would end the console sandbox's transaction
+      # raises.
+      SANDBOX_REFUSAL = "refused in the console's sandbox: it would end the transaction " \
+                        "that is rolled back on exit"
+
+      # Makes this connection, inside the transaction {#begin!} opened,
+      # refuse to end it until {#leave_sandbox!} (DB.begin_sandbox,
+      # docs/design.md D217). MySQL commits the open transaction by itself
+      # at most statements that are not a query or a row write (every DDL
+      # statement, SET autocommit, LOCK TABLES, GRANT ...), so the sandbox
+      # runs the ones it knows ({.sandbox_statement?}) and refuses the
+      # rest; and once the server has no transaction open (a deadlock
+      # rolled it back) it refuses every one.
+      # @return [nil]
+      # @api private
+      def enter_sandbox!
+        @sandboxed = true
+        @sandbox_levels = 0
+        nil
+      end
+
+      # Ends {#enter_sandbox!}: the transaction may be rolled back.
+      # @return [nil]
+      # @api private
+      def leave_sandbox!
+        @sandboxed = false
+        nil
+      end
+
+      # @api private
+      def refuse_in_sandbox(sql)
+        unless Connection.sandbox_script?(sql)
+          raise Cybertrain::DB::Error, "refused in the console's sandbox, which runs queries, INSERT, UPDATE, " \
+                                       "DELETE, REPLACE and savepoints only: MySQL commits the transaction at " \
+                                       "most other statements (sql: #{sql})"
+        end
+        return nil if @session.closed? || @session.in_transaction?
+
+        raise Cybertrain::DB::Error, "the sandbox's transaction is gone (MySQL rolled it back after an error): " \
+                                     "nothing was committed; leave the console and start it again (not run: #{sql})"
+      end
+
+      # Whether every statement of sql is one the sandbox runs. An
+      # executable comment (`/*! ... */`) is refused whatever it holds:
+      # which of them run depends on the server's version.
+      # @param sql [String]
+      # @return [Boolean]
+      # @api private
+      def self.sandbox_script?(sql)
+        return false if sql.include?("/*!")
+
+        SpinelMysql::Session.statement_starts(sql, -1).each do |at|
+          words = SpinelMysql::Session.words_at(sql, at, 3, -1)
+          # `(SELECT ...) UNION (SELECT ...)`: only a query starts with "(".
+          return false unless sql.getbyte(at) == 40 || Connection.sandbox_statement?(words)
+        end
+        true
+      end
+
+      # A statement's first words, upcased: a query, a row write, or a
+      # savepoint's. Not CALL (a procedure may COMMIT), nor PREPARE.
+      # @param words [Array<String>]
+      # @return [Boolean]
+      # @api private
+      def self.sandbox_statement?(words)
+        return false if words.empty?
+
+        case words[0]
+        when "SELECT", "WITH", "TABLE", "VALUES", "SHOW", "EXPLAIN", "DESCRIBE", "DESC",
+             "INSERT", "UPDATE", "DELETE", "REPLACE", "SAVEPOINT"
+          true
+        when "RELEASE"
+          words.size > 1 && words[1] == "SAVEPOINT"
+        when "ROLLBACK"
+          words.include?("TO")
+        else
+          false
+        end
       end
 
       # The binds as the session sends them (Session.wire_binds): nil,

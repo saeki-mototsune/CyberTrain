@@ -176,13 +176,14 @@ module Cybertrain
             when a Ruby file is newer than build/bin/NAME; spin run NAME
             [-- PORT]). The native CLI that `spin install` builds always
             runs this one.
-        cybertrain console
+        cybertrain console [--sandbox]
             IRB over the application in the current directory, as Rails'
             console: generate, then Fluxpinel (Spinel's Ruby interpreter)
             runs bin/NAME.rb's console command from the sources, with IRB
             in place of the compiled console's expressions. Nothing is
             compiled; the first run builds Fluxpinel under ~/.cybertrain
-            (CYBERTRAIN_FLUXPINEL names another one).
+            (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
+            every change to the database back on exit.
         cybertrain build
             Build NAME with app/views embedded (generate with
             --embed-views; spin build NAME; generate) and assemble dist/

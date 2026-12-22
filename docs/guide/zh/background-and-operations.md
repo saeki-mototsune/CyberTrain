@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: 29211c6cc1c1ae59e2214c5d73575565a29a0262340c4c27b565379757251787
 ---
 # 后台任务与运维
 
@@ -244,7 +244,26 @@ true
 - 模型名称就是它的关系（`Article`），可以使用 `where`、`where_like`、`order`、`limit`、`offset`、`page`、`first`、`last`、`find`、`find_by`、`to_a`、`count`、`exists?`、`pluck_str` / `pluck_int` / `pluck_float`、`sum_int`、`count_by`、`delete_all`、`to_sql` 和 `create`。记录有它的属性和方法，以及 `update`、`save`、`destroy`、`reload`、`valid?`、`errors` 和 `attributes`。`help` 会把它们全部列出来。
 - `x = expr` 把一个值留给后面的行使用，`_` 是上一个值。`sql "..."` 执行 SQL 并以表格形式打印各行，单元格中的控制字符会被转义（`\e`、`\n`），因此数据既不能向终端发送转义序列，也不会打乱表格（含有 NUL 字节的 TEXT 值在读取时会在 NUL 处被截断，与所有原始 SQL 读取一样；BLOB 保留每一个字节）；`tables` 列出所有表；`exit`、`quit` 或 Ctrl-D 退出。
 - 无法解析的行会打印它的错误，抛出异常的行会打印 `Class: message`，然后提示符回来。二进制值打印为 `<N bytes>`。
-- 写入是真实的。在生产环境中，控制台会先用一条横幅说明这一点。
+- 写入是真实的，在生产环境中，控制台会先用一条横幅说明这一点；[`--sandbox`](#the-sandbox) 会在退出时回滚它们。
+
+### 沙盒
+
+加上 `--sandbox`（或 `-s`）后，与 Rails 的控制台一样，`./<app> console` 和 `cybertrain console` 在一个数据库事务中运行。这个事务从第一行到最后一行一直打开，并在你离开时回滚：无论是用 `exit`、Ctrl-D 或 Ctrl-C 离开，还是进程被杀死。
+
+```console
+$ ./blog console --sandbox
+Cybertrain console (production, sandbox). Type help for commands, exit to quit.
+Any modifications you make will be rolled back on exit.
+>> Article.find(1).update(title: "Only a try")
+true
+>> sql "COMMIT"
+Cybertrain::DB::Error: refused in the console's sandbox: it would end the transaction that is rolled back on exit (sql: COMMIT)
+```
+
+- 其中的 `transaction` 是一个保存点：`DB::Rollback` 只撤销它自己的写入，`after_commit` 回调在它结束时运行，与沙盒之外一样。抛出异常的行不会关闭沙盒。
+- 会结束事务的操作会被拒绝：`COMMIT`、`ROLLBACK`、第二次 `DB.connect`、来自其他线程的查询。MySQL 遇到 DDL 和许多其他语句时会自行提交，所以在 MySQL 上，沙盒只运行查询、`INSERT`、`UPDATE`、`DELETE`、`REPLACE` 和保存点。如果数据库自己回滚了事务（死锁、磁盘已满）或连接丢失，则什么都没有提交，之后的每个查询都会抛出异常；请重新启动控制台。
+- **受保护的只有应用的数据库连接。** 立即发送的邮件、HTTP 请求、文件（保存或清除附件）以及用 `perform_now` 运行的作业都是真实的。用 `perform_later` 入队的作业和用 `deliver_later` 发送的邮件会随事务一起消失，永远不会运行。从 Ruby 控制台启动的程序和你自己打开的连接（`DB::Connection.new`）会真实写入，使用不支持事务的引擎（MyISAM）的 MySQL 表也是如此。
+- 它持有的锁直到你离开才释放。在 SQLite 上，第一次写入之后，其他进程的所有写入都会以 `database is locked` 失败，所以不要在运行中的服务器旁边让它一直开着。如果在沙盒的第一次读取和第一次写入之间有其他进程写入，沙盒的这次写入会以同样的消息失败：请离开并重新启动。在 MySQL 上，它修改过的行对其他写入保持锁定，它读过的表对 `ALTER TABLE` 保持锁定。
 
 ### 开发环境中的 Ruby 控制台
 
@@ -262,7 +281,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 - 第一次运行时，会从固定的 Spinel 版本把 Fluxpinel 构建到 `~/.cybertrain`（在 Spinel 本身之后几分钟）；`cybertrain setup --fluxpinel` 可以提前完成。`CYBERTRAIN_FLUXPINEL` 可以指定另一个 fluxpinel 二进制文件。
 - 它需要应用的源代码，所以是开发工具；部署后的二进制文件的控制台仍是上面编译好的 `./<app> console`。
 - 代码是解释执行的：以编译后的程序为准，解释器不支持的方法会抛出异常，而二进制文件不会。
-- 与上面一样，写入是真实的。
+- 与上面一样，写入是真实的，除非用 [`--sandbox`](#the-sandbox) 启动。
 
 `./<app> dbconsole` 在配置的数据库（`CYBERTRAIN_DATABASE`）上打开 `sqlite3` shell，与 Rails 的 `dbconsole` 一样；它需要安装 `sqlite3` 命令，并原样传回其退出状态。在 MySQL 上，它改为打开 `mysql` 客户端（[配置中的“MySQL”](configuration.md#mysql)）。这两个命令都不会启动调度器、作业或数据订阅。
 

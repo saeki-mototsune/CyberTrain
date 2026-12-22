@@ -5,7 +5,7 @@ Usage:
   ./blog migrate           apply pending migrations
   ./blog db COMMAND        migrate | rollback [N] | status | schema | schema:dump | create
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
-  ./blog console           evaluate expressions over the models (help inside)
+  ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
   ./blog help
@@ -14,7 +14,7 @@ Usage:
   ./blog migrate           apply pending migrations
   ./blog db COMMAND        migrate | rollback [N] | status | schema | schema:dump | create
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
-  ./blog console           evaluate expressions over the models (help inside)
+  ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
   ./blog help
@@ -23,7 +23,7 @@ Usage:
   ./blog migrate           apply pending migrations
   ./blog db COMMAND        migrate | rollback [N] | status | schema | schema:dump | create
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
-  ./blog console           evaluate expressions over the models (help inside)
+  ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
   ./blog help
@@ -34,7 +34,7 @@ Usage:
   ./blog migrate           apply pending migrations
   ./blog db COMMAND        migrate | rollback [N] | status | schema | schema:dump | create
                            backup PATH [--force] | backup DIR/ [--keep N] | vacuum | normalize
-  ./blog console           evaluate expressions over the models (help inside)
+  ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
   ./blog help

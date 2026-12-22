@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: 29211c6cc1c1ae59e2214c5d73575565a29a0262340c4c27b565379757251787
 ---
 # Tâches de fond et exploitation
 
@@ -587,8 +587,53 @@ true
 - Une ligne qui ne s’analyse pas affiche son erreur, une ligne qui lève une
   exception affiche `Class: message`, et l’invite revient. Une valeur binaire
   s’affiche comme `<N bytes>`.
-- Les écritures sont réelles. En production, la console le signale d’abord
-  dans une bannière.
+- Les écritures sont réelles, et en production la console le signale d’abord
+  dans une bannière&nbsp;; [`--sandbox`](#the-sandbox) les annule à la sortie.
+
+### Le bac à sable
+
+Avec `--sandbox` (ou `-s`), comme la console de Rails, `./<app> console` et
+`cybertrain console` s’exécutent dans une seule transaction de base de
+données, ouverte de la première ligne à la dernière et annulée quand vous
+quittez&nbsp;: par `exit`, Ctrl-D ou Ctrl-C, ou parce que le processus a été tué.
+
+```console
+$ ./blog console --sandbox
+Cybertrain console (production, sandbox). Type help for commands, exit to quit.
+Any modifications you make will be rolled back on exit.
+>> Article.find(1).update(title: "Only a try")
+true
+>> sql "COMMIT"
+Cybertrain::DB::Error: refused in the console's sandbox: it would end the transaction that is rolled back on exit (sql: COMMIT)
+```
+
+- Une `transaction` à l’intérieur est un point de sauvegarde&nbsp;:
+  `DB::Rollback` n’annule que ses écritures, et les callbacks `after_commit`
+  s’exécutent à sa fin, comme hors du bac à sable. Une ligne qui lève une
+  exception laisse le bac à sable ouvert.
+- Ce qui mettrait fin à la transaction est refusé&nbsp;: `COMMIT`, `ROLLBACK`,
+  un second `DB.connect`, une requête venue d’un autre thread. MySQL valide de
+  lui-même au DDL et à bien d’autres instructions&nbsp;; le bac à sable n’y
+  exécute donc que les requêtes de lecture, `INSERT`, `UPDATE`, `DELETE`,
+  `REPLACE` et les points de sauvegarde. Si la base annule elle-même la
+  transaction (un interblocage, un disque plein) ou si la connexion est perdue,
+  rien n’a été validé et chaque requête suivante lève une exception&nbsp;;
+  relancez la console.
+- **Seule la connexion de l’application à la base est protégée.** Un e-mail
+  envoyé immédiatement, les requêtes HTTP, les fichiers (une pièce jointe
+  stockée ou purgée) et un job exécuté par `perform_now` sont réels. Un job mis
+  en file par `perform_later`, ou un e-mail par `deliver_later`, disparaît avec
+  la transaction et ne s’exécute jamais. Un programme lancé depuis la console
+  Ruby et une connexion que vous ouvrez vous-même (`DB::Connection.new`)
+  écrivent réellement, tout comme les tables MySQL dont le moteur n’a pas de
+  transactions (MyISAM).
+- Il garde ses verrous jusqu’à ce que vous quittiez. Avec SQLite, après sa
+  première écriture, toute écriture d’un autre processus échoue avec
+  `database is locked`&nbsp;: ne le laissez pas ouvert à côté d’un serveur en
+  marche. Si un autre processus écrit entre la première lecture du bac à sable
+  et sa première écriture, celle-ci échoue avec le même message&nbsp;: quittez
+  et relancez. Avec MySQL, les lignes qu’il a modifiées restent verrouillées
+  pour les autres écritures, et les tables qu’il a lues pour `ALTER TABLE`.
 
 ### Une console Ruby en développement
 
@@ -617,7 +662,8 @@ irb(main):002> Article.first.update(title: "Hello again")
 - Le code est interprété&nbsp;: le programme compilé fait référence, et une
   méthode que l’interpréteur ne prend pas en charge lève une exception là où
   le binaire n’en lèverait pas.
-- Les écritures sont réelles, comme ci-dessus.
+- Les écritures sont réelles, comme ci-dessus, sauf si vous la lancez avec
+  [`--sandbox`](#the-sandbox).
 
 `./<app> dbconsole` ouvre le shell `sqlite3` sur la base configurée
 (`CYBERTRAIN_DATABASE`), comme le `dbconsole` de Rails&nbsp;; il faut que la

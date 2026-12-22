@@ -50,6 +50,8 @@ module Cybertrain
         # whose ROLLBACK failed (see check_in) and reopen them on a pool
         # nobody references any more.
         @closed = false
+        # Set by reserve!.
+        @reserved = false
         @available = SizedQueue.new(@size)
         # A failure while opening slot k (SQLITE_BUSY on the WAL switch, EMFILE,
         # a file that is not a database) must not leak slots 0..k-1: the Pool
@@ -100,6 +102,7 @@ module Cybertrain
         if held >= 0
           yield @connections[held]
         else
+          refuse_checkout if @reserved
           conn = @available.pop
           begin
             conn = reopen(conn) if conn.closed?
@@ -128,6 +131,7 @@ module Cybertrain
       # class of the connection it receives (NOTES rule 69).
       def checkout_transaction
         raise Error, "pool closed" if @closed
+        refuse_checkout if @reserved
         conn = @available.pop
         begin
           conn = reopen(conn) if conn.closed?
@@ -181,6 +185,23 @@ module Cybertrain
           i += 1
         end
         notes.join("; ")
+      end
+
+      # Hands no connection out from now on (DB.begin_sandbox, D217): only
+      # the thread that holds the sandbox's connection reaches the database.
+      # Without this, another thread would wait forever for the one
+      # connection the console's pool has, and so would the console once
+      # its connection was lost.
+      # @return [nil]
+      # @api private
+      def reserve!
+        @reserved = true
+        nil
+      end
+
+      def refuse_checkout
+        raise Error, "the console's sandbox has one connection, for the console's own thread; " \
+                     "if that one was lost, leave the console and start it again"
       end
 
       # The connection at a held_index.

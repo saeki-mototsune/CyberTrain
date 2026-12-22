@@ -23,7 +23,8 @@ module Cybertrain
   #                       JobsFeature#run_feature_command)
   #   ./blog feeds [NAME...]  the WebSocket subscriptions (all, or the named ones)
   #   ./blog feeds status     each feed's health, from the status rows
-  #   ./blog console      the expression console over the models (Console.run)
+  #   ./blog console      the expression console over the models (Console.run);
+  #                       --sandbox (-s) rolls its writes back on exit
   #   ./blog dbconsole    the database's client (sqlite3, or mysql) on the configured database
   #   ./blog prune 7      a task of lib/tasks/*.rake (Cybertrain::Tasks)
   #   ./blog -T           the tasks that have a desc
@@ -57,7 +58,7 @@ module Cybertrain
       when "db"
         DB::CLI.run(argv[1, argv.size - 1], ".", name)
       when "console"
-        run_console(name)
+        run_console(name, argv[1, argv.size - 1])
       when "dbconsole"
         run_dbconsole
       when "dev-address"
@@ -164,19 +165,31 @@ module Cybertrain
     # opened. The rescue sits in this plain method (NOTES
     # rules 32/45). The error reports queued in the session are waited
     # for, up to 2 seconds, before the database is closed.
-    def self.run_console(name)
+    #
+    # `--sandbox` (or `-s`) holds one transaction open from before the first
+    # line to the end (DB.begin_sandbox, docs/design.md D217) and rolls it
+    # back; a process that ends without coming back here (Ctrl-C, a kill)
+    # never committed it, so the database rolls it back.
+    def self.run_console(name, args)
+      sandbox = Console.sandbox_option(args)
+      if sandbox < 0
+        puts "usage: ./#{name} console [--sandbox]"
+        return 1
+      end
       problem = Main.one_shot_problem(name)
       return Roles.refuse(problem) unless problem.empty?
 
       status = 0
       begin
         DB.connect(DB::Adapter.connect_target(Cybertrain.config), size: 1)
+        DB.begin_sandbox if sandbox == 1
         status = Console.run(STDIN, STDOUT, Cybertrain.config)
       rescue DB::Error => e
         puts "console failed: #{e.message}"
         status = 1
       ensure
         Cybertrain.error.drain_reports(2.0)
+        DB.end_sandbox
         DB.disconnect
       end
       status
@@ -307,7 +320,7 @@ module Cybertrain
       text << DB::CLI.usage_lines(name)
       # A loaded subsystem's commands (cybertrain/jobs: jobs).
       text << Features.usage_text(name, "commands")
-      text << "  ./#{name} #{"console".ljust(17)} evaluate expressions over the models (help inside)\n"
+      text << "  ./#{name} #{"console".ljust(17)} evaluate expressions over the models (help inside; --sandbox: roll back on exit)\n"
       text << "  ./#{name} #{"dbconsole".ljust(17)} #{DB::CLI.console_description}\n"
       text << "  ./#{name} -T                list the tasks (lib/tasks)\n"
       text << Tasks.usage_lines(name)

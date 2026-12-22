@@ -1,0 +1,10 @@
+ok   writes last until the sandbox ends, and no further
+ok   nested transactions are savepoints of it, and the commit callbacks run
+ok   a job enqueued in it is gone with it
+ok   a COMMIT, an END or a ROLLBACK by hand is refused, however it is spelt
+ok   Connection#commit! and #rollback! by hand do not end it
+ok   an error in a line leaves it open; one that rolls it back ends every write
+ok   no other connection writes around it
+ok   between its end and the disconnect nothing is written
+ok   the banner and the option
+9 tests, 73 assertions, 0 failures
