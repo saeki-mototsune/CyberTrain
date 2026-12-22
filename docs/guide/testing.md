@@ -841,6 +841,16 @@ to call twice) ends its thread and closes its port, so a receiver never
 takes a later test's connection. A receiver started outside a test (at the
 top of a file) is not stopped for you.
 
+`HttpReceiver.new(keep_alive: true)` answers further requests on the same
+connection, for code that uses a [`keep_alive: true`
+client](external-services.md#outbound-http). `max:` still counts connections, so
+say how many requests to wait for (`received_requests(2)`); two requests
+with the same `http_connection` (1 for the first connection) shared one. A
+kept connection ends after `read_timeout:` without a request, or after an
+answer whose canned `headers:` hold `"Connection" => "close"`. The receiver
+serves one connection at a time: it closes an idle one when another client
+is waiting, unless it was the last of the `max:`.
+
 A receiver can also misbehave, to test what the code does when the other
 side does not answer. `respond_with(mode:)` takes `:silent` (the request is
 read and nothing is written; the connection stays open until the client

@@ -1,0 +1,12 @@
+ok   two requests of a keep-alive client share a connection, and each is recorded
+ok   the default is one request a connection, closed
+ok   every framing of the answer leaves the connection usable
+ok   a server that closes between requests: the client connects again
+ok   Connection: close in the canned headers ends the connection after that answer
+ok   the modes that break off end the connection; :delay keeps it
+ok   a client that asks for close, or speaks HTTP/1.0, is answered and closed
+ok   requests sent together are answered in order
+ok   a request that does not frame ends the connection without an answer
+ok   an idle connection gives way to a waiting client while max allows, not on the last
+ok   stop ends an idle connection at once
+11 tests, 53 assertions, 0 failures

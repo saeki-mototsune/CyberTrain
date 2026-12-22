@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: c603e70474d1338ba9ff52234d555a0735561cb83377e297eb9fab1a2680f555
+source_sha256: 35f705acdd6f2a8809e7483aa00d033acb1e3a57c8597309036ce2cb2b731ca6
 ---
 # 测试应用
 
@@ -446,6 +446,8 @@ end
 ```
 
 `HttpReceiver.new` 接受预设的 `status:`、`headers:`、`body:`、`chunked:` 和 `gzip:`（响应体以 gzip 编码发送，并带上 `Content-Encoding: gzip`；`respond_with` 可在请求之间修改它们）；请求以 `ReceivedRequest` 返回（`http_method`、`http_target`、`http_path`、名称为小写的 `http_headers`、`http_header(name)`、已解码 chunked 正文的 `http_body`）。`SmtpReceiver` 扮演 220、EHLO（除非 `eight_bit_mime: false` 否则带 8BITMIME，`auth: true` 时带 AUTH PLAIN）、MAIL、RCPT、DATA 和 QUIT；`reject:` 可以让 `:greeting`、`:ehlo`、`:mail`、`:rcpt`、`:data` 或 `:message` 中的任意一个以给定的回复失败。`ReceivedMessage` 有 `envelope_from`、`envelope_recipients`、`message_data`（已撤销点填充）、`message_header(name)`、`message_body` 和命令的 `transcript`；对 HTML 消息，`message_parts` 会把它解码为 `"subject"`、`"text"` 和 `"html"`。客户端在一个连接上发送多封邮件时，每封各有一个 `ReceivedMessage`（每个 MAIL 开始一个，被拒绝的投递也算），在连接结束时一起记录。两者都只接受一个连接，除非 `max:` 指定更多（`received_requests` / `received_messages` 返回全部）。每次等待都有上限：接收器在 `accept_window:`（10 秒）内没有连接就放弃，沉默的客户端在 `read_timeout:`（5 秒）后被断开，`stop`（调用两次也安全）结束它的线程并关闭端口，所以接收器永远不会抢走后面测试的连接。在测试之外（文件顶部）启动的接收器不会被自动停止。
+
+`HttpReceiver.new(keep_alive: true)` 会应答同一连接上后续的请求，用于测试使用 [`keep_alive: true` 客户端](external-services.md#outbound-http)的代码。`max:` 计数的仍是连接，所以要指明等待多少个请求（`received_requests(2)`）；`http_connection`（第一个连接为 1）相同的两个请求共用了一个连接。保持的连接在 `read_timeout:` 内没有请求时结束，或在预设的 `headers:` 含有 `"Connection" => "close"` 的响应之后结束。接收器一次只服务一个连接：有别的客户端在等待时，它会关闭空闲的连接，除非那是 `max:` 中的最后一个。
 
 接收器也可以故意表现异常，用来测试对方不应答时代码怎么做。`respond_with(mode:)` 接受 `:silent`（读取请求，什么都不写；连接一直保持打开，直到客户端放弃或测试结束，所以客户端的读取会超时）、`:close_after_request`（不应答就关闭连接）、`:close_mid_body`（发送头部和正文的前 `after_bytes:` 个字节，然后关闭连接；`after_bytes: 0` 在头部之后立即切断）和 `:delay`（预设的响应晚 `delay:` 秒发出）。在任何模式下，请求都会在扣下任何东西之前被记录，所以即使没有发出应答，`received_count` 也能说明它已到达：
 

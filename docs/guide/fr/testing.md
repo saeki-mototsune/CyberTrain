@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: c603e70474d1338ba9ff52234d555a0735561cb83377e297eb9fab1a2680f555
+source_sha256: 35f705acdd6f2a8809e7483aa00d033acb1e3a57c8597309036ce2cb2b731ca6
 ---
 # Tester une application
 
@@ -856,6 +856,17 @@ renvoient toutes). Chaque attente est bornée&nbsp;: un récepteur abandonne apr
 et ferme son port, si bien qu’un récepteur ne prend jamais la connexion
 d’un test ultérieur. Un récepteur démarré hors d’un test (en haut d’un
 fichier) n’est pas arrêté pour vous.
+
+`HttpReceiver.new(keep_alive: true)` répond aussi aux requêtes suivantes sur
+la même connexion, pour du code qui utilise un [client `keep_alive:
+true`](external-services.md#outbound-http). `max:` compte toujours les
+connexions&nbsp;: indiquez donc combien de requêtes attendre
+(`received_requests(2)`)&nbsp;; deux requêtes de même `http_connection` (1
+pour la première connexion) en ont partagé une. Une connexion gardée se
+termine après `read_timeout:` sans requête, ou après une réponse dont les
+`headers:` préparés contiennent `"Connection" => "close"`. Le récepteur sert
+une connexion à la fois&nbsp;: il ferme celle qui est inactive quand un autre
+client attend, sauf si c’était la dernière des `max:`.
 
 Un récepteur peut aussi se conduire mal exprès, pour tester ce que fait le
 code quand l’autre côté ne répond pas. `respond_with(mode:)` prend

@@ -57,6 +57,8 @@ module Cybertrain
         # so byteindex never meets a character boundary check (rule 52).
         @inbuf = String.new
         @inpos = 0
+        # Whether the connection in progress is the last of the `max`.
+        @rx_last_connection = false
         raise ArgumentError, "max must be at least 1" if @max < 1
         raise ArgumentError, "accept_window must be positive" unless @accept_window > 0.0
         raise ArgumentError, "read_timeout must be positive" unless @read_timeout > 0.0
@@ -135,11 +137,13 @@ module Cybertrain
       # `accept_window` seconds to arrive. Closes the listener when done.
       def rx_accept_loop(listener)
         served = 0
+        @rx_listener = listener
         waiting_since = Receiver.now
         while served < @max && !@stopping
           break if Receiver.now - waiting_since >= @accept_window
 
           unless listener.wait_readable(POLL).nil?
+            @rx_last_connection = served + 1 >= @max
             accept_and_serve(listener)
             served += 1
             waiting_since = Receiver.now
@@ -171,6 +175,16 @@ module Cybertrain
         nil
       ensure
         sock.close unless sock.closed?
+      end
+
+      # Whether another client waits to be accepted, and would be once the
+      # connection in progress ends. For the receiver's thread only, while
+      # it serves: @rx_listener is the loop's, set there and not in
+      # #initialize, so it stays a typed TCPServer (rule 21).
+      def rx_client_waiting?
+        return false if @rx_last_connection
+
+        !@rx_listener.wait_readable(0).nil?
       end
 
       # Waits until `count` results are recorded: true, or false once
