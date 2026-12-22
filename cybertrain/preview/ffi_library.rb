@@ -59,12 +59,10 @@ module Cybertrain
         # file that passes the ownership check is returned as it is
         # (open_library checks that it loads); one that does not is removed
         # and compiled again. The directory is created when missing and must
-        # pass the check itself (CacheError otherwise). `flags` go to the
-        # compiler after FLAGS (and into the digest): `cybertrain console`'s
-        # ffi_source shim passes macOS's `-undefined dynamic_lookup`.
-        def build(source, libs, cache_dir, flags = [])
+        # pass the check itself (CacheError otherwise).
+        def build(source, libs, cache_dir)
           secure_directory(cache_dir)
-          path = File.join(cache_dir, "#{key(source, libs, compiler_version, RbConfig::CONFIG["arch"], flags)}.so")
+          path = File.join(cache_dir, "#{key(source, libs)}.so")
           stat = begin
             File.stat(path)
           rescue Errno::ENOENT
@@ -75,7 +73,7 @@ module Cybertrain
           # Ours to remove: the directory passed, so it is this user's and
           # nobody else can have put the file there or replace it now.
           File.delete(path) if stat
-          compile(source, libs, path, flags)
+          compile(source, libs, path)
           unsafe = problem(File.stat(path))
           if unsafe
             raise CacheError, "#{path} #{unsafe} right after it was compiled; the CRuby preview does not load it"
@@ -123,9 +121,9 @@ module Cybertrain
         # Compiles `source` into `path`: to a name of its own first, then
         # renamed, so two processes starting together never load a
         # half-written library.
-        def compile(source, libs, path, flags = [])
+        def compile(source, libs, path)
           partial = "#{path}.#{Process.pid}.#{Thread.current.object_id}.tmp"
-          command = [compiler, *FLAGS, *flags, "-x", "c", "-", "-o", partial, *libs.map { |name| "-l#{name}" }]
+          command = [compiler, *FLAGS, "-x", "c", "-", "-o", partial, *libs.map { |name| "-l#{name}" }]
           begin
             output, status = Open3.capture2e(*command, stdin_data: source)
           rescue Errno::ENOENT => e
@@ -171,8 +169,8 @@ module Cybertrain
           end
         end
 
-        def key(source, libs, version = compiler_version, arch = RbConfig::CONFIG["arch"], flags = [])
-          Digest::SHA256.hexdigest([source, libs.join(","), version, (FLAGS + flags).join(" "), arch].join("\0"))
+        def key(source, libs, version = compiler_version, arch = RbConfig::CONFIG["arch"])
+          Digest::SHA256.hexdigest([source, libs.join(","), version, FLAGS.join(" "), arch].join("\0"))
         end
       end
     end
