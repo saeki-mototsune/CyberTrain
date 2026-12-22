@@ -121,6 +121,7 @@ en:
         running: Running (%{count})
       title: Jobs
     pager:
+      first: First
       newer: Newer
       older: Older
       page: Page %{page}
