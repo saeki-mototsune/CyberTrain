@@ -1,0 +1,5 @@
+ok   every column type, both directions, ties and NULLs: each row once, in order
+ok   several columns, mixed directions
+ok   a page seeks by the index on its order
+ok   a forged value MySQL would refuse to compare is a client fault
+4 tests, 141 assertions, 0 failures

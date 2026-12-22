@@ -1,6 +1,8 @@
-# Cybertrain::Page -- where one page of a list sits, for {Relation#page}
-# and the `paginate` template helper.
+# Cybertrain::Page and Cybertrain::KeysetPage -- where one page of a list
+# sits, for {Relation#page}, {Relation#keyset_page} and the `paginate`
+# template helper.
 require "cybertrain/params"
+require "cybertrain/http/extra_faults"
 
 module Cybertrain
   # One page of an offset-paginated list: its 1-based number, its size, and
@@ -85,4 +87,65 @@ module Cybertrain
       n
     end
   end
+
+  # One page of a keyset-paginated list: its size, whether it is the first
+  # one, and the cursor of the page after it. {Relation#keyset_page} returns
+  # it and narrows the relation to the page's rows, as {Relation#page} does:
+  #
+  #     @articles = Article.order("created_at DESC")
+  #     @page = @articles.keyset_page(after: params[:after], per: 20)
+  #     # @articles.each { |a| ... } -- at most 20 Articles
+  #
+  # In a template, `<%= paginate @page, articles_path %>` renders the
+  # First / Older links; `@page.next?`, `@page.next_cursor`, `@page.first?`
+  # and `@page.per` can be read too.
+  # @api public
+  class KeysetPage
+    # @return [Integer] the most rows on one page
+    # @api public
+    attr_reader :per
+
+    # Named next_cursor, not next_after: Cron.next_after answers an Integer
+    # (spikes/NOTES.md rule 34).
+    # @return [String] what `after:` takes for the next page, `""` when this
+    #   is the last one; URL-safe as it is
+    # @api public
+    attr_reader :next_cursor
+
+    # @param per [Integer]
+    # @param first [Boolean] whether the page was asked for without a cursor
+    # @param next_cursor [String]
+    def initialize(per, first, next_cursor)
+      @per = per
+      @first = first
+      @next_cursor = next_cursor
+    end
+
+    # @return [Boolean] true when more rows follow this page
+    # @api public
+    def next?
+      @next_cursor != ""
+    end
+
+    # @return [Boolean] true when no cursor was given: the list's start
+    # @api public
+    def first?
+      @first
+    end
+  end
+
+  # Raised by {Relation#keyset_page} for an `after:` that is not a cursor of
+  # the relation's order: text that does not decode, or a cursor made for
+  # another order. Unless a `rescue_from` handles it, the request is
+  # answered with 400.
+  #
+  # A StandardError registered with ClientError.extra_faults, not a
+  # QueryInvalid, for the reason Params::ParameterMissing is one: programs
+  # that load Config and the models must not load Query
+  # (docs/spinel-feedback.md AS).
+  # @api public
+  class CursorInvalid < StandardError
+  end
+
+  ClientError.extra_faults = ClientError.extra_faults + ["Cybertrain::CursorInvalid"]
 end
