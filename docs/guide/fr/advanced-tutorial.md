@@ -1,5 +1,5 @@
 ---
-source_sha256: cdbcc226aa06b93fb3efc035ade066f8aa3ce914398b2475f735bf994b0a3920
+source_sha256: 745de02e2717c356731ad21da29339740fd120b6748bf7f0b2fb5041d5026523
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -799,8 +799,8 @@ end
   qu’aucune n’est donnée, rien n’est supprimé et
   `Cybertrain::BlobStore::PurgeRefused` est levée&nbsp;; de même dans une
   transaction.
-- **Ce qu’il ne voit pas.** Une clé à l’intérieur d’un texte plus long (JSON,
-  HTML) ou dans une colonne binaire. Ne l’utilisez pas si vous y gardez des
+- **Ce qu’il ne voit pas.** Une clé à l’intérieur d’un texte plus long (JSON, HTML),
+  dans une colonne binaire ou dans un attribut chiffré (`encrypts`). Ne l’utilisez pas si vous y gardez des
   clés, ni quand deux applications ou deux bases partagent un même
   `upload_root`&nbsp;: chacune supprimerait les fichiers de l’autre.
 - **Le coût.** Sur une grande table, un index sur la colonne `_key` garde la

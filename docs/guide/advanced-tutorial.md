@@ -784,8 +784,8 @@ end
   those read first. If no column ends in `_key` and none is given, nothing is
   removed and `Cybertrain::BlobStore::PurgeRefused` is raised; so it is inside
   a transaction.
-- **What it cannot see.** A key inside a longer text (JSON, HTML) or in a
-  binary column. Do not use it if you keep keys there, nor when
+- **What it cannot see.** A key inside a longer text (JSON, HTML), in a
+  binary column or in an encrypted attribute (`encrypts`). Do not use it if you keep keys there, nor when
   two applications or databases share one `upload_root`: each would remove
   the other's files.
 - **Cost.** On a large table, an index on the `_key` column keeps the lookup

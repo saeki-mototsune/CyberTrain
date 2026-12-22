@@ -62,9 +62,10 @@ module Cybertrain
     # committed yet: `before_save` writes the file first.
     #
     # A file is kept when any string or text column of the application's
-    # tables holds its key. A key inside a longer text (JSON, HTML, a list)
-    # or in a binary column is not seen. Only regular files named as {write}
-    # names them are touched, never a symlink or another file. The
+    # tables holds its key. A key inside a longer text (JSON, HTML, a
+    # list), in a binary column or in an encrypted attribute is not seen.
+    # Only regular files named as {write} names them are touched, never a
+    # symlink or another file. The
     # directory must belong to this database alone: another application's
     # files there are orphans to this one. Schedule it, or run it from a task:
     #
