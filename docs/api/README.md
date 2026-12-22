@@ -166,7 +166,8 @@ that reads mail at an SMTP receiver sets `mail_delivery_method = :smtp`.
 
 Webhooks and e-mail the code under test sends are received in-process by
 {Cybertrain::Test::HttpReceiver} (`require "cybertrain/test/http_receiver"`)
-and {Cybertrain::Test::SmtpReceiver} (`require "cybertrain/test/smtp_receiver"`);
+and {Cybertrain::Test::SmtpReceiver} (`require "cybertrain/test/smtp_receiver"`),
+also over TLS (`require "cybertrain/test/tls"`, {Cybertrain::Test::Receiver#start});
 a WebSocket feed it consumes is played by {Cybertrain::Test::WebSocketReceiver}
 (`require "cybertrain/test/websocket_receiver"`), and the error reports it
 sends to a collector by {Cybertrain::Test::TelemetryReceiver} (loaded by

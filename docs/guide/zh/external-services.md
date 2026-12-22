@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: 41eae1976e8150c78365454c1aed11f28a3a29d3f31f714bb7fde3ec07d386f2
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -35,7 +35,7 @@ res.body                # 原始字节，已去除分块编码
 - **非公网目标会被拒绝**，在发送任何内容之前：环回地址（`127.0.0.0/8`、`::1`）、私有地址（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）、链路本地地址（`169.254/16`，其中包括云元数据服务，`fe80::/10`）、未指定地址（`0.0.0.0/8`、`::`）、组播、广播、CGNAT（`100.64/10`）、文档和基准测试用的地址范围，以及这些地址的 IPv4 映射、NAT64 和 6to4 形式（`Cybertrain::Net::Address.blocked_reason`）。主机名只解析一次，被检查和拨号的就是解析得到的那些地址（不会再次查询），所以解析为私有地址的名称（`/etc/hosts` 条目、DNS 重绑定）与字面地址一样会被拒绝；TLS 证书仍然按名称检查。检查是逐个地址进行的：被拒绝的地址会被跳过，只有所有地址都被拒绝时请求才会失败。`HttpClient::BlockedAddressError` 会说明原因。要调用你自己网络中的服务，或在测试中调用本地服务器，请在 `config/app.rb` 中设置 `c.http_allow_private =
   true`（或 `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`），或者向 `HttpClient.new` 传入 `allow_private: true`；只要 URL 可能来自用户，就不要开启它。
 - **解析得到的每个地址都会尝试**，按解析器给出的顺序，IPv6 和 IPv4 一视同仁：当一个地址拒绝连接、不可达、重置连接或在 `timeout` 内没有应答时，就拨号下一个，全部在 `deadline` 之内完成；所有地址都失败时，抛出最后一个地址的错误。正因如此，`localhost` 才能在 macOS 上工作：那里它首先解析为 `::1`，而监听 `127.0.0.1` 的服务器会拒绝该连接。`Cybertrain::Mailer` 也以同样的方式拨号。
-- **TLS** 来自 openssl 包：根据操作系统的信任存储进行 `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` 可以把它指向别处；该包没有可用于自定义存储的 `X509::Store`）、主机名检查、SNI、TLS 1.2 或更新版本。https URL 需要主机名：IP 地址无法与证书中的名称匹配。没有 `require
+- **TLS** 来自 openssl 包：根据操作系统的信任存储进行 `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` 可以把它指向别处；该包没有可用于自定义存储的 `X509::Store`）、主机名检查、SNI、TLS 1.2 或更新版本。https URL 需要证书中列出的名称（或 IP 地址）；列出地址的证书很少。没有 `require
   "cybertrain/net/tls"` 时，https 请求会抛出 `HttpClient::TLSError` 并说明这一点；单独的 `cybertrain/http_client` 从不链接 libssl。
 - **是通知和 API 客户端，而不是浏览器**：使用 HTTP/1.1 和 `Connection:
   close`，除非要求 keep-alive（见下文），每个请求一个连接，只在要求时跟随重定向（见下文），没有代理或 cookie。响应可以是 `Content-Length`、分块编码或一直读到连接关闭；响应头上限为 64 KiB 和 100 行，响应体上限为 `max_body`（默认 1 MiB），超过即为 `HttpClient::TooLargeError`。不是 HTTP/1.x 或提前结束的响应为 `HttpClient::BadResponseError`；被拒绝或被重置的连接，或无法解析的名称，为 `HttpClient::RefusedError`。在 TLS 握手期间被重置或关闭的连接（不支持 TLS 的服务器）在所有平台上都是 `HttpClient::TLSError`（“TLS handshake failed”），与被 OpenSSL 拒绝的握手一样。它们都是 `HttpClient::Error`。

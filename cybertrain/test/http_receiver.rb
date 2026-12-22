@@ -262,12 +262,13 @@ module Cybertrain
         end
       end
 
-      # "http://127.0.0.1:<port><path>", once started.
+      # "http://127.0.0.1:<port><path>", once started; "https://..." after
+      # `start(tls: "tls")`.
       # @param path [String]
       # @return [String]
       # @api public
       def url(path = "/")
-        "http://127.0.0.1:#{@port}#{path}"
+        "#{rx_scheme("http", "https")}://127.0.0.1:#{@port}#{path}"
       end
 
       # The first request, waiting for it at most `wait` seconds.

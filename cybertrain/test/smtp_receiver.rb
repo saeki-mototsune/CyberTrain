@@ -1,8 +1,9 @@
-# Cybertrain::Test::SmtpReceiver -- a plain-text SMTP server on 127.0.0.1
+# Cybertrain::Test::SmtpReceiver -- an SMTP server on 127.0.0.1
 # that plays the server side of a delivery (220, EHLO, MAIL, RCPT, DATA,
 # QUIT) and records what the application sent through Cybertrain::Mailer
-# (`tls: "none"`). Any step can be scripted to fail, so the application's
-# handling of a rejected delivery can be tested too. See
+# (`tls: "none"`, or over TLS: Receiver#start). Any step can be scripted to
+# fail, so the application's handling of a rejected delivery can be tested
+# too. See
 # cybertrain/test/receiver.rb for how every wait is bounded.
 require "cybertrain/test/receiver"
 require "cybertrain/mailer"
@@ -115,6 +116,12 @@ module Cybertrain
     # begins one, so a delivery that was refused is one too, and a connection
     # without a MAIL is one that carried nothing. They are recorded together
     # when the connection ends.
+    #
+    # `start(tls: "starttls")` or `start(tls: "tls")` receives over TLS, with
+    # `require "cybertrain/test/tls"` ({Receiver#start}). With "starttls",
+    # AUTH is offered, and MAIL and AUTH accepted, only once the client has
+    # switched to TLS: a MAIL before that is a refused delivery (530). The
+    # STARTTLS and both EHLOs are in the first message's transcript.
     #
     # `reject:` makes a step fail with the reply given, to test how the
     # application handles a refused delivery. Its keys are `:greeting`,
@@ -308,6 +315,11 @@ module Cybertrain
         else
           reply(sock, @reject_greeting)
         end
+        rx_commands(sock)
+        nil
+      end
+
+      def rx_commands(sock)
         while marker_ready?(sock, "\r\n", MAX_COMMAND_BYTES)
           line = cut_to("\r\n")
           rx_begin_message if SmtpReceiver.verb_of(line) == "MAIL"
@@ -317,9 +329,30 @@ module Cybertrain
         nil
       end
 
+      def rx_starttls?
+        true
+      end
+
+      # Whether the client still has to send STARTTLS.
+      def rx_awaits_starttls?
+        @tls_mode == "starttls" && !@tls_upgraded
+      end
+
+      # The command lines after STARTTLS and its handshake: no greeting, and
+      # nothing the client sent in plain text after the command is kept
+      # (RFC 3207).
+      def serve_upgraded(sock)
+        rx_commands(sock)
+        nil
+      end
+
       # Answers one command line; false once the connection should end.
       def answer_command(sock, line)
         verb = SmtpReceiver.verb_of(line)
+        if rx_awaits_starttls? && (verb == "MAIL" || verb == "AUTH")
+          reply(sock, "530 5.7.0 Must issue a STARTTLS command first")
+          return true
+        end
         case verb
         when "EHLO", "HELO"
           reply(sock, @reject_ehlo.empty? ? ehlo_reply(verb == "EHLO") : @reject_ehlo)
@@ -352,7 +385,14 @@ module Cybertrain
         when "NOOP"
           reply(sock, "250 2.0.0 Ok")
         when "STARTTLS"
-          reply(sock, "454 4.7.0 TLS not available")
+          unless rx_awaits_starttls?
+            reply(sock, "454 4.7.0 TLS not available")
+            return true
+          end
+          reply(sock, "220 2.0.0 Ready to start TLS")
+          @tls_upgraded = true
+          rx_secure(sock)
+          return false
         when "QUIT"
           reply(sock, "221 2.0.0 Bye")
           return false
@@ -410,7 +450,8 @@ module Cybertrain
         if extended
           out << "250-" << @server_name << " greets you\r\n"
           out << "250-8BITMIME\r\n" if @eight_bit_mime
-          out << "250-AUTH PLAIN\r\n" if @offer_auth
+          out << "250-STARTTLS\r\n" if rx_awaits_starttls?
+          out << "250-AUTH PLAIN\r\n" if @offer_auth && !rx_awaits_starttls?
           out << "250 HELP"
         else
           out << "250 " << @server_name

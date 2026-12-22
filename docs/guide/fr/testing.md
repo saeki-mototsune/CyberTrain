@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 35f705acdd6f2a8809e7483aa00d033acb1e3a57c8597309036ce2cb2b731ca6
+source_sha256: 40dcfad613bd85500772466f3b60757ae60b92e8d6c6d43bf84a9647248e14c2
 ---
 # Tester une application
 
@@ -867,6 +867,64 @@ termine après `read_timeout:` sans requête, ou après une réponse dont les
 `headers:` préparés contiennent `"Connection" => "close"`. Le récepteur sert
 une connexion à la fois&nbsp;: il ferme celle qui est inactive quand un autre
 client attend, sauf si c’était la dernière des `max:`.
+
+Pour recevoir en TLS, chargez `cybertrain/test/tls` dans le fichier de test
+et passez `tls:` à `start`&nbsp;: `"tls"` pour une URL https (`wss` avec le
+`WebSocketReceiver` ci-dessous) ou SMTP sur TLS, `"starttls"` pour un
+`SmtpReceiver` qui passe en TLS et n’accepte aucun courrier avant&nbsp;:
+
+```ruby test/integration/tls_hook_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+require "cybertrain/test/smtp_receiver"
+require "cybertrain/test/tls"
+
+class TlsHookTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+    Cybertrain.config.mail_delivery_method = :test
+  end
+
+  test "the webhook goes over https" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls")
+    SignupHook.post(hook.url("/hooks/signup"), "ann@example.com")   # https://127.0.0.1:<port>/hooks/signup
+    assert_equal "/hooks/signup", hook.received_request.http_target
+  end
+
+  test "the mail is sent after STARTTLS" do
+    Cybertrain.config.mail_delivery_method = :smtp
+    smtp = Cybertrain::Test::SmtpReceiver.new
+    port = smtp.start(tls: "starttls")
+    mailer = Cybertrain::Mailer.new(host: "localhost", port: port, tls: "starttls", from: "app@example.com")
+    mailer.deliver(to: "ann@example.org", subject: "Hi", body: "Hello\n")
+    assert_equal ["EHLO localhost", "STARTTLS", "EHLO localhost"], smtp.received_message.transcript.first(3)
+  end
+
+  test "a certificate for another host is refused" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls", certificate: :wrong_name)
+    assert_raises("TLSError") { Cybertrain::HttpClient.new.get(hook.url) }
+  end
+end
+```
+
+Le récepteur présente un certificat pour `localhost` et `127.0.0.1` fourni
+avec le framework, et le code testé le vérifie comme n’importe quel
+autre&nbsp;: rien n’est à assouplir dans l’application. Pour cela, `start`
+écrit l’AC de test dans un fichier temporaire et fait pointer `SSL_CERT_FILE`
+dessus (après les certificats du fichier que la variable désignait avant), et
+le `stop` du dernier de ces récepteurs rétablit la variable. Entre les deux,
+une connexion à un hôte réel peut échouer à la vérification.
+`certificate: :wrong_name` et `certificate: :untrusted` présentent un
+certificat que le client doit refuser. Une URL https demande toujours le
+`require "cybertrain/net/tls"` de l’application elle-même&nbsp;; le fichier
+de test ne l’apporte pas. La clé privée de ces certificats est
+publique&nbsp;: ne faites jamais confiance à l’AC de test hors d’un test.
 
 Un récepteur peut aussi se conduire mal exprès, pour tester ce que fait le
 code quand l’autre côté ne répond pas. `respond_with(mode:)` prend

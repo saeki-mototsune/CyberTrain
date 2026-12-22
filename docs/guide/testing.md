@@ -851,6 +851,63 @@ answer whose canned `headers:` hold `"Connection" => "close"`. The receiver
 serves one connection at a time: it closes an idle one when another client
 is waiting, unless it was the last of the `max:`.
 
+To receive over TLS, require `cybertrain/test/tls` in the test file and pass
+`tls:` to `start`: `"tls"` for an https URL (`wss` with the
+`WebSocketReceiver` below) or SMTP over TLS, `"starttls"` for an
+`SmtpReceiver` that switches to TLS and accepts no mail before it:
+
+```ruby test/integration/tls_hook_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+require "cybertrain/test/smtp_receiver"
+require "cybertrain/test/tls"
+
+class TlsHookTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+    Cybertrain.config.mail_delivery_method = :test
+  end
+
+  test "the webhook goes over https" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls")
+    SignupHook.post(hook.url("/hooks/signup"), "ann@example.com")   # https://127.0.0.1:<port>/hooks/signup
+    assert_equal "/hooks/signup", hook.received_request.http_target
+  end
+
+  test "the mail is sent after STARTTLS" do
+    Cybertrain.config.mail_delivery_method = :smtp
+    smtp = Cybertrain::Test::SmtpReceiver.new
+    port = smtp.start(tls: "starttls")
+    mailer = Cybertrain::Mailer.new(host: "localhost", port: port, tls: "starttls", from: "app@example.com")
+    mailer.deliver(to: "ann@example.org", subject: "Hi", body: "Hello\n")
+    assert_equal ["EHLO localhost", "STARTTLS", "EHLO localhost"], smtp.received_message.transcript.first(3)
+  end
+
+  test "a certificate for another host is refused" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls", certificate: :wrong_name)
+    assert_raises("TLSError") { Cybertrain::HttpClient.new.get(hook.url) }
+  end
+end
+```
+
+The receiver serves a certificate for `localhost` and `127.0.0.1` that comes
+with the framework, and the code under test verifies it as it does any
+other: nothing in the application has to be loosened. For that, `start`
+writes the test CA to a temporary file and points `SSL_CERT_FILE` at it,
+after the certificates of the file the variable named before, and `stop` of
+the last such receiver puts the variable back. In between, a connection to a
+real host may fail verification. `certificate: :wrong_name` and
+`certificate: :untrusted` serve one the client must refuse. An https URL
+still needs the application's own `require "cybertrain/net/tls"`; the test
+file does not bring it. The certificates' private key is public: never trust
+the test CA outside a test.
+
 A receiver can also misbehave, to test what the code does when the other
 side does not answer. `respond_with(mode:)` takes `:silent` (the request is
 read and nothing is written; the connection stays open until the client

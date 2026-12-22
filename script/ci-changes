@@ -82,8 +82,8 @@
 #                spin.lock, cybertrain.gemspec, test/cli_*, test/server*, test/dev_*,
 #                test/cruby/**, test/db_sqlite*, test/job_threads*,
 #                test/http_client*, test/net_*, test/openssl*, test/mailer*,
-#                test/websocket_*, test/logger_tls*, test/stream_endpoint*,
-#                test/main_roles*, test/runtime.rb, *.darwin,
+#                test/websocket_*, test/logger_tls*, test/receivers_tls*,
+#                test/stream_endpoint*, test/main_roles*, test/runtime.rb, *.darwin,
 #                .github/actions/**, ci.yml, script/ci-changes,
 #                script/test-cruby, script/test-shard, script/test-binaries,
 #                script/test-bundle,
@@ -165,7 +165,7 @@ decide() {
         cybertrain/http/* | cybertrain/net/* | cybertrain/roles/* | cybertrain/runtime.rb | \
         spin.toml | spin.lock | cybertrain.gemspec | test/cli_* | test/server* | test/dev_* | test/cruby/* | \
         test/db_sqlite* | test/job_threads* | test/http_client* | test/net_* | test/openssl* | \
-        test/mailer* | test/websocket_* | test/logger_tls* | test/stream_endpoint* | \
+        test/mailer* | test/websocket_* | test/logger_tls* | test/receivers_tls* | test/stream_endpoint* | \
         test/main_roles* | test/runtime.rb | *.darwin | .github/actions/* | .github/workflows/ci.yml | \
         script/ci-changes | script/test-cruby | script/test-shard | script/test-binaries | script/test-bundle | \
         script/auth-e2e | script/e2e-legs | \
@@ -365,7 +365,7 @@ if [ "${1:-}" = "--self-test" ]; then
   # What framework-tests-macos runs: the tests the rule names, and no other.
   macos_list=$(cd "$(dirname "$0")/.." && macos_tests)
   for want in test/cli_toolchain.rb test/server.rb test/dev_watcher.rb test/db_sqlite.rb \
-    test/job_threads.rb test/openssl_dispatch.rb test/http_client.rb; do
+    test/job_threads.rb test/openssl_dispatch.rb test/http_client.rb test/receivers_tls.rb; do
     printf '%s\n' "$macos_list" | grep -qx "$want" || { echo "script/ci-changes: --macos-tests leaves out $want" >&2; failed=1; }
   done
   for unwanted in test/router.rb test/model.rb test/http_parser.rb; do

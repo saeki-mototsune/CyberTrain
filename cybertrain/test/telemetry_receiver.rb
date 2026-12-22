@@ -216,13 +216,14 @@ module Cybertrain
       end
 
       # A DSN that sends to this receiver, once started:
-      # `"http://public@127.0.0.1:<port><prefix>/<project>"`.
+      # `"http://public@127.0.0.1:<port><prefix>/<project>"` (https after
+      # `start(tls: "tls")`).
       # @param project [String] the project id (digits)
       # @param prefix [String] a path before it (`"/collector"`), or ""
       # @return [String]
       # @api public
       def dsn(project = "1", prefix = "")
-        "http://public@127.0.0.1:#{@port}#{prefix}/#{project}"
+        "#{rx_scheme("http", "https")}://public@127.0.0.1:#{@port}#{prefix}/#{project}"
       end
 
       # The envelopes that arrived, waiting at most `wait` seconds for
