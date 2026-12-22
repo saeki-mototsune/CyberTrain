@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
 ---
 # Migrer depuis Rails
 
@@ -27,7 +27,7 @@ Vérifiez ces points avant de choisir&nbsp;:
 <!-- list: points -->
 - Le code CyberTrain s’écrit dans le sous-ensemble de Ruby de Spinel, avec l’API de CyberTrain, et non du code Rails exécuté tel quel&nbsp;: pas d’`eval`, pas de `define_method` appelé depuis une méthode en cours d’exécution, et aucune gem à l’exécution hormis les paquets propres à Spinel. Chaque contrôleur, modèle et vue est réécrit, le plus souvent ligne à ligne ([Porter le code](#porting-the-code)).
 - La base de données est SQLite ou MySQL 8.0. Une base PostgreSQL ne peut être ni partagée ni reprise&nbsp;: déplacez d’abord ses données vers l’une des deux, ou gardez dans Rails les parties qui en ont besoin.
-- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `mount` dans les routes, les variantes et les envois directs d’Active Storage, et le WebSocket à travers le proxy de cybertrain-rails.
+- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `mount` dans les routes, et les variantes et les envois directs d’Active Storage.
 
 ## Migration progressive
 
@@ -74,6 +74,8 @@ end
 
 Le chemin est transmis tel quel, donc le `config/routes.rb` de l’application CyberTrain déclare les mêmes chemins (`resources :articles`). Comme une route `cybertrain` est une route Rails, elle apparaît dans `bin/rails routes`, a un helper de chemin (`articles_path`) pour les vues Rails qui pointent vers elle, et fonctionne dans `scope` et dans les `constraints` de Rails.
 
+Les pages qui reçoivent des mises à jour en direct ([Temps réel](realtime.md)) ont aussi besoin d’une route vers le point d’accès des flux&nbsp;: `cybertrain "/cybertrain/stream"`. Le proxy laisse passer les Server-Sent Events en flux et relaie les connexions WebSocket (sur Puma et les autres serveurs qui offrent `rack.hijack`). Un `EventSource` ouvert occupe un thread du serveur Rails tant que la page est ouverte&nbsp;; un WebSocket ouvert n’en occupe aucun.
+
 ### Partager la base de données
 
 Avec `config.cybertrain.database = :primary` (le générateur l’écrit), le serveur CyberTrain et les tâches rake de la gem utilisent la base du `config/database.yml` de Rails. Rails garde le schéma&nbsp;: écrivez les migrations dans Rails comme avant, et laissez CyberTrain lire le résultat.
@@ -101,7 +103,7 @@ Ce scaffold lance `cybertrain generate scaffold` dans `app/ctrain` et ajoute `cy
 
 ### Transmettre l’utilisateur connecté
 
-L’application CyberTrain a ses propres cookies et secrets, elle ne peut donc pas lire la session de Rails. Protégez la route dans Rails, comme toute route Rails, et envoyez dans un en-tête l’utilisateur pour lequel CyberTrain doit agir&nbsp;:
+L’application CyberTrain a ses propres cookies et secrets, elle ne peut donc pas ouvrir le cookie de session de Rails. Protégez la route dans Rails, comme toute route Rails, et envoyez dans un en-tête l’utilisateur pour lequel CyberTrain doit agir&nbsp;:
 
 ```ruby config/routes.rb (extrait)
 authenticate :user do                   # Devise ; ou un bloc constraints
@@ -119,7 +121,23 @@ Rails.application.config.cybertrain.forward_headers = {
 user_id = request.header("x-user-id").to_s   # "" quand Rails n'en a pas envoyé
 ```
 
-Le proxy écarte un en-tête de ce nom envoyé par le navigateur, donc la valeur est bien celle de Rails, tant que rien d’autre que Rails n’atteint le port de CyberTrain (il écoute sur 127.0.0.1). Ne lancez pas `cybertrain generate authentication` dans `app/ctrain` tant que la base est partagée&nbsp;: les tables `users` et `sessions` de Rails sont déjà là.
+Le proxy écarte un en-tête de ce nom envoyé par le navigateur, donc la valeur est bien celle de Rails, tant que rien d’autre que Rails n’atteint le port de CyberTrain (il écoute sur 127.0.0.1).
+
+Quand le code à migrer lit plusieurs valeurs de la session, ou quand autre chose que Rails peut atteindre ce port, transmettez les clés de session elles-mêmes. Rails signe les valeurs, et le concern `RailsSession`, que le générateur de la gem écrit dans `app/ctrain`, ne lit que ce que Rails a signé&nbsp;:
+
+```ruby config/initializers/cybertrain.rb
+Rails.application.config.cybertrain.forward_session = %w[user_id locale]
+```
+
+```ruby app/ctrain/app/controllers/reports_controller.rb (extrait)
+include RailsSession                    # dans le corps de la classe
+
+user_id = rails_session["user_id"]      # dans une action ; "" quand Rails n'en a pas envoyé
+```
+
+Les valeurs sont des String en lecture seule, et seules les clés que vous listez sont envoyées. Le README de la gem décrit les valeurs que Rails calcule, comme l’id de l’utilisateur Devise, et la clé dont a besoin un serveur que vous démarrez vous-même.
+
+Ne lancez pas `cybertrain generate authentication` dans `app/ctrain` tant que la base est partagée&nbsp;: les tables `users` et `sessions` de Rails sont déjà là.
 
 ### Déployer les deux
 
