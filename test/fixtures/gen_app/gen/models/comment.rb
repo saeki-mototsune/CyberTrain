@@ -137,7 +137,10 @@ class Comment < Cybertrain::Model
     require_attribute!("extras")
     if @extras.equal?(Cybertrain::Cast::JSON_PENDING)
       value = Cybertrain::Cast.lazy_json_hash(@extras__json)
-      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+      if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        unreadable_json__cast("extras", @extras__json)
+        return Cybertrain::Cast.empty_hash
+      end
 
       @extras = value
       @extras__json = nil
@@ -234,10 +237,20 @@ class Comment < Cybertrain::Model
     @approved = Cybertrain::Cast.bool_or_nil(row["approved"])
     @extras__json = Cybertrain::Cast.str_or_nil(row["extras"])
     @extras = Cybertrain::Cast::JSON_PENDING
-    @seen_on = Cybertrain::Cast.date(row["seen_on"])
-    @due_on = Cybertrain::Cast.date(row["due_on"])
+    @seen_on = Cybertrain::Cast.date_or_nil(row["seen_on"])
+    if @seen_on.nil?
+      unreadable_cell__cast("seen_on", row["seen_on"])
+      @seen_on = Cybertrain::Cast.date(nil)
+    end
+    @due_on = Cybertrain::Cast.date_or_nil(row["due_on"])
+    if @due_on.nil?
+      unreadable_cell__cast("due_on", row["due_on"])
+      @due_on = Cybertrain::Cast.date(nil)
+    end
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @post_id__was = @post_id
@@ -287,11 +300,21 @@ class Comment < Cybertrain::Model
     when :commenter then @commenter = Cybertrain::Cast.str(value)
     when :body then @body = Cybertrain::Cast.str(value)
     when :approved then @approved = Cybertrain::Cast.bool_or_nil(value)
-    when :extras then @extras = Cybertrain::Cast.json_hash(value)
-    when :seen_on then @seen_on = Cybertrain::Cast.date_or_nil(value)
-    when :due_on then @due_on = Cybertrain::Cast.date_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :extras
+      @extras = Cybertrain::Cast.json_hash(value)
+      malformed_input__cast("extras", @extras.empty? && Cybertrain::Cast.malformed_json?(value))
+    when :seen_on
+      @seen_on = Cybertrain::Cast.date_or_nil(value)
+      malformed_input__cast("seen_on", @seen_on.nil? && Cybertrain::Cast.malformed_date?(value))
+    when :due_on
+      @due_on = Cybertrain::Cast.date_or_nil(value)
+      malformed_input__cast("due_on", @due_on.nil? && Cybertrain::Cast.malformed_date?(value))
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     end
     nil
   end
@@ -587,6 +610,7 @@ class Comment < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "post_id"
       @post_id = @post_id__was

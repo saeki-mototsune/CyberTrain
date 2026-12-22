@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: b00679deb63730fd5a9f0e11592bccb61b567e9fc866cce8e0dfdfb7fee5a11c
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -276,7 +276,7 @@ UserMailer.welcome(user).deliver_now
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 件名を省くと、辞書の `user_mailer.welcome.subject`、なければアクション名を人間向けにしたもの（"Welcome"）になります。送信者を省くと、クラスの `default from:`（1 行、継承される）、なければ `CYBERTRAIN_SMTP_FROM` になります。`body:` はテキストを与え、ビューは読みません。
 - **メッセージはアクションを呼んだときに作られる。** `UserMailer.welcome(user)` はアクションを実行してすぐにレンダーし、`Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）を返します。`deliver_later` はそのできあがったメッセージをキューに入れるので、ジョブにはレコードもビューも要りません。Rails は代わりに、シリアライズした引数からジョブの中でレンダーします。`mail` の前で戻るアクションは、`deliver_now` と `deliver_later` が送らないメッセージを返します（`mail_skipped?`）。
 - **`with(params)`** はアクションに `params`（Symbol をキーにした Hash：`params[:user]`）を渡します。アクションの引数は、デフォルト値とキーワードを持てる名前付きのものです（`def welcome(user, greeting = "Hi", copy: false)`）。`*`、`**`、`&` は、gen がそれらを渡していくクラスメソッドを書くため、拒否されます。
-- **gen がすること。** Rails は `UserMailer.welcome` に `method_missing` で応えますが、ここでは `spin run gen` が `app/mailers` をテキストとして読み、`gen/mailers.rb` を書きます：クラスごとに、クラスメソッド `UserMailer.welcome(...)` と `UserMailer.with(...)`、ビューのディレクトリ、レイアウト、送信者、ビューが読むインスタンス変数です。アクションには `Cybertrain::Mailer::Base` のメソッド（`mail`、`params`、`attachments` など。どれかは gen が教えます）と同じ名前を付けられません。生成される `PasswordsMailer` のようなメーラーモジュールは、これまでどおり読み込まれます。
+- **gen がすること。** Rails は `UserMailer.welcome` に `method_missing` で応えますが、ここでは `spin run gen` が `app/mailers` をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、`gen/mailers.rb` を書きます：クラスごとに、クラスメソッド `UserMailer.welcome(...)` と `UserMailer.with(...)`、ビューのディレクトリ、レイアウト、送信者、ビューが読むインスタンス変数です。アクションには `Cybertrain::Mailer::Base` のメソッド（`mail`、`params`、`attachments` など。どれかは gen が教えます）と同じ名前を付けられません。生成される `PasswordsMailer` のようなメーラーモジュールは、これまでどおり読み込まれます。
 
 ### 添付ファイル
 

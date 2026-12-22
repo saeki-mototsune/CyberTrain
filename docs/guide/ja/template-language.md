@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: c6374c630f61a86cde4a84f0f43c45ea46d41841372f7a6cfd737879ccdee41f
+source_sha256: a0982c1195031584b13c8ddc8cfbf98be81d2f100f095e116c72ea55093987f6
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -318,7 +318,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `request_path` | | 現在のパス。コントローラーがなければ `""` |
 | `url_for` | `url_for(target, format:, anchor:, k: v)` | `String` はそのまま、`Model` → メンバーのルート、`[parent, child]` → ネストしたルート、`[:admin, record]` → namespace のルート。キーワードはパスヘルパーと同じように付く（`url_for("/x", format: :csv)` → `/x.csv`） |
 | `current_page?` | `current_page?(path)` | この GET か HEAD のリクエストが `path` へのものか（末尾のスラッシュは問わない。`path` にクエリがあればクエリも一致する必要がある）。レコードや Array は `url_for` を通す。ほかのメソッドなら false。リクエストが必要 |
-| `paginate` | `paginate(page, path)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`） |
+| `paginate` | `paginate(page, path)` | `page` は `Cybertrain::Page`（`Relation#page` から）。`<nav class="pager">` をレンダリングし、「Newer」（`rel="prev"`）、`<span class="pager-current">Page N</span>`、「Older」（`rel="next"`）を含める。該当するページがなければリンクは省かれる。各リンクは `path` に、`page` を置き換えた（1 ページ目では取り除いた）現在のリクエストのクエリ文字列を付けたもので、再エンコードされ HTML エスケープされる。独自の `?query` を持つ `path` では代わりにそれを使う。`Page` はテンプレートの中で `number`、`per`、`row_offset`、`next?`、`prev?`、`next_number`、`prev_number` にも応える（`<% if @page.next? %>`）。`Cybertrain::KeysetPage`（`Relation#keyset_page` から）では、最初のページ以外で「First」、次のページがあれば `page` の代わりに `after` を付けた「Older」をレンダリングする。`per`、`next?`、`next_cursor`、`first?` に応える |
 | `*_path` / `*_url` | 例： `post_path(post)`, `posts_path(page: 2, format: :json)` | アプリが生成し、`Cybertrain::Views.url_resolver` 経由で解決される。キーワードはクエリ文字列になり、`format:` は拡張子を、`anchor:` はフラグメントを付ける（[リダイレクトとクエリ文字列](requests.md#redirects-and-query-strings)） |
 | `tag` | `tag.div(content, attrs) do ... end` | tag ビルダー：[tag ビルダー](#the-tag-builder)を参照 |
 | `content_tag` | `content_tag(name, content = nil, attrs)`、または `do` のブロック付き | `content_tag "p", "<i>", class: "n"` → `<p class="n">&lt;i&gt;</p>`。規則は `tag` と同じ |
@@ -400,7 +400,7 @@ end
 <%= panel "Totals" do %><p><%= @total %></p><% end %>
 ```
 
-- **生成されるディスパッチ。** テンプレートは `send` できないので、`spin run gen` が `app/helpers/**/*.rb` をテキストとして読み、`gen/helpers.rb` を書きます：すべてのモジュール（とルートヘルパー）を include する `ApplicationHelpers` クラスと、ヘルパー名の `case` です。ヘルパーを追加したりシグネチャを変えたりすると、次のビルドがそれを生成し直します（開発サーバーは両方を行います）。`cybertrain generate helper prices` は空の `PricesHelper` とテストを書きます。
+- **生成されるディスパッチ。** テンプレートは `send` できないので、`spin run gen` が `app/helpers/**/*.rb` をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、`gen/helpers.rb` を書きます：すべてのモジュール（とルートヘルパー）を include する `ApplicationHelpers` クラスと、ヘルパー名の `case` です。ヘルパーを追加したりシグネチャを変えたりすると、次のビルドがそれを生成し直します（開発サーバーは両方を行います）。`cybertrain generate helper prices` は空の `PricesHelper` とテストを書きます。
 - **何がヘルパーか。** `module` の公開インスタンスメソッドです（`def self.x`、セッター、`private` や `protected` の後のものは含みません）。ファイルは問いません。テンプレートは値を位置かキーワードで渡すので、パラメーターにはすべて名前があります：`*rest`、`**opts`、`...` は生成時のエラーで、省略可能なパラメーターの後の必須パラメーターも同様です。省略可能なパラメーターは 3 つまでです（生成される `case` には与えられた組み合わせごとに 1 つの分岐があるので、省略したキーワードにはメソッド自身のデフォルトが使われます）。呼び方の誤りはレンダリング時の `ArgumentError` です：`"wrong number of arguments for 'price' (given 0, expected 1)"`、`"unknown keyword 'cur' for 'price' (known: unit, precision)"`。
 - **予約された名前。** ヘルパーには、フレームワークのヘルパーの名前（`link_to`、`render`、`tag`、`dom_id`、`params`、`content` など）、`Cybertrain::Template::Helpers` のメソッドの名前（公開・非公開を問いません：`include` がフレームワークにとってもそれを置き換えてしまいます）、`yield`、`_path` / `_url` で終わる名前（それにはルートヘルパーが応答します）は付けられません。2 つのモジュールに同じ名前があるのもエラーです。`spin run gen` はファイル、行、理由を示して止まります。
 - **値。** 引数はテンプレートの値（String、Integer、Float、`nil`、レコード、Array、Hash）として届きます。計算の前に `Cybertrain::Cast`（`Cast.str`、`Cast.int`、`Cast.float`）で絞り込んでください。ヘルパーが返したものは、ほかの値と同じように出力されます：`String` はエスケープされ、`SafeString` はされないので、HTML は `Cybertrain::Html.tag(name, attrs, content)`、`Html.safe_join`、`Html.class_names`、`Html.dom_id`、`Html.escape`、`Cybertrain::SafeString.of`、あるいはリンクヘルパーの Ruby の形 `link_to_path(text, path, attrs)` と `button_to_path(text, path, attrs)`（`method:` は `attrs` の中）で組み立てます。

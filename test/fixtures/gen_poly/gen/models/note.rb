@@ -365,6 +365,7 @@ class Note < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "body"
       @body = @body__was

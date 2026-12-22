@@ -1,5 +1,5 @@
 ---
-source_sha256: 7a587c9cbcc6993d493992c6879f3938450a4f45c2bd3221d1a16fc91e59898b
+source_sha256: 11a0997ad862af37a6a470832cd8511c8cb5f0696d188a102ac85043a4976699
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -29,6 +29,60 @@ description: "CyberTrain のアプリがどうビルドされ動くか。ビル�
 - `gen/tests.rb` と `gen/test/**`：`test/` のすべてのテストを 1 つのプログラムにしたもの。各テストクラスはメソッドに書き換えられ、`gen/test/data.rb` にはテーブルとフィクスチャが入る（[アプリをテストする](testing.md#running-the-tests)）
 
 `gen/` は gitignore せずにコミットします：`spin build` と `spin test` には先に生成を行うフックがないため、チェックインされた出力がそのままコンパイルできるものでなければなりません。`cybertrain new` が書き出す CI のワークフローは `spin run gen -- --check` を実行します。これは何も書き込まず、古くなっているファイルをひとつずつ挙げて失敗するので、古い生成コードがマージされることはありません。
+
+### ジェネレーターが読むもの
+
+gen はアプリケーションのファイルをテキストとして読み、実行はしません。各ファイルで探すのは下の表の宣言です。それ以外は普通の Ruby で、Spinel がコンパイルし、gen は手を触れません。コメント、String、Regexp、ヒアドキュメントの中にあるものは宣言ではありません。
+
+| 場所 | gen が読むもの | 複数行にわたれるか |
+| --- | --- | --- |
+| `app/controllers/**/*.rb` | `before_action`、`after_action`、`rescue_from`、`helper_method`、`layout`、`rate_limit`、コンサーンの `include`、メソッドの中のすべての `@x =`（多重代入の各変数を含む） | `include` 以外は可 |
+| `app/controllers/concerns`、`app/models/concerns` | include する側のクラスの宣言を書いた `included do` ブロック、`class_methods do` ブロック、メソッド | クラスの場合と同じ |
+| `app/models/*.rb` | 関連付け、`scope`、`enum`、`validates` とその仲間、`attribute` などクラスの直下のマクロ、引数のない公開の `def` | `validates` のみ可 |
+| `app/models/current.rb` | `attribute` | 可 |
+| `app/helpers/**/*.rb` | 公開の `def` とその引数 | 引数リストは可 |
+| `app/components/**/*.rb` | クラスの行（`Cybertrain::Component` か `ApplicationComponent` を直接継承するもの）、公開の `def`、`initialize` のキーワード、`@x =` | 引数リストは可 |
+| `app/jobs/**/*.rb` | `retry_on`、`discard_on`、`limits_concurrency` | 不可 |
+| `app/mailers/**/*.rb` | `default from:`、`layout`、公開の `def`、`@x =` | 不可 |
+| `app/mailboxes/**/*.rb` | トップレベルのクラスの中に 2 つの空白で字下げした `routing`、`before_processing`、`after_processing` | 不可 |
+
+宣言は次のように書きます：
+
+- クラスの直下で、独立した行の先頭から始めます。`;` のあと、`class` の行、`each` のブロックの中には書けません。うしろにコメントを付けられます。
+- 名前は Symbol でそのまま書きます。String、定数、`*NAMES`、`%i[...]` で代えることはできません。`validates` はそれらも受け付けますが、gen が属性の名前を必要とする場合（`uniqueness:`、`confirmation:`、`acceptance:`）は除きます。
+- 表で許されているものは、行をカンマで終えるか括弧を開いたままにすると、次の行に続けられます。
+- まわりのコードは普段どおりに字下げします。gen は、クラス、モジュール、メソッドを開いた行と同じ字下げにある最初の `end` を、その終わりとみなします。
+- 1 つのファイルに置くコントローラー、コンポーネント、モデルは 1 つです。モデルは `app/models` の直下に置き、その下のディレクトリには置きません。何も宣言しないクラスは同じファイルに並べられます。
+
+```ruby
+class PostsController < ApplicationController
+  before_action :set_post, # コメントを付けられる
+                only: [:show]
+  helper_method :page
+
+  def show
+    @author, (@first, @last) = summary(@post)
+  end
+
+  private def set_post
+    @post = Post.find(params[:id])
+  end
+end
+```
+
+別の書き方をした宣言があると `spin run gen` は止まり、その場所と、どう書くかを示します：
+
+```text
+app/controllers/posts_controller.rb:4: helper_method takes the methods' names as Symbols: helper_method :name, :other
+app/models/post.rb:9: gen reads scope only at the start of a line of its own in the class body
+```
+
+正しい Ruby でも、gen に見える以上の意味を持つものがあります。次のものは報告されません：
+
+- `if` の中の宣言や、うしろに `if` を付けた宣言は、条件にかかわらず読まれます。
+- `def` のあとの `private :name` は、メソッドをビューから隠しません。`private def name` か、上の行に置いた `private` なら隠れます。
+- `@x` への代入によらずに設定したインスタンス変数（`instance_variable_set`、`attr_writer`）は、ビューに届きません。
+- 自分で書いたクラスメソッドから呼んだ `helper_method` や `layout` は、何もしません。
 
 ## サブシステム
 

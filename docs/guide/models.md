@@ -261,8 +261,10 @@ scale 2 is stored as `1999`. So SQL's `=`, `<`, `ORDER BY`, `MIN`, `MAX` and
   with a `numericality` error; the writers that skip validations raise
   `Cybertrain::DB::Error` (a `CHECK` constraint on the column), or
   `RangeError` past 18 digits.
-- **An empty field, and text that is not a number, is nil**, so a NOT NULL
-  column reports "is not a number" where `t.decimal` stores 0.0.
+- **An empty field is nil**, stored as NULL; a NOT NULL column reports "is not
+  a number" where `t.decimal` stores 0.0. Text that is not a number is refused
+  with the same message in either kind of column
+  ([Malformed and empty values](#malformed-and-empty-values)).
 - **Conditions compare the exact value.** `where(total: "19.995")` at scale 2
   matches no row; it is not rounded. Take ranges with `where_between`.
 - **JSON** holds the digits as a String (`"19.99"`), as Rails does. In a
@@ -320,8 +322,9 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Assigned text that is not valid JSON becomes `{}`. `where` on a json column
-raises `ArgumentError`, and `pluck` answers its stored text.
+Assigned text that is not a JSON object refuses the save
+([Malformed and empty values](#malformed-and-empty-values)). `where` on a json
+column raises `ArgumentError`, and `pluck` answers its stored text.
 
 A stored value whose root is not an object (`[1, 2]`, `"x"`, `3`, written by
 Rails or by hand) reads as `{}` through the Hash reader, where Rails answers
@@ -395,11 +398,49 @@ binaries ([deploying the upgrade](../deploy.en.md#upgrading-the-framework)).
 
 A `date` column is a `Date` (`Date.new(2026, 10, 5)`), stored as
 `2026-10-05`; `where(day: date)` binds it as that text. Assigned text must be
-`YYYY-MM-DD`: anything else (or blank) reads back nil. A NOT NULL date column
+`YYYY-MM-DD`: anything else reads back nil and refuses the save
+([Malformed and empty values](#malformed-and-empty-values)). A NOT NULL date column
 gets a generated presence validation, so `save` returns false with "can't be
 blank" instead of the database refusing the row; one with a default starts
 with it. `Cybertrain::Cast.date_or_nil(params[:from])` reads a date parameter
 the same way.
+
+### Malformed and empty values
+
+A value that was given but cannot be read is not the same as no value. For a
+`date`, `datetime` or `json` column, `new`, `update` and `write_attribute`
+tell the two apart:
+
+| Assigned | Nullable column | NOT NULL column |
+| --- | --- | --- |
+| nil, `""` or only white space | nil, stored as NULL | json: `{}`; date: "can't be blank"; datetime: nil, which the database refuses unless a validation does |
+| a value the type cannot read (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` returns false with "is invalid" | the same |
+
+The row keeps what it held. A datetime also reads `2026-10-05T09:00` and
+`2026-10-05`, which `datetime-local` and `date` inputs send. A decimal column
+without a precision answers "is not a number" for Infinity and NaN. `save!`
+raises `Cybertrain::MalformedInput`, a `RecordInvalid`; in an action that does
+not rescue it the answer is 400, not 500.
+
+The writes that skip validation (`update_columns`, `update_all`, the bulk
+writes, `save(validate: false)`) store NULL or `{}` for such a value. After a
+malformed value, clear the attribute with `update` or `write_attribute`: the
+plain writer given nil or `{}` leaves the error in place.
+
+A stored cell that cannot be read (another program wrote it) does not raise:
+the reader answers nil, 1970-01-01 for a NOT NULL date, or `{}`. The log gets
+one `WARN` line per column, with the column and the id of the first such row,
+and the record tells you which value is a stand-in:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` leaves such a cell as it is when you change other attributes. Assign a
+value to repair it, or empty a nullable one with
+`update_columns(held_on: nil)`. A `store_accessor` key is not written over
+json text that is not an object: the save is refused.
 
 ### Parsing times
 
@@ -531,7 +572,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-The generator reads each `scope` line as text and copies the lambda's
+The generator reads each `scope` line as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and copies the lambda's
 parameters and body into a method of the model's relation (`def since(time) =
 (where("created_at > ?", time))`) and a class method that delegates to it, so
 scopes chain like any query. Nothing is evaluated at generation time: a body
@@ -539,7 +580,7 @@ that names something the relation lacks fails when Spinel compiles
 `gen/models`, at the generated line.
 
 A scope is one line at class level: a `->` lambda with plain or defaulted
-positional parameters, nothing after its closing `}` (not even a comment),
+positional parameters, nothing after its closing `}` but a comment,
 and no parentheses or commas in a default value. A scope named like a column,
 another scope, a query method (`where`, `count`, `first`) or an `Object`
 method (`hash`, `then`, `raise`) stops the generator with the file, line and
@@ -1300,9 +1341,53 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
-Offset pagination only: `page` takes a
-page number and `per:`, with no keyset (`after: id`) form. The scaffold's
-index view lists every record; add the three lines above to page it.
+The scaffold's index view lists every record; add the three lines above to
+page it.
+
+### Keyset pagination
+
+`page` makes the database read and throw away every row before the page, so
+page 5000 of a large table is slow, and a row inserted between two requests
+moves the others: a reader sees one twice. `keyset_page` instead asks for
+the rows after the last one shown:
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **Which one.** Use `page` for numbered pages of a list of ordinary size. Use
+  `keyset_page` for a large or fast-growing table, a feed, or an API's
+  cursor: every page costs what the first one does, and rows inserted or
+  deleted between two requests neither repeat nor hide another. It only goes
+  forward and has no page number.
+- **The page.** `keyset_page(after: "", per: 50)` narrows the relation to one
+  page, as `page` does (call it last; `per` is 1 to 1000), and returns a
+  `Cybertrain::KeysetPage`: `per`, `next?`, `next_cursor` (what `after:` takes
+  for the next page, `""` on the last one) and `first?`. `after:` nil or `""`
+  is the first page. `paginate @page, articles_path` renders a "First" link,
+  except on the first page, and an "Older" link with `after=`, keeping the
+  rest of the query string.
+- **The order.** The relation's own columns, each ascending or descending
+  (`order("views DESC, title")`), by id when there is none. The id is added
+  as the last column, in the direction of the one before it, so rows with
+  equal values keep one order across pages. NULL comes before every value, in
+  both databases. An `order_sql`, and a json, binary or encrypted column, is
+  an `ArgumentError`. A join that repeats a row needs `distinct`.
+- **The index.** Add one on the order's columns, after the columns `where`
+  compares: `add_index :articles, [:user_id, :created_at]` for
+  `where(user_id: id).order("created_at DESC")`. The id need not be in it.
+- **The cursor.** For an order by id alone it is the id, so `?after=42` works.
+  For any other order it is a text that holds the last row's values of the
+  order's columns and its id, so it still works once that row is deleted. It
+  is encoded, not signed or encrypted: do not order by a column whose values
+  the client may not see, nor by long text, which makes a long URL.
+- **A bad cursor.** One that does not decode, or was made for another order,
+  raises `Cybertrain::CursorInvalid`, answered 400; so a link that changes the
+  sort must drop `after`.
 
 ## Transactions
 

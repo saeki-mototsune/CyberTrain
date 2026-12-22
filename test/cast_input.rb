@@ -49,4 +49,12 @@ test "epoch seconds outside years 0 to 9999 are nil" do
   assert_equal Time.utc(2026, 10, 5, 9), Cast.time_or_nil(1_791_190_800)
 end
 
+test "a datetime reads what a browser's datetime-local and date inputs send" do
+  assert_equal "2026-10-05 09:30:00", Cast.sql_datetime(Cast.time("2026-10-05T09:30"))
+  assert_equal "2026-10-05 00:00:00", Cast.sql_datetime(Cast.time("2026-10-05"))
+  assert_nil Cast.time_or_nil("2026-10-05T24:30")
+  assert_nil Cast.time_or_nil("2026-13-05")
+  assert_nil Cast.time_or_nil("2026-10-05T09-30")
+end
+
 Cybertrain::Test.run!

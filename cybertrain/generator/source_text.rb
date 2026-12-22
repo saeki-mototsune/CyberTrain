@@ -76,8 +76,154 @@ module Cybertrain
         !line.index(";").nil? && (line.end_with?(" end") || line.end_with?(";end"))
       end
 
+      # The identifier (word characters) of `text` from index `from`.
+      def self.word_at(text, from)
+        name = +""
+        i = from
+        while i < text.size
+          ch = text[i, 1]
+          break unless word_char?(ch)
+
+          name << ch
+          i += 1
+        end
+        name
+      end
+
+      # A `def` line whose body runs to an `end` at its indent: not an
+      # endless `def x = ...` / `def x(a) = ...`, nor `def x; ...; end`.
+      def self.def_opens_body?(line)
+        return false unless line.start_with?("def ")
+        return false if one_line_block?(line)
+
+        rest = line[4, line.size - 4].lstrip
+        i = 0
+        # The name: up to a space or "(" (an operator name such as `==`
+        # starts with "=", so "=" ends a name only after its first char).
+        while i < rest.size
+          ch = rest[i, 1]
+          break if ch == " " || ch == "(" || (ch == "=" && i > 0 && word_char?(rest[i - 1, 1]))
+          i += 1
+        end
+        tail = rest[i, rest.size - i].lstrip
+        if tail.start_with?("(")
+          close = matching_close(tail, "(", ")")
+          return true if close < 0
+
+          tail = tail[close + 1, tail.size - close - 1].lstrip
+        end
+        !(tail.start_with?("=") && !tail.start_with?("=="))
+      end
+
+      # "class Post < ApplicationRecord" -> "Post"; "" for any other line.
+      def self.class_name_in(line)
+        return "" unless line.start_with?("class ")
+
+        name = +""
+        line[6, line.size - 6].lstrip.each_char do |ch|
+          break unless word_char?(ch) || ch == ":"
+          name << ch
+        end
+        name
+      end
+
+      # The index of the `close` that balances the `open` at text[0], with
+      # String literals ("...", '...', backslash escapes) skipped; -1 when
+      # there is none.
+      def self.matching_close(text, open, close)
+        depth = 0
+        quote = ""
+        escaped = false
+        i = 0
+        while i < text.size
+          ch = text[i, 1]
+          if quote != ""
+            if escaped
+              escaped = false
+            elsif ch == "\\"
+              escaped = true
+            elsif ch == quote
+              quote = ""
+            end
+          elsif ch == "\"" || ch == "'"
+            quote = ch
+          elsif ch == open
+            depth += 1
+          elsif ch == close
+            depth -= 1
+            return i if depth == 0
+          end
+          i += 1
+        end
+        -1
+      end
+
       def self.word_char?(ch)
         (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_"
+      end
+
+      # text without a trailing `# comment` (a `#` outside string literals).
+      def self.strip_comment(text)
+        quote = ""
+        i = 0
+        while i < text.size
+          ch = text[i].to_s
+          if quote != "" && ch == "\\"
+            i += 1 # an escaped character inside a String ("a\"#b")
+          elsif quote != ""
+            quote = "" if ch == quote
+          elsif ch == "\"" || ch == "'"
+            quote = ch
+          elsif ch == "#"
+            return text[0, i].to_s.rstrip
+          end
+          i += 1
+        end
+        text
+      end
+
+      # `text` with the inside of each quoted String ("..." or '...')
+      # blanked to spaces, the quotes kept, so an option's name inside a
+      # String is not read as the option. A backslash escapes the next
+      # byte.
+      def self.blank_quoted(text)
+        src = text.to_s # a fresh String for the byte scan (NOTES rule 62)
+        out = +""
+        quote = 0
+        escaped = false
+        i = 0
+        n = src.bytesize
+        while i < n
+          b = src.getbyte(i).to_i
+          if quote == 0
+            quote = b if b == 34 || b == 39
+            out << src.byteslice(i, 1).to_s
+          elsif escaped
+            escaped = false
+            out << " "
+          elsif b == 92
+            escaped = true
+            out << " "
+          elsif b == quote
+            quote = 0
+            out << src.byteslice(i, 1).to_s
+          else
+            out << " "
+          end
+          i += 1
+        end
+        out
+      end
+
+      # The constant path at the start of text ("Cybertrain::Mailer::TimeoutError").
+      def self.constant_path_at(text)
+        out = +""
+        text.each_char do |ch|
+          break unless word_char?(ch) || ch == ":"
+
+          out << ch
+        end
+        out
       end
 
       # `body` (the source of `class X` or `module X`, X the last part of

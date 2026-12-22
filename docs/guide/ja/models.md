@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
+source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
 ---
 # モデルとデータベース
 
@@ -150,7 +150,7 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
 - **precision と scale はどちらも必須です。** precision は 1 から 18（64 ビット整数に収まる桁数）、scale は 0 から precision までです。
 - **代入のときに scale に丸められます。** 十進の桁の上で、0 から遠い方への四捨五入です（`new`、`update`、`write_attribute`）。素の writer（`invoice.total = ...`）は渡された値を保存まで保ちます。渡せるのは BigDecimal か nil です。
 - **範囲外は拒否され、範囲内に丸められることはありません。** `save` は `numericality` のエラーで false を返します。バリデーションを通らない書き込みは `Cybertrain::DB::Error`（カラムの `CHECK` 制約）を、18 桁を超えるときは `RangeError` を投げます。
-- **空の項目と、数値でないテキストは nil です。** そのため NOT NULL のカラムは、`t.decimal` なら 0.0 を保存するところで "is not a number" を報告します。
+- **空の項目は nil で**、NULL として保存されます。NOT NULL のカラムは、`t.decimal` なら 0.0 を保存するところで "is not a number" を報告します。数値でないテキストは、どちらのカラムでも同じメッセージで拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。
 - **条件は正確な値を比べます。** scale 2 での `where(total: "19.995")` はどの行にも一致せず、丸められません。範囲には `where_between` を使います。
 - **JSON** には、Rails と同じく桁が String（`"19.99"`）で入ります。テンプレートでは `19.99` と表示され、数値のヘルパーにも渡せます。テンプレートの演算子は BigDecimal を受け付けないので、計算と比較はモデルで行ってください。
 
@@ -186,7 +186,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-正しい JSON でないテキストを代入すると `{}` になります。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+JSON のオブジェクトでないテキストを代入すると、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
 
 ルートがオブジェクトでない保存値（Rails や手で書かれた `[1, 2]`、`"x"`、`3`）は、Hash の reader では `{}` と読まれます。Rails はその Array やスカラーを返します。そのカラムは保存されたままに残り、レコードを保存するとそのテキストが書き戻されます。`meta_before_type_cast` はルートが何であれ保存されたテキストを返し（NULL なら nil）、`Cybertrain::Cast.json_value` はそれを中身の値に解析します：
 
@@ -217,7 +217,29 @@ done
 
 ### 日付
 
-`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外（や空）は nil として読み戻されます。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外は nil として読み戻され、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+
+### 不正な値と空の値
+
+渡されたのに読めない値は、値がないこととは違います。`date`、`datetime`、`json` のカラムでは、`new`、`update`、`write_attribute` がこの 2 つを区別します：
+
+| 代入した値 | NULL を許すカラム | NOT NULL のカラム |
+| --- | --- | --- |
+| nil、`""`、空白だけ | nil。NULL として保存 | json：`{}`。date：「can't be blank」。datetime：nil で、バリデーションがなければデータベースが拒む |
+| 型が読めない値（`"2026-02-30"`、`"{"`、`"[1]"`） | `save` が「is invalid」付きで false を返す | 同じ |
+
+行は元の値のままです。datetime は、`datetime-local` と `date` の入力欄が送る `2026-10-05T09:00` と `2026-10-05` も読みます。precision のない decimal カラムは、Infinity と NaN に「is not a number」を返します。`save!` は `RecordInvalid` の一種である `Cybertrain::MalformedInput` を出します。アクションがこれを rescue しなければ、応答は 500 ではなく 400 です。
+
+バリデーションを通らない書き込み（`update_columns`、`update_all`、一括書き込み、`save(validate: false)`）は、そのような値に NULL か `{}` を保存します。不正な値を代入したあとに属性を空にするには、`update` か `write_attribute` を使ってください。素の writer に nil や `{}` を渡しても、エラーは残ります。
+
+保存されているセルが読めない場合（ほかのプログラムが書いたもの）、例外は出ません。reader は nil、NOT NULL の日付なら 1970-01-01、json なら `{}` を返します。ログにはカラムごとに 1 行の `WARN` が、カラム名と最初に見つかった行の id 付きで出ます。値が代わりのものかどうかは、レコードに聞けます：
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+ほかの属性を変えて `save` しても、そのセルは元のままです。直すには値を代入します。NULL を許すカラムを空にするには `update_columns(held_on: nil)` を使います。オブジェクトでない json テキストの上に `store_accessor` のキーが書かれることはなく、保存が拒まれます。
 
 ### 時刻のパース
 
@@ -285,9 +307,9 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-ジェネレーターは各 `scope` の行をテキストとして読み、ラムダの引数と本体をモデルのリレーションのメソッド（`def since(time) = (where("created_at > ?", time))`）と、それに委ねるクラスメソッドにコピーします。そのためスコープは普通のクエリと同じようにつなげられます。生成時には何も評価されません：リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
+ジェネレーターは各 `scope` の行をテキストとして読み（[ジェネレーターが読むもの](how-it-works.md#what-the-generator-reads)）、ラムダの引数と本体をモデルのリレーションのメソッド（`def since(time) = (where("created_at > ?", time))`）と、それに委ねるクラスメソッドにコピーします。そのためスコープは普通のクエリと同じようにつなげられます。生成時には何も評価されません：リレーションにないものを名指しする本体は、Spinel が `gen/models` をコンパイルするときに、生成された行で失敗します。
 
-スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとには何も書かず（コメントも不可）、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`first`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
+スコープはクラスの直下の一行です：普通の引数かデフォルト値付きの位置引数を取る `->` のラムダで、閉じ `}` のあとにはコメントのほか何も書かず、デフォルト値に括弧やカンマを含めません。カラム、別のスコープ、クエリメソッド（`where`、`count`、`first`）、`Object` のメソッド（`hash`、`then`、`raise`）と同じ名前のスコープは、ファイル、行、理由を示してジェネレーターを止めます。
 
 ## `where` を超えるクエリ
 
@@ -785,7 +807,26 @@ min: 1, max: 100)` は、任意のキーに対する同じ上限付きの読み�
 
 `paginate @page, path` は `<nav class="pager">` をレンダリングし、「Newer」のリンク（`rel="prev"`）、「Page N」、「Older」のリンク（`rel="next"`）を含めます。該当するページがなければ、それぞれ省かれます。リンクは現在のクエリ文字列を保ったまま `page` を置き換え（1 ページ目では取り除きます）、再エンコードしてエスケープするので、検索やフィルターはページをめくっても残ります。独自のクエリ文字列を持つパス（`"/search?q=x"`）では、代わりにそちらを使います。
 
-オフセットによるページネーションのみです：`page` が取るのはページ番号と `per:` で、キーセット形式（`after: id`）はありません。スキャフォールドの index ビューはすべてのレコードを一覧します。ページ分けするには上の 3 行を追加してください。
+スキャフォールドの index ビューはすべてのレコードを一覧します。ページ分けするには上の 3 行を追加してください。
+
+### キーセットページネーション
+
+`page` では、データベースがそのページより前の行をすべて読んで捨てるので、大きなテーブルの 5000 ページ目は遅くなります。また、2 回のリクエストの間に行が挿入されるとほかの行がずれ、同じ行が 2 度表示されます。`keyset_page` は代わりに、最後に表示した行より後の行を問い合わせます：
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **使い分け。** 普通の大きさの一覧を番号付きのページで見せるなら `page` を使ってください。大きなテーブルや急速に増えるテーブル、フィード、API のカーソルには `keyset_page` を使ってください：どのページも最初のページと同じコストで済み、2 回のリクエストの間に挿入や削除があっても、ほかの行が重複したり抜けたりしません。進めるのは前方向だけで、ページ番号はありません。
+- **ページ。** `keyset_page(after: "", per: 50)` は `page` と同じくリレーションを 1 ページに絞り（最後に呼んでください。`per` は 1 から 1000）、`Cybertrain::KeysetPage` を返します：`per`、`next?`、`next_cursor`（次のページの `after:` に渡す値。最後のページでは `""`）、`first?`。`after:` が nil か `""` なら最初のページです。`paginate @page, articles_path` は、最初のページ以外で「First」のリンクを、次のページがあれば `after=` の付いた「Older」のリンクをレンダリングし、クエリ文字列の残りは保ちます。
+- **並び順。** リレーション自身のカラムで、それぞれ昇順か降順です（`order("views DESC, title")`）。指定がなければ id 順です。id が最後のカラムとして、その前のカラムと同じ向きで加わるので、値の等しい行の順序はページをまたいでも変わりません。NULL は、どちらのデータベースでもすべての値より前に来ます。`order_sql` と、json、バイナリ、暗号化カラムは `ArgumentError` です。行を重複させる結合には `distinct` が必要です。
+- **インデックス。** `where` で比べるカラムの後に並び順のカラムを置いたインデックスを追加してください：`where(user_id: id).order("created_at DESC")` には `add_index :articles, [:user_id, :created_at]` です。id を含める必要はありません。
+- **カーソル。** id だけの順なら id そのものなので、`?after=42` が使えます。それ以外の順では、最後の行の並び順のカラムの値と id を持つテキストなので、その行が削除された後も使えます。エンコードされているだけで、署名も暗号化もされていません：クライアントに見せられない値のカラムや、URL が長くなる長いテキストのカラムで並べないでください。
+- **不正なカーソル。** デコードできないカーソルや、別の並び順のために作られたカーソルは `Cybertrain::CursorInvalid` を出し、400 で応答されます。そのため、並び順を変えるリンクでは `after` を取り除いてください。
 
 ## トランザクション
 

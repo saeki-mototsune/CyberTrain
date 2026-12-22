@@ -126,6 +126,19 @@ test "update_only updates the existing bio in place, whatever id is given or not
   assert_equal ["Bio text can't be blank"], author.errors.full_messages
 end
 
+test "a child's malformed value refuses the parent's save, as MalformedInput from save! (D188)" do
+  post = Post.new(title: "p", comments_attributes: [{ "body" => "c", "written_on" => "2026-02-30" }])
+  refute post.save
+  assert_equal ["Comments written on is invalid"], post.errors.full_messages
+  text = begin
+    post.save!
+    "saved"
+  rescue Cybertrain::RecordInvalid => e
+    e.class.name.to_s
+  end
+  assert_equal "Cybertrain::MalformedInput", text
+end
+
 Cybertrain::Test.run!
 
 # cybertrain-test: standalone -- loads the gen_nested fixture models (Post, Comment, Author), which other tests define differently (D143)

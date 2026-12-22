@@ -194,7 +194,6 @@ test "a macro it cannot read stops generation with the one-line message" do
     "retry_on ArgumentError do |job, error|",
     "retry_on ArgumentError, wait: 5.minutes",
     "retry_on ArgumentError, :wait => 5",
-    "retry_on ArgumentError, wait: 5 # five seconds",
     "retry_on ArgumentError,",
     "retry_on ArgumentError, wait: ->(n) { n }",
     "retry_on ArgumentError, StandardError",
@@ -208,6 +207,9 @@ test "a macro it cannot read stops generation with the one-line message" do
     assert_equal "#{root}/app/jobs/x_job.rb:2: #{line} -- write retry_on/discard_on/limits_concurrency on one line with literal values",
                  refusal(root)
   end
+  # A comment is no part of the line (docs/design.md D190).
+  root = app_tree("app/jobs/x_job.rb" => job_source("XJob", "retry_on ArgumentError, wait: 5 # five seconds"))
+  assert_equal 5, scan(root)[0].policies[0].wait_base
 end
 
 test "a macro inside a method is code, not a declaration" do

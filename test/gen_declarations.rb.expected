@@ -1,0 +1,21 @@
+ok   an assignment inside a string, a regexp, a heredoc or a comment is no assignment
+ok   every target of a multiple assignment is read, nested, split over lines or behind a keyword
+ok   a variable an assignment only reads is not one it assigns
+ok   a controller's declaration may run over several lines and carry a comment
+ok   a controller's declaration gen cannot read is refused with its line
+ok   a declaration the indentation puts elsewhere is refused with its line
+ok   one controller a file: another that needs gen is refused, a plain class is not
+ok   class X < ::Y names the top-level class
+ok   Ruby that only looks like a controller's declaration passes
+ok   a literal that never closes is refused where it opens
+ok   a concern's include is read in one form; another is refused when it names a concern
+ok   a concern's blocks are read in one form; the others are refused
+ok   a concern's blocks keep their text, comments and heredocs included; a class method's callback is read
+ok   a model's macro gen cannot read is refused with its line and its spelling
+ok   a validates call is read whatever its literals hold
+ok   a model file's model is the class named after it; another model with declarations is refused
+ok   Ruby that only looks like a model's macro passes
+ok   jobs and mailers: a macro behind a statement, on a class line or below a crooked end is refused
+ok   helpers: public def is one, a heredoc's text is none, a def out of sight is refused
+ok   components, Current and mailboxes read the same lines
+20 tests, 132 assertions, 0 failures

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: 26ae6e380023f631283bcaaffe46711c4ac83d6b84d25d8653da6be1a4330706
 ---
 # 后台任务与运维
 
@@ -42,7 +42,7 @@ Cybertrain::Scheduler.every(300, "refresh rates") { Rates.refresh }
 
 - **`args`** 是传给 `perform_later` 的 Hash，以 JSON 形式保存，读回时是 `Hash<String, Object>`：用 `Cybertrain::Cast.int(args["user_id"])`、`Cast.str`、`Cast.hash`、`Cast.array` 收窄其中的值。一个作业只接收这一个 Hash；请传递 id，而不是记录（这也是 Rails 的建议）。`perform_later` 对任何不是 Hash 的参数抛出 `ArgumentError`，不带参数时发送 `{}`。
 - **入队。** `perform_later(args)`、`perform_at(time, args)` 和 `perform_in(seconds, args)` 返回该行的 id；该行的种类就是类名（`"WelcomeJob"`、`"Admin::ReportJob"`）。`perform_now(args)` 在调用它的线程上运行 `perform`，没有队列、没有重试策略、也没有 rescue，并返回 `nil`：这正是测试需要的形式。
-- **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的，每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes`、哈希火箭写法或行尾注释都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
+- **类的主体。** 每个作业类都要定义 `perform(args)`（既没有定义也没有继承它的类会被生成器拒绝）。`retry_on`、`discard_on` 和 `limits_concurrency` 是作为文本读取的（[生成器读取什么](how-it-works.md#what-the-generator-reads)），每行一个，使用字面值（`wait:` 用 Integer 或 `:polynomially_longer`，`attempts:` 和 `to:` 用 Integer，`key:` 用带引号的 String）；块、lambda、`5.minutes` 或哈希火箭写法都会让 `spin run gen` 停下，并给出文件、行号以及应该改写成什么。
 - **哪些异常类。** `retry_on` 或 `discard_on` 指定的类必须是程序在作业之前定义的类：核心类（`ArgumentError`、`KeyError` 等）、框架的任何异常类，不论名字（`Cybertrain::RecordNotFound`、`Cybertrain::RecordInvalid`、`Cybertrain::DB::Error` 等；列表是 `Gen::JobScan::FRAMEWORK_ERRORS`，核心之外的类由生成器加上所需的 require），或者在 `app/models/`、`app/jobs/application_job.rb`、作业自己文件中该行之上，或在 `config/app.rb` 加载的文件中（见下文）定义的应用类。其他任何类，包括测试框架的类，都会让 `spin run gen` 停止，例如 `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`：如果放任它运行，这样的行会在作业第一次失败时变成 `NameError`。examples/blog 的 `NotifyCommentJob` 丢弃评论已被删除的作业，其他情况则重试：
 
   ```ruby

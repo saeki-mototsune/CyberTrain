@@ -248,9 +248,15 @@ class LedgerEntry < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :ledger_account_id then @ledger_account_id = Cybertrain::Cast.int(value)
     when :memo then @memo = Cybertrain::Cast.str(value)
-    when :amount then @amount = Cybertrain::ExactDecimal.cast(value, 8)
-    when :fee then @fee = Cybertrain::ExactDecimal.cast(value, 2)
-    when :rate then @rate = Cybertrain::ExactDecimal.cast(value, 0)
+    when :amount
+      @amount = Cybertrain::ExactDecimal.cast(value, 8)
+      malformed_input__cast("amount", @amount.nil? && !Cybertrain::Cast.absent?(value))
+    when :fee
+      @fee = Cybertrain::ExactDecimal.cast(value, 2)
+      malformed_input__cast("fee", @fee.nil? && !Cybertrain::Cast.absent?(value))
+    when :rate
+      @rate = Cybertrain::ExactDecimal.cast(value, 0)
+      malformed_input__cast("rate", @rate.nil? && !Cybertrain::Cast.absent?(value))
     when :legacy then @legacy = Cybertrain::Cast.float_or_nil(value)
     end
     nil
@@ -469,6 +475,7 @@ class LedgerEntry < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "ledger_account_id"
       @ledger_account_id = @ledger_account_id__was

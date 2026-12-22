@@ -183,7 +183,9 @@ class LedgerAccount < Cybertrain::Model
     case name
     when :id then set_id(Cybertrain::Cast.int(value))
     when :name then @name = Cybertrain::Cast.str(value)
-    when :balance then @balance = Cybertrain::ExactDecimal.cast(value, 2)
+    when :balance
+      @balance = Cybertrain::ExactDecimal.cast(value, 2)
+      malformed_input__cast("balance", @balance.nil? && !Cybertrain::Cast.absent?(value))
     end
     nil
   end
@@ -297,6 +299,7 @@ class LedgerAccount < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "name"
       @name = @name__was

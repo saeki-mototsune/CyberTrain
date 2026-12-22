@@ -714,6 +714,8 @@ module Cybertrain
           if lazy_json?(c)
             src << "    #{json_text_ivar(c.name)} = Cybertrain::Cast.str_or_nil(row[\"#{c.name}\"])\n"
             src << "    #{ivar_name(c.name)} = Cybertrain::Cast::JSON_PENDING\n"
+          elsif c.type == :date || c.type == :datetime
+            src << temporal_load(c)
           elsif enum_names.include?(c.name)
             e = enum_named(enums, c.name)
             unless e.nil?
@@ -756,7 +758,14 @@ module Cybertrain
           else
             cast_expr = writer_expression(c, "value")
             cast = AttributesEmitter.assigned(model, c.name, cast_expr, normalizes)
-            src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)} = #{cast}\n"
+            check = malformed_check(c)
+            if check == ""
+              src << "    when #{attribute_keys(c.name)} then #{ivar_name(c.name)} = #{cast}\n"
+            else
+              src << "    when #{attribute_keys(c.name)}\n"
+              src << "      #{ivar_name(c.name)} = #{cast}\n"
+              src << "      malformed_input__cast(\"#{c.name}\", #{check})\n"
+            end
           end
         end
         # `Comment.new(commentable: post)`: a polymorphic belongs_to's
@@ -778,6 +787,7 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src << DirtyEmitter.methods_source(model, table, enums, dirty_taken_names(table, plans))
+        src << emit_non_finite_columns(table)
         src << "  def to_row\n"
         src << "    {\n"
         pairs = table.columns.map { |c| "      \"#{c.name}\" => #{row_expression(c, encrypted)}" }.join(",\n")
@@ -1061,6 +1071,65 @@ module Cybertrain
         "Cybertrain::Cast.#{writer_cast_for(column)}(#{value})"
       end
 
+      # The test write_attribute hands Model#malformed_input__cast after it
+      # wrote a date, datetime, json or exact_decimal column: whether the value was given
+      # but is no value of the type (D188). Behind the cheap test of the
+      # result, so a value that was read is not parsed twice. "" for the
+      # other types.
+      def self.malformed_check(column)
+        ivar = ivar_name(column.name)
+        case column.type
+        when :date then "#{ivar}.nil? && Cybertrain::Cast.malformed_date?(value)"
+        when :datetime then "#{ivar}.nil? && Cybertrain::Cast.malformed_time?(value)"
+        when :json
+          empty = column.null ? "(#{ivar}.nil? || #{ivar}.empty?)" : "#{ivar}.empty?"
+          "#{empty} && Cybertrain::Cast.malformed_json?(value)"
+        # ExactDecimal.cast answers nil only for a blank and for no number.
+        when :exact_decimal then "#{ivar}.nil? && !Cybertrain::Cast.absent?(value)"
+        else ""
+        end
+      end
+
+      # load_row's lines for a date or datetime column: a cell that is there
+      # but was not read is noted (Model#unreadable_cell__cast), then a NOT
+      # NULL date takes Cast.date's 1970-01-01, as before D188.
+      def self.temporal_load(column)
+        ivar = ivar_name(column.name)
+        cell = "row[\"#{column.name}\"]"
+        src = +"    #{ivar} = Cybertrain::Cast.#{writer_cast_for(column)}(#{cell})\n"
+        note = "unreadable_cell__cast(\"#{column.name}\", #{cell})"
+        if column.type == :date && !column.null
+          src << "    if #{ivar}.nil?\n"
+          src << "      #{note}\n"
+          src << "      #{ivar} = Cybertrain::Cast.date(nil)\n"
+          src << "    end\n"
+        else
+          src << "    #{note} if #{ivar}.nil?\n"
+        end
+        src
+      end
+
+      # `non_finite_columns__cast`: the decimal columns no range validation
+      # covers (emit_decimal_range), whose changed value is Infinity or NaN.
+      # A stored Infinity an unrelated save leaves alone is no change. ""
+      # when there is no such column.
+      def self.emit_non_finite_columns(table)
+        columns = table.columns.select { |c| c.type == :decimal && c.precision <= 0 }
+        return "" if columns.empty?
+
+        src = +"  def non_finite_columns__cast\n"
+        src << "    names = Cybertrain::Dirty.no_names\n"
+        columns.each do |c|
+          given = c.null ? "!#{ivar_name(c.name)}.nil? && " : ""
+          src << "    names << \"#{c.name}\" if #{given}!#{ivar_name(c.name)}.finite? && "
+          src << "#{DirtyEmitter.changed_expression(c)}\n"
+        end
+        src << "    names\n"
+        src << "  end\n"
+        src << "\n"
+        src
+      end
+
       # What load_row assigns a column from `row`: its cast (cast_for), and
       # for an encrypted column the text Crypto.decrypt reads out of the
       # stored payload (decrypt_or_nil for a nullable one: NULL stays nil).
@@ -1115,7 +1184,10 @@ module Cybertrain
         src << "    require_attribute!(\"#{column.name}\")\n"
         src << "    if #{ivar}.equal?(Cybertrain::Cast::JSON_PENDING)\n"
         src << "      value = Cybertrain::Cast.#{helper}(#{text})\n"
-        src << "      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)\n"
+        src << "      if value.equal?(Cybertrain::Cast::JSON_PENDING)\n"
+        src << "        unreadable_json__cast(\"#{column.name}\", #{text})\n"
+        src << "        return Cybertrain::Cast.empty_hash\n"
+        src << "      end\n"
         src << "\n"
         src << "      #{ivar} = value\n"
         src << "      #{text} = nil\n"

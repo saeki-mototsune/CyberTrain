@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: b00679deb63730fd5a9f0e11592bccb61b567e9fc866cce8e0dfdfb7fee5a11c
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -704,7 +704,7 @@ UserMailer.welcome(user).deliver_now
   les transmettent.
 - **Ce que fait gen.** Rails répond à `UserMailer.welcome` par
   `method_missing`&nbsp;; ici, `spin run gen`
-  lit `app/mailers` comme du texte et écrit `gen/mailers.rb`&nbsp;: pour chaque
+  lit `app/mailers` comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)) et écrit `gen/mailers.rb`&nbsp;: pour chaque
   classe, les méthodes de classe `UserMailer.welcome(...)` et
   `UserMailer.with(...)`, le répertoire des vues, le layout, l’expéditeur et
   les variables d’instance que lisent les vues. Une action ne peut pas porter

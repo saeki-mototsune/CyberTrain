@@ -92,6 +92,8 @@ module Cybertrain
       @association_owners = Array.new(0) { Cybertrain::Model.new }
       @association_name = ""
       @association_through = false
+      # keyset_page (D196): whether the relation is narrowed to one already.
+      @keyset_paged = false
     end
 
     # Marks this relation as `owner.<name>` (D152): `<<`, `delete` and a
@@ -973,6 +975,13 @@ module Cybertrain
       target.take_select(@select_columns)
       target.take_lock(@lock)
       target.take_joins(@joins, @join_tables)
+      target.take_keyset(@keyset_paged)
+      nil
+    end
+
+    # The rest of copy_chain_to: whether keyset_page narrowed it (D196).
+    def take_keyset(paged)
+      @keyset_paged = paged
       nil
     end
 
@@ -1650,5 +1659,6 @@ module Cybertrain
 end
 
 require "cybertrain/relation/aggregates"
+require "cybertrain/relation/keyset"
 require "cybertrain/relation/typed"
 require "cybertrain/key"

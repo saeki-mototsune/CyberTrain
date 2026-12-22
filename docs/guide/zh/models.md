@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
+source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
 ---
 # 模型与数据库
 
@@ -150,7 +150,7 @@ Invoice.where(total: "19.99").sum_decimal(:total) # => a BigDecimal
 - **precision 和 scale 都必须给出**：precision 为 1 到 18，即 64 位整数能容纳的位数；scale 为 0 到 precision。
 - **赋值时按 scale 舍入**，在十进制数位上按远离零的方向四舍五入（`new`、`update` 和 `write_attribute`）；直接的 writer（`invoice.total = ...`）会把传入的值保留到存储时，传入的值必须是 BigDecimal 或 nil。
 - **超出范围会被拒绝，绝不会舍入到范围之内。** `save` 返回 false 并给出 `numericality` 错误；跳过验证的写入方法抛出 `Cybertrain::DB::Error`（列上的 `CHECK` 约束），超过 18 位时抛出 `RangeError`。
-- **空字段和不是数字的文本是 nil**，因此 NOT NULL 列会报告 "is not a number"，而 `t.decimal` 在此会存储 0.0。
+- **空字段是 nil**，存储为 NULL；NOT NULL 列会报告 "is not a number"，而 `t.decimal` 在此会存储 0.0。不是数字的文本在两种列中都以同样的消息被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。
 - **条件比较的是精确值。** scale 为 2 时，`where(total: "19.995")` 不匹配任何行，也不会被舍入。范围请用 `where_between`。
 - **JSON** 以 String 保存各位数字（`"19.99"`），与 Rails 相同。在模板中它显示为 `19.99`，数字辅助方法也接受它；模板的运算符不接受 BigDecimal，所以请在模型中计算和比较。
 
@@ -186,7 +186,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-赋入不合法的 JSON 文本会变成 `{}`。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
+赋入不是 JSON 对象的文本会使保存被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
 
 根不是对象的存储值（由 Rails 或手工写入的 `[1, 2]`、`"x"`、`3`）通过 Hash reader 读作 `{}`，而 Rails 返回那个 Array 或标量。该列随后保持存储时的样子：保存记录时会把它的文本原样写回。`meta_before_type_cast` 无论根是什么都返回存储的文本（NULL 为 nil），`Cybertrain::Cast.json_value` 把它解析为其中的值：
 
@@ -217,7 +217,29 @@ done
 
 ### 日期
 
-`date` 列是 `Date`（`Date.new(2026, 10, 5)`），存为 `2026-10-05`；`where(day: date)` 以该文本绑定。赋入的文本必须是 `YYYY-MM-DD`：其他内容（或空白）读回为 nil。NOT NULL 的日期列会得到生成的存在性校验，所以 `save` 会返回 false 并给出 “can't be blank”，而不是由数据库拒绝该行；有默认值的列从默认值开始。`Cybertrain::Cast.date_or_nil(params[:from])` 以同样方式读取日期参数。
+`date` 列是 `Date`（`Date.new(2026, 10, 5)`），存为 `2026-10-05`；`where(day: date)` 以该文本绑定。赋入的文本必须是 `YYYY-MM-DD`：其他内容读回为 nil，并使保存被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。NOT NULL 的日期列会得到生成的存在性校验，所以 `save` 会返回 false 并给出 “can't be blank”，而不是由数据库拒绝该行；有默认值的列从默认值开始。`Cybertrain::Cast.date_or_nil(params[:from])` 以同样方式读取日期参数。
+
+### 格式错误的值与空值
+
+给出了却无法读取的值，与没有值不是一回事。对于 `date`、`datetime` 和 `json` 列，`new`、`update` 和 `write_attribute` 会区分两者：
+
+| 赋入的值 | 可为 NULL 的列 | NOT NULL 列 |
+| --- | --- | --- |
+| nil、`""` 或只有空白字符 | nil，存为 NULL | json：`{}`；date：“can't be blank”；datetime：nil，若没有校验则由数据库拒绝 |
+| 该类型无法读取的值（`"2026-02-30"`、`"{"`、`"[1]"`） | `save` 返回 false 并给出 “is invalid” | 相同 |
+
+该行保留原来的值。datetime 还能读取 `datetime-local` 和 `date` 输入框发送的 `2026-10-05T09:00` 和 `2026-10-05`。没有 precision 的 decimal 列对 Infinity 和 NaN 给出 “is not a number”。`save!` 抛出 `Cybertrain::MalformedInput`，它是一种 `RecordInvalid`；动作没有 rescue 它时，响应是 400，而不是 500。
+
+跳过校验的写入（`update_columns`、`update_all`、批量写入、`save(validate: false)`）对这样的值存入 NULL 或 `{}`。赋入格式错误的值之后，要清空属性请用 `update` 或 `write_attribute`：给直接的 writer 传 nil 或 `{}`，错误仍会保留。
+
+存储的单元格无法读取时（由其他程序写入），不会抛出异常：reader 返回 nil，NOT NULL 的日期返回 1970-01-01，json 返回 `{}`。日志中每列记录一行 `WARN`，带有列名和第一个这样的行的 id。记录会告诉你哪个值是替代值：
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+修改其他属性后 `save`，这样的单元格保持原样。赋入一个值即可修复它；要清空可为 NULL 的列，用 `update_columns(held_on: nil)`。`store_accessor` 的键不会覆盖不是对象的 json 文本：保存会被拒绝。
 
 ### 解析时间
 
@@ -285,9 +307,9 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-生成器把每一行 `scope` 当作文本读取，把 lambda 的参数和主体复制到模型 relation 的一个方法（`def since(time) = (where("created_at > ?", time))`）以及委托给它的类方法中，所以 scope 可以像任何查询一样串联。生成时不求值任何东西：主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
+生成器把每一行 `scope` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），把 lambda 的参数和主体复制到模型 relation 的一个方法（`def since(time) = (where("created_at > ?", time))`）以及委托给它的类方法中，所以 scope 可以像任何查询一样串联。生成时不求值任何东西：主体中引用了 relation 没有的东西时，会在 Spinel 编译 `gen/models` 时、在生成的那一行失败。
 
-scope 是类层级的一行：一个 `->` lambda，带普通的或有默认值的位置参数，结尾的 `}` 之后什么都不能有（注释也不行），默认值中不能有括号或逗号。与列、另一个 scope、查询方法（`where`、`count`、`first`）或 `Object` 的方法（`hash`、`then`、`raise`）同名的 scope 会让生成器停下，并给出文件、行号和原因。
+scope 是类层级的一行：一个 `->` lambda，带普通的或有默认值的位置参数，结尾的 `}` 之后除注释外什么都不能有，默认值中不能有括号或逗号。与列、另一个 scope、查询方法（`where`、`count`、`first`）或 `Object` 的方法（`hash`、`then`、`raise`）同名的 scope 会让生成器停下，并给出文件、行号和原因。
 
 ## `where` 之外的查询
 
@@ -774,7 +796,26 @@ min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加�
 
 `paginate @page, path` 渲染 `<nav class="pager">`，其中有 “Newer” 链接（`rel="prev"`）、“Page N” 和 “Older” 链接（`rel="next"`），没有对应页面时相应的链接会省略；这些链接保留当前的查询字符串，只替换 `page`（第 1 页时去掉它），并重新编码和转义，所以搜索或筛选条件在翻页后仍然保留；而带有自己查询字符串的路径（`"/search?q=x"`）则改用它自己的查询字符串。
 
-仅支持偏移分页：`page` 只接受页码和 `per:`，没有键集（`after: id`）形式。脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
+脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
+
+### 键集分页
+
+使用 `page` 时，数据库要读取并丢弃该页之前的所有行，所以大表的第 5000 页会很慢；而且两次请求之间插入的行会使其他行移位，读者会看到同一行两次。`keyset_page` 则查询上次显示的最后一行之后的行：
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **如何选择。** 普通大小的列表需要带页码的分页时使用 `page`。大表或增长很快的表、信息流或 API 的游标使用 `keyset_page`：每一页的开销都与第一页相同，两次请求之间插入或删除的行不会让其他行重复或遗漏。它只能向后翻页，也没有页码。
+- **页。** `keyset_page(after: "", per: 50)` 与 `page` 一样把 relation 收窄为一页（请最后调用它；`per` 为 1 到 1000），并返回一个 `Cybertrain::KeysetPage`：`per`、`next?`、`next_cursor`（下一页的 `after:` 要传的值，最后一页为 `""`）和 `first?`。`after:` 为 nil 或 `""` 时是第一页。`paginate @page, articles_path` 在第一页以外渲染 “First” 链接，在还有下一页时渲染带 `after=` 的 “Older” 链接，并保留查询字符串的其余部分。
+- **顺序。** relation 自己的列，每列升序或降序（`order("views DESC, title")`），未指定时按 id。id 会作为最后一列加入，方向与它前面的列相同，所以值相等的行在各页之间保持同一顺序。在两种数据库中，NULL 都排在所有值之前。`order_sql` 以及 json、二进制或加密列会引发 `ArgumentError`。会使行重复的连接需要 `distinct`。
+- **索引。** 请在 `where` 比较的列之后加上排序的列来建索引：对于 `where(user_id: id).order("created_at DESC")`，是 `add_index :articles, [:user_id, :created_at]`。其中不需要包含 id。
+- **游标。** 只按 id 排序时，游标就是 id，所以 `?after=42` 可以使用。对于其他顺序，它是一段文本，包含最后一行的排序列的值及其 id，所以该行被删除后仍然有效。它只是编码过，没有签名或加密：不要按客户端不应看到其值的列排序，也不要按长文本排序，那会使 URL 很长。
+- **无效的游标。** 无法解码的游标，或为另一种顺序生成的游标，会引发 `Cybertrain::CursorInvalid`，以 400 响应；所以改变排序的链接必须去掉 `after`。
 
 ## 事务
 

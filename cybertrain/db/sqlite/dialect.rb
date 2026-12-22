@@ -290,6 +290,17 @@ module Cybertrain
         window
       end
 
+      # Whether a value read from a keyset cursor may be compared with a
+      # column of type `type` (Relation#column_type): anything may, since
+      # SQLite compares values of different types without an error. MySQL
+      # refuses some texts beside a DATE or DATETIME column (D196).
+      # @param type [Symbol]
+      # @param value [Object] nil, Integer, Float or String
+      # @return [Boolean]
+      def self.relation_cursor_value?(type, value)
+        true
+      end
+
       # --- Model bulk writes --------------------------------------------------
 
       # The tail of Model.upsert / upsert_all: on a collision on

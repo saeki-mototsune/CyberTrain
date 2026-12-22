@@ -67,6 +67,11 @@ module Cybertrain
       # overrides
       "changed_names__dirty", "change_pair__dirty", "changes_applied__dirty",
       "changes_rolled_back__dirty", "clear_attribute_change__dirty", "restore_attribute__dirty",
+      # malformed input and unreadable cells (docs/design.md D188)
+      "malformed_input__cast", "malformed_names__cast", "malformed_rejected__cast", "malformed_nested__cast",
+      "add_malformed_errors__cast", "fallback_value__cast", "non_finite_columns__cast", "raise_invalid__cast",
+      "unreadable_cell__cast", "unreadable_json__cast", "unreadable_names__cast", "note_unreadable__cast",
+      "cell_written__cast",
       # after_commit / after_rollback (docs/design.md D139)
       "save_valid__transaction", "action__transaction", "row_key__transaction",
       "inherit_create__transaction", "end__transaction", "restore__transaction",

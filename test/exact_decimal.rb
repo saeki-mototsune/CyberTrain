@@ -113,10 +113,20 @@ test "a tie rounds half away from zero, on assignment" do
   assert_equal "2.68", LedgerEntry.find(e.id).fee.to_s
 end
 
-test "nil, an empty field and text that is not a number are nil: NULL, or a validation error" do
+test "nil and an empty field are nil; text that is not a number refuses the save in either kind of column" do
   account = reset_ledger
   [nil, "", "abc", "12.5 dollars", "NaN", "1,000"].each { |v| assert_nil LedgerEntry.new(fee: v).fee }
-  assert_equal "null", stored_amount(entry(account, 1, "abc"), "fee")
+  assert_equal "null", stored_amount(entry(account, 1, ""), "fee")
+  kept = entry(account, 1, "2.50")
+  ["abc", "NaN", Float::NAN].each do |v|
+    refute kept.update(fee: v)
+    assert_equal ["Fee is not a number"], kept.errors.full_messages
+  end
+  assert_equal "integer 250", stored_amount(kept, "fee")
+  kept.write_attribute(:fee, "abc")
+  assert_raises("Cybertrain::MalformedInput") { kept.save! }
+  assert kept.update(fee: "")
+  assert_equal "null", stored_amount(kept, "fee")
   e = LedgerEntry.new(ledger_account_id: account.id, amount: "abc")
   refute e.save
   assert_equal ["Amount is not a number"], e.errors.full_messages

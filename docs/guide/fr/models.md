@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: d6edc4b590bb73bd6d56c20efe0a63bc2e7901c64a95052b7cd82d01da2f3b1a
+source_sha256: ddae312a84c0ff72e710ed77d9fff728cbb06850f17d0ee05d9aa50f1360b9e6
 ---
 # Modèles et base de données
 
@@ -274,9 +274,10 @@ exactes.
   répond false avec une erreur `numericality`&nbsp;; les écritures qui sautent
   les validations lèvent `Cybertrain::DB::Error` (une contrainte `CHECK` sur
   la colonne), ou `RangeError` au-delà de 18 chiffres.
-- **Un champ vide, et un texte qui n’est pas un nombre, valent nil**, si bien
-  qu’une colonne NOT NULL signale "is not a number" là où `t.decimal` stocke
-  0.0.
+- **Un champ vide vaut nil**, stocké comme NULL&nbsp;; une colonne NOT NULL
+  signale "is not a number" là où `t.decimal` stocke 0.0. Un texte qui n’est
+  pas un nombre est refusé avec le même message dans les deux sortes de colonne
+  ([Valeurs malformées et valeurs vides](#malformed-and-empty-values)).
 - **Les conditions comparent la valeur exacte.** `where(total: "19.995")` à
   l’échelle 2 ne trouve aucune ligne&nbsp;; rien n’est arrondi. Pour un
   intervalle, prenez `where_between`.
@@ -338,8 +339,9 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Un texte affecté qui n’est pas du JSON valide devient `{}`. `where` sur une
-colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
+Un texte affecté qui n’est pas un objet JSON fait refuser l’enregistrement
+([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). `where`
+sur une colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
 
 Une valeur stockée dont la racine n’est pas un objet (`[1, 2]`, `"x"`, `3`,
 écrits par Rails ou à la main) se lit `{}` par le lecteur Hash, là où Rails
@@ -420,12 +422,54 @@ nouveaux binaires ([déployer la mise à jour](../deploy.en.md#upgrading-the-fra
 
 Une colonne `date` est une `Date` (`Date.new(2026, 10, 5)`), stockée sous la
 forme `2026-10-05`&nbsp;; `where(day: date)` la lie sous ce texte. Le texte
-affecté doit être `YYYY-MM-DD`&nbsp;: tout le reste (ou un blanc) se relit
-comme nil. Une colonne date NOT NULL reçoit une validation de présence
+affecté doit être `YYYY-MM-DD`&nbsp;: tout le reste se relit comme nil et fait
+refuser l’enregistrement
+([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). Une colonne date NOT NULL reçoit une validation de présence
 générée, si bien que `save` renvoie false avec «&nbsp;can't be blank&nbsp;»
 au lieu que la base refuse la ligne&nbsp;; une colonne avec une valeur par
 défaut commence avec celle-ci. `Cybertrain::Cast.date_or_nil(params[:from])`
 lit un paramètre date de la même façon.
+
+### Valeurs malformées et valeurs vides
+
+Une valeur donnée mais illisible n’est pas une absence de valeur. Pour une
+colonne `date`, `datetime` ou `json`, `new`, `update` et `write_attribute`
+distinguent les deux&nbsp;:
+
+| Valeur affectée | Colonne acceptant NULL | Colonne NOT NULL |
+| --- | --- | --- |
+| nil, `""` ou seulement des espaces | nil, stocké comme NULL | json&nbsp;: `{}`&nbsp;; date&nbsp;: «&nbsp;can't be blank&nbsp;»&nbsp;; datetime&nbsp;: nil, que la base refuse si aucune validation ne le fait |
+| une valeur que le type ne sait pas lire (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` renvoie false avec «&nbsp;is invalid&nbsp;» | idem |
+
+La ligne garde ce qu’elle contenait. Une colonne datetime lit aussi
+`2026-10-05T09:00` et `2026-10-05`, que les champs `datetime-local` et `date`
+envoient. Une colonne decimal sans précision répond «&nbsp;is not a
+number&nbsp;» pour Infinity et NaN. `save!` lève `Cybertrain::MalformedInput`,
+une `RecordInvalid`&nbsp;; si l’action ne la rattrape pas, la réponse est 400,
+pas 500.
+
+Les écritures qui sautent la validation (`update_columns`, `update_all`, les
+écritures en masse, `save(validate: false)`) stockent NULL ou `{}` pour une
+telle valeur. Après une valeur malformée, videz l’attribut avec `update` ou
+`write_attribute`&nbsp;: le simple writer qui reçoit nil ou `{}` laisse
+l’erreur en place.
+
+Une cellule stockée illisible (un autre programme l’a écrite) ne lève
+rien&nbsp;: le lecteur répond nil, 1970-01-01 pour une date NOT NULL, ou `{}`.
+Le journal reçoit une ligne `WARN` par colonne, avec la colonne et l’id de la
+première ligne concernée, et l’enregistrement vous dit quelle valeur est une
+valeur de remplacement&nbsp;:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` laisse une telle cellule telle quelle quand vous changez d’autres
+attributs. Affectez une valeur pour la réparer, ou videz une colonne acceptant
+NULL avec `update_columns(held_on: nil)`. Une clé `store_accessor` n’est pas
+écrite par-dessus un texte json qui n’est pas un objet&nbsp;: l’enregistrement
+est refusé.
 
 ### Analyser des heures
 
@@ -566,7 +610,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-Le générateur lit chaque ligne `scope` comme du texte et recopie les
+Le générateur lit chaque ligne `scope` comme du texte ([Ce que lit le générateur](how-it-works.md#what-the-generator-reads)) et recopie les
 paramètres et le corps de la lambda dans une méthode de la relation du modèle
 (`def since(time) = (where("created_at > ?", time))`) et dans une méthode de
 classe qui lui délègue, si bien que les scopes s’enchaînent comme n’importe
@@ -576,7 +620,7 @@ quelque chose que la relation n’a pas échoue quand Spinel compile
 
 Un scope tient sur une ligne au niveau de la classe&nbsp;: une lambda `->`
 avec des paramètres positionnels simples ou avec valeur par défaut, rien
-après son `}` fermant (pas même un commentaire), et ni parenthèses ni
+d’autre qu’un commentaire après son `}` fermant, et ni parenthèses ni
 virgules dans une valeur par défaut. Un scope nommé comme une colonne, un
 autre scope, une méthode de requête (`where`, `count`, `first`) ou une
 méthode d’`Object` (`hash`, `then`, `raise`) arrête le générateur avec le
@@ -1299,10 +1343,58 @@ remplaçant `page` (la page 1 le supprime), réencodée et échappée, de sorte
 qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
-Pagination
-par offset uniquement&nbsp;: `page` prend un numéro de page et `per:`, sans forme
-par clé (`after: id`). La vue index du scaffold liste tous
-les enregistrements&nbsp;; ajoutez les trois lignes ci-dessus pour la paginer.
+La vue index du scaffold liste tous les enregistrements&nbsp;; ajoutez les trois
+lignes ci-dessus pour la paginer.
+
+### Pagination par clé
+
+Avec `page`, la base de données lit et écarte toutes les lignes qui précèdent la
+page&nbsp;: la page 5000 d’une grande table est donc lente, et une ligne insérée
+entre deux requêtes décale les autres, si bien qu’un lecteur en voit une deux
+fois. `keyset_page` demande plutôt les lignes qui suivent la dernière
+affichée&nbsp;:
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **Laquelle choisir.** Utilisez `page` pour les pages numérotées d’une liste de
+  taille ordinaire. Utilisez `keyset_page` pour une table grande ou qui grossit
+  vite, un fil d’actualité ou le curseur d’une API&nbsp;: chaque page coûte ce que
+  coûte la première, et les lignes insérées ou supprimées entre deux requêtes n’en
+  répètent ni n’en masquent aucune autre. Elle ne va que vers l’avant et n’a pas
+  de numéro de page.
+- **La page.** `keyset_page(after: "", per: 50)` restreint la relation à une page,
+  comme `page` (appelez-la en dernier&nbsp;; `per` va de 1 à 1000), et renvoie un
+  `Cybertrain::KeysetPage`&nbsp;: `per`, `next?`, `next_cursor` (ce que prend
+  `after:` pour la page suivante, `""` sur la dernière) et `first?`. Un `after:`
+  nil ou `""` est la première page. `paginate @page, articles_path` rend un lien
+  «&nbsp;First&nbsp;», sauf sur la première page, et un lien
+  «&nbsp;Older&nbsp;» avec `after=` s’il y a une page suivante, en conservant le
+  reste de la chaîne de requête.
+- **L’ordre.** Les colonnes propres à la relation, chacune croissante ou
+  décroissante (`order("views DESC, title")`), par id quand il n’y en a pas. L’id
+  est ajouté en dernière colonne, dans le sens de celle qui le précède, de sorte
+  que les lignes de valeurs égales gardent un même ordre d’une page à l’autre.
+  NULL vient avant toute valeur, dans les deux bases de données. Un `order_sql`,
+  et une colonne json, binaire ou chiffrée, est une `ArgumentError`. Une jointure
+  qui répète une ligne a besoin de `distinct`.
+- **L’index.** Ajoutez-en un sur les colonnes de l’ordre, après les colonnes que
+  compare `where`&nbsp;: `add_index :articles, [:user_id, :created_at]` pour
+  `where(user_id: id).order("created_at DESC")`. L’id n’a pas besoin d’y figurer.
+- **Le curseur.** Pour un ordre par id seul, c’est l’id, donc `?after=42`
+  fonctionne. Pour tout autre ordre, c’est un texte qui contient les valeurs des
+  colonnes de l’ordre dans la dernière ligne et son id&nbsp;: il fonctionne donc
+  encore une fois cette ligne supprimée. Il est encodé, ni signé ni
+  chiffré&nbsp;: ne triez pas par une colonne dont le client ne doit pas voir les
+  valeurs, ni par un texte long, qui donne une longue URL.
+- **Un mauvais curseur.** Un curseur qui ne se décode pas, ou qui a été fait pour
+  un autre ordre, lève `Cybertrain::CursorInvalid`, qui reçoit une réponse
+  400&nbsp;; un lien qui change le tri doit donc retirer `after`.
 
 ## Transactions
 
