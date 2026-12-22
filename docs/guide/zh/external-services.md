@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: b00679deb63730fd5a9f0e11592bccb61b567e9fc866cce8e0dfdfb7fee5a11c
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -276,7 +276,7 @@ UserMailer.welcome(user).deliver_now
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 省略主题时，取词典中的 `user_mailer.welcome.subject`，否则取动作名的人性化形式（"Welcome"）。省略发件人时，取该类的 `default from:`（一行，可继承），否则取 `CYBERTRAIN_SMTP_FROM`。`body:` 直接给出文本，不读取任何视图。
 - **邮件在调用动作时构建。** `UserMailer.welcome(user)` 会立即运行动作并渲染，返回 `Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）；`deliver_later` 把这封完成的邮件入队，所以作业既不需要记录也不需要视图。Rails 则是在作业中，根据它序列化的参数来渲染。在 `mail` 之前就返回的动作会返回一封 `deliver_now` 和 `deliver_later` 都不会发送的邮件（`mail_skipped?`）。
 - **`with(params)`** 给动作提供 `params`（键为 Symbol 的 Hash：`params[:user]`）。动作的参数是具名的，可以有默认值和关键字参数（`def welcome(user, greeting = "Hi", copy: false)`）；`*`、`**` 和 `&` 会被拒绝，因为 gen 要写出把它们传下去的类方法。
-- **gen 做什么。** Rails 通过 `method_missing` 响应 `UserMailer.welcome`；在这里由 `spin run gen` 把 `app/mailers` 当作文本读取，并写出 `gen/mailers.rb`：每个类的类方法 `UserMailer.welcome(...)` 和 `UserMailer.with(...)`、视图目录、布局、发件人，以及视图读取的实例变量。动作不能与 `Cybertrain::Mailer::Base` 的方法同名（`mail`、`params`、`attachments` 等；gen 会指出是哪一个）。邮件程序模块，例如生成的 `PasswordsMailer`，仍与以前一样加载。
+- **gen 做什么。** Rails 通过 `method_missing` 响应 `UserMailer.welcome`；在这里由 `spin run gen` 把 `app/mailers` 当作文本读取（[生成器读取什么](how-it-works.md#what-the-generator-reads)），并写出 `gen/mailers.rb`：每个类的类方法 `UserMailer.welcome(...)` 和 `UserMailer.with(...)`、视图目录、布局、发件人，以及视图读取的实例变量。动作不能与 `Cybertrain::Mailer::Base` 的方法同名（`mail`、`params`、`attachments` 等；gen 会指出是哪一个）。邮件程序模块，例如生成的 `PasswordsMailer`，仍与以前一样加载。
 
 ### 附件
 

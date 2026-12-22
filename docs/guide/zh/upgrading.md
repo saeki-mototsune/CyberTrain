@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 15b5c6b41865358fb5b95e17508d51a0c941aa24f4065da6774ea72f7aa3319b
+source_sha256: 1f6927c8f5a9db4161bfc7ff26780cabec4112d045a1b0e4c77fd466db98e6fb
 ---
 # 升级
 
@@ -183,6 +183,18 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
 ```
 
 关闭部分更新时（`Cybertrain::Model.partial_updates = false`），`save` 也不再替换这样的单元格；在不是对象的 json 文本上写入 `store_accessor` 的键会被拒绝，而 0.6 会替换该文本。
+
+### 从 0.6：gen 拒绝的声明
+
+`spin run gen` 现在遇到读不懂的声明会停下，并给出文件和行号；0.6 默默跳过了其中许多声明，于是回调、scope 或关联在 `gen/` 中缺失。消息会说明应该怎么写，接受的写法见[生成器读取什么](how-it-works.md#what-the-generator-reads)。应用中最可能出现的有：
+
+- 用 String、常量或 `%i[...]` 写的名称（`helper_method "page"`）；
+- `;` 之后的第二个声明，或 `each` 块里的声明；
+- 对 concern 写的 `include(Gate)` 或 `include Gate if ...`，以及 concern 中的 `included { ... }` 和 `module ClassMethods`；
+- 同一个文件中带有声明的第二个控制器、组件或模型，以及放在 `app/models` 下级目录中带有声明的模型；
+- 位于缩进与开始行不一致的 `end` 之后的声明。
+
+0.6 丢掉的声明，改写成 gen 能读取的形式后就会生效：请查看 `gen/` 的差异。有两处读取方式的变化没有消息：String、注释或 heredoc 里的 `@x = 1` 不再是视图变量，而 `@a, (@b, @c) = ...` 中的每个变量现在都是。
 
 ## 从 0.5 到 0.6
 

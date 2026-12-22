@@ -1,6 +1,6 @@
 ---
 description: "Задачи и эксплуатация CyberTrain: повторы, задачи every и cron, страница задач, процессы worker и feeds, кэш, консоль, задачи Rake, резервные копии, healthcheck."
-source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
+source_sha256: 26ae6e380023f631283bcaaffe46711c4ac83d6b84d25d8653da6be1a4330706
 ---
 # Фоновая работа и эксплуатация
 
@@ -91,11 +91,11 @@ Cybertrain::Mailer::TimeoutError:60:5` пишет файл класса и те�
   rescue, и возвращает `nil`: как раз то, что нужно тесту.
 - **Тело класса.** Каждый класс задачи определяет `perform(args)`
   (генератор отвергает класс, который его не определяет и не наследует).
-  `retry_on`, `discard_on` и `limits_concurrency` читаются как текст, по
+  `retry_on`, `discard_on` и `limits_concurrency` читаются как текст ([Что читает генератор](how-it-works.md#what-the-generator-reads)), по
   одному на строку, с литеральными значениями (Integer или
   `:polynomially_longer` для `wait:`, Integer для `attempts:` и `to:`,
-  String в кавычках для `key:`); блок, лямбда, `5.minutes`, запись через
-  `=>` или комментарий в конце строки останавливают `spin run gen` с
+  String в кавычках для `key:`); блок, лямбда, `5.minutes` или запись через
+  `=>` останавливают `spin run gen` с
   указанием файла, строки и того, что написать вместо этого.
 - **Какие классы исключений.** `retry_on` или `discard_on` называет класс,
   который программа определяет до задачи: класс ядра (`ArgumentError`,

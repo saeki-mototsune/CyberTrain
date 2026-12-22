@@ -492,7 +492,7 @@ end
 Article.recent.since(Time.now - 86_400).limit(5).to_a
 ```
 
-The generator reads each `scope` line as text and copies the lambda's
+The generator reads each `scope` line as text ([What the generator reads](how-it-works.md#what-the-generator-reads)) and copies the lambda's
 parameters and body into a method of the model's relation (`def since(time) =
 (where("created_at > ?", time))`) and a class method that delegates to it, so
 scopes chain like any query. Nothing is evaluated at generation time: a body
@@ -500,7 +500,7 @@ that names something the relation lacks fails when Spinel compiles
 `gen/models`, at the generated line.
 
 A scope is one line at class level: a `->` lambda with plain or defaulted
-positional parameters, nothing after its closing `}` (not even a comment),
+positional parameters, nothing after its closing `}` but a comment,
 and no parentheses or commas in a default value. A scope named like a column,
 another scope, a query method (`where`, `count`, `first`) or an `Object`
 method (`hash`, `then`, `raise`) stops the generator with the file, line and
@@ -1260,9 +1260,53 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
-Offset pagination only: `page` takes a
-page number and `per:`, with no keyset (`after: id`) form. The scaffold's
-index view lists every record; add the three lines above to page it.
+The scaffold's index view lists every record; add the three lines above to
+page it.
+
+### Keyset pagination
+
+`page` makes the database read and throw away every row before the page, so
+page 5000 of a large table is slow, and a row inserted between two requests
+moves the others: a reader sees one twice. `keyset_page` instead asks for
+the rows after the last one shown:
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **Which one.** Use `page` for numbered pages of a list of ordinary size. Use
+  `keyset_page` for a large or fast-growing table, a feed, or an API's
+  cursor: every page costs what the first one does, and rows inserted or
+  deleted between two requests neither repeat nor hide another. It only goes
+  forward and has no page number.
+- **The page.** `keyset_page(after: "", per: 50)` narrows the relation to one
+  page, as `page` does (call it last; `per` is 1 to 1000), and returns a
+  `Cybertrain::KeysetPage`: `per`, `next?`, `next_cursor` (what `after:` takes
+  for the next page, `""` on the last one) and `first?`. `after:` nil or `""`
+  is the first page. `paginate @page, articles_path` renders a "First" link,
+  except on the first page, and an "Older" link with `after=`, keeping the
+  rest of the query string.
+- **The order.** The relation's own columns, each ascending or descending
+  (`order("views DESC, title")`), by id when there is none. The id is added
+  as the last column, in the direction of the one before it, so rows with
+  equal values keep one order across pages. NULL comes before every value, in
+  both databases. An `order_sql`, and a json, binary or encrypted column, is
+  an `ArgumentError`. A join that repeats a row needs `distinct`.
+- **The index.** Add one on the order's columns, after the columns `where`
+  compares: `add_index :articles, [:user_id, :created_at]` for
+  `where(user_id: id).order("created_at DESC")`. The id need not be in it.
+- **The cursor.** For an order by id alone it is the id, so `?after=42` works.
+  For any other order it is a text that holds the last row's values of the
+  order's columns and its id, so it still works once that row is deleted. It
+  is encoded, not signed or encrypted: do not order by a column whose values
+  the client may not see, nor by long text, which makes a long URL.
+- **A bad cursor.** One that does not decode, or was made for another order,
+  raises `Cybertrain::CursorInvalid`, answered 400; so a link that changes the
+  sort must drop `after`.
 
 ## Transactions
 

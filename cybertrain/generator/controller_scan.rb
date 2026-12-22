@@ -1,4 +1,5 @@
 require "cybertrain/generator/source_text"
+require "cybertrain/generator/source_view"
 require "cybertrain/generator/inflector"
 require "cybertrain/generator/helper_scan"
 require "cybertrain/generator/concern_scan"
@@ -45,7 +46,7 @@ module Cybertrain
       attr_reader :file, :class_name, :superclass_name, :ivars, :callbacks,
                   :includes, :include_positions, :rescue_positions, :include_lines,
                   :method_names, :module_prefix, :helper_methods, :defs, :def_errors, :layouts,
-                  :rate_limit_refs
+                  :rate_limit_refs, :unread_includes
 
       # includes: the module names of the class's `include` lines, in the
       # order Ruby includes them (`include A, B` includes B first, so B's
@@ -64,6 +65,8 @@ module Cybertrain
       # that def is refused with it. layouts: a LayoutDecl per `layout`
       # line of the class, in order. rate_limit_refs: a RateLimitRef per
       # method its `rate_limit` lines name with by:, with:, if: or unless:.
+      # unread_includes: "LINE CODE" per `include` of another shape
+      # (`include(A)`, one over two lines), refused when it names a concern.
       def initialize(file, class_name, superclass_name, ivars, callbacks,
                      includes = Array.new(0) { "" }, include_positions = Array.new(0) { 0 },
                      rescue_positions = Array.new(0) { 0 }, include_lines = Array.new(0) { 0 },
@@ -84,6 +87,7 @@ module Cybertrain
         @def_errors = Array.new(0) { "" }
         @layouts = ControllerScan.no_layout_decls
         @rate_limit_refs = ControllerScan.no_rate_limit_refs
+        @unread_includes = Array.new(0) { "" }
       end
 
       # A superclass written bare inside a module, once every controller is
@@ -94,13 +98,13 @@ module Cybertrain
       end
     end
 
-    # Reads app/controllers/*.rb line by line (no parsing, design D4): the
-    # `class X < Y` line, every `@name =` / `@name ||=` assignment (and each
-    # ivar target of a statement-level `@a, b, *@c = ...`), and the symbol
-    # names given to before_action/after_action/around_action and
-    # `rescue_from ..., with:`. Being lexical, it misses nested
-    # destructuring (`@a, (@b, @c) = ...`) and does not skip string
-    # contents ("@x = 1" inside a literal counts as an assignment).
+    # Reads app/controllers/*.rb line by line (no parsing, design D4), as
+    # SourceView gives them (no comments, no heredoc bodies): the `class X <
+    # Y` line, every instance variable the code assigns (ivar_names), and
+    # the symbol names given to before_action/after_action/around_action
+    # and `rescue_from ..., with:`. A declaration may run over several
+    # lines; one gen cannot read, or would not see, is refused with its
+    # file and line (D190; the grammar is in docs/guide/how-it-works.md).
     #
     # It also follows `module A` / `module A::B` lines, each closed by the
     # `end` at its own indentation, so `module Admin` around `class
@@ -109,9 +113,13 @@ module Cybertrain
     # class's `include` lines (concerns), its `helper_method`
     # lines and instance `def`s.
     module ControllerScan
-      CLASS_LINE = /\A\s*class\s+([A-Z][\w:]*)\s*<\s*([A-Z][\w:]*)/
+      CLASS_LINE = /\A\s*class\s+([A-Z][\w:]*)\s*<\s*((?:::)?[A-Z][\w:]*)/
       MODULE_LINE = /\A\s*module\s+([A-Z][\w:]*)\s*(?:#.*)?\z/
       INCLUDE_LINE = /\A\s*include\s+([A-Z][\w:]*(?:\s*,\s*[A-Z][\w:]*)*)\s*(?:#.*)?\z/
+      # The macros whose arguments gen reads.
+      MACROS = %w[before_action after_action around_action rescue_from helper_method layout rate_limit].freeze
+      # A method's definition with its visibility before it.
+      VISIBILITY = /\A(?:private|protected|public)\s+(?=def\s)/
       # A line opening a method, `private def x` too.
       DEF_OPEN = /\A(?:(?:private|protected|public)\s+)?def\s/
       DEF_NAME = /\A\s*def\s+(?!self\.)([a-z_]\w*[?!]?)/
@@ -126,14 +134,21 @@ module Cybertrain
       RATE_LIMIT_UNLESS = /(?:\A|[\s,(])unless:\s*/
       RATE_LIMIT_SYMBOL = /\A:([a-z_]\w*[?!]?)/
       RATE_LIMIT_NIL = /\Anil\b/
-      # "@post =", "@post ||=", "@count +=" but not "@post ==", "@@count =" or "@post.title =".
-      IVAR_ASSIGN = /(?:\A|[^@\w])@([a-z_]\w*)\s*(?:\|\||&&|\+|-|\*)?=(?![=~>])/
-      # "@a, @b = 1, 2" / "first, @c, *@rest = list" at the start of a statement.
-      MULTI_ASSIGN = /\A\s*((?:\*?@?[a-z_]\w*\s*,\s*)+\*?@?[a-z_]\w*)\s*=(?![=~>])/
-      IVAR_NAME = /@([a-z_]\w*)/
+      IVAR_TARGET = /\A@([a-z_]\w*)\z/
+      # The variable right before an assignment's operator, `x.y && @a`.
+      LAST_IVAR = /(?:\A|[^@\w])@([a-z_]\w*)\z/
+      # `rescue Foo => @error`, `for @x in list`.
+      RESCUE_IVAR = /\brescue\b[^;]*=>\s*@([a-z_]\w*)/
+      FOR_IVAR = /\A\s*for\s+@([a-z_]\w*)\s+in\b/
+      # What may stand before the first target of `@a, @b = ...`.
+      STATEMENT_WORDS = %w[if elsif unless while until when then do else begin ensure and or not in case].freeze
       CALLBACK_CALL = /\A\s*(?:before_action|after_action|around_action)\b\s*\(?\s*/
-      SYMBOL_ARG = /\A:(\w+[?!]?)\s*,?\s*/
-      RESCUE_WITH = /\A\s*rescue_from\b.*\bwith:\s*:(\w+[?!]?)/
+      # A Symbol argument; `:only => ...` is an option.
+      SYMBOL_ARG = /\A:([A-Za-z_]\w*[?!]?)(?!\w)(?!\s*=>)\s*,?\s*/
+      RESCUE_WITH = /\A\s*rescue_from\b.*(?:\bwith:\s*|:with\s*=>\s*):(\w+[?!]?)/
+      # What may follow a callback's names: an option, a splatted Hash, a
+      # block, a modifier.
+      AFTER_NAMES = /\A(?:\)|\{|do\b|&|\*\*|if\b|unless\b|[a-z_]\w*:(?!:)|:[a-z_]\w*\s*=>|\z)/
       HELPER_METHOD_CALL = /\A\s*helper_method\b\s*\(?\s*/
       # `layout` followed by the start of an argument: `(`, a quote, `:`,
       # `false` or `nil`, or one gen refuses (a lambda, a constant). A local
@@ -177,7 +192,10 @@ module Cybertrain
         def_errors = Array.new(0) { "" }
         layouts = ControllerScan.no_layout_decls
         rate_limit_refs = ControllerScan.no_rate_limit_refs
-        lines = source.lines
+        unread_includes = Array.new(0) { "" }
+        view = SourceView.of(app_path(file), source)
+        lines = view.lines
+        chosen = 0
         # The open modules (full names) and their indentation.
         modules = Array.new(0) { "" }
         module_indents = Array.new(0) { 0 }
@@ -188,10 +206,10 @@ module Cybertrain
         callbacks_above = 0
         rescues_above = 0
         number = 0
-        source.each_line do |line|
+        lines.each do |line|
           number += 1
           stripped = line.strip
-          next if stripped.start_with?("#")
+          next if stripped == ""
 
           indent = SourceText.indent_of(line)
           if class_indent >= 0 && indent <= class_indent && SourceText.closing_end?(stripped)
@@ -218,6 +236,7 @@ module Cybertrain
             full = outer == "" ? m[1].to_s : "#{outer}::#{m[1]}"
             if class_name == "" || full.split("::").last == expected
               class_name = full
+              chosen = number
               superclass_name = m[2].to_s
               prefix = outer
               includes = Array.new(0) { "" }
@@ -230,12 +249,14 @@ module Cybertrain
               def_errors = Array.new(0) { "" }
               layouts = ControllerScan.no_layout_decls
               rate_limit_refs = ControllerScan.no_rate_limit_refs
+              unread_includes = Array.new(0) { "" }
               callbacks_above = 0
               rescues_above = 0
               class_indent = indent unless stripped.include?(";")
               def_indent = -1
             end
           elsif class_indent >= 0
+            refuse_unread(file, view, number, def_indent)
             callbacks_above += 1 if line.match?(CALLBACK_DECLARATION)
             rescues_above += 1 if line.match?(RESCUE_DECLARATION)
             im = line.match(INCLUDE_LINE)
@@ -247,13 +268,17 @@ module Cybertrain
                 rescue_positions << rescues_above
                 include_lines << number
               end
+            elsif Unread.include_line?(view.codes[number - 1].to_s.strip)
+              unread_includes << "#{number} #{view.code_of(number - 1, view.statement_end(number - 1))}"
             end
-            dm = line.match(DEF_NAME)
+            dm = stripped.sub(VISIBILITY, "").match(DEF_NAME)
             if dm
               method_names << dm[1].to_s
               defs << def_at(file, lines, number, def_errors)
             end
-            helper_method_names(line).each { |n| helper_methods << n unless helper_methods.include?(n) }
+            helper_method_names(statement_at(view, number)).each do |n|
+              helper_methods << n unless helper_methods.include?(n)
+            end
             rate_limit_refs_at(file, lines, number).each do |ref|
               rate_limit_refs << ref
               n = ref.rate_limit_method
@@ -266,15 +291,16 @@ module Cybertrain
             elsif stripped.match?(DEF_OPEN)
               def_indent = indent unless one_line_def?(lines, number)
             else
-              decl = layout_decl(file, number, line)
+              decl = layout_decl(file, number, statement_at(view, number))
               layouts << decl unless decl.nil?
             end
           end
-          ivar_names(line).each { |n| ivars << n unless ivars.include?(n) }
-          callback_names(line).each { |n| callbacks << n unless callbacks.include?(n) }
+          ivar_names(view.assignment_code(number - 1)).each { |n| ivars << n unless ivars.include?(n) }
+          callback_names(statement_at(view, number)).each { |n| callbacks << n unless callbacks.include?(n) }
         end
         return nil if class_name == ""
 
+        refuse_outside(file, view, chosen)
         info = ControllerInfo.new(file, class_name, superclass_name, ivars, callbacks, includes, include_positions,
                                   rescue_positions, include_lines, method_names, prefix)
         helper_methods.each { |n| info.helper_methods << n }
@@ -282,7 +308,17 @@ module Cybertrain
         def_errors.each { |e| info.def_errors << e }
         layouts.each { |d| info.layouts << d }
         rate_limit_refs.each { |r| info.rate_limit_refs << r }
+        unread_includes.each { |t| info.unread_includes << t }
         info
+      end
+
+      # The statement on line `number` (1-based) of `view`, whole: a
+      # declaration's lines joined, any other line as it is.
+      def self.statement_at(view, number)
+        line = view.lines[number - 1].to_s
+        return line if Unread.macro_at(view.codes[number - 1].to_s.strip, MACROS) == ""
+
+        view.text_of(number - 1, view.statement_end(number - 1))
       end
 
       # The HelperDef of the `def` on line `number` (1-based) of `lines`,
@@ -291,7 +327,7 @@ module Cybertrain
       # (a `*rest` or `...` parameter), and HelperScan's message appended to
       # errors ("" when it read them).
       def self.def_at(file, lines, number, errors)
-        text = lines[number - 1].to_s.strip
+        text = lines[number - 1].to_s.strip.sub(VISIBILITY, "")
         j = number
         while HelperScan.open_parens(text) > 0 && j < lines.size
           text = "#{text} #{lines[j].to_s.strip}"
@@ -361,7 +397,7 @@ module Cybertrain
           j += 1
         end
         place = "#{app_path(file)}:#{number}"
-        text = blank_quoted(text)
+        text = SourceText.blank_quoted(text)
         by = rate_limit_option_value(place, text, RATE_LIMIT_BY, "by")
         refs << RateLimitRef.new("by", by, place) unless by.empty? || by == "client_ip" || by == "remote_addr"
         with = rate_limit_option_value(place, text, RATE_LIMIT_WITH, "with")
@@ -390,38 +426,7 @@ module Cybertrain
         s[1].to_s
       end
 
-      # `text` with the inside of each quoted String ("..." or '...')
-      # blanked to spaces, the quotes kept, so an option's name inside a
-      # String is not read as the option. A backslash escapes the next
-      # byte.
-      def self.blank_quoted(text)
-        src = text.to_s # a fresh String for the byte scan (NOTES rule 62)
-        out = +""
-        quote = 0
-        escaped = false
-        i = 0
-        n = src.bytesize
-        while i < n
-          b = src.getbyte(i).to_i
-          if quote == 0
-            quote = b if b == 34 || b == 39
-            out << src.byteslice(i, 1).to_s
-          elsif escaped
-            escaped = false
-            out << " "
-          elsif b == 92
-            escaped = true
-            out << " "
-          elsif b == quote
-            quote = 0
-            out << src.byteslice(i, 1).to_s
-          else
-            out << " "
-          end
-          i += 1
-        end
-        out
-      end
+      def self.blank_quoted(text) = SourceText.blank_quoted(text)
 
       # The LayoutDecl of a `layout` line (line `number` of `file`); nil for
       # any other line. Raises ArgumentError, naming the line, for a
@@ -483,7 +488,11 @@ module Cybertrain
         infos.each do |info|
           prefix = info.module_prefix
           name = info.superclass_name
-          next if prefix == "" || name.start_with?("::")
+          if name.start_with?("::")
+            info.resolve_superclass(name[2, name.size - 2].to_s)
+            next
+          end
+          next if prefix == ""
 
           parts = prefix.split("::")
           while parts.size > 0
@@ -521,26 +530,262 @@ module Cybertrain
         i.nil? ? file : file[i + 1, file.size - i - 1].to_s
       end
 
-      # Assigned ivar names in source order, statement by statement.
-      def self.ivar_names(line)
-        names = []
-        line.split(";").each do |statement|
-          multi = statement.match(MULTI_ASSIGN)
-          if multi
-            targets = multi[1].to_s
-            pos = 0
-            while (t = targets.match(IVAR_NAME, pos))
-              names << t[1].to_s
-              pos = t.end(0)
-            end
+      # The instance variables a line of code (SourceView#codes, or
+      # assignment_code for targets continued over lines) assigns, in order:
+      # `@x = `, `@x ||= ` and the other operators, every target of `@a,
+      # (@b, *@c), d.e = ...`, `rescue Foo => @x` and `for @x in`.
+      def self.ivar_names(code)
+        names = Array.new(0) { "" }
+        return names unless code.include?("@")
+
+        m = code.match(FOR_IVAR)
+        names << m[1].to_s if m
+        m = code.match(RESCUE_IVAR)
+        names << m[1].to_s if m
+        i = 0
+        while i < code.size
+          if code[i, 1] != "="
+            i += 1
+            next
           end
-          pos = 0
-          while (m = statement.match(IVAR_ASSIGN, pos))
-            names << m[1].to_s
-            pos = m.end(0)
+          nxt = code[i + 1, 1].to_s
+          if nxt == "=" || nxt == "~" || nxt == ">"
+            # ==, ===, =~, =>
+            i += code[i, 3] == "===" ? 3 : 2
+            next
+          end
+          left = i.zero? ? "" : code[0, i].to_s
+          i += 1
+          prev = left == "" ? "" : left[left.size - 1, 1].to_s
+          shift = left.end_with?("<<") || left.end_with?(">>")
+          next if prev == "!" || ((prev == "<" || prev == ">") && !shift)
+
+          if shift || left.end_with?("||") || left.end_with?("&&") || left.end_with?("**")
+            last_ivar(left[0, left.size - 2].to_s.rstrip, names)
+          elsif prev != "" && "+-*/%|&^".include?(prev)
+            last_ivar(left[0, left.size - 1].to_s.rstrip, names)
+          else
+            targets(left.rstrip, names)
           end
         end
         names
+      end
+
+      # Adds the variable `left` ends with, if it ends with one.
+      def self.last_ivar(left, names)
+        m = left.match(LAST_IVAR)
+        names << m[1].to_s if m
+        nil
+      end
+
+      # Adds the variables `left = ...` assigns: every target of a multiple
+      # assignment, the last word of anything else (`foo(@a, @b = 1)`).
+      def self.targets(left, names)
+        parts = HelperScan.split_params(target_list(left))
+        if parts.size == 1 && !parts[0].to_s.strip.start_with?("(") && !parts[0].to_s.strip.start_with?("*")
+          last_ivar(left, names)
+          return nil
+        end
+        parts.each_with_index do |raw, k|
+          next if target?(raw.strip) || (raw.strip == "" && k > 0 && k == parts.size - 1)
+
+          last_ivar(left, names)
+          return nil
+        end
+        parts.each { |raw| target_names(raw.strip, names) }
+        nil
+      end
+
+      # The text after which `left` can only be the targets of a multiple
+      # assignment, "" when they are something else's (an argument list, an
+      # Array, the value of another assignment).
+      def self.target_list(left)
+        depth = 0
+        k = left.size - 1
+        while k >= 0
+          ch = left[k, 1].to_s
+          if ch == ")" || ch == "]" || ch == "}"
+            depth += 1
+          elsif depth > 0
+            depth -= 1 if ch == "(" || ch == "[" || ch == "{"
+          elsif ch == "=" || ch == "["
+            return ""
+          elsif ch == "("
+            return "" unless group?(left[0, k].to_s)
+
+            break
+          elsif ch == "{" || ch == ";" || ch == "|"
+            break
+          end
+          k -= 1
+        end
+        text = left[k + 1, left.size - k - 1].to_s
+        [" then ", " do "].each do |word|
+          at = text.rindex(word)
+          text = text[at + word.size, text.size - at - word.size].to_s unless at.nil?
+        end
+        text = text.strip
+        word = SourceText.word_at(text, 0)
+        while STATEMENT_WORDS.include?(word) && text[word.size, 1] == " "
+          text = text[word.size, text.size - word.size].to_s.strip
+          word = SourceText.word_at(text, 0)
+        end
+        text
+      end
+
+      # Whether a `(` after `before` groups, rather than opening a call's
+      # arguments: `if (@a, @b = x)`, not `foo(@a, b = 1)`.
+      def self.group?(before)
+        text = before.rstrip
+        return true if text == ""
+
+        last = text[text.size - 1, 1].to_s
+        return false if last == ")" || last == "]" || last == "}" || last == "?"
+        # `save!(@a, b = 1)` is a call; `!(@a, @b = x)` groups.
+        bang = last == "!" && text.size == before.size && text.size > 1
+        return false if bang && SourceText.word_char?(text[text.size - 2, 1].to_s)
+        return true unless SourceText.word_char?(last)
+        return false if text.size == before.size
+
+        k = text.size
+        k -= 1 while k > 0 && SourceText.word_char?(text[k - 1, 1].to_s)
+        STATEMENT_WORDS.include?(text[k, text.size - k].to_s)
+      end
+
+      # Whether `text` can be a target: `@a`, `b`, `*c`, `(d, e)`, `f.g`,
+      # `h[:i]`; not `foo @a` (a call's argument).
+      def self.target?(text)
+        body = text.start_with?("*") ? text[1, text.size - 1].to_s.strip : text
+        return text == "*" if body == ""
+
+        first = body[0, 1].to_s
+        return false unless first == "@" || first == "$" || first == "(" || first == ":" || SourceText.word_char?(first)
+
+        depth = 0
+        body.each_char do |ch|
+          depth += 1 if ch == "(" || ch == "[" || ch == "{"
+          depth -= 1 if ch == ")" || ch == "]" || ch == "}"
+          return false if depth == 0 && ch == " "
+        end
+        true
+      end
+
+      # Adds the variables of one target, those of a nested list included.
+      def self.target_names(text, names)
+        body = text.start_with?("*") ? text[1, text.size - 1].to_s.strip : text
+        if body.start_with?("(") && body.end_with?(")")
+          HelperScan.split_params(body[1, body.size - 2].to_s).each { |raw| target_names(raw.strip, names) }
+          return nil
+        end
+        m = body.match(IVAR_TARGET)
+        names << m[1].to_s if m
+        nil
+      end
+
+      # Why gen cannot read the declaration `text` (one statement of a
+      # class body, `code` its code) that calls `macro`, "" when it can.
+      # rate_limit and layout have readers of their own.
+      def self.unread_text(macro, text, code)
+        case macro
+        when "before_action", "after_action", "around_action"
+          rest = after_symbols(text[macro.size, text.size - macro.size].to_s)
+          return "" if rest.match?(AFTER_NAMES)
+
+          "#{macro} takes a method's name as a Symbol, or a block: #{macro} :name, only: [:show]"
+        when "rescue_from"
+          return "" if text.match?(RESCUE_WITH) || code.include?("{") || code.include?("&") || code.include?(" do")
+
+          "rescue_from takes a class and a method's name as a Symbol, or a block: rescue_from Klass, with: :name"
+        when "helper_method"
+          rest = after_symbols(text[macro.size, text.size - macro.size].to_s)
+          return "" if rest == "" || rest == ")" || rest.start_with?("if ") || rest.start_with?("unless ")
+
+          "helper_method takes the methods' names as Symbols: helper_method :name, :other"
+        when "layout" then LAYOUT_UNREADABLE
+        else ""
+        end
+      end
+
+      # What follows the Symbol arguments at the start of `args`.
+      def self.after_symbols(args)
+        rest = args.strip
+        rest = rest[1, rest.size - 1].to_s.lstrip if rest.start_with?("(")
+        count = 0
+        while (s = rest.match(SYMBOL_ARG))
+          count += 1
+          comma = s[0].to_s.include?(",")
+          rest = rest[s.end(0), rest.size - s.end(0)].to_s
+          break unless comma
+        end
+        rest
+      end
+
+      # Raises ArgumentError for a declaration of the class body that would
+      # be lost (Unread): line `number` (1-based) of `view`, inside a method
+      # when def_indent is its indentation, not -1.
+      def self.refuse_unread(file, view, number, def_indent)
+        line = view.codes[number - 1].to_s
+        code = line.strip
+        macro = Unread.macro_at(code, MACROS)
+        why = ""
+        if def_indent >= 0
+          return nil if macro == "" || SourceText.indent_of(line) > def_indent
+
+          why = Unread.swallowed_text(macro)
+        else
+          last = view.statement_end(number - 1)
+          whole = view.code_of(number - 1, last)
+          hidden = Unread.hidden_macro(whole, MACROS, macro == "")
+          if hidden != ""
+            why = Unread.hidden_text(hidden)
+          elsif macro != ""
+            text = view.text_of(number - 1, last)
+            why = unread_text(macro, text, whole) unless macro == "layout" && text.match?(LAYOUT_CALL)
+          end
+        end
+        return nil if why == ""
+
+        msg = "#{app_path(file)}:#{number}: #{why}"
+        raise ArgumentError, msg
+      end
+
+      # Raises ArgumentError for what a file holds outside the controller
+      # class gen reads, on line `chosen`: a declaration outside every
+      # class, one on a `class` line, another controller that needs gen.
+      def self.refuse_outside(file, view, chosen)
+        spans = Unread.class_spans(view)
+        at = Unread.outside_line(view, MACROS, spans)
+        why = at == 0 ? "" : Unread.outside_text(Unread.macro_at(view.codes[at - 1].to_s.strip, MACROS))
+        spans.each do |span|
+          next unless why == ""
+          next unless span.span_first == chosen || span.span_super.end_with?("Controller") ||
+                      (span.span_super != "" && span.span_name.end_with?("Controller"))
+
+          at = span.span_first
+          hidden = Unread.hidden_macro(view.codes[at - 1].to_s.strip, MACROS, false)
+          if hidden != ""
+            why = Unread.hidden_text(hidden)
+          elsif at != chosen && controller_needs_gen?(view, span)
+            why = "gen reads one controller a file; move #{span.span_name} to a file named after it"
+          end
+        end
+        return nil if why == ""
+
+        msg = "#{app_path(file)}:#{at}: #{why}"
+        raise ArgumentError, msg
+      end
+
+      # Whether the class of `span` has what gen/controllers.rb is written
+      # from: a declaration or an instance variable.
+      def self.controller_needs_gen?(view, span)
+        i = span.span_first
+        while i < span.span_last
+          return true if Unread.macro_at(view.codes[i].to_s.strip, MACROS) != ""
+          return true unless ivar_names(view.assignment_code(i)).empty?
+
+          i += 1
+        end
+        false
       end
 
       def self.callback_names(line)

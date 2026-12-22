@@ -86,10 +86,10 @@ writes a class file and a test for it.
   no retry policy and no rescue, and returns `nil`: a test's shape.
 - **The class body.** Every job class defines `perform(args)` (the generator
   refuses one that neither defines nor inherits it). `retry_on`,
-  `discard_on` and `limits_concurrency` are read as text, one per line with
+  `discard_on` and `limits_concurrency` are read as text ([What the generator reads](how-it-works.md#what-the-generator-reads)), one per line with
   literal values (an Integer or `:polynomially_longer` for `wait:`, an
   Integer for `attempts:` and `to:`, a quoted String for `key:`); a block,
-  a lambda, `5.minutes`, a hashrocket or a trailing comment stops `spin run
+  a lambda, `5.minutes` or a hashrocket stops `spin run
   gen` with the file, the line and what to write instead.
 - **Which exception classes.** A `retry_on` or `discard_on` names a class
   the program defines before the job: a core class (`ArgumentError`,

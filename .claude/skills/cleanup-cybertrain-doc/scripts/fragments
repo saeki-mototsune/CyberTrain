@@ -1,0 +1,124 @@
+#!/usr/bin/env ruby
+# Splits one large Markdown document into fragment files that agents can
+# rewrite side by side, and joins them back. docs/design.md is about 1 MB and
+# docs/spinel-feedback.md about 400 KB: neither fits in one agent's context,
+# and two agents cannot edit one file at once.
+#
+#   fragments split FILE DIR [--max-bytes N]
+#       Writes DIR/NNN-<slug>.md and DIR/manifest.json, and prints the
+#       manifest. A fragment starts at every "## " heading; inside a section
+#       it also starts at a "### " heading once the fragment so far would
+#       pass N bytes (default 40000). Text before the first "## " is fragment
+#       000. Joining the untouched fragments gives FILE back byte for byte
+#       (split checks this before it returns).
+#
+#   fragments join DIR FILE
+#       Writes FILE from the fragments in DIR, in name order. An empty or
+#       missing fragment is skipped (that is how a section is deleted), runs
+#       of blank lines at a seam are collapsed to one, and the file ends with
+#       one newline.
+#
+#   fragments args DIR        the workflow's args for a split directory
+#   fragments headings FILE   the "### D<n>." entries deleted since HEAD
+#
+# Standard library only. Headings inside fenced code blocks are not split on.
+
+Encoding.default_external = Encoding::UTF_8 # the sandboxed shell's locale is C
+
+require "json"
+require "fileutils"
+
+def slug(heading)
+  s = heading.sub(/\A#+\s*/, "").downcase.gsub(/[^a-z0-9]+/, "-").gsub(/\A-|-\z/, "")
+  s.empty? ? "untitled" : s[0, 40].sub(/-\z/, "")
+end
+
+def split(file, dir, max_bytes)
+  text = File.read(file)
+  abort "#{dir} exists and is not empty" if Dir.exist?(dir) && !Dir.empty?(dir)
+  FileUtils.mkdir_p(dir)
+
+  fragments = [{ heading: "(preamble)", section: "(preamble)", lines: [] }]
+  in_fence = false
+  section = "(preamble)"
+  text.each_line do |line|
+    in_fence = !in_fence if line.start_with?("```")
+    cur = fragments.last
+    if !in_fence && line.start_with?("## ")
+      section = line.chomp
+      fragments << { heading: section, section: section, lines: [] }
+    elsif !in_fence && line.start_with?("### ") && cur[:lines].sum(&:bytesize) >= max_bytes
+      fragments << { heading: line.chomp, section: section, lines: [] }
+    end
+    fragments.last[:lines] << line
+  end
+  fragments.reject! { |f| f[:lines].empty? }
+
+  manifest = fragments.each_with_index.map do |f, i|
+    name = format("%03d-%s.md", i, slug(f[:heading]))
+    body = f[:lines].join
+    File.write(File.join(dir, name), body)
+    heads = f[:lines].grep(/\A###? /).map(&:chomp)
+    {
+      file: name,
+      section: f[:section].sub(/\A## /, ""),
+      first: heads.first.to_s.sub(/\A#+ /, ""),
+      last: heads.last.to_s.sub(/\A#+ /, ""),
+      headings: heads.size,
+      bytes: body.bytesize
+    }
+  end
+  joined = manifest.map { |m| File.read(File.join(dir, m[:file])) }.join
+  abort "split is not lossless for #{file}" unless joined == text
+
+  out = { source: file, dir: File.expand_path(dir), fragments: manifest }
+  File.write(File.join(dir, "manifest.json"), JSON.pretty_generate(out) + "\n")
+  puts JSON.pretty_generate(out)
+end
+
+def join(dir, file)
+  names = Dir.children(dir).grep(/\A\d{3}-.*\.md\z/).sort
+  abort "no fragments in #{dir}" if names.empty?
+  parts = names.map { |n| File.read(File.join(dir, n)) }.reject { |p| p.strip.empty? }
+  abort "every fragment in #{dir} is empty" if parts.empty?
+  text = parts.map { |p| p.sub(/\A\n+/, "").sub(/\s+\z/, "") }.join("\n\n") + "\n"
+  File.write(file, text)
+  warn "#{file}: #{parts.size} of #{names.size} fragments, #{text.bytesize} bytes"
+end
+
+case ARGV.shift
+when "split"
+  max = 40_000
+  if (i = ARGV.index("--max-bytes"))
+    max = Integer(ARGV[i + 1])
+    ARGV.slice!(i, 2)
+  end
+  abort "usage: fragments split FILE DIR [--max-bytes N]" unless ARGV.size == 2
+  split(ARGV[0], ARGV[1], max)
+when "join"
+  abort "usage: fragments join DIR FILE" unless ARGV.size == 2
+  join(ARGV[0], ARGV[1])
+when "args"
+  # The workflow's args for a split directory, on one line: the directory
+  # and each fragment's file, section and first and last heading (cut short,
+  # since they only orient the agent).
+  abort "usage: fragments args DIR" unless ARGV.size == 1
+  m = JSON.parse(File.read(File.join(ARGV[0], "manifest.json")))
+  cut = ->(s) { s.length > 60 ? "#{s[0, 57]}..." : s }
+  puts JSON.generate(dir: m["dir"], fragments: m["fragments"].map do |f|
+    { file: f["file"], section: cut.(f["section"]), first: cut.(f["first"]), last: cut.(f["last"]) }
+  end)
+when "headings"
+  # The "### D<n>." entries FILE had at HEAD and has no more, and any it has
+  # gained: what the design track deleted, read from the file and not from
+  # the agents' reports.
+  abort "usage: fragments headings FILE" unless ARGV.size == 1
+  ids = ->(text) { text.scan(/^### (D\d+)\./).flatten.uniq }
+  before = ids.(`git show HEAD:#{ARGV[0]}`.force_encoding("UTF-8"))
+  after = ids.(File.read(ARGV[0]))
+  puts "entries: #{before.size} at HEAD, #{after.size} now"
+  puts "deleted: #{(before - after).join(' ')}"
+  puts "added (must be none): #{(after - before).join(' ')}"
+else
+  abort "usage: fragments split FILE DIR [--max-bytes N] | join DIR FILE | args DIR | headings FILE"
+end

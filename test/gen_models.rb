@@ -2967,8 +2967,6 @@ test "a scope that is not a one-line lambda raises" do
     "scope :recent",
     "scope(:recent, -> { order(\"id\") })",
     "scope :recent, -> { }",
-    "scope :recent, -> { order(\"id\") } # newest first",
-    "scope :recent, -> { order(\"id\") } # see {}",
     "scope :recent, -> { order(\"id\") }; scope :old, -> { order(\"id\") }",
     "scope :recent, -> { where(\"a = '}'\") } }",
     "scope :recent, -> { where(x: { a: 1 }) ",
@@ -2982,6 +2980,9 @@ test "a scope that is not a one-line lambda raises" do
   ].each do |line|
     assert_equal ONE_LINE_MESSAGE, scope_error(line)
   end
+  # A comment is no part of the line (D190).
+  source = "class Post\n  scope :recent, -> { order(\"id\") } # see {}\nend\n"
+  assert_equal "order(\"id\")", Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).scopes[0].body
 end
 
 test "a scope named like a Relation method raises" do
@@ -3184,7 +3185,6 @@ test "an association line that is not one line of literal options raises with th
     "has_many :comments," => "has_many",
     "has_many :comments, dependent:" => "has_many",
     "has_many :comments, class_name:, foreign_key: :x" => "has_many",
-    "has_many :comments, dependent: :destroy # newest first" => "has_many",
     "has_many :comments, class_name: KLASS" => "has_many",
     "has_many :comments, class_name: \"C\#{x}\"" => "has_many",
     "has_many :comments do" => "has_many",
@@ -3793,10 +3793,12 @@ end
 test "a validate line of any other shape raises" do
   shape = "app/models/post.rb:3: validate must be one line of method names and literal options: " \
           "validate :name, ..., on: :create, if: :method, unless: :method"
-  ["validate :check,", "validate :check, :other # why", "validate :check; validate :x", "validate(:check)",
+  ["validate :check,", "validate :check; validate :x", "validate(:check)",
    "validate :check, on:", "validate :1x"].each do |line|
     assert_equal shape, validation_error(line)
   end
+  source = "class Post\n  validate :check # why\n  def check = nil\nend\n"
+  assert_equal 1, Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb", source).custom_validations.size
   assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \
                "be called by name under Spinel)", validation_error("validate do |r| r.errors.add(:base, \"x\") end")
   assert_equal "app/models/post.rb:3: validate takes method names, not a block: validate :name (a block cannot " \

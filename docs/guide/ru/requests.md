@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: dffc6b6441f4b1bdc97a0385a70679ff9d2ef7e0adad0508f9e8e1870f43f690
+source_sha256: 462095faa6a1a9375447262912f4738e28ec2eacef45c14ac0d23079136795a0
 ---
 # Запросы
 
@@ -198,7 +198,7 @@ module AdminGate
 end
 ```
 
-Контроллер, в котором написано `include AdminGate`, получает то, что объявляет блок `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), на месте `include` и в порядке записи, а в его действиях работает `self.class.per_page`. Concerns могут включать concerns: gen разворачивает их в глубину, каждый один раз, и отклоняет цикл, называя его (`concern cycle: A includes B includes A`). `include A, B` включает B первым, как Ruby, поэтому блок `included` и колбэки B идут раньше, чем у A. `around_action` отклоняется (around-колбэков нет). Присваивания `@x =` в методах concern — переменные представления контроллера.
+Контроллер, в котором написано `include AdminGate`, получает то, что объявляет блок `included` (`before_action`, `skip_before_action`, `after_action`, `skip_after_action`, `http_basic_authenticate_with`, `helper_method`, `rate_limit`, `rescue_from`, `layout`), на месте `include` и в порядке записи, а в его действиях работает `self.class.per_page`. Concerns могут включать concerns: gen разворачивает их в глубину, каждый один раз, и отклоняет цикл, называя его (`concern cycle: A includes B includes A`). `include A, B` включает B первым, как Ruby, поэтому блок `included` и колбэки B идут раньше, чем у A. `around_action` отклоняется (around-колбэков нет). Присваивания `@x =` в методах concern — переменные представления контроллера. Формы записи, которые принимает gen, — в разделе [Что читает генератор](how-it-works.md#what-the-generator-reads).
 
 Spinel компилирует никогда не выполняемые блоки `included` и `class_methods`, поэтому gen разворачивает их сам: он записывает каждый concern в `gen/concerns/<путь под app/>`, опустошив эти два блока (файлы приложения загружают эти копии), а `gen/concerns.rb` заново открывает каждый включающий класс со вставленными объявлениями и переадресацией для каждого метода `class_methods`. Такой метод может называться так же, как метод экземпляра concern, включающего класса или его предков: переадресация — метод класса, а копия, которую записывает gen, не определяет для него метода экземпляра. `include` модуля, который не является concern (`include Comparable`, имя без файла под `app/*/concerns`), остаётся Ruby как есть, поэтому опечатка в имени concern — это `NameError` при загрузке приложения, а не сообщение gen. gen ищет имя так же, как Ruby, сначала в модулях самого класса, поэтому `include Gate` внутри `module Admin` подключает `Admin::Gate`. Имя, которое не приводит ни к одному concern, но оканчивается именем concern (`include Gate`, когда есть только `Admin::Gate`), останавливает gen: Ruby подключил бы другой модуль или выбросил бы исключение, и блок `included` этого concern потерялся бы.
 

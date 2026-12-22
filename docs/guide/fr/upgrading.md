@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 15b5c6b41865358fb5b95e17508d51a0c941aa24f4065da6774ea72f7aa3319b
+source_sha256: 1f6927c8f5a9db4161bfc7ff26780cabec4112d045a1b0e4c77fd466db98e6fb
 ---
 # Mise à jour
 
@@ -227,6 +227,30 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
 sont désactivées (`Cybertrain::Model.partial_updates = false`), et écrire une
 clé `store_accessor` par-dessus un texte json qui n’est pas un objet est
 refusé&nbsp;; 0.6 remplaçait le texte.
+
+### Depuis 0.6&nbsp;: les déclarations que gen refuse
+
+`spin run gen` s’arrête désormais, avec le fichier et la ligne, à une déclaration
+qu’il ne sait pas lire&nbsp;; 0.6 en sautait beaucoup en silence, si bien que le
+callback, le scope ou l’association manquait dans `gen/`. Le message dit quoi
+écrire, et les formes acceptées sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
+Celles qu’une application a le plus de chances de contenir&nbsp;:
+
+- un nom donné comme String, constante ou `%i[...]` (`helper_method "page"`)&nbsp;;
+- une deuxième déclaration après un `;`, ou une déclaration dans un bloc
+  `each`&nbsp;;
+- `include(Gate)` ou `include Gate if ...` d’un concern, `included { ... }` et
+  `module ClassMethods` dans un concern&nbsp;;
+- un deuxième contrôleur, composant ou modèle avec des déclarations dans un même
+  fichier, et un modèle avec des déclarations dans un répertoire sous
+  `app/models`&nbsp;;
+- une déclaration sous un `end` dont l’indentation n’est pas celle de la ligne
+  ouvrante.
+
+Une déclaration que 0.6 perdait prend effet dès qu’elle est écrite de façon que
+gen la lise&nbsp;: regardez le diff de `gen/`. Deux lectures ont changé sans
+message. Un `@x = 1` dans une String, un commentaire ou un heredoc n’est plus une
+variable de vue, et chaque variable de `@a, (@b, @c) = ...` en est une.
 
 ## De 0.5 à 0.6
 

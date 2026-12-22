@@ -347,8 +347,8 @@ module Cybertrain
     # declaration; a declaration names it, or adds `dependent:`.
     #
     # The macro is alone on its line, at class level, with literal options
-    # only (a trailing comment, a `;` or a parenthesised call stops the
-    # generator): `class_name:` (a String or Symbol;
+    # only (a `;` or a parenthesised call stops the generator; a comment
+    # may follow): `class_name:` (a String or Symbol;
     # inferred from the name, `comments` -> Comment), `foreign_key:` (the
     # children's column; inferred `post_id`) and `dependent:` -- `:destroy`
     # (each child is loaded and destroyed, so its callbacks and its own
@@ -384,7 +384,7 @@ module Cybertrain
     # Declares that each record has at most one child: `has_one :profile`
     # reads `Profile.find_by(user_id: id)` (nil when there is none). Read as
     # text by the generator, like {.has_many}: alone on its line, literal
-    # options only (a trailing comment is refused), the same options; a
+    # options only, the same options; a
     # has_one on a foreign key replaces the has_many the key would give.
     # @example
     #   has_one :profile, dependent: :destroy
@@ -406,8 +406,7 @@ module Cybertrain
     # Declares the parent a record points to: `belongs_to :author` reads
     # `Author.find_by(id: author_id)` and keeps it until `author_id`
     # changes or {#reload}. Read as text by the generator, like {.has_many}:
-    # alone on its line, literal options only (a trailing comment is
-    # refused).
+    # alone on its line, literal options only.
     #
     # Unless `optional: true`, the record is invalid while the key is nil
     # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}).
