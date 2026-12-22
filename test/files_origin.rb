@@ -99,12 +99,11 @@ test "no origin by default; CYBERTRAIN_FILES_ORIGIN sets one and its host is acc
   assert_equal "", c.files_origin
   assert_equal "", c.files_host
   assert_equal "", c.files_origin_error
-  refute c.checked_hosts.include?(FILES_HOST)
+  assert_equal "localhost 127.0.0.1 [::1]", c.checked_hosts.join(" ")
   c = files_config("https://Files.Example-UserContent.com:8443", "app.example.com")
   assert_equal FILES_HOST, c.files_host
   assert_equal "", c.validation_error
-  assert c.checked_hosts.include?(FILES_HOST)
-  assert c.checked_hosts.include?("app.example.com")
+  assert_equal "localhost 127.0.0.1 [::1] app.example.com #{FILES_HOST}", c.checked_hosts.join(" ")
 end
 
 test "an origin that is not http(s)://host[:port] stops the boot" do

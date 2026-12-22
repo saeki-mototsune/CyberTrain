@@ -8,4 +8,4 @@ ok   the bytes decide the type: a page stored as an image is a download
 ok   the files host answers nothing of the application, and never a cookie
 ok   the host check accepts the files host, and force_ssl redirects it to https
 ok   a token does not reach the request log
-10 tests, 174 assertions, 0 failures
+10 tests, 173 assertions, 0 failures
