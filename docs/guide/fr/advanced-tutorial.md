@@ -1,5 +1,5 @@
 ---
-source_sha256: bf123007c06a73a8c74b41e693decb91263d3b2c05071175a7546ce70bdc444b
+source_sha256: 51f8389c9c1f5e70bc2c656780efc5bf4c0573541109da506fb234844a7c914a
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -532,7 +532,8 @@ La page de connexion renvoie aussi vers une réinitialisation du mot de passe pa
 > `User.authenticate_by(email_address:, password:)`. Les mots
 > de passe sont hachés par `Cybertrain::Password`, du PBKDF2-HMAC-SHA256 en
 > Ruby, 100&nbsp;000 itérations par défaut (environ 0,2&nbsp;s une fois
-> compilé)&nbsp;: bcrypt demanderait que le binaire lie une bibliothèque C.
+> compilé)&nbsp;: un condensat bcrypt écrit par une application Rails
+> est vérifié aussi, mais aucun n’est écrit.
 > Augmentez le coût avec `Cybertrain::Password.iterations = 600_000` dans
 > `config/app.rb`&nbsp;; `User#authenticate` refait le hachage de chaque
 > utilisateur à sa connexion.

@@ -2,9 +2,9 @@
 # authentication` (and for any model with a `password_digest` column).
 #
 # PBKDF2-HMAC-SHA256, in Ruby over the runtime's vendored SHA-256, like
-# Crypto's HMAC: bcrypt and argon2 would need a C library the binary links
-# (`String#crypt` is libc crypt(3), whose bcrypt is glibc/libxcrypt only; macOS
-# has none), and Spinel's `openssl` package needed libssl on the link path,
+# Crypto's HMAC, with no C library to link (`String#crypt` is libc crypt(3),
+# whose bcrypt is glibc/libxcrypt only; macOS has none; cybertrain/bcrypt.rb
+# only verifies). Spinel's `openssl` package needed libssl on the link path,
 # which cybertrain avoided when this was written (docs/design.md D8). Every
 # program links openssl now (`require "cybertrain"` loads
 # cybertrain/encryptor.rb for the encrypted session), but digests stay
