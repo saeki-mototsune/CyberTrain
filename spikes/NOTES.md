@@ -455,8 +455,10 @@ decision, and 77 explicitly retires a workaround.
    asked; no build retires this rule.
 2. Never `instance_exec`/`instance_eval` a stored block. Blocks that need the
    receiver take it as an argument: `before_action { |c| ... }`, `before_save { |r| ... }`.
-   Permanent (docs/spinel-feedback.md rule 2): how Spinel is, and nothing is
-   asked; no build retires this rule.
+      A build that compiles such a block is no reason to use one: its instance
+   variables can read nil without an error (docs/spinel-feedback.md BE).
+   Permanent (docs/spinel-feedback.md rule 2): how Spinel is; no build
+   retires this rule.
 3. A base-class method that calls a method defined only in subclasses
    crashes the compiler (SIGSEGV at codegen). Declare an abstract stub in the
    base for directly dispatched hooks (`def read_attribute(name) = nil`).

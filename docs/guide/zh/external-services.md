@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
+source_sha256: 593c47345e7e48b946dec413cfc413d150d5881cd72739fbeb7b5d12a92a989d
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -28,10 +28,10 @@ res.header("ETag")      # 名称不区分大小写；res.headers 中的名称为
 res.body                # 原始字节，已去除分块编码
 ```
 
-它为什么存在：Spinel 的 `Net::HTTP` 以阻塞的 C 调用完成 TLS 握手以及第一个字节之后的每次读取，每次调用都会占用一个操作系统工作线程——在默认的 `SPINEL_WORKERS=1` 下，那就是整个 Web 服务器——时间长短全由停滞的端点决定。`HttpClient` 从不因网络而阻塞工作线程：
+它为什么存在：`Net::HTTP` 为每一次等待单独设上限，但不限制整个请求，而且会连接 URL 指向的任何地址。`HttpClient` 加上了截止时间，并拒绝非公网目标：
 
-- **每次等待都有上限。** 连接（非阻塞连接；Spinel 的 `TCPSocket.new` 会忽略 `connect_timeout:`）、TLS 握手的每一步、每次读取和每次写入最多等待 `timeout` 秒（默认 5 秒），整个请求最多 `deadline` 秒（默认 15 秒）。超过任一上限即为 `HttpClient::TimeoutError`。读取经过一个由 `read_nonblock` 填充的字节缓冲区，所以永远不会去等待已经收到的字节。
-- **域名解析会阻塞。** `getaddrinfo` 在运行时中没有非阻塞形式：发出请求的线程要等待 DNS（通常只需几毫秒，但失效的解析器可能耗尽系统的超时时间，每次尝试约 5 秒）。截止时间会把这段时间计算在内，但无法中断它。
+- **每次等待都有上限。** 连接、TLS 握手的每一步、每次读取和每次写入最多等待 `timeout` 秒（默认 5 秒），整个请求最多 `deadline` 秒（默认 15 秒）。超过任一上限即为 `HttpClient::TimeoutError`。读取经过一个由 `read_nonblock` 填充的字节缓冲区，所以永远不会去等待已经收到的字节。
+- **域名解析不会被中途打断。** 发出请求的线程要等待 DNS（通常只需几毫秒，但失效的解析器可能耗尽系统的超时时间，每次尝试约 5 秒），其他线程在此期间照常运行。截止时间会把这段时间计算在内，但无法中断它。
 - **非公网目标会被拒绝**，在发送任何内容之前：环回地址（`127.0.0.0/8`、`::1`）、私有地址（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）、链路本地地址（`169.254/16`，其中包括云元数据服务，`fe80::/10`）、未指定地址（`0.0.0.0/8`、`::`）、组播、广播、CGNAT（`100.64/10`）、文档和基准测试用的地址范围，以及这些地址的 IPv4 映射、NAT64 和 6to4 形式（`Cybertrain::Net::Address.blocked_reason`）。主机名只解析一次，被检查和拨号的就是解析得到的那些地址（不会再次查询），所以解析为私有地址的名称（`/etc/hosts` 条目、DNS 重绑定）与字面地址一样会被拒绝；TLS 证书仍然按名称检查。检查是逐个地址进行的：被拒绝的地址会被跳过，只有所有地址都被拒绝时请求才会失败。`HttpClient::BlockedAddressError` 会说明原因。要调用你自己网络中的服务，或在测试中调用本地服务器，请在 `config/app.rb` 中设置 `c.http_allow_private =
   true`（或 `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`），或者向 `HttpClient.new` 传入 `allow_private: true`；只要 URL 可能来自用户，就不要开启它。
 - **解析得到的每个地址都会尝试**，按解析器给出的顺序，IPv6 和 IPv4 一视同仁：当一个地址拒绝连接、不可达、重置连接或在 `timeout` 内没有应答时，就拨号下一个，全部在 `deadline` 之内完成；所有地址都失败时，抛出最后一个地址的错误。正因如此，`localhost` 才能在 macOS 上工作：那里它首先解析为 `::1`，而监听 `127.0.0.1` 的服务器会拒绝该连接。`Cybertrain::Mailer` 也以同样的方式拨号。
@@ -126,7 +126,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   .on_message { |conn, text| Cybertrain::DB.with { |c| c.execute("INSERT INTO trades(raw) VALUES (?)", [text]) } }
 ```
 
-require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Background`，`Application#serve` 在调度器之后启动它，并在关闭时停止它，所以无需调用任何东西。每个订阅有一个线程。它会建立连接，运行 `on_open`（在那里发送你的订阅消息：每次重连之后它都会再次运行），然后把每条消息连同 `Connection`（`send_text`、`send_binary`、`close`，以及 `last_opcode`，值为 `:text` 或 `:binary`）交给 `on_message`。这些块接收参数，不能把 `self` 当作订阅来用：订阅调用的是它保存下来的块，而 Spinel 拒绝对保存下来的块做 `instance_exec`（spikes/NOTES.md 规则 2）。
+require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Background`，`Application#serve` 在调度器之后启动它，并在关闭时停止它，所以无需调用任何东西。每个订阅有一个线程。它会建立连接，运行 `on_open`（在那里发送你的订阅消息：每次重连之后它都会再次运行），然后把每条消息连同 `Connection`（`send_text`、`send_binary`、`close`，以及 `last_opcode`，值为 `:text` 或 `:binary`）交给 `on_message`。这些块接收参数，不能把 `self` 当作订阅来用：订阅调用它保存下来的块时，不会改变块的 `self`。
 
 - **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...` 命令、[任务](background-and-operations.md#tasks)和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）：当多个进程提供服务时，请在除一个之外的所有进程中关闭它，否则每个进程都会接收完整的数据流。`subscribe` 必须在服务器启动之前调用；服务器运行期间无法添加或移除订阅。名称必须唯一（否则引发 `ArgumentError`），没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
 - **选项。** `headers:`（额外的握手请求头）、`timeout:`（连接时每次等待以及每次写入 5 秒）、`max_message:`（1 MiB；更大的消息会以 1009 关闭连接）、`ping_interval:`（15）和 `stale_after:`（45），以及 `allow_private:`（与下文的 `HttpClient` 相同）。
@@ -156,8 +156,7 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
   路径和查询字符串从不会被记录，也不会放进错误消息：它们往往带有令牌。除第一行外，每一行都在数据流的线程上记录，带有标签 `[feed:trades]`；抛出异常的块、线程的结束以及 `feeds` 进程的放弃也会被[报告](logs-and-errors.md#error-reporting)。
 - **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）和 `TooLargeError` 随时可能出现。每个错误都像 `HttpClient::Error` 一样带有 `stage` 和 `sent?`（[出站 HTTP](#outbound-http)）：对 `Client.connect` 而言，握手就是请求（发送时为 `:write`，等待 101 时为 `:read`）；写入失败的 `send_text`、`send_binary` 或 `send_ping` 为 `:write` 且 `sent?`（帧的一部分可能已经发出），而在已关闭的连接上调用它们是 `:connect` 的 `ClosedError`，未发送。`receive` 抛出的错误为 `:read`。
 - **健康状况。** `Cybertrain::WebSocket.feed_status("trades")` 返回一个 `Status`：`connected?`、`last_message_at`（纪元秒数，收到第一条消息之前为 0）、`reconnects`、`restarts`（由监督线程重启的次数）和 `thread_alive?`，它们是依次读取的，而不是作为一个快照；`connected?` 在连接建立时就变为 true，早于 `on_open` 运行。监督线程还会每隔 `feed_status_interval` 秒（10）把每个数据流的状态写入数据库，本进程或任何其他进程中的 `GET /up` 和 `./<app> feeds status` 会读取它：[数据订阅的健康状况](realtime.md#feed-health)。
-- **让 `on_message` 保持简短。** 线程用 `wait_readable` 或 `sleep` 等待，所以停滞的数据流在等待期间不会占用操作系统工作线程。有两件事会占用：每次连接尝试都用阻塞的 `getaddrinfo` 解析主机名（参见[出站
-  HTTP](#outbound-http) 中的“域名解析会阻塞”；在 `SPINEL_WORKERS=1` 时，失效的解析器会让每个请求停顿解析器的超时时间，每个订阅每次尝试一次，而在 URL 中使用 IP 地址可以避免查询），以及 `on_message` 中的 SQLite 调用，直到它返回为止，与定时任务中一样（[后台任务](background-and-operations.md#background-work)）：在 `SPINEL_WORKERS=1` 时，一次耗时的写入会让每个请求停顿。对于繁忙的数据流，请只插入一个小行，或者把消息收集在内存中，再从 `Scheduler.every` 任务中分批写入。
+- **让 `on_message` 保持简短。** 线程用 `wait_readable` 或 `sleep` 等待，所以停滞的数据流在等待期间不会占用操作系统工作线程，失效的解析器也不会（参见[出站 HTTP](#outbound-http) 中的“域名解析不会被中途打断”）。`on_message` 中的 SQLite 查询在读取第一行之后的行时可能会占用，与定时任务中一样（[后台任务](background-and-operations.md#background-work)）。一个订阅的消息逐条处理，所以处理得慢的消息会拖延后面的消息。对于繁忙的数据流，请只插入一个小行，或者把消息收集在内存中，再从 `Scheduler.every` 任务中分批写入。
 - **未实现。** 不协商扩展（`permessage-deflate`）和子协议。不支持代理、重定向或 cookie，不会自动保存消息（浏览器有自己的端点：[实时](realtime.md)）。文本帧不检查是否为有效的 UTF-8（与 RFC 6455 第 8.1 节不同）：字节按收到时的原样传递。`Connection` 只在回调期间有效；不支持从请求或任务中发送。
 
 对于不需要重连循环的单个连接（脚本、一次性读取），请使用同步客户端：
@@ -277,7 +276,7 @@ UserMailer.welcome(user).deliver_now
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 省略主题时，取词典中的 `user_mailer.welcome.subject`，否则取动作名的人性化形式（"Welcome"）。省略发件人时，取该类的 `default from:`（一行，可继承），否则取 `CYBERTRAIN_SMTP_FROM`。`body:` 直接给出文本，不读取任何视图。
 - **邮件在调用动作时构建。** `UserMailer.welcome(user)` 会立即运行动作并渲染，返回 `Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）；`deliver_later` 把这封完成的邮件入队，所以作业既不需要记录也不需要视图。Rails 则是在作业中，根据它序列化的参数来渲染。在 `mail` 之前就返回的动作会返回一封 `deliver_now` 和 `deliver_later` 都不会发送的邮件（`mail_skipped?`）。
 - **`with(params)`** 给动作提供 `params`（键为 Symbol 的 Hash：`params[:user]`）。动作的参数是具名的，可以有默认值和关键字参数（`def welcome(user, greeting = "Hi", copy: false)`）；`*`、`**` 和 `&` 会被拒绝，因为 gen 要写出把它们传下去的类方法。
-- **gen 做什么。** Spinel 没有 `method_missing`，所以 `spin run gen` 把 `app/mailers` 当作文本读取，并写出 `gen/mailers.rb`：每个类的类方法 `UserMailer.welcome(...)` 和 `UserMailer.with(...)`、视图目录、布局、发件人，以及视图读取的实例变量。动作不能与 `Cybertrain::Mailer::Base` 的方法同名（`mail`、`params`、`attachments` 等；gen 会指出是哪一个）。邮件程序模块，例如生成的 `PasswordsMailer`，仍与以前一样加载。
+- **gen 做什么。** Rails 通过 `method_missing` 响应 `UserMailer.welcome`；在这里由 `spin run gen` 把 `app/mailers` 当作文本读取，并写出 `gen/mailers.rb`：每个类的类方法 `UserMailer.welcome(...)` 和 `UserMailer.with(...)`、视图目录、布局、发件人，以及视图读取的实例变量。动作不能与 `Cybertrain::Mailer::Base` 的方法同名（`mail`、`params`、`attachments` 等；gen 会指出是哪一个）。邮件程序模块，例如生成的 `PasswordsMailer`，仍与以前一样加载。
 
 ### 附件
 
@@ -330,7 +329,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
   end
   ```
 
-  在开发环境中，`/cybertrain/mailers` 列出它们，`/cybertrain/mailers/user_mailer/welcome` 显示头、HTML 部分和文本部分。Spinel 无法在运行时列出类的方法，因此 `spin run gen` 读取这些文件（`private` 之前不带参数的 public 方法），并在 `gen/mailers.rb` 末尾写出注册。页面只在开发环境中提供；在其他环境中该路径是普通路由。Rails 的路径是 `/rails/mailers`，Rails 还提供部分切换和语言选择，此页面没有。
+  在开发环境中，`/cybertrain/mailers` 列出它们，`/cybertrain/mailers/user_mailer/welcome` 显示头、HTML 部分和文本部分。`spin run gen` 读取这些文件（`private` 之前不带参数的 public 方法），并在 `gen/mailers.rb` 末尾写出注册。页面只在开发环境中提供；在其他环境中该路径是普通路由。Rails 的路径是 `/rails/mailers`，Rails 还提供部分切换和语言选择，此页面没有。
 
 设计说明：[docs/design.md](../design.md) D27、D57、D98 和 D156。
 

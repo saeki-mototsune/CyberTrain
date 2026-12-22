@@ -30,8 +30,8 @@
 # name that resolves to a private address is refused like the literal.
 # Every redirect hop is checked the same way, and a hop from https to http
 # is refused. Resolution itself
-# (getaddrinfo) blocks the calling thread: the runtime has no asynchronous
-# resolver; the deadline is checked after it.
+# (getaddrinfo) blocks the calling thread and cannot be cut short; the
+# deadline is checked after it.
 #
 # Errors name the host and port, never the path or the query: a webhook
 # URL carries its secret there.
