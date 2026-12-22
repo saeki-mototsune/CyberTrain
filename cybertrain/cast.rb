@@ -169,7 +169,8 @@ module Cybertrain
     # {EPOCH_MAX} (years 0 to 9999, what the storage format holds; compiled,
     # Time.at of 2**62 answered a garbage `1900-01-00`); a String through
     # {Cast.parse_time} (ISO 8601 with `T` or a space, a fraction, `Z` or an
-    # offset; RFC 2822); anything else is nil.
+    # offset; RFC 2822), or one that ends at the minute or the day, as a
+    # form's datetime-local and date inputs send it; anything else is nil.
     # @param v [Time, Integer, String, nil]
     # @return [Time, nil]
     # @api public
@@ -179,9 +180,23 @@ module Cybertrain
       when Integer then v < EPOCH_MIN || v > EPOCH_MAX ? nil : Time.at(v).utc
       # v.to_s so parse_time's parameter is a String, not the polymorphic
       # v: its byte reads are then plain C (see Html.escape).
-      when String then parse_time(v.to_s)
+      when String then parse_time(full_datetime(v.to_s))
       else nil
       end
+    end
+
+    # A datetime text that ends at the minute or the day, with its seconds:
+    # a browser's datetime-local input sends `2026-10-05T09:00` when the
+    # seconds are zero, and a date input on a datetime column `2026-10-05`
+    # (both UTC, as every text without an offset is). Any other text comes
+    # back as it is; {Cast.parse_time} judges the result (D188).
+    def self.full_datetime(text)
+      s = text.to_s # NOTES rule 62, as in parse_time
+      n = s.bytesize
+      return s + ":00" if n == 16 && s.getbyte(4) == 45 && s.getbyte(13) == 58
+      return s + " 00:00:00" if n == 10 && s.getbyte(4) == 45 && s.getbyte(7) == 45
+
+      s
     end
 
     # {Cast.time_or_nil} for a NOT NULL value: the Time it answers, or the
