@@ -537,8 +537,8 @@ header, the stream protocol).
    (0.x.y to 0.x.y+1) carries none. The release notes are generated from
    pull request titles, so the title says "compatibility:" or names the
    change plainly. One exception so far: 0.5.1 renamed the error reports'
-   sender to telemetry, in a patch release, because the 0.5.0 names keep
-   working until a later minor release removes them
+   sender to telemetry, in a patch release, because the 0.5.0 names kept
+   working until 0.7 removed them
    ([From 0.5.0 to 0.5.1](guide/upgrading.md#from-050-to-051)).
 4. **The upgrading guide gets the entry.** The release's section under
    "Notes by version" in [docs/guide/upgrading.md](guide/upgrading.md) says

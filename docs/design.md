@@ -1374,8 +1374,8 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - The setting is `c.telemetry_dsn`, from `CYBERTRAIN_TELEMETRY_DSN`. The configuration's check calls `SpinelTelemetry::Dsn.problem` (cybertrain/config/validation.rb), so the core requires `spinel-telemetry/dsn` (that one file, which requires nothing) and every CRuby path that loads the core puts the package on the load path beside spinel-http (`script/test-cruby`, `script/preview-parity`, `script/e2e.d/auth.sh`).
 - The messages are `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" to bin/<name>.rb` (cybertrain/application.rb) and `error report not sent: the collector answered <status>`.
 - The test receiver is `Test::TelemetryReceiver` (cybertrain/test/telemetry_receiver.rb), its envelopes `Test::TelemetryEnvelope` with `envelope_` readers (`envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body`).
-- Deprecated names of 0.5 still work: `CYBERTRAIN_SENTRY_DSN` is read when `CYBERTRAIN_TELEMETRY_DSN` is unset; `Config#sentry_dsn` and `#sentry_dsn=` read and set `telemetry_dsn`; `require "cybertrain/error_reporter/sentry"` loads cybertrain/telemetry and names `ErrorReporter::SentrySender` as `TelemetrySender` (the feature catalog takes that line for the telemetry subsystem, `ALSO_LOADED_BY`); `cybertrain/sentry_dsn` names `Cybertrain::SentryDsn` as `SpinelTelemetry::Dsn`; `cybertrain/test/sentry_receiver` (which `cybertrain/test_help` loads) names `Test::SentryReceiver` and `Test::SentryEnvelope` and gives the envelope its `sentry_` readers.
-- Tests: test/telemetry.rb, test/telemetry_compat.rb (every deprecated name above), test/config_validation.rb.
+- `CYBERTRAIN_SENTRY_DSN`, the variable's name in 0.5.0, is not read. When it is set, `telemetry_dsn` is empty and the environment is not test, `Application#boot` logs `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN` (`Config#telemetry_dsn_warning`), never the value and whatever `log_level` is. The warning is for one minor release (docs/compatibility.md, "Changing a contract"): 0.8 removes it. A task, `jobs` and `console` do not boot and do not warn.
+- Tests: test/telemetry.rb, test/config_validation.rb, test/config_settings.rb (the old variable is not read; when the warning is given), test/runtime.rb (the boot logs it, without the value).
 
 ### D119. Logs, traces and profiles go to the collector too, as a Rails application's SDK sends them
 
@@ -1545,7 +1545,6 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - net-smtp's errors are translated into the Mailer's in one rescue ladder in `exchange` (spikes/NOTES.md rule 47): the 4xx and 5xx classes into `RejectedError` with `smtp_code`, `SMTPUnknownError` into `ProtocolError`, `SMTPUnsupportedCommand` (no STARTTLS) and `OpenSSL::SSL::SSLError` into `TLSError`, `Net::ReadTimeout`, `WriteTimeout` and `OpenTimeout` into the Timer's `TimeoutError`, end of stream into `ProtocolError`, a reset connection into `ConnectError`.
 - `recv_response` reads at most 100 reply lines (`MAX_REPLY_LINES`) of at most 4096 bytes each (`MAX_REPLY_LINE_BYTES`; the byte limit applies where the protocol layer's `readuntil` takes a limit, which CRuby's net-protocol 0.2 under the preview does not). A refused DATA is named as DATA and a refused message as the message (`check_continue`).
 - net/smtp requires the openssl package, so a program with the mailer links libssl.
-- `Mailer::TlsSocket < OpenSSL::SSL::SSLSocket` adds `read_nonblock` with a buffer argument and `closed?`, which Net::BufferedIO uses and Spinel's SSLSocket lacks; `SmtpClient#ssl_socket` answers one.
 - Tested in test/mailer.rb, test/mail_message.rb, test/mailer_classes.rb, test/mailer_job.rb, test/receivers.rb, test/test_mail_jobs.rb, test/mail_attachments.rb, test/features_mailer.rb.
 
 ### D141. Tasks: lib/tasks in Rake's DSL
@@ -1932,6 +1931,17 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - The framework schedules nothing itself (cybertrain/storage.rb registers no job); an application calls `Storage.purge_unattached`, from `Scheduler.cron` for instance (cybertrain/scheduler.rb).
 - A variant's image is attached to its variant record (D177), so it is never unattached (test/storage_variant.rb).
 - Tests: test/storage_attached.rb.
+
+### D193. ETag and byte ranges for stored files
+
+- `Cybertrain::FileResponse.send_file_bytes` (cybertrain/file_response.rb) writes the whole answer about a stored file, 304, 206, 416 or 200, for `Controller#send_blob` (D16) and the Storage endpoint (D166, variants included, D177). nosniff, the sandboxing Content-Security-Policy, `Accept-Ranges: bytes` and `Cache-Control` are on each of them; headers it does not write are left alone.
+- The ETag is strong, since If-Range needs a strong one. A blob's is a digest of its key, checksum and size: a key's bytes never change, so a request that lists the tag is answered 304 without reading the file, also when the file has gone from the disk (every other request for it is a 404, `If-None-Match: *` included). `send_blob`'s is a digest of the bytes, the type and the Content-Disposition, so a renamed file is sent again. An ETag the action set (`stale?(etag:)`) is kept, or the action's own check would never match; it is weak, so ranges work and If-Range does not.
+- If-None-Match is evaluated before Range (RFC 9110 13.2.2); Range on GET only. `bytes=a-b`, `bytes=a-` and `bytes=-n` are honoured, an end past the size cut to it; a range with none of the file's bytes is a 416; a malformed Range, another unit and several ranges get the whole file (14.2 allows it, and many small ranges are a way to make a server do work). If-Range is compared strongly; a date never matches, as no Last-Modified is sent. A position of more than 18 digits counts as past any file (NOTES rule 25).
+- The type and the disposition come from the whole file's bytes, never from the slice.
+- A 416 is `Cache-Control: private, no-store`: a cache keys on the URL, not on Range, so a stored 416 could answer a request for the whole file. It carries no ETag and no Content-Disposition.
+- The slice is cut in memory (`Service#download_bytes` answers whole files), so a 206 saves bandwidth, not memory. The redirect path of S3 is unchanged: the bucket answers ranges and validators itself.
+- `Dev::Indicator` takes its ETag suffix off If-Range too, as off If-Match, or no conditional range would be honoured in development.
+- Tests: test/send_blob.rb, test/storage_attached.rb, test/storage_variant.rb, test/dev_indicator.rb.
 
 ### D196. Keyset pagination: `Relation#keyset_page`, `KeysetPage` and `CursorInvalid`
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 7d93d7c25b77d85a638e48949afe50f1b9335b8f96d18f9eacae3cc871f25fd9
+source_sha256: 0019042d938cbbd4be2de35c156d0599edec4504440d6b98b3e0ecac153635c8
 ---
 # 附加文件与富文本
 
@@ -49,6 +49,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy 会清除记录的文件（`dependent: false` 保留它们）。清除是立即进行的，不是作业。
 - 没有记录持有的 blob（表单从未提交的直接上传、被 detach 的文件）会一直保留到被清除。`Cybertrain::Storage::Blob.unattached` 列出它们（Rails 的 `unattached`），`Cybertrain::Storage.purge_unattached(older_than: 172_800)` 清除创建超过两天的 blob 并返回清除的数量。像 Rails 应用那样在 config/app.rb 中定时运行它：`Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") { Cybertrain::Storage.purge_unattached }`（[作业与定时任务](background-and-operations.md)）。变体的图片由其变体记录持有，不会被清除。
 - `url_for(attachment)`、`image_tag attachment` 和 `rails_blob_path(attachment)` 返回 Rails 的路径 `/rails/active_storage/blobs/redirect/<签名 id>/<文件名>`，由应用自己从文件提供：和 Rails 的默认 URL 一样，持有 URL 的任何人都能读取；只给部分用户看的文件，请由检查用户的控制器动作（`send_blob`）提供。只有当字节是 PNG、JPEG、GIF 或 WebP 图片时才内联发送，并像 `send_blob` 一样带上 `nosniff` 和沙箱化的 Content-Security-Policy。
+- 应用自己发送的文件（这些路径、变体的路径以及 `send_blob`）带有强 `ETag` 和 `Accept-Ranges: bytes`。`If-None-Match` 列出该标签的请求得到 `304`；带有单个字节范围 `Range` 的 GET 得到只含这些字节的 `206`，因此浏览器可以在视频中跳转，中断的下载也可以续传；范围超出文件末尾时为 `416`。`If-Range` 按 `ETag` 判断。一个请求中有多个范围时返回整个文件。每次 `200` 或 `206` 仍会把整个文件读入内存。
 - 保存的内容类型是字节显示出的类型，若无法判断则取客户端声明的类型。
 - blob 会像 Rails 的分析器那样被分析：PNG、JPEG、GIF 或 WebP 图片的 `metadata` 为 `{"identified":true,"width":640,"height":480,"analyzed":true}`，其他文件为 `{"identified":true,"analyzed":true}`。尺寸在保存文件时从图片头部读取，不需要 libvips；JPEG 的 EXIF 方向会被应用，所以竖拍的照片按显示的样子报告尺寸。直接上传的文件在附加时分析。`width` 和 `height` 对应 Rails 的 `metadata[:width]` 和 `metadata[:height]`（不是图片时为 0）；`metadata` 是 JSON 文本。视频、音频和 PDF 不读取时长或页数。
 - `User.with_attached_avatar`（以及 `with_attached_photos`，也可用于关系：`User.where(...).with_attached_photos`）多用一次查询就加载所有记录的附件和 blob，因此列出带头像的用户的页面不会每个用户查询一次。它在 `includes` 预加载的地方预加载（`to_a`、`each`），不在 `first` 或 `find` 中；`includes(avatar_attachment: :blob)` 不被识别，请使用 `with_attached_*`。之后附加、赋值或清除会更新预加载的列表；`reload` 会丢弃它。

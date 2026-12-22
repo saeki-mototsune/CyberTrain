@@ -34,8 +34,10 @@ Cybertrain::DB.with { |c| c.exec_script(SchemaTables.create_sql(Cybertrain::Sche
 def blob_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_blobs") }[0]["n"].to_i
 def attachment_count = Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_attachments") }[0]["n"].to_i
 
-def serve(path)
-  ctx = Cybertrain::Context.new(Cybertrain::Request.new("GET", path, { "host" => "example.test" }, ""))
+def serve(path, headers = {}, method = "GET")
+  sent = { "host" => "example.test" }
+  headers.each { |k, v| sent[k] = v }
+  ctx = Cybertrain::Context.new(Cybertrain::Request.new(method, path, sent, ""))
   Cybertrain::Storage::Endpoint.new(nil).call(ctx)
   ctx.response
 end
@@ -305,6 +307,103 @@ test "purge_unattached purges the blobs no record holds, older than the age give
   assert_equal 0, Cybertrain::Storage::Blob.unattached.size
   refute File.exist?("#{STORAGE_ROOT}/#{loose.key[0, 2]}/#{loose.key[2, 2]}/#{loose.key}")
   assert_equal "kept", User.find(user.id).avatar.download
+end
+
+def assert_blob_headers(response)
+  assert_equal "nosniff", response.header("X-Content-Type-Options")
+  assert_equal "default-src 'none'; sandbox", response.header("Content-Security-Policy")
+  assert response.header("Cache-Control").start_with?("private, ")
+  assert_equal "bytes", response.header("Accept-Ranges")
+end
+
+test "a blob is served in ranges: 206, 416, or whole when the Range is ignored (D193)" do
+  bytes = PNG + "\x00\xFF\x00tail".b
+  size = bytes.bytesize
+  user = User.create!(name: "ra")
+  user.avatar.attach(io: bytes, filename: "r.png", content_type: "image/png")
+  url = user.avatar.url
+  { "bytes=0-0" => [0, 0], "bytes=#{size - 1}-" => [size - 1, size - 1], "bytes=16-20" => [16, 20],
+    "bytes=-7" => [size - 7, size - 1], "bytes=2-999" => [2, size - 1], "bytes=-999" => [0, size - 1],
+    "bytes=1-#{"9" * 30}" => [1, size - 1] }.each do |range, want|
+    [url, url.sub("/redirect/", "/proxy/")].each do |path|
+      response = serve(path, { "range" => range })
+      assert_equal 206, response.status
+      assert_equal "bytes #{want[0]}-#{want[1]}/#{size}", response.header("Content-Range")
+      assert_equal bytes.byteslice(want[0], want[1] - want[0] + 1), response.body
+      # The type is the whole file's, whatever the slice starts with.
+      assert_equal "image/png", response.header("Content-Type")
+      assert response.header("Content-Disposition").start_with?("inline")
+      assert_blob_headers response
+    end
+  end
+  ["bytes=#{size}-", "bytes=-0", "bytes=#{"9" * 30}-"].each do |range|
+    response = serve(url, { "range" => range })
+    assert_equal 416, response.status
+    assert_equal "bytes */#{size}", response.header("Content-Range")
+    assert_equal "", response.body
+    assert_blob_headers response
+  end
+  ["bytes=4-1", "bytes=0-0,2-2", "lines=0-1", "bytes=x-"].each do |range|
+    response = serve(url, { "range" => range })
+    assert_equal 200, response.status
+    assert_equal bytes, response.body
+    assert_blob_headers response
+  end
+  head = serve(url, { "range" => "bytes=0-0" }, "HEAD")
+  assert_equal 200, head.status
+  assert_equal size, head.body.bytesize
+end
+
+test "a slice that starts like an image is not shown as one (D193)" do
+  user = User.create!(name: "rb")
+  user.avatar.attach(io: "<b>".b + PNG, filename: "x.html", content_type: "text/html")
+  response = serve(user.avatar.url, { "range" => "bytes=3-" })
+  assert_equal 206, response.status
+  assert_equal PNG, response.body
+  assert_equal "application/octet-stream", response.header("Content-Type")
+  assert response.header("Content-Disposition").start_with?("attachment")
+  user.avatar.attach(io: "", filename: "empty.txt", content_type: "text/plain")
+  assert_equal 200, serve(user.avatar.url).status
+  empty = serve(user.avatar.url, { "range" => "bytes=0-0" })
+  assert_equal 416, empty.status
+  assert_equal "bytes */0", empty.header("Content-Range")
+end
+
+test "a blob's ETag answers If-None-Match without the file, and If-Range (D193)" do
+  user = User.create!(name: "rc")
+  user.avatar.attach(io: PNG, filename: "c.png", content_type: "image/png")
+  url = user.avatar.url
+  tag = serve(url).header("ETag").to_s
+  assert tag.start_with?("\"")
+  assert_equal 34, tag.bytesize
+  refute tag.include?(user.avatar.key)
+  [tag, "W/#{tag}", "\"x\", #{tag}", "*"].each do |listed|
+    response = serve(url, { "if-none-match" => listed, "range" => "bytes=0-0" })
+    assert_equal 304, response.status
+    assert_equal "", response.body
+    assert_equal tag, response.header("ETag")
+    assert_equal "private, max-age=3600", response.header("Cache-Control")
+    assert_blob_headers response
+  end
+  assert_equal 304, serve(url, { "if-none-match" => tag }, "HEAD").status
+  assert_equal 200, serve(url, { "if-none-match" => "\"x\"" }).status
+  assert_equal 206, serve(url, { "range" => "bytes=0-0", "if-range" => tag }).status
+  ["\"x\"", "W/#{tag}", "Tue, 22 Dec 2026 00:00:00 GMT"].each do |condition|
+    response = serve(url, { "range" => "bytes=0-0", "if-range" => condition })
+    assert_equal 200, response.status
+    assert_equal PNG, response.body
+  end
+  # The same bytes stored again are another blob.
+  other = User.create!(name: "rd")
+  other.avatar.attach(io: PNG, filename: "c.png", content_type: "image/png")
+  refute serve(other.avatar.url).header("ETag").to_s == tag
+  # The file is gone: the client's copy is still good, anything else is a 404.
+  Cybertrain::Storage.delete_file(user.avatar.key)
+  assert_equal 304, serve(url, { "if-none-match" => tag }).status
+  assert_equal 404, serve(url).status
+  assert_equal 404, serve(url, { "range" => "bytes=0-0" }).status
+  assert_equal 404, serve(url, { "if-none-match" => "*" }).status
+  assert_equal 404, serve("/rails/active_storage/blobs/redirect/999--x/c.png", { "if-none-match" => "*" }).status
 end
 
 Cybertrain::Test.run!

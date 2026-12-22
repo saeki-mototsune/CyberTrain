@@ -353,21 +353,33 @@ test "cybertrain test's default empties an exported DSN, not an assigned one" do
   clear_reporting_env
 end
 
-test "the 0.5 names: CYBERTRAIN_SENTRY_DSN when the new one is unset, and sentry_dsn" do
+test "CYBERTRAIN_SENTRY_DSN is not read; a leftover one is warned about, without its value" do
   clear_reporting_env
-  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://old@h/1"
-  old = Cybertrain::Config.new
-  assert_equal "https://old@h/1", old.telemetry_dsn
-  assert_equal "https://old@h/1", old.sentry_dsn
+  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://keepthisquiet@h/1"
+  left = Cybertrain::Config.new
+  left.env = "production"
+  assert_equal "", left.telemetry_dsn
+  assert_equal "", left.reporting_error
+  assert_equal "CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: " \
+               "rename it to CYBERTRAIN_TELEMETRY_DSN", left.telemetry_dsn_warning
+  # The tests send nothing, whatever is exported.
+  left.env = "test"
+  assert_equal "", left.telemetry_dsn_warning
+  # Not with a DSN to send to, assigned or from the new variable.
+  left.env = "production"
+  left.telemetry_dsn = "https://new@h/2"
+  assert_equal "", left.telemetry_dsn_warning
   ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://new@h/2"
-  assert_equal "https://new@h/2", Cybertrain::Config.new.telemetry_dsn
-  # An exported name, emptied by cybertrain test's default like the new one.
-  old.telemetry_dsn_unless_given("")
-  assert_equal "", old.sentry_dsn
-  assigned = Cybertrain::Config.new
-  assigned.sentry_dsn = "http://k@127.0.0.1:9000/7"
-  assigned.telemetry_dsn_unless_given("")
-  assert_equal "http://k@127.0.0.1:9000/7", assigned.telemetry_dsn
+  both = Cybertrain::Config.new
+  both.env = "production"
+  assert_equal "", both.telemetry_dsn_warning
+  # Nor when it is unset or blank.
+  clear_reporting_env
+  none = Cybertrain::Config.new
+  none.env = "production"
+  assert_equal "", none.telemetry_dsn_warning
+  ENV["CYBERTRAIN_SENTRY_DSN"] = " \n"
+  assert_equal "", none.telemetry_dsn_warning
   clear_reporting_env
 end
 
