@@ -111,8 +111,8 @@ open_orders.count                                   # every open order
 order.total = params[:total]
 Order.sum(:total)
 
-# CyberTrain: t.integer :total_cents, null: false, default: "0"
-order.total_cents = (Cybertrain::Cast.round_scale(params[:total], 2) * 100).round
+# CyberTrain: t.integer :total_cents (nullable: a total that is no number is nil)
+order.total_cents = Cybertrain::Cast.minor_units(params[:total], 2)
 Order.sum_int(:total_cents)
 ```
 
@@ -373,7 +373,7 @@ assert_equal "New order", find("h1").text
 
 <%# CyberTrain: operators, and what Ruby computes comes from the controller %>
 <% if @orders.any? && !@orders.empty? %>
-  <%= number_to_currency(@total / 100.0) %>
+  <%= number_to_currency(@total, minor_units: 2) %>
 <% end %>
 <% @statuses.each do |status| %><%= status %><% end %>
 ```
