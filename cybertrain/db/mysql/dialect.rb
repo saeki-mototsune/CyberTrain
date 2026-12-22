@@ -372,6 +372,31 @@ module Cybertrain
         "SELECT #{id} FROM (#{window}) AS cybertrain_sub"
       end
 
+      # Whether a value read from a keyset cursor may be compared with a
+      # column of type `type` (Relation#column_type). A cursor is not
+      # signed, and MySQL raises for a text that is no date beside a DATE or
+      # DATETIME column (error 1525) and the driver for a non-finite Float,
+      # which would make a forged one a 500 (D196). Its own cells are
+      # "YYYY-MM-DD" and "YYYY-MM-DD HH:MM:SS.ffffff". SQLite: true.
+      # @param type [Symbol]
+      # @param value [Object] nil, Integer, Float or String
+      # @return [Boolean]
+      def self.relation_cursor_value?(type, value)
+        case value
+        when Float then value.finite? && (type == :float || type == :decimal || type == :unknown)
+        when Integer then type != :date && type != :datetime && type != :string && type != :text
+        when String
+          case type
+          when :date then !Cybertrain::Cast.parse_date(value).nil?
+          when :datetime
+            value.bytesize == 26 && value.getbyte(10) == 32 && !Cybertrain::Cast.parse_time(value).nil?
+          when :string, :text, :unknown then true
+          else false
+          end
+        else true
+        end
+      end
+
       # --- Model bulk writes --------------------------------------------------
 
       # The tail of an upsert as text alone: " AS excluded ON DUPLICATE KEY

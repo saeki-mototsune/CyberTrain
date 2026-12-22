@@ -25,7 +25,7 @@ end
 
 # The inner application; counts the requests that reach it.
 class IndicatorPage < Cybertrain::Middleware
-  attr_reader :calls, :seen_none_match, :seen_modified_since, :seen_if_match
+  attr_reader :calls, :seen_none_match, :seen_modified_since, :seen_if_match, :seen_if_range
 
   def initialize
     super(nil)
@@ -33,6 +33,7 @@ class IndicatorPage < Cybertrain::Middleware
     @seen_none_match = ""
     @seen_modified_since = ""
     @seen_if_match = ""
+    @seen_if_range = ""
   end
 
   def call(ctx)
@@ -79,6 +80,8 @@ class IndicatorPage < Cybertrain::Middleware
       tag = "\"abc\""
       match = request.header("If-Match")
       @seen_if_match = match.nil? ? "(none)" : match.to_s
+      ranged = request.header("If-Range")
+      @seen_if_range = ranged.nil? ? "(none)" : ranged.to_s
       none = request.header("If-None-Match")
       @seen_none_match = none.nil? ? "(none)" : none.to_s
       response.set_header("ETag", tag)
@@ -529,6 +532,23 @@ test "If-Match and If-None-Match on PUT and PATCH reach the application without 
   run_method(app, "GET", "/article", { "If-Match" => "\"abc-dev-cruby-12\"", "If-None-Match" => "\"abc-dev-cruby-11\"" })
   assert_equal "\"abc\"", page.seen_if_match
   assert_equal "(none)", page.seen_none_match
+end
+
+# A browser that seeks or resumes sends the file's tag back in If-Range
+# (D193): this child's reaches the application as its own; another's, or a
+# date, does not match there and the whole file is sent.
+test "If-Range reaches the application without this child's suffix" do
+  reader = state_reader("if_range", 12, "cruby", "idle", "")
+  page = IndicatorPage.new
+  app = indicator(page, reader, "cruby", 12, no_directives)
+  run_method(app, "GET", "/article", { "If-Range" => "\"abc-dev-cruby-12\"" })
+  assert_equal "\"abc\"", page.seen_if_range
+  ["\"abc-dev-cruby-11\"", "\"abc\"", "Sat, 01 Jan 2000 00:00:00 GMT"].each do |sent|
+    run_method(app, "GET", "/article", { "If-Range" => sent })
+    assert_equal sent, page.seen_if_range
+  end
+  run_method(app, "GET", "/article", {})
+  assert_equal "(none)", page.seen_if_range
 end
 
 # The Indicator is only in the supervised stack (Roles::ServerRunner#front_app):

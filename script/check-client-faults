@@ -7,8 +7,8 @@
 # the framework under CRuby (cybertrain/params adds ParameterMissing to
 # extra_faults at load; cybertrain/context loads it) and fails (exit 1) when:
 #
-# - a required client fault, a class at or below QueryInvalid or
-#   Params::ParameterMissing, is in none of CLIENT_FAULTS, UNSUPPORTED_FAULTS
+# - a required client fault, a class at or below QueryInvalid,
+#   Params::ParameterMissing or CursorInvalid, is in none of CLIENT_FAULTS, UNSUPPORTED_FAULTS
 #   (the 415s) and extra_faults (by the names Class#name answers:
 #   SpinelHttp::QueryMalformed, SpinelHttp::Params::ParameterMissing);
 # - a CLIENT_FAULTS or UNSUPPORTED_FAULTS entry is not a loaded class at or
@@ -29,6 +29,7 @@ require "cybertrain/http/query"
 require "cybertrain/http/multipart"
 require "cybertrain/http/request"
 require "cybertrain/http/client_error"
+require "cybertrain/pagination"
 
 builtin = Cybertrain::ClientError::CLIENT_FAULTS
 # The 415s (a multipart body with no parser loaded): client faults too, in
@@ -36,7 +37,7 @@ builtin = Cybertrain::ClientError::CLIENT_FAULTS
 unsupported = Cybertrain::ClientError::UNSUPPORTED_FAULTS
 extra = Cybertrain::ClientError.extra_faults
 query_faults = ObjectSpace.each_object(Class).select { |c| c <= Cybertrain::QueryInvalid }.map(&:name).compact.uniq
-required = query_faults + [Cybertrain::Params::ParameterMissing.name]
+required = query_faults + [Cybertrain::Params::ParameterMissing.name, Cybertrain::CursorInvalid.name]
 
 # The loaded class a full name resolves to, or nil.
 def loaded_class(name)

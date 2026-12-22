@@ -45,6 +45,7 @@ with two names, and its `name` answers the real one
 | an uploaded file, `send_blob` | {Cybertrain::UploadedFile}, {Cybertrain::BlobStore} (and its `purge_orphans`), {Cybertrain::Controller#send_blob} |
 | `Article.where(...).order(...).to_a`, `Article.find(id)` | {Article} and {ArticleRelation} (generated), {Cybertrain::Relation} |
 | `Article.order(...).page(params.page_number)` | {Cybertrain::Relation#page}, {Cybertrain::Page} |
+| `Article.order(...).keyset_page(after: params[:after])` | {Cybertrain::Relation#keyset_page}, {Cybertrain::KeysetPage} |
 | `article.save`, `article.update(...)`, `article.errors` | {Cybertrain::Model}, {Cybertrain::Errors} |
 | `validates`, `before_save { \|r\| ... }` in `app/models/` | {Cybertrain::Model.validates}, {Cybertrain::Model.before_save} and the other callbacks |
 | `encrypts :api_key`, signed tokens | {Cybertrain::Model.encrypts}, {Cybertrain::Token}, {Cybertrain::Crypto} |
@@ -77,6 +78,7 @@ with two names, and its `name` answers the real one
 | {Cybertrain::RecordNotFound} | `find`, {Cybertrain::Model#reload} | 500; the generated `ApplicationController` rescues it to a 404 |
 | {Cybertrain::RecordInvalid} | {Cybertrain::Model#save!} | 500 |
 | {Cybertrain::Params::ParameterMissing} | {Cybertrain::Params#require} | 400 |
+| {Cybertrain::CursorInvalid} | {Cybertrain::Relation#keyset_page} on an `after:` that is not a cursor of its order | 400 |
 | {Cybertrain::BodyUndecodable}, {Cybertrain::BodyTooLarge} | {Cybertrain::Request#decoded_body} on a corrupt or unsupported `Content-Encoding`, or a body that would inflate past its size limit | 400 |
 | `ArgumentError` | `order` with anything but `column [ASC\|DESC]`, `render` with the wrong options | 500 |
 | {Cybertrain::DB::Error} | SQLite or MySQL refusing a query (a NOT NULL or foreign key constraint, a missing column) | 500 |

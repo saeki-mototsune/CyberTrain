@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: dffc6b6441f4b1bdc97a0385a70679ff9d2ef7e0adad0508f9e8e1870f43f690
+source_sha256: 5090bec5fcc4685fc85a566f18d746f45399fa3b63a77edfe1fb2f2bef5b8850
 ---
 # 请求
 
@@ -226,7 +226,7 @@ def feed
 end
 ```
 
-`fresh_when` 设置弱 `ETag`（来自 String，或来自记录的表名、`to_param` 和 `updated_at`）和 `Last-Modified`，当请求的 `If-None-Match`（没有它时为 `If-Modified-Since`）表明客户端已有当前版本时，以 `304 Not Modified` 响应；`stale?` 做同样的事并返回动作是否应当渲染。只有 GET 和 HEAD 会得到 304。`Cache-Control` 为 `max-age=0, private, must-revalidate`（`public: true` 时为 `public`），除非 `expires_in seconds` 先设置了 `max-age=<seconds>`。其他响应不会自动带 ETag。`If-None-Match: *` 与动作设置的任何验证器匹配，无论是 `ETag` 还是只有 `Last-Modified`。
+`fresh_when` 设置弱 `ETag`（来自 String，或来自记录的表名、`to_param` 和 `updated_at`）和 `Last-Modified`，当请求的 `If-None-Match`（没有它时为 `If-Modified-Since`）表明客户端已有当前版本时，以 `304 Not Modified` 响应；`stale?` 做同样的事并返回动作是否应当渲染。只有 GET 和 HEAD 会得到 304。`Cache-Control` 为 `max-age=0, private, must-revalidate`（`public: true` 时为 `public`），除非 `expires_in seconds` 先设置了 `max-age=<seconds>`。其他响应不会自动带 ETag，`send_blob` 和附件 URL 发送的文件除外，它们还支持字节范围请求（[附加文件](attachments.md#attached-files)）。`If-None-Match: *` 与动作设置的任何验证器匹配，无论是 `ETag` 还是只有 `Last-Modified`。
 
 ETag 由你给的键、请求的格式和构建摘要（资源摘要和 import map，在 `cybertrain build` 的二进制中还有视图）组成，所以同一 URL 的 html 和 JSON 永远不会共用一个 ETag，改动资源或视图的部署会让所有客户端重新验证。由此有两点。在开发中，不带 `--embed-views` 时模板是从磁盘读取的，不在摘要里：编辑视图后仍可能得到 `304`，直到记录改变或页面在不带缓存副本的情况下重新加载。还有，键表示页面显示什么，而不是谁在看：因用户而异的内容需要把用户放进键里（`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`），否则会展示给错误的人。不要把带有 CSP nonce 的页面设为 `public`（带 nonce 的 `content_security_policy`、`javascript_importmap_tags`）：共享缓存会把同一个页面，也就是同一个 nonce，交给每位访客，nonce 也就起不到任何保护作用。
 
