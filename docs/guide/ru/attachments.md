@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 64886bdeda5ca1e25a20d455ac45d5b872130035d4d4cba84e2724f790570e80
+source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -94,8 +94,8 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   (`send_blob`). Файл отправляется inline, только если его байты — картинка
   PNG, JPEG, GIF или WebP, с `nosniff` и изолирующей Content-Security-Policy,
   как это делает `send_blob`.
-- Файл, который отправляет само приложение (по этим путям, по пути варианта и
-  через `send_blob`), имеет сильный `ETag` и `Accept-Ranges: bytes`. Запрос,
+- Файл, который отправляет само приложение (по этим путям, по пути варианта,
+  через `send_blob` и по подписанным URL [отдельного origin для файлов](#files-on-an-origin-of-their-own)), имеет сильный `ETag` и `Accept-Ranges: bytes`. Запрос,
   в `If-None-Match` которого есть этот тег, получает `304`; GET с `Range` из
   одного диапазона байтов получает `206` с этими байтами, поэтому браузер
   может перематывать видео, а прерванная загрузка — продолжиться; если

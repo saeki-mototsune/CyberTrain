@@ -73,8 +73,10 @@ def with_app(config)
   end
 end
 
-def on_files(client, method, path)
-  client.request(method, path, "", { "host" => FILES_HOST, "cookie" => "_cybertrain_session=x" })
+def on_files(client, method, path, more = {})
+  headers = { "host" => FILES_HOST, "cookie" => "_cybertrain_session=x" }
+  more.each { |k, v| headers[k] = v }
+  client.request(method, path, "", headers)
 end
 
 def store(data)
@@ -228,6 +230,42 @@ test "the bytes decide the type: a page stored as an image is a download" do
     file = on_files(client, "GET", path_of(url))
     assert_equal "application/octet-stream", file.header("Content-Type")
     assert file.header("Content-Disposition").to_s.start_with?("attachment")
+  end
+end
+
+test "a file there has an ETag and byte ranges, as send_blob's (D193)" do
+  key = store(PNG)
+  other = store(PNG)
+  with_app(files_config(ORIGIN, "")) do |client|
+    path = path_of(client.get("/file?key=#{key}&name=a.png&type=image/png").header("Location").to_s)
+    file = on_files(client, "GET", path)
+    tag = file.header("ETag").to_s
+    assert tag.start_with?("\"")
+    assert_equal "bytes", file.header("Accept-Ranges")
+    other_path = path_of(client.get("/file?key=#{other}&name=a.png&type=image/png").header("Location").to_s)
+    refute on_files(client, "GET", other_path).header("ETag").to_s == tag
+
+    fresh = on_files(client, "GET", path, { "if-none-match" => tag })
+    assert_equal 304, fresh.status
+    assert_equal "", fresh.body
+    assert_equal tag, fresh.header("ETag")
+    assert_equal "default-src 'none'; sandbox", fresh.header("Content-Security-Policy")
+
+    part = on_files(client, "GET", path, { "range" => "bytes=8-11", "if-range" => tag })
+    assert_equal 206, part.status
+    assert_equal "0000", part.body
+    assert_equal "bytes 8-11/#{PNG.bytesize}", part.header("Content-Range")
+    # The type is the whole file's, not the slice's.
+    assert_equal "image/png", part.header("Content-Type")
+    assert part.cookies.empty?
+    past = on_files(client, "GET", path, { "range" => "bytes=99-" })
+    assert_equal 416, past.status
+    assert_equal "bytes */#{PNG.bytesize}", past.header("Content-Range")
+
+    # The tag opens nothing: a bad token and a file that is gone stay a 404.
+    assert_equal 404, on_files(client, "GET", path.sub("/disk/", "/disk/A"), { "if-none-match" => tag }).status
+    File.delete("#{UPLOADS}/#{key[0, 2]}/#{key}")
+    assert_equal 404, on_files(client, "GET", path, { "if-none-match" => tag }).status
   end
 end
 
