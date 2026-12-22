@@ -303,9 +303,10 @@ end
 > [!RULE] Spinel rule: callbacks
 > ### Callbacks take the controller explicitly
 >
-> There is no `instance_exec` on a stored block, so a block callback receives
-> the controller (or the record) as an argument:
-> `before_action { |c| c.do_thing }`, not `before_action { do_thing }`. Actions
+> A block callback receives the controller (or the record) as an argument:
+> `before_action { |c| c.do_thing }`, not `before_action { do_thing }`. Rails
+> runs the block as the controller with `instance_exec`; under Spinel an
+> `@article` in such a block would read nil, without an error. Actions
 > and callbacks are called by their literal name, never `send`.
 
 The scaffold writes the full controller with `index`, `show`, `edit`, `update`
@@ -624,8 +625,8 @@ Both `button_to ... [@article, comment]` and
 > ```
 >
 > In the view, `article.comments.size` answers from the preloaded comments.
-> Rails' `where(created_at: from..)` is `where_between` here, because Spinel
-> builds no Range of Times ([Conditions and finders](models.md#conditions-and-finders)).
+> Rails' `where(created_at: from..)` is `where_between` here: a Range in
+> a `where` Hash takes Integer ends ([Conditions and finders](models.md#conditions-and-finders)).
 
 <!-- step 12 #test stage: Build time · `cybertrain test` -->
 ## Test it

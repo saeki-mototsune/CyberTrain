@@ -1,5 +1,5 @@
 ---
-source_sha256: 53c19c5c235a6712123f34446be1200d9aa00649c4c156674b79848f58e82b4e
+source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -219,7 +219,7 @@ end
 > [!RULE] Spinel 规则：回调
 > ### 回调显式接收控制器
 >
-> 无法对存储的块使用 `instance_exec`，所以块形式的回调会以参数形式接收控制器（或记录）：写 `before_action { |c| c.do_thing }`，而不是 `before_action { do_thing }`。动作和回调都按字面名称调用，从不使用 `send`。
+> 块形式的回调以参数形式接收控制器（或记录）：写 `before_action { |c| c.do_thing }`，而不是 `before_action { do_thing }`。Rails 用 `instance_exec` 让块以控制器自身的身份运行；在 Spinel 下，这样的块里的 `@article` 会读出 nil，而且不报错。动作和回调都按字面名称调用，从不使用 `send`。
 
 脚手架写出的完整控制器还包含 `index`、`show`、`edit`、`update` 和 `destroy`；上面的节选省略了它们。在 `index` 中，脚手架写的是 `@articles = Article.all.to_a`。
 
@@ -463,7 +463,7 @@ end
 >   end
 > ```
 >
-> 在视图中，`article.comments.size` 直接从预加载的评论作答。Rails 的 `where(created_at: from..)` 在这里写作 `where_between`，因为 Spinel 无法构造 Time 的 Range（[条件与查找](models.md#conditions-and-finders)）。
+> 在视图中，`article.comments.size` 直接从预加载的评论作答。Rails 的 `where(created_at: from..)` 在这里写作 `where_between`，因为 `where` 的 Hash 中的 Range 只接受 Integer 端点（[条件与查找](models.md#conditions-and-finders)）。
 
 <!-- step 12 #test stage: 构建时 · `cybertrain test` -->
 ## 测试

@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 37a3351dbb3702e589facfcb54f063209e02827261361576a59f1dd175ed5272
+source_sha256: dffc6b6441f4b1bdc97a0385a70679ff9d2ef7e0adad0508f9e8e1870f43f690
 ---
 # Requêtes
 
@@ -8,7 +8,7 @@ Ce qu’un contrôleur reçoit d’une requête et ce que le framework vérifie 
 
 ## Routage
 
-`config/routes.rb` utilise le DSL de routage de Rails&nbsp;; `spin run gen` l’évalue et écrit `gen/routes.rb` (la table des routes, le répartiteur et les helpers `*_path` / `*_url`). Au premier niveau, un appel n’a pas besoin de receveur&nbsp;; un bloc imbriqué nomme le receveur qu’il reçoit, car Spinel n’évalue sans receveur que le premier niveau de `Routes.draw`&nbsp;:
+`config/routes.rb` utilise le DSL de routage de Rails&nbsp;; `spin run gen` l’évalue et écrit `gen/routes.rb` (la table des routes, le répartiteur et les helpers `*_path` / `*_url`). Au premier niveau, un appel n’a pas besoin de receveur&nbsp;; un bloc imbriqué nomme le receveur qu’il reçoit, car seul le premier niveau de `Routes.draw` s’exécute avec le mapper comme `self`&nbsp;:
 
 ```ruby
 Cybertrain::Routes.draw do

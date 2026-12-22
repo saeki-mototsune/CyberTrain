@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 8a04468f9322cf7997384a4b8fac71ec70a5bc49b5613972b9c3d9a1791b223a
+source_sha256: 7a587c9cbcc6993d493992c6879f3938450a4f45c2bd3221d1a16fc91e59898b
 ---
 # 工作原理
 
@@ -32,7 +32,7 @@ source_sha256: 8a04468f9322cf7997384a4b8fac71ec70a5bc49b5613972b9c3d9a1791b223a
 
 ## 子系统
 
-Spinel 会编译程序 require 的每个文件里的每个方法，无论是否被调用，而它对整个程序的分析占了每次构建的大部分时间。所以应用可能用不到的框架部分是分开的，由 `bin/<app>.rb` 指明应用用到哪些，就像 Rails 的 `config/application.rb` 列出 railtie 一样：
+Spinel 会分析程序 require 的每个文件，而这种对整个程序的分析占了每次构建的大部分时间。所以应用可能用不到的框架部分是分开的，由 `bin/<app>.rb` 指明应用用到哪些，就像 Rails 的 `config/application.rb` 列出 railtie 一样：
 
 | 行 | 加载的内容 |
 | --- | --- |
@@ -158,7 +158,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | minitest / RSpec | Rails 风格的测试类（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）和夹具，`spin run gen` 把它们改写成一个程序，由 `cybertrain test` 编译并运行；基于反射的运行器无法在提前编译下工作（[测试应用](testing.md)） |
 | 异常时的完整回溯 | 类名、消息、raise 的位置（`file:line:in 'Class#method'`）、请求行、模板名和行号——Spinel 的发布构建只保留 raise 位置的一帧，内置方法自身的错误（`nil.foo`）则没有 |
 | `def new` | `def new_action`：路由 `GET /posts/new` 和视图 `new.html.erb` 保持原名，只有方法改了名 |
-| `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——无法对存储的块使用 `instance_exec`，所以回调显式接收控制器或记录 |
+| `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——回调显式接收控制器或记录：在 Spinel 下，用 `instance_exec` 运行存储的块时，其中的 `@x` 会读出 nil，而且不报错 |
 | `skip_before_action :x` | 相同，适用于有名称的 before 回调（块形式的回调没有可供跳过的名称）；有名称的 after 回调用 `skip_after_action :x` |
 | 在运行时包含的 `ActiveSupport::Concern` | `app/controllers/concerns` 和 `app/models/concerns` 中的 concern 由 `spin run gen` 展开到包含它们的类中；`include` 指向 concern，模型 concern 的 `class_methods` 方法名不能是该模型的 scope，也不能是每个模型都有的类方法（[Concern](requests.md#concerns-and-helper_method)） |
 | `resources :posts do resources :comments end` | `resources :posts do \|posts\| posts.resources :comments end`——嵌套块显式接收 mapper |
@@ -172,7 +172,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 多种数据库适配器 | 通过 FFI 的 SQLite，或通过框架自带客户端的 MySQL 8.0；每次构建一种，由 `bin/NAME.rb` require 的入口决定（[MySQL](models.md#mysql)） |
 | `Article.transaction { ... }` 返回块的值；`raise ActiveRecord::Rollback`；`requires_new: true` 保存点 | 相同，使用 `Cybertrain::DB::Rollback`；块会得到连接（[事务](models.md#transactions)） |
 | `has_many :through`、枚举、STI、多态关联 | STI 是以表的 `type` 列区分的模型子类（[单表继承](associations.md#single-table-inheritance)）；枚举写作 `enum :role, %i[...]`，支持 Rails 的选项（[枚举](models.md#enums)）；`has_many`、`has_one` 和 `belongs_to` 来自外键或一行声明，支持 `dependent:`、`counter_cache:`、可经由中间模型写入的一层 `has_many ... through:` 和只读的 `has_one ... through:`、`delegated_type`、多态的 `belongs_to ... polymorphic: true` 与 `has_many ... as:`，以及嵌套的 `includes`（[关联](associations.md)） |
-| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 带类型的版本，因为 Spinel 的方法只有一种返回类型：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`；Time 的范围写作 `where_between`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
+| `pluck(:a)`、`maximum(:a)`、`group(:a).sum(:b)`、`upsert`、`update_counters`、`where(created_at: t1..t2)` | 带类型的版本：`pluck_int` 及其同类方法、`maximum_int`、`sum_float_by`、`upsert`、`increment(:col, by: n)`；Time 的范围写作 `where_between`（[超出 `where` 的查询](models.md#querying-beyond-where)） |
 | 任意列名；关联可以遮蔽 `errors` | 只允许 ASCII 标识符；与框架方法或 Ruby 关键字同名的列会以 `<column>_column` 的名字生成，名称冲突的关联则以后备名称生成（[列名](models.md#column-names)） |
 | `order("lower(title)")`、`order("posts.title")`、`order(params[:sort])` | `order` 只接受 `column [ASC\|DESC]` 列表；请求数据要先经过允许列表，原始 SQL 则通过 `order_sql`（[排序](models.md#ordering)）。格式错误或嵌套过深的参数返回 400（[查询字符串与请求体](requests.md#query-strings-and-bodies)） |
 | ERB 编译为方法；任意对象、任意方法 | 按固定的语法和分派表解释执行（[模板语言](template-language.md)） |
@@ -182,7 +182,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` 写出同样的结构，外加一个注册页面；密码使用 PBKDF2-HMAC-SHA256（bcrypt 需要 C 库，而 macOS 上的 `String#crypt` 不支持它）；密码重置、确认、锁定和保持登录也会像 Devise 所增加的那样一并生成（[认证](authentication.md)） |
 | Active Storage、`has_one_attached :cover` | 基于 Rails 的表和磁盘布局的 `has_one_attached` / `has_many_attached`，存储在磁盘或兼容 S3 的存储桶中，有 `variant` 和直接上传（[附加文件](attachments.md#attached-files)、[图像变体](attachments.md#image-variants)、[直接上传](attachments.md#direct-uploads)）；或者由 `cybertrain generate attachment` 写出五个 `cover_*` 列和归应用所有的模型方法，由 `send_blob` 提供（[添加封面图片](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | 基于 Rails 的 `action_text_rich_texts` 表的 `has_rich_text`，配合 `f.rich_text_area` 和来自 import map 的 Trix，显示时清理；没有嵌入附件（[富文本](attachments.md#rich-text)） |
-| `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；Spinel 的 `Net::HTTP` 遇到停滞的对端会阻塞整个服务器 |
+| `Net::HTTP`、Faraday | 用于 webhook 和 API 的 `Cybertrain::HttpClient`：每次等待都有上限，默认拒绝非公网目标，只在要求时跟随重定向，支持流式和 gzip 响应，带有 Server-Sent Events 解析器，只在要求时使用 keep-alive（参见[出站 HTTP](external-services.md#outbound-http)）；`Net::HTTP` 也能编译，但不限制整个请求的时间 |
 | Action Mailer（`deliver_later`、邮件程序类、视图） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` 通过 SMTP 发送纯文本，或带有从局部模板渲染的 HTML 部分（`Views.render_mail`）的 `multipart/alternative`（STARTTLS、隐式 TLS，或明文，明文不会向非环回地址发送凭据；AUTH PLAIN；每次等待都有上限）；`Mailer.deliver_later` 从一个内置作业发送；邮件程序类（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、视图 `user_mailer/welcome.html.erb` 和 `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）通过 `gen/mailers.rb` 工作，动作在被调用时运行并渲染，而不是在作业中；方法返回 `Cybertrain::MailMessage` 的模块同样可用，生成的 `PasswordsMailer` 就是如此；有附件和内嵌附件（`multipart/mixed`、`multipart/related`）；支持 `cc:`、`bcc:`、`reply_to:`、显示名称、拦截器和预览（参见[邮件程序类](external-services.md#mailer-classes)和[Cc、Bcc、显示名称、拦截器与预览](external-services.md#cc-bcc-display-names-interceptors-and-previews)） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base`，支持 Regexp、String 和 `all:` 路由，mailbox 有 `process`、`before_processing` / `after_processing` 和 `bounce_with`，使用 Rails 的 relay ingress 和表；没有 lambda 路由、各服务的 ingress 和 incineration（[接收电子邮件](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、周期性任务、Mission Control | `app/jobs` 中的作业类（`< Cybertrain::Job::Base`，`perform(args)` 接收由 JSON 值组成的 Hash，`perform_later`、`retry_on`、`discard_on`、带键的 `limits_concurrency`），`Job.handle(kind)` 作为简短形式；带时区和保存在数据库中的时间表的 `Scheduler.every` 与 `Scheduler.cron`；作业页面（路由中的 `jobs_page`）和 `./<app> jobs`；每个进程 `job_threads` 个线程，在服务器或 `./<app> worker` 进程中运行，至少投递一次（[后台任务](background-and-operations.md#background-work)） |

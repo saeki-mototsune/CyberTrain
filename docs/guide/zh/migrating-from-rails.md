@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: da58f5daf334e82e8cc21a8dde01ddf4fb3c7ddd94ec70b098475422550c2482
+source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 ---
 # 从 Rails 迁移
 
@@ -25,7 +25,7 @@ source_sha256: da58f5daf334e82e8cc21a8dde01ddf4fb3c7ddd94ec70b098475422550c2482
 无论走哪条路线，先确认以下几点：
 
 <!-- list: points -->
-- CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，运行时没有 `method_missing` 或 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
+- CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，不能在运行中的方法里调用 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
 - 数据库是 SQLite 或 MySQL 8.0。PostgreSQL 数据库既不能共享也不能接管：先把数据迁到这两者之一，或者把需要它的部分留在 Rails 里。
 - Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `mount`、Active Storage 的变体和直接上传，以及经由 cybertrain-rails 代理的 WebSocket。
 

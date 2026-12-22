@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 29a0ffff9ac7fe9affa20ff03ed84bc76c051d5b353006d7df4abe49a60f503e
+source_sha256: bbf4eaf6ba523166a081571ef658f4d1ff726de19f713ba909944632d63353a3
 ---
 # 配置
 
@@ -174,7 +174,7 @@ Cybertrain.configure do |c|
 end
 ```
 
-检查是一个不带参数、返回 String 的 lambda：健康时返回 `""`，否则返回 `/up` 以状态 503 回答的正文。像上面那样写明调用的接收者。这些检查在内置检查之后按添加顺序运行（数据库不应答时先报告它，检查不会被调用），第一个非空的返回值就是正文。每个检查在自己的线程上运行，最多等待 `health_check_timeout` 秒（0.5；必须大于 0，否则启动停止）：超时后 `/up` 回答 `503 health check timed out`，抛出 `StandardError` 的检查回答 `503 health check raised`。异常的消息既不发送也不记录，一次轮询仍是通常的两行日志；检查返回的文本按原样发送，所以不要包含密码或令牌。阻塞整个 OS worker 的检查（SQLite 调用、没有超时的套接字读取）无法中途打断：请给它内部的调用设超时。进程内同时运行的检查最多 8 个；当它们都还在运行时，`/up` 不再启动新的检查，直接回答 `503 health check timed out`。不添加检查时，`/up` 的行为与以前完全相同。
+检查是一个不带参数、返回 String 的 lambda：健康时返回 `""`，否则返回 `/up` 以状态 503 回答的正文。像上面那样写明调用的接收者。这些检查在内置检查之后按添加顺序运行（数据库不应答时先报告它，检查不会被调用），第一个非空的返回值就是正文。每个检查在自己的线程上运行，最多等待 `health_check_timeout` 秒（0.5；必须大于 0，否则启动停止）：超时后 `/up` 回答 `503 health check timed out`，抛出 `StandardError` 的检查回答 `503 health check raised`。异常的消息既不发送也不记录，一次轮询仍是通常的两行日志；检查返回的文本按原样发送，所以不要包含密码或令牌。阻塞整个 OS worker 的检查（逐行产生结果很慢的 SQLite 查询、FFI 调用）无法中途打断：请给它内部的调用设超时。进程内同时运行的检查最多 8 个；当它们都还在运行时，`/up` 不再启动新的检查，直接回答 `503 health check timed out`。不添加检查时，`/up` 的行为与以前完全相同。
 
 ## MySQL
 
@@ -199,7 +199,7 @@ export DATABASE_URL='mysql://app:PASSWORD@db.internal:3306/shop_production'
 
 - `USER`、`PASSWORD` 和数据库名会做百分号解码（`%40` 是 `@`）。`?` 之后的参数是 `ssl_mode`、`connect_timeout`（默认 5 秒）、`read_timeout` 和 `write_timeout`（各 30 秒，指等待服务器一次的时间，而不是整个查询）；其他名称会使启动失败。任何消息、日志行或 `inspect` 都不会显示密码：连接池的日志行和 `inspect` 用去掉密码的 URL 来指明数据库。
 - 一条直到结束才发送任何东西的语句（大表上的 `ALTER TABLE` 或 `CREATE INDEX`、一次大的排序）会为它的整个运行只等待一次，所以此时 `read_timeout` 就是整条语句的上限。超过之后，连接以 `Cybertrain::DB::ConnectionLost` 关闭，但服务器不会被告知停止，而是把语句执行完。因此，除非 `DATABASE_URL` 指定了 `read_timeout`，`db migrate`、`rollback`、`status` 和 schema 导出最多等待一天（`read_timeout=86400`，允许的最大值）：MySQL 的 DDL 不会回滚，这样被切断的迁移会保留其更改而不记录版本，下一次 `db migrate` 就会失败（`Duplicate key name`）。
-- 打开连接时（启动时，以及连接丢失后连接池重新打开时）会先用系统的解析器查询主机名，在它回答之前会阻塞所在的 OS worker：这段时间计入 `connect_timeout`，但慢的解析器不会被中途打断，而在 `SPINEL_WORKERS=1` 下整个服务器都要等它。以 IP 地址给出的主机不做查询。
+- 打开连接时（启动时，以及连接丢失后连接池重新打开时）会先用系统的解析器查询主机名，打开连接的线程要等它回答：这段时间计入 `connect_timeout`，但慢的解析器不会被中途打断。其他线程在此期间照常运行。以 IP 地址给出的主机不做查询。
 - 在连接池中闲置时被服务器结束的连接（重启、`wait_timeout`、故障切换）会被签出后的第一条语句发现并重新打开；如果该语句在事务之外，并且连接在其回答的第一个字节之前就结束了，它会被再发送一次。执行了语句之后才丢失会话的服务器看起来也是一样，网络路径上有人故意切断的连接也一样，`ssl_mode=verify` 下也是如此（TLS 隐藏的是字节，而不是连接的结束），所以这第一条语句可能会执行两次：不能执行两次的语句（没有唯一键的 `INSERT`、`UPDATE ... SET n = n + 1`）请放在 `DB.transaction` 中，它从不会被再次发送。超时之后，无论是语句的超时还是事务中出错后那次 ping 的超时，连接都会被关闭且不再使用（迟到的回答会被当作下一条语句的回答读取），随连接一起丢失的事务按已回滚处理。
 - 把密码放在环境变量或部署的密钥（`.kamal/secrets`）中，绝不要写进 `config/app.rb` 或仓库：二进制文件不包含密码。
 - 默认的 `ssl_mode=verify` 通过 TLS 连接，并检查服务器的证书和主机名。`ssl_mode=disabled` 不使用 TLS 连接，且只用于 URL 中写明的 `localhost`、回环地址、私有地址（10/8、172.16/12、192.168/16）或唯一本地 IPv6 地址；其他主机会被拒绝。没有只加密而不检查证书的模式。

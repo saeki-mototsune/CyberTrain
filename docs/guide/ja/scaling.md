@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリケーションを複数のプロセスで動かす。server・worker・feeds の役割、1 つのポートに複数のプロセス、MySQL での複数サーバー。"
-source_sha256: 4eb4250e5d5cccfa7d14ba060b7e52d70450f73a75dedda61eacfeda6db69a5d
+source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
 ---
 # 複数のプロセスとサーバー
 
@@ -25,7 +25,7 @@ source_sha256: 4eb4250e5d5cccfa7d14ba060b7e52d70450f73a75dedda61eacfeda6db69a5d
 ## 1 台のサーバーでプロセスを増やす
 
 <!-- list: points -->
-- **1 つのポート。** `CYBERTRAIN_REUSE_PORT=1` にすると各プロセスが `SO_REUSEPORT` で待ち受け、Linux カーネルが接続をプロセスに振り分けます（macOS はバインドはできますが振り分けません）。Spinel には `fork` がないので、各プロセスは systemd かコンテナの実行環境が起動します。`examples/blog` の記事ページでは、1 プロセスで毎秒約 9,100 リクエスト、2 つで約 16,000、4 つで約 27,600 でした。
+- **1 つのポート。** `CYBERTRAIN_REUSE_PORT=1` にすると各プロセスが `SO_REUSEPORT` で待ち受け、Linux カーネルが接続をプロセスに振り分けます（macOS はバインドはできますが振り分けません）。バイナリが自分でほかのプロセスを起動することはなく、各プロセスは systemd かコンテナの実行環境が起動します。`examples/blog` の記事ページでは、1 プロセスで毎秒約 9,100 リクエスト、2 つで約 16,000、4 つで約 27,600 でした。
 - **1 つの SQLite ファイル。** そのサーバーのプロセスはこれを共有します。SQLite の書き込みは 1 つずつなので、読み込みはプロセスの数に応じて伸びますが、書き込みは伸びません。
 - **ジョブ、タスク、フィードは 1 回ずつ。** 各ジョブは 1 つのプロセスが取り出し、定期タスクと各フィードは一度に 1 つのプロセス、つまり `cybertrain_leases` のリースを持つプロセスが動かします。ほかのプロセスは待ち、それが止まると引き継ぎます（[複数のワーカー、少なくとも 1 回、停止](background-and-operations.md#several-workers-at-least-once-shutting-down)）。
 - **レート制限は共有されます。** `rate_limit` はデータベースで数えるので、すべてのプロセスが一緒に数えます。`store: :memory` で宣言した制限だけがプロセスごとに数えます。

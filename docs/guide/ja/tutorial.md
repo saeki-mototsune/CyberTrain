@@ -1,5 +1,5 @@
 ---
-source_sha256: 53c19c5c235a6712123f34446be1200d9aa00649c4c156674b79848f58e82b4e
+source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -219,7 +219,7 @@ end
 > [!RULE] Spinel のルール：コールバック
 > ### コールバックはコントローラーを明示的に受け取る
 >
-> 保存したブロックに対する `instance_exec` がないため、ブロックのコールバックはコントローラー（またはレコード）を引数として受け取ります：`before_action { |c| c.do_thing }` と書き、`before_action { do_thing }` とは書きません。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
+> ブロックのコールバックはコントローラー（またはレコード）を引数として受け取ります：`before_action { |c| c.do_thing }` と書き、`before_action { do_thing }` とは書きません。Rails は `instance_exec` でブロックをコントローラー自身として実行しますが、Spinel ではそうしたブロックの中の `@article` が、エラーも出さずに nil になります。アクションとコールバックはリテラルの名前で呼び出され、`send` は決して使われません。
 
 スキャフォールドは `index`、`show`、`edit`、`update`、`destroy` も含めたコントローラー全体を書き出しますが、上の抜粋では省略しています。`index` では、スキャフォールドが `@articles = Article.all.to_a` と書きます。
 
@@ -463,7 +463,7 @@ end
 >   end
 > ```
 >
-> ビューの `article.comments.size` は先読みしたコメントから答えます。Rails の `where(created_at: from..)` はここでは `where_between` です。Spinel は Time の Range を作れないからです（[条件と検索](models.md#conditions-and-finders)）。
+> ビューの `article.comments.size` は先読みしたコメントから答えます。Rails の `where(created_at: from..)` はここでは `where_between` です。`where` の Hash の中の Range は Integer の端を取るからです（[条件と検索](models.md#conditions-and-finders)）。
 
 <!-- step 12 #test stage: ビルド時 · `cybertrain test` -->
 ## テストする

@@ -158,15 +158,15 @@ test/models/article_test.rb
 ```
 
 A heading per file, a line per test, then the totals, with no timings. The
-line named is the test's `test "..."` line: a compiled program has no
-backtrace, so the line of the failing assertion is not known. The exit status is 1 when a test failed, 0 otherwise, and 2 for arguments it does
+line named is the test's `test "..."` line: a compiled program's
+backtrace keeps only the frame that raised, which is inside the assertion, so
+the line of the failing assertion is not known. The exit status is 1 when a test failed, 0 otherwise, and 2 for arguments it does
 not take. What the code under test prints itself (a command's output line)
 appears between the test lines. A test, setup, teardown or hook that raises
 `NotImplementedError`, another `ScriptError` or `SystemStackError` is an
 `ERR` like any other exception, and the run goes on; only `Interrupt`,
-`SystemExit` and `NoMemoryError` end it. Under Spinel a real stack overflow
-still ends the process with a segmentation fault: only a
-`SystemStackError` raised by the code itself reaches the runner.
+`SystemExit` and `NoMemoryError` end it. A real stack overflow raises
+`SystemStackError` too, compiled as under CRuby.
 
 The arguments: `-n NAME` keeps the test with that name or method name, and
 `-n /TEXT/` the tests whose name or method name contains TEXT as plain
@@ -542,8 +542,7 @@ assert_includes message, "999"
   of a class name as a String (`assert_raises("RecordNotFound")`), or
   nothing (any StandardError), and answers the exception's **message**, not
   the exception: where Rails writes `error = assert_raises(X) { }` and
-  `error.message`, use the String it answers. A method answers one type
-  under Spinel, and the message is what tests read.
+  `error.message`, use the String it answers.
 - The block assertions answer nil, not the block's value.
 - Not offered: `assert_predicate` (it needs a computed `send`: write
   `assert article.valid?`), String expressions in `assert_difference` (they
@@ -933,7 +932,9 @@ end
 A response's `X-Request-Id` is the request's id. To read log lines, a test
 gives `Cybertrain.logger` a `StringIO` for the work it watches and puts the
 logger back afterwards in an `ensure`, in a helper method of its own that
-takes no block:
+takes no block (the framework keeps `rescue` and `ensure` out of methods that
+yield, following spikes/NOTES.md rules 45 and 50, whose reduced programs run
+as in CRuby on the pinned Spinel):
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"

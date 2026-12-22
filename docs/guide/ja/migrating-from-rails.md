@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: da58f5daf334e82e8cc21a8dde01ddf4fb3c7ddd94ec70b098475422550c2482
+source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 ---
 # Rails からの移行
 
@@ -25,7 +25,7 @@ Rails アプリケーションを CyberTrain に移す方法です。[cybertrain
 どちらの進め方でも、先に次の点を確認します：
 
 <!-- list: points -->
-- CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行時の `method_missing` や `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
+- CyberTrain のコードは、CyberTrain の API に対して Spinel の Ruby サブセットで書くもので、Rails のコードをそのまま動かすものではありません。`eval` も、実行中のメソッドから呼ぶ `define_method` もなく、実行時に使える gem は Spinel 自身のパッケージだけです。コントローラー、モデル、ビューは 1 つずつ書き直しますが、たいていは 1 行ずつ対応します（[コードの移植](#porting-the-code)）。
 - データベースは SQLite か MySQL 8.0 です。PostgreSQL のデータベースは共有も引き継ぎもできません。先にデータをどちらかに移すか、それが必要な部分を Rails に残します。
 - Rails にあって CyberTrain にないものは [Rails との違い](how-it-works.md#differences-from-rails) にまとめてあります。たとえば Rack ミドルウェア、ルートの `mount`、Active Storage のバリアントとダイレクトアップロード、そして cybertrain-rails のプロキシ越しの WebSocket です。
 

@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 8b09ed6d22b220f00c9498cdf73308d6d7953b8d57e08720ccc4ee21306ae7a2
+source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
 ---
 # Tâches de fond et exploitation
 
@@ -112,8 +112,8 @@ de classe et un test pour elle.
   que `config/app.rb` charge (ci-dessous). Tout le reste, une
   classe du harnais de test comprise, arrête `spin run gen`, comme
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`&nbsp;:
-  sous Spinel, un `rescue` qui nomme une classe que le programme ne définit
-  pas peut avaler toutes les exceptions. Le `NotifyCommentJob`
+  laissée telle quelle, une telle ligne serait une `NameError` au premier
+  échec du job. Le `NotifyCommentJob`
   d’examples/blog abandonne un job dont le commentaire a été supprimé et
   retente tout le reste&nbsp;:
 
@@ -296,12 +296,12 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   scheduler, une tâche à la fois&nbsp;; chaque exécution est enveloppée dans
   un rescue qui journalise `ERROR [schedule:name] Scheduled task "name"
   failed: ...` et le signale, et la boucle continue. Le bloc ne prend pas d’argument, et `self` n’y est pas
-  le planificateur&nbsp;: le planificateur appelle le bloc qu’il a conservé,
-  et Spinel refuse l’`instance_exec` d’un bloc conservé (spikes/NOTES.md,
-  règle 2). Un appel SQLite garde son worker système jusqu’à son
-  retour&nbsp;: avec `SPINEL_WORKERS=1` (la valeur par défaut), une longue
-  requête bloque toutes les requêtes HTTP, et tous les autres threads,
-  aussi longtemps. Confiez à un job une tâche qui a du vrai travail (`job:`,
+  le planificateur&nbsp;: le planificateur appelle le bloc qu’il a conservé
+  sans changer son `self`. La lecture des lignes d’une requête SQLite après la
+  première occupe le worker système&nbsp;: avec `SPINEL_WORKERS=1` (la valeur
+  par défaut), une requête lente à les produire bloque toutes les requêtes
+  HTTP, et tous les autres threads, aussi longtemps (une écriture, ou
+  l’attente de la première ligne, non). Confiez à un job une tâche qui a du vrai travail (`job:`,
   ou `Job.enqueue` depuis le bloc), et découpez les gros travaux (mille
   lignes par exécution, un job par élément).
   `Cybertrain::Scheduler.last_tick` est la seconde epoch du dernier tick,
@@ -718,7 +718,7 @@ end
 
 | Rake | CyberTrain |
 | --- | --- |
-| `args.email` | `args[:email]`&nbsp;: Spinel n’a pas de `method_missing` |
+| `args.email` | `args[:email]`&nbsp;: il n’y a pas de lecteur par argument |
 | `=> :environment` charge l’application | Accepté et ignoré&nbsp;: l’application est toujours chargée |
 | `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`, ou `./<app> user:admin[a@b.c]` |
 | `rake -T` | `./<app> -T` |
@@ -778,10 +778,10 @@ temps&nbsp;: lancez-le donc quand l’application est calme. Si un lecteur
 empêche le checkpoint de se terminer, la commande le signale, et le WAL
 diminue lors d’un checkpoint ultérieur.
 
-**Lancez les sauvegardes hors du serveur.** Un appel SQLite occupe son worker
-OS jusqu’à ce qu’il rende la main, donc un gros `VACUUM INTO` dans une tâche
-`Scheduler` bloquerait les requêtes (avec `SPINEL_WORKERS=1`, toutes) pendant
-toute la durée de la copie. Lancez plutôt la commande depuis cron ou un timer
+**Lancez les sauvegardes hors du serveur.** Un gros `VACUUM INTO` dans une tâche
+`Scheduler` occuperait une des connexions du pool, et le thread sur lequel
+tournent toutes les autres tâches planifiées, pendant toute la durée de la
+copie. Lancez plutôt la commande depuis cron ou un timer
 systemd, dans un processus séparé&nbsp;:
 
 ```sh

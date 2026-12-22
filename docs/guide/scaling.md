@@ -38,8 +38,8 @@ the `worker` one commented out until `cybertrain generate job` or
 <!-- list: points -->
 - **One port.** With `CYBERTRAIN_REUSE_PORT=1` each process listens with
   `SO_REUSEPORT`, and the Linux kernel splits the connections between them
-  (macOS binds but does not distribute). Spinel has no `fork`, so systemd or
-  the container runtime starts each process. On `examples/blog`'s article
+  (macOS binds but does not distribute). The binary does not start other
+  processes itself: systemd or the container runtime starts each one. On `examples/blog`'s article
   page one process gave about 9,100 requests per second, two about 16,000
   and four about 27,600.
 - **One SQLite file.** The processes on the server share it. SQLite has one

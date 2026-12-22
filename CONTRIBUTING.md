@@ -19,9 +19,9 @@ an ahead-of-time Ruby compiler. That shapes everything about working on it:
   development `cybertrain server` also runs the framework and the
   application under CRuby, as a preview, with Spinel's FFI DSL implemented
   over Ruby's `fiddle` (`cybertrain/preview/`, which Spinel never
-  compiles); that preview is never the program that ships. Things
-  Ruby programmers take for granted (`method_missing`, `define_method`,
-  `instance_variable_get`, `eval`) do not exist. [spikes/NOTES.md](spikes/NOTES.md)
+  compiles); that preview is never the program that ships. Some things
+  Ruby programmers take for granted (`eval`, `ripper`, `define_method` called
+  from an instance method) do not exist. [spikes/NOTES.md](spikes/NOTES.md)
   has the rules the code follows because of the compiler and how it works
   around each behaviour; [docs/spinel-feedback.md](docs/spinel-feedback.md)
   is the one record of the behaviours themselves: what Spinel does on which
@@ -523,7 +523,8 @@ way; the script or workflow step that checks it says so in its comment.
   `cybertrain/core.rb` requires, directly or not, may be a subsystem's file
   or name its classes (`Job`, `Scheduler`, ...) or call a method a
   subsystem adds to a core class (`run_worker`, `apply_rate_limit`, ...):
-  Spinel compiles every method a program requires, so one reference puts
+  Spinel analyses every file a program requires and compiles what the
+  program can reach, so one reference puts
   the subsystem back into every application. The core reaches a subsystem
   through the hooks of `Cybertrain::Feature` (`script/check-core-closure`,
   whose `--self-test` checks its own lexing).

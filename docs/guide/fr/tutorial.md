@@ -1,5 +1,5 @@
 ---
-source_sha256: 53c19c5c235a6712123f34446be1200d9aa00649c4c156674b79848f58e82b4e
+source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -321,9 +321,11 @@ end
 > [!RULE] Règle Spinel&nbsp;: callbacks
 > ### Les callbacks reçoivent le contrôleur explicitement
 >
-> Il n’y a pas d’`instance_exec` sur un bloc stocké, donc un callback sous forme
-> de bloc reçoit le contrôleur (ou l’enregistrement) en argument&nbsp;:
-> `before_action { |c| c.do_thing }`, et non `before_action { do_thing }`. Les
+> Un callback sous forme de bloc reçoit le contrôleur (ou l’enregistrement) en
+> argument&nbsp;: `before_action { |c| c.do_thing }`, et non
+> `before_action { do_thing }`. Rails exécute le bloc en tant que contrôleur avec
+> `instance_exec`&nbsp;; sous Spinel, un `@article` dans un tel bloc se lirait
+> nil, sans erreur. Les
 > actions et les callbacks sont appelés par leur nom littéral, jamais via
 > `send`.
 
@@ -655,7 +657,8 @@ rendre de nouveau avec un commentaire neuf.
 >
 > Dans la vue, `article.comments.size` répond à partir des commentaires
 > préchargés. Le `where(created_at: from..)` de Rails s’écrit ici
-> `where_between`, car Spinel ne construit pas de Range de Time ([Conditions
+> `where_between`, car une Range dans un Hash de `where` prend des
+> bornes Integer ([Conditions
 > et recherches](models.md#conditions-and-finders)).
 
 <!-- step 12 #test stage: Compilation · `cybertrain test` -->

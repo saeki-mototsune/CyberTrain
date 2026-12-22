@@ -30,7 +30,8 @@
 # name that resolves to a private address is refused like the literal.
 # Every redirect hop is checked the same way, and a hop from https to http
 # is refused. Resolution itself
-# (getaddrinfo) is not bounded by `timeout`: the deadline is checked after
+# (getaddrinfo) waits on the calling thread, off the worker, and cannot be
+# cut short: `timeout` does not bound it, and the deadline is checked after
 # it.
 #
 # Errors name the host and port, never the path or the query: a webhook
@@ -931,7 +932,7 @@ module Cybertrain
 
     # Connects to `target` the way every outbound client of the framework
     # does (the WebSocket client too): resolves the host once, checks the
-    # deadline after the lookup, keeps the addresses
+    # deadline after the blocking lookup, keeps the addresses
     # `allow_private` permits, dials them in order and wraps TLS when the
     # target asks for it, moving `progress` through :resolve, :connect and
     # :tls. Raises the Net errors; the caller translates them.
@@ -940,7 +941,7 @@ module Cybertrain
       label = target.target_label
       progress.progress_at(:resolve)
       endpoint = Net.resolve(target.target_host, target.target_port, label)
-      timer.wait_limit("resolving the host name") # the deadline, after the lookup
+      timer.wait_limit("resolving the host name") # the deadline, after the blocking lookup
       progress.progress_at(:connect)
       addresses = HttpClient.allowed_addresses(endpoint, label, allow_private)
       tcp = Net::TcpStream.connect_to(addresses, target.target_port, label, timer)

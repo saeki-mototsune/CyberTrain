@@ -1,6 +1,6 @@
 ---
 description: "Faire tourner une application CyberTrain en plusieurs processus : rôles server, worker et feeds, processus sur un même port, serveurs sur MySQL."
-source_sha256: 4eb4250e5d5cccfa7d14ba060b7e52d70450f73a75dedda61eacfeda6db69a5d
+source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
 ---
 # Plusieurs processus et serveurs
 
@@ -42,8 +42,9 @@ sous-système des jobs. Le détail est dans
 <!-- list: points -->
 - **Un seul port.** Avec `CYBERTRAIN_REUSE_PORT=1`, chaque processus écoute
   avec `SO_REUSEPORT` et le noyau Linux répartit les connexions entre eux
-  (macOS lie le port mais ne répartit pas). Spinel n’a pas de `fork`&nbsp;:
-  systemd ou l’environnement des conteneurs démarre chaque processus. Sur la
+  (macOS lie le port mais ne répartit pas). Le binaire ne lance
+  pas lui-même d’autres processus&nbsp;: systemd ou l’environnement des
+  conteneurs démarre chacun d’eux. Sur la
   page d’article d’`examples/blog`, un processus a servi environ 9&nbsp;100
   requêtes par seconde, deux environ 16&nbsp;000 et quatre environ 27&nbsp;600.
 - **Un seul fichier SQLite.** Les processus du serveur le partagent. SQLite
