@@ -1,0 +1,4 @@
+ok   purge_orphans keeps a file any string or text column names
+ok   columns: names a string or text column of the database
+ok   inside a transaction nothing is removed
+3 tests, 11 assertions, 0 failures

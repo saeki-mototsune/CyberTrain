@@ -1,5 +1,5 @@
 ---
-source_sha256: 51f8389c9c1f5e70bc2c656780efc5bf4c0573541109da506fb234844a7c914a
+source_sha256: 9948840bad9480b1e18083196c5bbcdd70fab65ebd75bfa1becc545dd9183b10
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -756,6 +756,62 @@ et il remplit le corps avec `"A article."`, allongé jusqu’au minimum de
 > avec `has_one_attached` ([Variantes d’images](attachments.md#image-variants)).
 > Pas encore pris en charge&nbsp;: l’envoi de gros corps en flux vers le disque
 > (le corps entier est lu en mémoire, jusqu’à `max_body_bytes`).
+
+### Les fichiers qu’aucun enregistrement ne désigne
+
+Le modèle écrit le fichier avant d’enregistrer la ligne&nbsp;: si
+l’enregistrement échoue ensuite, il reste un fichier que rien ne désigne.
+`delete_all`, qui n’exécute aucun callback, en laisse aussi.
+`Cybertrain::BlobStore.purge_orphans` supprime ces fichiers et répond combien.
+Planifiez-le dans `config/app.rb`&nbsp;:
+
+```ruby config/app.rb
+require "cybertrain/blob_store/orphans"
+
+Cybertrain::Scheduler.cron("30 3 * * *", "purge orphaned uploads") do
+  Cybertrain::BlobStore.purge_orphans
+end
+```
+
+ou lancez-le à la main, comme [tâche](background-and-operations.md#tasks)&nbsp;;
+`uploads:orphans` liste ce que `uploads:purge` supprimerait&nbsp;:
+
+```ruby lib/tasks/uploads.rake
+require "cybertrain/blob_store/orphans"
+
+namespace :uploads do
+  desc "List the uploaded files no record refers to"
+  task :orphans do |t, args|
+    Cybertrain::BlobStore.orphans.each { |path| puts path }
+  end
+
+  desc "Remove the uploaded files no record refers to"
+  task :purge do |t, args|
+    puts "#{t.name}: removed #{Cybertrain::BlobStore.purge_orphans} files"
+  end
+end
+```
+
+<!-- list: points -->
+- **Ce qui est gardé.** Tout fichier écrit dans les deux derniers jours (sa
+  ligne n’est peut-être pas encore validée&nbsp;; `older_than:` prend un autre
+  nombre de secondes), et tout fichier dont la clé est la valeur d’une colonne
+  string ou text d’une table quelconque, lignes supprimées logiquement
+  comprises. Les colonnes viennent de la base elle-même&nbsp;; celles qui
+  finissent par `_key`, comme le générateur les nomme, sont lues d’abord.
+- **Les clés sous un autre nom.** `columns: ["photos.token"]` ajoute une
+  colonne à celles lues d’abord. Si aucune colonne ne finit par `_key` et
+  qu’aucune n’est donnée, rien n’est supprimé et
+  `Cybertrain::BlobStore::PurgeRefused` est levée&nbsp;; de même dans une
+  transaction.
+- **Ce qu’il ne voit pas.** Une clé à l’intérieur d’un texte plus long (JSON, HTML),
+  dans une colonne binaire ou dans un attribut chiffré (`encrypts`). Ne l’utilisez pas si vous y gardez des
+  clés, ni quand deux applications ou deux bases partagent un même
+  `upload_root`&nbsp;: chacune supprimerait les fichiers de l’autre.
+- **Le coût.** Sur une grande table, un index sur la colonne `_key` garde la
+  recherche courte. Une clé absente de toutes les colonnes `_key` est cherchée
+  dans les autres colonnes de texte, ce qui lit des tables entières&nbsp;; avec
+  SQLite, préférez alors la tâche, qui tourne dans son propre processus.
 
 <!-- step 19 #ship stage: Exécution · `dist/blog` -->
 ## Compiler pour le déploiement

@@ -7,7 +7,8 @@ require "cybertrain/config/files"
 module Cybertrain
   # The application's settings. Defaults come from the environment
   # (CYBERTRAIN_ENV, PORT, CYBERTRAIN_DATABASE, DATABASE_URL, CYBERTRAIN_SECRET_KEY_BASE,
-  # SPINEL_WORKERS, CYBERTRAIN_HOST, CYBERTRAIN_ALLOWED_HOSTS, CYBERTRAIN_SESSION_SAME_SITE,
+  # SPINEL_WORKERS, CYBERTRAIN_HOST, CYBERTRAIN_ALLOWED_HOSTS, CYBERTRAIN_FILES_ORIGIN,
+  # CYBERTRAIN_SESSION_SAME_SITE,
   # CYBERTRAIN_SESSION_PARTITIONED, CYBERTRAIN_MAX_PAGE, CYBERTRAIN_HTTP_ALLOW_PRIVATE,
   # CYBERTRAIN_WORKER, CYBERTRAIN_I18N_DEFAULT_LOCALE, CYBERTRAIN_AUTH_LOCKOUT_ATTEMPTS,
   # CYBERTRAIN_AUTH_LOCKOUT_PERIOD, CYBERTRAIN_AUTH_REMEMBER_FOR,
@@ -411,6 +412,40 @@ module Cybertrain
     # @api private
     def hosts_from_env_unless_given(value)
       @hosts_from_env = value unless @hosts_from_env_given || @hosts_from_env != @hosts_from_env_read
+      nil
+    end
+
+    # The origin uploaded files are served from, `""` (the application's
+    # own), from `CYBERTRAIN_FILES_ORIGIN`: `"https://files.example.net"`, a
+    # second hostname that reaches this same application. Attached files on
+    # the disk and Controller#redirect_to_blob then redirect to signed URLs
+    # there, good for five minutes, and that hostname answers nothing else
+    # (docs/design.md D195). A scheme, a host and an optional port: boot
+    # refuses a path, a query, user information, or a host the application
+    # itself answers to ({#allowed_hosts}). HostAuthorization accepts it
+    # without its being listed. `cybertrain test` empties it for its tests
+    # unless config/app.rb assigns it.
+    # @example config/app.rb
+    #   c.files_origin = "https://files.example-usercontent.com" if c.production?
+    # @return [String]
+    # @api public
+    attr_reader :files_origin
+
+    # Sets {#files_origin}, and records that it was given.
+    # @param value [String]
+    # @api public
+    def files_origin=(value)
+      @files_origin = value
+      @files_origin_given = true
+    end
+
+    # Sets {#files_origin} to `value` unless an assignment gave it, without
+    # counting as given: `cybertrain test`'s default (none).
+    # @param value [String]
+    # @return [nil]
+    # @api private
+    def files_origin_unless_given(value)
+      @files_origin = value unless @files_origin_given
       nil
     end
 
@@ -1483,6 +1518,9 @@ module Cybertrain
       # What CYBERTRAIN_HOSTS gave, to tell an in-place change from it.
       @hosts_from_env_read = @hosts_from_env.dup
       @hosts_from_env_given = false
+      # Checked by files_origin_error at boot.
+      @files_origin = Config.env_or("CYBERTRAIN_FILES_ORIGIN", "")
+      @files_origin_given = false
       @permissions_policy = "camera=(), microphone=(), geolocation=()"
       # Off until config/app.rb declares one (as in Rails).
       @content_security_policy = nil
@@ -1654,16 +1692,25 @@ module Cybertrain
       development? || !@hosts_from_env.empty?
     end
 
-    # The Host names HostAuthorization accepts: {#allowed_hosts} and any
+    # The Host names HostAuthorization accepts: {#allowed_hosts}, any
     # {#hosts_from_env} entry not already among them (config/app.rb may
-    # assign either).
+    # assign either) and the {#files_host}.
     # @return [Array<String>]
     # @api public
     def checked_hosts
       names = Array.new(0) { "" }
       @allowed_hosts.each { |h| names << h }
       @hosts_from_env.each { |h| names << h unless names.include?(h) }
+      names << files_host unless files_host.empty?
       names
+    end
+
+    # The host of {#files_origin}, lowercased and without its port; "" when
+    # none is set.
+    # @return [String]
+    # @api public
+    def files_host
+      Config.origin_host(@files_origin)
     end
 
     # Whether cookies are written `Secure`: {#session_secure}, or

@@ -724,7 +724,7 @@ curl -sI https://notes.example.com/
 
 ### 6-4. 堅くする（任意）
 
-サイトが動いたあとでできる変更が四つあります。どれも Caddyfile のサイトブロック（変えたら
+サイトが動いたあとでできる変更が五つあります。どれも Caddyfile のサイトブロック（変えたら
 `sudo systemctl reload caddy`）か `/etc/notes/notes.env`（変えたら `sudo systemctl restart notes`）を
 書き換えます。
 
@@ -739,6 +739,11 @@ curl -sI https://notes.example.com/
 - **ホスト名を一つにする。** `CYBERTRAIN_HOSTS=notes.example.com` を書くと、それ以外の `Host` へのリクエストは 403 になります。
   ループバックの名前（`localhost`・`127.0.0.1`・`[::1]`）は通るので、デプロイスクリプトの
   `curl http://127.0.0.1:...` はそのまま動きます。
+- **アップロードされたファイルを別のホスト名で配信する。** 2 つ目のドメインをサーバーに向けて
+  `CYBERTRAIN_FILES_ORIGIN=https://files.example-usercontent.com` を書くと、添付ファイルをそこから
+  署名付き URL で配信し、サイトの Cookie から切り離します。そのホスト名には専用のサイトブロックを作り、
+  `reverse_proxy 127.0.0.1:3000` だけを書いて、`public/` を返す行は入れません
+  （[ファイル専用のオリジン](guide/ja/attachments.md#files-on-an-origin-of-their-own)）。
 - **静的ファイルのセキュリティヘッダ。** アプリは全レスポンスに `X-Content-Type-Options: nosniff`・
   `X-Frame-Options: SAMEORIGIN`・`Permissions-Policy` を付けます（アプリの応答、エラー応答、`Static` ミドルウェアが返す `public/` のファイルも）。ただし 6-2 の
   Caddyfile では `public/` のファイルを Caddy が直接返すので、アプリを通らず、これらは付きません。

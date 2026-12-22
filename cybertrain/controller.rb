@@ -12,6 +12,8 @@ require "cybertrain/notifications"
 require "cybertrain/feature"
 require "cybertrain/views"
 require "cybertrain/key"
+require "cybertrain/blob_store"
+require "cybertrain/file_url"
 require "cybertrain/rendering"
 require "cybertrain/http_cache"
 require "cybertrain/file_response"
@@ -1374,6 +1376,35 @@ module Cybertrain
       end
       FileResponse.send_file_bytes(@request, r, data, inline_type: inline_type, filename: filename, etag: etag)
       r.performed!
+      nil
+    end
+
+    # Answers with the {BlobStore} file `key`: a 302 to a signed URL on
+    # {Config#files_origin}, good for five minutes, when one is set, else the
+    # file itself, as {#send_blob} sends it. Check who may see the file
+    # before calling it, as for `send_blob`: the URL then opens the file
+    # for whoever holds it until it expires. The files origin decides the
+    # type again from the bytes, and shows inline only what `send_blob`
+    # would. A key with no file is a 404 either way.
+    # @example
+    #   def show
+    #     avatar = Avatar.find(params[:id])
+    #     redirect_to_blob avatar.key, filename: avatar.filename, content_type: avatar.content_type
+    #   end
+    # @param key [String] the {BlobStore} key
+    # @param filename [String] the display name, as stored
+    # @param content_type [String] as {#send_blob}'s
+    # @return [nil]
+    # @api public
+    def redirect_to_blob(key, filename:, content_type:)
+      return head(404) unless BlobStore.exist?(key)
+
+      disposition = UploadedFile.inline_safe?(content_type) ? "inline" : "attachment"
+      url = FileUrl.signed_url(FileUrl::BLOB_STORE, key, disposition, filename)
+      return send_blob(BlobStore.read(key), filename: filename, content_type: content_type) if url.empty?
+
+      @response.set_header("Cache-Control", FileUrl::REDIRECT_CACHE_CONTROL)
+      @response.redirect(url, 302)
       nil
     end
 

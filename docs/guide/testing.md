@@ -143,7 +143,8 @@ is emptied), mail kept in `Mailer.deliveries` (`:test`) and
 `force_ssl` off (the variables `CYBERTRAIN_MAIL_DELIVERY_METHOD` and
 `CYBERTRAIN_FORCE_SSL` are not read for the tests, even when invalid),
 uploads written to `tmp/test_uploads/`, emptied at every run, and no host
-check (an exported `CYBERTRAIN_HOSTS` does not turn it on). `www.example.com`,
+check and no files origin (an exported `CYBERTRAIN_HOSTS` or
+`CYBERTRAIN_FILES_ORIGIN` does not turn them on). `www.example.com`,
 the host of the `*_url` helpers, is always an allowed host.
 
 ```text output — cybertrain test

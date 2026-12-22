@@ -515,17 +515,20 @@ test "the shell's mail, SSL, host, log format and telemetry variables do not rea
   ENV["CYBERTRAIN_MAIL_DELIVERY_METHOD"] = "smtp"
   ENV["CYBERTRAIN_FORCE_SSL"] = "1"
   ENV["CYBERTRAIN_HOSTS"] = "blog.example.com"
+  ENV["CYBERTRAIN_FILES_ORIGIN"] = "https://files.example.net"
   ENV["CYBERTRAIN_LOG_FORMAT"] = "json"
   ENV["CYBERTRAIN_TELEMETRY_DSN"] = "https://k@collector.example/1"
   c = bundle_config("test", named)
   ENV.delete("CYBERTRAIN_MAIL_DELIVERY_METHOD")
   ENV.delete("CYBERTRAIN_FORCE_SSL")
   ENV.delete("CYBERTRAIN_HOSTS")
+  ENV.delete("CYBERTRAIN_FILES_ORIGIN")
   ENV.delete("CYBERTRAIN_LOG_FORMAT")
   ENV.delete("CYBERTRAIN_TELEMETRY_DSN")
   assert_equal :smtp, c.mail_delivery_method
   assert c.force_ssl
   assert c.host_check?
+  assert_equal "https://files.example.net", c.files_origin
   assert_equal :json, c.log_format
   assert_equal "https://k@collector.example/1", c.telemetry_dsn
   app = bundle_boot
@@ -538,6 +541,7 @@ test "the shell's mail, SSL, host, log format and telemetry variables do not rea
   refute Cybertrain::Logger.json_lines
   assert_equal "", c.telemetry_dsn
   assert_equal [], c.hosts_from_env
+  assert_equal "", c.files_origin
   assert_includes c.checked_hosts, "www.example.com"
   # Answered by the (empty) router: neither 403 from the host check nor a
   # redirect to https.
@@ -575,11 +579,13 @@ test "the shell's mail, SSL, host, log format and telemetry variables do not rea
   c.force_ssl = true
   c.upload_root = "tmp/test_bundle/uploads"
   c.hosts_from_env = ["blog.example.com"]
+  c.files_origin = "https://files.example.net"
   c.log_format = :json
   c.telemetry_dsn = "http://k@127.0.0.1:9/7"
   app = bundle_boot
   assert_equal :smtp, c.mail_delivery_method
   assert c.force_ssl
+  assert_equal "https://files.example.net", c.files_origin
   assert c.host_check?
   assert_equal :json, c.log_format
   assert Cybertrain::Logger.json_lines
