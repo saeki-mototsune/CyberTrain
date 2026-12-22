@@ -1,5 +1,5 @@
 ---
-source_sha256: bf123007c06a73a8c74b41e693decb91263d3b2c05071175a7546ce70bdc444b
+source_sha256: 51f8389c9c1f5e70bc2c656780efc5bf4c0573541109da506fb234844a7c914a
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -399,7 +399,7 @@ class ArticlesController < ApplicationController
 > [!RULE] has_secure_password は書き下される
 > ### `has_secure_password` は書き下される
 >
-> CyberTrain に `has_secure_password` マクロはありません。ジェネレーターは、それが定義するはずのもの、つまり `password=`、`authenticate`、`User.authenticate_by(email_address:, password:)` を、アプリケーションが所有するコードとして `User` モデルに書き出します。パスワードは `Cybertrain::Password` でハッシュ化されます。Ruby で書かれた PBKDF2-HMAC-SHA256 で、既定は 10 万回反復（コンパイル後で約 0.2 秒）です。bcrypt を使うと、バイナリが C ライブラリをリンクする必要があるためです。コストは `config/app.rb` に `Cybertrain::Password.iterations = 600_000` と書いて引き上げられ、`User#authenticate` が各ユーザーのサインイン時にハッシュを作り直します。
+> CyberTrain に `has_secure_password` マクロはありません。ジェネレーターは、それが定義するはずのもの、つまり `password=`、`authenticate`、`User.authenticate_by(email_address:, password:)` を、アプリケーションが所有するコードとして `User` モデルに書き出します。パスワードは `Cybertrain::Password` でハッシュ化されます。Ruby で書かれた PBKDF2-HMAC-SHA256 で、既定は 10 万回反復（コンパイル後で約 0.2 秒）です。Rails アプリケーションが書いた bcrypt のダイジェストも検証しますが、新しく書くことはありません。コストは `config/app.rb` に `Cybertrain::Password.iterations = 600_000` と書いて引き上げられ、`User#authenticate` が各ユーザーのサインイン時にハッシュを作り直します。
 
 ### テストを更新する
 
