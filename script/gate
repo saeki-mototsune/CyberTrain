@@ -30,7 +30,8 @@
 #   * script/check-reserved-names, check-client-faults, check-core-closure and
 #     check-db-adapter pass (they read spinel-http's source from the checkout spin.lock pins,
 #     script/spinel_http_path.rb), script/ci-changes --self-test,
-#     script/code-changes --self-test, script/ci-evidence --self-test and
+#     script/code-changes --self-test, script/ci-evidence --self-test,
+#     script/ci-local --self-test and
 #     script/test-bundle --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
@@ -44,7 +45,7 @@
 #   * every test/*.rb, test/cruby/*.rb and test/mysql/*.rb has its .expected snapshot, and every snapshot its test
 #     (test/cruby/parity/, the recorded gaps of script/preview-parity, holds
 #     snapshots that are not tests and is not looked into);
-#   * `ruby bin/gen.rb --check` in examples/blog exits 0 under CRuby (the
+#   * `ruby bin/gen.rb --check` in examples/blog and examples/chat exits 0 under CRuby (the
 #     generator writes the files the compiled one wrote).
 # When docs/deploy.md, docs/deploy.en.md, docs/deploy-kamal.md or the script
 # that compares them is in the set:
@@ -352,6 +353,10 @@ else
   # of the API, and ci.yml and its callers against what the rule assumes.
   run_check("script/ci-evidence --self-test", "script/ci-evidence --self-test", "ruby", "script/ci-evidence", "--self-test")
 
+  # What script/ci-local (the pre-push hook) runs for a change, and that
+  # ci.yml still has the jobs it names.
+  run_check("script/ci-local --self-test", "script/ci-local --self-test", "ruby", "script/ci-local", "--self-test")
+
   # How script/test-bundle carries a test file into one program (D143), and
   # no two bundled tests defining one top-level class or module name.
   run_check("script/test-bundle --self-test", "script/test-bundle --self-test", "ruby", "script/test-bundle", "--self-test")
@@ -478,8 +483,10 @@ else
 
   # The generator runs under CRuby as it does compiled: --check writes
   # nothing and exits 1 when a generated file would change.
-  gen_out, gen_status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-I", ".", "bin/gen.rb", "--check", chdir: File.join(ROOT, "examples/blog"))
-  gen_status.success? ? ok("gen under CRuby leaves examples/blog unchanged") : fail!("gen under CRuby changes examples/blog", gen_out.lines.first(10).map(&:chomp))
+  %w[examples/blog examples/chat].each do |app|
+    gen_out, gen_status = Open3.capture2e("ruby", "-E", "UTF-8", "-I", ROOT, "-I", ".", "bin/gen.rb", "--check", chdir: File.join(ROOT, app))
+    gen_status.success? ? ok("gen under CRuby leaves #{app} unchanged") : fail!("gen under CRuby changes #{app}", gen_out.lines.first(10).map(&:chomp))
+  end
 end
 
 elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - $started
