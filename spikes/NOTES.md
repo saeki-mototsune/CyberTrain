@@ -1911,6 +1911,10 @@ decision, and 77 explicitly retires a workaround.
     no `to_s("F")` (ArgumentError at run time: `to_s` takes no format, the
     only text is `0.125e2`), no `bigdecimal/util` (`to_d`), no
     construction from a Float, no NaN or Infinity.
+    On 2026.12.21.20494 the package has `to_s("F")`, and a BigDecimal goes
+    through a generated model's shapes as under CRuby
+    (spikes/decimal/bigdecimal_model.rb): `t.exact_decimal` is built on it
+    (docs/design.md D187).
     Kept until docs/spinel-feedback.md AF is closed.
 
 101. A large Hash literal constant compiles slowly: Spinel 2026.11.04.7026
