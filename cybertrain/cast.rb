@@ -199,6 +199,62 @@ module Cybertrain
       s
     end
 
+    # --- malformed input versus absent input (docs/design.md D188) ----------
+
+    # Whether an assigned value stands for "no value" in a date, datetime or
+    # json column: nil, `""`, and text of ASCII whitespace only. Bytes, so
+    # text that is not valid UTF-8 answers false instead of raising.
+    # @api private
+    def self.absent?(v)
+      case v
+      when nil then true
+      when String then blank_text?(v.to_s)
+      else false
+      end
+    end
+
+    def self.blank_text?(text)
+      s = text.to_s # NOTES rule 62
+      i = 0
+      n = s.bytesize
+      while i < n
+        b = s.getbyte(i)
+        return false unless b == 32 || (b >= 9 && b <= 13)
+        i += 1
+      end
+      true
+    end
+
+    # Whether an assigned value was given and is no date
+    # ({Cast.date_or_nil} answers nil for it).
+    # @api private
+    def self.malformed_date?(v) = !absent?(v) && date_or_nil(v).nil?
+
+    # Whether an assigned value was given and is no time
+    # ({Cast.time_or_nil} answers nil for it).
+    # @api private
+    def self.malformed_time?(v) = !absent?(v) && time_or_nil(v).nil?
+
+    # Whether an assigned value was given and is no JSON object: text that
+    # does not parse or whose root is something else (`[1]`, `null`), or a
+    # value that is not a Hash.
+    # @api private
+    def self.malformed_json?(v)
+      case v
+      when Hash then false
+      when String then !blank_text?(v.to_s) && !object_text?(v.to_s)
+      else !v.nil?
+      end
+    end
+
+    # Whether `text` is a JSON object.
+    def self.object_text?(text)
+      case parse_json(text)
+      when Hash then true
+      else false
+      end
+    end
+
     # {Cast.time_or_nil} for a NOT NULL value: the Time it answers, or the
     # epoch (`1970-01-01 00:00:00 UTC`) where it answers nil (nil, a String
     # that is not a time, an Integer out of range), as {Cast.date} falls
@@ -625,7 +681,7 @@ module Cybertrain
       out
     end
 
-    # {Cast.hash} for a nullable json column: nil for nil and `""`; a
+    # {Cast.hash} for a nullable json column: nil for nil and blank text; a
     # String is JSON text, parsed and then narrowed by {Cast.hash} (a
     # non-object root or invalid JSON is `{}`, no exception); any other
     # value goes to {Cast.hash} as it is.
@@ -639,7 +695,7 @@ module Cybertrain
       when nil then nil
       when String
         text = v.to_s
-        text.empty? ? nil : hash(parse_json(text))
+        blank_text?(text) ? nil : hash(parse_json(text))
       else hash(v)
       end
     end

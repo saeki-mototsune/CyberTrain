@@ -108,7 +108,10 @@ class Post < Cybertrain::Model
     require_attribute!("meta")
     if @meta.equal?(Cybertrain::Cast::JSON_PENDING)
       value = Cybertrain::Cast.lazy_json_hash_or_nil(@meta__json)
-      return Cybertrain::Cast.empty_hash if value.equal?(Cybertrain::Cast::JSON_PENDING)
+      if value.equal?(Cybertrain::Cast::JSON_PENDING)
+        unreadable_json__cast("meta", @meta__json)
+        return Cybertrain::Cast.empty_hash
+      end
 
       @meta = value
       @meta__json = nil
@@ -245,6 +248,7 @@ class Post < Cybertrain::Model
     @views = Cybertrain::Cast.int(row["views"])
     @published = Cybertrain::Cast.bool(row["published"])
     @published_at = Cybertrain::Cast.time_or_nil(row["published_at"])
+    unreadable_cell__cast("published_at", row["published_at"]) if @published_at.nil?
     @meta__json = Cybertrain::Cast.str_or_nil(row["meta"])
     @meta = Cybertrain::Cast::JSON_PENDING
     @status = Cybertrain::Cast.int_or_nil(row["status"])
@@ -252,7 +256,9 @@ class Post < Cybertrain::Model
     @price = Cybertrain::Cast.float_or_nil(row["price"])
     @note = Cybertrain::Cast.str_or_nil(row["note"])
     @created_at = Cybertrain::Cast.time_or_nil(row["created_at"])
+    unreadable_cell__cast("created_at", row["created_at"]) if @created_at.nil?
     @updated_at = Cybertrain::Cast.time_or_nil(row["updated_at"])
+    unreadable_cell__cast("updated_at", row["updated_at"]) if @updated_at.nil?
     @id__was = @id
     @id__saved_was = @id__was
     @title__was = @title
@@ -304,13 +310,21 @@ class Post < Cybertrain::Model
     when :title then @title = Cybertrain::Cast.str(value)
     when :views then @views = Cybertrain::Cast.int(value)
     when :published then @published = Cybertrain::Cast.bool(value)
-    when :published_at then @published_at = Cybertrain::Cast.time_or_nil(value)
-    when :meta then @meta = Cybertrain::Cast.hash_or_nil(value)
+    when :published_at
+      @published_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("published_at", @published_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :meta
+      @meta = Cybertrain::Cast.hash_or_nil(value)
+      malformed_input__cast("meta", (@meta.nil? || @meta.empty?) && Cybertrain::Cast.malformed_json?(value))
     when :status then status__enum_assign(value)
     when :price then @price = Cybertrain::Cast.float_or_nil(value)
     when :note then @note = Cybertrain::Cast.str_or_nil(value)
-    when :created_at then @created_at = Cybertrain::Cast.time_or_nil(value)
-    when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
+    when :created_at
+      @created_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("created_at", @created_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :updated_at
+      @updated_at = Cybertrain::Cast.time_or_nil(value)
+      malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
     end
     nil
   end
@@ -632,6 +646,7 @@ class Post < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "title"
       @title = @title__was

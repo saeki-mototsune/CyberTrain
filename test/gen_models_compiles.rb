@@ -476,10 +476,13 @@ test "a NOT NULL date: invalid assigned text stays nil and the save fails valida
   # The generated presence validation catches it before the NOT NULL
   # constraint would: an error on the record, save returns false.
   refute comment.valid?
-  assert_equal ["can't be blank"], comment.errors[:seen_on]
+  # "is invalid", not "can't be blank": a value was given (D188).
+  assert_equal ["is invalid"], comment.errors[:seen_on]
   refute comment.save
   comment.write_attribute(:seen_on, "")
   assert_nil comment.seen_on
+  refute comment.valid?
+  assert_equal ["can't be blank"], comment.errors[:seen_on]
   assert_nil comment.to_row["seen_on"]
   refute comment.save
   assert_equal 0, Comment.count
@@ -503,7 +506,7 @@ test "a NOT NULL date with a default: a fresh record holds the default, invalid 
   comment.write_attribute(:due_on, "2026-13-01")
   assert_nil comment.due_on
   refute comment.valid?
-  assert_equal ["can't be blank"], comment.errors[:due_on]
+  assert_equal ["is invalid"], comment.errors[:due_on]
   refute comment.save
   assert_equal 0, Comment.count
   comment.write_attribute(:due_on, "2026-11-30")

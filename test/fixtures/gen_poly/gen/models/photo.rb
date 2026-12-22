@@ -283,6 +283,7 @@ class Photo < Cybertrain::Model
   end
 
   def restore_attribute__dirty(name)
+    malformed_input__cast(name, false)
     case name
     when "url"
       @url = @url__was

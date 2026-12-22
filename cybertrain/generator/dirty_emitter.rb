@@ -215,6 +215,7 @@ module Cybertrain
         src << "  end\n"
         src << "\n"
         src << "  def restore_attribute__dirty(name)\n"
+        src << "    malformed_input__cast(name, false)\n"
         src << "    case name\n"
         table.columns.each do |c|
           src << "    when \"#{c.name}\"\n"
