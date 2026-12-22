@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: 1f52689079bf411daf19b4b0675fed0922cf79fa9558b21e253410fa8a00ef77
 ---
 # モデルとデータベース
 
@@ -126,7 +126,17 @@ Rails は `decimal` カラムを BigDecimal として読みますが、ここで
 - **範囲外はバリデーションエラーです。** precision のある decimal カラムに対して `spin run gen` は `numericality` のバリデーションを書くので、精度を超える値、Infinity、NaN に対して `save` は保存せずに false を返します。
 - **合計は Float の合計です。** 合計は端で `Cybertrain::Cast.round_scale(total, 2)` で丸めてください。`total.round(2)` ではありません。
 
-金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` で読み、`number_to_currency(price_cents / 100.0)` で表示します。
+金額は整数カラムに最小単位で持ってください（`price_cents`）：Integer の演算と `sum_int` は正確です。フォームの項目は `Cast.minor_units` で読み、`minor_units:` を付けて表示します。どちらも Float を経由しないので、64 ビットに収まる金額はすべて正確です：
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+`2` は通貨の小数の桁数です：円なら 0、クウェート・ディナールなら 3 です（三桁すべてを表示するには `precision: 3` も必要です）。`minor_units` は 0 から遠い方へ四捨五入し（`"1.005"` は 101）、フォームから送られた値で例外を発生させることはありません：空の項目、全体が一つの数値ではないテキスト（`"1,999"`、`"12.5 dollars"`）、64 ビットを超える金額は nil です。`new` と `update` は NOT NULL の整数カラムへの nil を 0 にするので、カラムを null 許可にして presence を検証するか、先に nil を確かめてください。
 
 ### JSON のカラム
 

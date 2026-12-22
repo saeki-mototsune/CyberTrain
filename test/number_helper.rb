@@ -130,4 +130,26 @@ test "the new keywords; Ruby keeps its English defaults in any locale" do
   assert_equal "$1,234.00|1.23 Million|1 Byte|100.000%", text
 end
 
+test "minor_units: moves the decimal point on the digits" do
+  assert_equal "$19.99", N.number_to_currency(1999, minor_units: 2)
+  assert_equal "$0.07|$0.00|-$0.05|-$19.99", [7, 0, -5, -1999].map { |c| N.number_to_currency(c, minor_units: 2) }.join("|")
+  assert_equal "¥1,980", N.number_to_currency(1980, unit: "¥", precision: 0, minor_units: 0)
+  # Past 15 digits a Float loses the cents.
+  assert_equal "$92,233,720,368,547,758.07", N.number_to_currency(9_223_372_036_854_775_807, minor_units: 2)
+  assert_equal "-$92,233,720,368,547,758.07", N.number_to_currency(-9_223_372_036_854_775_807, minor_units: 2)
+  # precision: keeps its default and rounds half away from zero.
+  assert_equal "1.24|1.235", "#{N.number_to_currency(1235, unit: "", minor_units: 3)}|#{N.number_to_currency(1235, unit: "", precision: 3, minor_units: 3)}"
+  assert_equal "$20|-$20", "#{N.number_to_currency(1950, precision: 0, minor_units: 2)}|#{N.number_to_currency(-1950, precision: 0, minor_units: 2)}"
+  assert_equal "0.30|0.3", "#{N.number_with_precision(30, precision: 2, minor_units: 2)}|#{N.number_with_precision(30, precision: 2, strip_insignificant_zeros: true, minor_units: 2)}"
+  assert_equal "1,234.56|0.05|12.00|0.00", [123456, 5, 1200, 0].map { |c| N.number_with_delimiter(c, minor_units: 2) }.join("|")
+  assert_equal "1.23 Million|12.3|0", [123456789, 1234, 0].map { |c| N.number_to_human(c, minor_units: 2) }.join("|")
+  # An average of cents is a Float; a numeric String works too.
+  assert_equal "$12.35|$19.99", "#{N.number_to_currency(1234.5, minor_units: 2)}|#{N.number_to_currency("1999", minor_units: 2)}"
+  msg = assert_raises("ArgumentError") { N.number_to_currency(1, minor_units: -1) }
+  assert_equal "minor_units must be between 0 and 100, got -1", msg
+  assert_raises("ArgumentError") { N.number_with_delimiter(1, minor_units: 101) }
+  msg = assert_raises("ArgumentError") { N.number_to_currency(nil, minor_units: 2) }
+  assert_equal "number_to_currency: nil is not a number", msg
+end
+
 Cybertrain::Test.run!

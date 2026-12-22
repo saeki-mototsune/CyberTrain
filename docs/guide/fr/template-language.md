@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: c16f062f8090edb726456ed1966b7a014d1ee1c9d084617cdad80c29e6d287ad
+source_sha256: 2394e291f2dfdb32e8c4f0ea72836d57d4646d95d7d29e5af0a2a0c98bdf18df
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -296,11 +296,11 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 | `cycle`, `current_cycle`, `reset_cycle` | `cycle("odd", "even", name: "default")` | la valeur suivante à chaque appel pendant un rendu&nbsp;; d’autres valeurs recommencent le cycle |
 | `link_to_if`, `link_to_unless`, `link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | le lien, ou le nom seul (échappé)&nbsp;; pas de forme à bloc |
 | `fields_for` | `fields_for(:person, record) do \|f\| ... end` | un constructeur dont les champs sont nommés `person[...]`, hors de `form_with` |
-| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`&nbsp;; `-1000` → `"-1,000"`&nbsp;; `1234.5` → `"1,234.5"` |
-| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`&nbsp;; `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`&nbsp;; `units: { thousand: "K" }` remplace le nom d’une unité (`unit`, `thousand` … `quadrillion`) |
+| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`&nbsp;; `-1000` → `"-1,000"`&nbsp;; `1234.5` → `"1,234.5"` |
+| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`&nbsp;; `precision: 0` → `"111"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`&nbsp;; `units: { thousand: "K" }` remplace le nom d’une unité (`unit`, `thousand` … `quadrillion`) |
 | `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n")` | `1234.5` → `"$1,234.50"`&nbsp;; un nombre négatif écrit `-` avant le format |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`&nbsp;; `1999` avec `minor_units: 2` → `"$19.99"`&nbsp;; un nombre négatif écrit `-` avant le format |
 | `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (base 1024)&nbsp;; `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Tranches à la Rails, sans précision à la seconde&nbsp;: `"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`, tirées du `datetime.distance_in_words` de la locale (en japonais `"2分"`) |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from_time, to_time)` (pas d’arguments nommés) | les mêmes tranches entre deux Time, dans un ordre ou dans l’autre&nbsp;: deux heures d’écart → `"about 2 hours"` |
@@ -335,7 +335,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 
 Chaque argument texte d’un helper suit une seule règle&nbsp;: une `SafeString` passe sans être échappée, tout le reste est échappé — `link_to raw('<b>raw</b>'), post` affiche la balise gras littéralement, mais `link_to post.title, post` l’échappe.
 
-Les six helpers numériques sont ceux de `Cybertrain::NumberHelper`, que le code Ruby appelle comme des fonctions de module avec les mêmes mots-clés (`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`). Ils prennent un Integer, un Float ou une String numérique (les colonnes décimales sont des Float) et arrondissent au demi supérieur sur les chiffres de son texte décimal, si bien que le résultat est le même sur les deux runtimes&nbsp;; toute autre valeur lève `ArgumentError` (`"number_with_delimiter: \"abc\" is not a number"`), tout comme une précision hors de 0 à 100. Dans un template, `nil` donne `""` (une colonne décimale nullable s’affiche vide, comme dans Rails)&nbsp;; `Cybertrain::NumberHelper` appelé depuis Ruby lève toujours `ArgumentError` pour `nil` (`"number_with_delimiter: nil is not a number"`). Dans un template, les valeurs par défaut viennent de la locale de la requête (`number.*` dans les dictionnaires&nbsp;: le `number_to_currency(1234)` japonais donne `"1,234円"`), et un mot-clé donné l’emporte&nbsp;; depuis Ruby ce sont les valeurs anglaises montrées plus haut.
+Les six helpers numériques sont ceux de `Cybertrain::NumberHelper`, que le code Ruby appelle comme des fonctions de module avec les mêmes mots-clés (`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`). Ils prennent un Integer, un Float ou une String numérique (les colonnes décimales sont des Float) et arrondissent au demi supérieur sur les chiffres de son texte décimal, si bien que le résultat est le même sur les deux runtimes&nbsp;; toute autre valeur lève `ArgumentError` (`"number_with_delimiter: \"abc\" is not a number"`), tout comme une précision hors de 0 à 100. Dans un template, `nil` donne `""` (une colonne décimale nullable s’affiche vide, comme dans Rails)&nbsp;; `Cybertrain::NumberHelper` appelé depuis Ruby lève toujours `ArgumentError` pour `nil` (`"number_with_delimiter: nil is not a number"`). Dans un template, les valeurs par défaut viennent de la locale de la requête (`number.*` dans les dictionnaires&nbsp;: le `number_to_currency(1234)` japonais donne `"1,234円"`), et un mot-clé donné l’emporte&nbsp;; depuis Ruby ce sont les valeurs anglaises montrées plus haut. Quatre d’entre eux, `number_with_delimiter`, `number_with_precision`, `number_to_human` et `number_to_currency`, prennent aussi `minor_units: n` pour un nombre qui compte des centimes ou l’équivalent&nbsp;: sa virgule se déplace de `n` chiffres vers la gauche, sur les chiffres, si bien qu’un Integer de n’importe quelle taille s’affiche exactement. Rien d’autre ne change&nbsp;: `precision:` garde sa propre valeur par défaut, donc dans une locale dont la devise n’a pas de décimales (ja) les dollars demandent aussi `precision: 2`.
 
 ### Le constructeur tag
 

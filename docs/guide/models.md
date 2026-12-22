@@ -225,8 +225,24 @@ Rails reads a `decimal` column as a BigDecimal; here it is a Float in a
 
 Keep money in minor units in an integer column (`price_cents`): Integer
 arithmetic and `sum_int` are exact. Read a form field with
-`(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` and show it
-with `number_to_currency(price_cents / 100.0)`.
+`Cast.minor_units` and show it with `minor_units:`; neither goes through a
+Float, so every 64-bit amount is exact:
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+The `2` is the currency's number of decimal digits: 0 for yen, 3 for a
+Kuwaiti dinar (which also needs `precision: 3` to show all three).
+`minor_units` rounds half away from zero (`"1.005"` is 101) and never raises
+for what a form sends: a blank field, text that is not one number
+(`"1,999"`, `"12.5 dollars"`) and an amount past 64 bits are nil. `new`
+and `update` turn a nil for a NOT NULL integer column into 0, so make the
+column nullable and validate its presence, or check for nil first.
 
 ### JSON columns
 

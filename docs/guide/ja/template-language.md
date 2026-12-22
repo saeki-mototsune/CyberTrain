@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の ERB 風ビューは Ruby ではなく実行時に解釈されます。ヘルパー、コンポーネント、フォームビルダー、テンプレートから呼べるもの。"
-source_sha256: c16f062f8090edb726456ed1966b7a014d1ee1c9d084617cdad80c29e6d287ad
+source_sha256: 2394e291f2dfdb32e8c4f0ea72836d57d4646d95d7d29e5af0a2a0c98bdf18df
 ---
 # Cybertrain テンプレート言語リファレンス
 
@@ -296,11 +296,11 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 | `cycle`、`current_cycle`、`reset_cycle` | `cycle("odd", "even", name: "default")` | 1 回の描画の中で、呼ぶたびに次の値。違う値で呼ぶと最初からやり直します |
 | `link_to_if`、`link_to_unless`、`link_to_unless_current` | `link_to_if(condition, name, url, **attributes)` | リンク、または名前だけ（エスケープ）。ブロック形式はありません |
 | `fields_for` | `fields_for(:person, record) do \|f\| ... end` | `form_with` の外で、フィールド名が `person[...]` になるビルダー |
-| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".")` | `1234567` → `"1,234,567"`、 `-1000` → `"-1,000"`、 `1234.5` → `"1,234.5"` |
-| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false)` | `111.2345` → `"111.235"`、 `precision: 0` → `"111"` |
-| `number_to_human` | `number_to_human(n, precision: 3, units: {})` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`、 `units: { thousand: "K" }` は単位の名前（`unit`、`thousand` … `quadrillion`）を置き換える |
+| `number_with_delimiter` | `number_with_delimiter(n, delimiter: ",", separator: ".", minor_units: 0)` | `1234567` → `"1,234,567"`、 `-1000` → `"-1,000"`、 `1234.5` → `"1,234.5"` |
+| `number_with_precision` | `number_with_precision(n, precision: 3, delimiter: "", separator: ".", strip_insignificant_zeros: false, minor_units: 0)` | `111.2345` → `"111.235"`、 `precision: 0` → `"111"` |
+| `number_to_human` | `number_to_human(n, precision: 3, units: {}, minor_units: 0)` | `1234` → `"1.23 Thousand"`, `1234567` → `"1.23 Million"`、 `units: { thousand: "K" }` は単位の名前（`unit`、`thousand` … `quadrillion`）を置き換える |
 | `number_to_percentage` | `number_to_percentage(n, precision: 3)` | `100` → `"100.000%"` |
-| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n")` | `1234.5` → `"$1,234.50"`、 負の数は書式の前に `-` を書く |
+| `number_to_currency` | `number_to_currency(n, unit: "$", precision: 2, format: "%u%n", minor_units: 0)` | `1234.5` → `"$1,234.50"`、 `1999` に `minor_units: 2` → `"$19.99"`、 負の数は書式の前に `-` を書く |
 | `number_to_human_size` | `number_to_human_size(n)` | `1234` → `"1.21 KB"` (1024 進)、 `1` → `"1 Byte"` |
 | `time_ago_in_words` | `time_ago_in_words(time)` | Rails 風の区分で、秒単位の精度はない：`"less than a minute"` … `"about 1 hour"` … `"3 days"` … `"about 1 year"`。ロケールの `datetime.distance_in_words` から（日本語なら `"2分"`） |
 | `distance_of_time_in_words` | `distance_of_time_in_words(from_time, to_time)`（キーワード引数なし） | 2 つの Time の間を同じ区分で表す。順序は問わない：2 時間離れていれば `"about 2 hours"` |
@@ -335,7 +335,7 @@ method arg1, key: value  # 同じ呼び出しを括弧なしで（「コマン�
 
 ヘルパーのテキスト引数はすべて 1 つの規則に従います：`SafeString` はエスケープされずにそのまま通り、それ以外はエスケープされます — `link_to raw('<b>raw</b>'), post` は太字のタグを文字どおりに出力しますが、`link_to post.title, post` はエスケープします。
 
-六つの数値ヘルパーは `Cybertrain::NumberHelper` のもので、Ruby のコードからは同じキーワードのモジュール関数として呼べます（`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`）。Integer、Float、数値の String（decimal のカラムは Float です）を受け取り、10 進のテキストの桁で四捨五入するので、どちらのランタイムでも結果は同じです。それ以外の値は `ArgumentError`（`"number_with_delimiter: \"abc\" is not a number"`）になり、0 から 100 の範囲外の精度も同じです。テンプレートでは `nil` は `""` になります（null を許す decimal のカラムは Rails と同じく空で表示されます）。Ruby から呼んだ `Cybertrain::NumberHelper` は、`nil` に対して今も `ArgumentError`（`"number_with_delimiter: nil is not a number"`）を発生させます。テンプレートでは既定値がリクエストのロケール（辞書の `number.*`。日本語の `number_to_currency(1234)` は `"1,234円"`）から来て、渡したキーワードが優先されます。Ruby からでは上に示した英語の既定値です。
+六つの数値ヘルパーは `Cybertrain::NumberHelper` のもので、Ruby のコードからは同じキーワードのモジュール関数として呼べます（`Cybertrain::NumberHelper.number_to_currency(price, unit: "€")`）。Integer、Float、数値の String（decimal のカラムは Float です）を受け取り、10 進のテキストの桁で四捨五入するので、どちらのランタイムでも結果は同じです。それ以外の値は `ArgumentError`（`"number_with_delimiter: \"abc\" is not a number"`）になり、0 から 100 の範囲外の精度も同じです。テンプレートでは `nil` は `""` になります（null を許す decimal のカラムは Rails と同じく空で表示されます）。Ruby から呼んだ `Cybertrain::NumberHelper` は、`nil` に対して今も `ArgumentError`（`"number_with_delimiter: nil is not a number"`）を発生させます。テンプレートでは既定値がリクエストのロケール（辞書の `number.*`。日本語の `number_to_currency(1234)` は `"1,234円"`）から来て、渡したキーワードが優先されます。Ruby からでは上に示した英語の既定値です。そのうち `number_with_delimiter`、`number_with_precision`、`number_to_human`、`number_to_currency` の四つは、セントなどを数えた数値のために `minor_units: n` も受け取ります：小数点を桁の上で左へ `n` 桁動かすので、どんな大きさの Integer も正確に表示されます。ほかには何も変えません：`precision:` は自分の既定値のままなので、通貨に小数のないロケール（ja）でドルを表示するには `precision: 2` も必要です。
 
 ### tag ビルダー
 

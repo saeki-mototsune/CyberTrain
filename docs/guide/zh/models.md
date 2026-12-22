@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: 1f52689079bf411daf19b4b0675fed0922cf79fa9558b21e253410fa8a00ef77
 ---
 # 模型与数据库
 
@@ -126,7 +126,17 @@ Rails 把 `decimal` 列读成 BigDecimal；这里它是存放在 `DECIMAL(p,s)` 
 - **超出范围是验证错误。** 对于带 precision 的 decimal 列，`spin run gen` 会写出一条 `numericality` 验证，因此对超出精度的值、Infinity 和 NaN，`save` 返回 false 而不会存储。
 - **求和是 Float 求和。** 在边界处用 `Cybertrain::Cast.round_scale(total, 2)` 对总数舍入，而不是 `total.round(2)`。
 
-把金额以最小单位存在整数列中（`price_cents`）：Integer 运算和 `sum_int` 是精确的。用 `(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` 读取表单字段，用 `number_to_currency(price_cents / 100.0)` 显示。
+把金额以最小单位存在整数列中（`price_cents`）：Integer 运算和 `sum_int` 是精确的。用 `Cast.minor_units` 读取表单字段，用 `minor_units:` 显示。两者都不经过 Float，所以 64 位以内的金额都是精确的：
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+`2` 是该货币的小数位数：日元为 0，科威特第纳尔为 3（要显示全部三位，还需要 `precision: 3`）。`minor_units` 按远离零的方向四舍五入（`"1.005"` 是 101），并且不会因表单提交的内容而抛出异常：空字段、整体不是一个数字的文本（`"1,999"`、`"12.5 dollars"`）以及超出 64 位的金额都是 nil。`new` 和 `update` 会把赋给 NOT NULL 整数列的 nil 变成 0，所以请让该列可为空并验证其 presence，或者先检查 nil。
 
 ### JSON 列
 

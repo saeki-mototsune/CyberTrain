@@ -119,6 +119,54 @@ test "round_scale and round_scale_or_nil return a non-finite Float unchanged" do
   assert_equal false, Cast.round_scale_or_nil(Float::INFINITY, 2).finite?
 end
 
+# Issue #478 (docs/design.md D224): the digits of the text, never a Float.
+test "minor_units reads an amount as an Integer of minor units" do
+  assert_equal 1999, Cast.minor_units("19.99", 2)
+  assert_equal "Integer", Cast.minor_units("19.99", 2).class.to_s
+  assert_equal [7, 0, 200_000, -1999, 550], ["0.07", "0", "2000", "-19.99", "+5.5"].map { |t| Cast.minor_units(t, 2) }
+  assert_equal [1980, 1981, 1234], [Cast.minor_units("1980", 0), Cast.minor_units("1980.5", 0), Cast.minor_units("1.234", 3)]
+  # An Integer or a Float is an amount in major units too.
+  assert_equal [2000, 1999, 29], [Cast.minor_units(20, 2), Cast.minor_units(19.99, 2), Cast.minor_units(0.285, 2)]
+  assert_equal [1999, 100_000, 13, 0], [" 19.99\r\n", "1e3", "1.25E-1", "1e-300"].map { |t| Cast.minor_units(t, 2) }
+end
+
+test "minor_units rounds half away from zero, on the digits as written" do
+  assert_equal [101, -101, 100, 1, -1, 0], ["1.005", "-1.005", "1.0049", "0.005", "-0.005", "-0.004"].map { |t| Cast.minor_units(t, 2) }
+  assert_equal [3, -3, 100], ["2.5", "-2.5", "99.5"].map { |t| Cast.minor_units(t, 0) }
+  # to_f reads this text as 0.285, which rounds up.
+  assert_equal 28, Cast.minor_units("0.28499999999999999999", 2)
+end
+
+test "minor_units is nil for what is no amount, and raises for no request text" do
+  assert_nil Cast.minor_units(nil, 2)
+  ["", "  ", "abc", "12.5 dollars", "1,999.00", "1_000", "$5", "-", ".", "1.2.3", "1e", "0x10", "NaN", "Infinity", "\uFF11", "1\u0000", "\xFF"].each do |text|
+    assert_nil Cast.minor_units(text, 2)
+  end
+  assert_nil Cast.minor_units(Float::NAN, 2)
+  assert_nil Cast.minor_units(-Float::INFINITY, 2)
+  assert_nil Cast.minor_units(true, 2)
+  assert_nil Cast.minor_units({ "a" => 1 }, 2)
+  assert_nil Cast.minor_units("0." + "1" * 99, 2) # 101 bytes
+  assert_equal 11, Cast.minor_units("0." + "1" * 98, 2)
+end
+
+test "minor_units answers up to 2**63 - 1 either side of zero, nil past it" do
+  assert_equal 9_223_372_036_854_775_807, Cast.minor_units("92233720368547758.07", 2)
+  assert_equal(-9_223_372_036_854_775_807, Cast.minor_units("-92233720368547758.07", 2))
+  assert_equal 9_999_999_999_999_999, Cast.minor_units("99999999999999.99", 2)
+  ["92233720368547758.08", "-92233720368547758.08", "92233720368547758.075", "1" * 20, "1e17", "1e399", "1e999"].each do |text|
+    assert_nil Cast.minor_units(text, 2)
+  end
+  assert_nil Cast.minor_units(9_223_372_036_854_775_807, 2)
+  assert_equal 9_223_372_036_854_775_807, Cast.minor_units(9_223_372_036_854_775_807, 0)
+end
+
+test "minor_units refuses a scale out of range, a programmer error" do
+  msg = assert_raises("ArgumentError") { Cast.minor_units("1", -1) }
+  assert_equal "scale must be between 0 and 100, got -1", msg
+  assert_raises("ArgumentError") { Cast.minor_units("1", 101) }
+end
+
 test "json_hash reads a json cell as a Hash, {} for anything it cannot" do
   assert_equal 1, Cast.int(Cast.json_hash('{"a": 1}')["a"])
   assert_equal 2, Cast.int(Cast.json_hash({ "b" => 2 })["b"])

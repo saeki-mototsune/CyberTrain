@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: b6f66ec031c6d85841b5b566eb4defc55c2d60c65330fc9d165ab52b1176806d
+source_sha256: 1f52689079bf411daf19b4b0675fed0922cf79fa9558b21e253410fa8a00ef77
 ---
 # Modèles et base de données
 
@@ -234,9 +234,27 @@ dans une colonne `DECIMAL(p,s)`, avec ce contrat (`docs/design.md` D73)&nbsp;:
 
 Gardez l’argent en unités mineures dans une colonne entière
 (`price_cents`)&nbsp;: l’arithmétique Integer et `sum_int` sont exactes.
-Lisez un champ de formulaire avec
-`(Cybertrain::Cast.round_scale(params[:price], 2) * 100).round` et
-affichez-le avec `number_to_currency(price_cents / 100.0)`.
+Lisez un champ de formulaire avec `Cast.minor_units` et affichez-le avec
+`minor_units:`&nbsp;; ni l’un ni l’autre ne passe par un Float, si bien que
+tout montant sur 64 bits est exact&nbsp;:
+
+```ruby
+product.update(price_cents: Cybertrain::Cast.minor_units(params[:price], 2)) # "19.99" is 1999
+```
+
+```erb
+<%= number_to_currency(product.price_cents, minor_units: 2) %>
+```
+
+Le `2` est le nombre de décimales de la devise&nbsp;: 0 pour le yen, 3 pour
+le dinar koweïtien (qui demande aussi `precision: 3` pour afficher les
+trois). `minor_units` arrondit au demi en s’éloignant de zéro (`"1.005"`
+donne 101) et ne lève jamais d’exception pour ce qu’envoie un
+formulaire&nbsp;: un champ vide, un texte qui n’est pas en entier un nombre
+(`"1,999"`, `"12.5 dollars"`) et un montant au-delà de 64 bits donnent nil.
+`new` et `update` transforment en 0 un nil destiné à une colonne entière NOT
+NULL&nbsp;: rendez donc la colonne nullable et validez sa présence, ou
+vérifiez nil d’abord.
 
 ### Colonnes JSON
 

@@ -206,9 +206,21 @@ test "number helpers render nil as an empty string" do
   assert_equal "||||||", render_inline("<%= number_with_delimiter nil %>|<%= number_with_precision(nil, precision: 2) %>|<%= number_to_human(nil) %>|<%= number_to_percentage(nil) %>|<%= number_to_currency(nil) %>|<%= number_to_human_size(nil) %>|")
   # Keywords are still checked, and a non-number that is not nil raises.
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_currency(nil, scale: 2) %>") }
-  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_currency' (known: unit, precision, format)", msg
+  assert_equal "posts/inline:1: unknown keyword 'scale' for 'number_to_currency' (known: unit, precision, format, minor_units)", msg
   msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_with_delimiter('') %>") }
   assert_equal "posts/inline:1: number_with_delimiter: \"\" is not a number", msg
+end
+
+test "minor_units: shifts the digits of an Integer; the other settings stay the locale's" do
+  assert_equal "$19.99|-$0.05|$1,234,588.25", render_inline("<%= number_to_currency(1999, minor_units: 2) %>|<%= number_to_currency(-5, minor_units: 2) %>|<%= number_to_currency(123458825, minor_units: 2) %>")
+  assert_equal "1,234.56|0.07|12.3|1.23 Million", render_inline("<%= number_with_delimiter(123456, minor_units: 2) %>|<%= number_with_delimiter(7, minor_units: 2) %>|<%= number_with_precision(1234, precision: 1, minor_units: 2) %>|<%= number_to_human(123456789, minor_units: 2) %>")
+  assert_equal "$92,233,720,368,547,758.07", render_inline("<%= number_to_currency(9223372036854775807, minor_units: 2) %>")
+  # nil prints nothing; a nil keyword is one not given.
+  assert_equal "|$7.00", render_inline("<%= number_to_currency(nil, minor_units: 2) %>|<%= number_to_currency(7, minor_units: nil) %>")
+  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_currency(1999, minor_units: '2') %>") }
+  assert_equal "posts/inline:1: minor_units: must be an Integer", msg
+  msg = assert_raises("Cybertrain::Template::RuntimeError") { render_inline("<%= number_to_percentage(1, minor_units: 2) %>") }
+  assert_equal "posts/inline:1: unknown keyword 'minor_units' for 'number_to_percentage' (known: precision)", msg
 end
 
 test "number helpers check their arguments" do
@@ -589,6 +601,8 @@ test "number helpers in ja" do
   assert_equal "1.23 百万|1.23 千|123|1.23 十億", render_in(:ja, "<%= number_to_human(1234567) %>|<%= number_to_human(1234) %>|<%= number_to_human(123) %>|<%= number_to_human(1234567890) %>")
   assert_equal "1バイト|123バイト|1.21KB|1.18MB", render_in(:ja, "<%= number_to_human_size(1) %>|<%= number_to_human_size(123) %>|<%= number_to_human_size(1234) %>|<%= number_to_human_size(1234567) %>")
   assert_equal "1,234,567.5|111.235|100.000%", render_in(:ja, "<%= number_with_delimiter(1234567.5) %>|<%= number_with_precision(111.2345) %>|<%= number_to_percentage(100) %>")
+  # ja's currency precision is 0: dollars there need precision: as before.
+  assert_equal "1,980円|$20|$19.99", render_in(:ja, "<%= number_to_currency(1980, minor_units: 0) %>|<%= number_to_currency(1999, minor_units: 2, unit: '$', format: '%u%n') %>|<%= number_to_currency(1999, minor_units: 2, precision: 2, unit: '$', format: '%u%n') %>")
   # nil still renders "".
   assert_equal "|", render_in(:ja, "<%= number_to_currency(nil) %>|<%= number_to_human_size(nil) %>")
 end
