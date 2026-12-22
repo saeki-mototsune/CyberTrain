@@ -85,7 +85,7 @@ Then:
 ```sh
 git clone https://github.com/saeki-mototsune/CyberTrain.git
 cd CyberTrain
-script/install-hooks           # the commit gate, once per clone (below)
+script/install-hooks           # the commit gate and the pre-push checks, once per clone (below)
 ruby -I. exe/cybertrain doctor # what is missing, if anything
 ruby -I. exe/cybertrain setup  # builds the pinned Spinel into ~/.cybertrain (minutes, once)
 spin test test/router.rb       # one program, to see the toolchain work; "Running the tests" has the suite
@@ -122,6 +122,7 @@ at [.githooks/](.githooks/), after which:
   `check-client-faults`, `check-core-closure` and `check-db-adapter` pass
   (see [Conventions](#conventions-ci-enforces) for what each guards),
   `script/ci-changes --self-test`, `script/code-changes --self-test`,
+  `script/ci-local --self-test`,
   `script/test-bundle --self-test` and
   `script/test-bundle --check-names --strict` pass, `cybertrain/locales/bundled.rb`
   is what `script/bundle-locales` writes, every file `cybertrain.gemspec`
@@ -131,12 +132,16 @@ at [.githooks/](.githooks/), after which:
   Blog image workflows run for a pull request that changes one of them or a
   pin, every `test/*.rb`, `test/cruby/*.rb` and `test/mysql/*.rb` has its
   `.expected` snapshot and every snapshot its test, and the generator run under CRuby leaves
-  `examples/blog/gen/` unchanged. Four more checks run when their files
+  `examples/blog/gen/` and `examples/chat/gen/` unchanged. Four more checks run when their files
   are in the commit: the deployment tutorial's translations
   (`check-docs-i18n`), the guides' translations (`check-guide-i18n`),
   release numbers in the pages (`check-version-mentions`) and the
   workflows' rules (`check-workflows`).
 - **commit-msg** checks the message's shape (see [Commits](#commits)).
+- **pre-push** runs `script/ci-local --pre-push`: the gate and the compiled
+  tests closest to the change, a few minutes (see
+  [Before you push](#before-you-push)). Skip it with `git push --no-verify`
+  or `CYBERTRAIN_SKIP_PREPUSH=1 git push`.
 
 `script/gate` with no arguments runs the same checks over the whole
 repository; `script/gate path...` over given files. The Gate workflow
@@ -148,6 +153,49 @@ regardless, so the pull request still has to pass it.
 
 The gate does not run the tests: compiling the suite takes minutes, and that
 is CI's job. Run the tests yourself before opening a pull request.
+
+## Before you push
+
+[script/ci-local](script/ci-local) runs CI's checks for your change on your
+machine. It takes the files changed since the merge base with `origin/main`,
+asks the same rule CI does ([script/ci-changes](script/ci-changes) and
+`ci.yml`) which jobs they start, and calls the scripts those jobs call:
+
+```sh
+script/ci-local                # quick: the gate and the tests closest to the change
+script/ci-local --list         # the plan, without running it
+script/ci-local --working-tree # the same, counting uncommitted files as changed
+script/ci-local --minutes 10   # quick, choosing tests for 10 minutes of compiling instead of 3
+script/ci-local --full         # what CI runs on Linux for this change
+script/ci-local --e2e blog     # also an end-to-end leg (script/e2e-legs lists them), or `all`
+```
+
+Quick orders the tests the change reaches: those you changed, those named
+after a changed file, then the programs that load a changed file, smallest
+first. The first 20 run under CRuby, and those whose compiling is estimated
+to fit three minutes, at most 20, run compiled. Many framework files are loaded by most
+of the suite, so this is usually a part of what the change reaches: the
+output says how many programs were left to CI, and the last line which CI
+jobs did not run here. It is not a full pass.
+Measured on a shared 4-core machine on 2026-12-22, for a change to one file:
+1m56s for `cybertrain/preview/ffi.rb` (no compiling), 3m09s for
+`cybertrain/clock.rb`, 3m52s for `cybertrain/relation.rb`, 5m36s for
+`cybertrain/http/server.rb`; the gate is about a minute of each.
+
+`--full` compiles the whole suite, one CI shard after another, and also runs
+the CRuby preview's checks, `script/preview-e2e` and `script/api-docs` when
+CI would; expect hours the first time on 4 cores. It keeps the
+compiled programs in `build/ci-local/` and reuses those whose files did not
+change. The MySQL tests run only with `CYBERTRAIN_TEST_MYSQL_URL` set
+([below](#the-mysql-tests)); the macOS jobs and `setup-cybertrain` run in CI
+only.
+
+The pre-push hook runs quick on the commit you push, and does nothing for a
+deleted branch, a push without new commits, a commit that is not the one
+checked out, or a commit it already passed. Without the pinned Spinel on
+`PATH` it runs the gate alone and says that the tests are left to CI. The
+checks read the files in your checkout, so uncommitted changes are tested
+too although the push does not send them; the output says when there are any.
 
 ## Running the tests
 
@@ -652,11 +700,12 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
 ## Pull requests
 
 1. Fork the repository and create a branch from `main` for your change.
-2. Make the change with its tests and documentation. Run `script/gate` and
-   `spin test`.
+2. Make the change with its tests and documentation. Run `script/ci-local`
+   (the pre-push hook does), and `script/ci-local --full` for a change that
+   reaches most of the framework.
 3. Open the pull request against `main`. The template asks what the change
    does and why, how it was checked, and what the reviewer should know; its
-   checklist is this file in five lines (the gate, `spin test`, a compiled
+   checklist is this file in five lines (the gate, `script/ci-local`, a compiled
    run for a structural change, a test for new behaviour with changed
    snapshots explained, documentation updated). Mark it a draft if it is not ready
    for review: on a draft only the Gate runs, and CI and the image workflows
@@ -901,9 +950,8 @@ the `spinel-telemetry` line and `rm spin.lock && spin lock`), and the same
 temporary `path` dependency for working on both. Its own tests (the DSN,
 the envelope, the client) are spinel-telemetry's; this repository keeps
 `test/telemetry.rb`, which tests the adapter (`cybertrain/telemetry.rb`)
-against `Test::TelemetryReceiver`, and `test/telemetry_compat.rb`, which
-tests the 0.5 names kept as deprecated aliases. Scripts that load it under
-CRuby find its checkout with
+against `Test::TelemetryReceiver`. Scripts that load it under CRuby find
+its checkout with
 `ruby script/spin_package_path.rb spinel-telemetry`.
 
 ## Releasing

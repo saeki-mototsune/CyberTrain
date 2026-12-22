@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 1f8c92124a9192f7f6cc288b5144c30ac178c44dc0fb911edaeca9495e241919
+source_sha256: 9f1d18ed050f4274f56dc177936632fe4d0e645af45534836ee282d9ac72e7f7
 ---
 # アップグレード
 
@@ -172,6 +172,28 @@ cybertrain build
 
 0.6 が落としていた宣言は、gen が読める形に直すと効くようになります。`gen/` の差分を確かめてください。メッセージなしに変わった読み方が 2 つあります。String、コメント、ヒアドキュメントの中の `@x = 1` はビューの変数でなくなり、`@a, (@b, @c) = ...` の変数はすべてビューの変数になりました。
 
+### 0.6 から：エラー報告
+
+エラー報告の送信側が spinel-telemetry になった 0.5.1 で非推奨になった名前（[0.5.0 から：エラー報告](#from-050-error-reports)）は、なくなりました。そのときに変えたアプリケーションがすることはありません。残っているものを探します：
+
+```shell ターミナル — アプリのディレクトリ
+git grep -in sentry
+```
+
+| 0.6 | 0.7 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `bin/<app>.rb` の `require "cybertrain/error_reporter/sentry"` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `require "cybertrain/sentry_dsn"`, `Cybertrain::SentryDsn` | `require "spinel-telemetry/dsn"`, `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver`, `Cybertrain::Test::SentryEnvelope` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver`, `Cybertrain::Test::TelemetryEnvelope` |
+| エンベロープの `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- いちばん注意が要るのは変数です。古い変数を拒否するものがないからです：`CYBERTRAIN_SENTRY_DSN` だけが設定されていると、アプリケーションは起動し、エラー報告を何も送りません。本番が読むところすべてで名前を変えてください：デプロイのシークレット（`config/deploy.yml` の `env: secret:` と `.kamal/secrets`）、ホスト自身の環境変数、`.env` です。`git grep` では後の 2 つは見つかりません。
+- 0.7 では、test 環境以外で、古い変数が設定されていて `telemetry_dsn` が空のとき、起動時に警告をログに書きます：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。値はログに書きません。この警告を残すのはマイナーリリース 1 つの間だけです。
+- Ruby の名前のうち、ビルドが止まるのは取り除かれた `require` だけです。メソッドと定数はコンパイルでき、それを使う行が実行されたときに `NoMethodError` か `NameError` が発生します：`config/app.rb` の `c.sentry_dsn = ...` なら、アプリケーションの起動時です。エラーを待たずに検索してください。
+
 ## 0.5 から 0.6 へ
 
 ### 0.5 から：モデルとデータベース
@@ -260,11 +282,11 @@ end
 
 ### 0.5.0 から：エラー報告
 
-エラー報告の送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリになり、名前も telemetry を名乗るようになりました。これはパッチリリースで入りました。0.5.0 の名前はまだ使え、後のマイナーリリースで取り除かれます。アップグレードのときに変えてください：
+エラー報告の送信側は [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) ライブラリになり、名前も telemetry を名乗るようになりました。これはパッチリリースで入りました。0.5.0 の名前はまだ使えましたが、0.7 で取り除かれました（[0.6 から：エラー報告](#from-06-error-reports)）。アップグレードのときに変えてください：
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（新しい変数が設定されていないときは古い変数を読みます） |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（0.7 より前は、新しい変数が設定されていないときは古い変数を読みます） |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `bin/<app>.rb` の `require "cybertrain/error_reporter/sentry"` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -272,7 +294,7 @@ end
 | `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
 | エンベロープの `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
-- デプロイのシークレット（`cybertrain new` がいま書くとおりの `config/deploy.yml` の `env: secret:` と `.kamal/secrets`）と `.env.example` で、変数の名前を変えます。変えるまでは古い変数で送り続けます。
+- デプロイのシークレット（`cybertrain new` がいま書くとおりの `config/deploy.yml` の `env: secret:` と `.kamal/secrets`）と `.env.example` で、変数の名前を変えます。0.7 より前は、古い変数のままでも送り続けます。
 - 古い名前のままでも変わるもの：起動の拒否とログの行は `telemetry_dsn must look like ...`、`CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...`、`error report not sent: the collector answered <status>` となり、送信側の `sender_name` は `"telemetry"` になります。古い文面に照合していたアラートやテストは、新しい文面に照合させます。
 - どのアプリケーションの `spin.lock` にも `[lock.spinel-telemetry]` のテーブルが加わります。[バージョンを変える](#change-the-version)のロックし直しがそれを書きます。
 - 送る内容は変わりません：同じエンベロープを、同じエンドポイントに、同じヘッダーで送ります。

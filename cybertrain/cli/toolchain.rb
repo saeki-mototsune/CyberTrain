@@ -418,9 +418,9 @@ module Cybertrain
 
       # Builds the pinned release's Fluxpinel into fluxpinel_prefix: a fresh
       # clone of the tag (the Spinel install removes its source), Spinel's
-      # build, which Fluxpinel links, and fluxpinel/'s `make install`, which
-      # fetches IRB's libraries from rubygems.org. Its tools read their
-      # sources as UTF-8, so the steps run under a UTF-8 locale.
+      # build, which Fluxpinel links, then fluxpinel_steps. A step that fails
+      # takes the prefix away again: `make install` copies the binary first,
+      # and `fluxpinel` would take one without its libraries for installed.
       def self.install_fluxpinel
         unless home_problem == ""
           puts "error: cannot build Fluxpinel: missing #{home_problem}"
@@ -450,13 +450,11 @@ module Cybertrain
             puts "error: cannot write #{log_path}; set CYBERTRAIN_HOME to a writable directory"
             return false
           end
-          utf8 = "LANG=C.UTF-8 LC_ALL=C.UTF-8"
           steps = [
             ["clone", "git clone -q --depth 1 --branch #{tag} #{SPINEL_GIT} #{Shell.quote(src)}"],
             ["deps", "cd #{Shell.quote(src)} && make deps"],
-            ["build", "cd #{Shell.quote(src)} && make -j#{jobs}"],
-            ["install", "cd #{Shell.quote(src)}/fluxpinel && #{utf8} make install PREFIX=#{Shell.quote(fluxpinel_prefix)}"]
-          ]
+            ["build", "cd #{Shell.quote(src)} && make -j#{jobs}"]
+          ] + fluxpinel_steps(src)
           steps.each do |step|
             return false unless still_holding_lock
 
@@ -465,6 +463,7 @@ module Cybertrain
 
             puts "error: Fluxpinel #{step[0]} failed; the last lines of #{log_path}:"
             tail(log_path, 25).each { |line| puts "  | #{line}" }
+            system("rm -rf #{Shell.quote(fluxpinel_prefix)}")
             return false
           end
           system("rm -rf #{Shell.quote(src)}") unless ENV["CYBERTRAIN_KEEP_SRC"].to_s == "1"
@@ -477,6 +476,20 @@ module Cybertrain
         ensure
           release_lock
         end
+      end
+
+      # The steps, name and command, that build and install Fluxpinel in the
+      # built Spinel checkout `src`. `make libs` fetches IRB's libraries from
+      # rubygems.org, which `make install` copies and does not fetch. Its
+      # tools read their sources as UTF-8, so both run under a UTF-8 locale.
+      # @param src [String]
+      # @return [Array<Array<String>>]
+      def self.fluxpinel_steps(src)
+        make = "cd #{Shell.quote(src)}/fluxpinel && LANG=C.UTF-8 LC_ALL=C.UTF-8 make"
+        [
+          ["libs", "#{make} libs"],
+          ["install", "#{make} install PREFIX=#{Shell.quote(fluxpinel_prefix)}"]
+        ]
       end
 
       # libffi's header and library, which Fluxpinel's FFI calls through.

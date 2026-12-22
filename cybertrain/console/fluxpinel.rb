@@ -12,7 +12,6 @@
 # Fluxpinel only: Spinel never compiles this file, so nothing a program
 # requires may require it (the CRuby preview's files keep the same rule).
 require "cybertrain/console"
-require "cybertrain/console/ffi_source_shim"
 
 module Cybertrain
   module Console
@@ -46,5 +45,3 @@ module Cybertrain
     end
   end
 end
-
-Cybertrain::Console::FfiSourceShim.open_fragments(Dir.pwd)

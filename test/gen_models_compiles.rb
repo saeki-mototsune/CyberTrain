@@ -802,6 +802,22 @@ test "an encrypted column is stored as a payload and read back as the text; nil 
   assert_equal "changed", Post.find(post.id).secret_note
 end
 
+# docs/compatibility.md's `encrypts` row, where Rails 8.1 answers otherwise.
+# Its bulk writes encrypt and its pluck decrypts (refused, and the payload,
+# in the cases around this one); an empty stored cell raises there; and it
+# adds each encrypted attribute to filter_parameters by itself.
+test "an encrypted column holding text raises on read, an empty one reads empty, and no filter is added" do
+  reset_tables
+  post = Post.create(title: "Locked", secret_note: "k")
+  Cybertrain::DB.with { |c| c.execute("UPDATE posts SET secret_note = 'plain' WHERE id = ?", [post.id]) }
+  assert_equal "encrypted payload has an unknown version (expected \"1:\")",
+               assert_raises("Encryptor::Error") { Post.find(post.id) }
+  Cybertrain::DB.with { |c| c.execute("UPDATE posts SET secret_note = '' WHERE id = ?", [post.id]) }
+  assert_equal "", Post.find(post.id).secret_note
+  refute Cybertrain.config.filter_parameters.include?("secret_note")
+  refute Cybertrain.config.filter_parameters.include?("post.secret_note")
+end
+
 test "where, update_all and the bulk writes refuse an encrypted column" do
   reset_tables
   Post.create(title: "Locked", secret_note: "k")

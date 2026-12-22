@@ -351,6 +351,22 @@ module Cybertrain
         "mail is stored in memory (the mailer's deliveries) and not sent"
     end
 
+    # The warning Application#boot logs (and boots on) when telemetry_dsn
+    # is empty while `CYBERTRAIN_SENTRY_DSN`, its variable until 0.7
+    # stopped reading it, is still set: the error reports it used to send
+    # go nowhere. It names both variables and never the value. "" otherwise,
+    # and in the test environment, where nothing is sent anyway. Kept for
+    # one minor release (docs/design.md D117).
+    # @return [String]
+    # @api public
+    def telemetry_dsn_warning
+      return "" if @env == "test" || !@telemetry_dsn.empty?
+      return "" if Config.env_or("CYBERTRAIN_SENTRY_DSN", "").strip.empty?
+
+      "CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: " \
+        "rename it to CYBERTRAIN_TELEMETRY_DSN"
+    end
+
     # The error Application#boot reports when an auth_* setting is out of
     # range: auth_lockout_attempts and auth_idle_timeout below 0 (0 is
     # off), auth_lockout_period and auth_remember_for below 1; "" when all

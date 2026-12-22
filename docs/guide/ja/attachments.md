@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 7d93d7c25b77d85a638e48949afe50f1b9335b8f96d18f9eacae3cc871f25fd9
+source_sha256: 0019042d938cbbd4be2de35c156d0599edec4504440d6b98b3e0ecac153635c8
 ---
 # 添付ファイルとリッチテキスト
 
@@ -49,6 +49,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - destroy はレコードのファイルを消します(`dependent: false` で残す)。消すのはその場で、ジョブではありません。
 - どのレコードも持たない blob(フォームが送られなかったダイレクトアップロード、detach したファイル)は、消すまで残ります。`Cybertrain::Storage::Blob.unattached` がそれを一覧し(Rails の `unattached`)、`Cybertrain::Storage.purge_unattached(older_than: 172_800)` は作られてから 2 日を過ぎたものを消して、消した数を返します。Rails のアプリケーションと同じく config/app.rb で定期実行にしてください：`Cybertrain::Scheduler.cron("0 3 * * *", "purge unattached blobs") { Cybertrain::Storage.purge_unattached }`([ジョブと定期タスク](background-and-operations.md))。バリアントの画像はバリアントのレコードが持つので、対象になりません。
 - `url_for(attachment)`、`image_tag attachment`、`rails_blob_path(attachment)` は Rails のパス `/rails/active_storage/blobs/redirect/<署名付き ID>/<ファイル名>` を返し、アプリケーション自身がファイルから配信します。Rails の既定の URL と同じく、URL を持つ人は誰でも読めます。一部の利用者にだけ見せるファイルは、それを確かめるコントローラーのアクション(`send_blob`)で配信してください。ファイルが inline で送られるのは、バイト列が PNG、JPEG、GIF、WebP の画像のときだけで、`send_blob` と同じく `nosniff` とサンドボックスの Content-Security-Policy を付けます。
+- アプリケーションが送るファイル(これらのパス、バリアントのパス、`send_blob`)には強い `ETag` と `Accept-Ranges: bytes` が付きます。`If-None-Match` にそのタグがあるリクエストには `304` を返します。1 つのバイト範囲を指定した `Range` 付きの GET には、その部分だけを `206` で返すので、ブラウザは動画をシークでき、中断したダウンロードも再開できます。範囲がファイルの末尾より後ろなら `416` です。`If-Range` は `ETag` で判定します。1 つのリクエストに複数の範囲があれば、ファイル全体を返します。`200` と `206` のたびに、ファイルは全体がメモリに読み込まれます。
 - 保存される content type は、バイト列から分かるときはその型、分からないときはクライアントの申告です。
 - blob は Rails の解析と同じように解析されます：`metadata` は PNG、JPEG、GIF、WebP の画像なら `{"identified":true,"width":640,"height":480,"analyzed":true}`、それ以外のファイルなら `{"identified":true,"analyzed":true}` です。大きさはファイルを保存するときに画像のヘッダから読み、libvips は使いません。JPEG の EXIF の向きは反映されるので、縦長の写真は表示されるとおりの大きさになります。ダイレクトアップロードは添付したときに解析されます。`width` と `height` は Rails の `metadata[:width]` と `metadata[:height]` にあたり(画像でなければ 0)、`metadata` は JSON の文字列です。動画、音声、PDF の長さやページ数は取りません。
 - `User.with_attached_avatar`(`with_attached_photos` も。リレーションにも使えます：`User.where(...).with_attached_photos`)は、全レコードの添付と blob をクエリ一回の追加で読み込みます。ユーザーをアバター付きで並べるページが、ユーザーごとにクエリを出すことはありません。先読みするのは `includes` と同じ場面(`to_a`、`each`)で、`first` や `find` ではしません。`includes(avatar_attachment: :blob)` は読まないので、`with_attached_*` を使ってください。先読みの後で添付、代入、削除をすると先読みした一覧も更新され、`reload` で捨てられます。

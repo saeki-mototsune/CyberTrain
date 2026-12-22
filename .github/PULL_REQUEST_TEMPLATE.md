@@ -9,7 +9,8 @@
 ## How it was checked
 
 - [ ] `script/gate` passes (the pre-commit hook runs it; CI runs it as "Gate")
-- [ ] `spin test` passes, or the failures are explained below
+- [ ] `script/ci-local` passes (the pre-push hook runs it), or the failures are
+      explained below. Its last line, which says what ran and what is left to CI:
 - [ ] A change to the framework's structure (code moved between methods, classes or
       files, a new abstraction, different generator output) was run compiled under
       Spinel, not only under CRuby; the tests run are named below

@@ -1,6 +1,6 @@
 ---
 description: "Les requêtes dans CyberTrain : routes et formats, respond_to, strong parameters, cache HTTP, cookies et session chiffrée, limitation de débit, CSP, hôtes."
-source_sha256: 462095faa6a1a9375447262912f4738e28ec2eacef45c14ac0d23079136795a0
+source_sha256: fa89bc19ed366be48b0d61f7a40b60499a5222780efd3ff1d95feb46d69f1bab
 ---
 # Requêtes
 
@@ -238,7 +238,7 @@ def feed
 end
 ```
 
-`fresh_when` pose un `ETag` faible (tiré d’une String, ou de la table, du `to_param` et du `updated_at` d’un enregistrement) et `Last-Modified`, et répond `304 Not Modified` quand le `If-None-Match` de la requête (ou, sans lui, `If-Modified-Since`) montre que le client a la version actuelle&nbsp;; `stale?` fait de même et renvoie si l’action doit faire son rendu. Seuls GET et HEAD reçoivent une 304. `Cache-Control` vaut `max-age=0, private, must-revalidate` (`public` avec `public: true`) sauf si `expires_in seconds` a d’abord posé `max-age=<seconds>`. Il n’y a pas d’ETag automatique sur les autres réponses. `If-None-Match: *` correspond à ce que l’action a validé, un `ETag` ou seulement un `Last-Modified`.
+`fresh_when` pose un `ETag` faible (tiré d’une String, ou de la table, du `to_param` et du `updated_at` d’un enregistrement) et `Last-Modified`, et répond `304 Not Modified` quand le `If-None-Match` de la requête (ou, sans lui, `If-Modified-Since`) montre que le client a la version actuelle&nbsp;; `stale?` fait de même et renvoie si l’action doit faire son rendu. Seuls GET et HEAD reçoivent une 304. `Cache-Control` vaut `max-age=0, private, must-revalidate` (`public` avec `public: true`) sauf si `expires_in seconds` a d’abord posé `max-age=<seconds>`. Il n’y a pas d’ETag automatique sur les autres réponses, sauf pour les fichiers qu’envoient `send_blob` et l’URL d’une pièce jointe, qui répondent aussi aux plages d’octets ([Fichiers attachés](attachments.md#attached-files)). `If-None-Match: *` correspond à ce que l’action a validé, un `ETag` ou seulement un `Last-Modified`.
 
 L’ETag est fait de la clé que vous donnez, du format de la requête et d’une empreinte du build (les empreintes des assets et l’import map, et les vues dans un binaire `cybertrain build`)&nbsp;: le html et le JSON d’une même URL n’en partagent donc jamais, et un déploiement qui change les assets ou les vues fait revalider tous les clients. Deux conséquences. En développement, sans `--embed-views`, les templates sont lus sur le disque et ne sont pas dans l’empreinte&nbsp;: une modification de vue peut encore recevoir une `304` jusqu’à ce qu’un enregistrement change ou que la page soit rechargée sans sa copie en cache. Et la clé nomme ce que la page montre, pas qui la voit&nbsp;: un contenu qui diffère selon l’utilisateur doit mettre l’utilisateur dans la clé (`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`), sinon il est montré à la mauvaise personne. Ne rendez pas `public` une page qui porte un nonce CSP (`content_security_policy` avec nonces, `javascript_importmap_tags`)&nbsp;: un cache partagé donne à chaque visiteur la même page, donc le même nonce, qui ne protège alors plus rien.
 

@@ -14,7 +14,9 @@
 #
 # The headers are Controller#send_blob's: the type the bytes show, inline
 # only for a PNG, JPEG, GIF or WebP (and not with `?disposition=attachment`),
-# nosniff, a sandboxing Content-Security-Policy, private caching.
+# nosniff, a sandboxing Content-Security-Policy, private caching; so are the
+# ETag, 304 and byte ranges (cybertrain/file_response.rb, D193). A bucket
+# answers those itself after the redirect.
 #
 # With Storage.direct_uploads on, it also takes the disk service's PUT of a
 # direct upload at `/rails/active_storage/disk/<token>`
@@ -25,6 +27,7 @@
 # key that does not verify, or an original that is not a PNG, JPEG, GIF or
 # WebP, is a 404.
 require "cybertrain/middleware"
+require "cybertrain/file_response"
 
 module Cybertrain
   module Storage
@@ -84,6 +87,13 @@ module Cybertrain
             return nil
           end
         end
+        etag = FileResponse.strong_etag("blob\0#{blob.key}\0#{blob.checksum}\0#{blob.byte_size}")
+        if blob.id != 0 && FileResponse.etag_known?(request, etag)
+          # A key's bytes never change, so the client's copy is good without
+          # reading the file.
+          return FileResponse.not_modified_file(response, etag)
+        end
+
         data = blob.id == 0 ? "".b : blob.download
         if blob.id == 0 || (data.empty? && blob.byte_size > 0)
           response.status = 404
@@ -94,15 +104,8 @@ module Cybertrain
 
         sniffed = UploadedFile.sniff(data)
         inline = UploadedFile.inline_safe?(sniffed) && request.query_value("disposition") != "attachment"
-        response.status = 200
-        response.content_type = inline ? sniffed : "application/octet-stream"
-        response.set_header("Content-Disposition",
-                            UploadedFile.content_disposition(inline ? "inline" : "attachment",
-                                                             UploadedFile.sanitize_filename(blob.filename)))
-        response.set_header("X-Content-Type-Options", "nosniff")
-        response.set_header("Content-Security-Policy", "default-src 'none'; sandbox")
-        response.set_header("Cache-Control", "private, max-age=3600")
-        response.body = data
+        FileResponse.send_file_bytes(request, response, data, inline_type: inline ? sniffed : "",
+                                                              filename: blob.filename, etag: etag)
         nil
       end
     end

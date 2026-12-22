@@ -5,6 +5,7 @@
 # runs after script/api-docs), and site/sitemap.xml listing every page
 # by script/sitemap, last, once the pages it lists exist, after
 # site/llms.txt and llms-full.txt (script/llms-txt), which read the guides.
+# script/analytics-tag then adds the analytics tag to every page.
 # One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
 name: Pages
 
@@ -37,6 +38,7 @@ on:
       - "script/check-guide-i18n"
       - "script/sitemap"
       - "script/llms-txt"
+      - "script/analytics-tag"
       # llms.txt quotes README.md's introduction and status.
       - "README.md"
   workflow_dispatch:
@@ -84,6 +86,8 @@ jobs:
         run: script/llms-txt
       - name: Build the sitemap
         run: script/sitemap
+      - name: Add the analytics tag to every page
+        run: script/analytics-tag
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
