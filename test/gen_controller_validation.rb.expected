@@ -1,0 +1,23 @@
+ok   validate_controllers answers one validated controller per class, parents first, resolved
+ok   each name of a helper_method line is placed where it is first declared
+wrote public/assets/application-df42160d.js
+wrote public/assets/.manifest
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/console.rb
+wrote gen/app.rb
+ok   a clean application generates
+ok   a helper_method gen cannot dispatch stops it at its line, nothing written
+ok   a concern's helper_method is refused at the concern's line, after an earlier included block too
+ok   a rate_limit naming an undefined method stops gen at its line, nothing written
+ok   a cycle of concerns stops gen at the include that closes it, one no class includes too
+ok   a model concern's class method the model already has stops gen at its line, nothing written
+ok   an asset name public/assets cannot hold stops gen, nothing written
+9 tests, 56 assertions, 0 failures

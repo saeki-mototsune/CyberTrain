@@ -566,19 +566,19 @@ test "a helper_method named like a framework helper, an app helper, or an undefi
   undefined = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/admin/articles_controller.rb",
                                                           "module Admin\n  class ArticlesController < ApplicationController\n    helper_method :admin?\n  end\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([app_controller, undefined], jobs, no_concerns, prices_helpers) }
-  assert_equal "helper_method :admin? in Admin::ArticlesController: no def admin? in the controller, its parents or its concerns", msg
+  assert_equal "app/controllers/admin/articles_controller.rb:3: helper_method :admin? in Admin::ArticlesController: no def admin? in the controller, its parents or its concerns", msg
   framework = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
                                                           "class ArticlesController < ApplicationController\n  helper_method :link_to\n\n  def link_to = \"x\"\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([app_controller, framework], jobs, no_concerns, prices_helpers) }
-  assert_equal "helper_method :link_to: link_to is a framework helper", msg
+  assert_equal "app/controllers/articles_controller.rb:2: helper_method :link_to: link_to is a framework helper", msg
   route = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
                                                       "class ArticlesController < ApplicationController\n  helper_method :home_url\n\n  def home_url = \"x\"\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([app_controller, route], jobs, no_concerns, prices_helpers) }
-  assert_equal "helper_method :home_url: names ending in _path or _url are reserved for route helpers", msg
+  assert_equal "app/controllers/articles_controller.rb:2: helper_method :home_url: names ending in _path or _url are reserved for route helpers", msg
   app = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
                                                     "class ArticlesController < ApplicationController\n  helper_method :price\n\n  def price = 1\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([app_controller, app], jobs, no_concerns, prices_helpers) }
-  assert_equal "helper_method :price: price is defined in PricesHelper", msg
+  assert_equal "app/controllers/articles_controller.rb:2: helper_method :price: price is defined in PricesHelper", msg
 end
 
 test "a helper_method whose def a template cannot fill (*rest, ...) is refused with the def's place" do
@@ -586,7 +586,7 @@ test "a helper_method whose def a template cannot fill (*rest, ...) is refused w
   rest = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
                                                      "class ArticlesController < ApplicationController\n  helper_method :f\n\n  def f(*rest) = rest.size\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([app_controller, rest], jobs, no_concerns, prices_helpers) }
-  assert_equal "helper_method :f in ArticlesController: app/controllers/articles_controller.rb:4: helper parameters must be named; " \
+  assert_equal "app/controllers/articles_controller.rb:2: helper_method :f in ArticlesController: app/controllers/articles_controller.rb:4: helper parameters must be named; " \
                "templates pass values by position or keyword", msg
   # Not named by a helper_method, the same def is no error.
   quiet = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb",
@@ -597,7 +597,7 @@ test "a helper_method whose def a template cannot fill (*rest, ...) is refused w
                     "module Forwarding\n  extend ActiveSupport::Concern\n\n  included do\n    helper_method :g\n  end\n\n  def g(...) = 1\nend\n")
   articles = Cybertrain::Gen::ControllerScan.scan_source("app/controllers/articles_controller.rb", "class ArticlesController < ApplicationController\n  include Forwarding\nend\n")
   msg = assert_raises("ArgumentError") { Cybertrain::Gen::ControllersEmitter.emit([app_controller, articles], jobs, [forward], prices_helpers) }
-  assert_equal "helper_method :g in ArticlesController: app/controllers/concerns/forwarding.rb:8: helper parameters must be named; " \
+  assert_equal "app/controllers/concerns/forwarding.rb:5: helper_method :g in ArticlesController: app/controllers/concerns/forwarding.rb:8: helper parameters must be named; " \
                "templates pass values by position or keyword", msg
 end
 

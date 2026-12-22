@@ -333,7 +333,8 @@ controller's templates, and from the components and partials they render,
 with their arguments. gen refuses a name that is a framework helper, ends
 in `_path` or `_url`, is defined by a module in `app/helpers`, has no `def`
 in the controller, its parents or its concerns, or whose parameters a
-template cannot pass (`*rest`, `**opts`, `...`).
+template cannot pass (`*rest`, `**opts`, `...`). The error starts with the
+file and line of the `helper_method`, and gen has written nothing.
 
 ## Parameters: `params.expect` and nested `permit`
 
