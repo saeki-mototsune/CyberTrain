@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: fcb60e0a137ce01247246ad8714e40a2c3e9947e460c52d46c69249adf951ccb
+source_sha256: acfd109a2967feef22bb46b453ea6b030e8c35241f93d9d656296ed08d1bc5e6
 ---
 # Тестирование приложения
 
@@ -146,8 +146,8 @@ cybertrain test -n /article/                            # тесты, в име�
 (`:test`) и `force_ssl` выключен (переменные
 `CYBERTRAIN_MAIL_DELIVERY_METHOD` и `CYBERTRAIN_FORCE_SSL` для тестов не читаются, даже если
 некорректны), загрузки пишутся в `tmp/test_uploads/`, который очищается при
-каждом запуске, а проверки хоста нет (экспортированная `CYBERTRAIN_HOSTS` её
-не включает). `www.example.com`, хост хелперов `*_url`, всегда входит в
+каждом запуске, а проверки хоста и origin для файлов нет (экспортированные
+`CYBERTRAIN_HOSTS` и `CYBERTRAIN_FILES_ORIGIN` их не включают). `www.example.com`, хост хелперов `*_url`, всегда входит в
 разрешённые хосты.
 
 ```text вывод — cybertrain test

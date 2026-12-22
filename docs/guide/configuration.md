@@ -29,6 +29,7 @@ end
 | `CYBERTRAIN_ALLOWED_HOSTS` | `allowed_hosts` | Development accepts `localhost`, `127.0.0.1`, `[::1]`; comma-separated exact hostnames extend this list (no scheme, port or wildcard). Other hosts get 403 before static files, sessions, routing or diagnostics. This is separate from the listening address; production and test apply this list only once `CYBERTRAIN_HOSTS` turns the check on there |
 | `CYBERTRAIN_HOSTS` | `hosts_from_env` (appended to `allowed_hosts`) | `[]`; comma-separated exact host names (an IPv6 address in brackets; no scheme, path, port or wildcard, or boot fails), appended after the loopback names in every environment. Set, they turn the host check on in production and test too: another `Host` answers 403 `Blocked host` and is logged. A GET or HEAD of the health path passes whatever the Host (see [Hosts](requests.md#content-security-policy-force_ssl-and-hosts)) |
 | `CYBERTRAIN_FORCE_SSL` | `force_ssl` | `false`; `1` or `true` redirects http to https (301 for GET and HEAD, 307 otherwise; by `X-Forwarded-Proto` behind a proxy), sends `Strict-Transport-Security: max-age=63072000; includeSubDomains` and writes every cookie `Secure`; the health path is never redirected. Anything but `1`, `true`, `0`, `false` or empty stops the boot. Behind a proxy, also set `CYBERTRAIN_TRUSTED_PROXY` or `CYBERTRAIN_TRUSTED_PROXIES`, or the URLs the app builds stay http |
+| `CYBERTRAIN_FILES_ORIGIN` | `files_origin` | `""`; the origin uploaded files are served from, a second hostname of this application (`https://files.example-usercontent.com`): attached files on the disk and `redirect_to_blob` redirect to signed URLs there, good for five minutes, and that hostname answers nothing else ([Files on an origin of their own](attachments.md#files-on-an-origin-of-their-own)). Boot refuses anything but `http(s)://host[:port]`, one of the application's own hosts, and `http` with `force_ssl` |
 | `CYBERTRAIN_SESSION_SAME_SITE` | `session_same_site` | `"Lax"`; also `Strict` or `None` (`None` always adds `Secure`); anything else stops the server at boot |
 | `CYBERTRAIN_SESSION_PARTITIONED` | `session_partitioned` | `false`; `1` or `true` adds `Partitioned` (and `Secure`) |
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`; `1` or `true` makes `request.client_ip` (what `rate_limit` counts) the last `X-Forwarded-For` address of a connection from loopback, for a reverse proxy on the same host (see [Rate limiting](requests.md#rate-limiting-and-the-client-address)); shorthand for `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
@@ -76,7 +77,8 @@ end
 
 `cybertrain test` gives its tests values of its own for some of these, unless
 `config/app.rb` assigns them. Besides the four rows that say so, `force_ssl`
-is off and `CYBERTRAIN_HOSTS` is emptied whatever the variables say, `csrf` is
+is off and `CYBERTRAIN_HOSTS` and `files_origin` are emptied whatever the
+variables say, `csrf` is
 off, `upload_root` is `tmp/test_uploads`, and `smtp_from` is
 `"from@example.com"` unless `CYBERTRAIN_SMTP_FROM` is set
 ([Running the tests](testing.md#running-the-tests)).

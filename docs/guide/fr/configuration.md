@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 7398aef4de5df83c0b91b5b17296c561c0cfdf4db2191b3fe9de4f15eed9af22
+source_sha256: 84b33bdb9c2c20d12e58010f7a7fb5e026f300141a0c969ad63deeb49469eb3b
 ---
 # Configuration
 
@@ -31,6 +31,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_ALLOWED_HOSTS` | `allowed_hosts` | Le développement accepte `localhost`, `127.0.0.1`, `[::1]`&nbsp;; des noms d’hôte exacts séparés par des virgules étendent cette liste (sans schéma, port ni joker). Les autres hôtes reçoivent une 403 avant les fichiers statiques, les sessions, le routage ou les diagnostics. C’est distinct de l’adresse d’écoute&nbsp;; la production et le test n’appliquent cette liste qu’une fois que `CYBERTRAIN_HOSTS` y active le contrôle |
 | `CYBERTRAIN_HOSTS` | `hosts_from_env` (ajouté à `allowed_hosts`) | `[]`&nbsp;; des noms d’hôte exacts séparés par des virgules (une adresse IPv6 entre crochets&nbsp;; sans schéma, chemin, port ni joker, sinon le démarrage échoue), ajoutés après les noms du loopback dans tous les environnements. Définis, ils activent le contrôle des hôtes en production et en test aussi&nbsp;: un autre `Host` reçoit une 403 `Blocked host` et est journalisé. Un GET ou HEAD du chemin de santé passe quel que soit le Host (voir [Hôtes](requests.md#content-security-policy-force_ssl-and-hosts)) |
 | `CYBERTRAIN_FORCE_SSL` | `force_ssl` | `false`&nbsp;; `1` ou `true` redirige http vers https (301 pour GET et HEAD, 307 sinon&nbsp;; d’après `X-Forwarded-Proto` derrière un proxy), envoie `Strict-Transport-Security: max-age=63072000; includeSubDomains` et écrit tous les cookies `Secure`&nbsp;; le chemin de santé n’est jamais redirigé. Toute autre valeur que `1`, `true`, `0`, `false` ou vide arrête le démarrage. Derrière un proxy, définissez aussi `CYBERTRAIN_TRUSTED_PROXY` ou `CYBERTRAIN_TRUSTED_PROXIES`, sinon les URL que l’application construit restent en http |
+| `CYBERTRAIN_FILES_ORIGIN` | `files_origin` | `""`&nbsp;; l’origine d’où sont servis les fichiers envoyés, un second nom d’hôte de cette application (`https://files.example-usercontent.com`)&nbsp;: les fichiers attachés sur le disque et `redirect_to_blob` y redirigent vers des URL signées valables cinq minutes, et ce nom d’hôte ne répond à rien d’autre ([Une origine dédiée aux fichiers](attachments.md#files-on-an-origin-of-their-own)). Le démarrage refuse toute autre forme que `http(s)://host[:port]`, un hôte de l’application, et `http` avec `force_ssl` |
 | `CYBERTRAIN_SESSION_SAME_SITE` | `session_same_site` | `"Lax"`&nbsp;; aussi `Strict` ou `None` (`None` ajoute toujours `Secure`)&nbsp;; toute autre valeur arrête le serveur au démarrage |
 | `CYBERTRAIN_SESSION_PARTITIONED` | `session_partitioned` | `false`&nbsp;; `1` ou `true` ajoute `Partitioned` (et `Secure`) |
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`&nbsp;; `1` ou `true` fait de `request.client_ip` (ce que compte `rate_limit`) la dernière adresse de `X-Forwarded-For` d’une connexion venant du loopback, pour un reverse proxy sur le même hôte (voir [Limitation du débit](requests.md#rate-limiting-and-the-client-address))&nbsp;; raccourci de `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
@@ -78,7 +79,7 @@ dernier mot&nbsp;:
 
 `cybertrain test` donne à ses tests des valeurs qui lui sont propres pour
 certains de ces réglages, sauf si `config/app.rb` les affecte. Outre les quatre
-lignes qui le disent, `force_ssl` est désactivé et `CYBERTRAIN_HOSTS` est vidé
+lignes qui le disent, `force_ssl` est désactivé et `CYBERTRAIN_HOSTS` et `files_origin` sont vidés
 quoi que disent les variables, `csrf` est désactivé, `upload_root` vaut
 `tmp/test_uploads`, et `smtp_from` vaut `"from@example.com"` sauf si
 `CYBERTRAIN_SMTP_FROM` est défini

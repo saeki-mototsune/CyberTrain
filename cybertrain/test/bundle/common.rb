@@ -99,7 +99,9 @@ module Cybertrain
       # unless config/app.rb set them (whatever CYBERTRAIN_MAIL_DELIVERY_METHOD
       # and CYBERTRAIN_FORCE_SSL say), accepts the test host
       # (www.example.com) and leaves the host check off unless config/app.rb set
-      # `hosts_from_env` (whatever CYBERTRAIN_HOSTS says), puts uploads in
+      # `hosts_from_env` (whatever CYBERTRAIN_HOSTS says), serves files from
+      # the application's own origin unless config/app.rb set
+      # `files_origin` (whatever CYBERTRAIN_FILES_ORIGIN says), puts uploads in
       # {TEST_UPLOADS}, emptied here, unless config/app.rb set
       # `upload_root`, silences the request log unless config/app.rb set
       # `log_level` (its lines, with timings, would print between the test
@@ -132,6 +134,7 @@ module Cybertrain
         c.force_ssl_unless_given(false)
         c.telemetry_dsn_unless_given("")
         c.hosts_from_env_unless_given(Array.new(0) { "" })
+        c.files_origin_unless_given("")
         c.allowed_hosts << Client::TEST_HOST unless c.allowed_hosts.any? { |h| h == Client::TEST_HOST }
         unless c.upload_root_given?
           c.upload_root_unless_given(TEST_UPLOADS)

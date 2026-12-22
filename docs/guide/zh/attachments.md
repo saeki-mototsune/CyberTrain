@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
+source_sha256: ae333c8dde5698b35a6def9f565c06a9ecbbcf76cbdceda806b3a12a968442b3
 ---
 # 附加文件与富文本
 
@@ -132,6 +132,48 @@ ActiveStorage.start()
 - 使用 `S3Service` 时，浏览器用签名了长度、MD5 和类型的预签名 URL（在 `url_expires_in:` 期间有效）PUT 到存储桶，因此存储桶只接受这些字节。存储桶需要一条 CORS 规则，允许来自应用源的、带 `Content-Type` 和 `Content-MD5` 头的 PUT。
 - `params.attachable(:avatar)` 返回上传的文件，或一个通过表单发送的签名 id 指向 blob 的文件；保存时附加它而不复制字节。无法验证的签名 id 会在保存时抛出 `Cybertrain::Storage::Error`。原样发回时（编辑表单），已附加的 blob 保持不变。
 - 与路由始终存在的 Rails 不同，这些端点默认关闭：一旦开启，任何能打开表单的人都能创建 blob。表单从未提交的 blob 会一直保持未附加状态；目前还没有清除未附加 blob 的机制。
+
+## 文件专用的源
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.files_origin = "https://files.example-usercontent.com" if c.production?
+end
+```
+
+用户上传的文件可以从同一个应用的第二个主机名提供。浏览器把不同的源隔开，所以即使某个文件被当作页面运行，那里也没有会话 cookie，也没有应用的页面。把 `c.files_origin` 或 `CYBERTRAIN_FILES_ORIGIN` 设为 `https://host` 或 `https://host:port`；不设置则一切不变。
+
+- `url_for(user.avatar)` 和变体的 URL 保持不变，仍在应用的源上。应用对它们返回 302，指向 `<文件的源>/rails/active_storage/disk/<令牌>/<文件名>`：这个 URL 专为该文件签名，五分钟内有效；过期或被改动的 URL 得到 404。在有效期内，持有它的任何人都能打开文件。`/proxy/` 路径仍由应用发送字节。
+- 在文件的主机名上，应用只回答对这些 URL 和健康检查路径的 GET 或 HEAD，其他一律 404：没有页面，没有静态文件，也没有会话。签名的 URL 在其他主机名上不起作用。请求日志把其中的令牌写成 `[FILTERED]`。
+- 文件的响应头与不设置源时相同：类型由字节决定，只有 PNG、JPEG、GIF 或 WebP 内联显示，并带有 `nosniff` 和沙箱化的 Content-Security-Policy。
+- 应用页面中的 `<img>` 和链接照常工作。有自己的[内容安全策略](requests.md#content-security-policy-force_ssl-and-hosts)的应用要把这个源加入 `img-src`（`p.img_src :self, "https://files.example-usercontent.com"`）。不发送 CORS 头，所以页面上的脚本读不到文件内容。
+- 兼容 S3 的存储桶中的文件本来就从存储桶的源提供，直接上传仍然 PUT 到应用：两者都不使用这个设置。
+
+[`cybertrain generate attachment`](advanced-tutorial.md#attachments) 的五列附件用 `send_blob` 发送文件。要从文件的源提供它，把该调用改为 `redirect_to_blob`：
+
+```ruby
+# app/controllers/articles_controller.rb
+def cover
+  redirect_to_blob @article.cover_key, filename: @article.cover_filename, content_type: @article.cover_content_type
+end
+```
+
+谁能看到文件仍由动作决定，之后它重定向到签名的 URL。没有设置 `files_origin` 时，它像 `send_blob` 一样自己发送文件；没有文件的 key 在两种情况下都是 404，所以这个调用在开发环境中同样可用。
+
+部署时，把第二个主机名指向同一台服务器，给它自己的证书，并在不改变 `Host` 头的情况下把请求交给应用：
+
+```text
+# Caddyfile
+app.example.com, files.example-usercontent.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+- 使用与应用分开注册的域名（`example-usercontent.com`），不要用应用的子域名：子域名是另一个源，但属于同一个站点，那里的页面可以为父域名设置 cookie。
+- 应用只从 `Host` 读取主机名，从不读取 `X-Forwarded-Host`；Caddy 会保留它，nginx 需要 `proxy_set_header Host $host`。如果代理自己提供 `public/`，请不要对文件的主机名这样做。
+- `CYBERTRAIN_HOSTS` 不需要列出文件的主机名，也不能列出：源使用应用自己的主机名时，启动会被拒绝。开启 `force_ssl` 时源必须是 `https`，对它的 http 请求与其他请求一样被重定向。
+- 要在开发环境中试用，设置 `CYBERTRAIN_FILES_ORIGIN=http://127.0.0.1:3000`，并在 `http://localhost:3000` 打开应用。`cybertrain test` 中它不被设置，除非 `config/app.rb` 对它赋值。
 
 ## 富文本
 

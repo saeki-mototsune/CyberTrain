@@ -1,12 +1,14 @@
 # Cybertrain::Storage::Endpoint -- serves a blob at the paths Rails' url_for
 # gives (docs/design.md D166): GET or HEAD
 # `/rails/active_storage/blobs/redirect/<signed id>/<filename>` (and the
-# same under `/proxy/`). From the disk the blob is read and sent: the disk
-# service has no other address. A service with its own URLs (S3Service,
-# D167) gets a 302 to a short-lived signed URL at the redirect path, whose
-# type and disposition follow the stored content type (the bytes are then
-# served from the bucket's origin, not the application's); the proxy path
-# still sends the bytes through the application. A signed id that
+# same under `/proxy/`). From the disk the blob is read and sent, unless
+# Config#files_origin gives the disk service an address of its own (D195:
+# the signed URL is answered by the FilesOrigin middleware). A service with
+# its own URLs (S3Service, D167; the disk with a files origin) gets a 302
+# to a short-lived signed URL at the redirect path, whose type and
+# disposition follow the stored content type (the bytes are then served
+# from the bucket's or the files origin, not the application's); the proxy
+# path still sends the bytes through the application. A signed id that
 # does not verify, or a blob that is gone, is a 404. Anyone holding the URL
 # can read the file, as with Rails' default (public) blob URLs; a file
 # that only some users may see belongs behind a controller action that
@@ -115,6 +117,15 @@ module Cybertrain
 
       def feature_middleware(app, config)
         Endpoint.new(app)
+      end
+
+      # A disk blob's file (Storage.read_file's rules), whatever service is
+      # set now: the token was issued by the DiskService.
+      def stored_file_path(key)
+        return "" unless Storage.valid_key?(key)
+
+        path = Storage.path_for(key)
+        File.file?(path) && !File.symlink?(path) ? path : ""
       end
 
       def feature_router_middleware(app, config)

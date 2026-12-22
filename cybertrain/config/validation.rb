@@ -24,7 +24,8 @@ module Cybertrain
     # the test clock, the request and upload limits, the time zone, the background work, pagination, the
     # proxies, the health check, the feeds, the stream endpoint, the
     # locales, the authentication limits, the mail delivery method, error
-    # reporting, the security headers and the encryption keys. Reads only; safe to call from a test or a
+    # reporting, the security headers, the files origin and the encryption keys.
+    # Reads only; safe to call from a test or a
     # `--check`-style command with no database and no writable disk.
     # @return [String]
     # @api public
@@ -87,6 +88,9 @@ module Cybertrain
       return problem unless problem.empty?
 
       problem = security_error
+      return problem unless problem.empty?
+
+      problem = files_origin_error
       return problem unless problem.empty?
 
       encryption_error
@@ -200,6 +204,71 @@ module Cybertrain
       return "permissions_policy must not contain CR or LF" if policy.include?("\r") || policy.include?("\n")
 
       ""
+    end
+
+    # The names development accepts by default: a browser there may use one
+    # for the application and another for the files, so they do not count as
+    # the application's own in {#files_origin_error}.
+    LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"].freeze
+
+    # The error Application#boot reports when files_origin
+    # (CYBERTRAIN_FILES_ORIGIN) is not `http(s)://host[:port]`, is http
+    # while force_ssl redirects http, or names a host the application
+    # answers to (allowed_hosts, CYBERTRAIN_HOSTS), where every page would
+    # become a 404; "" when it is fine or not set.
+    # @return [String]
+    # @api public
+    def files_origin_error
+      origin = @files_origin.to_s
+      return "" if origin.empty?
+
+      name = files_host
+      if name.empty?
+        return "files_origin (CYBERTRAIN_FILES_ORIGIN) must be http(s)://host or http(s)://host:port " \
+               "with nothing after it (got #{origin.inspect})"
+      end
+      if @force_ssl && origin.start_with?("http://")
+        return "files_origin (CYBERTRAIN_FILES_ORIGIN) must be https with force_ssl (got #{origin.inspect})"
+      end
+      return "" if LOOPBACK_HOSTS.include?(name)
+
+      own = Array.new(0) { "" }
+      @allowed_hosts.each { |h| own << h.downcase }
+      @hosts_from_env.each { |h| own << h.downcase }
+      return "" unless own.include?(name)
+
+      "files_origin (CYBERTRAIN_FILES_ORIGIN) must not be a host of the application: #{name.inspect} is in " \
+        "allowed_hosts or CYBERTRAIN_HOSTS (the files host is accepted without being listed)"
+    end
+
+    # The host of an origin `http(s)://host[:port]`, lowercased, or "" when
+    # the text is anything else (a path, even "/", a query, user
+    # information, a port outside 1 to 65535).
+    # @param origin [String]
+    # @return [String]
+    # @api private
+    def self.origin_host(origin)
+      text = origin.to_s
+      skip = 0
+      skip = 7 if text.start_with?("http://")
+      skip = 8 if text.start_with?("https://")
+      return "" if skip == 0
+
+      authority = text.byteslice(skip, text.bytesize - skip).to_s
+      name = authority
+      # After an IPv6 address's "]", or from the first ":".
+      cut = authority.start_with?("[") ? authority.byteindex("]") : authority.byteindex(":")
+      unless cut.nil?
+        size = authority.start_with?("[") ? cut + 1 : cut
+        name = authority.byteslice(0, size).to_s
+        rest = authority.byteslice(size, authority.bytesize - size).to_s
+        unless rest.empty?
+          digits = rest.byteslice(1, rest.bytesize - 1).to_s
+          port = Params.parse_int(digits, 0)
+          return "" unless rest.start_with?(":") && port >= 1 && port <= 65_535
+        end
+      end
+      Config.host_name?(name) ? name.downcase : ""
     end
 
     # The error Application#boot reports (and exits 1 on) when a

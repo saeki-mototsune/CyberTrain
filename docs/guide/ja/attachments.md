@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
+source_sha256: ae333c8dde5698b35a6def9f565c06a9ecbbcf76cbdceda806b3a12a968442b3
 ---
 # 添付ファイルとリッチテキスト
 
@@ -132,6 +132,48 @@ ActiveStorage.start()
 - `S3Service` では、ブラウザは長さ、MD5、型を署名した署名付き URL(`url_expires_in:` の間有効)でバケットに PUT するので、バケットはそのバイト列しか受け付けません。バケットには、アプリケーションのオリジンからの PUT を `Content-Type` と `Content-MD5` ヘッダー付きで許す CORS ルールが要ります。
 - `params.attachable(:avatar)` は、アップロードされたファイルか、フォームが送った署名付き ID で blob を指すファイルを返します。保存時にバイト列をコピーせずに添付します。検証できない署名付き ID は保存時に `Cybertrain::Storage::Error` を投げます。そのまま送り返された場合(編集フォーム)、添付済みの blob はそのまま残ります。
 - Rails ではルートが常にありますが、ここではエンドポイントは既定で無効です。有効にすると、フォームを開ける人は誰でも blob を作れます。フォームが送信されなかった blob は添付されないまま残り、未添付の blob を消す仕組みはまだありません。
+
+## ファイル専用のオリジン
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.files_origin = "https://files.example-usercontent.com" if c.production?
+end
+```
+
+利用者がアップロードしたファイルを、同じアプリケーションの 2 つ目のホスト名から配信できます。ブラウザはオリジンごとに分けて扱うので、万一ファイルがページとして実行されても、そこにはセッションの Cookie もアプリケーションのページもありません。`c.files_origin` か `CYBERTRAIN_FILES_ORIGIN` に `https://host` または `https://host:port` を設定します。設定しなければ何も変わりません。
+
+- `url_for(user.avatar)` とバリアントの URL は、これまでどおりアプリケーションのオリジンのままです。アプリケーションはそこに、`<ファイルのオリジン>/rails/active_storage/disk/<トークン>/<ファイル名>` への 302 で答えます。この URL はそのファイル用に署名され、5 分間有効です。期限が切れたものや書き換えられたものは 404 です。有効な間は、URL を持つ人は誰でもファイルを開けます。`/proxy/` のパスは、これまでどおりアプリケーションがバイト列を送ります。
+- ファイル用のホスト名でアプリケーションが答えるのは、この URL とヘルスチェックのパスへの GET と HEAD だけで、それ以外はすべて 404 です。ページも静的ファイルもセッションもありません。署名付き URL は、ほかのホスト名では答えません。リクエストのログでは、トークンは `[FILTERED]` と書かれます。
+- ファイルに付くヘッダーは、オリジンを設定しないときと同じです。型はバイト列から決まり、inline で表示されるのは PNG、JPEG、GIF、WebP だけで、`nosniff` とサンドボックスの Content-Security-Policy が付きます。
+- `<img>` とリンクは、アプリケーションのページからそのまま使えます。独自の [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts) を持つアプリケーションは、`img-src` にこのオリジンを足してください(`p.img_src :self, "https://files.example-usercontent.com"`)。CORS のヘッダーは送らないので、ページのスクリプトからファイルの中身は読めません。
+- S3 互換のバケットのファイルはもともとバケットのオリジンから配信され、ダイレクトアップロードの PUT はこれまでどおりアプリケーションに送られます。どちらもこの設定を使いません。
+
+[`cybertrain generate attachment`](advanced-tutorial.md#attachments) の 5 カラムの添付ファイルは、`send_blob` でファイルを送ります。ファイル用のオリジンから配信するには、その呼び出しを `redirect_to_blob` に変えます。
+
+```ruby
+# app/controllers/articles_controller.rb
+def cover
+  redirect_to_blob @article.cover_key, filename: @article.cover_filename, content_type: @article.cover_content_type
+end
+```
+
+誰に見せるかは引き続きアクションが決め、そのあと署名付き URL へリダイレクトします。`files_origin` がなければ `send_blob` と同じくアプリケーションがファイルを送り、ファイルのないキーはどちらの場合も 404 なので、開発環境でもそのまま動きます。
+
+デプロイでは、2 つ目のホスト名を専用の証明書付きで同じサーバーに向け、`Host` ヘッダーを変えずにリクエストをアプリケーションへ渡します。
+
+```text
+# Caddyfile
+app.example.com, files.example-usercontent.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+- アプリケーションのサブドメインではなく、別に登録したドメイン(`example-usercontent.com`)を使ってください。サブドメインは別のオリジンですが同じサイトで、そこのページは親ドメインの Cookie を設定できます。
+- アプリケーションはホスト名を `Host` だけから読み、`X-Forwarded-Host` は読みません。Caddy は `Host` をそのまま渡し、nginx では `proxy_set_header Host $host` が要ります。プロキシが `public/` を直接返している場合、ファイル用のホスト名ではそれを外してください。
+- `CYBERTRAIN_HOSTS` にファイル用のホスト名を書く必要はなく、書いてはいけません。アプリケーション自身のホスト名のオリジンは起動時に拒否されます。`force_ssl` が有効ならオリジンは `https` でなければならず、そこへの http のリクエストはほかと同じくリダイレクトされます。
+- 開発環境で試すには、`CYBERTRAIN_FILES_ORIGIN=http://127.0.0.1:3000` を設定し、アプリケーションを `http://localhost:3000` で開きます。`cybertrain test` では、`config/app.rb` が代入しない限り未設定です。
 
 ## リッチテキスト
 

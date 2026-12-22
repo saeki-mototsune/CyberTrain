@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 7398aef4de5df83c0b91b5b17296c561c0cfdf4db2191b3fe9de4f15eed9af22
+source_sha256: 84b33bdb9c2c20d12e58010f7a7fb5e026f300141a0c969ad63deeb49469eb3b
 ---
 # Конфигурация
 
@@ -30,6 +30,7 @@ end
 | `CYBERTRAIN_ALLOWED_HOSTS` | `allowed_hosts` | Режим разработки принимает `localhost`, `127.0.0.1`, `[::1]`; разделённые запятыми точные имена хостов расширяют этот список (без схемы, порта и подстановочных знаков). Другие хосты получают 403 до статических файлов, сессий, маршрутизации и диагностики. Это не связано с адресом прослушивания; production и test применяют этот список, только когда `CYBERTRAIN_HOSTS` включает там проверку |
 | `CYBERTRAIN_HOSTS` | `hosts_from_env` (добавляется к `allowed_hosts`) | `[]`; разделённые запятыми точные имена хостов (IPv6-адрес в квадратных скобках; без схемы, пути, порта и подстановочных знаков, иначе запуск не удаётся), добавляемые после имён loopback во всех окружениях. Если они заданы, проверка хостов включается и в production и test: другой `Host` получает 403 `Blocked host` и записывается в лог. GET или HEAD пути проверки здоровья проходит при любом Host (см. [Хосты](requests.md#content-security-policy-force_ssl-and-hosts)) |
 | `CYBERTRAIN_FORCE_SSL` | `force_ssl` | `false`; `1` или `true` перенаправляет http на https (301 для GET и HEAD, 307 для остального; за прокси — по `X-Forwarded-Proto`), отправляет `Strict-Transport-Security: max-age=63072000; includeSubDomains` и пишет все cookies с `Secure`; путь проверки здоровья никогда не перенаправляется. Любое значение, кроме `1`, `true`, `0`, `false` или пустого, останавливает запуск. За прокси задайте также `CYBERTRAIN_TRUSTED_PROXY` или `CYBERTRAIN_TRUSTED_PROXIES`, иначе URL, которые строит приложение, останутся http |
+| `CYBERTRAIN_FILES_ORIGIN` | `files_origin` | `""`; origin, с которого отдаются загруженные файлы, второе имя хоста этого приложения (`https://files.example-usercontent.com`): вложения на диске и `redirect_to_blob` перенаправляют на подписанные URL там, действующие пять минут, а ничего другого это имя хоста не отдаёт ([Отдельный origin для файлов](attachments.md#files-on-an-origin-of-their-own)). Запуск отклоняет всё, кроме `http(s)://host[:port]`, собственный хост приложения и `http` при `force_ssl` |
 | `CYBERTRAIN_SESSION_SAME_SITE` | `session_same_site` | `"Lax"`; также `Strict` или `None` (`None` всегда добавляет `Secure`); любое другое значение останавливает сервер при запуске |
 | `CYBERTRAIN_SESSION_PARTITIONED` | `session_partitioned` | `false`; `1` или `true` добавляет `Partitioned` (и `Secure`) |
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`; `1` или `true` делает `request.client_ip` (то, что засчитывает `rate_limit`) последним адресом `X-Forwarded-For` соединения с loopback — для обратного прокси на том же хосте (см. [Ограничение частоты запросов](requests.md#rate-limiting-and-the-client-address)); сокращение для `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
@@ -77,7 +78,7 @@ end
 
 `cybertrain test` даёт своим тестам собственные значения некоторых из этих
 настроек, если `config/app.rb` их не присваивает. Помимо четырёх строк, где
-это сказано, `force_ssl` выключен, а `CYBERTRAIN_HOSTS` очищается, что бы ни
+это сказано, `force_ssl` выключен, а `CYBERTRAIN_HOSTS` и `files_origin` очищаются, что бы ни
 говорили переменные, `csrf` выключен, `upload_root` равен `tmp/test_uploads`,
 а `smtp_from` равен `"from@example.com"`, если не задана
 `CYBERTRAIN_SMTP_FROM`

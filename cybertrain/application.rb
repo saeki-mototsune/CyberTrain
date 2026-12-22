@@ -16,6 +16,7 @@ require "cybertrain/middleware/error_pages"
 require "cybertrain/middleware/host_authorization"
 require "cybertrain/middleware/health_check"
 require "cybertrain/middleware/ssl_redirect"
+require "cybertrain/middleware/files_origin"
 require "cybertrain/middleware/content_security_policy_header"
 require "cybertrain/i18n"
 require "cybertrain/http/server"
@@ -104,6 +105,7 @@ module Cybertrain
     # set; the health path exempt) -> SslRedirect (if force_ssl) ->
     # ErrorPages (in production) -> RequestLogger (unless log_level :none
     # and the telemetry sink observes no request) ->
+    # FilesOrigin (when files_origin is set) ->
     # ContentSecurityPolicyHeader (when config/app.rb or a controller
     # declared a policy) ->
     # Stream::Endpoint (unless stream_path is "") -> HealthCheck (unless
@@ -490,6 +492,10 @@ module Cybertrain
         app = ContentSecurityPolicyHeader.new(app, policy, c.content_security_policy_report_only,
                                               c.content_security_policy_nonce_directives)
       end
+      # Outside everything that serves the application, inside the log, the
+      # error pages, the redirect to https and the host check (which
+      # accepts the files host: Config#checked_hosts).
+      app = FilesOrigin.new(app, c.files_host, c.health_path) unless c.files_host.empty?
       # The stream path's `s` tokens are logged as [FILTERED]. At :none it
       # writes no line, so it is left out, unless the telemetry sink
       # observes requests (docs/design.md D119): it starts their traces.

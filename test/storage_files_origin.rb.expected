@@ -1,0 +1,8 @@
+ok   a blob's URL redirects to a signed URL on the files host
+ok   a download is asked for with ?disposition=attachment, and is one for anything but an image
+ok   a file URL expires after five minutes
+ok   the proxy path, and every path without an origin, sends the bytes from the application
+ok   an upload token opens no file, and a file token takes no upload
+ok   a token of an unknown store or a key that cannot be one is a 404
+ok   S3 keeps its own URLs
+7 tests, 40 assertions, 0 failures

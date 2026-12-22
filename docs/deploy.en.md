@@ -796,7 +796,7 @@ and create, edit and delete a note. If something is wrong, look at
 
 ### 6-4. Hardening (optional)
 
-Four changes you can make once the site works. Each one edits the Caddyfile's
+Five changes you can make once the site works. Each one edits the Caddyfile's
 site block (then `sudo systemctl reload caddy`) or `/etc/notes/notes.env`
 (then `sudo systemctl restart notes`).
 
@@ -813,6 +813,12 @@ site block (then `sudo systemctl reload caddy`) or `/etc/notes/notes.env`
 - **One host name.** `CYBERTRAIN_HOSTS=notes.example.com` refuses requests
   for any other `Host` with a 403. The loopback names (`localhost`, `127.0.0.1`, `[::1]`) stay
   accepted, so the deploy script's `curl http://127.0.0.1:...` still works.
+- **Uploaded files on a hostname of their own.** With a second domain pointed
+  at the server, `CYBERTRAIN_FILES_ORIGIN=https://files.example-usercontent.com`
+  serves attached files from there by signed URLs, away from the site's
+  cookies. Give that hostname a site block of its own holding only
+  `reverse_proxy 127.0.0.1:3000`, without the lines that serve `public/`
+  ([Files on an origin of their own](guide/attachments.md#files-on-an-origin-of-their-own)).
 - **Security headers on static files.** The app adds
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN` and
   `Permissions-Policy` to every response (the app's responses, error

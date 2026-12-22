@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 7398aef4de5df83c0b91b5b17296c561c0cfdf4db2191b3fe9de4f15eed9af22
+source_sha256: 84b33bdb9c2c20d12e58010f7a7fb5e026f300141a0c969ad63deeb49469eb3b
 ---
 # 配置
 
@@ -30,6 +30,7 @@ end
 | `CYBERTRAIN_ALLOWED_HOSTS` | `allowed_hosts` | 开发环境接受 `localhost`、`127.0.0.1`、`[::1]`；以逗号分隔的精确主机名会扩展这个列表（不带协议、端口或通配符）。其他主机会在静态文件、会话、路由或诊断之前得到 403。这与监听地址无关；生产和测试环境只有在 `CYBERTRAIN_HOSTS` 在那里开启检查后才应用这个列表 |
 | `CYBERTRAIN_HOSTS` | `hosts_from_env`（追加到 `allowed_hosts`） | `[]`；逗号分隔的精确主机名（IPv6 地址放在方括号中；不带协议、路径、端口或通配符，否则启动失败），在所有环境中追加在回环名称之后。设置后，生产和测试环境也会检查主机：其他 `Host` 得到 403 `Blocked host` 并记入日志。对健康检查路径的 GET 或 HEAD 请求无论 Host 为何都会通过（参见[主机](requests.md#content-security-policy-force_ssl-and-hosts)） |
 | `CYBERTRAIN_FORCE_SSL` | `force_ssl` | `false`；`1` 或 `true` 把 http 重定向到 https（GET 和 HEAD 用 301，其余用 307；在代理之后依据 `X-Forwarded-Proto`），发送 `Strict-Transport-Security: max-age=63072000; includeSubDomains`，并把所有 cookie 写成 `Secure`；健康检查路径从不重定向。`1`、`true`、`0`、`false` 或空以外的值会让启动停止。在代理之后，还要设置 `CYBERTRAIN_TRUSTED_PROXY` 或 `CYBERTRAIN_TRUSTED_PROXIES`，否则应用生成的 URL 仍是 http |
+| `CYBERTRAIN_FILES_ORIGIN` | `files_origin` | `""`；提供上传文件的源，即本应用的第二个主机名（`https://files.example-usercontent.com`）：磁盘上的附件和 `redirect_to_blob` 重定向到那里五分钟内有效的签名 URL，该主机名不回答其他任何请求（[文件专用的源](attachments.md#files-on-an-origin-of-their-own)）。不是 `http(s)://host[:port]` 的值、应用自己的主机，以及开启 `force_ssl` 时的 `http`，都会使启动失败 |
 | `CYBERTRAIN_SESSION_SAME_SITE` | `session_same_site` | `"Lax"`；也可以是 `Strict` 或 `None`（`None` 总会加上 `Secure`）；其他任何值都会让服务器在启动时停止 |
 | `CYBERTRAIN_SESSION_PARTITIONED` | `session_partitioned` | `false`；`1` 或 `true` 会加上 `Partitioned`（以及 `Secure`） |
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`；`1` 或 `true` 会让来自环回地址的连接的 `request.client_ip`（`rate_limit` 所计数的对象）取 `X-Forwarded-For` 中的最后一个地址，用于同一主机上的反向代理（参见[限流](requests.md#rate-limiting-and-the-client-address)）；是 `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` 的简写 |
@@ -75,7 +76,7 @@ end
 | `CYBERTRAIN_AUTH_REMEMBER_FOR` | `auth_remember_for` | `2592000`（30 天）：“保持登录”的登录持续的秒数；至少为 1 |
 | `CYBERTRAIN_AUTH_IDLE_TIMEOUT` | `auth_idle_timeout` | `604800`（7 天）：没有请求多少秒后登录结束；`0` 关闭 |
 
-`cybertrain test` 会为其中一些设置给测试用上自己的值，除非 `config/app.rb` 对它们赋了值。除了已经写明这一点的四行之外：无论变量是什么，`force_ssl` 都是关闭的，`CYBERTRAIN_HOSTS` 都被清空；`csrf` 关闭，`upload_root` 为 `tmp/test_uploads`，而 `smtp_from` 在没有设置 `CYBERTRAIN_SMTP_FROM` 时为 `"from@example.com"`（[运行测试](testing.md#running-the-tests)）。
+`cybertrain test` 会为其中一些设置给测试用上自己的值，除非 `config/app.rb` 对它们赋了值。除了已经写明这一点的四行之外：无论变量是什么，`force_ssl` 都是关闭的，`CYBERTRAIN_HOSTS` 和 `files_origin` 都被清空；`csrf` 关闭，`upload_root` 为 `tmp/test_uploads`，而 `smtp_from` 在没有设置 `CYBERTRAIN_SMTP_FROM` 时为 `"from@example.com"`（[运行测试](testing.md#running-the-tests)）。
 
 只有在应用显示于另一个网站的框架内时，才使用 `None`（配合 `CYBERTRAIN_SESSION_PARTITIONED=1`）；浏览器必须通过 HTTPS 访问应用。
 

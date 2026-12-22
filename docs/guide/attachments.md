@@ -261,6 +261,85 @@ carries only the new blob's signed id. The endpoints are Rails':
   form is never submitted stays unattached; nothing purges unattached blobs
   yet.
 
+## Files on an origin of their own
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.files_origin = "https://files.example-usercontent.com" if c.production?
+end
+```
+
+Files that users uploaded can be served from a second hostname of the same
+application. A browser keeps origins apart, so a file it were ever made to
+run as a page would find no session cookie and none of the application's
+pages there. Set `c.files_origin`, or `CYBERTRAIN_FILES_ORIGIN`, to
+`https://host` or `https://host:port`; without it nothing changes.
+
+- `url_for(user.avatar)` and the variants' URLs stay as they are, on the
+  application's origin. The application answers them with a 302 to
+  `<files origin>/rails/active_storage/disk/<token>/<filename>`, a URL signed
+  for that file and good for five minutes; an expired or changed one is a 404.
+  Until then it opens the file for anyone who holds it. The `/proxy/` paths
+  still send the bytes from the application.
+- On the files hostname the application answers a GET or HEAD of those URLs
+  and of the health path, and 404 for everything else: no pages, no static
+  files, no session. The signed URLs answer on no other hostname. The request
+  log writes their token as `[FILTERED]`.
+- The file has the headers it has without an origin: its type is decided from
+  its bytes, only a PNG, JPEG, GIF or WebP is shown inline, with `nosniff` and
+  a sandboxing Content-Security-Policy.
+- `<img>` and links work from the application's pages as they are. An
+  application with its own
+  [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)
+  adds the origin to `img-src` (`p.img_src :self,
+  "https://files.example-usercontent.com"`). No CORS header is sent, so a
+  script on the page cannot read the file.
+- Files in an S3-compatible bucket already come from the bucket's origin, and
+  a direct upload is still PUT to the application: neither uses this setting.
+
+The five-column attachment of
+[`cybertrain generate attachment`](advanced-tutorial.md#attachments) sends its
+file with `send_blob`. To serve it from the files origin, change that call to
+`redirect_to_blob`:
+
+```ruby
+# app/controllers/articles_controller.rb
+def cover
+  redirect_to_blob @article.cover_key, filename: @article.cover_filename, content_type: @article.cover_content_type
+end
+```
+
+The action still decides who may see the file, then redirects to a signed URL.
+Without `files_origin` it sends the file itself, as `send_blob` does, and a key
+with no file is a 404 either way, so the call works in development too.
+
+To deploy it, point the second hostname at the same server, with a certificate
+of its own, and pass its requests to the application with the `Host` header
+unchanged:
+
+```text
+# Caddyfile
+app.example.com, files.example-usercontent.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+- Use a domain registered apart from the application's
+  (`example-usercontent.com`), not a subdomain of it: a subdomain is another
+  origin, but the same site, and a page there can set cookies for the parent
+  domain.
+- The application reads the hostname from `Host` only, never from
+  `X-Forwarded-Host`; Caddy keeps it, nginx needs `proxy_set_header Host $host`.
+  If the proxy serves `public/` itself, leave that out for the files hostname.
+- `CYBERTRAIN_HOSTS` need not list the files hostname, and must not: boot
+  refuses an origin on one of the application's own hostnames. With
+  `force_ssl` the origin must be `https`, and plain http requests to it are
+  redirected as any other.
+- To try it in development, set `CYBERTRAIN_FILES_ORIGIN=http://127.0.0.1:3000`
+  and open the application at `http://localhost:3000`. `cybertrain test`
+  leaves it unset unless `config/app.rb` assigns it.
+
 ## Rich text
 
 ```sh
