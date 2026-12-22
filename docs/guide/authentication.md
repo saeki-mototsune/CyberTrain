@@ -105,9 +105,10 @@ generated code uses no `Current` object; to have one, declare it
 
 By default the generator writes `RegistrationsController` (`/sign_up`),
 which creates a user and signs them in. Rails' generator has no sign-up
-page and leaves the first user to `rails console`; CyberTrain's console is
-not a Ruby prompt ([The console](background-and-operations.md#the-console)),
-so the generator writes one. Sign-ups are limited to ten per client address
+page and leaves the first user to `rails console`; the console of a
+deployed CyberTrain binary is not a Ruby prompt
+([The console](background-and-operations.md#the-console)), so the
+generator writes one. Sign-ups are limited to ten per client address
 every three minutes, as sign-ins are: each one hashes a password, may mail
 a link, and its "has already been taken" tells whether an address is
 registered.

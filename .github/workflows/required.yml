@@ -14,12 +14,9 @@
 # framework change for the Gate and CI; a change to an image for that
 # image's workflow too. A workflow that was not started is not waited for.
 #
-# It does not wait on a runner. It used to: one job per pull request
-# polled for as long as CI took (up to six hours), holding one of the
-# account's 20 concurrent runners all that time while the jobs it waited
-# for queued behind it (docs/design.md, D34, the status of 2026-11-21). Now
-# it runs for a few seconds each time one of the workflows below is
-# requested, starts or completes, and the last of those runs leaves the answer.
+# It does not wait on a runner: it runs for a few seconds each time one of
+# the workflows below is requested, starts or completes, and the last of
+# those runs leaves the answer (docs/design.md, D34).
 # A workflow that a pull request starts and that is not listed below is
 # NOT waited for: add it here when you add one.
 #

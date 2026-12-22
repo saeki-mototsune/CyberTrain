@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 7398aef4de5df83c0b91b5b17296c561c0cfdf4db2191b3fe9de4f15eed9af22
+source_sha256: bbf4eaf6ba523166a081571ef658f4d1ff726de19f713ba909944632d63353a3
 ---
 # Configuration
 
@@ -293,8 +293,8 @@ un même nom. Les tests changent une valeur avec `set_string_setting`,
 `set_int_setting` et `set_bool_setting`. `./NAME help` liste chaque réglage
 déclaré avec sa variable et sa valeur par défaut, et la bannière de démarrage
 affiche les valeurs courantes (`=> Settings: base_url="" worker=true ...`)&nbsp;;
-un réglage `secret: true` n’apparaît dans les deux que par son nom, sous la
-forme `[FILTERED]`. Il n’y a pas d’accesseur `Cybertrain.config.base_url`&nbsp;:
+un réglage `secret: true` est listé par `./NAME help` comme «&nbsp;string, secret&nbsp;» sans
+valeur, et la bannière de démarrage affiche sa valeur sous la forme `[FILTERED]`. Il n’y a pas d’accesseur `Cybertrain.config.base_url`&nbsp;:
 un réglage se déclare par un appel sur l’objet de configuration, et Spinel
 compile `define_method` dans un corps de classe mais refuse celui qu’appelle
 une méthode d’instance&nbsp;; les lecteurs sont donc des méthodes typées qui
@@ -347,8 +347,8 @@ n’est attendue que `health_check_timeout` secondes au plus (0.5 ; plus de
 envoyé ni journalisé, et un sondage reste les deux lignes de journal
 habituelles ; le texte que répond une vérification est envoyé tel quel :
 il ne doit contenir ni mot de passe ni jeton. Une vérification qui bloque
-tout le worker du système (un appel SQLite, une lecture de socket sans
-délai) ne peut pas être interrompue : donnez un délai à ses propres
+tout le worker du système (une requête SQLite lente à produire ses
+lignes, un appel FFI) ne peut pas être interrompue : donnez un délai à ses propres
 appels. Au plus 8 vérifications s’exécutent à la fois dans le processus ;
 tant qu’elles tournent toutes, `/up` répond `503 health check timed out`
 sans en lancer une autre. Sans vérification ajoutée, `/up` se comporte exactement comme
@@ -377,7 +377,7 @@ export DATABASE_URL='mysql://app:PASSWORD@db.internal:3306/shop_production'
 
 - `USER`, `PASSWORD` et le nom de la base sont décodés (`%40` est `@`). Les paramètres après `?` sont `ssl_mode`, `connect_timeout` (5 secondes par défaut), `read_timeout` et `write_timeout` (30 secondes chacun, pour une attente du serveur, pas pour une requête entière)&nbsp;; tout autre nom arrête le démarrage. Aucun message, aucune ligne de journal ni aucun `inspect` ne montre le mot de passe&nbsp;: les lignes de journal du pool et `inspect` nomment la base par l’URL sans lui.
 - Une instruction qui n’envoie rien avant d’avoir fini (un `ALTER TABLE` ou un `CREATE INDEX` sur une grande table, un gros tri) attend une seule fois pour toute son exécution&nbsp;: `read_timeout` est alors la limite de l’instruction entière. Une fois passé, la connexion est fermée avec `Cybertrain::DB::ConnectionLost`, mais le serveur n’est pas prié de s’arrêter et termine l’instruction. `db migrate`, `rollback`, `status` et le dump du schéma attendent donc jusqu’à un jour (`read_timeout=86400`, la plus grande valeur) sauf si `DATABASE_URL` nomme un `read_timeout`&nbsp;: le DDL de MySQL n’est pas annulé, si bien qu’une migration coupée ainsi garderait son changement sans que sa version soit enregistrée, et le `db migrate` suivant échouerait (`Duplicate key name`).
-- Ouvrir une connexion (au démarrage, et quand le pool en rouvre une après une connexion perdue) commence par chercher le nom d’hôte avec le résolveur du système, qui bloque son worker du système jusqu’à sa réponse&nbsp;: ce temps compte dans `connect_timeout`, mais un résolveur lent n’est pas interrompu, et avec `SPINEL_WORKERS=1` tout le serveur l’attend. Un hôte donné par son adresse IP n’est pas cherché.
+- Ouvrir une connexion (au démarrage, et quand le pool en rouvre une après une connexion perdue) commence par chercher le nom d’hôte avec le résolveur du système, et le thread qui l’ouvre attend sa réponse&nbsp;: ce temps compte dans `connect_timeout`, mais un résolveur lent n’est pas interrompu. Les autres threads continuent pendant ce temps. Un hôte donné par son adresse IP n’est pas cherché.
 - Une connexion que le serveur a terminée pendant qu’elle attendait dans le pool (un redémarrage, `wait_timeout`, une bascule) est découverte par la première instruction après sa sortie du pool et rouverte, et cette instruction, hors transaction, est renvoyée quand la connexion s’est terminée avant le premier octet de sa réponse. Un serveur qui l’a exécutée puis a perdu la session se présente de la même façon, tout comme une connexion que quelqu’un sur le chemin réseau coupe exprès, avec `ssl_mode=verify` aussi (TLS cache les octets, pas la fin de la connexion)&nbsp;: cette première instruction peut donc s’exécuter deux fois. Mettez une instruction qui ne doit pas s’exécuter deux fois (un `INSERT` sans clé unique, `UPDATE ... SET n = n + 1`) dans `DB.transaction`, qui n’est jamais renvoyé. Après une expiration, d’une instruction ou du ping qui suit une erreur dans une transaction, la connexion est fermée et plus jamais utilisée (sa réponse tardive serait lue comme celle de l’instruction suivante), et une transaction perdue avec sa connexion compte comme annulée.
 - Gardez le mot de passe dans l’environnement ou les secrets du déploiement (`.kamal/secrets`), jamais dans `config/app.rb` ni dans le dépôt&nbsp;: le binaire ne contient aucun mot de passe.
 - `ssl_mode=verify`, par défaut, se connecte en TLS et vérifie le certificat du serveur et son nom d’hôte. `ssl_mode=disabled` se connecte sans TLS, et seulement à `localhost`, une adresse de boucle locale, une adresse privée (10/8, 172.16/12, 192.168/16) ou une adresse IPv6 locale unique écrite dans l’URL&nbsp;; tout autre hôte est refusé. Aucun mode ne chiffre sans vérifier le certificat.

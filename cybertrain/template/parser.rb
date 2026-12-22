@@ -2,7 +2,7 @@
 #
 # Two levels: TreeBuilder nests the template's tags (if/elsif/else/unless,
 # each, helper blocks, end) into a node tree, and ExprParser parses the Ruby
-# subset inside one tag (docs/design.md section 7) with Ruby's precedence:
+# subset inside one tag (docs/guide/template-language.md) with Ruby's precedence:
 #
 #   ?:  <  ||  <  &&  <  == !=  <  < > <= >=  <  + -  <  * / %  <  ! -  <  . &. []
 #

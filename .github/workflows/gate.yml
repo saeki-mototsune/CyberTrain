@@ -131,12 +131,11 @@ jobs:
   # the Playground and Blog images whatever it changed, without pushing
   # them. Their own workflows start by `paths`, which a label cannot widen,
   # so the build starts here, in the workflow with no path filter
-  # (docs/design.md, D34, the status of 2026-12-22, has what else was
-  # considered). An image whose own workflow starts for this pull request is
-  # left to it. The label is read from the event, as ci.yml reads
-  # `ci:macos`: add it, then push, or close and reopen. Without the label,
-  # on a draft and on every other event the three jobs are skipped and take
-  # no runner.
+  # (docs/design.md, D34). An image that its own workflow builds for this
+  # pull request is left to it. The label is read from the event, as ci.yml
+  # reads `ci:macos`: add it, then push, or close and reopen. Without the
+  # label, on a draft and on every other event the three jobs are skipped
+  # and take no runner.
   image-changes:
     if: >-
       github.event_name == 'pull_request' && !github.event.pull_request.draft &&
@@ -147,26 +146,24 @@ jobs:
       playground: ${{ steps.decide.outputs.playground }}
       blog: ${{ steps.decide.outputs.blog }}
     steps:
-      # The whole history, for the merge base in the diff below.
+      # Two commits: the merge commit and its parent on the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: "3.3"
-      # HEAD is the merge of the pull request into its base. Three dots, the
-      # diff GitHub applies `paths` to: what the pull request changed since
-      # it left the base branch.
+      # The question each image workflow's own `changes` job asks: not when
+      # none of its `paths` changed, nor when they changed in comments alone.
       - name: Which images their own workflows do not build
         id: decide
         run: |
           set -eu
-          git -c core.quotePath=false diff --name-only HEAD^1...HEAD^2 > "$RUNNER_TEMP/changed"
           for image in playground blog; do
-            started=$(script/workflow_paths.rb ".github/workflows/$image-image.yml" < "$RUNNER_TEMP/changed")
-            if [ "$started" = true ]; then
-              echo "$image: its own workflow runs for this change"
+            own=$(script/code-changes --workflow ".github/workflows/$image-image.yml")
+            if [ "$own" = run=true ]; then
+              echo "$image: its own workflow builds it for this change"
               echo "$image=false" >> "$GITHUB_OUTPUT"
             else
               echo "$image: built here"
@@ -218,3 +215,5 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/blog-image.yml
+    with:
+      always: true

@@ -30,8 +30,7 @@
 #   * script/check-reserved-names, check-client-faults, check-core-closure and
 #     check-db-adapter pass (they read spinel-http's source from the checkout spin.lock pins,
 #     script/spinel_http_path.rb), script/ci-changes --self-test,
-#     script/workflow_paths.rb --self-test and
-#     script/test-bundle --self-test, and script/test-bundle --check-names
+#     script/code-changes --self-test and script/test-bundle --self-test, and script/test-bundle --check-names
 #     --strict finds no class or module name two bundled tests both define;
 #   * script/bundle-locales --check passes (cybertrain/locales/bundled.rb is
 #     what cybertrain/locales/*.yml give), and script/jis-table --check
@@ -61,8 +60,7 @@
 # script/check-workflows is in the set:
 #   * script/check-workflows passes (token permissions and checkout
 #     credentials are stated, actions are pinned to commits and gems to
-#     versions, and the Gate's copy of the Playground image build is the
-#     Playground image workflow's).
+#     versions).
 #
 # Exit status 1 when any check fails; the failing lines are printed. To commit
 # past the hook on purpose, `git commit --no-verify`; CI runs the gate anyway.
@@ -70,7 +68,6 @@ require "date"
 require "open3"
 require "tempfile"
 require "yaml"
-require_relative "workflow_paths"
 
 ROOT = File.expand_path("..", __dir__)
 Dir.chdir(ROOT)
@@ -347,7 +344,8 @@ else
 
   # Which CI jobs a change needs (ci.yml's `changes` job): the rule's own cases.
   run_check("script/ci-changes --self-test", "script/ci-changes --self-test", "sh", "script/ci-changes", "--self-test")
-  run_check("script/workflow_paths.rb --self-test", "script/workflow_paths.rb --self-test", "ruby", "script/workflow_paths.rb", "--self-test")
+  # Which changed files changed in more than their comments (the same job).
+  run_check("script/code-changes --self-test", "script/code-changes --self-test", "ruby", "script/code-changes", "--self-test")
 
   # How script/test-bundle carries a test file into one program (D143), and
   # no two bundled tests defining one top-level class or module name.
@@ -444,9 +442,14 @@ else
   image_inputs = list_status.success? ? list_out.lines.map(&:chomp) - ["README.md"] + %w[cybertrain.gemspec spin.toml] : []
   uncovered = %w[playground-image blog-image].flat_map do |name|
     workflow = ".github/workflows/#{name}.yml"
-    paths = WorkflowPaths.patterns(workflow)
-    image_inputs.reject { |file| WorkflowPaths.match?(paths, file) }
-                .map { |file| "#{workflow} does not run for a pull request that changes #{file}" }
+    paths = YAML.load_file(workflow).then { |y| y["on"] || y[true] }.dig("pull_request", "paths") || []
+    image_inputs.reject do |file|
+      # GitHub's rule: the last pattern that matches decides; `!` excludes.
+      paths.reduce(false) do |run, pattern|
+        glob = Regexp.escape(pattern.delete_prefix("!")).gsub("\\*\\*", ".*").gsub("\\*", "[^/]*")
+        file.match?(/\A#{glob}\z/) ? !pattern.start_with?("!") : run
+      end
+    end.map { |file| "#{workflow} does not run for a pull request that changes #{file}" }
   end
   if image_inputs.empty?
     skip("image workflows run for the CLI and the pins", "cybertrain.gemspec does not load (reported above)")

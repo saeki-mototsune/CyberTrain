@@ -10,10 +10,10 @@ require "cybertrain/test"
 # Cybertrain::DB::Dialect and DB::Adapter on MySQL, against the server
 # CYBERTRAIN_TEST_MYSQL_URL names (script/test-mysql runs this program):
 # test/db_dialect_sqlite.rb's cases with MySQL's answers, each method run
-# against real tables. The methods whose callers come with later tasks (the
-# schema readers and the migrator's, Test::Database's, the services'
-# statements) are checked here directly. The tables are hand-written MySQL
-# DDL (the plan's Task 10 generates DDL); the program's own tables are
+# against real tables. The schema readers and the migrator's, Test::Database's
+# and the services' statements are checked here directly. The tables are
+# hand-written MySQL
+# DDL; the program's own tables are
 # dropped first, by name.
 
 DB = Cybertrain::DB

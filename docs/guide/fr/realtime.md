@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
+source_sha256: 7aca3042bbc3c4330ba61ef43e05bdd36fcc63c562f7d3d8b63cd7b9f23381df
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -52,9 +52,10 @@ fonctionnalité.
 
 [Turbo](https://turbo.hotwired.dev) met une page à jour à partir d’éléments
 `<turbo-stream action="append" target="comments">`, comme le font les
-applications Rails 8. Chargez Turbo par l’import map&nbsp;: décommentez le pin
-`@hotwired/turbo` de `config/importmap.rb` et `import "@hotwired/turbo"` dans
-`app/javascript/application.js`, deux lignes écrites par `cybertrain new`
+applications Rails 8. Chargez Turbo par l’import map&nbsp;: épinglez-le avec
+`cybertrain importmap pin @hotwired/turbo` (ou ajoutez vous-même la ligne `pin`
+à `config/importmap.rb`) et décommentez `import "@hotwired/turbo"` dans
+`app/javascript/application.js`, que `cybertrain new` écrit en commentaire
 ([L’import map](assets.md#the-import-map)), et abonnez une page avec
 `turbo_stream_from`. Les diffusions, le point d’accès des flux et les helpers
 de flux demandent `require "cybertrain/streams"` dans `bin/<app>.rb` et
@@ -64,7 +65,7 @@ de flux demandent `require "cybertrain/streams"` dans `bin/<app>.rb` et
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -80,8 +81,8 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` prend des Strings et des enregistrements, autant que
-voulu, et écrit un seul élément `<turbo-stream-source>` dont l’URL porte un
+`turbo_stream_from` prend des Strings et des enregistrements, 16 au plus,
+et écrit un seul élément `<turbo-stream-source>` dont l’URL porte un
 seul jeton pour tous. Turbo l’ouvre comme un `EventSource`&nbsp;;
 `turbo_stream_from @article, ws: true` donne à la place une URL `ws://`
 (`wss://` derrière HTTPS), que Turbo ouvre comme un WebSocket. Dans les deux
@@ -254,7 +255,7 @@ chaque silence de 15&nbsp;secondes et répond aux pings&nbsp;; les trames
 binaires de la page sont ignorées. Codes de fermeture&nbsp;: 1000 quand le
 serveur s’arrête, 1002 pour une trame mal formée, 1008 pour un mauvais jeton
 (et pour une page qui a plus de 64 messages en file pas encore traités,
-pings et trames binaires compris), 1009 pour une trame au-delà de
+pings et trames binaires compris), 1009 pour un message au-delà de
 `stream_max_message`, 1013 quand le processus est plein ou que la page a pris
 trop de retard.
 
@@ -366,8 +367,9 @@ pour définitif) jusqu’à son rechargement.
   l’enregistre. Le journal des requêtes du framework l’écrit `[FILTERED]`&nbsp;;
   désactivez la journalisation du proxy pour `/cybertrain/stream`, ou gardez
   ces journaux aussi privés que les flux.
-- Un jeton invalide ou absent donne un 403 en SSE, et une fermeture en 1008
-  juste après la poignée de main en WebSocket.
+- Un jeton invalide ou absent donne un 403 en SSE. En WebSocket, un jeton
+  invalide ferme en 1008 juste après la poignée de main, et un jeton absent
+  aussi sauf si la connexion est `mode=json`, qui peut s’abonner par message.
 - Un nom fait de 1 à 200&nbsp;octets, sans caractère de contrôle ni
   virgule&nbsp;; un jeton porte au plus 16&nbsp;noms, une connexion au plus 64.
 
@@ -383,7 +385,7 @@ s’arrête avec un message pour une valeur hors limites.
 | `stream_retention` | `60` | Les secondes pendant lesquelles un message reste dans la table, et donc jusqu’où une reconnexion peut rattraper |
 | `stream_ping_interval` | `15` | Les secondes de silence avant un ping&nbsp;; aussi le temps qu’une écriture vers un client peut attendre |
 | `stream_max_connections` | `1000` | Flux ouverts par processus&nbsp;; au-delà, SSE reçoit 503 et WebSocket une fermeture en 1013 |
-| `stream_max_message` | `65536` | Octets d’une trame WebSocket venant de la page (fermeture en 1009 au-delà) |
+| `stream_max_message` | `65536` | Octets d’un message WebSocket venant de la page, fragments additionnés (fermeture en 1009 au-delà) |
 | `stream_max_backlog` | `1000` | Messages en attente pour un client lent avant qu’il soit lâché (il se reconnecte et rejoue) |
 
 Chaque flux ouvert occupe une connexion, et son green thread, tant que la

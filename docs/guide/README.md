@@ -2,10 +2,11 @@
 
 The tutorial and the guides, in Markdown. This directory is their only
 source: at deploy, [script/guide-pages](../../script/guide-pages) renders every
-file here into the site's page shell (the header, contents list and footer of
-the hand-written pages under [site/](../../site)), and the HTML is never
-committed. Edit the Markdown, never the generated pages. This file is not a
-page; the build skips it.
+file here into the page shell
+[layout.html.erb](../../script/guide-pages.d/layout.html.erb) (head, header,
+contents list and footer), and the HTML is never committed. Edit the
+Markdown, never the generated pages. This file is not a page; the build skips
+it.
 
 | Source | Page |
 |---|---|
@@ -83,7 +84,7 @@ comment, and [tutorial.md](tutorial.md) uses most of them.
 | `[text](other.md#anchor)` | A link to another guide, in the same language, made relative to the page. The anchor must be one of that page's heading ids |
 | `[text](site:playground.html)` | A site page that is not built from here (`index.html`, `deploy.html`, `playground.html`, `api/index.html`), from the page's language root (`api/` and `assets/` from the site root). It must exist in `site/` (`api/`, built by YARD, is not checked) |
 | `[text](../../examples/blog)` | Any other relative link is a repository path, made a GitHub link (`blob/main/`, `tree/main/` for a directory). It must exist. Relative paths are relative to `docs/guide/`, in the translations too |
-| Raw HTML with `markdown="0"` | Only for a one-off that no convention covers (the tutorial's environment-variable table, its animated terminal); the HTML is copied as it is |
+| Raw HTML with `markdown="0"` | Only for a one-off that no convention covers (the advanced tutorial's environment-variable table, the tutorial's animated terminal); the HTML is copied as it is |
 
 `script/guide-pages` fails, listing every problem and writing nothing, on a
 broken link, anchor, repository path or `site:` page, a file without exactly

@@ -9,7 +9,7 @@ SQLite has one writer: every write of an internal service waits for, and is
 waited for by, the application's own writes. This page measures that price,
 says what scale the numbers support and how to see the interference on a
 running server. The decision record is
-[docs/design.md, D74](design.md#d74-one-sqlite-file-for-every-service-the-storage-boundaries-their-transaction-guarantees-and-the-measured-interference-2026-11-11-issue-190),
+[docs/design.md, D74](design.md#d74-one-sqlite-file-for-every-service-the-storage-boundaries-and-their-transaction-guarantees),
 which also holds the storage boundary table.
 
 ## The scenario
@@ -60,12 +60,13 @@ the output is fixed, the numbers are not, and nothing under `test/` runs it.
 2026-11-11, cybertrain 0.4.1, Spinel 2026.11.04.7026, Linux, 4 cores, a
 container disk. **The machine was shared and busy (load average 23 to 30)
 during every run, so the numbers are indicative: read the ratios and the
-shapes, not the absolute throughput.** `synchronous` is SQLite's default
-(`FULL`: every commit syncs the WAL), `wal_autocheckpoint` 1000 pages,
-`job_poll_interval` 1 s, `stream_poll_ms` 100. No call raised in any run
-(busy 0, errors 0 on every line), so those two columns are left out below.
+shapes, not the absolute throughput.** `synchronous` was `FULL` (SQLite's
+default: every commit syncs the WAL), not the `NORMAL` the framework opens
+its connections with (below); `job_poll_interval` 1 s, `stream_poll_ms` 100.
+No call raised in any run (busy 0, errors 0 on every line), so those two
+columns are left out below.
 
-Since 2026-11-24 ([docs/design.md, D92](design.md#d92-synchronous--normal-and-a-job-thread-that-parks-during-a-backlog-2026-11-24))
+Since 2026-11-24 ([docs/design.md, D92](design.md#d92-synchronous--normal-and-a-job-thread-that-parks-during-a-backlog))
 the framework opens its connections with `synchronous = NORMAL`, which
 syncs the WAL at a checkpoint instead of at every commit, and a job thread
 draining a backlog parks every 2 ms. The runs below are from before that
@@ -311,8 +312,8 @@ What exists today (each read from the code):
   cybertrain/db/sqlite_ffi.rb): `busy_waits`, `busy_retries`,
   `busy_wait_seconds`, `busy_max_wait` and `busy_timeouts` (the waits that
   ended in `database is locked`). A statement that gets its lock at once
-  adds nothing. Logged once a minute by the application (a scheduled task
-  that writes the difference and resets them), they turn "the tail grew"
+  adds nothing. An application can log them from a scheduled task once a
+  minute (write the difference, then reset them); that turns "the tail grew"
   into "writers waited 3.1 s in total over 412 waits this minute".
 
 ## If a store moves out of the file

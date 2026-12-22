@@ -103,8 +103,8 @@ writes a class file and a test for it.
   Anything else, a class of the test harness included, stops `spin run
   gen`, as in
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`:
-  under Spinel a `rescue` naming a class the program does not define can
-  swallow every exception. examples/blog's `NotifyCommentJob` discards a
+  left to run, such a line is a `NameError` when the job first fails.
+  examples/blog's `NotifyCommentJob` discards a
   job whose comment was deleted and retries anything else:
 
   ```ruby
@@ -270,10 +270,11 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   time; each run is wrapped in a rescue that logs `ERROR [schedule:name]
   Scheduled task "name" failed: ...`, reports it, and the loop goes on. The
   block takes no arguments, and `self` in it is not the scheduler: the
-  scheduler calls the block it stored, and Spinel refuses `instance_exec` of
-  a stored block (spikes/NOTES.md rule 2). A SQLite call holds its OS worker until it
-  returns: with `SPINEL_WORKERS=1` (the default) a long query stalls every
-  request, and every other thread, for as long. Give a task with real work a
+  scheduler calls the block it stored without changing its `self`. Reading
+  the rows of a SQLite query after the first holds the OS worker: with
+  `SPINEL_WORKERS=1` (the default) a query slow to produce them stalls every
+  request, and every other thread, for as long (a write, or the wait for the
+  first row, does not). Give a task with real work a
   job (`job:`, or `Job.enqueue` from the block), and batch big work (a
   thousand rows per run, one job per item). `Cybertrain::Scheduler.last_tick`
   is the epoch second of the last tick, for a health check of your own.
@@ -452,8 +453,8 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
   name). `read(key)` (a String, or nil),
   `write(key, value, expires_in:, unless_exist:)`, `delete`, `exist?`,
   `increment(key, by: 1, expires_in:)` (one statement; an expired counter
-  starts again from `by`, and `expires_in:` sets the expiry only when the
-  counter starts, so a counter for a minute counts that minute) and `clear`
+  starts again from `by`, and `expires_in:` sets the expiry only on a new or
+  expired row or one that has none, so a counter for a minute counts that minute) and `clear`
   are the rest.
 - **Expiry.** `expires_in:` is seconds; `0`, the default, never expires
   (so does a negative value). `race_condition_ttl: n`: when a row has
@@ -509,6 +510,8 @@ without blocks), plus model names. In development, run it with
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -553,7 +556,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 ```
 
 - The first run builds Fluxpinel from the pinned Spinel release into
-  `~/.cybertrain` (about a minute, after Spinel itself); `cybertrain setup
+  `~/.cybertrain` (a few minutes, after Spinel itself); `cybertrain setup
   --fluxpinel` does it ahead of time. `CYBERTRAIN_FLUXPINEL` names another
   fluxpinel binary.
 - It needs the application's sources, so it is a development tool; the
@@ -656,7 +659,7 @@ end
 
 | Rake | CyberTrain |
 | --- | --- |
-| `args.email` | `args[:email]`: Spinel has no `method_missing` |
+| `args.email` | `args[:email]`: there is no reader per argument |
 | `=> :environment` loads the application | Accepted and ignored: the application is always loaded |
 | `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`, or `./<app> user:admin[a@b.c]` |
 | `rake -T` | `./<app> -T` |
@@ -682,10 +685,10 @@ files ([Add a cover image](advanced-tutorial.md#attachments)).
 configured database (`CYBERTRAIN_DATABASE`) while the server keeps running:
 SQLite's `VACUUM INTO` (3.27 or newer; the binary checks) reads one snapshot,
 and under WAL the server's writes go on meanwhile. The copy is written to a
-temporary file next to `PATH`, created exclusively with mode 0600 (the file
+temporary directory next to `PATH` (mode 0700), set to mode 0600 (the file
 holds password digests and session tokens), fsynced, and only then renamed
 to `PATH`, so a failed or interrupted copy never leaves a partial file under
-the real name (the temporary one is deleted). An existing `PATH` is refused
+the real name (the temporary directory is deleted). An existing `PATH` is refused
 unless you pass `--force`; the database itself never is a target, nor is a
 `:memory:` database a source.
 
@@ -709,10 +712,9 @@ is emptied; it prints the size on disk (database plus WAL) before and after.
 run it when the application is quiet. If a reader keeps the checkpoint from
 finishing it says so, and the WAL shrinks at a later checkpoint.
 
-**Run backups outside the server.** A SQLite call holds its OS worker until
-it returns, so a large `VACUUM INTO` on a `Scheduler` task would stall
-requests (with `SPINEL_WORKERS=1`, all of them) for as long as the copy
-takes. Run the command from cron or a systemd timer instead, as a separate
+**Run backups outside the server.** A large `VACUUM INTO` on a `Scheduler` task
+would hold one of the pool's connections, and the thread every other
+scheduled task runs on, for as long as the copy takes. Run the command from cron or a systemd timer instead, as a separate
 process:
 
 ```sh
