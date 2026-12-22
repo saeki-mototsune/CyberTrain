@@ -23,7 +23,6 @@
 # Phase 4b's top-level test files these replace (TEST_FILES_REPLACED) are
 # named on a re-run, and deleted with --force.
 require "digest"
-require "base64"
 
 module Cybertrain
   module CLI
@@ -73,7 +72,14 @@ module Cybertrain
       def self.fixture_digest(label)
         salt = Digest::SHA256.digest("cybertrain fixture users #{label}")[0, FIXTURE_SALT_BYTES].to_s
         key = fixture_pbkdf2(FIXTURE_PASSWORD, salt, FIXTURE_ITERATIONS)
-        "$pbkdf2-sha256$i=#{FIXTURE_ITERATIONS}$#{Base64.urlsafe_encode64(salt, padding: false)}$#{Base64.urlsafe_encode64(key, padding: false)}"
+        "$pbkdf2-sha256$i=#{FIXTURE_ITERATIONS}$#{base64url(salt)}$#{base64url(key)}"
+      end
+
+      # Unpadded URL-safe Base64. Not the base64 library: from Ruby 3.4 it is
+      # a gem, which `bundle exec cybertrain` finds only when the Gemfile
+      # names it.
+      def self.base64url(bytes)
+        [bytes].pack("m0").tr("+/", "-_").delete("=")
       end
 
       # PBKDF2-HMAC-SHA256, one 32-byte block, for a password of at most 64

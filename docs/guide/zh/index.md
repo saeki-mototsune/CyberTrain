@@ -1,5 +1,5 @@
 ---
-source_sha256: 14542e7ad6835cdfd364483342b9e51b3ea95348c3ba16d4eaf4b839a8fbaad7
+source_sha256: 05da6e16d21720a0b879d7ba22301ecd267e98663cbaf987fab2d547160574c6
 title: 指南
 description: "CyberTrain 指南：逐步构建博客的教程、进阶教程，以及从模型到测试的框架各领域指南。"
 ---
@@ -28,4 +28,5 @@ CyberTrain 文档中 API 参考之外的全部内容：一步步构建博客的�
 - [**测试**](testing.md) — 为应用编写测试、出站调用、作业、日志与错误报告、CI
 - [**从 Rails 迁移**](migrating-from-rails.md) — 把 Rails 应用迁移过来：借助 cybertrain-rails gem 逐个路由迁移，或一次全部迁移，以及移植时每个文件需要的改写
 - [**升级**](upgrading.md) — 把应用迁移到更新的版本：带命令的分步流程，以及各版本的说明
+- [**来自 gem 的生成器**](generator-gems.md) — 使用已安装的 gem 为 `cybertrain generate` 添加的生成器，以及编写一个：与 spin 包配对的 gem
 - [**模板语言**](template-language.md) — 辅助方法、组件、表单构建器，以及模板在 `app/views/**/*.html.erb` 中可以调用的内容

@@ -70,6 +70,7 @@ with two names, and its `name` answers the real one
 | `test/*.rb` | {Cybertrain::Test}, {Cybertrain::Test::Client}, and the assertions below |
 | `app/views/**/*.html.erb` | {https://www.cybertrain.dev/guide/template-language.html Template language}: helpers (`link_to`, `form_with`, ...), the form builder and what a template may call |
 | HTML from Ruby | {Cybertrain::Html}, {Cybertrain::SafeString} |
+| `class Cybertrain::Generators::PaymentsGenerator < Cybertrain::Generators::Base` (in a gem, run by `cybertrain generate payments`) | {Cybertrain::Generators::Base}: `create_files`, `add_route`, `add_package`, `migration_path`, `usage` |
 
 ## Exceptions you will meet
 

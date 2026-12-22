@@ -36,10 +36,18 @@ end
 # `cybertrain server` without --spinel is the CRuby supervisor
 # (cybertrain/cli/dev_server.rb), which traps INT itself once its socket is
 # bound and stops its children; before that, Interrupt ends it here too.
+# `cybertrain generate NAME` with a NAME that is not the command's own is a
+# generator of an installed gem (cybertrain/cli/generator_gems.rb), which the
+# command spin builds cannot load.
+generate = %w[generate g].include?(ARGV[0])
+generator = (ARGV - [Cybertrain::CLI::FrameworkVersion::UNPINNED_FLAG])[1]
 begin
   status = if ARGV[0] == "server" && !ARGV.include?("--spinel")
              require "cybertrain/cli/dev_server"
              Cybertrain::CLI::DevServer.run(ARGV)
+           elsif generate && !Cybertrain::CLI::GENERATOR_NAMES.include?(generator)
+             require "cybertrain/cli/generator_gems"
+             Cybertrain::CLI::GeneratorGems.run(ARGV)
            else
              Cybertrain::CLI.run(ARGV)
            end

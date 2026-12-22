@@ -1,0 +1,9 @@
+ok   a gem's generator writes files, routes, a subsystem and a package; again, it changes nothing
+ok   generate --help lists the gems' generators without loading them, and NAME --help prints one's usage
+ok   two gems with one name, no gem, and a gem for another cybertrain are refused
+ok   a generator that fails names its gem, and the application is checked first
+ok   the installed cybertrain gem finds them, and under Bundler only the bundle's
+create lib/admin/line_item.rb
+ok   a gem's own test runs its generator on a directory
+ok   the command's own generators are the ones its help names
+7 tests, 54 assertions, 0 failures
