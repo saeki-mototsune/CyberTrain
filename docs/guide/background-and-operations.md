@@ -676,7 +676,10 @@ SQLite's: on MySQL, `db backup` and `db vacuum` exit with status 2 (use
 file uploads also keeps their bytes under its upload root
 (`upload_root`, `storage/uploads/` by default): back that directory up and
 restore it together with the database, or restored records point at missing
-files ([Add a cover image](advanced-tutorial.md#attachments)).
+files ([Add a cover image](advanced-tutorial.md#attachments)). To
+[`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to), the
+files uploaded after a restored backup was made are orphans: restore both
+before it runs again.
 
 **Backups.** `./<app> db backup PATH` writes a consistent copy of the
 configured database (`CYBERTRAIN_DATABASE`) while the server keeps running:

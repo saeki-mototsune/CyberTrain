@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
+source_sha256: 0b430a45bf76f0f945d19768ca863948778bce1aa84092bdbeea5cbca800c39f
 ---
 # 添付ファイルとリッチテキスト
 
@@ -53,7 +53,7 @@ user.avatar.purge            # the attachment, the blob and the file
 - blob は Rails の解析と同じように解析されます：`metadata` は PNG、JPEG、GIF、WebP の画像なら `{"identified":true,"width":640,"height":480,"analyzed":true}`、それ以外のファイルなら `{"identified":true,"analyzed":true}` です。大きさはファイルを保存するときに画像のヘッダから読み、libvips は使いません。JPEG の EXIF の向きは反映されるので、縦長の写真は表示されるとおりの大きさになります。ダイレクトアップロードは添付したときに解析されます。`width` と `height` は Rails の `metadata[:width]` と `metadata[:height]` にあたり(画像でなければ 0)、`metadata` は JSON の文字列です。動画、音声、PDF の長さやページ数は取りません。
 - `User.with_attached_avatar`(`with_attached_photos` も。リレーションにも使えます：`User.where(...).with_attached_photos`)は、全レコードの添付と blob をクエリ一回の追加で読み込みます。ユーザーをアバター付きで並べるページが、ユーザーごとにクエリを出すことはありません。先読みするのは `includes` と同じ場面(`to_a`、`each`)で、`first` や `find` ではしません。`includes(avatar_attachment: :blob)` は読まないので、`with_attached_*` を使ってください。先読みの後で添付、代入、削除をすると先読みした一覧も更新され、`reload` で捨てられます。
 - (まだ)提供しないもの：添付ごとのサービス(`service:` は拒否。すべての blob を一つのサービスが持ちます)。署名付き ID はこのフレームワーク独自で、Rails のものではありません(Rails が作った URL はここでは解決しません)。マイグレーションは `blob_id` に外部キーを付けません。Rails が作ったものは残ります。
-- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。
+- [`cybertrain generate attachment`](advanced-tutorial.md#attachments) も残ります：モデルのテーブルに 5 つのカラムと、アプリケーションが所有するコードを書きます。どのレコードも参照しなくなったファイルは `Cybertrain::BlobStore.purge_orphans` が削除します（[どのレコードも参照しないファイル](advanced-tutorial.md#files-no-record-refers-to)）。
 
 ## 画像バリアント
 

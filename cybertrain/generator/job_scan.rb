@@ -127,6 +127,7 @@ module Cybertrain
       FRAMEWORK_ERRORS = [
         ["Cybertrain::Assets::UnknownAsset", "assets"],
         ["Cybertrain::BlobKeyInvalid", "blob_store"],
+        ["Cybertrain::BlobStore::PurgeRefused", "blob_store/orphans"],
         ["Cybertrain::BodyTooLarge", "http/request"],
         ["Cybertrain::BodyUndecodable", "http/request"],
         ["Cybertrain::Component::Unknown", "template/interpreter"],

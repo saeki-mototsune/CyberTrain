@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
+source_sha256: 0b430a45bf76f0f945d19768ca863948778bce1aa84092bdbeea5cbca800c39f
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -120,7 +120,9 @@ Rails](models.md#taking-over-a-database-rails-created)), сохраняют св
   миграции нет внешнего ключа на `blob_id`; созданный Rails остаётся.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   остаётся: он пишет пять столбцов в таблицу модели и код, которым владеет
-  приложение.
+  приложение. Файлы, на которые записи больше не ссылаются, удаляет
+  `Cybertrain::BlobStore.purge_orphans`
+  ([Файлы, на которые не ссылается ни одна запись](advanced-tutorial.md#files-no-record-refers-to)).
 
 ## Варианты изображений
 

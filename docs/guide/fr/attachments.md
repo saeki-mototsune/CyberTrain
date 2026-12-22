@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: c05ab5ec3a6b960e259b86b169508f40f886e4025a76cc6175b700baf6614363
+source_sha256: 0b430a45bf76f0f945d19768ca863948778bce1aa84092bdbeea5cbca800c39f
 ---
 # Fichiers attachés et texte riche
 
@@ -126,7 +126,9 @@ fichiers.
   `blob_id`&nbsp;; celle que Rails a créée reste.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   reste&nbsp;: il écrit cinq colonnes sur la table du modèle et du code que
-  l’application possède.
+  l’application possède. `Cybertrain::BlobStore.purge_orphans` supprime les
+  fichiers que ses enregistrements ne désignent plus ([Les fichiers
+  qu’aucun enregistrement ne désigne](advanced-tutorial.md#files-no-record-refers-to)).
 
 ## Variantes d’images
 

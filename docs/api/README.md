@@ -42,7 +42,7 @@ with two names, and its `name` answers the real one
 | `session[...]`, `flash[...]` | {Cybertrain::Session}, {Cybertrain::Flash} |
 | `request.header(...)`, `request.client_ip`, `response.set_header(...)` | {Cybertrain::Request}, {Cybertrain::Response} |
 | `cookies[:theme] = "dark"`, `cookies.signed[:user_id]`, `cookies.encrypted[...]` | {Cybertrain::Controller#cookies}, {Cybertrain::CookieJar}; without a controller, {Cybertrain::Cookies} |
-| an uploaded file, `send_blob` | {Cybertrain::UploadedFile}, {Cybertrain::BlobStore}, {Cybertrain::Controller#send_blob} |
+| an uploaded file, `send_blob` | {Cybertrain::UploadedFile}, {Cybertrain::BlobStore} (and its `purge_orphans`), {Cybertrain::Controller#send_blob} |
 | `Article.where(...).order(...).to_a`, `Article.find(id)` | {Article} and {ArticleRelation} (generated), {Cybertrain::Relation} |
 | `Article.order(...).page(params.page_number)` | {Cybertrain::Relation#page}, {Cybertrain::Page} |
 | `article.save`, `article.update(...)`, `article.errors` | {Cybertrain::Model}, {Cybertrain::Errors} |

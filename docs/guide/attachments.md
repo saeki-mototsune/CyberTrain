@@ -117,7 +117,9 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   migration has no foreign key on `blob_id`; one Rails created stays.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   stays: it writes five columns on the model's table and code the
-  application owns.
+  application owns. `Cybertrain::BlobStore.purge_orphans` removes the files
+  its records no longer refer to ([Files no record refers
+  to](advanced-tutorial.md#files-no-record-refers-to)).
 
 ## Image variants
 

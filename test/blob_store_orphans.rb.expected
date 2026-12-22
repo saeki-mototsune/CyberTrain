@@ -1,0 +1,15 @@
+ok   an old file no row names is removed, one a row names is kept
+ok   a soft-deleted row still keeps its file
+ok   a file younger than older_than is kept
+ok   orphans lists the paths and removes nothing
+ok   a key in a column under any other name keeps its file, named in columns: or not
+ok   a name in columns: that is no string or text column raises and removes nothing
+no column of the database ends in _key, so every upload would look orphaned; check the database, or name the columns holding keys (columns: ["table.column"])
+ok   without a key column nothing is removed; the jobs table's is not one
+orphaned uploads cannot be told inside a transaction
+ok   inside a transaction nothing is removed
+ok   an interrupted write's temporary file goes once it is old
+ok   files the store did not write, symlinks and directories are left alone
+ok   more files than one query looks up
+ok   a store nothing was written to has no orphans
+12 tests, 46 assertions, 0 failures
