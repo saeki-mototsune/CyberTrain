@@ -1905,6 +1905,17 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - A variant's image is attached to its variant record (D177), so it is never unattached (test/storage_variant.rb).
 - Tests: test/storage_attached.rb.
 
+### D196. Keyset pagination: `Relation#keyset_page`, `KeysetPage` and `CursorInvalid`
+
+- `Relation#keyset_page(after:, per: 50)` (cybertrain/relation/keyset.rb) narrows the relation to the rows after a cursor, where `page` (D23) makes the database read and drop every row before the page, and answers a `Cybertrain::KeysetPage` (`per`, `next?`, `next_cursor`, `first?`). It is a method of its own because one method name has one return type (NOTES rule 34); for the same reason the reader is not `next_after` (`Cron.next_after`). `paginate` takes either page: First and Older, with `after` replaced in the query string. It only goes forward.
+- The order is the relation's own columns, mixed directions allowed. The id is appended in the direction of the last column, so ties keep one order and an index on that column alone serves both. `order_sql` and json, binary and encrypted columns are an `ArgumentError`.
+- The cursor (cybertrain/keyset_cursor.rb) is the id itself for an order by id alone; otherwise URL-safe Base64 of a fingerprint of the table and the order and the raw cells of the last row, each with its type and length, so what is bound back is what the database gave, and the row need not still exist. It is not signed: a forged one can only start the list elsewhere, and its values are bound, never written into the SQL.
+- A cursor that does not decode, or is another order's, is `Cybertrain::CursorInvalid`, answered 400. MySQL raises for a text that is no date beside a DATETIME column, so `Dialect.relation_cursor_value?` refuses such a value first. `CursorInvalid` is a StandardError registered in `ClientError.extra_faults`, as `Params::ParameterMissing` is, not a `QueryInvalid`: programs that load Config and the models must not load Query (docs/spinel-feedback.md AS).
+- The condition is `a <= ? AND (a < ? OR (a = ? AND id < ?))`, nested for more columns, with IS NULL branches (NULL sorts first in both databases). The bound on the first column is redundant and must stay: it is what makes both databases enter the index at the cursor. `a <= ? OR a IS NULL` would lose that in SQLite, so the rows across the first column's NULL boundary are a second statement, run only when the first does not fill the page.
+- That statement reads the order columns and the id of per + 1 rows, which answers `next?` and the cursor; the relation is then narrowed to `id IN (...)`. Narrowed by the condition again, a row inserted between the two reads would push the last one out of the page while the cursor already points past it. A second `keyset_page` on the same relation is an `ArgumentError`.
+- A long run of equal values in the first column is scanned from its start. A join that repeats rows needs the caller's `distinct`.
+- Tests: test/keyset_pagination.rb, test/mysql/keyset_pagination.rb, test/helpers.rb, test/console.rb.
+
 ### D201. `wss` tested end to end, against a TLS server in the test program
 
 - `test/websocket_tls.rb` runs `WebSocket::Client` and a `WebSocket.subscribe` feed against a TLS WebSocket server written in the test. It covers what the TLS layer can change; the protocol's own cases are tested over `ws` (`test/websocket_client.rb`, `test/websocket_subscription.rb`).

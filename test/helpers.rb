@@ -377,7 +377,32 @@ test "paginate escapes what it is given and takes a path's own query string" do
                "<span class=\"pager-current\">Page 2</span> " \
                "<a href=\"/s&quot;&lt;x&gt;?q=%3Cb%3E&amp;page=3\" rel=\"next\">Older</a></nav>", html
   msg = assert_raises("RuntimeError") { render_inline("<%= paginate 3, '/posts' %>") }
-  assert_equal "posts/inline:1: paginate expects a Page (from Relation#page), got 3", msg
+  assert_equal "posts/inline:1: paginate expects a Page (from Relation#page) or a KeysetPage (from Relation#keyset_page), got 3", msg
+end
+
+def keyset_pager_env(first, cursor)
+  penv = new_env
+  penv["page"] = Cybertrain::KeysetPage.new(10, first, cursor)
+  penv
+end
+
+test "paginate a KeysetPage: First and Older, keeping the query minus after" do
+  install_routes
+  helpers = Cybertrain::Template::Helpers.new(controller_for_query("q=a+%26+b&after=42&sort=new"))
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?q=a+%26+b&amp;sort=new\">First</a> " \
+               "<a href=\"/posts?q=a+%26+b&amp;sort=new&amp;after=Ab-_9\" rel=\"next\">Older</a></nav>",
+               render_with(helpers, "<%= paginate page, posts_path %>", keyset_pager_env(false, "Ab-_9"))
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?q=a+%26+b&amp;sort=new&amp;after=52\" rel=\"next\">Older</a></nav>",
+               render_with(helpers, "<%= paginate page, posts_path %>", keyset_pager_env(true, "52"))
+  assert_equal "<nav class=\"pager\"><a href=\"/s&lt;?x=1\">First</a></nav>",
+               render_with(helpers, "<%= paginate page, '/s<?x=1&after=3' %>", keyset_pager_env(false, ""))
+  assert_equal "<nav class=\"pager\"></nav>", render_inline("<%= paginate page, '/posts' %>", keyset_pager_env(true, ""))
+end
+
+test "a template reads the KeysetPage" do
+  assert_equal "10|true|false|52", render_inline("<%= page.per %>|<%= page.next? %>|<%= page.first? %>|<%= page.next_cursor %>", keyset_pager_env(false, "52"))
+  msg = assert_raises("RuntimeError") { render_inline("<%= page.number %>", keyset_pager_env(false, "52")) }
+  assert_equal "posts/inline:1: undefined method 'number' for KeysetPage", msg
 end
 
 test "a template reads the Page" do
@@ -697,6 +722,8 @@ test "paginate in ja, and an application's pager text escaped" do
   helpers = Cybertrain::Template::Helpers.new(controller_for_query("page=2"))
   html = I18n.with_locale(:ja) { render_with(helpers, "<%= paginate page, '/posts' %>", pager_env(2, true)) }
   assert_equal "<nav class=\"pager\"><a href=\"/posts\" rel=\"prev\">前へ</a> <span class=\"pager-current\">2ページ</span> <a href=\"/posts?page=3\" rel=\"next\">次へ</a></nav>", html
+  html = I18n.with_locale(:ja) { render_with(helpers, "<%= paginate page, '/posts' %>", keyset_pager_env(false, "5")) }
+  assert_equal "<nav class=\"pager\"><a href=\"/posts?page=2\">最初へ</a> <a href=\"/posts?page=2&amp;after=5\" rel=\"next\">次へ</a></nav>", html
   HelperLocales::TEXTS["en.cybertrain.pager.newer"] = "<Newer>"
   HelperLocales::TEXTS["en.cybertrain.pager.page"] = "%{page} of many & more"
   html = render_with(helpers, "<%= paginate page, '/posts' %>", pager_env(2, false))

@@ -1,0 +1,185 @@
+#!/usr/bin/env ruby
+# What the documentation clean-up can leave dangling, found mechanically.
+# Run from the repository root.
+#
+#   check-refs            a report; exit status 1 when anything is listed
+#   check-refs --json     the same as JSON, for a workflow's args
+#   check-refs --docs     prints the documents the "docs" track audits, as
+#                         JSON: [{path, translations}], and nothing else
+#
+# It lists:
+#   superpowers  lines outside docs/superpowers/ that still name it;
+#   decisions    lines that cite a decision of docs/design.md ("D97") which
+#                docs/design.md no longer defines with a "### D97." heading.
+#                Only files that name design.md, and design.md itself, are
+#                read, so a "D1" that means something else is not counted;
+#   sections     lines that cite a numbered section of docs/design.md
+#                ("docs/design.md section 7") which it no longer has;
+#   links        relative Markdown links in the Markdown under docs/, in
+#                README.md, CONTRIBUTING.md and spikes/ whose file is
+#                missing, or whose #fragment matches no heading of the
+#                target (GitHub's heading ids; an explicit <a id> or
+#                {#id} counts). The guides under docs/guide/ are left to
+#                script/guide-pages, which checks their links itself.
+#
+# Standard library only; reads tracked and untracked files (git ls-files).
+
+Encoding.default_external = Encoding::UTF_8 # the sandboxed shell's locale is C
+
+require "json"
+require "set"
+
+DESIGN = "docs/design.md"
+LANGS = %w[ja zh ru fr].freeze
+
+def files
+  @files ||= `git ls-files --cached --others --exclude-standard`.split("\n")
+                                                                .select { |f| File.file?(f) }
+                                                                .reject { |f| f.start_with?(".claude/") }
+end
+
+def text?(path)
+  File.size(path) < 3_000_000 && !File.binread(path, 8000).to_s.include?("\0")
+end
+
+def read(path)
+  File.read(path).scrub
+end
+
+def doc_list
+  docs = files.select { |f| f.start_with?("docs/") && f.end_with?(".md") }
+  docs.reject! { |f| f.start_with?("docs/superpowers/") || f == DESIGN || f == "docs/spinel-feedback.md" }
+  docs.reject! { |f| f =~ %r{\Adocs/guide/(#{LANGS.join("|")})/} }
+  # docs/deploy.md is the Japanese original; deploy.en.md and deploy-kamal.md
+  # are its translation (script/check-docs-i18n), audited with it.
+  docs -= ["docs/deploy.en.md", "docs/deploy-kamal.md"]
+  docs.sort.map do |f|
+    tr = if f == "docs/deploy.md"
+           ["docs/deploy.en.md", "docs/deploy-kamal.md"]
+         elsif f =~ %r{\Adocs/guide/([^/]+\.md)\z} && Regexp.last_match(1) != "README.md"
+           LANGS.map { |l| "docs/guide/#{l}/#{Regexp.last_match(1)}" }.select { |t| File.file?(t) }
+         else
+           []
+         end
+    { path: f, translations: tr }
+  end
+end
+
+def superpowers
+  files.reject { |f| f.start_with?("docs/superpowers/") }.select { |f| text?(f) }.flat_map do |f|
+    read(f).each_line.with_index(1).select { |l, _| l.include?("docs/superpowers") }
+           .map { |l, n| { file: f, line: n, text: l.strip[0, 200] } }
+  end
+end
+
+def decisions
+  return [] unless File.file?(DESIGN)
+
+  defined = read(DESIGN).scan(/^### D(\d+)\./).flatten.to_set
+  out = []
+  files.select { |f| text?(f) }.each do |f|
+    body = read(f)
+    next unless f == DESIGN || body.include?("design.md")
+
+    body.each_line.with_index(1) do |l, n|
+      next if f == DESIGN && l =~ /^### D\d+\./
+
+      missing = l.scan(/(?<![A-Za-z0-9_])D(\d{1,3})(?![A-Za-z0-9_])/).flatten.uniq.reject { |d| defined.include?(d) }
+      out << { file: f, line: n, ids: missing.map { |d| "D#{d}" }, text: l.strip[0, 200] } unless missing.empty?
+    end
+  end
+  out
+end
+
+# Lines that cite a numbered section of docs/design.md ("docs/design.md
+# section 7", "design.md, section 1.2") which it no longer has.
+def sections
+  return [] unless File.file?(DESIGN)
+
+  have = read(DESIGN).scan(/^\#{2,3} (\d+(?:\.\d+)?)\.? /).flatten.to_set
+  out = []
+  files.select { |f| f != DESIGN && text?(f) }.each do |f|
+    body = read(f)
+    next unless body.include?("design.md")
+
+    body.each_line.with_index(1) do |l, n|
+      missing = l.scan(/design\.md[^.;]{0,30}?\bsection (\d+(?:\.\d+)?)/i).flatten.reject { |s| have.include?(s) }
+      out << { file: f, line: n, ids: missing.map { |s| "section #{s}" }, text: l.strip[0, 200] } unless missing.empty?
+    end
+  end
+  out
+end
+
+def slugs(path)
+  @slugs ||= {}
+  @slugs[path] ||= begin
+    seen = Hash.new(0)
+    ids = Set.new
+    fence = false
+    read(path).each_line do |l|
+      fence = !fence if l.start_with?("```")
+      l.scan(/<a\s+(?:id|name)="([^"]+)"/) { |m| ids << m[0] }
+      l.scan(/\sid="([^"]+)"/) { |m| ids << m[0] }
+      next if fence || l !~ /\A\#{1,6}\s+(.*)/
+
+      title = Regexp.last_match(1).strip
+      if title =~ /\{#([^}]+)\}\s*\z/
+        ids << Regexp.last_match(1)
+        title = title.sub(/\s*\{#[^}]+\}\s*\z/, "")
+      end
+      title = title.gsub(/\[([^\]]*)\]\([^)]*\)/, '\1').gsub(/[`*]/, "")
+      s = title.downcase.gsub(/[^\p{L}\p{N}\p{M}_\- ]/, "").tr(" ", "-")
+      ids << (seen[s].zero? ? s : "#{s}-#{seen[s]}")
+      seen[s] += 1
+    end
+    ids
+  end
+end
+
+def links
+  md = files.select do |f|
+    f.end_with?(".md") && (f.start_with?("docs/", "spikes/") || %w[README.md CONTRIBUTING.md].include?(f))
+  end
+  # The guides have their own ids and their own link check
+  # (script/guide-pages --out DIR fails on a broken link), so their links are
+  # not read here and a #fragment into a guide is not checked.
+  md.reject! { |f| f.start_with?("docs/guide/") && f != "docs/guide/README.md" }
+  out = []
+  md.each do |f|
+    fence = false
+    read(f).each_line.with_index(1) do |l, n|
+      fence = !fence if l.start_with?("```")
+      next if fence
+
+      l.gsub(/`[^`]*`/, "").scan(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/).flatten.each do |target|
+        next if target =~ /\A[a-z][a-z0-9+.-]*:/i || target.start_with?("/", "<")
+
+        path, frag = target.split("#", 2)
+        dest = path.to_s.empty? ? f : File.expand_path(path, File.dirname(f)).delete_prefix("#{Dir.pwd}/")
+        if !File.exist?(dest)
+          out << { file: f, line: n, target: target, problem: "no such file" }
+        elsif frag && !frag.empty? && dest.end_with?(".md") && !dest.start_with?("docs/guide/") &&
+              !slugs(dest).include?(frag)
+          out << { file: f, line: n, target: target, problem: "no such heading" }
+        end
+      end
+    end
+  end
+  out
+end
+
+if ARGV.include?("--docs")
+  puts JSON.pretty_generate(doc_list)
+  exit
+end
+
+report = { superpowers: superpowers, decisions: decisions, sections: sections, links: links }
+if ARGV.include?("--json")
+  puts JSON.pretty_generate(report)
+else
+  report.each do |kind, rows|
+    puts "#{kind}: #{rows.size} in #{rows.map { |r| r[:file] }.uniq.size} files"
+    rows.each { |r| puts "  #{r[:file]}:#{r[:line]}: #{r[:ids]&.join(' ') || r[:target] || r[:text]}#{r[:problem] ? " (#{r[:problem]})" : ''}" }
+  end
+end
+exit(report.values.all?(&:empty?) ? 0 : 1)
