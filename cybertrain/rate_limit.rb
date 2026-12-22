@@ -344,8 +344,8 @@ module Cybertrain
     # `unless:` are called through the tables `spin run gen` writes
     # (gen/controllers.rb).
     #
-    # Differences from Rails: `within:` is a number of seconds (`3 * 60`;
-    # there is no `3.minutes`), `only:`/`except:` take Arrays, `by:`,
+    # Differences from Rails: `within:` is an Integer number of seconds
+    # (`3 * 60` or `3.minutes`), `only:`/`except:` take Arrays, `by:`,
     # `with:`, `if:` and `unless:` take a method's name rather than a
     # block, `store:` is `:cache` or `:memory` rather than a cache store,
     # and each limit of a controller (its parents' included) needs its own

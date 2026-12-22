@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 4477a6815186932e5261305c9e421fbb3769cc80510f439efd1ad21238fc9a3d
+source_sha256: ffb2c7356d9ee2b35bfd8f4e9b261c169982ceb357c3fa0939f548e268b7aa0b
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -78,8 +78,8 @@ publiques&nbsp;:
   `127.0.0.1`. `Cybertrain::Mailer` se connecte de la même façon.
 - **Le TLS** est celui du paquet openssl&nbsp;: `VERIFY_PEER` par rapport au
   magasin de certificats du système d’exploitation (`SSL_CERT_FILE` /
-  `SSL_CERT_DIR` le redirigent ailleurs&nbsp;; le paquet n’a pas de
-  `X509::Store` pour un magasin personnalisé), vérification du nom d’hôte, SNI,
+  `SSL_CERT_DIR` le redirigent ailleurs&nbsp;; le client
+  n’accepte pas de magasin personnalisé), vérification du nom d’hôte, SNI,
   TLS 1.2 ou plus récent. Une URL https demande un nom (ou une adresse
   IP) que le certificat mentionne&nbsp;; peu mentionnent une adresse. Sans `require
   "cybertrain/net/tls"`, une requête https lève `HttpClient::TLSError` qui le

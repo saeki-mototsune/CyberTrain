@@ -330,7 +330,7 @@ module Cybertrain
     # `c.commit!` pair) nested in the block joins it as one more level, with
     # the depth count of Connection#transaction: only the outermost level
     # COMMITs, and a raise anywhere rolls the whole transaction back once it
-    # reaches the outermost block. There are no savepoints. A nested level
+    # reaches the outermost block; see `requires_new:` below. A nested level
     # raises Cybertrain::DB::Error when SQLite already rolled the transaction
     # back on its own (SQLITE_FULL / IOERR / BUSY rescued inside the block).
     # Not `c.transaction { }` on the block's `c`: like DB.with's, it is a
