@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
 ---
 # Migrer depuis Rails
 
@@ -27,7 +27,7 @@ Vérifiez ces points avant de choisir&nbsp;:
 <!-- list: points -->
 - Le code CyberTrain s’écrit dans le sous-ensemble de Ruby de Spinel, avec l’API de CyberTrain, et non du code Rails exécuté tel quel&nbsp;: pas d’`eval`, pas de `define_method` appelé depuis une méthode en cours d’exécution, et aucune gem à l’exécution hormis les paquets propres à Spinel. Chaque contrôleur, modèle et vue est réécrit, le plus souvent ligne à ligne ([Porter le code](#porting-the-code)).
 - La base de données est SQLite ou MySQL 8.0. Une base PostgreSQL ne peut être ni partagée ni reprise&nbsp;: déplacez d’abord ses données vers l’une des deux, ou gardez dans Rails les parties qui en ont besoin.
-- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `mount` dans les routes, les variantes et les envois directs d’Active Storage, et le WebSocket à travers le proxy de cybertrain-rails.
+- Ce que Rails a et que CyberTrain laisse de côté est listé dans [Différences avec Rails](how-it-works.md#differences-from-rails)&nbsp;: entre autres le middleware Rack, `mount` dans les routes, et les variantes et les envois directs d’Active Storage.
 
 ## Migration progressive
 
@@ -73,6 +73,8 @@ end
 ```
 
 Le chemin est transmis tel quel, donc le `config/routes.rb` de l’application CyberTrain déclare les mêmes chemins (`resources :articles`). Comme une route `cybertrain` est une route Rails, elle apparaît dans `bin/rails routes`, a un helper de chemin (`articles_path`) pour les vues Rails qui pointent vers elle, et fonctionne dans `scope` et dans les `constraints` de Rails.
+
+Les pages qui reçoivent des mises à jour en direct ([Temps réel](realtime.md)) ont aussi besoin d’une route vers le point d’accès des flux&nbsp;: `cybertrain "/cybertrain/stream"`. Le proxy laisse passer les Server-Sent Events en flux et relaie les connexions WebSocket (sur Puma et les autres serveurs qui offrent `rack.hijack`). Un `EventSource` ouvert occupe un thread du serveur Rails tant que la page est ouverte&nbsp;; un WebSocket ouvert n’en occupe aucun.
 
 ### Partager la base de données
 

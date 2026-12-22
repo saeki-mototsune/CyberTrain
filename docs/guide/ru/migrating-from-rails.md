@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
+source_sha256: 9d4c1feae4390d611255bb43f04c39b7330e50f9d7c944547f45e2355ab13779
 ---
 # Переход с Rails
 
@@ -27,7 +27,7 @@ source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 <!-- list: points -->
 - Код CyberTrain пишется на подмножестве Ruby, которое понимает Spinel, под API CyberTrain; это не код Rails, запущенный как есть: нет `eval`, нет `define_method`, вызываемого из работающего метода, и нет гемов во время выполнения, кроме собственных пакетов Spinel. Каждый контроллер, модель и представление переписывается, обычно строка в строку ([Перенос кода](#porting-the-code)).
 - База данных — SQLite или MySQL 8.0. Базу PostgreSQL нельзя ни разделить, ни забрать: сначала перенесите данные в одну из двух или оставьте в Rails те части, которым она нужна.
-- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `mount` в маршрутах, варианты и прямые загрузки Active Storage и WebSocket через прокси cybertrain-rails.
+- Что есть в Rails и чего нет в CyberTrain, перечислено в [Отличиях от Rails](how-it-works.md#differences-from-rails): среди прочего Rack middleware, `mount` в маршрутах, варианты и прямые загрузки Active Storage.
 
 ## Постепенный переход
 
@@ -73,6 +73,8 @@ end
 ```
 
 Путь пересылается без изменений, поэтому собственный `config/routes.rb` приложения CyberTrain описывает те же пути (`resources :articles`). Маршрут `cybertrain` — это маршрут Rails, поэтому он виден в `bin/rails routes`, у него есть хелпер пути (`articles_path`) для представлений Rails, которые на него ссылаются, и он работает внутри `scope` и `constraints` Rails.
+
+Страницам, которые получают живые обновления ([Реальное время](realtime.md)), нужен и маршрут к конечной точке потоков: `cybertrain "/cybertrain/stream"`. Прокси потоком пропускает Server-Sent Events и ретранслирует соединения WebSocket (на Puma и других серверах с `rack.hijack`). Открытый `EventSource` занимает один поток сервера Rails, пока открыта страница; открытый WebSocket не занимает ни одного.
 
 ### Общая база данных
 
