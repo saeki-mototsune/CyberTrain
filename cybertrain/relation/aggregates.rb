@@ -29,6 +29,11 @@ module Cybertrain
       enum = enum_column?(name)
       out = Array.new(0) { "" }
       i = 0
+      scale = exact_scale(name)
+      while scale >= 0 && i < found.size
+        out << DecimalUnits.cell_text(found[i]["v"], scale)
+        i += 1
+      end
       while i < found.size
         out << Cast.str(enum ? enum_cell(name, found[i]["v"]) : found[i]["v"])
         i += 1
@@ -44,6 +49,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def pluck_int(column)
+      check_not_exact("pluck_int", Key.string_of(column))
       found = pluck_rows("pluck_int", column)
       out = Array.new(0) { 0 }
       i = 0
@@ -60,6 +66,7 @@ module Cybertrain
     # @raise [ArgumentError] when `column` is not a column name
     # @api public
     def pluck_float(column)
+      check_not_exact("pluck_float", Key.string_of(column))
       found = pluck_rows("pluck_float", column)
       out = Array.new(0) { 0.0 }
       i = 0
@@ -116,6 +123,7 @@ module Cybertrain
     def count_by(column)
       found = grouped_cell("COUNT", Relation.own_column("count_by", column), "*")
       name = Key.string_of(column)
+      exact_keys(found, name)
       return int_totals(found) unless enum_column?(name)
 
       # An enum attribute's groups by label (D136), "" for NULL.
@@ -137,6 +145,7 @@ module Cybertrain
     # @return [Hash{String => Integer}]
     # @api public
     def count_by_sql(expr)
+      check_exact_sql("count_by_sql", expr)
       int_totals(grouped_cell("COUNT", expr, "*"))
     end
 
@@ -250,6 +259,7 @@ module Cybertrain
     # @return [Float]
     # @api public
     def sum_float_sql(expr)
+      check_exact_sql("sum_float_sql", expr)
       Cast.float(aggregate_expr(FLOAT_TOTAL, expr))
     end
 
@@ -258,6 +268,7 @@ module Cybertrain
     # @return [Float, nil]
     # @api public
     def minimum_float_sql(expr)
+      check_exact_sql("minimum_float_sql", expr)
       Cast.float_or_nil(aggregate_expr("MIN", expr))
     end
 
@@ -266,6 +277,7 @@ module Cybertrain
     # @return [Float, nil]
     # @api public
     def maximum_float_sql(expr)
+      check_exact_sql("maximum_float_sql", expr)
       Cast.float_or_nil(aggregate_expr("MAX", expr))
     end
 
@@ -276,6 +288,7 @@ module Cybertrain
     # @return [Float, nil]
     # @api public
     def average_sql(expr)
+      check_exact_sql("average_sql", expr)
       Cast.float_or_nil(aggregate_expr("AVG", expr))
     end
 
@@ -396,6 +409,7 @@ module Cybertrain
     # One aggregate over one column: SUM(`col`), MIN(`col`), ... (see
     # aggregate_expr).
     def aggregate_cell(method, func, column)
+      check_not_exact(method, Key.string_of(column))
       aggregate_expr(func, Relation.own_column(method, column))
     end
 
@@ -434,9 +448,36 @@ module Cybertrain
 
     # grouped_cell over two column names, both checked.
     def grouped_by(method, func, group, column)
+      check_not_exact(method, Key.string_of(column))
+      grouped_exact(method, func, group, column)
+    end
+
+    # grouped_by for any column (ExactDecimal's sum_decimal_by).
+    def grouped_exact(method, func, group, column)
       key = Relation.own_column(method, group)
       value = Relation.own_column(method, column)
-      grouped_cell(func, key, value)
+      exact_keys(grouped_cell(func, key, value), Key.string_of(group))
+    end
+
+    # Grouped rows with an exact_decimal group column's keys as the value's
+    # text ("19.99"), as {#pluck_str} writes it.
+    def exact_keys(found, group)
+      scale = exact_scale(group)
+      return found if scale < 0
+
+      i = 0
+      while i < found.size
+        found[i]["k"] = DecimalUnits.cell_text(found[i]["k"], scale)
+        i += 1
+      end
+      found
+    end
+
+    # A pluck / pick cell of an exact_decimal column: its text here, the
+    # BigDecimal in a generated Relation with such a column
+    # (ExactDecimal::Readers).
+    def exact_cell(cell, scale)
+      cell.nil? ? nil : DecimalUnits.cell_text(cell, scale)
     end
 
     # `SELECT group AS k, func(expr) AS n ... GROUP BY 1 [HAVING ...]
@@ -566,8 +607,13 @@ module Cybertrain
         row = Relation.empty_cells
         j = 0
         while j < keys.size
-          cell = Relation.typed_cell(types[j], found[i][keys[j]])
           name = columns[j].to_s
+          if types[j] == :exact_decimal
+            row << exact_cell(found[i][keys[j]], exact_scale(name))
+            j += 1
+            next
+          end
+          cell = Relation.typed_cell(types[j], found[i][keys[j]])
           row << (enum_column?(name) ? enum_cell(name, cell) : cell)
           j += 1
         end

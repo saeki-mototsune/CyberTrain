@@ -196,6 +196,8 @@ module Cybertrain
       when Integer then text = number.to_s
       when Float then text = number.to_s
       when String then text = number
+      # A BigDecimal (an exact_decimal attribute, D187).
+      when Numeric then text = number.to_s
       end
       parsed = text.nil? ? nil : NumberHelper.parse_text(text)
       if parsed.nil?

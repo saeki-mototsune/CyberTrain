@@ -1662,6 +1662,10 @@ module Cybertrain
     # @api public
     def increment(attr, by = 1)
       key = Key.string_of(attr).to_sym
+      if Relation.exact_scale_of(self.class.table_name, Key.string_of(attr)) >= 0
+        raise ArgumentError, "increment: #{key} is an exact_decimal column: assign the BigDecimal sum, or add in the " \
+                             "database with the relation's increment(:#{key}, by: amount)"
+      end
       value = read_attribute(key)
       case value
       when Integer then write_attribute(key, value + by)
@@ -2077,6 +2081,10 @@ module Cybertrain
 
         out[k] = case v
                  when Time then Cast.iso8601(v)
+                 when Integer, Float then v
+                 # A BigDecimal as Rails writes it, a String: a JSON number
+                 # would lose digits in most readers (D187).
+                 when Numeric then v.to_s
                  else v
                  end
       end
@@ -2088,6 +2096,8 @@ module Cybertrain
         value = call_view_method(name.to_sym)
         out[name] = case value
                     when Time then Cast.iso8601(value)
+                    when Integer, Float then value
+                    when Numeric then value.to_s
                     else value
                     end
       end

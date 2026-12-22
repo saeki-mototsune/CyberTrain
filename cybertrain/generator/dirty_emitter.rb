@@ -74,6 +74,7 @@ module Cybertrain
           helper = c.null ? "round_scale_or_nil" : "round_scale"
           return "Cybertrain::Cast.#{helper}(#{ivar(c)}, #{c.scale})"
         end
+        return "Cybertrain::ExactDecimal.cast(#{ivar(c)}, #{c.scale})" if c.type == :exact_decimal
         return ivar(c) unless json?(c)
 
         "Cybertrain::Cast.pending_json_text(#{ivar(c)}, #{json_text_ivar(c)})"

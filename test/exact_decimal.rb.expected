@@ -1,0 +1,24 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   18 digits are read back as they were written
+ok   every digit survives: 2,000 values at scale 8 and at scale 2
+ok   a Float, an Integer, a String and a BigDecimal are cast by their decimal digits
+ok   a tie rounds half away from zero, on assignment
+ok   nil, an empty field and text that is not a number are nil: NULL, or a validation error
+ok   defaults: the declared one, 0 for NOT NULL, nil otherwise
+ok   save refuses a value past the precision, compared exactly
+ok   the writers without validations are refused by the CHECK, or by RangeError past 18 digits
+ok   dirty tracking compares the numbers, not their spelling
+ok   JSON holds the digits as a String, text and the number helpers show them
+ok   where, IN, NOT and a joined table's condition match the exact value only
+ok   ranges keep the rows the exact bounds keep, whatever their places
+ok   ORDER BY is numeric, by column, by Hash and by order_sql of a plain term
+ok   sum, minimum, maximum and the grouped sum are exact BigDecimals
+ok   a sum past 64 bits raises
+ok   pluck and pick answer BigDecimals
+ok   the readers and SQL texts that would take a count for the value are refused
+ok   update_all, insert_all, upsert_all, upsert and increment store the same counts
+ok   uniqueness compares the values
+ok   BigDecimals compare with numbers by their digits
+ok   a fixture's number is written as the count, one that does not fit is refused
+ok   the declaration is checked, and its CHECK and default are written as counts
+23 tests, 171 assertions, 0 failures

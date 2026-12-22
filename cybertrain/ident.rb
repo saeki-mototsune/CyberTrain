@@ -241,13 +241,15 @@ module Cybertrain
     # (a Symbol: :string, :integer, ...) answers, as the refusals spell it:
     # the type of the Cast helper the model reads it through
     # (Gen::ModelsEmitter.cast_for), with " or nil" when `null` and for every
-    # datetime column (time_or_nil). A binary column is a String of bytes;
+    # datetime (time_or_nil) and exact_decimal column. A binary column is a String of bytes;
     # an encrypted one is a string or text column, a String.
     def self.reader_type(type, null)
       base = if type == :integer
                "Integer"
              elsif type == :float || type == :decimal
                "Float"
+             elsif type == :exact_decimal
+               "BigDecimal"
              elsif type == :boolean
                "true or false"
              elsif type == :datetime
@@ -259,7 +261,7 @@ module Cybertrain
              else
                "String"
              end
-      null || type == :datetime ? base + " or nil" : base
+      null || type == :datetime || type == :exact_decimal ? base + " or nil" : base
     end
 
     # The type a reader named `name` must answer because a framework method

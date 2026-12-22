@@ -378,6 +378,9 @@ module Cybertrain
         accepts_nested_attributes_for nested_all_blank? nested_assignable nested_destroy? nested_entries nested_errors
         nested_id nested_index? nested_not_found! nested_single nested_string_keys
         enum_rows enum_row has_one_attached has_many_attached has_rich_text
+        sum_decimal minimum_decimal maximum_decimal sum_decimal_by pluck_decimal exact_scale exact_scale!
+        exact_scale_of exact_decimal_column exact_cell exact_keys grouped_exact check_not_exact check_exact_sql
+        check_exact_order check_exact_update sql_names? word_char? plain_order_term? lower_bind upper_bind
         hash inspect to_s then raise fail
       ]
 
