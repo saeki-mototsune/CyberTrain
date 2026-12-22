@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 64886bdeda5ca1e25a20d455ac45d5b872130035d4d4cba84e2724f790570e80
+source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
 ---
 # Fichiers attachés et texte riche
 
@@ -99,7 +99,7 @@ fichiers.
   octets sont une image PNG, JPEG, GIF ou WebP, avec `nosniff` et une
   Content-Security-Policy en bac à sable, comme l’envoie `send_blob`.
 - Un fichier que l’application envoie elle-même (ces chemins, celui d’une
-  variante et `send_blob`) porte un `ETag` fort et `Accept-Ranges: bytes`. Une
+  variante, `send_blob` et les URL signées d’une [origine dédiée aux fichiers](#files-on-an-origin-of-their-own)) porte un `ETag` fort et `Accept-Ranges: bytes`. Une
   requête dont le `If-None-Match` contient ce tag reçoit une `304`&nbsp;; un
   GET avec un `Range` d’une seule plage d’octets reçoit une `206` avec ces
   octets, si bien qu’un navigateur peut se déplacer dans une vidéo et qu’un

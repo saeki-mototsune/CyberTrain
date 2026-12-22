@@ -92,8 +92,9 @@ created](models.md#taking-over-a-database-rails-created)) keep their files.
   a controller action that checks them (`send_blob`). The file is sent
   inline only when its bytes are a PNG, JPEG, GIF or WebP image, with
   `nosniff` and a sandboxing Content-Security-Policy, as `send_blob` sends.
-- A file the application sends (these paths, a variant's, and `send_blob`)
-  has a strong `ETag` and `Accept-Ranges: bytes`. A request whose
+- A file the application sends (these paths, a variant's, `send_blob`, and
+  the signed URLs of a [files origin](#files-on-an-origin-of-their-own)) has a
+  strong `ETag` and `Accept-Ranges: bytes`. A request whose
   `If-None-Match` lists the tag gets a `304`; a GET with a `Range` of one
   byte range gets a `206` with those bytes, so a browser can seek in a video
   and a stopped download can resume, and a `416` when the range lies past

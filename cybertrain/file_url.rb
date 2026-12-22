@@ -21,6 +21,7 @@ require "cybertrain/clock"
 require "cybertrain/config"
 require "cybertrain/crypto"
 require "cybertrain/feature"
+require "cybertrain/file_response"
 require "cybertrain/text_helper"
 require "cybertrain/http/uploaded_file"
 
@@ -98,8 +99,9 @@ module Cybertrain
     end
 
     # Answers a GET or HEAD of PATH_PREFIX + `rest` ("<token>/<filename>"):
-    # the file, or a 404 for a token that does not verify or has expired
-    # and for a file that is gone.
+    # the file (a 304 or one byte range of it, as the request asks), or a
+    # 404 for a token that does not verify or has expired and for a file
+    # that is gone.
     # @param ctx [Context]
     # @param rest [String]
     # @return [nil]
@@ -108,6 +110,12 @@ module Cybertrain
       token = slash.nil? ? rest : rest[0, slash].to_s
       fields = FileUrl.file_token_fields(token, Clock.now.to_i)
       path = fields.empty? ? "" : FileUrl.file_path_of(fields[0], fields[1])
+      etag = path.empty? ? "" : FileResponse.strong_etag("file\0#{fields[0]}\0#{fields[1]}")
+      # A key's bytes never change, so the client's copy is good without
+      # reading the file.
+      known = !path.empty? && FileResponse.etag_known?(ctx.request, etag)
+      return FileResponse.not_modified_file(ctx.response, etag) if known
+
       data = "".b
       begin
         data = File.binread(path) unless path.empty?
@@ -118,7 +126,7 @@ module Cybertrain
         ctx.response.reset_to(404, "Not Found")
         return nil
       end
-      FileUrl.send_bytes(ctx, data, fields[4], fields[2] == "inline")
+      FileUrl.send_bytes(ctx, data, fields[4], fields[2] == "inline", etag)
     end
 
     # Where `store` keeps `key`'s bytes, "" when there is no such file.
@@ -129,27 +137,20 @@ module Cybertrain
       BlobStore.exist?(key) ? BlobStore.path_for(key) : ""
     end
 
-    # The bytes with Storage::Endpoint.send_file's headers: the type the
-    # bytes show, inline only for a PNG, JPEG, GIF or WebP.
+    # The bytes as Storage::Endpoint.send_file answers them (FileResponse:
+    # validators and ranges, D193): the type the bytes show, inline only
+    # for a PNG, JPEG, GIF or WebP.
     # @param ctx [Context]
     # @param data [String]
     # @param filename [String]
     # @param inline [Boolean] whether it may be shown inline
+    # @param etag [String]
     # @return [nil]
-    def self.send_bytes(ctx, data, filename, inline)
-      response = ctx.response
+    def self.send_bytes(ctx, data, filename, inline, etag)
       sniffed = UploadedFile.sniff(data)
       shown = inline && UploadedFile.inline_safe?(sniffed)
-      response.status = 200
-      response.content_type = shown ? sniffed : "application/octet-stream"
-      response.set_header("Content-Disposition",
-                          UploadedFile.content_disposition(shown ? "inline" : "attachment",
-                                                           UploadedFile.sanitize_filename(filename)))
-      response.set_header("X-Content-Type-Options", "nosniff")
-      response.set_header("Content-Security-Policy", "default-src 'none'; sandbox")
-      response.set_header("Cache-Control", "private, max-age=3600")
-      response.body = data
-      nil
+      FileResponse.send_file_bytes(ctx.request, ctx.response, data, inline_type: shown ? sniffed : "",
+                                                                    filename: filename, etag: etag)
     end
   end
 end
