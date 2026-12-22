@@ -1,0 +1,526 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# CI's checks on this machine, for the change on this branch (docs/design.md,
+# D34). What changed is `git diff` between HEAD and its merge base with
+# origin/main, and what a change needs is not decided here: the script reads
+# ci.yml's `paths` (does CI start?), its jobs' `if:` lines and what
+# script/ci-changes prints (which jobs run?), and calls the scripts those
+# jobs call. The last line says what passed and which CI jobs did not run
+# here: a pass is never CI's.
+#
+# usage: script/ci-local                quick: the gate and the tests closest to the change
+#        script/ci-local --full         what CI runs on Linux for this change (hours when compiled cold)
+#        script/ci-local --e2e LEG      also this end-to-end leg (script/e2e-legs lists them); repeatable, or `all`
+#        script/ci-local --list         print the plan and run nothing (also --dry-run)
+#        script/ci-local --base REF     compare with REF instead of origin/main
+#        script/ci-local --working-tree count uncommitted and untracked files as changed too
+#        script/ci-local --minutes N    quick: choose tests for N minutes of compiling (default 3)
+#        script/ci-local --pre-push     what .githooks/pre-push runs (reads git's lines on stdin)
+#        script/ci-local --self-test    the rules' own cases (script/gate runs them)
+#
+# Quick, in this order, stopping at the first failure:
+#   * script/gate;
+#   * script/test-cruby, when the change has a file that counts for CI's
+#     cruby-preview job and that no test/*.rb reaches (the CRuby preview, the
+#     supervisor, test/cruby/), or a pin;
+#   * the test/*.rb the change reaches, in this order: those changed
+#     themselves (or their snapshots), those named after a changed file
+#     (test/*mailer*.rb, as whole words, for cybertrain/mailer.rb), then the
+#     rest, the programs that load the fewest files first. The first 20 run
+#     under CRuby (script/preview-parity, a second or two each, Linux only).
+#     Then those whose compiling is estimated to fit N minutes, at most 20
+#     as well, run compiled (script/test-bundle --fallback: one program, but
+#     for the tests that cannot share one). What a program costs grows with
+#     what it loads: a test that boots the whole server takes minutes.
+# A change reaches a test when the test's load graph has the changed file
+# (script/test-binaries loads), when the test's source names it or its
+# fixture directory, or when it is spin.toml or spin.lock. The programs left
+# over are counted in the output, and CI runs them.
+#
+# Full runs everything even after a failure: the gate, then for each CI job
+# this change starts the command the job runs: framework-tests (every shard,
+# one after another), cruby-preview, api-docs, preview-e2e (Linux) and, only
+# with CYBERTRAIN_TEST_MYSQL_URL set, mysql-tests and mysql-blog. The macOS
+# jobs and setup-cybertrain are CI's alone.
+#
+# The checks read the files as they are in the checkout, so uncommitted
+# changes are tested though a push does not send them; the script says when
+# there are any. Compiled programs are kept in build/ci-local/ and reused
+# while no file they are compiled from changes.
+#
+# Without Spinel on PATH, or with another release than
+# Cybertrain::SPINEL_TAG, quick runs the gate alone and leaves the tests to
+# CI; --full and --e2e refuse.
+#
+# Exit status 0 when all that ran passed, 1 when a check failed, 2 when
+# there is nothing to compare with, Spinel is missing for --full or --e2e, or an
+# argument is wrong.
+
+require "fileutils"
+require "open3"
+require "optparse"
+require "yaml"
+
+ROOT = File.expand_path("..", __dir__)
+CI = ".github/workflows/ci.yml"
+# The work files: compiled programs, and the last commit --pre-push passed.
+WORK = "build/ci-local"
+PASSED = "#{WORK}/passed"
+# Quick: how many minutes of compiling to choose tests for, and how many
+# tests to run at most, under CRuby and compiled.
+MINUTES = 3
+TESTS = 20
+PINS = %w[spin.toml spin.lock].freeze
+SKIP_HINT = "to skip: git push --no-verify, or CYBERTRAIN_SKIP_PREPUSH=1 git push"
+
+# One command of the plan. `job` is the CI job it stands for, or nil.
+Step = Struct.new(:name, :command, :env, :job)
+
+def say(line) = puts("ci-local: #{line}")
+
+def refuse(line)
+  warn "script/ci-local: #{line}"
+  exit 2
+end
+
+def capture(*command, stdin: "")
+  out, status = Open3.capture2(*command, stdin_data: stdin, err: File::NULL)
+  status.success? ? out : nil
+rescue SystemCallError
+  nil
+end
+
+# --- the rules (pure; --self-test) ----------------------------------------------
+
+# GitHub's `paths`: the last pattern that matches a file decides, `!` excludes.
+def path_counts?(file, patterns)
+  patterns.reduce(false) do |counts, pattern|
+    glob = Regexp.escape(pattern.delete_prefix("!")).gsub("\\*\\*", ".*").gsub("\\*", "[^/]*")
+    file.match?(/\A#{glob}\z/) ? !pattern.start_with?("!") : counts
+  end
+end
+
+# The jobs of ci.yml that run for script/ci-changes' answer +decided+. The
+# `changes` job itself is left out; mysql_blog is what `framework` is on a
+# pull request (the job says so).
+def jobs_for(ci_jobs, decided)
+  decided = decided.merge("mysql_blog" => decided["framework"])
+  ci_jobs.except("changes").select do |_, job|
+    job["if"].to_s.scan(/needs\.changes\.outputs\.(\w+) == 'true'/).flatten.all? { |key| decided[key] }
+  end.keys
+end
+
+# The test a changed path under test/ belongs to: itself, or its snapshot's.
+def own_test(path) = path[%r{\A(test/[^/]+\.rb)(\.expected(\.\w+)?)?\z}, 1]
+
+# Whether +test+ is named after the framework file +path+: its name contains
+# the file's, as whole words (cybertrain/db/sqlite.rb: test/db_sqlite.rb and
+# test/db_sqlite_busy.rb; cybertrain/generator/enum_emitter.rb:
+# test/gen_enum.rb).
+def named_after?(test, path)
+  return false unless path.match?(%r{\Acybertrain/.*\.rb\z})
+
+  own = File.basename(path, ".rb").sub(/_(emitter|scan)\z/, "")
+  "_#{File.basename(test, '.rb')}_".include?("_#{own}_")
+end
+
+# What a test's source has to name for the change of +path+, a file read at
+# run time, to reach it: a fixture's directory, else the path.
+def spelling(path) = path[%r{\Atest/(fixtures/[^/]+)}, 1] || path
+
+# The tests the changed files reach, in the order quick takes them. +loads+
+# is { test => the files of its load graph }, +sources+ { test => its text }.
+def reached(changed, loads, sources)
+  own = changed.filter_map { |path| own_test(path) }
+  others = changed.reject { |path| own_test(path) }
+  everything = others.intersect?(PINS)
+  ranked = loads.filter_map do |test, files|
+    by = others.select { |path| files.include?(path) || sources[test].include?(spelling(path)) }
+    # A program with no graph beyond itself does not load: something it requires is gone.
+    rank = if own.include?(test) || files.size <= 1 then 0
+           elsif by.any? { |path| named_after?(test, path) } then 1
+           elsif !by.empty? || everything then 2
+           end
+    [rank, files.size, test] if rank
+  end
+  ranked.sort.map(&:last)
+end
+
+# Seconds Spinel and cc take for a program that loads +bytes+ of Ruby (the
+# packages' and Spinel's own library included), fitted to thirteen compiles
+# on a shared 4-core machine (2026-12-22, Spinel 2026.12.21.20494): 0.7 MB
+# took 20 s, 1.3 MB 44, 1.7 MB 60, 2.6 MB about 200, 3.6 MB 339. An estimate
+# to choose by, no more: one bundle of 50 tests, 2.1 MB, took 378 s where
+# this says 126, so quick holds itself to TESTS programs as well.
+def compile_seconds(bytes) = 10 + (27 * ((bytes / 1_024_000.0)**2))
+
+# The +tests+, in order, whose compiling is estimated to fit +seconds+. The
+# tests in +alone+ are a program each, the others one program together, where
+# a test adds only the files no other one loads. +sizes+ is { file => bytes }.
+def fitting(tests, loads, alone, sizes, seconds)
+  bundled = []
+  apart = 0.0
+  tests.select do |test|
+    if alone.include?(test)
+      cost = apart + compile_seconds(loads[test].sum { |file| sizes[file] })
+      next false if cost + (bundled.empty? ? 0 : compile_seconds(bundled.sum { |file| sizes[file] })) > seconds
+
+      apart = cost
+    else
+      together = bundled | loads[test]
+      next false if apart + compile_seconds(together.sum { |file| sizes[file] }) > seconds
+
+      bundled = together
+    end
+    true
+  end
+end
+
+# The changed files script/test-cruby may be the only check of here.
+def beyond_tests(changed, loads)
+  loaded = loads.values.flatten.uniq
+  changed.reject { |path| own_test(path) || (loaded.include?(path) && !PINS.include?(path)) }
+end
+
+# git's pre-push lines ("<local ref> <local id> <remote ref> <remote id>"):
+# the objects pushed. A deletion has a local id of zeros.
+def pushed_objects(lines)
+  lines.map { |line| line.split[1].to_s }.reject { |id| id.match?(/\A0*\z/) }.uniq
+end
+
+# --- the repository --------------------------------------------------------------
+
+def ci_workflow = @ci_workflow ||= YAML.load_file(CI, aliases: true)
+# YAML 1.1 reads the key `on` as true.
+def ci_paths = (ci_workflow["on"] || ci_workflow[true]).dig("pull_request", "paths")
+def shard_total = ci_workflow.dig("jobs", "framework-tests", "strategy", "matrix", "shard").size
+
+def ci_changes(paths)
+  out = capture("script/ci-changes", stdin: paths.map { |path| "#{path}\n" }.join) or refuse("script/ci-changes failed")
+  out.lines(chomp: true).to_h { |line| line.split("=", 2) }.transform_values { |value| value == "true" }
+end
+
+def merge_base(ref) = capture("git", "merge-base", ref, "HEAD")&.chomp
+
+def changed_files(base, working_tree)
+  # With HEAD, commits only; without it, the working tree. As CI's `changes` job lists them.
+  tracked = capture("git", "diff", "--name-only", base, *(working_tree ? [] : ["HEAD"])) or refuse("git diff failed")
+  untracked = working_tree ? capture("git", "ls-files", "--others", "--exclude-standard") : ""
+  (tracked.lines(chomp: true) + untracked.lines(chomp: true)).uniq
+end
+
+def uncommitted = capture("git", "status", "--porcelain").to_s.lines.size
+
+def installed_spinel
+  return nil unless capture("spin", "flags")
+
+  capture("spinel", "--version")&.slice(/\Aspinel (\S+)/, 1)
+end
+
+# Why nothing can be compiled here, or nil.
+def spinel_problem
+  pin = File.read("cybertrain/version.rb")[/SPINEL_TAG = "([^"]+)"/, 1]
+  installed = installed_spinel
+  return nil if installed == pin
+
+  found = installed ? "Spinel #{installed} is on PATH and this checkout pins #{pin}" : "no working `spinel` and `spin` on PATH"
+  "#{found} (`ruby -I. exe/cybertrain setup` installs #{pin}, `ruby -I. exe/cybertrain doctor` looks for it)"
+end
+
+# { test => the files it loads }, for these tests or all.
+def load_graphs(tests)
+  out = capture("script/test-binaries", "loads", *tests) or refuse("script/test-binaries loads failed")
+  out.lines(chomp: true).map { |line| line.split("\t", 2) }.group_by(&:first).transform_values { |rows| rows.map(&:last) }
+end
+
+# Those of +tests+ that script/test-bundle leaves out of its program.
+def compiled_alone(tests)
+  return [] if tests.empty?
+
+  out = capture("script/test-bundle", "--list", "--fallback", *tests) or refuse("script/test-bundle --list failed")
+  out.lines.filter_map { |line| line[/\Astandalone (\S+)/, 1] }
+end
+
+def linux? = RUBY_PLATFORM.include?("linux")
+
+# --- the plans ---------------------------------------------------------------------
+
+GATE = Step.new("the gate", %w[script/gate], {}, nil)
+
+def binaries(name) = { "CYBERTRAIN_TEST_BINARIES" => "#{WORK}/test-binaries/#{name}" }
+
+# Returns [steps, notes]: the notes say what the plan leaves out and why.
+def quick_plan(changed, minutes)
+  steps = [GATE]
+  counted = changed.select { |path| path_counts?(path, ci_paths) }
+  decided = ci_changes(counted)
+  return [steps, []] unless decided["framework"] || decided["cruby_preview"]
+
+  if (problem = spinel_problem)
+    return [steps, ["#{problem}; the tests are left to CI"]]
+  end
+
+  # When nothing but tests changed they are the whole answer.
+  own = counted.filter_map { |path| own_test(path) }.uniq.select { |test| File.file?(test) }
+  only_tests = counted.all? { |path| own_test(path) }
+  say "reading every test's load graph to find those the change reaches (about 20 seconds)" unless only_tests
+  loads = only_tests && own.empty? ? {} : load_graphs(only_tests ? own : [])
+  tests = decided["framework"] ? reached(counted, loads, loads.keys.to_h { |test| [test, File.binread(test)] }) : []
+  if ci_changes(beyond_tests(counted, loads))["cruby_preview"]
+    steps << Step.new("the CRuby-only tests", %w[script/test-cruby], {}, nil)
+  end
+  cruby = linux? ? tests.first(TESTS) : []
+  sizes = loads.values.flatten.uniq.to_h { |file| [file, File.size?(file) || 0] }
+  run = fitting(tests, loads, compiled_alone(tests), sizes, minutes * 60).first(TESTS)
+  steps << Step.new("#{cruby.size} test(s) under CRuby", ["script/preview-parity", *cruby], {}, nil) unless cruby.empty?
+  steps << Step.new("#{run.size} test(s) compiled", ["script/test-bundle", "--fallback", *run], binaries("quick"), nil) unless run.empty?
+  notes = ["the change reaches #{tests.size} of #{Dir['test/*.rb'].size} test programs; #{run.size} run compiled here"]
+  if tests.size > run.size
+    first = (tests - run).first(3)
+    notes << "#{tests.size - run.size} that it reaches are left to CI, #{first.join(', ')}#{', ...' if tests.size - run.size > 3} " \
+             "(quick compiles at most #{TESTS} and some #{minutes} minutes; --minutes N)"
+  end
+  [steps, notes]
+end
+
+def full_plan(jobs)
+  steps = [GATE]
+  notes = []
+  mysql = ENV["CYBERTRAIN_TEST_MYSQL_URL"].to_s != ""
+  jobs.each do |job|
+    add = ->(name, *command, env: {}) { steps << Step.new("#{job}: #{name}", command, env, job) }
+    case job
+    when "framework-tests"
+      total = shard_total
+      total.times do |i|
+        add.("shard #{i} of #{total}", "script/test-bundle", "--fallback", "--shard", i.to_s, total.to_s, env: binaries("shard-#{i}-of-#{total}"))
+      end
+    when "cruby-preview"
+      add.("the CRuby-only tests", "script/test-cruby")
+      linux? ? add.("every test under CRuby", "script/preview-parity") : notes << "script/preview-parity runs on Linux only"
+    when "api-docs" then add.("the API reference", "script/api-docs")
+    when "preview-e2e" then add.("the CRuby preview end to end", "script/preview-e2e") if linux?
+    when "mysql-tests" then add.("test/mysql/*.rb", "script/test-mysql") if mysql
+    when "mysql-blog" then add.("examples/blog on MySQL", "script/test-mysql", "--blog") if mysql
+    end
+  end
+  if !mysql && jobs.any? { |job| job.start_with?("mysql-") }
+    notes << "no MySQL jobs: CYBERTRAIN_TEST_MYSQL_URL is not set (export \"$(script/mysql-dev)\" starts a server and sets it)"
+  end
+  [steps, notes]
+end
+
+def e2e_steps(legs)
+  known = capture("script/e2e-legs").to_s.lines.map { |line| line.split.first }
+  legs = known if legs.include?("all")
+  unknown = legs - known
+  refuse("no end-to-end leg #{unknown.join(', ')}; there are #{known.join(', ')}, and all") unless unknown.empty?
+  # This checkout's CLI on every leg: a `cybertrain` on PATH is some
+  # installed release, where CI's is the gem built from the commit.
+  env = { "CYBERTRAIN_E2E_CLI" => ENV.fetch("CYBERTRAIN_E2E_CLI", "checkout") }
+  legs.uniq.map { |leg| Step.new("e2e: #{leg}", ["script/e2e-legs", "run", leg], env, legs.uniq.size == known.size ? "e2e" : nil) }
+end
+
+# --- running -------------------------------------------------------------------------
+
+def show(step) = (step.env.map { |name, value| "#{name}=#{value}" } + step.command).join(" ")
+
+def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+def duration(seconds) = seconds < 60 ? format("%.0fs", seconds) : format("%dm%02ds", *seconds.round.divmod(60))
+
+# Runs the steps and returns the ones that failed; with +stop+, no step after a failure.
+def run_steps(steps, stop:)
+  failed = []
+  steps.each.with_index(1) do |step, n|
+    say "[#{n}/#{steps.size}] #{step.name}: #{show(step)}"
+    from = clock
+    passed = system(step.env, *step.command, in: File::NULL)
+    say "[#{n}/#{steps.size}] #{passed ? 'passed' : 'FAILED'} in #{duration(clock - from)}"
+    next if passed
+
+    failed << step
+    if stop && n < steps.size
+      say "stopped; not run: #{steps[n..].map(&:name).join(', ')}"
+      break
+    end
+  end
+  failed
+end
+
+def main(options)
+  from = clock
+  base = merge_base(options[:base])
+  refuse("no merge base of #{options[:base]} and HEAD (`git fetch origin main`, or name another with --base)") unless base
+  changed = changed_files(base, options[:working_tree])
+  say "#{changed.size} changed file(s) since #{base[0, 9]}, the merge base with #{options[:base]}#{' (uncommitted ones counted)' if options[:working_tree]}"
+  dirty = uncommitted
+  if dirty.positive? && !options[:working_tree]
+    say "note: #{dirty} uncommitted file(s): the checks read them as they are, but they did not choose the tests (--working-tree)"
+  end
+  if changed.empty? && options[:e2e].empty?
+    say "nothing to check"
+    return 0
+  end
+
+  counted = changed.any? { |path| path_counts?(path, ci_paths) }
+  jobs = counted ? jobs_for(ci_workflow["jobs"], ci_changes(changed)) : []
+  mode = options[:full] ? "full" : "quick"
+  if options[:full] || !options[:e2e].empty?
+    problem = spinel_problem
+    refuse(problem) if problem
+  end
+  legs = e2e_steps(options[:e2e])
+  steps, notes = options[:full] ? full_plan(jobs) : quick_plan(changed, options[:minutes])
+  steps += legs
+  jobs -= steps.filter_map(&:job)
+  notes << "CI starts no job but the Gate workflow's for this change" unless counted
+  left = jobs.empty? ? "" : "; CI's jobs not run here in full: #{jobs.join(', ')}"
+
+  notes.each { |note| say "note: #{note}" }
+  if options[:list]
+    steps.each.with_index(1) { |step, n| say "[#{n}/#{steps.size}] #{step.name}: #{show(step)}" }
+    say "#{mode} plan, nothing run#{left}"
+    return 0
+  end
+
+  failed = run_steps(steps, stop: !options[:full])
+  took = duration(clock - from)
+  if failed.empty?
+    say "#{mode}: passed in #{took}: #{steps.map(&:name).join(', ')}#{left}"
+    0
+  else
+    say "#{mode}: FAILED in #{took}: #{failed.map(&:name).join(', ')}#{left}"
+    1
+  end
+end
+
+# What the hook runs. It never stops a push for what this machine lacks (no
+# origin/main, no Spinel), only for a check that failed.
+def pre_push(options)
+  objects = pushed_objects($stdin.each_line.to_a)
+  if objects.empty?
+    say "pre-push: no commit is pushed, nothing to check"
+    return 0
+  end
+  head = capture("git", "rev-parse", "HEAD").to_s.chomp
+  unless objects.any? { |id| capture("git", "rev-parse", "--verify", "#{id}^{commit}")&.chomp == head }
+    say "pre-push: the pushed commit is not the one checked out here; its checks are left to CI"
+    return 0
+  end
+  base = merge_base(options[:base])
+  say "pre-push: script/ci-local, a few minutes when tests compile; #{SKIP_HINT}"
+  unless base
+    say "pre-push: no #{options[:base]} to compare with, so the gate alone; the tests are left to CI"
+    return run_steps([GATE], stop: true).empty? ? 0 : 1
+  end
+
+  # A push that fails after the hook (the network, a rejected ref) is made
+  # again without checking the same commit twice.
+  key = [head, base, installed_spinel].join(" ")
+  if uncommitted.zero? && File.file?(PASSED) && File.read(PASSED).chomp == key
+    say "pre-push: this commit passed here before; not checked again"
+    return 0
+  end
+  status = main(options)
+  if status.zero? && uncommitted.zero?
+    FileUtils.mkdir_p(WORK)
+    File.write(PASSED, "#{key}\n")
+  end
+  say "pre-push: the push is stopped; #{SKIP_HINT}" unless status.zero?
+  status
+end
+
+def self_test
+  failures = []
+  check = ->(label, got, want) { failures << "#{label}: got #{got.inspect}, expected #{want.inspect}" unless got == want }
+
+  patterns = ["**", "!**.md", "!script/**", "script/test-shard", "docs/api/**"]
+  check.("paths: code counts", path_counts?("cybertrain/router.rb", patterns), true)
+  check.("paths: a page does not", path_counts?("docs/design.md", patterns), false)
+  check.("paths: brought back in", path_counts?("script/test-shard", patterns), true)
+  check.("paths: brought back in under a directory", path_counts?("docs/api/README.md", patterns), true)
+
+  jobs = { "changes" => {}, "api-docs" => { "if" => "github.event_name != 'pull_request'" },
+           "tests" => { "if" => "needs.changes.outputs.framework == 'true'" },
+           "mac" => { "if" => "needs.changes.outputs.framework == 'true' && needs.changes.outputs.macos == 'true'" },
+           "blog" => { "if" => "needs.changes.outputs.mysql_blog == 'true'" } }
+  check.("jobs: all of a job's conditions", jobs_for(jobs, { "framework" => true, "macos" => false }), %w[api-docs tests blog])
+  check.("jobs: none that compile", jobs_for(jobs, { "framework" => false, "macos" => true }), %w[api-docs])
+
+  # ci.yml as it is: a job renamed there and not in full_plan would go unrun.
+  known = %w[framework-tests cruby-preview api-docs preview-e2e mysql-tests mysql-blog e2e]
+  check.("ci.yml has the jobs --full runs", known - ci_workflow["jobs"].keys, [])
+  check.("ci.yml names the shards", shard_total.positive?, true)
+  router = jobs_for(ci_workflow["jobs"], ci_changes(["cybertrain/router.rb"]))
+  check.("a framework change starts them all", known - router, [])
+  check.("a docs/api change starts one", jobs_for(ci_workflow["jobs"], ci_changes(["docs/api/README.md"])), %w[api-docs])
+  check.("ci.yml's paths leave this script out", path_counts?("script/ci-local", ci_paths), false)
+
+  check.("a snapshot is its test's", own_test("test/model.rb.expected"), "test/model.rb")
+  check.("so is macOS's", own_test("test/server.rb.expected.darwin"), "test/server.rb")
+  check.("a CRuby-only test is not one", own_test("test/cruby/cli_exe.rb"), nil)
+  check.("a fixture is not one", own_test("test/fixtures/a.rb"), nil)
+  check.("named after the file", named_after?("test/mailer_previews.rb", "cybertrain/mailer.rb"), true)
+  check.("whole words only", named_after?("test/models.rb", "cybertrain/model.rb"), false)
+  check.("the emitter's test", named_after?("test/gen_enum.rb", "cybertrain/generator/enum_emitter.rb"), true)
+
+  loads = { "test/a.rb" => %w[test/a.rb cybertrain/x.rb cybertrain/y.rb], "test/x.rb" => %w[test/x.rb cybertrain/x.rb cybertrain/y.rb cybertrain/z.rb],
+            "test/b.rb" => %w[test/b.rb cybertrain/x.rb], "test/f.rb" => %w[test/f.rb cybertrain/y.rb] }
+  sources = loads.transform_values { "" }.merge("test/f.rb" => 'File.read("test/fixtures/app/x.txt")')
+  check.("changed, then named, then the smallest", reached(%w[cybertrain/x.rb test/a.rb], loads, sources), %w[test/a.rb test/x.rb test/b.rb])
+  check.("a fixture's tests name it", reached(%w[test/fixtures/app/y.txt], loads, sources), %w[test/f.rb])
+  check.("a pin reaches every test", reached(%w[spin.lock], loads, sources).size, 4)
+  check.("a file nothing loads reaches none", reached(%w[cybertrain/preview.rb], loads, sources), [])
+  check.("a program that does not load comes first", reached(%w[cybertrain/y.rb], loads.merge("test/z.rb" => %w[test/z.rb]), sources.merge("test/z.rb" => "")).first, "test/z.rb")
+  check.("what only CRuby reads", beyond_tests(%w[cybertrain/preview.rb cybertrain/x.rb test/a.rb spin.lock], loads), %w[cybertrain/preview.rb spin.lock])
+
+  sizes = { "x" => 1_024_000, "a" => 1000, "b" => 1000, "big" => 3_000_000 }
+  programs = { "a" => %w[a x], "big" => %w[big x], "b" => %w[b x] }
+  check.("fitting: a bundle counts a shared file once", fitting(%w[a big b], programs, [], sizes, 70), %w[a b])
+  check.("fitting: a test of its own counts it again", fitting(%w[a big b], programs, %w[b], sizes, 70), %w[a])
+  check.("fitting: both, given the time", fitting(%w[a big b], programs, %w[b], sizes, 140), %w[a b])
+  check.("fitting: none", fitting(%w[a b], programs, [], sizes, 0), [])
+
+  zeros = "0" * 40
+  check.("a push", pushed_objects(["refs/heads/a #{'1' * 40} refs/heads/a #{zeros}\n"]), ["1" * 40])
+  check.("a deletion", pushed_objects(["(delete) #{zeros} refs/heads/a #{'1' * 40}\n"]), [])
+  check.("nothing to push", pushed_objects([]), [])
+
+  if failures.empty?
+    puts "ci-local --self-test: ok"
+    0
+  else
+    failures.each { |failure| puts "ci-local --self-test: FAIL #{failure}" }
+    1
+  end
+end
+
+$stdout.sync = true
+Dir.chdir(ROOT)
+options = { base: "origin/main", e2e: [], minutes: MINUTES }
+action = :main
+parser = OptionParser.new do |o|
+  o.banner = "usage: script/ci-local [options] (the comment at the top of the script has the details)"
+  o.on("--full", "what CI runs on Linux for this change") { options[:full] = true }
+  o.on("--e2e LEG", "also this end-to-end leg, or all") { |leg| options[:e2e] << leg }
+  o.on("--list", "--dry-run", "print the plan, run nothing") { options[:list] = true }
+  o.on("--base REF", "compare with REF (default origin/main)") { |ref| options[:base] = ref }
+  o.on("--working-tree", "count uncommitted files as changed") { options[:working_tree] = true }
+  o.on("--minutes N", OptionParser::DecimalInteger, "quick: tests for N minutes of compiling (default #{MINUTES})") { |n| options[:minutes] = n }
+  o.on("--pre-push", "for .githooks/pre-push") { action = :pre_push }
+  o.on("--self-test", "check the rules") { action = :self_test }
+end
+begin
+  rest = parser.parse(ARGV)
+  refuse("unknown argument #{rest.first} (--help)") unless rest.empty?
+  refuse("--minutes takes a number from 0") if options[:minutes].negative?
+rescue OptionParser::ParseError => e
+  refuse("#{e.message} (--help)")
+end
+exit(case action
+     when :self_test then self_test
+     when :pre_push then pre_push(options)
+     else main(options)
+     end)
