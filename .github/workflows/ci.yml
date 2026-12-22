@@ -11,7 +11,9 @@ name: CI
 # script/auth-e2e, script/test-command-e2e, script/generators-e2e,
 # script/e2e-legs, script/e2e.d/ (what the end-to-end scripts source),
 # script/preview-parity, script/test-cruby, script/preview-e2e and
-# script/test-mysql, which are brought back in. Nor do the other workflows (release, images, pages, gate): only this
+# script/test-mysql, which are brought back in (script/ci-evidence, which the
+# `changes` job runs on main, stays out: it tests nothing, and the Gate runs
+# its self-test). Nor do the other workflows (release, images, pages, gate): only this
 # file is brought back in (the local actions under .github/actions/ were never
 # left out). Nor do the repository's own .gitignore and .editorconfig (git's
 # and editors' settings: no job reads them, and script/e2e-legs's check of
@@ -74,7 +76,7 @@ on:
       - "script/preview-e2e"
       - "script/test-mysql"
   # A draft pull request starts the workflow and runs no job (the `changes`
-  # and `api-docs` jobs skip it, and every other job needs `changes`): the
+  # job skips it, and every other job needs `changes`): the
   # runners are shared by every open pull request, and a draft is pushed
   # to often. Marking it ready for review starts the run that tests it.
   pull_request:
@@ -141,7 +143,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job only reads the repository: it builds and tests, and publishes
-# nothing.
+# nothing. (`changes` also reads the runs of the merged pull request.)
 permissions:
   contents: read
 
@@ -180,10 +182,26 @@ jobs:
   # a workflow; script/code-changes has the rule) counts as unchanged, so a
   # pull request that only rewrites comments runs the api-docs job and
   # nothing that compiles, unless a label asks for it. main still runs what
-  # the changed files name.
+  # the changed files name (such a pull request is evidence for api-docs
+  # alone, below).
   # A release run (a run on a tag: this file's own push runs only on main)
   # runs everything, and so does a run whose changed files cannot be listed.
+  # On a push to main, `skip_*` say which of the api-docs, cruby-preview and
+  # setup-cybertrain jobs the merged pull request's run already passed, every
+  # leg, on the very tree that was pushed (script/ci-evidence has the proof it
+  # asks for; docs/design.md, D191). Anywhere else, a release included, they
+  # are empty and nothing is skipped.
+  # The name carries the commit the run tests, evaluated by GitHub: the API's
+  # run does not say which merge a pull request's run tested, and
+  # script/ci-evidence reads it here. Keep the form.
+  # The job's permissions: a workflow that calls this one (release.yml) must
+  # grant them, or its run does not start (script/ci-evidence --self-test
+  # checks both).
   changes:
+    name: changes (${{ github.sha }})
+    permissions:
+      contents: read
+      actions: read
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -198,6 +216,9 @@ jobs:
       # The legs of the e2e job's matrix, from script/e2e-legs (the list
       # spinel-candidate.yml reads too).
       e2e_legs: ${{ steps.legs.outputs.legs }}
+      skip_api_docs: ${{ steps.evidence.outputs.skip_api_docs }}
+      skip_cruby_preview: ${{ steps.evidence.outputs.skip_cruby_preview }}
+      skip_setup_cybertrain: ${{ steps.evidence.outputs.skip_setup_cybertrain }}
     steps:
       # Two commits: on a pull request the checkout is the merge commit, whose
       # first parent is the base branch; on main, the commit before a merge.
@@ -206,9 +227,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      # script/code-changes parses Ruby with Prism, in Ruby since 3.3.
+      # script/code-changes parses Ruby with Prism, in Ruby since 3.3;
+      # script/ci-evidence, on a push to main, is Ruby too.
       - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         with:
           ruby-version: "3.3"
 
@@ -248,7 +270,8 @@ jobs:
           # copy, keeps nothing a later run reads, and ran on the pull
           # request under the same verdict (about 31 runner-minutes a
           # merge). Every other job still runs on main (framework-tests and
-          # mysql-tests save the binaries pull requests restore).
+          # mysql-tests save the binaries pull requests restore), but those
+          # the last step finds proof for.
           main_push=false
           if [ "$EVENT" = push ] && [ "$REF_NAME" = main ]; then main_push=true; fi
           if [ -z "$base" ]; then
@@ -307,12 +330,27 @@ jobs:
           echo "mysql_blog=$mysql_blog" >> "$RUNNER_TEMP/decided"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/decided"
 
+      # No answer (an error, a minute gone) writes no output: every job runs.
+      # $RUNNER_TEMP/changed is missing when the step above had no base.
+      - name: Find what the merged pull request already passed on this tree
+        id: evidence
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          timeout 60 script/ci-evidence --changed "$RUNNER_TEMP/changed" > "$RUNNER_TEMP/evidence"
+          tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/evidence"
+
   # The API reference (YARD, published with the site) must build without
   # a warning: an unknown tag or a {Link} to nothing fails it. On every run
   # of this workflow: its inputs are the framework's sources (.yardopts) as
-  # well as docs/api/, and it takes under a minute.
+  # well as docs/api/, and it takes under a minute. (Not on a push to main
+  # whose tree passed it on the pull request: `changes`. On a draft `changes`
+  # is skipped, and this job with it.)
   api-docs:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: changes
+    if: needs.changes.outputs.skip_api_docs != 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -345,7 +383,7 @@ jobs:
   # (the supervisor on a real application) is run on macOS.
   cruby-preview:
     needs: changes
-    if: needs.changes.outputs.cruby_preview == 'true'
+    if: needs.changes.outputs.cruby_preview == 'true' && needs.changes.outputs.skip_cruby_preview != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -934,10 +972,11 @@ jobs:
   # both routes.
   # On a pull request it runs only when the action, `cybertrain new` or the
   # pins change (`setup_action`), and its macOS leg as the other macOS legs
-  # do; on main always.
+  # do; on main always, unless every leg passed on the pull request on the
+  # same tree and the pin did not move (`changes`).
   setup-cybertrain:
     needs: changes
-    if: needs.changes.outputs.framework == 'true' && needs.changes.outputs.setup_action == 'true'
+    if: needs.changes.outputs.framework == 'true' && needs.changes.outputs.setup_action == 'true' && needs.changes.outputs.skip_setup_cybertrain != 'true'
     strategy:
       fail-fast: false
       matrix:
