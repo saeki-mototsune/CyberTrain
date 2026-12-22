@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
+source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -33,24 +33,22 @@ res.header("ETag")      # noms dans n’importe quelle casse ; res.headers les a
 res.body                # les octets, codage chunked retiré
 ```
 
-Pourquoi il existe&nbsp;: le `Net::HTTP` de Spinel effectue la poignée de main
-TLS et chaque lecture après le premier octet par des appels C bloquants, et
-chacun occupe un worker OS — qui, avec le `SPINEL_WORKERS=1` par défaut, est le
-serveur web tout entier — aussi longtemps qu’il plaît à un point d’accès qui ne
-répond plus. `HttpClient` ne bloque jamais un worker sur le réseau&nbsp;:
+Pourquoi il existe&nbsp;: `Net::HTTP` borne chaque attente séparément mais pas
+la requête entière, et se connecte à n’importe quelle adresse que désigne une
+URL. `HttpClient` ajoute un délai global et refuse les destinations non
+publiques&nbsp;:
 
-- **Chaque attente est bornée.** La connexion (un connect non bloquant&nbsp;; le
-  `TCPSocket.new` de Spinel ignore `connect_timeout:`), chaque étape de la
+- **Chaque attente est bornée.** La connexion, chaque étape de la
   poignée de main TLS, chaque lecture et chaque écriture attendent au plus
   `timeout` secondes (5 par défaut), et la requête entière au plus `deadline`
   secondes (15 par défaut). Au-delà de l’une ou l’autre,
   `HttpClient::TimeoutError`. Les lectures passent par un tampon d’octets
   alimenté par `read_nonblock`, donc les octets déjà reçus ne sont jamais
   attendus.
-- **La résolution de noms bloque.** `getaddrinfo` n’a pas de forme non
-  bloquante dans le runtime&nbsp;: le thread qui fait la requête attend le DNS
-  (en général quelques millisecondes, mais un résolveur mort peut prendre le
-  délai du système, environ 5&nbsp;s par tentative). Le délai `deadline` compte
+- **La résolution de noms n’est pas interrompue.** Le thread qui fait la
+  requête attend le DNS (en général quelques millisecondes, mais un résolveur
+  mort peut prendre le délai du système, environ 5&nbsp;s par tentative) pendant
+  que les autres threads continuent. Le délai `deadline` compte
   ce temps mais ne peut pas l’interrompre.
 - **Les destinations non publiques sont refusées** avant tout envoi&nbsp;:
   loopback (`127.0.0.0/8`, `::1`), privées (`10/8`, `172.16/12`,
@@ -305,8 +303,7 @@ message d’abonnement&nbsp;: il s’exécute de nouveau après chaque reconnexi
 puis passe chaque message à `on_message` avec la `Connection` (`send_text`,
 `send_binary`, `close`, et `last_opcode`, `:text` ou `:binary`). Les blocs
 reçoivent leurs arguments et ne peuvent pas utiliser `self` comme abonnement&nbsp;:
-le flux appelle les blocs qu’il a conservés, et Spinel refuse
-l’`instance_exec` d’un bloc conservé (spikes/NOTES.md, règle 2).
+le flux appelle les blocs qu’il a conservés sans changer leur `self`.
 
 - **Quand ils s’exécutent.** Les flux démarrent quand le binaire sert, comme le
   scheduler ([Tâches de fond](background-and-operations.md#background-work))&nbsp;;
@@ -317,8 +314,15 @@ l’`instance_exec` d’un bloc conservé (spikes/NOTES.md, règle 2).
   `CYBERTRAIN_WORKER=0` (`config.worker = false`), ils ne tournent pas dans ce
   processus (ils ne démarrent tout simplement pas&nbsp;; le seul signalement est
   la ligne «&nbsp;run elsewhere&nbsp;» du scheduler, et `WebSocket.start!`
-  appelé directement journalise la sienne)&nbsp;: désactivez-le dans tous les
-  processus sauf un quand plusieurs servent, sinon chacun reçoit le flux entier.
+  appelé directement journalise la sienne). Avec une base de données connectée, un flux
+  tourne dans un seul processus à la fois&nbsp;: les processus se partagent un
+  bail par flux (`feed:<name>` dans `cybertrain_leases`, 30&nbsp;s, renouvelé
+  tous les tiers de cette durée), et un processus qui ne le détient pas attend
+  (pas de connexion, pas de `on_tick`, pas de ligne d’état) et reprend le flux
+  quand le détenteur s’arrête ou perd le bail. Sans base de données connectée,
+  chaque processus qui fait tourner des flux les fait tous tourner. Coupez les
+  flux avec `CYBERTRAIN_WORKER=0` dans un processus qui ne doit pas les faire
+  tourner.
   `subscribe` doit être appelé avant le démarrage du serveur&nbsp;; on ne peut
   ni ajouter ni retirer un flux pendant qu’il tourne. Un nom est unique
   (`ArgumentError`), et un flux sans `on_message` fait échouer le démarrage
@@ -431,17 +435,13 @@ l’`instance_exec` d’un bloc conservé (spikes/NOTES.md, règle 2).
   (10), ce que lisent `GET /up` et `./<app> feeds status`, dans ce processus
   ou dans un autre&nbsp;: [Santé des flux](realtime.md#feed-health).
 - **Gardez `on_message` court.** Le thread attend avec `wait_readable` ou
-  `sleep`, donc un flux muet n’occupe pas de worker OS pendant qu’il attend.
-  Deux choses en occupent un&nbsp;: chaque tentative de connexion résout le nom
-  d’hôte avec un `getaddrinfo` bloquant (voir «&nbsp;La résolution de noms
-  bloque&nbsp;» dans [HTTP
-  sortant](#outbound-http)&nbsp;; avec `SPINEL_WORKERS=1`, un résolveur mort
-  bloque chaque requête pendant le délai du résolveur, une fois par tentative et
-  par flux, et une adresse IP dans l’URL évite la résolution), et un appel
-  SQLite dans `on_message`, jusqu’à ce qu’il rende la main, comme dans une
-  tâche planifiée ([Tâches
-  de fond](background-and-operations.md#background-work))&nbsp;: avec
-  `SPINEL_WORKERS=1`, une longue écriture bloque chaque requête. Pour un flux
+  `sleep`, donc un flux muet n’occupe pas de worker OS pendant qu’il attend,
+  et un résolveur mort non plus (voir «&nbsp;La résolution de noms n’est pas
+  interrompue&nbsp;» dans [HTTP sortant](#outbound-http)). Une requête SQLite
+  dans `on_message` peut en occuper un pendant la lecture des lignes qui suivent
+  la première, comme dans une tâche planifiée ([Tâches
+  de fond](background-and-operations.md#background-work)). Les messages d’un flux
+  sont traités un par un&nbsp;: un message lent retarde les suivants. Pour un flux
   chargé, insérez une petite ligne, ou rassemblez les messages en mémoire et
   écrivez-les par lots depuis une tâche `Scheduler.every`.
 - **Non développé.** Les extensions (`permessage-deflate`) et les
@@ -563,8 +563,10 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   met le courriel en file, `deliver_now` l’envoie aussitôt. `cybertrain/mailer`
   charge `MailMessage` avec `deliver_now`&nbsp;; `deliver_later` vient avec
   `cybertrain/mailer/later`. `cybertrain generate authentication` écrit
-  deux modules ([Réinitialisation du mot de passe](authentication.md#password-reset))
-  et ajoute les deux lignes.
+  le module `PasswordsMailer` ([Réinitialisation du mot de passe](authentication.md#password-reset)&nbsp;;
+  avec `--confirmable` aussi `ConfirmationsMailer`) et ajoute les lignes
+  `cybertrain/mailer` et `cybertrain/mailer/later`, avec `cybertrain/jobs` et
+  `cybertrain/rate_limit`, à `bin/<app>.rb` et `bin/db.rb`.
 - **Pas encore&nbsp;:** AUTH LOGIN/CRAM-MD5, les adresses SMTPUTF8, le
   pipelining. `deliver` s’exécute sur le thread
   appelant, un green thread comme une requête.
@@ -676,9 +678,10 @@ UserMailer.welcome(user).deliver_now
   existe&nbsp;; `layout false` pour aucun). Une vue et un layout `.text.erb`
   affichent `<%= %>` sans échappement, comme Rails traite le text/plain&nbsp;;
   ceux en HTML échappent. Les vues sont rendues hors d’une requête&nbsp;: les
-  helpers de chemin marchent, les helpers `*_url` et `request` non, donc
-  construisez les liens à partir d’un réglage (le `PasswordsMailer` généré
-  prend l’URL en argument). `t(".greeting")` dans une vue lit
+  helpers de chemin marchent&nbsp;; les helpers liés à la requête (les helpers
+  `*_url`, `params`, `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
+  `Views::OutsideRequest`, donc construisez les liens à partir d’un réglage
+  (le `PasswordsMailer` généré prend l’URL en argument). `t(".greeting")` dans une vue lit
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Un sujet omis est celui du dictionnaire, `user_mailer.welcome.subject`,
@@ -699,7 +702,8 @@ UserMailer.welcome(user).deliver_now
   par défaut et des mots-clés (`def welcome(user, greeting = "Hi", copy: false)`)&nbsp;;
   `*`, `**` et `&` sont refusés, puisque gen écrit les méthodes de classe qui
   les transmettent.
-- **Ce que fait gen.** Spinel n’a pas de `method_missing`, donc `spin run gen`
+- **Ce que fait gen.** Rails répond à `UserMailer.welcome` par
+  `method_missing`&nbsp;; ici, `spin run gen`
   lit `app/mailers` comme du texte et écrit `gen/mailers.rb`&nbsp;: pour chaque
   classe, les méthodes de classe `UserMailer.welcome(...)` et
   `UserMailer.with(...)`, le répertoire des vues, le layout, l’expéditeur et
@@ -799,8 +803,7 @@ Cybertrain::Mailer.register_interceptor(SandboxEmailInterceptor) unless Cybertra
 
   En développement, `/cybertrain/mailers` les liste et
   `/cybertrain/mailers/user_mailer/welcome` montre les en-têtes, la partie
-  HTML et la partie texte. Spinel ne peut pas lister les méthodes d’une
-  classe à l’exécution&nbsp;: `spin run gen` lit donc les fichiers (les
+  HTML et la partie texte. `spin run gen` lit les fichiers (les
   méthodes publiques sans paramètres avant `private`) et écrit les
   enregistrements à la fin de `gen/mailers.rb`. Les pages ne sont servies
   qu’en développement&nbsp;; ailleurs le chemin est une route ordinaire. Le

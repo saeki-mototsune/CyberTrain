@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の関連付け。外部キーや宣言による belongs_to・has_many・has_one、through とポリモーフィック、delegated type、includes、STI。"
-source_sha256: 7614d16ff7805c918084ea172340db3021a6fd31e531aeb68eade5c8a0e8d203
+source_sha256: 50c4c95320ebe07507e4ee58553474c1199bb455ce503991c308f1fd4f5543e9
 ---
 # 関連付けと継承
 
@@ -38,7 +38,7 @@ end
 # app/models/post.rb
 class Post
   has_many :taggings
-  has_many :tags, through: :taggings                 # Tagging ごとの tag
+  has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
   belongs_to :author
   has_many :co_posts, through: :author, source: :posts
@@ -57,7 +57,7 @@ end
 @post.tags.create(name: "ruby")
 ```
 
-`tag_ids=` は Integer か String を受け取り空のものを捨てるので、`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` と `permit(tag_ids: [])` で、`Post.new(post_params)` や `update` を通してチェックしたタグを保存できます。保存済みの投稿では `tag_ids=` と `<<` はすぐに（一つのトランザクションで）書き、新しい投稿では保存を待ってそのトランザクションの中で書きます。中間の行は一つの DELETE で消し（コールバックなし、through での Rails の既定）、中間モデルの `save!` で作ります（コールバックが走ります）。
+`tag_ids=` は Integer か String を受け取り空のものを捨てるので、`f.collection_check_boxes :tag_ids, Tag.all, :id, :name` と `permit(tag_ids: [])` で、`Post.new(post_params)` や `update` を通してチェックしたタグを保存できます。保存済みの投稿では `tag_ids=` と `<<` はすぐに書き（`tag_ids=` は一つのトランザクションで）、新しい投稿では保存を待ってそのトランザクションの中で書きます。中間の行は一つの DELETE で消し（コールバックなし、through での Rails の既定）、中間モデルの `save!` で作ります（コールバックが走ります）。
 
 `has_one :author_profile, through: :author, source: :profile` は同じやり方で一件を読み（through のリレーションの最初のもの、なければ nil）、`includes` は同じ二回のクエリで先読みします。書き込みはしません。
 
@@ -165,7 +165,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（と同じものの `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`count` と `exists?` はクエリを実行し、つなぐメソッド（`where`、`order` など）は先読みを捨てて普通にクエリします。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。`eager_load` と `joins` はありません。
+`includes(*names)`（と同じものの `preload`）は、レコードを読み込むときに関連付けごとにクエリを一回足します（`has_many` と `has_one` なら `Comment.where(article_id: ids)`、`belongs_to` なら id で親を、[through の関連付け](#through-associations)なら二回）。そのため `article.comments` や `comment.article` を回すループは、自分ではクエリを実行しません。子のないレコードは空の一覧を、親のないレコードは nil を受け取り、それ以上のクエリはありません。先読みした `has_many` では、`to_a`、`each`、`first`、`last`、`size`、`empty?` がメモリから答え（子は id の順）、`count` と `exists?` はクエリを実行し、つなぐメソッド（`where`、`order` など）は先読みを捨てて普通にクエリします。先読みした子には親が設定されません（`comment.article` は読みに行きます。下のように一緒に先読みもできます）。`eager_load` はありません（`joins` はあります。[モデルとデータベース](models.md)を見てください）。
 
 ネストした関連付けは Rails の Hash と Array の形で、何段でも書けます：
 

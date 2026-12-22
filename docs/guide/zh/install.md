@@ -1,6 +1,6 @@
 ---
 description: "在你的机器上运行 CyberTrain 需要什么、如何安装 cybertrain 命令、它有哪些命令，以及它如何替你安装 Spinel 和框架。"
-source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
+source_sha256: 9c546db4987a065dabae5691df4bbdda92277ab641b1273232199144ea22da70
 ---
 # 安装
 
@@ -25,7 +25,7 @@ source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
 
 - 构建 Spinel 需要 Ruby 的 `prism` gem，Ruby 3.3 及以上已内置；Ruby 3.2 请运行 `gem install prism`（需要 Ruby 的开发头文件，Debian/Ubuntu 上为 `ruby-dev`）。`cybertrain doctor` 会检查它。
 - 在安装 OpenSSL 头文件之前构建的 Spinel 没有 `openssl` 包，这时应用的构建会失败；装好头文件后运行 `cybertrain setup --force` 重新构建它。同一个包也用于 TLS（`require "cybertrain/net/tls"`）和加密列（`encrypts`）。
-- jemalloc 的开发包（`libjemalloc-dev`；`brew install jemalloc`）是可选的：只有当应用的 `spin.toml` 写明 `allocator = "jemalloc"` 时才需要它，`cybertrain new` 会把这一行写成注释。在生产环境中依赖它之前，请先在自己的应用上测量：在 examples/blog 上，2026-10-09 的测量中动态页面的每秒请求数为 1.3 到 1.4 倍，最近一次测量中页面只相差百分之几（单核下 POST 多 18%）（[docs/benchmark.md](../benchmark.md)）。
+- jemalloc 的开发包（`libjemalloc-dev`；`brew install jemalloc`）是可选的：只有当应用的 `spin.toml` 写明 `allocator = "jemalloc"` 时才需要它，`cybertrain new` 会把这一行写成注释。在生产环境中依赖它之前，请先在自己的应用上测量：在 examples/blog 上，2026-10-09 的测量中动态页面的每秒请求数为 1.3 到 1.4 倍，最近一次测量（2026-11-24）中页面只相差百分之几，更早的 2026-11-05 的测量中单核下 POST 快 18%（[docs/benchmark.md](../benchmark.md)）。
 
 </details>
 
@@ -51,6 +51,10 @@ cybertrain doctor
 - `cybertrain generate component NAME [attr[:type] ...] [--force]` 添加一个视图组件：`app/components/NAME_component.rb`、它的模板和一个测试（[组件](template-language.md#components)）。
 - `cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]` 添加 `app/jobs/NAME_job.rb` 和一个测试，并在 `bin/<app>.rb` 和 `bin/db.rb` 中加入 `require "cybertrain/jobs"`（[后台任务](background-and-operations.md#background-work)）。
 - `cybertrain generate mailer NAME [action ...] [--force]` 添加邮件程序类 `app/mailers/NAME_mailer.rb`（每个名称一个动作）及其视图和一个测试，在缺少时写入应用的邮件程序和邮件程序布局，并在 `bin/<app>.rb` 和 `bin/db.rb` 中加入 `require "cybertrain/mailer"` 和 `require "cybertrain/mailer/later"`（[邮件程序类](external-services.md#mailer-classes)）。
+- `cybertrain generate task NAMESPACE [action ...] [--force]` 添加 `lib/tasks/NAMESPACE.rake`（每个动作一个空任务）和一个运行每个任务的测试（[任务](background-and-operations.md#tasks)）。
+- `cybertrain generate active_storage` 写入 Rails 的 Active Storage 表的迁移，`has_one_attached` 和 `has_many_attached` 读写这些表（[附件](attachments.md#attached-files)）。
+- `cybertrain generate action_text` 写入 Rails 的 Action Text 表的迁移，`has_rich_text` 读写该表（[富文本](attachments.md#rich-text)）。
+- `cybertrain generate action_mailbox` 写入 Rails 的 Action Mailbox 表的迁移和 `app/mailboxes/application_mailbox.rb`；原始邮件是 blob，因此需要先运行 `generate active_storage`。`cybertrain generate mailbox NAME` 添加 `app/mailboxes/NAME_mailbox.rb`，一个带有 `process` 的邮箱（[接收邮件](external-services.md#receiving-e-mail)）。
 - `cybertrain db migrate` 先生成代码，再执行待处理的迁移，然后再次生成（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`，每一个都如上所述先行构建）；`cybertrain migration` 作为别名保留。
 - `cybertrain db COMMAND...` 在生成之后运行其他任意数据库命令（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（之后会再次生成）、`schema`（不做迁移，按数据库的现状写出 `db/schema.rb`）、`schema:dump` 和 `create`；在 SQLite 上还有 `backup` 和 `vacuum`（[运维](background-and-operations.md#operations-backups-vacuum-health-check)）以及 `normalize`（[日期时间与 `db normalize`](models.md#datetimes-and-db-normalize)），在 MySQL 上还有 `drop`（[配置中的“MySQL”](configuration.md#mysql)）。
 - `cybertrain server [PORT] [--spinel]` 启动开发服务器（默认是应用的端口，即 `PORT` 或 `c.port`，都没有设置时为 3000）。改动之后应用立即在 CRuby 上运行，同时 Spinel 在后台构建它，构建成功后编译好的二进制文件接管端口；应用的响应带有 `X-Cybertrain-Runtime: cruby` 或 `spinel`（[开发循环](how-it-works.md#the-development-loop)）。`--spinel` 只运行编译版的循环，每次改动都要等它的构建（`./build/bin/gen`；若有 Ruby 文件比 `build/bin/NAME` 新，则 `spin build NAME -- --incremental`；`spin run NAME`，或 `spin run NAME -- PORT`）。
@@ -58,6 +62,7 @@ cybertrain doctor
 - `cybertrain console` 用 Fluxpinel 在应用之上打开 IRB（[开发环境中的 Ruby 控制台](background-and-operations.md#a-ruby-console-in-development)）。
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` 先生成，再把 `test/` 下的所有测试编译成一个程序（只在有改动时）并运行，只保留参数指定的测试（见[测试应用](testing.md#running-the-tests)）。
 - `cybertrain update [VERSION] [--skip-test]` 把应用迁移到本命令的发布版本：修改 `spin.toml`、`spin.lock`、`Dockerfile` 和 CI 工作流，然后重新锁定并运行测试；`--skip-test` 只做修改，`VERSION` 指定要迁移到的其他发布版本（[升级](upgrading.md#change-the-version)）。
+- `cybertrain importmap pin NAME[@VERSION] [--download]` 从 jsDelivr 把 npm 包 NAME 固定到 `config/importmap.rb`；`--download` 把文件保存为 `vendor/javascript/NAME.js` 并固定它（[导入映射](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` 在任意目录下用锁定版本的 Spinel 运行 `spin`（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
 - `cybertrain secret [--hex]` 打印一个用于 `CYBERTRAIN_SECRET_KEY_BASE` 的新随机密钥；加上 `--hex` 则打印一个用于 `CYBERTRAIN_ENCRYPTION_KEY` 的新密钥。两者都是 64 位十六进制数字。
 - `cybertrain setup [--force] [--fluxpinel]` 把锁定版本的 Spinel 安装到 `~/.cybertrain` 中，除非 `PATH` 上已有该版本的 `spinel`；`--force` 会重新构建 `~/.cybertrain` 下的副本。`--fluxpinel` 还会安装 Spinel 的 Ruby 解释器 Fluxpinel（需要 libffi），`cybertrain console` 由它运行，gen 也由它运行而无需编译（[开发循环](how-it-works.md#the-development-loop)）。
@@ -84,7 +89,7 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 
 有两个环境变量可以覆盖以上所有行为：
 
-- `CYBERTRAIN_HOME` 替代 `~/.cybertrain`（路径中不能有空格、引号、`$` 或 `:`，Spinel 的 Makefile 和 `PATH` 无法处理它们）。
+- `CYBERTRAIN_HOME` 替代 `~/.cybertrain`（路径中不能有空白、引号、反引号、`$`、反斜杠、`:` 或 shell 字符 `; & | < > ( ) * ?`，Spinel 的 Makefile 和 `PATH` 无法处理它们）。
 - `CYBERTRAIN_SPINEL_HOME=PREFIX` 强制使用已有的安装：此时 `cybertrain` 使用 `PREFIX/bin` 中的 `spinel` 和 `spin`（如果 `spinel` 直接位于 `PREFIX` 中，则使用 `PREFIX` 本身中的），如果它们不是该版本，就报错并停止。
 
 第三个变量 `CYBERTRAIN_KEEP_SRC=1` 会保留构建时克隆的 Spinel 源码（`~/.cybertrain/src/spinel-<SPINEL_TAG>/`），而不是在构建后删除它。

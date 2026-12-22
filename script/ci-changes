@@ -27,9 +27,14 @@
 #          mysql-tests job runs it)
 #   false  what on.paths leaves out: site/**, **.md, script/**, .githooks/**,
 #          the root .gitignore and .editorconfig, .devcontainer/**,
+#          .claude/** (skills and settings for Claude Code), bench/**,
+#          spikes/**, playground/** (the Playground image workflow builds and
+#          tests it), .github/ISSUE_TEMPLATE/**, .github/rulesets/**,
+#          .github/codeql/**, .github/dependabot.yml, .github/actionlint.yaml,
 #          .github/workflows/** (in a change that started the workflow
 #          through another file)
-#   true   everything else
+#   true   everything else, and an .rbs file wherever it is (spin passes
+#          every one in the package to Spinel)
 #
 # cruby_preview (the framework's tests and the generator under CRuby, no
 # Spinel): true for cybertrain/**, cybertrain.rb, test/**, spin.toml and
@@ -109,9 +114,9 @@
 # CLI (exe/**, cybertrain/cli/**, the gem cybertrain.gemspec builds), the
 # generators and their templates, against the pins (spin.toml,
 # cybertrain/version.rb, ci.yml's SPINEL_TAG) and the toolchain's action,
-# so all of that stays in. What it leaves out, each shown unread by every
-# leg (docs/design.md, D34, the status of 2026-11-24, "e2e on a pull
-# request"):
+# so all of that stays in. What it leaves out is what no leg reads, as the
+# end-to-end rule of docs/design.md, D34, states it (what a generated
+# application compiles, runs or serves):
 #
 #   false  test/** but the fixtures the legs copy: the framework's own test
 #          programs, their snapshots, test/support/, test/cruby/ and every
@@ -122,9 +127,7 @@
 #          supervisor, which exe/cybertrain loads for `server` alone)
 #   false  .github/actions/setup-cybertrain/** (the setup-cybertrain job's),
 #          .github/actions/spinel-candidate/** (spinel-candidate.yml's)
-#   false  docs/**, spikes/**, bench/**, playground/** (nothing the CLI or
-#          the framework reads at run time; the Playground image workflow
-#          builds playground/)
+#   false  docs/** (nothing the CLI or the framework reads at run time)
 #   false  script/test-shard, script/test-binaries, and every path
 #          `framework` says false for
 #   true   test/fixtures/auth_04_app/**, test/fixtures/test_app/**,
@@ -137,6 +140,9 @@
 # One path that says true is enough. A path this file does not know says
 # true, and so does one git printed quoted (an unusual character in the
 # name): the jobs run when in doubt.
+#
+# On a pull request the `changes` job first takes out of the list the files
+# whose change is in comments alone (script/code-changes).
 #
 # usage: git diff --name-only BASE HEAD | script/ci-changes
 #        script/ci-changes --self-test    check the rule against known cases
@@ -178,23 +184,29 @@ decide() {
     case "$path" in
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
+      *.rbs) legs=true ;;
       .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb) legs=true ;;
-      site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/*) ;;
+      site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
+        .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
+        .github/dependabot.yml | .github/actionlint.yaml) ;;
       test/fixtures/auth_04_app/* | test/fixtures/test_app/* | test/fixtures/test_app_extra/* | test/fixtures/test_app.expected/*) legs=true ;;
       test/*) ;;
       cybertrain/preview/* | cybertrain/preview.rb | cybertrain/cli/dev_server/* | cybertrain/cli/dev_server.rb) ;;
       .github/actions/setup-cybertrain/* | .github/actions/spinel-candidate/*) ;;
-      docs/* | spikes/* | bench/* | playground/*) ;;
+      docs/*) ;;
       *) legs=true ;;
     esac
     case "$path" in
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
+      *.rbs) framework=true ;;
       .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/test-bundle | script/ci-changes | \
         script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
-      site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/*) ;;
+      site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
+        .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
+        .github/dependabot.yml | .github/actionlint.yaml) ;;
       *) framework=true ;;
     esac
   done
@@ -277,7 +289,14 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true script/spinel_mysql_path.rb
   expect true script/spin_package_path.rb
   expect true cybertrain.gemspec
-  expect true playground/Dockerfile
+  # What no job reads: Claude Code's files, benchmarks, spikes, the
+  # Playground's (its own workflow's), GitHub's settings.
+  expect false .claude/skills/cleanup/SKILL.md .claude/skills/cleanup/workflow.js .claude/skills/cleanup/scripts/check-refs
+  expect false bench/run bench/rails_app/config/routes.rb spikes/rechecks/run.sh
+  expect false playground/Dockerfile playground/smoke.sh
+  expect false .github/ISSUE_TEMPLATE/bug_report.yml .github/dependabot.yml .github/actionlint.yaml .github/codeql/codeql-config.yml .github/rulesets/main.json
+  expect true .claude/skills/cleanup/workflow.js cybertrain/router.rb
+  expect true spikes/a.rbs
   expect true docs/guide/images/a.png
   # Not the API reference's: only docs/api/ is.
   expect true docs/apiary.rb
@@ -420,6 +439,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs false cybertrain/preview/ffi.rb cybertrain/preview.rb
   expect_legs false cybertrain/cli/dev_server.rb cybertrain/cli/dev_server/processes.rb
   expect_legs false .github/actions/setup-cybertrain/action.yml .github/actions/spinel-candidate/action.yml
+  expect_legs false .claude/skills/cleanup/workflow.js .github/dependabot.yml
   expect_legs false spikes/rechecks/run.sh bench/run playground/Dockerfile
   expect_legs false script/test-shard script/test-binaries script/preview-e2e script/preview-parity script/test-cruby
   expect_legs false docs/api/README.md script/api-docs .yardopts script/gate .githooks/pre-commit .github/workflows/pages.yml

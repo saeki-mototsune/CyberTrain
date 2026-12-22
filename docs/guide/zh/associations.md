@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 7614d16ff7805c918084ea172340db3021a6fd31e531aeb68eade5c8a0e8d203
+source_sha256: 50c4c95320ebe07507e4ee58553474c1199bb455ce503991c308f1fd4f5543e9
 ---
 # 关联与继承
 
@@ -38,7 +38,7 @@ end
 # app/models/post.rb
 class Post
   has_many :taggings
-  has_many :tags, through: :taggings                 # 每个 Tagging 的 tag
+  has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
   belongs_to :author
   has_many :co_posts, through: :author, source: :posts
@@ -57,7 +57,7 @@ end
 @post.tags.create(name: "ruby")
 ```
 
-`tag_ids=` 接受 Integer 或 String 并丢弃空值，因此 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` 加上 `permit(tag_ids: [])`，可以通过 `Post.new(post_params)` 或 `update` 保存勾选的标签。对已保存的帖子，`tag_ids=` 和 `<<` 立即写入（在一个事务中）；对新帖子，它们等到保存时在其事务中写入。中间行用一条 DELETE 删除（不运行回调，这是 Rails 对 through 的默认做法），用中间模型的 `save!` 创建（运行回调）。
+`tag_ids=` 接受 Integer 或 String 并丢弃空值，因此 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` 加上 `permit(tag_ids: [])`，可以通过 `Post.new(post_params)` 或 `update` 保存勾选的标签。对已保存的帖子，`tag_ids=` 和 `<<` 立即写入（`tag_ids=` 在一个事务中）；对新帖子，它们等到保存时在其事务中写入。中间行用一条 DELETE 删除（不运行回调，这是 Rails 对 through 的默认做法），用中间模型的 `save!` 创建（运行回调）。
 
 `has_one :author_profile, through: :author, source: :profile` 以同样的方式读取一条记录（through relation 的第一条，没有时为 nil），`includes` 用同样的两次查询预加载它；它不写入。
 
@@ -165,7 +165,7 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 <% end %>
 ```
 
-`includes(*names)`（以及等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序）；`count` 和 `exists?` 仍然查询，串联方法（`where`、`order` 等）会丢弃预加载，照常查询。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。不提供 `eager_load` 和 `joins`。
+`includes(*names)`（以及等同的 `preload`）在加载记录时为每个关联多执行一次查询（`has_many` 或 `has_one` 为 `Comment.where(article_id: ids)`，`belongs_to` 为按 id 查父记录，[through 关联](#through-associations)为两次），所以遍历 `article.comments` 或 `comment.article` 的循环自己不执行查询。没有子记录的记录得到空列表，缺失的父记录为 nil，不再查询。在预加载过的 `has_many` 上，`to_a`、`each`、`first`、`last`、`size` 和 `empty?` 直接从内存作答（子记录按 id 排序）；`count` 和 `exists?` 仍然查询，串联方法（`where`、`order` 等）会丢弃预加载，照常查询。预加载的子记录不会设置其父记录（`comment.article` 会去读取，也可以像下面那样一并预加载）。不提供 `eager_load`（`joins` 可用，见[模型与数据库](models.md)）。
 
 嵌套关联采用 Rails 的 Hash 和 Array 写法，深度不限：
 
