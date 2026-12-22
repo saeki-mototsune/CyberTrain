@@ -529,8 +529,8 @@ mail needs the SMTP settings and, in production, `BLOG_BASE_URL`
 > `password=`, `authenticate` and
 > `User.authenticate_by(email_address:, password:)`. Passwords are hashed by
 > `Cybertrain::Password`, PBKDF2-HMAC-SHA256 in Ruby, 100,000 iterations by
-> default (about 0.2 s compiled): bcrypt would need a C library the binary
-> links. Raise the cost with `Cybertrain::Password.iterations = 600_000` in
+> default (about 0.2 s compiled): a bcrypt digest a Rails application
+> wrote is verified too, but none is written. Raise the cost with `Cybertrain::Password.iterations = 600_000` in
 > `config/app.rb`; `User#authenticate` rehashes each user as they sign in.
 
 ### Update the tests
