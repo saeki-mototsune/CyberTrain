@@ -83,7 +83,12 @@ module Cybertrain
     # rule 64), seeded and emptied (rule 9).
     WATCHES = Array.new(0) { FeedWatch.new("") }
 
-    # Held while the supervisor starts, stops, and decides a restart.
+    # Names of feeds removed since the last pass ({Background.forget_feed}),
+    # guarded by SUPERVISOR_LOCK.
+    FORGOTTEN = Array.new(0) { "" }
+
+    # Held while the supervisor starts, stops, and decides a restart, and
+    # for FORGOTTEN.
     SUPERVISOR_LOCK = Mutex.new
 
     # How long stop_supervisor! waits for the supervisor thread.
@@ -210,8 +215,38 @@ module Cybertrain
     # @api private
     def self.reset_supervisor!
       WATCHES.clear
+      FORGOTTEN.clear
       @next_publish_at = -1
       @feeds_failed = false
+      nil
+    end
+
+    # Forgets the deaths of the feed `name`, which was removed
+    # ({WebSocket.unsubscribe}): a new feed of that name starts with no
+    # pending restart and an empty window. Only the supervisor touches
+    # WATCHES, so the next pass does it.
+    # @param name [String]
+    # @return [nil]
+    # @api private
+    def self.forget_feed(name)
+      SUPERVISOR_LOCK.synchronize { FORGOTTEN << name unless FORGOTTEN.include?(name) }
+      nil
+    end
+
+    # Deletes the watches of the feeds in FORGOTTEN, and empties it.
+    def self.drop_forgotten
+      names = Array.new(0) { "" }
+      SUPERVISOR_LOCK.synchronize do
+        FORGOTTEN.each { |name| names << name }
+        FORGOTTEN.clear
+      end
+      return nil if names.empty?
+
+      i = WATCHES.size - 1
+      while i >= 0
+        WATCHES.delete_at(i) if names.include?(WATCHES[i].watch_name)
+        i -= 1
+      end
       nil
     end
 
@@ -229,6 +264,7 @@ module Cybertrain
     # @return [nil]
     # @api private
     def self.supervise_pass(config, now, mono, generation = 0)
+      drop_forgotten
       i = 0
       while i < SERVICES.size
         service = SERVICES[i]

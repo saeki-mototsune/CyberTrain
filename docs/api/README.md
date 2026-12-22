@@ -53,7 +53,7 @@ with two names, and its `name` answers the real one
 | `config/routes.rb` | {Cybertrain::Routes.draw}, {Cybertrain::Gen::Mapper} (`resources`, `resource`, `get` ...) |
 | `article_path(@article)` | {Gen::UrlHelpers} (generated), {Cybertrain.url_root} |
 | `db/migrate/*.rb` | {Cybertrain::Migration::Base}, {Cybertrain::Schema::TableDef} |
-| `Cybertrain::WebSocket.subscribe("trades", url).on_open { ... }.on_message { ... }` in `config/app.rb` | {Cybertrain::WebSocket} (`require "cybertrain/websocket"`): {Cybertrain::WebSocket.subscribe}, {Cybertrain::WebSocket::Subscription}, {Cybertrain::WebSocket::Connection}, {Cybertrain::WebSocket.feed_status}; one connection: {Cybertrain::WebSocket::Client}; {Cybertrain::Background} |
+| `Cybertrain::WebSocket.subscribe("trades", url).on_open { ... }.on_message { ... }` in `config/app.rb` | {Cybertrain::WebSocket} (`require "cybertrain/websocket"`): {Cybertrain::WebSocket.subscribe}, {Cybertrain::WebSocket::Subscription}, {Cybertrain::WebSocket::Connection}, {Cybertrain::WebSocket.feed_status}; while it runs: {Cybertrain::WebSocket.start_feed}, {Cybertrain::WebSocket.unsubscribe}; one connection: {Cybertrain::WebSocket::Client}; {Cybertrain::Background} |
 | `config/app.rb` | {Cybertrain.configure}, {Cybertrain::Config} |
 | `exit(Cybertrain::Main.run(...))` in `bin/<app>.rb` | {Cybertrain::Main.run} |
 | `task :admin, [:email] do \|t, args\| ... end` in `lib/tasks/*.rake`, `Cybertrain::Tasks.invoke("user:admin", [email])` in a test | {Cybertrain::Tasks.invoke}, {Cybertrain::Tasks::Task}, {Cybertrain::Tasks::Arguments} |

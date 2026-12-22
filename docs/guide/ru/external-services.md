@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: f0961c999da0f39f4b78742dcd8e44ad4e9f4964a6db42dc9f97bf71143c9644
+source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -308,10 +308,31 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   подключённой базы данных каждый процесс, запускающий потоки, запускает их
   все. Отключайте потоки через `CYBERTRAIN_WORKER=0` в процессе, который не
   должен их запускать.
-  `subscribe` нужно вызвать до запуска сервера; добавлять или удалять поток
-  во время работы нельзя. Имя уникально (`ArgumentError`), а поток без
+  Имя уникально (`ArgumentError`), а поток, зарегистрированный при запуске без
   `on_message` срывает запуск до того, как занят порт
   (`error: WebSocket subscription "trades" has no on_message`, код выхода 1).
+- **Добавление и удаление во время работы.** Из запроса, задания или обратного
+  вызова потока, в процессе, где потоки работают:
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` запускает поток, на который подписались после запуска сервера.
+  Он возвращает `false` и ничего не запускает, если поток уже запущен или
+  потоки в этом процессе не работают (`CYBERTRAIN_WORKER=0`, задача Rake, тест до
+  `start!`), и бросает `ArgumentError` для неизвестного имени или потока без
+  `on_message`. `unsubscribe` закрывает соединение (1000), ждёт поток
+  выполнения не более 2 секунд, передаёт аренду ожидающему процессу, удаляет
+  строку состояния и освобождает имя; если потока с таким именем нет, он
+  возвращает `false`. Вызванный в собственном обратном вызове потока, он
+  возвращается сразу, а поток завершается после этого вызова. Не вызывайте его
+  внутри транзакции базы данных. Оба меняют только этот процесс: чтобы добавить
+  или удалить поток везде, вызовите их в каждом процессе, где работают потоки
+  (например, из `on_tick`, который читает список потоков из таблицы).
 - **Параметры.** `headers:` (дополнительные заголовки рукопожатия), `timeout:`
   (5 секунд на каждое ожидание при подключении и на каждую запись),
   `max_message:` (1 МиБ; более крупное сообщение закрывает соединение с кодом
@@ -375,13 +396,14 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   | Когда | Уровень | Строка |
   | --- | --- | --- |
   | запуск | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | удаление | INFO | `WebSocket removed: trades` |
   | подключение | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | отключение | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | тишина | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
   | блок возбудил исключение | ERROR | `WebSocket "trades" on_message failed: KeyError: ...` (или `on_open`) |
 
   Путь и строка запроса никогда не пишутся в лог и не попадают в сообщения об
-  ошибках: в них часто содержится токен. Все строки, кроме первой, пишутся
+  ошибках: в них часто содержится токен. Все строки, кроме двух первых, пишутся
   в потоке фида и несут тег `[feed:trades]`; блок, который бросил
   исключение, завершение потока и отказ процесса `feeds` также попадают в
   [отчёты об ошибках](logs-and-errors.md#error-reporting).

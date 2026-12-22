@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: d6b20eb53f9628ec0de159b16c3edd9036d8bb4d57fde5c68477aeda83d85fc8
+source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
 ---
 # 实时：推送到浏览器的流
 
@@ -247,7 +247,8 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
 <!-- list: points -->
 - 每一行只以订阅的名称为键。每个订阅每次只由一个进程运行，即租约 `feed:<name>` 的持有者；其他进程既不连接也不写这一行，只是等待，持有者死掉时大约 35 秒内（干净地停止时立即）会有一个进程接手。
 - 被干净地停止的 `feeds` 进程（TERM 或 INT：一次部署、一次缩容）会删除它写入的行，所以你有意停止的角色不再被计入。崩溃的进程，或在订阅反复死掉之后退出的进程，会留下这些行让它们过期，而这正是 `/up` 要报告的。
-- 你删除或改名的订阅会留下它的行，`/up` 会忽略它，`feeds status` 会把它标记为 `(not registered)`；你可以随时删除它（`./<app> dbconsole`，然后 `DELETE FROM cybertrain_feeds WHERE name = 'trades';`）。
+- 应用运行期间添加的订阅（`start_feed`），也会被注册了同一名称的 `server` 进程检查：只需 `subscribe`，不必 `start_feed`。在其他进程中，`/up` 会忽略它的行，`feeds status` 会把它标记为 `(not registered)`。`unsubscribe` 会删除其进程写入的行。
+- 你从代码中删除或改名的订阅会留下它的行，`/up` 会忽略它，`feeds status` 会把它标记为 `(not registered)`；你可以随时删除它（`./<app> dbconsole`，然后 `DELETE FROM cybertrain_feeds WHERE name = 'trades';`）。
 - `status` 不能用作订阅名称：`subscribe("status", ...)` 会抛出 ArgumentError，因为 `./<app> feeds status` 会打印这张表。
 - `/up` 不会重启任何东西。Kamal 只在部署期间为 web 角色轮询它，而 Docker 在进程退出时重启容器，`feeds` 进程在订阅反复死掉之后就会退出；请给这个角色设置重启策略（[进程角色](background-and-operations.md#process-roles)）。
 

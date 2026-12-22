@@ -435,8 +435,13 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
   deletes the rows it wrote, so a role you stop on purpose stops counting.
   One that crashed, or exited after repeated feed deaths, leaves them to go
   stale, which is what `/up` is there to report.
-- A feed you remove or rename leaves its row, which `/up` ignores and
-  `feeds status` marks `(not registered)`; delete it when you like
+- A feed added while the application runs (`start_feed`) is checked by the
+  `server` processes that subscribe its name too: `subscribe` without
+  `start_feed` is enough. In the others `/up` ignores its row, and `feeds
+  status` marks it `(not registered)`. `unsubscribe` deletes the row its
+  process wrote.
+- A feed you remove from the code or rename leaves its row, which `/up`
+  ignores and `feeds status` marks `(not registered)`; delete it when you like
   (`./<app> dbconsole`, then `DELETE FROM cybertrain_feeds WHERE name =
   'trades';`).
 - `status` is not a feed name: `subscribe("status", ...)` raises

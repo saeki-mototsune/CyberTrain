@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: d6b20eb53f9628ec0de159b16c3edd9036d8bb4d57fde5c68477aeda83d85fc8
+source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -464,7 +464,12 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
   qu’il a écrites, si bien qu’un rôle arrêté exprès ne compte plus. Un
   processus qui a planté, ou qui s’est terminé après des morts répétées
   d’un flux, les laisse se périmer, et c’est ce que `/up` doit signaler.
-- Un flux que vous supprimez ou renommez laisse sa ligne, que `/up` ignore
+- Un flux ajouté pendant que l’application tourne (`start_feed`) est aussi
+  vérifié par les processus `server` qui s’abonnent à son nom&nbsp;:
+  `subscribe` sans `start_feed` suffit. Dans les autres, `/up` ignore sa ligne et
+  `feeds status` la marque `(not registered)`. `unsubscribe` supprime la ligne
+  que son processus a écrite.
+- Un flux que vous supprimez du code ou renommez laisse sa ligne, que `/up` ignore
   et que `feeds status` marque `(not registered)`&nbsp;; supprimez-la quand
   vous voulez (`./<app> dbconsole`, puis `DELETE FROM cybertrain_feeds WHERE
   name = 'trades';`).

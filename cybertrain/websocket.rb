@@ -48,10 +48,11 @@
 # A SQLite read in `on_message` holds the worker while its rows after the
 # first are read (as a Scheduler task's does), and messages are handled one
 # at a time: keep the work per message small, or collect messages in memory
-# and write them from a Scheduler task. Not built: adding or removing
-# subscriptions while the feeds run (subscribe before the server starts), and
-# sending from outside the callbacks (the Connection they receive is valid
-# only during the call).
+# and write them from a Scheduler task. A feed is added while the feeds
+# run with {WebSocket.subscribe} and {WebSocket.start_feed}, and removed with
+# {WebSocket.unsubscribe}, each in this process only (docs/design.md D198).
+# Not built: sending from outside the callbacks (the Connection they receive
+# is valid only during the call).
 require "json"
 require "cybertrain/logger"
 require "cybertrain/config"
@@ -172,7 +173,8 @@ module Cybertrain
                   :sub_ping_interval, :sub_stale_after, :sub_allow_private,
                   :sub_open_block, :sub_message_block, :sub_thread, :sub_tick_block, :sub_tick_seconds
 
-      def initialize(name, url, target, headers, timeout, max_message, ping_interval, stale_after, allow_private)
+      def initialize(name, url, target, headers, timeout, max_message, ping_interval, stale_after, allow_private,
+                     lease_mark = "")
         @sub_name = name
         @sub_url = url
         @sub_target = target
@@ -201,7 +203,7 @@ module Cybertrain
         @reconnects = 0
         @sessions = 0
         # Epoch seconds of the last message or pong, 0 for none; when
-        # start! started the feed, 0 when it did not; how many times the
+        # start! or start_feed started the feed, 0 when it did not; how many times the
         # supervisor started its thread again.
         @last_activity_at = 0
         @started_at = 0
@@ -216,6 +218,30 @@ module Cybertrain
         @lease_held = false
         @lease_next = 0.0
         @standby = false
+        # What tells this subscription's lease holder from that of an
+        # earlier one of the same name: "" until this process removed a
+        # subscription, then "#1", "#2", ... (D198).
+        @lease_mark = lease_mark
+        # Set once by WebSocket.unsubscribe: this feed's own stop signal,
+        # beside the generation. Guarded by LOCK. The object is not used
+        # again: a new subscription of the name is a new object.
+        @removed = false
+      end
+
+      def sub_lease_mark
+        @lease_mark
+      end
+
+      # Whether {WebSocket.unsubscribe} removed the subscription.
+      def sub_removed?
+        removed = false
+        LOCK.synchronize { removed = @removed }
+        removed
+      end
+
+      def sub_removed!
+        LOCK.synchronize { @removed = true }
+        nil
       end
 
       def sub_lease_held
@@ -267,7 +293,8 @@ module Cybertrain
       # Sets the block called with each message: `|conn, data|`, a
       # {Connection} and the bytes (those of a text message are valid
       # UTF-8: a server that sends others is disconnected with close 1007,
-      # and the feed reconnects). Required before {WebSocket.start!}.
+      # and the feed reconnects). Required before
+      # {WebSocket.start!} and {WebSocket.start_feed}.
       # @return [Subscription] self
       # @api public
       def on_message(&block)
@@ -377,7 +404,7 @@ module Cybertrain
         last
       end
 
-      # Epoch seconds of when start! started this feed, 0 when the feeds
+      # Epoch seconds of when start! or start_feed started this feed, 0 when the feeds
       # that run (or ran last) do not include it.
       def sub_started_at
         at = 0
@@ -456,6 +483,13 @@ module Cybertrain
     # Guards each Subscription's status fields.
     LOCK = Mutex.new
 
+    # Guards SUBSCRIPTIONS, @running with @generation, and the decision to
+    # start a feed's thread (so a feed never gets two). Held for a lookup,
+    # a change or a Thread.new, never during a join, a database call or a
+    # callback: everything that walks the feeds walks a copy
+    # ({subscriptions_now}). LOCK may be taken inside it, not the reverse.
+    REGISTRY_LOCK = Mutex.new
+
     # A connection that lasted this long resets the retry delay to 1 s.
     STEADY_SECONDS = 60.0
 
@@ -475,10 +509,15 @@ module Cybertrain
     @process_label = ""
     # The feeds' lease ttl (feed_lease_ttl=).
     @feed_lease_ttl = 30
+    # How many subscriptions this process has removed (Subscription's
+    # lease mark).
+    @removals = 0
 
-    # Registers a feed to keep connected while the server runs. Register
-    # before the server starts; give it {Subscription#on_message} (and
-    # usually {Subscription#on_open}).
+    # Registers a feed to keep connected while the server runs. Give it
+    # {Subscription#on_message} (and usually {Subscription#on_open}). One
+    # registered before the server starts is started with it; one
+    # registered later, once its callbacks are set, by
+    # {WebSocket.start_feed}.
     # @example
     #   Cybertrain::WebSocket.subscribe("trades", "wss://feed.example.com/v1")
     #     .on_open { |conn| conn.send_text("{\"op\":\"subscribe\"}") }
@@ -520,15 +559,207 @@ module Cybertrain
 
       # The headers are checked now, not at every connect.
       Client.handshake_head(target, "", headers)
+      added = false
       sub = Subscription.new(label, url.to_s, target, headers, timeout.to_f, max_message.to_i, ping, stale,
-                             allow_private == true)
-      SUBSCRIPTIONS << sub
+                             allow_private == true, subscription_mark)
+      REGISTRY_LOCK.synchronize do
+        if index_unlocked(label) < 0
+          SUBSCRIPTIONS << sub
+          added = true
+        end
+      end
+      # Another thread took the name since the check above.
+      raise ArgumentError, "WebSocket.subscribe #{label.inspect}: already registered" unless added
+
       sub
     end
 
+    # Starts the registered feed named `name` now, in a process whose
+    # feeds run: what follows a {WebSocket.subscribe} made after
+    # {WebSocket.start!}, once the callbacks are set. The supervisor then
+    # restarts it and publishes its status as it does the others'. In a
+    # `./<app> feeds NAME...` process it also starts a feed that was not
+    # named. Other processes are not told: each one starts its own.
+    # @example
+    #   Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+    #   Cybertrain::WebSocket.start_feed("quotes")
+    # @param name [String]
+    # @return [Boolean] true when it started the feed's thread; false when
+    #   the feed was started already, or the feeds do not run here
+    #   (`CYBERTRAIN_WORKER=0`, a task, before {WebSocket.start!}, which
+    #   then starts it, or after {WebSocket.stop!})
+    # @raise [ArgumentError] when no feed has that name, or it has no
+    #   on_message
+    # @api public
+    def self.start_feed(name)
+      label = name.to_s
+      found = subscriptions_named(label)
+      raise ArgumentError, "WebSocket.start_feed: no subscription named #{label.inspect}" if found.empty?
+
+      sub = found[0]
+      if sub.sub_message_block.nil?
+        raise ArgumentError, "WebSocket.start_feed: WebSocket subscription #{label.inspect} has no on_message"
+      end
+      return false unless @running
+
+      started_at = SharedClock.shared_seconds
+      started = false
+      REGISTRY_LOCK.synchronize do
+        if @running && sub.sub_started_at == 0 && !sub.sub_removed?
+          launch_feed(sub, started_at)
+          started = true
+        end
+      end
+      started
+    end
+
+    # Logs the start and spawns the feed's thread; under REGISTRY_LOCK.
+    def self.launch_feed(sub, started_at)
+      Cybertrain.logger.info("WebSocket started: #{sub.sub_name} (#{sub.sub_origin})")
+      sub.sub_started!(started_at)
+      sub.sub_thread!(spawn_feed(sub, @generation))
+      nil
+    end
+
+    # Removes the feed named `name` from this process: its thread is asked
+    # to end (a connected feed sends close 1000) and waited for, at most
+    # 2 s as in {WebSocket.stop!}; its lease is handed back, so a standby
+    # in another process takes the feed over, its status row (if this
+    # process wrote it) is deleted, and the name can be subscribed again.
+    #
+    # It may be called from a request, a job, or a feed's callback. In the
+    # feed's own callback it returns at once, and the feed ends when that
+    # callback returns. A callback still running after the 2 s finishes on
+    # its own, and the lease is handed back then; a new subscription of the
+    # same name waits for it (when a database is connected). Do not call it
+    # inside a database transaction: the lease and the row are database
+    # rows, and the feed's thread needs the database to end.
+    #
+    # Other processes keep their subscriptions of that name: to end a feed
+    # everywhere, unsubscribe in each process that runs feeds.
+    # @param name [String]
+    # @return [Boolean] true when it removed the feed, false when no feed
+    #   has that name (so two calls at once are safe)
+    # @api public
+    def self.unsubscribe(name)
+      label = name.to_s
+      found = remove_subscription(label)
+      return false if found.empty?
+
+      sub = found[0]
+      Cybertrain.logger.info("WebSocket removed: #{label}")
+      Background.forget_feed(label)
+      thread = sub.sub_thread
+      unless thread.nil?
+        # From one of its own callbacks: run_feed retires the feed once the
+        # callback has returned.
+        return true if Thread.current.equal?(thread)
+
+        join_feed(thread, STOP_JOIN_SECONDS)
+      end
+      sub.sub_disconnected!
+      # A thread that still runs hands the lease back itself.
+      feed_lease_release(sub) unless sub_alive?(sub)
+      feed_status_forget(sub)
+      true
+    end
+
+    # Takes the subscription named `name` out of the registry and marks it
+    # removed; it alone in an Array, or an empty one.
+    def self.remove_subscription(name)
+      out = no_subscriptions
+      REGISTRY_LOCK.synchronize do
+        i = index_unlocked(name)
+        if i >= 0
+          sub = SUBSCRIPTIONS[i]
+          sub.sub_removed!
+          SUBSCRIPTIONS.delete_at(i)
+          @removals += 1
+          out << sub
+        end
+      end
+      out
+    end
+
+    # What a feed that was removed leaves behind, given back by its own
+    # thread as it ends: the lease and the status row. Nothing for a feed
+    # that was not removed.
+    def self.feed_retire(sub)
+      return nil unless sub.sub_removed?
+
+      feed_lease_release(sub)
+      feed_status_forget(sub)
+      nil
+    end
+
+    # Deletes the removed feed's status row, if this process wrote it;
+    # not when a new subscription of the name runs, whose row it now is.
+    # The rescue in a plain method (NOTES rules 32/45).
+    def self.feed_status_forget(sub)
+      return nil if sub.sub_started_at == 0
+
+      current = subscriptions_named(sub.sub_name)
+      return nil if !current.empty? && current[0].sub_started_at > 0
+
+      process = status_process
+      i = 0
+      while i < STATUS_WRITERS.size
+        STATUS_WRITERS[i].status_forget(sub.sub_name, process)
+        i += 1
+      end
+      nil
+    rescue StandardError => e
+      Cybertrain.logger.warn("WebSocket #{sub.sub_name.inspect} status row: #{e.class.name}: #{e.message}")
+      nil
+    end
+
+    # The lease mark of a subscription made now.
+    def self.subscription_mark
+      removals = 0
+      REGISTRY_LOCK.synchronize { removals = @removals }
+      removals == 0 ? "" : "##{removals}"
+    end
+
+    # A typed empty list (NOTES rule 9).
+    def self.no_subscriptions
+      Array.new(0) { SUBSCRIPTIONS[0] }
+    end
+
+    # The registered subscriptions as they are now, in a new Array: what
+    # to iterate while other threads subscribe and unsubscribe.
+    def self.subscriptions_now
+      out = no_subscriptions
+      REGISTRY_LOCK.synchronize do
+        i = 0
+        while i < SUBSCRIPTIONS.size
+          out << SUBSCRIPTIONS[i]
+          i += 1
+        end
+      end
+      out
+    end
+
+    # The subscription named `name` alone in an Array, or an empty one.
+    def self.subscriptions_named(name)
+      out = no_subscriptions
+      REGISTRY_LOCK.synchronize do
+        i = index_unlocked(name)
+        out << SUBSCRIPTIONS[i] if i >= 0
+      end
+      out
+    end
+
     # The index of the subscription named name, -1 when none (NOTES rules
-    # 11/56).
+    # 11/56). Another thread's subscribe or unsubscribe can move it: to use
+    # the subscription, take {subscriptions_named}.
     def self.subscription_index(name)
+      at = -1
+      REGISTRY_LOCK.synchronize { at = index_unlocked(name) }
+      at
+    end
+
+    # subscription_index, under REGISTRY_LOCK.
+    def self.index_unlocked(name)
       i = 0
       while i < SUBSCRIPTIONS.size
         return i if SUBSCRIPTIONS[i].sub_name == name
@@ -544,10 +775,10 @@ module Cybertrain
     # @raise [ArgumentError] when no feed has that name
     # @api public
     def self.feed_status(name)
-      i = subscription_index(name.to_s)
-      raise ArgumentError, "WebSocket.feed_status: no subscription named #{name.to_s.inspect}" if i < 0
+      found = subscriptions_named(name.to_s)
+      raise ArgumentError, "WebSocket.feed_status: no subscription named #{name.to_s.inspect}" if found.empty?
 
-      sub = SUBSCRIPTIONS[i]
+      sub = found[0]
       Status.new(sub.sub_connected?, sub.sub_last_message_at, sub.sub_reconnects, sub.sub_restarts, sub_alive?(sub))
     end
 
@@ -557,10 +788,17 @@ module Cybertrain
     # @raise [ArgumentError] when no feed has that name
     # @api public
     def self.thread_alive?(name)
-      i = subscription_index(name.to_s)
-      raise ArgumentError, "WebSocket.thread_alive?: no subscription named #{name.to_s.inspect}" if i < 0
+      found = subscriptions_named(name.to_s)
+      raise ArgumentError, "WebSocket.thread_alive?: no subscription named #{name.to_s.inspect}" if found.empty?
 
-      sub_alive?(SUBSCRIPTIONS[i])
+      sub_alive?(found[0])
+    end
+
+    # {Status#restarts} for the supervisor: 0 when the feed was removed
+    # since it looked.
+    def self.feed_restarts(name)
+      found = subscriptions_named(name)
+      found.empty? ? 0 : found[0].sub_restarts
     end
 
     def self.sub_alive?(sub)
@@ -568,17 +806,19 @@ module Cybertrain
       !thread.nil? && thread.alive?
     end
 
-    # The names of the feeds {WebSocket.start!} started whose thread has
-    # ended while the feeds run, for the supervisor to restart.
+    # The names of the feeds {WebSocket.start!} or {WebSocket.start_feed}
+    # started whose thread has ended while the feeds run, for the
+    # supervisor to restart.
     # @return [Array<String>]
     # @api public
     def self.dead_feeds
       out = Array.new(0) { "" }
       return out unless @running
 
+      subs = subscriptions_now
       i = 0
-      while i < SUBSCRIPTIONS.size
-        sub = SUBSCRIPTIONS[i]
+      while i < subs.size
+        sub = subs[i]
         out << sub.sub_name if sub.sub_started_at > 0 && !sub_alive?(sub)
         i += 1
       end
@@ -586,26 +826,31 @@ module Cybertrain
     end
 
     # Starts the feed named `name` again on a new thread, when the feeds
-    # run, it is one of those {WebSocket.start!} started and its thread
-    # has ended; counts it in {Status#restarts}. The supervisor calls it.
+    # run, it was started ({WebSocket.start!}, {WebSocket.start_feed}) and
+    # its thread has ended; counts it in {Status#restarts}. The supervisor
+    # calls it.
     # @param name [String]
     # @return [Boolean] true when it started a thread
     # @api public
     def self.restart_feed(name)
-      i = subscription_index(name.to_s)
-      return false if i < 0 || !@running
+      found = subscriptions_named(name.to_s)
+      return false if found.empty?
 
-      sub = SUBSCRIPTIONS[i]
-      return false if sub.sub_started_at == 0 || sub_alive?(sub)
-
-      sub.sub_disconnected!
-      count = sub.sub_restarted!
-      Cybertrain.logger.info("WebSocket restarted: #{sub.sub_name} (restart #{count})")
-      sub.sub_thread!(spawn_feed(sub, @generation))
-      true
+      sub = found[0]
+      restarted = false
+      REGISTRY_LOCK.synchronize do
+        if @running && sub.sub_started_at > 0 && !sub.sub_removed? && !sub_alive?(sub)
+          sub.sub_disconnected!
+          count = sub.sub_restarted!
+          Cybertrain.logger.info("WebSocket restarted: #{sub.sub_name} (restart #{count})")
+          sub.sub_thread!(spawn_feed(sub, @generation))
+          restarted = true
+        end
+      end
+      restarted
     end
 
-    # Writes one status row per feed {WebSocket.start!} started, with
+    # Writes one status row per started feed, with
     # `updated_at` = `now`, through the registered {StatusWriter}s (in an
     # application, the `cybertrain_feeds` row of {FeedTable}, when a
     # database is connected); nothing when the feeds do not run. The
@@ -619,11 +864,12 @@ module Cybertrain
 
       process = status_process
       written = 0
+      subs = subscriptions_now
       i = 0
-      while i < SUBSCRIPTIONS.size
-        sub = SUBSCRIPTIONS[i]
+      while i < subs.size
+        sub = subs[i]
         started_at = sub.sub_started_at
-        if started_at > 0 && !sub.sub_standby?
+        if started_at > 0 && !sub.sub_standby? && !sub.sub_removed?
           connected = sub_alive?(sub) && sub.sub_connected?
           last_activity_at = sub.sub_last_activity_at
           restarts = sub.sub_restarts
@@ -634,6 +880,9 @@ module Cybertrain
             written += 1 if wrote
             j += 1
           end
+          # Removed while its row was written: unsubscribe's delete may
+          # have come before the write.
+          feed_status_forget(sub) if sub.sub_removed?
         end
         i += 1
       end
@@ -675,9 +924,10 @@ module Cybertrain
     # @return [String] "" when every subscription has on_message
     # @api public
     def self.subscriptions_problem
+      subs = subscriptions_now
       i = 0
-      while i < SUBSCRIPTIONS.size
-        sub = SUBSCRIPTIONS[i]
+      while i < subs.size
+        sub = subs[i]
         return "WebSocket subscription #{sub.sub_name.inspect} has no on_message" if sub.sub_message_block.nil?
 
         i += 1
@@ -690,7 +940,12 @@ module Cybertrain
     # @api public
     def self.feed_names
       out = Array.new(0) { "" }
-      SUBSCRIPTIONS.each { |sub| out << sub.sub_name }
+      subs = subscriptions_now
+      i = 0
+      while i < subs.size
+        out << subs[i].sub_name
+        i += 1
+      end
       out
     end
 
@@ -705,8 +960,10 @@ module Cybertrain
     end
 
     # Starts one thread per subscription (only those named in `only`, when
-    # it is not empty), unless {Config#worker} is off, nothing is
-    # subscribed or the feeds already run. Application#serve calls it
+    # it is not empty), unless {Config#worker} is off or the feeds already
+    # run. With nothing subscribed it starts no thread, but the feeds count
+    # as running ({WebSocket.running?}), so {WebSocket.start_feed} can add
+    # the first one. Application#serve calls it
     # (through the Background service) with every subscription; `./<app>
     # feeds NAME...` with the named ones.
     # @param config [Config]
@@ -721,7 +978,6 @@ module Cybertrain
         Cybertrain.logger.info("Background worker off (CYBERTRAIN_WORKER=0): WebSocket subscriptions run elsewhere")
         return false
       end
-      return false if SUBSCRIPTIONS.empty?
 
       problem = subscriptions_problem
       raise ArgumentError, "WebSocket.start!: #{problem}" unless problem.empty?
@@ -730,23 +986,28 @@ module Cybertrain
 
       # spikes/NOTES.md rule 22: before the first Thread.new.
       ENV["SPINEL_WORKERS"] = "1" unless ENV["SPINEL_WORKERS"]
-      @running = true
-      @generation += 1
-      generation = @generation
       started_at = SharedClock.shared_seconds
-      i = 0
-      while i < SUBSCRIPTIONS.size
-        sub = SUBSCRIPTIONS[i]
-        if only.empty? || only.include?(sub.sub_name)
-          Cybertrain.logger.info("WebSocket started: #{sub.sub_name} (#{sub.sub_origin})")
-          sub.sub_started!(started_at)
-          sub.sub_thread!(spawn_feed(sub, generation))
-        else
-          sub.sub_started!(0)
+      started = 0
+      REGISTRY_LOCK.synchronize do
+        unless @running
+          @running = true
+          @generation += 1
+          i = 0
+          while i < SUBSCRIPTIONS.size
+            sub = SUBSCRIPTIONS[i]
+            # One subscribed by another thread since the checks above may
+            # not have its on_message yet: start_feed starts it.
+            if (only.empty? || only.include?(sub.sub_name)) && !sub.sub_message_block.nil?
+              launch_feed(sub, started_at)
+              started += 1
+            else
+              sub.sub_started!(0)
+            end
+            i += 1
+          end
         end
-        i += 1
       end
-      true
+      started > 0
     end
 
     # Asks every feed to end and waits for them, at most 2 s in all: a
@@ -757,20 +1018,25 @@ module Cybertrain
     # @return [nil]
     # @api public
     def self.stop!
-      return nil unless @running
+      was_running = false
+      REGISTRY_LOCK.synchronize do
+        was_running = @running
+        @running = false
+      end
+      return nil unless was_running
 
-      @running = false
       ends_at = Net::Timer.now + STOP_JOIN_SECONDS
+      subs = subscriptions_now
       i = 0
-      while i < SUBSCRIPTIONS.size
-        thread = SUBSCRIPTIONS[i].sub_thread
+      while i < subs.size
+        thread = subs[i].sub_thread
         left = ends_at - Net::Timer.now
         join_feed(thread, left) if !thread.nil? && left > 0.0
         i += 1
       end
       i = 0
-      while i < SUBSCRIPTIONS.size
-        SUBSCRIPTIONS[i].sub_disconnected!
+      while i < subs.size
+        subs[i].sub_disconnected!
         i += 1
       end
       nil
@@ -826,8 +1092,10 @@ module Cybertrain
 
     # ---- the feed threads ---------------------------------------------------
 
-    def self.feed_live?(generation)
-      @running && @generation == generation
+    # Whether the feed's loop goes on: its start! is the current one and
+    # the feed was not removed.
+    def self.feed_live?(sub, generation)
+      @running && @generation == generation && !sub.sub_removed?
     end
 
     # Through a method, as Scheduler.spawn_loop does: the closure captures
@@ -854,6 +1122,7 @@ module Cybertrain
       Cybertrain.logger.error("WebSocket #{sub.sub_name.inspect} thread ended: #{e.class.name}: #{e.message}")
       Cybertrain.error.report_unhandled(e, feed_where(sub), ErrorReporter::NO_CONTEXT)
       sub.sub_drop_client
+      feed_retire(sub)
       nil
     end
 
@@ -878,7 +1147,7 @@ module Cybertrain
     def self.run_feed(sub, generation)
       sub.sub_tick_start!(Net::Timer.now)
       attempt = 0
-      while feed_live?(generation)
+      while feed_live?(sub, generation)
         break unless feed_lease_wait(sub, generation)
 
         failure = feed_session(sub, generation)
@@ -891,7 +1160,7 @@ module Cybertrain
         # After a stop! the state is marked disconnected, but a thread
         # left from before a stop! and a new start! leaves it to the new
         # generation's thread.
-        unless feed_live?(generation)
+        unless feed_live?(sub, generation)
           sub.sub_disconnected! if @generation == generation
           break
         end
@@ -910,6 +1179,7 @@ module Cybertrain
       # A thread left from before a stop! and a new start! leaves the
       # lease to the new generation's thread (the holder is the same).
       feed_lease_release(sub) if !@running || @generation == generation
+      feed_retire(sub)
       nil
     end
 
@@ -937,16 +1207,26 @@ module Cybertrain
       "feed:#{sub.sub_name}"
     end
 
+    # Who the lease says holds it: this process, and the subscription's
+    # mark when an earlier one was removed, so that a removed feed whose
+    # thread is still ending and a new one of its name exclude each other
+    # as two processes do (D198).
+    def self.feed_lease_self(sub)
+      "#{status_process}#{sub.sub_lease_mark}"
+    end
+
     # Takes the feed's lease, or waits for it while another process holds
     # it (standby: no connection, no on_tick, no status row), trying every
     # FEED_STANDBY_RETRY seconds. True once this process holds it, at once
     # when it already does or no database is connected (a feed without one
-    # runs as before); false when stop! came first.
+    # runs as before); false when stop! or unsubscribe came first. A
+    # subscription made after a removal tries every second: the holder may
+    # be the removed one, about to end.
     def self.feed_lease_wait(sub, generation)
       return true if sub.sub_lease_held
 
       name = sub.sub_name
-      while feed_live?(generation)
+      while feed_live?(sub, generation)
         got = feed_lease_take(sub)
         if got == 1
           sub.sub_lease_held!(true)
@@ -961,7 +1241,7 @@ module Cybertrain
           sub.sub_standby!(true)
           Cybertrain.logger.info("WebSocket #{name.inspect} standby: #{feed_lease_holder(sub)} runs this feed")
         end
-        standby_sleep(FEED_STANDBY_RETRY, generation)
+        standby_sleep(sub, sub.sub_lease_mark.empty? ? FEED_STANDBY_RETRY : 1.0, generation)
       end
       false
     end
@@ -990,7 +1270,8 @@ module Cybertrain
     def self.feed_lease_take(sub)
       return 1 unless DB.connected?
 
-      Lease.acquire(feed_lease_name(sub), status_process, SharedClock.shared_seconds, ttl: @feed_lease_ttl) ? 1 : 0
+      now = SharedClock.shared_seconds
+      Lease.acquire(feed_lease_name(sub), feed_lease_self(sub), now, ttl: @feed_lease_ttl) ? 1 : 0
     rescue StandardError => e
       Cybertrain.logger.error("WebSocket #{sub.sub_name.inspect} lease: #{e.class.name}: #{e.message}")
       -1
@@ -1011,17 +1292,18 @@ module Cybertrain
       return nil unless sub.sub_lease_held
 
       sub.sub_lease_held!(false)
-      Lease.release(feed_lease_name(sub), status_process) if DB.connected?
+      Lease.release(feed_lease_name(sub), feed_lease_self(sub)) if DB.connected?
       nil
     rescue StandardError => e
       Cybertrain.logger.error("WebSocket #{sub.sub_name.inspect} lease release: #{e.class.name}: #{e.message}")
       nil
     end
 
-    # Sleeps `seconds`, a second at a time, ending early on stop!.
-    def self.standby_sleep(seconds, generation)
+    # Sleeps `seconds`, a second at a time, ending early on stop! or
+    # unsubscribe.
+    def self.standby_sleep(sub, seconds, generation)
       ends_at = Net::Timer.now + seconds
-      while feed_live?(generation)
+      while feed_live?(sub, generation)
         left = ends_at - Net::Timer.now
         return nil if left <= 0.0
 
@@ -1030,11 +1312,11 @@ module Cybertrain
       nil
     end
 
-    # Sleeps `seconds`, a second at a time, ending early on stop!, and
-    # calls on_tick (with no connection) when it is due.
+    # Sleeps `seconds`, a second at a time, ending early on stop! or
+    # unsubscribe, and calls on_tick (with no connection) when it is due.
     def self.feed_wait(sub, seconds, generation)
       ends_at = Net::Timer.now + seconds
-      while feed_live?(generation)
+      while feed_live?(sub, generation)
         tick_if_due(sub, nil)
         feed_lease_keep(sub)
         left = ends_at - Net::Timer.now
@@ -1045,10 +1327,11 @@ module Cybertrain
       nil
     end
 
-    # Calls on_tick when it is due.
+    # Calls on_tick when it is due (not once the feed is removed, which
+    # its on_message may just have done).
     def self.tick_if_due(sub, conn)
       now = Net::Timer.now
-      return nil unless sub.sub_tick_due?(now)
+      return nil if !sub.sub_tick_due?(now) || sub.sub_removed?
 
       sub.sub_ticked!(now)
       run_tick(sub, conn)
@@ -1071,7 +1354,7 @@ module Cybertrain
     # Steps 1 to 4 on an open connection.
     def self.feed_connected(sub, client, generation)
       name = sub.sub_name
-      unless feed_live?(generation)
+      unless feed_live?(sub, generation)
         client.ws_close_within(STOP_CLOSE_SECONDS)
         return ""
       end
@@ -1087,7 +1370,7 @@ module Cybertrain
       stale = sub.sub_stale_after.to_f
       pinged_at = client.last_activity_at
       pongs = client.ws_pongs
-      while feed_live?(generation)
+      while feed_live?(sub, generation)
         msg = client.receive(1)
         unless msg.nil?
           conn.conn_opcode!(msg.ws_opcode)
@@ -1182,6 +1465,10 @@ module Cybertrain
         WebSocket.stop!
       end
 
+      def service_feeds_open?
+        WebSocket.running?
+      end
+
       def service_problem
         WebSocket.subscriptions_problem
       end
@@ -1191,7 +1478,7 @@ module Cybertrain
       end
 
       def service_feed_restarts(name)
-        WebSocket.feed_status(name).restarts
+        WebSocket.feed_restarts(name)
       end
 
       def service_restart_feed(name)

@@ -1,6 +1,6 @@
 ---
 description: "開いているページをリロードなしで更新。Server-Sent Events か WebSocket で流す Turbo Streams を、アクション・ジョブ・フィードからブロードキャスト。"
-source_sha256: d6b20eb53f9628ec0de159b16c3edd9036d8bb4d57fde5c68477aeda83d85fc8
+source_sha256: 60a8f8487f9ea587e0a1c8b048d5a9f5e371130f470c2ccb3fb3eb7706aab3df
 ---
 # リアルタイム：ブラウザーへのストリーム
 
@@ -247,7 +247,8 @@ trades  connected  web-1:4242  last activity 3s ago  restarts 0  updated 4s ago
 <!-- list: points -->
 - 行のキーはフィードの名前だけです。フィードを動かすのは一度に 1 つのプロセス、リース `feed:<name>` の保持者だけです。ほかのプロセスは接続も行の書き込みもせずに待ち、保持者が死ぬと 35 秒ほどのうちに（きれいに止まったときはすぐに）1 つが引き継ぎます。
 - きれいに止められた `feeds` のプロセス（TERM か INT：デプロイ、台数の削減）は、自分が書いた行を消します。わざと止めた役割は数えられなくなります。クラッシュしたプロセスや、フィードが何度も死んだ後で終了したプロセスは行を残し、それが古くなります。`/up` が報告するのはまさにそれです。
-- 消したり名前を変えたりしたフィードの行は残りますが、`/up` はそれを無視し、`feeds status` は `(not registered)` と印を付けます。好きなときに消してください（`./<app> dbconsole` で `DELETE FROM cybertrain_feeds WHERE name = 'trades';`）。
+- アプリケーションの動作中に追加したフィード（`start_feed`）は、同じ名前を購読している `server` のプロセスでも検査されます。`start_feed` なしの `subscribe` で十分です。ほかのプロセスでは `/up` はその行を無視し、`feeds status` は `(not registered)` と印を付けます。`unsubscribe` は、そのプロセスが書いた行を消します。
+- コードから消したり名前を変えたりしたフィードの行は残りますが、`/up` はそれを無視し、`feeds status` は `(not registered)` と印を付けます。好きなときに消してください（`./<app> dbconsole` で `DELETE FROM cybertrain_feeds WHERE name = 'trades';`）。
 - `status` はフィードの名前に使えません。`./<app> feeds status` がテーブルを表示するので、`subscribe("status", ...)` は ArgumentError を投げます。
 - `/up` は何も再起動しません。Kamal がそれを見るのはデプロイ中の web の役割だけで、Docker はプロセスが終了したときにコンテナを再起動します。`feeds` のプロセスは、フィードが何度も死んだ後で終了します。その役割に再起動ポリシーを与えてください（[プロセスの役割](background-and-operations.md#process-roles)）。
 

@@ -145,4 +145,110 @@ test "one process at a time runs a feed: a standby takes it over, and a lost lea
   rx.stop
 end
 
+# A third, removed and subscribed again while the feeds run.
+NEWS = Array.new(0) { "" }
+
+def subscribe_news(url)
+  Cybertrain::WebSocket.subscribe("news", url, allow_private: true)
+    .on_message { |conn, data| NEWS << data }
+end
+
+# Its callback outlasts the 2 s unsubscribe waits.
+def subscribe_slow_news(url)
+  Cybertrain::WebSocket.subscribe("news", url, allow_private: true)
+    .on_message do |conn, data|
+      NEWS << "begin #{data}"
+      sleep(4.0)
+      NEWS << "end #{data}"
+    end
+end
+
+def await_news(count, wait)
+  ends_at = mono_now + wait
+  while mono_now < ends_at
+    return true if NEWS.size >= count
+
+    sleep(0.05)
+  end
+  NEWS.size >= count
+end
+
+def news_receiver(message)
+  rx = Cybertrain::Test::WebSocketReceiver.new(max: 1, accept_window: 30.0, read_timeout: 10.0)
+  step = Cybertrain::Test::WsStep
+  rx.ws_script([step.new("accept"), step.new("send_text", message), step.new("echo_until_close")])
+  rx.start
+  rx
+end
+
+def lease_of(name)
+  Cybertrain::Lease.lease_holder("feed:#{name}")
+end
+
+test "unsubscribe hands the lease back, and leaves another process's alone (D198)" do
+  ws = Cybertrain::WebSocket
+  ws.feed_lease_ttl = 30
+  ws.unsubscribe("trades")
+  ws.unsubscribe("quotes")
+  refute ws.start!(Cybertrain::Config.new)
+  mine = ws.status_process
+  rx = news_receiver("n1")
+  subscribe_news(rx.url("/news"))
+  assert ws.start_feed("news")
+  assert await_news(1, 5.0)
+  assert lease_of("news").start_with?(mine)
+  assert_equal 1, ws.publish_status(Cybertrain::SharedClock.shared_seconds)
+  assert_equal 1, ws::FeedTable.read_feeds.size
+  assert ws.unsubscribe("news")
+  assert_equal "", lease_of("news")
+  assert_equal 0, ws::FeedTable.read_feeds.size
+  rx.stop
+  # In standby it never had the lease: the other process keeps it, and
+  # its row.
+  now = Cybertrain::SharedClock.shared_seconds
+  assert Cybertrain::Lease.acquire("feed:news", "other:3", now, ttl: 60)
+  ws::FeedTable.upsert_feed("news", "other:3", true, now, now, 0, now)
+  subscribe_news("ws://127.0.0.1:9/news")
+  assert ws.start_feed("news")
+  assert await_log("WebSocket \"news\" standby: other:3 runs this feed", 3.0)
+  started = mono_now
+  assert ws.unsubscribe("news")
+  assert mono_now - started < 3.0
+  assert_equal "other:3", lease_of("news")
+  assert_equal 1, ws::FeedTable.read_feeds.size
+  Cybertrain::Lease.release("feed:news", "other:3")
+  ws::FeedTable.delete_feed("news", "other:3")
+  assert_nil ws.stop!
+end
+
+test "a feed still ending and a new one of its name never run together (D198)" do
+  ws = Cybertrain::WebSocket
+  NEWS.clear
+  refute ws.start!(Cybertrain::Config.new)
+  rx = news_receiver("old")
+  rx2 = news_receiver("new")
+  subscribe_slow_news(rx.url("/news"))
+  assert ws.start_feed("news")
+  assert await_news(1, 5.0)
+  old_holder = lease_of("news")
+  assert ws.unsubscribe("news")
+  # Its callback still runs, so it still holds the lease.
+  assert_equal ["begin old"], NEWS
+  assert_equal old_holder, lease_of("news")
+  subscribe_news(rx2.url("/news"))
+  assert ws.start_feed("news")
+  assert await_news(3, 12.0)
+  assert_equal ["begin old", "end old", "new"], NEWS
+  # The old thread's release left the new feed's lease and status alone.
+  new_holder = lease_of("news")
+  refute new_holder.empty?
+  refute new_holder == old_holder
+  assert ws.feed_status("news").connected?
+  assert_equal 1, ws.publish_status(Cybertrain::SharedClock.shared_seconds)
+  assert_nil ws.stop!
+  assert_equal "", lease_of("news")
+  rx.stop
+  rx2.stop
+end
+
 Cybertrain::Test.run!

@@ -297,10 +297,31 @@ feed calls the blocks it stored without changing their `self`.
   takes the feed over when the holder stops or loses it. Without a connected
   database every process that runs feeds runs each of them. Turn the feeds
   off with `CYBERTRAIN_WORKER=0` in a process that must not run them.
-  `subscribe` must be called before the server starts; there is no adding or
-  removing a feed while it runs. A name is unique (`ArgumentError`), and a
-  feed without `on_message` fails the boot before the port is bound
+  A name is unique (`ArgumentError`), and a feed registered at boot without
+  `on_message` fails the boot before the port is bound
   (`error: WebSocket subscription "trades" has no on_message`, exit 1).
+- **Adding and removing while it runs.** From a request, a job or a feed's
+  callback, in a process whose feeds run:
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` starts a feed subscribed after the server started. It answers
+  `false`, and starts nothing, when the feed was started already or the
+  feeds do not run in this process (`CYBERTRAIN_WORKER=0`, a task, a test
+  before `start!`), and raises `ArgumentError` for an unknown name or a feed
+  without `on_message`. `unsubscribe` closes the connection (1000), waits at
+  most 2 seconds for the feed's thread, hands the feed's lease to a waiting
+  process, deletes its status row and frees the name; it answers `false`
+  when no feed has the name. Called in the feed's own callback it returns at
+  once, and the feed ends after that callback. Do not call it inside a
+  database transaction. Both change this process only: to add or remove a
+  feed everywhere, call them in every process that runs feeds (an `on_tick`
+  that reads the list of feeds from a table, for instance).
 - **Options.** `headers:` (extra handshake headers), `timeout:` (5 seconds
   per wait while connecting and per write), `max_message:` (1 MiB; a larger
   message closes the connection with 1009), `ping_interval:` (15) and
@@ -360,13 +381,14 @@ feed calls the blocks it stored without changing their `self`.
   | When | Level | Line |
   | --- | --- | --- |
   | start | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | removed | INFO | `WebSocket removed: trades` |
   | connected | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | disconnected | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | silent | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
   | a block raised | ERROR | `WebSocket "trades" on_message failed: KeyError: ...` (or `on_open`) |
 
   The path and the query are never logged or put in an error message: they
-  often carry a token. Every line but the first is logged on the feed's
+  often carry a token. Every line but the first two is logged on the feed's
   thread and carries the tag `[feed:trades]`; a block that raises, the
   thread's end and the `feeds` process giving up are also
   [reported](logs-and-errors.md#error-reporting).

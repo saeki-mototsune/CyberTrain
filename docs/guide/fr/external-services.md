@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: f0961c999da0f39f4b78742dcd8e44ad4e9f4964a6db42dc9f97bf71143c9644
+source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -323,12 +323,34 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   chaque processus qui fait tourner des flux les fait tous tourner. Coupez les
   flux avec `CYBERTRAIN_WORKER=0` dans un processus qui ne doit pas les faire
   tourner.
-  `subscribe` doit être appelé avant le démarrage du serveur&nbsp;; on ne peut
-  ni ajouter ni retirer un flux pendant qu’il tourne. Un nom est unique
-  (`ArgumentError`), et un flux sans `on_message` fait échouer le démarrage
+  Un nom est unique (`ArgumentError`), et un flux enregistré au démarrage sans
+  `on_message` fait échouer le démarrage
   avant que le port soit lié
   (`error: WebSocket subscription "trades" has no on_message`, code de
   sortie 1).
+- **Ajouter et retirer en cours d’exécution.** Depuis une requête, un job ou un
+  callback de flux, dans un processus où les flux tournent&nbsp;:
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` démarre un flux abonné après le démarrage du serveur. Il répond
+  `false`, sans rien démarrer, quand le flux a déjà été démarré ou que les flux
+  ne tournent pas dans ce processus (`CYBERTRAIN_WORKER=0`, une tâche, un test
+  avant `start!`), et lève `ArgumentError` pour un nom inconnu ou un flux sans
+  `on_message`. `unsubscribe` ferme la connexion (1000), attend au plus 2
+  secondes le thread du flux, remet le bail du flux à un processus en attente,
+  supprime sa ligne d’état et libère le nom&nbsp;; il répond `false` quand aucun
+  flux ne porte ce nom. Appelé dans un callback du flux lui-même, il rend la main
+  aussitôt, et le flux se termine après ce callback. Ne l’appelez pas dans une
+  transaction de base de données. Les deux ne changent que ce processus&nbsp;:
+  pour ajouter ou retirer un flux partout, appelez-les dans chaque processus qui
+  fait tourner des flux (par exemple un `on_tick` qui lit la liste des flux dans
+  une table).
 - **Options.** `headers:` (en-têtes supplémentaires de la poignée de main),
   `timeout:` (5 secondes par attente pendant la connexion et par écriture),
   `max_message:` (1&nbsp;Mio&nbsp;; un message plus grand ferme la connexion
@@ -394,6 +416,7 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   | Quand | Niveau | Ligne |
   | --- | --- | --- |
   | démarrage | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | retrait | INFO | `WebSocket removed: trades` |
   | connecté | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | déconnecté | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | silencieux | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
@@ -401,7 +424,7 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
 
   Le chemin et la chaîne de requête ne sont jamais journalisés ni placés dans
   un message d’erreur&nbsp;: ils portent souvent un jeton. Toutes les lignes
-  sauf la première sont journalisées sur le thread du flux et portent
+  sauf les deux premières sont journalisées sur le thread du flux et portent
   l’étiquette `[feed:trades]`&nbsp;; un bloc qui lève, la fin du thread et
   l’abandon du processus `feeds` sont aussi
   [signalés](logs-and-errors.md#error-reporting).

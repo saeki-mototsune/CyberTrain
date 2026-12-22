@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: f0961c999da0f39f4b78742dcd8e44ad4e9f4964a6db42dc9f97bf71143c9644
+source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -128,7 +128,17 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 
 `cybertrain/websocket` を require すると、フィードが `Cybertrain::Background` に登録されます。`Application#serve` がスケジューラーの後にこれを開始し、シャットダウン時に停止するので、呼び出すものは何もありません。購読ごとに 1 本のスレッドが付きます。スレッドは接続し、`on_open` を実行し（購読のメッセージはここで送ってください：再接続のたびに再び実行されます）、その後、各メッセージを `Connection`（`send_text`、`send_binary`、`close`、そして `:text` か `:binary` の `last_opcode`）とともに `on_message` に渡します。ブロックは引数を受け取り、`self` を購読として使うことはできません。フィードは保存しておいたブロックを、`self` を変えずに呼び出すからです。
 
-- **いつ実行されるか。** フィードは、スケジューラーと同じく、バイナリが配信を行うときに始まります（[バックグラウンド処理](background-and-operations.md#background-work)）。`migrate`、`db ...`、[タスク](background-and-operations.md#tasks)、`Cybertrain::Test::Client` では決して始まりません。`./<app> feeds [NAME...]` は、それらのすべて、または名前を挙げたものを専用のプロセスで動かします（[プロセスの役割](background-and-operations.md#process-roles)）。`CYBERTRAIN_WORKER=0`（`config.worker = false`）では、そのプロセスでは動きません（単に始まらないだけです。唯一の知らせはスケジューラーの「run elsewhere」の行で、`WebSocket.start!` を直接呼んだ場合は自分でログを出します）。データベースに接続している間、フィードは同時に 1 つのプロセスだけで動きます：プロセスはフィードごとのリース（`cybertrain_leases` の `feed:<name>`、30 秒、その 3 分の 1 ごとに更新）を共有し、リースを持たないプロセスは待機して（接続せず、`on_tick` も動かず、状態の行もありません）、持ち主が止まるかリースを失うとフィードを引き継ぎます。データベースに接続していなければ、フィードを動かすすべてのプロセスがそれぞれのフィードを動かします。動かしたくないプロセスでは `CYBERTRAIN_WORKER=0` でフィードを無効にしてください。`subscribe` はサーバーが始まる前に呼ぶ必要があります。動作中にフィードを追加したり削除したりすることはできません。名前は一意で（`ArgumentError`）、`on_message` のないフィードは、ポートをバインドする前に起動を失敗させます（`error: WebSocket subscription "trades" has no on_message`、終了コード 1）。
+- **いつ実行されるか。** フィードは、スケジューラーと同じく、バイナリが配信を行うときに始まります（[バックグラウンド処理](background-and-operations.md#background-work)）。`migrate`、`db ...`、[タスク](background-and-operations.md#tasks)、`Cybertrain::Test::Client` では決して始まりません。`./<app> feeds [NAME...]` は、それらのすべて、または名前を挙げたものを専用のプロセスで動かします（[プロセスの役割](background-and-operations.md#process-roles)）。`CYBERTRAIN_WORKER=0`（`config.worker = false`）では、そのプロセスでは動きません（単に始まらないだけです。唯一の知らせはスケジューラーの「run elsewhere」の行で、`WebSocket.start!` を直接呼んだ場合は自分でログを出します）。データベースに接続している間、フィードは同時に 1 つのプロセスだけで動きます：プロセスはフィードごとのリース（`cybertrain_leases` の `feed:<name>`、30 秒、その 3 分の 1 ごとに更新）を共有し、リースを持たないプロセスは待機して（接続せず、`on_tick` も動かず、状態の行もありません）、持ち主が止まるかリースを失うとフィードを引き継ぎます。データベースに接続していなければ、フィードを動かすすべてのプロセスがそれぞれのフィードを動かします。動かしたくないプロセスでは `CYBERTRAIN_WORKER=0` でフィードを無効にしてください。名前は一意で（`ArgumentError`）、起動時に登録されていて `on_message` のないフィードは、ポートをバインドする前に起動を失敗させます（`error: WebSocket subscription "trades" has no on_message`、終了コード 1）。
+- **動作中の追加と削除。** フィードが動いているプロセスで、リクエスト、ジョブ、またはフィードのコールバックから呼びます：
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` は、サーバーが始まった後に購読したフィードを開始します。フィードがすでに開始されているか、このプロセスでフィードが動いていないとき（`CYBERTRAIN_WORKER=0`、タスク、`start!` の前のテスト）は、何も開始せずに `false` を返します。知らない名前や `on_message` のないフィードには `ArgumentError` を投げます。`unsubscribe` は接続を閉じ（1000）、フィードのスレッドを最大 2 秒待ち、待機中のプロセスにフィードのリースを渡し、ステータスの行を消して、名前を空けます。その名前のフィードがなければ `false` を返します。フィード自身のコールバックの中で呼ぶとすぐに戻り、フィードはそのコールバックの後で終わります。データベースのトランザクションの中では呼ばないでください。どちらもこのプロセスだけを変えます。すべての場所でフィードを追加・削除するには、フィードを動かすすべてのプロセスで呼んでください（たとえば、フィードの一覧をテーブルから読む `on_tick`）。
 - **オプション。** `headers:`（ハンドシェイクに追加するヘッダー）、`timeout:`（接続中の各待ちと各書き込みに 5 秒）、`max_message:`（1 MiB。それより大きいメッセージは 1009 で接続を閉じます）、`ping_interval:`（15）と `stale_after:`（45）、そして `allow_private:`（下記の `HttpClient` と同じ）。
 - **待機と再接続。** 失敗のたびに、スレッドは `min(60, 2 ** (attempt - 1))` 秒、前後 20 % のジッター付きで待ちます：1、2、4、... 60。60 秒続いた接続は、再び 1 から始まります。すべての待ちに上限があります。`WebSocket.stop!` は、サーバーが何をしても約 2 秒以内に戻ります：すべてのスレッドを合わせて最大 2 秒待ち、接続中のフィードはクローズ（1000）を送ってサーバーの応答を最大 1 秒待ち、戻った時点ですべてのフィードの `connected?` は false です（まだ閉じている途中のスレッドは自分で終わります）。
 - **無音。** フィードは接続を閉じないまま静かになることがあるので、スレッドはフレームが何もないまま `ping_interval` 秒たつと ping を送り（その後は間隔ごとに 1 回）、pong も含めてフレームが `stale_after` 秒まったく届かなければ、接続を閉じて再接続します。`stale_after` は `ping_interval` より大きくなければならず、`ping_interval` は 1 以上でなければなりません（`subscribe` からの `ArgumentError`）。
@@ -148,12 +158,13 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   | いつ | レベル | 行 |
   | --- | --- | --- |
   | 開始 | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | 削除 | INFO | `WebSocket removed: trades` |
   | 接続 | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | 切断 | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | 無音 | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
   | ブロックが例外を出した | ERROR | `WebSocket "trades" on_message failed: KeyError: ...`（または `on_open`） |
 
-  パスとクエリがログやエラーメッセージに出ることは決してありません：トークンを含んでいることが多いからです。最初の行以外はフィードのスレッドで出るので、`[feed:trades]` のタグが付きます。例外を投げたブロック、スレッドの終わり、`feeds` プロセスのあきらめは[報告](logs-and-errors.md#error-reporting)もされます。
+  パスとクエリがログやエラーメッセージに出ることは決してありません：トークンを含んでいることが多いからです。最初の 2 行以外はフィードのスレッドで出るので、`[feed:trades]` のタグが付きます。例外を投げたブロック、スレッドの終わり、`feeds` プロセスのあきらめは[報告](logs-and-errors.md#error-reporting)もされます。
 - **エラー。** すべて `Cybertrain::WebSocket::Error` で、メッセージにはホストとポートだけが含まれます。ハンドシェイクが済んだ後は、失われた接続やサーバーによるクローズは `ClosedError`（`close_code`、`close_reason`。リセットやクローズフレームなしの終了は 1006）です。タイムアウトした書き込みや TLS で失敗した書き込みは、引き続き `TimeoutError` や `TLSError` です。接続中は `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（公開されていないアドレスで、[外向きの HTTP](#outbound-http) とまったく同じくデフォルトで拒否され、同じ `allow_private:` と `http_allow_private` の設定を持ちます）、または `HandshakeError`（101 でない、`Sec-WebSocket-Accept` が誤っている、またはサーバーが拡張やサブプロトコルで応答した）です。`ProtocolError`（サーバーがフレーミングを壊した。クライアントは 1002 を送ります）、そのサブクラスの `InvalidTextError`（テキストメッセージまたはクローズの理由が有効な UTF-8 でない。クライアントは 1007 を送ります）、`TooLargeError` はいつでも起こりえます。どのエラーも `HttpClient::Error` と同じ `stage` と `sent?` を持ちます（[外向きの HTTP](#outbound-http)）：`Client.connect` ではハンドシェイクがリクエストにあたり（送っている間は `:write`、101 を待っている間は `:read`）、書き込みに失敗した `send_text`、`send_binary`、`send_ping` は `:write` かつ `sent?`（フレームの一部が出たかもしれない）、すでに閉じた接続でのそれは `:connect` の `ClosedError` で、未送信です。`receive` が出すものは `:read` です。有効な UTF-8 でないバイト列を `send_text` に渡すと `ArgumentError` です：何も送られず、接続は保たれます（`send_binary` はどんなバイト列でも送ります）。UTF-8 でないテキスト（Latin-1、Shift_JIS）をサーバーが送るフィードは、そのたびに 1007 で切断されて再接続します。そのようなサーバーはバイナリメッセージで送る必要があります。
 - **ヘルス。** `Cybertrain::WebSocket.feed_status("trades")` は `Status` を返します：`connected?`、`last_message_at`（エポック秒。最初のメッセージの前は 0）、`reconnects`、`restarts`（監視スレッドによるもの）、`thread_alive?`。これらは 1 つのスナップショットとしてではなく順に読まれ、`connected?` は接続ができた時点、`on_open` の実行前に true になります。監視スレッドは各フィードの状態を `feed_status_interval` 秒（10）ごとにデータベースにも書き、それをこのプロセスやほかのプロセスの `GET /up` と `./<app> feeds status` が読みます：[フィードのヘルス](realtime.md#feed-health)。
 - **`on_message` は短く保つ。** スレッドは `wait_readable` か `sleep` で待つので、止まったフィードが待っている間 OS のワーカーを占有することはありません。リゾルバーが死んでいるときも同じです（[外向きの HTTP](#outbound-http) の「名前解決は途中で打ち切られない」を参照）。`on_message` の中の SQLite のクエリは、定期タスクと同じく、2 行目以降を読む間に占有することがあります（[バックグラウンド処理](background-and-operations.md#background-work)）。フィードのメッセージは一度に 1 つずつ処理されるので、遅いメッセージは後ろのメッセージを遅らせます。忙しいフィードでは小さな行を 1 つ挿入するか、メッセージをメモリーに集めて `Scheduler.every` のタスクからまとめて書き込んでください。

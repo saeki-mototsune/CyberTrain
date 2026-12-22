@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: f0961c999da0f39f4b78742dcd8e44ad4e9f4964a6db42dc9f97bf71143c9644
+source_sha256: bf62ad5c658f498d91cd4dbdae7a26dcc9129349e0dd927ab89ab38590b7a625
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -128,7 +128,17 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 
 require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Background`，`Application#serve` 在调度器之后启动它，并在关闭时停止它，所以无需调用任何东西。每个订阅有一个线程。它会建立连接，运行 `on_open`（在那里发送你的订阅消息：每次重连之后它都会再次运行），然后把每条消息连同 `Connection`（`send_text`、`send_binary`、`close`，以及 `last_opcode`，值为 `:text` 或 `:binary`）交给 `on_message`。这些块接收参数，不能把 `self` 当作订阅来用：订阅调用它保存下来的块时，不会改变块的 `self`。
 
-- **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...` 命令、[任务](background-and-operations.md#tasks)和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）。连接数据库时，一个订阅同一时刻只在一个进程中运行：各进程为每个订阅共享一个租约（`cybertrain_leases` 中的 `feed:<name>`，30 秒，每三分之一时长续约一次），未持有租约的进程会等待（不连接、不运行 `on_tick`、不写状态行），并在持有者停止或失去租约时接手该订阅。未连接数据库时，每个运行订阅的进程都会运行全部订阅。不希望某个进程运行订阅时，用 `CYBERTRAIN_WORKER=0` 关闭它们。`subscribe` 必须在服务器启动之前调用；服务器运行期间无法添加或移除订阅。名称必须唯一（否则引发 `ArgumentError`），没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
+- **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...` 命令、[任务](background-and-operations.md#tasks)和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）。连接数据库时，一个订阅同一时刻只在一个进程中运行：各进程为每个订阅共享一个租约（`cybertrain_leases` 中的 `feed:<name>`，30 秒，每三分之一时长续约一次），未持有租约的进程会等待（不连接、不运行 `on_tick`、不写状态行），并在持有者停止或失去租约时接手该订阅。未连接数据库时，每个运行订阅的进程都会运行全部订阅。不希望某个进程运行订阅时，用 `CYBERTRAIN_WORKER=0` 关闭它们。名称必须唯一（否则引发 `ArgumentError`），启动时已注册但没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
+- **运行期间添加和移除。** 在运行订阅的进程中，可以从请求、任务或订阅的回调里调用：
+
+  ```ruby
+  Cybertrain::WebSocket.subscribe("quotes", url).on_message { |conn, text| Quote.record(text) }
+  Cybertrain::WebSocket.start_feed("quotes")   # true when it started here
+  # ... later
+  Cybertrain::WebSocket.unsubscribe("quotes")
+  ```
+
+  `start_feed` 启动一个在服务器启动之后才注册的订阅。如果该订阅已经启动，或者本进程不运行订阅（`CYBERTRAIN_WORKER=0`、任务、`start!` 之前的测试），它什么也不启动并返回 `false`；名称未知或没有 `on_message` 时引发 `ArgumentError`。`unsubscribe` 关闭连接（1000），最多等待订阅的线程 2 秒，把订阅的租约交给等待中的进程，删除它的状态行，并释放名称；没有该名称的订阅时返回 `false`。在订阅自己的回调中调用时它立即返回，订阅在该回调结束后终止。不要在数据库事务中调用它。两者都只改变本进程：要在所有地方添加或移除一个订阅，请在每个运行订阅的进程中调用它们（例如用一个从表中读取订阅列表的 `on_tick`）。
 - **选项。** `headers:`（额外的握手请求头）、`timeout:`（连接时每次等待以及每次写入 5 秒）、`max_message:`（1 MiB；更大的消息会以 1009 关闭连接）、`ping_interval:`（15）和 `stale_after:`（45），以及 `allow_private:`（与下文的 `HttpClient` 相同）。
 - **等待与重连。** 任何失败之后，线程会等待 `min(60, 2 ** (attempt - 1))` 秒，上下各有 20% 的随机抖动：1、2、4……60。持续了 60 秒的连接会从 1 重新开始。每次等待都有上限。无论服务器如何表现，`WebSocket.stop!` 都会在大约 2 秒内返回：它为所有线程合计最多等待 2 秒，已连接的订阅会发送关闭帧（1000），并最多等待 1 秒的服务器应答，它返回时每个订阅的 `connected?` 都为 false（仍在关闭中的线程会自行结束）。
 - **静默。** 数据流可能在不关闭连接的情况下变得安静，所以线程会在 `ping_interval` 秒内没有收到任何帧之后发送 ping（之后每个间隔一次）；如果在 `stale_after` 秒内完全没有收到任何帧（包括 pong），它就关闭连接并重连。`stale_after` 必须大于 `ping_interval`，而后者必须至少为 1（否则 `subscribe` 会引发 `ArgumentError`）。
@@ -148,12 +158,13 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
   | 何时 | 级别 | 日志行 |
   | --- | --- | --- |
   | 启动 | INFO | `WebSocket started: trades (wss://feed.example.com:443)` |
+  | 移除 | INFO | `WebSocket removed: trades` |
   | 已连接 | INFO | `WebSocket "trades" connected to feed.example.com:443` |
   | 已断开 | WARN | `WebSocket "trades" disconnected: Cybertrain::WebSocket::ClosedError: feed.example.com:443: closed by the server (1001) (retry in 2s)` |
   | 静默 | WARN | `WebSocket "trades" silent for 45s; reconnecting` |
   | 块抛出了异常 | ERROR | `WebSocket "trades" on_message failed: KeyError: ...`（或 `on_open`） |
 
-  路径和查询字符串从不会被记录，也不会放进错误消息：它们往往带有令牌。除第一行外，每一行都在数据流的线程上记录，带有标签 `[feed:trades]`；抛出异常的块、线程的结束以及 `feeds` 进程的放弃也会被[报告](logs-and-errors.md#error-reporting)。
+  路径和查询字符串从不会被记录，也不会放进错误消息：它们往往带有令牌。除前两行外，每一行都在数据流的线程上记录，带有标签 `[feed:trades]`；抛出异常的块、线程的结束以及 `feeds` 进程的放弃也会被[报告](logs-and-errors.md#error-reporting)。
 - **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）、它的子类 `InvalidTextError`（文本消息或关闭原因不是有效的 UTF-8；客户端会发送 1007）和 `TooLargeError` 随时可能出现。每个错误都像 `HttpClient::Error` 一样带有 `stage` 和 `sent?`（[出站 HTTP](#outbound-http)）：对 `Client.connect` 而言，握手就是请求（发送时为 `:write`，等待 101 时为 `:read`）；写入失败的 `send_text`、`send_binary` 或 `send_ping` 为 `:write` 且 `sent?`（帧的一部分可能已经发出），而在已关闭的连接上调用它们是 `:connect` 的 `ClosedError`，未发送。`receive` 抛出的错误为 `:read`。向 `send_text` 传入不是有效 UTF-8 的字节会引发 `ArgumentError`：什么都不会发送，连接保持不变（`send_binary` 可以发送任意字节）。如果服务器发送的文本不是 UTF-8（Latin-1、Shift_JIS），该订阅每次都会以 1007 断开并重新连接；这样的服务器必须改为发送二进制消息。
 - **健康状况。** `Cybertrain::WebSocket.feed_status("trades")` 返回一个 `Status`：`connected?`、`last_message_at`（纪元秒数，收到第一条消息之前为 0）、`reconnects`、`restarts`（由监督线程重启的次数）和 `thread_alive?`，它们是依次读取的，而不是作为一个快照；`connected?` 在连接建立时就变为 true，早于 `on_open` 运行。监督线程还会每隔 `feed_status_interval` 秒（10）把每个数据流的状态写入数据库，本进程或任何其他进程中的 `GET /up` 和 `./<app> feeds status` 会读取它：[数据订阅的健康状况](realtime.md#feed-health)。
 - **让 `on_message` 保持简短。** 线程用 `wait_readable` 或 `sleep` 等待，所以停滞的数据流在等待期间不会占用操作系统工作线程，失效的解析器也不会（参见[出站 HTTP](#outbound-http) 中的“域名解析不会被中途打断”）。`on_message` 中的 SQLite 查询在读取第一行之后的行时可能会占用，与定时任务中一样（[后台任务](background-and-operations.md#background-work)）。一个订阅的消息逐条处理，所以处理得慢的消息会拖延后面的消息。对于繁忙的数据流，请只插入一个小行，或者把消息收集在内存中，再从 `Scheduler.every` 任务中分批写入。
