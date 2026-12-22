@@ -39,8 +39,10 @@ module Cybertrain
                    "/Applications/Chromium.app/Contents/MacOS/Chromium"].freeze
       # What a run without Chrome says.
       NO_CHROME = "system tests need Chrome or Chromium: install one, or set CYBERTRAIN_CHROME to its executable".freeze
-      # How long Chrome may take to start (seconds).
-      START_WAIT = 20.0
+      # How long Chrome may take to start (seconds). The first start on a
+      # cold CI runner took more than 20 once (PR #522); the wait ends as
+      # soon as Chrome is ready.
+      START_WAIT = 60.0
       # How long one DevTools command may take (seconds).
       CALL_WAIT = 30.0
       # The largest DevTools message read (a full-page screenshot is big).
