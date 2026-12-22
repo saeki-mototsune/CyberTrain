@@ -1,6 +1,6 @@
 ---
 description: "Тесты приложения CyberTrain: классы в стиле Rails в test/, которые cybertrain test запускает одной скомпилированной программой; задачи, логи, CI."
-source_sha256: 1a4b3aaa05061d1af44d47d8ef29669488eddea10c2746c66feba1faf51584ab
+source_sha256: 5d904840f0d3622514a818f541d4d1da10763af061b5647e0b67ac84797cce9a
 ---
 # Тестирование приложения
 
@@ -64,12 +64,13 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-Базовых классов четыре, те же, что в Rails: `ActiveSupport::TestCase`
+Базовых классов пять, те же, что в Rails: `ActiveSupport::TestCase`
 (модели, задачи, почтовики — всё, что обходится без запроса),
 `ActionDispatch::IntegrationTest` (запросы,
 [Интеграционные тесты](#integration-tests)), `ViewComponent::TestCase`
 (`render_inline`, [Тестирование потоков и компонентов](#testing-streams-and-components))
-и `ActionMailer::TestCase` (классы почтовиков, [Тестирование почты](#testing-mail)).
+`ActionMailer::TestCase` (классы почтовиков, [Тестирование почты](#testing-mail))
+и `ActionDispatch::SystemTestCase` (настоящий браузер, [Системные тесты](#system-tests)).
 Приложение может положить свой базовый класс в `test/test_helper.rb` или
 `test/support/` и наследоваться от него. Вспомогательные методы, константы
 и `private` пишутся в теле класса, как в Rails; каждый тест выполняется на
@@ -112,18 +113,21 @@ cybertrain test -n test_creates_an_article              # или по имени
 cybertrain test -n /article/                            # тесты, в имени которых есть "article"
 ```
 
-`cybertrain test` выполняет `./build/bin/gen` (сначала собранный через
-`SPIN_DEBUG=1 spin build gen` в отладочном режиме spin, только если изменился
-файл, из которого он компилируется, как его собирает любая команда CLI,
-запускающая `build/bin/gen`; CRuby-превью `cybertrain server` вместо этого
-запускает `bin/gen.rb` под CRuby), который
+`cybertrain test` выполняет `./build/bin/gen`, пока этот бинарник актуален. Если
+изменился файл, из которого он компилируется, то при установленном Fluxpinel
+(`cybertrain setup --fluxpinel` или `CYBERTRAIN_FLUXPINEL`) CLI запускает под
+ним `bin/gen.rb`, а бинарник остаётся как был; иначе gen сначала собирается
+через `SPIN_DEBUG=1 spin build gen` в отладочном режиме spin, как его собирает
+любая команда CLI, запускающая `build/bin/gen` (`CYBERTRAIN_GEN=compiled`
+всегда выбирает этот путь). CRuby-превью `cybertrain server` вместо этого
+запускает `bin/gen.rb` под CRuby. gen
 записывает `gen/tests.rb` (программу) и переписанную копию каждого тестового
 класса в `gen/test/`; обе коммитятся вместе с остальным `gen/`. Затем он
 компилирует `gen/tests.rb` в `build/test/tests` (релизная сборка, как
 `cybertrain build` компилирует приложение), если какой-либо вход новее этого
 бинарника, и запускает его. В программу входят все
-`test/**/*_test.rb` и все остальные `test/*.rb`, кроме `test/test_helper.rb`;
-в `test/support/` (его подключает хелпер) и `test/fixtures/` тестов нет. Перед
+`test/**/*_test.rb` и все остальные `test/*.rb`, кроме `test/test_helper.rb` и `test/application_system_test_case.rb`;
+в `test/support/` (его подключает `gen/tests.rb` перед тестами) и `test/fixtures/` тестов нет. Перед
 первым тестом программа удаляет `storage/test.sqlite3`, мигрирует новую базу и
 загружает на ней приложение (без потоков задач, планировщика и фидов: задачи
 тест выполняет сам). Правила для этого файла — в разделе
@@ -927,9 +931,8 @@ end
 тест даёт `Cybertrain.logger` объект `StringIO` на время работы, за которой
 наблюдает, и потом возвращает логгер на место в `ensure`, в отдельном вспомогательном
 методе, который не принимает блок (фреймворк не пишет `rescue` и `ensure` в
-методах с `yield`: spikes/NOTES.md, правила 45 и 50, записанные на более
-раннем Spinel; их сокращённые программы на закреплённом выпуске работают как
-в CRuby):
+методах с `yield`, следуя правилам 45 и 50 из spikes/NOTES.md; их сокращённые
+программы на закреплённом Spinel работают как в CRuby):
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"
@@ -1103,8 +1106,8 @@ gen переписывает тестовый класс в методы: `test 
 
 ## Форма верхнего уровня
 
-Прежняя форма — блоки `test` на верхнем уровне файла — продолжает работать
-и в `cybertrain test` (как здесь, с приложением и фикстурами программы), и
+Тестовый файл можно записать и как блоки `test` на верхнем уровне файла;
+он работает и в `cybertrain test` (как здесь, с приложением и фикстурами программы), и
 под `cybertrain spin test`:
 
 ```ruby test/legacy.rb
@@ -1135,8 +1138,7 @@ Cybertrain::Test.run!
 таблиц gen), а `Cybertrain::Test.run!` выполняет тесты файла. В
 `cybertrain test` тесты файла выполняются вместе с остальными, после
 очистки и фикстур, а `run!` ничего не делает. Под `spin test` никто не
-загружает приложение для файла, поэтому такой файл загружает его сам, как
-это делали вспомогательные файлы 0.4 (`AppTest.boot`, `BlogTest.boot`), и
+загружает приложение для файла, поэтому такой файл загружает его сам и
 фикстур не использует. `Cybertrain::Test::Client` управляет приложением с
 хранилищем cookie, включая CSRF (`client.get`, `client.post(path, fields,
 headers)`, `client.follow_redirect!`, `client.response` и формы с двумя
@@ -1150,8 +1152,7 @@ headers)`, `client.follow_redirect!`, `client.response` и формы с дву�
 
 Сервером, запущенным в тестовом окружении (`CYBERTRAIN_ENV=test cybertrain
 server` или `server` собранного бинарника с той же переменной), может
-управлять набор тестов в другом процессе, например request- и system-спеки
-приложения Rails, которые достигают его через прокси cybertrain-rails. Для
+управлять набор тестов в другом процессе. Для
 этого две вещи отличаются от других окружений.
 
 **Защита от подделки запросов** выключена, если `config/app.rb` не задаёт

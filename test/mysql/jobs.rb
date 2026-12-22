@@ -20,9 +20,9 @@ require_relative "support/services"
 # than created (MySQL's DDL would commit the transaction).
 #
 # What differs from the original is marked where it is:
-# - the program: the original requires the whole framework ("cybertrain"),
-#   which does not compile on MySQL yet (cybertrain/mysql: the plan's Task
-#   14), so it is the database layer and the job queue.
+# - the program: the original requires the whole framework ("cybertrain");
+#   this program requires only
+#   the database layer and the job queue.
 # - the database: each DB.connect(":memory:") of the original is
 #   MySQLServices.fresh_db (the framework tables dropped, so the next use
 #   creates them, with ids from 1 again); cybertrain_jobs is the

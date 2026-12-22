@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 4096c2d690b15d574a2feac605e395af5dc9bcb11494cba3a2fa879b7da3b4ea
+source_sha256: 2ad21c2a78add5580b3df30f3270e37cf48b1b0932ede4d8e55a69bccc18856d
 ---
 # 設定
 
@@ -144,7 +144,7 @@ Cybertrain.config.bool_setting(:worker)
 Cybertrain.config.int_setting(:prune_interval)
 ```
 
-各値は、起動時に `config/app.rb` が実行されるときに一度だけ読まれます。空の変数や設定されていない変数はデフォルトを意味します。真偽値は `1`/`true` または `0`/`false` を、整数は `min..max`（どちらも省略可能）の範囲の 10 進数の数字（先頭に省略可能な `-`）を受け取ります。それ以外の値はデフォルトに戻り、その旨を `WARN` の行でログに出します（`config/app.rb` の実行中なので、`log_format` にかかわらずテキストの行です）。宣言されていない名前や、別の型で宣言された名前を読むと `ArgumentError` を出し、同じ名前を二度宣言した場合も同様です。テストでは `set_string_setting`、`set_int_setting`、`set_bool_setting` で値を変更します。`./NAME help` は宣言されたすべての設定を変数とデフォルト値とともに一覧し、起動バナーは現在の値を表示します（`=> Settings: base_url="" worker=true ...`）。`secret: true` の設定は、どちらでも名前だけが `[FILTERED]` として表示されます。`Cybertrain.config.base_url` のようなアクセサーはありません：設定は config オブジェクトへの呼び出しで宣言されますが、Spinel はクラス本体の `define_method` はコンパイルするものの、インスタンスメソッドから呼ぶものは拒否するので、リーダーは名前を受け取る型付きのメソッドになっています。
+各値は、起動時に `config/app.rb` が実行されるときに一度だけ読まれます。空の変数や設定されていない変数はデフォルトを意味します。真偽値は `1`/`true` または `0`/`false` を、整数は `min..max`（どちらも省略可能）の範囲の 10 進数の数字（先頭に省略可能な `-`）を受け取ります。それ以外の値はデフォルトに戻り、その旨を `WARN` の行でログに出します（`config/app.rb` の実行中なので、`log_format` にかかわらずテキストの行です）。宣言されていない名前や、別の型で宣言された名前を読むと `ArgumentError` を出し、同じ名前を二度宣言した場合も同様です。テストでは `set_string_setting`、`set_int_setting`、`set_bool_setting` で値を変更します。`./NAME help` は宣言されたすべての設定を変数とデフォルト値とともに一覧し、起動バナーは現在の値を表示します（`=> Settings: base_url="" worker=true ...`）。`secret: true` の設定は、`./NAME help` では値なしで「string, secret」と一覧され、起動バナーでは値が `[FILTERED]` と表示されます。`Cybertrain.config.base_url` のようなアクセサーはありません：設定は config オブジェクトへの呼び出しで宣言されますが、Spinel はクラス本体の `define_method` はコンパイルするものの、インスタンスメソッドから呼ぶものは拒否するので、リーダーは名前を受け取る型付きのメソッドになっています。
 
 ### ロケール
 

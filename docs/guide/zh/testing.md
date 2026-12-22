@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 1a4b3aaa05061d1af44d47d8ef29669488eddea10c2746c66feba1faf51584ab
+source_sha256: 5d904840f0d3622514a818f541d4d1da10763af061b5647e0b67ac84797cce9a
 ---
 # 测试应用
 
@@ -58,7 +58,7 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-基类有四个，都是 Rails 自己的：`ActiveSupport::TestCase`（模型、作业、邮件程序，以及一切不涉及请求的东西）、`ActionDispatch::IntegrationTest`（请求，见[集成测试](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`，见[测试流和组件](#testing-streams-and-components)）和 `ActionMailer::TestCase`（邮件类，见[测试邮件](#testing-mail)）。应用可以在 `test/test_helper.rb` 或 `test/support/` 中放一个自己的基类并继承它。辅助方法、常量和 `private` 像在 Rails 中一样写在类体里；每个测试都在一个新实例上运行，所以在 `setup` 中设置的实例变量属于这个测试。`fixtures :all` 和 `require "test_helper"` 会被接受，但本身不做任何事：每个测试都会加载所有夹具。
+基类有五个，都是 Rails 自己的：`ActiveSupport::TestCase`（模型、作业、邮件程序，以及一切不涉及请求的东西）、`ActionDispatch::IntegrationTest`（请求，见[集成测试](#integration-tests)）、`ViewComponent::TestCase`（`render_inline`，见[测试流和组件](#testing-streams-and-components)）、`ActionMailer::TestCase`（邮件类，见[测试邮件](#testing-mail)）和 `ActionDispatch::SystemTestCase`（真实的浏览器，见[系统测试](#system-tests)）。应用可以在 `test/test_helper.rb` 或 `test/support/` 中放一个自己的基类并继承它。辅助方法、常量和 `private` 像在 Rails 中一样写在类体里；每个测试都在一个新实例上运行，所以在 `setup` 中设置的实例变量属于这个测试。`fixtures :all` 和 `require "test_helper"` 会被接受，但本身不做任何事：每个测试都会加载所有夹具。
 
 每个测试按以下顺序运行：
 
@@ -83,7 +83,7 @@ cybertrain test -n test_creates_an_article              # 或按方法名
 cybertrain test -n /article/                            # 名称包含 "article" 的测试
 ```
 
-`cybertrain test` 运行 `./build/bin/gen`（和 CLI 中所有运行 `build/bin/gen` 的命令一样，只有当 gen 的某个源文件变了时，才先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建它；`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`），它写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后只要有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由辅助文件加载）和 `test/fixtures/` 中没有测试。程序在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
+`cybertrain test` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，二进制文件保持原样；否则和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后只要有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。程序在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
 
 无论 `bin/<app>.rb` require 了什么，测试程序都会 require `cybertrain`，也就是所有子系统：`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts` 和 `Test::TelemetryReceiver` 在使用 `cybertrain/core` 的应用中同样可用；而提到某个子系统却没有写它那一行的代码，测试能通过，到 `spin build` 才会停下（[子系统](how-it-works.md#subsystems)）。
 
@@ -523,7 +523,7 @@ end
 
 ## 测试日志与错误报告
 
-响应的 `X-Request-Id` 就是请求的 ID。要读取日志行，测试在它观察的工作期间把一个 `StringIO` 交给 `Cybertrain.logger`，之后在 `ensure` 中把日志器放回去，这在一个不接收块的专门辅助方法中完成（框架不把 `rescue` 和 `ensure` 写进会 yield 的方法：spikes/NOTES.md 规则 45 和 50，记录于较早的 Spinel；其精简程序在固定的发行版上的运行结果与 CRuby 相同）：
+响应的 `X-Request-Id` 就是请求的 ID。要读取日志行，测试在它观察的工作期间把一个 `StringIO` 交给 `Cybertrain.logger`，之后在 `ensure` 中把日志器放回去，这在一个不接收块的专门辅助方法中完成（框架遵循 spikes/NOTES.md 规则 45 和 50，不把 `rescue` 和 `ensure` 写进会 yield 的方法；这两条规则的精简程序在固定的 Spinel 上的运行结果与 CRuby 相同）：
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"
@@ -623,7 +623,7 @@ gen 把测试类改写成方法：`test "shows it" do` 变成 `def test_shows_it
 
 ## 顶层形式
 
-以前的形式，即写在文件顶层的 `test` 块，仍然可用，既可以在 `cybertrain test` 中（像这里一样，使用程序的应用和夹具），也可以在 `cybertrain spin test` 下：
+测试文件也可以在顶层写 `test` 块；这样的文件既可以在 `cybertrain test` 中运行（像这里一样，使用程序的应用和夹具），也可以在 `cybertrain spin test` 下运行：
 
 ```ruby test/legacy.rb
 require "test_helper"
@@ -646,11 +646,11 @@ end
 Cybertrain::Test.run!
 ```
 
-顶层的 `setup do` 和 `teardown do` 在其文件的每个测试前后运行。`cybertrain spin test` 把每个 `test/*.rb` 编译成单独的程序，并把输出与 `test/<name>.rb.expected` 比较；在那里既不清空表也没有夹具（它们需要 gen 的表清单），由 `Cybertrain::Test.run!` 运行该文件的测试。在 `cybertrain test` 中，文件的测试在清空和加载夹具之后与其他测试一起运行，`run!` 什么也不做。在 `spin test` 下没有东西会为这个文件启动应用，所以这样的文件要像 0.4 的支持文件（`AppTest.boot`、`BlogTest.boot`）那样自己启动，并且不使用夹具。`Cybertrain::Test::Client` 带着 cookie 存储驱动应用，包括 CSRF（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`，以及两个参数的 `assert_response res, :ok` 和 `assert_redirected_to res, path`）。涉及 SQLite 的测试的快照来自编译后的二进制文件：在框架的检出中用 `script/regen-snapshot test/<name>.rb`，或者 `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
+顶层的 `setup do` 和 `teardown do` 在其文件的每个测试前后运行。`cybertrain spin test` 把每个 `test/*.rb` 编译成单独的程序，并把输出与 `test/<name>.rb.expected` 比较；在那里既不清空表也没有夹具（它们需要 gen 的表清单），由 `Cybertrain::Test.run!` 运行该文件的测试。在 `cybertrain test` 中，文件的测试在清空和加载夹具之后与其他测试一起运行，`run!` 什么也不做。在 `spin test` 下没有东西会为这个文件启动应用，所以这样的文件要自己启动，并且不使用夹具。`Cybertrain::Test::Client` 带着 cookie 存储驱动应用，包括 CSRF（`client.get`、`client.post(path, fields, headers)`、`client.follow_redirect!`、`client.response`，以及两个参数的 `assert_response res, :ok` 和 `assert_redirected_to res, path`）。涉及 SQLite 的测试的快照来自编译后的二进制文件：在框架的检出中用 `script/regen-snapshot test/<name>.rb`，或者 `rm -f build/test/<name>; cybertrain spin test test/<name>.rb; ./build/test/<name> > test/<name>.rb.expected 2>&1`。
 
 ## 从另一个测试套件驱动服务器
 
-在测试环境中启动的服务器（`CYBERTRAIN_ENV=test cybertrain server`，或带同样变量的已构建二进制文件的 `server`）可以由另一个进程中的测试套件驱动，例如 Rails 应用的 request spec 和 system spec 通过 cybertrain-rails 的代理访问它。为此，它与其他环境有两点不同。
+在测试环境中启动的服务器（`CYBERTRAIN_ENV=test cybertrain server`，或带同样变量的已构建二进制文件的 `server`）可以由另一个进程中的测试套件驱动。为此，它与其他环境有两点不同。
 
 **防伪造保护**是关闭的，除非 `config/app.rb` 设置了 `csrf`，这和 `cybertrain test` 以及 Rails 的测试环境一样，所以 spec 中不带令牌的 `post` 不会被拒绝。设置了 `c.csrf = true` 的应用在所有环境中都保留这项检查。
 

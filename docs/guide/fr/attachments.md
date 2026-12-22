@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: ae333c8dde5698b35a6def9f565c06a9ecbbcf76cbdceda806b3a12a968442b3
+source_sha256: 530f723d49914730c8fc718c423af7812341857df2b93ee14124b2f6c7c0ef7c
 ---
 # Fichiers attachés et texte riche
 
@@ -251,7 +251,7 @@ Avec les envois directs activés, le JavaScript `@rails/activestorage` de Rails 
 - Avec le service disque, les octets sont envoyés en PUT à l’application sur `/rails/active_storage/disk/<token>`, un jeton signé pour ce blob qui expire au bout de cinq minutes. Le corps doit avoir la taille, le MD5 et le Content-Type annoncés pour le blob (422 sinon) et tenir dans `c.max_body_bytes`. Le type de contenu enregistré devient celui que montrent les octets, comme pour un envoi par formulaire.
 - Avec `S3Service`, le navigateur fait un PUT vers le bucket avec une URL présignée (valable `url_expires_in:`) qui signe la longueur, le MD5 et le type&nbsp;: le bucket n’accepte que ces octets. Le bucket a besoin d’une règle CORS qui autorise le PUT depuis l’origine de l’application avec les en-têtes `Content-Type` et `Content-MD5`.
 - `params.attachable(:avatar)` répond le fichier envoyé, ou un fichier qui désigne le blob par l’id signé envoyé par le formulaire&nbsp;; l’enregistrement l’attache sans copier les octets. Un id signé qui ne se vérifie pas lève `Cybertrain::Storage::Error` à l’enregistrement. Renvoyé tel quel (un formulaire d’édition), le blob déjà attaché reste.
-- Les points d’accès sont désactivés par défaut, contrairement à Rails où la route existe toujours&nbsp;: une fois activés, quiconque peut ouvrir un formulaire peut créer des blobs. Un blob dont le formulaire n’est jamais envoyé reste non attaché&nbsp;; rien ne supprime encore les blobs non attachés.
+- Les points d’accès sont désactivés par défaut, contrairement à Rails où la route existe toujours&nbsp;: une fois activés, quiconque peut ouvrir un formulaire peut créer des blobs. Un blob dont le formulaire n’est jamais envoyé reste non attaché jusqu’à sa suppression ([Fichiers attachés](#attached-files) montre `Cybertrain::Storage.purge_unattached`).
 
 ## Une origine dédiée aux fichiers
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 0f010244de0069bf2197f4a04a32fc632f720416a9fce584aba4c634cb6bebc8
+source_sha256: bf123007c06a73a8c74b41e693decb91263d3b2c05071175a7546ce70bdc444b
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -149,8 +149,10 @@ l’[étape 12](tutorial.md#test)&nbsp;: `cybertrain test`.
 
 ### Charger Turbo
 
-`cybertrain new` a laissé les deux lignes en commentaire&nbsp;;
-décommentez-les&nbsp;:
+`cybertrain new` a écrit `config/importmap.rb` avec le seul pin `application` et a
+laissé `import "@hotwired/turbo"` en commentaire dans
+`app/javascript/application.js`. Ajoutez le pin Turbo et décommentez
+l’import&nbsp;:
 
 ```ruby config/importmap.rb
 pin "application"
@@ -729,9 +731,10 @@ d’envoi, et l’image à la page d’affichage, juste après le `<h1>`&nbsp;:
   `Cybertrain::UploadedFile`, ou nil si aucun fichier n’a été choisi. Le `permit`
   généré ne liste pas `cover`, donc un fichier ne peut arriver que par cette
   ligne explicite. Le jeton CSRF est lu dans les corps multipart comme dans
-  ceux de n’importe quel formulaire. Un corps cassé ou trop gros donne une
-  400&nbsp;; `max_upload_bytes` et `max_multipart_parts` dans `config/app.rb`
-  fixent les limites, et `upload_root` le répertoire.
+  ceux de n’importe quel formulaire. Un corps cassé, un fichier de plus de
+  `max_upload_bytes` ou plus de `max_multipart_parts` parties donne une 400, et
+  un corps de plus de `max_body_bytes` une 413&nbsp;; `config/app.rb` fixe les
+  limites, et `upload_root` le répertoire.
 
 Lancez le serveur, modifiez un article et choisissez une image. Le générateur
 a aussi écrit `test/integration/article_cover_attachment_test.rb` et l’image
@@ -748,9 +751,10 @@ et il remplit le corps avec `"A article."`, allongé jusqu’au minimum de
 > colonnes `cover_*` (`Article#public_json`). Ce générateur garde un
 > fichier par champ, sur le disque&nbsp;; plusieurs fichiers par champ et un
 > stockage compatible S3 viennent avec `has_many_attached` et un service de
-> stockage ([Fichiers attachés et texte riche](attachments.md)). Pas encore pris
-> en charge&nbsp;: les variantes d’image, et l’envoi de gros corps en flux vers le
-> disque (le corps entier est lu en mémoire, jusqu’à `max_body_bytes`).
+> stockage ([Fichiers attachés et texte riche](attachments.md)). Les variantes d’image viennent
+> avec `has_one_attached` ([Variantes d’images](attachments.md#image-variants)).
+> Pas encore pris en charge&nbsp;: l’envoi de gros corps en flux vers le disque
+> (le corps entier est lu en mémoire, jusqu’à `max_body_bytes`).
 
 <!-- step 19 #ship stage: Exécution · `dist/blog` -->
 ## Compiler pour le déploiement
@@ -767,9 +771,10 @@ Elle écrit `dist/`&nbsp;: le binaire de l’application avec toutes les vues
 intégrées, plus les fichiers qu’il utilise, à côté de lui. Elle lance
 `./build/bin/gen --embed-views`, `spin build blog` puis de nouveau
 `./build/bin/gen` (qui remet en place le `gen/views.rb` versionné et vide,
-même après un échec ou un Ctrl-C), puis assemble ce qui suit. gen est d’abord
-compilé (`SPIN_DEBUG=1 spin build gen`) seulement si un fichier dont il est
-issu a changé&nbsp;:
+même après un échec ou un Ctrl-C), puis assemble ce qui suit. Chaque étape gen lance le
+`./build/bin/gen` compilé s’il est à jour&nbsp;; sinon elle lance gen avec
+fluxpinel s’il est installé, ou le compile d’abord
+(`SPIN_DEBUG=1 spin build gen`)&nbsp;:
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>le framework compilé, les contrôleurs, les modèles et l’interpréteur de templates, avec toutes les vues intégrées</span></li>

@@ -1,6 +1,6 @@
 ---
 description: "Tester une app CyberTrain : des classes de test façon Rails dans test/, lancées par cybertrain test en un programme compilé ; appels sortants, jobs, logs, CI."
-source_sha256: 1a4b3aaa05061d1af44d47d8ef29669488eddea10c2746c66feba1faf51584ab
+source_sha256: 5d904840f0d3622514a818f541d4d1da10763af061b5647e0b67ac84797cce9a
 ---
 # Tester une application
 
@@ -64,12 +64,13 @@ class ArticlesControllerTest < ActionDispatch::IntegrationTest
 end
 ```
 
-Il y a quatre classes de base, celles de Rails&nbsp;: `ActiveSupport::TestCase`
+Il y a cinq classes de base, celles de Rails&nbsp;: `ActiveSupport::TestCase`
 (modèles, jobs, mailers, tout ce qui se passe sans requête),
 `ActionDispatch::IntegrationTest` (les requêtes,
 [Tests d’intégration](#integration-tests)), `ViewComponent::TestCase`
 (`render_inline`, [Tester les flux et les composants](#testing-streams-and-components))
-et `ActionMailer::TestCase` (les classes de mailer, [Tester le courrier](#testing-mail)).
+`ActionMailer::TestCase` (les classes de mailer, [Tester le courrier](#testing-mail))
+et `ActionDispatch::SystemTestCase` (un vrai navigateur, [Tests système](#system-tests)).
 Une application peut placer sa propre classe de base dans
 `test/test_helper.rb` ou `test/support/` et en hériter. Les méthodes
 d’aide, les constantes et `private` vont dans le corps de la classe comme
@@ -114,19 +115,22 @@ cybertrain test -n test_creates_an_article              # ou par le nom de sa m�
 cybertrain test -n /article/                            # les tests dont le nom contient « article »
 ```
 
-`cybertrain test` lance `./build/bin/gen` (construit d’abord avec
-`SPIN_DEBUG=1 spin build gen`, dans le mode de débogage de spin, seulement si
-un fichier dont il est issu a changé, comme toutes les commandes du CLI qui
-lancent `build/bin/gen` le construisent&nbsp;; l’aperçu CRuby de
-`cybertrain server` lance à la place `bin/gen.rb` sous CRuby),
-qui écrit `gen/tests.rb` (le programme) et une copie réécrite de chaque classe
+`cybertrain test` lance `./build/bin/gen` tant que ce binaire est à jour. Si
+un fichier dont il est issu a changé, il lance à la place `bin/gen.rb` sous
+Fluxpinel si celui-ci est installé (`cybertrain setup --fluxpinel`, ou
+`CYBERTRAIN_FLUXPINEL`), et laisse le binaire tel quel&nbsp;; sinon il construit
+d’abord gen avec `SPIN_DEBUG=1 spin build gen`, dans le mode de débogage de
+spin, comme toutes les commandes du CLI qui lancent `build/bin/gen`
+(`CYBERTRAIN_GEN=compiled` prend toujours ce chemin). L’aperçu CRuby de
+`cybertrain server` lance à la place `bin/gen.rb` sous CRuby. gen
+écrit `gen/tests.rb` (le programme) et une copie réécrite de chaque classe
 de test sous `gen/test/`, tous deux validés avec le reste de `gen/`&nbsp;; il
 compile ensuite `gen/tests.rb` en `build/test/tests` (une compilation de
 production, comme `cybertrain build` compile l’application) dès qu’une
 entrée est plus récente que ce binaire, et l’exécute.
 Chaque `test/**/*_test.rb` et chaque autre `test/*.rb` sauf
-`test/test_helper.rb` en font partie&nbsp;; `test/support/` (chargé par le
-helper) et `test/fixtures/` ne contiennent pas de tests. Le programme supprime
+`test/test_helper.rb` et `test/application_system_test_case.rb` en font partie&nbsp;; `test/support/` (chargé par `gen/tests.rb`
+avant les tests) et `test/fixtures/` ne contiennent pas de tests. Le programme supprime
 `storage/test.sqlite3`, en migre une nouvelle et y démarre l’application avant
 le premier test (sans threads de jobs, de planificateur ni de flux&nbsp;: un
 test exécute lui-même les jobs). [La base de test](#the-test-database) donne
@@ -949,9 +953,9 @@ Le `X-Request-Id` d’une réponse est l’identifiant de la requête. Pour lire
 lignes de journal, un test donne à `Cybertrain.logger` un `StringIO` pour le
 travail qu’il observe et remet le logger en place ensuite dans un `ensure`,
 dans une méthode utilitaire à part qui ne prend pas de bloc (le framework
-garde `rescue` et `ensure` hors des méthodes qui font `yield`&nbsp;:
-spikes/NOTES.md, règles 45 et 50, consignées sur un Spinel antérieur&nbsp;; leurs
-programmes réduits tournent comme sous CRuby sur la version épinglée)&nbsp;:
+garde `rescue` et `ensure` hors des méthodes qui font `yield`, selon les
+règles 45 et 50 de spikes/NOTES.md, dont les programmes réduits tournent comme
+sous CRuby sur le Spinel épinglé)&nbsp;:
 
 ```ruby test/integration/logging_test.rb
 require "test_helper"
@@ -1128,8 +1132,8 @@ classe lève « class-form tests run with `cybertrain test FILE` ».
 
 ## La forme de premier niveau
 
-La forme précédente, des blocs `test` au niveau supérieur d’un fichier,
-fonctionne toujours, dans `cybertrain test` (comme ici, avec l’application
+Un fichier de test peut aussi s’écrire en blocs `test` au niveau supérieur
+du fichier&nbsp;; il s’exécute dans `cybertrain test` (comme ici, avec l’application
 et les fixtures du programme) et sous `cybertrain spin test`&nbsp;:
 
 ```ruby test/legacy.rb
@@ -1161,8 +1165,7 @@ faut la liste des tables de gen), et `Cybertrain::Test.run!` exécute les
 tests du fichier. Dans `cybertrain test`, les tests du fichier s’exécutent
 avec les autres, après le vidage et les fixtures, et `run!` ne fait rien.
 Sous `spin test`, rien ne démarre l’application pour le fichier&nbsp;: un tel
-fichier la démarre donc lui-même, comme le faisaient les fichiers de
-support de 0.4 (`AppTest.boot`, `BlogTest.boot`), et n’utilise pas de
+fichier la démarre donc lui-même et n’utilise pas de
 fixtures. `Cybertrain::Test::Client` pilote l’application avec une
 cookie jar, CSRF compris (`client.get`, `client.post(path, fields, headers)`,
 `client.follow_redirect!`, `client.response`, et les formes à deux
@@ -1175,9 +1178,7 @@ L’instantané d’un test qui touche SQLite vient du binaire compilé&nbsp;:
 
 Un serveur démarré dans l’environnement de test (`CYBERTRAIN_ENV=test
 cybertrain server`, ou le `server` d’un binaire construit avec la même
-variable) peut être piloté par une suite de tests dans un autre processus,
-comme les request specs et les system specs d’une application Rails qui
-l’atteignent par le proxy de cybertrain-rails. Deux choses y diffèrent des
+variable) peut être piloté par une suite de tests dans un autre processus. Deux choses y diffèrent des
 autres environnements.
 
 **La protection contre la falsification de requêtes** est désactivée sauf

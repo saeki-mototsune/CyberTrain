@@ -21,14 +21,14 @@ require "cybertrain/generator/models_emitter"
 #
 # What differs from the originals is marked where it is:
 # - the database: the fixture schema's tables are created here by
-#   hand-written MySQL DDL (the design's type table: DECIMAL(10,2), JSON,
+#   hand-written MySQL DDL (DECIMAL(10,2), JSON,
 #   DATE, DATETIME(6), LONGBLOB, the comments' foreign key; and
-#   test/decimal_contract.rb's unique index on posts.title), dropped first;
-#   the plan's Task 10 replaces this with DDL from the schema.
+#   test/decimal_contract.rb's unique index on posts.title),
+#   dropped first.
 # - stored: SQLite's typeof() has no MySQL form; MySQL's DECIMAL(10,2)
 #   holds the exact decimal, so the helper answers what SQLite's NUMERIC
 #   affinity stores for that value ("real 19.99", "integer 5", "null ").
-# - the design's allowed exceptions, each marked "exception: <name>".
+# - one test of test/decimal_contract.rb is left out, where it would stand (the comment there says why).
 #
 # test/includes.rb:
 # includes / preload (docs/design.md D47) on the compiled fixture models, loaded
@@ -54,7 +54,7 @@ if URL.empty?
 end
 
 # MySQL: the fixture schema (test/fixtures/gen_app/db/schema.rb) as
-# hand-written DDL in the design's types (Task 10 generates it), outside any
+# hand-written DDL in MySQL's column types, outside any
 # transaction (DDL commits on MySQL), with test/decimal_contract.rb's unique
 # index on posts.title for upsert_all's conflict target.
 TABLE_OPTIONS = " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
@@ -455,8 +455,8 @@ end
 # round-trip through Cast and SQLite, 16 do not" writes 9999999999999.99
 # to posts.price. SQLite keeps any REAL in the column; MySQL's
 # DECIMAL(10,2) under the strict sql_mode refuses it ("Out of range value
-# for column 'price'", error 1264), a difference outside the design's
-# three exceptions.
+# for column 'price'", error 1264), a difference between the two
+# databases.
 
 test "save refuses a value outside the declared precision, Infinity and NaN" do
   reset_tables

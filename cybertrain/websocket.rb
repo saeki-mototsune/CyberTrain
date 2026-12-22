@@ -44,12 +44,14 @@
 # connect attempt resolves the host name with getaddrinfo (Net.resolve),
 # and the feed's thread waits until the resolver answers or times out; the
 # other threads run on. An IP address in the URL skips the lookup.
+#
 # A SQLite read in `on_message` holds the worker while its rows after the
 # first are read (as a Scheduler task's does), and messages are handled one
-# at a time: keep the work per message small, or collect messages in memory and write them from a
-# Scheduler task. Not built: adding or removing subscriptions while the
-# feeds run (subscribe before the server starts), and sending from outside
-# the callbacks (the Connection they receive is valid only during the call).
+# at a time: keep the work per message small, or collect messages in memory
+# and write them from a Scheduler task. Not built: adding or removing
+# subscriptions while the feeds run (subscribe before the server starts), and
+# sending from outside the callbacks (the Connection they receive is valid
+# only during the call).
 require "json"
 require "cybertrain/logger"
 require "cybertrain/config"

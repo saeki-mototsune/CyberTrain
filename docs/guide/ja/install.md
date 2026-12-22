@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 3b4f9270bdd7a3174f53e584bd157be58cedb2126905187424ee3dc9c4f7ada6
+source_sha256: 9c546db4987a065dabae5691df4bbdda92277ab641b1273232199144ea22da70
 ---
 # インストール
 
@@ -25,7 +25,7 @@ CyberTrain が手元のマシンに必要とするもの、`cybertrain` コマ�
 
 - Spinel のビルドには Ruby の `prism` gem が必要で、Ruby 3.3 以上には同梱されています。Ruby 3.2 では `gem install prism` を実行します（Ruby の開発用ヘッダーが必要です。Debian/Ubuntu なら `ruby-dev`）。`cybertrain doctor` が確認します。
 - OpenSSL のヘッダーを入れる前にビルドした Spinel には `openssl` パッケージがなく、アプリケーションのビルドが失敗します。ヘッダーを入れたら `cybertrain setup --force` で作り直してください。同じパッケージが TLS（`require "cybertrain/net/tls"`）と暗号化されたカラム（`encrypts`）にも使われます。
-- jemalloc の開発用パッケージ（`libjemalloc-dev`、`brew install jemalloc`）は任意です：アプリがこれを必要とするのは、その `spin.toml` に `allocator = "jemalloc"` と書いたときだけで、`cybertrain new` はこの行をコメントアウトして書き出します。本番環境で頼る前に自分のアプリで測ってください：examples/blog では、2026-10-09 の計測で動的なページの毎秒のリクエスト数が 1.3〜1.4 倍、最新の計測ではページで数 % の差（1 コアで POST は 18% 増）でした（[docs/benchmark.md](../benchmark.md)）。
+- jemalloc の開発用パッケージ（`libjemalloc-dev`、`brew install jemalloc`）は任意です：アプリがこれを必要とするのは、その `spin.toml` に `allocator = "jemalloc"` と書いたときだけで、`cybertrain new` はこの行をコメントアウトして書き出します。本番環境で頼る前に自分のアプリで測ってください：examples/blog では、2026-10-09 の計測で動的なページの毎秒のリクエスト数が 1.3〜1.4 倍、最新の計測（2026-11-24）ではページで数 % の差で、それより前の 2026-11-05 の計測では 1 コアで POST が 18% 速くなっていました（[docs/benchmark.md](../benchmark.md)）。
 
 </details>
 
@@ -51,6 +51,10 @@ cybertrain doctor
 - `cybertrain generate component NAME [attr[:type] ...] [--force]` はビューコンポーネントを追加します：`app/components/NAME_component.rb`、そのテンプレート、そしてテストです（[コンポーネント](template-language.md#components)）。
 - `cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]` は `app/jobs/NAME_job.rb` とテストを追加し、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/jobs"` を加えます（[バックグラウンド処理](background-and-operations.md#background-work)）。
 - `cybertrain generate mailer NAME [action ...] [--force]` は、名前ごとにアクションを一つ持つメーラークラス `app/mailers/NAME_mailer.rb` とそのビューとテストを追加し、アプリケーションのメーラーとメーラーのレイアウトがなければそれも書き、`bin/<app>.rb` と `bin/db.rb` に `require "cybertrain/mailer"` と `require "cybertrain/mailer/later"` を加えます（[メーラークラス](external-services.md#mailer-classes)）。
+- `cybertrain generate task NAMESPACE [action ...] [--force]` は、アクションごとに空のタスクを一つ持つ `lib/tasks/NAMESPACE.rake` と、各タスクを実行するテストを追加します（[タスク](background-and-operations.md#tasks)）。
+- `cybertrain generate active_storage` は、`has_one_attached` と `has_many_attached` が読み書きする Rails の Active Storage のテーブルのマイグレーションを書きます（[添付ファイル](attachments.md#attached-files)）。
+- `cybertrain generate action_text` は、`has_rich_text` が読み書きする Rails の Action Text のテーブルのマイグレーションを書きます（[リッチテキスト](attachments.md#rich-text)）。
+- `cybertrain generate action_mailbox` は、Rails の Action Mailbox のテーブルのマイグレーションと `app/mailboxes/application_mailbox.rb` を書きます。生のメッセージはブロブなので、先に `generate active_storage` が必要です。`cybertrain generate mailbox NAME` は、`process` を持つメールボックス `app/mailboxes/NAME_mailbox.rb` を追加します（[メールの受信](external-services.md#receiving-e-mail)）。
 - `cybertrain db migrate` は生成を行い、未適用のマイグレーションを適用して、もう一度生成します（`./build/bin/gen; ./build/bin/db migrate; ./build/bin/gen`。それぞれ上と同じく先にビルドされます）。`cybertrain migration` もエイリアスとして残されています。
 - `cybertrain db COMMAND...` は生成の後に、その他のデータベースコマンドを実行します（`./build/bin/db COMMAND...`）：`status`、`rollback [N]`（実行後にもう一度生成します）、`schema`（マイグレーションを行わず、いまのデータベースから `db/schema.rb` を書き出します）、`schema:dump`、`create`。SQLite ではさらに `backup` と `vacuum`（[運用](background-and-operations.md#operations-backups-vacuum-health-check)）、`normalize`（[日時と `db normalize`](models.md#datetimes-and-db-normalize)）、MySQL では `drop`（[設定の「MySQL」](configuration.md#mysql)）。
 - `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`./build/bin/gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。
@@ -58,6 +62,7 @@ cybertrain doctor
 - `cybertrain console` は Fluxpinel でアプリケーションの上に IRB を開きます（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)）。
 - `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムにコンパイルして（何かが変わったときだけ）実行し、引数が指定したテストだけを残します（[アプリをテストする](testing.md#running-the-tests)を参照）。
 - `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックしてテストを実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
+- `cybertrain importmap pin NAME[@VERSION] [--download]` は、npm パッケージ NAME を jsDelivr から `config/importmap.rb` にピン留めします。`--download` はファイルを `vendor/javascript/NAME.js` として保存し、それをピン留めします（[インポートマップ](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` は、固定された Spinel で `spin` を任意のディレクトリから実行します（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
 - `cybertrain secret [--hex]` は `CYBERTRAIN_SECRET_KEY_BASE` 用の新しいランダムなシークレットを表示します。`--hex` を付けると `CYBERTRAIN_ENCRYPTION_KEY` 用の新しい鍵を表示します。どちらも 16 進数 64 桁です。
 - `cybertrain setup [--force] [--fluxpinel]` は固定された Spinel のリリースを `~/.cybertrain` にインストールします（そのリリースの `spinel` がすでに `PATH` 上にある場合を除く）。`--force` は `~/.cybertrain` 以下のコピーを再ビルドします。`--fluxpinel` は Spinel の Ruby インタープリター Fluxpinel（libffi が必要）もインストールします。`cybertrain console` はこれで動き、gen もコンパイルせずにこれで実行されます（[開発ループ](how-it-works.md#the-development-loop)）。
@@ -84,7 +89,7 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 
 2 つの環境変数がこれらすべてを上書きします：
 
-- `CYBERTRAIN_HOME` は `~/.cybertrain` の代わりになります（スペース、引用符、`$`、`:` を含まないパスにします。Spinel の Makefile と `PATH` がこれらを扱えないためです）。
+- `CYBERTRAIN_HOME` は `~/.cybertrain` の代わりになります（空白、引用符、バッククォート、`$`、バックスラッシュ、`:`、シェルの文字 `; & | < > ( ) * ?` を含まないパスにします。Spinel の Makefile と `PATH` がこれらを扱えないためです）。
 - `CYBERTRAIN_SPINEL_HOME=PREFIX` は既存のインストールを強制します：そのとき `cybertrain` は `PREFIX/bin` にある（`spinel` が `PREFIX` の直下にあれば `PREFIX` 自体にある）`spinel` と `spin` を使い、それらがそのリリースでなければエラーで停止します。
 
 3 つ目の `CYBERTRAIN_KEEP_SRC=1` は、ビルドがクローンした Spinel のソース（`~/.cybertrain/src/spinel-<SPINEL_TAG>/`）を、ビルド後に削除せずに残します。

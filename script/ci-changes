@@ -109,9 +109,9 @@
 # CLI (exe/**, cybertrain/cli/**, the gem cybertrain.gemspec builds), the
 # generators and their templates, against the pins (spin.toml,
 # cybertrain/version.rb, ci.yml's SPINEL_TAG) and the toolchain's action,
-# so all of that stays in. What it leaves out, each shown unread by every
-# leg (docs/design.md, D34, the status of 2026-11-24, "e2e on a pull
-# request"):
+# so all of that stays in. What it leaves out is what no leg reads, as the
+# end-to-end rule of docs/design.md, D34, states it (what a generated
+# application compiles, runs or serves):
 #
 #   false  test/** but the fixtures the legs copy: the framework's own test
 #          programs, their snapshots, test/support/, test/cruby/ and every

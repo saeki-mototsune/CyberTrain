@@ -254,10 +254,10 @@ Run the migration.
 cybertrain db migrate
 ```
 
-It is three steps: generate, migrate, generate again. `spin run gen` takes
-the new migration into `gen/migrations.rb`; `spin run db -- migrate` (the
+It is three steps: generate, migrate, generate again. gen takes
+the new migration into `gen/migrations.rb`; the db tool (the
 development `bin/db.rb`) creates `storage/development.sqlite3` and rewrites
-`db/schema.rb`; and `spin run gen` once more rebuilds `gen/` from
+`db/schema.rb`; and gen once more rebuilds `gen/` from
 `db/schema.rb` and the routes.
 
 ### 2-4. Run it locally
@@ -297,8 +297,8 @@ export CYBERTRAIN_DATABASE="$PWD/dist/storage/rehearsal.sqlite3"
 `cybertrain build` makes the binary `dist/notes`, with the views embedded,
 and `dist/public/`. In production, systemd starts the binary with `dist/` as
 its working directory (5-1), so the rehearsal also runs `./notes` from inside
-`dist/`. The `storage/` and `public/` used are then the copies in `dist/`, not
-the ones at the app's root. Because it enters `dist/` in a subshell
+`dist/`. The `public/` used is then the copy in `dist/public/`, not the one at the
+app's root, and the `storage/` used is `dist/storage/`. Because it enters `dist/` in a subshell
 `( ... )`, your shell is still at the app's root after you stop it.
 A built binary is in production mode by default, so you need not set
 `CYBERTRAIN_ENV` (add `CYBERTRAIN_ENV=development` only to run it in

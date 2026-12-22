@@ -408,153 +408,48 @@ These notes read the recorded run of 2026-11-24
   of 2026-11-24 on a 2.10 GHz one, and the apps differ between the blog runs
   and the scaffold runs. Compare numbers within one run, not across runs.
 
-## How CyberTrain got faster
+## How the framework is written for speed
 
-This history was measured on examples/blog and the blog comparison that
-preceded the scaffold one ([The apps today](#the-apps-today)); its figures
-are those of the blog, not of the scaffold.
+Profiles of a request show no single hot spot: time goes to malloc and free,
+to the garbage collector, to the kernel switching between the runtime's
+threads, and to the template interpreter. So the code keeps the number of
+allocated objects per request low and keeps its types known to Spinel
+(`spinel bin/blog.rb -S` shows the generated C, `--emit-types` the methods
+widened to untyped):
 
-The first recorded run (2026-10-07) had CyberTrain at 1,026 and 1,064 requests
-a second for the list and the article page on one core. Profiling it (perf with
-DWARF call graphs, and Spinel's `SPINEL_ALLOC_REPORT`) showed no single hot
-spot: about a fifth of the time in malloc and free, a fifth in the garbage
-collector, a sixth in the kernel switching between the runtime's threads (which
-the collector's stop-the-world drives), and the rest spread over the template
-interpreter. An article page allocated about 1,100 Strings. What changed:
-
-- **Typed byte loops.** `Html.escape` (every `<%= %>`), `Cast.parse_time`
-  (every datetime column of every row) and the new `Query.plain?`
-  read bytes of a String whose type Spinel knows. Their parameters were
-  polymorphic, so each `getbyte` and each `==` was a dynamic call
-  (`sp_poly_eq` alone was 5% of an article page). The generated C is the place
-  to check this: `spinel bin/blog.rb -S`.
-- **No String per character.** `Cast.parse_time` sliced six substrings and a
-  one-character String per digit; `Inflector.underscore` (a model's and a
-  controller's key on every request) built one per character. Both copy runs
-  of bytes now; `Helpers` also remembers model and route keys per request.
-- **No non-local `return` from a block.** `each { return ... }` compiles to a
-  `setjmp` and a Proc per call under Spinel; the partial locals check and the
-  callback chain (now built once per request) use `while` loops.
-- **SQLite.** Column names are read once per statement instead of once per
-  row and column, a second copy of every text value is gone (an FFI `:str`
-  return already copies), and each connection keeps up to 64 prepared
-  statements (reset and cleared after use, finalized on close).
-- **SQLite's busy wait.** `PRAGMA busy_timeout` makes a connection that
-  finds the write lock taken sleep 1, 2, 5 ... 100 ms between tries, and under
-  Spinel that sleep holds its OS worker. With `SPINEL_WORKERS=2` two inserts
-  met on the lock all the time, and a comment POST on two cores was slower
-  than on one (1,222 against 1,625 req/s, p99 52 ms). A busy handler written
-  in C (`ffi_source`) retries every 100 us instead: the same POST on two cores
-  went to 2,214 req/s, 1.5 times the one-core rate, p99 22 ms. (From
-  saeki-mototsune/CyberTrain#134 the wait for a statement was a green-thread
-  `sleep` in Ruby, 100 us growing to 1 ms, with the C handler only reporting
-  that SQLite asked to wait; since 2026-11-27 the C busy handler retries
-  every 100 us itself again, inside an `offload: true` call that frees the
-  worker for the lock holder (spikes/NOTES.md rule 80,
-  [sqlite-shared-load.md](sqlite-shared-load.md)). design.md D10.)
-- **Less per record.** `Model#errors` is made on first use instead of in
-  `initialize` (an `Errors`, a Hash and an Array for every loaded row), and
-  generated models skip `assign_attributes`, and the Proc it allocates, for
-  the empty Hash `from_row` passes.
+- **Typed byte loops.** `Html.escape` and `Cast.parse_time` read the bytes
+  of a String instead of slicing it, and `Html.escape` allocates nothing when
+  nothing needs escaping.
 - **Typed `to_s` instead of `"#{v}"`.** Interpolation always allocates and
-  copies, even for a String, and the polymorphic value `Html.escape` used to
-  return made `html_text`, `html_arg` and `SafeString` polymorphic too, so
-  the template's own strings travelled the boxed slow path. They are typed now
-  (`v.to_s` returns a String's own bytes), which removed about 200 Strings
-  from an article page.
-- **One allocation per helper.** `button_to` and `hidden_fields` are single
-  interpolations, not a `+""` buffer (a copy of the literal, a String object
-  and a copy on return); attributes with a literal name are appended in
-  place; `Crypto.hex` fills one String with `setbyte` instead of making a
-  one-character String per digit (the session cookie's HMAC and the CSRF
-  token did 64 each per request); form fields keep the Symbol the template
-  passed rather than calling `String#to_sym`, which searches the whole symbol
-  table.
-- **Typed Template lookups.** `Engine` kept parsed Templates in a Hash, whose
-  object values Spinel boxes, so every template, node and environment the
-  interpreter touched was polymorphic. It keeps them in an Array, found
-  through a String-to-index Hash. A `partial_file` memo per request, and
-  `while` loops in the interpreter's hot paths, take out a Proc and closure
-  cells per call.
-- **DATETIME columns as epoch seconds.** Model rows (`Relation#rows`, `reload`)
-  read a column declared DATETIME through `Connection#execute_models`: a C
-  function (`ffi_source`) parses the text SQLite already holds to UTC epoch
-  seconds, so no Ruby String is made for it, and `Cast.time_or_nil` turns the
-  Integer into a Time. The declared type and the column names are looked up
-  once per SQL text and remembered with the prepared statement (they are read
-  after the first `step`, so a column added under a running connection is
-  seen). Text that is not a timestamp stays text and `Connection#execute` is
-  unchanged. The list page went from 585 to 525 objects.
-- **A crash the speedups exposed.** Making the helpers single interpolations
-  put more `SafeString.new(<new String>)` calls in the render path, and
-  Spinel's generated `new` allocates the object before it roots its argument:
-  a collection inside it freed the String, and the seeding runs of `bench/run`
-  crashed 4 to 17% of the time (a use-after-free, found with an
-  AddressSanitizer build). `SafeString.of` goes through an ordinary method,
-  whose parameters are rooted on entry, and the template lexer and parser bind
-  the Strings they pass to locals: 0 of 150 runs crash
-  ([spikes/NOTES.md](../spikes/NOTES.md) rule 58).
-- **Smaller things.** `Html.escape` allocates nothing when nothing needs
-  escaping, ids skip the URL encoder, header lookups compare names without
-  downcasing both sides, form attributes are built in one interpolation,
-  generated `from_row` shares one empty Hash instead of building one per row.
+  copies, even for a String; `v.to_s` returns a String's own bytes
+  (spikes/NOTES.md rule 56).
+- **One allocation per helper.** `Crypto.hex` fills one String with
+  `setbyte` instead of making a one-character String per digit.
+- **Typed Template lookups.** `Engine` keeps parsed Templates in an Array,
+  found through a String-to-index Hash, because Spinel boxes the values of
+  a Hash of objects.
+- **SQLite.** A connection keeps up to 64 prepared statements, and the
+  column names are read once per statement. `Connection#execute_models`
+  returns a DATETIME column as a UTC Time parsed in C from the text SQLite
+  holds, so no Ruby String is made for it.
+- **`Model#errors` on first use.** The `Errors` object of a model is made when
+  something asks for it, not for every loaded row.
+- **`SafeString.of`.** `SafeString.new(<a String made in the argument>)` can
+  lose that String to a collection; `SafeString.of` goes through an ordinary
+  method, whose parameters are rooted on entry (spikes/NOTES.md rule 58).
+- **A lock wait in SQLite does not hold a worker.** The wait for another
+  connection's lock runs in an `offload: true` call (spikes/NOTES.md rule 80,
+  [sqlite-shared-load.md](sqlite-shared-load.md), design.md D10).
+- **No process-wide cache behind a `Mutex`.** A route-key cache shared by
+  every request stalls requests under `SPINEL_WORKERS=2`, so such caches are
+  per request (spikes/NOTES.md rule 57).
 
-What did not help: Spinel's collector settings (`SPINEL_GC_AGE`,
-`SPINEL_GC_OBJ_BUDGET`, `SPINEL_GC_MINOR=0`, a larger `SPINEL_GC_THRESHOLD_KB`)
-and `SPINEL_SCHED_POLL` were all within noise of the defaults or slower; and a
-process-wide cache of route keys behind a `Mutex` stalled requests for
-seconds with `SPINEL_WORKERS=2` (the two-core benchmark failed about one run
-in two), so the key is remembered per request instead
-([spikes/NOTES.md](../spikes/NOTES.md) rules 56 and 57).
-
-Measured and left out: reading a request without parking the fiber when its
-bytes are already there (a zero-timeout `wait_readable` before the real one,
-with a cap so one client cannot hold the worker). On 2026.09.12 each park
-was a hand-off to the scheduler's monitor thread and back, about 16 `futex`
-calls per request (on 2026.10.27.7020 the park makes none, and the 2
-`futex` per request left are the collector's and the monitor's: see
-[spinel-feedback.md](spinel-feedback.md) 4), but with wrk's 16 connections
-the next request is never in yet when the fiber comes back (`futex` and
-`epoll_wait` per request did not move; only an extra `poll` appeared), and a
-plain blocking `readpartial` would hold the only worker against the other
-connections ([NOTES](../spikes/NOTES.md) rule 20). A
-`Static` that lists `public/` once and keeps the
-small files in memory serves `GET /style.css` about 19% faster (17,060 to
-20,370 req/s), but changes nothing measurable for the pages (the 3 `stat`
-calls it saves are lost in the run-to-run spread of 5 to 8%), and a file
-added to `public/` after the start would not be served until a restart, so
-`Static` still looks at the disk on every request. Deferring the datetime
-columns' parsing and sharing the environment between a partial and its
-caller (instead of `env.dup`) were tried as upper bounds, by removing the
-work altogether: +1.5% on the list, +0.6% on the article page, within the
-spread, so neither was built.
-
-Measured back to back on the same data, 16 connections, the averages of two
-runs (`before` is a binary built from the commit before these changes, `after`
-the final one, on the 2.80 GHz host of the run of 2026-10-09; the VM runs the same
-binary 10 to 15% apart from one run to the next):
-
-| req/s | `GET /articles` | `GET /articles/1` | `POST` comment | `POST`, 2 cores, `SPINEL_WORKERS=2` |
-| --- | --: | --: | --: | --: |
-| Before | 1,064 | 1,154 | 1,275 | 1,114 (p99 59 ms) |
-| After | 2,745 (2.6x) | 2,508 (2.2x) | 1,535 (1.2x) | 2,165 (1.9x, p99 20 ms) |
-| After, with jemalloc | 3,359 (3.2x) | 3,040 (2.6x) | | |
-
-The one-core POST moves least: its time is in SQLite's write and the
-redirect, not in the code these changes touched.
-
+The collector and the thread switches it causes are among the largest
+costs: that is Spinel's runtime rather than a function of the framework.
 What is left, with the measurement behind each candidate, is in
-[performance-next.md](performance-next.md).
-
-An article page now allocates about 520 objects (300 of them Strings), from
-about 1,100 Strings at the first run. What is left is spread over many sites at
-one or two Strings per comment
-each (URLs, form tags, the rows themselves), and the collector and the thread
-switches it causes (about a sixth of the time on one core) are still the
-largest costs: that is Spinel's runtime rather than a function of the
-framework. jemalloc is not linked by default, because it needs its development
-package to build; `cybertrain new` writes `allocator = "jemalloc"` into spin.toml
-commented out, with that note.
+[performance-next.md](performance-next.md). jemalloc is not linked by default,
+because it needs its development package to build; `cybertrain new` writes
+`allocator = "jemalloc"` into spin.toml commented out, with that note.
 
 ## Running it
 

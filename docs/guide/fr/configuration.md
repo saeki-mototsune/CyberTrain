@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 4096c2d690b15d574a2feac605e395af5dc9bcb11494cba3a2fa879b7da3b4ea
+source_sha256: 2ad21c2a78add5580b3df30f3270e37cf48b1b0932ede4d8e55a69bccc18856d
 ---
 # Configuration
 
@@ -294,8 +294,8 @@ un même nom. Les tests changent une valeur avec `set_string_setting`,
 `set_int_setting` et `set_bool_setting`. `./NAME help` liste chaque réglage
 déclaré avec sa variable et sa valeur par défaut, et la bannière de démarrage
 affiche les valeurs courantes (`=> Settings: base_url="" worker=true ...`)&nbsp;;
-un réglage `secret: true` n’apparaît dans les deux que par son nom, sous la
-forme `[FILTERED]`. Il n’y a pas d’accesseur `Cybertrain.config.base_url`&nbsp;:
+un réglage `secret: true` est listé par `./NAME help` comme «&nbsp;string, secret&nbsp;» sans
+valeur, et la bannière de démarrage affiche sa valeur sous la forme `[FILTERED]`. Il n’y a pas d’accesseur `Cybertrain.config.base_url`&nbsp;:
 un réglage se déclare par un appel sur l’objet de configuration, et Spinel
 compile `define_method` dans un corps de classe mais refuse celui qu’appelle
 une méthode d’instance&nbsp;; les lecteurs sont donc des méthodes typées qui

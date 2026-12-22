@@ -269,8 +269,9 @@ with another type, raises `ArgumentError`, as does declaring a name twice.
 Tests change a value with `set_string_setting`, `set_int_setting` and
 `set_bool_setting`. `./NAME help` lists every declared setting with its
 variable and default, and the boot banner prints the current values
-(`=> Settings: base_url="" worker=true ...`); a `secret: true` setting shows
-up in both only by name, as `[FILTERED]`. There is no
+(`=> Settings: base_url="" worker=true ...`); a `secret: true` setting is
+listed by `./NAME help` as "string, secret" with no value, and the boot banner
+shows its value as `[FILTERED]`. There is no
 `Cybertrain.config.base_url` accessor: a setting is declared by a call on the
 config object, and Spinel compiles `define_method` in a class body but
 refuses one called from an instance method, so the readers are typed methods

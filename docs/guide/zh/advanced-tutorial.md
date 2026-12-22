@@ -1,5 +1,5 @@
 ---
-source_sha256: 0f010244de0069bf2197f4a04a32fc632f720416a9fce584aba4c634cb6bebc8
+source_sha256: bf123007c06a73a8c74b41e693decb91263d3b2c05071175a7546ce70bdc444b
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -111,7 +111,7 @@ end
 
 ### 加载 Turbo
 
-`cybertrain new` 把这两行都留成了注释；取消它们的注释：
+`cybertrain new` 写出的 `config/importmap.rb` 只有 `application` 这一个 pin，并把 `app/javascript/application.js` 中的 `import "@hotwired/turbo"` 留成了注释。添加 Turbo 的 pin，并取消 import 的注释：
 
 ```ruby config/importmap.rb
 pin "application"
@@ -511,12 +511,12 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 - **类型。** 默认只接受不超过 2 MB 的 PNG、JPEG、GIF 和 WebP（`COVER_TYPES` and `COVER_MAX_BYTES` 在模型中；`--any` 则接受任何类型）。类型由文件的前几个字节检测，绝不采用浏览器给出的值。
 - **存储。** 字节保存到 `storage/uploads/<2 hex>/<32 hex key>`（`Cybertrain::BlobStore`，权限 0600）。替换文件会删除旧文件，销毁文章会删除它的文件。请把 `storage/uploads/` 和 SQLite 文件一起备份。
 - **提供。** 文件通过控制器中的 `send_blob` 发出，绝不从 `public/` 提供。四种图片类型内联显示；其他类型一律作为下载（`application/octet-stream`）。每个响应都带有 `X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: default-src 'none'; sandbox`。
-- **参数。** `params.nested(:article).upload(:cover)` 是一个 `Cybertrain::UploadedFile`，没有选择文件时为 nil。生成的 `permit` 没有列出 `cover`，所以文件只能通过那一行显式的代码进入。CSRF 令牌和普通表单一样，从 multipart 请求体中读取。损坏或过大的请求体会得到 400；限制由 `config/app.rb` 中的 `max_upload_bytes` 和 `max_multipart_parts` 设置，存放目录由 `upload_root` 设置。
+- **参数。** `params.nested(:article).upload(:cover)` 是一个 `Cybertrain::UploadedFile`，没有选择文件时为 nil。生成的 `permit` 没有列出 `cover`，所以文件只能通过那一行显式的代码进入。CSRF 令牌和普通表单一样，从 multipart 请求体中读取。损坏的请求体、超过 `max_upload_bytes` 的文件，或超过 `max_multipart_parts` 个部分的请求体会得到 400，超过 `max_body_bytes` 的请求体会得到 413；限制由 `config/app.rb` 设置，存放目录由 `upload_root` 设置。
 
 启动服务器，编辑一篇文章并选择一张图片。生成器还写了 `test/integration/article_cover_attachment_test.rb` 和图片 `test/fixtures/files/cover.png`，它们测试整个流程，并且因为应用现在有了 `User`，会先登录。由于这里的 `:cover` 是公开的，它会检查访客能否下载封面；正文则填入 `"A article."`，长度补足到 [步骤 05](tutorial.md#validations) 要求的至少 10 个字符。
 
 > [!NOTE]
-> 和[步骤 12](tutorial.md#test) 一样用 `cybertrain test` 运行（2026-11-13 测得，教程的博客此时有 83 个测试、870 个断言）。`examples/blog` 也包含这一步，并且它的 JSON 不包含 `cover_*` 列（`Article#public_json`）。这个生成器每个字段保存一个文件，放在磁盘上；每个字段多个文件和 S3 兼容存储可以通过 `has_many_attached` 和存储服务实现（[附加文件与富文本](attachments.md)）。尚未实现：图片变体，以及把大请求体流式写入磁盘（整个请求体会读入内存，上限为 `max_body_bytes`）。
+> 和[步骤 12](tutorial.md#test) 一样用 `cybertrain test` 运行（2026-11-13 测得，教程的博客此时有 83 个测试、870 个断言）。`examples/blog` 也包含这一步，并且它的 JSON 不包含 `cover_*` 列（`Article#public_json`）。这个生成器每个字段保存一个文件，放在磁盘上；每个字段多个文件和 S3 兼容存储可以通过 `has_many_attached` 和存储服务实现（[附加文件与富文本](attachments.md)）。图片变体可通过 `has_one_attached` 使用（[图片变体](attachments.md#image-variants)）。尚未实现：把大请求体流式写入磁盘（整个请求体会读入内存，上限为 `max_body_bytes`）。
 
 <!-- step 19 #ship stage: 运行时 · `dist/blog` -->
 ## 为部署而构建
@@ -528,7 +528,7 @@ warning: app/controllers/articles_controller.rb: def show has code of its own, w
 cybertrain build
 ```
 
-这会写出 `dist/`：嵌入了所有视图的应用二进制文件，以及放在它旁边、供它使用的文件。它会运行 `./build/bin/gen --embed-views`、`spin build blog`，再运行一次 `./build/bin/gen`（最后这一步会恢复已提交的、空的 `gen/views.rb`，即使在失败或按下 Ctrl-C 之后也是如此），然后组装出下面这些。只有当 gen 的某个源文件变了时，才会先构建 gen（`SPIN_DEBUG=1 spin build gen`）：
+这会写出 `dist/`：嵌入了所有视图的应用二进制文件，以及放在它旁边、供它使用的文件。它会运行 `./build/bin/gen --embed-views`、`spin build blog`，再运行一次 `./build/bin/gen`（最后这一步会恢复已提交的、空的 `gen/views.rb`，即使在失败或按下 Ctrl-C 之后也是如此），然后组装出下面这些。gen 的每一步在编译好的 `./build/bin/gen` 是最新时直接运行它；否则，如果装有 fluxpinel，就通过 fluxpinel 运行 gen，没有则先构建它（`SPIN_DEBUG=1 spin build gen`）：
 
 <ul class="ship-grid">
   <li class="ship-bin"><code>dist/blog</code><span>编译后的框架、控制器、模型和模板解释器，并嵌入了所有视图</span></li>

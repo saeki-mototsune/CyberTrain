@@ -18,7 +18,7 @@ There are two ways to move, and the first can end in the second:
 | What moves first | One path, such as `/articles` or `/api/v2`, while Rails keeps the rest | The whole application, switched over on one day |
 | The database | Rails' own, shared; Rails' migrations stay the schema's source | Taken over by the new application, which writes its migrations from then on |
 | Signed-in users | Rails signs them in and passes the user along in a header | The new application signs them in, with the passwords they have |
-| The tests | Rails' request and system specs, run against the new code | Rewritten as CyberTrain test classes |
+| The tests | Rails' integration and system tests, run through the `cybertrain` routes | Rewritten as CyberTrain test classes |
 
 Move incrementally when the application is large, when part of it depends on
 gems CyberTrain has no counterpart for, or when you want each step in
@@ -109,14 +109,6 @@ The path is forwarded unchanged, so the CyberTrain application's own
 path helper (`articles_path`) for the Rails views that link to it, and works
 inside `scope` and Rails' `constraints`.
 
-A proxied response gets the headers Rails adds to a controller's: each of
-the application's `config.action_dispatch.default_headers` that the
-CyberTrain server did not send itself. The proxy streams the body, so a
-response has no `ETag` unless its route is drawn with `etag: true`
-(`get "/api/v1/rates", etag: true` in a `cybertrain` block): Rails then
-digests a body up to `config.cybertrain.etag_max_bytes` (1 MiB) and
-answers a matching `If-None-Match` with a 304.
-
 ### Share the database
 
 With `config.cybertrain.database = :primary` (the generator writes it), the
@@ -184,42 +176,6 @@ Rails' own, as long as nothing but Rails reaches the CyberTrain port (it
 listens on 127.0.0.1). Do not run `cybertrain generate authentication` in
 `app/ctrain` while the database is shared: Rails' `users` and `sessions`
 tables are already there.
-
-### Run the same specs against both
-
-The request and system specs written for the Rails controller check the
-CyberTrain code that replaced it, unchanged. Tag them `cybertrain: true`:
-
-```ruby spec/rails_helper.rb (excerpt)
-require "rspec/rails"
-require "cybertrain/rails/rspec"
-
-RSpec.configure do |config|
-  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
-    metadata[:cybertrain] = true
-  end
-end
-```
-
-A tagged example starts a CyberTrain server in the test environment (once per
-process), runs outside the transaction so that what it creates, FactoryBot's
-records included, is committed where CyberTrain sees it, and empties the
-tables afterwards. `travel_to` and `freeze_time` reach the server
-([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)).
-
-Keep the Rails route drawn after the `cybertrain` one while the move is under
-way, and run the specs twice:
-
-```shell terminal — the Rails application's directory
-CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # Rails' controller
-bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
-```
-
-`CYBERTRAIN_ROUTES=off` passes every `cybertrain` route to the routes drawn
-after it. Expectations that look inside Rails' handling (`assigns`,
-`session[...]`, `have_enqueued_job` for jobs CyberTrain enqueues) cannot pass
-against CyberTrain; the gem's README shows how to run them in the Rails run
-only. The CyberTrain application's own tests run with `bin/rails ctrain:test`.
 
 ### Deploy both
 
@@ -352,10 +308,12 @@ travel are there, and `cybertrain test` compiles and runs them
 ([Testing an app](testing.md)). Bring the model and integration tests across
 with the code they cover; RSpec specs are rewritten as test classes.
 
-Before the switch, the Rails application's request specs can also check the
-new application from outside: add cybertrain-rails to the Rails application
-with the new one as its `app/ctrain`, and run them as
-[Run the same specs against both](#run-the-same-specs-against-both) shows.
+Before the switch, the Rails application's integration and system tests can
+also check the new application from outside: add cybertrain-rails to the
+Rails application with the new one as its `app/ctrain`, and include
+`Cybertrain::Rails::TestHelper` in the test classes, which starts the
+CyberTrain server in the test environment once per test process
+([Driving the server from another test suite](testing.md#driving-the-server-from-another-test-suite)).
 
 ### Deploy
 
