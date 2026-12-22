@@ -1524,7 +1524,6 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - net-smtp's errors are translated into the Mailer's in one rescue ladder in `exchange` (spikes/NOTES.md rule 47): the 4xx and 5xx classes into `RejectedError` with `smtp_code`, `SMTPUnknownError` into `ProtocolError`, `SMTPUnsupportedCommand` (no STARTTLS) and `OpenSSL::SSL::SSLError` into `TLSError`, `Net::ReadTimeout`, `WriteTimeout` and `OpenTimeout` into the Timer's `TimeoutError`, end of stream into `ProtocolError`, a reset connection into `ConnectError`.
 - `recv_response` reads at most 100 reply lines (`MAX_REPLY_LINES`) of at most 4096 bytes each (`MAX_REPLY_LINE_BYTES`; the byte limit applies where the protocol layer's `readuntil` takes a limit, which CRuby's net-protocol 0.2 under the preview does not). A refused DATA is named as DATA and a refused message as the message (`check_continue`).
 - net/smtp requires the openssl package, so a program with the mailer links libssl.
-- `Mailer::TlsSocket < OpenSSL::SSL::SSLSocket` adds `read_nonblock` with a buffer argument and `closed?`, which Net::BufferedIO uses and Spinel's SSLSocket lacks; `SmtpClient#ssl_socket` answers one.
 - Tested in test/mailer.rb, test/mail_message.rb, test/mailer_classes.rb, test/mailer_job.rb, test/receivers.rb, test/test_mail_jobs.rb, test/mail_attachments.rb, test/features_mailer.rb.
 
 ### D141. Tasks: lib/tasks in Rake's DSL
