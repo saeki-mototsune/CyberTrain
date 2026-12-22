@@ -18,10 +18,14 @@ ok   a dropped connection is a ClosedError 1006
 ok   max_message is enforced before reading the payload
 ok   a reserved close code from the server is a ProtocolError
 ok   a masked server frame is a ProtocolError
+ok   a text message that is not UTF-8 is an InvalidTextError, closed with 1007
+ok   a fragmented text message is checked as a whole
+ok   a close reason that is not UTF-8 is answered with 1007
+ok   send_text refuses bytes that are not UTF-8 and keeps the connection
 ok   private addresses are refused unless allowed
 ok   errors never contain the path or the query
 ok   reserved headers are refused
 ok   a non-ws URL is refused
 ok   a ping payload longer than 125 bytes is refused
 ok   wss to a plain server fails the handshake
-26 tests, 123 assertions, 0 failures
+30 tests, 145 assertions, 0 failures

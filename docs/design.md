@@ -407,7 +407,7 @@ Each entry describes what the framework does about its subject and the invariant
 
 ### D33. Outbound WebSocket client and long-lived subscriptions: a synchronous client on top of `Net`, started together with the server via `Background`
 
-- `cybertrain/websocket/frame.rb`: RFC 6455 frame encoding and decoding and the Accept key (`Digest::SHA1`), as functions that never touch a socket. The error hierarchy lives here: under `WebSocket::Error`, `TimeoutError`, `RefusedError`, `TLSError`, `BlockedAddressError`, `HandshakeError`, `ProtocolError`, `TooLargeError` and `ClosedError` (`close_code`, `close_reason`).
+- `cybertrain/websocket/frame.rb`: RFC 6455 frame encoding and decoding and the Accept key (`Digest::SHA1`), as functions that never touch a socket. The error hierarchy lives here: under `WebSocket::Error`, `TimeoutError`, `RefusedError`, `TLSError`, `BlockedAddressError`, `HandshakeError`, `ProtocolError` (with its subclass `InvalidTextError`, D200), `TooLargeError` and `ClosedError` (`close_code`, `close_reason`).
 - `cybertrain/websocket/client.rb`: the synchronous `WebSocket::Client` (`connect`, `send_text`, `send_binary`, `send_ping`, `receive(wait)`, `close`).
   - URL parsing, the refusal of non-public addresses and the trying of every resolved address are `HttpClient`'s (`parse_url_for`, `dial`); `ws://` and `wss://` behave as `http://` and `https://` do there. `wss://` needs `require "cybertrain/net/tls"`.
   - Connecting and the handshake use a `Net::Timer` of `timeout` per wait and `timeout * 3` overall; each write takes `timeout`. `receive(wait)` returns `nil` when `wait` passes; a frame only partly read stays in the `Reader` buffer and the next `receive` continues from it.
@@ -425,7 +425,7 @@ Each entry describes what the framework does about its subject and the invariant
 - `./<app> feeds [NAME...]` starts every subscription, or the named ones (`WebSocket.start!(config, only: names)`; an unknown name is a boot error that lists the registered ones), with no port, no jobs and no scheduler.
 - Neither the core nor `require "cybertrain"` loads `cybertrain/websocket`: the application requires it. `script/check-core-closure` enforces that no core file reaches `cybertrain/feeds.rb`, `cybertrain/background.rb` or `cybertrain/websocket*`.
 - `cybertrain/test/websocket_receiver.rb`: a scripted WebSocket server for tests. A sequence of `WsStep`s plays out the handshake answer, frames to send, frames to expect, silence and disconnects, and records the frames the client sent, unmasked. Of the WebSocket code it loads only `cybertrain/websocket/frame.rb`.
-- Not offered: extensions (`permessage-deflate`) and subprotocols, proxies, redirects, cookies, sending fragmented messages, and UTF-8 validation of text frames (the bytes are passed on as they came). Received messages are not stored or enqueued as jobs; the application does that in `on_message`.
+- Not offered: extensions (`permessage-deflate`) and subprotocols, proxies, redirects, cookies, and sending fragmented messages. Received messages are not stored or enqueued as jobs; the application does that in `on_message`.
 
 ### D30. Operations: `db backup` (VACUUM INTO), `db vacuum`, and a `GET /up` health check
 
@@ -474,7 +474,7 @@ Each entry describes what the framework does about its subject and the invariant
 - Two modes on both transports: `mode=raw` (the default) sends the payload as it is, with no `event:` field, so Turbo's `<turbo-stream-source>` works over `EventSource` or `WebSocket` unchanged; `mode=json` sends `{"stream":...,"id":...,"data":...}` (over SSE also `event: <stream name>`). Over WebSocket in `mode=json` the client may send `{"subscribe":"<token>"}` / `{"unsubscribe":"<token>"}`, answered `{"subscribed":[names]}` or `{"unsubscribed":[names]}`, or `{"error":"bad token"}`, `{"error":"bad message"}`, `{"error":"too many streams"}`.
 - Authorisation is the signature. `s=<token>` (repeatable) is `Stream.sign(names)`: base64url of the names joined by `,`, `--`, and the hex HMAC-SHA256 of that text. The key is `Stream.signing_key`, the hex HMAC-SHA256 of `"cybertrain/stream"` keyed with the secret, so a stream token never verifies as a session cookie, which has the same layout. The endpoint reads neither the session nor the database to decide. A bad or missing token is a 403 over SSE and, over WebSocket, a 101 followed by close 1008 (a `mode=json` WebSocket with no token at all is accepted and subscribes by message). Tokens do not expire; changing the secret invalidates all of them. A name is 1 to 200 bytes of UTF-8 with no control character and no comma; a token carries at most 16 names and a connection at most 64.
 - `Last-Event-ID` (SSE; it wins over the query) or `?after=<id>` replays what is still in the table (D37).
-- Limits: `stream_max_connections` open streams per process, checked before the head and again under the hub's lock (503 over SSE, close 1013 over WebSocket); `stream_max_message` bytes per client frame (close 1009); a reader queues at most 64 control messages and more closes with 1008; a `mode=json` WebSocket that listens to no stream for one ping interval is closed with 1008.
+- Limits: `stream_max_connections` open streams per process, checked before the head and again under the hub's lock (503 over SSE, close 1013 over WebSocket); `stream_max_message` bytes per client frame (close 1009); a client's text message that is not UTF-8 closes with 1007 (D200); a reader queues at most 64 control messages and more closes with 1008; a `mode=json` WebSocket that listens to no stream for one ping interval is closed with 1008.
 - The endpoint answers 503 (`stream poller is not running`) until the process's stream poller (D37) runs. `StreamsFeature#start_feature_early` starts the poller before the listener binds, so in a served process the 503 is not seen; a stack built without `serve` (a test) must start it.
 - A stream ends when the poller stops with the server: an SSE loop returns and a WebSocket closes with 1000.
 - The framework's request log writes the `s` token on the stream path as `[FILTERED]`; a proxy's access log still sees it (test/stream_endpoint.rb).
@@ -1904,6 +1904,18 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - The framework schedules nothing itself (cybertrain/storage.rb registers no job); an application calls `Storage.purge_unattached`, from `Scheduler.cron` for instance (cybertrain/scheduler.rb).
 - A variant's image is attached to its variant record (D177), so it is never unattached (test/storage_variant.rb).
 - Tests: test/storage_attached.rb.
+
+### D200. WebSocket text messages are checked to be UTF-8
+
+- `Frame::Assembler#take_message` (cybertrain/websocket/frame.rb), which the client (D33) and the stream endpoint (D36) both use, checks a completed text message and raises `WebSocket::InvalidTextError` when it is not UTF-8 (RFC 6455 8.1). The message is checked whole, so a character may be split over two fragments. Binary messages are not checked.
+- `Frame.check_close` checks a peer's close frame: first its code (1002), then its reason (1007).
+- `InvalidTextError` is a subclass of `ProtocolError`, so a program that rescues `ProtocolError` handles it. The client sends close 1007 and raises it; a subscription logs it, reconnects with the usual delay and does not call `on_message`. The endpoint closes with 1007 in both modes, `mode=raw` included, where the text is otherwise ignored.
+- A feed whose server sends another encoding (Latin-1, Shift_JIS) in text messages therefore reconnects each time; such a server has to send binary messages.
+- `Client#send_text` and `Connection#send_text` raise `ArgumentError` for bytes that are not UTF-8, before anything is written; the connection stays open.
+- `receive` and `on_message` hand over the bytes tagged binary. `Frame.valid_text?` is therefore `String#valid_encoding?` on a copy tagged UTF-8: a String tagged binary is always valid as such (NOTES rule 52).
+- `Stream.broadcast` does not check its payload: a payload that is not UTF-8 goes out in a text frame, and a conforming client closes the connection.
+- Rejected: replacing bad bytes with U+FFFD, which hides the fault where the RFC says to fail the connection; checking each fragment as it arrives, which needs a decoder that keeps state, while `max_message` already bounds what is read.
+- Tests: test/websocket_frame.rb, test/websocket_client.rb, test/websocket_server.rb, test/websocket_subscription.rb.
 
 ## 5. Request flow
 

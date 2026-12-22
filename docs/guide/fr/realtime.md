@@ -1,6 +1,6 @@
 ---
 description: "Mettre à jour les pages ouvertes sans rechargement : Turbo Streams sur Server-Sent Events ou WebSocket, diffusés depuis une action, un job ou un flux."
-source_sha256: 7aca3042bbc3c4330ba61ef43e05bdd36fcc63c562f7d3d8b63cd7b9f23381df
+source_sha256: d6b20eb53f9628ec0de159b16c3edd9036d8bb4d57fde5c68477aeda83d85fc8
 ---
 # Temps réel : des flux vers le navigateur
 
@@ -253,7 +253,8 @@ rattraper son retard après une reconnexion, ajoutez
 `&after=<the last id you saw>` à l’URL. Le serveur envoie un ping après
 chaque silence de 15&nbsp;secondes et répond aux pings&nbsp;; les trames
 binaires de la page sont ignorées. Codes de fermeture&nbsp;: 1000 quand le
-serveur s’arrête, 1002 pour une trame mal formée, 1008 pour un mauvais jeton
+serveur s’arrête, 1002 pour une trame mal formée, 1007 pour un message texte
+qui n’est pas de l’UTF-8 valide, 1008 pour un mauvais jeton
 (et pour une page qui a plus de 64 messages en file pas encore traités,
 pings et trames binaires compris), 1009 pour un message au-delà de
 `stream_max_message`, 1013 quand le processus est plein ou que la page a pris

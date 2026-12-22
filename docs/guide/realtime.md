@@ -237,7 +237,8 @@ message; one that still reads no stream after 15 seconds is closed (code
 add `&after=<the last id you saw>` to the URL. The server pings every 15
 seconds of silence and answers pings; binary frames from the page are
 ignored. Close codes: 1000 when the server stops, 1002 for a malformed
-frame, 1008 for a bad token (and for a page with more than 64 of its
+frame, 1007 for a text message that is not valid UTF-8, 1008 for a bad
+token (and for a page with more than 64 of its
 messages, pings and binary frames included, queued and not yet handled), 1009 for a message over
 `stream_max_message`, 1013 when the process is full or the page fell too
 far behind.

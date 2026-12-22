@@ -20,6 +20,16 @@ def check(header, assembling, from_server)
   F.check_header(header, assembling, from_server)
 end
 
+def bytes_of(list)
+  out = ("\0" * list.size).b
+  i = 0
+  while i < list.size
+    out.setbyte(i, list[i])
+    i += 1
+  end
+  out
+end
+
 test "accept_key matches RFC 6455" do
   assert_equal "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", F.accept_key("dGhlIHNhbXBsZSBub25jZQ==")
 end
@@ -162,6 +172,73 @@ test "the assembler enforces max_message across fragments" do
   assert_raises("TooLargeError") { a.add(F::OP_CONTINUATION, false, "de") }
 end
 
+test "valid_text? accepts the ends of every UTF-8 range, whatever the tag" do
+  [[], [0x00], [0x7f], [0xc2, 0x80], [0xdf, 0xbf], [0xe0, 0xa0, 0x80], [0xec, 0xbf, 0xbf], [0xed, 0x9f, 0xbf],
+   [0xee, 0x80, 0x80], [0xef, 0xbf, 0xbf], [0xf0, 0x90, 0x80, 0x80], [0xf4, 0x8f, 0xbf, 0xbf],
+   [0x61, 0x00, 0xe3, 0x81, 0x82, 0x00]].each do |list|
+    assert_equal "#{list.inspect} true", "#{list.inspect} #{F.valid_text?(bytes_of(list))}"
+  end
+  assert_equal true, F.valid_text?("日本語 😀")
+  assert_equal true, F.valid_text?("日本語 😀".b)
+end
+
+test "valid_text? refuses what is not UTF-8" do
+  [[0x80], [0xbf], [0xff], [0xfe],                                       # no lead byte
+   [0xc0, 0x80], [0xc1, 0xbf], [0xe0, 0x9f, 0xbf], [0xf0, 0x8f, 0xbf, 0xbf], # overlong
+   [0xed, 0xa0, 0x80], [0xed, 0xbf, 0xbf], [0xed, 0xa0, 0xbd, 0xed, 0xb8, 0x80], # surrogates, a pair of them too
+   [0xf4, 0x90, 0x80, 0x80], [0xf5, 0x80, 0x80, 0x80],                   # above U+10FFFF
+   [0xf8, 0x88, 0x80, 0x80, 0x80],                                       # a 5-byte form
+   [0xc3], [0xe3, 0x81], [0xf0, 0x9f, 0x98],                             # cut short at the end
+   [0xc3, 0x41], [0xe3, 0x81, 0x41], [0xf0, 0x9f, 0x98, 0x41],           # cut short by an ASCII byte
+   [0x61, 0x00, 0xff]].each do |list|                                    # after a NUL
+    assert_equal "#{list.inspect} false", "#{list.inspect} #{F.valid_text?(bytes_of(list))}"
+  end
+  bad = bytes_of([0x61, 0xff])
+  F.valid_text?(bad)
+  assert_equal bytes_of([0x61, 0xff]), bad
+end
+
+test "valid_text? looks at every byte of a 1 MiB message" do
+  big = ("あx" * 262_144).b
+  assert_equal 1_048_576, big.bytesize
+  assert_equal true, F.valid_text?(big)
+  big.setbyte(1_048_575, 0xe3)
+  assert_equal false, F.valid_text?(big)
+end
+
+test "the assembler checks a text message once it is complete" do
+  a = F::Assembler.new(100)
+  # U+3042 (E3 81 82) cut after its first byte.
+  assert_equal false, a.add(F::OP_TEXT, false, "\xe3".b)
+  assert_equal true, a.add(F::OP_CONTINUATION, true, "\x81\x82".b)
+  msg = a.take_message
+  assert_equal "あ".b, msg.ws_data
+  assert_equal :text, msg.ws_opcode
+
+  assert_equal false, a.add(F::OP_TEXT, false, "\xe3".b)
+  assert_equal true, a.add(F::OP_CONTINUATION, true, "\x81".b)
+  assert_raises("InvalidTextError") { a.take_message }
+  # Nothing of the refused message is left.
+  assert_equal true, a.add(F::OP_TEXT, true, "ok")
+  assert_equal "ok", a.take_message.ws_data
+end
+
+test "a binary message is never checked" do
+  a = F::Assembler.new(100)
+  assert_equal false, a.add(F::OP_BINARY, false, "\xff".b)
+  assert_equal true, a.add(F::OP_CONTINUATION, true, "\xc0\x80".b)
+  assert_equal "\xff\xc0\x80".b, a.take_message.ws_data
+end
+
+test "check_close checks the code, then the reason" do
+  assert_equal 1005, F.check_close("")
+  assert_equal 1001, F.check_close(F.close_payload(1001, ""))
+  assert_equal 1001, F.check_close(F.close_payload(1001, "さようなら"))
+  assert_raises("InvalidTextError") { F.check_close(F.close_payload(1001, "bye\xff".b)) }
+  assert_raises("InvalidTextError") { F.check_close(F.close_payload(1001, "\xe3\x81".b)) }
+  assert_raises("ProtocolError") { F.check_close(F.close_payload(1004, "\xff".b)) }
+end
+
 test "close payloads" do
   p = F.close_payload(1001, "bye")
   assert_equal "\x03\xe9bye".b, p
@@ -187,9 +264,10 @@ end
 test "error classes nest under WebSocket::Error" do
   W = Cybertrain::WebSocket
   [W::TimeoutError, W::RefusedError, W::TLSError, W::BlockedAddressError,
-   W::HandshakeError, W::ProtocolError, W::TooLargeError, W::ClosedError].each do |k|
+   W::HandshakeError, W::ProtocolError, W::InvalidTextError, W::TooLargeError, W::ClosedError].each do |k|
     assert k.ancestors.include?(W::Error)
   end
+  assert W::InvalidTextError.ancestors.include?(W::ProtocolError)
   e = W::ClosedError.new("gone", 1001, "bye")
   assert_equal 1001, e.close_code
   assert_equal "bye", e.close_reason

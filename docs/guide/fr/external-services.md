@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: f0961c999da0f39f4b78742dcd8e44ad4e9f4964a6db42dc9f97bf71143c9644
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -417,7 +417,9 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   `http_allow_private`) ou `HandshakeError` (pas une 101, un
   `Sec-WebSocket-Accept` erroné, ou un serveur qui répond avec une extension ou
   un sous-protocole). `ProtocolError` (le serveur a enfreint le format des
-  trames&nbsp;; le client envoie 1002) et `TooLargeError` peuvent survenir à
+  trames&nbsp;; le client envoie 1002), sa sous-classe `InvalidTextError` (un
+  message texte, ou le motif d’une fermeture, n’est pas de l’UTF-8
+  valide&nbsp;; le client envoie 1007) et `TooLargeError` peuvent survenir à
   tout moment. Chacune a `stage` et `sent?` comme les `HttpClient::Error`
   ([HTTP sortant](#outbound-http))&nbsp;: pour `Client.connect`, la poignée de
   main tient lieu de requête (`:write` pendant son envoi, `:read` pendant
@@ -425,6 +427,12 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
   dont l’écriture échoue est `:write` et `sent?` (une partie de la trame a pu
   partir), et un appel sur une connexion déjà fermée est une `ClosedError` à
   `:connect`, non envoyée. Ce que lève `receive` est `:read`.
+  `send_text` avec des octets qui ne sont pas de l’UTF-8 valide lève
+  `ArgumentError`&nbsp;: rien n’est envoyé et la connexion reste ouverte
+  (`send_binary` envoie n’importe quels octets). Un flux dont le serveur envoie
+  du texte qui n’est pas de l’UTF-8 (Latin-1, Shift_JIS) est déconnecté avec
+  1007 et se reconnecte, à chaque fois&nbsp;; un tel serveur doit envoyer des
+  messages binaires.
 - **Santé.** `Cybertrain::WebSocket.feed_status("trades")` renvoie un
   `Status`&nbsp;: `connected?`, `last_message_at` (secondes epoch, 0 avant le
   premier message), `reconnects`, `restarts` (par le superviseur) et
@@ -447,9 +455,7 @@ le flux appelle les blocs qu’il a conservés sans changer leur `self`.
 - **Non développé.** Les extensions (`permessage-deflate`) et les
   sous-protocoles ne sont pas négociés. Il n’y a ni proxy, ni redirections, ni
   cookies, ni enregistrement automatique des messages (les navigateurs ont
-  leur propre point d’entrée&nbsp;: [Temps réel](realtime.md)). La validité UTF-8 des trames texte n’est pas vérifiée (un
-  écart par rapport à la section 8.1 de la RFC 6455)&nbsp;: les octets sont
-  transmis tels qu’ils sont arrivés. La `Connection` n’est valide que pendant
+  leur propre point d’entrée&nbsp;: [Temps réel](realtime.md)). La `Connection` n’est valide que pendant
   le callback&nbsp;; envoyer depuis une requête ou une tâche n’est pas pris en
   charge.
 

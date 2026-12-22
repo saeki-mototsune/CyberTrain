@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 6ebd3d6e68a1dfaa20d66587e88a332b5f8b2331717e18041029d4e283b8807e
+source_sha256: f0961c999da0f39f4b78742dcd8e44ad4e9f4964a6db42dc9f97bf71143c9644
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -154,10 +154,10 @@ require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Backgrou
   | 块抛出了异常 | ERROR | `WebSocket "trades" on_message failed: KeyError: ...`（或 `on_open`） |
 
   路径和查询字符串从不会被记录，也不会放进错误消息：它们往往带有令牌。除第一行外，每一行都在数据流的线程上记录，带有标签 `[feed:trades]`；抛出异常的块、线程的结束以及 `feeds` 进程的放弃也会被[报告](logs-and-errors.md#error-reporting)。
-- **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）和 `TooLargeError` 随时可能出现。每个错误都像 `HttpClient::Error` 一样带有 `stage` 和 `sent?`（[出站 HTTP](#outbound-http)）：对 `Client.connect` 而言，握手就是请求（发送时为 `:write`，等待 101 时为 `:read`）；写入失败的 `send_text`、`send_binary` 或 `send_ping` 为 `:write` 且 `sent?`（帧的一部分可能已经发出），而在已关闭的连接上调用它们是 `:connect` 的 `ClosedError`，未发送。`receive` 抛出的错误为 `:read`。
+- **错误。** 所有错误都是 `Cybertrain::WebSocket::Error`，消息中只有主机和端口。握手完成后，连接丢失或被服务器关闭是 `ClosedError`（`close_code`、`close_reason`；被重置或没有关闭帧就结束的情况为 1006）；超时或在 TLS 中失败的写入仍然是 `TimeoutError` 或 `TLSError`。在连接期间，错误为 `RefusedError`、`TimeoutError`、`TLSError`、`BlockedAddressError`（非公网地址，默认被拒绝，与[出站 HTTP](#outbound-http) 中完全相同，使用同样的 `allow_private:` 和 `http_allow_private` 设置）或 `HandshakeError`（不是 101、`Sec-WebSocket-Accept` 不正确，或者服务器以扩展或子协议作答）。`ProtocolError`（服务器破坏了帧格式；客户端会发送 1002）、它的子类 `InvalidTextError`（文本消息或关闭原因不是有效的 UTF-8；客户端会发送 1007）和 `TooLargeError` 随时可能出现。每个错误都像 `HttpClient::Error` 一样带有 `stage` 和 `sent?`（[出站 HTTP](#outbound-http)）：对 `Client.connect` 而言，握手就是请求（发送时为 `:write`，等待 101 时为 `:read`）；写入失败的 `send_text`、`send_binary` 或 `send_ping` 为 `:write` 且 `sent?`（帧的一部分可能已经发出），而在已关闭的连接上调用它们是 `:connect` 的 `ClosedError`，未发送。`receive` 抛出的错误为 `:read`。向 `send_text` 传入不是有效 UTF-8 的字节会引发 `ArgumentError`：什么都不会发送，连接保持不变（`send_binary` 可以发送任意字节）。如果服务器发送的文本不是 UTF-8（Latin-1、Shift_JIS），该订阅每次都会以 1007 断开并重新连接；这样的服务器必须改为发送二进制消息。
 - **健康状况。** `Cybertrain::WebSocket.feed_status("trades")` 返回一个 `Status`：`connected?`、`last_message_at`（纪元秒数，收到第一条消息之前为 0）、`reconnects`、`restarts`（由监督线程重启的次数）和 `thread_alive?`，它们是依次读取的，而不是作为一个快照；`connected?` 在连接建立时就变为 true，早于 `on_open` 运行。监督线程还会每隔 `feed_status_interval` 秒（10）把每个数据流的状态写入数据库，本进程或任何其他进程中的 `GET /up` 和 `./<app> feeds status` 会读取它：[数据订阅的健康状况](realtime.md#feed-health)。
 - **让 `on_message` 保持简短。** 线程用 `wait_readable` 或 `sleep` 等待，所以停滞的数据流在等待期间不会占用操作系统工作线程，失效的解析器也不会（参见[出站 HTTP](#outbound-http) 中的“域名解析不会被中途打断”）。`on_message` 中的 SQLite 查询在读取第一行之后的行时可能会占用，与定时任务中一样（[后台任务](background-and-operations.md#background-work)）。一个订阅的消息逐条处理，所以处理得慢的消息会拖延后面的消息。对于繁忙的数据流，请只插入一个小行，或者把消息收集在内存中，再从 `Scheduler.every` 任务中分批写入。
-- **未实现。** 不协商扩展（`permessage-deflate`）和子协议。不支持代理、重定向或 cookie，不会自动保存消息（浏览器有自己的端点：[实时](realtime.md)）。文本帧不检查是否为有效的 UTF-8（与 RFC 6455 第 8.1 节不同）：字节按收到时的原样传递。`Connection` 只在回调期间有效；不支持从请求或任务中发送。
+- **未实现。** 不协商扩展（`permessage-deflate`）和子协议。不支持代理、重定向或 cookie，不会自动保存消息（浏览器有自己的端点：[实时](realtime.md)）。`Connection` 只在回调期间有效；不支持从请求或任务中发送。
 
 对于不需要重连循环的单个连接（脚本、一次性读取），请使用同步客户端：
 

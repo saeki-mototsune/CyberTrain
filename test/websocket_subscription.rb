@@ -46,6 +46,7 @@ WS.random_source = -> { 0.5 }
 TICKS = Array.new(0) { "" }
 FLAKY = Array.new(0) { "" }
 OPENS = Array.new(0) { "" }
+GARBLED = Array.new(0) { "" }
 TICKS_OFF = Array.new(0) { "" }
 TICKS_ON = Array.new(0) { "" }
 TICKS_BAD = Array.new(0) { "" }
@@ -174,6 +175,11 @@ def subscribe_flaky(url)
 
       FLAKY << data
     end
+end
+
+def subscribe_garbled(url)
+  WS.subscribe("garbled", url, allow_private: true)
+    .on_message { |conn, data| GARBLED << data }
 end
 
 def subscribe_quiet(url)
@@ -403,6 +409,20 @@ test "an exception in on_message keeps the connection" do
   assert WS.feed_status("flaky").connected?
   WS.stop!
   rx.stop
+end
+
+test "a text message that is not UTF-8 is logged and the feed reconnects" do
+  rx = receiver_for(2, [[step("accept"), step("send_text", "\xff".b), step("expect")],
+                        [step("accept"), step("send_text", "fine"), step("echo_until_close")]])
+  subscribe_garbled(rx.url("/garbled"))
+  assert WS.start!(Cybertrain::Config.new)
+  arrived = await_size(GARBLED, 1, 5.0)
+  WS.stop!
+  rx.stop
+  assert arrived
+  assert_equal ["fine"], GARBLED
+  assert_includes LOG.string, "WebSocket \"garbled\" disconnected: Cybertrain::WebSocket::InvalidTextError: " \
+                              "127.0.0.1:#{rx.port}: text message is not valid UTF-8 (retry in 1s)"
 end
 
 test "a silent feed is pinged, then reconnected" do

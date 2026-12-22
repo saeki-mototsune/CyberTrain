@@ -1,6 +1,6 @@
 ---
 description: "无需刷新即可更新已打开的页面：通过 Server-Sent Events 或 WebSocket 的 Turbo Streams，可从动作、作业或订阅广播。"
-source_sha256: 7aca3042bbc3c4330ba61ef43e05bdd36fcc63c562f7d3d8b63cd7b9f23381df
+source_sha256: d6b20eb53f9628ec0de159b16c3edd9036d8bb4d57fde5c68477aeda83d85fc8
 ---
 # 实时：推送到浏览器的流
 
@@ -142,7 +142,7 @@ partial 由 `Cybertrain::Views.render_partial` 渲染，它在没有请求的情
 | 令牌中的名称加上连接已有的流超过 64 个的订阅（已在读取的流也会再计一次） | `{"error":"too many streams"}`，并且不添加任何流 |
 | 其他任何内容 | `{"error":"bad message"}` |
 
-`mode=json` 的连接也可以不带令牌打开，然后通过消息订阅；15 秒后仍未读取任何流的连接会被关闭（代码 1008）。WebSocket 没有 `Last-Event-ID`：要在重连后补上错过的内容，请在 URL 上加上 `&after=<the last id you saw>`。服务器在每次静默 15 秒后发送 ping，并回应 ping；来自页面的二进制帧会被忽略。关闭代码：服务器停止时为 1000，帧格式错误时为 1002，令牌无效时为 1008（页面排队等待处理的消息超过 64 条时也是 1008，ping 和二进制帧也计算在内），消息超过 `stream_max_message` 时为 1009，进程已满或页面落后太多时为 1013。
+`mode=json` 的连接也可以不带令牌打开，然后通过消息订阅；15 秒后仍未读取任何流的连接会被关闭（代码 1008）。WebSocket 没有 `Last-Event-ID`：要在重连后补上错过的内容，请在 URL 上加上 `&after=<the last id you saw>`。服务器在每次静默 15 秒后发送 ping，并回应 ping；来自页面的二进制帧会被忽略。关闭代码：服务器停止时为 1000，帧格式错误时为 1002，文本消息不是有效的 UTF-8 时为 1007，令牌无效时为 1008（页面排队等待处理的消息超过 64 条时也是 1008，ping 和二进制帧也计算在内），消息超过 `stream_max_message` 时为 1009，进程已满或页面落后太多时为 1013。
 
 ## 从动作中流式输出
 

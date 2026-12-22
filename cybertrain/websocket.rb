@@ -80,8 +80,9 @@ module Cybertrain
       end
 
       # Sends a text message.
-      # @param text [String]
+      # @param text [String] valid UTF-8
       # @return [nil]
+      # @raise [ArgumentError] the bytes are not UTF-8 (nothing is sent)
       # @raise [Error] when the connection is gone (the feed reconnects)
       # @api public
       def send_text(text)
@@ -264,8 +265,9 @@ module Cybertrain
       end
 
       # Sets the block called with each message: `|conn, data|`, a
-      # {Connection} and the bytes (a text message is UTF-8 as the server
-      # sent it, not checked). Required before {WebSocket.start!}.
+      # {Connection} and the bytes (those of a text message are valid
+      # UTF-8: a server that sends others is disconnected with close 1007,
+      # and the feed reconnects). Required before {WebSocket.start!}.
       # @return [Subscription] self
       # @api public
       def on_message(&block)

@@ -219,12 +219,20 @@ module Cybertrain
       end
 
       # Sends a text message in one frame.
-      # @param text [String] UTF-8
+      # @param text [String] valid UTF-8, whatever its encoding tag; send
+      #   other bytes with {#send_binary}
       # @return [nil]
+      # @raise [ArgumentError] the bytes are not UTF-8 (nothing is sent, the
+      #   connection stays open)
       # @raise [Error] TimeoutError, ClosedError, ...
       # @api public
       def send_text(text)
-        ws_send(Frame::OP_TEXT, text.to_s)
+        data = text.to_s
+        unless Frame.valid_text?(data)
+          raise ArgumentError, "a text message must be valid UTF-8 (send_binary sends any bytes)"
+        end
+
+        ws_send(Frame::OP_TEXT, data)
       end
 
       # Sends a binary message in one frame.
@@ -255,6 +263,8 @@ module Cybertrain
       # @raise [ClosedError] the server closed (its code) or the connection
       #   ended (1006)
       # @raise [ProtocolError] the server broke the framing (close 1002 sent)
+      # @raise [InvalidTextError] a text message, or the reason of the
+      #   server's close, that is not UTF-8 (close 1007 sent); a ProtocolError
       # @raise [TooLargeError] a message past max_message (close 1009 sent)
       # @api public
       def receive(wait)
@@ -334,7 +344,7 @@ module Cybertrain
         nil
       end
 
-      # Sends a close with `code` (1002, 1009) and drops the connection.
+      # Sends a close with `code` (1002, 1007, 1009) and drops the connection.
       def ws_fail(code)
         ws_try_write(Frame.encode(Frame::OP_CLOSE, Frame.close_payload(code, ""), Client.mask_key))
         @close_code = code
@@ -357,6 +367,10 @@ module Cybertrain
       rescue Cybertrain::Net::TlsError => e
         ws_drop
         raise Cybertrain::WebSocket::TLSError, e.message
+      rescue Cybertrain::WebSocket::InvalidTextError => e
+        # Before ProtocolError, its superclass.
+        ws_fail(1007)
+        raise Cybertrain::WebSocket::InvalidTextError, "#{@label}: #{e.message}"
       rescue Cybertrain::WebSocket::ProtocolError => e
         ws_fail(1002)
         raise Cybertrain::WebSocket::ProtocolError, "#{@label}: #{e.message}"
@@ -422,7 +436,7 @@ module Cybertrain
       # The server sent a close: answer it with its code, drop the
       # connection and raise ClosedError with the code and the reason.
       def ws_closed_by_peer(payload)
-        code = Frame.close_code(payload)
+        code = Frame.check_close(payload)
         reason = Frame.close_reason(payload)
         answer = code == 1005 ? "" : Frame.close_payload(code, "")
         ws_try_write(Frame.encode(Frame::OP_CLOSE, answer, Client.mask_key))

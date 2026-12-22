@@ -380,14 +380,21 @@ feed calls the blocks it stored without changing their `self`.
   the same `allow_private:` and `http_allow_private` setting) or
   `HandshakeError` (not a 101, a wrong `Sec-WebSocket-Accept`, or the
   server answering with an extension or subprotocol). `ProtocolError`
-  (the server broke the framing; the client sends 1002) and
-  `TooLargeError` can come at any time. Each has `stage` and `sent?` as
+  (the server broke the framing; the client sends 1002), its subclass
+  `InvalidTextError` (a text message, or the reason of a close, that is not
+  valid UTF-8; the client sends 1007) and `TooLargeError` can come at any
+  time. Each has `stage` and `sent?` as
   `HttpClient::Error`s do ([Outbound HTTP](#outbound-http)): for
   `Client.connect` the handshake is the request (`:write` while sending it,
   `:read` while waiting for the 101); a `send_text`, `send_binary` or
   `send_ping` whose write fails is `:write` and `sent?` (part of the frame
   may have gone), and one on a connection already closed is a `ClosedError`
   at `:connect`, not sent. What `receive` raises is `:read`.
+  `send_text` with bytes that are not valid UTF-8 is an `ArgumentError`:
+  nothing is sent and the connection stays (`send_binary` sends any bytes).
+  A feed whose server sends text that is not UTF-8 (Latin-1, Shift_JIS) is
+  disconnected with 1007 and reconnects, each time; such a server has to
+  send binary messages.
 - **Health.** `Cybertrain::WebSocket.feed_status("trades")` answers a
   `Status`: `connected?`, `last_message_at` (epoch seconds, 0 before the
   first message), `reconnects`, `restarts` (by the supervisor) and
@@ -408,9 +415,7 @@ feed calls the blocks it stored without changing their `self`.
 - **Not built.** Extensions (`permessage-deflate`) and subprotocols are not
   negotiated. There is no proxy, redirect or cookie support, no automatic
   saving of messages (browsers have an endpoint of their own:
-  [Realtime](realtime.md)). Text frames are
-  not checked for valid UTF-8 (a departure from RFC 6455 section 8.1): the
-  bytes are passed on as they came. The `Connection` is valid only during
+  [Realtime](realtime.md)). The `Connection` is valid only during
   the callback; sending from a request or a task is not supported.
 
 For one connection without the reconnect loop (a script, a one-shot read)
