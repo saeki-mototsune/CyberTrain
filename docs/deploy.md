@@ -224,9 +224,9 @@ end
 cybertrain db migrate
 ```
 
-中身は生成 → マイグレーション → 再生成の 3 段です。`spin run gen` で新しいマイグレーションを
-`gen/migrations.rb` に取り込み、`spin run db -- migrate`（開発用の `bin/db.rb`）で
-`storage/development.sqlite3` を作って `db/schema.rb` を書き直し、もう一度 `spin run gen` で
+中身は生成 → マイグレーション → 再生成の 3 段です。gen が新しいマイグレーションを
+`gen/migrations.rb` に取り込み、db ツール（開発用の `bin/db.rb`）が
+`storage/development.sqlite3` を作って `db/schema.rb` を書き直し、もう一度 gen が
 `db/schema.rb` と routes から `gen/` を作り直します。
 
 ### 2-4. 手元で動かす
@@ -262,8 +262,8 @@ export CYBERTRAIN_DATABASE="$PWD/dist/storage/rehearsal.sqlite3"
 
 `cybertrain build` はビューを埋め込んだバイナリ `dist/notes` と `dist/public/` を作ります。
 本番では systemd が `dist/` を作業ディレクトリにしてバイナリを起動する（5-1）ので、リハーサルも
-`dist/` に入ってから `./notes` を実行します。このとき `storage/` と `public/` はアプリ直下ではなく
-`dist/` にあるコピーが使われます。サブシェル `( ... )` で入るので、止めたあとのシェルは
+`dist/` に入ってから `./notes` を実行します。このとき `public/` はアプリ直下ではなく
+`dist/public/` のコピーが、`storage/` は `dist/storage/` が使われます。サブシェル `( ... )` で入るので、止めたあとのシェルは
 アプリ直下のままです。
 ビルドしたバイナリは既定で本番モードなので、`CYBERTRAIN_ENV` を設定する必要はありません
 （開発モードで動かしたいときだけ `CYBERTRAIN_ENV=development` を付けます）。
@@ -1169,7 +1169,7 @@ https://notes.example.com を開いて確かめます。
 
 CPU が複数あるサーバーでは、同じポートで複数のプロセスを動かせます。`CYBERTRAIN_REUSE_PORT=1`
 にすると各プロセスが `SO_REUSEPORT` で listen し、Linux のカーネルが接続を振り分けます。
-Spinel に `fork` はないので、親が子を起動するのではなく、独立したプロセスを systemd で並べます。
+バイナリは親として子を起動しないので、独立したプロセスを systemd で並べます。
 `examples/blog` の記事ページでは、1 プロセスで約 9,100 req/s、2 プロセスで約 16,000、4 プロセスで
 約 27,600 でした（Linux arm64、wrk 32 接続。`docs/design.md` の D35）。
 

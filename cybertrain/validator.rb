@@ -421,9 +421,7 @@ module Cybertrain
 
     # inclusion / exclusion `in:` (or `within:`): an Array of Strings or
     # Integers, or a Range of Integers. A Range with other ends raises here
-    # on both runtimes: under Spinel a Range of Time or Date raises when it
-    # is built, and a Float Range is not matched by `when Range` once boxed
-    # (NOTES rule 86 and its status; a String Range is matched there).
+    # on both runtimes (NOTES rule 86).
     def apply_list(key, value)
       unless key == :in || key == :within
         raise ArgumentError, "validates: #{@kind}: takes in: (got #{key}:)"

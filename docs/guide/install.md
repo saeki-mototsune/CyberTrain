@@ -66,8 +66,8 @@ missing it also prints the install command for your platform (a missing
   Measure it on your own application before relying on it in production: on
   examples/blog it gave 1.3 to 1.4 times the requests per second on the
   dynamic pages in the run of 2026-10-09, and within a few percent on the
-  pages (18% more on the POST, on one core) in the latest one
-  ([docs/benchmark.md](../benchmark.md)).
+  pages in the latest one (2026-11-24); an earlier run, 2026-11-05, had the
+  POST 18% faster on one core ([docs/benchmark.md](../benchmark.md)).
 
 </details>
 
@@ -135,6 +135,20 @@ from there, from `cybertrain new` to `cybertrain build`.
   missing, and `require "cybertrain/mailer"` and `require
   "cybertrain/mailer/later"` to `bin/<app>.rb` and `bin/db.rb`
   ([Mailer classes](external-services.md#mailer-classes)).
+- `cybertrain generate task NAMESPACE [action ...] [--force]` adds
+  `lib/tasks/NAMESPACE.rake`, with one empty task per action, and a test
+  that runs each ([Tasks](background-and-operations.md#tasks)).
+- `cybertrain generate active_storage` writes the migration of Rails' Active
+  Storage tables, which `has_one_attached` and `has_many_attached` read and
+  write ([Attached files](attachments.md#attached-files)).
+- `cybertrain generate action_text` writes the migration of Rails' Action
+  Text table, which `has_rich_text` reads and writes
+  ([Rich text](attachments.md#rich-text)).
+- `cybertrain generate action_mailbox` writes the migration of Rails' Action
+  Mailbox table and `app/mailboxes/application_mailbox.rb`; it needs
+  `generate active_storage` first, for the raw messages are blobs.
+  `cybertrain generate mailbox NAME` adds `app/mailboxes/NAME_mailbox.rb`, a
+  mailbox with `process` ([Receiving e-mail](external-services.md#receiving-e-mail)).
 - `cybertrain db migrate` generates, applies pending migrations, and
   generates again (`./build/bin/gen; ./build/bin/db migrate;
   ./build/bin/gen`, each built first as above);
@@ -171,6 +185,9 @@ from there, from `cybertrain new` to `cybertrain build`.
   and the CI workflow, then relocks and runs the tests; `--skip-test` makes
   the edits only; `VERSION` names another release to move to
   ([Upgrading](upgrading.md#change-the-version)).
+- `cybertrain importmap pin NAME[@VERSION] [--download]` pins the npm package
+  NAME in `config/importmap.rb`, from jsDelivr; `--download` saves the file
+  as `vendor/javascript/NAME.js` and pins that ([The import map](assets.md#the-import-map)).
 - `cybertrain spin ARGS...` runs `spin` with the pinned Spinel from any
   directory (`cybertrain spin test`, `cybertrain spin run gen -- --check`).
 - `cybertrain secret [--hex]` prints a new random secret for
@@ -224,8 +241,9 @@ the line survives a release bump; `cybertrain spin ...` needs no `PATH` at all.
 
 Two environment variables override all this:
 
-- `CYBERTRAIN_HOME` replaces `~/.cybertrain` (a path without spaces, quotes,
-  `$` or `:`, which Spinel's Makefile and `PATH` cannot take).
+- `CYBERTRAIN_HOME` replaces `~/.cybertrain` (a path without whitespace, quotes,
+  backticks, `$`, backslashes, `:` or the shell characters `; & | < > ( ) * ?`,
+  which Spinel's Makefile and `PATH` cannot take).
 - `CYBERTRAIN_SPINEL_HOME=PREFIX` forces an existing install: `cybertrain`
   then uses the `spinel` and `spin` in `PREFIX/bin` (or in `PREFIX` itself,
   if `spinel` is directly in it) and stops with an error if they are not that

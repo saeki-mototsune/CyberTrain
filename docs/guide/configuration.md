@@ -267,8 +267,9 @@ with another type, raises `ArgumentError`, as does declaring a name twice.
 Tests change a value with `set_string_setting`, `set_int_setting` and
 `set_bool_setting`. `./NAME help` lists every declared setting with its
 variable and default, and the boot banner prints the current values
-(`=> Settings: base_url="" worker=true ...`); a `secret: true` setting shows
-up in both only by name, as `[FILTERED]`. There is no
+(`=> Settings: base_url="" worker=true ...`); a `secret: true` setting is
+listed by `./NAME help` as "string, secret" with no value, and the boot banner
+shows its value as `[FILTERED]`. There is no
 `Cybertrain.config.base_url` accessor: a setting is declared by a call on the
 config object, and Spinel compiles `define_method` in a class body but
 refuses one called from an instance method, so the readers are typed methods
@@ -337,8 +338,8 @@ past that, `/up` answers `503 health check timed out`, and one that raises
 a `StandardError` answers `503 health check raised`. The exception's message is neither
 sent nor logged, and a poll is still the usual two log lines; the text a
 check answers is sent as it is, so it must not hold a password or a token.
-A check that blocks the whole OS worker (an SQLite call, a socket read
-without a timeout) cannot be cut short: give its own calls a timeout. At
+A check that blocks the whole OS worker (a SQLite query with slow
+rows, an FFI call) cannot be cut short: give its own calls a timeout. At
 most 8 checks run at once in the process; while that many are still
 running, `/up` answers `503 health check timed out` without starting
 another. With
@@ -418,9 +419,9 @@ export DATABASE_URL='mysql://app:PASSWORD@db.internal:3306/shop_production'
   next `db migrate` would fail (`Duplicate key name`).
 - Opening a connection (at boot, and when the pool reopens one after a
   lost connection) first looks the host name up with the system resolver,
-  which blocks its OS worker until it answers: the time counts against
-  `connect_timeout`, but a slow resolver is not cut short, and with
-  `SPINEL_WORKERS=1` the whole server waits for it. A host given as an IP
+  and the thread opening it waits for the answer: the time counts against
+  `connect_timeout`, but a slow resolver is not cut short. The other threads
+  run on meanwhile. A host given as an IP
   address is not looked up.
 - A connection the server ended while it sat in the pool (a restart,
   `wait_timeout`, a failover) is found by the first statement after its

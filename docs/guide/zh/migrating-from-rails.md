@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
+source_sha256: d15f3f7afb41fc5a1a7b320282443c21b7425f15e152db21c9120f1b15116714
 ---
 # 从 Rails 迁移
 
@@ -16,7 +16,7 @@ source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 | 先迁移什么 | 一个路径，比如 `/articles` 或 `/api/v2`，其余仍由 Rails 处理 | 整个应用，在某一天切换过去 |
 | 数据库 | 共享 Rails 自己的数据库；schema 的来源仍是 Rails 的迁移 | 由新应用接管，此后由它编写迁移 |
 | 已登录用户 | 由 Rails 完成登录，并通过请求头传递用户 | 由新应用完成登录，用户沿用现有密码 |
-| 测试 | Rails 的 request spec 和 system spec，对新代码运行 | 改写为 CyberTrain 的测试类 |
+| 测试 | Rails 的集成测试和系统测试，经由 `cybertrain` 路由运行 | 改写为 CyberTrain 的测试类 |
 
 应用很大、部分功能依赖 CyberTrain 没有对应物的 gem，或者希望每一步都上线后再做下一步时，选择渐进迁移。应用较小，或者它用到的东西指南里都已覆盖时，一次迁移。
 
@@ -25,7 +25,7 @@ source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 无论走哪条路线，先确认以下几点：
 
 <!-- list: points -->
-- CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，运行时没有 `method_missing` 或 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
+- CyberTrain 的代码是用 Spinel 的 Ruby 子集、针对 CyberTrain 的 API 编写的，而不是原样运行的 Rails 代码：没有 `eval`，不能在运行中的方法里调用 `define_method`，运行时除了 Spinel 自己的包之外也没有 gem。每个控制器、模型和视图都要改写，通常是逐行对应（[移植代码](#porting-the-code)）。
 - 数据库是 SQLite 或 MySQL 8.0。PostgreSQL 数据库既不能共享也不能接管：先把数据迁到这两者之一，或者把需要它的部分留在 Rails 里。
 - Rails 有而 CyberTrain 没有的东西列在 [与 Rails 的差异](how-it-works.md#differences-from-rails) 中，例如 Rack 中间件、路由中的 `mount`、Active Storage 的变体和直接上传，以及经由 cybertrain-rails 代理的 WebSocket。
 
@@ -74,8 +74,6 @@ end
 
 路径原样转发，所以 CyberTrain 应用自己的 `config/routes.rb` 写同样的路径（`resources :articles`）。由于 `cybertrain` 路由就是 Rails 路由，它会出现在 `bin/rails routes` 中，有供链接到它的 Rails 视图使用的路径辅助方法（`articles_path`），也能放在 `scope` 和 Rails 的 `constraints` 里。
 
-被代理的响应也会带上 Rails 加给控制器响应的那些头：应用的 `config.action_dispatch.default_headers` 中 CyberTrain 服务器自己没有发送的每一个。代理以流式传输响应体，所以除非路由写成 `etag: true`（在 `cybertrain` 块中写 `get "/api/v1/rates", etag: true`），响应没有 `ETag`；这样写之后，Rails 会对不超过 `config.cybertrain.etag_max_bytes`（1 MiB）的响应体计算摘要，并对匹配的 `If-None-Match` 回答 304。
-
 ### 共享数据库
 
 有了 `config.cybertrain.database = :primary`（生成器会写入），CyberTrain 服务器和 gem 的 rake 任务就使用 Rails 的 `config/database.yml` 中的数据库。schema 由 Rails 负责：照旧在 Rails 中编写迁移，让 CyberTrain 读取结果。
@@ -122,32 +120,6 @@ user_id = request.header("x-user-id").to_s   # Rails 没有发送时为 ""
 ```
 
 代理会丢弃浏览器发送的同名请求头，所以这个值来自 Rails 本身，前提是只有 Rails 能访问 CyberTrain 的端口（它监听 127.0.0.1）。共享数据库期间，不要在 `app/ctrain` 中运行 `cybertrain generate authentication`：Rails 的 `users` 和 `sessions` 表已经存在。
-
-### 对两边运行同样的 spec
-
-为 Rails 控制器编写的 request spec 和 system spec，不加修改就能检验取代它的 CyberTrain 代码。给它们加上 `cybertrain: true` 标签：
-
-```ruby spec/rails_helper.rb（节选）
-require "rspec/rails"
-require "cybertrain/rails/rspec"
-
-RSpec.configure do |config|
-  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
-    metadata[:cybertrain] = true
-  end
-end
-```
-
-带标签的 example 会启动测试环境中的 CyberTrain 服务器（每个进程一次），并在事务之外运行，因此它创建的东西（包括 FactoryBot 的记录）会被提交，CyberTrain 能看到；结束后表会被清空。`travel_to` 和 `freeze_time` 也会作用到服务器上（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。
-
-迁移进行期间，把 Rails 的路由保留在 `cybertrain` 路由之后，并把 spec 运行两次：
-
-```shell 终端 — Rails 应用的目录
-CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # Rails 的控制器
-bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
-```
-
-`CYBERTRAIN_ROUTES=off` 会把每条 `cybertrain` 路由交给在它之后定义的路由。查看 Rails 内部处理的 expectation（`assigns`、`session[...]`、针对 CyberTrain 入队的作业的 `have_enqueued_job`）对 CyberTrain 无法通过；gem 的 README 说明了如何只在 Rails 那次运行中执行它们。CyberTrain 应用自己的测试用 `bin/rails ctrain:test` 运行。
 
 ### 部署两者
 
@@ -215,7 +187,7 @@ cd shop
 
 Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、fixture、`assert_select` 和时间旅行都有，`cybertrain test` 会编译并运行它们（[测试应用](testing.md)）。把模型测试和集成测试连同它们覆盖的代码一起迁移；RSpec 的 spec 改写为测试类。
 
-切换之前，也可以用 Rails 应用的 request spec 从外部检验新应用：给 Rails 应用加上 cybertrain-rails，把新应用作为它的 `app/ctrain`，再按 [对两边运行同样的 spec](#run-the-same-specs-against-both) 所示运行。
+切换之前，也可以用 Rails 应用的集成测试和系统测试从外部检验新应用：给 Rails 应用加上 cybertrain-rails，把新应用作为它的 `app/ctrain`，并在测试类中 include `Cybertrain::Rails::TestHelper`，它会在每个测试进程中启动一次测试环境的 CyberTrain 服务器（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。
 
 ### 部署
 

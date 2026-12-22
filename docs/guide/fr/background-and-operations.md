@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: f0164735527289f05d51fe1fd7c419fdd024291aaf6184f611124ff680a05ca0
+source_sha256: 092fcee9f59de17e80cc96ca4f3fcc1f09fc4d7443bef5369ab1e1019a3914ab
 ---
 # Tâches de fond et exploitation
 
@@ -112,8 +112,8 @@ de classe et un test pour elle.
   que `config/app.rb` charge (ci-dessous). Tout le reste, une
   classe du harnais de test comprise, arrête `spin run gen`, comme
   `PATH:LINE: Cybertrain::Test::AssertionFailed is not a class this program defines (spikes/NOTES.md rule 89)`&nbsp;:
-  sous Spinel, un `rescue` qui nomme une classe que le programme ne définit
-  pas peut avaler toutes les exceptions. Le `NotifyCommentJob`
+  laissée telle quelle, une telle ligne serait une `NameError` au premier
+  échec du job. Le `NotifyCommentJob`
   d’examples/blog abandonne un job dont le commentaire a été supprimé et
   retente tout le reste&nbsp;:
 
@@ -296,12 +296,12 @@ Cybertrain::Scheduler.cron("*/5 * * * *", "poll feeds", catch_up: true) { Feeds.
   scheduler, une tâche à la fois&nbsp;; chaque exécution est enveloppée dans
   un rescue qui journalise `ERROR [schedule:name] Scheduled task "name"
   failed: ...` et le signale, et la boucle continue. Le bloc ne prend pas d’argument, et `self` n’y est pas
-  le planificateur&nbsp;: le planificateur appelle le bloc qu’il a conservé,
-  et Spinel refuse l’`instance_exec` d’un bloc conservé (spikes/NOTES.md,
-  règle 2). Un appel SQLite garde son worker système jusqu’à son
-  retour&nbsp;: avec `SPINEL_WORKERS=1` (la valeur par défaut), une longue
-  requête bloque toutes les requêtes HTTP, et tous les autres threads,
-  aussi longtemps. Confiez à un job une tâche qui a du vrai travail (`job:`,
+  le planificateur&nbsp;: le planificateur appelle le bloc qu’il a conservé
+  sans changer son `self`. La lecture des lignes d’une requête SQLite après la
+  première occupe le worker système&nbsp;: avec `SPINEL_WORKERS=1` (la valeur
+  par défaut), une requête lente à les produire bloque toutes les requêtes
+  HTTP, et tous les autres threads, aussi longtemps (une écriture, ou
+  l’attente de la première ligne, non). Confiez à un job une tâche qui a du vrai travail (`job:`,
   ou `Job.enqueue` depuis le bloc), et découpez les gros travaux (mille
   lignes par exécution, un job par élément).
   `Cybertrain::Scheduler.last_tick` est la seconde epoch du dernier tick,
@@ -497,7 +497,7 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
   `write(key, value, expires_in:, unless_exist:)`, `delete`, `exist?`,
   `increment(key, by: 1, expires_in:)` (une seule instruction&nbsp;; un
   compteur expiré repart de `by`, et `expires_in:` ne fixe l’expiration
-  qu’au départ du compteur, si bien qu’un compteur d’une minute compte cette
+  que d’une ligne neuve, expirée ou sans expiration, si bien qu’un compteur d’une minute compte cette
   minute) et `clear` complètent l’ensemble.
 - **Expiration.** `expires_in:` est en secondes&nbsp;; `0`, la valeur par
   défaut, n’expire jamais (une valeur négative non plus).
@@ -558,6 +558,8 @@ modèles. En développement, lancez-la avec
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -606,7 +608,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 ```
 
 - Le premier lancement compile Fluxpinel depuis la version épinglée de Spinel
-  dans `~/.cybertrain` (environ une minute, après Spinel lui-même)&nbsp;;
+  dans `~/.cybertrain` (quelques minutes, après Spinel lui-même)&nbsp;;
   `cybertrain setup --fluxpinel` le fait à l’avance. `CYBERTRAIN_FLUXPINEL`
   désigne un autre binaire fluxpinel.
 - Elle a besoin des sources de l’application&nbsp;: c’est un outil de
@@ -716,7 +718,7 @@ end
 
 | Rake | CyberTrain |
 | --- | --- |
-| `args.email` | `args[:email]`&nbsp;: Spinel n’a pas de `method_missing` |
+| `args.email` | `args[:email]`&nbsp;: il n’y a pas de lecteur par argument |
 | `=> :environment` charge l’application | Accepté et ignoré&nbsp;: l’application est toujours chargée |
 | `rake user:admin[a@b.c]` | `./<app> user:admin a@b.c`, ou `./<app> user:admin[a@b.c]` |
 | `rake -T` | `./<app> -T` |
@@ -744,12 +746,12 @@ absents ([Ajouter une image de couverture](advanced-tutorial.md#attachments)).
 de données configurée (`CYBERTRAIN_DATABASE`) pendant que le serveur continue de
 tourner&nbsp;: le `VACUUM INTO` de SQLite (3.27 ou plus récent&nbsp;; le binaire
 le vérifie) lit un seul instantané, et sous WAL les écritures du serveur se
-poursuivent pendant ce temps. La copie est écrite dans un fichier temporaire à
-côté de `PATH`, créé de façon exclusive avec le mode 0600 (le fichier contient
+poursuivent pendant ce temps. La copie est écrite dans un répertoire temporaire à
+côté de `PATH` (mode 0700), le fichier recevant le mode 0600 (il contient
 des condensats de mots de passe et des jetons de session), synchronisé sur
 disque (fsync), et seulement ensuite renommé en `PATH`, de sorte qu’une copie
 échouée ou interrompue ne laisse jamais de fichier partiel sous le vrai nom (le
-fichier temporaire est supprimé). Un `PATH` existant est refusé sauf si vous
+répertoire temporaire est supprimé). Un `PATH` existant est refusé sauf si vous
 passez `--force`&nbsp;; la base de données elle-même n’est jamais une cible, et
 une base `:memory:` n’est jamais une source.
 
@@ -776,10 +778,10 @@ temps&nbsp;: lancez-le donc quand l’application est calme. Si un lecteur
 empêche le checkpoint de se terminer, la commande le signale, et le WAL
 diminue lors d’un checkpoint ultérieur.
 
-**Lancez les sauvegardes hors du serveur.** Un appel SQLite occupe son worker
-OS jusqu’à ce qu’il rende la main, donc un gros `VACUUM INTO` dans une tâche
-`Scheduler` bloquerait les requêtes (avec `SPINEL_WORKERS=1`, toutes) pendant
-toute la durée de la copie. Lancez plutôt la commande depuis cron ou un timer
+**Lancez les sauvegardes hors du serveur.** Un gros `VACUUM INTO` dans une tâche
+`Scheduler` occuperait une des connexions du pool, et le thread sur lequel
+tournent toutes les autres tâches planifiées, pendant toute la durée de la
+copie. Lancez plutôt la commande depuis cron ou un timer
 systemd, dans un processus séparé&nbsp;:
 
 ```sh
