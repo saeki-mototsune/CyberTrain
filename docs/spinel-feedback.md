@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BE so far; the
-next is BF) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BG so far; the
+next is BH) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -211,6 +211,7 @@ States:
 | BC | bug | 127 | upstream unknown, not reduced: compiling test/polymorphic.rb with the generator's enum scanner (cybertrain/generator/enum_scan.rb) reachable never ends; analysis loops in `settle_mixin_aliases` (2026.12.07.16714). Not reported upstream, and nothing in matz/spinel's history names it; not run on the pin. The generator check is in test/polymorphic_gen.rb |  |
 | BD | bug |  | open: spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb, run, prints `bad=2/150` (matz/spinel master e4afaf5d4: `bad=2/210`). Read: the offload pool adds a thread only when no thread is idle, and a woken thread stays counted idle until it runs (lib/sp_sched.c). A fix is sent as matz/spinel#17177 (2448feed0c), not in a67486ba6e. CyberTrain's busy handler hands its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, cybertrain/db/sqlite/connection.rb; design.md D175); no rule |  |
 | BE | bug | 2 | open: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run: an instance variable in a stored block run with `instance_exec` reads nil, without an error, where a method or a reader called in the block reaches the receiver. Not reported upstream. Blocks take their receiver as an argument (rule 2) |  |
+| BG | bug | 129 | open: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run on the pin: type inference runs all of its 128 rounds, with a warning, over a parameter whose default is `{}`, when its method writes values of two types into it under Symbol keys and hands it to a method also given a Hash with keys of two types. Not reported upstream. `Notifications.instrument` writes through a method of its own (rule 129) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -3954,3 +3955,32 @@ blocks in a class body and runs them on an instance:
 - What CyberTrain does with it: nothing new. Callbacks and DSL blocks take
   their receiver as an argument (rule 2), and the guides say why.
 - Not reported upstream.
+
+### BG. A `{}` default written under Symbol keys keeps type inference from settling
+
+Found on 2026-12-22 on 2026.12.21.20494 (cb807c61) and on matz/spinel's
+2026.12.22 release, Linux x86_64 (gcc 13.3.0), from a warning in the build of
+examples/blog: "type inference did not converge in 128 rounds".
+
+spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, 12 lines of code,
+runs all 128 rounds. It needs all of:
+
+- a parameter whose default is an empty Hash (`payload = {}`);
+- two writes to it in the method, under Symbol keys, of values of two types;
+- a call that hands it to a method which is also given a Hash with keys of
+  two types.
+
+A debug build of 2026.12.22 showed `infer_param_hash_value` narrowing the
+parameter from a Hash of any keys to one of Symbol keys in every round, and
+something widening it again; what widens it was not found.
+
+- The output is right; the cost is compile time, and it grows with the
+  program, since every round visits all of it. examples/blog's server with
+  its views embedded, 4 cores, one build each with nothing else running:
+  analysis 384 s before the change below and 204 s after it (156 rounds in
+  all and 53), the whole build 498 s and 311 s.
+- What CyberTrain does with it: `Notifications.instrument` writes the
+  exception into the payload through `Notifications.record_exception`
+  (cybertrain/notifications.rb; rule 129). With the writes in a method of
+  their own the program above settles in 6 rounds.
+- Status: open (run). Not reported upstream.
