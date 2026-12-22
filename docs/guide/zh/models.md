@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
+source_sha256: c48dbbf7b97fa0094b5e4ce21a9a6b27824fab9dcb8dc6159f934b7216f55aed
 ---
 # 模型与数据库
 
@@ -726,7 +726,26 @@ min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加�
 
 `paginate @page, path` 渲染 `<nav class="pager">`，其中有 “Newer” 链接（`rel="prev"`）、“Page N” 和 “Older” 链接（`rel="next"`），没有对应页面时相应的链接会省略；这些链接保留当前的查询字符串，只替换 `page`（第 1 页时去掉它），并重新编码和转义，所以搜索或筛选条件在翻页后仍然保留；而带有自己查询字符串的路径（`"/search?q=x"`）则改用它自己的查询字符串。
 
-仅支持偏移分页：适用于超大表的键集分页（`after: id`）尚未实现。脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
+脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
+
+### 键集分页
+
+使用 `page` 时，数据库要读取并丢弃该页之前的所有行，所以大表的第 5000 页会很慢；而且两次请求之间插入的行会使其他行移位，读者会看到同一行两次。`keyset_page` 则查询上次显示的最后一行之后的行：
+
+```ruby
+def index
+  @articles = Article.all.order("created_at DESC")
+  @page = @articles.keyset_page(after: params[:after], per: 20)
+end
+```
+
+<!-- list: points -->
+- **如何选择。** 普通大小的列表需要带页码的分页时使用 `page`。大表或增长很快的表、信息流或 API 的游标使用 `keyset_page`：每一页的开销都与第一页相同，两次请求之间插入或删除的行不会让其他行重复或遗漏。它只能向后翻页，也没有页码。
+- **页。** `keyset_page(after: "", per: 50)` 与 `page` 一样把 relation 收窄为一页（请最后调用它；`per` 为 1 到 1000），并返回一个 `Cybertrain::KeysetPage`：`per`、`next?`、`next_cursor`（下一页的 `after:` 要传的值，最后一页为 `""`）和 `first?`。`after:` 为 nil 或 `""` 时是第一页。`paginate @page, articles_path` 在第一页以外渲染 “First” 链接，在还有下一页时渲染带 `after=` 的 “Older” 链接，并保留查询字符串的其余部分。
+- **顺序。** relation 自己的列，每列升序或降序（`order("views DESC, title")`），未指定时按 id。id 会作为最后一列加入，方向与它前面的列相同，所以值相等的行在各页之间保持同一顺序。在两种数据库中，NULL 都排在所有值之前。`order_sql` 以及 json、二进制或加密列会引发 `ArgumentError`。会使行重复的连接需要 `distinct`。
+- **索引。** 请在 `where` 比较的列之后加上排序的列来建索引：对于 `where(user_id: id).order("created_at DESC")`，是 `add_index :articles, [:user_id, :created_at]`。其中不需要包含 id。
+- **游标。** 只按 id 排序时，游标就是 id，所以 `?after=42` 可以使用。对于其他顺序，它是一段文本，包含最后一行的排序列的值及其 id，所以该行被删除后仍然有效。它只是编码过，没有签名或加密：不要按客户端不应看到其值的列排序，也不要按长文本排序，那会使 URL 很长。
+- **无效的游标。** 无法解码的游标，或为另一种顺序生成的游标，会引发 `Cybertrain::CursorInvalid`，以 400 响应；所以改变排序的链接必须去掉 `after`。
 
 ## 事务
 
