@@ -456,7 +456,9 @@ export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # half of those with a profile
   of each request, named by its action (`ArticlesController#index`) at
   info, warn for a 4xx and error for a 5xx, with `controller`, `action`,
   `duration_ms`, `method`, `path`, `format` (the one the request asked
-  for, `html` or `json`), `status` and `db_runtime_ms`; and each
+  for, `html` or `json`), `status`, `view_runtime_ms` (the time in
+  templates without the SQL they ran; left out when no template was
+  rendered) and `db_runtime_ms`; and each
   SQL statement as `Database query`, with `sql`, `duration_ms`, `cached`,
   `db_system` and `db_name` (a SQLite database's file name, a MySQL
   database's name), not a `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`,
@@ -472,7 +474,12 @@ export CYBERTRAIN_PROFILES_SAMPLE_RATE=0.5       # half of those with a profile
   sent as a transaction (`http.server`, named by the action, or by the
   path when no action ran; `http.response.status_code`, its status from
   the HTTP status), with a `db.sql.query` span for each statement (the
-  SQL and `db.system`), at most 1000.
+  SQL and `db.system`) and a span for each template rendered, named by
+  its file (`articles/_comment.html.erb`): `template.render_template.action_view`,
+  or `render_partial` or `render_layout` in its place. A partial's span is
+  inside its page's, and a statement a template runs inside that
+  template's. At most 1000 spans, of which partials and components take
+  at most 200 (a collection has one per item).
 - **Profiles** (`c.profiles_sample_rate`, 0.0, a share of the traced
   requests). The request is sampled every 10 ms and the profile sent with
   its transaction. A binary from `cybertrain build` has no stack to read,

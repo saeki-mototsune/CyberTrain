@@ -1,7 +1,7 @@
 # Cybertrain::TraceSink -- where the framework hands what it observes
 # beyond errors (docs/design.md D119): each line the logger writes, each
-# request's start and end, each SQL statement. The core holds a sink that
-# takes nothing; `require "cybertrain/telemetry"` installs one that sends
+# request's start and end, each SQL statement, each template's render. The
+# core holds a sink that takes nothing; `require "cybertrain/telemetry"` installs one that sends
 # them as log records, transactions with their spans and profiles
 # (Cybertrain::ErrorReporter::TelemetrySink). It requires nothing, so the
 # logger, the request log and the database adapters call it without
@@ -117,6 +117,34 @@ module Cybertrain
     # @api public
     def statement_ran(sql, statement_name, db_system, db_name, started_micros, elapsed_micros)
       sql_ran(sql, db_system, started_micros, elapsed_micros)
+      nil
+    end
+
+    # Whether {#render_started} and {#render_finished} want the templates
+    # this thread renders. Asked once per render, a partial's included.
+    # @return [Boolean]
+    # @api public
+    def observes_renders?
+      false
+    end
+
+    # A template starts rendering on this thread: a page, a layout, a
+    # partial (once per item of a collection), a component or a mailer's
+    # view. Renders nest: a partial starts inside its page.
+    # @param template_name [String] `articles/index.html.erb`
+    # @param started_micros [Integer] microseconds since the epoch
+    # @return [nil]
+    # @api public
+    def render_started(template_name, started_micros)
+      nil
+    end
+
+    # The render this thread started last, of those not finished yet,
+    # ends; called for one that raised too.
+    # @param elapsed_micros [Integer]
+    # @return [nil]
+    # @api public
+    def render_finished(elapsed_micros)
       nil
     end
   end
