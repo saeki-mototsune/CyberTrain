@@ -15,7 +15,7 @@ program, is kept until that item is closed ("Item register" there says
 what closed means; a passing probe is not it).
 
 Original throwaway programs under `spikes/` answered the design questions in
-`docs/design.md` section 9, on Spinel 2026.09.12. This file is the durable
+`docs/design.md`, on Spinel 2026.09.12. This file is the durable
 record; the M0 programs themselves were deleted once the framework covered
 them (828e220, 2026-09-27; `git log --diff-filter=D -- spikes/` in a full
 clone). What is under `spikes/` today is later and kept on purpose: the
@@ -62,8 +62,8 @@ row N of the tables there.
 
 ## Status on 2026.11.04.7026
 
-Moved with the section above: row N of "Status by rule", "On
-2026.11.04.7026", in [docs/spinel-feedback.md](../docs/spinel-feedback.md#status-by-rule).
+Moved with the section above: row N of "Status by rule" in
+[docs/spinel-feedback.md](../docs/spinel-feedback.md#status-by-rule).
 
 The saved programs, what each covers and how to run them are in
 [rechecks/README.md](rechecks/README.md).
@@ -517,8 +517,8 @@ decision, and 77 explicitly retires a workaround.
     stays for new code until a change retires it.
     Kept until docs/spinel-feedback.md rule 12 is closed.
 13. String literals are frozen: build buffers with `+""` / `String.new`.
-    Not a Spinel item (docs/spinel-feedback.md 1.4): ordinary Ruby; kept as
-    the record the code cites.
+    Permanent (docs/spinel-feedback.md rule 13): Spinel's design, documented
+    in its docs/limitations.md, with no opt-out; no build retires this rule.
 14. `include?` on a polymorphic receiver with a polymorphic argument mis-dispatches;
     narrow the receiver with `case` first.
     On 2026.11.04.7026 a probe of this shape passes (status 14); the rule
@@ -648,7 +648,7 @@ decision, and 77 explicitly retires a workaround.
     2**63-1 instead of promoting to Bignum (verified on 2026.09.12; an
     earlier note said it saturates, which it does not). Request data that
     is parsed with `to_i` (an id, a page number) must be length-checked
-    first, as Server#body_length and Request#content_length do, or a
+    first, as `HttpClient.content_length` does, or a
     20-digit parameter is a 500.
     Permanent (docs/spinel-feedback.md D): how Spinel is, and nothing is
     asked; no build retires this rule.
@@ -1411,8 +1411,7 @@ decision, and 77 explicitly retires a workaround.
     #76): Kernel `spawn` was refused and `Process.wait` did not compile,
     so a child process went through `system`. `Process.spawn` and
     `Process.wait` work since 2026.11.04.7026 (test/rate_limit_store.rb).
-    The body of this rule was cut on 2026-11-21; all it held is in
-    docs/spinel-feedback.md, "Rule 75".
+    The body of this rule was cut on 2026-11-21.
     Closed (docs/spinel-feedback.md rule 75): kept for its number.
 76. Spinel 2026.10.26.7019 resolves constants as CRuby does: a bare `DB`
     in an application class outside `module Cybertrain` (`class
@@ -1513,8 +1512,9 @@ decision, and 77 explicitly retires a workaround.
     one in five (2026-11-27, 2026.11.27.7037, under heavy load) the holder's
     `sleep` came back only when the waiter's offloaded call gave up after
     5 s: an offloaded call's wake byte left in a reused pipe makes a later
-    call hold the worker (docs/spinel-feedback.md BB, reduced and fixed
-    in a tried build on 2026-11-29). So this needs a pin with BB's fix. `blocking: true` without offload
+    call hold the worker (docs/spinel-feedback.md BB, fixed upstream by
+    matz/spinel#12929, tightened by #13016). The pin has the fix, and no
+    workaround is kept. `blocking: true` without offload
     still holds the worker (matz's 94a7a8fb6 keeps the option's meaning),
     so any other FFI call that can wait long needs `offload: true` too.
     A statement in a transaction SQLite already rolled back on its own
@@ -1802,15 +1802,12 @@ decision, and 77 explicitly retires a workaround.
     converge in 128 rounds" once `Gen::Runner.run` held the results of two
     lexical scans of `app/controllers` (the controllers' and the
     concerns') in locals and passed both to two emitters; bisected to that
-    change (phase 4a, 2026-11-10), not reduced further. Each emitter
-    now scans for itself (`Runner.controllers_source`,
-    `concerns_source`), so `app/controllers` is read twice. When the
-    message appears after a change that threads one value through several
-    methods, reduce the failing shape first. Repeating these read-only
-    scans is a local workaround, not a rule to recompute arbitrary values:
-    repeated I/O, stateful operations or time-dependent reads may change
-    semantics. Preserve the workaround until an integration test permits
-    sharing the result safely.
+    change (phase 4a, 2026-11-10), not reduced further. `Runner.run`
+    scans `app/controllers`, the concerns, the helpers and the models once
+    each and hands the results to every emitter, so the build compiles and
+    no workaround is kept. When the message appears after a change that
+    threads one value through several methods, reduce the failing shape
+    first.
     Kept until docs/spinel-feedback.md X is closed.
 
 95. A keyword parameter named after a Ruby keyword (`if:`, `unless:`,
@@ -2033,18 +2030,18 @@ decision, and 77 explicitly retires a workaround.
      Not a Spinel item (docs/spinel-feedback.md 1.4): a form that works;
      kept as the record the code cites.
 
-107. What `e.backtrace` answers depends on the build on Spinel
-     2026.11.04.7026: a release build answers an empty Array, `-g` one
-     `<main>:1` frame, and `--debug` a `file:line:in 'Mod.meth'` frame per
-     Ruby method on the way, with `<main>` always at line 1 and no frame
-     for a builtin's own raise. A `--debug` build (which is -O0) compiled
+107. What `e.backtrace` answers depends on the build: a Spinel release
+     build answers the raise point's frame alone (none for an exception a
+     builtin raised), and `--debug` a frame per Ruby method on the way.
+     A `--debug` build (which is -O0) compiled
      the probe in 11 s against the release build's 23 s, and served about
      45% of the release build's in-process request rate. So the test runner names a failing test by
      the line of its `test` call, never by the assertion's line, and an
-     error report carries a backtrace only from a debug build (phase 5a
+     error report from a release build carries the raise point alone (phase 5a
      spike, 2026-11-12; spikes/phase5/backtrace.rb;
      docs/spinel-feedback.md AM).
-     Kept until docs/spinel-feedback.md AM is closed.
+     Permanent (docs/spinel-feedback.md AM): Spinel's design, documented
+     in its docs/limitations.md; no build retires this rule.
 
 108. Tool behaviour: `spin run gen` rebuilds the application's
      `build/bin/gen` whenever any `.rb` file under the package is newer
@@ -2474,7 +2471,8 @@ decision, and 77 explicitly retires a workaround.
      now (docs/design.md D91), and the rule is its NOTES.md rule 1, kept
      until the upstream tag its CI builds includes matz/spinel #10260; the
      http-upstream job is gone, and nothing left in cybertrain is written
-     to this rule (docs/spinel-feedback.md F).
+     to this rule.
+     Closed (docs/spinel-feedback.md F): kept for its number.
 
 <a id="numbers-worth-remembering"></a>
 
