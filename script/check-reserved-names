@@ -407,11 +407,14 @@ NAME_HOMES = {
   # name, as phase 4b's do: the signed token is
   # Token.issue (cybertrain/token.rb), and the authentication generator's
   # GenerateResult comes from Authentication.generate_with_result, which
-  # cli.rb calls, beside Authentication.generate.
+  # cli.rb calls, beside Authentication.generate. generator_base.rb's is
+  # the method a gem's generator overrides, on CRuby only: Spinel never
+  # compiles that file.
   "generate" => %w[cybertrain/cli/helper.rb cybertrain/cli/job.rb cybertrain/cli/authentication.rb
                    cybertrain/cli/component.rb cybertrain/cli/scaffold.rb cybertrain/cli/attachment.rb
                    cybertrain/cli/mailer.rb cybertrain/cli/task.rb cybertrain/cli/active_storage.rb
-                   cybertrain/cli/action_text.rb cybertrain/cli/action_mailbox.rb],
+                   cybertrain/cli/action_text.rb cybertrain/cli/action_mailbox.rb
+                   cybertrain/cli/generator_base.rb],
   "issue" => %w[cybertrain/token.rb],
   "generate_with_result" => %w[cybertrain/cli/authentication.rb],
   # The Turbo Stream actions: Turbo.x (SafeString), TurboStreams#x

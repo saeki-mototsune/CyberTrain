@@ -2016,6 +2016,18 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Rejected: keep-alive by default. A test whose keep-alive client makes `max: 2` requests expects two connections, and code that reads to the end of the connection would wait for `read_timeout`.
 - Tests: test/http_receiver_keep_alive.rb, test/receivers.rb.
 
+### D226. `cybertrain generate` runs generators from installed gems
+
+- The pattern for a third party's library is the framework's own (D15): primitives in a spin package, and the application's code written by a generator in a gem. docs/guide/generator-gems.md documents the pair.
+- Registration: a gem holds `cybertrain/generators/NAME_generator.rb` under its require path. When NAME is not one of the command's own (`CLI::GENERATOR_NAMES`), exe/cybertrain loads cybertrain/cli/generator_gems.rb, which looks for that path in `Gem::Specification.stubs`: the installed gems, or the bundle's under `bundle exec`. That reads directories and gemspecs. Only the gem that has NAME is activated and its file required; `generate --help` lists every gem's generators and loads none.
+- Names: the command's own generators win. Two gems with one name are an error naming both.
+- Versions: the gem's dependency on `cybertrain` in its gemspec says which releases it works with. The command runs the newest installed version of the gem whose dependency allows the command's own version (under Bundler, the bundle's), and refuses when none does; a gem without the dependency is not checked. A command run from a checkout registers itself as the active cybertrain before it activates the gem, so that RubyGems does not look for an installed one.
+- API: the file defines `Cybertrain::Generators::NameGenerator < Cybertrain::Generators::Base` with `generate` (cybertrain/cli/generator_base.rb, `@api public`). `create_files` checks every path before it writes any and overwrites only with `--force`; `migration_path` gives a new migration's path, or that of the one already there; `add_route` and `add_subsystem` edit the application once; `add_package` puts the pair's spin package into spin.toml. Options other than `--force` reach the generator in `args`.
+- The application's framework release is checked before any code of the gem is loaded. An exception is reported with the gem's name, version and backtrace, and exit status 1; files written before it stay.
+- The command `spin install` builds cannot load Ruby files. It runs its own generators only, and says so when a name is unknown.
+- The CLI requires no bundled gem (`base64` is one from Ruby 3.4 on), which `bundle exec cybertrain` would find only if the Gemfile named it.
+- Tests: test/cruby/cli_generator_gems.rb (gems built into a temporary GEM_HOME, from a checkout and as the installed gem, with Bundler and without), test/cli_framework_version.rb (`generate --help` in the compiled command).
+
 ## 5. Request flow
 
 1. `Server` (spinel-http's, aliased in `cybertrain/http/server.rb`) parses HTTP/1.1 on the accepted socket, and `ContextHandler` builds the `Context` around the `Request` and runs the middleware stack on it.

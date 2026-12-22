@@ -170,6 +170,7 @@ file), in about a seventh of the memory, in the run of 2026-11-24
 | [Testing](https://www.cybertrain.dev/guide/testing.html) | Test classes, fixtures, `cybertrain test`, time travel, components and streams, mail, jobs, outbound calls, logs and error reports, CI |
 | [Migrating from Rails](https://www.cybertrain.dev/guide/migrating-from-rails.html) | Moving a Rails application over, one route at a time with the cybertrain-rails gem or all at once, and what each file needs when it is ported |
 | [Upgrading](https://www.cybertrain.dev/guide/upgrading.html) | Moving an application to a newer release: the procedure, step by step, and the notes of each release |
+| [Generators from gems](https://www.cybertrain.dev/guide/generator-gems.html) | Using a generator an installed gem adds to `cybertrain generate`, and writing one: a gem paired with a spin package |
 | [Deploying](https://www.cybertrain.dev/deploy.html) | To a server with systemd, or with Kamal |
 | [API reference](https://www.cybertrain.dev/api/) | Every class and method an application uses; also [the template language](https://www.cybertrain.dev/guide/template-language.html) |
 | [Design record](docs/design.md) · [benchmark](docs/benchmark.md) · [spikes](spikes/NOTES.md) | Why it is built this way, and the Spinel constraints behind it |

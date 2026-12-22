@@ -12,6 +12,7 @@
 #   cybertrain generate job NAME [--retry Klass:wait:attempts ...] [--force]
 #   cybertrain generate mailer NAME [action ...] [--force]
 #   cybertrain generate task NAMESPACE [action ...] [--force]
+#   cybertrain generate NAME ... (an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | build | spin ARGS...
 #   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
 #   cybertrain update [VERSION] [--skip-test]
@@ -156,6 +157,13 @@ module Cybertrain
             task, one empty task per action) and a test running each. The
             app's binary runs one as ./APP NAMESPACE:ACTION ARGS...; ./APP -T
             lists them.
+        cybertrain generate NAME ...
+            Run the generator NAME of an installed gem, one that holds
+            cybertrain/generators/NAME_generator.rb. Only the cybertrain
+            that Ruby runs (gem install cybertrain, or a checkout's
+            exe/cybertrain) loads gems, not the one `spin install` builds.
+        cybertrain generate --help
+            List the generators, those of the installed gems included.
         cybertrain db migrate
             Generate, apply pending migrations (build/bin/db migrate,
             built like gen), generate again.
@@ -251,6 +259,29 @@ module Cybertrain
             zlib and OpenSSL headers and libraries, and the Spinel install.
         cybertrain version
         cybertrain help
+    TEXT
+
+    # The command's own generators (run_generate's): exe/cybertrain looks
+    # for any other name in the installed gems (GeneratorGems). And what `generate --help` prints of them.
+    GENERATOR_NAMES = ["scaffold", "attachment", "active_storage", "action_text", "action_mailbox", "mailbox",
+                       "authentication", "helper", "component", "job", "mailer", "task"].freeze
+
+    GENERATE_HELP = <<~TEXT
+      usage: cybertrain generate NAME ...   (cybertrain help has each one's arguments)
+
+        scaffold        a resource: migration, model, controller, views, tests
+        attachment      an uploaded file on a model
+        active_storage  the tables of has_one_attached and has_many_attached
+        action_text     the table of has_rich_text
+        action_mailbox  the table and ApplicationMailbox for incoming mail
+        mailbox         a mailbox
+        authentication  sign-in, sign-up, password reset, account
+        helper          a helper module
+        component       a view component
+        job             a background job
+        mailer          a mailer, its views and test
+        task            Rake tasks in lib/tasks
+
     TEXT
 
     # Returns the process exit code.
@@ -575,9 +606,13 @@ module Cybertrain
     end
 
     def self.run_generate(argv, unpinned)
+      kind = argv.size > 1 ? argv[1] : ""
+      if kind == "--help" || kind == "-h"
+        puts GENERATE_HELP
+        return 0
+      end
       # A generator writes this command's templates into the application.
       require_framework_version!(unpinned)
-      kind = argv.size > 1 ? argv[1] : ""
       case kind
       when "scaffold"
         raise InvalidArgument, "usage: cybertrain generate scaffold NAME field:type ... [--any]" if argv.size < 3
@@ -689,7 +724,8 @@ module Cybertrain
         puts "  cybertrain test        # test/tasks/#{namespace}_test.rb among the others"
       else
         raise InvalidArgument, "only `generate scaffold`, `generate attachment`, `generate active_storage`, `generate action_text`, `generate action_mailbox`, `generate mailbox`, `generate authentication`, `generate helper`, " \
-                               "`generate component`, `generate job`, `generate mailer` and `generate task` are supported"
+                               "`generate component`, `generate job`, `generate mailer` and `generate task` are supported here " \
+                               "(a gem's generator needs the cybertrain that `gem install cybertrain` installs)"
       end
       0
     end

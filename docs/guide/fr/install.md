@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 9c546db4987a065dabae5691df4bbdda92277ab641b1273232199144ea22da70
+source_sha256: 9dfb320dfecccbb7c3cfbd14c5883d8ca9d79c3e70b1a09b24c24e91a9f3d301
 ---
 # Installer cybertrain
 
@@ -157,6 +157,9 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   blobs. `cybertrain generate mailbox NAME` ajoute
   `app/mailboxes/NAME_mailbox.rb`, une boîte aux lettres avec `process`
   ([Recevoir des e-mails](external-services.md#receiving-e-mail)).
+- `cybertrain generate NAME ...` avec tout autre nom exécute le générateur d’un
+  gem installé, et `cybertrain generate --help` les liste tous
+  ([Générateurs venant de gems](generator-gems.md)).
 - `cybertrain db migrate` génère, applique les migrations en attente, puis
   génère à nouveau (`./build/bin/gen; ./build/bin/db migrate;
   ./build/bin/gen`, chacun compilé d’abord comme ci-dessus)&nbsp;;
