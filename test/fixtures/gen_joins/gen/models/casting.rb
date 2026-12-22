@@ -139,6 +139,8 @@ end
 
 class Casting < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "castings"
   def self.column_names = ["id", "film_id", "genre_id"]
@@ -179,12 +181,6 @@ class Casting < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Casting.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @film_id = Cybertrain::Cast.int(row["film_id"])
@@ -217,11 +213,6 @@ class Casting < Cybertrain::Model
     when :genre_id then @genre_id = Cybertrain::Cast.int(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -364,18 +355,6 @@ class Casting < Cybertrain::Model
   end
 
   def self.all = CastingRelation.new("castings")
-
-  def self.create(attrs = {})
-    rec = Casting.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Casting.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

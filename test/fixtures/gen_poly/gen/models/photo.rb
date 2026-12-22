@@ -140,6 +140,8 @@ end
 
 class Photo < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "photos"
   def self.column_names = ["id", "url"]
@@ -163,12 +165,6 @@ class Photo < Cybertrain::Model
     @comments_preloaded = nil
     @notes_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Photo.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -198,11 +194,6 @@ class Photo < Cybertrain::Model
     when :url then @url = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -316,18 +307,6 @@ class Photo < Cybertrain::Model
   end
 
   def self.all = PhotoRelation.new("photos")
-
-  def self.create(attrs = {})
-    rec = Photo.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Photo.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

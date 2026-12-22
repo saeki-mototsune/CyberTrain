@@ -39,6 +39,8 @@ end
 
 class Tag < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "tags"
   def self.column_names = ["id", "name", "uses"]
@@ -68,12 +70,6 @@ class Tag < Cybertrain::Model
     @uses__was = @uses
     @uses__saved_was = @uses__was
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Tag.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -108,11 +104,6 @@ class Tag < Cybertrain::Model
     when :uses then @uses = Cybertrain::Cast.int_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -255,18 +246,6 @@ class Tag < Cybertrain::Model
   end
 
   def self.all = TagRelation.new("tags")
-
-  def self.create(attrs = {})
-    rec = Tag.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Tag.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

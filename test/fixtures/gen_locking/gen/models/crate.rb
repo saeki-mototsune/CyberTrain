@@ -40,6 +40,8 @@ end
 
 class Crate < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "crates"
   def self.column_names = ["id", "label", "lock_version"]
@@ -69,12 +71,6 @@ class Crate < Cybertrain::Model
     @lock_version__was = @lock_version
     @lock_version__saved_was = @lock_version__was
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Crate.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -109,11 +105,6 @@ class Crate < Cybertrain::Model
     when :lock_version then @lock_version = Cybertrain::Cast.int_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -256,18 +247,6 @@ class Crate < Cybertrain::Model
   end
 
   def self.all = CrateRelation.new("crates")
-
-  def self.create(attrs = {})
-    rec = Crate.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Crate.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

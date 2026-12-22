@@ -39,6 +39,8 @@ end
 
 class Comment < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "comments"
   def self.column_names = ["id", "content"]
@@ -60,12 +62,6 @@ class Comment < Cybertrain::Model
     @content__was = @content
     @content__saved_was = @content__was
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Comment.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -95,11 +91,6 @@ class Comment < Cybertrain::Model
     when :content then @content = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -213,18 +204,6 @@ class Comment < Cybertrain::Model
   end
 
   def self.all = CommentRelation.new("comments")
-
-  def self.create(attrs = {})
-    rec = Comment.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Comment.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

@@ -40,6 +40,8 @@ end
 
 class Gadget < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "gadgets"
   def self.column_names = ["id", "name", "lock_gadget", "uses"]
@@ -79,12 +81,6 @@ class Gadget < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Gadget.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @name = Cybertrain::Cast.str_or_nil(row["name"])
@@ -122,11 +118,6 @@ class Gadget < Cybertrain::Model
     when :uses then @uses = Cybertrain::Cast.int_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -298,18 +289,6 @@ class Gadget < Cybertrain::Model
   end
 
   def self.all = GadgetRelation.new("gadgets")
-
-  def self.create(attrs = {})
-    rec = Gadget.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Gadget.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,
