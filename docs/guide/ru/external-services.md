@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
+source_sha256: 90b41b1b34d2248ef3655ca8e7c715f0c7eb13d2161ffa8d6313e44fa887f523
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -305,8 +305,14 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
   С `CYBERTRAIN_WORKER=0` (`config.worker = false`) они не работают в
   этом процессе (они просто не запускаются; единственное уведомление — строка
   планировщика «run elsewhere», а `WebSocket.start!`, вызванный напрямую,
-  пишет в лог свою): когда запросы обслуживают несколько процессов, отключите
-  это во всех, кроме одного, иначе каждый получит весь поток.
+  пишет в лог свою). При подключённой базе данных поток работает в одном
+  процессе за раз: процессы делят аренду на каждый поток (`feed:<name>` в
+  `cybertrain_leases`, 30 с, продлевается каждую треть этого срока), а процесс,
+  не владеющий ею, ждёт (без соединения, без `on_tick`, без строки состояния)
+  и берёт поток на себя, когда владелец остановился или потерял аренду. Без
+  подключённой базы данных каждый процесс, запускающий потоки, запускает их
+  все. Отключайте потоки через `CYBERTRAIN_WORKER=0` в процессе, который не
+  должен их запускать.
   `subscribe` нужно вызвать до запуска сервера; добавлять или удалять поток
   во время работы нельзя. Имя уникально (`ArgumentError`), а поток без
   `on_message` срывает запуск до того, как занят порт
@@ -537,9 +543,11 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   читаются как в Rails, `PasswordsMailer.reset(user, url).deliver_later`
   ставит письмо в очередь, `deliver_now` отправляет сразу. `cybertrain/mailer`
   загружает `MailMessage` с `deliver_now`; `deliver_later` приходит с
-  `cybertrain/mailer/later`. `cybertrain generate authentication` пишет два
-  модуля ([Сброс пароля](authentication.md#password-reset)) и добавляет обе
-  строки.
+  `cybertrain/mailer/later`. `cybertrain generate authentication` пишет
+  модуль `PasswordsMailer` ([Сброс пароля](authentication.md#password-reset);
+  с `--confirmable` также `ConfirmationsMailer`) и добавляет строки
+  `cybertrain/mailer` и `cybertrain/mailer/later`, вместе с `cybertrain/jobs` и
+  `cybertrain/rate_limit`, в `bin/<app>.rb` и `bin/db.rb`.
 - **Пока нет:** AUTH LOGIN/CRAM-MD5, адресов SMTPUTF8, конвейеризации. `deliver` выполняется в вызывающем потоке —
   зелёном потоке, как запрос.
 
@@ -648,9 +656,10 @@ UserMailer.welcome(user).deliver_now
   есть; `layout false` — без макета). Представление и макет `.text.erb`
   выводят `<%= %>` без экранирования, как Rails обращается с text/plain;
   HTML-варианты экранируют. Представления отрисовываются вне запроса:
-  помощники путей работают, помощники `*_url` и `request` — нет, поэтому
-  стройте ссылки из настройки (сгенерированный `PasswordsMailer` принимает
-  URL аргументом). `t(".greeting")` в представлении читает
+  помощники путей работают; помощники, привязанные к запросу (`*_url`,
+  `params`, `flash`, `current_page?`, `csrf_meta_tags` и другие), вызывают
+  `Views::OutsideRequest`, поэтому стройте ссылки из настройки
+  (сгенерированный `PasswordsMailer` принимает URL аргументом). `t(".greeting")` в представлении читает
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Пропущенная тема берётся из словаря, `user_mailer.welcome.subject`, иначе

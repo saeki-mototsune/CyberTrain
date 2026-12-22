@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
+source_sha256: da58f5daf334e82e8cc21a8dde01ddf4fb3c7ddd94ec70b098475422550c2482
 ---
 # Переход с Rails
 
@@ -16,7 +16,7 @@ source_sha256: 2c8c256280e3d4e077c7bbf8b2d8d3dabbfa13d4b90cfcdb42a9457348dadfbb
 | Что переносится первым | Один путь, например `/articles` или `/api/v2`, а остальное остаётся у Rails | Всё приложение, с переключением в один день |
 | База данных | Собственная база Rails, общая; источником схемы остаются миграции Rails | Её забирает новое приложение, и дальше миграции пишутся в нём |
 | Вошедшие пользователи | Вход выполняет Rails и передаёт пользователя в заголовке | Вход выполняет новое приложение, с теми же паролями |
-| Тесты | Request- и system-спеки Rails, запущенные против нового кода | Переписываются как тестовые классы CyberTrain |
+| Тесты | Интеграционные и системные тесты Rails, запущенные через маршруты `cybertrain` | Переписываются как тестовые классы CyberTrain |
 
 Переходите постепенно, если приложение большое, если часть его зависит от гемов, которым в CyberTrain нет замены, или если хотите выкатывать каждый шаг в продакшен перед следующим. Переходите сразу, если приложение небольшое или всё, что оно использует, уже описано в руководствах.
 
@@ -74,8 +74,6 @@ end
 
 Путь пересылается без изменений, поэтому собственный `config/routes.rb` приложения CyberTrain описывает те же пути (`resources :articles`). Маршрут `cybertrain` — это маршрут Rails, поэтому он виден в `bin/rails routes`, у него есть хелпер пути (`articles_path`) для представлений Rails, которые на него ссылаются, и он работает внутри `scope` и `constraints` Rails.
 
-Проксированный ответ получает заголовки, которые Rails добавляет к ответу контроллера: каждый из `config.action_dispatch.default_headers` приложения, который сервер CyberTrain не отправил сам. Прокси передаёт тело потоком, поэтому у ответа нет `ETag`, если маршрут не объявлен с `etag: true` (`get "/api/v1/rates", etag: true` в блоке `cybertrain`): тогда Rails вычисляет дайджест тела размером до `config.cybertrain.etag_max_bytes` (1 МиБ) и отвечает 304 на совпадающий `If-None-Match`.
-
 ### Общая база данных
 
 С `config.cybertrain.database = :primary` (её пишет генератор) сервер CyberTrain и rake-задачи гема используют базу данных из `config/database.yml` Rails. Схемой владеет Rails: пишите миграции в Rails, как раньше, и пусть CyberTrain читает результат.
@@ -122,32 +120,6 @@ user_id = request.header("x-user-id").to_s   # "", если Rails его не п
 ```
 
 Прокси отбрасывает заголовок с таким именем, присланный браузером, поэтому значение — собственное значение Rails, пока до порта CyberTrain не добирается ничто, кроме Rails (он слушает 127.0.0.1). Не запускайте `cybertrain generate authentication` в `app/ctrain`, пока база общая: таблицы `users` и `sessions` Rails уже есть.
-
-### Одни и те же спеки против обоих
-
-Request- и system-спеки, написанные для контроллера Rails, без изменений проверяют код CyberTrain, который его заменил. Пометьте их `cybertrain: true`:
-
-```ruby spec/rails_helper.rb (фрагмент)
-require "rspec/rails"
-require "cybertrain/rails/rspec"
-
-RSpec.configure do |config|
-  config.define_derived_metadata(file_path: %r{/spec/(requests|system)/articles}) do |metadata|
-    metadata[:cybertrain] = true
-  end
-end
-```
-
-Помеченный пример запускает сервер CyberTrain в тестовом окружении (один раз на процесс) и выполняется вне транзакции, так что созданное им, включая записи FactoryBot, фиксируется там, где его видит CyberTrain, а после примера таблицы очищаются. `travel_to` и `freeze_time` доходят до сервера ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)).
-
-Пока переход идёт, оставьте маршрут Rails после маршрута `cybertrain` и запускайте спеки дважды:
-
-```shell терминал — каталог приложения Rails
-CYBERTRAIN_ROUTES=off bundle exec rspec spec/requests/articles_spec.rb   # контроллер Rails
-bundle exec rspec spec/requests/articles_spec.rb                         # CyberTrain
-```
-
-`CYBERTRAIN_ROUTES=off` передаёт каждый маршрут `cybertrain` маршрутам, объявленным после него. Ожидания, которые заглядывают внутрь обработки в Rails (`assigns`, `session[...]`, `have_enqueued_job` для заданий, которые ставит в очередь CyberTrain), против CyberTrain пройти не могут; в README гема показано, как запускать их только в прогоне на Rails. Собственные тесты приложения CyberTrain запускаются через `bin/rails ctrain:test`.
 
 ### Развёртывание обоих
 
@@ -215,7 +187,7 @@ cd shop
 
 Классы minitest из Rails в основном переносятся: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, фикстуры, `assert_select` и путешествия во времени есть, а `cybertrain test` компилирует и запускает их ([Тестирование приложения](testing.md)). Переносите тесты моделей и интеграционные тесты вместе с кодом, который они покрывают; спеки RSpec переписываются как тестовые классы.
 
-Перед переключением request-спеки приложения Rails могут также проверить новое приложение снаружи: добавьте cybertrain-rails в приложение Rails, сделав новое приложение его `app/ctrain`, и запускайте их, как показано в [Одни и те же спеки против обоих](#run-the-same-specs-against-both).
+Перед переключением интеграционные и системные тесты приложения Rails могут также проверить новое приложение снаружи: добавьте cybertrain-rails в приложение Rails, сделав новое приложение его `app/ctrain`, и включите `Cybertrain::Rails::TestHelper` в тестовые классы; он запускает сервер CyberTrain в тестовом окружении один раз на тестовый процесс ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)).
 
 ### Развёртывание
 

@@ -1,10 +1,10 @@
 ---
-source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
+source_sha256: 8a04468f9322cf7997384a4b8fac71ec70a5bc49b5613972b9c3d9a1791b223a
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
 
-このページでは、CyberTrain のアプリがどのようにビルドされ、実行されるかを説明します：ビルド時に生成されるコード、アプリが require するサブシステム、リクエスト時に解釈されるビュー、HTTP サーバー、FFI による SQLite、開発ループ、そして Rails との違いの表です。ホームページの[パフォーマンスのセクション](site:index.html#performance)では、その結果を、同じブログを Rails 8.1 で書いたものと比べています。計測方法、すべての数値、計測をもう一度実行する方法は [docs/benchmark.md](../benchmark.md) にあります。
+このページでは、CyberTrain のアプリがどのようにビルドされ、実行されるかを説明します：ビルド時に生成されるコード、アプリが require するサブシステム、リクエスト時に解釈されるビュー、HTTP サーバー、FFI による SQLite、開発ループ、そして Rails との違いの表です。ホームページの[パフォーマンスのセクション](site:index.html#performance)では、`cybertrain new` が生成するアプリに記事のスキャフォールドを加えたものを、Rails 8.1 の同じスキャフォールドと比べています。計測方法、すべての数値、計測をもう一度実行する方法は [docs/benchmark.md](../benchmark.md) にあります。
 
 ## ビルド時のコード生成
 
@@ -49,7 +49,7 @@ Spinel は、プログラムが require したすべてのファイルのすべ�
 
 どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 2,767 ではなく 2,205 メソッドをコンパイルし、解析は 52 秒ではなく 38 秒です。フルビルドは 108 秒ではなく 83 秒、コントローラーの編集 1 回は約 65 秒ではなく約 47 秒です（[docs/performance-next.md](../performance-next.md)）。
 
-`cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書きます。`cybertrain generate job` は両方に `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を追加します。それ以外の行は自分で追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはすべてのサブシステムを読み込むので、ジェネレーターは行を追加しません（[設定の「MySQL」](configuration.md#mysql)）。分割より前に書かれたアプリには `require "cybertrain"` があり、これは今もすべてを読み込みます：以前と同じようにビルドされ動作します。この行をコアと使う行に置き換えると、ビルドが速くなります。
+`cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書きます。`cybertrain generate job` は両方に `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を追加します。それ以外の行は自分で追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはすべてのサブシステムを読み込むので、ジェネレーターは行を追加しません（[設定の「MySQL」](configuration.md#mysql)）。`bin/<app>.rb` に `require "cybertrain"` があるアプリケーションはすべてを読み込みます。この行をコアと使う行に置き換えると、ビルドが速くなります。
 
 `HttpClient` と `WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで `https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（メーラーには不要です）（[メールを送る](external-services.md#sending-e-mail)）。
 
@@ -64,7 +64,7 @@ Spinel は、プログラムが require したすべてのファイルのすべ�
 
 gen は `bin/<app>.rb` をテキストとして読み、そこに書かれた `require "cybertrain"` と `require "cybertrain/..."` の行しか見ません。これらを `bin/<app>.rb` が `require_relative` で読み込む別のファイルに移すと、gen は動くはずのヘルパーを拒否します。`bin/<app>.rb` に置いたままにしてください。
 
-ジョブがない場合、キャッシュは期限切れの行を自分で削除します：プロセスの最初の書き込みと、`cache_prune_interval` ごとの最初の書き込みが、最大 1000 行を削除します。ジョブがあれば、これまでどおりスケジュールされたタスク `"cybertrain cache prune"` が行います（[キャッシュストア](background-and-operations.md#the-cache-store)）。
+ジョブがない場合、キャッシュは期限切れの行を自分で削除します：プロセスの最初の書き込みと、`cache_prune_interval` ごとの最初の書き込みが、最大 1000 行を削除します。ジョブがあれば、スケジュールされたタスク `"cybertrain cache prune"` が行います（[キャッシュストア](background-and-operations.md#the-cache-store)）。
 
 gen が見つけないケースが 2 つあります：`cybertrain/jobs` なしで `config/routes.rb` に書いた `jobs_page` の行は、gen のメッセージではなく生成されたコントローラーのコンパイルエラーになります。また、`retry_on` や `discard_on` が `Cybertrain::Mailer` のエラーを名指しするジョブがあると、生成される `gen/app.rb` が自分で `cybertrain/mailer` を require します。
 
@@ -88,7 +88,7 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 
 ## FFI による SQLite
 
-モデルは Spinel の `ffi_func`/`ffi_lib` を通じて SQLite と直接やり取りします：C 拡張も gem もありません。すべてのクエリはバインドされ、文字列に埋め込まれることはありません。SQLite が既定のアダプターで、もう一つが MySQL 8.0 です。どちらを使うかはアプリケーションのビルド時に決まります（[MySQL](models.md#mysql)）。`libpq` FFI による PostgreSQL は将来の作業の候補として記録されています。
+モデルは Spinel の `ffi_func`/`ffi_lib` を通じて SQLite と直接やり取りします：C 拡張も gem もありません。条件の値とモデルが書き込む行の値はバインドされ、SQL 文字列に埋め込まれることはありません。SQLite が既定のアダプターで、もう一つが MySQL 8.0 です。どちらを使うかはアプリケーションのビルド時に決まります（[MySQL](models.md#mysql)）。
 
 プール（`SizedQueue`、デフォルトで 4 接続）は、次の設定で接続を貸し出します：
 
@@ -101,7 +101,7 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 
 ## 開発ループ
 
-`development`（`cybertrain build` で作ったバイナリ以外での `CYBERTRAIN_ENV` のデフォルト）の `cybertrain server` はスーパーバイザーです。`cybertrain` コマンドを動かしている Ruby、つまり CRuby の上で動き、待ち受けソケットを自分で持ち、その上で子プロセスを一度に一つだけ動かします：変更の直後は CRuby 上のアプリケーション、Spinel がバックグラウンドでビルドを終えたらコンパイル済みのバイナリです。Ruby の編集には CRuby のプレビューがすぐに応答し（examples/blog では 1 秒未満）、その後は何もしなくてもコンパイル済みのプログラムがポートを引き継ぎます。
+`development`（`cybertrain build` で作ったバイナリ以外での `CYBERTRAIN_ENV` のデフォルト）の `cybertrain server` はスーパーバイザーです。`cybertrain` コマンドを動かしている Ruby、つまり CRuby の上で動き、待ち受けソケットを自分で持ち、その上で子プロセスを一度に一つだけ動かします：変更の直後は CRuby 上のアプリケーション、Spinel がバックグラウンドでビルドを終えたらコンパイル済みのバイナリです。Ruby の編集には CRuby のプレビューがすぐに応答し（examples/blog では約 1 秒。`script/preview-e2e` は 1.5 秒を超えると失敗とします）、その後は何もしなくてもコンパイル済みのプログラムがポートを引き継ぎます。
 
 起動するとスーパーバイザーは gen を CRuby で実行し（`ruby bin/gen.rb`。`spin run gen` と同じ `gen/` を書きます）、アプリケーションを CRuby で起動し（`ruby -r cybertrain/preview bin/NAME.rb`）、ビルドを始めます。どちらも `PATH` 上の `ruby`、つまり `cybertrain doctor` が `fiddle` を確認する Ruby で動きます。これは `cybertrain` コマンドを動かしている Ruby とは別の Ruby のこともあります。プレビューはフレームワークの FFI（SQLite、zlib）を Ruby の `fiddle` の上のシムで提供します。このシムはバイナリと同じ C を一度だけ `tmp/cybertrain-dev/ffi/` にコンパイルします。最初のビルドは `spin build NAME` なので、バイナリをビルドしてから変わっていないアプリケーションは何もコンパイルせず、バイナリが 1 秒以内に応答を始めます。バイナリより新しい Ruby ファイルがあるときの最初のビルドと、それ以降のすべてのビルドは `spin build NAME -- --incremental` です：Spinel のインクリメンタルビルドで、編集によって変わった C のユニットだけを再コンパイルします。`--incremental` のない Spinel のリリースはこのフラグを拒否し、その場合はフラグなしでビルドします。出力は `tmp/rebuild.log` に書かれます。
 
@@ -131,7 +131,7 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 
 CLI とこのループは gen を、CLI はさらに `bin/db.rb` を、spin のデバッグモード（`SPIN_DEBUG=1`、`-O0`）でビルドします：どちらも数ミリ秒しか動かず、gen は `-O2` のときのごく一部の時間でコンパイルできるためです。アプリケーションは常にリリースビルドです。
 
-gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされるので、ルートやマイグレーションを変えるとバイナリが古くなり、再コンパイルに数分かかります。Fluxpinel（Spinel の Ruby インタープリター：`CYBERTRAIN_FLUXPINEL`、`PATH` 上の `spinel` と同じ場所にあるもの、または `cybertrain setup --fluxpinel` がインストールするコピー）があれば、古くなった gen はコンパイルしません：CLI は代わりに `fluxpinel -I... bin/gen.rb` を実行し、同じファイルを数秒で書き出します。`cybertrain server` はこのコマンドをバイナリの再ビルドにも渡します。まだ新しい gen のバイナリはこれまでどおり実行されます。`CYBERTRAIN_GEN=compiled` でこれを止められます。
+gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされるので、ルートやマイグレーションを変えるとバイナリが古くなり、再コンパイルに数分かかります。Fluxpinel（Spinel の Ruby インタープリター：`CYBERTRAIN_FLUXPINEL`、`PATH` 上の `spinel` と同じ場所にあるもの、または `cybertrain setup --fluxpinel` がインストールするコピー）があれば、古くなった gen はコンパイルしません：CLI は代わりに `fluxpinel -I... bin/gen.rb` を実行し、同じファイルを数秒で書き出します。`cybertrain server` はこのコマンドをバイナリの再ビルドにも渡します。まだ新しい gen のバイナリはそのまま直接実行されます。`CYBERTRAIN_GEN=compiled` でこれを止められます。
 
 プレビューを動かせないときは、`cybertrain server` は `preview unavailable:` で始まる 1 行を出力し、コンパイル版のループを実行します。その行は、次のうち最初に当てはまるものを理由として示します：
 
@@ -180,10 +180,10 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | Rails の i18n、rails-i18n の辞書、`I18n.t`、`t(".title")` | 同じ API とキーで、英語と日本語を同梱。`config/locales/*.yml` は YAML のサブセット（アンカー、エイリアス、タグはなし）から `spin run gen` が組み込む。リストは `I18n.translate_list` で引く（[国際化](i18n.md)） |
 | Action Cable、`turbo_stream_from`、`broadcast_append_to` | 同じヘルパー名で、アプリケーションのデータベースの 1 つのテーブルから Server-Sent Events か WebSocket で配信される署名付きストリーム。チャンネルのクラスはない（[リアルタイム](realtime.md)） |
 | `bin/rails generate authentication`、`has_secure_password` + bcrypt | `cybertrain generate authentication` は同じ形に加えてサインアップのページを書き出す。パスワードには PBKDF2-HMAC-SHA256 を使う（bcrypt は C ライブラリを必要とし、macOS の `String#crypt` には bcrypt がない）。パスワードリセット、確認、ロックアウト、ログインしたままにする機能も、Devise が加えるように生成される（[認証](authentication.md)） |
-| Active Storage、`has_one_attached :cover` | Rails のテーブルとディスク配置の上の `has_one_attached` / `has_many_attached`。保存先はディスクか S3 互換のバケットで、バリアントやダイレクトアップロードはない（[添付ファイル](attachments.md#attached-files)）。または `cybertrain generate attachment` が 5 つの `cover_*` カラムとアプリが所有するモデルのメソッドを書き、`send_blob` で配信する（[カバー画像を追加する](advanced-tutorial.md#attachments)） |
+| Active Storage、`has_one_attached :cover` | Rails のテーブルとディスク配置の上の `has_one_attached` / `has_many_attached`。保存先はディスクか S3 互換のバケットで、`variant` とダイレクトアップロードがある（[添付ファイル](attachments.md#attached-files)、[画像のバリアント](attachments.md#image-variants)、[ダイレクトアップロード](attachments.md#direct-uploads)）。または `cybertrain generate attachment` が 5 つの `cover_*` カラムとアプリが所有するモデルのメソッドを書き、`send_blob` で配信する（[カバー画像を追加する](advanced-tutorial.md#attachments)） |
 | Action Text、`has_rich_text :content` | Rails の `action_text_rich_texts` テーブル上の `has_rich_text`。`f.rich_text_area` とインポートマップから読み込む Trix を使い、表示時にサニタイズする。埋め込み添付はない（[リッチテキスト](attachments.md#rich-text)） |
 | `Net::HTTP`、Faraday | Webhook や API には `Cybertrain::HttpClient`：すべての待ちに上限があり、公開されていない宛先はデフォルトで拒否され、リダイレクトは求められたときだけ、ストリーミングと gzip のレスポンス、Server-Sent Events のパーサーがあり、keep-alive は求められたときだけ（[外向きの HTTP](external-services.md#outbound-http) を参照）。Spinel の `Net::HTTP` は、相手が止まるとサーバー全体を止めてしまう |
-| Action Mailer（`deliver_later`、メーラークラス、ビュー） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` はプレーンテキスト、またはパーシャルからレンダーした HTML の部分（`Views.render_mail`）を持つ `multipart/alternative` を SMTP で送る（STARTTLS、暗黙の TLS、またはループバックへの平文。AUTH PLAIN。すべての待ちに上限がある）。`Mailer.deliver_later` は組み込みのジョブから送る。メーラークラス（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、ビュー `user_mailer/welcome.html.erb` と `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）が `gen/mailers.rb` を通して使え、アクションは、ジョブの中ではなく、呼ばれたときに実行されてレンダーされる。メソッドが `Cybertrain::MailMessage` を返すモジュールも使え、生成される `PasswordsMailer` がその例。添付ファイルとインライン添付（`multipart/mixed`、`multipart/related`）がある。`cc:`、`bcc:`、`reply_to:`、表示名、インターセプター、プレビューがある（[メーラークラス](external-services.md#mailer-classes)と[Cc、Bcc、表示名、インターセプター、プレビュー](external-services.md#cc-bcc-display-names-interceptors-and-previews)を参照） |
+| Action Mailer（`deliver_later`、メーラークラス、ビュー） | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` はプレーンテキスト、またはパーシャルからレンダーした HTML の部分（`Views.render_mail`）を持つ `multipart/alternative` を SMTP で送る（STARTTLS、暗黙の TLS、または平文で、平文ではループバック以外のアドレスに認証情報を送らない。AUTH PLAIN。すべての待ちに上限がある）。`Mailer.deliver_later` は組み込みのジョブから送る。メーラークラス（`class UserMailer < ApplicationMailer`、`default from:`、`layout`、`mail(to:, subject:)`、ビュー `user_mailer/welcome.html.erb` と `.text.erb`、`with(params)`、`deliver_now`、`deliver_later(wait:)`）が `gen/mailers.rb` を通して使え、アクションは、ジョブの中ではなく、呼ばれたときに実行されてレンダーされる。メソッドが `Cybertrain::MailMessage` を返すモジュールも使え、生成される `PasswordsMailer` がその例。添付ファイルとインライン添付（`multipart/mixed`、`multipart/related`）がある。`cc:`、`bcc:`、`reply_to:`、表示名、インターセプター、プレビューがある（[メーラークラス](external-services.md#mailer-classes)と[Cc、Bcc、表示名、インターセプター、プレビュー](external-services.md#cc-bcc-display-names-interceptors-and-previews)を参照） |
 | Action Mailbox（`routing`、mailbox、relay ingress） | `class ApplicationMailbox < Cybertrain::Mailbox::Base` に Regexp、String、`all:` のルーティング。mailbox は `process`、`before_processing` / `after_processing`、`bounce_with`。Rails の relay ingress とテーブル。lambda のルーティング、サービスごとの ingress、incineration はない（[メールを受け取る](external-services.md#receiving-e-mail)） |
 | Active Job、`perform_later`、`solid_queue`、定期タスク、Mission Control | `app/jobs` のジョブクラス（`< Cybertrain::Job::Base`、JSON の値の Hash を受け取る `perform(args)`、`perform_later`、`retry_on`、`discard_on`、キー付きの `limits_concurrency`）、短い形の `Job.handle(kind)`。タイムゾーンとデータベースに保存される時刻表を持つ `Scheduler.every` と `Scheduler.cron`。ジョブページ（ルートの `jobs_page`）と `./<app> jobs`。サーバーか `./<app> worker` のプロセスで、プロセスあたり `job_threads` 本のスレッド。少なくとも 1 回の配信（[バックグラウンド処理](background-and-operations.md#background-work)） |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | アプリケーションのデータベースの `Cybertrain::Cache.fetch`。オプションは同じ。値は String で、それ以外は `fetch_hash`、`fetch_array`、`fetch_int`。メモリや Redis のストアはない（[キャッシュストア](background-and-operations.md#the-cache-store)） |

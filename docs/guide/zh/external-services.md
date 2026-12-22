@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
+source_sha256: 90b41b1b34d2248ef3655ca8e7c715f0c7eb13d2161ffa8d6313e44fa887f523
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -128,7 +128,7 @@ Cybertrain::WebSocket.subscribe("trades", ENV["FEED_URL"],
 
 require `cybertrain/websocket` 会把这些订阅注册到 `Cybertrain::Background`，`Application#serve` 在调度器之后启动它，并在关闭时停止它，所以无需调用任何东西。每个订阅有一个线程。它会建立连接，运行 `on_open`（在那里发送你的订阅消息：每次重连之后它都会再次运行），然后把每条消息连同 `Connection`（`send_text`、`send_binary`、`close`，以及 `last_opcode`，值为 `:text` 或 `:binary`）交给 `on_message`。这些块接收参数，不能把 `self` 当作订阅来用：订阅调用的是它保存下来的块，而 Spinel 拒绝对保存下来的块做 `instance_exec`（spikes/NOTES.md 规则 2）。
 
-- **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...` 命令、[任务](background-and-operations.md#tasks)和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）：当多个进程提供服务时，请在除一个之外的所有进程中关闭它，否则每个进程都会接收完整的数据流。`subscribe` 必须在服务器启动之前调用；服务器运行期间无法添加或移除订阅。名称必须唯一（否则引发 `ArgumentError`），没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
+- **运行时机。** 与调度器一样，订阅在二进制文件提供服务时启动（[后台任务](background-and-operations.md#background-work)）；`migrate`、`db ...` 命令、[任务](background-and-operations.md#tasks)和 `Cybertrain::Test::Client` 从不启动它们。`./<app> feeds [NAME...]` 在单独的进程中运行它们，全部或指定名称的订阅（[进程角色](background-and-operations.md#process-roles)）。在 `CYBERTRAIN_WORKER=0`（`config.worker = false`）时，它们不会在该进程中运行（只是不启动；唯一的提示是调度器的 “run elsewhere” 那一行，直接调用的 `WebSocket.start!` 则会记录自己的提示）。连接数据库时，一个订阅同一时刻只在一个进程中运行：各进程为每个订阅共享一个租约（`cybertrain_leases` 中的 `feed:<name>`，30 秒，每三分之一时长续约一次），未持有租约的进程会等待（不连接、不运行 `on_tick`、不写状态行），并在持有者停止或失去租约时接手该订阅。未连接数据库时，每个运行订阅的进程都会运行全部订阅。不希望某个进程运行订阅时，用 `CYBERTRAIN_WORKER=0` 关闭它们。`subscribe` 必须在服务器启动之前调用；服务器运行期间无法添加或移除订阅。名称必须唯一（否则引发 `ArgumentError`），没有 `on_message` 的订阅会在绑定端口之前让启动失败（`error: WebSocket subscription "trades" has no on_message`，退出码 1）。
 - **选项。** `headers:`（额外的握手请求头）、`timeout:`（连接时每次等待以及每次写入 5 秒）、`max_message:`（1 MiB；更大的消息会以 1009 关闭连接）、`ping_interval:`（15）和 `stale_after:`（45），以及 `allow_private:`（与下文的 `HttpClient` 相同）。
 - **等待与重连。** 任何失败之后，线程会等待 `min(60, 2 ** (attempt - 1))` 秒，上下各有 20% 的随机抖动：1、2、4……60。持续了 60 秒的连接会从 1 重新开始。每次等待都有上限。无论服务器如何表现，`WebSocket.stop!` 都会在大约 2 秒内返回：它为所有线程合计最多等待 2 秒，已连接的订阅会发送关闭帧（1000），并最多等待 1 秒的服务器应答，它返回时每个订阅的 `connected?` 都为 false（仍在关闭中的线程会自行结束）。
 - **静默。** 数据流可能在不关闭连接的情况下变得安静，所以线程会在 `ping_interval` 秒内没有收到任何帧之后发送 ping（之后每个间隔一次）；如果在 `stale_after` 秒内完全没有收到任何帧（包括 pong），它就关闭连接并重连。`stale_after` 必须大于 `ping_interval`，而后者必须至少为 1（否则 `subscribe` 会引发 `ArgumentError`）。
@@ -214,7 +214,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **邮件内容**：`Date`、`From`、`To`、`Subject`、`MIME-Version: 1.0`、`Content-Type: text/plain; charset=UTF-8`（HTML 邮件见下文）。非 ASCII 的主题按 RFC 2047 编码（`=?UTF-8?B?...?=`，在字符之间拆分）。正文的行尾会变成 CRLF，以 `.` 开头的行会进行点填充。其 `Content-Transfer-Encoding` 对 ASCII 为 `7bit`，对 UTF-8 在服务器声明支持 8BITMIME 时为 `8bit`（配合 `MAIL FROM
   ... BODY=8BITMIME`），其他情况或某一行长于 998 字节时为 `base64`。不会添加 `Message-ID`（提交服务器会添加）。
 - **会被拒绝的内容**，在连接之前以 `ArgumentError` 拒绝：既不是纯 ASCII `local@domain`（不能有 `<>`、空格、逗号、引号、CR 或 LF；最多 254 字节）也不是 `Name <local@domain>`（[显示名称](#cc-bcc-display-names-interceptors-and-previews)）的地址，含有 CR、LF 或 NUL（请求头注入）或超过 998 字节的主题，不是有效 UTF-8 或含有 NUL 的正文，超过 100 个收件人。`to:` 接收一个地址，或用逗号分隔的多个地址。
-- **邮件程序**：`app/mailers` 中的邮件程序类（见下文[邮件程序类](#mailer-classes)），或方法返回 `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` 的模块：两者的写法都与 Rails 相同，`PasswordsMailer.reset(user, url).deliver_later` 把邮件放入队列，`deliver_now` 立即发送。`cybertrain/mailer` 加载带 `deliver_now` 的 `MailMessage`；`deliver_later` 随 `cybertrain/mailer/later` 而来。`cybertrain generate authentication` 会写出两个模块（[密码重置](authentication.md#password-reset)），并添加这两行。
+- **邮件程序**：`app/mailers` 中的邮件程序类（见下文[邮件程序类](#mailer-classes)），或方法返回 `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` 的模块：两者的写法都与 Rails 相同，`PasswordsMailer.reset(user, url).deliver_later` 把邮件放入队列，`deliver_now` 立即发送。`cybertrain/mailer` 加载带 `deliver_now` 的 `MailMessage`；`deliver_later` 随 `cybertrain/mailer/later` 而来。`cybertrain generate authentication` 会写出 `PasswordsMailer` 模块（[密码重置](authentication.md#password-reset)；带 `--confirmable` 时还有 `ConfirmationsMailer`），并把 `cybertrain/mailer` 和 `cybertrain/mailer/later` 两行连同 `cybertrain/jobs`、`cybertrain/rate_limit` 添加到 `bin/<app>.rb` 和 `bin/db.rb`。
 - **尚未支持**：AUTH LOGIN/CRAM-MD5、SMTPUTF8 地址、流水线。`deliver` 在调用它的线程上运行，那是一个绿色线程，与请求一样。
 
 ### HTML 邮件
@@ -273,7 +273,7 @@ UserMailer.with(user: user).digest.deliver_later(wait: 1.hour)
 UserMailer.welcome(user).deliver_now
 ```
 
-- **视图。** `mail` 会用动作的实例变量渲染 `app/views/user_mailer/welcome.html.erb` 和 `welcome.text.erb`：两者都有则生成 `multipart/alternative` 邮件，只有一个则只生成那一部分，都没有则抛出 `Cybertrain::Template::MissingTemplate`。每个视图都包在该类的布局中（`layout "mailer"`：`app/views/layouts/mailer.html.erb` 和 `mailer.text.erb`，各自存在时才用；`layout false` 表示不用布局）。`.text.erb` 视图和布局不转义 `<%= %>` 的输出，与 Rails 对待 text/plain 的方式一致；HTML 的则会转义。视图在请求之外渲染：路径辅助方法可用，`*_url` 辅助方法和 `request` 不可用，所以请根据某个设置来构造链接（生成的 `PasswordsMailer` 把 URL 作为参数）。视图中的 `t(".greeting")` 读取 `user_mailer.welcome.greeting`。
+- **视图。** `mail` 会用动作的实例变量渲染 `app/views/user_mailer/welcome.html.erb` 和 `welcome.text.erb`：两者都有则生成 `multipart/alternative` 邮件，只有一个则只生成那一部分，都没有则抛出 `Cybertrain::Template::MissingTemplate`。每个视图都包在该类的布局中（`layout "mailer"`：`app/views/layouts/mailer.html.erb` 和 `mailer.text.erb`，各自存在时才用；`layout false` 表示不用布局）。`.text.erb` 视图和布局不转义 `<%= %>` 的输出，与 Rails 对待 text/plain 的方式一致；HTML 的则会转义。视图在请求之外渲染：路径辅助方法可用，依赖请求的辅助方法（`*_url` 辅助方法、`params`、`flash`、`current_page?`、`csrf_meta_tags` 等）会抛出 `Views::OutsideRequest`，所以请根据某个设置来构造链接（生成的 `PasswordsMailer` 把 URL 作为参数）。视图中的 `t(".greeting")` 读取 `user_mailer.welcome.greeting`。
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`。** 省略主题时，取词典中的 `user_mailer.welcome.subject`，否则取动作名的人性化形式（"Welcome"）。省略发件人时，取该类的 `default from:`（一行，可继承），否则取 `CYBERTRAIN_SMTP_FROM`。`body:` 直接给出文本，不读取任何视图。
 - **邮件在调用动作时构建。** `UserMailer.welcome(user)` 会立即运行动作并渲染，返回 `Cybertrain::MailMessage`（`mail_to`、`mail_subject`、`mail_body`、`mail_html`、`mail_from`、`mail_attachments`）；`deliver_later` 把这封完成的邮件入队，所以作业既不需要记录也不需要视图。Rails 则是在作业中，根据它序列化的参数来渲染。在 `mail` 之前就返回的动作会返回一封 `deliver_now` 和 `deliver_later` 都不会发送的邮件（`mail_skipped?`）。
 - **`with(params)`** 给动作提供 `params`（键为 Symbol 的 Hash：`params[:user]`）。动作的参数是具名的，可以有默认值和关键字参数（`def welcome(user, greeting = "Hi", copy: false)`）；`*`、`**` 和 `&` 会被拒绝，因为 gen 要写出把它们传下去的类方法。

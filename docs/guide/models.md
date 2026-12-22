@@ -260,7 +260,7 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 
 Once the column has been read as an object or assigned, `meta_before_type_cast`
 answers the JSON of that Hash, what `save` writes (Rails answers the assigned
-Hash itself). Only json columns have the `_before_type_cast` reader. Writing
+Hash itself). Only json columns and enum attributes have the `_before_type_cast` reader. Writing
 a root that is not an object is not supported: store such a value in a `text`
 column.
 
@@ -1225,8 +1225,8 @@ string with `page` replaced (page 1 drops it), re-encoded and escaped, so a
 search or filter survives paging, and a path with its own query string
 (`"/search?q=x"`) uses that one instead.
 
-Offset pagination only: keyset
-pagination (`after: id`) for very large tables is not built yet. The scaffold's
+Offset pagination only: `page` takes a
+page number and `per:`, with no keyset (`after: id`) form. The scaffold's
 index view lists every record; add the three lines above to page it.
 
 ## Transactions

@@ -1,6 +1,6 @@
 ---
 description: "Faire tourner une application CyberTrain en plusieurs processus : rôles server, worker et feeds, processus sur un même port, serveurs sur MySQL."
-source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
+source_sha256: 4eb4250e5d5cccfa7d14ba060b7e52d70450f73a75dedda61eacfeda6db69a5d
 ---
 # Plusieurs processus et serveurs
 
@@ -124,7 +124,3 @@ Les réglages de MySQL eux-mêmes, `DATABASE_URL` et TLS compris, sont dans
   ([docs/deploy-cloud.md](../deploy-cloud.md)).
 - **systemd.** La partie 9 de [docs/deploy.en.md](../deploy.en.md) ajoute des
   processus sur un serveur et sépare les rôles.
-- **À côté de Rails.** Avec cybertrain-rails, chaque hôte Rails fait tourner
-  son propre serveur CyberTrain à côté de lui&nbsp;; sur MySQL, ils partagent
-  jobs, flux, tâches planifiées et flux WebSocket comme une seule application
-  ([Déployer les deux](migrating-from-rails.md#deploy-both)).

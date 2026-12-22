@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 7614d16ff7805c918084ea172340db3021a6fd31e531aeb68eade5c8a0e8d203
+source_sha256: 50c4c95320ebe07507e4ee58553474c1199bb455ce503991c308f1fd4f5543e9
 ---
 # Ассоциации и наследование
 
@@ -65,7 +65,7 @@ end
 # app/models/post.rb
 class Post
   has_many :taggings
-  has_many :tags, through: :taggings                 # tag каждого Tagging
+  has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
   belongs_to :author
   has_many :co_posts, through: :author, source: :posts
@@ -101,8 +101,8 @@ post_id = ?)`), так что он продолжает цепочку, как �
 `tag_ids=` принимает Integer или String и отбрасывает пустые, так что
 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` с
 `permit(tag_ids: [])` сохраняет отмеченные теги через `Post.new(post_params)`
-или `update`. Для сохранённого поста `tag_ids=` и `<<` пишут сразу (в одной
-транзакции); для нового — ждут его сохранения, внутри его транзакции.
+или `update`. Для сохранённого поста `tag_ids=` и `<<` пишут сразу (`tag_ids=` в
+одной транзакции); для нового — ждут его сохранения, внутри его транзакции.
 Промежуточные строки удаляются одним DELETE (без колбэков, как по умолчанию
 в Rails для through) и создаются `save!` промежуточной модели (колбэки
 выполняются).
@@ -277,7 +277,8 @@ Entry.messages         # => the entries whose entryable_type is "Message"
 `exists?` по-прежнему обращаются к базе, а метод цепочки (`where`, `order`,
 ...) отбрасывает предзагрузку и выполняет запрос как обычно. У
 предзагруженного ребёнка не выставлен родитель (`comment.article` читает
-его; или предзагрузите и его, как ниже). `eager_load` и `joins` недоступны.
+его; или предзагрузите и его, как ниже). `eager_load` недоступен (`joins` доступен, см.
+[Модели и база данных](models.md)).
 
 Вложенные ассоциации записываются в формах Hash и Array, как в Rails, на
 любую глубину:

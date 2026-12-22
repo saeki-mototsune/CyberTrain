@@ -1,6 +1,6 @@
 ---
 description: "Les échanges de CyberTrain : HTTP avec HttpClient (flux, gzip, SSE), flux WebSocket, e-mail envoyé avec Mailer et reçu par des boîtes aux lettres."
-source_sha256: b49b5a9d8207ecf9765c8c2945de02f65f33be56a433c0351b064a315d9938ae
+source_sha256: 90b41b1b34d2248ef3655ca8e7c715f0c7eb13d2161ffa8d6313e44fa887f523
 ---
 # HTTP sortant, flux WebSocket et e-mail
 
@@ -317,8 +317,15 @@ l’`instance_exec` d’un bloc conservé (spikes/NOTES.md, règle 2).
   `CYBERTRAIN_WORKER=0` (`config.worker = false`), ils ne tournent pas dans ce
   processus (ils ne démarrent tout simplement pas&nbsp;; le seul signalement est
   la ligne «&nbsp;run elsewhere&nbsp;» du scheduler, et `WebSocket.start!`
-  appelé directement journalise la sienne)&nbsp;: désactivez-le dans tous les
-  processus sauf un quand plusieurs servent, sinon chacun reçoit le flux entier.
+  appelé directement journalise la sienne). Avec une base de données connectée, un flux
+  tourne dans un seul processus à la fois&nbsp;: les processus se partagent un
+  bail par flux (`feed:<name>` dans `cybertrain_leases`, 30&nbsp;s, renouvelé
+  tous les tiers de cette durée), et un processus qui ne le détient pas attend
+  (pas de connexion, pas de `on_tick`, pas de ligne d’état) et reprend le flux
+  quand le détenteur s’arrête ou perd le bail. Sans base de données connectée,
+  chaque processus qui fait tourner des flux les fait tous tourner. Coupez les
+  flux avec `CYBERTRAIN_WORKER=0` dans un processus qui ne doit pas les faire
+  tourner.
   `subscribe` doit être appelé avant le démarrage du serveur&nbsp;; on ne peut
   ni ajouter ni retirer un flux pendant qu’il tourne. Un nom est unique
   (`ArgumentError`), et un flux sans `on_message` fait échouer le démarrage
@@ -563,8 +570,10 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   met le courriel en file, `deliver_now` l’envoie aussitôt. `cybertrain/mailer`
   charge `MailMessage` avec `deliver_now`&nbsp;; `deliver_later` vient avec
   `cybertrain/mailer/later`. `cybertrain generate authentication` écrit
-  deux modules ([Réinitialisation du mot de passe](authentication.md#password-reset))
-  et ajoute les deux lignes.
+  le module `PasswordsMailer` ([Réinitialisation du mot de passe](authentication.md#password-reset)&nbsp;;
+  avec `--confirmable` aussi `ConfirmationsMailer`) et ajoute les lignes
+  `cybertrain/mailer` et `cybertrain/mailer/later`, avec `cybertrain/jobs` et
+  `cybertrain/rate_limit`, à `bin/<app>.rb` et `bin/db.rb`.
 - **Pas encore&nbsp;:** AUTH LOGIN/CRAM-MD5, les adresses SMTPUTF8, le
   pipelining. `deliver` s’exécute sur le thread
   appelant, un green thread comme une requête.
@@ -676,9 +685,10 @@ UserMailer.welcome(user).deliver_now
   existe&nbsp;; `layout false` pour aucun). Une vue et un layout `.text.erb`
   affichent `<%= %>` sans échappement, comme Rails traite le text/plain&nbsp;;
   ceux en HTML échappent. Les vues sont rendues hors d’une requête&nbsp;: les
-  helpers de chemin marchent, les helpers `*_url` et `request` non, donc
-  construisez les liens à partir d’un réglage (le `PasswordsMailer` généré
-  prend l’URL en argument). `t(".greeting")` dans une vue lit
+  helpers de chemin marchent&nbsp;; les helpers liés à la requête (les helpers
+  `*_url`, `params`, `flash`, `current_page?`, `csrf_meta_tags`, ...) lèvent
+  `Views::OutsideRequest`, donc construisez les liens à partir d’un réglage
+  (le `PasswordsMailer` généré prend l’URL en argument). `t(".greeting")` dans une vue lit
   `user_mailer.welcome.greeting`.
 - **`mail(to:, subject:, from:, body:, template_name:, template_path:)`.**
   Un sujet omis est celui du dictionnaire, `user_mailer.welcome.subject`,

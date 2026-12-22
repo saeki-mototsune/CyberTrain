@@ -1,5 +1,5 @@
 ---
-source_sha256: 148a9bbf9b17306d7ec43afa4c517f7e6fca2d2312fa520506d908793a5c4c10
+source_sha256: 53c19c5c235a6712123f34446be1200d9aa00649c4c156674b79848f58e82b4e
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -114,7 +114,7 @@ cd blog
 `cybertrain new` écrit l’application avec un `spin.toml` qui pointe vers la
 version correspondant à la CLI (X.Y.Z est ce qu’affiche `cybertrain version`)&nbsp;:
 
-```toml spin.toml
+```toml spin.toml (extrait)
 [package]
 name = "blog"
 version = "0.1.0"
@@ -129,7 +129,8 @@ minutes, une seule fois&nbsp;; voir l’[étape 00](#requirements)) et lance
 `spin lock` (spin récupère le framework dans son cache,
 `~/.cache/spin/packages/`, et épingle le commit dans `spin.lock`) et
 `./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen`, dans le
-mode debug de spin), un peu
+mode debug de spin&nbsp;; quand un Fluxpinel est installé, un gen qui n’est pas à jour
+n’est pas compilé mais exécuté par lui depuis ses sources), un peu
 comme `rails new` lance `bundle install`, pour que
 `cybertrain server` fonctionne tout de suite. Il termine en affichant les
 étapes suivantes. Rien du framework n’est copié dans l’application&nbsp;;
@@ -328,7 +329,7 @@ end
 
 Le scaffold écrit le contrôleur complet, avec aussi `index`, `show`, `edit`,
 `update` et `destroy`&nbsp;; l’extrait ci-dessus les omet. Dans `index`,
-`@articles = Article.all.to_a`&nbsp;: le `.to_a` est obligatoire.
+le scaffold écrit `@articles = Article.all.to_a`.
 
 > [!NOTE]
 > Les variables d’instance sont trouvées par un balayage lexical des
@@ -352,7 +353,10 @@ gen (`build/bin/gen`, compilé depuis `bin/gen.rb`) lit `db/schema.rb` et
 (compilé depuis `bin/db.rb`) applique `db/migrate/*.rb` et réécrit
 `db/schema.rb`. La CLI lance elle-même les deux binaires, et ne fait compiler
 l’un d’eux par spin (`SPIN_DEBUG=1 spin build gen`, dans le mode debug de
-spin) que si un fichier dont il est issu a changé. L’ordre compte&nbsp;: la
+spin) que si un fichier dont il est issu a changé. Quand un Fluxpinel est
+installé (`cybertrain setup --fluxpinel`), un gen qui n’est pas à jour n’est
+pas compilé mais exécuté par lui depuis ses sources (`CYBERTRAIN_GEN=compiled`
+le désactive). L’ordre compte&nbsp;: la
 première exécution de gen place
 la nouvelle migration dans `gen/migrations.rb`, que requiert `bin/db.rb`, et
 le second construit les modèles à partir du `db/schema.rb` réécrit.
@@ -443,11 +447,10 @@ suivante remplace.
 > Un `cybertrain server` laissé en marche prend en compte les fichiers du
 > scaffold dès qu’ils sont écrits, avant que la table n’existe. Le nouveau
 > modèle `Comment` tient ses colonnes de `gen/models/comment.rb`, que gen
-> n’écrit qu’une fois la table présente dans `db/schema.rb`&nbsp;: l’aperçu
-> CRuby ne peut donc pas le charger (une `NoMethodError`), le serveur répond
-> par sa propre page 503 qui nomme l’erreur, et la compilation Spinel échoue
-> aussi. Une fois que `cybertrain db migrate` a réécrit `db/schema.rb`, le
-> serveur répond de nouveau.
+> n’écrit qu’une fois la table présente dans `db/schema.rb`&nbsp;: tant
+> que `cybertrain db migrate` n’a pas réécrit `db/schema.rb`, le serveur ne
+> peut pas servir l’application&nbsp;: il répond par sa propre page 503 qui
+> montre l’erreur, puis sert de nouveau.
 
 > [!EXAMPLE] Supprimer un article qui a des commentaires
 > ### Supprimer un article qui a des commentaires
@@ -771,9 +774,9 @@ ligne de sortie d’une commande, par exemple)&nbsp;; le code de sortie vaut 1
 quand un test a échoué. À cette étape, le blog compte douze tests.
 
 > [!NOTE]
-> Avant chaque test, toutes les tables sont vidées et les fixtures
-> insérées de nouveau, si bien que les tests ne dépendent pas les uns des
-> autres. `gen/tests.rb` et `gen/test/` sont générés&nbsp;: validez-les avec le
+> Le `test/test_helper.rb` généré active `use_transactional_tests`&nbsp;:
+> chaque test s’exécute dans une transaction annulée ensuite, si bien que les tests ne dépendent pas les uns
+> des autres ([Tests transactionnels](testing.md#transactional-tests)). `gen/tests.rb` et `gen/test/` sont générés&nbsp;: validez-les avec le
 > reste de `gen/`.
 
 <!-- step → #where-next -->

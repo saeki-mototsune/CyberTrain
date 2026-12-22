@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 7398aef4de5df83c0b91b5b17296c561c0cfdf4db2191b3fe9de4f15eed9af22
+source_sha256: 29a0ffff9ac7fe9affa20ff03ed84bc76c051d5b353006d7df4abe49a60f503e
 ---
 # Конфигурация
 
@@ -277,8 +277,8 @@ Cybertrain.config.int_setting(:prune_interval)
 `set_int_setting` и `set_bool_setting`. `./NAME help` перечисляет все
 объявленные настройки с их переменными и значениями по умолчанию, а стартовый
 баннер выводит текущие значения (`=> Settings: base_url="" worker=true ...`);
-настройка с `secret: true` в обоих местах показывается только по имени, как
-`[FILTERED]`. Аксессора `Cybertrain.config.base_url` нет: настройка объявляется
+настройка с `secret: true` перечисляется в `./NAME help` как «string, secret» без
+значения, а стартовый баннер показывает её значение как `[FILTERED]`. Аксессора `Cybertrain.config.base_url` нет: настройка объявляется
 вызовом на объекте конфигурации, а Spinel компилирует `define_method` в теле
 класса, но отказывает в том, который вызван из метода экземпляра, поэтому
 читатели — это типизированные методы, принимающие имя.

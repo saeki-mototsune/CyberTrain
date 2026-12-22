@@ -103,7 +103,7 @@ cd blog
 `cybertrain new` writes the application with its `spin.toml` pointing at the
 release matching the CLI (X.Y.Z is what `cybertrain version` prints):
 
-```toml spin.toml
+```toml spin.toml (excerpt)
 [package]
 name = "blog"
 version = "0.1.0"
@@ -117,7 +117,8 @@ the pinned Spinel release into `~/.cybertrain`: a few minutes, once; see
 [step 00](#requirements)) and runs `spin lock` (spin fetches the framework
 into its cache, `~/.cache/spin/packages/`, and pins the commit in `spin.lock`)
 and `./build/bin/gen` (built first with `SPIN_DEBUG=1 spin build gen`, in
-spin's debug mode), much as `rails new` runs `bundle install`, so
+spin's debug mode; when a Fluxpinel is installed, a gen that is not fresh is
+run by it from its sources instead of being compiled), much as `rails new` runs `bundle install`, so
 `cybertrain server` works right away. It ends by printing the next steps.
 Nothing of the framework is copied into the app; commit `spin.toml` and
 `spin.lock`.
@@ -309,7 +310,7 @@ end
 
 The scaffold writes the full controller with `index`, `show`, `edit`, `update`
 and `destroy` too; the excerpt above omits them. In `index`,
-`@articles = Article.all.to_a`: the `.to_a` is required.
+the scaffold writes `@articles = Article.all.to_a`.
 
 > [!NOTE]
 > Instance variables are found by a lexical scan of `@ivar =`, so re-run
@@ -333,7 +334,9 @@ gen (`build/bin/gen`, compiled from `bin/gen.rb`) reads `db/schema.rb` and
 (compiled from `bin/db.rb`) applies `db/migrate/*.rb` and rewrites
 `db/schema.rb`. The CLI runs both binaries itself, and has spin build one
 (`SPIN_DEBUG=1 spin build gen`, in spin's debug mode) only when a file it is
-compiled from changed. The order matters: the first gen run puts the new
+compiled from changed. When a Fluxpinel is installed (`cybertrain setup
+--fluxpinel`), a gen that is not fresh is run by it from its sources instead
+of being compiled (`CYBERTRAIN_GEN=compiled` turns that off). The order matters: the first gen run puts the new
 migration into `gen/migrations.rb`, which `bin/db.rb` requires, and the second
 builds the models from the rewritten `db/schema.rb`.
 
@@ -420,10 +423,9 @@ step replaces.
 > A `cybertrain server` left running picks the scaffold's files up as soon as
 > they are written, before the table exists. The new `Comment` model gets its
 > columns from `gen/models/comment.rb`, which gen writes only once the table
-> is in `db/schema.rb`, so the CRuby preview cannot load it (a
-> `NoMethodError`): the server answers with its own 503 page naming the
-> error, and the Spinel build fails too. Once `cybertrain db migrate` has
-> rewritten `db/schema.rb`, the server serves again.
+> is in `db/schema.rb`, so until `cybertrain db migrate` has rewritten
+> `db/schema.rb` the server cannot serve the app: it answers with its own 503
+> page showing the error, and serves again afterwards.
 
 > [!EXAMPLE] Deleting an article with comments
 > ### Deleting an article with comments
@@ -738,8 +740,10 @@ prints itself (a command's output line, say) between them; the exit
 status is 1 when one failed. At this step the blog has twelve tests.
 
 > [!NOTE]
-> Before each test every table is emptied and the fixtures inserted
-> again, so tests do not depend on each other. `gen/tests.rb` and
+> The generated `test/test_helper.rb` turns on `use_transactional_tests`: each
+> test runs in a transaction that is rolled back afterwards, so tests do not
+> depend on each other
+> ([Transactional tests](testing.md#transactional-tests)). `gen/tests.rb` and
 > `gen/test/` are generated: commit them with the rest of `gen/`.
 
 <!-- step → #where-next -->

@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
+source_sha256: 8a04468f9322cf7997384a4b8fac71ec70a5bc49b5613972b9c3d9a1791b223a
 ---
 
 # Как это работает
@@ -10,7 +10,7 @@ source_sha256: 78d02f0eb6f5243a5c35ad4fa968698c2a3ea2463ab5214bbc51b1c649d940aa
 представления, интерпретируемые во время запроса,
 HTTP-сервер, SQLite через FFI и цикл разработки, а затем таблица отличий
 от Rails. [Раздел о производительности](site:index.html#performance) на главной
-странице сравнивает результат с тем же блогом, написанным на Rails 8.1. Методика,
+странице сравнивает приложение, созданное `cybertrain new` со scaffold статей, с тем же scaffold на Rails 8.1. Методика,
 все цифры и способ повторить измерение — в [docs/benchmark.md](../benchmark.md).
 
 ## Генерация кода при сборке
@@ -95,10 +95,9 @@ Spinel компилирует каждый метод каждого файла,
 с ограничением частоты); остальные строки добавляете вы. Приложение, созданное через `cybertrain new
 --database=mysql`, вместо этого подключает `cybertrain/mysql`, который
 загружает все подсистемы, поэтому генераторы не добавляют в него строк
-([Конфигурация, «MySQL»](configuration.md#mysql)). В приложении, написанном до разделения, стоит
-`require "cybertrain"`, которая по-прежнему загружает всё: оно собирается
-и работает как раньше, а быстрее его сборку делает замена этой строки на ядро
-и нужные строки.
+([Конфигурация, «MySQL»](configuration.md#mysql)). Приложение, у которого в `bin/<app>.rb` стоит
+`require "cybertrain"`, загружает всё; замена этой строки на ядро
+и нужные строки ускоряет его сборку.
 
 `cybertrain/net/tls`, слой TLS для `HttpClient` и `WebSocket`, в таблицу не
 входит, и ни один генератор его не добавляет. `require "cybertrain"` его
@@ -135,7 +134,7 @@ gen читает `bin/<app>.rb` как текст и видит в нём тол
 
 Без задач кэш сам удаляет просроченные строки: первая запись процесса и первая
 запись после каждого `cache_prune_interval` удаляют до тысячи таких строк.
-С задачами это делает, как и раньше, плановая задача `"cybertrain cache
+С задачами это делает плановая задача `"cybertrain cache
 prune"` ([Хранилище кэша](background-and-operations.md#the-cache-store)).
 
 Два случая gen не обнаруживает: строка `jobs_page` в `config/routes.rb` без
@@ -193,10 +192,9 @@ TCP (h2c с предварительным знанием, на том же по
 ## SQLite через FFI
 
 Модели общаются с SQLite напрямую через `ffi_func`/`ffi_lib` Spinel — без
-расширения на C, без гема. Каждый запрос использует привязку параметров, а не
-интерполяцию. SQLite — адаптер по умолчанию; второй — MySQL 8.0, он выбирается при
-сборке приложения ([MySQL](models.md#mysql)). PostgreSQL через FFI `libpq`
-отмечен как возможная будущая работа.
+расширения на C, без гема. Значения условий и строк, которые записывает модель, передаются через привязку
+параметров, а не интерполируются в текст SQL. SQLite — адаптер по умолчанию; второй — MySQL 8.0, он выбирается при
+сборке приложения ([MySQL](models.md#mysql)).
 
 Пул (`SizedQueue`, по умолчанию 4 соединения) выдаёт соединения с:
 
@@ -216,7 +214,7 @@ CRuby, тем Ruby, который запускает команду `cybertrain
 слушающий сокет и запускает на нём по одному дочернему процессу за раз:
 сразу после изменения — приложение под CRuby, затем, когда Spinel соберёт
 его в фоне, — скомпилированный бинарный файл. На правку Ruby сразу отвечает
-CRuby-превью (на examples/blog быстрее чем за секунду), а потом
+CRuby-превью (на examples/blog примерно за секунду; `script/preview-e2e` считает провалом более 1,5 с), а потом
 скомпилированная программа забирает порт себе, без каких-либо действий с
 вашей стороны.
 
@@ -325,8 +323,8 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 которую ставит `cybertrain setup --fluxpinel`), устаревший gen не
 компилируется: CLI запускает вместо него `fluxpinel -I... bin/gen.rb`, который
 пишет те же файлы за секунды, а `cybertrain server` передаёт эту команду
-пересборкам бинарного файла. Ещё свежий бинарный файл gen запускается как
-прежде. `CYBERTRAIN_GEN=compiled` отключает это.
+пересборкам бинарного файла. Ещё свежий бинарный файл gen запускается
+напрямую. `CYBERTRAIN_GEN=compiled` отключает это.
 
 Когда превью не может работать, `cybertrain server` выводит одну строку,
 начинающуюся с `preview unavailable:`, и запускает скомпилированный цикл.
@@ -383,10 +381,10 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | i18n в Rails, словари rails-i18n, `I18n.t`, `t(".title")` | Тот же API и ключи, английский и японский встроены; `config/locales/*.yml` компилируются `spin run gen` из подмножества YAML (без якорей, псевдонимов и тегов), списки — через `I18n.translate_list` ([Интернационализация](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | Те же имена хелперов поверх подписанных потоков, доставляемых через Server-Sent Events или WebSocket из одной таблицы базы данных приложения; без классов каналов ([Реальное время](realtime.md)) |
 | `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` пишет ту же структуру плюс страницу регистрации; пароли используют PBKDF2-HMAC-SHA256 (bcrypt потребовал бы библиотеку на C; `String#crypt` на macOS не поддерживает bcrypt); сброс пароля, подтверждение, блокировка и «оставаться в системе» тоже генерируются, как их добавил бы Devise ([Аутентификация](authentication.md)) |
-| Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` на таблицах и дисковой раскладке Rails, диск или S3-совместимый бакет, без вариантов и прямых загрузок ([Прикреплённые файлы](attachments.md#attached-files)); или `cybertrain generate attachment`, пять столбцов `cover_*` и методы модели, которыми владеет приложение, отдаются через `send_blob` ([Добавление обложки](advanced-tutorial.md#attachments)) |
+| Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` на таблицах и дисковой раскладке Rails, диск или S3-совместимый бакет, с `variant` и прямыми загрузками ([Прикреплённые файлы](attachments.md#attached-files), [Варианты изображений](attachments.md#image-variants), [Прямые загрузки](attachments.md#direct-uploads)); или `cybertrain generate attachment`, пять столбцов `cover_*` и методы модели, которыми владеет приложение, отдаются через `send_blob` ([Добавление обложки](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` на таблице Rails `action_text_rich_texts`, `f.rich_text_area` с Trix из import map, очистка при показе; без встроенных вложений ([Форматированный текст](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` для вебхуков и API: каждое ожидание ограничено, непубличные адреса назначения по умолчанию отвергаются, редиректы только по просьбе, потоковые и gzip-ответы, парсер Server-Sent Events, keep-alive только по просьбе (см. [Исходящий HTTP](external-services.md#outbound-http)); `Net::HTTP` из Spinel блокирует весь сервер на зависшем собеседнике |
-| Action Mailer (`deliver_later`, классы мейлеров, представления) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` отправляет по SMTP простой текст или `multipart/alternative` с HTML-частью, отрисованной из частичного шаблона (`Views.render_mail`) (STARTTLS, неявный TLS или открытым текстом на loopback; AUTH PLAIN; каждое ожидание ограничено); `Mailer.deliver_later` отправляет его из встроенной задачи; классы мейлеров (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, представления `user_mailer/welcome.html.erb` и `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) работают через `gen/mailers.rb`, а действие выполняется и отрисовывается при вызове, а не в задаче; модуль, методы которого возвращают `Cybertrain::MailMessage`, тоже подходит, как сгенерированный `PasswordsMailer`; есть вложения и встроенные вложения (`multipart/mixed`, `multipart/related`); есть `cc:`, `bcc:`, `reply_to:`, отображаемые имена, перехватчики и предпросмотр (см. [Классы мейлеров](external-services.md#mailer-classes) и [Cc, Bcc, отображаемые имена, перехватчики и предпросмотр](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
+| Action Mailer (`deliver_later`, классы мейлеров, представления) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` отправляет по SMTP простой текст или `multipart/alternative` с HTML-частью, отрисованной из частичного шаблона (`Views.render_mail`) (STARTTLS, неявный TLS или открытый текст, при котором учётные данные не уходят на адрес вне loopback; AUTH PLAIN; каждое ожидание ограничено); `Mailer.deliver_later` отправляет его из встроенной задачи; классы мейлеров (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, представления `user_mailer/welcome.html.erb` и `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) работают через `gen/mailers.rb`, а действие выполняется и отрисовывается при вызове, а не в задаче; модуль, методы которого возвращают `Cybertrain::MailMessage`, тоже подходит, как сгенерированный `PasswordsMailer`; есть вложения и встроенные вложения (`multipart/mixed`, `multipart/related`); есть `cc:`, `bcc:`, `reply_to:`, отображаемые имена, перехватчики и предпросмотр (см. [Классы мейлеров](external-services.md#mailer-classes) и [Cc, Bcc, отображаемые имена, перехватчики и предпросмотр](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
 | Action Mailbox (`routing`, mailbox, relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` с маршрутизацией Regexp, String и `all:`, mailbox с `process`, `before_processing` / `after_processing` и `bounce_with`, relay ingress и таблица Rails; без маршрутизации лямбдой, ingress сервисов и incineration ([Получение электронной почты](external-services.md#receiving-e-mail)) |
 | Active Job, `perform_later`, `solid_queue`, повторяющиеся задачи, Mission Control | Классы задач в `app/jobs` (`< Cybertrain::Job::Base`, `perform(args)` с Hash значений JSON, `perform_later`, `retry_on`, `discard_on`, `limits_concurrency` с ключом), `Job.handle(kind)` как короткая форма; `Scheduler.every` и `Scheduler.cron` с часовым поясом и расписанием, хранящимся в базе; страница задач (`jobs_page` в маршрутах) и `./<app> jobs`; `job_threads` потоков на процесс, на сервере или в процессах `./<app> worker`, доставка хотя бы один раз ([Фоновая работа](background-and-operations.md#background-work)) |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` в базе данных приложения, с теми же параметрами; значения — String, для остального `fetch_hash`, `fetch_array` и `fetch_int`; без хранилища в памяти или Redis ([Хранилище кэша](background-and-operations.md#the-cache-store)) |

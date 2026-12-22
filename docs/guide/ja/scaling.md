@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリケーションを複数のプロセスで動かす。server・worker・feeds の役割、1 つのポートに複数のプロセス、MySQL での複数サーバー。"
-source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
+source_sha256: 4eb4250e5d5cccfa7d14ba060b7e52d70450f73a75dedda61eacfeda6db69a5d
 ---
 # 複数のプロセスとサーバー
 
@@ -64,4 +64,3 @@ MySQL そのものの設定（`DATABASE_URL` や TLS など）は[設定の「My
 - **Kamal。** `config/deploy.yml` の役割の下にホストを追加します。どの役割も同じイメージで動きます（[docs/deploy-kamal.md](../deploy-kamal.md)）。
 - **AWS Fargate と Cloud Run。** 上の点を計画したうえで、サービスの desired count や最大インスタンス数を増やします（[docs/deploy-cloud.md](../deploy-cloud.md)）。
 - **systemd。** [docs/deploy.en.md](../deploy.en.md) の Part 9 が、1 台のサーバーでのプロセスの追加と役割の分け方を説明します。
-- **Rails と並べて。** cybertrain-rails では、各 Rails ホストがそれぞれの CyberTrain サーバーを横で動かします。MySQL なら、それらはジョブ、ストリーム、定期タスク、フィードを 1 つのアプリケーションとして共有します（[両方をデプロイする](migrating-from-rails.md#deploy-both)）。

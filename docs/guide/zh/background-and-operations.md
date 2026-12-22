@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: f0164735527289f05d51fe1fd7c419fdd024291aaf6184f611124ff680a05ca0
+source_sha256: 8b09ed6d22b220f00c9498cdf73308d6d7953b8d57e08720ccc4ee21306ae7a2
 ---
 # 后台任务与运维
 
@@ -198,7 +198,7 @@ count = Cybertrain::Cache.fetch_int("articles/count", expires_in: 60) { Article.
 Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)   # 写入时为 true
 ```
 
-- **值是 String。** `fetch(key, expires_in:, race_condition_ttl:) { String }` 返回仍然有效的值，或者运行块并保存它的返回值；`fetch_hash`、`fetch_array` 和 `fetch_int` 保存 JSON 或 Integer 文本，并在取出时解析，所以损坏的单元格会读作 `{}`、`[]` 或 `0`，直到它过期、块再次运行（单元格里保存的是文本，不是 `Marshal` 的转储，缓存返回的每种类型各有一个名字不同的方法）。其余的是 `read(key)`（String 或 nil）、`write(key, value, expires_in:, unless_exist:)`、`delete`、`exist?`、`increment(key, by: 1, expires_in:)`（一条语句；过期的计数器从 `by` 重新开始，`expires_in:` 只在计数器开始时设定期限，所以一分钟的计数器统计的就是那一分钟）和 `clear`。
+- **值是 String。** `fetch(key, expires_in:, race_condition_ttl:) { String }` 返回仍然有效的值，或者运行块并保存它的返回值；`fetch_hash`、`fetch_array` 和 `fetch_int` 保存 JSON 或 Integer 文本，并在取出时解析，所以损坏的单元格会读作 `{}`、`[]` 或 `0`，直到它过期、块再次运行（单元格里保存的是文本，不是 `Marshal` 的转储，缓存返回的每种类型各有一个名字不同的方法）。其余的是 `read(key)`（String 或 nil）、`write(key, value, expires_in:, unless_exist:)`、`delete`、`exist?`、`increment(key, by: 1, expires_in:)`（一条语句；过期的计数器从 `by` 重新开始，`expires_in:` 只对新行、已过期的行或没有期限的行设定期限，所以一分钟的计数器统计的就是那一分钟）和 `clear`。
 - **过期。** `expires_in:` 以秒计；默认值 `0` 永不过期（负值也一样）。`race_condition_ttl: n`：当某一行已过期时，第一个调用者把它延长 `n` 秒并计算新值，其他调用者在此期间继续读取旧值，与 Rails 一样；没有它时，过期键的每个调用者都会计算。抛出异常的块什么也不写入。
 - **存储。** 这些行位于 `cybertrain_cache` 中，这张表由框架在首次使用时创建，并且不写入 `db/schema.rb`。内存中什么也不保留：每次读取都是一条 SELECT，由 SQLite 从它的页缓存中作答。每次写入都会获取数据库的写锁，写入自己行的请求要等待它：请缓存作业产生的结果，或者读取远多于变化的值，而不要在繁忙的请求路径中写入。
 - **清理。** 加载了作业时，require 这个文件会注册定时任务 `"cybertrain cache prune"`，它每隔 `cache_prune_interval` 秒（300，`CYBERTRAIN_CACHE_PRUNE_INTERVAL`）删除过期的行，每条语句一千行。没有作业时，缓存自己清理：进程的第一次写入，以及每过 `cache_prune_interval` 后的第一次写入，最多删除一千个过期的行。这个间隔在 require 文件时读取：请设置该环境变量，或者在 require 之前运行的 `Cybertrain.configure` 块中设置 `c.cache_prune_interval`。`Cache.prune(now)` 是测试的入口。
@@ -230,6 +230,8 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 
 ```console
 $ ./blog console
+WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).
+Writes are real: update, destroy, delete_all and sql change data at once.
 Cybertrain console (production). Type help for commands, exit to quit.
 >> Article.where(title: "Hello").count
 1
@@ -257,7 +259,7 @@ irb(main):002> Article.first.update(title: "Hello again")
 => true
 ```
 
-- 第一次运行时，会从固定的 Spinel 版本把 Fluxpinel 构建到 `~/.cybertrain`（在 Spinel 本身之后约一分钟）；`cybertrain setup --fluxpinel` 可以提前完成。`CYBERTRAIN_FLUXPINEL` 可以指定另一个 fluxpinel 二进制文件。
+- 第一次运行时，会从固定的 Spinel 版本把 Fluxpinel 构建到 `~/.cybertrain`（在 Spinel 本身之后几分钟）；`cybertrain setup --fluxpinel` 可以提前完成。`CYBERTRAIN_FLUXPINEL` 可以指定另一个 fluxpinel 二进制文件。
 - 它需要应用的源代码，所以是开发工具；部署后的二进制文件的控制台仍是上面编译好的 `./<app> console`。
 - 代码是解释执行的：以编译后的程序为准，解释器不支持的方法会抛出异常，而二进制文件不会。
 - 与上面一样，写入是真实的。
@@ -330,7 +332,7 @@ end
 
 已部署应用的数据就是一个 SQLite 文件，所以二进制文件自带这类应用所需的三种运维工具。本节讲的是 SQLite：在 MySQL 上，`db backup` 和 `db vacuum` 以状态 2 退出（请使用 `mysqldump` 或服务商的快照），健康检查则在服务器上运行 `SELECT 1`（[配置中的“MySQL”](configuration.md#mysql)）。带有文件上传的应用还会把上传文件的字节保存在其上传根目录下（`upload_root`，默认为 `storage/uploads/`）：请把这个目录与数据库一起备份和恢复，否则恢复后的记录会指向不存在的文件（[添加封面图片](advanced-tutorial.md#attachments)）。
 
-**备份。** `./<app> db backup PATH` 在服务器继续运行的同时写出所配置数据库（`CYBERTRAIN_DATABASE`）的一致副本：SQLite 的 `VACUUM INTO`（3.27 或更新版本；二进制文件会检查）读取一个快照，而在 WAL 模式下，服务器的写入在此期间照常进行。副本先写入 `PATH` 旁边的一个临时文件，该文件以独占方式、权限 0600 创建（文件中含有密码摘要和会话令牌），经过 fsync，然后才重命名为 `PATH`，所以失败或中断的复制永远不会在真实名称下留下不完整的文件（临时文件会被删除）。已存在的 `PATH` 会被拒绝，除非你传入 `--force`；数据库本身永远不能作为目标，`:memory:` 数据库也不能作为来源。
+**备份。** `./<app> db backup PATH` 在服务器继续运行的同时写出所配置数据库（`CYBERTRAIN_DATABASE`）的一致副本：SQLite 的 `VACUUM INTO`（3.27 或更新版本；二进制文件会检查）读取一个快照，而在 WAL 模式下，服务器的写入在此期间照常进行。副本先写入 `PATH` 旁边的一个临时目录（权限 0700），文件的权限设为 0600（文件中含有密码摘要和会话令牌），经过 fsync，然后才重命名为 `PATH`，所以失败或中断的复制永远不会在真实名称下留下不完整的文件（临时目录会被删除）。已存在的 `PATH` 会被拒绝，除非你传入 `--force`；数据库本身永远不能作为目标，`:memory:` 数据库也不能作为来源。
 
 ```sh
 ./blog db backup /srv/blog/backups/before-upgrade.sqlite3

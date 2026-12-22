@@ -5,7 +5,7 @@ description: "CyberTrain's ERB-style views are not Ruby: they are parsed and int
 
 Cybertrain views (`app/views/**/*.html.erb`) look like Rails ERB but are not Ruby: they are parsed at run time (from `app/views/` on disk in development and test; in a production binary from the string table `cybertrain build` embeds via `gen/views.rb`), tokenized and parsed into an AST, compiled once into a flat node tree, and walked by a tree-walking interpreter.
 
-This document describes exactly what that pipeline accepts and executes. Where it disagrees with `docs/design.md` section 7 (the original spec draft) or with what a Rails developer would expect, the code wins, and this document says so (search for "**As built**").
+This document describes exactly what that pipeline accepts and executes. Where it disagrees with `docs/design.md` (D9, the template decision) or with what a Rails developer would expect, the code wins, and this document says so (search for "**As built**").
 
 ## What is, and is not, Ruby here
 
@@ -50,7 +50,7 @@ Whitespace control (`Lexer.tokenize`):
 
 ### The strict-locals comment
 
-A comment tag whose content starts with `locals:` **and is the very first tag in the file, on line 1**, declares the only locals a template (almost always a partial) accepts:
+A comment tag whose content starts with `locals:` **and sits on line 1** declares the only locals a template (almost always a partial) accepts:
 
 ```erb
 <%# locals: (post:, comment:) %>
@@ -144,7 +144,7 @@ A `<% %>` tag holds exactly one statement: an assignment, or an expression evalu
 <% end %>
 ```
 
-- The subject is evaluated once; each `when`'s values (one or more, separated by commas) are compared in order with the template's `==`, and the first branch with an equal value runs. Numbers compare by value (`1` matches `1.0`); Strings and Symbols by value and type (`"a"` does not match `:a`); records as `==` does (class and `id`); Arrays and Hashes as `==` does (by value, element by element); a `SafeString` and a `String` with the same text are equal. There is no `===`: no ranges, classes or regexes after `when`.
+- The subject is evaluated once; each `when`'s values (one or more, separated by commas) are compared in order with the template's `==`, and the first branch with an equal value runs. Numbers compare by value (`1` matches `1.0`); Strings and Symbols by value and type (`"a"` does not match `:a`); records as `==` does (by model name and `id`, saved records only); Arrays and Hashes as `==` does (by value, element by element); a `SafeString` and a `String` with the same text are equal. There is no `===`: no ranges, classes or regexes after `when`.
 - `else` runs when no value matched; with no `else` and no match nothing is printed.
 - Only blank text (indentation, newlines) may stand between `case` and its first `when`; it is dropped. Anything else there is a `SyntaxError` (`"text between 'case' and its first 'when'"`).
 - `when` outside a `case` (`"'when' without 'case'"`), a `case` with no subject or no `when`, a `when` with no value or after `else`, and a `case` never closed by `end` are `SyntaxError`s naming the line. `then` stays reserved: `<% when :a then x %>` is a `SyntaxError`.
@@ -258,11 +258,11 @@ A `Cybertrain::Model` subclass (a generated `Post`, `Note`, ...) resolves a bare
 <%= post.errors.full_messages.join(", ") %>
 ```
 
-If all four answer `nil`, `attribute_or_method?(:name)` decides whether that was a legitimate name that just holds `nil` (returns the `nil`) or a typo (`"undefined method 'bogus' for Post"`).
+If the three lookups (2 to 4) all answer `nil`, `attribute_or_method?(:name)` decides whether that was a legitimate name that just holds `nil` (returns the `nil`) or a typo (`"undefined method 'bogus' for Post"`).
 
-**Generated models answer it from their schema.** `spin run gen` emits `attribute_or_method?` in every model as a `case` over its columns (a renamed column under both names), its associations and its public view methods, so `<%= post.titel %>` on a generated model is `"posts/show:3: undefined method 'titel' for Post"`, while a column that holds `nil` renders empty. The *base* `Cybertrain::Model#attribute_or_method?` (in `model.rb`) still returns `true`: a hand-written `Cybertrain::Model` subclass that does not override it renders an unknown name as empty. Upgrade note: a template that read a name its model never had rendered blank before this and raises after the next `spin run gen` (docs/design.md D71).
+**Generated models answer it from their schema.** `spin run gen` emits `attribute_or_method?` in every model as a `case` over its columns (a renamed column under both names), its associations and its public view methods, so `<%= post.titel %>` on a generated model is `"posts/show:3: undefined method 'titel' for Post"`, while a column that holds `nil` renders empty. The *base* `Cybertrain::Model#attribute_or_method?` (in `model.rb`) still returns `true`: a hand-written `Cybertrain::Model` subclass that does not override it renders an unknown name as empty.
 
-Two models compare with `==` by class and `id` (`Model#==`), reachable as the ordinary `==` operator (native equality dispatch, not `call_method`).
+Two saved models compare with `==` by model name and `id` (`Model#==`); a record that is not saved (id 0) is equal to nothing, itself included. The operator is reachable as the ordinary `==` operator (native equality dispatch, not `call_method`).
 
 ## Helpers and the form builder
 
@@ -493,8 +493,9 @@ a concern's lines count at its `include`. `render layout: "x"` uses
 `layouts/x` for one call and `render layout: false` none; a leading `layouts/`
 is accepted (`layout "layouts/x"` is `layouts/x`). A `layout` line or
 `render layout:` that names a layout that does not exist raises
-`MissingTemplate`; only the default `application` layout is optional (an
-action renders bare without it). Only html is
+`Cybertrain::MissingTemplate` (`"missing layout layouts/x for AdminController"`,
+a class distinct from `Cybertrain::Template::MissingTemplate`); only the
+default `application` layout is optional (an action renders bare without it). Only html is
 rendered in a layout; another format's template renders without one. Any
 other `layout` argument (`nil`, a lambda, a constant) is refused by gen.
 
@@ -541,7 +542,7 @@ Any plain `StandardError` from a helper or `FormBuilder`/custom-object method ca
 
 `Cybertrain::Views::OutsideRequest` and `Cybertrain::Component::Unknown` also pass through unwrapped, keeping their class, so a caller of `Views.render_partial` can rescue them.
 
-`MissingTemplate` (`StandardError`, `engine.rb`) is raised **unwrapped**, no `template:line` prefix, from a top-level `Engine#template`/`#render`/`#render_with_layout` call (e.g. a controller rendering a missing action template or layout): `"Missing template <path>"`. The same exception raised *inside* a template via the `render` helper's partial lookup goes through relocation instead and comes out a `RuntimeError`: `"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`.
+`MissingTemplate` (`StandardError`, `engine.rb`) is raised **unwrapped**, no `template:line` prefix, from a top-level `Engine#template`/`#render`/`#render_with_layout` call (e.g. a controller rendering a missing action template): `"Missing template <path>"`. The same exception raised *inside* a template via the `render` helper's partial lookup goes through relocation instead and comes out a `RuntimeError`: `"posts/inline:1: Missing template test/fixtures/views/posts/_nope.html.erb"`.
 
 ## Differences from Rails ERB
 

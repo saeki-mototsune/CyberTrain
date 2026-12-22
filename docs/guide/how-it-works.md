@@ -8,7 +8,8 @@ This page explains how a CyberTrain app is built and run: code generated at
 build time, the subsystems an app requires, views interpreted at request time, the HTTP server, SQLite
 through FFI and the development loop, then a table of the differences from Rails.
 The home page's [performance section](site:index.html#performance) compares
-the result with the same blog written in Rails 8.1. The method, every number
+the app `cybertrain new` generates, with a scaffold of articles, against the same
+scaffold in Rails 8.1. The method, every number
 and how to run the measurement again are in [docs/benchmark.md](../benchmark.md).
 
 ## Build-time code generation
@@ -103,10 +104,9 @@ the jobs page, mail sent with `deliver_later`, rate-limited sign-in); the
 other lines are yours to add. An application made with `cybertrain new
 --database=mysql` requires `cybertrain/mysql` instead, which loads every
 subsystem, so the generators add no line to it
-([MySQL](configuration.md#mysql)). An application written before the split has
-`require "cybertrain"`, which still loads everything: it builds and behaves
-as before, and replacing that line with the core and the lines it uses is
-what makes it build faster.
+([MySQL](configuration.md#mysql)). An application whose `bin/<app>.rb` has
+`require "cybertrain"` loads everything; replacing that line with the core
+and the lines it uses makes it build faster.
 
 `cybertrain/net/tls`, the TLS layer of `HttpClient` and `WebSocket`, is not
 in the table, and no generator adds it. `require "cybertrain"` loads it; an
@@ -143,7 +143,7 @@ refuses a helper that would have worked. Keep them in `bin/<app>.rb`.
 Without jobs the cache prunes its expired rows itself: the first write of
 a process, and the first after each `cache_prune_interval`, deletes up to a
 thousand of them. With jobs it is the scheduled task `"cybertrain cache
-prune"`, as before ([The cache store](background-and-operations.md#the-cache-store)).
+prune"` ([The cache store](background-and-operations.md#the-cache-store)).
 
 Two cases are not caught by gen: a `jobs_page` line in `config/routes.rb`
 without `cybertrain/jobs` is a compile error of the generated controller
@@ -207,10 +207,10 @@ is `SpinelHttp::Server`, one class under two names, and its `name` answers
 ## SQLite via FFI
 
 Models talk to SQLite through Spinel's `ffi_func`/`ffi_lib` directly: no C
-extension, no gem. Every query is bound, never interpolated. SQLite is the
+extension, no gem. The values of conditions and of the rows a model writes
+are bound, never interpolated into the SQL text. SQLite is the
 default adapter; MySQL 8.0 is the other, chosen when the application is built
-([MySQL](models.md#mysql)). PostgreSQL via `libpq` FFI is noted as possible
-future work.
+([MySQL](models.md#mysql)).
 
 A pool (`SizedQueue`, 4 connections by default) hands out connections with:
 
@@ -240,7 +240,8 @@ the Ruby that runs the `cybertrain` command, holds the listening socket
 itself and runs one child on it at a time: the application under CRuby
 right after a change, then the compiled binary once Spinel has built it in
 the background. A Ruby edit is answered at once by the CRuby preview (in
-under a second on examples/blog), and the compiled program takes the port
+about a second on examples/blog; `script/preview-e2e` fails it above
+1.5 s), and the compiled program takes the port
 over without you doing anything.
 
 At the start the supervisor runs gen under CRuby (`ruby bin/gen.rb`, which
@@ -341,7 +342,7 @@ minutes. When there is a Fluxpinel (Spinel's Ruby interpreter:
 `cybertrain setup --fluxpinel` installs), a stale gen is not compiled: the
 CLI runs `fluxpinel -I... bin/gen.rb` instead, which writes the same files
 in seconds, and `cybertrain server` hands that command to the binary's
-rebuilds. A gen binary that is still fresh runs as before.
+rebuilds. A gen binary that is still fresh runs directly.
 `CYBERTRAIN_GEN=compiled` turns this off.
 
 When the preview cannot run, `cybertrain server` prints one line beginning
@@ -398,10 +399,10 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Rails i18n, rails-i18n's dictionaries, `I18n.t`, `t(".title")` | The same API and keys, English and Japanese bundled; `config/locales/*.yml` compiled in by `spin run gen` from a YAML subset (no anchors, aliases or tags), lists through `I18n.translate_list` ([Internationalization](i18n.md)) |
 | Action Cable, `turbo_stream_from`, `broadcast_append_to` | The same helper names over signed streams, delivered by Server-Sent Events or WebSocket from one table of the application's database; no channel classes ([Realtime](realtime.md)) |
 | `bin/rails generate authentication`, `has_secure_password` + bcrypt | `cybertrain generate authentication` writes the same shape plus a sign-up page; passwords use PBKDF2-HMAC-SHA256 (bcrypt needs a C library; macOS `String#crypt` has no bcrypt); password reset, confirmation, lockout and remember me are generated too, as Devise would add them ([Authentication](authentication.md)) |
-| Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` on Rails' tables and disk layout, the disk or an S3-compatible bucket, no variants or direct uploads ([Attached files](attachments.md#attached-files)); or `cybertrain generate attachment`, five `cover_*` columns and model methods the app owns, served by `send_blob` ([Add a cover image](advanced-tutorial.md#attachments)) |
+| Active Storage, `has_one_attached :cover` | `has_one_attached` / `has_many_attached` on Rails' tables and disk layout, the disk or an S3-compatible bucket, `variant` and direct uploads ([Attached files](attachments.md#attached-files), [Image variants](attachments.md#image-variants), [Direct uploads](attachments.md#direct-uploads)); or `cybertrain generate attachment`, five `cover_*` columns and model methods the app owns, served by `send_blob` ([Add a cover image](advanced-tutorial.md#attachments)) |
 | Action Text, `has_rich_text :content` | `has_rich_text` on Rails' `action_text_rich_texts` table, `f.rich_text_area` with Trix from the import map, sanitized when shown; no embedded attachments ([Rich text](attachments.md#rich-text)) |
 | `Net::HTTP`, Faraday | `Cybertrain::HttpClient` for webhooks and APIs: every wait bounded, non-public destinations refused by default, redirects only when asked for, streamed and gzip responses, a Server-Sent Events parser, keep-alive when asked for (see [Outbound HTTP](external-services.md#outbound-http)); Spinel's `Net::HTTP` blocks the whole server on a stalled peer |
-| Action Mailer (`deliver_later`, mailer classes, views) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` sends plain text, or `multipart/alternative` with an HTML part rendered from a partial (`Views.render_mail`), over SMTP (STARTTLS, implicit TLS or plain to loopback; AUTH PLAIN; every wait bounded); `Mailer.deliver_later` sends it from a built-in job; mailer classes (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, views `user_mailer/welcome.html.erb` and `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) through `gen/mailers.rb`, the action running and rendering when it is called rather than in the job; a module whose methods return a `Cybertrain::MailMessage` works too, as the generated `PasswordsMailer`; attachments and inline attachments (`multipart/mixed`, `multipart/related`); `cc:`, `bcc:`, `reply_to:`, display names, interceptors and previews (see [Mailer classes](external-services.md#mailer-classes) and [Cc, Bcc, display names, interceptors and previews](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
+| Action Mailer (`deliver_later`, mailer classes, views) | `Cybertrain::Mailer.deliver(to:, subject:, body:, html:)` sends plain text, or `multipart/alternative` with an HTML part rendered from a partial (`Views.render_mail`), over SMTP (STARTTLS, implicit TLS, or plain text, which sends no credentials to a non-loopback address; AUTH PLAIN; every wait bounded); `Mailer.deliver_later` sends it from a built-in job; mailer classes (`class UserMailer < ApplicationMailer`, `default from:`, `layout`, `mail(to:, subject:)`, views `user_mailer/welcome.html.erb` and `.text.erb`, `with(params)`, `deliver_now`, `deliver_later(wait:)`) through `gen/mailers.rb`, the action running and rendering when it is called rather than in the job; a module whose methods return a `Cybertrain::MailMessage` works too, as the generated `PasswordsMailer`; attachments and inline attachments (`multipart/mixed`, `multipart/related`); `cc:`, `bcc:`, `reply_to:`, display names, interceptors and previews (see [Mailer classes](external-services.md#mailer-classes) and [Cc, Bcc, display names, interceptors and previews](external-services.md#cc-bcc-display-names-interceptors-and-previews)) |
 | Action Mailbox (`routing`, mailboxes, the relay ingress) | `class ApplicationMailbox < Cybertrain::Mailbox::Base` with Regexp, String and `all:` routing, mailboxes with `process`, `before_processing` / `after_processing` and `bounce_with`, Rails' relay ingress and table; no lambda routing, provider ingresses or incineration ([Receiving e-mail](external-services.md#receiving-e-mail)) |
 | Active Job, `perform_later`, `solid_queue`, recurring tasks, Mission Control | Job classes in `app/jobs` (`< Cybertrain::Job::Base`, `perform(args)` with a Hash of JSON values, `perform_later`, `retry_on`, `discard_on`, `limits_concurrency` with a key), `Job.handle(kind)` as the short form; `Scheduler.every` and `Scheduler.cron` with a time zone and a timetable kept in the database; a jobs page (`jobs_page` in the routes) and `./<app> jobs`; `job_threads` threads per process, in the server or in `./<app> worker` processes, delivered at least once ([Background work](background-and-operations.md#background-work)) |
 | `Rails.cache.fetch(key, expires_in:, race_condition_ttl:)` | `Cybertrain::Cache.fetch` in the application's database, the same options; values are Strings, with `fetch_hash`, `fetch_array` and `fetch_int` for the rest; no memory or Redis store ([The cache store](background-and-operations.md#the-cache-store)) |

@@ -64,7 +64,7 @@ end
 # app/models/post.rb
 class Post
   has_many :taggings
-  has_many :tags, through: :taggings                 # each Tagging's tag
+  has_many :tags, through: :taggings
   has_many :labels, through: :taggings, source: :tag
   belongs_to :author
   has_many :co_posts, through: :author, source: :posts
@@ -99,8 +99,8 @@ A `has_many` through a `has_many` whose source is the middle model's
 `tag_ids=` takes Integers or Strings and drops blank ones, so
 `f.collection_check_boxes :tag_ids, Tag.all, :id, :name` with
 `permit(tag_ids: [])` saves the checked tags through `Post.new(post_params)`
-or `update`. For a saved post `tag_ids=` and `<<` write at once (in one
-transaction); for a new one they wait for its save, inside its transaction.
+or `update`. For a saved post `tag_ids=` and `<<` write at once (`tag_ids=` in
+one transaction); for a new one they wait for its save, inside its transaction.
 Middle rows are removed with one DELETE (no callbacks, Rails' default for a
 through) and created with the middle model's `save!` (callbacks run).
 
@@ -272,7 +272,8 @@ no further query. On a preloaded `has_many`, `to_a`, `each`, `first`, `last`,
 and `exists?` still query, and a chain method (`where`, `order`, ...) drops
 the preload and queries as usual. A preloaded child does not have its
 parent set (`comment.article` reads it, or preload it too, below).
-`eager_load` and `joins` are not available.
+`eager_load` is not available (`joins` is, see
+[Models and the database](models.md)).
 
 Nested associations take Rails' Hash and Array forms, to any depth:
 

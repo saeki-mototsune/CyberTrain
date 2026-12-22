@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
+source_sha256: f782539963228749def7461ae94b2573124132d5b5610e2fa19eda9694dcaec7
 ---
 # 模型与数据库
 
@@ -149,7 +149,7 @@ event.meta_before_type_cast                                 # => "[1, 2]"
 Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))   # => [1, 2]
 ```
 
-一旦该列作为对象被读取或被赋值，`meta_before_type_cast` 返回那个 Hash 的 JSON，也就是 `save` 写入的内容（Rails 返回所赋的 Hash 本身）。只有 json 列有 `_before_type_cast` reader。不支持写入根不是对象的值：把这样的值存在 `text` 列中。
+一旦该列作为对象被读取或被赋值，`meta_before_type_cast` 返回那个 Hash 的 JSON，也就是 `save` 写入的内容（Rails 返回所赋的 Hash 本身）。只有 json 列和 enum 属性有 `_before_type_cast` reader。不支持写入根不是对象的值：把这样的值存在 `text` 列中。
 
 json 列在其读取方法第一次被调用时才解析，而不是在加载行时，与 Rails 的反序列化方式相同：一个列表如果从不读取所加载行中的某个大 json 列（包括经由 `includes` 加载的行），就不必为解析它付出代价。保存一条既未读取也未赋值 json 列的记录时，会把存储的文本原样写回；该列上的验证会读取它，因而会解析它。`app/models` 中的代码通过读取方法（`meta`、`self.meta`）读取该列，而不是通过 ivar：在第一次读取或赋值之前，`@meta` 里是一个占位值。
 
@@ -726,7 +726,7 @@ min: 1, max: 100)` 对任意键进行同样有界的读取（可选的 `-` 加�
 
 `paginate @page, path` 渲染 `<nav class="pager">`，其中有 “Newer” 链接（`rel="prev"`）、“Page N” 和 “Older” 链接（`rel="next"`），没有对应页面时相应的链接会省略；这些链接保留当前的查询字符串，只替换 `page`（第 1 页时去掉它），并重新编码和转义，所以搜索或筛选条件在翻页后仍然保留；而带有自己查询字符串的路径（`"/search?q=x"`）则改用它自己的查询字符串。
 
-仅支持偏移分页：适用于超大表的键集分页（`after: id`）尚未实现。脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
+仅支持偏移分页：`page` 只接受页码和 `per:`，没有键集（`after: id`）形式。脚手架生成的 index 视图会列出所有记录；加上上面三行即可对它分页。
 
 ## 事务
 

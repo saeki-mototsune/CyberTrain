@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 9c606ee5a77d3824d6925c0de65e15328b674f695b33341edc471ebf3ed6c38d
+source_sha256: f782539963228749def7461ae94b2573124132d5b5610e2fa19eda9694dcaec7
 ---
 # Modèles et base de données
 
@@ -271,7 +271,7 @@ Cybertrain::Cast.array(Cybertrain::Cast.json_value(event.meta_before_type_cast))
 
 Une fois la colonne lue comme objet ou affectée, `meta_before_type_cast`
 répond le JSON de ce Hash, ce que `save` écrit (Rails répond le Hash affecté
-lui-même). Seules les colonnes json ont le lecteur `_before_type_cast`. Écrire
+lui-même). Seules les colonnes json et les attributs enum ont le lecteur `_before_type_cast`. Écrire
 une racine qui n’est pas un objet n’est pas pris en charge&nbsp;: stockez une
 telle valeur dans une colonne `text`.
 
@@ -1219,8 +1219,8 @@ qu’une recherche ou un filtre survit à la pagination, et un chemin avec sa
 propre chaîne de requête (`"/search?q=x"`) utilise plutôt celle-ci.
 
 Pagination
-par offset uniquement&nbsp;: la pagination par clé (`after: id`) pour les très
-grandes tables n’est pas encore développée. La vue index du scaffold liste tous
+par offset uniquement&nbsp;: `page` prend un numéro de page et `per:`, sans forme
+par clé (`after: id`). La vue index du scaffold liste tous
 les enregistrements&nbsp;; ajoutez les trois lignes ci-dessus pour la paginer.
 
 ## Transactions

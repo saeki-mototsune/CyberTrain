@@ -1,6 +1,6 @@
 ---
 description: "Приложение CyberTrain в нескольких процессах: роли server, worker и feeds, несколько процессов на одном порту, несколько серверов на MySQL."
-source_sha256: 9045c4fdb835a6752245129085328adbed2dc32ffa2a3bc927f41b63c8b49a98
+source_sha256: 4eb4250e5d5cccfa7d14ba060b7e52d70450f73a75dedda61eacfeda6db69a5d
 ---
 # Несколько процессов и серверов
 
@@ -121,7 +121,3 @@ processes»](../deploy.en.md#running-several-processes), роли Kamal — в
   ([docs/deploy-cloud.md](../deploy-cloud.md)).
 - **systemd.** Часть 9 в [docs/deploy.en.md](../deploy.en.md) добавляет
   процессы на одном сервере и разделяет роли.
-- **Рядом с Rails.** С cybertrain-rails каждый хост Rails запускает рядом
-  свой сервер CyberTrain; на MySQL они делят задания, потоки, задачи по
-  расписанию и фиды как одно приложение
-  ([Развёртываем оба](migrating-from-rails.md#deploy-both)).

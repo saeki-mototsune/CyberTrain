@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
+source_sha256: 7aca3042bbc3c4330ba61ef43e05bdd36fcc63c562f7d3d8b63cd7b9f23381df
 ---
 # Реальное время: потоки в браузер
 
@@ -49,10 +49,11 @@ source_sha256: d47edcf67e1926b1d22ec18d89720be07e2d021e863d3544a752f0f008d63c12
 
 [Turbo](https://turbo.hotwired.dev) обновляет страницу по элементам
 `<turbo-stream action="append" target="comments">`, как это делают
-приложения на Rails 8. Подключите Turbo через import map: раскомментируйте
-pin `@hotwired/turbo` в `config/importmap.rb` и `import "@hotwired/turbo"` в
-`app/javascript/application.js` — обе строки записал `cybertrain new`
-([Import map](assets.md#the-import-map)) — и подпишите страницу с помощью
+приложения на Rails 8. Подключите Turbo через import map: закрепите его
+командой `cybertrain importmap pin @hotwired/turbo` (или добавьте строку `pin`
+в `config/importmap.rb` сами) и раскомментируйте `import "@hotwired/turbo"` в
+`app/javascript/application.js` — его `cybertrain new` записывает
+закомментированным ([Import map](assets.md#the-import-map)) — и подпишите страницу с помощью
 `turbo_stream_from`. Широковещательным рассылкам, конечной точке потоков
 и хелперам потоков нужна строка `require "cybertrain/streams"` в
 `bin/<app>.rb` и `bin/db.rb`; без неё `spin run gen` остановится на первом
@@ -60,7 +61,7 @@ pin `@hotwired/turbo` в `config/importmap.rb` и `import "@hotwired/turbo"` в
 
 ```ruby config/importmap.rb
 pin "application"
-pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/dist/turbo.es2017-esm.js"
+pin "@hotwired/turbo", to: "https://cdn.jsdelivr.net/npm/@hotwired/turbo@8.0.12/+esm"
 ```
 
 ```javascript app/javascript/application.js
@@ -76,7 +77,7 @@ import "@hotwired/turbo"
 </div>
 ```
 
-`turbo_stream_from` принимает строки и записи, сколько угодно, и выводит
+`turbo_stream_from` принимает строки и записи, не больше 16, и выводит
 один элемент `<turbo-stream-source>`, чей URL несёт один токен для всех них.
 Turbo открывает его как `EventSource`; `turbo_stream_from @article, ws: true`
 вместо этого даёт URL `ws://` (`wss://` за HTTPS), который Turbo открывает
@@ -244,7 +245,7 @@ Turbo.
 игнорируются. Коды закрытия: 1000, когда сервер останавливается, 1002 для
 некорректного фрейма, 1008 для плохого токена (и для страницы, у которой
 в очереди больше 64 ещё не обработанных сообщений, включая ping и двоичные
-фреймы), 1009 для фрейма больше `stream_max_message`, 1013, когда
+фреймы), 1009 для сообщения больше `stream_max_message`, 1013, когда
 процесс заполнен или страница слишком отстала.
 
 ## Потоковая передача из действия
@@ -349,8 +350,9 @@ end
   записывает. Собственный журнал запросов фреймворка пишет его как
   `[FILTERED]`; выключите журналирование прокси для `/cybertrain/stream` или
   держите эти журналы такими же закрытыми, как потоки.
-- Плохой или отсутствующий токен — это 403 для SSE и закрытие с 1008 сразу
-  после рукопожатия для WebSocket.
+- Плохой или отсутствующий токен — это 403 для SSE. Для WebSocket плохой
+  токен закрывает соединение с 1008 сразу после рукопожатия, и отсутствующий
+  тоже, если соединение не `mode=json`: оно может подписаться сообщением.
 - Имя — от 1 до 200 байт без управляющих символов и запятых; токен несёт не
   больше 16 имён, соединение — не больше 64.
 
@@ -366,7 +368,7 @@ end
 | `stream_retention` | `60` | Сколько секунд сообщение остаётся в таблице, а значит, насколько далеко может наверстать переподключение |
 | `stream_ping_interval` | `15` | Секунды тишины до ping; также сколько может ждать одна запись клиенту |
 | `stream_max_connections` | `1000` | Открытых потоков на процесс; сверх этого SSE получает 503, а WebSocket — закрытие с 1013 |
-| `stream_max_message` | `65536` | Байт в одном фрейме WebSocket от страницы (сверх — закрытие с 1009) |
+| `stream_max_message` | `65536` | Байт в одном сообщении WebSocket от страницы, фрагменты складываются (сверх — закрытие с 1009) |
 | `stream_max_backlog` | `1000` | Сообщений в ожидании для одного медленного клиента, после чего он отключается (он переподключается и получает повтор) |
 
 Каждый открытый поток занимает одно соединение и его зелёный поток, пока
