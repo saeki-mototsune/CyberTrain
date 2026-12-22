@@ -158,12 +158,13 @@ module Cybertrain
       # assignments are checked together.
       problem = c.validation_error
       fail_boot(problem) unless problem.empty?
-      # The line format for the first line boot logs (the warning below),
-      # and only for it: a boot that fails after this leaves the format as
+      # The line format for the first lines boot logs (the warnings below),
+      # and only for them: a boot that fails after this leaves the format as
       # it found it. Runtime.apply installs it with the level. Only once
       # validation passed: log_format is known to be :text or :json.
-      warning = c.mail_delivery_warning
-      unless warning.empty?
+      [c.mail_delivery_warning, c.telemetry_dsn_warning].each do |warning|
+        next if warning.empty?
+
         json_lines_before = Logger.json_lines
         Logger.json_lines = c.log_format == :json
         Cybertrain.logger.warn(warning)

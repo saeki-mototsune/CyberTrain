@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のリクエスト。ルートとフォーマット、respond_to、strong parameters、HTTP キャッシュ、Cookie と暗号化セッション、レート制限、CSP、ホスト検査。"
-source_sha256: 462095faa6a1a9375447262912f4738e28ec2eacef45c14ac0d23079136795a0
+source_sha256: fa89bc19ed366be48b0d61f7a40b60499a5222780efd3ff1d95feb46d69f1bab
 ---
 # リクエスト
 
@@ -233,7 +233,7 @@ def feed
 end
 ```
 
-`fresh_when` は弱い `ETag`（String から、またはレコードのテーブル、`to_param`、`updated_at` から）と `Last-Modified` を付け、リクエストの `If-None-Match`（それがなければ `If-Modified-Since`）がクライアントが最新の版を持っていると示すときは `304 Not Modified` を返します。`stale?` も同じことをして、アクションが描画すべきかを返します。304 になるのは GET と HEAD だけです。`Cache-Control` は `max-age=0, private, must-revalidate`（`public: true` なら `public`）ですが、先に `expires_in seconds` が `max-age=<seconds>` を付けていればそれが残ります。ほかの応答に自動で ETag は付きません。`If-None-Match: *` は、アクションが付けた検証子が `ETag` でも `Last-Modified` だけでもマッチします。
+`fresh_when` は弱い `ETag`（String から、またはレコードのテーブル、`to_param`、`updated_at` から）と `Last-Modified` を付け、リクエストの `If-None-Match`（それがなければ `If-Modified-Since`）がクライアントが最新の版を持っていると示すときは `304 Not Modified` を返します。`stale?` も同じことをして、アクションが描画すべきかを返します。304 になるのは GET と HEAD だけです。`Cache-Control` は `max-age=0, private, must-revalidate`（`public: true` なら `public`）ですが、先に `expires_in seconds` が `max-age=<seconds>` を付けていればそれが残ります。ほかの応答に自動で ETag は付きません。例外は `send_blob` と添付ファイルの URL が送るファイルで、バイト範囲のリクエストにも応えます（[添付ファイル](attachments.md#attached-files)）。`If-None-Match: *` は、アクションが付けた検証子が `ETag` でも `Last-Modified` だけでもマッチします。
 
 ETag は、渡したキー、リクエストのフォーマット、ビルドのダイジェスト（アセットのダイジェストとインポートマップ、`cybertrain build` のバイナリではビューも）から作られます。そのため、同じ URL の html と JSON が ETag を共有することはなく、アセットやビューを変えるデプロイは、すべてのクライアントに再検証をさせます。これには二つの帰結があります。開発では、`--embed-views` なしだとテンプレートはディスクから読まれ、ダイジェストには入りません。ビューを編集しても、レコードが変わるか、キャッシュされたコピーなしでページを再読み込みするまで `304` が返ることがあります。また、キーはページが何を表示するかを表すもので、誰が見るかではありません。ユーザーごとに内容が違うページは、キーにユーザーを入れてください（`etag: "posts/#{@post.id}-#{@post.updated_at.to_i}-#{current_user.id}"`）。入れないと、別の人に見せてしまいます。CSP のナンス（ナンス付きの `content_security_policy`、`javascript_importmap_tags`）を含むページを `public` にしないでください。共有キャッシュはすべての訪問者に同じページ、つまり同じナンスを渡し、ナンスは何も守らなくなります。
 

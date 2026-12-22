@@ -18,7 +18,7 @@ ok   the reporting settings' defaults
 ok   log_tags may hold :request_id and :remote_ip
 ok   telemetry_dsn from CYBERTRAIN_TELEMETRY_DSN and its check
 ok   cybertrain test's default empties an exported DSN, not an assigned one
-ok   the 0.5 names: CYBERTRAIN_SENTRY_DSN when the new one is unset, and sentry_dsn
+ok   CYBERTRAIN_SENTRY_DSN is not read; a leftover one is warned about, without its value
 ok   error_sample_rate from CYBERTRAIN_ERROR_SAMPLE_RATE and its check
 ok   CYBERTRAIN_ERROR_SAMPLE_RATE is stripped, and a refused one is echoed 20 bytes at most
 ok   release from CYBERTRAIN_RELEASE
@@ -58,4 +58,4 @@ ok   a nonce directive that is not a directive, or a CR in permissions_policy, s
 ok   content_security_policy builds the policy once and yields it
 ok   i18n settings from the environment and their checks
 ok   auth settings and their checks
-34 tests, 257 assertions, 0 failures
+34 tests, 260 assertions, 0 failures

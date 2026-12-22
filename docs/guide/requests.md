@@ -392,7 +392,9 @@ Modified` when the request's `If-None-Match` (or, without it,
 does the same and returns whether the action should render. Only GET and
 HEAD get a 304. `Cache-Control` is `max-age=0, private, must-revalidate`
 (`public` with `public: true`) unless `expires_in seconds` set
-`max-age=<seconds>` first. There is no automatic ETag on other responses.
+`max-age=<seconds>` first. There is no automatic ETag on other responses,
+except the files `send_blob` and an attachment's URL send, which also answer
+byte ranges ([Attached files](attachments.md#attached-files)).
 `If-None-Match: *` matches whatever the action validated, an `ETag` or
 only a `Last-Modified`.
 
