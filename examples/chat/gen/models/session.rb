@@ -102,6 +102,8 @@ end
 
 class Session < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "sessions"
   def self.column_names = ["id", "user_id", "ip_address", "user_agent", "remember", "last_active_at", "created_at", "updated_at"]
@@ -176,12 +178,6 @@ class Session < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Session.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @user_id = Cybertrain::Cast.int(row["user_id"])
@@ -239,11 +235,6 @@ class Session < Cybertrain::Model
     when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -531,18 +522,6 @@ class Session < Cybertrain::Model
   end
 
   def self.all = SessionRelation.new("sessions")
-
-  def self.create(attrs = {})
-    rec = Session.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Session.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

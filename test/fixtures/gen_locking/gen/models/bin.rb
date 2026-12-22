@@ -39,6 +39,8 @@ end
 
 class Bin < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "bins"
   def self.column_names = ["id", "label"]
@@ -60,12 +62,6 @@ class Bin < Cybertrain::Model
     @label__was = @label
     @label__saved_was = @label__was
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Bin.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -95,11 +91,6 @@ class Bin < Cybertrain::Model
     when :label then @label = Cybertrain::Cast.str_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -213,18 +204,6 @@ class Bin < Cybertrain::Model
   end
 
   def self.all = BinRelation.new("bins")
-
-  def self.create(attrs = {})
-    rec = Bin.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Bin.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

@@ -167,6 +167,8 @@ end
 
 class Author < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "authors"
   def self.column_names = ["id", "name"]
@@ -190,12 +192,6 @@ class Author < Cybertrain::Model
     @posts_preloaded = nil
     @comments_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Author.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -225,11 +221,6 @@ class Author < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -343,18 +334,6 @@ class Author < Cybertrain::Model
   end
 
   def self.all = AuthorRelation.new("authors")
-
-  def self.create(attrs = {})
-    rec = Author.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Author.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

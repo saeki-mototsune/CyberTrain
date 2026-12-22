@@ -99,6 +99,8 @@ end
 
 class Studio < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "studios"
   def self.column_names = ["id", "name"]
@@ -121,12 +123,6 @@ class Studio < Cybertrain::Model
     @name__saved_was = @name__was
     @films_preloaded = nil
     assign_attributes(attrs) unless attrs.empty?
-  end
-
-  def self.from_row(row)
-    rec = Studio.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
   end
 
   def load_row(row)
@@ -156,11 +152,6 @@ class Studio < Cybertrain::Model
     when :name then @name = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -274,18 +265,6 @@ class Studio < Cybertrain::Model
   end
 
   def self.all = StudioRelation.new("studios")
-
-  def self.create(attrs = {})
-    rec = Studio.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Studio.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

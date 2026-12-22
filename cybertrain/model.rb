@@ -2412,6 +2412,7 @@ module Cybertrain
 end
 
 require "cybertrain/model/bulk_writes"
+require "cybertrain/model/typed"
 require "cybertrain/stale_object_error"
 require "cybertrain/dirty"
 

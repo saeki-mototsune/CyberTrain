@@ -141,6 +141,8 @@ end
 
 class Post < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "posts"
   def self.column_names = ["id", "blog_id", "title", "views", "likes", "published", "last_comment_at", "created_at", "updated_at"]
@@ -230,12 +232,6 @@ class Post < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Post.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @blog_id = Cybertrain::Cast.int(row["blog_id"])
@@ -298,11 +294,6 @@ class Post < Cybertrain::Model
     when :updated_at then @updated_at = Cybertrain::Cast.time_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -619,18 +610,6 @@ class Post < Cybertrain::Model
   end
 
   def self.all = PostRelation.new("posts")
-
-  def self.create(attrs = {})
-    rec = Post.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Post.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

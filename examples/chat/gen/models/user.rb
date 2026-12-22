@@ -284,6 +284,8 @@ end
 
 class User < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "users"
   def self.column_names = ["id", "email_address", "password_digest", "failed_attempts", "locked_until", "created_at", "updated_at", "name", "bot_token", "role"]
@@ -429,12 +431,6 @@ class User < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = User.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @email_address = Cybertrain::Cast.str(row["email_address"])
@@ -503,11 +499,6 @@ class User < Cybertrain::Model
     when :role then role__enum_assign(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -895,18 +886,6 @@ class User < Cybertrain::Model
     when 2 then "bot"
     else nil
     end
-  end
-
-  def self.create(attrs = {})
-    rec = User.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = User.new(attrs)
-    rec.save!
-    rec
   end
 
   COLUMN_TYPES = {

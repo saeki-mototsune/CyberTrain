@@ -100,6 +100,8 @@ end
 
 class Bio < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "bios"
   def self.column_names = ["id", "author_id", "text"]
@@ -136,12 +138,6 @@ class Bio < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Bio.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @author_id = Cybertrain::Cast.int(row["author_id"])
@@ -174,11 +170,6 @@ class Bio < Cybertrain::Model
     when :text then @text = Cybertrain::Cast.str_or_nil(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -321,18 +312,6 @@ class Bio < Cybertrain::Model
   end
 
   def self.all = BioRelation.new("bios")
-
-  def self.create(attrs = {})
-    rec = Bio.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Bio.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,

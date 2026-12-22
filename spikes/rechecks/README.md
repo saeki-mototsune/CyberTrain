@@ -53,6 +53,7 @@ none of them.
 | `differing/raising_helper_beside_lambda.rb` | AY | 124 | AY is closed |
 | `differing/json_parse_nesting.rb` | AX | none | AX is closed |
 | `2026.12.21.20492/be_instance_exec_ivar.rb` | BE | 2 | BE is closed |
+| `differing/super_into_extended_method.rb` | BF | 128 | BF is closed |
 
 ## The first four programs, 2026-11-11
 
@@ -226,6 +227,7 @@ row).
 | `differing/socket_bytes.rb` | Rule 27, added 2026-11-21: `IO#gets` on a socket answers an ASCII-8BIT String, as under CRuby (a UTF-8 one when built by `2026.11.04.7026`), and an append of a socket's bytes to a UTF-8 String that holds non-ASCII appends, where CRuby raises Encoding::CompatibilityError |
 | `differing/raising_helper_beside_lambda.rb` | Rule 124 (AY), added 2026-11-21 under rule 79 and given its own item the same day: a rescuing method given, as blocks, a method that only raises and the call of a lambda that ends in it (stored where a lambda returning an object is stored later) does not build: "incompatible types when assigning to type 'sp_RbVal' from type 'const char *'" at the `yield`, with `2026.11.04.7026` too. With a typed value after the `raise` it builds and prints CRuby's line |
 | `differing/json_parse_nesting.rb` | AX (no rule), added 2026-11-21: `JSON.parse` of Arrays with nothing inside raises one level later than under CRuby, 102 for 101 and, under `max_nesting: 10`, 12 for 11; its other six lines match CRuby. Built by `2026.11.04.7026` every line differs: 200 levels parse whatever `max_nesting:` says, and the error is `JSON::ParserError: nesting too deep` |
+| `differing/super_into_extended_method.rb` | Rule 128 (BF), added 2026-12-22 on Spinel 2026.12.21.20494: a class method that calls `super` into an extended module's method, called on a subclass, builds the superclass (when the subclass extends the module too) or types the subclass's instance as the superclass |
 
 ## Running
 

@@ -100,6 +100,8 @@ end
 
 class Like < Cybertrain::Model
   extend Cybertrain::RelationDelegation
+  include Cybertrain::TypedRecord
+  extend Cybertrain::TypedRecord::ClassMethods
 
   def self.table_name = "likes"
   def self.column_names = ["id", "comment_id", "who"]
@@ -136,12 +138,6 @@ class Like < Cybertrain::Model
     assign_attributes(attrs) unless attrs.empty?
   end
 
-  def self.from_row(row)
-    rec = Like.new(Cybertrain::Model::NO_ATTRIBUTES)
-    rec.load_row(row)
-    rec
-  end
-
   def load_row(row)
     set_id(Cybertrain::Cast.int(row["id"]))
     @comment_id = Cybertrain::Cast.int(row["comment_id"])
@@ -174,11 +170,6 @@ class Like < Cybertrain::Model
     when :who then @who = Cybertrain::Cast.str(value)
     end
     nil
-  end
-
-  def assign_attributes(attrs)
-    attrs.each { |k, v| write_attribute(k.to_s.to_sym, v) }
-    self
   end
 
   def id_changed? = @id != @id__was
@@ -321,18 +312,6 @@ class Like < Cybertrain::Model
   end
 
   def self.all = LikeRelation.new("likes")
-
-  def self.create(attrs = {})
-    rec = Like.new(attrs)
-    rec.save
-    rec
-  end
-
-  def self.create!(attrs = {})
-    rec = Like.new(attrs)
-    rec.save!
-    rec
-  end
 
   COLUMN_TYPES = {
     "id" => :integer,
