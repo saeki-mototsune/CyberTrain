@@ -145,7 +145,7 @@ marked 2026.09.12 are from 2026-10-09 and were not re-derived; counts
 marked 2026.11.04.7026 are from the reports of 2026-11-05, by the function
 that allocates. The code each item names was checked against dade561.
 
-Still open: 1 to 5 and 7. Done: 8, 9, 12 to 20. Overtaken by a later
+Still open: 1 to 5, 7 and 21. Done: 8, 9, 12 to 20. Overtaken by a later
 change: 6. Explained and worked around: 10. Held: 11.
 
 1. **Partial output buffers, about 22 objects on 2026.09.12 (4%).**
@@ -280,8 +280,9 @@ change: 6. Explained and worked around: 10. Held: 11.
     The environment stays a Hash of polymorphic values, because what a template reads is decided by the
     controller, so generated code would not get fixed types. It would also
     add a second way of running a template beside the one development uses.
-    Reopen it if a new profile puts the interpreter's own share well above
-    what candidates 1 to 7 could recover.
+    Measured with a prototype and decided 2026-12-22: not introduced
+    ([design.md](design.md) D225, which has the conditions to revisit). The
+    share above missed the dispatch of helper names, candidate 21.
 12. **`includes`, a bulk `WHERE fk IN (...)` load (not objects): done
     2026-11-06 as a feature.** The article page ran 2 queries, not one per
     comment, so examples/blog did not have the N+1 this removes, and it was
@@ -349,6 +350,18 @@ change: 6. Explained and worked around: 10. Held: 11.
     calls the template's `dom_id` once per comment. The template helpers
     pass the model key they already remember per request
     (`Helpers#model_key`). 2,061 to 1,937 and 2,637 to 2,632.
+21. **Finding a helper by its name (instructions, not objects).**
+    `Helpers#helper_call` is a `case name` over some seventy names, and `name`
+    is polymorphic to Spinel, so each `when` is a boxed comparison: 32% of
+    the instructions of rendering the blog's list on 2026.12.21.20494, and
+    the generated `Gen::Routes.path_for` about 5% more for the same reason.
+    `case "#{name}"` in `helper_call` alone took 31 to 37% off rendering and
+    17 to 31% off whole requests, on the list and the article page, in
+    instructions; CPU time, noisy, showed it on three of the four pages
+    measured (2026-12-22,
+    [spikes/compiled_views/](../spikes/compiled_views/README.md)).
+    `case name.to_s` changed nothing. Not applied yet: only the blog's pages
+    were compared, no test was run on it.
 
 Looked at on 2026-11-28 and left:
 

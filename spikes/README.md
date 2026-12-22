@@ -26,6 +26,8 @@ each pin goes only to docs/spinel-feedback.md, "Status by rule".
   reduced programs written when that build was checked.
 - [bcrypt/](bcrypt/README.md): the programs that compared the framework's
   bcrypt verifier with roundhouse's bcrypt package (docs/design.md D97).
+- [compiled_views/](compiled_views/README.md): templates compiled to Ruby
+  methods measured against the interpreter (docs/design.md D225).
 - `decimal/`, `phase4b/`, `phase5/`, `phase6/`: programs written while a
   part of the framework was designed, kept because a rule of NOTES.md, an
   item of docs/spinel-feedback.md or a comment in the code cites them.
