@@ -242,8 +242,9 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Assigned text that is not valid JSON becomes `{}`. `where` on a json column
-raises `ArgumentError`, and `pluck` answers its stored text.
+Assigned text that is not a JSON object refuses the save
+([Malformed and empty values](#malformed-and-empty-values)). `where` on a json
+column raises `ArgumentError`, and `pluck` answers its stored text.
 
 A stored value whose root is not an object (`[1, 2]`, `"x"`, `3`, written by
 Rails or by hand) reads as `{}` through the Hash reader, where Rails answers
@@ -317,11 +318,49 @@ binaries ([deploying the upgrade](../deploy.en.md#upgrading-the-framework)).
 
 A `date` column is a `Date` (`Date.new(2026, 10, 5)`), stored as
 `2026-10-05`; `where(day: date)` binds it as that text. Assigned text must be
-`YYYY-MM-DD`: anything else (or blank) reads back nil. A NOT NULL date column
+`YYYY-MM-DD`: anything else reads back nil and refuses the save
+([Malformed and empty values](#malformed-and-empty-values)). A NOT NULL date column
 gets a generated presence validation, so `save` returns false with "can't be
 blank" instead of the database refusing the row; one with a default starts
 with it. `Cybertrain::Cast.date_or_nil(params[:from])` reads a date parameter
 the same way.
+
+### Malformed and empty values
+
+A value that was given but cannot be read is not the same as no value. For a
+`date`, `datetime` or `json` column, `new`, `update` and `write_attribute`
+tell the two apart:
+
+| Assigned | Nullable column | NOT NULL column |
+| --- | --- | --- |
+| nil, `""` or only white space | nil, stored as NULL | json: `{}`; date: "can't be blank"; datetime: nil, which the database refuses unless a validation does |
+| a value the type cannot read (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` returns false with "is invalid" | the same |
+
+The row keeps what it held. A datetime also reads `2026-10-05T09:00` and
+`2026-10-05`, which `datetime-local` and `date` inputs send. A decimal column
+without a precision answers "is not a number" for Infinity and NaN. `save!`
+raises `Cybertrain::MalformedInput`, a `RecordInvalid`; in an action that does
+not rescue it the answer is 400, not 500.
+
+The writes that skip validation (`update_columns`, `update_all`, the bulk
+writes, `save(validate: false)`) store NULL or `{}` for such a value. After a
+malformed value, clear the attribute with `update` or `write_attribute`: the
+plain writer given nil or `{}` leaves the error in place.
+
+A stored cell that cannot be read (another program wrote it) does not raise:
+the reader answers nil, 1970-01-01 for a NOT NULL date, or `{}`. The log gets
+one `WARN` line per column, with the column and the id of the first such row,
+and the record tells you which value is a stand-in:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` leaves such a cell as it is when you change other attributes. Assign a
+value to repair it, or empty a nullable one with
+`update_columns(held_on: nil)`. A `store_accessor` key is not written over
+json text that is not an object: the save is refused.
 
 ### Parsing times
 

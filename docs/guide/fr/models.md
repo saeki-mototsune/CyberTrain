@@ -1,6 +1,6 @@
 ---
 description: "Les modèles CyberTrain au-delà du scaffold : migrations, types de colonnes, requêtes, validations, colonnes chiffrées, pagination, transactions, MySQL."
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: ed798b759cada8b0bc2b406e2849ccd461dd248c907a7e3d7c3a75442ce518e2
 ---
 # Modèles et base de données
 
@@ -253,8 +253,9 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-Un texte affecté qui n’est pas du JSON valide devient `{}`. `where` sur une
-colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
+Un texte affecté qui n’est pas un objet JSON fait refuser l’enregistrement
+([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). `where`
+sur une colonne json lève `ArgumentError`, et `pluck` répond son texte stocké.
 
 Une valeur stockée dont la racine n’est pas un objet (`[1, 2]`, `"x"`, `3`,
 écrits par Rails ou à la main) se lit `{}` par le lecteur Hash, là où Rails
@@ -335,12 +336,54 @@ nouveaux binaires ([déployer la mise à jour](../deploy.en.md#upgrading-the-fra
 
 Une colonne `date` est une `Date` (`Date.new(2026, 10, 5)`), stockée sous la
 forme `2026-10-05`&nbsp;; `where(day: date)` la lie sous ce texte. Le texte
-affecté doit être `YYYY-MM-DD`&nbsp;: tout le reste (ou un blanc) se relit
-comme nil. Une colonne date NOT NULL reçoit une validation de présence
+affecté doit être `YYYY-MM-DD`&nbsp;: tout le reste se relit comme nil et fait
+refuser l’enregistrement
+([Valeurs malformées et valeurs vides](#malformed-and-empty-values)). Une colonne date NOT NULL reçoit une validation de présence
 générée, si bien que `save` renvoie false avec «&nbsp;can't be blank&nbsp;»
 au lieu que la base refuse la ligne&nbsp;; une colonne avec une valeur par
 défaut commence avec celle-ci. `Cybertrain::Cast.date_or_nil(params[:from])`
 lit un paramètre date de la même façon.
+
+### Valeurs malformées et valeurs vides
+
+Une valeur donnée mais illisible n’est pas une absence de valeur. Pour une
+colonne `date`, `datetime` ou `json`, `new`, `update` et `write_attribute`
+distinguent les deux&nbsp;:
+
+| Valeur affectée | Colonne acceptant NULL | Colonne NOT NULL |
+| --- | --- | --- |
+| nil, `""` ou seulement des espaces | nil, stocké comme NULL | json&nbsp;: `{}`&nbsp;; date&nbsp;: «&nbsp;can't be blank&nbsp;»&nbsp;; datetime&nbsp;: nil, que la base refuse si aucune validation ne le fait |
+| une valeur que le type ne sait pas lire (`"2026-02-30"`, `"{"`, `"[1]"`) | `save` renvoie false avec «&nbsp;is invalid&nbsp;» | idem |
+
+La ligne garde ce qu’elle contenait. Une colonne datetime lit aussi
+`2026-10-05T09:00` et `2026-10-05`, que les champs `datetime-local` et `date`
+envoient. Une colonne decimal sans précision répond «&nbsp;is not a
+number&nbsp;» pour Infinity et NaN. `save!` lève `Cybertrain::MalformedInput`,
+une `RecordInvalid`&nbsp;; si l’action ne la rattrape pas, la réponse est 400,
+pas 500.
+
+Les écritures qui sautent la validation (`update_columns`, `update_all`, les
+écritures en masse, `save(validate: false)`) stockent NULL ou `{}` pour une
+telle valeur. Après une valeur malformée, videz l’attribut avec `update` ou
+`write_attribute`&nbsp;: le simple writer qui reçoit nil ou `{}` laisse
+l’erreur en place.
+
+Une cellule stockée illisible (un autre programme l’a écrite) ne lève
+rien&nbsp;: le lecteur répond nil, 1970-01-01 pour une date NOT NULL, ou `{}`.
+Le journal reçoit une ligne `WARN` par colonne, avec la colonne et l’id de la
+première ligne concernée, et l’enregistrement vous dit quelle valeur est une
+valeur de remplacement&nbsp;:
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+`save` laisse une telle cellule telle quelle quand vous changez d’autres
+attributs. Affectez une valeur pour la réparer, ou videz une colonne acceptant
+NULL avec `update_columns(held_on: nil)`. Une clé `store_accessor` n’est pas
+écrite par-dessus un texte json qui n’est pas un objet&nbsp;: l’enregistrement
+est refusé.
 
 ### Analyser des heures
 

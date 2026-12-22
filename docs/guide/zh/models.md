@@ -1,6 +1,6 @@
 ---
 description: "scaffold 之外的 CyberTrain 模型：迁移、列类型、查询、校验、变更追踪、加密列、分页、事务和 MySQL。"
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: ed798b759cada8b0bc2b406e2849ccd461dd248c907a7e3d7c3a75442ce518e2
 ---
 # 模型与数据库
 
@@ -139,7 +139,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-赋入不合法的 JSON 文本会变成 `{}`。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
+赋入不是 JSON 对象的文本会使保存被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。对 json 列用 `where` 会抛出 `ArgumentError`，`pluck` 返回存储的文本。
 
 根不是对象的存储值（由 Rails 或手工写入的 `[1, 2]`、`"x"`、`3`）通过 Hash reader 读作 `{}`，而 Rails 返回那个 Array 或标量。该列随后保持存储时的样子：保存记录时会把它的文本原样写回。`meta_before_type_cast` 无论根是什么都返回存储的文本（NULL 为 nil），`Cybertrain::Cast.json_value` 把它解析为其中的值：
 
@@ -170,7 +170,29 @@ done
 
 ### 日期
 
-`date` 列是 `Date`（`Date.new(2026, 10, 5)`），存为 `2026-10-05`；`where(day: date)` 以该文本绑定。赋入的文本必须是 `YYYY-MM-DD`：其他内容（或空白）读回为 nil。NOT NULL 的日期列会得到生成的存在性校验，所以 `save` 会返回 false 并给出 “can't be blank”，而不是由数据库拒绝该行；有默认值的列从默认值开始。`Cybertrain::Cast.date_or_nil(params[:from])` 以同样方式读取日期参数。
+`date` 列是 `Date`（`Date.new(2026, 10, 5)`），存为 `2026-10-05`；`where(day: date)` 以该文本绑定。赋入的文本必须是 `YYYY-MM-DD`：其他内容读回为 nil，并使保存被拒绝（[格式错误的值与空值](#malformed-and-empty-values)）。NOT NULL 的日期列会得到生成的存在性校验，所以 `save` 会返回 false 并给出 “can't be blank”，而不是由数据库拒绝该行；有默认值的列从默认值开始。`Cybertrain::Cast.date_or_nil(params[:from])` 以同样方式读取日期参数。
+
+### 格式错误的值与空值
+
+给出了却无法读取的值，与没有值不是一回事。对于 `date`、`datetime` 和 `json` 列，`new`、`update` 和 `write_attribute` 会区分两者：
+
+| 赋入的值 | 可为 NULL 的列 | NOT NULL 列 |
+| --- | --- | --- |
+| nil、`""` 或只有空白字符 | nil，存为 NULL | json：`{}`；date：“can't be blank”；datetime：nil，若没有校验则由数据库拒绝 |
+| 该类型无法读取的值（`"2026-02-30"`、`"{"`、`"[1]"`） | `save` 返回 false 并给出 “is invalid” | 相同 |
+
+该行保留原来的值。datetime 还能读取 `datetime-local` 和 `date` 输入框发送的 `2026-10-05T09:00` 和 `2026-10-05`。没有 precision 的 decimal 列对 Infinity 和 NaN 给出 “is not a number”。`save!` 抛出 `Cybertrain::MalformedInput`，它是一种 `RecordInvalid`；动作没有 rescue 它时，响应是 400，而不是 500。
+
+跳过校验的写入（`update_columns`、`update_all`、批量写入、`save(validate: false)`）对这样的值存入 NULL 或 `{}`。赋入格式错误的值之后，要清空属性请用 `update` 或 `write_attribute`：给直接的 writer 传 nil 或 `{}`，错误仍会保留。
+
+存储的单元格无法读取时（由其他程序写入），不会抛出异常：reader 返回 nil，NOT NULL 的日期返回 1970-01-01，json 返回 `{}`。日志中每列记录一行 `WARN`，带有列名和第一个这样的行的 id。记录会告诉你哪个值是替代值：
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+修改其他属性后 `save`，这样的单元格保持原样。赋入一个值即可修复它；要清空可为 NULL 的列，用 `update_columns(held_on: nil)`。`store_accessor` 的键不会覆盖不是对象的 json 文本：保存会被拒绝。
 
 ### 解析时间
 

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 54a4831d9a3e2aaa3130190e6da80cbe007f3efc061ecc0801bd4695c881d5c8
+source_sha256: 15b5c6b41865358fb5b95e17508d51a0c941aa24f4065da6774ea72f7aa3319b
 ---
 # 升级
 
@@ -157,6 +157,32 @@ cybertrain build
 ## 各版本说明
 
 这一节之后的各节，按从新到旧的顺序，记录每个版本在流程之外要求的事情。每一节以它前后两个版本命名，内部按主题划分。版本说明只写在这里：各主题的指南描述框架现在的样子，上面的流程不提任何具体版本。
+
+## 从 0.6 到 0.7
+
+### 从 0.6：模型与数据库
+
+`date`、`datetime` 或 `json` 列无法读取的值，现在会以 “is invalid” 拒绝保存（[格式错误的值与空值](models.md#malformed-and-empty-values)）。0.6 对格式错误的日期或时间存入 NULL，对格式错误的 JSON 存入 `{}`，覆盖该行原来的值。空值（nil、`""`）的含义不变。需要检查的地方：
+
+1. 发送其他格式（`05/10/2026`）的表单和 API 客户端、赋给 date 列的 Time、赋给 datetime 列的 Date：`save` 现在返回 false，`save!` 和 `create!` 抛出 `Cybertrain::MalformedInput`，它是一种 `RecordInvalid`。你的测试会发现它们。要让某个属性保持 0.6 的结果，先转换该值（另外两种类型用 `Cast.time_or_nil` 和 `Cast.hash_or_nil`，作用相同）：
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. 对 NOT NULL 日期赋入不是日期的文本并期望 “can't be blank” 的测试：消息现在是 “is invalid”。空值时不变。
+3. 没有 precision 的 decimal 列以 “is not a number” 拒绝 Infinity 和 NaN。
+
+datetime 列现在能读取没有秒的文本（`2026-10-05T09:00`，整分钟时浏览器发送的形式）以及只有日期的文本；0.6 对两者都存入 NULL。
+
+无法读取的已存单元格仍像以前那样读取，现在每列会在日志中记录一行 `WARN`。要在 SQLite 上找出全部，对每个 date 和 json 列各运行一条查询：
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+关闭部分更新时（`Cybertrain::Model.partial_updates = false`），`save` 也不再替换这样的单元格；在不是对象的 json 文本上写入 `store_accessor` 的键会被拒绝，而 0.6 会替换该文本。
 
 ## 从 0.5 到 0.6
 

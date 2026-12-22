@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 54a4831d9a3e2aaa3130190e6da80cbe007f3efc061ecc0801bd4695c881d5c8
+source_sha256: 15b5c6b41865358fb5b95e17508d51a0c941aa24f4065da6774ea72f7aa3319b
 ---
 # アップグレード
 
@@ -157,6 +157,32 @@ cybertrain build
 ## バージョンごとの注意点
 
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
+
+## 0.6 から 0.7 へ
+
+### 0.6 から：モデルとデータベース
+
+`date`、`datetime`、`json` のカラムが読めない値は、「is invalid」で保存を拒むようになりました（[不正な値と空の値](models.md#malformed-and-empty-values)）。0.6 は、不正な日付や時刻には NULL を、不正な JSON には `{}` を、行が持っていた値の上に保存していました。空の値（nil、`""`）の意味は変わりません。確かめること：
+
+1. 別の形式（`05/10/2026`）を送るフォームや API クライアント、date カラムへの Time の代入、datetime カラムへの Date の代入：`save` は false を返し、`save!` と `create!` は `RecordInvalid` の一種である `Cybertrain::MalformedInput` を出します。テストで見つかります。ある属性だけ 0.6 の結果を保つには、先に値を変換します（ほかの 2 つの型には `Cast.time_or_nil` と `Cast.hash_or_nil` が同じ働きをします）：
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. 日付でないテキストを渡した NOT NULL の日付に「can't be blank」を期待するテスト：メッセージは「is invalid」になりました。空の値のときは変わりません。
+3. precision のない decimal カラムは、Infinity と NaN を「is not a number」で拒みます。
+
+datetime カラムは、秒のないテキスト（`2026-10-05T09:00`。ちょうどの分のときにブラウザーが送る形）と日付だけのテキストを読むようになりました。0.6 はどちらにも NULL を保存していました。
+
+読めない保存済みのセルは、これまでと同じように読まれ、カラムごとに 1 回 `WARN` の行がログに出るようになりました。SQLite ですべて見つけるには、date と json のカラムごとに問い合わせます：
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+部分更新を切っていても（`Cybertrain::Model.partial_updates = false`）、`save` はそのようなセルを置き換えなくなりました。オブジェクトでない json テキストの上に `store_accessor` のキーを書くことは拒まれます。0.6 はテキストを置き換えていました。
 
 ## 0.5 から 0.6 へ
 

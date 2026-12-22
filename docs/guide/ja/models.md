@@ -1,6 +1,6 @@
 ---
 description: "scaffold の先の CyberTrain のモデル。マイグレーション、カラム型、クエリ、バリデーション、変更の追跡、暗号化カラム、ページング、トランザクション、MySQL。"
-source_sha256: 434ba5e5720f2b42a26f233ae26938dadaff43d538772b46b3e2dd08d4e1af6e
+source_sha256: ed798b759cada8b0bc2b406e2849ccd461dd248c907a7e3d7c3a75442ce518e2
 ---
 # モデルとデータベース
 
@@ -139,7 +139,7 @@ Cybertrain::Cast.int(event.meta["attempts"])   # => 2
 Cybertrain::Cast.array(event.meta["tags"])     # => ["a", "b"]
 ```
 
-正しい JSON でないテキストを代入すると `{}` になります。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
+JSON のオブジェクトでないテキストを代入すると、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。json カラムへの `where` は `ArgumentError` を出し、`pluck` は保存されたテキストを返します。
 
 ルートがオブジェクトでない保存値（Rails や手で書かれた `[1, 2]`、`"x"`、`3`）は、Hash の reader では `{}` と読まれます。Rails はその Array やスカラーを返します。そのカラムは保存されたままに残り、レコードを保存するとそのテキストが書き戻されます。`meta_before_type_cast` はルートが何であれ保存されたテキストを返し（NULL なら nil）、`Cybertrain::Cast.json_value` はそれを中身の値に解析します：
 
@@ -170,7 +170,29 @@ done
 
 ### 日付
 
-`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外（や空）は nil として読み戻されます。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+`date` カラムは `Date`（`Date.new(2026, 10, 5)`）で、`2026-10-05` として保存されます。`where(day: date)` はそのテキストでバインドします。代入するテキストは `YYYY-MM-DD` でなければならず、それ以外は nil として読み戻され、保存が拒まれます（[不正な値と空の値](#malformed-and-empty-values)）。NOT NULL の日付カラムには存在のバリデーションが生成されるので、データベースが行を拒む代わりに、`save` が「can't be blank」付きで false を返します。デフォルトのあるカラムはそのデフォルトから始まります。`Cybertrain::Cast.date_or_nil(params[:from])` は日付のパラメーターを同じように読みます。
+
+### 不正な値と空の値
+
+渡されたのに読めない値は、値がないこととは違います。`date`、`datetime`、`json` のカラムでは、`new`、`update`、`write_attribute` がこの 2 つを区別します：
+
+| 代入した値 | NULL を許すカラム | NOT NULL のカラム |
+| --- | --- | --- |
+| nil、`""`、空白だけ | nil。NULL として保存 | json：`{}`。date：「can't be blank」。datetime：nil で、バリデーションがなければデータベースが拒む |
+| 型が読めない値（`"2026-02-30"`、`"{"`、`"[1]"`） | `save` が「is invalid」付きで false を返す | 同じ |
+
+行は元の値のままです。datetime は、`datetime-local` と `date` の入力欄が送る `2026-10-05T09:00` と `2026-10-05` も読みます。precision のない decimal カラムは、Infinity と NaN に「is not a number」を返します。`save!` は `RecordInvalid` の一種である `Cybertrain::MalformedInput` を出します。アクションがこれを rescue しなければ、応答は 500 ではなく 400 です。
+
+バリデーションを通らない書き込み（`update_columns`、`update_all`、一括書き込み、`save(validate: false)`）は、そのような値に NULL か `{}` を保存します。不正な値を代入したあとに属性を空にするには、`update` か `write_attribute` を使ってください。素の writer に nil や `{}` を渡しても、エラーは残ります。
+
+保存されているセルが読めない場合（ほかのプログラムが書いたもの）、例外は出ません。reader は nil、NOT NULL の日付なら 1970-01-01、json なら `{}` を返します。ログにはカラムごとに 1 行の `WARN` が、カラム名と最初に見つかった行の id 付きで出ます。値が代わりのものかどうかは、レコードに聞けます：
+
+```ruby
+event.held_on                             # => 1970-01-01
+event.unreadable_attribute?(:held_on)     # => true: the cell holds something else
+```
+
+ほかの属性を変えて `save` しても、そのセルは元のままです。直すには値を代入します。NULL を許すカラムを空にするには `update_columns(held_on: nil)` を使います。オブジェクトでない json テキストの上に `store_accessor` のキーが書かれることはなく、保存が拒まれます。
 
 ### 時刻のパース
 

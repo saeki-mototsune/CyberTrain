@@ -279,6 +279,50 @@ between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
+## From 0.6 to 0.7
+
+### From 0.6: models and the database
+
+A value a `date`, `datetime` or `json` column cannot read now refuses the
+save with "is invalid"
+([Malformed and empty values](models.md#malformed-and-empty-values)). 0.6
+stored NULL for a malformed date or time and `{}` for malformed JSON, over
+the value the row held. Blank values (nil, `""`) mean what they meant. What
+to look for:
+
+1. Forms and API clients that send another format (`05/10/2026`), a Time
+   assigned to a date column or a Date to a datetime column: `save` now
+   returns false, and `save!` and `create!` raise `Cybertrain::MalformedInput`,
+   a `RecordInvalid`. Your tests find these. To keep 0.6's result for one
+   attribute, cast the value first (`Cast.time_or_nil` and `Cast.hash_or_nil`
+   do the same for the other two types):
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. Tests that expect "can't be blank" for a NOT NULL date given text that is
+   not a date: the message is now "is invalid". For a blank value it is
+   unchanged.
+3. A decimal column without a precision refuses Infinity and NaN with
+   "is not a number".
+
+A datetime column now reads text without seconds (`2026-10-05T09:00`, what a
+browser sends for a whole minute) and a bare date; 0.6 stored NULL for both.
+
+Stored cells that cannot be read are read as before, and now logged once per
+column as a `WARN` line. To find them all, on SQLite, with a query for each
+date and json column:
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+`save` no longer replaces such a cell when partial updates are off
+(`Cybertrain::Model.partial_updates = false`), and writing a `store_accessor`
+key over json text that is not an object is refused; 0.6 replaced the text.
+
 ## From 0.5 to 0.6
 
 ### From 0.5: models and the database

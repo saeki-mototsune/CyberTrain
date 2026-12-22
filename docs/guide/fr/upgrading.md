@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 54a4831d9a3e2aaa3130190e6da80cbe007f3efc061ecc0801bd4695c881d5c8
+source_sha256: 15b5c6b41865358fb5b95e17508d51a0c941aa24f4065da6774ea72f7aa3319b
 ---
 # Mise à jour
 
@@ -180,6 +180,53 @@ Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compa
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
+
+## De 0.6 à 0.7
+
+### Depuis 0.6&nbsp;: modèles et base de données
+
+Une valeur qu’une colonne `date`, `datetime` ou `json` ne sait pas lire fait
+désormais refuser l’enregistrement avec «&nbsp;is invalid&nbsp;»
+([Valeurs malformées et valeurs vides](models.md#malformed-and-empty-values)).
+0.6 stockait NULL pour une date ou une heure malformée et `{}` pour du JSON
+malformé, par-dessus la valeur de la ligne. Les valeurs vides (nil, `""`)
+gardent leur sens. À vérifier&nbsp;:
+
+1. Les formulaires et clients d’API qui envoient un autre format
+   (`05/10/2026`), une Time affectée à une colonne date ou une Date à une
+   colonne datetime&nbsp;: `save` renvoie désormais false, et `save!` et
+   `create!` lèvent `Cybertrain::MalformedInput`, une `RecordInvalid`. Vos
+   tests les trouvent. Pour garder le résultat de 0.6 sur un attribut,
+   convertissez d’abord la valeur (`Cast.time_or_nil` et `Cast.hash_or_nil`
+   font de même pour les deux autres types)&nbsp;:
+
+   ```ruby
+   event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))   # nil for text that is no date
+   ```
+2. Les tests qui attendent «&nbsp;can't be blank&nbsp;» pour une date NOT NULL
+   ayant reçu un texte qui n’est pas une date&nbsp;: le message est désormais
+   «&nbsp;is invalid&nbsp;». Pour une valeur vide, il ne change pas.
+3. Une colonne decimal sans précision refuse Infinity et NaN avec «&nbsp;is not
+   a number&nbsp;».
+
+Une colonne datetime lit désormais un texte sans secondes (`2026-10-05T09:00`,
+ce qu’un navigateur envoie pour une minute entière) et une date seule&nbsp;;
+0.6 stockait NULL pour les deux.
+
+Les cellules stockées illisibles se lisent comme avant, et sont désormais
+journalisées une fois par colonne sur une ligne `WARN`. Pour les trouver
+toutes, sur SQLite, une requête par colonne date et json&nbsp;:
+
+```sql
+SELECT id, held_on FROM events
+WHERE held_on IS NOT NULL AND held_on <> '' AND date(held_on) IS NOT held_on;
+SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
+```
+
+`save` ne remplace plus une telle cellule quand les mises à jour partielles
+sont désactivées (`Cybertrain::Model.partial_updates = false`), et écrire une
+clé `store_accessor` par-dessus un texte json qui n’est pas un objet est
+refusé&nbsp;; 0.6 remplaçait le texte.
 
 ## De 0.5 à 0.6
 
