@@ -141,6 +141,15 @@ module Cybertrain
       nil
     end
 
+    # Where the subsystem keeps the file stored under `key`, for a signed
+    # file URL whose store is this feature's name (FileUrl, D195): with
+    # cybertrain/storage, the disk service's path. "" when there is none.
+    # @param key [String]
+    # @return [String]
+    def stored_file_path(key)
+      ""
+    end
+
     # Answers a controller's rate_limit callback (Controller#run_one, for
     # a callback whose limit_id is not -1): with cybertrain/rate_limit,
     # counts the request and answers for the action past the limit.
@@ -444,6 +453,21 @@ module Cybertrain
         i += 1
       end
       out
+    end
+
+    # The file `key` of the feature named `store` (Feature#stored_file_path);
+    # "" when it has none or is not loaded.
+    # @param store [String]
+    # @param key [String]
+    # @return [String]
+    def self.stored_file_path(store, key)
+      i = 0
+      while i < ALL.size
+        return ALL[i].stored_file_path(key) if ALL[i].feature_name == store
+
+        i += 1
+      end
+      ""
     end
 
     # A rate_limit callback of `controller` (Controller#run_one).

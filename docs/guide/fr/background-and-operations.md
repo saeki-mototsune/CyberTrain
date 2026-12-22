@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 26ae6e380023f631283bcaaffe46711c4ac83d6b84d25d8653da6be1a4330706
+source_sha256: 414b92af41c0febf6530274353cf7c3ea91e09fde501b885d58241356735895a
 ---
 # Tâches de fond et exploitation
 
@@ -740,7 +740,10 @@ Une application avec des envois de fichiers garde aussi
 leurs octets sous sa racine d’envoi (`upload_root`, `storage/uploads/` par
 défaut)&nbsp;: sauvegardez ce répertoire et restaurez-le en même temps que la
 base de données, sinon les enregistrements restaurés pointent vers des fichiers
-absents ([Ajouter une image de couverture](advanced-tutorial.md#attachments)).
+absents ([Ajouter une image de couverture](advanced-tutorial.md#attachments)). Pour
+[`BlobStore.purge_orphans`](advanced-tutorial.md#files-no-record-refers-to), les
+fichiers envoyés après la sauvegarde restaurée ne sont désignés par aucun
+enregistrement&nbsp;: restaurez les deux avant sa prochaine exécution.
 
 **Sauvegardes.** `./<app> db backup PATH` écrit une copie cohérente de la base
 de données configurée (`CYBERTRAIN_DATABASE`) pendant que le serveur continue de

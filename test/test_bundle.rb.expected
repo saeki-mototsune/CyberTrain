@@ -17,4 +17,4 @@ ok   CYBERTRAIN_TEST_DATABASE takes a file path only: :memory: and file: URIs ar
 ok   config/app.rb's configure blocks run exactly once under cybertrain test
 ok   the shell's mail, SSL, host, log format and telemetry variables do not reach the tests; uploads go to an emptied tmp/test_uploads
 ok   every test starts in the configured time zone
-19 tests, 139 assertions, 0 failures
+19 tests, 142 assertions, 0 failures

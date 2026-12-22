@@ -29,6 +29,7 @@ require "cybertrain/assets"
 require "cybertrain/i18n"
 require "cybertrain/blob_store"
 require "cybertrain/clock"
+require "cybertrain/file_url"
 require "cybertrain/logger"
 require "cybertrain/params"
 require "cybertrain/views"
@@ -70,7 +71,7 @@ module Cybertrain
       Request.trusted_proxy = config.trusted_proxy
       Request.trusted_proxies = config.trusted_proxies
       ParameterFilter.names = config.filter_parameters
-      ParameterFilter.path_prefixes = config.filter_path_prefixes
+      ParameterFilter.path_prefixes = masked_path_prefixes(config)
       Response.default_permissions_policy = config.permissions_policy
       # The level and the format (validation_error has refused unknown ones).
       apply_logging(config)
@@ -85,6 +86,18 @@ module Cybertrain
       apply_zone(config)
       @applied += 1
       nil
+    end
+
+    # Config#filter_path_prefixes, and with a files origin the signed file
+    # URLs' too: a token in the log would open the file until it expires.
+    # @param config [Config]
+    # @return [Array<String>]
+    # @api private
+    def self.masked_path_prefixes(config)
+      prefixes = config.filter_path_prefixes
+      return prefixes if config.files_origin.empty?
+
+      prefixes + [FileUrl::PATH_PREFIX]
     end
 
     # Installs the log level on Cybertrain.logger (`:none` as `:error`: no

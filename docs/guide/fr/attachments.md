@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: 0019042d938cbbd4be2de35c156d0599edec4504440d6b98b3e0ecac153635c8
+source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
 ---
 # Fichiers attachés et texte riche
 
@@ -99,7 +99,7 @@ fichiers.
   octets sont une image PNG, JPEG, GIF ou WebP, avec `nosniff` et une
   Content-Security-Policy en bac à sable, comme l’envoie `send_blob`.
 - Un fichier que l’application envoie elle-même (ces chemins, celui d’une
-  variante et `send_blob`) porte un `ETag` fort et `Accept-Ranges: bytes`. Une
+  variante, `send_blob` et les URL signées d’une [origine dédiée aux fichiers](#files-on-an-origin-of-their-own)) porte un `ETag` fort et `Accept-Ranges: bytes`. Une
   requête dont le `If-None-Match` contient ce tag reçoit une `304`&nbsp;; un
   GET avec un `Range` d’une seule plage d’octets reçoit une `206` avec ces
   octets, si bien qu’un navigateur peut se déplacer dans une vidéo et qu’un
@@ -135,7 +135,9 @@ fichiers.
   `blob_id`&nbsp;; celle que Rails a créée reste.
 - [`cybertrain generate attachment`](advanced-tutorial.md#attachments)
   reste&nbsp;: il écrit cinq colonnes sur la table du modèle et du code que
-  l’application possède.
+  l’application possède. `Cybertrain::BlobStore.purge_orphans` supprime les
+  fichiers que ses enregistrements ne désignent plus ([Les fichiers
+  qu’aucun enregistrement ne désigne](advanced-tutorial.md#files-no-record-refers-to)).
 
 ## Variantes d’images
 
@@ -261,6 +263,93 @@ Avec les envois directs activés, le JavaScript `@rails/activestorage` de Rails 
 - Avec `S3Service`, le navigateur fait un PUT vers le bucket avec une URL présignée (valable `url_expires_in:`) qui signe la longueur, le MD5 et le type&nbsp;: le bucket n’accepte que ces octets. Le bucket a besoin d’une règle CORS qui autorise le PUT depuis l’origine de l’application avec les en-têtes `Content-Type` et `Content-MD5`.
 - `params.attachable(:avatar)` répond le fichier envoyé, ou un fichier qui désigne le blob par l’id signé envoyé par le formulaire&nbsp;; l’enregistrement l’attache sans copier les octets. Un id signé qui ne se vérifie pas lève `Cybertrain::Storage::Error` à l’enregistrement. Renvoyé tel quel (un formulaire d’édition), le blob déjà attaché reste.
 - Les points d’accès sont désactivés par défaut, contrairement à Rails où la route existe toujours&nbsp;: une fois activés, quiconque peut ouvrir un formulaire peut créer des blobs. Un blob dont le formulaire n’est jamais envoyé reste non attaché jusqu’à sa suppression ([Fichiers attachés](#attached-files) montre `Cybertrain::Storage.purge_unattached`).
+
+## Une origine dédiée aux fichiers
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.files_origin = "https://files.example-usercontent.com" if c.production?
+end
+```
+
+Les fichiers envoyés par les utilisateurs peuvent être servis depuis un second
+nom d’hôte de la même application. Un navigateur sépare les origines&nbsp;: un
+fichier qu’on parviendrait à faire exécuter comme une page n’y trouverait ni
+cookie de session ni page de l’application. Donnez à `c.files_origin`, ou à
+`CYBERTRAIN_FILES_ORIGIN`, la valeur `https://host` ou
+`https://host:port`&nbsp;; sans cela, rien ne change.
+
+- `url_for(user.avatar)` et les URL des variantes restent les mêmes, sur
+  l’origine de l’application. L’application y répond par une 302 vers
+  `<origine des fichiers>/rails/active_storage/disk/<jeton>/<nom du fichier>`,
+  une URL signée pour ce fichier et valable cinq minutes&nbsp;; expirée ou
+  modifiée, elle donne une 404. D’ici là, elle ouvre le fichier à quiconque la
+  détient. Les chemins `/proxy/` envoient toujours les octets depuis
+  l’application.
+- Sur le nom d’hôte des fichiers, l’application répond aux GET et HEAD de ces
+  URL et du chemin de santé, et par une 404 à tout le reste&nbsp;: pas de
+  pages, pas de fichiers statiques, pas de session. Les URL signées ne
+  répondent sur aucun autre nom d’hôte. Le journal des requêtes écrit leur
+  jeton `[FILTERED]`.
+- Le fichier a les mêmes en-têtes que sans cette origine&nbsp;: son type est
+  déterminé par ses octets, seuls un PNG, un JPEG, un GIF ou un WebP sont
+  affichés en ligne, avec `nosniff` et une Content-Security-Policy de bac à
+  sable.
+- `<img>` et les liens fonctionnent tels quels dans les pages de
+  l’application. Une application qui a sa propre
+  [Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)
+  ajoute l’origine à `img-src` (`p.img_src :self,
+  "https://files.example-usercontent.com"`). Aucun en-tête CORS n’est envoyé,
+  donc un script de la page ne peut pas lire le fichier.
+- Les fichiers d’un bucket compatible S3 viennent déjà de l’origine du bucket,
+  et un envoi direct est toujours un PUT vers l’application&nbsp;: ni l’un ni
+  l’autre n’utilise ce réglage.
+
+La pièce jointe à cinq colonnes de
+[`cybertrain generate attachment`](advanced-tutorial.md#attachments) envoie son
+fichier avec `send_blob`. Pour la servir depuis l’origine des fichiers,
+remplacez cet appel par `redirect_to_blob`&nbsp;:
+
+```ruby
+# app/controllers/articles_controller.rb
+def cover
+  redirect_to_blob @article.cover_key, filename: @article.cover_filename, content_type: @article.cover_content_type
+end
+```
+
+L’action décide toujours qui peut voir le fichier, puis redirige vers une URL
+signée. Sans `files_origin`, elle envoie le fichier elle-même, comme
+`send_blob`, et une clé sans fichier donne une 404 dans les deux cas&nbsp;:
+l’appel fonctionne donc aussi en développement.
+
+Pour le déploiement, faites pointer le second nom d’hôte vers le même serveur,
+avec un certificat à lui, et transmettez ses requêtes à l’application sans
+modifier l’en-tête `Host`&nbsp;:
+
+```text
+# Caddyfile
+app.example.com, files.example-usercontent.com {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+- Utilisez un domaine enregistré à part de celui de l’application
+  (`example-usercontent.com`), pas un de ses sous-domaines&nbsp;: un
+  sous-domaine est une autre origine, mais le même site, et une page y peut
+  poser des cookies pour le domaine parent.
+- L’application lit le nom d’hôte dans `Host` seulement, jamais dans
+  `X-Forwarded-Host`&nbsp;; Caddy le conserve, nginx demande
+  `proxy_set_header Host $host`. Si le proxy sert lui-même `public/`, ne le
+  faites pas pour le nom d’hôte des fichiers.
+- `CYBERTRAIN_HOSTS` n’a pas à citer le nom d’hôte des fichiers, et ne doit
+  pas le faire&nbsp;: le démarrage refuse une origine sur un des noms d’hôte de
+  l’application. Avec `force_ssl`, l’origine doit être en `https`, et les
+  requêtes http qu’elle reçoit sont redirigées comme les autres.
+- Pour l’essayer en développement, définissez
+  `CYBERTRAIN_FILES_ORIGIN=http://127.0.0.1:3000` et ouvrez l’application à
+  `http://localhost:3000`. `cybertrain test` le laisse vide sauf si
+  `config/app.rb` l’affecte.
 
 ## Texte enrichi
 
