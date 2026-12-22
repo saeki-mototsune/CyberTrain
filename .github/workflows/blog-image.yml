@@ -58,6 +58,13 @@ on:
         type: string
         required: false
         default: ""
+      # The Gate workflow's label-blog-image job (the label `ci:images`)
+      # calls this file on a pull request whose files do not ask for it.
+      always:
+        description: "On a pull request, build whatever it changed"
+        type: boolean
+        required: false
+        default: false
     outputs:
       image_id:
         description: "ID (docker image inspect) of the tested image saved in the artifact; empty without `artifact`"
@@ -69,19 +76,21 @@ permissions:
   contents: read
 
 concurrency:
-  group: blog-image-${{ github.ref }}
+  # The label's build is apart: a run of this file's own that its `changes`
+  # job ends without a build must not cancel it.
+  group: blog-image-${{ inputs.always && 'label-' || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Whether a pull request needs the image: not when the files `paths` names
-  # changed in their comments alone (script/code-changes). Every other event
-  # builds it.
+  # changed in their comments alone (script/code-changes). Every other event,
+  # and a call with `always`, builds it.
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
-      image: ${{ github.event_name != 'pull_request' || steps.decide.outputs.run == 'true' }}
+      image: ${{ github.event_name != 'pull_request' || inputs.always || steps.decide.outputs.run == 'true' }}
     steps:
       # Two commits: the merge commit and its parent on the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

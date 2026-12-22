@@ -127,6 +127,23 @@ test "a boot logs its mail warning in the configured format" do
   assert_includes log, "\"level\":\"WARN\",\"tags\":[],\"message\":\"mail_delivery_method is :test outside the test environment"
 end
 
+test "a boot warns that a leftover CYBERTRAIN_SENTRY_DSN is not read, without its value" do
+  Cybertrain::Test.after_this_case(-> { ENV.delete("CYBERTRAIN_SENTRY_DSN") })
+  c = config_b
+  c.env = "development"
+  c.telemetry_dsn = ""
+  # Logged before the configured level applies: no level hides it.
+  c.log_level = :none
+  ENV["CYBERTRAIN_SENTRY_DSN"] = "https://keepthisquiet@h/1"
+  app = app_for(c)
+  log = capture_log { app.boot }
+  app.shutdown
+  Cybertrain::Runtime.reset!
+  assert_includes log, "CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: " \
+                       "rename it to CYBERTRAIN_TELEMETRY_DSN"
+  assert_not_includes log, "keepthisquiet"
+end
+
 test "Runtime.reset! restores every default" do
   app_for(config_a).boot.shutdown
   refute PRISTINE == Cybertrain::Runtime.describe

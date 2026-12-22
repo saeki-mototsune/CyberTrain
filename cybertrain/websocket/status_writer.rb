@@ -33,6 +33,16 @@ module Cybertrain
       def status_withdraw(process)
         0
       end
+
+      # Deletes the row of one feed if `process` wrote it
+      # ({WebSocket.unsubscribe} removed the feed).
+      # @param name [String] the subscription's name
+      # @param process [String] "<hostname>:<pid>"
+      # @return [Integer] how many rows it deleted
+      # @api public
+      def status_forget(name, process)
+        0
+      end
     end
 
     # The registered writers: a constant, rooted for the collector (NOTES

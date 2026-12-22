@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 5d904840f0d3622514a818f541d4d1da10763af061b5647e0b67ac84797cce9a
+source_sha256: f19cb9b325cc28c93f6a9a8d1ab5705f92e974d6bbb562a0735731cedc7fd521
 ---
 # アプリをテストする
 
@@ -445,7 +445,53 @@ class SignupHookTest < ActiveSupport::TestCase
 end
 ```
 
-`HttpReceiver.new` は用意する `status:`、`headers:`、`body:`、`chunked:`、`gzip:`（本文を gzip でエンコードし、`Content-Encoding: gzip` を付けて送ります）を取ります（`respond_with` でリクエストの間に変えられます）。リクエストは `ReceivedRequest` として返ります（`http_method`、`http_target`、`http_path`、小文字の名前の `http_headers`、`http_header(name)`、chunked の本文をデコードした `http_body`）。`SmtpReceiver` は 220、EHLO（`eight_bit_mime: false` でなければ 8BITMIME 付き、`auth: true` で AUTH PLAIN 付き）、MAIL、RCPT、DATA、QUIT を演じます。`reject:` は `:greeting`、`:ehlo`、`:mail`、`:rcpt`、`:data`、`:message` のどれでも、指定した返事で失敗させます。`ReceivedMessage` には `envelope_from`、`envelope_recipients`、`message_data`（ドットスタッフィングを戻したもの）、`message_header(name)`、`message_body`、コマンドの `transcript` があり、HTML のメッセージなら `message_parts` が `"subject"`、`"text"`、`"html"` にデコードします。どちらも `max:` で増やさない限り 1 つの接続を受け付けます（`received_requests` / `received_messages` がすべてを返します）。待ちにはすべて上限があります：受信者は接続がないまま `accept_window:`（10 秒）が過ぎるとあきらめ、黙ったクライアントは `read_timeout:`（5 秒）で切り、`stop`（2 回呼んでも安全）はスレッドを終わらせてポートを閉じるので、受信者があとのテストの接続を取ることはありません。テストの外で（ファイルの先頭で）起動した受信者は、自動では止められません。
+`HttpReceiver.new` は用意する `status:`、`headers:`、`body:`、`chunked:`、`gzip:`（本文を gzip でエンコードし、`Content-Encoding: gzip` を付けて送ります）を取ります（`respond_with` でリクエストの間に変えられます）。リクエストは `ReceivedRequest` として返ります（`http_method`、`http_target`、`http_path`、小文字の名前の `http_headers`、`http_header(name)`、chunked の本文をデコードした `http_body`）。`SmtpReceiver` は 220、EHLO（`eight_bit_mime: false` でなければ 8BITMIME 付き、`auth: true` で AUTH PLAIN 付き）、MAIL、RCPT、DATA、QUIT を演じます。`reject:` は `:greeting`、`:ehlo`、`:mail`、`:rcpt`、`:data`、`:message` のどれでも、指定した返事で失敗させます。`ReceivedMessage` には `envelope_from`、`envelope_recipients`、`message_data`（ドットスタッフィングを戻したもの）、`message_header(name)`、`message_body`、コマンドの `transcript` があり、HTML のメッセージなら `message_parts` が `"subject"`、`"text"`、`"html"` にデコードします。クライアントが 1 つの接続で複数のメールを送ると、1 通ごとに `ReceivedMessage` が 1 つでき（MAIL ごとに 1 つ始まり、拒否された配送も含みます）、接続が終わったときにまとめて記録されます。どちらも `max:` で増やさない限り 1 つの接続を受け付けます（`received_requests` / `received_messages` がすべてを返します）。待ちにはすべて上限があります：受信者は接続がないまま `accept_window:`（10 秒）が過ぎるとあきらめ、黙ったクライアントは `read_timeout:`（5 秒）で切り、`stop`（2 回呼んでも安全）はスレッドを終わらせてポートを閉じるので、受信者があとのテストの接続を取ることはありません。テストの外で（ファイルの先頭で）起動した受信者は、自動では止められません。
+
+`HttpReceiver.new(keep_alive: true)` は、同じ接続で続くリクエストにも応答します。[`keep_alive: true` のクライアント](external-services.md#outbound-http)を使うコードのテストに使います。`max:` が数えるのは接続のままなので、待つリクエストの数を指定してください（`received_requests(2)`）。`http_connection`（最初の接続が 1）が同じ 2 つのリクエストは、1 つの接続を共有しています。保たれた接続は、リクエストのないまま `read_timeout:` が過ぎたとき、または用意した `headers:` に `"Connection" => "close"` がある応答のあとに終わります。受信者が一度に扱う接続は 1 つです。別のクライアントが待っていれば、`max:` の最後の接続でない限り、空いている接続を閉じます。
+
+TLS で受け取るには、テストファイルで `cybertrain/test/tls` を読み込み、`start` に `tls:` を渡します。`"tls"` は https の URL（下の `WebSocketReceiver` なら `wss`）と TLS 上の SMTP、`"starttls"` は TLS に切り替え、それまではメールを受け付けない `SmtpReceiver` です：
+
+```ruby test/integration/tls_hook_test.rb
+require "test_helper"
+require "cybertrain/test/http_receiver"
+require "cybertrain/test/smtp_receiver"
+require "cybertrain/test/tls"
+
+class TlsHookTest < ActiveSupport::TestCase
+  setup do
+    Cybertrain.config.http_allow_private = true
+  end
+
+  teardown do
+    Cybertrain.config.http_allow_private = false
+    Cybertrain.config.mail_delivery_method = :test
+  end
+
+  test "the webhook goes over https" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls")
+    SignupHook.post(hook.url("/hooks/signup"), "ann@example.com")   # https://127.0.0.1:<port>/hooks/signup
+    assert_equal "/hooks/signup", hook.received_request.http_target
+  end
+
+  test "the mail is sent after STARTTLS" do
+    Cybertrain.config.mail_delivery_method = :smtp
+    smtp = Cybertrain::Test::SmtpReceiver.new
+    port = smtp.start(tls: "starttls")
+    mailer = Cybertrain::Mailer.new(host: "localhost", port: port, tls: "starttls", from: "app@example.com")
+    mailer.deliver(to: "ann@example.org", subject: "Hi", body: "Hello\n")
+    assert_equal ["EHLO localhost", "STARTTLS", "EHLO localhost"], smtp.received_message.transcript.first(3)
+  end
+
+  test "a certificate for another host is refused" do
+    hook = Cybertrain::Test::HttpReceiver.new
+    hook.start(tls: "tls", certificate: :wrong_name)
+    assert_raises("TLSError") { Cybertrain::HttpClient.new.get(hook.url) }
+  end
+end
+```
+
+受信者はフレームワークに付属する `localhost` と `127.0.0.1` の証明書を出し、テスト対象のコードはそれをほかの証明書と同じように検証します。アプリケーション側で何かを緩める必要はありません。そのために `start` はテスト用 CA を一時ファイルに書き、`SSL_CERT_FILE` をそこへ向けます（この変数がそれまで指していたファイルの証明書も前に入れます）。そうした受信者の最後の 1 つの `stop` が変数を元に戻します。その間は、実在するホストへの接続の検証が失敗することがあります。`certificate: :wrong_name` と `certificate: :untrusted` は、クライアントが拒否すべき証明書を出します。https の URL には、これまでどおりアプリケーション自身の `require "cybertrain/net/tls"` が必要です。テストファイルがそれを読み込むことはありません。証明書の秘密鍵は公開されています。テスト用 CA をテストの外で信頼してはいけません。
 
 受信者はわざと行儀悪くふるまうこともでき、相手が応答しないときにコードがどうするかをテストできます。`respond_with(mode:)` は `:silent`（リクエストを読み、何も書きません。接続はクライアントがあきらめるかテストが終わるまで開いたままなので、クライアントの読み取りはタイムアウトします）、`:close_after_request`（応答なしで接続を閉じます）、`:close_mid_body`（ヘッダーと本文の先頭 `after_bytes:` バイトを送ってから接続を閉じます。`after_bytes: 0` はヘッダーの直後で切ります）、`:delay`（用意した応答を `delay:` 秒遅れて返します）を取ります。どの mode でも、何かを控える前にリクエストを記録するので、応答が出なかったときも `received_count` で届いたことを確かめられます：
 

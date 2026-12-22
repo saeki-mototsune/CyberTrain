@@ -42,6 +42,8 @@ def ws_outcome(&action)
     return WebsocketClientOutcome.new("blocked", e.message)
   rescue Cybertrain::WebSocket::HandshakeError => e
     return WebsocketClientOutcome.new("handshake", e.message)
+  rescue Cybertrain::WebSocket::InvalidTextError => e
+    return WebsocketClientOutcome.new("invalid text", e.message)
   rescue Cybertrain::WebSocket::ProtocolError => e
     return WebsocketClientOutcome.new("protocol", e.message)
   rescue Cybertrain::WebSocket::TooLargeError => e
@@ -92,6 +94,13 @@ def code_of(frame)
   return -1 if frame.rec_opcode != 8 || data.bytesize < 2
 
   (data.getbyte(0) << 8) | data.getbyte(1)
+end
+
+# A server's frame with FIN off: the first of a fragmented message.
+def first_fragment(opcode, data)
+  frame = Cybertrain::WebSocket::Frame.encode(opcode, data, "")
+  frame.setbyte(0, opcode)
+  frame
 end
 
 def now
@@ -366,6 +375,70 @@ test "a masked server frame is a ProtocolError" do
   refute ws.ws_open?
   assert_equal 1, frames.size
   assert_equal 1002, code_of(frames[0])
+end
+
+test "a text message that is not UTF-8 is an InvalidTextError, closed with 1007" do
+  rx = receiver_with([step("accept"), step("send_text", "caf\xe9".b), step("expect")])
+  ws = connect(rx.url("/"))
+  got = ws_outcome { ws.receive(5) }
+  frames = rx.ws_received
+  rx.stop
+  assert_equal "invalid text", got.kind
+  assert_equal "127.0.0.1:#{rx.port}: text message is not valid UTF-8", got.text
+  refute ws.ws_open?
+  assert_equal 1, frames.size
+  assert_equal 8, frames[0].rec_opcode
+  assert_equal 1007, code_of(frames[0])
+end
+
+test "a fragmented text message is checked as a whole" do
+  rest = Cybertrain::WebSocket::Frame.encode(0, "\x81\x82".b, "")
+  cut = Cybertrain::WebSocket::Frame.encode(0, "\x81".b, "")
+  rx = receiver_with([step("accept"),
+                      step("send_raw", first_fragment(1, "\xe3".b)), step("send_raw", rest),
+                      step("send_raw", first_fragment(1, "\xe3".b)), step("send_raw", cut), step("expect")])
+  ws = connect(rx.url("/"))
+  msg = ws.receive(5)
+  got = ws_outcome { ws.receive(5) }
+  frames = rx.ws_received
+  rx.stop
+  assert_equal "あ".b, msg.ws_data
+  assert_equal :text, msg.ws_opcode
+  assert_equal "invalid text", got.kind
+  assert_equal 1, frames.size
+  assert_equal 1007, code_of(frames[0])
+end
+
+test "a close reason that is not UTF-8 is answered with 1007" do
+  payload = Cybertrain::WebSocket::Frame.close_payload(1001, "\xed\xa0\x80".b)
+  rx = receiver_with([step("accept"), step("send_raw", Cybertrain::WebSocket::Frame.encode(8, payload, "")), step("expect")])
+  ws = connect(rx.url("/"))
+  got = ws_outcome { ws.receive(5) }
+  frames = rx.ws_received
+  rx.stop
+  assert_equal "invalid text", got.kind
+  assert_includes got.text, "close reason is not valid UTF-8"
+  refute ws.ws_open?
+  assert_equal 1, frames.size
+  assert_equal 1007, code_of(frames[0])
+end
+
+test "send_text refuses bytes that are not UTF-8 and keeps the connection" do
+  rx = receiver_with([step("accept"), step("echo_until_close")])
+  ws = connect(rx.url("/"))
+  got = ws_outcome { ws.send_text("\xff\xfe".b) }
+  assert_equal "argument", got.kind
+  assert_includes got.text, "valid UTF-8"
+  assert ws.ws_open?
+  # Valid UTF-8 tagged binary, as on_message hands it over, is sent.
+  ws.send_text("日本".b)
+  msg = ws.receive(5)
+  ws.close
+  frames = rx.ws_received
+  rx.stop
+  assert_equal "日本".b, msg.ws_data
+  assert_equal 2, frames.size
+  assert_equal 1, frames[0].rec_opcode
 end
 
 test "private addresses are refused unless allowed" do

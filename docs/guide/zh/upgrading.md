@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 54a4831d9a3e2aaa3130190e6da80cbe007f3efc061ecc0801bd4695c881d5c8
+source_sha256: cafde65bb493876a0ec292b289990ca66619da4bc1950ad99acb0af462912cb2
 ---
 # 升级
 
@@ -158,6 +158,30 @@ cybertrain build
 
 这一节之后的各节，按从新到旧的顺序，记录每个版本在流程之外要求的事情。每一节以它前后两个版本命名，内部按主题划分。版本说明只写在这里：各主题的指南描述框架现在的样子，上面的流程不提任何具体版本。
 
+## 从 0.6 到 0.7
+
+### 从 0.6：错误报告
+
+在 0.5.1 中，错误报告的发送器改为 spinel-telemetry，当时弃用的名字（[从 0.5.0：错误报告](#from-050-error-reports)）现在已被移除。当时就改掉它们的应用无需做任何事。查找还剩下的：
+
+```shell 终端 — 应用目录
+git grep -in sentry
+```
+
+| 0.6 | 0.7 |
+| --- | --- |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
+| `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
+| `bin/<app>.rb` 中的 `require "cybertrain/error_reporter/sentry"` | `require "cybertrain/telemetry"` |
+| `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
+| `require "cybertrain/sentry_dsn"`, `Cybertrain::SentryDsn` | `require "spinel-telemetry/dsn"`, `SpinelTelemetry::Dsn` |
+| `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver`, `Cybertrain::Test::SentryEnvelope` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver`, `Cybertrain::Test::TelemetryEnvelope` |
+| 信封的 `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
+
+- 最需要留意的是环境变量，因为没有任何东西会拒绝旧变量：只设置了 `CYBERTRAIN_SENTRY_DSN` 时，应用照常启动，但不发送任何错误报告。请在生产环境读取它的每个地方改名：部署的机密（`config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）、主机自身的环境，以及 `.env`。`git grep` 看不到后两处。
+- 在 0.7 中，当旧变量已设置而 `telemetry_dsn` 为空时，除 test 环境外，启动时会在日志中写一条警告：`CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`。日志不会写出变量的值。这条警告只保留一个次版本。
+- 在 Ruby 的名字中，只有已移除的 `require` 会使构建停止。方法和常量可以通过编译，使用它们的那一行在执行时抛出 `NoMethodError` 或 `NameError`：对 `config/app.rb` 中的 `c.sentry_dsn = ...` 来说，就是应用启动时。请直接搜索它们，不要等到出错。
+
 ## 从 0.5 到 0.6
 
 ### 从 0.5：模型与数据库
@@ -246,11 +270,11 @@ end
 
 ### 从 0.5.0：错误报告
 
-错误报告的发送器现在是 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) 库，它的名字也改称 telemetry。这是在补丁版本中加入的；0.5.0 的名字仍然可用，会在之后的次版本中移除；请在升级时改掉它们：
+错误报告的发送器现在是 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry) 库，它的名字也改称 telemetry。这是在补丁版本中加入的；0.5.0 的名字当时仍然可用，已在 0.7 中移除（[从 0.6：错误报告](#from-06-error-reports)）；请在升级时改掉它们：
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（新变量未设置时读取旧变量） |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN`（在 0.7 之前，新变量未设置时读取旧变量） |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `bin/<app>.rb` 中的 `require "cybertrain/error_reporter/sentry"` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -258,7 +282,7 @@ end
 | `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
 | 信封的 `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
-- 在部署的机密（按 `cybertrain new` 现在的写法，即 `config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）和 `.env.example` 中重命名这个变量。在改名之前，旧变量会继续发送。
+- 在部署的机密（按 `cybertrain new` 现在的写法，即 `config/deploy.yml` 的 `env: secret:` 和 `.kamal/secrets`）和 `.env.example` 中重命名这个变量。在 0.7 之前，旧变量会继续发送。
 - 即使沿用旧名字也会变化的：启动拒绝和日志行写成 `telemetry_dsn must look like ...`、`CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` 和 `error report not sent: the collector answered <status>`，发送器的 `sender_name` 是 `"telemetry"`。匹配旧文本的告警或测试要改为匹配新文本。
 - 每个应用的 `spin.lock` 都会多出一个 `[lock.spinel-telemetry]` 表，由[修改版本](#change-the-version)中的重新锁定写入。
 - 发送的内容不变：同样的信封，发往同样的端点，带同样的头。

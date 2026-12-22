@@ -79,6 +79,15 @@ module Cybertrain
         nil
       end
 
+      # Whether the service runs and accepts new parts, also when it
+      # started none ({WebSocket.start_feed}): the supervisor then runs for
+      # the parts added later. The default has none to add.
+      # @return [Boolean]
+      # @api public
+      def service_feeds_open?
+        false
+      end
+
       # What would make service_start refuse to start, found before the
       # server binds its port ({Background.boot_problem}), so serve reports
       # it as a boot failure rather than raising after the banner.
@@ -191,7 +200,8 @@ module Cybertrain
     # Starts every registered service, in registration order, unless
     # {Config#worker} is off (`CYBERTRAIN_WORKER=0`: the process that runs
     # the background work is another one), and the feed supervisor
-    # ({Background.supervise!}) when a service with feeds started.
+    # ({Background.supervise!}) when a service with feeds started or can
+    # be given feeds later ({Service#service_feeds_open?}).
     # @param config [Config]
     # @return [Integer] how many services' service_start returned true
     # @api public
@@ -204,7 +214,7 @@ module Cybertrain
         started += 1 if SERVICES[i].service_start(config)
         i += 1
       end
-      supervise!(config) if started > 0 && !feed_names.empty?
+      supervise!(config) if (started > 0 && !feed_names.empty?) || feeds_open?
       started
     end
 
@@ -224,8 +234,21 @@ module Cybertrain
         started += 1 if SERVICES[i].service_start_only(config, names)
         i += 1
       end
-      supervise!(config) if started > 0 && !feed_names.empty?
+      supervise!(config) if (started > 0 && !feed_names.empty?) || feeds_open?
       started
+    end
+
+    # Whether a registered service is {Service#service_feeds_open?}.
+    # @return [Boolean]
+    # @api private
+    def self.feeds_open?
+      i = 0
+      while i < SERVICES.size
+        return true if SERVICES[i].service_feeds_open?
+
+        i += 1
+      end
+      false
     end
 
     # Every registered service's {Service#service_feed_names}, in order.

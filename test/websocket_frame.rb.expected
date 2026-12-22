@@ -19,8 +19,14 @@ ok   check_header allows a control frame while assembling
 ok   the assembler joins fragments
 ok   the assembler handles an unfragmented binary message
 ok   the assembler enforces max_message across fragments
+ok   valid_text? accepts the ends of every UTF-8 range, whatever the tag
+ok   valid_text? refuses what is not UTF-8
+ok   valid_text? looks at every byte of a 1 MiB message
+ok   the assembler checks a text message once it is complete
+ok   a binary message is never checked
+ok   check_close checks the code, then the reason
 ok   close payloads
 ok   close codes a peer may not send are refused
 ok   error classes nest under WebSocket::Error
 ok   Message holds opcode and data
-25 tests, 127 assertions, 0 failures
+31 tests, 187 assertions, 0 failures

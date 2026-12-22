@@ -428,6 +428,9 @@ writing another copy into a test:
 - `spinel_http.rb`: `SpinelHttpDir.path`, the spinel-http checkout
   `spin.lock` pins, for a test that starts a CRuby of its own on the
   framework.
+- `tls_test_ca.rb`: `TlsTestCa`, a test CA and server certificates (one for
+  `localhost`, one for another name, one from an untrusted CA), for a test
+  that runs a TLS server inside its program.
 
 ### The example application
 
@@ -724,8 +727,11 @@ blank second line) and leaves merge, revert, fixup! and squash! commits alone.
    documentation alone (`e2e` in the same script has the rule); `main` runs
    all of them after every merge that needs compiling. Add the label
    `ci:macos` to run macOS anyway, or `ci:e2e` to run the end-to-end legs
-   anyway, even for a change that needs no compiling (a label is read when
-   CI starts: push, or close and reopen).
+   anyway, even for a change that needs no compiling. Add `ci:images` to
+   build and smoke-test the Playground and Blog images, without pushing
+   them, when the change does not start their own workflows; the Gate
+   workflow then builds them, so it takes as long as they do. (A label is
+   read when the workflow starts: push, or close and reopen.)
    A file whose change is in comments alone counts as unchanged on a pull
    request, for CI and for the image workflows, so one that only rewrites
    comments compiles nothing ([script/code-changes](script/code-changes)
@@ -950,9 +956,8 @@ the `spinel-telemetry` line and `rm spin.lock && spin lock`), and the same
 temporary `path` dependency for working on both. Its own tests (the DSN,
 the envelope, the client) are spinel-telemetry's; this repository keeps
 `test/telemetry.rb`, which tests the adapter (`cybertrain/telemetry.rb`)
-against `Test::TelemetryReceiver`, and `test/telemetry_compat.rb`, which
-tests the 0.5 names kept as deprecated aliases. Scripts that load it under
-CRuby find its checkout with
+against `Test::TelemetryReceiver`. Scripts that load it under CRuby find
+its checkout with
 `ruby script/spin_package_path.rb spinel-telemetry`.
 
 ## Releasing

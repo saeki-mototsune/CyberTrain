@@ -809,7 +809,7 @@ module Cybertrain
 
     # The DSN error reports are sent to (a collector project that takes
     # envelopes: GlitchTip, for one), from `CYBERTRAIN_TELEMETRY_DSN`, else
-    # the deprecated `CYBERTRAIN_SENTRY_DSN`, else `""` (nothing is sent):
+    # `""` (nothing is sent):
     # `https://<public key>@<host>[:<port>][/<path>]/<project id>`
     # (SpinelTelemetry::Dsn). One that does not parse stops the boot
     # ({#reporting_error}), which names the reason and never the key.
@@ -836,21 +836,6 @@ module Cybertrain
     def telemetry_dsn_unless_given(value)
       @telemetry_dsn = value unless @telemetry_dsn_given
       nil
-    end
-
-    # @deprecated Since 0.5.1: {#telemetry_dsn}.
-    # @return [String]
-    # @api public
-    def sentry_dsn
-      @telemetry_dsn
-    end
-
-    # @deprecated Since 0.5.1: {#telemetry_dsn=}.
-    # @param value [String]
-    # @api public
-    def sentry_dsn=(value)
-      @telemetry_dsn = value
-      @telemetry_dsn_given = true
     end
 
     # The share of error reports the telemetry sender sends (a client-side
@@ -1582,10 +1567,9 @@ module Cybertrain
       @mail_delivery_method_given = false
       # Error reporting. The DSN is stripped like the encryption key (a
       # .env line's newline), not counted as given (so `cybertrain test`
-      # sends no report to a collector the shell exported); the 0.5 name
-      # is read when the new one is unset. The rate is stripped too, and
-      # its text kept for reporting_error's message.
-      @telemetry_dsn = Config.env_or("CYBERTRAIN_TELEMETRY_DSN", Config.env_or("CYBERTRAIN_SENTRY_DSN", "")).strip
+      # sends no report to a collector the shell exported). The rate is
+      # stripped too, and its text kept for reporting_error's message.
+      @telemetry_dsn = Config.env_or("CYBERTRAIN_TELEMETRY_DSN", "").strip
       @telemetry_dsn_given = false
       @error_sample_rate_text = Config.env_or("CYBERTRAIN_ERROR_SAMPLE_RATE", "").strip
       @error_sample_rate = Config.default_error_sample_rate(@error_sample_rate_text)

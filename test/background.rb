@@ -474,4 +474,127 @@ test "a feeds process gives up when a feed dies after feed_restart_limit restart
   WS.stop!
 end
 
+# ---- feeds added and removed while they run (D198) --------------------------
+
+def remove_all_feeds
+  WS.feed_names.each { |name| WS.unsubscribe(name) }
+  nil
+end
+
+test "start_all supervises a process with no feed yet, for the feeds added later" do
+  fresh_feeds([])
+  remove_all_feeds
+  config = feeds_config
+  config.feed_status_interval = 1
+  assert_equal 1, B.start_all(config)
+  assert WS.running?
+  assert B.supervising?
+  subscribe_steady(dead_url("/steady"))
+  # Registered, not started: the supervisor passes over it.
+  sleep(1.5)
+  assert_equal "", feed_row("steady")
+  assert WS.start_feed("steady")
+  ends_at = mono_now + 5.0
+  sleep(0.05) while feed_row("steady").empty? && mono_now < ends_at
+  refute feed_row("steady").empty?
+  # Removed: its row goes and is not written again.
+  assert WS.unsubscribe("steady")
+  assert_equal "", feed_row("steady")
+  sleep(2.0)
+  assert_equal "", feed_row("steady")
+  assert B.supervising?
+  assert_nil B.stop_all
+  refute WS.running?
+end
+
+test "a removed feed is not restarted, and a new one of its name starts afresh" do
+  fresh_feeds([])
+  remove_all_feeds
+  subscribe_crashy(dead_url("/crashy"))
+  config = feeds_config
+  assert WS.start!(config)
+  assert await_alive("crashy", false, 4.0)
+  B.supervise_pass(config, 6000, 6000)
+  B.supervise_pass(config, 6100, 6100)
+  assert_equal 1, restarts_of("crashy")
+  assert await_alive("crashy", false, 4.0)
+  # Seen dead, its restart pending; then removed (its thread is gone).
+  B.supervise_pass(config, 6200, 6200)
+  assert_equal "0/1/6200", feed_row("crashy")
+  # The dead thread left the lease held: unsubscribe hands it back.
+  refute Cybertrain::Lease.lease_holder("feed:crashy").empty?
+  assert WS.unsubscribe("crashy")
+  assert_equal "", Cybertrain::Lease.lease_holder("feed:crashy")
+  assert_equal "", feed_row("crashy")
+  # What a pass that listed it just before does.
+  assert_equal 0, WS.feed_restarts("crashy")
+  refute WS.restart_feed("crashy")
+  B.supervise_pass(config, 6300, 6300)
+  assert_equal "", feed_row("crashy")
+  # The new feed inherits neither the pending restart nor the count.
+  subscribe_crashy(dead_url("/crashy"))
+  assert WS.start_feed("crashy")
+  assert_equal 0, restarts_of("crashy")
+  assert await_alive("crashy", false, 4.0)
+  B.supervise_pass(config, 6400, 6400)
+  assert_equal 0, restarts_of("crashy")
+  refute WS.thread_alive?("crashy")
+  B.supervise_pass(config, 6401, 6401)
+  assert_equal 1, restarts_of("crashy")
+  WS.stop!
+end
+
+# Removes the feed "steady" once, from inside the status write of its row.
+REMOVE_ON_WRITE = Array.new(0) { "" }
+
+class RemovingWriter < Cybertrain::WebSocket::StatusWriter
+  def status_write(name, process, connected, started_at, last_activity_at, restarts, now)
+    unless REMOVE_ON_WRITE.empty?
+      REMOVE_ON_WRITE.clear
+      Cybertrain::WebSocket.unsubscribe(name)
+    end
+    false
+  end
+end
+
+test "a feed removed while its status row is being written leaves no row" do
+  fresh_feeds([])
+  remove_all_feeds
+  subscribe_steady(dead_url("/steady"))
+  config = feeds_config
+  # Before the table's writer: the row is written after the removal.
+  WS::STATUS_WRITERS.insert(0, RemovingWriter.new)
+  assert WS.start!(config)
+  assert_equal 1, WS.publish_status(7000)
+  assert_equal "0/0/7000", feed_row("steady")
+  REMOVE_ON_WRITE << "steady"
+  assert_equal 1, WS.publish_status(7010)
+  assert_equal 0, WS.feed_names.size
+  assert_equal "", feed_row("steady")
+  WS::STATUS_WRITERS.delete_at(0)
+  WS.stop!
+end
+
+test "unsubscribe deletes this process's row only, and /up counts registered feeds" do
+  fresh_feeds([])
+  remove_all_feeds
+  config = feeds_config
+  subscribe_steady(dead_url("/steady"))
+  assert WS.start!(config)
+  # Another process published the feed's row last, long ago.
+  WS::FeedTable.upsert_feed("steady", "elsewhere:1", true, 100, 100, 0, 100)
+  assert Cybertrain::HealthCheck.feed_stale?(1000, 180)
+  assert WS.unsubscribe("steady")
+  assert_equal "1/0/100", feed_row("steady")
+  # No longer registered here: not counted.
+  refute Cybertrain::HealthCheck.feed_stale?(1000, 180)
+  # A feed registered and not started here counts the row another process
+  # writes, and none while there is none.
+  subscribe_steady(dead_url("/steady"))
+  assert Cybertrain::HealthCheck.feed_stale?(1000, 180)
+  WS::FeedTable.delete_feed("steady", "elsewhere:1")
+  refute Cybertrain::HealthCheck.feed_stale?(1000, 180)
+  WS.stop!
+end
+
 Cybertrain::Test.run!

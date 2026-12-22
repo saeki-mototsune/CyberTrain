@@ -5,6 +5,9 @@
 # run the gate a second time). Fast (CRuby only, no Spinel), so it has no
 # path filter: it is the one check that runs on every change, which makes it
 # the one to require in the branch protection rule. The test suite is ci.yml.
+# On a pull request with the label `ci:images` it also builds the images
+# (the last three jobs), since this is the workflow that starts whatever
+# changed.
 name: Gate
 
 on:
@@ -37,8 +40,8 @@ concurrency:
   group: gate-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The whole run takes 20 to 30 seconds; ten minutes is for a slow gem
-# install, not for the checks.
+# Without the label `ci:images` the whole run takes 20 to 30 seconds; the
+# checks' ten minutes are for a slow gem install, not for the checks.
 jobs:
   gate:
     runs-on: ubuntu-26.04
@@ -122,3 +125,94 @@ jobs:
         run: |
           cp site/*.html "$RUNNER_TEMP/site/"
           script/llms-txt --site "$RUNNER_TEMP/site"
+
+  # The label `ci:images`: a pull request that has it builds and smoke-tests
+  # the Playground and Blog images whatever it changed, without pushing
+  # them. Their own workflows start by `paths`, which a label cannot widen,
+  # so the build starts here, in the workflow with no path filter
+  # (docs/design.md, D34). An image that its own workflow builds for this
+  # pull request is left to it. The label is read from the event, as ci.yml
+  # reads `ci:macos`: add it, then push, or close and reopen. Without the
+  # label, on a draft and on every other event the three jobs are skipped
+  # and take no runner.
+  image-changes:
+    if: >-
+      github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+      contains(github.event.pull_request.labels.*.name, 'ci:images')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    outputs:
+      playground: ${{ steps.decide.outputs.playground }}
+      blog: ${{ steps.decide.outputs.blog }}
+    steps:
+      # Two commits: the merge commit and its parent on the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: "3.3"
+      # The question each image workflow's own `changes` job asks: not when
+      # none of its `paths` changed, nor when they changed in comments alone.
+      - name: Which images their own workflows do not build
+        id: decide
+        run: |
+          set -eu
+          for image in playground blog; do
+            own=$(script/code-changes --workflow ".github/workflows/$image-image.yml")
+            if [ "$own" = run=true ]; then
+              echo "$image: its own workflow builds it for this change"
+              echo "$image=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "$image: built here"
+              echo "$image=true" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
+  # The steps of playground-image.yml's image job that a pull request runs,
+  # copied: calling that workflow would need `packages: write` here, for its
+  # push job, even though that job is skipped (release.yml's
+  # playground-image job says why), and nothing on a pull request is to have
+  # it. script/check-workflows fails when the copy differs.
+  label-playground-image:
+    needs: image-changes
+    if: needs.image-changes.outputs.playground == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: devcontainer.json is valid JSON
+        run: jq empty .devcontainer/devcontainer.json
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build (linux/amd64, target playground)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: playground/Dockerfile
+          target: playground
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: cybertrain-playground:ci
+          cache-from: type=gha,scope=playground-image
+          cache-to: type=gha,mode=max,scope=playground-image,ignore-error=true
+
+      - name: Smoke test
+        run: bash playground/smoke.sh cybertrain-playground:ci
+
+  # blog-image.yml pushes nothing, so it is called as it is; without
+  # `artifact` it saves nothing either.
+  label-blog-image:
+    needs: image-changes
+    if: needs.image-changes.outputs.blog == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/blog-image.yml
+    with:
+      always: true
