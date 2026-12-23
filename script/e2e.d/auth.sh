@@ -39,7 +39,7 @@ await_mail() {
 }
 
 # In the app's directory: db migrate, build, gen --check, then every test
-# the app has, through `cybertrain test` (gen, one compile, one run).
+# the app has, through `cybertrain test --compiled` (gen, one compile, one run).
 build_and_test() {
   step "db migrate, db status"
   cybertrain db migrate > migrate.log 2>&1 || { cat migrate.log >&2; fail "db migrate"; }
@@ -50,7 +50,7 @@ build_and_test() {
 # build_and_test for an app migrated already: build, gen --check, every test.
 # The test program and the release binary are two compiles of the whole
 # app, each mostly Spinel's analysis on one core, so they run at once:
-# `cybertrain test` in a copy of the app made first (DIR.tests: build
+# `cybertrain test --compiled` in a copy of the app made first (DIR.tests: build
 # rewrites gen/views.rb while it runs and holds the build lock, so the two
 # cannot share a directory), `cybertrain build` and gen --check here. The
 # copy is the tree as it was before the build, which is the tree test
@@ -61,7 +61,7 @@ build_check_test() {
   rm -rf "$here.tests"
   cp -a "$here" "$here.tests" || fail "copy the app for its tests"
   step "cybertrain build, and cybertrain test in a copy at the same time"
-  (cd "$here.tests" && cybertrain test > "$here/test.log" 2>&1) &
+  (cd "$here.tests" && cybertrain test --compiled > "$here/test.log" 2>&1) &
   local tests=$!
   # A failure below stops it (stop_server, on exit).
   bg_started "$tests"

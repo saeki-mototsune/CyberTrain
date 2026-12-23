@@ -223,10 +223,13 @@ module Cybertrain
             cybertrain dependency in spin.toml names it (the tag for a git
             dependency, the release for an index one), the framework's
             tables leave spin.lock, and the Dockerfile and
-            .github/workflows/ci.yml name it when they name a release.
+            .github/workflows/ci.yml name it when they name a release. A
+            ci.yml from before 0.7.0 also gets its two stages (CRuby on
+            pull requests, compiled on main), or, edited by hand, keeps its
+            compiled tests and is told the difference as a diff.
             Then relock (cybertrain spin lock) and run the tests as
-            `cybertrain test` does: generate, compile with the new
-            framework and this command's Spinel, run. To move to a newer
+            `cybertrain test --compiled` does: generate, compile with the
+            new framework and this command's Spinel, run. To move to a newer
             release, install its command first (gem install cybertrain).
             A path dependency is refused; a git ref that names no release
             (a branch) is kept, and only relocked.
@@ -236,7 +239,7 @@ module Cybertrain
             release other than this command's, the tests are run by that
             release's own command, exe/cybertrain of the framework package
             the relock fetched (with ruby): it installs its Spinel, then
-            generates, compiles and runs as its `cybertrain test` does.
+            generates, compiles and runs the tests.
         cybertrain importmap pin NAME[@VERSION] [--download]
             Pin the npm package NAME in config/importmap.rb, at VERSION or
             its latest release, from jsDelivr (with curl). The pin is the

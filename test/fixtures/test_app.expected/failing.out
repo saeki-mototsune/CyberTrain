@@ -38,3 +38,4 @@ log_format: :text
   ok   TelemetryDsnTest: an exported DSN and log format are ignored
 
 25 tests, 58 assertions, 2 failures
+ran compiled (build/test/tests)

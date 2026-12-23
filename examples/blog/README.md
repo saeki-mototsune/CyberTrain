@@ -87,22 +87,24 @@ otherwise), and its counts go through `number_with_delimiter`
 cybertrain db migrate  # build/bin/gen; build/bin/db migrate; build/bin/gen (each rebuilt only when its sources changed)
 cybertrain server      # http://127.0.0.1:3000 (`cybertrain server 4000`, or PORT=4000, to change it)
 cybertrain build       # dist/blog (views embedded) + dist/public/, dist/storage/, dist/tmp/
-cybertrain test        # every test (test/**/*_test.rb) in one program, against storage/test.sqlite3
+cybertrain test        # every test (test/**/*_test.rb) in one program, under CRuby, against storage/test.sqlite3
 ```
 
 ## Tests
 
 The tests are Rails-shaped classes under `test/`, run by `cybertrain test`:
 `spin run gen` turns them into one program (`gen/tests.rb`, with
-`gen/test/**`, committed with the rest of `gen/`), which is compiled once
-into `build/test/tests` and run; a second run with nothing changed does
-not compile again.
+`gen/test/**`, committed with the rest of `gen/`), which runs under CRuby
+in seconds. `cybertrain test --compiled` runs the same program compiled by
+Spinel into `build/test/tests`, as a release is; a second run with nothing
+changed does not compile again. A change is done when that one passes.
 
 ```sh
 cybertrain test                                  # all of them
 cybertrain test test/controllers                 # one directory
 cybertrain test test/models/article_test.rb      # one file
 cybertrain test -n /comment/                     # the tests whose name matches
+cybertrain test --compiled                       # all of them, compiled
 ```
 
 - `test/test_helper.rb` loads the app and `cybertrain/test_help`, and

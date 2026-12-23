@@ -1,5 +1,11 @@
 ok   a git dependency moves to the command's tag, and the framework's tables leave spin.lock
 ok   the Dockerfile and ci.yml name the new release
+ok   a ci.yml as `new` wrote it gets the two stages, the same as a new application's
+ok   a hand-edited ci.yml keeps its edits: its tests stay compiled, and a diff shows the two stages
+ok   a hand-edited MySQL ci.yml is compared with the MySQL form of its own database
+ok   a ci.yml that runs the tests its own way is left alone, with a warning
+ok   a release before the two stages leaves ci.yml in one
+ok   no ci.yml: nothing to say of it
 ok   an index dependency names the release, a range included
 ok   a branch is kept and relocked; the default branch too
 ok   an application already on the release changes nothing; --skip-test runs nothing
@@ -14,6 +20,7 @@ ok   run again after an update that stopped before its relock: the steps run, th
 ok   an index constraint that excludes a stale lock: the release it names is the application's
 ok   VERSION the command's release: the same as none
 ok   VERSION another release: relock, then the tests run by that release's command
+ok   VERSION another release whose command has --compiled: its tests run compiled
 ok   VERSION another release: failing tests, a command without test, no package
 ok   VERSION another release: a relock that lands elsewhere stops before the tests
 ok   VERSION another release with --skip-test: the edits, then update VERSION again picks up at the relock
@@ -24,4 +31,4 @@ ok   VERSION pins a branch, or a dependency without a ref, at the release's tag
 ok   VERSION must be one release, given once
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI: update needs an application
-25 tests, 114 assertions, 0 failures
+32 tests, 157 assertions, 0 failures

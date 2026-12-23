@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # The MySQL server the tests run against (DATABASE_URL, below). The
+    # test bundle empties shop_test and migrates it again for each
+    # run: its name must end in _test.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: cybertrain
+          MYSQL_DATABASE: shop_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pcybertrain --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # The URL is ssl_mode=disabled (the server is on this runner), and
+      # without TLS MySQL 8.0's caching_sha2_password cannot check a
+      # password it has not cached: root takes mysql_native_password.
+      - name: MySQL accepts root without TLS
+        env:
+          MYSQL_CONTAINER: ${{ job.services.mysql.id }}
+        run: >-
+          docker exec "$MYSQL_CONTAINER" mysql -h 127.0.0.1 -uroot -pcybertrain -e
+          "ALTER USER 'root'@'%' IDENTIFIED WITH mysql_native_password BY 'cybertrain';"
+
+      # SQLite, zlib and OpenSSL headers, Ruby, and Spinel (cached),
+      # installed by the cybertrain CLI of the framework commit in
+      # spin.lock: that commit is read from spin.lock, which has one
+      # for a git dependency (the default) and for an index version.
+      # With a path dependency, check the framework out yourself and
+      # pass `with: { framework-path: ... }`.
+      - uses: saeki-mototsune/cybertrain/.github/actions/setup-cybertrain@v0.6.1
+        id: cybertrain
+
+      # spin.lock is committed and matches spin.toml.
+      - name: spin.lock is current
+        run: spin lock && git diff --exit-code spin.lock
+
+      # gen/ is committed and fresh (nothing is written), and no view
+      # calls a helper whose require line bin/<app>.rb lacks.
+      # SPIN_DEBUG=1: the mode the cybertrain CLI builds gen in.
+      - name: gen/ is current
+        run: SPIN_DEBUG=1 spin run gen -- --check
+
+      # Every test under test/, compiled into one program and run.
+      # The action puts spin on PATH; the cybertrain command is the
+      # CLI of the framework commit it fetched.
+      - name: Tests
+        env:
+          DATABASE_URL: "mysql://root:cybertrain@127.0.0.1:3306/shop_test?ssl_mode=disabled"
+          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test

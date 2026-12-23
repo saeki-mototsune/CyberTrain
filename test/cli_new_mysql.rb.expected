@@ -435,4 +435,4 @@ create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
 ok   CLI new refuses a second --database and an option it does not have, writing nothing
-23 tests, 117 assertions, 0 failures
+23 tests, 120 assertions, 0 failures

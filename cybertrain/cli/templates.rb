@@ -370,9 +370,18 @@ module Cybertrain
           `cybertrain test test/models/post_test.rb` runs one file and
           `cybertrain test -n /title/` the tests whose names match.
 
-          On GitHub, `.github/workflows/ci.yml` installs the toolchain the
-          framework commit in `spin.lock` pins and checks that `spin.lock` and
-          `gen/` are committed and current, then runs `cybertrain test`.
+          That is under CRuby: seconds, nothing compiled, no Spinel needed.
+          `cybertrain test --compiled` runs the same tests as Spinel compiles
+          them, the code `cybertrain build` ships. Spinel refuses some Ruby that
+          CRuby runs, so work with the first and call a change done after the
+          second.
+
+          On GitHub, `.github/workflows/ci.yml` checks on every pull request
+          that `spin.lock` and `gen/` are committed and current and runs the
+          tests under CRuby (job `test`, the one to require of a pull request).
+          On a push to `main`, and on a pull request with the label
+          `ci:compiled`, job `compiled` also installs the Spinel the framework
+          commit in `spin.lock` pins and runs the compiled tests.
 
           `AGENTS.md` tells AI coding agents how this application differs
           from Rails and how to check their work; `CLAUDE.md` imports it for
@@ -449,8 +458,10 @@ module Cybertrain
           ```sh
           cybertrain generate scaffold post title:string body:text  # also: authentication, attachment, job, component, helper
           cybertrain db migrate                       # regenerate gen/, apply db/migrate, regenerate (rewrites db/schema.rb)
-          cybertrain test                             # every test, compiled into one program
+          cybertrain test                             # every test under CRuby: seconds, nothing compiled
           cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text
+          cybertrain test --compiled                  # the same tests compiled by Spinel, as a release is (slow)
+          cybertrain check                            # spin.lock and gen/ are current (no compile)
           SPIN_DEBUG=1 cybertrain spin run gen        # regenerate gen/ after editing routes, models, controllers or locales
           SPIN_DEBUG=1 cybertrain spin run gen -- --check  # gen/ is current and every view helper has its require line
           cybertrain build                            # the release binary in dist/ (slow: a minute or more)
@@ -458,14 +469,16 @@ module Cybertrain
           cybertrain help                             # every command and option
           ```
 
-          Compiling is slow (tens of seconds to minutes). Make a batch of
-          edits, then compile; run one test file while iterating and the
-          whole suite before you finish.
+          Compiling is slow (tens of seconds to minutes). While you work, run
+          `cybertrain test`, which compiles nothing; run the compiled tests
+          once, before you finish.
 
           ## Before you call a change done
 
-          1. `cybertrain test` passes. Add or update tests under `test/` for
-             the behaviour you changed.
+          1. `cybertrain test --compiled` passes. Add or update tests under
+             `test/` for the behaviour you changed. `cybertrain test` alone is
+             not enough: it runs under CRuby, which accepts types, methods and
+             syntax that Spinel rejects, and its last line says so.
           2. `SPIN_DEBUG=1 cybertrain spin run gen -- --check` passes, and `gen/` is
              committed along with the change that produced it.
           3. `cybertrain build` succeeds when the change touches
@@ -479,6 +492,11 @@ module Cybertrain
           Spinel rejects. The corner of each page says `Spinel` once the
           compiled binary serves it; its background build logs to
           `tmp/rebuild.log`.
+
+          In a pull request, CI runs the tests under CRuby only. Add the label
+          `ci:compiled` to one that changes structure (new classes or concerns,
+          metaprogramming-like code, `bin/`, the framework's version), so that
+          the compiled tests run before the merge and not after it on `main`.
 
           ## Layout
 
@@ -1415,23 +1433,34 @@ module Cybertrain
         "#{slug}/.github/actions/setup-cybertrain@v#{Cybertrain::VERSION}"
       end
 
-      # .github/workflows/ci.yml: the toolchain from the setup-cybertrain
-      # action, then the checks an app's CI needs: spin.lock and gen/ are
-      # committed and current, and the tests pass.
-      # database "mysql": a MySQL 8.0 service container, NAME_test, and
-      # DATABASE_URL on the tests (docs/design.md D96). The password is
+      # The label that runs the compiled stage on a pull request.
+      CI_COMPILED_LABEL = "ci:compiled"
+
+      # .github/workflows/ci.yml, in two stages (docs/design.md D227): on
+      # every pull request `test`, which checks that spin.lock and gen/ are
+      # committed and current and runs the tests under CRuby, without
+      # Spinel; on a push to main, and on a pull request with
+      # CI_COMPILED_LABEL, also `compiled`, the same with the toolchain
+      # from the setup-cybertrain action and the compiled tests.
+      # database "mysql": in both, a MySQL 8.0 service container, NAME_test,
+      # and DATABASE_URL on the tests (docs/design.md D96). The password is
       # this throwaway server's, not a secret.
       def self.ci_workflow(package = "", database = "sqlite")
-        text = sqlite_ci_workflow
+        ci_head + ci_job(ci_cruby_job, package, database) + "\n" + ci_job(ci_compiled_job, package, database)
+      end
+
+      # A job as `database` needs it.
+      def self.ci_job(text, package, database)
         return text unless database == "mysql"
 
         url = "mysql://root:cybertrain@127.0.0.1:3306/#{package}_test?ssl_mode=disabled"
-        swapped(text, ".github/workflows/ci.yml", [
+        # The tests are the job's last step, which alone needs the server.
+        at = text.rindex("        env:\n").to_i
+        head = text[0, at].to_s
+        swapped(head, ".github/workflows/ci.yml", [
                   ["    runs-on: ubuntu-latest\n", "    runs-on: ubuntu-latest\n" + ci_mysql_service(package)],
-                  ["      - uses: actions/checkout@v4\n", "      - uses: actions/checkout@v4\n" + ci_mysql_user_step],
-                  ["        env:\n          CYBERTRAIN_PATH:",
-                   "        env:\n          DATABASE_URL: \"#{url}\"\n          CYBERTRAIN_PATH:"]
-                ])
+                  ["      - uses: actions/checkout@v4\n", "      - uses: actions/checkout@v4\n" + ci_mysql_user_step]
+                ]) + text[at, text.size - at].to_s.sub("        env:\n", "        env:\n          DATABASE_URL: \"#{url}\"\n")
       end
 
       # `text` with `pad` before each line that is not empty.
@@ -1479,48 +1508,92 @@ module Cybertrain
         YAML
       end
 
-      def self.sqlite_ci_workflow
-        action = setup_action_ref
+      def self.ci_head
         <<~YAML
           name: CI
 
+          # Two stages. `test` runs under CRuby on every pull request: no Spinel is
+          # installed and nothing is compiled; make it the check a pull request
+          # must pass. `compiled` runs the same tests as Spinel compiles them, the
+          # code a release runs: on every push to main, and on a pull request with
+          # the label #{CI_COMPILED_LABEL}. Spinel refuses code that CRuby runs, so a change
+          # is done once the compiled tests pass, here or with
+          # `cybertrain test --compiled`.
           on:
             push:
               branches: [main]
             pull_request:
+              # labeled: adding the label starts a run that has the second stage.
+              types: [opened, synchronize, reopened, labeled]
 
           jobs:
-            test:
-              runs-on: ubuntu-latest
-              steps:
-                - uses: actions/checkout@v4
+        YAML
+      end
 
-                # SQLite, zlib and OpenSSL headers, Ruby, and Spinel (cached),
-                # installed by the cybertrain CLI of the framework commit in
-                # spin.lock: that commit is read from spin.lock, which has one
-                # for a git dependency (the default) and for an index version.
-                # With a path dependency, check the framework out yourself and
-                # pass `with: { framework-path: ... }`.
-                - uses: #{action}
-                  id: cybertrain
+      # The command line that runs the CLI of the framework the action
+      # fetched, which puts spin on PATH but not cybertrain.
+      CI_CLI = "ruby -I \"$CYBERTRAIN_PATH\" \"$CYBERTRAIN_PATH/exe/cybertrain\""
 
-                # spin.lock is committed and matches spin.toml.
-                - name: spin.lock is current
-                  run: spin lock && git diff --exit-code spin.lock
+      def self.ci_cruby_job
+        indented(<<~YAML, "  ")
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
 
-                # gen/ is committed and fresh (nothing is written), and no view
-                # calls a helper whose require line bin/<app>.rb lacks.
-                # SPIN_DEBUG=1: the mode the cybertrain CLI builds gen in.
-                - name: gen/ is current
-                  run: #{Shell::TOOL_SPIN} run gen -- --check
+              # SQLite, zlib and OpenSSL headers, Ruby, and the framework commit in
+              # spin.lock, whose cybertrain CLI the steps below run.
+              - uses: #{setup_action_ref}
+                id: cybertrain
+                with:
+                  spinel: false
 
-                # Every test under test/, compiled into one program and run.
-                # The action puts spin on PATH; the cybertrain command is the
-                # CLI of the framework commit it fetched.
-                - name: Tests
-                  env:
-                    CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
-                  run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test
+              # spin.lock and gen/ are committed, spin.lock matches spin.toml, gen/
+              # is fresh (nothing is written), and no view calls a helper whose
+              # require line bin/<app>.rb lacks.
+              - name: spin.lock and gen/ are current
+                env:
+                  CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+                run: #{CI_CLI} check
+
+              # Every test under test/, in one program, under CRuby.
+              - name: Tests
+                env:
+                  CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+                run: #{CI_CLI} test
+        YAML
+      end
+
+      def self.ci_compiled_job
+        indented(<<~YAML, "  ")
+          compiled:
+            if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, '#{CI_COMPILED_LABEL}')
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v4
+
+              # SQLite, zlib and OpenSSL headers, Ruby, and Spinel (cached),
+              # installed by the cybertrain CLI of the framework commit in
+              # spin.lock: that commit is read from spin.lock, which has one
+              # for a git dependency (the default) and for an index version.
+              # With a path dependency, check the framework out yourself and
+              # pass `with: { framework-path: ... }`, in both jobs.
+              - uses: #{setup_action_ref}
+                id: cybertrain
+
+              # The two checks of `test`, as spin and the compiled gen make them.
+              - name: spin.lock is current
+                run: spin lock && git diff --exit-code spin.lock
+
+              # SPIN_DEBUG=1: the mode the cybertrain CLI builds gen in.
+              - name: gen/ is current
+                run: #{Shell::TOOL_SPIN} run gen -- --check
+
+              # Every test under test/, compiled into one program and run.
+              - name: Tests (compiled)
+                env:
+                  CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+                run: #{CI_CLI} test --compiled
         YAML
       end
 

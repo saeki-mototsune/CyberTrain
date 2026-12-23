@@ -21,7 +21,7 @@
 #                                           a second scaffold, and
 #                                           test/integration/post_cover_attachment_test.rb
 #
-# then `cybertrain db migrate`, and `cybertrain test` must exit 0 with
+# then `cybertrain db migrate`, and `cybertrain test --compiled` must exit 0 with
 # exactly EXPECTED_TESTS tests and 0 failures, every test file reported;
 # then `cybertrain build`, after which `spin run gen -- --check` must find
 # gen/ fresh. The built binary is then migrated and served on a free port,
@@ -98,10 +98,10 @@ test ! -e "$APP/test/support/app_test.rb" || fail "test/support/app_test.rb was 
 step "cybertrain db migrate"
 run_logged migrate cybertrain db migrate
 
-step "cybertrain test (gen, one compile, the run)"
+step "cybertrain test --compiled (gen, one compile, the run)"
 started=$(date +%s)
 status=0
-(cd "$APP" && cybertrain test) > "$WORK/test.out" 2> "$WORK/test.err" || status=$?
+(cd "$APP" && cybertrain test --compiled) > "$WORK/test.out" 2> "$WORK/test.err" || status=$?
 step "cybertrain test took $(( $(date +%s) - started ))s"
 cat "$WORK/test.out"
 if [ "$status" -ne 0 ]; then
