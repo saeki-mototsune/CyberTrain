@@ -88,10 +88,10 @@ module Cybertrain
         # raises, as its reader does (issue #358).
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         src << "    return nil if #{key}.nil?\n" if plan.fk_null
-        # The key as the Integer it was cached under: a key in a string
-        # column never equals one.
-        asked = plan.fk_integer ? key : "Cybertrain::Cast.int(#{key})"
-        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
+        # A key in a string column is compared as text with the Integer it
+        # was cached under: cast to one, "1x" would answer the parent of "1".
+        cached = plan.fk_text? ? "@#{n}_loaded_key.to_s" : "@#{n}_loaded_key"
+        src << "    return @#{n}_record if @#{n}_loaded && #{cached} == #{key}\n"
         src << "\n"
         src << "    @#{n}_record = #{plan.model}.find_by(id: #{key})\n"
         src << "    @#{n}_loaded = true\n"

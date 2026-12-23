@@ -165,6 +165,25 @@ test "a key in a string column holds the id's text, and the record stays cached"
   assert loaded.sponsor_id.nil?
 end
 
+test "a string key changed to other text never answers the record cached for its number" do
+  ann = user("ann")
+  c = Comment.new(sponsor: ann)
+  c.sponsor_id = "#{ann.id}x"
+  assert c.sponsor.nil?
+  c.sponsor = User.new(name: "unsaved")
+  assert_equal "unsaved", c.sponsor.name
+  c.sponsor_id = "zzz"
+  assert c.sponsor.nil?
+  c.sponsor_id = ann.id.to_s
+  assert_equal "ann", c.sponsor.name
+end
+
+test "an unsaved record on an optional association is saved as 0" do
+  c = Comment.new(article: article("one"), author: User.new(name: "new"))
+  assert c.save
+  assert_equal 0, Comment.find(c.id).writer_id
+end
+
 test "a required key in a string column refuses an unsaved record's id" do
   n = Note.new(article: article("one"), owner: User.new(name: "new"))
   assert_equal "0", n.owner_id
@@ -208,6 +227,16 @@ test "what a request can send under the name is ignored" do
   assert c.parent_id.nil?
   assert c.writer_id.nil?
   assert_equal 0, Comment.new(article: 7).article_id
+end
+
+test "a blank date part under a permitted name is nil, which clears the key" do
+  c = Comment.create(article: article("one"))
+  given = Cybertrain::Query.parse("comment[article(1i)]=").require(:comment).permit(:article)
+  assert_equal ["article"], given.keys
+  assert given["article"].nil?
+  refute c.update(given)
+  assert_equal 0, c.article_id
+  assert_equal ["Article can't be blank"], c.errors.full_messages
 end
 
 test "an application's own writer takes the generated one's place" do

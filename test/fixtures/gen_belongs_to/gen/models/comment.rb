@@ -691,7 +691,7 @@ class Comment < Cybertrain::Model
   def sponsor
     require_attribute!("sponsor_id")
     return nil if @sponsor_id.nil?
-    return @sponsor_record if @sponsor_loaded && @sponsor_loaded_key == Cybertrain::Cast.int(@sponsor_id)
+    return @sponsor_record if @sponsor_loaded && @sponsor_loaded_key.to_s == @sponsor_id
 
     @sponsor_record = User.find_by(id: @sponsor_id)
     @sponsor_loaded = true

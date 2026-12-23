@@ -8,10 +8,13 @@ ok   an unsaved record stores 0: there is no autosave
 ok   a record of another model raises, and changes nothing
 ok   class_name:, foreign_key: and an association to the model itself
 ok   a key in a string column holds the id's text, and the record stays cached
+ok   a string key changed to other text never answers the record cached for its number
+ok   an unsaved record on an optional association is saved as 0
 ok   a required key in a string column refuses an unsaved record's id
 ok   a counter cache follows the record written
 ok   a record loaded without the key takes the write, and saves it
 ok   what a request can send under the name is ignored
+ok   a blank date part under a permitted name is nil, which clears the key
 ok   an application's own writer takes the generated one's place
 ok   a column of the same name on another model keeps its writer
-16 tests, 78 assertions, 0 failures
+19 tests, 89 assertions, 0 failures

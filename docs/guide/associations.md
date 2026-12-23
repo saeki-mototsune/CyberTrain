@@ -46,10 +46,10 @@ end
   `Comment.new(article: article)`, `create`, `update`) sets the key and keeps
   the record, and nil clears the key; a record of another model raises
   `ArgumentError`. Save the parent first: unlike in Rails, saving the comment
-  does not save it, and an unsaved one has the id 0. In attributes from a
-  request, text under `article` is ignored; permit `article_id`. A
-  `def article=` in the model's file replaces the generated one
-  (`docs/design.md` D228).
+  does not save it, and an unsaved one has the id 0, which `optional: true`
+  lets through to the row. In attributes from a request, text under `article`
+  is ignored; permit `article_id`. A `def article=` in the model's file
+  replaces the generated one (`docs/design.md` D228).
 - A declared `belongs_to` without `optional: true` makes the record invalid
   while its key is nil, blank or 0 ("can't be blank" on `article_id`, the
   generated `validates_foreign_key :article_id`), so `save` returns false

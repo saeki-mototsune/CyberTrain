@@ -459,7 +459,7 @@ class Note < Cybertrain::Model
   def owner
     require_attribute!("owner_id")
     return nil if @owner_id.nil?
-    return @owner_record if @owner_loaded && @owner_loaded_key == Cybertrain::Cast.int(@owner_id)
+    return @owner_record if @owner_loaded && @owner_loaded_key.to_s == @owner_id
 
     @owner_record = User.find_by(id: @owner_id)
     @owner_loaded = true

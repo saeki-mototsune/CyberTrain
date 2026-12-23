@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: c663aff7c36286c4dd20562cc8b868d9c16fc8f6758f1089444956ead28546e2
+source_sha256: cf7b2b185adf11669b455a5373e8d6e7c41af9577c9c3301b74af4972e4bcdfb
 ---
 # Associations et héritage
 
@@ -50,7 +50,8 @@ end
   `update`) pose la clé et garde l’enregistrement, et nil vide la clé&nbsp;; un
   enregistrement d’un autre modèle lève `ArgumentError`. Enregistrez d’abord
   le parent&nbsp;: contrairement à Rails, enregistrer le commentaire ne
-  l’enregistre pas, et un parent non enregistré a l’id 0. Dans les attributs
+  l’enregistre pas, et un parent non enregistré a l’id 0, qu’`optional: true`
+  laisse passer jusqu’à la ligne. Dans les attributs
   d’une requête, un texte sous `article` est ignoré&nbsp;; permettez
   `article_id`. Un `def article=` dans le fichier du modèle remplace celui qui
   est généré (`docs/design.md` D228).

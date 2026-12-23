@@ -129,4 +129,4 @@ ok   uniqueness on a column the model encrypts is refused at generation, with th
 ok   unique_value_taken? of a model with encrypted columns raises on one before either branch
 ok   accepts_nested_attributes_for: the generated assigner and the refused declarations (D151)
 ok   attributes API: the generated methods and the refused declarations (D154)
-131 tests, 1205 assertions, 0 failures
+131 tests, 1206 assertions, 0 failures

@@ -512,8 +512,8 @@ module Cybertrain
 
     # The validation a declared {.belongs_to} adds to its generated class:
     # "can't be blank" on the foreign key while it is nil, blank or 0 (the
-    # id of no saved record), so `save` returns false instead of the
-    # database refusing the row.
+    # id of no saved record; "0" in a string column), so `save` returns
+    # false instead of the database refusing the row.
     # @param attr [Symbol] the foreign key column
     # @return [nil]
     # @api public

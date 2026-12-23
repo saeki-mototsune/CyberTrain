@@ -1573,8 +1573,9 @@ test "a belongs_to gets a writer, declared or from a foreign key alone; has_many
                       "def editor=(record)",
                       "raise ArgumentError, \"editor= takes User (or nil)\" unless record.nil? || record.is_a?(User)",
                       "write_attribute(:editor_code, record.nil? ? nil : record.id)",
-                      # A String key is compared as the Integer it was cached under.
-                      "return @editor_record if @editor_loaded && @editor_loaded_key == Cybertrain::Cast.int(@editor_code)"])
+                      # A String key is compared as text, an Integer one as it is.
+                      "return @editor_record if @editor_loaded && @editor_loaded_key.to_s == @editor_code",
+                      "return @Author_record if @Author_loaded && @Author_loaded_key == @Author_id"])
   refute emit_for("posts").include?("def comments=")
 end
 
