@@ -468,6 +468,7 @@ class Post < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :title then @title = Cybertrain::Cast.str(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
+    when :author then self.author = value if parent_value__assoc?(value)
     when :tag_ids then assign_tag_ids__assoc(value)
     when :label_ids then assign_label_ids__assoc(value)
     end
@@ -653,6 +654,13 @@ class Post < Cybertrain::Model
     @author_loaded = true
     @author_loaded_key = Cybertrain::Cast.int(@author_id)
     @author_record
+  end
+
+  def author=(record)
+    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+
+    write_attribute(:author_id, record.nil? ? nil : record.id)
+    author_preload!(record)
   end
 
   def author_preload!(found)

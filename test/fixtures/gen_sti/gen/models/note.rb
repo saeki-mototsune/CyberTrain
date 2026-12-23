@@ -168,6 +168,7 @@ class Note < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :user_id then @user_id = Cybertrain::Cast.int(value)
     when :body then @body = Cybertrain::Cast.str(value)
+    when :user then self.user = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -350,6 +351,13 @@ class Note < Cybertrain::Model
     @user_loaded = true
     @user_loaded_key = @user_id
     @user_record
+  end
+
+  def user=(record)
+    raise ArgumentError, "user= takes User (or nil)" unless record.nil? || record.is_a?(User)
+
+    write_attribute(:user_id, record.nil? ? nil : record.id)
+    user_preload!(record)
   end
 
   def user_preload!(found)

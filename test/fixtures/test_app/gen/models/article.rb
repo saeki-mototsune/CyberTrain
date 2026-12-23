@@ -270,6 +270,7 @@ class Article < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :author then self.author = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -632,6 +633,13 @@ class Article < Cybertrain::Model
     @author_loaded = true
     @author_loaded_key = @author_id
     @author_record
+  end
+
+  def author=(record)
+    raise ArgumentError, "author= takes User (or nil)" unless record.nil? || record.is_a?(User)
+
+    write_attribute(:author_id, record.nil? ? nil : record.id)
+    author_preload!(record)
   end
 
   def author_preload!(found)

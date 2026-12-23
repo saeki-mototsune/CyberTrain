@@ -42,7 +42,14 @@ end
 - `has_one` reads one child (the first by id when there are several), nil
   when there is none; it replaces the `has_many` the foreign key would give.
 - `belongs_to` reads the parent and keeps it until the foreign key changes
-  or `reload`.
+  or `reload`. It also writes, as in Rails: `comment.article = article` (and
+  `Comment.new(article: article)`, `create`, `update`) sets the key and keeps
+  the record, and nil clears the key; a record of another model raises
+  `ArgumentError`. Save the parent first: unlike in Rails, saving the comment
+  does not save it, and an unsaved one has the id 0. In attributes from a
+  request, text under `article` is ignored; permit `article_id`. A
+  `def article=` in the model's file replaces the generated one
+  (`docs/design.md` D228).
 - A declared `belongs_to` without `optional: true` makes the record invalid
   while its key is nil, blank or 0 ("can't be blank" on `article_id`, the
   generated `validates_foreign_key :article_id`), so `save` returns false

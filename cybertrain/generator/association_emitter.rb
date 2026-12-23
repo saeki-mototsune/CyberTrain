@@ -33,8 +33,9 @@ module Cybertrain
       # belongs_to: the parent, cached with the foreign key it was read
       # for, so a reassigned key never answers the old parent; a nil key
       # answers nil. has_one: the preload cache when includes filled it,
-      # else a query. A polymorphic belongs_to: polymorphic_reader, then
-      # its writer.
+      # else a query. A belongs_to's reader is followed by its writer
+      # (belongs_to_writer; polymorphic_reader and polymorphic_writer for a
+      # polymorphic one).
       # delegated_type's readers (D164), "" for any other belongs_to:
       # `<role>_name` ("message" for a Message row), then per type
       # `message?`, `message` (the record when the row is a Message, else
@@ -87,7 +88,10 @@ module Cybertrain
         # raises, as its reader does (issue #358).
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         src << "    return nil if #{key}.nil?\n" if plan.fk_null
-        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{key}\n"
+        # The key as the Integer it was cached under: a key in a string
+        # column never equals one.
+        asked = plan.fk_integer ? key : "Cybertrain::Cast.int(#{key})"
+        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
         src << "\n"
         src << "    @#{n}_record = #{plan.model}.find_by(id: #{key})\n"
         src << "    @#{n}_loaded = true\n"
@@ -96,6 +100,26 @@ module Cybertrain
         stored = plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{key})" : key
         src << "    @#{n}_loaded_key = #{stored}\n"
         src << "    @#{n}_record\n"
+        src << "  end\n"
+        src << "\n"
+        src << belongs_to_writer(plan)
+        src
+      end
+
+      # A belongs_to's writer (docs/design.md D228): `comment.article =
+      # article` stores the record's id through write_attribute, which casts
+      # it to the key's column (nil becomes NULL, or 0 in a NOT NULL key),
+      # and fills the reader's cache as includes does. Another model's
+      # record raises ArgumentError. An unsaved record stores id 0 (there is
+      # no autosave).
+      def self.belongs_to_writer(plan)
+        n = plan.name
+        src = +"  def #{n}=(record)\n"
+        src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil)\" " \
+               "unless record.nil? || record.is_a?(#{plan.model})\n"
+        src << "\n"
+        src << "    write_attribute(:#{plan.foreign_key}, record.nil? ? nil : record.id)\n"
+        src << "    #{n}_preload!(record)\n"
         src << "  end\n"
         src
       end

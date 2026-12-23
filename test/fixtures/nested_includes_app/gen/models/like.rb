@@ -168,6 +168,7 @@ class Like < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :comment_id then @comment_id = Cybertrain::Cast.int(value)
     when :who then @who = Cybertrain::Cast.str(value)
+    when :comment then self.comment = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -350,6 +351,13 @@ class Like < Cybertrain::Model
     @comment_loaded = true
     @comment_loaded_key = @comment_id
     @comment_record
+  end
+
+  def comment=(record)
+    raise ArgumentError, "comment= takes Comment (or nil)" unless record.nil? || record.is_a?(Comment)
+
+    write_attribute(:comment_id, record.nil? ? nil : record.id)
+    comment_preload!(record)
   end
 
   def comment_preload!(found)

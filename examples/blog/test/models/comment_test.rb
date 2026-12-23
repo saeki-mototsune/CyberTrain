@@ -9,8 +9,16 @@ class CommentTest < ActiveSupport::TestCase
   end
 
   test "a comment needs a commenter and a body" do
-    comment = Comment.new(commenter: "", body: "", article_id: articles(:one).id)
+    comment = Comment.new(commenter: "", body: "", article: articles(:one))
     refute comment.valid?
     assert_equal ["Commenter can't be blank", "Body can't be blank"], comment.errors.full_messages
+  end
+
+  test "a comment moves to the article it is given" do
+    comment = comments(:one)
+    comment.article = articles(:two)
+    assert comment.article_id_changed?
+    assert comment.save
+    assert_equal articles(:two).id, comment.reload.article.id
   end
 end

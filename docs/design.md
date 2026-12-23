@@ -635,8 +635,8 @@ Each entry describes what the framework does about its subject and the invariant
 ### D47. Declared associations, `has_many` as a Relation, `dependent:`, counter caches, and `includes`
 
 - Declarations: `has_many`, `has_one` and `belongs_to` lines in `app/models/*.rb` with literal options (`ModelScan.association_options`) are scanned lexically; a missing model, column or option, or a non-literal fails generation with the file and line. Foreign keys without a declaration still give associations (D10); `has_one` on a key replaces its `has_many`. Planning and emission are in cybertrain/generator/association_emitter.rb.
-- Every `has_many` returns the child's generated Relation; `read_association` returns its `to_a`. A `belongs_to` caches with `@x_loaded`, `@x_loaded_key` and `@x_record`, used only while the key is unchanged. `reload` clears every cache and preload.
-- A declared `belongs_to` without `optional: true` emits `validates_foreign_key :x_id` ("can't be blank" while the key is nil, blank or 0).
+- Every `has_many` returns the child's generated Relation; `read_association` returns its `to_a`. A `belongs_to` caches with `@x_loaded`, `@x_loaded_key` and `@x_record`, used only while the key is unchanged; its writer is D228's. `reload` clears every cache and preload.
+- A declared `belongs_to` without `optional: true` emits `validates_foreign_key :x_id` ("can't be blank" while the key is nil, blank or 0, or `"0"` in a string column).
 - `dependent:` `:destroy`, `:delete_all` or `:nullify` runs inside `destroy`, before the parent's DELETE, in one `DB.transaction`. `on_delete:` is the schema side (D50).
 - `counter_cache: true` (on `belongs_to` only): `after_create` increments and `after_destroy` decrements `<children>_count`; a moved child is counted on both sides by a generated `before_update`; the parent's own save leaves the counter out of its UPDATE.
 - `includes(*names)` / `preload`: `to_a` runs one query per name, the ids chunked at the variable limit, and fills every record's slot. A preloaded `has_many` Relation answers `to_a`, `each`, `first`, `last`, `size`, `empty?` from memory; `count` and `exists?` query; a chain method drops the preload.
@@ -2200,6 +2200,16 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - `clean_database!` deletes the rows of every table but `schema_migrations`, `ar_internal_metadata`, `cybertrain_*` and those it is told to keep. It does not reset ids: on MySQL that is an `ALTER TABLE`, which waits for any transaction Rails has open.
 - Prism is a default gem from Ruby 3.3; on 3.2 the loader raises a `LoadError` that names the gem.
 - Tests: `test/cruby/preview_embedded.rb` (the rewriting, and a copy of examples/blog loaded in processes that define Rails' names first).
+
+### D228. A writer for every `belongs_to`
+
+- `comment.article = article` is generated for every `belongs_to`, declared or from a foreign key alone (`AssociationEmitter.belongs_to_writer`); a polymorphic one's is D94's. It takes the association's model (a single table inheritance subclass too) or nil; anything else raises `ArgumentError` (`article= takes Article (or nil)`) and changes nothing.
+- The key is written with `write_attribute(:article_id, id)`, so it has the column's cast (nil is NULL, or 0 in a NOT NULL key; a string column holds the id's text), dirty tracking sees the change it sees from `article_id=`, and a key a `select` left out is no longer missing (D122). The record then goes into the reader's cache through `article_preload!`, as `includes` fills it, under the key just written: the reader answers that object until the key changes or `reload`.
+- There is no autosave: an unsaved record stores the id 0, which a required `belongs_to` refuses at the save. Save the parent first.
+- `write_attribute(:article, value)` calls the writer, so `new`, `create`, `update` and `assign_attributes` take the name. Only a record or nil reaches it (`Model#parent_value__assoc?`): a String, list or Hash, which is what `permit` can answer for a name a request sent, is ignored as an unknown name's value is, and neither raises nor changes the key.
+- An application's `def article=` in the model's class (app/models) replaces the generated one, and `new(article: ...)` then calls it; one in a concern's module does not, since a class's own method comes before an included module's. An association whose name a column or a Model method has does not reach the emitter: a declared one stops the generator, one from a foreign key gets its fallback name (`author_as_author_id=`).
+- The method is three statements, one per association, since every model carries its own; the cast and the cache lines are the ones `write_attribute` and `<name>_preload!` already hold.
+- Tests: test/belongs_to_writer.rb (test/fixtures/gen_belongs_to against SQLite), test/gen_models.rb (the generated text), examples/blog's test/models/comment_test.rb.
 
 ## 5. Request flow
 
