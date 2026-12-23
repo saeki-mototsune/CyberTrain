@@ -9,7 +9,7 @@ ok   bin/cc runs zig for the target, with the words of a file first
 ok   a wheel with another SHA-256 stops the install and leaves nothing
 ok   sources at another commit stop the install before anything is built, and leave nothing
 ok   a failed step leaves nothing that counts, and the next build starts over
-ok   a finished install removes the target's older ones, and nothing that is not its own
+ok   a finished install names the target's other finished ones, and removes nothing
 ok   CYBERTRAIN_ZIG is used instead of the download, and only at the pinned version
 ok   an allocator in spin.toml is refused by name
 ok   a C extension among the packages and a require of ffi are refused, naming them

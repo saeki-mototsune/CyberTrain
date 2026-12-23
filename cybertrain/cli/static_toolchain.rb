@@ -13,7 +13,8 @@
 # Every download is pinned here with what it must be: the zig wheel by the
 # SHA-256 PyPI publishes, the libraries by git commit. The directory is
 # named after all of it (key), so a changed pin, option or SPINEL_TAG is
-# another directory, and the older one is removed (remove_older). In a finished one only the caches grow (cache/, and
+# another directory; the older one stays, and the install names it
+# (older_note). In a finished one only the caches grow (cache/, and
 # packages/, the objects of the packages' C).
 #
 # Plain Ruby: runs under CRuby (the gem) and compiles under Spinel.
@@ -298,8 +299,9 @@ module Cybertrain
             return false
           end
           system("rm -rf #{Shell.quote(src)}") unless ENV["CYBERTRAIN_KEEP_SRC"].to_s == "1"
-          remove_older(target)
           puts "static builds for #{target_label(target)} are set up"
+          older = older_note(target)
+          puts older unless older == ""
           true
         ensure
           Toolchain.release_lock
@@ -332,20 +334,22 @@ module Cybertrain
         true
       end
 
-      # Removes the target's other directories, which another release or
-      # other pins made and which take hundreds of megabytes each: those
-      # with the stamp write_stamp leaves, no other.
-      def self.remove_older(target)
+      # The line that names the target's other finished directories, which
+      # another release or other pins made and which take hundreds of
+      # megabytes each; "" without any. They are only named: another
+      # application may be building with one.
+      def self.older_note(target)
         current = prefix(target)
         parent = File.dirname(current)
+        dirs = [""]
+        dirs.clear
         Dir.children(parent).sort.each do |name|
           dir = "#{parent}/#{name}"
-          next if dir == current || File.symlink?(dir) || !stamped?(dir)
-
-          puts "  remove #{dir}, which an earlier release of cybertrain or Spinel used"
-          system("rm -rf #{Shell.quote(dir)}")
+          dirs << dir unless dir == current || File.symlink?(dir) || !stamped?(dir)
         end
-        nil
+        return "" if dirs.empty?
+
+        "Other static toolchains, which can be deleted when no application builds with them: #{dirs.join(", ")}"
       end
 
       def self.stamped?(dir)

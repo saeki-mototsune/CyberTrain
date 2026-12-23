@@ -363,17 +363,18 @@ test "a failed step leaves nothing that counts, and the next build starts over" 
   refute File.exist?("#{StaticToolchain.prefix(TARGET)}/lib/half.a")
 end
 
-test "a finished install removes the target's older ones, and nothing that is not its own" do
+test "a finished install names the target's other finished ones, and removes nothing" do
   reset("older")
   parent = "#{ROOT}/older/static/#{TARGET}"
   other_target = "#{ROOT}/older/static/aarch64-linux-musl/2020.1.1-abc"
-  ["#{parent}/2020.1.1-abc", "#{parent}/foreign", "#{parent}/unfinished", other_target].each { |dir| mkdir_p(dir) }
+  ["#{parent}/2020.1.1-abc", "#{parent}/2021.1.1-def", "#{parent}/foreign", "#{parent}/unfinished", other_target].each { |dir| mkdir_p(dir) }
   File.write("#{parent}/2020.1.1-abc/.cybertrain-complete", "recipe 1\ntarget #{TARGET}\n")
+  File.write("#{parent}/2021.1.1-def/.cybertrain-complete", "recipe 1\n")
   File.write("#{other_target}/.cybertrain-complete", "recipe 1\n")
   File.write("#{parent}/foreign/.cybertrain-complete", "something else\n")
   assert ensure_quietly
-  assert_includes printed, "remove #{parent}/2020.1.1-abc, which an earlier release"
-  assert_equal ["foreign", "unfinished", StaticToolchain.key(TARGET)].sort, Dir.children(parent).sort
+  assert_includes printed, "can be deleted when no application builds with them: #{parent}/2020.1.1-abc, #{parent}/2021.1.1-def\n"
+  assert_equal ["2020.1.1-abc", "2021.1.1-def", "foreign", "unfinished", StaticToolchain.key(TARGET)].sort, Dir.children(parent).sort
   assert File.directory?(other_target)
   assert StaticToolchain.complete?(TARGET)
 end
