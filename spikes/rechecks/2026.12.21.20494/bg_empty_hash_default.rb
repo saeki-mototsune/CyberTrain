@@ -1,10 +1,11 @@
 # Spinel feedback BG (docs/spinel-feedback.md, spikes/NOTES.md rule 129):
 # type inference never settles on a parameter whose default is an empty
 # Hash, when its method writes values of two types into it under Symbol
-# keys and hands it to a method that is also given a Hash with keys of two
-# types. Every one of the 128 rounds inference allows runs, and the program
-# builds with a warning. It prints 2, as under CRuby; the cost is compile
-# time, which grows with the whole program.
+# keys (String keys do the same) and hands it to a method that is also given
+# a Hash with keys of two types. Two of its passes undo each other, so every
+# one of the 128 rounds it allows runs, and the program builds with a
+# warning. It prints 2, as under CRuby; the cost is compile time, which
+# grows with the whole program.
 #
 #   SP_TIMING=1 spinel spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb -o "$TMPDIR/bg" --timing
 #

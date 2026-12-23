@@ -2510,11 +2510,12 @@ decision, and 77 explicitly retires a workaround.
      subclass defines `create`, `create!` and `from_row` itself (D222).
      Kept until docs/spinel-feedback.md BF is closed.
 
-129. Do not write into a parameter whose default is `{}` under Symbol keys
-     in the method that declares it, when the values have different types
-     and the Hash goes on to another method: on 2026.12.21.20494 type
-     inference then runs to its limit of 128 rounds, over the whole
-     program, and the build is slower by minutes (found 2026-12-22;
+129. Do not write into a parameter whose default is `{}` in the method that
+     declares it, when the values have different types and the Hash goes on
+     to another method: on 2026.12.21.20494 two passes then undo each
+     other's type for it (docs/spinel-feedback.md BG says which), so type
+     inference runs to its limit of 128 rounds, over the whole program,
+     and the build is slower by minutes (found 2026-12-22;
      rechecks/2026.12.21.20494/bg_empty_hash_default.rb). Hand the Hash to
      a method that does the writes, as `Notifications.instrument` does with
      `Notifications.record_exception`. To look for it: `SP_TIMING=1 spinel

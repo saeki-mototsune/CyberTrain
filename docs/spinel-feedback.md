@@ -212,7 +212,7 @@ States:
 | BD | bug |  | open: spikes/rechecks/2026.12.14.16721/bd_offload_idle_count.rb, run, prints `bad=2/150` (matz/spinel master e4afaf5d4: `bad=2/210`). Read: the offload pool adds a thread only when no thread is idle, and a woken thread stays counted idle until it runs (lib/sp_sched.c). A fix is sent as matz/spinel#17177 (2448feed0c), not in a67486ba6e. CyberTrain's busy handler hands its pool thread back every millisecond (cybertrain/db/sqlite_ffi.rb, cybertrain/db/sqlite/connection.rb; design.md D175); no rule |  |
 | BE | bug | 2 | open: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run: an instance variable in a stored block run with `instance_exec` reads nil, without an error, where a method or a reader called in the block reaches the receiver. Not reported upstream. Blocks take their receiver as an argument (rule 2) |  |
 | BF | bug | 128 | open: spikes/rechecks/differing/super_into_extended_method.rb, run on the pin: a class method that calls `super` into an extended module's method runs it for the superclass when it is called on a subclass. Not reported. A generated STI subclass defines its own `create`, `create!` and `from_row` (design.md D222) |  |
-| BG | bug | 129 | open: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run on the pin: type inference runs all of its 128 rounds, with a warning, over a parameter whose default is `{}`, when its method writes values of two types into it under Symbol keys and hands it to a method also given a Hash with keys of two types. Not reported upstream. `Notifications.instrument` writes through a method of its own (rule 129) |  |
+| BG | bug | 129 | open: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run on the pin: type inference runs all of its 128 rounds, with a warning, over a parameter whose default is `{}`, when its method writes values of two types into it, under Symbol keys or under String keys, and hands it to a method also given a Hash with keys of two types: `infer_param_hash_value` narrows the parameter and `join_container_alias_groups` widens it again, every round. Not reported upstream. `Notifications.instrument` writes through a method of its own (rule 129) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -3990,7 +3990,7 @@ self.create = super; end`, and a subclass
   subclasses run (test/model_sti.rb). spikes/NOTES.md rule 128.
 - Status: open (run). Not reported upstream.
 
-### BG. A `{}` default written under Symbol keys keeps type inference from settling
+### BG. A `{}` default written with values of two types keeps type inference from settling
 
 Found on 2026-12-22 on 2026.12.21.20494 (cb807c61) and on matz/spinel's
 2026.12.22 release, Linux x86_64 (gcc 13.3.0), from a warning in the build of
@@ -4000,13 +4000,36 @@ spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, 12 lines of code,
 runs all 128 rounds. It needs all of:
 
 - a parameter whose default is an empty Hash (`payload = {}`);
-- two writes to it in the method, under Symbol keys, of values of two types;
+- writes to it in the method under Symbol keys, or under String keys, of
+  values of two types (values of one type settle);
 - a call that hands it to a method which is also given a Hash with keys of
   two types.
 
-A debug build of 2026.12.22 showed `infer_param_hash_value` narrowing the
-parameter from a Hash of any keys to one of Symbol keys in every round, and
-something widening it again; what widens it was not found.
+Two passes undo each other in every round. Read in src/analyze_pass.c of
+the pin and seen on 2026-12-23 in a build of it that prints each change of
+the parameter's type:
+
+- `infer_param_hash_value` narrows it, from a Hash of any keys
+  (`poly_poly_hash`) to one of Symbol keys (`sym_poly_hash`; `str_poly_hash`
+  for String keys). It does so for a parameter whose default is `{}` because
+  "such a hash is created HERE, not handed in, so narrowing it converts
+  nothing", and does not ask where the Hash goes next.
+- `join_container_alias_groups`, called from `infer_write_types`, widens it
+  back. The parameter of the method it is handed to may hold the same `{}`,
+  so the two are one group and take one type, and the other caller's Hash
+  makes that one `poly_poly_hash`. It reports a change only when the
+  group's type differs from the one it gave last round, so the pass counts
+  show `infer_param_hash_value` alone changing something, 126 times of 128.
+
+Values of one type do not start it: Spinel has no type for a Hash of Symbol
+keys with values of one type, so nothing is narrowed, and with String keys
+the parameter has its narrow type from the first round and keeps it. With
+`infer_param_hash_value` made to leave alone a parameter whose type is the
+one its group was given, the program above settles in 5 rounds, and a
+reduction of the old `Notifications.instrument` in 6 instead of 128. That
+was an experiment on these two programs: Spinel's own tests were not run on
+it, nor examples/blog. Both functions are the same on matz/spinel master
+13075921 (2026-12-23), read only.
 
 - The output is right; the cost is compile time, and it grows with the
   program, since every round visits all of it. examples/blog's server with
