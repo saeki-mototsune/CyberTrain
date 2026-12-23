@@ -12,7 +12,8 @@ its behaviour.
 cd examples/chat
 cybertrain db migrate
 cybertrain server             # http://127.0.0.1:3000, then /sign_up
-cybertrain test               # every test, compiled into one program
+cybertrain test               # every test under CRuby, nothing compiled
+cybertrain test --compiled    # the same tests as Spinel compiles them (slow)
 cybertrain build              # dist/chat: the whole application
 ./dist/chat user:admin EMAIL # an administrator (bots, deleting rooms)
 ```

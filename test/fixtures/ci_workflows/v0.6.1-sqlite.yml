@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # SQLite, zlib and OpenSSL headers, Ruby, and Spinel (cached),
+      # installed by the cybertrain CLI of the framework commit in
+      # spin.lock: that commit is read from spin.lock, which has one
+      # for a git dependency (the default) and for an index version.
+      # With a path dependency, check the framework out yourself and
+      # pass `with: { framework-path: ... }`.
+      - uses: saeki-mototsune/cybertrain/.github/actions/setup-cybertrain@v0.6.1
+        id: cybertrain
+
+      # spin.lock is committed and matches spin.toml.
+      - name: spin.lock is current
+        run: spin lock && git diff --exit-code spin.lock
+
+      # gen/ is committed and fresh (nothing is written), and no view
+      # calls a helper whose require line bin/<app>.rb lacks.
+      # SPIN_DEBUG=1: the mode the cybertrain CLI builds gen in.
+      - name: gen/ is current
+        run: SPIN_DEBUG=1 spin run gen -- --check
+
+      # Every test under test/, compiled into one program and run.
+      # The action puts spin on PATH; the cybertrain command is the
+      # CLI of the framework commit it fetched.
+      - name: Tests
+        env:
+          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test

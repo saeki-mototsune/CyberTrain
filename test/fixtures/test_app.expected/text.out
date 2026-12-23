@@ -5,3 +5,4 @@ test/legacy.rb
   ok   shows an article
 
 3 tests, 9 assertions, 0 failures
+ran compiled (build/test/tests)

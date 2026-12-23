@@ -1,10 +1,12 @@
 ---
-description: "Testing a CyberTrain app: Rails-shaped test classes under test/, run by cybertrain test as one compiled program, plus outbound calls, jobs, logs and CI."
+description: "Testing a CyberTrain app: Rails-shaped test classes under test/, run by cybertrain test under CRuby or compiled, plus outbound calls, jobs, logs and CI."
 ---
 # Testing an app
 
 An application's tests are Rails-shaped classes under `test/`, and
-`cybertrain test` runs them all as one compiled program. Minitest and RSpec
+`cybertrain test` runs them all as one program: under CRuby in seconds while
+you work, and compiled by Spinel, as a release is, with `cybertrain test
+--compiled`. Minitest and RSpec
 find test methods by reflection, which an ahead-of-time compiler cannot do,
 so `spin run gen` rewrites each test class into plain methods and writes
 one dispatch table over every test.
@@ -106,24 +108,49 @@ cybertrain test test/models/article_test.rb             # one file
 cybertrain test -n "creates an article"                 # one test by its name
 cybertrain test -n test_creates_an_article              # or by its method name
 cybertrain test -n /article/                            # the tests whose name contains "article"
+cybertrain test --compiled                              # every test, compiled: the code a release runs
 ```
 
-`cybertrain test` runs `./build/bin/gen` while that binary is fresh. When a
+There are two ways to run the same tests, with the same arguments, the same
+output, the same exit status and the same rules for the test database. The
+last line of the output says which one it was.
+
+- `cybertrain test` runs them under CRuby. It needs no Spinel and compiles
+  nothing: it reads the framework's place out of `spin.lock`, runs
+  `bin/gen.rb` with `ruby`, then runs `gen/tests.rb`. This is the run for
+  the time you spend on a change, and for every pull request.
+- `cybertrain test --compiled` compiles the tests with Spinel and runs the
+  binary: the code a release runs. **A change is done when this run
+  passes**, not before. A pass under CRuby leaves out what
+  [the CRuby run does not find](#what-the-cruby-run-does-not-find), so it
+  ends with the command that is left:
+
+```text output — the last line of cybertrain test
+ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
+```
+
+When CRuby cannot run the tests, `cybertrain test` prints one line that says
+why, `preview unavailable: <reason>`, and exits 2: no `ruby` on `PATH` or one
+older than 3.2, a Ruby that cannot load `fiddle`, a package of `spin.lock`
+that cannot be fetched. It never compiles them instead.
+
+`cybertrain test --compiled` runs `./build/bin/gen` while that binary is fresh. When a
 file it is compiled from changed, it runs `bin/gen.rb` under Fluxpinel
 instead if it is installed (`cybertrain setup --fluxpinel`, or
 `CYBERTRAIN_FLUXPINEL`), leaving the binary as it is; otherwise it builds gen
 first with `SPIN_DEBUG=1 spin build gen`, in spin's debug mode, as every
 command of the CLI that runs `build/bin/gen` does (`CYBERTRAIN_GEN=compiled`
 always takes this path). `cybertrain server`'s CRuby preview runs
-`bin/gen.rb` under CRuby instead. gen writes `gen/tests.rb` (the
+`bin/gen.rb` under CRuby, as `cybertrain test` without `--compiled` does. gen
+writes `gen/tests.rb` (the
 program) and a rewritten copy of each test class under `gen/test/`, both
-committed with the rest of `gen/`; it then compiles `gen/tests.rb` into
+committed with the rest of `gen/`; `--compiled` then compiles `gen/tests.rb` into
 `build/test/tests` (a release build, as `cybertrain build` compiles the
 application) when any input is newer than that binary, and runs it. Every
 `test/**/*_test.rb` and every other `test/*.rb` but
 `test/test_helper.rb` and `test/application_system_test_case.rb` is in it;
 `test/support/` (which `gen/tests.rb` requires before the tests) and
-`test/fixtures/` hold no tests. The program deletes `storage/test.sqlite3`,
+`test/fixtures/` hold no tests. Run either way, the program deletes `storage/test.sqlite3`,
 migrates a new one and boots the application on it before the first test (no
 job, scheduler or feed threads: a test runs jobs itself).
 [The test database](#the-test-database) has the rules for that file.
@@ -132,7 +159,7 @@ The test program requires what `bin/<app>.rb` requires of the framework, so
 it compiles no subsystem the application does not use, and a test that
 reaches code naming a subsystem without its line fails with a `NameError`, as
 the application would ([Subsystems](how-it-works.md#subsystems)). Code no
-test reaches gets only the compiler's warning. The test helpers of a subsystem
+test reaches gets only the compiler's warning, with `--compiled`. The test helpers of a subsystem
 come with its line, with nothing to add to `test/test_helper.rb`:
 
 | Line in `bin/<app>.rb` | Test helpers |
@@ -171,13 +198,17 @@ test/models/article_test.rb
   ok   ArticleTest: title must be present
 
 3 tests, 6 assertions, 1 failure
+ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
 
-A heading per file, a line per test, then the totals, with no timings. The
+A heading per file, a line per test, the totals, with no timings, then how
+the tests ran (`ran compiled (build/test/tests)` with `--compiled`). The
 line named is the test's `test "..."` line: a compiled program's
 backtrace keeps only the frame that raised, which is inside the assertion, so
-the line of the failing assertion is not known. The exit status is 1 when a test failed, 0 otherwise, and 2 for arguments it does
-not take. What the code under test prints itself (a command's output line)
+the line of the failing assertion is not known, and a CRuby run prints the
+same line. The exit status is 1 when a test failed, 0 otherwise, and 2 for arguments it does
+not take, a test database it refuses to empty and a CRuby that cannot run
+the tests. What the code under test prints itself (a command's output line)
 appears between the test lines. A test, setup, teardown or hook that raises
 `NotImplementedError`, another `ScriptError` or `SystemStackError` is an
 `ERR` like any other exception, and the run goes on; only `Interrupt`,
@@ -194,16 +225,21 @@ write the text to look for (-n /test_create/)`. A file or directory keeps
 its tests; `FILE:LINE` is refused (`line filters are not supported; give
 the file, and -n for the name`); `--` ends the options. A filter that keeps
 no test prints `no test matched the filter` before the totals and exits 0.
-Adding or deleting a file under `test/` compiles the program again.
+With `--compiled`, adding or deleting a file under `test/` compiles the
+program again.
 
-**What a change costs.** A file argument and `-n` choose which tests run,
+**What a change costs.** Under CRuby, a second or two of gen and boot, then
+the tests, whatever changed: examples/blog's 161 tests take about 6 seconds
+in all on a 4-core cloud machine (measured on 2026-12-23), on the first run as
+on any other. The rest of this paragraph is about `--compiled`. A file argument and `-n` choose which tests run,
 not what is compiled: the program always holds every test, so changing the
 filter reuses the binary, and editing any test (or anything else the
 program is built from) compiles the whole program again. gen itself is
 rebuilt first only when what it is compiled from changed (`bin/gen.rb`,
 `config/routes.rb`, `db/schema.rb`, the framework, `spin.toml`,
 `spin.lock`), not for a test. Measured on 2026-11-12 and 2026-11-13 on a shared 4-vCPU
-cloud machine (a machine of your own will differ): examples/blog's 149
+cloud machine (a machine of your own will differ), with what is now
+`--compiled`: examples/blog's 149
 tests in 21 files compiled in about 527 s the first time (the whole first
 run took 656 s, the binary is 10.2 MB), and a later `cybertrain test
 test/controllers` with nothing changed reused the binary and started in
@@ -212,15 +248,43 @@ three test files of eight tests compiled in 162 to 233 s at a peak of
 about 2.2 GB, into an 8.1 MB binary (2026-11-12). Since 2026-11-24 gen
 writes each test as a small method of its own, which the C compiler
 optimises far faster than the one large method it wrote before: a whole
-first `cybertrain test` of examples/blog's 157 tests took about 6 minutes
-on a 4-core machine, where it had taken 31. Write several tests before running
-them, and narrow the run, not the build, while you work on one.
+first compiled run of examples/blog's 157 tests took about 6 minutes
+on a 4-core machine, where it had taken 31. So work on a change with
+`cybertrain test`, and compile the tests once at its end.
 
 `gen/tests.rb` is refused, and `cybertrain test` exits 1 with the reason
-and no compile, when two test or support files define the same top-level
+and runs no test, either way, when two test or support files define the same top-level
 method or constant (they would become one in one program: move a shared
 helper to `test/support/`, or into the class), and for the other cases of
 [What gen refuses in a test class](#what-gen-refuses-in-a-test-class).
+
+### What the CRuby run does not find
+
+The program is the same, but CRuby accepts Ruby that Spinel does not, and
+reads some of it otherwise. These pass under CRuby and are found only by
+`cybertrain test --compiled`, or by `cybertrain build`:
+
+- **Code Spinel refuses to compile**, even on a line no test reaches: types
+  it cannot reconcile (a value used as two types where the compiled code
+  needs one), a call of a method the object does not have, `eval` of a
+  string, `define_method` called from an instance method, a gem, or a library
+  or syntax Spinel does not have. Under CRuby such a line simply works, or
+  is never noticed.
+- **Code that means something else compiled.** A block stored in a class
+  body and run later with `instance_exec` calls methods, but reads `@x`
+  as nil, with no error. A string literal is frozen: `s = "a"; s << "b"`
+  raises compiled (write `+"a"`).
+- **Concurrency and timing.** CRuby runs one thread's Ruby at a time; the
+  compiled server does not have the same schedule, and is faster.
+- **Backtraces.** The release keeps the frame that raised only. Code that
+  reads `backtrace` or `caller` sees more under CRuby.
+- **`bin/<app>.rb`.** No test loads it, compiled or not: `cybertrain build`
+  is what compiles it.
+
+The other direction is rare. A Ruby older than 3.4 writes `Hash#inspect` as
+`{:a=>1}` where the compiled program writes `{a: 1}`, so a test should not
+compare that text; any other test that passes compiled and fails under CRuby
+shows a fault of the framework's, worth reporting.
 
 ### The test database
 
@@ -478,7 +542,8 @@ end
 
 `cybertrain test` runs the files under `test/system/` only when they are
 named: `cybertrain test test/system` (Rails' `bin/rails test:system`), or one
-file. The application is served on `127.0.0.1` by a thread of the test
+file. They run under CRuby or, with `--compiled`, compiled, like the others.
+The application is served on `127.0.0.1` by a thread of the test
 program, so the page sees the fixtures and the records the test creates.
 A system test never runs in a rolled-back transaction, even with
 `use_transactional_tests`, since the server thread would not see its rows.
@@ -1162,8 +1227,8 @@ exactly refuses that file, never a silently wrong copy or a lost test:
 A refused file does not stop `spin run gen`, so the development server,
 `cybertrain db migrate` and `cybertrain build` keep working: gen writes a
 `gen/tests.rb` that only prints the reason, and `cybertrain test` then
-prints `<path>:<line>: <reason>` and exits 1, with
-no compile. Fix the line it names. `test "name" do` may also be written
+prints `<path>:<line>: <reason>` and exits 1, without
+running a test. Fix the line it names. `test "name" do` may also be written
 `test"name"` or with a tab. A `test "x" do` written after `private` is not
 refused, but it becomes a private method of the copy and fails when it
 runs, where Rails runs it: keep tests above `private`. Other known limits:
@@ -1271,16 +1336,37 @@ What a release changes for an application's tests is listed by version in
 
 ## Continuous integration
 
-`cybertrain new` writes `.github/workflows/ci.yml` for the app. It calls the
+`cybertrain new` writes `.github/workflows/ci.yml` for the app, with two
+jobs:
+
+| Job | Runs on | What it does |
+| --- | --- | --- |
+| `test` | every pull request and every push to `main` | `cybertrain check`, then `cybertrain test`: under CRuby, with no Spinel installed |
+| `compiled` | every push to `main`, and a pull request with the label `ci:compiled` | `spin lock && git diff --exit-code spin.lock`, `SPIN_DEBUG=1 spin run gen -- --check`, then `cybertrain test --compiled` |
+
+Make `test` the check a pull request must pass (in the repository's branch
+protection rules or rulesets). `compiled` cannot be that one: without the
+label it is skipped, and GitHub counts a skipped job as passed. The
+label is one you create in the repository, and adding it to an open pull
+request starts the second stage. Add it to a pull request that changes types
+or metaprogramming, or one you want to release as soon as it is merged;
+otherwise `main` tells you, or `cybertrain test --compiled` on your machine
+does before you push. A red `compiled` on `main` is a change that cannot be
+released: fix it before anything else is merged.
+
+`cybertrain check` answers, without Spinel and without writing a file,
+whether `spin.lock` is what `spin lock` would write and whether `gen/` is
+what gen would write. It exits 1 and names what is stale.
+
+Both jobs call the
 `setup-cybertrain` action of this repository
 ([.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)),
 pinned to the CLI's release tag, which installs the SQLite, zlib and OpenSSL
 headers and Ruby, reads the framework commit the app is locked to out of
-`spin.lock`, fetches the framework at that commit and runs its `cybertrain
-doctor` and `cybertrain setup` (with `~/.cybertrain/spinel` cached per Spinel
-release and runner image). The workflow then checks that `spin.lock` is
-current (`spin lock && git diff --exit-code spin.lock`) and `gen/` is fresh
-(`SPIN_DEBUG=1 spin run gen -- --check`), and runs `cybertrain test`. When the toolchain
+`spin.lock` and fetches the framework at that commit. With `spinel: false`, as
+the job `test` calls it, it stops there; otherwise it runs that framework's
+`cybertrain doctor` and `cybertrain setup` (with `~/.cybertrain/spinel` cached
+per Spinel release and runner image). When the toolchain
 steps change, the action changes, not every app's copy. The commit is read
 from `spin.lock`, which has one for the default git dependency and for an
 index version (`--version`) alike; an app made with `--path` passes the

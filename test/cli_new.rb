@@ -185,7 +185,8 @@ test "README.md gives the cybertrain command sequence" do
   assert_nil readme.index("spin run db")
   # Where it tells how to run the tests, and what CI runs.
   assert_includes readme, "`cybertrain test` runs the tests under `test/`"
-  assert_includes readme, "then runs `cybertrain test`.\n"
+  assert_includes readme, "`cybertrain test --compiled` runs the same tests as Spinel compiles"
+  assert_includes readme, "`ci:compiled`"
   assert_nil readme.index("spin test")
 end
 
@@ -204,6 +205,9 @@ test "AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports 
 
   assert_includes agents, "use `button_to`"
   assert_includes agents, "both** files"
+  # A pass under CRuby is the loop's, not the end of a change.
+  assert_includes agents, "1. `cybertrain test --compiled` passes."
+  assert_includes agents, "cybertrain test                             # every test under CRuby: seconds, nothing compiled"
   assert_equal "@AGENTS.md\n", read("blog/CLAUDE.md")
   assert_includes read("blog/README.md"), "`AGENTS.md` tells AI coding agents"
 end
@@ -271,19 +275,21 @@ test ".github/workflows/ci.yml sets up the toolchain and runs the app's checks" 
   assert ci.index("setup-cybertrain") < ci.index("spin lock"), "the toolchain comes first"
 end
 
-# A new app has a test (test/integration/health_test.rb), so the step runs
+# A new app has a test (test/integration/health_test.rb), so the steps run
 # `cybertrain test` unconditionally, through the CLI of the framework commit
-# the action fetched (the action puts spin and spinel on PATH, not cybertrain).
-test "the CI step runs cybertrain test" do
+# the action fetched (the action does not put cybertrain on PATH). What each
+# job is for, and when it runs, test/cruby/ci_workflow.rb reads as YAML.
+test "ci.yml has two stages: the tests under CRuby, then compiled" do
   ci = read("blog/.github/workflows/ci.yml")
-  assert_includes ci, "@v#{Cybertrain::VERSION}\n        id: cybertrain\n"
-  assert_includes ci, "      - name: Tests\n" \
-                      "        env:\n" \
-                      "          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}\n" \
-                      "        run: ruby -I \"$CYBERTRAIN_PATH\" \"$CYBERTRAIN_PATH/exe/cybertrain\" test\n"
-  assert ci.end_with?("exe/cybertrain\" test\n"), "the tests are the last step"
+  assert_includes ci, "@v#{Cybertrain::VERSION}\n        id: cybertrain\n        with:\n          spinel: false\n"
+  run = "        env:\n" \
+        "          CYBERTRAIN_PATH: ${{ steps.cybertrain.outputs.framework-path }}\n" \
+        "        run: ruby -I \"$CYBERTRAIN_PATH\" \"$CYBERTRAIN_PATH/exe/cybertrain\""
+  assert_includes ci, "      - name: spin.lock and gen/ are current\n#{run} check\n"
+  assert_includes ci, "      - name: Tests\n#{run} test\n"
+  assert_includes ci, "    if: github.event_name == 'push' || contains(github.event.pull_request.labels.*.name, 'ci:compiled')\n"
+  assert ci.end_with?("      - name: Tests (compiled)\n#{run} test --compiled\n"), "the compiled tests are the last step"
   assert_nil ci.index("spin test")
-  assert_nil ci.index("if ls test")
 end
 
 test "new writes test_helper and the health test and no test/.keep" do

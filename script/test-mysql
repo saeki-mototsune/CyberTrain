@@ -45,7 +45,7 @@
 # "cybertrain"`, replaced by `require "cybertrain/mysql"` (which is how an
 # application picks the adapter: when it is built, never at run time),
 # `cybertrain generate authentication --invite-only --force` run again
-# (below), and `cybertrain test` run there, gen first, with DATABASE_URL
+# (below), and `cybertrain test --compiled` run there, gen first, with DATABASE_URL
 # set to the URL with the database cybertrain_blog_test (script/mysql-dev
 # and CI's mysql-tests job create it; the test bundle claims it with its
 # marker table and empties it). With no argument after --blog, `cybertrain
@@ -63,7 +63,7 @@
 # usage: script/test-mysql [file...]           run these files (default: all of test/mysql/*.rb);
 #                                              each directly in test/mysql/, given once
 #        script/test-mysql --regen [file...]   rewrite their snapshots from the compiled binaries
-#        script/test-mysql --blog [-n NAME]    examples/blog's tests on MySQL (arguments go to `cybertrain test`)
+#        script/test-mysql --blog [-n NAME]    examples/blog's tests on MySQL (arguments go to `cybertrain test --compiled`)
 #
 # Exit status 2 when the URL is not set or not a test server's, or an
 # argument is bad; 1 when any file fails or differs.
@@ -199,7 +199,7 @@ if [ "$blog" = true ]; then
   (cd "$app" && cli generate authentication --invite-only --force | grep '^force ') || exit 2
   # The URL's database name (after the last / and before any ?) swapped.
   url=$(printf '%s\n' "$CYBERTRAIN_TEST_MYSQL_URL" | sed 's|^\(mysql://[^/]*/\)[^?]*|\1cybertrain_blog_test|')
-  # `cybertrain test` compiles gen/tests.rb only. What a MySQL application
+  # `cybertrain test --compiled` compiles gen/tests.rb only. What a MySQL application
   # ships is compiled too, on a full run: the release binary (`cybertrain
   # build`, from bin/blog.rb) and bin/db.rb (`cybertrain db status`, which
   # builds it and reads the database without writing); neither may link
@@ -218,7 +218,7 @@ if [ "$blog" = true ]; then
     (cd "$builds" && cli build > build.log 2>&1 && { DATABASE_URL="$nodb" cli db status > db-compile.log 2>&1 || true; }) &
     build_pid=$!
   fi
-  (cd "$app" && DATABASE_URL="$url" cli test "$@")
+  (cd "$app" && DATABASE_URL="$url" cli test --compiled "$@")
   rc=$?
   if [ -n "$build_pid" ]; then
     built_ok=true

@@ -237,6 +237,10 @@ test "the CI workflow runs the tests against a MySQL service" do
   assert_includes added, "          MYSQL_DATABASE: shop_test"
   assert_includes added, "      - name: MySQL accepts root without TLS"
   assert_includes added, "          DATABASE_URL: \"mysql://root:cybertrain@127.0.0.1:3306/shop_test?ssl_mode=disabled\""
+  # Both jobs: the server, the user and the URL.
+  assert_equal 2, added.count("    services:")
+  assert_equal 2, added.count("      - name: MySQL accepts root without TLS")
+  assert_equal 2, added.count { |line| line.start_with?("          DATABASE_URL: ") }
   text = read("shop/.github/workflows/ci.yml")
   assert text.index("      - name: MySQL accepts root without TLS") < text.index("      - uses: saeki-mototsune/"),
          "the user is switched before the toolchain step"

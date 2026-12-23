@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 9dfb320dfecccbb7c3cfbd14c5883d8ca9d79c3e70b1a09b24c24e91a9f3d301
+source_sha256: 01f96d71dd3357da9299cfc852be035103192e484c6fb1f69708cd8e5edd46ec
 ---
 # Установка
 
@@ -183,13 +183,18 @@ cybertrain doctor
   `dist/` (бинарный файл, `public/`, `storage/`, `tmp/`).
 - `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
   ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет генерацию,
-  компилирует все тесты из `test/` в одну программу (только когда что-то
-  изменилось) и запускает её, оставляя тесты, названные аргументами (см.
+- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет
+  генерацию и запускает все тесты из `test/` одной программой, оставляя тесты,
+  названные аргументами: под CRuby, без Spinel, а с `--compiled` —
+  скомпилированной, как релиз (заново, только когда что-то изменилось); именно
+  этот запуск говорит, что изменение готово (см.
   [Тестирование приложения](testing.md#running-the-tests)).
+- `cybertrain check` говорит, актуальны ли `spin.lock` и `gen/`, без Spinel и
+  не записывая ни одного файла; если что-то устарело, код выхода — 1
+  ([Непрерывная интеграция](testing.md#continuous-integration)).
 - `cybertrain update [VERSION] [--skip-test]` переводит приложение на релиз этой
   команды: правит `spin.toml`, `spin.lock`, `Dockerfile` и workflow CI,
-  затем перефиксирует зависимости и запускает тесты; `--skip-test` только
+  затем перефиксирует зависимости и запускает тесты скомпилированными; `--skip-test` только
   вносит правки, а `VERSION` называет другой релиз, на который нужно
   перейти ([Обновление](upgrading.md#change-the-version)).
 - `cybertrain importmap pin NAME[@VERSION] [--download]` закрепляет npm-пакет
@@ -213,13 +218,13 @@ cybertrain doctor
   Spinel.
 - `cybertrain version` выводит версию, `cybertrain help` — этот список.
 
-`generate`, `db`, `server`, `build`, `test` и `update` запускаются внутри приложения;
+`generate`, `db`, `server`, `build`, `test`, `check` и `update` запускаются внутри приложения;
 NAME — это `[package] name` из его `spin.toml`.
 
 ## Как устанавливается Spinel
 
-Каждая команда, которая запускает `spin` (`new`, `db`, `server`, `build`, `test`,
-`update`, `spin`),
+Каждая команда, которая запускает `spin` (`new`, `db`, `server`, `build`,
+`test --compiled`, `update`, `spin`),
 сначала убеждается, что доступен Spinel релиза из `Cybertrain::SPINEL_TAG`.
 `spinel` в `PATH` (вместе с `spin`), чей `spinel --version` сообщает этот
 релиз, используется как есть; иначе используется копия, которую `cybertrain`

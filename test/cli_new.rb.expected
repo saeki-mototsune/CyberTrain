@@ -52,7 +52,7 @@ ok   AGENTS.md tells an AI agent where the app is not Rails; CLAUDE.md imports i
 ok   the Dockerfile builds dist/ in the image and runs it on 0.0.0.0:3000
 ok   config/deploy.yml and .kamal/secrets configure Kamal for the app
 ok   .github/workflows/ci.yml sets up the toolchain and runs the app's checks
-ok   the CI step runs cybertrain test
+ok   ci.yml has two stages: the tests under CRuby, then compiled
 ok   new writes test_helper and the health test and no test/.keep
 create spin.toml
 create .gitignore
@@ -578,24 +578,38 @@ Usage:
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
       (the binary, public/, storage/, tmp/).
-  cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
+  cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
-      as one program: generate, then gen/tests.rb compiled into
-      build/test/tests when a source is newer than it, then run.
+      as one program, gen/tests.rb, after generating. By default
+      under CRuby: nothing is compiled and Spinel is not needed. The
+      last line says how the tests ran.
+      --compiled: compiled by Spinel, as `cybertrain build` compiles
+      the application, into build/test/tests when a source is newer
+      than it. Spinel refuses code that CRuby runs, so a change is
+      done once this run passes.
       FILE or DIR keeps the tests of those files; -n NAME the test
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
-      when a test failed, 2 for bad arguments.
+      when a test failed, 2 for bad arguments, for a database that is
+      not a test database, and when CRuby cannot run the tests (the
+      reason is printed; it does not compile instead).
+  cybertrain check
+      Check that spin.lock is what `cybertrain spin lock` would write
+      and gen/ what generating would, without Spinel and changing
+      neither. Exits 1 when one is not.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
       cybertrain dependency in spin.toml names it (the tag for a git
       dependency, the release for an index one), the framework's
       tables leave spin.lock, and the Dockerfile and
-      .github/workflows/ci.yml name it when they name a release.
+      .github/workflows/ci.yml name it when they name a release. A
+      ci.yml from before 0.7.0 also gets its two stages (CRuby on
+      pull requests, compiled on main), or, edited by hand, keeps its
+      compiled tests and is told the difference as a diff.
       Then relock (cybertrain spin lock) and run the tests as
-      `cybertrain test` does: generate, compile with the new
-      framework and this command's Spinel, run. To move to a newer
+      `cybertrain test --compiled` does: generate, compile with the
+      new framework and this command's Spinel, run. To move to a newer
       release, install its command first (gem install cybertrain).
       A path dependency is refused; a git ref that names no release
       (a branch) is kept, and only relocked.
@@ -605,7 +619,7 @@ Usage:
       release other than this command's, the tests are run by that
       release's own command, exe/cybertrain of the framework package
       the relock fetched (with ruby): it installs its Spinel, then
-      generates, compiles and runs as its `cybertrain test` does.
+      generates, compiles and runs the tests.
   cybertrain importmap pin NAME[@VERSION] [--download]
       Pin the npm package NAME in config/importmap.rb, at VERSION or
       its latest release, from jsDelivr (with curl). The pin is the
@@ -614,7 +628,7 @@ Usage:
       the pin names it instead, so the application serves it itself.
       A pin of the same name is replaced. A package that imports
       other packages can only be pinned by URL.
-  --unpinned (with generate, db, migration, server, build or test)
+  --unpinned (with generate, db, migration, server, build, test or check)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
       framework at another commit of its release: its templates may
@@ -786,24 +800,38 @@ Usage:
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
       (the binary, public/, storage/, tmp/).
-  cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
+  cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
-      as one program: generate, then gen/tests.rb compiled into
-      build/test/tests when a source is newer than it, then run.
+      as one program, gen/tests.rb, after generating. By default
+      under CRuby: nothing is compiled and Spinel is not needed. The
+      last line says how the tests ran.
+      --compiled: compiled by Spinel, as `cybertrain build` compiles
+      the application, into build/test/tests when a source is newer
+      than it. Spinel refuses code that CRuby runs, so a change is
+      done once this run passes.
       FILE or DIR keeps the tests of those files; -n NAME the test
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
-      when a test failed, 2 for bad arguments.
+      when a test failed, 2 for bad arguments, for a database that is
+      not a test database, and when CRuby cannot run the tests (the
+      reason is printed; it does not compile instead).
+  cybertrain check
+      Check that spin.lock is what `cybertrain spin lock` would write
+      and gen/ what generating would, without Spinel and changing
+      neither. Exits 1 when one is not.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
       cybertrain dependency in spin.toml names it (the tag for a git
       dependency, the release for an index one), the framework's
       tables leave spin.lock, and the Dockerfile and
-      .github/workflows/ci.yml name it when they name a release.
+      .github/workflows/ci.yml name it when they name a release. A
+      ci.yml from before 0.7.0 also gets its two stages (CRuby on
+      pull requests, compiled on main), or, edited by hand, keeps its
+      compiled tests and is told the difference as a diff.
       Then relock (cybertrain spin lock) and run the tests as
-      `cybertrain test` does: generate, compile with the new
-      framework and this command's Spinel, run. To move to a newer
+      `cybertrain test --compiled` does: generate, compile with the
+      new framework and this command's Spinel, run. To move to a newer
       release, install its command first (gem install cybertrain).
       A path dependency is refused; a git ref that names no release
       (a branch) is kept, and only relocked.
@@ -813,7 +841,7 @@ Usage:
       release other than this command's, the tests are run by that
       release's own command, exe/cybertrain of the framework package
       the relock fetched (with ruby): it installs its Spinel, then
-      generates, compiles and runs as its `cybertrain test` does.
+      generates, compiles and runs the tests.
   cybertrain importmap pin NAME[@VERSION] [--download]
       Pin the npm package NAME in config/importmap.rb, at VERSION or
       its latest release, from jsDelivr (with curl). The pin is the
@@ -822,7 +850,7 @@ Usage:
       the pin names it instead, so the application serves it itself.
       A pin of the same name is replaced. A package that imports
       other packages can only be pinned by URL.
-  --unpinned (with generate, db, migration, server, build or test)
+  --unpinned (with generate, db, migration, server, build, test or check)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
       framework at another commit of its release: its templates may
@@ -993,24 +1021,38 @@ Usage:
       Build NAME with app/views embedded (generate with
       --embed-views; spin build NAME; generate) and assemble dist/
       (the binary, public/, storage/, tmp/).
-  cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
+  cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
-      as one program: generate, then gen/tests.rb compiled into
-      build/test/tests when a source is newer than it, then run.
+      as one program, gen/tests.rb, after generating. By default
+      under CRuby: nothing is compiled and Spinel is not needed. The
+      last line says how the tests ran.
+      --compiled: compiled by Spinel, as `cybertrain build` compiles
+      the application, into build/test/tests when a source is newer
+      than it. Spinel refuses code that CRuby runs, so a change is
+      done once this run passes.
       FILE or DIR keeps the tests of those files; -n NAME the test
       named NAME (or its method name, test_...); -n /TEXT/ the tests
       whose name contains TEXT. A filter never recompiles. Exits 1
-      when a test failed, 2 for bad arguments.
+      when a test failed, 2 for bad arguments, for a database that is
+      not a test database, and when CRuby cannot run the tests (the
+      reason is printed; it does not compile instead).
+  cybertrain check
+      Check that spin.lock is what `cybertrain spin lock` would write
+      and gen/ what generating would, without Spinel and changing
+      neither. Exits 1 when one is not.
   cybertrain update [VERSION] [--skip-test]
       Move the application in the current directory to this
       command's release of the framework, 0.6.1: the
       cybertrain dependency in spin.toml names it (the tag for a git
       dependency, the release for an index one), the framework's
       tables leave spin.lock, and the Dockerfile and
-      .github/workflows/ci.yml name it when they name a release.
+      .github/workflows/ci.yml name it when they name a release. A
+      ci.yml from before 0.7.0 also gets its two stages (CRuby on
+      pull requests, compiled on main), or, edited by hand, keeps its
+      compiled tests and is told the difference as a diff.
       Then relock (cybertrain spin lock) and run the tests as
-      `cybertrain test` does: generate, compile with the new
-      framework and this command's Spinel, run. To move to a newer
+      `cybertrain test --compiled` does: generate, compile with the
+      new framework and this command's Spinel, run. To move to a newer
       release, install its command first (gem install cybertrain).
       A path dependency is refused; a git ref that names no release
       (a branch) is kept, and only relocked.
@@ -1020,7 +1062,7 @@ Usage:
       release other than this command's, the tests are run by that
       release's own command, exe/cybertrain of the framework package
       the relock fetched (with ruby): it installs its Spinel, then
-      generates, compiles and runs as its `cybertrain test` does.
+      generates, compiles and runs the tests.
   cybertrain importmap pin NAME[@VERSION] [--download]
       Pin the npm package NAME in config/importmap.rb, at VERSION or
       its latest release, from jsDelivr (with curl). The pin is the
@@ -1029,7 +1071,7 @@ Usage:
       the pin names it instead, so the application serves it itself.
       A pin of the same name is replaced. A package that imports
       other packages can only be pinned by URL.
-  --unpinned (with generate, db, migration, server, build or test)
+  --unpinned (with generate, db, migration, server, build, test or check)
       A command run from a checkout of cybertrain (ruby -I.
       exe/cybertrain) warns when the application's spin.lock pins the
       framework at another commit of its release: its templates may
@@ -1120,4 +1162,4 @@ ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-33 tests, 723 assertions, 0 failures
+33 tests, 727 assertions, 0 failures

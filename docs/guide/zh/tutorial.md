@@ -1,5 +1,5 @@
 ---
-source_sha256: 8ca879af4db08f58fedcd1b88b3553c2cc4a361593c85b197fa280f3a64ce3ef
+source_sha256: 3bee1d3bdaf92f4c1c8f7132b3afd58bfbeacb9638be4c24370162ffc0c37547
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -469,7 +469,7 @@ end
 ## 测试
 
 > [!WHY]
-> minitest 和 RSpec 通过反射查找测试，提前（AOT）编译器做不到这一点。不过测试仍然是 Rails 的类：`spin run gen` 把它们改写成一个程序，由 `cybertrain test` 编译并运行。
+> minitest 和 RSpec 通过反射查找测试，提前（AOT）编译器做不到这一点。不过测试仍然是 Rails 的类：`spin run gen` 把它们改写成一个程序，`cybertrain test` 用 CRuby 运行它，`cybertrain test --compiled` 则由 Spinel 编译后运行。
 
 ### 生成器写了什么
 
@@ -541,9 +541,10 @@ end
 cybertrain test
 cybertrain test test/controllers/comments_controller_test.rb
 cybertrain test -n /comment/
+cybertrain test --compiled
 ```
 
-第一次运行会把所有测试编译成一个程序，需要几分钟（examples/blog 的测试在 2026-11-13 测量时有 149 个，在一台 4 vCPU 的云机器上用了大约九分钟）；没有改动时再次运行不会重新编译测试程序：它可能会重新构建一次 gen（`build gen`，几秒钟），之后不到一秒就开始。文件或 `-n` 选择运行哪些测试，而不是编译什么：修改任何测试都会重新编译程序。每个文件输出一个标题，每个测试一行（`ok`，或带着测试的行号和消息的 `FAIL` 和 `ERR`），最后是合计，其间还夹着被测代码自己输出的内容（例如某个命令的输出行）；有测试失败时退出状态为 1。在这一步，博客共有十二个测试。
+前三条用 CRuby 运行，只需几秒。最后一条把所有测试编译成一个程序，也就是发布版本运行的代码，需要几分钟（examples/blog 的 157 个测试在一台 4 核机器上用了大约六分钟）。平时用第一条，在说修改完成之前运行最后一条：Spinel 会拒绝一些 CRuby 能运行的代码（[CRuby 运行发现不了的问题](testing.md#what-the-cruby-run-does-not-find)）。没有改动时，编译运行不会重新编译。文件或 `-n` 选择运行哪些测试，而不是编译什么。每个文件输出一个标题，每个测试一行（`ok`，或带着测试的行号和消息的 `FAIL` 和 `ERR`），然后是合计，最后一行说明测试是怎样运行的，其间还夹着被测代码自己输出的内容（例如某个命令的输出行）；有测试失败时退出状态为 1。在这一步，博客共有十二个测试。
 
 > [!NOTE]
 > 生成的 `test/test_helper.rb` 打开了 `use_transactional_tests`：每个测试都在事务中运行并在之后回滚，所以测试之间互不依赖（[事务性测试](testing.md#transactional-tests)）。`gen/tests.rb` 和 `gen/test/` 是生成的：和 `gen/` 的其余部分一起提交。
