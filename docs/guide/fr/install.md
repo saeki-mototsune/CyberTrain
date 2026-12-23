@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 9dfb320dfecccbb7c3cfbd14c5883d8ca9d79c3e70b1a09b24c24e91a9f3d301
+source_sha256: 01f96d71dd3357da9299cfc852be035103192e484c6fb1f69708cd8e5edd46ec
 ---
 # Installer cybertrain
 
@@ -188,14 +188,19 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   `dist/` (le binaire, `public/`, `storage/`, `tmp/`).
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère, compile
-  tous les tests de `test/` en un seul programme (seulement quand quelque
-  chose a changé) et l’exécute, en gardant les tests que les arguments
-  désignent (voir [Tester une application](testing.md#running-the-tests)).
+- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et
+  exécute tous les tests de `test/` en un seul programme, en gardant les tests
+  que les arguments désignent&nbsp;: sous CRuby, sans Spinel, ou avec
+  `--compiled` compilé comme une version livrée (seulement quand quelque chose a
+  changé), l’exécution qui dit qu’une modification est terminée (voir
+  [Tester une application](testing.md#running-the-tests)).
+- `cybertrain check` dit si `spin.lock` et `gen/` sont à jour, sans Spinel et
+  sans écrire de fichier&nbsp;; il sort avec le code 1 si l’un est périmé
+  ([Intégration continue](testing.md#continuous-integration)).
 - `cybertrain update [VERSION] [--skip-test]` fait passer l’application à la version
   de cette commande&nbsp;: elle modifie `spin.toml`, `spin.lock`, le
   `Dockerfile` et le workflow de CI, puis reverrouille et lance les
-  tests&nbsp;; `--skip-test` ne fait que les modifications, et `VERSION`
+  tests, compilés&nbsp;; `--skip-test` ne fait que les modifications, et `VERSION`
   désigne une autre version vers laquelle passer
   ([Mise à jour](upgrading.md#change-the-version)).
 - `cybertrain importmap pin NAME[@VERSION] [--download]` épingle le paquet npm
@@ -221,13 +226,13 @@ partir de là, de `cybertrain new` à `cybertrain build`.
 - `cybertrain version` affiche la version&nbsp;; `cybertrain help` affiche
   cette liste.
 
-`generate`, `db`, `server`, `build`, `test` et `update` s’exécutent dans une
+`generate`, `db`, `server`, `build`, `test`, `check` et `update` s’exécutent dans une
 application&nbsp;; NAME est le `[package] name` de son `spin.toml`.
 
 ## Comment Spinel est installé
 
-Chaque commande qui lance `spin` (`new`, `db`, `server`, `build`, `test`,
-`update`, `spin`)
+Chaque commande qui lance `spin` (`new`, `db`, `server`, `build`,
+`test --compiled`, `update`, `spin`)
 s’assure d’abord qu’un Spinel de la version de `Cybertrain::SPINEL_TAG` est
 disponible. Un `spinel` du `PATH` (accompagné d’un `spin`) dont
 `spinel --version` indique cette version est utilisé tel quel&nbsp;; sinon, la

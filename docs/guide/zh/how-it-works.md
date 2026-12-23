@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
+source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
 ---
 # 工作原理
 
@@ -122,7 +122,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 有两种情况 gen 不会发现：没有 `cybertrain/jobs` 时在 `config/routes.rb` 中写了 `jobs_page` 行，会成为生成的控制器的编译错误，而不是 gen 的提示；`retry_on` 或 `discard_on` 引用了 `Cybertrain::Mailer` 错误的作业，会让生成的 `gen/app.rb` 自己 require `cybertrain/mailer`。
 
-测试也按这些行裁剪：`cybertrain test` 编译的程序（`gen/tests.rb`）require `bin/<app>.rb` 所 require 的内容，以及这些子系统的测试辅助方法（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）。测试执行到引用了某个子系统却没有其 require 行的代码时会失败，而缺少相应行的测试辅助方法会被点名拒绝（[运行测试](testing.md#running-the-tests)）。
+测试也按这些行裁剪：`cybertrain test` 运行的程序（`gen/tests.rb`）require `bin/<app>.rb` 所 require 的内容，以及这些子系统的测试辅助方法（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）。测试执行到引用了某个子系统却没有其 require 行的代码时会失败，而缺少相应行的测试辅助方法会被点名拒绝（[运行测试](testing.md#running-the-tests)）。
 
 ## 视图是解释执行的
 
@@ -179,7 +179,7 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 - [spikes/NOTES.md](../../spikes/NOTES.md) 中记录的运行时差异（异常的继承关系、套接字上 String 的编码、收窄后的 Float 上的 `Float#round` 等）。它们在二进制文件开始响应后才会出现。
 - 时序和并发：CRuby 有 GVL 和操作系统线程，`SPINEL_WORKERS` 对它没有意义。
 
-后台工作（作业、调度器、流的轮询器、WebSocket 订阅源）在正在响应的那个子进程中运行，所以一次编辑会让它们重启两次，先进入 CRuby，再进入二进制文件，Server-Sent Events 和 WebSocket 客户端也会重连两次。在预览中能用的页面，只有当二进制文件也能提供它时才算完成，并且只有编译后的测试（`spin test`）才算数。
+后台工作（作业、调度器、流的轮询器、WebSocket 订阅源）在正在响应的那个子进程中运行，所以一次编辑会让它们重启两次，先进入 CRuby，再进入二进制文件，Server-Sent Events 和 WebSocket 客户端也会重连两次。在预览中能用的页面，只有当二进制文件也能提供它时才算完成，并且只有编译后的测试（`cybertrain test --compiled`）才算数。
 
 `cybertrain server --spinel` 则运行编译版的循环，直接输入的 `spin run NAME` 和 `spin install` 构建的原生 CLI 也是如此：先 `./build/bin/gen`（只有当它的某个源文件变了时，才先用 `SPIN_DEBUG=1 spin build gen` 构建它）；若有 Ruby 文件比 `build/bin/NAME` 新，则运行 `spin build NAME -- --incremental`；再 `spin run NAME`。二进制文件自己每半秒轮询同样的文件，发生改动时在后台运行 `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental`，成功后停止监听并等待进行中的请求完成，然后在同一端口和 PID 上 `execv` 新的二进制文件。构建失败时继续用旧的二进制文件提供服务，并在 HTML 响应上以横幅显示编译器输出（下载（`Content-Disposition: attachment`）和应用已编码的响应体（`Content-Encoding`）除外），`cybertrain build` 持有它的锁期间会跳过重新构建。
 
@@ -209,7 +209,7 @@ gen 也从 `config/routes.rb` 和 `db/schema.rb` 编译，所以修改路由或�
 | 修改代码，正在运行的应用会自动采用 | Ruby 的改动立即通过 CRuby 预览生效；构建完成后，编译好的二进制文件接管端口（`cybertrain server`） |
 | 修改视图，无需重新加载 | 相同——开发时视图在每次请求时从磁盘解析 |
 | Rack、它的中间件，以及 `Gemfile` 中的任意 gem | 不兼容 Rack；一小组固定的中间件；Spinel 自己的 `spin-index`，仅限能在其 Ruby 子集下编译的内容 |
-| minitest / RSpec | Rails 风格的测试类（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）和夹具，`spin run gen` 把它们改写成一个程序，由 `cybertrain test` 编译并运行；基于反射的运行器无法在提前编译下工作（[测试应用](testing.md)） |
+| minitest / RSpec | Rails 风格的测试类（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）和夹具，`spin run gen` 把它们改写成一个程序，`cybertrain test` 用 CRuby 运行它，`cybertrain test --compiled` 编译后运行；基于反射的运行器无法在提前编译下工作（[测试应用](testing.md)） |
 | 异常时的完整回溯 | 类名、消息、raise 的位置（`file:line:in 'Class#method'`）、请求行、模板名和行号——Spinel 的发布构建只保留 raise 位置的一帧，内置方法自身的错误（`nil.foo`）则没有 |
 | `def new` | `def new_action`：路由 `GET /posts/new` 和视图 `new.html.erb` 保持原名，只有方法改了名 |
 | `before_action { do_thing }`（隐式的 `self`） | `before_action { \|c\| c.do_thing }`——回调显式接收控制器或记录：在 Spinel 下，用 `instance_exec` 运行存储的块时，其中的 `@x` 会读出 nil，而且不报错 |

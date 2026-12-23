@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 9dfb320dfecccbb7c3cfbd14c5883d8ca9d79c3e70b1a09b24c24e91a9f3d301
+source_sha256: 01f96d71dd3357da9299cfc852be035103192e484c6fb1f69708cd8e5edd46ec
 ---
 # インストール
 
@@ -61,8 +61,9 @@ cybertrain doctor
 - `cybertrain server [PORT] [--spinel]` は開発サーバーを起動します（デフォルトはアプリケーションのポート、つまり `PORT` か `c.port`。どちらも設定していなければ 3000）。変更の直後はアプリケーションが CRuby で動き、その間に Spinel がバックグラウンドでビルドし、ビルドが成功するとコンパイル済みのバイナリがポートを引き継ぎます。アプリケーションのレスポンスには `X-Cybertrain-Runtime: cruby` か `spinel` が付きます（[開発ループ](how-it-works.md#the-development-loop)）。`--spinel` はコンパイル版のループだけを実行し、変更のたびにビルドを待ちます（`./build/bin/gen`。`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`。`spin run NAME`、または `spin run NAME -- PORT`）。
 - `cybertrain build` は `app/views/` を埋め込んで NAME をビルドし、`dist/`（バイナリ、`public/`、`storage/`、`tmp/`）を組み立てます。
 - `cybertrain console` は Fluxpinel でアプリケーションの上に IRB を開きます（[開発環境の Ruby コンソール](background-and-operations.md#a-ruby-console-in-development)）。
-- `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムにコンパイルして（何かが変わったときだけ）実行し、引数が指定したテストだけを残します（[アプリをテストする](testing.md#running-the-tests)を参照）。
-- `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックしてテストを実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
+- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです（[アプリをテストする](testing.md#running-the-tests)を参照）。
+- `cybertrain check` は、`spin.lock` と `gen/` が最新かどうかを、Spinel なしで、ファイルを書かずに答えます。古いものがあれば 1 で終わります（[継続的インテグレーション](testing.md#continuous-integration)）。
+- `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックして、テストをコンパイルして実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` は、npm パッケージ NAME を jsDelivr から `config/importmap.rb` にピン留めします。`--download` はファイルを `vendor/javascript/NAME.js` として保存し、それをピン留めします（[インポートマップ](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` は、固定された Spinel で `spin` を任意のディレクトリから実行します（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
 - `cybertrain secret [--hex]` は `CYBERTRAIN_SECRET_KEY_BASE` 用の新しいランダムなシークレットを表示します。`--hex` を付けると `CYBERTRAIN_ENCRYPTION_KEY` 用の新しい鍵を表示します。どちらも 16 進数 64 桁です。
@@ -70,11 +71,11 @@ cybertrain doctor
 - `cybertrain doctor` は[必要なもの](#requirements)にあるものをすべて確認します：`git`、`make`、`curl`、C コンパイラ、SQLite・zlib・OpenSSL のヘッダー、`prism` gem、Ruby が `fiddle` を読み込めるかどうか（CRuby プレビューに必要です）、Spinel のインストールです。
 - `cybertrain version` はバージョンを、`cybertrain help` はこの一覧を表示します。
 
-`generate`、`db`、`server`、`build`、`test`、`update` はアプリケーションの中で実行します。NAME はそのアプリケーションの `spin.toml` にある `[package] name` です。
+`generate`、`db`、`server`、`build`、`test`、`check`、`update` はアプリケーションの中で実行します。NAME はそのアプリケーションの `spin.toml` にある `[package] name` です。
 
 ## Spinel のインストールの仕組み
 
-`spin` を実行するすべてのコマンド（`new`、`db`、`server`、`build`、`test`、`update`、`spin`）は、まず `Cybertrain::SPINEL_TAG` のリリースの Spinel が使えることを確かめます。`PATH` 上の `spinel`（`spin` を伴うもの）の `spinel --version` がそのリリースを報告すれば、それをそのまま使います。そうでなければ、`cybertrain` が `~/.cybertrain/spinel/<SPINEL_TAG>/` 以下に置いているコピーを使います。それもなければ、`cybertrain` が `Cybertrain::SPINEL_REPOSITORY` のリリースタグからそのコピーをビルドします（`git clone`、`make deps`、`make -j`、`make install PREFIX=...`）。ビルドは一度だけで、数分かかります。ビルドのログは `~/.cybertrain/log/spinel-<SPINEL_TAG>-build.log` です（手順が失敗すると、その最後の数行が表示されます）。
+`spin` を実行するすべてのコマンド（`new`、`db`、`server`、`build`、`test --compiled`、`update`、`spin`）は、まず `Cybertrain::SPINEL_TAG` のリリースの Spinel が使えることを確かめます。`PATH` 上の `spinel`（`spin` を伴うもの）の `spinel --version` がそのリリースを報告すれば、それをそのまま使います。そうでなければ、`cybertrain` が `~/.cybertrain/spinel/<SPINEL_TAG>/` 以下に置いているコピーを使います。それもなければ、`cybertrain` が `Cybertrain::SPINEL_REPOSITORY` のリリースタグからそのコピーをビルドします（`git clone`、`make deps`、`make -j`、`make install PREFIX=...`）。ビルドは一度だけで、数分かかります。ビルドのログは `~/.cybertrain/log/spinel-<SPINEL_TAG>-build.log` です（手順が失敗すると、その最後の数行が表示されます）。
 
 ビルドに必要なツールが欠けている場合、`cybertrain` はビルドを始める前に、どれが足りないかを伝え、プラットフォームに応じたインストールコマンドを表示します。`PATH` 上にある別リリースの `spinel` が使われたり変更されたりすることはありません：`cybertrain` は自前のコピーを持ちます（そしてインストールするときにそう伝えます）。
 

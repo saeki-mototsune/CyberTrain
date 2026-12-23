@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
+source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
 ---
 # Переход с Rails
 
@@ -203,7 +203,7 @@ cd shop
 
 ### Тесты
 
-Классы minitest из Rails в основном переносятся: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, фикстуры, `assert_select` и путешествия во времени есть, а `cybertrain test` компилирует и запускает их ([Тестирование приложения](testing.md)). Переносите тесты моделей и интеграционные тесты вместе с кодом, который они покрывают; спеки RSpec переписываются как тестовые классы.
+Классы minitest из Rails в основном переносятся: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, фикстуры, `assert_select` и путешествия во времени есть, а `cybertrain test` запускает их, с `--compiled` — скомпилированными, как релиз ([Тестирование приложения](testing.md)). Переносите тесты моделей и интеграционные тесты вместе с кодом, который они покрывают; спеки RSpec переписываются как тестовые классы.
 
 Перед переключением интеграционные и системные тесты приложения Rails могут также проверить новое приложение снаружи: добавьте cybertrain-rails в приложение Rails, сделав новое приложение его `app/ctrain`, и включите `Cybertrain::Rails::TestHelper` в тестовые классы; он запускает сервер CyberTrain в тестовом окружении один раз на тестовый процесс ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)).
 

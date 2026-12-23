@@ -1,5 +1,5 @@
 ---
-source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
+source_sha256: 449d2a1f37dacd0cda92490ef10dd9e4837f0d977567633060a8f611dd423a49
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -668,7 +668,8 @@ rendre de nouveau avec un commentaire neuf.
 > minitest et RSpec trouvent les tests par réflexion, ce qu’un compilateur
 > anticipé ne peut pas faire. Les tests sont tout de même les classes de
 > Rails&nbsp;: `spin run gen` les réécrit en un seul programme, que
-> `cybertrain test` compile et exécute.
+> `cybertrain test` exécute sous CRuby et `cybertrain test --compiled` compilé
+> par Spinel.
 
 ### Ce que les générateurs ont écrit
 
@@ -763,16 +764,20 @@ autres assertions sont dans [Tester une application](testing.md#assertions).
 cybertrain test
 cybertrain test test/controllers/comments_controller_test.rb
 cybertrain test -n /comment/
+cybertrain test --compiled
 ```
 
-La première exécution compile tous les tests en un seul programme, ce qui
-prend des minutes (les tests d’examples/blog, 149 lors de la mesure du 2026-11-13, en ont pris
-environ neuf sur une machine cloud à 4 vCPU)&nbsp;; une exécution sans changement ne recompile pas le programme de
-test&nbsp;: elle peut reconstruire gen une fois (`build gen`, quelques
-secondes), puis démarre en bien moins d’une seconde. Un fichier ou `-n` choisit quels tests s’exécutent, pas ce qui est
-compilé&nbsp;: modifier n’importe quel test recompile le programme. Chaque
+Les trois premières s’exécutent sous CRuby et prennent quelques secondes. La
+dernière compile tous les tests en un seul programme, le code que la production
+exécute, ce qui prend des minutes (les 157 tests d’examples/blog en ont pris
+environ six sur une machine à 4 cœurs). Travaillez avec la première, et lancez la
+dernière avant de dire qu’une modification est terminée&nbsp;: Spinel refuse une
+partie du code que CRuby exécute
+([Ce que l’exécution sous CRuby ne trouve pas](testing.md#what-the-cruby-run-does-not-find)).
+Une exécution compilée sans changement ne recompile rien. Un fichier ou `-n`
+choisit quels tests s’exécutent, pas ce qui est compilé. Chaque
 fichier affiche un titre, chaque test une ligne (`ok`, ou `FAIL` et `ERR`
-avec la ligne du test et le message), puis les totaux, avec entre eux ce que le code testé affiche lui-même (la
+avec la ligne du test et le message), puis les totaux et une ligne qui dit comment les tests ont été exécutés, avec entre eux ce que le code testé affiche lui-même (la
 ligne de sortie d’une commande, par exemple)&nbsp;; le code de sortie vaut 1
 quand un test a échoué. À cette étape, le blog compte douze tests.
 

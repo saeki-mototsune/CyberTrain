@@ -1,10 +1,10 @@
 ---
-description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test がひとつのコンパイル済みプログラムで実行。外部呼び出し、ジョブ、ログ、CI も。"
-source_sha256: 51f11ad9b9d94294e86eb31247b2efc79d9418aec6b736042ed6f5105fc0dc45
+description: "CyberTrain アプリのテスト。test/ に置く Rails 形のテストクラスを cybertrain test が CRuby で、またはコンパイルして実行。外部呼び出し、ジョブ、ログ、CI も。"
+source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
 ---
 # アプリをテストする
 
-アプリケーションのテストは `test/` 以下にある Rails 流のクラスで、`cybertrain test` がそれらすべてを 1 つのコンパイル済みプログラムとして実行します。Minitest や RSpec はリフレクションでテストメソッドを見つけますが、事前（AOT）コンパイラーにはそれができません。そこで `spin run gen` が各テストクラスを素のメソッドに書き換え、すべてのテストを振り分ける表を 1 つ書き出します。
+アプリケーションのテストは `test/` 以下にある Rails 流のクラスで、`cybertrain test` がそれらすべてを 1 つのプログラムとして実行します。作業中は CRuby で数秒、`cybertrain test --compiled` ではリリースと同じく Spinel でコンパイルして実行します。Minitest や RSpec はリフレクションでテストメソッドを見つけますが、事前（AOT）コンパイラーにはそれができません。そこで `spin run gen` が各テストクラスを素のメソッドに書き換え、すべてのテストを振り分ける表を 1 つ書き出します。
 
 ## テストを書く
 
@@ -81,11 +81,23 @@ cybertrain test test/models/article_test.rb             # 1 つのファイル
 cybertrain test -n "creates an article"                 # 名前で 1 つのテスト
 cybertrain test -n test_creates_an_article              # またはメソッド名で
 cybertrain test -n /article/                            # 名前に "article" を含むテスト
+cybertrain test --compiled                              # すべてのテストをコンパイルして：リリースが動かすコード
 ```
 
-`cybertrain test` は、`./build/bin/gen` が最新であるあいだはそれを実行します。そのコンパイル元のファイルが変わったときは、Fluxpinel が入っていれば（`cybertrain setup --fluxpinel`、または `CYBERTRAIN_FLUXPINEL`）、代わりに `bin/gen.rb` を Fluxpinel で実行し、バイナリはそのままにします。入っていなければ、`build/bin/gen` を実行する CLI のどのコマンドとも同じく、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によって gen をビルドします（`CYBERTRAIN_GEN=compiled` なら常にこちらです）。`cybertrain server` の CRuby プレビューは、代わりに `bin/gen.rb` を CRuby で実行します。gen が `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` と `test/application_system_test_case.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（`gen/tests.rb` がテストより前に読み込む）と `test/fixtures/` にはテストはありません。プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
+同じテストの実行方法が 2 つあります。引数、出力、終了ステータス、テスト用データベースの規則はどちらも同じです。どちらで実行したかは、出力の最後の行に出ます。
 
-テストのプログラムは、`bin/<app>.rb` がフレームワークから require しているものを require します。そのため、アプリケーションが使わないサブシステムはコンパイルされず、サブシステムをその行なしで名指しするコードに届いたテストは、アプリケーションと同じく `NameError` で失敗します（[サブシステム](how-it-works.md#subsystems)）。どのテストも届かないコードには、コンパイラーの警告だけが出ます。サブシステムのテストヘルパーはその行と一緒に入り、`test/test_helper.rb` に足すものはありません：
+- `cybertrain test` は CRuby で実行します。Spinel は不要で、何もコンパイルしません。フレームワークの場所を `spin.lock` から読み、`bin/gen.rb` を `ruby` で実行してから、`gen/tests.rb` を実行します。変更に取り組んでいる間と、すべてのプルリクエストのための実行です。
+- `cybertrain test --compiled` は、テストを Spinel でコンパイルしてバイナリを実行します。リリースが動かすコードです。**変更が完了するのは、この実行が通ったとき**で、その前ではありません。CRuby で通っても、[CRuby の実行では見つからないもの](#what-the-cruby-run-does-not-find)が残っています。そのため CRuby の実行は、残っているコマンドを示して終わります：
+
+```text 出力 — cybertrain test の最後の行
+ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
+```
+
+CRuby でテストを実行できないとき、`cybertrain test` は理由を 1 行 `preview unavailable: <reason>` と出して 2 で終わります。`PATH` に `ruby` がないか 3.2 より古い、Ruby が `fiddle` を読み込めない、`spin.lock` のパッケージを取得できない、といった場合です。代わりにコンパイルすることはありません。
+
+`cybertrain test --compiled` は、`./build/bin/gen` が最新であるあいだはそれを実行します。そのコンパイル元のファイルが変わったときは、Fluxpinel が入っていれば（`cybertrain setup --fluxpinel`、または `CYBERTRAIN_FLUXPINEL`）、代わりに `bin/gen.rb` を Fluxpinel で実行し、バイナリはそのままにします。入っていなければ、`build/bin/gen` を実行する CLI のどのコマンドとも同じく、先に spin のデバッグモードで `SPIN_DEBUG=1 spin build gen` によって gen をビルドします（`CYBERTRAIN_GEN=compiled` なら常にこちらです）。`cybertrain server` の CRuby プレビューは、`--compiled` のない `cybertrain test` と同じく、`bin/gen.rb` を CRuby で実行します。gen が `gen/tests.rb`（プログラム）と、`gen/test/` 以下に各テストクラスを書き換えたコピーを書き出します。どちらも `gen/` のほかの部分と一緒にコミットします。`--compiled` は次に、いずれかの入力がバイナリより新しければ `gen/tests.rb` を `build/test/tests` にコンパイルし（`cybertrain build` がアプリケーションをコンパイルするのと同じリリースビルド）、実行します。`test/**/*_test.rb` のすべてと、`test/test_helper.rb` と `test/application_system_test_case.rb` 以外の `test/*.rb` のすべてがこれに入ります。`test/support/`（`gen/tests.rb` がテストより前に読み込む）と `test/fixtures/` にはテストはありません。どちらで実行しても、プログラムは最初のテストの前に `storage/test.sqlite3` を削除し、新しいデータベースをマイグレートして、その上でアプリケーションを起動します（ジョブ、スケジューラー、フィードのスレッドはなし：ジョブはテストが自分で実行します）。このファイルの扱いは[テスト用データベース](#the-test-database)にあります。
+
+テストのプログラムは、`bin/<app>.rb` がフレームワークから require しているものを require します。そのため、アプリケーションが使わないサブシステムはコンパイルされず、サブシステムをその行なしで名指しするコードに届いたテストは、アプリケーションと同じく `NameError` で失敗します（[サブシステム](how-it-works.md#subsystems)）。どのテストも届かないコードには、`--compiled` のときにコンパイラーの警告が出るだけです。サブシステムのテストヘルパーはその行と一緒に入り、`test/test_helper.rb` に足すものはありません：
 
 | `bin/<app>.rb` の行 | テストヘルパー |
 | --- | --- |
@@ -108,15 +120,28 @@ test/models/article_test.rb
   ok   ArticleTest: title must be present
 
 3 tests, 6 assertions, 1 failure
+ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
 
-ファイルごとに見出し、テストごとに 1 行、最後に合計を出し、所要時間は出しません。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムのバックトレースには例外を発生させたフレームしか残らず、それはアサーションの中なので、失敗したアサーションの行はわかりません。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。本当のスタックオーバーフローも、コンパイルしたプログラムで CRuby と同じく `SystemStackError` を発生させます。
+ファイルごとに見出し、テストごとに 1 行、合計を出し（所要時間は出しません）、最後にどう実行したかを出します（`--compiled` では `ran compiled (build/test/tests)`）。示される行はテストの `test "..."` の行です：コンパイル済みのプログラムのバックトレースには例外を発生させたフレームしか残らず、それはアサーションの中なので、失敗したアサーションの行はわかりません。CRuby の実行も同じ行を出します。終了ステータスは、失敗したテストがあれば 1、なければ 0、受け付けない引数、空にすることを拒否したテスト用データベース、テストを実行できない CRuby には 2 です。テスト対象のコードが自分で出力したもの（コマンドの出力行など）は、テストの行の間に出ます。テスト、setup、teardown、フックが `NotImplementedError`、ほかの `ScriptError`、`SystemStackError` を発生させても、ほかの例外と同じく `ERR` になり、実行は続きます。実行を終わらせるのは `Interrupt`、`SystemExit`、`NoMemoryError` だけです。本当のスタックオーバーフローも、コンパイルしたプログラムで CRuby と同じく `SystemStackError` を発生させます。
 
-引数：`-n NAME` はその名前またはメソッド名のテストを残し、`-n /TEXT/` は名前またはメソッド名に TEXT を素の文字列として含むテストを残します（`.`、`?`、`()` は文字そのものです）。`^ $ \ * + [ ] { } |` のどれかを含む TEXT は正規表現ではないので、終了ステータス 2 で拒否されます：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。ファイルやディレクトリはそのテストを残します。`FILE:LINE` は拒否され（`line filters are not supported; give the file, and -n for the name`）、`--` でオプションが終わります。どのテストも残らない絞り込みは、合計の前に `no test matched the filter` を出して 0 で終わります。`test/` 以下のファイルを加えたり消したりすると、プログラムはコンパイルし直されます。
+引数：`-n NAME` はその名前またはメソッド名のテストを残し、`-n /TEXT/` は名前またはメソッド名に TEXT を素の文字列として含むテストを残します（`.`、`?`、`()` は文字そのものです）。`^ $ \ * + [ ] { } |` のどれかを含む TEXT は正規表現ではないので、終了ステータス 2 で拒否されます：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。ファイルやディレクトリはそのテストを残します。`FILE:LINE` は拒否され（`line filters are not supported; give the file, and -n for the name`）、`--` でオプションが終わります。どのテストも残らない絞り込みは、合計の前に `no test matched the filter` を出して 0 で終わります。`--compiled` では、`test/` 以下のファイルを加えたり消したりすると、プログラムはコンパイルし直されます。
 
-**変更にかかる手間。** ファイルの引数と `-n` は、どのテストを実行するかを選ぶもので、何をコンパイルするかは変えません。プログラムは常にすべてのテストを含むので、絞り込みを変えてもバイナリはそのまま使われます。一方、どれか 1 つのテスト（あるいはプログラムを作るほかの何か）を編集すると、プログラム全体をコンパイルし直します。gen 自体が先にビルドし直されるのは、そのコンパイル元（`bin/gen.rb`、`config/routes.rb`、`db/schema.rb`、フレームワーク、`spin.toml`、`spin.lock`）が変わったときだけで、テストの変更ではビルドし直されません。2026-11-12 と 2026-11-13 に、共有の 4 vCPU のクラウドマシンで測った値です（手元のマシンでは違います）：examples/blog の 21 ファイル 149 テストは、初回のコンパイルに約 527 秒かかり（初回の実行全体で 656 秒、バイナリは 10.2 MB）、そのあと何も変えずに `cybertrain test test/controllers` を実行すると、バイナリをそのまま使って約 1 秒で始まりました（ブログ自身の実行、2026-11-13）。ブログのアプリケーションに 3 つのテストファイル（8 テスト）を入れたものは、最大約 2.2 GB のメモリで 162〜233 秒かけてコンパイルされ、8.1 MB のバイナリになりました（2026-11-12）。2026-11-24 からは、gen は各テストをそれぞれ小さなメソッドとして書き出します。以前の 1 つの大きなメソッドより、C コンパイラーはずっと速く最適化できます。4 コアのマシンで examples/blog の 157 テストの初回の `cybertrain test` 全体は約 6 分で、以前は 31 分かかっていました。テストはいくつか書いてからまとめて実行し、1 つのテストに取り組む間は、ビルドではなく実行のほうを絞り込んでください。
+**変更にかかる手間。** CRuby では、何を変えても、gen と起動に 1〜2 秒、それにテストの時間だけです。examples/blog の 161 テストは、4 コアのクラウドマシンで全体で約 6 秒でした（2026-12-23 に計測）。初回もそれ以降も同じです。この段落の残りは `--compiled` の話です。ファイルの引数と `-n` は、どのテストを実行するかを選ぶもので、何をコンパイルするかは変えません。プログラムは常にすべてのテストを含むので、絞り込みを変えてもバイナリはそのまま使われます。一方、どれか 1 つのテスト（あるいはプログラムを作るほかの何か）を編集すると、プログラム全体をコンパイルし直します。gen 自体が先にビルドし直されるのは、そのコンパイル元（`bin/gen.rb`、`config/routes.rb`、`db/schema.rb`、フレームワーク、`spin.toml`、`spin.lock`）が変わったときだけで、テストの変更ではビルドし直されません。2026-11-12 と 2026-11-13 に、共有の 4 vCPU のクラウドマシンで測った、今の `--compiled` にあたる実行の値です（手元のマシンでは違います）：examples/blog の 21 ファイル 149 テストは、初回のコンパイルに約 527 秒かかり（初回の実行全体で 656 秒、バイナリは 10.2 MB）、そのあと何も変えずに `cybertrain test test/controllers` を実行すると、バイナリをそのまま使って約 1 秒で始まりました（ブログ自身の実行、2026-11-13）。ブログのアプリケーションに 3 つのテストファイル（8 テスト）を入れたものは、最大約 2.2 GB のメモリで 162〜233 秒かけてコンパイルされ、8.1 MB のバイナリになりました（2026-11-12）。2026-11-24 からは、gen は各テストをそれぞれ小さなメソッドとして書き出します。以前の 1 つの大きなメソッドより、C コンパイラーはずっと速く最適化できます。4 コアのマシンで examples/blog の 157 テストの初回のコンパイル済みの実行全体は約 6 分で、以前は 31 分かかっていました。ですから、変更には `cybertrain test` で取り組み、最後に 1 度テストをコンパイルしてください。
 
-2 つのテストファイルやサポートファイルが同じトップレベルのメソッドや定数を定義していると（1 つのプログラムの中では 1 つになってしまいます：共有するヘルパーは `test/support/` か、クラスの中に移してください）、`gen/tests.rb` は拒否され、`cybertrain test` はコンパイルせずに理由を出して 1 で終わります。[テストクラスで gen が拒否するもの](#what-gen-refuses-in-a-test-class)のほかの場合も同じです。
+2 つのテストファイルやサポートファイルが同じトップレベルのメソッドや定数を定義していると（1 つのプログラムの中では 1 つになってしまいます：共有するヘルパーは `test/support/` か、クラスの中に移してください）、`gen/tests.rb` は拒否され、`cybertrain test` はどちらの実行方法でも、テストを実行せずに理由を出して 1 で終わります。[テストクラスで gen が拒否するもの](#what-gen-refuses-in-a-test-class)のほかの場合も同じです。
+
+### CRuby の実行では見つからないもの
+
+プログラムは同じでも、CRuby は Spinel が受け付けない Ruby を受け付け、一部は違う意味に読みます。次のものは CRuby では通り、`cybertrain test --compiled` か `cybertrain build` でしか見つかりません：
+
+- **Spinel がコンパイルを拒否するコード。** どのテストも届かない行でも拒否されます。両立しない型（コンパイルしたコードが 1 つの型を必要とするところで 2 つの型として使われる値）、オブジェクトにないメソッドの呼び出し、文字列の `eval`、インスタンスメソッドから呼ぶ `define_method`、gem、Spinel にないライブラリや構文です。CRuby では、そうした行はそのまま動くか、気付かれないままになります。
+- **コンパイルすると意味が変わるコード。** クラスの本体で登録し、あとで `instance_exec` で実行するブロックは、メソッドは呼べますが、`@x` はエラーなしに nil と読まれます。文字列リテラルは凍結されています：`s = "a"; s << "b"` は、コンパイルすると例外になります（`+"a"` と書いてください）。
+- **並行処理とタイミング。** CRuby は一度に 1 つのスレッドの Ruby しか動かしません。コンパイルしたサーバーは同じ順序では動かず、速さも違います。
+- **バックトレース。** リリースには、例外を発生させたフレームしか残りません。`backtrace` や `caller` を読むコードには、CRuby のほうが多く見えます。
+- **`bin/<app>.rb`。** コンパイルしてもしなくても、これを読み込むテストはありません。コンパイルするのは `cybertrain build` です。
+
+逆の場合はまれです。3.4 より古い Ruby は `Hash#inspect` を `{:a=>1}` と書き、コンパイルしたプログラムは `{a: 1}` と書くので、テストでこの文字列を比べないでください。それ以外で、コンパイルすると通るのに CRuby で失敗するテストは、フレームワークの不具合なので、報告する価値があります。
 
 ### テスト用データベース
 
@@ -241,7 +266,7 @@ class ArticlesTest < ApplicationSystemTestCase
 end
 ```
 
-`cybertrain test` は `test/system/` 以下のファイルを、名前を指定したときだけ実行します。`cybertrain test test/system`（Rails の `bin/rails test:system`）か、ファイル 1 つを指定します。アプリケーションはテストプログラムのスレッドが `127.0.0.1` で配信するので、ページからもフィクスチャとテストが作ったレコードが見えます。システムテストは `use_transactional_tests` が有効でもロールバックされるトランザクションの中では動きません。サーバースレッドからはその行が見えないためです。
+`cybertrain test` は `test/system/` 以下のファイルを、名前を指定したときだけ実行します。`cybertrain test test/system`（Rails の `bin/rails test:system`）か、ファイル 1 つを指定します。ほかのテストと同じく、CRuby で、`--compiled` を付ければコンパイルして実行します。アプリケーションはテストプログラムのスレッドが `127.0.0.1` で配信するので、ページからもフィクスチャとテストが作ったレコードが見えます。システムテストは `use_transactional_tests` が有効でもロールバックされるトランザクションの中では動きません。サーバースレッドからはその行が見えないためです。
 
 - ページ: `visit`（パス、またはアプリの `*_url`）、`current_path`、`current_url`、`go_back`、`go_forward`、`refresh`、`page`（テスト自身。`page.accept_confirm` のため）。
 - フォーム: `fill_in(locator, with:)`、`check`、`uncheck`、`choose`、`select(option_text, from: locator)`、`attach_file(locator, path)`。locator はフィールドの id、name、placeholder、またはラベルの文字です。
@@ -727,4 +752,15 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 
 ## 継続的インテグレーション
 
-`cybertrain new` はアプリ用に `.github/workflows/ci.yml` を書き出します。これはこのリポジトリの `setup-cybertrain` アクション（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)）を CLI のリリースタグに固定して呼び出します。アクションは SQLite、zlib、OpenSSL のヘッダーと Ruby をインストールし、アプリが固定しているフレームワークのコミットを `spin.lock` から読み、そのコミットのフレームワークを取得して、その `cybertrain doctor` と `cybertrain setup` を実行します（`~/.cybertrain/spinel` は Spinel のリリースとランナーのイメージごとにキャッシュされます）。そのあとワークフローは `spin.lock` が最新であること（`spin lock && git diff --exit-code spin.lock`）と `gen/` が新しいこと（`SPIN_DEBUG=1 spin run gen -- --check`）を確かめ、`cybertrain test` を実行します。ツールチェーンの手順が変わるときは、各アプリのコピーではなくアクションが変わります。コミットは `spin.lock` から読みます。既定の git 依存でも、インデックスのバージョン（`--version`）でも、`spin.lock` にはコミットが記録されます。`--path` で作ったアプリは、フレームワークのチェックアウトを `framework-path` としてアクションに渡します。
+`cybertrain new` はアプリ用に `.github/workflows/ci.yml` を書き出します。ジョブは 2 つです：
+
+| ジョブ | 動くとき | すること |
+| --- | --- | --- |
+| `test` | すべてのプルリクエストと、`main` へのすべての push | `cybertrain check`、続いて `cybertrain test`：Spinel をインストールせず、CRuby で |
+| `compiled` | `main` へのすべての push と、ラベル `ci:compiled` の付いたプルリクエスト | `spin lock && git diff --exit-code spin.lock`、`SPIN_DEBUG=1 spin run gen -- --check`、続いて `cybertrain test --compiled` |
+
+プルリクエストが通らなければならないチェックには `test` を指定してください（リポジトリのブランチ保護ルールかルールセットで）。`compiled` はそれには使えません。ラベルがなければスキップされ、GitHub はスキップしたジョブを通ったものとして数えるからです。ラベルはリポジトリに自分で作ります。開いているプルリクエストに付けると、第 2 段が始まります。型やメタプログラミングを変えるプルリクエストや、マージしてすぐリリースしたいプルリクエストに付けてください。付けなければ `main` でわかりますし、push の前に手元の `cybertrain test --compiled` で確かめることもできます。`main` の `compiled` が赤いのは、リリースできない変更が入ったということです。ほかの何かをマージする前に直してください。
+
+`cybertrain check` は、`spin.lock` が `spin lock` の書くとおりか、`gen/` が gen の書くとおりかを、Spinel なしで、ファイルを書かずに答えます。古いものがあればその名前を出し、1 で終わります。
+
+どちらのジョブも、このリポジトリの `setup-cybertrain` アクション（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)）を CLI のリリースタグに固定して呼び出します。アクションは SQLite、zlib、OpenSSL のヘッダーと Ruby をインストールし、アプリが固定しているフレームワークのコミットを `spin.lock` から読み、そのコミットのフレームワークを取得します。ジョブ `test` のように `spinel: false` で呼ぶとそこで終わり、そうでなければそのフレームワークの `cybertrain doctor` と `cybertrain setup` を実行します（`~/.cybertrain/spinel` は Spinel のリリースとランナーのイメージごとにキャッシュされます）。ツールチェーンの手順が変わるときは、各アプリのコピーではなくアクションが変わります。コミットは `spin.lock` から読みます。既定の git 依存でも、インデックスのバージョン（`--version`）でも、`spin.lock` にはコミットが記録されます。`--path` で作ったアプリは、フレームワークのチェックアウトを `framework-path` としてアクションに渡します。

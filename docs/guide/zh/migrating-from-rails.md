@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
+source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
 ---
 # 从 Rails 迁移
 
@@ -203,7 +203,7 @@ cd shop
 
 ### 测试
 
-Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、fixture、`assert_select` 和时间旅行都有，`cybertrain test` 会编译并运行它们（[测试应用](testing.md)）。把模型测试和集成测试连同它们覆盖的代码一起迁移；RSpec 的 spec 改写为测试类。
+Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、fixture、`assert_select` 和时间旅行都有，`cybertrain test` 会运行它们，加上 `--compiled` 则像发布版本一样编译后运行（[测试应用](testing.md)）。把模型测试和集成测试连同它们覆盖的代码一起迁移；RSpec 的 spec 改写为测试类。
 
 切换之前，也可以用 Rails 应用的集成测试和系统测试从外部检验新应用：给 Rails 应用加上 cybertrain-rails，把新应用作为它的 `app/ctrain`，并在测试类中 include `Cybertrain::Rails::TestHelper`，它会在每个测试进程中启动一次测试环境的 CyberTrain 服务器（[从另一个测试套件驱动服务器](testing.md#driving-the-server-from-another-test-suite)）。
 

@@ -223,7 +223,7 @@ rather than gen's message, and a job whose `retry_on` or `discard_on`
 names a `Cybertrain::Mailer` error makes the generated `gen/app.rb`
 require `cybertrain/mailer` itself.
 
-Tests are cut by the same lines: the program `cybertrain test` compiles
+Tests are cut by the same lines: the program `cybertrain test` runs
 (`gen/tests.rb`) requires what `bin/<app>.rb` requires, and the test helpers
 of those subsystems (`perform_enqueued_jobs`, `assert_emails`,
 `assert_broadcasts`, `Test::TelemetryReceiver`). A test that reaches code
@@ -385,7 +385,7 @@ Background work (jobs, the scheduler, the stream poller, WebSocket feeds)
 runs in whichever child serves, so an edit restarts it twice, into CRuby
 and then into the binary, and Server-Sent Events and WebSocket clients
 reconnect twice. A page that works in the preview is done only once the
-binary serves it too, and only compiled tests (`spin test`) count.
+binary serves it too, and only compiled tests (`cybertrain test --compiled`) count.
 
 `cybertrain server --spinel` runs the compiled loop instead, as do `spin
 run NAME` typed directly and the native CLI that `spin install` builds:
@@ -445,7 +445,7 @@ file needs, is in [Migrating from Rails](migrating-from-rails.md).
 | Edit code, the running app picks it up | Ruby changes show at once from a CRuby preview; the compiled binary takes the port when its build finishes (`cybertrain server`) |
 | Edit a view, no reload needed | Same — views are parsed from disk per request in development |
 | Rack, its middleware, and any gem in a `Gemfile` | No Rack compatibility; a small fixed middleware set; Spinel's own `spin-index`, limited to what compiles under its Ruby subset |
-| minitest / RSpec | Rails-shaped test classes (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) and fixtures, which `spin run gen` rewrites into one program that `cybertrain test` compiles and runs; reflection-based runners can't work ahead-of-time ([Testing an app](testing.md)) |
+| minitest / RSpec | Rails-shaped test classes (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) and fixtures, which `spin run gen` rewrites into one program that `cybertrain test` runs under CRuby and `cybertrain test --compiled` runs compiled; reflection-based runners can't work ahead-of-time ([Testing an app](testing.md)) |
 | Full backtrace on an exception | Class, message, the raise point (`file:line:in 'Class#method'`), request line, template name/line — a Spinel release build keeps the raise point's frame alone, and none for a builtin's own error (`nil.foo`) |
 | `def new` | `def new_action`: the route `GET /posts/new` and the view `new.html.erb` keep their names, only the method is renamed |
 | `before_action { do_thing }` (implicit `self`) | `before_action { \|c\| c.do_thing }` — callbacks take the controller/record explicitly: under Spinel an `@x` in a stored block run with `instance_exec` reads nil, without an error |
