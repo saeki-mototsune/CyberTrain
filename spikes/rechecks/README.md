@@ -55,6 +55,7 @@ none of them.
 | `2026.12.21.20492/be_instance_exec_ivar.rb` | BE | 2 | BE is closed |
 | `differing/super_into_extended_method.rb` | BF | 128 | BF is closed |
 | `2026.12.21.20494/bg_empty_hash_default.rb` | BG | 129 | BG is closed |
+| `2026.12.22.1/bi_undefined_class_in_hash_literal.rb` | BI | none | BI is closed |
 
 ## The first four programs, 2026-11-11
 

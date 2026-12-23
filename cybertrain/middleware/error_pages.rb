@@ -2,6 +2,7 @@ require "json"
 require "cybertrain/middleware"
 require "cybertrain/logger"
 require "cybertrain/http/client_error"
+require "cybertrain/http/error_headers"
 require "cybertrain/error_reporter"
 require "cybertrain/middleware/request_id"
 
@@ -13,6 +14,9 @@ module Cybertrain
   # "Not Found", `render plain:`) -- gets root/<status>.html when that file
   # exists. An error an action rendered as HTML or JSON is left alone, and
   # so is a status with no page (the plain text stays).
+  #
+  # The answer to an exception drops the action's headers and cookies,
+  # except those {ErrorHeaders} keeps, and is `Cache-Control: no-store`.
   #
   # The exception it turns into a 500 is reported here
   # ({ErrorReporter#report_unhandled}, `where` {RequestId.where_for}): the
@@ -37,7 +41,7 @@ module Cybertrain
         # a real application.
         status = ClientError.classify(e, @logger)
         report_failure(ctx, e) if status >= 500
-        ctx.response.reset_to(status)
+        ErrorHeaders.start_over(ctx.response, status)
       end
       response = ctx.response
       page = page_for(response)

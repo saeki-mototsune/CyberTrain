@@ -35,6 +35,7 @@ require "cybertrain/params"
 require "cybertrain/views"
 require "cybertrain/http/multipart"
 require "cybertrain/http/parameter_filter"
+require "cybertrain/http/error_headers"
 require "cybertrain/http/request"
 require "cybertrain/http/response"
 
@@ -72,6 +73,7 @@ module Cybertrain
       Request.trusted_proxies = config.trusted_proxies
       ParameterFilter.names = config.filter_parameters
       ParameterFilter.path_prefixes = masked_path_prefixes(config)
+      ErrorHeaders.names = config.error_page_headers
       Response.default_permissions_policy = config.permissions_policy
       # The level and the format (validation_error has refused unknown ones).
       apply_logging(config)
@@ -157,6 +159,7 @@ module Cybertrain
       Request.trusted_proxies = Array.new(0) { "" }
       ParameterFilter.names = ParameterFilter::DEFAULT_NAMES
       ParameterFilter.path_prefixes = Array.new(0) { "" }
+      ErrorHeaders.names = ErrorHeaders::DEFAULT_NAMES
       Response.default_permissions_policy = Response::DEFAULT_PERMISSIONS_POLICY
       Cybertrain.logger.level = :info
       Logger.json_lines = false
@@ -192,6 +195,7 @@ module Cybertrain
         "trusted_proxy=#{Request.trusted_proxy} trusted_proxies=#{Request.trusted_proxies.join(",")} " \
         "filter_parameters=#{ParameterFilter.names.join(",")} " \
         "filter_path_prefixes=#{ParameterFilter.path_prefixes.join(",")} " \
+        "error_page_headers=#{ErrorHeaders.names.join(",")} " \
         "permissions_policy=#{Response.default_permissions_policy} " \
         "log_level=#{Cybertrain.logger.level} log_format=#{Logger.json_lines ? "json" : "text"} time_zone=#{Clock.zone.zone_name}"
     end

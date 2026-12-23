@@ -14,7 +14,7 @@ ok   a template syntax error shows its location
 ok   an error without a template location shows no template line
 ok   template_location splits a template error message
 ok   template_location wants the location at the very start of the message
-ok   the error page replaces every header the failed action had set
+ok   the error page drops the failed action's headers but Referrer-Policy, and is no-store
 ok   a successful response passes through untouched
 ok   a failed build injects the banner into an HTML response
 ok   the banner is prepended when the page has no body tag
@@ -63,4 +63,4 @@ ok   the Rebuilder refuses a build target that is not usable for spin build
 ok   shell_quote escapes single quotes
 ok   an exception the diagnostics page does not take is reported once, by the stack's RequestId
 ok   development's front_app reports a request's 500 once, and the page still renders
-65 tests, 272 assertions, 0 failures
+65 tests, 274 assertions, 0 failures

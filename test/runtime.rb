@@ -36,6 +36,7 @@ def config_a
   c.trusted_proxies = ["10.0.0.0/8"]
   c.filter_parameters = ["pin"]
   c.filter_path_prefixes = ["/results/"]
+  c.error_page_headers = ["X-Robots-Tag"]
   c.permissions_policy = "camera=()"
   c.log_level = :warn
   c.log_format = :json
@@ -59,7 +60,7 @@ test "before any boot the settings are the modules' own defaults" do
                "max_upload_bytes=5242880 max_parts=128 upload_root=storage/uploads max_page=10000 " \
                "trusted_proxy=false trusted_proxies= " \
                "filter_parameters=password,password_confirmation,token,secret,secret_key_base,session_key,api_key,authorization " \
-               "filter_path_prefixes= " \
+               "filter_path_prefixes= error_page_headers=Referrer-Policy " \
                "permissions_policy=camera=(), microphone=(), geolocation=() log_level=info log_format=text time_zone=UTC", PRISTINE
 end
 
@@ -72,6 +73,7 @@ test "a boot installs every setting of its config" do
   assert_equal "views=configured layout=layouts/a assets_raise=true assets_kept=0 " \
                "max_upload_bytes=1000 max_parts=7 upload_root=tmp/runtime_test/a/uploads max_page=50 " \
                "trusted_proxy=true trusted_proxies=10.0.0.0/8 filter_parameters=pin filter_path_prefixes=/results/ " \
+               "error_page_headers=X-Robots-Tag " \
                "permissions_policy=camera=() log_level=warn log_format=json time_zone=Asia/Tokyo", Cybertrain::Runtime.describe
   app.shutdown
 end
