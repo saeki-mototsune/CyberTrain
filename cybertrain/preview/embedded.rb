@@ -1,0 +1,462 @@
+# A CyberTrain application inside a process that has Rails: what lets a Rails
+# application's RSpec suite call the code it moved to CyberTrain
+# (cybertrain-rails does it with `config.cybertrain.spec_mode = :inprocess`).
+# CRuby only, as all of cybertrain/preview: nothing the compiler sees may
+# require it, and a pass here is not acceptance of the compiled program.
+#
+#   require "cybertrain/preview/embedded"
+#   Cybertrain::Preview::Embedded.load(root: "app/ctrain", packages: spin_flags_directories)
+#   app = Cybertrain::Preview::Embedded.boot(database: :own)
+#
+# Both sides define `I18n`, `ApplicationController`, `Integer#days` and more.
+# CyberTrain's files are compiled from a rewritten source (embedded/source.rb),
+# in which those constants have the prefix `Cybertrain` and the methods of
+# core classes are a refinement (embedded/core_extensions.rb); Rails' files,
+# constants and core classes are as they were. docs/design.md D227.
+require_relative "embedded/source"
+
+module Cybertrain
+  module Preview
+    module Embedded
+      # The constants a Rails application or its gems define too.
+      ALWAYS_RENAMED = %i[I18n ActiveSupport ActionMailer ActionDispatch ViewComponent ApplicationController
+                          ApplicationHelpers ApplicationHelper ApplicationRecord ApplicationJob
+                          ApplicationMailer].freeze
+      PREFIX = "Cybertrain".freeze
+
+      # The framework file that starts everything, and the test database's
+      # runner, for each adapter.
+      ENTRIES = {
+        sqlite: ["cybertrain", "cybertrain/test/bundle"],
+        mysql: ["cybertrain/mysql", "cybertrain/test/bundle_mysql"]
+      }.freeze
+
+      FRAMEWORK_ENTRIES = %w[cybertrain cybertrain/mysql cybertrain/core cybertrain/core/mysql].freeze
+
+      # The framework's files that define what Rails defines too.
+      CLASHING_FILES = %r{/cybertrain/(?:active_support|clock|i18n)\.rb\z}
+
+      # Parts of the framework that no application loads.
+      FRAMEWORK_TOOLS = %w[cli generator preview].freeze
+      # The application's directories, and gen's test program, which is not
+      # loaded here.
+      APPLICATION_CODE = "{app,config,db,gen,lib}/**/*.rb".freeze
+      DEFINING_CODE = "{app,gen,lib}/**/*.rb".freeze
+      TEST_PROGRAM = %r{\Agen/(?:tests\.rb\z|test/)}
+
+      # Config's settings that name a file or a directory.
+      PATH_SETTINGS = %i[views_root public_root upload_root storage_root secret_key_path database_path
+                         database_replica_path].freeze
+
+      # Tables {clean_database!} leaves alone.
+      KEPT_TABLES = %w[schema_migrations ar_internal_metadata].freeze
+      KEPT_PREFIX = "cybertrain_".freeze
+
+      # The application could not be loaded or booted.
+      class Error < StandardError
+      end
+
+      # RubyVM::InstructionSequence.load_iseq, which Ruby asks for every file
+      # it requires: CyberTrain's are compiled from the rewritten source, any
+      # other is left to the next one (bootsnap's) or to Ruby.
+      module Hook
+        def load_iseq(path)
+          return Embedded.compile(path) if Embedded.rewritten_file?(path)
+
+          defined?(super) ? super : nil
+        end
+      end
+
+      @root = nil
+      @given_root = nil
+      @loaded = false
+      @app = nil
+      @database = nil
+      @renamed = {}.freeze
+      @originals = {}.freeze
+      @directories = []
+      @packages = []
+      @environment = {}
+
+      class << self
+        # The application's directory, its real path; nil before {load}.
+        # @return [String, nil]
+        attr_reader :root
+
+        # The booted application; nil before {boot}.
+        # @return [Cybertrain::Application, nil]
+        attr_reader :app
+
+        # What the constants of CyberTrain that Rails has too are called here:
+        # `{I18n: :CybertrainI18n, ...}`; empty before {load}.
+        # @return [Hash{Symbol => Symbol}]
+        attr_reader :renamed
+
+        # @return [Boolean]
+        def loaded? = @loaded
+
+        # Loads the framework and the application (config/app.rb, gen/app.rb,
+        # gen/migrations.rb) beside what the process has. Nothing is opened or
+        # booted. A second call for the same root does nothing.
+        # @param root [String] the application's directory
+        # @param packages [Array<String>] the directories of the framework and
+        #   of the spin packages (`spin flags`' -I); they go first on
+        #   $LOAD_PATH and stay there
+        # @param env [Hash{String => String, nil}] the environment while the
+        #   application loads and boots, over the process's (nil unsets a
+        #   variable). CYBERTRAIN_ENV is "test" when neither has it, and
+        #   CYBERTRAIN_TEST_DATABASE names the database, as in `cybertrain
+        #   test`, when `env` has no CYBERTRAIN_DATABASE
+        # @param rename [Array<String, Symbol>] constants of the application to
+        #   rename besides {ALWAYS_RENAMED}: Rails keeps the name
+        # @param adapter [Symbol] `:sqlite` or `:mysql`
+        # @return [nil]
+        # @raise [ArgumentError] for another root than the one loaded
+        # @raise [Error] when the framework is already loaded as it is, or
+        #   another load_iseq answers before this one
+        def load(root:, packages:, env: {}, rename: [], adapter: :sqlite)
+          real = File.realpath(root)
+          unless @root.nil? || @root == real
+            raise ArgumentError, "#{@root} is loaded in this process; it cannot have #{real} too"
+          end
+          return nil if @loaded
+          raise ArgumentError, "adapter: must be :sqlite or :mysql, not #{adapter.inspect}" unless ENTRIES.key?(adapter)
+
+          table = rename_table(rename, application_constants(real))
+          # Unless an earlier call failed half-way, under the new names.
+          if @root.nil? && $LOADED_FEATURES.grep(CLASHING_FILES).any?
+            raise Error, "the CyberTrain framework is already loaded in this process, under the names Rails uses"
+          end
+
+          prepare(real, File.expand_path(root), packages.map { |dir| File.realpath(dir) }, table, env)
+          within_application { require_all(adapter) }
+          alias_nested_constants
+          @loaded = true
+          nil
+        end
+
+        # Boots the application on its test database and answers it. Every path
+        # of the configuration is absolute afterwards, so the application
+        # finds its files whatever the process's directory is, which stays
+        # what it was. A second call answers the same application.
+        #
+        # `:own` is `cybertrain test`'s boot: the test database is made afresh
+        # and migrated, or refused. `:shared` connects to the configured
+        # database as it is (a Rails application's own test database):
+        # nothing is created, deleted or migrated.
+        # @param database [Symbol] `:own` or `:shared`
+        # @return [Cybertrain::Application]
+        # @raise [Cybertrain::Test::Bundle::Refused] when the database is not
+        #   one a test may use; nothing was changed
+        # @raise [Error] when the application does not boot
+        def boot(database:)
+          raise ArgumentError, "database: must be :own or :shared" unless %i[own shared].include?(database)
+          raise Error, "load the application before boot" unless @loaded
+          unless @app.nil?
+            return @app if @database == database
+
+            raise ArgumentError, "the application is booted with database: #{@database.inspect}"
+          end
+
+          within_application { @app = start(database) }
+          @database = database
+          @app
+        end
+
+        # Whether `path` is a file of the application.
+        # @param path [String]
+        # @return [Boolean]
+        def application_file?(path)
+          return false if @root.nil?
+
+          full = File.expand_path(path)
+          [@root, @given_root].any? { |dir| full.start_with?("#{dir}/") }
+        end
+
+        # The top-level classes and modules the application's app/, lib/ and
+        # gen/ define, read without loading anything: what a Rails file of the
+        # same name would clash with. A core class the application reopens is
+        # not one.
+        # @param root [String]
+        # @return [Array<String>] sorted
+        def application_constants(root)
+          files = Dir.glob(DEFINING_CODE, base: root).grep_v(TEST_PROGRAM)
+          names = files.flat_map { |file| Source::Definitions.of(File.join(root, file)).classes }
+          names.select { |path| path.size == 1 }.flatten.uniq.-(CoreExtensions::NAMES).map(&:to_s).sort
+        end
+
+        # Deletes every row of the application's database, foreign keys off,
+        # but those of `schema_migrations`, `ar_internal_metadata`, the
+        # framework's own tables (`cybertrain_*`) and `keep`. Ids go on from
+        # where they were: starting them again is an ALTER TABLE on MySQL,
+        # which would wait for a transaction Rails has open.
+        # @param keep [Array<String>] more tables to leave alone
+        # @return [nil]
+        def clean_database!(keep: [])
+          raise Error, "boot the application before clean_database!" if @app.nil?
+
+          kept = KEPT_TABLES + keep.map(&:to_s)
+          DB.with do |connection|
+            raise Error, "clean_database! cannot run inside an open transaction" if connection.in_transaction?
+
+            tables = DB::Dialect.table_names(connection)
+            tables.reject! { |table| kept.include?(table) || table.start_with?(KEPT_PREFIX) }
+            delete_rows(connection, tables)
+          end
+          nil
+        end
+
+        # Whether gen/ is what bin/gen.rb would write now (`--check`, in a
+        # CRuby of its own; nothing is written).
+        # @param root [String]
+        # @return [Boolean]
+        def gen_current?(root)
+          run_gen(root, "--check")[1].success?
+        end
+
+        # Runs bin/gen.rb in a CRuby of its own.
+        # @param root [String]
+        # @return [nil]
+        # @raise [Error] with what it printed, when it fails
+        def generate!(root)
+          output, status = run_gen(root)
+          raise Error, "bin/gen.rb failed in #{root}:\n#{output}" unless status.success?
+
+          nil
+        end
+
+        # `name`, a constant's path, as the compiled program has it:
+        # "Admin::CybertrainApplicationController" is
+        # "Admin::ApplicationController".
+        # @api private
+        def original_name(name)
+          return name if name.nil? || !name.include?(PREFIX)
+
+          name.split("::").map { |part| (@originals[part.to_sym] || part).to_s }.join("::")
+        end
+
+        # @api private
+        def rewritten_file?(path)
+          @directories.any? { |dir| path.start_with?(dir) }
+        end
+
+        # @api private
+        def compile(path)
+          RubyVM::InstructionSequence.compile(@source.rewrite(Source.text_of(path)), path, path)
+        end
+
+        private
+
+        def rename_table(more, defined)
+          names = ALWAYS_RENAMED | more.map(&:to_sym)
+          names.each do |name|
+            if name == :Cybertrain || CoreExtensions::NAMES.include?(name) || !name.match?(/\A[A-Z]\w*\z/)
+              raise ArgumentError, "rename: cannot take #{name}: give the name of a top-level class of the application"
+            end
+          end
+          table = names.to_h { |name| [name, :"#{PREFIX}#{name}"] }
+          taken = table.values.map(&:to_s) & defined
+          return table.freeze if taken.empty?
+
+          raise ArgumentError, "the application defines #{taken.join(", ")}, the name its " \
+                               "#{taken[0].delete_prefix(PREFIX)} would have beside Rails"
+        end
+
+        def prepare(root, given_root, packages, table, env)
+          # First, so that its own files are Ruby's to load, not the hook's.
+          $LOAD_PATH.unshift(*packages)
+          require "cybertrain/preview"
+          Preview.root = root
+          @packages = packages
+          @renamed = table
+          @originals = table.invert
+          @environment = environment(env)
+          @nested = nested_definitions(root, packages, table)
+          @source = Source.new(table, @nested)
+          @directories = packages.flat_map { |dir| rewritten_directories(dir) } + ["#{root}/", "#{given_root}/"]
+          @directories.uniq!
+          @given_root = given_root
+          @root = root
+          install_hook
+        end
+
+        # The framework's directory is a repository with other things in it.
+        def rewritten_directories(package)
+          return ["#{package}/"] unless framework?(package)
+
+          ["#{package}/cybertrain.rb", "#{package}/cybertrain/"]
+        end
+
+        def framework?(package) = File.file?(File.join(package, "cybertrain.rb"))
+
+        def environment(given)
+          env = { "CYBERTRAIN_ENV" => ENV.fetch("CYBERTRAIN_ENV", "test") }.merge(given)
+          named = env.fetch("CYBERTRAIN_TEST_DATABASE") { ENV.fetch("CYBERTRAIN_TEST_DATABASE", nil) }.to_s
+          env["CYBERTRAIN_DATABASE"] = named unless named.empty? || env.key?("CYBERTRAIN_DATABASE")
+          env
+        end
+
+        # Where CyberTrain's files define a name of the table inside another
+        # module: [namespace, name].
+        def nested_definitions(root, packages, table)
+          files = Dir.glob(File.join(root, APPLICATION_CODE)) + packages.flat_map { |dir| package_files(dir) }
+          # Only a file that has the name can define it.
+          pattern = /\b(?:#{table.keys.join("|")})\b/n
+          files.uniq.flat_map do |file|
+            next [] unless File.binread(file).match?(pattern)
+
+            found = Source::Definitions.of(file)
+            paths = (found.classes + found.others).select { |path| path.size > 1 && table.key?(path.last) }
+            paths.map { |path| [path[0..-2], path.last] }
+          end.uniq
+        end
+
+        def package_files(package)
+          return Dir.glob(File.join(package, "**/*.rb")) unless framework?(package)
+
+          tools = FRAMEWORK_TOOLS.map { |dir| "#{package}/cybertrain/#{dir}/" }
+          Dir.glob(File.join(package, "cybertrain/**/*.rb")).reject { |file| file.start_with?(*tools) }
+        end
+
+        def install_hook
+          sequence = RubyVM::InstructionSequence
+          sequence.singleton_class.prepend(Hook)
+          found = sequence.method(:load_iseq)
+          return if found.owner.equal?(Hook)
+
+          raise Error, "RubyVM::InstructionSequence.load_iseq of #{found.source_location&.join(":")} answers before " \
+                       "CyberTrain's, so its files cannot be loaded beside Rails; load CyberTrain after it"
+        end
+
+        # Runs the block in the application's directory, with its environment
+        # and without Ruby's warnings (the core class methods that are replaced
+        # for a moment), then puts all three back.
+        def within_application(&block)
+          environment = ENV.to_h
+          verbose = $VERBOSE
+          $VERBOSE = nil
+          ENV.update(@environment)
+          Dir.chdir(@root, &block)
+        ensure
+          $VERBOSE = verbose
+          ENV.replace(environment) unless environment.nil?
+        end
+
+        # What gen/tests.rb loads before the application's tests.
+        def require_all(adapter)
+          entry, bundle = ENTRIES.fetch(adapter)
+          program_requires(entry).each { |feature| require feature }
+          require "cybertrain/test_help"
+          require bundle
+          require "#{@root}/config/app"
+          require "#{@root}/gen/app"
+          require "#{@root}/gen/migrations" if File.file?("#{@root}/gen/migrations.rb")
+          Cybertrain::Test.bundled!
+        end
+
+        # The `require "..."` lines of bin/NAME.rb: an application that lists
+        # the subsystems it uses has only those here too. `entry` without them.
+        def program_requires(entry)
+          name = File.file?("spin.toml") ? File.read("spin.toml")[/^name\s*=\s*"([^"]+)"/, 1] : nil
+          return [entry] unless !name.nil? && File.file?("bin/#{name}.rb")
+
+          features = File.read("bin/#{name}.rb").scan(/^require\s+"([^"]+)"/).flatten
+          features.any? { |feature| FRAMEWORK_ENTRIES.include?(feature) } ? features : [entry]
+        end
+
+        # Code outside CyberTrain's files (a spec) still says
+        # Admin::ApplicationController, unless Rails has one there.
+        def alias_nested_constants
+          @nested.each do |namespace, name|
+            scope = namespace.inject(Object) do |outer, part|
+              part = @renamed.fetch(part, part)
+              break nil unless outer.is_a?(Module) && outer.const_defined?(part, false)
+
+              outer.const_get(part, false)
+            end
+            next unless scope.is_a?(Module) && scope.const_defined?(@renamed[name], false)
+
+            scope.const_set(name, scope.const_get(@renamed[name], false)) unless scope.const_defined?(name, false)
+          end
+        end
+
+        def start(database)
+          bundle = Cybertrain::Test::Bundle
+          problem = database == :own ? bundle.refusal : shared_refusal
+          raise bundle::Refused, problem unless problem.empty?
+
+          bundle.test_settings!
+          make_paths_absolute
+          bundle.fresh_database if database == :own
+          bundle.boot_on_database(::Gen::Routes.build(Cybertrain::Router.new), ::Gen::Routes.url_resolver)
+        rescue SystemExit
+          raise Error, "the application in #{@root} does not boot; it printed the reason above (error: ...)"
+        end
+
+        # Why {boot} must not use the configured database as it is, "" when it
+        # may: {clean_database!} will empty it.
+        def shared_refusal
+          config = Cybertrain.config
+          return "the shared test database needs CYBERTRAIN_ENV=test, not #{config.env}" unless config.env == "test"
+          return shared_mysql_refusal(config.database_url) if DB.const_defined?(:MySQL)
+
+          path = config.database_path
+          return "the shared test database #{path.inspect} must be a file" unless file_path?(path)
+
+          other = Cybertrain::Test::Database.other_environment(path)
+          return "#{path} is the #{other} database, not a test database" unless other.empty?
+
+          File.file?(path) ? "" : "the shared test database #{path} does not exist: create it first"
+        end
+
+        def shared_mysql_refusal(url)
+          name = url[%r{\A[^?]*/([^/?]+)}, 1].to_s
+          return "" unless name.match?(/(?:\A|_)(?:development|production)\z/)
+
+          "#{name} is named as a development or production database, not a test one"
+        end
+
+        def make_paths_absolute
+          config = Cybertrain.config
+          PATH_SETTINGS.each do |setting|
+            path = config.public_send(setting)
+            config.public_send(:"#{setting}=", File.expand_path(path)) if file_path?(path)
+          end
+        end
+
+        # Not "" (not set), nor SQLite's names for what is no plain file.
+        def file_path?(path) = !path.empty? && path != ":memory:" && !path.start_with?("file:")
+
+        def delete_rows(connection, tables)
+          DB::Dialect.foreign_keys_off(connection)
+          begin
+            connection.begin!
+            tables.each { |table| DB::Dialect.test_database_clear_table(connection, table) }
+            connection.commit!
+          rescue StandardError
+            connection.rollback! if connection.in_transaction?
+            raise
+          ensure
+            DB::Dialect.foreign_keys_on(connection)
+          end
+        end
+
+        def run_gen(root, *arguments)
+          require "open3"
+          require "rbconfig"
+          packages = @packages.empty? ? found_packages : @packages
+          # Not the process's bundle: gen needs CyberTrain's packages alone.
+          env = { "RUBYOPT" => nil, "RUBYLIB" => nil, "BUNDLE_GEMFILE" => nil }
+          command = [RbConfig.ruby, "-E", "UTF-8", *packages.map { |dir| "-I#{dir}" }, "bin/gen.rb", *arguments]
+          Open3.capture2e(env, *command, chdir: root)
+        end
+
+        # Before {load}: this framework, and the spin packages on $LOAD_PATH.
+        def found_packages
+          [File.expand_path("../..", __dir__)] +
+            $LOAD_PATH.map(&:to_s).select { |dir| Dir.glob("spinel-*.rb", base: dir).any? }
+        end
+      end
+    end
+  end
+end
