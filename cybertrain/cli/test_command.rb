@@ -1,5 +1,5 @@
 # `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
-# (docs/design.md D83, D227): every test of the application in one program.
+# (docs/design.md D83, D228): every test of the application in one program.
 # The arguments are checked first (Test::Args, the same parser the program
 # filters with). Then the tests run under CRuby (CrubyTest), or, with
 # --compiled, as Spinel compiles them: gen writes gen/tests.rb and

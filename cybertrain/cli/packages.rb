@@ -1,5 +1,5 @@
 # The packages an application is built from, found without spin
-# (docs/design.md D227): `cybertrain test` runs under CRuby and `cybertrain
+# (docs/design.md D228): `cybertrain test` runs under CRuby and `cybertrain
 # check` checks spin.lock on a machine that has no Spinel, where there is
 # no `spin flags` to ask. Packages.resolve walks spin.toml's [dependencies]
 # and those of every package it reaches in spin's order (breadth first, the

@@ -7,7 +7,7 @@
 # stages, CiMigration), then relocks, generates
 # and runs the application's tests, compiled, with the new framework and this
 # command's Spinel (a new release is the moment to find what it no longer
-# compiles, D227); --skip-test stops after the edits. For a VERSION other
+# compiles, D228); --skip-test stops after the edits. For a VERSION other
 # than the command's, the tests run under that release's own command, the
 # exe/cybertrain of the framework package the relock fetched (D116). Plain
 # Ruby: runs

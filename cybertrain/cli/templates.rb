@@ -1436,7 +1436,7 @@ module Cybertrain
       # The label that runs the compiled stage on a pull request.
       CI_COMPILED_LABEL = "ci:compiled"
 
-      # .github/workflows/ci.yml, in two stages (docs/design.md D227): on
+      # .github/workflows/ci.yml, in two stages (docs/design.md D228): on
       # every pull request `test`, which checks that spin.lock and gen/ are
       # committed and current and runs the tests under CRuby, without
       # Spinel; on a push to main, and on a pull request with

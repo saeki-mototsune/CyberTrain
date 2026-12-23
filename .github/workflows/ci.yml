@@ -1048,7 +1048,7 @@ jobs:
 
       # The first stage of the generated workflow (its job `test`): the
       # action with `spinel: false`, then `cybertrain test` and `cybertrain
-      # check` on a machine that has no Spinel (docs/design.md D227).
+      # check` on a machine that has no Spinel (docs/design.md D228).
       - name: Run the action from this checkout without Spinel
         id: setup-cruby
         uses: ./framework/.github/actions/setup-cybertrain

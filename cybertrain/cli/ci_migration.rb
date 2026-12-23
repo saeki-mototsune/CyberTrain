@@ -1,6 +1,6 @@
 # What `cybertrain update` does to .github/workflows/ci.yml when it moves an
 # application to a release whose `cybertrain test` runs under CRuby
-# (docs/design.md D227). The workflow `cybertrain new` wrote before that
+# (docs/design.md D228). The workflow `cybertrain new` wrote before that
 # has one job, whose last step is `cybertrain test`: left as it is, it would
 # go on passing and no longer compile anything. So
 # - a file as `new` wrote it becomes the two-stage one of a new application;

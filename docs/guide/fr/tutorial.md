@@ -1,5 +1,5 @@
 ---
-source_sha256: 449d2a1f37dacd0cda92490ef10dd9e4837f0d977567633060a8f611dd423a49
+source_sha256: 3bee1d3bdaf92f4c1c8f7132b3afd58bfbeacb9638be4c24370162ffc0c37547
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -228,7 +228,8 @@ fichier envoyé, [étape 18](advanced-tutorial.md#attachments))&nbsp;; le type p
 ## Définir la route racine
 
 > [!WHY]
-> `/` doit afficher la liste des articles.
+> `/` doit afficher la liste des articles. Tant qu’aucune racine n’est définie,
+> le serveur de développement y répond par une page de bienvenue, comme dans Rails.
 
 ```ruby config/routes.rb
 # config/routes.rb

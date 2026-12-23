@@ -27,7 +27,7 @@
 # With `spinel: false` it stops after step 2: no Spinel is restored, built
 # or put on PATH. That is all `cybertrain check` and `cybertrain test`
 # (under CRuby, the default) need, run with the CLI at the framework-path
-# output (docs/design.md D227).
+# output (docs/design.md D228).
 #
 # An application whose spin.toml uses a path dependency (`cybertrain new
 # --path`) has no commit in spin.lock: pass `framework-path` (a checkout of

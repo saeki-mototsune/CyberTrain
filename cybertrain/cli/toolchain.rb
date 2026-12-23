@@ -816,7 +816,7 @@ module Cybertrain
       # Spinel needs it. Applications never run on CRuby in production;
       # in development `cybertrain server` runs them under CRuby until the
       # compiled binary is built (the CRuby preview, design record D87), and
-      # `cybertrain test` runs their tests there (D227),
+      # `cybertrain test` runs their tests there (D228),
       # which needs fiddle (fiddle_ok?), not prism.
       def self.prism_ok?
         system("ruby -e 'require \"prism\"' > /dev/null 2>&1")

@@ -3,7 +3,7 @@ require "cybertrain/cli"
 require "yaml"
 
 # The two-stage workflow `cybertrain new` writes, read as GitHub reads it
-# (docs/design.md D227): `test` on every pull request without Spinel,
+# (docs/design.md D228): `test` on every pull request without Spinel,
 # `compiled` on a push to main and on a pull request labelled ci:compiled.
 # And what setup-cybertrain leaves out with `spinel: false`. Not preview
 # code: it is here because Spinel has no YAML. The file's text is

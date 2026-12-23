@@ -1,5 +1,5 @@
 ---
-source_sha256: 449d2a1f37dacd0cda92490ef10dd9e4837f0d977567633060a8f611dd423a49
+source_sha256: 3bee1d3bdaf92f4c1c8f7132b3afd58bfbeacb9638be4c24370162ffc0c37547
 path: tutorial.html
 title: "入门：博客"
 description: "用 CyberTrain 构建 Rails Getting Started 博客：安装、scaffold、校验、迁移、嵌套在文章下的评论和测试。"
@@ -141,7 +141,7 @@ cybertrain generate scaffold article title:string body:text
 ## 设置根路由
 
 > [!WHY]
-> `/` 应当显示文章列表。
+> `/` 应当显示文章列表。在设置根路由之前，开发服务器会像 Rails 一样在 `/` 返回欢迎页面。
 
 ```ruby config/routes.rb
 # config/routes.rb

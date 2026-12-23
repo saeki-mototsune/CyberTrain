@@ -4,7 +4,7 @@ require "cybertrain/cli"
 require_relative "support/file_tree"
 
 # `cybertrain update [--skip-test]` (docs/design.md D115): the edits to
-# spin.toml, spin.lock, the Dockerfile and ci.yml (D227: its two stages) by dependency kind, the
+# spin.toml, spin.lock, the Dockerfile and ci.yml (D228: its two stages) by dependency kind, the
 # refusals, and the steps after the edits (relock, then `cybertrain test
 # --compiled`'s: gen and the run), with a runner that records them instead of running spin. No
 # spin, no network. CRuby-portable.

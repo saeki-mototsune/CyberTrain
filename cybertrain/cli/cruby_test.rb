@@ -1,5 +1,5 @@
 # `cybertrain test` under CRuby, its default, and `cybertrain check`
-# (docs/design.md D227): what an application's daily loop and its pull
+# (docs/design.md D228): what an application's daily loop and its pull
 # requests run, on a machine that need not have Spinel. The framework's
 # directories come from spin.lock (Packages, no spin), gen runs from its
 # source (bin/gen.rb) and gen/tests.rb, the program `cybertrain test

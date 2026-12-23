@@ -129,7 +129,7 @@ e2e_use_cli() {
 
 # `without_spinel CMD...`: what an application's pull request runs (`cybertrain
 # test`, `cybertrain check`) must not need, nor quietly use, a Spinel that
-# happens to be installed here (docs/design.md D227).
+# happens to be installed here (docs/design.md D228).
 without_spinel() {
   local dir got=0
   dir=$(e2e_workdir no-spinel)
