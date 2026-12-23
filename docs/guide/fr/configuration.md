@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 2d3fe592838fc603a1a9dd6e71142392020ca5a8527eb3f8355cf47b42e12611
+source_sha256: 7a7a9253a471930a9159801aa7e4dd52c023de3f206b3e7299b39cb0248adeb1
 ---
 # Configuration
 
@@ -94,7 +94,7 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | Attribut | Valeur par défaut | Signification |
 | --- | --- | --- |
 | `views_root` | `"app/views"` | D’où les templates sont lus en développement et en test&nbsp;; un binaire construit utilise ceux qu’il embarque |
-| `public_root` | `"public"` | Le répertoire des fichiers statiques, et là où se trouvent les pages d’erreur `public/<status>.html` |
+| `public_root` | `"public"` | Le répertoire des fichiers statiques, et là où se trouvent les pages d’erreur `public/<status>.html`. Les fichiers que `cybertrain build` intègre ne valent que pour `"public"`&nbsp;: un autre répertoire est lu sur le disque |
 | `layout` | `"layouts/application"` | Le layout dans lequel chaque page est rendue&nbsp;; ignoré quand le fichier n’existe pas |
 | `secret_key_path` | `"tmp/secret_key"` | Où le développement et les tests conservent leur secret généré |
 | `log_tags` | `[:request_id]` | Les étiquettes de la requête sur chaque ligne de journal&nbsp;: `:remote_ip` ajoute l’adresse du client, `[]` n’en montre aucune, toute autre valeur arrête le démarrage ([Identifiants de requête](logs-and-errors.md#request-ids)) |
@@ -234,8 +234,10 @@ laquelle l’action répond elle-même (`head :not_found`,
 `render ..., status: 422`) garde tous ses en-têtes.
 
 **Déploiement&nbsp;:** `cybertrain build` produit `dist/`&nbsp;: le binaire
-`dist/NAME` avec les vues intégrées, `dist/public/` (ressources statiques, ou
-laissez un reverse proxy le servir), ainsi que `dist/storage/` (le fichier
+`dist/NAME` avec les vues et les fichiers de `public/` intégrés,
+`dist/public/` (une copie de ces fichiers pour un reverse proxy qui les sert
+lui-même&nbsp;; avec `cybertrain build --no-embed-public`, le binaire ne les
+contient pas et sert cette copie), ainsi que `dist/storage/` (le fichier
 SQLite par défaut) et `dist/tmp/`. Lancez-le depuis `dist/` avec
 `CYBERTRAIN_SECRET_KEY_BASE` défini&nbsp;; il est en production sauf si
 `CYBERTRAIN_ENV` indique autre chose, et `./NAME

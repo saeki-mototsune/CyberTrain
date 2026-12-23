@@ -14,8 +14,9 @@ browser ──HTTPS──▶ Caddy (:443, obtains certificates automatically)
 ```
 
 - `cybertrain build` compiles the app into a single native binary
-  (`dist/notes`). The views (`app/views/`) are embedded into the binary at
-  build time, and `public/` is copied to `dist/public/`. The binary links the
+  (`dist/notes`). The views (`app/views/`) and the files of `public/` are
+  embedded into the binary at build time. `public/` is also copied to
+  `dist/public/`, which Caddy serves in this setup. The binary links the
   system's SQLite (and libc), so it has to be built on the same OS and CPU as
   the machine that runs it. That is why this tutorial **keeps the repository
   on the server and builds there** (the way least likely to trip you up).
@@ -294,11 +295,12 @@ export CYBERTRAIN_DATABASE="$PWD/dist/storage/rehearsal.sqlite3"
 (cd dist && ./notes migrate && ./notes)
 ```
 
-`cybertrain build` makes the binary `dist/notes`, with the views embedded,
-and `dist/public/`. In production, systemd starts the binary with `dist/` as
+`cybertrain build` makes the binary `dist/notes`, with the views and `public/`
+embedded, and `dist/public/`. In production, systemd starts the binary with `dist/` as
 its working directory (5-1), so the rehearsal also runs `./notes` from inside
-`dist/`. The `public/` used is then the copy in `dist/public/`, not the one at the
-app's root, and the `storage/` used is `dist/storage/`. Because it enters `dist/` in a subshell
+`dist/`. The static files served are then the ones embedded in the
+binary, and the `storage/` used is `dist/storage/`. Because it enters
+`dist/` in a subshell
 `( ... )`, your shell is still at the app's root after you stop it.
 A built binary is in production mode by default, so you need not set
 `CYBERTRAIN_ENV` (add `CYBERTRAIN_ENV=development` only to run it in
@@ -352,6 +354,36 @@ or anything else) and push.
 git remote add origin git@github.com:YOUR_GITHUB/notes.git
 git push -u origin main
 ```
+
+### 2-8. What is in `dist/`
+
+- **`dist/notes`** is the app. It holds the views and the files of `public/`
+  too (`404.html`, the digested files under `/assets/`, `up.html` and so on),
+  so this one file is enough to put on a server. It is not statically linked,
+  though: the machine that runs it must have the same OS and CPU as the one
+  that built it, and the shared libraries the binary links. On Ubuntu 24.04
+  they are `libsqlite3-0`, `libssl3t64` and `zlib1g`, and `libjemalloc2` when
+  `spin.toml` has `allocator = "jemalloc"`. An app that sets a time zone also
+  needs `tzdata`.
+- **`dist/public/`** is a copy of `public/`, for a web server such as Caddy
+  that serves the static files itself (part 6). When the app serves them, you
+  can leave it out.
+- **`dist/storage/`** and **`dist/tmp/`** are created empty, and the next build
+  does not empty them.
+
+The app serves an embedded file before one on the disk. So changing a file in
+`dist/public/` after the build does not change what the app serves (it does
+change what Caddy serves): change it in `public/` and build again. A file whose
+name is not embedded is served from `public/` in the working directory.
+
+A symlinked directory in `public/` is not embedded. The build prints
+`skipped public/NAME: a symlink to a directory`. Its files can be served from
+the disk only, so put `dist/public/` on the server with the binary. What a link
+that leads out of `public/` points to is not served from the disk either.
+
+To keep `public/` out of the binary, when it holds many large files for
+instance, build with `cybertrain build --no-embed-public`. `dist/public/` is
+then required.
 
 ---
 
@@ -575,9 +607,10 @@ sudo systemctl enable notes
 Do not start it yet (`/srv/notes/current` does not exist yet); the first
 deploy starts it.
 
-- `WorkingDirectory` matters. The server resolves `public/` and `storage/`
-  (where the database goes when `CYBERTRAIN_DATABASE` is not set) **relative
-  to the working directory**. The views are embedded in the binary, so they
+- `WorkingDirectory` matters. The server resolves `storage/` (where the
+  database goes when `CYBERTRAIN_DATABASE` is not set) and `public/`, where it
+  looks for a file the binary does not hold, **relative to the working
+  directory**. The views are embedded in the binary, so they
   are not read from disk. Here `CYBERTRAIN_DATABASE` puts the database in
   `/srv/notes/shared/`, so that is the only place that needs to be writable
   (`ReadWritePaths`).
@@ -635,7 +668,7 @@ git checkout --quiet "$REF"
 echo "==> Checking that gen/ is fresh"
 SPIN_DEBUG=1 spin run gen -- --check
 
-echo "==> Building (dist/notes with the views embedded, and dist/public/)"
+echo "==> Building (dist/notes with the views and public/ embedded, and dist/public/)"
 cybertrain build
 
 echo "==> Migrating"
@@ -775,8 +808,8 @@ caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 sudo systemctl reload caddy
 ```
 
-In production the app itself answers its 404s and 500s with
-`dist/public/404.html` and `dist/public/500.html`, so Caddy need not replace
+In production the app itself answers its 404s and 500s with the `404.html`
+and `500.html` embedded in the binary, so Caddy need not replace
 them. Caddy's `handle_errors` is for when the app cannot be reached (while
 it restarts, for instance).
 
@@ -1260,7 +1293,7 @@ dist/notes feeds status                       # each feed's last reported status
 | `git clone` fails with `Permission denied (publickey)` | The deploy key is not registered, or another user's key is in use (run 3-5 as the `notes` user) |
 | The browser keeps showing 500.html | The app is down. Look at `sudo journalctl -u notes -n 50` |
 | No certificate | Check that DNS points at the server and 80 and 443 are open. Look at `sudo journalctl -u caddy` |
-| Static files get 403 / 404 | Check the permissions on `/srv/notes` (`chmod 711`), and that the file is in `dist/public/` (`cybertrain build` copies it from `public/`) |
+| Static files get 403 / 404 | Check the permissions on `/srv/notes` (`chmod 711`), and that the file is in `dist/public/` (`cybertrain build` copies it from `public/`). If the app serves them, without Caddy, and answers 404, check that the file was in `public/` when you built, and that the build printed no `skipped public/...` line for it (2-8) |
 | Form submissions get 403 `Invalid authenticity token`, or the flash does not show | The site is open over HTTP. The production session cookie is `Secure`, so it only travels over HTTPS. Open it with `https://` (if you really must run it over HTTP, set `c.session_secure = false` in `config/app.rb`) |
 
 ## cybertrain's current limits (what to keep in mind in production)
@@ -1280,5 +1313,6 @@ dist/notes feeds status                       # each feed's last reported status
   going public, add it with `cybertrain generate authentication`
   ([Authentication](guide/authentication.md)), or decide who should be able
   to write.
-- The views are embedded into the binary at build time. Even a view-only
-  change needs a deploy (a rebuild and a restart) to reach production.
+- The views and the files of `public/` are embedded into the binary at build
+  time. Even a change to them alone needs a deploy (a rebuild and a restart)
+  to reach production.

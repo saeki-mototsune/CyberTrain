@@ -152,12 +152,12 @@
     <p class="stage"><span class="stage-k">Вы здесь<span class="sr-only">:</span></span>Время выполнения <span aria-hidden="true">&middot;</span> <code>dist/</code></p>
     <h2 id="h-what-runs"><span class="step-num" aria-hidden="true">01</span>Что работает в продакшене</h2>
     <p class="why"><span class="why-k">Зачем</span><span class="why-t">Зная, что делает двоичный файл и что он оставляет другим, вы определяете всё остальное в настройке.</span></p>
-    <p><code>cybertrain build</code> компилирует фреймворк, ваши контроллеры и модели и интерпретатор шаблонов в <code>dist/blog</code>, встраивая все представления, и кладёт рядом <code>public/</code>, <code>storage/</code> и <code>tmp/</code>. Там, где он работает, больше ничего не устанавливается: ни Ruby, ни gem.</p>
+    <p><code>cybertrain build</code> компилирует фреймворк, ваши контроллеры и модели и интерпретатор шаблонов в <code>dist/blog</code>, встраивая все представления и файлы <code>public/</code>, и кладёт рядом копию <code>public/</code>, <code>storage/</code> и <code>tmp/</code>. Бинарный файл работает и без этой копии: она нужна веб-серверу, который отдаёт файлы сам. Там, где он работает, не нужны ни Ruby, ни gem.</p>
     <figure class="code" data-lang="text">
 <figcaption><span class="code-path">продакшен</span><span class="code-lang">text</span></figcaption>
 <pre tabindex="0" role="region" aria-label="Код: что работает в продакшене"><code><span class="ln">browser ──HTTPS──▶ reverse proxy (kamal-proxy or Caddy)</span>
 <span class="ln">                     └─ HTTP/1.1 ──▶ dist/blog (port 3000)</span>
-<span class="ln">                                       ├─ public/  static files, 404.html, 500.html</span>
+<span class="ln">                                       ├─ in the binary: views, static files, 404.html, 500.html</span>
 <span class="ln">                                       └─ storage/production.sqlite3</span></code></pre>
 </figure>
     <ul class="points">
@@ -177,7 +177,7 @@
       <tbody>
         <tr><td data-label="">Где собирается</td><td data-label="Kamal">В образе Docker, на вашей машине или удалённом сборщике</td><td data-label="systemd и Caddy">На сервере, из рабочей копии git</td></tr>
         <tr><td data-label="">Перед приложением</td><td data-label="Kamal">kamal-proxy с сертификатом Let&rsquo;s Encrypt</td><td data-label="systemd и Caddy">Caddy с сертификатом Let&rsquo;s Encrypt</td></tr>
-        <tr><td data-label="">Статические файлы</td><td data-label="Kamal">Приложение отдаёт <code>public/</code></td><td data-label="systemd и Caddy">Caddy сам отдаёт <code>dist/public/</code></td></tr>
+        <tr><td data-label="">Статические файлы</td><td data-label="Kamal">Приложение отдаёт встроенные в него файлы</td><td data-label="systemd и Caddy">Caddy сам отдаёт <code>dist/public/</code></td></tr>
         <tr><td data-label="">Развёртывание</td><td data-label="Kamal">Новый контейнер получает трафик после проверки работоспособности: ни одно соединение не отклоняется</td><td data-label="systemd и Caddy">Перезапуск: несколько секунд Caddy отдаёт 500.html</td></tr>
         <tr><td data-label="">Откат</td><td data-label="Kamal"><code>kamal rollback VERSION</code></td><td data-label="systemd и Caddy">Направить <code>current</code> на предыдущий выпуск и перезапустить</td></tr>
         <tr><td data-label="">Серверу нужно</td><td data-label="Kamal">SSH и Docker (его ставит <code>kamal setup</code>), а также реестр образов</td><td data-label="systemd и Caddy">Ruby, набор инструментов C, заголовки SQLite, zlib и OpenSSL, CLI <code>cybertrain</code> и Spinel</td></tr>
@@ -217,7 +217,7 @@
     <h2 id="h-reverse-proxy"><span class="step-num" aria-hidden="true">04</span>За Caddy, под systemd</h2>
     <p class="why"><span class="why-k">Зачем</span><span class="why-t">Без Docker: сервер собирает приложение из git, systemd поддерживает его работу, Caddy смотрит в интернет.</span></p>
     <ul class="points">
-      <li><strong>Приложение</strong> слушает только <code>127.0.0.1:3000</code>, поэтому до него не добраться иначе как через Caddy. <code>public/</code> и <code>storage/</code> разрешаются от рабочего каталога, поэтому systemd запускает его с рабочим каталогом <code>dist/</code> и читает секрет из файла окружения вне репозитория.</li>
+      <li><strong>Приложение</strong> слушает только <code>127.0.0.1:3000</code>, поэтому до него не добраться иначе как через Caddy. <code>storage/</code> разрешается от рабочего каталога, поэтому systemd запускает его с рабочим каталогом <code>dist/</code> и читает секрет из файла окружения вне репозитория.</li>
       <li><strong>Скрипт развёртывания</strong> клонирует каждый выпуск в отдельный каталог, проверяет, что <code>gen/</code> актуален, выполняет <code>cybertrain build</code> и <code>dist/blog migrate</code>, затем направляет на него ссылку <code>current</code>, перезапускает службу и ждёт ответа <code>up.html</code>; если ответа нет, скрипт возвращает предыдущий выпуск. Ошибка до переключения работающий выпуск не затрагивает. Возврат не отменяет миграции, поэтому они должны оставаться совместимыми с предыдущим выпуском; при неудачном первом развёртывании возвращаться некуда, и скрипт просто завершается с ошибкой.</li>
       <li><strong>Caddy</strong> получает сертификат, перенаправляет HTTP на HTTPS, сам отдаёт файлы из <code>dist/public/</code> и проксирует всё остальное в приложение. Пока приложение перезапускается, он отвечает <code>500.html</code>.</li>
     </ul>

@@ -36,8 +36,8 @@ the digest being the first 8 hex characters of the SHA-256 of its content
 (Propshaft's short digest): `application.css` becomes
 `application-1a2b3c4d.css`. `gen/assets.rb` holds the logical-to-digested
 table as a generated `case`, the import map and its preloads, and is
-compiled into the binary, so the program needs only `public/assets/` beside
-it. A changed file gets a new name; the old one is never rewritten.
+compiled into the binary. `cybertrain build` embeds the files of
+`public/assets/` too, so the program needs none of them beside it. A changed file gets a new name; the old one is never rewritten.
 
 Old digests are kept so that a page loaded before a deploy, or an old
 process still running during a rolling deploy, finds what its HTML names:
@@ -150,7 +150,9 @@ file of a gen run that crashed) is not served; a dotfile elsewhere in `public/`
 (`/.well-known/...`) is. A file whose
 real path leaves `public/` is not served: a deploy that symlinks
 `public/assets` to a directory outside `public/` (Capistrano's shared
-directories) mounts or bind-mounts it there instead. A reverse proxy that
+directories) mounts or bind-mounts it there instead. `cybertrain build` does
+not embed a symlinked directory: it prints a `skipped` line, and the files are
+served from the disk only. A reverse proxy that
 serves `public/` itself sends its own headers; give `/assets/` the same
 year-long, immutable caching there.
 

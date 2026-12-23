@@ -86,7 +86,7 @@ otherwise), and its counts go through `number_with_delimiter`
 ```sh
 cybertrain db migrate  # build/bin/gen; build/bin/db migrate; build/bin/gen (each rebuilt only when its sources changed)
 cybertrain server      # http://127.0.0.1:3000 (`cybertrain server 4000`, or PORT=4000, to change it)
-cybertrain build       # dist/blog (views embedded) + dist/public/, dist/storage/, dist/tmp/
+cybertrain build       # dist/blog (app/views and public/ embedded) + dist/public/, dist/storage/, dist/tmp/
 cybertrain test        # every test (test/**/*_test.rb) in one program, under CRuby, against storage/test.sqlite3
 ```
 

@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
+source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
 ---
 # 从 Rails 迁移
 
@@ -209,7 +209,7 @@ Rails 的 minitest 类大多可以带过来：`ActiveSupport::TestCase`、`Actio
 
 ### 部署
 
-`cybertrain build` 组装出 `dist/`：二进制文件、`public/`、`storage/` 和 `tmp/`。Kamal、Caddy 后面的 systemd、AWS Fargate 和 Google Cloud 的做法见 [部署页面](site:deploy.html)。切换步骤：
+`cybertrain build` 组装出 `dist/`：包含视图和 `public/` 文件的二进制文件、`public/` 的副本、`storage/` 和 `tmp/`。Kamal、Caddy 后面的 systemd、AWS Fargate 和 Google Cloud 的做法见 [部署页面](site:deploy.html)。切换步骤：
 
 <!-- list: checklist -->
 - 停止所有会写入的 Rails 进程：Web 服务器（或者显示维护页面）、作业 worker 和定时任务，等它们的队列清空后再停。

@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
+source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
 ---
 # Migrer depuis Rails
 
@@ -209,7 +209,7 @@ Avant la bascule, les tests d’intégration et tests système de l’applicatio
 
 ### Déployer
 
-`cybertrain build` assemble `dist/`&nbsp;: le binaire, `public/`, `storage/` et `tmp/`. Kamal, systemd derrière Caddy, AWS Fargate et Google Cloud sont décrits sur la [page de déploiement](site:deploy.html). Pour basculer&nbsp;:
+`cybertrain build` assemble `dist/`&nbsp;: le binaire, qui contient les vues et les fichiers de `public/`, une copie de `public/`, `storage/` et `tmp/`. Kamal, systemd derrière Caddy, AWS Fargate et Google Cloud sont décrits sur la [page de déploiement](site:deploy.html). Pour basculer&nbsp;:
 
 <!-- list: checklist -->
 - Arrêtez chaque processus Rails qui écrit&nbsp;: le serveur web (ou affichez une page de maintenance), ses workers de jobs et ses tâches planifiées, une fois leur file vide.

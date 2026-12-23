@@ -1,5 +1,5 @@
 ---
-source_sha256: 9948840bad9480b1e18083196c5bbcdd70fab65ebd75bfa1becc545dd9183b10
+source_sha256: 6a3fdca82054a7e25387764a512c9f52cc45568501b722e7a285b0e0cf0b997c
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -558,22 +558,22 @@ end
 ## デプロイ用にビルドする
 
 > [!WHY]
-> ひとつのコマンドで、すべてのビューを埋め込んだ、デプロイ可能な `dist/` フォルダーにアプリをビルドします。
+> ひとつのコマンドで、アプリをデプロイ可能な `dist/` フォルダーにビルドします。すべてのビューと `public/` のファイルはバイナリの中に入ります。
 
 ```shell ターミナル — blog/
 cybertrain build
 ```
 
-これは `dist/` を書き出します：すべてのビューを埋め込んだアプリのバイナリと、その横に置かれる、バイナリが使うファイルです。`./build/bin/gen --embed-views`、`spin build blog`、もう一度 `./build/bin/gen`（失敗や Ctrl-C の後でも、コミット済みの空の `gen/views.rb` を元に戻します）を実行してから、次のものを組み立てます。gen の各ステップは、コンパイル済みの `./build/bin/gen` が最新ならそれを実行し、そうでなければ fluxpinel があるときは fluxpinel で gen を実行し、なければ先にビルドします（`SPIN_DEBUG=1 spin build gen`）：
+これは `dist/` を書き出します：すべてのビューと `public/` のファイルを埋め込んだアプリのバイナリと、その横に置かれる三つのディレクトリです。`./build/bin/gen --embed-views --embed-public`、`spin build blog`、もう一度 `./build/bin/gen`（失敗や Ctrl-C の後でも、コミット済みの空の `gen/views.rb` と `gen/public.rb` を元に戻します）を実行してから、次のものを組み立てます。gen の各ステップは、コンパイル済みの `./build/bin/gen` が最新ならそれを実行し、そうでなければ fluxpinel があるときは fluxpinel で gen を実行し、なければ先にビルドします（`SPIN_DEBUG=1 spin build gen`）：
 
 <ul class="ship-grid">
-  <li class="ship-bin"><code>dist/blog</code><span>コンパイルされたフレームワーク、コントローラー、モデル、テンプレートインタプリタ。すべてのビューを埋め込み済み</span></li>
-  <li><code>dist/public/</code><span>静的アセットとエラーページ。リバースプロキシに配信させてもよい</span></li>
+  <li class="ship-bin"><code>dist/blog</code><span>コンパイルされたフレームワーク、コントローラー、モデル、テンプレートインタプリタ。すべてのビューと <code>public/</code> のファイルを埋め込み済み</span></li>
+  <li><code>dist/public/</code><span>静的アセットとエラーページ。リバースプロキシが自分で配信するときに使う。バイナリには要らない</span></li>
   <li><code>dist/storage/</code><span>空の状態で作成。デフォルトでは SQLite のファイルを置く（再ビルドで空にされることはない）</span></li>
   <li><code>dist/tmp/</code><span>空の状態で作成（再ビルドで空にされることはない）</span></li>
 </ul>
 
-`dist/` を同じ OS と CPU のマシンにコピーし（バイナリはシステムの SQLite にリンクします）、そこで実行します。ビルドしたバイナリはデフォルトで本番環境として動きます（`CYBERTRAIN_ENV` で上書きできます）。`CYBERTRAIN_SECRET_KEY_BASE` を設定してください（`cybertrain secret` でも生成できます）。例：
+`dist/`（または `dist/blog` だけ）を、OS と CPU が同じで、バイナリがリンクする共有ライブラリ（SQLite、OpenSSL 3、zlib）のあるマシンにコピーし、そこで実行します。ビルドしたバイナリはデフォルトで本番環境として動きます（`CYBERTRAIN_ENV` で上書きできます）。`CYBERTRAIN_SECRET_KEY_BASE` を設定してください（`cybertrain secret` でも生成できます）。例：
 
 ```shell ターミナル — 本番ホスト
 cd dist
@@ -647,7 +647,7 @@ kamal deploy   # 以降のデプロイ
 - スキャフォールドで生成したモデルでは、最初の string フィールドにだけデフォルトで presence バリデーションが付きます。
 - ジェネレーターは `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers`、`test/` に対して、パーサーではなく字句スキャン（正規表現）を使います。
 - ジョブは少なくとも 1 回実行されます。ブロードキャストが届くのは、送信の時点で開いているページか、1 分以内に再接続したページだけです。
-- ビューはビルド時に埋め込まれます：ビューだけの変更でも、本番環境に反映するには `cybertrain build` と再起動が必要です。
+- ビューと `public/` はビルド時に埋め込まれます：それだけの変更でも、本番環境に反映するには `cybertrain build` と再起動が必要です。
 - `dist/` は、実行するマシンと同じ OS と CPU でビルドしてください：バイナリはシステムの SQLite にリンクします。
 - `SPINEL_WORKERS` のデフォルトは `1` です。
 - テスト済みなのは固定された Spinel のリリース（`Cybertrain::SPINEL_TAG`）だけです。

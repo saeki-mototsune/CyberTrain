@@ -344,8 +344,8 @@ CyberTrain server in the test environment once per test process
 
 ### Deploy
 
-`cybertrain build` assembles `dist/`: the binary, `public/`, `storage/` and
-`tmp/`. Kamal, systemd behind Caddy, AWS Fargate and Google Cloud are
+`cybertrain build` assembles `dist/`: the binary, which holds the views and
+the files of `public/`, a copy of `public/`, `storage/` and `tmp/`. Kamal, systemd behind Caddy, AWS Fargate and Google Cloud are
 described on the [deploy page](site:deploy.html). To switch:
 
 <!-- list: checklist -->

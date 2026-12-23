@@ -152,12 +152,12 @@
     <p class="stage"><span class="stage-k">Vous êtes ici<span class="sr-only">:</span></span>Exécution <span aria-hidden="true">&middot;</span> <code>dist/</code></p>
     <h2 id="h-what-runs"><span class="step-num" aria-hidden="true">01</span>Ce qui tourne en production</h2>
     <p class="why"><span class="why-k">Pourquoi</span><span class="why-t">Savoir ce que fait le binaire, et ce qu’il laisse à d’autres, décide du reste de l’installation.</span></p>
-    <p><code>cybertrain build</code> compile le framework, vos contrôleurs et modèles et l’interpréteur de gabarits dans <code>dist/blog</code>, avec toutes les vues intégrées, et place <code>public/</code>, <code>storage/</code> et <code>tmp/</code> à côté. Rien d’autre n’est installé là où il tourne&nbsp;: ni Ruby, ni gems.</p>
+    <p><code>cybertrain build</code> compile le framework, vos contrôleurs et modèles et l’interpréteur de gabarits dans <code>dist/blog</code>, avec toutes les vues et les fichiers de <code>public/</code> intégrés, et place une copie de <code>public/</code>, <code>storage/</code> et <code>tmp/</code> à côté. Le binaire tourne sans cette copie, destinée à un serveur web qui sert lui-même les fichiers. Ni Ruby ni gems ne sont installés là où il tourne.</p>
     <figure class="code" data-lang="text">
 <figcaption><span class="code-path">production</span><span class="code-lang">text</span></figcaption>
 <pre tabindex="0" role="region" aria-label="Code&nbsp;: ce qui tourne en production"><code><span class="ln">browser ──HTTPS──▶ reverse proxy (kamal-proxy or Caddy)</span>
 <span class="ln">                     └─ HTTP/1.1 ──▶ dist/blog (port 3000)</span>
-<span class="ln">                                       ├─ public/  static files, 404.html, 500.html</span>
+<span class="ln">                                       ├─ in the binary: views, static files, 404.html, 500.html</span>
 <span class="ln">                                       └─ storage/production.sqlite3</span></code></pre>
 </figure>
     <ul class="points">
@@ -177,7 +177,7 @@
       <tbody>
         <tr><td data-label="">Construction</td><td data-label="Kamal">Dans une image Docker, sur votre machine ou un builder distant</td><td data-label="systemd et Caddy">Sur le serveur, depuis un clone git</td></tr>
         <tr><td data-label="">En façade</td><td data-label="Kamal">kamal-proxy, avec un certificat Let&rsquo;s Encrypt</td><td data-label="systemd et Caddy">Caddy, avec un certificat Let&rsquo;s Encrypt</td></tr>
-        <tr><td data-label="">Fichiers statiques</td><td data-label="Kamal">L’application sert <code>public/</code></td><td data-label="systemd et Caddy">Caddy sert lui-même <code>dist/public/</code></td></tr>
+        <tr><td data-label="">Fichiers statiques</td><td data-label="Kamal">L’application sert les fichiers intégrés</td><td data-label="systemd et Caddy">Caddy sert lui-même <code>dist/public/</code></td></tr>
         <tr><td data-label="">Un déploiement</td><td data-label="Kamal">Le nouveau conteneur reçoit le trafic une fois son contrôle de santé réussi&nbsp;: aucune connexion n’est refusée</td><td data-label="systemd et Caddy">Un redémarrage&nbsp;: quelques secondes de 500.html servi par Caddy</td></tr>
         <tr><td data-label="">Revenir en arrière</td><td data-label="Kamal"><code>kamal rollback VERSION</code></td><td data-label="systemd et Caddy">Pointer <code>current</code> vers une version antérieure et redémarrer</td></tr>
         <tr><td data-label="">Le serveur a besoin de</td><td data-label="Kamal">SSH et Docker (installé par <code>kamal setup</code>), plus un registre d’images</td><td data-label="systemd et Caddy">Ruby, une chaîne de compilation C, les en-têtes de SQLite, zlib et OpenSSL, la CLI <code>cybertrain</code> et Spinel</td></tr>
@@ -217,7 +217,7 @@
     <h2 id="h-reverse-proxy"><span class="step-num" aria-hidden="true">04</span>Derrière Caddy, sous systemd</h2>
     <p class="why"><span class="why-k">Pourquoi</span><span class="why-t">Sans Docker&nbsp;: le serveur construit l’application depuis git, systemd la maintient en marche, Caddy fait face à Internet.</span></p>
     <ul class="points">
-      <li><strong>L’application</strong> n’écoute que sur <code>127.0.0.1:3000</code>&nbsp;: rien ne l’atteint sans passer par Caddy. <code>public/</code> et <code>storage/</code> se résolvent depuis le répertoire de travail, donc systemd la démarre avec <code>dist/</code> comme répertoire de travail et lit son secret dans un fichier d’environnement hors du dépôt.</li>
+      <li><strong>L’application</strong> n’écoute que sur <code>127.0.0.1:3000</code>&nbsp;: rien ne l’atteint sans passer par Caddy. <code>storage/</code> se résout depuis le répertoire de travail, donc systemd la démarre avec <code>dist/</code> comme répertoire de travail et lit son secret dans un fichier d’environnement hors du dépôt.</li>
       <li><strong>Un script de déploiement</strong> clone chaque version dans son propre répertoire, vérifie que <code>gen/</code> est à jour, exécute <code>cybertrain build</code> et <code>dist/blog migrate</code>, puis fait pointer le lien <code>current</code> dessus, redémarre le service et attend que <code>up.html</code> réponde&nbsp;; sinon, le script revient à la version précédente. Une erreur avant la bascule laisse la version en service intacte. Revenir en arrière n’annule pas les migrations&nbsp;: elles doivent rester compatibles avec la version précédente&nbsp;; un premier déploiement raté n’a rien vers quoi revenir et se termine simplement en erreur.</li>
       <li><strong>Caddy</strong> obtient le certificat, redirige HTTP vers HTTPS, sert lui-même les fichiers de <code>dist/public/</code> et relaie tout le reste vers l’application. Pendant que l’application redémarre, il répond avec <code>500.html</code>.</li>
     </ul>

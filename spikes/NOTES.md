@@ -410,9 +410,10 @@ times; about ten minutes; the `preview-e2e` job, on Ubuntu).
 
 ### What a built binary still depends on
 
-`cybertrain build` produces one executable with the views and the asset
-manifest inside it, and that is the whole application; it is not a
-statically linked one. It needs, on the machine that runs it:
+`cybertrain build` produces one executable with the views, the asset
+manifest and the files of `public/` inside it, and that is the whole
+application (`dist/public/` is a copy for a web server; docs/design.md D231
+says what is not embedded); it is not a statically linked one. It needs, on the machine that runs it:
 
 | Dependency | Why | Condition |
 | --- | --- | --- |

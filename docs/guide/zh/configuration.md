@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 2d3fe592838fc603a1a9dd6e71142392020ca5a8527eb3f8355cf47b42e12611
+source_sha256: 7a7a9253a471930a9159801aa7e4dd52c023de3f206b3e7299b39cb0248adeb1
 ---
 # 配置
 
@@ -85,7 +85,7 @@ end
 | 属性 | 默认值 | 含义 |
 | --- | --- | --- |
 | `views_root` | `"app/views"` | 开发和测试环境中读取模板的位置；构建出的二进制文件使用嵌入其中的模板 |
-| `public_root` | `"public"` | 静态文件的目录，也是查找错误页面 `public/<status>.html` 的位置 |
+| `public_root` | `"public"` | 静态文件的目录，也是查找错误页面 `public/<status>.html` 的位置。`cybertrain build` 嵌入的文件只对应 `"public"`：换成其他目录时从磁盘读取 |
 | `layout` | `"layouts/application"` | 每个页面渲染时所用的布局；文件不存在时忽略 |
 | `secret_key_path` | `"tmp/secret_key"` | 开发和测试环境保存所生成密钥的位置 |
 | `log_tags` | `[:request_id]` | 每行日志带的请求标签：`:remote_ip` 加上客户端地址，`[]` 不显示任何标签，其他值会让启动停止（[请求 ID](logs-and-errors.md#request-ids)） |
@@ -123,7 +123,7 @@ end
 
 **错误页面的响应头**：无论在生产环境还是开发环境，回应异常的页面都从一个新的响应开始：动作设置的响应头和 Cookie 都会被丢弃，包括 `Location` 和 `Set-Cookie`，并且始终带着 `Cache-Control: no-store` 发送。`config.error_page_headers` 列出动作或回调设置过时要保留的响应头。默认值是 `["Referrer-Policy"]`，所以地址中带有令牌的页面在失败时仍保留它的 `no-referrer`；可以在 `config/app.rb` 中扩展该列表（`c.error_page_headers = c.error_page_headers + ["X-Robots-Tag"]`）。属于失败响应本身的名称（`Location`、`Set-Cookie`、`Content-Type` 等）或 `Cache-Control` 会让启动停止。动作自己返回的错误（`head :not_found`、`render ..., status: 422`）保留其全部响应头。
 
-**部署**：`cybertrain build` 生成 `dist/`：嵌入了视图的二进制文件 `dist/NAME`、`dist/public/`（静态资源，也可以交给反向代理提供），以及 `dist/storage/`（默认存放 SQLite 文件）和 `dist/tmp/`。在设置了 `CYBERTRAIN_SECRET_KEY_BASE` 的情况下从 `dist/` 运行它；除非 `CYBERTRAIN_ENV` 另有指定，它运行在生产环境中，`./NAME
+**部署**：`cybertrain build` 生成 `dist/`：嵌入了视图和 `public/` 文件的二进制文件 `dist/NAME`、`dist/public/`（这些文件的副本，供自己提供它们的反向代理使用；用 `cybertrain build --no-embed-public` 构建时，二进制文件不包含这些文件，而是提供这份副本），以及 `dist/storage/`（默认存放 SQLite 文件）和 `dist/tmp/`。在设置了 `CYBERTRAIN_SECRET_KEY_BASE` 的情况下从 `dist/` 运行它；除非 `CYBERTRAIN_ENV` 另有指定，它运行在生产环境中，`./NAME
 migrate` 会执行编译进其中的迁移。二进制文件只支持纯 HTTP/1.1，以及基于先验知识的明文 h2c 形式的 HTTP/2（见上文 `http2`）；请在前面放置 nginx/Caddy 来提供 TLS 和面向浏览器的 HTTP/2（会话 cookie 在生产环境中为 `Secure`，所以要通过 HTTPS 提供服务）。在生产环境中，异常会以 500 响应，而简单的错误响应（路由器的纯文本 404、`head :not_found`、`render plain:`）在 `public/<status>.html` 文件存在时会被它替换；动作以 HTML 或 JSON 渲染的错误则原样通过。`SIGTERM` 会停止接受新连接，让已在处理中的请求完成（HTTP/1.1 请求以 `Connection: close` 响应，HTTP/2 请求在发送 GOAWAY 之后响应；空闲的 keep-alive 连接会立即关闭），并在它们完成后、或在服务器的 `drain_timeout`（10 秒）之后退出。监视和重新构建循环在生产环境中从不运行。[docs/deploy.en.md](../deploy.en.md)（日文版：[docs/deploy.md](../deploy.md)）从头到尾演示了整个过程：`cybertrain new`、Ubuntu 服务器、systemd、带 HTTPS 的 Caddy、重新部署、回滚和备份。
 
 **Kamal**：`cybertrain new` 还会写出 [Kamal 2](https://kamal-deploy.org) 所需的内容：一个 `Dockerfile`，它在 Ubuntu 构建阶段运行 `cybertrain setup` 和 `cybertrain build`，并把 `dist/` 复制到同一发行版的精简阶段中（启动时执行迁移，然后在 `0.0.0.0:3000` 上提供服务，并设置了 `SPINEL_GC_FULL_INTERVAL=8`，这是 Spinel 垃圾回收器的一个变量，[docs/deploy.en.md](../deploy.en.md) 对它作了说明，并在 systemd 的部署中同样设置了它）；一个 `.dockerignore`；`config/deploy.yml`（前面是带 Let's Encrypt 的 kamal-proxy，健康检查使用 `public/up.html`，SQLite 文件放在挂载于 `/app/storage` 的卷上）；以及 `.kamal/secrets`（从环境中读取 `KAMAL_REGISTRY_PASSWORD` 和 `CYBERTRAIN_SECRET_KEY_BASE`）。填写标有 `CHANGE ME` 的值，提交，然后运行 `kamal setup`；[docs/deploy-kamal.md](../deploy-kamal.md) 中有详细说明（部署教程的第 8 部分）。[examples/blog](../../examples/blog#deploying-with-kamal) 也带有同样的设置，基于本检出中的框架构建。

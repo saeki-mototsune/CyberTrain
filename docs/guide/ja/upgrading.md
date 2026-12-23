@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
+source_sha256: 0e1fa6478dec5964d18836605c8bd6a0f43c4237768fc5e3d023372908254f6c
 ---
 # アップグレード
 
@@ -122,7 +122,7 @@ cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test --compiled` はテストを新しいフレームワークに対してコンパイルし、通ります。失敗を直している間は、`cybertrain test` が CRuby で数秒で実行します。ただし、コンパイルできなくなったものは示しません。`cybertrain build` は、本番で動くバイナリ `dist/<app>` をビューを埋め込んでコンパイルします。新しいリリースが必須とする設定がないと、そのバイナリは起動時に、その設定の名前を含むメッセージとともに止まります。デプロイの前に、本番と同じやり方で一度起動してください（[本番のリハーサル](../deploy.en.md#2-6-a-production-rehearsal)）。
+`cybertrain test --compiled` はテストを新しいフレームワークに対してコンパイルし、通ります。失敗を直している間は、`cybertrain test` が CRuby で数秒で実行します。ただし、コンパイルできなくなったものは示しません。`cybertrain build` は、本番で動くバイナリ `dist/<app>` を、ビューと `public/` を埋め込んでコンパイルします。新しいリリースが必須とする設定がないと、そのバイナリは起動時に、その設定の名前を含むメッセージとともに止まります。デプロイの前に、本番と同じやり方で一度起動してください（[本番のリハーサル](../deploy.en.md#2-6-a-production-rehearsal)）。
 
 その後、各ステップが変えたものをすべてコミットします：`spin.toml`、`spin.lock`、`gen/`、`db/`、ジェネレーターのファイル、そして自分の編集です。
 
@@ -168,6 +168,13 @@ cybertrain build
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
 - `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
+
+### 0.6.1 から：デプロイ
+
+- **`cybertrain build` は `public/` のファイルをバイナリに入れます。** バイナリは、ディスクのファイルより先にそれを配信します。`dist/public/` はこれまでどおり書き出されるので、それを配信している Web サーバーはそのまま動きます。
+- ビルドの後で `dist/public/` のファイル（`robots.txt` や `404.html`）を上書きし、それをアプリケーションに配信させるデプロイは、効かなくなります。ビルドの前に `public/` に置くか、`cybertrain build --no-embed-public` でビルドしてください。後者は、以前と同じくファイルをバイナリに入れません。ビルドのときになかった名前で足したファイルは、ディスクから配信されます。Kamal の `asset_path` もこれまでどおり働きます。
+- `public/` の中の、ディレクトリへのシンボリックリンクは埋め込まれません。ビルドは `skipped public/<name>: a symlink to a directory` と表示します。その場合は `dist/public/` をバイナリの横に置いてください。
+- `cybertrain build` は、知らない引数を拒否します。以前は無視していました。
 
 ## 0.6.0 から 0.6.1 へ
 

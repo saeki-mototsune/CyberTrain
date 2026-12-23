@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
+source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
 ---
 # Rails からの移行
 
@@ -209,7 +209,7 @@ Rails の minitest のクラスはおおむねそのまま持ち込めます。`
 
 ### デプロイ
 
-`cybertrain build` は `dist/` を組み立てます：バイナリ、`public/`、`storage/`、`tmp/` です。Kamal、Caddy の後ろの systemd、AWS Fargate、Google Cloud については [デプロイのページ](site:deploy.html) にあります。切り替えるには：
+`cybertrain build` は `dist/` を組み立てます：ビューと `public/` のファイルが入ったバイナリ、`public/` のコピー、`storage/`、`tmp/` です。Kamal、Caddy の後ろの systemd、AWS Fargate、Google Cloud については [デプロイのページ](site:deploy.html) にあります。切り替えるには：
 
 <!-- list: checklist -->
 - 書き込みをする Rails のプロセスをすべて止めます：Web サーバー（またはメンテナンスページを出す）、ジョブのワーカー、定期タスクを、キューが空になってから止めます。
