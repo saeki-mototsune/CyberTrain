@@ -212,7 +212,8 @@ file, [step 18](advanced-tutorial.md#attachments)); the default is `string`. The
 ## Point the root route
 
 > [!WHY]
-> `/` should show the article list.
+> `/` should show the article list. Until a root is drawn, the development
+> server answers it with a welcome page, as in Rails.
 
 ```ruby config/routes.rb
 # config/routes.rb
