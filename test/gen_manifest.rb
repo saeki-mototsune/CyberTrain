@@ -35,7 +35,7 @@ TREE_FILES.each do |f|
   File.write("#{ROOT}/#{f}", CONCERN_SOURCES[f] || "class #{name} < #{parent}\nend\n")
 end
 
-GENERATED = ["gen/routes.rb", "gen/assets.rb", "gen/locales.rb", "gen/controllers.rb", "gen/views.rb", "gen/helpers.rb", "gen/components.rb", "gen/jobs.rb", "gen/console.rb", "gen/concerns.rb", "gen/app.rb",
+GENERATED = ["gen/routes.rb", "gen/assets.rb", "gen/locales.rb", "gen/controllers.rb", "gen/views.rb", "gen/public.rb", "gen/helpers.rb", "gen/components.rb", "gen/jobs.rb", "gen/console.rb", "gen/concerns.rb", "gen/app.rb",
              "gen/concerns/controllers/concerns/audited.rb", "gen/concerns/controllers/concerns/trackable.rb",
              "gen/concerns/models/concerns/sluggable.rb"]
 GENERATED_DIRS = ["gen/concerns", "gen/concerns/controllers", "gen/concerns/controllers/concerns", "gen/concerns/models", "gen/concerns/models/concerns"]
@@ -62,6 +62,7 @@ test "manifest lists gen models and routes, helpers, components and console, the
     require_relative "models/post"
     require_relative "routes"
     require_relative "assets"
+    require_relative "public"
     require_relative "locales"
     require_relative "../app/helpers/application_helper"
     require_relative "../app/helpers/posts_helper"
@@ -122,6 +123,7 @@ test "manifest for the fixture app, whose Post encrypts a column and whose Welco
     require_relative "models/post"
     require_relative "routes"
     require_relative "assets"
+    require_relative "public"
     require_relative "locales"
     require_relative "../app/helpers/prices_helper"
     require_relative "helpers"
@@ -174,11 +176,11 @@ test "runner writes the gen files" do
                File.read("#{ROOT}/gen/concerns/controllers/concerns/trackable.rb")
 end
 
-test "gen/app.rb requires locales after assets" do
+test "gen/app.rb requires public and locales after assets" do
   draw_routes
   assert_equal 0, Cybertrain::Gen::Runner.run(ROOT, [])
   manifest = File.read("#{ROOT}/gen/app.rb")
-  assert_includes manifest, "require_relative \"routes\"\nrequire_relative \"assets\"\nrequire_relative \"locales\"\nrequire_relative \"../app/helpers/application_helper\"\n"
+  assert_includes manifest, "require_relative \"routes\"\nrequire_relative \"assets\"\nrequire_relative \"public\"\nrequire_relative \"locales\"\nrequire_relative \"../app/helpers/application_helper\"\n"
   assert_equal 1, manifest.scan("require_relative \"locales\"\n").size
   # This tree has no config/locales: gen/locales.rb is its empty tables.
   assert_equal Cybertrain::Gen::Runner.locales_source(ROOT), File.read("#{ROOT}/gen/locales.rb")

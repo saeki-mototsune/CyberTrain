@@ -145,10 +145,13 @@ end
 
 # The gen steps around it are run_tool's (the tests of Build.run below, and
 # test/cli_tool_binary.rb for when gen is built first).
-test "build embeds the views, builds, then restores the empty table" do
+test "build embeds the views and public/, builds, then restores the empty tables" do
   assert_equal "--embed-views", Cybertrain::CLI::Build::EMBED_VIEWS
   assert_equal "spin build blog", Cybertrain::CLI::Build.release_command("blog")
-  assert_equal "./build/bin/gen --embed-views", Cybertrain::CLI::ToolBinary.direct_command("gen", Cybertrain::CLI::Build::EMBED_VIEWS)
+  assert_equal "--embed-views --embed-public", Cybertrain::CLI::Build.embed_words(true)
+  assert_equal "--embed-views", Cybertrain::CLI::Build.embed_words(false)
+  assert_equal "./build/bin/gen --embed-views --embed-public",
+               Cybertrain::CLI::ToolBinary.direct_command("gen", Cybertrain::CLI::Build.embed_words(true))
   assert_equal "'a'\\''b'", Cybertrain::Shell.quote("a'b")
 end
 
@@ -294,27 +297,89 @@ end
 test "build runs the three steps under tmp/cybertrain-build.lock, then assembles dist/" do
   runner = FakeRunner.new("")
   assert_equal 0, Cybertrain::CLI::Build.run(".", "blog", runner)
-  assert_equal ["./build/bin/gen --embed-views (locked)", "spin build blog (locked)", "./build/bin/gen (locked)"], runner.log
+  assert_equal ["./build/bin/gen --embed-views --embed-public (locked)", "spin build blog (locked)", "./build/bin/gen (locked)"], runner.log
   refute File.exist?("tmp/cybertrain-build.lock")
   assert_equal "#!/bin/sh\necho built\n", File.read("dist/blog")
   assert File.directory?("dist/public")
   FileTree.remove("dist")
 end
 
-test "a failed spin build still restores gen/views.rb, skips assemble and exits 1" do
+test "a failed spin build still restores the embedded tables, skips assemble and exits 1" do
   runner = FakeRunner.new("spin build blog")
   assert_equal 1, Cybertrain::CLI::Build.run(".", "blog", runner)
-  assert_equal ["./build/bin/gen --embed-views (locked)", "spin build blog (locked)", "./build/bin/gen (locked)"], runner.log
+  assert_equal ["./build/bin/gen --embed-views --embed-public (locked)", "spin build blog (locked)", "./build/bin/gen (locked)"], runner.log
   refute File.exist?("dist")
   refute File.exist?("tmp/cybertrain-build.lock")
 end
 
-test "a failed restore exits 1, warns about gen/views.rb and releases the lock" do
+test "a failed restore exits 1, warns about gen/views.rb and gen/public.rb and releases the lock" do
   runner = FakeRunner.new("./build/bin/gen")
   assert_equal 1, Cybertrain::CLI::Build.run(".", "blog", runner)
   assert_equal 3, runner.log.size
   refute File.exist?("dist")
   refute File.exist?("tmp/cybertrain-build.lock")
+end
+
+test "build --no-embed-public embeds the views alone and says that dist/public/ is served" do
+  runner = FakeRunner.new("")
+  assert_equal 0, Cybertrain::CLI::Build.run(".", "blog", runner, false)
+  assert_equal ["./build/bin/gen --embed-views (locked)", "spin build blog (locked)", "./build/bin/gen (locked)"], runner.log
+  assert File.directory?("dist/public")
+  FileTree.remove("dist")
+end
+
+# Before the name, the toolchain, any step or the lock: a mistyped option
+# must not cost a build that embeds what it meant to leave out.
+test "cybertrain build refuses any other argument and prints its usage for --help" do
+  [["--no-embed"], ["--no-embed-public", "x"], ["--no-embed-public=1"], [""]].each do |words|
+    assert_equal 1, Cybertrain::CLI.run(["build"] + words)
+  end
+  assert_equal 0, Cybertrain::CLI.run(["build", "--help"])
+  assert_equal 0, Cybertrain::CLI.run(["build", "-h"])
+  refute File.exist?("tmp/cybertrain-build.lock")
+  refute File.exist?("dist")
+end
+
+# The option as it reaches the steps through CLI.run, with the fake Spinel
+# of the server test above: its spin leaves a build/bin/gen that records its
+# words, and a binary for the application. The first command does not embed
+# public/, the second does; each one's last gen puts the tables back.
+def build_option_calls(fake)
+  calls = Array.new(0) { "" }
+  [["build", "--no-embed-public"], ["build"]].each do |argv|
+    File.delete("#{fake}/calls") if File.exist?("#{fake}/calls")
+    assert_equal 0, Cybertrain::CLI.run(argv)
+    File.read("#{fake}/calls").each_line { |line| calls << line.strip if line.start_with?("gen") }
+  end
+  calls
+end
+
+test "the option reaches gen through the command, and the last gen has no words" do
+  fake = "#{ROOT}/build_fake"
+  app = "#{ROOT}/build_app"
+  Dir.mkdir(fake)
+  Dir.mkdir(app)
+  File.write("#{fake}/spinel", "#!/bin/sh\necho \"spinel #{Cybertrain::SPINEL_TAG} (abc123def) [cc 13.3.0]\"\n")
+  File.write("#{fake}/spin", "#!/bin/sh\nmkdir -p build/bin\nif [ \"$*\" = \"build gen\" ]; then " \
+                             "printf '#!/bin/sh\\necho gen $* >> #{fake}/calls\\n' > build/bin/gen; " \
+                             "chmod +x build/bin/gen; fi\nif [ \"$*\" = \"build blog\" ]; then : > build/bin/blog; fi\n")
+  File.chmod(0o755, "#{fake}/spinel")
+  File.chmod(0o755, "#{fake}/spin")
+  File.write("#{app}/spin.toml", "[package]\nname = \"blog\"\nversion = \"0.1.0\"\n")
+  saved_home = ENV["CYBERTRAIN_SPINEL_HOME"].to_s
+  saved_path = ENV["PATH"].to_s
+  saved_dir = Dir.pwd
+  ENV["CYBERTRAIN_SPINEL_HOME"] = fake
+  Dir.chdir(app)
+  calls = Array.new(0) { "" }
+  begin
+    calls = build_option_calls(fake)
+  ensure
+    Dir.chdir(saved_dir)
+    ENV["CYBERTRAIN_SPINEL_HOME"] = saved_home
+    ENV["PATH"] = saved_path
+  end
+  assert_equal ["gen --embed-views", "gen", "gen --embed-views --embed-public", "gen"], calls
 end
 
 # The build lock is the kernel's flock on the file (CLI::BuildLock), which

@@ -583,7 +583,7 @@ test "build, test and server after db migrate run gen as it is, until a file gen
   write("#{APP}/gen/views.rb", "# the embedded views\n")
   # `cybertrain build` embeds and restores with the one binary: the first
   # step wrote gen/views.rb, and the second ran gen all the same.
-  build_steps = "fresh? gen, ./build/bin/gen --embed-views, spin build shop, fresh? gen, ./build/bin/gen"
+  build_steps = "fresh? gen, ./build/bin/gen --embed-views --embed-public, spin build shop, fresh? gen, ./build/bin/gen"
   test_steps = "./build/bin/gen, tests, say #{Cybertrain::CLI::TestCommand::RAN}"
   server_steps = "fresh? gen, ./build/bin/gen, spin build shop -- --incremental, spin run shop"
   assert_equal [build_steps, test_steps, server_steps], build_test_server_steps
@@ -592,7 +592,7 @@ test "build, test and server after db migrate run gen as it is, until a file gen
   # command to generate builds gen, and the ones after it do not.
   touch_later("#{APP}/config/routes.rb")
   steps = build_test_server_steps
-  assert_equal "fresh? gen, SPIN_DEBUG=1 spin build gen, ./build/bin/gen --embed-views, spin build shop, fresh? gen, ./build/bin/gen", steps[0]
+  assert_equal "fresh? gen, SPIN_DEBUG=1 spin build gen, ./build/bin/gen --embed-views --embed-public, spin build shop, fresh? gen, ./build/bin/gen", steps[0]
   assert_equal [test_steps, server_steps], [steps[1], steps[2]]
 
   touch_later("#{APP}/db/schema.rb")
@@ -609,7 +609,7 @@ end
 
 # The restore runs whatever happened before it, and the build's result is
 # the first failure's.
-test "cybertrain build stops at a gen that cannot be built, and still restores gen/views.rb" do
+test "cybertrain build stops at a gen that cannot be built, and still restores the embedded tables" do
   write("#{APP}/build/bin/shop", "application")
   runner = CliToolBinaryStubRunner.new
   runner.fresh = "no"

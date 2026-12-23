@@ -16,18 +16,18 @@ ok   a stale tool is built by spin in debug mode, then run; a failed build stops
 ok   a stale gen runs with the interpreter when there is one, and is not built
 ok   db status after db migrate builds nothing when the migration changed only what the tools write
 
-dist/shop       (production by default)
-dist/public/
+dist/shop       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
 run:  cd dist && ./shop migrate && ./shop
 
-dist/shop       (production by default)
-dist/public/
+dist/shop       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
 run:  cd dist && ./shop migrate && ./shop
 
-dist/shop       (production by default)
-dist/public/
+dist/shop       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
 run:  cd dist && ./shop migrate && ./shop
 ok   build, test and server after db migrate run gen as it is, until a file gen is compiled from changes
-warning: gen/views.rb still holds the embedded views; run spin run gen
-ok   cybertrain build stops at a gen that cannot be built, and still restores gen/views.rb
+warning: gen/views.rb and gen/public.rb still hold what was embedded; run spin run gen
+ok   cybertrain build stops at a gen that cannot be built, and still restores the embedded tables
 19 tests, 224 assertions, 0 failures

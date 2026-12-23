@@ -28,6 +28,7 @@ wrote gen/test/data.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   gen on a MySQL app writes its models, fixtures and test program for MySQL
 ok   the generated account test checks the refused deletion by the adapter's own error
@@ -45,6 +46,7 @@ wrote gen/jobs.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   gen builds a SQLite app whose bin/NAME.rb spells the require another way
 ok   partial_index_lines finds the add_index calls with a where:, across lines
@@ -63,6 +65,7 @@ wrote gen/migrations.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   gen on a MySQL app stops at a partial index, writing nothing; on SQLite it goes on
 ok   the generated account test makes its notes table in the adapter's DDL

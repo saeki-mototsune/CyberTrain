@@ -9,8 +9,8 @@ module Cybertrain
     #
     # generated lists path prefixes ("gen/") of files the start block itself
     # rewrites: see #start. ignored lists exact paths the patterns match but
-    # that never count as a change (gen/views.rb, which `cybertrain build`
-    # rewrites and the development binary does not use).
+    # that never count as a change (gen/views.rb and gen/public.rb, which
+    # `cybertrain build` rewrites and the development binary does not use).
     #
     # A contract beyond this file: the gem's supervisor
     # (cybertrain/cli/dev_server/watch.rb, `Watch < Dev::Watcher`) subclasses

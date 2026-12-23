@@ -574,10 +574,13 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build
-      Build NAME with app/views embedded (generate with
-      --embed-views; spin build NAME; generate) and assemble dist/
-      (the binary, public/, storage/, tmp/).
+  cybertrain build [--no-embed-public]
+      Build NAME with app/views and public/ embedded (generate with
+      --embed-views --embed-public; spin build NAME; generate) and
+      assemble dist/ (the binary, public/, storage/, tmp/). The
+      binary runs on its own; dist/public/ is for a web server that
+      serves the files itself. --no-embed-public: public/ is not
+      embedded, and the binary serves the public/ beside it.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
@@ -796,10 +799,13 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build
-      Build NAME with app/views embedded (generate with
-      --embed-views; spin build NAME; generate) and assemble dist/
-      (the binary, public/, storage/, tmp/).
+  cybertrain build [--no-embed-public]
+      Build NAME with app/views and public/ embedded (generate with
+      --embed-views --embed-public; spin build NAME; generate) and
+      assemble dist/ (the binary, public/, storage/, tmp/). The
+      binary runs on its own; dist/public/ is for a web server that
+      serves the files itself. --no-embed-public: public/ is not
+      embedded, and the binary serves the public/ beside it.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
@@ -1017,10 +1023,13 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build
-      Build NAME with app/views embedded (generate with
-      --embed-views; spin build NAME; generate) and assemble dist/
-      (the binary, public/, storage/, tmp/).
+  cybertrain build [--no-embed-public]
+      Build NAME with app/views and public/ embedded (generate with
+      --embed-views --embed-public; spin build NAME; generate) and
+      assemble dist/ (the binary, public/, storage/, tmp/). The
+      binary runs on its own; dist/public/ is for a web server that
+      serves the files itself. --no-embed-public: public/ is not
+      embedded, and the binary serves the public/ beside it.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default

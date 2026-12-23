@@ -21,6 +21,7 @@ identical gen/concerns/models/concerns/visible.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   a refused bundle is a program that only aborts, and gen still succeeds
 identical gen/routes.rb
@@ -40,6 +41,7 @@ wrote gen/test/models/article_test.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 wrote gen/routes.rb
 identical gen/assets.rb
@@ -57,6 +59,7 @@ identical gen/concerns/models/concerns/visible.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/test/models/other_test.rb
 stale: gen/tests.rb
@@ -78,6 +81,7 @@ wrote gen/test/models/other_test.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   a test file the class-form rewrite refuses refuses the bundle, and gen still succeeds
 identical gen/routes.rb
@@ -96,6 +100,7 @@ identical gen/concerns/models/concerns/visible.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   assert_select with a block and render_inline with a block are refused
 ok   an assert_select or render_inline call over several lines is read to its end
@@ -120,6 +125,7 @@ wrote gen/test/models/article_test.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   the generated helper with an application base class loads
 identical gen/routes.rb
@@ -138,6 +144,7 @@ identical gen/concerns/models/concerns/visible.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/tests.rb
 removed gen/tests.rb
@@ -156,6 +163,7 @@ identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
 identical gen/migrations.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 identical gen/routes.rb
 identical gen/assets.rb
@@ -172,6 +180,7 @@ identical gen/concerns/controllers/concerns/stamped.rb
 identical gen/concerns/models/concerns/visible.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   gen/tests.rb goes when test/ goes
 ok   an app's own top-level render_inline is refused: it would replace the framework's
