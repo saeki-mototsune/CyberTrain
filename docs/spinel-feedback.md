@@ -216,7 +216,7 @@ States:
 | BF | bug | 128 | open on the pin: spikes/rechecks/differing/super_into_extended_method.rb, run: a class method that calls `super` into an extended module's method runs it for the superclass when it is called on a subclass. A fix is in saeki-mototsune/spinel#27 (test/super_into_mixin_value_classes.rb, test/super_cmethod_calls_override.rb), with which the program prints CRuby's result; not merged. A generated STI subclass defines its own `create`, `create!` and `from_row` (design.md D222) |  |
 | BG | bug | 129 | open on the pin: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run: type inference runs all of its 128 rounds, with a warning, because `infer_param_hash_value` narrows a parameter whose default is `{}` and `join_container_alias_groups` widens it again, every round. A fix is in saeki-mototsune/spinel#27 (test/empty_hash_default_any_key_group_converges.rb), with which the program settles; not merged. `Notifications.instrument` writes through a method of its own (rule 129) |  |
 | BH | cost |  | fixed upstream, not in the pin, no workaround: on 2026.12.22.1 the walks that follow an Array or Hash back to its literals (`container_literals`, src/analyze_pass.c) take about a third of a large program's analysis. matz/spinel#17744 and #17749, both 2026-12-23, keep more of their answers; with master 364cf7a41 the analysis of examples/blog's test program takes 302 s where the pin takes 465 s. Measured, with no reduced program |  |
-| BI | bug |  | open: spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb, run on 2026.12.22.1 and on matz/spinel master 364cf7a41: a Hash literal whose only value is a call on an undefined constant is refused as "unsupported hash literal (key/value type)", without the constant's name. Not reported upstream. No rule: the program is wrong either way, and the framework has no such literal |  |
+| BI | bug |  | open: spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb, run on 2026.12.22.1 and on matz/spinel master 364cf7a41: a Hash literal whose only value is a call on an undefined constant is refused as "unsupported hash literal (key/value type)", without the constant's name. A fix is in saeki-mototsune/spinel#27 (test/hash_literal_undefined_constant_value.rb), with which it raises CRuby's NameError when it runs; not merged. No rule: the program is wrong either way, and the framework has no such literal |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -790,10 +790,10 @@ no fix that names it.
 
 ### 2. Open or half fixed upstream
 
-- **AL**, **BE**, **BF** (rule 128), **BG** (rule 129) and rule 114: open
-  on the pin. A fix for each is in saeki-mototsune/spinel#27, not merged;
-  "Run on 2026-12-23" says what was run with it. CyberTrain's workarounds stay until a pin
-  carries them: `ToolBinary.fresh?` (rule 108), blocks that take their
+- **AL**, **BE**, **BF** (rule 128), **BG** (rule 129), **BI** and rule
+  114: open on the pin. A fix for each is in saeki-mototsune/spinel#27, not merged;
+  "Run on 2026-12-23" says what was run with it. CyberTrain's workarounds
+  stay until a pin carries them: `ToolBinary.fresh?` (rule 108), blocks that take their
   receiver (rule 2), the generated STI subclasses' own methods (rule 128)
   and `Notifications.record_exception` (rule 129).
 - **BD**: fixed upstream after the pin by matz/spinel#17177. The busy
@@ -4106,4 +4106,6 @@ names stopped at `{ 0 => Organization.new }`.
   `uninitialized constant Missing (NameError)` when they run, as CRuby does.
 - What would help: the constant's name in the message, or the same NameError
   at run time.
-- Status: open (run). Not reported upstream.
+- Status: open (run). A fix is in saeki-mototsune/spinel#27, not merged:
+  the literal raises the same NameError when it runs, also beside a value of
+  a known type, where the C did not compile.
