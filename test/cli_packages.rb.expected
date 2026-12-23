@@ -1,0 +1,12 @@
+ok   a value's member, and a table's keys, as spin reads spin.toml
+ok   locked git packages are fetched once, in spin's order, the application last
+ok   a package spin's cache holds at the locked commit is used from there
+ok   a commit no branch points at any more is still fetched
+ok   a commit that cannot be fetched is the problem, and leaves nothing behind
+ok   a dependency spin.lock does not pin, or pins for another source or ref, is the problem
+ok   a lock from before `requested` keeps its pin, but is not what spin lock writes now
+ok   lock_current? sees a table too many, an edited version and a missing one
+ok   an index dependency: the locked release while the constraint allows it
+ok   a path dependency is its directory, and what it needs is pinned by its own spin.lock
+ok   no dependencies: the application alone
+11 tests, 59 assertions, 0 failures

@@ -3,7 +3,12 @@ ok   the files of test/system/ run only when they are named
 ok   -n /TEXT/ with a regexp character, FILE:LINE and -- are answered for what they are
 ok   a test's method name: ASCII as Rails' rule, any other character as _u<hex>_
 ok   bad arguments print the usage and the reason, exit 2 and run no step
-ok   gen, the compile when stale, then the run with the arguments and its status
+ok   by default gen and the tests run under CRuby: no toolchain, no compile
+ok   a run that never started (2: the database refused) says nothing of how it ran
+ok   without a CRuby that runs the preview: the reason, exit 2, and no compile instead
+ok   gen's own failure under CRuby exits 1 and runs no test
+ok   --compiled is the command's own word: before `--`, not -n's value
+ok   --compiled: gen, the compile when stale, then the run with the arguments and its status
 ok   a failed compile exits 1, runs nothing and leaves no binary or record
 ok   from the application's directory, absolute and ./ file arguments
 ok   no compile when nothing is newer than the binary
@@ -17,5 +22,8 @@ ok   a path through a symlink means the same as its real spelling
 ok   the compile command
 ok   the run passes each argument as one word and answers the binary's status
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
-ok   cybertrain test outside an application
-19 tests, 127 assertions, 0 failures
+error: no spin.toml with a [package] name here; run this inside a cybertrain application
+ok   cybertrain test and check outside an application
+ok   check: spin.lock and gen/ under CRuby, each said, 1 when either is stale
+ok   check without a CRuby that runs gen, or with arguments: exit 2
+26 tests, 171 assertions, 0 failures

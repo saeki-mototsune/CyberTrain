@@ -815,27 +815,31 @@ module Cybertrain
       # Ruby's development headers, for its extension) on 3.2. Only building
       # Spinel needs it. Applications never run on CRuby in production;
       # in development `cybertrain server` runs them under CRuby until the
-      # compiled binary is built (the CRuby preview, design record D87),
+      # compiled binary is built (the CRuby preview, design record D87), and
+      # `cybertrain test` runs their tests there (D227),
       # which needs fiddle (fiddle_ok?), not prism.
       def self.prism_ok?
         system("ruby -e 'require \"prism\"' > /dev/null 2>&1")
       end
 
-      # `cybertrain server`'s CRuby preview gives the application its FFI
-      # through fiddle, under the `ruby` on PATH (the one its children run);
-      # without it the server runs the compiled loop only. Not a missing
-      # requirement: nothing else needs it.
+      # `cybertrain test` without --compiled and `cybertrain server`'s CRuby
+      # preview give the application its FFI through fiddle, under the
+      # `ruby` on PATH (the one their children run); without it the server
+      # runs the compiled loop only and the tests need --compiled. Not a
+      # missing requirement: the compiled application needs no ruby.
       def self.fiddle_ok?
         system("ruby -e 'require \"fiddle\"' > /dev/null 2>&1")
       end
 
+      NO_CRUBY_RUNS = "cybertrain server runs the compiled loop only, and tests need `cybertrain test --compiled`"
+
       # A ruby that cannot be found is said as such: the fix is another,
       # not a fiddle for this one.
       def self.fiddle_detail(ok)
-        return "the fiddle library loads (the CRuby preview needs it)" if ok
-        return "no ruby on PATH: cybertrain server runs the compiled loop only" unless have_command?("ruby")
+        return "the fiddle library loads (cybertrain test and the CRuby preview need it)" if ok
+        return "no ruby on PATH: #{NO_CRUBY_RUNS}" unless have_command?("ruby")
 
-        "ruby cannot load fiddle: cybertrain server runs the compiled loop only"
+        "ruby cannot load fiddle: #{NO_CRUBY_RUNS}"
       end
 
       # What building an application needs even once Spinel is installed.

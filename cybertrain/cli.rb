@@ -14,13 +14,14 @@
 #   cybertrain generate task NAMESPACE [action ...] [--force]
 #   cybertrain generate NAME ... (an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | build | spin ARGS...
-#   cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
+#   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/] | check
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
 #   cybertrain secret [--hex] | setup [--force] [--fluxpinel] | doctor | version | help
 #
 # Every command that runs spin first puts a Spinel of the pinned release on
 # PATH (Toolchain.ensure!), installing it under ~/.cybertrain the first time.
+# `test` without --compiled and `check` run none: they need a ruby alone.
 # Those that build, run or generate for an application first check that its
 # framework is this command's release (FrameworkVersion); `new`, `spin` and
 # the commands that need no application do not; `update` moves the
@@ -46,6 +47,7 @@ require "cybertrain/cli/build"
 require "cybertrain/cli/toolchain"
 require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
+require "cybertrain/cli/cruby_test"
 require "cybertrain/cli/update"
 require "cybertrain/cli/importmap"
 require "cybertrain/cli/console"
@@ -196,14 +198,25 @@ module Cybertrain
             Build NAME with app/views embedded (generate with
             --embed-views; spin build NAME; generate) and assemble dist/
             (the binary, public/, storage/, tmp/).
-        cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]
+        cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
             Run the application's tests (test/**/*_test.rb and test/*.rb)
-            as one program: generate, then gen/tests.rb compiled into
-            build/test/tests when a source is newer than it, then run.
+            as one program, gen/tests.rb, after generating. By default
+            under CRuby: nothing is compiled and Spinel is not needed. The
+            last line says how the tests ran.
+            --compiled: compiled by Spinel, as `cybertrain build` compiles
+            the application, into build/test/tests when a source is newer
+            than it. Spinel refuses code that CRuby runs, so a change is
+            done once this run passes.
             FILE or DIR keeps the tests of those files; -n NAME the test
             named NAME (or its method name, test_...); -n /TEXT/ the tests
             whose name contains TEXT. A filter never recompiles. Exits 1
-            when a test failed, 2 for bad arguments.
+            when a test failed, 2 for bad arguments, for a database that is
+            not a test database, and when CRuby cannot run the tests (the
+            reason is printed; it does not compile instead).
+        cybertrain check
+            Check that spin.lock is what `cybertrain spin lock` would write
+            and gen/ what generating would, without Spinel and changing
+            neither. Exits 1 when one is not.
         cybertrain update [VERSION] [--skip-test]
             Move the application in the current directory to this
             command's release of the framework, #{Cybertrain::VERSION}: the
@@ -232,7 +245,7 @@ module Cybertrain
             the pin names it instead, so the application serves it itself.
             A pin of the same name is replaced. A package that imports
             other packages can only be pinned by URL.
-        --unpinned (with generate, db, migration, server, build or test)
+        --unpinned (with generate, db, migration, server, build, test or check)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the
             framework at another commit of its release: its templates may
@@ -304,6 +317,7 @@ module Cybertrain
       when "build" then run_in_app(unpinned) { |name| build_app(name) }
       when "console" then run_in_app(unpinned) { |name| run_console(name, argv) }
       when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
+      when "check" then run_in_app(unpinned) { |_name| CrubyTest.check(".", argv[1, argv.size - 1]) }
       when "update" then run_update(argv)
       when "importmap" then Importmap.run(".", argv[1, argv.size - 1])
       when "spin" then run_spin_passthrough(argv)
@@ -489,7 +503,7 @@ module Cybertrain
 
     # The commands that build or generate for the application in the
     # current directory, and so check its framework (require_framework_version!).
-    APP_COMMANDS = ["generate", "g", "migration", "db", "server", "build", "console", "test"].freeze
+    APP_COMMANDS = ["generate", "g", "migration", "db", "server", "build", "console", "test", "check"].freeze
 
     # Commands that need the app: its name comes from ./spin.toml, and its
     # framework must be this command's release.
