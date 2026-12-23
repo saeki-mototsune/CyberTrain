@@ -15,7 +15,8 @@ module Cybertrain
       # - A constant of the rename table gets its new name, everywhere the name
       #   is written: `I18n.t` and `::I18n.t` become `CybertrainI18n.t`.
       # - The file starts with `using CoreExtensions`, and a top-level `class
-      #   Integer` (or another core class) is inside CoreExtensions.capture.
+      #   Integer` (or another core class) is inside CoreExtensions.capture. A
+      #   class of Ruby's own that has no refinement there is refused.
       # - A class or module with a renamed name in its path extends
       #   {OriginalName}.
       #
@@ -42,8 +43,11 @@ module Cybertrain
         end
 
         # @param text [String] a file's source
+        # @param path [String] the file, for the error
         # @return [String]
-        def rewrite(text)
+        # @raise [Error] when the file reopens a class or module of Ruby's own
+        #   that CoreExtensions cannot keep apart
+        def rewrite(text, path = "(source)")
           result = Prism.parse(text)
           # Ruby's own compiler reports it, with the file's path.
           return text if result.errors.any?
@@ -51,7 +55,7 @@ module Cybertrain
           first = result.value.statements.body.first
           return text if first.nil?
 
-          rewriter = Rewriter.new(@renamed, @scopes)
+          rewriter = Rewriter.new(@renamed, @scopes, path)
           rewriter.insert(first.location.start_offset, "using #{EMBEDDED}::CoreExtensions; ")
           rewriter.visit(result.value)
           rewriter.apply(text)
@@ -132,8 +136,9 @@ module Cybertrain
         class Rewriter < Prism::Visitor
           include Nesting
 
-          def initialize(renamed, scopes)
+          def initialize(renamed, scopes, file)
             super()
+            @file = file
             @renamed = renamed
             @scopes = scopes
             @edits = []
@@ -192,12 +197,39 @@ module Cybertrain
             visit(path)
             visit(superclass)
             names = full_name(path)
-            extend_original_name(superclass || path) if names&.any? { |name| @renamed.key?(name) }
-            capture(node, names[0]) if node.is_a?(Prism::ClassNode) && names&.size == 1 && core?(names[0])
+            if names&.any? { |name| @renamed.key?(name) }
+              extend_original_name(superclass || path)
+            elsif names&.size == 1 && CoreExtensions::NAMES.include?(names[0])
+              capture(node, names[0])
+            elsif names && ruby_constant?(names)
+              refuse(node, names.join("::"))
+            end
             visit_body(node)
           end
 
-          def core?(name) = CoreExtensions::NAMES.include?(name)
+          # Whether the process has a constant of this full name that no Ruby
+          # file defined: a class of Ruby itself or of a C extension (one
+          # Ruby writes in Ruby is at "<main>" or "<internal:...>"). Nothing is
+          # autoloaded.
+          def ruby_constant?(names)
+            scope = Object
+            names[0..-2].each do |part|
+              return false if !scope.const_defined?(part, false) || scope.autoload?(part, false)
+
+              scope = scope.const_get(part, false)
+              return false unless scope.is_a?(Module)
+            end
+            return false unless scope.const_defined?(names.last, false)
+
+            file = scope.const_source_location(names.last, false).first
+            file.nil? || file.start_with?("<")
+          end
+
+          def refuse(node, name)
+            raise Error, "#{@file}:#{node.location.start_line}: #{name} is a class or module of Ruby's own, which " \
+                         "Rails' code uses too; reopened here it would change for both. If it is meant as the " \
+                         "application's own class, rename it beside Rails (rename:)"
+          end
 
           def capture(node, name)
             insert(node.location.start_offset, "#{EMBEDDED}::CoreExtensions.capture(:#{name}) { ")

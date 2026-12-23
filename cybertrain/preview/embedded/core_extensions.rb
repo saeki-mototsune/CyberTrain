@@ -1,4 +1,5 @@
 require "date"
+require "set"
 require "time"
 begin
   require "bigdecimal"
@@ -20,7 +21,10 @@ module Cybertrain
       # reopens a core class is compiled with the class body inside {capture},
       # which moves what the body defined into the refinement.
       module CoreExtensions
-        NAMES = %i[Integer Float String Symbol Array Hash NilClass Time Date BigDecimal]
+        # The classes and modules a file may reopen. One of Ruby's own that is
+        # not here is refused when the file is compiled (Source::Rewriter).
+        NAMES = %i[Object Kernel Comparable Enumerable Numeric Integer Float Rational Complex BigDecimal String Symbol
+                   Array Hash Set Range Struct NilClass TrueClass FalseClass Time Date DateTime Proc Exception]
                 .select { |name| Object.const_defined?(name) }.freeze
 
         @refinements = {}
@@ -33,31 +37,47 @@ module Cybertrain
           end
         end
 
-        # Runs the block, a `class NAME ... end`, and undoes what it did to
-        # the class's own methods and class methods: a new one is removed, a
-        # replaced one is back, and the refinement has the block's. Constants
-        # the body sets stay.
+        # Runs the block, a `class NAME ... end` (or `module`), and undoes what
+        # it did to the methods and class methods the class itself has: a new
+        # one is removed, one that was replaced, removed or given another
+        # visibility is back, and the refinement has the block's. (It cannot
+        # hide a method: one the body removes is still there for CyberTrain's
+        # files.) New constants stay on the class.
         # @param name [Symbol] one of {NAMES}
+        # @raise [Error] when the body replaces a constant, which is put back,
+        #   or includes a module, which Ruby cannot undo
         def self.capture(name)
           klass = Object.const_get(name)
           targets = [klass, klass.singleton_class]
-          before = targets.map { |target| own_methods(target) }
+          methods = targets.map { |target| own_methods(target) }
+          modules = targets.map(&:ancestors)
+          constants = constants_of(klass)
+          replaced = []
           begin
             yield
           ensure
-            targets.zip(before) { |target, methods| move(target, methods) }
+            targets.zip(methods) { |target, before| move(target, before) }
+            replaced = restore_constants(klass, constants)
           end
+          added = targets.zip(modules).flat_map { |target, before| target.ancestors - before }
+          return nil if replaced.empty? && added.empty?
+
+          what = replaced.map { |constant| "replaces #{name}::#{constant}" }
+          what += added.map { |mod| "adds #{mod} to #{name}" }
+          at = caller_locations(1, 1)[0]
+          raise Error, "#{at.path}:#{at.lineno}: #{what.join(", ")}, which Rails' code would see too"
         end
 
         # The methods `target` itself defines, by name: not those of a module
         # prepended to it (ActiveSupport prepends one to BigDecimal), which
-        # come first in a lookup.
+        # come first in a lookup. The method is nil where the class only has
+        # another visibility for an inherited one.
         def self.own_methods(target)
           names = target.instance_methods(false) + target.private_instance_methods(false)
-          names.each_with_object({}) do |name, own|
+          names.to_h do |name|
             method = target.instance_method(name)
             method = method.super_method until method.nil? || method.owner.equal?(target)
-            own[name] = [method, visibility(target, name)] unless method.nil?
+            [name, [method, visibility(target, name)]]
           end
         end
         private_class_method :own_methods
@@ -70,20 +90,46 @@ module Cybertrain
         private_class_method :visibility
 
         def self.move(target, before)
-          own_methods(target).each do |name, (method, visibility)|
-            original, original_visibility = before[name]
-            next if original == method
+          after = own_methods(target)
+          before.each do |name, (original, visibility)|
+            next if after[name] == [original, visibility]
 
-            if original.nil?
-              target.send(:remove_method, name)
-            else
+            if original
               target.send(:define_method, name, original)
-              target.send(original_visibility, name)
+            elsif after.key?(name)
+              target.send(:remove_method, name)
             end
+            target.send(visibility, name)
+          end
+          after.each do |name, (method, visibility)|
+            target.send(:remove_method, name) unless before.key?(name)
+            next if method.nil? || before[name] == [method, visibility]
+
             refine_method(@refinements.fetch(target), name, method, visibility)
           end
         end
         private_class_method :move
+
+        # An autoload is left out: looking at it would load it.
+        def self.constants_of(klass)
+          names = klass.constants(false).reject { |name| klass.autoload?(name, false) }
+          names.to_h { |name| [name, klass.const_get(name, false)] }
+        end
+        private_class_method :constants_of
+
+        # @return [Array<Symbol>] the constants of `before` that had another
+        #   value, or none
+        def self.restore_constants(klass, before)
+          changed = before.reject do |name, value|
+            klass.const_defined?(name, false) && klass.const_get(name, false).equal?(value)
+          end
+          changed.each do |name, value|
+            klass.send(:remove_const, name) if klass.const_defined?(name, false)
+            klass.const_set(name, value)
+          end
+          changed.keys
+        end
+        private_class_method :restore_constants
 
         # An UnboundMethod of a class cannot be defined on its refinement, so
         # the refined method calls it.

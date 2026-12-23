@@ -13,12 +13,15 @@
 # in which those constants have the prefix `Cybertrain` and the methods of
 # core classes are a refinement (embedded/core_extensions.rb); Rails' files,
 # constants and core classes are as they were. docs/design.md D227.
+require "monitor"
 require_relative "embedded/source"
 
 module Cybertrain
   module Preview
     module Embedded
-      # The constants a Rails application or its gems define too.
+      # The constants a Rails application or its gems define too, renamed
+      # whatever {load} is given.
+      # @api public
       ALWAYS_RENAMED = %i[I18n ActiveSupport ActionMailer ActionDispatch ViewComponent ApplicationController
                           ApplicationHelpers ApplicationHelper ApplicationRecord ApplicationJob
                           ApplicationMailer].freeze
@@ -48,8 +51,12 @@ module Cybertrain
       PATH_SETTINGS = %i[views_root public_root upload_root storage_root secret_key_path database_path
                          database_replica_path].freeze
 
+      # The table in which Rails notes the environment a database is for.
+      RAILS_METADATA = "ar_internal_metadata".freeze
+      PREPARE = "make Rails' test database with `bin/rails db:test:prepare`, which notes environment = test in " \
+                "its #{RAILS_METADATA} table".freeze
       # Tables {clean_database!} leaves alone.
-      KEPT_TABLES = %w[schema_migrations ar_internal_metadata].freeze
+      KEPT_TABLES = ["schema_migrations", RAILS_METADATA].freeze
       KEPT_PREFIX = "cybertrain_".freeze
 
       # The application could not be loaded or booted.
@@ -67,8 +74,14 @@ module Cybertrain
         end
       end
 
+      # {load} and {boot}, one thread at a time: Capybara's server may ask
+      # while the main thread does, and both change the process's directory.
+      LOCK = Monitor.new
+      private_constant :LOCK
+
       @root = nil
       @given_root = nil
+      @failure = nil
       @loaded = false
       @app = nil
       @database = nil
@@ -81,23 +94,29 @@ module Cybertrain
       class << self
         # The application's directory, its real path; nil before {load}.
         # @return [String, nil]
+        # @api public
         attr_reader :root
 
         # The booted application; nil before {boot}.
         # @return [Cybertrain::Application, nil]
+        # @api public
         attr_reader :app
 
         # What the constants of CyberTrain that Rails has too are called here:
         # `{I18n: :CybertrainI18n, ...}`; empty before {load}.
         # @return [Hash{Symbol => Symbol}]
+        # @api public
         attr_reader :renamed
 
         # @return [Boolean]
+        # @api public
         def loaded? = @loaded
 
         # Loads the framework and the application (config/app.rb, gen/app.rb,
         # gen/migrations.rb) beside what the process has. Nothing is opened or
-        # booted. A second call for the same root does nothing.
+        # booted. A second call for the same root does nothing; after a load
+        # that failed half-way it raises an {Error} with the first one as its
+        # cause, since the files that were loaded cannot be loaded again.
         # @param root [String] the application's directory
         # @param packages [Array<String>] the directories of the framework and
         #   of the spin packages (`spin flags`' -I); they go first on
@@ -114,25 +133,15 @@ module Cybertrain
         # @raise [ArgumentError] for another root than the one loaded
         # @raise [Error] when the framework is already loaded as it is, or
         #   another load_iseq answers before this one
+        # @api public
         def load(root:, packages:, env: {}, rename: [], adapter: :sqlite)
           real = File.realpath(root)
           unless @root.nil? || @root == real
             raise ArgumentError, "#{@root} is loaded in this process; it cannot have #{real} too"
           end
-          return nil if @loaded
           raise ArgumentError, "adapter: must be :sqlite or :mysql, not #{adapter.inspect}" unless ENTRIES.key?(adapter)
 
-          table = rename_table(rename, application_constants(real))
-          # Unless an earlier call failed half-way, under the new names.
-          if @root.nil? && $LOADED_FEATURES.grep(CLASHING_FILES).any?
-            raise Error, "the CyberTrain framework is already loaded in this process, under the names Rails uses"
-          end
-
-          prepare(real, File.expand_path(root), packages.map { |dir| File.realpath(dir) }, table, env)
-          within_application { require_all(adapter) }
-          alias_nested_constants
-          @loaded = true
-          nil
+          LOCK.synchronize { load_once(real, File.expand_path(root), packages, env, rename, adapter) }
         end
 
         # Boots the application on its test database and answers it. Every path
@@ -143,29 +152,37 @@ module Cybertrain
         # `:own` is `cybertrain test`'s boot: the test database is made afresh
         # and migrated, or refused. `:shared` connects to the configured
         # database as it is (a Rails application's own test database):
-        # nothing is created, deleted or migrated.
+        # nothing is created, deleted or migrated. Because {clean_database!}
+        # empties it, it must say that it is a test database: Rails' own note
+        # (`environment` is `test` in `ar_internal_metadata`) or the mark
+        # `cybertrain test` leaves.
         # @param database [Symbol] `:own` or `:shared`
         # @return [Cybertrain::Application]
         # @raise [Cybertrain::Test::Bundle::Refused] when the database is not
         #   one a test may use; nothing was changed
         # @raise [Error] when the application does not boot
+        # @api public
         def boot(database:)
           raise ArgumentError, "database: must be :own or :shared" unless %i[own shared].include?(database)
-          raise Error, "load the application before boot" unless @loaded
-          unless @app.nil?
-            return @app if @database == database
 
-            raise ArgumentError, "the application is booted with database: #{@database.inspect}"
+          LOCK.synchronize do
+            raise Error, "load the application before boot" unless @loaded
+            unless @app.nil?
+              return @app if @database == database
+
+              raise ArgumentError, "the application is booted with database: #{@database.inspect}"
+            end
+
+            @app = within_application { start(database) }
+            @database = database
+            @app
           end
-
-          within_application { @app = start(database) }
-          @database = database
-          @app
         end
 
         # Whether `path` is a file of the application.
         # @param path [String]
         # @return [Boolean]
+        # @api public
         def application_file?(path)
           return false if @root.nil?
 
@@ -173,16 +190,37 @@ module Cybertrain
           [@root, @given_root].any? { |dir| full.start_with?("#{dir}/") }
         end
 
-        # The top-level classes and modules the application's app/, lib/ and
-        # gen/ define, read without loading anything: what a Rails file of the
-        # same name would clash with. A core class the application reopens is
-        # not one.
+        # The classes and modules each file of the application's app/, lib/
+        # and gen/ defines or reopens, read without loading anything: what a
+        # Rails file could clash with. Names are full
+        # (`Admin::ArticlesController`), as the file has them (before
+        # {renamed}), in its order; the module around another definition is
+        # one too (`Admin`). Ruby's core classes, which the application may
+        # extend, are left out, and so are gen's test programs, which are not
+        # loaded here.
+        # @example
+        #   Cybertrain::Preview::Embedded.application_definitions("app/ctrain")
+        #   # => {"app/models/article.rb" => ["Article"], ...}
+        # @param root [String]
+        # @return [Hash{String => Array<String>}] by path under `root`, for
+        #   the files that define any
+        # @api public
+        def application_definitions(root)
+          files = Dir.glob(DEFINING_CODE, base: root).grep_v(TEST_PROGRAM)
+          defined = files.to_h do |file|
+            paths = Source::Definitions.of(File.join(root, file)).classes.uniq
+            paths.reject! { |path| CoreExtensions::NAMES.include?(path.first) }
+            [file, paths.map { |path| path.join("::") }]
+          end
+          defined.reject { |_file, names| names.empty? }
+        end
+
+        # The top-level ones of {application_definitions}.
         # @param root [String]
         # @return [Array<String>] sorted
+        # @api public
         def application_constants(root)
-          files = Dir.glob(DEFINING_CODE, base: root).grep_v(TEST_PROGRAM)
-          names = files.flat_map { |file| Source::Definitions.of(File.join(root, file)).classes }
-          names.select { |path| path.size == 1 }.flatten.uniq.-(CoreExtensions::NAMES).map(&:to_s).sort
+          application_definitions(root).values.flatten.uniq.grep_v(/::/).sort
         end
 
         # Deletes every row of the application's database, foreign keys off,
@@ -192,12 +230,19 @@ module Cybertrain
         # which would wait for a transaction Rails has open.
         # @param keep [Array<String>] more tables to leave alone
         # @return [nil]
+        # @raise [Error] when the connected database does not say that it is a
+        #   test database (see {boot}), or in an open transaction; nothing was
+        #   deleted
+        # @api public
         def clean_database!(keep: [])
           raise Error, "boot the application before clean_database!" if @app.nil?
 
           kept = KEPT_TABLES + keep.map(&:to_s)
           DB.with do |connection|
             raise Error, "clean_database! cannot run inside an open transaction" if connection.in_transaction?
+
+            problem = unproven(connection, "the connected database")
+            raise Error, "clean_database! deletes nothing: #{problem}" unless problem.empty?
 
             tables = DB::Dialect.table_names(connection)
             tables.reject! { |table| kept.include?(table) || table.start_with?(KEPT_PREFIX) }
@@ -210,6 +255,7 @@ module Cybertrain
         # CRuby of its own; nothing is written).
         # @param root [String]
         # @return [Boolean]
+        # @api public
         def gen_current?(root)
           run_gen(root, "--check")[1].success?
         end
@@ -218,6 +264,7 @@ module Cybertrain
         # @param root [String]
         # @return [nil]
         # @raise [Error] with what it printed, when it fails
+        # @api public
         def generate!(root)
           output, status = run_gen(root)
           raise Error, "bin/gen.rb failed in #{root}:\n#{output}" unless status.success?
@@ -242,10 +289,38 @@ module Cybertrain
 
         # @api private
         def compile(path)
-          RubyVM::InstructionSequence.compile(@source.rewrite(Source.text_of(path)), path, path)
+          RubyVM::InstructionSequence.compile(@source.rewrite(Source.text_of(path), path), path, path)
         end
 
         private
+
+        def load_once(root, given_root, packages, env, rename, adapter)
+          return nil if @loaded
+          unless @failure.nil?
+            raise Error, "#{root} did not load in this process: #{@failure.message} (#{@failure.class})",
+                  cause: @failure
+          end
+
+          table = rename_table(rename, application_constants(root))
+          if $LOADED_FEATURES.grep(CLASHING_FILES).any?
+            raise Error, "the CyberTrain framework is already loaded in this process, under the names Rails uses"
+          end
+
+          packages = packages.map { |dir| File.realpath(dir) }
+          begin
+            prepare(root, given_root, packages, table, env)
+            within_application { require_all(adapter) }
+            alias_nested_constants
+          rescue SystemExit
+            @failure = Error.new("the application called exit while it was loaded; what it printed is above")
+            raise @failure
+          rescue StandardError, ScriptError => e
+            @failure = e
+            raise
+          end
+          @loaded = true
+          nil
+        end
 
         def rename_table(more, defined)
           names = ALWAYS_RENAMED | more.map(&:to_sym)
@@ -394,27 +469,81 @@ module Cybertrain
         end
 
         # Why {boot} must not use the configured database as it is, "" when it
-        # may: {clean_database!} will empty it.
+        # may: {clean_database!} will empty it. Nothing is written to it.
         def shared_refusal
           config = Cybertrain.config
           return "the shared test database needs CYBERTRAIN_ENV=test, not #{config.env}" unless config.env == "test"
-          return shared_mysql_refusal(config.database_url) if DB.const_defined?(:MySQL)
+          return shared_mysql_refusal(config.database_url) if mysql?
 
           path = config.database_path
           return "the shared test database #{path.inspect} must be a file" unless file_path?(path)
 
           other = Cybertrain::Test::Database.other_environment(path)
           return "#{path} is the #{other} database, not a test database" unless other.empty?
+          return "the shared test database #{path} does not exist: #{PREPARE}" unless File.file?(path)
 
-          File.file?(path) ? "" : "the shared test database #{path} does not exist: create it first"
+          # Attached read-only: a connection opened on the file itself would
+          # change its journal mode.
+          uri = File.expand_path(path).b.gsub(%r{[^\w./-]}n) { |byte| format("%%%02X", byte.ord) }
+          checking(":memory:") do |connection|
+            connection.execute("ATTACH DATABASE ? AS shared", ["file:#{uri}?mode=ro"])
+            unproven(connection, path, "shared")
+          end
         end
 
         def shared_mysql_refusal(url)
-          name = url[%r{\A[^?]*/([^/?]+)}, 1].to_s
-          return "" unless name.match?(/(?:\A|_)(?:development|production)\z/)
+          database = DB::MySQL::TestDatabase
+          return "the shared test database: #{DB::Adapter::MISSING_URL}" if url.empty?
 
-          "#{name} is named as a development or production database, not a test one"
+          fault = database.url_fault(url)
+          return "the shared test database: #{fault}" unless fault.empty?
+
+          # Without the password.
+          checking(url) { |connection| unproven(connection, SpinelMysql::Url.parse(url).to_s) }
         end
+
+        def checking(target)
+          connection = DB::Connection.new(target)
+          yield connection
+        ensure
+          connection&.close
+        end
+
+        # "" when the database says that it is a test database, else why not.
+        # What Rails notes in it decides; CyberTrain's mark counts only where
+        # Rails notes nothing.
+        def unproven(connection, label, schema = "main")
+          noted = rails_environment(connection, schema)
+          return "" if noted == "test" || (noted.nil? && marked?(connection, schema))
+
+          why = noted.nil? ? "does not say that it is a test database" : "is Rails' #{noted} database"
+          "#{label} #{why}; #{PREPARE}"
+        end
+
+        # What `rails db:test:prepare` wrote; nil without the table or the row.
+        def rails_environment(connection, schema)
+          table = mysql? ? RAILS_METADATA : "#{schema}.#{RAILS_METADATA}"
+          return nil unless table?(connection, schema, RAILS_METADATA)
+
+          rows = connection.execute("SELECT value AS noted FROM #{table} WHERE `key` = 'environment'")
+          rows.empty? ? nil : rows[0]["noted"].to_s
+        end
+
+        def marked?(connection, schema)
+          return table?(connection, schema, DB::MySQL::TestDatabase::MARKER_TABLE) if mysql?
+
+          rows = connection.execute("PRAGMA #{schema}.application_id")
+          rows[0]["application_id"] == Cybertrain::Test::Database::TEST_MARKER
+        end
+
+        def table?(connection, schema, name)
+          return DB::Dialect.table_exists?(connection, name) if mysql?
+
+          sql = "SELECT name FROM #{schema}.sqlite_master WHERE type = 'table' AND name = ?"
+          !connection.execute(sql, [name]).empty?
+        end
+
+        def mysql? = DB.const_defined?(:MySQL)
 
         def make_paths_absolute
           config = Cybertrain.config

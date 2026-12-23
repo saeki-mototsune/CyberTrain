@@ -120,6 +120,10 @@ test "an application runs beside Rails on a test database of its own" do
     assert !EmbeddedLoader.gen_current?(root), "gen/ is stale after the files were added"
     EmbeddedLoader.generate!(root)
     assert EmbeddedLoader.gen_current?(root), "gen/ is fresh after generate!"
+    definitions = EmbeddedLoader.application_definitions(root)
+    assert_equal ["Admin", "Admin::ReportsController"], definitions["app/controllers/admin/reports_controller.rb"]
+    # Integer, which the file reopens, is not the application's.
+    assert_equal ["Probe"], definitions["lib/probe.rb"]
     constants = EmbeddedLoader.application_constants(root)
     %w[Admin ApplicationController Article Gen PasswordsMailer Probe].each { |name| assert_includes constants, name }
     %w[Integer ArticleTest ReportsController].each { |name| assert !constants.include?(name), name }
@@ -165,38 +169,81 @@ test "an application runs beside Rails on a test database of its own" do
   end
 end
 
-test "a shared database is used as it is, and only in the test environment" do
+# Runs `statements` on a SQLite file, as Rails or a person would.
+def change_database(path, *statements)
+  script = <<~RUBY
+    require "cybertrain/preview"
+    require "cybertrain"
+    db = Cybertrain::DB::Connection.new(ARGV.shift)
+    ARGV.each { |sql| db.execute(sql) }
+    db.close
+  RUBY
+  out, status = Open3.capture2e(RbConfig.ruby, "-E", "UTF-8", *PACKAGES.map { |dir| "-I#{dir}" }, "-e", script, path,
+                                *statements, chdir: File.dirname(path))
+  raise out unless status.success?
+end
+
+NOW = "'2026-01-01 00:00:00'".freeze
+NO_PROOF = "make Rails' test database with `bin/rails db:test:prepare`, which notes environment = test in its " \
+           "ar_internal_metadata table".freeze
+SHARED = "storage/rails_test.sqlite3".freeze
+
+test "a shared database is used as it is, once it says that it is a test database" do
   with_blog do |root, rails|
     add_files(root)
     EmbeddedLoader.generate!(root)
-    # The database Rails has: its rows, and a migration it has not run is no
-    # reason to run it.
     world("own", root, rails)
-    shared = File.join(root, "storage/rails_test.sqlite3")
-    script = <<~RUBY
-      require "cybertrain/preview"
-      require "cybertrain"
-      db = Cybertrain::DB::Connection.new(ARGV[0])
-      db.execute("INSERT INTO articles (title, body, created_at, updated_at) VALUES ('Rails wrote this', 'a long body', '2026-01-01 00:00:00', '2026-01-01 00:00:00')")
-      db.execute("INSERT INTO users (email_address, password_digest, created_at, updated_at) VALUES ('a@example.com', 'x', '2026-01-01 00:00:00', '2026-01-01 00:00:00')")
-      db.execute("DELETE FROM schema_migrations WHERE version = '20261112174320'")
-      db.close
-    RUBY
-    refused = world("shared_missing", root, rails)["refusals"].last
-    assert_equal "Cybertrain::Test::Bundle::Refused: the shared test database storage/rails_test.sqlite3 does not " \
-                 "exist: create it first", refused
-    assert !File.exist?(shared), "a refused boot creates nothing"
-    FileUtils.mv(File.join(root, "storage/test.sqlite3"), shared)
-    out, status = Open3.capture2e(RbConfig.ruby, "-E", "UTF-8", *PACKAGES.map { |dir| "-I#{dir}" }, "-e", script, shared, chdir: root)
-    assert status.success?, out
+    shared = File.join(root, SHARED)
+    refusal = -> { world("shared_refused", root, rails)["refusals"].last.delete_prefix("Cybertrain::Test::Bundle::Refused: ") }
 
-    refused = world("shared_development", root, rails)["refusals"].last
     assert_equal "Cybertrain::Test::Bundle::Refused: the shared test database needs CYBERTRAIN_ENV=test, not development",
-                 refused
+                 world("shared_development", root, rails)["refusals"].last
+    assert_equal "the shared test database #{SHARED} does not exist: #{NO_PROOF}", refusal.call
+    assert !File.exist?(shared), "a refused boot creates nothing"
+
+    # `cybertrain test`'s database, without its mark: it could be anyone's.
+    FileUtils.mv(File.join(root, "storage/test.sqlite3"), shared)
+    change_database(shared, "PRAGMA application_id = 0", "PRAGMA journal_mode = DELETE")
+    before = File.binread(shared)
+    assert_equal "#{SHARED} does not say that it is a test database; #{NO_PROOF}", refusal.call
+    assert before == File.binread(shared), "a refused boot changes nothing"
+
+    # Rails says whose it is, whatever mark is there.
+    change_database(shared, "CREATE TABLE ar_internal_metadata (key VARCHAR PRIMARY KEY, value VARCHAR)",
+                    "INSERT INTO ar_internal_metadata VALUES ('environment', 'staging')", "PRAGMA application_id = #{0x43795472}")
+    assert_equal "#{SHARED} is Rails' staging database; #{NO_PROOF}", refusal.call
+
+    # Rails' test database: its rows, and a migration it has not run is no
+    # reason to run it.
+    change_database(shared, "PRAGMA application_id = 0", "UPDATE ar_internal_metadata SET value = 'test'",
+                    "INSERT INTO articles (title, body, created_at, updated_at) VALUES ('Rails wrote this', 'a long body', #{NOW}, #{NOW})",
+                    "INSERT INTO users (email_address, password_digest, created_at, updated_at) VALUES ('a@example.com', 'x', #{NOW}, #{NOW})",
+                    "DELETE FROM schema_migrations WHERE version = '20261112174320'")
     seen = world("shared", root, rails)
     assert_equal ["Rails wrote this", "Beside Rails", "With a cover"], seen["titles"]
     # The articles are gone; the table it was told to keep has its row.
     assert_equal [0, 1], seen["cleaned"]
+    # It is looked at again before every cleanup.
+    assert_equal "Cybertrain::Preview::Embedded::Error: clean_database! deletes nothing: the connected database is " \
+                 "Rails' production database; #{NO_PROOF}", seen["refusals"].last
+    assert_equal 1, seen["after_refusal"]
+  end
+end
+
+test "a load that fails half-way says why every time, and leaves the process as it was" do
+  { "raise \"no key\"" => ["RuntimeError: no key", "no key (RuntimeError)", "RuntimeError"],
+    "exit 3" => ["Cybertrain::Preview::Embedded::Error: the application called exit while it was loaded; what it " \
+                 "printed is above",
+                 "the application called exit while it was loaded; what it printed is above " \
+                 "(Cybertrain::Preview::Embedded::Error)", "Cybertrain::Preview::Embedded::Error"] }.each do |line, expected|
+    with_blog do |root, rails|
+      config = File.join(root, "config/app.rb")
+      File.write(config, "#{File.read(config)}\n#{line}\n")
+      seen = world("failed_load", root, rails)
+      again = "Cybertrain::Preview::Embedded::Error: #{root} did not load in this process: #{expected[1]}"
+      assert_equal [expected[0], again], seen["refusals"]
+      assert_equal [expected[2], false, [true, true, true]], seen.values_at("cause", "loaded", "unchanged")
+    end
   end
 end
 
@@ -236,6 +283,86 @@ test "a reopened core class is captured; a class of that name in a module is not
   assert_equal "#{USING}E::CoreExtensions.capture(:Integer) { class Integer\n  def x = 1\nend }\n",
                rewrite("class Integer\n  def x = 1\nend\n")
   assert_equal "#{USING}module A\n  class Time\n  end\nend\n", rewrite("module A\n  class Time\n  end\nend\n")
+end
+
+# What the loader's hook does with a file, on this process's classes.
+def run_file(source)
+  text = EmbeddedLoader::Source.new({}, []).rewrite(source, "lib/x.rb")
+  RubyVM::InstructionSequence.compile(text, "lib/x.rb", "lib/x.rb").eval
+end
+
+# Without Ruby's own warning that a constant has a value already.
+def error_of
+  verbose = $VERBOSE
+  $VERBOSE = nil
+  yield
+  "nothing raised"
+rescue EmbeddedLoader::Error => e
+  e.message
+ensure
+  $VERBOSE = verbose
+end
+
+class Range
+  STEP = 1
+  def rails_label(size: 1, **more) = "rails #{size} #{more}"
+  def rails_public = "rails public"
+  def rails_gone = "rails gone"
+  def self.rails_made = "rails made"
+  private :then
+end
+
+module Kernel
+  def rails_kernel = "rails kernel"
+end
+
+test "what a file does to a core class's methods is its own" do
+  seen = run_file(<<~'RUBY')
+    class Range
+      def rails_label(options = {}, size: 2, **more, &block) = "own #{options} #{size} #{more} #{block&.call}"
+      def self.rails_made = "own made"
+      def own_label = own_secret
+      private def own_secret = "own secret"
+      private :rails_public, :dup
+      undef_method :rails_gone
+      def then = "own then"
+    end
+    class Object
+      def blank_here? = nil?
+    end
+    module Kernel
+      def rails_kernel = "own kernel"
+    end
+    hidden = begin
+      (1..2).rails_public
+    rescue NoMethodError
+      "private"
+    end
+    [(1..2).rails_label({ a: 1 }, size: 3, b: 4) { 5 }, Range.rails_made, (1..2).own_label, hidden, nil.blank_here?,
+     1.rails_kernel, (1..2).then]
+  RUBY
+  assert_equal ["own #{{ a: 1 }} 3 #{{ b: 4 }} 5", "own made", "own secret", "private", true, "own kernel", "own then"],
+               seen
+  range = (1..2)
+  assert_equal ["rails 7 #{{ b: 4 }}", "rails made", "rails public", "rails gone", "rails kernel"],
+               [range.rails_label(size: 7, b: 4), Range.rails_made, range.rails_public, range.rails_gone, 1.rails_kernel]
+  assert_equal [false, false, true, false],
+               [range.respond_to?(:own_label, true), nil.respond_to?(:blank_here?), range.respond_to?(:dup),
+                range.respond_to?(:then)]
+end
+
+test "what cannot be kept apart in a core class is an error" do
+  assert_equal "lib/x.rb:2: replaces Range::STEP, which Rails' code would see too",
+               error_of { run_file("1\nclass Range\n  STEP = 2\n  OWN_STEP = 3\nend\n") }
+  assert_equal [1, 3], [Range::STEP, Range::OWN_STEP]
+  assert_equal "lib/x.rb:1: adds Observing to Range, which Rails' code would see too",
+               error_of { run_file("module Observing; end; class Range; include Observing; end") }
+  %w[Module IO Process File::Stat StandardError].each do |name|
+    keyword = name == "Process" ? "module" : "class"
+    message = error_of { run_file("1\n#{keyword} #{name}\n  def leaked = 1\nend\n") }
+    assert message.start_with?("lib/x.rb:2: #{name} is a class or module of Ruby's own"), message
+  end
+  assert !IO.method_defined?(:leaked), "nothing ran"
 end
 
 test "a file with a syntax error is left for Ruby to report" do

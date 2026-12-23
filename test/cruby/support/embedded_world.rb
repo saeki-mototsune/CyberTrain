@@ -1,9 +1,9 @@
 # The process test/cruby/preview_embedded.rb looks at: stand-ins for what a
 # Rails application has, then the CyberTrain application of ARGV[1] loaded
 # beside them (Cybertrain::Preview::Embedded). ARGV[0] names the scenario
-# (`:own` or `:shared` database, or a load that is refused); the last line of the output is what was
-# seen, as JSON. Not a test program itself: script/test-cruby reads
-# test/cruby/*.rb only.
+# (`:own` or `:shared` database, or a load or boot that fails); the last line
+# of the output is what was seen, as JSON. Not a test program itself:
+# script/test-cruby reads test/cruby/*.rb only.
 require "json"
 
 module I18n
@@ -51,7 +51,7 @@ out = { "refusals" => [] }
 refused = lambda do |&block|
   block.call
   out["refusals"] << "nothing raised"
-rescue Cybertrain::Preview::Embedded::Error, ArgumentError, SystemExit => e
+rescue Cybertrain::Preview::Embedded::Error, ArgumentError, SystemExit, RuntimeError => e
   out["refusals"] << "#{e.class}: #{e.message}"
 end
 
@@ -68,6 +68,19 @@ if scenario == "hidden_hook"
   sequence.prepend(Embedded::Hook)
   sequence.prepend(Module.new { def load_iseq(path) = nil })
   refused.call { Embedded.load(root: root, packages: packages) }
+  puts JSON.generate(out)
+  exit
+end
+
+if scenario == "failed_load"
+  2.times { refused.call { Embedded.load(root: root, packages: packages, env: env) } }
+  begin
+    Embedded.load(root: root, packages: packages, env: env)
+  rescue StandardError => e
+    out["cause"] = e.cause.class.name
+  end
+  out["loaded"] = Embedded.loaded?
+  out["unchanged"] = [ENV.to_h == env_before, Dir.pwd == pwd, $VERBOSE == verbose]
   puts JSON.generate(out)
   exit
 end
@@ -142,5 +155,12 @@ out["application_file"] = [Embedded.application_file?("#{root}/app/models/articl
 out["titles"] = Article.order(:id).pluck_str(:title)
 Embedded.clean_database!(keep: ["users"])
 out["cleaned"] = [Article.count, User.count]
+
+if scenario == "shared"
+  Article.create!(title: "Still here", body: "a body long enough")
+  Cybertrain::DB.with { |db| db.execute("UPDATE ar_internal_metadata SET value = 'production'") }
+  refused.call { Embedded.clean_database! }
+  out["after_refusal"] = Article.count
+end
 out["left_in_directory"] = Dir.children(Dir.pwd).sort
 puts JSON.generate(out)
