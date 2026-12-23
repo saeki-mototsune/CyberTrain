@@ -826,7 +826,9 @@ fluxpinel when one is installed, or builds it first
 
 Copy `dist/`, or `dist/blog` alone, to a machine with the same OS and CPU
 that has the shared libraries the binary links (SQLite, OpenSSL 3, zlib) and
-run it there. A built binary is production by default
+run it there. A binary built on Linux with `cybertrain build --static` needs
+none of them, whatever the distribution
+([Static binaries](how-it-works.md#static-binaries)). A built binary is production by default
 (`CYBERTRAIN_ENV` overrides). Set `CYBERTRAIN_SECRET_KEY_BASE`
 (`cybertrain secret` prints one too); for illustration:
 

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 7858c69dfa7bb78d4b33d892e04ae349a825f93fb7fe51a74d3836a840f0acd5
+source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -36,7 +36,7 @@ res.body                # バイト列。チャンク形式は取り除かれて
   true` を設定する（または `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`）か、`HttpClient.new` に `allow_private: true` を渡します。URL がユーザーから来る可能性があるときは、常に無効のままにしてください。
 - **解決されたすべてのアドレスを試す。** リゾルバーが返した順に、IPv6 も IPv4 も同じように試します：あるアドレスが拒否する、到達できない、リセットする、`timeout` 以内に応答しない場合は次のアドレスに接続し、そのすべてを `deadline` 以内に行います。すべてが失敗すると、最後のアドレスのエラーを出します。これによって macOS の `localhost` が動きます。macOS では `localhost` はまず `::1` に解決され、`127.0.0.1` で待ち受けているサーバーはそれを拒否するからです。`Cybertrain::Mailer` も同じ方法で接続します。
 - **TLS** は openssl パッケージのものです：オペレーティングシステムの信頼ストアに対する `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` で別の場所を指せます。クライアントに独自のストアは渡せません）、ホスト名の検査、SNI、TLS 1.2 以降。https の URL には、証明書に載っている名前（または IP アドレス）が必要です：アドレスを載せた証明書は多くありません。`require
-  "cybertrain/net/tls"` がないと、https のリクエストはその旨を伝える `HttpClient::TLSError` を出します。`cybertrain/http_client` だけでは libssl をリンクすることはありません。
+  "cybertrain/net/tls"` がないと、https のリクエストはその旨を伝える `HttpClient::TLSError` を出します。`cybertrain/http_client` だけでは libssl をリンクすることはありません。[静的バイナリ](how-it-works.md#static-binaries)は OpenSSL を中に持ちますが、CA 証明書はマシンのものを読みます。
 - **ブラウザーではなく、通知と API のためのクライアント：** `Connection:
   close` 付きの HTTP/1.1 で、keep-alive を求めない限りリクエストごとに接続は 1 つ（下記）、リダイレクトは求められたときだけ（下記）、プロキシなし、cookie なしです。レスポンスは `Content-Length`、チャンク形式、または接続が閉じるまでの読み取りのいずれでもかまいません。ヘッダーは 64 KiB かつ 100 行、ボディは `max_body`（デフォルトは 1 MiB）が上限で、それを超えると `HttpClient::TooLargeError` です。HTTP/1.x でない、または途中で終わるレスポンスは `HttpClient::BadResponseError`、拒否された・リセットされた接続や、解決できない名前は `HttpClient::RefusedError` です。TLS ハンドシェイク中にリセットされた・閉じられた接続（TLS を話さないサーバー）は、OpenSSL が拒否したハンドシェイクと同じく、どのプラットフォームでも `HttpClient::TLSError`（「TLS handshake failed」）です。これらはすべて `HttpClient::Error` です。
 - **エラーは、リクエストがどこまで進んだかを持つ。** 相手がそのリクエストに基づいて動いたかもしれないか（支払い、注文）を知る必要がある呼び出し元のためです。`e.stage` は `:resolve`（名前の解決）、`:connect`（アドレスの検査と TCP の接続）、`:tls`（ハンドシェイク）、`:write`（リクエストの送信。その途中で切れた接続も含む）、`:read`（レスポンスを待って読む）のいずれかです。`e.sent?` が false になるのは、リダイレクトをたどる前の `:resolve`、`:connect`、`:tls` での失敗だけで、これは保証です：リクエストは 1 バイトも書かれていないので、相手には届いておらず、別の宛先に回してかまいません。true は、相手が全部または一部を受け取り、それに基づいて動いたかもしれないという意味です：送り直す前に相手に問い合わせてください。リダイレクトを一度たどった後の失敗は、次のホップが拒否された場合も含めてすべて `sent?` で、`TooManyRedirectsError` や受け付けない `Location` は `:read` です。例外クラスは変わらないので、`rescue HttpClient::TimeoutError` は、タイムアウトした接続（`:connect`、未送信）も、来なかったレスポンス（`:read`、送信済み）も、これまでどおり捕まえます。段階を渡さずに手で raise したエラーは `:read` かつ `sent?` で、何も保証しません。

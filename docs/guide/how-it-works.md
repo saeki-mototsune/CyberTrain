@@ -260,11 +260,52 @@ Where the source comes from depends on the mode:
 - `--embed-public` writes the files of `public/` into `gen/public.rb` in the
   same way. The binary serves a file from that table first and from `public/`
   on the disk when the table does not hold it, so the binary is the one file
-  to deploy, on a machine that has the shared libraries it links. Editing an
+  to deploy, on a machine that has the shared libraries it links ([a static
+  binary](#static-binaries) needs none). Editing an
   embedded file's copy on the disk changes nothing until the next build. A
   symlinked directory in `public/` is not embedded: the build prints a
   `skipped` line for it, and it is served from the disk only.
   `cybertrain build --no-embed-public` leaves all of `public/` on the disk.
+
+## Static binaries
+
+The binary of an ordinary `cybertrain build` uses the SQLite, OpenSSL, zlib
+and C library of the machine that runs it. With `--static` they are inside
+the binary, which then needs no shared library:
+
+```shell terminal — in the application, on Linux
+cybertrain build --static
+```
+
+- **Where it runs:** on Linux, on the CPU of the machine that built it,
+  whatever the distribution. On x86_64 such binaries have been run on Ubuntu
+  24.04, in the Debian 12 and Alpine 3.20 images, and in an image that holds
+  nothing else. The command also accepts aarch64, but no aarch64 build has
+  been tried yet. It does not build on macOS.
+- **Security fixes:** a fix to OpenSSL or SQLite that the server's
+  distribution installs does not reach a static binary. It reaches the server
+  only with a new build, made with a CyberTrain release that pins the fixed
+  version. With an ordinary build, updating the server's packages is enough.
+- **The first build** downloads a C compiler and the sources of the libraries,
+  and builds them under `~/.cybertrain/static`, which takes several minutes.
+  It needs `git`, `make`, `curl`, `perl` and `unzip`. A CyberTrain release
+  that pins other versions installs its own copy, and names the older ones,
+  which you can delete.
+- **CA certificates** still come from the machine, for requests to `https`
+  URLs, mail and other outbound TLS. The binary looks where Linux
+  distributions keep them. In an image without any, install `ca-certificates`,
+  or name a file of certificates with `SSL_CERT_FILE`.
+- **Time zones** other than UTC still need the machine's zone files,
+  `/usr/share/zoneinfo` (the `tzdata` package).
+- **Image variants** do not work, because a static binary cannot load libvips.
+  Processing one raises `Cybertrain::Storage::Error`.
+- **Refused before the build:** an application with `allocator = "jemalloc"`
+  in `spin.toml`, with a package that is a C extension, or with
+  `require "ffi"`.
+
+`./<app> licenses` prints the licenses of the software inside the binary, which
+have to go with it when you give it to others. The licenses of packages you
+added yourself are not in the list.
 
 ## The HTTP server
 

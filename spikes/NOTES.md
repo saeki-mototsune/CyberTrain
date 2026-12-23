@@ -413,23 +413,27 @@ times; about ten minutes; the `preview-e2e` job, on Ubuntu).
 `cybertrain build` produces one executable with the views, the asset
 manifest and the files of `public/` inside it, and that is the whole
 application (`dist/public/` is a copy for a web server; docs/design.md D231
-says what is not embedded); it is not a statically linked one. It needs, on the machine that runs it:
+says what is not embedded); it is not a statically linked one. `cybertrain
+build --static` makes one that is (docs/design.md D232, Linux only); the last
+column says what changes with it. A binary needs, on the machine that runs it:
 
-| Dependency | Why | Condition |
-| --- | --- | --- |
-| The operating system and CPU it was built for | Spinel compiles through the system C compiler | built and tested on Linux (x86-64 and arm64, glibc) and macOS; no cross-compilation, no Windows (WSL2 works), musl untested. Build on the release you deploy to, or older: a binary linked against a newer glibc does not start on an older one |
-| `libsqlite3` (shared) | `ffi_lib "sqlite3"` (cybertrain/db/sqlite_ffi.rb) | the server's library is the one used, not the build machine's. 3.35 or newer covers the framework's own SQL (`RETURNING` in `insert_all` / `upsert_all`, `ALTER TABLE ... DROP COLUMN` in migrations); `db backup` needs 3.27 (`VACUUM INTO`) and says so, `db normalize` and taking over a Rails database need 3.37 (`PRAGMA table_list`) |
-| OpenSSL 3 (`libssl`, `libcrypto`, shared) | the session and encrypted cookies, `encrypts`, TLS for outbound HTTP, SMTP and WebSocket (Spinel's `openssl` package) | the same major version at build and run time |
-| zlib (shared) | gzip request bodies and responses | any current version |
-| jemalloc (shared), optional | only with `allocator = "jemalloc"` in `spin.toml` | installed on the server as well |
-| `/usr/share/zoneinfo` (or `TZDIR`) | `Cybertrain::TimeZone` reads TZif files (D19) | install `tzdata` in a minimal image, or use UTC only |
-| A writable directory for the database, `storage/uploads/` and, outside production, `tmp/secret_key` | SQLite's WAL files sit beside the database | a local file system: SQLite's locking is not reliable over NFS |
+| Dependency | Why | Condition | With `--static` |
+| --- | --- | --- | --- |
+| The operating system and CPU it was built for | Spinel compiles through the system C compiler | built and tested on Linux (x86-64 and arm64, glibc) and macOS; no cross-compilation, no Windows (WSL2 works), an ordinary build on a musl system untested. Build on the release you deploy to, or older: a binary linked against a newer glibc does not start on an older one | Linux and the CPU still; no C library, so any distribution. Run on x86-64; arm64 is accepted but was never tried |
+| `libsqlite3` (shared) | `ffi_lib "sqlite3"` (cybertrain/db/sqlite_ffi.rb) | the server's library is the one used, not the build machine's. 3.35 or newer covers the framework's own SQL (`RETURNING` in `insert_all` / `upsert_all`, `ALTER TABLE ... DROP COLUMN` in migrations); `db backup` needs 3.27 (`VACUUM INTO`) and says so, `db normalize` and taking over a Rails database need 3.37 (`PRAGMA table_list`) | in the binary, at the version cybertrain pins; the server's is not used |
+| OpenSSL 3 (`libssl`, `libcrypto`, shared) | the session and encrypted cookies, `encrypts`, TLS for outbound HTTP, SMTP and WebSocket (Spinel's `openssl` package) | the same major version at build and run time | in the binary, at the version cybertrain pins; the server's updates do not reach it |
+| zlib (shared) | gzip request bodies and responses | any current version | in the binary |
+| jemalloc (shared), optional | only with `allocator = "jemalloc"` in `spin.toml` | installed on the server as well | refused |
+| `/usr/share/zoneinfo` (or `TZDIR`) | `Cybertrain::TimeZone` reads TZif files (D19) | install `tzdata` in a minimal image, or use UTC only | the same |
+| A writable directory for the database, `storage/uploads/` and, outside production, `tmp/secret_key` | SQLite's WAL files sit beside the database | a local file system: SQLite's locking is not reliable over NFS | the same |
+| CA certificates | outbound TLS that verifies its peer | the system's store, or `SSL_CERT_FILE` / `SSL_CERT_DIR` | the same, looked for at the distributions' known paths |
+| libvips (shared), optional | image variants (docs/design.md D177), opened at the first one | installed where variants are processed | cannot be loaded: no variants |
 
 docs/guide/install.md has the build-time packages, docs/deploy.md and
 docs/deploy.en.md the server's (`libsqlite3-0 zlib1g libssl3t64
 libjemalloc2` on Ubuntu 24.04, and `tzdata`: what examples/blog's
 Dockerfile installs in its runtime stage). Building in the same image family as the runtime
-stage, as that Dockerfile does, satisfies every row.
+stage, as that Dockerfile does, satisfies the rows of the libraries and the C library.
 
 <a id="rules-every-framework-file-must-follow-derived-from-the-spikes"></a>
 

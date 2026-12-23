@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 865ecf9fc4331d765420154f48d36b806b383d270d966b6d2657152c9665b775
+source_sha256: 749e6c7d46bce594c4cae517db9c05afbdeab4159491407c64bdf091e61cba63
 ---
 # Installer cybertrain
 
@@ -184,9 +184,12 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   sa compilation (`./build/bin/gen`&nbsp;; `spin build NAME --
   --incremental` si un fichier Ruby est plus récent que
   `build/bin/NAME`&nbsp;; `spin run NAME`, ou `spin run NAME -- PORT`).
-- `cybertrain build [--no-embed-public]` compile NAME avec `app/views/` et
-  `public/` intégrés et assemble `dist/` (le binaire, `public/`, `storage/`,
-  `tmp/`). Avec l’option, `public/` n’est pas intégré.
+- `cybertrain build [--static] [--no-embed-public]` compile NAME avec
+  `app/views/` et `public/` intégrés et assemble `dist/` (le binaire,
+  `public/`, `storage/`, `tmp/`). Avec `--static`, sous Linux, le binaire n’a
+  besoin d’aucune bibliothèque partagée
+  ([Binaires statiques](how-it-works.md#static-binaries)). Avec
+  `--no-embed-public`, `public/` n’est pas intégré.
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).
 - `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` génère et

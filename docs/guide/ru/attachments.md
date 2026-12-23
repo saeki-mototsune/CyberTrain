@@ -1,6 +1,6 @@
 ---
 description: "Прикреплённые файлы и форматированный текст CyberTrain в таблицах Active Storage и Action Text из Rails: has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
+source_sha256: 2c1cbb9d6af82654986f328faee6a1e539a7338d3ee59a4a22cd1dba47ecb635
 ---
 # Прикреплённые файлы и форматированный текст
 
@@ -163,7 +163,10 @@ thumb.download   # the variant's bytes
   vips` (macOS). Без неё приложение собирается и работает; создание
   варианта тогда выбрасывает `Cybertrain::Storage::Error` с объяснением.
   `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` в
-  config/app.rb указывает на копию в другом месте.
+  config/app.rb указывает на копию в другом месте. Бинарный файл, собранный
+  командой `cybertrain build --static`, не может загрузить libvips и поэтому
+  не создаёт вариантов
+  ([Статические бинарные файлы](how-it-works.md#static-binaries)).
 - Вариант можно сделать только из PNG, JPEG, GIF или WebP (`variable?`);
   для остального `variant` выбрасывает исключение, а его URL отвечает 404.
   Оригинал больше `Cybertrain::Storage.variant_max_pixels` (40 миллионов

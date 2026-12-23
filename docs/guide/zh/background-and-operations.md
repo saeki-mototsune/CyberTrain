@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 3fb8a0dd6b78d0e66549898bf1dd6b73e4917a840868c7025b4a9d08765ad5a5
+source_sha256: 57bb8ef53d19a87ce00e5b7458509fe88982f058ca4b9ba4326b5b4c72fc23f4
 ---
 # 后台任务与运维
 
@@ -317,7 +317,7 @@ $ ./blog -T
 - **退出状态。** 块正常返回时为 0；`exit(n)` 为 `n`；`abort("message")` 打印消息并返回 1；异常会打印 `comments:prune failed: MESSAGE` 并返回 1。
 - **准备好的环境。** `Cybertrain::DB` 以大小为 1 的连接池连接，配置的日志级别、日志格式和时区生效，视图也已配置（可以用 `render_partial`）。服务器、调度器、作业线程和数据订阅都不会启动。
 
-`spin run gen` 把每个 `.rake` 文件逐行改写为 `gen/tasks/<path>.rb`，所以错误的行号就是 `.rake` 文件的行号。文件中的 `def`、模块、常量和注释原样复制。它会拒绝下列内容，并给出文件和行号：名字与内置命令（`server`、`worker`、`feeds`、`migrate`、`db`、`jobs`、`console`、`dbconsole`、`help`）相同或是数字的顶层任务、定义了两次的任务、未知的前置任务、带插值或后面没有任务的 `desc`、`{ }` 块，以及参数超过两个的块。命名空间或任务的 `end` 是与其起始行缩进相同的第一个 `end`，所以请按通常的缩进书写文件。
+`spin run gen` 把每个 `.rake` 文件逐行改写为 `gen/tasks/<path>.rb`，所以错误的行号就是 `.rake` 文件的行号。文件中的 `def`、模块、常量和注释原样复制。它会拒绝下列内容，并给出文件和行号：名字与内置命令（`server`、`worker`、`feeds`、`migrate`、`db`、`jobs`、`console`、`dbconsole`、`licenses`、`help`）相同或是数字的顶层任务、定义了两次的任务、未知的前置任务、带插值或后面没有任务的 `desc`、`{ }` 块，以及参数超过两个的块。命名空间或任务的 `end` 是与其起始行缩进相同的第一个 `end`，所以请按通常的缩进书写文件。
 
 ### 测试任务
 
