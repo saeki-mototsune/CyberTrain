@@ -27,6 +27,10 @@ module Cybertrain
                    Array Hash Set Range Struct NilClass TrueClass FalseClass Time Date DateTime Proc Exception]
                 .select { |name| Object.const_defined?(name) }.freeze
 
+        # Why another one of Ruby's own is refused, after its name.
+        REFUSED = "is a class or module of Ruby's own, which Rails' code uses too; reopened here it would change for " \
+                  "both. If it is meant as the application's own class, rename it beside Rails (rename:)".freeze
+
         @refinements = {}
         loader = self
         refinements = @refinements
@@ -44,9 +48,11 @@ module Cybertrain
         # hide a method: one the body removes is still there for CyberTrain's
         # files.) New constants stay on the class.
         # @param name [Symbol] one of {NAMES}
-        # @raise [Error] when the body replaces a constant, which is put back,
-        #   or includes a module, which Ruby cannot undo
-        def self.capture(name)
+        # @param at [Thread::Backtrace::Location] where the block is written
+        # @return [Object] the block's value
+        # @raise [Error] when the body replaces a constant by another value,
+        #   which is put back, or includes a module, which Ruby cannot undo
+        def self.capture(name, at = caller_locations(1, 1)[0])
           klass = Object.const_get(name)
           targets = [klass, klass.singleton_class]
           methods = targets.map { |target| own_methods(target) }
@@ -54,18 +60,33 @@ module Cybertrain
           constants = constants_of(klass)
           replaced = []
           begin
-            yield
+            value = yield
           ensure
             targets.zip(methods) { |target, before| move(target, before) }
             replaced = restore_constants(klass, constants)
           end
           added = targets.zip(modules).flat_map { |target, before| target.ancestors - before }
-          return nil if replaced.empty? && added.empty?
+          return value if replaced.empty? && added.empty?
 
           what = replaced.map { |constant| "replaces #{name}::#{constant}" }
           what += added.map { |mod| "adds #{mod} to #{name}" }
-          at = caller_locations(1, 1)[0]
           raise Error, "#{at.path}:#{at.lineno}: #{what.join(", ")}, which Rails' code would see too"
+        end
+
+        # {capture} for a `class << NAME ... end` or a `def NAME.x`.
+        # @param klass [Object] what NAME is where the block is written; one
+        #   of the application's own (`Report::Time`) is left alone
+        # @param name [String] the full name, of a constant of Ruby's
+        # @return [Object] the block's value
+        # @raise [Error] as {capture}; also for a class or module that is not
+        #   one of {NAMES}, before the block runs
+        def self.capture_singleton(klass, name, &block)
+          return yield unless klass.equal?(Object.const_get(name))
+
+          at = caller_locations(1, 1)[0]
+          raise Error, "#{at.path}:#{at.lineno}: #{name} #{REFUSED}" unless NAMES.include?(name.to_sym)
+
+          capture(name.to_sym, at, &block)
         end
 
         # The methods `target` itself defines, by name: not those of a module
@@ -117,17 +138,19 @@ module Cybertrain
         end
         private_class_method :constants_of
 
-        # @return [Array<Symbol>] the constants of `before` that had another
-        #   value, or none
+        # Puts every constant of `before` back.
+        # @return [Array<Symbol>] those that had another value, or none; an
+        #   equal one (`WORDS = %w[a b]` on both sides) is not among them
         def self.restore_constants(klass, before)
-          changed = before.reject do |name, value|
-            klass.const_defined?(name, false) && klass.const_get(name, false).equal?(value)
-          end
-          changed.each do |name, value|
-            klass.send(:remove_const, name) if klass.const_defined?(name, false)
+          before.filter_map do |name, value|
+            defined = klass.const_defined?(name, false)
+            now = defined ? klass.const_get(name, false) : nil
+            next if defined && now.equal?(value)
+
+            klass.send(:remove_const, name) if defined
             klass.const_set(name, value)
+            name unless defined && now.instance_of?(value.class) && now == value
           end
-          changed.keys
         end
         private_class_method :restore_constants
 

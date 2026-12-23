@@ -55,8 +55,11 @@ module Cybertrain
       RAILS_METADATA = "ar_internal_metadata".freeze
       PREPARE = "make Rails' test database with `bin/rails db:test:prepare`, which notes environment = test in " \
                 "its #{RAILS_METADATA} table".freeze
-      # Tables {clean_database!} leaves alone.
-      KEPT_TABLES = ["schema_migrations", RAILS_METADATA].freeze
+      # A test database's name, without its extension.
+      TEST_NAME = /(?:\A|[_-])test\z/i
+      # Tables {clean_database!} leaves alone: Rails' own, which may have the
+      # application's table name prefix or suffix, and the framework's.
+      KEPT_TABLES = /schema_migrations|#{RAILS_METADATA}/i
       KEPT_PREFIX = "cybertrain_".freeze
 
       # The application could not be loaded or booted.
@@ -154,8 +157,9 @@ module Cybertrain
         # database as it is (a Rails application's own test database):
         # nothing is created, deleted or migrated. Because {clean_database!}
         # empties it, it must say that it is a test database: Rails' own note
-        # (`environment` is `test` in `ar_internal_metadata`) or the mark
-        # `cybertrain test` leaves.
+        # (`environment` is `test` in `ar_internal_metadata`) or, where Rails
+        # notes nothing, the mark `cybertrain test` leaves and a name that is
+        # `test` or ends in `_test`.
         # @param database [Symbol] `:own` or `:shared`
         # @return [Cybertrain::Application]
         # @raise [Cybertrain::Test::Bundle::Refused] when the database is not
@@ -237,7 +241,7 @@ module Cybertrain
         def clean_database!(keep: [])
           raise Error, "boot the application before clean_database!" if @app.nil?
 
-          kept = KEPT_TABLES + keep.map(&:to_s)
+          kept = keep.map(&:to_s)
           DB.with do |connection|
             raise Error, "clean_database! cannot run inside an open transaction" if connection.in_transaction?
 
@@ -245,7 +249,8 @@ module Cybertrain
             raise Error, "clean_database! deletes nothing: #{problem}" unless problem.empty?
 
             tables = DB::Dialect.table_names(connection)
-            tables.reject! { |table| kept.include?(table) || table.start_with?(KEPT_PREFIX) }
+            tables -= kept
+            tables.reject! { |table| table.match?(KEPT_TABLES) || table.start_with?(KEPT_PREFIX) }
             delete_rows(connection, tables)
           end
           nil
@@ -511,36 +516,51 @@ module Cybertrain
 
         # "" when the database says that it is a test database, else why not.
         # What Rails notes in it decides; CyberTrain's mark counts only where
-        # Rails notes nothing.
+        # Rails notes nothing, and, since a copy or a dump has it too, only
+        # with the name of a test database. (One that {boot} made has any.)
         def unproven(connection, label, schema = "main")
-          noted = rails_environment(connection, schema)
-          return "" if noted == "test" || (noted.nil? && marked?(connection, schema))
+          noted = rails_environments(connection, schema)
+          other = noted.find { |environment| environment != "test" }
+          return "#{label} is Rails' #{other} database; #{PREPARE}" unless other.nil?
+          return "" unless noted.empty?
+          return "#{label} does not say that it is a test database; #{PREPARE}" unless marked?(connection, schema)
+          return "" if @database == :own || database_name(connection, schema).match?(TEST_NAME)
 
-          why = noted.nil? ? "does not say that it is a test database" : "is Rails' #{noted} database"
-          "#{label} #{why}; #{PREPARE}"
+          "#{label} has the mark of a database cybertrain test created, but not the name of a test database " \
+            "(test or ..._test); #{PREPARE}"
         end
 
-        # What `rails db:test:prepare` wrote; nil without the table or the row.
-        def rails_environment(connection, schema)
-          table = mysql? ? RAILS_METADATA : "#{schema}.#{RAILS_METADATA}"
-          return nil unless table?(connection, schema, RAILS_METADATA)
-
-          rows = connection.execute("SELECT value AS noted FROM #{table} WHERE `key` = 'environment'")
-          rows.empty? ? nil : rows[0]["noted"].to_s
+        # What `rails db:test:prepare` wrote, in every table of that name, with
+        # any prefix, suffix or letter case; empty without a table or a row.
+        def rails_environments(connection, schema)
+          tables = table_names(connection, schema).grep(/#{RAILS_METADATA}/i)
+          tables.flat_map do |table|
+            quoted = DB::Dialect.quote_ident(table)
+            quoted = "#{schema}.#{quoted}" unless mysql?
+            rows = connection.execute("SELECT value AS noted FROM #{quoted} WHERE `key` = 'environment'")
+            rows.map { |row| row["noted"].to_s }
+          end
         end
 
         def marked?(connection, schema)
-          return table?(connection, schema, DB::MySQL::TestDatabase::MARKER_TABLE) if mysql?
+          return DB::Dialect.table_exists?(connection, DB::MySQL::TestDatabase::MARKER_TABLE) if mysql?
 
           rows = connection.execute("PRAGMA #{schema}.application_id")
           rows[0]["application_id"] == Cybertrain::Test::Database::TEST_MARKER
         end
 
-        def table?(connection, schema, name)
-          return DB::Dialect.table_exists?(connection, name) if mysql?
+        # A SQLite file's is its base name, links followed, up to the dot.
+        def database_name(connection, schema)
+          return connection.execute("SELECT DATABASE() AS name")[0]["name"].to_s if mysql?
 
-          sql = "SELECT name FROM #{schema}.sqlite_master WHERE type = 'table' AND name = ?"
-          !connection.execute(sql, [name]).empty?
+          file = connection.execute("PRAGMA database_list").find { |row| row["name"] == schema }["file"].to_s
+          File.basename(file)[/\A[^.]*/]
+        end
+
+        def table_names(connection, schema)
+          return DB::Dialect.table_names(connection) if mysql?
+
+          connection.execute("SELECT name FROM #{schema}.sqlite_master WHERE type = 'table'").map { |row| row["name"] }
         end
 
         def mysql? = DB.const_defined?(:MySQL)

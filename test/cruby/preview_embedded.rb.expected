@@ -7,7 +7,9 @@ ok   a class with a renamed name keeps answering the original one
 ok   a constant of the same name in a module is renamed with it; a library's is not
 ok   a reopened core class is captured; a class of that name in a module is not one
 ok   what a file does to a core class's methods is its own
+ok   a core class's own methods written outside its body are captured too
+ok   a constant set to an equal value is no clash
 ok   what cannot be kept apart in a core class is an error
 ok   a file with a syntax error is left for Ruby to report
 ok   a load that cannot work is refused before anything is loaded
-12 tests, 86 assertions, 0 failures
+14 tests, 103 assertions, 0 failures

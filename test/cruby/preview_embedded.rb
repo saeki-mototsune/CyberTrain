@@ -1,10 +1,13 @@
 require "cybertrain/test"
 require "cybertrain/preview/embedded"
+require "etc"
 require "fileutils"
 require "json"
 require "open3"
 require "rbconfig"
+require "stringio"
 require "tmpdir"
+require "zlib"
 
 # Cybertrain::Preview::Embedded: an application loaded and booted in a process
 # that has Rails' constants and core class methods. What it does to a process
@@ -201,21 +204,37 @@ test "a shared database is used as it is, once it says that it is a test databas
     assert_equal "the shared test database #{SHARED} does not exist: #{NO_PROOF}", refusal.call
     assert !File.exist?(shared), "a refused boot creates nothing"
 
-    # `cybertrain test`'s database, without its mark: it could be anyone's.
+    # `cybertrain test`'s database has its mark, which goes along with a copy:
+    # the name must be a test database's too.
     FileUtils.mv(File.join(root, "storage/test.sqlite3"), shared)
+    assert_equal "nothing raised", refusal.call
+    FileUtils.cp(shared, File.join(root, "storage/shop.sqlite3"))
+    assert_equal "Cybertrain::Test::Bundle::Refused: storage/shop.sqlite3 has the mark of a database cybertrain test " \
+                 "created, but not the name of a test database (test or ..._test); #{NO_PROOF}",
+                 world("shared_shop", root, rails)["refusals"].last
+
+    # Without the mark it could be anyone's.
     change_database(shared, "PRAGMA application_id = 0", "PRAGMA journal_mode = DELETE")
     before = File.binread(shared)
     assert_equal "#{SHARED} does not say that it is a test database; #{NO_PROOF}", refusal.call
     assert before == File.binread(shared), "a refused boot changes nothing"
 
-    # Rails says whose it is, whatever mark is there.
+    # Rails says whose it is, whatever mark is there and whatever prefix or
+    # letter case its table has.
     change_database(shared, "CREATE TABLE ar_internal_metadata (key VARCHAR PRIMARY KEY, value VARCHAR)",
-                    "INSERT INTO ar_internal_metadata VALUES ('environment', 'staging')", "PRAGMA application_id = #{0x43795472}")
+                    "INSERT INTO ar_internal_metadata VALUES ('environment', 'test')")
+    assert_equal "nothing raised", refusal.call
+    change_database(shared, "UPDATE ar_internal_metadata SET value = 'staging'", "PRAGMA application_id = #{0x43795472}")
+    assert_equal "#{SHARED} is Rails' staging database; #{NO_PROOF}", refusal.call
+    change_database(shared, "ALTER TABLE ar_internal_metadata RENAME TO other",
+                    "ALTER TABLE other RENAME TO AR_INTERNAL_METADATA")
+    assert_equal "#{SHARED} is Rails' staging database; #{NO_PROOF}", refusal.call
+    change_database(shared, "ALTER TABLE AR_INTERNAL_METADATA RENAME TO shop_ar_internal_metadata")
     assert_equal "#{SHARED} is Rails' staging database; #{NO_PROOF}", refusal.call
 
     # Rails' test database: its rows, and a migration it has not run is no
     # reason to run it.
-    change_database(shared, "PRAGMA application_id = 0", "UPDATE ar_internal_metadata SET value = 'test'",
+    change_database(shared, "PRAGMA application_id = 0", "UPDATE shop_ar_internal_metadata SET value = 'test'",
                     "INSERT INTO articles (title, body, created_at, updated_at) VALUES ('Rails wrote this', 'a long body', #{NOW}, #{NOW})",
                     "INSERT INTO users (email_address, password_digest, created_at, updated_at) VALUES ('a@example.com', 'x', #{NOW}, #{NOW})",
                     "DELETE FROM schema_migrations WHERE version = '20261112174320'")
@@ -308,7 +327,11 @@ class Range
   def rails_label(size: 1, **more) = "rails #{size} #{more}"
   def rails_public = "rails public"
   def rails_gone = "rails gone"
+  WORDS = %w[a b].freeze
+  SIZE = 1
   def self.rails_made = "rails made"
+  def self.rails_opened = "rails opened"
+  def self.rails_defined = "rails defined"
   private :then
 end
 
@@ -351,14 +374,50 @@ test "what a file does to a core class's methods is its own" do
                 range.respond_to?(:then)]
 end
 
+test "a core class's own methods written outside its body are captured too" do
+  seen = run_file(<<~RUBY)
+    class << Range
+      def rails_opened = "own opened"
+    end
+    name = def Range.rails_defined = "own defined"
+    module Own
+      class Time
+        def self.now = "own time"
+      end
+      class << Time
+        def zone = "own zone"
+      end
+      def Time.later = "own later"
+      SEEN = [Time.now, Time.zone, Time.later]
+    end
+    [Range.rails_opened, Range.rails_defined, name, Own::SEEN]
+  RUBY
+  assert_equal ["own opened", "own defined", :rails_defined, ["own time", "own zone", "own later"]], seen
+  assert_equal ["rails opened", "rails defined", "own zone"], [Range.rails_opened, Range.rails_defined, Own::Time.zone]
+  ["class << IO\n  def leaked = 1\nend", "def IO.leaked = 1", "def (::IO).leaked = 1"].each do |source|
+    message = error_of { run_file("1\n#{source}\n") }
+    assert message.start_with?("lib/x.rb:2: IO is a class or module of Ruby's own"), message
+  end
+  assert !IO.respond_to?(:leaked), "nothing ran"
+end
+
+test "a constant set to an equal value is no clash" do
+  words = Range::WORDS
+  assert_equal "nothing raised", error_of { run_file("class Range\n  WORDS = %w[a b]\nend\n") }
+  assert Range::WORDS.equal?(words), "Rails' object is still the one there"
+  assert_equal "lib/x.rb:1: replaces Range::SIZE, which Rails' code would see too",
+               error_of { run_file("class Range\n  SIZE = 1.0\nend\n") }
+end
+
 test "what cannot be kept apart in a core class is an error" do
   assert_equal "lib/x.rb:2: replaces Range::STEP, which Rails' code would see too",
                error_of { run_file("1\nclass Range\n  STEP = 2\n  OWN_STEP = 3\nend\n") }
   assert_equal [1, 3], [Range::STEP, Range::OWN_STEP]
   assert_equal "lib/x.rb:1: adds Observing to Range, which Rails' code would see too",
                error_of { run_file("module Observing; end; class Range; include Observing; end") }
-  %w[Module IO Process File::Stat StandardError].each do |name|
-    keyword = name == "Process" ? "module" : "class"
+  # StringIO, Zlib::Deflate and Etc are from a C extension's .so or .bundle.
+  %w[Module IO Process File::Stat StandardError StringIO Zlib::Deflate Etc].each do |name|
+    keyword = Object.const_get(name).is_a?(Class) ? "class" : "module"
     message = error_of { run_file("1\n#{keyword} #{name}\n  def leaked = 1\nend\n") }
     assert message.start_with?("lib/x.rb:2: #{name} is a class or module of Ruby's own"), message
   end

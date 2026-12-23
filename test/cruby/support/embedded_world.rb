@@ -57,6 +57,7 @@ end
 
 env = { "BLOG_BASE_URL" => "https://blog.test" }
 env["CYBERTRAIN_DATABASE"] = "storage/rails_test.sqlite3" if scenario.start_with?("shared")
+env["CYBERTRAIN_DATABASE"] = "storage/shop.sqlite3" if scenario == "shared_shop"
 env["CYBERTRAIN_ENV"] = "development" if scenario == "shared_development"
 env_before = ENV.to_h
 pwd = Dir.pwd
@@ -158,7 +159,7 @@ out["cleaned"] = [Article.count, User.count]
 
 if scenario == "shared"
   Article.create!(title: "Still here", body: "a body long enough")
-  Cybertrain::DB.with { |db| db.execute("UPDATE ar_internal_metadata SET value = 'production'") }
+  Cybertrain::DB.with { |db| db.execute("UPDATE shop_ar_internal_metadata SET value = 'production'") }
   refused.call { Embedded.clean_database! }
   out["after_refusal"] = Article.count
 end

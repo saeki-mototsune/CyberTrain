@@ -15,7 +15,8 @@ module Cybertrain
       # - A constant of the rename table gets its new name, everywhere the name
       #   is written: `I18n.t` and `::I18n.t` become `CybertrainI18n.t`.
       # - The file starts with `using CoreExtensions`, and a top-level `class
-      #   Integer` (or another core class) is inside CoreExtensions.capture. A
+      #   Integer` (or another core class) is inside CoreExtensions.capture; a
+      #   `class << Integer` or `def Integer.x` inside capture_singleton. A
       #   class of Ruby's own that has no refinement there is refused.
       # - A class or module with a renamed name in its path extends
       #   {OriginalName}.
@@ -136,6 +137,8 @@ module Cybertrain
         class Rewriter < Prism::Visitor
           include Nesting
 
+          EXTENSION_FILES = %w[.so .bundle].freeze
+
           def initialize(renamed, scopes, file)
             super()
             @file = file
@@ -190,7 +193,31 @@ module Cybertrain
             insert(node.location.end_offset, " #{@renamed[name]}") if @renamed.key?(name)
           end
 
+          def visit_singleton_class_node(node)
+            capture_singleton(node, node.expression)
+            super
+          end
+
+          def visit_def_node(node)
+            capture_singleton(node, node.receiver) unless node.receiver.nil?
+            super
+          end
+
           private
+
+          # `class << Time` and `def Time.now`. Which class that is, in a
+          # module that has a Time too, is known when it runs.
+          def capture_singleton(node, receiver)
+            receiver = receiver.body while receiver.is_a?(Prism::ParenthesesNode)
+            receiver = receiver.body.first while receiver.is_a?(Prism::StatementsNode)
+            names = Source.path_names(receiver)
+            return if names.nil? || names.any? { |name| @renamed.key?(name) }
+            return unless CoreExtensions::NAMES.include?(names[0]) || ruby_constant?(names)
+
+            insert(node.location.start_offset, "#{EMBEDDED}::CoreExtensions.capture_singleton" \
+                                               "(#{receiver.slice}, #{names.join("::").inspect}) { ")
+            insert(node.location.end_offset, " }")
+          end
 
           def visit_definition(node, superclass)
             path = node.constant_path
@@ -208,9 +235,9 @@ module Cybertrain
           end
 
           # Whether the process has a constant of this full name that no Ruby
-          # file defined: a class of Ruby itself or of a C extension (one
-          # Ruby writes in Ruby is at "<main>" or "<internal:...>"). Nothing is
-          # autoloaded.
+          # file defined: a class of Ruby itself (one Ruby writes in Ruby is at
+          # "<main>" or "<internal:...>") or of a C extension (at the .so or
+          # .bundle, or nowhere). Nothing is autoloaded.
           def ruby_constant?(names)
             scope = Object
             names[0..-2].each do |part|
@@ -222,13 +249,11 @@ module Cybertrain
             return false unless scope.const_defined?(names.last, false)
 
             file = scope.const_source_location(names.last, false).first
-            file.nil? || file.start_with?("<")
+            file.nil? || file.start_with?("<") || file.end_with?(*EXTENSION_FILES)
           end
 
           def refuse(node, name)
-            raise Error, "#{@file}:#{node.location.start_line}: #{name} is a class or module of Ruby's own, which " \
-                         "Rails' code uses too; reopened here it would change for both. If it is meant as the " \
-                         "application's own class, rename it beside Rails (rename:)"
+            raise Error, "#{@file}:#{node.location.start_line}: #{name} #{CoreExtensions::REFUSED}"
           end
 
           def capture(node, name)
