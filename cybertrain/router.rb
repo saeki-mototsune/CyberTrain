@@ -70,6 +70,22 @@ module Cybertrain
       @request_check.call(ctx) ? true : false
     end
 
+    # The pattern the route was drawn with ("/posts/:id"), without the
+    # format suffix; "/" for the root.
+    # @return [String]
+    def path_pattern
+      "/#{@segments.join("/")}"
+    end
+
+    # Whether a GET of path_pattern, as it is, reaches this route: no
+    # `:name` or `*name` segment to fill in, no request check to pass.
+    # @return [Boolean]
+    def linkable?
+      return false if @verb != "GET" || @checks_request
+
+      @segments.none? { |seg| seg.start_with?(":") || seg.start_with?("*") }
+    end
+
     # The captured ":name" segments when verb and path match, nil otherwise.
     # A HEAD request is answered by the GET route (the Server drops the body).
     #

@@ -1,5 +1,5 @@
 ---
-source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
+source_sha256: 8ca879af4db08f58fedcd1b88b3553c2cc4a361593c85b197fa280f3a64ce3ef
 path: tutorial.html
 title: "Начало работы: блог"
 description: "Блог из Rails Getting Started на CyberTrain: установка, scaffold, валидации, миграции, комментарии к статьям и тесты приложения."
@@ -220,7 +220,8 @@ cybertrain generate scaffold article title:string body:text
 ## Корневой маршрут
 
 > [!WHY]
-> `/` должен показывать список статей.
+> `/` должен показывать список статей. Пока корневой маршрут не задан, сервер
+> разработки отвечает на `/` приветственной страницей, как в Rails.
 
 ```ruby config/routes.rb
 # config/routes.rb
