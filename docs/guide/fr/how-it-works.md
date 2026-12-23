@@ -1,5 +1,5 @@
 ---
-source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
+source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -143,7 +143,7 @@ Sans les jobs, le cache purge lui-même ses lignes expirées&nbsp;: la première
 
 Deux cas ne sont pas détectés par gen&nbsp;: une ligne `jobs_page` dans `config/routes.rb` sans `cybertrain/jobs` est une erreur de compilation du contrôleur généré plutôt que le message de gen, et un job dont le `retry_on` ou le `discard_on` nomme une erreur de `Cybertrain::Mailer` fait requérir `cybertrain/mailer` par le `gen/app.rb` généré lui-même.
 
-Les tests sont réduits par les mêmes lignes&nbsp;: le programme que compile `cybertrain test` (`gen/tests.rb`) requiert ce que requiert `bin/<app>.rb`, et les aides de test de ces sous-systèmes (`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Un test qui atteint du code nommant un sous-système sans sa ligne échoue, et une aide de test sans sa ligne est refusée par son nom ([Exécuter les tests](testing.md#running-the-tests)).
+Les tests sont réduits par les mêmes lignes&nbsp;: le programme que lance `cybertrain test` (`gen/tests.rb`) requiert ce que requiert `bin/<app>.rb`, et les aides de test de ces sous-systèmes (`perform_enqueued_jobs`, `assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Un test qui atteint du code nommant un sous-système sans sa ligne échoue, et une aide de test sans sa ligne est refusée par son nom ([Exécuter les tests](testing.md#running-the-tests)).
 
 ## Les vues sont interprétées
 
@@ -200,7 +200,7 @@ Ce que l’aperçu ne montre pas&nbsp;:
 - Les différences d’exécution consignées dans [spikes/NOTES.md](../../spikes/NOTES.md) (la hiérarchie des exceptions, l’encodage des String sur les sockets, `Float#round` sur un Float restreint, et le reste). Elles apparaissent dès que le binaire répond.
 - Le temps et la concurrence&nbsp;: CRuby a un GVL et des threads du système, et `SPINEL_WORKERS` n’a aucun sens pour lui.
 
-Le travail en arrière-plan (les jobs, le planificateur, le poller des flux, les flux WebSocket) tourne dans l’enfant qui répond, si bien qu’une modification le redémarre deux fois, sous CRuby puis dans le binaire, et que les clients Server-Sent Events et WebSocket se reconnectent deux fois. Une page qui fonctionne dans l’aperçu n’est terminée qu’une fois que le binaire la sert aussi, et seuls les tests compilés (`spin test`) comptent.
+Le travail en arrière-plan (les jobs, le planificateur, le poller des flux, les flux WebSocket) tourne dans l’enfant qui répond, si bien qu’une modification le redémarre deux fois, sous CRuby puis dans le binaire, et que les clients Server-Sent Events et WebSocket se reconnectent deux fois. Une page qui fonctionne dans l’aperçu n’est terminée qu’une fois que le binaire la sert aussi, et seuls les tests compilés (`cybertrain test --compiled`) comptent.
 
 `cybertrain server --spinel` lance à la place la boucle compilée, comme le font `spin run NAME` tapé directement et la CLI native que construit `spin install`&nbsp;: `./build/bin/gen` (compilé d’abord avec `SPIN_DEBUG=1 spin build gen` seulement si un fichier dont il est issu a changé)&nbsp;; `spin build NAME -- --incremental` si un fichier Ruby est plus récent que `build/bin/NAME`&nbsp;; puis `spin run NAME`. Le binaire surveille lui-même les mêmes fichiers toutes les demi-secondes, lance `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental` en arrière-plan à chaque changement et, en cas de succès, arrête l’écoute, laisse se terminer les requêtes ouvertes et fait `execv` du nouveau binaire sur le même port et le même PID. Une compilation échouée continue de servir l’ancien binaire et affiche la sortie du compilateur en bannière sur ses réponses HTML (pas sur un téléchargement, `Content-Disposition: attachment`, ni sur un corps que l’application a encodé, `Content-Encoding`), et les recompilations sont suspendues tant que `cybertrain build` détient son verrou.
 
@@ -230,7 +230,7 @@ Les lignes sont regroupées par domaine&nbsp;: d’abord les commandes, l’outi
 | Modifiez le code, l’application en cours d’exécution le prend en compte | Les modifications Ruby apparaissent tout de suite grâce à un aperçu CRuby&nbsp;; le binaire compilé reprend le port quand sa compilation se termine (`cybertrain server`) |
 | Modifiez une vue, aucun rechargement nécessaire | Pareil — en développement, les vues sont analysées depuis le disque à chaque requête |
 | Rack, ses middlewares, et n’importe quelle gem d’un `Gemfile` | Pas de compatibilité Rack&nbsp;; un petit ensemble fixe de middlewares&nbsp;; le `spin-index` propre à Spinel, limité à ce qui compile avec son sous-ensemble de Ruby |
-| minitest / RSpec | Des classes de test à la Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) et des fixtures, que `spin run gen` réécrit en un seul programme que `cybertrain test` compile et exécute&nbsp;; les runners fondés sur la réflexion ne peuvent pas fonctionner avec une compilation AOT ([Tester une application](testing.md)) |
+| minitest / RSpec | Des classes de test à la Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) et des fixtures, que `spin run gen` réécrit en un seul programme que `cybertrain test` exécute sous CRuby et `cybertrain test --compiled` compilé&nbsp;; les runners fondés sur la réflexion ne peuvent pas fonctionner avec une compilation AOT ([Tester une application](testing.md)) |
 | Backtrace complète lors d’une exception | Classe, message, point de levée (`file:line:in 'Class#method'`), ligne de requête, nom/ligne du template — une version release de Spinel ne garde que la frame du point de levée, et aucune pour l’erreur propre d’une méthode intégrée (`nil.foo`) |
 | `def new` | `def new_action`&nbsp;: la route `GET /posts/new` et la vue `new.html.erb` gardent leur nom, seule la méthode est renommée |
 | `before_action { do_thing }` (`self` implicite) | `before_action { \|c\| c.do_thing }` — les callbacks reçoivent explicitement le contrôleur/l’enregistrement&nbsp;: sous Spinel, un `@x` dans un bloc stocké exécuté avec `instance_exec` se lit nil, sans erreur |

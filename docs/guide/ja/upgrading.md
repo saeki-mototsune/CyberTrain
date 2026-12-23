@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
+source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
 ---
 # アップグレード
 
@@ -13,13 +13,13 @@ source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
 ```shell ターミナル — アプリのディレクトリ
 git status --short
 cybertrain version
-cybertrain test
+cybertrain test --compiled
 ```
 
 <!-- list: points -->
 - `git status --short` が何も表示しないこと：すべてコミット済みなので、以降の各ステップがそれぞれ別の差分として見えます。
 - `cybertrain version` は、コマンドのリリースを表示します。アプリケーションのリリースは、`spin.lock` の `[lock.cybertrain]` にある `version` です。この 2 つは同じで、違えば `cybertrain test` が止まります。
-- `cybertrain test` が通ること。いま失敗するテストは、古いリリースの上で先に直します：後からでは、アップグレードが原因の失敗と見分けがつきません。
+- `cybertrain test --compiled` が通ること（コマンドがこのオプションを知らないリリースでは、`cybertrain test` がコンパイルします）。いま失敗するテストは、古いリリースの上で先に直します：後からでは、アップグレードが原因の失敗と見分けがつきません。
 - 本番に今日のバックアップがあること（[運用：バックアップ、VACUUM、ヘルスチェック](background-and-operations.md#operations-backups-vacuum-health-check)）。リリースによっては、データベースに保存されているものが変わります。
 
 何かを変える前に、移行先のリリースの注意点を読んでください。リリースを飛ばすアプリケーションは、間にあるすべてのリリースの注意点を古い順に読みます。
@@ -47,9 +47,9 @@ spin を実行するコマンドは、最初に必要になったときに同じ
 cybertrain update
 ```
 
-変更した各ファイルについて `update` とそのパスを表示し、続いて `cybertrain spin lock` を実行し、`cybertrain test` と同じようにテストを実行します（gen、新しいフレームワークと新しい Spinel でのコンパイル、実行）。`--skip-test` を付けると編集だけで止まり、再ロックとテストは自分で実行します。途中で止まった実行の後にもう一度実行すると、再ロックから続けます。パス依存と、コマンドより新しいリリースにあるアプリケーションは、ファイルを変更する前に拒否します。ブランチを指す git の `ref` はそのまま残し、再ロックだけを行います。ブランチが新しいリリースにないときは、先に新しいタグを指すように変えてください。この節の残りは、手で行う場合にそれがすることです。
+変更した各ファイルについて `update` とそのパスを表示し、続いて `cybertrain spin lock` を実行し、`cybertrain test --compiled` と同じようにテストを実行します。コンパイルできなくなるのは、新しいリリースに移したときだからです（gen、新しいフレームワークと新しい Spinel でのコンパイル、実行）。`--skip-test` を付けると編集だけで止まり、再ロックとテストは自分で実行します。途中で止まった実行の後にもう一度実行すると、再ロックから続けます。パス依存と、コマンドより新しいリリースにあるアプリケーションは、ファイルを変更する前に拒否します。ブランチを指す git の `ref` はそのまま残し、再ロックだけを行います。ブランチが新しいリリースにないときは、先に新しいタグを指すように変えてください。この節の残りは、手で行う場合にそれがすることです。
 
-`cybertrain update VERSION`（`X.Y.Z` または `vX.Y.Z`）は、代わりに指定したリリースへアプリケーションを移します。古いリリースも指定でき、ブランチを指す `ref` はそのリリースのタグに固定します。コマンドと違うリリースを指定したときは、再ロックの後のテストをそのリリース自身のコマンド、つまり spin が取得したフレームワークパッケージの `exe/cybertrain` を `ruby` で実行して行います。そのコマンドが自分の Spinel をインストールし、その `cybertrain test` と同じように生成、コンパイル、テスト実行をします（そのコマンドがある 0.4.2 以降のリリース）。その後はこのコマンドはアプリケーションを拒否するので、`gem install cybertrain -v VERSION` で新しいリリースのコマンドをインストールしてください。RubyGems はインストール済みのうち最も新しいリリースのコマンドを実行するので、古いリリースへ移したときは、`cybertrain _VERSION_ db migrate` のように各コマンドの前でリリースを指定するか、新しいリリースをアンインストールしてください。
+`cybertrain update VERSION`（`X.Y.Z` または `vX.Y.Z`）は、代わりに指定したリリースへアプリケーションを移します。古いリリースも指定でき、ブランチを指す `ref` はそのリリースのタグに固定します。コマンドと違うリリースを指定したときは、再ロックの後のテストをそのリリース自身のコマンド、つまり spin が取得したフレームワークパッケージの `exe/cybertrain` を `ruby` で実行して行います。そのコマンドが自分の Spinel をインストールし、その `cybertrain test` のコンパイル済みの実行と同じように生成、コンパイル、テスト実行をします（そのコマンドがある 0.4.2 以降のリリース）。その後はこのコマンドはアプリケーションを拒否するので、`gem install cybertrain -v VERSION` で新しいリリースのコマンドをインストールしてください。RubyGems はインストール済みのうち最も新しいリリースのコマンドを実行するので、古いリリースへ移したときは、`cybertrain _VERSION_ db migrate` のように各コマンドの前でリリースを指定するか、新しいリリースをアンインストールしてください。
 
 `cybertrain` コマンドは、フレームワークが自分と別のリリースであるアプリケーションを拒否します（[アプリを新しいリリースに移行する](install.md#moving-an-app-to-a-new-release)）。そのため、アプリケーションを 2 つのファイルでコマンドに合わせます：
 
@@ -67,7 +67,7 @@ cybertrain spin lock
 
 <!-- list: points -->
 - `Dockerfile`：`gem install cybertrain -v X.Y.Z`。イメージはそのコマンドでビルドされ、バージョンがロックされたものと違うと、その中の `cybertrain build` が止まります。
-- `.github/workflows/ci.yml`：`setup-cybertrain@` の後のタグ（[継続的インテグレーション](testing.md#continuous-integration)）。
+- `.github/workflows/ci.yml`：`setup-cybertrain@` の後のタグ（[継続的インテグレーション](testing.md#continuous-integration)）。`cybertrain update` は、二段になる前のファイルを二段にもします（[バージョンごとの注意点](#notes-by-version)）。
 
 コマンドと `spin.lock` が一致するまで、`server`、`build`、`db`、`test`、`generate` は、spin を実行したりファイルを書いたりする前に、終了ステータス 1 と「`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`」で止まります。`cybertrain spin ...` は検査されません。
 
@@ -118,11 +118,11 @@ cybertrain db status
 ## テストを実行する
 
 ```shell ターミナル — アプリのディレクトリ
-cybertrain test
+cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test` はテストを新しいフレームワークに対してコンパイルし、通ります。`cybertrain build` は、本番で動くバイナリ `dist/<app>` をビューを埋め込んでコンパイルします。新しいリリースが必須とする設定がないと、そのバイナリは起動時に、その設定の名前を含むメッセージとともに止まります。デプロイの前に、本番と同じやり方で一度起動してください（[本番のリハーサル](../deploy.en.md#2-6-a-production-rehearsal)）。
+`cybertrain test --compiled` はテストを新しいフレームワークに対してコンパイルし、通ります。失敗を直している間は、`cybertrain test` が CRuby で数秒で実行します。ただし、コンパイルできなくなったものは示しません。`cybertrain build` は、本番で動くバイナリ `dist/<app>` をビューを埋め込んでコンパイルします。新しいリリースが必須とする設定がないと、そのバイナリは起動時に、その設定の名前を含むメッセージとともに止まります。デプロイの前に、本番と同じやり方で一度起動してください（[本番のリハーサル](../deploy.en.md#2-6-a-production-rehearsal)）。
 
 その後、各ステップが変えたものをすべてコミットします：`spin.toml`、`spin.lock`、`gen/`、`db/`、ジェネレーターのファイル、そして自分の編集です。
 
@@ -157,6 +157,17 @@ cybertrain build
 ## バージョンごとの注意点
 
 この後の節には、手順のほかに各リリースが求めることを、新しい順に載せます。節の名前は前後 2 つのリリースで、中はトピックごとに分かれています。リリースの注意点はここにだけ書きます：各トピックのガイドはいまのフレームワークを説明し、上の手順はどのリリースの名前も挙げません。
+
+## 0.6 から 0.7 へ
+
+### 0.6.1 から：テスト
+
+- **`cybertrain test` は CRuby で動き、何もコンパイルしません。** これまでの、Spinel でコンパイルする実行は `cybertrain test --compiled` です。引数、出力、終了ステータス、バイナリの再利用は変わりません。どちらも、テストをどう実行したかを示す行で終わります。CRuby で通っても、アプリケーションがコンパイルできるとは言えません（[CRuby の実行では見つからないもの](testing.md#what-the-cruby-run-does-not-find)）。
+- **`cybertrain test` がコンパイルすることに頼っているスクリプトは、すべて変えてください**：デプロイのスクリプト、pre-push フック、GitHub 以外の CI、Rake タスクなどです。そこには `cybertrain test --compiled` と書きます。`cybertrain update` を使わずに手で 0.7.0 に移したアプリケーションでは、古い `.github/workflows/ci.yml` がそのまま残り、その `cybertrain test` はそれ以降 **何もコンパイルせずに** 通ります。`--compiled` を足すか、`cybertrain update` を実行してください。
+- `cybertrain update` は `.github/workflows/ci.yml` を二段にします。すべてのプルリクエストでは Spinel なしに CRuby で、`main` へのすべての push とラベル `ci:compiled` の付いたプルリクエストではコンパイルして、テストを実行します（[継続的インテグレーション](testing.md#continuous-integration)）。`cybertrain new` が書いたままのファイルは置き換えます。編集してあるファイルでは、これまでどおりのものをテストし続けるように `cybertrain test` の行に `--compiled` を足し、二段の形への差分を表示します。`patch -p1` で適用するか、そこから写してください。その行が見つからないファイルは変えずに、警告を出します。
+- 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
+- `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
+- CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
 
 ## 0.6.0 から 0.6.1 へ
 

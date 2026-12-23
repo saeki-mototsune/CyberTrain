@@ -4,10 +4,11 @@ require "cybertrain/cli"
 require_relative "support/file_tree"
 
 # `cybertrain update [--skip-test]` (docs/design.md D115): the edits to
-# spin.toml, spin.lock, the Dockerfile and ci.yml by dependency kind, the
-# refusals, and the steps after the edits (relock, then `cybertrain
-# test`'s: gen and the run), with a runner that records them instead of running spin. No
+# spin.toml, spin.lock, the Dockerfile and ci.yml (D228: its two stages) by dependency kind, the
+# refusals, and the steps after the edits (relock, then `cybertrain test
+# --compiled`'s: gen and the run), with a runner that records them instead of running spin. No
 # spin, no network. CRuby-portable.
+OLD_WORKFLOWS = File.expand_path("test/fixtures/ci_workflows")
 ROOT = Dir.mktmpdir("cybertrain-cli-update")
 Dir.chdir(ROOT)
 
@@ -125,6 +126,7 @@ test "a git dependency moves to the command's tag, and the framework's tables le
   # --skip-test runs nothing.
   assert_equal [], runner.steps
   assert_includes runner.said.last, "cybertrain spin lock"
+  assert_includes runner.said.last, "cybertrain test --compiled"
   assert_not_includes runner.said.last, "spin search"
   # With the edits made and no lock, the commands accept the application.
   assert_equal "", Cybertrain::CLI::FrameworkVersion.problem(".", "1.3.0")
@@ -143,6 +145,88 @@ test "the Dockerfile and ci.yml name the new release" do
                File.read(".github/workflows/ci.yml")
   assert_equal ["update  spin.toml", "update  spin.lock", "update  Dockerfile", "update  .github/workflows/ci.yml"],
                runner.said[0, 4]
+end
+
+CI = ".github/workflows/ci.yml"
+
+# The application on 0.6.1 with `text` for its workflow, updated (the edits
+# only) to `target` by the command of that release; what it said.
+def update_ci(text, target)
+  app(git_dep("v0.6.1"), "0.6.1")
+  Cybertrain::CLI::Templates.mkdir_p(".github/workflows")
+  File.write(CI, text)
+  runner = CliUpdateStubRunner.new
+  assert_equal 0, Update.run(".", [target, "--skip-test"], target, runner)
+  runner.said
+end
+
+def two_stage(database, target)
+  Update.after_word(Cybertrain::CLI::Templates.ci_workflow("shop", database), "setup-cybertrain@", "v", target)
+end
+
+# The workflows `cybertrain new` of a release wrote, for an application
+# named shop (0.4.2 to 0.6.1 wrote the same but for the version).
+OLD_CI = {
+  "v0.4.0" => File.read("#{OLD_WORKFLOWS}/v0.4.0.yml"),
+  "v0.6.1-sqlite" => File.read("#{OLD_WORKFLOWS}/v0.6.1-sqlite.yml"),
+  "v0.6.1-mysql" => File.read("#{OLD_WORKFLOWS}/v0.6.1-mysql.yml")
+}
+
+test "a ci.yml as `new` wrote it gets the two stages, the same as a new application's" do
+  ["v0.4.0", "v0.6.1-sqlite", "v0.6.1-mysql"].each do |name|
+    [OLD_CI[name], OLD_CI[name].gsub("@v0.4.0", "@v0.4.1").gsub("@v0.6.1", "@v0.5.0")].each do |text|
+      said = update_ci(text, "0.7.0")
+      assert_equal two_stage(name.end_with?("mysql") ? "mysql" : "sqlite", "0.7.0"), File.read(CI)
+      assert_includes said.join("\n"), "update  #{CI}\n  two stages now: `cybertrain test` under CRuby on every pull request, " \
+                                       "the compiled tests on a push to main and with the label ci:compiled"
+    end
+  end
+  # Again, and in a later release: only the version moves.
+  text = File.read(CI)
+  said = update_ci(text, "0.8.0")
+  assert_equal text.gsub("@v0.7.0", "@v0.8.0"), File.read(CI)
+  refute said.join("\n").include?("ci.yml\n  ")
+end
+
+test "a hand-edited ci.yml keeps its edits: its tests stay compiled, and a diff shows the two stages" do
+  edited = OLD_CI["v0.6.1-sqlite"].sub("runs-on: ubuntu-latest", "runs-on: ubuntu-24.04")
+  said = update_ci(edited, "0.7.0").join("\n")
+  kept = edited.sub("@v0.6.1", "@v0.7.0").sub("exe/cybertrain\" test\n", "exe/cybertrain\" test --compiled\n")
+  assert_equal kept, File.read(CI)
+  assert_includes said, "edited by hand, so it keeps its one stage, compiled as before"
+  diff = Cybertrain::CLI::LineDiff.unified(CI, kept, two_stage("sqlite", "0.7.0"))
+  assert_includes said, diff
+  # Updated again: nothing more to say.
+  refute update_ci(kept, "0.8.0").join("\n").include?("edited by hand")
+end
+
+test "a hand-edited MySQL ci.yml is compared with the MySQL form of its own database" do
+  edited = OLD_CI["v0.6.1-mysql"].sub("mysql:8.0", "mysql:8.4")
+  said = update_ci(edited, "0.7.0").join("\n")
+  assert_includes File.read(CI), "test --compiled\n"
+  assert_includes said, "+          DATABASE_URL: \"mysql://root:cybertrain@127.0.0.1:3306/shop_test?ssl_mode=disabled\""
+end
+
+test "a ci.yml that runs the tests its own way is left alone, with a warning" do
+  text = "steps:\n  - uses: o/cybertrain/.github/actions/setup-cybertrain@v0.6.1\n  - run: ./ci/test.sh\n"
+  said = update_ci(text, "0.7.0").join("\n")
+  assert_equal text.sub("0.6.1", "0.7.0"), File.read(CI)
+  assert_includes said, "warning: `cybertrain test` runs under CRuby since 0.7.0"
+  assert_includes said, "`cybertrain test --compiled`"
+end
+
+test "a release before the two stages leaves ci.yml in one" do
+  said = update_ci(OLD_CI["v0.6.1-sqlite"], "0.6.2").join("\n")
+  assert_equal OLD_CI["v0.6.1-sqlite"].sub("@v0.6.1", "@v0.6.2"), File.read(CI)
+  refute said.include?("stage")
+end
+
+test "no ci.yml: nothing to say of it" do
+  app(git_dep("v0.6.1"), "0.6.1")
+  runner = CliUpdateStubRunner.new
+  assert_equal 0, Update.run(".", ["--skip-test"], "0.7.0", runner)
+  assert_equal ["update  spin.toml", "update  spin.lock", ""], runner.said[0, 3]
+  refute File.exist?(CI)
 end
 
 test "an index dependency names the release, a range included" do
@@ -292,12 +376,14 @@ end
 
 # cybertrain VERSION's package as spin keeps it vendored: its command, and
 # a CLI with (or without) the `test` command.
-def release_package(version, with_test)
+def release_package(version, with_test, with_compiled = false)
   dir = "vendor/packages/cybertrain-#{version}"
   Cybertrain::CLI::Templates.mkdir_p("#{dir}/exe")
   Cybertrain::CLI::Templates.mkdir_p("#{dir}/cybertrain")
   File.write("#{dir}/exe/cybertrain", "#!/usr/bin/env ruby\n")
-  File.write("#{dir}/cybertrain/cli.rb", with_test ? "      when \"test\" then 0\n" : "      when \"db\" then 0\n")
+  text = with_test ? "      when \"test\" then 0\n" : "      when \"db\" then 0\n"
+  text += "        cybertrain test [--compiled] [FILE|DIR ...]\n" if with_compiled
+  File.write("#{dir}/cybertrain/cli.rb", text)
   dir
 end
 
@@ -316,6 +402,15 @@ test "VERSION another release: relock, then the tests run by that release's comm
   assert_includes said, "updated to cybertrain 1.4.0 from 1.2.3"
   assert_includes said, "this cybertrain command (1.3.0) refuses the application now"
   assert_includes said, "gem install cybertrain -v 1.4.0"
+end
+
+test "VERSION another release whose command has --compiled: its tests run compiled" do
+  app(git_dep("v1.2.3"), "1.2.3")
+  package = "./" + release_package("1.4.0", true, true)
+  runner = CliUpdateStubRunner.new
+  runner.relock_to(lock_table("cybertrain", "1.4.0"))
+  assert_equal 0, Update.run(".", ["1.4.0"], "1.3.0", runner)
+  assert_equal ["ready", "spin lock", "release #{package} test --compiled"], runner.steps
 end
 
 test "VERSION another release: failing tests, a command without test, no package" do

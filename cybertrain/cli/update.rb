@@ -3,9 +3,11 @@
 # of the framework, the one release the command works with (D89), or to the
 # release VERSION names. It edits the
 # files that name the release (spin.toml, spin.lock, and the Dockerfile and
-# .github/workflows/ci.yml `cybertrain new` wrote), then relocks, generates
-# and runs the application's tests with the new framework and this
-# command's Spinel; --skip-test stops after the edits. For a VERSION other
+# .github/workflows/ci.yml `cybertrain new` wrote; ci.yml also gets its two
+# stages, CiMigration), then relocks, generates
+# and runs the application's tests, compiled, with the new framework and this
+# command's Spinel (a new release is the moment to find what it no longer
+# compiles, D228); --skip-test stops after the edits. For a VERSION other
 # than the command's, the tests run under that release's own command, the
 # exe/cybertrain of the framework package the relock fetched (D116). Plain
 # Ruby: runs
@@ -14,12 +16,15 @@ require "cybertrain/shell"
 require "cybertrain/cli/build"
 require "cybertrain/cli/framework_version"
 require "cybertrain/cli/test_command"
+require "cybertrain/cli/ci_migration"
 
 module Cybertrain
   module CLI
     module Update
       USAGE = "usage: cybertrain update [VERSION] [--skip-test]"
       SKIP_TEST = "--skip-test"
+      # What comes before the release where a workflow names the action.
+      SETUP_ACTION = "setup-cybertrain@"
 
       # The spin.lock tables removed so that `spin lock` writes them again:
       # the framework, and the HTTP layer, the MySQL driver and the
@@ -44,11 +49,14 @@ module Cybertrain
       # What the edits found, for the steps after them.
       class Plan
         attr_reader :from, :index, :changed
+        # What to say of ci.yml beyond its name, "" for nothing.
+        attr_reader :ci_note
 
-        def initialize(from, index, changed)
+        def initialize(from, index, changed, ci_note)
           @from = from
           @index = index
           @changed = changed
+          @ci_note = ci_note
         end
       end
 
@@ -89,6 +97,7 @@ module Cybertrain
           end
         end
         plan.changed.each { |path| runner.say("update  #{path}") }
+        runner.say(plan.ci_note) unless plan.ci_note == ""
         if skip_test
           runner.say("")
           runner.say(next_steps(plan.index, target, own))
@@ -132,7 +141,7 @@ module Cybertrain
           return 1
         end
         runner.say("running the tests with cybertrain #{target}'s command (#{package}/exe/cybertrain)")
-        unless runner.run_release(root, package, "test")
+        unless runner.run_release(root, package, compiled_option?(package) ? "test --compiled" : "test")
           runner.say("the tests with cybertrain #{target} did not pass")
           return 1
         end
@@ -146,6 +155,12 @@ module Cybertrain
       # later): its CLI dispatches on the word.
       def self.test_command?(package)
         File.read("#{package}/cybertrain/cli.rb").include?("when \"test\"")
+      end
+
+      # Whether that `test` compiles only when told to (0.7.0 and later):
+      # its usage names the option.
+      def self.compiled_option?(package)
+        File.read("#{package}/cybertrain/cli.rb").include?("cybertrain test [--compiled]")
       end
 
       # After moving to another release: this command refuses the
@@ -167,7 +182,7 @@ module Cybertrain
         runner.run_step(root, "spin lock")
       end
 
-      # Relock, then `cybertrain test`'s steps (gen, the compile with this
+      # Relock, then `cybertrain test --compiled`'s steps (gen, the compile with this
       # command's Spinel, the run). An index dependency first refreshes
       # spin's copy of the index, which only `spin search` updates.
       def self.steps(root, own, plan, runner)
@@ -178,7 +193,7 @@ module Cybertrain
           runner.say(problem)
           return 1
         end
-        code = TestCommand.run(root, Array.new(0) { "" }, runner)
+        code = TestCommand.run(root, [TestCommand::COMPILED_FLAG], runner)
         runner.say("") if code == 0
         runner.say(after_tests(plan.from, own)) if code == 0
         code
@@ -194,7 +209,7 @@ module Cybertrain
 
         text = +"next:\n"
         text << "  cybertrain spin search cybertrain   # refreshes spin's copy of the index\n" if index
-        text << "  cybertrain spin lock\n  cybertrain test\n  cybertrain db migrate\n"
+        text << "  cybertrain spin lock\n  cybertrain test --compiled\n  cybertrain db migrate\n"
         text << "  # then the steps of docs/guide/upgrading.md from \"Run the generators again\""
         text
       end
@@ -242,10 +257,10 @@ module Cybertrain
         docker = "#{root}/Dockerfile"
         gem = "gem install cybertrain -v "
         changed << "Dockerfile" if rewrite(docker, after_word(file_text(docker), gem, "", target))
-        ci = ".github/workflows/ci.yml"
-        workflow = "#{root}/#{ci}"
-        changed << ci if rewrite(workflow, after_word(file_text(workflow), "setup-cybertrain@", "v", target))
-        Plan.new(from, !git, changed)
+        workflow = "#{root}/#{CiMigration::PATH}"
+        ci = CiMigration.run(file_text(workflow), from, target, Build.app_name(root))
+        changed << CiMigration::PATH if rewrite(workflow, after_word(ci.workflow, SETUP_ACTION, "v", target))
+        Plan.new(from, !git, changed, ci.note)
       end
 
       # The release the application is on as FrameworkVersion.problem reads

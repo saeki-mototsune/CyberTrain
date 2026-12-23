@@ -172,7 +172,7 @@ RUBY
 upgrade04_backstop() {
   upgrade04_confirmable_copy backstop
   step "the one test, every diff but the sessions controller's applied"
-  out=$(cybertrain test test/integration/unconfirmed_backstop_test.rb 2>&1) || { printf '%s\n' "$out" | tail -n 40 >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
+  out=$(cybertrain test --compiled test/integration/unconfirmed_backstop_test.rb 2>&1) || { printf '%s\n' "$out" | tail -n 40 >&2; fail "an unconfirmed account signed in through 0.4's sessions controller"; }
   expect_contains "test/integration/unconfirmed_backstop_test.rb" "1 test, 5 assertions, 0 failures" "$out"
 }
 

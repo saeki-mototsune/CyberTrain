@@ -94,7 +94,7 @@ class CliToolBinaryStubRunner < Cybertrain::CLI::Build::Runner
   end
 end
 
-# `cybertrain test`'s runner with the same stand-ins: the steps are recorded
+# `cybertrain test --compiled`'s runner with the same stand-ins: the steps are recorded
 # (a build of gen writes its binary), the test program is never stale and
 # its run is a step. The freshness check is the real one.
 class StubTestRunner < Cybertrain::CLI::TestCommand::Runner
@@ -561,7 +561,7 @@ def build_test_server_steps
   out << runner.steps.join(", ")
   File.delete("#{APP}/build/bin/shop")
   tests = StubTestRunner.new
-  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, tests)
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], tests)
   out << tests.steps.join(", ")
   runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_server(APP, "shop", "", runner)
@@ -584,7 +584,7 @@ test "build, test and server after db migrate run gen as it is, until a file gen
   # `cybertrain build` embeds and restores with the one binary: the first
   # step wrote gen/views.rb, and the second ran gen all the same.
   build_steps = "fresh? gen, ./build/bin/gen --embed-views, spin build shop, fresh? gen, ./build/bin/gen"
-  test_steps = "./build/bin/gen, tests"
+  test_steps = "./build/bin/gen, tests, say #{Cybertrain::CLI::TestCommand::RAN}"
   server_steps = "fresh? gen, ./build/bin/gen, spin build shop -- --incremental, spin run shop"
   assert_equal [build_steps, test_steps, server_steps], build_test_server_steps
 
@@ -597,8 +597,8 @@ test "build, test and server after db migrate run gen as it is, until a file gen
 
   touch_later("#{APP}/db/schema.rb")
   tests = StubTestRunner.new
-  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, tests)
-  assert_equal ["SPIN_DEBUG=1 spin build gen", "./build/bin/gen", "tests"], tests.steps
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], tests)
+  assert_equal ["SPIN_DEBUG=1 spin build gen", "./build/bin/gen", "tests", "say #{Cybertrain::CLI::TestCommand::RAN}"], tests.steps
   touch_later("#{APP}/bin/gen.rb")
   runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_server(APP, "shop", "4000", runner)

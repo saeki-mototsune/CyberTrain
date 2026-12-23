@@ -179,13 +179,18 @@ from there, from `cybertrain new` to `cybertrain build`.
   `dist/` (the binary, `public/`, `storage/`, `tmp/`).
 - `cybertrain console` opens IRB over the application, run by Fluxpinel
   ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
-- `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` generates, compiles
-  every test under `test/` into one program (again only when something
-  changed) and runs it, keeping the tests the arguments name (see
+- `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+  generates and runs every test under `test/` as one program, keeping the
+  tests the arguments name: under CRuby, without Spinel, or with
+  `--compiled` compiled as a release is (again only when something
+  changed), the run that says a change is done (see
   [Testing an app](testing.md#running-the-tests)).
+- `cybertrain check` says whether `spin.lock` and `gen/` are current, without
+  Spinel and without writing a file; it exits 1 when one is stale
+  ([Continuous integration](testing.md#continuous-integration)).
 - `cybertrain update [VERSION] [--skip-test]` moves the application to this
   command's release: it edits `spin.toml`, `spin.lock`, the `Dockerfile`
-  and the CI workflow, then relocks and runs the tests; `--skip-test` makes
+  and the CI workflow, then relocks and runs the tests, compiled; `--skip-test` makes
   the edits only; `VERSION` names another release to move to
   ([Upgrading](upgrading.md#change-the-version)).
 - `cybertrain importmap pin NAME[@VERSION] [--download]` pins the npm package
@@ -209,13 +214,13 @@ from there, from `cybertrain new` to `cybertrain build`.
 - `cybertrain version` prints the version; `cybertrain help` prints this
   list.
 
-`generate`, `db`, `server`, `build`, `test` and `update` run inside an application;
+`generate`, `db`, `server`, `build`, `test`, `check` and `update` run inside an application;
 NAME is the `[package] name` in its `spin.toml`.
 
 ## How Spinel is installed
 
-Every command that runs `spin` (`new`, `db`, `server`, `build`, `test`,
-`update`, `spin`) first makes sure a Spinel of the release in
+Every command that runs `spin` (`new`, `db`, `server`, `build`,
+`test --compiled`, `update`, `spin`) first makes sure a Spinel of the release in
 `Cybertrain::SPINEL_TAG` is available. A `spinel` on `PATH` (with a `spin`) whose `spinel --version` reports that
 release is used as it is; otherwise the copy `cybertrain` keeps under
 `~/.cybertrain/spinel/<SPINEL_TAG>/`; otherwise `cybertrain` builds that

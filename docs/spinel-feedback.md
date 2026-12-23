@@ -4,8 +4,8 @@ This document is the one record of what Spinel does that CyberTrain has had
 to know about, and of where each behaviour stands: what happens, the
 program that shows it, what is asked of Spinel, where it stands upstream
 and in the pin, and whether it is closed. Each behaviour is an item whose
-identifier never changes: a digit (1 to 7), a letter (A to BG so far; the
-next is BH) or, for a behaviour first written as a rule of spikes/NOTES.md
+identifier never changes: a digit (1 to 7), a letter (A to BI so far; the
+next is BJ) or, for a behaviour first written as a rule of spikes/NOTES.md
 and never lettered, "rule N". "Item register" lists them all.
 
 [spikes/](../spikes/README.md) is the other half and does not say where a
@@ -213,6 +213,8 @@ States:
 | BE | bug | 2 | open: spikes/rechecks/2026.12.21.20492/be_instance_exec_ivar.rb, run: an instance variable in a stored block run with `instance_exec` reads nil, without an error, where a method or a reader called in the block reaches the receiver. Not reported upstream. Blocks take their receiver as an argument (rule 2) |  |
 | BF | bug | 128 | open: spikes/rechecks/differing/super_into_extended_method.rb, run on the pin: a class method that calls `super` into an extended module's method runs it for the superclass when it is called on a subclass. Not reported. A generated STI subclass defines its own `create`, `create!` and `from_row` (design.md D222) |  |
 | BG | bug | 129 | open: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run on the pin: type inference runs all of its 128 rounds, with a warning, over a parameter whose default is `{}`, when its method writes values of two types into it, under Symbol keys or under String keys, and hands it to a method also given a Hash with keys of two types: `infer_param_hash_value` narrows the parameter and `join_container_alias_groups` widens it again, every round. Not reported upstream. `Notifications.instrument` writes through a method of its own (rule 129) |  |
+| BH | cost |  | fixed upstream, not in the pin, no workaround: on 2026.12.22.1 the walks that follow an Array or Hash back to its literals (`container_literals`, src/analyze_pass.c) take about a third of a large program's analysis. matz/spinel#17744 and #17749, both 2026-12-23, keep more of their answers; with master 364cf7a41 the analysis of examples/blog's test program takes 302 s where the pin takes 465 s. Measured, with no reduced program |  |
+| BI | bug |  | open: spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb, run on 2026.12.22.1 and on matz/spinel master 364cf7a41: a Hash literal whose only value is a call on an undefined constant is refused as "unsupported hash literal (key/value type)", without the constant's name. Not reported upstream. No rule: the program is wrong either way, and the framework has no such literal |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -4040,4 +4042,51 @@ it, nor examples/blog. Both functions are the same on matz/spinel master
   exception into the payload through `Notifications.record_exception`
   (cybertrain/notifications.rb; rule 129). With the writes in a method of
   their own the program above settles in 6 rounds.
+- Status: open (run). Not reported upstream.
+
+### BH. Following containers to their literals takes a third of a large program's analysis
+
+Found on 2026-12-23, from issue #519 (Daicho: about 21 minutes of analysis
+for its test program, on 2026.12.14.16721). The program measured is
+examples/blog's test bundle, `spinel gen/tests.rb $(spin flags) -I gen/test
+-I test -c` with `SP_TIMING=1 SPINEL_NO_CACHE=1`, on Linux x86_64 (gcc
+13.3.0, 4 cores), one run each, the three builds running at the same time:
+
+| CyberTrain | Spinel | analysis | of it, `infer_param_types` |
+| --- | --- | --: | --: |
+| 0.6.0, with its own examples/blog | 2026.12.14.16721 | 334 s | 36 s in 50 calls |
+| 0.6.1 | 2026.12.22.1 (its pin) | 465 s | 133 s in 60 calls |
+| 0.6.1 | matz/spinel master 364cf7a41 | 302 s | 45 s in 63 calls |
+
+A build of 2026.12.22.1 that counts the walks, on the same application with
+one test file: the outermost asks of `container_literals` took 127 s of the
+385 s of analysis, in 27 million steps. They came back to the same few
+expressions about 100 times each, and a single ask walked up to 57,000
+steps: an answer was kept under the depth and the hand-on levels it was
+reached at, so the same local was walked again for each pair. One line of
+Spinel's own json package (packages/json/json.rb:329) took 32 s of it.
+
+- What fixes it upstream: matz/spinel#17744 keeps an answer across depths
+  and levels where neither limit cut the walk, and #17749 keeps the widen
+  walks' answers inside a cycle. Neither is in the pin.
+- What it says about splitting a test program: with one test file instead
+  of 24 the analysis took 385 s, against 465 s for all of them (not run
+  side by side). Most of it is the application and the framework, which
+  every part of a split program would analyse again.
+- Status: fixed upstream (run), not in the pin. The program master writes
+  was not compiled or run here.
+
+### BI. A Hash literal with an undefined class as its value is refused without the class's name
+
+Reported on 2026-12-22 in issue #519: a test file built without the model it
+names stopped at `{ 0 => Organization.new }`.
+
+- spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb is
+  refused with `unsupported hash literal (key/value type): node 3
+  (HashNode)`. The value's type is unknown because the constant is, and the
+  message says only that the literal has no type.
+- `[Missing.new]` and a plain `Missing.new` compile, and raise
+  `uninitialized constant Missing (NameError)` when they run, as CRuby does.
+- What would help: the constant's name in the message, or the same NameError
+  at run time.
 - Status: open (run). Not reported upstream.

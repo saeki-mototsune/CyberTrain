@@ -974,7 +974,7 @@ git push
 `cybertrain update` points the `ref` in `spin.toml` at the new tag
 (`"vX.Y.Z"`), removes the framework's tables from `spin.lock` and relocks
 (`spin lock` alone keeps the commit it has locked), then runs the tests as
-`cybertrain test` does, which generates first: the generated code may
+`cybertrain test --compiled` does, which generates first: the generated code may
 change with the framework. Then, on the server, as the `notes` user,
 install the same version of the CLI:
 `gem install --user-install cybertrain -v X.Y.Z`. The deploy stops when the

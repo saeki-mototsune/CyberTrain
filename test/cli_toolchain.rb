@@ -266,8 +266,8 @@ test "doctor's fiddle line: the ruby on PATH loads fiddle, and the exit code doe
   stand_in_ruby("withfiddle", 0)
   assert Toolchain.fiddle_ok?
   ENV["PATH"] = ORIGINAL_PATH
-  assert_equal "the fiddle library loads (the CRuby preview needs it)", Toolchain.fiddle_detail(true)
-  assert_equal "ruby cannot load fiddle: cybertrain server runs the compiled loop only", Toolchain.fiddle_detail(false)
+  assert_equal "the fiddle library loads (cybertrain test and the CRuby preview need it)", Toolchain.fiddle_detail(true)
+  assert_equal "ruby cannot load fiddle: #{Toolchain::NO_CRUBY_RUNS}", Toolchain.fiddle_detail(false)
   # A ruby first on PATH that fails, as one without fiddle fails its require.
   stand_in_ruby("nofiddle", 1)
   refute Toolchain.fiddle_ok?
@@ -293,10 +293,10 @@ test "doctor's fiddle line says when there is no ruby on PATH at all" do
   mkdir_p("noruby")
   ENV["PATH"] = here("noruby")
   refute Toolchain.fiddle_ok?
-  assert_equal "no ruby on PATH: cybertrain server runs the compiled loop only", Toolchain.fiddle_detail(false)
+  assert_equal "no ruby on PATH: #{Toolchain::NO_CRUBY_RUNS}", Toolchain.fiddle_detail(false)
   stand_in_ruby("nofiddle2", 1)
   refute Toolchain.fiddle_ok?
-  assert_equal "ruby cannot load fiddle: cybertrain server runs the compiled loop only", Toolchain.fiddle_detail(false)
+  assert_equal "ruby cannot load fiddle: #{Toolchain::NO_CRUBY_RUNS}", Toolchain.fiddle_detail(false)
   ENV["PATH"] = ORIGINAL_PATH
 end
 

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
+source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
 ---
 # 升级
 
@@ -13,13 +13,13 @@ source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
 ```shell 终端 — 应用目录
 git status --short
 cybertrain version
-cybertrain test
+cybertrain test --compiled
 ```
 
 <!-- list: points -->
 - `git status --short` 什么也不打印：一切都已提交，这样后面每个步骤都会显示为各自的差异。
 - `cybertrain version` 打印命令的版本。应用的版本是 `spin.lock` 中 `[lock.cybertrain]` 下的 `version`。两者相同，否则 `cybertrain test` 会停下。
-- `cybertrain test` 通过。现在失败的测试要先在旧版本上修好：之后你就分不清它和升级造成的失败了。
+- `cybertrain test --compiled` 通过（如果该版本的命令还没有这个选项，`cybertrain test` 本身就会编译）。现在失败的测试要先在旧版本上修好：之后你就分不清它和升级造成的失败了。
 - 生产环境有今天的备份（[运维：备份、VACUUM、健康检查](background-and-operations.md#operations-backups-vacuum-health-check)）。某个版本可能会改变数据库中存储的内容。
 
 在改动任何东西之前，先阅读目标版本的说明。跳过若干版本的应用，要按从旧到新的顺序阅读中间每个版本的说明。
@@ -47,9 +47,9 @@ cybertrain setup
 cybertrain update
 ```
 
-它为每个改动的文件打印 `update` 和路径，然后运行 `cybertrain spin lock`，并像 `cybertrain test` 那样运行测试：gen、用新框架和新 Spinel 编译、运行。加上 `--skip-test` 时只做修改，重新锁定和测试由你自己运行；在一次中途停下的运行之后再运行，会从重新锁定处继续。路径依赖，以及所在发布版本比命令更新的应用，会在改动任何文件之前被拒绝。指向分支的 git `ref` 会保留不变，只重新锁定：如果该分支不在新发布版本上，请先把它改成新标签。本节其余部分说明它做了什么，供手动操作时参考。
+它为每个改动的文件打印 `update` 和路径，然后运行 `cybertrain spin lock`，并像 `cybertrain test --compiled` 那样运行测试，因为代码正是在换到新版本时可能不再能编译：gen、用新框架和新 Spinel 编译、运行。加上 `--skip-test` 时只做修改，重新锁定和测试由你自己运行；在一次中途停下的运行之后再运行，会从重新锁定处继续。路径依赖，以及所在发布版本比命令更新的应用，会在改动任何文件之前被拒绝。指向分支的 git `ref` 会保留不变，只重新锁定：如果该分支不在新发布版本上，请先把它改成新标签。本节其余部分说明它做了什么，供手动操作时参考。
 
-`cybertrain update VERSION`（`X.Y.Z` 或 `vX.Y.Z`）会把应用迁移到指定的发布版本，旧版本也可以，并把指向分支的 `ref` 固定为该版本的标签。指定的版本与命令不同时，重新锁定之后的测试由该版本自己的命令运行，即用 `ruby` 运行 spin 取得的框架包中的 `exe/cybertrain`：它会安装自己的 Spinel，并像它的 `cybertrain test` 那样生成、编译并运行测试（适用于有该命令的 0.4.2 及以后的版本）。之后本命令会拒绝该应用，请用 `gem install cybertrain -v VERSION` 安装新版本的命令。RubyGems 会运行已安装的最新版本的命令，所以迁移到旧版本之后，请在每条命令前指定版本，如 `cybertrain _VERSION_ db migrate`，或者卸载较新的版本。
+`cybertrain update VERSION`（`X.Y.Z` 或 `vX.Y.Z`）会把应用迁移到指定的发布版本，旧版本也可以，并把指向分支的 `ref` 固定为该版本的标签。指定的版本与命令不同时，重新锁定之后的测试由该版本自己的命令运行，即用 `ruby` 运行 spin 取得的框架包中的 `exe/cybertrain`：它会安装自己的 Spinel，并像它的 `cybertrain test` 的编译运行那样生成、编译并运行测试（适用于有该命令的 0.4.2 及以后的版本）。之后本命令会拒绝该应用，请用 `gem install cybertrain -v VERSION` 安装新版本的命令。RubyGems 会运行已安装的最新版本的命令，所以迁移到旧版本之后，请在每条命令前指定版本，如 `cybertrain _VERSION_ db migrate`，或者卸载较新的版本。
 
 `cybertrain` 命令会拒绝框架版本与自己不同的应用（[把应用迁移到新版本](install.md#moving-an-app-to-a-new-release)）。所以应用要在两个文件中跟上命令：
 
@@ -67,7 +67,7 @@ cybertrain spin lock
 
 <!-- list: points -->
 - `Dockerfile`：`gem install cybertrain -v X.Y.Z`。镜像用这个命令构建，版本与锁定的不一致时，其中的 `cybertrain build` 会停下。
-- `.github/workflows/ci.yml`：`setup-cybertrain@` 后面的标签（[持续集成](testing.md#continuous-integration)）。
+- `.github/workflows/ci.yml`：`setup-cybertrain@` 后面的标签（[持续集成](testing.md#continuous-integration)）。`cybertrain update` 还会把还不是两个阶段的旧文件改成两个阶段（[各版本说明](#notes-by-version)）。
 
 在命令与 `spin.lock` 一致之前，`server`、`build`、`db`、`test` 和 `generate` 会在运行 spin 或写出文件之前停下，退出状态为 1，并显示“`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`”。`cybertrain spin ...` 从不做这项检查。
 
@@ -118,11 +118,11 @@ cybertrain db status
 ## 运行测试
 
 ```shell 终端 — 应用目录
-cybertrain test
+cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test` 针对新框架编译测试并通过。`cybertrain build` 编译生产环境运行的二进制文件 `dist/<app>`，其中嵌入了视图。新版本要求的设置如果缺失，这个二进制文件会在启动时停下，并给出指明该设置的消息，所以部署之前要按生产环境的方式启动它一次（[生产预演](../deploy.en.md#2-6-a-production-rehearsal)）。
+`cybertrain test --compiled` 针对新框架编译测试并通过。修复失败的测试时，`cybertrain test` 用 CRuby 在几秒内运行它们；但它不会显示哪些代码不再能编译。`cybertrain build` 编译生产环境运行的二进制文件 `dist/<app>`，其中嵌入了视图。新版本要求的设置如果缺失，这个二进制文件会在启动时停下，并给出指明该设置的消息，所以部署之前要按生产环境的方式启动它一次（[生产预演](../deploy.en.md#2-6-a-production-rehearsal)）。
 
 然后提交各步骤改动的所有内容：`spin.toml`、`spin.lock`、`gen/`、`db/`、生成器的文件以及你自己的修改。
 
@@ -157,6 +157,17 @@ cybertrain build
 ## 各版本说明
 
 这一节之后的各节，按从新到旧的顺序，记录每个版本在流程之外要求的事情。每一节以它前后两个版本命名，内部按主题划分。版本说明只写在这里：各主题的指南描述框架现在的样子，上面的流程不提任何具体版本。
+
+## 从 0.6 到 0.7
+
+### 从 0.6.1：测试
+
+- **`cybertrain test` 用 CRuby 运行，不编译任何东西。** 以前那种由 Spinel 编译的运行现在是 `cybertrain test --compiled`：参数、输出、退出状态和二进制文件的复用都不变。两者都以一行说明测试是怎样运行的结尾。在 CRuby 下通过，并不说明应用能够编译（[CRuby 运行发现不了的问题](testing.md#what-the-cruby-run-does-not-find)）。
+- **修改每个依赖 `cybertrain test` 进行编译的脚本**：部署脚本、pre-push 钩子、GitHub 之外的 CI、Rake 任务。在那里改写为 `cybertrain test --compiled`。不用 `cybertrain update` 而手动迁移到 0.7.0 的应用会保留旧的 `.github/workflows/ci.yml`，其中的 `cybertrain test` 从此会在**不编译任何东西的情况下**通过：请加上 `--compiled`，或运行 `cybertrain update`。
+- `cybertrain update` 把 `.github/workflows/ci.yml` 改成两个阶段：每个拉取请求上不需要 Spinel，用 CRuby 运行测试；每次推送到 `main`，以及在带有标签 `ci:compiled` 的拉取请求上，编译后运行（[持续集成](testing.md#continuous-integration)）。与 `cybertrain new` 写出的内容一致的文件会被替换。在你编辑过的文件中，它给 `cybertrain test` 那一行加上 `--compiled`，使其继续测试原来测试的内容，并输出改成两个阶段的差异：用 `patch -p1` 应用，或从中复制。找不到这样一行的文件保持不变，并给出警告。
+- 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
+- 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新。
+- CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
 
 ## 从 0.6.0 到 0.6.1
 

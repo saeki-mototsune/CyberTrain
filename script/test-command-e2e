@@ -5,7 +5,7 @@
 # test/fixtures/test_app.expected/<variant>.out and its exit status with
 # the variant's:
 #
-#   all        cybertrain test, with CYBERTRAIN_ENV=development and
+#   all        cybertrain test --compiled, with CYBERTRAIN_ENV=development and
 #              CYBERTRAIN_DATABASE=tmp/other.sqlite3 exported: the bundle
 #              uses storage/test.sqlite3 all the same, and the development
 #              database and the exported file keep their bytes (plan
@@ -32,6 +32,11 @@
 #              new_client): gen's refusal naming both, no compile        1
 #   refused    test_app_extra/refused_test.rb added (the rewrite refuses
 #              it): gen exits 0, its path:line, no compile                1
+#
+# Every variant but `args` runs both ways: first under CRuby (`cybertrain
+# test`, the default), with no Spinel to be had (without_spinel), then
+# compiled (--compiled, which the table leaves out from `file` on). The two
+# must print the same but for the last line, which says how the tests ran.
 #
 # First the committed gen/ is checked (`spin run gen -- --check`). The
 # runs between the first and `failing` reuse the first compile's
@@ -85,19 +90,37 @@ grep -q "path = \"$ROOT\"" "$APP/spin.toml" || fail "spin.toml was not pointed a
 mkdir -p "$APP/tmp" "$APP/storage"
 
 # The committed gen/ (gen/tests.rb and gen/test/** included) is what gen
-# writes. This builds bin/gen in the mode `cybertrain test` builds it in
-# (SPIN_DEBUG=1), which `cybertrain test` then reuses.
+# writes. This builds bin/gen in the mode `cybertrain test --compiled` builds it in
+# (SPIN_DEBUG=1), which `cybertrain test --compiled` then reuses.
 (cd "$APP" && SPIN_DEBUG=1 cybertrain spin run gen -- --check) > "$WORK/gen-check.log" 2>&1 ||
   { tail -n 40 "$WORK/gen-check.log" >&2; fail "test/fixtures/test_app/gen/ is stale: run spin run gen in it"; }
 
-# `run_variant NAME STATUS ARGS...`: cybertrain test ARGS in the app; its
-# stdout against NAME.out, its status against STATUS. The environment of
+# `run_variant NAME STATUS ARGS...`: cybertrain test ARGS in the app, under
+# CRuby and compiled; its stdout against NAME.out, its status against STATUS. The environment of
 # the call is the caller's (`VAR=x run_variant ...` exports VAR to it).
 run_variant() {
   local name=$1 want=$2
   shift 2
-  check_run "$name" "$want" cybertrain test "$@"
+  check_cruby "$name" "$want" "$@"
+  check_run "$name" "$want" cybertrain test --compiled "$@"
 }
+
+# `check_cruby NAME STATUS ARGS...`: cybertrain test ARGS without Spinel; its
+# status, kept in NAME.cruby with its stdout, which {check_run} compares.
+check_cruby() {
+  local name=$1 want=$2 got=0
+  shift 2
+  (cd "$APP" && without_spinel cybertrain test "$@") > "$WORK/$name.cruby" 2> "$WORK/$name.cruby.err" || got=$?
+  if [ "$got" != "$want" ]; then
+    cat "$WORK/$name.cruby" >&2
+    tail -n 40 "$WORK/$name.cruby.err" >&2
+    fail "$name under CRuby: exit status $got, expected $want"
+  fi
+}
+
+# The last line of each kind of run (TestCommand::RAN, CrubyTest::RAN).
+RAN_COMPILED='ran compiled (build/test/tests)'
+RAN_CRUBY='ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`'
 
 # `check_run NAME STATUS COMMAND...`: as run_variant, for any command run
 # in the app.
@@ -118,6 +141,10 @@ check_run() {
     step "wrote test/fixtures/test_app.expected/$name.out"
   elif ! diff -u "$EXPECTED/$name.out" "$WORK/$name.out" >&2; then
     fail "$name: output differs from test/fixtures/test_app.expected/$name.out (the diff is above)"
+  fi
+  if [ -f "$WORK/$name.cruby" ]; then
+    awk -v from="$RAN_COMPILED" -v to="$RAN_CRUBY" '{ print ($0 == from ? to : $0) }' "$WORK/$name.out" > "$WORK/$name.want"
+    diff -u "$WORK/$name.want" "$WORK/$name.cruby" >&2 || fail "$name: the CRuby run printed something else than the compiled one"
   fi
   step "$name ok (exit $got)"
 }

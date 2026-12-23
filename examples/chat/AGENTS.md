@@ -26,8 +26,9 @@ instead of guessing.
 ```sh
 cybertrain generate scaffold post title:string body:text  # also: authentication, attachment, job, component, helper
 cybertrain db migrate                       # regenerate gen/, apply db/migrate, regenerate (rewrites db/schema.rb)
-cybertrain test                             # every test, compiled into one program
+cybertrain test                             # every test under CRuby: seconds, nothing compiled
 cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text
+cybertrain test --compiled                  # the same tests compiled by Spinel, as a release is (slow)
 SPIN_DEBUG=1 cybertrain spin run gen        # regenerate gen/ after editing routes, models, controllers or locales
 SPIN_DEBUG=1 cybertrain spin run gen -- --check  # gen/ is current and every view helper has its require line
 cybertrain build                            # the release binary in dist/ (slow: a minute or more)
@@ -35,14 +36,16 @@ cybertrain server                           # development server on http://127.0
 cybertrain help                             # every command and option
 ```
 
-Compiling is slow (tens of seconds to minutes). Make a batch of
-edits, then compile; run one test file while iterating and the
-whole suite before you finish.
+Compiling is slow (tens of seconds to minutes). While you work, run
+`cybertrain test`, which compiles nothing; run the compiled tests
+once, before you finish.
 
 ## Before you call a change done
 
-1. `cybertrain test` passes. Add or update tests under `test/` for
-   the behaviour you changed.
+1. `cybertrain test --compiled` passes. Add or update tests under
+   `test/` for the behaviour you changed. `cybertrain test` alone is
+   not enough: it runs under CRuby, which accepts types, methods and
+   syntax that Spinel rejects, and its last line says so.
 2. `SPIN_DEBUG=1 cybertrain spin run gen -- --check` passes, and `gen/` is
    committed along with the change that produced it.
 3. `cybertrain build` succeeds when the change touches
