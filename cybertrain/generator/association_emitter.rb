@@ -427,7 +427,7 @@ module Cybertrain
           src << "        records[i].#{plan.name}_preload!(index[#{key_expr(plan, "records[i].#{fk}")}])\n"
         else
           # The index is by Integer, so "1x" finds the parent of "1": such a
-          # record is left to its reader.
+          # record is left to its reader, which asks the database.
           found = "parent_#{plan.name}"
           src << "        raw = records[i].#{fk}\n"
           src << "        #{found} = index[#{key_expr(plan, "raw")}]\n"

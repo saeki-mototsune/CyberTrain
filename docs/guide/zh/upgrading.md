@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
+source_sha256: b4b70a3c8b7fbe714cc1bc185df89220a7bc390cc5301ca3525f9e6755959011
 ---
 # 升级
 
@@ -168,6 +168,15 @@ cybertrain build
 - 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
 - 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
+
+### 从 0.6.1：模型与数据库
+
+现在每个 `belongs_to` 都有写方法 `comment.article = article`（[声明关联](associations.md#declaring-associations)）。在 0.6.1 中只有多态 `belongs_to` 才有。运行 `spin run gen` 之后需要检查：
+
+1. 以关联名传给 `new`、`create`、`update` 或 `assign_attributes` 的记录（`Comment.new(article: article)`）以前被忽略，现在会设置外键。nil 清空外键，其他模型的记录会抛出 `ArgumentError`。请在 app/、lib/ 和 test/ 中搜索属性里的关联名，去掉不应改变外键的那些。
+2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
+3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
+4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
 
 ## 从 0.6.0 到 0.6.1
 

@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 70de44b86fe2b2802b4602221f0e5cfa480afefa19b18121797bf9b956786547
+source_sha256: 0ba1f17acc96cf2329c26fe9399c64cb3cbe6150b21166076041dc48fef5f6f4
 ---
 # Associations et héritage
 
@@ -53,8 +53,9 @@ end
   l’enregistre pas, et un parent non enregistré a l’id 0, qu’`optional: true`
   laisse passer jusqu’à la ligne. Dans les attributs
   d’une requête, un texte sous `article` est ignoré&nbsp;; permettez
-  `article_id`. Un `def article=` dans le fichier du modèle remplace celui qui
-  est généré (`docs/design.md` D230).
+  `article_id`. Les conditions prennent la clé&nbsp;:
+  `where(article_id: article.id)`, et non `where(article: article)`. Un
+  `def article=` dans le fichier du modèle remplace celui qui est généré (`docs/design.md` D230).
 - Un `belongs_to` déclaré sans `optional: true` rend l’enregistrement
   invalide tant que sa clé est nil, vide ou 0 («&nbsp;can't be blank&nbsp;»
   sur `article_id`, le `validates_foreign_key :article_id` généré), si bien

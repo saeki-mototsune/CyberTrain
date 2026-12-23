@@ -320,6 +320,27 @@ the framework as it is, and the procedure above names no release.
   cannot run the tests, for one when Ruby cannot load `fiddle`
   (`cybertrain doctor` says how to get it). `--compiled` does not need it.
 
+### From 0.6.1: models and the database
+
+Every `belongs_to` now has a writer, `comment.article = article`
+([Declaring associations](associations.md#declaring-associations)). 0.6.1 had one
+for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
+
+1. A record passed under an association's name to `new`, `create`, `update` or
+   `assign_attributes` (`Comment.new(article: article)`) was ignored and now
+   sets the key. nil clears it, and another model's record raises
+   `ArgumentError`. Search app/, lib/ and test/ for the associations' names in
+   attributes, and take out those that must not change the key.
+2. Your own `def article=` in the model's file still replaces the generated
+   one, and those four methods now call it, with nil too. Search app/models for
+   `def <association>=`, and check that each takes a record and nil.
+3. A `def article=` in a concern is now hidden by the generated writer. Move it
+   into the model's file.
+4. A required `belongs_to` whose key is a string column refuses the key `"0"`
+   with "can't be blank", as it did 0 in an integer column: `"0"` is the id of
+   no saved record. Give the row its parent's id, or declare the association
+   `optional: true`.
+
 ## From 0.6.0 to 0.6.1
 
 ### From 0.6.0: models and the database

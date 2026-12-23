@@ -216,6 +216,15 @@ test "includes answers a string key as the reader does, malformed ones too" do
   assert_equal "ann", none.sponsor.name
 end
 
+test "includes fills a string key's cache: the reader does not ask again" do
+  ann = user("ann")
+  c = Comment.create(article: article("one"), sponsor: ann)
+  loaded = Comment.where(id: c.id).includes(:sponsor).to_a[0]
+  User.where(id: ann.id).update_all(name: "renamed")
+  assert_equal "ann", loaded.sponsor.name
+  assert_equal "renamed", Comment.find(c.id).sponsor.name
+end
+
 test "an unsaved record on an optional association is saved as 0" do
   c = Comment.new(article: article("one"), author: User.new(name: "new"))
   assert c.save

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的关联：由外键或声明得到的 belongs_to、has_many、has_one，through 与多态关联，delegated type，includes，STI。"
-source_sha256: 70de44b86fe2b2802b4602221f0e5cfa480afefa19b18121797bf9b956786547
+source_sha256: 0ba1f17acc96cf2329c26fe9399c64cb3cbe6150b21166076041dc48fef5f6f4
 ---
 # 关联与继承
 
@@ -27,7 +27,7 @@ end
 - `has_many` 返回子记录的 relation，因此可以串联：`@article.comments.where(approved: true).count`、`@article.comments.find(params[:id])`。需要 Array 时加 `.to_a`；模板会把它当作 Array 迭代。
 - 与 Rails 一样可以写入 `has_many`：`@article.comments.build(body: "x")`、`create` 和 `create!` 从文章的键开始（对任何 relation 则取其 `where` 的等值条件：`Article.where(draft: true).build`）；`@article.comments << comment` 设置键并保存评论；`@article.comments.delete(comment)` 在 `dependent: :destroy` 时销毁它，`:delete_all` 时删除它，否则把它的键设为 NULL；`@article.comment_ids` 读取 id。与 Rails 的不同：对尚未保存的文章使用 `<<` 会抛出 `ArgumentError`（Rails 会等到它保存），评论无效时 `<<` 也返回 relation，`delete` 返回 nil（`docs/design.md` D152）。
 - `has_one` 读取一个子记录（有多个时取 id 最小的），没有时为 nil；它取代外键本来会产生的 `has_many`。
-- `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。与 Rails 一样，它也可以写入：`comment.article = article`（以及 `Comment.new(article: article)`、`create`、`update`）设置外键并记住该记录，nil 清空外键；其他模型的记录会抛出 `ArgumentError`。请先保存父记录：与 Rails 不同，保存评论不会保存父记录，而未保存的父记录 id 为 0，有 `optional: true` 时这个 0 会原样存入该行。来自请求的属性中，`article` 下的文本会被忽略；请 permit `article_id`。模型文件中的 `def article=` 会取代生成的写方法（`docs/design.md` D230）。
+- `belongs_to` 读取父记录并记住它，直到外键改变或 `reload`。与 Rails 一样，它也可以写入：`comment.article = article`（以及 `Comment.new(article: article)`、`create`、`update`）设置外键并记住该记录，nil 清空外键；其他模型的记录会抛出 `ArgumentError`。请先保存父记录：与 Rails 不同，保存评论不会保存父记录，而未保存的父记录 id 为 0，有 `optional: true` 时这个 0 会原样存入该行。来自请求的属性中，`article` 下的文本会被忽略；请 permit `article_id`。查询条件使用外键：写 `where(article_id: article.id)`，而不是 `where(article: article)`。模型文件中的 `def article=` 会取代生成的写方法（`docs/design.md` D230）。
 - 没有 `optional: true` 的已声明 `belongs_to`，在其键为 nil、空白或 0 时让记录无效（`article_id` 上的 “can't be blank”，即生成的 `validates_foreign_key :article_id`），所以 `save` 会在数据库拒绝该行之前返回 false。仅来自外键的关联不添加校验。
 - 选项都是字面量：`class_name:`（String 或 Symbol）、`foreign_key:`、`dependent:`（`has_many` 和 `has_one`；`has_one` 的一次 DELETE 既可写 Rails 的 `:delete`，也可写 `:delete_all`）、`optional:` 和 `counter_cache:`（`belongs_to`）。每个宏独占一行，写在类层级（行尾可以带注释）；不存在的模型、列或选项会让生成器停下，并给出文件和行号。
 - 不提供：`has_many` 上的 scope lambda（请在它返回的 relation 上串联）、`inverse_of`、`dependent: :restrict_with_error`。
