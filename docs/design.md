@@ -635,7 +635,7 @@ Each entry describes what the framework does about its subject and the invariant
 ### D47. Declared associations, `has_many` as a Relation, `dependent:`, counter caches, and `includes`
 
 - Declarations: `has_many`, `has_one` and `belongs_to` lines in `app/models/*.rb` with literal options (`ModelScan.association_options`) are scanned lexically; a missing model, column or option, or a non-literal fails generation with the file and line. Foreign keys without a declaration still give associations (D10); `has_one` on a key replaces its `has_many`. Planning and emission are in cybertrain/generator/association_emitter.rb.
-- Every `has_many` returns the child's generated Relation; `read_association` returns its `to_a`. A `belongs_to` caches with `@x_loaded`, `@x_loaded_key` and `@x_record`, used only while the key is unchanged (a key in a string column is compared as text, so `"1x"` never answers the parent of `"1"`); its writer is D228's. `reload` clears every cache and preload.
+- Every `has_many` returns the child's generated Relation; `read_association` returns its `to_a`. A `belongs_to` caches with `@x_loaded`, `@x_loaded_key` and `@x_record`, used only while the key is unchanged (a key in a string column is compared as text, so `"1x"` never answers the parent of `"1"`); its writer is D230's. `reload` clears every cache and preload.
 - A declared `belongs_to` without `optional: true` emits `validates_foreign_key :x_id` ("can't be blank" while the key is nil, blank or 0, or `"0"` in a string column).
 - `dependent:` `:destroy`, `:delete_all` or `:nullify` runs inside `destroy`, before the parent's DELETE, in one `DB.transaction`. `on_delete:` is the schema side (D50).
 - `counter_cache: true` (on `belongs_to` only): `after_create` increments and `after_destroy` decrements `<children>_count`; a moved child is counted on both sides by a generated `before_update`; the parent's own save leaves the counter out of its UPDATE.
@@ -2188,7 +2188,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - The CLI requires no bundled gem (`base64` is one from Ruby 3.4 on), which `bundle exec cybertrain` would find only if the Gemfile named it.
 - Tests: test/cruby/cli_generator_gems.rb (gems built into a temporary GEM_HOME, from a checkout and as the installed gem, with Bundler and without), test/cli_framework_version.rb (`generate --help` in the compiled command).
 
-### D227. An application inside a Rails process: `Cybertrain::Preview::Embedded`
+### D229. An application inside a Rails process: `Cybertrain::Preview::Embedded`
 
 - `cybertrain/preview/embedded.rb` loads the framework and an application under CRuby into a process that has Rails, and boots it there, so that a Rails application's RSpec suite can call the code it moved to CyberTrain. It is part of the CRuby preview (D87): nothing compiled requires it, and a pass there is not acceptance of the compiled program.
 - Constants: CyberTrain's files (the framework, the spin packages, the application) are compiled through `RubyVM::InstructionSequence.load_iseq` from a source rewritten with Prism (`cybertrain/preview/embedded/source.rb`). The names Rails has too (`Embedded::ALWAYS_RENAMED`, and those the caller adds) get the prefix `Cybertrain`: `I18n` is `CybertrainI18n`. Every other file goes to the next `load_iseq` (bootsnap's) or to Ruby. Everything stays on its line, so backtraces have the source's line numbers. An earlier `load_iseq` that would answer first is an error.
@@ -2207,7 +2207,7 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - Prism is a default gem from Ruby 3.3; on 3.2 the loader raises a `LoadError` that names the gem.
 - Tests: `test/cruby/preview_embedded.rb` (the rewriting, and a copy of examples/blog loaded in processes that define Rails' names first).
 
-### D228. A writer for every `belongs_to`
+### D230. A writer for every `belongs_to`
 
 - `comment.article = article` is generated for every `belongs_to`, declared or from a foreign key alone (`AssociationEmitter.belongs_to_writer`); a polymorphic one's is D94's. It takes the association's model (a single table inheritance subclass too) or nil; anything else raises `ArgumentError` (`article= takes Article (or nil)`) and changes nothing.
 - The key is written with `write_attribute(:article_id, id)`, so it has the column's cast (nil is NULL, or 0 in a NOT NULL key; a string column holds the id's text), dirty tracking sees the change it sees from `article_id=`, and a key a `select` left out is no longer missing (D122). The record then goes into the reader's cache through `article_preload!`, as `includes` fills it, under the key just written: the reader answers that object until the key changes or `reload`.

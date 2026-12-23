@@ -10,7 +10,7 @@ require "cybertrain/generator/models_emitter"
 require_relative "support/schema_tables"
 
 # A belongs_to's writer, `comment.article = article` (docs/design.md
-# D228), on the checked-in gen/models files of test/fixtures/gen_belongs_to.
+# D230), on the checked-in gen/models files of test/fixtures/gen_belongs_to.
 # SQLite is FFI, so the snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
 require_relative "fixtures/gen_belongs_to/db/schema"

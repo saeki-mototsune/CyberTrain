@@ -12,7 +12,7 @@
 # CyberTrain's files are compiled from a rewritten source (embedded/source.rb),
 # in which those constants have the prefix `Cybertrain` and the methods of
 # core classes are a refinement (embedded/core_extensions.rb); Rails' files,
-# constants and core classes are as they were. docs/design.md D227.
+# constants and core classes are as they were. docs/design.md D229.
 require "monitor"
 require_relative "embedded/source"
 

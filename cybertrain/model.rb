@@ -412,7 +412,7 @@ module Cybertrain
     # `record.author = author` (also `new(author: author)`) stores the
     # author's id in `author_id` and keeps the record; nil clears the key,
     # and another model's record raises ArgumentError. Save the author
-    # first: an unsaved one has the id 0 (docs/design.md D228).
+    # first: an unsaved one has the id 0 (docs/design.md D230).
     #
     # Unless `optional: true`, the record is invalid while the key is nil
     # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}).
@@ -1225,7 +1225,7 @@ module Cybertrain
     def save_collections__assoc = nil
 
     # Whether write_attribute hands a value given under a belongs_to's name
-    # to its writer (docs/design.md D228): a record, which the writer
+    # to its writer (docs/design.md D230): a record, which the writer
     # checks, or nil. What a request sends under the name is neither, and is
     # ignored as an unknown name's value is.
     # @api private

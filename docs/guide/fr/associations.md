@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: cf7b2b185adf11669b455a5373e8d6e7c41af9577c9c3301b74af4972e4bcdfb
+source_sha256: 70de44b86fe2b2802b4602221f0e5cfa480afefa19b18121797bf9b956786547
 ---
 # Associations et héritage
 
@@ -54,7 +54,7 @@ end
   laisse passer jusqu’à la ligne. Dans les attributs
   d’une requête, un texte sous `article` est ignoré&nbsp;; permettez
   `article_id`. Un `def article=` dans le fichier du modèle remplace celui qui
-  est généré (`docs/design.md` D228).
+  est généré (`docs/design.md` D230).
 - Un `belongs_to` déclaré sans `optional: true` rend l’enregistrement
   invalide tant que sa clé est nil, vide ou 0 («&nbsp;can't be blank&nbsp;»
   sur `article_id`, le `validates_foreign_key :article_id` généré), si bien

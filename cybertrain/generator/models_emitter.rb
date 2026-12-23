@@ -783,7 +783,7 @@ module Cybertrain
           end
         end
         # `Comment.new(article: article)`: a belongs_to's writer
-        # (docs/design.md D94, D228). A value a request can send (a String,
+        # (docs/design.md D94, D230). A value a request can send (a String,
         # a list, a Hash) does not reach a plain one's.
         plans.each do |plan|
           next unless plan.kind == :belongs_to

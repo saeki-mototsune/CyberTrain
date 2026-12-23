@@ -106,7 +106,7 @@ module Cybertrain
         src
       end
 
-      # A belongs_to's writer (docs/design.md D228): `comment.article =
+      # A belongs_to's writer (docs/design.md D230): `comment.article =
       # article` stores the record's id through write_attribute, which casts
       # it to the key's column (nil becomes NULL, or 0 in a NOT NULL key),
       # and fills the reader's cache as includes does. Another model's

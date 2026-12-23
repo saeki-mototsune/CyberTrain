@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: cf7b2b185adf11669b455a5373e8d6e7c41af9577c9c3301b74af4972e4bcdfb
+source_sha256: 70de44b86fe2b2802b4602221f0e5cfa480afefa19b18121797bf9b956786547
 ---
 # Ассоциации и наследование
 
@@ -51,7 +51,7 @@ end
   `optional: true` этот 0 попадёт в строку. В атрибутах из запроса текст под
   именем `article` игнорируется; разрешайте (`permit`) `article_id`.
   `def article=` в файле модели заменяет сгенерированный (`docs/design.md`
-  D228).
+  D230).
 - Объявленный `belongs_to` без `optional: true` делает запись невалидной,
   пока её ключ nil, пуст или 0 («can't be blank» на `article_id`,
   сгенерированный `validates_foreign_key :article_id`), так что `save`

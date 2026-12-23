@@ -1,4 +1,4 @@
-# The fixture of a belongs_to's writer (docs/design.md D228): a comment's
+# The fixture of a belongs_to's writer (docs/design.md D230): a comment's
 # article (a NOT NULL key, counted), its author (class_name: and
 # foreign_key:), its parent (another comment) and its sponsor (a key in a
 # string column), and a note, whose app/models file writes article= itself
