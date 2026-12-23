@@ -54,10 +54,13 @@ module Cybertrain
         HEADER + source_with("    FILES = {\n" + table + "    }\n")
       end
 
+      # The module is not called Public: gen/routes.rb names controllers
+      # inside `module Gen`, where Gen::Public would hide an application's
+      # own `Public` (`namespace :public`).
       def self.source_with(table)
         "require \"cybertrain/public_files\"\n\n" \
-          "module Gen\n  module Public\n" + table + "  end\nend\n\n" \
-          "Cybertrain::PublicFiles.install(Gen::Public::FILES)\n"
+          "module Gen\n  module EmbeddedPublic\n" + table + "  end\nend\n\n" \
+          "Cybertrain::PublicFiles.install(Gen::EmbeddedPublic::FILES)\n"
       end
 
       # What a literal cannot hold as it is: all but printable ASCII, and

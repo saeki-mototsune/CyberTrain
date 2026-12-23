@@ -1,4 +1,4 @@
-# cybertrain-test: standalone -- loads the embed_public fixture's generated Gen::Public, which gen_app's gen/ defines empty
+# cybertrain-test: standalone -- loads the embed_public fixture's generated Gen::EmbeddedPublic, which gen_app's gen/ defines empty
 require "cybertrain/test"
 require_relative "support/embedded_public"
 require_relative "fixtures/embed_public/gen/public"
@@ -10,10 +10,10 @@ require_relative "fixtures/embed_public/gen/public"
 test "every embedded file reads back byte for byte" do
   EmbeddedPublic::PATHS.each do |path|
     want = EmbeddedPublic.bytes_of(path)
-    assert_equal "#{path} #{want.bytes.join(",")}", "#{path} #{Gen::Public::FILES[path].to_s.bytes.join(",")}"
+    assert_equal "#{path} #{want.bytes.join(",")}", "#{path} #{Gen::EmbeddedPublic::FILES[path].to_s.bytes.join(",")}"
     assert_equal want.bytes, Cybertrain::PublicFiles.read("public", path).bytes
   end
-  assert_equal 512, Gen::Public::FILES["all.bin"].to_s.bytesize
+  assert_equal 512, Gen::EmbeddedPublic::FILES["all.bin"].to_s.bytesize
 end
 
 test "loading gen/public.rb installs its table" do

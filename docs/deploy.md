@@ -267,7 +267,9 @@ export CYBERTRAIN_DATABASE="$PWD/dist/storage/rehearsal.sqlite3"
 バイナリに埋め込まれたものが返り、`storage/` は `dist/storage/` が使われます。サブシェル `( ... )` で入るので、止めたあとのシェルは
 アプリ直下のままです。
 ビルドしたバイナリは既定で本番モードなので、`CYBERTRAIN_ENV` を設定する必要はありません
-（開発モードで動かしたいときだけ `CYBERTRAIN_ENV=development` を付けます）。
+（開発モードで動かしたいときだけ、アプリ直下で `CYBERTRAIN_ENV=development dist/notes` とします。
+開発モードのビューは作業ディレクトリの `app/views/` から読むので、`dist/` の中では動きません。
+静的ファイルは、開発モードでもバイナリに埋め込まれたものが先に返ります）。
 `./notes migrate` はバイナリに組み込まれたマイグレーションを `CYBERTRAIN_DATABASE` に流します。
 
 起動時の表示が次のようになっていれば OK です。

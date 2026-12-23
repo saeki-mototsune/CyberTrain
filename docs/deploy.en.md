@@ -300,11 +300,12 @@ embedded, and `dist/public/`. In production, systemd starts the binary with `dis
 its working directory (5-1), so the rehearsal also runs `./notes` from inside
 `dist/`. The static files served are then the ones embedded in the
 binary, and the `storage/` used is `dist/storage/`. Because it enters
-`dist/` in a subshell
-`( ... )`, your shell is still at the app's root after you stop it.
+`dist/` in a subshell `( ... )`, your shell is still at the app's root after you stop it.
 A built binary is in production mode by default, so you need not set
-`CYBERTRAIN_ENV` (add `CYBERTRAIN_ENV=development` only to run it in
-development mode). `./notes migrate` applies the migrations compiled into the
+`CYBERTRAIN_ENV` (only to run it in development mode, start it at the app's
+root with `CYBERTRAIN_ENV=development dist/notes`: that mode reads the views
+from `app/views/` in the working directory, which `dist/` does not have. The
+static files embedded in the binary are served first in that mode too). `./notes migrate` applies the migrations compiled into the
 binary to `CYBERTRAIN_DATABASE`.
 
 It is right when it starts like this:

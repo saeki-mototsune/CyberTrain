@@ -52,13 +52,13 @@ EMPTY_SOURCE = <<~RUBY
   require "cybertrain/public_files"
 
   module Gen
-    module Public
+    module EmbeddedPublic
       FILES = { "" => "" }
       FILES.delete("")
     end
   end
 
-  Cybertrain::PublicFiles.install(Gen::Public::FILES)
+  Cybertrain::PublicFiles.install(Gen::EmbeddedPublic::FILES)
 RUBY
 
 test "literal keeps printable ASCII, escapes three characters and writes every other byte as \\xNN" do
@@ -96,7 +96,7 @@ test "without --embed-public, or with nothing to embed, the table is typed empty
   assert_equal EMPTY_SOURCE, Cybertrain::Gen::PublicEmitter.emit(BYTES_ROOT, false)
   nothing = Cybertrain::Gen::PublicEmitter.emit("#{WALK_ROOT}/shared", true)
   assert_includes nothing, "    FILES = { \"\" => \"\" }\n    FILES.delete(\"\")\n"
-  assert_includes nothing, "Cybertrain::PublicFiles.install(Gen::Public::FILES)\n"
+  assert_includes nothing, "Cybertrain::PublicFiles.install(Gen::EmbeddedPublic::FILES)\n"
 end
 
 test "a size is told in the unit that fits it" do

@@ -4,10 +4,10 @@
 require "cybertrain/public_files"
 
 module Gen
-  module Public
+  module EmbeddedPublic
     FILES = { "" => "" }
     FILES.delete("")
   end
 end
 
-Cybertrain::PublicFiles.install(Gen::Public::FILES)
+Cybertrain::PublicFiles.install(Gen::EmbeddedPublic::FILES)
