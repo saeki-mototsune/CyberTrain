@@ -57,6 +57,31 @@ test "an application with other routes but no root still gets it" do
   assert_equal "articles", welcome_request(router, welcome_config("development"), "GET", "/articles").body
 end
 
+test "the application's routes are listed, those a browser can open as links" do
+  router = Cybertrain::Router.new
+  router.get("/articles", "articles") { |ctx| ctx.response.body = "" }
+  router.post("/articles") { |ctx| ctx.response.body = "" }
+  router.get("/articles/:id", "article") { |ctx| ctx.response.body = "" }
+  router.get("/files/*path", "files") { |ctx| ctx.response.body = "" }
+  router.get("/admin", "admin") { |ctx| ctx.response.body = "" }.check_request { |ctx| false }
+  router.get("/a&b") { |ctx| ctx.response.body = "" }
+  body = welcome_request(router, welcome_config("development"), "GET", "/").body
+  assert_includes body, "<td><code>GET</code></td><td><a href=\"/articles\"><code>/articles</code></a></td>"
+  assert_includes body, "<td><code>POST</code></td><td><code>/articles</code></td>"
+  assert_includes body, "<td><code>GET</code></td><td><code>/articles/:id</code></td>"
+  assert_includes body, "<td><code>/files/*path</code></td>"
+  assert_includes body, "<td><code>/admin</code></td>"
+  assert_includes body, "<a href=\"/a&amp;b\"><code>/a&amp;b</code></a>"
+  assert body.index("href=\"/\"").nil?
+  assert body.index("generate scaffold").nil?
+end
+
+test "without any route the page shows the first commands and no list" do
+  body = welcome_request(Cybertrain::Router.new, welcome_config("development"), "GET", "/").body
+  assert_includes body, "cybertrain generate scaffold article"
+  assert body.index("<h2>Routes</h2>").nil?
+end
+
 test "HEAD / answers as GET does, and another unmatched path is a 404" do
   assert_equal 200, welcome_request(Cybertrain::Router.new, welcome_config("development"), "HEAD", "/").status
   res = welcome_request(Cybertrain::Router.new, welcome_config("development"), "GET", "/missing")

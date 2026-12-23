@@ -2190,7 +2190,8 @@ Request-path code keeps its allocations down by three patterns, which new code t
 
 ### D227. `/` without a root route is a welcome page in development
 
-- As in Rails, `Application#build_stack` draws `GET /` behind the application's own routes when the environment is development, and the route answers `Dev::WelcomePage` (cybertrain/dev/welcome_page.rb): the first commands to run, links to the documentation, and the CyberTrain and Spinel releases. The application's `root` matches first, and Static serves a public/index.html before the router. In test and production `/` stays a 404.
+- As in Rails, `Application#build_stack` draws `GET /` behind the application's own routes when the environment is development, and the route answers `Dev::WelcomePage` (cybertrain/dev/welcome_page.rb): how to draw a root, links to the documentation, and the CyberTrain and Spinel releases. The application's `root` matches first, and Static serves a public/index.html before the router. In test and production `/` stays a 404.
+- An application that has routes gets them listed in the order drawn, verb and pattern. A GET route whose pattern is a URL as it stands (`Route#linkable?`: no `:name` or `*name`, no request check) is a link; the others are text. An application without routes gets the scaffold commands instead. The page is made once, when the stack is built, before its own route is drawn.
 - The page is in the framework, not a file `cybertrain new` writes, so an application has nothing to delete and an existing one gets it too. It uses no view, layout or table of the application.
 - It sends its own `Content-Security-Policy` (inline styles, scripts from the same origin for `Dev::Indicator`), so an application's policy does not strip its styles, and `Cache-Control: no-store`, because the same URL is the application's page once it draws a root.
 - Tests: test/welcome_page.rb.

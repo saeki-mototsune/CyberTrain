@@ -462,8 +462,12 @@ module Cybertrain
     def build_stack
       c = @config
       # Behind every route of the application, so its own root wins; in
-      # development only, as in Rails (docs/design.md D227).
-      @router.get("/") { |ctx| Dev::WelcomePage.respond(ctx) } if c.development?
+      # development only, as in Rails (docs/design.md D227). The page is
+      # made first: it lists the application's routes, not its own.
+      if c.development?
+        welcome = Dev::WelcomePage.page_html(@router.routes)
+        @router.get("/") { |ctx| Dev::WelcomePage.respond(ctx, welcome) }
+      end
       # A loaded subsystem's middleware that needs the session and the CSRF
       # check (Features.wrap_router: with cybertrain/storage, the direct
       # upload endpoint), innermost.
