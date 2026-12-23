@@ -1,6 +1,6 @@
 ---
 description: "Обновление приложения CyberTrain до нового релиза: одна и та же пошаговая процедура с командами для любого релиза и заметки к каждой версии."
-source_sha256: 2d7e9159fcec3b7ae6d160b3163a53ea4b563010849d9f7b7c903c9813ff4c45
+source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
 ---
 # Обновление
 
@@ -172,19 +172,19 @@ cybertrain build
 | Применить заметки | у релиза нет раздела ниже |
 | Тесты, развёртывание | никогда |
 
-Минорный релиз (с `X.Y` на `X.Y+1`) может нести изменения совместимости, и тогда у него есть раздел ниже ([контракт совместимости](../compatibility.md#changing-a-contract)).
+Минорный релиз (с `X.Y` на `X.Y+1`) может нести изменения совместимости, и тогда у него есть раздел ниже ([контракт совместимости](../compatibility.md#changing-a-contract)). Патч-релиз (с `X.Y.Z` на `X.Y.Z+1`) их не несёт и не имеет заметок, кроме тех патч-релизов, у которых есть раздел ниже.
 
 ## Заметки по версиям
 
 Разделы после этого содержат то, что каждый релиз требует сверх порядка действий, от новых к старым. Раздел назван по двум релизам, между которыми он лежит, и разделён по темам. Заметки релиза пишутся здесь и больше нигде: руководство по теме описывает фреймворк таким, какой он есть, а порядок действий выше не называет ни одного релиза.
 
-## С 0.6 на 0.7
+## С 0.6.0 на 0.6.1
 
-### С 0.6: модели и база данных
+### С 0.6.0: модели и база данных
 
 Значение, которое столбец `date`, `datetime` или `json` не может прочитать,
 теперь не даёт сохранить запись: «is invalid»
-([Некорректные и пустые значения](models.md#malformed-and-empty-values)). 0.6
+([Некорректные и пустые значения](models.md#malformed-and-empty-values)). 0.6.0
 сохранял NULL для некорректной даты или времени и `{}` для некорректного JSON
 поверх того, что было в строке. Пустые значения (nil, `""`) значат то же, что
 и раньше. Что проверить:
@@ -193,7 +193,7 @@ cybertrain build
    присвоенный столбцу date, или Date, присвоенная столбцу datetime: `save`
    теперь возвращает false, а `save!` и `create!` выбрасывают
    `Cybertrain::MalformedInput`, разновидность `RecordInvalid`. Их найдут ваши
-   тесты. Чтобы сохранить для одного атрибута результат 0.6, сначала приведите
+   тесты. Чтобы сохранить для одного атрибута результат 0.6.0, сначала приведите
    значение (для двух других типов то же делают `Cast.time_or_nil` и
    `Cast.hash_or_nil`):
 
@@ -206,7 +206,7 @@ cybertrain build
 3. Столбец decimal без precision отвергает Infinity и NaN: «is not a number».
 
 Столбец datetime теперь читает текст без секунд (`2026-10-05T09:00`, так
-браузер отправляет целую минуту) и одну дату; 0.6 сохранял для обоих NULL.
+браузер отправляет целую минуту) и одну дату; 0.6.0 сохранял для обоих NULL.
 
 Ячейки в базе, которые нельзя прочитать, читаются как прежде и теперь попадают
 в журнал строкой `WARN`, один раз на столбец. Чтобы найти их все в SQLite,
@@ -220,13 +220,13 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
 
 `save` больше не заменяет такую ячейку и при выключенных частичных обновлениях
 (`Cybertrain::Model.partial_updates = false`), а запись ключа `store_accessor`
-поверх текста json, который не является объектом, отклоняется; 0.6 заменял
+поверх текста json, который не является объектом, отклоняется; 0.6.0 заменял
 этот текст.
 
-### С 0.6: объявления, которые gen отклоняет
+### С 0.6.0: объявления, которые gen отклоняет
 
 `spin run gen` теперь останавливается, указывая файл и строку, на объявлении,
-которое не может прочитать; 0.6 молча пропускала многие из них, и колбэка,
+которое не может прочитать; 0.6.0 молча пропускала многие из них, и колбэка,
 скоупа или ассоциации не было в `gen/`. Сообщение говорит, что написать, а
 принимаемые формы — в разделе [Что читает генератор](how-it-works.md#what-the-generator-reads). Вероятнее всего в
 приложении встретятся:
@@ -239,12 +239,12 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
   модель с объявлениями в каталоге под `app/models`;
 - объявление ниже `end`, отступ которого не совпадает с открывающей строкой.
 
-Объявление, которое 0.6 теряла, начинает действовать, как только записано так,
+Объявление, которое 0.6.0 теряла, начинает действовать, как только записано так,
 что gen его читает: посмотрите diff каталога `gen/`. Два чтения изменились без
 сообщения. `@x = 1` внутри String, комментария или heredoc больше не переменная
 представления, а каждая переменная из `@a, (@b, @c) = ...` теперь ею является.
 
-### С 0.6: отчёты об ошибках
+### С 0.6.0: отчёты об ошибках
 
 Имён, устаревших в 0.5.1, когда отправителем отчётов об ошибках стала spinel-telemetry ([С 0.5.0: отчёты об ошибках](#from-050-error-reports)), больше нет. Приложению, которое сменило их тогда, делать ничего не нужно. Найдите то, что осталось:
 
@@ -252,7 +252,7 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
 git grep -in sentry
 ```
 
-| 0.6 | 0.7 |
+| 0.6.0 | 0.6.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
@@ -263,13 +263,13 @@ git grep -in sentry
 | `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` у конверта | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
 - Больше всего внимания требует переменная, потому что старую ничто не отвергает: если задана только `CYBERTRAIN_SENTRY_DSN`, приложение загружается и не отправляет ни одного отчёта об ошибке. Переименуйте её везде, откуда её читает production: в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`), в окружении самого хоста и в `.env`. Последние два места `git grep` не видит.
-- В 0.7 загрузка пишет в журнал предупреждение, когда старая переменная задана, а `telemetry_dsn` пуст, вне тестового окружения: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. Значение в журнал не пишется. Предупреждение сохраняется только на один минорный релиз.
+- В 0.6.1 загрузка пишет в журнал предупреждение, когда старая переменная задана, а `telemetry_dsn` пуст, вне тестового окружения: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. Значение в журнал не пишется. Предупреждение сохраняется только на один минорный релиз.
 - Из имён Ruby сборку останавливает только удалённый `require`. Методы и константы компилируются, а строка, которая их использует, вызывает `NoMethodError` или `NameError` при выполнении: для `c.sentry_dsn = ...` в `config/app.rb` это запуск приложения. Найдите их поиском, не дожидаясь ошибки.
 
-### С 0.6: тесты
+### С 0.6.0: тесты
 
 Тестовая программа теперь подключает только те подсистемы, что подключает
-`bin/<app>.rb`; в 0.6 она подключала все. В приложении на `cybertrain/core`
+`bin/<app>.rb`; в 0.6.0 она подключала все. В приложении на `cybertrain/core`
 тест, который доходит до подсистемы без строки, теперь падает с
 `NameError`, а тест с её тестовыми помощниками отклоняет gen: если приложение ею пользуется, добавьте строку в
 `bin/<app>.rb` и `bin/db.rb`. Приложению на `cybertrain` и файлу
@@ -284,7 +284,7 @@ gen также отклоняет строку `rate_limit` в контролл�
 приложение там ничего не ограничивало. Добавьте строку в `bin/<app>.rb` и
 `bin/db.rb`.
 
-### С 0.6: SQL-запросы в журнале коллектора
+### С 0.6.0: SQL-запросы в журнале коллектора
 
 Это касается приложения, в котором задан `c.telemetry_logs`. Запись журнала о запросе, который выполняет модель, была `Database query`, а теперь заканчивается именем запроса, как её пишет SDK для Rails: `Database query: Article Load`. Имя есть и в атрибуте `statement_name`. SQL, который вы выполняете сами, `insert_all`, `upsert_all` и `upsert` по-прежнему дают `Database query`. Сохранённый поиск или оповещение, которые сравнивают весь текст, измените так, чтобы они искали начало, `Database query` ([Журнал, трассировки и профили](logs-and-errors.md#logs-traces-and-profiles)).
 
@@ -462,11 +462,11 @@ StandardError` тоже его принимает, как принимает л�
 
 ### С 0.5.0: отчёты об ошибках
 
-Отправитель отчётов об ошибках теперь библиотека [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), и его имена говорят telemetry. Это пришло в патч-релизе; имена 0.5.0 ещё работали и были удалены в 0.7 ([С 0.6: отчёты об ошибках](#from-06-error-reports)); смените их при обновлении:
+Отправитель отчётов об ошибках теперь библиотека [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), и его имена говорят telemetry. Это пришло в патч-релизе; имена 0.5.0 ещё работали и были удалены в 0.6.1 ([С 0.6.0: отчёты об ошибках](#from-060-error-reports)); смените их при обновлении:
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (до 0.7 старая переменная читается, когда новая не задана) |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (до 0.6.1 старая переменная читается, когда новая не задана) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `require "cybertrain/error_reporter/sentry"` в `bin/<app>.rb` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -474,7 +474,7 @@ StandardError` тоже его принимает, как принимает л�
 | `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
 | `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` у конверта | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
-- Переименуйте переменную в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`, как их теперь пишет `cybertrain new`) и в `.env.example`. До 0.7 отправка идёт и по старой.
+- Переименуйте переменную в секретах развёртывания (`env: secret:` в `config/deploy.yml` и `.kamal/secrets`, как их теперь пишет `cybertrain new`) и в `.env.example`. До 0.6.1 отправка идёт и по старой.
 - Что меняется даже со старыми именами: отказы при загрузке и строки журнала говорят `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` и `error report not sent: the collector answered <status>`, а `sender_name` отправителя — `"telemetry"`. Оповещение или тест, сверявшие старый текст, должны сверять новый.
 - В `spin.lock` каждого приложения появляется таблица `[lock.spinel-telemetry]`; её записывает повторная фиксация из раздела [Смените версию](#change-the-version).
 - То, что отправляется, не меняется: тот же конверт, на ту же конечную точку, с тем же заголовком.

@@ -421,7 +421,7 @@ module Cybertrain
     end
 
     # The warning Application#boot logs (and boots on) when telemetry_dsn
-    # is empty while `CYBERTRAIN_SENTRY_DSN`, its variable until 0.7
+    # is empty while `CYBERTRAIN_SENTRY_DSN`, its variable until 0.6.1
     # stopped reading it, is still set: the error reports it used to send
     # go nowhere. It names both variables and never the value. "" otherwise,
     # and in the test environment, where nothing is sent anyway. Kept for

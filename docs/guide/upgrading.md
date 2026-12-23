@@ -269,7 +269,9 @@ release does not need them. Each one says so itself:
 
 A minor release (`X.Y` to `X.Y+1`) may carry compatibility changes, and
 then it has a section below
-([the compatibility contract](../compatibility.md#changing-a-contract)).
+([the compatibility contract](../compatibility.md#changing-a-contract)). A
+patch release (`X.Y.Z` to `X.Y.Z+1`) carries none and has no notes, except
+those that have a section below.
 
 ## Notes by version
 
@@ -279,13 +281,13 @@ between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
 
-## From 0.6 to 0.7
+## From 0.6.0 to 0.6.1
 
-### From 0.6: models and the database
+### From 0.6.0: models and the database
 
 A value a `date`, `datetime` or `json` column cannot read now refuses the
 save with "is invalid"
-([Malformed and empty values](models.md#malformed-and-empty-values)). 0.6
+([Malformed and empty values](models.md#malformed-and-empty-values)). 0.6.0
 stored NULL for a malformed date or time and `{}` for malformed JSON, over
 the value the row held. Blank values (nil, `""`) mean what they meant. What
 to look for:
@@ -293,7 +295,7 @@ to look for:
 1. Forms and API clients that send another format (`05/10/2026`), a Time
    assigned to a date column or a Date to a datetime column: `save` now
    returns false, and `save!` and `create!` raise `Cybertrain::MalformedInput`,
-   a `RecordInvalid`. Your tests find these. To keep 0.6's result for one
+   a `RecordInvalid`. Your tests find these. To keep 0.6.0's result for one
    attribute, cast the value first (`Cast.time_or_nil` and `Cast.hash_or_nil`
    do the same for the other two types):
 
@@ -307,7 +309,7 @@ to look for:
    "is not a number".
 
 A datetime column now reads text without seconds (`2026-10-05T09:00`, what a
-browser sends for a whole minute) and a bare date; 0.6 stored NULL for both.
+browser sends for a whole minute) and a bare date; 0.6.0 stored NULL for both.
 
 Stored cells that cannot be read are read as before, and now logged once per
 column as a `WARN` line. To find them all, on SQLite, with a query for each
@@ -321,12 +323,12 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
 
 `save` no longer replaces such a cell when partial updates are off
 (`Cybertrain::Model.partial_updates = false`), and writing a `store_accessor`
-key over json text that is not an object is refused; 0.6 replaced the text.
+key over json text that is not an object is refused; 0.6.0 replaced the text.
 
-### From 0.6: declarations gen refuses
+### From 0.6.0: declarations gen refuses
 
 `spin run gen` now stops, with the file and line, at a declaration it cannot
-read; 0.6 passed over many of them in silence, so the callback, the scope or
+read; 0.6.0 passed over many of them in silence, so the callback, the scope or
 the association was missing from `gen/`. The message says what to write, and
 the accepted forms are in
 [What the generator reads](how-it-works.md#what-the-generator-reads). The ones an application is likeliest to
@@ -341,12 +343,12 @@ hold:
 - a declaration below an `end` whose indentation does not match its opening
   line.
 
-A declaration 0.6 dropped takes effect once it is written so that gen reads
+A declaration 0.6.0 dropped takes effect once it is written so that gen reads
 it: look at the diff of `gen/`. Two readings changed without a message. An
 `@x = 1` inside a String, a comment or a heredoc is no longer a view
 variable, and every variable of `@a, (@b, @c) = ...` now is.
 
-### From 0.6: error reports
+### From 0.6.0: error reports
 
 The names deprecated in 0.5.1, when the error reports' sender became
 spinel-telemetry
@@ -357,7 +359,7 @@ application that changed them then has nothing to do. Find what is left:
 git grep -in sentry
 ```
 
-| 0.6 | 0.7 |
+| 0.6.0 | 0.6.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
@@ -372,7 +374,7 @@ git grep -in sentry
   error report. Rename it wherever production reads it: the deploy's secrets
   (`config/deploy.yml`'s `env: secret:` and `.kamal/secrets`), the host's
   own environment, and `.env`. `git grep` does not see the last two.
-- In 0.7 the boot logs a warning when the old variable is set and
+- In 0.6.1 the boot logs a warning when the old variable is set and
   `telemetry_dsn` is empty, outside the test environment:
   `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is
   sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. The value is not logged.
@@ -383,10 +385,10 @@ git grep -in sentry
   that is when the application starts. Search for them rather than wait for
   an error.
 
-### From 0.6: testing
+### From 0.6.0: testing
 
 The test program now requires the subsystems `bin/<app>.rb` requires, where
-0.6's required them all. On `cybertrain/core`, a test that reaches a
+0.6.0's required them all. On `cybertrain/core`, a test that reaches a
 subsystem the application has no line for now fails with a `NameError`, and
 one that uses its test helpers is refused by gen: add the line to
 `bin/<app>.rb` and `bin/db.rb` when the application uses it. An application
@@ -399,7 +401,7 @@ gen also refuses a controller's `rate_limit` line when `bin/<app>.rb` lacks
 `require "cybertrain/rate_limit"`: the compiled application limited nothing
 there. Add the line to `bin/<app>.rb` and `bin/db.rb`.
 
-### From 0.6: SQL statements in the collector's logs
+### From 0.6.0: SQL statements in the collector's logs
 
 This concerns an application that sets `c.telemetry_logs`. The log record of
 a statement a model runs was `Database query` and now ends in the
@@ -596,13 +598,13 @@ changes.
 The error reports' sender is now the
 [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry)
 library, and its names say telemetry. This came in a patch release; the
-0.5.0 names still worked, and were removed in 0.7
-([From 0.6: error reports](#from-06-error-reports)). Change them when you
+0.5.0 names still worked, and were removed in 0.6.1
+([From 0.6.0: error reports](#from-060-error-reports)). Change them when you
 upgrade:
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (until 0.7 the old variable is read when the new one is unset) |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (until 0.6.1 the old variable is read when the new one is unset) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `require "cybertrain/error_reporter/sentry"` in `bin/<app>.rb` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -612,7 +614,7 @@ upgrade:
 
 - Rename the variable in your deploy's secrets (`config/deploy.yml`'s
   `env: secret:` and `.kamal/secrets`, as `cybertrain new` writes them
-  now) and in `.env.example`. Until 0.7 the old one keeps sending.
+  now) and in `.env.example`. Until 0.6.1 the old one keeps sending.
 - What changes even with the old names: the boot refusals and the log
   lines say `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is
   set, but this program does not link the telemetry sender: add require
