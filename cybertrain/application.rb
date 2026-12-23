@@ -26,6 +26,7 @@ require "cybertrain/feature_catalog"
 require "cybertrain/error_reporter"
 require "cybertrain/views"
 require "cybertrain/runtime"
+require "cybertrain/dev/welcome_page"
 
 module Cybertrain
   # The booted application: config, database, views and the middleware
@@ -460,6 +461,9 @@ module Cybertrain
 
     def build_stack
       c = @config
+      # Behind every route of the application, so its own root wins; in
+      # development only, as in Rails (docs/design.md D227).
+      @router.get("/") { |ctx| Dev::WelcomePage.respond(ctx) } if c.development?
       # A loaded subsystem's middleware that needs the session and the CSRF
       # check (Features.wrap_router: with cybertrain/storage, the direct
       # upload endpoint), innermost.

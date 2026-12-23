@@ -117,7 +117,7 @@ Each entry describes what the framework does about its subject and the invariant
 - `config/routes.rb` is evaluated by `spin run gen` (`cybertrain/generator/routes_dsl.rb`): `root`, `resources` (nesting, `only:` / `except:`, `member` / `collection`), `resource`, `namespace`, `scope`, `get` / `post` / `patch` / `put` / `delete` with `to: "ctrl#action"`, `redirect`, `concern`, `direct`, `constraints`, `param:`. Not available: `match`, `mount`, `shallow` and optional segments.
 - At the top level the DSL is written without a receiver; blocks nested inside it take the mapper as an argument (`resources :posts do |posts| posts.resources :comments end`; `examples/blog/config/routes.rb`).
 - The generator emits `gen/routes.rb`: one `router.add_action(verb, pattern, name) { |ctx| PostsController.new(ctx).process(:show) { |c| c.show } }` per route, and `*_path` / `*_url` helpers with literal names. The controller receives the action name and the action body as literals, so nothing dispatches with `send` (`Controller#process`).
-- Routes match in the order drawn; HEAD matches GET routes; an unmatched request is a plain 404. A route that takes a format also matches its last segment with an extension split off (`Route#match` in `cybertrain/router.rb`).
+- Routes match in the order drawn; HEAD matches GET routes; an unmatched request is a plain 404, but for `/` in development (D227). A route that takes a format also matches its last segment with an extension split off (`Route#match` in `cybertrain/router.rb`).
 - `_method` overriding to PATCH / PUT / DELETE is middleware (`cybertrain/middleware/method_override.rb`).
 
 ### D8. Controllers
@@ -2187,6 +2187,13 @@ Request-path code keeps its allocations down by three patterns, which new code t
 - The command `spin install` builds cannot load Ruby files. It runs its own generators only, and says so when a name is unknown.
 - The CLI requires no bundled gem (`base64` is one from Ruby 3.4 on), which `bundle exec cybertrain` would find only if the Gemfile named it.
 - Tests: test/cruby/cli_generator_gems.rb (gems built into a temporary GEM_HOME, from a checkout and as the installed gem, with Bundler and without), test/cli_framework_version.rb (`generate --help` in the compiled command).
+
+### D227. `/` without a root route is a welcome page in development
+
+- As in Rails, `Application#build_stack` draws `GET /` behind the application's own routes when the environment is development, and the route answers `Dev::WelcomePage` (cybertrain/dev/welcome_page.rb): the first commands to run, links to the documentation, and the CyberTrain and Spinel releases. The application's `root` matches first, and Static serves a public/index.html before the router. In test and production `/` stays a 404.
+- The page is in the framework, not a file `cybertrain new` writes, so an application has nothing to delete and an existing one gets it too. It uses no view, layout or table of the application.
+- It sends its own `Content-Security-Policy` (inline styles, scripts from the same origin for `Dev::Indicator`), so an application's policy does not strip its styles, and `Cache-Control: no-store`, because the same URL is the application's page once it draws a root.
+- Tests: test/welcome_page.rb.
 
 ## 5. Request flow
 

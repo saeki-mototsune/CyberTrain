@@ -1,5 +1,5 @@
 ---
-source_sha256: 22fba43c2fd468ad41a441959181a8568bcdb79fe48ea04d64b72fa13d8acd38
+source_sha256: 8ca879af4db08f58fedcd1b88b3553c2cc4a361593c85b197fa280f3a64ce3ef
 path: tutorial.html
 title: "はじめよう：ブログを作る"
 description: "Rails の Getting Started のブログを CyberTrain で作ります。インストール、scaffold、バリデーション、マイグレーション、記事へのコメント、テストまで。"
@@ -141,7 +141,7 @@ cybertrain generate scaffold article title:string body:text
 ## root ルートを設定する
 
 > [!WHY]
-> `/` で記事一覧を表示するためです。
+> `/` で記事一覧を表示するためです。root を設定するまでは、Rails と同じように、開発サーバーは `/` に Welcome ページを返します。
 
 ```ruby config/routes.rb
 # config/routes.rb
