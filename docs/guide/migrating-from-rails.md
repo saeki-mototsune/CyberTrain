@@ -331,7 +331,7 @@ Action Mailbox's mailboxes and relay ingress carry over on Rails' table
 
 Rails' minitest classes mostly carry over: `ActiveSupport::TestCase`,
 `ActionDispatch::IntegrationTest`, fixtures, `assert_select` and time
-travel are there, and `cybertrain test` compiles and runs them
+travel are there, and `cybertrain test` runs them, `--compiled` as a release
 ([Testing an app](testing.md)). Bring the model and integration tests across
 with the code they cover; RSpec specs are rewritten as test classes.
 

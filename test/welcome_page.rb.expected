@@ -1,0 +1,10 @@
+ok   without a root, GET / in development is the welcome page
+ok   an application with other routes but no root still gets it
+ok   the application's routes are listed, those a browser can open as links
+ok   without any route the page shows the first commands and no list
+ok   HEAD / answers as GET does, and another unmatched path is a 404
+ok   the application's root wins
+ok   public/index.html wins
+ok   the application's Content-Security-Policy does not block the page's styles
+ok   in test and production GET / without a root is a 404
+9 tests, 28 assertions, 0 failures

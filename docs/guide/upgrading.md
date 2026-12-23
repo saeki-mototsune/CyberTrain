@@ -16,7 +16,7 @@ now:
 ```shell terminal — the app's directory
 git status --short
 cybertrain version
-cybertrain test
+cybertrain test --compiled
 ```
 
 <!-- list: points -->
@@ -25,7 +25,8 @@ cybertrain test
 - `cybertrain version` prints the command's release. The application's is
   the `version` under `[lock.cybertrain]` in `spin.lock`. The two are the
   same, or `cybertrain test` stops.
-- `cybertrain test` passes. A test that fails now is fixed first, on the old
+- `cybertrain test --compiled` passes (on a release
+  whose command does not know the option, `cybertrain test` compiles). A test that fails now is fixed first, on the old
   release: afterwards you could not tell it from a failure the upgrade
   caused.
 - Production has a backup from today
@@ -73,8 +74,8 @@ cybertrain update
 ```
 
 It prints `update` and the path of each file it changed, then runs
-`cybertrain spin lock` and the tests as `cybertrain test` does: gen, the
-compile with the new framework and the new Spinel, the run. `--skip-test`
+`cybertrain spin lock` and the tests as `cybertrain test --compiled` does,
+since a new release is when code can stop compiling: gen, the compile with the new framework and the new Spinel, the run. `--skip-test`
 stops after the edits, and the relock and the tests are then yours to run;
 a run after one that stopped picks up at the relock. It refuses a path
 dependency, and an application on a newer release than the command, before
@@ -88,7 +89,8 @@ at that release's tag. For a release other than the command's, the tests
 after the relock are run by that release's own command, the
 `exe/cybertrain` of the framework package spin fetched, run with `ruby`:
 it installs its Spinel and generates, compiles and runs the tests as its
-`cybertrain test` does (a release from 0.4.2 on, which has that command).
+`cybertrain test` does, compiled (a release from 0.4.2 on, which has that
+command).
 Afterwards this command refuses the application; install the new
 release's with `gem install cybertrain -v VERSION`. RubyGems runs the newest
 installed release of a command, so after moving to an older one, name it
@@ -128,7 +130,9 @@ the application has them:
   that command, and its `cybertrain build` stops when the version is not the
   locked one.
 - `.github/workflows/ci.yml`: the tag after `setup-cybertrain@`
-  ([Continuous integration](testing.md#continuous-integration)).
+  ([Continuous integration](testing.md#continuous-integration)). `cybertrain
+  update` also moves a file from before the two stages to them
+  ([Notes by version](#notes-by-version)).
 
 Until the command and `spin.lock` agree, `server`, `build`, `db`, `test` and
 `generate` stop with exit status 1 and `error: this application's framework
@@ -215,11 +219,13 @@ log, the proxy, the monitoring. Go through those by reading.
 ## Run the tests
 
 ```shell terminal — the app's directory
-cybertrain test
+cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test` compiles the tests against the new framework and passes.
+`cybertrain test --compiled` compiles the tests against the new framework and
+passes. While you fix what fails, `cybertrain test` runs them under CRuby in
+seconds; it does not show what no longer compiles.
 `cybertrain build` compiles the binary production runs, `dist/<app>`, with
 the views embedded. A setting the new release requires stops that binary at
 boot with a message naming the setting, so start it once the way production
@@ -280,6 +286,39 @@ procedure, newest first. A section is named for the two releases it lies
 between and is divided by topic. Notes for a
 release are written here and nowhere else: the guide of a topic describes
 the framework as it is, and the procedure above names no release.
+
+## From 0.6 to 0.7
+
+### From 0.6.1: testing
+
+- **`cybertrain test` runs under CRuby and compiles nothing.** The run it was
+  before, compiled by Spinel, is `cybertrain test --compiled`: the same
+  arguments, output and exit status, and the same reuse of the binary. Both
+  end with a line that says how the tests ran. A pass under CRuby does not
+  say the application compiles
+  ([What the CRuby run does not find](testing.md#what-the-cruby-run-does-not-find)).
+- **Change every script that relies on `cybertrain test` compiling**: a
+  deploy script, a pre-push hook, a CI other than GitHub's, a Rake task. Write
+  `cybertrain test --compiled` there. An application moved to 0.7.0 by hand,
+  without `cybertrain update`, keeps its old `.github/workflows/ci.yml`, whose
+  `cybertrain test` passes from then on **without compiling anything**: add
+  `--compiled` to it, or run `cybertrain update`.
+- `cybertrain update` moves `.github/workflows/ci.yml` to two stages: the
+  tests under CRuby, without Spinel, on every pull request, and compiled on
+  every push to `main` and on a pull request with the label `ci:compiled`
+  ([Continuous integration](testing.md#continuous-integration)). It replaces a
+  file that is as `cybertrain new` wrote it. In one you edited it adds
+  `--compiled` to the `cybertrain test` line, so that it goes on testing what
+  it tested, and prints the diff to the two stages: apply it with `patch
+  -p1`, or copy from it. A file where it finds no such line is left as it
+  is, with a warning.
+- With the two stages, make the job `test` the required check of the
+  repository, and create the label `ci:compiled`.
+- `cybertrain check` is new: whether `spin.lock` and `gen/` are current,
+  without Spinel.
+- `cybertrain test` exits 2 with `preview unavailable: <reason>` when CRuby
+  cannot run the tests, for one when Ruby cannot load `fiddle`
+  (`cybertrain doctor` says how to get it). `--compiled` does not need it.
 
 ## From 0.6.0 to 0.6.1
 

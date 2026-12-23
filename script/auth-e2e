@@ -2,7 +2,7 @@
 # Drives an application made by `cybertrain generate authentication` from
 # end to end, once per VARIANT: a new app (this checkout as its framework)
 # with a scaffold, the generator, `db migrate`, `build`, `spin run gen --
-# --check`, every test the app has run by `cybertrain test` (one program),
+# --check`, every test the app has run by `cybertrain test --compiled` (one program),
 # then the built binary served on a free port and probed with curl and
 # the user command, and a password reset whose mail the server's job thread
 # sends to an SMTP receiver (cybertrain/test/smtp_receiver.rb, run by
@@ -27,7 +27,7 @@
 #                today's generator run over the copy: its printed diffs
 #                applied with patch -p1 and 0.4's test files that the
 #                generator names as replaced deleted, then db migrate, build
-#                and `cybertrain test`
+#                and `cybertrain test --compiled`
 #   upgrade04-force
 #                the same with --force (which deletes them itself), then
 #                the tree compared with a patched copy's, file for file:
@@ -43,7 +43,7 @@
 #                with --confirmable: the add-columns migration keeps the
 #                user and counts it as confirmed; with every diff applied
 #                but the sessions controller's, the concern still signs no
-#                unconfirmed account in (one test, `cybertrain test FILE`,
+#                unconfirmed account in (one test, `cybertrain test --compiled FILE`,
 #                whose program compiles the app with 0.4's controller;
 #                until 2026-11-24 `cybertrain build` also made that state's
 #                release binary, which no longer is)

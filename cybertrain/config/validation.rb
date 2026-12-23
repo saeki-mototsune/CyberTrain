@@ -93,6 +93,9 @@ module Cybertrain
       problem = files_origin_error
       return problem unless problem.empty?
 
+      problem = error_page_headers_error
+      return problem unless problem.empty?
+
       encryption_error
     end
 
@@ -203,6 +206,31 @@ module Cybertrain
       policy = @permissions_policy
       return "permissions_policy must not contain CR or LF" if policy.include?("\r") || policy.include?("\n")
 
+      ""
+    end
+
+    # What {#error_page_headers} may not name, lowercase: `Cache-Control`,
+    # which the error page sets itself, and the headers that describe the
+    # response that failed (its body, its redirect, its cookies).
+    ERROR_PAGE_REFUSED = ["cache-control", "connection", "content-disposition", "content-encoding", "content-length",
+                          "content-range", "content-type", "etag", "last-modified", "location", "refresh",
+                          "set-cookie", "transfer-encoding"].freeze
+
+    # The error Application#boot reports when error_page_headers names a
+    # header of {ERROR_PAGE_REFUSED} or an empty one; "" when it is fine.
+    # @return [String]
+    # @api public
+    def error_page_headers_error
+      names = @error_page_headers
+      i = 0
+      while i < names.size
+        name = names[i].to_s
+        if name.empty? || ERROR_PAGE_REFUSED.include?(name.downcase)
+          return "error_page_headers must not name #{name.inspect}: an error page keeps no header of the failed " \
+                 "response's body, redirect or cookies, and is always Cache-Control: no-store"
+        end
+        i += 1
+      end
       ""
     end
 

@@ -1,13 +1,15 @@
-# `cybertrain test [FILE|DIR ...] [-n NAME|-n /TEXT/]` (docs/design.md D83): every
-# test of the application in one program. The arguments are checked first
-# (Test::Args, the same parser the compiled bundle filters with), then
-# gen writes gen/tests.rb and gen/test/** (Build.run_tool: build/bin/gen as
-# it is while its sources are unchanged, else built first), gen/tests.rb is
-# compiled into build/test/tests only when an input changed since that
-# binary, and the binary runs with the arguments: a filter never
-# recompiles. gen's and the compiler's output go to stderr, so stdout is
-# the test run's alone. Plain Ruby: runs under CRuby (the gem) and compiles
-# under Spinel (bin/cybertrain.rb).
+# `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]`
+# (docs/design.md D83, D228): every test of the application in one program.
+# The arguments are checked first (Test::Args, the same parser the program
+# filters with). Then the tests run under CRuby (CrubyTest), or, with
+# --compiled, as Spinel compiles them: gen writes gen/tests.rb and
+# gen/test/** (Build.run_tool: build/bin/gen as it is while its sources are
+# unchanged, else built first), gen/tests.rb is compiled into
+# build/test/tests only when an input changed since that binary, and the
+# binary runs with the arguments: a filter never recompiles. gen's and the
+# compiler's output go to stderr, so stdout is the test run's and, last,
+# the line that says how it ran. Plain Ruby: runs under CRuby (the gem) and
+# compiles under Spinel (bin/cybertrain.rb).
 require "cybertrain/shell"
 require "cybertrain/crypto"
 require "cybertrain/test_files"
@@ -15,11 +17,17 @@ require "cybertrain/test/args"
 require "cybertrain/cli/templates"
 require "cybertrain/cli/toolchain"
 require "cybertrain/cli/build"
+require "cybertrain/cli/cruby_test"
+require "cybertrain/cli/packages"
 
 module Cybertrain
   module CLI
     module TestCommand
       BINARY = "build/test/tests".freeze
+      # The option for the run Spinel compiles, the code a release has.
+      COMPILED_FLAG = "--compiled".freeze
+      # The last line of a compiled run.
+      RAN = "ran compiled (#{BINARY})".freeze
       # The application's top-level directories whose files are no input of
       # the bundle: build output, the release, scratch files, data.
       SKIPPED = ["build", "dist", "tmp", "storage"].freeze
@@ -64,26 +72,50 @@ module Cybertrain
         # Runs build/test/tests in root with argv; its exit status.
         def run_tests(root, argv)
           words = argv.map { |arg| Shell.quote(arg) }.join(" ")
-          command = "cd #{Shell.quote(root)} && ./#{BINARY} #{words}"
-          pid = Process.spawn("/bin/sh", "-c", command)
+          status_of(root, "./#{BINARY} #{words}")
+        end
+
+        # Runs a ruby of CrubyTest's in root, its output the command's; its
+        # exit status.
+        def run_cruby_tests(root, command)
+          status_of(root, command)
+        end
+
+        def status_of(root, command)
+          pid = Process.spawn("/bin/sh", "-c", "cd #{Shell.quote(root)} && #{command}")
           Process.wait(pid)
           TestCommand.exit_code($?)
         end
 
-        # Prints a line of the command's own (not the test run's) on stdout.
+        # What keeps the `ruby` on PATH from running the tests, or "".
+        def ruby_problem
+          CrubyTest.ruby_problem
+        end
+
+        # The application's packages, found without spin.
+        def packages(root)
+          Packages.resolve(root)
+        end
+
+        # Prints a line of the command's own (not the test run's) on
+        # stdout, before anything a child prints after it.
         def say(text)
           puts text
+          $stdout.flush
           nil
         end
       end
 
       # The command; its exit status: the test run's (0 or 1), 2 for bad
-      # arguments, 1 when gen, the compile or the bundle (gen's refusal of
-      # duplicate helpers) fails.
+      # arguments, a database the bundle refuses to empty or a CRuby that
+      # cannot run the tests, 1 when gen, the compile or the bundle (gen's
+      # refusal of duplicate helpers) fails.
       # @param root [String]
       # @param argv [Array<String>]
       # @return [Integer]
       def self.run(root, argv, runner = Runner.new)
+        compiled = compiled?(argv)
+        argv = without_compiled(argv)
         files = TestFiles.list(root)
         # Before any step: a compile takes minutes. Parsed against the
         # absolute root, as the bundle parses against Dir.pwd, so an
@@ -97,6 +129,12 @@ module Cybertrain
           runner.say("0 tests, 0 assertions, 0 failures")
           return 0
         end
+        compiled ? run_compiled(root, argv, runner) : CrubyTest.run(root, argv, runner)
+      end
+
+      # The tests as Spinel compiles them (--compiled, and `cybertrain
+      # update`); the exit status as {run}'s.
+      def self.run_compiled(root, argv, runner)
         return 1 unless runner.ready?
         return 1 unless Build.run_tool(root, "gen", "", runner)
 
@@ -108,7 +146,40 @@ module Cybertrain
         if runner.stale?(root)
           return 1 unless compile_bundle(root, runner)
         end
-        runner.run_tests(root, argv)
+        finish(runner.run_tests(root, argv), RAN, runner)
+      end
+
+      # Ends a run with the line that says how it ran, unless no test ran
+      # (2: the bundle refused the database, and said so); the status.
+      def self.finish(status, line, runner)
+        runner.say(line) unless status == 2
+        status
+      end
+
+      # Whether argv asks for the compiled run.
+      def self.compiled?(argv)
+        without_compiled(argv).size < argv.size
+      end
+
+      # argv without --compiled, for the program, which does not know it.
+      # The word is an option only before `--` and not as -n's value.
+      def self.without_compiled(argv)
+        out = Array.new(0) { "" }
+        options = true
+        i = 0
+        while i < argv.size
+          arg = argv[i]
+          i += 1
+          next if options && arg == COMPILED_FLAG
+
+          out << arg
+          options = false if arg == "--"
+          if options && arg == "-n" && i < argv.size
+            out << argv[i]
+            i += 1
+          end
+        end
+        out
       end
 
       # Compiles build/test/tests and records what it was built from in

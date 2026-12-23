@@ -1,0 +1,9 @@
+ok   there is no spin on the PATH these tests run with
+ok   cybertrain test generates and runs the application's tests, and says how it ran
+ok   a failing test exits 1, and the last line is still how it ran
+ok   bad arguments exit 2 with the usage
+ok   a database that is not a test database is refused with 2 and left as it is
+ok   gen's refusal is printed and exits 1
+ok   without a ruby that runs the preview: one line, exit 2, nothing compiled
+ok   check: spin.lock missing, current and edited; gen/ current and edited
+8 tests, 26 assertions, 0 failures

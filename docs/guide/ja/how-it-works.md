@@ -1,5 +1,5 @@
 ---
-source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
+source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -122,7 +122,7 @@ gen は `bin/<app>.rb` をテキストとして読み、そこに書かれた `r
 
 gen が見つけないケースが 2 つあります：`cybertrain/jobs` なしで `config/routes.rb` に書いた `jobs_page` の行は、gen のメッセージではなく生成されたコントローラーのコンパイルエラーになります。また、`retry_on` や `discard_on` が `Cybertrain::Mailer` のエラーを名指しするジョブがあると、生成される `gen/app.rb` が自分で `cybertrain/mailer` を require します。
 
-テストも同じ行で削られます：`cybertrain test` がコンパイルするプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が require しているものと、そのサブシステムのテストヘルパー（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）を require します。行のないサブシステムを名指しするコードに届いたテストは失敗し、行のないテストヘルパーは名前を挙げて拒否されます（[テストを実行する](testing.md#running-the-tests)）。
+テストも同じ行で削られます：`cybertrain test` が実行するプログラム（`gen/tests.rb`）は、`bin/<app>.rb` が require しているものと、そのサブシステムのテストヘルパー（`perform_enqueued_jobs`、`assert_emails`、`assert_broadcasts`、`Test::TelemetryReceiver`）を require します。行のないサブシステムを名指しするコードに届いたテストは失敗し、行のないテストヘルパーは名前を挙げて拒否されます（[テストを実行する](testing.md#running-the-tests)）。
 
 ## ビューは解釈される
 
@@ -179,7 +179,7 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 - [spikes/NOTES.md](../../spikes/NOTES.md) に記録されたランタイムの違い（例外の継承関係、ソケット上の String のエンコーディング、狭められた Float の `Float#round` など）。バイナリが応答するようになってから現れます。
 - タイミングと並行性：CRuby には GVL と OS スレッドがあり、`SPINEL_WORKERS` は意味を持ちません。
 
-バックグラウンドの処理（ジョブ、スケジューラー、ストリームのポーラー、WebSocket のフィード）は、応答している方の子プロセスで動きます。そのため一度の編集でこれらは CRuby へ、次にバイナリへと二度再起動し、Server-Sent Events と WebSocket のクライアントは二度再接続します。プレビューで動いたページは、バイナリでも動いて初めて完成です。数に入るのはコンパイルしたテスト（`spin test`）だけです。
+バックグラウンドの処理（ジョブ、スケジューラー、ストリームのポーラー、WebSocket のフィード）は、応答している方の子プロセスで動きます。そのため一度の編集でこれらは CRuby へ、次にバイナリへと二度再起動し、Server-Sent Events と WebSocket のクライアントは二度再接続します。プレビューで動いたページは、バイナリでも動いて初めて完成です。数に入るのはコンパイルしたテスト（`cybertrain test --compiled`）だけです。
 
 `cybertrain server --spinel` は代わりにコンパイル版のループを実行します。直接入力した `spin run NAME` と、`spin install` がビルドするネイティブ CLI も同じです：`./build/bin/gen`（そのコンパイル元のファイルが変わったときだけ、先に `SPIN_DEBUG=1 spin build gen` でビルドされます）、`build/bin/NAME` より新しい Ruby ファイルがあれば `spin build NAME -- --incremental`、次に `spin run NAME`。バイナリ自身が同じファイルを 0.5 秒ごとに確認し、変更があるとバックグラウンドで `SPIN_DEBUG=1 spin run gen && spin build NAME -- --incremental` を実行し、成功するとリスナーを止めて処理中のリクエストを捌き切り、同じポートと PID のまま新しいバイナリを `execv` します。ビルドに失敗した場合は古いバイナリで配信を続け、HTML レスポンスにコンパイラの出力をバナーとして表示します（ダウンロード（`Content-Disposition: attachment`）と、アプリケーションがエンコードした本文（`Content-Encoding`）には表示しません）。`cybertrain build` がロックを保持している間は再ビルドを行いません。
 
@@ -209,7 +209,7 @@ gen は `config/routes.rb` と `db/schema.rb` からもコンパイルされる�
 | コードを編集すると、動いているアプリが取り込む | Ruby の変更は CRuby のプレビューからすぐに反映され、ビルドが終わるとコンパイル済みのバイナリがポートを引き継ぐ（`cybertrain server`） |
 | ビューを編集しても再読み込みは不要 | 同じ — 開発環境ではビューはリクエストごとにディスクからパースされる |
 | Rack、そのミドルウェア、`Gemfile` の任意の gem | Rack 互換性はない。小さな固定のミドルウェア群。Spinel 自身の `spin-index` で、その Ruby サブセットでコンパイルできるものに限られる |
-| minitest / RSpec | Rails 流のテストクラス（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）とフィクスチャ。`spin run gen` がそれらを 1 つのプログラムに書き換え、`cybertrain test` がコンパイルして実行する。リフレクションに基づくランナーは AOT では動かない（[アプリをテストする](testing.md)） |
+| minitest / RSpec | Rails 流のテストクラス（`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、`ViewComponent::TestCase`）とフィクスチャ。`spin run gen` がそれらを 1 つのプログラムに書き換え、`cybertrain test` が CRuby で、`cybertrain test --compiled` がコンパイルして実行する。リフレクションに基づくランナーは AOT では動かない（[アプリをテストする](testing.md)） |
 | 例外時の完全なバックトレース | クラス、メッセージ、raise した箇所（`file:line:in 'Class#method'`）、リクエスト行、テンプレート名と行 — Spinel のリリースビルドが残すのは raise した箇所のフレームだけで、組み込みメソッド自身のエラー（`nil.foo`）には何も残らない |
 | `def new` | `def new_action`：ルート `GET /posts/new` とビュー `new.html.erb` の名前はそのままで、メソッドの名前だけが変わる |
 | `before_action { do_thing }`（暗黙の `self`） | `before_action { \|c\| c.do_thing }` — コールバックはコントローラーやレコードを明示的に受け取る。Spinel では、保存したブロックを `instance_exec` で実行すると、その中の `@x` がエラーも出さずに nil になる |

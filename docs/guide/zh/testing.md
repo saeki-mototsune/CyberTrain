@@ -1,10 +1,10 @@
 ---
-description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 编译成一个程序运行；另含出站调用、作业、日志和 CI。"
-source_sha256: 51f11ad9b9d94294e86eb31247b2efc79d9418aec6b736042ed6f5105fc0dc45
+description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
+source_sha256: 7b2622c74199a432cb4b27adc7cb6db439318b43c4104eaa22cd8520064b5edd
 ---
 # 测试应用
 
-应用的测试是 `test/` 下的 Rails 风格的类，`cybertrain test` 把它们全部作为一个编译后的程序运行。Minitest 和 RSpec 通过反射查找测试方法，提前（AOT）编译器做不到这一点，所以 `spin run gen` 把每个测试类改写成普通方法，并写出一张覆盖所有测试的分派表。
+应用的测试是 `test/` 下的 Rails 风格的类，`cybertrain test` 把它们全部作为一个程序运行：开发时用 CRuby，只需几秒；`cybertrain test --compiled` 则像发布版本一样，先由 Spinel 编译再运行。Minitest 和 RSpec 通过反射查找测试方法，提前（AOT）编译器做不到这一点，所以 `spin run gen` 把每个测试类改写成普通方法，并写出一张覆盖所有测试的分派表。
 
 ## 编写测试
 
@@ -81,11 +81,23 @@ cybertrain test test/models/article_test.rb             # 一个文件
 cybertrain test -n "creates an article"                 # 按名称选一个测试
 cybertrain test -n test_creates_an_article              # 或按方法名
 cybertrain test -n /article/                            # 名称包含 "article" 的测试
+cybertrain test --compiled                              # 编译后运行所有测试：发布版本运行的代码
 ```
 
-`cybertrain test` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，二进制文件保持原样；否则和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后只要有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。程序在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
+同样的测试有两种运行方式，参数、输出、退出状态以及测试数据库的规则都相同。输出的最后一行说明用的是哪一种。
 
-测试程序 require 的框架部分就是 `bin/<app>.rb` 所 require 的，所以不会编译应用用不到的子系统；测试执行到引用了某个子系统却没有写它那一行的代码时，会像应用一样以 `NameError` 失败（[子系统](how-it-works.md#subsystems)）；没有测试执行到的代码只会得到编译器的警告。子系统的测试辅助方法随它那一行一起加载，`test/test_helper.rb` 不需要添加任何内容：
+- `cybertrain test` 用 CRuby 运行。它不需要 Spinel，也不编译任何东西：从 `spin.lock` 读出框架的位置，用 `ruby` 运行 `bin/gen.rb`，再运行 `gen/tests.rb`。修改代码的过程中，以及每个拉取请求上，用的都是这一种。
+- `cybertrain test --compiled` 用 Spinel 编译测试并运行得到的二进制文件，也就是发布版本运行的代码。**这一种通过了，修改才算完成**，在此之前都不算。在 CRuby 下通过，仍然漏掉了 [CRuby 运行发现不了的问题](#what-the-cruby-run-does-not-find)，所以它会以还没运行的那条命令结尾：
+
+```text 输出 — cybertrain test 的最后一行
+ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
+```
+
+CRuby 无法运行测试时，`cybertrain test` 输出一行原因 `preview unavailable: <reason>`，并以 2 退出：`PATH` 上没有 `ruby` 或它早于 3.2，Ruby 无法加载 `fiddle`，`spin.lock` 中的某个包取不到。它绝不会改为编译测试。
+
+`cybertrain test --compiled` 在 `./build/bin/gen` 仍是最新的时候运行它。当它的某个源文件变了，如果装有 Fluxpinel（`cybertrain setup --fluxpinel`，或 `CYBERTRAIN_FLUXPINEL`），就改为用 Fluxpinel 运行 `bin/gen.rb`，二进制文件保持原样；否则和 CLI 中所有运行 `build/bin/gen` 的命令一样，先以 spin 的调试模式用 `SPIN_DEBUG=1 spin build gen` 构建 gen（`CYBERTRAIN_GEN=compiled` 总是走这条路）。`cybertrain server` 的 CRuby 预览则改为在 CRuby 上运行 `bin/gen.rb`，和不带 `--compiled` 的 `cybertrain test` 一样。gen 写出 `gen/tests.rb`（程序）以及 `gen/test/` 下每个测试类改写后的副本，两者都和 `gen/` 的其余部分一起提交；然后，`--compiled` 只要发现有输入比 `build/test/tests` 新，就把 `gen/tests.rb` 编译成它（发布构建，和 `cybertrain build` 编译应用的方式一样），再运行它。所有 `test/**/*_test.rb`，以及除 `test/test_helper.rb` 和 `test/application_system_test_case.rb` 之外的所有其他 `test/*.rb` 都在其中；`test/support/`（由 `gen/tests.rb` 在测试之前加载）和 `test/fixtures/` 中没有测试。无论哪种方式，程序都在第一个测试之前删除 `storage/test.sqlite3`，迁移出一个新的数据库并在其上启动应用（不启动作业、调度器或订阅线程：作业由测试自己运行）。这个文件的规则见[测试数据库](#the-test-database)。
+
+测试程序 require 的框架部分就是 `bin/<app>.rb` 所 require 的，所以不会编译应用用不到的子系统；测试执行到引用了某个子系统却没有写它那一行的代码时，会像应用一样以 `NameError` 失败（[子系统](how-it-works.md#subsystems)）；没有测试执行到的代码，只会在 `--compiled` 时得到编译器的警告。子系统的测试辅助方法随它那一行一起加载，`test/test_helper.rb` 不需要添加任何内容：
 
 | `bin/<app>.rb` 中的行 | 测试辅助方法 |
 | --- | --- |
@@ -108,15 +120,28 @@ test/models/article_test.rb
   ok   ArticleTest: title must be present
 
 3 tests, 6 assertions, 1 failure
+ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
 
-每个文件一个标题，每个测试一行，最后是合计，不显示耗时。给出的行号是测试的 `test "..."` 所在的行：编译后的程序的回溯只保留抛出异常的那一帧，而它在断言内部，所以不知道失败的断言在哪一行。有测试失败时退出状态为 1，否则为 0，参数不被接受时为 2。被测代码自己输出的内容（比如某个命令的输出行）会出现在测试行之间。测试、setup、teardown 或钩子抛出 `NotImplementedError`、其他 `ScriptError` 或 `SystemStackError` 时，和其他异常一样记为 `ERR`，运行继续；只有 `Interrupt`、`SystemExit` 和 `NoMemoryError` 会结束运行。真正的栈溢出在编译后的程序中也和 CRuby 一样抛出 `SystemStackError`。
+每个文件一个标题，每个测试一行，然后是合计（不显示耗时），最后说明测试是怎样运行的（`--compiled` 时为 `ran compiled (build/test/tests)`）。给出的行号是测试的 `test "..."` 所在的行：编译后的程序的回溯只保留抛出异常的那一帧，而它在断言内部，所以不知道失败的断言在哪一行；CRuby 运行给出的也是同一行。有测试失败时退出状态为 1，否则为 0，参数不被接受、测试数据库被拒绝清空，或 CRuby 无法运行测试时为 2。被测代码自己输出的内容（比如某个命令的输出行）会出现在测试行之间。测试、setup、teardown 或钩子抛出 `NotImplementedError`、其他 `ScriptError` 或 `SystemStackError` 时，和其他异常一样记为 `ERR`，运行继续；只有 `Interrupt`、`SystemExit` 和 `NoMemoryError` 会结束运行。真正的栈溢出在编译后的程序中也和 CRuby 一样抛出 `SystemStackError`。
 
-参数：`-n NAME` 保留名称或方法名为 NAME 的测试，`-n /TEXT/` 保留名称或方法名中以纯文本形式包含 TEXT 的测试（`.`、`?` 和 `()` 就是它们自己）。包含 `^ $ \ * + [ ] { } |` 之一的 TEXT 不是正则表达式，会以退出状态 2 被拒绝：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。文件或目录保留其中的测试；`FILE:LINE` 会被拒绝（`line filters are not supported; give the file, and -n for the name`）；`--` 结束选项。一个测试都没保留的筛选会在合计之前输出 `no test matched the filter`，并以 0 退出。在 `test/` 下添加或删除文件会重新编译程序。
+参数：`-n NAME` 保留名称或方法名为 NAME 的测试，`-n /TEXT/` 保留名称或方法名中以纯文本形式包含 TEXT 的测试（`.`、`?` 和 `()` 就是它们自己）。包含 `^ $ \ * + [ ] { } |` 之一的 TEXT 不是正则表达式，会以退出状态 2 被拒绝：`-n /^test_create/: the text between the slashes is a plain substring of the test name, not a regexp (^ would be looked for as itself); write the text to look for (-n /test_create/)`。文件或目录保留其中的测试；`FILE:LINE` 会被拒绝（`line filters are not supported; give the file, and -n for the name`）；`--` 结束选项。一个测试都没保留的筛选会在合计之前输出 `no test matched the filter`，并以 0 退出。使用 `--compiled` 时，在 `test/` 下添加或删除文件会重新编译程序。
 
-**一次修改的代价。** 文件参数和 `-n` 选择运行哪些测试，而不是编译什么：程序总是包含所有测试，所以改变筛选会复用二进制文件；而修改任何一个测试（或构建程序所用的任何其他东西）都会重新编译整个程序。只有当 gen 自己的某个输入（`bin/gen.rb`、`config/routes.rb`、`db/schema.rb`、框架、`spin.toml`、`spin.lock`）变了时，才会先重新构建 gen，修改测试不会。以下是 2026-11-12 和 2026-11-13 在一台共享的 4 vCPU 云机器上测得的数字（你自己的机器会不同）：examples/blog 的 21 个文件、149 个测试第一次编译用了约 527 秒（第一次运行总共 656 秒，二进制文件 10.2 MB），之后不做改动运行 `cybertrain test test/controllers`，复用了二进制文件，约 1 秒就开始（博客自己的运行，2026-11-13）；博客的应用加上三个测试文件（八个测试）编译用了 162 到 233 秒，内存峰值约 2.2 GB，生成 8.1 MB 的二进制文件（2026-11-12）。自 2026-11-24 起，gen 把每个测试写成一个单独的小方法，C 编译器优化它们比优化以前那一个大方法快得多：在一台 4 核机器上，examples/blog 的 157 个测试第一次完整运行 `cybertrain test` 用了约 6 分钟，以前要 31 分钟。先写好几个测试再一起运行；专注于某一个测试时，缩小的是运行范围，而不是构建。
+**一次修改的代价。** 在 CRuby 下，无论改了什么，都是一两秒的 gen 和启动，再加上测试本身：examples/blog 的 161 个测试在一台 4 核云机器上总共约 6 秒（2026-12-23 测量），第一次运行和以后都一样。本段其余部分讲的是 `--compiled`。文件参数和 `-n` 选择运行哪些测试，而不是编译什么：程序总是包含所有测试，所以改变筛选会复用二进制文件；而修改任何一个测试（或构建程序所用的任何其他东西）都会重新编译整个程序。只有当 gen 自己的某个输入（`bin/gen.rb`、`config/routes.rb`、`db/schema.rb`、框架、`spin.toml`、`spin.lock`）变了时，才会先重新构建 gen，修改测试不会。以下是 2026-11-12 和 2026-11-13 在一台共享的 4 vCPU 云机器上测得的数字，对应现在的 `--compiled`（你自己的机器会不同）：examples/blog 的 21 个文件、149 个测试第一次编译用了约 527 秒（第一次运行总共 656 秒，二进制文件 10.2 MB），之后不做改动运行 `cybertrain test test/controllers`，复用了二进制文件，约 1 秒就开始（博客自己的运行，2026-11-13）；博客的应用加上三个测试文件（八个测试）编译用了 162 到 233 秒，内存峰值约 2.2 GB，生成 8.1 MB 的二进制文件（2026-11-12）。自 2026-11-24 起，gen 把每个测试写成一个单独的小方法，C 编译器优化它们比优化以前那一个大方法快得多：在一台 4 核机器上，examples/blog 的 157 个测试第一次完整的编译运行用了约 6 分钟，以前要 31 分钟。所以，修改时用 `cybertrain test`，最后再编译运行一次测试。
 
-当两个测试文件或支持文件定义了同一个顶层方法或常量时（在一个程序中它们会变成一个：把共享的辅助方法移到 `test/support/`，或移进类里），`gen/tests.rb` 会被拒绝，`cybertrain test` 不编译，给出原因并以 1 退出；[gen 在测试类中拒绝的写法](#what-gen-refuses-in-a-test-class)中的其他情况也一样。
+当两个测试文件或支持文件定义了同一个顶层方法或常量时（在一个程序中它们会变成一个：把共享的辅助方法移到 `test/support/`，或移进类里），`gen/tests.rb` 会被拒绝，无论哪种方式，`cybertrain test` 都不运行任何测试，给出原因并以 1 退出；[gen 在测试类中拒绝的写法](#what-gen-refuses-in-a-test-class)中的其他情况也一样。
+
+### CRuby 运行发现不了的问题
+
+程序是同一个，但 CRuby 接受 Spinel 不接受的 Ruby，并且对其中一些的理解不同。下面这些在 CRuby 下能通过，只有 `cybertrain test --compiled` 或 `cybertrain build` 才能发现：
+
+- **Spinel 拒绝编译的代码**，即使在没有测试执行到的行上：它无法统一的类型（编译后的代码需要一种类型的地方，一个值却当作两种类型使用）、对象没有的方法调用、对字符串的 `eval`、在实例方法中调用的 `define_method`、gem，以及 Spinel 没有的库或语法。在 CRuby 下，这样的行要么照常工作，要么不会被注意到。
+- **编译后含义不同的代码。** 在类体中登记、之后用 `instance_exec` 运行的块可以调用方法，但其中的 `@x` 会读成 nil，而且没有错误。字符串字面量是冻结的：`s = "a"; s << "b"` 编译后会抛出异常（请写 `+"a"`）。
+- **并发和时序。** CRuby 同一时刻只运行一个线程的 Ruby；编译后的服务器调度顺序不同，速度也不同。
+- **回溯。** 发布版本只保留抛出异常的那一帧。读取 `backtrace` 或 `caller` 的代码在 CRuby 下能看到更多。
+- **`bin/<app>.rb`。** 无论是否编译，都没有测试加载它；编译它的是 `cybertrain build`。
+
+反过来的情况很少。早于 3.4 的 Ruby 把 `Hash#inspect` 写成 `{:a=>1}`，而编译后的程序写成 `{a: 1}`，所以测试不应比较这段文本；除此之外，编译后通过而在 CRuby 下失败的测试说明框架有缺陷，值得报告。
 
 ### 测试数据库
 
@@ -241,7 +266,7 @@ class ArticlesTest < ApplicationSystemTestCase
 end
 ```
 
-`cybertrain test` 只在指名时才运行 `test/system/` 下的文件：`cybertrain test test/system`（即 Rails 的 `bin/rails test:system`），或指定单个文件。应用程序由测试程序的一个线程在 `127.0.0.1` 上提供，所以页面能看到 fixtures 和测试创建的记录。即使开启了 `use_transactional_tests`，系统测试也从不在回滚的事务里运行，因为服务器线程看不到那些行。
+`cybertrain test` 只在指名时才运行 `test/system/` 下的文件：`cybertrain test test/system`（即 Rails 的 `bin/rails test:system`），或指定单个文件。和其他测试一样，它们用 CRuby 运行，加上 `--compiled` 则编译后运行。应用程序由测试程序的一个线程在 `127.0.0.1` 上提供，所以页面能看到 fixtures 和测试创建的记录。即使开启了 `use_transactional_tests`，系统测试也从不在回滚的事务里运行，因为服务器线程看不到那些行。
 
 - 页面：`visit`（路径，或应用的 `*_url`）、`current_path`、`current_url`、`go_back`、`go_forward`、`refresh`、`page`（测试本身，用于 `page.accept_confirm`）。
 - 表单：`fill_in(locator, with:)`、`check`、`uncheck`、`choose`、`select(option_text, from: locator)`、`attach_file(locator, path)`。locator 是字段的 id、name、placeholder 或其标签文字。
@@ -727,4 +752,15 @@ curl -H 'X-Cybertrain-Test-Time: 1767225600' http://127.0.0.1:3000/
 
 ## 持续集成
 
-`cybertrain new` 会为应用写出 `.github/workflows/ci.yml`。它调用本仓库的 `setup-cybertrain` 动作（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)），并固定在 CLI 的发布标签上；该动作安装 SQLite、zlib 和 OpenSSL 的头文件以及 Ruby，从 `spin.lock` 中读取应用锁定的框架提交，取得该提交的框架并运行它的 `cybertrain doctor` 和 `cybertrain setup`（`~/.cybertrain/spinel` 按 Spinel 版本和 runner 镜像缓存）。然后工作流检查 `spin.lock` 是最新的（`spin lock && git diff --exit-code spin.lock`）、`gen/` 是新鲜的（`SPIN_DEBUG=1 spin run gen -- --check`），并运行 `cybertrain test`。工具链的步骤变化时，变化的是这个动作，而不是每个应用的副本。提交是从 `spin.lock` 读取的：无论是默认的 git 依赖还是索引中的版本（`--version`），`spin.lock` 里都记有提交；用 `--path` 创建的应用把框架的检出作为 `framework-path` 传给动作。
+`cybertrain new` 会为应用写出 `.github/workflows/ci.yml`，其中有两个作业：
+
+| 作业 | 何时运行 | 做什么 |
+| --- | --- | --- |
+| `test` | 每个拉取请求，以及每次推送到 `main` | `cybertrain check`，然后 `cybertrain test`：用 CRuby，不安装 Spinel |
+| `compiled` | 每次推送到 `main`，以及带有标签 `ci:compiled` 的拉取请求 | `spin lock && git diff --exit-code spin.lock`、`SPIN_DEBUG=1 spin run gen -- --check`，然后 `cybertrain test --compiled` |
+
+请把 `test` 设为拉取请求必须通过的检查（在仓库的分支保护规则或规则集中）。`compiled` 不能充当这个检查：没有标签时它会被跳过，而 GitHub 把跳过的作业算作通过。标签需要你在仓库中自己创建；给一个打开的拉取请求加上它，就会启动第二阶段。请给修改了类型或元编程的拉取请求，或者合并后想立即发布的拉取请求加上它；否则由 `main` 告诉你结果，或者在推送之前在自己的机器上运行 `cybertrain test --compiled`。`main` 上的 `compiled` 变红，说明有一个无法发布的修改：在合并其他任何东西之前先修好它。
+
+`cybertrain check` 不需要 Spinel，也不写任何文件，它回答 `spin.lock` 是否就是 `spin lock` 会写出的内容，以及 `gen/` 是否就是 gen 会写出的内容。有过时的内容时，它会指出是哪些，并以 1 退出。
+
+两个作业都调用本仓库的 `setup-cybertrain` 动作（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)），并固定在 CLI 的发布标签上；该动作安装 SQLite、zlib 和 OpenSSL 的头文件以及 Ruby，从 `spin.lock` 中读取应用锁定的框架提交，并取得该提交的框架。像作业 `test` 那样以 `spinel: false` 调用时，它到此为止；否则它会运行该框架的 `cybertrain doctor` 和 `cybertrain setup`（`~/.cybertrain/spinel` 按 Spinel 版本和 runner 镜像缓存）。工具链的步骤变化时，变化的是这个动作，而不是每个应用的副本。提交是从 `spin.lock` 读取的：无论是默认的 git 依赖还是索引中的版本（`--version`），`spin.lock` 里都记有提交；用 `--path` 创建的应用把框架的检出作为 `framework-path` 传给动作。

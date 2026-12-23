@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
+source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
 ---
 # Mise à jour
 
@@ -13,13 +13,13 @@ Partez d’un état auquel vous pouvez revenir, sur la version que l’applicati
 ```shell terminal — le répertoire de l’application
 git status --short
 cybertrain version
-cybertrain test
+cybertrain test --compiled
 ```
 
 <!-- list: points -->
 - `git status --short` n’affiche rien&nbsp;: tout est commité, si bien que chaque étape suivante apparaît comme un diff à part.
 - `cybertrain version` affiche la version de la commande. Celle de l’application est la `version` sous `[lock.cybertrain]` dans `spin.lock`. Les deux sont identiques, sinon `cybertrain test` s’arrête.
-- `cybertrain test` passe. Un test qui échoue maintenant se corrige d’abord, sur l’ancienne version&nbsp;: ensuite, vous ne pourriez plus le distinguer d’un échec dû à la mise à jour.
+- `cybertrain test --compiled` passe (sur une version dont la commande ne connaît pas l’option, `cybertrain test` compile). Un test qui échoue maintenant se corrige d’abord, sur l’ancienne version&nbsp;: ensuite, vous ne pourriez plus le distinguer d’un échec dû à la mise à jour.
 - La production a une sauvegarde du jour ([Exploitation&nbsp;: sauvegardes, VACUUM, contrôle de santé](background-and-operations.md#operations-backups-vacuum-health-check)). Une version peut changer ce qui est stocké dans la base de données.
 
 Lisez les notes de la version visée avant de changer quoi que ce soit. Une application qui saute des versions lit les notes de chaque version intermédiaire, de la plus ancienne à la plus récente.
@@ -49,7 +49,8 @@ cybertrain update
 ```
 
 Elle affiche `update` et le chemin de chaque fichier modifié, puis lance
-`cybertrain spin lock` et les tests comme `cybertrain test`&nbsp;: gen, la
+`cybertrain spin lock` et les tests comme `cybertrain test --compiled`, car
+c’est avec une nouvelle version que le code peut cesser de compiler&nbsp;: gen, la
 compilation avec le nouveau framework et le nouveau Spinel, l’exécution.
 Avec `--skip-test`, elle s’arrête après les modifications, et le
 reverrouillage et les tests restent à lancer vous-même&nbsp;; relancée
@@ -66,7 +67,7 @@ sur le tag de cette version. Pour une autre version que celle de la
 commande, les tests après le reverrouillage sont lancés par la commande de
 cette version, l’`exe/cybertrain` du paquet du framework que spin a
 récupéré, exécuté avec `ruby`&nbsp;: elle installe son Spinel, puis
-génère, compile et lance les tests comme son `cybertrain test` (une
+génère, compile et lance les tests comme son `cybertrain test`, compilés (une
 version à partir de 0.4.2, qui a cette commande). Ensuite, cette commande
 refuse l’application&nbsp;; installez celle de la nouvelle version avec
 `gem install cybertrain -v VERSION`. RubyGems lance la version installée
@@ -90,7 +91,7 @@ Deux fichiers écrits par `cybertrain new` nomment aussi la version. Changez-les
 
 <!-- list: points -->
 - `Dockerfile`&nbsp;: `gem install cybertrain -v X.Y.Z`. L’image est construite avec cette commande, et son `cybertrain build` s’arrête quand la version n’est pas celle qui est verrouillée.
-- `.github/workflows/ci.yml`&nbsp;: le tag après `setup-cybertrain@` ([Intégration continue](testing.md#continuous-integration)).
+- `.github/workflows/ci.yml`&nbsp;: le tag après `setup-cybertrain@` ([Intégration continue](testing.md#continuous-integration)). `cybertrain update` fait aussi passer à deux étages un fichier qui ne les a pas encore ([Notes par version](#notes-by-version)).
 
 Tant que la commande et `spin.lock` ne concordent pas, `server`, `build`, `db`, `test` et `generate` s’arrêtent avec le code de sortie 1 et «&nbsp;`error: this application's framework is cybertrain A.B.C (spin.lock), but this cybertrain command is X.Y.Z.`&nbsp;», avant de lancer spin ou d’écrire un fichier. `cybertrain spin ...` n’est jamais vérifié.
 
@@ -141,11 +142,11 @@ La plupart des entrées sont trouvées par l’étape suivante, sous la forme d�
 ## Lancer les tests
 
 ```shell terminal — le répertoire de l’application
-cybertrain test
+cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test` compile les tests avec le nouveau framework et passe. `cybertrain build` compile le binaire que la production exécute, `dist/<app>`, avec les vues embarquées. Un réglage exigé par la nouvelle version arrête ce binaire au démarrage avec un message qui nomme le réglage&nbsp;; démarrez-le donc une fois comme le fait la production avant de déployer ([une répétition de la production](../deploy.en.md#2-6-a-production-rehearsal)).
+`cybertrain test --compiled` compile les tests avec le nouveau framework et passe. Pendant que vous corrigez ce qui échoue, `cybertrain test` les exécute sous CRuby en quelques secondes&nbsp;; il ne montre pas ce qui ne compile plus. `cybertrain build` compile le binaire que la production exécute, `dist/<app>`, avec les vues embarquées. Un réglage exigé par la nouvelle version arrête ce binaire au démarrage avec un message qui nomme le réglage&nbsp;; démarrez-le donc une fois comme le fait la production avant de déployer ([une répétition de la production](../deploy.en.md#2-6-a-production-rehearsal)).
 
 Commitez ensuite tout ce que les étapes ont changé&nbsp;: `spin.toml`, `spin.lock`, `gen/`, `db/`, les fichiers des générateurs et vos propres modifications.
 
@@ -180,6 +181,17 @@ Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compa
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
+
+## De 0.6 à 0.7
+
+### Depuis 0.6.1&nbsp;: tests
+
+- **`cybertrain test` s’exécute sous CRuby et ne compile rien.** L’exécution d’avant, compilée par Spinel, est `cybertrain test --compiled`&nbsp;: mêmes arguments, même sortie, même code de sortie et même réutilisation du binaire. Les deux se terminent par une ligne qui dit comment les tests ont été exécutés. Une réussite sous CRuby ne dit pas que l’application compile ([Ce que l’exécution sous CRuby ne trouve pas](testing.md#what-the-cruby-run-does-not-find)).
+- **Changez chaque script qui compte sur `cybertrain test` pour compiler**&nbsp;: un script de déploiement, un hook pre-push, une CI autre que celle de GitHub, une tâche Rake. Écrivez-y `cybertrain test --compiled`. Une application passée à 0.7.0 à la main, sans `cybertrain update`, garde son ancien `.github/workflows/ci.yml`, dont le `cybertrain test` passe dès lors **sans rien compiler**&nbsp;: ajoutez-y `--compiled`, ou lancez `cybertrain update`.
+- `cybertrain update` fait passer `.github/workflows/ci.yml` à deux étages&nbsp;: les tests sous CRuby, sans Spinel, sur chaque pull request, et compilés sur chaque push sur `main` et sur une pull request qui porte le label `ci:compiled` ([Intégration continue](testing.md#continuous-integration)). Il remplace un fichier resté tel que `cybertrain new` l’a écrit. Dans un fichier que vous avez modifié, il ajoute `--compiled` à la ligne `cybertrain test`, pour qu’il continue de tester ce qu’il testait, et affiche le diff vers les deux étages&nbsp;: appliquez-le avec `patch -p1`, ou copiez-en des parties. Un fichier où il ne trouve pas cette ligne reste tel quel, avec un avertissement.
+- Avec les deux étages, faites du job `test` la vérification obligatoire du dépôt, et créez le label `ci:compiled`.
+- `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, sans Spinel.
+- `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
 
 ## De 0.6.0 à 0.6.1
 

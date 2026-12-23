@@ -37,6 +37,8 @@ class Raiser < Cybertrain::Middleware
       ctx.response.set_header("Content-Disposition", "attachment; filename=x.csv")
       ctx.response.content_type = "text/csv"
       ctx.response.add_cookie("remember=1; Path=/")
+      ctx.response.set_header("Referrer-Policy", "no-referrer")
+      ctx.response.set_header("Cache-Control", "public, max-age=60")
       ctx.response.body = "a,b\n"
       raise "export failed"
     end
@@ -234,14 +236,16 @@ test "template_location wants the location at the very start of the message" do
   assert_equal "posts/_form.html.erb:7", Cybertrain::Dev::ErrorPage.template_location("posts/_form.html.erb:7: see b.erb:9: x")
 end
 
-test "the error page replaces every header the failed action had set" do
+test "the error page drops the failed action's headers but Referrer-Policy, and is no-store" do
   res = request(plain_app, "/download")
   assert_equal 500, res.status
   assert_equal "text/html; charset=utf-8", res.header("Content-Type")
   assert res.header("Location").nil?, "no stale Location"
   assert res.header("Content-Disposition").nil?, "no stale Content-Disposition"
   assert_equal 0, res.cookies.size
-  assert_equal 1, res.headers.size
+  assert_equal "no-referrer", res.header("Referrer-Policy")
+  assert_equal "no-store", res.header("Cache-Control")
+  assert_equal 3, res.headers.size
   assert_includes res.body, "export failed"
 end
 

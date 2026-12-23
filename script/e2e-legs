@@ -27,8 +27,9 @@ chat                          gem       chat
 #
 # `blog` is examples/blog in this checkout, not a copy: gen/ fresh (`spin run
 # gen` changes nothing, `git status` rather than `git diff`, so a file gen
-# writes for the first time counts), every test of the blog in one program
-# (`cybertrain test`), then gen --check, which proves the test run wrote
+# writes for the first time counts), every test of the blog in one program,
+# under CRuby without Spinel (`cybertrain test`, what an application's pull
+# requests run) and compiled (`cybertrain test --compiled`), then gen --check, which proves the test run wrote
 # nothing gen would not. It builds in examples/blog/build/, so do not run
 # two at once. `chat` is the same for examples/chat, the group chat.
 #
@@ -68,12 +69,19 @@ example() {
     git diff -- gen/
     fail "examples/$name/gen/ is stale"
   fi
-  step "cybertrain test"
-  cybertrain test
-  # The system tests (D179) run only when named; the same binary runs them.
+  step "cybertrain test, without Spinel"
+  without_spinel cybertrain test
+  # The system tests (D179) run only when named.
   if [ -d test/system ]; then
-    step "cybertrain test test/system"
-    cybertrain test test/system
+    step "cybertrain test test/system, without Spinel"
+    without_spinel cybertrain test test/system
+  fi
+  step "cybertrain test --compiled"
+  cybertrain test --compiled
+  if [ -d test/system ]; then
+    # The same binary runs them.
+    step "cybertrain test --compiled test/system"
+    cybertrain test --compiled test/system
   fi
   step "gen --check"
   SPIN_DEBUG=1 spin run gen -- --check

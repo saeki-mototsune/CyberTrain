@@ -203,6 +203,20 @@ empty by default; the framework's own signed tokens (a password reset
 link's) are masked by their shape without it. A reverse proxy in front
 keeps a log of its own: mask the path there too.
 
+**Headers on error pages:** the page that answers an exception, in
+production and in development, starts a new response: the headers and
+cookies the action had set are dropped, `Location` and `Set-Cookie`
+included, and it is always sent with `Cache-Control: no-store`.
+`config.error_page_headers` names the headers it keeps when the action or
+a callback had set them. The default is `["Referrer-Policy"]`, so a page
+with a token in its address keeps its `no-referrer` when it fails; extend
+the list in `config/app.rb`
+(`c.error_page_headers = c.error_page_headers + ["X-Robots-Tag"]`). A name
+that belongs to the failed response itself (`Location`, `Set-Cookie`,
+`Content-Type` and the like) or `Cache-Control` stops the boot. An error
+the action answers itself (`head :not_found`, `render ..., status: 422`)
+keeps all its headers.
+
 **Deployment:** `cybertrain build` produces `dist/`: the binary `dist/NAME`
 with the views embedded, `dist/public/` (static assets, or let a reverse
 proxy serve it), and `dist/storage/` (the SQLite file by default) and

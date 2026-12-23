@@ -857,15 +857,17 @@ jobs:
   #                attachment uploaded through the served binary and
   #                downloaded with send_blob's headers. About 10 minutes.
   #   test-command script/test-command-e2e (`cybertrain test`'s filters,
-  #                failures and exits on test/fixtures/test_app, two
+  #                failures and exits on test/fixtures/test_app, each
+  #                under CRuby without Spinel and compiled, two
   #                compiles: the failing and the telemetry test share the
   #                second), then the framework as a git
   #                dependency (the step below, this workflow's alone).
   #                About 12 minutes.
-  #   blog         examples/blog: gen/ fresh, its tests, gen --check. About
+  #   blog         examples/blog: gen/ fresh, its tests under CRuby without
+  #                Spinel and compiled, gen --check. About
   #                6 minutes, most of it the blog's one test program, which
   #                gcc compiles at spinel's default -O2, as `cybertrain
-  #                test` always does: gen writes one small method per test,
+  #                test --compiled` always does: gen writes one small method per test,
   #                so no C function holds every test (6m09s for the whole
   #                leg locally, 4 cores, 7033, where one run_case holding
   #                them all took gcc 31 minutes).
@@ -1044,6 +1046,28 @@ jobs:
           # Nothing has installed Spinel before the action.
           if command -v spin || command -v spinel; then echo "spin is on PATH before the action ran"; exit 1; fi
 
+      # The first stage of the generated workflow (its job `test`): the
+      # action with `spinel: false`, then `cybertrain test` and `cybertrain
+      # check` on a machine that has no Spinel (docs/design.md D228).
+      - name: Run the action from this checkout without Spinel
+        id: setup-cruby
+        uses: ./framework/.github/actions/setup-cybertrain
+        with:
+          framework-path: ${{ matrix.route == 'framework-path' && 'framework' || '' }}
+          spinel: false
+
+      - name: The tests run under CRuby, and spin.lock and gen/ are current, without Spinel
+        env:
+          ROUTE: ${{ matrix.route }}
+          CYBERTRAIN_PATH: ${{ steps.setup-cruby.outputs.framework-path }}
+        run: |
+          if command -v spin || command -v spinel || test -e ~/.cybertrain/spinel; then echo "the action installed Spinel"; exit 1; fi
+          # The app was made with --skip-spin: `test` writes its gen/.
+          ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test
+          # On the framework-path route the app has no spin.lock to check.
+          if [ "$ROUTE" = git ]; then ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" check; fi
+
+      # The second stage (its job `compiled`).
       - name: Run the action from this checkout
         id: setup
         uses: ./framework/.github/actions/setup-cybertrain
@@ -1089,10 +1113,10 @@ jobs:
           SPIN_DEBUG=1 spin run gen -- --check
 
       # The generated workflow's last step as it writes it: `cybertrain
-      # test` through the CLI of the framework the action fetched (the
+      # test --compiled` through the CLI of the framework the action fetched (the
       # action puts spin and spinel on PATH, not cybertrain). A new app has
       # one test, test/integration/health_test.rb.
       - name: The generated test step runs the new app's test
         env:
           CYBERTRAIN_PATH: ${{ steps.setup.outputs.framework-path }}
-        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test
+        run: ruby -I "$CYBERTRAIN_PATH" "$CYBERTRAIN_PATH/exe/cybertrain" test --compiled

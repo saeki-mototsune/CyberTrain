@@ -253,6 +253,21 @@ module Cybertrain
     # @api public
     attr_accessor :filter_path_prefixes
 
+    # The response headers an exception's error page keeps from the action
+    # that failed; every other header and every cookie the action or its
+    # callbacks had set is dropped with the failed response. The default is
+    # `["Referrer-Policy"]`, so a page whose address holds a secret (a
+    # password reset) keeps `no-referrer` when it fails. The error page is
+    # always sent with `Cache-Control: no-store`, so that name is refused
+    # here, as are the names that describe the failed response itself
+    # (`Location`, `Set-Cookie`, `Content-Type`, ...): boot reports them
+    # ({#error_page_headers_error}).
+    # @example
+    #   config.error_page_headers = config.error_page_headers + ["X-Robots-Tag"]
+    # @return [Array<String>]
+    # @api public
+    attr_accessor :error_page_headers
+
     # The session cookie's name, `"_cybertrain_session"`.
     # @return [String]
     # @api public
@@ -1621,6 +1636,9 @@ module Cybertrain
       # ParameterFilter.names' list; Application#boot installs it there.
       @filter_parameters = Config.default_filter_parameters
       @filter_path_prefixes = Array.new(0) { "" }
+      # ErrorHeaders::DEFAULT_NAMES, a literal for the same reason as
+      # default_filter_parameters'; Application#boot installs it there.
+      @error_page_headers = ["Referrer-Policy"]
       # The health check (HealthCheck). An empty variable turns it off,
       # unlike Config.env_or's "empty counts as unset": there is no other
       # way to switch off a default-on path from the environment.

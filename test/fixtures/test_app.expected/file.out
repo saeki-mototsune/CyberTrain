@@ -8,3 +8,4 @@ test/models/article_test.rb
   ok   ArticleFixturesTest: fixtures: the next test sees exactly the fixture rows
 
 7 tests, 16 assertions, 0 failures
+ran compiled (build/test/tests)

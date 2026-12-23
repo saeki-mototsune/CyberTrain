@@ -884,7 +884,7 @@ git push
 
 `cybertrain update` は `spin.toml` の `ref` を新しいタグ（`"vX.Y.Z"`）に向け、`spin.lock` から
 フレームワークの表を外してロックし直し（`spin lock` だけでは固定済みのコミットが残ります）、
-`cybertrain test` と同じようにテストを実行します。テストの前に生成もするので、フレームワークに合わせて
+`cybertrain test --compiled` と同じようにテストをコンパイルして実行します。テストの前に生成もするので、フレームワークに合わせて
 変わった生成コードもここで書き出されます。そのあとサーバーでも、`notes` ユーザーで同じバージョンの CLI を
 入れます（`gem install --user-install cybertrain -v X.Y.Z`）。二つがずれているとデプロイが止まります
 （3-4）。

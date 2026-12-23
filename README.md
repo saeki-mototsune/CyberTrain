@@ -83,8 +83,8 @@ reactions, search and a bot API, in one compiled binary.
   `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`,
   `ActionMailer::TestCase`) with
   `setup` / `teardown`, fixtures, `travel_to`, `assert_select`, and
-  broadcast, mail and job assertions, all run by `cybertrain test` as one
-  compiled program.
+  broadcast, mail and job assertions, all run by `cybertrain test`: under
+  CRuby in seconds, and compiled as a release is with `--compiled`.
 - **Time** ([guide](https://www.cybertrain.dev/guide/configuration.html#time-zones)):
   the time helpers (`5.minutes.ago`, `beginning_of_day`) in a configured
   time zone.

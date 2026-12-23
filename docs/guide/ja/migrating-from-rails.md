@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
+source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
 ---
 # Rails からの移行
 
@@ -203,7 +203,7 @@ Rails の SQLite データベースを新しいアプリケーションのデー
 
 ### テスト
 
-Rails の minitest のクラスはおおむねそのまま持ち込めます。`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、フィクスチャ、`assert_select`、時間の移動があり、`cybertrain test` がそれらをコンパイルして実行します（[アプリのテスト](testing.md)）。モデルとインテグレーションのテストは、それが対象とするコードと一緒に移します。RSpec の spec はテストクラスとして書き直します。
+Rails の minitest のクラスはおおむねそのまま持ち込めます。`ActiveSupport::TestCase`、`ActionDispatch::IntegrationTest`、フィクスチャ、`assert_select`、時間の移動があり、`cybertrain test` がそれらを実行します。`--compiled` を付けると、リリースと同じくコンパイルして実行します（[アプリのテスト](testing.md)）。モデルとインテグレーションのテストは、それが対象とするコードと一緒に移します。RSpec の spec はテストクラスとして書き直します。
 
 切り替えの前には、Rails アプリケーションのインテグレーションテストとシステムテストで、新しいアプリケーションを外側から確かめることもできます。Rails アプリケーションに cybertrain-rails を追加して新しいアプリケーションをその `app/ctrain` にし、テストクラスに `Cybertrain::Rails::TestHelper` を include します。これがテスト環境の CyberTrain サーバーをテストプロセスごとに 1 回起動します（[別のテストスイートからサーバーを動かす](testing.md#driving-the-server-from-another-test-suite)）。
 

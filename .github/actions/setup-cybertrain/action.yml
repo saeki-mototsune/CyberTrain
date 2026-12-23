@@ -24,6 +24,11 @@
 #      verifies it) and saves the cache after a build;
 #   4. puts `spin` and `spinel` on PATH for the steps after it.
 #
+# With `spinel: false` it stops after step 2: no Spinel is restored, built
+# or put on PATH. That is all `cybertrain check` and `cybertrain test`
+# (under CRuby, the default) need, run with the CLI at the framework-path
+# output (docs/design.md D228).
+#
 # An application whose spin.toml uses a path dependency (`cybertrain new
 # --path`) has no commit in spin.lock: pass `framework-path` (a checkout of
 # the framework, e.g. a submodule) instead.
@@ -43,6 +48,10 @@ inputs:
     description: A framework checkout to take the CLI from instead of the commit in spin.lock.
     required: false
     default: ""
+  spinel:
+    description: Install Spinel; "false" for a job that runs the tests under CRuby only.
+    required: false
+    default: "true"
 
 outputs:
   framework-path:
@@ -52,7 +61,7 @@ outputs:
     description: The framework commit read from spin.lock ("" with framework-path).
     value: ${{ steps.lock.outputs.ref }}
   spinel-tag:
-    description: The Spinel release installed.
+    description: The Spinel release the framework pins (installed unless `spinel` is false).
     value: ${{ steps.framework.outputs.spinel-tag }}
 
 runs:
@@ -151,6 +160,7 @@ runs:
 
     - name: Restore the Spinel toolchain
       id: spinel-cache
+      if: inputs.spinel != 'false'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cybertrain/spinel
@@ -159,6 +169,7 @@ runs:
     # `cybertrain setup` is how users get Spinel, so CI gets it the same
     # way: a cache miss builds the release, a hit verifies it.
     - name: Install Spinel with cybertrain setup
+      if: inputs.spinel != 'false'
       shell: bash
       env:
         FRAMEWORK: ${{ steps.framework.outputs.path }}
@@ -170,7 +181,7 @@ runs:
     # Saved right after the build, so a failure later in the job does not
     # cost the next run another build.
     - name: Save the Spinel toolchain
-      if: steps.spinel-cache.outputs.cache-hit != 'true'
+      if: inputs.spinel != 'false' && steps.spinel-cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cybertrain/spinel

@@ -1,0 +1,10 @@
+ok   sqlite: pull requests run on each push and when a label is added
+ok   sqlite: test runs always, without Spinel: check, then the tests under CRuby
+ok   sqlite: compiled runs on a push or with the label, and compiles
+ok   mysql: pull requests run on each push and when a label is added
+ok   mysql: test runs always, without Spinel: check, then the tests under CRuby
+ok   mysql: compiled runs on a push or with the label, and compiles
+ok   mysql: both jobs have the server, the root user's step and DATABASE_URL on the tests
+ok   every step that runs the CLI has the framework's path
+ok   setup-cybertrain installs Spinel unless `spinel` is false
+9 tests, 39 assertions, 0 failures

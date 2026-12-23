@@ -1,6 +1,6 @@
 ---
 description: "Как собирается и работает приложение CyberTrain: генерация кода при сборке, интерпретируемые представления, сервер, SQLite через FFI и отличия от Rails."
-source_sha256: 32581573831350119bdda05bf0ec17bc33364933b847ccedd9eae57ddbd92edc
+source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
 ---
 
 # Как это работает
@@ -214,7 +214,7 @@ prune"` ([Хранилище кэша](background-and-operations.md#the-cache-st
 `Cybertrain::Mailer`, заставляет сгенерированный `gen/app.rb` самому требовать
 `cybertrain/mailer`.
 
-Тесты урезаются теми же строками: программа, которую компилирует
+Тесты урезаются теми же строками: программа, которую запускает
 `cybertrain test` (`gen/tests.rb`), требует то же, что `bin/<app>.rb`, и
 тестовые помощники этих подсистем (`perform_enqueued_jobs`,
 `assert_emails`, `assert_broadcasts`, `Test::TelemetryReceiver`). Тест,
@@ -364,7 +364,7 @@ CRuby (например, `SyntaxError`), супервизор сам отвеч�
 перезапускает её дважды, в CRuby и затем в бинарном файле, а клиенты
 Server-Sent Events и WebSocket переподключаются дважды. Страница, которая
 работает в превью, готова, только когда её отдаёт и бинарный файл, и
-считаются только скомпилированные тесты (`spin test`).
+считаются только скомпилированные тесты (`cybertrain test --compiled`).
 
 `cybertrain server --spinel` вместо этого запускает скомпилированный цикл,
 как и `spin run NAME`, набранный напрямую, и нативный CLI, который
@@ -426,7 +426,7 @@ gen компилируется и из `config/routes.rb` и `db/schema.rb`, п�
 | Правите код — запущенное приложение подхватывает изменения | Изменения Ruby видны сразу через CRuby-превью; скомпилированный бинарный файл забирает порт, когда его сборка завершится (`cybertrain server`) |
 | Правите представление — перезагрузка не нужна | Так же — в режиме разработки представления разбираются с диска при каждом запросе |
 | Rack, его middleware и любой гем в `Gemfile` | Нет совместимости с Rack; небольшой фиксированный набор middleware; собственный `spin-index` Spinel, ограниченный тем, что компилируется в рамках его подмножества Ruby |
-| minitest / RSpec | Тестовые классы в духе Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) и фикстуры, которые `spin run gen` переписывает в одну программу, а `cybertrain test` компилирует и запускает; раннеры на основе рефлексии не могут работать при AOT-компиляции ([Тестирование приложения](testing.md)) |
+| minitest / RSpec | Тестовые классы в духе Rails (`ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, `ViewComponent::TestCase`) и фикстуры, которые `spin run gen` переписывает в одну программу, `cybertrain test` запускает её под CRuby, а `cybertrain test --compiled` — скомпилированной; раннеры на основе рефлексии не могут работать при AOT-компиляции ([Тестирование приложения](testing.md)) |
 | Полный бэктрейс при исключении | Класс, сообщение, место `raise` (`file:line:in 'Class#method'`), строка запроса, имя/строка шаблона — релизная сборка Spinel хранит только кадр места `raise` и ни одного для собственной ошибки встроенного метода (`nil.foo`) |
 | `def new` | `def new_action`: маршрут `GET /posts/new` и представление `new.html.erb` сохраняют свои имена, переименован только метод |
 | `before_action { do_thing }` (неявный `self`) | `before_action { \|c\| c.do_thing }` — колбэки получают контроллер/запись явно: под Spinel `@x` в сохранённом блоке, выполненном через `instance_exec`, читается как nil, без ошибки |

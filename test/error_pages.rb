@@ -41,6 +41,15 @@ def endpoint
     c.response.add_cookie("a=1; Path=/")
     raise ArgumentError, "kaboom"
   end
+  router.get("/secret") do |c|
+    # What a before callback of a page with a token in its address sets.
+    c.response.set_header("cache-control", "public, max-age=60")
+    c.response.set_header("referrer-policy", "no-referrer")
+    c.response.set_header("X-Robots-Tag", "noindex")
+    c.response.set_header("Location", "/elsewhere")
+    c.response.add_cookie("a=1; Path=/")
+    raise ArgumentError, "kaboom"
+  end
   router.get("/runtime") do |c|
     # What a controller action writes before it raises (Controller#run_action).
     c.controller_action = "ThingsController#boom"
@@ -103,6 +112,38 @@ test "an exception is logged and becomes public/500.html without the action's he
   assert_nil res.header("Location")
   assert res.cookies.empty?
   assert_logged LOG.string, "ERROR", "ArgumentError: kaboom"
+end
+
+test "an exception's page is no-store and keeps the action's Referrer-Policy, nothing else" do
+  res = get("/secret")
+  assert_equal 500, res.status
+  wire = res.to_http
+  assert_equal 1, wire.scan(/^cache-control: no-store\r$/i).length
+  assert_equal 1, wire.scan(/^cache-control:/i).length
+  assert_equal 1, wire.scan(/^referrer-policy: no-referrer\r$/i).length
+  assert_nil res.header("X-Robots-Tag")
+  assert_nil res.header("Location")
+  assert res.cookies.empty?
+end
+
+test "an action that set neither header still gets no-store, and no Referrer-Policy" do
+  res = get("/boom")
+  assert_equal "no-store", res.header("Cache-Control")
+  assert_nil res.header("Referrer-Policy")
+  assert_equal "no-store", get("/toodeep").header("Cache-Control")
+end
+
+test "an error the action answered itself keeps its own Cache-Control" do
+  assert_nil get("/head404").header("Cache-Control")
+end
+
+test "ErrorHeaders.names is the list kept" do
+  Cybertrain::ErrorHeaders.names = ["X-Robots-Tag"]
+  res = get("/secret")
+  assert_equal "noindex", res.header("X-Robots-Tag")
+  assert_nil res.header("Referrer-Policy")
+  assert_equal "no-store", res.header("Cache-Control")
+  Cybertrain::ErrorHeaders.names = Cybertrain::ErrorHeaders::DEFAULT_NAMES
 end
 
 test "parameters past Query's limits are a 400 logged at info, not a 500" do

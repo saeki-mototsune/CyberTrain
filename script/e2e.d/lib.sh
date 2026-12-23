@@ -14,6 +14,10 @@
 #   expect_header WHAT REGEXP FILE (case-insensitive, like header names)
 #   e2e_use_cli           `cybertrain` is this checkout's CLI, or with
 #                         CYBERTRAIN_E2E_CLI=gem the one on PATH
+#   without_spinel CMD... CMD with no Spinel to be had: `spin` and `spinel`
+#                         on PATH only record the call, and CYBERTRAIN_HOME is
+#                         empty. Fails when CMD called either; its status is
+#                         CMD's
 #   e2e_workdir NAME      a new scratch directory, in TMPDIR
 #   free_port             a TCP port nothing listens on
 #   start_server LOG CMD...  CMD in the background, its output in LOG
@@ -121,6 +125,28 @@ e2e_use_cli() {
       exit 2
       ;;
   esac
+}
+
+# `without_spinel CMD...`: what an application's pull request runs (`cybertrain
+# test`, `cybertrain check`) must not need, nor quietly use, a Spinel that
+# happens to be installed here (docs/design.md D228).
+without_spinel() {
+  local dir got=0
+  dir=$(e2e_workdir no-spinel)
+  mkdir "$dir/bin"
+  printf '#!/bin/sh\necho "$0 $*" >> "%s/called"\nexit 97\n' "$dir" > "$dir/bin/spin"
+  cp "$dir/bin/spin" "$dir/bin/spinel"
+  chmod +x "$dir/bin/spin" "$dir/bin/spinel"
+  (
+    export PATH="$dir/bin:$PATH" CYBERTRAIN_HOME="$dir/home"
+    "$@"
+  ) || got=$?
+  if [ -e "$dir/called" ]; then
+    cat "$dir/called" >&2
+    fail "$*: ran Spinel"
+  fi
+  rm -rf "$dir"
+  return "$got"
 }
 
 # `e2e_workdir NAME`: prints the new directory's path.

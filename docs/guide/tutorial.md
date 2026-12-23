@@ -212,7 +212,8 @@ file, [step 18](advanced-tutorial.md#attachments)); the default is `string`. The
 ## Point the root route
 
 > [!WHY]
-> `/` should show the article list.
+> `/` should show the article list. Until a root is drawn, the development
+> server answers it with a welcome page, as in Rails.
 
 ```ruby config/routes.rb
 # config/routes.rb
@@ -634,7 +635,8 @@ Both `button_to ... [@article, comment]` and
 > [!WHY]
 > minitest and RSpec find tests by reflection, which an ahead-of-time compiler
 > cannot do. The tests are Rails' classes all the same: `spin run gen`
-> rewrites them into one program, which `cybertrain test` compiles and runs.
+> rewrites them into one program, which `cybertrain test` runs under CRuby and
+> `cybertrain test --compiled` runs as Spinel compiles it.
 
 ### What the generators wrote
 
@@ -726,17 +728,19 @@ token. The other assertions are in [Testing an app](testing.md#assertions).
 cybertrain test
 cybertrain test test/controllers/comments_controller_test.rb
 cybertrain test -n /comment/
+cybertrain test --compiled
 ```
 
-The first run compiles every test into one program, which takes minutes
-(examples/blog's tests, 149 of them when measured on 2026-11-13, took about
-nine on a 4-vCPU cloud machine). A
-run with nothing changed does not compile the test program again: it may
-rebuild gen once (`build gen`, some seconds), and then starts in well
-under a second. A file or `-n` picks which tests run, not what is
-compiled: editing any test compiles the program again. Each file prints a
+The first three run under CRuby and take seconds. The last compiles every
+test into one program, the code a release runs, which takes minutes
+(examples/blog's 157 tests took about six on a 4-core machine). Work with the
+first, and run the last before you call a change done: Spinel refuses some
+code that CRuby runs
+([What the CRuby run does not find](testing.md#what-the-cruby-run-does-not-find)).
+A compiled run with nothing changed does not compile again. A file or `-n`
+picks which tests run, not what is compiled. Each file prints a
 heading, each test a line (`ok`, or `FAIL` and `ERR` with the test's line
-and the message), then the totals, with whatever the code under test
+and the message), then the totals and a line that says how the tests ran, with whatever the code under test
 prints itself (a command's output line, say) between them; the exit
 status is 1 when one failed. At this step the blog has twelve tests.
 

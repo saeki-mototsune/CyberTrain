@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 2ad21c2a78add5580b3df30f3270e37cf48b1b0932ede4d8e55a69bccc18856d
+source_sha256: 2d3fe592838fc603a1a9dd6e71142392020ca5a8527eb3f8355cf47b42e12611
 ---
 # Configuration
 
@@ -217,6 +217,21 @@ démarrage échoue. La liste est vide par défaut&nbsp;; les jetons signés du
 framework (celui d’un lien de réinitialisation de mot de passe) sont masqués
 d’après leur forme sans elle. Un proxy inverse placé devant tient son propre
 journal&nbsp;: masquez-y le chemin aussi.
+
+**En-têtes des pages d’erreur&nbsp;:** la page qui répond à une exception, en
+production comme en développement, part d’une nouvelle réponse&nbsp;: les
+en-têtes et les cookies que l’action avait posés sont abandonnés, `Location` et
+`Set-Cookie` compris, et elle est toujours envoyée avec
+`Cache-Control: no-store`. `config.error_page_headers` nomme les en-têtes
+qu’elle garde quand l’action ou un callback les avait posés. La valeur par
+défaut est `["Referrer-Policy"]`&nbsp;: une page dont l’adresse contient un
+jeton garde donc son `no-referrer` quand elle échoue&nbsp;; étendez la liste
+dans `config/app.rb`
+(`c.error_page_headers = c.error_page_headers + ["X-Robots-Tag"]`). Un nom qui
+appartient à la réponse échouée elle-même (`Location`, `Set-Cookie`,
+`Content-Type`, etc.) ou `Cache-Control` arrête le démarrage. Une erreur à
+laquelle l’action répond elle-même (`head :not_found`,
+`render ..., status: 422`) garde tous ses en-têtes.
 
 **Déploiement&nbsp;:** `cybertrain build` produit `dist/`&nbsp;: le binaire
 `dist/NAME` avec les vues intégrées, `dist/public/` (ressources statiques, ou

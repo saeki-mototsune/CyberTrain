@@ -46,7 +46,7 @@ an ahead-of-time Ruby compiler. That shapes everything about working on it:
   Proc crosses, adds a shared helper or a base class, or changes what the
   generator emits must pass the affected tests compiled (`spin test`), and
   a generator change must leave `examples/blog` regenerating clean and
-  passing (`cybertrain test` there). Say in the pull request which compiled
+  passing (`cybertrain test --compiled` there). Say in the pull request which compiled
   tests you ran.
 - **Every design decision is written down.** [docs/design.md](docs/design.md)
   records how the framework behaves now. Read the relevant section before
@@ -358,7 +358,7 @@ shards.
 blog into a temporary directory, makes its `bin/blog.rb` and `bin/db.rb`
 require `cybertrain/mysql`, runs `generate authentication --invite-only
 --force` there (after checking that the generator forces nothing on the
-SQLite copy) and then `cybertrain test`, on the database `cybertrain_blog_test`
+SQLite copy) and then `cybertrain test --compiled`, on the database `cybertrain_blog_test`
 of the same server, which `script/mysql-dev` creates. Without arguments it
 then compiles what a MySQL application ships, `cybertrain build` (the
 release binary) and `cybertrain db status` (bin/db.rb, which only reads),
@@ -448,14 +448,15 @@ your change affects what the generator emits or how an application runs:
 ```sh
 cd examples/blog
 spin run gen && git status --short -- gen/     # generated code must be fresh: this prints nothing
-ruby -I../.. ../../exe/cybertrain test         # the blog's tests (test/**/*_test.rb), one compiled program
+ruby -I../.. ../../exe/cybertrain test             # the blog's tests (test/**/*_test.rb) under CRuby, in seconds
+ruby -I../.. ../../exe/cybertrain test --compiled  # the same, compiled: what the change must pass
 ```
 
 `git status` rather than `git diff`: a file the generator writes for the
 first time is untracked, and `git diff` passes over it. CI fails on either.
 `cybertrain test`, not `spin test`: the blog's tests are test classes, which
 only `cybertrain test` runs; `spin test` there would compile
-`test/test_helper.rb` alone and call it ok. `cybertrain test` compiles the
+`test/test_helper.rb` alone and call it ok. `--compiled` compiles the
 blog's test program as `cybertrain build` compiles the application
 (spinel's default `-O2`), in about 6 minutes on 4 cores; gen writes one
 small method per test so that gcc does not spend half an hour on one huge

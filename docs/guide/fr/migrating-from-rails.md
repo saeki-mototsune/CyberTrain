@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 4acde3abb9b3f03b57ea1919128a40641abba5356d78cf8183c5f20537c0774f
+source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
 ---
 # Migrer depuis Rails
 
@@ -203,7 +203,7 @@ Chacun est un sous-système que l’application requiert dans `bin/<app>.rb` ([S
 
 ### Tests
 
-Les classes minitest de Rails passent pour la plupart&nbsp;: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, les fixtures, `assert_select` et le voyage dans le temps sont là, et `cybertrain test` les compile et les lance ([Tester une application](testing.md)). Faites passer les tests de modèles et d’intégration avec le code qu’ils couvrent&nbsp;; les specs RSpec sont réécrites en classes de test.
+Les classes minitest de Rails passent pour la plupart&nbsp;: `ActiveSupport::TestCase`, `ActionDispatch::IntegrationTest`, les fixtures, `assert_select` et le voyage dans le temps sont là, et `cybertrain test` les lance, compilées comme une version livrée avec `--compiled` ([Tester une application](testing.md)). Faites passer les tests de modèles et d’intégration avec le code qu’ils couvrent&nbsp;; les specs RSpec sont réécrites en classes de test.
 
 Avant la bascule, les tests d’intégration et tests système de l’application Rails peuvent aussi vérifier la nouvelle de l’extérieur&nbsp;: ajoutez cybertrain-rails à l’application Rails avec la nouvelle comme `app/ctrain`, et incluez `Cybertrain::Rails::TestHelper` dans les classes de test, qui démarre le serveur CyberTrain dans l’environnement de test une fois par processus de test ([Piloter le serveur depuis une autre suite de tests](testing.md#driving-the-server-from-another-test-suite)).
 
