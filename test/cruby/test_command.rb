@@ -119,9 +119,11 @@ test "gen's refusal is printed and exits 1" do
 end
 
 test "without a ruby that runs the preview: one line, exit 2, nothing compiled" do
-  status, out, = cybertrain("test", path: SYSTEM_PATH)
-  # The system may have a ruby of its own.
-  assert_equal [2, "preview unavailable: no ruby on PATH\n"], [status, out] unless SYSTEM_PATH.split(":").any? { |dir| File.exist?("#{dir}/ruby") }
+  # Not SYSTEM_PATH: the system may have a ruby of its own.
+  none = File.join(ROOT, "no-ruby")
+  FileUtils.mkdir_p(none)
+  status, out, = cybertrain("test", path: none)
+  assert_equal [2, "preview unavailable: no ruby on PATH\n"], [status, out]
 
   { 4 => "Ruby cannot load fiddle (cybertrain doctor has the details)", 3 => "the ruby on PATH is older than 3.2",
     1 => "the ruby on PATH does not run" }.each do |code, reason|
