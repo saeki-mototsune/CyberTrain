@@ -36,6 +36,11 @@ ruby spikes/compiled_views/measure.rb /tmp/views/blog 9    # needs wrk and pytho
 ruby spikes/compiled_views/instructions.rb /tmp/views/blog # needs valgrind
 ```
 
+The framework has had that line since 2026-12-22 (docs/performance-next.md,
+candidate 21), after these runs: a new build of `interpreted` is what
+`stringnames` was, and the `interpreted` columns below are the framework
+before it.
+
 ## Results
 
 Instructions, in thousands. "20" is 20 articles, the first with 20 comments;

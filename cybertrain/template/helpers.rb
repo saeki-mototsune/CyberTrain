@@ -115,7 +115,10 @@ module Cybertrain
       end
 
       def helper_call(name, args, kwargs, block, interp, env)
-        case name
+        # "#{name}", not name: it is untyped to Spinel, and an untyped value
+        # makes each of these some seventy `when`s a boxed comparison, a
+        # third of rendering a page (docs/performance-next.md).
+        case "#{name}"
         when "link_to" then link_to(args, kwargs)
         when "button_to" then button_to(args, kwargs)
         when "form_with" then form_with(kwargs, block, interp, env)

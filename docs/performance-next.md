@@ -145,7 +145,7 @@ marked 2026.09.12 are from 2026-10-09 and were not re-derived; counts
 marked 2026.11.04.7026 are from the reports of 2026-11-05, by the function
 that allocates. The code each item names was checked against dade561.
 
-Still open: 1 to 5, 7 and 21. Done: 8, 9, 12 to 20. Overtaken by a later
+Still open: 1 to 5 and 7. Done: 8, 9, 12 to 21. Overtaken by a later
 change: 6. Explained and worked around: 10. Held: 11.
 
 1. **Partial output buffers, about 22 objects on 2026.09.12 (4%).**
@@ -350,18 +350,19 @@ change: 6. Explained and worked around: 10. Held: 11.
     calls the template's `dom_id` once per comment. The template helpers
     pass the model key they already remember per request
     (`Helpers#model_key`). 2,061 to 1,937 and 2,637 to 2,632.
-21. **Finding a helper by its name (instructions, not objects).**
-    `Helpers#helper_call` is a `case name` over some seventy names, and `name`
-    is polymorphic to Spinel, so each `when` is a boxed comparison: 32% of
-    the instructions of rendering the blog's list on 2026.12.21.20494, and
-    the generated `Gen::Routes.path_for` about 5% more for the same reason.
-    `case "#{name}"` in `helper_call` alone took 31 to 37% off rendering and
-    17 to 31% off whole requests, on the list and the article page, in
-    instructions; CPU time, noisy, showed it on three of the four pages
-    measured (2026-12-22,
-    [spikes/compiled_views/](../spikes/compiled_views/README.md)).
-    `case name.to_s` changed nothing. Not applied yet: only the blog's pages
-    were compared, no test was run on it.
+21. **Finding a helper by its name (instructions, not objects): done
+    2026-12-22.** `Helpers#helper_call` was a `case name` over some seventy
+    names, and `name` is untyped to Spinel, so each `when` was a boxed
+    comparison: 32% of the instructions of rendering the blog's list on
+    2026.12.21.20494. It is `case "#{name}"` now, which compares Strings
+    (`case name.to_s` changed nothing). Instructions per request, under
+    valgrind: 7.73 to 6.41 million on the list of 20 articles and 8.51 to
+    6.10 on the article page with 20 comments (17 and 28% less); with 200
+    articles and 100 comments, 55.8 to 45.9 and 32.7 to 22.5 (18 and 31%).
+    Rendering alone takes 32 to 37% less. The pages are the same bytes,
+    nonce and CSRF token aside. Found while measuring compiled templates
+    ([spikes/compiled_views/](../spikes/compiled_views/README.md)). The generated `Gen::Routes.path_for` has
+    the same shape and is left: about 5%.
 
 Looked at on 2026-11-28 and left:
 

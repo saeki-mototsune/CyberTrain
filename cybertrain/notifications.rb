@@ -132,13 +132,23 @@ module Cybertrain
       begin
         result = block_given? ? yield(payload) : nil
       rescue StandardError => e
-        payload[:exception] = [e.class.name.to_s, e.message.to_s]
-        payload[:exception_object] = e
+        Notifications.record_exception(payload, e)
         Notifications.publish(name, payload, start, Notifications.clock_ms)
         raise
       end
       Notifications.publish(name, payload, start, Notifications.clock_ms)
       result
+    end
+
+    # What instrument adds to the payload when its block raises. Written
+    # here, not in instrument: there these writes, with the `{}` default,
+    # kept Spinel's type inference from settling, which was nearly half of
+    # the analysis of examples/blog's build (spikes/NOTES.md rule 129).
+    # @api private
+    def self.record_exception(payload, error)
+      payload[:exception] = [error.class.name.to_s, error.message.to_s]
+      payload[:exception_object] = error
+      nil
     end
 
     # Calls every subscriber of name with an Event that started at start
