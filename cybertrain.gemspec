@@ -58,6 +58,8 @@ Gem::Specification.new do |spec|
     "cybertrain/cli/toolchain.rb",
     "cybertrain/cli/static_toolchain.rb",
     "cybertrain/cli/static_build.rb",
+    "cybertrain/licenses.rb",
+    "cybertrain/static_parts.rb",
     "cybertrain/cli/framework_version.rb",
     "cybertrain/cli/dev_server.rb",
     "cybertrain/cli/dev_server/machine.rb",

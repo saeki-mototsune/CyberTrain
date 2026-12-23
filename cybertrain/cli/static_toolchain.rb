@@ -13,7 +13,7 @@
 # Every download is pinned here with what it must be: the zig wheel by the
 # SHA-256 PyPI publishes, the libraries by git commit. The directory is
 # named after all of it (key), so a changed pin, option or SPINEL_TAG is
-# another directory. In a finished one only the caches grow (cache/, and
+# another directory, and the older one is removed (remove_older). In a finished one only the caches grow (cache/, and
 # packages/, the objects of the packages' C).
 #
 # Plain Ruby: runs under CRuby (the gem) and compiles under Spinel.
@@ -149,8 +149,11 @@ module Cybertrain
       end
 
       def self.stamp(target)
-        "#{prefix(target)}/.cybertrain-complete"
+        "#{prefix(target)}/#{STAMP}"
       end
+
+      # Written last, with the pins as its text (write_stamp).
+      STAMP = ".cybertrain-complete"
 
       def self.src_dir(target)
         name = "static-#{target}-#{key(target)}"
@@ -274,7 +277,7 @@ module Cybertrain
           tool_hints.each { |line| puts "  #{line}" }
           return false
         end
-        return false unless Toolchain.take_lock
+        return false unless Toolchain.take_lock("the toolchain of static builds for #{target_label(target)}")
 
         begin
           return true if complete?(target) # another process finished it while we waited
@@ -295,6 +298,7 @@ module Cybertrain
             return false
           end
           system("rm -rf #{Shell.quote(src)}") unless ENV["CYBERTRAIN_KEEP_SRC"].to_s == "1"
+          remove_older(target)
           puts "static builds for #{target_label(target)} are set up"
           true
         ensure
@@ -326,6 +330,27 @@ module Cybertrain
           return false
         end
         true
+      end
+
+      # Removes the target's other directories, which another release or
+      # other pins made and which take hundreds of megabytes each: those
+      # with the stamp write_stamp leaves, no other.
+      def self.remove_older(target)
+        current = prefix(target)
+        parent = File.dirname(current)
+        Dir.children(parent).sort.each do |name|
+          dir = "#{parent}/#{name}"
+          next if dir == current || File.symlink?(dir) || !stamped?(dir)
+
+          puts "  remove #{dir}, which an earlier release of cybertrain or Spinel used"
+          system("rm -rf #{Shell.quote(dir)}")
+        end
+        nil
+      end
+
+      def self.stamped?(dir)
+        path = "#{dir}/#{STAMP}"
+        File.file?(path) && File.read(path).start_with?("recipe ")
       end
 
       # Runs one step with its command and its output in the log; false, after

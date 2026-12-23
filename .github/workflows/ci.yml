@@ -9,6 +9,7 @@ name: CI
 # reads them except script/api-docs, script/test-shard, script/test-binaries,
 # script/test-bundle, script/ci-changes,
 # script/auth-e2e, script/test-command-e2e, script/generators-e2e,
+# script/static-e2e,
 # script/e2e-legs, script/e2e.d/ (what the end-to-end scripts source),
 # script/preview-parity, script/test-cruby, script/preview-e2e and
 # script/test-mysql, which are brought back in (script/ci-evidence, which the
@@ -66,6 +67,7 @@ on:
       - "script/auth-e2e"
       - "script/test-command-e2e"
       - "script/generators-e2e"
+      - "script/static-e2e"
       - "script/e2e-legs"
       - "script/e2e.d/**"
       - "script/preview-parity"
@@ -111,6 +113,7 @@ on:
       - "script/auth-e2e"
       - "script/test-command-e2e"
       - "script/generators-e2e"
+      - "script/static-e2e"
       - "script/e2e-legs"
       - "script/e2e.d/**"
       - "script/preview-parity"
@@ -234,10 +237,6 @@ jobs:
         with:
           ruby-version: "3.3"
 
-      - name: List the end-to-end legs
-        id: legs
-        run: echo "legs=$(script/e2e-legs --json)" | tee -a "$GITHUB_OUTPUT"
-
       - name: Decide from the changed files
         id: decide
         env:
@@ -291,6 +290,7 @@ jobs:
               echo "macos=true"
               echo "setup_action=true"
               echo "e2e=$e2e"
+              echo "e2e_static=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -309,7 +309,7 @@ jobs:
           if [ "$EVENT" != pull_request ]; then
             echo "not a pull request: the macOS legs and setup-cybertrain run whatever changed, the end-to-end legs whenever framework does"
             framework=$(sed -n 's/^framework=//p' "$RUNNER_TEMP/decided")
-            sed -i "s/^macos=.*/macos=true/; s/^setup_action=.*/setup_action=true/; s/^e2e=.*/e2e=$framework/" "$RUNNER_TEMP/decided"
+            sed -i "s/^macos=.*/macos=true/; s/^setup_action=.*/setup_action=true/; s/^e2e=.*/e2e=$framework/; s/^e2e_static=.*/e2e_static=true/" "$RUNNER_TEMP/decided"
             if [ "$main_push" = true ]; then
               echo "a push to main: the end-to-end legs, preview-e2e and mysql-blog ran on the pull request"
               sed -i 's/^e2e=.*/e2e=false/; s/^preview_e2e=.*/preview_e2e=false/' "$RUNNER_TEMP/decided"
@@ -321,7 +321,7 @@ jobs:
             fi
             if [ "$E2E_LABEL" = true ]; then
               echo "label ci:e2e: the end-to-end legs run"
-              sed -i 's/^e2e=.*/e2e=true/' "$RUNNER_TEMP/decided"
+              sed -i 's/^e2e=.*/e2e=true/; s/^e2e_static=.*/e2e_static=true/' "$RUNNER_TEMP/decided"
             fi
           fi
           # mysql-blog runs when the framework's jobs do, but not on main.
@@ -329,6 +329,17 @@ jobs:
           if [ "$main_push" = true ]; then mysql_blog=false; fi
           echo "mysql_blog=$mysql_blog" >> "$RUNNER_TEMP/decided"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/decided"
+
+      # The whole list but for `static`, which runs only when what it covers
+      # changed (script/ci-changes, e2e_static).
+      - name: List the end-to-end legs
+        id: legs
+        env:
+          STATIC: ${{ steps.decide.outputs.e2e_static }}
+        run: |
+          legs=$(script/e2e-legs --json)
+          if [ "$STATIC" != true ]; then legs=$(jq -c 'map(select(. != "static"))' <<< "$legs"); fi
+          echo "legs=$legs" | tee -a "$GITHUB_OUTPUT"
 
       # No answer (an error, a minute gone) writes no output: every job runs.
       # $RUNNER_TEMP/changed is missing when the step above had no base.
@@ -863,6 +874,12 @@ jobs:
   #                second), then the framework as a git
   #                dependency (the step below, this workflow's alone).
   #                About 12 minutes.
+  #   static       script/static-e2e: a new app built with `cybertrain
+  #                build --static` (OpenSSL, SQLite and Spinel's runtime
+  #                are compiled first), the binary's paths, licenses and
+  #                HTTPS requests to a local server, run in containers of
+  #                debian, alpine and nothing at all. Only when what it
+  #                covers changed (`e2e_static` of script/ci-changes).
   #   blog         examples/blog: gen/ fresh, its tests under CRuby without
   #                Spinel and compiled, gen --check. About
   #                6 minutes, most of it the blog's one test program, which

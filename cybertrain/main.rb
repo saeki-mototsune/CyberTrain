@@ -3,6 +3,8 @@ require "cybertrain/db/cli"
 require "cybertrain/console"
 require "cybertrain/feature"
 require "cybertrain/feature_catalog"
+require "cybertrain/licenses"
+require "cybertrain/static_binary"
 require "cybertrain/tasks"
 
 module Cybertrain
@@ -28,6 +30,7 @@ module Cybertrain
   #   ./blog dbconsole    the database's client (sqlite3, or mysql) on the configured database
   #   ./blog prune 7      a task of lib/tasks/*.rake (Cybertrain::Tasks)
   #   ./blog -T           the tasks that have a desc
+  #   ./blog licenses     the licenses of the software in the binary
   #
   # `gen` stays a separate bin/gen.rb: it needs the generator and the
   # routes/schema DSL, none of which belong in the production binary.
@@ -35,7 +38,8 @@ module Cybertrain
     # What bin/<app>.rb ends with, `exit(Cybertrain::Main.run(...))`: runs what
     # `argv` names and answers the exit status. A task's name (lib/tasks,
     # Cybertrain::Tasks) runs it; no argument, `server` or a port starts the server;
-    # `migrate`, `db ...`, `console`, `dbconsole`, `help` and `-T` are built in;
+    # `migrate`, `db ...`, `console`, `dbconsole`, `licenses`, `help` and `-T`
+    # are built in;
     # `worker`, `feeds` and `jobs` belong to the subsystems the application
     # requires. Any other word prints the usage and answers 1.
     # @param name [String] the application's name, as in `./blog`
@@ -69,6 +73,9 @@ module Cybertrain
         0
       when "help", "--help", "-h"
         puts usage(name)
+        0
+      when "licenses"
+        print Licenses.all_text(StaticParts::NOTICES)
         0
       when "-T"
         print Tasks.usage_lines(name)
@@ -324,6 +331,7 @@ module Cybertrain
       text << "  ./#{name} #{"dbconsole".ljust(17)} #{DB::CLI.console_description}\n"
       text << "  ./#{name} -T                list the tasks (lib/tasks)\n"
       text << Tasks.usage_lines(name)
+      text << "  ./#{name} #{"licenses".ljust(17)} print the licenses of the software in this binary\n"
       text << "  ./#{name} help\n"
       return text unless Cybertrain.config_loaded?
 

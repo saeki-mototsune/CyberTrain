@@ -363,6 +363,21 @@ test "a failed step leaves nothing that counts, and the next build starts over" 
   refute File.exist?("#{StaticToolchain.prefix(TARGET)}/lib/half.a")
 end
 
+test "a finished install removes the target's older ones, and nothing that is not its own" do
+  reset("older")
+  parent = "#{ROOT}/older/static/#{TARGET}"
+  other_target = "#{ROOT}/older/static/aarch64-linux-musl/2020.1.1-abc"
+  ["#{parent}/2020.1.1-abc", "#{parent}/foreign", "#{parent}/unfinished", other_target].each { |dir| mkdir_p(dir) }
+  File.write("#{parent}/2020.1.1-abc/.cybertrain-complete", "recipe 1\ntarget #{TARGET}\n")
+  File.write("#{other_target}/.cybertrain-complete", "recipe 1\n")
+  File.write("#{parent}/foreign/.cybertrain-complete", "something else\n")
+  assert ensure_quietly
+  assert_includes printed, "remove #{parent}/2020.1.1-abc, which an earlier release"
+  assert_equal ["foreign", "unfinished", StaticToolchain.key(TARGET)].sort, Dir.children(parent).sort
+  assert File.directory?(other_target)
+  assert StaticToolchain.complete?(TARGET)
+end
+
 test "CYBERTRAIN_ZIG is used instead of the download, and only at the pinned version" do
   reset("own_zig")
   program("#{ROOT}/own/zig", ZIG)
@@ -399,6 +414,40 @@ test "an allocator in spin.toml is refused by name" do
                "comment the line out to build with --static", StaticBuild.problem("alloc")
 end
 
+test "a C extension among the packages and a require of ffi are refused, naming them" do
+  reset("home")
+  mkdir_p("#{ROOT}/native/bin")
+  File.write("#{ROOT}/native/spin.toml", "[package]\nname = \"native\"\n")
+  File.write("#{ROOT}/native/bin/native.rb", "require \"lib\"\n")
+  File.write("#{ROOT}/fw/lib.rb", "# require \"ffi\"\n")
+  assert_equal "", StaticBuild.native_problem("#{ROOT}/native", "native")
+  File.write("#{ROOT}/fw/lib.rb", "require \"ffi\"\n")
+  assert_equal "--static cannot link \"ffi\", which #{ROOT}/fw/lib.rb requires: it calls shared libraries " \
+               "opened at run time, and a static binary cannot open one",
+               StaticBuild.native_problem("#{ROOT}/native", "native")
+  File.delete("#{ROOT}/fw/lib.rb")
+  refused = "--static cannot link cybertrain (#{ROOT}/fw): it is a C extension, which a static binary has no runtime for"
+  mkdir_p("#{ROOT}/fw/ext/fast")
+  File.write("#{ROOT}/fw/ext/fast/extconf.rb", "")
+  assert_equal refused, StaticBuild.native_problem("#{ROOT}/native", "native")
+  FileTree.remove("#{ROOT}/fw/ext")
+  manifest = File.read("#{ROOT}/fw/spin.toml")
+  File.write("#{ROOT}/fw/spin.toml", "#{manifest}\n[[cext]]\nsources = [\"fast.c\"]\n")
+  assert_equal refused, StaticBuild.native_problem("#{ROOT}/native", "native")
+  File.write("#{ROOT}/fw/spin.toml", manifest)
+end
+
+test "the binary is told that it is static, and the licenses of the libraries in it" do
+  reset("home")
+  mkdir_p("#{ROOT}/parts/cybertrain")
+  File.write("#{ROOT}/parts/cybertrain/static_parts.rb", StaticBuild.parts_source(StaticToolchain.prefix(TARGET)))
+  File.write("#{ROOT}/parts/main.rb", "require \"cybertrain/static_parts\"\n" \
+                                      "print Cybertrain::StaticParts::LINKED, Cybertrain::StaticParts::NOTICES\n")
+  assert system("ruby -I #{ROOT}/parts #{ROOT}/parts/main.rb > #{ROOT}/parts/out")
+  assert_equal "true== OpenSSL\n\nopenssl\n\n== zlib\n\nzlib\n\n== SQLite\n\nsqlite\n\n" \
+               "== musl (the C library)\n\nmusl\n\n== zig (compiler-rt)\n\nzig\n\n", File.read("#{ROOT}/parts/out")
+end
+
 test "source paths are mapped to the application, the packages and Spinel, the inner directory last" do
   reset("home")
   mkdir_p("vendor/fw")
@@ -425,18 +474,22 @@ test "the paths Spinel's own mapping leaves in the C are rewritten, an applicati
   File.write("maps", "/w/app=.\n/w/app/=\n/w/fw=cybertrain\n/w/\u00e9=e\n")
   File.write("paths.pl", StaticBuild::REST_OF_PATHS)
   File.write("in.c", <<~'C')
-    static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/w/app/gen/app")[1]), NULL}, {(&("\xff" "/w/fw/x")[1])}};
+    static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/w/app/gen/app")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/w/fw/x")[1]), (&("\xff" "fw/x")[1]), &sp_loaded_2, g, 1}, {NULL, NULL, NULL, NULL} };
     f((&("\xff" "/w/app/app/a.rb:3: warning: ")[1]), (&("\xff" "/w/app/uploads")[1]), "/w/fw/b.rb:12: warning: ");
     { static const char *const _lp[] = {(&("\xff" "/w/fw")[1]), (&("\xff" "/w/app")[1])}; g("/w/fw"); }
     h("/w/\303\251/c.rb:1: warning: ");
+    sp_require_search(n, sp_load_candidates, sp_nload_candidates, (&("\xff" "/w/app/lib")[1]), 1, 1, sp_Kernel_require_relative); g("/w/app/x");
+    sp_require_search(n, (const sp_LoadCand[]){{(&("\xff" "/w/app/lib/a")[1]), NULL, &sp_loaded_3, f}}, 1, (&("\xff" "/w/app/bin")[1]), 1, 0, sp_Kernel_require_relative);
     puts("/w/app/db");
   C
   assert system("perl paths.pl maps in.c")
   assert_equal <<~'C', File.read("in.c")
-    static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "gen/app")[1]), NULL}, {(&("\xff" "cybertrain/x")[1])}};
+    static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/cybertrain-build/app/gen/app")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/cybertrain-build/packages/cybertrain/x")[1]), (&("\xff" "fw/x")[1]), &sp_loaded_2, g, 1}, {NULL, NULL, NULL, NULL} };
     f((&("\xff" "app/a.rb:3: warning: ")[1]), (&("\xff" "/w/app/uploads")[1]), "cybertrain/b.rb:12: warning: ");
-    { static const char *const _lp[] = {(&("\xff" "cybertrain")[1]), (&("\xff" ".")[1])}; g("/w/fw"); }
+    { static const char *const _lp[] = {(&("\xff" "/cybertrain-build/packages/cybertrain")[1]), (&("\xff" "/cybertrain-build/app")[1])}; g("/w/fw"); }
     h("e/c.rb:1: warning: ");
+    sp_require_search(n, sp_load_candidates, sp_nload_candidates, (&("\xff" "/cybertrain-build/app/lib")[1]), 1, 1, sp_Kernel_require_relative); g("/w/app/x");
+    sp_require_search(n, (const sp_LoadCand[]){{(&("\xff" "/cybertrain-build/app/lib/a")[1]), NULL, &sp_loaded_3, f}}, 1, (&("\xff" "/cybertrain-build/app/bin")[1]), 1, 0, sp_Kernel_require_relative);
     puts("/w/app/db");
   C
 end
@@ -475,7 +528,8 @@ test "a static build compiles with the target's Spinel into its own directory an
   assert_equal "ordinary\n", File.read("build/bin/shop")
   assert_includes calls, "spin flags CC=#{into}/bin/cc cache=#{into}/packages\n"
   line = calls.split("\n").find { |text| text.start_with?("spinel ") }.to_s
-  assert line.start_with?("spinel #{app}/bin/shop.rb --strict-require -I #{ROOT}/fw -I #{app} --cc=#{into}/bin/cc ")
+  assert line.start_with?("spinel #{app}/bin/shop.rb -I #{app}/build/static/#{TARGET}/ruby --strict-require " \
+                          "-I #{ROOT}/fw -I #{app} --cc=#{into}/bin/cc ")
   assert_includes line, " --file-prefix-map #{app}/= "
   assert line.end_with?(" -o #{app}/build/static/#{TARGET}/shop")
   refute File.exist?("build/static/#{TARGET}/cache")

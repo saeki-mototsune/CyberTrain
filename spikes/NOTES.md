@@ -2538,6 +2538,16 @@ decision, and 77 explicitly retires a workaround.
      test/gen_public_compiles.rb reads all 256 bytes back).
      Kept until docs/spinel-feedback.md BK is closed.
 
+132. `--file-prefix-map` does not keep the build directory out of a binary
+     by itself: on 2026.12.22.1 it leaves the text of `warn "...",
+     uplevel:`, the load path, and the table and the start directory of a
+     computed require (found 2026-12-23;
+     rechecks/2026.12.22.1/bl_prefix_map_gaps.rb). `StaticBuild` rewrites
+     those in the C (cybertrain/cli/static_build.rb, REST_OF_PATHS), which
+     depends on how Spinel spells them: when the pin moves,
+     `script/e2e-legs run static` looks for the paths in a real binary.
+     Kept until docs/spinel-feedback.md BL is closed.
+
 ## Historical measurements (not performance budgets)
 
 The undated M0 figures below were measured on the original compiler and

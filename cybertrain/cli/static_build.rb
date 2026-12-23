@@ -9,6 +9,7 @@
 # next `cybertrain build` or `spin run` ships. The objects of the packages'
 # C, and zig's cache, have directories of their own too.
 # Plain Ruby: runs under CRuby (the gem) and compiles under Spinel.
+require "cybertrain/licenses"
 require "cybertrain/shell"
 require "cybertrain/cli/static_toolchain"
 require "cybertrain/cli/templates"
@@ -24,6 +25,47 @@ module Cybertrain
 
         "--static cannot link allocator = \"#{allocator}\" (spin.toml): a static binary holds no such library; " \
           "comment the line out to build with --static"
+      end
+
+      # Why the native code the application needs cannot be linked, or "": a
+      # package with a C extension (what spin's own cext_flags looks for), or
+      # a `require "ffi"` that bin/name.rb reaches. Neither has a runtime in
+      # a static build, and Spinel would compile the second to something
+      # else with a note. Needs spin (Toolchain.ensure!), not the static
+      # toolchain.
+      def self.native_problem(root, name)
+        dirs = ToolBinary.load_path(root, ToolBinary.spin_flags_in(root))
+        base = File.expand_path(root)
+        dirs.each do |dir|
+          next if dir == base || !c_extension?(dir)
+
+          return "--static cannot link #{package_name(dir)} (#{dir}): it is a C extension, " \
+                 "which a static binary has no runtime for"
+        end
+        ToolBinary.sources("#{base}/bin/#{name}.rb", dirs).files.each do |path|
+          next unless requires_ffi?(path)
+
+          return "--static cannot link \"ffi\", which #{path} requires: it calls shared libraries " \
+                 "opened at run time, and a static binary cannot open one"
+        end
+        ""
+      end
+
+      def self.c_extension?(dir)
+        manifest = "#{dir}/spin.toml"
+        return true if File.file?(manifest) && File.read(manifest).match?(/^\s*\[\[\s*cext\s*\]\]/)
+
+        !Dir.glob("#{dir}/ext/**/extconf.rb").empty?
+      end
+
+      def self.requires_ffi?(path)
+        return false unless File.file?(path)
+
+        File.binread(path).split("\n").each do |line|
+          break if line == "__END__"
+          return true if ToolBinary.requirement(line) == "Rffi"
+        end
+        false
       end
 
       # spin.toml's [package] allocator, "" when it names none.
@@ -84,6 +126,8 @@ module Cybertrain
           File.write("#{out}/paths.txt", maps.map { |map| "#{map}\n" }.join)
           File.write("#{out}/paths.pl", REST_OF_PATHS)
           File.write("#{out}/paths.sh", rest_script(out))
+          Templates.mkdir_p("#{out}/ruby/cybertrain")
+          File.write("#{out}/ruby/#{PARTS}", parts_source(prefix))
           flags = spin_words(base, environment(prefix, out), prefix)
           return false if flags == ""
 
@@ -109,8 +153,30 @@ module Cybertrain
         words = maps.map { |map| "--file-prefix-map #{Shell.quote(map)}" }.join(" \\\n  ")
         "# Written by `cybertrain build --static`: compiles bin/#{name}.rb for #{target}.\n" \
           "export #{environment(prefix, out)} SPINEL_SKIP_BUILD_IF=#{Shell.quote("#{out}/paths.sh")}\n" \
-          "exec #{prefix}/spinel/spinel #{Shell.quote("#{base}/bin/#{name}.rb")} \\\n  #{flags} \\\n" \
+          "exec #{prefix}/spinel/spinel #{Shell.quote("#{base}/bin/#{name}.rb")} \\\n" \
+          "  -I #{Shell.quote("#{out}/ruby")} #{flags} \\\n" \
           "  --cc=#{prefix}/bin/cc \\\n  #{words} \\\n  -o #{Shell.quote("#{out}/#{name}")}\n"
+      end
+
+      # ---- what the binary knows -----------------------------------------
+
+      # The file that takes the place of the framework's
+      # (cybertrain/static_parts.rb): its directory is the first -I.
+      PARTS = "cybertrain/static_parts.rb"
+
+      # The libraries a static binary carries: the file of licenses/ and
+      # the heading `./NAME licenses` prints it under.
+      LINKED_LICENSES = [["openssl", "OpenSSL"], ["zlib", "zlib"], ["sqlite", "SQLite"],
+                         ["musl", "musl (the C library)"], ["zig", "zig (compiler-rt)"]].freeze
+
+      # PARTS of a static build: that it is one, and the licenses.
+      def self.parts_source(prefix)
+        notices = +""
+        LINKED_LICENSES.each do |part|
+          notices << Licenses.section(part[1], File.read("#{prefix}/licenses/#{part[0]}.txt"))
+        end
+        "# Written by `cybertrain build --static`.\nmodule Cybertrain\n  module StaticParts\n    LINKED = true\n\n" \
+          "    NOTICES = <<'NOTICES_OF_THE_STATIC_BUILD'\n#{notices}NOTICES_OF_THE_STATIC_BUILD\n  end\nend\n"
       end
 
       # ---- source paths --------------------------------------------------
@@ -179,12 +245,16 @@ module Cybertrain
         "set -- #{words.join(" ")} \"$@\"\n"
       end
 
-      # The paths --file-prefix-map leaves in the C that Spinel writes: the
-      # texts of `warn "...", uplevel: 1` ("FILE:LINE: warning: "), the
-      # load path, and the table a require by a computed name is looked up
-      # in. Only those are rewritten: a String of the application that holds
-      # such a path is the application's. Spinel writes a path as a C string
-      # literal, so OLD is spelled as one here too.
+      # The paths --file-prefix-map leaves in the C that Spinel writes
+      # (docs/spinel-feedback.md BL). The texts of `warn "...", uplevel: 1`
+      # ("FILE:LINE: warning: ") get the names of the maps. The load path,
+      # the files a require by a computed name can find and the directory a
+      # computed require_relative starts from are compared with each other
+      # when it runs, as absolute paths, so they move together below a
+      # directory that no machine has: /cybertrain-build. Only those are
+      # rewritten: a String of the application that holds such a path is the
+      # application's. Spinel writes a path as a C string literal, so OLD is
+      # spelled as one here too.
       REST_OF_PATHS = <<~'PERL'
         # usage: paths.pl MAPS FILE.c (written by `cybertrain build --static`)
         use strict;
@@ -197,29 +267,36 @@ module Cybertrain
           return $text;
         }
         open(my $list, "<:raw", $maps) or die "$maps: $!";
-        my %new;
+        my (%new, %place);
         while (my $line = <$list>) {
           chomp $line;
           my ($from, $to) = split(/=/, $line, 2);
           $new{c_text($from)} = c_text($to);
+          my $own = $to eq "." || $to eq "";
+          $place{c_text($from)} = c_text("/cybertrain-build/" . ($own ? "app" . ($to eq "" ? "/" : "") : "packages/$to"));
         }
         close($list);
         my $old = join("|", map { quotemeta } sort { length($b) <=> length($a) } keys %new);
         sub mapped {
-          my ($text) = @_;
-          $text =~ s/($old)/$new{$1}/g;
+          my ($text, $names) = @_;
+          $text =~ s/($old)/$names->{$1}/g;
           return $text;
         }
         open(my $in, "<:raw", $file) or die "$file: $!";
         open(my $out, ">:raw", "$file.new") or die "$file.new: $!";
+        my $text = qr/(?:[^"\\]|\\.)*/;
         while (my $line = <$in>) {
-          if ($line =~ /^static const sp_LoadCand sp_load_candidates\[/) {
-            $line = mapped($line);
-          } elsif (index($line, ": warning: ") >= 0) {
-            $line =~ s/"((?:[^"\\]|\\.)*:[0-9]+: warning: )"/"\"" . mapped($1) . "\""/ge;
+          if (index($line, ": warning: ") >= 0) {
+            $line =~ s/"($text:[0-9]+: warning: )"/"\"" . mapped($1, \%new) . "\""/ge;
+          }
+          if (index($line, "sp_LoadCand") >= 0) {
+            $line =~ s/(\{\(&\("\\xff" ")($text)(?="\)\[1\]\), [^{}]*&sp_loaded_)/$1 . mapped($2, \%place)/ge;
+          }
+          if (index($line, "sp_Kernel_require_relative") >= 0) {
+            $line =~ s/(\(&\("\\xff" ")($text)(?="\)\[1\]\), 1, [01], sp_Kernel_require_relative)/$1 . mapped($2, \%place)/ge;
           }
           if (index($line, " _lp[] = {") >= 0) {
-            $line =~ s/( _lp\[\] = \{)(.*?)(\};)/$1 . mapped($2) . $3/ge;
+            $line =~ s/( _lp\[\] = \{)(.*?)(\};)/$1 . mapped($2, \%place) . $3/ge;
           }
           print $out $line or die "$file.new: $!";
         }

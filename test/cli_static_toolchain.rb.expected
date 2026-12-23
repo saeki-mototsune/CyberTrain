@@ -9,12 +9,15 @@ ok   bin/cc runs zig for the target, with the words of a file first
 ok   a wheel with another SHA-256 stops the install and leaves nothing
 ok   sources at another commit stop the install before anything is built, and leave nothing
 ok   a failed step leaves nothing that counts, and the next build starts over
+ok   a finished install removes the target's older ones, and nothing that is not its own
 ok   CYBERTRAIN_ZIG is used instead of the download, and only at the pinned version
 ok   an allocator in spin.toml is refused by name
+ok   a C extension among the packages and a require of ffi are refused, naming them
+ok   the binary is told that it is static, and the licenses of the libraries in it
 ok   source paths are mapped to the application, the packages and Spinel, the inner directory last
 ok   the paths Spinel's own mapping leaves in the C are rewritten, an application's strings are not
 ok   a static build compiles with the target's Spinel into its own directory and leaves build/bin alone
 ok   an ordinary build after a static one ships build/bin's binary, and the reverse
 ok   a static build whose packages do not compile fails and does not ship the last binary
 ok   the command refuses --static before the toolchain on macOS, another CPU, an allocator or another zig
-19 tests, 158 assertions, 0 failures
+22 tests, 169 assertions, 0 failures

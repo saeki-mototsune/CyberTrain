@@ -1,0 +1,195 @@
+#!/usr/bin/env bash
+# `cybertrain build --static` from end to end (Linux only): a new application
+# with a scaffold and a task that makes an HTTPS request, built with
+# --static, which installs the static toolchain the first time (several
+# minutes). Then:
+#
+#   binary    `file` and `ldd` call it static, and `strings` finds no path
+#             of this machine in it (the application's, the checkout's, the
+#             home directory's, CYBERTRAIN_HOME's: docs/spinel-feedback.md BL)
+#   licenses  `./shop licenses` prints those of the libraries in it
+#   ordinary  `cybertrain build` after it makes a dynamic one again
+#   run       it migrates, serves a page and an embedded asset, and requests
+#             https://localhost from the test receiver, whose CA
+#             SSL_CERT_FILE names: from an empty directory with a cleared
+#             environment, and in containers of debian:12-slim, alpine and
+#             nothing else at all (an image of the binary alone)
+#   trust     in the last one, without SSL_CERT_FILE: with the CA at Fedora's
+#             path the request succeeds, and with no CA bundle the failure
+#             names the variable
+#
+# No request leaves the machine but docker's for the two images. Without
+# docker (`docker info` fails) the containers are left out, and the script
+# says so; in CI ($CI) that is a failure.
+#
+# usage: script/static-e2e
+#        STATIC_E2E_REGISTRY=mirror.gcr.io/library/ script/static-e2e
+#                  the prefix of the two images' names
+set -euo pipefail
+
+# shellcheck source=script/e2e.d/lib.sh
+. "$(dirname "$0")/e2e.d/lib.sh"
+e2e_init static-e2e
+
+if [ "$#" -ne 0 ]; then
+  echo "usage: script/static-e2e" >&2
+  exit 2
+fi
+[ "$(uname -s)" = Linux ] || { echo "static-e2e: --static builds on Linux only" >&2; exit 2; }
+
+WORK=$(e2e_workdir static-e2e)
+APP="$WORK/shop"
+E2E_LEFT=$APP
+RECEIVER_PID=""
+CONTAINER=""
+IMAGE="cybertrain-static-e2e:$$"
+SECRET=$(head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n')
+
+cleanup() {
+  [ -z "$CONTAINER" ] || docker rm -f "$CONTAINER" > /dev/null 2>&1 || true
+  docker rmi -f "$IMAGE" > /dev/null 2>&1 || true
+  [ -z "$RECEIVER_PID" ] || kill "$RECEIVER_PID" 2>/dev/null || true
+  stop_server
+}
+trap cleanup EXIT
+
+e2e_use_cli
+
+# `run_logged NAME CMD...`: CMD in the app, its output in $WORK/NAME.log,
+# shown (the end of it) when it fails.
+run_logged() {
+  local name=$1
+  shift
+  (cd "$APP" && "$@") > "$WORK/$name.log" 2>&1 || { tail -n 60 "$WORK/$name.log" >&2; fail "$name"; }
+}
+
+step "cybertrain new shop, a scaffold and a task that makes a request"
+(cd "$WORK" && cybertrain new shop --path "$ROOT") > "$WORK/new.log" 2>&1 || { tail -n 40 "$WORK/new.log" >&2; fail "cybertrain new"; }
+run_logged scaffold cybertrain generate scaffold article title:string
+run_logged migrate cybertrain db migrate
+sed -i 's|^require "cybertrain/core"$|&\nrequire "cybertrain/http_client"\nrequire "cybertrain/net/tls"|' "$APP/bin/shop.rb"
+grep -q '^require "cybertrain/net/tls"$' "$APP/bin/shop.rb" || fail "bin/shop.rb does not require cybertrain/core"
+mkdir -p "$APP/lib/tasks"
+cat > "$APP/lib/tasks/fetch.rake" <<'RAKE'
+desc "Request a URL and print what came back"
+task :fetch, [:url] do |_t, args|
+  begin
+    response = Cybertrain::HttpClient.new(allow_private: true).get(args[:url].to_s)
+    puts "#{response.status} #{response.body}"
+  rescue Cybertrain::HttpClient::Error => e
+    puts "failed: #{e.message}"
+  end
+end
+RAKE
+
+step "cybertrain build --static"
+run_logged build cybertrain build --static
+BINARY="$WORK/shop-static"
+cp "$APP/dist/shop" "$BINARY"
+
+step "the binary is static and names no path of this machine"
+expect_contains "file" "statically linked" "$(file "$BINARY")"
+expect_contains "ldd" "not a dynamic executable" "$(ldd "$BINARY" 2>&1 || true)"
+expect_contains "the build's last lines" "dist/shop is static: it runs on Linux on $(uname -m)" "$(tail -n 3 "$WORK/build.log")"
+strings -a "$BINARY" > "$WORK/strings"
+for path in "$WORK" "$ROOT" "$HOME/" "${CYBERTRAIN_HOME:-$HOME/.cybertrain}"; do
+  if grep -qF -- "$path" "$WORK/strings"; then
+    grep -F -- "$path" "$WORK/strings" | cut -c 1-200 | head -n 20 >&2
+    fail "the binary holds $path"
+  fi
+done
+
+step "./shop licenses"
+"$BINARY" licenses > "$WORK/licenses"
+for heading in CyberTrain Spinel mruby OpenSSL zlib SQLite musl zig; do
+  grep -q "^== $heading" "$WORK/licenses" || fail "licenses has no $heading"
+done
+grep -q 'Apache License' "$WORK/licenses" || fail "licenses lacks OpenSSL's text"
+
+step "cybertrain build after it is dynamic again"
+run_logged ordinary cybertrain build
+expect_contains "file" "dynamically linked" "$(file "$APP/dist/shop")"
+"$APP/dist/shop" licenses | grep -q '^== OpenSSL' && fail "an ordinary build lists OpenSSL"
+
+step "the HTTPS receiver"
+ruby -I "$ROOT" -I "$(ruby "$ROOT/script/spinel_http_path.rb")" "$ROOT/script/e2e.d/https_receiver.rb" \
+  "$WORK/https_port" "$WORK/ca.pem" > "$WORK/receiver.log" 2>&1 &
+RECEIVER_PID=$!
+for _ in $(seq 100); do
+  [ -e "$WORK/https_port" ] && break
+  sleep 0.1
+done
+[ -e "$WORK/https_port" ] || { cat "$WORK/receiver.log" >&2; fail "the HTTPS receiver did not start"; }
+URL="https://localhost:$(cat "$WORK/https_port")/"
+RECEIVED="200 from the receiver"
+
+# `probe WHERE PORT`: the served binary answers a page and an embedded file.
+probe() {
+  local base="http://127.0.0.1:$2" page asset
+  wait_for_up "$base" "$2"
+  page=$(curl -fsS "$base/articles") || fail "$1: GET /articles"
+  expect_contains "$1: /articles" "Articles" "$page"
+  asset=$(printf '%s' "$page" | grep -oE '/assets/[^"]*\.css' | head -n 1)
+  [ -n "$asset" ] || fail "$1: the page names no stylesheet"
+  curl -fsS -o /dev/null "$base$asset" || fail "$1: GET $asset"
+}
+
+step "run from an empty directory with a cleared environment"
+mkdir "$WORK/empty"
+cp "$BINARY" "$WORK/empty/shop"
+cd "$WORK/empty"
+port=$(free_port)
+clear_env=(env -i "CYBERTRAIN_SECRET_KEY_BASE=$SECRET" CYBERTRAIN_HOST=127.0.0.1 "PORT=$port")
+"${clear_env[@]}" ./shop migrate > migrate.log 2>&1 || { cat migrate.log >&2; fail "./shop migrate"; }
+start_server "$WORK/server.log" "${clear_env[@]}" ./shop
+probe "empty directory" "$port"
+stop_server
+expect_equal "HTTPS from an empty directory" "$RECEIVED" "$("${clear_env[@]}" "SSL_CERT_FILE=$WORK/ca.pem" ./shop fetch "$URL")"
+
+if ! docker info > /dev/null 2>&1; then
+  [ -z "${CI:-}" ] || fail "no docker in CI"
+  step "PASS, without the containers: docker does not answer here"
+  exit 0
+fi
+
+# The image of nothing but the binary.
+mkdir "$WORK/root"
+cp "$BINARY" "$WORK/root/shop"
+tar -C "$WORK/root" -cf - shop | docker import - "$IMAGE" > /dev/null
+
+# `in_image IMAGE ARG...`: ./shop ARGS in a container on this machine's
+# network, with DOCKER_ARGS, the database in $storage (a task opens it).
+DOCKER_ARGS=()
+in_image() {
+  local image=$1
+  shift
+  docker run --rm --network host -v "$BINARY:/shop:ro" -v "$storage:/storage" -w / -e "CYBERTRAIN_SECRET_KEY_BASE=$SECRET" \
+    ${DOCKER_ARGS[@]+"${DOCKER_ARGS[@]}"} "$image" /shop "$@"
+}
+
+for image in "${STATIC_E2E_REGISTRY:-}debian:12-slim" "${STATIC_E2E_REGISTRY:-}alpine:3.20" "$IMAGE"; do
+  step "run in $image"
+  port=$(free_port)
+  # The database outlives the container that migrates it.
+  storage=$(mktemp -d "$WORK/storage.XXXXXX")
+  DOCKER_ARGS=()
+  in_image "$image" migrate > "$WORK/migrate.log" 2>&1 || { cat "$WORK/migrate.log" >&2; fail "./shop migrate in $image"; }
+  CONTAINER=$(docker create --network host -v "$BINARY:/shop:ro" -v "$storage:/storage" -w / \
+    -e "CYBERTRAIN_SECRET_KEY_BASE=$SECRET" -e CYBERTRAIN_HOST=127.0.0.1 -e "PORT=$port" "$image" /shop)
+  docker start "$CONTAINER" > /dev/null
+  probe "$image" "$port"
+  docker rm -f "$CONTAINER" > /dev/null
+  CONTAINER=""
+  DOCKER_ARGS=(-v "$WORK/ca.pem:/ca.pem:ro" -e SSL_CERT_FILE=/ca.pem)
+  expect_equal "HTTPS in $image" "$RECEIVED" "$(in_image "$image" fetch "$URL")"
+done
+
+step "the CA bundle is found at a distribution's path, and its absence is named"
+DOCKER_ARGS=(-v "$WORK/ca.pem:/etc/pki/tls/certs/ca-bundle.crt:ro")
+expect_equal "HTTPS with the bundle at Fedora's path" "$RECEIVED" "$(in_image "$IMAGE" fetch "$URL")"
+DOCKER_ARGS=()
+told=$(in_image "$IMAGE" fetch "$URL")
+expect_contains "HTTPS without a CA bundle" "no CA bundle was found on this machine" "$told"
+expect_contains "HTTPS without a CA bundle" "set SSL_CERT_FILE" "$told"
+
+step "PASS"

@@ -568,7 +568,11 @@ module Cybertrain
     def self.build_app(name, embed_public, static)
       Build.require_dist_name!(name)
       return 1 unless Toolchain.ensure!
-      return 1 unless static == "" || StaticToolchain.ensure!(static)
+      unless static == ""
+        problem = StaticBuild.native_problem(".", name)
+        raise InvalidArgument, problem unless problem == ""
+        return 1 unless StaticToolchain.ensure!(static)
+      end
 
       Build.run(".", name, Build::Runner.new, embed_public, static)
     end
