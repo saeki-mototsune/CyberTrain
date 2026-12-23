@@ -497,9 +497,19 @@ module Cybertrain
           # change its journal mode.
           uri = File.expand_path(path).b.gsub(%r{[^\w./-]}n) { |byte| format("%%%02X", byte.ord) }
           checking(":memory:") do |connection|
-            connection.execute("ATTACH DATABASE ? AS shared", ["file:#{uri}?mode=ro"])
+            attach_shared(connection, "file:#{uri}")
             unproven(connection, path, "shared")
           end
+        end
+
+        # A write-ahead-logged file no other connection has open lacks its
+        # -wal and -shm, and macOS's SQLite does not open such a file
+        # read-only: SQLite then may make the two, which go when the connection
+        # closes. `mode=rw` makes no database, and nothing here writes to one.
+        def attach_shared(connection, uri)
+          connection.execute("ATTACH DATABASE ? AS shared", ["#{uri}?mode=ro"])
+        rescue DB::Error
+          connection.execute("ATTACH DATABASE ? AS shared", ["#{uri}?mode=rw"])
         end
 
         def shared_mysql_refusal(url)
