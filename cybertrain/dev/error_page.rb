@@ -5,6 +5,7 @@ require "json"
 require "cybertrain/dev/rebuilder"
 require "cybertrain/dev/build_status"
 require "cybertrain/http/client_error"
+require "cybertrain/http/error_headers"
 require "cybertrain/http/response"
 require "cybertrain/http/parameter_filter"
 require "cybertrain/cast"
@@ -62,7 +63,7 @@ module Cybertrain
           if status >= 500
             render_exception(ctx, e)
           else
-            ctx.response.reset_to(status, "#{Response.status_text(status)}: #{e.message}")
+            ErrorHeaders.start_over(ctx.response, status, "#{Response.status_text(status)}: #{e.message}")
           end
           # The answer above replaced the response and its headers: the
           # request's id (a RequestId inside the stack set it) is echoed
@@ -134,11 +135,12 @@ module Cybertrain
 
       private
 
-      # Response#reset_to drops the failed action's headers and cookies; the
-      # diagnostics page then replaces the plain-text body.
+      # ErrorHeaders.start_over drops the failed action's headers and cookies as
+      # production does; the diagnostics page then replaces the plain-text
+      # body.
       def render_exception(ctx, error)
         response = ctx.response
-        response.reset_to(500)
+        ErrorHeaders.start_over(response, 500)
         response.content_type = "text/html; charset=utf-8"
         response.body = error_html(ctx, error.class.name, error.message, ErrorPage.backtrace_lines(error))
         nil

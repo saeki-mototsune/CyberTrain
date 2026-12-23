@@ -5,9 +5,13 @@ ok   a 404 the action rendered as HTML is kept
 ok   a 404 the action rendered as JSON is kept
 ok   a status with no page keeps its body
 ok   an exception is logged and becomes public/500.html without the action's headers or cookies
+ok   an exception's page is no-store and keeps the action's Referrer-Policy, nothing else
+ok   an action that set neither header still gets no-store, and no Referrer-Policy
+ok   an error the action answered itself keeps its own Cache-Control
+ok   ErrorHeaders.names is the list kept
 ok   parameters past Query's limits are a 400 logged at info, not a 500
 ok   without the page files the plain-text bodies stay
 ok   error answers carry the security defaults on the wire, once
 ok   production's ErrorPages reports a 500 once, with the request's where, id and path
 ok   ErrorPages reports no 4xx, and where is request when no action ran
-12 tests, 47 assertions, 0 failures
+16 tests, 61 assertions, 0 failures

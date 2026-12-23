@@ -55,6 +55,9 @@ test "the first problem in boot's order is the one reported" do
   c = Cybertrain::Config.new
   c.encryption_key = "short"
   assert_equal "CYBERTRAIN_ENCRYPTION_KEY must be 64 hex characters; make one with `cybertrain secret --hex`", c.validation_error
+  c.error_page_headers = ["Referrer-Policy", "set-cookie"]
+  assert_includes c.validation_error, "error_page_headers must not name \"set-cookie\""
+  c.error_page_headers = ["Referrer-Policy"]
   c.permissions_policy = "a\nb"
   assert_equal "permissions_policy must not contain CR or LF", c.validation_error
   c.telemetry_dsn = "https://h/1"
