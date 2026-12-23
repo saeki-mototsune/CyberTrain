@@ -178,6 +178,44 @@ test "a string key changed to other text never answers the record cached for its
   assert_equal "ann", c.sponsor.name
 end
 
+test "the nil read under a malformed string key is not the answer for the valid one" do
+  ann = user("ann")
+  valid = ann.id.to_s
+  c = Comment.new
+  c.sponsor_id = valid + "x"
+  assert c.sponsor.nil?
+  c.sponsor_id = valid
+  assert_equal "ann", c.sponsor.name
+  # The same after a write.
+  c.sponsor = ann
+  c.sponsor_id = valid + "x"
+  assert c.sponsor.nil?
+  c.sponsor_id = valid
+  assert_equal "ann", c.sponsor.name
+  # A key changed in place is another key too.
+  c.sponsor_id = +"" + valid
+  assert_equal "ann", c.sponsor.name
+  c.sponsor_id << "x"
+  assert c.sponsor.nil?
+end
+
+test "includes answers a string key as the reader does, malformed ones too" do
+  ann = user("ann")
+  valid = ann.id.to_s
+  a = article("one")
+  good = Comment.create(article: a, sponsor: ann)
+  bad = Comment.create(article: a, sponsor_id: valid + "x")
+  none = Comment.create(article: a, sponsor_id: "zzz")
+  good, bad, none = Comment.where(id: [good.id, bad.id, none.id]).order(id: :asc).includes(:sponsor).to_a
+  assert_equal "ann", good.sponsor.name
+  assert bad.sponsor.nil?
+  assert none.sponsor.nil?
+  bad.sponsor_id = valid
+  assert_equal "ann", bad.sponsor.name
+  none.sponsor_id = valid
+  assert_equal "ann", none.sponsor.name
+end
+
 test "an unsaved record on an optional association is saved as 0" do
   c = Comment.new(article: article("one"), author: User.new(name: "new"))
   assert c.save

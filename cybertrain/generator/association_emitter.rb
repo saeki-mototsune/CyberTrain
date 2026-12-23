@@ -20,7 +20,8 @@ module Cybertrain
         return "    #{n}_preloaded = nil\n" if plan.kind == :has_many
         return "    #{n}_loaded = false\n    #{n}_record = nil\n" if plan.kind == :has_one
 
-        src = +"    #{n}_loaded = false\n    #{n}_loaded_key = 0\n    #{n}_record = nil\n"
+        no_key = plan.polymorphic? || plan.fk_integer ? "0" : "\"\""
+        src = +"    #{n}_loaded = false\n    #{n}_loaded_key = #{no_key}\n    #{n}_record = nil\n"
         src << "    #{n}_loaded_type = \"\"\n" if plan.polymorphic?
         src << "    #{ivar_name(plan.foreign_key)}_was = #{plan.fk_null ? "nil" : "0"}\n" if plan.counter_cache
         src
@@ -88,17 +89,12 @@ module Cybertrain
         # raises, as its reader does (issue #358).
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         src << "    return nil if #{key}.nil?\n" if plan.fk_null
-        # A key in a string column is compared as text with the Integer it
-        # was cached under: cast to one, "1x" would answer the parent of "1".
-        cached = plan.fk_text? ? "@#{n}_loaded_key.to_s" : "@#{n}_loaded_key"
-        src << "    return @#{n}_record if @#{n}_loaded && #{cached} == #{key}\n"
+        asked = plan.fk_integer ? key : "Cybertrain::Cast.str(#{key})"
+        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
         src << "\n"
         src << "    @#{n}_record = #{plan.model}.find_by(id: #{key})\n"
         src << "    @#{n}_loaded = true\n"
-        # The key is an Integer ivar: a nullable (or non-integer) column's
-        # value goes through Cast.int (nil was answered above).
-        stored = plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{key})" : key
-        src << "    @#{n}_loaded_key = #{stored}\n"
+        src << "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n"
         src << "    @#{n}_record\n"
         src << "  end\n"
         src << "\n"
@@ -144,10 +140,19 @@ module Cybertrain
           return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n    nil\n  end\n"
         end
 
-        key = ivar_name(plan.foreign_key)
-        stored = plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{key})" : key
         "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n" \
-          "    @#{n}_loaded_key = #{stored}\n    nil\n  end\n"
+          "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n    nil\n  end\n"
+      end
+
+      # What a belongs_to's cache stores as the key it was filled for: an
+      # integer column's Integer (a nullable one's through Cast.int), any
+      # other column's text. Cast to an Integer, "1x" would be the key "1".
+      # A copy, since the key's String can be changed in place.
+      def self.loaded_key_expr(plan)
+        key = ivar_name(plan.foreign_key)
+        return "Cybertrain::Cast.str(#{key}).dup" unless plan.fk_integer
+
+        plan.fk_null ? "Cybertrain::Cast.int(#{key})" : key
       end
 
       # What a Relation's `includes(*names)` (docs/design.md D47, D95; in
@@ -418,7 +423,17 @@ module Cybertrain
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        src << "        records[i].#{plan.name}_preload!(index[#{key_expr(plan, "records[i].#{fk}")}])\n"
+        if plan.fk_integer
+          src << "        records[i].#{plan.name}_preload!(index[#{key_expr(plan, "records[i].#{fk}")}])\n"
+        else
+          # The index is by Integer, so "1x" finds the parent of "1": such a
+          # record is left to its reader.
+          found = "parent_#{plan.name}"
+          src << "        raw = records[i].#{fk}\n"
+          src << "        #{found} = index[#{key_expr(plan, "raw")}]\n"
+          src << "        records[i].#{plan.name}_preload!(#{found}) " \
+                 "if #{found}.nil? || #{found}.id#{plan.fk_text? ? ".to_s" : ""} == raw\n"
+        end
         src << "        i += 1\n"
         src << "      end\n"
         src << preload_nested_tail(plan)

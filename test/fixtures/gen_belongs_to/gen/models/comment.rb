@@ -211,7 +211,9 @@ class CommentRelation < Cybertrain::Relation
       end
       i = 0
       while i < records.size
-        records[i].sponsor_preload!(index[Cybertrain::Cast.int(records[i].sponsor_id)])
+        raw = records[i].sponsor_id
+        parent_sponsor = index[Cybertrain::Cast.int(raw)]
+        records[i].sponsor_preload!(parent_sponsor) if parent_sponsor.nil? || parent_sponsor.id.to_s == raw
         i += 1
       end
       subs = nested_include_paths("sponsor")
@@ -295,7 +297,7 @@ class Comment < Cybertrain::Model
     @parent_loaded_key = 0
     @parent_record = nil
     @sponsor_loaded = false
-    @sponsor_loaded_key = 0
+    @sponsor_loaded_key = ""
     @sponsor_record = nil
     @counter_cache_found = false
     assign_attributes(attrs) unless attrs.empty?
@@ -691,11 +693,11 @@ class Comment < Cybertrain::Model
   def sponsor
     require_attribute!("sponsor_id")
     return nil if @sponsor_id.nil?
-    return @sponsor_record if @sponsor_loaded && @sponsor_loaded_key.to_s == @sponsor_id
+    return @sponsor_record if @sponsor_loaded && @sponsor_loaded_key == Cybertrain::Cast.str(@sponsor_id)
 
     @sponsor_record = User.find_by(id: @sponsor_id)
     @sponsor_loaded = true
-    @sponsor_loaded_key = Cybertrain::Cast.int(@sponsor_id)
+    @sponsor_loaded_key = Cybertrain::Cast.str(@sponsor_id).dup
     @sponsor_record
   end
 
@@ -709,7 +711,7 @@ class Comment < Cybertrain::Model
   def sponsor_preload!(found)
     @sponsor_record = found
     @sponsor_loaded = true
-    @sponsor_loaded_key = Cybertrain::Cast.int(@sponsor_id)
+    @sponsor_loaded_key = Cybertrain::Cast.str(@sponsor_id).dup
     nil
   end
 

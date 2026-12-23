@@ -129,7 +129,9 @@ class NoteRelation < Cybertrain::Relation
       end
       i = 0
       while i < records.size
-        records[i].owner_preload!(index[Cybertrain::Cast.int(records[i].owner_id)])
+        raw = records[i].owner_id
+        parent_owner = index[Cybertrain::Cast.int(raw)]
+        records[i].owner_preload!(parent_owner) if parent_owner.nil? || parent_owner.id.to_s == raw
         i += 1
       end
       subs = nested_include_paths("owner")
@@ -186,7 +188,7 @@ class Note < Cybertrain::Model
     @article_loaded_key = 0
     @article_record = nil
     @owner_loaded = false
-    @owner_loaded_key = 0
+    @owner_loaded_key = ""
     @owner_record = nil
     assign_attributes(attrs) unless attrs.empty?
   end
@@ -459,11 +461,11 @@ class Note < Cybertrain::Model
   def owner
     require_attribute!("owner_id")
     return nil if @owner_id.nil?
-    return @owner_record if @owner_loaded && @owner_loaded_key.to_s == @owner_id
+    return @owner_record if @owner_loaded && @owner_loaded_key == Cybertrain::Cast.str(@owner_id)
 
     @owner_record = User.find_by(id: @owner_id)
     @owner_loaded = true
-    @owner_loaded_key = Cybertrain::Cast.int(@owner_id)
+    @owner_loaded_key = Cybertrain::Cast.str(@owner_id).dup
     @owner_record
   end
 
@@ -477,7 +479,7 @@ class Note < Cybertrain::Model
   def owner_preload!(found)
     @owner_record = found
     @owner_loaded = true
-    @owner_loaded_key = Cybertrain::Cast.int(@owner_id)
+    @owner_loaded_key = Cybertrain::Cast.str(@owner_id).dup
     nil
   end
 
