@@ -547,10 +547,12 @@ header, the stream protocol).
    release (0.x to 0.x+1) may carry compatibility changes; a patch release
    (0.x.y to 0.x.y+1) carries none. The release notes are generated from
    pull request titles, so the title says "compatibility:" or names the
-   change plainly. One exception so far: 0.5.1 renamed the error reports'
-   sender to telemetry, in a patch release, because the 0.5.0 names kept
-   working until 0.7 removed them
-   ([From 0.5.0 to 0.5.1](guide/upgrading.md#from-050-to-051)).
+   change plainly. Two exceptions so far. 0.5.1 renamed the error reports'
+   sender to telemetry, because the 0.5.0 names kept working until 0.6.1
+   removed them
+   ([From 0.5.0 to 0.5.1](guide/upgrading.md#from-050-to-051)). 0.6.1
+   carries the changes that were written for 0.7
+   ([From 0.6.0 to 0.6.1](guide/upgrading.md#from-060-to-061)).
 4. **The upgrading guide gets the entry.** The release's section under
    "Notes by version" in [docs/guide/upgrading.md](guide/upgrading.md) says
    what changed and what to do, by topic, with the steps in the order to

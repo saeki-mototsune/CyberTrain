@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 2d7e9159fcec3b7ae6d160b3163a53ea4b563010849d9f7b7c903c9813ff4c45
+source_sha256: 1eaeb313509ad9ef07dce9968660a0ed9538c5af08c51d8f9737edae8b69a3df
 ---
 # Mise à jour
 
@@ -175,20 +175,20 @@ Chaque étape s’exécute pour chaque version&nbsp;; la plupart se terminent au
 | Appliquer les notes | la version n’a pas de section ci-dessous |
 | Tests, déploiement | jamais |
 
-Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compatibilité, et elle a alors une section ci-dessous ([le contrat de compatibilité](../compatibility.md#changing-a-contract)).
+Une version mineure (de `X.Y` à `X.Y+1`) peut contenir des changements de compatibilité, et elle a alors une section ci-dessous ([le contrat de compatibilité](../compatibility.md#changing-a-contract)). Une version corrective (de `X.Y.Z` à `X.Y.Z+1`) n’en contient pas et n’a pas de notes, sauf celles qui ont une section ci-dessous.
 
 ## Notes par version
 
 Les sections qui suivent contiennent ce que chaque version demande en plus de la procédure, de la plus récente à la plus ancienne. Une section porte le nom des deux versions entre lesquelles elle se situe et se divise par sujet. Les notes d’une version s’écrivent ici et nulle part ailleurs&nbsp;: le guide d’un sujet décrit le framework tel qu’il est, et la procédure ci-dessus ne nomme aucune version.
 
-## De 0.6 à 0.7
+## De 0.6.0 à 0.6.1
 
-### Depuis 0.6&nbsp;: modèles et base de données
+### Depuis 0.6.0&nbsp;: modèles et base de données
 
 Une valeur qu’une colonne `date`, `datetime` ou `json` ne sait pas lire fait
 désormais refuser l’enregistrement avec «&nbsp;is invalid&nbsp;»
 ([Valeurs malformées et valeurs vides](models.md#malformed-and-empty-values)).
-0.6 stockait NULL pour une date ou une heure malformée et `{}` pour du JSON
+0.6.0 stockait NULL pour une date ou une heure malformée et `{}` pour du JSON
 malformé, par-dessus la valeur de la ligne. Les valeurs vides (nil, `""`)
 gardent leur sens. À vérifier&nbsp;:
 
@@ -196,7 +196,7 @@ gardent leur sens. À vérifier&nbsp;:
    (`05/10/2026`), une Time affectée à une colonne date ou une Date à une
    colonne datetime&nbsp;: `save` renvoie désormais false, et `save!` et
    `create!` lèvent `Cybertrain::MalformedInput`, une `RecordInvalid`. Vos
-   tests les trouvent. Pour garder le résultat de 0.6 sur un attribut,
+   tests les trouvent. Pour garder le résultat de 0.6.0 sur un attribut,
    convertissez d’abord la valeur (`Cast.time_or_nil` et `Cast.hash_or_nil`
    font de même pour les deux autres types)&nbsp;:
 
@@ -211,7 +211,7 @@ gardent leur sens. À vérifier&nbsp;:
 
 Une colonne datetime lit désormais un texte sans secondes (`2026-10-05T09:00`,
 ce qu’un navigateur envoie pour une minute entière) et une date seule&nbsp;;
-0.6 stockait NULL pour les deux.
+0.6.0 stockait NULL pour les deux.
 
 Les cellules stockées illisibles se lisent comme avant, et sont désormais
 journalisées une fois par colonne sur une ligne `WARN`. Pour les trouver
@@ -226,12 +226,12 @@ SELECT id, meta FROM events WHERE meta <> '' AND NOT json_valid(meta);
 `save` ne remplace plus une telle cellule quand les mises à jour partielles
 sont désactivées (`Cybertrain::Model.partial_updates = false`), et écrire une
 clé `store_accessor` par-dessus un texte json qui n’est pas un objet est
-refusé&nbsp;; 0.6 remplaçait le texte.
+refusé&nbsp;; 0.6.0 remplaçait le texte.
 
-### Depuis 0.6&nbsp;: les déclarations que gen refuse
+### Depuis 0.6.0&nbsp;: les déclarations que gen refuse
 
 `spin run gen` s’arrête désormais, avec le fichier et la ligne, à une déclaration
-qu’il ne sait pas lire&nbsp;; 0.6 en sautait beaucoup en silence, si bien que le
+qu’il ne sait pas lire&nbsp;; 0.6.0 en sautait beaucoup en silence, si bien que le
 callback, le scope ou l’association manquait dans `gen/`. Le message dit quoi
 écrire, et les formes acceptées sont dans [Ce que lit le générateur](how-it-works.md#what-the-generator-reads).
 Celles qu’une application a le plus de chances de contenir&nbsp;:
@@ -247,12 +247,12 @@ Celles qu’une application a le plus de chances de contenir&nbsp;:
 - une déclaration sous un `end` dont l’indentation n’est pas celle de la ligne
   ouvrante.
 
-Une déclaration que 0.6 perdait prend effet dès qu’elle est écrite de façon que
+Une déclaration que 0.6.0 perdait prend effet dès qu’elle est écrite de façon que
 gen la lise&nbsp;: regardez le diff de `gen/`. Deux lectures ont changé sans
 message. Un `@x = 1` dans une String, un commentaire ou un heredoc n’est plus une
 variable de vue, et chaque variable de `@a, (@b, @c) = ...` en est une.
 
-### Depuis 0.6&nbsp;: rapports d’erreur
+### Depuis 0.6.0&nbsp;: rapports d’erreur
 
 Les noms dépréciés dans 0.5.1, quand l’envoyeur des rapports d’erreur est devenu spinel-telemetry ([Depuis 0.5.0&nbsp;: rapports d’erreur](#from-050-error-reports)), ont disparu. Une application qui les a changés à ce moment-là n’a rien à faire. Cherchez ce qui reste&nbsp;:
 
@@ -260,7 +260,7 @@ Les noms dépréciés dans 0.5.1, quand l’envoyeur des rapports d’erreur est
 git grep -in sentry
 ```
 
-| 0.6 | 0.7 |
+| 0.6.0 | 0.6.1 |
 | --- | --- |
 | `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
@@ -271,13 +271,13 @@ git grep -in sentry
 | les méthodes `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` d’une enveloppe | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
 - C’est la variable qui demande le plus d’attention, car rien ne refuse l’ancienne&nbsp;: avec `CYBERTRAIN_SENTRY_DSN` seule, l’application démarre et n’envoie aucun rapport d’erreur. Renommez-la partout où la production la lit&nbsp;: les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`), l’environnement de l’hôte lui-même et `.env`. `git grep` ne voit pas les deux derniers.
-- Dans 0.7, le démarrage journalise un avertissement quand l’ancienne variable est définie et que `telemetry_dsn` est vide, hors de l’environnement de test&nbsp;: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. La valeur n’est pas journalisée. L’avertissement n’est gardé que pour une version mineure.
+- Dans 0.6.1, le démarrage journalise un avertissement quand l’ancienne variable est définie et que `telemetry_dsn` est vide, hors de l’environnement de test&nbsp;: `CYBERTRAIN_SENTRY_DSN is set but no longer read, so no error report is sent: rename it to CYBERTRAIN_TELEMETRY_DSN`. La valeur n’est pas journalisée. L’avertissement n’est gardé que pour une version mineure.
 - Parmi les noms Ruby, seul un `require` retiré arrête la compilation. Les méthodes et les constantes compilent, et une ligne qui en utilise une lève `NoMethodError` ou `NameError` quand elle s’exécute&nbsp;: pour `c.sentry_dsn = ...` dans `config/app.rb`, c’est au démarrage de l’application. Cherchez-les plutôt que d’attendre une erreur.
 
-### Depuis 0.6&nbsp;: tests
+### Depuis 0.6.0&nbsp;: tests
 
 Le programme de test ne requiert plus que les sous-systèmes que requiert
-`bin/<app>.rb`, alors que celui de 0.6 les requérait tous. Sur
+`bin/<app>.rb`, alors que celui de 0.6.0 les requérait tous. Sur
 `cybertrain/core`, un test qui atteint un sous-système sans sa ligne échoue
 désormais avec un `NameError`, et gen refuse celui qui utilise ses aides de
 test&nbsp;: ajoutez la ligne à `bin/<app>.rb` et à `bin/db.rb`
@@ -292,7 +292,7 @@ gen refuse aussi une ligne `rate_limit` d’un contrôleur quand
 l’application compilée n’y limitait rien. Ajoutez la ligne à
 `bin/<app>.rb` et à `bin/db.rb`.
 
-### Depuis 0.6&nbsp;: instructions SQL dans les journaux du collecteur
+### Depuis 0.6.0&nbsp;: instructions SQL dans les journaux du collecteur
 
 Ceci concerne une application qui définit `c.telemetry_logs`. L’enregistrement d’une instruction qu’exécute un modèle était `Database query` et se termine maintenant par le nom de l’instruction, comme l’écrit le SDK pour Rails&nbsp;: `Database query: Article Load`. Le nom est aussi un attribut, `statement_name`. Le SQL que vous exécutez vous-même, `insert_all`, `upsert_all` et `upsert` restent `Database query`. Modifiez une recherche enregistrée ou une alerte qui compare le texte entier pour qu’elle cherche le début, `Database query` ([Journaux, traces et profils](logs-and-errors.md#logs-traces-and-profiles)).
 
@@ -469,11 +469,11 @@ Un corps `application/json` remplit désormais `params`, comme le fait l’analy
 
 ### Depuis 0.5.0&nbsp;: rapports d’erreur
 
-L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Ce changement est arrivé dans une version corrective&nbsp;; les noms de 0.5.0 fonctionnaient encore et ont été retirés dans 0.7 ([Depuis 0.6&nbsp;: rapports d’erreur](#from-06-error-reports))&nbsp;; changez-les lors de la mise à jour&nbsp;:
+L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-telemetry](https://github.com/saeki-mototsune/spinel-telemetry), et ses noms disent telemetry. Ce changement est arrivé dans une version corrective&nbsp;; les noms de 0.5.0 fonctionnaient encore et ont été retirés dans 0.6.1 ([Depuis 0.6.0&nbsp;: rapports d’erreur](#from-060-error-reports))&nbsp;; changez-les lors de la mise à jour&nbsp;:
 
 | 0.5.0 | 0.5.1 |
 | --- | --- |
-| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (jusqu’à 0.7, l’ancienne variable est lue quand la nouvelle n’est pas définie) |
+| `CYBERTRAIN_SENTRY_DSN` | `CYBERTRAIN_TELEMETRY_DSN` (jusqu’à 0.6.1, l’ancienne variable est lue quand la nouvelle n’est pas définie) |
 | `c.sentry_dsn`, `Cybertrain.config.sentry_dsn = ...` | `c.telemetry_dsn`, `Cybertrain.config.telemetry_dsn = ...` |
 | `require "cybertrain/error_reporter/sentry"` dans `bin/<app>.rb` | `require "cybertrain/telemetry"` |
 | `Cybertrain::ErrorReporter::SentrySender` | `Cybertrain::ErrorReporter::TelemetrySender` |
@@ -481,7 +481,7 @@ L’envoyeur des rapports d’erreur est désormais la bibliothèque [spinel-tel
 | `require "cybertrain/test/sentry_receiver"`, `Cybertrain::Test::SentryReceiver` | `require "cybertrain/test/telemetry_receiver"`, `Cybertrain::Test::TelemetryReceiver` |
 | les méthodes `sentry_field`, `sentry_header_field`, `sentry_path`, `sentry_auth`, `sentry_content_type`, `sentry_body` d’une enveloppe | `envelope_field`, `envelope_header_field`, `envelope_path`, `envelope_auth`, `envelope_content_type`, `envelope_body` |
 
-- Renommez la variable dans les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`, tels que `cybertrain new` les écrit désormais) et dans `.env.example`. Jusqu’à 0.7, l’ancienne continue d’envoyer.
+- Renommez la variable dans les secrets du déploiement (`env: secret:` de `config/deploy.yml` et `.kamal/secrets`, tels que `cybertrain new` les écrit désormais) et dans `.env.example`. Jusqu’à 0.6.1, l’ancienne continue d’envoyer.
 - Ce qui change même avec les anciens noms&nbsp;: les refus au démarrage et les lignes de journal disent `telemetry_dsn must look like ...`, `CYBERTRAIN_TELEMETRY_DSN is set, but this program does not link the telemetry sender: add require "cybertrain/telemetry" ...` et `error report not sent: the collector answered <status>`, et le `sender_name` de l’envoyeur est `"telemetry"`. Une alerte ou un test qui comparait l’ancien texte compare désormais le nouveau.
 - Le `spin.lock` de chaque application gagne une table `[lock.spinel-telemetry]`, qu’écrit le reverrouillage de [Changer la version](#change-the-version).
 - Ce qui est envoyé ne change pas&nbsp;: la même enveloppe, vers le même point d’accès, avec le même en-tête.
