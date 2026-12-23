@@ -1,5 +1,5 @@
 ---
-source_sha256: 65346ba582d46927a0e9d7abe2ef7927af05f7304ffd1c03880e815b6bbbc11d
+source_sha256: a042036a3721974f6b1dc28f44ba75663b25548221f37ba7c23fea650f7dd540
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -171,6 +171,8 @@ cybertrain build --static
 - **Les certificats des autorités (CA)** viennent toujours de la machine, pour les requêtes vers des URL `https`, le courrier et les autres connexions TLS sortantes. Le binaire les cherche là où les distributions Linux les placent. Dans une image qui n’en a pas, installez `ca-certificates`, ou désignez un fichier de certificats avec `SSL_CERT_FILE`.
 - **Les fuseaux horaires** autres qu’UTC demandent toujours les fichiers de fuseaux de la machine, `/usr/share/zoneinfo` (le paquet `tzdata`).
 - **Les variantes d’images** ne fonctionnent pas, car un binaire statique ne peut pas charger libvips. En produire une lève `Cybertrain::Storage::Error`.
+- **L’allocation de mémoire** est plus lente qu’avec une compilation ordinaire quand plusieurs threads allouent beaucoup en même temps. Une page d’une petite application est servie presque aussi vite, et avec moins de mémoire.
+- **Les noms d’hôte et les utilisateurs** ne sont cherchés que dans `/etc/hosts`, auprès des serveurs DNS de `/etc/resolv.conf` et dans `/etc/passwd`. Le binaire ne lit pas `/etc/nsswitch.conf`&nbsp;: il ne trouve donc ni les noms fournis par mDNS (`.local`), ni les utilisateurs d’un annuaire LDAP.
 - **Refusée avant la compilation&nbsp;:** une application qui a `allocator = "jemalloc"` dans `spin.toml`, qui utilise un paquet constitué d’une extension C, ou qui contient `require "ffi"`.
 
 `./<app> licenses` affiche les licences des logiciels contenus dans le binaire, qui doivent l’accompagner quand vous le donnez à d’autres. Les licences des paquets que vous avez ajoutés vous-même n’y figurent pas.

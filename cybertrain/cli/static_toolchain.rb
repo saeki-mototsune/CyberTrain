@@ -11,8 +11,9 @@
 # The Spinel cybertrain builds everything else with is only read.
 #
 # Every download is pinned here with what it must be: the zig wheel by the
-# SHA-256 PyPI publishes, the libraries by git commit. The directory is
-# named after all of it (key), so a changed pin, option or SPINEL_TAG is
+# SHA-256 PyPI publishes, the libraries by git commit, Spinel's sources by
+# the revision the installed one says it was built from. The directory is
+# named after all of it (key), so a changed pin, option or Spinel is
 # another directory; the older one stays, and the install names it
 # (older_note). In a finished one only the caches grow (cache/, and
 # packages/, the objects of the packages' C).
@@ -127,7 +128,7 @@ module Cybertrain
       # Everything the directory's contents follow from, as text.
       def self.pins(target)
         [
-          "recipe #{RECIPE}", "target #{target}", "spinel #{Toolchain.tag}",
+          "recipe #{RECIPE}", "target #{target}", "spinel #{Toolchain.tag} #{spinel_revision}",
           "zig #{ZIG_VERSION} #{zig_sha256(target)} #{CC_OPTIONS}",
           "openssl #{OPENSSL_VERSION} #{OPENSSL_COMMIT} #{OPENSSL_OPTIONS}",
           "zlib #{ZLIB_VERSION} #{ZLIB_COMMIT}",
@@ -278,6 +279,12 @@ module Cybertrain
           tool_hints.each { |line| puts "  #{line}" }
           return false
         end
+        if spinel_revision == ""
+          puts "error: --static needs the sources of the Spinel in use, and #{spinel_dir}/spinel " \
+               "does not say which revision it was built from (spinel --version)"
+          puts "  use the release cybertrain installs: take that spinel off PATH and run cybertrain setup"
+          return false
+        end
         return false unless Toolchain.take_lock("the toolchain of static builds for #{target_label(target)}")
 
         begin
@@ -417,9 +424,16 @@ module Cybertrain
         return false unless run_logged("fetch spinel #{Toolchain.tag}", "git clone -q --depth 1 --branch " \
                                        "#{Toolchain.tag} #{Toolchain::SPINEL_GIT} #{dir}", log)
 
-        built = revision_of(Toolchain.sh_read("#{Shell.quote("#{spinel_dir}/spinel")} --version"))
+        built = spinel_revision
         head = Toolchain.sh_read("git -C #{dir} rev-parse HEAD")
-        built == "" || pinned?("spinel", "commit", head[0, built.size].to_s, built)
+        pinned?("spinel", "commit", head[0, built.size].to_s, built)
+      end
+
+      # The revision the Spinel in use was built from, "" when there is none
+      # or it does not say.
+      def self.spinel_revision
+        dir = spinel_dir
+        dir == "" ? "" : revision_of(Toolchain.sh_read("#{Shell.quote("#{dir}/spinel")} --version"))
       end
 
       # The revision in "spinel 2026.12.22.1 (955e161b) [...]", "" when the
@@ -474,11 +488,16 @@ module Cybertrain
         nil
       end
 
+      # What a compiler or make reads of the user's settings, which are for
+      # this machine and its C library.
+      HOST_VARIABLES = ["CPPFLAGS", "CFLAGS", "CXXFLAGS", "LDFLAGS", "LDLIBS", "CPATH", "C_INCLUDE_PATH",
+                        "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH", "MAKEFLAGS"].freeze
+
       # The environment of the build steps: bin/ first, so that `cc` is the
       # target's, the user's compiler settings out of the way, and a fixed
       # date for OpenSSL's "built on".
       def self.step_env(into, cache)
-        "env -u CPPFLAGS -u CFLAGS -u LDFLAGS -u LDLIBS -u CPATH -u LIBRARY_PATH -u MAKEFLAGS " \
+        "env #{HOST_VARIABLES.map { |name| "-u #{name}" }.join(" ")} " \
           "PATH=#{into}/bin:\"$PATH\" CC=cc AR=ar RANLIB=ranlib SOURCE_DATE_EPOCH=0 " \
           "#{WORDS_ENV}= #{CACHE_ENV}=#{Shell.quote(cache)}"
       end

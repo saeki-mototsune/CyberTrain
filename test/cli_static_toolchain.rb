@@ -86,10 +86,10 @@ end
 # this machine's C library.
 def write_spinel
   home = "#{ROOT}/spinel/lib/spinel"
-  program("#{home}/spinel", "if [ \"$1\" = --version ]; then echo 'spinel #{Cybertrain::SPINEL_TAG} (abc123def) [cc 13.3.0]'; " \
-                            "exit 0; fi\necho \"spinel $*\" >> #{CALLS}\nwhile [ $# -gt 0 ]; do " \
-                            "[ \"$1\" = -o ] && echo static > \"$2\"; shift; done\n")
-  program("#{home}/spin", "echo \"spin $* CC=$CC cache=$SPIN_NATIVE_CACHE\" >> #{CALLS}\n" \
+  program("#{home}/spinel", "if [ \"$1\" = --version ]; then echo \"spinel #{Cybertrain::SPINEL_TAG} (${FAKE_REVISION:-abc123def}) " \
+                            "[cc 13.3.0]\"; exit 0; fi\necho \"spinel $* CPATH=$CPATH CFLAGS=$CFLAGS\" >> #{CALLS}\n" \
+                            "while [ $# -gt 0 ]; do [ \"$1\" = -o ] && cat \"#{ROOT}/${FAKE_BINARY:-static}.elf\" > \"$2\"; shift; done\n")
+  program("#{home}/spin", "echo \"spin $* CC=$CC cache=$SPIN_NATIVE_CACHE CPATH=$CPATH CFLAGS=$CFLAGS\" >> #{CALLS}\n" \
                           "[ -z \"$FAKE_SPIN_FAILS\" ] || exit 1\necho \"--strict-require -I #{ROOT}/fw -I #{ROOT}/app\"\n")
   ["builtins", "include", "lib", "packages/json", "packages/ffi", "tools"].each { |dir| mkdir_p("#{home}/#{dir}") }
   ["lib/spinel_rt.h", "lib/spinel_rt_responds_generated.h", "lib/libspinel_rt.a", "lib/libspinel_cext_rt.a",
@@ -99,6 +99,19 @@ def write_spinel
   mkdir_p("#{ROOT}/spinel/bin")
   File.symlink("#{home}/spinel", "#{ROOT}/spinel/bin/spinel")
   File.symlink("#{home}/spin", "#{ROOT}/spinel/bin/spin")
+  nil
+end
+
+# The start of a 64-bit little-endian ELF file, of program headers with
+# these types: 1 is what is loaded, 3 names the interpreter (ld.so).
+def write_elf(name, types)
+  bytes = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0x3e, 0, 1, 0, 0, 0]
+  bytes.concat(Array.new(8, 0)) # e_entry
+  bytes.concat([64] + Array.new(7, 0)) # e_phoff
+  bytes.concat(Array.new(14, 0)) # e_shoff, e_flags, e_ehsize
+  bytes.concat([56, 0, types.size, 0] + Array.new(6, 0)) # e_phentsize, e_phnum
+  types.each { |type| bytes.concat([type] + Array.new(55, 0)) }
+  File.binwrite("#{ROOT}/#{name}.elf", bytes.pack("C*"))
   nil
 end
 
@@ -112,6 +125,9 @@ end
 
 write_fakes
 write_spinel
+write_elf("static", [1, 1])
+write_elf("dynamic", [1, 3, 1])
+File.write("#{ROOT}/text.elf", "not a program\n")
 write_app
 Dir.chdir("#{ROOT}/app")
 
@@ -125,6 +141,8 @@ def reset(home)
   ENV["FAKE_SPINEL_HEAD"] = ""
   ENV["FAKE_ZIG_VERSION"] = ""
   ENV["FAKE_SPIN_FAILS"] = ""
+  ENV["FAKE_REVISION"] = ""
+  ENV["FAKE_BINARY"] = ""
   clear_calls
 end
 
@@ -232,6 +250,10 @@ test "the directory is named after the Spinel release and the digest of every pi
   assert_equal Cybertrain::SPINEL_TAG.size + 13, key.size
   assert_equal "#{ROOT}/home/static/#{TARGET}/#{key}", StaticToolchain.prefix(TARGET)
   refute key == StaticToolchain.key("aarch64-linux-musl")
+  # Another build of the same release has another directory.
+  assert_includes pins, "spinel #{Cybertrain::SPINEL_TAG} abc123def\n"
+  ENV["FAKE_REVISION"] = "abc123de0"
+  refute key == StaticToolchain.key(TARGET)
 end
 
 test "missing build tools are named before anything is downloaded" do
@@ -343,6 +365,15 @@ test "sources at another commit stop the install before anything is built, and l
   # Spinel's sources must be those of the spinel in use.
   ENV["FAKE_SPINEL_HEAD"] = "fff999fff"
   refute ensure_quietly
+  refute File.exist?(StaticToolchain.prefix(TARGET))
+  ENV["FAKE_SPINEL_HEAD"] = ""
+  # And a Spinel that does not say which it is cannot be compared.
+  ENV["FAKE_REVISION"] = "unknown"
+  clear_calls
+  refute ensure_quietly
+  assert_includes printed, "error: --static needs the sources of the Spinel in use, and #{ROOT}/spinel/lib/spinel/spinel " \
+                           "does not say which revision it was built from"
+  assert_equal "", calls
   refute File.exist?(StaticToolchain.prefix(TARGET))
   assert_equal "955e161b", StaticToolchain.revision_of("spinel 2026.12.22.1 (955e161b) [gcc 13.3.0 (cc)]")
   assert_equal "", StaticToolchain.revision_of("spinel 2026.12.22.1 (unknown)")
@@ -476,9 +507,12 @@ test "the paths Spinel's own mapping leaves in the C are rewritten, an applicati
   File.write("paths.pl", StaticBuild::REST_OF_PATHS)
   File.write("in.c", <<~'C')
     static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/w/app/gen/app")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/w/fw/x")[1]), (&("\xff" "fw/x")[1]), &sp_loaded_2, g, 1}, {NULL, NULL, NULL, NULL} };
-    f((&("\xff" "/w/app/app/a.rb:3: warning: ")[1]), (&("\xff" "/w/app/uploads")[1]), "/w/fw/b.rb:12: warning: ");
+    { const char *_wt = sp_upl_warn_text((&("\xff" "/w/app/app/a.rb:3: warning: ")[1]), sp_box_str((&("\xff" "/w/app/uploads:3: warning: ")[1]))); }
+    { int _uM1 = sp_upl_call(({ static const char *const _uL1[] = { (&("\xff" "/w/fw/b.rb:12: warning: ")[1]), (&("\xff" "/w/app/c.rb:1: warning: ")[1]) }; f("/w/app/x:1: warning: "); }), 2); }
+    { const char *_wt = sp_upl_warn_text((&("\xff" "/w/\303\251/c.rb:1: warning: ")[1]), _t1); }
+    static const struct { sp_str_hdr h; unsigned char m; char d[32]; } _fzl_3a80fe2f = { { 0, 32, 31, 0x4660bbe43f2dee2eULL }, 0xf1, "see /w/app/README:3: warning: " };
+    static const struct { sp_str_hdr h; unsigned char m; char d[28]; } _fzl_47083426 = { { 0, 28, 27, 0xb787f706af6889cfULL }, 0xf1, "/w/app/README:3: warning: " };
     { static const char *const _lp[] = {(&("\xff" "/w/fw")[1]), (&("\xff" "/w/app")[1])}; g("/w/fw"); }
-    h("/w/\303\251/c.rb:1: warning: ");
     sp_require_search(n, sp_load_candidates, sp_nload_candidates, (&("\xff" "/w/app/lib")[1]), 1, 1, sp_Kernel_require_relative); g("/w/app/x");
     sp_require_search(n, (const sp_LoadCand[]){{(&("\xff" "/w/app/lib/a")[1]), NULL, &sp_loaded_3, f}}, 1, (&("\xff" "/w/app/bin")[1]), 1, 0, sp_Kernel_require_relative);
     puts("/w/app/db");
@@ -486,12 +520,38 @@ test "the paths Spinel's own mapping leaves in the C are rewritten, an applicati
   assert system("perl paths.pl maps in.c")
   assert_equal <<~'C', File.read("in.c")
     static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/cybertrain-build/app/gen/app")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/cybertrain-build/packages/cybertrain/x")[1]), (&("\xff" "fw/x")[1]), &sp_loaded_2, g, 1}, {NULL, NULL, NULL, NULL} };
-    f((&("\xff" "app/a.rb:3: warning: ")[1]), (&("\xff" "/w/app/uploads")[1]), "cybertrain/b.rb:12: warning: ");
+    { const char *_wt = sp_upl_warn_text((&("\xff" "app/a.rb:3: warning: ")[1]), sp_box_str((&("\xff" "/w/app/uploads:3: warning: ")[1]))); }
+    { int _uM1 = sp_upl_call(({ static const char *const _uL1[] = { (&("\xff" "cybertrain/b.rb:12: warning: ")[1]), (&("\xff" "c.rb:1: warning: ")[1]) }; f("/w/app/x:1: warning: "); }), 2); }
+    { const char *_wt = sp_upl_warn_text((&("\xff" "e/c.rb:1: warning: ")[1]), _t1); }
+    static const struct { sp_str_hdr h; unsigned char m; char d[32]; } _fzl_3a80fe2f = { { 0, 32, 31, 0x4660bbe43f2dee2eULL }, 0xf1, "see /w/app/README:3: warning: " };
+    static const struct { sp_str_hdr h; unsigned char m; char d[28]; } _fzl_47083426 = { { 0, 28, 27, 0xb787f706af6889cfULL }, 0xf1, "/w/app/README:3: warning: " };
     { static const char *const _lp[] = {(&("\xff" "/cybertrain-build/packages/cybertrain")[1]), (&("\xff" "/cybertrain-build/app")[1])}; g("/w/fw"); }
-    h("e/c.rb:1: warning: ");
     sp_require_search(n, sp_load_candidates, sp_nload_candidates, (&("\xff" "/cybertrain-build/app/lib")[1]), 1, 1, sp_Kernel_require_relative); g("/w/app/x");
     sp_require_search(n, (const sp_LoadCand[]){{(&("\xff" "/cybertrain-build/app/lib/a")[1]), NULL, &sp_loaded_3, f}}, 1, (&("\xff" "/cybertrain-build/app/bin")[1]), 1, 0, sp_Kernel_require_relative);
     puts("/w/app/db");
+  C
+end
+
+# /app is the usual directory in a container, and a short one comes again
+# in the names below it.
+test "a path is rewritten once, at its start and at the end of a name" do
+  reset("home")
+  File.write("maps", "/app=.\n/app/=\n/app/vendor/fw=fw\n")
+  File.write("paths.pl", StaticBuild::REST_OF_PATHS)
+  File.write("in.c", <<~'C')
+    static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/app/lib/app/x")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/app/lib/application_x")[1]), NULL, &sp_loaded_2, g, 1}, {(&("\xff" "/appliance/tax")[1]), NULL, &sp_loaded_3, h, 1}, {(&("\xff" "/app/vendor/fw/app/x")[1]), NULL, &sp_loaded_4, h, 1}, {(&("\xff" "/app/vendor/fw2/x")[1]), NULL, &sp_loaded_5, h, 1}};
+    { static const char *const _lp[] = {(&("\xff" "/app")[1]), (&("\xff" "/app/vendor/fw")[1]), (&("\xff" "/app/lib/app")[1]), (&("\xff" "/appliance")[1])}; }
+    sp_require_search(n, c, 1, (&("\xff" "/app/lib/app")[1]), 1, 1, sp_Kernel_require_relative);
+    sp_require_search(n, c, 1, (&("\xff" "/app")[1]), 1, 1, sp_Kernel_require_relative);
+    sp_upl_warn_text((&("\xff" "/app/app/app/a.rb:3: warning: ")[1]), _t1); sp_upl_warn_text((&("\xff" "/appliance/tax.rb:3: warning: ")[1]), _t1);
+  C
+  assert system("perl paths.pl maps in.c")
+  assert_equal <<~'C', File.read("in.c")
+    static const sp_LoadCand sp_load_candidates[] = {{(&("\xff" "/cybertrain-build/app/lib/app/x")[1]), NULL, &sp_loaded_1, f, 1}, {(&("\xff" "/cybertrain-build/app/lib/application_x")[1]), NULL, &sp_loaded_2, g, 1}, {(&("\xff" "/appliance/tax")[1]), NULL, &sp_loaded_3, h, 1}, {(&("\xff" "/cybertrain-build/packages/fw/app/x")[1]), NULL, &sp_loaded_4, h, 1}, {(&("\xff" "/cybertrain-build/app/vendor/fw2/x")[1]), NULL, &sp_loaded_5, h, 1}};
+    { static const char *const _lp[] = {(&("\xff" "/cybertrain-build/app")[1]), (&("\xff" "/cybertrain-build/packages/fw")[1]), (&("\xff" "/cybertrain-build/app/lib/app")[1]), (&("\xff" "/appliance")[1])}; }
+    sp_require_search(n, c, 1, (&("\xff" "/cybertrain-build/app/lib/app")[1]), 1, 1, sp_Kernel_require_relative);
+    sp_require_search(n, c, 1, (&("\xff" "/cybertrain-build/app")[1]), 1, 1, sp_Kernel_require_relative);
+    sp_upl_warn_text((&("\xff" "app/app/a.rb:3: warning: ")[1]), _t1); sp_upl_warn_text((&("\xff" "/appliance/tax.rb:3: warning: ")[1]), _t1);
   C
 end
 
@@ -519,20 +579,25 @@ test "a static build compiles with the target's Spinel into its own directory an
   reset("home")
   app = "#{ROOT}/app"
   into = StaticToolchain.prefix(TARGET)
+  # This machine's headers are not the target's.
+  ENV["CPATH"] = "/host/include"
+  ENV["CFLAGS"] = "-march=native"
   mkdir_p("build/bin")
   File.write("build/bin/shop", "ordinary\n")
   runner = CliStaticRunner.new
   assert_equal 0, build_quietly(runner, TARGET)
+  ENV.delete("CPATH")
+  ENV.delete("CFLAGS")
   assert_equal ["./build/bin/gen --embed-views --embed-public", "sh build/static/#{TARGET}/build.sh", "./build/bin/gen"],
                runner.steps
-  assert_equal "static\n", File.read("dist/shop")
+  assert_equal File.binread("#{ROOT}/static.elf"), File.binread("dist/shop")
   assert_equal "ordinary\n", File.read("build/bin/shop")
-  assert_includes calls, "spin flags CC=#{into}/bin/cc cache=#{into}/packages\n"
+  assert_includes calls, "spin flags CC=#{into}/bin/cc cache=#{into}/packages CPATH= CFLAGS=\n"
   line = calls.split("\n").find { |text| text.start_with?("spinel ") }.to_s
   assert line.start_with?("spinel #{app}/bin/shop.rb -I #{app}/build/static/#{TARGET}/ruby --strict-require " \
                           "-I #{ROOT}/fw -I #{app} --cc=#{into}/bin/cc ")
   assert_includes line, " --file-prefix-map #{app}/= "
-  assert line.end_with?(" -o #{app}/build/static/#{TARGET}/shop")
+  assert line.end_with?(" -o #{app}/build/static/#{TARGET}/shop CPATH= CFLAGS=")
   refute File.exist?("build/static/#{TARGET}/cache")
   assert_includes printed, "dist/shop is static: it runs on Linux on x86_64, whatever the distribution, " \
                            "and needs no shared library\nrun:  cd dist"
@@ -541,7 +606,7 @@ end
 test "an ordinary build after a static one ships build/bin's binary, and the reverse" do
   reset("home")
   assert_equal 0, build_quietly(CliStaticRunner.new, TARGET)
-  assert_equal "static\n", File.read("dist/shop")
+  assert_equal File.binread("#{ROOT}/static.elf"), File.binread("dist/shop")
   ordinary = CliStaticRunner.new
   program("#{ROOT}/ordinary/spin", "[ \"$1\" = build ] && echo ordinary > build/bin/shop\nexit 0\n")
   ENV["PATH"] = "#{ROOT}/ordinary:#{ENV["PATH"]}"
@@ -550,7 +615,21 @@ test "an ordinary build after a static one ships build/bin's binary, and the rev
   assert_equal "ordinary\n", File.read("dist/shop")
   refute printed.include?("static")
   assert_equal 0, build_quietly(CliStaticRunner.new, TARGET)
-  assert_equal "static\n", File.read("dist/shop")
+  assert_equal File.binread("#{ROOT}/static.elf"), File.binread("dist/shop")
+end
+
+test "a binary that names an interpreter, or is no ELF file, is not shipped as static" do
+  reset("home")
+  FileTree.remove("dist")
+  ENV["FAKE_BINARY"] = "dynamic"
+  assert_equal 1, build_quietly(CliStaticRunner.new, TARGET)
+  assert_includes printed, "error: build/static/#{TARGET}/shop is not static: it asks for a dynamic loader"
+  refute printed.include?("dist/shop is static")
+  refute File.exist?("dist")
+  ENV["FAKE_BINARY"] = "text"
+  assert_equal 1, build_quietly(CliStaticRunner.new, TARGET)
+  assert_includes printed, "error: build/static/#{TARGET}/shop is not static: it is not a 64-bit ELF program"
+  refute File.exist?("dist")
 end
 
 test "a static build whose packages do not compile fails and does not ship the last binary" do

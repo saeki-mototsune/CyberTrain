@@ -16,8 +16,10 @@ ok   a C extension among the packages and a require of ffi are refused, naming t
 ok   the binary is told that it is static, and the licenses of the libraries in it
 ok   source paths are mapped to the application, the packages and Spinel, the inner directory last
 ok   the paths Spinel's own mapping leaves in the C are rewritten, an application's strings are not
+ok   a path is rewritten once, at its start and at the end of a name
 ok   a static build compiles with the target's Spinel into its own directory and leaves build/bin alone
 ok   an ordinary build after a static one ships build/bin's binary, and the reverse
+ok   a binary that names an interpreter, or is no ELF file, is not shipped as static
 ok   a static build whose packages do not compile fails and does not ship the last binary
 ok   the command refuses --static before the toolchain on macOS, another CPU, an allocator or another zig
-22 tests, 169 assertions, 0 failures
+24 tests, 184 assertions, 0 failures

@@ -7,6 +7,10 @@
 #   binary    `file` and `ldd` call it static, and `strings` finds no path
 #             of this machine in it (the application's, the checkout's, the
 #             home directory's, CYBERTRAIN_HOME's: docs/spinel-feedback.md BL)
+#   requires  a require and a require_relative of a name made at run time
+#             find a file whose path in the application holds the
+#             application's own path again (lib/$APP/tax.rb). An application
+#             in /app has such paths by itself, but making /app needs root
 #   licenses  `./shop licenses` prints those of the libraries in it
 #   ordinary  `cybertrain build` after it makes a dynamic one again
 #   run       it migrates, serves a page and an embedded asset, and requests
@@ -14,9 +18,11 @@
 #             SSL_CERT_FILE names: from an empty directory with a cleared
 #             environment, and in containers of debian:12-slim, alpine and
 #             nothing else at all (an image of the binary alone)
-#   trust     in the last one, without SSL_CERT_FILE: with the CA at Fedora's
-#             path the request succeeds, and with no CA bundle the failure
-#             names the variable
+#   trust     in the last one, without SSL_CERT_FILE: with the CA in a bundle
+#             at Fedora's path the request succeeds, also beside another
+#             certificate in /etc/ssl/certs, and with the CA in that directory
+#             alone beside another bundle; with no CA bundle the failure names
+#             the variable
 #
 # No request leaves the machine but docker's for the two images. Without
 # docker (`docker info` fails) the containers are left out, and the script
@@ -81,6 +87,19 @@ task :fetch, [:url] do |_t, args|
   end
 end
 RAKE
+# The application's path inside itself; the file is compiled in by the first
+# require, so that the computed ones answer false.
+mkdir -p "$APP/lib$APP"
+printf 'module Tax\n  RATE = 10\nend\n' > "$APP/lib$APP/tax.rb"
+sed -i "s|^require \"cybertrain/net/tls\"\$|&\nrequire_relative \"../lib$APP/tax\"|" "$APP/bin/shop.rb"
+grep -q '^require_relative "../lib/.*/tax"$' "$APP/bin/shop.rb" || fail "bin/shop.rb does not require lib$APP/tax"
+cat > "$APP/lib/tasks/computed.rake" <<'RAKE'
+desc "Require a file of lib/ by a computed name"
+task :computed, [:name] do |_t, args|
+  puts require_relative("../../lib#{args[:name]}")
+  puts require("lib#{args[:name]}")
+end
+RAKE
 
 step "cybertrain build --static"
 run_logged build cybertrain build --static
@@ -91,13 +110,19 @@ step "the binary is static and names no path of this machine"
 expect_contains "file" "statically linked" "$(file "$BINARY")"
 expect_contains "ldd" "not a dynamic executable" "$(ldd "$BINARY" 2>&1 || true)"
 expect_contains "the build's last lines" "dist/shop is static: it runs on Linux on $(uname -m)" "$(tail -n 3 "$WORK/build.log")"
-strings -a "$BINARY" > "$WORK/strings"
+# Less the application's path inside itself, a name of the application's.
+strings -a "$BINARY" | sed "s|lib$APP/||g" > "$WORK/strings"
 for path in "$WORK" "$ROOT" "$HOME/" "${CYBERTRAIN_HOME:-$HOME/.cybertrain}"; do
   if grep -qF -- "$path" "$WORK/strings"; then
     grep -F -- "$path" "$WORK/strings" | cut -c 1-200 | head -n 20 >&2
     fail "the binary holds $path"
   fi
 done
+
+step "a require of a computed name"
+mkdir -p "$WORK/computed/storage" # a task opens the database
+expect_equal "./shop computed" "$(printf 'false\nfalse')" \
+  "$(cd "$WORK/computed" && env -i "CYBERTRAIN_SECRET_KEY_BASE=$SECRET" "$BINARY" computed "$APP/tax" 2>&1)"
 
 step "./shop licenses"
 "$BINARY" licenses > "$WORK/licenses"
@@ -187,6 +212,18 @@ done
 step "the CA bundle is found at a distribution's path, and its absence is named"
 DOCKER_ARGS=(-v "$WORK/ca.pem:/etc/pki/tls/certs/ca-bundle.crt:ro")
 expect_equal "HTTPS with the bundle at Fedora's path" "$RECEIVED" "$(in_image "$IMAGE" fetch "$URL")"
+# A second authority, which signed nothing here: the machine's bundle when an
+# administrator added the CA to /etc/ssl/certs, or what they added beside the
+# bundle.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj "/CN=Another CA" -days 2 \
+  -keyout "$WORK/other.key" -out "$WORK/other.pem" 2> "$WORK/openssl.log" || { cat "$WORK/openssl.log" >&2; fail "openssl req"; }
+mkdir "$WORK/certs_other" "$WORK/certs_ca"
+cp "$WORK/other.pem" "$WORK/certs_other/$(openssl x509 -hash -noout -in "$WORK/other.pem").0"
+cp "$WORK/ca.pem" "$WORK/certs_ca/$(openssl x509 -hash -noout -in "$WORK/ca.pem").0"
+DOCKER_ARGS=(-v "$WORK/ca.pem:/etc/pki/tls/certs/ca-bundle.crt:ro" -v "$WORK/certs_other:/etc/ssl/certs:ro")
+expect_equal "HTTPS with the CA in the bundle alone" "$RECEIVED" "$(in_image "$IMAGE" fetch "$URL")"
+DOCKER_ARGS=(-v "$WORK/other.pem:/etc/pki/tls/certs/ca-bundle.crt:ro" -v "$WORK/certs_ca:/etc/ssl/certs:ro")
+expect_equal "HTTPS with the CA in /etc/ssl/certs alone" "$RECEIVED" "$(in_image "$IMAGE" fetch "$URL")"
 DOCKER_ARGS=()
 told=$(in_image "$IMAGE" fetch "$URL")
 expect_contains "HTTPS without a CA bundle" "no CA bundle was found on this machine" "$told"

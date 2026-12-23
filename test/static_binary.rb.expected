@@ -1,6 +1,5 @@
 ok   an ordinary build is not static and leaves the environment and messages alone
-ok   OpenSSL's own store counts when it has a bundle or hashed certificates
-ok   a static binary without a store of OpenSSL's takes the first bundle there is
+ok   a static binary takes the first bundle there is
 ok   SSL_CERT_FILE and SSL_CERT_DIR are the operator's
-ok   with no certificates on the machine a failed verification says so and names SSL_CERT_FILE
-5 tests, 24 assertions, 0 failures
+ok   with no bundle on the machine a failed verification says so and names SSL_CERT_FILE
+4 tests, 18 assertions, 0 failures

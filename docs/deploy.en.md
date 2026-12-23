@@ -398,6 +398,12 @@ Know the following before you use it (details:
 - CA certificates are still read from the server (`ca-certificates`), and time
   zones other than UTC still need `tzdata`.
 - Image variants do not work, because the binary cannot load libvips.
+- It is slower than an ordinary build where several threads allocate a lot of
+  memory at once. A page of a small app is served nearly as fast, in less
+  memory.
+- It looks host names up only in `/etc/hosts` and the DNS servers of
+  `/etc/resolv.conf`, and users only in `/etc/passwd`. Names from mDNS
+  (`.local`) and users from LDAP are not found.
 - It cannot be used with `allocator = "jemalloc"`, nor built on macOS.
 - It has been run on x86_64. An aarch64 build has not been tried yet.
 - The first build downloads a C compiler and the libraries' sources and takes

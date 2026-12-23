@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 65346ba582d46927a0e9d7abe2ef7927af05f7304ffd1c03880e815b6bbbc11d
+source_sha256: a042036a3721974f6b1dc28f44ba75663b25548221f37ba7c23fea650f7dd540
 ---
 # 工作原理
 
@@ -150,6 +150,8 @@ cybertrain build --static
 - **CA 证书**仍然来自所在的机器，用于访问 `https` URL、发送邮件以及其他对外的 TLS 连接。二进制文件会在各 Linux 发行版存放证书的位置查找。如果镜像中没有证书，请安装 `ca-certificates`，或用 `SSL_CERT_FILE` 指定一个证书文件。
 - **时区：** 使用 UTC 以外的时区时，仍然需要机器上的时区文件 `/usr/share/zoneinfo`（`tzdata` 软件包）。
 - **图片变体**无法使用，因为静态二进制文件不能加载 libvips。处理变体会抛出 `Cybertrain::Storage::Error`。
+- **内存分配：** 当多个线程同时大量分配内存时，比普通构建慢。小型应用的页面则几乎同样快，而且占用的内存更少。
+- **主机名和用户**只在 `/etc/hosts`、`/etc/resolv.conf` 中的 DNS 服务器和 `/etc/passwd` 中查找。二进制文件不读取 `/etc/nsswitch.conf`，因此找不到来自 mDNS 的名称（`.local`）或来自 LDAP 的用户。
 - **构建前就会拒绝的应用：** `spin.toml` 中有 `allocator = "jemalloc"` 的应用、使用 C 扩展包的应用，以及使用 `require "ffi"` 的应用。
 
 `./<app> licenses` 会打印二进制文件所含软件的许可证。把二进制文件交给他人时，必须附上这些许可证。您自己添加的包的许可证不在其中。

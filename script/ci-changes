@@ -152,6 +152,10 @@
 #          to (cybertrain/test/tls.rb, http_receiver.rb, receiver.rb),
 #          script/static-e2e, script/e2e-legs, script/e2e.d/lib.sh,
 #          script/e2e.d/https_receiver.rb, ci.yml, script/ci-changes
+#          what else decides what is linked: cybertrain/db/mysql/connection.rb,
+#          cybertrain.gemspec, and every file of cybertrain/ that declares
+#          FFI or inline C (ffi_lib, ffi_source, ffi_func...), which is read
+#          from the checkout (links_native), but cybertrain/preview/**
 #   false  everything else
 #
 # One path that says true is enough. A path this file does not know says
@@ -164,6 +168,18 @@
 # usage: git diff --name-only BASE HEAD | script/ci-changes
 #        script/ci-changes --self-test    check the rule against known cases
 #        script/ci-changes --macos-tests  the test/*.rb the macos rule names, one a line
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+
+# Whether the framework file PATH, as it is in the checkout, declares native
+# functions, a library or C of its own.
+links_native() {
+  case "$1" in
+    cybertrain/preview/* | cybertrain/preview.rb) return 1 ;;
+    cybertrain/*.rb) grep -qE '^[[:space:]]*ffi_[a-z_]+([[:space:](]|$)' "$ROOT/$1" 2> /dev/null ;;
+    *) return 1 ;;
+  esac
+}
 
 decide() {
   framework=false
@@ -203,9 +219,11 @@ decide() {
       cybertrain/cli/static_*.rb | cybertrain/cli/build.rb | cybertrain/cli/toolchain.rb | cybertrain/cli/tool_binary.rb | \
         cybertrain/static_*.rb | cybertrain/licenses.rb | cybertrain/main.rb | cybertrain/net/* | cybertrain/http_client.rb | \
         cybertrain/version.rb | spin.toml | spin.lock | cybertrain/test/tls.rb | cybertrain/test/http_receiver.rb | \
-        cybertrain/test/receiver.rb | script/static-e2e | script/e2e-legs | script/e2e.d/lib.sh | \
+        cybertrain/test/receiver.rb | cybertrain/db/mysql/connection.rb | cybertrain.gemspec | \
+        cybertrain/db/sqlite_ffi.rb | cybertrain/storage/vips.rb | script/static-e2e | script/e2e-legs | script/e2e.d/lib.sh | \
         script/e2e.d/https_receiver.rb | .github/actions/setup-spinel/* | .github/workflows/ci.yml | script/ci-changes | \
         \"*) static=true ;;
+      *) if links_native "$path"; then static=true; fi ;;
     esac
     case "$path" in
       "") ;;
@@ -488,7 +506,25 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_static true .github/workflows/ci.yml
   expect_static true '"cybertrain/caf\303\251.rb"'
   expect_static true cybertrain/router.rb cybertrain/cli/static_build.rb
+  expect_static true cybertrain/db/sqlite_ffi.rb
+  expect_static true cybertrain/storage/vips.rb
+  expect_static true cybertrain/dev/reexec.rb
+  expect_static true cybertrain/db/mysql/connection.rb
+  expect_static true cybertrain.gemspec
   expect_static false cybertrain/router.rb cybertrain/cli/authentication.rb
+  # A file that begins to use FFI or inline C is one without a list to update;
+  # a comment that names them is not, nor the CRuby preview's stand-in.
+  tree=$(mktemp -d)
+  mkdir -p "$tree/cybertrain/preview"
+  printf 'module Image\n  ffi_lib "png"\nend\n' > "$tree/cybertrain/image.rb"
+  printf 'module Image\n  # ffi_lib is not used here\nend\n' > "$tree/cybertrain/plain.rb"
+  printf 'module Preview\n  ffi_lib "png"\nend\n' > "$tree/cybertrain/preview/image.rb"
+  checkout=$ROOT
+  ROOT=$tree
+  expect_static true cybertrain/image.rb
+  expect_static false cybertrain/plain.rb cybertrain/preview/image.rb cybertrain/removed.rb
+  ROOT=$checkout
+  rm -r "$tree"
   expect_static false script/auth-e2e script/e2e.d/auth_served.sh examples/blog/app/models/article.rb
   expect_static false test/cli_static_toolchain.rb docs/design.md
   if [ "$failed" = 0 ]; then echo "script/ci-changes: self-test passed"; fi

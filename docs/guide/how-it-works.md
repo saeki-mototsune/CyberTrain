@@ -299,6 +299,13 @@ cybertrain build --static
   `/usr/share/zoneinfo` (the `tzdata` package).
 - **Image variants** do not work, because a static binary cannot load libvips.
   Processing one raises `Cybertrain::Storage::Error`.
+- **Memory allocation** is slower than with an ordinary build when several
+  threads allocate heavily at once. A page of a small application is served
+  nearly as fast, and in less memory.
+- **Host names and users** are looked up only in `/etc/hosts`, in the DNS
+  servers of `/etc/resolv.conf` and in `/etc/passwd`. The binary does not read
+  `/etc/nsswitch.conf`, so it does not find names from mDNS (`.local`) or users
+  from LDAP.
 - **Refused before the build:** an application with `allocator = "jemalloc"`
   in `spin.toml`, with a package that is a C extension, or with
   `require "ffi"`.
