@@ -18,6 +18,12 @@ require_relative "embedded/source"
 
 module Cybertrain
   module Preview
+    # Loads and boots a CyberTrain application inside a CRuby process that
+    # has Rails, without changing Rails' constants or core classes. It is for
+    # the cybertrain-rails gem, whose in-process RSpec mode calls it; an
+    # application's own code does not, and it is never compiled
+    # (docs/design.md D229).
+    # @api public
     module Embedded
       # The constants a Rails application or its gems define too, renamed
       # whatever {load} is given.

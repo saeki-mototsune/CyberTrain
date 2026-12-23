@@ -212,7 +212,7 @@ module Cybertrain
             receiver = receiver.body.first while receiver.is_a?(Prism::StatementsNode)
             names = Source.path_names(receiver)
             return if names.nil? || names.any? { |name| @renamed.key?(name) }
-            return unless CoreExtensions::NAMES.include?(names[0]) || ruby_constant?(names)
+            return unless (names.size == 1 && CoreExtensions::NAMES.include?(names[0])) || ruby_constant?(names)
 
             insert(node.location.start_offset, "#{EMBEDDED}::CoreExtensions.capture_singleton" \
                                                "(#{receiver.slice}, #{names.join("::").inspect}) { ")

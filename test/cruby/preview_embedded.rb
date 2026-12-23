@@ -401,6 +401,31 @@ test "a core class's own methods written outside its body are captured too" do
   assert !IO.respond_to?(:leaked), "nothing ran"
 end
 
+test "an application's own class under a core class's name is its own to open" do
+  seen = run_file(<<~RUBY)
+    module OwnNested
+      class Set
+        class Item; end
+      end
+      class << Set::Item
+        def opened = "own item"
+      end
+      def (Set::Item).defined = "own def"
+      SEEN = [Set::Item.opened, Set::Item.defined]
+    end
+    OwnNested::SEEN
+  RUBY
+  assert_equal ["own item", "own def"], seen
+  seen = run_file(<<~RUBY)
+    class String::OwnInquirer; end
+    class << String::OwnInquirer
+      def opened = "own inquirer"
+    end
+    String::OwnInquirer.opened
+  RUBY
+  assert_equal "own inquirer", seen
+end
+
 test "a constant set to an equal value is no clash" do
   words = Range::WORDS
   assert_equal "nothing raised", error_of { run_file("class Range\n  WORDS = %w[a b]\nend\n") }
