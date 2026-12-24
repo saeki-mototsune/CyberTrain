@@ -56,6 +56,8 @@ none of them.
 | `differing/super_into_extended_method.rb` | BF | 128 | BF is closed |
 | `2026.12.21.20494/bg_empty_hash_default.rb` | BG | 129 | BG is closed |
 | `2026.12.22.1/bi_undefined_class_in_hash_literal.rb` | BI | none | BI is closed |
+| `2026.12.22.1/bj_file_p_on_fifo.rb` | BJ | 130 | BJ is closed |
+| `2026.12.22.1/bk_gsub_hash_binary.rb` | BK | 131 | BK is closed |
 
 ## The first four programs, 2026-11-11
 

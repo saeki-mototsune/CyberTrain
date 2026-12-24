@@ -5,6 +5,7 @@ require "cybertrain/http/client_error"
 require "cybertrain/http/error_headers"
 require "cybertrain/error_reporter"
 require "cybertrain/middleware/request_id"
+require "cybertrain/public_files"
 
 module Cybertrain
   # Production's error pages (docs/design.md D14), outermost in the stack.
@@ -12,8 +13,9 @@ module Cybertrain
   # it; then any 4xx/5xx response that is not a page of its own -- an empty
   # body (`head :not_found`), no Content-Type, or text/plain (the Router's
   # "Not Found", `render plain:`) -- gets root/<status>.html when that file
-  # exists. An error an action rendered as HTML or JSON is left alone, and
-  # so is a status with no page (the plain text stays).
+  # exists, embedded in the binary (PublicFiles) or else on the disk. An
+  # error an action rendered as HTML or JSON is left alone, and so is a
+  # status with no page (the plain text stays).
   #
   # The answer to an exception drops the action's headers and cookies,
   # except those {ErrorHeaders} keeps, and is `Cache-Control: no-store`.
@@ -47,7 +49,8 @@ module Cybertrain
       page = page_for(response)
       unless page.empty?
         response.content_type = "text/html; charset=utf-8"
-        response.body = File.read(page)
+        embedded = PublicFiles.embedded?(@root, page)
+        response.body = embedded ? PublicFiles.read(@root, page) : File.read("#{@root}/#{page}")
       end
       nil
     end
@@ -66,13 +69,16 @@ module Cybertrain
       nil
     end
 
-    # The page to serve in place of the response's body, or "".
+    # The page to serve in place of the response's body, by its path below
+    # the root, or "".
     def page_for(response)
       status = response.status
       return "" if status < 400 || !bare?(response)
 
-      page = "#{@root}/#{status}.html"
-      File.file?(page) ? page : ""
+      page = "#{status}.html"
+      return page if PublicFiles.embedded?(@root, page)
+
+      File.file?("#{@root}/#{page}") ? page : ""
     end
 
     def bare?(response)

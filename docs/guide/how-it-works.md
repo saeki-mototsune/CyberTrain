@@ -53,6 +53,7 @@ From that it writes plain, readable Ruby under `gen/`:
   `I18n.t` reads ([Internationalization](i18n.md#dictionaries));
 - `gen/migrations.rb`;
 - `gen/views.rb`: the embedded views table, empty unless building for deployment;
+- `gen/public.rb`: the embedded `public/` files, empty likewise;
 - `gen/app.rb`: the `require_relative` manifest;
 - `gen/tests.rb` and `gen/test/**`: every test of `test/` in one program,
   each test class rewritten into methods, and `gen/test/data.rb`, the
@@ -248,7 +249,7 @@ Where the source comes from depends on the mode:
 - In development (and test) the engine reads `app/views/` from disk, and in
   development re-parses a template when it changes, so view edits need no
   rebuild.
-- `cybertrain build` runs `./build/bin/gen --embed-views`, which writes
+- `cybertrain build` runs `./build/bin/gen --embed-views --embed-public`, which writes
   every template's source into `gen/views.rb` as a string table for that
   one `spin build`, then runs `./build/bin/gen` again to restore the empty
   table that is committed (`SPIN_DEBUG=1 spin build gen` builds gen first
@@ -256,6 +257,14 @@ Where the source comes from depends on the mode:
 - The production binary renders only that table (parsing each template once)
   and refuses to boot when it is empty
   (`error: views are not embedded in this binary`).
+- `--embed-public` writes the files of `public/` into `gen/public.rb` in the
+  same way. The binary serves a file from that table first and from `public/`
+  on the disk when the table does not hold it, so the binary is the one file
+  to deploy, on a machine that has the shared libraries it links. Editing an
+  embedded file's copy on the disk changes nothing until the next build. A
+  symlinked directory in `public/` is not embedded: the build prints a
+  `skipped` line for it, and it is served from the disk only.
+  `cybertrain build --no-embed-public` leaves all of `public/` on the disk.
 
 ## The HTTP server
 

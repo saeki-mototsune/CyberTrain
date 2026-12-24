@@ -24,6 +24,7 @@ wrote gen/test/data.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   an accessor that would replace a harness, Kernel or test-helper method is refused
 identical gen/routes.rb
@@ -45,6 +46,7 @@ wrote gen/test/data.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/tests.rb
 stale: gen/test/data.rb
@@ -67,6 +69,7 @@ wrote gen/test/data.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   a fixture gen cannot load refuses the bundle, not gen
 identical gen/routes.rb
@@ -88,6 +91,7 @@ wrote gen/test/data.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/test/data.rb
 identical gen/routes.rb
@@ -109,6 +113,7 @@ wrote gen/test/data.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/tests.rb
 stale: gen/test/data.rb
@@ -132,6 +137,7 @@ identical gen/migrations.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   gen writes gen/test/data.rb and --check reports it stale
 ok   with test/ and no fixtures, data.rb holds the tables and empty lists

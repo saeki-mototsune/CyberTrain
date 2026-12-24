@@ -1,5 +1,5 @@
 ---
-source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
+source_sha256: c2d88748bcee96d7d386fc5cf252589f1c35fe532440d310195aceaee1d89c11
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -25,6 +25,7 @@ Cette page explique comment une application CyberTrain est construite et exécut
 - `gen/locales.rb`&nbsp;: les dictionnaires de l’application en deux Hash, que lit `I18n.t` ([Internationalisation](i18n.md#dictionaries))&nbsp;;
 - `gen/migrations.rb`&nbsp;;
 - `gen/views.rb`&nbsp;: la table des vues intégrées, vide sauf lors d’une compilation pour le déploiement&nbsp;;
+- `gen/public.rb`&nbsp;: la table des fichiers de `public/` intégrés, vide de même&nbsp;;
 - `gen/app.rb`&nbsp;: le manifeste des `require_relative`&nbsp;;
 - `gen/tests.rb` et `gen/test/**`&nbsp;: tous les tests de `test/` en un seul programme,
   chaque classe de test réécrite en méthodes, et `gen/test/data.rb`, les
@@ -152,8 +153,9 @@ Les fichiers `app/views/**/*.html.erb` ressemblent à de l’ERB de Rails, mais 
 L’origine du source dépend du mode&nbsp;:
 
 - En développement (et en test), le moteur lit `app/views/` depuis le disque, et en développement il réanalyse un template quand celui-ci change, donc modifier une vue ne demande pas de recompilation.
-- `cybertrain build` lance `./build/bin/gen --embed-views`, qui écrit le source de chaque template dans `gen/views.rb` sous forme de table de chaînes pour ce seul `spin build`, puis relance `./build/bin/gen` pour remettre la table vide versionnée (`SPIN_DEBUG=1 spin build gen` compile d’abord gen seulement si un fichier dont il est issu a changé&nbsp;; `gen/views.rb` n’en fait pas partie).
+- `cybertrain build` lance `./build/bin/gen --embed-views --embed-public`, qui écrit le source de chaque template dans `gen/views.rb` sous forme de table de chaînes pour ce seul `spin build`, puis relance `./build/bin/gen` pour remettre la table vide versionnée (`SPIN_DEBUG=1 spin build gen` compile d’abord gen seulement si un fichier dont il est issu a changé&nbsp;; `gen/views.rb` n’en fait pas partie).
 - Le binaire de production ne rend que cette table (en analysant chaque template une seule fois) et refuse de démarrer quand elle est vide (`error: views are not embedded in this binary`).
+- `--embed-public` écrit de la même façon les fichiers de `public/` dans `gen/public.rb`. Le binaire sert un fichier d’abord depuis cette table, et depuis `public/` sur le disque quand elle ne le contient pas&nbsp;: le binaire est donc le seul fichier à déployer, sur une machine qui a les bibliothèques partagées auxquelles il est lié. Modifier la copie sur le disque d’un fichier intégré ne change rien jusqu’à la prochaine compilation. Un lien symbolique vers un répertoire dans `public/` n’est pas intégré&nbsp;: la compilation affiche une ligne `skipped`, et ses fichiers ne sont servis que depuis le disque. `cybertrain build --no-embed-public` laisse tout `public/` sur le disque.
 
 ## Le serveur HTTP
 

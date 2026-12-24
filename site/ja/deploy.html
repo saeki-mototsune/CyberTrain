@@ -119,7 +119,7 @@
   <header class="doc-hero">
     <p class="crumb"><a href="index.html">CyberTrain</a><span aria-hidden="true"> / </span><span>デプロイ</span></p>
     <h1>本番環境にデプロイする</h1>
-    <p class="doc-intro">CyberTrain のアプリは、1 本のネイティブバイナリとその横のフォルダとして配り、動かすのに Ruby は要りません。バイナリが話すのは素の HTTP なので、前段で HTTPS を受け持つのは kamal-proxy（Kamal の場合）か Caddy（自分で管理するサーバーの場合）です。このページでは、各部品の組み合わせ方と 2 つのやり方の違いを説明します。コマンドの一つひとつは、各ステップからリンクしているガイドにあります。同じイメージは AWS Fargate や Google Cloud でも動きます。</p>
+    <p class="doc-intro">CyberTrain のアプリは、ビューと静的ファイルの入った 1 本のネイティブバイナリとして配り、動かすのに Ruby は要りません。バイナリが話すのは素の HTTP なので、前段で HTTPS を受け持つのは kamal-proxy（Kamal の場合）か Caddy（自分で管理するサーバーの場合）です。このページでは、各部品の組み合わせ方と 2 つのやり方の違いを説明します。コマンドの一つひとつは、各ステップからリンクしているガイドにあります。同じイメージは AWS Fargate や Google Cloud でも動きます。</p>
     <dl class="doc-meta">
       <div><dt>必要なもの</dt><dd>SSH で入れる Linux サーバーと、ドメイン</dd></div>
       <div><dt>動かすもの</dt><dd>リバースプロキシの後ろにバイナリ 1 本、その横に SQLite</dd></div>
@@ -152,12 +152,12 @@
     <p class="stage"><span class="stage-k">現在地<span class="sr-only">:</span></span>実行時 <span aria-hidden="true">&middot;</span> <code>dist/</code></p>
     <h2 id="h-what-runs"><span class="step-num" aria-hidden="true">01</span>本番で動くもの</h2>
     <p class="why"><span class="why-k">なぜ</span><span class="why-t">バイナリが何をして、何を他に任せるのかが分かれば、残りの構成は自然に決まります。</span></p>
-    <p><code>cybertrain build</code> は、フレームワーク、あなたのコントローラとモデル、テンプレートインタプリタを <code>dist/blog</code> にコンパイルし、すべてのビューを埋め込み、その横に <code>public/</code>、<code>storage/</code>、<code>tmp/</code> を置きます。動かす場所には他に何も入れません：Ruby も gem も不要です。</p>
+    <p><code>cybertrain build</code> は、フレームワーク、あなたのコントローラとモデル、テンプレートインタプリタを <code>dist/blog</code> にコンパイルし、すべてのビューと <code>public/</code> のファイルを埋め込み、その横に <code>public/</code> のコピー、<code>storage/</code>、<code>tmp/</code> を置きます。このコピーは、Web サーバーが自分でファイルを返すときに使うもので、これがなくてもバイナリは動きます。動かす場所に Ruby も gem も要りません。</p>
     <figure class="code" data-lang="text">
 <figcaption><span class="code-path">本番環境</span><span class="code-lang">text</span></figcaption>
 <pre tabindex="0" role="region" aria-label="コード：本番で動くもの"><code><span class="ln">browser ──HTTPS──▶ reverse proxy (kamal-proxy or Caddy)</span>
 <span class="ln">                     └─ HTTP/1.1 ──▶ dist/blog (port 3000)</span>
-<span class="ln">                                       ├─ public/  static files, 404.html, 500.html</span>
+<span class="ln">                                       ├─ in the binary: views, static files, 404.html, 500.html</span>
 <span class="ln">                                       └─ storage/production.sqlite3</span></code></pre>
 </figure>
     <ul class="points">
@@ -177,7 +177,7 @@
       <tbody>
         <tr><td data-label="">ビルドする場所</td><td data-label="Kamal">Docker イメージの中。手元のマシンかリモートのビルダーで</td><td data-label="systemd と Caddy">サーバー上で、git のチェックアウトから</td></tr>
         <tr><td data-label="">前段</td><td data-label="Kamal">kamal-proxy。Let&rsquo;s Encrypt の証明書付き</td><td data-label="systemd と Caddy">Caddy。Let&rsquo;s Encrypt の証明書付き</td></tr>
-        <tr><td data-label="">静的ファイル</td><td data-label="Kamal">アプリが <code>public/</code> を返す</td><td data-label="systemd と Caddy">Caddy が <code>dist/public/</code> を直接返す</td></tr>
+        <tr><td data-label="">静的ファイル</td><td data-label="Kamal">アプリが自分に埋め込まれたファイルを返す</td><td data-label="systemd と Caddy">Caddy が <code>dist/public/</code> を直接返す</td></tr>
         <tr><td data-label="">デプロイ</td><td data-label="Kamal">新しいコンテナはヘルスチェックに通ってからトラフィックを受ける：接続は拒否されない</td><td data-label="systemd と Caddy">再起動：数秒間 Caddy の 500.html が出る</td></tr>
         <tr><td data-label="">ロールバック</td><td data-label="Kamal"><code>kamal rollback VERSION</code></td><td data-label="systemd と Caddy"><code>current</code> を前のリリースに向けて再起動</td></tr>
         <tr><td data-label="">サーバーに必要なもの</td><td data-label="Kamal">SSH と Docker（<code>kamal setup</code> が入れる）、それにイメージのレジストリ</td><td data-label="systemd と Caddy">Ruby、C ツールチェーン、SQLite・zlib・OpenSSL のヘッダ、<code>cybertrain</code> CLI、Spinel</td></tr>
@@ -217,7 +217,7 @@
     <h2 id="h-reverse-proxy"><span class="step-num" aria-hidden="true">04</span>Caddy の後ろで、systemd で動かす</h2>
     <p class="why"><span class="why-k">なぜ</span><span class="why-t">Docker を使いません：サーバーが git からアプリをビルドし、systemd が動かし続け、Caddy がインターネットに面します。</span></p>
     <ul class="points">
-      <li><strong>アプリ</strong>は <code>127.0.0.1:3000</code> だけで待ち受けるので、Caddy を通らないと届きません。<code>public/</code> と <code>storage/</code> は作業ディレクトリから解決されるので、systemd は <code>dist/</code> を作業ディレクトリにして起動し、秘密鍵はリポジトリの外の環境変数ファイルから読みます。</li>
+      <li><strong>アプリ</strong>は <code>127.0.0.1:3000</code> だけで待ち受けるので、Caddy を通らないと届きません。<code>storage/</code> は作業ディレクトリから解決されるので、systemd は <code>dist/</code> を作業ディレクトリにして起動し、秘密鍵はリポジトリの外の環境変数ファイルから読みます。</li>
       <li><strong>デプロイスクリプト</strong>はリリースごとに別のディレクトリへクローンし、<code>gen/</code> が最新かを確かめ、<code>cybertrain build</code> と <code>dist/blog migrate</code> を実行してから、<code>current</code> のリンクをそこに向けてサービスを再起動し、<code>up.html</code> が応答するのを待ちます。応答しなければ前のリリースに戻します。切り替えの前に失敗すれば、動いているリリースには触れません。前のリリースに戻してもマイグレーションは戻らないので、マイグレーションは前のリリースと両立させておきます。初回のデプロイに失敗した場合は戻す先がなく、エラーで終わるだけです。</li>
       <li><strong>Caddy</strong> は証明書を取り、HTTP を HTTPS にリダイレクトし、<code>dist/public/</code> のファイルは自分で返し、それ以外をアプリに渡します。アプリの再起動中は <code>500.html</code> を返します。</li>
     </ul>
@@ -300,7 +300,7 @@
   <section class="step" id="operate" aria-labelledby="h-operate">
     <h2 id="h-operate"><span class="step-num" aria-hidden="true">07</span>日々の運用</h2>
     <ul class="points">
-      <li><strong>変更はすべてデプロイです。</strong>ビューはビルド時に埋め込まれるので、ビューだけの変更でも再ビルドと再起動が要ります。<code>gen/</code> も一緒にコミットしてください：デプロイスクリプトは古い <code>gen/</code> で止まります。</li>
+      <li><strong>変更はすべてデプロイです。</strong>ビューと <code>public/</code> のファイルはビルド時に埋め込まれるので、それだけの変更でも再ビルドと再起動が要ります。<code>gen/</code> も一緒にコミットしてください：デプロイスクリプトは古い <code>gen/</code> で止まります。</li>
       <li><strong>マイグレーションは新しいコードが動き出す前に流れます：</strong>デプロイスクリプトの中か、コンテナの起動時です。列の削除は、動いているコードがその列を読まなくなってから、別のデプロイで行います。</li>
       <li><strong>バックアップは <code>./blog db backup</code> で取ります。</strong>ファイルのコピーではなく：アプリが動いたままでも一貫したコピーが取れ、<code>--keep 14</code> で新しい 14 個を残します。<a href="guide/background-and-operations.html#operations-backups-vacuum-health-check">バックアップ</a>。</li>
       <li><strong>マイグレーションをまたいでロールバックする</strong>ときは、切り替える前に、新しい方のリリースから <code>db rollback</code> でデータベースも戻します。</li>

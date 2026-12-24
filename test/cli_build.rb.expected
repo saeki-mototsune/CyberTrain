@@ -6,7 +6,7 @@ ok   command strings quote every interpolated value
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   an empty application name never reaches the commands from the CLI
 ok   gen and db are built in spin's debug mode
-ok   build embeds the views, builds, then restores the empty table
+ok   build embeds the views and public/, builds, then restores the empty tables
 ok   a db command's arguments are quoted for sh
 usage: cybertrain db (migrate|rollback [N]|status|schema|schema:dump|create|backup|vacuum|normalize|drop)
 ok   db without a command prints its usage
@@ -34,13 +34,44 @@ error: spin.toml [package] name 'Public' collides with what `cybertrain build` k
 error: spin.toml [package] name '.hidden' collides with what `cybertrain build` keeps in dist/ (public, storage, tmp) or its scratch entries: it cannot be one of those names (in any letter case) or start with '.'
 ok   cybertrain build refuses a name that collides with dist/ before the toolchain, any step or the lock
 
-dist/blog       (production by default)
-dist/public/
+dist/blog       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
 run:  cd dist && ./blog migrate && ./blog
 ok   build runs the three steps under tmp/cybertrain-build.lock, then assembles dist/
-ok   a failed spin build still restores gen/views.rb, skips assemble and exits 1
-warning: gen/views.rb still holds the embedded views; run spin run gen
-ok   a failed restore exits 1, warns about gen/views.rb and releases the lock
+ok   a failed spin build still restores the embedded tables, skips assemble and exits 1
+warning: gen/views.rb and gen/public.rb still hold what was embedded; run spin run gen
+ok   a failed restore exits 1, warns about gen/views.rb and gen/public.rb and releases the lock
+
+dist/blog       (production by default; app/views is in it)
+dist/public/   (dist/blog serves these files: keep it beside the binary)
+run:  cd dist && ./blog migrate && ./blog
+ok   build --no-embed-public embeds the views alone and says that dist/public/ is served
+error: usage: cybertrain build [--no-embed-public]
+error: usage: cybertrain build [--no-embed-public]
+error: usage: cybertrain build [--no-embed-public]
+error: usage: cybertrain build [--no-embed-public]
+usage: cybertrain build [--no-embed-public]
+usage: cybertrain build [--no-embed-public]
+ok   cybertrain build refuses any other argument and prints its usage for --help
+run    SPIN_DEBUG=1 spin build gen
+run    ./build/bin/gen --embed-views
+run    spin build blog
+run    SPIN_DEBUG=1 spin build gen
+run    ./build/bin/gen
+
+dist/blog       (production by default; app/views is in it)
+dist/public/   (dist/blog serves these files: keep it beside the binary)
+run:  cd dist && ./blog migrate && ./blog
+run    SPIN_DEBUG=1 spin build gen
+run    ./build/bin/gen --embed-views --embed-public
+run    spin build blog
+run    SPIN_DEBUG=1 spin build gen
+run    ./build/bin/gen
+
+dist/blog       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
+run:  cd dist && ./blog migrate && ./blog
+ok   the option reaches gen through the command, and the last gen has no words
 ok   the build lock is created holding this process's PID when it is free
 ok   taking and releasing the build lock leaves no descriptor open
 error: another cybertrain build (pid 1) holds tmp/cybertrain-build.lock; wait for it to finish
@@ -51,15 +82,15 @@ ok   a taker that opened the file before its holder released it ends up on the p
 ok   a crashed holder's build lock is taken at once
 ok   a holder releasing an old build lock never lets another taker in before it is done
 
-dist/blog       (production by default)
-dist/public/
+dist/blog       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
 run:  cd dist && ./blog migrate && ./blog
 ok   releasing the build lock leaves a lock another taker holds at the path
 ok   a build lock whose PID cannot be written is closed and removed, and the error goes on
 ok   a build lock whose close fails as well still raises the write's error
 
-dist/blog       (production by default)
-dist/public/
+dist/blog       (production by default; app/views and public/ are in it)
+dist/public/   (for a web server that serves these files itself; the binary needs no copy)
 run:  cd dist && ./blog migrate && ./blog
 ok   a long cybertrain build keeps its lock held however old the file gets
 ok   assemble copies the binary and public/ into dist/ and keeps storage/ and tmp/
@@ -75,4 +106,4 @@ error: no spin.toml with a [package] name here; run this inside a cybertrain app
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 error: no spin.toml with a [package] name here; run this inside a cybertrain application
 ok   the CLI needs spin.toml for migration, db, server and build
-38 tests, 271 assertions, 0 failures
+41 tests, 287 assertions, 0 failures

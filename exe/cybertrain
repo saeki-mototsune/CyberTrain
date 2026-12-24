@@ -32,7 +32,8 @@ end
 
 # Ctrl-C reaches the whole process group: the child (`spin run NAME`, a
 # build) stops itself, and CRuby raises Interrupt out of `system` here.
-# Build.run's ensure has restored gen/views.rb by the time it arrives.
+# Build.run's ensure has restored gen/views.rb and gen/public.rb by the time it
+# arrives.
 # `cybertrain server` without --spinel is the CRuby supervisor
 # (cybertrain/cli/dev_server.rb), which traps INT itself once its socket is
 # bound and stops its children; before that, Interrupt ends it here too.

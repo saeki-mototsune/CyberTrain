@@ -526,8 +526,9 @@ All measured, see benchmark.md and spikes/NOTES.md for the numbers.
   request did not move. On 2026.10.27.7020 a park no longer leaves the
   worker (one `epoll_ctl` and one `epoll_wait`); not re-measured there.
 - A `Static` that lists `public/` once: +19% for the static file, nothing for
-  pages, and a file added later is not served until a restart. Embedding
-  `public/` in the binary with a precomputed ETag has the same limit, and in
+  pages, and a file added later is not served until a restart. A
+  precomputed ETag for the files embedded in the binary (they are, without
+  one: design.md D231) has the same limit, and in
   the deployment in deploy.md Caddy serves `dist/public` before the request
   reaches the binary.
 - ccache, `-O0`/`-O1` and mold or lld for dev builds: of about 8 s for one edit

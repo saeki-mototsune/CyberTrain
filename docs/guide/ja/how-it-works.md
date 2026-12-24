@@ -1,5 +1,5 @@
 ---
-source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
+source_sha256: c2d88748bcee96d7d386fc5cf252589f1c35fe532440d310195aceaee1d89c11
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -25,6 +25,7 @@ description: "CyberTrain のアプリがどうビルドされ動くか。ビル�
 - `gen/locales.rb`：アプリケーションの辞書を 2 つの Hash にしたもの。`I18n.t` がこれを読む（[国際化](i18n.md#dictionaries)）
 - `gen/migrations.rb`
 - `gen/views.rb`：埋め込みビューのテーブル。デプロイ用のビルド以外では空
+- `gen/public.rb`：埋め込んだ `public/` のファイルのテーブル。同じく、ふだんは空
 - `gen/app.rb`：`require_relative` のマニフェスト
 - `gen/tests.rb` と `gen/test/**`：`test/` のすべてのテストを 1 つのプログラムにしたもの。各テストクラスはメソッドに書き換えられ、`gen/test/data.rb` にはテーブルとフィクスチャが入る（[アプリをテストする](testing.md#running-the-tests)）
 
@@ -131,8 +132,9 @@ gen が見つけないケースが 2 つあります：`cybertrain/jobs` なし�
 ソースの出どころはモードによって異なります：
 
 - 開発環境（とテスト環境）ではエンジンが `app/views/` をディスクから読み、開発環境ではテンプレートが変更されると再パースするので、ビューの編集に再ビルドは不要です。
-- `cybertrain build` は `./build/bin/gen --embed-views` を実行し、すべてのテンプレートのソースを文字列テーブルとして `gen/views.rb` に書き込んでその 1 回の `spin build` を行い、その後もう一度 `./build/bin/gen` を実行して、コミットされる空のテーブルに戻します（gen は、そのコンパイル元のファイルが変わったときだけ、先に `SPIN_DEBUG=1 spin build gen` でビルドされます。`gen/views.rb` はそのファイルに含まれません）。
+- `cybertrain build` は `./build/bin/gen --embed-views --embed-public` を実行し、すべてのテンプレートのソースを文字列テーブルとして `gen/views.rb` に書き込んでその 1 回の `spin build` を行い、その後もう一度 `./build/bin/gen` を実行して、コミットされる空のテーブルに戻します（gen は、そのコンパイル元のファイルが変わったときだけ、先に `SPIN_DEBUG=1 spin build gen` でビルドされます。`gen/views.rb` はそのファイルに含まれません）。
 - 本番用のバイナリはそのテーブルだけをレンダリングし（各テンプレートを一度だけパースします）、テーブルが空なら起動を拒否します（`error: views are not embedded in this binary`）。
+- `--embed-public` は、同じようにして `public/` のファイルを `gen/public.rb` に書き込みます。バイナリはまずこのテーブルからファイルを配信し、テーブルにないものはディスクの `public/` から配信します。そのため、バイナリがリンクする共有ライブラリのあるマシンなら、デプロイするファイルはバイナリ一つで足ります。埋め込んだファイルのディスク上のコピーを書き換えても、次にビルドするまで何も変わりません。`public/` の中の、ディレクトリへのシンボリックリンクは埋め込まれません。ビルドはそれを `skipped` の行で知らせ、中のファイルはディスクからだけ配信されます。`cybertrain build --no-embed-public` は `public/` をすべてディスクに残します。
 
 ## HTTP サーバー
 

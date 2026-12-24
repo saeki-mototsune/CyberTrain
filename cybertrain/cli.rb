@@ -13,7 +13,8 @@
 #   cybertrain generate mailer NAME [action ...] [--force]
 #   cybertrain generate task NAMESPACE [action ...] [--force]
 #   cybertrain generate NAME ... (an installed gem's generator) | generate --help
-#   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | build | spin ARGS...
+#   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | spin ARGS...
+#   cybertrain build [--no-embed-public]
 #   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/] | check
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
@@ -194,10 +195,13 @@ module Cybertrain
             compiled; the first run builds Fluxpinel under ~/.cybertrain
             (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
             every change to the database back on exit.
-        cybertrain build
-            Build NAME with app/views embedded (generate with
-            --embed-views; spin build NAME; generate) and assemble dist/
-            (the binary, public/, storage/, tmp/).
+        cybertrain build [--no-embed-public]
+            Build NAME with app/views and public/ embedded (generate with
+            --embed-views --embed-public; spin build NAME; generate) and
+            assemble dist/ (the binary, public/, storage/, tmp/). The
+            binary runs on its own; dist/public/ is for a web server that
+            serves the files itself. --no-embed-public: public/ is not
+            embedded, and the binary serves the public/ beside it.
         cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
             Run the application's tests (test/**/*_test.rb and test/*.rb)
             as one program, gen/tests.rb, after generating. By default
@@ -317,7 +321,7 @@ module Cybertrain
       when "migration" then run_in_app(unpinned) { |_name| run_db(["db", "migrate"]) }
       when "db" then run_in_app(unpinned) { |_name| run_db(argv) }
       when "server" then run_in_app(unpinned) { |name| run_server(name, argv) }
-      when "build" then run_in_app(unpinned) { |name| build_app(name) }
+      when "build" then run_build(argv, unpinned)
       when "console" then run_in_app(unpinned) { |name| run_console(name, argv) }
       when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
       when "check" then run_in_app(unpinned) { |_name| CrubyTest.check(".", argv[1, argv.size - 1]) }
@@ -551,9 +555,24 @@ module Cybertrain
     # `cybertrain build`: the one dist/ name check, made before the toolchain
     # is fetched or any spin command runs; Build.run assumes a name that got
     # past it.
-    def self.build_app(name)
+    def self.build_app(name, embed_public)
       Build.require_dist_name!(name)
-      Toolchain.ensure! ? Build.run(".", name) : 1
+      Toolchain.ensure! ? Build.run(".", name, Build::Runner.new, embed_public) : 1
+    end
+
+    BUILD_USAGE = "usage: cybertrain build [#{Build::NO_EMBED_PUBLIC}]"
+
+    # `cybertrain build [--no-embed-public]`: any other argument is refused
+    # before the application is looked at.
+    def self.run_build(argv, unpinned)
+      args = argv[1, argv.size - 1]
+      if args == ["--help"] || args == ["-h"]
+        puts BUILD_USAGE
+        return 0
+      end
+      raise InvalidArgument, BUILD_USAGE unless without_flag(args, Build::NO_EMBED_PUBLIC).empty?
+
+      run_in_app(unpinned) { |name| build_app(name, args.empty?) }
     end
 
     # `cybertrain console`: Console.run's steps (generate, the fluxpinel to

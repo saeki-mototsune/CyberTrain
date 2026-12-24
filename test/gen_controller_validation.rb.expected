@@ -12,6 +12,7 @@ wrote gen/helpers.rb
 wrote gen/components.rb
 wrote gen/jobs.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   a clean application generates
 ok   a helper_method gen cannot dispatch stops it at its line, nothing written

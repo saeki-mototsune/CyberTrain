@@ -120,6 +120,7 @@ test "the test bundle's generated files are ignored" do
   assert Cybertrain::Dev::Watcher.ignored_path?("gen/tests.rb", Cybertrain::Dev::IGNORED)
   assert Cybertrain::Dev::Watcher.ignored_path?("gen/test/models/a_test.rb", Cybertrain::Dev::IGNORED)
   assert Cybertrain::Dev::Watcher.ignored_path?("gen/views.rb", Cybertrain::Dev::IGNORED)
+  assert Cybertrain::Dev::Watcher.ignored_path?("gen/public.rb", Cybertrain::Dev::IGNORED)
   refute Cybertrain::Dev::Watcher.ignored_path?("gen/routes.rb", Cybertrain::Dev::IGNORED)
   refute Cybertrain::Dev::Watcher.ignored_path?("gen/test.rb", Cybertrain::Dev::IGNORED)
 end

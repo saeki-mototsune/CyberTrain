@@ -7,10 +7,11 @@ module Gen
       router.add_action("GET", "/admin/users", "admin_users") { |ctx| Admin::UsersController.new(ctx).process(:index) { |c| c.index } }
       router.add_action("GET", "/admin/users/:login", "admin_user") { |ctx| Admin::UsersController.new(ctx).process(:show) { |c| c.show } }
       router.add_action("GET", "/admin/reports", "admin_reports") { |ctx| Admin::ReportsController.new(ctx).process(:index) { |c| c.index } }
+      router.add_action("GET", "/public/posts", "public_posts") { |ctx| Public::PostsController.new(ctx).process(:index) { |c| c.index } }
       router
     end
 
-    # The helper named by a String, for templates: path_for("admin_reports_path", [], { "page" => 2 }).
+    # The helper named by a String, for templates: path_for("public_posts_path", [], { "page" => 2 }).
     def self.path_for(name, args, options = {})
       case name
       when "admin_users_path" then Cybertrain::Gen.with_options("/admin/users", options)
@@ -19,6 +20,8 @@ module Gen
       when "admin_user_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/users/#{Cybertrain::Gen.segment(args[0])}", options)
       when "admin_reports_path" then Cybertrain::Gen.with_options("/admin/reports", options)
       when "admin_reports_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/admin/reports", options)
+      when "public_posts_path" then Cybertrain::Gen.with_options("/public/posts", options)
+      when "public_posts_url" then Cybertrain.url_root + Cybertrain::Gen.with_options("/public/posts", options)
       else raise ArgumentError, "unknown route helper '#{name}'"
       end
     end
@@ -52,6 +55,14 @@ module Gen
 
     def admin_reports_url(options = {})
       Cybertrain.url_root + admin_reports_path(options)
+    end
+
+    def public_posts_path(options = {})
+      Cybertrain::Gen.with_options("/public/posts", options)
+    end
+
+    def public_posts_url(options = {})
+      Cybertrain.url_root + public_posts_path(options)
     end
   end
 end

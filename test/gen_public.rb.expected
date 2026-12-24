@@ -1,0 +1,65 @@
+ok   literal keeps printable ASCII, escapes three characters and writes every other byte as \xNN
+ok   files lists the regular files of public/, dotfiles too, without gen's own under assets/
+skipped public/assets/.app-1a2b3c4d.css.99.tmp: a dotfile under assets/ is not served
+skipped public/assets/.cache: a dotfile under assets/ is not served
+skipped public/bad\xFF.txt: its name is not UTF-8
+skipped public/dangling.txt: a symlink to nothing
+skipped public/manual: a symlink to a directory
+skipped public/outer.png: a symlink out of public/
+skipped public/pipe: not a regular file
+embedded public/: 8 files, 64 bytes
+ok   a symlink inside public/ is embedded by content; what is left out is named
+embedded public/: 7 files, 640 bytes
+ok   embed_public/gen/public.rb is what --embed-public emits for its files
+embedded public/: 0 files, 0 bytes
+ok   without --embed-public, or with nothing to embed, the table is typed empty
+ok   a size is told in the unit that fits it
+wrote public/assets/app-9767e91e.css
+wrote public/assets/.manifest
+embedded public/: 3 files, 52 bytes
+wrote gen/routes.rb
+wrote gen/assets.rb
+wrote gen/locales.rb
+wrote gen/controllers.rb
+wrote gen/concerns.rb
+wrote gen/views.rb
+wrote gen/helpers.rb
+wrote gen/components.rb
+wrote gen/jobs.rb
+wrote gen/console.rb
+wrote gen/public.rb
+wrote gen/app.rb
+stale: gen/assets.rb
+stale: gen/views.rb
+stale: gen/public.rb
+identical gen/routes.rb
+wrote gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+wrote gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+identical gen/console.rb
+wrote gen/public.rb
+identical gen/app.rb
+ok   the runner embeds the assets the same run digests, and empties the table without the option
+wrote public/assets/app-9767e91e.css
+wrote public/assets/.manifest
+embedded public/: 3 files, 52 bytes
+identical gen/routes.rb
+identical gen/assets.rb
+identical gen/locales.rb
+identical gen/controllers.rb
+identical gen/concerns.rb
+identical gen/views.rb
+identical gen/helpers.rb
+identical gen/components.rb
+identical gen/jobs.rb
+wrote gen/models/note.rb
+wrote gen/console.rb
+wrote gen/public.rb
+wrote gen/app.rb
+ok   a schema's branch of the runner writes gen/public.rb after the assets too
+8 tests, 40 assertions, 0 failures

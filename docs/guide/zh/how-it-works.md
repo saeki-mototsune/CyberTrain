@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
+source_sha256: c2d88748bcee96d7d386fc5cf252589f1c35fe532440d310195aceaee1d89c11
 ---
 # 工作原理
 
@@ -25,6 +25,7 @@ source_sha256: ae9aa684ea257df71d5295bcf9934427c839b3b100f98e53be00fe39f1d7bf90
 - `gen/locales.rb`：应用的词典，存为两个 Hash，供 `I18n.t` 读取（[国际化](i18n.md#dictionaries)）；
 - `gen/migrations.rb`；
 - `gen/views.rb`：内嵌视图表，除非为部署而构建，否则为空；
+- `gen/public.rb`：内嵌的 `public/` 文件表，平时同样为空；
 - `gen/app.rb`：`require_relative` 清单；
 - `gen/tests.rb` 和 `gen/test/**`：把 `test/` 的所有测试合成一个程序，每个测试类改写成方法，`gen/test/data.rb` 中是表和夹具（[测试应用](testing.md#running-the-tests)）。
 
@@ -131,8 +132,9 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 源代码来自哪里取决于模式：
 
 - 在开发（和测试）模式下，引擎从磁盘读取 `app/views/`，并且在开发模式下，模板改动后会重新解析，所以修改视图无需重新构建。
-- `cybertrain build` 会运行 `./build/bin/gen --embed-views`，为那一次 `spin build` 把每个模板的源代码作为字符串表写入 `gen/views.rb`，然后再次运行 `./build/bin/gen`，恢复已提交的空表（只有当 gen 的某个源文件变了时，才会先用 `SPIN_DEBUG=1 spin build gen` 构建 gen；`gen/views.rb` 不是它的源文件）。
+- `cybertrain build` 会运行 `./build/bin/gen --embed-views --embed-public`，为那一次 `spin build` 把每个模板的源代码作为字符串表写入 `gen/views.rb`，然后再次运行 `./build/bin/gen`，恢复已提交的空表（只有当 gen 的某个源文件变了时，才会先用 `SPIN_DEBUG=1 spin build gen` 构建 gen；`gen/views.rb` 不是它的源文件）。
 - 生产环境的二进制文件只渲染这张表（每个模板解析一次），表为空时拒绝启动（`error: views are not embedded in this binary`）。
+- `--embed-public` 以同样的方式把 `public/` 的文件写入 `gen/public.rb`。二进制文件先从这张表提供文件，表中没有的再从磁盘上的 `public/` 提供，所以在装有它所链接的共享库的机器上，只需部署这一个二进制文件。修改已嵌入文件在磁盘上的副本，在下次构建之前不会有任何效果。`public/` 中指向目录的符号链接不会被嵌入：构建会为它输出一行 `skipped`，其中的文件只从磁盘提供。`cybertrain build --no-embed-public` 把整个 `public/` 留在磁盘上。
 
 ## HTTP 服务器
 

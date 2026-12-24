@@ -48,6 +48,7 @@ wrote gen/helpers.rb
 wrote gen/components.rb
 wrote gen/jobs.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 stale: gen/assets.rb
 ok   gen --check compares gen/assets.rb only

@@ -13,6 +13,7 @@ wrote gen/helpers.rb
 wrote gen/components.rb
 wrote gen/jobs.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 stale: gen/locales.rb
 identical gen/routes.rb
@@ -25,6 +26,7 @@ identical gen/helpers.rb
 identical gen/components.rb
 identical gen/jobs.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/locales.rb
 identical gen/routes.rb
@@ -37,6 +39,7 @@ identical gen/helpers.rb
 identical gen/components.rb
 identical gen/jobs.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 wrote gen/routes.rb
 wrote gen/assets.rb
@@ -48,6 +51,7 @@ wrote gen/helpers.rb
 wrote gen/components.rb
 wrote gen/jobs.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   gen --check reports a stale gen/locales.rb
 ok   the bundled dictionaries answer rails-i18n's keys

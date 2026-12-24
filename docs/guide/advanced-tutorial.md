@@ -802,29 +802,31 @@ end
 
 > [!WHY]
 > One command builds the app into a deployable `dist/` folder, with every view
-> embedded.
+> and the files of `public/` inside the binary.
 
 ```shell terminal — blog/
 cybertrain build
 ```
 
-This writes `dist/`: the app binary with every view embedded, plus the files
-it uses beside it. It runs `./build/bin/gen --embed-views`, `spin build blog`
+This writes `dist/`: the app binary with every view and the files of
+`public/` embedded, and three directories beside it. It runs
+`./build/bin/gen --embed-views --embed-public`, `spin build blog`
 and `./build/bin/gen` again (which puts the committed, empty `gen/views.rb`
-back, even after a failure or Ctrl-C), then assembles. Each gen step runs the compiled
+and `gen/public.rb` back, even after a failure or Ctrl-C), then assembles. Each gen step runs the compiled
 `./build/bin/gen` when it is up to date; otherwise it runs gen through
 fluxpinel when one is installed, or builds it first
 (`SPIN_DEBUG=1 spin build gen`):
 
 <ul class="ship-grid">
-  <li class="ship-bin"><code>dist/blog</code><span>the compiled framework, controllers, models and template interpreter, with every view embedded</span></li>
-  <li><code>dist/public/</code><span>static assets and error pages, or let a reverse proxy serve it</span></li>
+  <li class="ship-bin"><code>dist/blog</code><span>the compiled framework, controllers, models and template interpreter, with every view and the files of <code>public/</code> embedded</span></li>
+  <li><code>dist/public/</code><span>static assets and error pages, for a reverse proxy that serves them itself; the binary does not need it</span></li>
   <li><code>dist/storage/</code><span>created empty; the SQLite file by default (a rebuild never empties it)</span></li>
   <li><code>dist/tmp/</code><span>created empty (a rebuild never empties it)</span></li>
 </ul>
 
-Copy `dist/` to a machine with the same OS and CPU (the binary links the
-system SQLite) and run it there. A built binary is production by default
+Copy `dist/`, or `dist/blog` alone, to a machine with the same OS and CPU
+that has the shared libraries the binary links (SQLite, OpenSSL 3, zlib) and
+run it there. A built binary is production by default
 (`CYBERTRAIN_ENV` overrides). Set `CYBERTRAIN_SECRET_KEY_BASE`
 (`cybertrain secret` prints one too); for illustration:
 
@@ -957,7 +959,7 @@ a clean stop and the database kept on its volume, and loads
   `app/jobs`, `app/mailers` and `test/`.
 - Jobs run at least once, and a broadcast reaches only the pages open when it
   is sent, or reconnecting within a minute.
-- Views are embedded at build time: a view-only change needs
+- Views and `public/` are embedded at build time: a change to them alone needs
   `cybertrain build` and a restart before it reaches production.
 - Build `dist/` on the same OS and CPU as the machine that runs it: the binary
   links the system SQLite.

@@ -13,6 +13,7 @@ require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
 require "cybertrain/generator/migrations_emitter"
 require "cybertrain/generator/views_emitter"
+require "cybertrain/generator/public_emitter"
 require "cybertrain/generator/view_requires"
 require "cybertrain/generator/helpers_emitter"
 require "cybertrain/generator/components_emitter"
@@ -36,7 +37,10 @@ module Cybertrain
     # With --check nothing is written; each out-of-date file is reported as
     # "stale: <path>" and the exit code is 1.
     # `--embed-views` writes gen/views.rb with the app/views tree instead
-    # of an empty table. gen/concerns/** holds one file per concern of
+    # of an empty table. `--embed-public` does the same with gen/public.rb
+    # and the files of public/, read once public/assets is written, so that
+    # they are this run's; with --check it is ignored (the empty table is
+    # what is compared). gen/concerns/** holds one file per concern of
     # app/controllers and app/models (ConcernsEmitter.module_files); a file
     # there whose concern is gone is removed. A jobs page drawn without before_action: prints a
     # warning line first. gen/assets.rb holds the asset manifest and the
@@ -96,6 +100,7 @@ module Cybertrain
         task_outputs = TaskScan.outputs(root)
         check = argv.include?("--check")
         embed = argv.include?("--embed-views")
+        embed_public = argv.include?("--embed-public") && !check
         stale_mailers = 0
         jobs_page = Cybertrain::Routes.jobs_page_spec
         warning = ControllersEmitter.jobs_page_warning(jobs_page)
@@ -205,6 +210,7 @@ module Cybertrain
         if schema.nil?
           outputs << ["gen/console.rb", ConsoleEmitter.emit(Array.new(0) { "" })]
           sync_assets(root, asset_files, check)
+          outputs << [PublicEmitter::PATH, PublicEmitter.emit(root, embed_public)]
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           stale += sync_file(root, "gen/app.rb", Manifest.emit(root), check)
         else
@@ -230,6 +236,7 @@ module Cybertrain
           end
           outputs << ["gen/console.rb", ConsoleEmitter.emit(names.sort)]
           sync_assets(root, asset_files, check)
+          outputs << [PublicEmitter::PATH, PublicEmitter.emit(root, embed_public)]
           outputs.each { |pair| stale += sync_file(root, pair[0], pair[1], check) }
           stale += sweep_models(root, models, check)
           # The manifest lists the models the schema calls for, not the

@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain のスタイルシート、画像、JavaScript。spin run gen が public/assets/ にダイジェスト付きで出力し、タグヘルパーとインポートマップで参照、1 年キャッシュ。"
-source_sha256: 4927281a5ecfe5187e4f933ad7e7c82c18fea9a848b1708fc9ad230a0b438901
+source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
 ---
 # アセット
 
@@ -20,7 +20,7 @@ vendor/javascript/chart.js                chart.js
 
 ## ダイジェストと保持
 
-`spin run gen` は各ファイルを `public/assets/<name>-<digest>.<ext>` として書きます。ダイジェストは内容の SHA-256 の先頭 16 進 8 文字（Propshaft の短いダイジェスト）です：`application.css` は `application-1a2b3c4d.css` になります。`gen/assets.rb` には、論理パスからダイジェスト付きパスへの表が生成された `case` として、インポートマップとそのプリロードとともに入り、バイナリにコンパイルされます。そのため、プログラムの横に要るのは `public/assets/` だけです。変更したファイルには新しい名前が付き、古いファイルが書き換えられることはありません。
+`spin run gen` は各ファイルを `public/assets/<name>-<digest>.<ext>` として書きます。ダイジェストは内容の SHA-256 の先頭 16 進 8 文字（Propshaft の短いダイジェスト）です：`application.css` は `application-1a2b3c4d.css` になります。`gen/assets.rb` には、論理パスからダイジェスト付きパスへの表が生成された `case` として、インポートマップとそのプリロードとともに入り、バイナリにコンパイルされます。`cybertrain build` は `public/assets/` のファイルも埋め込むので、プログラムの横にそれらを置く必要はありません。変更したファイルには新しい名前が付き、古いファイルが書き換えられることはありません。
 
 デプロイ前に読み込んだページや、ローリングデプロイ中にまだ動いている古いプロセスが、HTML に書かれたものを取得できるよう、古いダイジェストも残します：gen は論理パスごとに現在のダイジェストとその前の二つを残し、それより古いファイルを消します。Propshaft の `assets:clean` が三つの版を残すのと同じです。履歴は `public/assets/.manifest`（論理パスごとに 1 行：パスと、最大三つのダイジェスト）にあるので、`gen/assets.rb` はソースだけで決まり、`spin run gen -- --check` が比べるのもそれだけです。`public/assets/` はビルドの成果物です：`cybertrain new` が書く `.gitignore` には `/public/assets/` があり、`cybertrain build` とイメージのビルドが gen を実行します。
 
@@ -76,7 +76,7 @@ cybertrain importmap pin @hotwired/turbo --download
 
 ## 配信
 
-静的ファイルのミドルウェアは、gen が書いたダイジェスト（`gen/assets.rb` の現在のもの、または起動時に読む `public/assets/.manifest` の残したもの）を名前に持つ `/assets/` 以下のファイルを、`Cache-Control: public, max-age=31536000, immutable` で返します。ファイルが変わることはないので ETag は要りません。`public/` のそれ以外のもの（アプリが `public/assets/` に置いたダイジェストなしのファイルも）は `max-age=3600` のままです。`/assets` の下のドットファイル（`.manifest`、途中で止まった gen 実行の一時ファイル）は返しません。`public/` のほかの場所のドットファイル（`/.well-known/...`）は返します。実際のパスが `public/` の外に出るファイルは返しません：`public/assets` を `public/` の外のディレクトリへのシンボリックリンクにするデプロイ（Capistrano の共有ディレクトリ）は、代わりにそこへマウントかバインドマウントしてください。`public/` を自分で返すリバースプロキシは自分のヘッダーを送るので、そちらで `/assets/` に同じ 1 年の immutable なキャッシュを付けてください。
+静的ファイルのミドルウェアは、gen が書いたダイジェスト（`gen/assets.rb` の現在のもの、または起動時に読む `public/assets/.manifest` の残したもの）を名前に持つ `/assets/` 以下のファイルを、`Cache-Control: public, max-age=31536000, immutable` で返します。ファイルが変わることはないので ETag は要りません。`public/` のそれ以外のもの（アプリが `public/assets/` に置いたダイジェストなしのファイルも）は `max-age=3600` のままです。`/assets` の下のドットファイル（`.manifest`、途中で止まった gen 実行の一時ファイル）は返しません。`public/` のほかの場所のドットファイル（`/.well-known/...`）は返します。実際のパスが `public/` の外に出るファイルは返しません：`public/assets` を `public/` の外のディレクトリへのシンボリックリンクにするデプロイ（Capistrano の共有ディレクトリ）は、代わりにそこへマウントかバインドマウントしてください。`cybertrain build` は、ディレクトリへのシンボリックリンクを埋め込みません。`skipped` の行を表示し、中のファイルはディスクからだけ配信されます。`public/` を自分で返すリバースプロキシは自分のヘッダーを送るので、そちらで `/assets/` に同じ 1 年の immutable なキャッシュを付けてください。
 
 ## `public/style.css` を移す
 

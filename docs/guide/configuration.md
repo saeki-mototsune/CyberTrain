@@ -91,7 +91,7 @@ Other attributes have no variable; `config/app.rb` sets them:
 | Attribute | Default | Meaning |
 | --- | --- | --- |
 | `views_root` | `"app/views"` | Where templates are read from in development and test; a built binary uses the ones embedded in it |
-| `public_root` | `"public"` | The static files' directory, and where the `public/<status>.html` error pages are found |
+| `public_root` | `"public"` | The static files' directory, and where the `public/<status>.html` error pages are found. The files `cybertrain build` embeds stand for `"public"` alone: another directory is read from the disk |
 | `layout` | `"layouts/application"` | The layout every page renders in; ignored when the file does not exist |
 | `secret_key_path` | `"tmp/secret_key"` | Where development and test keep their generated secret |
 | `log_tags` | `[:request_id]` | The request's tags on each log line: `:remote_ip` adds the client's address, `[]` shows none, anything else stops the boot ([Request ids](logs-and-errors.md#request-ids)) |
@@ -218,9 +218,10 @@ the action answers itself (`head :not_found`, `render ..., status: 422`)
 keeps all its headers.
 
 **Deployment:** `cybertrain build` produces `dist/`: the binary `dist/NAME`
-with the views embedded, `dist/public/` (static assets, or let a reverse
-proxy serve it), and `dist/storage/` (the SQLite file by default) and
-`dist/tmp/`. Run it from `dist/` with `CYBERTRAIN_SECRET_KEY_BASE` set;
+with the views and the files of `public/` embedded, `dist/public/` (a copy
+of them for a reverse proxy that serves them itself; with `cybertrain build
+--no-embed-public` the binary holds none of them and serves this copy), and
+`dist/storage/` (the SQLite file by default) and `dist/tmp/`. Run it from `dist/` with `CYBERTRAIN_SECRET_KEY_BASE` set;
 it is production unless `CYBERTRAIN_ENV` says otherwise, and `./NAME
 migrate` applies the migrations compiled into it. The binary
 speaks plain HTTP/1.1, and HTTP/2 only as cleartext h2c with prior knowledge
