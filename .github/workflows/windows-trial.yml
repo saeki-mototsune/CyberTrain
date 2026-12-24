@@ -20,6 +20,7 @@ jobs:
       - uses: ./.github/actions/setup-spinel
       - name: Fetch zig and the libraries' sources
         run: |
+          export CYBERTRAIN_KEEP_SRC=1
           ruby -I. -e 'require "cybertrain/cli"; C = Cybertrain::CLI; exit(C::Toolchain.ensure! && C::StaticToolchain.ensure!("x86_64-linux-musl"))'
           ls ~/.cybertrain/src ~/.cybertrain/src/static-x86_64-linux-musl-*
       - name: The C of the program
