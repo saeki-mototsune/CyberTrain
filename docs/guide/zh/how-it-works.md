@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: 88c157bcb7ed57c606d20a3c792b1e5e549997d8417eefc513e99a24640d77f4
+source_sha256: b832d5fe82f0d0387256686618990ffe0d50b8a8046e8fec10962cbba3e5675c
 ---
 # 工作原理
 
@@ -176,7 +176,7 @@ cybertrain build --target=linux-arm64
 - **可以在哪里构建：** 在 x86_64 或 arm64 的 Linux 和 macOS 上，四个目标都可以构建。Mac 需要 Xcode 的命令行工具。
 - **每个目标的首次构建**会为该目标编译各个库，需要几分钟。C 编译器只下载一次，供所有目标使用。
 - **在 Mac 上：** 用浏览器下载的文件，要等用户在“系统设置”的“隐私与安全性”中允许之后才能启动，因为该二进制文件没有用 Apple 开发者证书签名，也没有经过公证。用 `scp` 或 `curl` 复制的文件可以直接启动。
-- **Windows** 不是可用的目标，因为框架需要 POSIX 系统。在 Windows 上，请在 WSL2 中运行 Linux 的二进制文件。
+- **Windows** 目前还不是可用的目标，因为框架没有在 Windows 上测试过。在 Windows 上，请在 WSL2 中运行 Linux 的二进制文件。
 
 ## HTTP 服务器
 

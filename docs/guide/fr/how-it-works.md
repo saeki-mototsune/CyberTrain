@@ -1,5 +1,5 @@
 ---
-source_sha256: 88c157bcb7ed57c606d20a3c792b1e5e549997d8417eefc513e99a24640d77f4
+source_sha256: b832d5fe82f0d0387256686618990ffe0d50b8a8046e8fec10962cbba3e5675c
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -197,7 +197,7 @@ Le binaire est `dist/<app>-linux-arm64`&nbsp;: son nom se termine par la cible, 
 - **Où vous pouvez compiler&nbsp;:** sous Linux et sous macOS, sur x86_64 ou arm64, pour les quatre cibles. Un Mac demande les outils en ligne de commande de Xcode.
 - **La première compilation pour une cible** compile les bibliothèques pour elle, ce qui prend plusieurs minutes. Le compilateur C n’est téléchargé qu’une fois pour toutes les cibles.
 - **Sur un Mac,** un fichier téléchargé par un navigateur ne démarre pas tant que son utilisateur ne l’a pas autorisé dans Réglages Système, sous Confidentialité et sécurité, car le binaire n’est ni signé avec un certificat de développeur Apple ni notarisé. Une copie faite avec `scp` ou `curl` démarre aussitôt.
-- **Windows** n’est pas une cible&nbsp;: le framework demande un système POSIX. Sous Windows, exécutez le binaire Linux dans WSL2.
+- **Windows** n’est pas encore une cible&nbsp;: le framework n’y est pas testé. Sous Windows, exécutez le binaire Linux dans WSL2.
 
 ## Le serveur HTTP
 

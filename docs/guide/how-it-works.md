@@ -345,8 +345,8 @@ binaries](#static-binaries) holds for it.
   allows it in System Settings, under Privacy & Security, because the binary is
   not signed with an Apple developer certificate or notarized. A copy made with
   `scp` or `curl` starts at once.
-- **Windows** is not a target. The framework needs a POSIX system; on Windows,
-  run the Linux binary in WSL2.
+- **Windows** is not a target yet: the framework is not tested there. On
+  Windows, run the Linux binary in WSL2.
 
 ## The HTTP server
 

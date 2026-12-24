@@ -93,7 +93,7 @@ module Cybertrain
       MACOS_VERSION = "13.0"
 
       # Raised when what the steps do changes and nothing above does.
-      RECIPE = 3
+      RECIPE = 4
 
       # The variables the scripts read besides CYBERTRAIN_ZIG: a file of sh
       # that puts further words before the caller's (`set -- WORD "$@"`), and
@@ -568,7 +568,7 @@ module Cybertrain
         Dir.mkdir("#{into}/bin")
         words = "-target #{zig_target(target)} #{cc_options(target)} -I#{into}/include -L#{into}/lib " \
                 "-ffile-prefix-map=#{into}=cybertrain-static"
-        write_script(into, "cc", "cc #{words}")
+        write_script(into, "cc", "cc #{words}", macos?(target) ? add_thread_data(into) : "")
         write_script(into, "ar", "ar")
         write_script(into, "ranlib", "ranlib")
         host = self.target
@@ -588,13 +588,35 @@ module Cybertrain
         nil
       end
 
-      def self.write_script(into, name, words)
+      # zig 0.15 lays a program's thread-local variables out from an address
+      # that is a multiple of what the initialized ones need, and macOS gives
+      # each thread a copy that starts at a multiple of 16: with a start of 8
+      # past one, a variable that needs 16 is not on a multiple of it, and the
+      # Intel instructions that rely on it end the program. One initialized
+      # variable that needs 16 itself moves the start
+      # (StaticBuild.macho_problem checks it).
+      THREAD_DATA = "_Thread_local char cybertrain_thread_data[16] __attribute__((aligned(16), used)) = {1};"
+
+      def self.thread_data_command(into, env)
+        "echo '#{THREAD_DATA}' > #{into}/lib/thread_data.c && " \
+          "#{env} cc -c #{into}/lib/thread_data.c -o #{into}/lib/thread_data.o"
+      end
+
+      # The lines that give it to each command that links.
+      def self.add_thread_data(into)
+        "case \" $* \" in\n" \
+          "  *\" -c \"* | *\" -S \"* | *\" -E \"*) ;;\n" \
+          "  *\" -o \"*) [ ! -f #{into}/lib/thread_data.o ] || set -- \"$@\" #{into}/lib/thread_data.o ;;\n" \
+          "esac\n"
+      end
+
+      def self.write_script(into, name, words, before = "")
         path = "#{into}/bin/#{name}"
         File.write(path, "#!/bin/sh\n" \
                          "ZIG_GLOBAL_CACHE_DIR=#{into}/cache\n" \
                          "ZIG_LOCAL_CACHE_DIR=${#{CACHE_ENV}:-#{into}/cache}\n" \
                          "export ZIG_GLOBAL_CACHE_DIR ZIG_LOCAL_CACHE_DIR\n" \
-                         "if [ -n \"$#{WORDS_ENV}\" ]; then . \"$#{WORDS_ENV}\"; fi\n" \
+                         "if [ -n \"$#{WORDS_ENV}\" ]; then . \"$#{WORDS_ENV}\"; fi\n#{before}" \
                          "exec \"${CYBERTRAIN_ZIG:-#{zig_dir}/zig}\" #{words} \"$@\"\n")
         File.chmod(0o755, path)
         nil
@@ -619,7 +641,8 @@ module Cybertrain
       def self.build_steps(target, src, into)
         env = step_env(into, "#{src}/cache")
         jobs = Toolchain.jobs
-        [
+        first = macos?(target) ? [["align thread-local data", thread_data_command(into, env)]] : []
+        first + [
           ["build openssl", "cd #{src}/openssl && #{env} perl Configure #{openssl_words(target)} && " \
                             "#{env} make -j#{jobs} build_libs && cp libssl.a libcrypto.a #{into}/lib/ && " \
                             "mkdir -p #{into}/include && cp -R include/openssl #{into}/include/ && " \

@@ -130,6 +130,19 @@ def macho(libraries)
   header.pack("C*")
 end
 
+# One for arm64 whose one segment has a list of thread-local variables, then
+# those with a value and those without at these addresses.
+def threaded(data, zeroed)
+  names = ["__thread_vars", "__thread_data", "__thread_bss"]
+  places = [8, data, zeroed]
+  segment = [0x19, 0, 0, 0, 72 + (80 * 3), 1, 0, 0] + Array.new(56, 0) + [3, 0, 0, 0] + Array.new(4, 0)
+  names.each_with_index do |name, i|
+    segment.concat(name.bytes + Array.new(32 - name.size, 0) + [places[i], 0, 0, 0, 1, 0, 0, 0] + Array.new(40, 0))
+  end
+  header = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0] + Array.new(12, 0)
+  (header + segment).pack("C*")
+end
+
 def write_app
   mkdir_p("#{ROOT}/app/bin")
   mkdir_p("#{ROOT}/fw")
@@ -691,6 +704,8 @@ test "a program for macOS may load the system's libraries and no other" do
   assert_equal "it is for another CPU", StaticBuild.macho_problem(macho([libsystem]), "x86_64-macos")
   assert_equal "its load commands cannot be read", StaticBuild.macho_problem(macho([libsystem]).byteslice(0, 60).to_s, arm64)
   assert_equal "it is not a 64-bit Mach-O program", StaticBuild.macho_problem(File.binread("#{ROOT}/static.elf"), arm64)
+  assert_equal "", StaticBuild.macho_problem(threaded(0x10, 0x28), arm64)
+  assert_equal "its thread-local data does not start at a multiple of 16", StaticBuild.macho_problem(threaded(0x18, 0x30), arm64)
 end
 
 test "--target= builds dist/NAME-OS-ARCH beside this machine's binary, with the one zig" do
@@ -710,6 +725,11 @@ test "--target= builds dist/NAME-OS-ARCH beside this machine's binary, with the 
   mkdir_p("#{ROOT}/mac")
   StaticToolchain.write_scripts("aarch64-macos", "#{ROOT}/mac")
   assert_includes File.read("#{ROOT}/mac/include/mach-o/getsect.h"), "getsectiondata("
+  # What links gets the object that aligns the thread-local data.
+  assert_includes File.read("#{ROOT}/mac/bin/cc"), "|| set -- \"$@\" #{ROOT}/mac/lib/thread_data.o ;;"
+  refute File.read("#{into}/bin/cc").include?("thread_data")
+  assert_equal "align thread-local data", StaticToolchain.build_steps("aarch64-macos", "/s", "/i")[0][0]
+  assert_equal "build openssl", StaticToolchain.build_steps(target, "/s", "/i")[0][0]
   assert StaticToolchain.probe_command(TARGET, "/s", "env").end_with?(" && ./probe")
   assert StaticToolchain.probe_command(target, "/s", "env").end_with?(" -lpthread")
 

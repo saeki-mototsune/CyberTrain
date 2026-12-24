@@ -186,6 +186,7 @@ module Cybertrain
       # /System/Library/ is one a Mac may not have. The load commands follow
       # a header of 32 bytes; one that names a library has its text's offset
       # at 8.
+      # For thread-local data see StaticToolchain::THREAD_DATA.
       def self.macho_problem(bytes, target)
         return "it is not a 64-bit Mach-O program" unless bytes.bytesize > 32 && bytes.byteslice(0, 4) == "\xcf\xfa\xed\xfe".b
 
@@ -204,12 +205,34 @@ module Cybertrain
             library = bytes.byteslice(at + offset, size - offset).to_s.split("\0".b)[0].to_s
             return "it asks for #{library}" unless library.start_with?("/usr/lib/") || library.start_with?("/System/Library/")
           end
+          if little_endian(bytes, at, 4) == LOAD_SEGMENT && size >= 72 && thread_data_start(bytes, at) % 16 != 0
+            return "its thread-local data does not start at a multiple of 16"
+          end
+
           at += size
           i += 1
         end
         ""
       end
 
+      # The address of the first thread-local variable of the segment whose
+      # command is at, 0 without one: in its first section of them, each
+      # described by 80 bytes after the segment's 72, with the name first and
+      # the address at 32. (__thread_vars is only the list of them.)
+      def self.thread_data_start(bytes, at)
+        sections = little_endian(bytes, at + 64, 4)
+        k = 0
+        while k < sections
+          section = at + 72 + (k * 80)
+          name = bytes.byteslice(section, 16).to_s.delete("\0".b)
+          return little_endian(bytes, section + 32, 8) if name == "__thread_data" || name == "__thread_bss"
+
+          k += 1
+        end
+        0
+      end
+
+      LOAD_SEGMENT = 0x19
       # LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB.
       LOAD_LIBRARY = [0xc, 0x80000018, 0x8000001f, 0x20].freeze
 
