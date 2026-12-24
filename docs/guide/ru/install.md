@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 749e6c7d46bce594c4cae517db9c05afbdeab4159491407c64bdf091e61cba63
+source_sha256: 697ee4d7352508a97effafd51b6714d51bcee555985ae0a42de3f90b2cf038b4
 ---
 # Установка
 
@@ -179,11 +179,13 @@ cybertrain doctor
   (`./build/bin/gen`; `spin build NAME -- --incremental`, если
   какой-то Ruby-файл новее `build/bin/NAME`; `spin run NAME` или `spin run
   NAME -- PORT`).
-- `cybertrain build [--static] [--no-embed-public]` собирает NAME со встроенными
+- `cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]` собирает NAME со встроенными
   `app/views/` и `public/` и формирует `dist/` (бинарный файл, `public/`,
-  `storage/`, `tmp/`). С `--static` (на Linux) бинарному файлу не нужны
+  `storage/`, `tmp/`). С `--static` бинарному файлу не нужны
   разделяемые библиотеки
-  ([Статические бинарные файлы](how-it-works.md#static-binaries)). С
+  ([Статические бинарные файлы](how-it-works.md#static-binaries)), а с
+  `--target` он собирается для другой системы, как `dist/NAME-OS-ARCH`
+  ([Сборка для другой системы](how-it-works.md#building-for-another-system)). С
   `--no-embed-public` каталог `public/` не встраивается.
 - `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
   ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).

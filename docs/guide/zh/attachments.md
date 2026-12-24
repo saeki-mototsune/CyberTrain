@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的附加文件与富文本，使用 Rails 的 Active Storage 和 Action Text 表：has_one_attached、S3 兼容存储、has_rich_text。"
-source_sha256: 2c1cbb9d6af82654986f328faee6a1e539a7338d3ee59a4a22cd1dba47ecb635
+source_sha256: 7354e85facbbd31e5b3eb146633f560183bd2f1863703da4b3732cbd1077cba4
 ---
 # 附加文件与富文本
 
@@ -73,7 +73,7 @@ thumb.download   # the variant's bytes
 变体是附加图片的缩放副本，在其 URL 第一次被请求时由 [libvips](https://www.libvips.org/) 生成，并作为单独的 blob 保存；和 Rails 一样，记录在 Rails 的 `active_storage_variant_records` 表中，并带有 `image` 附件。之后的请求直接提供该 blob；清除原图会一并清除它的变体。
 
 - 选项使用 Rails image_processing 的名称：`resize_to_limit: [w, h]`（缩小到框内，从不放大）、`resize_to_fit:`（适应框内，较小的图片会放大）、`resize_to_fill:`（铺满尺寸后在中心裁剪），每个变体只能用其中一个；以及 `format:`（`"png"`、`"jpg"`、`"webp"` 或 `"gif"`；否则沿用原图格式）。尺寸最大 10000。
-- 只有处理变体的地方才需要 libvips，而且只需要库本身：`apt install libvips42t64`（Debian、Ubuntu）、`brew install vips`（macOS）。没有它应用也能构建和运行；此时处理变体会抛出 `Cybertrain::Storage::Error` 说明原因。库在其他位置时，在 config/app.rb 中写 `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"`。用 `cybertrain build --static` 构建的二进制文件不能加载 libvips，因此无法生成变体（[静态二进制文件](how-it-works.md#static-binaries)）。
+- 只有处理变体的地方才需要 libvips，而且只需要库本身：`apt install libvips42t64`（Debian、Ubuntu）、`brew install vips`（macOS）。没有它应用也能构建和运行；此时处理变体会抛出 `Cybertrain::Storage::Error` 说明原因。库在其他位置时，在 config/app.rb 中写 `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"`。用 `cybertrain build --static` 构建的 Linux 二进制文件不能加载 libvips，因此无法生成变体（[静态二进制文件](how-it-works.md#static-binaries)）。
 - 只有 PNG、JPEG、GIF 或 WebP 原图可以生成变体（`variable?`）；其他文件调用 `variant` 会抛出异常，其 URL 返回 404。超过 `Cybertrain::Storage.variant_max_pixels`（4000 万）像素的原图在解码前就会被拒绝。会应用 EXIF 方向并丢弃元数据，因此照片的位置信息不会进入变体。
 - URL 是 Rails 的 representation 路径；variation key 带签名，因此客户端只能请求页面用到的尺寸。变体的提供方式与原图相同（使用 S3 时重定向到存储桶）。
 - 不提供：命名变体（`has_one_attached :avatar do |a| ...`；调用 `variant` 的模型方法可以做到同样的事）、PDF 和视频的 `preview`、三种缩放和格式之外的变换。

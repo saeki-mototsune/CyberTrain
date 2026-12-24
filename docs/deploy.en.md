@@ -389,6 +389,10 @@ then required.
 On Linux, `cybertrain build --static` makes a `dist/notes` that needs none of
 the shared libraries above: SQLite, OpenSSL, zlib and the C library are inside
 it. It runs on any distribution, on the CPU of the machine that built it.
+Where your machine is not of the server's system or CPU, a Mac for instance,
+build with `cybertrain build --target=linux-x86_64` (`linux-arm64` for an arm64
+server), and put `dist/notes-linux-x86_64` on the server as `notes`
+([Building for another system](guide/how-it-works.md#building-for-another-system)).
 Know the following before you use it (details:
 [Static binaries](guide/how-it-works.md#static-binaries)):
 
@@ -404,8 +408,7 @@ Know the following before you use it (details:
 - It looks host names up only in `/etc/hosts` and the DNS servers of
   `/etc/resolv.conf`, and users only in `/etc/passwd`. Names from mDNS
   (`.local`) and users from LDAP are not found.
-- It cannot be used with `allocator = "jemalloc"`, nor built on macOS.
-- It has been run on x86_64. An aarch64 build has not been tried yet.
+- It cannot be used with `allocator = "jemalloc"`.
 - The first build downloads a C compiler and the libraries' sources and takes
   several minutes more. It also needs `perl` and `unzip`.
 

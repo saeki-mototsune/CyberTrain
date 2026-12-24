@@ -1,6 +1,6 @@
 ---
 description: "Rails の Active Storage・Action Text のテーブルを使う添付ファイルとリッチテキスト。has_one_attached、S3 互換ストレージ、has_rich_text。"
-source_sha256: 2c1cbb9d6af82654986f328faee6a1e539a7338d3ee59a4a22cd1dba47ecb635
+source_sha256: 7354e85facbbd31e5b3eb146633f560183bd2f1863703da4b3732cbd1077cba4
 ---
 # 添付ファイルとリッチテキスト
 
@@ -73,7 +73,7 @@ thumb.download   # the variant's bytes
 バリアントは添付された画像のサイズを変えた複製です。URL が最初にリクエストされたときに [libvips](https://www.libvips.org/) で作り、独立した blob として保存します。Rails と同じく、Rails の `active_storage_variant_records` テーブルの行と、その `image` 添付として記録します。以降のリクエストはその blob を返し、元の画像を purge するとバリアントも消えます。
 
 - オプションは Rails の image_processing と同じ名前です：`resize_to_limit: [w, h]`(枠に収まるまで縮小し、拡大はしない)、`resize_to_fit:`(枠に収める。小さい画像は拡大する)、`resize_to_fill:`(枠を覆う大きさにして中央で切り抜く)のどれか一つと、`format:`(`"png"`、`"jpg"`、`"webp"`、`"gif"`。省略すると元の形式)。サイズは 10000 までです。
-- libvips はバリアントを作る環境でだけ、ライブラリだけが要ります：`apt install libvips42t64`(Debian、Ubuntu)、`brew install vips`(macOS)。なくてもアプリケーションはビルドでき動きます。そのときバリアントを作ろうとすると `Cybertrain::Storage::Error` がその旨を伝えます。別の場所にあるものは config/app.rb で `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` と指定します。`cybertrain build --static` で作ったバイナリは libvips を読み込めないので、バリアントを作れません（[静的バイナリ](how-it-works.md#static-binaries)）。
+- libvips はバリアントを作る環境でだけ、ライブラリだけが要ります：`apt install libvips42t64`(Debian、Ubuntu)、`brew install vips`(macOS)。なくてもアプリケーションはビルドでき動きます。そのときバリアントを作ろうとすると `Cybertrain::Storage::Error` がその旨を伝えます。別の場所にあるものは config/app.rb で `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` と指定します。`cybertrain build --static` で作った Linux 向けのバイナリは libvips を読み込めないので、バリアントを作れません（[静的バイナリ](how-it-works.md#static-binaries)）。
 - バリアントを作れるのは PNG、JPEG、GIF、WebP の元画像だけです(`variable?`)。それ以外では `variant` が例外を上げ、その URL は 404 です。`Cybertrain::Storage.variant_max_pixels`(4000 万)を超える元画像は、デコードする前に拒否します。EXIF の向きを反映し、メタデータは捨てるので、写真の位置情報はバリアントに残りません。
 - URL は Rails の representation のパスです。variation key は署名付きなので、クライアントが求められるのはページが使うサイズだけです。バリアントは元の画像と同じように配信します(S3 ならバケットへのリダイレクト)。
 - 提供しないもの：名前付きバリアント(`has_one_attached :avatar do |a| ...`。`variant` を呼ぶモデルのメソッドで同じことができます)、PDF や動画の `preview`、3 つのリサイズと形式の変更以外の変換。

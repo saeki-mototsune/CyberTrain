@@ -41,7 +41,7 @@ if [ "$#" -ne 0 ]; then
   echo "usage: script/static-e2e" >&2
   exit 2
 fi
-[ "$(uname -s)" = Linux ] || { echo "static-e2e: --static builds on Linux only" >&2; exit 2; }
+[ "$(uname -s)" = Linux ] || { echo "static-e2e: this checks a Linux binary, with ldd; for macOS see script/cross-e2e" >&2; exit 2; }
 
 WORK=$(e2e_workdir static-e2e)
 APP="$WORK/shop"
@@ -109,7 +109,7 @@ cp "$APP/dist/shop" "$BINARY"
 step "the binary is static and names no path of this machine"
 expect_contains "file" "statically linked" "$(file "$BINARY")"
 expect_contains "ldd" "not a dynamic executable" "$(ldd "$BINARY" 2>&1 || true)"
-expect_contains "the build's last lines" "dist/shop is static: it runs on Linux on $(uname -m)" "$(tail -n 3 "$WORK/build.log")"
+expect_contains "the build's last lines" "dist/shop is static: it runs on Linux on $(uname -m | sed s/aarch64/arm64/)" "$(tail -n 3 "$WORK/build.log")"
 # Less the application's path inside itself, a name of the application's.
 strings -a "$BINARY" | sed "s|lib$APP/||g" > "$WORK/strings"
 for path in "$WORK" "$ROOT" "$HOME/" "${CYBERTRAIN_HOME:-$HOME/.cybertrain}"; do

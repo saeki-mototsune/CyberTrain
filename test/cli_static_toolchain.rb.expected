@@ -1,5 +1,6 @@
-ok   the target is this machine's CPU with musl, on Linux on x86_64 and aarch64 only
-ok   each target has its own wheel, by address and SHA-256
+ok   a static build is for this machine, or for a target --target= names
+ok   zig's words are the target's: a static musl one for Linux, the oldest macOS for macOS
+ok   each machine has its own wheel, by address and SHA-256
 ok   the directory is named after the Spinel release and the digest of every pin
 ok   missing build tools are named before anything is downloaded
 ok   a wheel unpacks with unzip, else python3, else bsdtar
@@ -20,6 +21,9 @@ ok   a path is rewritten once, at its start and at the end of a name
 ok   a static build compiles with the target's Spinel into its own directory and leaves build/bin alone
 ok   an ordinary build after a static one ships build/bin's binary, and the reverse
 ok   a binary that names an interpreter, or is no ELF file, is not shipped as static
+ok   a program for macOS may load the system's libraries and no other
+ok   --target= builds dist/NAME-OS-ARCH beside this machine's binary, with the one zig
+ok   --target= takes one known name
 ok   a static build whose packages do not compile fails and does not ship the last binary
-ok   the command refuses --static before the toolchain on macOS, another CPU, an allocator or another zig
-24 tests, 184 assertions, 0 failures
+ok   the command refuses --static before the toolchain on another system or CPU, for an allocator or another zig
+28 tests, 234 assertions, 0 failures

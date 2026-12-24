@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: a042036a3721974f6b1dc28f44ba75663b25548221f37ba7c23fea650f7dd540
+source_sha256: 88c157bcb7ed57c606d20a3c792b1e5e549997d8417eefc513e99a24640d77f4
 ---
 # 工作原理
 
@@ -138,23 +138,45 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 
 ## 静态二进制文件
 
-普通的 `cybertrain build` 构建出的二进制文件使用运行它的机器上的 SQLite、OpenSSL、zlib 和 C 库。加上 `--static` 后，这些库都包含在二进制文件里，不再需要任何共享库：
+普通的 `cybertrain build` 构建出的二进制文件使用运行它的机器上的 SQLite、OpenSSL、zlib 和 C 库。加上 `--static` 后，这些库都包含在二进制文件里，不再需要任何共享库（在 macOS 上只使用系统自带的库）：
 
-```shell 终端 — Linux 上，在应用目录中
+```shell 终端 — 在应用目录中
 cybertrain build --static
 ```
 
-- **运行环境：** 可在与构建机器 CPU 相同的 Linux 上运行，不限发行版。在 x86_64 上，已经在 Ubuntu 24.04、Debian 12 和 Alpine 3.20 镜像，以及不含其他任何内容的镜像中运行过。该命令也接受 aarch64，但尚未尝试过 aarch64 构建。不能在 macOS 上构建。
+- **运行环境：** 可在与构建机器相同的操作系统和 CPU 上运行，也可以在您指定的操作系统和 CPU 上运行（[为其他系统构建](#building-for-another-system)）。在 Linux 上不限发行版：已经在 Ubuntu、Debian 12 和 Alpine 3.20 镜像，以及不含其他任何内容的镜像中运行过。在 macOS 上，它只使用每台 Mac 都有的库。
 - **安全修复：** 服务器的发行版安装的 OpenSSL 或 SQLite 修复不会进入静态二进制文件。只有使用固定了修复版本的 CyberTrain 发布版本重新构建，修复才能到达服务器。普通构建则只需更新服务器上的软件包。
 - **首次构建**会下载 C 编译器和各个库的源码，并在 `~/.cybertrain/static` 下构建，需要几分钟，还需要 `git`、`make`、`curl`、`perl` 和 `unzip`。固定了其他版本的 CyberTrain 发布版本会另外安装一份，并列出旧的副本，旧副本可以删除。
-- **CA 证书**仍然来自所在的机器，用于访问 `https` URL、发送邮件以及其他对外的 TLS 连接。二进制文件会在各 Linux 发行版存放证书的位置查找。如果镜像中没有证书，请安装 `ca-certificates`，或用 `SSL_CERT_FILE` 指定一个证书文件。
+- **CA 证书**仍然来自所在的机器，用于访问 `https` URL、发送邮件以及其他对外的 TLS 连接。二进制文件会在各 Linux 发行版和 macOS 存放证书的位置查找。如果镜像中没有证书，请安装 `ca-certificates`，或用 `SSL_CERT_FILE` 指定一个证书文件。
 - **时区：** 使用 UTC 以外的时区时，仍然需要机器上的时区文件 `/usr/share/zoneinfo`（`tzdata` 软件包）。
-- **图片变体**无法使用，因为静态二进制文件不能加载 libvips。处理变体会抛出 `Cybertrain::Storage::Error`。
-- **内存分配：** 当多个线程同时大量分配内存时，比普通构建慢。小型应用的页面则几乎同样快，而且占用的内存更少。
-- **主机名和用户**只在 `/etc/hosts`、`/etc/resolv.conf` 中的 DNS 服务器和 `/etc/passwd` 中查找。二进制文件不读取 `/etc/nsswitch.conf`，因此找不到来自 mDNS 的名称（`.local`）或来自 LDAP 的用户。
+- **图片变体**在 Linux 上无法使用，因为那里的静态二进制文件不能加载 libvips。处理变体会抛出 `Cybertrain::Storage::Error`。
+- **内存分配：** 在 Linux 上，当多个线程同时大量分配内存时，比普通构建慢。小型应用的页面则几乎同样快，而且占用的内存更少。
+- **主机名和用户**在 Linux 上只在 `/etc/hosts`、`/etc/resolv.conf` 中的 DNS 服务器和 `/etc/passwd` 中查找。二进制文件不读取 `/etc/nsswitch.conf`，因此找不到来自 mDNS 的名称（`.local`）或来自 LDAP 的用户。
 - **构建前就会拒绝的应用：** `spin.toml` 中有 `allocator = "jemalloc"` 的应用、使用 C 扩展包的应用，以及使用 `require "ffi"` 的应用。
 
 `./<app> licenses` 会打印二进制文件所含软件的许可证。把二进制文件交给他人时，必须附上这些许可证。您自己添加的包的许可证不在其中。
+
+## 为其他系统构建
+
+`--target` 为与您的机器不同的操作系统和 CPU 构建静态二进制文件：
+
+```shell 终端 — 在应用目录中
+cybertrain build --target=linux-arm64
+```
+
+| `--target=` | 运行环境 |
+| --- | --- |
+| `linux-x86_64` | x86_64 上的 Linux，不限发行版 |
+| `linux-arm64` | arm64 上的 Linux，不限发行版 |
+| `macos-arm64` | Apple 芯片上的 macOS 13 或更高版本 |
+| `macos-x86_64` | Intel 上的 macOS 13 或更高版本 |
+
+生成的二进制文件是 `dist/<app>-linux-arm64`：文件名以目标结尾，所以多个目标的二进制文件可以并排存放。它只有一个文件，复制到另一台机器上即可运行。关于[静态二进制文件](#static-binaries)的所有说明对它同样适用。
+
+- **可以在哪里构建：** 在 x86_64 或 arm64 的 Linux 和 macOS 上，四个目标都可以构建。Mac 需要 Xcode 的命令行工具。
+- **每个目标的首次构建**会为该目标编译各个库，需要几分钟。C 编译器只下载一次，供所有目标使用。
+- **在 Mac 上：** 用浏览器下载的文件，要等用户在“系统设置”的“隐私与安全性”中允许之后才能启动，因为该二进制文件没有用 Apple 开发者证书签名，也没有经过公证。用 `scp` 或 `curl` 复制的文件可以直接启动。
+- **Windows** 不是可用的目标，因为框架需要 POSIX 系统。在 Windows 上，请在 WSL2 中运行 Linux 的二进制文件。
 
 ## HTTP 服务器
 

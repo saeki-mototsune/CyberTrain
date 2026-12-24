@@ -9,7 +9,7 @@ name: CI
 # reads them except script/api-docs, script/test-shard, script/test-binaries,
 # script/test-bundle, script/ci-changes,
 # script/auth-e2e, script/test-command-e2e, script/generators-e2e,
-# script/static-e2e,
+# script/static-e2e, script/cross-e2e,
 # script/e2e-legs, script/e2e.d/ (what the end-to-end scripts source),
 # script/preview-parity, script/test-cruby, script/preview-e2e and
 # script/test-mysql, which are brought back in (script/ci-evidence, which the
@@ -68,6 +68,7 @@ on:
       - "script/test-command-e2e"
       - "script/generators-e2e"
       - "script/static-e2e"
+      - "script/cross-e2e"
       - "script/e2e-legs"
       - "script/e2e.d/**"
       - "script/preview-parity"
@@ -114,6 +115,7 @@ on:
       - "script/test-command-e2e"
       - "script/generators-e2e"
       - "script/static-e2e"
+      - "script/cross-e2e"
       - "script/e2e-legs"
       - "script/e2e.d/**"
       - "script/preview-parity"
@@ -216,6 +218,7 @@ jobs:
       macos: ${{ steps.decide.outputs.macos }}
       setup_action: ${{ steps.decide.outputs.setup_action }}
       e2e: ${{ steps.decide.outputs.e2e }}
+      e2e_static: ${{ steps.decide.outputs.e2e_static }}
       # The legs of the e2e job's matrix, from script/e2e-legs (the list
       # spinel-candidate.yml reads too).
       e2e_legs: ${{ steps.legs.outputs.legs }}
@@ -953,6 +956,87 @@ jobs:
           # The binary db migrate just ran: `spin run gen` would compile it
           # again, the gen/ it wrote being newer.
           ./build/bin/gen --check
+
+  # `cybertrain build --target=OS-ARCH` (docs/design.md D233), in two jobs:
+  # this one builds examples/blog for a system the runner is not
+  # (script/cross-e2e build), and cross-run starts each binary on a runner
+  # of that system. Every target is built on Ubuntu; a Mac builds one for
+  # Linux and one for itself, since the toolchain is installed there with
+  # other tools. Runs when both `e2e` and `e2e_static` say so, like the leg
+  # `static` of `e2e`: the toolchain (OpenSSL, SQLite, Spinel's runtime) is
+  # compiled first in every leg. Their macOS legs do not ask `macos`: what
+  # sets `e2e_static` is what goes into a Mac's binary too.
+  cross-build:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true'
+    name: cross-build (${{ matrix.target }} on ${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-26.04, target: linux-x86_64 }
+          - { runner: ubuntu-26.04, target: linux-arm64 }
+          - { runner: ubuntu-26.04, target: macos-arm64 }
+          - { runner: ubuntu-26.04, target: macos-x86_64 }
+          - { runner: macos-latest, target: linux-x86_64 }
+          - { runner: macos-latest, target: macos-arm64 }
+    runs-on: ${{ matrix.runner }}
+    # Provisional until the first runs are read.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-spinel
+
+      - name: Build examples/blog for ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: script/cross-e2e build "$TARGET" "$RUNNER_TEMP/cross"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-${{ matrix.runner }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/cross/blog-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 3
+
+  # What cross-build made, started on its own system (script/cross-e2e run):
+  # the job installs no Spinel. macos-15-intel is an Intel Mac, on the older
+  # of the two macOS versions GitHub has for one.
+  cross-run:
+    needs: [changes, cross-build]
+    # Also when a leg of cross-build failed: the others' binaries still run,
+    # and that leg's own run fails for want of its artifact.
+    if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true' }}
+    name: cross-run (${{ matrix.target }} from ${{ matrix.from }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-26.04, target: linux-x86_64, from: ubuntu-26.04 }
+          - { runner: ubuntu-26.04-arm, target: linux-arm64, from: ubuntu-26.04 }
+          - { runner: macos-latest, target: macos-arm64, from: ubuntu-26.04 }
+          - { runner: macos-15-intel, target: macos-x86_64, from: ubuntu-26.04 }
+          - { runner: ubuntu-26.04, target: linux-x86_64, from: macos-latest }
+          - { runner: macos-latest, target: macos-arm64, from: macos-latest }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cross-${{ matrix.from }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/cross
+
+      - name: Run it
+        env:
+          TARGET: ${{ matrix.target }}
+        run: script/cross-e2e run "$RUNNER_TEMP/cross/blog-$TARGET"
 
   # The one end-to-end leg on macOS: script/auth-e2e's sign-up variant, the
   # whole toolchain path an application takes there (a new app, the

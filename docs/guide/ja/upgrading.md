@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cc547898335b26a59d4adf26540cc6ca505ea4b432ea78f7116c8579891d0567
+source_sha256: 68ecba0d14cf85d62dd9f66d831f2857e82fb362936d82aaed28aa4caca86ec2
 ---
 # アップグレード
 
@@ -175,7 +175,7 @@ cybertrain build
 - ビルドの後で `dist/public/` のファイル（`robots.txt` や `404.html`）を上書きし、それをアプリケーションに配信させるデプロイは、効かなくなります。ビルドの前に `public/` に置くか、`cybertrain build --no-embed-public` でビルドしてください。後者は、以前と同じくファイルをバイナリに入れません。ビルドのときになかった名前で足したファイルは、ディスクから配信されます。Kamal の `asset_path` もこれまでどおり働きます。
 - `public/` の中の、ディレクトリへのシンボリックリンクは埋め込まれません。ビルドは `skipped public/<name>: a symlink to a directory` と表示します。その場合は `dist/public/` をバイナリの横に置いてください。
 - `cybertrain build` は、知らない引数を拒否します。以前は無視していました。
-- `cybertrain build --static` が加わりました。Linux で、共有ライブラリの要らないバイナリを作ります（[静的バイナリ](how-it-works.md#static-binaries)）。通常のビルドがリンクするライブラリは、これまでと同じです。
+- `cybertrain build --static` が加わりました。共有ライブラリの要らないバイナリを作ります（[静的バイナリ](how-it-works.md#static-binaries)）。`cybertrain build --target=OS-ARCH` は、別のシステム（x86_64 または arm64 の Linux と macOS）で動くものを作ります（[別のシステム向けのビルド](how-it-works.md#building-for-another-system)）。通常のビルドがリンクするライブラリは、これまでと同じです。
 - `./<app> licenses` が加わりました。バイナリに含まれるソフトウェアのライセンスを表示します。`licenses` という名前のトップレベルのタスクを自分で定義していると、`spin run gen` が拒否するようになります。名前を変えるか、名前空間に入れてください。
 
 ## 0.6.0 から 0.6.1 へ

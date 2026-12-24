@@ -55,7 +55,8 @@
 # framework's tests (test/**) included. For script/preview-e2e alone it is
 # the only job that runs.
 #
-# macos (every macOS job: framework-tests-macos, e2e-macos and the macOS
+# macos (every macOS job but cross-build's and cross-run's legs, which go by
+# e2e_static below: framework-tests-macos, e2e-macos and the macOS
 # legs of cruby-preview and setup-cybertrain) and setup_action (the
 # setup-cybertrain job) narrow a pull request only: the `changes` job sets
 # both to true on every other event (main, a release, a merge group) and
@@ -133,15 +134,16 @@
 #   true   test/fixtures/auth_04_app/**, test/fixtures/test_app/**,
 #          test/fixtures/test_app_extra/**, test/fixtures/test_app.expected/**
 #   true   script/auth-e2e, script/generators-e2e, script/test-command-e2e,
-#          script/static-e2e,
+#          script/static-e2e, script/cross-e2e,
 #          script/e2e-legs, script/e2e.d/**, .github/workflows/ci.yml,
 #          script/ci-changes
 #   true   everything else `framework` says true for
 #
 # e2e_static (the leg `static` of the `e2e` job, which is left out of its
-# matrix otherwise: it builds OpenSSL and SQLite before the application)
-# narrows a pull request only, as e2e does: it is true on every other event
-# and with the label `ci:e2e`. The leg runs when both are true.
+# matrix otherwise, and the jobs `cross-build` and `cross-run`: each builds
+# OpenSSL and SQLite before the application) narrows a pull request only, as
+# e2e does: it is true on every other event and with the label `ci:e2e`. The
+# leg and the two jobs run when both are true.
 #
 #   true   cybertrain/cli/static_*.rb, cybertrain/cli/build.rb,
 #          cybertrain/cli/toolchain.rb, cybertrain/cli/tool_binary.rb,
@@ -150,7 +152,8 @@
 #          the pins (cybertrain/version.rb, spin.toml, spin.lock,
 #          .github/actions/setup-spinel/**), the receiver its requests go
 #          to (cybertrain/test/tls.rb, http_receiver.rb, receiver.rb),
-#          script/static-e2e, script/e2e-legs, script/e2e.d/lib.sh,
+#          script/static-e2e, script/cross-e2e, script/e2e-legs,
+#          script/e2e.d/lib.sh,
 #          script/e2e.d/https_receiver.rb, ci.yml, script/ci-changes
 #          what else decides what is linked: cybertrain/db/mysql/connection.rb,
 #          cybertrain.gemspec, and every file of cybertrain/ that declares
@@ -220,7 +223,7 @@ decide() {
         cybertrain/static_*.rb | cybertrain/licenses.rb | cybertrain/main.rb | cybertrain/net/* | cybertrain/http_client.rb | \
         cybertrain/version.rb | spin.toml | spin.lock | cybertrain/test/tls.rb | cybertrain/test/http_receiver.rb | \
         cybertrain/test/receiver.rb | cybertrain/db/mysql/connection.rb | cybertrain.gemspec | \
-        cybertrain/db/sqlite_ffi.rb | cybertrain/storage/vips.rb | script/static-e2e | script/e2e-legs | script/e2e.d/lib.sh | \
+        cybertrain/db/sqlite_ffi.rb | cybertrain/storage/vips.rb | script/static-e2e | script/cross-e2e | script/e2e-legs | script/e2e.d/lib.sh | \
         script/e2e.d/https_receiver.rb | .github/actions/setup-spinel/* | .github/workflows/ci.yml | script/ci-changes | \
         \"*) static=true ;;
       *) if links_native "$path"; then static=true; fi ;;
@@ -229,7 +232,7 @@ decide() {
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
       *.rbs) legs=true ;;
-      .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | \
+      .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | script/cross-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb) legs=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
         .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
@@ -246,7 +249,7 @@ decide() {
       docs/api/* | script/api-docs | .yardopts) ;;
       *.rbs) framework=true ;;
       .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/test-bundle | script/ci-changes | \
-        script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | \
+        script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | script/cross-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
         .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
@@ -326,6 +329,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true script/test-command-e2e
   expect true script/generators-e2e
   expect true script/static-e2e
+  expect true script/cross-e2e
   expect true script/e2e-legs
   expect true script/e2e.d/lib.sh
   expect true script/e2e.d/smtp_receiver.rb
@@ -468,6 +472,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs true script/generators-e2e
   expect_legs true script/test-command-e2e
   expect_legs true script/static-e2e
+  expect_legs true script/cross-e2e
   expect_legs true script/e2e-legs
   expect_legs true script/e2e.d/lib.sh
   expect_legs true script/e2e.d/smtp_receiver.rb
@@ -502,6 +507,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_static true cybertrain/version.rb
   expect_static true spin.lock
   expect_static true script/static-e2e
+  expect_static true script/cross-e2e
   expect_static true script/e2e.d/https_receiver.rb
   expect_static true .github/workflows/ci.yml
   expect_static true '"cybertrain/caf\303\251.rb"'

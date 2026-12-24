@@ -2,11 +2,13 @@
 
 # Runner labels the pinned actionlint does not list yet. It reads this key
 # (named for self-hosted runners) as a list of labels not to report.
-# ubuntu-26.04 is GitHub's hosted image. Remove a label once the actionlint
+# They are GitHub's hosted images. Remove a label once the actionlint
 # version pinned in .github/workflows/gate.yml knows it.
 self-hosted-runner:
   labels:
     - ubuntu-26.04
+    - ubuntu-26.04-arm
+    - macos-15-intel
 
 paths:
   .github/**/*.{yml,yaml}:

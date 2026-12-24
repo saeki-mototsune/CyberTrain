@@ -2,4 +2,4 @@ ok   an ordinary build is not static and leaves the environment and messages alo
 ok   a static binary takes the first bundle there is
 ok   SSL_CERT_FILE and SSL_CERT_DIR are the operator's
 ok   with no bundle on the machine a failed verification says so and names SSL_CERT_FILE
-4 tests, 18 assertions, 0 failures
+4 tests, 19 assertions, 0 failures

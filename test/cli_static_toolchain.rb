@@ -3,7 +3,8 @@ require "cybertrain/test"
 require "cybertrain/cli"
 require_relative "support/file_tree"
 
-# The toolchain of `cybertrain build --static` (CLI::StaticToolchain) and
+# The toolchain of `cybertrain build --static` and `--target=`
+# (CLI::StaticToolchain) and
 # its compile step (CLI::StaticBuild) without a network or a compiler: the
 # programs both run are stand-ins first on PATH, which log how they were
 # called and write what the real ones would. sha256sum is one too, since
@@ -104,8 +105,8 @@ end
 
 # The start of a 64-bit little-endian ELF file, of program headers with
 # these types: 1 is what is loaded, 3 names the interpreter (ld.so).
-def write_elf(name, types)
-  bytes = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0x3e, 0, 1, 0, 0, 0]
+def write_elf(name, types, machine = 0x3e)
+  bytes = [0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, machine, 0, 1, 0, 0, 0]
   bytes.concat(Array.new(8, 0)) # e_entry
   bytes.concat([64] + Array.new(7, 0)) # e_phoff
   bytes.concat(Array.new(14, 0)) # e_shoff, e_flags, e_ehsize
@@ -113,6 +114,20 @@ def write_elf(name, types)
   types.each { |type| bytes.concat([type] + Array.new(55, 0)) }
   File.binwrite("#{ROOT}/#{name}.elf", bytes.pack("C*"))
   nil
+end
+
+# The start of a Mach-O file for arm64 that loads these libraries, after a
+# command that is none's (LC_SEGMENT_64, whose first bytes are a name).
+def macho(libraries)
+  commands = [[0x19, 0, 0, 0, 24, 0, 0, 0] + Array.new(16, 0x5f)]
+  libraries.each do |library|
+    text = "#{library}\0"
+    text += "\0" until text.bytesize % 8 == 0
+    commands << [0x0c, 0, 0, 0, 24 + text.bytesize, 0, 0, 0, 24, 0, 0, 0] + Array.new(12, 0) + text.bytes
+  end
+  header = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, commands.size, 0, 0, 0] + Array.new(12, 0)
+  commands.each { |command| header.concat(command) }
+  header.pack("C*")
 end
 
 def write_app
@@ -127,6 +142,7 @@ write_fakes
 write_spinel
 write_elf("static", [1, 1])
 write_elf("dynamic", [1, 3, 1])
+write_elf("arm64", [1, 1], 183)
 File.write("#{ROOT}/text.elf", "not a program\n")
 write_app
 Dir.chdir("#{ROOT}/app")
@@ -211,32 +227,58 @@ def command_quietly(argv)
   code
 end
 
-test "the target is this machine's CPU with musl, on Linux on x86_64 and aarch64 only" do
+test "a static build is for this machine, or for a target --target= names" do
   reset("home")
   assert_equal TARGET, StaticToolchain.target
   assert_equal "Linux on x86_64", StaticToolchain.target_label(TARGET)
   assert_equal "", StaticToolchain.unsupported
   ENV["FAKE_CPU"] = "arm64"
   assert_equal "aarch64-linux-musl", StaticToolchain.target
+  ENV["FAKE_OS"] = "Darwin"
+  assert_equal "aarch64-macos", StaticToolchain.target
   assert_equal "", StaticToolchain.unsupported
   ENV["FAKE_CPU"] = "riscv64"
-  assert_equal "--static cannot build on riscv64: it is supported on Linux on x86_64 and aarch64, " \
-               "for the machine's own CPU", StaticToolchain.unsupported
+  ENV["FAKE_OS"] = ""
+  assert_equal "static binaries cannot be built on Linux on riscv64: Linux and macOS on x86_64 and arm64 are supported",
+               StaticToolchain.unsupported
   ENV["FAKE_CPU"] = ""
-  ENV["FAKE_OS"] = "Darwin"
-  assert_includes StaticToolchain.unsupported, "--static cannot build on macOS: "
+  ENV["FAKE_OS"] = "FreeBSD"
+  assert_includes StaticToolchain.unsupported, "static binaries cannot be built on FreeBSD on x86_64: "
+
+  assert_equal ["linux-x86_64", "linux-arm64", "macos-arm64", "macos-x86_64"], StaticToolchain.target_names
+  targets = StaticToolchain.target_names.map { |name| StaticToolchain.target_named(name) }
+  assert_equal ["x86_64-linux-musl", "aarch64-linux-musl", "aarch64-macos", "x86_64-macos"], targets
+  assert_equal StaticToolchain.target_names, targets.map { |target| StaticToolchain.target_name(target) }
+  assert_equal ["Linux on x86_64", "Linux on arm64", "macOS 13.0 or later on Apple silicon", "macOS 13.0 or later on Intel"],
+               targets.map { |target| StaticToolchain.target_label(target) }
+  assert_equal "", StaticToolchain.target_named("windows-x86_64")
 end
 
-test "each target has its own wheel, by address and SHA-256" do
-  ["x86_64", "aarch64"].each do |cpu|
-    target = "#{cpu}-linux-musl"
-    url = StaticToolchain.zig_url(target)
-    assert url.start_with?("https://files.pythonhosted.org/packages/")
-    assert url.end_with?("_#{cpu}.whl")
-    assert_includes url, "ziglang-#{StaticToolchain::ZIG_VERSION}-"
-    refute StaticToolchain.zig_sha256(target).match(/\A[0-9a-f]{64}\z/).nil?
+test "zig's words are the target's: a static musl one for Linux, the oldest macOS for macOS" do
+  assert_equal TARGET, StaticToolchain.zig_target(TARGET)
+  assert_equal "aarch64-macos.13.0", StaticToolchain.zig_target("aarch64-macos")
+  assert_includes StaticToolchain.cc_options(TARGET), " -static "
+  refute StaticToolchain.cc_options("aarch64-macos").include?("-static")
+  assert StaticToolchain.openssl_words("aarch64-linux-musl").start_with?("linux-aarch64 no-shared ")
+  assert StaticToolchain.openssl_words("aarch64-macos").start_with?("darwin64-arm64 no-shared ")
+  assert StaticToolchain.openssl_words("x86_64-macos").start_with?("darwin64-x86_64 no-shared ")
+end
+
+test "each machine has its own wheel, by address and SHA-256" do
+  reset("home")
+  sums = Array.new(0) { "" }
+  [["", "", "_x86_64.whl"], ["", "arm64", "_aarch64.whl"], ["Darwin", "", "macosx_12_0_x86_64.whl"],
+   ["Darwin", "arm64", "macosx_12_0_arm64.whl"]].each do |machine|
+    ENV["FAKE_OS"] = machine[0]
+    ENV["FAKE_CPU"] = machine[1]
+    wheel = StaticToolchain.zig_wheel
+    assert wheel[0].start_with?("https://files.pythonhosted.org/packages/")
+    assert wheel[0].end_with?(machine[2])
+    assert_includes wheel[0], "ziglang-#{StaticToolchain::ZIG_VERSION}-"
+    refute wheel[1].match(/\A[0-9a-f]{64}\z/).nil?
+    sums << wheel[1]
   end
-  refute StaticToolchain.zig_sha256("x86_64-linux-musl") == StaticToolchain.zig_sha256("aarch64-linux-musl")
+  assert_equal 4, sums.uniq.size
 end
 
 test "the directory is named after the Spinel release and the digest of every pin" do
@@ -263,13 +305,13 @@ test "missing build tools are named before anything is downloaded" do
   ENV["PATH"] = "#{ROOT}/few"
   missing = StaticToolchain.missing_tools
   refute missing.include?("git")
-  ["make", "curl", "sha256sum", StaticToolchain::PERL_REQUIREMENT, StaticToolchain::UNZIP_REQUIREMENT].each do |name|
+  ["make", "curl", "sha256sum (or shasum)", StaticToolchain::PERL_REQUIREMENT, StaticToolchain::UNZIP_REQUIREMENT].each do |name|
     assert_includes missing, name
   end
   refute ensure_quietly
   ENV["PATH"] = ORIGINAL_PATH
   refute File.exist?("#{ROOT}/missing")
-  assert_includes printed, "error: cannot set up static builds: missing make, curl, sha256sum, perl "
+  assert_includes printed, "error: cannot set up static builds: missing make, curl, sha256sum (or shasum), perl "
   assert_equal "", calls
   assert StaticToolchain.tool_hints.size >= 1
 end
@@ -332,7 +374,7 @@ test "bin/cc runs zig for the target, with the words of a file first" do
   File.write(words, "set -- '-ffile-prefix-map=/a b=.' \"$@\"\n")
   assert system("#{StaticToolchain::WORDS_ENV}=#{words} #{cc} -c x.c")
   line = calls
-  assert line.start_with?("zig cc -target #{TARGET} #{StaticToolchain::CC_OPTIONS} ")
+  assert line.start_with?("zig cc -target #{TARGET} #{StaticToolchain.cc_options(TARGET)} ")
   assert line.end_with?(" -ffile-prefix-map=/a b=. -c x.c\n")
   clear_calls
   assert system("#{cc} -c x.c")
@@ -371,7 +413,7 @@ test "sources at another commit stop the install before anything is built, and l
   ENV["FAKE_REVISION"] = "unknown"
   clear_calls
   refute ensure_quietly
-  assert_includes printed, "error: --static needs the sources of the Spinel in use, and #{ROOT}/spinel/lib/spinel/spinel " \
+  assert_includes printed, "error: a static build needs the sources of the Spinel in use, and #{ROOT}/spinel/lib/spinel/spinel " \
                            "does not say which revision it was built from"
   assert_equal "", calls
   refute File.exist?(StaticToolchain.prefix(TARGET))
@@ -418,7 +460,7 @@ test "CYBERTRAIN_ZIG is used instead of the download, and only at the pinned ver
   File.write("#{ROOT}/own/lib/libc/musl/COPYRIGHT", "musl\n")
   ENV["CYBERTRAIN_ZIG"] = "#{ROOT}/own/zig"
   ENV["FAKE_ZIG_VERSION"] = "0.16.0"
-  assert_equal "CYBERTRAIN_ZIG=#{ROOT}/own/zig is zig 0.16.0; --static builds with zig #{StaticToolchain::ZIG_VERSION} " \
+  assert_equal "CYBERTRAIN_ZIG=#{ROOT}/own/zig is zig 0.16.0; static binaries are built with zig #{StaticToolchain::ZIG_VERSION} " \
                "(unset CYBERTRAIN_ZIG to let cybertrain download it)", StaticToolchain.given_zig_problem
   refute ensure_quietly
   assert_equal "", calls
@@ -426,7 +468,7 @@ test "CYBERTRAIN_ZIG is used instead of the download, and only at the pinned ver
   assert ensure_quietly
   refute calls.include?("curl ")
   assert_equal "own\n", File.read("#{StaticToolchain.prefix(TARGET)}/licenses/zig.txt")
-  # Unset again, the directory has no zig of its own.
+  # Unset again, there is none in the home.
   ENV["CYBERTRAIN_ZIG"] = ""
   refute StaticToolchain.complete?(TARGET)
   ENV["CYBERTRAIN_ZIG"] = "#{ROOT}/none"
@@ -442,8 +484,8 @@ test "an allocator in spin.toml is refused by name" do
   File.write("alloc/spin.toml", "[package]\nname = \"a\"\nallocator = \"system\"\n")
   assert_equal "", StaticBuild.problem("alloc")
   File.write("alloc/spin.toml", "[package]\nname = \"a\"\nallocator = \"jemalloc\" # faster\n\n[other]\nallocator = \"x\"\n")
-  assert_equal "--static cannot link allocator = \"jemalloc\" (spin.toml): a static binary holds no such library; " \
-               "comment the line out to build with --static", StaticBuild.problem("alloc")
+  assert_equal "a static binary cannot have allocator = \"jemalloc\" (spin.toml): it holds no such library; " \
+               "comment the line out to build with --static or --target", StaticBuild.problem("alloc")
 end
 
 test "a C extension among the packages and a require of ffi are refused, naming them" do
@@ -454,11 +496,11 @@ test "a C extension among the packages and a require of ffi are refused, naming 
   File.write("#{ROOT}/fw/lib.rb", "# require \"ffi\"\n")
   assert_equal "", StaticBuild.native_problem("#{ROOT}/native", "native")
   File.write("#{ROOT}/fw/lib.rb", "require \"ffi\"\n")
-  assert_equal "--static cannot link \"ffi\", which #{ROOT}/fw/lib.rb requires: it calls shared libraries " \
-               "opened at run time, and a static binary cannot open one",
+  assert_equal "a static binary cannot have \"ffi\", which #{ROOT}/fw/lib.rb requires: it calls shared libraries " \
+               "opened at run time",
                StaticBuild.native_problem("#{ROOT}/native", "native")
   File.delete("#{ROOT}/fw/lib.rb")
-  refused = "--static cannot link cybertrain (#{ROOT}/fw): it is a C extension, which a static binary has no runtime for"
+  refused = "a static binary cannot have cybertrain (#{ROOT}/fw): it is a C extension, which such a binary has no runtime for"
   mkdir_p("#{ROOT}/fw/ext/fast")
   File.write("#{ROOT}/fw/ext/fast/extconf.rb", "")
   assert_equal refused, StaticBuild.native_problem("#{ROOT}/native", "native")
@@ -472,12 +514,17 @@ end
 test "the binary is told that it is static, and the licenses of the libraries in it" do
   reset("home")
   mkdir_p("#{ROOT}/parts/cybertrain")
-  File.write("#{ROOT}/parts/cybertrain/static_parts.rb", StaticBuild.parts_source(StaticToolchain.prefix(TARGET)))
+  File.write("#{ROOT}/parts/cybertrain/static_parts.rb", StaticBuild.parts_source(StaticToolchain.prefix(TARGET), TARGET))
   File.write("#{ROOT}/parts/main.rb", "require \"cybertrain/static_parts\"\n" \
-                                      "print Cybertrain::StaticParts::LINKED, Cybertrain::StaticParts::NOTICES\n")
+                                      "print Cybertrain::StaticParts::LINKED, Cybertrain::StaticParts::OPENS_LIBRARIES, " \
+                                      "Cybertrain::StaticParts::NOTICES\n")
   assert system("ruby -I #{ROOT}/parts #{ROOT}/parts/main.rb > #{ROOT}/parts/out")
-  assert_equal "true== OpenSSL\n\nopenssl\n\n== zlib\n\nzlib\n\n== SQLite\n\nsqlite\n\n" \
+  assert_equal "truefalse== OpenSSL\n\nopenssl\n\n== zlib\n\nzlib\n\n== SQLite\n\nsqlite\n\n" \
                "== musl (the C library)\n\nmusl\n\n== zig (compiler-rt)\n\nzig\n\n", File.read("#{ROOT}/parts/out")
+  # On macOS the C library is the machine's, and a library can be opened.
+  macos = StaticBuild.parts_source(StaticToolchain.prefix(TARGET), "aarch64-macos")
+  assert_includes macos, "OPENS_LIBRARIES = true\n"
+  refute macos.include?("== musl")
 end
 
 test "source paths are mapped to the application, the packages and Spinel, the inner directory last" do
@@ -632,6 +679,68 @@ test "a binary that names an interpreter, or is no ELF file, is not shipped as s
   refute File.exist?("dist")
 end
 
+test "a program for macOS may load the system's libraries and no other" do
+  arm64 = "aarch64-macos"
+  libsystem = "/usr/lib/libSystem.B.dylib"
+  assert_equal "", StaticBuild.macho_problem(macho([libsystem]), arm64)
+  assert_equal "", StaticBuild.macho_problem(macho([libsystem, "/System/Library/Frameworks/Security.framework/Security"]), arm64)
+  assert_equal "it asks for /opt/homebrew/opt/openssl@3/lib/libssl.3.dylib",
+               StaticBuild.macho_problem(macho([libsystem, "/opt/homebrew/opt/openssl@3/lib/libssl.3.dylib"]), arm64)
+  assert_equal "it asks for @rpath/libz.dylib", StaticBuild.macho_problem(macho(["@rpath/libz.dylib"]), arm64)
+  assert_equal "it is for another CPU", StaticBuild.macho_problem(macho([libsystem]), "x86_64-macos")
+  assert_equal "its load commands cannot be read", StaticBuild.macho_problem(macho([libsystem]).byteslice(0, 60).to_s, arm64)
+  assert_equal "it is not a 64-bit Mach-O program", StaticBuild.macho_problem(File.binread("#{ROOT}/static.elf"), arm64)
+end
+
+test "--target= builds dist/NAME-OS-ARCH beside this machine's binary, with the one zig" do
+  reset("home")
+  target = "aarch64-linux-musl"
+  saved = hide_output
+  done = StaticToolchain.ensure!(target)
+  show_output(saved)
+  assert done
+  # The wheel is there already; what is compiled on the way runs here, the
+  # last check does not.
+  refute calls.include?("curl ")
+  into = StaticToolchain.prefix(target)
+  assert_includes File.read("#{into}/bin/cc"), "#{StaticToolchain.zig_dir}/zig}\" cc -target #{target} "
+  assert_includes File.read("#{into}/bin/build-cc"), " cc -target #{TARGET} "
+  assert StaticToolchain.probe_command(TARGET, "/s", "env").end_with?(" && ./probe")
+  assert StaticToolchain.probe_command(target, "/s", "env").end_with?(" -lpthread")
+
+  mkdir_p("dist")
+  File.write("dist/shop", "this machine's\n")
+  ENV["FAKE_BINARY"] = "arm64"
+  saved = hide_output
+  code = Cybertrain::CLI::Build.run(".", "shop", CliStaticRunner.new, true, target, "-linux-arm64")
+  show_output(saved)
+  assert_equal 0, code
+  assert_equal File.binread("#{ROOT}/arm64.elf"), File.binread("dist/shop-linux-arm64")
+  assert_equal "this machine's\n", File.read("dist/shop")
+  assert_includes printed, "dist/shop-linux-arm64 is static: it runs on Linux on arm64, whatever the distribution, " \
+                           "and needs no shared library\nrun:  copy dist/shop-linux-arm64 there && ./shop-linux-arm64 migrate"
+  # Another CPU's binary is not shipped under the target's name.
+  ENV["FAKE_BINARY"] = ""
+  saved = hide_output
+  code = Cybertrain::CLI::Build.run(".", "shop", CliStaticRunner.new, true, target, "-linux-arm64")
+  show_output(saved)
+  assert_equal 1, code
+  assert_includes printed, "error: build/static/#{target}/shop is not static: it is for another CPU"
+  assert_equal "dist/shop-macos-arm64 runs on macOS 13.0 or later on Apple silicon and needs no library besides the system's",
+               Cybertrain::CLI::Build.static_line("shop-macos-arm64", "aarch64-macos")
+end
+
+test "--target= takes one known name" do
+  assert_equal "", Cybertrain::CLI.build_target_name(["--static"])
+  assert_equal "macos-arm64", Cybertrain::CLI.build_target_name(["--static", "--target=macos-arm64"])
+  message = assert_raises("Cybertrain::CLI::InvalidArgument") { Cybertrain::CLI.build_target_name(["--target=windows-x86_64"]) }
+  assert_equal "no target 'windows-x86_64': --target=OS-ARCH is one of linux-x86_64, linux-arm64, macos-arm64, macos-x86_64", message
+  message = assert_raises("Cybertrain::CLI::InvalidArgument") do
+    Cybertrain::CLI.build_target_name(["--target=linux-arm64", "--target=macos-arm64"])
+  end
+  assert_includes message, "one --target= per build; "
+end
+
 test "a static build whose packages do not compile fails and does not ship the last binary" do
   reset("home")
   FileTree.remove("dist")
@@ -644,11 +753,12 @@ test "a static build whose packages do not compile fails and does not ship the l
   refute File.exist?("build/static/#{TARGET}/shop")
 end
 
-test "the command refuses --static before the toolchain on macOS, another CPU, an allocator or another zig" do
+test "the command refuses --static before the toolchain on another system or CPU, for an allocator or another zig" do
   reset("untouched")
   ENV["PATH"] = "#{FAKE}:#{ORIGINAL_PATH}"
-  ENV["FAKE_OS"] = "Darwin"
+  ENV["FAKE_OS"] = "FreeBSD"
   assert_equal 1, command_quietly(["build", "--static"])
+  assert_equal 1, command_quietly(["build", "--target=linux-arm64"])
   ENV["FAKE_OS"] = ""
   ENV["FAKE_CPU"] = "riscv64"
   assert_equal 1, command_quietly(["build", "--no-embed-public", "--static"])
@@ -657,10 +767,10 @@ test "the command refuses --static before the toolchain on macOS, another CPU, a
   File.write("spin.toml", "#{saved}allocator = \"jemalloc\"\n")
   assert_equal 1, command_quietly(["build", "--static"])
   File.write("spin.toml", saved)
-  assert printed.start_with?("error: --static cannot link allocator = \"jemalloc\"")
+  assert printed.start_with?("error: a static binary cannot have allocator = \"jemalloc\"")
   ENV["CYBERTRAIN_ZIG"] = "#{FAKE}/zigprog"
   ENV["FAKE_ZIG_VERSION"] = "0.14.1"
-  message = assert_raises("Cybertrain::CLI::InvalidArgument") { Cybertrain::CLI.static_target }
+  message = assert_raises("Cybertrain::CLI::InvalidArgument") { Cybertrain::CLI.static_target("") }
   assert_includes message, "zigprog is zig 0.14.1; "
   refute File.exist?("#{ROOT}/untouched")
   assert_equal "", calls
