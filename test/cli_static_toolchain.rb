@@ -792,7 +792,7 @@ test "--desktop hands out one file: the binary for Linux, an archive of NAME.app
   assert_equal MacSignature::RESOURCES, File.read("#{app}/_CodeSignature/CodeResources")
   listed = `tar -tvzf #{path}`
   assert listed.lines.all? { |line| line.include?(" 0/0 ") || line.include?(" 0      0 ") }, listed
-  refute system("#{DesktopBundle.archive_command("dist", "not there", "broken")} 2> /dev/null")
+  refute system("(#{DesktopBundle.archive_command("dist", "not there", "broken")}) 2> /dev/null")
   assert_equal [], Dir.children("dist").select { |entry| entry.start_with?(".") }
   assert_includes DesktopBundle.info_plist("a_b", "1"), "<string>local.a-b</string>"
 end
