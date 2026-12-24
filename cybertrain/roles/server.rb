@@ -8,6 +8,7 @@ require "cybertrain/http/server"
 require "cybertrain/feature"
 require "cybertrain/error_reporter"
 require "cybertrain/dev"
+require "cybertrain/roles/idle"
 
 module Cybertrain
   module Roles
@@ -47,6 +48,8 @@ module Cybertrain
         @rebuilder = nil
         @restart_requested = false
         @serving = false
+        @socket_fd = -1
+        @handler = nil
       end
 
       # The HTTP server, built on first use (Application#server).
@@ -56,16 +59,19 @@ module Cybertrain
         if built.nil?
           config = @config
           # Under `cybertrain server` in development: the supervisor's
-          # listener, inherited by number, instead of a bind.
-          listen_fd = Dev::Supervision.active?(config.env) ? Dev::Supervision.listen_fd : -1
-          built = Server.new(ContextHandler.new(front_app), host: config.host, port: config.port,
-                                                            max_body_bytes: config.max_body_bytes,
-                                                            body_timeout: config.body_timeout.to_f,
-                                                            max_connections: config.max_connections,
-                                                            http2: config.http2, max_streams: config.max_streams,
-                                                            reuse_port: reuse_port?,
-                                                            stream_write_timeout: config.stream_ping_interval,
-                                                            listen_fd: listen_fd, logger: Cybertrain.logger)
+          # listener, inherited by number, instead of a bind; elsewhere
+          # systemd's, when it passed one.
+          listen_fd = Dev::Supervision.active?(config.env) ? Dev::Supervision.listen_fd : @socket_fd
+          handler = ContextHandler.new(front_app)
+          @handler = handler
+          built = Server.new(handler, host: config.host, port: config.port,
+                                      max_body_bytes: config.max_body_bytes,
+                                      body_timeout: config.body_timeout.to_f,
+                                      max_connections: config.max_connections,
+                                      http2: config.http2, max_streams: config.max_streams,
+                                      reuse_port: reuse_port?,
+                                      stream_write_timeout: config.stream_ping_interval,
+                                      listen_fd: listen_fd, logger: Cybertrain.logger)
           @server = built
         end
         built
@@ -122,9 +128,11 @@ module Cybertrain
         # before the port is bound, not with an exception after the banner.
         service_problem = Features.server_problem(config)
         Roles.fail_boot(service_problem) unless service_problem.empty?
+        take_activated_socket
         busy = Runtime.enter_role("server")
         Roles.fail_boot(busy) unless busy.empty?
         srv = http_server
+        late_work = false
         begin
           # Before the listener (with cybertrain/streams, the stream
           # poller: its start position, MAX(id), must come before any
@@ -146,7 +154,7 @@ module Cybertrain
           if config.development? && !supervised
             serve_development(srv)
           else
-            serve_until_term(srv)
+            late_work = serve_until_term(srv)
           end
         ensure
           # Also when a start above raised (D66): each stop is a no-op for
@@ -161,6 +169,7 @@ module Cybertrain
           Cybertrain.error.drain_reports(2.0)
           Runtime.leave_role
         end
+        exit(IdleExit::LATE_WORK_STATUS) if late_work
         nil
       rescue PortInUse => e
         Roles.fail_boot(ServerRunner.port_message(e))
@@ -214,8 +223,44 @@ module Cybertrain
       # the process serves until TERM. The supervisor stops this process
       # with TERM as systemd does in production (the requests drain) and
       # starts the next one on the same listener.
+      #
+      # With Config#idle_exit it also ends when nobody uses it. Answers
+      # whether that end came with work left (IdleExit#late_work?).
+      # @return [Boolean]
       def serve_until_term(srv)
-        wait_for_stop(srv, trap_term(srv))
+        previous_term = trap_term(srv)
+        idle = idle_exit_for(srv)
+        idle.start_watching unless idle.nil?
+        wait_for_stop(srv, previous_term)
+        return false if idle.nil?
+
+        idle.stop_watching
+        idle.late_work?
+      end
+
+      # @return [IdleExit, nil] nil when Config#idle_exit is 0, and in
+      #   development, where nothing would start the server again
+      def idle_exit_for(srv)
+        handler = @handler
+        return nil if handler.nil? || @config.idle_exit == 0 || @config.development?
+
+        IdleExit.new(srv, handler, @config.idle_exit)
+      end
+
+      # The listener systemd started this process for (ActivatedSocket): its
+      # address replaces the configured one. Not in development, where the
+      # server replaces itself on a port it binds.
+      def take_activated_socket
+        return nil if @config.development? || !ActivatedSocket.given?
+
+        fd = ActivatedSocket::FIRST_FD
+        problem = ActivatedSocket.problem(fd)
+        Roles.fail_boot(problem) unless problem.empty?
+        @config.host = ActivatedSocket.host(fd)
+        @config.port = ActivatedSocket.port(fd)
+        @socket_fd = fd
+        ActivatedSocket.forget
+        nil
       end
 
       # Installs the TERM trap and answers the handler it replaced. Flags

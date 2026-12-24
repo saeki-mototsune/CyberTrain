@@ -30,10 +30,20 @@
 #                     macOS NAME.app is opened as the Finder opens it, on
 #                     Linux it also starts in debian:12-slim for a user who
 #                     has nothing
+#   systemd BINARY    one process per customer, as docs/guide/scaling.md sets
+#                     it up (docs/design.md D235): the unit files and commands
+#                     are taken from that page. Two customers with their own
+#                     data; a request starts the process, which ends unused
+#                     and starts again; requests that come as it ends or
+#                     while it is replaced are answered. It writes to
+#                     /etc/systemd/system, makes system users and needs sudo,
+#                     so it runs only in CI or with CROSS_E2E_SYSTEMD=1, on a
+#                     machine to throw away
 #
 # usage: script/cross-e2e build TARGET DIR [--desktop]
 #        script/cross-e2e run BINARY
 #        script/cross-e2e desktop FILE
+#        script/cross-e2e systemd BINARY
 #        CROSS_E2E_REGISTRY=mirror.gcr.io/library/ script/cross-e2e run BINARY
 #                  the prefix of the two images' names
 set -euo pipefail
@@ -43,7 +53,7 @@ set -euo pipefail
 e2e_init cross-e2e
 
 usage() {
-  echo "usage: script/cross-e2e build TARGET DIR [--desktop] | run BINARY | desktop FILE" >&2
+  echo "usage: script/cross-e2e build TARGET DIR [--desktop] | run BINARY | desktop FILE | systemd BINARY" >&2
   exit 2
 }
 
@@ -371,6 +381,132 @@ desktop_container() {
   CONTAINER=""
 }
 
+# `guide_block FIRST FILE`: the code block of the guide's page whose first
+# line is FIRST, into FILE.
+guide_block() {
+  awk -v first="$1" '
+    /^```/ { if (inside) { if (found) exit; inside = 0 } else { inside = 1; start = 1 }; next }
+    inside && start { found = ($0 == first); start = 0 }
+    inside && found { print }
+  ' "$ROOT/docs/guide/scaling.md" > "$2"
+  [ -s "$2" ] || fail "docs/guide/scaling.md has no block that begins with: $1"
+}
+
+# `status_of CUSTOMER_PORT [PATH]`: what a request is answered.
+status_of() {
+  curl -s -m 20 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1${2:-/}" || true
+}
+
+starts_of() {
+  sudo journalctl -u "blog@$1.service" -o cat --no-pager | grep -c "^=> Booting" || true
+}
+
+# `ends CUSTOMER`: waits until its process has ended by itself.
+ends() {
+  local waited=0
+  while systemctl is-active --quiet "blog@$1.service"; do
+    waited=$((waited + 1))
+    [ "$waited" -le 150 ] || fail "blog@$1 did not end"
+    sleep 0.1
+  done
+  expect_equal "how blog@$1 ended" success "$(systemctl show -p Result --value "blog@$1.service")"
+}
+
+systemd_failed() {
+  local status=$?
+  [ "$status" -eq 0 ] || sudo journalctl -u 'blog@*' -o cat --no-pager | tail -n 80 >&2 || true
+}
+
+systemd() {
+  local binary unit i before loop
+  [ -f "$1" ] || fail "no $1"
+  binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+  [ -n "${CI:-}${CROSS_E2E_SYSTEMD:-}" ] || fail "this changes the machine's systemd: set CROSS_E2E_SYSTEMD=1 on one to throw away"
+  [ "$(cat /proc/1/comm)" = systemd ] || fail "systemd does not run here"
+  [ ! -e /opt/blog ] || fail "/opt/blog is there already"
+  WORK=$(e2e_workdir systemd-e2e)
+  trap systemd_failed EXIT
+
+  step "the guide's unit files and two customers"
+  for unit in blog@.socket blog@.service blog@.timer; do
+    guide_block "# /etc/systemd/system/$unit" "$WORK/$unit"
+  done
+  guide_block "customer=acme" "$WORK/add-acme"
+  sed -i 's/^\(Environment=CYBERTRAIN_IDLE_EXIT=\).*/\12/' "$WORK/blog@.service"
+  grep -q '^Environment=CYBERTRAIN_IDLE_EXIT=2$' "$WORK/blog@.service" || fail "blog@.service sets no idle exit"
+  sed -e 's/^customer=.*/customer=globex/' -e 's/^port=.*/port=4002/' "$WORK/add-acme" > "$WORK/add-globex"
+  sudo install -D -m 755 "$binary" /opt/blog/blog
+  sudo install -m 644 "$WORK"/blog@.* /etc/systemd/system/
+  bash -euo pipefail "$WORK/add-acme"
+  bash -euo pipefail "$WORK/add-globex"
+  for unit in socket service timer; do
+    systemd-analyze verify "blog@acme.$unit" > "$WORK/verify" 2>&1 || { cat "$WORK/verify" >&2; fail "blog@.$unit"; }
+  done
+  expect_equal "processes before a request" "" "$(pgrep -x blog || true)"
+
+  step "a request starts the customer's own process, on its own data"
+  expect_equal "acme" 200 "$(status_of 4001)"
+  expect_equal "processes after acme's request" 1 "$(pgrep -x blog | wc -l)"
+  expect_equal "globex" 200 "$(status_of 4002)"
+  for unit in acme globex; do
+    pgrep -u "blog-$unit" -x blog > /dev/null || fail "no process of blog-$unit"
+    sudo test -f "/var/lib/blog/$unit/storage/production.sqlite3" || fail "no database of $unit"
+    if sudo -u blog-globex test -r /var/lib/blog/acme; then fail "globex reads acme's data"; fi
+  done
+
+  step "a command for one customer"
+  # shellcheck disable=SC2024 # the log is this user's
+  echo "correct horse battery" | sudo systemd-run --quiet --pipe --wait --uid=blog-acme \
+    -p WorkingDirectory=/var/lib/blog/acme -p EnvironmentFile=/etc/blog/acme.env \
+    /opt/blog/blog user ann@example.com > "$WORK/user" 2>&1 || { cat "$WORK/user" >&2; fail "blog user"; }
+
+  step "an open connection keeps the process; then it ends, and starts again"
+  exec 5<> /dev/tcp/127.0.0.1/4001
+  sleep 4
+  systemctl is-active --quiet blog@acme.service || fail "it ended with a connection open"
+  exec 5>&-
+  ends acme
+  ends globex
+  before=$(starts_of acme)
+  expect_equal "acme again" 200 "$(status_of 4001)"
+  expect_equal "starts" $((before + 1)) "$(starts_of acme)"
+  # Said at every start until there is an account.
+  expect_equal "starts of acme without an account" "$before" \
+    "$(sudo journalctl -u blog@acme.service -o cat --no-pager | grep -c 'no user exists yet')"
+
+  step "requests about as far apart as the idle time"
+  before=$(starts_of globex)
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    expect_equal "request $i" 200 "$(status_of 4002)"
+    sleep "2.$((RANDOM % 9))"
+  done
+  [ "$(starts_of globex)" -gt $((before + 1)) ] || fail "it never ended in between"
+
+  step "the binary is replaced and the running processes restarted under requests"
+  expect_equal "globex" 200 "$(status_of 4002)"
+  before=$(starts_of globex)
+  (for i in $(seq 200); do status_of 4001 /up; echo; done) > "$WORK/statuses" &
+  loop=$!
+  sleep 0.2
+  sudo install -m 755 "$binary" /opt/blog/blog
+  sudo systemctl try-restart 'blog@*.service'
+  # Without a request: a job that kept the old process goes on. systemctl
+  # returns before the new process has said so in the journal.
+  for i in $(seq 50); do
+    [ "$(starts_of globex)" -le "$before" ] || break
+    sleep 0.1
+  done
+  expect_equal "starts of globex" $((before + 1)) "$(starts_of globex)"
+  wait "$loop"
+  expect_equal "the answers meanwhile" "200 200" "$(sort "$WORK/statuses" | uniq -c | xargs)"
+
+  step "started without a request, as the timer does, it ends too"
+  ends acme
+  sudo systemctl start blog@acme.service
+  ends acme
+  step "PASS"
+}
+
 case "${1:-}" in
   build)
     case "$#:${4:-}" in 3: | 4:--desktop) ;; *) usage ;; esac
@@ -383,6 +519,10 @@ case "${1:-}" in
   run)
     [ "$#" -eq 2 ] || usage
     run "$2"
+    ;;
+  systemd)
+    [ "$#" -eq 2 ] || usage
+    systemd "$2"
     ;;
   *) usage ;;
 esac

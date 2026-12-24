@@ -100,6 +100,15 @@ module Cybertrain
       nil
     end
 
+    # What the subsystem still has to do, for the line that says why an
+    # unused server does not end (Config#idle_exit); "" when nothing would
+    # be left undone or cut off. Asked every few seconds while no
+    # connection is open.
+    # @return [String]
+    def feature_work_left
+      ""
+    end
+
     # Whether the subsystem has failed for good, so a role waiting for a
     # stop should end (Roles.wait_stop).
     # @return [Boolean]
@@ -371,6 +380,19 @@ module Cybertrain
         i += 1
       end
       nil
+    end
+
+    # The first feature's work left; "" when none has any.
+    # @return [String]
+    def self.work_left
+      i = 0
+      while i < ALL.size
+        work = ALL[ORDER[i]].feature_work_left
+        return work unless work.empty?
+
+        i += 1
+      end
+      ""
     end
 
     # @return [Boolean]

@@ -969,6 +969,17 @@ module Cybertrain
     # @api public
     attr_accessor :reuse_port
 
+    # Seconds after which a `server` process that nobody uses ends, `0`
+    # (never); from `CYBERTRAIN_IDLE_EXIT`. For a process that something
+    # starts again when a connection comes: a systemd `.socket` unit
+    # (docs/guide/scaling.md, "One process per customer"). Used means a
+    # connection is open, so an open page with a stream counts. It does not
+    # end while a job is queued or running, a scheduled task runs or a feed
+    # is open in this process. Ignored in development.
+    # @return [Integer]
+    # @api public
+    attr_accessor :idle_exit
+
     # Seconds the scheduler thread sleeps between ticks, `1`: a task runs
     # at most this late. At least 1.
     # @return [Integer]
@@ -1620,6 +1631,7 @@ module Cybertrain
       # The background thread (Scheduler, Job).
       @worker = Config.bool_from_env("CYBERTRAIN_WORKER", true)
       @reuse_port = Config.bool_from_env("CYBERTRAIN_REUSE_PORT", false)
+      @idle_exit = Config.env_int("CYBERTRAIN_IDLE_EXIT", 0)
       @scheduler_interval = 1
       @job_poll_interval = 1
       @job_max_attempts = 5

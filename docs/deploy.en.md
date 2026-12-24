@@ -1185,6 +1185,10 @@ What to keep in mind:
   instead; otherwise a process without the setting could boot on the address
   left over.
 
+To run the same binary once per customer, each with its own database and
+started only when a request comes, see [One process per
+customer](guide/scaling.md#one-process-per-customer).
+
 ### Splitting the roles (`worker` and `feeds`)
 
 The one binary runs in three roles. `./notes` (`server`) serves HTTP and, unless

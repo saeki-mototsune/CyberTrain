@@ -347,6 +347,17 @@ module Cybertrain
         Cast.int(rows[0]["n"])
       end
 
+      # Whether some job is queued, whenever it is due, or running in any
+      # process.
+      # @return [Boolean]
+      def self.any_unfinished?
+        ensure_installed
+        rows = DB.with do |c|
+          c.execute("SELECT id FROM cybertrain_jobs WHERE state IN ('queued', 'running') LIMIT 1", [])
+        end
+        !rows.empty?
+      end
+
       # What has reached its handler's limit, read on the claim's connection
       # inside its transaction from one count of the running rows per (kind,
       # concurrency_key). Returns the kinds limited without a key whose

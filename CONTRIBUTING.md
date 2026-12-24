@@ -522,7 +522,11 @@ which they source.
 (`script/cross-e2e build TARGET DIR`), and `cross-run` starts each binary on
 a runner of that system (`script/cross-e2e run BINARY`), macOS's included.
 They do the same for two `--desktop` builds, which `script/cross-e2e desktop FILE`
-starts as a new user would.
+starts as a new user would. `script/cross-e2e systemd BINARY` sets up two
+customers with the unit files and commands of `docs/guide/scaling.md` under the
+runner's systemd; it changes the machine, so elsewhere run it in a container
+with systemd (`CROSS_E2E_SYSTEMD=1`). CI does not run it for a change of the
+guide alone: run it yourself after one to those files and commands.
 
 Its `mysql-tests` jobs run the MySQL integration tests (`script/test-mysql`,
 [above](#the-mysql-tests)) against a MySQL server in a service container, and

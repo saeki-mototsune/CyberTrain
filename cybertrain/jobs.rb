@@ -123,6 +123,16 @@ module Cybertrain
       nil
     end
 
+    # A queued job counts whatever its run_at: nothing would start this
+    # process again at that time. With CYBERTRAIN_WORKER=0 neither runs
+    # here, and what is left is a worker process's.
+    def feature_work_left
+      return "a scheduled task is running" if Scheduler.task_running?
+      return "" unless Job.running?
+
+      Job.work_left
+    end
+
     # Only a running Scheduler can be stale; before its first tick
     # (last_tick 0, the moment after start) it is not.
     def health_problem(now, worker_stale, feeds, feed_stale)

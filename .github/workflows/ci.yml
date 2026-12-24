@@ -1007,7 +1007,8 @@ jobs:
           retention-days: 3
 
   # What cross-build made, started on its own system (script/cross-e2e run,
-  # and `desktop` for what a desktop build hands out):
+  # `desktop` for what a desktop build hands out, `systemd` for one process
+  # per customer under the runner's own systemd):
   # the job installs no Spinel. macos-15-intel is an Intel Mac, on the older
   # of the two macOS versions GitHub has for one.
   cross-run:
@@ -1015,7 +1016,7 @@ jobs:
     # Also when a leg of cross-build failed: the others' binaries still run,
     # and that leg's own run fails for want of its artifact.
     if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true' }}
-    name: cross-run (${{ matrix.kind }}${{ matrix.target }} from ${{ matrix.from }})
+    name: cross-run (${{ matrix.command && 'systemd ' }}${{ matrix.kind }}${{ matrix.target }} from ${{ matrix.from }})
     strategy:
       fail-fast: false
       matrix:
@@ -1028,6 +1029,7 @@ jobs:
           - { runner: macos-latest, target: macos-arm64, from: macos-latest }
           - { runner: ubuntu-26.04, target: linux-x86_64, from: ubuntu-26.04, kind: desktop- }
           - { runner: macos-latest, target: macos-arm64, from: ubuntu-26.04, kind: desktop- }
+          - { runner: ubuntu-26.04, target: linux-x86_64, from: ubuntu-26.04, command: systemd }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -1042,7 +1044,7 @@ jobs:
 
       - name: Run it
         env:
-          COMMAND: ${{ matrix.kind && 'desktop' || 'run' }}
+          COMMAND: ${{ matrix.command || (matrix.kind && 'desktop') || 'run' }}
         run: script/cross-e2e "$COMMAND" "$RUNNER_TEMP"/cross/blog-*
 
   # The one end-to-end leg on macOS: script/auth-e2e's sign-up variant, the

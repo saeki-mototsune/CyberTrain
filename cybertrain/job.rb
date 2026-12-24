@@ -579,6 +579,15 @@ module Cybertrain
       Store.running_count(kind)
     end
 
+    # What JobsFeature#feature_work_left says of the queue: "" when no job is queued
+    # or running. An unreadable queue may hold one.
+    # @return [String]
+    def self.work_left
+      Store.any_unfinished? ? "a job is queued or running" : ""
+    rescue StandardError => e
+      "the job queue cannot be read (#{e.class.name}: #{e.message})"
+    end
+
     # True when some handler has a concurrency limit (only then does the
     # claim count the running rows).
     def self.limits?

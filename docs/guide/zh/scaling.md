@@ -1,6 +1,6 @@
 ---
 description: "以多个进程运行 CyberTrain 应用：server、worker 和 feeds 角色，一个端口上的多个进程，MySQL 上的多台服务器。"
-source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
+source_sha256: f1bd47c7fdcb841bc53d959529fd48448abe28546d701c00b84dd0421932605f
 ---
 # 多个进程与服务器
 
@@ -32,6 +32,101 @@ source_sha256: 716de7aa2bc3653cc749a40bc044638af8154ff789f45fd3c10b0dd87c50b917
 - **`SPINEL_WORKERS` 保持为 1。** 请改为增加进程。
 
 systemd 单元见 [docs/deploy.en.md 的 “Running several processes”](../deploy.en.md#running-several-processes)，Kamal 角色见 [docs/deploy-kamal.md](../deploy-kamal.md)。
+
+## 每个客户一个进程
+
+提供给许多客户的应用可以让客户彼此隔离：同一个二进制文件，每个客户一个进程，各有自己的数据库、密钥、端口和系统用户。这些进程大部分时间无事可做。因此由 systemd 持有端口，在请求到来时启动进程；一段时间无人使用后，进程自行结束（`CYBERTRAIN_IDLE_EXIT`）。
+
+在数据库几乎为空的 `examples/blog` 上，发给已停止进程的第一个请求约 40 ms 得到响应。同时运行一百个进程时，每个约占 8 MB 内存，结束后不占内存。
+
+下面的文件用于 `blog`，它由 `cybertrain build --static` 构建，并复制到 `/opt/blog/blog`：
+
+```ini
+# /etc/systemd/system/blog@.socket
+[Unit]
+Description=the port of blog for %i
+
+[Install]
+WantedBy=sockets.target
+```
+
+```ini
+# /etc/systemd/system/blog@.service
+[Unit]
+Description=blog for %i
+Requires=blog@%i.socket
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=blog-%i
+StateDirectory=blog/%i
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/blog/%i
+EnvironmentFile=/etc/blog/%i.env
+Environment=CYBERTRAIN_IDLE_EXIT=300
+Environment=CYBERTRAIN_TRUSTED_PROXY=1
+ExecStartPre=/opt/blog/blog migrate
+ExecStart=/opt/blog/blog
+Restart=on-failure
+RestartSec=2
+TimeoutStartSec=infinity
+TimeoutStopSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+```
+
+新客户需要一个系统用户、一个密钥和一个端口：
+
+```sh
+customer=acme
+port=4001
+sudo useradd --system --shell /usr/sbin/nologin "blog-$customer"
+sudo install -d -m 700 /etc/blog
+echo "CYBERTRAIN_SECRET_KEY_BASE=$(openssl rand -hex 64)" | sudo install -m 600 /dev/stdin "/etc/blog/$customer.env"
+sudo mkdir -p "/etc/systemd/system/blog@$customer.socket.d"
+printf '[Socket]\nListenStream=127.0.0.1:%s\n' "$port" | sudo tee "/etc/systemd/system/blog@$customer.socket.d/port.conf" > /dev/null
+sudo systemctl daemon-reload
+sudo systemctl enable --now "blog@$customer.socket"
+```
+
+代理把每个客户的主机名转发到该端口，在 Caddy 中是 `acme.example.com { reverse_proxy 127.0.0.1:4001 }`。单元信任代理传来的地址和协议（`CYBERTRAIN_TRUSTED_PROXY`）；该客户的其他设置，例如邮件链接使用的地址，写在 `/etc/blog/acme.env` 中。第一次启动会创建 `/var/lib/blog/acme`；针对某个客户的命令以该客户的用户身份在那里运行：
+
+```sh
+sudo systemctl start blog@acme
+sudo systemd-run --pty --uid=blog-acme -p WorkingDirectory=/var/lib/blog/acme \
+  -p EnvironmentFile=/etc/blog/acme.env /opt/blog/blog user ann@example.com
+```
+
+<!-- list: points -->
+- **怎样算在使用。** 有打开的连接就算，所以正在接收流的页面会让进程保持运行。代理在请求之后仍保持连接，服务器会在 15 秒后关闭它；时间从那时算起。每分钟查询一次的健康检查或监控会让所有进程一直运行。
+- **作业。** 有排队或正在运行的作业时，进程不会结束，下周才到期的作业也一样，因为到时没有什么会启动它。失败后等待下次重试的作业也算在内。
+- **定时任务**在进程停止期间不运行。过期的 `every` 任务在下次启动时运行，`cron` 任务只有带 `catch_up: true` 时才会补上。如果没有访客时也必须运行，请加上下面的定时器（`sudo systemctl enable --now blog@acme.timer`）。
+- **WebSocket 数据订阅**永不结束，所以运行它们的进程也不会结束。
+- **更新。** 替换二进制文件，并如下所示重启正在运行的进程。期间到来的请求会等待，让进程保持运行的作业会在新进程中继续。已停止的客户，其数据库在进程下次启动时迁移；请先备份数据库。
+- **服务器重启之后**只有端口是打开的：排队的作业和数据订阅要等到有请求，或等到定时器触发；定时器在开机后也会触发。
+- **启动失败**时，每 2 秒重试一次，直到成功，访客放弃之后也是如此；原因见 `journalctl -u blog@acme`。用 `sudo systemctl stop blog@acme.socket blog@acme.service` 停止重试。
+
+```ini
+# /etc/systemd/system/blog@.timer
+[Unit]
+Description=start blog for %i once a day and after a boot
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*-*-* 04:05:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo install -m 755 blog /opt/blog/blog
+sudo systemctl try-restart 'blog@*.service'
+```
 
 ## MySQL 上的多台服务器
 
