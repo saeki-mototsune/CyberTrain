@@ -49,6 +49,8 @@ on:
       - "cybertrain/test/args.rb"
       - "cybertrain/ident.rb"
       - "cybertrain/crypto.rb"
+      - "cybertrain/licenses.rb"
+      - "cybertrain/static_parts.rb"
       - "cybertrain/generator/inflector.rb"
       - "cybertrain/generator/dialect.rb"
       # The CRuby preview, which the image warms (the shim's libraries in

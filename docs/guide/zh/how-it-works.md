@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: c2d88748bcee96d7d386fc5cf252589f1c35fe532440d310195aceaee1d89c11
+source_sha256: a042036a3721974f6b1dc28f44ba75663b25548221f37ba7c23fea650f7dd540
 ---
 # 工作原理
 
@@ -134,7 +134,27 @@ gen 把 `bin/<app>.rb` 当作文本读取，只看其中字面写出的 `require
 - 在开发（和测试）模式下，引擎从磁盘读取 `app/views/`，并且在开发模式下，模板改动后会重新解析，所以修改视图无需重新构建。
 - `cybertrain build` 会运行 `./build/bin/gen --embed-views --embed-public`，为那一次 `spin build` 把每个模板的源代码作为字符串表写入 `gen/views.rb`，然后再次运行 `./build/bin/gen`，恢复已提交的空表（只有当 gen 的某个源文件变了时，才会先用 `SPIN_DEBUG=1 spin build gen` 构建 gen；`gen/views.rb` 不是它的源文件）。
 - 生产环境的二进制文件只渲染这张表（每个模板解析一次），表为空时拒绝启动（`error: views are not embedded in this binary`）。
-- `--embed-public` 以同样的方式把 `public/` 的文件写入 `gen/public.rb`。二进制文件先从这张表提供文件，表中没有的再从磁盘上的 `public/` 提供，所以在装有它所链接的共享库的机器上，只需部署这一个二进制文件。修改已嵌入文件在磁盘上的副本，在下次构建之前不会有任何效果。`public/` 中指向目录的符号链接不会被嵌入：构建会为它输出一行 `skipped`，其中的文件只从磁盘提供。`cybertrain build --no-embed-public` 把整个 `public/` 留在磁盘上。
+- `--embed-public` 以同样的方式把 `public/` 的文件写入 `gen/public.rb`。二进制文件先从这张表提供文件，表中没有的再从磁盘上的 `public/` 提供，所以在装有它所链接的共享库的机器上，只需部署这一个二进制文件（[静态二进制文件](#static-binaries)则不需要任何共享库）。修改已嵌入文件在磁盘上的副本，在下次构建之前不会有任何效果。`public/` 中指向目录的符号链接不会被嵌入：构建会为它输出一行 `skipped`，其中的文件只从磁盘提供。`cybertrain build --no-embed-public` 把整个 `public/` 留在磁盘上。
+
+## 静态二进制文件
+
+普通的 `cybertrain build` 构建出的二进制文件使用运行它的机器上的 SQLite、OpenSSL、zlib 和 C 库。加上 `--static` 后，这些库都包含在二进制文件里，不再需要任何共享库：
+
+```shell 终端 — Linux 上，在应用目录中
+cybertrain build --static
+```
+
+- **运行环境：** 可在与构建机器 CPU 相同的 Linux 上运行，不限发行版。在 x86_64 上，已经在 Ubuntu 24.04、Debian 12 和 Alpine 3.20 镜像，以及不含其他任何内容的镜像中运行过。该命令也接受 aarch64，但尚未尝试过 aarch64 构建。不能在 macOS 上构建。
+- **安全修复：** 服务器的发行版安装的 OpenSSL 或 SQLite 修复不会进入静态二进制文件。只有使用固定了修复版本的 CyberTrain 发布版本重新构建，修复才能到达服务器。普通构建则只需更新服务器上的软件包。
+- **首次构建**会下载 C 编译器和各个库的源码，并在 `~/.cybertrain/static` 下构建，需要几分钟，还需要 `git`、`make`、`curl`、`perl` 和 `unzip`。固定了其他版本的 CyberTrain 发布版本会另外安装一份，并列出旧的副本，旧副本可以删除。
+- **CA 证书**仍然来自所在的机器，用于访问 `https` URL、发送邮件以及其他对外的 TLS 连接。二进制文件会在各 Linux 发行版存放证书的位置查找。如果镜像中没有证书，请安装 `ca-certificates`，或用 `SSL_CERT_FILE` 指定一个证书文件。
+- **时区：** 使用 UTC 以外的时区时，仍然需要机器上的时区文件 `/usr/share/zoneinfo`（`tzdata` 软件包）。
+- **图片变体**无法使用，因为静态二进制文件不能加载 libvips。处理变体会抛出 `Cybertrain::Storage::Error`。
+- **内存分配：** 当多个线程同时大量分配内存时，比普通构建慢。小型应用的页面则几乎同样快，而且占用的内存更少。
+- **主机名和用户**只在 `/etc/hosts`、`/etc/resolv.conf` 中的 DNS 服务器和 `/etc/passwd` 中查找。二进制文件不读取 `/etc/nsswitch.conf`，因此找不到来自 mDNS 的名称（`.local`）或来自 LDAP 的用户。
+- **构建前就会拒绝的应用：** `spin.toml` 中有 `allocator = "jemalloc"` 的应用、使用 C 扩展包的应用，以及使用 `require "ffi"` 的应用。
+
+`./<app> licenses` 会打印二进制文件所含软件的许可证。把二进制文件交给他人时，必须附上这些许可证。您自己添加的包的许可证不在其中。
 
 ## HTTP 服务器
 

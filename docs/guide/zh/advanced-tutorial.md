@@ -1,5 +1,5 @@
 ---
-source_sha256: 6a3fdca82054a7e25387764a512c9f52cc45568501b722e7a285b0e0cf0b997c
+source_sha256: 63a7ae7110b4162c7d0370d58bf97c2f5298b5b9b7b941a9d237eee85c68c5c9
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -573,7 +573,7 @@ cybertrain build
   <li><code>dist/tmp/</code><span>创建时为空（重新构建永远不会清空它）</span></li>
 </ul>
 
-把 `dist/`（或者只把 `dist/blog`）复制到操作系统和 CPU 都相同、并且装有该二进制文件所链接的共享库（SQLite、OpenSSL 3、zlib）的机器上，然后在那里运行。构建出的二进制文件默认使用生产环境（可用 `CYBERTRAIN_ENV` 覆盖）。设置 `CYBERTRAIN_SECRET_KEY_BASE`（`cybertrain secret` 也能打印一个）；示例如下：
+把 `dist/`（或者只把 `dist/blog`）复制到操作系统和 CPU 都相同、并且装有该二进制文件所链接的共享库（SQLite、OpenSSL 3、zlib）的机器上，然后在那里运行。在 Linux 上用 `cybertrain build --static` 构建的二进制文件不需要这些库，也不限发行版（[静态二进制文件](how-it-works.md#static-binaries)）。构建出的二进制文件默认使用生产环境（可用 `CYBERTRAIN_ENV` 覆盖）。设置 `CYBERTRAIN_SECRET_KEY_BASE`（`cybertrain secret` 也能打印一个）；示例如下：
 
 ```shell 终端 — 生产主机
 cd dist

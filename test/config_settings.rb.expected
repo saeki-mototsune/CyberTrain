@@ -40,6 +40,7 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 
 Settings (environment variables):

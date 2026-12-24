@@ -286,7 +286,7 @@ test "dbconsole's CA for ssl_mode=verify: SSL_CERT_FILE and SSL_CERT_DIR, else t
   # Neither: the first system bundle there is (this machine's), or a refusal
   # that says what to set.
   found = Array.new(0) { "" }
-  CLI::CA_BUNDLES.each { |path| found << path if File.file?(path) }
+  Cybertrain::StaticBinary::CA_BUNDLES.each { |path| found << path if File.file?(path) }
   if found.empty?
     message = assert_raises("Cybertrain::DB::Error") { CLI.console_ca_args("", "") }
     assert message.end_with?(": set SSL_CERT_FILE (or SSL_CERT_DIR)"), message

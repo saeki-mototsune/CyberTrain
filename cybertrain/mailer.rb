@@ -35,6 +35,7 @@ require "cybertrain/clock"
 require "cybertrain/config"
 require "cybertrain/crypto"
 require "cybertrain/net/socket"
+require "cybertrain/static_binary"
 require "net/smtp"
 
 module Cybertrain
@@ -535,7 +536,8 @@ module Cybertrain
       rescue ::Net::OpenTimeout
         timer.timed_out!("the TLS handshake", client.mail_wait)
       rescue OpenSSL::SSL::SSLError => e
-        raise TLSError, "#{label}: TLS handshake failed: #{Mailer.printable(e.message, MAX_REPLY_SHOWN)}"
+        reason = StaticBinary.tls_failure(Mailer.printable(e.message, MAX_REPLY_SHOWN))
+        raise TLSError, "#{label}: TLS handshake failed: #{reason}"
       rescue Errno::ECONNRESET, Errno::EPIPE
         raise ConnectError, "#{label}: connection reset during #{client.mail_step}"
       rescue EOFError, IOError

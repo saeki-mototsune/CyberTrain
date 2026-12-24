@@ -133,9 +133,30 @@
 #   true   test/fixtures/auth_04_app/**, test/fixtures/test_app/**,
 #          test/fixtures/test_app_extra/**, test/fixtures/test_app.expected/**
 #   true   script/auth-e2e, script/generators-e2e, script/test-command-e2e,
+#          script/static-e2e,
 #          script/e2e-legs, script/e2e.d/**, .github/workflows/ci.yml,
 #          script/ci-changes
 #   true   everything else `framework` says true for
+#
+# e2e_static (the leg `static` of the `e2e` job, which is left out of its
+# matrix otherwise: it builds OpenSSL and SQLite before the application)
+# narrows a pull request only, as e2e does: it is true on every other event
+# and with the label `ci:e2e`. The leg runs when both are true.
+#
+#   true   cybertrain/cli/static_*.rb, cybertrain/cli/build.rb,
+#          cybertrain/cli/toolchain.rb, cybertrain/cli/tool_binary.rb,
+#          cybertrain/static_*.rb, cybertrain/licenses.rb,
+#          cybertrain/main.rb, cybertrain/net/**, cybertrain/http_client.rb,
+#          the pins (cybertrain/version.rb, spin.toml, spin.lock,
+#          .github/actions/setup-spinel/**), the receiver its requests go
+#          to (cybertrain/test/tls.rb, http_receiver.rb, receiver.rb),
+#          script/static-e2e, script/e2e-legs, script/e2e.d/lib.sh,
+#          script/e2e.d/https_receiver.rb, ci.yml, script/ci-changes
+#          what else decides what is linked: cybertrain/db/mysql/connection.rb,
+#          cybertrain.gemspec, and every file of cybertrain/ that declares
+#          FFI or inline C (ffi_lib, ffi_source, ffi_func...), which is read
+#          from the checkout (links_native), but cybertrain/preview/**
+#   false  everything else
 #
 # One path that says true is enough. A path this file does not know says
 # true, and so does one git printed quoted (an unusual character in the
@@ -148,6 +169,18 @@
 #        script/ci-changes --self-test    check the rule against known cases
 #        script/ci-changes --macos-tests  the test/*.rb the macos rule names, one a line
 
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+
+# Whether the framework file PATH, as it is in the checkout, declares native
+# functions, a library or C of its own.
+links_native() {
+  case "$1" in
+    cybertrain/preview/* | cybertrain/preview.rb) return 1 ;;
+    cybertrain/*.rb) grep -qE '^[[:space:]]*ffi_[a-z_]+([[:space:](]|$)' "$ROOT/$1" 2> /dev/null ;;
+    *) return 1 ;;
+  esac
+}
+
 decide() {
   framework=false
   cruby=false
@@ -155,6 +188,7 @@ decide() {
   macos=false
   setup_action=false
   legs=false
+  static=false
   while IFS= read -r path; do
     case "$path" in
       cybertrain/* | cybertrain.rb | test/* | spin.toml | spin.lock | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/preview-parity | script/test-cruby | .github/workflows/ci.yml | script/ci-changes | .github/actions/setup-cybertrain/* | \"*) cruby=true ;;
@@ -182,10 +216,20 @@ decide() {
         cybertrain.gemspec | .github/workflows/ci.yml | script/ci-changes | \"*) setup_action=true ;;
     esac
     case "$path" in
+      cybertrain/cli/static_*.rb | cybertrain/cli/build.rb | cybertrain/cli/toolchain.rb | cybertrain/cli/tool_binary.rb | \
+        cybertrain/static_*.rb | cybertrain/licenses.rb | cybertrain/main.rb | cybertrain/net/* | cybertrain/http_client.rb | \
+        cybertrain/version.rb | spin.toml | spin.lock | cybertrain/test/tls.rb | cybertrain/test/http_receiver.rb | \
+        cybertrain/test/receiver.rb | cybertrain/db/mysql/connection.rb | cybertrain.gemspec | \
+        cybertrain/db/sqlite_ffi.rb | cybertrain/storage/vips.rb | script/static-e2e | script/e2e-legs | script/e2e.d/lib.sh | \
+        script/e2e.d/https_receiver.rb | .github/actions/setup-spinel/* | .github/workflows/ci.yml | script/ci-changes | \
+        \"*) static=true ;;
+      *) if links_native "$path"; then static=true; fi ;;
+    esac
+    case "$path" in
       "") ;;
       docs/api/* | script/api-docs | .yardopts) ;;
       *.rbs) legs=true ;;
-      .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
+      .github/workflows/ci.yml | script/ci-changes | script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb) legs=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
         .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
@@ -202,7 +246,7 @@ decide() {
       docs/api/* | script/api-docs | .yardopts) ;;
       *.rbs) framework=true ;;
       .github/workflows/ci.yml | script/test-shard | script/test-binaries | script/test-bundle | script/ci-changes | \
-        script/auth-e2e | script/test-command-e2e | script/generators-e2e | \
+        script/auth-e2e | script/test-command-e2e | script/generators-e2e | script/static-e2e | \
         script/e2e-legs | script/e2e.d/* | script/spinel_http_path.rb | script/spinel_mysql_path.rb | script/spin_package_path.rb | script/test-mysql) framework=true ;;
       site/* | *.md | script/* | .githooks/* | .github/workflows/* | .gitignore | .editorconfig | .devcontainer/* | \
         .claude/* | bench/* | spikes/* | playground/* | .github/ISSUE_TEMPLATE/* | .github/rulesets/* | .github/codeql/* | \
@@ -216,6 +260,7 @@ decide() {
   echo "macos=$macos"
   echo "setup_action=$setup_action"
   echo "e2e=$legs"
+  echo "e2e_static=$static"
 }
 
 # The test programs (test/*.rb, sorted in the C locale as script/test-shard
@@ -248,6 +293,7 @@ expect_e2e() { expect_key preview_e2e "$@"; }
 expect_macos() { expect_key macos "$@"; }
 expect_setup() { expect_key setup_action "$@"; }
 expect_legs() { expect_key e2e "$@"; }
+expect_static() { expect_key e2e_static "$@"; }
 
 if [ "${1:-}" = "--self-test" ]; then
   failed=0
@@ -279,6 +325,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect true script/auth-e2e
   expect true script/test-command-e2e
   expect true script/generators-e2e
+  expect true script/static-e2e
   expect true script/e2e-legs
   expect true script/e2e.d/lib.sh
   expect true script/e2e.d/smtp_receiver.rb
@@ -420,6 +467,7 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs true script/auth-e2e
   expect_legs true script/generators-e2e
   expect_legs true script/test-command-e2e
+  expect_legs true script/static-e2e
   expect_legs true script/e2e-legs
   expect_legs true script/e2e.d/lib.sh
   expect_legs true script/e2e.d/smtp_receiver.rb
@@ -444,6 +492,41 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_legs false script/test-shard script/test-binaries script/preview-e2e script/preview-parity script/test-cruby
   expect_legs false docs/api/README.md script/api-docs .yardopts script/gate .githooks/pre-commit .github/workflows/pages.yml
   expect_legs false .gitignore .editorconfig .devcontainer/devcontainer.json
+  # The static leg: the static build and what differs in its binary.
+  expect_static true cybertrain/cli/static_build.rb
+  expect_static true cybertrain/cli/static_toolchain.rb
+  expect_static true cybertrain/cli/build.rb
+  expect_static true cybertrain/static_binary.rb
+  expect_static true cybertrain/licenses.rb
+  expect_static true cybertrain/net/tls.rb
+  expect_static true cybertrain/version.rb
+  expect_static true spin.lock
+  expect_static true script/static-e2e
+  expect_static true script/e2e.d/https_receiver.rb
+  expect_static true .github/workflows/ci.yml
+  expect_static true '"cybertrain/caf\303\251.rb"'
+  expect_static true cybertrain/router.rb cybertrain/cli/static_build.rb
+  expect_static true cybertrain/db/sqlite_ffi.rb
+  expect_static true cybertrain/storage/vips.rb
+  expect_static true cybertrain/dev/reexec.rb
+  expect_static true cybertrain/db/mysql/connection.rb
+  expect_static true cybertrain.gemspec
+  expect_static false cybertrain/router.rb cybertrain/cli/authentication.rb
+  # A file that begins to use FFI or inline C is one without a list to update;
+  # a comment that names them is not, nor the CRuby preview's stand-in.
+  tree=$(mktemp -d)
+  mkdir -p "$tree/cybertrain/preview"
+  printf 'module Image\n  ffi_lib "png"\nend\n' > "$tree/cybertrain/image.rb"
+  printf 'module Image\n  # ffi_lib is not used here\nend\n' > "$tree/cybertrain/plain.rb"
+  printf 'module Preview\n  ffi_lib "png"\nend\n' > "$tree/cybertrain/preview/image.rb"
+  checkout=$ROOT
+  ROOT=$tree
+  expect_static true cybertrain/image.rb
+  expect_static false cybertrain/plain.rb cybertrain/preview/image.rb cybertrain/removed.rb
+  ROOT=$checkout
+  rm -r "$tree"
+  expect_static false script/auth-e2e script/e2e.d/auth_served.sh examples/blog/app/models/article.rb
+  expect_static false test/cli_static_toolchain.rb docs/design.md
   if [ "$failed" = 0 ]; then echo "script/ci-changes: self-test passed"; fi
   exit "$failed"
 fi

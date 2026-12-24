@@ -3,6 +3,7 @@ require "cybertrain/db/base"
 require "cybertrain/db/cli"
 require "spinel-mysql"
 require "cybertrain/config"
+require "cybertrain/static_binary"
 
 module Cybertrain
   module DB
@@ -286,19 +287,13 @@ module Cybertrain
         args
       end
 
-      # The system CA bundles looked for when neither SSL_CERT_FILE nor
-      # SSL_CERT_DIR is set, in this order: Debian and Ubuntu, Fedora and
-      # RHEL, openSUSE, macOS / Alpine / the BSDs.
-      CA_BUNDLES = ["/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt",
-                    "/etc/ssl/ca-bundle.pem", "/etc/ssl/cert.pem"].freeze
-
       # The CA the mysql client verifies the server with, which it needs for
       # VERIFY_IDENTITY ("CA certificate is required if ssl-mode is VERIFY_CA
       # or VERIFY_IDENTITY": it has no default store). The same trust as the
       # framework's own connection, which uses OpenSSL's default store with
       # SSL_CERT_FILE / SSL_CERT_DIR over it (cybertrain/net/tls.rb):
       # --ssl-ca=`file` and --ssl-capath=`dir` for the ones set; with
-      # neither, --ssl-ca= the first of CA_BUNDLES that exists (where the
+      # neither, --ssl-ca= the first of StaticBinary::CA_BUNDLES that exists (where the
       # system's OpenSSL keeps its default store). With none of them a
       # DB::Error says to set SSL_CERT_FILE, rather than a client that
       # fails to connect.
@@ -312,17 +307,13 @@ module Cybertrain
         args << "--ssl-capath=#{dir}" unless dir.empty?
         return args unless args.empty?
 
-        i = 0
-        while i < CA_BUNDLES.size
-          bundle = CA_BUNDLES[i]
-          if File.file?(bundle)
-            args << "--ssl-ca=#{bundle}"
-            return args
-          end
-          i += 1
+        bundle = StaticBinary.first_bundle(StaticBinary::CA_BUNDLES)
+        unless bundle.empty?
+          args << "--ssl-ca=#{bundle}"
+          return args
         end
         raise Error, "ssl_mode=verify needs the CA the server's certificate is checked against, and this system has none " \
-                     "of #{CA_BUNDLES.join(", ")}: set SSL_CERT_FILE (or SSL_CERT_DIR)"
+                     "of #{StaticBinary::CA_BUNDLES.join(", ")}: set SSL_CERT_FILE (or SSL_CERT_DIR)"
       end
 
       # MYSQL_PWD, the password the client reads from its environment, when

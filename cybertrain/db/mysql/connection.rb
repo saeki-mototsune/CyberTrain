@@ -25,6 +25,7 @@ require "cybertrain/cast"
 require "cybertrain/db/blob"
 require "cybertrain/db/error"
 require "cybertrain/trace_sink"
+require "cybertrain/static_binary"
 require "spinel-mysql"
 
 module Cybertrain
@@ -471,9 +472,9 @@ module Cybertrain
         rescue SpinelMysql::LockTimeout => x
           raise Cybertrain::DB::LockTimeout, x.message
         rescue SpinelMysql::ConnectionLost => x
-          raise Cybertrain::DB::ConnectionLost, x.message
+          raise Cybertrain::DB::ConnectionLost, StaticBinary.tls_failure(x.message)
         rescue SpinelMysql::Error => x
-          raise Cybertrain::DB::Error, x.message
+          raise Cybertrain::DB::Error, StaticBinary.tls_failure(x.message)
         end
         nil
       end

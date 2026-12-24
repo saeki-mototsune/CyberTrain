@@ -18,6 +18,7 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 ok   help lists neither worker, jobs nor feeds
 Unknown command 'nosuch'
@@ -29,6 +30,7 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 ok   an unknown word is still unknown
 ok   the core links no error sender

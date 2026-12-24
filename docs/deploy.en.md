@@ -386,6 +386,32 @@ To keep `public/` out of the binary, when it holds many large files for
 instance, build with `cybertrain build --no-embed-public`. `dist/public/` is
 then required.
 
+On Linux, `cybertrain build --static` makes a `dist/notes` that needs none of
+the shared libraries above: SQLite, OpenSSL, zlib and the C library are inside
+it. It runs on any distribution, on the CPU of the machine that built it.
+Know the following before you use it (details:
+[Static binaries](guide/how-it-works.md#static-binaries)):
+
+- Updating the server's packages does not update the OpenSSL and SQLite inside
+  the binary. Their security fixes reach the server only when you build again
+  with a CyberTrain release that has the fixed versions, and deploy.
+- CA certificates are still read from the server (`ca-certificates`), and time
+  zones other than UTC still need `tzdata`.
+- Image variants do not work, because the binary cannot load libvips.
+- It is slower than an ordinary build where several threads allocate a lot of
+  memory at once. A page of a small app is served nearly as fast, in less
+  memory.
+- It looks host names up only in `/etc/hosts` and the DNS servers of
+  `/etc/resolv.conf`, and users only in `/etc/passwd`. Names from mDNS
+  (`.local`) and users from LDAP are not found.
+- It cannot be used with `allocator = "jemalloc"`, nor built on macOS.
+- It has been run on x86_64. An aarch64 build has not been tried yet.
+- The first build downloads a C compiler and the libraries' sources and takes
+  several minutes more. It also needs `perl` and `unzip`.
+
+`./notes licenses` prints the licenses of the software in the binary. Include
+them when you give the binary to others.
+
 ---
 
 ## Part 3: Prepare the server
