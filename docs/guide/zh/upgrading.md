@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 15b05cbf34b67247c642fc4da546dccf1976b24f7522216edbe827e887173e68
+source_sha256: 607dce73d6d00a0e98dea073856df799647d9edb07e06528d7c33a180bf804fa
 ---
 # 升级
 
@@ -184,7 +184,7 @@ cybertrain build
 - 如果部署在构建之后覆盖 `dist/public/` 中的文件（`robots.txt`、`404.html`），并由应用来提供它，这样做不再有效：请在构建之前把文件放进 `public/`，或者用 `cybertrain build --no-embed-public` 构建，它和以前一样不把这些文件放进二进制文件。以构建时不存在的名称添加的文件会从磁盘提供，Kamal 的 `asset_path` 也照旧有效。
 - `public/` 中指向目录的符号链接不会被嵌入。构建会输出 `skipped public/<name>: a symlink to a directory`；这时请把 `dist/public/` 放在二进制文件旁边。
 - `cybertrain build` 会拒绝它不认识的参数；以前则忽略它们。
-- 新增 `cybertrain build --static`：在 Linux 上构建不需要任何共享库的二进制文件（[静态二进制文件](how-it-works.md#static-binaries)）。普通构建链接的库与以前相同。
+- 新增 `cybertrain build --static`：构建不需要任何共享库的二进制文件（[静态二进制文件](how-it-works.md#static-binaries)）。同时新增 `cybertrain build --target=OS-ARCH`，为其他系统（x86_64 或 arm64 上的 Linux 和 macOS）构建这样的文件（[为其他系统构建](how-it-works.md#building-for-another-system)）。普通构建链接的库与以前相同。
 - 新增 `./<app> licenses`，打印二进制文件所含软件的许可证。如果您自己定义了名为 `licenses` 的顶层任务，`spin run gen` 现在会拒绝它：请改名，或把它放进命名空间。
 
 ## 从 0.6.0 到 0.6.1

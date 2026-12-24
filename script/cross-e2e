@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+# `cybertrain build --target=OS-ARCH` end to end, in two halves for two
+# machines: one builds examples/blog for the other (the job `cross-build` of
+# .github/workflows/ci.yml), which runs what it is given and has neither
+# Ruby, Spinel nor this checkout's libraries to lean on (`cross-run`).
+#
+#   build TARGET DIR  a copy of examples/blog, with a task that makes an HTTPS
+#                     request added, built for TARGET. `file` calls the
+#                     binary the target's, and it holds no path of this
+#                     machine. It is left in DIR as blog-TARGET. The first
+#                     time for a target its toolchain is installed (minutes)
+#   run BINARY        from an empty directory with a cleared environment: it
+#                     migrates, serves the home page, a stylesheet and
+#                     up.html from inside itself and the 404 page, lists its
+#                     licenses, and requests https://github.com/, whose
+#                     certificate it checks against the machine's own
+#                     bundle. On macOS, `otool -L` names the system's
+#                     libraries only. With docker, migrates and serves in
+#                     debian:12-slim and alpine too (Linux)
+#
+# usage: script/cross-e2e build TARGET DIR
+#        script/cross-e2e run BINARY
+#        CROSS_E2E_REGISTRY=mirror.gcr.io/library/ script/cross-e2e run BINARY
+#                  the prefix of the two images' names
+set -euo pipefail
+
+# shellcheck source=script/e2e.d/lib.sh
+. "$(dirname "$0")/e2e.d/lib.sh"
+e2e_init cross-e2e
+
+usage() {
+  echo "usage: script/cross-e2e build TARGET DIR | run BINARY" >&2
+  exit 2
+}
+
+build() {
+  local target=$1 out=$2 work app binary kind path
+  mkdir -p "$out"
+  out=$(cd "$out" && pwd)
+  e2e_use_cli
+  # Without macOS's links and TMPDIR's last slash: the path a compiler sees.
+  work=$(cd "$(e2e_workdir cross-e2e)" && pwd -P)
+  app="$work/blog"
+  E2E_LEFT=$app
+  step "a copy of examples/blog"
+  # The files git knows, so that no database or build comes along.
+  mkdir "$app"
+  (cd "$ROOT/examples/blog" && git ls-files -z | tar --null -T - -cf -) | tar -xf - -C "$app"
+  sed -i.orig "s|path = \"../..\"|path = \"$ROOT\"|" "$app/spin.toml"
+  grep -qF "path = \"$ROOT\"" "$app/spin.toml" || fail "examples/blog/spin.toml has no path to this checkout"
+  sed -i.orig 's|^require "cybertrain"$|&\
+require "cybertrain/http_client"\
+require "cybertrain/net/tls"|' "$app/bin/blog.rb"
+  grep -q '^require "cybertrain/net/tls"$' "$app/bin/blog.rb" || fail "bin/blog.rb does not require cybertrain"
+  rm -f "$app/spin.toml.orig" "$app/bin/blog.rb.orig"
+  cat > "$app/lib/tasks/fetch.rake" <<'RAKE'
+desc "Request a URL and print its status"
+task :fetch, [:url] do |_t, args|
+  begin
+    puts "status #{Cybertrain::HttpClient.new.get(args[:url].to_s).status}"
+  rescue Cybertrain::HttpClient::Error => e
+    puts "failed: #{e.message}"
+  end
+end
+RAKE
+
+  step "cybertrain build --target=$target"
+  (cd "$app" && cybertrain build "--target=$target") > "$work/build.log" 2>&1 || {
+    tail -n 60 "$work/build.log" >&2
+    fail "cybertrain build --target=$target"
+  }
+  binary="$app/dist/blog-$target"
+  [ -f "$binary" ] || fail "no dist/blog-$target"
+
+  step "it is the target's and names no path of this machine"
+  case "$target" in
+    linux-x86_64) kind="ELF 64-bit LSB executable, x86-64" ;;
+    linux-arm64) kind="ELF 64-bit LSB executable, ARM aarch64" ;;
+    macos-arm64) kind="Mach-O 64-bit arm64 executable|Mach-O 64-bit executable arm64" ;;
+    macos-x86_64) kind="Mach-O 64-bit x86_64 executable|Mach-O 64-bit executable x86_64" ;;
+    *) fail "no such target: $target" ;;
+  esac
+  grep -qE "$kind" <<< "$(file "$binary")" || fail "file: $(file "$binary")"
+  strings -a "$binary" > "$work/strings"
+  for path in "${work#/private}" "$ROOT" "$HOME/" "${CYBERTRAIN_HOME:-$HOME/.cybertrain}"; do
+    if grep -qF -- "$path" "$work/strings"; then
+      grep -F -- "$path" "$work/strings" | cut -c 1-200 | head -n 20 >&2
+      fail "the binary holds $path"
+    fi
+  done
+  cp "$binary" "$out/"
+  rm -rf "$work"
+  step "PASS: $out/blog-$target, $(wc -c < "$out/blog-$target" | tr -d ' ') bytes"
+}
+
+# lib.sh's free_port asks Ruby, which the machine that runs need not have.
+unused_port() {
+  local port
+  while :; do
+    port=$((20000 + RANDOM % 20000))
+    (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null || break
+  done
+  echo "$port"
+}
+
+# `probe WHERE PORT`: the served binary answers pages and embedded files.
+probe() {
+  local base="http://127.0.0.1:$2" page asset
+  wait_for_up "$base" "$2"
+  page=$(curl -fsS "$base/") || fail "$1: GET /"
+  asset=$(printf '%s' "$page" | grep -oE '/assets/[^"]*\.css' | head -n 1)
+  [ -n "$asset" ] || fail "$1: the page names no stylesheet"
+  curl -fsS -o /dev/null "$base$asset" || fail "$1: GET $asset"
+  expect_equal "$1: a page that is not there" 404 "$(curl -sS -o "$WORK/404" -w '%{http_code}' "$base/nope")"
+  grep -qi '<html' "$WORK/404" || fail "$1: the 404 is not public/404.html"
+}
+
+CONTAINER=""
+WORK=""
+
+cleanup() {
+  [ -z "$CONTAINER" ] || docker rm -f "$CONTAINER" > /dev/null 2>&1 || true
+  stop_server
+}
+
+run() {
+  local binary secret image port storage clear_env heading headings
+  [ -f "$1" ] || fail "no $1"
+  binary=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+  trap cleanup EXIT
+  WORK=$(e2e_workdir cross-e2e-run)
+  E2E_LEFT=$WORK
+  secret=$(head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n')
+
+  step "$(uname -sm): $(basename "$binary") from an empty directory with a cleared environment"
+  mkdir "$WORK/empty"
+  cp "$binary" "$WORK/empty/blog"
+  chmod +x "$WORK/empty/blog"
+  cd "$WORK/empty"
+  if [ "$(uname -s)" = Darwin ]; then
+    otool -L ./blog
+    if grep -vqE '^[[:space:]]+(/usr/lib/|/System/Library/)' <<< "$(otool -L ./blog | sed 1d)"; then
+      fail "it needs a library a Mac may not have"
+    fi
+  fi
+  port=$(unused_port)
+  clear_env=(env -i "CYBERTRAIN_SECRET_KEY_BASE=$secret" CYBERTRAIN_HOST=127.0.0.1 "PORT=$port")
+  "${clear_env[@]}" ./blog migrate > migrate.log 2>&1 || { cat migrate.log >&2; fail "./blog migrate"; }
+  start_server "$WORK/server.log" "${clear_env[@]}" ./blog
+  probe "empty directory" "$port"
+  stop_server
+
+  step "./blog licenses"
+  ./blog licenses > "$WORK/licenses"
+  headings="CyberTrain Spinel OpenSSL zlib SQLite zig"
+  [ "$(uname -s)" = Darwin ] || headings="$headings musl"
+  for heading in $headings; do
+    grep -q "^== $heading" "$WORK/licenses" || fail "licenses has no $heading"
+  done
+
+  step "HTTPS with the machine's certificates"
+  expect_equal "./blog fetch https://github.com/" "status 200" "$("${clear_env[@]}" ./blog fetch https://github.com/ | tail -n 1)"
+
+  if [ "$(uname -s)" != Linux ]; then
+    step "PASS"
+    return
+  fi
+  if ! docker info > /dev/null 2>&1; then
+    [ -z "${CI:-}" ] || fail "no docker in CI"
+    step "PASS, without the containers: docker does not answer here"
+    return
+  fi
+  for image in "${CROSS_E2E_REGISTRY:-}debian:12-slim" "${CROSS_E2E_REGISTRY:-}alpine:3.20"; do
+    step "run in $image"
+    port=$(unused_port)
+    # The database outlives the container that migrates it.
+    storage=$(mktemp -d "$WORK/storage.XXXXXX")
+    docker run --rm -v "$WORK/empty/blog:/blog:ro" -v "$storage:/storage" -w / \
+      -e "CYBERTRAIN_SECRET_KEY_BASE=$secret" "$image" /blog migrate > "$WORK/migrate.log" 2>&1 || {
+      cat "$WORK/migrate.log" >&2
+      fail "$image: migrate"
+    }
+    CONTAINER=$(docker run -d --network host -v "$WORK/empty/blog:/blog:ro" -v "$storage:/storage" -w / \
+      -e "CYBERTRAIN_SECRET_KEY_BASE=$secret" -e CYBERTRAIN_HOST=127.0.0.1 -e "PORT=$port" "$image" /blog)
+    probe "$image" "$port"
+    docker rm -f "$CONTAINER" > /dev/null
+    CONTAINER=""
+  done
+  step "PASS"
+}
+
+case "${1:-}" in
+  build)
+    [ "$#" -eq 3 ] || usage
+    build "$2" "$3"
+    ;;
+  run)
+    [ "$#" -eq 2 ] || usage
+    run "$2"
+    ;;
+  *) usage ;;
+esac

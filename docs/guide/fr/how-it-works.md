@@ -1,5 +1,5 @@
 ---
-source_sha256: a042036a3721974f6b1dc28f44ba75663b25548221f37ba7c23fea650f7dd540
+source_sha256: b832d5fe82f0d0387256686618990ffe0d50b8a8046e8fec10962cbba3e5675c
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -159,23 +159,45 @@ L’origine du source dépend du mode&nbsp;:
 
 ## Binaires statiques
 
-Le binaire d’un `cybertrain build` ordinaire utilise SQLite, OpenSSL, zlib et la bibliothèque C de la machine qui l’exécute. Avec `--static`, ils se trouvent dans le binaire, qui n’a alors besoin d’aucune bibliothèque partagée&nbsp;:
+Le binaire d’un `cybertrain build` ordinaire utilise SQLite, OpenSSL, zlib et la bibliothèque C de la machine qui l’exécute. Avec `--static`, ils se trouvent dans le binaire, qui n’a alors besoin d’aucune bibliothèque partagée (sous macOS, d’aucune autre que celles du système)&nbsp;:
 
-```shell terminal — dans l’application, sous Linux
+```shell terminal — dans l’application
 cybertrain build --static
 ```
 
-- **Où il s’exécute&nbsp;:** sous Linux, sur le même type de CPU que la machine qui l’a compilé, quelle que soit la distribution. Sur x86_64, de tels binaires ont été exécutés sur Ubuntu 24.04, dans les images Debian 12 et Alpine 3.20, et dans une image qui ne contient rien d’autre. La commande accepte aussi aarch64, mais aucune compilation aarch64 n’a encore été essayée. Elle ne fonctionne pas sous macOS.
+- **Où il s’exécute&nbsp;:** sur le système et le type de CPU de la machine qui l’a compilé, ou sur ceux que vous nommez ([Compiler pour un autre système](#building-for-another-system)). Sous Linux, la distribution n’a pas d’importance&nbsp;: de tels binaires ont été exécutés sur Ubuntu, dans les images Debian 12 et Alpine 3.20, et dans une image qui ne contient rien d’autre. Sous macOS, le binaire n’utilise que les bibliothèques présentes sur tous les Mac.
 - **Correctifs de sécurité&nbsp;:** un correctif d’OpenSSL ou de SQLite installé par la distribution du serveur n’atteint pas un binaire statique. Il n’arrive sur le serveur qu’avec une nouvelle compilation, faite avec une version de CyberTrain qui fixe la version corrigée. Avec une compilation ordinaire, il suffit de mettre à jour les paquets du serveur.
 - **La première compilation** télécharge un compilateur C et les sources des bibliothèques, puis les compile sous `~/.cybertrain/static`, ce qui prend plusieurs minutes. Elle demande `git`, `make`, `curl`, `perl` et `unzip`. Une version de CyberTrain qui fixe d’autres versions installe sa propre copie et indique les plus anciennes, que vous pouvez supprimer.
-- **Les certificats des autorités (CA)** viennent toujours de la machine, pour les requêtes vers des URL `https`, le courrier et les autres connexions TLS sortantes. Le binaire les cherche là où les distributions Linux les placent. Dans une image qui n’en a pas, installez `ca-certificates`, ou désignez un fichier de certificats avec `SSL_CERT_FILE`.
+- **Les certificats des autorités (CA)** viennent toujours de la machine, pour les requêtes vers des URL `https`, le courrier et les autres connexions TLS sortantes. Le binaire les cherche là où les distributions Linux et macOS les placent. Dans une image qui n’en a pas, installez `ca-certificates`, ou désignez un fichier de certificats avec `SSL_CERT_FILE`.
 - **Les fuseaux horaires** autres qu’UTC demandent toujours les fichiers de fuseaux de la machine, `/usr/share/zoneinfo` (le paquet `tzdata`).
-- **Les variantes d’images** ne fonctionnent pas, car un binaire statique ne peut pas charger libvips. En produire une lève `Cybertrain::Storage::Error`.
-- **L’allocation de mémoire** est plus lente qu’avec une compilation ordinaire quand plusieurs threads allouent beaucoup en même temps. Une page d’une petite application est servie presque aussi vite, et avec moins de mémoire.
-- **Les noms d’hôte et les utilisateurs** ne sont cherchés que dans `/etc/hosts`, auprès des serveurs DNS de `/etc/resolv.conf` et dans `/etc/passwd`. Le binaire ne lit pas `/etc/nsswitch.conf`&nbsp;: il ne trouve donc ni les noms fournis par mDNS (`.local`), ni les utilisateurs d’un annuaire LDAP.
+- **Les variantes d’images** ne fonctionnent pas sous Linux, car un binaire statique n’y peut pas charger libvips. En produire une lève `Cybertrain::Storage::Error`.
+- **L’allocation de mémoire** sous Linux est plus lente qu’avec une compilation ordinaire quand plusieurs threads allouent beaucoup en même temps. Une page d’une petite application est servie presque aussi vite, et avec moins de mémoire.
+- **Les noms d’hôte et les utilisateurs**, sous Linux, ne sont cherchés que dans `/etc/hosts`, auprès des serveurs DNS de `/etc/resolv.conf` et dans `/etc/passwd`. Le binaire ne lit pas `/etc/nsswitch.conf`&nbsp;: il ne trouve donc ni les noms fournis par mDNS (`.local`), ni les utilisateurs d’un annuaire LDAP.
 - **Refusée avant la compilation&nbsp;:** une application qui a `allocator = "jemalloc"` dans `spin.toml`, qui utilise un paquet constitué d’une extension C, ou qui contient `require "ffi"`.
 
 `./<app> licenses` affiche les licences des logiciels contenus dans le binaire, qui doivent l’accompagner quand vous le donnez à d’autres. Les licences des paquets que vous avez ajoutés vous-même n’y figurent pas.
+
+## Compiler pour un autre système
+
+`--target` compile un binaire statique pour un système et un CPU autres que ceux de votre machine&nbsp;:
+
+```shell terminal — dans l’application
+cybertrain build --target=linux-arm64
+```
+
+| `--target=` | S’exécute sur |
+| --- | --- |
+| `linux-x86_64` | Linux sur x86_64, toute distribution |
+| `linux-arm64` | Linux sur arm64, toute distribution |
+| `macos-arm64` | macOS 13 ou plus récent sur Apple silicon |
+| `macos-x86_64` | macOS 13 ou plus récent sur Intel |
+
+Le binaire est `dist/<app>-linux-arm64`&nbsp;: son nom se termine par la cible, si bien que les binaires de plusieurs cibles se trouvent côte à côte. C’est un seul fichier, à copier sur l’autre machine et à y exécuter. Tout ce qui est dit des [binaires statiques](#static-binaries) vaut pour lui.
+
+- **Où vous pouvez compiler&nbsp;:** sous Linux et sous macOS, sur x86_64 ou arm64, pour les quatre cibles. Un Mac demande les outils en ligne de commande de Xcode.
+- **La première compilation pour une cible** compile les bibliothèques pour elle, ce qui prend plusieurs minutes. Le compilateur C n’est téléchargé qu’une fois pour toutes les cibles.
+- **Sur un Mac,** un fichier téléchargé par un navigateur ne démarre pas tant que son utilisateur ne l’a pas autorisé dans Réglages Système, sous Confidentialité et sécurité, car le binaire n’est ni signé avec un certificat de développeur Apple ni notarisé. Une copie faite avec `scp` ou `curl` démarre aussitôt.
+- **Windows** n’est pas encore une cible&nbsp;: le framework n’y est pas testé. Sous Windows, exécutez le binaire Linux dans WSL2.
 
 ## Le serveur HTTP
 

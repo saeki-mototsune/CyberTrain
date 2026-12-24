@@ -108,6 +108,10 @@ module Cybertrain
       # (StaticBuild).
       STATIC = "--static"
 
+      # The one that names the system the binary is for, `--target=NAME`
+      # (StaticToolchain::TARGETS): a static one too.
+      TARGET = "--target="
+
       # gen's words for the release build.
       def self.embed_words(embed_public)
         embed_public ? "#{EMBED_VIEWS} #{EMBED_PUBLIC}" : EMBED_VIEWS
@@ -341,9 +345,12 @@ module Cybertrain
       # views; dist/public/ is written either way.
       # static: "" for an ordinary build, else the target of a static one
       # (StaticToolchain.target), whose toolchain CLI.build_app made sure of.
+      # suffix: what dist/NAME gets after its name ("-linux-arm64", for
+      # --target: the binaries of several targets, and the one this machine
+      # runs, lie side by side), "" for none.
       # name must already have passed require_dist_name!: CLI.build_app checks
       # it once, before the toolchain is fetched.
-      def self.run(root, name, runner = Runner.new, embed_public = true, static = "")
+      def self.run(root, name, runner = Runner.new, embed_public = true, static = "", suffix = "")
         ok = false
         restored = false
         code = 1
@@ -375,7 +382,7 @@ module Cybertrain
             end
           end
           if ok && restored
-            assemble(root, name, static)
+            assemble(root, name, static, suffix)
             code = 0
           end
         ensure
@@ -386,12 +393,11 @@ module Cybertrain
         return 1 unless code == 0
 
         puts ""
-        puts_dist(name, embed_public)
-        unless static == ""
-          puts "dist/#{name} is static: it runs on #{StaticToolchain.target_label(static)}, whatever the distribution, " \
-               "and needs no shared library"
-        end
-        puts "run:  cd dist && ./#{name} migrate && ./#{name}"
+        file = "#{name}#{suffix}"
+        puts_dist(file, embed_public)
+        puts static_line(file, static) unless static == ""
+        where = static == "" || static == StaticToolchain.target ? "cd dist" : "copy dist/#{file} there"
+        puts "run:  #{where} && ./#{file} migrate && ./#{file}"
         0
       end
 
@@ -401,6 +407,16 @@ module Cybertrain
         return runner.run_step(root, release_command(name)) if static == ""
 
         StaticBuild.compile(root, name, static, runner)
+      end
+
+      # Where a static binary runs, and what it needs there.
+      def self.static_line(file, target)
+        label = StaticToolchain.target_label(target)
+        if StaticToolchain.macos?(target)
+          return "dist/#{file} runs on #{label} and needs no library besides the system's"
+        end
+
+        "dist/#{file} is static: it runs on #{label}, whatever the distribution, and needs no shared library"
       end
 
       # The entries of dist/ and what each is for.
@@ -429,7 +445,7 @@ module Cybertrain
       # two renames (rename cannot replace a non-empty directory), so
       # dist/public/ is missing only for that instant rather than for the whole
       # copy.
-      def self.assemble(root, name, static = "")
+      def self.assemble(root, name, static = "", suffix = "")
         binary = static == "" ? "#{root}/build/bin/#{name}" : StaticBuild.binary(root, name, static)
         unless File.exist?(binary)
           raise InvalidArgument, "build/bin/#{name} is missing: `spin build #{name}` did not produce it"
@@ -448,7 +464,7 @@ module Cybertrain
         copy_command = "cp #{Shell.quote(binary)} #{Shell.quote(binary_tmp)}"
         raise InvalidArgument, "could not copy #{binary} to dist/" unless system(copy_command)
 
-        File.rename(binary_tmp, "#{dist}/#{name}")
+        File.rename(binary_tmp, "#{dist}/#{name}#{suffix}")
 
         if File.directory?("#{root}/#{DIST_PUBLIC}")
           public_command = "cp -R #{Shell.quote("#{root}/#{DIST_PUBLIC}")} #{Shell.quote(public_tmp)}"
@@ -463,7 +479,7 @@ module Cybertrain
 
         Templates.mkdir_p("#{dist}/#{DIST_STORAGE}")
         Templates.mkdir_p("#{dist}/#{DIST_TMP}")
-        ["dist/#{name}", "dist/#{DIST_PUBLIC}/", "dist/#{DIST_STORAGE}/", "dist/#{DIST_TMP}/"]
+        ["dist/#{name}#{suffix}", "dist/#{DIST_PUBLIC}/", "dist/#{DIST_STORAGE}/", "dist/#{DIST_TMP}/"]
       end
 
       # A symlink is removed itself, never followed: its target may be

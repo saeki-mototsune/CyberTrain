@@ -204,7 +204,7 @@ module Cybertrain
       def self.transform(data, mode, width, height, suffix, max_pixels)
         opened = Vips.cybertrain_vips_open(Storage.libvips)
         if opened != 1
-          raise Error, Vips.missing_message(StaticBinary.linked?, Vips.cybertrain_vips_error)
+          raise Error, Vips.missing_message(StaticBinary.opens_libraries?, Vips.cybertrain_vips_error)
         end
 
         slot = Vips.malloc(8)
@@ -222,12 +222,12 @@ module Cybertrain
       end
 
       # Why no variant can be made: libvips did not open, or the binary is a
-      # static one, which cannot open a library.
+      # static one for Linux, which cannot open a library.
       # @api private
-      def self.missing_message(linked, reason)
-        if linked
-          return "image variants need libvips, which a binary made by `cybertrain build --static` cannot open: " \
-                 "make this application's with `cybertrain build`"
+      def self.missing_message(opens_libraries, reason)
+        unless opens_libraries
+          return "image variants need libvips, which a static binary for Linux cannot open: " \
+                 "make this application's with a plain `cybertrain build`"
         end
 
         "image variants need libvips (libvips.so.42 or libvips.42.dylib; " \

@@ -343,7 +343,10 @@ git push -u origin main
 
 Linux で `cybertrain build --static` を使うと、上の共有ライブラリが要らない `dist/notes` ができます。
 SQLite・OpenSSL・zlib と C ライブラリが中に入るので、ビルドしたマシンと CPU が同じなら、
-ディストリビューションを問わず動きます。使う前に、次のことを知っておいてください（詳しくは
+ディストリビューションを問わず動きます。サーバーと OS や CPU の違うマシン（Mac など）では、
+`cybertrain build --target=linux-x86_64`（サーバーが arm64 なら `linux-arm64`）でビルドします。
+できた `dist/notes-linux-x86_64` をサーバーに `notes` という名前で置けば、あとは同じです
+（[別のシステム向けのビルド](guide/ja/how-it-works.md#building-for-another-system)）。使う前に、次のことを知っておいてください（詳しくは
 [静的バイナリ](guide/ja/how-it-works.md#static-binaries)）。
 
 - サーバーのパッケージを更新しても、バイナリの中の OpenSSL と SQLite は更新されません。セキュリティ
@@ -356,8 +359,7 @@ SQLite・OpenSSL・zlib と C ライブラリが中に入るので、ビルド�
   ページなら、ほぼ同じ速さで、より少ないメモリで返せます。
 - ホスト名は `/etc/hosts` と `/etc/resolv.conf` の DNS サーバーだけで、ユーザーは `/etc/passwd` だけで
   調べます。mDNS の名前（`.local`）や LDAP のユーザーは見つかりません。
-- `allocator = "jemalloc"` とは一緒に使えません。macOS ではビルドできません。
-- 動かして確かめたのは x86_64 です。aarch64 でのビルドはまだ試していません。
+- `allocator = "jemalloc"` とは一緒に使えません。
 - 最初のビルドは C コンパイラとライブラリのソースをダウンロードするので、数分長くかかります。
   `perl` と `unzip` も要ります。
 

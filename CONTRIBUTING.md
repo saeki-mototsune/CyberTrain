@@ -517,6 +517,11 @@ run the one you changed. Each line they print carries the seconds elapsed
 (progress lines, failures, the CLI, the server) is in `script/e2e.d/`,
 which they source.
 
+`cybertrain build --target` has two jobs of its own, which run when the
+`static` leg does: `cross-build` builds examples/blog for each target
+(`script/cross-e2e build TARGET DIR`), and `cross-run` starts each binary on
+a runner of that system (`script/cross-e2e run BINARY`), macOS's included.
+
 Its `mysql-tests` jobs run the MySQL integration tests (`script/test-mysql`,
 [above](#the-mysql-tests)) against a MySQL server in a service container, and
 its `mysql-blog` job runs examples/blog's tests on MySQL (`script/test-mysql --blog`).

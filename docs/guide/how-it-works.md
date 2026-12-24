@@ -271,17 +271,18 @@ Where the source comes from depends on the mode:
 
 The binary of an ordinary `cybertrain build` uses the SQLite, OpenSSL, zlib
 and C library of the machine that runs it. With `--static` they are inside
-the binary, which then needs no shared library:
+the binary, which then needs no shared library (on macOS, none but the
+system's own):
 
-```shell terminal — in the application, on Linux
+```shell terminal — in the application
 cybertrain build --static
 ```
 
-- **Where it runs:** on Linux, on the CPU of the machine that built it,
-  whatever the distribution. On x86_64 such binaries have been run on Ubuntu
-  24.04, in the Debian 12 and Alpine 3.20 images, and in an image that holds
-  nothing else. The command also accepts aarch64, but no aarch64 build has
-  been tried yet. It does not build on macOS.
+- **Where it runs:** on the system and the CPU of the machine that built it, or
+  on those you name ([Building for another system](#building-for-another-system)). On Linux
+  the distribution does not matter: such binaries have been run on Ubuntu, in
+  the Debian 12 and Alpine 3.20 images, and in an image that holds nothing
+  else. On macOS the binary uses only the libraries that every Mac has.
 - **Security fixes:** a fix to OpenSSL or SQLite that the server's
   distribution installs does not reach a static binary. It reaches the server
   only with a new build, made with a CyberTrain release that pins the fixed
@@ -293,17 +294,18 @@ cybertrain build --static
   which you can delete.
 - **CA certificates** still come from the machine, for requests to `https`
   URLs, mail and other outbound TLS. The binary looks where Linux
-  distributions keep them. In an image without any, install `ca-certificates`,
+  distributions and macOS keep them. In an image without any, install `ca-certificates`,
   or name a file of certificates with `SSL_CERT_FILE`.
 - **Time zones** other than UTC still need the machine's zone files,
   `/usr/share/zoneinfo` (the `tzdata` package).
-- **Image variants** do not work, because a static binary cannot load libvips.
+- **Image variants** do not work on Linux, because a static binary there cannot
+  load libvips.
   Processing one raises `Cybertrain::Storage::Error`.
-- **Memory allocation** is slower than with an ordinary build when several
+- **Memory allocation** on Linux is slower than with an ordinary build when several
   threads allocate heavily at once. A page of a small application is served
   nearly as fast, and in less memory.
-- **Host names and users** are looked up only in `/etc/hosts`, in the DNS
-  servers of `/etc/resolv.conf` and in `/etc/passwd`. The binary does not read
+- **Host names and users** on Linux are looked up only in `/etc/hosts`, in the
+  DNS servers of `/etc/resolv.conf` and in `/etc/passwd`. The binary does not read
   `/etc/nsswitch.conf`, so it does not find names from mDNS (`.local`) or users
   from LDAP.
 - **Refused before the build:** an application with `allocator = "jemalloc"`
@@ -313,6 +315,38 @@ cybertrain build --static
 `./<app> licenses` prints the licenses of the software inside the binary, which
 have to go with it when you give it to others. The licenses of packages you
 added yourself are not in the list.
+
+## Building for another system
+
+`--target` builds a static binary for a system and CPU other than those of
+your machine:
+
+```shell terminal — in the application
+cybertrain build --target=linux-arm64
+```
+
+| `--target=` | Runs on |
+| --- | --- |
+| `linux-x86_64` | Linux on x86_64, any distribution |
+| `linux-arm64` | Linux on arm64, any distribution |
+| `macos-arm64` | macOS 13 or later on Apple silicon |
+| `macos-x86_64` | macOS 13 or later on Intel |
+
+The binary is `dist/<app>-linux-arm64`: its name ends in the target, so the
+binaries of several targets lie side by side. It is one file, to copy to the
+other machine and run there. Everything said of [static
+binaries](#static-binaries) holds for it.
+
+- **Where you can build:** on Linux and on macOS, x86_64 or arm64, for all four.
+  A Mac needs Xcode's command line tools.
+- **The first build for a target** compiles the libraries for it, which takes
+  several minutes. The C compiler is downloaded once for all of them.
+- **On a Mac,** a file that a browser downloaded does not start until its user
+  allows it in System Settings, under Privacy & Security, because the binary is
+  not signed with an Apple developer certificate or notarized. A copy made with
+  `scp` or `curl` starts at once.
+- **Windows** is not a target yet: the framework is not tested there. On
+  Windows, run the Linux binary in WSL2.
 
 ## The HTTP server
 

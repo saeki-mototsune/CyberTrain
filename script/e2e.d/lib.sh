@@ -1,8 +1,9 @@
 # The mechanics the end-to-end scripts share (script/auth-e2e,
 # script/generators-e2e, script/test-command-e2e, script/static-e2e,
-# script/e2e-legs), sourced by each of them; not a script of its own. What a scenario checks stays in
-# the script, or in a file beside this one named after it
-# (script/e2e.d/auth*.sh); what is here only runs, reports and cleans up:
+# script/cross-e2e, script/e2e-legs), sourced by each of them; not a script
+# of its own. What a scenario checks stays in the script, or in a file beside
+# this one named after it (script/e2e.d/auth*.sh); what is here only runs,
+# reports and cleans up:
 #
 #   e2e_init NAME         the name every line starts with; ROOT, the checkout
 #   e2e_scenario NAME     the scenario a line names, and its clock (`+Ns`)

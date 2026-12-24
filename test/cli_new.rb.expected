@@ -574,21 +574,26 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--static] [--no-embed-public]
+  cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
       binary runs on its own; dist/public/ is for a web server that
       serves the files itself. --no-embed-public: public/ is not
       embedded, and the binary serves the public/ beside it.
-      --static: a binary that needs no shared library, for Linux on
-      this machine's CPU (x86_64 or aarch64), whatever the
-      distribution: OpenSSL, zlib and SQLite are in it. The first
-      time, what it takes is downloaded and built under ~/.cybertrain
+      --static: a binary that needs no shared library (on macOS, none
+      but the system's own), for this machine's system and CPU:
+      OpenSSL, zlib and SQLite are in it.
+      One for Linux runs on any distribution, one for macOS on
+      13.0 or later.
+      --target=OS-ARCH: the same for another machine, as
+      dist/NAME-OS-ARCH: linux-x86_64, linux-arm64, macos-arm64 or
+      macos-x86_64, each from Linux or macOS. The first time
+      for a target, what it takes is downloaded and built under ~/.cybertrain
       (several minutes; git, make, curl, perl and unzip needed;
       CYBERTRAIN_ZIG names a zig 0.15.2 to use instead of
       downloading it). Not with allocator = "jemalloc" in spin.toml;
-      image variants need libvips, which a static binary cannot load.
+      image variants need libvips, which a static binary for Linux cannot load.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
@@ -807,21 +812,26 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--static] [--no-embed-public]
+  cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
       binary runs on its own; dist/public/ is for a web server that
       serves the files itself. --no-embed-public: public/ is not
       embedded, and the binary serves the public/ beside it.
-      --static: a binary that needs no shared library, for Linux on
-      this machine's CPU (x86_64 or aarch64), whatever the
-      distribution: OpenSSL, zlib and SQLite are in it. The first
-      time, what it takes is downloaded and built under ~/.cybertrain
+      --static: a binary that needs no shared library (on macOS, none
+      but the system's own), for this machine's system and CPU:
+      OpenSSL, zlib and SQLite are in it.
+      One for Linux runs on any distribution, one for macOS on
+      13.0 or later.
+      --target=OS-ARCH: the same for another machine, as
+      dist/NAME-OS-ARCH: linux-x86_64, linux-arm64, macos-arm64 or
+      macos-x86_64, each from Linux or macOS. The first time
+      for a target, what it takes is downloaded and built under ~/.cybertrain
       (several minutes; git, make, curl, perl and unzip needed;
       CYBERTRAIN_ZIG names a zig 0.15.2 to use instead of
       downloading it). Not with allocator = "jemalloc" in spin.toml;
-      image variants need libvips, which a static binary cannot load.
+      image variants need libvips, which a static binary for Linux cannot load.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
@@ -1039,21 +1049,26 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--static] [--no-embed-public]
+  cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
       binary runs on its own; dist/public/ is for a web server that
       serves the files itself. --no-embed-public: public/ is not
       embedded, and the binary serves the public/ beside it.
-      --static: a binary that needs no shared library, for Linux on
-      this machine's CPU (x86_64 or aarch64), whatever the
-      distribution: OpenSSL, zlib and SQLite are in it. The first
-      time, what it takes is downloaded and built under ~/.cybertrain
+      --static: a binary that needs no shared library (on macOS, none
+      but the system's own), for this machine's system and CPU:
+      OpenSSL, zlib and SQLite are in it.
+      One for Linux runs on any distribution, one for macOS on
+      13.0 or later.
+      --target=OS-ARCH: the same for another machine, as
+      dist/NAME-OS-ARCH: linux-x86_64, linux-arm64, macos-arm64 or
+      macos-x86_64, each from Linux or macOS. The first time
+      for a target, what it takes is downloaded and built under ~/.cybertrain
       (several minutes; git, make, curl, perl and unzip needed;
       CYBERTRAIN_ZIG names a zig 0.15.2 to use instead of
       downloading it). Not with allocator = "jemalloc" in spin.toml;
-      image variants need libvips, which a static binary cannot load.
+      image variants need libvips, which a static binary for Linux cannot load.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default

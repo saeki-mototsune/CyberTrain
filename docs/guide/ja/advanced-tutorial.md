@@ -1,5 +1,5 @@
 ---
-source_sha256: 63a7ae7110b4162c7d0370d58bf97c2f5298b5b9b7b941a9d237eee85c68c5c9
+source_sha256: 7c4e2b10f22bb28b71cb45011cde06ee5bb79db3b54f00f0484aec5081ba583b
 title: "発展編チュートリアル：ブログをさらに進める"
 description: "CyberTrain のブログをさらに進めます。コンポーネント、Turbo Streams のライブコメント、バックグラウンドジョブ、JSON、サインイン、画像アップロード、デプロイ用ビルド。"
 og_title: "発展編チュートリアル：CyberTrain のブログをさらに進める"
@@ -573,7 +573,7 @@ cybertrain build
   <li><code>dist/tmp/</code><span>空の状態で作成（再ビルドで空にされることはない）</span></li>
 </ul>
 
-`dist/`（または `dist/blog` だけ）を、OS と CPU が同じで、バイナリがリンクする共有ライブラリ（SQLite、OpenSSL 3、zlib）のあるマシンにコピーし、そこで実行します。Linux で `cybertrain build --static` を使って作ったバイナリなら、ディストリビューションを問わず、これらのライブラリは要りません（[静的バイナリ](how-it-works.md#static-binaries)）。ビルドしたバイナリはデフォルトで本番環境として動きます（`CYBERTRAIN_ENV` で上書きできます）。`CYBERTRAIN_SECRET_KEY_BASE` を設定してください（`cybertrain secret` でも生成できます）。例：
+`dist/`（または `dist/blog` だけ）を、OS と CPU が同じで、バイナリがリンクする共有ライブラリ（SQLite、OpenSSL 3、zlib）のあるマシンにコピーし、そこで実行します。`cybertrain build --static` で作ったバイナリなら、これらのライブラリは要りません（[静的バイナリ](how-it-works.md#static-binaries)）。`--target` を付けると、別の OS や CPU で動くバイナリを作れます（[別のシステム向けのビルド](how-it-works.md#building-for-another-system)）。ビルドしたバイナリはデフォルトで本番環境として動きます（`CYBERTRAIN_ENV` で上書きできます）。`CYBERTRAIN_SECRET_KEY_BASE` を設定してください（`cybertrain secret` でも生成できます）。例：
 
 ```shell ターミナル — 本番ホスト
 cd dist

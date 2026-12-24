@@ -1,12 +1,14 @@
-# What `cybertrain build --static` links: one directory per target under
-# CYBERTRAIN_HOME/static, with
-#   zig/       the C compiler (`zig cc`), its musl and its compiler-rt
-#   bin/       cc, ar and ranlib, the scripts that run it for the target
+# What `cybertrain build --static` and `--target=` link: one directory per
+# target under CYBERTRAIN_HOME/static, with
+#   bin/       cc, ar and ranlib, the scripts that run zig for the target,
+#              and build-cc, which compiles what runs during the install
 #   lib/, include/   static OpenSSL, zlib and SQLite
 #   spinel/    the installed Spinel, laid out as `make install` lays it out,
 #              with its runtime archives and package objects compiled for
 #              the target instead of the installed ones
 #   licenses/  the license text of each part, from its sources
+# and beside them zig/, the C compiler (`zig cc`) with its C libraries and
+# its compiler-rt, one for every target.
 # An application is built by that Spinel with that compiler (StaticBuild).
 # The Spinel cybertrain builds everything else with is only read.
 #
@@ -17,6 +19,11 @@
 # another directory; the older one stays, and the install names it
 # (older_note). In a finished one only the caches grow (cache/, and
 # packages/, the objects of the packages' C).
+#
+# A target is a CPU and an operating system: Linux with musl, linked
+# statically, and macOS, where a program always takes the system's own
+# library (libSystem) from the machine. zig brings what both need, so
+# neither the target's machine nor Apple's SDK takes part in a build.
 #
 # Plain Ruby: runs under CRuby (the gem) and compiles under Spinel.
 require "digest"
@@ -35,6 +42,12 @@ module Cybertrain
       ZIG_AARCH64_URL = "#{ZIG_WHEELS}/53/7d/8c277208250ffa72f12a10f52dfc1d45850f08244093065b40c5f4628260/" \
                         "ziglang-0.15.2-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl"
       ZIG_AARCH64_SHA256 = "edc0aa60ec964a4cf462d40f68d7de242ddf37fd9a80f2afaee6397059463230"
+      ZIG_MACOS_ARM64_URL = "#{ZIG_WHEELS}/d7/2e/42c49a5b539a595ff5f2293de0bd339636875e44b4c69f51470bdf1d599d/" \
+                            "ziglang-0.15.2-py3-none-macosx_12_0_arm64.whl"
+      ZIG_MACOS_ARM64_SHA256 = "acae2a9ce67ed249ad68d42c21bc73b5f9d51a33ba5ea42f609f78683e8d9bb7"
+      ZIG_MACOS_X86_64_URL = "#{ZIG_WHEELS}/c4/c7/151df628321266a38da133d481c5e929bd36d9d0424e8c2b7a9c4964c172/" \
+                             "ziglang-0.15.2-py3-none-macosx_12_0_x86_64.whl"
+      ZIG_MACOS_X86_64_SHA256 = "47af4f85e3e59bd672126cc026d3a01b516cad24b9a9ea075abfe8532f4c6bc1"
 
       # The libraries: the tag's name, for messages, and the commit it names.
       OPENSSL_VERSION = "3.5.9"
@@ -65,15 +78,22 @@ module Cybertrain
                        "-DSQLITE_SOUNDEX -DSQLITE_SECURE_DELETE -DSQLITE_USE_URI -DSQLITE_LIKE_DOESNT_MATCH_BLOBS " \
                        "-DSQLITE_MAX_VARIABLE_NUMBER=250000 -DHAVE_ISNAN"
 
+      # OpenSSL takes macOS's random bytes through CommonCrypto, whose
+      # headers only Apple's SDK has; without it, from /dev/urandom.
+      OPENSSL_MACOS_OPTIONS = "-DOPENSSL_NO_APPLE_CRYPTO_RANDOM"
+
       # The words bin/cc gives `zig cc` before its caller's. zig turns the
-      # undefined-behaviour sanitizer on by itself, writes debug information
-      # by itself, and musl gives a thread 128 KB of stack unless the binary
-      # says otherwise.
-      CC_OPTIONS = "-mcpu=baseline -g0 -fno-sanitize=undefined -static -Wl,-z,stack-size=8388608 " \
-                   "-Wno-unused-command-line-argument"
+      # undefined-behaviour sanitizer on by itself, and writes debug
+      # information by itself.
+      CC_OPTIONS = "-mcpu=baseline -g0 -fno-sanitize=undefined -Wno-unused-command-line-argument"
+      # musl gives a thread 128 KB of stack unless the binary says otherwise.
+      CC_LINUX_OPTIONS = "-static -Wl,-z,stack-size=8388608"
+
+      # The oldest macOS a binary starts on, zig 0.15's own oldest.
+      MACOS_VERSION = "13.0"
 
       # Raised when what the steps do changes and nothing above does.
-      RECIPE = 1
+      RECIPE = 4
 
       # The variables the scripts read besides CYBERTRAIN_ZIG: a file of sh
       # that puts further words before the caller's (`set -- WORD "$@"`), and
@@ -82,6 +102,32 @@ module Cybertrain
       CACHE_ENV = "CYBERTRAIN_STATIC_CC_CACHE"
 
       # ---- the target ----------------------------------------------------
+
+      # The names `--target=` takes, and the target each is.
+      TARGETS = [["linux-x86_64", "x86_64-linux-musl"], ["linux-arm64", "aarch64-linux-musl"],
+                 ["macos-arm64", "aarch64-macos"], ["macos-x86_64", "x86_64-macos"]].freeze
+
+      # The target `--target=name` asks for, "" for a name that is none.
+      def self.target_named(name)
+        found = ""
+        TARGETS.each { |pair| found = pair[1] if pair[0] == name }
+        found
+      end
+
+      # The `--target=` name of a target.
+      def self.target_name(target)
+        found = ""
+        TARGETS.each { |pair| found = pair[0] if pair[1] == target }
+        found
+      end
+
+      def self.target_names
+        TARGETS.map { |pair| pair[0] }
+      end
+
+      def self.macos?(target)
+        target.end_with?("-macos")
+      end
 
       # This machine's CPU as the targets spell it: "x86_64", "aarch64", or
       # what uname answers.
@@ -93,34 +139,58 @@ module Cybertrain
         cpu
       end
 
-      # The target of a static build on this machine.
+      def self.host_macos?
+        Toolchain.sh_read("uname -s") == "Darwin"
+      end
+
+      # The target whose binaries run on this machine: `--static`'s.
       def self.target
-        "#{host_cpu}-linux-musl"
+        "#{host_cpu}-#{host_macos? ? "macos" : "linux-musl"}"
       end
 
       # "x86_64-linux-musl" as a message says it.
       def self.target_label(target)
-        "Linux on #{target.split("-")[0]}"
+        cpu = target.split("-")[0].to_s
+        return "Linux on #{cpu == "aarch64" ? "arm64" : cpu}" unless macos?(target)
+
+        "macOS #{MACOS_VERSION} or later on #{cpu == "aarch64" ? "Apple silicon" : "Intel"}"
+      end
+
+      # zig's word for the target.
+      def self.zig_target(target)
+        macos?(target) ? "#{target}.#{MACOS_VERSION}" : target
       end
 
       # Why this machine cannot make a static build, or "".
       def self.unsupported
-        supported = "it is supported on Linux on x86_64 and aarch64, for the machine's own CPU"
         os = Toolchain.sh_read("uname -s")
-        return "--static cannot build on #{os == "Darwin" ? "macOS" : os}: #{supported}" unless os == "Linux"
-
         cpu = host_cpu
-        return "" if cpu == "x86_64" || cpu == "aarch64"
+        return "" if ["Linux", "Darwin"].include?(os) && ["x86_64", "aarch64"].include?(cpu)
 
-        "--static cannot build on #{cpu}: #{supported}"
+        "static binaries cannot be built on #{os} on #{cpu}: Linux and macOS on x86_64 and arm64 are supported"
       end
 
-      def self.zig_url(target)
-        target.start_with?("aarch64") ? ZIG_AARCH64_URL : ZIG_X86_64_URL
+      # The wheel of the zig that runs on this machine: [address, SHA-256].
+      def self.zig_wheel
+        case target
+        when "aarch64-linux-musl" then [ZIG_AARCH64_URL, ZIG_AARCH64_SHA256]
+        when "aarch64-macos" then [ZIG_MACOS_ARM64_URL, ZIG_MACOS_ARM64_SHA256]
+        when "x86_64-macos" then [ZIG_MACOS_X86_64_URL, ZIG_MACOS_X86_64_SHA256]
+        else [ZIG_X86_64_URL, ZIG_X86_64_SHA256]
+        end
       end
 
-      def self.zig_sha256(target)
-        target.start_with?("aarch64") ? ZIG_AARCH64_SHA256 : ZIG_X86_64_SHA256
+      # bin/cc's words for the target, but for the directories.
+      def self.cc_options(target)
+        macos?(target) ? CC_OPTIONS : "#{CC_OPTIONS} #{CC_LINUX_OPTIONS}"
+      end
+
+      # Configure's name for the target, and the options.
+      def self.openssl_words(target)
+        cpu = target.split("-")[0].to_s
+        return "linux-#{cpu} #{OPENSSL_OPTIONS}" unless macos?(target)
+
+        "darwin64-#{cpu == "aarch64" ? "arm64" : cpu} #{OPENSSL_OPTIONS} #{OPENSSL_MACOS_OPTIONS}"
       end
 
       # ---- locations -----------------------------------------------------
@@ -129,8 +199,8 @@ module Cybertrain
       def self.pins(target)
         [
           "recipe #{RECIPE}", "target #{target}", "spinel #{Toolchain.tag} #{spinel_revision}",
-          "zig #{ZIG_VERSION} #{zig_sha256(target)} #{CC_OPTIONS}",
-          "openssl #{OPENSSL_VERSION} #{OPENSSL_COMMIT} #{OPENSSL_OPTIONS}",
+          "zig #{ZIG_VERSION} #{zig_wheel[1]} #{zig_target(target)} #{cc_options(target)}",
+          "openssl #{OPENSSL_VERSION} #{OPENSSL_COMMIT} #{openssl_words(target)}",
           "zlib #{ZLIB_VERSION} #{ZLIB_COMMIT}",
           "sqlite #{SQLITE_VERSION} #{SQLITE_COMMIT} #{SQLITE_OPTIONS}"
         ].join("\n")
@@ -169,6 +239,12 @@ module Cybertrain
 
       # ---- zig -----------------------------------------------------------
 
+      # Where the downloaded zig is, for every target.
+      def self.zig_dir
+        name = "#{ZIG_VERSION}-#{zig_wheel[1][0, 12]}"
+        File.join(Toolchain.home, "static", "zig", name)
+      end
+
       # The zig CYBERTRAIN_ZIG names, absolute; "" when unset.
       # It is a zig as released, with its LICENSE and lib/ beside it: their
       # notices go into licenses/ (runtime_command).
@@ -187,7 +263,7 @@ module Cybertrain
         return "" if version == ZIG_VERSION
 
         found = version == "" ? "is not a zig that runs" : "is zig #{version}"
-        "CYBERTRAIN_ZIG=#{zig} #{found}; --static builds with zig #{ZIG_VERSION} " \
+        "CYBERTRAIN_ZIG=#{zig} #{found}; static binaries are built with zig #{ZIG_VERSION} " \
           "(unset CYBERTRAIN_ZIG to let cybertrain download it)"
       end
 
@@ -196,7 +272,7 @@ module Cybertrain
       def self.complete?(target)
         return false unless File.file?(stamp(target))
 
-        given_zig != "" || File.executable?("#{prefix(target)}/zig/zig")
+        given_zig != "" || File.executable?("#{zig_dir}/zig")
       end
 
       # Makes the target's directory complete, installing it the first time.
@@ -216,7 +292,8 @@ module Cybertrain
       # What a first static build cannot do without, by name.
       def self.missing_tools
         missing = Array.new(0) { "" }
-        ["git", "make", "curl", "sha256sum"].each { |name| missing << name unless Toolchain.have_command?(name) }
+        ["git", "make", "curl"].each { |name| missing << name unless Toolchain.have_command?(name) }
+        missing << "sha256sum (or shasum)" if sha256_command == ""
         missing << PERL_REQUIREMENT unless perl_ok?
         missing << UNZIP_REQUIREMENT if given_zig == "" && unzip_command("x", "y") == ""
         missing
@@ -224,6 +301,15 @@ module Cybertrain
 
       PERL_REQUIREMENT = "perl with its core modules (OpenSSL's Configure)"
       UNZIP_REQUIREMENT = "unzip (or python3, or bsdtar)"
+
+      # The command that prints a file's SHA-256 first on its line: coreutils',
+      # or perl's, which macOS has. "" when neither is there.
+      def self.sha256_command
+        return "sha256sum" if Toolchain.have_command?("sha256sum")
+        return "shasum -a 256" if Toolchain.have_command?("shasum")
+
+        ""
+      end
 
       # Distributions package some of perl's own modules apart; these are
       # the ones OpenSSL's Configure and its build scripts load.
@@ -256,6 +342,8 @@ module Cybertrain
           ["sudo apk add git make curl perl unzip"]
         when "suse"
           ["sudo zypper install -y git make curl perl unzip"]
+        when "darwin"
+          ["xcode-select --install     # git and make; macOS has the others"]
         else
           ["install git, make, curl, coreutils, perl and unzip with your package manager"]
         end
@@ -280,7 +368,7 @@ module Cybertrain
           return false
         end
         if spinel_revision == ""
-          puts "error: --static needs the sources of the Spinel in use, and #{spinel_dir}/spinel " \
+          puts "error: a static build needs the sources of the Spinel in use, and #{spinel_dir}/spinel " \
                "does not say which revision it was built from (spinel --version)"
           puts "  use the release cybertrain installs: take that spinel off PATH and run cybertrain setup"
           return false
@@ -381,7 +469,7 @@ module Cybertrain
       # Everything that comes over the network, each checked against its pin
       # before anything is built. src is removed when a check fails.
       def self.fetch_all(target, src, log)
-        fetched = (given_zig != "" || fetch_zig(target, src, log)) &&
+        fetched = (given_zig != "" || fetch_zig(src, log)) &&
                   fetch_commit("openssl", OPENSSL_VERSION, OPENSSL_GIT, OPENSSL_COMMIT, src, log) &&
                   fetch_commit("zlib", ZLIB_VERSION, ZLIB_GIT, ZLIB_COMMIT, src, log) &&
                   fetch_commit("sqlite", SQLITE_VERSION, SQLITE_GIT, SQLITE_COMMIT, src, log) &&
@@ -390,22 +478,31 @@ module Cybertrain
         fetched
       end
 
-      def self.fetch_zig(target, src, log)
+      # Nothing to do when another target's install fetched it.
+      def self.fetch_zig(src, log)
+        zig = zig_dir
+        return true if File.executable?("#{zig}/zig")
+
+        pin = zig_wheel
         wheel = "#{src}/zig.whl"
         file = Shell.quote(wheel)
-        fetch = "curl -fsSL --proto '=https' -o #{file} #{zig_url(target)}"
+        fetch = "curl -fsSL --proto '=https' -o #{file} #{pin[0]}"
         return false unless run_logged("fetch zig #{ZIG_VERSION}", fetch, log)
 
-        sum = Toolchain.sh_read("sha256sum #{file}").split(" ")[0].to_s
-        return false unless pinned?("the zig wheel", "SHA-256", sum, zig_sha256(target))
+        sum = Toolchain.sh_read("#{sha256_command} #{file}").split(" ")[0].to_s
+        return false unless pinned?("the zig wheel", "SHA-256", sum, pin[1])
 
         # The wheel holds one directory, ziglang; a zip does not have to
-        # keep the executable bit.
+        # keep the executable bit. Renamed into place last: zig_dir is
+        # either whole or not there. One that is there by now is kept:
+        # another Spinel release's install, whose lock is not this one's,
+        # is building with it.
         open_dir = "#{src}/wheel"
-        zig = "#{prefix(target)}/zig"
         run_logged("unpack zig", "mkdir #{Shell.quote(open_dir)} && #{unzip_command(wheel, open_dir)} && " \
-                                 "mv #{Shell.quote("#{open_dir}/ziglang")} #{Shell.quote(zig)} && " \
-                                 "chmod +x #{Shell.quote("#{zig}/zig")}", log)
+                                 "chmod +x #{Shell.quote("#{open_dir}/ziglang/zig")} && " \
+                                 "mkdir -p #{Shell.quote(File.dirname(zig))} && " \
+                                 "{ [ -x #{Shell.quote("#{zig}/zig")} ] || { rm -rf #{Shell.quote(zig)} && " \
+                                 "mv #{Shell.quote("#{open_dir}/ziglang")} #{Shell.quote(zig)}; }; }", log)
       end
 
       def self.fetch_commit(name, version, url, commit, src, log)
@@ -469,21 +566,58 @@ module Cybertrain
       # ones: OpenSSL writes the compiler's into the library.
       def self.write_scripts(target, into)
         Dir.mkdir("#{into}/bin")
-        words = "-target #{target} #{CC_OPTIONS} -I#{into}/include -L#{into}/lib " \
+        words = "-target #{zig_target(target)} #{cc_options(target)} -I#{into}/include -L#{into}/lib " \
                 "-ffile-prefix-map=#{into}=cybertrain-static"
-        write_script(into, "cc", "cc #{words}")
+        write_script(into, "cc", "cc #{words}", macos?(target) ? add_thread_data(into) : "")
         write_script(into, "ar", "ar")
         write_script(into, "ranlib", "ranlib")
+        host = self.target
+        write_script(into, "build-cc", "cc -target #{zig_target(host)} #{cc_options(host)}")
+        write_getsect(into) if macos?(target)
       end
 
-      def self.write_script(into, name, words)
+      # The one header of Apple's that Spinel's runtime includes
+      # (lib/sp_fiber.c) and zig does not carry, with the one function the
+      # runtime calls. The system's library has it, and zig knows it does.
+      GETSECT = "#include <stdint.h>\n#include <mach-o/loader.h>\n" \
+                "extern uint8_t *getsectiondata(const struct mach_header_64 *, const char *, const char *, unsigned long *);\n"
+
+      def self.write_getsect(into)
+        Templates.mkdir_p("#{into}/include/mach-o")
+        File.write("#{into}/include/mach-o/getsect.h", GETSECT)
+        nil
+      end
+
+      # zig 0.15 lays a program's thread-local variables out from an address
+      # that is a multiple of what the initialized ones need, and macOS gives
+      # each thread a copy that starts at a multiple of 16: with a start of 8
+      # past one, a variable that needs 16 is not on a multiple of it, and the
+      # Intel instructions that rely on it end the program. One initialized
+      # variable that needs 16 itself moves the start
+      # (StaticBuild.macho_problem checks it).
+      THREAD_DATA = "_Thread_local char cybertrain_thread_data[16] __attribute__((aligned(16), used)) = {1};"
+
+      def self.thread_data_command(into, env)
+        "echo '#{THREAD_DATA}' > #{into}/lib/thread_data.c && " \
+          "#{env} cc -c #{into}/lib/thread_data.c -o #{into}/lib/thread_data.o"
+      end
+
+      # The lines that give it to each command that links.
+      def self.add_thread_data(into)
+        "case \" $* \" in\n" \
+          "  *\" -c \"* | *\" -S \"* | *\" -E \"*) ;;\n" \
+          "  *\" -o \"*) [ ! -f #{into}/lib/thread_data.o ] || set -- \"$@\" #{into}/lib/thread_data.o ;;\n" \
+          "esac\n"
+      end
+
+      def self.write_script(into, name, words, before = "")
         path = "#{into}/bin/#{name}"
         File.write(path, "#!/bin/sh\n" \
                          "ZIG_GLOBAL_CACHE_DIR=#{into}/cache\n" \
                          "ZIG_LOCAL_CACHE_DIR=${#{CACHE_ENV}:-#{into}/cache}\n" \
                          "export ZIG_GLOBAL_CACHE_DIR ZIG_LOCAL_CACHE_DIR\n" \
-                         "if [ -n \"$#{WORDS_ENV}\" ]; then . \"$#{WORDS_ENV}\"; fi\n" \
-                         "exec \"${CYBERTRAIN_ZIG:-#{into}/zig/zig}\" #{words} \"$@\"\n")
+                         "if [ -n \"$#{WORDS_ENV}\" ]; then . \"$#{WORDS_ENV}\"; fi\n#{before}" \
+                         "exec \"${CYBERTRAIN_ZIG:-#{zig_dir}/zig}\" #{words} \"$@\"\n")
         File.chmod(0o755, path)
         nil
       end
@@ -507,22 +641,26 @@ module Cybertrain
       def self.build_steps(target, src, into)
         env = step_env(into, "#{src}/cache")
         jobs = Toolchain.jobs
-        openssl_target = target.start_with?("aarch64") ? "linux-aarch64" : "linux-x86_64"
-        [
-          ["build openssl", "cd #{src}/openssl && #{env} perl Configure #{openssl_target} #{OPENSSL_OPTIONS} && " \
+        first = macos?(target) ? [["align thread-local data", thread_data_command(into, env)]] : []
+        first + [
+          ["build openssl", "cd #{src}/openssl && #{env} perl Configure #{openssl_words(target)} && " \
                             "#{env} make -j#{jobs} build_libs && cp libssl.a libcrypto.a #{into}/lib/ && " \
                             "mkdir -p #{into}/include && cp -R include/openssl #{into}/include/ && " \
                             "cp LICENSE.txt #{into}/licenses/openssl.txt"],
-          ["build zlib", "cd #{src}/zlib && #{env} ./configure --static && #{env} make -j#{jobs} libz.a && " \
+          # On a Mac zlib's configure writes Apple's libtool into its Makefile
+          # whatever AR is; only a word of make's own overrides that.
+          ["build zlib", "cd #{src}/zlib && #{env} ./configure --static && " \
+                         "#{env} make -j#{jobs} AR=ar ARFLAGS=rc RANLIB=ranlib libz.a && " \
                          "cp libz.a #{into}/lib/ && cp zlib.h zconf.h #{into}/include/ && " \
                          "cp LICENSE #{into}/licenses/zlib.txt"],
-          ["build sqlite", "cd #{src}/sqlite && #{env} ./configure --disable-tcl --update-limit && " \
-                           "#{env} make sqlite3.c && #{env} cc -O2 #{SQLITE_OPTIONS} -c sqlite3.c -o sqlite3.o && " \
+          # sqlite3.c is written by programs its Makefile compiles and runs.
+          ["build sqlite", "cd #{src}/sqlite && #{env} CC=build-cc CC_FOR_BUILD=build-cc ./configure --disable-tcl --update-limit && " \
+                           "#{env} make B.cc=build-cc sqlite3.c && #{env} cc -O2 #{SQLITE_OPTIONS} -c sqlite3.c -o sqlite3.o && " \
                            "#{env} ar rcs #{into}/lib/libsqlite3.a sqlite3.o && cp sqlite3.h #{into}/include/ && " \
                            "cp LICENSE.md #{into}/licenses/sqlite.txt"],
           ["copy spinel", copy_spinel_command(spinel_dir, into)],
-          ["build spinel's runtime", runtime_command(src, into, env, jobs)],
-          ["check", probe_command(src, into, env)]
+          ["build spinel's runtime", runtime_command(target, src, into, env, jobs)],
+          ["check", probe_command(target, src, env)]
         ]
       end
 
@@ -543,28 +681,35 @@ module Cybertrain
       end
 
       # Spinel's own Makefile compiles the runtime archives and each bundled
-      # package's C, threaded and not (packages/ffi is left out: it needs
+      # package's C, threaded and not, and the objects spinel links by name:
+      # the markers (lib/textmark) without which a call on nil that reads
+      # through a null pointer ends the program instead of raising, and what
+      # stands in for the big integers (packages/ffi is left out: it needs
       # libffi, and calls libraries opened at run time). The generated
       # header comes from the installed Spinel and is taken as current (-o):
       # its rule needs a Ruby with prism.
-      def self.runtime_command(src, into, env, jobs)
+      def self.runtime_command(target, src, into, env, jobs)
+        musl = macos?(target) ? "" : " && cp \"$zig/lib/libc/musl/COPYRIGHT\" #{into}/licenses/musl.txt"
         "cd #{src}/spinel && cp #{into}/spinel/lib/spinel_rt_responds_generated.h lib/ && " \
           "goals=\"lib/libspinel_rt.a lib/libspinel_rt_mt.a\" && for c in packages/*/sp_*.c; do " \
           "[ \"$c\" = packages/ffi/sp_ffi.c ] || goals=\"$goals ${c%.c}.o ${c%.c}_mt.o\"; done && " \
+          "for c in lib/textmark/*.c lib/nobigint/*.c; do " \
+          "[ ! -f \"$c\" ] || goals=\"$goals lib/$(basename \"$c\" .c).o\"; done && " \
           "#{env} make -j#{jobs} -o lib/spinel_rt_responds_generated.h CC=cc AR=ar $goals && " \
           "for f in $goals; do cp \"$f\" \"#{into}/spinel/$f\" || exit 1; done && " \
           "cp LICENSE #{into}/licenses/spinel.txt && " \
-          "zig=\"${CYBERTRAIN_ZIG:-#{into}/zig/zig}\" && zig=$(dirname \"$(readlink -f \"$zig\")\") && " \
-          "cp \"$zig/LICENSE\" #{into}/licenses/zig.txt && " \
-          "cp \"$zig/lib/libc/musl/COPYRIGHT\" #{into}/licenses/musl.txt"
+          "zig=\"${CYBERTRAIN_ZIG:-#{zig_dir}/zig}\" && zig=$(dirname \"$(readlink -f \"$zig\")\") && " \
+          "cp \"$zig/LICENSE\" #{into}/licenses/zig.txt#{musl}"
       end
 
       PROBE = "#include <openssl/ssl.h>\\n#include <sqlite3.h>\\n#include <zlib.h>\\n" \
               "int main(void) { return TLS_client_method() && zlibVersion() && sqlite3_libversion() ? 0 : 1; }\\n"
 
-      def self.probe_command(src, into, env)
+      # Run only where it can: a program for another system is linked.
+      def self.probe_command(target, src, env)
+        run = target == self.target ? " && ./probe" : ""
         "cd #{src} && printf '#{PROBE}' > probe.c && " \
-          "#{env} cc -O2 probe.c -o probe -lssl -lcrypto -lsqlite3 -lz -lm -lpthread && ./probe"
+          "#{env} cc -O2 probe.c -o probe -lssl -lcrypto -lsqlite3 -lz -lm -lpthread#{run}"
       end
     end
   end

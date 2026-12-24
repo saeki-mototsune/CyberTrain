@@ -1,4 +1,5 @@
-# What differs at run time in a binary made by `cybertrain build --static`
+# What differs at run time in a binary made by `cybertrain build --static` or
+# `--target=`
 # (StaticParts::LINKED): it carries its own OpenSSL, and finds the machine's
 # CA certificates by itself. In an ordinary build nothing here does anything.
 require "cybertrain/static_parts"
@@ -14,6 +15,10 @@ module Cybertrain
 
     def self.linked?
       StaticParts::LINKED
+    end
+
+    def self.opens_libraries?
+      StaticParts::OPENS_LIBRARIES
     end
 
     # The first of bundles that exists, or "".

@@ -1,4 +1,4 @@
-# The compile step of `cybertrain build --static`: the application, by the
+# The compile step of `cybertrain build --static` and `--target=`: the application, by the
 # target's Spinel and C compiler (StaticToolchain), into
 # build/static/TARGET/NAME. Build.run does the rest as for any build: gen
 # before and after it, and dist/.
@@ -23,8 +23,8 @@ module Cybertrain
         allocator = manifest_allocator(root)
         return "" if allocator == "" || allocator == "system"
 
-        "--static cannot link allocator = \"#{allocator}\" (spin.toml): a static binary holds no such library; " \
-          "comment the line out to build with --static"
+        "a static binary cannot have allocator = \"#{allocator}\" (spin.toml): it holds no such library; " \
+          "comment the line out to build with --static or --target"
       end
 
       # Why the native code the application needs cannot be linked, or "": a
@@ -39,14 +39,14 @@ module Cybertrain
         dirs.each do |dir|
           next if dir == base || !c_extension?(dir)
 
-          return "--static cannot link #{package_name(dir)} (#{dir}): it is a C extension, " \
-                 "which a static binary has no runtime for"
+          return "a static binary cannot have #{package_name(dir)} (#{dir}): it is a C extension, " \
+                 "which such a binary has no runtime for"
         end
         ToolBinary.sources("#{base}/bin/#{name}.rb", dirs).files.each do |path|
           next unless requires_ffi?(path)
 
-          return "--static cannot link \"ffi\", which #{path} requires: it calls shared libraries " \
-                 "opened at run time, and a static binary cannot open one"
+          return "a static binary cannot have \"ffi\", which #{path} requires: it calls shared libraries " \
+                 "opened at run time"
         end
         ""
       end
@@ -131,12 +131,12 @@ module Cybertrain
           File.write("#{out}/paths.pl", REST_OF_PATHS)
           File.write("#{out}/paths.sh", rest_script(out))
           Templates.mkdir_p("#{out}/ruby/cybertrain")
-          File.write("#{out}/ruby/#{PARTS}", parts_source(prefix))
+          File.write("#{out}/ruby/#{PARTS}", parts_source(prefix, target))
           flags = spin_words(base, environment(prefix, out), prefix)
           return false if flags == ""
 
           File.write("#{out}/build.sh", script(base, name, target, flags, maps))
-          runner.run_step(root, "sh #{dir(target)}/build.sh") && File.file?(binary) && static?(binary, "#{dir(target)}/#{name}")
+          runner.run_step(root, "sh #{dir(target)}/build.sh") && File.file?(binary) && static?(binary, "#{dir(target)}/#{name}", target)
         ensure
           # What zig keeps of each compile: hundreds of megabytes that the
           # next build, whose C differs, does not use.
@@ -144,10 +144,12 @@ module Cybertrain
         end
       end
 
-      # Whether the binary at path is what --static promises: a program that
-      # asks for no dynamic loader. Explains, by name, when it is not.
-      def self.static?(path, name)
-        problem = dynamic_problem(File.binread(path))
+      # Whether the binary at path is what a static build promises: a program
+      # for the target that asks for nothing its machine may not have.
+      # Explains, by name, when it is not.
+      def self.static?(path, name, target)
+        bytes = File.binread(path)
+        problem = StaticToolchain.macos?(target) ? macho_problem(bytes, target) : dynamic_problem(bytes, target)
         return true if problem == ""
 
         puts "error: #{name} is not static: #{problem}"
@@ -157,10 +159,11 @@ module Cybertrain
       # Why bytes, a program file, are not a static one's, or "". A program
       # header of type PT_INTERP names the loader (ld.so) that finds the
       # shared libraries. Every target is 64-bit and little-endian.
-      def self.dynamic_problem(bytes)
+      def self.dynamic_problem(bytes, target)
         unless bytes.bytesize > 64 && bytes.byteslice(0, 6) == "\x7fELF\x02\x01".b
           return "it is not a 64-bit ELF program"
         end
+        return "it is for another CPU" unless little_endian(bytes, 18, 2) == (target.start_with?("aarch64") ? 183 : 62)
 
         table = little_endian(bytes, 32, 8)
         size = little_endian(bytes, 54, 2)
@@ -177,6 +180,61 @@ module Cybertrain
       end
 
       PT_INTERP = 3
+
+      # The same for macOS, where a program is a Mach-O file and always asks
+      # for the system's library: any library outside /usr/lib/ and
+      # /System/Library/ is one a Mac may not have. The load commands follow
+      # a header of 32 bytes; one that names a library has its text's offset
+      # at 8.
+      # For thread-local data see StaticToolchain::THREAD_DATA.
+      def self.macho_problem(bytes, target)
+        return "it is not a 64-bit Mach-O program" unless bytes.bytesize > 32 && bytes.byteslice(0, 4) == "\xcf\xfa\xed\xfe".b
+
+        cpu = target.start_with?("aarch64") ? 0x0100000c : 0x01000007
+        return "it is for another CPU" unless little_endian(bytes, 4, 4) == cpu
+
+        count = little_endian(bytes, 16, 4)
+        at = 32
+        i = 0
+        while i < count
+          size = little_endian(bytes, at + 4, 4)
+          return "its load commands cannot be read" if size < 8 || at + size > bytes.bytesize
+
+          if LOAD_LIBRARY.include?(little_endian(bytes, at, 4))
+            offset = little_endian(bytes, at + 8, 4)
+            library = bytes.byteslice(at + offset, size - offset).to_s.split("\0".b)[0].to_s
+            return "it asks for #{library}" unless library.start_with?("/usr/lib/") || library.start_with?("/System/Library/")
+          end
+          if little_endian(bytes, at, 4) == LOAD_SEGMENT && size >= 72 && thread_data_start(bytes, at) % 16 != 0
+            return "its thread-local data does not start at a multiple of 16"
+          end
+
+          at += size
+          i += 1
+        end
+        ""
+      end
+
+      # The address of the first thread-local variable of the segment whose
+      # command is at, 0 without one: in its first section of them, each
+      # described by 80 bytes after the segment's 72, with the name first and
+      # the address at 32. (__thread_vars is only the list of them.)
+      def self.thread_data_start(bytes, at)
+        sections = little_endian(bytes, at + 64, 4)
+        k = 0
+        while k < sections
+          section = at + 72 + (k * 80)
+          name = bytes.byteslice(section, 16).to_s.delete("\0".b)
+          return little_endian(bytes, section + 32, 8) if name == "__thread_data" || name == "__thread_bss"
+
+          k += 1
+        end
+        0
+      end
+
+      LOAD_SEGMENT = 0x19
+      # LC_LOAD_DYLIB, LC_LOAD_WEAK_DYLIB, LC_REEXPORT_DYLIB, LC_LAZY_LOAD_DYLIB.
+      LOAD_LIBRARY = [0xc, 0x80000018, 0x8000001f, 0x20].freeze
 
       def self.little_endian(bytes, at, width)
         value = 0
@@ -199,7 +257,7 @@ module Cybertrain
         prefix = StaticToolchain.prefix(target)
         out = "#{base}/#{dir(target)}"
         words = maps.map { |map| "--file-prefix-map #{Shell.quote(map)}" }.join(" \\\n  ")
-        "# Written by `cybertrain build --static`: compiles bin/#{name}.rb for #{target}.\n" \
+        "# Written by `cybertrain build`: compiles bin/#{name}.rb for #{target}.\n" \
           "#{CLEARED}\nexport #{environment(prefix, out)} SPINEL_SKIP_BUILD_IF=#{Shell.quote("#{out}/paths.sh")}\n" \
           "exec #{prefix}/spinel/spinel #{Shell.quote("#{base}/bin/#{name}.rb")} \\\n" \
           "  -I #{Shell.quote("#{out}/ruby")} #{flags} \\\n" \
@@ -217,13 +275,17 @@ module Cybertrain
       LINKED_LICENSES = [["openssl", "OpenSSL"], ["zlib", "zlib"], ["sqlite", "SQLite"],
                          ["musl", "musl (the C library)"], ["zig", "zig (compiler-rt)"]].freeze
 
-      # PARTS of a static build: that it is one, and the licenses.
-      def self.parts_source(prefix)
+      # PARTS of a static build: that it is one, whether it can open a
+      # library, and the licenses.
+      def self.parts_source(prefix, target)
+        macos = StaticToolchain.macos?(target)
         notices = +""
         LINKED_LICENSES.each do |part|
+          next if macos && part[0] == "musl" # the C library is the machine's
+
           notices << Licenses.section(part[1], File.read("#{prefix}/licenses/#{part[0]}.txt"))
         end
-        "# Written by `cybertrain build --static`.\nmodule Cybertrain\n  module StaticParts\n    LINKED = true\n\n" \
+        "# Written by `cybertrain build --static`.\nmodule Cybertrain\n  module StaticParts\n    LINKED = true\n    OPENS_LIBRARIES = #{macos}\n\n" \
           "    NOTICES = <<'NOTICES_OF_THE_STATIC_BUILD'\n#{notices}NOTICES_OF_THE_STATIC_BUILD\n  end\nend\n"
       end
 

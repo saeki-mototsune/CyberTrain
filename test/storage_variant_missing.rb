@@ -37,10 +37,10 @@ test "without libvips a variant's URL is made, and processing it raises naming t
   assert_equal 0, Cybertrain::DB.with { |c| c.execute("SELECT COUNT(*) AS n FROM active_storage_variant_records") }[0]["n"].to_i
 end
 
-test "in a static binary the message names the build, not a package to install" do
-  static = Cybertrain::Storage::Vips.missing_message(true, "Dynamic loading not supported")
-  assert_equal "image variants need libvips, which a binary made by `cybertrain build --static` cannot open: " \
-               "make this application's with `cybertrain build`", static
+test "in a static binary for Linux the message names the build, not a package to install" do
+  static = Cybertrain::Storage::Vips.missing_message(false, "Dynamic loading not supported")
+  assert_equal "image variants need libvips, which a static binary for Linux cannot open: " \
+               "make this application's with a plain `cybertrain build`", static
 end
 
 Cybertrain::Test.run!

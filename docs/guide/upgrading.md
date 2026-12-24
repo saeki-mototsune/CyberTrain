@@ -357,8 +357,11 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
   beside the binary for it.
 - `cybertrain build` refuses an argument it does not know; it used to ignore
   it.
-- `cybertrain build --static` is new: on Linux it makes a binary that needs no
-  shared library ([Static binaries](how-it-works.md#static-binaries)).
+- `cybertrain build --static` is new: it makes a binary that needs no shared
+  library ([Static binaries](how-it-works.md#static-binaries)). So is
+  `cybertrain build --target=OS-ARCH`, which makes one for another system, Linux
+  or macOS on x86_64 or arm64
+  ([Building for another system](how-it-works.md#building-for-another-system)).
   An ordinary build links the same libraries as before.
 - `./<app> licenses` is new, and prints the licenses of the software in the
   binary. A top-level task of your own named `licenses` is now refused by

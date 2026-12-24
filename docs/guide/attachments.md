@@ -161,7 +161,7 @@ serve that blob; purging the original purges its variants.
   (macOS). The application builds and runs without it; processing a variant
   then raises `Cybertrain::Storage::Error` saying so.
   `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"` in
-  config/app.rb points at a copy elsewhere. A binary built with
+  config/app.rb points at a copy elsewhere. A binary for Linux built with
   `cybertrain build --static` cannot load libvips, so it makes no variants
   ([Static binaries](how-it-works.md#static-binaries)).
 - Only a PNG, JPEG, GIF or WebP original is variable (`variable?`);

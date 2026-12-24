@@ -32,6 +32,7 @@ end
 
 test "an ordinary build is not static and leaves the environment and messages alone" do
   refute Binary.linked?
+  assert Binary.opens_libraries?
   assert_equal "", Cybertrain::StaticParts::NOTICES
   without_store do
     assert_equal "", Binary.use_system_certificates(false, BUNDLES)
