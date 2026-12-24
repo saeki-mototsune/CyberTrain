@@ -372,6 +372,14 @@ module Cybertrain
         "SELECT #{id} FROM (#{window}) AS cybertrain_sub"
       end
 
+      # What an ORDER BY term says after its direction so that NULL sorts
+      # before every value: nothing, since it does here.
+      # @param descending [Boolean]
+      # @return [String]
+      def self.relation_nulls_first(descending)
+        ""
+      end
+
       # Whether a value read from a keyset cursor may be compared with a
       # column of type `type` (Relation#column_type). A cursor is not
       # signed, and MySQL raises for a text that is no date beside a DATE or

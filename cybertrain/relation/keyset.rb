@@ -17,8 +17,9 @@ module Cybertrain
     # descending (`order("created_at DESC")`), by id when it has none. `id`
     # is added as the last term, in the direction of the term before it, so
     # rows with equal values keep one order. NULL sorts before every value,
-    # as in both databases. Call it last, after where and order; an earlier
-    # limit or offset is replaced.
+    # which the adapter asks for where the database would not
+    # (`Dialect.relation_nulls_first`). Call it last, after where and
+    # order; an earlier limit or offset is replaced.
     #
     # The page is read once here (the order columns and the id of per + 1
     # rows); `to_a` and `each` then load those rows, as typed records, by id.
@@ -101,18 +102,19 @@ module Cybertrain
       terms = Array.new(0) { KeysetTerm.new("", false) }
       names = Array.new(0) { "" }
       descending = false
+      quote = Relation.quote_ident("id")[0, 1].to_s
       @order.split(",").each do |fragment|
         words = fragment.strip.split(" ")
         # set_order and set_order_hash mark each column (OWN); anything else
         # came from order_sql.
         own = words.size == 1 || (words.size == 2 && (words[1] == "ASC" || words[1] == "DESC"))
-        own = false if own && !words[0].start_with?("#{OWN}`")
+        own = false if own && !words[0].start_with?(OWN + quote)
         unless own
           raise ArgumentError, "keyset_page: the order must be the table's own columns " \
                                "(order(\"created_at DESC\")), not order_sql"
         end
 
-        name = words[0].delete("#{OWN}`")
+        name = words[0].delete(OWN + quote)
         next if names.include?(name) || names.include?("id")
 
         check_keyset_column(name)

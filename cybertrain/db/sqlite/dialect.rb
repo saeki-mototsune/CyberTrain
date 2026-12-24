@@ -290,6 +290,14 @@ module Cybertrain
         window
       end
 
+      # What an ORDER BY term says after its direction so that NULL sorts
+      # before every value: nothing, since it does here.
+      # @param descending [Boolean]
+      # @return [String]
+      def self.relation_nulls_first(descending)
+        ""
+      end
+
       # Whether a value read from a keyset cursor may be compared with a
       # column of type `type` (Relation#column_type): anything may, since
       # SQLite compares values of different types without an error. MySQL
