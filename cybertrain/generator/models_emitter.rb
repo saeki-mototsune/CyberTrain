@@ -782,9 +782,15 @@ module Cybertrain
             end
           end
         end
-        # `Comment.new(commentable: post)`: a polymorphic belongs_to's
-        # writer (docs/design.md D94).
-        plans.each { |plan| src << "    when :#{plan.name} then self.#{plan.name} = value\n" if plan.polymorphic? }
+        # `Comment.new(article: article)`: a belongs_to's writer
+        # (docs/design.md D94, D230). A value a request can send (a String,
+        # a list, a Hash) does not reach a plain one's.
+        plans.each do |plan|
+          next unless plan.kind == :belongs_to
+
+          guard = plan.polymorphic? ? "" : " if parent_value__assoc?(value)"
+          src << "    when :#{plan.name} then self.#{plan.name} = value#{guard}\n"
+        end
         virtuals.each { |n| src << "    when :#{n} then @#{n} = Cybertrain::Cast.str_or_nil(value)\n" }
         src << NestedEmitter.write_arms(nested)
         src << CollectionEmitter.write_arms(table, plans)

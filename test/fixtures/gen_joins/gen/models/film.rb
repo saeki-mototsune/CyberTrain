@@ -372,6 +372,7 @@ class Film < Cybertrain::Model
     when :studio_id then @studio_id = Cybertrain::Cast.int_or_nil(value)
     when :title then @title = Cybertrain::Cast.str(value)
     when :year then @year = Cybertrain::Cast.int_or_nil(value)
+    when :studio then self.studio = value if parent_value__assoc?(value)
     when :genre_ids then assign_genre_ids__assoc(value)
     end
     nil
@@ -586,6 +587,13 @@ class Film < Cybertrain::Model
     @studio_loaded = true
     @studio_loaded_key = Cybertrain::Cast.int(@studio_id)
     @studio_record
+  end
+
+  def studio=(record)
+    raise ArgumentError, "studio= takes Studio (or nil)" unless record.nil? || record.is_a?(Studio)
+
+    write_attribute(:studio_id, record.nil? ? nil : record.id)
+    studio_preload!(record)
   end
 
   def studio_preload!(found)

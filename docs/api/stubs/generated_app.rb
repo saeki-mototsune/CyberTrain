@@ -890,6 +890,23 @@ class Comment < Cybertrain::Model
     @article_loaded_key = @article_id
     @article_record
   end
+
+  # Points the comment to an article: stores its id in `article_id` and keeps
+  # the record, which {#article} then answers. nil clears the key. Also
+  # through `Comment.new(article: article)`, `create` and `update`. Save the
+  # article first: an unsaved one has the id 0, and saving the comment does
+  # not save it. `def article=` in app/models/comment.rb replaces it.
+  # @param record [Article, nil]
+  # @raise [ArgumentError] for a record of another model
+  # @api public
+  def article=(record)
+    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+
+    write_attribute(:article_id, record.nil? ? nil : record.id)
+    @article_record = record
+    @article_loaded = true
+    @article_loaded_key = @article_id
+  end
 end
 
 # The relation for {Comment}; the same methods as {ArticleRelation}.

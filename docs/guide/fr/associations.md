@@ -1,6 +1,6 @@
 ---
 description: "Associations CyberTrain : belongs_to, has_many et has_one par clé étrangère ou déclaration, through et polymorphes, delegated types, includes, STI."
-source_sha256: 1a1d00acb1883e44f15805aa8d4b4ed1c2f0c2e57c2d09d12674218c7780484e
+source_sha256: 0ba1f17acc96cf2329c26fe9399c64cb3cbe6150b21166076041dc48fef5f6f4
 ---
 # Associations et héritage
 
@@ -45,7 +45,17 @@ end
   quand il n’y en a pas&nbsp;; il remplace le `has_many` que donnerait la clé
   étrangère.
 - `belongs_to` lit le parent et le garde jusqu’à ce que la clé étrangère
-  change ou jusqu’à `reload`.
+  change ou jusqu’à `reload`. Il s’écrit aussi, comme dans Rails&nbsp;:
+  `comment.article = article` (et `Comment.new(article: article)`, `create`,
+  `update`) pose la clé et garde l’enregistrement, et nil vide la clé&nbsp;; un
+  enregistrement d’un autre modèle lève `ArgumentError`. Enregistrez d’abord
+  le parent&nbsp;: contrairement à Rails, enregistrer le commentaire ne
+  l’enregistre pas, et un parent non enregistré a l’id 0, qu’`optional: true`
+  laisse passer jusqu’à la ligne. Dans les attributs
+  d’une requête, un texte sous `article` est ignoré&nbsp;; permettez
+  `article_id`. Les conditions prennent la clé&nbsp;:
+  `where(article_id: article.id)`, et non `where(article: article)`. Un
+  `def article=` dans le fichier du modèle remplace celui qui est généré (`docs/design.md` D230).
 - Un `belongs_to` déclaré sans `optional: true` rend l’enregistrement
   invalide tant que sa clé est nil, vide ou 0 («&nbsp;can't be blank&nbsp;»
   sur `article_id`, le `validates_foreign_key :article_id` généré), si bien

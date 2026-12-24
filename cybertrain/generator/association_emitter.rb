@@ -20,7 +20,8 @@ module Cybertrain
         return "    #{n}_preloaded = nil\n" if plan.kind == :has_many
         return "    #{n}_loaded = false\n    #{n}_record = nil\n" if plan.kind == :has_one
 
-        src = +"    #{n}_loaded = false\n    #{n}_loaded_key = 0\n    #{n}_record = nil\n"
+        no_key = plan.polymorphic? || plan.fk_integer ? "0" : "\"\""
+        src = +"    #{n}_loaded = false\n    #{n}_loaded_key = #{no_key}\n    #{n}_record = nil\n"
         src << "    #{n}_loaded_type = \"\"\n" if plan.polymorphic?
         src << "    #{ivar_name(plan.foreign_key)}_was = #{plan.fk_null ? "nil" : "0"}\n" if plan.counter_cache
         src
@@ -33,8 +34,9 @@ module Cybertrain
       # belongs_to: the parent, cached with the foreign key it was read
       # for, so a reassigned key never answers the old parent; a nil key
       # answers nil. has_one: the preload cache when includes filled it,
-      # else a query. A polymorphic belongs_to: polymorphic_reader, then
-      # its writer.
+      # else a query. A belongs_to's reader is followed by its writer
+      # (belongs_to_writer; polymorphic_reader and polymorphic_writer for a
+      # polymorphic one).
       # delegated_type's readers (D164), "" for any other belongs_to:
       # `<role>_name` ("message" for a Message row), then per type
       # `message?`, `message` (the record when the row is a Message, else
@@ -87,15 +89,33 @@ module Cybertrain
         # raises, as its reader does (issue #358).
         src << "    require_attribute!(\"#{plan.foreign_key}\")\n"
         src << "    return nil if #{key}.nil?\n" if plan.fk_null
-        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{key}\n"
+        asked = plan.fk_integer ? key : "Cybertrain::Cast.str(#{key})"
+        src << "    return @#{n}_record if @#{n}_loaded && @#{n}_loaded_key == #{asked}\n"
         src << "\n"
         src << "    @#{n}_record = #{plan.model}.find_by(id: #{key})\n"
         src << "    @#{n}_loaded = true\n"
-        # The key is an Integer ivar: a nullable (or non-integer) column's
-        # value goes through Cast.int (nil was answered above).
-        stored = plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{key})" : key
-        src << "    @#{n}_loaded_key = #{stored}\n"
+        src << "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n"
         src << "    @#{n}_record\n"
+        src << "  end\n"
+        src << "\n"
+        src << belongs_to_writer(plan)
+        src
+      end
+
+      # A belongs_to's writer (docs/design.md D230): `comment.article =
+      # article` stores the record's id through write_attribute, which casts
+      # it to the key's column (nil becomes NULL, or 0 in a NOT NULL key),
+      # and fills the reader's cache as includes does. Another model's
+      # record raises ArgumentError. An unsaved record stores id 0 (there is
+      # no autosave).
+      def self.belongs_to_writer(plan)
+        n = plan.name
+        src = +"  def #{n}=(record)\n"
+        src << "    raise ArgumentError, \"#{n}= takes #{plan.model} (or nil)\" " \
+               "unless record.nil? || record.is_a?(#{plan.model})\n"
+        src << "\n"
+        src << "    write_attribute(:#{plan.foreign_key}, record.nil? ? nil : record.id)\n"
+        src << "    #{n}_preload!(record)\n"
         src << "  end\n"
         src
       end
@@ -120,10 +140,19 @@ module Cybertrain
           return "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n    nil\n  end\n"
         end
 
-        key = ivar_name(plan.foreign_key)
-        stored = plan.fk_null || !plan.fk_integer ? "Cybertrain::Cast.int(#{key})" : key
         "  def #{n}_preload!(found)\n    @#{n}_record = found\n    @#{n}_loaded = true\n" \
-          "    @#{n}_loaded_key = #{stored}\n    nil\n  end\n"
+          "    @#{n}_loaded_key = #{loaded_key_expr(plan)}\n    nil\n  end\n"
+      end
+
+      # What a belongs_to's cache stores as the key it was filled for: an
+      # integer column's Integer (a nullable one's through Cast.int), any
+      # other column's text. Cast to an Integer, "1x" would be the key "1".
+      # A copy, since the key's String can be changed in place.
+      def self.loaded_key_expr(plan)
+        key = ivar_name(plan.foreign_key)
+        return "Cybertrain::Cast.str(#{key}).dup" unless plan.fk_integer
+
+        plan.fk_null ? "Cybertrain::Cast.int(#{key})" : key
       end
 
       # What a Relation's `includes(*names)` (docs/design.md D47, D95; in
@@ -394,7 +423,17 @@ module Cybertrain
         src << "      end\n"
         src << "      i = 0\n"
         src << "      while i < records.size\n"
-        src << "        records[i].#{plan.name}_preload!(index[#{key_expr(plan, "records[i].#{fk}")}])\n"
+        if plan.fk_integer
+          src << "        records[i].#{plan.name}_preload!(index[#{key_expr(plan, "records[i].#{fk}")}])\n"
+        else
+          # The index is by Integer, so "1x" finds the parent of "1": such a
+          # record is left to its reader, which asks the database.
+          found = "parent_#{plan.name}"
+          src << "        raw = records[i].#{fk}\n"
+          src << "        #{found} = index[#{key_expr(plan, "raw")}]\n"
+          src << "        records[i].#{plan.name}_preload!(#{found}) " \
+                 "if #{found}.nil? || #{found}.id#{plan.fk_text? ? ".to_s" : ""} == raw\n"
+        end
         src << "        i += 1\n"
         src << "      end\n"
         src << preload_nested_tail(plan)

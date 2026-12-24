@@ -93,7 +93,27 @@ module Cybertrain
       end
 
       # Boots the application on a new test database: refuses first
-      # (Bundle.refusal, raising ArgumentError, nothing deleted), turns forgery
+      # (Bundle.refusal, raising ArgumentError, nothing deleted), sets the
+      # test environment's configuration ({test_settings!}), makes the test
+      # database afresh (Bundle.fresh_database:
+      # on SQLite deletes the database and its -wal / -shm, creates it
+      # marked with Database::TEST_MARKER (`PRAGMA application_id`); then
+      # migrates Migration.all, quietly) and starts the application on it
+      # ({boot_on_database}).
+      # @param router [Cybertrain::Router]
+      # @param url_resolver [Proc]
+      # @return [Cybertrain::Application]
+      def self.boot(router, url_resolver)
+        problem = Bundle.refusal
+        raise Refused, problem unless problem.empty?
+
+        Bundle.test_settings!
+        Bundle.fresh_database
+        Bundle.boot_on_database(router, url_resolver)
+      end
+
+      # The configuration of the test environment, for what config/app.rb
+      # leaves unset: turns forgery
       # protection off unless config/app.rb set `csrf` (Rails' test
       # environment), keeps mail at delivery `:test` and `force_ssl` off
       # unless config/app.rb set them (whatever CYBERTRAIN_MAIL_DELIVERY_METHOD
@@ -110,20 +130,12 @@ module Cybertrain
       # config/app.rb set `log_format` (whatever CYBERTRAIN_LOG_FORMAT says;
       # tests read captured log text), sends no error report unless
       # config/app.rb set `telemetry_dsn` (whatever CYBERTRAIN_TELEMETRY_DSN
-      # says), gives mail the sender
+      # says), and gives mail the sender
       # {DEFAULT_SENDER} unless CYBERTRAIN_SMTP_FROM or config/app.rb set
-      # `smtp_from`, makes the test database afresh (Bundle.fresh_database:
-      # on SQLite deletes the database and its -wal / -shm, creates it
-      # marked with Database::TEST_MARKER (`PRAGMA application_id`); then
-      # migrates Migration.all, quietly), boots, and sets {Cybertrain::Test.app}. Every test
-      # then starts in the configured time zone (a reset hook).
-      # @param router [Cybertrain::Router]
-      # @param url_resolver [Proc]
-      # @return [Cybertrain::Application]
-      def self.boot(router, url_resolver)
-        problem = Bundle.refusal
-        raise Refused, problem unless problem.empty?
-
+      # `smtp_from`. No database is touched.
+      # @return [nil]
+      # @api private
+      def self.test_settings!
         c = Cybertrain.config
         c.csrf_unless_given(false)
         c.log_level_unless_given(:none)
@@ -143,7 +155,17 @@ module Cybertrain
           c.storage_root_unless_given(TEST_STORAGE)
           Bundle.empty_directory(TEST_STORAGE)
         end
-        Bundle.fresh_database
+        nil
+      end
+
+      # Boots the application on the configured database as it is and sets
+      # {Cybertrain::Test.app}. Every test then starts in the configured time
+      # zone (a reset hook).
+      # @param router [Cybertrain::Router]
+      # @param url_resolver [Proc]
+      # @return [Cybertrain::Application]
+      # @api private
+      def self.boot_on_database(router, url_resolver)
         app = Cybertrain::Application.new(router: router, url_resolver: url_resolver)
         app.boot
         Cybertrain::Test.app = app

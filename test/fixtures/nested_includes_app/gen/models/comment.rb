@@ -265,6 +265,8 @@ class Comment < Cybertrain::Model
     when :article_id then @article_id = Cybertrain::Cast.int(value)
     when :author_id then @author_id = Cybertrain::Cast.int_or_nil(value)
     when :body then @body = Cybertrain::Cast.str(value)
+    when :article then self.article = value if parent_value__assoc?(value)
+    when :author then self.author = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -479,6 +481,13 @@ class Comment < Cybertrain::Model
     @article_record
   end
 
+  def article=(record)
+    raise ArgumentError, "article= takes Article (or nil)" unless record.nil? || record.is_a?(Article)
+
+    write_attribute(:article_id, record.nil? ? nil : record.id)
+    article_preload!(record)
+  end
+
   def article_preload!(found)
     @article_record = found
     @article_loaded = true
@@ -495,6 +504,13 @@ class Comment < Cybertrain::Model
     @author_loaded = true
     @author_loaded_key = Cybertrain::Cast.int(@author_id)
     @author_record
+  end
+
+  def author=(record)
+    raise ArgumentError, "author= takes Author (or nil)" unless record.nil? || record.is_a?(Author)
+
+    write_attribute(:author_id, record.nil? ? nil : record.id)
+    author_preload!(record)
   end
 
   def author_preload!(found)

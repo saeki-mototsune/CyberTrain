@@ -409,6 +409,11 @@ module Cybertrain
     # changes or {#reload}. Read as text by the generator, like {.has_many}:
     # alone on its line, literal options only.
     #
+    # `record.author = author` (also `new(author: author)`) stores the
+    # author's id in `author_id` and keeps the record; nil clears the key,
+    # and another model's record raises ArgumentError. Save the author
+    # first: an unsaved one has the id 0 (docs/design.md D230).
+    #
     # Unless `optional: true`, the record is invalid while the key is nil
     # or 0 ("can't be blank" on `author_id`; {.validates_foreign_key}).
     # `counter_cache: true` keeps the parent's `<children>_count` column
@@ -434,7 +439,7 @@ module Cybertrain
     #   belongs_to :post, counter_cache: true
     #   belongs_to :author, class_name: "User", optional: true
     #   belongs_to :commentable, polymorphic: true
-    # @param name [Symbol] the reader's name
+    # @param name [Symbol] the reader's and the writer's name
     # @param class_name [String, Symbol, nil] the parent's model (inferred
     #   from the name)
     # @param foreign_key [Symbol, String, nil] this table's key column
@@ -507,8 +512,8 @@ module Cybertrain
 
     # The validation a declared {.belongs_to} adds to its generated class:
     # "can't be blank" on the foreign key while it is nil, blank or 0 (the
-    # id of no saved record), so `save` returns false instead of the
-    # database refusing the row.
+    # id of no saved record; "0" in a string column), so `save` returns
+    # false instead of the database refusing the row.
     # @param attr [Symbol] the foreign key column
     # @return [nil]
     # @api public
@@ -1218,6 +1223,13 @@ module Cybertrain
     def collections_pending__assoc? = false
     # @api private
     def save_collections__assoc = nil
+
+    # Whether write_attribute hands a value given under a belongs_to's name
+    # to its writer (docs/design.md D230): a record, which the writer
+    # checks, or nil. What a request sends under the name is neither, and is
+    # ignored as an unknown name's value is.
+    # @api private
+    def parent_value__assoc?(value) = value.nil? || value.is_a?(Cybertrain::Model)
 
     # Calls block number index of the model's `validates_each` calls (the
     # :each Validator's rule).

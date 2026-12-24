@@ -246,6 +246,7 @@ class Person < Cybertrain::Model
     when :email then @email = Cybertrain::Cast.str_or_nil(value)
     when :nickname then @nickname = Cybertrain::Cast.str_or_nil(value)
     when :mentor_id then @mentor_id = Cybertrain::Cast.int_or_nil(value)
+    when :mentor then self.mentor = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -519,6 +520,13 @@ class Person < Cybertrain::Model
     @mentor_loaded = true
     @mentor_loaded_key = Cybertrain::Cast.int(@mentor_id)
     @mentor_record
+  end
+
+  def mentor=(record)
+    raise ArgumentError, "mentor= takes Person (or nil)" unless record.nil? || record.is_a?(Person)
+
+    write_attribute(:mentor_id, record.nil? ? nil : record.id)
+    mentor_preload!(record)
   end
 
   def mentor_preload!(found)
