@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 2d3fe592838fc603a1a9dd6e71142392020ca5a8527eb3f8355cf47b42e12611
+source_sha256: 7a7a9253a471930a9159801aa7e4dd52c023de3f206b3e7299b39cb0248adeb1
 ---
 # 設定
 
@@ -85,7 +85,7 @@ end
 | 属性 | デフォルト | 意味 |
 | --- | --- | --- |
 | `views_root` | `"app/views"` | 開発環境とテスト環境でテンプレートを読む場所。ビルドしたバイナリは埋め込まれたテンプレートを使う |
-| `public_root` | `"public"` | 静的ファイルのディレクトリ。エラーページ `public/<status>.html` もここから探す |
+| `public_root` | `"public"` | 静的ファイルのディレクトリ。エラーページ `public/<status>.html` もここから探す。`cybertrain build` が埋め込んだファイルは `"public"` のときだけ使われ、ほかのディレクトリはディスクから読む |
 | `layout` | `"layouts/application"` | すべてのページがレンダリングされるレイアウト。ファイルがなければ無視される |
 | `secret_key_path` | `"tmp/secret_key"` | 開発環境とテスト環境が、生成した秘密の値を保存する場所 |
 | `log_tags` | `[:request_id]` | 各ログ行に付くリクエストのタグ：`:remote_ip` でクライアントのアドレスを足し、`[]` で何も付けず、それ以外では起動が止まる（[リクエスト ID](logs-and-errors.md#request-ids)） |
@@ -123,7 +123,7 @@ end
 
 **エラーページのヘッダー：** 例外に応えるページは、本番環境でも開発環境でも新しいレスポンスから始まります。アクションが付けたヘッダーと Cookie は、`Location` や `Set-Cookie` も含めて捨てられ、必ず `Cache-Control: no-store` を付けて送られます。`config.error_page_headers` は、アクションやコールバックが付けていたときに残すヘッダーの名前です。デフォルトは `["Referrer-Policy"]` なので、アドレスにトークンを含むページは失敗したときも `no-referrer` を保ちます。リストは `config/app.rb` で拡張します（`c.error_page_headers = c.error_page_headers + ["X-Robots-Tag"]`）。失敗したレスポンスそのものに属する名前（`Location`、`Set-Cookie`、`Content-Type` など）や `Cache-Control` を入れると起動が止まります。アクションが自分で返すエラー（`head :not_found`、`render ..., status: 422`）は、すべてのヘッダーを保ちます。
 
-**デプロイ：** `cybertrain build` は `dist/` を作ります：ビューを埋め込んだバイナリ `dist/NAME`、`dist/public/`（静的アセット。リバースプロキシに配信させてもかまいません）、`dist/storage/`（デフォルトでは SQLite のファイル）、`dist/tmp/` です。`CYBERTRAIN_SECRET_KEY_BASE` を設定して `dist/` から実行します。`CYBERTRAIN_ENV` で指定しない限り本番環境で、`./NAME
+**デプロイ：** `cybertrain build` は `dist/` を作ります：ビューと `public/` のファイルを埋め込んだバイナリ `dist/NAME`、`dist/public/`（リバースプロキシが自分で配信するときのためのコピー。`cybertrain build --no-embed-public` でビルドするとバイナリには入らず、バイナリはこのコピーを配信します）、`dist/storage/`（デフォルトでは SQLite のファイル）、`dist/tmp/` です。`CYBERTRAIN_SECRET_KEY_BASE` を設定して `dist/` から実行します。`CYBERTRAIN_ENV` で指定しない限り本番環境で、`./NAME
 migrate` はバイナリに組み込まれたマイグレーションを適用します。バイナリが話すのは素の HTTP/1.1 と、事前知識による平文の h2c としての HTTP/2（上の `http2`）だけです。TLS とブラウザ向けの HTTP/2 には nginx や Caddy を前に置いてください（本番環境ではセッションの cookie が `Secure` なので、HTTPS で配信してください）。本番環境では、例外には 500 を返し、飾りのないエラーレスポンス（ルーターのプレーンテキストの 404、`head :not_found`、`render plain:`）は、`public/<status>.html` があればそれに置き換えられます。アクションが HTML や JSON としてレンダリングしたエラーはそのまま通ります。`SIGTERM` を受けると、新たな受け付けを止め、処理中のリクエストを完了させ（HTTP/1.1 では `Connection: close` で応答し、HTTP/2 では GOAWAY を送ってから応答します。アイドル状態の keep-alive 接続はすぐに閉じます）、それらが終わるか、サーバーの `drain_timeout`（10 秒）が過ぎると終了します。監視と再ビルドのループは本番環境では決して動きません。[docs/deploy.en.md](../deploy.en.md)（日本語版：[docs/deploy.md](../deploy.md)）では、`cybertrain new`、Ubuntu のサーバー、systemd、HTTPS 付きの Caddy、再デプロイ、ロールバック、バックアップまで、全体を通して説明しています。
 
 **Kamal：** `cybertrain new` は [Kamal 2](https://kamal-deploy.org) が必要とするものも書き出します：Ubuntu のビルドステージで `cybertrain setup` と `cybertrain build` を実行し、同じリリースのスリムなステージに `dist/` をコピーする（起動時にマイグレーションし、その後 `0.0.0.0:3000` で配信する。`SPINEL_GC_FULL_INTERVAL=8` も設定する。これは Spinel のガベージコレクターの変数で、[docs/deploy.en.md](../deploy.en.md) が説明しており、systemd でも設定している）`Dockerfile`、`.dockerignore`、`config/deploy.yml`（前段に Let's Encrypt 付きの kamal-proxy、`public/up.html` でのヘルスチェック、`/app/storage` のボリューム上の SQLite ファイル）、`.kamal/secrets`（環境変数からの `KAMAL_REGISTRY_PASSWORD` と `CYBERTRAIN_SECRET_KEY_BASE`）です。`CHANGE ME` と書かれた値を埋めてコミットし、`kamal setup` を実行します。詳しくは [docs/deploy-kamal.md](../deploy-kamal.md)（デプロイのチュートリアルのパート 8）にあります。[examples/blog](../../examples/blog#deploying-with-kamal) にも、このチェックアウトのフレームワークに対してビルドされる同じ設定があります。

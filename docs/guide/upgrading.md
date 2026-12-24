@@ -227,7 +227,7 @@ cybertrain build
 passes. While you fix what fails, `cybertrain test` runs them under CRuby in
 seconds; it does not show what no longer compiles.
 `cybertrain build` compiles the binary production runs, `dist/<app>`, with
-the views embedded. A setting the new release requires stops that binary at
+the views and `public/` embedded. A setting the new release requires stops that binary at
 boot with a message naming the setting, so start it once the way production
 does before you deploy
 ([a production rehearsal](../deploy.en.md#2-6-a-production-rehearsal)).
@@ -340,6 +340,23 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
    with "can't be blank", as it did 0 in an integer column: `"0"` is the id of
    no saved record. Give the row its parent's id, or declare the association
    `optional: true`.
+
+### From 0.6.1: deployment
+
+- **`cybertrain build` puts the files of `public/` in the binary**, which
+  serves them before those on the disk. `dist/public/` is still written, and
+  a web server that serves it goes on doing so.
+- A deploy that writes over a file in `dist/public/` after the build
+  (`robots.txt`, `404.html`), and lets the application serve it, no longer has
+  an effect: put the file in `public/` before the build, or build with
+  `cybertrain build --no-embed-public`, which leaves the files out of the
+  binary as before. A file added under a name the build did not have is
+  served from the disk, and Kamal's `asset_path` works as it did.
+- A symlinked directory in `public/` is not embedded. The build prints
+  `skipped public/<name>: a symlink to a directory`; keep `dist/public/`
+  beside the binary for it.
+- `cybertrain build` refuses an argument it does not know; it used to ignore
+  it.
 
 ## From 0.6.0 to 0.6.1
 

@@ -1,6 +1,6 @@
 ---
 description: "Что CyberTrain нужно на вашей машине, как установить команду cybertrain, все её команды и как она сама устанавливает за вас Spinel и фреймворк."
-source_sha256: 01f96d71dd3357da9299cfc852be035103192e484c6fb1f69708cd8e5edd46ec
+source_sha256: 865ecf9fc4331d765420154f48d36b806b383d270d966b6d2657152c9665b775
 ---
 # Установка
 
@@ -179,8 +179,9 @@ cybertrain doctor
   (`./build/bin/gen`; `spin build NAME -- --incremental`, если
   какой-то Ruby-файл новее `build/bin/NAME`; `spin run NAME` или `spin run
   NAME -- PORT`).
-- `cybertrain build` собирает NAME со встроенными `app/views/` и формирует
-  `dist/` (бинарный файл, `public/`, `storage/`, `tmp/`).
+- `cybertrain build [--no-embed-public]` собирает NAME со встроенными
+  `app/views/` и `public/` и формирует `dist/` (бинарный файл, `public/`,
+  `storage/`, `tmp/`). С этим параметром `public/` не встраивается.
 - `cybertrain console` открывает IRB над приложением, запущенный Fluxpinel
   ([Консоль Ruby в режиме разработки](background-and-operations.md#a-ruby-console-in-development)).
 - `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]` выполняет

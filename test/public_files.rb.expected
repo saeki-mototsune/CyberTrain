@@ -1,0 +1,16 @@
+ok   the table answers its own paths, for the root public only
+ok   reset! empties the table and leaves the Hash it was given
+ok   Static answers from the disk while the table is empty
+ok   Static serves an embedded file, and the embedded one of two
+ok   a file only on the disk is served from there
+ok   a directory and / serve their embedded index.html
+ok   a body keeps every byte, and Content-Length counts bytes
+ok   a text body is text, as one read from a file is
+ok   HEAD keeps Content-Length but sends no body
+ok   what the segment checks refuse is refused, table or not
+ok   a digest of either manifest is immutable
+ok   the embedded manifest is enough, and is not another root's
+ok   another public_root reads its own directory alone
+ok   ErrorPages serves the embedded page, else the disk's, else the text
+ok   what a middleware appends to a body stays in that response
+15 tests, 101 assertions, 0 failures

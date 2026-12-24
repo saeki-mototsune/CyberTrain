@@ -257,12 +257,12 @@ The rules are numbered in the order they were found. By topic:
   101
 - Exceptions, `rescue` and `ensure`: 32, 33, 44, 45, 47, 48, 50, 53, 54, 61,
   79, 81, 89, 103, 104, 107, 113, 119, 124
-- Strings and bytes: 12, 13, 25, 27, 39, 52, 55, 60, 66, 96
+- Strings and bytes: 12, 13, 25, 27, 39, 52, 55, 60, 66, 96, 131
 - Memory and GC roots: 58, 64, 65, 125; and 99, a shallow built-in `dup`, which
   is ordinary Ruby
 - Request decoding: 28, 49, 52
 - I/O, sockets, threads, processes: 19, 20, 21, 22, 57, 72, 75, 78, 80, 83, 85,
-  91, 102, 112, 114, 115, 116, 117, 123 (the environment)
+  91, 102, 112, 114, 115, 116, 117, 123 (the environment), 130 (files)
 - FFI: 15, 59
 - Tests and tools: 23, 24, 36, 41, 63, 84, 92, 98, 105, 107, 108, 110, 114,
   116, 118, 120, 122
@@ -410,9 +410,10 @@ times; about ten minutes; the `preview-e2e` job, on Ubuntu).
 
 ### What a built binary still depends on
 
-`cybertrain build` produces one executable with the views and the asset
-manifest inside it, and that is the whole application; it is not a
-statically linked one. It needs, on the machine that runs it:
+`cybertrain build` produces one executable with the views, the asset
+manifest and the files of `public/` inside it, and that is the whole
+application (`dist/public/` is a copy for a web server; docs/design.md D231
+says what is not embedded); it is not a statically linked one. It needs, on the machine that runs it:
 
 | Dependency | Why | Condition |
 | --- | --- | --- |
@@ -2522,6 +2523,20 @@ decision, and 77 explicitly retires a workaround.
      ... --timing` prints `analysis_fixpoint ... total_rounds=`, and
      `capped=1` when the limit was reached.
      Kept until docs/spinel-feedback.md BG is closed.
+
+130. Where a directory is walked and every file in it read, ask
+     `File.stat(path).file?`, not `File.file?(path)`: on 2026.12.22.1 the
+     second answers true for a named pipe, and reading one waits for a
+     writer (found 2026-12-23; rechecks/2026.12.22.1/bj_file_p_on_fifo.rb;
+     test/gen_public.rb has a pipe in its tree).
+     Kept until docs/spinel-feedback.md BJ is closed.
+
+131. On a binary String give `gsub` a block, never a Hash: on 2026.12.22.1
+     the Hash is asked for the bytes of a whole UTF-8 character at once, so
+     a table with one key per byte replaces them by nothing (found
+     2026-12-23; rechecks/2026.12.22.1/bk_gsub_hash_binary.rb;
+     test/gen_public_compiles.rb reads all 256 bytes back).
+     Kept until docs/spinel-feedback.md BK is closed.
 
 ## Historical measurements (not performance budgets)
 

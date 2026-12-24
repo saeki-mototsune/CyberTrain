@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: b4b70a3c8b7fbe714cc1bc185df89220a7bc390cc5301ca3525f9e6755959011
+source_sha256: b5cbc2e17215ab2bee2d6cc83d851be8f9064a1199eefc2b4f51c7d42f260f48
 ---
 # Mise à jour
 
@@ -146,7 +146,7 @@ cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test --compiled` compile les tests avec le nouveau framework et passe. Pendant que vous corrigez ce qui échoue, `cybertrain test` les exécute sous CRuby en quelques secondes&nbsp;; il ne montre pas ce qui ne compile plus. `cybertrain build` compile le binaire que la production exécute, `dist/<app>`, avec les vues embarquées. Un réglage exigé par la nouvelle version arrête ce binaire au démarrage avec un message qui nomme le réglage&nbsp;; démarrez-le donc une fois comme le fait la production avant de déployer ([une répétition de la production](../deploy.en.md#2-6-a-production-rehearsal)).
+`cybertrain test --compiled` compile les tests avec le nouveau framework et passe. Pendant que vous corrigez ce qui échoue, `cybertrain test` les exécute sous CRuby en quelques secondes&nbsp;; il ne montre pas ce qui ne compile plus. `cybertrain build` compile le binaire que la production exécute, `dist/<app>`, avec les vues et `public/` intégrés. Un réglage exigé par la nouvelle version arrête ce binaire au démarrage avec un message qui nomme le réglage&nbsp;; démarrez-le donc une fois comme le fait la production avant de déployer ([une répétition de la production](../deploy.en.md#2-6-a-production-rehearsal)).
 
 Commitez ensuite tout ce que les étapes ont changé&nbsp;: `spin.toml`, `spin.lock`, `gen/`, `db/`, les fichiers des générateurs et vos propres modifications.
 
@@ -201,6 +201,13 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
 3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
+
+### Depuis 0.6.1&nbsp;: déploiement
+
+- **`cybertrain build` met les fichiers de `public/` dans le binaire**, qui les sert avant ceux du disque. `dist/public/` est toujours écrit, et un serveur web qui le sert continue de le faire.
+- Un déploiement qui remplace un fichier de `dist/public/` après la compilation (`robots.txt`, `404.html`) et laisse l’application le servir n’a plus d’effet&nbsp;: placez le fichier dans `public/` avant la compilation, ou compilez avec `cybertrain build --no-embed-public`, qui laisse les fichiers hors du binaire comme avant. Un fichier ajouté sous un nom absent lors de la compilation est servi depuis le disque, et l’`asset_path` de Kamal fonctionne comme avant.
+- Un lien symbolique vers un répertoire dans `public/` n’est pas intégré. La compilation affiche `skipped public/<name>: a symlink to a directory`&nbsp;; gardez alors `dist/public/` à côté du binaire.
+- `cybertrain build` refuse un argument qu’il ne connaît pas&nbsp;; auparavant, il l’ignorait.
 
 ## De 0.6.0 à 0.6.1
 

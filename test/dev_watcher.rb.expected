@@ -14,4 +14,4 @@ ok   an asset change triggers a rebuild
 ok   a locale file change triggers a rebuild
 ok   an edit saved while the block runs is reported next time; generated files are absorbed
 ok   without generated prefixes every change made by the block is reported next time
-16 tests, 35 assertions, 0 failures
+16 tests, 36 assertions, 0 failures

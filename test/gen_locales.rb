@@ -257,7 +257,7 @@ test "gen --check reports a stale gen/locales.rb" do
   assert_equal 0, Cybertrain::Gen::Runner.run(bare, [])
   assert_equal Cybertrain::Gen::LocalesEmitter.emit(Array.new(0) { Cybertrain::Gen::LocaleEntry.new("", "", Array.new(0) { "" }, false, "", 0) }),
                File.read("#{bare}/gen/locales.rb")
-  assert_includes File.read("#{bare}/gen/app.rb"), "require_relative \"assets\"\nrequire_relative \"locales\"\n"
+  assert_includes File.read("#{bare}/gen/app.rb"), "require_relative \"assets\"\nrequire_relative \"public\"\nrequire_relative \"locales\"\n"
 end
 
 test "the bundled dictionaries answer rails-i18n's keys" do

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: b4b70a3c8b7fbe714cc1bc185df89220a7bc390cc5301ca3525f9e6755959011
+source_sha256: b5cbc2e17215ab2bee2d6cc83d851be8f9064a1199eefc2b4f51c7d42f260f48
 ---
 # 升级
 
@@ -122,7 +122,7 @@ cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test --compiled` 针对新框架编译测试并通过。修复失败的测试时，`cybertrain test` 用 CRuby 在几秒内运行它们；但它不会显示哪些代码不再能编译。`cybertrain build` 编译生产环境运行的二进制文件 `dist/<app>`，其中嵌入了视图。新版本要求的设置如果缺失，这个二进制文件会在启动时停下，并给出指明该设置的消息，所以部署之前要按生产环境的方式启动它一次（[生产预演](../deploy.en.md#2-6-a-production-rehearsal)）。
+`cybertrain test --compiled` 针对新框架编译测试并通过。修复失败的测试时，`cybertrain test` 用 CRuby 在几秒内运行它们；但它不会显示哪些代码不再能编译。`cybertrain build` 编译生产环境运行的二进制文件 `dist/<app>`，其中嵌入了视图和 `public/`。新版本要求的设置如果缺失，这个二进制文件会在启动时停下，并给出指明该设置的消息，所以部署之前要按生产环境的方式启动它一次（[生产预演](../deploy.en.md#2-6-a-production-rehearsal)）。
 
 然后提交各步骤改动的所有内容：`spin.toml`、`spin.lock`、`gen/`、`db/`、生成器的文件以及你自己的修改。
 
@@ -177,6 +177,13 @@ cybertrain build
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
+
+### 从 0.6.1：部署
+
+- **`cybertrain build` 把 `public/` 的文件放进二进制文件**，并优先于磁盘上的文件提供它们。`dist/public/` 照旧写出，提供它的 Web 服务器无需改动。
+- 如果部署在构建之后覆盖 `dist/public/` 中的文件（`robots.txt`、`404.html`），并由应用来提供它，这样做不再有效：请在构建之前把文件放进 `public/`，或者用 `cybertrain build --no-embed-public` 构建，它和以前一样不把这些文件放进二进制文件。以构建时不存在的名称添加的文件会从磁盘提供，Kamal 的 `asset_path` 也照旧有效。
+- `public/` 中指向目录的符号链接不会被嵌入。构建会输出 `skipped public/<name>: a symlink to a directory`；这时请把 `dist/public/` 放在二进制文件旁边。
+- `cybertrain build` 会拒绝它不认识的参数；以前则忽略它们。
 
 ## 从 0.6.0 到 0.6.1
 

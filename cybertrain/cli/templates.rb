@@ -331,7 +331,7 @@ module Cybertrain
           cybertrain generate scaffold post title:string body:text
           cybertrain db migrate  # gen, apply db/migrate, gen again
           cybertrain server      # http://127.0.0.1:3000 (`cybertrain server 4000` for another port)
-          cybertrain build       # dist/: the binary (views embedded) + public/
+          cybertrain build       # dist/: the binary (app/views and public/ embedded)
           ```
 
           `spin run gen` (which `db` and `build` run for you; `server` runs
@@ -1098,7 +1098,7 @@ module Cybertrain
           COPY . .
           RUN cybertrain build
 
-          # ---- runtime: the binary, public/ and the libraries it links ----------
+          # ---- runtime: dist/ (the binary) and the libraries it links -----------
           FROM docker.io/library/ubuntu:$UBUNTU_VERSION
 
           # tzdata: Cybertrain::TimeZone reads a configured time zone

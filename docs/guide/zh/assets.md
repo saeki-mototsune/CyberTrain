@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 中的样式表、图片和 JavaScript：spin run gen 摘要化输出到 public/assets/，由标签辅助方法和 import map 引用，缓存一年。"
-source_sha256: 4927281a5ecfe5187e4f933ad7e7c82c18fea9a848b1708fc9ad230a0b438901
+source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
 ---
 # 资源
 
@@ -20,7 +20,7 @@ vendor/javascript/chart.js                chart.js
 
 ## 摘要与保留
 
-`spin run gen` 把每个文件写成 `public/assets/<名称>-<摘要>.<扩展名>`，摘要是内容 SHA-256 的前 8 个十六进制字符（Propshaft 的短摘要）：`application.css` 变成 `application-1a2b3c4d.css`。`gen/assets.rb` 以生成的 `case` 形式保存从逻辑路径到带摘要路径的表，以及 import map 和它的预加载项，并被编译进二进制，所以程序旁边只需要 `public/assets/`。修改过的文件会得到新名称；旧文件从不被改写。
+`spin run gen` 把每个文件写成 `public/assets/<名称>-<摘要>.<扩展名>`，摘要是内容 SHA-256 的前 8 个十六进制字符（Propshaft 的短摘要）：`application.css` 变成 `application-1a2b3c4d.css`。`gen/assets.rb` 以生成的 `case` 形式保存从逻辑路径到带摘要路径的表，以及 import map 和它的预加载项，并被编译进二进制。`cybertrain build` 也会嵌入 `public/assets/` 的文件，所以程序旁边不需要放这些文件。修改过的文件会得到新名称；旧文件从不被改写。
 
 旧的摘要会被保留，这样部署前加载的页面，或滚动部署期间仍在运行的旧进程，都能找到其 HTML 所引用的文件：对每个逻辑路径，gen 保留当前摘要和之前的两个，删除更旧的文件，就像 Propshaft 的 `assets:clean` 保留三个版本一样。历史记录在 `public/assets/.manifest` 中（每个逻辑路径一行：路径，然后最多三个摘要），所以 `gen/assets.rb` 仍然只由源文件决定，`spin run gen -- --check` 也只比较它。`public/assets/` 是构建产物：`cybertrain new` 写出的 `.gitignore` 中列有 `/public/assets/`，`cybertrain build` 和镜像构建会运行 gen。
 
@@ -76,7 +76,7 @@ cybertrain importmap pin @hotwired/turbo --download
 
 ## 提供文件
 
-静态文件中间件对 `/assets/` 下名称带有 gen 所写摘要的文件（当前的摘要来自 `gen/assets.rb`，保留的摘要来自启动时读取的 `public/assets/.manifest`）使用 `Cache-Control: public, max-age=31536000, immutable` 提供；不需要 ETag，因为文件永远不会改变。`public/` 中的其他所有内容，包括应用放在 `public/assets/` 下的不带摘要的文件，仍然使用 `max-age=3600`。`/assets` 下的点文件（`.manifest`、中途失败的 gen 运行留下的临时文件）不会被提供；`public/` 其他位置的点文件（`/.well-known/...`）会被提供。真实路径离开 `public/` 的文件不会被提供：把 `public/assets` 做成指向 `public/` 之外目录的符号链接的部署方式（Capistrano 的共享目录），应改为在那里挂载或绑定挂载。自己提供 `public/` 的反向代理会发送它自己的响应头；请在那里给 `/assets/` 同样设置一年的 immutable 缓存。
+静态文件中间件对 `/assets/` 下名称带有 gen 所写摘要的文件（当前的摘要来自 `gen/assets.rb`，保留的摘要来自启动时读取的 `public/assets/.manifest`）使用 `Cache-Control: public, max-age=31536000, immutable` 提供；不需要 ETag，因为文件永远不会改变。`public/` 中的其他所有内容，包括应用放在 `public/assets/` 下的不带摘要的文件，仍然使用 `max-age=3600`。`/assets` 下的点文件（`.manifest`、中途失败的 gen 运行留下的临时文件）不会被提供；`public/` 其他位置的点文件（`/.well-known/...`）会被提供。真实路径离开 `public/` 的文件不会被提供：把 `public/assets` 做成指向 `public/` 之外目录的符号链接的部署方式（Capistrano 的共享目录），应改为在那里挂载或绑定挂载。`cybertrain build` 不会嵌入指向目录的符号链接：它输出一行 `skipped`，其中的文件只从磁盘提供。自己提供 `public/` 的反向代理会发送它自己的响应头；请在那里给 `/assets/` 同样设置一年的 immutable 缓存。
 
 ## 迁移 `public/style.css`
 

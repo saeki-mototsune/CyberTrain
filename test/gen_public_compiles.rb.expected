@@ -1,0 +1,3 @@
+ok   every embedded file reads back byte for byte
+ok   loading gen/public.rb installs its table
+2 tests, 17 assertions, 0 failures

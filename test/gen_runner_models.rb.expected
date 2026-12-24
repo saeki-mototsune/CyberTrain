@@ -14,6 +14,7 @@ wrote gen/concerns/models/concerns/visible.rb
 wrote gen/models/comment.rb
 wrote gen/models/post.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   runner with a schema writes gen/models and a manifest listing them
 ok   runner --check passes on the fresh tree
@@ -37,6 +38,7 @@ identical gen/models/comment.rb
 identical gen/models/post.rb
 wrote gen/models/tag.rb
 wrote gen/console.rb
+identical gen/public.rb
 wrote gen/app.rb
 ok   a table added to the schema makes both its model and the manifest stale
 stale: gen/console.rb
@@ -58,6 +60,7 @@ identical gen/concerns/models/concerns/visible.rb
 identical gen/models/comment.rb
 identical gen/models/post.rb
 wrote gen/console.rb
+identical gen/public.rb
 removed gen/models/tag.rb
 wrote gen/app.rb
 ok   a dropped table's gen/models file is reported stale, then removed
@@ -65,4 +68,4 @@ warning: jobs_page "/admin/jobs" has no before_action:, so anyone who can reach 
 stale: gen/routes.rb
 stale: gen/controllers.rb
 ok   a jobs page drawn without before_action: makes the runner print a warning
-5 tests, 34 assertions, 0 failures
+5 tests, 35 assertions, 0 failures

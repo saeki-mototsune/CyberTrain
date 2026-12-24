@@ -10,12 +10,13 @@ module Cybertrain
     WATCHED = ["app/**/*.rb", "config/**/*.rb", "db/schema.rb", "gen/**/*.rb", "app/assets/**/*", "app/javascript/**/*",
                "vendor/javascript/**/*", "config/locales/**/*.yml"]
 
-    # Matched by WATCHED but never a reason to rebuild: gen/views.rb is the
-    # empty table in development, and `cybertrain build` fills and restores
-    # it while a development server may be running. gen/tests.rb and
+    # Matched by WATCHED but never a reason to rebuild: gen/views.rb and
+    # gen/public.rb are empty tables in development, and `cybertrain build`
+    # fills and restores them while a development server may be running.
+    # gen/tests.rb and
     # gen/test/ are the test bundle's (D83): `cybertrain test` beside a
     # running server writes them, and no application binary loads them. An
     # entry that ends in "/" stands for everything under that directory.
-    IGNORED = ["gen/views.rb", "gen/tests.rb", "gen/test/"]
+    IGNORED = ["gen/views.rb", "gen/public.rb", "gen/tests.rb", "gen/test/"]
   end
 end

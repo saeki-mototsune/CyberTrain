@@ -81,7 +81,7 @@ RUN version="$(sed -n 's/^version = "\(.*\)"$/\1/p' /src/spin.toml | head -n 1)"
     grep -q '^\[lock.spinel-telemetry\]$' spin.lock
 RUN ruby -I/src /src/exe/cybertrain build
 
-# ---- runtime: the binary, public/ and the libraries it links ------------
+# ---- runtime: dist/ (the binary) and the libraries it links -------------
 FROM docker.io/library/ubuntu:$UBUNTU_VERSION
 
 # tzdata: Cybertrain::TimeZone reads a configured time zone

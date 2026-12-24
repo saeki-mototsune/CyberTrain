@@ -1,14 +1,17 @@
 require "cybertrain/middleware"
 require "cybertrain/assets"
+require "cybertrain/public_files"
 
 module Cybertrain
   # Serves files under `root` (the app's public/ directory) for GET and HEAD
   # requests; anything that is not a readable file falls through to the next
-  # app. A directory serves its index.html. A file under /assets whose name
-  # carries a digest gen wrote (Assets.kept_file?) is cached for a year as
-  # immutable: its name changes with its content, so it is never
-  # rewritten in place and needs no ETag. Everything else, an undigested
-  # file under public/assets included, is cached for an hour. A file whose
+  # app. A file embedded in the binary (PublicFiles) is served before one on
+  # the disk, under the same rules. A directory serves its index.html. A
+  # file under /assets whose name carries a digest gen wrote
+  # (Assets.kept_file?) is cached for a year as immutable: its name changes
+  # with its content, so it is never rewritten in place and needs no ETag.
+  # Everything else, an undigested file under public/assets included, is
+  # cached for an hour. A file on the disk whose
   # realpath leaves the root's (a symlink out of public/) is not served: a
   # deploy that keeps public/assets elsewhere mounts it there instead.
   class Static < Middleware
@@ -66,10 +69,21 @@ module Cybertrain
     def call(ctx)
       request = ctx.request
       if request.get? || request.head?
-        file = file_for(request)
-        unless file.empty?
-          serve(ctx.response, file, immutable?(request))
-          return nil
+        segments = request.path_segments
+        if servable?(segments)
+          path = segments.join("/")
+          embedded = embedded_file(path)
+          unless embedded.empty?
+            put_headers(ctx.response, embedded, immutable?(segments))
+            ctx.response.body = PublicFiles.read(@root, embedded)
+            return nil
+          end
+          file = disk_file(path)
+          unless file.empty?
+            put_headers(ctx.response, file, immutable?(segments))
+            ctx.response.body = File.read(file)
+            return nil
+          end
         end
       end
       super
@@ -77,7 +91,7 @@ module Cybertrain
 
     private
 
-    # The file to serve for a request, or "" when there is none. Path
+    # Whether a request's path may name a file, embedded or on the disk. Path
     # segments are percent-decoded first, so "%2e%2e" and "%2f" are seen as
     # the ".." and "/" they stand for and cannot climb out of the root. They
     # come from request.path_segments, which validates and decodes once per
@@ -88,15 +102,31 @@ module Cybertrain
     # starts with "." is not served: gen's .manifest and the
     # .<name>.<pid>.tmp a crashed gen run leaves are its own files. Dotfiles
     # placed elsewhere in public/ (/.well-known/...) are served.
-    def file_for(request)
-      segments = request.path_segments
+    def servable?(segments)
       segments.each do |seg|
-        return "" if seg == ".." || seg == "." || seg.include?("/") || seg.include?("\\") || seg.include?("\0")
+        return false if seg == ".." || seg == "." || seg.include?("/") || seg.include?("\\") || seg.include?("\0")
       end
       if !segments.empty? && segments[0] == "assets"
-        segments.each { |seg| return "" if seg.start_with?(".") }
+        segments.each { |seg| return false if seg.start_with?(".") }
       end
-      file = segments.empty? ? @root : "#{@root}/#{segments.join("/")}"
+      true
+    end
+
+    # The embedded file for a path below the root ("" is the root itself),
+    # by its own path below it, or "" when there is none. The table lists
+    # files only, so a directory is a path whose index.html it holds.
+    def embedded_file(path)
+      return "" if PublicFiles.size == 0
+      return path if PublicFiles.embedded?(@root, path)
+
+      index = path.empty? ? "index.html" : "#{path}/index.html"
+      PublicFiles.embedded?(@root, index) ? index : ""
+    end
+
+    # The file on the disk for a path below the root, or "" when there is
+    # none.
+    def disk_file(path)
+      file = path.empty? ? @root : "#{@root}/#{path}"
       file = "#{file}/index.html" if File.directory?(file)
       return "" unless File.file?(file)
 
@@ -127,18 +157,17 @@ module Cybertrain
     end
 
     # A digested file under /assets: the segments after "assets" name it.
-    def immutable?(request)
-      segments = request.path_segments
+    def immutable?(segments)
       return false if segments.size < 2 || segments[0] != "assets"
 
       Assets.kept_file?(segments[1, segments.size - 1].to_a.join("/"))
     end
 
-    def serve(response, file, immutable)
+    # The status and headers a file is served with, by its name.
+    def put_headers(response, file, immutable)
       response.status = 200
       response.content_type = content_type_for(file)
       response.set_header("Cache-Control", immutable ? IMMUTABLE_CACHE_CONTROL : CACHE_CONTROL)
-      response.body = File.read(file)
     end
 
     def content_type_for(file)

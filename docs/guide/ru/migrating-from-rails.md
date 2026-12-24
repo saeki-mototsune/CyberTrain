@@ -1,6 +1,6 @@
 ---
 description: "Перенос приложения Rails на CyberTrain: по одному маршруту с гемом cybertrain-rails или целиком, новым приложением на базе данных Rails."
-source_sha256: b4935bc05f8a3515cbdf5b7bf4d0968b10ece7eb959ef6ea18ccd61a47147514
+source_sha256: f84d4675136c9beaf5ba1da9cb144b6238d1d965f1deabac75bc345735eeb236
 ---
 # Переход с Rails
 
@@ -209,7 +209,7 @@ cd shop
 
 ### Развёртывание
 
-`cybertrain build` собирает `dist/`: бинарный файл, `public/`, `storage/` и `tmp/`. Kamal, systemd за Caddy, AWS Fargate и Google Cloud описаны на [странице развёртывания](site:deploy.html). Чтобы переключиться:
+`cybertrain build` собирает `dist/`: бинарный файл, в котором находятся представления и файлы `public/`, копию `public/`, `storage/` и `tmp/`. Kamal, systemd за Caddy, AWS Fargate и Google Cloud описаны на [странице развёртывания](site:deploy.html). Чтобы переключиться:
 
 <!-- list: checklist -->
 - Остановите все процессы Rails, которые пишут: веб-сервер (или поставьте страницу обслуживания), воркеры заданий и задачи по расписанию, когда их очередь опустеет.
