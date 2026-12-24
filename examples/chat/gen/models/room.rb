@@ -662,7 +662,7 @@ class Room < Cybertrain::Model
 
   # has_many :users, through: :memberships, source: :user (Membership#user)
   def users
-    rel = UserRelation.new("users").where_sql("`users`.`id` IN (SELECT `user_id` FROM `memberships` WHERE `room_id` = ?)", [@id])
+    rel = UserRelation.new("users").where_sql(Cybertrain::Relation.through_sql("users", "id", "user_id", "memberships", "room_id"), [@id])
     rel.association_owner!(self, "users", true)
     return rel if @users_preloaded.nil?
 
