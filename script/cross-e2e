@@ -4,11 +4,14 @@
 # .github/workflows/ci.yml), which runs what it is given and has neither
 # Ruby, Spinel nor this checkout's libraries to lean on (`cross-run`).
 #
-#   build TARGET DIR  a copy of examples/blog, with a task that makes an HTTPS
+#   build TARGET DIR [--desktop]
+#                     a copy of examples/blog, with a task that makes an HTTPS
 #                     request added, built for TARGET. `file` calls the
 #                     binary the target's, and it holds no path of this
 #                     machine. It is left in DIR as blog-TARGET. The first
-#                     time for a target its toolchain is installed (minutes)
+#                     time for a target its toolchain is installed (minutes).
+#                     With --desktop, what a desktop build hands out:
+#                     blog-desktop-TARGET, or for macOS the .tar.gz
 #   run BINARY        from an empty directory with a cleared environment: it
 #                     migrates, serves the home page, a stylesheet and
 #                     up.html from inside itself and the 404 page, lists its
@@ -17,9 +20,20 @@
 #                     bundle. On macOS, `otool -L` names the system's
 #                     libraries only. With docker, migrates and serves in
 #                     debian:12-slim and alpine too (Linux)
+#   desktop FILE      what a desktop build hands out, as a new user of the
+#                     machine starts it (docs/design.md D234): without a word
+#                     it opens the browser on the page that makes the first
+#                     account, its data in the system's place; started again
+#                     it opens the running one; stopped and started again,
+#                     and started on the data of an older version, it still
+#                     has the account, and a copy from before the update. On
+#                     macOS NAME.app is opened as the Finder opens it, on
+#                     Linux it also starts in debian:12-slim for a user who
+#                     has nothing
 #
-# usage: script/cross-e2e build TARGET DIR
+# usage: script/cross-e2e build TARGET DIR [--desktop]
 #        script/cross-e2e run BINARY
+#        script/cross-e2e desktop FILE
 #        CROSS_E2E_REGISTRY=mirror.gcr.io/library/ script/cross-e2e run BINARY
 #                  the prefix of the two images' names
 set -euo pipefail
@@ -29,12 +43,13 @@ set -euo pipefail
 e2e_init cross-e2e
 
 usage() {
-  echo "usage: script/cross-e2e build TARGET DIR | run BINARY" >&2
+  echo "usage: script/cross-e2e build TARGET DIR [--desktop] | run BINARY | desktop FILE" >&2
   exit 2
 }
 
 build() {
-  local target=$1 out=$2 work app binary kind path
+  local target=$1 out=$2 desktop=${3:-} work app binary kind path handout
+  local words=("--target=$target")
   mkdir -p "$out"
   out=$(cd "$out" && pwd)
   e2e_use_cli
@@ -64,13 +79,22 @@ task :fetch, [:url] do |_t, args|
 end
 RAKE
 
-  step "cybertrain build --target=$target"
-  (cd "$app" && cybertrain build "--target=$target") > "$work/build.log" 2>&1 || {
+  [ -z "$desktop" ] || words+=(--desktop)
+  step "cybertrain build ${words[*]}"
+  (cd "$app" && cybertrain build "${words[@]}") > "$work/build.log" 2>&1 || {
     tail -n 60 "$work/build.log" >&2
-    fail "cybertrain build --target=$target"
+    fail "cybertrain build ${words[*]}"
   }
-  binary="$app/dist/blog-$target"
-  [ -f "$binary" ] || fail "no dist/blog-$target"
+  handout="$app/dist/blog${desktop:+-desktop}-$target"
+  binary=$handout
+  if [ -n "$desktop" ] && [ "${target%%-*}" = macos ]; then
+    handout="$handout.tar.gz"
+    [ -f "$handout" ] || fail "no dist/$(basename "$handout")"
+    mkdir "$work/unpacked"
+    tar -xzf "$handout" -C "$work/unpacked"
+    binary="$work/unpacked/blog.app/Contents/MacOS/blog"
+  fi
+  [ -f "$binary" ] || fail "no $binary"
 
   step "it is the target's and names no path of this machine"
   case "$target" in
@@ -88,9 +112,10 @@ RAKE
       fail "the binary holds $path"
     fi
   done
-  cp "$binary" "$out/"
+  cp "$handout" "$out/"
   rm -rf "$work"
-  step "PASS: $out/blog-$target, $(wc -c < "$out/blog-$target" | tr -d ' ') bytes"
+  handout="$out/$(basename "$handout")"
+  step "PASS: $handout, $(wc -c < "$handout" | tr -d ' ') bytes"
 }
 
 # lib.sh's free_port asks Ruby, which the machine that runs need not have.
@@ -189,10 +214,171 @@ run() {
   step "PASS"
 }
 
+# `opened FILE N`: the Nth address the stand-in for the browser was given,
+# once it was.
+opened() {
+  local waited=0
+  while [ "$(cat "$1" 2> /dev/null | wc -l)" -lt "$2" ]; do
+    waited=$((waited + 1))
+    [ "$waited" -le 300 ] || fail "the browser was opened $(cat "$1" 2> /dev/null | wc -l) times, not $2"
+    sleep 0.1
+  done
+  sed -n "$2p" "$1"
+}
+
+desktop() {
+  local file program data home url again base shot name old
+  [ -f "$1" ] || fail "no $1"
+  file=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
+  trap cleanup EXIT
+  WORK=$(cd "$(e2e_workdir desktop-e2e)" && pwd -P)
+  E2E_LEFT=$WORK
+  home="$WORK/a new user"
+  mkdir "$home" "$WORK/download"
+  shot="$WORK/browser.log"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "%s"\n' "$shot" > "$WORK/browser"
+  chmod +x "$WORK/browser"
+  if [ "$(uname -s)" = Darwin ]; then
+    tar -xzf "$file" -C "$WORK/download"
+    plutil -lint "$WORK/download/blog.app/Contents/Info.plist"
+    program="$WORK/download/blog.app/Contents/MacOS/blog"
+    data="$home/Library/Application Support/blog"
+  else
+    program="$WORK/download/blog"
+    cp "$file" "$program"
+    chmod +x "$program"
+    data="$home/.local/share/blog"
+  fi
+  DESKTOP_ENV=(env -i "HOME=$home" "PATH=/usr/bin:/bin" "CYBERTRAIN_BROWSER=$WORK/browser")
+  cd "$WORK/download"
+
+  step "$(uname -sm): the first start of a new user opens the page that makes the first account"
+  start_server "$WORK/server.log" "${DESKTOP_ENV[@]}" "$program"
+  url=$(opened "$shot" 1)
+  base=${url%%/setup*}
+  case "$url" in
+    http://127.0.0.1:*/setup\?token=*) ;;
+    *) fail "the browser was given $url" ;;
+  esac
+  curl -fsS -c "$WORK/jar" "$url" > "$WORK/setup" || fail "GET $url"
+  grep -q 'name="user\[password\]"' "$WORK/setup" || fail "$url has no form"
+  expect_equal "another host's name" 403 "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' "$base/")"
+  for name in secret_key encryption_key storage/production.sqlite3; do
+    [ -f "$data/$name" ] || fail "no $name in $data"
+  done
+  [ -n "$(find "$data" -maxdepth 0 -perm 700)" ] || fail "others may read $data"
+
+  step "a second start opens the same page of the running one"
+  "${DESKTOP_ENV[@]}" "$program" > "$WORK/second.log" 2>&1 || { cat "$WORK/second.log" >&2; fail "the second start"; }
+  expect_equal "the page of the second start" "$url" "$(opened "$shot" 2)"
+
+  step "the first account, made and signed in through that page"
+  again=$(post_status "$WORK/jar" "$base/setup" "authenticity_token=$(form_token "$(cat "$WORK/setup")")" \
+    "token=${url#*token=}" "user[email_address]=ann@example.com" "user[password]=correct horse battery" \
+    "user[password_confirmation]=correct horse battery")
+  expect_contains "POST /setup" "303" "$again"
+  "${DESKTOP_ENV[@]}" "$program" > "$WORK/second.log" 2>&1 || fail "the third start"
+  expect_equal "the page once there is an account" "$base/" "$(opened "$shot" 3)"
+
+  step "stopped and started again: the same address, and still signed in"
+  desktop_stop "$program"
+  start_server "$WORK/server.log" "${DESKTOP_ENV[@]}" "$program"
+  expect_equal "the page of the next start" "$base/" "$(opened "$shot" 4)"
+  signed_in "$base"
+  desktop_stop "$program"
+
+  step "an update: data of an older version is copied, migrated and kept"
+  "${DESKTOP_ENV[@]}" "$program" db rollback > "$WORK/rollback.log" 2>&1 || { cat "$WORK/rollback.log" >&2; fail "db rollback"; }
+  [ ! -e "$data/backups" ] || fail "a copy was made before there was an update"
+  start_server "$WORK/server.log" "${DESKTOP_ENV[@]}" "$program"
+  expect_equal "the page after the update" "$base/" "$(opened "$shot" 5)"
+  signed_in "$base"
+  expect_equal "the copies" 1 "$(find "$data/backups" -name 'blog-*.sqlite3' | wc -l | tr -d ' ')"
+  "${DESKTOP_ENV[@]}" "$program" db status > "$WORK/status.log" 2>&1 || { cat "$WORK/status.log" >&2; fail "db status"; }
+  grep -q '^ *up' "$WORK/status.log" || fail "db status names no migration"
+  if grep -q '^ *down' "$WORK/status.log"; then fail "a migration is still pending"; fi
+
+  step "a new version, opened while the old one runs, takes its place"
+  old=$SERVER_PID
+  mkdir "$WORK/new version"
+  cp "$program" "$WORK/new version/blog"
+  touch -t 203001010000 "$WORK/new version/blog"
+  start_server "$WORK/server.log" "${DESKTOP_ENV[@]}" "$WORK/new version/blog"
+  expect_equal "the page of the new version" "$base/" "$(opened "$shot" 6)"
+  wait "$old" || fail "the old version ended with $?"
+  signed_in "$base"
+  desktop_stop "$program"
+
+  if [ "$(uname -s)" = Darwin ]; then
+    desktop_app "$WORK/download/blog.app" "$shot"
+  else
+    desktop_container "$program"
+  fi
+  step "PASS"
+}
+
+desktop_stop() {
+  "${DESKTOP_ENV[@]}" "$1" --stop > "$WORK/stop.log" 2>&1 || { cat "$WORK/stop.log" >&2; fail "--stop"; }
+  expect_contains "--stop" "blog stopped" "$(cat "$WORK/stop.log")"
+  wait "$SERVER_PID" || fail "the stopped server ended with $?"
+  SERVER_PID=""
+}
+
+# The jar's session is the first account's: /articles/new asks for one.
+signed_in() {
+  expect_equal "GET $1/articles/new, signed in" 200 \
+    "$(curl -sS -b "$WORK/jar" -c "$WORK/jar" -o /dev/null -w '%{http_code}' "$1/articles/new")"
+}
+
+# As the Finder starts it: no terminal, no argument, the user's own home.
+desktop_app() {
+  local data="$HOME/Library/Application Support/blog" url
+  step "open blog.app"
+  codesign --verify --strict --verbose=2 "$1" || fail "codesign does not verify blog.app"
+  # What Gatekeeper says of one that no known developer signed.
+  spctl --assess --verbose=2 "$1" || true
+  [ ! -e "$data" ] || fail "$data is there already"
+  open --env "CYBERTRAIN_BROWSER=$WORK/browser" "$1"
+  url=$(opened "$2" 7)
+  curl -fsS -o /dev/null "$url" || fail "GET $url"
+  [ -s "$data/log/server.log" ] || fail "no log in $data"
+  # As a second double-click: without -n, which asks for another process.
+  open --env "CYBERTRAIN_BROWSER=$WORK/browser" "$1"
+  expect_equal "opened again" "$url" "$(opened "$2" 8)"
+  "$1/Contents/MacOS/blog" --stop
+  rm -rf "$data"
+}
+
+# For a user with an empty home and nothing installed; the program finds no
+# browser there, and serves.
+desktop_container() {
+  local port
+  if ! docker info > /dev/null 2>&1; then
+    [ -z "${CI:-}" ] || fail "no docker in CI"
+    step "docker does not answer here: not tried in a container"
+    return
+  fi
+  step "in debian:12-slim, as a user who has nothing"
+  port=$(unused_port)
+  CONTAINER=$(docker run -d --network host -v "$1:/blog:ro" --user 1234:1234 --tmpfs /home/ann:uid=1234,gid=1234 \
+    -e HOME=/home/ann -e "PORT=$port" "${CROSS_E2E_REGISTRY:-}debian:12-slim" \
+    sh -c "/blog; sleep 60")
+  probe "debian:12-slim" "$port"
+  # The shell outlives the program, so that the container does.
+  expect_contains "--stop in the container" "blog stopped" "$(docker exec "$CONTAINER" /blog --stop 2>&1)"
+  docker rm -f "$CONTAINER" > /dev/null
+  CONTAINER=""
+}
+
 case "${1:-}" in
   build)
-    [ "$#" -eq 3 ] || usage
-    build "$2" "$3"
+    case "$#:${4:-}" in 3: | 4:--desktop) ;; *) usage ;; esac
+    build "$2" "$3" "${4:-}"
+    ;;
+  desktop)
+    [ "$#" -eq 2 ] || usage
+    desktop "$2"
     ;;
   run)
     [ "$#" -eq 2 ] || usage

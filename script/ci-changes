@@ -220,7 +220,8 @@ decide() {
     esac
     case "$path" in
       cybertrain/cli/static_*.rb | cybertrain/cli/build.rb | cybertrain/cli/toolchain.rb | cybertrain/cli/tool_binary.rb | \
-        cybertrain/static_*.rb | cybertrain/licenses.rb | cybertrain/main.rb | cybertrain/net/* | cybertrain/http_client.rb | \
+        cybertrain/static_*.rb | cybertrain/desktop.rb | cybertrain/cli/desktop_bundle.rb | cybertrain/cli/mac_signature.rb | cybertrain/db/sqlite/desktop.rb | \
+        cybertrain/licenses.rb | cybertrain/main.rb | cybertrain/net/* | cybertrain/http_client.rb | \
         cybertrain/version.rb | spin.toml | spin.lock | cybertrain/test/tls.rb | cybertrain/test/http_receiver.rb | \
         cybertrain/test/receiver.rb | cybertrain/db/mysql/connection.rb | cybertrain.gemspec | \
         cybertrain/db/sqlite_ffi.rb | cybertrain/storage/vips.rb | script/static-e2e | script/cross-e2e | script/e2e-legs | script/e2e.d/lib.sh | \
@@ -502,6 +503,9 @@ if [ "${1:-}" = "--self-test" ]; then
   expect_static true cybertrain/cli/static_toolchain.rb
   expect_static true cybertrain/cli/build.rb
   expect_static true cybertrain/static_binary.rb
+  expect_static true cybertrain/desktop.rb
+  expect_static true cybertrain/cli/desktop_bundle.rb
+  expect_static true cybertrain/cli/mac_signature.rb
   expect_static true cybertrain/licenses.rb
   expect_static true cybertrain/net/tls.rb
   expect_static true cybertrain/version.rb

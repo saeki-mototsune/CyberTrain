@@ -969,7 +969,7 @@ jobs:
   cross-build:
     needs: changes
     if: needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true'
-    name: cross-build (${{ matrix.target }} on ${{ matrix.runner }})
+    name: cross-build (${{ matrix.kind }}${{ matrix.target }} on ${{ matrix.runner }})
     strategy:
       fail-fast: false
       matrix:
@@ -980,6 +980,9 @@ jobs:
           - { runner: ubuntu-26.04, target: macos-x86_64 }
           - { runner: macos-latest, target: linux-x86_64 }
           - { runner: macos-latest, target: macos-arm64 }
+          # `--desktop` as well (D234).
+          - { runner: ubuntu-26.04, target: linux-x86_64, option: --desktop, kind: desktop- }
+          - { runner: ubuntu-26.04, target: macos-arm64, option: --desktop, kind: desktop- }
     runs-on: ${{ matrix.runner }}
     # Provisional until the first runs are read.
     timeout-minutes: 60
@@ -993,16 +996,18 @@ jobs:
       - name: Build examples/blog for ${{ matrix.target }}
         env:
           TARGET: ${{ matrix.target }}
-        run: script/cross-e2e build "$TARGET" "$RUNNER_TEMP/cross"
+          OPTION: ${{ matrix.option }}
+        run: script/cross-e2e build "$TARGET" "$RUNNER_TEMP/cross" ${OPTION:+"$OPTION"}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cross-${{ matrix.runner }}-${{ matrix.target }}
-          path: ${{ runner.temp }}/cross/blog-${{ matrix.target }}
+          name: cross-${{ matrix.runner }}-${{ matrix.kind }}${{ matrix.target }}
+          path: ${{ runner.temp }}/cross/blog-*
           if-no-files-found: error
           retention-days: 3
 
-  # What cross-build made, started on its own system (script/cross-e2e run):
+  # What cross-build made, started on its own system (script/cross-e2e run,
+  # and `desktop` for what a desktop build hands out):
   # the job installs no Spinel. macos-15-intel is an Intel Mac, on the older
   # of the two macOS versions GitHub has for one.
   cross-run:
@@ -1010,7 +1015,7 @@ jobs:
     # Also when a leg of cross-build failed: the others' binaries still run,
     # and that leg's own run fails for want of its artifact.
     if: ${{ !cancelled() && needs.changes.outputs.e2e == 'true' && needs.changes.outputs.e2e_static == 'true' }}
-    name: cross-run (${{ matrix.target }} from ${{ matrix.from }})
+    name: cross-run (${{ matrix.kind }}${{ matrix.target }} from ${{ matrix.from }})
     strategy:
       fail-fast: false
       matrix:
@@ -1021,6 +1026,8 @@ jobs:
           - { runner: macos-15-intel, target: macos-x86_64, from: ubuntu-26.04 }
           - { runner: ubuntu-26.04, target: linux-x86_64, from: macos-latest }
           - { runner: macos-latest, target: macos-arm64, from: macos-latest }
+          - { runner: ubuntu-26.04, target: linux-x86_64, from: ubuntu-26.04, kind: desktop- }
+          - { runner: macos-latest, target: macos-arm64, from: ubuntu-26.04, kind: desktop- }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -1030,13 +1037,13 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: cross-${{ matrix.from }}-${{ matrix.target }}
+          name: cross-${{ matrix.from }}-${{ matrix.kind }}${{ matrix.target }}
           path: ${{ runner.temp }}/cross
 
       - name: Run it
         env:
-          TARGET: ${{ matrix.target }}
-        run: script/cross-e2e run "$RUNNER_TEMP/cross/blog-$TARGET"
+          COMMAND: ${{ matrix.kind && 'desktop' || 'run' }}
+        run: script/cross-e2e "$COMMAND" "$RUNNER_TEMP"/cross/blog-*
 
   # The one end-to-end leg on macOS: script/auth-e2e's sign-up variant, the
   # whole toolchain path an application takes there (a new app, the

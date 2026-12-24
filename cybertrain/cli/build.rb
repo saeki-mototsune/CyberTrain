@@ -4,6 +4,7 @@
 # CRuby (the gem) and compiles under Spinel (spin install).
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
+require "cybertrain/cli/desktop_bundle"
 require "cybertrain/cli/static_build"
 require "cybertrain/cli/tool_binary"
 require "cybertrain/cli/toolchain"
@@ -111,6 +112,10 @@ module Cybertrain
       # The one that names the system the binary is for, `--target=NAME`
       # (StaticToolchain::TARGETS): a static one too.
       TARGET = "--target="
+
+      # The one that makes a program for its user's own computer
+      # (Cybertrain::Desktop, DesktopBundle): a static one too.
+      DESKTOP = "--desktop"
 
       # gen's words for the release build.
       def self.embed_words(embed_public)
@@ -348,12 +353,14 @@ module Cybertrain
       # suffix: what dist/NAME gets after its name ("-linux-arm64", for
       # --target: the binaries of several targets, and the one this machine
       # runs, lie side by side), "" for none.
+      # desktop: a desktop build (static is its target then).
       # name must already have passed require_dist_name!: CLI.build_app checks
       # it once, before the toolchain is fetched.
-      def self.run(root, name, runner = Runner.new, embed_public = true, static = "", suffix = "")
+      def self.run(root, name, runner = Runner.new, embed_public = true, static = "", suffix = "", desktop = false)
         ok = false
         restored = false
         code = 1
+        handout = ""
         Templates.mkdir_p("#{root}/tmp")
         # Held while the steps run and dist/ is assembled: the development
         # server (Dev::Rebuilder) skips its rebuilds meanwhile, since both
@@ -371,7 +378,7 @@ module Cybertrain
         begin
           begin
             ok = run_tool(root, "gen", embed_words(embed_public), runner) &&
-                 compile_release(root, name, runner, static)
+                 compile_release(root, name, runner, static, desktop)
           ensure
             # Always put gen/views.rb and gen/public.rb back to their empty
             # tables, even after a failure or Ctrl-C. Neither is compiled
@@ -382,7 +389,11 @@ module Cybertrain
             end
           end
           if ok && restored
-            assemble(root, name, static, suffix)
+            if desktop
+              handout = DesktopBundle.assemble(root, name, StaticBuild.binary(root, name, static), static, "#{name}#{suffix}")
+            else
+              assemble(root, name, static, suffix)
+            end
             code = 0
           end
         ensure
@@ -393,6 +404,10 @@ module Cybertrain
         return 1 unless code == 0
 
         puts ""
+        if desktop
+          print DesktopBundle.lines(handout, name, static)
+          return 0
+        end
         file = "#{name}#{suffix}"
         puts_dist(file, embed_public)
         puts static_line(file, static) unless static == ""
@@ -403,10 +418,10 @@ module Cybertrain
 
       # The application's compile step: spin's, or StaticBuild's for the
       # target static names.
-      def self.compile_release(root, name, runner, static)
+      def self.compile_release(root, name, runner, static, desktop = false)
         return runner.run_step(root, release_command(name)) if static == ""
 
-        StaticBuild.compile(root, name, static, runner)
+        StaticBuild.compile(root, name, static, runner, desktop)
       end
 
       # Where a static binary runs, and what it needs there.

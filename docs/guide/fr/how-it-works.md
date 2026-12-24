@@ -1,5 +1,5 @@
 ---
-source_sha256: b832d5fe82f0d0387256686618990ffe0d50b8a8046e8fec10962cbba3e5675c
+source_sha256: 7d8af025a699e6b53f10d80c99d380b006d43531df0f16f8b65ed8e5b9ba09b1
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -198,6 +198,43 @@ Le binaire est `dist/<app>-linux-arm64`&nbsp;: son nom se termine par la cible, 
 - **La première compilation pour une cible** compile les bibliothèques pour elle, ce qui prend plusieurs minutes. Le compilateur C n’est téléchargé qu’une fois pour toutes les cibles.
 - **Sur un Mac,** un fichier téléchargé par un navigateur ne démarre pas tant que son utilisateur ne l’a pas autorisé dans Réglages Système, sous Confidentialité et sécurité, car le binaire n’est ni signé avec un certificat de développeur Apple ni notarisé. Une copie faite avec `scp` ou `curl` démarre aussitôt.
 - **Windows** n’est pas encore une cible&nbsp;: le framework n’y est pas testé. Sous Windows, exécutez le binaire Linux dans WSL2.
+
+## Une application pour l’ordinateur de son utilisateur
+
+`--desktop` compile l’application en un programme que la personne à qui vous le donnez démarre sur sa propre machine, sans rien à installer ni à régler&nbsp;:
+
+```shell terminal — dans l’application
+cybertrain build --desktop --target=macos-arm64
+```
+
+Sans `--target`, il est destiné à une machine comme la vôtre. Il n’y a qu’un fichier à donner&nbsp;:
+
+| Pour | Fichier | Comment son utilisateur le démarre |
+| --- | --- | --- |
+| Linux | `dist/<app>-desktop-linux-x86_64` | il le rend exécutable (`chmod +x`), puis l’exécute |
+| macOS | `dist/<app>-desktop-macos-arm64.tar.gz` | il l’ouvre, puis ouvre `<app>.app` |
+
+Démarré sans commande, le programme&nbsp;:
+
+1. crée un répertoire pour ses données, que seul cet utilisateur peut lire&nbsp;: `~/Library/Application Support/<app>` sous macOS, `~/.local/share/<app>` sous Linux (ou sous `$XDG_DATA_HOME`). La base de données, les fichiers envoyés et les clés des cookies et des colonnes chiffrées s’y trouvent&nbsp;;
+2. crée la base de données, ou exécute les migrations qu’apporte une nouvelle version, après avoir copié la base dans `backups/` au même endroit. Les cinq dernières copies sont conservées, et une mise à jour qui échoue garde la copie d’avant&nbsp;;
+3. écoute sur un port libre de 127.0.0.1, que les autres machines ne peuvent pas atteindre, et reprend le même port la fois suivante s’il est encore libre&nbsp;;
+4. ouvre le navigateur.
+
+Démarré de nouveau pendant qu’il tourne, il ouvre seulement le navigateur sur celui qui tourne. Quand le fichier vient d’une autre compilation que celui qui tourne, par exemple d’une nouvelle version, il arrête ce dernier et prend sa place. Une version plus ancienne refuse des données qu’une plus récente a migrées.
+
+Le navigateur ouvre `/`. Indiquez une autre page dans `bin/<app>.rb`, avant la dernière ligne&nbsp;; le bloc peut interroger la base de données&nbsp;:
+
+```ruby bin/shop.rb
+Cybertrain::Desktop.first_page { User.all.exists? ? "/" : "/setup?token=#{SetupController.setup_token}" }
+```
+
+- **Quitter&nbsp;:** le programme n’a ni fenêtre ni menu à lui. Donnez à l’application un bouton dont l’action appelle `Cybertrain::Desktop.quit`, et affichez-le quand `Cybertrain::Desktop.active?`. `./<app> --stop` l’arrête depuis un terminal.
+- **Les options** se placent avant une commande&nbsp;: `--data-dir DIR` garde les données dans un autre répertoire, et `--no-browser` n’ouvre pas de navigateur. `./<app> db status` et les tâches de l’application travaillent sur les mêmes données.
+- **Les réglages** faits dans l’environnement comptent toujours (`PORT`, `CYBERTRAIN_DATABASE` et les autres). `force_ssl` et `session_secure` sont désactivés, puisque l’adresse est en `http` simple.
+- **Les autres comptes du même ordinateur** peuvent aussi atteindre l’adresse, et lire dans la liste des processus celle sur laquelle le navigateur est ouvert, jeton compris. Gardez la connexion par mot de passe quand les données sont privées, et faites en sorte que le jeton d’une première page ne serve qu’une fois.
+- **Sur un Mac,** le programme écrit son journal dans `log/server.log`, dans le répertoire des données, et affiche une boîte de dialogue quand il ne peut pas démarrer. Ce qui est dit plus haut d’un fichier téléchargé par un navigateur vaut aussi pour l’archive. `<app>.app` porte une signature ad hoc, qui ne nomme aucun développeur&nbsp;; signez-la de nouveau avec `codesign` si vous avez un Developer ID.
+- **SQLite seulement&nbsp;:** une application sous MySQL est refusée avant la compilation.
 
 ## Le serveur HTTP
 

@@ -26,6 +26,7 @@ require "cybertrain/feature_catalog"
 require "cybertrain/error_reporter"
 require "cybertrain/views"
 require "cybertrain/runtime"
+require "cybertrain/desktop"
 require "cybertrain/dev/welcome_page"
 
 module Cybertrain

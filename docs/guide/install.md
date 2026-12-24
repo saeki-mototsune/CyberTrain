@@ -175,12 +175,14 @@ from there, from `cybertrain new` to `cybertrain build`.
   (`./build/bin/gen`; `spin build NAME -- --incremental` when a Ruby file
   is newer than `build/bin/NAME`; `spin run NAME`, or `spin run NAME --
   PORT`).
-- `cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]` builds
+- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` builds
   NAME with `app/views/` and `public/` embedded and assembles `dist/` (the
   binary, `public/`, `storage/`, `tmp/`). With `--static` the binary needs no
   shared library ([Static binaries](how-it-works.md#static-binaries)), and
   with `--target` it is one for another system, as `dist/NAME-OS-ARCH`
   ([Building for another system](how-it-works.md#building-for-another-system)).
+  With `--desktop` it is a program for its user's own computer, as one file
+  ([An application for its user's own computer](how-it-works.md#an-application-for-its-users-own-computer)).
   With `--no-embed-public`, `public/` is not embedded.
 - `cybertrain console` opens IRB over the application, run by Fluxpinel
   ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).

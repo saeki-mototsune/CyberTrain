@@ -6,3 +6,4 @@ require "cybertrain/core/common"
 # The database commands' MySQL part (cybertrain/db/cli.rb, which the core
 # requires, is what the adapters share).
 require "cybertrain/db/mysql/cli"
+require "cybertrain/db/mysql/desktop"

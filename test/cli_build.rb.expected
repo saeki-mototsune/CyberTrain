@@ -46,15 +46,15 @@ dist/blog       (production by default; app/views is in it)
 dist/public/   (dist/blog serves these files: keep it beside the binary)
 run:  cd dist && ./blog migrate && ./blog
 ok   build --no-embed-public embeds the views alone and says that dist/public/ is served
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-error: usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
-usage: cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+error: usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+usage: cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
 ok   cybertrain build refuses any other argument and prints its usage for --help
 run    SPIN_DEBUG=1 spin build gen
 run    ./build/bin/gen --embed-views

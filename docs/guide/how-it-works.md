@@ -348,6 +348,69 @@ binaries](#static-binaries) holds for it.
 - **Windows** is not a target yet: the framework is not tested there. On
   Windows, run the Linux binary in WSL2.
 
+## An application for its user's own computer
+
+`--desktop` builds the application as a program that the person you give it to
+starts on their own machine, with nothing to install or set up:
+
+```shell terminal — in the application
+cybertrain build --desktop --target=macos-arm64
+```
+
+Without `--target` it is for a machine like yours. What to hand out is one
+file:
+
+| For | File | How its user starts it |
+| --- | --- | --- |
+| Linux | `dist/<app>-desktop-linux-x86_64` | makes it executable (`chmod +x`), then runs it |
+| macOS | `dist/<app>-desktop-macos-arm64.tar.gz` | opens it, then opens `<app>.app` |
+
+Started without a command, the program:
+
+1. makes a directory for its data, which only that user can read:
+   `~/Library/Application Support/<app>` on macOS, `~/.local/share/<app>` on
+   Linux (or under `$XDG_DATA_HOME`). The database, the uploads and the keys
+   for cookies and encrypted columns are in it;
+2. creates the database, or runs the migrations that a new version brings,
+   after copying the database to `backups/` there. The last five copies are
+   kept, and an update that fails keeps the copy from before it;
+3. listens on a free port of 127.0.0.1, which other machines cannot reach, and
+   takes the same port the next time when it is still free;
+4. opens the browser.
+
+Started again while it runs, it opens the browser on the running one. When the
+file is another build than the one that runs, such as a new version, it stops
+that one and takes its place. An older version refuses data that a newer one has
+migrated.
+
+The browser opens `/`. Name another page in `bin/<app>.rb`, before the last
+line; the block may query the database:
+
+```ruby bin/shop.rb
+Cybertrain::Desktop.first_page { User.all.exists? ? "/" : "/setup?token=#{SetupController.setup_token}" }
+```
+
+- **Quitting:** the program has no window or menu of its own. Give the
+  application a button whose action calls `Cybertrain::Desktop.quit`, and show
+  it when `Cybertrain::Desktop.active?`. `./<app> --stop` stops it from a
+  terminal.
+- **Options** come before a command: `--data-dir DIR` keeps the data in another
+  directory, and `--no-browser` opens none. `./<app> db status` and the
+  application's tasks work on the same data.
+- **Settings** made in the environment still count (`PORT`,
+  `CYBERTRAIN_DATABASE` and the others). `force_ssl` and `session_secure` are
+  off, since the address is plain `http`.
+- **Other accounts of the same computer** can reach the address too, and can
+  read the address the browser is opened on, with a token in it, in the list of
+  processes. Keep the sign-in when the data is private, and make a first page's
+  token good for one use.
+- **On a Mac,** the program writes its log to `log/server.log` in the data
+  directory and shows a dialog when it cannot start. What is said above of a
+  file that a browser downloaded holds for the archive as well. `<app>.app` has
+  an ad hoc signature, which names no developer; sign it again with
+  `codesign` if you have a Developer ID.
+- **SQLite only:** an application on MySQL is refused before the build.
+
 ## The HTTP server
 
 `Cybertrain::Server` is plain-Ruby HTTP/1.1, and HTTP/2 over cleartext TCP

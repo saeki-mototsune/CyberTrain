@@ -23,7 +23,12 @@ ok   an ordinary build after a static one ships build/bin's binary, and the reve
 ok   a binary that names an interpreter, or is no ELF file, is not shipped as static
 ok   a program for macOS may load the system's libraries and no other
 ok   --target= builds dist/NAME-OS-ARCH beside this machine's binary, with the one zig
+tar: not there.app: Cannot stat: No such file or directory
+tar: Exiting with failure status due to previous errors
+ok   --desktop hands out one file: the binary for Linux, an archive of NAME.app for macOS
+ok   NAME.app's program is signed with its Info.plist, by no one
+ok   --desktop is refused for an application on MySQL, and with --no-embed-public
 ok   --target= takes one known name
 ok   a static build whose packages do not compile fails and does not ship the last binary
 ok   the command refuses --static before the toolchain on another system or CPU, for an allocator or another zig
-28 tests, 243 assertions, 0 failures
+31 tests, 278 assertions, 0 failures
