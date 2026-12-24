@@ -49,6 +49,9 @@ jobs:
             case $f in *sp_gc_none*|*sp_cext*|*_driver*) continue ;; esac
             "$T/cc" -O2 "${F[@]}" -c "$f" -o "$T/rt/$(basename "$f" .c).o" || echo "FAIL $f"
           done
+          # Spinel defines it only beside epoll and kqueue.
+          printf 'int sp_sched_owns_fd(int fd) { (void)fd; return 0; }\n' > "$T/owns.c"
+          "$T/cc" -O2 -c "$T/owns.c" -o "$T/rt/owns.o"
           "$T/cc" -O1 -fbracket-depth=4096 "${F[@]}" -c "$RUNNER_TEMP/pack/src/blog.c" -o "$T/app.o"
           "$T/cc" -s "$T/app.o" "$T"/rt/*.o "$T/ossl/src/libssl.a" "$T/ossl/src/libcrypto.a" "$T"/z/*.o "$T/sqlite3.o" -lm -lws2_32 -lbcrypt -lcrypt32 -lgdi32 -luser32 -ladvapi32 -o "$T/blog.exe"
           file "$T/blog.exe"
