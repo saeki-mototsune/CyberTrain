@@ -23,6 +23,7 @@ def fixture_outputs
   out = {
     "gen/routes.rb" => Cybertrain::Gen::RoutesEmitter.emit(Cybertrain::Routes.specs),
     "gen/assets.rb" => Cybertrain::Gen::Runner.assets_source(FIXTURE),
+    "gen/public.rb" => Cybertrain::Gen::PublicEmitter.emit(FIXTURE, false),
     "gen/locales.rb" => Cybertrain::Gen::Runner.locales_source(FIXTURE),
     "gen/controllers.rb" => Cybertrain::Gen::ControllersEmitter.emit(controllers, Cybertrain::Gen::JobsPageSpec.new("", ""), concerns, Cybertrain::Gen::HelperScan.scan_dir("#{FIXTURE}/app/helpers")),
     "gen/concerns.rb" => Cybertrain::Gen::Runner.concerns_source(FIXTURE),
@@ -93,6 +94,16 @@ test "a nested module Admin controller is scanned as Admin::ReportsController an
   assert_equal ["load_viewer", "require_admin"], names
   assert_equal 25, Admin::ReportsController.per_page
   assert_includes File.read("#{FIXTURE}/gen/controllers.rb"), "module Admin\n  class ReportsController < ::ApplicationController\n"
+end
+
+# gen/routes.rb names the controller inside `module Gen`, so no module gen
+# writes there may be called Public.
+test "namespace :public reaches the application's Public, not a module of gen's" do
+  client = Cybertrain::Test::Client.new(Gen::Routes.build(Cybertrain::Router.new))
+  res = client.get("/public/posts", { "x-viewer" => "root" })
+  assert_response res, :ok
+  assert_equal "public posts for root /public/posts", res.body
+  assert_equal "Public::PostsController", Public::PostsController.new(Cybertrain::Context.new(Cybertrain::Request.new("GET", "/public/posts", {}, ""))).class.name
 end
 
 Cybertrain::Test.run!

@@ -11,9 +11,9 @@ require "cybertrain/generator/mailbox_scan"
 module Cybertrain
   module Gen
     # Writes gen/app.rb, the one file an app's binaries require to load
-    # everything: generated models, routes, assets and locales, the app's helpers and
-    # components with their generated tables, the console tables, the
-    # generated controllers, then the app's validators (app/validators)
+    # everything: generated models, routes, assets, the embedded public/ and
+    # locales, the app's helpers and components with their generated tables,
+    # the console tables, the generated controllers, then the app's validators (app/validators)
     # and own models, jobs
     # (application_job first) with their generated half (gen/jobs.rb),
     # mailers (app/mailers, application_mailer first, then gen/mailers.rb
@@ -50,6 +50,7 @@ module Cybertrain
         model_files.each { |f| lines << f.delete_prefix("gen/") }
         lines << "routes"
         lines << "assets"
+        lines << "public"
         lines << "locales"
         # The helper modules before gen/helpers (ApplicationHelpers
         # includes them), the component classes before gen/components

@@ -1,6 +1,7 @@
-# `cybertrain build`: dist/ = the app binary with app/views embedded, plus
-# public/. Also the steps `cybertrain db` and `server` run. Plain Ruby:
-# runs under CRuby (the gem) and compiles under Spinel (spin install).
+# `cybertrain build`: dist/ = the app binary with app/views and public/
+# embedded, plus public/ for a web server that serves the files itself.
+# Also the steps `cybertrain db` and `server` run. Plain Ruby: runs under
+# CRuby (the gem) and compiles under Spinel (spin install).
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
 require "cybertrain/cli/tool_binary"
@@ -86,16 +87,26 @@ module Cybertrain
       # spelling. An empty name cannot reach these from the CLI (run_in_app
       # refuses it first); a direct caller passing "" gets `spin build ''`.
       # The application's release build, the middle step of `cybertrain
-      # build`: Build.run has gen embed the views before it (EMBED_VIEWS)
-      # and write the empty table back after it, each through run_tool. gen
-      # is built in debug mode (ToolBinary.build_command), the application
-      # in release mode.
+      # build`: Build.run has gen embed the views and public/ before it
+      # (embed_words) and write the empty tables back after it, each
+      # through run_tool. gen is built in debug mode
+      # (ToolBinary.build_command), the application in release mode.
       def self.release_command(name)
         "spin build #{quote_arg(name)}"
       end
 
       # gen's argument for the release build: gen/views.rb holds app/views.
       EMBED_VIEWS = "--embed-views"
+      # And the one with which gen/public.rb holds the files of public/.
+      EMBED_PUBLIC = "--embed-public"
+
+      # `cybertrain build`'s option that leaves EMBED_PUBLIC out.
+      NO_EMBED_PUBLIC = "--no-embed-public"
+
+      # gen's words for the release build.
+      def self.embed_words(embed_public)
+        embed_public ? "#{EMBED_VIEWS} #{EMBED_PUBLIC}" : EMBED_VIEWS
+      end
 
       # `cybertrain db ARGS`, through bin/db.rb (the app binary cannot compile
       # before the first migration has produced gen/models). bin/db.rb only
@@ -122,7 +133,7 @@ module Cybertrain
       # (docs/design.md D12, the 2026-11-24 note). Every command's gen step
       # is this one (db, build, server, test, new): gen writes gen/**/*.rb,
       # so by spin's rule each run of gen left gen stale for the next, and
-      # `cybertrain build`, whose first step writes gen/views.rb, always
+      # `cybertrain build`, whose first step fills gen/views.rb, always
       # built gen a second time to write it back (the 2026-11-26 note).
       #
       # A gen binary that is not fresh is not compiled again when there is
@@ -321,9 +332,11 @@ module Cybertrain
       end
 
       # Runs the build in root and assembles dist/. Returns the exit code.
+      # embed_public: the binary holds the files of public/ too, not only the
+      # views; dist/public/ is written either way.
       # name must already have passed require_dist_name!: CLI.build_app checks
       # it once, before the toolchain is fetched.
-      def self.run(root, name, runner = Runner.new)
+      def self.run(root, name, runner = Runner.new, embed_public = true)
         ok = false
         restored = false
         code = 1
@@ -343,13 +356,16 @@ module Cybertrain
         end
         begin
           begin
-            ok = run_tool(root, "gen", EMBED_VIEWS, runner) && runner.run_step(root, release_command(name))
+            ok = run_tool(root, "gen", embed_words(embed_public), runner) &&
+                 runner.run_step(root, release_command(name))
           ensure
-            # Always put gen/views.rb back to the empty table, even after a
-            # failure or Ctrl-C. gen/views.rb is not compiled into gen, so
-            # this runs the binary the first step ran (run_tool).
+            # Always put gen/views.rb and gen/public.rb back to their empty
+            # tables, even after a failure or Ctrl-C. Neither is compiled
+            # into gen, so this runs the binary the first step ran (run_tool).
             restored = run_tool(root, "gen", "", runner)
-            puts "warning: gen/views.rb still holds the embedded views; run spin run gen" unless restored
+            unless restored
+              puts "warning: gen/views.rb and gen/public.rb still hold what was embedded; run spin run gen"
+            end
           end
           if ok && restored
             assemble(root, name)
@@ -363,10 +379,21 @@ module Cybertrain
         return 1 unless code == 0
 
         puts ""
-        puts "dist/#{name}       (production by default)"
-        puts "dist/public/"
+        puts_dist(name, embed_public)
         puts "run:  cd dist && ./#{name} migrate && ./#{name}"
         0
+      end
+
+      # The entries of dist/ and what each is for.
+      def self.puts_dist(name, embed_public)
+        if embed_public
+          puts "dist/#{name}       (production by default; app/views and public/ are in it)"
+          puts "dist/public/   (for a web server that serves these files itself; the binary needs no copy)"
+        else
+          puts "dist/#{name}       (production by default; app/views is in it)"
+          puts "dist/public/   (dist/#{name} serves these files: keep it beside the binary)"
+        end
+        nil
       end
 
       def self.run_in(root, command)

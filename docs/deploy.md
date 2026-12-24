@@ -15,8 +15,9 @@
 ```
 
 - アプリは `cybertrain build` で 1 本のネイティブバイナリ（`dist/notes`）にコンパイルされます。
-  ビュー（`app/views/`）はビルド時にバイナリへ埋め込まれ、`public/` は `dist/public/` に
-  コピーされます。バイナリはシステムの SQLite（と libc）にリンクするので、動かすマシンと同じ
+  ビュー（`app/views/`）と `public/` のファイルはビルド時にバイナリへ埋め込まれます。`public/` は
+  `dist/public/` にもコピーされ、この構成では Caddy がそれを返します。バイナリはシステムの
+  SQLite（と libc）にリンクするので、動かすマシンと同じ
   OS・CPU でビルドする必要があります。そのため**リポジトリをサーバーに置き、サーバー上で
   ビルドする**のがこのチュートリアルのやり方です（一番ハマりにくい）。
 - サーバーは TLS を話さず、HTTP/2 も h2c（平文、事前知識あり）でしか話さないので、ブラウザとの
@@ -260,13 +261,15 @@ export CYBERTRAIN_DATABASE="$PWD/dist/storage/rehearsal.sqlite3"
 (cd dist && ./notes migrate && ./notes)
 ```
 
-`cybertrain build` はビューを埋め込んだバイナリ `dist/notes` と `dist/public/` を作ります。
+`cybertrain build` はビューと `public/` を埋め込んだバイナリ `dist/notes` と、`dist/public/` を作ります。
 本番では systemd が `dist/` を作業ディレクトリにしてバイナリを起動する（5-1）ので、リハーサルも
-`dist/` に入ってから `./notes` を実行します。このとき `public/` はアプリ直下ではなく
-`dist/public/` のコピーが、`storage/` は `dist/storage/` が使われます。サブシェル `( ... )` で入るので、止めたあとのシェルは
+`dist/` に入ってから `./notes` を実行します。このとき静的ファイルは
+バイナリに埋め込まれたものが返り、`storage/` は `dist/storage/` が使われます。サブシェル `( ... )` で入るので、止めたあとのシェルは
 アプリ直下のままです。
 ビルドしたバイナリは既定で本番モードなので、`CYBERTRAIN_ENV` を設定する必要はありません
-（開発モードで動かしたいときだけ `CYBERTRAIN_ENV=development` を付けます）。
+（開発モードで動かしたいときだけ、アプリ直下で `CYBERTRAIN_ENV=development dist/notes` とします。
+開発モードのビューは作業ディレクトリの `app/views/` から読むので、`dist/` の中では動きません。
+静的ファイルは、開発モードでもバイナリに埋め込まれたものが先に返ります）。
 `./notes migrate` はバイナリに組み込まれたマイグレーションを `CYBERTRAIN_DATABASE` に流します。
 
 起動時の表示が次のようになっていれば OK です。
@@ -312,6 +315,31 @@ GitHub に private リポジトリ `YOUR_GITHUB/notes` を作り（README など
 git remote add origin git@github.com:YOUR_GITHUB/notes.git
 git push -u origin main
 ```
+
+### 2-8. `dist/` に入っているもの
+
+- **`dist/notes`** はアプリ本体です。ビューと `public/` のファイル（`404.html`、`/assets/` の
+  ダイジェスト付きファイル、`up.html` など）も中に入っているので、サーバーに置くのは
+  このファイル一つで足ります。ただし、静的リンクではありません。動かすマシンは、ビルドした
+  マシンと OS・CPU が同じで、バイナリがリンクする共有ライブラリが入っている必要があります。Ubuntu 24.04 では
+  `libsqlite3-0`・`libssl3t64`・`zlib1g` と、`spin.toml` に `allocator = "jemalloc"` があるときの `libjemalloc2` です。
+  タイムゾーンを設定しているアプリには `tzdata` も要ります。
+- **`dist/public/`** は `public/` のコピーで、Caddy のような Web サーバーが静的ファイルを自分で
+  返すときに使います（第 6 部）。アプリに返させるなら、置かなくてもかまいません。
+- **`dist/storage/`** と **`dist/tmp/`** は空の状態で作られ、次のビルドでも消されません。
+
+アプリは、埋め込まれたファイルをディスクのファイルより先に返します。そのため、ビルドの後で
+`dist/public/` のファイルを書き換えても、アプリが返す内容は変わりません（Caddy が返す内容は
+変わります）。変えるときは `public/` を直してビルドし直してください。埋め込まれていない名前の
+ファイルは、作業ディレクトリの `public/` から返します。
+
+`public/` の中にある、ディレクトリへのシンボリックリンクは埋め込まれません。ビルドは
+`skipped public/NAME: a symlink to a directory` と表示します。その中のファイルはディスクからしか
+返せないので、`dist/public/` をバイナリと一緒に置いてください。`public/` の外へ向かう
+リンクの先は、ディスクからも返しません。
+
+大きなファイルが多いときなど、`public/` をバイナリに入れたくない場合は
+`cybertrain build --no-embed-public` でビルドします。このときは `dist/public/` が必ず要ります。
 
 ---
 
@@ -519,9 +547,10 @@ sudo systemctl enable notes
 
 ここではまだ起動しません（`/srv/notes/current` がまだないため）。最初のデプロイで起動します。
 
-- `WorkingDirectory` が重要です。サーバーは `public/` と `storage/`（`CYBERTRAIN_DATABASE` を
-  指定しないときの DB の置き場）を**作業ディレクトリからの相対パス**で解決します。ビューは
-  バイナリに埋め込まれているので、ディスクからは読みません。ここでは DB を
+- `WorkingDirectory` が重要です。サーバーは `storage/`（`CYBERTRAIN_DATABASE` を
+  指定しないときの DB の置き場）と、バイナリに埋め込まれていないファイルを探す `public/` を
+  **作業ディレクトリからの相対パス**で解決します。ビューはバイナリに埋め込まれているので、
+  ディスクからは読みません。ここでは DB を
   `CYBERTRAIN_DATABASE` で `/srv/notes/shared/` に置くので、書き込みが要るのは
   `ReadWritePaths` のそこだけです。
 - ファイルのアップロード（`cybertrain generate attachment`）があるアプリは、作業ディレクトリの
@@ -572,7 +601,7 @@ git checkout --quiet "$REF"
 echo "==> gen/ が最新か確認"
 SPIN_DEBUG=1 spin run gen -- --check
 
-echo "==> ビルド（ビューを埋め込んだ dist/notes と dist/public/）"
+echo "==> ビルド（ビューと public/ を埋め込んだ dist/notes と、dist/public/）"
 cybertrain build
 
 echo "==> マイグレーション"
@@ -705,7 +734,7 @@ caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 sudo systemctl reload caddy
 ```
 
-アプリの 404 / 500 は、アプリ自身が本番モードで `dist/public/404.html` / `dist/public/500.html` を返すので、
+アプリの 404 / 500 は、アプリ自身が本番モードで、バイナリに埋め込まれた `404.html` / `500.html` を返すので、
 Caddy 側で差し替える必要はありません。Caddy の `handle_errors` は、アプリに繋がらないとき
 （再起動中など）用です。
 
@@ -1354,7 +1383,7 @@ dist/notes feeds status                       # 各フィードが最後に報�
 | `git clone` が `Permission denied (publickey)` | デプロイキーが未登録か、別ユーザーの鍵を使っている（3-5 は `notes` ユーザーで実行） |
 | ブラウザで 500.html が出続ける | アプリが落ちている。`sudo journalctl -u notes -n 50` を見る |
 | 証明書が取れない | DNS がサーバーを向いているか、80/443 が開いているか。`sudo journalctl -u caddy` を見る |
-| 静的ファイルが 403 / 404 | `/srv/notes` の権限（`chmod 711`）と、ファイルが `dist/public/` にあるか（`cybertrain build` が `public/` からコピーする） |
+| 静的ファイルが 403 / 404 | `/srv/notes` の権限（`chmod 711`）と、ファイルが `dist/public/` にあるか（`cybertrain build` が `public/` からコピーする）。Caddy を通さずアプリに返させていて 404 になるなら、そのファイルがビルドしたときの `public/` にあったかと、ビルドの出力に `skipped public/...` の行がないかを見る（2-8） |
 | フォーム送信が 403 `Invalid authenticity token` になる・フラッシュが出ない | HTTP で開いている。本番のセッション Cookie は `Secure` なので HTTPS でしか届かない。`https://` で開く（どうしても HTTP で運用するなら `config/app.rb` で `c.session_secure = false`） |
 
 ## いまの cybertrain の制約（本番で気にしておくこと）
@@ -1369,5 +1398,5 @@ dist/notes feeds status                       # 各フィードが最後に報�
 - scaffold だけのアプリにはログインがなく、サイトに届く人は誰でも書き込めます。公開前に
   `cybertrain generate authentication`（[認証](guide/ja/authentication.md)）で足すか、
   誰が書き込めるべきかを決めてください。
-- ビューはビルド時にバイナリへ埋め込まれます。ビューだけの変更でも、本番ではデプロイ
+- ビューと `public/` のファイルはビルド時にバイナリへ埋め込まれます。それだけの変更でも、本番ではデプロイ
   （再ビルドと再起動）が必要です。

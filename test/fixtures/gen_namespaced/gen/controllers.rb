@@ -59,3 +59,11 @@ module Admin
     end
   end
 end
+
+module Public
+  class PostsController < ::ApplicationController
+    def view_assigns
+      { "viewer" => @viewer }
+    end
+  end
+end

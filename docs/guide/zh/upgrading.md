@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
+source_sha256: 0e1fa6478dec5964d18836605c8bd6a0f43c4237768fc5e3d023372908254f6c
 ---
 # 升级
 
@@ -122,7 +122,7 @@ cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test --compiled` 针对新框架编译测试并通过。修复失败的测试时，`cybertrain test` 用 CRuby 在几秒内运行它们；但它不会显示哪些代码不再能编译。`cybertrain build` 编译生产环境运行的二进制文件 `dist/<app>`，其中嵌入了视图。新版本要求的设置如果缺失，这个二进制文件会在启动时停下，并给出指明该设置的消息，所以部署之前要按生产环境的方式启动它一次（[生产预演](../deploy.en.md#2-6-a-production-rehearsal)）。
+`cybertrain test --compiled` 针对新框架编译测试并通过。修复失败的测试时，`cybertrain test` 用 CRuby 在几秒内运行它们；但它不会显示哪些代码不再能编译。`cybertrain build` 编译生产环境运行的二进制文件 `dist/<app>`，其中嵌入了视图和 `public/`。新版本要求的设置如果缺失，这个二进制文件会在启动时停下，并给出指明该设置的消息，所以部署之前要按生产环境的方式启动它一次（[生产预演](../deploy.en.md#2-6-a-production-rehearsal)）。
 
 然后提交各步骤改动的所有内容：`spin.toml`、`spin.lock`、`gen/`、`db/`、生成器的文件以及你自己的修改。
 
@@ -168,6 +168,13 @@ cybertrain build
 - 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
 - 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
+
+### 从 0.6.1：部署
+
+- **`cybertrain build` 把 `public/` 的文件放进二进制文件**，并优先于磁盘上的文件提供它们。`dist/public/` 照旧写出，提供它的 Web 服务器无需改动。
+- 如果部署在构建之后覆盖 `dist/public/` 中的文件（`robots.txt`、`404.html`），并由应用来提供它，这样做不再有效：请在构建之前把文件放进 `public/`，或者用 `cybertrain build --no-embed-public` 构建，它和以前一样不把这些文件放进二进制文件。以构建时不存在的名称添加的文件会从磁盘提供，Kamal 的 `asset_path` 也照旧有效。
+- `public/` 中指向目录的符号链接不会被嵌入。构建会输出 `skipped public/<name>: a symlink to a directory`；这时请把 `dist/public/` 放在二进制文件旁边。
+- `cybertrain build` 会拒绝它不认识的参数；以前则忽略它们。
 
 ## 从 0.6.0 到 0.6.1
 

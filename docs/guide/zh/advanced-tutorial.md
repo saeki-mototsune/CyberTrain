@@ -1,5 +1,5 @@
 ---
-source_sha256: 9948840bad9480b1e18083196c5bbcdd70fab65ebd75bfa1becc545dd9183b10
+source_sha256: 6a3fdca82054a7e25387764a512c9f52cc45568501b722e7a285b0e0cf0b997c
 title: "进阶教程：把博客继续推进"
 description: "继续完善 CyberTrain 博客：组件、Turbo Streams 实时评论、后台作业、JSON、登录、图片上传和用于部署的构建。"
 og_title: "进阶教程：把 CyberTrain 博客继续推进"
@@ -558,22 +558,22 @@ end
 ## 为部署而构建
 
 > [!WHY]
-> 一条命令就能把应用构建到可部署的 `dist/` 目录中，所有视图都已嵌入。
+> 一条命令就能把应用构建到可部署的 `dist/` 目录中，所有视图和 `public/` 的文件都在二进制文件里。
 
 ```shell 终端 — blog/
 cybertrain build
 ```
 
-这会写出 `dist/`：嵌入了所有视图的应用二进制文件，以及放在它旁边、供它使用的文件。它会运行 `./build/bin/gen --embed-views`、`spin build blog`，再运行一次 `./build/bin/gen`（最后这一步会恢复已提交的、空的 `gen/views.rb`，即使在失败或按下 Ctrl-C 之后也是如此），然后组装出下面这些。gen 的每一步在编译好的 `./build/bin/gen` 是最新时直接运行它；否则，如果装有 fluxpinel，就通过 fluxpinel 运行 gen，没有则先构建它（`SPIN_DEBUG=1 spin build gen`）：
+这会写出 `dist/`：嵌入了所有视图和 `public/` 文件的应用二进制文件，以及它旁边的三个目录。它会运行 `./build/bin/gen --embed-views --embed-public`、`spin build blog`，再运行一次 `./build/bin/gen`（最后这一步会恢复已提交的、空的 `gen/views.rb` 和 `gen/public.rb`，即使在失败或按下 Ctrl-C 之后也是如此），然后组装出下面这些。gen 的每一步在编译好的 `./build/bin/gen` 是最新时直接运行它；否则，如果装有 fluxpinel，就通过 fluxpinel 运行 gen，没有则先构建它（`SPIN_DEBUG=1 spin build gen`）：
 
 <ul class="ship-grid">
-  <li class="ship-bin"><code>dist/blog</code><span>编译后的框架、控制器、模型和模板解释器，并嵌入了所有视图</span></li>
-  <li><code>dist/public/</code><span>静态资源和错误页面，也可以交给反向代理来提供</span></li>
+  <li class="ship-bin"><code>dist/blog</code><span>编译后的框架、控制器、模型和模板解释器，并嵌入了所有视图和 <code>public/</code> 的文件</span></li>
+  <li><code>dist/public/</code><span>静态资源和错误页面，供自己提供它们的反向代理使用；二进制文件不需要它</span></li>
   <li><code>dist/storage/</code><span>创建时为空；默认存放 SQLite 文件（重新构建永远不会清空它）</span></li>
   <li><code>dist/tmp/</code><span>创建时为空（重新构建永远不会清空它）</span></li>
 </ul>
 
-把 `dist/` 复制到操作系统和 CPU 都相同的机器上（该二进制文件链接系统的 SQLite），然后在那里运行。构建出的二进制文件默认使用生产环境（可用 `CYBERTRAIN_ENV` 覆盖）。设置 `CYBERTRAIN_SECRET_KEY_BASE`（`cybertrain secret` 也能打印一个）；示例如下：
+把 `dist/`（或者只把 `dist/blog`）复制到操作系统和 CPU 都相同、并且装有该二进制文件所链接的共享库（SQLite、OpenSSL 3、zlib）的机器上，然后在那里运行。构建出的二进制文件默认使用生产环境（可用 `CYBERTRAIN_ENV` 覆盖）。设置 `CYBERTRAIN_SECRET_KEY_BASE`（`cybertrain secret` 也能打印一个）；示例如下：
 
 ```shell 终端 — 生产主机
 cd dist
@@ -647,7 +647,7 @@ kamal deploy   # 之后的每次部署
 - 在脚手架生成的模型中，只有第一个字符串字段会获得默认的存在性验证。
 - 生成器对 `app/controllers`、`app/models`、`app/helpers`、`app/components`、`app/jobs`、`app/mailers` 和 `test/` 使用词法扫描（正则表达式），而不是解析器。
 - 作业至少运行一次；广播只会到达发送时打开着的页面，或在一分钟内重新连接的页面。
-- 视图在构建时嵌入：即使只修改了视图，也需要运行 `cybertrain build` 并重启，改动才能到达生产环境。
+- 视图和 `public/` 在构建时嵌入：即使只修改了它们，也需要运行 `cybertrain build` 并重启，改动才能到达生产环境。
 - 在与运行机器相同的操作系统和 CPU 上构建 `dist/`：该二进制文件链接系统的 SQLite。
 - `SPINEL_WORKERS` 默认为 `1`。
 - 只测试过锁定版本的 Spinel（`Cybertrain::SPINEL_TAG`）。

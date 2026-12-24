@@ -76,6 +76,7 @@ wrote gen/test/integration/health_test.rb
 wrote gen/tests.rb
 wrote gen/migrations.rb
 wrote gen/console.rb
+wrote gen/public.rb
 wrote gen/app.rb
 ok   gen writes gen/mailboxes.rb and loads the mailboxes after ApplicationMailbox
 3 tests, 17 assertions, 0 failures

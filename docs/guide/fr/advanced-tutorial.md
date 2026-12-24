@@ -1,5 +1,5 @@
 ---
-source_sha256: 9948840bad9480b1e18083196c5bbcdd70fab65ebd75bfa1becc545dd9183b10
+source_sha256: 6a3fdca82054a7e25387764a512c9f52cc45568501b722e7a285b0e0cf0b997c
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -818,30 +818,31 @@ end
 
 > [!WHY]
 > Une seule commande compile l’application dans un dossier `dist/` déployable,
-> avec toutes les vues intégrées.
+> avec toutes les vues et les fichiers de `public/` dans le binaire.
 
 ```shell terminal — blog/
 cybertrain build
 ```
 
-Elle écrit `dist/`&nbsp;: le binaire de l’application avec toutes les vues
-intégrées, plus les fichiers qu’il utilise, à côté de lui. Elle lance
-`./build/bin/gen --embed-views`, `spin build blog` puis de nouveau
-`./build/bin/gen` (qui remet en place le `gen/views.rb` versionné et vide,
+Elle écrit `dist/`&nbsp;: le binaire de l’application avec toutes les vues et
+les fichiers de `public/` intégrés, et trois répertoires à côté de lui. Elle lance
+`./build/bin/gen --embed-views --embed-public`, `spin build blog` puis de nouveau
+`./build/bin/gen` (qui remet en place les `gen/views.rb` et `gen/public.rb` versionnés et vides,
 même après un échec ou un Ctrl-C), puis assemble ce qui suit. Chaque étape gen lance le
 `./build/bin/gen` compilé s’il est à jour&nbsp;; sinon elle lance gen avec
 fluxpinel s’il est installé, ou le compile d’abord
 (`SPIN_DEBUG=1 spin build gen`)&nbsp;:
 
 <ul class="ship-grid">
-  <li class="ship-bin"><code>dist/blog</code><span>le framework compilé, les contrôleurs, les modèles et l’interpréteur de templates, avec toutes les vues intégrées</span></li>
-  <li><code>dist/public/</code><span>ressources statiques et pages d’erreur, ou laissez un reverse proxy le servir</span></li>
+  <li class="ship-bin"><code>dist/blog</code><span>le framework compilé, les contrôleurs, les modèles et l’interpréteur de templates, avec toutes les vues et les fichiers de <code>public/</code> intégrés</span></li>
+  <li><code>dist/public/</code><span>ressources statiques et pages d’erreur, pour un reverse proxy qui les sert lui-même&nbsp;; le binaire n’en a pas besoin</span></li>
   <li><code>dist/storage/</code><span>créé vide&nbsp;; contient le fichier SQLite par défaut (une recompilation ne le vide jamais)</span></li>
   <li><code>dist/tmp/</code><span>créé vide (une recompilation ne le vide jamais)</span></li>
 </ul>
 
-Copiez `dist/` sur une machine avec le même OS et le même CPU (le binaire est
-lié à la SQLite du système) et lancez-le là-bas. Un binaire compilé est en
+Copiez `dist/`, ou `dist/blog` seul, sur une machine avec le même OS et le même
+CPU, où se trouvent les bibliothèques partagées auxquelles le binaire est lié
+(SQLite, OpenSSL 3, zlib), et lancez-le là-bas. Un binaire compilé est en
 mode production par défaut (`CYBERTRAIN_ENV` permet de le changer). Définissez
 `CYBERTRAIN_SECRET_KEY_BASE` (`cybertrain secret` en affiche un aussi)&nbsp;;
 à titre d’illustration&nbsp;:
@@ -989,8 +990,8 @@ et charge `config/deploy.yml` avec Kamal.
 - Les jobs s’exécutent au moins une fois, et une diffusion n’atteint que les
   pages ouvertes au moment de son envoi, ou qui se reconnectent dans la
   minute.
-- Les vues sont intégrées à la compilation&nbsp;: une modification qui ne
-  touche que les vues nécessite `cybertrain build` et un redémarrage avant
+- Les vues et `public/` sont intégrés à la compilation&nbsp;: une modification
+  qui ne touche qu’eux nécessite `cybertrain build` et un redémarrage avant
   d’atteindre la production.
 - Compilez `dist/` sur le même OS et le même CPU que la machine qui
   l’exécute&nbsp;: le binaire est lié à la SQLite du système.

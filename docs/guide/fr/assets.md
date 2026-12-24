@@ -1,6 +1,6 @@
 ---
 description: "Feuilles de style, images et JavaScript dans CyberTrain : digérés dans public/assets/ par spin run gen, écrits par les helpers et l’import map, en cache un an."
-source_sha256: 4927281a5ecfe5187e4f933ad7e7c82c18fea9a848b1708fc9ad230a0b438901
+source_sha256: 6f909d3fb08f6426df81e75519e6841c905494c97556eb975b9d0102d24f21d6
 ---
 # Assets
 
@@ -20,7 +20,7 @@ Chaque répertoire placé directement sous `app/assets/` est une racine, tout co
 
 ## Empreintes et conservation
 
-`spin run gen` écrit chaque fichier sous la forme `public/assets/<nom>-<empreinte>.<ext>`, l’empreinte étant les 8 premiers caractères hexadécimaux du SHA-256 de son contenu (l’empreinte courte de Propshaft)&nbsp;: `application.css` devient `application-1a2b3c4d.css`. `gen/assets.rb` contient la table des chemins logiques vers les chemins avec empreinte sous la forme d’un `case` généré, l’import map et ses préchargements, et est compilé dans le binaire, si bien que le programme n’a besoin que de `public/assets/` à côté de lui. Un fichier modifié reçoit un nouveau nom&nbsp;; l’ancien n’est jamais réécrit.
+`spin run gen` écrit chaque fichier sous la forme `public/assets/<nom>-<empreinte>.<ext>`, l’empreinte étant les 8 premiers caractères hexadécimaux du SHA-256 de son contenu (l’empreinte courte de Propshaft)&nbsp;: `application.css` devient `application-1a2b3c4d.css`. `gen/assets.rb` contient la table des chemins logiques vers les chemins avec empreinte sous la forme d’un `case` généré, l’import map et ses préchargements, et est compilé dans le binaire. `cybertrain build` y intègre aussi les fichiers de `public/assets/`, si bien que le programme n’a pas besoin de les avoir à côté de lui. Un fichier modifié reçoit un nouveau nom&nbsp;; l’ancien n’est jamais réécrit.
 
 Les anciennes empreintes sont conservées pour qu’une page chargée avant un déploiement, ou un ancien processus encore en marche pendant un déploiement progressif, trouve ce que son HTML nomme&nbsp;: pour chaque chemin logique, gen garde l’empreinte actuelle et les deux précédentes et supprime les fichiers plus anciens, comme `assets:clean` de Propshaft garde trois versions. L’historique est `public/assets/.manifest` (une ligne par chemin logique&nbsp;: le chemin, puis jusqu’à trois empreintes), si bien que `gen/assets.rb` reste une fonction pure des sources et que `spin run gen -- --check` ne compare que lui. `public/assets/` est un produit de la construction&nbsp;: le `.gitignore` qu’écrit `cybertrain new` contient `/public/assets/`, et `cybertrain build` et la construction de l’image exécutent gen.
 
@@ -76,7 +76,7 @@ Un pin du même nom est remplacé, donc relancer la commande avec une nouvelle v
 
 ## Service des fichiers
 
-Le middleware des fichiers statiques sert un fichier sous `/assets/` dont le nom porte une empreinte écrite par gen (une actuelle, tirée de `gen/assets.rb`, ou une conservée, tirée de `public/assets/.manifest`, lu au démarrage) avec `Cache-Control: public, max-age=31536000, immutable`&nbsp;; il n’a pas besoin d’ETag, puisque le fichier ne change jamais. Tout le reste de `public/`, y compris un fichier sans empreinte qu’une application garde sous `public/assets/`, garde `max-age=3600`. Un fichier caché sous `/assets` (`.manifest`, le fichier temporaire d’une exécution de gen interrompue) n’est pas servi&nbsp;; un fichier caché ailleurs dans `public/` (`/.well-known/...`) l’est. Un fichier dont le chemin réel sort de `public/` n’est pas servi&nbsp;: un déploiement qui relie `public/assets` par un lien symbolique vers un répertoire hors de `public/` (les répertoires partagés de Capistrano) le monte ou le monte en bind à cet endroit à la place. Un reverse proxy qui sert lui-même `public/` envoie ses propres en-têtes&nbsp;; donnez-y à `/assets/` la même mise en cache immuable d’un an.
+Le middleware des fichiers statiques sert un fichier sous `/assets/` dont le nom porte une empreinte écrite par gen (une actuelle, tirée de `gen/assets.rb`, ou une conservée, tirée de `public/assets/.manifest`, lu au démarrage) avec `Cache-Control: public, max-age=31536000, immutable`&nbsp;; il n’a pas besoin d’ETag, puisque le fichier ne change jamais. Tout le reste de `public/`, y compris un fichier sans empreinte qu’une application garde sous `public/assets/`, garde `max-age=3600`. Un fichier caché sous `/assets` (`.manifest`, le fichier temporaire d’une exécution de gen interrompue) n’est pas servi&nbsp;; un fichier caché ailleurs dans `public/` (`/.well-known/...`) l’est. Un fichier dont le chemin réel sort de `public/` n’est pas servi&nbsp;: un déploiement qui relie `public/assets` par un lien symbolique vers un répertoire hors de `public/` (les répertoires partagés de Capistrano) le monte ou le monte en bind à cet endroit à la place. `cybertrain build` n’intègre pas un lien symbolique vers un répertoire&nbsp;: il affiche une ligne `skipped`, et ses fichiers ne sont servis que depuis le disque. Un reverse proxy qui sert lui-même `public/` envoie ses propres en-têtes&nbsp;; donnez-y à `/assets/` la même mise en cache immuable d’un an.
 
 ## Déplacer `public/style.css`
 

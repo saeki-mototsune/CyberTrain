@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 54a6e1b1fe99c9744cf4769d177fc73e2ec4bcb02267dbfc54c1d4ed3691a1e2
+source_sha256: 0e1fa6478dec5964d18836605c8bd6a0f43c4237768fc5e3d023372908254f6c
 ---
 # Mise à jour
 
@@ -146,7 +146,7 @@ cybertrain test --compiled
 cybertrain build
 ```
 
-`cybertrain test --compiled` compile les tests avec le nouveau framework et passe. Pendant que vous corrigez ce qui échoue, `cybertrain test` les exécute sous CRuby en quelques secondes&nbsp;; il ne montre pas ce qui ne compile plus. `cybertrain build` compile le binaire que la production exécute, `dist/<app>`, avec les vues embarquées. Un réglage exigé par la nouvelle version arrête ce binaire au démarrage avec un message qui nomme le réglage&nbsp;; démarrez-le donc une fois comme le fait la production avant de déployer ([une répétition de la production](../deploy.en.md#2-6-a-production-rehearsal)).
+`cybertrain test --compiled` compile les tests avec le nouveau framework et passe. Pendant que vous corrigez ce qui échoue, `cybertrain test` les exécute sous CRuby en quelques secondes&nbsp;; il ne montre pas ce qui ne compile plus. `cybertrain build` compile le binaire que la production exécute, `dist/<app>`, avec les vues et `public/` intégrés. Un réglage exigé par la nouvelle version arrête ce binaire au démarrage avec un message qui nomme le réglage&nbsp;; démarrez-le donc une fois comme le fait la production avant de déployer ([une répétition de la production](../deploy.en.md#2-6-a-production-rehearsal)).
 
 Commitez ensuite tout ce que les étapes ont changé&nbsp;: `spin.toml`, `spin.lock`, `gen/`, `db/`, les fichiers des générateurs et vos propres modifications.
 
@@ -192,6 +192,13 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Avec les deux étages, faites du job `test` la vérification obligatoire du dépôt, et créez le label `ci:compiled`.
 - `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, sans Spinel.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
+
+### Depuis 0.6.1&nbsp;: déploiement
+
+- **`cybertrain build` met les fichiers de `public/` dans le binaire**, qui les sert avant ceux du disque. `dist/public/` est toujours écrit, et un serveur web qui le sert continue de le faire.
+- Un déploiement qui remplace un fichier de `dist/public/` après la compilation (`robots.txt`, `404.html`) et laisse l’application le servir n’a plus d’effet&nbsp;: placez le fichier dans `public/` avant la compilation, ou compilez avec `cybertrain build --no-embed-public`, qui laisse les fichiers hors du binaire comme avant. Un fichier ajouté sous un nom absent lors de la compilation est servi depuis le disque, et l’`asset_path` de Kamal fonctionne comme avant.
+- Un lien symbolique vers un répertoire dans `public/` n’est pas intégré. La compilation affiche `skipped public/<name>: a symlink to a directory`&nbsp;; gardez alors `dist/public/` à côté du binaire.
+- `cybertrain build` refuse un argument qu’il ne connaît pas&nbsp;; auparavant, il l’ignorait.
 
 ## De 0.6.0 à 0.6.1
 

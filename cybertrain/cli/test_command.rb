@@ -40,7 +40,8 @@ module Cybertrain
       # staleness check: fixtures as gen/test/data.rb, the dictionaries as
       # gen/locales.rb, the assets' digests as gen/assets.rb. Templates are
       # no input: gen/views.rb is the empty table here and the bundle reads
-      # app/views/ when it runs, so a saved view compiles nothing. A file of
+      # app/views/ when it runs, so a saved view compiles nothing; so are
+      # the files of public/ (gen/public.rb). A file of
       # another kind that the compiler itself reads is not watched: none
       # exists today; add its extension here when one does.
       INPUTS = [".rb"].freeze
@@ -215,7 +216,7 @@ module Cybertrain
       # spin.toml and spin.lock as they are, the paths of test/**/*.rb, and
       # each gen/**/*.rb with the digest of its content. gen's output is
       # compared by content, not by time: `cybertrain build` writes
-      # gen/views.rb and gen/assets.rb with the views embedded and then as
+      # gen/views.rb, gen/public.rb and gen/assets.rb for its binary and then as
       # they were, the same text with a new mtime, and the bundle would be
       # compiled again after every build (gen runs before the check, so
       # the files are what this run compiles).

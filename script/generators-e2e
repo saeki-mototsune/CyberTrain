@@ -31,6 +31,10 @@
 # the download is the same bytes with the headers send_blob sets
 # (content-type, nosniff, a sandboxing CSP, content-disposition); a post
 # that does not exist has no file; the file is under storage/uploads.
+# Last, the binary is copied alone into an empty directory and served from
+# there: /up.html, the digested stylesheet and script and the 404 page are
+# the bytes of public/, which only the binary can hold then (docs/design.md
+# D231).
 #
 # One edit by hand: comments.yml's rows name articles(:two), not :one. As
 # in Rails, the comment fixtures referencing articles(:one) would make the
@@ -166,6 +170,35 @@ expect_header "GET /posts/1/cover" '^content-disposition: inline; filename="pixe
 # A record that does not exist has no file.
 expect_equal "GET /posts/2/cover" "404" "$(curl -sS -o /dev/null -w '%{http_code}' "$base/posts/2/cover")"
 [ -n "$(find "$DIST/storage/uploads" -type f 2>/dev/null)" ] || fail "no file under dist/storage/uploads"
+stop_server
+
+step "serve the binary alone, without public/ beside it"
+ALONE="$WORK/alone"
+mkdir "$ALONE"
+cp "$APP/dist/shop" "$ALONE/shop"
+(cd "$ALONE" && ./shop migrate) > "$WORK/alone-migrate.log" 2>&1 || { cat "$WORK/alone-migrate.log" >&2; fail "./shop migrate, alone"; }
+port=$(free_port)
+base="http://127.0.0.1:$port"
+serve_alone() { cd "$ALONE" && PORT=$port exec ./shop; }
+start_server "$WORK/alone.log" serve_alone
+wait_for_up "$base" "$port"
+test ! -e "$ALONE/public" || fail "a public/ beside the binary alone"
+
+# `expect_public PATH FILE STATUS`: PATH is answered with STATUS and the
+# bytes of public/FILE; the headers are left in $WORK/alone.h.
+expect_public() {
+  expect_equal "GET $1, the binary alone" "$3" \
+    "$(curl -sS -D "$WORK/alone.h" -o "$WORK/alone.body" -w '%{http_code}' "$base$1")"
+  cmp -s "$WORK/alone.body" "$APP/public/$2" || fail "GET $1, the binary alone: not the bytes of public/$2"
+}
+expect_public /up.html up.html 200
+expect_public /no-such-page 404.html 404
+for kind in css js; do
+  asset=$(cd "$APP/public" && find assets -name "application-*.$kind" | head -n 1)
+  [ -n "$asset" ] || fail "no digested application.$kind in public/assets"
+  expect_public "/$asset" "$asset" 200
+  expect_header "GET /$asset, the binary alone" '^cache-control: public, max-age=31536000, immutable' "$WORK/alone.h"
+done
 stop_server
 
 rm -rf "$WORK"

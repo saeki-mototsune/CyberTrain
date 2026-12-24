@@ -12,6 +12,7 @@
 # (spikes/NOTES.md rule 18).
 require "cybertrain/asset_manifest"
 require "cybertrain/logger"
+require "cybertrain/public_files"
 
 module Cybertrain
   # The digested asset paths and the import map gen/assets.rb installs:
@@ -39,7 +40,7 @@ module Cybertrain
     @importmap_json = "{\"imports\":{}}"
     @preload_paths = Array.new(0) { "" }
     @build_digest = ""
-    # The digested names below /assets that public/assets/.manifest keeps
+    # The digested names below /assets that the manifests keep
     # (load_kept), name => true. Typed empty Hash (rule 9).
     @kept = { "" => true }
     @kept.delete("")
@@ -149,7 +150,10 @@ module Cybertrain
 
     # Reads public_root/assets/.manifest (written by `spin run gen`): the
     # digests it keeps for each logical path, so that a page served before
-    # a deploy still fetches its files as immutable. Application#boot calls
+    # a deploy still fetches its files as immutable. The digests of the
+    # manifest embedded in the binary (PublicFiles) and of the one on the
+    # disk are both kept: a deploy that mounts an older public/assets has
+    # files there that only its own manifest names. Application#boot calls
     # it once; a missing file keeps none. A malformed line is skipped
     # whole, as gen skips it (AssetManifest.read_kept).
     # @param public_root [String]
@@ -158,14 +162,21 @@ module Cybertrain
     def self.load_kept(public_root)
       kept = { "" => true }
       kept.delete("")
-      file = "#{public_root}/assets/#{AssetManifest::FILE}"
-      if File.file?(file)
-        lines = AssetManifest.read_kept(File.read(file))
-        lines.each_key do |logical|
-          lines[logical].each { |digest| kept[AssetManifest.digested_name(logical, digest)] = true }
-        end
-      end
+      manifest = "assets/#{AssetManifest::FILE}"
+      keep_digests(kept, PublicFiles.read(public_root, manifest))
+      file = "#{public_root}/#{manifest}"
+      keep_digests(kept, File.read(file)) if File.file?(file)
       @kept = kept
+      nil
+    end
+
+    # Adds the digested names of a .manifest's text to kept.
+    # @api private
+    def self.keep_digests(kept, text)
+      lines = AssetManifest.read_kept(text)
+      lines.each_key do |logical|
+        lines[logical].each { |digest| kept[AssetManifest.digested_name(logical, digest)] = true }
+      end
       nil
     end
 

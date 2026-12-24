@@ -70,7 +70,7 @@ module Cybertrain
       # stop              any state             -> cancel_build, stop_child, release_hold
       #
       # No child is ever started while the lock is held: `cybertrain build`
-      # fills gen/views.rb, and a child booted on it takes itself for production.
+      # fills gen/views.rb and gen/public.rb, and a child booted on it takes itself for production.
       class Machine
         LOCK_LINE = "=> cybertrain build in progress; the preview reloads when it finishes"
 
@@ -101,7 +101,7 @@ module Cybertrain
         end
 
         # The first round. While `cybertrain build` holds the lock the server
-        # is not started: a child booted on its half-written gen/views.rb
+        # is not started: a child booted on its half-written gen/
         # would take itself for production.
         def start
           @pending = true

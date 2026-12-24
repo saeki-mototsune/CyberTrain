@@ -26,6 +26,7 @@ wrote gen/test/support/sign_in.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   a require of a copied support file points at the copy
 ok   a computed require_relative is refused
@@ -47,6 +48,7 @@ wrote gen/test/x_test.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/test/x_test.rb
 stale: gen/tests.rb
@@ -70,6 +72,7 @@ identical gen/concerns/models/concerns/visible.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   gen writes gen/test copies, removes stale ones and --check reports them
 ok   the probe's rewritten copy is fresh
@@ -107,6 +110,7 @@ wrote gen/test/x_test.rb
 wrote gen/tests.rb
 identical gen/migrations.rb
 wrote gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 stale: gen/test/old_test.rb
 removed gen/test/old_test.rb
@@ -127,6 +131,7 @@ identical gen/test/x_test.rb
 identical gen/tests.rb
 identical gen/migrations.rb
 identical gen/console.rb
+identical gen/public.rb
 identical gen/app.rb
 ok   the sweep removes only gen's own copies and --check reports an orphan
 ok   which raw lines look like test declarations
