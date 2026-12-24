@@ -190,6 +190,13 @@ module Cybertrain
         nil
       end
 
+      # Nothing: an INSERT with an id of its own moves the table's counter
+      # past it. For a database whose counter does not notice one.
+      # @return [nil]
+      def self.sync_sequences(conn)
+        nil
+      end
+
       # The foreign keys of the database (or of one table, when `table` is
       # not ""), one row each with "t" (the table), "c" (the column), "p"
       # (the parent table), "r" (the parent's column) and "i" (1 when the

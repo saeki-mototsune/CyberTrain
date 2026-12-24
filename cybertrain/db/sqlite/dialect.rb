@@ -164,6 +164,13 @@ module Cybertrain
         nil
       end
 
+      # Nothing: an INSERT with an id of its own moves the table's counter
+      # past it. For a database whose counter does not notice one.
+      # @return [nil]
+      def self.sync_sequences(conn)
+        nil
+      end
+
       # "" when no row names a missing parent, else the first such row as
       # "<table> row with id <id> has <column> <value>, which names no row
       # of <parent>" (always ending in the parent table's name).
