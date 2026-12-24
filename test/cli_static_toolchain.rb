@@ -56,7 +56,7 @@ def write_fakes
     if [ "$1" = clone ]; then
       for d in "$@"; do :; done
       mkdir -p "$d/packages/json" "$d/packages/ffi" "$d/lib"
-      : > "$d/packages/json/sp_json.c"; : > "$d/packages/ffi/sp_ffi.c"; echo spinel > "$d/LICENSE"
+      mkdir -p "$d/lib/textmark"; : > "$d/lib/textmark/sp_mark.c"; : > "$d/packages/json/sp_json.c"; : > "$d/packages/ffi/sp_ffi.c"; echo spinel > "$d/LICENSE"
       exit 0
     fi
     if [ "$1" = init ]; then mkdir -p "$3"; exit 0; fi
@@ -357,7 +357,8 @@ test "its Spinel is the installed one with the runtime compiled again, and no ob
   tree = "#{StaticToolchain.prefix(TARGET)}/spinel"
   ["spin", "spinel", "lib/spinel_rt.h", "packages/json/json.rb"].each { |name| assert File.file?("#{tree}/#{name}") }
   refute File.symlink?("#{tree}/spinel")
-  ["lib/libspinel_rt.a", "lib/libspinel_rt_mt.a", "packages/json/sp_json.o", "packages/json/sp_json_mt.o"].each do |name|
+  ["lib/libspinel_rt.a", "lib/libspinel_rt_mt.a", "packages/json/sp_json.o", "packages/json/sp_json_mt.o",
+   "lib/sp_mark.o"].each do |name|
     assert_equal "target\n", File.read("#{tree}/#{name}")
   end
   refute File.exist?("#{tree}/lib/libspinel_cext_rt.a")
@@ -705,6 +706,10 @@ test "--target= builds dist/NAME-OS-ARCH beside this machine's binary, with the 
   into = StaticToolchain.prefix(target)
   assert_includes File.read("#{into}/bin/cc"), "#{StaticToolchain.zig_dir}/zig}\" cc -target #{target} "
   assert_includes File.read("#{into}/bin/build-cc"), " cc -target #{TARGET} "
+  refute File.exist?("#{into}/include/mach-o/getsect.h")
+  mkdir_p("#{ROOT}/mac")
+  StaticToolchain.write_scripts("aarch64-macos", "#{ROOT}/mac")
+  assert_includes File.read("#{ROOT}/mac/include/mach-o/getsect.h"), "getsectiondata("
   assert StaticToolchain.probe_command(TARGET, "/s", "env").end_with?(" && ./probe")
   assert StaticToolchain.probe_command(target, "/s", "env").end_with?(" -lpthread")
 

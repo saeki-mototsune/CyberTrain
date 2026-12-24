@@ -93,7 +93,7 @@ module Cybertrain
       MACOS_VERSION = "13.0"
 
       # Raised when what the steps do changes and nothing above does.
-      RECIPE = 2
+      RECIPE = 3
 
       # The variables the scripts read besides CYBERTRAIN_ZIG: a file of sh
       # that puts further words before the caller's (`set -- WORD "$@"`), and
@@ -573,6 +573,19 @@ module Cybertrain
         write_script(into, "ranlib", "ranlib")
         host = self.target
         write_script(into, "build-cc", "cc -target #{zig_target(host)} #{cc_options(host)}")
+        write_getsect(into) if macos?(target)
+      end
+
+      # The one header of Apple's that Spinel's runtime includes
+      # (lib/sp_fiber.c) and zig does not carry, with the one function the
+      # runtime calls. The system's library has it, and zig knows it does.
+      GETSECT = "#include <stdint.h>\n#include <mach-o/loader.h>\n" \
+                "extern uint8_t *getsectiondata(const struct mach_header_64 *, const char *, const char *, unsigned long *);\n"
+
+      def self.write_getsect(into)
+        Templates.mkdir_p("#{into}/include/mach-o")
+        File.write("#{into}/include/mach-o/getsect.h", GETSECT)
+        nil
       end
 
       def self.write_script(into, name, words)
@@ -645,7 +658,10 @@ module Cybertrain
       end
 
       # Spinel's own Makefile compiles the runtime archives and each bundled
-      # package's C, threaded and not (packages/ffi is left out: it needs
+      # package's C, threaded and not, and the objects spinel links by name:
+      # the markers (lib/textmark) without which a call on nil that reads
+      # through a null pointer ends the program instead of raising, and what
+      # stands in for the big integers (packages/ffi is left out: it needs
       # libffi, and calls libraries opened at run time). The generated
       # header comes from the installed Spinel and is taken as current (-o):
       # its rule needs a Ruby with prism.
@@ -654,6 +670,8 @@ module Cybertrain
         "cd #{src}/spinel && cp #{into}/spinel/lib/spinel_rt_responds_generated.h lib/ && " \
           "goals=\"lib/libspinel_rt.a lib/libspinel_rt_mt.a\" && for c in packages/*/sp_*.c; do " \
           "[ \"$c\" = packages/ffi/sp_ffi.c ] || goals=\"$goals ${c%.c}.o ${c%.c}_mt.o\"; done && " \
+          "for c in lib/textmark/*.c lib/nobigint/*.c; do " \
+          "[ ! -f \"$c\" ] || goals=\"$goals lib/$(basename \"$c\" .c).o\"; done && " \
           "#{env} make -j#{jobs} -o lib/spinel_rt_responds_generated.h CC=cc AR=ar $goals && " \
           "for f in $goals; do cp \"$f\" \"#{into}/spinel/$f\" || exit 1; done && " \
           "cp LICENSE #{into}/licenses/spinel.txt && " \

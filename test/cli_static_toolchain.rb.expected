@@ -26,4 +26,4 @@ ok   --target= builds dist/NAME-OS-ARCH beside this machine's binary, with the o
 ok   --target= takes one known name
 ok   a static build whose packages do not compile fails and does not ship the last binary
 ok   the command refuses --static before the toolchain on another system or CPU, for an allocator or another zig
-28 tests, 234 assertions, 0 failures
+28 tests, 237 assertions, 0 failures
