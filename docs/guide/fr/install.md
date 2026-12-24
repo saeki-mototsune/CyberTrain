@@ -1,6 +1,6 @@
 ---
 description: "Ce dont CyberTrain a besoin, comment installer la commande cybertrain, toutes ses commandes, et comment elle installe Spinel et le framework pour vous."
-source_sha256: 697ee4d7352508a97effafd51b6714d51bcee555985ae0a42de3f90b2cf038b4
+source_sha256: f79f6d73764abcd95eeab62fe115cf5264ccc98139c5e389bbd22ee79f180f78
 ---
 # Installer cybertrain
 
@@ -184,13 +184,16 @@ partir de là, de `cybertrain new` à `cybertrain build`.
   sa compilation (`./build/bin/gen`&nbsp;; `spin build NAME --
   --incremental` si un fichier Ruby est plus récent que
   `build/bin/NAME`&nbsp;; `spin run NAME`, ou `spin run NAME -- PORT`).
-- `cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]` compile NAME avec
+- `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]` compile NAME avec
   `app/views/` et `public/` intégrés et assemble `dist/` (le binaire,
   `public/`, `storage/`, `tmp/`). Avec `--static`, le binaire n’a
   besoin d’aucune bibliothèque partagée
   ([Binaires statiques](how-it-works.md#static-binaries)), et avec `--target`
   il est compilé pour un autre système, sous le nom `dist/NAME-OS-ARCH`
   ([Compiler pour un autre système](how-it-works.md#building-for-another-system)). Avec
+  `--desktop`, c’est un programme pour l’ordinateur de son utilisateur, en un
+  seul fichier
+  ([Une application pour l’ordinateur de son utilisateur](how-it-works.md#an-application-for-its-users-own-computer)). Avec
   `--no-embed-public`, `public/` n’est pas intégré.
 - `cybertrain console` ouvre IRB sur l’application, exécuté par Fluxpinel
   ([Une console Ruby en développement](background-and-operations.md#a-ruby-console-in-development)).

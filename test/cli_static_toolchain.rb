@@ -17,6 +17,8 @@ CALLS = "#{ROOT}/calls"
 ORIGINAL_PATH = ENV["PATH"].to_s
 StaticToolchain = Cybertrain::CLI::StaticToolchain
 StaticBuild = Cybertrain::CLI::StaticBuild
+DesktopBundle = Cybertrain::CLI::DesktopBundle
+MacSignature = Cybertrain::CLI::MacSignature
 TARGET = "x86_64-linux-musl"
 
 at_exit do
@@ -753,6 +755,101 @@ test "--target= builds dist/NAME-OS-ARCH beside this machine's binary, with the 
   assert_includes printed, "error: build/static/#{target}/shop is not static: it is for another CPU"
   assert_equal "dist/shop-macos-arm64 runs on macOS 13.0 or later on Apple silicon and needs no library besides the system's",
                Cybertrain::CLI::Build.static_line("shop-macos-arm64", "aarch64-macos")
+end
+
+# ---- --desktop -----------------------------------------------------------
+
+test "--desktop hands out one file: the binary for Linux, an archive of NAME.app for macOS" do
+  reset("home")
+  target = "aarch64-linux-musl"
+  saved = hide_output
+  done = StaticToolchain.ensure!(target)
+  ENV["FAKE_BINARY"] = "arm64"
+  code = Cybertrain::CLI::Build.run(".", "shop", CliStaticRunner.new, true, target, "-desktop-linux-arm64", true)
+  show_output(saved)
+  assert done
+  assert_equal 0, code
+  assert_equal File.binread("#{ROOT}/arm64.elf"), File.binread("dist/shop-desktop-linux-arm64")
+  assert_includes printed, "dist/shop-desktop-linux-arm64       (the one file to hand out, for Linux on arm64)\n"
+  parts = File.read("build/static/#{target}/ruby/cybertrain/static_parts.rb")
+  assert_includes parts, "    DESKTOP = \"shop\"\n    SYSTEM = \"linux\"\n"
+  assert_includes StaticBuild.parts_source(StaticToolchain.prefix(target), target), "    DESKTOP = \"\"\n"
+  ENV["FAKE_BINARY"] = ""
+
+  File.write("spin.toml", "[package]\nname = \"shop\"\nversion = \"1.2.3\"\n")
+  path = DesktopBundle.assemble(".", "shop", "#{ROOT}/arm64.elf", "aarch64-macos", "shop-desktop-macos-arm64")
+  assert_equal "dist/shop-desktop-macos-arm64.tar.gz", path
+  mkdir_p("#{ROOT}/unpacked")
+  assert system("tar -xzf #{path} -C #{ROOT}/unpacked")
+  app = "#{ROOT}/unpacked/shop.app/Contents"
+  assert_equal ["shop.app"], Dir.children("#{ROOT}/unpacked")
+  assert_equal File.binread("#{ROOT}/arm64.elf"), File.binread("#{app}/MacOS/shop")
+  assert File.executable?("#{app}/MacOS/shop")
+  plist = File.read("#{app}/Info.plist")
+  assert_includes plist, "<key>CFBundleExecutable</key>\n  <string>shop</string>"
+  assert_includes plist, "<key>CFBundleShortVersionString</key>\n  <string>1.2.3</string>"
+  assert_includes plist, "<key>CYBERTRAIN_DESKTOP_APP</key>"
+  assert_equal MacSignature::RESOURCES, File.read("#{app}/_CodeSignature/CodeResources")
+  listed = `tar -tvzf #{path}`
+  assert listed.lines.all? { |line| line.include?(" 0/0 ") || line.include?(" 0      0 ") }, listed
+  refute system("(#{DesktopBundle.archive_command("dist", "not there", "broken")}) 2> /dev/null")
+  assert_equal [], Dir.children("dist").select { |entry| entry.start_with?(".") }
+  assert_includes DesktopBundle.info_plist("a_b", "1"), "<string>local.a-b</string>"
+end
+
+# A small Mach-O program: __TEXT of two pages of 16 KB, __LINKEDIT with 112
+# bytes and the linker's signature.
+def little_program
+  pack = ->(value, size) { MacSignature.little_bytes(value, size) }
+  name = ->(text) { text.b + ("\0".b * (16 - text.size)) }
+  segment = lambda do |label, offset, size|
+    pack.call(MacSignature::SEGMENT, 4) + pack.call(72, 4) + name.call(label) + pack.call(4_294_967_296 + offset, 8) +
+      pack.call(32_768, 8) + pack.call(offset, 8) + pack.call(size, 8) + pack.call(0, 8) + pack.call(0, 8)
+  end
+  head = "\xcf\xfa\xed\xfe".b + pack.call(0x0100000c, 4) + pack.call(0, 4) + pack.call(2, 4) + pack.call(3, 4) +
+         pack.call(160, 4) + pack.call(0, 8)
+  head << segment.call("__TEXT", 0, 32_768) << segment.call("__LINKEDIT", 32_768, 148)
+  head << pack.call(MacSignature::SIGNATURE, 4) << pack.call(16, 4) << pack.call(32_880, 4) << pack.call(36, 4)
+  head + ("x".b * (32_880 - head.bytesize)) + ("s".b * 36)
+end
+
+test "NAME.app's program is signed with its Info.plist, by no one" do
+  program = little_program
+  signed = MacSignature.sign(program, "local.shop", "the plist")
+  # The limit, the pages of 16 KB and the length of the last segment.
+  at = MacSignature.find(signed, MacSignature::SIGNATURE, "")
+  size = MacSignature.little(signed, at + 12, 4)
+  assert_equal 32_880 + size, signed.bytesize
+  segment = MacSignature.find(signed, MacSignature::SEGMENT, "__LINKEDIT")
+  assert_equal signed.bytesize - 32_768, MacSignature.little(signed, segment + 48, 8)
+  assert_equal 16_384, MacSignature.little(signed, segment + 32, 8)
+
+  blob = signed.byteslice(32_880, size).to_s
+  assert_equal "fade0cc0", blob.byteslice(0, 4).to_s.unpack1("H*")
+  directory = blob.byteslice(36, 300).to_s
+  assert_equal "fade0c02", directory.byteslice(0, 4).to_s.unpack1("H*")
+  assert_equal "local.shop\0", directory.byteslice(88, 11).to_s
+  hashes = 88 + 11 + 96
+  assert_equal Digest::SHA256.digest("the plist"), directory.byteslice(hashes - 32, 32).to_s
+  assert_equal Digest::SHA256.digest(MacSignature::RESOURCES), directory.byteslice(hashes - 96, 32).to_s
+  assert_equal Digest::SHA256.digest(signed.byteslice(0, 16_384).to_s), directory.byteslice(hashes, 32).to_s
+  assert_equal Digest::SHA256.digest(signed.byteslice(32_768, 112).to_s), directory.byteslice(hashes + 64, 32).to_s
+  assert_equal "fade0b0100000008", blob.byteslice(36 + hashes + 96 + 12, 8).to_s.unpack1("H*")
+  # Without the linker's signature (Intel) it stays as it is.
+  assert_equal "\xcf\xfa\xed\xfe".b + ("\0".b * 60), MacSignature.sign("\xcf\xfa\xed\xfe".b + ("\0".b * 60), "a", "b")
+end
+
+test "--desktop is refused for an application on MySQL, and with --no-embed-public" do
+  mkdir_p("bin")
+  File.write("bin/shop.rb", "require \"cybertrain/core/mysql\"\n")
+  assert_equal "a desktop build keeps its data in SQLite, and bin/shop.rb requires the MySQL adapter",
+               DesktopBundle.problem(".", "shop")
+  File.write("bin/shop.rb", "require \"cybertrain\"\n")
+  assert_equal "", DesktopBundle.problem(".", "shop")
+  message = assert_raises("Cybertrain::CLI::InvalidArgument") do
+    Cybertrain::CLI.run_build(["build", "--desktop", "--no-embed-public"], false)
+  end
+  assert_equal "--desktop makes one file, which has public/ in it", message
 end
 
 test "--target= takes one known name" do

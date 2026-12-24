@@ -28,8 +28,15 @@ Cybertrain::Job.handle("touch") do |payload|
 end
 
 # A WARN line at boot while no user exists (cybertrain generate
-# authentication --invite-only; UserCommand is in lib/tasks/user.rake).
-UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV)
+# authentication --invite-only; UserCommand is in lib/tasks/user.rake). Not
+# in a desktop build, which opens that page itself (below): its second start
+# and its --stop come by here too, with a token the running server lacks.
+UserCommand.warn_if_no_user if Cybertrain::Main.server?(ARGV) && !Cybertrain::Desktop.active?
+
+# As a desktop application (`cybertrain build --desktop`) the blog opens the
+# browser when it starts: on the page that makes the first user, until there
+# is one.
+Cybertrain::Desktop.first_page { User.all.exists? ? "/" : "/setup?token=#{SetupController.setup_token}" }
 
 exit(Cybertrain::Main.run("blog", ARGV,
                           router: Gen::Routes.build(Cybertrain::Router.new),

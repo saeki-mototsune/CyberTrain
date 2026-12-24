@@ -1,6 +1,7 @@
 require "cybertrain/application"
 require "cybertrain/db/cli"
 require "cybertrain/console"
+require "cybertrain/desktop"
 require "cybertrain/feature"
 require "cybertrain/feature_catalog"
 require "cybertrain/licenses"
@@ -304,7 +305,13 @@ module Cybertrain
       argv
     end
 
+    # In a desktop build, no argument is what its user starts: that may end
+    # here, with the browser on the one that runs already (Desktop.start).
     def self.serve(name, argv, router, url_resolver, views)
+      if Desktop.active? && argv.empty?
+        status = Desktop.start(Cybertrain.config)
+        return status if status >= 0
+      end
       role_app(name, router, url_resolver, views).run(server_args(argv))
       0
     end
@@ -333,6 +340,7 @@ module Cybertrain
       text << Tasks.usage_lines(name)
       text << "  ./#{name} #{"licenses".ljust(17)} print the licenses of the software in this binary\n"
       text << "  ./#{name} help\n"
+      text << Desktop.usage_text(name)
       return text unless Cybertrain.config_loaded?
 
       settings = Cybertrain.config.settings_usage

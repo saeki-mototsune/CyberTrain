@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 应用如何构建与运行：构建时代码生成、解释执行的视图、服务器、经由 FFI 的 SQLite，以及与 Rails 的差异。"
-source_sha256: b832d5fe82f0d0387256686618990ffe0d50b8a8046e8fec10962cbba3e5675c
+source_sha256: 7d8af025a699e6b53f10d80c99d380b006d43531df0f16f8b65ed8e5b9ba09b1
 ---
 # 工作原理
 
@@ -177,6 +177,43 @@ cybertrain build --target=linux-arm64
 - **每个目标的首次构建**会为该目标编译各个库，需要几分钟。C 编译器只下载一次，供所有目标使用。
 - **在 Mac 上：** 用浏览器下载的文件，要等用户在“系统设置”的“隐私与安全性”中允许之后才能启动，因为该二进制文件没有用 Apple 开发者证书签名，也没有经过公证。用 `scp` 或 `curl` 复制的文件可以直接启动。
 - **Windows** 目前还不是可用的目标，因为框架没有在 Windows 上测试过。在 Windows 上，请在 WSL2 中运行 Linux 的二进制文件。
+
+## 在用户自己的电脑上运行的应用
+
+加上 `--desktop`，应用会构建成一个程序，由收到它的人在自己的机器上启动，不需要安装或设置任何东西：
+
+```shell 终端 — 在应用目录中
+cybertrain build --desktop --target=macos-arm64
+```
+
+不加 `--target` 时，它适用于与你的机器同类的机器。要交给用户的只有一个文件：
+
+| 适用于 | 文件 | 用户如何启动 |
+| --- | --- | --- |
+| Linux | `dist/<app>-desktop-linux-x86_64` | 赋予执行权限（`chmod +x`），然后运行它 |
+| macOS | `dist/<app>-desktop-macos-arm64.tar.gz` | 打开它，再打开 `<app>.app` |
+
+不带命令启动时，程序会：
+
+1. 创建一个只有该用户能读取的数据目录：macOS 上是 `~/Library/Application Support/<app>`，Linux 上是 `~/.local/share/<app>`（设置了 `$XDG_DATA_HOME` 时在其下）。数据库、上传的文件，以及 cookie 和加密列的密钥都在其中；
+2. 创建数据库；如果新版本带来了迁移，则先把数据库复制到该目录的 `backups/` 中，再运行迁移。保留最近的五份副本；更新失败时，会保留更新之前的那份副本；
+3. 在 127.0.0.1 的一个空闲端口上监听，其他机器无法访问；下次启动时，如果同一端口仍空闲，就继续使用它；
+4. 打开浏览器。
+
+在它运行时再次启动，只会在浏览器中打开正在运行的那一个。如果文件与正在运行的不是同一次构建（例如新版本），它会停止正在运行的那一个并取而代之。旧版本会拒绝已由新版本迁移过的数据。
+
+浏览器打开 `/`。要指定其他页面，请写在 `bin/<app>.rb` 的最后一行之前；代码块中可以查询数据库：
+
+```ruby bin/shop.rb
+Cybertrain::Desktop.first_page { User.all.exists? ? "/" : "/setup?token=#{SetupController.setup_token}" }
+```
+
+- **退出：** 程序没有自己的窗口或菜单。请在应用中提供一个按钮，让它的动作调用 `Cybertrain::Desktop.quit`，并在 `Cybertrain::Desktop.active?` 时显示它。在终端中可以用 `./<app> --stop` 停止它。
+- **选项**写在命令之前：`--data-dir DIR` 把数据放在另一个目录，`--no-browser` 不打开浏览器。`./<app> db status` 和应用的任务使用同一份数据。
+- **环境变量中的设置**（`PORT`、`CYBERTRAIN_DATABASE` 等）仍然有效。由于地址是明文 `http`，`force_ssl` 和 `session_secure` 会关闭。
+- **同一台电脑上的其他账户**也能访问这个地址，并且能在进程列表中看到浏览器打开的地址（包括其中的令牌）。如果数据是私密的，请保留登录，并让首个页面的令牌只能使用一次。
+- **在 Mac 上，** 程序把日志写入数据目录中的 `log/server.log`，无法启动时会显示对话框。上文关于用浏览器下载的文件的说明，同样适用于这个归档文件。`<app>.app` 带有临时（ad hoc）签名，其中没有开发者的名字；如果你有 Developer ID，请用 `codesign` 重新签名。
+- **仅支持 SQLite：** 使用 MySQL 的应用在构建之前就会被拒绝。
 
 ## HTTP 服务器
 

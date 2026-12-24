@@ -115,7 +115,7 @@ module Cybertrain
 
       # Compiles the application; true when binary(root, name, target) is
       # the new one.
-      def self.compile(root, name, target, runner)
+      def self.compile(root, name, target, runner, desktop = false)
         prefix = StaticToolchain.prefix(target)
         base = File.realpath(root)
         out = "#{base}/#{dir(target)}"
@@ -131,7 +131,7 @@ module Cybertrain
           File.write("#{out}/paths.pl", REST_OF_PATHS)
           File.write("#{out}/paths.sh", rest_script(out))
           Templates.mkdir_p("#{out}/ruby/cybertrain")
-          File.write("#{out}/ruby/#{PARTS}", parts_source(prefix, target))
+          File.write("#{out}/ruby/#{PARTS}", parts_source(prefix, target, desktop ? name : ""))
           flags = spin_words(base, environment(prefix, out), prefix)
           return false if flags == ""
 
@@ -277,7 +277,7 @@ module Cybertrain
 
       # PARTS of a static build: that it is one, whether it can open a
       # library, and the licenses.
-      def self.parts_source(prefix, target)
+      def self.parts_source(prefix, target, desktop = "")
         macos = StaticToolchain.macos?(target)
         notices = +""
         LINKED_LICENSES.each do |part|
@@ -285,7 +285,8 @@ module Cybertrain
 
           notices << Licenses.section(part[1], File.read("#{prefix}/licenses/#{part[0]}.txt"))
         end
-        "# Written by `cybertrain build --static`.\nmodule Cybertrain\n  module StaticParts\n    LINKED = true\n    OPENS_LIBRARIES = #{macos}\n\n" \
+        "# Written by `cybertrain build --static`.\nmodule Cybertrain\n  module StaticParts\n    LINKED = true\n    OPENS_LIBRARIES = #{macos}\n" \
+          "    DESKTOP = #{desktop.inspect}\n    SYSTEM = \"#{macos ? "macos" : "linux"}\"\n\n" \
           "    NOTICES = <<'NOTICES_OF_THE_STATIC_BUILD'\n#{notices}NOTICES_OF_THE_STATIC_BUILD\n  end\nend\n"
       end
 

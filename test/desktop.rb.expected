@@ -1,0 +1,37 @@
+ok   an ordinary build is no desktop build
+ok   the data directory is the system's place for one user's application data
+ok   the options in front of a command are taken, the command stays
+ok   the data directory and the keys are the user's alone, and made once
+ok   a directory that cannot be made is said
+ok   the last port is taken again while it is free
+ok   two applications on one machine have cookies of two names
+ok   a second start opens its own answer, with the server's query for the same page
+ok   a start waits for the running one's address, and takes over when that one ends
+== 20260101000000 DesktopNotes: migrating
+done
+the data was copied to backups/ before the update
+== 20260201000000 DesktopTags: migrating
+done
+ok   the database is made, left alone when nothing is pending, and copied before an update
+ok   data of a newer version is left alone
+ok   an applied version whose file was removed is no newer version
+ok   a program from another file is another build
+ok   a key file that holds something else is not replaced
+Cybertrain::Desktop.first_page failed: no such column
+ok   a first page that raises is /
+== 20260101000000 DesktopNotes: migrating
+done
+== 20260201000000 DesktopTags: migrating
+done
+== 20260301000000 DesktopFailing: migrating
+ok   an update that fails says so and leaves the data
+the data was copied to backups/ before the update
+== 20260301000000 DesktopFailing: migrating
+== 20260301000000 DesktopFailing: migrating
+== 20260301000000 DesktopFailing: migrating
+== 20260301000000 DesktopFailing: migrating
+== 20260301000000 DesktopFailing: migrating
+== 20260301000000 DesktopFailing: migrating
+== 20260301000000 DesktopFailing: migrating
+ok   starting again after a failed update keeps the copy from before it
+17 tests, 78 assertions, 0 failures

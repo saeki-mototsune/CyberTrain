@@ -142,6 +142,7 @@ module Cybertrain
           # cybertrain/feeds, the services files like cybertrain/websocket
           # registered when required).
           Features.start_features(config)
+          Desktop.listening(config.port)
           if config.development? && !supervised
             serve_development(srv)
           else
@@ -149,7 +150,10 @@ module Cybertrain
           end
         ensure
           # Also when a start above raised (D66): each stop is a no-op for
-          # what never started, so nothing this role began outlives it.
+          # what never started, so nothing this role began outlives it. The
+          # address first: nobody listens there any more, and the rest can
+          # take its time.
+          Desktop.stopped
           Features.stop_features
           # The error reports still queued: up to 2 seconds for them once
           # every service has stopped (what is left is lost; docs/design.md

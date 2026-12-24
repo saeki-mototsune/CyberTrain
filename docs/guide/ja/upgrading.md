@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 607dce73d6d00a0e98dea073856df799647d9edb07e06528d7c33a180bf804fa
+source_sha256: 17b91e43b798ea689d4cacf200cdd1c132bd1532c1b30f53b3dfd85ea444ac87
 ---
 # アップグレード
 
@@ -185,6 +185,7 @@ cybertrain build
 - `public/` の中の、ディレクトリへのシンボリックリンクは埋め込まれません。ビルドは `skipped public/<name>: a symlink to a directory` と表示します。その場合は `dist/public/` をバイナリの横に置いてください。
 - `cybertrain build` は、知らない引数を拒否します。以前は無視していました。
 - `cybertrain build --static` が加わりました。共有ライブラリの要らないバイナリを作ります（[静的バイナリ](how-it-works.md#static-binaries)）。`cybertrain build --target=OS-ARCH` は、別のシステム（x86_64 または arm64 の Linux と macOS）で動くものを作ります（[別のシステム向けのビルド](how-it-works.md#building-for-another-system)）。通常のビルドがリンクするライブラリは、これまでと同じです。
+- `cybertrain build --desktop` が加わりました。利用者が自分のコンピューターで起動する1ファイルのアプリケーションを作ります。初回の起動でデータベースを作り、起動するたびにブラウザーを開きます（[利用者自身のコンピューターで動くアプリケーション](how-it-works.md#an-application-for-its-users-own-computer)）。
 - `./<app> licenses` が加わりました。バイナリに含まれるソフトウェアのライセンスを表示します。`licenses` という名前のトップレベルのタスクを自分で定義していると、`spin run gen` が拒否するようになります。名前を変えるか、名前空間に入れてください。
 
 ## 0.6.0 から 0.6.1 へ

@@ -363,6 +363,10 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
   or macOS on x86_64 or arm64
   ([Building for another system](how-it-works.md#building-for-another-system)).
   An ordinary build links the same libraries as before.
+- `cybertrain build --desktop` is new: the application as one file that a person
+  starts on their own computer. The first start makes the database, and every
+  start opens the browser
+  ([An application for its user's own computer](how-it-works.md#an-application-for-its-users-own-computer)).
 - `./<app> licenses` is new, and prints the licenses of the software in the
   binary. A top-level task of your own named `licenses` is now refused by
   `spin run gen`: rename it, or put it in a namespace.

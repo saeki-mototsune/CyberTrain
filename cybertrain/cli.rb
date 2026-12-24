@@ -14,7 +14,7 @@
 #   cybertrain generate task NAMESPACE [action ...] [--force]
 #   cybertrain generate NAME ... (an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | spin ARGS...
-#   cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
+#   cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
 #   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/] | check
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
@@ -197,7 +197,7 @@ module Cybertrain
             compiled; the first run builds Fluxpinel under ~/.cybertrain
             (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
             every change to the database back on exit.
-        cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
+        cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
             Build NAME with app/views and public/ embedded (generate with
             --embed-views --embed-public; spin build NAME; generate) and
             assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -217,6 +217,10 @@ module Cybertrain
             CYBERTRAIN_ZIG names a zig #{StaticToolchain::ZIG_VERSION} to use instead of
             downloading it). Not with allocator = "jemalloc" in spin.toml;
             image variants need libvips, which a static binary for Linux cannot load.
+            --desktop: a program for its user's own computer, as one file (for
+            macOS an archive with NAME.app): started, it makes its database in
+            the user's data directory or brings it up to date, listens on
+            127.0.0.1 only and opens the browser. With --target or without.
         cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
             Run the application's tests (test/**/*_test.rb and test/*.rb)
             as one program, gen/tests.rb, after generating. By default
@@ -570,8 +574,11 @@ module Cybertrain
     # `cybertrain build`: the one dist/ name check, made before the toolchain
     # is fetched or any spin command runs; Build.run assumes a name that got
     # past it.
-    def self.build_app(name, embed_public, static, suffix)
+    def self.build_app(name, embed_public, static, suffix, desktop = false)
       Build.require_dist_name!(name)
+      problem = desktop ? DesktopBundle.problem(".", name) : ""
+      raise InvalidArgument, problem unless problem == ""
+
       return 1 unless Toolchain.ensure!
       unless static == ""
         problem = StaticBuild.native_problem(".", name)
@@ -579,7 +586,7 @@ module Cybertrain
         return 1 unless StaticToolchain.ensure!(static)
       end
 
-      Build.run(".", name, Build::Runner.new, embed_public, static, suffix)
+      Build.run(".", name, Build::Runner.new, embed_public, static, suffix, desktop)
     end
 
     # The target of a static build: the one `--target=` names, or for ""
@@ -594,7 +601,7 @@ module Cybertrain
       name == "" ? StaticToolchain.target : StaticToolchain.target_named(name)
     end
 
-    BUILD_USAGE = "usage: cybertrain build [#{Build::STATIC}] [#{Build::TARGET}OS-ARCH] [#{Build::NO_EMBED_PUBLIC}]"
+    BUILD_USAGE = "usage: cybertrain build [#{Build::DESKTOP}] [#{Build::STATIC}] [#{Build::TARGET}OS-ARCH] [#{Build::NO_EMBED_PUBLIC}]"
 
     # The name `--target=` gives among args, "" without one. Raises for a
     # name that is no target and for a second one.
@@ -609,9 +616,10 @@ module Cybertrain
       names[0].to_s
     end
 
-    # `cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]`:
+    # `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]`:
     # any other argument is refused before the application is looked at.
-    # --target makes a static binary, so --static beside it adds nothing.
+    # --target and --desktop make a static binary, so --static beside them
+    # adds nothing. One file for its user holds public/ as well.
     def self.run_build(argv, unpinned)
       args = argv[1, argv.size - 1]
       if args == ["--help"] || args == ["-h"]
@@ -619,14 +627,19 @@ module Cybertrain
         return 0
       end
       known = args.all? do |arg|
-        [Build::STATIC, Build::NO_EMBED_PUBLIC].include?(arg) || arg.start_with?(Build::TARGET)
+        [Build::STATIC, Build::DESKTOP, Build::NO_EMBED_PUBLIC].include?(arg) || arg.start_with?(Build::TARGET)
       end
       raise InvalidArgument, BUILD_USAGE unless known
 
+      desktop = args.include?(Build::DESKTOP)
+      embed_public = !args.include?(Build::NO_EMBED_PUBLIC)
+      raise InvalidArgument, "#{Build::DESKTOP} makes one file, which has public/ in it" if desktop && !embed_public
+
       target = build_target_name(args)
       run_in_app(unpinned) do |name|
-        static = target != "" || args.include?(Build::STATIC) ? static_target(target) : ""
-        build_app(name, !args.include?(Build::NO_EMBED_PUBLIC), static, target == "" ? "" : "-#{target}")
+        static = target != "" || desktop || args.include?(Build::STATIC) ? static_target(target) : ""
+        suffix = "#{"-desktop" if desktop}#{"-#{target}" unless target == ""}"
+        build_app(name, embed_public, static, suffix, desktop)
       end
     end
 

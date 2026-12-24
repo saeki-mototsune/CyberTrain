@@ -574,7 +574,7 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
+  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -594,6 +594,10 @@ Usage:
       CYBERTRAIN_ZIG names a zig 0.15.2 to use instead of
       downloading it). Not with allocator = "jemalloc" in spin.toml;
       image variants need libvips, which a static binary for Linux cannot load.
+      --desktop: a program for its user's own computer, as one file (for
+      macOS an archive with NAME.app): started, it makes its database in
+      the user's data directory or brings it up to date, listens on
+      127.0.0.1 only and opens the browser. With --target or without.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
@@ -812,7 +816,7 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
+  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -832,6 +836,10 @@ Usage:
       CYBERTRAIN_ZIG names a zig 0.15.2 to use instead of
       downloading it). Not with allocator = "jemalloc" in spin.toml;
       image variants need libvips, which a static binary for Linux cannot load.
+      --desktop: a program for its user's own computer, as one file (for
+      macOS an archive with NAME.app): started, it makes its database in
+      the user's data directory or brings it up to date, listens on
+      127.0.0.1 only and opens the browser. With --target or without.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default
@@ -1049,7 +1057,7 @@ Usage:
       compiled; the first run builds Fluxpinel under ~/.cybertrain
       (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
       every change to the database back on exit.
-  cybertrain build [--static] [--target=OS-ARCH] [--no-embed-public]
+  cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
       Build NAME with app/views and public/ embedded (generate with
       --embed-views --embed-public; spin build NAME; generate) and
       assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -1069,6 +1077,10 @@ Usage:
       CYBERTRAIN_ZIG names a zig 0.15.2 to use instead of
       downloading it). Not with allocator = "jemalloc" in spin.toml;
       image variants need libvips, which a static binary for Linux cannot load.
+      --desktop: a program for its user's own computer, as one file (for
+      macOS an archive with NAME.app): started, it makes its database in
+      the user's data directory or brings it up to date, listens on
+      127.0.0.1 only and opens the browser. With --target or without.
   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
       Run the application's tests (test/**/*_test.rb and test/*.rb)
       as one program, gen/tests.rb, after generating. By default

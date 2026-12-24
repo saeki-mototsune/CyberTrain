@@ -521,6 +521,8 @@ which they source.
 `static` leg does: `cross-build` builds examples/blog for each target
 (`script/cross-e2e build TARGET DIR`), and `cross-run` starts each binary on
 a runner of that system (`script/cross-e2e run BINARY`), macOS's included.
+They do the same for two `--desktop` builds, which `script/cross-e2e desktop FILE`
+starts as a new user would.
 
 Its `mysql-tests` jobs run the MySQL integration tests (`script/test-mysql`,
 [above](#the-mysql-tests)) against a MySQL server in a service container, and

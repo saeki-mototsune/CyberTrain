@@ -29,6 +29,9 @@ module Cybertrain
   class Config
     SECRET_LENGTH = 64
 
+    # The default of `session_cookie_name`.
+    SESSION_COOKIE_NAME = "_cybertrain_session"
+
     # The environment: `"development"` (the default), `"test"` or
     # `"production"` (the default in a binary from `cybertrain build`). From
     # `CYBERTRAIN_ENV`. Set the variable rather than this attribute:
@@ -1497,7 +1500,7 @@ module Cybertrain
       @log_format_given = false
       # Typed (rule 9) and assigned here (rule 73).
       @log_tags = [:request_id]
-      @session_cookie_name = "_cybertrain_session"
+      @session_cookie_name = SESSION_COOKIE_NAME
       @session_max_age = 1209600
       # Absolute session lifetime, enforced by SessionStore: the two weeks
       # generated authentication already enforced on its Session rows.

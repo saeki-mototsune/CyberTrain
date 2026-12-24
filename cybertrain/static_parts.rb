@@ -13,6 +13,13 @@ module Cybertrain
     # cannot, one for macOS can.
     OPENS_LIBRARIES = true
 
+    # The application's name in a desktop build (`cybertrain build
+    # --desktop`, Cybertrain::Desktop), "" in any other.
+    DESKTOP = ""
+
+    # The system a static binary is for, "macos" or "linux".
+    SYSTEM = ""
+
     # The licenses of the libraries in it, as {Licenses.section} writes them.
     NOTICES = ""
   end

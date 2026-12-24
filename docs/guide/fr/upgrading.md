@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 607dce73d6d00a0e98dea073856df799647d9edb07e06528d7c33a180bf804fa
+source_sha256: 17b91e43b798ea689d4cacf200cdd1c132bd1532c1b30f53b3dfd85ea444ac87
 ---
 # Mise à jour
 
@@ -209,6 +209,7 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 - Un lien symbolique vers un répertoire dans `public/` n’est pas intégré. La compilation affiche `skipped public/<name>: a symlink to a directory`&nbsp;; gardez alors `dist/public/` à côté du binaire.
 - `cybertrain build` refuse un argument qu’il ne connaît pas&nbsp;; auparavant, il l’ignorait.
 - `cybertrain build --static` est nouveau&nbsp;: il produit un binaire qui n’a besoin d’aucune bibliothèque partagée ([Binaires statiques](how-it-works.md#static-binaries)). `cybertrain build --target=OS-ARCH` l’est aussi&nbsp;: il en produit un pour un autre système, Linux ou macOS sur x86_64 ou arm64 ([Compiler pour un autre système](how-it-works.md#building-for-another-system)). Une compilation ordinaire est liée aux mêmes bibliothèques qu’avant.
+- `cybertrain build --desktop` est nouveau&nbsp;: l’application en un seul fichier, que chacun lance sur son propre ordinateur. Le premier lancement crée la base de données, et chaque lancement ouvre le navigateur ([Une application pour l’ordinateur de son utilisateur](how-it-works.md#an-application-for-its-users-own-computer)).
 - `./<app> licenses` est nouveau et affiche les licences des logiciels contenus dans le binaire. Une tâche de premier niveau que vous auriez nommée `licenses` est désormais refusée par `spin run gen`&nbsp;: renommez-la ou placez-la dans un namespace.
 
 ## De 0.6.0 à 0.6.1

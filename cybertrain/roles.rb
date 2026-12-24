@@ -96,6 +96,7 @@ module Cybertrain
       puts "error: #{message}"
       STDOUT.flush
       Dev::Supervision.write_failure("error: #{message}") if Dev::Supervision.active?(Cybertrain.config.env)
+      Desktop.show_failure(message)
       exit(1)
       nil
     end
