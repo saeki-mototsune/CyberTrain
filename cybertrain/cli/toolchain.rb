@@ -316,7 +316,7 @@ module Cybertrain
           return false
         end
         note_other_release
-        return false unless take_lock
+        return false unless take_lock("Spinel #{tag}")
 
         begin
           return true if !force && managed_ok? # another process finished it while we waited
@@ -433,7 +433,7 @@ module Cybertrain
           install_hints.each { |line| puts "  #{line}" }
           return false
         end
-        return false unless take_lock
+        return false unless take_lock("Fluxpinel (Spinel #{tag})")
 
         begin
           managed = managed_fluxpinel
@@ -560,7 +560,9 @@ module Cybertrain
       # once it holds the marker, when nothing else can touch the directory.
       # A marker left behind by a killed process keeps that lock in place
       # until someone removes the lock by hand, as the waiting message says.
-      def self.take_lock
+      # what is what this process installs under the lock: a process that
+      # waits for it says so.
+      def self.take_lock(what)
         parent = File.dirname(lock_dir)
         unless system("mkdir -p #{Shell.quote(parent)} 2>/dev/null") && File.directory?(parent)
           puts "error: cannot create #{parent}; set CYBERTRAIN_HOME to a writable directory"
@@ -572,6 +574,7 @@ module Cybertrain
           Dir.mkdir(staging)
           File.write(File.join(staging, "pid"), Process.pid.to_s)
           File.write(File.join(staging, "start"), process_start(Process.pid.to_s))
+          File.write(File.join(staging, "what"), what)
         rescue StandardError
           puts "error: cannot write in #{parent}; set CYBERTRAIN_HOME to a writable directory"
           return false
@@ -590,7 +593,7 @@ module Cybertrain
 
           puts waiting_message if waited == 0
           if waited >= LOCK_WAIT_SECONDS
-            puts "error: gave up waiting; remove #{lock_dir} if no cybertrain is building Spinel"
+            puts "error: gave up waiting; remove #{lock_dir} if no cybertrain is installing anything"
             system("rm -rf #{Shell.quote(staging)}")
             return false
           end
@@ -603,8 +606,20 @@ module Cybertrain
         if lock_stale?
           "a stale lock (#{lock_dir}) is being removed by another cybertrain; waiting (remove it if nothing is running)"
         else
-          "another cybertrain (pid #{lock_pid}) is installing Spinel #{tag}; waiting (remove #{lock_dir} if no build is running)"
+          "another cybertrain (pid #{lock_pid}) is installing #{lock_what}; waiting (remove #{lock_dir} if no build is running)"
         end
+      end
+
+      # What the lock's holder installs. A cybertrain that does not record
+      # it installs Spinel.
+      def self.lock_what
+        what = ""
+        begin
+          what = File.read(File.join(lock_dir, "what")).strip
+        rescue StandardError
+          what = ""
+        end
+        what == "" ? "Spinel #{tag}" : what
       end
 
       # Removes the lock when it is stale and this process wins its marker;

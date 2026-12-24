@@ -676,7 +676,7 @@ new` creates the empty `lib/tasks/`.
 The `def`s, modules, constants and comments of the file are copied as they
 are. It refuses, with the file and line, a top-level task named like a
 built-in command (`server`, `worker`, `feeds`, `migrate`, `db`, `jobs`,
-`console`, `dbconsole`, `help`) or a number, a task defined twice, an
+`console`, `dbconsole`, `licenses`, `help`) or a number, a task defined twice, an
 unknown prerequisite, a `desc` with interpolation or with no task after it,
 a `{ }` block and a block with more than two parameters. A namespace's or
 a task's `end` is the first `end` at the indent of its opening line, so

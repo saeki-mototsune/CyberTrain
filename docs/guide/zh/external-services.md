@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 7858c69dfa7bb78d4b33d892e04ae349a825f93fb7fe51a74d3836a840f0acd5
+source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -36,7 +36,7 @@ res.body                # 原始字节，已去除分块编码
   true`（或 `CYBERTRAIN_HTTP_ALLOW_PRIVATE=1`），或者向 `HttpClient.new` 传入 `allow_private: true`；只要 URL 可能来自用户，就不要开启它。
 - **解析得到的每个地址都会尝试**，按解析器给出的顺序，IPv6 和 IPv4 一视同仁：当一个地址拒绝连接、不可达、重置连接或在 `timeout` 内没有应答时，就拨号下一个，全部在 `deadline` 之内完成；所有地址都失败时，抛出最后一个地址的错误。正因如此，`localhost` 才能在 macOS 上工作：那里它首先解析为 `::1`，而监听 `127.0.0.1` 的服务器会拒绝该连接。`Cybertrain::Mailer` 也以同样的方式拨号。
 - **TLS** 来自 openssl 包：根据操作系统的信任存储进行 `VERIFY_PEER`（`SSL_CERT_FILE` / `SSL_CERT_DIR` 可以把它指向别处；客户端不接受自定义存储）、主机名检查、SNI、TLS 1.2 或更新版本。https URL 需要证书中列出的名称（或 IP 地址）；列出地址的证书很少。没有 `require
-  "cybertrain/net/tls"` 时，https 请求会抛出 `HttpClient::TLSError` 并说明这一点；单独的 `cybertrain/http_client` 从不链接 libssl。
+  "cybertrain/net/tls"` 时，https 请求会抛出 `HttpClient::TLSError` 并说明这一点；单独的 `cybertrain/http_client` 从不链接 libssl。[静态二进制文件](how-it-works.md#static-binaries)自带 OpenSSL，但仍然读取机器上的 CA 证书。
 - **是通知和 API 客户端，而不是浏览器**：使用 HTTP/1.1 和 `Connection:
   close`，除非要求 keep-alive（见下文），每个请求一个连接，只在要求时跟随重定向（见下文），没有代理或 cookie。响应可以是 `Content-Length`、分块编码或一直读到连接关闭；响应头上限为 64 KiB 和 100 行，响应体上限为 `max_body`（默认 1 MiB），超过即为 `HttpClient::TooLargeError`。不是 HTTP/1.x 或提前结束的响应为 `HttpClient::BadResponseError`；被拒绝或被重置的连接，或无法解析的名称，为 `HttpClient::RefusedError`。在 TLS 握手期间被重置或关闭的连接（不支持 TLS 的服务器）在所有平台上都是 `HttpClient::TLSError`（“TLS handshake failed”），与被 OpenSSL 拒绝的握手一样。它们都是 `HttpClient::Error`。
 - **每个错误都说明请求进行到了哪一步**，供需要知道服务器是否可能已据此行动（一笔付款、一张订单）的调用方使用。`e.stage` 是 `:resolve`（解析名称）、`:connect`（地址检查和 TCP 连接）、`:tls`（握手）、`:write`（发送请求，包括发送途中断开的连接）或 `:read`（等待并读取响应）。只有在跟随任何重定向之前于 `:resolve`、`:connect` 或 `:tls` 失败时，`e.sent?` 才为 false，而这是一个保证：请求的任何字节都没有写出，服务器从未见到它，可以把请求转往别处。true 表示服务器可能已经收到了全部或部分请求并据此行动：再次发送前先向它查询。跟随过一次重定向之后，每个失败都是 `sent?`，包括下一跳被拒绝的情况；`TooManyRedirectsError` 或不被接受的 `Location` 为 `:read`。异常类没有变化，所以 `rescue HttpClient::TimeoutError` 仍然同时捕获超时的连接（`:connect`，未发送）和始终没有到来的响应（`:read`，已发送）。手动 raise 而未给出阶段的错误为 `:read` 且 `sent?`，不作任何保证。

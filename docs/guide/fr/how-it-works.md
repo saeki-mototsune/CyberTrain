@@ -1,5 +1,5 @@
 ---
-source_sha256: c2d88748bcee96d7d386fc5cf252589f1c35fe532440d310195aceaee1d89c11
+source_sha256: a042036a3721974f6b1dc28f44ba75663b25548221f37ba7c23fea650f7dd540
 description: "Comment une app CyberTrain est construite et tourne : code généré au build, vues interprétées, le serveur, SQLite via FFI, et les différences avec Rails."
 ---
 # Fonctionnement
@@ -155,7 +155,27 @@ L’origine du source dépend du mode&nbsp;:
 - En développement (et en test), le moteur lit `app/views/` depuis le disque, et en développement il réanalyse un template quand celui-ci change, donc modifier une vue ne demande pas de recompilation.
 - `cybertrain build` lance `./build/bin/gen --embed-views --embed-public`, qui écrit le source de chaque template dans `gen/views.rb` sous forme de table de chaînes pour ce seul `spin build`, puis relance `./build/bin/gen` pour remettre la table vide versionnée (`SPIN_DEBUG=1 spin build gen` compile d’abord gen seulement si un fichier dont il est issu a changé&nbsp;; `gen/views.rb` n’en fait pas partie).
 - Le binaire de production ne rend que cette table (en analysant chaque template une seule fois) et refuse de démarrer quand elle est vide (`error: views are not embedded in this binary`).
-- `--embed-public` écrit de la même façon les fichiers de `public/` dans `gen/public.rb`. Le binaire sert un fichier d’abord depuis cette table, et depuis `public/` sur le disque quand elle ne le contient pas&nbsp;: le binaire est donc le seul fichier à déployer, sur une machine qui a les bibliothèques partagées auxquelles il est lié. Modifier la copie sur le disque d’un fichier intégré ne change rien jusqu’à la prochaine compilation. Un lien symbolique vers un répertoire dans `public/` n’est pas intégré&nbsp;: la compilation affiche une ligne `skipped`, et ses fichiers ne sont servis que depuis le disque. `cybertrain build --no-embed-public` laisse tout `public/` sur le disque.
+- `--embed-public` écrit de la même façon les fichiers de `public/` dans `gen/public.rb`. Le binaire sert un fichier d’abord depuis cette table, et depuis `public/` sur le disque quand elle ne le contient pas&nbsp;: le binaire est donc le seul fichier à déployer, sur une machine qui a les bibliothèques partagées auxquelles il est lié ([un binaire statique](#static-binaries) n’en demande aucune). Modifier la copie sur le disque d’un fichier intégré ne change rien jusqu’à la prochaine compilation. Un lien symbolique vers un répertoire dans `public/` n’est pas intégré&nbsp;: la compilation affiche une ligne `skipped`, et ses fichiers ne sont servis que depuis le disque. `cybertrain build --no-embed-public` laisse tout `public/` sur le disque.
+
+## Binaires statiques
+
+Le binaire d’un `cybertrain build` ordinaire utilise SQLite, OpenSSL, zlib et la bibliothèque C de la machine qui l’exécute. Avec `--static`, ils se trouvent dans le binaire, qui n’a alors besoin d’aucune bibliothèque partagée&nbsp;:
+
+```shell terminal — dans l’application, sous Linux
+cybertrain build --static
+```
+
+- **Où il s’exécute&nbsp;:** sous Linux, sur le même type de CPU que la machine qui l’a compilé, quelle que soit la distribution. Sur x86_64, de tels binaires ont été exécutés sur Ubuntu 24.04, dans les images Debian 12 et Alpine 3.20, et dans une image qui ne contient rien d’autre. La commande accepte aussi aarch64, mais aucune compilation aarch64 n’a encore été essayée. Elle ne fonctionne pas sous macOS.
+- **Correctifs de sécurité&nbsp;:** un correctif d’OpenSSL ou de SQLite installé par la distribution du serveur n’atteint pas un binaire statique. Il n’arrive sur le serveur qu’avec une nouvelle compilation, faite avec une version de CyberTrain qui fixe la version corrigée. Avec une compilation ordinaire, il suffit de mettre à jour les paquets du serveur.
+- **La première compilation** télécharge un compilateur C et les sources des bibliothèques, puis les compile sous `~/.cybertrain/static`, ce qui prend plusieurs minutes. Elle demande `git`, `make`, `curl`, `perl` et `unzip`. Une version de CyberTrain qui fixe d’autres versions installe sa propre copie et indique les plus anciennes, que vous pouvez supprimer.
+- **Les certificats des autorités (CA)** viennent toujours de la machine, pour les requêtes vers des URL `https`, le courrier et les autres connexions TLS sortantes. Le binaire les cherche là où les distributions Linux les placent. Dans une image qui n’en a pas, installez `ca-certificates`, ou désignez un fichier de certificats avec `SSL_CERT_FILE`.
+- **Les fuseaux horaires** autres qu’UTC demandent toujours les fichiers de fuseaux de la machine, `/usr/share/zoneinfo` (le paquet `tzdata`).
+- **Les variantes d’images** ne fonctionnent pas, car un binaire statique ne peut pas charger libvips. En produire une lève `Cybertrain::Storage::Error`.
+- **L’allocation de mémoire** est plus lente qu’avec une compilation ordinaire quand plusieurs threads allouent beaucoup en même temps. Une page d’une petite application est servie presque aussi vite, et avec moins de mémoire.
+- **Les noms d’hôte et les utilisateurs** ne sont cherchés que dans `/etc/hosts`, auprès des serveurs DNS de `/etc/resolv.conf` et dans `/etc/passwd`. Le binaire ne lit pas `/etc/nsswitch.conf`&nbsp;: il ne trouve donc ni les noms fournis par mDNS (`.local`), ni les utilisateurs d’un annuaire LDAP.
+- **Refusée avant la compilation&nbsp;:** une application qui a `allocator = "jemalloc"` dans `spin.toml`, qui utilise un paquet constitué d’une extension C, ou qui contient `require "ffi"`.
+
+`./<app> licenses` affiche les licences des logiciels contenus dans le binaire, qui doivent l’accompagner quand vous le donnez à d’autres. Les licences des paquets que vous avez ajoutés vous-même n’y figurent pas.
 
 ## Le serveur HTTP
 

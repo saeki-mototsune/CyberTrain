@@ -58,6 +58,7 @@ Usage:
   ./blog status[code]         exit with CODE as the status
   ./blog today                record Time.zone and Date.current
   ./blog user[email]          create a user: EMAIL
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
   ./blog backup[path]         raise a DB::Error itself
   ./blog broken               run SQL that fails
@@ -96,6 +97,7 @@ Usage:
   ./blog status[code]         exit with CODE as the status
   ./blog today                record Time.zone and Date.current
   ./blog user[email]          create a user: EMAIL
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 ok   the built-ins still work next to the tasks
 25 tests, 102 assertions, 0 failures

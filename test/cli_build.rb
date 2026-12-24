@@ -331,7 +331,8 @@ end
 # Before the name, the toolchain, any step or the lock: a mistyped option
 # must not cost a build that embeds what it meant to leave out.
 test "cybertrain build refuses any other argument and prints its usage for --help" do
-  [["--no-embed"], ["--no-embed-public", "x"], ["--no-embed-public=1"], [""]].each do |words|
+  [["--no-embed"], ["--no-embed-public", "x"], ["--no-embed-public=1"], [""],
+   ["--static=1"], ["--static", "x"], ["static"]].each do |words|
     assert_equal 1, Cybertrain::CLI.run(["build"] + words)
   end
   assert_equal 0, Cybertrain::CLI.run(["build", "--help"])

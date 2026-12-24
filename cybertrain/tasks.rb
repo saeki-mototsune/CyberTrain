@@ -139,8 +139,8 @@ module Cybertrain
     # The first command-line words the binary answers itself; a top-level
     # task may not take one (gen refuses it first, with the .rake line).
     # dev-address is `cybertrain server`'s.
-    BUILTIN_WORDS = ["server", "worker", "feeds", "migrate", "db", "jobs", "console", "dbconsole", "help",
-                     "--help", "-h", "-T", "dev-address"].freeze
+    BUILTIN_WORDS = ["server", "worker", "feeds", "migrate", "db", "jobs", "console", "dbconsole", "licenses",
+                     "help", "--help", "-h", "-T", "dev-address"].freeze
 
     # Registers a task. Called by gen/tasks/*.rb, never written by hand: gen
     # passes the full name ("user:admin"), the desc ("" without one), the

@@ -1,6 +1,6 @@
 ---
 description: "Jobs et exploitation dans CyberTrain : nouvelles tentatives, tâches every et cron, page des jobs, processus worker et feeds, cache, console, tâches Rake, sauvegardes, santé."
-source_sha256: 3fb8a0dd6b78d0e66549898bf1dd6b73e4917a840868c7025b4a9d08765ad5a5
+source_sha256: 57bb8ef53d19a87ce00e5b7458509fe88982f058ca4b9ba4326b5b4c72fc23f4
 ---
 # Tâches de fond et exploitation
 
@@ -736,7 +736,7 @@ new` crée le répertoire `lib/tasks/` vide.
 du fichier `.rake`. Les `def`, modules, constantes et commentaires du fichier
 sont copiés tels quels. Il refuse, avec le fichier et la ligne, une tâche de
 premier niveau nommée comme une commande intégrée (`server`, `worker`,
-`feeds`, `migrate`, `db`, `jobs`, `console`, `dbconsole`, `help`) ou comme un
+`feeds`, `migrate`, `db`, `jobs`, `console`, `dbconsole`, `licenses`, `help`) ou comme un
 nombre, une tâche définie deux fois, un prérequis inconnu, un `desc` avec
 interpolation ou sans tâche après lui, un bloc `{ }` et un bloc à plus de
 deux paramètres. Le `end` d’un namespace ou d’une tâche est le premier `end`

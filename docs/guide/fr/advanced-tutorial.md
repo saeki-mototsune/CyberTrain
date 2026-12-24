@@ -1,5 +1,5 @@
 ---
-source_sha256: 6a3fdca82054a7e25387764a512c9f52cc45568501b722e7a285b0e0cf0b997c
+source_sha256: 63a7ae7110b4162c7d0370d58bf97c2f5298b5b9b7b941a9d237eee85c68c5c9
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -842,7 +842,9 @@ fluxpinel s’il est installé, ou le compile d’abord
 
 Copiez `dist/`, ou `dist/blog` seul, sur une machine avec le même OS et le même
 CPU, où se trouvent les bibliothèques partagées auxquelles le binaire est lié
-(SQLite, OpenSSL 3, zlib), et lancez-le là-bas. Un binaire compilé est en
+(SQLite, OpenSSL 3, zlib), et lancez-le là-bas. Un binaire compilé sous Linux
+avec `cybertrain build --static` n’en demande aucune, quelle que soit la
+distribution ([Binaires statiques](how-it-works.md#static-binaries)). Un binaire compilé est en
 mode production par défaut (`CYBERTRAIN_ENV` permet de le changer). Définissez
 `CYBERTRAIN_SECRET_KEY_BASE` (`cybertrain secret` en affiche un aussi)&nbsp;;
 à titre d’illustration&nbsp;:

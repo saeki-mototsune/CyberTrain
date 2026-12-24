@@ -8,6 +8,7 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 Usage:
   ./blog [server [PORT]]   start the server
@@ -17,6 +18,7 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 Usage:
   ./blog [server [PORT]]   start the server
@@ -26,8 +28,10 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 ok   help prints the usage for this app and exits 0
+ok   licenses prints the licenses of the software in the binary and exits 0
 Unknown command 'frobnicate'
 Usage:
   ./blog [server [PORT]]   start the server
@@ -37,6 +41,7 @@ Usage:
   ./blog console           evaluate expressions over the models (help inside; --sandbox: roll back on exit)
   ./blog dbconsole         open the sqlite3 shell on the database
   ./blog -T                list the tasks (lib/tasks)
+  ./blog licenses          print the licenses of the software in this binary
   ./blog help
 ok   an unknown word prints the usage and exits 1
 created :memory:
@@ -49,4 +54,4 @@ schema dump skipped (no db/ directory here)
 ok   migrate is db migrate
 127.0.0.1 3000
 ok   dev-address prints the configured host and port and is not in the usage
-7 tests, 21 assertions, 0 failures
+8 tests, 23 assertions, 0 failures

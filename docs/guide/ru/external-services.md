@@ -1,6 +1,6 @@
 ---
 description: "Внешний обмен CyberTrain: HTTP через HttpClient (потоки, gzip, SSE), потоки WebSocket, почта: отправка через Mailer и приём в почтовые ящики."
-source_sha256: 7858c69dfa7bb78d4b33d892e04ae349a825f93fb7fe51a74d3836a840f0acd5
+source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
 ---
 # Исходящий HTTP, потоки WebSocket и электронная почта
 
@@ -80,6 +80,8 @@ res.body                # байты, с удалённым chunked-кодиро
   IP-адрес), указанное в сертификате; адреса указаны в немногих. Без `require
   "cybertrain/net/tls"` запрос https возбуждает `HttpClient::TLSError`, который
   говорит об этом; один `cybertrain/http_client` никогда не компонуется с libssl.
+  [Статический бинарный файл](how-it-works.md#static-binaries) содержит OpenSSL, но
+  сертификаты CA по-прежнему читает с машины.
 - **Клиент для уведомлений и API, а не браузер:** HTTP/1.1 с `Connection:
   close`, одно соединение на запрос, если не запрошен keep-alive (ниже), редиректы только по
   просьбе (ниже), без прокси, без cookie. Ответы могут
