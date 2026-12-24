@@ -44,12 +44,12 @@ jobs:
             CC=$T/cc AR=$T/ar RANLIB=$T/ranlib RC=$T/rc WINDRES=$T/rc ./Configure mingw64 no-shared no-tests no-apps no-docs no-dso no-engine no-legacy no-module --openssldir=/etc/ssl > conf.log 2>&1 &&
             make -j4 build_libs > make.log 2>&1) || { tail -n 30 "$T"/ossl/src/*.log; exit 1; }
           S=$SRC/spinel/lib
-          F="-DSP_THREADS -D_FILE_OFFSET_BITS=64 -fno-sanitize=undefined -w -I$S -I$S/regexp -I$S/regexp/shim -I$S/win32 -DWIN32_LEAN_AND_MEAN -DWINVER=0x0A00 -I$T/ossl/src/include -I$SRC/zlib -I$SRC/sqlite"
+          F=(-DSP_THREADS -D_FILE_OFFSET_BITS=64 -fno-sanitize=undefined -w "-I$S" "-I$S/regexp" "-I$S/regexp/shim" "-I$S/win32" -DWIN32_LEAN_AND_MEAN -DWINVER=0x0A00 "-I$T/ossl/src/include" "-I$SRC/zlib" "-I$SRC/sqlite")
           for f in "$S"/*.c "$S"/regexp/*.c "$S"/win32/*.c "$RUNNER_TEMP"/pack/native/*.c; do
             case $f in *sp_gc_none*|*sp_cext*|*_driver*) continue ;; esac
-            "$T/cc" -O2 $F -c "$f" -o "$T/rt/$(basename "$f" .c).o" || echo "FAIL $f"
+            "$T/cc" -O2 "${F[@]}" -c "$f" -o "$T/rt/$(basename "$f" .c).o" || echo "FAIL $f"
           done
-          "$T/cc" -O1 -fbracket-depth=4096 $F -c "$RUNNER_TEMP/pack/src/blog.c" -o "$T/app.o"
+          "$T/cc" -O1 -fbracket-depth=4096 "${F[@]}" -c "$RUNNER_TEMP/pack/src/blog.c" -o "$T/app.o"
           "$T/cc" -s "$T/app.o" "$T"/rt/*.o "$T/ossl/src/libssl.a" "$T/ossl/src/libcrypto.a" "$T"/z/*.o "$T/sqlite3.o" -lm -lws2_32 -lbcrypt -lcrypt32 -lgdi32 -luser32 -ladvapi32 -o "$T/blog.exe"
           file "$T/blog.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -69,7 +69,8 @@ jobs:
           name: windows-trial
       - shell: bash
         run: |
-          export CYBERTRAIN_SECRET_KEY_BASE=$(head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n') CYBERTRAIN_HOST=127.0.0.1 PORT=4871
+          CYBERTRAIN_SECRET_KEY_BASE=$(head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n')
+          export CYBERTRAIN_SECRET_KEY_BASE CYBERTRAIN_HOST=127.0.0.1 PORT=4871
           echo "== licenses"; timeout 20 ./blog.exe licenses | head -n 3; echo "exit ${PIPESTATUS[0]}"
           echo "== migrate"; timeout 60 ./blog.exe migrate; echo "exit $?"
           echo "== serve"; ./blog.exe > server.log 2>&1 & sleep 8
