@@ -242,6 +242,7 @@ class Post < Cybertrain::Model
     when :updated_at
       @updated_at = Cybertrain::Cast.time_or_nil(value)
       malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+    when :shop then self.shop = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -484,6 +485,13 @@ class Post < Cybertrain::Model
     @shop_loaded = true
     @shop_loaded_key = @shop_id
     @shop_record
+  end
+
+  def shop=(record)
+    raise ArgumentError, "shop= takes Shop (or nil)" unless record.nil? || record.is_a?(Shop)
+
+    write_attribute(:shop_id, record.nil? ? nil : record.id)
+    shop_preload!(record)
   end
 
   def shop_preload!(found)

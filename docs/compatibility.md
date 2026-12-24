@@ -29,6 +29,7 @@ what to write instead.
 | `t.decimal` columns | BigDecimal, exact | Float, rounded to the column's scale; exact only inside the range D73 states. Money belongs in an integer column of minor units | models guide, "Column types"; D42, D73; [example](#decimal-columns) | test/cast_types.rb and the tests D73 names |
 | An exact decimal column | `t.decimal` | `t.exact_decimal`, opt-in and on SQLite only: a BigDecimal attribute stored as an integer count of the last place, at most 18 digits; `sum_decimal` and its kin for the aggregates; no `average`, no raw SQL naming the column | models guide, "Exact decimals"; D187; [example](#exact-decimals) | test/exact_decimal.rb, test/exact_decimal_migration.rb |
 | A malformed date, time or JSON text assigned to a `date`, `datetime` or `json` column | a date or time reads as nil and is saved as NULL; a json column stores the String | `save` returns false with "is invalid"; blank values are NULL (`{}` in a NOT NULL json column) | models guide, "Malformed and empty values"; D188; [example](#malformed-values) | test/malformed_input.rb |
+| `comment.article = article`, `Comment.new(article: article)` | saving the comment saves an unsaved article first; `where(article: article)` takes the record | sets `article_id` and keeps the record, but there is no autosave: an unsaved article gives the key 0, which a required association refuses at the save; conditions take `article_id:`. `new` and `update` ignore a value that is neither a record nor nil | associations guide, "Declaring associations"; D230; [example](#assigning-a-parent) | test/belongs_to_writer.rb |
 | `pluck`, `maximum`, `sum`, `group(...).sum` | one method, any type | the type is in the name: `pluck_int`, `maximum_int`, `sum_float_by` | models guide, "Querying beyond `where`"; D44, D45; [example](#typed-readers) | test/pluck.rb, test/aggregates.rb |
 | STI: a row whose `type` names no subclass | raises `ActiveRecord::SubclassNotFound` | read as the table's model, as a nil `type` is | models guide, "Single table inheritance"; D164; [example](#an-unknown-sti-type) | test/model_sti.rb |
 | `encrypts :col` | `deterministic: true` makes the column searchable; `update_all`, `insert_all` and `upsert_all` encrypt, `pluck` decrypts; the keys are in the credentials, and a missing one raises at the first use; the attribute is added to `filter_parameters` | string and text columns, no options; `where`, `find_by`, `update_all`, `increment` and the bulk writes raise `ArgumentError`, `uniqueness` stops `spin run gen`, and `pluck` answers the stored payload; an empty stored cell reads as `""` (Rails raises); boot fails without `CYBERTRAIN_ENCRYPTION_KEY`; Rails' payloads are not readable; `filter_parameters` is yours to extend | models guide, "Encrypted columns"; D49; [example](#encrypted-columns) | test/gen_models_compiles.rb, test/gen_models.rb (options, `uniqueness`), test/encryptor.rb (the payload), test/boot_encryption.rb |
@@ -136,6 +137,21 @@ event.update(held_on: params[:held_on])
 
 # CyberTrain: update answers false for such text ("Held on is invalid"); cast it first to store NULL
 event.update(held_on: Cybertrain::Cast.date_or_nil(params[:held_on]))
+```
+
+### Assigning a parent
+
+```ruby
+# Rails: saves the article, then the comment
+comment = Comment.new(article: Article.new(title: "Hi"), body: "First")
+comment.save!
+Comment.where(article: comment.article)
+
+# CyberTrain: save the parent first; conditions name the key
+article = Article.create!(title: "Hi")
+comment = Comment.new(article: article, body: "First")
+comment.save!
+Comment.where(article_id: article.id)
 ```
 
 ### Typed readers

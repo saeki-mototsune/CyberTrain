@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: cc547898335b26a59d4adf26540cc6ca505ea4b432ea78f7116c8579891d0567
+source_sha256: 15b05cbf34b67247c642fc4da546dccf1976b24f7522216edbe827e887173e68
 ---
 # アップグレード
 
@@ -168,6 +168,15 @@ cybertrain build
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
 - `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
+
+### 0.6.1 から：モデルとデータベース
+
+すべての `belongs_to` に、ライター `comment.article = article` が付きました（[関連付けの宣言](associations.md#declaring-associations)）。0.6.1 ではポリモーフィックな `belongs_to` にだけありました。`spin run gen` のあとに確かめること：
+
+1. 関連付けの名前で `new`、`create`、`update`、`assign_attributes` に渡したレコード（`Comment.new(article: article)`）は、これまで無視されていましたが、キーを設定するようになりました。nil はキーを消し、別のモデルのレコードには `ArgumentError` を上げます。app/、lib/、test/ で、属性に書いた関連付けの名前を検索し、キーを変えてはならないものを取り除いてください。
+2. モデルのファイルに自分で書いた `def article=` は、これまでどおり生成されたものに代わりますが、上の四つのメソッドからも、nil のときも含めて呼ばれるようになりました。app/models で `def <association>=` を検索し、それぞれがレコードと nil を受け取れることを確かめてください。
+3. concern に書いた `def article=` は、生成されたライターに隠れるようになりました。モデルのファイルに移してください。
+4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
 
 ### 0.6.1 から：デプロイ
 

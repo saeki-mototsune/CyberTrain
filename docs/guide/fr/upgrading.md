@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: cc547898335b26a59d4adf26540cc6ca505ea4b432ea78f7116c8579891d0567
+source_sha256: 15b05cbf34b67247c642fc4da546dccf1976b24f7522216edbe827e887173e68
 ---
 # Mise à jour
 
@@ -192,6 +192,15 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Avec les deux étages, faites du job `test` la vérification obligatoire du dépôt, et créez le label `ci:compiled`.
 - `cybertrain check` est nouveau&nbsp;: il dit si `spin.lock` et `gen/` sont à jour, sans Spinel.
 - `cybertrain test` sort avec le code 2 et `preview unavailable: <reason>` quand CRuby ne peut pas exécuter les tests, par exemple quand Ruby ne peut pas charger `fiddle` (`cybertrain doctor` dit comment l’obtenir). `--compiled` n’en a pas besoin.
+
+### Depuis 0.6.1&nbsp;: modèles et base de données
+
+Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Déclarer des associations](associations.md#declaring-associations)). Dans 0.6.1, seul un `belongs_to` polymorphe en avait un. Ce qu’il faut vérifier, après `spin run gen`&nbsp;:
+
+1. Un enregistrement passé sous le nom d’une association à `new`, `create`, `update` ou `assign_attributes` (`Comment.new(article: article)`) était ignoré et pose maintenant la clé. nil la vide, et un enregistrement d’un autre modèle lève `ArgumentError`. Cherchez dans app/, lib/ et test/ les noms des associations parmi les attributs, et retirez ceux qui ne doivent pas changer la clé.
+2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
+3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
+4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

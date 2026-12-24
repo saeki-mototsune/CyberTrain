@@ -40,6 +40,7 @@ module Cybertrain
         @foreign_key = foreign_key
         @fk_null = fk_null
         @fk_integer = fk_integer
+        @fk_text = false
         @dependent = dependent
         @optional = optional
         @counter_cache = counter_cache
@@ -63,6 +64,14 @@ module Cybertrain
 
       def singular!
         @singular = true
+        nil
+      end
+
+      # Whether a belongs_to's key is a string or text column.
+      def fk_text? = @fk_text
+
+      def set_fk_text(text)
+        @fk_text = text
         nil
       end
 
@@ -1324,9 +1333,11 @@ module Cybertrain
           notes = Array.new(0) { "" }
           notes << association_note("belongs_to " + col, plain, name) if name != plain
           notes << ModelNaming.shadow_note("belongs_to reader", name) if Ident.shadowing_column?(name)
-          plans << AssociationPlan.new(:belongs_to, name, ModelNaming.model_class_name(fk.to_table), fk.to_table,
-                                       col, column.null,
-                                       column.type == :integer, :none, true, false, "", false, notes)
+          plan = AssociationPlan.new(:belongs_to, name, ModelNaming.model_class_name(fk.to_table), fk.to_table,
+                                     col, column.null,
+                                     column.type == :integer, :none, true, false, "", false, notes)
+          plan.set_fk_text(column.type == :string || column.type == :text)
+          plans << plan
         end
 
         # has_many: another table's foreign key pointing here -> def comments.
@@ -1564,6 +1575,7 @@ module Cybertrain
           raise ModelScan::Error, at + "touch: :#{a.touch} names no column of #{target.name}"
         end
         plan.set_touch(a.touch)
+        plan.set_fk_text(column.type == :string || column.type == :text)
         return plan if a.as_name == ""
 
         # `as: :commentable`: the children's commentable_type holds this

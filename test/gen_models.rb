@@ -787,6 +787,7 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         when :updated_at
           @updated_at = Cybertrain::Cast.time_or_nil(value)
           malformed_input__cast("updated_at", @updated_at.nil? && Cybertrain::Cast.malformed_time?(value))
+        when :post then self.post = value if parent_value__assoc?(value)
         end
         nil
       end
@@ -1059,6 +1060,13 @@ EXPECTED_COMMENT = HEADER + <<~'RUBY'
         @post_loaded = true
         @post_loaded_key = @post_id
         @post_record
+      end
+
+      def post=(record)
+        raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+
+        write_attribute(:post_id, record.nil? ? nil : record.id)
+        post_preload!(record)
       end
 
       def post_preload!(found)
@@ -1546,6 +1554,29 @@ test "def post (belongs_to) and def comments (has_many)" do
   assert_lines(emit_for("comments"), ["def post", "@post_record = Post.find_by(id: @post_id)"])
   assert_lines(emit_for("posts"), ['def comments', 'rel = CommentRelation.new("comments").where(post_id: @id)'])
   refute_line(emit_for("flags"), "@post_record = Post.find_by(id: @post_id)")
+end
+
+test "a belongs_to gets a writer, declared or from a foreign key alone; has_many and has_one get none" do
+  definition = Cybertrain::Schema.define(version: "1") do |s|
+    s.create_table("users") { |t| t.string "name" }
+    s.create_table "posts" do |t|
+      t.integer "Author_id"
+      t.string "editor_code"
+    end
+    s.add_foreign_key "posts", "users", column: "Author_id"
+  end
+  info = Cybertrain::Gen::ModelScan.scan_source("app/models/post.rb",
+    "class Post\n  belongs_to :editor, class_name: \"User\", foreign_key: :editor_code\nend\n")
+  post = Cybertrain::Gen::ModelsEmitter.outputs(definition, [info])["gen/models/post.rb"].to_s
+  assert_lines(post, ["def Author=(record)", "when :Author then self.Author = value if parent_value__assoc?(value)",
+                      "write_attribute(:Author_id, record.nil? ? nil : record.id)",
+                      "def editor=(record)",
+                      "raise ArgumentError, \"editor= takes User (or nil)\" unless record.nil? || record.is_a?(User)",
+                      "write_attribute(:editor_code, record.nil? ? nil : record.id)",
+                      # A String key is compared as text, an Integer one as it is.
+                      "return @editor_record if @editor_loaded && @editor_loaded_key == Cybertrain::Cast.str(@editor_code)",
+                      "return @Author_record if @Author_loaded && @Author_loaded_key == @Author_id"])
+  refute emit_for("posts").include?("def comments=")
 end
 
 test "read_association case covers belongs_to and has_many" do

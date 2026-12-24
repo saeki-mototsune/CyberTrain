@@ -211,6 +211,8 @@ class Tagging < Cybertrain::Model
     when :id then set_id(Cybertrain::Cast.int(value))
     when :post_id then @post_id = Cybertrain::Cast.int(value)
     when :tag_id then @tag_id = Cybertrain::Cast.int(value)
+    when :post then self.post = value if parent_value__assoc?(value)
+    when :tag then self.tag = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -395,6 +397,13 @@ class Tagging < Cybertrain::Model
     @post_record
   end
 
+  def post=(record)
+    raise ArgumentError, "post= takes Post (or nil)" unless record.nil? || record.is_a?(Post)
+
+    write_attribute(:post_id, record.nil? ? nil : record.id)
+    post_preload!(record)
+  end
+
   def post_preload!(found)
     @post_record = found
     @post_loaded = true
@@ -410,6 +419,13 @@ class Tagging < Cybertrain::Model
     @tag_loaded = true
     @tag_loaded_key = @tag_id
     @tag_record
+  end
+
+  def tag=(record)
+    raise ArgumentError, "tag= takes Tag (or nil)" unless record.nil? || record.is_a?(Tag)
+
+    write_attribute(:tag_id, record.nil? ? nil : record.id)
+    tag_preload!(record)
   end
 
   def tag_preload!(found)

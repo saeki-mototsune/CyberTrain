@@ -238,6 +238,8 @@ class Critique < Cybertrain::Model
     when :critic_id then @critic_id = Cybertrain::Cast.int(value)
     when :stars then @stars = Cybertrain::Cast.int_or_nil(value)
     when :approved then @approved = Cybertrain::Cast.bool(value)
+    when :film then self.film = value if parent_value__assoc?(value)
+    when :critic then self.critic = value if parent_value__assoc?(value)
     end
     nil
   end
@@ -482,6 +484,13 @@ class Critique < Cybertrain::Model
     @film_record
   end
 
+  def film=(record)
+    raise ArgumentError, "film= takes Film (or nil)" unless record.nil? || record.is_a?(Film)
+
+    write_attribute(:film_id, record.nil? ? nil : record.id)
+    film_preload!(record)
+  end
+
   def film_preload!(found)
     @film_record = found
     @film_loaded = true
@@ -497,6 +506,13 @@ class Critique < Cybertrain::Model
     @critic_loaded = true
     @critic_loaded_key = @critic_id
     @critic_record
+  end
+
+  def critic=(record)
+    raise ArgumentError, "critic= takes Critic (or nil)" unless record.nil? || record.is_a?(Critic)
+
+    write_attribute(:critic_id, record.nil? ? nil : record.id)
+    critic_preload!(record)
   end
 
   def critic_preload!(found)

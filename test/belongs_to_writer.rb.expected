@@ -1,0 +1,23 @@
+ok   the checked-in gen/models files match the emitter (fixture stale otherwise)
+ok   the writer stores the key, and the reader answers the record given
+ok   new, create, update and assign_attributes take the record
+ok   a key changed after the write is read again, and reload forgets the record
+ok   the key's change is tracked as article_id='s
+ok   nil is NULL in a nullable key and 0 in a NOT NULL one, which is then invalid
+ok   an unsaved record stores 0: there is no autosave
+ok   a record of another model raises, and changes nothing
+ok   class_name:, foreign_key: and an association to the model itself
+ok   a key in a string column holds the id's text, and the record stays cached
+ok   a string key changed to other text never answers the record cached for its number
+ok   the nil read under a malformed string key is not the answer for the valid one
+ok   includes answers a string key as the reader does, malformed ones too
+ok   includes fills a string key's cache: the reader does not ask again
+ok   an unsaved record on an optional association is saved as 0
+ok   a required key in a string column refuses an unsaved record's id
+ok   a counter cache follows the record written
+ok   a record loaded without the key takes the write, and saves it
+ok   what a request can send under the name is ignored
+ok   a blank date part under a permitted name is nil, which clears the key
+ok   an application's own writer takes the generated one's place
+ok   a column of the same name on another model keeps its writer
+22 tests, 102 assertions, 0 failures

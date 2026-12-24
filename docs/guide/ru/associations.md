@@ -1,6 +1,6 @@
 ---
 description: "Ассоциации в CyberTrain: belongs_to, has_many и has_one по внешним ключам или объявлениям, through и полиморфные, delegated type, includes, STI."
-source_sha256: 1a1d00acb1883e44f15805aa8d4b4ed1c2f0c2e57c2d09d12674218c7780484e
+source_sha256: 0ba1f17acc96cf2329c26fe9399c64cb3cbe6150b21166076041dc48fef5f6f4
 ---
 # Ассоциации и наследование
 
@@ -43,7 +43,17 @@ end
 - `has_one` читает одного ребёнка (первого по id, если их несколько), nil,
   если его нет; он заменяет `has_many`, который дал бы внешний ключ.
 - `belongs_to` читает родителя и хранит его, пока не изменится внешний ключ
-  или не будет `reload`.
+  или не будет `reload`. Он и пишет, как в Rails: `comment.article = article`
+  (и `Comment.new(article: article)`, `create`, `update`) ставит ключ и
+  запоминает запись, а nil очищает ключ; запись другой модели бросает
+  `ArgumentError`. Сначала сохраните родителя: в отличие от Rails, сохранение
+  комментария его не сохраняет, а у несохранённого id равен 0, и с
+  `optional: true` этот 0 попадёт в строку. В атрибутах из запроса текст под
+  именем `article` игнорируется; разрешайте (`permit`) `article_id`.
+  Условия принимают ключ: `where(article_id: article.id)`, а не
+  `where(article: article)`.
+  `def article=` в файле модели заменяет сгенерированный (`docs/design.md`
+  D230).
 - Объявленный `belongs_to` без `optional: true` делает запись невалидной,
   пока её ключ nil, пуст или 0 («can't be blank» на `article_id`,
   сгенерированный `validates_foreign_key :article_id`), так что `save`
