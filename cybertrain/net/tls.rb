@@ -17,7 +17,8 @@
 # point it elsewhere), the certificate's name against the host name
 # (SSL_set1_host, no partial wildcards), SNI with the same name, and TLS 1.2
 # as the floor. The connector sets no X509::Store, so a custom trust store is
-# only those two environment variables. The host name is the URL's, while
+# only those two environment variables (a static binary looks further:
+# cybertrain/static_binary.rb). The host name is the URL's, while
 # the connection goes to an address it resolved to once: the certificate is
 # checked against the name the caller asked for.
 #
@@ -26,6 +27,7 @@
 # exchange's Timer, like the plain TCP layer's.
 require "openssl"
 require "cybertrain/net/socket"
+require "cybertrain/static_binary"
 
 module Cybertrain
   module Net
@@ -63,7 +65,8 @@ module Cybertrain
         end
         nil
       rescue OpenSSL::SSL::SSLError => e
-        raise TlsError, "#{@tcp.stream_label}: TLS handshake failed: #{TlsStream.reason(e.message)}"
+        raise TlsError, "#{@tcp.stream_label}: TLS handshake failed: " \
+                       "#{StaticBinary.tls_failure(TlsStream.reason(e.message))}"
       rescue SystemCallError
         raise TlsError, "#{@tcp.stream_label}: TLS handshake failed: the connection was reset"
       rescue IOError

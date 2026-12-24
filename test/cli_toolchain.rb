@@ -303,7 +303,7 @@ end
 test "install refuses a home it cannot write, without hanging" do
   reset_env
   ENV["CYBERTRAIN_HOME"] = "/proc/cybertrain-test"
-  refute Toolchain.take_lock
+  refute Toolchain.take_lock("Spinel")
   ENV["CYBERTRAIN_HOME"] = ""
 end
 
@@ -311,27 +311,34 @@ test "the build lock is a directory holding the builder's pid, taken atomically"
   reset_env
   ENV["CYBERTRAIN_HOME"] = "home3"
   lock = here("home3/spinel/#{TAG}.lock")
-  assert Toolchain.take_lock
+  assert Toolchain.take_lock("Spinel")
   assert File.directory?(lock)
   assert_equal Process.pid.to_s, Toolchain.lock_pid
   refute File.exist?("#{lock}.#{Process.pid}")
+  # Who waits is told what is being installed; a lock that does not say is Spinel's.
+  assert_equal "Spinel", Toolchain.lock_what
+  File.write(File.join(lock, "what"), "Fluxpinel\n")
+  assert_equal "another cybertrain (pid #{Process.pid}) is installing Fluxpinel; " \
+               "waiting (remove #{lock} if no build is running)", Toolchain.waiting_message
+  File.delete(File.join(lock, "what"))
+  assert_equal "Spinel #{Toolchain.tag}", Toolchain.lock_what
   Toolchain.release_lock
   refute File.exist?(lock)
   # A lock left by a process that is gone is taken over ...
   mkdir_p(lock)
   File.write(File.join(lock, "pid"), "999999999")
   assert Toolchain.lock_stale?
-  assert Toolchain.take_lock
+  assert Toolchain.take_lock("Spinel")
   assert_equal Process.pid.to_s, Toolchain.lock_pid
   Toolchain.release_lock
   # ... so is one without a valid pid, or an empty one.
   mkdir_p(lock)
   File.write(File.join(lock, "pid"), "-1")
   assert Toolchain.lock_stale?
-  assert Toolchain.take_lock
+  assert Toolchain.take_lock("Spinel")
   Toolchain.release_lock
   mkdir_p(lock)
-  assert Toolchain.take_lock
+  assert Toolchain.take_lock("Spinel")
   assert_equal Process.pid.to_s, Toolchain.lock_pid
   Toolchain.release_lock
   # release_lock only removes a lock this process holds.
@@ -361,7 +368,7 @@ test "a lock is removed only by the one process holding its reclaim marker" do
   refute File.exist?(lock)
   refute File.exist?("#{lock}.old.#{Process.pid}")
   # ... and a live one is neither taken nor left marked.
-  assert Toolchain.take_lock
+  assert Toolchain.take_lock("Spinel")
   refute Toolchain.reclaim_stale_lock
   assert_equal Process.pid.to_s, Toolchain.lock_pid
   refute File.exist?(File.join(lock, "reclaim"))

@@ -75,7 +75,9 @@ deadline and refuses destinations that are not public:
   checking, SNI, TLS 1.2 or newer. An https URL needs a name (or an IP
   address) the certificate lists; few list an address. Without `require
   "cybertrain/net/tls"`, an https request raises `HttpClient::TLSError`
-  saying so; `cybertrain/http_client` alone never links libssl.
+  saying so; `cybertrain/http_client` alone never links libssl. A
+  [static binary](how-it-works.md#static-binaries) has OpenSSL inside and still reads
+  the machine's CA certificates.
 - **A notification and API client, not a browser:** HTTP/1.1 with
   `Connection: close`, one connection per request unless keep-alive is
   asked for (below), redirects only when asked for (below), no proxy, no cookies. Responses may be

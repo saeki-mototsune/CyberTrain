@@ -1,6 +1,6 @@
 ---
 description: "Fichiers attachés et texte riche de CyberTrain, sur les tables Active Storage et Action Text de Rails : has_one_attached, has_many_attached, S3, has_rich_text."
-source_sha256: be4e08a8670e44a34a779e11b390c0b63e250b6dfd2a1f2649a93a539e240714
+source_sha256: 2c1cbb9d6af82654986f328faee6a1e539a7338d3ee59a4a22cd1dba47ecb635
 ---
 # Fichiers attachés et texte riche
 
@@ -171,7 +171,10 @@ ses variantes.
   `brew install vips` (macOS). L’application se compile et tourne sans
   elle&nbsp;; produire une variante lève alors `Cybertrain::Storage::Error`,
   qui le dit. `Cybertrain::Storage.libvips = "/opt/vips/lib/libvips.so.42"`
-  dans config/app.rb désigne une copie placée ailleurs.
+  dans config/app.rb désigne une copie placée ailleurs. Un binaire compilé
+  avec `cybertrain build --static` ne peut pas charger libvips et ne produit
+  donc aucune variante
+  ([Binaires statiques](how-it-works.md#static-binaries)).
 - Seul un original PNG, JPEG, GIF ou WebP admet des variantes
   (`variable?`)&nbsp;; pour le reste, `variant` lève une exception et son URL
   répond 404. Un original de plus de `Cybertrain::Storage.variant_max_pixels`

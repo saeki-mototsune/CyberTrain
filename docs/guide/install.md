@@ -175,9 +175,11 @@ from there, from `cybertrain new` to `cybertrain build`.
   (`./build/bin/gen`; `spin build NAME -- --incremental` when a Ruby file
   is newer than `build/bin/NAME`; `spin run NAME`, or `spin run NAME --
   PORT`).
-- `cybertrain build [--no-embed-public]` builds NAME with `app/views/` and
-  `public/` embedded and assembles `dist/` (the binary, `public/`,
-  `storage/`, `tmp/`). With the option, `public/` is not embedded.
+- `cybertrain build [--static] [--no-embed-public]` builds NAME with
+  `app/views/` and `public/` embedded and assembles `dist/` (the binary,
+  `public/`, `storage/`, `tmp/`). With `--static`, on Linux, the binary needs
+  no shared library ([Static binaries](how-it-works.md#static-binaries)). With
+  `--no-embed-public`, `public/` is not embedded.
 - `cybertrain console` opens IRB over the application, run by Fluxpinel
   ([A Ruby console in development](background-and-operations.md#a-ruby-console-in-development)).
 - `cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]`

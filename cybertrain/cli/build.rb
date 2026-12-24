@@ -4,6 +4,7 @@
 # CRuby (the gem) and compiles under Spinel (spin install).
 require "cybertrain/app_name"
 require "cybertrain/cli/build_lock"
+require "cybertrain/cli/static_build"
 require "cybertrain/cli/tool_binary"
 require "cybertrain/cli/toolchain"
 require "cybertrain/shell"
@@ -102,6 +103,10 @@ module Cybertrain
 
       # `cybertrain build`'s option that leaves EMBED_PUBLIC out.
       NO_EMBED_PUBLIC = "--no-embed-public"
+
+      # The one that makes a binary which needs no shared library
+      # (StaticBuild).
+      STATIC = "--static"
 
       # gen's words for the release build.
       def self.embed_words(embed_public)
@@ -334,9 +339,11 @@ module Cybertrain
       # Runs the build in root and assembles dist/. Returns the exit code.
       # embed_public: the binary holds the files of public/ too, not only the
       # views; dist/public/ is written either way.
+      # static: "" for an ordinary build, else the target of a static one
+      # (StaticToolchain.target), whose toolchain CLI.build_app made sure of.
       # name must already have passed require_dist_name!: CLI.build_app checks
       # it once, before the toolchain is fetched.
-      def self.run(root, name, runner = Runner.new, embed_public = true)
+      def self.run(root, name, runner = Runner.new, embed_public = true, static = "")
         ok = false
         restored = false
         code = 1
@@ -357,7 +364,7 @@ module Cybertrain
         begin
           begin
             ok = run_tool(root, "gen", embed_words(embed_public), runner) &&
-                 runner.run_step(root, release_command(name))
+                 compile_release(root, name, runner, static)
           ensure
             # Always put gen/views.rb and gen/public.rb back to their empty
             # tables, even after a failure or Ctrl-C. Neither is compiled
@@ -368,7 +375,7 @@ module Cybertrain
             end
           end
           if ok && restored
-            assemble(root, name)
+            assemble(root, name, static)
             code = 0
           end
         ensure
@@ -380,8 +387,20 @@ module Cybertrain
 
         puts ""
         puts_dist(name, embed_public)
+        unless static == ""
+          puts "dist/#{name} is static: it runs on #{StaticToolchain.target_label(static)}, whatever the distribution, " \
+               "and needs no shared library"
+        end
         puts "run:  cd dist && ./#{name} migrate && ./#{name}"
         0
+      end
+
+      # The application's compile step: spin's, or StaticBuild's for the
+      # target static names.
+      def self.compile_release(root, name, runner, static)
+        return runner.run_step(root, release_command(name)) if static == ""
+
+        StaticBuild.compile(root, name, static, runner)
       end
 
       # The entries of dist/ and what each is for.
@@ -401,16 +420,17 @@ module Cybertrain
         system("cd #{Shell.quote(root)} && #{command}")
       end
 
-      # Copies build/bin/<name> and public/ into dist/; storage/ and tmp/ are
-      # created when missing and never emptied (a database and the secret
-      # key can live there). Each copy lands in a dist/.*.tmp entry first and
-      # is renamed into place: a running dist/<name> keeps its old file
-      # (writing over a running binary fails with ETXTBSY on Linux), and the
-      # old dist/public/ steps aside to dist/.public.old between two renames
-      # (rename cannot replace a non-empty directory), so dist/public/ is
-      # missing only for that instant rather than for the whole copy.
-      def self.assemble(root, name)
-        binary = "#{root}/build/bin/#{name}"
+      # Copies the binary (build/bin/<name>, or the static one) and public/ into
+      # dist/; storage/ and tmp/ are created when missing and never emptied (a
+      # database and the secret key can live there). Each copy lands in a
+      # dist/.*.tmp entry first and is renamed into place: a running dist/<name>
+      # keeps its old file (writing over a running binary fails with ETXTBSY on
+      # Linux), and the old dist/public/ steps aside to dist/.public.old between
+      # two renames (rename cannot replace a non-empty directory), so
+      # dist/public/ is missing only for that instant rather than for the whole
+      # copy.
+      def self.assemble(root, name, static = "")
+        binary = static == "" ? "#{root}/build/bin/#{name}" : StaticBuild.binary(root, name, static)
         unless File.exist?(binary)
           raise InvalidArgument, "build/bin/#{name} is missing: `spin build #{name}` did not produce it"
         end

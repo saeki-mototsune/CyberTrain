@@ -502,9 +502,11 @@ Spinel candidate workflow reads the same list), each a script you can run
 yourself after changing a generator or the test command: `script/auth-e2e
 signup` (or `invite`, `confirmable`, `upgrade04-patch`, `upgrade04-force`,
 `upgrade04-backstop`, `upgrade04-confirmable`, or `upgrade04` for the last
-four; the sign-up, blog and chat
+four; the sign-up, static, blog and chat
 legs, and macOS's, run the installed gem with `CYBERTRAIN_E2E_CLI=gem`),
-`script/generators-e2e`, `script/test-command-e2e`, and examples/blog's
+`script/generators-e2e`, `script/test-command-e2e`, `script/static-e2e`
+(`cybertrain build --static`; it runs the binary in containers where there is
+a Docker, and names other image sources by `STATIC_E2E_REGISTRY`), and examples/blog's
 and examples/chat's tests (above); `script/e2e-legs run LEG` runs a leg as CI does (the
 `auth-upgrade04` leg is `upgrade04-patch` then `upgrade04-force`, which
 compares its tree with a patched copy's instead of building it). Each makes

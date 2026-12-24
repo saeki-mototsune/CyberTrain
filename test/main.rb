@@ -51,6 +51,19 @@ test "help prints the usage for this app and exits 0" do
   assert_equal 0, run(["-h"])
 end
 
+test "licenses prints the licenses of the software in the binary and exits 0" do
+  out = "#{TMP}/licenses"
+  $stdout.flush
+  saved = $stdout.dup
+  $stdout.reopen(out, "w")
+  code = run(["licenses"])
+  $stdout.flush
+  $stdout.reopen(saved)
+  saved.close
+  assert_equal 0, code
+  assert_equal Cybertrain::Licenses.all_text(""), File.read(out)
+end
+
 test "an unknown word prints the usage and exits 1" do
   assert_equal 1, run(["frobnicate"])
 end

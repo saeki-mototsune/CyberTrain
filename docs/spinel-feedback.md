@@ -219,6 +219,7 @@ States:
 | BI | bug |  | open: spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb, run on 2026.12.22.1 and on matz/spinel master 364cf7a41: a Hash literal whose only value is a call on an undefined constant is refused as "unsupported hash literal (key/value type)", without the constant's name. A fix is in saeki-mototsune/spinel#27 (test/hash_literal_undefined_constant_value.rb), with which it raises CRuby's NameError when it runs; not merged (open upstream as matz/spinel#18231). No rule: the program is wrong either way, and the framework has no such literal |  |
 | BJ | bug | 130 | open: spikes/rechecks/2026.12.22.1/bj_file_p_on_fifo.rb, run on 2026.12.22.1: `File.file?` of a named pipe answers true, and `File.stat(path).file?` answers false as CRuby does. The same on matz/spinel master 850ed611b (2026-12-24). A fix is in saeki-mototsune/spinel#27 (test/file_p_special_file.rb), with which the program prints CRuby's result; not merged. gen asks the stat for the files of public/ (cybertrain/generator/public_emitter.rb) |  |
 | BK | bug | 131 | open: spikes/rechecks/2026.12.22.1/bk_gsub_hash_binary.rb, run on 2026.12.22.1: `gsub(re, hash)` on a binary String looks up the bytes of a UTF-8 character as one key, so they are replaced by nothing; the block form matches byte by byte as CRuby does. The same on matz/spinel master 850ed611b (2026-12-24). A fix is in saeki-mototsune/spinel#27 (test/gsub_hash_binary_bytes.rb), with which the program prints CRuby's result; not merged. gen's byte literals use the block form (cybertrain/generator/public_emitter.rb) |  |
+| BL | bug | 132 | open: spikes/rechecks/2026.12.22.1/bl_prefix_map_gaps.rb, run on 2026.12.22.1: `--file-prefix-map` leaves the build machine's directory in the text of a `warn` with `uplevel:`, in the load path, in the table of files a `require` by a computed name can find and in the directory a computed `require_relative` starts from. Not reported upstream. `cybertrain build --static` rewrites them in the C (cybertrain/cli/static_build.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -4119,8 +4120,9 @@ names stopped at `{ 0 => Organization.new }`.
 
 ## Found on 2026-12-23
 
-Both on 2026.12.22.1, Linux x86_64, while writing the generator's embedded
-public/ (cybertrain/generator/public_emitter.rb).
+All on 2026.12.22.1, Linux x86_64: BJ and BK while writing the generator's
+embedded public/ (cybertrain/generator/public_emitter.rb), BL for static
+builds.
 
 ### BJ. `File.file?` answers true for a named pipe
 
@@ -4159,3 +4161,37 @@ of a binary String through a Hash that has a key for each:
 - Status: open (run), and on matz/spinel master 850ed611b too. A fix is in
   saeki-mototsune/spinel#27, not merged: `sub` and `gsub` with a Hash pass the
   String's encoding to the match, as the other forms do.
+
+### BL. `--file-prefix-map` leaves four kinds of path in the binary
+
+Met while keeping the build machine's paths out of the binary of
+`cybertrain build --static`. With `--file-prefix-map "$PWD=."` and
+`--file-prefix-map "$PWD/="`,
+spikes/rechecks/2026.12.22.1/bl_prefix_map_gaps.rb prints `__FILE__`,
+`__dir__` and the `__FILE__` of a second file mapped, and `strings` still
+finds the directory in:
+
+- the text of `warn "...", uplevel: 0` (`FILE:LINE: warning: `), which the
+  program also prints;
+- the load path (`_lp[]`, given to `sp_load_path_seed`), one entry for each
+  `-I`;
+- the files that a `require` by a computed name can find
+  (`sp_load_candidates`, or an `sp_LoadCand[]` in the call), one for every
+  file of the program;
+- the directory a computed `require_relative` starts from (the argument of
+  `sp_require_search`).
+
+The option's help names raise frames, Proc and Method locations, `__FILE__`,
+`__dir__` and `#line`, so the last three may be out of its scope by intent.
+A mapping for them has a condition the first does not have:
+`sp_require_search` compares absolute paths (it expands the entry of the load
+path with the working directory), so OLD mapped to a relative NEW in the
+table would find no file.
+
+- What CyberTrain does with it: a static build rewrites the C between its
+  writing and its compiling (`SPINEL_SKIP_BUILD_IF`): the warnings with the
+  maps, the other three to names below `/cybertrain-build`, all alike (rule
+  132). An ordinary build maps nothing.
+- What would help: the warnings mapped as `__FILE__` is, and a way to map
+  the load path and its table together.
+- Status: open (run). Not reported upstream.

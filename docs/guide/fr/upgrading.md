@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 0e1fa6478dec5964d18836605c8bd6a0f43c4237768fc5e3d023372908254f6c
+source_sha256: cc547898335b26a59d4adf26540cc6ca505ea4b432ea78f7116c8579891d0567
 ---
 # Mise à jour
 
@@ -199,6 +199,8 @@ Les sections qui suivent contiennent ce que chaque version demande en plus de la
 - Un déploiement qui remplace un fichier de `dist/public/` après la compilation (`robots.txt`, `404.html`) et laisse l’application le servir n’a plus d’effet&nbsp;: placez le fichier dans `public/` avant la compilation, ou compilez avec `cybertrain build --no-embed-public`, qui laisse les fichiers hors du binaire comme avant. Un fichier ajouté sous un nom absent lors de la compilation est servi depuis le disque, et l’`asset_path` de Kamal fonctionne comme avant.
 - Un lien symbolique vers un répertoire dans `public/` n’est pas intégré. La compilation affiche `skipped public/<name>: a symlink to a directory`&nbsp;; gardez alors `dist/public/` à côté du binaire.
 - `cybertrain build` refuse un argument qu’il ne connaît pas&nbsp;; auparavant, il l’ignorait.
+- `cybertrain build --static` est nouveau&nbsp;: sous Linux, il produit un binaire qui n’a besoin d’aucune bibliothèque partagée ([Binaires statiques](how-it-works.md#static-binaries)). Une compilation ordinaire est liée aux mêmes bibliothèques qu’avant.
+- `./<app> licenses` est nouveau et affiche les licences des logiciels contenus dans le binaire. Une tâche de premier niveau que vous auriez nommée `licenses` est désormais refusée par `spin run gen`&nbsp;: renommez-la ou placez-la dans un namespace.
 
 ## De 0.6.0 à 0.6.1
 

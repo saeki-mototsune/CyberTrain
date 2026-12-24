@@ -336,6 +336,12 @@ the framework as it is, and the procedure above names no release.
   beside the binary for it.
 - `cybertrain build` refuses an argument it does not know; it used to ignore
   it.
+- `cybertrain build --static` is new: on Linux it makes a binary that needs no
+  shared library ([Static binaries](how-it-works.md#static-binaries)).
+  An ordinary build links the same libraries as before.
+- `./<app> licenses` is new, and prints the licenses of the software in the
+  binary. A top-level task of your own named `licenses` is now refused by
+  `spin run gen`: rename it, or put it in a namespace.
 
 ## From 0.6.0 to 0.6.1
 
