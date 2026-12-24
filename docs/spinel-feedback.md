@@ -217,8 +217,8 @@ States:
 | BG | bug | 129 | open on the pin: spikes/rechecks/2026.12.21.20494/bg_empty_hash_default.rb, run: type inference runs all of its 128 rounds, with a warning, because `infer_param_hash_value` narrows a parameter whose default is `{}` and `join_container_alias_groups` widens it again, every round. A fix is in saeki-mototsune/spinel#27 (test/empty_hash_default_any_key_group_converges.rb), with which the program settles; not merged (open upstream as matz/spinel#18149). `Notifications.instrument` writes through a method of its own (rule 129) |  |
 | BH | cost |  | fixed upstream, not in the pin, no workaround: on 2026.12.22.1 the walks that follow an Array or Hash back to its literals (`container_literals`, src/analyze_pass.c) take about a third of a large program's analysis. matz/spinel#17744 and #17749, both 2026-12-23, keep more of their answers; with master 364cf7a41 the analysis of examples/blog's test program takes 302 s where the pin takes 465 s. Measured, with no reduced program |  |
 | BI | bug |  | open: spikes/rechecks/2026.12.22.1/bi_undefined_class_in_hash_literal.rb, run on 2026.12.22.1 and on matz/spinel master 364cf7a41: a Hash literal whose only value is a call on an undefined constant is refused as "unsupported hash literal (key/value type)", without the constant's name. A fix is in saeki-mototsune/spinel#27 (test/hash_literal_undefined_constant_value.rb), with which it raises CRuby's NameError when it runs; not merged (open upstream as matz/spinel#18231). No rule: the program is wrong either way, and the framework has no such literal |  |
-| BJ | bug | 130 | open: spikes/rechecks/2026.12.22.1/bj_file_p_on_fifo.rb, run on 2026.12.22.1: `File.file?` of a named pipe answers true, and `File.stat(path).file?` answers false as CRuby does. Not reported upstream. gen asks the stat for the files of public/ (cybertrain/generator/public_emitter.rb) |  |
-| BK | bug | 131 | open: spikes/rechecks/2026.12.22.1/bk_gsub_hash_binary.rb, run on 2026.12.22.1: `gsub(re, hash)` on a binary String looks up the bytes of a UTF-8 character as one key, so they are replaced by nothing; the block form matches byte by byte as CRuby does. Not reported upstream. gen's byte literals use the block form (cybertrain/generator/public_emitter.rb) |  |
+| BJ | bug | 130 | open: spikes/rechecks/2026.12.22.1/bj_file_p_on_fifo.rb, run on 2026.12.22.1: `File.file?` of a named pipe answers true, and `File.stat(path).file?` answers false as CRuby does. The same on matz/spinel master 850ed611b (2026-12-24). A fix is in saeki-mototsune/spinel#27 (test/file_p_special_file.rb), with which the program prints CRuby's result; not merged. gen asks the stat for the files of public/ (cybertrain/generator/public_emitter.rb) |  |
+| BK | bug | 131 | open: spikes/rechecks/2026.12.22.1/bk_gsub_hash_binary.rb, run on 2026.12.22.1: `gsub(re, hash)` on a binary String looks up the bytes of a UTF-8 character as one key, so they are replaced by nothing; the block form matches byte by byte as CRuby does. The same on matz/spinel master 850ed611b (2026-12-24). A fix is in saeki-mototsune/spinel#27 (test/gsub_hash_binary_bytes.rb), with which the program prints CRuby's result; not merged. gen's byte literals use the block form (cybertrain/generator/public_emitter.rb) |  |
 | rule 1 | constraint | 1 | settled: documented in docs/limitations.md: a computed `send` reaches only names the program spells. Run: a computed `send`, `respond_to?`, `instance_variable_get`, `const_get` and `method_missing` match CRuby in small programs, rechecks/dispatch_shapes.rb and define_method_shapes.rb print CRuby's output, and `define_method` with a computed name in an instance method is refused; there is no `eval` and no `ripper`. Rule 1 stays as the framework's policy: cybertrain/ calls none of those methods with a computed name |  |
 | rule 2 | constraint | 2 | settled: run: rechecks/2026.11.15.7033/r02_instance_exec_stored.rb compiles and prints `7`: a stored block handed to `instance_exec` reaches the receiver's methods, but an instance variable in it reads nil (BE). docs/limitations.md (the `binding` row) documents NotImplementedError for a `self` read nested in a block an `instance_exec` runs that the compiler cannot trace. The framework hands the receiver to its stored blocks as an argument |  |
 | rule 3 | bug | 3 | passes (run), workaround still in place: rechecks/dispatch_shapes.rb prints CRuby's output. Upstream: 1ba7c1432b (issue #4514, test/subclass_only_method_with_args.rb), in the pin. The base stubs stay (`def read_attribute(name) = nil`, cybertrain/model.rb) |  |
@@ -4138,7 +4138,9 @@ a path `mkfifo` made:
 - What CyberTrain does with it: where a directory is walked and every file in
   it read, the stat is asked (rule 130). A single known path is still asked
   with `File.file?`.
-- Status: open (run). Not reported upstream.
+- Status: open (run), and on matz/spinel master 850ed611b too. A fix is in
+  saeki-mototsune/spinel#27, not merged: `File.file?` asks for a regular file,
+  where it asked for a path that exists and is no directory.
 
 ### BK. `gsub` with a Hash looks up a binary String's bytes a character at a time
 
@@ -4154,4 +4156,6 @@ of a binary String through a Hash that has a key for each:
 - The two bytes are a UTF-8 character, and the Hash is asked for both at
   once, finds nothing, and the text is lost without an error.
 - What CyberTrain does with it: the block form (rule 131).
-- Status: open (run). Not reported upstream.
+- Status: open (run), and on matz/spinel master 850ed611b too. A fix is in
+  saeki-mototsune/spinel#27, not merged: `sub` and `gsub` with a Hash pass the
+  String's encoding to the match, as the other forms do.
