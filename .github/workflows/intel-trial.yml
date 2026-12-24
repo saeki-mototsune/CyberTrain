@@ -1,0 +1,28 @@
+name: Intel Mac trial
+# Temporary: where the macos-x86_64 binary of a finished run crashes.
+on:
+  push:
+    branches: [claude/project-thread-ya7pvf]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  crash:
+    runs-on: macos-15-intel
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "*macos-x86_64*"
+          run-id: 51498725956
+          github-token: ${{ github.token }}
+          path: bin
+      - name: Debug
+        run: |
+          file=$(find bin -type f | head -1)
+          cp "$file" blog
+          chmod +x blog
+          sw_vers
+          ./blog licenses | head -3 || true
+          ./blog help | head -3 || true
+          lldb -b -o run -k "thread list" -k "bt 40" -k "register read" -k "disassemble -s '\$pc-48' -c 24" -k "image list blog" -k "memory region \$sp" -k quit -- ./blog migrate 2>&1 | tail -150
