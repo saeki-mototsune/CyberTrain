@@ -165,19 +165,22 @@ Each line goes after `require "cybertrain/core"` (`cybertrain/jobs` and
 `cybertrain/feeds` load the core themselves, the others do not), and their
 order does not matter: the framework
 starts and stops the subsystems in a fixed order of its own. On a
-scaffolded application, the core alone compiles 2,205 methods instead of
-2,767 and analyses in 38 s instead of 52 s; a full build takes 83 s
-instead of 108 s, and an edit to a controller about 47 s instead of 65 s
+scaffolded application, the core alone compiles 4,085 methods instead of
+5,301 and analyses in 95 s instead of 148 s; a full build takes 183 s
+instead of 261 s, and an edit to a controller about 114 s instead of 172 s
 ([docs/performance-next.md](../performance-next.md)).
 
 `cybertrain new` writes `require "cybertrain/core"` into `bin/<app>.rb` and
-`bin/db.rb` (which loads `config/app.rb`, so it needs the same lines).
-`cybertrain generate job` adds `require "cybertrain/jobs"` to both,
+`bin/db.rb` (which loads `config/app.rb`, so it needs the same lines), and
+under it a commented line for each subsystem: uncomment the ones you use, in
+both files, and comment one out again to leave it out of the build.
+`cybertrain generate job` uncomments `require "cybertrain/jobs"` in both,
 `generate mailer` `cybertrain/mailer` and `cybertrain/mailer/later`, and
 `generate authentication` the four its code uses (`cybertrain/jobs`,
 `cybertrain/mailer`, `cybertrain/mailer/later` and `cybertrain/rate_limit`:
 the jobs page, mail sent with `deliver_later`, rate-limited sign-in); the
-other lines are yours to add. An application made with `cybertrain new
+other lines are yours to uncomment. In a file without the commented lines
+(an application made before 0.7.0) the generators add theirs. An application made with `cybertrain new
 --database=mysql` requires `cybertrain/mysql` instead, which loads every
 subsystem, so the generators add no line to it
 ([MySQL](configuration.md#mysql)). An application whose `bin/<app>.rb` has

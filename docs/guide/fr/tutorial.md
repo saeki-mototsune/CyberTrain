@@ -1,5 +1,5 @@
 ---
-source_sha256: 447752a86cf7ae1b62de5308774f5a0979b612d7592fddaeaaef5ce21e2b081a
+source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -174,8 +174,9 @@ table des vues intégrées, versionnée et vide.
 `bin/blog.rb` et `bin/db.rb` commencent tous deux par
 `require "cybertrain/core"`&nbsp;: le framework sans ses sous-systèmes
 optionnels (les jobs, Turbo Streams, le mailer, le cache et les autres), ce
-qui raccourcit chaque build. Les étapes du tutoriel avancé qui en utilisent un
-ajoutent sa ligne ([Sous-systèmes](how-it-works.md#subsystems)).
+qui raccourcit chaque build. Chaque sous-système a une ligne commentée juste
+en dessous&nbsp;; les étapes du tutoriel avancé qui en utilisent un
+décommentent sa ligne ([Sous-systèmes](how-it-works.md#subsystems)).
 
 Le layout lie `app/assets/stylesheets/application.css` avec
 `stylesheet_link_tag` et charge `app/javascript/application.js` via l’import

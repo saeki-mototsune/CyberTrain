@@ -1,5 +1,5 @@
 ---
-source_sha256: bdfb32bd2a509e919b0551d7343637dea20a986c9a263d058948e76823457b4d
+source_sha256: 0218140cdf527e73f8e50d1f428f7afdfdfa54337e60f672ac0fb1542ade536c
 description: "CyberTrain のアプリがどうビルドされ動くか。ビルド時のコード生成、インタプリタで動くビュー、サーバー、FFI 経由の SQLite、Rails との違い。"
 ---
 # 仕組み
@@ -104,9 +104,9 @@ Spinel は、プログラムが require したすべてのファイルを解析�
 | `require "cybertrain/telemetry"` | テレメトリーの送信側：`CYBERTRAIN_TELEMETRY_DSN` で各エラー報告を、エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）に送る（[エラー報告](logs-and-errors.md#error-reporting)）。`HttpClient` と TLS を読み込む。`bin/<app>.rb` だけに書く |
 | `require "cybertrain"` | 上のすべての行（テレメトリーの送信側を通じて `HttpClient` と TLS も）。`cybertrain/websocket` と `cybertrain/sse` は別の行のまま |
 
-どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 2,767 ではなく 2,205 メソッドをコンパイルし、解析は 52 秒ではなく 38 秒です。フルビルドは 108 秒ではなく 83 秒、コントローラーの編集 1 回は約 65 秒ではなく約 47 秒です（[docs/performance-next.md](../performance-next.md)）。
+どの行も `require "cybertrain/core"` の後に書きます（`cybertrain/jobs` と `cybertrain/feeds` は自分でコアを読み込みますが、ほかの行は読み込みません）。行の順序は関係ありません：フレームワークはサブシステムを自分の決まった順序で起動・停止します。スキャフォールドしたアプリでは、コアだけなら 5,301 ではなく 4,085 メソッドをコンパイルし、解析は 148 秒ではなく 95 秒です。フルビルドは 261 秒ではなく 183 秒、コントローラーの編集 1 回は約 172 秒ではなく約 114 秒です（[docs/performance-next.md](../performance-next.md)）。
 
-`cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書きます。`cybertrain generate job` は両方に `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）を追加します。それ以外の行は自分で追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはすべてのサブシステムを読み込むので、ジェネレーターは行を追加しません（[設定の「MySQL」](configuration.md#mysql)）。`bin/<app>.rb` に `require "cybertrain"` があるアプリケーションはすべてを読み込みます。この行をコアと使う行に置き換えると、ビルドが速くなります。
+`cybertrain new` は `bin/<app>.rb` と `bin/db.rb`（`config/app.rb` を読み込むので同じ行が必要）に `require "cybertrain/core"` を書き、その下にサブシステムごとのコメントアウトした行を並べます。使うものを両方のファイルでコメントから外し、ビルドから外したいものはコメントに戻します。`cybertrain generate job` は両方の `require "cybertrain/jobs"` を、`generate mailer` は `cybertrain/mailer` と `cybertrain/mailer/later` を、`generate authentication` はそのコードが使う 4 行（`cybertrain/jobs`、`cybertrain/mailer`、`cybertrain/mailer/later`、`cybertrain/rate_limit`：ジョブページ、`deliver_later` で送るメール、レート制限つきのサインイン）をコメントから外します。それ以外の行は自分でコメントから外します。コメントアウトした行のないファイル（0.7.0 より前に作ったアプリケーション）には、ジェネレーターが行を追加します。`cybertrain new --database=mysql` で作ったアプリケーションは、代わりに `cybertrain/mysql` を require します。これはすべてのサブシステムを読み込むので、ジェネレーターは行を追加しません（[設定の「MySQL」](configuration.md#mysql)）。`bin/<app>.rb` に `require "cybertrain"` があるアプリケーションはすべてを読み込みます。この行をコアと使う行に置き換えると、ビルドが速くなります。
 
 `HttpClient` と `WebSocket` の TLS 層である `cybertrain/net/tls` はこの表にはなく、どのジェネレーターも追加しません。`require "cybertrain"` はこれを読み込みます。`cybertrain/core` のアプリケーションで `https://` や `wss://` の URL を開く場合は、この行を自分で `bin/<app>.rb` に追加します（メーラーには不要です）（[メールを送る](external-services.md#sending-e-mail)）。
 

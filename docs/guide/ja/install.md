@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain に必要なもの、cybertrain コマンドのインストールとその全コマンド、Spinel とフレームワークを自動でインストールする仕組み。"
-source_sha256: 126b4f7f7adc9aa8ced791d0b2420159745f7d0be4a7e907134fbac32032f810
+source_sha256: 051153481e386c4f3d9a3da327ef680c28c404d5861f54678559413f36e566e5
 ---
 # インストール
 
@@ -64,6 +64,7 @@ cybertrain doctor
 - `cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]` は生成し、`test/` 以下のすべてのテストを 1 つのプログラムとして実行し、引数が指定したテストだけを残します。既定では Spinel なしに CRuby で実行し、`--compiled` を付けるとリリースと同じくコンパイルして（何かが変わったときだけ）実行します。変更が完了したと言えるのは後者が通ったときです（[アプリをテストする](testing.md#running-the-tests)を参照）。こちらも最初に `cybertrain check` の規則を実行し、`--skip-check` を付けると実行しません。
 - `cybertrain check [--format=json|text] [--strict] [--enable=RULE,...]` は、コードが名前を書いているのに存在しないパーシャル、ヘルパー、ルート、アクション、翻訳を見つけ、`spin.lock` と `gen/` が最新かどうかも、Spinel なしで、ファイルを書かずに答えます。エラーがあれば 1 で終わります。`--format=json` はプログラム向けの出力、`--strict` は警告でも失敗にし、`--enable` は既定で無効の規則を実行します（[アプリケーションを検査する](check.md)）。
 - `cybertrain gen` は、アプリケーションの宣言から `gen/` を書き直します。Spinel は要らず、規則もテストも実行しません。`cybertrain server`、`build`、`test` は自分でこれを行います。
+- `cybertrain port --report RAILS_APP [--full | --json]` は、Rails アプリケーションを実行せずに読み、CyberTrain への移植に何が必要かを出力します（[レポートを出す](migrating-from-rails.md#ask-for-a-report)）。
 - `cybertrain update [VERSION] [--skip-test]` はアプリケーションをこのコマンドのリリースに移します。`spin.toml`、`spin.lock`、`Dockerfile`、CI ワークフローを編集し、再ロックして、テストをコンパイルして実行します。`--skip-test` は編集だけを行い、`VERSION` は移す先の別のリリースを指定します（[アップグレード](upgrading.md#change-the-version)）。
 - `cybertrain importmap pin NAME[@VERSION] [--download]` は、npm パッケージ NAME を jsDelivr から `config/importmap.rb` にピン留めします。`--download` はファイルを `vendor/javascript/NAME.js` として保存し、それをピン留めします（[インポートマップ](assets.md#the-import-map)）。
 - `cybertrain spin ARGS...` は、固定された Spinel で `spin` を任意のディレクトリから実行します（`cybertrain spin test`、`cybertrain spin run gen -- --check`）。
@@ -106,7 +107,7 @@ export PATH="$HOME/.cybertrain/bin:$PATH"
 ### `cybertrain new` が書き出すもの
 
 `cybertrain new` はアプリケーションを書き出し、その `spin.toml` は CLI と一致するリリースを指します（`cybertrain = { git =
-"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`。X.Y.Z は `cybertrain version` が表示するもの）。次に Spinel がインストールされていることを確認し、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `./build/bin/gen`（先に `SPIN_DEBUG=1 spin build gen` でビルドされます）を実行します。`rails new` が `bundle install` を実行するのと同じようなものです。そして次の手順を表示します。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。`bin/<app>.rb` と `bin/db.rb` は、オプションのサブシステムを除いたフレームワーク `cybertrain/core` を require します。サブシステムが必要なジェネレーターは、その行を追加します（[サブシステム](how-it-works.md#subsystems)）。あわせて、AI コーディングエージェント向けの指示（アプリケーションが Rails と異なる点と、変更を完了とする前に実行するチェック）である `AGENTS.md` と、それを Claude Code に読み込ませる `CLAUDE.md` も書き出します。
+"https://github.com/saeki-mototsune/cybertrain", ref = "vX.Y.Z" }`。X.Y.Z は `cybertrain version` が表示するもの）。次に Spinel がインストールされていることを確認し、`spin lock`（spin がフレームワークをキャッシュ `~/.cache/spin/packages/` に取得し、コミットを `spin.lock` に固定します）と `./build/bin/gen`（先に `SPIN_DEBUG=1 spin build gen` でビルドされます）を実行します。`rails new` が `bundle install` を実行するのと同じようなものです。そして次の手順を表示します。フレームワークのファイルはアプリに一切コピーされません。`spin.toml` と `spin.lock` をコミットしてください。`bin/<app>.rb` と `bin/db.rb` は、オプションのサブシステムを除いたフレームワーク `cybertrain/core` を require し、サブシステムごとのコメントアウトした行を持ちます。サブシステムが必要なジェネレーターは、その行をコメントから外します（[サブシステム](how-it-works.md#subsystems)）。あわせて、AI コーディングエージェント向けの指示（アプリケーションが Rails と異なる点と、変更を完了とする前に実行するチェック）である `AGENTS.md` と、それを Claude Code に読み込ませる `CLAUDE.md` も書き出します。
 
 Spinel のインストールか、2 つの `spin` ステップのいずれかが失敗した場合、ファイルは残したまま `new` は終了コード 1 で終了し、原因を解消した後に実行すべきコマンドを表示します（Spinel の場合：`cybertrain setup` を実行し、続いて新しいディレクトリで `cybertrain spin lock && SPIN_DEBUG=1 cybertrain spin run gen`）。
 

@@ -1,5 +1,5 @@
 ---
-source_sha256: 7c4e2b10f22bb28b71cb45011cde06ee5bb79db3b54f00f0484aec5081ba583b
+source_sha256: 5ddc02f37a18ba7e67a45e67bd638da32875d1b03faa16867f3b586cdc1f749f
 title: "Tutoriel avancé&nbsp;: pousser le blog plus loin"
 description: "Le blog CyberTrain, plus loin : composant, commentaires en direct avec Turbo Streams, job, JSON, connexion, image envoyée et build de déploiement."
 og_title: "Tutoriel avancé&nbsp;: pousser plus loin le blog CyberTrain"
@@ -167,8 +167,8 @@ Le `javascript_importmap_tags` du layout écrit l’import map et
 `import "application"`&nbsp;: chaque page exécute donc désormais Turbo
 ([L’import map](assets.md#the-import-map)).
 
-Le côté serveur de Turbo Streams est un sous-système&nbsp;: ajoutez sa ligne
-sous celle du cœur dans `bin/blog.rb`, et la même ligne dans `bin/db.rb`.
+Le côté serveur de Turbo Streams est un sous-système&nbsp;: décommentez sa
+ligne sous celle du cœur dans `bin/blog.rb`, et la même ligne dans `bin/db.rb`.
 Sans elle, `spin run gen` s’arrête au `turbo_stream_from` ci-dessous et nomme
 la ligne.
 

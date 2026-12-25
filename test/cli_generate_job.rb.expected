@@ -58,7 +58,7 @@ identical config/deploy.yml (the worker role)
 
 next:
   cybertrain test        # test/jobs/send_digest_job_test.rb among the others
-ok   generate job adds require "cybertrain/jobs" to bin/shop.rb and bin/db.rb, once
+ok   generate job uncomments require "cybertrain/jobs" in bin/shop.rb and bin/db.rb, once
 identical app/jobs/send_digest_job.rb
 identical test/jobs/send_digest_job_test.rb
 identical bin/shop.rb (require "cybertrain/jobs")
@@ -68,6 +68,51 @@ identical config/deploy.yml (the worker role)
 next:
   cybertrain test        # test/jobs/send_digest_job_test.rb among the others
 ok   generate job uncomments config/deploy.yml's worker role, once
+create spin.toml
+create .gitignore
+create .env.example
+create README.md
+create AGENTS.md
+create CLAUDE.md
+create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
+create config/routes.rb
+create config/locales/en.yml
+create db/schema.rb
+create db/migrate/.keep
+create app/controllers/application_controller.rb
+create app/models/.keep
+create app/helpers/.keep
+create app/jobs/.keep
+create lib/tasks/.keep
+create app/assets/stylesheets/application.css
+create app/assets/images/.keep
+create app/javascript/application.js
+create config/importmap.rb
+create app/views/layouts/application.html.erb
+create public/404.html
+create public/500.html
+create public/up.html
+create bin/older.rb
+create bin/gen.rb
+create bin/db.rb
+create Dockerfile
+create .dockerignore
+create config/deploy.yml
+create .kamal/secrets
+create .github/workflows/ci.yml
+create gen/.keep
+create storage/.keep
+create tmp/.keep
+create test/test_helper.rb
+create test/integration/health_test.rb
+create test/fixtures/.keep
+create test/support/.keep
+insert bin/older.rb (require "cybertrain/jobs")
+insert bin/db.rb (require "cybertrain/jobs")
+ok   a file without the commented line gets one after its last framework require; a sentence is not made code
 create spin.toml
 create .gitignore
 create .env.example
@@ -166,4 +211,4 @@ error: bad --retry 'TimeoutError:60:0': use Klass:wait:attempts (wait in seconds
 error: bad --retry 'timeout:60:3': use Klass:wait:attempts (wait in seconds or polynomially_longer, attempts 1 or more)
 error: ./config/routes.rb not found: run this inside a cybertrain app
 ok   bad names, bad --retry values and usage are rejected
-9 tests, 46 assertions, 0 failures
+10 tests, 47 assertions, 0 failures

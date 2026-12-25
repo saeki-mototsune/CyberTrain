@@ -1231,11 +1231,12 @@ test "a user scaffold without authentication signs nobody in; with authenticatio
   assert_includes read("authusers/test/controllers/members_controller_test.rb"), "  setup do\n    sign_in_as users(:one)\n    @member = members(:one)\n  end\n"
 end
 
-test "bin/shop.rb and bin/db.rb get the jobs, mailer, mailer/later and rate_limit lines after the core's" do
-  lines = "require \"cybertrain/core\"\nrequire \"cybertrain/jobs\"\nrequire \"cybertrain/mailer\"\n" \
-          "require \"cybertrain/mailer/later\"\nrequire \"cybertrain/rate_limit\"\n"
-  assert_includes read("shop/bin/shop.rb"), "#{lines}require_relative \"../gen/views\""
-  assert_includes read("shop/bin/db.rb"), "#{lines}require_relative \"../config/app\""
+# What bin/NAME.rb and bin/db.rb require of the framework afterwards.
+SUBSYSTEM_LINES = ["cybertrain/core", "cybertrain/jobs", "cybertrain/mailer", "cybertrain/mailer/later", "cybertrain/rate_limit"].freeze
+
+test "bin/shop.rb and bin/db.rb get the jobs, mailer, mailer/later and rate_limit lines uncommented" do
+  assert_equal SUBSYSTEM_LINES, Cybertrain::Gen::Dialect.framework_requires(read("shop/bin/shop.rb"))
+  assert_equal SUBSYSTEM_LINES, Cybertrain::Gen::Dialect.framework_requires(read("shop/bin/db.rb"))
 end
 
 test "running the generator again writes and edits nothing" do
@@ -1372,10 +1373,8 @@ test "it uncomments config/deploy.yml's worker role, which sends the mails" do
 end
 
 test "--invite-only adds the same four subsystem lines to bin/club.rb and bin/db.rb" do
-  lines = "require \"cybertrain/core\"\nrequire \"cybertrain/jobs\"\nrequire \"cybertrain/mailer\"\n" \
-          "require \"cybertrain/mailer/later\"\nrequire \"cybertrain/rate_limit\"\nrequire_relative"
-  assert_includes read("club/bin/club.rb"), lines
-  assert_includes read("club/bin/db.rb"), lines
+  assert_equal SUBSYSTEM_LINES, Cybertrain::Gen::Dialect.framework_requires(read("club/bin/club.rb"))
+  assert_equal SUBSYSTEM_LINES, Cybertrain::Gen::Dialect.framework_requires(read("club/bin/db.rb"))
 end
 
 test "--invite-only's /setup answers only to loopback with the one-time token while no user exists" do
@@ -2276,10 +2275,8 @@ test "--confirmable writes the confirmation files and columns" do
   result = Cybertrain::CLI::Authentication.generate_with_result("conf", false, true)
   assert_equal CONF_FILES, result.created
   # The same four subsystem lines as the other modes, once each.
-  lines = "require \"cybertrain/core\"\nrequire \"cybertrain/jobs\"\nrequire \"cybertrain/mailer\"\n" \
-          "require \"cybertrain/mailer/later\"\nrequire \"cybertrain/rate_limit\"\nrequire_relative"
-  assert_includes read("conf/bin/conf.rb"), lines
-  assert_includes read("conf/bin/db.rb"), lines
+  assert_equal SUBSYSTEM_LINES, Cybertrain::Gen::Dialect.framework_requires(read("conf/bin/conf.rb"))
+  assert_equal SUBSYSTEM_LINES, Cybertrain::Gen::Dialect.framework_requires(read("conf/bin/db.rb"))
   assert_equal AUTH_FILES, CONF_FILES - CONF_ONLY_FILES
   CONF_FILES.each { |f| assert(File.exist?("conf/#{f}"), "missing #{f}") }
   # The two columns, for a new application's users table (an older one's
