@@ -1,6 +1,6 @@
 ---
 description: "测试 CyberTrain 应用：test/ 下 Rails 风格的测试类，由 cybertrain test 用 CRuby 或编译后运行；另含出站调用、作业、日志和 CI。"
-source_sha256: be5fc6d2cb3e657344d3cbcc8d83f3f707b42ca4f636b203ce847d4506db6942
+source_sha256: 396e3445357e1b552eb46e4cbef2a366c7c467e4b6583fb2135e660053edabcc
 ---
 # 测试应用
 
@@ -93,6 +93,8 @@ cybertrain test --compiled -O 0                         # 同样编译后运行�
 ```text 输出 — cybertrain test 的最后一行
 ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`
 ```
+
+无论哪种方式，都会先用大约一秒运行 `cybertrain check` 的规则，有错误时在任何测试之前以退出状态 1 停下；加上 `--skip-check` 则不运行这些规则（[检查应用](check.md#before-a-build-and-a-test)）。
 
 CRuby 无法运行测试时，`cybertrain test` 输出一行原因 `preview unavailable: <reason>`，并以 2 退出：`PATH` 上没有 `ruby` 或它早于 3.2，Ruby 无法加载 `fiddle`，`spin.lock` 中的某个包取不到。它绝不会改为编译测试。
 
@@ -790,6 +792,6 @@ on:
 
 推送到 `main` 时也用 `-O 0` 编译，因此发布之前要等每晚的运行变绿，或者在自己的机器上运行 `cybertrain test --compiled`。如果仍然是一个 C 编译器进程在处理整个程序，或者 runner 内存不足，就加上 `--jobs=2 --split-parts=16`：分成 16 个部分，每次编译两个。
 
-`cybertrain check` 不需要 Spinel，也不写任何文件，它回答 `spin.lock` 是否就是 `spin lock` 会写出的内容，以及 `gen/` 是否就是 gen 会写出的内容。有过时的内容时，它会指出是哪些，并以 1 退出。
+`cybertrain check` 不需要 Spinel，也不写任何文件，它回答 `spin.lock` 是否就是 `spin lock` 会写出的内容，`gen/` 是否就是 gen 会写出的内容，以及代码中写到的局部模板、辅助方法、路由、动作和翻译是否存在。有错误时，它会指出每一处的文件和行，并以 1 退出（[检查应用](check.md)）。
 
 两个作业都调用本仓库的 `setup-cybertrain` 动作（[.github/actions/setup-cybertrain](../../.github/actions/setup-cybertrain/action.yml)），并固定在 CLI 的发布标签上；该动作安装 SQLite、zlib 和 OpenSSL 的头文件以及 Ruby，从 `spin.lock` 中读取应用锁定的框架提交，并取得该提交的框架。像作业 `test` 那样以 `spinel: false` 调用时，它到此为止；否则它会运行该框架的 `cybertrain doctor` 和 `cybertrain setup`（`~/.cybertrain/spinel` 按 Spinel 版本和 runner 镜像缓存）。工具链的步骤变化时，变化的是这个动作，而不是每个应用的副本。提交是从 `spin.lock` 读取的：无论是默认的 git 依赖还是索引中的版本（`--version`），`spin.lock` 里都记有提交；用 `--path` 创建的应用把框架的检出作为 `framework-path` 传给动作。

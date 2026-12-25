@@ -1,0 +1,22 @@
+ok   examples/blog as it is: no finding, with every rule on
+ok   examples/chat as it is: no finding, with every rule on
+ok   a template that does not parse: its file, line and column, and exit 1
+ok   a template nothing renders, and a component's, are read too
+ok   the JSON of a finding has every key
+ok   a declaration gen refuses: gen's words, at its line, once
+ok   refusals of different kinds are all there, not the first alone
+ok   spin.lock and gen/ out of date: a finding each, with the command that repairs it
+ok   --strict: a warning exits 1
+ok   arguments it does not take: exit 2, JSON when asked for
+ok   a Ruby without prism: exit 2 and the reason, in both formats
+ok   a rule stopped by what should not be so: never passed, never `no problems`
+ok   Ruby that does not parse, in app, lib, config and bin; not a template of a generator's, nor a test
+ok   what config/routes.rb and db/schema.rb print goes to stderr
+ok   an exit, an abort or any error there: gen refuses it, at its line
+ok   an environment gen refuses: at its file, once
+ok   environment files that would never run: once, with the line to add
+ok   a link to nowhere: refused as gen does, or no matter to it
+ok   TERM ends it, and the gen it runs
+ok   a failure of its own is 2, never 1
+ok   without the framework's packages, the translations alone are not checked, and nothing fails
+21 tests, 85 assertions, 0 failures

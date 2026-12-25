@@ -1,0 +1,587 @@
+require "cybertrain/test"
+require "tmpdir"
+require "fileutils"
+require "prism"
+require "cybertrain/cli/port/scan/controllers"
+
+# The routes and controllers part of the report on a Rails application
+# (cybertrain/cli/port/scan/controllers.rb), on a small application written
+# here. A line ending in `#= a b` must be found by the rules routes.a and
+# routes.b (config/) or controllers.a and controllers.b (app/) and by no
+# other; a line without `#=` by none. Not preview code: the scan parses with
+# Prism, which Spinel does not have.
+
+FILES = {
+  "Gemfile" => %(gem "stripe"\ngem "paper_trail"\n),
+  "Gemfile.lock" => "GEM\n  specs:\n    i18n (1.14.7)\n    paper_trail (16.0.0)\n    stripe (13.0.0)\n",
+
+  "config/routes.rb" => <<~'RUBY',
+    Rails.application.routes.draw do #= draw
+      root "posts#index"
+      root to: "posts#index" #= root_to
+      get "up", to: "rails/health#show", as: :rails_health_check #= health
+      get "manifest", to: "rails/pwa#manifest" #= pwa
+      resources :posts do |posts|
+        posts.resources :comments, only: [:index, :create]
+      end
+      resources :tags, only: :index #= bare_only
+      resources :tags, only: ["show"] #= string_only
+      resources :tags, except: %i[new create edit update destroy show] #= duplicate
+      resources :news, only: [:index] do #= block_argument
+        collection do #= block_argument
+          get :latest
+        end
+        get :preview, on: :member
+        get :fresh, on: :new #= new_scope
+        scope module: :news do #= scope_in_resources
+          resource :pin, only: [:create]
+        end
+        namespace :admin do #= namespace_in_resources
+          resources :tags, only: [:index]
+        end
+        nested do #= nested
+          resources :tags, only: [:edit]
+        end
+      end
+      get "a" => "tags#index" #= hash_rocket
+      get "b", to: "tags#index", as: :b #= symbol_name
+      get "c", to: "tags#index", as: "c"
+      resources :tags, :news, only: [:show] #= several_names duplicate
+      get "tags/index" #= implied_target
+      get "d", controller: "tags", action: "index" #= target_options
+      match "e", to: "tags#index", via: [:get, :post] #= match
+      get "f", to: "tags#index", format: "json" #= format
+      get "g", to: "tags#index", format: false
+      resources :photos, only: [:index], module: "admin" #= module_option
+      resources :tags, only: [:index], path: "labels" #= path_option
+      resources :tags, only: [:index], path: "labels2", as: "labels" #= path_option as_option
+      get "h", to: "tags#index", defaults: { format: "json" } #= defaults
+      resources :news, only: [], shallow: true #= shallow
+      controller :tags do #= controller_scope
+        get "i", action: :index #= target_options
+      end
+      get "j(/:page)", to: "tags#index" #= optional_segment
+      get "k/@:id", to: "tags#show" #= partial_segment
+      get "l/:id.png", to: "tags#show" #= segment_suffix
+      get "m/:id/*rest", to: "tags#show"
+      get "n", to: "tags#index", constraints: ->(request) { request.get? } #= constraint_lambda
+      get "o/:id", to: "tags#show", id: /\d+/ #= constraint_option
+      get "o2/:id", to: "tags#show", constraints: { id: /\d+/ }
+      get "p", to: "tags#index", constraints: { user_agent: /curl/ } #= constraint_request
+      get "p2", to: "tags#index", constraints: { subdomain: "api" }
+      get "q", to: redirect("/tags")
+      get "r", to: redirect { |params, _| "/tags" } #= redirect
+      direct(:help) { "https://example.com/help" }
+      direct(:post_file) { |post| route_for(:post, post) } #= direct
+      resolve("Post") { |post| [:tag, post] } #= resolve
+      draw :admin #= draw_file
+      mount Sidekiq::Web, at: "/sidekiq" #= mount
+      get "s", to: ->(env) { [200, {}, []] } #= rack_app
+      devise_for :users #= devise
+      authenticate :user do #= signed_in_scope
+        get "t", to: "tags#index"
+      end
+      if Rails.env.development? #= condition
+        get "u", to: "tags#index"
+      end
+      tenant_routes "x" #= unread
+      get "v", to: "tags#print" #= template_only_action
+      get "w", to: "tags#gone" #= undefined_action
+      resources :pins, only: [:index, :show, :edit] #= undefined_action
+      get "x", to: "lost#index" #= missing_controller
+      get "y", to: "gem_backed#anything"
+    end
+  RUBY
+  "config/routes/admin.rb" => <<~'RUBY',
+    namespace :admin do |admin|
+      admin.resources :tags, only: [:index]
+      admin.get "nothing", to: "tags#nothing" #= undefined_action
+    end
+  RUBY
+
+  "app/controllers/application_controller.rb" => <<~'RUBY',
+    class ApplicationController < ActionController::Base #= base
+      include Shared
+      include ActionController::Live #= live
+      include ActionController::HttpAuthentication::Basic::ControllerMethods #= http_auth_module
+      include ActionView::Helpers::TextHelper #= framework_module
+
+      allow_browser versions: :modern #= allow_browser
+      stale_when_importmap_changes #= importmap_etag
+      etag { current_user } #= etag_block
+      protect_from_forgery with: :exception #= csrf
+      wrap_parameters format: [:json] #= wrap_parameters
+      content_security_policy { |policy| policy.default_src :self }
+      content_security_policy(only: :show) { |policy| policy.default_src :self } #= csp_condition
+      permissions_policy { |policy| policy.camera :none } #= policy_macro
+      helper :posts #= helper_macro
+      helper_method :current_user, :elsewhere #= helper_method_target
+
+      before_action :sign_in
+      around_action :in_zone #= around_action
+      prepend_before_action :sign_in_first #= prepend_callback
+      with_options only: :show do #= with_options
+        before_action :sign_in_first
+      end
+
+      rescue_from Post::Gone, with: :gone
+      rescue_from(Post::Gone) { |controller, error| controller.head :gone }
+      rescue_from(Post::Gone) { head :gone } #= rescue_block
+      rescue_from Post::Gone, Post::Closed, with: :gone #= rescue_several
+
+      def self.members_only(**options) #= macro_options
+        before_action :sign_in, **options
+      end
+
+      def default_url_options = {} #= url_options
+
+      private
+
+      def current_user = @current_user
+      def sign_in = nil
+      def sign_in_first = nil
+      def in_zone = yield
+      def gone = head(:gone)
+    end
+  RUBY
+  "app/controllers/concerns/shared.rb" => <<~'RUBY',
+    module Shared
+      extend ActiveSupport::Concern
+
+      included do
+        before_action :count_visit
+      end
+
+      def count_visit = nil
+    end
+  RUBY
+  "app/controllers/concerns/old.rb" => <<~'RUBY',
+    module Old
+      def self.included(base) #= concern_shape
+        base.extend(ClassMethods)
+      end
+
+      module ClassMethods #= concern_shape
+      end
+    end
+  RUBY
+  "app/controllers/api_controller.rb" => "class ApiController < ActionController::API #= api_base\nend\n",
+  "app/controllers/gem_backed_controller.rb" => <<~'RUBY',
+    class GemBackedController < Doorkeeper::TokensController #= foreign_base
+    end
+  RUBY
+  "app/controllers/news_controller.rb" => <<~'RUBY',
+    class NewsController < ApplicationController
+      %i[index show edit latest preview fresh].each { |name| define_method(name) { head :ok } }
+    end
+  RUBY
+  "app/controllers/news/pins_controller.rb" => <<~'RUBY',
+    class News::PinsController < ApplicationController
+      def create = head(:ok)
+    end
+  RUBY
+  "app/controllers/pins_controller.rb" => <<~'RUBY',
+    class PinsController < ApplicationController
+      helper_method :pin_name, :pin_size
+      helper_method :pin_text #= helper_method_parameters
+      helper_method :pin_link #= helper_method_parameters
+
+      def index = head(:ok)
+
+      private
+
+      def pin_name(pin, short: false) = "a"
+      def pin_size = 1
+      def pin_text(*pins) = "a"
+      def pin_link(pin, **options) = "a"
+    end
+  RUBY
+  "app/controllers/admin/photos_controller.rb" => <<~'RUBY',
+    module Admin
+      class PhotosController < ApplicationController
+        def index = head(:ok)
+      end
+    end
+  RUBY
+  "app/controllers/admin/tags_controller.rb" => <<~'RUBY',
+    class Admin::TagsController < TagsController
+    end
+  RUBY
+  "app/controllers/comments_controller.rb" => <<~'RUBY',
+    class CommentsController < ApplicationController
+      def index = render(json: { ok: true })
+      def create = head(:created, location: "/comments")
+    end
+  RUBY
+
+  "app/controllers/tags_controller.rb" => <<~'RUBY',
+    class TagsController < ApplicationController
+      members_only only: :edit #= bare_only
+      before_action :find, only: [:show]
+      before_action :find, only: "show" #= string_only repeated_callback
+      before_action :load, :check #= several_callbacks
+      before_action :load_one, if: :signed_in? #= callback_condition
+      before_action { |controller| controller.head :ok }
+      before_action { head :ok } #= callback_block
+      before_action -> { head :ok } #= callback_object
+      before_action :load_two, raise: false #= callback_option
+      before_action :sign_in #= repeated_callback
+      before_action :count_visit, only: [:show] #= repeated_callback
+      before_action :authenticate_user! #= unknown_callback
+      skip_before_action :sign_in, only: [:index]
+      skip_before_action :verify_authenticity_token #= csrf_skip
+      after_action :load_three
+      after_action :load_four #= after_action_order
+      layout "plain", only: :show
+      layout -> { "plain" } #= layout_value layout_twice
+      http_basic_authenticate_with name: "a", password: "b", only: :show
+      rate_limit to: 10, within: 60, by: :current_user
+      rate_limit to: 10, within: 60, by: -> { request.client_ip } #= rate_limit_lambda
+      rate_limit to: 10, within: 60, store: STORE #= rate_limit_option
+
+      def index
+        @tags = Tag.order(:name) #= relation_ivar
+        @unseen = Tag.order(:name)
+        @count = Tag.count
+      end
+
+      def show = super #= super
+
+      def edit
+        send_file "a.png" #= send_file
+      end
+
+      def update
+      end
+
+      private
+
+      def find = nil
+      def load = nil
+      def load_one = nil
+      def load_two = nil
+      def load_three = nil
+      def load_four = nil
+      def check = nil
+      def signed_in? = true
+    end
+  RUBY
+
+  "app/controllers/posts_controller.rb" => <<~'RUBY',
+    class PostsController < ApplicationController
+      def new #= def_new
+      end
+
+      def index
+        fresh_when @posts #= fresh_positional
+        fresh_when etag: [@post, @user] #= fresh_etag
+        fresh_when etag: @post, template: false #= fresh_option
+        fresh_when etag: @post, public: true
+        expires_in 60, public: true
+        expires_in 60, stale_while_revalidate: 60 #= expires_option
+        no_store #= no_store
+      end
+
+      def create
+        respond_to do |format|
+          format.html { redirect_to post_path(@post) }
+          format.json { head :created }
+          format.pdf { head :ok } #= format
+          format.any(:xml, :csv) { head :ok } #= format_any_list
+          format.html.phone { head :ok } #= variant
+        end
+        respond_to do |format| #= write_in_respond_to
+          if @post.save
+            format.html { redirect_to post_path(@post) }
+          end
+        end
+      end
+
+      def show
+        redirect_to post_path(@post), notice: "Saved" #= redirect_flash
+        redirect_to post_path(@post), status: :see_other
+        redirect_to @post #= redirect_record
+        redirect_to @post.author #= redirect_value
+        redirect_to action: :index #= redirect_hash
+        redirect_to "https://example.com", allow_other_host: true #= redirect_host
+        redirect_to params[:back] #= redirect_unchecked
+        redirect_to post_path(params[:id])
+        redirect_to post_url(@post) #= redirect_url_host
+        redirect_to checkout_url
+        redirect_back fallback_location: posts_path, allow_other_host: false
+        link = post_url(@post) #= url_host
+        main_app.root_path #= main_app
+        polymorphic_path(@post) #= polymorphic
+        url_for(@post) #= polymorphic
+        link
+      end
+
+      def update
+        render :show, status: :ok
+        render :show, location: post_path(@post) #= render_location
+        render action: "edit" #= render_action
+        render "tags/show" #= render_template
+        render :show, formats: :json #= render_formats
+        render xml: @post.to_xml #= render_kind
+        render layout: false #= render_nothing_named
+        render @post #= render_object
+        render :show, notice: "Saved" #= render_option
+        render json: @post.errors #= render_errors
+        render json: @post #= render_json_value
+        render json: { id: @post.id }
+        render_to_string(:show) #= render_to_string
+        self.response_body = "" #= response_body
+        self.status = 404 #= response_status
+        head :ok, x_total: "3" #= head_header
+      end
+
+      def edit
+        response.headers["X-A"] = "1" #= response_header
+        headers["X-A"] = "1" #= response_header
+        response.set_header("X-A", "1")
+        response.media_type #= response_method
+        response.status = 201
+        turbo_stream.refresh #= turbo_stream_action
+        turbo_stream.replace("post", partial: "posts/post")
+        @post.broadcast_append_to :posts #= broadcast
+      end
+
+      def destroy
+        params.expect(:id) #= expect_scalar
+        params.expect(post: [:title, tags: []])
+        params.expect(:id, post: [:title]) #= expect_shape
+        params.expect(post: [[:title]]) #= expect_shape
+        params.require(:post).permit(:title)
+        params.require(:id) #= require_scalar
+        params.permit! #= permit_any
+        params.require(:post).permit(settings: {}) #= permit_any
+        post_params[:title] #= permitted_symbol
+        post_params["title"]
+        other_params[:title]
+        params.fetch(:page, 1) #= params_fetch
+        params.slice(:a, :b) #= params_method
+        params.key?(:a)
+        params[:post][:title] #= params_nested
+        params[:page].to_i
+        params[:ids].map(&:to_i) #= params_list
+        params[:file].original_filename #= params_upload
+        params.each { |params| params[:post][:title] } #= params_method
+      end
+
+      def requests
+        request.url #= request_url
+        request.path
+        request.user_agent #= request_agent
+        request.remote_ip #= request_ip
+        request.referer #= request_referer
+        request.headers["Accept"] #= request_header
+        request.xhr? #= request_xhr
+        request.body.read #= request_body
+        request.format.json? #= request_format
+        request.format == :json
+        request.query_parameters #= request_params
+        request.uuid #= request_id
+        request.request_id
+        request.media_type #= request_method
+      end
+
+      def jars
+        cookies[:theme] = "dark"
+        cookies.permanent.signed[:theme] = "dark"
+        cookies.signed.permanent[:theme] = "dark" #= cookie_chain
+        cookies.each { |name, value| name } #= cookie_method
+        cookies.signed[:token] #= rails_cookie
+        session[:user_id] = @user.id #= session_value
+        session[:user_id] = @user.id.to_s
+        session.dig(:a, :b) #= session_method
+        session = Session.find(1)
+        session.dig(:a, :b)
+        flash.now[:notice] = "Hi"
+        flash.keep #= flash_method
+        reset_session #= reset_session
+      end
+
+      def errors
+        @post.destroy! #= bang_write
+        @post.save!
+        @post.archive!
+      rescue ActiveRecord::RecordNotFound #= record_not_found
+        head :not_found
+      rescue ActiveRecord::RecordNotUnique #= record_not_unique
+        head :conflict
+      rescue ActiveRecord::RecordInvalid => error #= error_record
+        @post = error.record
+      end
+
+      def more_errors
+        yield
+      rescue ActiveRecord::RecordInvalid => error #= record_invalid
+        error.message
+      rescue ActionController::ParameterMissing #= parameter_missing
+        head :bad_request
+      rescue ActionController::BadRequest #= http_error
+        head :bad_request
+      rescue ActiveRecord::StatementInvalid #= database_error
+        head :conflict
+      end
+
+      def rails
+        ActiveRecord::Base.transaction { @post.save } #= transaction
+        ActiveSupport::TimeZone["Tokyo"] #= time_zone
+        ActiveModel::Type::Boolean.new #= rails_constant
+        Stripe::Charge.create #= gem_constant
+        PaperTrail.request #= gem_constant
+        Post::Gone.new
+        I18n.locale
+        JSON.generate({})
+        logger.info "Hi" #= logger
+        Rails.logger.info "Hi" #= logger
+        Rails.cache.read("a") #= cache
+        Rails.env.production? #= rails_env
+        Rails.root.join("a") #= rails_object
+        helpers.dom_id(@post) #= helpers_proxy
+        controller_name #= controller_name
+        Timeout.timeout(3) { nil } #= timeout
+        @posts = pagy(Post.all) #= pagination
+        Post.page(1).per(10) #= pagination
+        rate.per(10)
+      end
+
+      private
+
+      def post_params = params.expect(post: [:title])
+      def other_params = { title: "a" }
+      def checkout_url = "/checkout"
+    end
+  RUBY
+
+  "app/models/post.rb" => "class Post\n  class Gone < StandardError; end\n  def archive! = nil\nend\n",
+  "app/views/tags/index.html.erb" => "<% @tags.each do |tag| %><% end %><%= @count %>\n",
+  "app/views/tags/print.html.erb" => "Tags\n"
+}
+
+def scan_application(files)
+  Dir.mktmpdir do |dir|
+    files.each do |path, text|
+      FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
+      File.write(File.join(dir, path), text)
+    end
+    source = Cybertrain::CLI::Port::Source.new(dir)
+    scan = Cybertrain::CLI::Port::ControllerScan.new(source)
+    [scan.run, scan.facts, source.unread]
+  end
+end
+
+def expected_findings(files)
+  files.select { |path, _| path.end_with?(".rb") }.flat_map do |path, text|
+    area = path.start_with?("config/") ? "routes" : "controllers"
+    text.lines.each_with_index.flat_map do |line, i|
+      line[/#= (.*)$/, 1].to_s.split.map { |name| "#{path}:#{i + 1} #{area}.#{name}" }
+    end
+  end
+end
+
+FINDINGS, FACTS, UNREAD = scan_application(FILES)
+
+test "finds each marked line and no other" do
+  found = FINDINGS.map { |f| "#{f.path}:#{f.line} #{f.rule.id}" }.uniq
+  expected = expected_findings(FILES)
+  assert_equal [], expected - found
+  assert_equal [], found - expected
+  assert_equal({}, UNREAD)
+end
+
+test "a line that draws several undefined actions has one finding, which names them" do
+  found = FINDINGS.select { |f| f.rule.id == "routes.undefined_action" }.map(&:text)
+  assert_equal ["admin/tags#nothing", "pins#edit, show", "tags#gone"], found.sort
+end
+
+test "every rule of the two areas has a line above" do
+  rules = Cybertrain::CLI::Port::Rules::ALL.keys.grep(/\A(routes|controllers)\./)
+  assert_equal [], rules - FINDINGS.map { |f| f.rule.id }
+end
+
+test "every rule names a file of this repository" do
+  root = File.expand_path("../..", __dir__)
+  missing = Cybertrain::CLI::Port::Rules::ALL.values.reject { |rule| File.exist?(File.join(root, rule.doc)) }
+  assert_equal [], missing.map(&:id)
+end
+
+test "expands the routes" do
+  FACTS[:routes].each do |route|
+    puts "#{route[:verb]} #{route[:path]} #{route[:controller]}##{route[:action]}#{" (undefined)" unless route[:defined]}"
+  end
+  puts "unread: #{FACTS[:unread_routes]}"
+end
+
+test "answers the same twice" do
+  again, facts = scan_application(FILES)
+  assert_equal FINDINGS.map(&:to_a).inspect, again.map(&:to_a).inspect
+  assert_equal FACTS, facts
+end
+
+def rules_in(files)
+  findings, facts, unread = scan_application(files)
+  assert_equal({}, unread)
+  [findings.map { |f| "#{f.line} #{f.rule.id}" }, facts]
+end
+
+def draw(lines) = { "config/routes.rb" => "Rails.application.routes.draw do\n#{lines}\nend\n" }
+
+test "both sides of a ternary are addresses" do
+  found, = rules_in("app/controllers/a_controller.rb" => <<~'RUBY')
+    class AController < ApplicationController
+      def a = redirect_to(@x ? "/" : params[:back])
+      def b = redirect_to(@x ? "/" : (@y ? "/b" : root_url))
+      def c = redirect_to(("/" if @x))
+      def d = session.[]=()
+    end
+  RUBY
+  assert_equal ["2 controllers.redirect_unchecked", "3 controllers.redirect_url_host"], found.drop(1)
+end
+
+test "a concern that uses itself, or others twice at every level, ends" do
+  found, facts = rules_in(draw("concern(:a) { get :x, to: \"a#b\"\nconcerns :a }\nconcerns :a"))
+  assert_equal [1, 1], [facts[:routes].size, facts[:unread_routes]]
+  assert_includes found, "3 routes.unread"
+  doubling = (1..40).map { |n| "concern(:a#{n}) { concerns :a#{n - 1}, :a#{n - 1} }" }.join("\n")
+  _, facts = rules_in(draw("concern(:a0) { get :x, to: \"a#b\" }\n#{doubling}\nconcerns :a40"))
+  assert facts[:unread_routes].positive?
+  assert facts[:routes].size <= 10_000
+end
+
+test "a resource drawn twice is a duplicate, one that may not be drawn is none" do
+  assert_equal ["1 routes.draw", "3 routes.duplicate"],
+               rules_in(draw("resources :a, only: [:index]\nresources :a, only: [:index]")).first.grep_v(/missing/)
+  assert_equal ["1 routes.draw", "2 routes.condition"],
+               rules_in(draw("resources :a, only: [:index] if X\nresources :a, only: [:index]")).first.grep_v(/missing/)
+end
+
+test "names that are not UTF-8" do
+  _, facts, unread = scan_application(draw(<<~'RUBY').merge("app/controllers/a_controller.rb" => <<~'CONTROLLER'))
+    get "\xff", to: "a\xff#b"
+    get "\xff/a"
+    get "\xff" => "a#b"
+    get :x, to: "\xff", controller: "a"
+    resources "\xff", only: "\xff"
+    resources :y, only: ["\xff"]
+    namespace("\xff") { root "a#b" }
+  RUBY
+    class AController < ApplicationController
+      before_action :"\xff"
+      helper_method :"\xff"
+    end
+  CONTROLLER
+  # Prism 1.0 and later refuse such a Symbol, as Ruby does.
+  assert_equal [], unread.values.grep_v(/invalid symbol\z/)
+  assert facts[:routes].all? { |route| route.values.grep(String).all?(&:valid_encoding?) }
+  assert_includes facts[:routes].map { |route| route[:controller] }, "a\uFFFD"
+end
+
+test "an application without routes or controllers" do
+  findings, facts = scan_application("Gemfile" => "")
+  assert_equal [], findings
+  assert_equal({ routes: [], unread_routes: 0 }, facts)
+end
+
+Cybertrain::Test.run!

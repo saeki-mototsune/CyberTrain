@@ -1,0 +1,75 @@
+ok   finds each marked line and no other
+ok   a line that draws several undefined actions has one finding, which names them
+ok   every rule of the two areas has a line above
+ok   every rule names a file of this repository
+GET / posts#index
+GET / posts#index
+GET /up rails/health#show
+GET /manifest rails/pwa#manifest
+GET /posts/:post_id/comments comments#index
+POST /posts/:post_id/comments comments#create
+GET /posts posts#index
+POST /posts posts#create
+GET /posts/new posts#new
+GET /posts/:id/edit posts#edit
+GET /posts/:id posts#show
+PATCH /posts/:id posts#update
+PUT /posts/:id posts#update
+DELETE /posts/:id posts#destroy
+GET /tags tags#index
+GET /tags/:id tags#show
+GET /tags tags#index
+GET /news/latest news#latest
+GET /news/:id/preview news#preview
+GET /news/new/fresh news#fresh
+POST /news/:news_id/pin news/pins#create
+GET /news/:news_id/admin/tags admin/tags#index
+GET /news/:news_id/tags/:id/edit tags#edit
+GET /news news#index
+GET /a tags#index
+GET /b tags#index
+GET /c tags#index
+GET /tags/:id tags#show
+GET /news/:id news#show
+GET /tags/index tags#index
+GET /d tags#index
+GET /e tags#index
+POST /e tags#index
+GET /f tags#index
+GET /g tags#index
+GET /photos admin/photos#index
+GET /labels tags#index
+GET /labels2 tags#index
+GET /h tags#index
+GET /i tags#index
+GET /j(/:page) tags#index
+GET /k/@:id tags#show
+GET /l/:id.png tags#show
+GET /m/:id/*rest tags#show
+GET /n tags#index
+GET /o/:id tags#show
+GET /o2/:id tags#show
+GET /p tags#index
+GET /p2 tags#index
+GET /q #
+GET /r #
+GET /admin/tags admin/tags#index
+GET /admin/nothing admin/tags#nothing (undefined)
+GET /s #
+GET /t tags#index
+GET /v tags#print
+GET /w tags#gone (undefined)
+GET /pins pins#index
+GET /pins/:id/edit pins#edit (undefined)
+GET /pins/:id pins#show (undefined)
+GET /x lost#index (undefined)
+GET /y gem_backed#anything
+unread: 8
+ok   expands the routes
+ok   answers the same twice
+ok   both sides of a ternary are addresses
+ok   a concern that uses itself, or others twice at every level, ends
+ok   a resource drawn twice is a duplicate, one that may not be drawn is none
+ok   names that are not UTF-8
+ok   an application without routes or controllers
+11 tests, 25 assertions, 0 failures

@@ -561,7 +561,7 @@ def build_test_server_steps
   out << runner.steps.join(", ")
   File.delete("#{APP}/build/bin/shop")
   tests = StubTestRunner.new
-  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], tests)
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled", "--skip-check"], tests)
   out << tests.steps.join(", ")
   runner = CliToolBinaryStubRunner.new
   assert_equal 0, Cybertrain::CLI::Build.run_server(APP, "shop", "", runner)
@@ -597,7 +597,7 @@ test "build, test and server after db migrate run gen as it is, until a file gen
 
   touch_later("#{APP}/db/schema.rb")
   tests = StubTestRunner.new
-  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], tests)
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled", "--skip-check"], tests)
   assert_equal ["SPIN_DEBUG=1 spin build gen", "./build/bin/gen", "tests", "say #{Cybertrain::CLI::TestCommand::RAN}"], tests.steps
   touch_later("#{APP}/bin/gen.rb")
   runner = CliToolBinaryStubRunner.new
