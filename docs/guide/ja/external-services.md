@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain の外とのやりとり。HttpClient の HTTP（ストリーミング、gzip、SSE）、WebSocket のフィード、Mailer での送信とメールボックスでの受信。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 214934edf768fbdb06c20fb50df65b5dfa5f2c55948c989c0df7e944b9d58cb4
 ---
 # 外向きの HTTP、WebSocket フィード、メール
 
@@ -223,7 +223,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | 変数 | 属性 | デフォルト |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（設定されるまで `Mailer.new` は `ArgumentError` を出す） |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（設定されるまで `Mailer.new` は `ArgumentError` を出す。開発環境では代わりにメールを[ログに書く](#mail-in-the-log-in-development)） |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`：`starttls` なら 587、`tls` なら 465、`none` なら 25 |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`：AUTH なし |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`（秘密の値） |
@@ -240,6 +240,27 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **拒否されるもの。** 接続する前に `ArgumentError` で：素の ASCII の `local@domain`（`<>`、空白、カンマ、引用符、CR、LF は不可。最大 254 バイト）でも `Name <local@domain>`（[表示名](#cc-bcc-display-names-interceptors-and-previews)）でもないアドレス、CR、LF、NUL を含む（ヘッダーインジェクション）または 998 バイトを超える件名、有効な UTF-8 でない、または NUL を含む本文、100 を超える受信者。`to:` は 1 つのアドレス、またはカンマで区切った複数のアドレスを受け取ります。
 - **メーラー：** `app/mailers` のメーラークラス（[メーラークラス](#mailer-classes)、下記）、またはメソッドが `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` を返すモジュール：どちらも Rails と同じように書けます。`PasswordsMailer.reset(user, url).deliver_later` はメールをキューに入れ、`deliver_now` はすぐに送ります。`cybertrain/mailer` が `MailMessage` を `deliver_now` とともに読み込み、`deliver_later` は `cybertrain/mailer/later` で加わります。`cybertrain generate authentication` は `PasswordsMailer` モジュールを書き出し（[パスワードリセット](authentication.md#password-reset)。`--confirmable` では `ConfirmationsMailer` も）、`cybertrain/mailer` と `cybertrain/mailer/later` の行を、`cybertrain/jobs`、`cybertrain/rate_limit` とともに `bin/<app>.rb` と `bin/db.rb` に追加します。
 - **まだないもの：** AUTH LOGIN/CRAM-MD5、SMTPUTF8 のアドレス、パイプライン。`deliver` は呼び出したスレッドで実行されます。これはリクエストと同じくグリーンスレッドです。
+
+### 開発環境ではメールをログに書く
+
+開発環境で `CYBERTRAIN_SMTP_HOST` も配信方法も指定していないとき、メールは送られずにログに書かれます。SMTP サーバーを用意する前でも、メールの中のリンクを開いて試せます：
+
+```text 出力 — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+テキスト本文は 1 行ずつ別のログの行になります。`c.log_format = :json` でも同じです。テキスト本文のないメールでは HTML を書きます。Cc、Bcc と、各添付ファイルの名前、型、サイズも、あればそれぞれ 1 行になります。レベルは `info` です。
+
+- **メッセージは送信時と同じように検査されます。** そのため送信者は必要です。メーラーの `default from:` か `CYBERTRAIN_SMTP_FROM` で指定してください。
+- **ホストがあれば、開発環境でも送信します。** それでもログに書くには、配信方法を選びます：`CYBERTRAIN_MAIL_DELIVERY_METHOD=log`、または `Cybertrain.config.mail_delivery_method = :log`。`:smtp` を選んだ場合は、開発環境でもホストがなければエラーです。
+- **開発環境とテスト環境だけで使えます。** ログの行にはサインインやリセットのリンクが含まれるため、それ以外の環境では `:log` で起動が止まります（`error: mail_delivery_method :log is for development and test only ...`）。ホストがないときも、送信もログへの書き込みもせず、`Mailer.new` が例外を出します。
+- `deliver_later`、インターセプタ、オブザーバーは送信時と同じように働きます。`Mailer.deliver` は `Mailer::LOGGED_REPLY` を返します。
 
 ### HTML メール
 

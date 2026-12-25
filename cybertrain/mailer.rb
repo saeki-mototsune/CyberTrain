@@ -279,8 +279,8 @@ module Cybertrain
     # @return [Float] seconds a whole delivery may take
     # @api public
     attr_reader :mail_deadline
-    # @return [Symbol] :smtp (connect and send) or :test (store in
-    #   {.deliveries})
+    # @return [Symbol] :smtp (connect and send), :test (store in
+    #   {.deliveries}) or :log (write to the log)
     # @api public
     attr_reader :mail_delivery_method
 
@@ -288,6 +288,11 @@ module Cybertrain
     # @return [String]
     # @api public
     STORED_REPLY = "250 2.0.0 stored in Mailer.deliveries"
+
+    # What {#deliver} answers for a message written to the log.
+    # @return [String]
+    # @api public
+    LOGGED_REPLY = "250 2.0.0 written to the log"
 
     # The port a mode uses when none is configured: 587 (submission) for
     # starttls, 465 (submissions) for tls, 25 for none.
@@ -316,21 +321,28 @@ module Cybertrain
     #   resolution included. Default 60.
     # @param helo [String] the name sent with EHLO. Default "localhost".
     # @param delivery_method [Symbol] :smtp, or :test to store each message
-    #   in {.deliveries} instead of connecting (no host is needed then).
-    #   Default Config#mail_delivery_method: :test in the test environment.
+    #   in {.deliveries}, or :log to write it to the log (development and
+    #   test only), instead of connecting (no host is needed then).
+    #   Default Config#mail_delivery_method: :test in the test environment;
+    #   in development, :log when neither it nor a host is given.
     # @raise [ArgumentError] an empty host, an unknown mode, a port out of
     #   range, a timeout that is not positive, a delivery method that is not
-    #   :smtp or :test
+    #   :smtp, :test or :log, :log outside development and test
     # @api public
     def initialize(host: Cybertrain.config.smtp_host, port: Cybertrain.config.smtp_port,
                    user: Cybertrain.config.smtp_user, password: Cybertrain.config.smtp_password,
                    from: Cybertrain.config.smtp_from, tls: Cybertrain.config.smtp_tls,
                    timeout: 10, deadline: 60, helo: "localhost",
-                   delivery_method: Cybertrain.config.mail_delivery_method)
+                   delivery_method: Cybertrain.config.mail_delivery_method_for(host.to_s))
       @mail_delivery_method = delivery_method
-      unless delivery_method == :smtp || delivery_method == :test
-        refusal = "delivery_method must be :smtp or :test (got #{delivery_method.inspect})"
+      unless delivery_method == :smtp || delivery_method == :test || delivery_method == :log
+        refusal = "delivery_method must be :smtp, :test or :log (got #{delivery_method.inspect})"
         raise ArgumentError, refusal
+      end
+      # Boot refuses the setting; this covers a program that does not boot
+      # (a task) and a method given here.
+      if delivery_method == :log && !Cybertrain.config.local?
+        raise ArgumentError, "the delivery method #{Cybertrain.config.mail_log_refusal}"
       end
       @mail_host = host.to_s.downcase
       @mail_tls = tls.to_s.downcase
@@ -340,9 +352,9 @@ module Cybertrain
       @mail_timeout = timeout.to_f
       @mail_deadline = deadline.to_f
       @helo_name = helo.to_s
-      # :test connects nowhere, so it needs no host (a given one is still
-      # checked).
-      unless @mail_delivery_method == :test && @mail_host.empty?
+      # :test and :log connect nowhere, so they need no host (a given one is
+      # still checked).
+      unless @mail_delivery_method != :smtp && @mail_host.empty?
         if @mail_host.empty?
           raise ArgumentError, "no SMTP host: set CYBERTRAIN_SMTP_HOST (Config#smtp_host) or pass host:"
         end
@@ -376,7 +388,8 @@ module Cybertrain
     #   queued as ..."); with Config#mail_delivery_method :test (the test
     #   environment's default) the message is checked and stored in
     #   {.deliveries} instead, and the answer is "250 2.0.0 stored in
-    #   Mailer.deliveries"
+    #   Mailer.deliveries"; with :log (development without an SMTP host) it
+    #   is checked and written to the log, and the answer is {LOGGED_REPLY}
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
     def self.deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
@@ -394,7 +407,8 @@ module Cybertrain
     # @param from [String] the sender; "" for the mailer's `from:`
     # @return [String] the server's reply to the message; with the delivery
     #   method :test nothing connects: the message, checked as for SMTP, is
-    #   appended to {.deliveries} and the answer is {STORED_REPLY}
+    #   appended to {.deliveries} and the answer is {STORED_REPLY}; with
+    #   :log it is written to the log and the answer is {LOGGED_REPLY}
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
     # @api public
     def deliver(to:, subject:, body:, html: "", from: "", cc: "", bcc: "", reply_to: "")
@@ -415,7 +429,8 @@ module Cybertrain
     # Sends a {MailMessage}: {#deliver} with its attachments. With
     # attachments the message is multipart/mixed ({Message.build_mime});
     # with the delivery method :test the message itself, checked as for
-    # SMTP, is appended to {.deliveries} (its `mail_from` the sender used).
+    # SMTP, is appended to {.deliveries} (its `mail_from` the sender used);
+    # with :log it is written to the log.
     # @param message [MailMessage]
     # @return [String] as {#deliver}
     # @raise [Error] a subclass; ArgumentError for an address, subject or body refused
@@ -451,6 +466,11 @@ module Cybertrain
         stored.mark_origin(message.mail_mailer_name, message.mail_action)
         reply = Mailer.store_delivery(stored)
         Mailer.run_observers(stored)
+        return reply
+      end
+      if @mail_delivery_method == :log
+        reply = Mailer.log_delivery(message, sender_item, text)
+        Mailer.run_observers(message)
         return reply
       end
 
@@ -953,6 +973,7 @@ require "cybertrain/mailer/attachment"
 require "cybertrain/mailer/addresses"
 require "cybertrain/mailer/message"
 require "cybertrain/mailer/mail_message"
+require "cybertrain/mailer/log_delivery"
 require "cybertrain/mailer/previews"
 
 module Cybertrain

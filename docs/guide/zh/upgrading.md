@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: 5b3b07fbb8c901727e92fc35bd8e9003623ccff913f77c13352bd574e695bd6b
 ---
 # 升级
 
@@ -183,6 +183,10 @@ cybertrain build
 2. 您在模型文件中自己写的 `def article=` 仍然取代生成的写方法，而上述四个方法现在也会调用它，值为 nil 时也一样。请在 app/models 中搜索 `def <association>=`，确认每一个都能接受记录和 nil。
 3. 写在 concern 中的 `def article=` 现在会被生成的写方法遮盖。请把它移到模型文件中。
 4. 外键为字符串列的必需 `belongs_to` 现在会以 “can't be blank” 拒绝外键 `"0"`，与整数列中的 0 一样：`"0"` 不是任何已保存记录的 id。请为该行填入父记录的 id，或把关联声明为 `optional: true`。
+
+### 从 0.6.1：邮件
+
+- **在开发环境中，没有 SMTP 主机时邮件会写入日志**，而不再抛出 `no SMTP host`（[把邮件写入日志](external-services.md#mail-in-the-log-in-development)）。要保留这个错误，请设置 `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`。其他环境不变。
 
 ### 从 0.6.1：部署
 

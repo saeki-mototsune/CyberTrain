@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
+source_sha256: 6f0421438c8657c284eee1aa7e2582b5123b6e9e589457657b82151efacdeccb
 ---
 # Конфигурация
 
@@ -68,7 +68,7 @@ end
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`; секрет, никогда не пишется в лог, в стартовый баннер и в сообщения об ошибках |
 | `CYBERTRAIN_SMTP_FROM` | `smtp_from` | `""`: отправитель, которого использует `Mailer.deliver`, когда ему не передан `from:` |
 | `CYBERTRAIN_SMTP_TLS` | `smtp_tls` | `"starttls"`; также `tls` (неявный TLS) или `none` (открытый текст, учётные данные — только на loopback); оба режима TLS работают с одним `cybertrain/mailer` ([Отправка электронной почты](external-services.md#sending-e-mail)) |
-| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` в тестовом окружении, `:smtp` во всех остальных: `:test` сохраняет каждое письмо в `Cybertrain::Mailer.deliveries` вместо отправки ([Тестирование почты](testing.md#testing-mail)); вне тестового окружения загрузка идёт с предупреждением, и ничего не отправляется; любое другое значение останавливает загрузку; `cybertrain test` использует `:test`, если `config/app.rb` не задаёт его, что бы ни говорила переменная |
+| `CYBERTRAIN_MAIL_DELIVERY_METHOD` | `mail_delivery_method` | `:test` в тестовом окружении, `:smtp` во всех остальных, но в development, пока нет SMTP-хоста, письма пишутся в журнал, как при `:log`: `:test` сохраняет каждое письмо в `Cybertrain::Mailer.deliveries` вместо отправки ([Тестирование почты](testing.md#testing-mail)); вне тестового окружения загрузка идёт с предупреждением, и ничего не отправляется; `:log` записывает каждое письмо в журнал вместе с текстовым телом ([Письма в журнале](external-services.md#mail-in-the-log-in-development)), а вне development и test останавливает загрузку; любое другое значение останавливает загрузку; `cybertrain test` использует `:test`, если `config/app.rb` не задаёт его, что бы ни говорила переменная |
 | `CYBERTRAIN_TEST_DATABASE` | — | `""`: файл, который `cybertrain test` удаляет, мигрирует и на котором запускает тесты вместо `storage/test.sqlite3`; путь к файлу (не `:memory:` и не URI `file:`). Существующий файл удаляется, только если его создал `cybertrain test` (он помечает свои базы), если это `storage/test.sqlite3` самого приложения или если он пуст; любой другой, как и база разработки или продакшена, отклоняется с кодом выхода 2, и ничего не удаляется ([Запуск тестов](testing.md#running-the-tests)) |
 | `CYBERTRAIN_TEST_CLOCK` | `test_clock` | `false`; `1` или `true` выполняет запрос с заголовком `X-Cybertrain-Test-Time: <секунды от эпохи>` в этот момент, для сервера, которым управляет другой набор тестов ([Управление сервером из другого набора тестов](testing.md#driving-the-server-from-another-test-suite)); только для тестового окружения: в любом другом он останавливает запуск |
 | `CYBERTRAIN_I18N_DEFAULT_LOCALE` | `i18n_default_locale` | `:en`: локаль, с которой начинается каждый запрос, имя вроде `ja` или `pt-BR` (см. [Локали](#locales)); всё остальное останавливает загрузку |

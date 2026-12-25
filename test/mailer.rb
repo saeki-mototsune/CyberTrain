@@ -622,7 +622,8 @@ test "header injection and malformed addresses are refused before connecting" do
 end
 
 test "settings Mailer.new refuses, and the ports the modes default to" do
-  assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "", tls: "none").mail_host }.kind
+  # :smtp given: in development a missing host alone means :log (test/mail_log.rb).
+  assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "", tls: "none", delivery_method: :smtp).mail_host }.kind
   assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "mail.example.com", tls: "ssl").mail_host }.kind
   assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "mail example.com").mail_host }.kind
   assert_equal "argument", outcome { Cybertrain::Mailer.new(host: "mail.example.com", port: 70_000).mail_host }.kind

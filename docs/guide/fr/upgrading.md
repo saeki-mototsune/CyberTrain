@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: 5b3b07fbb8c901727e92fc35bd8e9003623ccff913f77c13352bd574e695bd6b
 ---
 # Mise à jour
 
@@ -220,6 +220,14 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 2. Votre propre `def article=` dans le fichier du modèle remplace toujours celui qui est généré, et ces quatre méthodes l’appellent désormais, avec nil aussi. Cherchez `def <association>=` dans app/models, et vérifiez que chacun accepte un enregistrement et nil.
 3. Un `def article=` dans un concern est maintenant masqué par l’écrivain généré. Déplacez-le dans le fichier du modèle.
 4. Un `belongs_to` obligatoire dont la clé est une colonne de type string refuse désormais la clé `"0"` avec «&nbsp;can't be blank&nbsp;», comme il refusait 0 dans une colonne entière&nbsp;: `"0"` n’est l’id d’aucun enregistrement sauvegardé. Donnez à la ligne l’id de son parent, ou déclarez l’association `optional: true`.
+
+### Depuis 0.6.1&nbsp;: e-mails
+
+- **En développement, un e-mail sans hôte SMTP est écrit dans le journal** au
+  lieu de lever `no SMTP host`
+  ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development)).
+  Pour garder l’erreur, définissez `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Les
+  autres environnements ne changent pas.
 
 ### Depuis 0.6.1&nbsp;: déploiement
 

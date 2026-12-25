@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: 5b3b07fbb8c901727e92fc35bd8e9003623ccff913f77c13352bd574e695bd6b
 ---
 # アップグレード
 
@@ -183,6 +183,10 @@ cybertrain build
 2. モデルのファイルに自分で書いた `def article=` は、これまでどおり生成されたものに代わりますが、上の四つのメソッドからも、nil のときも含めて呼ばれるようになりました。app/models で `def <association>=` を検索し、それぞれがレコードと nil を受け取れることを確かめてください。
 3. concern に書いた `def article=` は、生成されたライターに隠れるようになりました。モデルのファイルに移してください。
 4. キーが文字列のカラムである必須の `belongs_to` は、整数のカラムの 0 と同じく、キー `"0"` を「can't be blank」で拒むようになりました。`"0"` は、保存済みのどのレコードの id でもありません。行に親の id を入れるか、関連付けを `optional: true` と宣言してください。
+
+### 0.6.1 から：メール
+
+- **開発環境で SMTP ホストのないメールは、ログに書かれます。** これまでは `no SMTP host` の例外でした（[メールをログに書く](external-services.md#mail-in-the-log-in-development)）。エラーのままにするには `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp` を設定します。ほかの環境は変わりません。
 
 ### 0.6.1 から：デプロイ
 

@@ -358,6 +358,14 @@ for a polymorphic `belongs_to` only. What to look for, after `spin run gen`:
    no saved record. Give the row its parent's id, or declare the association
    `optional: true`.
 
+### From 0.6.1: mail
+
+- **In development, a mail without an SMTP host is written to the log**
+  instead of raising `no SMTP host`
+  ([Mail in the log](external-services.md#mail-in-the-log-in-development)).
+  To keep the error, set `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Other
+  environments are unchanged.
+
 ### From 0.6.1: deployment
 
 - **`cybertrain build` puts the files of `public/` in the binary**, which

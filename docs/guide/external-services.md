@@ -522,7 +522,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | Variable | Attribute | Default |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` raises `ArgumentError` until it is set) |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""` (`Mailer.new` raises `ArgumentError` until it is set; in development mail goes [to the log](#mail-in-the-log-in-development) instead) |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`: 587 for `starttls`, 465 for `tls`, 25 for `none` |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`: no AUTH |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""` (secret) |
@@ -586,6 +586,40 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
   `bin/db.rb`.
 - **Not yet:** AUTH LOGIN/CRAM-MD5, SMTPUTF8 addresses, pipelining. `deliver` runs on the calling thread, a green thread like a
   request.
+
+### Mail in the log, in development
+
+In development, with no `CYBERTRAIN_SMTP_HOST` and no delivery method given, a
+mail is written to the log instead of sent, so that a link in it can be
+followed before there is an SMTP server:
+
+```text output — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+Each line of the text body is a log line of its own, also with
+`c.log_format = :json`; a mail without a text body logs its HTML. Cc, Bcc
+and each attachment's name, type and size have a line too, when there are
+any. The lines are at the level `info`.
+
+- **The message is checked as for sending**, so it still needs a sender: a
+  mailer's `default from:` or `CYBERTRAIN_SMTP_FROM`.
+- **With a host, development sends.** To log all the same, choose the method:
+  `CYBERTRAIN_MAIL_DELIVERY_METHOD=log`, or
+  `Cybertrain.config.mail_delivery_method = :log`. With `:smtp` chosen, a
+  missing host is an error in development too.
+- **Development and test only.** The lines hold sign-in and reset links, so
+  in any other environment boot stops on `:log` (`error:
+  mail_delivery_method :log is for development and test only ...`), and
+  without a host nothing is sent or logged: `Mailer.new` raises.
+- `deliver_later`, interceptors and observers work as when sending;
+  `Mailer.deliver` returns `Mailer::LOGGED_REPLY`.
 
 ### HTML mail
 

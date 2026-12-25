@@ -1,0 +1,9 @@
+ok   :log writes the sender, the recipients, the subject, the attachments and the text body, a line each
+ok   every line carries the tag mail, in text and in JSON
+ok   a mail without a text body logs its HTML
+ok   the reply is LOGGED_REPLY; nothing is stored, and what SMTP refuses is refused and not logged
+ok   development without a method or a host logs; a host given later sends
+ok   :smtp given in development still needs a host
+ok   every other environment needs a host and refuses :log
+ok   interceptors may change or stop a logged mail, and observers see it
+8 tests, 38 assertions, 0 failures

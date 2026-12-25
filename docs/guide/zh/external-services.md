@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的对外通信：HttpClient 的 HTTP（流式、gzip、SSE）、WebSocket 订阅，以及用 Mailer 发送、用邮箱接收的邮件。"
-source_sha256: 6a457a9921acac2bb7b40e8751d3510ddbede933eafb5b024836a31c4b97f5d0
+source_sha256: 214934edf768fbdb06c20fb50df65b5dfa5f2c55948c989c0df7e944b9d58cb4
 ---
 # 出站 HTTP、WebSocket 订阅与电子邮件
 
@@ -223,7 +223,7 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 
 | 变量 | 属性 | 默认值 |
 | --- | --- | --- |
-| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（设置之前 `Mailer.new` 会抛出 `ArgumentError`） |
+| `CYBERTRAIN_SMTP_HOST` | `smtp_host` | `""`（设置之前 `Mailer.new` 会抛出 `ArgumentError`；在开发环境中，邮件改为[写入日志](#mail-in-the-log-in-development)） |
 | `CYBERTRAIN_SMTP_PORT` | `smtp_port` | `0`：`starttls` 为 587，`tls` 为 465，`none` 为 25 |
 | `CYBERTRAIN_SMTP_USER` | `smtp_user` | `""`：不使用 AUTH |
 | `CYBERTRAIN_SMTP_PASSWORD` | `smtp_password` | `""`（机密） |
@@ -240,6 +240,27 @@ mailer.deliver(to: "a@example.com, b@example.com", subject: "Report", body: repo
 - **会被拒绝的内容**，在连接之前以 `ArgumentError` 拒绝：既不是纯 ASCII `local@domain`（不能有 `<>`、空格、逗号、引号、CR 或 LF；最多 254 字节）也不是 `Name <local@domain>`（[显示名称](#cc-bcc-display-names-interceptors-and-previews)）的地址，含有 CR、LF 或 NUL（请求头注入）或超过 998 字节的主题，不是有效 UTF-8 或含有 NUL 的正文，超过 100 个收件人。`to:` 接收一个地址，或用逗号分隔的多个地址。
 - **邮件程序**：`app/mailers` 中的邮件程序类（见下文[邮件程序类](#mailer-classes)），或方法返回 `Cybertrain::MailMessage.new(to:, subject:, body:, html:, from:)` 的模块：两者的写法都与 Rails 相同，`PasswordsMailer.reset(user, url).deliver_later` 把邮件放入队列，`deliver_now` 立即发送。`cybertrain/mailer` 加载带 `deliver_now` 的 `MailMessage`；`deliver_later` 随 `cybertrain/mailer/later` 而来。`cybertrain generate authentication` 会写出 `PasswordsMailer` 模块（[密码重置](authentication.md#password-reset)；带 `--confirmable` 时还有 `ConfirmationsMailer`），并把 `cybertrain/mailer` 和 `cybertrain/mailer/later` 两行连同 `cybertrain/jobs`、`cybertrain/rate_limit` 添加到 `bin/<app>.rb` 和 `bin/db.rb`。
 - **尚未支持**：AUTH LOGIN/CRAM-MD5、SMTPUTF8 地址、流水线。`deliver` 在调用它的线程上运行，那是一个绿色线程，与请求一样。
+
+### 开发环境中把邮件写入日志
+
+在开发环境中，如果既没有 `CYBERTRAIN_SMTP_HOST`，也没有指定投递方式，邮件不会发送，而是写入日志。这样在还没有 SMTP 服务器时，也能打开邮件中的链接：
+
+```text 输出 — ./blog server
+2026-11-14T09:30:01.204Z INFO [mail] Mail logged, not sent (mail_delivery_method :log)
+2026-11-14T09:30:01.204Z INFO [mail] From: app@example.com
+2026-11-14T09:30:01.204Z INFO [mail] To: ada@example.com
+2026-11-14T09:30:01.204Z INFO [mail] Subject: Reset your password
+2026-11-14T09:30:01.204Z INFO [mail] Body:
+2026-11-14T09:30:01.204Z INFO [mail] Choose a new password:
+2026-11-14T09:30:01.204Z INFO [mail] http://localhost:3000/passwords/eyJfY3Qi/edit
+```
+
+文本正文的每一行都是单独的一行日志，使用 `c.log_format = :json` 时也是如此；没有文本正文的邮件会写出它的 HTML。如果有 Cc、Bcc 和附件，它们也各占一行，附件写出名称、类型和大小。这些行的级别是 `info`。
+
+- **邮件会像发送时一样接受检查**，所以仍然需要发件人：邮件程序的 `default from:` 或 `CYBERTRAIN_SMTP_FROM`。
+- **有主机时，开发环境会真正发送。** 如果仍想写入日志，请指定投递方式：`CYBERTRAIN_MAIL_DELIVERY_METHOD=log`，或 `Cybertrain.config.mail_delivery_method = :log`。指定了 `:smtp` 时，在开发环境中缺少主机同样是错误。
+- **仅限开发和测试环境。** 这些行含有登录和重置链接，所以在其他任何环境中，`:log` 会让启动停止（`error: mail_delivery_method :log is for development and test only ...`）；没有主机时，既不发送也不写日志，`Mailer.new` 会抛出异常。
+- `deliver_later`、拦截器和观察者的行为与发送时相同；`Mailer.deliver` 返回 `Mailer::LOGGED_REPLY`。
 
 ### HTML 邮件
 

@@ -733,7 +733,8 @@ module Cybertrain
     # ---- {Mailer} (cybertrain/mailer.rb), from CYBERTRAIN_SMTP_* ----------
 
     # The SMTP server {Mailer} sends through, `""` (unset: Mailer.new raises
-    # until it is set), from `CYBERTRAIN_SMTP_HOST`.
+    # until it is set, but in development mail is written to the log,
+    # {#mail_delivery_method}), from `CYBERTRAIN_SMTP_HOST`.
     # @return [String]
     # @api public
     attr_accessor :smtp_host
@@ -794,20 +795,25 @@ module Cybertrain
     attr_accessor :smtp_tls
 
     # How {Mailer} delivers, from `CYBERTRAIN_MAIL_DELIVERY_METHOD`
-    # (`smtp` or `test`, in any case): `:smtp` sends through the server
-    # above; `:test` (Rails' `delivery_method = :test`) checks each message
-    # and appends it to {Mailer.deliveries} instead of connecting. The
-    # default is `:test` in the test environment (CYBERTRAIN_ENV=test,
-    # which `cybertrain test` sets) and `:smtp` in every other. A test that
-    # reads mail at a `Test::SmtpReceiver` sets `:smtp` first. Boot refuses
-    # anything else ({#mail_delivery_error}), and logs a warning for `:test`
-    # outside the test environment ({#mail_delivery_warning}): no mail is
-    # sent then.
+    # (`smtp`, `test` or `log`, in any case): `:smtp` sends through the
+    # server above; `:test` (Rails' `delivery_method = :test`) checks each
+    # message and appends it to {Mailer.deliveries} instead of connecting;
+    # `:log` checks it and writes it to the log, its text body included, so
+    # that a link in it can be followed. The default is `:test` in the test
+    # environment (CYBERTRAIN_ENV=test, which `cybertrain test` sets) and
+    # `:smtp` in every other; in development a {Mailer} without a host logs
+    # as `:log` does, unless `:smtp` was given here or in the variable. A
+    # test that reads mail at a `Test::SmtpReceiver` sets `:smtp` first.
+    # Boot refuses anything else, and `:log` outside development and test
+    # ({#mail_delivery_error}), and logs a warning for `:test` outside the
+    # test environment ({#mail_delivery_warning}): no mail is sent then.
     # `cybertrain test` keeps its tests at `:test` whatever
     # CYBERTRAIN_MAIL_DELIVERY_METHOD says, unless config/app.rb assigns
     # it (an exported `smtp` must not make a test send real mail).
     # @example a test of the SMTP path
     #   Cybertrain.config.mail_delivery_method = :smtp
+    # @example development with an SMTP host, mail to the log all the same
+    #   Cybertrain.config.mail_delivery_method = :log if Cybertrain.env.development?
     # @return [Symbol]
     # @api public
     attr_reader :mail_delivery_method
@@ -818,6 +824,20 @@ module Cybertrain
     def mail_delivery_method=(value)
       @mail_delivery_method = value
       @mail_delivery_method_given = true
+      @mail_delivery_method_default = false
+    end
+
+    # The method a {Mailer} on `host` uses when it is not given one:
+    # {#mail_delivery_method}, but `:log` in development when nothing chose
+    # a method and there is no host to send through. Asked for each Mailer,
+    # because config/app.rb may set the host after the defaults are read.
+    # @param host [String]
+    # @return [Symbol]
+    # @api private
+    def mail_delivery_method_for(host)
+      return :log if @mail_delivery_method_default && development? && host.empty?
+
+      @mail_delivery_method
     end
 
     # Sets {#mail_delivery_method} to `value` unless an assignment gave it,
@@ -1601,6 +1621,8 @@ module Cybertrain
       @smtp_tls = Config.env_or("CYBERTRAIN_SMTP_TLS", "starttls").downcase
       @mail_delivery_method = Config.default_mail_delivery_method(@env)
       @mail_delivery_method_given = false
+      # No CYBERTRAIN_MAIL_DELIVERY_METHOD either ({#mail_delivery_method_for}).
+      @mail_delivery_method_default = Config.env_or("CYBERTRAIN_MAIL_DELIVERY_METHOD", "").empty?
       # Error reporting. The DSN is stripped like the encryption key (a
       # .env line's newline), not counted as given (so `cybertrain test`
       # sends no report to a collector the shell exported). The rate is
