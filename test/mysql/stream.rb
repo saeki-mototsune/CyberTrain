@@ -462,9 +462,11 @@ test "replay returns the backlog of the named streams after an id" do
 end
 
 test "last_id is the newest id of the named streams alone" do
+  # an empty Array runs no query: without a connection one would raise
+  DB.disconnect
+  assert_equal 0, Stream.last_id(Array.new(0) { "" })
   fresh_db
   assert_equal 0, Stream.last_id(["a"])
-  assert_equal 0, Stream.last_id(Array.new(0) { "" })
   first = Stream.broadcast("a", "1")
   second = Stream.broadcast("b", "2")
   Stream.broadcast("c", "3")

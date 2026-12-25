@@ -1,6 +1,6 @@
 ---
 description: "Обновление открытых страниц без перезагрузки: Turbo Streams через Server-Sent Events или WebSocket, рассылка из действия, задачи или потока."
-source_sha256: b7a291def5d2125954ca26fa0e3f525996fb789d98f36a25bb05c3ee28f6c29b
+source_sha256: 8661ffd812d540261ba4fa8efe65e0138412f3f3d79ff46553ca09e0449bfcaa
 ---
 # Реальное время: потоки в браузер
 
@@ -332,16 +332,23 @@ end
 окружения), должен сразу получить текущее состояние: `clamp_cursor` опускает
 курсор до головы всей таблицы, и до следующей рассылки клиент не получает
 ничего. Это подходит потокам, в которых каждое сообщение несёт состояние
-целиком. В действии выше вместо первых двух строк:
+целиком. В действии выше вместо первых трёх строк
+(для id выше головы `cursor_gap?` даёт true, поэтому при отправке самого
+нового сообщения `gap` сбрасывается, иначе клиенту сначала велели бы
+перезагрузиться):
 
 ```ruby app/controllers/feeds_controller.rb (фрагмент)
 last = request.header("last-event-id").to_s
 cursor = Cybertrain::Stream.max_id
+gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
 if !last.empty? && last.to_i <= cursor
   cursor = last.to_i
 elsif !last.empty?
   newest = Cybertrain::Stream.last_id(["orders"])
-  cursor = newest - 1 if newest > 0   # повторить самое новое
+  if newest > 0
+    cursor = newest - 1   # повторить самое новое
+    gap = false           # в нём всё состояние: перезагрузка не нужна
+  end
 end
 ```
 
