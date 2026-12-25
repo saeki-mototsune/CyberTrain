@@ -317,6 +317,34 @@ end
   is possible; a missed gap is not. The poller keeps the newest row
   whatever its age so that the head never goes back.
 
+`Stream.last_id(names)` is the newest id among the messages of the named
+streams that are still in the table, 0 when there is none (never broadcast
+to, or every message deleted after `stream_retention`). It takes an Array,
+as `Stream.replay` does. Use it rather than `clamp_cursor` when a client
+whose `Last-Event-ID` is above the head (the database was recreated, or the
+id came from another environment) should get the current state at once:
+`clamp_cursor` brings it to the head of the whole table, so it receives
+nothing until the next broadcast. This suits streams where each message
+carries the whole state. In the action above, in place of its first three
+lines (`cursor_gap?` is true for an id above the head, so `gap` is cleared
+when the newest message is sent, or the client would be told to reload
+first):
+
+```ruby app/controllers/feeds_controller.rb (excerpt)
+last = request.header("last-event-id").to_s
+cursor = Cybertrain::Stream.max_id
+gap = !last.empty? && Cybertrain::Stream.cursor_gap?(last.to_i)
+if !last.empty? && last.to_i <= cursor
+  cursor = last.to_i
+elsif !last.empty?
+  newest = Cybertrain::Stream.last_id(["orders"])
+  if newest > 0
+    cursor = newest - 1   # replay the newest one
+    gap = false           # it carries the whole state: no reload
+  end
+end
+```
+
 This is an ordinary action: authenticate the client and choose the streams
 it may read there (the signed stream token belongs to the standard
 endpoint). On MySQL, the caveat about
