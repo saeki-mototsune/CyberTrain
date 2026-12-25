@@ -603,15 +603,8 @@ module Cybertrain
       return out if names.empty?
 
       ensure_installed
-      marks = +""
       binds = Cast.binds
-      i = 0
-      while i < names.size
-        marks << ", " if i > 0
-        marks << "?"
-        binds << Cast.to_sql(names[i])
-        i += 1
-      end
+      marks = Stream.bind_names(names, binds)
       binds << Cast.to_sql(after_id)
       binds << Cast.to_sql(limit)
       sql = +"SELECT id, stream, payload FROM cybertrain_messages WHERE stream IN ("
@@ -625,6 +618,50 @@ module Cybertrain
         i += 1
       end
       out
+    end
+
+    # The largest id among the messages of `names` still in the table, 0
+    # when there is none (never broadcast to, all pruned, or `names` empty,
+    # which runs no query): {Stream.max_id} for the named streams alone,
+    # for a loop that resends their newest message, with
+    # `replay(names, id - 1)`. Read on the (stream, id) index.
+    #
+    # Like {Stream.max_id} and {Stream.replay} it answers what is committed
+    # when it is asked and does not stop at the poller's bound
+    # ({Stream.delivery_bound}): that bound keeps the poller's cursor from
+    # passing a broadcast still in flight, and would here hide a newer
+    # message that is already there. So on MySQL a lower id of these
+    # streams can still become visible afterwards ({Stream.broadcast}).
+    # @param names [Array<String>]
+    # @return [Integer]
+    # @api public
+    def self.last_id(names)
+      return 0 if names.empty?
+
+      ensure_installed
+      binds = Cast.binds
+      marks = Stream.bind_names(names, binds)
+      sql = +"SELECT MAX(id) AS m FROM cybertrain_messages WHERE stream IN ("
+      sql << marks
+      sql << ")"
+      rows = DB.with { |c| c.execute(sql, binds) }
+      return 0 if rows.empty?
+
+      Cast.int(rows[0]["m"])
+    end
+
+    # Appends each name to `binds`; the "?, ?" that binds them in an IN list.
+    # @api private
+    def self.bind_names(names, binds)
+      marks = +""
+      i = 0
+      while i < names.size
+        marks << ", " if i > 0
+        marks << "?"
+        binds << Cast.to_sql(names[i])
+        i += 1
+      end
+      marks
     end
 
     # A loop of == rather than include? (spikes/NOTES.md rule 29).
