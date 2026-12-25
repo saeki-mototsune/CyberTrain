@@ -1419,8 +1419,13 @@ module Cybertrain
     # The bytes are served under whatever `type` says, so this is for data
     # the application made (a CSV export, a generated PDF); bytes a user
     # uploaded go through {#send_blob}, which never lets a browser run them.
+    # {Csv.generate} builds a CSV, safe to open in a spreadsheet.
     # @example
-    #   send_data report.to_csv, filename: "report.csv", type: "text/csv"
+    #   csv = Cybertrain::Csv.generate do |out|
+    #     out << ["Page", "Visitors"]
+    #     rows.each { |row| out << [row.path, row.visitors] }
+    #   end
+    #   send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
     # @param data [String] the bytes
     # @param filename [String] the name the browser saves it under; none
     #   when empty

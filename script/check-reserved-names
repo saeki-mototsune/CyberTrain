@@ -420,12 +420,15 @@ NAME_HOMES = {
   # GenerateResult comes from Authentication.generate_with_result, which
   # cli.rb calls, beside Authentication.generate. generator_base.rb's is
   # the method a gem's generator overrides, on CRuby only: Spinel never
-  # compiles that file.
+  # compiles that file. csv.rb's is Csv.generate (Ruby's CSV.generate, a
+  # String, docs/design.md D258), a module function called on its module;
+  # test/csv.rb compiled and ran beside Job.generate and Component.generate
+  # in one program (script/test-bundle, 2026-12-25, Spinel 2026.12.23.20499).
   "generate" => %w[cybertrain/cli/helper.rb cybertrain/cli/job.rb cybertrain/cli/authentication.rb
                    cybertrain/cli/component.rb cybertrain/cli/scaffold.rb cybertrain/cli/attachment.rb
                    cybertrain/cli/mailer.rb cybertrain/cli/task.rb cybertrain/cli/active_storage.rb
                    cybertrain/cli/action_text.rb cybertrain/cli/action_mailbox.rb
-                   cybertrain/cli/generator_base.rb],
+                   cybertrain/cli/generator_base.rb cybertrain/csv.rb],
   "issue" => %w[cybertrain/token.rb],
   "generate_with_result" => %w[cybertrain/cli/authentication.rb],
   # The Turbo Stream actions: Turbo.x (SafeString), TurboStreams#x

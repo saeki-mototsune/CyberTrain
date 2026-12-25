@@ -373,6 +373,27 @@ the bytes under the `type` given, so it is for data the application made;
 an upload a user sent goes through `send_blob`, which never lets a browser
 run it.
 
+`Cybertrain::Csv.generate` builds the CSV of an export from rows (Arrays), with
+RFC 4180's quoting and CRLF line ends:
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+A field is nil (an empty field), a String, a Symbol, a number, `true` or
+`false`, a Date or a Time, written as its `to_s`. Text that starts with `=`,
+`+`, `-`, `@`, a tab or a CR gets a leading `'`: a spreadsheet would run it
+as a formula, and such text often comes from visitors. Numbers are never
+changed, so the Integer `-5` stays `-5` and the String `"-5"` becomes `'-5`.
+The mark changes the data for a program that reads the file back; pass
+`escape_formulas: false` to `generate` for a file that no spreadsheet opens.
+
 ```ruby
 def show
   @post = Post.find(params[:id])

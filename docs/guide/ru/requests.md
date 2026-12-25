@@ -1,6 +1,6 @@
 ---
 description: "Запросы в CyberTrain: маршруты и форматы, respond_to, strong parameters, HTTP-кэш, cookie и шифрованная сессия, ограничение частоты, CSP, проверка хоста."
-source_sha256: 11c519c6209fbab0889c9016d1d94af465020f14c27bc7d1377b83432ea3cc58
+source_sha256: 9b4fa3c7390499149fd5c1cb08a0861cde469979831168c765967b822f4038af
 ---
 # Запросы
 
@@ -220,6 +220,20 @@ end
 ## Отдача файлов, HTTP-кэширование и коды статуса
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` отвечает байтами и заголовком `Content-Disposition`, в котором имя файла записано и в кавычках, и в виде `filename*` из RFC 5987, поэтому диакритика и кавычки сохраняются; `disposition: "inline"` показывает файл в браузере. Байты отправляются с указанным `type`, так что это для данных, созданных приложением; файл, загруженный пользователем, отдаётся через `send_blob`, который никогда не даёт браузеру его выполнить.
+
+`Cybertrain::Csv.generate` собирает CSV для выгрузки из строк таблицы (Array), с кавычками и концами строк CRLF по RFC 4180:
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+Поле — это nil (пустое поле), String, Symbol, число, `true` или `false`, Date или Time; записывается результат `to_s`. Текст, который начинается с `=`, `+`, `-`, `@`, табуляции или CR, получает в начале `'`: иначе табличный редактор выполнил бы его как формулу, а такой текст часто приходит от посетителей. Числа никогда не меняются: Integer `-5` остаётся `-5`, а String `"-5"` становится `'-5`. Для программы, которая читает файл обратно, эта метка меняет данные; если файл не будут открывать в табличном редакторе, передайте в `generate` `escape_formulas: false`.
 
 ```ruby
 def show

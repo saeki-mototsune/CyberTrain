@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的请求：路由与格式、respond_to、strong parameters、HTTP 缓存、Cookie 与加密会话、限流、CSP 和主机检查。"
-source_sha256: 11c519c6209fbab0889c9016d1d94af465020f14c27bc7d1377b83432ea3cc58
+source_sha256: 9b4fa3c7390499149fd5c1cb08a0861cde469979831168c765967b822f4038af
 ---
 # 请求
 
@@ -212,6 +212,20 @@ end
 ## 下载、HTTP 缓存与状态码
 
 `send_data(bytes, filename: "report.csv", type: "text/csv", disposition: "attachment")` 用这些字节响应，并在 `Content-Disposition` 中同时以带引号的形式和 RFC 5987 的 `filename*` 写出文件名，因此重音符号和引号都能保留；`disposition: "inline"` 让浏览器直接显示它。字节按给定的 `type` 发送，所以它用于应用自己生成的数据；用户上传的文件请用 `send_blob` 返回，它从不让浏览器执行文件。
+
+`Cybertrain::Csv.generate` 由各行（Array）生成导出用的 CSV，引号规则和 CRLF 行尾遵循 RFC 4180：
+
+```ruby
+def export
+  csv = Cybertrain::Csv.generate do |out|
+    out << ["Page", "Visitors"]
+    @rows.each { |row| out << [row.path, row.visitors] }
+  end
+  send_data csv, filename: "pages.csv", type: "text/csv; charset=utf-8"
+end
+```
+
+字段可以是 nil（空字段）、String、Symbol、数字、`true` 或 `false`、Date、Time，按其 `to_s` 写出。以 `=`、`+`、`-`、`@`、制表符或 CR 开头的文本会在前面加上 `'`：否则电子表格会把它当作公式执行，而这类文本往往来自访客。数字从不改动，所以 Integer `-5` 仍是 `-5`，String `"-5"` 则变成 `'-5`。对于再读取该文件的程序来说，这个标记改变了数据；如果文件不会用电子表格打开，请给 `generate` 传入 `escape_formulas: false`。
 
 ```ruby
 def show
