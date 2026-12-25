@@ -1,6 +1,4 @@
 require_relative "support/check_app"
-require "open3"
-require "rbconfig"
 
 # `cybertrain check` finds nothing, warnings included, in what the
 # generators write: a new application with one of everything, where there is
@@ -44,7 +42,11 @@ test "a new application, with one of everything" do
                   "component Card title", "helper prices", "job sweep", "task sweep", "active_storage", "action_text",
                   "action_mailbox", "mailbox orders")
   assert File.file?(app.path("app/views/reviews/_form.html.erb"))
+  assert_equal [], app.findings
+  # Its tables, which say what its records have, are there once it is migrated.
+  app.migrate
   assert_equal [[], 0], [app.findings, app.unjudged]
+  assert app.text("db/schema.rb").include?('create_table "reviews"')
 end
 
 test "the other ways to sign in" do

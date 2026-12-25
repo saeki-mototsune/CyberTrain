@@ -154,7 +154,7 @@ test "check: spin.lock missing, current and edited; gen/ current and edited" do
                    ))
   # The stand-in for the MySQL driver has no version of its own.
   File.write(File.join(ROOT, "spinel-mysql", "spin.toml"), "[package]\nversion = #{File.read(LOCK)[/spinel-mysql\]\nversion = (".*")/, 1]}\n") if File.directory?(File.join(ROOT, "spinel-mysql"))
-  assert_equal [0, "no problems: spin.lock and gen/ are current, 20 rules checked\n", ""], cybertrain("check")
+  assert_equal [0, "no problems: spin.lock and gen/ are current, 25 rules checked\n", ""], cybertrain("check")
 
   File.write(LOCK, "#{File.read(LOCK)}\n")
   File.write(File.join(APP, "gen/routes.rb"), "# edited\n")
@@ -230,7 +230,7 @@ end
 
 FOUND = "app/views/home/broken.html.erb:2:4: error: 'if' without 'end' [template-syntax]\n" \
         "not checked: template-missing-partial, render-missing-template, template-strict-locals, template-unknown-helper, " \
-        "template-helper-arguments, route-unknown-helper, route-helper-arguments: app/views/home/broken.html.erb does not parse\n" \
+        "template-helper-arguments, route-unknown-helper, route-helper-arguments, template-unknown-method: app/views/home/broken.html.erb does not parse\n" \
         "1 error, 0 warnings\n" \
         "stopped by the errors above; --skip-check goes on without checking\n"
 

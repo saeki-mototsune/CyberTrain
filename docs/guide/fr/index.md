@@ -1,5 +1,5 @@
 ---
-source_sha256: a73b211d42e5df309cbc1ab2d293c716c0fed1b133a83b9125b35fbc8ca4e307
+source_sha256: 9c547fb791de12c840d2fee417ec2616cbbcbe0062bc41805079ca8059b75e07
 title: Guides
 description: "Les guides de CyberTrain : le tutoriel qui construit un blog pas à pas, le tutoriel avancé et un guide par domaine du framework, des modèles aux tests."
 ---
@@ -27,7 +27,7 @@ Tout ce que la documentation de CyberTrain couvre au-delà de la référence de 
 - [**Temps réel**](realtime.md) — Turbo Streams sur Server-Sent Events ou WebSocket, diffusions depuis les actions, les jobs et les flux, noms de flux signés, santé des flux
 - [**HTTP sortant, flux WebSocket et e-mail**](external-services.md) — `HttpClient` avec flux, gzip et Server-Sent Events, `WebSocket.subscribe` avec minuteries et redémarrages, `Mailer` avec mail HTML et `deliver_later`, boîtes aux lettres pour le courrier entrant
 - [**Tests**](testing.md) — Écrire les tests d’une application, appels sortants, jobs, journaux et rapports d’erreur, CI
-- [**Vérifier une application**](check.md) — `cybertrain check`&nbsp;: les partiels, helpers, routes, actions et traductions qui manquent, trouvés en une seconde, pour les personnes et en JSON pour un programme ou un agent IA
+- [**Vérifier une application**](check.md) — `cybertrain check`&nbsp;: les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, trouvés en une seconde, pour les personnes et en JSON pour un programme ou un agent IA
 - [**Migrer depuis Rails**](migrating-from-rails.md) — Faire passer une application Rails, une route à la fois avec la gem cybertrain-rails ou d’un seul coup, et ce que demande chaque fichier une fois porté
 - [**Mise à jour**](upgrading.md) — Passer une application à une version plus récente&nbsp;: la procédure, étape par étape avec ses commandes, et les notes de chaque version
 - [**Générateurs venant de gems**](generator-gems.md) — Utiliser un générateur qu’un gem installé ajoute à `cybertrain generate`, et en écrire un&nbsp;: un gem associé à un paquet spin

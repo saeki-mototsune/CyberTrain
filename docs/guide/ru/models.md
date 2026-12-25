@@ -1,6 +1,6 @@
 ---
 description: "Модели CyberTrain за пределами scaffold: миграции, типы столбцов, запросы, валидации, отслеживание изменений, шифрование, пагинация, транзакции и MySQL."
-source_sha256: e8c676e3f5b550bda7b1526ea8bb228b36b1afb108b630e4c154d17ce9b313e7
+source_sha256: 4e4d8edf1cf9df3e41372ab9ae1542b4059b8d6e80770ef000b68e2ad95e1fba
 ---
 # Модели и база данных
 
@@ -1271,8 +1271,9 @@ tracking (`remember_me_changed?`); нет `store` (text-колонки, кото
 ```ruby
 # app/controllers/articles_controller.rb
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.page(params.page_number, per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.page(params.page_number, per: 20)
+  @articles = articles.to_a
 end
 ```
 
@@ -1300,8 +1301,8 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 `per`, `row_offset`, `next?` (определяется одним
 `SELECT 1 ... LIMIT per + 1` по окну, без `COUNT(*)`), `prev?`,
 `next_number`, `prev_number`. Строки остаются в relation, поэтому
-`@articles.each` выдаёт типизированные `Article`; `per` вне 1..1000 — это
-`ArgumentError`.
+`articles.to_a` даёт их массивом типизированных `Article`, по которому и идёт цикл
+в шаблоне; `per` вне 1..1000 — это `ArgumentError`.
 
 `paginate @page, path` выводит `<nav class="pager">` со ссылкой
 «Newer» (`rel="prev"`), «Page N» и ссылкой «Older» (`rel="next"`); каждая
@@ -1311,7 +1312,7 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 собственной строкой запроса (`"/search?q=x"`) использует вместо этого её.
 
 Представление index из скаффолда выводит все записи; чтобы разбить его на
-страницы, добавьте три строки выше.
+страницы, добавьте четыре строки выше.
 
 ### Постраничный вывод по ключу
 
@@ -1322,8 +1323,9 @@ min: 1, max: 100)` — такое же ограниченное чтение д�
 
 ```ruby
 def index
-  @articles = Article.all.order("created_at DESC")
-  @page = @articles.keyset_page(after: params[:after], per: 20)
+  articles = Article.all.order("created_at DESC")
+  @page = articles.keyset_page(after: params[:after], per: 20)
+  @articles = articles.to_a
 end
 ```
 

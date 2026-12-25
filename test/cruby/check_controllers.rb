@@ -50,7 +50,7 @@ end
 
 test "one a resources line draws, misspelled in the controller" do
   app = CheckApp.of("blog", ARTICLES => ["  def update\n", "  def updaet\n"])
-  line = app.text(ROUTES).lines.index { |text| text.include?("resources :articles do") } + 1
+  line = app.text(ROUTES).lines.index { |text| text.include?("resources :articles") } + 1
   assert_equal ["#{ROUTES}:#{line} error route-missing-action: PATCH /articles/:id leads to ArticlesController#update, " \
                 "which is not defined"], app.findings
   assert_equal ["updaet"], one(app).did_you_mean

@@ -195,7 +195,8 @@ The sign-in form has a "Keep me signed in" box (`check_box_tag
 then `session.stamp_lifetime!(seconds, persistent)`, in that order: a
 restart clears the stamp. The limit it stamps is never 0: with
 `session_absolute_max_age = 0` an unremembered sign-in lasts
-`session_max_age`, or two weeks. The settings are in
+`session_max_age`, or two weeks. A stamped limit counts from the sign-in, so
+`session_refresh_interval` does not extend it. The settings are in
 [Configuration](configuration.md#authentication-settings).
 
 ## Lockout

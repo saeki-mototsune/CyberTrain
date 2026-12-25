@@ -1,5 +1,5 @@
 ---
-source_sha256: a73b211d42e5df309cbc1ab2d293c716c0fed1b133a83b9125b35fbc8ca4e307
+source_sha256: 9c547fb791de12c840d2fee417ec2616cbbcbe0062bc41805079ca8059b75e07
 title: ガイド
 description: "CyberTrain のガイド一覧。ブログを一歩ずつ作るチュートリアル、応用チュートリアル、モデルからテストまでフレームワークの分野ごとのガイド。"
 ---
@@ -27,7 +27,7 @@ API リファレンス以外に CyberTrain のドキュメントが扱うすべ�
 - [**リアルタイム**](realtime.md) — Server-Sent Events または WebSocket の上の Turbo Streams、アクション・ジョブ・フィードからのブロードキャスト、署名付きストリーム名、フィードのヘルス
 - [**外向きの HTTP、WebSocket フィード、メール**](external-services.md) — ストリーミング・gzip・Server-Sent Events の `HttpClient`、タイマーと再起動の `WebSocket.subscribe`、HTML メールと `deliver_later` の `Mailer`、受信メールのメールボックス
 - [**テスト**](testing.md) — アプリのテストの書き方、外向きの呼び出し、ジョブ、ログとエラー報告、CI
-- [**アプリケーションを検査する**](check.md) — `cybertrain check`：存在しないパーシャル、ヘルパー、ルート、アクション、翻訳を 1 秒ほどで見つけ、人向けの表示と、プログラムや AI エージェント向けの JSON で出す
+- [**アプリケーションを検査する**](check.md) — `cybertrain check`：存在しないパーシャル、ヘルパー、ルート、アクション、カラム、メソッド、翻訳を 1 秒ほどで見つけ、人向けの表示と、プログラムや AI エージェント向けの JSON で出す
 - [**Rails からの移行**](migrating-from-rails.md) — Rails アプリケーションを移す：cybertrain-rails gem で 1 ルートずつ、または一度に全部。移植のときに各ファイルに必要な書き換え
 - [**アップグレード**](upgrading.md) — アプリケーションを新しいリリースに移す：コマンド付きのステップごとの手順と、各リリースの注意点
 - [**gem のジェネレータ**](generator-gems.md) — インストールした gem が `cybertrain generate` に加えるジェネレータの使い方と書き方：spin パッケージと組にする gem

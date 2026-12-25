@@ -36,6 +36,9 @@ module Cybertrain
       problem = session_same_site_error
       return problem unless problem.empty?
 
+      problem = session_refresh_interval_error
+      return problem unless problem.empty?
+
       problem = csrf_exempt_prefixes_error
       return problem unless problem.empty?
 
@@ -726,6 +729,27 @@ module Cybertrain
       return "" if value == "Lax" || value == "Strict" || value == "None"
 
       "CYBERTRAIN_SESSION_SAME_SITE / session_same_site must be Lax, Strict or None (got \"#{value}\")"
+    end
+
+    # The error Application#boot reports when session_refresh_interval is
+    # not an Integer of at least 0, or is on and session_max_age is not
+    # larger (the browser would drop the cookie before a refresh is due);
+    # "" when it is fine.
+    # @return [String]
+    # @api public
+    def session_refresh_interval_error
+      value = @session_refresh_interval
+      case value
+      when Integer
+        return "" if value == 0
+        return "" if value > 0 && @session_max_age > value
+
+        if value > 0
+          return "session_max_age (#{@session_max_age}) must be larger than session_refresh_interval (#{value}), " \
+                 "or the session expires before it is refreshed"
+        end
+      end
+      "session_refresh_interval must be an Integer of 0 (off) or more (got #{value.inspect})"
     end
 
     # ---- What the checks accept: byte-scan predicates ----------------------
