@@ -192,7 +192,9 @@ module Cybertrain
                found: "`time_zone`", write: "`c.time_zone = \"America/Chicago\"`: the IANA name"
         define "config.session_store", :rewrite, :S, doc: config,
                found: "`session_store`",
-               write: "`c.session_cookie_name`, `c.session_max_age`; everyone signs in again"
+               write: "`c.session_cookie_name`, `c.session_max_age`; everyone signs in again. `expire_after:` counts " \
+                      "from the last visit: for that, `c.session_refresh_interval` too, and a " \
+                      "`c.session_absolute_max_age` above its two weeks where sign-ins last longer"
         define "config.cookies", :check, :M, doc: moving,
                found: "`cookies_rotations`",
                write: "cookies that Rails signed are not read; decide what becomes of the old ones"
