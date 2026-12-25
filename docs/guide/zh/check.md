@@ -1,10 +1,10 @@
 ---
-source_sha256: 3bae77506134f560525a3782cf8459b2a59242bba7ad3bfe4c5b6f58c0dfb690
-description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
+source_sha256: 87eb144306af1084f617d5c6cc333ef7e463a2d35fe52add9ffbe659e4250643
+description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译，并对慢查询、缺少的索引和被丢弃的表单字段给出警告：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
 
-`cybertrain check` 读取应用的代码，找出写了名字却不存在的东西：局部模板、辅助方法、路由、动作、列、模型的方法、翻译。在 examples/blog 上大约需要一秒，在有 300 个控制器、3,000 个动作的应用上大约六秒；它不编译任何东西，也不执行应用的任何请求，所以人和 AI 代理都可以在每次编辑之后运行它。
+`cybertrain check` 读取应用的代码，找出写了名字却不存在的东西：局部模板、辅助方法、路由、动作、列、模型的方法、翻译。对于能运行、却没有做到字面所写的事或代价过高的代码，它也给出警告：列表的每一行都执行一次查询、缺少索引、被动作丢弃的表单字段。在 examples/blog 上大约需要一秒，在有 300 个控制器、3,000 个动作的应用上大约六秒；它不编译任何东西，也不执行应用的任何请求，所以人和 AI 代理都可以在每次编辑之后运行它。
 
 ## 运行
 
@@ -12,6 +12,7 @@ description: "cybertrain check 不用编译，约一秒就能找出不存在的�
 cybertrain check                                        # 给人看
 cybertrain check --format=json                          # 给程序读
 cybertrain check --strict                               # 有警告也算失败
+cybertrain check --enable=index-where                   # 加上一条默认关闭的规则
 ```
 
 它不写任何文件，不需要 Spinel，也不需要数据库。它需要 `PATH` 上有 3.2 或更新的 `ruby`，以及 Prism；Prism 从 Ruby 3.3 起随 Ruby 提供（3.2 上请运行 `gem install prism`）。
@@ -38,6 +39,8 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 **错误**是一执行就会失败的代码行，或者肯定会丢失的文本或值。只有当这一行所依赖的一切都能读到时，检查才会报告错误。
 
 **警告**是同样的失误，但检查不能确定它有实际影响：例如它位于一个似乎没有任何地方渲染的局部模板中，位于没有任何路由确定会执行的控制器方法中，查询里写错了列名但并不向数据库询问该列，或者某个翻译只在部分语言区域里缺少一个值。
+
+另一些规则总是警告，因为代码能运行：只是慢，或者其中一部分不起作用。表格把它们列在错误之后。
 
 无法判断时，它什么也不说，只把这个位置计入 JSON 中的 `unjudged`。
 
@@ -68,9 +71,27 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 | `gen-refused` | 错误 | 生成器不接受的声明 |
 | `stale-lock` | 错误 | `spin.lock` 不是 `cybertrain spin lock` 会写出的内容 |
 | `stale-gen` | 错误 | `gen/` 中的某个文件不是生成器会写出的内容 |
+| `n-plus-one` | 警告 | 对列表的每条记录各读取一次的关联或查询 |
+| `index-foreign-key` | 警告 | 列上没有索引的 `belongs_to` |
+| `index-uniqueness` | 警告 | 没有唯一索引的 `uniqueness` 验证 |
+| `index-order-limit` | 警告 | 按没有索引的列排序后取前几行 |
+| `index-where` | 警告，关闭 | 对没有索引的列的条件 |
+| `form-field-dropped` | 警告 | 目标动作既不读取也不允许的表单字段 |
+| `form-missing-scope` | 警告 | 没有发送动作所要求的那一层参数的表单 |
+| `form-unknown-field` | 警告 | 表单的记录所没有的属性的字段 |
+| `params-unassignable` | 警告 | 记录没有对应属性的已允许参数 |
+| `params-never-sent` | 警告，关闭 | 没有任何表单发送的已允许参数 |
+| `validates-unknown-attribute` | 警告 | 对并非模型属性的东西的验证 |
+| `callback-unknown-action` | 警告 | 没有指明控制器任何动作的 `only:` 或 `except:` |
+| `template-unassigned-ivar` | 警告 | 没有任何东西传给模板的实例变量 |
+| `template-ignored-argument` | 警告 | 模板的辅助方法忽略的选项 |
+| `i18n-locale-gap` | 警告 | 部分可用语言区域没有的文本 |
+| `i18n-argument-mismatch` | 警告 | 各语言区域之间 `%{name}` 不同的文本 |
 | `unknown-rule` | 错误 | 停用注释写了不存在的规则 |
 | `unused-disable` | 警告 | 没有隐藏任何发现的停用注释 |
 | `disable-without-reason` | 警告 | 没有写理由的停用注释 |
+
+标有*关闭*的两条规则只有在 `--enable=` 写出它们的名字（以逗号分隔）时才运行：它们找到的往往是有意为之。
 
 在似乎没有任何地方渲染的模板中，关于模板、辅助方法、方法和翻译的错误降为警告。关于控制器渲染什么（包括声明的布局）的错误也一样：如果没有动作确定会这样做，就降为警告。`template-syntax` 在任何地方都是错误：发布版本启动时会解析每个模板，只要有一个是坏的就不会启动。
 
@@ -147,7 +168,16 @@ no dictionary has the translation articles.show.mange (en, ja) [i18n-missing-key
 the translation articles.index.count needs %{number}, which the call does not give [i18n-missing-argument]
 ```
 
-只在部分语言区域中缺失的键不会报告。带有 `default:` 或 `locale:` 的调用，以及键由计算得出的调用，不作检查。
+带有 `default:` 或 `locale:` 的调用，以及键由计算得出的调用，不作检查。
+
+各个词典之间也会互相比较：
+
+```text 输出 — cybertrain check
+shared.more is in en, and not in ja [i18n-locale-gap]
+shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
+```
+
+只看 `config.i18n_available_locales` 中的语言区域。地区性的语言区域（`pt-BR`）可以把自己没有的留给它的语言（`pt`）；文本不到一半的语言区域视为刚开始翻译；框架无论如何都有文本的名称、消息和格式（`activerecord`、`errors`、`number`、`date` 等）不作比较。
 
 ### 模型、列与查询
 
@@ -185,6 +215,76 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `Article.order(:titel).count` 计数时不看排序，`Article.where(titel: [])` 不看列就匹配不到任何行。两者都不会抛出异常，所以这类查询里写错的名字只是警告，消息会说明为什么不会失败。
 如果 `db/schema.rb` 还没有的某个迁移提到了缺少的列，第一条 `fix:` 就是命令 `cybertrain db migrate`。这些规则不检查迁移和 `test/`。
+
+### 循环中的查询与索引
+
+```ruby app/controllers/articles_controller.rb
+@articles = Article.recent.limit(20).to_a
+```
+
+```erb app/views/articles/index.html.erb
+<% @articles.each do |article| %>
+  <%= article.title %> (<%= article.comments.size %>)
+<% end %>
+```
+
+```text 输出 — cybertrain check
+Article#comments runs one query for each Article of the list made at app/controllers/articles_controller.rb:40, which does not load it [n-plus-one]
+ArticlesController#index reads the first rows of articles by created_at, which has no index: each time the whole table is read and sorted [index-order-limit]
+no unique index on articles keeps title unique: of two requests at once, both pass the validation [index-uniqueness]
+comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
+```
+
+`n-plus-one` 标在读取之处，并指出列表是在哪里建立的；修复 `.includes(:comments)` 应写在那里（[用 `includes` 预加载](associations.md#preloading-with-includes)）。它沿着实例变量、模板、局部模板、组件、辅助方法和模型自己的方法跟踪列表。以下情形它不出声：列表已加载该关联；列表的字面上限不超过五，或上限无法读出；位于缓存片段（`cache`）之中；列表无法跟踪；查询与写入在同一个循环里。`count`、`exists?` 和 `pluck` 即使关联已加载也会查询数据库：在那里请用 `size`、`empty?` 或 `to_a`。
+
+只要索引的第一列就是所查询的列，它就算数，无论迁移是用 `add_index` 还是用 SQL 建立的。给出的修复是写进新迁移的那一行。MySQL 会自己为外键建立索引，所以 `index-foreign-key` 在那里不出声。如果某张表一直很小，请在注释中说明（[停用一条规则](#switching-a-rule-off)）。
+
+### 表单与参数
+
+```erb app/views/articles/_form.html.erb
+<%= form_with(model: article) do |f| %>
+  <%= f.text_field :cover_filename %>
+  <%= f.text_field :subtitle %>
+<% end %>
+```
+
+```ruby app/controllers/articles_controller.rb
+def article_params
+  params.require(:article).permit(:title, :body, :email)
+end
+```
+
+```text 输出 — cybertrain check
+this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
+Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
+Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+```
+
+检查从 `model:` 或 `url:` 得知表单发送到哪些动作，并跟踪这些动作读取什么：`permit`、`expect`、`params[:name]`，以及随之运行的回调和 concern。已禁用或只读的字段、只供脚本使用的字段（`data:`）、代码在别处提到名字的字段，都不作检查；把参数交给检查无法跟踪之处的动作也一样。直接用 HTML 写的 `<input>` 不看。
+
+### 不起作用的名字
+
+```ruby app/models/article.rb
+validates :titel, presence: true
+```
+
+```ruby app/controllers/articles_controller.rb
+before_action :set_article, only: [:show, :edit, :updat]
+```
+
+```erb app/views/articles/show.html.erb
+<%= @artcle&.title %>
+<%= link_to "All", articles_path, target: "_blank" %>
+```
+
+```text 输出 — cybertrain check
+Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
+nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
+link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+```
+
+验证只读取列和声明的属性，所以对关联或方法的验证在每条记录上都会失败：`validates :author, presence: true` 就是一例，而 `belongs_to` 会自己检查它的记录。`only:` 和 `except:` 接受 Symbol 的数组：`only: :show` 和 `only: %w[show]` 也会报告，因为前者会抛出异常，后者不等于任何动作。只要渲染该模板的任何一个控制器在动作、回调或 concern 中赋过值，实例变量就算已给出。
 
 ### 生成的文件
 
@@ -323,10 +423,11 @@ cybertrain build --skip-check
 
 ## 它不能证明什么
 
-检查通过表示上述名字都存在，并不表示应用能正常工作：
+检查通过表示上述名字都存在，也没有发现任何警告，并不表示应用能正常工作：
 
-- **值。** 为 nil 的变量、不存在的记录、写错的条件。模板中拼错的 `@ivar` 也只是 nil，不会报告。
-- **模型与数据库。** `permit` 放行或漏掉的参数，慢查询，缺少的索引：没有规则检查这些。
+- **值。** 为 nil 的变量、不存在的记录、写错的条件。
+- **有多快。** 关于查询和索引的规则只看得到代码所显示的，看不到表有多少行，也看不到数据库如何处理。无法跟踪的列表或表单会被略过。
+- **谁可以发送什么。** 某个参数被允许并保存，并不说明这个用户应当可以设置它。
 - **代码中看不出的值的类型。** 模板中对类型未知的值调用的方法计入 `unjudged`；Ruby 代码中的这类调用不计入，因为它们大多作用于规则不了解的值。
 - **计算得出的名字。** `render @kind`、`t("status.#{state}")`、`define_method` 和 `method_missing` 不会被追踪，使用它们的类可能整个都不检查。
 - **能否编译。** 检查在 CRuby 下运行，不编译任何东西：它只为了找出名字而追踪模型及其值的类型。Spinel 会拒绝一些 Ruby 接受的代码（[CRuby 运行发现不了的问题](testing.md#what-the-cruby-run-does-not-find)）。

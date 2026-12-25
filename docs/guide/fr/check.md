@@ -1,10 +1,10 @@
 ---
-source_sha256: 3bae77506134f560525a3782cf8459b2a59242bba7ad3bfe4c5b6f58c0dfb690
-description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
+source_sha256: 87eb144306af1084f617d5c6cc333ef7e463a2d35fe52add9ffbe659e4250643
+description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent, et avertit des requêtes lentes, des index absents et des champs de formulaire écartés : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
 
-`cybertrain check` lit le code d’une application et trouve ce qu’il nomme et qui n’existe pas&nbsp;: un partiel, un helper, une route, une action, une colonne, une méthode de modèle, une traduction. Il lui faut environ une seconde sur examples/blog et environ six pour une application de 300 contrôleurs et 3&nbsp;000 actions&nbsp;; il ne compile rien et n’exécute aucune requête de l’application, si bien qu’une personne ou un agent IA peut le lancer après chaque modification.
+`cybertrain check` lit le code d’une application et trouve ce qu’il nomme et qui n’existe pas&nbsp;: un partiel, un helper, une route, une action, une colonne, une méthode de modèle, une traduction. Il avertit aussi du code qui s’exécute sans faire ce qu’il dit, ou qui coûte trop cher&nbsp;: une requête par ligne d’une liste, un index absent, un champ de formulaire que l’action écarte. Il lui faut environ une seconde sur examples/blog et environ six pour une application de 300 contrôleurs et 3&nbsp;000 actions&nbsp;; il ne compile rien et n’exécute aucune requête de l’application, si bien qu’une personne ou un agent IA peut le lancer après chaque modification.
 
 ## Le lancer
 
@@ -12,6 +12,7 @@ description: "cybertrain check trouve en une seconde, sans compiler, les partiel
 cybertrain check                                        # pour les personnes
 cybertrain check --format=json                          # pour un programme
 cybertrain check --strict                               # un avertissement échoue aussi
+cybertrain check --enable=index-where                   # avec une règle inactive par défaut
 ```
 
 La commande n’écrit aucun fichier et n’a besoin ni de Spinel ni d’une base de données. Il lui faut un `ruby` dans le `PATH`, 3.2 ou plus récent, avec Prism, fourni avec Ruby à partir de 3.3 (`gem install prism` sur 3.2).
@@ -38,6 +39,8 @@ La ligne commence par le fichier, la ligne et la colonne, et se termine par l’
 Une **erreur** est une ligne qui échoue quand elle s’exécute, ou un texte ou une valeur à coup sûr perdus. La vérification n’en signale une que si elle a pu lire tout ce dont la ligne dépend.
 
 Un **avertissement** est la même faute là où la vérification n’est pas sûre qu’elle compte&nbsp;: par exemple dans un partiel que rien ne semble rendre, dans une méthode de contrôleur qu’aucune route n’exécute à coup sûr, dans une requête dont la colonne mal nommée n’est jamais demandée à la base de données, ou une traduction à laquelle il manque une valeur dans certaines locales seulement.
+
+D’autres règles avertissent toujours, car le code fonctionne&nbsp;: il est lent, ou une partie ne sert à rien. Le tableau les donne après les erreurs.
 
 Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unjudged`, dans le JSON.
 
@@ -68,9 +71,27 @@ Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unj
 | `gen-refused` | erreur | une déclaration que le générateur n’accepte pas |
 | `stale-lock` | erreur | `spin.lock` n’est pas ce qu’écrit `cybertrain spin lock` |
 | `stale-gen` | erreur | un fichier de `gen/` n’est pas ce qu’écrit le générateur |
+| `n-plus-one` | avertissement | une association ou une requête lue une fois pour chaque enregistrement d’une liste |
+| `index-foreign-key` | avertissement | un `belongs_to` dont la colonne n’a pas d’index |
+| `index-uniqueness` | avertissement | une validation `uniqueness` sans index unique |
+| `index-order-limit` | avertissement | les premières lignes dans l’ordre d’une colonne sans index |
+| `index-where` | avertissement, inactive | une condition sur une colonne sans index |
+| `form-field-dropped` | avertissement | un champ de formulaire que l’action destinataire ne lit ni ne permet |
+| `form-missing-scope` | avertissement | un formulaire sans le niveau de paramètres que son action exige |
+| `form-unknown-field` | avertissement | un champ pour un attribut que l’enregistrement du formulaire n’a pas |
+| `params-unassignable` | avertissement | un paramètre permis pour lequel l’enregistrement n’a pas d’attribut |
+| `params-never-sent` | avertissement, inactive | un paramètre permis qu’aucun formulaire n’envoie |
+| `validates-unknown-attribute` | avertissement | la validation de quelque chose qui n’est pas un attribut du modèle |
+| `callback-unknown-action` | avertissement | un `only:` ou un `except:` qui ne nomme aucune action du contrôleur |
+| `template-unassigned-ivar` | avertissement | une variable d’instance que rien ne donne au template |
+| `template-ignored-argument` | avertissement | une option que le helper d’un template ignore |
+| `i18n-locale-gap` | avertissement | un texte que certaines des locales disponibles n’ont pas |
+| `i18n-argument-mismatch` | avertissement | un texte dont les `%{name}` diffèrent entre les locales |
 | `unknown-rule` | erreur | un commentaire de désactivation nomme une règle qui n’existe pas |
 | `unused-disable` | avertissement | un commentaire de désactivation qui ne cache rien |
 | `disable-without-reason` | avertissement | un commentaire de désactivation sans raison |
+
+Les deux règles marquées *inactive* ne s’exécutent que si `--enable=` les nomme, séparées par des virgules&nbsp;: ce qu’elles trouvent est souvent voulu.
 
 Dans un template que rien ne semble rendre, les erreurs sur les templates, les helpers, les méthodes et les traductions deviennent des avertissements. Il en va de même pour ce que rend un contrôleur, layout déclaré compris, là où aucune action ne le fait à coup sûr. `template-syntax` reste partout une erreur&nbsp;: une version livrée analyse tous les templates au démarrage, et ne démarre pas si l’un d’eux est cassé.
 
@@ -147,7 +168,16 @@ no dictionary has the translation articles.show.mange (en, ja) [i18n-missing-key
 the translation articles.index.count needs %{number}, which the call does not give [i18n-missing-argument]
 ```
 
-Une clé qui ne manque que dans certaines locales n’est pas signalée. Un appel avec `default:` ou `locale:`, ou dont la clé est calculée, est laissé de côté.
+Un appel avec `default:` ou `locale:`, ou dont la clé est calculée, est laissé de côté.
+
+Les dictionnaires sont aussi comparés entre eux&nbsp;:
+
+```text sortie — cybertrain check
+shared.more is in en, and not in ja [i18n-locale-gap]
+shared.by takes %{user} in ja and %{name} in en [i18n-argument-mismatch]
+```
+
+Seules comptent les locales de `config.i18n_available_locales`. Une locale régionale (`pt-BR`) peut laisser à sa langue (`pt`) ce qu’elle n’a pas, une locale qui a moins de la moitié des textes est tenue pour commencée, et les noms, messages et formats pour lesquels le framework a de toute façon un texte (`activerecord`, `errors`, `number`, `date` et autres) ne sont pas comparés.
 
 ### Modèles, colonnes et requêtes
 
@@ -185,6 +215,76 @@ Un appel dans un `begin` dont le `rescue` reçoit l’erreur donne un avertissem
 
 `Article.order(:titel).count` compte sans regarder l’ordre, et `Article.where(titel: [])` ne trouve aucune ligne sans regarder la colonne. Rien ne lève d’exception&nbsp;: un nom faux dans une telle requête donne donc un avertissement, dont le message dit pourquoi rien n’échoue.
 Quand une migration que `db/schema.rb` n’a pas encore nomme la colonne manquante, le premier `fix:` est la commande `cybertrain db migrate`. Ces règles ne jugent ni les migrations ni `test/`.
+
+### Requêtes dans une boucle, et index
+
+```ruby app/controllers/articles_controller.rb
+@articles = Article.recent.limit(20).to_a
+```
+
+```erb app/views/articles/index.html.erb
+<% @articles.each do |article| %>
+  <%= article.title %> (<%= article.comments.size %>)
+<% end %>
+```
+
+```text sortie — cybertrain check
+Article#comments runs one query for each Article of the list made at app/controllers/articles_controller.rb:40, which does not load it [n-plus-one]
+ArticlesController#index reads the first rows of articles by created_at, which has no index: each time the whole table is read and sorted [index-order-limit]
+no unique index on articles keeps title unique: of two requests at once, both pass the validation [index-uniqueness]
+comments.article_id has no index: the rows of one article are found by reading the whole table [index-foreign-key]
+```
+
+`n-plus-one` se place à la lecture et nomme l’endroit où la liste est construite&nbsp;; c’est là que va la réparation, `.includes(:comments)` ([Précharger avec `includes`](associations.md#preloading-with-includes)). La règle suit la liste à travers les variables d’instance, les templates, les partiels, les composants, les helpers et les méthodes des modèles. Elle se tait quand la liste charge l’association, pour une liste dont la limite littérale est de cinq au plus ou dont elle ne peut pas lire la limite, dans un fragment en cache (`cache`), pour une liste qu’elle ne peut pas suivre, et pour une requête à côté d’une écriture dans la même boucle. `count`, `exists?` et `pluck` interrogent la base même quand l’association est chargée&nbsp;: utilisez là `size`, `empty?` ou `to_a`.
+
+Un index compte quand sa première colonne est celle qui est demandée, qu’une migration l’ait créé avec `add_index` ou en SQL. La correction est la ligne d’une nouvelle migration. `index-foreign-key` se tait sous MySQL, qui indexe lui-même les clés étrangères. Pour une table qui reste petite, dites-le dans un commentaire ([Désactiver une règle](#switching-a-rule-off)).
+
+### Formulaires et paramètres
+
+```erb app/views/articles/_form.html.erb
+<%= form_with(model: article) do |f| %>
+  <%= f.text_field :cover_filename %>
+  <%= f.text_field :subtitle %>
+<% end %>
+```
+
+```ruby app/controllers/articles_controller.rb
+def article_params
+  params.require(:article).permit(:title, :body, :email)
+end
+```
+
+```text sortie — cybertrain check
+this field sends article[cover_filename] to articles#create and articles#update, and nothing there reads it [form-field-dropped]
+Article has no attribute "subtitle": the field is always empty, and nothing reads it [form-unknown-field]
+Article has no attribute "email": what is permitted here is dropped [params-unassignable]
+```
+
+La vérification sait par `model:` ou `url:` à quelles actions un formulaire est envoyé, et suit ce qu’elles lisent&nbsp;: `permit`, `expect`, `params[:name]`, ainsi que les callbacks et les concerns exécutés avec elles. Un champ désactivé ou en lecture seule, un champ réservé à un script (`data:`) ou que le code nomme ailleurs est laissé de côté, de même qu’une action qui passe ses paramètres à quelque chose que la vérification ne peut pas suivre. Un `<input>` écrit en HTML n’est pas examiné.
+
+### Des noms sans effet
+
+```ruby app/models/article.rb
+validates :titel, presence: true
+```
+
+```ruby app/controllers/articles_controller.rb
+before_action :set_article, only: [:show, :edit, :updat]
+```
+
+```erb app/views/articles/show.html.erb
+<%= @artcle&.title %>
+<%= link_to "All", articles_path, target: "_blank" %>
+```
+
+```text sortie — cybertrain check
+Article has no attribute "titel": validates reads nil for it [validates-unknown-attribute]
+only: of before_action names updat, which is no action of ArticlesController [callback-unknown-action]
+nothing assigns @artcle for this template (ArticlesController): it is always nil [template-unassigned-ivar]
+link_to ignores target: (it takes class:, data:, data_confirm:, id:, title:) [template-ignored-argument]
+```
+
+Une validation ne lit que les colonnes et les attributs déclarés&nbsp;: celle d’une association ou d’une méthode échoue donc pour chaque enregistrement. `validates :author, presence: true` en est une, et un `belongs_to` vérifie lui-même son enregistrement. `only:` et `except:` prennent un Array de Symbols&nbsp;: `only: :show` et `only: %w[show]` sont signalés aussi, car le premier lève une exception et le second n’est égal à aucune action. Une variable d’instance est tenue pour donnée dès qu’un contrôleur qui rend le template l’affecte, dans une action, un callback ou un concern.
 
 ### Fichiers générés
 
@@ -323,10 +423,11 @@ En CI, le workflow qu’écrit `cybertrain new` lance `cybertrain check` sur cha
 
 ## Ce qu’elle ne prouve pas
 
-Une vérification sans problème signifie que les noms ci-dessus existent. Elle ne signifie pas que l’application fonctionne&nbsp;:
+Une vérification sans problème signifie que les noms ci-dessus existent et qu’aucun des avertissements n’a été trouvé. Elle ne signifie pas que l’application fonctionne&nbsp;:
 
-- **Les valeurs.** Une variable à nil, un enregistrement absent, une condition fausse. Un `@ivar` mal orthographié dans un template vaut nil lui aussi, et n’est pas signalé.
-- **Les modèles et la base de données.** Les paramètres que `permit` laisse passer ou écarte, les requêtes lentes et les index manquants&nbsp;: aucune règle ne les regarde.
+- **Les valeurs.** Une variable à nil, un enregistrement absent, une condition fausse.
+- **La vitesse.** Les règles sur les requêtes et les index voient ce que le code montre, pas le nombre de lignes d’une table ni ce que la base en fait. Une liste ou un formulaire qu’elles ne peuvent pas suivre est passé.
+- **Qui peut envoyer quoi.** Qu’un paramètre soit permis et enregistré ne dit pas que cet utilisateur devrait pouvoir le fixer.
 - **Le type d’une valeur, là où le code ne le montre pas.** Une méthode appelée dans un template sur une valeur de type inconnu compte dans `unjudged`&nbsp;; en Ruby, un tel appel n’est pas compté, car la plupart portent sur des valeurs que les règles ne connaissent pas.
 - **Les noms calculés.** `render @kind`, `t("status.#{state}")`, `define_method` et `method_missing` ne sont pas suivis, et une classe qui s’en sert peut être laissée de côté tout entière.
 - **La compilation.** La vérification s’exécute sous CRuby et ne compile rien&nbsp;: elle ne suit les types que des modèles et de leurs valeurs, pour trouver des noms. Spinel refuse du code que Ruby accepte ([Ce que l’exécution sous CRuby ne trouve pas](testing.md#what-the-cruby-run-does-not-find)).
