@@ -1,10 +1,10 @@
 ---
-source_sha256: 4fef41384cdd1f7be049fb44bbe069ab34a6bc4f07d9f1a8faa574429ca73803
+source_sha256: 3bae77506134f560525a3782cf8459b2a59242bba7ad3bfe4c5b6f58c0dfb690
 description: "cybertrain check 不用编译，约一秒就能找出不存在的局部模板、辅助方法、路由、动作、列、方法和翻译：全部规则、供程序或 AI 代理据以修复的 JSON，以及它不能证明什么。"
 ---
 # 检查应用
 
-`cybertrain check` 读取应用的代码，找出写了名字却不存在的东西：局部模板、辅助方法、路由、动作、列、模型的方法、翻译。在 examples/blog 上大约需要一秒，它不编译任何东西，也不执行应用的任何请求，所以人和 AI 代理都可以在每次编辑之后运行它。
+`cybertrain check` 读取应用的代码，找出写了名字却不存在的东西：局部模板、辅助方法、路由、动作、列、模型的方法、翻译。在 examples/blog 上大约需要一秒，在有 300 个控制器、3,000 个动作的应用上大约六秒；它不编译任何东西，也不执行应用的任何请求，所以人和 AI 代理都可以在每次编辑之后运行它。
 
 ## 运行
 
@@ -37,7 +37,7 @@ app/views/articles/show.html.erb:34:15: error: no partial "comments/from": app/v
 
 **错误**是一执行就会失败的代码行，或者肯定会丢失的文本或值。只有当这一行所依赖的一切都能读到时，检查才会报告错误。
 
-**警告**是同样的失误，但检查不能确定它有实际影响：例如它位于一个似乎没有任何地方渲染的局部模板中，位于没有任何路由确定会执行的控制器方法中，或者某个翻译只在部分语言区域里缺少一个值。
+**警告**是同样的失误，但检查不能确定它有实际影响：例如它位于一个似乎没有任何地方渲染的局部模板中，位于没有任何路由确定会执行的控制器方法中，查询里写错了列名但并不向数据库询问该列，或者某个翻译只在部分语言区域里缺少一个值。
 
 无法判断时，它什么也不说，只把这个位置计入 JSON 中的 `unjudged`。
 
@@ -179,10 +179,11 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `model-unassignable-key` 虽然不会抛出异常，仍然是错误：记录会丢弃这个键，值永远不会保存。请像修正拼错的列名那样修正它。
 
-为了知道 `@article` 是什么，检查会追踪给它赋值的代码：模型的类、记录、关系、记录的 Array、String、Time。只有读到了给出这个值的每一处，而且它在那里可能属于的类都没有这个名字时，才会报告。所以，对于看不到调用者的方法参数、由读不到的方法赋值的变量，以及被 `method_missing`、`class_eval` 或未知的 `include` 打开的类，它什么也不说。值可能为 nil 也不会报告。
+为了知道 `@article` 是什么，检查会追踪给它赋值的代码：模型的类、记录、关系、记录的 Array、String、Time。只有读到了给出这个值的每一处，而且它在那里可能属于的类都没有这个名字时，才会报告。所以，对于看不到调用者的方法参数、由读不到的方法赋值的变量、可能被无法追踪的代码改动的 Array、定义了两次的方法，以及被 `method_missing`、`class_eval` 或未知的 `include` 打开的类，它什么也不说。值可能为 nil 也不会报告。
 
-如果调用所在的 `begin` 有 `rescue` 接住这个错误，就是警告；按名字接住 `NoMethodError` 或 `ArgumentError` 的则不检查。应用用 `respond_to?` 询问过的方法也不检查。
+如果调用所在的 `begin` 有 `rescue` 接住这个错误，就是警告；按名字接住 `NoMethodError` 或 `ArgumentError` 的则不检查。应用在任何地方用 `respond_to?`、`defined?` 或 `column_names.include?` 等询问过的名字也不检查。
 
+`Article.order(:titel).count` 计数时不看排序，`Article.where(titel: [])` 不看列就匹配不到任何行。两者都不会抛出异常，所以这类查询里写错的名字只是警告，消息会说明为什么不会失败。
 如果 `db/schema.rb` 还没有的某个迁移提到了缺少的列，第一条 `fix:` 就是命令 `cybertrain db migrate`。这些规则不检查迁移和 `test/`。
 
 ### 生成的文件
@@ -279,7 +280,7 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 一个发现的各个 `fixes` 是互相替代的，只应用其中一个：
 
-1. 带 `edits` 的修复可以原样应用；只有在相近的名字仅有一个时才会给出。同一文件中有多处时，从最后一处往前应用，这样前面的位置保持正确。
+1. 带 `edits` 的修复可以原样应用；只有在相近的名字仅有一个、并且调用它的值只有一种类型时才会给出。同一文件中有多处时，从最后一处往前应用，这样前面的位置保持正确。
 2. 带 `command` 的修复在应用目录中运行。对 `stale-gen` 来说是 `cybertrain gen`，不管还有什么其他发现，它都会重新写出 `gen/`；只有 `gen-refused` 会使它停下，所以请先修复它。
 3. 两者都没有的修复是一条说明：阅读 `description`，然后编写代码。
 4. 再次运行检查，直到 `status` 为 `passed`。

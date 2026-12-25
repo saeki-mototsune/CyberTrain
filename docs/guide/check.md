@@ -3,7 +3,7 @@ description: "cybertrain check finds missing partials, helpers, routes, actions,
 ---
 # Checking an application
 
-`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It takes about a second on examples/blog, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
+`cybertrain check` reads an application's code and finds what it names and does not have: a partial, a helper, a route, an action, a column, a method of a model, a translation. It takes about a second on examples/blog and about six on an application of 300 controllers and 3,000 actions, compiles nothing and runs none of the application's requests, so a person or an AI agent can run it after every edit.
 
 ## Running it
 
@@ -36,7 +36,7 @@ The line starts with the file, the line and the column, and ends with the rule's
 
 An **error** is a line that fails when it runs, or a text or a value that is certain to be lost. The check reports one only when it could read everything the line depends on.
 
-A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, in a method of a controller that no route is certain to run, or a translation that lacks a value in one of the locales only.
+A **warning** is the same mistake where the check cannot be sure that it matters: for example in a partial that nothing seems to render, in a method of a controller that no route is certain to run, a misspelled column in a query that never asks the database for it, or a translation that lacks a value in one of the locales only.
 
 Where it cannot tell, it says nothing, and counts the place as `unjudged` in the JSON.
 
@@ -178,10 +178,11 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `model-unassignable-key` is an error although nothing raises: the record drops the key, and the value is never stored. Fix it as you would a misspelled column.
 
-To know what `@article` is, the check follows the code that sets it: a model's class, a record, a relation, an Array of records, a String, a Time. It reports a name only when it could read every place that gives the value, and none of the classes it may have there has the name. So it says nothing about a method's parameter whose callers it cannot see, about a variable that an unread method sets, or about a class that `method_missing`, `class_eval` or an unknown `include` opens. That a value may be nil is not reported.
+To know what `@article` is, the check follows the code that sets it: a model's class, a record, a relation, an Array of records, a String, a Time. It reports a name only when it could read every place that gives the value, and none of the classes it may have there has the name. So it says nothing about a method's parameter whose callers it cannot see, about a variable that an unread method sets, about an Array that code it cannot follow may change, about a method that is defined twice, or about a class that `method_missing`, `class_eval` or an unknown `include` opens. That a value may be nil is not reported.
 
-A call in a `begin` whose `rescue` takes the error is a warning, and one that rescues `NoMethodError` or `ArgumentError` by name is left alone. So is a method the application asks for with `respond_to?`.
+A call in a `begin` whose `rescue` takes the error is a warning, and one that rescues `NoMethodError` or `ArgumentError` by name is left alone. So is a name the application asks for anywhere, as with `respond_to?`, `defined?` or `column_names.include?`.
 
+`Article.order(:titel).count` counts without looking at the order, and `Article.where(titel: [])` matches no row without looking at the column. Nothing raises there, so a name that is wrong in such a query is a warning, and the message says why nothing fails.
 When a migration that `db/schema.rb` does not have yet names the missing column, the first `fix:` is the command `cybertrain db migrate`. Migrations and `test/` are not judged by these rules.
 
 ### Generated files
@@ -278,7 +279,7 @@ A fix has a `description`, a `command` to run or null, and `edits`, which may be
 
 The `fixes` of a finding are alternatives, so apply one:
 
-1. A fix with `edits` can be applied as it is. The check gives them only when one name alone is close. With several in one file, work from the last place to the first, so that the earlier places stay right.
+1. A fix with `edits` can be applied as it is. The check gives them only when one name alone is close, and the value the name is called on is of one kind. With several in one file, work from the last place to the first, so that the earlier places stay right.
 2. A fix with a `command` is run in the application's directory. For `stale-gen` it is `cybertrain gen`, which writes `gen/` again whatever the other findings are; only `gen-refused` stops it, so repair that first.
 3. A fix with neither is an instruction: read the `description` and write the code.
 4. Run the check again, until `status` is `passed`.

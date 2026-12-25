@@ -1,10 +1,10 @@
 ---
-source_sha256: 4fef41384cdd1f7be049fb44bbe069ab34a6bc4f07d9f1a8faa574429ca73803
+source_sha256: 3bae77506134f560525a3782cf8459b2a59242bba7ad3bfe4c5b6f58c0dfb690
 description: "cybertrain check trouve en une seconde, sans compiler, les partiels, helpers, routes, actions, colonnes, méthodes et traductions qui manquent : toutes les règles, le JSON à partir duquel un programme ou un agent IA répare, et ce que la vérification ne prouve pas."
 ---
 # Vérifier une application
 
-`cybertrain check` lit le code d’une application et trouve ce qu’il nomme et qui n’existe pas&nbsp;: un partiel, un helper, une route, une action, une colonne, une méthode de modèle, une traduction. Il lui faut environ une seconde sur examples/blog&nbsp;; il ne compile rien et n’exécute aucune requête de l’application, si bien qu’une personne ou un agent IA peut le lancer après chaque modification.
+`cybertrain check` lit le code d’une application et trouve ce qu’il nomme et qui n’existe pas&nbsp;: un partiel, un helper, une route, une action, une colonne, une méthode de modèle, une traduction. Il lui faut environ une seconde sur examples/blog et environ six pour une application de 300 contrôleurs et 3&nbsp;000 actions&nbsp;; il ne compile rien et n’exécute aucune requête de l’application, si bien qu’une personne ou un agent IA peut le lancer après chaque modification.
 
 ## Le lancer
 
@@ -37,7 +37,7 @@ La ligne commence par le fichier, la ligne et la colonne, et se termine par l’
 
 Une **erreur** est une ligne qui échoue quand elle s’exécute, ou un texte ou une valeur à coup sûr perdus. La vérification n’en signale une que si elle a pu lire tout ce dont la ligne dépend.
 
-Un **avertissement** est la même faute là où la vérification n’est pas sûre qu’elle compte&nbsp;: par exemple dans un partiel que rien ne semble rendre, dans une méthode de contrôleur qu’aucune route n’exécute à coup sûr, ou une traduction à laquelle il manque une valeur dans certaines locales seulement.
+Un **avertissement** est la même faute là où la vérification n’est pas sûre qu’elle compte&nbsp;: par exemple dans un partiel que rien ne semble rendre, dans une méthode de contrôleur qu’aucune route n’exécute à coup sûr, dans une requête dont la colonne mal nommée n’est jamais demandée à la base de données, ou une traduction à laquelle il manque une valeur dans certaines locales seulement.
 
 Là où elle ne peut pas juger, elle ne dit rien et compte l’endroit dans `unjudged`, dans le JSON.
 
@@ -179,10 +179,11 @@ each loops over an Array or a Hash, not a relation of Article [template-unknown-
 
 `model-unassignable-key` est une erreur bien que rien ne lève d’exception&nbsp;: l’enregistrement écarte la clé, et la valeur n’est jamais enregistrée. Corrigez-la comme une colonne mal orthographiée.
 
-Pour savoir ce qu’est `@article`, la vérification suit le code qui l’affecte&nbsp;: la classe d’un modèle, un enregistrement, une relation, un Array d’enregistrements, une String, un Time. Elle ne signale un nom que si elle a pu lire tous les endroits qui donnent la valeur, et si aucune des classes possibles à cet endroit n’a ce nom. Elle ne dit donc rien du paramètre d’une méthode dont elle ne voit pas les appelants, d’une variable qu’affecte une méthode non lue, ni d’une classe ouverte par `method_missing`, `class_eval` ou un `include` inconnu. Qu’une valeur puisse être nil n’est pas signalé.
+Pour savoir ce qu’est `@article`, la vérification suit le code qui l’affecte&nbsp;: la classe d’un modèle, un enregistrement, une relation, un Array d’enregistrements, une String, un Time. Elle ne signale un nom que si elle a pu lire tous les endroits qui donnent la valeur, et si aucune des classes possibles à cet endroit n’a ce nom. Elle ne dit donc rien du paramètre d’une méthode dont elle ne voit pas les appelants, d’une variable qu’affecte une méthode non lue, d’un Array que du code impossible à suivre peut modifier, d’une méthode définie deux fois, ni d’une classe ouverte par `method_missing`, `class_eval` ou un `include` inconnu. Qu’une valeur puisse être nil n’est pas signalé.
 
-Un appel dans un `begin` dont le `rescue` reçoit l’erreur donne un avertissement, et celui qui y intercepte `NoMethodError` ou `ArgumentError` par son nom est laissé de côté. Il en va de même d’une méthode que l’application demande avec `respond_to?`.
+Un appel dans un `begin` dont le `rescue` reçoit l’erreur donne un avertissement, et celui qui y intercepte `NoMethodError` ou `ArgumentError` par son nom est laissé de côté. Il en va de même d’un nom dont l’application demande quelque part s’il existe, avec `respond_to?`, `defined?` ou `column_names.include?`.
 
+`Article.order(:titel).count` compte sans regarder l’ordre, et `Article.where(titel: [])` ne trouve aucune ligne sans regarder la colonne. Rien ne lève d’exception&nbsp;: un nom faux dans une telle requête donne donc un avertissement, dont le message dit pourquoi rien n’échoue.
 Quand une migration que `db/schema.rb` n’a pas encore nomme la colonne manquante, le premier `fix:` est la commande `cybertrain db migrate`. Ces règles ne jugent ni les migrations ni `test/`.
 
 ### Fichiers générés
@@ -279,7 +280,7 @@ Une réparation a une `description`, une `command` à lancer ou null, et des `ed
 
 Les `fixes` d’un problème sont des solutions au choix, appliquez-en une&nbsp;:
 
-1. Une réparation avec des `edits` s’applique telle quelle. La vérification n’en donne que si un seul nom est proche. S’il y en a plusieurs dans un fichier, allez du dernier endroit au premier, pour que les précédents restent justes.
+1. Une réparation avec des `edits` s’applique telle quelle. La vérification n’en donne que si un seul nom est proche et si la valeur sur laquelle il est appelé est d’une seule sorte. S’il y en a plusieurs dans un fichier, allez du dernier endroit au premier, pour que les précédents restent justes.
 2. Une réparation avec une `command` se lance dans le répertoire de l’application. Pour `stale-gen`, c’est `cybertrain gen`, qui réécrit `gen/` quels que soient les autres problèmes&nbsp;; seul `gen-refused` l’arrête, donc réparez-le d’abord.
 3. Une réparation sans l’un ni l’autre est une consigne&nbsp;: lisez la `description` et écrivez le code.
 4. Relancez la vérification, jusqu’à ce que `status` soit `passed`.
