@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: 260f26d084243be4ba4838807219980e005dde11e432434d9e311724208e5c30
+source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
 ---
 # Конфигурация
 
@@ -36,7 +36,7 @@ end
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`; `1` или `true` делает `request.client_ip` (то, что засчитывает `rate_limit`) последним адресом `X-Forwarded-For` соединения с loopback — для обратного прокси на том же хосте (см. [Ограничение частоты запросов](requests.md#rate-limiting-and-the-client-address)); сокращение для `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`; разделённые запятыми адреса IPv4/IPv6 или CIDR (`172.16.0.0/12,10.0.0.0/8`), для соединений с которых `request.client_ip` берётся из последнего адреса `X-Forwarded-For`, — для прокси, доступного по сети, например kamal-proxy в его контейнере; неверная запись останавливает сервер при запуске |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`: наибольшая страница, которую выдаёт `params.page_number` и принимает `Relation#page` (см. [Постраничный вывод](models.md#pagination)); значение, не являющееся числом не более чем из 18 цифр, или меньше 1 заменяется значением по умолчанию |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`; разделённые запятыми имена заменяют список. Значение параметра, имя которого содержит одно из них (без учёта регистра ASCII: `password` совпадает и с `user[password]`), записывается как `[FILTERED]` в лог запросов и на страницу ошибок режима разработки; `[]` в `config/app.rb` это отключает |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`; разделённые запятыми имена заменяют список. Значение параметра, имя которого содержит одно из них (без учёта регистра ASCII: `password` совпадает и с `user[password]`), записывается как `[FILTERED]` в лог запросов и на страницу ошибок режима разработки; `[]` в `config/app.rb` это отключает |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`: наименее важный записываемый уровень, `debug`, `info`, `warn`, `error`, `fatal` или `none` (в любом регистре; `none` выключает журнал запросов, но строки ошибок пишет); любое другое значение останавливает загрузку (см. [Журнал](logs-and-errors.md#logs)). `cybertrain test` использует `:none`, если `config/app.rb` не задаёт его |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`; `json` пишет по одному объекту JSON на строку, для сборщика логов; любое другое значение останавливает загрузку. `cybertrain test` оставляет текстовые строки, если `config/app.rb` не задаёт формат, что бы ни говорила переменная |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`: ничего не отправляется. DSN сборщика, который принимает протокол конвертов (GlitchTip или сервис, совместимый с Sentry), отправляет туда каждый отчёт об ошибке (см. [Отчёты об ошибках](logs-and-errors.md#error-reporting)); нужен `require "cybertrain/telemetry"` (или `require "cybertrain"`) в `bin/<app>.rb`, иначе загрузка отказывает. Нечитаемый DSN останавливает загрузку, называя неверную часть и никогда ключ. `cybertrain test` опустошает его, если `config/app.rb` его не присваивает |
@@ -191,7 +191,9 @@ avif, шрифты, wasm, pdf, аудио и видео, json, csv, xml), а в�
 появляется в логе запросов фреймворка и на странице ошибок режима разработки.
 Заменяются только значения: остальная часть строки запроса пишется в лог как
 отправлена (управляющие символы экранируются). Список сопоставляется по
-подстроке без учёта регистра; расширьте его в `config/app.rb`
+подстроке без учёта регистра; `^` и `$` привязывают имя к началу и к концу,
+поэтому стандартное `^code$` (код, который возвращает провайдер OAuth)
+фильтрует `code`, но не `postal_code`. Расширьте его в `config/app.rb`
 (`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`) или замените
 через `CYBERTRAIN_FILTER_PARAMETERS`. Значения, которые действие пишет в лог
 само, не фильтруются; там спрашивайте `Cybertrain::ParameterFilter.filter?(name)`

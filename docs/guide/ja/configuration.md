@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: 260f26d084243be4ba4838807219980e005dde11e432434d9e311724208e5c30
+source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
 ---
 # 設定
 
@@ -36,7 +36,7 @@ end
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`。`1` または `true` にすると、同じホスト上のリバースプロキシのために、ループバックからの接続の `request.client_ip`（`rate_limit` が数えるもの）を `X-Forwarded-For` の最後のアドレスにする（[レート制限](requests.md#rate-limiting-and-the-client-address)を参照）。`CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` の省略形 |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`。カンマ区切りの IPv4/IPv6 アドレスまたは CIDR（`172.16.0.0/12,10.0.0.0/8`）で、そこからの接続では `request.client_ip` を `X-Forwarded-For` の最後のアドレスから取る。コンテナー内の kamal-proxy のように、ネットワーク越しに到達するプロキシ向け。不正なエントリーがあるとサーバーは起動時に停止する |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`：`params.page_number` が返し、`Relation#page` が受け付ける最大のページ（[ページネーション](models.md#pagination)を参照）。最大 18 桁の数値でない値や、1 未満の値はデフォルトになる |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`。カンマ区切りの名前でリストを置き換える。名前にこれらのいずれかを含むパラメーター（ASCII の大文字小文字を区別しない：`password` は `user[password]` にも一致する）は、リクエストログと開発環境のエラーページで値が `[FILTERED]` と書かれる。`config/app.rb` で `[]` にすると無効になる |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`。カンマ区切りの名前でリストを置き換える。名前にこれらのいずれかを含むパラメーター（ASCII の大文字小文字を区別しない：`password` は `user[password]` にも一致する）は、リクエストログと開発環境のエラーページで値が `[FILTERED]` と書かれる。`config/app.rb` で `[]` にすると無効になる |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`：書き出す最も低いレベル。`debug`、`info`、`warn`、`error`、`fatal`、`none`（大文字小文字は問わない。`none` はリクエストログを止め、エラーの行は書く）。それ以外では起動が止まる（[ログ](logs-and-errors.md#logs)を参照）。`cybertrain test` は、`config/app.rb` が設定しない限り `:none` を使う |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`。`json` はログ収集ツール向けに 1 行 1 つの JSON オブジェクトを書く。それ以外では起動が止まる。`cybertrain test` は、変数にかかわらず、`config/app.rb` が設定しない限りテキストの行のまま |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`：何も送らない。エンベロープのプロトコルを受け付けるコレクター（GlitchTip や Sentry 互換のサービス）の DSN にすると、各エラー報告をそこに送る（[エラー報告](logs-and-errors.md#error-reporting)を参照）。`bin/<app>.rb` に `require "cybertrain/telemetry"`（または `require "cybertrain"`）が必要で、ないと起動を拒む。読めないものでは起動が止まり、どの部分かを示すがキーは示さない。`cybertrain test` は、`config/app.rb` が代入しない限り空にする |
@@ -118,7 +118,7 @@ end
 
 **Content Security Policy：** Rails と同じく既定では無効で、`cybertrain new` は下のブロックをコメントアウトして `config/app.rb` に書きます。`c.content_security_policy do |p| ... end` がポリシーを宣言し（ディレクティブごとのメソッドで `p.script_src :self, "https://cdn.jsdelivr.net"`。二度目の呼び出しは同じポリシーに足します）、`c.content_security_policy_nonce_directives`（`[]`）がリクエストの nonce を付けるディレクティブを挙げ（ディレクティブでない名前なら起動が止まります）、`c.content_security_policy_report_only`（`false`）はヘッダーを `Content-Security-Policy-Report-Only` として送ります。コントローラーは `content_security_policy do |p|` で自分のコピーを宣言します。[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)を参照してください。
 
-**フィルターされるパラメーター：** リクエストログの `Started GET "/login?..."` の行と開発環境のエラーページ（そのリクエスト行と、params や JSON ボディのダンプ）は、Rails の `filter_parameters` と同じく、`config.filter_parameters` に名前のあるすべてのパラメーターの値を `[FILTERED]` と表示します。そのため、URL 内の `?token=` や、失敗したフォームに送信されたパスワードが、フレームワークのリクエストログや開発環境のエラーページに現れることはありません。置き換えられるのは値だけです：クエリ文字列の残りは送られたままログに記録されます（制御文字はエスケープされます）。リストは大文字小文字を区別せず、部分文字列で照合します。`config/app.rb` で拡張する（`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`）か、`CYBERTRAIN_FILTER_PARAMETERS` で置き換えてください。アクションが自分でログに出す値はフィルターされません。そこでは `Cybertrain::ParameterFilter.filter?(name)` や `ParameterFilter.filter_query(text)` に問い合わせてください。
+**フィルターされるパラメーター：** リクエストログの `Started GET "/login?..."` の行と開発環境のエラーページ（そのリクエスト行と、params や JSON ボディのダンプ）は、Rails の `filter_parameters` と同じく、`config.filter_parameters` に名前のあるすべてのパラメーターの値を `[FILTERED]` と表示します。そのため、URL 内の `?token=` や、失敗したフォームに送信されたパスワードが、フレームワークのリクエストログや開発環境のエラーページに現れることはありません。置き換えられるのは値だけです：クエリ文字列の残りは送られたままログに記録されます（制御文字はエスケープされます）。リストは大文字小文字を区別せず、部分文字列で照合します。`^` と `$` は名前の先頭と末尾に固定するので、デフォルトの `^code$`（OAuth のプロバイダーが返すコード）は `code` をフィルターし、`postal_code` はしません。`config/app.rb` で拡張する（`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`）か、`CYBERTRAIN_FILTER_PARAMETERS` で置き換えてください。アクションが自分でログに出す値はフィルターされません。そこでは `Cybertrain::ParameterFilter.filter?(name)` や `ParameterFilter.filter_query(text)` に問い合わせてください。
 
 **フィルターされるパス：** パスそのものに含まれる秘密（`/results/<token>` のような共有リンクのトークン）には、フィルターの手がかりになるパラメーター名がありません。そこで、その直前のプレフィックスを列挙します：`c.filter_path_prefixes = ["/results/"]` とすると、フレームワークがリクエストのパスを書き出すすべての場所（リクエストログの `Started` の行、`Blocked host` の行、エラーレポートのリクエスト、開発環境のエラーページ）で、`/results/` の次のセグメント全体が `[FILTERED]` と書かれます。プレフィックスは送られたままのパスと先頭のバイトから照合され、`/` で始まって `/` で終わり、`/` だけであってはなりません。そうでなければ起動に失敗します。リストはデフォルトでは空です。フレームワーク自身の署名付きトークン（パスワード再設定リンクのもの）は、これがなくてもその形で伏せられます。前段のリバースプロキシは独自のログを残します。そちらでもパスを伏せてください。
 

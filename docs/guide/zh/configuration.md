@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: 260f26d084243be4ba4838807219980e005dde11e432434d9e311724208e5c30
+source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
 ---
 # 配置
 
@@ -36,7 +36,7 @@ end
 | `CYBERTRAIN_TRUSTED_PROXY` | `trusted_proxy` | `false`；`1` 或 `true` 会让来自环回地址的连接的 `request.client_ip`（`rate_limit` 所计数的对象）取 `X-Forwarded-For` 中的最后一个地址，用于同一主机上的反向代理（参见[限流](requests.md#rate-limiting-and-the-client-address)）；是 `CYBERTRAIN_TRUSTED_PROXIES=127.0.0.0/8,::1` 的简写 |
 | `CYBERTRAIN_TRUSTED_PROXIES` | `trusted_proxies` | `[]`；以逗号分隔的 IPv4/IPv6 地址或 CIDR（`172.16.0.0/12,10.0.0.0/8`），来自这些地址的连接的 `request.client_ip` 取自 `X-Forwarded-For` 中的最后一个地址，用于通过网络访问的代理，例如运行在自己容器中的 kamal-proxy；无效的条目会让服务器在启动时停止 |
 | `CYBERTRAIN_MAX_PAGE` | `max_page` | `10000`：`params.page_number` 给出、`Relation#page` 接受的最大页码（参见[分页](models.md#pagination)）；不是最多 18 位的数字或小于 1 的值按默认值处理 |
-| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization"]`；以逗号分隔的名称会替换这个列表。名称中包含其中任一项的参数（按 ASCII 不区分大小写：`password` 也匹配 `user[password]`），其值在请求日志和开发时的错误页面上会写成 `[FILTERED]`；在 `config/app.rb` 中设为 `[]` 可关闭此功能 |
+| `CYBERTRAIN_FILTER_PARAMETERS` | `filter_parameters` | `["password", "password_confirmation", "token", "secret", "secret_key_base", "session_key", "api_key", "authorization", "^code$"]`；以逗号分隔的名称会替换这个列表。名称中包含其中任一项的参数（按 ASCII 不区分大小写：`password` 也匹配 `user[password]`），其值在请求日志和开发时的错误页面上会写成 `[FILTERED]`；在 `config/app.rb` 中设为 `[]` 可关闭此功能 |
 | `CYBERTRAIN_LOG_LEVEL` | `log_level` | `:info`：写出的最低级别，`debug`、`info`、`warn`、`error`、`fatal` 或 `none`（不区分大小写；`none` 关闭请求日志，但仍写错误行）；其他值会让启动停止（见[日志](logs-and-errors.md#logs)）。除非 `config/app.rb` 设置了它，`cybertrain test` 使用 `:none` |
 | `CYBERTRAIN_LOG_FORMAT` | `log_format` | `:text`；`json` 为日志收集器每行写一个 JSON 对象；其他值会让启动停止。除非 `config/app.rb` 设置了它，`cybertrain test` 不论变量是什么都保持文本行 |
 | `CYBERTRAIN_TELEMETRY_DSN` | `telemetry_dsn` | `""`：什么都不发送。设为接受 envelope 协议的收集器（GlitchTip，或与 Sentry 兼容的服务）的 DSN，就把每个错误报告发到那里（见[错误报告](logs-and-errors.md#error-reporting)）；它需要 `bin/<app>.rb` 中有 `require "cybertrain/telemetry"`（或 `require "cybertrain"`），否则拒绝启动。无法解析的 DSN 会让启动停止，指出出错的部分，但从不显示密钥。除非 `config/app.rb` 赋了值，`cybertrain test` 会把它清空 |
@@ -118,7 +118,7 @@ end
 
 **Content Security Policy**：与 Rails 一样默认关闭；`cybertrain new` 会在 `config/app.rb` 中以注释形式写出下面的块。`c.content_security_policy do |p| ... end` 声明策略（每个指令一个方法，`p.script_src :self, "https://cdn.jsdelivr.net"`；第二次调用会补充同一个策略），`c.content_security_policy_nonce_directives`（`[]`）列出接收请求 nonce 的指令（不是指令的名称会让启动停止），`c.content_security_policy_report_only`（`false`）把响应头作为 `Content-Security-Policy-Report-Only` 发送。控制器用 `content_security_policy do |p|` 声明自己的副本；参见[Content Security Policy](requests.md#content-security-policy-force_ssl-and-hosts)。
 
-**过滤的参数**：请求日志中的 `Started GET "/login?..."` 行和开发时的错误页面（其中的请求行，以及它转储的 params 和 JSON 请求体）会把 `config.filter_parameters` 中所列名称的每个参数的值显示为 `[FILTERED]`，与 Rails 的 `filter_parameters` 一样，所以 URL 中的 `?token=` 或提交到失败表单的密码不会出现在框架的请求日志或开发时的错误页面上。只替换值：查询字符串的其余部分按发送时的原样记录（控制字符会被转义）。该列表按子串、不区分大小写地匹配；可以在 `config/app.rb` 中扩展它（`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`），或用 `CYBERTRAIN_FILTER_PARAMETERS` 替换它。动作自己写入日志的值不会被过滤；在那里请调用 `Cybertrain::ParameterFilter.filter?(name)` 或 `ParameterFilter.filter_query(text)`。
+**过滤的参数**：请求日志中的 `Started GET "/login?..."` 行和开发时的错误页面（其中的请求行，以及它转储的 params 和 JSON 请求体）会把 `config.filter_parameters` 中所列名称的每个参数的值显示为 `[FILTERED]`，与 Rails 的 `filter_parameters` 一样，所以 URL 中的 `?token=` 或提交到失败表单的密码不会出现在框架的请求日志或开发时的错误页面上。只替换值：查询字符串的其余部分按发送时的原样记录（控制字符会被转义）。该列表按子串、不区分大小写地匹配；`^` 和 `$` 把名称固定在开头和结尾，所以默认的 `^code$`（OAuth 提供方送回的代码）会过滤 `code`，而不过滤 `postal_code`；可以在 `config/app.rb` 中扩展它（`c.filter_parameters = c.filter_parameters + ["otp", "ssn"]`），或用 `CYBERTRAIN_FILTER_PARAMETERS` 替换它。动作自己写入日志的值不会被过滤；在那里请调用 `Cybertrain::ParameterFilter.filter?(name)` 或 `ParameterFilter.filter_query(text)`。
 
 **过滤的路径**：路径本身中的秘密（`/results/<token>` 中分享链接的令牌）没有可供过滤的参数名，所以要列出它前面的前缀：设置 `c.filter_path_prefixes = ["/results/"]` 之后，凡是框架写出请求路径的地方（请求日志的 `Started` 行、`Blocked host` 行、错误报告中的请求，以及开发时的错误页面），`/results/` 之后的整个路径段都写成 `[FILTERED]`。前缀与发送时的路径从第一个字节开始比较，必须以 `/` 开头和结尾，且不能只是 `/`，否则启动失败。该列表默认为空；框架自己的签名令牌（密码重置链接中的）不需要它，会按其形状被遮盖。前面的反向代理有它自己的日志：在那里也要遮盖路径。
 
