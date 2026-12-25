@@ -1,6 +1,6 @@
 ---
 description: "Представления CyberTrain в стиле ERB — не Ruby: они интерпретируются во время работы. Хелперы, компоненты, построитель форм и что доступно шаблону."
-source_sha256: f1fc4903abc04d450a2df7350ad09d30dd1dbeaa9e844cbbb3bc20cc2e87caaa
+source_sha256: 9e6aa7bbc42756d4f646e7b54ac838e68584d2655b2bc6381b312791fb3b73b9
 ---
 # Справочник по языку шаблонов Cybertrain
 
@@ -271,7 +271,7 @@ method arg1, key: value  # тот же вызов без скобок («ком�
 
 | Хелпер | Сигнатура | Примечания / пример |
 | --- | --- | --- |
-| `link_to` | `link_to(text, href, class:, id:, data_confirm:, data: {})` | `text` экранируется, если это ещё не `SafeString`; **нет `method:`** — возбуждает ошибку, предлагая использовать `button_to` (никакой имитации ссылок DELETE через rails-ujs/turbo); `link_to`, `button_to` и `form_with` выводят только ключевые аргументы своей сигнатуры, а другие (`title:`, `target:`) отбрасывают без ошибки |
+| `link_to` | `link_to(text, href, class:, id:, title:, data_confirm:, data: {})` | `text` экранируется, если это ещё не `SafeString`; **нет `method:`** — возбуждает ошибку, предлагая использовать `button_to` (никакой имитации ссылок DELETE через rails-ujs/turbo); `link_to`, `button_to` и `form_with` выводят только ключевые аргументы своей сигнатуры, а другие (`target:`, `rel:`) отбрасывают без ошибки |
 | `button_to` | `button_to(text, action, method: :post, class:, data: {})` | `<form class="button_to">` с одной кнопкой; скрытый `_method` для любого глагола, кроме `get`/`post`, плюс поле CSRF, когда есть сессия |
 | `form_with` | `form_with(model:, url:, scope:, method:, class:, data:, multipart:, local:) do \|f\| ... end` | нужен блок; новая `model:` → маршрут коллекции + POST, сохранённая → маршрут элемента + PATCH; `[parent, child]` для вложенного маршрута, `[:admin, @article]` для маршрута в пространстве имён; `url:`/`method:` переопределяют выведенные действие/глагол; `scope: :q` называет поля `q[term]` (с `model:` заменяет префикс модели); `data: { turbo_frame: "f" }` пишет атрибуты `data-`; `local:` принимается и ничего не меняет; `multipart: true` добавляет `enctype="multipart/form-data"` (обязательно для `f.file_field`; никогда не угадывается по блоку и возбуждает `ArgumentError` на GET-форме) |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`; `option_tags`, не являющийся `SafeString`, экранируется; `multiple: true` называет его `order[]`; остальные именованные аргументы — атрибуты |

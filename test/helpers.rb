@@ -122,6 +122,8 @@ test "link_to escapes its text and its href" do
   assert_equal "<a href=\"/x?a=1&amp;b=&quot;2&quot;\">Tom &amp; &lt;Jerry&gt;</a>", render_inline("<%= link_to 'Tom & <Jerry>', '/x?a=1&b=\"2\"' %>")
   assert_equal "<a href=\"/posts/7\" class=\"btn\">Hello &lt;World&gt;</a>", render_inline("<%= link_to post.title, post_path(post), class: 'btn' %>")
   assert_equal "<a href=\"/posts/7\"><b>raw</b></a>", render_inline("<%= link_to raw('<b>raw</b>'), post %>")
+  assert_equal "<a href=\"/posts\" id=\"all\" title=\"Every &lt;post&gt;\">All</a>", render_inline("<%= link_to 'All', posts_path, id: 'all', title: 'Every <post>' %>")
+  assert_equal "<a href=\"/posts\">All</a>", render_inline("<%= link_to 'All', posts_path, title: nil %>")
   assert_equal "<a href=\"/posts\" data-confirm=\"Sure?\">All</a>", render_inline("<%= link_to 'All', posts_path, data_confirm: 'Sure?' %>")
   assert_equal "<a href=\"/posts\" data-turbo-confirm=\"Really?\">All</a>", render_inline("<%= link_to 'All', posts_path, data: { turbo_confirm: 'Really?' } %>")
   msg = assert_raises("RuntimeError") { render_inline("<%= link_to 'Destroy', post, method: :delete %>") }

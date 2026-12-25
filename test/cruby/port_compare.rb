@@ -342,6 +342,49 @@ class PortCompareTest < Cybertrain::Test::Case
     end
   end
 
+  test "a request Rails refused for its CSRF token is not sent" do
+    refused = "ActionController::InvalidAuthenticityToken"
+    lines = [line(1, "POST", "/orders", error: refused, answer: [422, HTML, "no"]), line(2, "GET", "/orders")]
+    recording(lines) do |dir|
+      serving do |server|
+        out, _, status = port("--compare", dir, "--url", server.url)
+        assert_equal [0, ["GET"]], [status, server.sent.map(&:method)]
+        assert_includes out, "**No unexplained difference in 1 request.**"
+        assert_includes out, "- POST /orders was refused for its CSRF token on Rails. It was not sent: "
+      end
+    end
+  end
+
+  test "another refusal of Rails is sent, and its difference shown" do
+    refused = "ActionController::InvalidCrossOriginRequest"
+    recording([line(1, "GET", "/orders", error: refused, answer: [422, HTML, "no"])]) do |dir|
+      serving { |server| assert_equal 1, port("--compare", dir, "--url", server.url)[2] }
+    end
+  end
+
+  test "--only and a route's pattern have a path in common" do
+    pattern = "(/:locale)/orders/:id(.:format)"
+    { "/orders*" => true, "/orders/1" => true, "/en/orders/*" => true, "/orders/1.json" => true, "*" => true,
+      "/orders" => false, "/orders/1/items" => false, "/en/order/1" => false, "/a/b/orders/1" => false }.each do |only, covered|
+      assert_equal [only, covered], [only, Compare::RouteFilter.new(only).covers?(pattern)]
+    end
+    assert Compare::RouteFilter.new("/files/a/b").covers?("/files/*path")
+    assert_equal false, Compare::RouteFilter.new("/files/a/b").covers?("/files/:id")
+  end
+
+  test "--only names the routes that match it" do
+    index = { action: "orders#index", pattern: "/orders(.:format)" }
+    recording([line(1, "GET", "/orders", route: index), line(2, "GET", "/old", route: { action: "", pattern: "/old" })]) do |dir|
+      serving do |server|
+        out, = port("--compare", dir, "--url", server.url, "--only", "/orders")
+        assert_includes out, "Nothing here says that these work.\n\n- POST /orders(.:format) orders#create\n"
+        assert_not_includes out, "/orders/:id"
+        out, = port("--compare", dir, "--url", server.url, "--only", "/old")
+        assert_includes out, "Every route of /old was recorded at least once.\n"
+      end
+    end
+  end
+
   test "a request that gets no answer is a difference, and the rest is sent" do
     lines = [line(1, "GET", "/orders"), line(2, "GET", "/up")]
     answer = ->(request) { request.target == "/up" ? [200, HTML, "<p>ok</p>"] : raise(Errno::EPIPE) }

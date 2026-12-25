@@ -14,7 +14,11 @@ ok   --only leaves later requests the signed values of the pages it does not com
 ok   a difference is shown once, as the entry that accepts it
 ok   an accepted difference that is gone fails, unless only a part was compared
 ok   what could not be replayed is said
+ok   a request Rails refused for its CSRF token is not sent
+ok   another refusal of Rails is sent, and its difference shown
+ok   --only and a route's pattern have a path in common
+ok   --only names the routes that match it
 ok   a request that gets no answer is a difference, and the rest is sent
 ok   the replayed application keeps away from its own files, bucket and mail server
 ok   a directory that is no recording, and wrong arguments
-19 tests, 55 assertions, 0 failures
+23 tests, 73 assertions, 0 failures

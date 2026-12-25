@@ -23,7 +23,7 @@ class RoomsController < ApplicationController
   # GET /rooms/:id: the last PAGE messages; older ones load into the
   # lazy frame at the top (MessagesController#index).
   def show
-    @messages = @room.messages.order(id: :desc).limit(PAGE).includes(:user, :boosts).to_a.reverse
+    @messages = @room.messages.order(id: :desc).limit(PAGE).includes(:user, boosts: :user).to_a.reverse
     @earlier_id = @messages.size == PAGE ? @messages.first.id : 0
     @message = Message.new
     @membership = Membership.find_by!(room_id: @room.id, user_id: @current_user.id)

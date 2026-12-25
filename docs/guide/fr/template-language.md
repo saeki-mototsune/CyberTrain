@@ -1,6 +1,6 @@
 ---
 description: "Les vues façon ERB de CyberTrain ne sont pas du Ruby : elles sont interprétées à l’exécution. Helpers, composants, form builder, ce qu’un template appelle."
-source_sha256: f1fc4903abc04d450a2df7350ad09d30dd1dbeaa9e844cbbb3bc20cc2e87caaa
+source_sha256: 9e6aa7bbc42756d4f646e7b54ac838e68584d2655b2bc6381b312791fb3b73b9
 ---
 # Référence du langage de templates de Cybertrain
 
@@ -271,7 +271,7 @@ Chaque appel sans receveur va à `Helpers#helper_call` (`helpers.rb`), qui essai
 
 | Helper | Signature | Remarques / exemple |
 | --- | --- | --- |
-| `link_to` | `link_to(text, href, class:, id:, data_confirm:, data: {})` | `text` est échappé sauf s’il est déjà une `SafeString`&nbsp;; **pas de `method:`** — lève une erreur qui vous dit d’utiliser `button_to` (pas de liens DELETE simulés à la rails-ujs/turbo)&nbsp;; `link_to`, `button_to` et `form_with` n’écrivent que les mots-clés de leur signature et ignorent les autres (`title:`, `target:`) sans erreur |
+| `link_to` | `link_to(text, href, class:, id:, title:, data_confirm:, data: {})` | `text` est échappé sauf s’il est déjà une `SafeString`&nbsp;; **pas de `method:`** — lève une erreur qui vous dit d’utiliser `button_to` (pas de liens DELETE simulés à la rails-ujs/turbo)&nbsp;; `link_to`, `button_to` et `form_with` n’écrivent que les mots-clés de leur signature et ignorent les autres (`target:`, `rel:`) sans erreur |
 | `button_to` | `button_to(text, action, method: :post, class:, data: {})` | un `<form class="button_to">` à un seul bouton&nbsp;; un `_method` caché pour tout verbe autre que `get`/`post`, plus le champ CSRF quand une session existe |
 | `form_with` | `form_with(model:, url:, scope:, method:, class:, data:, multipart:, local:) do \|f\| ... end` | exige un bloc&nbsp;; `model:` nouveau → route de collection + POST, persisté → route de membre + PATCH&nbsp;; `[parent, child]` pour une route imbriquée, `[:admin, @article]` pour une route dans un namespace&nbsp;; `url:`/`method:` remplacent l’action/le verbe déduits&nbsp;; `scope: :q` nomme les champs `q[term]` (avec `model:`, il remplace le préfixe du modèle)&nbsp;; `data: { turbo_frame: "f" }` écrit des attributs `data-`&nbsp;; `local:` est accepté et ne change rien&nbsp;; `multipart: true` ajoute `enctype="multipart/form-data"` (requis pour `f.file_field`&nbsp;; ce n’est jamais deviné à partir du bloc, et cela lève `ArgumentError` sur un formulaire GET) |
 | `select_tag` | `select_tag(name, option_tags = nil, include_blank:, prompt:, multiple:)` | `select_tag "order", options_for_select([["Newest", "new"], ["Oldest", "old"]], "old")` → `<select name="order" id="order">...</select>`&nbsp;; un `option_tags` qui n’est pas une `SafeString` est échappé&nbsp;; `multiple: true` le nomme `order[]`&nbsp;; les autres mots-clés sont des attributs |

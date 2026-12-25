@@ -712,6 +712,11 @@ Usage:
       which may hold secrets. --rails-rss MB, --rails-boot SECONDS
       and --rails-size MB: the application's own figures under Rails,
       for the estimate.
+  cybertrain port --setup RAILS_APP
+      In the CyberTrain application the port goes into: write port/,
+      the runbook and worksheets that an AI coding agent (or you)
+      ports the Rails application by, one resource at a time, and
+      point AGENTS.md at it. Run again, it keeps port/progress.md.
   cybertrain port --record RAILS_APP
       Put a recorder into a Rails application: started with
       CYBERTRAIN_RECORD=NAME, it writes down the requests it gets
@@ -998,6 +1003,11 @@ Usage:
       which may hold secrets. --rails-rss MB, --rails-boot SECONDS
       and --rails-size MB: the application's own figures under Rails,
       for the estimate.
+  cybertrain port --setup RAILS_APP
+      In the CyberTrain application the port goes into: write port/,
+      the runbook and worksheets that an AI coding agent (or you)
+      ports the Rails application by, one resource at a time, and
+      point AGENTS.md at it. Run again, it keeps port/progress.md.
   cybertrain port --record RAILS_APP
       Put a recorder into a Rails application: started with
       CYBERTRAIN_RECORD=NAME, it writes down the requests it gets
@@ -1283,6 +1293,11 @@ Usage:
       which may hold secrets. --rails-rss MB, --rails-boot SECONDS
       and --rails-size MB: the application's own figures under Rails,
       for the estimate.
+  cybertrain port --setup RAILS_APP
+      In the CyberTrain application the port goes into: write port/,
+      the runbook and worksheets that an AI coding agent (or you)
+      ports the Rails application by, one resource at a time, and
+      point AGENTS.md at it. Run again, it keeps port/progress.md.
   cybertrain port --record RAILS_APP
       Put a recorder into a Rails application: started with
       CYBERTRAIN_RECORD=NAME, it writes down the requests it gets
