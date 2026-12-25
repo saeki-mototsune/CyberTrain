@@ -9,14 +9,18 @@ Cybertrain.config.upload_root = File.join(files, "uploads")
 Cybertrain.config.storage_root = File.join(files, "storage")
 Cybertrain.config.mail_delivery_method = :test
 
-Cybertrain::Config.prepend(Module.new do
-  def upload_root=(value); end
-  def storage_root=(value); end
-  def mail_delivery_method=(value); end
-end)
-
-# Storage.service= is there once the application loads cybertrain/storage.
 module Cybertrain
+  # Config's setters without effect.
+  # @api private
+  module ReplaySettings
+    def upload_root=(value); end
+    def storage_root=(value); end
+    def mail_delivery_method=(value); end
+  end
+
+  Config.prepend(ReplaySettings)
+
+  # Storage.service= is there once the application loads cybertrain/storage.
   module Storage
     def self.singleton_method_added(name)
       return unless name == :service= && !@replayed

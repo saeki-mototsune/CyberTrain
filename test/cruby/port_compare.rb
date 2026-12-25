@@ -354,6 +354,24 @@ class PortCompareTest < Cybertrain::Test::Case
     end
   end
 
+  test "the replayed application keeps away from its own files, bucket and mail server" do
+    program = <<~RUBY
+      require "cybertrain/preview"
+      require "cybertrain/cli/port/compare/isolation"
+      require "cybertrain/storage"
+      Cybertrain.configure do |c|
+        c.upload_root = c.storage_root = "own"
+        c.mail_delivery_method = :smtp
+      end
+      Cybertrain::Storage.service = :bucket
+      c = Cybertrain.config
+      puts [c.upload_root, c.storage_root, c.mail_delivery_method, Cybertrain::Storage.service.class].join(" ")
+    RUBY
+    out, = Open3.capture2e({ "CYBERTRAIN_REPLAY_FILES" => "/replay" }, RbConfig.ruby, "-E", "UTF-8",
+                           *$LOAD_PATH.map { |dir| "-I#{dir}" }, "-e", program)
+    assert_equal "/replay/uploads /replay/storage test Cybertrain::Storage::DiskService\n", out
+  end
+
   # --- Refusals
 
   test "a directory that is no recording, and wrong arguments" do
