@@ -9,6 +9,7 @@ require_relative "support/file_tree"
 # application on disk, where a refusal leaves every file as it was. Text
 # only (no database): CRuby-portable.
 
+# cybertrain-test: standalone -- it runs the generator with no schema loaded, and a bundled fixture's db/schema.rb adds models to what gen writes (D143)
 ROOT = Dir.mktmpdir("cybertrain-gen-controller-validation")
 at_exit { FileTree.remove(ROOT) }
 

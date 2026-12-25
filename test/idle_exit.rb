@@ -14,6 +14,7 @@ require_relative "support/file_tree"
 # Runs from a fresh temp directory (boot writes the database there). It
 # links SQLite through FFI, so its snapshot comes from the compiled binary
 # (spikes/NOTES.md rule 23).
+# cybertrain-test: standalone -- a feed another bundled test registers keeps its unused server running (D143)
 TMP = Dir.mktmpdir("cybertrain-idle")
 Dir.chdir(TMP)
 ENV["CYBERTRAIN_ENV"] = "test"

@@ -33,12 +33,12 @@ def scan_root(root)
   Cybertrain::Gen::FixtureScan.scan(root, Cybertrain::Schema.current, Cybertrain::Gen::ModelScan.scan_dir("#{root}/app/models"))
 end
 
-def scan(files) = scan_root(app_copy(files))
+def scan_files(files) = scan_root(app_copy(files))
 
-def emitted(files) = Cybertrain::Gen::TestDataEmitter.emit(Cybertrain::Schema.current, scan(files))
+def emitted(files) = Cybertrain::Gen::TestDataEmitter.emit(Cybertrain::Schema.current, scan_files(files))
 
 def refusal(files)
-  scan(files)
+  scan_files(files)
   ""
 rescue ArgumentError => e
   e.message
@@ -58,7 +58,7 @@ test "ids are Rails' for the same labels" do
 end
 
 test "labels, id:, belongs_to by label, every column type, filled timestamps" do
-  rows = scan("comments.yml" => "one:\n  post: one\n  commenter: Ann\n  body: Hi\n  approved: true\n  extras: '{\"a\":1}'\n  seen_on: 2026-11-01\n" \
+  rows = scan_files("comments.yml" => "one:\n  post: one\n  commenter: Ann\n  body: Hi\n  approved: true\n  extras: '{\"a\":1}'\n  seen_on: 2026-11-01\n" \
                                 "two:\n  post_id: 42\n  commenter: Bo\n  body: Yo\n  approved: false\n  extras: '{}'\n  seen_on: 2026-11-02\n",
               "posts.yml" => "one:\n  title: First\n  created_at: 2026-11-01 09:00:00\n  price: 4.50\n  views: 3\n  meta: '{\"a\":1}'\n" \
                              "  published_on: 2026-11-01\ntwo:\n  id: 42\n  title: Second\n")
@@ -83,7 +83,7 @@ end
 
 test "values with quotes, YAML 1.1 words, newlines and nulls insert as written" do
   files = { "posts.yml" => "a:\n  title: It's here\nb:\n  title: no\nc:\n  title: 123\nd:\n  body: \"x\\ny\"\ne:\n  published_on: ~\nf:\n  title:\nDEFAULTS:\n  title: d\n" }
-  rows = scan(files)
+  rows = scan_files(files)
   # DEFAULTS is Rails' label for shared values: never inserted (Rails
   # deletes it), and its anchors are refused below.
   assert_equal %w[a b c d e f], rows.map(&:row_label)
@@ -106,7 +106,7 @@ test "values with quotes, YAML 1.1 words, newlines and nulls insert as written" 
   assert_not_includes sql, Crc32.fixture_id("DEFAULTS").to_s
   assert_not_includes sql, "'d'"
   # NULL and Null are YAML's nulls too; a quoted 'NULL' is the text.
-  nulls = scan("posts.yml" => "g:\n  body: NULL\nh:\n  body: Null\ni:\n  body: 'NULL'\n")
+  nulls = scan_files("posts.yml" => "g:\n  body: NULL\nh:\n  body: Null\ni:\n  body: 'NULL'\n")
   assert_equal ["NULL", "NULL", "'NULL'"], nulls.map { |r| r.row_values[1] }
   # Anchors and merge keys (how Rails' DEFAULTS is used) are refused.
   assert_equal "test/fixtures/posts.yml:1: anchors and aliases are not supported",
@@ -114,11 +114,11 @@ test "values with quotes, YAML 1.1 words, newlines and nulls insert as written" 
   assert_equal "test/fixtures/posts.yml:4: anchors and aliases are not supported",
                refusal("posts.yml" => "DEFAULTS:\n  title: d\none:\n  <<: *d\n")
   # A quoted empty string is not NULL.
-  assert_equal "''", row(scan("posts.yml" => "g:\n  title: \"\"\n"), "g").row_values[1]
+  assert_equal "''", row(scan_files("posts.yml" => "g:\n  title: \"\"\n"), "g").row_values[1]
 end
 
 test "a label with nothing under it and a datetime's spellings" do
-  rows = scan("posts.yml" => "bare:\nlate:\n  title: x\n  created_at: 2026-11-01T09:30Z\n  updated_at: 2026-11-01 09:30:15.25\n")
+  rows = scan_files("posts.yml" => "bare:\nlate:\n  title: x\n  created_at: 2026-11-01T09:30Z\n  updated_at: 2026-11-01 09:30:15.25\n")
   assert_equal ["id", "created_at", "updated_at"], row(rows, "bare").row_columns
   assert_equal [Crc32.fixture_id("bare").to_s, "?", "?"], row(rows, "bare").row_values
   late = row(rows, "late")
@@ -187,7 +187,7 @@ test "a belongs_to label must name a label of the parent's file, by Rails' id" d
 end
 
 test "an accessor that would replace a harness, Kernel or test-helper method is refused" do
-  rows = scan("posts.yml" => "one:\n  title: x\n")
+  rows = scan_files("posts.yml" => "one:\n  title: x\n")
   helper = Cybertrain::Gen::TestHelperInfo.new("posts", "def", 4)
   file = Cybertrain::Gen::TestFile.new("test/test_helper.rb", :top_level, [], [], [helper], "")
   message = ""
@@ -279,7 +279,7 @@ test "gen writes gen/test/data.rb and --check reports it stale" do
 end
 
 test "with test/ and no fixtures, data.rb holds the tables and empty lists" do
-  data = Cybertrain::Gen::TestDataEmitter.emit(Cybertrain::Schema.current, scan({}))
+  data = Cybertrain::Gen::TestDataEmitter.emit(Cybertrain::Schema.current, scan_files({}))
   assert_includes data, "TABLES = [\n      \"comments\",\n      \"posts\"\n    ].freeze"
   assert_includes data, "FIXTURE_SQL = Array.new(0) { \"\" }.freeze"
   assert_includes data, "FIXTURE_TIMESTAMPS = Array.new(0) { 0 }.freeze"
@@ -295,7 +295,7 @@ test "a column the model encrypts is a bound value, its text kept for the load" 
   files = { "posts.yml" => "one:\n  title: First\n  secret_note: \"it's plain\"\n  body: b\n" \
                            "two:\n  title: Second\n  secret_note: ~\n" \
                            "three:\n  secret_note: \"\"\n  title: Third\n" }
-  rows = scan(files)
+  rows = scan_files(files)
   one = row(rows, "one")
   assert_equal %w[id title secret_note body created_at updated_at], one.row_columns
   assert_equal [Crc32.fixture_id("one").to_s, "'First'", "?", "'b'", "?", "?"], one.row_values
@@ -316,7 +316,7 @@ test "a column the model encrypts is a bound value, its text kept for the load" 
   # The text is still checked as the column's: a NUL byte is refused.
   assert_equal "test/fixtures/posts.yml:2: a NUL byte is not allowed", refusal("posts.yml" => "one:\n  secret_note: \"a\\u0000b\"\n")
   # Without `encrypts`, the same column is a literal.
-  plain = scan("comments.yml" => "one:\n  commenter: x\n  body: y\n  extras: '{}'\n  seen_on: 2026-11-01\n")
+  plain = scan_files("comments.yml" => "one:\n  commenter: x\n  body: y\n  extras: '{}'\n  seen_on: 2026-11-01\n")
   assert_equal [], plain[0].row_encrypted
 end
 

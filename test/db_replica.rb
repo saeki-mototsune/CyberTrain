@@ -15,6 +15,7 @@ require_relative "support/schema_tables"
 # HEAD unless the session wrote within the delay. Two SQLite files stand in
 # for the primary and the replica: a row only one of them has shows where a
 # read went. The bins of test/fixtures/gen_locking are the model.
+# cybertrain-test: standalone -- its fixture's db/schema.rb would be the schema of every bundled test, and theirs of this one (D143)
 require_relative "fixtures/gen_locking/db/schema"
 require_relative "fixtures/gen_locking/gen/models/bin"
 require_relative "fixtures/gen_locking/gen/models/crate"
