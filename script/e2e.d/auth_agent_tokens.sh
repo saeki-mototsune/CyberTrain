@@ -11,9 +11,29 @@
 tokens_generate() {
   step "generate agent_tokens"
   cybertrain generate agent_tokens > tokens.log || { cat tokens.log >&2; fail "generate agent_tokens"; }
-  sed -i.bak 's/^  resources :products$/  resources :products, agent: true/' config/routes.rb
-  rm config/routes.rb.bak
+  # Beside the scaffold's actions, one for admins, which the token's user is
+  # not.
+  awk '$0 == "  resources :products" {
+    print "  resources :products, agent: true"
+    print "  namespace :admin do |admin|"
+    print "    admin.resources :products, only: [:index], agent: [:index]"
+    print "  end"
+    next
+  } { print }' config/routes.rb > routes.new
+  mv routes.new config/routes.rb
   grep -q '^  resources :products, agent: true$' config/routes.rb || fail "no products route to open"
+  mkdir -p app/controllers/admin
+  cat > app/controllers/admin/products_controller.rb <<'RUBY'
+module Admin
+  class ProductsController < ApplicationController
+    before_action :require_admin
+
+    def index
+      render json: Product.all.to_a.map(&:as_json)
+    end
+  end
+end
+RUBY
   cp -R . ../before
   cybertrain generate agent_tokens > /dev/null || fail "generate agent_tokens again"
   cybertrain generate authentication --force > /dev/null || fail "generate authentication after agent_tokens"
@@ -90,8 +110,10 @@ tokens_program() {
 tokens_mcp() {
   step "an MCP client's requests"
   expect_equal "GET /mcp" "405" "$(agent_status GET /mcp "$raw")"
-  mcp_client_check "$base/mcp" "$raw" \
-    '{"collection":"products","create":{"name":"Made in {era}"},"update":{"name":"Changed in {era}"}}'
+  mcp_client_check "$base/mcp" "$raw" '{
+    "collection": "products", "create": {"name": "Made in {era}"}, "update": {"name": "Changed in {era}"},
+    "others": ["admin_products_list"], "refused": {"tool": "admin_products_list", "text": "Not Found."}
+  }'
   if grep -qF "$raw" "$SERVER_LOG"; then fail "the token is in the server log"; fi
 }
 

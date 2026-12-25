@@ -845,7 +845,10 @@ jobs:
   #                receiver, the account page. auth-agent-tokens: the
   #                sign-up app with `generate agent_tokens` over it, a
   #                token issued on the served page and by the command, and a
-  #                program's requests with it.
+  #                program's requests with it, by curl and by the official
+  #                MCP SDK's client. That one needs the runner image's Node
+  #                and downloads its packages from npm, at the versions and
+  #                checksums of script/e2e.d/mcp_client/package-lock.json.
   #                auth-upgrade04: the
   #                generator over test/fixtures/auth_04_app (an app v0.4.1
   #                generated), its diffs applied with patch, built and

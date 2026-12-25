@@ -12,8 +12,8 @@
 //               revision, so that each handshake makes a record of its own
 //   update      the arguments that change it
 //   others      the other tools the app lists (optional)
-//   refused     one of them that a before_action keeps from the token's
-//               user (optional)
+//   refused     {tool, text}: one of them that a before_action keeps from
+//               the token's user, and what the refusal says (optional)
 //
 // Prints a line per check; the first one that fails ends it with status 1.
 import assert from "node:assert/strict";
@@ -92,10 +92,13 @@ async function check(revision) {
   passed(`${name("delete")} does not exist`);
 
   if (plan.refused) {
-    assert.ok(names.includes(plan.refused));
-    const refused = await call(plan.refused, {});
+    const { tool, text } = plan.refused;
+    assert.ok(names.includes(tool));
+    const refused = await call(tool, {});
     assert.equal(refused.isError, true);
-    passed(`${plan.refused} is listed, and refused: ${textOf(refused)}`);
+    // An action that crashed is an error too, with another text.
+    assert.equal(textOf(refused), text);
+    passed(`${tool} is listed, and refused: ${text}`);
   }
   await client.close();
 
