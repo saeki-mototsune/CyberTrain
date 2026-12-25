@@ -554,7 +554,7 @@ Each entry describes what the framework does about its subject and the invariant
   - `./<app> server [PORT]`: HTTP, the stream poller (D37), and, unless `CYBERTRAIN_WORKER=0`, the scheduler, the job threads and the feeds.
   - `./<app> worker`: the scheduler (lease-gated), the job threads, heartbeats and recovery (D28); no port. Several may share a database.
   - `./<app> feeds [NAME...]`: the WebSocket subscriptions (D33), all or the named ones; no port, no jobs, no scheduler. An unknown name is a boot error listing the registered ones; with none registered it says so and exits 0.
-- `worker` and `feeds` boot (cybertrain/jobs.rb, cybertrain/feeds.rb), then `Roles::WorkerRunner` and `Roles::FeedsRunner` print a banner, trap TERM and INT (both drain), start, wait for the trap, and stop. `Config#worker` is forced on in both roles, so a `CYBERTRAIN_WORKER=0` meant for the web role does not turn off the process that is there to do the work.
+- `worker` and `feeds` boot (cybertrain/jobs.rb, cybertrain/feeds.rb), then `Roles::WorkerRunner` and `Roles::FeedsRunner` call the application's `before_start` lambdas (D250), print a banner, trap TERM and INT (both drain), start, wait for the trap, and stop. `Config#worker` is forced on in both roles, so a `CYBERTRAIN_WORKER=0` meant for the web role does not turn off the process that is there to do the work.
 - The lease: `cybertrain_leases (name, holder, expires_at)` and `Lease.acquire(name, holder, now, ttl:)`, one statement through `DB::Dialect.lease_acquire` that takes a free lease, renews one's own and takes over an expired one; `Lease.release`. Every scheduler tick acquires `"scheduler"` for `scheduler_lease_ttl` (30 s, at least twice `scheduler_interval`); only the holder runs due tasks, and a renewer thread keeps the lease while a task runs (D174). The others keep ticking and take over once it expires. `Scheduler.leader?` is readable; `stop!` releases the lease at once. Recovery and heartbeats run in every process that runs jobs, leader or not (idempotent, D28). The table is created on first use and left out of `db/schema.rb`.
 - `Background::Service#service_start_only(config, names)` (the default starts the service only when `names` is empty) and `service_feed_names`.
 - `Config#scheduler_error` checks at boot that `scheduler_lease_ttl` is at least 1 and at least twice `scheduler_interval`, so a leader that ticks on time never lets it lapse.
@@ -850,11 +850,20 @@ Test: `test/boot_stages.rb`: a database that cannot be opened and an embedded te
 - `Roles::ServerRunner` (`cybertrain/roles/server.rb`): the listener, the stream poller, the scheduler, the job threads and the background services, the TERM trap and the boot banner; in development, also the rebuilder, the watcher, the HUP trap, the restart monitor and the `execv`.
 - `Roles::WorkerRunner` (`cybertrain/roles/worker.rb`): the scheduler and the job threads, TERM and INT.
 - `Roles::FeedsRunner` (`cybertrain/roles/feeds.rb`): the named feeds and their supervisor, TERM and INT, and `feeds status`.
-- `Roles` (`cybertrain/roles.rb`) holds only what the three share: the stop flag (`Roles.request_stop`, `Roles.wait_stop`), the role banner and the `error:` line. There is no runner base class.
+- `Roles` (`cybertrain/roles.rb`) holds only what the three share: the stop flag (`Roles.request_stop`, `Roles.wait_stop`), the role banner, the call of `before_start` (D250) and the `error:` line. There is no runner base class.
 
 Each runner's `run_*` method reads top to bottom as the role's order: what starts, the wait, what stops. `Main` parses the first word and dispatches to `Application#run`, `#run_worker`, `#run_feeds`. `Test::Client`, the console and the tasks (`Main.run_task`) build no runner, so none of them can start a service: `test/boot_stages.rb` asserts that `Job.running?`, `Scheduler.running?` and `Stream::Poller.running?` stay false after a boot and a request.
 
 Tests: `test/main_roles.rb` (the roles, the signals, the handlers, the exit statuses), `test/dev_application.rb` (the development loop), `test/application.rb`, `test/feeds_exit.rb`, `test/boot_stages.rb`.
+
+### D250. `Config#before_start`: the application's work before a role starts
+
+- `Config#before_start` (`[]`) is an Array of lambdas that take the role, `"server"`, `"worker"` or `"feeds"` (`c.before_start << ->(role) { MyApp::Boot.prepare(role) }` in `config/app.rb`, which runs before the database is connected). Their answer is not used.
+- `Roles.run_before_start` (cybertrain/roles.rb) calls them in order, once a role start. Each runner (D67) calls it after `Application#boot`, after every check that can refuse the role (the server's `Features.server_problem` and socket, the feeds' names), once `SPINEL_WORKERS` is set (a lambda may start a thread: NOTES rule 22) and the role is claimed, and before anything starts: the stream poller, the listener, the banner, the scheduler, the job threads, the feeds. A `feeds` process with no subscription registered runs nothing and calls none.
+- It is the runners' and not `boot`'s, so what boots without a role calls none: the test program (`Test::Bundle.boot`), `feeds status`, an in-process `Application#boot`. `migrate`, `db`, `console`, `dbconsole`, `jobs` and the tasks do not boot.
+- A lambda that raises a `StandardError` ends the process: `Roles.before_start_problem` holds the rescue in a plain method (NOTES rules 32/45), then the queued error reports are waited for (up to 2 seconds), the role is given back, the pool is closed, whoever connected it, and `Roles.fail_boot` prints `error: before_start raised CLASS: MESSAGE` (also into the supervisor's failure file under `cybertrain server`) and exits 1. The later lambdas are not called.
+- Every process that starts calls them, a development restart included, and nothing coordinates several processes: the work must be safe to repeat.
+- Tests: `test/before_start.rb`.
 
 ### D68. Job split into registry, store, retry policy, executor and worker
 

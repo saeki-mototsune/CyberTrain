@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: 313aadc2b13dc2f9c2962d1c28082a032a58762a654993cc0d4e1440ce0501dc
+source_sha256: bd94e3414bfc9ed3b3f5d8ec6bf34523d3f952e7f260861be520f0954b4cc82c
 ---
 # Configuration
 
@@ -117,6 +117,7 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `max_upload_bytes` | `5242880` (5&nbsp;Mio) | La taille maximale d’un fichier envoyé&nbsp;; ne doit pas dépasser `max_body_bytes` |
 | `max_multipart_parts` | `128` | Le nombre maximal de parties d’un corps multipart, champs texte compris&nbsp;; au plus 4096 |
 | `upload_root` | `"storage/uploads"` | Où écrit `Cybertrain::BlobStore`&nbsp;; créé au premier envoi, pas au démarrage |
+| `before_start` | `[]` | Des lambdas appelées avec le rôle avant que le serveur, le worker ou les flux ne démarrent&nbsp;; voir [Du code exécuté avant le démarrage](#code-that-runs-before-the-start) |
 
 **Expiration glissante de la session&nbsp;:** par défaut, `session_max_age` compte à partir du dernier changement de la session&nbsp;; un visiteur qui ne fait que lire des pages est donc déconnecté une fois ce délai écoulé après sa connexion. Pour garder une connexion 30 jours après la dernière visite, et 90 jours au plus&nbsp;:
 
@@ -439,6 +440,47 @@ appels. Au plus 8 vérifications s’exécutent à la fois dans le processus ;
 tant qu’elles tournent toutes, `/up` répond `503 health check timed out`
 sans en lancer une autre. Sans vérification ajoutée, `/up` se comporte exactement comme
 avant.
+
+### Du code exécuté avant le démarrage
+
+Le travail que l’application doit faire avec la base de données avant de
+servir (aligner des lignes sur ce que déclare `config/app.rb`, charger une
+table de correspondance que les flux lisent en mémoire) va dans
+`before_start`&nbsp;: pendant la lecture de `config/app.rb`, la base de données
+n’est pas encore connectée.
+
+```ruby
+# config/app.rb
+Cybertrain.configure do |c|
+  c.before_start << ->(role) { MyApp::Boot.prepare(role) }
+end
+```
+
+Chaque lambda est appelée avec le rôle dans lequel le processus démarre,
+`"server"`, `"worker"` ou `"feeds"`, et sa réponse n’est pas utilisée. Nommez
+le receveur de l’appel, comme ci-dessus. Elles sont appelées une fois
+chacune, dans l’ordre où elles ont été ajoutées, après la vérification de la
+configuration et la connexion à la base de données, et avant le démarrage du
+socket d’écoute, des jobs, du planificateur et des flux. Une lambda qui lève
+une `StandardError` arrête le démarrage&nbsp;: les suivantes ne sont pas
+appelées, la base de données est déconnectée, et le processus affiche
+`error: before_start raised ArgumentError: ...`, avec la classe et le message
+de l’exception, puis se termine avec le statut 1.
+
+- **Chaque processus qui démarre les appelle.** Plusieurs serveurs, ou un
+  serveur et un worker, peuvent le faire au même moment, et sous
+  `cybertrain server` chaque redémarrage après une modification le refait.
+  Ce travail doit donc pouvoir être répété sans risque&nbsp;: un upsert, pas un
+  insert.
+- **Aucune requête ne reçoit de réponse avant la fin de la dernière.**
+  Laissez un long travail à un [job](background-and-operations.md). Sous
+  `cybertrain server`, un processus qui n’est pas prêt en 30 secondes est
+  arrêté.
+- **Les commandes ne les appellent pas**&nbsp;: ni `migrate`, `db`, `console`,
+  `dbconsole`, `jobs`, `feeds status` ou une tâche de `lib/tasks`, ni le
+  programme que lance `cybertrain test`. `./NAME feeds` ne les appelle pas
+  non plus quand aucun abonnement n’est enregistré&nbsp;: il n’a rien à
+  exécuter, le dit et se termine.
 
 ## MySQL
 
