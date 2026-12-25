@@ -14,8 +14,9 @@
 #   cybertrain generate task NAMESPACE [action ...] [--force]
 #   cybertrain generate NAME ... (an installed gem's generator) | generate --help
 #   cybertrain db migrate | db COMMAND... | server [PORT] [--spinel] | console | spin ARGS...
-#   cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
-#   cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/] | check
+#   cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
+#   cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+#   cybertrain check [--format=json] [--strict] [--enable=RULE,...]
 #   cybertrain update [VERSION] [--skip-test]
 #   cybertrain importmap pin NAME[@VERSION] [--download]
 #   cybertrain secret [--hex] | setup [--force] [--fluxpinel] | doctor | version | help
@@ -197,7 +198,7 @@ module Cybertrain
             compiled; the first run builds Fluxpinel under ~/.cybertrain
             (CYBERTRAIN_FLUXPINEL names another one). --sandbox (-s) rolls
             every change to the database back on exit.
-        cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]
+        cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]
             Build NAME with app/views and public/ embedded (generate with
             --embed-views --embed-public; spin build NAME; generate) and
             assemble dist/ (the binary, public/, storage/, tmp/). The
@@ -221,7 +222,10 @@ module Cybertrain
             macOS an archive with NAME.app): started, it makes its database in
             the user's data directory or brings it up to date, listens on
             127.0.0.1 only and opens the browser. With --target or without.
-        cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]
+            The rules of `cybertrain check` run first, and an error of
+            theirs exits 1 before anything is built; --skip-check goes
+            without.
+        cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]
             Run the application's tests (test/**/*_test.rb and test/*.rb)
             as one program, gen/tests.rb, after generating. By default
             under CRuby: nothing is compiled and Spinel is not needed. The
@@ -236,10 +240,23 @@ module Cybertrain
             when a test failed, 2 for bad arguments, for a database that is
             not a test database, and when CRuby cannot run the tests (the
             reason is printed; it does not compile instead).
-        cybertrain check
-            Check that spin.lock is what `cybertrain spin lock` would write
-            and gen/ what generating would, without Spinel and changing
-            neither. Exits 1 when one is not.
+            The rules of `cybertrain check` run first, and an error of
+            theirs exits 1 before any test; --skip-check goes without.
+        cybertrain check [--format=json] [--strict] [--enable=RULE,...]
+            Check, without Spinel and changing nothing, that spin.lock is
+            what `cybertrain spin lock` would write and gen/ what
+            generating would, and what can be told of the application's
+            code without running it: a declaration generating would refuse,
+            a template that does not parse. Each finding has its file, line
+            and rule, and how to repair it.
+            --format=json: the same as one JSON document on stdout.
+            --strict: warnings exit 1 too. --enable: run rules that are off
+            by default. A comment on the line, or alone on the line above,
+            switches a rule off there:
+            <%# cybertrain:disable RULE -- reason %> or
+            # cybertrain:disable RULE -- reason.
+            Exits 1 for an error, 2 when it could not check (the reason is
+            printed).
         cybertrain update [VERSION] [--skip-test]
             Move the application in the current directory to this
             command's release of the framework, #{Cybertrain::VERSION}: the
@@ -343,7 +360,7 @@ module Cybertrain
       when "build" then run_build(argv, unpinned)
       when "console" then run_in_app(unpinned) { |name| run_console(name, argv) }
       when "test" then run_in_app(unpinned) { |_name| TestCommand.run(".", argv[1, argv.size - 1]) }
-      when "check" then run_in_app(unpinned) { |_name| CrubyTest.check(".", argv[1, argv.size - 1]) }
+      when "check" then run_check(argv[1, argv.size - 1], unpinned)
       when "update" then run_update(argv)
       when "importmap" then Importmap.run(".", argv[1, argv.size - 1])
       when "spin" then run_spin_passthrough(argv)
@@ -543,6 +560,24 @@ module Cybertrain
       yield name
     end
 
+    # `cybertrain check`: as {run_in_app}, but whatever keeps it from
+    # checking is its own answer (exit 2, JSON when asked for), and the
+    # warning leaves stdout to that answer.
+    def self.run_check(words, unpinned)
+      args = CrubyTest.check_words(words)
+      runner = TestCommand::Runner.new
+      if Build.app_name(".") == ""
+        return CrubyTest.cannot_check("no spin.toml with a [package] name here; run this inside a cybertrain " \
+                                      "application", args, runner)
+      end
+      problem = FrameworkVersion.problem(".", Cybertrain::VERSION)
+      return CrubyTest.cannot_check(problem, args, runner) unless problem == ""
+
+      warning = unpinned ? "" : framework_drift
+      runner.tell(warning) unless warning == ""
+      CrubyTest.check(".", args, runner)
+    end
+
     # Stops a command (CLI.run prints the message and exits 1) before the
     # toolchain is fetched, spin runs or a generator writes a file, when the
     # application in the current directory is on another release of the
@@ -555,10 +590,13 @@ module Cybertrain
       raise InvalidArgument, problem unless problem == ""
       return nil if unpinned
 
-      warning = FrameworkVersion.drift(".", Cybertrain::VERSION, FrameworkVersion.source_dir,
-                                       FrameworkVersion.source_commit)
+      warning = framework_drift
       puts warning unless warning == ""
       nil
+    end
+
+    def self.framework_drift
+      FrameworkVersion.drift(".", Cybertrain::VERSION, FrameworkVersion.source_dir, FrameworkVersion.source_commit)
     end
 
     # `cybertrain update [VERSION] [--skip-test]`: no framework check, since moving
@@ -573,11 +611,13 @@ module Cybertrain
 
     # `cybertrain build`: the one dist/ name check, made before the toolchain
     # is fetched or any spin command runs; Build.run assumes a name that got
-    # past it.
-    def self.build_app(name, embed_public, static, suffix, desktop = false)
+    # past it. The application's rules come before the toolchain too,
+    # unless checked is false (--skip-check).
+    def self.build_app(name, embed_public, static, suffix, desktop = false, checked = true)
       Build.require_dist_name!(name)
       problem = desktop ? DesktopBundle.problem(".", name) : ""
       raise InvalidArgument, problem unless problem == ""
+      return 1 if checked && !CrubyTest.precheck(".", TestCommand::Runner.new)
 
       return 1 unless Toolchain.ensure!
       unless static == ""
@@ -601,7 +641,7 @@ module Cybertrain
       name == "" ? StaticToolchain.target : StaticToolchain.target_named(name)
     end
 
-    BUILD_USAGE = "usage: cybertrain build [#{Build::DESKTOP}] [#{Build::STATIC}] [#{Build::TARGET}OS-ARCH] [#{Build::NO_EMBED_PUBLIC}]"
+    BUILD_USAGE = "usage: cybertrain build [#{Build::DESKTOP}] [#{Build::STATIC}] [#{Build::TARGET}OS-ARCH] [#{Build::NO_EMBED_PUBLIC}] [#{CrubyTest::SKIP_CHECK}]"
 
     # The name `--target=` gives among args, "" without one. Raises for a
     # name that is no target and for a second one.
@@ -616,7 +656,7 @@ module Cybertrain
       names[0].to_s
     end
 
-    # `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public]`:
+    # `cybertrain build [--desktop] [--static] [--target=OS-ARCH] [--no-embed-public] [--skip-check]`:
     # any other argument is refused before the application is looked at.
     # --target and --desktop make a static binary, so --static beside them
     # adds nothing. One file for its user holds public/ as well.
@@ -627,7 +667,8 @@ module Cybertrain
         return 0
       end
       known = args.all? do |arg|
-        [Build::STATIC, Build::DESKTOP, Build::NO_EMBED_PUBLIC].include?(arg) || arg.start_with?(Build::TARGET)
+        arg == CrubyTest::SKIP_CHECK || arg.start_with?(Build::TARGET) ||
+          [Build::STATIC, Build::DESKTOP, Build::NO_EMBED_PUBLIC].include?(arg)
       end
       raise InvalidArgument, BUILD_USAGE unless known
 
@@ -639,7 +680,8 @@ module Cybertrain
       run_in_app(unpinned) do |name|
         static = target != "" || desktop || args.include?(Build::STATIC) ? static_target(target) : ""
         suffix = "#{"-desktop" if desktop}#{"-#{target}" unless target == ""}"
-        build_app(name, embed_public, static, suffix, desktop)
+        checked = !args.include?(CrubyTest::SKIP_CHECK)
+        build_app(name, embed_public, static, suffix, desktop, checked)
       end
     end
 
@@ -700,6 +742,7 @@ module Cybertrain
       end
       return 1 unless Toolchain.ensure!
 
+      CrubyTest.check_beside(".", TestCommand::Runner.new)
       Build.run_server(".", name, port)
     end
 

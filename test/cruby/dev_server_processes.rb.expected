@@ -1,4 +1,6 @@
 ok   a child that writes its ready file is reported ready once
+ok   a CRuby child that is ready starts the rules: their findings are printed, once while they stay
+ok   rules that never end hold nothing up, and end with the supervisor
 ok   a child that dies at boot is reported with its failure file and exit status
 ok   without a failure file the exit carries the STDERR tail, which was copied as it came
 ok   a child killed by a signal is reported with the signal
@@ -53,4 +55,4 @@ ok   a build that succeeds hands the port to the binary
 ok   a save made while the child is slow to stop keeps the binary from starting
 ok   after the machine's stop nothing runs and nothing is reported
 ok   a change runs one round; the files gen rewrites are not a change of their own
-55 tests, 220 assertions, 0 failures
+57 tests, 228 assertions, 0 failures

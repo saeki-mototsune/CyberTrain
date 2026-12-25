@@ -1,6 +1,7 @@
 require "cybertrain/test"
 require "cybertrain/version"
 require "fileutils"
+require "json"
 require "open3"
 require "rbconfig"
 require "tmpdir"
@@ -92,7 +93,7 @@ end
 
 test "bad arguments exit 2 with the usage" do
   status, out, = cybertrain("test", "--seed", "1")
-  assert_equal [2, "usage: cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed\n"],
+  assert_equal [2, "usage: cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed\n"],
                [status, out]
 end
 
@@ -137,12 +138,14 @@ test "without a ruby that runs the preview: one line, exit 2, nothing compiled" 
 end
 
 LOCK = File.join(APP, "spin.lock")
+STALE_LOCK = "spin.lock:1:1: error: not what `cybertrain spin lock` would write [stale-lock]\n" \
+             "  fix: write it again and commit it (cybertrain spin lock)\n"
 
 test "check: spin.lock missing, current and edited; gen/ current and edited" do
   status, = cybertrain("test")
   assert_equal 0, status
   status, out, = cybertrain("check")
-  assert_equal [1, "stale: spin.lock (run `cybertrain spin lock` and commit it)\ngen/ is current\n"], [status, out]
+  assert_equal [1, "#{STALE_LOCK}1 error, 0 warnings\n"], [status, out]
 
   # What spin writes for a path dependency: its table, then those of the
   # packages it needs, as its own lock has them.
@@ -151,14 +154,78 @@ test "check: spin.lock missing, current and edited; gen/ current and edited" do
                    ))
   # The stand-in for the MySQL driver has no version of its own.
   File.write(File.join(ROOT, "spinel-mysql", "spin.toml"), "[package]\nversion = #{File.read(LOCK)[/spinel-mysql\]\nversion = (".*")/, 1]}\n") if File.directory?(File.join(ROOT, "spinel-mysql"))
-  assert_equal [0, "spin.lock is current\ngen/ is current\n", ""], cybertrain("check")
+  assert_equal [0, "no problems: spin.lock and gen/ are current, 7 rules checked\n", ""], cybertrain("check")
 
   File.write(LOCK, "#{File.read(LOCK)}\n")
   File.write(File.join(APP, "gen/routes.rb"), "# edited\n")
   status, out, = cybertrain("check")
-  assert_equal [1, "stale: spin.lock (run `cybertrain spin lock` and commit it)\nstale: gen/routes.rb\n" \
-                   "gen/ is not current (`cybertrain test` writes it again; commit it)\n"], [status, out]
+  assert_equal [1, "gen/routes.rb:1:1: error: not what gen would write [stale-gen]\n" \
+                   "  fix: write gen/ again (`cybertrain test` does, first) and commit it (cybertrain test)\n" \
+                   "#{STALE_LOCK}2 errors, 0 warnings\n"], [status, out]
   assert_equal "# edited\n", File.read(File.join(APP, "gen/routes.rb"))
+end
+
+BROKEN = File.join(APP, "app/views/home/broken.html.erb")
+
+# With a template that does not parse in the application.
+def broken_template
+  FileUtils.mkdir_p(File.dirname(BROKEN))
+  File.write(BROKEN, "<p>\n<% if @x %>\n")
+  yield
+ensure
+  File.delete(BROKEN)
+end
+
+FOUND = "app/views/home/broken.html.erb:2:4: error: 'if' without 'end' [template-syntax]\n1 error, 0 warnings\n" \
+        "stopped by the errors above; --skip-check goes on without checking\n"
+
+test "an error of the rules stops test and build before they start; --skip-check goes on" do
+  # Where the toolchain would be looked for, had the build got there.
+  nowhere = { "CYBERTRAIN_SPINEL_HOME" => File.join(ROOT, "nowhere") }
+  broken_template do
+    assert_equal [1, "", FOUND], cybertrain("test")
+    assert_equal [1, "", FOUND], cybertrain("test", "--compiled", env: nowhere)
+    assert_equal [1, "", FOUND], cybertrain("build", env: nowhere)
+    status, out, = cybertrain("test", "--skip-check")
+    assert_equal 0, status
+    assert out.end_with?(RAN)
+    status, out, err = cybertrain("build", "--skip-check", env: nowhere)
+    assert_equal 1, status
+    assert_includes out, "CYBERTRAIN_SPINEL_HOME"
+    assert_equal "", err
+  end
+end
+
+test "a build without a ruby for the rules says so in one line and goes on" do
+  none = File.join(ROOT, "no-ruby")
+  status, out, err = cybertrain("build", path: none, env: { "CYBERTRAIN_SPINEL_HOME" => File.join(ROOT, "nowhere") })
+  assert_equal [1, "rules not checked: no ruby on PATH\n"], [status, err]
+  assert_includes out, "CYBERTRAIN_SPINEL_HOME"
+end
+
+test "beside the compiled development loop the rules print their findings and nothing waits" do
+  code = "require \"cybertrain/cli\"; include Cybertrain::CLI; CrubyTest.check_beside(\".\", TestCommand::Runner.new); puts \"on\""
+  env = { "PATH" => "#{BIN}:#{SYSTEM_PATH}", "CYBERTRAIN_HOME" => HOME, "XDG_CACHE_HOME" => File.join(ROOT, "cache"), "RUBYOPT" => nil }
+  broken_template do
+    # capture3 returns once the rules, too, have closed stderr.
+    out, err, = Open3.capture3(env, RUBY, "-I", REPO, "-e", code, chdir: APP)
+    assert_equal ["on\n", FOUND.lines.first(2).join], [out, err]
+  end
+  out, err, = Open3.capture3(env.merge("PATH" => File.join(ROOT, "no-ruby")), RUBY, "-I", REPO, "-e", code, chdir: APP)
+  assert_equal ["on\n", ""], [out, err]
+end
+
+test "check --format=json: one document on stdout, whatever happens" do
+  broken_template do
+    status, out, = cybertrain("check", "--format=json")
+    report = JSON.parse(out)
+    assert_equal [1, "failed"], [status, report["status"]]
+    assert_includes report["findings"].map { |finding| finding["rule"] }, "template-syntax"
+  end
+  status, out, = cybertrain("check", "--format", "json", dir: ROOT)
+  report = JSON.parse(out)
+  assert_equal [2, "unavailable"], [status, report["status"]]
+  assert report["reason"].start_with?("no spin.toml")
 end
 
 Cybertrain::Test.run!

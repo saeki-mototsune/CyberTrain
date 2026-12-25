@@ -6,7 +6,8 @@ require_relative "support/file_tree"
 # `cybertrain test` without a compile: the arguments, checked before any
 # step; under CRuby (the default) and with --compiled, the steps in order,
 # gen's refusal, the exit status and the last line, which says how the tests
-# ran; `cybertrain check`; the compiled run's staleness against the
+# ran; the rules that run first and
+# `cybertrain check`; the compiled run's staleness against the
 # application, the framework and the toolchain, and its compile command.
 # CRuby-portable; the staleness tests call `spin flags`, so spin must be on
 # PATH. test/cruby/test_command.rb runs the CRuby path for real.
@@ -31,6 +32,7 @@ write("#{FRAMEWORK}/spin.toml", "[package]\nname = \"cybertrain\"\nversion = \"0
 write("#{FRAMEWORK}/cybertrain.rb", "require \"cybertrain/core\"\n")
 write("#{FRAMEWORK}/cybertrain/core.rb", "module Cybertrain\nend\n")
 write("#{FRAMEWORK}/cybertrain/preview.rb", "# the preview\n")
+write("#{FRAMEWORK}/cybertrain/check.rb", "# the rules\n")
 write("#{APP}/spin.toml", "[package]\nname = \"shop\"\nversion = \"0.1.0\"\n\n[dependencies]\ncybertrain = { path = \"../framework\" }\n")
 write("#{APP}/app/models/article.rb", "class Article\nend\n")
 write("#{APP}/test/test_helper.rb", "require \"cybertrain/test_help\"\n")
@@ -39,9 +41,9 @@ write("#{APP}/test/fixtures/articles.yml", "one:\n  title: x\n")
 write("#{APP}/test/legacy.rb", "test \"a\" do\nend\n")
 
 # Records the steps instead of running them; `stale` answers stale?,
-# `status` is the test run's exit status.
+# `status` is the test run's exit status, `rules_answer`'s the rules'.
 class StubRunner < Cybertrain::CLI::TestCommand::Runner
-  attr_reader :steps, :said
+  attr_reader :steps, :said, :told
 
   def initialize(stale, status)
     @stale = stale
@@ -52,6 +54,31 @@ class StubRunner < Cybertrain::CLI::TestCommand::Runner
     @packages.add(APP)
     @steps = Array.new(0) { "" }
     @said = Array.new(0) { "" }
+    @told = Array.new(0) { "" }
+    @check_ruby_problem = ""
+    @rules_status = 0
+  end
+
+  # The rules' exit status, and what keeps their ruby from running.
+  def rules_answer(status, problem = "")
+    @rules_status = status
+    @check_ruby_problem = problem
+    nil
+  end
+
+  def check_ruby_problem
+    @steps << "check: ruby?"
+    @check_ruby_problem
+  end
+
+  def run_rules(root, command)
+    @steps << command
+    @rules_status
+  end
+
+  def tell(text)
+    @told << text
+    nil
   end
 
   # A `ruby` that cannot run the preview, and packages found otherwise.
@@ -204,21 +231,24 @@ end
 test "bad arguments print the usage and the reason, exit 2 and run no step" do
   runner = StubRunner.new(true, 0)
   assert_equal 2, Cybertrain::CLI::TestCommand.run(APP, ["--seed", "1"], runner)
-  assert_equal ["usage: cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed"], runner.said
+  assert_equal ["usage: cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nunknown option --seed"], runner.said
   assert_equal [], runner.steps
   runner = StubRunner.new(true, 0)
   assert_equal 2, Cybertrain::CLI::TestCommand.run(APP, ["test/modles"], runner)
-  assert_equal ["usage: cybertrain test [--compiled] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nno test file at test/modles"], runner.said
+  assert_equal ["usage: cybertrain test [--compiled] [--skip-check] [FILE|DIR ...] [-n NAME|-n /TEXT/]\nno test file at test/modles"], runner.said
   assert_equal [], runner.steps
 end
 
 RAN_CRUBY = "ran under CRuby, not compiled: before you call this done, run `cybertrain test --compiled`"
 LOAD = "-I'#{FRAMEWORK}' -I'#{APP}'"
+CHECK_PROGRAM = "ruby -E UTF-8 #{LOAD} '#{FRAMEWORK}/cybertrain/check.rb'"
+# What a run does first, unless --skip-check.
+PRECHECK = ["check: ruby?", "packages", CHECK_PROGRAM]
 
 test "by default gen and the tests run under CRuby: no toolchain, no compile" do
   runner = StubRunner.new(true, 1)
   assert_equal 1, Cybertrain::CLI::TestCommand.run(APP, ["test/models", "-n", "/it's/"], runner)
-  assert_equal ["ruby?", "packages", "ruby -E UTF-8 #{LOAD} bin/gen.rb",
+  assert_equal PRECHECK + ["ruby?", "packages", "ruby -E UTF-8 #{LOAD} bin/gen.rb",
                 "ruby -E UTF-8 #{LOAD} -I gen/test -I test -r cybertrain/preview gen/tests.rb " \
                 "'test/models' '-n' '/it'\\''s/'"], runner.steps
   assert_equal [RAN_CRUBY], runner.said
@@ -241,7 +271,7 @@ end
 def assert_unavailable(runner, reason)
   assert_equal 2, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, runner)
   assert_equal ["preview unavailable: #{reason}"], runner.said
-  runner.steps.each { |step| assert ["ruby?", "packages"].include?(step), step }
+  runner.steps.each { |step| assert (PRECHECK + ["ruby?"]).include?(step), step }
 end
 
 test "without a CRuby that runs the preview: the reason, exit 2, and no compile instead" do
@@ -273,23 +303,65 @@ end
 test "gen's own failure under CRuby exits 1 and runs no test" do
   runner = FailingGen.new(true, 0)
   assert_equal 1, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, runner)
-  assert_equal 3, runner.steps.size
+  assert_equal PRECHECK.size + 3, runner.steps.size
   assert_equal [], runner.said
 end
 
-test "--compiled is the command's own word: before `--`, not -n's value" do
+test "--compiled and --skip-check are the command's own words: before `--`, not -n's value" do
   words = Cybertrain::CLI::TestCommand
-  assert words.compiled?(["test/a.rb", "--compiled"])
-  refute words.compiled?(["-n", "--compiled"])
-  refute words.compiled?(["--", "--compiled"])
+  assert words.option?(["test/a.rb", "--compiled"], "--compiled")
+  refute words.option?(["test/a.rb", "--compiled"], "--skip-check")
+  refute words.option?(["-n", "--compiled"], "--compiled")
+  refute words.option?(["--", "--compiled"], "--compiled")
   assert_equal ["test/a.rb", "-n", "--compiled", "--", "--compiled"],
-               words.without_compiled(["--compiled", "test/a.rb", "-n", "--compiled", "--", "--compiled"])
+               words.without_option(["--compiled", "test/a.rb", "-n", "--compiled", "--", "--compiled"], "--compiled")
+end
+
+test "an error of the rules stops either run before anything else, and --skip-check goes without them" do
+  [["test/models"], ["--compiled"]].each do |argv|
+    runner = StubRunner.new(false, 0)
+    runner.rules_answer(1)
+    assert_equal 1, Cybertrain::CLI::TestCommand.run(APP, argv, runner)
+    assert_equal PRECHECK, runner.steps
+    assert_equal [], runner.said
+    assert_equal ["stopped by the errors above; --skip-check goes on without checking"], runner.told
+  end
+  runner = StubRunner.new(false, 0)
+  runner.rules_answer(1)
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--skip-check", "--compiled"], runner)
+  assert_equal ["ready", "fresh? gen", "./build/bin/gen", "stale?", "run "], runner.steps
+  assert_equal [], runner.told
+end
+
+test "rules that cannot run stop nothing, and one line says why" do
+  # Their program ended without an answer, having said so itself.
+  runner = StubRunner.new(false, 0)
+  runner.rules_answer(2)
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], runner)
+  assert_equal [], runner.told
+  runner = StubRunner.new(false, 0)
+  runner.rules_answer(0, "no ruby on PATH")
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], runner)
+  assert_equal ["check: ruby?", "ready", "fresh? gen", "./build/bin/gen", "stale?", "run "], runner.steps
+  assert_equal ["rules not checked: no ruby on PATH"], runner.told
+  # A framework from before the rules.
+  old = Cybertrain::CLI::Packages::Resolution.new("")
+  old.add(APP)
+  runner = StubRunner.new(false, 0)
+  runner.packages_are(old)
+  assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], runner)
+  assert_equal ["rules not checked: this application's cybertrain has no cybertrain/check.rb"], runner.told
+end
+
+test "a rules program that a signal ends is no answer" do
+  assert_equal 2, Cybertrain::CLI::TestCommand::Runner.new.run_rules(APP, "kill -9 $$;")
+  assert_equal 1, Cybertrain::CLI::TestCommand::Runner.new.run_rules(APP, "exit 1;")
 end
 
 test "--compiled: gen, the compile when stale, then the run with the arguments and its status" do
   runner = StubRunner.new(true, 1)
   assert_equal 1, Cybertrain::CLI::TestCommand.run(APP, ["test/models", "--compiled", "-n", "/title/"], runner)
-  assert_equal ["ready", "fresh? gen", "./build/bin/gen", "stale?", "spinel gen/tests.rb $(spin flags) -I gen/test -I test -o build/test/tests",
+  assert_equal PRECHECK + ["ready", "fresh? gen", "./build/bin/gen", "stale?", "spinel gen/tests.rb $(spin flags) -I gen/test -I test -o build/test/tests",
                 "run test/models -n /title/"], runner.steps
   assert File.directory?("#{APP}/build/test")
   assert_equal ["ran compiled (build/test/tests)"], runner.said
@@ -324,7 +396,7 @@ test "from the application's directory, absolute and ./ file arguments" do
   ["#{APP}/test/models/article_test.rb", "./test/models/article_test.rb", "#{APP}/test/models/"].each do |arg|
     runner = StubRunner.new(false, 0)
     assert_equal 0, Cybertrain::CLI::TestCommand.run(".", ["--compiled", arg], runner)
-    assert_equal ["ready", "fresh? gen", "./build/bin/gen", "stale?", "run #{arg}"], runner.steps
+    assert_equal ["ready", "fresh? gen", "./build/bin/gen", "stale?", "run #{arg}"], runner.steps.last(5)
     assert_equal ["ran compiled (build/test/tests)"], runner.said
   end
   Dir.chdir(ROOT)
@@ -333,7 +405,7 @@ end
 test "no compile when nothing is newer than the binary" do
   runner = StubRunner.new(false, 0)
   assert_equal 0, Cybertrain::CLI::TestCommand.run(APP, ["-n", "test_a", "--compiled"], runner)
-  assert_equal ["ready", "fresh? gen", "./build/bin/gen", "stale?", "run -n test_a"], runner.steps
+  assert_equal PRECHECK + ["ready", "fresh? gen", "./build/bin/gen", "stale?", "run -n test_a"], runner.steps
 end
 
 test "gen's refusal is printed and exits 1 without a compile or a run" do
@@ -342,11 +414,11 @@ test "gen's refusal is printed and exits 1 without a compile or a run" do
   assert_equal reason, Cybertrain::CLI::TestCommand.refusal(APP)
   runner = StubRunner.new(true, 0)
   assert_equal 1, Cybertrain::CLI::TestCommand.run(APP, ["--compiled"], runner)
-  assert_equal ["ready", "fresh? gen", "./build/bin/gen"], runner.steps
+  assert_equal PRECHECK + ["ready", "fresh? gen", "./build/bin/gen"], runner.steps
   assert_equal [reason], runner.said
   runner = StubRunner.new(true, 0)
   assert_equal 1, Cybertrain::CLI::TestCommand.run(APP, Array.new(0) { "" }, runner)
-  assert_equal ["ruby?", "packages", "ruby -E UTF-8 #{LOAD} bin/gen.rb"], runner.steps
+  assert_equal PRECHECK + ["ruby?", "packages", "ruby -E UTF-8 #{LOAD} bin/gen.rb"], runner.steps
   assert_equal [reason], runner.said
 
   write("#{APP}/gen/tests.rb", '# header' + "\n" + 'abort("a:1: \"x\" \\\\ \#{y}\nz")' + "\n")
@@ -539,7 +611,8 @@ end
 test "cybertrain test and check outside an application" do
   Dir.chdir(ROOT)
   assert_equal 1, Cybertrain::CLI.run(["test"])
-  assert_equal 1, Cybertrain::CLI.run(["check"])
+  assert_equal 2, Cybertrain::CLI.run(["check"])
+  assert_equal 2, Cybertrain::CLI.run(["check", "--format", "json"])
 end
 
 # What Packages found: the framework and the application, the lock current
@@ -551,40 +624,61 @@ def packages_with(locked)
   found
 end
 
-test "check: spin.lock and gen/ under CRuby, each said, 1 when either is stale" do
+test "check: the framework's program, told what spin.lock is, and its exit status" do
   check = Cybertrain::CLI::CrubyTest
   runner = StubRunner.new(false, 0)
   runner.packages_are(packages_with(Cybertrain::CLI::Packages::HEADER))
   assert_equal 0, check.check(APP, Array.new(0) { "" }, runner)
-  assert_equal ["ruby?", "packages", "ruby -E UTF-8 #{LOAD} bin/gen.rb --check"], runner.steps
-  assert_equal ["spin.lock is current", "gen/ is current"], runner.said
+  assert_equal ["check: ruby?", "packages", "#{CHECK_PROGRAM} '--freshness' '--lock=current'"], runner.steps
+  assert_equal [], runner.said
 
-  # Another lock than `spin lock` would write: gen/ is still checked.
+  # Another lock than `spin lock` would write; the options go along.
   runner = StubRunner.new(false, 1)
   runner.packages_are(packages_with("edited"))
-  assert_equal 1, check.check(APP, Array.new(0) { "" }, runner)
-  assert_equal ["stale: spin.lock (run `cybertrain spin lock` and commit it)",
-                "gen/ is not current (`cybertrain test` writes it again; commit it)"], runner.said
+  assert_equal 1, check.check(APP, ["--format=json", "--strict", "--enable=it's"], runner)
+  assert_equal "#{CHECK_PROGRAM} '--format=json' '--strict' '--enable=it'\\''s' '--freshness' '--lock=stale'", runner.steps.last
+  assert_equal ["--format=json", "--enable=a,b", "--strict", "--format"],
+               check.check_words(["--format", "json", "--enable", "a,b", "--strict", "--format"])
+end
 
-  # Packages that are not known: nothing to run gen with.
+# `check` without an answer: said once, exit 2.
+def assert_cannot_check(runner, reason)
+  assert_equal 2, Cybertrain::CLI::CrubyTest.check(APP, Array.new(0) { "" }, runner)
+  assert_equal ["cannot check: #{reason}"], runner.said
+  runner.steps.each { |step| assert ["check: ruby?", "packages"].include?(step), step }
+end
+
+test "check without a CRuby, packages or a framework that has the rules, or with other arguments: exit 2" do
+  runner = StubRunner.new(false, 0)
+  runner.rules_answer(0, "no ruby on PATH")
+  assert_cannot_check(runner, "no ruby on PATH")
+
   unpinned = Cybertrain::CLI::Packages::Resolution.new("")
   unpinned.refuse("spin.lock does not pin cybertrain: run `cybertrain spin lock`")
   runner = StubRunner.new(false, 0)
   runner.packages_are(unpinned)
-  assert_equal 1, check.check(APP, Array.new(0) { "" }, runner)
-  assert_equal ["ruby?", "packages"], runner.steps
-  assert_equal ["stale: spin.lock does not pin cybertrain: run `cybertrain spin lock`"], runner.said
+  assert_cannot_check(runner, "spin.lock does not pin cybertrain: run `cybertrain spin lock`")
+
+  old = Cybertrain::CLI::Packages::Resolution.new("")
+  old.add(APP)
+  runner = StubRunner.new(false, 0)
+  runner.packages_are(old)
+  assert_cannot_check(runner, "this application's cybertrain has no cybertrain/check.rb")
+
+  ["gen", "--format=xml", "--enable=", "--format"].each do |word|
+    runner = StubRunner.new(false, 0)
+    assert_equal 2, Cybertrain::CLI::CrubyTest.check(APP, [word], runner)
+    assert_equal ["usage: cybertrain check [--format=json] [--strict] [--enable=RULE,...]"], runner.said
+    assert_equal [], runner.steps
+  end
 end
 
-test "check without a CRuby that runs gen, or with arguments: exit 2" do
+test "check --format=json without an answer is JSON all the same" do
   runner = StubRunner.new(false, 0)
-  runner.ruby_fails("no ruby on PATH")
-  assert_equal 2, Cybertrain::CLI::CrubyTest.check(APP, Array.new(0) { "" }, runner)
-  assert_equal ["preview unavailable: no ruby on PATH"], runner.said
-  runner = StubRunner.new(false, 0)
-  assert_equal 2, Cybertrain::CLI::CrubyTest.check(APP, ["gen"], runner)
-  assert_equal ["usage: cybertrain check"], runner.said
-  assert_equal [], runner.steps
+  runner.rules_answer(0, "a \"quoted\" \\ reason\nof two lines")
+  assert_equal 2, Cybertrain::CLI::CrubyTest.check(APP, ["--format=json"], runner)
+  assert_equal ["{\"version\":1,\"status\":\"unavailable\",\"reason\":\"a \\\"quoted\\\" \\\\ reason\\u000aof two lines\"," \
+                "\"summary\":{\"errors\":0,\"warnings\":0,\"disabled\":0,\"unjudged\":0},\"skipped\":[],\"findings\":[]}"], runner.said
 end
 
 Cybertrain::Test.run!

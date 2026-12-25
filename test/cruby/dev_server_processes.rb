@@ -25,6 +25,7 @@ class StandIn < Processes
 
   def child_command(kind) = [RbConfig.ruby, @scripts.fetch(kind), "4000"]
   def gen_command = [RbConfig.ruby, @scripts.fetch(:gen)]
+  def check_command = @scripts.key?(:check) ? [RbConfig.ruby, @scripts.fetch(:check)] : []
 
   def build_command(incremental)
     args = [RbConfig.ruby, @scripts.fetch(:spin), "build", "app"]
@@ -148,6 +149,55 @@ test "a child that writes its ready file is reported ready once" do
     poll_until(runner, rec) { !rec.events.empty? }
     poll_for(runner, rec, 0.2)
     assert_equal [[:ready, :cruby, 3]], rec.events
+  end
+end
+
+test "a CRuby child that is ready starts the rules: their findings are printed, once while they stay" do
+  rules = <<~RUBY
+    File.write("rules-ran", "x", mode: "a")
+    print File.read("findings")
+  RUBY
+  with_runner({ cruby: READY, binary: READY, check: rules }) do |runner, _listener, root|
+    rec = Recorder.new
+    ran = File.join(root, "rules-ran")
+    round = lambda do |kind, generation|
+      runner.start_child(kind, generation)
+      poll_until(runner, rec) { rec.events.include?([:ready, kind, generation]) }
+    end
+    seen = lambda do |times|
+      poll_until(runner, rec) { File.exist?(ran) && File.size(ran) == times }
+      poll_for(runner, rec, 0.3)
+      runner.err.string
+    end
+    File.write(File.join(root, "findings"), "one\n")
+    round.call(:cruby, 1)
+    assert_equal "=> cybertrain check:\none\n", seen.call(1)
+    round.call(:cruby, 2)
+    assert_equal "=> cybertrain check:\none\n", seen.call(2)
+    File.write(File.join(root, "findings"), "")
+    round.call(:cruby, 3)
+    assert_equal "=> cybertrain check:\none\n", seen.call(3)
+    File.write(File.join(root, "findings"), "one\n")
+    round.call(:cruby, 4)
+    assert_equal "=> cybertrain check:\none\n" * 2, seen.call(4)
+    # The compiled binary's start is no new round of the sources.
+    round.call(:binary, 4)
+    assert_equal "=> cybertrain check:\none\n" * 2, seen.call(4)
+  end
+end
+
+test "rules that never end hold nothing up, and end with the supervisor" do
+  rules = "File.write(\"rules-pid\", Process.pid.to_s)\nsleep 30\n"
+  with_runner({ cruby: READY, check: rules }) do |runner, _listener, root|
+    rec = Recorder.new
+    runner.start_child(:cruby, 1)
+    path = File.join(root, "rules-pid")
+    poll_until(runner, rec) { File.exist?(path) && !File.empty?(path) }
+    pid = File.read(path).to_i
+    assert elapsed { poll_for(runner, rec, 0.2) } < 5
+    runner.close
+    assert gone?(pid)
+    refute File.exist?(File.join(root, "tmp/cybertrain-dev/check"))
   end
 end
 

@@ -461,7 +461,7 @@ module Cybertrain
           cybertrain test                             # every test under CRuby: seconds, nothing compiled
           cybertrain test test/models/post_test.rb    # one file; -n /text/ for the tests whose name contains text
           cybertrain test --compiled                  # the same tests compiled by Spinel, as a release is (slow)
-          cybertrain check                            # spin.lock and gen/ are current (no compile)
+          cybertrain check                            # spin.lock, gen/ and the rules, seconds (--format=json for a program)
           SPIN_DEBUG=1 cybertrain spin run gen        # regenerate gen/ after editing routes, models, controllers or locales
           SPIN_DEBUG=1 cybertrain spin run gen -- --check  # gen/ is current and every view helper has its require line
           cybertrain build                            # the release binary in dist/ (slow: a minute or more)
