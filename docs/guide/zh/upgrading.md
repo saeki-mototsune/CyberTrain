@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: d16c84d98383a438e45198b2d8b1eca14d82b17b2be25dfd1fb3533615cda6c2
+source_sha256: cc500e1f0113f9dad268818307d5709f1b9727e636b05c45e91fe444f45b5970
 ---
 # 升级
 
@@ -191,6 +191,7 @@ cybertrain build
 
 ### 从 0.6.1：邮件
 
+- **在开发环境中，没有 SMTP 主机时邮件会写入日志**，而不再抛出 `no SMTP host`（[把邮件写入日志](external-services.md#mail-in-the-log-in-development)）。要保留这个错误，请设置 `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`。其他环境不变。
 - **`Mailer::RejectedError` 的消息不再包含收件人地址和服务器的应答。** 现在是 `smtp.example.com:465: RCPT TO rejected with 550`，而 0.6.1 写的是 `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`。请搜索拆分该消息或在其中查找应答的代码和测试，改为读取 `smtp_step`、`smtp_reply` 和 `smtp_recipient`（[发送电子邮件](external-services.md#sending-e-mail)）。
 - `deliver_later` 的作业留在 `last_error`、日志和错误报告中的也是这条消息：它们不再说明服务器拒绝的原因，只有步骤和代码。如果需要服务器的文本，请在自己的作业类中用 `deliver` 发送，rescue 该错误并保存 `smtp_reply`；其中常常引用地址。
 - `TimeoutError`、`ConnectError` 和 `ProtocolError` 的消息给出步骤时同样不带地址，步骤 `AUTH (authentication)` 现在写作 `AUTH`。

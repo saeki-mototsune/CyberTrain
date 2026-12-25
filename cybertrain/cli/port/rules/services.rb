@@ -103,7 +103,8 @@ module Cybertrain
                found: "callbacks and `rescue_from` in a mailer", write: "call the code from the action"
         define "mailers.setting", :rewrite, :S, doc: services,
                found: "view paths, URL options and delivery settings of a mailer class",
-               write: "`template_path:` in `mail(...)`; SMTP by `CYBERTRAIN_SMTP_*`"
+               write: "`template_path:` in `mail(...)`; SMTP by `CYBERTRAIN_SMTP_*`; `c.mail_delivery_method` " \
+                      "(`:smtp`, `:test`, or `:log` in development and test) for all mailers at once"
         define "mailers.url", :rewrite, :S, doc: services,
                found: "`*_url` in a mailer", write: "a base address from a setting, and the `*_path` helper"
         define "mailers.mail_options", :rewrite, :S, doc: "cybertrain/mailer/base.rb",

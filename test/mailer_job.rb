@@ -122,6 +122,20 @@ test "deliver_later with from: and no html sends the plain message" do
   assert_equal "just text\r\n", mail.message_parts["text"]
 end
 
+test "under :log the job writes the mail to the log and is done" do
+  fresh_db
+  c = Cybertrain.config
+  c.mail_delivery_method = :log
+  id = Cybertrain::Mailer.deliver_later(to: "bob@example.org", subject: "Later", body: "http://localhost:3000/x\n",
+                                        from: "boss@example.com")
+  assert_not_includes LOG.string, "http://localhost:3000/x"
+  assert Cybertrain::Job.work_one(Time.now.to_i)
+  c.mail_delivery_method = :smtp
+  assert_equal "done", job_column(id, "state")
+  assert_includes LOG.string, "[mail] Subject: Later\n"
+  assert_includes LOG.string, "[mail] http://localhost:3000/x\n"
+end
+
 test "deliver_later refuses what deliver would refuse, before anything is enqueued" do
   fresh_db
   assert enqueue_kind { Cybertrain::Mailer.deliver_later(to: "bob@example.org", subject: "a\r\nBcc: e@example.net", body: "b") }.start_with?("argument")

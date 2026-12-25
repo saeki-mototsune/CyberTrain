@@ -1,6 +1,6 @@
 ---
 description: "Passer une app CyberTrain à une version plus récente : la même procédure pas à pas pour chaque version, avec ses commandes, et les notes de chaque version."
-source_sha256: d16c84d98383a438e45198b2d8b1eca14d82b17b2be25dfd1fb3533615cda6c2
+source_sha256: cc500e1f0113f9dad268818307d5709f1b9727e636b05c45e91fe444f45b5970
 ---
 # Mise à jour
 
@@ -228,6 +228,11 @@ Chaque `belongs_to` a maintenant un écrivain, `comment.article = article` ([Dé
 
 ### Depuis 0.6.1&nbsp;: e-mails
 
+- **En développement, un e-mail sans hôte SMTP est écrit dans le journal** au
+  lieu de lever `no SMTP host`
+  ([Les e-mails dans le journal](external-services.md#mail-in-the-log-in-development)).
+  Pour garder l’erreur, définissez `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Les
+  autres environnements ne changent pas.
 - **Le message de `Mailer::RejectedError` ne contient plus l’adresse du destinataire ni la réponse du serveur.** C’est `smtp.example.com:465: RCPT TO rejected with 550`, là où 0.6.1 écrivait `smtp.example.com:465: RCPT TO <ann@example.com> rejected: 550 5.1.1 ...`. Cherchez le code et les tests qui découpent le message ou y cherchent la réponse, et lisez à la place `smtp_step`, `smtp_reply` et `smtp_recipient` ([Envoyer des e-mails](external-services.md#sending-e-mail)).
 - C’est aussi ce message qu’un job `deliver_later` laisse dans `last_error`, dans le journal et dans un rapport d’erreur&nbsp;: ils ne disent plus pourquoi le serveur a refusé, seulement l’étape et le code. S’il vous faut le texte du serveur, envoyez avec `deliver` depuis votre propre classe de job, interceptez l’erreur et conservez `smtp_reply`&nbsp;; il cite souvent l’adresse.
 - Les messages de `TimeoutError`, `ConnectError` et `ProtocolError` nomment eux aussi l’étape sans l’adresse, et l’étape `AUTH (authentication)` s’appelle maintenant `AUTH`.

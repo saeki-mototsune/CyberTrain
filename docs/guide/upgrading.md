@@ -379,6 +379,11 @@ read, take the `includes` out: it now costs its query every time.
 
 ### From 0.6.1: mail
 
+- **In development, a mail without an SMTP host is written to the log**
+  instead of raising `no SMTP host`
+  ([Mail in the log](external-services.md#mail-in-the-log-in-development)).
+  To keep the error, set `CYBERTRAIN_MAIL_DELIVERY_METHOD=smtp`. Other
+  environments are unchanged.
 - **The message of `Mailer::RejectedError` no longer has the recipient's
   address or the server's reply.** It is
   `smtp.example.com:465: RCPT TO rejected with 550`, where 0.6.1 wrote

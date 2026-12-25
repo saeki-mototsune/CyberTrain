@@ -221,9 +221,12 @@ module Cybertrain
 
         # Development and tests
 
-        gems %w[debug byebug pry pry-rails pry-byebug web-console letter_opener letter_opener_web mailbin
-                better_errors binding_of_caller annotate annotaterb], :rewrite, :S,
+        gems %w[debug byebug pry pry-rails pry-byebug web-console better_errors
+                binding_of_caller annotate annotaterb], :rewrite, :S,
              "`./<app> console`, the error page and `/cybertrain/mailers`", jobs
+        gems %w[letter_opener letter_opener_web mailbin], :rewrite, :S,
+             "not needed: in development, mail is written to the log while no SMTP host is set " \
+             "(`c.mail_delivery_method = :log` with one); previews at `/cybertrain/mailers`", services
         gems %w[capybara selenium-webdriver cuprite webdrivers], :rewrite, :S,
              "system tests drive Chrome with the same methods", "docs/guide/testing.md"
         gems %w[rspec-rails rspec shoulda-matchers rspec-sidekiq], :rewrite, :L,
