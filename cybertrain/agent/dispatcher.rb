@@ -171,14 +171,26 @@ module Cybertrain
           return record_refusal(entry, Result.failure(404, "There is no such tool"))
         end
 
-        entry.agent_tool = tool.tool_name
-        entry.agent_route = "#{tool.tool_verb} #{tool.tool_pattern}"
+        name_tool(entry, tool)
         ready = Preparation.new(tool.tool_name, "")
         failure = arguments_fault(ready, entry, tool, members)
         problem = failure.nil? ? ready.ready_refusal : failure
         return record_refusal(entry, problem) unless problem.nil?
 
         perform(entry, ready, tool.tool_verb, ready.ready_body, grant, request)
+      end
+
+      # Writes the line of a call to `tool` that a door refuses itself, as
+      # what came with it cannot be arguments.
+      # @param tool [Tool]
+      # @param message [String] without anything the client sent
+      # @param grant [Grant]
+      # @param request [Request]
+      # @return [Result]
+      def refuse_tool(tool, message, grant, request)
+        entry = entry_for("", grant, request)
+        name_tool(entry, tool)
+        record_refusal(entry, Result.failure(400, message))
       end
 
       # Runs the action the request itself names.
@@ -259,6 +271,12 @@ module Cybertrain
         entry.agent_request_id = outer.request_id
         entry.agent_client_ip = outer.client_ip
         entry
+      end
+
+      def name_tool(entry, tool)
+        entry.agent_tool = tool.tool_name
+        entry.agent_route = "#{tool.tool_verb} #{tool.tool_pattern}"
+        nil
       end
 
       # Turns the arguments of run_tool into a path and a body; the answer to
@@ -660,7 +678,7 @@ module Cybertrain
           out.result_message = Response.status_text(status)
         else
           plain = type.empty? || type.start_with?("text/plain")
-          text = plain ? body.strip : ""
+          text = plain ? Result.clean_text(body).strip : ""
           out = Result.failure(status, text.empty? ? Response.status_text(status) : text)
         end
         out.result_retry_after = Params.parse_int(response.header("Retry-After").to_s, 0)

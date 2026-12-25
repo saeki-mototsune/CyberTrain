@@ -51,6 +51,19 @@ end
 # The characters of the page that is too long for one answer.
 LONG_PAGE = "<p>#{"é" * 50_000}</p>"
 
+# JSON as a client library or a file may hand it over: bytes without an
+# encoding.
+CAFE_BYTES = "{\"name\":\"caf\u00e9\"}".dup.force_encoding("BINARY")
+
+class Article
+  # An application's own code that fails after the record was saved.
+  def to_param
+    raise "s3cret path" if title == "No path"
+
+    id.to_s
+  end
+end
+
 class McpController < Cybertrain::Controller
   before_action :resume_session
   rate_limit to: 1, within: 60, only: [:limited], store: :memory
@@ -95,6 +108,13 @@ class McpController < Cybertrain::Controller
     when "short" then render(html: Cybertrain::Html.safe("<h1>Hello</h1>"))
     when "long" then render(html: Cybertrain::Html.safe(LONG_PAGE))
     when "number" then render(json: "12")
+    when "bytes" then render(json: CAFE_BYTES)
+    when "broken_bytes" then render(json: "{\"a\":\"\xFF\"}")
+    when "comment" then render(json: "/* a note */ {\"a\":1.50,\"b\":[1e3,12345678901234567890]}")
+    when "nan" then render(json: "{\"a\":NaN}")
+    when "essay" then render(plain: "é" * 5000, status: 409)
+    when "long_reason" then render(json: "{\"reason\":\"#{"é" * 5000}\"}", status: 409)
+    when "bad_reason" then render(plain: " caf\xFF ", status: 409)
     when "empty" then head(:ok)
     when "refused" then render(json: "{\"reason\":\"it is locked\"}", status: 409)
     when "forbidden" then render(plain: "Editors only", status: 403)
@@ -112,6 +132,10 @@ class McpController < Cybertrain::Controller
       raise "s3cret detail"
     when "unsaid" then raise "s3cret detail"
     when "format" then head(:not_acceptable)
+    when "bytes" then render(json: CAFE_BYTES)
+    when "alert"
+      flash[:alert] = "caf\xFF is taken"
+      redirect_to("/articles")
     when "busy"
       response.set_header("Retry-After", "7")
       render(json: "{\"error\":\"busy\"}", status: 503)
@@ -181,9 +205,9 @@ def mcp_router
 end
 
 # `hosts` is Config#hosts_from_env.
-def mcp_app(path = "/mcp", rate = 0, hosts = Field.no_words, router = mcp_router)
+def mcp_app(path = "/mcp", rate = 0, hosts = Field.no_words, router = mcp_router, env = "test")
   config = Cybertrain::Config.new
-  config.env = "test"
+  config.env = env
   config.secret_key_base = "agent-mcp-secret"
   config.log_level = :none
   config.static_files = false
@@ -194,6 +218,7 @@ def mcp_app(path = "/mcp", rate = 0, hosts = Field.no_words, router = mcp_router
   config.allowed_hosts = ["localhost", "www.example.test"]
   config.hosts_from_env = hosts
   config.release = "v12"
+  config.database_path = ":memory:"
   Cybertrain::Application.new(router: router, url_resolver: ->(name, args, options) { "/" }, name: "blog", config: config)
 end
 

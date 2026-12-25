@@ -84,8 +84,11 @@ module Cybertrain
       files = config.static_files ? Static.new(app, config.public_root) : nil
       openapi = Agent::OpenApi.new(config.openapi_path, name, config.release, router, files)
       gate = Agent::TokenGate.new(name, config.agent_rate_limit, config.agent_failure_limit)
-      # The uploads' own host is left out: a page there is a user's file.
-      hosts = HostAuthorization.new(app, config.allowed_hosts + config.hosts_from_env)
+      # The names of the host check, where it is on: elsewhere no host is
+      # known to be the application's. The uploads' own host is left out, as
+      # a page there is a user's file.
+      names = config.host_check? ? config.allowed_hosts + config.hosts_from_env : Agent::Field.no_words
+      hosts = HostAuthorization.new(app, names)
       dispatcher = Agent::Dispatcher.new(router)
       mcp = Agent::Mcp.new(config.agent_path, name, config.release, dispatcher, gate, hosts)
       Agent::Access.new(app, dispatcher, gate, openapi, mcp)

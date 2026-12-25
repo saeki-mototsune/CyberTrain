@@ -1,7 +1,8 @@
 ok   only POST is answered, before the token is asked for
 ok   a request without a valid access token is a 401, whatever else it has
-ok   an Origin of the application's own is taken, another is a 403 before the token
-ok   behind a proxy that changes Host, the public name has to be an allowed host
+ok   an Origin is taken when its host is configured, another is a 403 before the token
+ok   without configured hosts no Origin is taken, the request's own Host least of all
+ok   a forwarded host is not believed for the Origin
 ok   a body that is not JSON is refused by its type, then by its text
 400 -32600 id=none A batch is not taken: send one message in each request
 400 -32600 id=none A batch is not taken: send one message in each request
@@ -9,7 +10,8 @@ ok   a body that is not JSON is refused by its type, then by its text
 400 -32600 id=none The body must be a JSON-RPC message, an object
 400 -32600 id=4 jsonrpc must be "2.0"
 400 -32600 id="x" jsonrpc must be "2.0"
-400 -32600 id=4 method must be a string
+400 -32600 id=none method must be a string
+400 -32600 id=none method must be a string
 400 -32600 id=4 method must be a string
 400 -32600 id=4 params must be an object
 400 -32602 id=4 params._meta must be an object
@@ -278,6 +280,10 @@ ok
 {"message":"The action finished, but its record could not be read: nothing confirms that it was saved."}
 ok   a write that shows no record says that nothing confirms it
 ok   a page is a text, cut when it is long, and bytes are not repeated
+ok   JSON of any encoding is answered, and what JSON does not allow is not repeated
+ok   a long refusal is cut and says so, and bytes that are no text are cleaned
+ok   a failure after the action is a result that says it may have saved
+ok   a failure of the server itself is an error of the protocol, without its text
 error
 The call was refused. Correct this and call again:
 title: can't be blank
@@ -318,8 +324,10 @@ The application answered: {"error":"busy"}
 ok   a write that failed says what may have been saved
 ok   a limit of the action is a result, the token's own a 429
 ok   an unknown tool and params without a name are errors of the protocol
+ok   arguments that are no object leave one line, without a value
 ok   a call without arguments is a call with none
 ok   the path is a setting, and an empty one leaves it to the application
 agent_path ("/mcp") is the path of the route GET /mcp: give the MCP server another path (CYBERTRAIN_AGENT_PATH, or "" to turn it off)
 ok   a route of the application's at the path is refused at boot
-25 tests, 151 assertions, 0 failures
+ok   boot stops at such a route, and goes on with another path
+32 tests, 199 assertions, 0 failures

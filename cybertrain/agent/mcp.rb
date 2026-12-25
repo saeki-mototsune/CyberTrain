@@ -116,7 +116,7 @@ module Cybertrain
       # @param release [String] Config#release
       # @param dispatcher [Dispatcher]
       # @param gate [TokenGate]
-      # @param hosts [HostAuthorization] the names the application goes by
+      # @param hosts [HostAuthorization] whose names a web page may come from
       def initialize(path, name, release, dispatcher, gate, hosts)
         @mcp_path = path
         version = release.empty? ? OpenApi::NO_RELEASE : release
@@ -156,20 +156,18 @@ module Cybertrain
 
       private
 
-      # Whether the request comes from no web page, or from one of the
-      # application's own: of the host the request names, or of a host the
-      # host check knows (HostAuthorization), by name whatever the port. A
-      # forwarded host is not believed, as there: behind a proxy that changes
-      # Host, CYBERTRAIN_HOSTS has the public name.
+      # Whether the request comes from no web page, or from one of a host the
+      # application was told is its own (HostAuthorization's names, whatever
+      # the port). The request's own Host proves nothing: with DNS rebinding
+      # it is the attacker's name, as the Origin is. A forwarded host proves
+      # as little.
       def origin_allowed?(request)
         origin = request.header("origin").to_s
         return true if origin.empty?
         return false unless TokenGate.plain_text?(origin)
 
         name = Config.origin_host(origin)
-        return false if name.empty?
-
-        @hosts.allowed?(name) || HostAuthorization.new(nil, [name]).allowed?(request.header("host"))
+        !name.empty? && @hosts.allowed?(name)
       end
 
       # What fails outside an action (a body too large, a schema that cannot
@@ -230,6 +228,9 @@ module Cybertrain
       end
 
       def fill_message(message, members)
+        # A response, or nothing known: its id is not of a request to answer.
+        return failure(400, message, INVALID_REQUEST, "method must be a string") unless members.key?("method")
+
         message.mcp_notice = !members.key?("id")
         unless message.mcp_notice
           message.mcp_id = id_text(members["id"])
@@ -412,21 +413,33 @@ module Cybertrain
         asked = params["name"]
         return failure(200, message, INVALID_PARAMS, "params.name must be a string") unless asked.is_a?(String)
 
+        name = Cast.str(asked)
+        tool = Agent.tool_named(name)
         given = params["arguments"]
-        if params.key?("arguments") && !given.is_a?(Hash)
-          return failure(200, message, INVALID_PARAMS, "params.arguments must be an object")
+        if !tool.nil? && params.key?("arguments") && !given.is_a?(Hash)
+          text = "params.arguments must be an object"
+          @dispatcher.refuse_tool(tool, text, grant, request)
+          return failure(200, message, INVALID_PARAMS, text)
         end
 
-        name = Cast.str(asked)
         members = given.is_a?(Hash) ? Cast.hash(given) : Cast.empty_hash
-        # An unknown tool is run as well, for its line in the audit log.
-        result = @dispatcher.run_tool(name, members, grant, request)
-        tool = Agent.tool_named(name)
         if tool.nil?
+          # Run all the same, for its line in the audit log.
+          @dispatcher.run_tool(name, members, grant, request)
           return failure(200, message, INVALID_PARAMS, "Unknown tool: #{Arguments.short_name(name)}")
         end
 
-        complete(message, McpTools.call_members(tool, result, members))
+        complete(message, result_members(tool, members, grant, request))
+      end
+
+      # The call and its answer. What raises here does so after the action,
+      # whose own failures are Results already: an error of the protocol would
+      # have the agent send a write again that was saved.
+      def result_members(tool, members, grant, request)
+        McpTools.call_members(tool, @dispatcher.run_tool(tool.tool_name, members, grant, request), members)
+      rescue StandardError => e
+        Dispatcher.fault(e, "agent")
+        McpTools.lost_members(tool)
       end
 
       # The answer whose `result` has `members`, JSON text without its

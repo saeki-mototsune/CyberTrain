@@ -68,6 +68,14 @@ module Cybertrain
         @result_unconfirmed = false
       end
 
+      # The text as UTF-8, with U+FFFD for each byte that is none.
+      # @param text [String]
+      # @return [String]
+      def self.clean_text(text)
+        out = text.encoding.to_s == "UTF-8" ? text : text.dup.force_encoding("UTF-8")
+        out.valid_encoding? ? out : out.scrub("\uFFFD")
+      end
+
       # An empty Hash of messages by name (typed: spikes/NOTES.md rule 9).
       def self.no_errors
         out = { "" => Field.no_words }
@@ -85,19 +93,26 @@ module Cybertrain
       # A failure with the framework's own body:
       # `{"error":"...","errors":{"title":["..."]},"retry_after":12}`, the last
       # two when there are any.
+      #
+      # The texts may be an action's, so what is not UTF-8 in them is cleaned:
+      # JSON cannot hold it.
       # @param status [Integer]
-      # @param message [String]
-      # @param errors [Hash{String => Array<String>}]
+      # @param text [String] the message
+      # @param messages [Hash{String => Array<String>}] the errors
       # @param retry_after [Integer]
       # @return [Result]
-      def self.failure(status, message, errors = Result.no_errors, retry_after = 0)
+      def self.failure(status, text, messages = Result.no_errors, retry_after = 0)
+        message = Result.clean_text(text)
+        errors = Result.no_errors
+        messages.each_key do |name|
+          errors[Result.clean_text(name)] = messages[name].map { |line| Result.clean_text(line) }
+        end
         body = +"{\"error\":"
         body << JSON.generate(message)
         body << ",\"errors\":" << JSON.generate(errors) unless errors.empty?
         body << ",\"retry_after\":" << retry_after.to_s if retry_after > 0
         body << "}"
-        text = body.to_s
-        out = Result.new(status, :error, text)
+        out = Result.new(status, :error, body.to_s)
         out.result_message = message
         out.result_errors = errors
         out.result_retry_after = retry_after

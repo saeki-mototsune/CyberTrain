@@ -73,9 +73,10 @@ end
 test "a version the server does not have is a 400" do
   reset
   ["2024-11-05", "2025-03-26", "2099-01-01", "x"].each do |version|
-    assert_equal 400, post(message("tools/list"), { "MCP-Protocol-Version" => version }).status
+    assert_equal '400 {"jsonrpc":"2.0","id":1,"error":{"code":-32022,"message":"Unsupported protocol version","data":' \
+                 "{\"supported\":[\"2026-07-28\",\"2025-11-25\",\"2025-06-18\"],\"requested\":\"#{version}\"}}}",
+                 told(post(message("tools/list"), { "MCP-Protocol-Version" => version }))
   end
-  puts told(post(message("tools/list"), { "MCP-Protocol-Version" => "2099-01-01" }))
   # The header of the later protocol without its _meta, and beside initialize.
   puts told(post(message("tools/list"), { "MCP-Protocol-Version" => "2026-07-28" }))
   puts told(post(message("initialize", '{"protocolVersion":"2025-11-25"}'), { "MCP-Protocol-Version" => "2026-07-28" }))

@@ -8,7 +8,6 @@ ok   a client that sends no version header after initialize is served
 200 {"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"Not Found. Check the id."}],"isError":true}}
 200 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Unknown tool: nothing"}}
 ok   a tool is called without the headers of the later protocol
-400 {"jsonrpc":"2.0","id":1,"error":{"code":-32022,"message":"Unsupported protocol version","data":{"supported":["2026-07-28","2025-11-25","2025-06-18"],"requested":"2099-01-01"}}}
 400 {"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"params._meta needs io.modelcontextprotocol/protocolVersion and io.modelcontextprotocol/clientCapabilities"}}
 400 {"jsonrpc":"2.0","id":1,"error":{"code":-32020,"message":"MCP-Protocol-Version is 2026-07-28, which has no initialize"}}
 ok   a version the server does not have is a 400

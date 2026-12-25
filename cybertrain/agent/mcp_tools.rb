@@ -1,7 +1,6 @@
 require "json"
 require "cybertrain/cast"
 require "cybertrain/http/json_body"
-require "cybertrain/http/query"
 require "cybertrain/agent/arguments"
 require "cybertrain/agent/result"
 require "cybertrain/agent/schema"
@@ -21,6 +20,8 @@ module Cybertrain
 
       # The characters of an action's own refusal that are repeated.
       MAX_REFUSAL = 4_000
+
+      UNSURE = "Read the records before you try again: it may have saved."
 
       # @param tools [Array<Tool>]
       # @return [String] `"tools":[...]`, in the order given
@@ -91,6 +92,14 @@ module Cybertrain
         end
       end
 
+      # {.call_members} for a call whose answer could not be made.
+      # @param tool [Tool]
+      # @return [String]
+      def self.lost_members(tool)
+        text = "The action ran, but its answer could not be made."
+        blocks([tool.tool_verb == "GET" ? text : "#{text} #{UNSURE}"], true)
+      end
+
       def self.blocks(texts, failed)
         parts = Field.no_words
         texts.each { |text| parts << "{\"type\":\"text\",\"text\":#{JSON.generate(text)}}" }
@@ -104,27 +113,28 @@ module Cybertrain
       end
 
       # structuredContent is an object in the versions before 2026-07-28, so
-      # it is one for all: a list goes under the name of the collection. The
-      # action's text is kept as it is, once it is known to be JSON.
+      # it is one for all: a list goes under the name of the collection.
       def self.json_members(tool, result)
-        body = result.result_body
-        case root_of(body)
-        when :object then structured(body)
-        when :list then structured("{#{JSON.generate(collection_name(tool))}:#{body}}")
-        when :value then structured("{\"value\":#{body}}")
-        else blocks(page_texts(result), false)
-        end
+        json = rewritten(utf8(result.result_body))
+        return blocks(page_texts(result), false) if json.empty?
+        return structured(json) if json.start_with?("{")
+        return structured("{#{JSON.generate(collection_name(tool))}:#{json}}") if json.start_with?("[")
+
+        structured("{\"value\":#{json}}")
       end
 
-      # @return [Symbol] :object, :list, :value, or :none for what is not JSON
-      def self.root_of(body)
-        case JsonBody.parse(Query.utf8!(body))
-        when Hash then :object
-        when Array then :list
-        else :value
-        end
+      # The document written out again, "" for what is not JSON. The parser
+      # takes more than JSON allows (a comment), and a text of the action's
+      # put into the answer as it is would spoil the whole of it.
+      def self.rewritten(text)
+        text.valid_encoding? ? JSON.generate(JsonBody.parse(text)) : ""
       rescue StandardError
-        :none
+        ""
+      end
+
+      # The body as UTF-8, whatever it is marked as; it may not be valid.
+      def self.utf8(body)
+        body.encoding.to_s == "UTF-8" ? body : body.dup.force_encoding("UTF-8")
       end
 
       # The last segment of the path that is not a parameter: "articles" for
@@ -149,12 +159,11 @@ module Cybertrain
 
       # What is not JSON: a page, or a type such as text/csv.
       def self.page_texts(result)
-        body = result.result_body
-        text = body.encoding.to_s == "UTF-8" ? body : body.dup.force_encoding("UTF-8")
+        text = utf8(result.result_body)
         media = result.result_content_type.split(";")[0].to_s
         return text_blocks(text) if text.valid_encoding? && !text.include?("\0")
 
-        ["The action answered #{body.bytesize} bytes of #{media}, which is not text."]
+        ["The action answered #{text.bytesize} bytes of #{media}, which is not text."]
       end
 
       # The text, and when it is cut a block that says so.
@@ -170,7 +179,8 @@ module Cybertrain
         errors = result.result_errors
         return errors_text(errors) unless errors.empty?
 
-        out = +sentence(result.result_message)
+        message = result.result_message
+        out = message.size > MAX_REFUSAL ? +shortened(message) : +sentence(message)
         hint = advice(tool, result)
         out << " " << hint unless hint.empty?
         own = own_refusal(result)
@@ -206,7 +216,7 @@ module Cybertrain
         return "" unless write && (status == 500 || result.result_unconfirmed)
 
         id = result.result_record_id
-        return "Read the records before you try again: it may have saved." if id.empty?
+        return UNSURE if id.empty?
 
         "It may have saved the record #{id}: read that before you try again."
       end
@@ -214,12 +224,18 @@ module Cybertrain
       # The JSON an action refuses with, which may say more than its status;
       # "" when the body is the framework's own.
       def self.own_refusal(result)
-        body = result.result_body
+        body = utf8(result.result_body)
         return "" if body.start_with?("{\"error\":#{JSON.generate(result.result_message)}")
-        return "" if root_of(body) == :none
 
-        text = Query.utf8!(body)
-        text.size > MAX_REFUSAL ? "#{text[0, MAX_REFUSAL]}... (cut)" : text
+        shortened(rewritten(body))
+      end
+
+      # An action's text in a refusal, and when it is cut, that it is.
+      def self.shortened(text)
+        size = text.size
+        return text if size <= MAX_REFUSAL
+
+        "#{text[0, MAX_REFUSAL]}... (cut: these are the first #{MAX_REFUSAL} of its #{size} characters)"
       end
     end
   end

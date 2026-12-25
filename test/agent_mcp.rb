@@ -1,6 +1,7 @@
 # cybertrain-test: standalone -- it loads the models of test/fixtures/gen_agent, whose Article other tests define too
 
 require "base64"
+require "tmpdir"
 require_relative "support/agent_mcp_app"
 
 # The MCP server at /mcp (Cybertrain::Agent::Mcp) as a client of the
@@ -8,6 +9,17 @@ require_relative "support/agent_mcp_app"
 # method, the Origin, the token. test/agent_mcp_legacy.rb has the clients
 # that begin with `initialize`. cybertrain/agent links SQLite through FFI, so
 # the snapshot comes from the compiled binary (spikes/NOTES.md rule 23).
+
+# Boot ends the process (Roles.fail_boot), so its test runs this program
+# again as a child, as test/boot_encryption.rb does.
+CHILD_FLAG = "CYBERTRAIN_AGENT_MCP_CHILD"
+unless ENV[CHILD_FLAG].to_s.empty?
+  router = mcp_router
+  router.add_action("GET", "/mcp") { |ctx| ctx.response.body = "about us" }
+  mcp_app(ENV[CHILD_FLAG].to_s, 0, Field.no_words, router).boot
+  puts "booted"
+  exit(0)
+end
 
 VERSION = "2026-07-28"
 META = "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"," \
@@ -78,27 +90,47 @@ test "a request without a valid access token is a 401, whatever else it has" do
   assert_equal '500 {"error":"Internal server error"}', told(post(body))
 end
 
-test "an Origin of the application's own is taken, another is a 403 before the token" do
+test "an Origin is taken when its host is configured, another is a 403 before the token" do
   reset
+  app = mcp_app("/mcp", 0, ["app.test"])
   body = message("tools/list")
   headers = modern_headers("tools/list")
   own = ["https://app.test", "http://app.test:3000", "https://APP.test", "http://localhost:5173",
-         "https://www.example.test", "https://www.example.test:8443"]
-  own.each { |origin| assert_equal 200, post(body, headers.merge({ "Origin" => origin })).status }
+         "https://www.example.test:8443"]
+  own.each { |origin| assert_equal 200, post(body, headers.merge({ "Origin" => origin }), app).status }
   others = ["https://evil.test", "null", "app.test", "https://app.test.evil.test", "https://app.test/x", "file://",
             "https://\xFF"]
   others.each do |origin|
-    res = post(body, headers.merge({ "Origin" => origin, "Authorization" => "" }))
+    res = post(body, headers.merge({ "Origin" => origin, "Authorization" => "" }), app)
     assert_equal '403 {"error":"This Origin may not use the MCP server"}', told(res)
   end
 end
 
-test "behind a proxy that changes Host, the public name has to be an allowed host" do
+# DNS rebinding: the attacker's name leads to the server's address, so the
+# browser sends the same name as Host and as Origin.
+test "without configured hosts no Origin is taken, the request's own Host least of all" do
+  reset
+  body = message("tools/call", '"name":"articles_list","arguments":{}')
+  call = modern_headers("tools/call", "articles_list")
+  [APP, mcp_app("/mcp", 0, Field.no_words, mcp_router, "production")].each do |app|
+    ["http://evil.test", "http://localhost"].each do |origin|
+      res = post(body, call.merge({ "Host" => "evil.test", "Origin" => origin }), app)
+      assert_equal '403 {"error":"This Origin may not use the MCP server"}', told(res)
+    end
+    assert_equal 0, McpStore::LINES.size
+    # A client that is no browser sends none.
+    assert_equal 200, post(body, call, app).status
+    McpStore::LINES.clear
+  end
+end
+
+test "a forwarded host is not believed for the Origin" do
   reset
   headers = modern_headers("tools/list").merge({ "Host" => "10.0.0.5:3000", "X-Forwarded-Host" => "public.example.test",
                                                  "Origin" => "https://public.example.test" })
-  assert_equal 403, post(message("tools/list"), headers).status
-  assert_equal 200, post(message("tools/list"), headers, mcp_app("/mcp", 0, ["10.0.0.5", "public.example.test"])).status
+  body = message("tools/list")
+  assert_equal 403, post(body, headers, mcp_app("/mcp", 0, ["10.0.0.5"])).status
+  assert_equal 200, post(body, headers, mcp_app("/mcp", 0, ["10.0.0.5", "public.example.test"])).status
 end
 
 test "a body that is not JSON is refused by its type, then by its text" do
@@ -108,6 +140,10 @@ test "a body that is not JSON is refused by its type, then by its text" do
   assert_equal "400 -32700 id=none The body is not valid JSON", fault_of(post("{"))
   assert_equal "400 -32700 id=none The body is not valid JSON", fault_of(post(""))
   assert_equal "400 -32700 id=none The body is not valid JSON", fault_of(post("{\"a\":\"\xFF\"}"))
+  # Half of a surrogate pair is no character, and no text could repeat it.
+  assert_equal "400 -32700 id=none The body is not valid JSON", fault_of(post(message("tools/list", "", '"\ud800"')))
+  deep = "\"a\":#{"[" * 5000}#{"]" * 5000}"
+  assert_equal "400 -32700 id=none The body is not valid JSON", fault_of(post(message("tools/list", deep)))
 end
 
 test "a message that is not a single request or notification is refused" do
@@ -119,7 +155,9 @@ test "a message that is not a single request or notification is refused" do
   puts fault_of(post("null"))
   puts fault_of(post('{"id":4,"method":"tools/list"}'))
   puts fault_of(post('{"jsonrpc":"1.0","id":"x","method":"tools/list"}'))
+  # A response: its id is of a request of the server's, which sends none.
   puts fault_of(post('{"jsonrpc":"2.0","id":4,"result":{}}'))
+  puts fault_of(post('{"jsonrpc":"2.0","id":4,"error":{"code":1,"message":"x"}}'))
   puts fault_of(post('{"jsonrpc":"2.0","id":4,"method":7}'))
   puts fault_of(post('{"jsonrpc":"2.0","id":4,"method":"tools/list","params":[1]}'))
   puts fault_of(post('{"jsonrpc":"2.0","id":4,"method":"tools/list","params":{"_meta":3}}'))
@@ -128,7 +166,7 @@ end
 test "an id is a string or an integer, and comes back as it was sent" do
   reset
   headers = modern_headers("tools/nothing")
-  ["7", "0", "-3", '"a b"', '"7"', '""', '"日本 \"q\""'].each do |id|
+  ["7", "0", "-3", "123456789012345678901234567890", '"a b"', '"7"', '""', '"日本 \"q\""'].each do |id|
     res = post(message("tools/nothing", "", id), headers)
     assert_equal "404 -32601 id=#{JSON.generate(JSON.parse(id))} Unknown method: tools/nothing", fault_of(res)
   end
@@ -152,7 +190,8 @@ test "a notification is taken without an answer, a request without an id is not 
   assert_equal 1, Article.count
   assert_equal 0, McpStore::LINES.size
   res = post('{"jsonrpc":"2.0","method":"notifications/x"}', { "MCP-Protocol-Version" => "1900-01-01" })
-  assert_equal 400, res.status
+  assert_equal '400 {"jsonrpc":"2.0","error":{"code":-32022,"message":"Unsupported protocol version","data":' \
+               '{"supported":["2026-07-28","2025-11-25","2025-06-18"],"requested":"1900-01-01"}}}', told(res)
 end
 
 test "the version, the method and the name in the headers have to be the body's" do
@@ -182,7 +221,8 @@ test "Mcp-Name may be Base64 between markers" do
   assert_equal 200, post(body, modern_headers("tools/call", encoded)).status
   other = "=?base64?#{Base64.strict_encode64("articles_get")}?="
   [other, "=?base64?%%%?=", "=?base64?/w==?=", "=?BASE64?#{Base64.strict_encode64("articles_list")}?=", "=?base64?="].each do |name|
-    assert_equal "400 -32020", fault_of(post(body, modern_headers("tools/call", name)))[0, 10]
+    assert_equal '400 {"jsonrpc":"2.0","id":1,"error":{"code":-32020,"message":"Mcp-Name is not params.name"}}',
+                 told(post(body, modern_headers("tools/call", name)))
   end
   name = "日本"
   body = message("tools/call", "\"name\":\"#{name}\"")
@@ -274,6 +314,49 @@ test "a page is a text, cut when it is long, and bytes are not repeated" do
                texts_of(call_tool("pages_get", '{"id":"binary"}'))
 end
 
+test "JSON of any encoding is answered, and what JSON does not allow is not repeated" do
+  reset
+  cafe = "{\"name\":\"caf\u00e9\"}"
+  ["pages_get", "quiet_create"].each do |name|
+    res = call_tool(name, name == "pages_get" ? '{"id":"bytes"}' : '{"how":"bytes"}')
+    assert_equal ["ok", cafe], texts_of(res)
+    assert_equal({ "name" => "caf\u00e9" }, result_of(res)["structuredContent"])
+  end
+  assert_equal ["ok", '{"a":1.5,"b":[1000.0,12345678901234567890]}'], texts_of(call_tool("pages_get", '{"id":"comment"}'))
+  assert_equal ["ok", '{"a":NaN}'], texts_of(call_tool("pages_get", '{"id":"nan"}'))
+  assert_equal ["ok", "The action answered 9 bytes of application/json, which is not text."],
+               texts_of(call_tool("pages_get", '{"id":"broken_bytes"}'))
+end
+
+test "a long refusal is cut and says so, and bytes that are no text are cleaned" do
+  reset
+  cut = "... (cut: these are the first 4000 of its 5000 characters)"
+  assert_equal ["error", "#{"é" * 4000}#{cut}"], texts_of(call_tool("pages_get", '{"id":"essay"}'))
+  text = texts_of(call_tool("pages_get", '{"id":"long_reason"}'))[1]
+  assert text.start_with?("Conflict.\nThe application answered: {\"reason\":\"éé")
+  assert text.end_with?("... (cut: these are the first 4000 of its 5013 characters)")
+  assert_equal ["error", "caf\uFFFD."], texts_of(call_tool("pages_get", '{"id":"bad_reason"}'))
+  assert_equal ["error", "caf\uFFFD is taken."], texts_of(call_tool("quiet_create", '{"how":"alert"}'))
+end
+
+test "a failure after the action is a result that says it may have saved" do
+  reset
+  res = call_tool("articles_create", '{"title":"No path","body":"long enough body"}')
+  assert_equal ["error", "The action ran, but its answer could not be made. " \
+                         "Read the records before you try again: it may have saved."], texts_of(res)
+  assert_equal 1, Article.count
+  assert_equal ["[articles_create] POST /articles # (title body) error 500"], McpStore::LINES
+end
+
+test "a failure of the server itself is an error of the protocol, without its text" do
+  reset
+  add_tool("broken_list", :list, "GET", "/broken", "caf\xFF")
+  res = post(message("tools/list", "", '"a-1"'), modern_headers("tools/list"), mcp_app)
+  Cybertrain::Agent.tools.pop
+  assert_equal '500 {"jsonrpc":"2.0","id":"a-1","error":{"code":-32603,"message":"Internal server error"}}', told(res)
+  assert_equal 0, McpStore::LINES.size
+end
+
 test "a refusal is a result the model can act on" do
   reset
   puts texts_of(call_tool("articles_create", '{"title":"","body":"short"}'))
@@ -322,8 +405,18 @@ test "an unknown tool and params without a name are errors of the protocol" do
   assert_equal "200 -32602 id=1 Unknown tool: #{"a" * 64}...", fault_of(call_tool(long, "{}"))
   headers = modern_headers("tools/call", "x")
   assert_equal "200 -32602 id=1 params.name must be a string", fault_of(post(message("tools/call"), headers))
-  assert_equal "200 -32602 id=1 params.arguments must be an object", fault_of(call_tool("articles_list", "[1]"))
   assert_equal 2, McpStore::LINES.size
+end
+
+test "arguments that are no object leave one line, without a value" do
+  reset
+  ['["s3cret"]', "null", '"s3cret"', "5"].each do |arguments|
+    assert_equal "200 -32602 id=1 params.arguments must be an object", fault_of(call_tool("articles_get", arguments))
+  end
+  assert_equal ["[articles_get] GET /articles/:id # () refused 400"] * 4, McpStore::LINES
+  McpStore::LINES.clear
+  assert_equal "200 -32602 id=1 Unknown tool: nothing", fault_of(call_tool("nothing", "[1]"))
+  assert_equal ["[nothing]  # () refused 404"], McpStore::LINES
 end
 
 test "a call without arguments is a call with none" do
@@ -357,6 +450,31 @@ test "a route of the application's at the path is refused at boot" do
   assert Cybertrain::Features.route_problem(router, config).start_with?("agent_path")
   config.agent_path = ""
   assert_equal "", Cybertrain::Features.route_problem(router, config)
+end
+
+def boot_child(path)
+  dir = Dir.mktmpdir("cybertrain-agent-mcp")
+  out = "#{dir}/stdout.log"
+  ENV[CHILD_FLAG] = path
+  pid = 0
+  if RUBY_ENGINE == "ruby"
+    pid = Process.spawn("ruby", "-I", File.expand_path("..", __dir__), $0, out: out)
+  else
+    pid = Process.spawn(File.expand_path($0), out: out)
+  end
+  ENV.delete(CHILD_FLAG)
+  status = Process.waitpid2(pid)[1].exitstatus.to_i
+  text = File.read(out)
+  File.delete(out)
+  Dir.rmdir(dir)
+  "#{status} #{text}"
+end
+
+test "boot stops at such a route, and goes on with another path" do
+  answer = boot_child("/mcp")
+  assert answer.start_with?("1 error: agent_path (\"/mcp\") is the path of the route GET /mcp: ")
+  assert !answer.include?("booted")
+  assert boot_child("/api/mcp").end_with?("booted\n")
 end
 
 Cybertrain::Test.run!
