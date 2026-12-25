@@ -181,6 +181,8 @@ module Cybertrain
       # raises the same message; here it is a boot error before the banner).
       feature_problem = Features.boot_problem(c)
       fail_boot(feature_problem) unless feature_problem.empty?
+      route_problem = Features.route_problem(@router, c)
+      fail_boot(route_problem) unless route_problem.empty?
       sender_problem = Application.sender_problem(c, @name)
       fail_boot(sender_problem) unless sender_problem.empty?
       nil

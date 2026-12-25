@@ -1,5 +1,6 @@
 require "cybertrain/middleware"
 require "cybertrain/agent/dispatcher"
+require "cybertrain/agent/mcp"
 require "cybertrain/agent/openapi"
 require "cybertrain/agent/result"
 require "cybertrain/agent/token_gate"
@@ -14,20 +15,30 @@ module Cybertrain
     # token of another kind included, goes on unchanged, except to the path
     # of the OpenAPI document where the application has nothing of its own: a
     # 401 tells that a token opens it.
+    #
+    # A request to the path of the MCP server is that door's (Mcp), whatever
+    # it holds.
     # @api private
     class Access < Middleware
       # @param app [Object] the stack so far
-      # @param router [Router]
+      # @param dispatcher [Dispatcher]
       # @param gate [TokenGate]
       # @param openapi [OpenApi]
-      def initialize(app, router, gate, openapi)
+      # @param mcp [Mcp]
+      def initialize(app, dispatcher, gate, openapi, mcp)
         super(app)
-        @dispatcher = Dispatcher.new(router)
+        @dispatcher = dispatcher
         @gate = gate
         @openapi = openapi
+        @mcp = mcp
       end
 
       def call(ctx)
+        if @mcp.mcp_at?(ctx.request)
+          write_answer(ctx.response, @mcp.mcp_answer(ctx.request))
+          return nil
+        end
+
         passage = @gate.check(ctx.request)
         refusal = passage.gate_refusal
         grant = passage.gate_grant

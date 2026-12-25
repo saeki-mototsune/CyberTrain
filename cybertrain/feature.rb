@@ -57,6 +57,16 @@ module Cybertrain
       ""
     end
 
+    # A reason the application must not boot with its routes
+    # (Application#validate_boot): with an `agent:` route, one of them at the
+    # path of the MCP server. "" when there is none.
+    # @param router [Router] the application's router
+    # @param config [Config]
+    # @return [String]
+    def feature_route_problem(router, config)
+      ""
+    end
+
     # A reason the server role must not start (Roles::ServerRunner#run_server,
     # before the port is bound; the worker and feeds roles do not ask):
     # with cybertrain/feeds, a WebSocket subscription without on_message.
@@ -357,6 +367,21 @@ module Cybertrain
       i = 0
       while i < ALL.size
         problem = ALL[ORDER[i]].boot_problem(config)
+        return problem unless problem.empty?
+
+        i += 1
+      end
+      ""
+    end
+
+    # The first feature's problem with the routes; "" when none has one.
+    # @param router [Router]
+    # @param config [Config]
+    # @return [String]
+    def self.route_problem(router, config)
+      i = 0
+      while i < ALL.size
+        problem = ALL[ORDER[i]].feature_route_problem(router, config)
         return problem unless problem.empty?
 
         i += 1

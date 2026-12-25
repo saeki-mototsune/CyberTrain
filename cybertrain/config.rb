@@ -1343,6 +1343,16 @@ module Cybertrain
     # @api public
     attr_accessor :openapi_path
 
+    # The path of the MCP server, where an AI agent finds the actions a
+    # program may call (`agent:` in config/routes.rb) as its tools,
+    # `"/mcp"`, from `CYBERTRAIN_AGENT_PATH` (an empty value, or
+    # `c.agent_path = ""`, turns it off). Every request to it needs a valid
+    # access token. Must start with "/" and not be the path of a route of
+    # the application's.
+    # @return [String]
+    # @api public
+    attr_accessor :agent_path
+
     # The locales in effect: {#i18n_available_locales}, or just
     # {#i18n_default_locale} when that is empty.
     # @return [Array<Symbol>]
@@ -1720,8 +1730,9 @@ module Cybertrain
       @auth_idle_timeout = Config.env_int("CYBERTRAIN_AUTH_IDLE_TIMEOUT", 604_800)
       @agent_rate_limit = Config.env_int("CYBERTRAIN_AGENT_RATE_LIMIT", 60)
       @agent_failure_limit = Config.env_int("CYBERTRAIN_AGENT_FAILURE_LIMIT", 20)
-      # An empty variable turns the document off, as for health_path.
+      # An empty variable turns either off, as for health_path.
       @openapi_path = ENV["CYBERTRAIN_OPENAPI_PATH"] || "/openapi.json"
+      @agent_path = ENV["CYBERTRAIN_AGENT_PATH"] || "/mcp"
     end
 
     # Declares the application's Content Security Policy: yields it to the

@@ -828,6 +828,32 @@ test "openapi_path and its checks" do
   assert_equal "openapi_path must differ from stream_path (both are \"/cybertrain/stream\")", conf.agent_error
 end
 
-Cybertrain::Test.run!
+test "agent_path and its checks" do
+  ENV.delete("CYBERTRAIN_AGENT_PATH")
+  assert_equal "/mcp", Cybertrain::Config.new.agent_path
+  ENV["CYBERTRAIN_AGENT_PATH"] = ""
+  conf = Cybertrain::Config.new
+  assert_equal "", conf.agent_path
+  assert_equal "", conf.agent_error
+  ENV["CYBERTRAIN_AGENT_PATH"] = "/api/mcp"
+  conf = Cybertrain::Config.new
+  assert_equal "/api/mcp", conf.agent_path
+  assert_equal "", conf.agent_error
+  ENV.delete("CYBERTRAIN_AGENT_PATH")
 
-# cybertrain-test: standalone -- prints the settings table, which lists every setting the program declares, other tests' included (D143)
+  conf.agent_path = "mcp"
+  assert_equal "agent_path must start with \"/\" (or be \"\" to turn the MCP server off), got \"mcp\"", conf.agent_error
+  conf.agent_path = conf.health_path
+  assert_equal "agent_path must differ from health_path (both are \"/up\")", conf.agent_error
+  conf.agent_path = conf.stream_path
+  assert_equal "agent_path must differ from stream_path (both are \"/cybertrain/stream\")", conf.agent_error
+  conf.agent_path = conf.openapi_path
+  assert_equal "agent_path must differ from openapi_path (both are \"/openapi.json\")", conf.agent_error
+  # Without the document the MCP server's path is checked all the same.
+  conf.openapi_path = ""
+  assert_equal "", conf.agent_error
+  conf.agent_path = "mcp"
+  assert conf.agent_error.start_with?("agent_path must start")
+end
+
+Cybertrain::Test.run!

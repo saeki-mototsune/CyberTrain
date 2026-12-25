@@ -3,12 +3,14 @@
 # gen/agent.rb, which registers a Tool per opted-in action and the
 # application's Store.
 require "cybertrain/feature"
+require "cybertrain/middleware/host_authorization"
 require "cybertrain/middleware/static"
 require "cybertrain/rate_limit"
 require "cybertrain/agent/schema"
 require "cybertrain/agent/tool"
 require "cybertrain/agent/store"
 require "cybertrain/agent/token_gate"
+require "cybertrain/agent/mcp"
 require "cybertrain/agent/access"
 
 module Cybertrain
@@ -69,6 +71,12 @@ module Cybertrain
       Agent::OpenApi.path_problem(config.openapi_path)
     end
 
+    # The MCP server takes every request to its path, so a route there would
+    # never run.
+    def feature_route_problem(router, config)
+      Agent.tools.empty? ? "" : Agent::Mcp.path_problem(config.agent_path, router)
+    end
+
     # Nothing to answer, and nothing in the request's way, without a tool.
     def feature_entry(app, router, config, name)
       return nil if Agent.tools.empty?
@@ -76,7 +84,11 @@ module Cybertrain
       files = config.static_files ? Static.new(app, config.public_root) : nil
       openapi = Agent::OpenApi.new(config.openapi_path, name, config.release, router, files)
       gate = Agent::TokenGate.new(name, config.agent_rate_limit, config.agent_failure_limit)
-      Agent::Access.new(app, router, gate, openapi)
+      # The uploads' own host is left out: a page there is a user's file.
+      hosts = HostAuthorization.new(app, config.allowed_hosts + config.hosts_from_env)
+      dispatcher = Agent::Dispatcher.new(router)
+      mcp = Agent::Mcp.new(config.agent_path, name, config.release, dispatcher, gate, hosts)
+      Agent::Access.new(app, dispatcher, gate, openapi, mcp)
     end
   end
 end
