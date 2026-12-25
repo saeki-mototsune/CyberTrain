@@ -412,10 +412,12 @@ stream.
 - **claude.ai, Claude Desktop and the mobile apps** add a server through
   OAuth. A fixed header is a beta for some organizations, and it is one token
   for all members, so the log would name the same user for everyone.
-- **A web page** sends an `Origin`. It is accepted only when its host is in
-  [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts),
-  or is `localhost` in development; otherwise the answer is a 403. There are no
-  CORS headers either, so the page has to come from the application itself.
+- **A web page** sends an `Origin`. It is accepted only while the
+  host check is on (in development, and wherever
+  [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts)
+  is set), and only for a host in that variable or for `localhost`,
+  `127.0.0.1` and `[::1]`; otherwise the answer is a 403. There are no CORS
+  headers either, so the page has to come from the application itself.
   The variable turns on the host check for the whole application: name every
   host it is reached under. Agents outside a browser send no `Origin` and need
   none of this.

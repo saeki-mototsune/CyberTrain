@@ -79,7 +79,7 @@ end
 | `CYBERTRAIN_AGENT_RATE_LIMIT` | `agent_rate_limit` | `60`：1 つのアクセストークンでの毎分のリクエスト数。`0` で制限を外します。これと次の 3 つには `cybertrain/agent` が必要です（[AI エージェントとほかのプログラム](agents.md#settings)） |
 | `CYBERTRAIN_AGENT_FAILURE_LIMIT` | `agent_failure_limit` | `20`：無効なアクセストークンの付いたリクエストの、クライアントのアドレスごとの毎分の数。超えると、そのアドレスからのトークン付きリクエストはすべて 429 になります。`0` で制限を外します |
 | `CYBERTRAIN_OPENAPI_PATH` | `openapi_path` | `"/openapi.json"`：OpenAPI 文書のパス。空にすると文書を出しません。`/` で始まり、フレームワークやツールのほかのパスと違うものにします |
-| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`：AI エージェントが MCP サーバーを見つけるパス（[AI エージェントをつなぐ](agents.md#connecting-an-ai-agent)）。空にすると出しません。`/` で始まり、フレームワークやルートのほかのパスと違うものにします |
+| `CYBERTRAIN_AGENT_PATH` | `agent_path` | `"/mcp"`：AI エージェントが MCP サーバーを見つけるパス（[AI エージェントをつなぐ](agents.md#connecting-an-ai-agent)）。空にすると MCP サーバーを出しません。`/` で始め、フレームワークのほかのパスやアプリケーションのルートと重ならないようにします |
 
 `cybertrain test` は、`config/app.rb` が代入しない限り、このうちのいくつかにテスト用の独自の値を与えます。その旨を書いた 4 つの行のほかに、`force_ssl` は無効になり、`CYBERTRAIN_HOSTS` と `files_origin` は空になります（どれも変数が何であっても）。`csrf` は無効、`upload_root` は `tmp/test_uploads` になり、`smtp_from` は `CYBERTRAIN_SMTP_FROM` が設定されていなければ `"from@example.com"` になります（[テストを実行する](testing.md#running-the-tests)）。
 

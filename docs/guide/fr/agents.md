@@ -1,6 +1,6 @@
 ---
 description: "Agents IA et autres programmes appellent les actions de votre app au nom d’un utilisateur : agent: true, un jeton par programme, MCP, OpenAPI et un journal."
-source_sha256: 28247fe9314f23e23c2c96a9159031d06789443d65d37a115523f16f6f88f002
+source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
 ---
 # Agents IA et autres programmes
 
@@ -435,10 +435,11 @@ d’événements.
   par OAuth. Un en-tête fixe existe en bêta pour certaines organisations, mais
   c’est un seul jeton pour tous les membres&nbsp;: le journal nommerait le même
   utilisateur pour tout le monde.
-- **Une page web** envoie un `Origin`. Il n’est accepté que si son hôte figure
-  dans [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts),
-  ou s’il s’agit de `localhost` en développement&nbsp;; sinon la réponse est un
-  403. Il n’y a pas non plus d’en-têtes CORS&nbsp;: la page doit donc venir de
+- **Une page web** envoie un `Origin`. Il n’est accepté que si le contrôle de
+  l’hôte est actif (en développement, et partout où
+  [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts)
+  est définie), et seulement pour un hôte de cette variable ou pour `localhost`,
+  `127.0.0.1` et `[::1]`&nbsp;; sinon la réponse est un 403. Il n’y a pas non plus d’en-têtes CORS&nbsp;: la page doit donc venir de
   l’application elle-même. Cette variable active le contrôle de l’hôte pour toute
   l’application&nbsp;: indiquez chaque nom par lequel on y accède. Les agents
   hors d’un navigateur n’envoient pas d’`Origin` et n’ont besoin de rien de tout

@@ -1,6 +1,6 @@
 ---
 description: "让 AI 代理和其他程序以某个用户的身份调用应用已有的动作：路由上的 agent: true、每个程序一个令牌、MCP、OpenAPI 文档和审计日志。"
-source_sha256: 28247fe9314f23e23c2c96a9159031d06789443d65d37a115523f16f6f88f002
+source_sha256: e91561f6b25759413c15bc9a6c4c893b63045dea5cfca0329fed9c36221ebe05
 ---
 # AI 代理与其他程序
 
@@ -323,7 +323,7 @@ body: is too short (minimum is 10 characters)
 <!-- list: points -->
 - **ChatGPT** 要么用 OAuth 登录，要么不登录，不接受固定令牌。
 - **claude.ai、Claude Desktop 和移动应用**通过 OAuth 添加服务器。固定请求头是面向部分组织的测试功能，而且全体成员共用一个令牌，因此无论谁使用，记录中都是同一个用户。
-- **网页**会发送 `Origin`。只有当它的主机在 [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts) 中，或者是开发环境下的 `localhost` 时才会被接受，否则回应是 403。这里也没有 CORS 头，所以页面必须来自应用本身。这个变量会为整个应用打开主机检查：请写上访问它所用的每个主机名。浏览器之外的代理不发送 `Origin`，不需要这些设置。
+- **网页**会发送 `Origin`。只有在主机检查开启时（开发环境，以及设置了 [`CYBERTRAIN_HOSTS`](requests.md#content-security-policy-force_ssl-and-hosts) 的环境），并且主机在该变量中，或者是 `localhost`、`127.0.0.1`、`[::1]`，它才会被接受，否则回应是 403。这里也没有 CORS 头，所以页面必须来自应用本身。这个变量会为整个应用打开主机检查：请写上访问它所用的每个主机名。浏览器之外的代理不发送 `Origin`，不需要这些设置。
 
 ## 令牌
 
