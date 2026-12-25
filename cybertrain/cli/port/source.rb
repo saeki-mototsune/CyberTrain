@@ -6,7 +6,8 @@ module Cybertrain
       # A Rails application on disk, read as text: nothing of it is loaded or
       # run. Every path is relative to the application's root.
       class Source
-        SKIP = %r{(\A|/)(node_modules|vendor/bundle|tmp|log|storage|coverage|\.git)/}
+        # The directories of the root only: app/models/storage/ is code.
+        SKIP = %r{\A(vendor/bundle|tmp|log|storage|coverage|\.git)/|(\A|/)node_modules/}
         # A file larger than this is generated or data, not code to port.
         MAX_BYTES = 2_000_000
 

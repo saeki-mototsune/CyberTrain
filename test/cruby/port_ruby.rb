@@ -1,0 +1,126 @@
+require "cybertrain/test"
+require "tmpdir"
+require "prism"
+require "cybertrain/cli/port/source"
+require "cybertrain/cli/port/scan/ruby"
+require_relative "support/port_marks"
+
+# What `cybertrain port` says about plain Ruby. A line of the application
+# below ends in `#> rule` for each rule that must be found on it, and every
+# other line must stay silent.
+
+PORT_RUBY = {
+  "app/models/plain.rb" => <<~'RUBY',
+    class Plain
+      class Names < Array #> ruby.core_subclass
+      end
+
+      Point = Data.define(:x, :y) #> ruby.data_define
+      Pair = Struct.new(:left, :right)
+
+      delegate :name, to: :owner #> ruby.delegate
+      class_attribute :limit #> ruby.class_macro
+
+      def self.build(names)
+        names.reject(&:blank?).map { it.strip } #> ruby.core_extension ruby.block_it
+        names.map { _1.strip } #> ruby.block_it
+        names.map { |name| name.strip }
+        names.first(2).include?("a")
+      end
+
+      def extensions(value)
+        value.in?([1, 2]) #> ruby.core_extension
+        5.megabytes #> ruby.core_extension
+        2.days.ago
+        3.months.ago #> ruby.calendar_duration
+        1.year.ago #> ruby.calendar_duration
+        date.year
+        summarize(value)
+        value.squish #> ruby.core_extension
+      end
+
+      # The application's own method of that name.
+      def humanize = "x"
+      def label = humanize
+      def other = self.humanize
+
+      def by_name(name)
+        send(name) #> ruby.computed_send
+        public_send(:title)
+        "Post".constantize #> ruby.metaprogramming
+        eval("1") #> ruby.eval
+        method(:label) #> ruby.method_object
+        request.method
+        defined?(@name) #> ruby.defined_variable
+        defined?(Rails)
+      end
+
+      def text(name)
+        name =~ /(a)/
+        $1 #> ruby.match_globals
+        name.match?(/(?<!a)b/) #> ruby.lookbehind
+        name.match?(/(?<word>a)b/)
+        name.unicode_normalize(:nfkc) #> ruby.unicode_normalize
+        out = "" #> ruby.frozen_literal
+        out << name
+        fresh = +""
+        fresh << name
+      end
+
+      def times
+        Time.zone.now #> ruby.zoned_time
+        Time.now
+        starts_at.in_time_zone("UTC").beginning_of_day #> ruby.zoned_time
+        starts_at.beginning_of_day
+      end
+
+      def libraries
+        URI.parse("http://a.example") #> ruby.uri
+        Tempfile.create("x") #> ruby.tempfile
+        Timeout.timeout(1) { true } #> ruby.timeout
+        IPAddr.new("::1") #> ruby.ipaddr
+        YAML.load("a: 1") #> ruby.yaml
+        `ls` #> ruby.process
+        ActiveSupport::JSON.decode("1") #> ruby.active_support
+      rescue URI::InvalidURIError
+        nil
+      end
+    end
+  RUBY
+  "lib/patches.rb" => <<~'RUBY',
+    module Patches
+      refine String do #> ruby.refinement
+        def shout = upcase
+      end
+
+      class << self #> ruby.class_self
+        def x = 1
+      end
+    end
+
+    ActiveSupport.on_load(:active_record) { nil } #> ruby.rails_patch
+    ActionView::Base.prepend Patches #> ruby.rails_patch
+  RUBY
+  "app/models/concerns/named.rb" => <<~'RUBY',
+    module Named
+      extend ActiveSupport::Concern
+    end
+  RUBY
+  "app/views/posts/show.html.erb" => "<%= name.blank? %>\n"
+}.freeze
+
+test "each line of plain Ruby gets the rules it is marked with, and no other line gets one" do
+  PortMarks.with_application(PORT_RUBY) do |source|
+    found = PortMarks.of_findings(Cybertrain::CLI::Port::RubyScan.new(source).run)
+    marked = PortMarks.of_files(PORT_RUBY)
+    assert_equal [], marked - found
+    assert_equal [], found - marked
+    assert_equal({}, source.unread)
+  end
+end
+
+test "every rule about plain Ruby has a line in the application above" do
+  assert_equal [], PortMarks.missing("ruby.", PORT_RUBY)
+end
+
+Cybertrain::Test.run!

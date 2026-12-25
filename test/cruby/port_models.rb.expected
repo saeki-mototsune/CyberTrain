@@ -1,0 +1,10 @@
+ok   database: each line gets the rules it is marked with, and no other line gets one
+ok   declarations: each line gets the rules it is marked with, and no other line gets one
+ok   code: each line gets the rules it is marked with, and no other line gets one
+ok   facts: tables, models, adapter and transactions
+ok   facts: the table of a model with a prefix, a name of its own or a parent
+ok   the adapter comes from the production section, a sample, or the Gemfile
+ok   a transaction is told to be immediate only where Rails begins it so
+ok   the tables come from structure.sql or the migrations when there is no schema.rb
+ok   every rule about models and the database has a line in the applications above
+9 tests, 30 assertions, 0 failures
