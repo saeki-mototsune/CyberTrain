@@ -1,5 +1,5 @@
 ---
-source_sha256: 74288973b54acee55be7e3d9386aeb852035e1998d9c5bd9cfb909d232ad3129
+source_sha256: 16e8f10945ae7c81cf00cc6786d1eaf8ad5429d3f7f76669dfc29f6a8672725d
 path: tutorial.html
 title: "Premiers pas&nbsp;: le blog"
 description: "Le blog du Getting Started de Rails avec CyberTrain : installation, scaffold, validations, migrations, commentaires sous les articles et tests."
@@ -269,6 +269,23 @@ tels que «&nbsp;Title can't be blank&nbsp;», «&nbsp;Title has already been
 taken&nbsp;» et «&nbsp;Body is too short (minimum is 10 characters)&nbsp;».
 Les autres validateurs (`format`, `inclusion`, `numericality`, ...) sont dans
 [Validations](models.md#validations).
+
+`uniqueness: true` demande à la base si un autre article porte ce titre. De
+deux requêtes simultanées, les deux peuvent recevoir un non&nbsp;: un index
+unique fait tenir la règle. Écrivez sa migration à la main, avec un numéro
+supérieur à celui de `create_articles`&nbsp;:
+
+```ruby db/migrate/20260925180000_index_articles_on_title.rb
+class IndexArticlesOnTitle < Cybertrain::Migration::Base
+  def change
+    add_index "articles", ["title"], unique: true
+  end
+end
+```
+
+```sh
+cybertrain db migrate
+```
 
 <!-- step 06 #articles-controller stage: Vous écrivez · `app/controllers/` -->
 ## Le contrôleur ArticlesController

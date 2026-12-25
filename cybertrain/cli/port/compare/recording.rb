@@ -23,6 +23,11 @@ module Cybertrain
               (named ? named[1] : headers["X-Http-Method-Override"] || method).to_s.upcase
             end
 
+            # Refused for its CSRF token, which the test environment does not
+            # ask for: sent there, it would write what Rails did not. An
+            # application that handles the refusal itself leaves no such error.
+            def refused_token? = error.to_s.include?("InvalidAuthenticityToken")
+
             def fields
               case body && body["kind"]
               when "form" then body["pairs"]

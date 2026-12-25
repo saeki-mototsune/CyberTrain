@@ -2,6 +2,7 @@ require "cybertrain/version"
 require "cybertrain/cli/port"
 require "cybertrain/cli/port/analysis"
 require "cybertrain/cli/port/estimate"
+require "cybertrain/cli/port/tables"
 
 module Cybertrain
   module CLI
@@ -9,12 +10,13 @@ module Cybertrain
       # The report as Markdown. The same application gives the same bytes: no
       # date, no absolute path.
       class Report
+        include Tables
+
         CLASS_HEADS = ["As is", "Rewrite", "Has unsupported lines", "Check"].freeze
         # An application with up to this many different rows of changes gets
         # every one, with its place; a larger one gets the largest groups.
         SMALL = 60
         LARGEST = 10
-        PLACES = 3
         MANY_RESOURCES = 15
         SMALL_RESOURCE = 4
         AREA_HEADS = {
@@ -50,44 +52,7 @@ module Cybertrain
 
         private
 
-        def say(*lines) = @out.concat(lines)
-
-        def section(title) = say("", "## #{title}", "")
-
-        def table(heads, right, rows)
-          say("| #{heads.join(" | ")} |")
-          say("| #{heads.each_index.map { |i| right.include?(i) ? "--:" : "---" }.join(" | ")} |")
-          rows.each { |row| say("| #{row.map { |value| cell(value) }.join(" | ")} |") }
-          say("")
-        end
-
-        # One line, no control characters, no column of its own.
-        def cell(value) = Port.plain(value).gsub(/(\\*)\|/) { Regexp.last_match(1).size.odd? ? $& : "#{$1}\\|" }.strip
-
-        # Text of the application outside code: it is no Markdown or HTML.
-        def own(value) = Port.plain(value).gsub(/[\\<>&\[\]`*|]/) { |sign| "\\#{sign}" }.strip
-
-        # Source text as inline code, whatever backticks it holds.
-        def code(text)
-          fence = "`" * ((text.scan(/`+/).map(&:size).max || 0) + 1)
-          pad = text.start_with?("`") || text.end_with?("`") ? " " : ""
-          "#{fence}#{pad}#{text}#{pad}#{fence}"
-        end
-
-        def count(number, one, many = "#{one}s") = "#{thousands(number)} #{number == 1 ? one : many}"
-
-        def thousands(number) = number.to_s.gsub(/(\d)(?=(\d{3})+\z)/, "\\1,")
-
-        def places(found, limit = PLACES)
-          spots = found.group_by(&:path).map { |path, hits| "#{own(path)}:#{hits.map(&:line).uniq.join(", ")}" }
-          return spots.join("; ") if @full || spots.size <= limit
-
-          "#{spots.first(limit).join("; ")} and #{count(spots.size - limit, "more file")}"
-        end
-
         def edits = @edits ||= @analysis.findings.select { |finding| finding.rule.kind != :check && marks?(finding) }
-
-        def marks?(finding) = finding.rule.marks?
 
         def rows = @rows ||= @analysis.by_rule(@analysis.findings.select { |finding| marks?(finding) })
 
@@ -244,21 +209,6 @@ module Cybertrain
         def spread(found)
           files = found.map(&:path).uniq.size
           files == found.size || files == 1 ? found.size : "#{found.size} in #{files} files"
-        end
-
-        def detail(title, list)
-          return if list.empty?
-
-          say("### #{title}", "")
-          ordered = list.sort_by { |rule, found| [found.first.path, found.first.line, rule.id] }
-          table(["Found", "Where", "Write instead", "Size"], [], ordered.map { |rule, found| detail_row(rule, found) })
-        end
-
-        def detail_row(rule, found)
-          mark = { unsupported: " (unsupported)", check: " (check)" }.fetch(rule.kind, "")
-          times = found.size > 1 ? " ×#{found.size}" : ""
-          silent = rule.silent? ? ". **Silent**: #{rule.silent}" : ""
-          ["#{rule.found}#{mark}#{times}", places(found), rule.write + silent, rule.size]
         end
 
         def database

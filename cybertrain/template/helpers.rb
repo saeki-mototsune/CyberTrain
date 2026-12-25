@@ -312,7 +312,7 @@ module Cybertrain
 
       # link_to for Ruby helpers: `link_to_path("Edit", edit_article_path(a),
       # class: "btn")`. The text is escaped unless it is a SafeString; attrs
-      # takes class:, id:, data_confirm: and data: as link_to does.
+      # takes class:, id:, title:, data_confirm: and data: as link_to does.
       # @api public
       def link_to_path(text, path, attrs = {})
         link_to([text, path], string_keys_of(attrs))
@@ -501,7 +501,7 @@ module Cybertrain
 
       # --- links and forms ---------------------------------------------------
 
-      # link_to "Show", post_path(post), class: "btn"; the href may also be a
+      # link_to "Show", post_path(post), class: "btn", title: "..."; the href may also be a
       # record (`link_to post.title, post`). method: needs a form, so it is
       # refused rather than faked with JavaScript.
       def link_to(args, kwargs)
@@ -515,9 +515,10 @@ module Cybertrain
         # when absent (see kwarg_attr).
         css = kwarg_attr(kwargs, "class", "class")
         id = kwarg_attr(kwargs, "id", "id")
+        title = kwarg_attr(kwargs, "title", "title")
         confirm = kwarg_attr(kwargs, "data_confirm", "data-confirm")
         data = kwargs["data"].nil? ? "" : data_attrs(kwargs["data"])
-        SafeString.of("<a href=\"#{Html.escape(href)}\"#{css}#{id}#{confirm}#{data}>#{text}</a>")
+        SafeString.of("<a href=\"#{Html.escape(href)}\"#{css}#{id}#{title}#{confirm}#{data}>#{text}</a>")
       end
 
       # A one-button form: POST (with a hidden _method for delete/patch/put)

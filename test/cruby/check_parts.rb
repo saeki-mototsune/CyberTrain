@@ -226,7 +226,12 @@ test "every rule has a family, a name of its own and a severity" do
                   template-helper-arguments route-unknown-helper route-helper-arguments
                   route-missing-action callback-undefined-method model-undefined-method model-unknown-column
                   query-unsupported model-unassignable-key template-unknown-method i18n-missing-argument i18n-missing-key
+                  form-field-dropped form-missing-scope form-unknown-field params-never-sent params-unassignable
+                  validates-unknown-attribute callback-unknown-action template-unassigned-ivar template-ignored-argument
+                  i18n-locale-gap i18n-argument-mismatch n-plus-one index-foreign-key index-uniqueness
+                  index-order-limit index-where
                   unknown-rule unused-disable disable-without-reason], ids
+  assert_equal %w[params-never-sent index-where], Rules.all.reject(&:on).map(&:id)
   assert Rules.all.all? { |rule| %w[error warning].include?(rule.severity) && !rule.summary.empty? }
 end
 

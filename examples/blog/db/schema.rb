@@ -1,4 +1,4 @@
-Cybertrain::Schema.define(version: "20261112174320") do |s|
+Cybertrain::Schema.define(version: "20261224090000") do |s|
   s.create_table "articles" do |t|
     t.string "title"
     t.text "body"
@@ -39,6 +39,8 @@ Cybertrain::Schema.define(version: "20261112174320") do |s|
     t.datetime "updated_at", null: false
   end
 
+  s.add_index "articles", ["created_at"], name: "index_articles_on_created_at"
+  s.add_index "articles", ["title"], unique: true, name: "index_articles_on_title"
   s.add_index "comments", ["article_id"], name: "index_comments_on_article_id"
   s.add_index "sessions", ["user_id"], name: "index_sessions_on_user_id"
   s.add_index "users", ["email_address"], unique: true, name: "index_users_on_email_address"
