@@ -1,4 +1,5 @@
 ok   require, expect and permit alone are read, with lists and nested levels
+ok   names may be Strings or %i[...], and the level may be nested(:key)
 ok   expect(key: []) is a list at the top level, as Params#expect answers it
 ok   a permit may run over several lines, with comments between them
 ok   strings, comments and heredocs are not code
@@ -16,4 +17,13 @@ ok   a permit a before_action reads for the action is refused, unless it is the 
 ok   a callback a parent declares counts, and one the class skips does not
 ok   query names are the literal params[:x] of the action, in order, each once
 ok   the example applications' controllers
-18 tests, 89 assertions, 0 failures
+ok   a method that takes names from the permitted attributes is refused wherever they went
+ok   attributes a helper method cuts down are refused, across a parameter and an instance variable
+ok   what ordinary actions do with the permitted attributes passes
+ok   a default argument is read as code, and its names are the method's
+ok   a permit in a block, or after a rescue, that a condition may skip is refused
+ok   a permit reached by send, method or an alias is refused
+ok   names are told apart as Ruby does: block parameters, x ? y :z, character literals
+ok   params that is a variable of the method is refused
+ok   create or update without a permit may not hand params on whole or read a nested level by hand
+28 tests, 180 assertions, 0 failures
