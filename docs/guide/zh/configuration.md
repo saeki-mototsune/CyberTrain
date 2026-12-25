@@ -1,6 +1,6 @@
 ---
 description: "配置 CyberTrain 应用：config/app.rb、优先读取的环境变量、时区以及 MySQL 设置。"
-source_sha256: c76cfc9a06489717a10a2c217adf050aafc2b809014b2b977dbf1c0a8c8a3888
+source_sha256: caea5708069e34fdbae5706bfa9c1d3aa2e2ed9dac896434745d9694c272ae2a
 ---
 # 配置
 
@@ -117,7 +117,7 @@ c.body_limits = { "/webhooks/" => 8_192, "/uploads/" => 52_428_800 }
 
 每个条目对其路径及其下的所有路径生效（对 `/webhooks` 和 `/webhooks/stripe` 生效，对 `/webhooksy` 不生效）；末尾有没有 `/` 都一样，多个条目匹配时取最长的一个，其他路径仍使用 `max_body_bytes`。超过上限的请求体会根据 `Content-Length` 在读取之前以 413 响应；HTTP/2 的请求可以不带该头，此时已到达的数据一旦超过上限也会以 413 响应。路径按路由器读取的方式比较，因此 `/%77ebhooks/stripe` 和 `//webhooks/stripe` 的上限与 `/webhooks/stripe` 相同。条目要写成普通文本：含有 `:name`、`*name`、`%` 或 `?`，开头缺少 `/`，或只有 `/`，都会使启动失败；同一路径写了两个条目（`/webhooks` 和 `/webhooks/`）也一样。
 
-编码的斜杠（`%2F`）和扩展名都有两种读法，这时采用较低的上限。因此 `/webhooks/stripe.json` 仍受 `/webhooks/stripe` 的小上限约束，而 `/uploads.json` 得不到 `/uploads/` 的大上限：如果客户端会向它发送请求体，请添加条目 `"/uploads.json"`。其他条目都不要写扩展名，因为 `"/feed.json"` 只限制这一种写法，而到达同一动作的 `/feed` 仍使用 `max_body_bytes`。
+编码的斜杠（`%2F`）和扩展名都有两种读法，这时采用较低的上限。因此 `/webhooks/stripe.json` 仍受 `/webhooks/stripe` 的小上限约束，而 `/uploads.json` 得不到 `/uploads/` 的大上限：如果客户端会向它发送请求体，请添加条目 `"/uploads.json"`。路径含有编码的斜杠时，其上层的所有条目都会计入，而不只是最长的一个，因此设在小上限路径之内的大上限在这里不起作用。其他条目都不要写扩展名，因为 `"/feed.json"` 只限制这一种写法，而到达同一动作的 `/feed` 仍使用 `max_body_bytes`。
 
 这个设置是一份路径列表，而不是控制器里的一行声明，因为服务器在知道动作之前就要读取请求体：路由在此之后才进行，而把 POST 变成 PATCH 或 DELETE 的 `_method` 字段就在请求体里。`max_upload_bytes` 在所有路径上仍然限制每个文件的大小，所以要接收更大的文件时也请调高它；请求体上限较低的路径仍以该上限为准。
 

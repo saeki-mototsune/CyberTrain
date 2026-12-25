@@ -603,7 +603,9 @@ module Cybertrain
     # slashes ignored. An encoded slash (`%2F`) and an extension such as
     # `.json` can be read two ways, and then the lower limit applies:
     # `/webhooks.json` has the low limit of `/webhooks`, but `/uploads.json`
-    # needs an entry of its own to have the high one of `/uploads`. Write
+    # needs an entry of its own to have the high one of `/uploads`. With
+    # an encoded slash every entry above the path counts, not only the
+    # longest. Write
     # other entries without an extension: `"/feed.json"` does not limit
     # `/feed`, which reaches the same action. Entries go by path, not by
     # controller and action: the server reads the body before the Router

@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: c76cfc9a06489717a10a2c217adf050aafc2b809014b2b977dbf1c0a8c8a3888
+source_sha256: caea5708069e34fdbae5706bfa9c1d3aa2e2ed9dac896434745d9694c272ae2a
 ---
 # Configuration
 
@@ -143,6 +143,9 @@ façons&nbsp;: c’est alors la limite la plus basse qui s’applique.
 `/webhooks/stripe.json` garde donc la petite limite de `/webhooks/stripe`,
 mais `/uploads.json` ne reçoit pas la grande limite de `/uploads/`&nbsp;:
 ajoutez une entrée `"/uploads.json"` si des clients y envoient des corps.
+Avec une barre oblique encodée, toutes les entrées situées au-dessus du chemin
+comptent, et pas seulement la plus longue&nbsp;: une grande limite placée à
+l’intérieur d’un chemin à petite limite n’y vaut donc pas.
 Écrivez toute autre entrée sans extension, car `"/feed.json"` ne limite que
 cette écriture et laisse `/feed`, qui mène à la même action, à
 `max_body_bytes`.

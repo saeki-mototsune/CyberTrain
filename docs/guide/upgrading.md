@@ -319,6 +319,10 @@ the framework as it is, and the procedure above names no release.
 - `cybertrain test` exits 2 with `preview unavailable: <reason>` when CRuby
   cannot run the tests, for one when Ruby cannot load `fiddle`
   (`cybertrain doctor` says how to get it). `--compiled` does not need it.
+- System tests now apply the application's `max_body_bytes` and `body_limits`;
+  their server took bodies up to 10 MiB whatever `max_body_bytes` said. A
+  system test that sends more than your setting gets a 413, as in production:
+  raise the setting, or send less.
 
 ### From 0.6.1: environments
 

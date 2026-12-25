@@ -137,7 +137,9 @@ entries for one path (`/webhooks` and `/webhooks/`).
 An encoded slash (`%2F`) and an extension can be read two ways, and then the
 lower limit applies. `/webhooks/stripe.json` therefore keeps the small limit
 of `/webhooks/stripe`, but `/uploads.json` does not get the large one of
-`/uploads/`: add an entry `"/uploads.json"` if clients send bodies there.
+`/uploads/`: add an entry `"/uploads.json"` if clients send bodies there. With
+an encoded slash every entry above the path counts, not only the longest, so
+a large limit inside a path with a small one does not hold there.
 Write every other entry without an extension, since `"/feed.json"` limits
 that spelling only and leaves `/feed`, the same action, at `max_body_bytes`.
 

@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: c89a261f82a3e9bc7bf0b7d77f1c6a292cb07289bd51fadae76dfd212df9db93
 ---
 # 升级
 
@@ -168,6 +168,7 @@ cybertrain build
 - 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
 - 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
+- 系统测试现在采用应用自己的 `max_body_bytes` 和 `body_limits` 设置；此前无论 `max_body_bytes` 设为多少，测试用的服务器都接受最大 10 MiB 的请求体。发送内容超过设置的系统测试会像生产环境一样得到 413：请调高设置，或减少发送的内容。
 
 ### 从 0.6.1：环境
 

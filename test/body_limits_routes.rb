@@ -93,8 +93,8 @@ test "no spelling reaches an action with more than the action's limit" do
 end
 
 test "a path spelled plainly has exactly its action's limit" do
-  ["/files/big", "/files/big/", "/files//big", "/files/%62ig", "/files/big/x", "/files/x", "/files/private/x", "/webhooks/upload",
-   "/webhooks/x", "/webhooks/x.json", "/files/private.json", "/x", "/x.json"].each do |target|
+  ["/files/big", "/files/big/", "/files//big", "/files/%62ig", "/files/big/x", "/files/x", "/files/private/x",
+   "/webhooks/upload", "/webhooks/x", "/webhooks/x.json", "/files/private.json", "/x", "/x.json"].each do |target|
     assert_equal "#{target} #{ceiling(reached(target))}", "#{target} #{LIMITS.body_limit_for(target)}"
   end
 end
@@ -109,6 +109,66 @@ test "the spellings a raised limit does not follow" do
   # one parameter for both, so the lower limit for both
   assert_equal reached("/files/private/x"), reached("/files/private%2Fx")
   assert_equal TINY, LIMITS.body_limit_for("/files/private%2Fx")
+end
+
+# A route with a parameter after its glob takes one encoded slash as a
+# separator and the next as part of the parameter; the raised entry is inside
+# the lowered one.
+NESTED = SpinelHttp::BodyLimits.new(DEFAULT, { "/files/a/private" => TINY, "/files/a/private/big" => LARGE })
+
+def nested_router
+  router = Cybertrain::Router.new
+  router.post("/files/*path/:b") { |c| c.response.body = "#{c.route_params["path"]} #{c.route_params["b"]}" }
+  router
+end
+
+NESTED_ROUTER = nested_router
+
+# The most the action may receive for its two parameters: `b` holding a "/"
+# is no folder of `path`.
+def nested_ceiling(answer)
+  path, b = answer.split(" ")
+  path = "#{path}/"
+  return DEFAULT unless path.start_with?("a/private/") || (path == "a/" && b == "private")
+  return LARGE if path.start_with?("a/private/big/") || (path == "a/private/" && b == "big")
+
+  TINY
+end
+
+test "encoded slashes a route reads differently in one path do not leave the lower limit" do
+  escaped = Array.new(0) { "" }
+  parts = ["a", "private", "big", "x"]
+  slashes = ["/", "%2F"]
+  routed = 0
+  tails = Array.new(0) { "" }
+  parts.each { |c| ["", ".json", ".a-b", "%2Fx"].each { |finish| tails << "#{c}#{finish}" } }
+  slashes.each do |s|
+    parts.each do |a|
+      slashes.each do |t|
+        parts.each do |b|
+          slashes.each do |u|
+            tails.each do |tail|
+              target = "/files/#{a}#{s}#{b}#{t}#{tail}"
+              deeper = "/files/#{a}#{s}#{b}#{t}big#{u}#{tail}"
+              [target, deeper].each do |sent|
+                ctx = Cybertrain::Context.new(Cybertrain::Request.new("POST", sent, {}, "", "127.0.0.1"))
+                NESTED_ROUTER.call(ctx)
+                next if ctx.response.status == 404
+
+                routed += 1
+                limit = NESTED.body_limit_for(sent)
+                reached_with = ctx.response.body
+                escaped << "#{sent} has #{limit}, reached #{reached_with}" if limit > nested_ceiling(reached_with)
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  assert_equal "", escaped.first(5).join("\n")
+  assert routed > 1_000
+  assert_equal LARGE, NESTED.body_limit_for("/files/a/private/big/x")
 end
 
 Cybertrain::Test.run!

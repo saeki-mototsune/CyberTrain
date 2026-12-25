@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 46a272083dade4083f77582ab542881416cf5e02e98e38107dc4f12a5dcab6e2
+source_sha256: c89a261f82a3e9bc7bf0b7d77f1c6a292cb07289bd51fadae76dfd212df9db93
 ---
 # アップグレード
 
@@ -168,6 +168,7 @@ cybertrain build
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
 - `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
+- システムテストに、アプリケーションの `max_body_bytes` と `body_limits` が効くようになりました。これまでテスト用のサーバーは、`max_body_bytes` の値にかかわらず 10 MiB までのボディを受け取っていました。設定より大きなボディを送るシステムテストは、本番と同じく 413 になります。設定を引き上げるか、送る量を減らしてください。
 
 ### 0.6.1 から：環境
 
