@@ -1,0 +1,155 @@
+require "cybertrain/template/ast"
+
+module Cybertrain
+  module Check
+    module Rules
+      # What a template names and gets nothing for: an instance variable that
+      # nothing which renders it assigns, and an option its helper does not
+      # read.
+      module TemplateNames
+        RULES = [
+          Rule.new("template-unassigned-ivar", "warning", "an instance variable nothing gives the template"),
+          Rule.new("template-ignored-argument", "warning", "an option that a template's helper ignores")
+        ].freeze
+        T = Cybertrain::Template
+
+        def self.run(app, findings)
+          sites = app.render_sites
+          return sites.leave(findings, RULES) if sites.unread
+
+          sites.keys.each do |key|
+            next unless sites.uses(key)
+
+            Unassigned.new(app, findings, key).run
+            options(app, findings, key) unless app.template_lookup.answered?
+          end
+        end
+
+        # --- options ------------------------------------------------------------------
+
+        def self.options(app, findings, key)
+          source = app.render_sites.template(key)
+          app.render_sites.uses(key).calls.each do |call|
+            known = call.recv.nil? && HelperOptions.of(call.name)
+            # A local, a component's method: the name is not the helper's.
+            next if !known || app.render_sites.component_of(key)&.view_methods&.include?(call.name)
+
+            call.kwarg_names.each_with_index do |name, at|
+              value = call.kwarg_values[at]
+              next if known.include?(name) || value.is_a?(T::NilLit) || value.is_a?(T::FalseLit)
+
+              ignored(findings, source, call, name, call.kwarg_ats[at], known)
+            end
+          end
+        end
+
+        def self.ignored(findings, source, call, name, at, known)
+          span = source.name_span(at, name) || source.span(at)
+          near = Check.similar(name, known)
+          close = Check.nearest(name, near)
+          fixes = []
+          replaces = close && span.from != span.to && !call.kwarg_names.include?(close)
+          fixes << Fix.replace("use #{close}:", span, close) if replaces
+          fixes << Fix.hint(instead(call.name, known))
+          takes = known.empty? ? "it takes none" : "it takes #{known.sort.map { |each| "#{each}:" }.join(", ")}"
+          findings.add("template-ignored-argument", span, "#{call.name} ignores #{name}: (#{takes})",
+                       did_you_mean: near, fixes: fixes)
+        end
+
+        def self.instead(helper, known)
+          case helper
+          when /\Alink_to/ then "write the tag: <a href=\"<%= posts_path %>\" ...>"
+          when "pluralize" then "write the plural as the third argument: pluralize(count, \"person\", \"people\")"
+          else known.empty? ? "drop it" : "drop it, or write the tag itself"
+          end
+        end
+        private_class_method :options, :ignored, :instead
+
+        # template-unassigned-ivar, in one template.
+        class Unassigned
+          def initialize(app, findings, key)
+            @app = app
+            @findings = findings
+            @key = key
+            @source = app.render_sites.template(key)
+          end
+
+          def run
+            return unless @source.text.include?("@")
+
+            read = Hash.new { |all, name| all[name] = [] }
+            walk(@source.nodes, read)
+            return if read.empty?
+
+            known, who = given
+            return @findings.leave_unjudged(read.size) if known.nil?
+
+            read.each { |name, nodes| unassigned(name, nodes, known, who) unless known.include?(name) }
+          end
+
+          private
+
+          def walk(value, read)
+            return value.each { |item| walk(item, read) } if value.is_a?(Array)
+            return unless value.is_a?(T::Node)
+
+            read[value.name] << value if value.is_a?(T::IVar)
+            value.instance_variables.each { |name| walk(value.instance_variable_get(name), read) }
+          end
+
+          # The variables it is given, as gen passes them, and by whom; nil
+          # when they are not known.
+          def given
+            component = @app.render_sites.component_of(@key)
+            return component(component) if component
+
+            context = @app.render_sites.context(@key)
+            return nil if context.nil?
+            return mail if mail?
+            return nil if context.detached || context.controllers.to_a.empty? || @app.classes.unread
+
+            infos = context.controllers.map { |name| Gen::ConcernScan.controller_named(@app.controllers, name) }
+            return nil if infos.include?(nil)
+
+            names = infos.flat_map do |info|
+              Gen::ControllersEmitter.visible_ivars(info, @app.controllers, @app.controller_concerns)
+            end
+            [names.to_set, infos.map(&:class_name)]
+          end
+
+          def component(info)
+            owner = @app.classes.owners[info.class_name] or return nil
+            above = @app.classes.chain(owner).owners.flat_map do |each|
+              @app.components.select { |other| other.class_name == each.name }.flat_map(&:ivars)
+            end
+            [(info.ivars + above + info.view_methods).to_set, [info.class_name]]
+          end
+
+          def mail? = @app.mailers.any? { |info| mailer_dir(info) == File.dirname(@key) }
+
+          def mailer_dir(info) = Gen::MailerScan.view_path(info.mailer_name)
+
+          def mail
+            info = @app.mailers.find { |each| mailer_dir(each) == File.dirname(@key) }
+            [info.mailer_ivars.to_set, [info.mailer_name]]
+          end
+
+          # Every place at once: they are one mistake.
+          def unassigned(name, nodes, known, who)
+            near = Check.similar(name, known.to_a)
+            close = Check.nearest(name, near)
+            spans = nodes.map { |node| @source.name_span(node.src_at, name) }
+            fixes = [Fix.hint("assign @#{name} in #{who.first(3).join(", ")}, or drop it")]
+            if close && spans.none?(&:nil?)
+              fixes.unshift(Fix.new("use @#{close}", nil, spans.uniq.map { |span| Edit.new(span, close) }))
+            end
+            @findings.add("template-unassigned-ivar", @source.span(nodes.first.src_at, name.length + 1),
+                          "nothing assigns @#{name} for this template (#{who.first(3).join(", ")}" \
+                          "#{", ..." if who.size > 3}): it is always nil",
+                          did_you_mean: near.map { |each| "@#{each}" }, fixes: fixes)
+          end
+        end
+      end
+    end
+  end
+end

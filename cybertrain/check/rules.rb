@@ -60,12 +60,20 @@ require "cybertrain/check/rules/queries"
 require "cybertrain/check/rules/assignments"
 require "cybertrain/check/rules/template_types"
 require "cybertrain/check/rules/translations"
+require "cybertrain/check/rules/submissions"
+require "cybertrain/check/rules/unassignable_params"
+require "cybertrain/check/rules/declared_names"
+require "cybertrain/check/rules/template_names"
+require "cybertrain/check/rules/locale_gaps"
+require "cybertrain/check/rules/n_plus_one"
+require "cybertrain/check/rules/indexes"
 
 module Cybertrain
   module Check
     module Rules
       @families = [Generated, RubySyntax, TemplateSyntax, Rendering, Components, HelperCalls, RouteHelpers, Actions,
-                   ModelCalls, Queries, Assignments, TemplateTypes, Translations]
+                   ModelCalls, Queries, Assignments, TemplateTypes, Translations, Submissions, UnassignableParams,
+                   DeclaredNames, TemplateNames, LocaleGaps, NPlusOne, Indexes]
     end
   end
 end
