@@ -579,7 +579,8 @@ module Cybertrain
                doc: "docs/guide/background-and-operations.md"
         define "models.rails_config", :rewrite, :S,
                found: "`Rails.configuration`, `Rails.env`, credentials",
-               write: "a setting in config/app.rb (`c.setting_string`), read from `Cybertrain.config`",
+               write: "`Cybertrain.env` for `Rails.env`; for the others a setting in config/app.rb " \
+                      "(`c.setting_string`), read from `Cybertrain.config`",
                doc: "docs/guide/configuration.md"
         define "models.rails_root", :rewrite, :S,
                found: "`Rails.root`", write: "a path relative to the working directory",

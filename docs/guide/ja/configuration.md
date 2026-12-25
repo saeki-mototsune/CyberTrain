@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリの設定。config/app.rb、先に読まれる環境変数、タイムゾーン、MySQL の設定。"
-source_sha256: fb9831396116c48651e6dd4e8361fe21e1efbba26d08fb7c036ef11e33285365
+source_sha256: 2fe7261058235091ee3290b01f534b9c30da6d2021269e6d0d2962f0bbeb814d
 ---
 # 設定
 
@@ -18,11 +18,11 @@ end
 
 | 変数 | 属性 | デフォルト |
 | --- | --- | --- |
-| `CYBERTRAIN_ENV` | `env` | `"development"`。`cybertrain build` で作ったバイナリでは `"production"`（`"test"` もある）。`c.env` ではなく変数で設定してください：`database_path`、`session_secure`、`mail_delivery_method` のデフォルトは、`config/app.rb` が実行される前にこの値から決まります |
+| `CYBERTRAIN_ENV` | `env` | `"development"`。`cybertrain build` で作ったバイナリでは `"production"`（`"test"` や、`"staging"` のような独自の名前も使える。[環境](#environments)を参照）。`c.env` ではなく変数で設定してください：`database_path`、`session_secure`、`mail_delivery_method` のデフォルトは、`config/app.rb` が実行される前にこの値から決まります |
 | `PORT` | `port` | `3000` |
 | `CYBERTRAIN_DATABASE` | `database_path` | `storage/#{env}.sqlite3` |
 | `DATABASE_URL` | `database_url` | `""`。MySQL だけ：`cybertrain/mysql` でビルドしたアプリケーションが接続するデータベース、`mysql://USER:PASSWORD@HOST:3306/NAME`（[MySQL](#mysql)を参照）。空か形式が正しくないと起動に失敗する |
-| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | 本番環境では必須。開発環境とテスト環境では `tmp/secret_key` に自動生成される |
+| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | 開発環境とテスト環境以外では必須。開発環境とテスト環境では `tmp/secret_key` に自動生成される |
 | `CYBERTRAIN_ENCRYPTION_KEY` | `encryption_key` | `""`。64 文字の 16 進数（`cybertrain secret --hex`）で、モデルが `encrypts` で暗号化するカラムの鍵。形式が正しくないとき、またはモデルが `encrypts` を宣言しているのに空のとき、起動は失敗する（[暗号化されたカラム](models.md#encrypted-columns)を参照） |
 | `CYBERTRAIN_ENCRYPTION_KEY_PREVIOUS` | `encryption_keys_previous` | `[]`。カンマ区切りの以前の鍵で、復号にだけ試される。レコードを保存し直せば鍵を入れ替えられる。形式の正しくない項目があると起動は止まる |
 | `SPINEL_WORKERS` | `workers` | `1`。開発サーバーはこの値を無視して常に 1 ワーカーで動きます（[理由](template-language.md#file-resolution-enginerb)） |
@@ -50,7 +50,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`：アプリケーションのゾーン。`Asia/Tokyo` のような IANA の名前で、`Time.zone`、日と月の境界、`Date.current`、`l` と `time_tag` に使う（[タイムゾーン](#time-zones)を参照）。システムの zoneinfo にないゾーンでは起動が止まる |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | 設定しなければ `time_zone`：`tz:` のない `Scheduler.cron` のタスクを読むゾーン。IANA の名前（[タイムゾーン](#time-zones)を参照）。システムの zoneinfo にないゾーンでは起動が止まる |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`：[ジョブページ](background-and-operations.md#the-jobs-page-and-the-jobs-command)のリストごとの行数。1 以上 |
-| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | 本番では `true`、それ以外では `false`。`1` か `true` でオン。テンプレートの `cache` ヘルパーが[フラグメント](background-and-operations.md#fragment-caching)を保存するかどうか。オフならブロックは毎回描画される |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | 開発環境とテスト環境では `false`、それ以外では `true`。`1` か `true` でオン。テンプレートの `cache` ヘルパーが[フラグメント](background-and-operations.md#fragment-caching)を保存するかどうか。オフならブロックは毎回描画される |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`：[キャッシュ](background-and-operations.md#the-cache-store)の期限切れの行を掃除する間隔の秒数。1 以上。`cybertrain/jobs` があるときは、定期的な掃除のタスクが登録されるときに一度だけ読まれる。これは両方が require される時点で、`config/app.rb` の実行より前なので、変数で設定する。ジョブがないときはキャッシュへの書き込みのたびに読まれるので、`c.cache_prune_interval` も効く |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`：各 WebSocket フィードの状態の行を書く間隔の秒数（[フィードのヘルス](realtime.md#feed-health)を参照）。1 以上 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`：期間内のフィードのスレッドの再起動の回数。これを超えてまた死ぬと、`feeds` のプロセスは終了ステータス 1 で終わる（[WebSocket フィードを購読する](external-services.md#consuming-websocket-feeds)を参照）。1 以上 |
@@ -93,7 +93,7 @@ end
 | `session_cookie_name` | `"_cybertrain_session"` | セッションの cookie の名前 |
 | `session_max_age` | `1209600`（2 週間） | セッションの cookie の `Max-Age`（秒）。セッションが変わるたびに数え直す |
 | `session_absolute_max_age` | `1209600`（2 週間） | どれだけ使われていても、セッションが続く最長の秒数：これより古い cookie は空のセッションとして読み込まれる。`0` で制限なし |
-| `session_secure` | 本番環境では `true`、それ以外では `false` | セッションの cookie に `Secure` を付ける。`SameSite=None` と `Partitioned` はいずれにしても `Secure` を追加する |
+| `session_secure` | 開発環境とテスト環境では `false`、それ以外では `true` | セッションの cookie に `Secure` を付ける。`SameSite=None` と `Partitioned` はいずれにしても `Secure` を追加する |
 | `pool_size` | `4` | プール内の SQLite 接続の数 |
 | `static_files` | `true` | `public/` を配信するかどうか。リバースプロキシが配信するなら無効にする |
 | `csrf` | `true`。テスト環境では `config/app.rb` が設定しない限り `false` | GET 以外のリクエストに CSRF トークンを要求するかどうか（なければ 403） |
@@ -128,6 +128,43 @@ end
 migrate` はバイナリに組み込まれたマイグレーションを適用します。バイナリが話すのは素の HTTP/1.1 と、事前知識による平文の h2c としての HTTP/2（上の `http2`）だけです。TLS とブラウザ向けの HTTP/2 には nginx や Caddy を前に置いてください（本番環境ではセッションの cookie が `Secure` なので、HTTPS で配信してください）。本番環境では、例外には 500 を返し、飾りのないエラーレスポンス（ルーターのプレーンテキストの 404、`head :not_found`、`render plain:`）は、`public/<status>.html` があればそれに置き換えられます。アクションが HTML や JSON としてレンダリングしたエラーはそのまま通ります。`SIGTERM` を受けると、新たな受け付けを止め、処理中のリクエストを完了させ（HTTP/1.1 では `Connection: close` で応答し、HTTP/2 では GOAWAY を送ってから応答します。アイドル状態の keep-alive 接続はすぐに閉じます）、それらが終わるか、サーバーの `drain_timeout`（10 秒）が過ぎると終了します。監視と再ビルドのループは本番環境では決して動きません。[docs/deploy.en.md](../deploy.en.md)（日本語版：[docs/deploy.md](../deploy.md)）では、`cybertrain new`、Ubuntu のサーバー、systemd、HTTPS 付きの Caddy、再デプロイ、ロールバック、バックアップまで、全体を通して説明しています。
 
 **Kamal：** `cybertrain new` は [Kamal 2](https://kamal-deploy.org) が必要とするものも書き出します：Ubuntu のビルドステージで `cybertrain setup` と `cybertrain build` を実行し、同じリリースのスリムなステージに `dist/` をコピーする（起動時にマイグレーションし、その後 `0.0.0.0:3000` で配信する。`SPINEL_GC_FULL_INTERVAL=8` も設定する。これは Spinel のガベージコレクターの変数で、[docs/deploy.en.md](../deploy.en.md) が説明しており、systemd でも設定している）`Dockerfile`、`.dockerignore`、`config/deploy.yml`（前段に Let's Encrypt 付きの kamal-proxy、`public/up.html` でのヘルスチェック、`/app/storage` のボリューム上の SQLite ファイル）、`.kamal/secrets`（環境変数からの `KAMAL_REGISTRY_PASSWORD` と `CYBERTRAIN_SECRET_KEY_BASE`）です。`CHANGE ME` と書かれた値を埋めてコミットし、`kamal setup` を実行します。詳しくは [docs/deploy-kamal.md](../deploy-kamal.md)（デプロイのチュートリアルのパート 8）にあります。[examples/blog](../../examples/blog#deploying-with-kamal) にも、このチェックアウトのフレームワークに対してビルドされる同じ設定があります。
+
+### 環境
+
+`CYBERTRAIN_ENV` は `RAILS_ENV` にあたります。`config/app.rb` の後に、現在の環境のファイル（本番なら `config/environments/production.rb`）が実行され、そこでの設定が優先されます。`cybertrain new` は開発、テスト、本番のファイルを作ります。ファイルを足せば、環境が増えます：
+
+```ruby config/environments/staging.rb
+require_relative "production"
+
+Cybertrain.configure do |c|
+  c.log_level = :debug
+end
+```
+
+`Cybertrain.env` は `Rails.env` にあたる文字列で、問い合わせのメソッドを持ちます：
+
+```ruby
+Cybertrain.env                # => "staging"
+Cybertrain.env.staging?       # => true
+Cybertrain.env.production?    # => false
+Cybertrain.env.local?         # => false: 開発かテストなら true
+```
+
+`staging?` は、gen がファイル名から作ります（英数字と `_`。`-` を含む名前は環境として使えますが、問い合わせのメソッドはありません）。ファイルがないときは、名前を比べてください：`Cybertrain.env == "staging"`。
+
+- 開発とテストはローカルの環境です。それ以外の環境はすべて、本番と同じデフォルトになります：`cybertrain build` が埋め込んだビュー、`public/` のエラーページ、`Secure` 付きのセッション cookie、フラグメントキャッシュです。`CYBERTRAIN_SECRET_KEY_BASE` がなければ起動しません。データベースは、`CYBERTRAIN_DATABASE` で指定しない限り `storage/staging.sqlite3` です。
+- すべてのファイルがバイナリにコンパイルされ、起動時に変数で 1 つが選ばれます。同じバイナリをステージングと本番で使えます。
+- 環境のファイルが 1 つでもあれば、ファイルのない環境ではプログラムが止まります。Rails と同じです：`CYBERTRAIN_ENV is "stagin", but config/environments/stagin.rb does not exist`。
+
+これらのファイルを読むのは `gen/environments.rb` で、`config/app.rb` が `configure` ブロックの後で require します。0.7 より前に作ったアプリケーションでは、この行を自分で足します。行がない間は `spin run gen` が止まります：
+
+```ruby config/app.rb (excerpt)
+Cybertrain.configure do |c|
+  # ...
+end
+
+require_relative "../gen/environments"
+```
 
 ### アプリケーションの設定
 

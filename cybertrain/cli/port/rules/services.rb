@@ -210,7 +210,7 @@ module Cybertrain
                found: "`credentials`", write: "environment variables"
         define "config.environment", :rewrite, :S, doc: config,
                found: "an environment besides development, test and production",
-               write: "run it as production, with its own environment variables"
+               write: "a file of the same name in config/environments/, over production's defaults"
         define "config.middleware", :unsupported, :M, doc: how,
                found: "Rack middleware",
                write: "no Rack: a `before_action`, or the proxy in front (compression, blocking)"

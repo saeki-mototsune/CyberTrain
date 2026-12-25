@@ -18,10 +18,6 @@ Cybertrain.configure do |c|
   # forwarding hostname here or via CYBERTRAIN_ALLOWED_HOSTS (comma-separated).
   # c.allowed_hosts << "my-preview.example.com"
 
-  # Production marks the session cookie Secure (HTTPS only). Turn it
-  # off only if production is really served over plain http://.
-  # c.session_secure = false
-
   # Sent with every response; "" turns the header off.
   # c.permissions_policy = "camera=(), microphone=(), geolocation=()"
 
@@ -50,17 +46,11 @@ Cybertrain.configure do |c|
   # c.i18n_available_locales = [:en, :ja]
   # c.i18n_raise_on_missing = true
 
-  # Log lines as JSON objects (one per line) in production, for a
-  # log collector; text otherwise. CYBERTRAIN_LOG_FORMAT sets the
-  # format too, but an assignment here wins over the variable.
-  # c.log_format = :json if c.production?
   # The request's tags on every log line it causes: :request_id (the
   # default) and :remote_ip (personal data, so off by default).
   # c.log_tags = [:request_id]
 
   c.i18n_available_locales = [:en, :ja]
-  c.i18n_raise_on_missing = true if c.test?
-  c.log_level = :none if c.test?
 
   # Scripts from this origin only (Turbo is in vendor/javascript);
   # the inline <style> of the layout (which shows a person the controls
@@ -74,6 +64,10 @@ Cybertrain.configure do |c|
   end
   c.content_security_policy_nonce_directives = %w[script-src style-src]
 end
+
+# Then config/environments/<CYBERTRAIN_ENV>.rb, whose settings win over
+# the ones above.
+require_relative "../gen/environments"
 
 # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,
 # with require "cybertrain/telemetry" in bin/<app>.rb) and to

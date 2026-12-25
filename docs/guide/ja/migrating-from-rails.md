@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: 256f6b1070fabde5252fcf366d46bbe79084b09d2f348bbdfab62b568137bd8e
+source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
 ---
 # Rails からの移行
 
@@ -265,7 +265,7 @@ end
 - ビュー：ERB は決まったメソッドの集合に対してインタプリタで実行されるので、ビューが呼ぶのはモデルの属性とヘルパーで、任意の Ruby ではありません。ロジックはヘルパーかコントローラーに移します（[Rails の ERB との違い](template-language.md#differences-from-rails-erb)）。
 - アセット：配置は Propshaft と importmap-rails のもので、`bin/importmap pin` の代わりに `cybertrain importmap pin` を使います（[アセット](assets.md)）。
 - 翻訳：`config/locales/*.yml` と `t(".title")` はキーがそのままです（[国際化](i18n.md)）。
-- 設定：`config/environments/*.rb` と credentials の代わりに、`config/app.rb` と環境変数を使います（[設定](configuration.md)）。
+- 設定：`config/application.rb` と credentials の代わりに、`config/app.rb`、`config/environments/*.rb`（[環境](configuration.md#environments)）、環境変数を使います。
 - Rake タスク：`lib/tasks/*.rake` の `namespace`、`desc`、`task` の行はそのまま使え、`rails runner` のスクリプトはタスクになります。引数は `args.email` ではなく `args[:email]` で読み、タスクの外のコードは `def`、モジュール、定数にとどめ、タスクは `./<app> user:admin EMAIL` のように実行します（[タスク](background-and-operations.md#tasks)）。
 
 移植している間は `cybertrain server` を動かしておきます。Ruby の変更は CRuby のプレビューからすぐに応答し、Spinel がコンパイルできない変更は、プレビューが応答を続けたままコンパイラの出力をページに表示します（[開発ループ](how-it-works.md#the-development-loop)）。

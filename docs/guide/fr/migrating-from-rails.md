@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: 256f6b1070fabde5252fcf366d46bbe79084b09d2f348bbdfab62b568137bd8e
+source_sha256: 997afcbec568d870d21d2ea5571b431101b221ac65319d9213fc8bb44bc41b56
 ---
 # Migrer depuis Rails
 
@@ -265,7 +265,7 @@ end
 - Vues&nbsp;: l’ERB est interprété sur un ensemble fixe de méthodes, donc une vue appelle les attributs des modèles et les helpers, pas du Ruby arbitraire&nbsp;; déplacez la logique dans des helpers ou dans le contrôleur ([Différences avec l’ERB de Rails](template-language.md#differences-from-rails-erb)).
 - Assets&nbsp;: l’organisation est celle de Propshaft et d’importmap-rails, `cybertrain importmap pin` pour `bin/importmap pin` ([Assets](assets.md)).
 - Traductions&nbsp;: `config/locales/*.yml` et `t(".title")` gardent leurs clés ([Internationalisation](i18n.md)).
-- Configuration&nbsp;: `config/app.rb` et les variables d’environnement, à la place de `config/environments/*.rb` et des credentials ([Configuration](configuration.md)).
+- Configuration&nbsp;: `config/app.rb`, `config/environments/*.rb` ([Environnements](configuration.md#environments)) et les variables d’environnement, à la place de `config/application.rb` et des credentials.
 - Tâches Rake&nbsp;: les fichiers `lib/tasks/*.rake` gardent leurs lignes `namespace`, `desc` et `task`, et un script `rails runner` devient une tâche. Lisez un argument avec `args[:email]`, pas `args.email`, limitez le code hors des tâches à des `def`, modules et constantes, et lancez une tâche avec `./<app> user:admin EMAIL` ([Tâches](background-and-operations.md#tasks)).
 
 Gardez `cybertrain server` lancé pendant le portage&nbsp;: un changement Ruby répond tout de suite depuis un aperçu CRuby, et un changement que Spinel ne peut pas compiler affiche la sortie du compilateur dans la page pendant que l’aperçu continue de répondre ([La boucle de développement](how-it-works.md#the-development-loop)).

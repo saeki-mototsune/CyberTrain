@@ -552,9 +552,9 @@ module Cybertrain
         define "controllers.cache", :rewrite, :S, doc: "docs/compatibility.md",
           found: "`Rails.cache`",
           write: "`Cybertrain::Cache.fetch` for Strings, `fetch_int` and `fetch_hash` for the others"
-        define "controllers.rails_env", :rewrite, :S, doc: "cybertrain/config.rb",
+        define "controllers.rails_env", :rewrite, :S, doc: "docs/guide/configuration.md",
           found: "`Rails.env`",
-          write: "`Cybertrain.env`, a value to compare: `Cybertrain.env == \"production\"`"
+          write: "`Cybertrain.env`, with the same questions: `Cybertrain.env.production?`"
         define "controllers.rails_object", :rewrite, :S, doc: "docs/guide/configuration.md",
           found: "`Rails.application`, `Rails.root` and the like",
           write: "a setting in config/app.rb or the environment, and paths from the working directory"

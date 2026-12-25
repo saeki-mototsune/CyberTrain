@@ -5,6 +5,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -42,6 +45,7 @@ ok   spin.toml names the package and references the framework
 ok   config/routes.rb and db/schema.rb are empty DSL blocks (routes with the jobs page commented out)
 ok   config/locales/en.yml is a dictionary gen's reader accepts, with hello
 ok   config/app.rb documents the i18n settings, commented
+ok   config/app.rb ends its settings with the environment's file, and each environment has one
 ok   bin/blog.rb is the app's one binary: server, migrate, db; it requires the core alone
 ok   bin/gen.rb drives the generator
 ok   bin/db.rb runs migrations in development without the app's models
@@ -61,6 +65,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -101,6 +108,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -147,6 +157,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -188,6 +201,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -227,6 +243,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -268,6 +287,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -307,6 +329,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -351,6 +376,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -392,6 +420,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -1249,4 +1280,4 @@ ok   new writes the logging and reporting variables, all commented
 error: usage: cybertrain secret [--hex]
 error: usage: cybertrain secret [--hex]
 ok   CLI secret prints a session secret, secret --hex an encryption key (64 hex digits each)
-33 tests, 727 assertions, 0 failures
+34 tests, 735 assertions, 0 failures

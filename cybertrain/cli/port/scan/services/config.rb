@@ -62,7 +62,8 @@ module Cybertrain
             next if LOCAL.include?(path)
 
             custom = path.start_with?("config/environments/") && !ENVIRONMENTS.include?(path)
-            custom ? hit("config.environment", path, 1, File.basename(path, ".rb")) : scan_settings(path)
+            hit("config.environment", path, 1, File.basename(path, ".rb")) if custom
+            scan_settings(path)
           end
           @source.guard("config.ru") { scan_rackup }
           @source.guard("config/puma.rb") { scan_puma }
