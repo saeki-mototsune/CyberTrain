@@ -1,5 +1,6 @@
 require "cybertrain/test"
 require "cybertrain/version"
+require "cybertrain/check/command"
 require "fileutils"
 require "json"
 require "open3"
@@ -137,6 +138,8 @@ test "without a ruby that runs the preview: one line, exit 2, nothing compiled" 
   end
 end
 
+# Those that run when nothing is asked for.
+RULES = Cybertrain::Check::Rules.all.count(&:on)
 LOCK = File.join(APP, "spin.lock")
 STALE_LOCK = "spin.lock:1:1: error: not what `cybertrain spin lock` would write [stale-lock]\n" \
              "  fix: write it again and commit it (cybertrain spin lock)\n"
@@ -154,7 +157,7 @@ test "check: spin.lock missing, current and edited; gen/ current and edited" do
                    ))
   # The stand-in for the MySQL driver has no version of its own.
   File.write(File.join(ROOT, "spinel-mysql", "spin.toml"), "[package]\nversion = #{File.read(LOCK)[/spinel-mysql\]\nversion = (".*")/, 1]}\n") if File.directory?(File.join(ROOT, "spinel-mysql"))
-  assert_equal [0, "no problems: spin.lock and gen/ are current, 20 rules checked\n", ""], cybertrain("check")
+  assert_equal [0, "no problems: spin.lock and gen/ are current, #{RULES} rules checked\n", ""], cybertrain("check")
 
   File.write(LOCK, "#{File.read(LOCK)}\n")
   File.write(File.join(APP, "gen/routes.rb"), "# edited\n")
@@ -230,7 +233,8 @@ end
 
 FOUND = "app/views/home/broken.html.erb:2:4: error: 'if' without 'end' [template-syntax]\n" \
         "not checked: template-missing-partial, render-missing-template, template-strict-locals, template-unknown-helper, " \
-        "template-helper-arguments, route-unknown-helper, route-helper-arguments: app/views/home/broken.html.erb does not parse\n" \
+        "template-helper-arguments, route-unknown-helper, route-helper-arguments, template-unknown-method, " \
+        "form-field-dropped, form-missing-scope, form-unknown-field, template-unassigned-ivar, template-ignored-argument: app/views/home/broken.html.erb does not parse\n" \
         "1 error, 0 warnings\n" \
         "stopped by the errors above; --skip-check goes on without checking\n"
 
