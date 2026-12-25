@@ -284,8 +284,9 @@ module Cybertrain
     attr_accessor :session_cookie_name
 
     # The session cookie's Max-Age in seconds, two weeks (`1209600`). It
-    # restarts whenever the session changes; {#session_absolute_max_age}
-    # bounds the session's whole life.
+    # restarts whenever the session changes, and while the session is only
+    # read when {#session_refresh_interval} is on;
+    # {#session_absolute_max_age} bounds the session's whole life.
     # @return [Integer]
     # @api public
     attr_accessor :session_max_age
@@ -300,6 +301,41 @@ module Cybertrain
     # @return [Integer]
     # @api public
     attr_accessor :session_absolute_max_age
+
+    # How often the session cookie is sent again while the session is only
+    # read, in seconds: `0`, the default, never, so {#session_max_age}
+    # counts from the last change. With an interval, a request whose cookie
+    # was written at least that long ago gets it again with its Max-Age
+    # restarted, so {#session_max_age} counts from the last visit (to
+    # within the interval). {#session_absolute_max_age} still ends the
+    # session, and caps the Max-Age: raise it too, since both are two weeks
+    # by default. {#session_max_age} must be larger than the interval, or
+    # boot fails.
+    #
+    # Not sent again: an empty session; one {Session#stamp_lifetime!}
+    # gave its own lifetime or made a browser session (generated
+    # authentication stamps every sign-in), whose end a new cookie would
+    # not move; and a response a shared cache may store (a Cache-Control
+    # without `private` or `no-store`), which waits for the next request.
+    # Every write records its time in the session, about 40 bytes of the
+    # 4096 a cookie may have: a session that would no longer fit is not sent
+    # again when it is only read, and raises {Session::CookieOverflow} when
+    # it changed.
+    #
+    # The cookie sent again holds the session as this request read it. When
+    # another request of the same browser changes the session meanwhile and
+    # is answered first, the older cookie replaces the change, a sign-out
+    # included, as already happens when both requests change the session.
+    # Only a request that is due can do it. Where a sign-out must hold,
+    # end the sign-in on the server too (a row the session names, as
+    # generated authentication does).
+    # @example Signed in for 30 days since the last visit, 90 at most
+    #   c.session_max_age = 30.days
+    #   c.session_absolute_max_age = 90.days
+    #   c.session_refresh_interval = 1.day
+    # @return [Integer]
+    # @api public
+    attr_accessor :session_refresh_interval
 
     # Whether the template `cache` helper stores fragments (D153), as
     # Rails' `perform_caching`: false in development and test unless
@@ -1523,6 +1559,8 @@ module Cybertrain
       # Absolute session lifetime, enforced by SessionStore: the two weeks
       # generated authentication already enforced on its Session rows.
       @session_absolute_max_age = 1209600
+      # Off: SessionStore writes the cookie only when the session changes.
+      @session_refresh_interval = 0
       # The session cookie's Secure attribute: on but in development and test, which is
       # expected to sit behind a TLS-terminating proxy; off elsewhere, where
       # the server is reached over plain http://. SameSite=None and

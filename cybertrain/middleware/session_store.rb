@@ -10,7 +10,8 @@ module Cybertrain
   # Loads the session (and the flash riding inside it) from the request's
   # cookie before the rest of the chain runs, and writes it back out as a
   # Set-Cookie afterward -- but only when something actually changed, so an
-  # ordinary read-only request does not churn the cookie on every hit.
+  # ordinary read-only request does not churn the cookie on every hit. With
+  # `refresh_interval:` a session in use is also written once per interval.
   #
   # The session cookie is AES-256-GCM under a key derived from `secret:`
   # (Session.load / Session.dump); the keys of the session and of
@@ -47,10 +48,21 @@ module Cybertrain
     # (Session#browser_session?). The write reads the session as the
     # action left it, so a stamp or restart made during this request
     # applies to this request's cookie.
+    #
+    # refresh_interval (Config#session_refresh_interval; 0, the default,
+    # turns it off) sends an unchanged session's cookie again, Max-Age
+    # restarted, once that many seconds have passed since it was last
+    # written (Session#refresh_due?); every write then records its time. The
+    # start, and so absolute_max_age, does not move. Such a write is
+    # optional, so it is left for a later request when the response may be
+    # stored by a shared cache, and it is left out, not refused, when the
+    # recorded time would take the cookie past 4096 bytes.
     def initialize(app, secret:, cookie_name: "_cybertrain_session", max_age: 1209600, secure: false,
-                   same_site: "Lax", partitioned: false, absolute_max_age: 0)
+                   same_site: "Lax", partitioned: false, absolute_max_age: 0,
+                   refresh_interval: 0)
       super(app)
       @absolute_max_age = absolute_max_age
+      @refresh_interval = refresh_interval
       @session_key = Crypto.derive_key(secret, SESSION_KEY_LABEL)
       @signed_key = Crypto.derive_key(secret, CookieJar::SIGNED_KEY_LABEL)
       @encrypted_key = Crypto.derive_key(secret, CookieJar::ENCRYPTED_KEY_LABEL)
@@ -89,7 +101,13 @@ module Cybertrain
       result = super
 
       Flash.store(ctx.flash, ctx.session)
-      if ctx.session.changed?
+      changed = ctx.session.changed?
+      refresh = false
+      if !changed && @refresh_interval > 0
+        now = current_time if now == 0
+        refresh = ctx.session.refresh_due?(now, @refresh_interval) && !shared_cacheable?(ctx.response)
+      end
+      if changed || refresh
         # The action may have restarted or stamped the lifetime, so the
         # write reads the stamp of the session as it is now, not of the
         # one loaded.
@@ -109,11 +127,19 @@ module Cybertrain
             max_age = left
           end
         end
+        if @refresh_interval > 0
+          now = current_time if now == 0
+          session.stamp_written_at!(now)
+        end
         # "Remember me" unchecked: no Max-Age, no Expires.
         max_age = -1 if session.browser_session?
         value = Session.dump(ctx.session, @session_key)
         size = @cookie_name.bytesize + 1 + value.bytesize
         if size > Session::MAX_COOKIE_BYTES
+          # A page that only reads the session must not fail for the stamp:
+          # the browser keeps the cookie it has.
+          return result if refresh
+
           message = "session cookie is #{size} bytes, over the 4096 a browser keeps (store less in the session)"
           raise Session::CookieOverflow, message
         end
@@ -126,7 +152,28 @@ module Cybertrain
       result
     end
 
-    # The clock the absolute lifetime is measured with, in epoch seconds:
+    # Whether a shared cache may store the response: its Cache-Control
+    # names neither `private` nor `no-store`. A Set-Cookie stored with it
+    # would hand this visitor's session to the next one. An action that
+    # changes the session on such a page asks for that cookie; a refresh is
+    # nobody's request, so it waits. Without a Cache-Control the framework
+    # has sent no validator to cache by (HttpCache.set_validators sets both).
+    def shared_cacheable?(response)
+      value = response.header("Cache-Control").to_s
+      return false if value.empty?
+
+      parts = value.downcase.split(",")
+      i = 0
+      while i < parts.size
+        part = parts[i].strip
+        return false if part == "private" || part == "no-store"
+
+        i += 1
+      end
+      true
+    end
+
+    # The clock the lifetimes and the refresh are measured with, in epoch seconds:
     # {Clock.now}, so a test moves it with `travel_to` / `travel`.
     def current_time
       Clock.now.to_i
