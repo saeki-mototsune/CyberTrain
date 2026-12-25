@@ -15,7 +15,8 @@ module Cybertrain
     # and no request with an access token goes past it: one that is not valid
     # is a 401, never the cookie's user or a visitor. Any other request, a
     # token of another kind included, goes on unchanged, except to the path
-    # of the OpenAPI document, which only an access token opens.
+    # of the OpenAPI document where the application has nothing of its own: a
+    # 401 tells that a token opens it.
     # @api private
     class Access < Middleware
       # What every access token starts with.
@@ -95,7 +96,7 @@ module Cybertrain
         raw = presented_token(ctx.request.header("authorization").to_s)
         if !raw.empty?
           write_answer(ctx.response, guarded_answer(ctx.request, raw))
-        elsif @openapi.document_at?(ctx.request)
+        elsif @openapi.document_at?(ctx.request) && !@openapi.own_answer?(ctx.request)
           write_answer(ctx.response, unauthorized("An access token is required"))
         else
           return super

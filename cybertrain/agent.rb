@@ -3,6 +3,7 @@
 # gen/agent.rb, which registers a Tool per opted-in action and the
 # application's Store.
 require "cybertrain/feature"
+require "cybertrain/middleware/static"
 require "cybertrain/rate_limit"
 require "cybertrain/agent/schema"
 require "cybertrain/agent/tool"
@@ -63,11 +64,16 @@ module Cybertrain
       60
     end
 
+    def boot_problem(config)
+      Agent::OpenApi.path_problem(config.openapi_path)
+    end
+
     # Nothing to answer, and nothing in the request's way, without a tool.
     def feature_entry(app, router, config, name)
       return nil if Agent.tools.empty?
 
-      openapi = Agent::OpenApi.new(config.openapi_path, name, config.release)
+      files = config.static_files ? Static.new(app, config.public_root) : nil
+      openapi = Agent::OpenApi.new(config.openapi_path, name, config.release, router, files)
       Agent::Access.new(app, router, name, config.agent_rate_limit, config.agent_failure_limit, openapi)
     end
   end

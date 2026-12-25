@@ -60,7 +60,8 @@ module Cybertrain
               "description": "What the action answers: its JSON when it has some, else the page a browser is shown, without the layout. An action may also answer another type, such as text/csv.",
               "content": {
                 "application/json": { "schema": { "$ref": "#/components/schemas/OwnJson" } },
-                "text/html": { "schema": { "type": "string" } }
+                "text/html": { "schema": { "type": "string" } },
+                "*/*": {}
               }
             },
             "Created": {
@@ -94,7 +95,7 @@ module Cybertrain
               "description": "The record was deleted."
             },
             "Unauthorized": {
-              "description": "There is no access token, or it is wrong, expired or revoked.",
+              "description": "There is no access token, it is wrong, expired or revoked, or the action answers 401 itself.",
               "headers": {
                 "WWW-Authenticate": {
                   "description": "Bearer, with the application's name as the realm, when the token is refused.",
@@ -112,7 +113,7 @@ module Cybertrain
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
             },
             "Invalid": {
-              "description": "The arguments, or the record they would make, are not valid; errors has the messages by name when they are known.",
+              "description": "The arguments, or the record they would make, are not valid, or the action refused with a message; errors has the messages by name when they are known.",
               "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
             },
             "TooManyRequests": {
@@ -136,11 +137,56 @@ module Cybertrain
       # @param path [String] Config#openapi_path; "" serves nothing
       # @param title [String] the application's name
       # @param release [String] Config#release
-      def initialize(path, title, release)
+      # @param router [Router] the application's
+      # @param files [Static, nil] what serves its public/ files; nil when it
+      #   serves none
+      def initialize(path, title, release, router, files)
         @document_path = path
         @title = title
         @release = release.empty? ? NO_RELEASE : release
         @document = ""
+        @router = router
+        @files = files
+      end
+
+      # Why the application must not boot with the document at `path`: it
+      # would hide the tool that answers there. "" when none does.
+      # @param path [String] Config#openapi_path
+      # @return [String]
+      def self.path_problem(path)
+        return "" if path.empty?
+
+        # The Router takes "/articles.json" for "/articles".
+        plain = path.end_with?(".json") ? path[0, path.size - 5].to_s : path
+        Agent.tools.each do |tool|
+          pattern = tool.tool_pattern
+          next unless pattern == path || pattern == plain
+
+          both = pattern == path ? "both are #{path.inspect}" : "#{path.inspect} is #{pattern.inspect}"
+          return "openapi_path must differ from the path of the tool #{tool.tool_name} (#{both})"
+        end
+        ""
+      end
+
+      # Whether the application answers the request itself, with a route or a
+      # file: a visitor's is then not refused for want of an access token. A
+      # route's request constraints are left to the Router, which has the
+      # session they may read.
+      # @param request [Request]
+      # @return [Boolean]
+      def own_answer?(request)
+        files = @files
+        return true if !files.nil? && files.serves?(request)
+
+        segments = request.path_segments
+        routes = @router.routes
+        i = 0
+        while i < routes.size
+          return true unless routes[i].match(request.method, segments).nil?
+
+          i += 1
+        end
+        false
       end
 
       # Whether the request, of any method, is for the document.

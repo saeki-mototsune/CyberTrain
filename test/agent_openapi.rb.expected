@@ -417,7 +417,8 @@
             "schema": {
               "type": "string"
             }
-          }
+          },
+          "*/*": {}
         }
       },
       "Created": {
@@ -476,7 +477,7 @@
         "description": "The record was deleted."
       },
       "Unauthorized": {
-        "description": "There is no access token, or it is wrong, expired or revoked.",
+        "description": "There is no access token, it is wrong, expired or revoked, or the action answers 401 itself.",
         "headers": {
           "WWW-Authenticate": {
             "description": "Bearer, with the application's name as the realm, when the token is refused.",
@@ -514,7 +515,7 @@
         }
       },
       "Invalid": {
-        "description": "The arguments, or the record they would make, are not valid; errors has the messages by name when they are known.",
+        "description": "The arguments, or the record they would make, are not valid, or the action refused with a message; errors has the messages by name when they are known.",
         "content": {
           "application/json": {
             "schema": {
@@ -557,8 +558,10 @@
 ok   the document of two resources
 ok   the document's version is the release, when there is one
 ok   the document needs a valid access token
+ok   without an access token the application's own answer at the path stands
+ok   a path that is a tool's own is refused at boot
 ok   HEAD is answered, another method is a 405
 ok   reading the document counts in the token's limit and writes no line of the audit log
 ok   the path is a setting, and an empty one leaves it to the application
 ok   the document is built once, with one operation for a method and a path
-7 tests, 24 assertions, 0 failures
+9 tests, 40 assertions, 0 failures

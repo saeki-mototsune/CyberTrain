@@ -8,6 +8,7 @@ ok   an action a program cannot call is refused
 ok   an action only: or except: leaves out is refused
 ok   agent: takes true, false or an Array
 ok   two resources giving one tool name are refused
+ok   two names for one segment are refused: OpenAPI has one path for both
 ok   agent: true with nothing to open is refused
 ok   a route an earlier one hides cannot be opened
 ok   an earlier route that leaves some requests to a marked one does not hide it
@@ -15,4 +16,4 @@ ok   a concern's routes do not inherit agent:, and may have their own
 ok   a marked route's line sets agent_tool after its constraints
 ok   without agent: the emitted text is the same as with agent: false, and names no tool
 ok   the emitted form sets the Route's tool
-17 tests, 45 assertions, 0 failures
+18 tests, 50 assertions, 0 failures

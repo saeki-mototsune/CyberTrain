@@ -1334,10 +1334,11 @@ module Cybertrain
 
     # The path of the OpenAPI document of what a program may call (`agent:`
     # in config/routes.rb), `"/openapi.json"`, from `CYBERTRAIN_OPENAPI_PATH`
-    # (an empty value, or `c.openapi_path = ""`, turns it off). A request
-    # needs a valid access token, and in an application with an `agent:`
-    # route the document goes before a route or a public/ file of the same
-    # path. Must start with "/".
+    # (an empty value, or `c.openapi_path = ""`, turns it off). Only a
+    # request with a valid access token gets it. Without a token, a route or
+    # a public/ file of the application's at that path answers as ever, and
+    # where there is none the answer is 401. Must start with "/" and not be
+    # the path of an action a program may call.
     # @return [String]
     # @api public
     attr_accessor :openapi_path

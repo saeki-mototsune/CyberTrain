@@ -192,6 +192,34 @@ test "two resources giving one tool name are refused" do
   assert_equal ["GET /articles articles_list", "GET /articles/:id articles_get"], tool_lines
 end
 
+test "two names for one segment are refused: OpenAPI has one path for both" do
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw do
+      scope("/", as: "public") { |s| s.resources :articles, only: [:show], param: :slug, agent: true }
+      resources :articles, only: [:update], agent: true
+    end
+  end
+  assert_equal "resources :articles: agent: PATCH /articles/:id would be the tool articles_update, but " \
+               "GET /articles/:slug (public_articles_get) is the same path with another name in it, and the OpenAPI " \
+               "document holds one of them; use one param: for both, or leave agent: (or the action) out of one", message
+  # A name at any depth, and only between routes a program may call.
+  Cybertrain::Routes.reset!
+  message = assert_raises("ArgumentError") do
+    Cybertrain::Routes.draw do
+      scope("/articles/:slug", as: "public") { |s| s.resources :comments, only: [:index], agent: true }
+      resources(:articles) { |a| a.resources :comments, only: [:create], agent: true }
+    end
+  end
+  assert_includes message, "POST /articles/:article_id/comments would be the tool comments_create, but "
+  Cybertrain::Routes.reset!
+  Cybertrain::Routes.draw do
+    scope("/", as: "public") { |s| s.resources :articles, only: [:show], param: :slug }
+    resources :articles, only: [:update], agent: true
+  end
+  assert_equal ["PATCH /articles/:id articles_update", "PUT /articles/:id articles_update"], tool_lines
+end
+
 test "agent: true with nothing to open is refused" do
   Cybertrain::Routes.reset!
   message = assert_raises("ArgumentError") do

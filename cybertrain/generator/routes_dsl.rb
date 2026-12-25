@@ -501,8 +501,9 @@ module Cybertrain
       # @raise [ArgumentError] for a `param:` that is not a lowercase name,
       #   an `agent:` naming an action that is not drawn or that a program
       #   cannot call (`:new`, `:edit`), an `agent: true` with nothing to
-      #   open, a tool name another route has, or a route that an earlier
-      #   one keeps every request from
+      #   open, a tool name another route has, a route that an earlier
+      #   one keeps every request from, or a path another tool has with
+      #   another name for a segment
       # @api public
       def resources(name, only: nil, except: nil, controller: "", param: :id, format: true, constraints: nil,
                     concerns: nil, agent: false, &block)
@@ -849,6 +850,7 @@ module Cybertrain
             tool = "#{@tool_prefix}#{name}_#{AGENT_TOOL_WORDS.fetch(action, "")}"
             check_tool_name(tool, spec, first, where)
             check_reachable(tool, k, where)
+            check_path_names(tool, k, where)
             spec.agent_tool = tool
           end
           k += 1
@@ -926,6 +928,35 @@ module Cybertrain
           k += 1
         end
         nil
+      end
+
+      # OpenAPI takes "/articles/{slug}" and "/articles/{id}" for one path and
+      # refuses a document with both, so the tools at a path name its
+      # segments alike, whatever their verbs.
+      def check_path_names(tool, at, where)
+        spec = @specs[at]
+        k = 0
+        while k < at
+          other = @specs[k]
+          k += 1
+          next if other.agent_tool.empty? || other.pattern == spec.pattern
+          next unless nameless(other.pattern) == nameless(spec.pattern)
+
+          raise ArgumentError, "#{where}: agent: #{spec.verb} #{spec.pattern} would be the tool #{tool}, but " \
+                               "#{other.verb} #{other.pattern} (#{other.agent_tool}) is the same path with another " \
+                               "name in it, and the OpenAPI document holds one of them; use one param: for both, " \
+                               "or leave agent: (or the action) out of one"
+        end
+        nil
+      end
+
+      # A pattern without the names of its segments: "/articles/:".
+      def nameless(pattern)
+        parts = Array.new(0) { "" }
+        pattern.split("/").each do |segment|
+          parts << (segment.start_with?(":") || segment.start_with?("*") ? ":" : segment)
+        end
+        parts.join("/")
       end
 
       # Whether every request for `spec` matches `earlier`: the same verb, a
