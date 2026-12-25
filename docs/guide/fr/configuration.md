@@ -1,6 +1,6 @@
 ---
 description: "Configurer une app CyberTrain : config/app.rb, les variables d’environnement lues en premier, les fuseaux horaires et les réglages MySQL."
-source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
+source_sha256: 260f26d084243be4ba4838807219980e005dde11e432434d9e311724208e5c30
 ---
 # Configuration
 
@@ -19,11 +19,11 @@ dernier mot&nbsp;:
 
 | Variable | Attribut | Par défaut |
 | --- | --- | --- |
-| `CYBERTRAIN_ENV` | `env` | `"development"`&nbsp;; `"production"` dans un binaire issu de `cybertrain build` (aussi `"test"`). Définissez la variable, pas `c.env`&nbsp;: `database_path`, `session_secure` et la valeur par défaut de `mail_delivery_method` en sont dérivés avant que `config/app.rb` s’exécute |
+| `CYBERTRAIN_ENV` | `env` | `"development"`&nbsp;; `"production"` dans un binaire issu de `cybertrain build` (aussi `"test"`, ou un nom à vous comme `"staging"`&nbsp;: voir [Environnements](#environments)). Définissez la variable, pas `c.env`&nbsp;: `database_path`, `session_secure` et la valeur par défaut de `mail_delivery_method` en sont dérivés avant que `config/app.rb` s’exécute |
 | `PORT` | `port` | `3000` |
 | `CYBERTRAIN_DATABASE` | `database_path` | `storage/#{env}.sqlite3` |
 | `DATABASE_URL` | `database_url` | `""`&nbsp;; MySQL seulement&nbsp;: la base à laquelle se connecte une application compilée avec `cybertrain/mysql`, `mysql://USER:PASSWORD@HOST:3306/NAME` (voir [MySQL](#mysql))&nbsp;; le démarrage échoue si elle est vide ou mal formée |
-| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | requis en production&nbsp;; en dev/test, un secret est généré automatiquement dans `tmp/secret_key` |
+| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | requis partout sauf en développement et en test&nbsp;; en dev/test, un secret est généré automatiquement dans `tmp/secret_key` |
 | `CYBERTRAIN_ENCRYPTION_KEY` | `encryption_key` | `""`&nbsp;; 64 caractères hexadécimaux (`cybertrain secret --hex`), la clé des colonnes qu’un modèle chiffre avec `encrypts`. Le démarrage échoue si elle est mal formée, ou vide dès qu’un modèle déclare `encrypts` (voir [Colonnes chiffrées](models.md#encrypted-columns)) |
 | `CYBERTRAIN_ENCRYPTION_KEY_PREVIOUS` | `encryption_keys_previous` | `[]`&nbsp;; d’anciennes clés séparées par des virgules, essayées pour le déchiffrement seulement, pour changer de clé en réenregistrant les enregistrements&nbsp;; une entrée mal formée arrête le démarrage |
 | `SPINEL_WORKERS` | `workers` | `1`&nbsp;; le serveur de développement l’ignore et tourne toujours avec un seul worker ([pourquoi](template-language.md#file-resolution-enginerb)) |
@@ -51,7 +51,7 @@ dernier mot&nbsp;:
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`&nbsp;: le fuseau de l’application, un nom IANA comme `Asia/Tokyo`, pour `Time.zone`, les limites des jours et des mois, `Date.current`, `l` et `time_tag` (voir [Fuseaux horaires](#time-zones))&nbsp;; un fuseau absent du zoneinfo du système arrête le démarrage |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone` quand il n’est pas réglé&nbsp;: le fuseau dans lequel se lit une tâche `Scheduler.cron` sans `tz:`, un nom IANA (voir [Fuseaux horaires](#time-zones))&nbsp;; un fuseau absent du zoneinfo du système arrête le démarrage |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`&nbsp;: lignes par liste sur la [page des jobs](background-and-operations.md#the-jobs-page-and-the-jobs-command)&nbsp;; au moins 1 |
-| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `true` en production, `false` ailleurs&nbsp;; `1` ou `true` l’active. Si le helper de gabarit `cache` stocke les [fragments](background-and-operations.md#fragment-caching)&nbsp;; inactif, le bloc est rendu à chaque fois |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `false` en développement et en test, `true` ailleurs&nbsp;; `1` ou `true` l’active. Si le helper de gabarit `cache` stocke les [fragments](background-and-operations.md#fragment-caching)&nbsp;; inactif, le bloc est rendu à chaque fois |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`&nbsp;: secondes entre deux purges des lignes expirées du [cache](background-and-operations.md#the-cache-store)&nbsp;; au moins 1. Avec `cybertrain/jobs`, il est lu une seule fois, quand la purge planifiée est enregistrée, c’est-à-dire au chargement des deux et avant que `config/app.rb` s’exécute&nbsp;: définissez donc la variable. Sans les jobs, il est lu à chaque écriture dans le cache, et `c.cache_prune_interval` fonctionne aussi |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`&nbsp;: secondes entre deux écritures de la ligne d’état de chaque flux WebSocket (voir [Santé des flux](realtime.md#feed-health))&nbsp;; au moins 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`&nbsp;: redémarrages du thread d’un flux dans la fenêtre au-delà desquels un processus `feeds` se termine avec le statut 1 quand le flux meurt encore (voir [Consommer des flux WebSocket](external-services.md#consuming-websocket-feeds))&nbsp;; au moins 1 |
@@ -102,7 +102,7 @@ Les autres attributs n’ont pas de variable&nbsp;; `config/app.rb` les définit
 | `session_cookie_name` | `"_cybertrain_session"` | Le nom du cookie de session |
 | `session_max_age` | `1209600` (2 semaines) | Le `Max-Age` du cookie de session, en secondes&nbsp;; il repart à chaque changement de la session |
 | `session_absolute_max_age` | `1209600` (2 semaines) | La durée de vie maximale d’une session en secondes, aussi souvent qu’elle serve&nbsp;: un cookie plus ancien est chargé comme une session vide. `0` supprime la limite |
-| `session_secure` | `true` en production, `false` ailleurs | Marque le cookie de session `Secure`&nbsp;; `SameSite=None` et `Partitioned` ajoutent `Secure` de toute façon |
+| `session_secure` | `false` en développement et en test, `true` ailleurs | Marque le cookie de session `Secure`&nbsp;; `SameSite=None` et `Partitioned` ajoutent `Secure` de toute façon |
 | `pool_size` | `4` | Connexions SQLite dans le pool |
 | `static_files` | `true` | Si `public/` est servi&nbsp;; désactivez-le quand un reverse proxy le sert |
 | `csrf` | `true`&nbsp;; `false` dans l’environnement de test sauf si `config/app.rb` le règle | Si une requête autre que GET doit porter le jeton CSRF (403 sans lui) |
@@ -278,6 +278,60 @@ marquées `CHANGE ME`, committez, puis lancez `kamal setup`&nbsp;;
 tutoriel de déploiement).
 [examples/blog](../../examples/blog#deploying-with-kamal) embarque la même
 configuration, construite avec le framework de cette copie du dépôt.
+
+### Environnements
+
+`CYBERTRAIN_ENV` joue le rôle de `RAILS_ENV`. Après `config/app.rb`, le fichier
+de l’environnement courant s’exécute, `config/environments/production.rb` en
+production, et ses réglages l’emportent. `cybertrain new` en écrit un pour le
+développement, un pour les tests et un pour la production. Un fichier de plus
+est un environnement de plus&nbsp;:
+
+```ruby config/environments/staging.rb
+require_relative "production"
+
+Cybertrain.configure do |c|
+  c.log_level = :debug
+end
+```
+
+`Cybertrain.env` est l’équivalent de `Rails.env`, une chaîne qui répond à des
+questions&nbsp;:
+
+```ruby
+Cybertrain.env                # => "staging"
+Cybertrain.env.staging?       # => true
+Cybertrain.env.production?    # => false
+Cybertrain.env.local?         # => false: true en développement et en test
+```
+
+gen écrit `staging?` d’après le nom du fichier (lettres, chiffres et `_`&nbsp;; un
+nom avec un `-` convient à un environnement, mais n’a pas de question). Sans le
+fichier, comparez le nom&nbsp;: `Cybertrain.env == "staging"`.
+
+- Le développement et les tests sont les environnements locaux. Tous les autres
+  reçoivent les valeurs par défaut de la production&nbsp;: les vues embarquées par
+  `cybertrain build`, les pages d’erreur de `public/`, un cookie de session
+  `Secure`, le cache de fragments, et pas de démarrage sans
+  `CYBERTRAIN_SECRET_KEY_BASE`. La base de données est
+  `storage/staging.sqlite3`, sauf si `CYBERTRAIN_DATABASE` en nomme une autre.
+- Tous les fichiers sont compilés dans le binaire, et la variable en choisit un
+  au démarrage&nbsp;: le même binaire sert la préproduction et la production.
+- Dès qu’il existe un fichier d’environnement, un environnement sans fichier
+  arrête le programme, comme dans Rails&nbsp;: `CYBERTRAIN_ENV is "stagin", but
+  config/environments/stagin.rb does not exist`.
+
+Ces fichiers sont lus par `gen/environments.rb`, que `config/app.rb` requiert
+après son bloc `configure`. Une application créée avant 0.7 ajoute elle-même la
+ligne, et `spin run gen` s’arrête tant qu’elle manque&nbsp;:
+
+```ruby config/app.rb (excerpt)
+Cybertrain.configure do |c|
+  # ...
+end
+
+require_relative "../gen/environments"
+```
 
 ### Réglages de l’application
 

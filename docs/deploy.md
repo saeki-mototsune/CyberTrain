@@ -1398,7 +1398,7 @@ dist/notes feeds status                       # 各フィードが最後に報�
 | 症状 | 原因と対処 |
 | --- | --- |
 | 起動ログに `CYBERTRAIN_SECRET_KEY_BASE is not set` | `/etc/notes/notes.env` がない・読めない・値が空。`EnvironmentFile=` のパスと、ファイルの所有者 `root:notes`・権限 `640` を確認 |
-| 起動ログに `=> development environment` や `Watching app/...` | `/etc/notes/notes.env` の `CYBERTRAIN_ENV` が `production` 以外になっている。開発モードでは `app/views/` をディスクから読み、`spin` で再ビルドしようとするので、必ず直す |
+| 起動ログに `=> development environment` や `Watching app/...` | `/etc/notes/notes.env` の `CYBERTRAIN_ENV` が `development` になっている。このモードでは `app/views/` をディスクから読み、`spin` で再ビルドしようとするので、必ず直す |
 | `status=203/EXEC` で起動しない | `/srv/notes/current/dist/notes` がない。`~/deploy.sh` が最後まで成功しているか確認 |
 | 起動ログに `error: views are not embedded in this binary` | ビューを埋め込まずにビルドしたバイナリ（`spin build notes` の `build/bin/notes` など）を本番モードで起動している。`cybertrain build` で作った `dist/notes` を使う |
 | 500 になり、ログに `Missing template ...` が出る | ビルド時に `app/views/` に無かったテンプレート。`cybertrain build` をやり直す |

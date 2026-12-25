@@ -5,6 +5,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -44,6 +47,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -83,6 +89,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -143,6 +152,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -227,6 +239,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -266,6 +281,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -305,6 +323,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -348,6 +369,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -402,6 +426,9 @@ create README.md
 create AGENTS.md
 create CLAUDE.md
 create config/app.rb
+create config/environments/development.rb
+create config/environments/test.rb
+create config/environments/production.rb
 create config/routes.rb
 create config/locales/en.yml
 create db/schema.rb
@@ -435,4 +462,4 @@ create test/integration/health_test.rb
 create test/fixtures/.keep
 create test/support/.keep
 ok   CLI new refuses a second --database and an option it does not have, writing nothing
-23 tests, 120 assertions, 0 failures
+23 tests, 123 assertions, 0 failures

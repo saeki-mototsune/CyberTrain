@@ -363,7 +363,8 @@ end
 
 test "Cybertrain.configure fills the process-wide config" do
   assert Cybertrain.config_loaded?
-  assert_equal "test", Cybertrain.env
+  assert_equal "test", Cybertrain.env.to_s
+  assert Cybertrain.env.test?
   assert_equal ":memory:", Cybertrain.config.database_path
   assert_equal "layouts/site", Cybertrain.config.layout
 end
@@ -566,11 +567,26 @@ test "production refuses to boot without embedded views" do
   assert Cybertrain::Application.embedded_views_missing?(c, none)
   some = { "pages/index.html.erb" => "<p>hi</p>\n" }
   refute Cybertrain::Application.embedded_views_missing?(c, some)
+  # An environment of the application's own is held to the same.
+  c.env = "staging"
+  assert Cybertrain::Application.embedded_views_missing?(c, none)
+  refute Cybertrain::Application.embedded_views_missing?(c, some)
   c.env = "development"
   refute Cybertrain::Application.embedded_views_missing?(c, none)
 end
 
-test "production boots on the embedded table, development on app/views" do
+test "production and staging boot on the embedded table, development on app/views" do
+  s = Cybertrain::Config.new
+  s.env = "staging"
+  s.database_path = ":memory:"
+  s.secret_key_base = "staging-secret"
+  s.log_level = :none
+  table = { "pages/staging.html.erb" => "<p>embedded</p>\n" }
+  staging = Cybertrain::Application.new(router: Cybertrain::Router.new, url_resolver: ->(name, args, options) { "/" }, views: table, config: s)
+  staging.boot
+  assert Cybertrain::Views.engine.exists?("pages/staging")
+  refute Cybertrain::Views.engine.exists?("layouts/application")
+  assert_includes stack_names(staging), "Cybertrain::ErrorPages"
   c = Cybertrain::Config.new
   c.env = "production"
   c.database_path = ":memory:"

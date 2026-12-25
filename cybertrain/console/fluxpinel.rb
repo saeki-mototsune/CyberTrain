@@ -41,8 +41,8 @@ module Cybertrain
         text << SANDBOX_NOTE
         return text
       end
-      if config.production?
-        text << "WARNING: this console runs against the production database (CYBERTRAIN_ENV=production).\n"
+      unless config.local?
+        text << "WARNING: this console runs against the #{config.env} database (CYBERTRAIN_ENV=#{config.env}).\n"
         text << "Writes are real: a create, update or destroy changes data at once.\n"
       end
       text << "Cybertrain console (#{config.env}, Ruby on Fluxpinel). exit or Ctrl-D quits.\n"

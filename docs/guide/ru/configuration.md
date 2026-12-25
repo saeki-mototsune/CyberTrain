@@ -1,6 +1,6 @@
 ---
 description: "Настройка приложения CyberTrain: config/app.rb, переменные окружения, которые читаются первыми, часовые пояса и параметры MySQL."
-source_sha256: b7348dccc2205eefd56ac21cff910c2c8bf97266e393cc65d43dac7577232e9c
+source_sha256: 260f26d084243be4ba4838807219980e005dde11e432434d9e311724208e5c30
 ---
 # Конфигурация
 
@@ -18,11 +18,11 @@ end
 
 | Переменная | Атрибут | По умолчанию |
 | --- | --- | --- |
-| `CYBERTRAIN_ENV` | `env` | `"development"`; `"production"` в бинарном файле из `cybertrain build` (также `"test"`). Задавайте переменную, а не `c.env`: `database_path`, `session_secure` и значение `mail_delivery_method` по умолчанию выводятся из неё до выполнения `config/app.rb` |
+| `CYBERTRAIN_ENV` | `env` | `"development"`; `"production"` в бинарном файле из `cybertrain build` (также `"test"` или собственное имя, например `"staging"`: см. [Окружения](#environments)). Задавайте переменную, а не `c.env`: `database_path`, `session_secure` и значение `mail_delivery_method` по умолчанию выводятся из неё до выполнения `config/app.rb` |
 | `PORT` | `port` | `3000` |
 | `CYBERTRAIN_DATABASE` | `database_path` | `storage/#{env}.sqlite3` |
 | `DATABASE_URL` | `database_url` | `""`; только MySQL: база, к которой подключается приложение, собранное с `cybertrain/mysql`, `mysql://USER:PASSWORD@HOST:3306/NAME` (см. [MySQL](#mysql)); загрузка не проходит, если она пуста или некорректна |
-| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | обязательна в production; в dev/test генерируется автоматически в `tmp/secret_key` |
+| `CYBERTRAIN_SECRET_KEY_BASE` | `secret_key_base` | обязательна везде, кроме development и test; в dev/test генерируется автоматически в `tmp/secret_key` |
 | `CYBERTRAIN_ENCRYPTION_KEY` | `encryption_key` | `""`; 64 шестнадцатеричных символа (`cybertrain secret --hex`), ключ столбцов, которые модель шифрует через `encrypts`. Запуск завершается ошибкой, если ключ неверного вида или пуст, когда модель объявляет `encrypts` (см. [Зашифрованные столбцы](models.md#encrypted-columns)) |
 | `CYBERTRAIN_ENCRYPTION_KEY_PREVIOUS` | `encryption_keys_previous` | `[]`; прежние ключи через запятую, пробуются только для расшифровки, так что ключ меняют, пересохраняя записи; неверная запись останавливает запуск |
 | `SPINEL_WORKERS` | `workers` | `1`; сервер разработки игнорирует это значение и всегда работает с одним воркером ([почему](template-language.md#file-resolution-enginerb)) |
@@ -50,7 +50,7 @@ end
 | `CYBERTRAIN_TIME_ZONE` | `time_zone` | `"UTC"`: пояс приложения, имя IANA вроде `Asia/Tokyo`, для `Time.zone`, границ дней и месяцев, `Date.current`, `l` и `time_tag` (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_SCHEDULER_TZ` | `scheduler_tz` | `time_zone`, если не задан: пояс, в котором читается задача `Scheduler.cron` без `tz:`, имя IANA (см. [Часовые пояса](#time-zones)); пояс, которого нет в zoneinfo системы, останавливает загрузку |
 | `CYBERTRAIN_JOBS_PAGE_PER_PAGE` | `jobs_page_per_page` | `50`: строк в списке на [странице задач](background-and-operations.md#the-jobs-page-and-the-jobs-command); не меньше 1 |
-| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `true` в production, `false` в остальных окружениях; `1` или `true` включает. Сохраняет ли помощник шаблонов `cache` [фрагменты](background-and-operations.md#fragment-caching); выключено — блок рисуется каждый раз |
+| `CYBERTRAIN_PERFORM_CACHING` | `perform_caching` | `false` в development и test, `true` в остальных окружениях; `1` или `true` включает. Сохраняет ли помощник шаблонов `cache` [фрагменты](background-and-operations.md#fragment-caching); выключено — блок рисуется каждый раз |
 | `CYBERTRAIN_CACHE_PRUNE_INTERVAL` | `cache_prune_interval` | `300`: секунд между очистками истёкших строк [кэша](background-and-operations.md#the-cache-store); не меньше 1. С `cybertrain/jobs` читается один раз, когда регистрируется плановая очистка, то есть при подключении обоих и до выполнения `config/app.rb`, поэтому задавайте переменную; без задач читается при каждой записи в кэш, так что работает и `c.cache_prune_interval` |
 | `CYBERTRAIN_FEED_STATUS_INTERVAL` | `feed_status_interval` | `10`: секунд между записями строки состояния каждого фида WebSocket (см. [Состояние фидов](realtime.md#feed-health)); не меньше 1 |
 | `CYBERTRAIN_FEED_RESTART_LIMIT` | `feed_restart_limit` | `10`: перезапусков потока одного фида за окно, после которых процесс `feeds` завершается со статусом 1, когда фид снова умирает (см. [Потребление потоков WebSocket](external-services.md#consuming-websocket-feeds)); не меньше 1 |
@@ -101,7 +101,7 @@ end
 | `session_cookie_name` | `"_cybertrain_session"` | Имя cookie сессии |
 | `session_max_age` | `1209600` (2 недели) | `Max-Age` cookie сессии в секундах; отсчёт начинается заново при каждом изменении сессии |
 | `session_absolute_max_age` | `1209600` (2 недели) | Наибольшее время жизни сессии в секундах, как бы часто ею ни пользовались: более старая cookie загружается как пустая сессия. `0` снимает ограничение |
-| `session_secure` | `true` в production, `false` в остальных окружениях | Помечает cookie сессии как `Secure`; `SameSite=None` и `Partitioned` всё равно добавляют `Secure` |
+| `session_secure` | `false` в development и test, `true` в остальных окружениях | Помечает cookie сессии как `Secure`; `SameSite=None` и `Partitioned` всё равно добавляют `Secure` |
 | `pool_size` | `4` | Число соединений SQLite в пуле |
 | `static_files` | `true` | Отдаётся ли `public/`; выключите, если его отдаёт обратный прокси |
 | `csrf` | `true`; `false` в тестовом окружении, если `config/app.rb` его не задаёт | Должен ли не-GET-запрос нести токен CSRF (без него 403) |
@@ -262,6 +262,59 @@ systemd, Caddy с HTTPS, повторные развёртывания, отка
 учебника по развёртыванию).
 [examples/blog](../../examples/blog#deploying-with-kamal) содержит ту же
 конфигурацию, собранную с фреймворком из этой рабочей копии.
+
+### Окружения
+
+`CYBERTRAIN_ENV` играет роль `RAILS_ENV`. После `config/app.rb` выполняется
+файл текущего окружения, для production это
+`config/environments/production.rb`, и его настройки имеют приоритет.
+`cybertrain new` создаёт по файлу для development, test и production. Ещё один
+файл — ещё одно окружение:
+
+```ruby config/environments/staging.rb
+require_relative "production"
+
+Cybertrain.configure do |c|
+  c.log_level = :debug
+end
+```
+
+`Cybertrain.env` соответствует `Rails.env`: это строка, которой можно задавать
+вопросы:
+
+```ruby
+Cybertrain.env                # => "staging"
+Cybertrain.env.staging?       # => true
+Cybertrain.env.production?    # => false
+Cybertrain.env.local?         # => false: true в development и test
+```
+
+Метод `staging?` gen создаёт по имени файла (буквы, цифры и `_`; имя с `-`
+годится для окружения, но метода-вопроса у него нет). Если файла нет,
+сравнивайте имя: `Cybertrain.env == "staging"`.
+
+- Development и test — локальные окружения. Все остальные получают значения
+  production по умолчанию: шаблоны, встроенные `cybertrain build`, страницы
+  ошибок из `public/`, cookie сессии с `Secure` и кэширование фрагментов; без
+  `CYBERTRAIN_SECRET_KEY_BASE` приложение не запускается. База данных —
+  `storage/staging.sqlite3`, если `CYBERTRAIN_DATABASE` не задаёт другую.
+- Все файлы компилируются в бинарный файл, а переменная выбирает один из них
+  при запуске: один и тот же бинарный файл обслуживает staging и production.
+- Если есть хотя бы один файл окружения, окружение без файла останавливает
+  программу, как в Rails: `CYBERTRAIN_ENV is "stagin", but
+  config/environments/stagin.rb does not exist`.
+
+Эти файлы читает `gen/environments.rb`, который `config/app.rb` подключает
+после блока `configure`. В приложение, созданное до 0.7, эту строку нужно
+добавить самостоятельно; пока её нет, `spin run gen` останавливается:
+
+```ruby config/app.rb (excerpt)
+Cybertrain.configure do |c|
+  # ...
+end
+
+require_relative "../gen/environments"
+```
 
 ### Настройки приложения
 

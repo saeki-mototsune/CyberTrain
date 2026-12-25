@@ -503,8 +503,9 @@ module Cybertrain
           - `app/controllers`, `app/models`, `app/views`, `app/helpers`,
             `app/components`, `app/jobs`, `app/mailers`; concerns in
             `app/controllers/concerns` and `app/models/concerns`.
-          - `config/routes.rb`, `config/app.rb` (settings), `config/locales/*.yml`,
-            `config/importmap.rb`.
+          - `config/routes.rb`, `config/app.rb` (settings),
+            `config/environments/*.rb` (one environment's settings, over
+            config/app.rb's), `config/locales/*.yml`, `config/importmap.rb`.
           - `db/migrate/` (migrations you write) and `db/schema.rb` (written
             by `cybertrain db migrate`; do not edit it by hand).
           - `bin/#{package}.rb`: the program. Subsystem `require` lines,
@@ -740,10 +741,6 @@ module Cybertrain
             # forwarding hostname here or via CYBERTRAIN_ALLOWED_HOSTS (comma-separated).
             # c.allowed_hosts << "my-preview.example.com"
 
-            # Production marks the session cookie Secure (HTTPS only). Turn it
-            # off only if production is really served over plain http://.
-            # c.session_secure = false
-
             # Sent with every response; "" turns the header off.
             # c.permissions_policy = "camera=(), microphone=(), geolocation=()"
 
@@ -772,14 +769,16 @@ module Cybertrain
             # c.i18n_available_locales = [:en, :ja]
             # c.i18n_raise_on_missing = true
 
-            # Log lines as JSON objects (one per line) in production, for a
-            # log collector; text otherwise. CYBERTRAIN_LOG_FORMAT sets the
-            # format too, but an assignment here wins over the variable.
-            # c.log_format = :json if c.production?
             # The request's tags on every log line it causes: :request_id (the
             # default) and :remote_ip (personal data, so off by default).
             # c.log_tags = [:request_id]
           end
+
+          # Then config/environments/<CYBERTRAIN_ENV>.rb, whose settings win over
+          # the ones above. For an environment of your own, add its file:
+          # config/environments/staging.rb makes CYBERTRAIN_ENV=staging run with
+          # production's defaults and answers Cybertrain.env.staging?.
+          require_relative "../gen/environments"
 
           # Error reports go to a collector's DSN (CYBERTRAIN_TELEMETRY_DSN,
           # with require "cybertrain/telemetry" in bin/<app>.rb) and to
@@ -802,6 +801,47 @@ module Cybertrain
           # Cybertrain::Scheduler.cron("0 4 * * *", "prune done jobs") do
           #   Cybertrain::Job.prune_done(Time.now.to_i - 7 * 86_400)
           # end
+        RUBY
+      end
+
+      # config/environments/development.rb, test.rb and production.rb, read
+      # after config/app.rb (gen/environments.rb).
+      def self.environment_development
+        <<~RUBY
+          # Settings of development (CYBERTRAIN_ENV unset, or "development"), read
+          # after config/app.rb.
+          Cybertrain.configure do |c|
+            # Fragment caching is off here, so that an edited template shows at once.
+            # c.perform_caching = true
+          end
+        RUBY
+      end
+
+      def self.environment_test
+        <<~RUBY
+          # Settings of the tests (`cybertrain test` sets CYBERTRAIN_ENV=test), read
+          # after config/app.rb.
+          Cybertrain.configure do |c|
+            # Raise on a translation missing from config/locales.
+            # c.i18n_raise_on_missing = true
+          end
+        RUBY
+      end
+
+      def self.environment_production
+        <<~RUBY
+          # Settings of production (what a `cybertrain build` binary runs as unless
+          # CYBERTRAIN_ENV says otherwise), read after config/app.rb.
+          Cybertrain.configure do |c|
+            # The session cookie is Secure (HTTPS only). Turn it off only if
+            # production is really served over plain http://.
+            # c.session_secure = false
+
+            # Log lines as JSON objects (one per line), for a log collector.
+            # CYBERTRAIN_LOG_FORMAT sets the format too, but an assignment here
+            # wins over the variable.
+            # c.log_format = :json
+          end
         RUBY
       end
 

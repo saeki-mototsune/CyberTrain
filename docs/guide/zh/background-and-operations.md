@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain 的作业与运维：重试、every 与 cron 任务、作业页面、worker 与 feeds 进程、缓存、控制台、Rake 任务、备份和健康检查。"
-source_sha256: 57bb8ef53d19a87ce00e5b7458509fe88982f058ca4b9ba4326b5b4c72fc23f4
+source_sha256: d915b3e57546773beb02c9fd741fe111b24df2cd7830e59c9facf010fdcdb295
 ---
 # 后台任务与运维
 
@@ -222,7 +222,7 @@ Cybertrain::Cache.write("import-lock", "1", expires_in: 300, unless_exist: true)
 
 键是 `views/<模板>:<摘要>/<键>`：模板的名字、其源代码的摘要（这样编辑过的模板不会返回旧片段）以及键——记录取 `cache_key_with_version`（`articles/3-20261215090000123456`：表、id 和精确到微秒的 `updated_at`；新记录为 `articles/new`），Array 取各部分用 `/` 连接（`cache ["v2", @article]`），String 取其文本。键不变时返回保存的 HTML，块不运行；保存记录会改变 `updated_at`，从而改变键。评论的 `belongs_to :article, touch: true` 在评论变化时 touch 文章，于是外层片段围绕仍然有效的内层片段重新渲染（俄罗斯套娃缓存）。选项有 `expires_in:`（秒）和 `skip_digest: true`；`cache_if cond, key do` 和 `cache_unless` 只在条件允许时缓存。
 
-`perform_caching` 在生产环境中开启，其他环境关闭（`CYBERTRAIN_PERFORM_CACHING=1` 可开启）；关闭时块每次都渲染。与 Rails 的不同：摘要只覆盖模板自身的源代码，不包括它渲染的局部模板（只改了局部模板时请改变键，`cache ["v2", @article]`）；没有集合缓存（`render collection:, cached: true`）；片段与其他值一样存放在 `cybertrain_cache` 中（`docs/design.md` D153）。
+`perform_caching` 在开发和测试环境中关闭，其他环境开启（`CYBERTRAIN_PERFORM_CACHING=1` 可开启）；关闭时块每次都渲染。与 Rails 的不同：摘要只覆盖模板自身的源代码，不包括它渲染的局部模板（只改了局部模板时请改变键，`cache ["v2", @article]`）；没有集合缓存（`render collection:, cached: true`）；片段与其他值一样存放在 `cybertrain_cache` 中（`docs/design.md` D153）。
 
 ## 控制台
 

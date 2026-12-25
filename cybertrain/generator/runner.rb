@@ -12,6 +12,7 @@ require "cybertrain/generator/model_scan"
 require "cybertrain/generator/model_validation"
 require "cybertrain/generator/models_emitter"
 require "cybertrain/generator/migrations_emitter"
+require "cybertrain/generator/environments_emitter"
 require "cybertrain/generator/views_emitter"
 require "cybertrain/generator/public_emitter"
 require "cybertrain/generator/view_requires"
@@ -96,12 +97,19 @@ module Cybertrain
             return 1
           end
         end
+        # Environment files that would never run, or whose name cannot be
+        # an environment's.
+        environments = EnvironmentsEmitter.problem(root)
+        unless environments.empty?
+          puts environments
+          return 1
+        end
         # The tasks are read first: a refused .rake file writes nothing.
         task_outputs = TaskScan.outputs(root)
         check = argv.include?("--check")
         embed = argv.include?("--embed-views")
         embed_public = argv.include?("--embed-public") && !check
-        stale_mailers = 0
+        stale_files = 0
         jobs_page = Cybertrain::Routes.jobs_page_spec
         warning = ControllersEmitter.jobs_page_warning(jobs_page)
         puts warning unless warning.empty?
@@ -141,7 +149,7 @@ module Cybertrain
         if !mailers.empty?
           outputs << [MailersEmitter::PATH, MailersEmitter.emit(mailers, MailerPreviewScan.scan_root(root))]
         elsif File.exist?(mailers_rb) && File.read(mailers_rb).start_with?(MailersEmitter::HEADER)
-          stale_mailers = remove_file(root, MailersEmitter::PATH, check)
+          stale_files = remove_file(root, MailersEmitter::PATH, check)
         end
         concern_files = Array.new(0) { "" }
         concern_files_of(controller_concerns, model_concerns).each do |rel, source|
@@ -154,9 +162,17 @@ module Cybertrain
         if !mailboxes.empty?
           outputs << [MailboxesEmitter::PATH, MailboxesEmitter.emit(mailboxes)]
         elsif File.exist?(mailboxes_rb) && File.read(mailboxes_rb).start_with?(MailboxesEmitter::HEADER)
-          stale_mailers += remove_file(root, MailboxesEmitter::PATH, check)
+          stale_files += remove_file(root, MailboxesEmitter::PATH, check)
         end
-        stale = stale_mailers
+        # gen/environments.rb while there are environment files or
+        # config/app.rb requires it.
+        environments_rb = "#{root}/#{EnvironmentsEmitter::PATH}"
+        if EnvironmentsEmitter.wanted?(root)
+          outputs << [EnvironmentsEmitter::PATH, EnvironmentsEmitter.emit(root)]
+        elsif File.exist?(environments_rb) && File.read(environments_rb).start_with?(EnvironmentsEmitter::HEADER)
+          stale_files += remove_file(root, EnvironmentsEmitter::PATH, check)
+        end
+        stale = stale_files
         # The schema db/schema.rb loaded, nil without one: gen/test/data.rb
         # and gen/models/<model>.rb per table are written only with it.
         schema = Cybertrain::Schema.current
