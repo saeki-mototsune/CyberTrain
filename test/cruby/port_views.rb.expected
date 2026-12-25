@@ -1,0 +1,21 @@
+ok   each template has its rule and no other
+ok   a template that needs no change has none
+ok   each other file has its rules and no other
+ok   every rule of views, helpers and assets is found, but the one for routed pwa templates
+ok   pwa templates that a route draws are to be moved
+ok   the line and the text of a finding are the template's own
+ok   a partial's local is not taken for Rails' name
+ok   a file field in a partial needs multipart: on the form that renders it
+ok   names whose types the views do not show are counted
+ok   a file that cannot be read is named, and the others are scanned
+ok   an application without views has no findings
+ok   the same application gives the same findings
+ok   every rule names a file of this repository and fits a table
+ok   the helpers' numbers of arguments are those they check
+ok   the helpers' keywords are those they check
+ok   the keywords of the helpers that check none are those they read
+ok   the helpers' names are the generator's reserved ones
+ok   the form builder's methods are those it answers
+ok   the values' methods are those the interpreter answers
+ok   the actions of turbo_stream are those it answers
+20 tests, 660 assertions, 0 failures

@@ -1,0 +1,449 @@
+require "cybertrain/test"
+require "fileutils"
+require "prism"
+require "tmpdir"
+require "cybertrain/cli/port/scan/views"
+require "cybertrain/generator/helper_scan"
+
+# `cybertrain port --report` on views, helpers, components, assets and
+# dictionaries: every rule is found in one small Rails application written
+# here, and the lines beside it that need no change are not. The tables of
+# what a template can call are compared with the framework's sources.
+
+PORT = Cybertrain::CLI::Port
+TABLES = PORT::TemplateHelpers
+Ast = PORT::Ast
+
+def scan(files)
+  Dir.mktmpdir do |root|
+    files.each do |path, text|
+      full = File.join(root, path)
+      FileUtils.mkdir_p(File.dirname(full))
+      File.binwrite(full, text)
+    end
+    source = PORT::Source.new(root)
+    scan = PORT::ViewScan.new(source)
+    [scan.run, scan.facts, source.unread]
+  end
+end
+
+# path => the ids of its rules, sorted.
+def rules_of(findings) = findings.group_by(&:path).transform_values { |found| found.map { |f| f.rule.id }.sort }
+
+# Lines a template holds as they are.
+AS_IS = <<~'ERB'.lines(chomp: true)
+  <%= @article.title %>
+  <% if @articles.any? %><p>x</p><% end %>
+  <%= @open ? "a" : "b" %>
+  <% count = @articles.size %><%= count %>
+  <% case @state when "a" %>A<% end %>
+  <% @pairs.each do |key, value| %><%= key %><% end %>
+  <%= @articles.map { |a| a.title }.join(", ") %>
+  <%= @articles.select { |a| a.open? && !a.old? }.size %>
+  <%= "a\n\t\"b\"" %><%= 'a\u' %>
+  <%= link_to "Show", article_path(@article), class: "x", data: { turbo_frame: "_top" } %>
+  <%= link_to("Show", @article) %>
+  <%= button_to "Delete", @article, method: :delete, data: { turbo_confirm: "Sure?" } %>
+  <%= image_tag "a.png", alt: "A", size: 20 %>
+  <%= tag.a "x", href: "/", target: "_blank", data: { a: "b" } %>
+  <%= tag.div class: "x" do %>y<% end %>
+  <%= content_tag :p, "x", data: { a: "b" } %>
+  <%= stylesheet_link_tag "application" %>
+  <%= turbo_frame_tag dom_id(@article) do %>x<% end %>
+  <%= turbo_stream_from @article %>
+  <%= t("x.y", count: 2) %>
+  <%= truncate @article.title, length: 20 %>
+  <%= render "form", article: @article %>
+  <%= render partial: "article", collection: @articles, as: :article %>
+  <%= render component: "card", title: "x" do %>y<% end %>
+  <% content_for :title, "x" %><%= yield(:title) %>
+  <%= form_with model: @article do |f| %><%= f.text_field :title, class: "x" %><% end %>
+  <%= form_with model: @article do |f| %><%= f.check_box :open, id: nil %><% end %>
+  <%= form_with url: "/search" do |f| %><%= f.text_field :q, value: params[:q] %><% end %>
+  <%= form_with model: @article, multipart: true do |f| %><%= f.file_field :image %><% end %>
+  <%= @article.errors.full_messages.join %><%= flash[:notice] %><%= params[:q] %>
+  <%= @articles.first.title %><%= @articles.take(2).size %>
+  <%= image_tag @article.image.variant(resize_to_limit: [10, 10]) %>
+  <%= rails_blob_path(@article.image, only_path: true) %>
+  <%= "#{number_with_delimiter @article.views} views" %>
+  <%= app_badge(@article, size: 1) %><%= current_user.name %>
+  <%= safe_join([@a, @b]) %><%# a note with `x if y` %>
+  <%= @article.author %><%= @article.starts_at.strftime("%Y") %>
+ERB
+
+# rule => a template that holds it, and nothing else that needs a change.
+HITS = {
+  "views.constant" => "<%= Current.user.name %>",
+  "views.ivar_set" => "<% @page_title = \"x\" %>",
+  "views.modifier" => "<%= \"x\" if @open %>",
+  "views.nested_assignment" => "<% if (x = @article.title) %><%= x %><% end %>",
+  "views.operator_assignment" => "<% x = 1 %><% x += 1 %>",
+  "views.case_without_subject" => "<% case when @open %>x<% end %>",
+  "views.next" => "<% @articles.each do |a| %><% next %><% end %>",
+  "views.destructuring" => "<% a, b = @pair %>",
+  "views.block_parameters" => "<% @articles.each do %>x<% end %>",
+  "views.implicit_parameter" => "<%= @articles.map { _1.title }.join %>",
+  "views.symbol_to_proc" => "<%= @articles.map(&:title).join %>",
+  "views.lambda" => "<%= render partial: \"a\", collection: @a, locals: { x: ->(a) { a } } %>",
+  "views.brace_block" => "<% @articles.each { |a| %>x<% } %>",
+  "views.shorthand" => "<%= render \"a\", title: %>",
+  "views.command_argument" => "<%= link_to \"x\", article_path(dom_id @article) %>",
+  "views.regexp" => "<%= @article.title.include?(/x/) %>",
+  "views.range" => "<% (1..3).each do |i| %>x<% end %>",
+  "views.word_operator" => "<%= @a and @b %>",
+  "views.percent_literal" => "<%= %w[a b].join %>",
+  "views.quoted_symbol" => "<%= @a.fetch(:\"a-b\") %>",
+  "views.string_escape" => "<%= \"a\\u2026\" %>",
+  "views.statements" => "<% a = 1; b = 2 %>",
+  "views.punctuation" => "<%= [1, 2,].size %>",
+  "views.trailing_comment" => "<% x = 1 # one\n%>",
+  "views.syntax" => "<%= @a <=> @b %>",
+  "views.strict_locals_default" => "<%# locals: (title:, size: 1) %>x",
+  "views.link_block" => "<%= link_to @article do %>x<% end %>",
+  "views.link_options" => "<%= link_to \"x\", @article, title: \"y\" %>",
+  "views.link_method" => "<%= link_to \"x\", @article, method: :delete %>",
+  "views.button_options" => "<%= button_to \"x\", @article, params: { a: 1 } %>",
+  "views.form_options" => "<%= form_with model: @article, id: \"x\" do |f| %>x<% end %>",
+  "views.multipart" => "<%= form_with model: @article do |f| %><%= f.file_field :image %><% end %>",
+  "views.form_for" => "<%= form_for @article do |f| %>x<% end %>",
+  "views.url_options" => "<%= link_to \"x\", action: \"index\" %>",
+  "views.image_options" => "<%= image_tag \"a.svg\", aria: { hidden: \"true\" } %>",
+  "views.stylesheet" => "<%= stylesheet_link_tag :app %>",
+  "views.script_options" => "<%= javascript_include_tag \"a\", defer: true %>",
+  "views.frame" => "<%= turbo_frame_tag @article, :edit do %>x<% end %>",
+  "views.duration" => "<%= distance_of_time_in_words(@seconds) %>",
+  "views.helper_options" => "<%= sanitize @article.body, scrubber: @scrubber %>",
+  "views.dropped_options" => "<%= truncate @article.title, separator: \" \" %>",
+  "views.dropped_block" => "<%= label_tag \"x\" do %>y<% end %>",
+  "views.translate_scope" => "<%= t(\"x\", scope: \"y\") %>",
+  "views.tag_call" => "<%= tag(:meta, name: \"x\") %>",
+  "views.tag_attributes" => "<p <%= tag.attributes(id: 1) %>>x</p>",
+  "views.data_array" => "<%= tag.div data: { ids: [1, 2] } %>",
+  "views.content_for_read" => "<%= content_for(:title) %>",
+  "views.provide" => "<% provide :title, \"x\" %>",
+  "views.capture" => "<% x = capture do %>y<% end %>",
+  "views.notice" => "<%= notice %>",
+  "views.request_objects" => "<%= request.path %>",
+  "views.local_assigns" => "<%= local_assigns[:x] %>",
+  "views.field_tag" => "<%= button_tag \"x\" %>",
+  "views.asset_url" => "<%= image_url(\"a.png\") %>",
+  "views.media_tag" => "<%= video_tag \"a.mp4\" %>",
+  "views.polymorphic" => "<%= polymorphic_path(@article) %>",
+  "views.turbo_tag" => "<% turbo_exempts_page_from_cache %>",
+  "views.missing_helper" => "<%= token_list(\"a\", b: true) %>",
+  "views.unknown_helper" => "<%= gem_widget(@article) %>",
+  "views.paginate" => "<%= paginate @articles %>",
+  "views.render_layout" => "<%= render layout: \"box\" do %>x<% end %>",
+  "views.render_block" => "<%= render \"box\" do %>x<% end %>",
+  "views.render_options" => "<%= render partial: \"a\", collection: @a, cached: true %>",
+  "views.render_other" => "<%= render template: \"a/b\" %>",
+  "views.component_render" => "<%= render CardComponent.new(title: \"x\") %>",
+  "views.form_textarea" => "<%= form_with model: @a do |f| %><%= f.textarea :body %><% end %>",
+  "views.form_checkbox" => "<%= form_with model: @a do |f| %><%= f.checkbox :open %><% end %>",
+  "views.form_button" => "<%= form_with model: @a do |f| %><%= f.button \"x\" %><% end %>",
+  "views.form_method" => "<%= form_with model: @a do |f| %><%= f.month_field :x %><% end %>",
+  "views.form_block" => "<%= form_with model: @a do |f| %><%= f.label :x do %>y<% end %><% end %>",
+  "views.form_attribute" => "<%= form_with model: @a do |f| %><%= f.text_field :x, id: \"y\" %><% end %>",
+  "views.form_positional" => "<%= form_with model: @a do |f| %><%= f.text_field :x, { class: \"y\" } %><% end %>",
+  "views.check_box_values" => "<%= form_with model: @a do |f| %><%= f.check_box :x, {}, \"a\", \"b\" %><% end %>",
+  "views.select_options" => "<%= form_with model: @a do |f| %><%= f.select :x, @xs, {}, { class: \"y\" } %><% end %>",
+  "views.rich_text_editor" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x do %>y<% end %><% end %>",
+  "views.rich_text_options" => "<%= form_with model: @a do |f| %><%= f.rich_text_area :x, rows: 3 %><% end %>",
+  "views.errors_each" => "<% @article.errors.each do |e| %>x<% end %>",
+  "views.errors_method" => "<%= @article.errors.messages %>",
+  "views.params_method" => "<%= params.fetch(:q) %>",
+  "views.first_n" => "<%= @articles.first(4).size %>",
+  "views.core_method" => "<%= @article.title.split(\" \").size %>",
+  "views.format_operator" => "<%= \"%.1f\" % @x %>",
+  "views.relation" => "<%= @author.articles.published.order(:id).size %>",
+  "views.method_arguments" => "<%= @article.editable_by?(@user) %><%= @article.excerpt_text %>",
+  "views.stream_arguments" => "<%= turbo_stream.append \"x\", @article %>",
+  "views.stream_action" => "<%= turbo_stream.refresh %>",
+  "views.stream_channel" => "<%= turbo_stream_from @article, channel: \"X\" %>",
+  "views.action_cable_meta" => "<%= action_cable_meta_tag %>",
+  "views.variant" => "<%= image_tag @article.image.variant(:thumb) %>",
+  "views.representation" => "<%= image_tag @article.image.representation(resize_to_limit: [1, 1]) %>"
+}.freeze
+TWICE = %w[views.method_arguments].freeze # a call with an argument, and one without
+
+MODEL = <<~'RUBY'
+  class Article < ApplicationRecord
+    belongs_to :author
+    has_one_attached :image
+    scope :published, -> { where(published: true) }
+    scope :author, -> { all }
+    def open? = true
+    def old? = false
+    def editable_by?(user) = true
+    def excerpt_text(size = 10) = body[0, size]
+  end
+RUBY
+
+HELPERS = <<~'RUBY'
+  module ArticlesHelper
+    def app_badge(article, size: 2) = Cybertrain::Html.tag("b", {}, article.title)
+    def options(**rest) = rest
+    def raw(text) = text
+    def draft_path = "/drafts"
+    def box(name) = tag.div(name)
+    def label(article) = dom_id(article)
+    def wrap = yield(1)
+    def title = @title
+    def here = request.path
+    def both = concat("x")
+    def linked(text) = Nokogiri::HTML5.fragment(text)
+    private
+
+    def secret(*) = nil
+  end
+RUBY
+
+FILES = {
+  "app/models/article.rb" => MODEL,
+  "app/helpers/articles_helper.rb" => HELPERS,
+  "app/helpers/other_helper.rb" => "module OtherHelper\n  def app_badge = \"x\"\nend\n",
+  "app/controllers/application_controller.rb" => "class ApplicationController\n  helper_method :current_user\nend\n",
+  "app/views/layouts/application.html.erb" => "<html>\n<%# csrf_meta_tags %>\n<head></head></html>",
+  "app/views/layouts/mailer.html.erb" => "<html><head></head></html>",
+  "app/views/layouts/turbo_rails/frame.html.erb" => "<html><head></head></html>",
+  "app/views/x/index.json.jbuilder" => "json.x 1",
+  "app/views/x/a.html.haml" => "%p x",
+  "app/views/x/a.html.slim" => "p x",
+  "app/views/x/feed.rss.builder" => "xml.rss",
+  "app/views/x/data.json" => "{}",
+  "app/views/x/show.svg.erb" => "<svg/>",
+  "app/views/x/show.html+phone.erb" => "x",
+  "app/views/x/_row.turbo_stream.erb" => "x",
+  "app/views/x/_row.html.erb" => "<%= row.title %>",
+  "app/views/x/list.turbo_stream.erb" => "x",
+  "app/views/pwa/manifest.json.erb" => "{}",
+  "app/views/pwa/_prompt.html.erb" => "x",
+  "app/views/x/page.rb" => "class X::Page < Phlex::HTML\nend\n",
+  "app/components/card_component.rb" => <<~'RUBY',
+    class CardComponent < ViewComponent::Base
+      renders_one :header
+      def call = "x"
+    end
+  RUBY
+  "app/components/list_component.rb" => "class ListComponent < Cybertrain::Component\nend\n",
+  "app/components/list_component.html.erb" => "<%= title %><%= label_for(1) %>",
+  "config/routes.rb" => "Rails.application.routes.draw do\n  # get \"manifest\" => \"rails/pwa#manifest\"\nend\n",
+  "config/locales/en.yml" => "en:\n  a: \"x\"\n  b:\n    - y\n  c: |\n    two\n    lines\n",
+  "config/locales/de.yml" => "de:\n  a: &x b\n",
+  "config/locales/fr.rb" => "{}",
+  "config/importmap.rb" => <<~'RUBY',
+    pin "application"
+    pin "local", to: "lib/local.js", preload: true
+    pin "remote", to: "https://example.com/x.js"
+    pin_all_from "app/javascript/controllers", under: "controllers"
+    pin "@hotwired/stimulus", to: "stimulus.min.js"
+    pin "local", preload: "admin"
+  RUBY
+  "app/javascript/application.js" => "import \"@hotwired/turbo-rails\"\nimport \"@rails/actiontext\"\n",
+  "app/javascript/lib/local.js" => "// lexxy\n// import \"@hotwired/turbo-rails\"\nimport \"@hotwired/turbo\"\n",
+  "app/javascript/cable.js" => "import { cable } from \"@hotwired/turbo-rails\"\n",
+  "app/javascript/editor.js" => "const x = 1\nimport \"lexxy\"\n",
+  "app/javascript/app.ts" => "let x: number = 1",
+  "app/assets/stylesheets/application.css" => "body { color: red }",
+  "app/assets/stylesheets/old.css" => "/*\n *= require_tree .\n */",
+  "app/assets/stylesheets/theme.scss" => "a { b { c: d } }",
+  "app/assets/tailwind/application.css" => "@import \"tailwindcss\";",
+  "app/assets/builds/app.css" => "@import \"tailwindcss\";",
+  "app/assets/images/a b.png" => "x",
+  "vendor/assets/x.css" => "x",
+  "package.json" => "{\n  \"devDependencies\": {\n    \"esbuild\": \"1\"\n  }\n}\n"
+}.freeze
+
+# file => the rules it is found by; a file that is not here has none.
+FILE_RULES = {
+  "app/helpers/articles_helper.rb" => %w[helpers.capture helpers.instance_variable helpers.name helpers.name
+                                         helpers.parameters helpers.request_objects helpers.rich_text
+                                         helpers.tag_builder helpers.template_helper helpers.yield_argument],
+  "app/helpers/other_helper.rb" => %w[helpers.duplicate],
+  "app/views/layouts/application.html.erb" => %w[views.csrf_meta_tags],
+  "app/views/layouts/turbo_rails/frame.html.erb" => %w[views.frame_layout],
+  "app/views/x/index.json.jbuilder" => %w[views.jbuilder],
+  "app/views/x/a.html.haml" => %w[views.haml],
+  "app/views/x/a.html.slim" => %w[views.slim],
+  "app/views/x/feed.rss.builder" => %w[views.xml_builder],
+  "app/views/x/data.json" => %w[views.not_erb],
+  "app/views/x/show.svg.erb" => %w[views.file_format],
+  "app/views/x/show.html+phone.erb" => %w[views.file_name],
+  "app/views/x/_row.turbo_stream.erb" => %w[views.partial_format],
+  "app/views/pwa/manifest.json.erb" => %w[views.pwa_unrouted],
+  "app/views/x/page.rb" => %w[views.phlex],
+  "app/components/card_component.rb" => %w[views.component_inline views.component_slots views.view_component],
+  "config/locales/de.yml" => %w[views.locale_yaml],
+  "config/locales/fr.rb" => %w[views.locale_ruby],
+  "config/importmap.rb" => %w[assets.importmap_line assets.importmap_pin],
+  "app/javascript/application.js" => %w[assets.action_text assets.turbo_rails],
+  "app/javascript/cable.js" => %w[assets.action_cable],
+  "app/javascript/editor.js" => %w[assets.lexxy],
+  "app/javascript/app.ts" => %w[assets.compiled_script],
+  "app/assets/stylesheets/old.css" => %w[assets.sprockets],
+  "app/assets/stylesheets/theme.scss" => %w[assets.sass],
+  "app/assets/tailwind/application.css" => %w[assets.duplicate assets.tailwind],
+  "app/assets/images/a b.png" => %w[assets.name],
+  "vendor/assets/x.css" => %w[assets.vendor],
+  "package.json" => %w[assets.bundler]
+}.freeze
+
+def template(index) = format("app/views/t/a%03d.html.erb", index)
+
+TEMPLATES = HITS.values.each_with_index.to_h { |text, i| [template(i), text] }
+CLEAN = AS_IS.each_with_index.to_h { |text, i| [format("app/views/t/ok%03d.html.erb", i), text] }
+APP = FILES.merge(TEMPLATES, CLEAN).freeze
+FOUND, FACTS, UNREAD = scan(APP)
+BY_FILE = rules_of(FOUND)
+
+test "each template has its rule and no other" do
+  HITS.each_key.with_index do |id, i|
+    assert_equal [id, [id] * (TWICE.include?(id) ? 2 : 1)], [id, BY_FILE[template(i)]]
+  end
+end
+
+test "a template that needs no change has none" do
+  CLEAN.each { |path, text| assert_equal [text, nil], [text, BY_FILE[path]] }
+end
+
+test "each other file has its rules and no other" do
+  FILES.each_key { |path| assert_equal [path, FILE_RULES[path]], [path, BY_FILE[path]] }
+end
+
+test "every rule of views, helpers and assets is found, but the one for routed pwa templates" do
+  ids = PORT::Rules::ALL.values.select { |rule| %w[views helpers assets].include?(rule.area) }.map(&:id)
+  assert_equal %w[views.pwa], ids - FOUND.map { |finding| finding.rule.id }
+end
+
+test "pwa templates that a route draws are to be moved" do
+  routes = "Rails.application.routes.draw do\n  get \"manifest\" => \"rails/pwa#manifest\"\nend\n"
+  found, = scan("config/routes.rb" => routes, "app/views/pwa/manifest.json.erb" => "{}")
+  assert_equal %w[views.pwa], found.map { |finding| finding.rule.id }
+end
+
+test "the line and the text of a finding are the template's own" do
+  found, = scan("app/views/a/b.html.erb" => "<p>\n\n<% @xs.map { |x| %>\n<%= x %>\n<% } %>\n<%= link_to \"x\",\n  notice %>")
+  assert_equal [["views.brace_block", 3, "@xs.map { |x|"], ["views.notice", 7, "notice"]],
+               found.map { |finding| [finding.rule.id, finding.line, finding.text] }
+end
+
+test "a partial's local is not taken for Rails' name" do
+  _, facts, = scan("app/views/a/show.html.erb" => "<%= render \"row\", notice: @x %>",
+                   "app/views/a/_row.html.erb" => "<%= notice %>")
+  assert_equal({ names_to_check: { bare: 1, readers: 0 } }, facts)
+end
+
+test "a file field in a partial needs multipart: on the form that renders it" do
+  found, = scan("app/views/a/new.html.erb" => "<%= form_with model: @a do |form| %>\n<%= render \"image\", form: form %>\n<% end %>",
+                "app/views/a/_image.html.erb" => "<%= form.file_field :image %>")
+  assert_equal [["views.multipart", "app/views/a/new.html.erb", 1]],
+               found.map { |finding| [finding.rule.id, finding.path, finding.line] }
+end
+
+test "names whose types the views do not show are counted" do
+  assert_equal %i[names_to_check], FACTS.keys
+  assert_equal %i[bare readers], FACTS[:names_to_check].keys
+end
+
+test "a file that cannot be read is named, and the others are scanned" do
+  assert_equal({}, UNREAD)
+  found, _, unread = scan("app/views/a/bad.html.erb" => "<% if %>", "app/views/a/latin.html.erb" => "caf\xE9".b,
+                          "app/views/a/good.html.erb" => "<%= notice %>", "app/helpers/bad.rb" => "def (",
+                          "config/locales/en.yml" => "en: [", "package.json" => "{")
+  assert_equal %w[app/helpers/bad.rb app/views/a/bad.html.erb app/views/a/latin.html.erb config/locales/en.yml
+                  package.json], unread.keys.sort
+  assert_equal %w[views.notice], found.map { |finding| finding.rule.id }
+end
+
+test "an application without views has no findings" do
+  assert_equal [[], { names_to_check: { bare: 0, readers: 0 } }, {}], scan("app/models/article.rb" => MODEL)
+end
+
+test "the same application gives the same findings" do
+  again, = scan(APP)
+  assert_equal FOUND.map(&:to_a), again.map(&:to_a)
+end
+
+test "every rule names a file of this repository and fits a table" do
+  FOUND.map(&:rule).uniq.each do |rule|
+    assert File.file?(rule.doc), "#{rule.id}: #{rule.doc}"
+    [rule.found, rule.write, rule.silent].compact.each do |text|
+      assert text.length <= 160 && !text.include?("\n") && !text.end_with?("."), "#{rule.id}: #{text}"
+    end
+    assert rule.decide, "#{rule.id} has no options" if rule.kind == :unsupported && rule.size == :L
+  end
+end
+
+# --- the tables against the framework's sources --------------------------
+
+SOURCE = %w[helpers cache_helpers stream_helpers form_builder interpreter turbo_stream_builder].to_h do |name|
+  [name, File.read("cybertrain/template/#{name}.rb")]
+end
+HELPER_CALLS = SOURCE.values_at("helpers", "cache_helpers", "stream_helpers")
+                     .flat_map { |text| Ast.calls(Prism.parse(text).value) }
+
+# The literal calls `check!("helper", ...)`: name => its arguments.
+def checks(check)
+  HELPER_CALLS.select { |call| call.name == check && call.arguments&.arguments&.first.is_a?(Prism::StringNode) }
+              .map { |call| [Ast.literal(call.arguments.arguments.first), call.arguments.arguments] }
+end
+
+# An Array literal, or the constant or local that holds one.
+def names_in(node)
+  return node.elements.map { |element| Ast.literal(element) } if node.is_a?(Prism::ArrayNode)
+
+  list = SOURCE["helpers"][/^\s*#{node.slice} = (%w\[.*?\]|\[.*?\])/m, 1]
+  Prism.parse(list).value.statements.body.first.elements.map { |element| Ast.literal(element) }
+end
+
+test "the helpers' numbers of arguments are those they check" do
+  checks(:helper_arity!).each do |name, (_, _, least, most)|
+    next if name == "render"
+
+    limits = [least, most].map { |node| node.slice[/\d+\z/] || node.slice }
+    # `block.nil? ? 1 : 0`: the table has the one without a block.
+    limits[1] = most.slice[/\? (\d+) :/, 1] if most.is_a?(Prism::IfNode)
+    assert_equal [name, *limits.map(&:to_i)], [name, *TABLES::BUILT_IN.fetch(name).first(2)]
+  end
+end
+
+test "the helpers' keywords are those they check" do
+  checks(:helper_keywords!).each do |name, (_, _, known)|
+    assert_equal [name, names_in(known).sort], [name, TABLES::BUILT_IN.fetch(name)[2].sort]
+  end
+end
+
+test "the keywords of the helpers that check none are those they read" do
+  { "link_to" => %w[method], "button_to" => [], "form_with" => %w[local], "truncate" => [] }.each do |name, special|
+    body = SOURCE["helpers"][/^      def #{name}\(.*?^      end/m]
+    read = body.scan(/kwargs\["(\w+)"\]|kwarg_attr\(kwargs, "(\w+)"/).flatten.compact.uniq
+    known = TABLES::BUILT_IN.fetch(name)[2]
+    assert_equal [name, (read | special).sort], [name, (known | special).sort]
+  end
+end
+
+test "the helpers' names are the generator's reserved ones" do
+  reserved = Cybertrain::Gen::HelperScan::RESERVED_HELPER_NAMES
+  assert_equal reserved.uniq.sort, (TABLES::BUILT_IN.keys + TABLES::RESERVED).sort
+  assert_equal Cybertrain::Gen::HelperScan::MAX_OPTIONAL, PORT::ViewHelperScan::MAX_OPTIONAL
+  assert_equal [], TABLES::MISSING.keys & reserved
+end
+
+test "the form builder's methods are those it answers" do
+  body = SOURCE["form_builder"][/^    def call_method\(.*?^    end/m]
+  assert_equal body.scan(/when (:.*?) then/).flat_map { |(names)| names.scan(/\w+/) }.sort, TABLES::FORM.keys.sort
+end
+
+test "the values' methods are those the interpreter answers" do
+  arms = SOURCE["interpreter"].scan(/when ((?::[a-z_]+[?]?(?:,\s*)?)+)/).flat_map { |(names)| names.scan(/[a-z_]+\??/) }
+  assert_equal [], TABLES::VALUES - arms
+  assert_equal [], TABLES::CORE & arms
+  assert_equal [], TABLES::QUERIES & arms
+end
+
+test "the actions of turbo_stream are those it answers" do
+  body = SOURCE["turbo_stream_builder"][/^      def build\(.*?^      end/m]
+  assert_equal body.scan(/when :(\w+)/).flatten.sort, TABLES::STREAM_ACTIONS.sort
+end
+
+Cybertrain::Test.run!
