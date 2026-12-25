@@ -1,6 +1,6 @@
 ---
 description: "CyberTrain アプリを新しいリリースへ上げる手順。どのリリースでも同じ手順をコマンド付きで一歩ずつ、加えてバージョンごとの注意。"
-source_sha256: 8145862742515f6a9d7cef5033be7771b24f05861ee34bce53678622b5ccae8b
+source_sha256: 36942416a6ec974f7cd6211286c9a8ed21c0835ae2d5c5d0dfe440569b5a1bb9
 ---
 # アップグレード
 
@@ -166,7 +166,10 @@ cybertrain build
 - **`cybertrain test` がコンパイルすることに頼っているスクリプトは、すべて変えてください**：デプロイのスクリプト、pre-push フック、GitHub 以外の CI、Rake タスクなどです。そこには `cybertrain test --compiled` と書きます。`cybertrain update` を使わずに手で 0.7.0 に移したアプリケーションでは、古い `.github/workflows/ci.yml` がそのまま残り、その `cybertrain test` はそれ以降 **何もコンパイルせずに** 通ります。`--compiled` を足すか、`cybertrain update` を実行してください。
 - `cybertrain update` は `.github/workflows/ci.yml` を二段にします。すべてのプルリクエストでは Spinel なしに CRuby で、`main` へのすべての push とラベル `ci:compiled` の付いたプルリクエストではコンパイルして、テストを実行します（[継続的インテグレーション](testing.md#continuous-integration)）。`cybertrain new` が書いたままのファイルは置き換えます。編集してあるファイルでは、これまでどおりのものをテストし続けるように `cybertrain test` の行に `--compiled` を足し、二段の形への差分を表示します。`patch -p1` で適用するか、そこから写してください。その行が見つからないファイルは変えずに、警告を出します。
 - 二段にしたら、リポジトリの必須のチェックにジョブ `test` を指定し、ラベル `ci:compiled` を作ってください。
-- `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかを、Spinel なしで答えます。
+- `cybertrain check` が加わりました。`spin.lock` と `gen/` が最新かどうかと、コードが名前を書いているパーシャル、ヘルパー、ルート、アクション、翻訳が存在するかを、Spinel なしで答えます（[アプリケーションを検査する](check.md)）。
+- `cybertrain build` と `cybertrain test` は、最初にその規則を実行し、エラーがあれば終了ステータス 1 で止まります。移したあとに `cybertrain check` を一度実行し、見つかったものを直してください。どのエラーも、実行されれば失敗する行か、欠けているテキストです。修正を待てないデプロイでは、`--skip-check` で規則を省けます。
+- 規則には Prism が要ります。Ruby 3.3 には付属しています。Ruby 3.2 では、開発環境と CI で `gem install prism` を実行してください。ないと `cybertrain check` は 2 で終わり、`cybertrain build` と `cybertrain test` は `rules not checked:` を出して先へ進みます。
+- `cybertrain gen` が加わりました。Spinel なしで `gen/` を書き直します。ルートやモデルを変えたあとに `cybertrain check` が求めるコマンドです。
 - CRuby でテストを実行できないとき、`cybertrain test` は `preview unavailable: <reason>` を出して 2 で終わります。Ruby が `fiddle` を読み込めない場合などです（入れ方は `cybertrain doctor` が示します）。`--compiled` には `fiddle` は要りません。
 
 ### 0.6.1 から：環境

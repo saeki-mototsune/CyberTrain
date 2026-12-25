@@ -1,6 +1,6 @@
 ---
 description: "把 CyberTrain 应用升级到新版本：每个版本都相同的分步流程及其命令，以及各版本的说明。"
-source_sha256: 8145862742515f6a9d7cef5033be7771b24f05861ee34bce53678622b5ccae8b
+source_sha256: 36942416a6ec974f7cd6211286c9a8ed21c0835ae2d5c5d0dfe440569b5a1bb9
 ---
 # 升级
 
@@ -166,7 +166,10 @@ cybertrain build
 - **修改每个依赖 `cybertrain test` 进行编译的脚本**：部署脚本、pre-push 钩子、GitHub 之外的 CI、Rake 任务。在那里改写为 `cybertrain test --compiled`。不用 `cybertrain update` 而手动迁移到 0.7.0 的应用会保留旧的 `.github/workflows/ci.yml`，其中的 `cybertrain test` 从此会在**不编译任何东西的情况下**通过：请加上 `--compiled`，或运行 `cybertrain update`。
 - `cybertrain update` 把 `.github/workflows/ci.yml` 改成两个阶段：每个拉取请求上不需要 Spinel，用 CRuby 运行测试；每次推送到 `main`，以及在带有标签 `ci:compiled` 的拉取请求上，编译后运行（[持续集成](testing.md#continuous-integration)）。与 `cybertrain new` 写出的内容一致的文件会被替换。在你编辑过的文件中，它给 `cybertrain test` 那一行加上 `--compiled`，使其继续测试原来测试的内容，并输出改成两个阶段的差异：用 `patch -p1` 应用，或从中复制。找不到这样一行的文件保持不变，并给出警告。
 - 改成两个阶段后，请把作业 `test` 设为仓库的必需检查，并创建标签 `ci:compiled`。
-- 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新。
+- 新增 `cybertrain check`：不需要 Spinel，说明 `spin.lock` 和 `gen/` 是否最新，以及代码中写到的局部模板、辅助方法、路由、动作和翻译是否存在（[检查应用](check.md)）。
+- `cybertrain build` 和 `cybertrain test` 会先运行它的规则，有错误时以退出状态 1 停下。迁移之后请运行一次 `cybertrain check`，并修复它找出的问题：每个错误都是一执行就会失败的代码行，或缺失的文本。部署来不及等待修复时，可用 `--skip-check` 跳过这些规则。
+- 这些规则需要 Prism，Ruby 3.3 自带。使用 Ruby 3.2 时，请在开发环境和 CI 中运行 `gem install prism`：没有它，`cybertrain check` 以 2 退出，`cybertrain build` 和 `cybertrain test` 输出 `rules not checked:` 后继续。
+- 新增 `cybertrain gen`：不需要 Spinel 就能重新写出 `gen/`，改动路由或模型之后 `cybertrain check` 会要求运行它。
 - CRuby 无法运行测试时，例如 Ruby 无法加载 `fiddle` 时（`cybertrain doctor` 会说明如何安装），`cybertrain test` 输出 `preview unavailable: <reason>` 并以 2 退出。`--compiled` 不需要 `fiddle`。
 
 ### 从 0.6.1：环境
