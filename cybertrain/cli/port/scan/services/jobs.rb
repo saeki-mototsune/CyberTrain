@@ -32,7 +32,7 @@ module Cybertrain
           end
           bases.each { |path, body| hit(base_rule(body), path, body.node) }
           scan_files(ENQUEUES, "app/**/*.rb", "lib/**/*.rb")
-          scan_recurring
+          @source.guard("config/recurring.yml") { scan_recurring }
         end
 
         def base_rule(body)

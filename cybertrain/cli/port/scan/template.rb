@@ -17,7 +17,7 @@ module Cybertrain
         SYNTAX = {
           "views.next" => %i[next_node break_node return_node],
           "views.destructuring" => %i[multi_write_node],
-          "views.implicit_parameter" => %i[numbered_parameters_node it_parameters_node],
+          "views.implicit_parameter" => %i[numbered_parameters_node it_local_variable_read_node],
           "views.lambda" => %i[lambda_node],
           "views.symbol_to_proc" => %i[block_argument_node],
           "views.shorthand" => %i[implicit_node],
@@ -71,7 +71,7 @@ module Cybertrain
           @file_partials = file_partials
           @multipart_helper = @source.files("app/helpers/**/*.rb").any? { |p| @source.text(p).include?("multipart") }
           @mail = mail_views
-          @files.each { |path| template(path) }
+          @files.each { |path| @source.guard(path) { template(path) } }
         end
 
         def template(path)
@@ -89,25 +89,23 @@ module Cybertrain
         # Each tag is read alone for what the joined tree no longer shows:
         # where a tag ends.
         def tags(text)
-          pos = 0
-          while (tag = Erb::TAG.match(text, pos))
-            pos = tag.end(0)
-            next if ["#", "%"].include?(tag[1])
+          Erb.each_tag(text) do |kind, code, line|
+            next if ["#", "%"].include?(kind)
 
-            line = text[0...tag.begin(0)].count("\n")
-            tag_code(tag[2], line)
-            split = tag[2].lines.index { |code| code.end_with?("\\\n") }
-            hit("views.punctuation", @path, line + split + 1, tag[2].lines[split].strip) if split
+            tag_code(code, line)
+            split = code.lines.index { |part| part.end_with?("\\\n") }
+            hit("views.punctuation", @path, line + split + 1, code.lines[split].strip) if split
           end
         end
 
         def tag_code(code, line)
           parsed = Prism.parse(code)
-          whole = parsed.success?
+          whole = Source.whole?(parsed)
           parsed = Prism.parse("#{code}\nend") unless whole
-          body = parsed.success? ? parsed.value.statements.body : []
+          read = Source.whole?(parsed)
+          body = read ? parsed.value.statements.body : []
           comment = parsed.comments.first
-          if comment && !(parsed.success? && body.empty?)
+          if comment && !(read && body.empty?)
             hit("views.trailing_comment", @path, line + comment.location.start_line, comment.location.slice.strip)
           end
           extra = body[1] || (whole_block(body[0]) if whole)
@@ -233,7 +231,7 @@ module Cybertrain
         end
 
         def symbol(node)
-          return if node.opening_loc.nil? || node.opening_loc.slice == ":" && node.unescaped.match?(/\A[a-z_]/i)
+          return if node.opening_loc.nil? || node.opening_loc.slice == ":" && Ast.literal(node).match?(/\A[a-z_]/i)
 
           # `"data-id": 1` opens with the quote alone.
           found("views.quoted_symbol", node) if node.opening_loc.slice.start_with?(":")

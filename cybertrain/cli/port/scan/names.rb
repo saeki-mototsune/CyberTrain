@@ -70,7 +70,7 @@ module Cybertrain
         # The partials (`users/mention`) that Action Text draws for a record.
         def attachment_partials
           @attachment_partials ||= (objects["to_attachable_partial_path"] || []).flat_map do |node|
-            Ast.each(node.body).grep(Prism::StringNode).map(&:unescaped)
+            Ast.each(node.body).grep(Prism::StringNode).map { |part| Ast.literal(part) }
           end
         end
 
@@ -162,8 +162,9 @@ module Cybertrain
             keys[node.key] = true if node.is_a?(Prism::AssocNode)
             next unless node.is_a?(Prism::SymbolNode)
 
-            names[node.unescaped] = true unless keys.key?(node)
-            names["#{node.unescaped}?"] = true
+            name = Ast.literal(node)
+            names[name] = true unless keys.key?(node)
+            names["#{name}?"] = true
           end
         end
 

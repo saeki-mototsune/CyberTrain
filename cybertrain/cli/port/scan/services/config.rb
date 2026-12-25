@@ -58,17 +58,17 @@ module Cybertrain
         private
 
         def scan
-          @source.files("config/application.rb", "config/{environments,initializers}/**/*.rb").each do |path|
+          @source.each_file("config/application.rb", "config/{environments,initializers}/**/*.rb") do |path|
             next if LOCAL.include?(path)
 
             custom = path.start_with?("config/environments/") && !ENVIRONMENTS.include?(path)
             custom ? hit("config.environment", path, 1, File.basename(path, ".rb")) : scan_settings(path)
           end
-          scan_rackup
-          scan_puma
-          scan_procfile
-          scan_cable
-          scan_storage
+          @source.guard("config.ru") { scan_rackup }
+          @source.guard("config/puma.rb") { scan_puma }
+          @source.guard("Procfile") { scan_procfile }
+          @source.guard("config/cable.yml") { scan_cable }
+          @source.guard("config/storage.yml") { scan_storage }
         end
 
         def scan_settings(path)

@@ -28,10 +28,10 @@ module Cybertrain
         def scan
           @own = {}
           paths = @source.files(*FILES)
-          paths.each { |path| define(@source.ruby(path), "") }
+          paths.each { |path| @source.guard(path) { define(@source.ruby(path), "") } }
           paths.each do |path|
             @path = path
-            walk(@source.ruby(path), [])
+            @source.guard(path) { walk(@source.ruby(path), []) }
           end
         end
 

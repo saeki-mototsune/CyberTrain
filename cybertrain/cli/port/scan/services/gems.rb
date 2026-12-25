@@ -31,7 +31,7 @@ module Cybertrain
         def scan
           @gems = []
           gemfile = %w[Gemfile gems.rb].find { |name| @source.exist?(name) }
-          walk(gemfile, @source.ruby(gemfile), [], nil) if gemfile
+          @source.guard(gemfile) { walk(gemfile, @source.ruby(gemfile), [], nil) } if gemfile
           @rails = version_of("rails") || version_of("railties") || ""
           @ruby = ruby_version(gemfile)
         end

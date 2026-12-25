@@ -428,6 +428,60 @@ test "a file that cannot be read is named, and the others are scanned" do
   assert_equal %w[views.notice], found.map { |finding| finding.rule.id }
 end
 
+test "package.json that is no object, or begins with a byte order mark" do
+  ["[1]", "1", "null"].each do |text|
+    assert_equal({ "package.json" => "not a JSON object" }, scan("package.json" => text).last)
+  end
+  found, _, unread = scan("package.json" => "\uFEFF{\"dependencies\": {\"vite\": \"1\"}}")
+  assert_equal [["assets.bundler"], {}], [found.map { |finding| finding.rule.id }, unread]
+end
+
+test "literals that are not UTF-8" do
+  found, _, unread = scan("config/routes.rb" => "x \"\\xff\"\n", "config/importmap.rb" => "pin \"\\xff\"\n",
+                          "app/mailers/a_mailer.rb" => "class AMailer\n  layout \"\\xff/a\"\nend\n",
+                          "app/models/a.rb" => "class A\n  enum :\"\\xff\", %i[\\xff]\nend\n",
+                          "app/views/a/b.html.erb" => "<%= :\"\\xff\" %><%= render \"\\xff\" %>")
+  # Prism 1.0 and later refuse such a Symbol, as Ruby does.
+  assert_equal [], unread.values.grep_v(/invalid symbol\z/)
+  assert_includes found.map { |finding| finding.rule.id }, "assets.importmap_pin"
+end
+
+test "a dictionary nested too deeply is named" do
+  _, _, unread = scan("config/locales/en.yml" => "en: #{"[" * 20_000}#{"]" * 20_000}\n")
+  assert_equal({ "config/locales/en.yml" => "could not be analysed: SystemStackError" }, unread)
+end
+
+test "tags that only a method or a loop can hold are read, whatever Prism says" do
+  found, _, unread = scan("app/views/layouts/a.html.erb" => "<head><%= csrf_meta_tags %></head>\n<%= yield %>\n" \
+                                                            "<%= yield :b %>\n<% next if @a %>\n<% break %>\n" \
+                                                            "<%= yield # c %>\n<%= @a.each { it } %>\n<%= notice %>\n")
+  assert_equal({}, unread)
+  places = found.map { |finding| [finding.line, finding.rule.id] }.reject { |line, _| line == 7 }
+  assert_equal [[4, "views.next"], [5, "views.next"], [6, "views.trailing_comment"], [8, "views.notice"]],
+               places.sort - [[4, "views.modifier"]]
+end
+
+test "the tags of a template: mark, code and line, in text outside ASCII too" do
+  tags = []
+  text = "\u00E9\n\u00E9 <%= a\n %>\u00E9<%# b %>\n<%- c -%>\n<% d"
+  PORT::Erb.each_tag(text) { |*tag| tags << tag }
+  assert_equal [["=", " a\n ", 1], ["#", " b ", 2], ["-", " c ", 3]], tags
+  assert_equal text.count("\n"), PORT::Erb.to_ruby(text).count("\n")
+end
+
+# Sizes that took minutes when each place was counted from the start of the
+# file; the bound is far above what they take.
+test "large files take time in proportion" do
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  found, _, unread = scan("app/views/a/b.html.erb" => "\u00E9 <%= notice %>\n" * 20_000,
+                          "app/javascript/a.js" => "import a from \"lexxy\" // \u00E9\n" * 20_000,
+                          "config/locales/en.yml" => "en:\n#{(1..20_000).map { |n| "  k#{n}: v\n" }.join}  k7: w\n")
+  assert_equal({}, unread)
+  assert_equal [["app/javascript/a.js", 20_000], ["app/views/a/b.html.erb", 20_000], ["config/locales/en.yml", 8]],
+               found.group_by(&:path).map { |path, list| [path, list.last.line] }.sort
+  assert Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 30
+end
+
 test "an application without views has no findings" do
   assert_equal [[], { names_to_check: { bare: 0, readers: 0 } }, {}], scan("app/models/article.rb" => MODEL)
 end

@@ -276,9 +276,10 @@ module Cybertrain
             port to CyberTrain takes: what moves as it is, what to write
             instead, what has no counterpart, and an estimate of memory,
             start and size afterwards. --full: every place, with file and
-            line. --json: the same for a program. --rails-rss MB,
-            --rails-boot SECONDS and --rails-size MB: the application's own
-            figures under Rails, for the estimate.
+            line. --json: the same for a program; it copies source lines,
+            which may hold secrets. --rails-rss MB, --rails-boot SECONDS
+            and --rails-size MB: the application's own figures under Rails,
+            for the estimate.
         --unpinned (with generate, db, migration, server, build, test or check)
             A command run from a checkout of cybertrain (ruby -I.
             exe/cybertrain) warns when the application's spin.lock pins the

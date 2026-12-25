@@ -1,3 +1,6 @@
+ok   names that are not UTF-8, and a join table whose name is computed
+ok   a source is UTF-8, whatever its first comment says
+ok   SQL objects are at their own lines, after text outside ASCII too
 ok   database: each line gets the rules it is marked with, and no other line gets one
 ok   declarations: each line gets the rules it is marked with, and no other line gets one
 ok   code: each line gets the rules it is marked with, and no other line gets one
@@ -7,4 +10,4 @@ ok   the adapter comes from the production section, a sample, or the Gemfile
 ok   a transaction is told to be immediate only where Rails begins it so
 ok   the tables come from structure.sql or the migrations when there is no schema.rb
 ok   every rule about models and the database has a line in the applications above
-9 tests, 33 assertions, 0 failures
+12 tests, 39 assertions, 0 failures

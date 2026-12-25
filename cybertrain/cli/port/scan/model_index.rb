@@ -29,9 +29,9 @@ module Cybertrain
 
         def initialize(source)
           @source = source
-          @entries = source.files(*FILES).flat_map { |path| entries_in(path) }
+          @entries = source.files(*FILES).flat_map { |path| source.guard(path) { entries_in(path) } || [] }
           @by_name = @entries.group_by(&:name)
-          @entries.each { |entry| entry.kind = kind(entry) }
+          @entries.each { |entry| entry.kind = source.guard(entry.path) { kind(entry) } || :plain }
           included = models.flat_map { |entry| concerns_of(entry) }
           included.each { |entry| entry.kind = :concern if entry.kind == :module }
         end

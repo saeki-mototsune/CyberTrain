@@ -63,10 +63,10 @@ module Cybertrain
           tests = @source.files("test/**/*_test.rb")
           @files = specs.size + tests.size
           @framework = specs.any? ? "rspec" : "minitest"
-          tests.each { |path| scan_tests(path) }
-          specs.each { |path| scan_spec(path) }
+          tests.each { |path| @source.guard(path) { scan_tests(path) } }
+          specs.each { |path| @source.guard(path) { scan_spec(path) } }
           helpers = (@source.files("test/**/*.rb") - tests).reject { |path| preview?(path) }
-          helpers.each { |path| test_calls(path, @source.ruby(path)) }
+          helpers.each { |path| @source.guard(path) { test_calls(path, @source.ruby(path)) } }
           scan_fixtures
         end
 
@@ -166,11 +166,11 @@ module Cybertrain
         end
 
         def scan_fixtures
-          @source.files("test/fixtures/**/*.{yml,yaml}").each do |path|
+          @source.each_file("test/fixtures/**/*.{yml,yaml}") do |path|
             next if path.start_with?("test/fixtures/files/")
 
             hit("tests.fixture_path", path, 1, path.delete_prefix("test/fixtures/")) if path.count("/") > 2
-            lines = @source.text(path).lines
+            lines = @source.lines_of(path)
             FIXTURE_LINES.each do |rule, pattern|
               index = lines.index { |line| line.match?(pattern) }
               hit(rule, path, index + 1, lines[index].strip[0, 90]) if index

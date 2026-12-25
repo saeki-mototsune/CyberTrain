@@ -1,6 +1,6 @@
 ---
 description: "Passer une app Rails à CyberTrain une route à la fois avec la gem cybertrain-rails, ou d’un coup, avec une nouvelle app qui reprend la base Rails."
-source_sha256: eda749998c37ad8d04941fa44e7d7972d3cf7c3e447da579aa299e8b01c0f15b
+source_sha256: 256f6b1070fabde5252fcf366d46bbe79084b09d2f348bbdfab62b568137bd8e
 ---
 # Migrer depuis Rails
 
@@ -43,7 +43,7 @@ cybertrain port --report ~/src/shop > report.md
 - Il se termine par un ordre de travail, une ressource à la fois, et les routes à comparer pour chacune.
 - La mémoire, le temps de démarrage et la taille après le portage sont des estimations, tirées des rapports mesurés sur les deux applications de [docs/benchmark.md](../benchmark.md), et non des mesures de la vôtre. `--rails-rss MB`, `--rails-boot SECONDS` et `--rails-size MB` appliquent ces rapports aux chiffres de votre application.
 
-`--full` nomme chaque endroit avec son fichier et sa ligne, et `--json` écrit la même chose pour un programme. Le rapport ne voit pas ce qui n’arrive qu’à l’exécution, comme une méthode appelée par un nom calculé. Il lit Ruby avec Prism, inclus dans Ruby 3.3 et suivants&nbsp;; avec Ruby 3.2, lancez d’abord `gem install prism`.
+`--full` nomme chaque endroit avec son fichier et sa ligne, et `--json` écrit la même chose pour un programme, avec les lignes du code source, qui peuvent contenir des secrets. Le rapport ne voit pas ce qui n’arrive qu’à l’exécution, comme une méthode appelée par un nom calculé. Il lit Ruby avec Prism, inclus dans Ruby 3.3 et suivants&nbsp;; avec Ruby 3.2, lancez d’abord `gem install prism`.
 
 ## Migration progressive
 

@@ -26,10 +26,10 @@ module Cybertrain
           @assets = @source.files("app/assets/*/**/*", "app/javascript/**/*", "vendor/javascript/**/*")
           @logical = @assets.group_by { |path| logical(path) }
           names
-          @assets.each { |path| asset(path) }
+          @assets.each { |path| @source.guard(path) { asset(path) } }
           @source.files("vendor/assets/**/*", "lib/assets/**/*").group_by { |path| path[%r{\A\w+/assets}] }
                  .each_value { |paths| hit("assets.vendor", paths.first, 1, File.basename(paths.first)) }
-          import_map if @source.exist?("config/importmap.rb")
+          @source.guard("config/importmap.rb") { import_map } if @source.exist?("config/importmap.rb")
           package if @source.exist?("package.json")
         end
 
@@ -66,7 +66,7 @@ module Cybertrain
 
           text = @source.text(path)
           cable = first(path, text, CABLE, "assets.action_cable")
-          each_import(text) do |name, line, code|
+          each_import(path, text) do |name, line, code|
             rule = IMPORT_RULES[name]
             hit(rule, path, line, code) if rule && !(cable && rule == "assets.turbo_rails")
           end
@@ -76,11 +76,11 @@ module Cybertrain
           first(path, text, %r{^(?!\s*(?://|\*|/\*)).*?\blexxy\b}i, "assets.lexxy")
         end
 
-        def each_import(text)
+        def each_import(path, text)
           text.scan(IMPORT) do |(name)|
-            line = text[0...Regexp.last_match.begin(1)].count("\n")
-            code = text.lines[line].strip
-            yield name, line + 1, code unless code.start_with?("//", "*")
+            line = @source.line_at(path, Regexp.last_match.byteoffset(1).first)
+            code = @source.lines_of(path)[line - 1].strip
+            yield name, line, code unless code.start_with?("//", "*")
           end
         end
 
@@ -130,6 +130,8 @@ module Cybertrain
 
         def package
           json = JSON.parse(@source.text("package.json"))
+          return @source.unread["package.json"] ||= "not a JSON object" unless json.is_a?(Hash)
+
           packages = %w[dependencies devDependencies].flat_map { |key| json[key].is_a?(Hash) ? json[key].keys : [] }
           name = (packages & BUNDLERS).first
           return if name.nil?

@@ -38,7 +38,7 @@ module Cybertrain
         def initialize(files, findings, models, routes)
           @files = files
           @findings = findings.group_by(&:path)
-          @routes = routes
+          @routes = routes.select { |route| route[:defined] }.map { |route| route[:controller] }.tally
           @names = names(files, models)
         end
 
@@ -111,10 +111,9 @@ module Cybertrain
 
         # The drawn and defined routes that this resource's controllers answer.
         def routes(files)
-          controllers = files.grep(%r{\Aapp/controllers/}).map do |path|
-            path.delete_prefix("app/controllers/").delete_suffix("_controller.rb")
+          files.grep(%r{\Aapp/controllers/}).sum do |path|
+            @routes.fetch(path.delete_prefix("app/controllers/").delete_suffix("_controller.rb"), 0)
           end
-          @routes.count { |route| route[:defined] && controllers.include?(route[:controller]) }
         end
       end
     end

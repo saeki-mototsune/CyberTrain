@@ -1,6 +1,6 @@
 ---
 description: "Rails アプリを CyberTrain へ移行。cybertrain-rails gem でルートを 1 つずつ、または Rails のデータベースを引き継ぐ新しいアプリとして一度に。"
-source_sha256: eda749998c37ad8d04941fa44e7d7972d3cf7c3e447da579aa299e8b01c0f15b
+source_sha256: 256f6b1070fabde5252fcf366d46bbe79084b09d2f348bbdfab62b568137bd8e
 ---
 # Rails からの移行
 
@@ -43,7 +43,7 @@ cybertrain port --report ~/src/shop > report.md
 - 最後に、1 リソースずつ進める作業順と、それぞれで比べるルートを示します。
 - 移植後のメモリ、起動時間、サイズは推定です。[docs/benchmark.md](../benchmark.md) の 2 つのアプリケーションで測った比率から出したもので、あなたのアプリケーションの実測ではありません。`--rails-rss MB`、`--rails-boot SECONDS`、`--rails-size MB` を付けると、あなたのアプリケーションの数値に比率を当てはめます。
 
-`--full` はすべての場所をファイルと行番号付きで示し、`--json` は同じ内容をプログラム向けに書きます。計算した名前でのメソッド呼び出しのように、実行時にしか起きないことはレポートには現れません。Ruby の読み取りには Prism を使います。Ruby 3.3 以降には含まれています。Ruby 3.2 では先に `gem install prism` を実行してください。
+`--full` はすべての場所をファイルと行番号付きで示し、`--json` は同じ内容をプログラム向けに書きます。`--json` にはソースの行がそのまま入るので、秘密の値が含まれることがあります。計算した名前でのメソッド呼び出しのように、実行時にしか起きないことはレポートには現れません。Ruby の読み取りには Prism を使います。Ruby 3.3 以降には含まれています。Ruby 3.2 では先に `gem install prism` を実行してください。
 
 ## 段階移行
 

@@ -107,7 +107,7 @@ module Cybertrain
         private
 
         def scan
-          @index.entries.each { |entry| entry(entry) }
+          @index.entries.each { |entry| @source.guard(entry.path) { entry(entry) } }
           @findings.concat(@queries.run)
           @findings.concat(DatabaseScan.new(@source, @index, @schema, @queries.transaction_places).run)
         end
@@ -360,7 +360,7 @@ module Cybertrain
         def named_callbacks(entry)
           entry.calls(*CALLBACKS).flat_map do |call|
             Ast.positional(call).grep(Prism::SymbolNode).map do |name|
-              [[callback_kind(call.name.to_s), name.unescaped], entry.path, call]
+              [[callback_kind(call.name.to_s), Ast.literal(name)], entry.path, call]
             end
           end
         end

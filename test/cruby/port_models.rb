@@ -515,6 +515,48 @@ def scan_application(files)
   end
 end
 
+test "names that are not UTF-8, and a join table whose name is computed" do
+  files = { "app/models/a.rb" => <<~'MODEL', "db/schema.rb" => <<~'SCHEMA' }
+    class A < ApplicationRecord
+      has_one_attached :b
+      after_create :"\xff"
+      scope :c, -> { includes(:"\xff") }
+    end
+  MODEL
+    ActiveRecord::Schema[8.0].define do
+      create_join_table :a, NAME
+      create_join_table :b, :a
+      create_join_table :a, NAME, table_name: "named"
+      create_table("\xff") { |t| t.string "\xff" }
+    end
+  SCHEMA
+  PortMarks.with_application(files) do |source|
+    scan = ModelScan.new(source)
+    scan.run
+    assert_equal 3, scan.facts[:tables]
+    # Prism 1.0 and later refuse such a Symbol, as Ruby does.
+    assert_equal [], source.unread.values.grep_v(/invalid symbol\z/)
+  end
+end
+
+test "a source is UTF-8, whatever its first comment says" do
+  text = "# encoding: %s\nclass A < ApplicationRecord\n  scope :a, -> { reorder(\"\u00E9\") }\nend\n"
+  %w[binary euc-jp none].each do |name|
+    PortMarks.with_application("app/models/a.rb" => format(text, name)) do |source|
+      found = ModelScan.new(source).run.find { |finding| finding.rule.id == "models.reorder" }
+      assert_equal [{}, "reorder(\"\u00E9\")"], [source.unread, found.text]
+    end
+  end
+end
+
+test "SQL objects are at their own lines, after text outside ASCII too" do
+  sql = (1..5_000).map { |n| "-- \u00E9\nCREATE TRIGGER t#{n} ON x;\n" }.join
+  PortMarks.with_application("db/structure.sql" => sql) do |source|
+    found = ModelScan.new(source).run.select { |finding| finding.rule.id == "database.trigger" }
+    assert_equal [5_000, 2, 10_000], [found.size, found.first.line, found.last.line]
+  end
+end
+
 ADAPTER_RULES = /database\.adapter|database\.postgresql/
 
 APPLICATIONS.each do |name, files|

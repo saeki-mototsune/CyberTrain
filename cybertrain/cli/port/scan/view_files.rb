@@ -33,15 +33,15 @@ module Cybertrain
 
         def scan
           @pwa = pwa_routed? ? "views.pwa" : "views.pwa_unrouted"
-          @source.files("app/views/**/*").each { |path| path.end_with?(".rb") ? ruby_view(path) : view(path) }
-          @source.files("app/components/**/*").each { |path| component(path) }
+          @source.each_file("app/views/**/*") { |path| path.end_with?(".rb") ? ruby_view(path) : view(path) }
+          @source.each_file("app/components/**/*") { |path| component(path) }
           csrf_meta_tags
-          @source.files("config/locales/**/*").each { |path| dictionary(path) }
+          @source.each_file("config/locales/**/*") { |path| dictionary(path) }
         end
 
         def pwa_routed?
           tree = @source.exist?("config/routes.rb") ? @source.ruby("config/routes.rb") : nil
-          Ast.each(tree).grep(Prism::StringNode).any? { |node| node.unescaped.match?(/\bpwa#/) }
+          Ast.each(tree).grep(Prism::StringNode).any? { |node| Ast.literal(node).match?(/\bpwa#/) }
         end
 
         def view(path)
@@ -115,10 +115,10 @@ module Cybertrain
           return if @source.files("app/{views,helpers,components}/**/*.{erb,haml,slim,rb}")
                            .any? { |path| csrf_call?(path) }
 
-          @source.files("app/views/layouts/**/*.html.erb").each do |path|
+          @source.each_file("app/views/layouts/**/*.html.erb") do |path|
             next if path.match?(FRAME_LAYOUT) || @names.mail_layouts.include?(File.basename(path).split(".").first)
 
-            head = @source.text(path).lines.index { |line| line.match?(/<head\b/) }
+            head = @source.lines_of(path).index { |line| line.match?(/<head\b/) }
             hit("views.csrf_meta_tags", path, head + 1, "<head>") if head
           end
         end
@@ -140,7 +140,7 @@ module Cybertrain
           @source.unread[path] ||= "line #{e.line}: #{e.problem}"
         end
 
-        def yaml_line(path, node) = @source.text(path).lines[node.start_line].to_s.strip[0, 90]
+        def yaml_line(path, node) = @source.lines_of(path)[node.start_line].to_s.strip[0, 90]
 
         # The first node that cybertrain/generator/locale_yaml.rb refuses.
         def refused_yaml(stream)
@@ -159,7 +159,8 @@ module Cybertrain
               keys = node.children.each_slice(2).map(&:first)
               return node if keys.any? { |key| !key.is_a?(Psych::Nodes::Scalar) }
 
-              bad = keys.find { |key| quoted?(key) || keys.any? { |k| k.value == key.value && !k.equal?(key) } }
+              times = keys.map(&:value).tally
+              bad = keys.find { |key| quoted?(key) || times[key.value] > 1 }
               return bad if bad
             end
           end

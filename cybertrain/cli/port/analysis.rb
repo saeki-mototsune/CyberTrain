@@ -34,13 +34,18 @@ module Cybertrain
         # Where the scans look; Ruby anywhere else is named as not read.
         READ = %w[app bin config db lib public script spec test vendor].freeze
 
+        # The facts of a scan that did not end.
+        NO_FACTS = { tables: 0, adapter: "", models: [], framework_tables: [], transactions: 0, routes: [],
+                     unread_routes: 0, names_to_check: { bare: 0, readers: 0 }, rails: "", ruby: "", gems: [],
+                     tests: { count: 0, files: 0, framework: "minitest", blocked: 0 } }.freeze
+
         Area = Struct.new(:label, :files, :lines, :classes, keyword_init: true)
 
         attr_reader :source, :findings, :facts
 
         def initialize(source)
           @source = source
-          @facts = {}
+          @facts = NO_FACTS.dup
           found = SCANS.flat_map { |scan| results(scan) }
           found += LeftoverScan.new(source, found).run
           @findings = found.uniq { |finding| [finding.rule.id, finding.path, finding.line, finding.text] }
@@ -48,7 +53,7 @@ module Cybertrain
           @by_path = @findings.select { |finding| finding.rule.marks? }.group_by(&:path)
         end
 
-        def name = File.basename(@source.root)
+        def name = File.basename(@source.root).scrub
 
         # :as_is, :rewrite, :unsupported or :check, which a file that could
         # not be read is too.
@@ -100,9 +105,13 @@ module Cybertrain
 
         def results(scan)
           run = scan.new(@source)
-          found = run.run
+          run.run
           @facts.merge!(run.facts) if run.respond_to?(:facts)
-          found
+          run.findings
+        rescue StandardError, SystemStackError => e
+          # What fails outside one file ends its scan; the others go on.
+          @source.unread["(#{scan.name.to_s.split("::").last})"] = "the scan did not end: #{e.class}"
+          run ? run.findings : []
         end
       end
     end

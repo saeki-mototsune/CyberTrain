@@ -68,7 +68,7 @@ module Cybertrain
         private
 
         def each_class(*globs)
-          @source.files(*globs).each do |path|
+          @source.each_file(*globs) do |path|
             tree = @source.ruby(path) or next
             ClassBodies.of(tree).each { |body| yield path, body }
           end
@@ -109,10 +109,10 @@ module Cybertrain
           hit(rule, path, line, source_line(path, line))
         end
 
-        def source_line(path, line) = @source.text(path).lines[line - 1].strip[0, 90]
+        def source_line(path, line) = @source.lines_of(path)[line - 1].strip[0, 90]
 
         def scan_files(table, *globs)
-          @source.files(*globs).each { |path| scan_calls(path, Ast.calls(@source.ruby(path)), table) }
+          @source.each_file(*globs) { |path| scan_calls(path, Ast.calls(@source.ruby(path)), table) }
         end
       end
     end

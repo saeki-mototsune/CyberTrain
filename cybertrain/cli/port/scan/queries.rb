@@ -127,7 +127,7 @@ module Cybertrain
 
         def scan
           names
-          @source.files(*CODE).each do |path|
+          @source.each_file(*CODE) do |path|
             tree = @source.ruby(path)
             next unless tree
 
@@ -410,7 +410,7 @@ module Cybertrain
         end
 
         def preload(node)
-          names = Ast.each(node.arguments).grep(Prism::SymbolNode).map(&:unescaped)
+          names = Ast.each(node.arguments).grep(Prism::SymbolNode).map { |name| Ast.literal(name) }
           return "models.rich_text_preload" if names.any? { |name| name.start_with?("rich_text_") }
 
           "models.attachment_preload" if names.any? { |name| name.match?(/\A(#{@attached.join("|")})_attachments?\z/) }

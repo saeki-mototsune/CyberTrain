@@ -35,7 +35,7 @@ module Cybertrain
           @roots = {}
           @own_methods = {}
           @all_methods = {}
-          source.files("app/**/*.rb", "lib/**/*.rb").each do |path|
+          source.each_file("app/**/*.rb", "lib/**/*.rb") do |path|
             tree = source.ruby(path) or next
             methods(tree, path)
             enter(tree.statements, [], path)
@@ -149,7 +149,8 @@ module Cybertrain
           when :alias_method then entry.actions[Ast.literal(names.first)] = true
           when *CALLBACKS.keys
             names.grep(Prism::SymbolNode).each do |name|
-              entry.callbacks << Callback.new(kind: CALLBACKS[node.name], name: name.unescaped, node: node, path: path)
+              entry.callbacks << Callback.new(kind: CALLBACKS[node.name], name: Ast.literal(name), node: node,
+                                              path: path)
             end
           end
         end
@@ -265,8 +266,7 @@ module Cybertrain
           scan_routes
           @permitted = permitted_methods
           @gems = gem_names
-          files = @source.files(FILES)
-          files.each do |path|
+          @source.each_file(FILES) do |path|
             @path = path
             tree = @source.ruby(path) or next
             read_file(tree)
@@ -589,8 +589,8 @@ module Cybertrain
           add("callback_block", call) if Ast.block?(call) && call.block.parameters.nil?
           add("callback_object", call) if names.any? { |name| !name.is_a?(Prism::SymbolNode) }
           add("callback_option", call) if (options.keys - %w[only except if unless **]).any?
-          unknown = names.grep(Prism::SymbolNode).reject { |name| @index.all_methods.key?(name.unescaped.to_sym) }
-          unknown.each { |name| add("unknown_callback", call, ":#{name.unescaped}") }
+          unknown = names.grep(Prism::SymbolNode).reject { |name| @index.all_methods.key?(Ast.literal(name).to_sym) }
+          unknown.each { |name| add("unknown_callback", call, ":#{Ast.literal(name)}") }
         end
 
         def included_module(arg)
@@ -631,7 +631,7 @@ module Cybertrain
         end
 
         def on_helper_method(call)
-          Ast.positional(call).grep(Prism::SymbolNode).map(&:unescaped).each do |name|
+          Ast.positional(call).grep(Prism::SymbolNode).map { |name| Ast.literal(name) }.each do |name|
             all = @index.all_methods[name.to_sym]
             next add("helper_method_target", call, ":#{name}") if all.nil?
 
@@ -690,11 +690,14 @@ module Cybertrain
           when Prism::OrNode then targets(node.left) + targets(node.right)
           when Prism::ParenthesesNode then targets(node.body)
           when Prism::StatementsNode then targets(node.body.last)
-          when Prism::IfNode then targets(node.statements) + targets(node.subsequent)
+          when Prism::IfNode then targets(node.statements) + targets(else_of(node))
           when Prism::ElseNode then targets(node.statements)
           else [node]
           end
         end
+
+        # Prism before 1.0 has another name for it.
+        def else_of(node) = node.respond_to?(:subsequent) ? node.subsequent : node.consequent
 
         def redirect_target(call, node)
           case node
@@ -819,7 +822,7 @@ module Cybertrain
           return add("session_method", call) unless known?(call, SESSION_HAS)
           return unless call.name == :[]=
 
-          add("session_value", call) if other_than_text?(call.arguments.arguments.last)
+          add("session_value", call) if other_than_text?(call.arguments&.arguments&.last)
         end
 
         def other_than_text?(node)

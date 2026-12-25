@@ -157,6 +157,75 @@ class PortReportTest < Cybertrain::Test::Case
     end
   end
 
+  test "a linked directory out of the application is not followed" do
+    app({}) do |root|
+      outside = File.join(File.dirname(root), "outside")
+      FileUtils.mkdir_p(outside)
+      File.write(File.join(outside, "secret.rb"), "class Secret < ApplicationRecord\nend\n")
+      File.symlink(outside, File.join(root, "app/models/linked"))
+      File.symlink(outside, File.join(root, "lib"))
+      out, err, status = port("--report", root, "--json")
+      assert_equal ["", 0], [err, status]
+      assert_not_includes out, "secret"
+    end
+  end
+
+  # An expression this long is deeper than the scans' recursion goes.
+  test "a file whose analysis fails is named and counts as to check, and the rest is reported" do
+    app("app/models/deep.rb" => "X = #{(["\"a\""] * 8_000).join(" + ")}\n") do |root|
+      out, err, status = port("--report", root)
+      assert_equal ["", 0], [err, status]
+      assert_includes out, "- `app/models/deep.rb`: not read (could not be analysed: SystemStackError)."
+      assert_includes out, "| Models (2 files, 3 lines) | 0 | 1 | 0 | 1 |"
+      assert_includes out, " | app/models/order.rb:1 | `class Article` | S |"
+      report = JSON.parse(port("--report", root, "--json")[0])
+      assert_equal({ "app/models/deep.rb" => "could not be analysed: SystemStackError" }, report["not_read"])
+      classes = report["resources"].flat_map { |entry| entry["files"] }.to_h { |file| file.values_at("path", "class") }
+      assert_equal %w[check rewrite], classes.values_at("app/models/deep.rb", "app/models/order.rb")
+    end
+  end
+
+  test "a file whose name is not UTF-8 is named" do
+    name = "app/assets/images/caf\xE9.png".b
+    app(name => "x") do |root|
+      out, err, status = port("--report", root)
+      assert_equal ["", 0], [err, status]
+      assert_includes out, "- `app/assets/images/caf\uFFFD.png`: not read (its name is not UTF-8)."
+      assert_equal 0, port("--report", root, "--json")[2]
+    end
+  rescue Errno::EILSEQ
+    nil # macOS has no such names
+  end
+
+  test "a directory with a name outside ASCII, whatever the locale" do
+    app({}) do |root|
+      moved = File.join(File.dirname(root), "caf\u00E9")
+      File.rename(root, moved)
+      out, err, status = Open3.capture3({ "LC_ALL" => "C" }, RbConfig.ruby, "-I#{ROOT}", "#{ROOT}/exe/cybertrain",
+                                        "port", "--report", moved)
+      assert_equal ["", 0], [err, status.exitstatus]
+      assert_includes out.force_encoding("UTF-8"), "# Porting report: caf\u00E9\n"
+    end
+  end
+
+  test "a gem's name that is not UTF-8" do
+    app("Gemfile" => "gem \"a\\xff\"\n") do |root|
+      assert_includes port("--report", root)[0], "| `a\uFFFD` (check) |"
+      assert_equal "a\uFFFD", JSON.parse(port("--report", root, "--json")[0])["gems"][0]["name"]
+    end
+  end
+
+  test "without prism, the command says what to install" do
+    Dir.mktmpdir do |dir|
+      File.write("#{dir}/prism.rb", "raise LoadError, \"cannot load such file -- prism\"\n")
+      _, err, status = Open3.capture3(RbConfig.ruby, "-I#{dir}", "-I#{ROOT}", "#{ROOT}/exe/cybertrain", "port",
+                                      "--report", "#{ROOT}/bench/rails_app")
+      assert_equal [1, 1], [status.exitstatus, err.lines.size]
+      assert err.start_with?("error: cybertrain port reads Ruby with prism"), err
+      assert err.end_with?("gem install prism\n"), err
+    end
+  end
+
   test "PostgreSQL is said first" do
     app("config/database.yml" => "production:\n  adapter: postgresql\n") do |root|
       assert_includes port("--report", root)[0], "## Summary\n\n**The database comes first: it is PostgreSQL**"
@@ -175,6 +244,17 @@ class PortReportTest < Cybertrain::Test::Case
       assert_not_includes out, "\e"
       assert_includes out, "app/models/a\\|b"
     end
+  end
+
+  test "names of the application are no Markdown, HTML or terminal codes" do
+    app("app/models/a`<img src=x>[b](c)\u202E&.rb" => "class A < ApplicationRecord\nend\n",
+        "Gemfile.lock" => "GEM\n  specs:\n    rails (<b>8|)\n") do |root|
+      out, = port("--report", root, "--full")
+      assert_includes out, "app/models/a\\`\\<img src=x\\>\\[b\\](c) \\&.rb:1"
+      assert_includes out, "Rails \\<b\\>8\\|,"
+      assert_not_includes out, "\u202E"
+    end
+    assert_equal "error: a [31m b is not a directory\n", port("--report", "a\e[31m\nb")[1]
   end
 
   test "the application's own figures give a range" do
@@ -228,6 +308,21 @@ class PortDataTest < Cybertrain::Test::Case
       bytes = %w[rails cybertrain].map { |side| run["sizes"][side].sum { |key, value| key.end_with?("_bytes") ? value : 0 } }
       assert_in_delta bytes[0] / 1e6, known[:size].rails, 0.06
       assert_in_delta bytes[1] / 1e6, known[:size].cybertrain, 0.06
+    end
+  end
+
+  test "a scan that fails outside a file keeps its findings and the other scans" do
+    app({}) do |root|
+      analysis = Port::Analysis.new(Port::Source.new(root))
+      failing = Class.new(Port::ModelScan) do
+        define_method(:scan) do
+          hit("models.superclass", "app/models/order.rb", 1)
+          raise "broken"
+        end
+      end
+      Port.const_set(:FailingScan, failing)
+      assert_equal ["models.superclass"], analysis.send(:results, failing).map { |finding| finding.rule.id }
+      assert_equal({ "(FailingScan)" => "the scan did not end: RuntimeError" }, analysis.source.unread)
     end
   end
 

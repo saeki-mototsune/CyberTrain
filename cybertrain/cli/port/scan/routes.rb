@@ -41,6 +41,9 @@ module Cybertrain
         # Options of one route that are neither a default nor a segment's pattern.
         ROUTE_OPTIONS = %w[to as via on controller action format constraints defaults path only anchor internal].freeze
 
+        # Concerns that use one another twice each double with every level.
+        MAX_CONCERNS = 10_000
+
         attr_reader :routes, :unread
 
         def initialize(source, &report)
@@ -49,6 +52,9 @@ module Cybertrain
           @routes = []
           @unread = 0
           @concerns = {}
+          @open_concerns = [] # those being expanded
+          @expanded = 0
+          @drawn = Hash.new(0) # [verb, path] of resources => how many
           @drawn_files = []
         end
 
@@ -60,8 +66,8 @@ module Cybertrain
             next unless call.name == :draw && Ast.block?(call) && call.receiver&.slice.to_s.end_with?("routes")
 
             note("routes.draw", call) if call.receiver.slice.end_with?("Rails.application.routes")
-            walk(call.block.body, Scope.new(path: "", modules: [], level: :top, shallow: false, shallow_path: "",
-                                            names: {}))
+            top = Scope.new(path: "", modules: [], level: :top, shallow: false, shallow_path: "", names: {})
+            @source.guard(file) { walk(call.block.body, top) }
           end
           self
         end
@@ -103,7 +109,9 @@ module Cybertrain
           drawn = @routes.size
           before = @unread
           yield
-          lines = @routes.slice!(drawn..).map { |route| [route.file, route.node.location.start_line] }.uniq
+          dropped = @routes.slice!(drawn..)
+          dropped.each { |route| @drawn[[route.verb, route.path]] -= 1 if route.resource }
+          lines = dropped.map { |route| [route.file, route.node.location.start_line] }.uniq
           @unread += lines.size
           note("routes.condition", node) unless lines.empty?
           @unread += 1 if @unread == before && Ast.calls(node).any? { |c| routing?(c) }
@@ -210,12 +218,8 @@ module Cybertrain
           concerns(list(options["concerns"]), node, inner) if options["concerns"]
           before = @routes.size
           actions.each { |action| standard(node, action, inner) }
-          twice = @routes[before..].any? { |route| drawn_before?(route, before) }
-          note("routes.duplicate", node) if twice
-        end
-
-        def drawn_before?(route, before)
-          @routes.first(before).any? { |r| r.resource && r.verb == route.verb && r.path == route.path }
+          own = @routes[before..].map { |route| [route.verb, route.path] }.tally
+          note("routes.duplicate", node) if own.any? { |drawn, times| @drawn[drawn] > times }
         end
 
         def standard(node, action, scope)
@@ -244,13 +248,13 @@ module Cybertrain
           when nil, Prism::NilNode then nil
           when Prism::SymbolNode
             note("routes.bare_only", node)
-            [value.unescaped]
+            [Ast.literal(value)]
           when Prism::StringNode, Prism::ArrayNode
             elements = value.is_a?(Prism::ArrayNode) ? value.elements : [value]
             return :computed unless elements.all? { |e| Ast.literal(e) }
 
             note("routes.string_only", node) if elements.any?(Prism::StringNode)
-            elements.map(&:unescaped)
+            elements.map { |e| Ast.literal(e) }
           else :computed
           end
         end
@@ -335,8 +339,9 @@ module Cybertrain
           pair = pair.elements.grep(Prism::AssocNode).find { |a| a.key.is_a?(Prism::StringNode) } if pair
           return [[], options, nil] unless pair
 
-          options.delete(pair.key.unescaped)
-          [[pair.key.unescaped], options, pair.value]
+          path = Ast.literal(pair.key)
+          options.delete(path)
+          [[path], options, pair.value]
         end
 
         def single_options(node, options, rocket)
@@ -395,7 +400,7 @@ module Cybertrain
           case target
           when String then add_named(node, verb, path, target, scope)
           when Prism::StringNode, Prism::SymbolNode
-            name = target.unescaped
+            name = Ast.literal(target)
             name = "#{scope.controller}##{name}" unless name.include?("#")
             add_named(node, verb, path, name, scope)
           when Prism::CallNode
@@ -430,6 +435,7 @@ module Cybertrain
         def add(node, verb, path, controller, action, resource: false)
           @routes << Route.new(verb: verb, path: path, controller: controller, action: action, node: node, file: @file,
                                resource: resource)
+          @drawn[[verb, path]] += 1 if resource
         end
 
         # --- Scopes
@@ -541,10 +547,15 @@ module Cybertrain
 
         def concerns(names, node, scope)
           names.flat_map { |name| list(name) }.each do |name|
-            block = @concerns[Ast.literal(name)]
-            next give_up(node, "routes.unread") unless block.is_a?(Prism::BlockNode)
+            name = Ast.literal(name)
+            block = @concerns[name]
+            readable = block.is_a?(Prism::BlockNode) && !@open_concerns.include?(name) && @expanded < MAX_CONCERNS
+            next give_up(node, "routes.unread") unless readable
 
+            @expanded += 1
+            @open_concerns.push(name)
             walk(block.body, scope)
+            @open_concerns.pop
           end
         end
 
@@ -557,7 +568,7 @@ module Cybertrain
           outer = @file
           @file = file
           @drawn_files << file
-          walk(@source.ruby(file)&.statements, scope)
+          @source.guard(file) { walk(@source.ruby(file)&.statements, scope) }
           @file = outer
         end
 

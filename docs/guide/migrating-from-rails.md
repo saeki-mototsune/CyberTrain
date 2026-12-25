@@ -68,7 +68,7 @@ cybertrain port --report ~/src/shop > report.md
   ratios to your application's own figures.
 
 `--full` names every place with its file and line, and `--json` writes the
-same for a program. The report does not see what only happens at run time,
+same for a program, with the source lines, which may hold secrets. The report does not see what only happens at run time,
 such as a method called by a computed name. It reads Ruby with Prism, which
 Ruby 3.3 and later include; on Ruby 3.2, run `gem install prism` first.
 

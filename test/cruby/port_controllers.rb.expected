@@ -67,5 +67,9 @@ GET /y gem_backed#anything
 unread: 8
 ok   expands the routes
 ok   answers the same twice
+ok   both sides of a ternary are addresses
+ok   a concern that uses itself, or others twice at every level, ends
+ok   a resource drawn twice is a duplicate, one that may not be drawn is none
+ok   names that are not UTF-8
 ok   an application without routes or controllers
-7 tests, 9 assertions, 0 failures
+11 tests, 25 assertions, 0 failures

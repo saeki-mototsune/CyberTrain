@@ -1,6 +1,6 @@
 ---
 description: "把 Rails 应用迁移到 CyberTrain：用 cybertrain-rails gem 逐个路由迁移，或作为接管 Rails 数据库的新应用一次性迁移。"
-source_sha256: eda749998c37ad8d04941fa44e7d7972d3cf7c3e447da579aa299e8b01c0f15b
+source_sha256: 256f6b1070fabde5252fcf366d46bbe79084b09d2f348bbdfab62b568137bd8e
 ---
 # 从 Rails 迁移
 
@@ -43,7 +43,7 @@ cybertrain port --report ~/src/shop > report.md
 - 最后给出工作顺序，一次一个资源，以及每个资源要比较的路由。
 - 移植后的内存、启动时间和体积是估算值，来自 [docs/benchmark.md](../benchmark.md) 中两个应用实测的比率，不是对你的应用的测量。`--rails-rss MB`、`--rails-boot SECONDS` 和 `--rails-size MB` 把这些比率用到你的应用自己的数字上。
 
-`--full` 列出每一处的文件和行号，`--json` 把同样的内容写给程序读。只在运行时发生的事，例如用计算出的名称调用方法，报告看不到。它用 Prism 读取 Ruby，Ruby 3.3 及以后自带；在 Ruby 3.2 上请先运行 `gem install prism`。
+`--full` 列出每一处的文件和行号，`--json` 把同样的内容写给程序读，其中带有源代码行，可能含有机密。只在运行时发生的事，例如用计算出的名称调用方法，报告看不到。它用 Prism 读取 Ruby，Ruby 3.3 及以后自带；在 Ruby 3.2 上请先运行 `gem install prism`。
 
 ## 渐进迁移
 

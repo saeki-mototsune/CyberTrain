@@ -1,4 +1,5 @@
 require "cybertrain/version"
+require "cybertrain/cli/port"
 require "cybertrain/cli/port/analysis"
 require "cybertrain/cli/port/estimate"
 
@@ -60,9 +61,11 @@ module Cybertrain
           say("")
         end
 
-        # Text of the application goes into the table too: one line, no
-        # control characters, no column of its own.
-        def cell(value) = value.to_s.gsub(/[[:cntrl:]]+/, " ").gsub(/(?<!\\)\|/, "\\|").strip
+        # One line, no control characters, no column of its own.
+        def cell(value) = Port.plain(value).gsub(/(\\*)\|/) { Regexp.last_match(1).size.odd? ? $& : "#{$1}\\|" }.strip
+
+        # Text of the application outside code: it is no Markdown or HTML.
+        def own(value) = Port.plain(value).gsub(/[\\<>&\[\]`*|]/) { |sign| "\\#{sign}" }.strip
 
         # Source text as inline code, whatever backticks it holds.
         def code(text)
@@ -76,7 +79,7 @@ module Cybertrain
         def thousands(number) = number.to_s.gsub(/(\d)(?=(\d{3})+\z)/, "\\1,")
 
         def places(found, limit = PLACES)
-          spots = found.group_by(&:path).map { |path, hits| "#{path}:#{hits.map(&:line).uniq.join(", ")}" }
+          spots = found.group_by(&:path).map { |path, hits| "#{own(path)}:#{hits.map(&:line).uniq.join(", ")}" }
           return spots.join("; ") if @full || spots.size <= limit
 
           "#{spots.first(limit).join("; ")} and #{count(spots.size - limit, "more file")}"
@@ -91,8 +94,8 @@ module Cybertrain
         def detailed? = @full || rows.size <= SMALL
 
         def header
-          name = @analysis.name
-          say("# Porting report: #{cell(name)}", "",
+          name = Port.plain(@analysis.name).strip
+          say("# Porting report: #{own(name)}", "",
               "#{code("cybertrain port --report #{name}")} · cybertrain #{Cybertrain::VERSION} · read as text, never booted",
               "", "#{about.join(", ")}.")
         end
@@ -100,7 +103,7 @@ module Cybertrain
         def about
           tests = @facts[:tests]
           rails = @facts[:rails].empty? ? "Rails (no version in Gemfile.lock)" : "Rails #{@facts[:rails]}"
-          [cell(rails), database_name, no_schema? ? "no schema file" : count(@facts[:tables], "table"), routes,
+          [own(rails), database_name, no_schema? ? "no schema file" : count(@facts[:tables], "table"), routes,
            count(tests[:count], "test") + (tests[:framework] == "rspec" ? " (RSpec)" : "")]
         end
 
@@ -297,7 +300,7 @@ module Cybertrain
             mark = { unsupported: " (unsupported)", check: " (check)" }.fetch(gem[:kind], "")
             [code(gem[:name]) + mark, gem[:after]]
           end) unless rest.empty?
-          say("No code changes: #{asis.map { |gem| cell(gem[:name]) }.join(", ")}.") unless asis.empty?
+          say("No code changes: #{asis.map { |gem| own(gem[:name]) }.join(", ")}.") unless asis.empty?
           local = @facts[:gems].size - gems.size
           say("Development and test gems, not classified: #{local}.") if local.positive?
         end
@@ -336,7 +339,7 @@ module Cybertrain
           decide = @analysis.decisions.each_index.select do |i|
             @analysis.decisions[i].last.any? { |finding| entry.files.include?(finding.path) }
           end
-          [entry.at_switch ? "at the switch" : index + 1, cell(entry.name), entry.files.size,
+          [entry.at_switch ? "at the switch" : index + 1, own(entry.name), entry.files.size,
            entry.findings.count { |finding| finding.rule.kind != :check && marks?(finding) },
            *@analysis.tally(entry.files).values, entry.routes, decide.map { |i| i + 1 }.join(", ")]
         end
@@ -414,7 +417,7 @@ module Cybertrain
           say("- #{count(unread, "line")} of the routes (a loop, a condition, an engine).") if unread.positive?
           others = @analysis.unknown_directories
           say("- Ruby in #{others.map { |name| code("#{cell(name)}/") }.join(", ")}.") unless others.empty?
-          @analysis.source.unread.sort.each { |path, why| say("- #{code(cell(path))}: not read (#{cell(why)}).") }
+          @analysis.source.unread.sort.each { |path, why| say("- #{code(cell(path))}: not read (#{own(why)}).") }
         end
       end
     end

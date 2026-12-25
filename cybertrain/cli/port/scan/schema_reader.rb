@@ -172,7 +172,7 @@ module Cybertrain
           # What `down` does is not what the database holds.
           down = Ast.each(tree).grep(Prism::DefNode).select { |node| node.name == :down }
           skipped = down.flat_map { |node| Ast.calls(node) }
-          (Ast.calls(tree) - skipped).each { |call| apply(call, path) if call.receiver.nil? }
+          (Ast.calls(tree) - skipped).each { |call| @source.guard(path) { apply(call, path) } if call.receiver.nil? }
         end
 
         def apply(call, path)
@@ -198,8 +198,10 @@ module Cybertrain
         end
 
         def create_join(name, arguments, call, path)
-          name = [name, Ast.literal(arguments[1])].sort.join("_") if arguments[1]
-          name = Ast.literal(Ast.keywords(call)["table_name"]) || name if Ast.keywords(call).key?("table_name")
+          other = arguments[1] && Ast.literal(arguments[1])
+          name = Ast.literal(Ast.keywords(call)["table_name"]) || (other && [name, other].sort.join("_"))
+          return if name.nil?
+
           create(name, call, path)
           @tables[name].options["id"] = Prism.parse("false").value.statements.body.first
         end

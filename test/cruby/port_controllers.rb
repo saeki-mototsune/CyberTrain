@@ -466,8 +466,9 @@ def scan_application(files)
       FileUtils.mkdir_p(File.dirname(File.join(dir, path)))
       File.write(File.join(dir, path), text)
     end
-    scan = Cybertrain::CLI::Port::ControllerScan.new(Cybertrain::CLI::Port::Source.new(dir))
-    [scan.run, scan.facts]
+    source = Cybertrain::CLI::Port::Source.new(dir)
+    scan = Cybertrain::CLI::Port::ControllerScan.new(source)
+    [scan.run, scan.facts, source.unread]
   end
 end
 
@@ -480,13 +481,14 @@ def expected_findings(files)
   end
 end
 
-FINDINGS, FACTS = scan_application(FILES)
+FINDINGS, FACTS, UNREAD = scan_application(FILES)
 
 test "finds each marked line and no other" do
   found = FINDINGS.map { |f| "#{f.path}:#{f.line} #{f.rule.id}" }.uniq
   expected = expected_findings(FILES)
   assert_equal [], expected - found
   assert_equal [], found - expected
+  assert_equal({}, UNREAD)
 end
 
 test "a line that draws several undefined actions has one finding, which names them" do
@@ -516,6 +518,64 @@ test "answers the same twice" do
   again, facts = scan_application(FILES)
   assert_equal FINDINGS.map(&:to_a).inspect, again.map(&:to_a).inspect
   assert_equal FACTS, facts
+end
+
+def rules_in(files)
+  findings, facts, unread = scan_application(files)
+  assert_equal({}, unread)
+  [findings.map { |f| "#{f.line} #{f.rule.id}" }, facts]
+end
+
+def draw(lines) = { "config/routes.rb" => "Rails.application.routes.draw do\n#{lines}\nend\n" }
+
+test "both sides of a ternary are addresses" do
+  found, = rules_in("app/controllers/a_controller.rb" => <<~'RUBY')
+    class AController < ApplicationController
+      def a = redirect_to(@x ? "/" : params[:back])
+      def b = redirect_to(@x ? "/" : (@y ? "/b" : root_url))
+      def c = redirect_to(("/" if @x))
+      def d = session.[]=()
+    end
+  RUBY
+  assert_equal ["2 controllers.redirect_unchecked", "3 controllers.redirect_url_host"], found.drop(1)
+end
+
+test "a concern that uses itself, or others twice at every level, ends" do
+  found, facts = rules_in(draw("concern(:a) { get :x, to: \"a#b\"\nconcerns :a }\nconcerns :a"))
+  assert_equal [1, 1], [facts[:routes].size, facts[:unread_routes]]
+  assert_includes found, "3 routes.unread"
+  doubling = (1..40).map { |n| "concern(:a#{n}) { concerns :a#{n - 1}, :a#{n - 1} }" }.join("\n")
+  _, facts = rules_in(draw("concern(:a0) { get :x, to: \"a#b\" }\n#{doubling}\nconcerns :a40"))
+  assert facts[:unread_routes].positive?
+  assert facts[:routes].size <= 10_000
+end
+
+test "a resource drawn twice is a duplicate, one that may not be drawn is none" do
+  assert_equal ["1 routes.draw", "3 routes.duplicate"],
+               rules_in(draw("resources :a, only: [:index]\nresources :a, only: [:index]")).first.grep_v(/missing/)
+  assert_equal ["1 routes.draw", "2 routes.condition"],
+               rules_in(draw("resources :a, only: [:index] if X\nresources :a, only: [:index]")).first.grep_v(/missing/)
+end
+
+test "names that are not UTF-8" do
+  _, facts, unread = scan_application(draw(<<~'RUBY').merge("app/controllers/a_controller.rb" => <<~'CONTROLLER'))
+    get "\xff", to: "a\xff#b"
+    get "\xff/a"
+    get "\xff" => "a#b"
+    get :x, to: "\xff", controller: "a"
+    resources "\xff", only: "\xff"
+    resources :y, only: ["\xff"]
+    namespace("\xff") { root "a#b" }
+  RUBY
+    class AController < ApplicationController
+      before_action :"\xff"
+      helper_method :"\xff"
+    end
+  CONTROLLER
+  # Prism 1.0 and later refuse such a Symbol, as Ruby does.
+  assert_equal [], unread.values.grep_v(/invalid symbol\z/)
+  assert facts[:routes].all? { |route| route.values.grep(String).all?(&:valid_encoding?) }
+  assert_includes facts[:routes].map { |route| route[:controller] }, "a\uFFFD"
 end
 
 test "an application without routes or controllers" do

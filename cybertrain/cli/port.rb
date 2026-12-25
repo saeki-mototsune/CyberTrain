@@ -16,16 +16,26 @@ module Cybertrain
         load_prism
         require "cybertrain/cli/port/report"
         require "cybertrain/cli/port/json_report"
-        analysis = Analysis.new(Source.new(options[:path]))
-        if options[:json]
-          print JsonReport.document(analysis, rails: options[:rails])
-        else
-          print Report.new(analysis, full: options[:full], rails: options[:rails])
-        end
+        print document(options)
         0
       rescue InvalidArgument => e
         warn "error: #{e.message}"
         1
+      end
+
+      def self.document(options)
+        analysis = Analysis.new(Source.new(options[:path]))
+        return JsonReport.document(analysis, rails: options[:rails]) if options[:json]
+
+        Report.new(analysis, full: options[:full], rails: options[:rails]).to_s
+      rescue StandardError, SystemStackError => e
+        raise InvalidArgument, "the report could not be made: #{e.class}: #{plain(e.message)}"
+      end
+
+      # Text of the application, or its path, on one line: no control
+      # character reaches the terminal, and none that reorders the line.
+      def self.plain(text)
+        text.to_s.dup.force_encoding(Encoding::UTF_8).scrub.gsub(/[[:cntrl:]\p{Cf}]+/, " ")
       end
 
       def self.parse(args)
@@ -53,10 +63,10 @@ module Cybertrain
       end
 
       def self.check(path)
-        raise InvalidArgument, "#{path} is not a directory" unless File.directory?(path)
+        raise InvalidArgument, "#{plain(path)} is not a directory" unless File.directory?(path)
         return if File.file?(File.join(path, "config/routes.rb")) && File.directory?(File.join(path, "app"))
 
-        raise InvalidArgument, "#{path} is not a Rails application: it has no app/ or no config/routes.rb"
+        raise InvalidArgument, "#{plain(path)} is not a Rails application: it has no app/ or no config/routes.rb"
       end
 
       # Prism comes with Ruby from 3.3.

@@ -35,7 +35,7 @@ module Cybertrain
         def scan
           @defined = {}
           @read = constants_of_views
-          @source.files("app/helpers/**/*.rb").each do |path|
+          @source.each_file("app/helpers/**/*.rb") do |path|
             tree = @source.ruby(path)
             next if tree.nil?
 

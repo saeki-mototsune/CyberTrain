@@ -84,7 +84,7 @@ module Cybertrain
         private
 
         def scan
-          @source.files(*FILES).each do |path|
+          @source.each_file(*FILES) do |path|
             tree = @source.ruby(path)
             next unless tree
 

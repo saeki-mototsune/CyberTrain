@@ -33,11 +33,11 @@ module Cybertrain
         private
 
         def scan
-          adapter
+          @source.guard("config/database.yml") { adapter }
           second_databases
-          @source.files("db/migrate/**/*.rb").each { |path| migration(path) }
+          @source.each_file("db/migrate/**/*.rb") { |path| migration(path) }
           hit("database.structure_sql", "db/structure.sql", 1) if @source.exist?("db/structure.sql")
-          own_tables.each { |table| table(table) }
+          own_tables.each { |table| @source.guard(table.path) { table(table) } }
           sql_objects
           immediate
         end
@@ -60,7 +60,7 @@ module Cybertrain
         # Solid Queue, Cache and Cable keep theirs in the application's one
         # database when they are ported, so their schema files are no news.
         def second_databases
-          @source.files("db/*_schema.rb").each do |path|
+          @source.each_file("db/*_schema.rb") do |path|
             table = Ast.calls(@source.ruby(path)).find do |call|
               name = Ast.positional(call).first
               call.name == :create_table && !solid?(Ast.literal(name).to_s)
@@ -114,13 +114,15 @@ module Cybertrain
         # that makes it: the schema before the migrations, and those before
         # the application's code.
         def sql_objects
-          seen = []
+          seen = {}
           ["db/schema.rb", "db/structure.sql", *@source.files("db/migrate/**/*.rb"),
            *@source.files(*(CODE - ["db/migrate/**/*.rb"]))].each do |path|
             next unless @source.exist?(path)
 
-            created_by_sql(path, seen)
-            created_by_ruby(path, seen) if path.end_with?(".rb")
+            @source.guard(path) do
+              created_by_sql(path, seen)
+              created_by_ruby(path, seen) if path.end_with?(".rb")
+            end
           end
         end
 
@@ -128,7 +130,7 @@ module Cybertrain
           { VIRTUAL => "database.virtual_table", TRIGGER => "database.trigger" }.each do |pattern, rule|
             text = @source.text(path)
             text.scan(pattern) do |(name)|
-              line = text[0, Regexp.last_match.begin(0)].count("\n") + 1
+              line = @source.line_at(path, Regexp.last_match.byteoffset(0).first)
               # A name put together in Ruby is another one each time.
               once(seen, rule, name.include?("#") ? "line #{line}" : name, path, line)
             end
@@ -148,9 +150,9 @@ module Cybertrain
         end
 
         def once(seen, rule, name, path, line)
-          return if name.nil? || seen.include?([rule, name])
+          return if name.nil? || seen.key?([rule, name])
 
-          seen << [rule, name]
+          seen[[rule, name]] = true
           hit(rule, path, line, name)
         end
 
